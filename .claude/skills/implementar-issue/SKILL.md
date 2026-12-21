@@ -11,8 +11,9 @@ es el orden de los pasos.
 
 1. **La issue.** `gh api repos/condoriluis/hermit/issues/<n> --jq .body`. Lee Goal, Read first, Acceptance, Out of
    scope, **Files**, **Depends on** y **Parallel with**. Si una issue de «Depends on» sigue abierta, para y repórtalo.
-   Solo puedes cambiar lo que lista **Files**: la guardia de CI (`scripts/archivos-del-issue.ts`) rechaza el resto. Si
-   de verdad hace falta otro archivo, pídeselo al principal antes de tocarlo.
+   Solo puedes cambiar lo que lista **Files**: el principal lo revisa a mano, y la guardia de CI `archivos`
+   (`scripts/archivos-del-issue.ts`) rechaza el resto desde que esté en `main` (antes no corre; ver
+   `docs/agents/issue-tracker.md`). Si de verdad hace falta otro archivo, pídeselo al principal antes de tocarlo.
 2. **La rama.** `gh api user --jq .login` debe decir `condoriluis`. Luego `git fetch origin` y crea la rama desde
    `origin/desarrollo`, o desde `origin/spec/NN-...` si la issue es fase de una spec. Nunca desde `main` ni desde lo que
    tenga tu copia de trabajo.
@@ -29,6 +30,7 @@ es el orden de los pasos.
 8. **El PR.** Push de tu rama y PR por `gh api` REST hacia la rama de la que saliste, en inglés, con
    `.github/PULL_REQUEST_TEMPLATE.md` y `Closes #<n>` en la descripción.
 9. **El CI.** Espera los checks de tu último commit
-   (`gh api repos/condoriluis/hermit/commits/<sha>/check-runs`) y arregla lo que falle.
+   (`gh api repos/condoriluis/hermit/commits/<sha>/check-runs`) y arregla lo que falle. Un PR hacia `spec/...` no corre
+   `calidad` ni `comprobar`: ahí cuentan tus comprobaciones del paso 6.
 10. **El reporte.** Al principal, nunca al dueño: URL del PR, commits, archivos, el test que falla sin el arreglo, las
     comprobaciones y el estado del CI. Nunca fusiones.
