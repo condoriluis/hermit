@@ -7,7 +7,14 @@ import { extname, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { NOMBRE_AGENTE, proveedorDe } from '../shared/providers.ts'
-import type { AdjuntoComunidad, AyudaMejora, OrigenMejora, PublicacionComunidad, ServerPush, VideoHecho } from '../shared/types.ts'
+import type {
+  AdjuntoComunidad,
+  AyudaMejora,
+  OrigenMejora,
+  PublicacionComunidad,
+  ServerPush,
+  VideoHecho
+} from '../shared/types.ts'
 import { bytes, cuerpo, json as enviar } from './http.ts'
 import { llaveDePublicar } from './permisos.ts'
 import { COBRO } from './licencia.ts'
@@ -40,7 +47,13 @@ export type Credencial = { clave: string; equipo: string } | { llave: string }
 const NUBE = process.env.HERMIT_COBRO || COBRO
 const SIN_CONEXION = 'No hay conexión con la comunidad. Revisa tu internet e intenta otra vez.'
 const SIN_LICENCIA = 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.'
-const IMAGENES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
+const IMAGENES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif'
+}
 /** Lo que sube de un video: sus primeros segundos (lo dice también `web/src/Escribir.tsx`). */
 const SEGUNDOS = 5
 const execFileP = promisify(execFile)
@@ -67,14 +80,21 @@ export function comunidad(app: string, o: Opciones) {
   const adjuntos = resolve(app, 'data', 'attachments')
 
   /** Una petición al Worker, con quién eres. */
-  async function nube(ruta: string, init: { metodo?: string; cuerpo?: string | Buffer; tipo?: string } = {}): Promise<Response> {
+  async function nube(
+    ruta: string,
+    init: { metodo?: string; cuerpo?: string | Buffer; tipo?: string } = {}
+  ): Promise<Response> {
     const c = await o.credencial()
     if (!c) throw new Rechazo(401, SIN_LICENCIA)
-    const quien: Record<string, string> = 'llave' in c ? { authorization: `Bearer ${c.llave}` } : { 'x-hermit-clave': c.clave, 'x-hermit-equipo': c.equipo }
+    const quien: Record<string, string> =
+      'llave' in c ? { authorization: `Bearer ${c.llave}` } : { 'x-hermit-clave': c.clave, 'x-hermit-equipo': c.equipo }
     try {
       return await fetch(`${NUBE}${ruta}`, {
         method: init.metodo ?? (init.cuerpo === undefined ? 'GET' : 'POST'),
-        headers: { ...quien, ...(init.cuerpo !== undefined ? { 'content-type': init.tipo ?? 'application/json' } : {}) },
+        headers: {
+          ...quien,
+          ...(init.cuerpo !== undefined ? { 'content-type': init.tipo ?? 'application/json' } : {})
+        },
         body: typeof init.cuerpo === 'object' ? new Uint8Array(init.cuerpo) : init.cuerpo,
         // Un archivo tarda en subir.
         signal: AbortSignal.timeout(typeof init.cuerpo === 'object' ? 120_000 : 30_000)
@@ -91,7 +111,8 @@ export function comunidad(app: string, o: Opciones) {
     return j
   }
 
-  const subir = (bytes: Buffer, tipo: string) => nubeJson<{ llave: string; url: string }>('/comunidad/archivo', { metodo: 'PUT', cuerpo: bytes, tipo })
+  const subir = (bytes: Buffer, tipo: string) =>
+    nubeJson<{ llave: string; url: string }>('/comunidad/archivo', { metodo: 'PUT', cuerpo: bytes, tipo })
 
   /** Los primeros `SEGUNDOS` de un video, en un MP4 que cualquier navegador reproduce y empieza a ver antes de bajarlo. */
   async function recortar(ruta: string): Promise<Buffer> {
@@ -99,7 +120,37 @@ export function comunidad(app: string, o: Opciones) {
     try {
       await execFileP(
         'ffmpeg',
-        ['-nostdin', '-v', 'error', '-y', '-i', ruta, '-t', String(SEGUNDOS), '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', tmp],
+        [
+          '-nostdin',
+          '-v',
+          'error',
+          '-y',
+          '-i',
+          ruta,
+          '-t',
+          String(SEGUNDOS),
+          '-map',
+          '0:v:0',
+          '-map',
+          '0:a:0?',
+          '-vf',
+          'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-crf',
+          '23',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '128k',
+          '-movflags',
+          '+faststart',
+          tmp
+        ],
         { timeout: 120_000, windowsHide: true }
       )
       return readFileSync(tmp)
@@ -121,13 +172,32 @@ export function comunidad(app: string, o: Opciones) {
         .then((c) => (c ? subir(readFileSync(c), 'image/webp') : undefined))
         .catch(() => undefined)
     ])
-    return { tipo: 'video', llave: video.llave, url: video.url, ...(poster ? { poster: poster.llave, posterUrl: poster.url } : {}), ...(v.vertical !== undefined ? { vertical: v.vertical } : {}) }
+    return {
+      tipo: 'video',
+      llave: video.llave,
+      url: video.url,
+      ...(poster ? { poster: poster.llave, posterUrl: poster.url } : {}),
+      ...(v.vertical !== undefined ? { vertical: v.vertical } : {})
+    }
   }
 
   /** Las imágenes de `data/attachments` (las que pega el agente o un hilo), subidas. */
   async function subirImagenes(rutas: unknown): Promise<AdjuntoComunidad[]> {
-    const validas = Array.isArray(rutas) ? rutas.filter((p): p is string => typeof p === 'string' && resolve(p).startsWith(adjuntos + sep) && !!IMAGENES[extname(p).toLowerCase()] && existsSync(p)) : []
-    return Promise.all(validas.map(async (p) => ({ tipo: 'imagen' as const, ...(await subir(readFileSync(p), IMAGENES[extname(p).toLowerCase()])) })))
+    const validas = Array.isArray(rutas)
+      ? rutas.filter(
+          (p): p is string =>
+            typeof p === 'string' &&
+            resolve(p).startsWith(adjuntos + sep) &&
+            !!IMAGENES[extname(p).toLowerCase()] &&
+            existsSync(p)
+        )
+      : []
+    return Promise.all(
+      validas.map(async (p) => ({
+        tipo: 'imagen' as const,
+        ...(await subir(readFileSync(p), IMAGENES[extname(p).toLowerCase()]))
+      }))
+    )
   }
 
   /** El hilo de donde se pidió, si existe; lo demás de `origen` se recorta. */
@@ -160,7 +230,9 @@ export function comunidad(app: string, o: Opciones) {
       }
     }
     const corto = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t)
-    const lineas = orden.map((x) => `${x.quien}: ${corto((x.texto ?? textos.get(x.id!) ?? '').trim(), x.quien === 'Usuario' ? 1200 : 600)}`)
+    const lineas = orden.map(
+      (x) => `${x.quien}: ${corto((x.texto ?? textos.get(x.id!) ?? '').trim(), x.quien === 'Usuario' ? 1200 : 600)}`
+    )
     const vistas = lineas.length > 9 ? [lineas[0], '(…)', ...lineas.slice(-8)] : lineas
     return `Card: ${h.meta.cardId}\n\n${vistas.join('\n\n')}`.slice(-9000)
   }
@@ -177,9 +249,15 @@ export function comunidad(app: string, o: Opciones) {
       partes.push(`<hilo titulo="${origen.titulo.replace(/"/g, "'")}">\n${resumenHilo(origen.hilo)}\n</hilo>`)
       if (origen.cita) partes.push(`<lo_que_señalo>\n${origen.cita}\n</lo_que_señalo>`)
     }
-    partes.push(`<lo_que_escribio>\n${texto.slice(0, 4000) || '(nada aún: deduce la mejora de lo que pasó)'}\n</lo_que_escribio>`)
+    partes.push(
+      `<lo_que_escribio>\n${texto.slice(0, 4000) || '(nada aún: deduce la mejora de lo que pasó)'}\n</lo_que_escribio>`
+    )
     const hilo = origen && o.sessions.meta(origen.hilo)
-    const agente = hilo ? proveedorDe(hilo.model) : !rutaAgente('claude') && rutaAgente('opencode') ? 'opencode' : 'claude'
+    const agente = hilo
+      ? proveedorDe(hilo.model)
+      : !rutaAgente('claude') && rutaAgente('opencode')
+        ? 'opencode'
+        : 'claude'
     const nombre = NOMBRE_AGENTE[agente]
     const prompt = partes.join('\n\n')
     const conEsquema = `${prompt}\n\nResponde solo con un JSON que cumpla este esquema:\n${JSON.stringify(ESQUEMA_AYUDA)}`
@@ -190,7 +268,11 @@ export function comunidad(app: string, o: Opciones) {
           ? await redactarOpenCode(hilo?.model, hilo?.cwd ?? tmpdir(), conEsquema, [], AYUDA)
           : agente === 'claude' || agente === 'deepseek'
             ? await redactarConClaude(prompt, agente === 'deepseek')
-            : await redactarConAgente(hilo!.model, `<instrucciones>\n${AYUDA}\n</instrucciones>\n\n${conEsquema}\n\nNo uses herramientas ni abras archivos: contesta con lo que ya tienes aquí.`, nombre)
+            : await redactarConAgente(
+                hilo!.model,
+                `<instrucciones>\n${AYUDA}\n</instrucciones>\n\n${conEsquema}\n\nNo uses herramientas ni abras archivos: contesta con lo que ya tienes aquí.`,
+                nombre
+              )
     const r = JSON.parse(/\{[\s\S]*\}/.exec(respuesta)?.[0] ?? 'null') as Partial<AyudaMejora> | null
     if (!r?.mejora) throw new Error(`${nombre} respondió algo que no se entiende. Intenta otra vez.`)
     return {
@@ -211,7 +293,9 @@ export function comunidad(app: string, o: Opciones) {
       prompt,
       options: {
         ...programaClaude(),
-        ...(deepseek ? { model: 'deepseek-flash', env: entornoDeepSeek('deepseek:deepseek-flash') } : { model: 'sonnet' }),
+        ...(deepseek
+          ? { model: 'deepseek-flash', env: entornoDeepSeek('deepseek:deepseek-flash') }
+          : { model: 'sonnet' }),
         systemPrompt: AYUDA,
         tools: [],
         maxTurns: 1,
@@ -256,16 +340,21 @@ export function comunidad(app: string, o: Opciones) {
         else ok(texto)
       }
       const plazo = setTimeout(() => acabar(`${nombre} no respondió a tiempo. Intenta otra vez.`), 180_000)
-      const run = conAgente(p, {
-        cwd,
-        model,
-        onEvent(e) {
-          if (e.t === 'text' && !e.parent) texto += e.delta
-          if (e.t === 'turn_end') acabar(e.ok ? undefined : (e.error ?? `${nombre} no pudo responder. Intenta otra vez.`))
+      const run = conAgente(
+        p,
+        {
+          cwd,
+          model,
+          onEvent(e) {
+            if (e.t === 'text' && !e.parent) texto += e.delta
+            if (e.t === 'turn_end')
+              acabar(e.ok ? undefined : (e.error ?? `${nombre} no pudo responder. Intenta otra vez.`))
+          },
+          onProviderSession() {},
+          onExit: (caida) => caida && acabar(`${nombre} se cerró antes de responder. Intenta otra vez.`)
         },
-        onProviderSession() {},
-        onExit: (caida) => caida && acabar(`${nombre} se cerró antes de responder. Intenta otra vez.`)
-      }, start)
+        start
+      )
       run.send(prompt)
     })
   }
@@ -275,7 +364,8 @@ export function comunidad(app: string, o: Opciones) {
       return await redactarCodexYoutube(model, cwd, prompt, [], ESQUEMA_AYUDA, undefined, 'low', AYUDA)
     } catch (error) {
       const detalle = error instanceof Error ? error.message : ''
-      if (/límite/.test(detalle)) throw new Error(`Llegaste al límite de tu plan de ${nombre}. Escríbela tú, o pide ayuda cuando se reinicie.`)
+      if (/límite/.test(detalle))
+        throw new Error(`Llegaste al límite de tu plan de ${nombre}. Escríbela tú, o pide ayuda cuando se reinicie.`)
       if (/Conecta/.test(detalle)) throw new Error(`Conecta tu cuenta de ${nombre} en Opciones → Agentes → Codex.`)
       throw new Error(`${nombre} no pudo responder. Intenta otra vez.`)
     }
@@ -288,10 +378,12 @@ export function comunidad(app: string, o: Opciones) {
     try {
       if (ruta === '/api/comunidad/archivo' && metodo === 'POST') {
         const tipo = url.searchParams.get('tipo') ?? ''
-        if (!tipo.startsWith('image/')) throw new Rechazo(415, 'Aquí solo se suben imágenes; un video, elígelo de «Mis videos».')
+        if (!tipo.startsWith('image/'))
+          throw new Rechazo(415, 'Aquí solo se suben imágenes; un video, elígelo de «Mis videos».')
         return enviar(res, 200, await subir(await bytes(req), tipo))
       }
-      if (ruta === '/api/comunidad/video' && metodo === 'POST') return enviar(res, 200, await subirVideo(String((await cuerpo<{ ruta?: string }>(req)).ruta ?? '')))
+      if (ruta === '/api/comunidad/video' && metodo === 'POST')
+        return enviar(res, 200, await subirVideo(String((await cuerpo<{ ruta?: string }>(req)).ruta ?? '')))
       if (ruta === '/api/comunidad/redactar' && metodo === 'POST') {
         const { texto, origen } = await cuerpo<{ texto?: string; origen?: unknown }>(req)
         try {
@@ -303,13 +395,21 @@ export function comunidad(app: string, o: Opciones) {
       if (ruta === '/api/mejoras' && metodo === 'POST') {
         const c = await cuerpo<{ titulo?: string; texto?: string; imagenes?: unknown; adjuntos?: unknown }>(req)
         const p = await nubeJson<PublicacionComunidad>('/comunidad/publicar', {
-          cuerpo: JSON.stringify({ categoria: 'mejoras', titulo: c.titulo ?? '', texto: c.texto ?? '', adjuntos: [...(Array.isArray(c.adjuntos) ? c.adjuntos : []), ...(await subirImagenes(c.imagenes))] })
+          cuerpo: JSON.stringify({
+            categoria: 'mejoras',
+            titulo: c.titulo ?? '',
+            texto: c.texto ?? '',
+            adjuntos: [...(Array.isArray(c.adjuntos) ? c.adjuntos : []), ...(await subirImagenes(c.imagenes))]
+          })
         })
         o.avisar({ type: 'comunidad' })
         return enviar(res, 200, p)
       }
       // Lo demás va al Worker tal cual.
-      const r = await nube(`${ruta.replace(/^\/api/, '')}${url.search}`, metodo === 'GET' ? {} : { metodo, cuerpo: (await bytes(req)).toString('utf8') || '{}' })
+      const r = await nube(
+        `${ruta.replace(/^\/api/, '')}${url.search}`,
+        metodo === 'GET' ? {} : { metodo, cuerpo: (await bytes(req)).toString('utf8') || '{}' }
+      )
       const texto = await r.text()
       res.writeHead(r.status, { 'content-type': 'application/json' })
       res.end(texto || '{}')
@@ -328,13 +428,16 @@ export function llaveDelCreador(): Credencial | undefined {
   return llave ? { llave } : undefined
 }
 
-
 /** La forma de la ayuda, que Codex respeta al pie de la letra (`outputSchema`). */
 const ESQUEMA_AYUDA = {
   type: 'object',
   additionalProperties: false,
   required: ['entendi', 'mejora', 'preguntas'],
-  properties: { entendi: { type: 'string' }, mejora: { type: 'string' }, preguntas: { type: 'array', items: { type: 'string' } } }
+  properties: {
+    entendi: { type: 'string' },
+    mejora: { type: 'string' },
+    preguntas: { type: 'array', items: { type: 'string' } }
+  }
 }
 
 const AYUDA = `Ayudas a quien usa Hermit a decir con claridad qué quiere que Hermit haga mejor, o qué le pasó, para publicarlo en la comunidad de Hermit. Hermit es una app de escritorio donde cada skill es una card y un agente (Claude, Codex, DeepSeek, Grok, Cursor…) hace el trabajo a la vista, en hilos de chat; tiene secciones como Mis videos, Modelos 3D y Comunidad.
