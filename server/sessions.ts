@@ -1,4 +1,16 @@
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, writeSync } from 'node:fs'
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statfsSync,
+  statSync,
+  writeSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { hardware, ramLibreBytes } from './gobernador.ts'
 import { critico, fijarHilos, vigilar } from './recursos.ts'
@@ -24,7 +36,10 @@ import type { Espera } from './etapas.ts'
  * cada 3) y por cada 4 GB de memoria. Y uno más no arranca con menos de 2 GB libres, que piden los renders; pero si no
  * trabaja ninguno, arranca igual: si no, un lote se quedaría esperando para siempre en una máquina con poca memoria.
  */
-export const CABEN = Math.max(1, Math.min(Math.floor(hardware.nucleos / 3), Math.floor((hardware.totalMb * 1024 * 1024) / 4e9)))
+export const CABEN = Math.max(
+  1,
+  Math.min(Math.floor(hardware.nucleos / 3), Math.floor((hardware.totalMb * 1024 * 1024) / 4e9))
+)
 /**
  * Cuántos agentes que no son video pueden esperar turno a la vez. Un chat suelto siempre arranca, pero si el
  * servidor vuelve con muchos hilos a medias, sus procesos no se levantan todos juntos y saturan la memoria.
@@ -78,7 +93,9 @@ function libreEn(ruta: string): number | null {
  * del modelo (`claude-opus-5-5[1m]`), que pedía la ventana de un millón de tokens que el modelo ya trae sin él. La skill
  * de un video del lote que esperaba iba en `pendiente`. Se guarda así la próxima vez que cambie.
  */
-function alDia(meta: SessionMeta & { provider?: string; queue?: unknown; pendiente?: { skill?: { name: string } } }): SessionMeta {
+function alDia(
+  meta: SessionMeta & { provider?: string; queue?: unknown; pendiente?: { skill?: { name: string } } }
+): SessionMeta {
   const { provider: _, queue: __, ...resto } = meta
   if (resto.pendiente?.skill) {
     resto.skill ??= resto.pendiente.skill.name
@@ -170,7 +187,14 @@ export class Sessions {
       const tareas = meta.background ?? []
       const mensajes = cortado ? sinLeer(this.load(meta.id)) : []
       // Un turno que seguía abierto cuando el servidor se cayó ya no va a terminar: se cierra a la vista.
-      if (cortado) this.emit(meta.id, { t: 'turn_end', at: Date.now(), ok: false, error: 'el servidor se cerró a mitad del turno.', caida: true })
+      if (cortado)
+        this.emit(meta.id, {
+          t: 'turn_end',
+          at: Date.now(),
+          ok: false,
+          error: 'el servidor se cerró a mitad del turno.',
+          caida: true
+        })
       // Lo que corría en segundo plano murió con el servidor.
       if (tareas.length) this.emit(meta.id, { t: 'background', tasks: [] })
       // El chat de una imagen del estudio no tiene agente que retomar: lo escribe el estudio (`hilo-imagen.ts`).
@@ -260,9 +284,23 @@ export class Sessions {
   }
 
   /** Con `carpeta`, el hilo nace sabiendo dónde trabaja: la de su video, nuevo o que ya existe. */
-  create(input: { cardId: string; title: string; model: string; effort?: string; cwd: string; carpeta?: string; imagenEstudio?: string }): SessionMeta {
+  create(input: {
+    cardId: string
+    title: string
+    model: string
+    effort?: string
+    cwd: string
+    carpeta?: string
+    imagenEstudio?: string
+  }): SessionMeta {
     const now = Date.now()
-    const meta: SessionMeta = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), ...input, createdAt: now, updatedAt: now, running: false }
+    const meta: SessionMeta = {
+      id: now.toString(36) + Math.random().toString(36).slice(2, 6),
+      ...input,
+      createdAt: now,
+      updatedAt: now,
+      running: false
+    }
     this.metas.set(meta.id, meta)
     this.events.set(meta.id, [])
     this.save(meta)
@@ -275,7 +313,13 @@ export class Sessions {
     for (const event of events) this.emit(id, event)
   }
 
-  send(id: string, text: string, skill?: SkillRef, images: string[] = [], opts: { permitirEspera?: boolean } = {}): void {
+  send(
+    id: string,
+    text: string,
+    skill?: SkillRef,
+    images: string[] = [],
+    opts: { permitirEspera?: boolean } = {}
+  ): void {
     if (text.trim() === '/compact' && !images.length) return this.compactar(id)
     if (this.compactando.has(id)) throw new Error('Espera a que termine la compactación.')
     const meta = this.metas.get(id)
@@ -297,7 +341,12 @@ export class Sessions {
    * si ya lo entregó en el mensaje, si el turno es el primero (el agente tiene que pedirlo) o si se pide seguir igual.
    * El primer turno se deja pasar para que el agente pueda preguntar por él; después, sin el archivo no se gasta nada.
    */
-  bloqueoEspera(id: string, text: string, images: string[] = [], opts: { permitirEspera?: boolean } = {}): string | undefined {
+  bloqueoEspera(
+    id: string,
+    text: string,
+    images: string[] = [],
+    opts: { permitirEspera?: boolean } = {}
+  ): string | undefined {
     const meta = this.metas.get(id)
     if (!meta || meta.running || opts.permitirEspera) return undefined
     const espera = this.esperaDe(meta)
@@ -333,7 +382,13 @@ export class Sessions {
    * Abre un turno. La skill del primer mensaje se recuerda en el hilo: mientras el agente no haya respondido no hay sesión
    * que retomar, y lo que se le vuelva a mandar (tras una caída, o un video del lote que empieza) la tiene que pedir.
    */
-  private turno(meta: SessionMeta, text: string, skill?: SkillRef, images: string[] = [], opts: { permitirEspera?: boolean } = {}) {
+  private turno(
+    meta: SessionMeta,
+    text: string,
+    skill?: SkillRef,
+    images: string[] = [],
+    opts: { permitirEspera?: boolean } = {}
+  ) {
     const bloqueo = this.bloqueoEspera(meta.id, text, images, opts)
     if (bloqueo) return this.emit(meta.id, { t: 'info', text: bloqueo })
     if (skill) meta.skill = skill.name
@@ -350,7 +405,12 @@ export class Sessions {
    * Un lote: un hilo por video, todos esperando, con su primer mensaje ya a la vista. `repartir` los arranca en orden
    * mientras quepan en la máquina.
    */
-  crearLote(input: { cardId: string; model: string; effort?: string; cwd: string }, videos: { title: string; text: string; carpeta: string }[], skill?: SkillRef, images: string[] = []): SessionMeta[] {
+  crearLote(
+    input: { cardId: string; model: string; effort?: string; cwd: string },
+    videos: { title: string; text: string; carpeta: string }[],
+    skill?: SkillRef,
+    images: string[] = []
+  ): SessionMeta[] {
     const lote = Date.now().toString(36)
     const metas = videos.map((v, i) => {
       const meta = this.create({ ...input, title: v.title })
@@ -401,7 +461,9 @@ export class Sessions {
     let otros = activos.length - videos
     let total = activos.length
     const ahogado = critico()
-    const esperan = todos.filter((m) => m.pendiente && !m.lote?.pausa).sort((a, b) => a.createdAt - b.createdAt || (a.lote?.n ?? 0) - (b.lote?.n ?? 0))
+    const esperan = todos
+      .filter((m) => m.pendiente && !m.lote?.pausa)
+      .sort((a, b) => a.createdAt - b.createdAt || (a.lote?.n ?? 0) - (b.lote?.n ?? 0))
     // Los sueltos que no son video arrancan siempre (con un tope de procesos); un video suelto también, salvo ahogado.
     for (const meta of esperan.filter((m) => !m.lote)) {
       const video = this.esVideo(meta)
@@ -415,7 +477,10 @@ export class Sessions {
       if (ahogado || videos >= CABEN || (total > 0 && ramLibreBytes() < LIBRE)) return
       const libre = libreEn(meta.cwd)
       if (libre !== null && libre < DISCO) {
-        return this.pausar(meta.lote!.id, `Quedan ${(libre / 1e9).toFixed(1)} GB libres en el disco de los videos, y un render llena varios: libera espacio y dale «Seguir».`)
+        return this.pausar(
+          meta.lote!.id,
+          `Quedan ${(libre / 1e9).toFixed(1)} GB libres en el disco de los videos, y un render llena varios: libera espacio y dale «Seguir».`
+        )
       }
       videos++
       total++
@@ -460,7 +525,12 @@ export class Sessions {
       meta.pendiente = { text: 'Sigue con lo que estabas haciendo, sin preguntar si no hace falta.' }
     }
     this.save(meta)
-    this.emit(meta.id, { t: 'info', text: sola ? 'Hermit abrió una sesión nueva con un resumen de lo hablado, y sigue desde ahí.' : 'Tu próximo mensaje abre una sesión nueva con un resumen de lo hablado.' })
+    this.emit(meta.id, {
+      t: 'info',
+      text: sola
+        ? 'Hermit abrió una sesión nueva con un resumen de lo hablado, y sigue desde ahí.'
+        : 'Tu próximo mensaje abre una sesión nueva con un resumen de lo hablado.'
+    })
     if (sola) setTimeout(() => this.repartir())
   }
 
@@ -507,11 +577,20 @@ export class Sessions {
     const run = this.runFor(meta)
     if (!run.compact) throw new Error('Este agente no admite compactación manual.')
     this.compactando.add(id)
-    this.emit(id, { t: 'info', text: `${proveedorDe(meta.model) === 'codex' ? 'Codex' : NOMBRE_AGENTE[proveedorDe(meta.model)]} está resumiendo lo antiguo del chat…` })
+    this.emit(id, {
+      t: 'info',
+      text: `${proveedorDe(meta.model) === 'codex' ? 'Codex' : NOMBRE_AGENTE[proveedorDe(meta.model)]} está resumiendo lo antiguo del chat…`
+    })
     this.emit(id, { t: 'turn_start', at: Date.now() })
-    try { run.compact() }
-    catch (error) {
-      this.emit(id, { t: 'turn_end', at: Date.now(), ok: false, error: error instanceof Error ? error.message : String(error) })
+    try {
+      run.compact()
+    } catch (error) {
+      this.emit(id, {
+        t: 'turn_end',
+        at: Date.now(),
+        ok: false,
+        error: error instanceof Error ? error.message : String(error)
+      })
     }
   }
 
@@ -520,7 +599,10 @@ export class Sessions {
     const meta = this.metas.get(id)
     // Cerrar el agente mataría lo que corre en segundo plano.
     if (!meta || meta.running || meta.background?.length) return
-    if (proveedorDe(meta.model) !== proveedorDe(model)) throw new Error(`Para cambiar de ${NOMBRE_AGENTE[proveedorDe(meta.model)]} a ${NOMBRE_AGENTE[proveedorDe(model)]}, abre un hilo nuevo. Cada proveedor conserva su propia conversación.`)
+    if (proveedorDe(meta.model) !== proveedorDe(model))
+      throw new Error(
+        `Para cambiar de ${NOMBRE_AGENTE[proveedorDe(meta.model)]} a ${NOMBRE_AGENTE[proveedorDe(model)]}, abre un hilo nuevo. Cada proveedor conserva su propia conversación.`
+      )
     meta.model = model
     meta.effort = effort
     this.cerrar(id)
@@ -560,7 +642,8 @@ export class Sessions {
   remove(id: string, borrarArchivos?: () => void) {
     const meta = this.metas.get(id)
     if (!meta) return
-    if (meta.running || meta.background?.length) throw new Error('El agente sigue trabajando en este hilo. Detenlo antes de eliminarlo.')
+    if (meta.running || meta.background?.length)
+      throw new Error('El agente sigue trabajando en este hilo. Detenlo antes de eliminarlo.')
     this.cerrar(id)
     this.cerrarRegistro(id)
     borrarArchivos?.()
@@ -615,12 +698,23 @@ export class Sessions {
       if (meta.running || meta.background?.length || !this.metas.has(id)) return
       // Solo si su último turno acabó bien: uno que detuviste, o que falló, no se retoma solo.
       const veces = this.despertados.get(id) ?? 0
-      if (programaDe(proveedorDe(meta.model)) !== 'claude' && meta.acaboBien && veces < DESPERTARES && this.runs.has(id)) {
+      if (
+        programaDe(proveedorDe(meta.model)) !== 'claude' &&
+        meta.acaboBien &&
+        veces < DESPERTARES &&
+        this.runs.has(id)
+      ) {
         this.despertados.set(id, veces + 1)
         this.emit(id, { t: 'info', text: 'Terminó lo que seguía en segundo plano: Hermit le pide al agente que siga.' })
-        return this.turno(meta, 'Terminó lo que tenías en segundo plano (tus subagentes o comandos). Si lo que pidió el usuario aún no está acabado, sigue con lo que falta sin preguntar; si ya lo está, no hagas nada más.')
+        return this.turno(
+          meta,
+          'Terminó lo que tenías en segundo plano (tus subagentes o comandos). Si lo que pidió el usuario aún no está acabado, sigue con lo que falta sin preguntar; si ya lo está, no hagas nada más.'
+        )
       }
-      this.emit(id, { t: 'info', text: 'Terminó lo que seguía en segundo plano: ya no queda nada trabajando en este hilo.' })
+      this.emit(id, {
+        t: 'info',
+        text: 'Terminó lo que seguía en segundo plano: ya no queda nada trabajando en este hilo.'
+      })
     }, CALMA)
     reloj.unref()
     this.fondoVacio.set(id, reloj)
@@ -647,31 +741,44 @@ export class Sessions {
     const suyas = turno.filter((e) => e.t === 'tool' && !e.parent)
     // El bloque `<opciones>` va detrás de la pregunta, así que se quita antes de mirar si el turno acaba preguntando algo.
     const cierre = partirOpciones(ultimoTexto(turno)).texto
-    if (!suyas.length || suyas.some((e) => e.t === 'tool' && PREGUNTAS.test(e.name)) || /\?[\s*_`)"»]*$/.test(cierre)) return
+    if (!suyas.length || suyas.some((e) => e.t === 'tool' && PREGUNTAS.test(e.name)) || /\?[\s*_`)"»]*$/.test(cierre))
+      return
     // Si el agente dijo que Flow lo reintenta solo, se le despierta a esa hora y no a los `CALMA`.
     const espera = esperaDeFlow(turno)
     clearTimeout(this.aMedias.get(id))
-    const reloj = setTimeout(() => {
-      this.aMedias.delete(id)
-      if (meta.running || meta.background?.length || !meta.acaboBien || !this.metas.has(id) || !this.runs.has(id)) return
-      let falta: string[]
-      try {
-        falta = this.faltaDe(meta)
-      } catch (error) {
-        return console.error(`No se pudo leer qué le falta a ${id}: ${error instanceof Error ? error.message : error}`)
-      }
-      if (!falta.length) return
-      const veces = this.despertados.get(id) ?? 0
-      if (veces >= DESPERTARES) {
-        return this.emit(id, { t: 'info', text: `El video sigue sin acabar (falta: ${falta.join(', ')}) y Hermit ya le pidió ${veces} veces seguidas que siguiera. Dile tú cómo seguir.` })
-      }
-      this.despertados.set(id, veces + 1)
-      this.emit(id, { t: 'info', text: `El agente cerró su turno con el video sin acabar (falta: ${falta.join(', ')}): Hermit le pide que siga.` })
-      this.turno(
-        meta,
-        `Cerraste tu turno, pero el video aún no está terminado: en su carpeta falta ${falta.join(', ')}. Sigue sin preguntar hasta terminarlo. Si una comprobación falla, arregla lo que dice y vuelve a probar; no cierres el turno con un borrador. Para solo si necesitas algo que únicamente puede darte el usuario, y entonces pídeselo con una pregunta.`
-      )
-    }, espera ? Math.max(CALMA, espera - Date.now()) : CALMA)
+    const reloj = setTimeout(
+      () => {
+        this.aMedias.delete(id)
+        if (meta.running || meta.background?.length || !meta.acaboBien || !this.metas.has(id) || !this.runs.has(id))
+          return
+        let falta: string[]
+        try {
+          falta = this.faltaDe(meta)
+        } catch (error) {
+          return console.error(
+            `No se pudo leer qué le falta a ${id}: ${error instanceof Error ? error.message : error}`
+          )
+        }
+        if (!falta.length) return
+        const veces = this.despertados.get(id) ?? 0
+        if (veces >= DESPERTARES) {
+          return this.emit(id, {
+            t: 'info',
+            text: `El video sigue sin acabar (falta: ${falta.join(', ')}) y Hermit ya le pidió ${veces} veces seguidas que siguiera. Dile tú cómo seguir.`
+          })
+        }
+        this.despertados.set(id, veces + 1)
+        this.emit(id, {
+          t: 'info',
+          text: `El agente cerró su turno con el video sin acabar (falta: ${falta.join(', ')}): Hermit le pide que siga.`
+        })
+        this.turno(
+          meta,
+          `Cerraste tu turno, pero el video aún no está terminado: en su carpeta falta ${falta.join(', ')}. Sigue sin preguntar hasta terminarlo. Si una comprobación falla, arregla lo que dice y vuelve a probar; no cierres el turno con un borrador. Para solo si necesitas algo que únicamente puede darte el usuario, y entonces pídeselo con una pregunta.`
+        )
+      },
+      espera ? Math.max(CALMA, espera - Date.now()) : CALMA
+    )
     reloj.unref()
     this.aMedias.set(id, reloj)
   }
@@ -687,16 +794,35 @@ export class Sessions {
     clearTimeout(this.relojes.get(id))
     this.relojes.delete(id)
     if (event.t === 'turn_start' && meta.lote) this.despertadores.delete(id)
-    if (event.t === 'tool' && (event.name === 'ScheduleWakeup' || event.name === 'CronCreate') && !(event.input as { stop?: boolean } | null)?.stop) {
+    if (
+      event.t === 'tool' &&
+      (event.name === 'ScheduleWakeup' || event.name === 'CronCreate') &&
+      !(event.input as { stop?: boolean } | null)?.stop
+    ) {
       this.despertadores.add(id)
     }
-    if (meta.running || meta.background?.length || meta.pendiente || (meta.lote && !meta.acaboBien) || this.despertadores.has(id) || !this.runs.has(id)) return
+    if (
+      meta.running ||
+      meta.background?.length ||
+      meta.pendiente ||
+      (meta.lote && !meta.acaboBien) ||
+      this.despertadores.has(id) ||
+      !this.runs.has(id)
+    )
+      return
     const programa = programaDe(proveedorDe(meta.model))
-    if (!meta.lote && (!meta.providerSessionId || (programa !== 'claude' && programa !== 'codex' && programa !== 'opencode'))) return
-    const reloj = setTimeout(() => {
-      this.relojes.delete(id)
-      this.cerrarQuieto(id)
-    }, meta.lote ? OCIOSO : AGENTE_OCIOSO)
+    if (
+      !meta.lote &&
+      (!meta.providerSessionId || (programa !== 'claude' && programa !== 'codex' && programa !== 'opencode'))
+    )
+      return
+    const reloj = setTimeout(
+      () => {
+        this.relojes.delete(id)
+        this.cerrarQuieto(id)
+      },
+      meta.lote ? OCIOSO : AGENTE_OCIOSO
+    )
     reloj.unref()
     this.relojes.set(id, reloj)
   }
@@ -715,7 +841,12 @@ export class Sessions {
     const live = this.runs.get(meta.id)
     if (live) return live
     // Un hilo de Codex sigue con la llave o con la cuenta con que empezó; los de antes de las llaves, con la cuenta.
-    const conLlave = proveedorDe(meta.model) === 'codex' ? (meta.providerSessionId ? !!meta.conLlave : !!llaveEnUso('codex')) : undefined
+    const conLlave =
+      proveedorDe(meta.model) === 'codex'
+        ? meta.providerSessionId
+          ? !!meta.conLlave
+          : !!llaveEnUso('codex')
+        : undefined
     const run = this.crearAgente({
       cwd: meta.cwd,
       model: meta.model,
@@ -736,7 +867,8 @@ export class Sessions {
           this.despertadores.delete(meta.id)
           this.runs.delete(meta.id)
         }
-        if (caida && this.metas.has(meta.id)) this.retomar(meta, caida.turno ? sinLeer(this.load(meta.id)) : [], caida.turno, meta.background ?? [])
+        if (caida && this.metas.has(meta.id))
+          this.retomar(meta, caida.turno ? sinLeer(this.load(meta.id)) : [], caida.turno, meta.background ?? [])
       },
       onProviderSession: (providerId) => {
         meta.providerSessionId = providerId
@@ -773,14 +905,26 @@ export class Sessions {
       this.save(meta)
     }
     if (event.t === 'turn_end') this.compactando.delete(id)
-    if ((event.t === 'turn_end' || event.t === 'background') && !meta.running && !meta.background?.length && this.compactarPendiente.delete(id)) {
+    if (
+      (event.t === 'turn_end' || event.t === 'background') &&
+      !meta.running &&
+      !meta.background?.length &&
+      this.compactarPendiente.delete(id)
+    ) {
       setTimeout(() => {
-        try { this.compactar(id) }
-        catch (error) { this.emit(id, { t: 'info', text: `No se pudo compactar: ${error instanceof Error ? error.message : String(error)}` }) }
+        try {
+          this.compactar(id)
+        } catch (error) {
+          this.emit(id, {
+            t: 'info',
+            text: `No se pudo compactar: ${error instanceof Error ? error.message : String(error)}`
+          })
+        }
       })
     }
     // Una caída es de este hilo y se retoma sola; un error del proveedor (un límite de uso) le pasaría a todos.
-    if (event.t === 'turn_end' && !event.ok && !event.caida && meta.lote) this.pausar(meta.lote.id, `«${meta.title}»: ${event.error ?? 'se detuvo'}`)
+    if (event.t === 'turn_end' && !event.ok && !event.caida && meta.lote)
+      this.pausar(meta.lote.id, `«${meta.title}»: ${event.error ?? 'se detuvo'}`)
     // Los lotes liberan pronto su proceso; un chat lo conserva para volver y se cierra tras un reposo más largo.
     this.ocioso(id, meta, event)
     this.avisarFondo(id, meta, event, habia)
@@ -805,14 +949,21 @@ export class Sessions {
       try {
         const fuente = statSync(file)
         const vista = JSON.parse(readFileSync(join(this.dir, 'vistas', `${id}.json`), 'utf8'))
-        if (vista.version === 1 && vista.bytes === fuente.size && vista.mtime === fuente.mtimeMs && Array.isArray(vista.events)) {
+        if (
+          vista.version === 1 &&
+          vista.bytes === fuente.size &&
+          vista.mtime === fuente.mtimeMs &&
+          Array.isArray(vista.events)
+        ) {
           if (vista.terminado === false) escribir(() => appendFileSync(file, '\n'))
           list = vista.events as AgentEvent[]
           this.events.set(id, list)
           this.soltar(id)
           return list
         }
-      } catch { /* La vista es regenerable; el registro original sigue siendo la fuente de verdad. */ }
+      } catch {
+        /* La vista es regenerable; el registro original sigue siendo la fuente de verdad. */
+      }
       const texto = existsSync(file) ? readFileSync(file, 'utf8') : ''
       // Una línea a medias (se cortó al escribirla) se salta, en vez de perder el hilo entero. Si es la última, se cierra
       // para que lo siguiente no se pegue a ella.
