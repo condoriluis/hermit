@@ -28,6 +28,12 @@ test('también lee **Files** en negrita, y sin esa sección no hay lista', () =>
   assert.deepEqual(archivosDelIssue('## Goal\n\nnada'), [])
 })
 
+test('lee la sección Files del formulario de issue (### y bloque de código), no sus vallas ni campos vacíos', () => {
+  const formulario = '### Files\n\n```text\nweb/src/\nAGENTS.md\n```\n\n### Depends on\n\n_No response_'
+  assert.deepEqual(archivosDelIssue(formulario), ['web/src/', 'AGENTS.md'])
+  assert.deepEqual(archivosDelIssue('### Files\n\n_No response_'), [])
+})
+
 test('un PR que solo toca lo listado pasa; una carpeta con / cubre lo de debajo', () => {
   const lista = archivosDelIssue(ISSUE)
   const cambiadas = ['AGENTS.md', '.claude/skills/revisar-pr/SKILL.md', 'scripts/archivos-del-issue.ts']
