@@ -62,7 +62,11 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
         <h2 id="com-perfil-titulo">{yo.nombre ? 'Tu perfil' : '¿Cómo te llamas?'}</h2>
         <p>Así te ven en la comunidad: tu nombre y, si quieres, tu foto.</p>
         <div className="com-perfil-foto">
-          <button className={subiendo ? 'subiendo' : ''} title="Elegir una foto" onClick={() => elegir.current?.click()}>
+          <button
+            className={subiendo ? 'subiendo' : ''}
+            title="Elegir una foto"
+            onClick={() => elegir.current?.click()}
+          >
             <Cara autor={vista} tam="grande" />
           </button>
           <div>
@@ -75,7 +79,13 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
               </button>
             )}
           </div>
-          <input ref={elegir} type="file" accept="image/*" hidden onChange={(e) => (void subir(e.target.files?.[0]), (e.target.value = ''))} />
+          <input
+            ref={elegir}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => (void subir(e.target.files?.[0]), (e.target.value = ''))}
+          />
         </div>
         <input
           className="com-perfil-nombre"
