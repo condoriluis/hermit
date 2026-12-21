@@ -14,6 +14,16 @@ import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
 import { api } from './api'
+import {
+  cargar,
+  type EstadoMotor,
+  estadoInicial,
+  type Entorno,
+  localOutDe,
+  paso,
+  reponer,
+  type SegProg
+} from './reproduccion-clips'
 import './Recortes.css'
 import {
   claveSnapshot,
@@ -519,18 +529,8 @@ export function MonitorRecortes(props: {
   const [pos, setPos] = useState(0)
   const va = useRef<HTMLVideoElement>(null)
   const vb = useRef<HTMLVideoElement>(null)
-  // `prep`: el tramo que ya espera en el video de reserva, cargado y en su primer cuadro (`precargar`).
-  const eng = useRef({
-    i: 0,
-    cur: 'a' as 'a' | 'b',
-    blend: false,
-    t0: 0,
-    dur: 0,
-    tipo: '',
-    segT0: 0,
-    revT0: 0,
-    prep: ''
-  })
+  /** Dónde va la reproducción (`reproduccion-clips.ts`). */
+  const eng = useRef<EstadoMotor>(estadoInicial())
   const raf = useRef(0)
   const barra = useRef<HTMLDivElement>(null)
   /** El segundo al que va el video del cuadro en pausa: si aún carga su archivo, va al último pedido. */
@@ -668,22 +668,6 @@ export function MonitorRecortes(props: {
     }
   }
 
-  type SegProg = {
-    clipNombre: string
-    src: string
-    desde: number
-    fin: number
-    d: number
-    vel: number
-    reversa: boolean
-    congelarEn?: number
-    crop?: CropClip
-    color?: AjusteColor
-    keyframes?: KeyframeTransform[]
-    tipo: string
-    tr: number
-  }
-
   const proxies = useProxies(props.donde, !enVivo, datos.clips.map((c) => `${c.ruta}|${c.mtime ?? 0}`).join('\n'))
   /** El programa de la vista previa: cada tramo que queda de cada clip, con velocidad, crop, color, keyframes y transición. */
   const prog = useMemo<SegProg[]>(() => {
@@ -737,12 +721,11 @@ export function MonitorRecortes(props: {
   )
 
   const el = (k: 'a' | 'b') => (k === 'a' ? va : vb).current
-  const otro = (k: 'a' | 'b') => (k === 'a' ? 'b' : 'a')
   const onTiempo = useRef(props.onTiempo)
   onTiempo.current = props.onTiempo
 
   function aplicarVisual(
-    v: HTMLVideoElement,
+    v: HTMLMediaElement,
     seg: SegProg | undefined,
     localOut: number,
     multOpacidad = 1,
@@ -791,60 +774,12 @@ export function MonitorRecortes(props: {
     v.style.opacity = String(clamp(tf.opacidad * multOpacidad, 0, 1))
   }
 
-  function resetEstilo(v: HTMLVideoElement, gain = 1, seg?: SegProg, localOut = 0) {
-    v.playbackRate = seg && seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
-    aplicarVisual(v, seg, localOut, 1)
-    setMediaGain(v, gain)
-  }
-
-  /** La mezcla del borde: soporta todas las transiciones de `unir.py` con duración configurable. */
-  function mezcla(
-    a: HTMLVideoElement,
-    b: HTMLVideoElement,
-    pr: number,
-    tipo: string,
-    gA = 1,
-    gB = 1,
-    segA?: SegProg,
-    segB?: SegProg,
-    tA = 0,
-    tB = 0
-  ) {
-    if (tipo === 'slideleft') {
-      aplicarVisual(a, segA, tA, 1, `translateX(${-pr * 30}%)`)
-      aplicarVisual(b, segB, tB, 1, `translateX(${(1 - pr) * 100}%)`)
-    } else if (tipo === 'slideright') {
-      aplicarVisual(a, segA, tA, 1, `translateX(${pr * 30}%)`)
-      aplicarVisual(b, segB, tB, 1, `translateX(${-(1 - pr) * 100}%)`)
-    } else if (tipo === 'slideup') {
-      aplicarVisual(a, segA, tA, 1, `translateY(${-pr * 30}%)`)
-      aplicarVisual(b, segB, tB, 1, `translateY(${(1 - pr) * 100}%)`)
-    } else if (tipo === 'slidedown') {
-      aplicarVisual(a, segA, tA, 1, `translateY(${pr * 30}%)`)
-      aplicarVisual(b, segB, tB, 1, `translateY(${-(1 - pr) * 100}%)`)
-    } else if (tipo === 'circleopen' || tipo === 'circleclose' || tipo === 'radial') {
-      aplicarVisual(a, segA, tA, 1)
-      aplicarVisual(b, segB, tB, 1)
-      const rPct = tipo === 'circleclose' ? (1 - pr) * 75 : pr * 75
-      if (tipo === 'circleclose') a.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
-      else b.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
-    } else if (tipo === 'fadeblack' || tipo === 'fadewhite') {
-      const opA = pr < 0.5 ? 1 - pr * 2 : 0
-      const opB = pr < 0.5 ? 0 : (pr - 0.5) * 2
-      aplicarVisual(a, segA, tA, opA)
-      aplicarVisual(b, segB, tB, opB)
-    } else {
-      aplicarVisual(a, segA, tA, 1 - pr)
-      aplicarVisual(b, segB, tB, pr)
-    }
-    setMediaGain(a, gA * Math.max(0, 1 - pr))
-    setMediaGain(b, gB * Math.min(1, pr))
-  }
-
-  function localOutDe(seg: SegProg, v: HTMLVideoElement, ahora = performance.now()): number {
-    if (seg.congelarEn !== undefined) return clamp((ahora - eng.current.segT0) / 1000, 0, seg.d)
-    if (seg.reversa) return clamp((ahora - eng.current.revT0) / 1000, 0, seg.d)
-    return clamp((v.currentTime - seg.desde) / seg.vel, 0, seg.d)
+  /** Lo que el motor (`reproduccion-clips.ts`) necesita de este monitor: los dos videos, su imagen y su sonido. */
+  function motor(): Entorno<HTMLVideoElement> | null {
+    const a = va.current
+    const b = vb.current
+    if (!a || !b) return null
+    return { a, b, visual: aplicarVisual, ganancia: setMediaGain, gananciaClip: gananciaClipEn }
   }
 
   function posicion(): number {
@@ -853,7 +788,7 @@ export function MonitorRecortes(props: {
     const v = el(e.cur)
     const seg = p[e.i]
     if (!v || !seg) return 0
-    return salidas[e.i] + localOutDe(seg, v)
+    return salidas[e.i] + localOutDe(e, seg, v, performance.now())
   }
 
   /** El segundo de la fuente del clip que suena al segundo `t` de salida (el programa aplanado de los tramos). */
@@ -874,45 +809,6 @@ export function MonitorRecortes(props: {
     return { src: seg.src, t: srcT, seg, localOut }
   }
 
-  /** Cambia el archivo de `v` solo si es otro: volver a poner el mismo `src` lo descarga y lo decodifica de nuevo. */
-  function cargar(v: HTMLVideoElement, src: string): boolean {
-    if (v.getAttribute('src') === src) return false
-    v.src = src
-    return true
-  }
-
-  /** El primer segundo de la fuente que suena en un tramo. */
-  const inicioDe = (s: SegProg) => (s.congelarEn !== undefined ? s.congelarEn : s.reversa ? s.fin - 0.04 : s.desde)
-
-  /**
-   * Deja el tramo que sigue al `e.i` cargado y en su primer cuadro en el video de reserva, oculto: al llegar el corte
-   * solo falta reproducirlo, sin esperar a que baje y busque.
-   */
-  function precargar() {
-    const e = eng.current
-    const ns = progRef.current[e.i + 1]
-    const nxt = el(otro(e.cur))
-    if (!ns || !nxt) return
-    const prep = `${e.i + 1}|${ns.src}|${inicioDe(ns)}`
-    if (e.prep === prep) return
-    e.prep = prep
-    nxt.pause()
-    nxt.style.opacity = '0'
-    cargar(nxt, ns.src)
-    nxt.currentTime = inicioDe(ns)
-  }
-
-  /** Pone en `nxt` el tramo `ns`, que entra ahora: si `precargar` ya lo dejó listo, no se toca. */
-  function entrar(nxt: HTMLVideoElement, ns: SegProg) {
-    const e = eng.current
-    if (e.prep !== `${e.i + 1}|${ns.src}|${inicioDe(ns)}`) {
-      cargar(nxt, ns.src)
-      nxt.currentTime = inicioDe(ns)
-    }
-    e.prep = ''
-    nxt.playbackRate = ns.congelarEn === undefined && !ns.reversa ? ns.vel : 1
-  }
-
   /**
    * El fotograma del segundo `t` de salida, en pausa, en el video de arriba (el otro se oculta). Si hay que cambiar de
    * archivo, busca al tener sus datos. `listo` avisa cuando el cuadro ya está.
@@ -929,7 +825,8 @@ export function MonitorRecortes(props: {
     }
     if (!f || !v) return listo?.()
     eng.current.prep = ''
-    resetEstilo(v, 1, f.seg, f.localOut)
+    const env = motor()
+    if (env) reponer(env, v, 1, f.seg, f.localOut)
     destino.current = f.t
     const ir = () => {
       v.pause()
@@ -1001,85 +898,17 @@ export function MonitorRecortes(props: {
   function cuadro() {
     const p = progRef.current
     const e = eng.current
-    const cur = el(e.cur)
-    if (!cur || !p.length) return
-    const seg = p[e.i]
+    const env = motor()
+    if (!env || !p.length) return
     const ahora = performance.now()
-    if (seg.reversa && seg.congelarEn === undefined) {
-      const localRev = clamp((ahora - e.revT0) / 1000, 0, seg.d)
-      const targetSrc = clamp(seg.fin - localRev * seg.vel, seg.desde, seg.fin - 0.04)
-      if (Math.abs(cur.currentTime - targetSrc) > 0.05) {
-        try {
-          cur.currentTime = targetSrc
-        } catch {}
-      }
-    }
-    const localCur = localOutDe(seg, cur, ahora)
-    if (e.blend) {
-      const pr = Math.min(1, (ahora - e.t0) / Math.max(1, e.dur))
-      const nxt = el(otro(e.cur))
-      const ns = p[e.i + 1]
-      const gCur = gananciaClipEn(seg.clipNombre, localCur, seg.d)
-      const localNxt = nxt && ns ? localOutDe(ns, nxt, ahora) : 0
-      const gNxt = nxt && ns ? gananciaClipEn(ns.clipNombre, localNxt, ns.d) : 0
-      if (nxt) mezcla(cur, nxt, pr, e.tipo, gCur, gNxt, seg, ns, localCur, localNxt)
-      if (pr >= 1) {
-        cur.pause()
-        const nuevo = otro(e.cur)
-        const nv = el(nuevo)!
-        resetEstilo(nv, gNxt, ns, localNxt)
-        e.cur = nuevo
-        e.i++
-        e.blend = false
-      }
-    } else {
-      precargar()
-      const gCur = gananciaClipEn(seg.clipNombre, localCur, seg.d)
-      aplicarVisual(cur, seg, localCur, 1)
-      setMediaGain(cur, gCur)
-      const restan = seg.d - localCur
-      const tr = seg.tr
-      if (e.i < p.length - 1 && tr > 0 && restan <= tr + 0.06) {
-        const ns = p[e.i + 1]
-        const nxt = el(otro(e.cur))
-        if (nxt) {
-          entrar(nxt, ns)
-          resetEstilo(nxt, 0, ns, 0)
-          e.segT0 = ahora
-          e.revT0 = ahora
-          if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
-          e.blend = true
-          e.t0 = ahora
-          e.dur = tr * 1000
-          e.tipo = seg.tipo
-        }
-      } else if (
-        localCur >= seg.d - 0.04 ||
-        (seg.congelarEn === undefined && !seg.reversa && (cur.currentTime >= seg.fin - 0.04 || cur.ended))
-      ) {
-        if (e.i >= p.length - 1) {
-          terminar()
-          return
-        }
-        const ns = p[e.i + 1]
-        const nxt = el(otro(e.cur))
-        if (nxt) {
-          entrar(nxt, ns)
-          resetEstilo(nxt, gananciaClipEn(ns.clipNombre, 0, ns.d), ns, 0)
-          e.segT0 = ahora
-          e.revT0 = ahora
-          if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
-          else nxt.pause()
-          cur.pause()
-          e.cur = otro(e.cur)
-          e.i++
-        }
-      }
+    if (paso(e, p, env, ahora) === 'fin') {
+      terminar()
+      return
     }
     const t = posicion()
     const segActual = p[e.i]
     const vozClipActiva = segActual
-      ? gananciaClipEn(segActual.clipNombre, localOutDe(segActual, el(e.cur)!, ahora), segActual.d) > 0.01
+      ? gananciaClipEn(segActual.clipNombre, localOutDe(e, segActual, env[e.cur], ahora), segActual.d) > 0.01
       : false
     sincronizarExtras(t, vozClipActiva)
     if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
@@ -1121,17 +950,7 @@ export function MonitorRecortes(props: {
     const seg = p[i]
     const localOut = clamp(Math.max(0, desde - salidas[i]), 0, seg.d)
     const ahora = performance.now()
-    eng.current = {
-      i,
-      cur: 'a',
-      blend: false,
-      t0: 0,
-      dur: 0,
-      tipo: '',
-      segT0: ahora - localOut * 1000,
-      revT0: ahora - localOut * 1000,
-      prep: ''
-    }
+    eng.current = estadoInicial(i, ahora - localOut * 1000)
     const a = va.current
     if (!a || !seg) return
     const w = vb.current
@@ -1150,7 +969,8 @@ export function MonitorRecortes(props: {
           ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
           : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
     const gIni = gananciaClipEn(seg.clipNombre, localOut, seg.d)
-    resetEstilo(a, gIni, seg, localOut)
+    const env = motor()
+    if (env) reponer(env, a, gIni, seg, localOut)
     if (seg.congelarEn === undefined && !seg.reversa) void a.play().catch(() => {})
     else a.pause()
     sincronizarExtras(desde, gIni > 0.01)
