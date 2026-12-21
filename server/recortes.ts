@@ -31,7 +31,7 @@ import type { Card, ServerPush } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf } from './etapas.ts'
-import { BANDERAS, rutaPythonHermit } from './requisitos.ts'
+import { BANDERAS } from './requisitos.ts'
 import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
 import {
@@ -64,7 +64,7 @@ import {
 } from '../shared/recortes.ts'
 import { aplicarAccionTimeline, type AccionTimeline } from '../shared/recortes-acciones.ts'
 import { servirOnda } from './motor.ts'
-import { duracionDelVideoSync, duracionSync, tamanoDelVideoSync } from './medios.ts'
+import { duracionDelVideoSync, duracionSync, rutaPython, tamanoDelVideoSync } from './medios.ts'
 
 type Estado = EstadoRearme
 type Clip = ClipRecorte
@@ -635,7 +635,7 @@ export function recortes(
     const refVideo = info.modo === 'post' ? (info.salidaPost ?? clips[0].ruta) : video
     const formato = normalizarFormato(opts?.formato) ?? formatoGuardado ?? (refVideo ? formaDe(refVideo) : 'vertical')
     const exportPreset = normalizarExport(opts?.exportar) ?? exportGuardado
-    const python = rutaPythonHermit() ?? 'python'
+    const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })
     const log = createWriteStream(join(revision, 'rearmar.log'))
@@ -984,7 +984,7 @@ export function recortes(
           2
         )
       )
-      const python = rutaPythonHermit() ?? 'python'
+      const python = rutaPython()
       const resSub = await new Promise<
         | { ok: true; idioma?: string; segmentos: { start: number; end: number; text: string }[] }
         | { ok: false; error: string }
