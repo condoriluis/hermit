@@ -201,7 +201,12 @@ export interface PublicacionHecha {
   cuando?: number
 }
 
-export type Pieza = ({ tipo: 'video' } & VideoHecho) | ({ tipo: 'articulo' } & ArticuloHecho) | ({ tipo: 'imagen' } & ImagenHecha) | ({ tipo: 'presentacion' } & PresentacionHecha) | ({ tipo: 'publicacion' } & PublicacionHecha)
+export type Pieza =
+  | ({ tipo: 'video' } & VideoHecho)
+  | ({ tipo: 'articulo' } & ArticuloHecho)
+  | ({ tipo: 'imagen' } & ImagenHecha)
+  | ({ tipo: 'presentacion' } & PresentacionHecha)
+  | ({ tipo: 'publicacion' } & PublicacionHecha)
 
 /** El tipo de una pieza: lo que elige su tarjeta y la galería donde sale. */
 export type TipoPieza = Pieza['tipo']
@@ -224,9 +229,7 @@ export const deTipo = <T extends TipoPieza>(piezas: Pieza[], tipo: T): Extract<P
  * La previa de la card de un estilo: un clip mudo de pocos segundos de su último video y su primer cuadro, o la última
  * imagen o portada de una card que genera imágenes o artículos.
  */
-export type Previa =
-  | { tipo: 'video'; video: string; cuadro: string }
-  | { tipo: 'imagen'; imagen: string }
+export type Previa = { tipo: 'video'; video: string; cuadro: string } | { tipo: 'imagen'; imagen: string }
 
 /**
  * Un lote: el compositor manda cada enlace a su propio hilo, con su carpeta ya nombrada. `prefijo` va delante del nombre
@@ -362,7 +365,11 @@ export interface Avance {
    * `t` es el de su entrada más nueva. Las dos hablan con el monitor por `postMessage` (`listo`, `tiempo`, `ir`, `play`,
    * `pausa`). `renders`: los videos renderizados de la fase Video, del más avanzado al primero.
    */
-  monitor?: { motor?: { url: string; v: number; armando: boolean; error?: string }; vivo?: { url: string; t: number }; renders: Render[] }
+  monitor?: {
+    motor?: { url: string; v: number; armando: boolean; error?: string }
+    vivo?: { url: string; t: number }
+    renders: Render[]
+  }
   /** Los videos terminados del hilo, los que se descargan. */
   finales?: VideoFinal[]
   /** El % del render en curso (0–100): lo escribe el script del estilo en `out/_render.progreso`; el monitor lo muestra llenando el borde del video. */
@@ -418,7 +425,17 @@ export type AgentEvent =
    * sabe (se cortó antes de que el SDK lo diera, es el primer turno tras retomar la sesión o el modelo no tiene precio).
    */
   /** `relevo`: la sesión del agente ya no sirve; el hilo sigue en otra con un resumen, sola (`sigue`) o con el siguiente mensaje. */
-  | { t: 'turn_end'; at: number; ok: boolean; error?: string; costUsd?: number; tokens?: Tokens; caida?: boolean; relevo?: 'sigue' | 'espera'; model?: string }
+  | {
+      t: 'turn_end'
+      at: number
+      ok: boolean
+      error?: string
+      costUsd?: number
+      tokens?: Tokens
+      caida?: boolean
+      relevo?: 'sigue' | 'espera'
+      model?: string
+    }
   | { t: 'info'; text: string }
   /** El agente tarda en arrancar: `dura`, lo que se espera en ms, desde `desde`. `listo`: ya arrancó. El fin del turno también lo acaba. */
   | { t: 'arranque'; nombre: string; desde: number; dura: number; listo?: boolean }
@@ -497,7 +514,6 @@ export interface Lote {
   /** Por qué el lote dejó de lanzar videos (uno acabó con error). Solo lo llevan los que esperan. */
   pausa?: string
 }
-
 
 /** Lo que enseña la pantalla de Opciones. De una llave solo viaja el final, para reconocerla. */
 export interface Opciones {
@@ -1278,7 +1294,12 @@ export interface Rendimiento {
   canal: { id: string; nombre: string; suscriptores: number }
   videos: VideoPropio[]
   /** Los últimos 28 días del canal: qué parte de las vistas es de suscriptores (%), y de dónde, qué edad y en qué te ven. */
-  audiencia?: { deSuscriptores?: number; paises: [string, number][]; edades: [string, number][]; dispositivos: [string, number][] }
+  audiencia?: {
+    deSuscriptores?: number
+    paises: [string, number][]
+    edades: [string, number][]
+    dispositivos: [string, number][]
+  }
   /** Cuándo se leyó Studio (`studio.json`, «2026-10-20»). */
   studio?: string
 }
@@ -1405,7 +1426,14 @@ export interface PanelDictado {
   /** Los dictados abiertos ahora mismo. */
   enCurso: number
   /** Cada llave: su saldo en dólares, desde cuándo está agotada y lo que Deepgram cuenta en el periodo; `null` si no se pudo leer. */
-  llaves: { nombre: string; fin: string; saldo: number | null; agotada: string | null; segundos: number | null; peticiones: number | null }[]
+  llaves: {
+    nombre: string
+    fin: string
+    saldo: number | null
+    agotada: string | null
+    segundos: number | null
+    peticiones: number | null
+  }[]
   /** Los días con algo dictado, del más nuevo al más viejo. */
   dias: { dia: string; segundos: number; personas: number }[]
   /** Quien dictó, de quien más a quien menos; el creador es `creador`, sin correo. */
@@ -1505,7 +1533,13 @@ export type ServerPush =
   /** Ideas: con `trabajo`, un paso de la investigación; sin él, cambió un archivo de la carpeta del canal. */
   | { type: 'ideas'; canalId: string; trabajo?: TrabajoYT }
   /** Redes: cambió algo de lo programado (va cada vez que se guarda), con lo que pide atención; con `acabo`, al terminar lo que mandaste; con `foto`, cuando llega la foto de una cuenta; con `borrador`, el paso en que va cada página al escribir su post de Facebook. */
-  | { type: 'redes'; aviso: AvisoRedes; acabo?: TandaRedes; foto?: { red: RedId; cuenta: string; url: string }; borrador?: { pasos: Record<string, string> } }
+  | {
+      type: 'redes'
+      aviso: AvisoRedes
+      acabo?: TandaRedes
+      foto?: { red: RedId; cuenta: string; url: string }
+      borrador?: { pasos: Record<string, string> }
+    }
   /** Comunidad: se publicó algo desde esta computadora fuera de la sección (desde un hilo, o el agente). */
   | { type: 'comunidad' }
   /** Clips en vivo: cambió el estado del live (se conectó, falló, terminó, cerró) o un clip. */
@@ -1513,7 +1547,12 @@ export type ServerPush =
   /** Clips en vivo: frases nuevas de la transcripción, desde el índice `desde` de la lista. */
   | { type: 'envivo-texto'; desde: number; segmentos: VivoSegmento[] }
   /** Editor de clips (F6): el agente o el servidor actualizó la línea de tiempo o el estado de render. */
-  | { type: 'recortes'; proyecto: string; evento: 'timeline' | 'render'; estado?: { estado: string; progreso?: number; etapa?: string; codigo?: number } }
+  | {
+      type: 'recortes'
+      proyecto: string
+      evento: 'timeline' | 'render'
+      estado?: { estado: string; progreso?: number; etapa?: string; codigo?: number }
+    }
 
 /**
  * Una fuente del radar (`server/radar/fuentes.ts`), como se guarda en `data/radar/fuentes.json`. `pagina` es una página
@@ -1759,13 +1798,24 @@ export interface CuentaEnFlow {
   correo: string
   deLaVoz: boolean
   generando: boolean
-  descansa?: { hasta: number; motivo: 'creditos' | 'frenada' | 'sesion' | 'navegador' | 'limite'; veces?: number; dicho?: string }
+  descansa?: {
+    hasta: number
+    motivo: 'creditos' | 'frenada' | 'sesion' | 'navegador' | 'limite'
+    veces?: number
+    dicho?: string
+  }
   /** Solo para Google Vids: su cupo va aparte del de Flow, y su descanso también (`descansosVids` del servidor). */
   descansaVids?: { hasta: number; motivo: 'creditos' | 'frenada' | 'sesion' }
   saldo?: SaldoFlow
   queda?: { creditos: number; piso: boolean }
   hoy: GastoFlow
-  errorLeer?: { motivo: 'sesion' | 'navegador' | 'flow'; veces: number; ultimo: number; proximo: number; dicho?: string }
+  errorLeer?: {
+    motivo: 'sesion' | 'navegador' | 'flow'
+    veces: number
+    ultimo: number
+    proximo: number
+    dicho?: string
+  }
 }
 
 /**
@@ -1874,7 +1924,11 @@ export interface PuenteNavegador {
    * Pone la página del hilo en `caja` (en píxeles de la interfaz), encima de todo; sin hilo, la esconde. Con `pantalla`,
    * la página mide eso y se encoge a la caja; sin ella, mide lo que la caja.
    */
-  ver(hilo: string | null, caja?: { x: number; y: number; width: number; height: number }, pantalla?: PantallaNavegador | null): void
+  ver(
+    hilo: string | null,
+    caja?: { x: number; y: number; width: number; height: number },
+    pantalla?: PantallaNavegador | null
+  ): void
   ir(hilo: string, url: string): void
   hacer(hilo: string, accion: AccionNavegador): void
   /** Cada cambio de cualquier página. Devuelve con qué dejar de oír. */
@@ -1893,7 +1947,17 @@ export interface EstadoTrabajo {
 }
 
 /** Lo que se puede borrar sin perder nada tuyo, en Opciones → Espacio en disco (`server/espacio.ts`). */
-export type IdEspacio = 'temporales' | 'renders' | 'modulos' | 'caches' | 'perfiles' | 'fuentes' | 'python' | 'adjuntos' | 'agentes' | 'sueltos'
+export type IdEspacio =
+  | 'temporales'
+  | 'renders'
+  | 'modulos'
+  | 'caches'
+  | 'perfiles'
+  | 'fuentes'
+  | 'python'
+  | 'adjuntos'
+  | 'agentes'
+  | 'sueltos'
 
 export interface GrupoEspacio {
   id: IdEspacio
