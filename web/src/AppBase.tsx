@@ -17,7 +17,13 @@ export type View =
   | { kind: 'comunidad' } // comunidad
 
 /** La ruta de cada galería en el hash. Su `tipo` es el `produce` de las cards que la llenan. */
-export const RUTA_GALERIA: Record<TipoPieza, string> = { video: 'mis-videos', imagen: 'mis-imagenes', articulo: 'mis-articulos', presentacion: 'mis-presentaciones', publicacion: 'mis-publicaciones' }
+export const RUTA_GALERIA: Record<TipoPieza, string> = {
+  video: 'mis-videos',
+  imagen: 'mis-imagenes',
+  articulo: 'mis-articulos',
+  presentacion: 'mis-presentaciones',
+  publicacion: 'mis-publicaciones'
+}
 
 /** Una opción del selector de formato: lo que se guarda, cómo se nombra y su icono (clase de `.formato-ico`). */
 export type FormatoOpcion = { valor: string; nombre: string; detalle: string; ico: string }
@@ -82,12 +88,12 @@ export function go(view: View) {
                     ? `/imagenes/editar/${view.imagenId}`
                     : '/imagenes'
                   : view.kind === 'modelos3d' // modelos 3D
-                  ? '/modelos-3d'
-                  : view.kind === 'comunidad' // comunidad
-                    ? '/comunidad'
-                    : view.cardId
-                      ? `/new/${view.cardId}`
-                      : '/'
+                    ? '/modelos-3d'
+                    : view.kind === 'comunidad' // comunidad
+                      ? '/comunidad'
+                      : view.cardId
+                        ? `/new/${view.cardId}`
+                        : '/'
 }
 
 /** Lo escrito en un hilo sin mandar: sobrevive a cambiar de hilo y a recargar. Se borra al mandarlo o al borrar el hilo. */
@@ -152,4 +158,8 @@ export function cuando(t: number) {
 }
 
 /** Para buscar sin que importen mayúsculas ni tildes. */
-export const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+export const sinTildes = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
