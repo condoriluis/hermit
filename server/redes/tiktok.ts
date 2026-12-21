@@ -7,7 +7,20 @@ import type { ModuloRed } from './index.ts'
  * visible para todo el mundo. La API de TikTok publica en privado mientras la app no pase su auditoría.
  */
 
-const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+const MESES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre'
+]
 const SESION = 'La sesión de TikTok se cerró: vuelve a conectarla en Opciones.'
 const MESES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 /** Las publicaciones de la cuenta en TikTok Studio, con su hora. */
@@ -23,7 +36,15 @@ const TOUR = '.react-joyride__overlay'
  * novedad. Su botón («Entendido», «Siguiente») o, si no se encuentra, Escape; y si sigue, se quita la capa.
  */
 async function cerrarTour(page: Page) {
-  for (let i = 0; i < 5 && (await page.locator(TOUR).isVisible().catch(() => false)); i++) {
+  for (
+    let i = 0;
+    i < 5 &&
+    (await page
+      .locator(TOUR)
+      .isVisible()
+      .catch(() => false));
+    i++
+  ) {
     const boton = page.locator('.react-joyride__tooltip button, [class*=floater] button').last()
     if (await boton.isVisible().catch(() => false)) await boton.click({ timeout: 5000, force: true }).catch(() => {})
     else await page.keyboard.press('Escape')
@@ -94,7 +115,7 @@ async function pedirPerfil(ctx: BrowserContext, url: string) {
         }
       })
       .catch(() => null)
-    const html = await r?.text().catch(() => '') ?? ''
+    const html = (await r?.text().catch(() => '')) ?? ''
     if (html.length > 20000) return html
   }
   return ''
@@ -215,7 +236,10 @@ export const tiktok: ModuloRed = {
           await escribir(page, p.texto, p.tags)
           break
         } catch (e) {
-          const caida = await page.getByText('Hubo un problema').isVisible().catch(() => false)
+          const caida = await page
+            .getByText('Hubo un problema')
+            .isVisible()
+            .catch(() => false)
           if (intento || !caida) throw e
         }
       }
@@ -234,7 +258,9 @@ export const tiktok: ModuloRed = {
     } finally {
       // TikTok Studio guarda en IndexedDB una copia de cada video que se sube: sin borrarla, el perfil crece sin fin.
       const cdp = await ctx.newCDPSession(page).catch(() => null)
-      await cdp?.send('Storage.clearDataForOrigin', { origin: 'https://www.tiktok.com', storageTypes: 'indexeddb' }).catch(() => {})
+      await cdp
+        ?.send('Storage.clearDataForOrigin', { origin: 'https://www.tiktok.com', storageTypes: 'indexeddb' })
+        .catch(() => {})
       await page.removeLocatorHandler(page.locator(TOUR)).catch(() => {})
       await cerrar(page)
     }
@@ -246,7 +272,10 @@ async function subir(page: Page, ruta: string) {
   if (page.url().includes('/login')) throw new SinSesion(SESION)
   await page.locator('input[type=file]').first().waitFor({ state: 'attached', timeout: 60000 })
   await elegirArchivo(page, 'input[type=file]', ruta)
-  await page.locator('[data-e2e=upload_status_container]').getByText('Cargado').waitFor({ timeout: 20 * 60000 })
+  await page
+    .locator('[data-e2e=upload_status_container]')
+    .getByText('Cargado')
+    .waitFor({ timeout: 20 * 60000 })
 }
 
 /**
@@ -269,8 +298,14 @@ async function escribir(page: Page, texto: string, tags: string[]) {
 async function cerrarAvisos(page: Page) {
   for (let i = 0; i < 3; i++) {
     const abierto =
-      (await page.getByText('revisiones automáticas de contenido').isVisible().catch(() => false)) ||
-      (await page.getByText('nuevas funciones de edición').isVisible().catch(() => false))
+      (await page
+        .getByText('revisiones automáticas de contenido')
+        .isVisible()
+        .catch(() => false)) ||
+      (await page
+        .getByText('nuevas funciones de edición')
+        .isVisible()
+        .catch(() => false))
     if (!abierto) return
     // El diálogo va encima y al final del DOM: el último botón que coincida es el suyo, no uno de la página.
     const cerrar = page.getByRole('button', { name: /ahora no|cancelar|entendido|entiendo|cerrar/i }).last()
@@ -296,7 +331,9 @@ async function escribirUnaVez(page: Page, texto: string, tags: string[]) {
       await page.waitForTimeout(300)
       caja = await page.evaluate((tag) => {
         const re = new RegExp(`^#${tag}\\s+[\\d.,]+\\s*[KMB]?\\s+publicaciones$`, 'i')
-        const hits = [...document.querySelectorAll<HTMLElement>('div, li')].filter((e) => re.test((e.innerText || '').trim().replace(/\s+/g, ' ')) && e.getBoundingClientRect().height > 0)
+        const hits = [...document.querySelectorAll<HTMLElement>('div, li')].filter(
+          (e) => re.test((e.innerText || '').trim().replace(/\s+/g, ' ')) && e.getBoundingClientRect().height > 0
+        )
         const r = hits.sort((a, b) => a.innerText.length - b.innerText.length)[0]?.getBoundingClientRect()
         return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
       }, tag)
@@ -330,9 +367,13 @@ async function ponerHora(page: Page, cuando: string) {
   // TikTok alterna dos páginas para lo mismo, sin aviso (el 30 de octubre de 2026 volvió la vieja a media tarde).
   const menus = cont.getByRole('combobox', { name: 'Select date' })
   const campos = cont.locator('input[readonly]')
-  await menus.or(campos).first().waitFor({ timeout: 15000 }).catch(() => {
-    throw new Error('No encontré la fecha ni la hora: TikTok cambió su página.')
-  })
+  await menus
+    .or(campos)
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(() => {
+      throw new Error('No encontré la fecha ni la hora: TikTok cambió su página.')
+    })
   await ((await menus.isVisible()) ? ponerEnMenus : ponerEnCampos)(page, cont, fecha, hh, mm)
   const visible = await page.locator('[data-e2e=video_visibility_container]').innerText()
   if (!visible.includes('Todo el mundo')) throw new Error('La visibilidad no es «Todo el mundo».')
@@ -346,8 +387,11 @@ async function ponerEnMenus(page: Page, cont: Locator, fecha: string, hh: string
   const [anio, mes, dia] = fecha.split('-').map(Number)
   await campoFecha.click()
   const cal = page.getByRole('dialog').filter({ has: page.locator('.DatePicker__panel') })
-  for (let i = 0; i < 2 && (await cal.locator('.DatePicker__titleMonth').innerText()).trim() !== MESES[mes - 1]; i++) await cal.getByRole('button', { name: 'Next month' }).click()
-  const boton = cal.locator('button.DatePicker__day[data-outside=false][data-disabled=false]', { hasText: new RegExp(`^${dia}$`) })
+  for (let i = 0; i < 2 && (await cal.locator('.DatePicker__titleMonth').innerText()).trim() !== MESES[mes - 1]; i++)
+    await cal.getByRole('button', { name: 'Next month' }).click()
+  const boton = cal.locator('button.DatePicker__day[data-outside=false][data-disabled=false]', {
+    hasText: new RegExp(`^${dia}$`)
+  })
   if (!(await boton.count())) throw new Error(`TikTok todavía no deja programar para el ${fecha}.`)
   await boton.click()
   await page.waitForTimeout(500)
@@ -373,7 +417,8 @@ async function ponerEnCampos(page: Page, cont: Locator, fecha: string, hh: strin
   const [, mes, dia] = fecha.split('-').map(Number)
   await campoFecha.click()
   const cal = page.locator('.calendar-wrapper')
-  for (let i = 0; i < 2 && (await cal.locator('.month-title').innerText()).trim() !== MESES[mes - 1]; i++) await cal.locator('[class*=arrow]').last().click()
+  for (let i = 0; i < 2 && (await cal.locator('.month-title').innerText()).trim() !== MESES[mes - 1]; i++)
+    await cal.locator('[class*=arrow]').last().click()
   const boton = cal.locator('span.day.valid', { hasText: new RegExp(`^${dia}$`) })
   if (!(await boton.count())) throw new Error(`TikTok todavía no deja programar para el ${fecha}.`)
   await boton.click()
@@ -401,14 +446,23 @@ async function ponerEnCampos(page: Page, cont: Locator, fecha: string, hh: strin
  */
 async function confirmar(page: Page, texto: string, cuando: string) {
   const boton = page.locator('[data-e2e=post_video_button]')
-  await page.waitForFunction(() => document.querySelector('[data-e2e=post_video_button]')?.getAttribute('aria-disabled') !== 'true', null, { timeout: 120000 })
+  await page.waitForFunction(
+    () => document.querySelector('[data-e2e=post_video_button]')?.getAttribute('aria-disabled') !== 'true',
+    null,
+    { timeout: 120000 }
+  )
   await boton.click()
   const seguir = page.getByRole('button', { name: 'Publicar ahora' })
-  await Promise.race([page.waitForURL((u) => !u.href.includes('/upload'), { timeout: 30000 }), seguir.waitFor({ timeout: 30000 })]).catch(() => {})
+  await Promise.race([
+    page.waitForURL((u) => !u.href.includes('/upload'), { timeout: 30000 }),
+    seguir.waitFor({ timeout: 30000 })
+  ]).catch(() => {})
   if (await seguir.isVisible().catch(() => false)) await seguir.click()
-  await page.waitForURL((u) => !u.href.includes('/upload'), { timeout: 60000 }).catch(() => {
-    throw new Error('TikTok no confirmó la programación.')
-  })
+  await page
+    .waitForURL((u) => !u.href.includes('/upload'), { timeout: 60000 })
+    .catch(() => {
+      throw new Error('TikTok no confirmó la programación.')
+    })
 
   const [fecha, hora] = cuando.split(' ')
   const etiqueta = `${Number(fecha.slice(8))} ${MESES3[Number(fecha.slice(5, 7)) - 1]}, ${hora.padStart(5, '0')}`
@@ -428,13 +482,18 @@ async function confirmar(page: Page, texto: string, cuando: string) {
  */
 async function buscar(page: Page, texto: string, hasta: string): Promise<string | null> {
   const inicio = texto.trim().replace(/\s+/g, ' ').slice(0, 40)
-  await page.waitForFunction((re) => new RegExp(re).test(document.body.innerText), HORA.source, { timeout: 30000 }).catch(() => {})
+  await page
+    .waitForFunction((re) => new RegExp(re).test(document.body.innerText), HORA.source, { timeout: 30000 })
+    .catch(() => {})
   let ultima = ''
   for (let i = 0, quieto = 0; i < 150 && quieto < 4; i++) {
     const { fila, horas } = await page.evaluate(
       ({ inicio, re }) => {
-        const filas = [...document.querySelectorAll<HTMLElement>('div')].filter((d) => d.innerText?.includes(inicio) && d.innerText.length < 400)
-        const fila = filas.sort((a, b) => b.innerText.length - a.innerText.length)[0]?.innerText.replace(/\s+/g, ' ') ?? null
+        const filas = [...document.querySelectorAll<HTMLElement>('div')].filter(
+          (d) => d.innerText?.includes(inicio) && d.innerText.length < 400
+        )
+        const fila =
+          filas.sort((a, b) => b.innerText.length - a.innerText.length)[0]?.innerText.replace(/\s+/g, ' ') ?? null
         return { fila, horas: [...document.body.innerText.matchAll(new RegExp(re, 'g'))].map((m) => m[0]) }
       },
       { inicio, re: HORA.source }
@@ -466,4 +525,3 @@ const diaDeHoy = () => {
   const d = new Date()
   return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`
 }
-
