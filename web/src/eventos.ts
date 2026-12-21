@@ -55,7 +55,8 @@ function cargar(id: string) {
   api<{ events: (AgentEvent | null)[] }>(`/api/sessions/${id}/historial`)
     .catch((e) => {
       // Un servidor de antes, aún sin reiniciar, no conoce esta función: se pide como antes.
-      if (e instanceof Error && e.message.includes('aún no conoce esta función')) return api(`/api/sessions/${id}`).then((s) => ({ ...s, events: historialLigero(s.events) }))
+      if (e instanceof Error && e.message.includes('aún no conoce esta función'))
+        return api(`/api/sessions/${id}`).then((s) => ({ ...s, events: historialLigero(s.events) }))
       throw e
     })
     .then(
@@ -216,7 +217,10 @@ export type Resumen = {
 }
 
 /** Por el primer evento de cada hilo: lo sumado hasta ahora. Solo se suma lo nuevo, y si nada cambia va el mismo objeto. */
-const sumas = new WeakMap<AgentEvent, { n: number; ultimo: AgentEvent; turnStart: number; r: Resumen; deFlow: Set<string>; pedidos: Set<string> }>()
+const sumas = new WeakMap<
+  AgentEvent,
+  { n: number; ultimo: AgentEvent; turnStart: number; r: Resumen; deFlow: Set<string>; pedidos: Set<string> }
+>()
 const VACIO: Resumen = { cost: 0, read: 0, out: 0, ms: 0, sinCosto: 0, flowVideos: 0, flowCreditos: 0 }
 
 export function resumenDe(events?: AgentEvent[]): Resumen {
