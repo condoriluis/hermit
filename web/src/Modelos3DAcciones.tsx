@@ -39,13 +39,25 @@ export function Acciones3D({ tipos, onImportado }: { tipos: string[]; onImportad
         Importar .glb
       </button>
       {abierta === 'nuevo' && <Nuevo onCerrar={cerrar} />}
-      {abierta === 'importar' && <Importar tipos={tipos} onCerrar={cerrar} onHecho={(id) => (cerrar(), onImportado(id))} />}
+      {abierta === 'importar' && (
+        <Importar tipos={tipos} onCerrar={cerrar} onHecho={(id) => (cerrar(), onImportado(id))} />
+      )}
     </div>
   )
 }
 
 /** Una ventana sobre la biblioteca: Esc o un clic fuera la cierran, salvo mientras trabaja. */
-function Ventana({ titulo, texto, onCerrar, children }: { titulo: string; texto: string; onCerrar?: () => void; children: ReactNode }) {
+function Ventana({
+  titulo,
+  texto,
+  onCerrar,
+  children
+}: {
+  titulo: string
+  texto: string
+  onCerrar?: () => void
+  children: ReactNode
+}) {
   useEffect(() => {
     if (!onCerrar) return
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar()
@@ -88,7 +100,11 @@ function Importar({ tipos, onCerrar, onHecho }: { tipos: string[]; onCerrar(): v
     }
   }
   return (
-    <Ventana titulo="Importar un modelo .glb" texto="Un modelo hecho fuera de Hermit (Sketchfab, Blender…). Se guarda en la biblioteca con su vista; tarda un minuto." onCerrar={trabajando ? undefined : onCerrar}>
+    <Ventana
+      titulo="Importar un modelo .glb"
+      texto="Un modelo hecho fuera de Hermit (Sketchfab, Blender…). Se guarda en la biblioteca con su vista; tarda un minuto."
+      onCerrar={trabajando ? undefined : onCerrar}
+    >
       <label className="m3d-campo">
         <span>Archivo .glb</span>
         <input
@@ -105,7 +121,13 @@ function Importar({ tipos, onCerrar, onHecho }: { tipos: string[]; onCerrar(): v
       </label>
       <label className="m3d-campo">
         <span>Nombre</span>
-        <input value={nombre} maxLength={60} disabled={trabajando} placeholder="Caja fuerte" onChange={(e) => setNombre(e.target.value)} />
+        <input
+          value={nombre}
+          maxLength={60}
+          disabled={trabajando}
+          placeholder="Caja fuerte"
+          onChange={(e) => setNombre(e.target.value)}
+        />
       </label>
       <label className="m3d-campo">
         <span>Tipo</span>
@@ -117,14 +139,23 @@ function Importar({ tipos, onCerrar, onHecho }: { tipos: string[]; onCerrar(): v
       </label>
       <label className="m3d-campo">
         <span>Licencia (opcional)</span>
-        <input value={licencia} disabled={trabajando} placeholder="CC0, CC BY 4.0, propio…" onChange={(e) => setLicencia(e.target.value)} />
+        <input
+          value={licencia}
+          disabled={trabajando}
+          placeholder="CC0, CC BY 4.0, propio…"
+          onChange={(e) => setLicencia(e.target.value)}
+        />
       </label>
       {error && <p className="bad small">{error}</p>}
       <div className="m3d-modal-pie">
         <button className="m3d-accion" disabled={trabajando} onClick={onCerrar}>
           Cancelar
         </button>
-        <button className="m3d-accion principal" disabled={trabajando || !archivo || !nombre.trim() || archivo.size > TOPE_MB * 1024 * 1024} onClick={importar}>
+        <button
+          className="m3d-accion principal"
+          disabled={trabajando || !archivo || !nombre.trim() || archivo.size > TOPE_MB * 1024 * 1024}
+          onClick={importar}
+        >
           <Icono de="importar" />
           {trabajando ? 'Importando…' : 'Importar'}
         </button>
@@ -151,7 +182,10 @@ function Nuevo({ onCerrar }: { onCerrar(): void }) {
     try {
       let ruta: string | undefined = referencia?.path
       if (referencia?.archivo) {
-        const subida = await fetch(`/api/upload?name=${encodeURIComponent(referencia.nombre || 'referencia.png')}`, { method: 'POST', body: referencia.archivo })
+        const subida = await fetch(`/api/upload?name=${encodeURIComponent(referencia.nombre || 'referencia.png')}`, {
+          method: 'POST',
+          body: referencia.archivo
+        })
         if (!subida.ok) throw new Error('No se pudo subir la imagen.')
         ruta = ((await subida.json()) as { path: string }).path
       }
@@ -163,7 +197,11 @@ function Nuevo({ onCerrar }: { onCerrar(): void }) {
     }
   }
   return (
-    <Ventana titulo="Nuevo modelo 3D" texto="Describe el objeto. Se abre un hilo donde el agente lo modela, le saca su vista y lo guarda aquí." onCerrar={enviando ? undefined : onCerrar}>
+    <Ventana
+      titulo="Nuevo modelo 3D"
+      texto="Describe el objeto. Se abre un hilo donde el agente lo modela, le saca su vista y lo guarda aquí."
+      onCerrar={enviando ? undefined : onCerrar}
+    >
       <label className="m3d-campo">
         <span>Qué objeto</span>
         <textarea
@@ -201,7 +239,12 @@ function Nuevo({ onCerrar }: { onCerrar(): void }) {
           </div>
         )}
       </div>
-      {elegir && <ElegirImagen onCerrar={() => setElegir(false)} onAdjuntar={(p) => (setElegir(false), setReferencia({ path: p.path, nombre: p.nombre }))} />}
+      {elegir && (
+        <ElegirImagen
+          onCerrar={() => setElegir(false)}
+          onAdjuntar={(p) => (setElegir(false), setReferencia({ path: p.path, nombre: p.nombre }))}
+        />
+      )}
       {error && <p className="bad small">{error}</p>}
       <div className="m3d-modal-pie">
         <button className="m3d-accion" disabled={enviando} onClick={onCerrar}>
