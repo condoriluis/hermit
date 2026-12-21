@@ -24,16 +24,33 @@ const GRUPOS: { titulo: string; icono: NombreIcono; produce?: Produce }[] = [
 ]
 
 /** El estante: una fila de botones centrada elige el grupo; debajo, solo su parrilla. Se recuerda el último grupo. */
-export const Carteles = memo(function Carteles({ cards, activa, previas, sessions, acciones }: { cards: Card[]; activa: string; previas: Record<string, Previa>; sessions: SessionMeta[]; acciones: AccionesCartel }) {
+export const Carteles = memo(function Carteles({
+  cards,
+  activa,
+  previas,
+  sessions,
+  acciones
+}: {
+  cards: Card[]
+  activa: string
+  previas: Record<string, Previa>
+  sessions: SessionMeta[]
+  acciones: AccionesCartel
+}) {
   // Al desplazarlas, las que pasan bajo el cursor no arrancan su video.
   const rejilla = useRef<HTMLDivElement>(null)
   useDesplazando(rejilla)
   // Un grupo por tipo de producción; los grupos sin carteles no salen.
-  const grupos = GRUPOS.map((g) => [g, cards.filter((c) => c.produce === g.produce)] as const).filter(([, lista]) => lista.length)
+  const grupos = GRUPOS.map((g) => [g, cards.filter((c) => c.produce === g.produce)] as const).filter(
+    ([, lista]) => lista.length
+  )
   const [grupo, setGrupo] = useStored<string>('grupoEstilos', '')
   const grupoActiva = cards.find((c) => c.id === activa)?.produce ?? 'herramientas'
   // Si el grupo guardado ya no existe, abre el de la card elegida (o el primero). Un grupo es su `produce` o «herramientas».
-  const activo = grupos.find(([g]) => (g.produce ?? 'herramientas') === grupo) ?? grupos.find(([g]) => (g.produce ?? 'herramientas') === grupoActiva) ?? grupos[0]
+  const activo =
+    grupos.find(([g]) => (g.produce ?? 'herramientas') === grupo) ??
+    grupos.find(([g]) => (g.produce ?? 'herramientas') === grupoActiva) ??
+    grupos[0]
   const claveActiva = activo ? (activo[0].produce ?? 'herramientas') : ''
   // Al cambiar de grupo, el estante vuelve arriba (quien scrollea es .new-top).
   useEffect(() => {
@@ -47,7 +64,12 @@ export const Carteles = memo(function Carteles({ cards, activa, previas, session
           {grupos.map(([g, lista]) => {
             const clave = g.produce ?? 'herramientas'
             return (
-              <button key={g.titulo} className={`estante-filtro${clave === claveActiva ? ' on' : ''}`} aria-pressed={clave === claveActiva} onClick={() => setGrupo(clave)}>
+              <button
+                key={g.titulo}
+                className={`estante-filtro${clave === claveActiva ? ' on' : ''}`}
+                aria-pressed={clave === claveActiva}
+                onClick={() => setGrupo(clave)}
+              >
                 <Icono de={g.icono} />
                 {g.titulo}
                 <span className="cuenta">{lista.length}</span>
@@ -58,7 +80,14 @@ export const Carteles = memo(function Carteles({ cards, activa, previas, session
       )}
       <div className="cards" role="region" aria-label={`Estilos de ${activo[0].titulo}`}>
         {activo[1].map((c) => (
-          <Cartel key={c.id} c={c} activa={c.id === activa} previa={previas[c.id]} hilos={sessions.filter((s) => s.cardId === c.id && !s.archived)} acciones={acciones} />
+          <Cartel
+            key={c.id}
+            c={c}
+            activa={c.id === activa}
+            previa={previas[c.id]}
+            hilos={sessions.filter((s) => s.cardId === c.id && !s.archived)}
+            acciones={acciones}
+          />
         ))}
       </div>
     </div>
@@ -66,26 +95,53 @@ export const Carteles = memo(function Carteles({ cards, activa, previas, session
 })
 
 /** Un cartel del estante: su último video (quieto hasta pasar el ratón), su última imagen, la portada de su último artículo o su icono y qué hace, y abajo cuánto se usa. */
-function Cartel({ c, activa, previa, hilos, acciones }: { c: Card; activa: boolean; previa?: Previa; hilos: SessionMeta[]; acciones: AccionesCartel }) {
+function Cartel({
+  c,
+  activa,
+  previa,
+  hilos,
+  acciones
+}: {
+  c: Card
+  activa: boolean
+  previa?: Previa
+  hilos: SessionMeta[]
+  acciones: AccionesCartel
+}) {
   return (
     <button
       className={`card ${activa ? 'active' : ''}`}
       onClick={() => acciones.elegir(c)}
       title={c.description}
-      onMouseEnter={(e) => e.currentTarget.querySelector('video')?.play().catch(() => {})}
+      onMouseEnter={(e) =>
+        e.currentTarget
+          .querySelector('video')
+          ?.play()
+          .catch(() => {})
+      }
       onMouseLeave={(e) => e.currentTarget.querySelector('video')?.load()}
     >
       {/* previas de las cards: el cuadro quieto hasta que pasas por encima; en las de imágenes, la última imagen. Al salir,
           `load()` vuelve a él y suelta el video. */}
       {previa ? (
         previa.tipo === 'video' ? (
-          <video className="card-previa" src={previa.video} poster={previa.cuadro} muted loop playsInline preload="none" />
+          <video
+            className="card-previa"
+            src={previa.video}
+            poster={previa.cuadro}
+            muted
+            loop
+            playsInline
+            preload="none"
+          />
         ) : (
           <img className="card-previa" src={previa.imagen} alt="" loading="lazy" />
         )
       ) : (
         <span className="card-fondo">
-          <span className="card-icon"><Icon icon={c.icon ?? '✦'} /></span>
+          <span className="card-icon">
+            <Icon icon={c.icon ?? '✦'} />
+          </span>
           <span className="card-desc">{c.description}</span>
         </span>
       )}
@@ -107,7 +163,12 @@ function Cartel({ c, activa, previa, hilos, acciones }: { c: Card; activa: boole
               ⧉
             </span>
           )}
-          <span role="button" className="danger" title="Eliminar" onClick={(e) => (e.stopPropagation(), acciones.borrar(c))}>
+          <span
+            role="button"
+            className="danger"
+            title="Eliminar"
+            onClick={(e) => (e.stopPropagation(), acciones.borrar(c))}
+          >
             ✕
           </span>
         </span>
