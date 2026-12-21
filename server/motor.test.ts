@@ -12,6 +12,9 @@ import { guardar } from './disco.ts'
 const ffmpegs: { proc: EventEmitter & { stdout: EventEmitter }; archivo: string }[] = []
 const contextos: { cerrado: boolean; rebuild(): Promise<unknown>; dispose(): void }[] = []
 let esperarBuild: Promise<void> | undefined
+/** Lo que arma el esbuild falso: nombre y contenido de cada salida. */
+let salidas: Record<string, string> = { 'motor-AAAA.js': 'video' }
+let armados = 0
 const entorno = {
   spawn: (_cmd: string, args: string[]) => {
     const proc = Object.assign(new EventEmitter(), { stdout: new EventEmitter() })
@@ -23,7 +26,14 @@ const entorno = {
       cerrado: false,
       async rebuild() {
         if (esperarBuild) await esperarBuild
-        return { outputFiles: [{ text: 'video' }], metafile: { inputs: { 'src/index.ts': {} } } }
+        armados++
+        return {
+          outputFiles: Object.entries(salidas).map(([nombre, texto]) => ({
+            path: join(tmpdir(), '.hermit-motor', nombre),
+            contents: Buffer.from(texto)
+          })),
+          metafile: { inputs: { 'src/index.ts': {} } }
+        }
       },
       dispose() {
         ctx.cerrado = true
@@ -47,7 +57,7 @@ registerHooks({
     return next(specifier, context)
   }
 })
-const { motorDe, cerrarMotoresOciosos, servirMotor, servirOnda } = await import('./motor.ts')
+const { motorDe, cerrarMotoresOciosos, edicionEscrita, servirMotor, servirOnda } = await import('./motor.ts')
 const avanzar = async () => {
   for (let i = 0; i < 4; i++) await setImmediate()
 }
@@ -68,8 +78,8 @@ function respuesta() {
       r.estado = code
       r.headers = headers
     },
-    end(body: string) {
-      r.cuerpo = body
+    end(body: string | Uint8Array) {
+      r.cuerpo = typeof body === 'string' ? body : Buffer.from(body).toString()
     }
   }) as unknown as ServerResponse
   return { r, res }
@@ -214,7 +224,7 @@ test('el motor visible conserva su compilador; el que se dejó libera recursos y
   await avanzar()
   assert.equal(ctx.cerrado, true)
   const { res, r } = respuesta()
-  servirMotor(res, dir, 'motor.js', '/')
+  servirMotor(res, dir, 'motor-AAAA.js', '/')
   assert.equal(r.estado, 404)
   motorDe(dir, () => {})
   await avanzar()
@@ -248,7 +258,103 @@ test('cerrar un motor mientras compila no lo vuelve a publicar al terminar', asy
   esperarBuild = undefined
   await avanzar()
   const { res, r } = respuesta()
-  servirMotor(res, dir, 'motor.js', '/')
+  servirMotor(res, dir, 'motor-AAAA.js', '/')
   assert.equal(r.estado, 404)
   assert.equal(contextos.at(-1)!.cerrado, true)
+})
+
+/** Cómo va el motor de `dir`, que tiene que estar abierto. */
+function estado(dir: string, avisar = () => {}) {
+  const e = motorDe(dir, avisar)
+  assert.ok(e, 'el motor está abierto')
+  return e
+}
+
+/**
+ * Deja que el vigilante de la carpeta vea lo que cambió: espera sus avisos (de verdad, son del sistema: en Linux tardan
+ * hasta un segundo) y mueve el reloj falso al paso del de verdad, hasta que `listo()` o hasta `ms`.
+ */
+async function vigilar(t: test.TestContext, listo: () => boolean = () => false, ms = 5000) {
+  const inicio = performance.now()
+  let movido = 0
+  while (performance.now() - inicio < ms && !listo()) {
+    await setImmediate()
+    const real = Math.floor(performance.now() - inicio)
+    if (real > movido) {
+      t.mock.timers.tick(real - movido)
+      movido = real
+    }
+    await avanzar()
+  }
+}
+
+test('el script y las imágenes van por su huella, se guardan para siempre y un armado igual no recarga', async (t) => {
+  salidas = { 'motor-AAAA.js': 'video', 'logo-BBBB.png': 'png' }
+  t.after(() => {
+    salidas = { 'motor-AAAA.js': 'video' }
+  })
+  const dir = proyecto(t)
+  motorDe(dir, () => {})
+  await avanzar()
+  const v = estado(dir).v
+  const pagina = respuesta()
+  servirMotor(pagina.res, dir, undefined, '/base')
+  assert.match(pagina.r.cuerpo, /<script src="motor\/motor-AAAA\.js"><\/script>/)
+  assert.equal(pagina.r.headers['cache-control'], 'no-store')
+  for (const [nombre, tipo] of [
+    ['motor-AAAA.js', 'text/javascript; charset=utf-8'],
+    ['logo-BBBB.png', 'image/png']
+  ]) {
+    const { res, r } = respuesta()
+    servirMotor(res, dir, nombre, '/base')
+    assert.equal(r.estado, 200)
+    assert.equal(r.headers['content-type'], tipo)
+    assert.equal(r.headers['cache-control'], 'public, max-age=31536000, immutable')
+  }
+  // Un archivo del código que no cambia lo que se arma: no es otra versión. Cada paso escribe un archivo nuevo (en
+  // Linux, el vigilante recursivo de Node deja de ver un archivo reemplazado con `guardar`) y un poco después del armado
+  // anterior: lo escrito en el mismo instante en que empezó no cuenta, y la hora del disco va a saltos.
+  const n = armados
+  await vigilar(t, undefined, 30)
+  guardar(join(dir, 'src/uno.ts'), 'export {}')
+  await vigilar(t, () => armados > n)
+  await avanzar()
+  assert.ok(armados > n, 'se volvió a armar')
+  assert.equal(estado(dir).v, v)
+  // Otro código: otra versión, y la anterior se sigue sirviendo a la página que aún la carga.
+  salidas = { 'motor-CCCC.js': 'otro video' }
+  await vigilar(t, undefined, 30)
+  guardar(join(dir, 'src/dos.ts'), 'export {}')
+  await vigilar(t, () => estado(dir).v > v)
+  assert.ok(estado(dir).v > v)
+  for (const nombre of ['motor-CCCC.js', 'motor-AAAA.js']) {
+    const { res, r } = respuesta()
+    servirMotor(res, dir, nombre, '/base')
+    assert.equal(r.estado, 200, nombre)
+  }
+})
+
+test('la edición a mano no recarga la página: la del Inspector ya la tiene y la de otro sube `edicion`', async (t) => {
+  const dir = proyecto(t)
+  mkdirSync(join(dir, 'public'))
+  let avisos = 0
+  motorDe(dir, () => avisos++)
+  await avanzar()
+  const antes = estado(dir, () => avisos++)
+  // Lo que guarda el Inspector: la vista ya lo tiene, no se relee ni se recarga.
+  const delInspector = '{"subtitulos":{"tamano":90}}\n'
+  edicionEscrita(dir, delInspector)
+  guardar(join(dir, 'public/edicion.json'), delInspector)
+  await vigilar(t, undefined, 2500)
+  let ahora = estado(dir, () => avisos++)
+  assert.equal(ahora.v, antes.v)
+  assert.equal(ahora.edicion, antes.edicion)
+  // Lo que cambia otro (el agente): la página lo relee, sin recargarse.
+  avisos = 0
+  guardar(join(dir, 'public/edicion.json'), '{"subtitulos":{"tamano":60}}\n')
+  await vigilar(t, () => estado(dir, () => avisos++).edicion > antes.edicion)
+  ahora = estado(dir, () => avisos++)
+  assert.equal(ahora.v, antes.v)
+  assert.equal(ahora.edicion, antes.edicion + 1)
+  assert.ok(avisos > 0)
 })
