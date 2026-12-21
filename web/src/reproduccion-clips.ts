@@ -5,7 +5,14 @@
  * de la reproducción: no sabe de React ni del navegador, y así se prueba sin él (`reproduccion-clips.test.ts`).
  */
 import { clamp } from '../../shared/formato'
-import type { AjusteColor, CropClip, KeyframeTransform } from '../../shared/recortes'
+import type {
+  AjusteClip,
+  AjusteColor,
+  ClipRecorte,
+  CropClip,
+  KeyframeTransform,
+  ResultadoPosiciones
+} from '../../shared/recortes'
 
 /** Un tramo del programa: lo que suena de un clip entre dos cortes, con su velocidad, su imagen y su unión de salida. */
 export type SegProg = {
@@ -24,6 +31,42 @@ export type SegProg = {
   /** La transición hacia el tramo siguiente (`''`: corte) y cuánto dura. */
   tipo: string
   tr: number
+}
+
+/**
+ * El programa de la vista previa: cada tramo que queda de cada bloque (`calcularPosiciones`), con su velocidad, su
+ * imagen y la unión con el siguiente. `fuente` da el archivo de cada clip (la fuente o su proxy).
+ */
+export function programaDe(
+  { eff, trans }: Pick<ResultadoPosiciones, 'eff' | 'trans'>,
+  ajustes: Record<string, Partial<AjusteClip> | undefined>,
+  fuente: (c: ClipRecorte) => string
+): SegProg[] {
+  const out: SegProg[] = []
+  eff.forEach((e, i) => {
+    const tr = trans[i] ?? 0
+    const src = fuente(e.c)
+    const aj = ajustes[e.c.nombre]
+    e.segs.forEach(([a, b], j) => {
+      const ultimo = j === e.segs.length - 1
+      out.push({
+        clipNombre: e.c.nombre,
+        src,
+        desde: a,
+        fin: b,
+        d: e.congelarEn !== undefined ? e.d : (b - a) / e.vel,
+        vel: e.vel,
+        reversa: e.reversa,
+        congelarEn: e.congelarEn,
+        crop: aj?.crop,
+        color: aj?.color,
+        keyframes: aj?.keyframes,
+        tipo: ultimo && tr ? e.transicion : '',
+        tr: ultimo ? tr : 0
+      })
+    })
+  })
+  return out
 }
 
 /** Lo que el motor usa de un `<video>`. */
