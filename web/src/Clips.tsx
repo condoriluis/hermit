@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { hace } from '../../shared/formato'
 import type { Model, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { Icono } from './Iconos'
@@ -60,15 +61,6 @@ function urlValida(url: string): string | undefined {
   } catch {
     return undefined
   }
-}
-
-/** Cuánto hace del último movimiento, en corto («hace 2 h»). */
-function hace(t: number): string {
-  const s = Math.max(0, (Date.now() - t) / 1000)
-  if (s < 60) return 'ahora'
-  if (s < 3600) return `hace ${Math.floor(s / 60)} min`
-  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`
-  return `hace ${Math.floor(s / 86400)} d`
 }
 
 export function Clips(props: { sessions: SessionMeta[]; models: Model[]; onHilo(id: string): void }) {

@@ -4,23 +4,13 @@ import { api } from './api'
 import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
-import { IDIOMA } from '../../shared/idioma'
+import { fechaCorta } from '../../shared/formato'
 
 /**
  * «Mis artículos»: los artículos terminados de las skills que escriben artículos, del más nuevo al más viejo. Cada tarjeta
  * es su portada, su título, su fecha y su estado en el blog (publicado, borrador o sin publicar); un clic abre su hilo
  * con el artículo en el monitor. Su ✕ manda la carpeta entera (el artículo, su portada y lo publicado) a la Papelera.
  */
-
-/** La fecha de un artículo: el día y el mes, con el año solo si no es el de ahora. */
-const fecha = (t: number) => {
-  const d = new Date(t)
-  return d.toLocaleDateString(IDIOMA, {
-    day: 'numeric',
-    month: 'short',
-    ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
-  })
-}
 
 export function MisArticulos({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
   const { datos, error } = usePiezas(cards, sessions)
@@ -89,7 +79,7 @@ function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: s
           {portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="lapiz" />}
         </span>
         <span className="pieza-titulo">{articulo.titulo}</span>
-        <span className="pieza-dato">{fecha(articulo.t)}</span>
+        <span className="pieza-dato">{fechaCorta(articulo.t)}</span>
       </button>
       {articulo.publicado?.estado === 'PUBLISHED' ? (
         articulo.publicado.url ? (

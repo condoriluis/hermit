@@ -18,6 +18,7 @@ import { CalendarioRedes } from './Redes'
 import { FacebookPreview } from './FacebookPreview'
 import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
+import { dos, fechaCorta, MESES_CORTOS } from '../../shared/formato'
 
 /**
  * «Mis publicaciones»: los posts de Facebook, del más nuevo al más viejo — los que programan las cards (cada uno es su
@@ -99,18 +100,11 @@ interface FbAnalisis {
 }
 type AnalisisFb = Record<string, FbAnalisis>
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 /** `1797022932783` → `12 oct, 16:00` (hora local). */
 const fecha = (ms: number) => {
   const d = new Date(ms)
-  return `${d.getDate()} ${MESES[d.getMonth()]}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return `${d.getDate()} ${MESES_CORTOS[d.getMonth()]}, ${dos(d.getHours())}:${dos(d.getMinutes())}`
 }
-const dia = (t: number) =>
-  new Date(t).toLocaleDateString(IDIOMA, {
-    day: 'numeric',
-    month: 'short',
-    ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
-  })
 
 export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
   const { datos, error } = usePiezas(cards, sessions)
@@ -766,7 +760,7 @@ function PublicacionDe({
           contenido={contenido}
           imagen={imagen}
           enlace={enlace}
-          cuando={cuando ? fecha(cuando) : dia(publicacion.t)}
+          cuando={cuando ? fecha(cuando) : fechaCorta(publicacion.t)}
           accion={
             enlacePost
               ? { icono: 'fuera', title: 'Ver la publicación en Facebook', href: enlacePost }
@@ -808,7 +802,7 @@ function PublicacionDe({
                     contenido,
                     imagen: imagenFull ?? imagen,
                     enlace,
-                    cuando: cuando ? fecha(cuando) : dia(publicacion.t),
+                    cuando: cuando ? fecha(cuando) : fechaCorta(publicacion.t),
                     pie: `${pagina?.nombre ?? 'Tu página'} · ${texto}`
                   })
                 }
@@ -955,7 +949,7 @@ function NuevaPublicacion({
       const nombres = paginas.filter((p) => sel.has(p.id)).map((p) => p.nombre)
       const fechas = r.posts.map((p) => {
         const fecha = new Date(p.cuando)
-        return `${fecha.getDate()} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][fecha.getMonth()]} ${fecha.getHours()}:${String(fecha.getMinutes()).padStart(2, '0')}`
+        return `${fecha.getDate()} ${MESES_CORTOS[fecha.getMonth()]} ${fecha.getHours()}:${dos(fecha.getMinutes())}`
       })
       const cuerpo =
         nombres.length === 1

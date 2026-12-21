@@ -21,7 +21,11 @@ const H_HORIZONTAL = 8
 let timeoutMostrar: ReturnType<typeof setTimeout> | null = null
 let ultimoOculto = 0
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
+/**
+ * La posición del globo entre `min` y `max`. No es `clamp` de `shared/formato`: si el globo no cabe (`min > max`), gana
+ * `min`, para que se vea su comienzo y no su final.
+ */
+const dentro = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 
 /**
  * Sistema de tooltip profesional y fluido para Hermit.
@@ -139,7 +143,7 @@ export function TooltipGlobal() {
       const cabeAbajo = h + H_VERTICAL <= vh - rect.bottom - MARGEN
       if (lado === 'arriba' && !cabeArriba && cabeAbajo) lado = 'abajo'
       else if (lado === 'abajo' && !cabeAbajo && cabeArriba) lado = 'arriba'
-      x = clamp(rect.left + rect.width / 2, MARGEN + w / 2, vw - MARGEN - w / 2)
+      x = dentro(rect.left + rect.width / 2, MARGEN + w / 2, vw - MARGEN - w / 2)
       y = lado === 'arriba' ? rect.top : rect.bottom
     } else {
       const cabeDerecha = w + H_HORIZONTAL <= vw - rect.right - MARGEN
@@ -147,7 +151,7 @@ export function TooltipGlobal() {
       if (lado === 'derecho' && !cabeDerecha && cabeIzquierda) lado = 'izquierda'
       else if (lado === 'izquierda' && !cabeIzquierda && cabeDerecha) lado = 'derecho'
       x = lado === 'derecho' ? rect.right : rect.left
-      y = clamp(rect.top + rect.height / 2, MARGEN + h / 2, vh - MARGEN - h / 2)
+      y = dentro(rect.top + rect.height / 2, MARGEN + h / 2, vh - MARGEN - h / 2)
     }
 
     if (lado !== estado.lado || x !== estado.x || y !== estado.y) {

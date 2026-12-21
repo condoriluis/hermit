@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Model, VideoHecho } from '../../shared/types'
 import { proveedorDe } from '../../shared/providers'
+import { mmss } from '../../shared/formato'
 import type { BorradorYoutube, CatalogoYoutube, MiniaturaYoutube, VideoParaYoutube } from '../../shared/youtube'
 import { resumenRitmo } from '../../shared/ritmo'
 import { fechaLocalYoutube, fechasYoutube, type RitmoYoutube } from '../../shared/youtube-fechas'
@@ -594,7 +595,7 @@ export function RevisionYoutube({
                   )}
                   <strong className="youtube-titulo-previa">{b.titulo || 'Título pendiente'}</strong>
                   <span className="muted small">
-                    {v.estilo} · {Math.floor(v.duracion / 60)}:{String(Math.floor(v.duracion % 60)).padStart(2, '0')}
+                    {v.estilo} · {mmss(v.duracion)}
                   </span>
                   <div className="youtube-portada-acciones">
                     <label className={`youtube-importar${cerrado ? ' desactivado' : ''}`}>

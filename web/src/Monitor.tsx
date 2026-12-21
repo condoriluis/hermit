@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Avance, Card } from '../../shared/types'
+import { mmss } from '../../shared/formato'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { Segmento } from './Segmento'
@@ -711,15 +712,7 @@ function Reloj({ m }: { m: MonitorDeVideo }) {
   const t = useTiempo(m.reloj)
   return (
     <span className="mono small transporte-reloj">
-      {reloj(t, true)} <span className="muted">/ {reloj(m.duracion, true)}</span>
+      {mmss(t, true)} <span className="muted">/ {mmss(m.duracion, true)}</span>
     </span>
   )
-}
-
-/** `1:05` o, con `fino`, `1:05.32`. */
-export function reloj(s: number, fino = false) {
-  s = Math.max(0, s || 0)
-  const m = Math.floor(s / 60)
-  const r = s - m * 60
-  return fino ? `${m}:${r.toFixed(2).padStart(5, '0')}` : `${m}:${String(Math.floor(r)).padStart(2, '0')}`
 }

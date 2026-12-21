@@ -10,7 +10,8 @@ import {
 } from 'react'
 import type { Clip } from './LineaDeTiempo'
 import { Icono } from './Iconos'
-import { reloj, type MonitorDeVideo } from './Monitor'
+import { clamp, mmss } from '../../shared/formato'
+import type { MonitorDeVideo } from './Monitor'
 import { api } from './api'
 import './Recortes.css'
 import {
@@ -128,7 +129,6 @@ export const TRANSICIONES = TRANSICIONES_UI
 const NOMBRE = new Map(TRANSICIONES)
 
 const fmt = (n: number) => `${n.toFixed(1)} s`
-const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b)
 
 /** Cómo se nombra el proyecto en la API: por el hilo (`sesion`) o por el video terminado (`ruta`, desde «Mis videos»). */
 export type Donde = { sesion?: string; ruta?: string }
@@ -1459,7 +1459,7 @@ export function MonitorRecortes(props: {
             <div ref={barra} />
           </div>
           <span className="transporte-reloj mono small">
-            {reloj(posV, true)} / {reloj(durV, true)}
+            {mmss(posV, true)} / {mmss(durV, true)}
           </span>
           {props.vistaSelector}
           <span className="spacer" />

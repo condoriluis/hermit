@@ -5,10 +5,11 @@ import { Grupo } from './OpcionesBase'
 import { Icono } from './Iconos'
 import { Reproductor } from './Reproductor'
 import { CATEGORIA_GENERAL, pesoCategoria } from '../../shared/tipos-musica'
+import { mmss } from '../../shared/formato'
 
 type Pista = { nombre: string; titulo: string; categoria?: string; segundos?: number }
 
-const fmt = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '—')
+const fmt = (s?: number) => (s ? mmss(Math.round(s)) : '—')
 
 /**
  * «Biblioteca de música» (Opciones → Música): las pistas de `data/musica/`, sin copyright, agrupadas por categoría,

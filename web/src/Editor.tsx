@@ -36,7 +36,8 @@ import type {
 import { FUENTES_TEXTO, repartirCarrilesAudio, type EstadoPistaAudio, type PistaAudio } from '../../shared/recortes'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
-import { type Elemento, Monitor, type PiezaMotor, type PropsDeVideo, reloj, type Reloj, useMonitor } from './Monitor'
+import { clamp, mmss } from '../../shared/formato'
+import { type Elemento, Monitor, type PiezaMotor, type PropsDeVideo, type Reloj, useMonitor } from './Monitor'
 import { ponerReferencia, useReferencia } from './Referencia'
 import { Segmento } from './Segmento'
 import { toast } from './Toast'
@@ -127,7 +128,7 @@ export function Editor(props: PropsDeVideo) {
           id: `${x.clave}@${x.desde}`,
           marca: '',
           nombre,
-          title: `${nombre}\n${x.componentes.join(' › ')}\n${reloj(x.desde, true)} – ${reloj(x.hasta, true)}\n\nClic: elegirla para pedir un cambio`
+          title: `${nombre}\n${x.componentes.join(' › ')}\n${mmss(x.desde, true)} – ${mmss(x.hasta, true)}\n\nClic: elegirla para pedir un cambio`
         }
       }),
     [m.piezas, m.duracion]
@@ -1709,7 +1710,7 @@ export function Editor(props: PropsDeVideo) {
     ponerReferencia(sessionId, {
       tipo: 'escena',
       nombre: `Escena ${c.marca} · ${c.nombre}`,
-      texto: `Sobre el video: la escena ${c.marca} «${c.nombre}», de ${reloj(c.desde, true)} a ${reloj(c.hasta, true)}.`
+      texto: `Sobre el video: la escena ${c.marca} «${c.nombre}», de ${mmss(c.desde, true)} a ${mmss(c.hasta, true)}.`
     })
   }
 
@@ -1720,8 +1721,8 @@ export function Editor(props: PropsDeVideo) {
     setPieza(x.id)
     ponerReferencia(sessionId, {
       tipo: 'elemento',
-      nombre: `${x.nombre} · ${reloj(x.desde)} – ${reloj(x.hasta)}`,
-      texto: `Sobre el video: ${TIPOS[x.tipo] ?? 'la pieza'}${x.texto ? ` ${citar(x.texto)}` : ''}, que se ve de ${reloj(x.desde, true)} a ${reloj(x.hasta, true)}${escena}.${componentes}`
+      nombre: `${x.nombre} · ${mmss(x.desde)} – ${mmss(x.hasta)}`,
+      texto: `Sobre el video: ${TIPOS[x.tipo] ?? 'la pieza'}${x.texto ? ` ${citar(x.texto)}` : ''}, que se ve de ${mmss(x.desde, true)} a ${mmss(x.hasta, true)}${escena}.${componentes}`
     })
   }
 
@@ -1735,13 +1736,13 @@ export function Editor(props: PropsDeVideo) {
     const suya = suyas.sort((a, b) => cerca(a) - cerca(b))[0]
     const c = clipsRef.current.findLast((x) => x.desde <= e.t + 0.001)
     const tipo = TIPOS[e.tipo] ?? 'el elemento'
-    const escena = c ? `, escena ${c.marca} «${c.nombre}» (de ${reloj(c.desde, true)} a ${reloj(c.hasta, true)})` : ''
+    const escena = c ? `, escena ${c.marca} «${c.nombre}» (de ${mmss(c.desde, true)} a ${mmss(c.hasta, true)})` : ''
     const componentes = e.componentes.length ? ` Sale del componente ${e.componentes.join(', dentro de ')}.` : ''
-    const tramo = suya && cerca(suya) < 1 ? ` Se ve de ${reloj(suya.desde, true)} a ${reloj(suya.hasta, true)}.` : ''
+    const tramo = suya && cerca(suya) < 1 ? ` Se ve de ${mmss(suya.desde, true)} a ${mmss(suya.hasta, true)}.` : ''
     ponerReferencia(sessionId, {
       tipo: 'elemento',
-      nombre: `${[e.componentes[0], e.texto || tipo].filter(Boolean).join(' · ')} · ${reloj(e.t, true)}`,
-      texto: `Sobre el video, en ${reloj(e.t, true)}${escena}: ${tipo}${e.texto ? ` ${citar(e.texto)}` : ''}, ${lugar(e.caja)}.${tramo}${componentes}`
+      nombre: `${[e.componentes[0], e.texto || tipo].filter(Boolean).join(' · ')} · ${mmss(e.t, true)}`,
+      texto: `Sobre el video, en ${mmss(e.t, true)}${escena}: ${tipo}${e.texto ? ` ${citar(e.texto)}` : ''}, ${lugar(e.caja)}.${tramo}${componentes}`
     })
     setPieza(suya && cerca(suya) < 1 ? suya.id : undefined)
   }
@@ -1756,8 +1757,8 @@ export function Editor(props: PropsDeVideo) {
       : ''
     ponerReferencia(sessionId, {
       tipo: 'tramo',
-      nombre: `Tramo ${reloj(r[0], true)} – ${reloj(r[1], true)}`,
-      texto: `Sobre el video: el tramo de ${reloj(r[0], true)} a ${reloj(r[1], true)}${escenas}.`
+      nombre: `Tramo ${mmss(r[0], true)} – ${mmss(r[1], true)}`,
+      texto: `Sobre el video: el tramo de ${mmss(r[0], true)} a ${mmss(r[1], true)}${escenas}.`
     })
   }
 
@@ -1936,7 +1937,7 @@ export function Editor(props: PropsDeVideo) {
                         onClick={() => agregarPistaAudio(it)}
                       >
                         <span>{it.nombre}</span>
-                        <span className="muted mono">{it.duracion > 0 ? reloj(it.duracion) : 'Audio'}</span>
+                        <span className="muted mono">{it.duracion > 0 ? mmss(it.duracion) : 'Audio'}</span>
                       </button>
                     ))}
                   </div>
@@ -2603,7 +2604,7 @@ export function Editor(props: PropsDeVideo) {
                             }}
                           >
                             <span className="mono muted">
-                              {reloj(s.inicio, true)} – {reloj(s.fin, true)}
+                              {mmss(s.inicio, true)} – {mmss(s.fin, true)}
                             </span>
                             <span>{s.texto}</span>
                           </button>
@@ -3491,7 +3492,6 @@ const TIPOS: Record<string, string> = {
   dibujo: 'el dibujo',
   forma: 'la forma'
 }
-const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b)
 const NOMBRES: Record<string, string> = {
   texto: 'Texto',
   imagen: 'Imagen',
@@ -4326,7 +4326,7 @@ function SubtitulosPropiosEditor({
               }}
             >
               <span className="mono muted">
-                {reloj(s.inicio, true)} – {reloj(s.fin, true)}
+                {mmss(s.inicio, true)} – {mmss(s.fin, true)}
               </span>
               <span>{s.texto}</span>
             </button>

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { mmss } from '../../shared/formato'
 import { Icono } from './Iconos'
-
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /**
  * El reproductor de Hermit: play/pausa, barra para adelantar y atrasar, y tiempo — sin los controles del navegador.
@@ -87,7 +86,7 @@ export function Reproductor(props: {
           <div className="reproductor-lleno" style={{ width: `${d ? (t / d) * 100 : 0}%` }} />
         </div>
         <span className="reproductor-tiempo">
-          {fmt(t)} / {fmt(d)}
+          {mmss(t)} / {mmss(d)}
         </span>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { fechaCorta, hace as haceDesde } from '../../shared/formato'
+import { IDIOMA } from '../../shared/idioma'
 import type { Autor, CategoriaComunidad, FeedComunidad } from '../../shared/types'
 import { LINK } from './etiquetas'
 import { Icono as IconoBase, type NombreIcono } from './Iconos'
@@ -42,22 +44,13 @@ export function leerVistas(): Record<string, string> {
 
 export const Icono = ({ de }: { de: NombreIcono }) => <IconoBase de={de} className="com-ico" />
 
-/** «hace 5 min», «hace 3 h», «hace 2 d» y luego la fecha. */
+/** «hace 5 min», «hace 3 h», «hace 2 días» y, pasada una semana, la fecha. */
 export function hace(iso: string) {
   const ms = Date.parse(iso)
-  const min = Math.floor((Date.now() - ms) / 60_000)
-  if (min < 1) return 'ahora'
-  if (min < 60) return `hace ${min} min`
-  if (min < 24 * 60) return `hace ${Math.floor(min / 60)} h`
-  if (min < 7 * 24 * 60) return `hace ${Math.floor(min / 60 / 24)} d`
-  const d = new Date(ms)
-  return d.toLocaleDateString('es', {
-    day: 'numeric',
-    month: 'short',
-    ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
-  })
+  return Date.now() - ms < 7 * 864e5 ? haceDesde(ms) : fechaCorta(ms)
 }
-export const fechaLarga = (iso: string) => new Date(iso).toLocaleString('es', { dateStyle: 'full', timeStyle: 'short' })
+export const fechaLarga = (iso: string) =>
+  new Date(iso).toLocaleString(IDIOMA, { dateStyle: 'full', timeStyle: 'short' })
 
 /** La cara de alguien: su foto, el logo de Hermit si es el creador sin foto, o su inicial. */
 export function Cara({ autor, tam = '' }: { autor?: Autor; tam?: '' | 'chica' | 'grande' }) {

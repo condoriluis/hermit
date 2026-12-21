@@ -4,7 +4,8 @@ import type { Card, CanalCompleto, EnVivo, Idea, IdeaElegida, SessionMeta, Video
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
 import { Icon, type Choice } from './Composer'
-import { enlace, hace, Idioma, Md, mil, miniatura, Portada, redesDe, sinVistas, tuyo } from './IdeasBase'
+import { hace } from '../../shared/formato'
+import { enlace, Idioma, Md, mil, miniatura, Portada, redesDe, sinVistas, tuyo } from './IdeasBase'
 import { VideoFila } from './IdeasInvestigacion'
 import { IDIOMA } from '../../shared/idioma'
 

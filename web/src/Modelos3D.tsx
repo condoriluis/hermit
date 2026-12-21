@@ -10,6 +10,7 @@ import {
   useState
 } from 'react'
 import type { Biblioteca3D, Modelo3D } from '../../shared/types'
+import { IDIOMA } from '../../shared/idioma'
 import { api } from './api'
 import { buscar, indexar } from './buscar3d'
 import { useDesplazando } from './desplazando'
@@ -45,7 +46,7 @@ const SIN_TIPO = 'Otros'
 const PRIMEROS = 12
 
 const fecha = (iso?: string) =>
-  iso ? new Date(`${iso}T12:00`).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+  iso ? new Date(`${iso}T12:00`).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short', year: 'numeric' }) : ''
 const porNombre = (a: Modelo3D, b: Modelo3D) => a.nombre.localeCompare(b.nombre, 'es')
 /** ¿Hay una ventana a la vista (la ficha, «Nuevo modelo», «Importar .glb» o un aviso de la app)? Menos `salvo`. */
 const hayVentana = (salvo?: Element | null) =>

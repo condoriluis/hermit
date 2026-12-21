@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Card, PistaMusica } from '../../shared/types'
+import { mmss } from '../../shared/formato'
 import { Picker } from './Composer'
 import { Icono } from './Iconos'
 import { CATEGORIA_GENERAL, pesoCategoria } from '../../shared/tipos-musica'
 
-const fmt = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '')
+const fmt = (s?: number) => (s ? mmss(Math.round(s)) : '')
 
 /**
  * El «Música» del compositor de un video (`card.musica`): «Sin música», «Automática» —la elige el agente de la

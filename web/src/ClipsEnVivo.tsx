@@ -5,6 +5,7 @@ import { api, ErrorApi } from './api'
 import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import { ACENTOS_CLIP } from '../../shared/clips'
+import { mmss } from '../../shared/formato'
 import { abrirNavegador, hayNavegador, PanelNavegador, useNavegadorAbierto, verEnNavegador } from './Navegador'
 
 /**
@@ -69,9 +70,6 @@ const PLATAFORMAS = [
 
 /** La plataforma de una URL de live, para el logo junto al título. */
 const plataformaDe = (url: string) => PLATAFORMAS.find((p) => p.prueba.test(url))
-
-/** `m:ss` para las marcas de la transcripción. */
-const marca = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 type StreamLive = NonNullable<VivoEstado['stream']>
 
@@ -778,7 +776,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
                 ) : (
                   texto.map((s, i) => (
                     <p key={i} className="envivo-frase">
-                      <span className="envivo-marca muted">{marca(s.start)}</span> {s.text}
+                      <span className="envivo-marca muted">{mmss(s.start)}</span> {s.text}
                     </p>
                   ))
                 )}

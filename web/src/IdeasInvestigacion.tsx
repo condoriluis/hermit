@@ -35,7 +35,6 @@ import {
   enlace,
   enEspanol,
   fechaDe,
-  hace,
   Idioma,
   mil,
   miniatura,
@@ -46,6 +45,7 @@ import {
   xMil
 } from './IdeasBase'
 import { IDIOMA } from '../../shared/idioma'
+import { hace, mmss } from '../../shared/formato'
 
 /**
  * Las cuentas con que se investiga (buscan y leen comentarios), nunca las que publican: una de TikTok y una de Instagram,
@@ -148,7 +148,7 @@ function Cronometro({ desde }: { desde: number }) {
     return () => clearInterval(i)
   }, [])
   const s = Math.max(0, Math.round((ahora - desde) / 1000))
-  return <>{`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}</>
+  return <>{mmss(s)}</>
 }
 
 export function Investigacion({

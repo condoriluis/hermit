@@ -4,23 +4,13 @@ import { api } from './api'
 import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
-import { IDIOMA } from '../../shared/idioma'
+import { fechaCorta } from '../../shared/formato'
 
 /**
  * «Mis presentaciones»: las terminadas de las cards que las hacen, de la más nueva a la más vieja. Cada tarjeta es su
  * portada, su título y su fecha; un clic abre su hilo con el guion en el monitor. Su ✕ manda la carpeta entera
  * (guion, imágenes y los `.pptx`/`.pdf` exportados) a la Papelera.
  */
-
-/** La fecha de una presentación: el día y el mes, con el año solo si no es el de ahora. */
-const fecha = (t: number) => {
-  const d = new Date(t)
-  return d.toLocaleDateString(IDIOMA, {
-    day: 'numeric',
-    month: 'short',
-    ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
-  })
-}
 
 export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
   const { datos, error } = usePiezas(cards, sessions)
@@ -92,7 +82,7 @@ function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHec
           {portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="diapositivas" />}
         </span>
         <span className="pieza-titulo">{presentacion.titulo}</span>
-        <span className="pieza-dato">{fecha(presentacion.t)}</span>
+        <span className="pieza-dato">{fechaCorta(presentacion.t)}</span>
       </button>
     </div>
   )

@@ -17,6 +17,7 @@ import {
   type TandaRedes,
   type VideoHecho
 } from '../../shared/types'
+import { MESES_CORTOS } from '../../shared/formato'
 import { horasDelRitmo, resumenRitmo } from '../../shared/ritmo'
 import { api } from './api'
 import { encendido, notificar, sonar } from './avisos'
@@ -64,10 +65,9 @@ export const elegiblesDe = (marcas: MarcasDeRedes | null | undefined, ruta: stri
   marcas?.cuadradas?.includes(ruta)
     ? (marcas.destinos ?? []).filter((d) => d.red === 'facebook')
     : (marcas?.destinos ?? [])
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 /** `'2026-10-12 16:00'` → `12 oct, 16:00`. */
 const corta = (cuando: string) =>
-  `${Number(cuando.slice(8, 10))} ${MESES[Number(cuando.slice(5, 7)) - 1]}, ${cuando.slice(11)}`
+  `${Number(cuando.slice(8, 10))} ${MESES_CORTOS[Number(cuando.slice(5, 7)) - 1]}, ${cuando.slice(11)}`
 const limpiarTag = (t: string) => t.replace(/[^\p{L}\p{N}_]/gu, '')
 /** Si ya salió: de Instagram lo dice la nube (`publicado`); TikTok no avisa, y pasada su hora se da por publicado. */
 const salio = (red: RedId, p: Pick<Publicacion, 'estado' | 'cuando'>, ahora = Date.now()) =>
@@ -1252,7 +1252,7 @@ export function ResumenRedes(props: {
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 /** `'2026-10-16'` → `16 oct`. */
-const diaCorto = (dia: string) => `${Number(dia.slice(8, 10))} ${MESES[Number(dia.slice(5, 7)) - 1]}`
+const diaCorto = (dia: string) => `${Number(dia.slice(8, 10))} ${MESES_CORTOS[Number(dia.slice(5, 7)) - 1]}`
 
 /** La hora, cada minuto: lo que ya salió se mira otra vez. */
 function useAhora() {

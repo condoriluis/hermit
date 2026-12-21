@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { OPCIONES_SUBTITULOS, type OpcionesSubtitulos, type TrabajoSubtitulos } from '../../shared/subtitulos'
 import type { VideoFinal } from '../../shared/types'
+import { mmss } from '../../shared/formato'
 import { api } from './api'
 import { Picker } from './Composer'
 import { Icono } from './Iconos'
@@ -13,7 +14,6 @@ import './Subtitulos.css'
  */
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const nombreDe = <K extends keyof OpcionesSubtitulos>(k: K, v: OpcionesSubtitulos[K]) =>
   OPCIONES_SUBTITULOS[k].find((o) => o.value === v)?.label ?? v
 const textoDe = (r: { palabras: { text: string }[] }) => r.palabras.map((p) => p.text).join(' ')
@@ -210,7 +210,7 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
                   if (reproductor.current) reproductor.current.currentTime = r.palabras[0].start
                 }}
               >
-                {reloj(r.palabras[0].start)}
+                {mmss(r.palabras[0].start)}
               </button>
               <input
                 value={textos[i] ?? ''}

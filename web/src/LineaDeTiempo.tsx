@@ -2,7 +2,8 @@ import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useS
 import { snapTiempo } from '../../shared/editor-clips'
 import { repartirCarrilesAudio } from '../../shared/recortes'
 import { Icono } from './Iconos'
-import { type AudioMotor, reloj, type Reloj, useTiempo } from './Monitor'
+import { mmss } from '../../shared/formato'
+import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
 import './LineaDeTiempo.css'
 
 /**
@@ -800,7 +801,7 @@ export function LineaDeTiempo(props: {
           <div className="regla">
             {marcas.map((t) => (
               <span key={t} style={{ left: t * porSeg }}>
-                {paso < 1 ? reloj(t, true).replace(/0$/, '') : reloj(t)}
+                {paso < 1 ? mmss(t, true).replace(/0$/, '') : mmss(t)}
               </span>
             ))}
           </div>
@@ -874,7 +875,7 @@ export function LineaDeTiempo(props: {
               style={{ left: props.rango[0] * porSeg, width: (props.rango[1] - props.rango[0]) * porSeg }}
             >
               <span className="linea-rango-tag mono">
-                {reloj(props.rango[0], true)} – {reloj(props.rango[1], true)}
+                {mmss(props.rango[0], true)} – {mmss(props.rango[1], true)}
               </span>
             </div>
           )}
@@ -889,7 +890,7 @@ export function LineaDeTiempo(props: {
           )}
           {fantasma !== null && (
             <div className="linea-fantasma" style={{ left: fantasma * porSeg }}>
-              <span className="mono">{reloj(fantasma, true)}</span>
+              <span className="mono">{mmss(fantasma, true)}</span>
             </div>
           )}
           {duracion > 0 && <Cabezal reloj={props.reloj} porSeg={porSeg} playing={props.playing} scroller={scroller} />}
@@ -1169,7 +1170,7 @@ const Escenas = memo(function Escenas({
                 ? undefined
                 : (c.title ??
                   `${c.marca} · ${c.nombre}
-${reloj(c.desde, true)} – ${reloj(c.hasta, true)}
+${mmss(c.desde, true)} – ${mmss(c.hasta, true)}
 
 ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para su transición' : 'Clic: elegirla para pedir un cambio'}`)
             }
@@ -1482,7 +1483,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
           editar.onAudioMover!(a, desde0, 'inicio', { porSeg, sinSnap: ev.shiftKey })
         }
         const nuevo = Math.max(0, desde0 + (ev.clientX - x0) / porSeg)
-        setTip({ id: a.id, txt: `${reloj(nuevo, true)}` })
+        setTip({ id: a.id, txt: `${mmss(nuevo, true)}` })
         editar.onAudioMover!(a, nuevo, 'mover', { porSeg, sinSnap: ev.shiftKey })
       },
       onFin: (ev) => {

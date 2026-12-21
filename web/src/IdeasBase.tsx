@@ -1,5 +1,6 @@
 import { markdown } from './markdown'
 import { useMemo } from 'react'
+import { MESES_CORTOS } from '../../shared/formato'
 import { TU_CANAL, TU_INSTAGRAM, urlVertical } from '../../shared/ideas'
 import type { CanalYT, Idea, VideoYT } from '../../shared/types'
 import { Logo } from './Logos'
@@ -13,21 +14,11 @@ export const mil = (n?: number) =>
       : n >= 1000
         ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace(/\.0$/, '')} mil`
         : String(Math.round(n))
-const relativo = new Intl.RelativeTimeFormat('es', { numeric: 'auto' })
-export const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 /** `'2026-09-14'` → `sept 2026`. */
-export const mes = (f?: string) => (f ? `${MESES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}` : 'sin fecha')
+export const mes = (f?: string) => (f ? `${MESES_CORTOS[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}` : 'sin fecha')
 /** La fecha de un video, o por qué no la hay: no es lo mismo no haberla leído que un video que ya no está. */
 export const fechaDe = (v: VideoYT) => (v.fecha ? mes(v.fecha) : v.leido ? 'ya no está' : 'sin leer')
 export const meses = (f?: string) => (f ? (Date.now() - new Date(f).getTime()) / (30.4 * 864e5) : undefined)
-export const hace = (t: number) => {
-  const min = (Date.now() - t) / 60000
-  return min < 60
-    ? relativo.format(-Math.round(min), 'minute')
-    : min < 1440
-      ? relativo.format(-Math.round(min / 60), 'hour')
-      : relativo.format(-Math.round(min / 1440), 'day')
-}
 /** Un video largo dura minutos; uno vertical, segundos. */
 export const dura = (v: VideoYT) =>
   !v.segundos ? '' : v.red ? `${Math.round(v.segundos)} s` : `${Math.round(v.segundos / 60)} min`

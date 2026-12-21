@@ -15,6 +15,7 @@ import { Picker } from './Composer'
 import { Logo } from './Logos'
 import { Segmento } from './Segmento'
 import { IDIOMA } from '../../shared/idioma'
+import { dos, MESES } from '../../shared/formato'
 
 /**
  * La cuenta de Claude con la que trabaja Hermit (la de Claude Code en esta computadora). «Conectar con Claude» abre el
@@ -1055,24 +1056,10 @@ function Limites({ proveedor }: { proveedor: Proveedor }) {
 }
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
-const MESES = [
-  'enero',
-  'febrero',
-  'marzo',
-  'abril',
-  'mayo',
-  'junio',
-  'julio',
-  'agosto',
-  'septiembre',
-  'octubre',
-  'noviembre',
-  'diciembre'
-]
 
 /** Cuándo vuelve a cero un límite, dicho en llano: «hoy a las 21:09», «mañana a la 1:30», «el miércoles 14», «el jueves 4 de diciembre». */
 function cuandoReinicia(d: Date) {
-  const hora = `${d.getHours() === 1 ? 'la' : 'las'} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+  const hora = `${d.getHours() === 1 ? 'la' : 'las'} ${d.getHours()}:${dos(d.getMinutes())}`
   const ahora = new Date()
   const manana = new Date()
   manana.setDate(manana.getDate() + 1)

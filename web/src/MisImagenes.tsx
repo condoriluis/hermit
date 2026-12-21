@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as TeclaReact } from 'react'
 import { deTipo, type Card, type ImagenHecha, type SessionMeta } from '../../shared/types'
+import { IDIOMA } from '../../shared/idioma'
 import { api } from './api'
 import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
@@ -410,7 +411,7 @@ function FotoDialogo({
   const dialogo = useRef<HTMLDivElement>(null)
   const estilo = cards.find((c) => c.id === imagen.cardId)?.title
   const tamano = imagen.ancho && imagen.alto ? `${imagen.ancho} × ${imagen.alto} px` : '—'
-  const fecha = new Date(imagen.t).toLocaleString('es', {
+  const fecha = new Date(imagen.t).toLocaleString(IDIOMA, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

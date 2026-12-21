@@ -141,15 +141,6 @@ export function useStored<T>(key: string, initial: T): [T, (value: T) => void] {
 /** Los enlaces de un texto, sin repetir, en su orden. */
 export const enlacesDe = (text: string) => [...new Set(text.match(new RegExp(LINK, 'g')) ?? [])]
 
-export function hace(t: number) {
-  const min = (Date.now() - t) / 60000
-  if (min < 1) return 'ahora'
-  if (min < 60) return `hace ${Math.round(min)} min`
-  if (min < 24 * 60) return `hace ${Math.round(min / 60)} h`
-  const dias = Math.round(min / 60 / 24)
-  return dias === 1 ? 'ayer' : `hace ${dias} días`
-}
-
 /** `Hoy`, `Ayer`, `Esta semana` o `Antes`: la sección de la barra lateral donde cae un hilo. */
 export function cuando(t: number) {
   const hoy = new Date().setHours(0, 0, 0, 0)

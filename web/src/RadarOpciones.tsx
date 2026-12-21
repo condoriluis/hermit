@@ -5,6 +5,7 @@ import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
 import './RadarOpciones.css'
 import { IDIOMA } from '../../shared/idioma'
+import { hace } from '../../shared/formato'
 
 /**
  * El radar en Opciones (`server/radar/`): qué noticias sigue, si las está leyendo y un solo campo para darle más. Su fila
@@ -29,17 +30,6 @@ const esFuente = (t: string) =>
   /^(@\w{1,15}|r\/\w+|hn|hacker ?news|github( trending)?)$/i.test(t) || /^https?:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t)
 const plural = (n: number, una: string, varias: string) => `${n.toLocaleString(IDIOMA)} ${n === 1 ? una : varias}`
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
-
-function hace(t: number) {
-  const min = Math.round((Date.now() - t) / 60_000)
-  return min < 2
-    ? 'hace un momento'
-    : min < 60
-      ? `hace ${min} min`
-      : min < 48 * 60
-        ? `hace ${Math.round(min / 60)} h`
-        : `hace ${Math.round(min / 1440)} días`
-}
 
 export function RadarOpciones() {
   const [datos, setDatos] = useState<FuentesRadar | null>(null)

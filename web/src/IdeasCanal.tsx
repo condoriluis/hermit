@@ -12,7 +12,8 @@ import type { Canal, CanalCompleto, Investigacion, SessionMeta } from '../../sha
 import { api } from './api'
 import type { Choice } from './Composer'
 import { Logo } from './Logos'
-import { BUSQUEDA_EN, enYoutube, hace, Idioma, Md, MESES, mil, miniatura } from './IdeasBase'
+import { hace, MESES_CORTOS, mmss } from '../../shared/formato'
+import { BUSQUEDA_EN, enYoutube, Idioma, Md, mil, miniatura } from './IdeasBase'
 import { IDIOMA } from '../../shared/idioma'
 
 /**
@@ -474,7 +475,7 @@ const APARATO: Record<string, string> = {
   GAME_CONSOLE: 'consola'
 }
 const pais = new Intl.DisplayNames('es', { type: 'region' })
-const fechaCorta = (f: string) => `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`
+const fechaCorta = (f: string) => `${Number(f.slice(8, 10))} ${MESES_CORTOS[Number(f.slice(5, 7)) - 1]}`
 /**
  * Qué tan bien va un número contra lo que se sabe de videos largos: el % de clics de la miniatura (2–10 % es lo normal),
  * qué parte del video ven y cuántos siguen a los 30 s.
@@ -643,11 +644,7 @@ export function TusVideos({
                     <td className="num">{v.vistas.toLocaleString(IDIOMA)}</td>
                     <td
                       className={`num ${nivel(v.visto, 40, 25)}`}
-                      title={
-                        v.duracionMedia
-                          ? `${Math.floor(v.duracionMedia / 60)}:${String(v.duracionMedia % 60).padStart(2, '0')} en promedio`
-                          : undefined
-                      }
+                      title={v.duracionMedia ? `${mmss(v.duracionMedia)} en promedio` : undefined}
                     >
                       {pct(v.visto)}
                     </td>
