@@ -40,7 +40,11 @@ export function avances(sessions: Sessions, cards: () => Card[], avisar: (msg: S
 
   /** Mira el hilo dentro de un rato. Si ya iba a mirarlo, no lo pide otra vez: esa vez ya ve lo de ahora. */
   function luego(id: string, ms = JUNTAR) {
-    if (!relojes.has(id)) relojes.set(id, setTimeout(() => mirar(id), ms))
+    if (!relojes.has(id))
+      relojes.set(
+        id,
+        setTimeout(() => mirar(id), ms)
+      )
   }
 
   /**
