@@ -34,7 +34,15 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
 
   async function hacer(origen: string, nombre: string): Promise<string> {
     if (existsSync(join(dir, `${nombre}.mp4`)) && existsSync(join(dir, `${nombre}.jpg`))) return nombre
-    const { stdout } = await execFileP('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', origen])
+    const { stdout } = await execFileP('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'csv=p=0',
+      origen
+    ])
     const dura = Number(stdout.trim())
     // Un video corto entra entero.
     const inicios = dura >= 8 ? TRAMOS.map((f) => f * dura) : [0]
@@ -47,13 +55,40 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
     mkdirSync(dir, { recursive: true })
     // Con otro nombre mientras se escribe: si el servidor se cae a medias, no queda una previa rota.
     const tmp = join(dir, `_${nombre}`)
-    await execFileP('ffmpeg', [
-      '-nostdin', '-v', 'error', '-y',
-      ...inicios.flatMap((s) => ['-ss', s.toFixed(2), '-t', String(largo), '-i', origen]),
-      '-filter_complex', `${tramos};${juntos}`,
-      '-map', '[clip]', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${tmp}.mp4`,
-      '-map', '[cuadro]', '-frames:v', '1', '-q:v', '4', `${tmp}.jpg`
-    ], { timeout: 120_000 })
+    await execFileP(
+      'ffmpeg',
+      [
+        '-nostdin',
+        '-v',
+        'error',
+        '-y',
+        ...inicios.flatMap((s) => ['-ss', s.toFixed(2), '-t', String(largo), '-i', origen]),
+        '-filter_complex',
+        `${tramos};${juntos}`,
+        '-map',
+        '[clip]',
+        '-an',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'veryfast',
+        '-crf',
+        '30',
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        '+faststart',
+        `${tmp}.mp4`,
+        '-map',
+        '[cuadro]',
+        '-frames:v',
+        '1',
+        '-q:v',
+        '4',
+        `${tmp}.jpg`
+      ],
+      { timeout: 120_000 }
+    )
     renameSync(`${tmp}.mp4`, join(dir, `${nombre}.mp4`))
     renameSync(`${tmp}.jpg`, join(dir, `${nombre}.jpg`))
     return nombre
@@ -68,7 +103,9 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
     if (!hecha) {
       hecha = cola
         .then(() => hacer(ultimo.ruta, nombre))
-        .catch((e) => (console.error(`La previa de «${card.title}» falló: ${e instanceof Error ? e.message : e}`), undefined))
+        .catch(
+          (e) => (console.error(`La previa de «${card.title}» falló: ${e instanceof Error ? e.message : e}`), undefined)
+        )
       cola = hecha
       enCurso.set(nombre, hecha)
       hecha.then(() => enCurso.delete(nombre))
@@ -89,18 +126,34 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
     const todas: Record<string, Previa> = {}
     const lista = cards()
     // La card con `muestra` (la imagen generada de su estilo) no gasta FFmpeg en su video: los videos se ven en su página.
-    const nombres = await Promise.all(lista.map(async (c) => [c.id, esDeVideo(c) && !c.muestra ? await previa(c) : undefined] as const))
-    for (const [id, n] of nombres) if (n) todas[id] = { tipo: 'video', video: `/api/previas/${n}.mp4`, cuadro: `/api/previas/${n}.jpg` }
+    const nombres = await Promise.all(
+      lista.map(async (c) => [c.id, esDeVideo(c) && !c.muestra ? await previa(c) : undefined] as const)
+    )
+    for (const [id, n] of nombres)
+      if (n) todas[id] = { tipo: 'video', video: `/api/previas/${n}.mp4`, cuadro: `/api/previas/${n}.jpg` }
     // Una card que genera imágenes enseña la última; una de artículos, la portada del último. Sin copiarlas: se sirven con
     // `/api/piezas/archivo`.
     for (const c of lista) {
       if (esDeVideo(c)) continue
       if (c.produce === 'imagen') {
         const ultima = imagenesDe(c, sessions)[0]
-        if (ultima) todas[c.id] = { tipo: 'imagen', imagen: `/api/piezas/archivo?ruta=${encodeURIComponent(ultima.ruta)}&t=${Math.round(ultima.t)}` }
+        if (ultima)
+          todas[c.id] = {
+            tipo: 'imagen',
+            imagen: `/api/piezas/archivo?ruta=${encodeURIComponent(ultima.ruta)}&t=${Math.round(ultima.t)}`
+          }
       } else if (c.produce === 'articulo' || c.produce === 'presentacion' || c.produce === 'publicacion') {
-        const ultimo = c.produce === 'articulo' ? articulosDe(c, sessions)[0] : c.produce === 'presentacion' ? presentacionesDe(c, sessions)[0] : publicacionesDe(c, sessions)[0]
-        if (ultimo?.portada) todas[c.id] = { tipo: 'imagen', imagen: `/api/piezas/archivo?ruta=${encodeURIComponent(ultimo.portada)}&t=${Math.round(ultimo.t)}` }
+        const ultimo =
+          c.produce === 'articulo'
+            ? articulosDe(c, sessions)[0]
+            : c.produce === 'presentacion'
+              ? presentacionesDe(c, sessions)[0]
+              : publicacionesDe(c, sessions)[0]
+        if (ultimo?.portada)
+          todas[c.id] = {
+            tipo: 'imagen',
+            imagen: `/api/piezas/archivo?ruta=${encodeURIComponent(ultimo.portada)}&t=${Math.round(ultimo.t)}`
+          }
       }
     }
     // La muestra del estilo (`Card.muestra`, un archivo de web/public) manda siempre: es la imagen con la que se
@@ -109,7 +162,8 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
     // Las de videos que ya no son los últimos sobran.
     const usadas = new Set(nombres.map(([, n]) => n).filter((n): n is string => !!n))
     try {
-      for (const f of readdirSync(dir)) if (!f.startsWith('_') && !usadas.has(f.split('.')[0])) rmSync(join(dir, f), { force: true })
+      for (const f of readdirSync(dir))
+        if (!f.startsWith('_') && !usadas.has(f.split('.')[0])) rmSync(join(dir, f), { force: true })
     } catch {}
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify(todas))
