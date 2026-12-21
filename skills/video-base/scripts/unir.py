@@ -85,6 +85,16 @@ def _emitir_progreso(pct: int, etapa: str) -> None:
     print(f"HERMIT_PROGRESO: {max(0, min(100, int(pct)))}|{etapa}", flush=True)
 
 
+def _etapa(nombre: str, desde: float, detalle: str = "") -> float:
+    """Apunta lo que tardó una etapa, en segundos de reloj desde `desde` (`time.perf_counter()`), y devuelve el
+    instante en que acabó: así la siguiente empieza donde esta terminó. Sale como `HERMIT_ETAPA: <nombre>|<s>[|<detalle>]`
+    en `revision/rearmar.log`, y `server/recortes.ts` lo junta en `etapas` de `revision/rearmar.json` (Spec 21: medir
+    cada paso antes de acelerarlo). Solo mide: no cambia lo que se hace."""
+    ahora = time.perf_counter()
+    print(f"HERMIT_ETAPA: {nombre}|{ahora - desde:.3f}" + (f"|{detalle}" if detalle else ""), flush=True)
+    return ahora
+
+
 def ffmpeg(*args: str) -> None:
     # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
     subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
@@ -891,6 +901,7 @@ def _reemplazar_seguro(tmp: Path, destino: Path) -> None:
 
 
 def main() -> None:
+    reloj = time.perf_counter()
     # `--hasta NN=s`: dónde acaba ese clip, en vez de su corte (lo que suena o pasa tras la última palabra).
     hasta = {}
     for i, a in enumerate(sys.argv):
@@ -942,6 +953,7 @@ def main() -> None:
     (PROYECTO / "out").mkdir(exist_ok=True)
     from hermit import cobertura, encoder_video, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
 
+    reloj = _etapa("Leer clips", reloj)
     if es_post:
         tts = {}
         voz = [[] for _ in clips]
@@ -949,12 +961,14 @@ def main() -> None:
         for i, c in enumerate(clips):
             _emitir_progreso(5 + int(i / max(1, len(clips)) * 9), f"Midiendo clips {i + 1}/{len(clips)}")
             cortes.append(duracion(c))
+        reloj = _etapa("Medir clips", reloj)
     else:
         # Las escenas con `voces/esc-NN.json` suenan con TTS por personaje (voz_tts.py, de video-base): su audio y sus
         # subtítulos salen del guion, no de lo que oiga Whisper en el clip. Se preparan antes de transcribir para no
         # gastar Whisper en ellas.
         from voz_tts import preparar as preparar_tts
         tts = preparar_tts(PROYECTO, clips, revision)
+        reloj = _etapa("Voces TTS", reloj)
 
         # Clip por clip: de todo junto, Whisper puede dar un solo segmento largo y los subtítulos caerían donde no se habla.
         # Con lo que oye en cada uno se corta su final muerto (`corte`), salvo `--sin-recortar`.
@@ -965,6 +979,7 @@ def main() -> None:
                 voz[i] = tts[c.stem]["segmentos"]
             elif con_audio(c):
                 voz[i] = transcribir(c).get("segmentos", [])
+                reloj = _etapa("Whisper", reloj, c.stem)
         _emitir_progreso(14, "Preparando montaje")
         cortes = [duracion(c) if "--sin-recortar" in sys.argv else corte(c, p) for c, p in zip(clips, voz)]
     for i, c in enumerate(clips):
@@ -1338,7 +1353,9 @@ def main() -> None:
         if not a.get("silencio") and oc:
             voz_rangos.append((a["en"], a["en"] + max(0.0, (a["fin"] - a["inicio"]) if a["fin"] > a["inicio"] else 0.0)))
         audios_extra_final.append({**a, "ruta": a["src"]})
+    reloj = _etapa("Preparar montaje", reloj)
     unir(clips_final, [list(map(tuple, p["segs"])) for p in piezas], bordes, ancho, alto, crudo, audios=audios, audios_extra=audios_extra_final, voz_rangos=voz_rangos, piezas_meta=piezas_meta, fps_salida=fps_salida, total_est=largo, limpiar_audio=not es_post)
+    reloj = _etapa("Montaje", reloj)
 
     final = Path(salida_arg).resolve() if salida_arg else (PROYECTO / "out" / f"{estilo}-{nombre}.mp4")
     final_tmp = final.with_name(f"_{final.name}")
@@ -1352,6 +1369,7 @@ def main() -> None:
         _emitir_progreso(74, "Masterizando audio")
         audio = revision / "audio.wav"
         subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(audio)], check=True)
+        reloj = _etapa("Master de audio", reloj)
         (revision / "transcripcion.json").write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
         audio_in = ["-i", audio.name]
         audio_map = "1:a"
@@ -1397,6 +1415,8 @@ def main() -> None:
             encoding="utf-8-sig",
             newline="\n",
         )
+    if overlays_mov is not None or con_ass:
+        reloj = _etapa("Subtítulos y textos", reloj, "Remotion" if overlays_mov is not None else "ASS")
     # HEVC (H.265): mismos bitrates pero con libx265 (`-tag:v hvc1` para que cualquier reproductor lo abra);
     # en «auto» va por el encoder de la computadora (NVENC/QSV/VideoToolbox HEVC si lo hay).
     enc_args = ({
@@ -1428,6 +1448,7 @@ def main() -> None:
             total_dur=largo, pct_ini=78, pct_fin=99, etapa="Exportando MP4 final", cwd=revision,
         )
     _reemplazar_seguro(final_tmp, final)
+    reloj = _etapa("Codificación final", reloj)
     # La portada como primer fotograma (PORTADA.md de video-base): unir.py rearma el video desde los clips y la
     # perdería; si el proyecto la tiene, se vuelve a poner (`portada.mjs` la marca y no la duplica). En horizontal
     # no entra: ahí `portada.png` es la miniatura de YouTube.
@@ -1438,6 +1459,7 @@ def main() -> None:
                         if (PROYECTO / p).is_file()), None)
         if portada:
             subprocess.run(["node", str(BASE / "portada.mjs"), str(final), str(portada)], check=False)
+            reloj = _etapa("Portada", reloj)
     _emitir_progreso(100, "Completado")
     print(f"Listo: {final}")
     if not es_post:
