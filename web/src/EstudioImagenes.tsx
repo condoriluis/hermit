@@ -1,5 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ESTILOS_IMAGEN, MODELO_RECORTE, MODELO_SUBIDA, PASOS_IMAGEN, type AjusteEdicionImagen, type EstiloImagen, type ImagenEstudio, type MarcaImagen, type PasoImagen } from '../../shared/estilos-imagen'
+import {
+  ESTILOS_IMAGEN,
+  MODELO_RECORTE,
+  MODELO_SUBIDA,
+  PASOS_IMAGEN,
+  type AjusteEdicionImagen,
+  type EstiloImagen,
+  type ImagenEstudio,
+  type MarcaImagen,
+  type PasoImagen
+} from '../../shared/estilos-imagen'
 import { FORMATOS_IMAGEN, IMAGEN_CHATGPT, MODELOS_IMAGEN } from '../../shared/flow'
 import { proveedorDe } from '../../shared/providers'
 import type { Card, Model, SessionMeta } from '../../shared/types'
@@ -25,15 +35,27 @@ import './EstudioCreacion.css'
 
 const RUTA = '/api/flow/estudio'
 type Pedido = ImagenEstudio & { estado: string; error?: string; paso?: PasoImagen }
-type Estado = { imagenes: ImagenEstudio[]; pedidos: Pedido[]; imagen?: ImagenEstudio | null; conectado: boolean; chatgpt?: boolean; recorte?: boolean; derechos?: boolean }
+type Estado = {
+  imagenes: ImagenEstudio[]
+  pedidos: Pedido[]
+  imagen?: ImagenEstudio | null
+  conectado: boolean
+  chatgpt?: boolean
+  recorte?: boolean
+  derechos?: boolean
+}
 const activo = (p: Pedido) => p.estado === 'en-fila' || p.estado === 'generando' || p.estado === 'preparando'
 function avisoDeImagen(error: string) {
   if (!/actividad inusual|unusual activity|limitó temporalmente/i.test(error)) return null
   const hora = /(?:después de las|desde las)\s+(\d{1,2}:\d{2}(?:\s*[ap]\.\s*m\.)?)/i.exec(error)?.[1]
-  return hora ? `Flow pausó la generación. Puedes volver a probar después de las ${hora}.` : 'Flow pausó la generación temporalmente.'
+  return hora
+    ? `Flow pausó la generación. Puedes volver a probar después de las ${hora}.`
+    : 'Flow pausó la generación temporalmente.'
 }
-const nombreModelo = (id: string) => id === IMAGEN_CHATGPT ? 'ChatGPT' : id === MODELO_RECORTE ? 'Recorte local' : id === MODELO_SUBIDA ? 'Subida' : id
-const unirDictado = (base: string, texto: string) => (base.trimEnd() + (base.trim() ? ' ' : '') + texto.trim()).slice(0, 4000)
+const nombreModelo = (id: string) =>
+  id === IMAGEN_CHATGPT ? 'ChatGPT' : id === MODELO_RECORTE ? 'Recorte local' : id === MODELO_SUBIDA ? 'Subida' : id
+const unirDictado = (base: string, texto: string) =>
+  (base.trimEnd() + (base.trim() ? ' ' : '') + texto.trim()).slice(0, 4000)
 const formatos = {
   '1:1': 'Cuadrado',
   '9:16': 'Vertical',
@@ -42,14 +64,23 @@ const formatos = {
   '3:4': 'Retrato'
 }
 /** La proporción de un formato («16:9» → 1.78) para el marco de la tarjeta, como `--img-ratio` de las piezas. */
-const razonImagen = (f: string) => { const [a, b] = f.split(':').map(Number); return b ? a / b : 1 }
+const razonImagen = (f: string) => {
+  const [a, b] = f.split(':').map(Number)
+  return b ? a / b : 1
+}
 const formatoTexto = (f: string) => (f in formatos ? formatos[f as keyof typeof formatos] : f)
 
 function VistaFormato({ formato }: { formato: string }) {
-  return <span className="imagen-formato-vista" data-formato={formato} aria-hidden="true"><span /></span>
+  return (
+    <span className="imagen-formato-vista" data-formato={formato} aria-hidden="true">
+      <span />
+    </span>
+  )
 }
 const estilos = Object.entries(ESTILOS_IMAGEN).map(([value, estilo]) => ({
-  value, label: estilo.nombre, detalle: estilo.guia || 'Solo tu descripción'
+  value,
+  label: estilo.nombre,
+  detalle: estilo.guia || 'Solo tu descripción'
 }))
 
 function hiloDeImagen(imagen: ImagenEstudio, estado: Estado | undefined) {
@@ -92,22 +123,29 @@ function usarCargaGaleria(clave: string, editorAbierto: boolean) {
     const ids = new Set(botones.map((boton) => boton.dataset.imagenId!))
     setEnVista((actual) => new Set([...actual].filter((id) => ids.has(id))))
     setListas((actual) => new Map([...actual].filter(([id]) => ids.has(id))))
-    setCargando((id) => id && ids.has(id) ? id : undefined)
+    setCargando((id) => (id && ids.has(id) ? id : undefined))
     if (editorAbierto) return
 
-    const observer = new IntersectionObserver((entries) => {
-      setEnVista((actual) => {
-        const siguiente = new Set(actual)
-        for (const entry of entries) {
-          const id = (entry.target as HTMLElement).dataset.imagenId!
-          if (entry.isIntersecting) siguiente.add(id)
-          else siguiente.delete(id)
-        }
-        return siguiente
-      })
-      const fuera = new Set(entries.filter((entry) => !entry.isIntersecting).map((entry) => (entry.target as HTMLElement).dataset.imagenId))
-      if (fuera.size) setListas((actual) => new Map([...actual].filter(([id]) => !fuera.has(id))))
-    }, { rootMargin: '180px 0px' })
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setEnVista((actual) => {
+          const siguiente = new Set(actual)
+          for (const entry of entries) {
+            const id = (entry.target as HTMLElement).dataset.imagenId!
+            if (entry.isIntersecting) siguiente.add(id)
+            else siguiente.delete(id)
+          }
+          return siguiente
+        })
+        const fuera = new Set(
+          entries
+            .filter((entry) => !entry.isIntersecting)
+            .map((entry) => (entry.target as HTMLElement).dataset.imagenId)
+        )
+        if (fuera.size) setListas((actual) => new Map([...actual].filter(([id]) => !fuera.has(id))))
+      },
+      { rootMargin: '180px 0px' }
+    )
     botones.forEach((boton) => observer.observe(boton))
     return () => observer.disconnect()
   }, [clave, editorAbierto])
@@ -119,7 +157,9 @@ function usarCargaGaleria(clave: string, editorAbierto: boolean) {
     }
   }, [clave, editorAbierto, cargando, enVista, listas])
 
-  useLayoutEffect(() => { estadoCarga.current = { id: cargando, enVista } }, [cargando, enVista])
+  useLayoutEffect(() => {
+    estadoCarga.current = { id: cargando, enVista }
+  }, [cargando, enVista])
 
   return {
     contenedor,
@@ -133,7 +173,19 @@ function usarCargaGaleria(clave: string, editorAbierto: boolean) {
   }
 }
 
-export function EstudioImagenes({ models, imagenId, abrir, cards, sessions }: { models: Model[]; imagenId?: string; abrir(id: string): void; cards: Card[]; sessions: SessionMeta[] }) {
+export function EstudioImagenes({
+  models,
+  imagenId,
+  abrir,
+  cards,
+  sessions
+}: {
+  models: Model[]
+  imagenId?: string
+  abrir(id: string): void
+  cards: Card[]
+  sessions: SessionMeta[]
+}) {
   const [estado, setEstado] = useState<Estado>()
   const [actualizar, setActualizar] = useState(0)
   const [estilo, setEstilo] = useState<EstiloImagen>('realista')
@@ -186,12 +238,21 @@ export function EstudioImagenes({ models, imagenId, abrir, cards, sessions }: { 
         if (!imagenId) setError(mensaje)
         setConsulta({ imagenId, error: mensaje })
         if (!document.hidden) reloj = setTimeout(leer, 5000)
-      } finally { leyendo = false }
+      } finally {
+        leyendo = false
+      }
     }
     void leer()
-    const alVolver = () => { clearTimeout(reloj); if (!document.hidden) void leer() }
+    const alVolver = () => {
+      clearTimeout(reloj)
+      if (!document.hidden) void leer()
+    }
     document.addEventListener('visibilitychange', alVolver)
-    return () => { vigente = false; clearTimeout(reloj); document.removeEventListener('visibilitychange', alVolver) }
+    return () => {
+      vigente = false
+      clearTimeout(reloj)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
   }, [actualizar, imagenId])
 
   useLayoutEffect(() => {
@@ -204,16 +265,40 @@ export function EstudioImagenes({ models, imagenId, abrir, cards, sessions }: { 
     setEnviando(true)
     try {
       const nuevo = await api<Pedido>(RUTA, { prompt, estilo, modelo, formato, orquestador: modeloPrompt?.id })
-      setEstado((anterior) => anterior && { ...anterior, pedidos: [...anterior.pedidos.filter((p) => p.id !== nuevo.id), nuevo] })
-      setPrompt((actual) => actual === prompt ? '' : actual)
+      setEstado(
+        (anterior) =>
+          anterior && { ...anterior, pedidos: [...anterior.pedidos.filter((p) => p.id !== nuevo.id), nuevo] }
+      )
+      setPrompt((actual) => (actual === prompt ? '' : actual))
       setActualizar((n) => n + 1)
-    } catch (e) { setError((e as Error).message) }
-    finally { setEnviando(false) }
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setEnviando(false)
+    }
   }
   const url = (imagen: ImagenEstudio) => `${RUTA}/${imagen.id}`
-  const editar = async (origen: ImagenEstudio, prompt: string, modelo: string, marcas: MarcaImagen[], orquestador?: string, ajustesEdicion?: AjusteEdicionImagen[]) => {
-    const nuevo = await api<Pedido>(RUTA, { prompt, modelo, marcas, orquestador, ajustesEdicion, origen: origen.id, formato: origen.formato, estilo: origen.estilo })
-    setEstado((anterior) => anterior && { ...anterior, pedidos: [...anterior.pedidos.filter((p) => p.id !== nuevo.id), nuevo] })
+  const editar = async (
+    origen: ImagenEstudio,
+    prompt: string,
+    modelo: string,
+    marcas: MarcaImagen[],
+    orquestador?: string,
+    ajustesEdicion?: AjusteEdicionImagen[]
+  ) => {
+    const nuevo = await api<Pedido>(RUTA, {
+      prompt,
+      modelo,
+      marcas,
+      orquestador,
+      ajustesEdicion,
+      origen: origen.id,
+      formato: origen.formato,
+      estilo: origen.estilo
+    })
+    setEstado(
+      (anterior) => anterior && { ...anterior, pedidos: [...anterior.pedidos.filter((p) => p.id !== nuevo.id), nuevo] }
+    )
     setActualizar((n) => n + 1)
   }
   // Sube una imagen propia y la abre en el editor, donde se edita con IA como cualquier otra de la galería.
@@ -224,12 +309,16 @@ export function EstudioImagenes({ models, imagenId, abrir, cards, sessions }: { 
       const nombre = archivo.name || 'imagen.png'
       const res = await fetch(`/api/upload?name=${encodeURIComponent(nombre)}`, { method: 'POST', body: archivo })
       const { path, error: fallo } = await res.json().catch(() => ({}))
-      if (!res.ok || typeof path !== 'string') throw new Error(`No se pudo subir «${nombre}»: ${fallo ?? `el servidor respondió ${res.status}`}`)
+      if (!res.ok || typeof path !== 'string')
+        throw new Error(`No se pudo subir «${nombre}»: ${fallo ?? `el servidor respondió ${res.status}`}`)
       const subida = await api<ImagenEstudio>(`${RUTA}/subir`, { ruta: path })
       setActualizar((n) => n + 1)
       abrir(subida.id)
-    } catch (e) { setError((e as Error).message) }
-    finally { setSubiendo(false) }
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSubiendo(false)
+    }
   }
   const borrar = async (imagen: ImagenEstudio, terminada = false) => {
     if (borrando) return
@@ -237,15 +326,21 @@ export function EstudioImagenes({ models, imagenId, abrir, cards, sessions }: { 
     setError('')
     try {
       await api(`${url(imagen)}/borrar`, {})
-      setEstado((anterior) => anterior && {
-        ...anterior, imagenes: anterior.imagenes.filter((i) => i.id !== imagen.id),
-        pedidos: anterior.pedidos.filter((i) => i.id !== imagen.id)
-      })
+      setEstado(
+        (anterior) =>
+          anterior && {
+            ...anterior,
+            imagenes: anterior.imagenes.filter((i) => i.id !== imagen.id),
+            pedidos: anterior.pedidos.filter((i) => i.id !== imagen.id)
+          }
+      )
     } catch (e) {
       if (terminada) throw e
       setError((e as Error).message)
+    } finally {
+      setBorrando(undefined)
+      setActualizar((n) => n + 1)
     }
-    finally { setBorrando(undefined); setActualizar((n) => n + 1) }
   }
   const reutilizar = (imagen: ImagenEstudio) => {
     if (dictando) return
@@ -260,13 +355,26 @@ export function EstudioImagenes({ models, imagenId, abrir, cards, sessions }: { 
   // La imagen se vuelve un video con acercamiento suave y aparece en «Mis videos», lista para las redes. Antes se
   // eligen duración y música; la galería muestra su movimiento y deja escuchar la música.
   const [musicaDe, setMusicaDe] = useState<ImagenEstudio | null>(null)
-  const pasarVideo = async (opcion: { conMusica: boolean; segundos: number; volumen?: number; pista?: string; modo?: number }) => {
+  const pasarVideo = async (opcion: {
+    conMusica: boolean
+    segundos: number
+    volumen?: number
+    pista?: string
+    modo?: number
+  }) => {
     const imagen = musicaDe
     if (!imagen) return
     setPasandoVideo(imagen.id)
     setFalloVideo('')
     try {
-      await api<{ ok: boolean; video: string }>(`${RUTA}/video`, { id: imagen.id, musica: opcion.conMusica, pista: opcion.pista, segundos: opcion.segundos, volumen: opcion.volumen, modo: opcion.modo })
+      await api<{ ok: boolean; video: string }>(`${RUTA}/video`, {
+        id: imagen.id,
+        musica: opcion.conMusica,
+        pista: opcion.pista,
+        segundos: opcion.segundos,
+        volumen: opcion.volumen,
+        modo: opcion.modo
+      })
       setVideosHechos((s) => new Set(s).add(imagen.id))
       toast.success('Imagen pasada a video', { descripcion: 'Ya está en «Mis videos» para programarla en tus redes.' })
       dispatchEvent(new Event('hermit-videos'))
@@ -281,13 +389,37 @@ export function EstudioImagenes({ models, imagenId, abrir, cards, sessions }: { 
 
   if (imagenId) {
     const imagen = estado?.imagen?.id === imagenId ? estado.imagen : estado?.imagenes.find((i) => i.id === imagenId)
-    if (!imagen) return <section className="estudio-imagenes">
-      <a className="editor-imagen-volver" href="#/imagenes"><Icono de="izquierda" />Volver a Imágenes</a>
-      <p role="status">{consulta?.imagenId === imagenId ? consulta.error || 'Esta imagen ya no está disponible.' : 'Abriendo imagen…'}</p>
-    </section>
-    return <EditorImagen key={imagen.id} imagen={imagen} url={url} models={models} {...hiloDeImagen(imagen, estado)}
-      hayFlow={!!estado?.conectado} derechos={!!estado?.derechos} hayChatGPT={!!estado?.chatgpt} hayRecorte={!!estado?.recorte}
-      abrir={(version) => abrir(version.id)} editar={(prompt, modelo, marcas, orquestador, ajustesEdicion) => editar(imagen, prompt, modelo, marcas, orquestador, ajustesEdicion)} />
+    if (!imagen)
+      return (
+        <section className="estudio-imagenes">
+          <a className="editor-imagen-volver" href="#/imagenes">
+            <Icono de="izquierda" />
+            Volver a Imágenes
+          </a>
+          <p role="status">
+            {consulta?.imagenId === imagenId
+              ? consulta.error || 'Esta imagen ya no está disponible.'
+              : 'Abriendo imagen…'}
+          </p>
+        </section>
+      )
+    return (
+      <EditorImagen
+        key={imagen.id}
+        imagen={imagen}
+        url={url}
+        models={models}
+        {...hiloDeImagen(imagen, estado)}
+        hayFlow={!!estado?.conectado}
+        derechos={!!estado?.derechos}
+        hayChatGPT={!!estado?.chatgpt}
+        hayRecorte={!!estado?.recorte}
+        abrir={(version) => abrir(version.id)}
+        editar={(prompt, modelo, marcas, orquestador, ajustesEdicion) =>
+          editar(imagen, prompt, modelo, marcas, orquestador, ajustesEdicion)
+        }
+      />
+    )
   }
 
   const abrirEditor = (id: string) => {
@@ -296,150 +428,379 @@ export function EstudioImagenes({ models, imagenId, abrir, cards, sessions }: { 
     setParcial('')
     abrir(id)
   }
-  return <section ref={galeria} className="estudio-imagenes">
-    <header className="creacion-portada">
-      <img className="creacion-portada-fondo" src="/estudio-imagenes-2.webp" alt="" width={1440} height={803} fetchPriority="high" decoding="async" />
-      <span className="creacion-portada-icono" aria-hidden="true"><Icono de="estrella" /></span>
-      <div>
-        <h1>Imágenes</h1>
-        <p>Crea una imagen a partir de tu descripción.</p>
-      </div>
-    </header>
-    <div className="creacion-flotante">
-      <input ref={entradaSubida} type="file" accept="image/png,image/jpeg" hidden aria-label="Imagen para editar"
-        onChange={(e) => { const archivo = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (archivo) void subirImagen(archivo) }} />
-      <form className="composer imagen-formulario" onSubmit={(e) => { e.preventDefault(); void crear() }}>
-        <textarea ref={campo} aria-label="Describe la imagen" required maxLength={4000} rows={1}
-          readOnly={dictando} value={parcial ? unirDictado(prompt, parcial) : prompt}
-          onChange={(e) => setPrompt(e.target.value)} placeholder="¿Qué imagen quieres crear?"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              e.currentTarget.form?.requestSubmit()
-            }
-          }} />
-        <div className="composer-bar imagen-controles">
-          <div className="imagen-selector imagen-selector-estilo">
-            <Picker flotante menuClassName="imagen-menu-estilos" menuWidth={340} value={estilo} onChange={(id) => setEstilo(id as EstiloImagen)}
-              label={<>Estilo: {ESTILOS_IMAGEN[estilo].nombre}</>}
-              groups={[{ label: 'Estilo visual', options: estilos }]} />
-          </div>
-          <div className="imagen-selector" data-proveedor={modeloPrompt ? proveedorDe(modeloPrompt.id) : undefined}>
-            <Picker flotante buscar titulo="Con un modelo, un agente escribe el pedido antes de generar; «Directo» manda lo que escribiste" value={modeloPrompt?.id ?? ''} onChange={setOrquestador}
-              label={`Prompt: ${modeloPrompt?.label ?? 'Directo'}`}
-              groups={[{ label: 'Directo', options: [{ value: '', label: 'Mi descripción' }] }, ...gruposModelos(models)]} />
-          </div>
-          <div className="imagen-selector" data-proveedor={esChatGPT ? 'codex' : 'gemini'}>
-            <Picker flotante value={modelo} onChange={setModelo}
-              label={`Imágenes: ${nombreModelo(modelo)}`}
-              groups={[
-                { label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT', logo: 'codex' }] },
-                { label: 'Google Flow · 0 créditos', options: MODELOS_IMAGEN.map((m) => ({ value: m, label: m, logo: 'flow' })) }
-              ]} />
-          </div>
-          <div className="imagen-selector">
-            <Picker flotante value={formato} label={<><VistaFormato formato={formato} />{formato}</>} onChange={setFormato}
-              groups={[{ label: 'Formato de imagen', options: Object.entries(formatos).filter(([f]) => Object.hasOwn(FORMATOS_IMAGEN, f)).map(([f, nombre]) => ({
-                value: f, label: <span className="imagen-formato-opcion"><VistaFormato formato={f} />{nombre}</span>, detalle: f
-              })) }]} />
-          </div>
-          <button type="button" className="ghost small imagen-subir" disabled={subiendo || dictando} title="Sube una imagen para editarla con IA"
-            onClick={() => entradaSubida.current?.click()}>
-            <Icono de="imagen" />{subiendo ? 'Subiendo…' : 'Subir imagen'}
-          </button>
-          <div className="imagen-enviar">
-            <Dictado onActivo={setDictando} onFin={() => setParcial('')} onTexto={(texto, final) => {
-              if (final) {
-                setPrompt((actual) => unirDictado(actual, texto))
-                setParcial('')
-              } else setParcial(texto)
-            }} />
-            <button className="send" type="submit" disabled={!puedeGenerar} title="Generar imagen (Ctrl + Enter)" aria-label="Generar imagen">↑</button>
-          </div>
-        </div>
-        {(faltaFlow || esChatGPT || error) && <div className="imagen-estado">
-          {faltaFlow && <a href="#/opciones/flow">Conectar Google Flow en Opciones</a>}
-          {esChatGPT && <p>Usa tu cuenta de <a href="#/opciones/agentes">ChatGPT en Hermit</a>. La proporción se pide al modelo y puede variar.</p>}
-          {error && <p className="bad" role="alert">{error}</p>}
-          {falloVideo && <p className="bad" role="alert">{falloVideo}</p>}
-        </div>}
-      </form>
-    </div>
-    <section aria-label="Galería de imágenes">
-      <header className="galeria-head">
+  return (
+    <section ref={galeria} className="estudio-imagenes">
+      <header className="creacion-portada">
+        <img
+          className="creacion-portada-fondo"
+          src="/estudio-imagenes-2.webp"
+          alt=""
+          width={1440}
+          height={803}
+          fetchPriority="high"
+          decoding="async"
+        />
+        <span className="creacion-portada-icono" aria-hidden="true">
+          <Icono de="estrella" />
+        </span>
         <div>
-          <h2>Del estudio</h2>
-          <p className="muted">{estado ? `${estado.imagenes.length + estado.pedidos.length === 1 ? '1 imagen' : `${estado.imagenes.length + estado.pedidos.length} imágenes`}, de la más nueva a la más vieja.` : 'Buscando tus imágenes…'}</p>
+          <h1>Imágenes</h1>
+          <p>Crea una imagen a partir de tu descripción.</p>
         </div>
       </header>
-      {estado && !estado.imagenes.length && !estado.pedidos.length && <div className="imagen-galeria-vacia"><Icono de="imagen" /><p>Tus imágenes generadas aparecerán aquí.</p></div>}
-      <div className="imagen-galeria" ref={carga.contenedor}>
-        {[...(estado?.pedidos ?? [])].reverse().map((imagen) => <article key={imagen.id}>
-          <div className="imagen-cargando" data-estado={imagen.estado} style={{ '--img-ratio': razonImagen(imagen.formato) } as CSSProperties} role={activo(imagen) ? 'status' : undefined}>
-            {activo(imagen) ? <span className="imagen-matriz" aria-hidden="true" /> : <Icono de="imagen" />}
-            <span className="imagen-cargando-etapa">{imagen.estado === 'error' ? 'No se pudo generar' : imagen.estado === 'en-fila' ? 'En cola' : imagen.paso ? PASOS_IMAGEN[imagen.paso] : 'Generando la imagen…'}</span>
-            <span className="video-forma">{formatoTexto(imagen.formato)}</span>
-          </div>
-          <div>
-            <span className="pieza-titulo" title={imagen.prompt}>{imagen.prompt}</span>
-            <span className="pieza-dato">{ESTILOS_IMAGEN[imagen.estilo].nombre} · {nombreModelo(imagen.modelo)} · {imagen.formato}</span>
-            {imagen.error && (avisoDeImagen(imagen.error)
-              ? <p className="imagen-error">{avisoDeImagen(imagen.error)}</p>
-              : <details className="imagen-error-detalle"><summary>Ver motivo</summary><p className="imagen-error">{imagen.error}</p></details>)}
-            {(imagen.estado === 'error' || imagen.estado === 'en-fila') && <div className="imagen-acciones">
-              {imagen.estado === 'error' && <button type="button" className="ghost" disabled={dictando} onClick={() => reutilizar(imagen)}>Reutilizar prompt</button>}
-              <button type="button" className="ghost" disabled={!!borrando} onClick={() => void borrar(imagen)}>{imagen.estado === 'en-fila' ? 'Cancelar pedido' : 'Quitar aviso'}</button>
-            </div>}
-          </div>
-        </article>)}
-        {imagenesGaleria.map((imagen) => <article key={imagen.id}>
-          <button className="imagen-preview" data-imagen-id={imagen.id} style={{ '--img-ratio': razonImagen(imagen.formato) } as CSSProperties} aria-label={`Ver imagen: ${imagen.prompt}`} onClick={() => abrirEditor(imagen.id)}>{carga.mostrar(imagen.id) && <img src={url(imagen)} alt="" data-lista={carga.lista(imagen.id) || undefined} decoding="async" onLoad={(evento) => { const vista = evento.currentTarget; void vista.decode().then(() => { if (vista.isConnected) carga.terminar(imagen.id, true) }, () => { if (vista.isConnected) carga.terminar(imagen.id, false) }) }} onError={() => carga.terminar(imagen.id, false)} />}
-            {!carga.lista(imagen.id) && <Icono de="imagen" />}
-            <span className="video-forma">{formatoTexto(imagen.formato)}</span>
-          </button>
-          <div>
-            <span className="pieza-titulo" title={imagen.prompt}>{imagen.prompt}</span>
-            <span className="pieza-dato">{ESTILOS_IMAGEN[imagen.estilo].nombre} · {nombreModelo(imagen.modelo)} · {imagen.formato}</span>
-            <MetadatosImagen imagen={imagen} />
-            <div className="imagen-acciones">
-              <button type="button" className="boton" onClick={() => abrirEditor(imagen.id)}>Editar</button>
-              <a className="boton" href={url(imagen)} download>Descargar</a>
-              {videosHechos.has(imagen.id) ? (
-                <a className="boton" href="#/mis-videos/imagenes" title="Ya es un video en «Mis videos»: ahí se programa en tus redes">En Mis videos</a>
-              ) : (
-                <button type="button" className="boton" disabled={pasandoVideo === imagen.id} title="Un video con acercamiento suave, de 5 a 20 s y con o sin música: aparece en «Mis videos» para programarlo en tus redes" onClick={() => setMusicaDe(imagen)}>
-                  {pasandoVideo === imagen.id ? 'Pasando…' : 'Pasar a video'}
-                </button>
-              )}
-              <Picker flotante label="Más" value="" disabled={!!borrando} groups={[{ label: 'Imagen', options: [
-                ...(!dictando ? [{ value: 'reutilizar', label: 'Reutilizar prompt' }] : []),
-                { value: 'borrar', label: 'Borrar imagen…' }
-              ] }]} onChange={(accion) => {
-                if (accion === 'reutilizar') reutilizar(imagen)
-                if (accion === 'borrar') setPorBorrar(imagen)
-              }} />
+      <div className="creacion-flotante">
+        <input
+          ref={entradaSubida}
+          type="file"
+          accept="image/png,image/jpeg"
+          hidden
+          aria-label="Imagen para editar"
+          onChange={(e) => {
+            const archivo = e.currentTarget.files?.[0]
+            e.currentTarget.value = ''
+            if (archivo) void subirImagen(archivo)
+          }}
+        />
+        <form
+          className="composer imagen-formulario"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void crear()
+          }}
+        >
+          <textarea
+            ref={campo}
+            aria-label="Describe la imagen"
+            required
+            maxLength={4000}
+            rows={1}
+            readOnly={dictando}
+            value={parcial ? unirDictado(prompt, parcial) : prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="¿Qué imagen quieres crear?"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                e.currentTarget.form?.requestSubmit()
+              }
+            }}
+          />
+          <div className="composer-bar imagen-controles">
+            <div className="imagen-selector imagen-selector-estilo">
+              <Picker
+                flotante
+                menuClassName="imagen-menu-estilos"
+                menuWidth={340}
+                value={estilo}
+                onChange={(id) => setEstilo(id as EstiloImagen)}
+                label={<>Estilo: {ESTILOS_IMAGEN[estilo].nombre}</>}
+                groups={[{ label: 'Estilo visual', options: estilos }]}
+              />
+            </div>
+            <div className="imagen-selector" data-proveedor={modeloPrompt ? proveedorDe(modeloPrompt.id) : undefined}>
+              <Picker
+                flotante
+                buscar
+                titulo="Con un modelo, un agente escribe el pedido antes de generar; «Directo» manda lo que escribiste"
+                value={modeloPrompt?.id ?? ''}
+                onChange={setOrquestador}
+                label={`Prompt: ${modeloPrompt?.label ?? 'Directo'}`}
+                groups={[
+                  { label: 'Directo', options: [{ value: '', label: 'Mi descripción' }] },
+                  ...gruposModelos(models)
+                ]}
+              />
+            </div>
+            <div className="imagen-selector" data-proveedor={esChatGPT ? 'codex' : 'gemini'}>
+              <Picker
+                flotante
+                value={modelo}
+                onChange={setModelo}
+                label={`Imágenes: ${nombreModelo(modelo)}`}
+                groups={[
+                  { label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT', logo: 'codex' }] },
+                  {
+                    label: 'Google Flow · 0 créditos',
+                    options: MODELOS_IMAGEN.map((m) => ({ value: m, label: m, logo: 'flow' }))
+                  }
+                ]}
+              />
+            </div>
+            <div className="imagen-selector">
+              <Picker
+                flotante
+                value={formato}
+                label={
+                  <>
+                    <VistaFormato formato={formato} />
+                    {formato}
+                  </>
+                }
+                onChange={setFormato}
+                groups={[
+                  {
+                    label: 'Formato de imagen',
+                    options: Object.entries(formatos)
+                      .filter(([f]) => Object.hasOwn(FORMATOS_IMAGEN, f))
+                      .map(([f, nombre]) => ({
+                        value: f,
+                        label: (
+                          <span className="imagen-formato-opcion">
+                            <VistaFormato formato={f} />
+                            {nombre}
+                          </span>
+                        ),
+                        detalle: f
+                      }))
+                  }
+                ]}
+              />
+            </div>
+            <button
+              type="button"
+              className="ghost small imagen-subir"
+              disabled={subiendo || dictando}
+              title="Sube una imagen para editarla con IA"
+              onClick={() => entradaSubida.current?.click()}
+            >
+              <Icono de="imagen" />
+              {subiendo ? 'Subiendo…' : 'Subir imagen'}
+            </button>
+            <div className="imagen-enviar">
+              <Dictado
+                onActivo={setDictando}
+                onFin={() => setParcial('')}
+                onTexto={(texto, final) => {
+                  if (final) {
+                    setPrompt((actual) => unirDictado(actual, texto))
+                    setParcial('')
+                  } else setParcial(texto)
+                }}
+              />
+              <button
+                className="send"
+                type="submit"
+                disabled={!puedeGenerar}
+                title="Generar imagen (Ctrl + Enter)"
+                aria-label="Generar imagen"
+              >
+                ↑
+              </button>
             </div>
           </div>
-        </article>)}
+          {(faltaFlow || esChatGPT || error) && (
+            <div className="imagen-estado">
+              {faltaFlow && <a href="#/opciones/flow">Conectar Google Flow en Opciones</a>}
+              {esChatGPT && (
+                <p>
+                  Usa tu cuenta de <a href="#/opciones/agentes">ChatGPT en Hermit</a>. La proporción se pide al modelo y
+                  puede variar.
+                </p>
+              )}
+              {error && (
+                <p className="bad" role="alert">
+                  {error}
+                </p>
+              )}
+              {falloVideo && (
+                <p className="bad" role="alert">
+                  {falloVideo}
+                </p>
+              )}
+            </div>
+          )}
+        </form>
       </div>
-      {!!estado && estado.imagenes.length > limiteGaleria && <button className="boton imagen-mostrar-mas" type="button" onClick={() => setLimiteGaleria((n) => n + 12)}>Mostrar más imágenes</button>}
-    </section>
-    {/* «Mis imágenes» completa: las de las skills dentro de los chats, con sus filtros y su ficha. La del estudio
+      <section aria-label="Galería de imágenes">
+        <header className="galeria-head">
+          <div>
+            <h2>Del estudio</h2>
+            <p className="muted">
+              {estado
+                ? `${estado.imagenes.length + estado.pedidos.length === 1 ? '1 imagen' : `${estado.imagenes.length + estado.pedidos.length} imágenes`}, de la más nueva a la más vieja.`
+                : 'Buscando tus imágenes…'}
+            </p>
+          </div>
+        </header>
+        {estado && !estado.imagenes.length && !estado.pedidos.length && (
+          <div className="imagen-galeria-vacia">
+            <Icono de="imagen" />
+            <p>Tus imágenes generadas aparecerán aquí.</p>
+          </div>
+        )}
+        <div className="imagen-galeria" ref={carga.contenedor}>
+          {[...(estado?.pedidos ?? [])].reverse().map((imagen) => (
+            <article key={imagen.id}>
+              <div
+                className="imagen-cargando"
+                data-estado={imagen.estado}
+                style={{ '--img-ratio': razonImagen(imagen.formato) } as CSSProperties}
+                role={activo(imagen) ? 'status' : undefined}
+              >
+                {activo(imagen) ? <span className="imagen-matriz" aria-hidden="true" /> : <Icono de="imagen" />}
+                <span className="imagen-cargando-etapa">
+                  {imagen.estado === 'error'
+                    ? 'No se pudo generar'
+                    : imagen.estado === 'en-fila'
+                      ? 'En cola'
+                      : imagen.paso
+                        ? PASOS_IMAGEN[imagen.paso]
+                        : 'Generando la imagen…'}
+                </span>
+                <span className="video-forma">{formatoTexto(imagen.formato)}</span>
+              </div>
+              <div>
+                <span className="pieza-titulo" title={imagen.prompt}>
+                  {imagen.prompt}
+                </span>
+                <span className="pieza-dato">
+                  {ESTILOS_IMAGEN[imagen.estilo].nombre} · {nombreModelo(imagen.modelo)} · {imagen.formato}
+                </span>
+                {imagen.error &&
+                  (avisoDeImagen(imagen.error) ? (
+                    <p className="imagen-error">{avisoDeImagen(imagen.error)}</p>
+                  ) : (
+                    <details className="imagen-error-detalle">
+                      <summary>Ver motivo</summary>
+                      <p className="imagen-error">{imagen.error}</p>
+                    </details>
+                  ))}
+                {(imagen.estado === 'error' || imagen.estado === 'en-fila') && (
+                  <div className="imagen-acciones">
+                    {imagen.estado === 'error' && (
+                      <button type="button" className="ghost" disabled={dictando} onClick={() => reutilizar(imagen)}>
+                        Reutilizar prompt
+                      </button>
+                    )}
+                    <button type="button" className="ghost" disabled={!!borrando} onClick={() => void borrar(imagen)}>
+                      {imagen.estado === 'en-fila' ? 'Cancelar pedido' : 'Quitar aviso'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+          {imagenesGaleria.map((imagen) => (
+            <article key={imagen.id}>
+              <button
+                className="imagen-preview"
+                data-imagen-id={imagen.id}
+                style={{ '--img-ratio': razonImagen(imagen.formato) } as CSSProperties}
+                aria-label={`Ver imagen: ${imagen.prompt}`}
+                onClick={() => abrirEditor(imagen.id)}
+              >
+                {carga.mostrar(imagen.id) && (
+                  <img
+                    src={url(imagen)}
+                    alt=""
+                    data-lista={carga.lista(imagen.id) || undefined}
+                    decoding="async"
+                    onLoad={(evento) => {
+                      const vista = evento.currentTarget
+                      void vista.decode().then(
+                        () => {
+                          if (vista.isConnected) carga.terminar(imagen.id, true)
+                        },
+                        () => {
+                          if (vista.isConnected) carga.terminar(imagen.id, false)
+                        }
+                      )
+                    }}
+                    onError={() => carga.terminar(imagen.id, false)}
+                  />
+                )}
+                {!carga.lista(imagen.id) && <Icono de="imagen" />}
+                <span className="video-forma">{formatoTexto(imagen.formato)}</span>
+              </button>
+              <div>
+                <span className="pieza-titulo" title={imagen.prompt}>
+                  {imagen.prompt}
+                </span>
+                <span className="pieza-dato">
+                  {ESTILOS_IMAGEN[imagen.estilo].nombre} · {nombreModelo(imagen.modelo)} · {imagen.formato}
+                </span>
+                <MetadatosImagen imagen={imagen} />
+                <div className="imagen-acciones">
+                  <button type="button" className="boton" onClick={() => abrirEditor(imagen.id)}>
+                    Editar
+                  </button>
+                  <a className="boton" href={url(imagen)} download>
+                    Descargar
+                  </a>
+                  {videosHechos.has(imagen.id) ? (
+                    <a
+                      className="boton"
+                      href="#/mis-videos/imagenes"
+                      title="Ya es un video en «Mis videos»: ahí se programa en tus redes"
+                    >
+                      En Mis videos
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className="boton"
+                      disabled={pasandoVideo === imagen.id}
+                      title="Un video con acercamiento suave, de 5 a 20 s y con o sin música: aparece en «Mis videos» para programarlo en tus redes"
+                      onClick={() => setMusicaDe(imagen)}
+                    >
+                      {pasandoVideo === imagen.id ? 'Pasando…' : 'Pasar a video'}
+                    </button>
+                  )}
+                  <Picker
+                    flotante
+                    label="Más"
+                    value=""
+                    disabled={!!borrando}
+                    groups={[
+                      {
+                        label: 'Imagen',
+                        options: [
+                          ...(!dictando ? [{ value: 'reutilizar', label: 'Reutilizar prompt' }] : []),
+                          { value: 'borrar', label: 'Borrar imagen…' }
+                        ]
+                      }
+                    ]}
+                    onChange={(accion) => {
+                      if (accion === 'reutilizar') reutilizar(imagen)
+                      if (accion === 'borrar') setPorBorrar(imagen)
+                    }}
+                  />
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+        {!!estado && estado.imagenes.length > limiteGaleria && (
+          <button className="boton imagen-mostrar-mas" type="button" onClick={() => setLimiteGaleria((n) => n + 12)}>
+            Mostrar más imágenes
+          </button>
+        )}
+      </section>
+      {/* «Mis imágenes» completa: las de las skills dentro de los chats, con sus filtros y su ficha. La del estudio
         queda arriba, en «Del estudio». */}
-    <MisImagenes cards={cards} sessions={sessions} ocultarVacia titulo="De estilo de imágenes" />
-    {porBorrar && <Confirm title="¿Borrar esta imagen?" action="Borrar imagen" danger enfocarCancelar
-      onConfirm={() => borrar(porBorrar, true)} onClose={() => setPorBorrar(undefined)}>
-      Se eliminará de tu galería.
-    </Confirm>}
-    {musicaDe && (
-      <PasarVideo
-        key={musicaDe.id}
-        titulo="Pasar a video"
-        muestra={{ src: url(musicaDe), nombre: `${musicaDe.id}.jpg` }}
-        audio={(seg) => `${RUTA}/musica?id=${encodeURIComponent(musicaDe.id)}&seg=${seg}`}
-        onConfirm={pasarVideo}
-        onClose={() => setMusicaDe(null)}
-      />
-    )}
-  </section>
+      <MisImagenes cards={cards} sessions={sessions} ocultarVacia titulo="De estilo de imágenes" />
+      {porBorrar && (
+        <Confirm
+          title="¿Borrar esta imagen?"
+          action="Borrar imagen"
+          danger
+          enfocarCancelar
+          onConfirm={() => borrar(porBorrar, true)}
+          onClose={() => setPorBorrar(undefined)}
+        >
+          Se eliminará de tu galería.
+        </Confirm>
+      )}
+      {musicaDe && (
+        <PasarVideo
+          key={musicaDe.id}
+          titulo="Pasar a video"
+          muestra={{ src: url(musicaDe), nombre: `${musicaDe.id}.jpg` }}
+          audio={(seg) => `${RUTA}/musica?id=${encodeURIComponent(musicaDe.id)}&seg=${seg}`}
+          onConfirm={pasarVideo}
+          onClose={() => setMusicaDe(null)}
+        />
+      )}
+    </section>
+  )
 }
