@@ -16,31 +16,107 @@ import { guardar } from '../disco.ts'
  */
 
 /** Como `FuenteRadar`, con el patrón de una página ya como RegExp. */
-export type Fuente = Exclude<FuenteRadar, { tipo: 'pagina' }> | { tipo: 'pagina'; nombre: string; url: string; enlaces: RegExp }
+export type Fuente =
+  Exclude<FuenteRadar, { tipo: 'pagina' }> | { tipo: 'pagina'; nombre: string; url: string; enlaces: RegExp }
 
 const MIN = 60_000
 
 /** Cada cuánto se mira una fuente de cada tipo. */
-export const CADA: Record<Fuente['tipo'], number> = { x: 20 * MIN, rss: 30 * MIN, pagina: 60 * MIN, hn: 15 * MIN, github: 3 * 60 * MIN }
+export const CADA: Record<Fuente['tipo'], number> = {
+  x: 20 * MIN,
+  rss: 30 * MIN,
+  pagina: 60 * MIN,
+  hn: 15 * MIN,
+  github: 3 * 60 * MIN
+}
 
-export const nombreDe = (f: Fuente) => (f.tipo === 'x' ? `x:@${f.cuenta}` : f.tipo === 'hn' || f.tipo === 'github' ? f.tipo : `${f.tipo}:${f.nombre}`)
+export const nombreDe = (f: Fuente) =>
+  f.tipo === 'x' ? `x:@${f.cuenta}` : f.tipo === 'hn' || f.tipo === 'github' ? f.tipo : `${f.tipo}:${f.nombre}`
 
 const CUENTAS = [
   // Laboratorios y su gente
-  'OpenAI', 'OpenAIDevs', 'ChatGPTapp', 'sama', 'gdb', 'AnthropicAI', 'claudeai', 'bcherny', 'GoogleDeepMind', 'GoogleAI',
-  'GeminiApp', 'googleaidevs', 'OfficialLoganK', 'sundarpichai', 'demishassabis', 'JeffDean', 'xai', 'elonmusk', 'AIatMeta',
-  'MistralAI', 'deepseek_ai', 'Alibaba_Qwen', 'Kimi_Moonshot', 'nvidia', 'huggingface', 'ClementDelangue', 'Microsoft',
-  'satyanadella', 'mustafasuleyman', 'Apple', 'perplexity_ai', 'AravSrinivas',
+  'OpenAI',
+  'OpenAIDevs',
+  'ChatGPTapp',
+  'sama',
+  'gdb',
+  'AnthropicAI',
+  'claudeai',
+  'bcherny',
+  'GoogleDeepMind',
+  'GoogleAI',
+  'GeminiApp',
+  'googleaidevs',
+  'OfficialLoganK',
+  'sundarpichai',
+  'demishassabis',
+  'JeffDean',
+  'xai',
+  'elonmusk',
+  'AIatMeta',
+  'MistralAI',
+  'deepseek_ai',
+  'Alibaba_Qwen',
+  'Kimi_Moonshot',
+  'nvidia',
+  'huggingface',
+  'ClementDelangue',
+  'Microsoft',
+  'satyanadella',
+  'mustafasuleyman',
+  'Apple',
+  'perplexity_ai',
+  'AravSrinivas',
   // Herramientas de programación y producto
-  'cursor_ai', 'github', 'vercel', 'rauchg', 'Replit', 'amasad', 'cognition', 'windsurf', 'figma', 'NotionHQ', 'supabase',
+  'cursor_ai',
+  'github',
+  'vercel',
+  'rauchg',
+  'Replit',
+  'amasad',
+  'cognition',
+  'windsurf',
+  'figma',
+  'NotionHQ',
+  'supabase',
   // Video, imagen y voz
-  'midjourney', 'runwayml', 'LumaLabsAI', 'elevenlabsio', 'pika_labs', 'krea_ai', 'higgsfield_ai',
+  'midjourney',
+  'runwayml',
+  'LumaLabsAI',
+  'elevenlabsio',
+  'pika_labs',
+  'krea_ai',
+  'higgsfield_ai',
   // Robots y hardware
-  'figure_robot', 'Tesla_Optimus', 'Tesla', 'SpaceX',
+  'figure_robot',
+  'Tesla_Optimus',
+  'Tesla',
+  'SpaceX',
   // Quienes cuentan las noticias y las filtraciones primero
-  'karpathy', 'ylecun', 'AndrewYNg', 'testingcatalog', 'btibor91', 'swyx', 'simonw', 'levelsio', 't3dotgg', 'theo',
-  'ThePrimeagen', 'steipete', 'kimmonismus', 'rowancheung', 'bindureddy', 'chatgpt21', 'arcprize',
-  'lmarena_ai', 'ArtificialAnlys', 'EpochAIResearch', 'emollick', 'mckaywrigley', 'skirano', 'deedydas'
+  'karpathy',
+  'ylecun',
+  'AndrewYNg',
+  'testingcatalog',
+  'btibor91',
+  'swyx',
+  'simonw',
+  'levelsio',
+  't3dotgg',
+  'theo',
+  'ThePrimeagen',
+  'steipete',
+  'kimmonismus',
+  'rowancheung',
+  'bindureddy',
+  'chatgpt21',
+  'arcprize',
+  'lmarena_ai',
+  'ArtificialAnlys',
+  'EpochAIResearch',
+  'emollick',
+  'mckaywrigley',
+  'skirano',
+  'deedydas'
 ]
 
 const FEEDS: Array<[string, string]> = [
@@ -82,7 +158,11 @@ const FEEDS: Array<[string, string]> = [
 
 const PAGINAS: Array<[string, string, RegExp]> = [
   ['Anthropic', 'https://www.anthropic.com/news', /^https:\/\/www\.anthropic\.com\/news\/[\w-]+$/],
-  ['Anthropic ingeniería', 'https://www.anthropic.com/engineering', /^https:\/\/www\.anthropic\.com\/engineering\/[\w-]+$/],
+  [
+    'Anthropic ingeniería',
+    'https://www.anthropic.com/engineering',
+    /^https:\/\/www\.anthropic\.com\/engineering\/[\w-]+$/
+  ],
   ['Claude', 'https://claude.com/blog', /^https:\/\/claude\.com\/blog\/[\w-]+$/],
   ['Mistral', 'https://mistral.ai/news', /^https:\/\/mistral\.ai\/news\/[\w-]+$/],
   ['Cursor', 'https://cursor.com/blog', /^https:\/\/cursor\.com\/blog\/[\w-]+$/]
@@ -115,7 +195,9 @@ export function validar(f: FuenteRadar): Fuente | null {
       return texto(f.nombre) && web(f.url) ? { tipo: 'rss', nombre: f.nombre.trim(), url: f.url.trim() } : null
     case 'pagina':
       try {
-        return texto(f.nombre) && web(f.url) && texto(f.enlaces) ? { tipo: 'pagina', nombre: f.nombre.trim(), url: f.url.trim(), enlaces: new RegExp(f.enlaces) } : null
+        return texto(f.nombre) && web(f.url) && texto(f.enlaces)
+          ? { tipo: 'pagina', nombre: f.nombre.trim(), url: f.url.trim(), enlaces: new RegExp(f.enlaces) }
+          : null
       } catch {
         return null
       }
@@ -135,7 +217,9 @@ export function leerFuentes(app: string): { fuentes: Fuente[]; deSiempre: boolea
   try {
     return { fuentes: (JSON.parse(texto) as FuenteRadar[]).flatMap((f) => validar(f) ?? []), deSiempre: false }
   } catch (error) {
-    console.error(`data/radar/fuentes.json tiene un error; el radar lee las de siempre. ${error instanceof Error ? error.message : error}`)
+    console.error(
+      `data/radar/fuentes.json tiene un error; el radar lee las de siempre. ${error instanceof Error ? error.message : error}`
+    )
     return { fuentes: DE_SIEMPRE, deSiempre: true }
   }
 }
@@ -149,7 +233,8 @@ export function guardarFuentes(app: string, lista: FuenteRadar[] | null) {
   const fuentes: Fuente[] = []
   for (const f of lista.flatMap((f) => validar(f) ?? [])) {
     if (fuentes.some((g) => JSON.stringify(aTexto(g)) === JSON.stringify(aTexto(f)))) continue
-    if ('nombre' in f) for (let n = 2, base = f.nombre; fuentes.some((g) => nombreDe(g) === nombreDe(f)); n++) f.nombre = `${base} ${n}`
+    if ('nombre' in f)
+      for (let n = 2, base = f.nombre; fuentes.some((g) => nombreDe(g) === nombreDe(f)); n++) f.nombre = `${base} ${n}`
     if (!fuentes.some((g) => nombreDe(g) === nombreDe(f))) fuentes.push(f)
   }
   mkdirSync(dirname(archivo(app)), { recursive: true })
