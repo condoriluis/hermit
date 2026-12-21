@@ -27,7 +27,10 @@ const BASURA = new Set(['__pycache__', 'node_modules', '.git', '.cache'])
 export const huella = (file: string) => resumir(readFileSync(file))
 
 function resumir(datos: Buffer) {
-  return createHash('sha256').update(datos.toString('latin1').replaceAll('\r\n', '\n'), 'latin1').digest('hex').slice(0, 16)
+  return createHash('sha256')
+    .update(datos.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')
+    .digest('hex')
+    .slice(0, 16)
 }
 
 /** Las huellas ya sacadas, con el tamaño y la fecha que tenía cada archivo: lo que no cambió no se vuelve a leer. */
@@ -66,11 +69,15 @@ export function huellas(raiz: string): Record<string, string> {
 export async function cambiosDe(original: string, actual: string, skill: string): Promise<CambioSkill[]> {
   const regen = REGAMEN[skill]
   const entradas = await readdir(original, { recursive: true, withFileTypes: true }).catch(() => [])
-  const cambios = await Promise.all(deLaCarpeta(original, entradas).filter((a) => !regen || !a.startsWith(regen)).map(async (archivo): Promise<CambioSkill[]> => {
-    const [tuya, suya] = await Promise.all([huellaDe(join(actual, archivo)), huellaDe(join(original, archivo))])
-    if (tuya === undefined) return [{ skill, archivo, borrado: true }]
-    return tuya === suya ? [] : [{ skill, archivo }]
-  }))
+  const cambios = await Promise.all(
+    deLaCarpeta(original, entradas)
+      .filter((a) => !regen || !a.startsWith(regen))
+      .map(async (archivo): Promise<CambioSkill[]> => {
+        const [tuya, suya] = await Promise.all([huellaDe(join(actual, archivo)), huellaDe(join(original, archivo))])
+        if (tuya === undefined) return [{ skill, archivo, borrado: true }]
+        return tuya === suya ? [] : [{ skill, archivo }]
+      })
+  )
   return cambios.flat()
 }
 
