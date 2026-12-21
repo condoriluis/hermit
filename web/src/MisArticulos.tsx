@@ -15,7 +15,11 @@ import { IDIOMA } from '../../shared/idioma'
 /** La fecha de un artículo: el día y el mes, con el año solo si no es el de ahora. */
 const fecha = (t: number) => {
   const d = new Date(t)
-  return d.toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+  return d.toLocaleDateString(IDIOMA, {
+    day: 'numeric',
+    month: 'short',
+    ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
+  })
 }
 
 export function MisArticulos({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
@@ -26,7 +30,11 @@ export function MisArticulos({ cards, sessions }: { cards: Card[]; sessions: Ses
   return (
     <Galeria
       titulo="Mis artículos"
-      cuenta={datos ? `${articulos.length === 1 ? '1 artículo' : `${articulos.length} artículos`}, del más nuevo al más viejo.` : !error && 'Buscando los artículos terminados…'}
+      cuenta={
+        datos
+          ? `${articulos.length === 1 ? '1 artículo' : `${articulos.length} artículos`}, del más nuevo al más viejo.`
+          : !error && 'Buscando los artículos terminados…'
+      }
     >
       {error && <p className="bad small">{error}</p>}
       {!datos ? null : articulos.length ? (
@@ -49,7 +57,9 @@ export function MisArticulos({ cards, sessions }: { cards: Card[]; sessions: Ses
  */
 function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: string): void }) {
   const [borrar, setBorrar] = useState(false)
-  const portada = articulo.portada ? `/api/piezas/archivo?ruta=${encodeURIComponent(articulo.portada)}&t=${Math.round(articulo.t)}` : undefined
+  const portada = articulo.portada
+    ? `/api/piezas/archivo?ruta=${encodeURIComponent(articulo.portada)}&t=${Math.round(articulo.t)}`
+    : undefined
   const abrir = () => {
     if (articulo.sessionId) location.hash = `/s/${articulo.sessionId}/${encodeURIComponent(articulo.archivo)}`
     else if (portada) onVer(portada)
@@ -75,13 +85,21 @@ function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: s
         </Confirm>
       )}
       <button className="articulo-tile" title={articulo.sessionId ? 'Abrir su hilo' : 'Verlo'} onClick={abrir}>
-        <span className="articulo-marco">{portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="lapiz" />}</span>
+        <span className="articulo-marco">
+          {portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="lapiz" />}
+        </span>
         <span className="pieza-titulo">{articulo.titulo}</span>
         <span className="pieza-dato">{fecha(articulo.t)}</span>
       </button>
       {articulo.publicado?.estado === 'PUBLISHED' ? (
         articulo.publicado.url ? (
-          <a className="insignia hecho" href={articulo.publicado.url} target="_blank" rel="noopener" title="Verlo en tu blog">
+          <a
+            className="insignia hecho"
+            href={articulo.publicado.url}
+            target="_blank"
+            rel="noopener"
+            title="Verlo en tu blog"
+          >
             Publicado
           </a>
         ) : (
