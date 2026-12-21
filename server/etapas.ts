@@ -44,7 +44,6 @@ import { cuerpo, json } from './http.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
 import { motorDe, servirMotor, servirOnda } from './motor.ts'
-import { rutaPythonHermit } from './requisitos.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
 import { tamImagen } from './tamano-imagen.ts'
 import {
@@ -64,6 +63,7 @@ import {
 } from './video-de-imagen.ts'
 import type { Sessions } from './sessions.ts'
 import { anotar } from './telemetria.ts'
+import { rutaPython } from './medios.ts'
 
 /**
  * El avance de una sesión para el estudio de video, leído de los archivos que deja el agente, no de lo que dice. Las etapas
@@ -1460,14 +1460,10 @@ export async function etapasApi(
       return json(res, 409, { error: 'El video ya está renderizado con lo último: edita algo para que cambie.' })
     const r: RenderVivo = { inicio: Date.now(), cola: [] }
     rendersVivos.set(meta.id, r)
-    const hijo = spawn(
-      rutaPythonHermit() ?? (process.platform === 'win32' ? 'python' : 'python3'),
-      ['-B', '-X', 'utf8', final],
-      {
-        cwd: folder,
-        env: { ...process.env, HERMIT_SKILLS: SKILLS }
-      }
-    )
+    const hijo = spawn(rutaPython(), ['-B', '-X', 'utf8', final], {
+      cwd: folder,
+      env: { ...process.env, HERMIT_SKILLS: SKILLS }
+    })
     const oir = (d: Buffer) => {
       for (const l of d.toString('utf8').split('\n')) {
         const t = l.trim()

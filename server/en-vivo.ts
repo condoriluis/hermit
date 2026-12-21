@@ -31,6 +31,7 @@ import {
   pestana,
   sinAviso
 } from './redes/navegador.ts'
+import { duracionEInicioSync, tieneAudioSync } from './medios.ts'
 
 /**
  * El live de la página Clips: pegas la URL de una emisión en directo y Hermit la graba en un buffer circular de
@@ -740,31 +741,6 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     })
   }
 
-  /** Si el mp4 tiene pista de audio (ffprobe): sin ella no hay voz que transcribir ni sonido que masterizar. */
-  function hayAudio(archivo: string): boolean {
-    const r = spawnSync(
-      'ffprobe',
-      ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', archivo],
-      { encoding: 'utf8' }
-    )
-    return (r.stdout ?? '').includes('audio')
-  }
-
-  /** Duración e inicio de un archivo de media, con ffprobe. */
-  function sonda(archivo: string): { dur: number; inicio: number } {
-    const r = spawnSync(
-      'ffprobe',
-      ['-v', 'error', '-show_entries', 'format=duration,start_time', '-of', 'json', archivo],
-      { encoding: 'utf8' }
-    )
-    try {
-      const f = JSON.parse(r.stdout).format ?? {}
-      return { dur: Number(f.duration) || 0, inicio: Number(f.start_time) || 0 }
-    } catch {
-      return { dur: 0, inicio: 0 }
-    }
-  }
-
   /**
    * La posición del crop «quien habla» ahora mismo, para la previa del clip: ffmpeg saca el último
    * frame del segmento más nuevo del buffer (lo mismo que la previa está reproduciendo) y
@@ -1126,7 +1102,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         const ruta = join(v.buffer, f)
         const st = statSync(ruta, { throwIfNoEntry: false })
         if (!st || v.segmentos.has(f) || ahora - st.mtimeMs < 2500) continue
-        const { dur } = sonda(ruta)
+        const { dur } = duracionEInicioSync(ruta)
         if (dur > 0) {
           v.segmentos.set(f, dur)
           toco = true
@@ -1155,7 +1131,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         const st = statSync(ruta, { throwIfNoEntry: false })
         if (!st || ahora - st.mtimeMs < 2500) continue
         if (v.colaVoz.some((c) => c.wav === ruta) || v.procesandoVoz === ruta || v.hechos.has(ruta)) continue
-        const { dur } = sonda(ruta)
+        const { dur } = duracionEInicioSync(ruta)
         if (dur <= 0) continue
         oirTrozo(v, ruta, v.offsetVoz)
         v.offsetVoz += dur
@@ -1229,7 +1205,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     }
     // El concat puede empezar donde empezó el live (pts grandes): `cortes.json` mide desde 0, así que se corre
     // el inicio a cero con una segunda pasada de copia (rápida: no re-codifica).
-    let s = sonda(salida)
+    let s = duracionEInicioSync(salida)
     if (s.inicio > 0.05) {
       const corrido = salida.replace(/\.mp4$/, '.corr.mp4')
       const r2 = spawnSync(
@@ -1259,12 +1235,12 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       if (r2.status === 0 && existsSync(corrido)) {
         borrar(salida)
         renameSync(corrido, salida)
-        s = sonda(salida)
+        s = duracionEInicioSync(salida)
       }
     }
     // Sin audio no hay clip: la transcripción y el masterizado lo necesitan. Mejor decirlo que dejar que
     // `hacer.py` caiga en `masterizar.mjs` con un «map 0:a:0» sin pistas.
-    if (!hayAudio(salida))
+    if (!tieneAudioSync(salida))
       return {
         error: 'El live no está trayendo audio en este tramo: sin voz no hay subtítulos ni sonido para el clip.'
       }

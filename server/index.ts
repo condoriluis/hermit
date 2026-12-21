@@ -127,6 +127,7 @@ import {
 import { estaticos } from './estaticos.ts'
 import { type Agente, version } from './version.ts'
 import { cargarPreciosCodex } from './precios.ts'
+import { rutaPython } from './medios.ts'
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // La versión de la app, para la barra de estado. Si el package.json no está (un empaquetado raro), no se muestra.
@@ -297,7 +298,7 @@ const previa = previas(join(APP, 'data', 'previas'), cards, sessions) // previas
 const idear = permite('ideas') ? ideas(APP, sessions, broadcast, subirLargos?.lectura) : undefined // ideas
 // La biblioteca de modelos 3D que llenan los videos, para verla: la de la skill que usan los agentes, que es donde guardan.
 const biblioteca3d = modelos3d(carpetaSkill('modelos-3d') ?? join(APP, 'skills', 'modelos-3d'), {
-  python: () => rutaPythonHermit() ?? (process.platform === 'win32' ? 'python' : 'python3')
+  python: rutaPython
 }) // modelos 3D
 // «Importar .glb» y «Nuevo modelo», en la misma biblioteca.
 const acciones3d = modelos3dAcciones({
@@ -310,7 +311,7 @@ const acciones3d = modelos3dAcciones({
   adjuntos: ATTACHMENTS,
   biblioteca: carpetaSkill('modelos-3d') ?? join(APP, 'skills', 'modelos-3d'),
   trabajo: join(carpetaTrabajo(APP), 'modelos-3d'),
-  python: () => rutaPythonHermit() ?? (process.platform === 'win32' ? 'python' : 'python3')
+  python: rutaPython
 }) // modelos 3D
 // El buscador propio de noticias de tecnología: lee sus fuentes en segundo plano y las skills buscan ahí.
 const noticias = radar(APP) // radar
