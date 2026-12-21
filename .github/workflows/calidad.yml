@@ -1,0 +1,55 @@
+# La red de seguridad del código (spec 2): formato, lint de TypeScript, Python y Rust. Corre en segundos, aparte de
+# comprobar.yml (que compila en cada sistema).
+#
+# Lo que bloquea: el formato de los archivos que cambian (cada archivo se formatea en su propio commit antes de que un
+# spec lo toque: `npm run formato -- <archivo>`), los errores reales de Python (ruff.toml) y el formato de Rust.
+# Lo que solo avisa por ahora: el lint de Biome y clippy; cada spec arregla los avisos del código que toca.
+name: Calidad
+
+on:
+  push:
+    branches: [main, desarrollo]
+  pull_request:
+    branches: [main, desarrollo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calidad-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # El historial, para saber qué archivos cambiaron.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Formato de lo que cambió
+        run: |
+          if [ -n "$GITHUB_BASE_REF" ]; then base="origin/$GITHUB_BASE_REF"; else base="${{ github.event.before }}"; fi
+          # Un push que crea la rama no trae `before`: se compara con su commit anterior.
+          if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" >/dev/null; then base=HEAD~1; fi
+          npx biome format --changed --since="$base" --no-errors-on-unmatched
+      - name: Lint de TypeScript (aviso)
+        continue-on-error: true
+        run: npx biome lint --reporter=summary .
+      - name: Python
+        run: pipx run ruff==0.16.9 check python skills
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Formato de Rust
+        run: cargo fmt --all --check
+      - name: Clippy (aviso)
+        continue-on-error: true
+        run: cargo clippy --workspace -q
