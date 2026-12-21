@@ -59,6 +59,7 @@ import {
   type SubtituloItem
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
+import type { Tira } from '../../shared/tiras'
 
 /**
  * El recorte manual de los videos de clips (frutinovela y los estilos con `clips`), en la pestaña Video del hilo:
@@ -398,12 +399,14 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
 export function posiciones(
   clips: ClipRecorte[],
   ajustes: Record<string, Ajuste>,
-  tira?: (nombre: string, duracion: number) => string,
+  tira?: (fuente: string) => Pick<Tira, 'indice' | 'url'> | undefined,
   orden?: string[]
 ) {
   const { eff, trans, S, total } = calcularPosiciones(clips, ajustes, orden)
   const escenas: Clip[] = eff.map((e, i) => {
     const a = ajustes[e.c.nombre]
+    // Una copia de un clip usa las miniaturas de su fuente.
+    const fuente = tira?.(e.c.fuente ?? e.c.nombre)
     const badges = [
       e.vel !== 1 ? `${e.vel}×` : '',
       e.reversa ? '⇄' : '',
@@ -419,9 +422,7 @@ export function posiciones(
       desde: S[i],
       hasta: S[i] + e.d,
       title: `${e.c.nombre} · ${fmt(e.c.duracion)} de clip, ${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,
-      tira: tira?.(e.c.nombre, e.c.duracion),
-      tiraInicio: e.segs[0]?.[0] ?? 0,
-      tiraDur: e.segs.reduce((acc, [a, b]) => acc + b - a, 0),
+      ...(fuente ? { tira: { ...fuente, segs: e.segs, reversa: e.reversa, congelarEn: e.congelarEn } } : {}),
       ...(badges ? { badge: badges } : {})
     }
   })
