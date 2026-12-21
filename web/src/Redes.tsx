@@ -1,4 +1,5 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { VENTA } from '../../shared/venta'
 import {
   type AvisoRedes as Aviso,
@@ -442,7 +443,7 @@ function CuentasRed(props: {
               setErrorFb('')
               props.onActualizar()
             } catch (e) {
-              setErrorFb(e instanceof Error ? e.message : String(e))
+              setErrorFb(mensaje(e))
             }
           }}
         >
@@ -571,7 +572,7 @@ function FacebookVivo({ onIniciando }: { onIniciando?(si: boolean, hilo?: string
         setDonde(r.enLaApp ? 'app' : 'edge')
         if (r.enLaApp) abrirNavegador(NAVEGADOR_REDES, true)
       },
-      (e) => setAviso(e instanceof Error ? e.message : String(e))
+      (e) => setAviso(mensaje(e))
     )
   }
 

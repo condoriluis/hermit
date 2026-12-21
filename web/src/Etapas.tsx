@@ -1,4 +1,5 @@
 import { markdown } from './markdown'
+import { mensaje } from '../../shared/errores.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { enCurso } from '../../shared/etapas'
 import { textoParaVoz } from '../../shared/voz'
@@ -290,7 +291,7 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
       })
       setSent(true)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setBusy(false)
     }
@@ -337,7 +338,7 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
               await api(`/api/sessions/${sessionId}/send`, { text, steer: true, permitirEspera: true })
               setGenerada(true)
             } catch (e) {
-              setError(e instanceof Error ? e.message : String(e))
+              setError(mensaje(e))
             }
           }}
         />

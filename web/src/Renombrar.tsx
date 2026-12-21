@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { SessionMeta } from '../../shared/types'
 import { api } from './api'
 
@@ -24,7 +25,7 @@ export function Renombrar({ session, onListo }: { session: SessionMeta; onListo(
       onListo()
     } catch (e) {
       hecho.current = false
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
   return (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { Espacio, EstadoTrabajo, GrupoEspacio, IdEspacio } from '../../shared/types'
 import { api } from './api'
 import { Icono } from './Iconos'
@@ -28,7 +29,7 @@ export function EspacioDisco() {
     try {
       setE(await api<Espacio>('/api/espacio', { grupos }))
     } catch (x) {
-      setError(x instanceof Error ? x.message : String(x))
+      setError(mensaje(x))
     } finally {
       setLiberando(null)
     }
@@ -65,7 +66,7 @@ export function EspacioDisco() {
       setRutaInput(resp.porDefecto ? '' : resp.ruta)
       setEditandoTrabajo(false)
     } catch (err) {
-      setErrorTrabajo(err instanceof Error ? err.message : String(err))
+      setErrorTrabajo(mensaje(err))
     } finally {
       setGuardandoTrabajo(false)
     }

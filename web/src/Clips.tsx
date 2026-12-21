@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { hace } from '../../shared/formato'
 import type { Model, SessionMeta } from '../../shared/types'
 import { api } from './api'
@@ -132,7 +133,7 @@ export function Clips(props: { sessions: SessionMeta[]; models: Model[]; onHilo(
       })
       props.onHilo(meta.id)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       setMandando(false)
     }
   }

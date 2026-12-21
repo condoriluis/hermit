@@ -1,4 +1,5 @@
 import { type DragEvent, useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { AdjuntoComunidad, CategoriaComunidad, FeedComunidad, PublicacionComunidad } from '../../shared/types'
 import { api, ErrorApi } from './api'
 import { Escribir, type Escrito } from './Escribir'
@@ -100,7 +101,7 @@ export function Comunidad() {
     } catch (e) {
       if (n !== pedido.current) return
       setSinCuenta(e instanceof ErrorApi && e.status === 401)
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -115,7 +116,7 @@ export function Comunidad() {
       setLista((l) => [...(l ?? []), ...f.publicaciones.filter((p) => !l?.some((x) => x.id === p.id))])
       setMas(f.mas)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setCargandoMas(false)
     }
@@ -200,7 +201,7 @@ export function Comunidad() {
       return listo
     } catch (e) {
       actualizar(antes)
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       return antes
     }
   }

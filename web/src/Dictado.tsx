@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { api } from './api'
 import { Icono } from './Iconos'
 
@@ -231,9 +232,7 @@ export function Dictado({
       setError(
         e instanceof DOMException && e.name === 'NotAllowedError'
           ? 'Deja que Hermit use el micrófono para dictar.'
-          : e instanceof Error
-            ? e.message
-            : 'No se pudo abrir el micrófono.'
+          : mensaje(e, 'No se pudo abrir el micrófono.')
       )
     } finally {
       pendiente.current = false

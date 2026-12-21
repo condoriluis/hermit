@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { AgentEvent, FileDraft } from '../../shared/types'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { historialLigero, rellenar } from '../../shared/historial'
@@ -74,7 +75,7 @@ function cargar(id: string) {
       },
       (e) => {
         if (!vigente()) return
-        fallos.set(id, e instanceof Error ? e.message : String(e))
+        fallos.set(id, mensaje(e))
         avisar(id)
       }
     )

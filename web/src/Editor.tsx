@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo } from '../../shared/editor-clips'
 import { api } from './api'
 import type { Pasos } from './Etapas'
@@ -259,7 +260,7 @@ export function Editor(props: PropsDeVideo) {
         agregarPistaAudio(r.audio)
       }
     } catch (e) {
-      setErrorAudio(e instanceof Error ? e.message : String(e))
+      setErrorAudio(mensaje(e))
     } finally {
       setSubiendoAudio(false)
     }
@@ -1577,7 +1578,7 @@ export function Editor(props: PropsDeVideo) {
         setSubsAbierto(false)
       }
     } catch (e) {
-      setErrorSubs(e instanceof Error ? e.message : String(e))
+      setErrorSubs(mensaje(e))
     } finally {
       setGenerandoSubs(false)
     }
@@ -4097,7 +4098,7 @@ function SubtitulosPropiosEditor({
         seleccionar({ tipo: 'sub', id: 'sub-1' })
       }
     } catch (e) {
-      setErrorSubs(e instanceof Error ? e.message : String(e))
+      setErrorSubs(mensaje(e))
     } finally {
       setGenerandoSubs(false)
     }

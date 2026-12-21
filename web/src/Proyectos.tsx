@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { Icono } from './Iconos'
@@ -109,7 +110,7 @@ export function ProyectoFila({
       setMenu(null)
       setError('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
   return (

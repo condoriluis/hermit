@@ -1,4 +1,5 @@
 import { memo, type ReactNode, useEffect, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { AvanceCorto, Card, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { BorrarChats } from './BorrarChats'
@@ -139,7 +140,7 @@ export function SessionMenu({
       await action()
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -259,7 +260,7 @@ export function SelectBar({
       )
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -268,7 +269,7 @@ export function SelectBar({
       await Promise.all(picked.map((s) => api(`/api/sessions/${s.id}/archive`, { archived: !allArchived })))
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -279,7 +280,7 @@ export function SelectBar({
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -343,7 +344,7 @@ export function Pedir({ ruta, title, children }: { ruta: string; title?: string;
       <button
         className="ghost small"
         title={title}
-        onClick={() => (setError(''), api(ruta, {}).catch((e) => setError(e instanceof Error ? e.message : String(e))))}
+        onClick={() => (setError(''), api(ruta, {}).catch((e) => setError(mensaje(e))))}
       >
         {children}
       </button>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
@@ -152,7 +153,7 @@ export function NewSession(props: {
       const { id } = await api<{ id: string }>(`/api/cards/${c.id}/duplicate`, {})
       props.onPick({ ...c, id })
     } catch (e) {
-      setFallo(`No se pudo duplicar «${c.title}»: ${e instanceof Error ? e.message : String(e)}`)
+      setFallo(`No se pudo duplicar «${c.title}»: ${mensaje(e)}`)
     }
   }
   // Al elegir un estilo de video, sus videos ocupan el sitio de las cards hasta volver a «Todos los estilos». El aviso de

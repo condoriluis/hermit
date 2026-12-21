@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { AdjuntoComunidad, ComentarioComunidad } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
@@ -36,7 +37,7 @@ export function Comentario(props: {
       })
     } catch (e) {
       props.onCambio(antes)
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -187,7 +188,7 @@ export function Comentar(props: {
         setFotos([])
         props.onCancelar?.()
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
+        setError(mensaje(e))
       } finally {
         setOcupado(false)
       }

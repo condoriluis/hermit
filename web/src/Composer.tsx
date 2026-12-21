@@ -9,6 +9,7 @@ import {
   useRef,
   useState
 } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { GastoFlow, Model } from '../../shared/types'
 import { proveedorDe, type Proveedor } from '../../shared/providers'
 import { imageUrl, Thumbs, type Attached } from './Images'
@@ -380,7 +381,7 @@ function Uso({
               onClick={() =>
                 onCompactar().then(
                   () => setOpen(false),
-                  (e) => setError(e instanceof Error ? e.message : String(e))
+                  (e) => setError(mensaje(e))
                 )
               }
             >
@@ -901,7 +902,7 @@ export function Composer(props: {
       setText('')
       setImages([])
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setBusy(false)
     }
@@ -916,7 +917,7 @@ export function Composer(props: {
       await props.onChoice?.(next)
     } catch (e) {
       setChoice(antes)
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -925,7 +926,7 @@ export function Composer(props: {
     try {
       await props.onStop?.()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -963,7 +964,7 @@ export function Composer(props: {
         // Su etiqueta se va también: a la vista no queda nada que no vaya a llegar.
         chips[i]?.remove()
         sync()
-        setError(e instanceof Error ? e.message : String(e))
+        setError(mensaje(e))
       } finally {
         setUploading((n) => n - 1)
       }

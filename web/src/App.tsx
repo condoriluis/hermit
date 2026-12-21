@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import { MODELO3D_CARD } from '../../shared/modelos3d' // modelos 3D
 import type { AvanceCorto, AvisoComunidad, Card, Model, ServerPush, SessionMeta } from '../../shared/types'
@@ -117,7 +118,7 @@ export function App() {
           dispatchEvent(new CustomEvent('hermit-etapas')) // panel de etapas
         } catch (e) {
           // Sin el estado la app se queda vacía: se dice abajo en la barra y se vuelve a intentar al reconectar.
-          setFalloEstado(`No se pudo leer el estado de Hermit: ${e instanceof Error ? e.message : String(e)}`)
+          setFalloEstado(`No se pudo leer el estado de Hermit: ${mensaje(e)}`)
           socket.close()
         }
       }
