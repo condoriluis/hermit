@@ -1,6 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { primeraLinea } from '../../shared/errores.ts'
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   existsSync,
@@ -17,7 +16,6 @@ import { rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { promisify } from 'node:util'
 import type { BrowserContext, Page } from 'playwright-core'
 import { dos } from '../../shared/formato.ts'
 import { fechaRitmo, huecos, RITMO_VERTICAL, RITMO_POSTS_FB, tocaElDia, validarRitmo } from '../../shared/ritmo.ts'
@@ -87,6 +85,7 @@ import { redactarOpenCode } from '../opencode.ts'
 import { redactarCodexYoutube } from '../youtube-redactor.ts'
 import { redactar } from '../redactar.ts'
 import { NOMBRE_AGENTE } from '../../shared/providers.ts'
+import { tamanoDelVideo } from '../medios.ts'
 
 /**
  * Publicar en redes: los videos verticales terminados de cada estilo se programan en las redes, uno por hueco del
@@ -213,7 +212,6 @@ interface Destino {
 /** La llave de un destino en los conjuntos de trabajo (`tiktok:c2`, `instagram`). */
 const clave = (d: Destino) => (d.cuenta ? `${d.red.id}:${d.cuenta.id}` : d.red.id)
 
-const execFileP = promisify(execFile)
 /** El ritmo de redes.json; si falta o no vale, el de siempre. */
 function ritmoGuardado(r: Partial<Ritmo> | undefined) {
   try {
@@ -825,19 +823,8 @@ export function redes(
     if (!formas.has(clave))
       formas.set(
         clave,
-        execFileP('ffprobe', [
-          '-v',
-          'error',
-          '-select_streams',
-          'v:0',
-          '-show_entries',
-          'stream=width,height',
-          '-of',
-          'csv=p=0',
-          ruta
-        ]).then(
-          ({ stdout }) => {
-            const [w, h] = stdout.trim().split(',').map(Number)
+        tamanoDelVideo(ruta).then(
+          ({ w, h }) => {
             const f: FormaVideo | null =
               !w || !h ? null : h > w ? 'vertical' : w / h <= 1.02 ? 'cuadrado' : 'horizontal'
             formasDe.set(ruta, f)
