@@ -41,15 +41,20 @@ export function Votar({ roadmap, onVoto }: { roadmap: RoadmapComunidad; onVoto(r
               </div>
             </li>
           ) : (
-          <li key={m.id}>
-            <button className={m.id === roadmap.mio ? 'on' : ''} disabled={!!enviando} aria-pressed={m.id === roadmap.mio} onClick={() => void votar(m.id)}>
-              <span className="com-votar-fila">
-                <span>{m.titulo}</span>
-                <b>{m.votos}</b>
-              </span>
-              <span className="com-votar-barra" style={{ '--parte': `${(m.votos / mas) * 100}%` } as CSSProperties} />
-            </button>
-          </li>
+            <li key={m.id}>
+              <button
+                className={m.id === roadmap.mio ? 'on' : ''}
+                disabled={!!enviando}
+                aria-pressed={m.id === roadmap.mio}
+                onClick={() => void votar(m.id)}
+              >
+                <span className="com-votar-fila">
+                  <span>{m.titulo}</span>
+                  <b>{m.votos}</b>
+                </span>
+                <span className="com-votar-barra" style={{ '--parte': `${(m.votos / mas) * 100}%` } as CSSProperties} />
+              </button>
+            </li>
           )
         )}
       </ul>
