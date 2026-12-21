@@ -1,10 +1,44 @@
 import { spawn } from 'node:child_process'
-import { closeSync, createReadStream, existsSync, fstatSync, globSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, type Stats, statSync, watch } from 'node:fs'
+import {
+  closeSync,
+  createReadStream,
+  existsSync,
+  fstatSync,
+  globSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  readSync,
+  type Stats,
+  statSync,
+  watch
+} from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, extname, isAbsolute, join, matchesGlob, relative, resolve, sep } from 'node:path'
 import { enCurso, tiemposDe } from '../shared/etapas.ts'
 import { FUENTES } from '../shared/fuentes.ts'
-import { deTipo, type Archivo, type ArticuloHecho, type Avance, type AvanceCorto, type Card, type CarpetaDeVideo, type ImagenHecha, type MarcasDeRedes, type Pieza, type PiezasDeTodos, type PresentacionHecha, type Produce, type PublicacionHecha, type Render, type ServerPush, type SessionMeta, type VideoFinal, type VideoHecho } from '../shared/types.ts'
+import {
+  deTipo,
+  type Archivo,
+  type ArticuloHecho,
+  type Avance,
+  type AvanceCorto,
+  type Card,
+  type CarpetaDeVideo,
+  type ImagenHecha,
+  type MarcasDeRedes,
+  type Pieza,
+  type PiezasDeTodos,
+  type PresentacionHecha,
+  type Produce,
+  type PublicacionHecha,
+  type Render,
+  type ServerPush,
+  type SessionMeta,
+  type VideoFinal,
+  type VideoHecho
+} from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
@@ -12,7 +46,21 @@ import { motorDe, servirMotor, servirOnda } from './motor.ts'
 import { rutaPythonHermit } from './requisitos.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
 import { tamImagen } from './tamano-imagen.ts'
-import { archivoDePista, CARPETA_MUSICA, imagenAVideo, imagenDe, MODOS_IMAGEN_VIDEO, pistasDeBiblioteca, ponerCategoria, previaMusica, previaPista, SEGUNDOS_VIDEO, segundosVideo, subirPista, videoListo } from './video-de-imagen.ts'
+import {
+  archivoDePista,
+  CARPETA_MUSICA,
+  imagenAVideo,
+  imagenDe,
+  MODOS_IMAGEN_VIDEO,
+  pistasDeBiblioteca,
+  ponerCategoria,
+  previaMusica,
+  previaPista,
+  SEGUNDOS_VIDEO,
+  segundosVideo,
+  subirPista,
+  videoListo
+} from './video-de-imagen.ts'
 import type { Sessions } from './sessions.ts'
 import { anotar } from './telemetria.ts'
 
@@ -60,7 +108,10 @@ function subcarpetas(cwd: string): Map<string, Dir> {
   try {
     for (const d of readdirSync(cwd, { withFileTypes: true })) {
       if (!d.isDirectory() || d.name.startsWith('.') || d.name === 'node_modules') continue
-      dirs.set(d.name.toLowerCase(), { name: d.name, t: statSync(join(cwd, d.name), { throwIfNoEntry: false })?.mtimeMs ?? 0 })
+      dirs.set(d.name.toLowerCase(), {
+        name: d.name,
+        t: statSync(join(cwd, d.name), { throwIfNoEntry: false })?.mtimeMs ?? 0
+      })
     }
   } catch {}
   return dirs
@@ -228,7 +279,10 @@ export function finalesDe(meta: SessionMeta, card: Card, folder = folderOf(meta)
   return archivos.map((a) => {
     const solo = basename(a.ruta)
     const nombre = archivos.some((b) => b !== a && basename(b.ruta) === solo) ? a.ruta.replaceAll('/', '-') : solo
-    return { ...a, nombre: nombre.replace(/\.\w+$/, '').toLowerCase() === delante.toLowerCase() ? nombre : `${delante} - ${nombre}` }
+    return {
+      ...a,
+      nombre: nombre.replace(/\.\w+$/, '').toLowerCase() === delante.toLowerCase() ? nombre : `${delante} - ${nombre}`
+    }
   })
 }
 
@@ -241,7 +295,10 @@ function otraVersion(meta: SessionMeta, sessions: Sessions): { antes: string; nu
   // `-v2` se quita solo si es una versión de verdad: la carpeta sin él existe. `gpt-v5` es un tema, no una versión.
   const sin = antes.replace(/-v\d+$/i, '')
   const base = sin !== antes && existsSync(join(meta.cwd, sin)) ? sin : antes
-  const usadas = new Set([...subcarpetas(meta.cwd).keys(), ...sessions.list().flatMap((s) => (mismaCwd(s.cwd, meta.cwd) ? [(suyaDe(s) ?? '').toLowerCase()] : []))])
+  const usadas = new Set([
+    ...subcarpetas(meta.cwd).keys(),
+    ...sessions.list().flatMap((s) => (mismaCwd(s.cwd, meta.cwd) ? [(suyaDe(s) ?? '').toLowerCase()] : []))
+  ])
   let k = 2
   while (usadas.has(`${base}-v${k}`.toLowerCase())) k++
   const nueva = `${base}-v${k}`
@@ -294,7 +351,8 @@ export async function piezasApi(
     if (url.searchParams.has('previa') && previa) return servir(req, res, await previa(file).catch(() => file), nocache)
     // `&mini`: la portada de una publicación, recortada 4:3 y en WebP. Una foto de celular tarda segundos en bajar y
     // decodificar entera para un cuadro de 300 px; la miniatura se hace una vez y la tarjeta abre al instante.
-    if (url.searchParams.has('mini') && miniatura) return servir(req, res, await miniatura(file).catch(() => file), nocache)
+    if (url.searchParams.has('mini') && miniatura)
+      return servir(req, res, await miniatura(file).catch(() => file), nocache)
     return servir(req, res, file, nocache)
   }
   // El ✕ de una pieza terminada: su archivo va a la Papelera; lo demás de su carpeta se queda. No si un agente trabaja en
@@ -305,15 +363,25 @@ export async function piezasApi(
     const ruta = String(JSON.parse(texto || '{}').ruta ?? '')
     const pieza = cards.flatMap((c) => piezasDe(c, sessions)).find((p) => p.ruta === ruta)
     if (!pieza) return json(res, 404, { error: 'Esa pieza ya no está.' })
-    if (trabajaEnPieza(cards, sessions, ruta)) return json(res, 409, { error: 'Un agente trabaja en su carpeta. Espera a que termine.' })
+    if (trabajaEnPieza(cards, sessions, ruta))
+      return json(res, 409, { error: 'Un agente trabaja en su carpeta. Espera a que termine.' })
     const ps = pieza.tipo === 'video' ? ((await marcas?.([pieza]))?.publicaciones[ruta] ?? []) : []
-    if (ps.some((p) => p.estado === 'cola' || p.estado === 'subiendo')) return json(res, 409, { error: 'Está en la cola de una red: descártalo ahí (✕ en su insignia) antes de borrarlo.' })
-    if ((await aLaPapelera([ruta])).length) return json(res, 409, { error: 'Windows no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.' })
+    if (ps.some((p) => p.estado === 'cola' || p.estado === 'subiendo'))
+      return json(res, 409, {
+        error: 'Está en la cola de una red: descártalo ahí (✕ en su insignia) antes de borrarlo.'
+      })
+    if ((await aLaPapelera([ruta])).length)
+      return json(res, 409, {
+        error: 'Windows no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.'
+      })
     // El contexto y la copia de la imagen de un video del estudio (`videosExtra`, p. ej. `data/imagenes/videos/<slug>/`)
     // se van con él: son suyos, no piezas aparte.
     const dir = dirname(ruta)
     const base = basename(ruta).replace(/-video\.mp4$/i, '')
-    if (/\.mp4$/i.test(ruta) && cards.some((c) => c.videosExtra && (dir === c.videosExtra || dir.startsWith(c.videosExtra + sep)))) {
+    if (
+      /\.mp4$/i.test(ruta) &&
+      cards.some((c) => c.videosExtra && (dir === c.videosExtra || dir.startsWith(c.videosExtra + sep)))
+    ) {
       const suyos = [join(dir, `${base}.txt`), join(dir, `${base}.jpg`)].filter((f) => existsSync(f))
       if (suyos.length) await aLaPapelera(suyos)
     }
@@ -321,9 +389,12 @@ export async function piezasApi(
   }
   // La biblioteca de música de `data/musica/` para «Pasar a video»: la lista, y la previa de una pista recortada a
   // los segundos elegidos (lo que sonaría en el video).
-  if (url.pathname === '/api/musica' && req.method === 'GET') return json(res, 200, { pistas: await pistasDeBiblioteca(), carpeta: CARPETA_MUSICA })
+  if (url.pathname === '/api/musica' && req.method === 'GET')
+    return json(res, 200, { pistas: await pistasDeBiblioteca(), carpeta: CARPETA_MUSICA })
   if (url.pathname === '/api/musica/previa' && req.method === 'GET') {
-    const wav = await previaPista(url.searchParams.get('pista') ?? '', Number(url.searchParams.get('seg') ?? '')).catch(() => undefined)
+    const wav = await previaPista(url.searchParams.get('pista') ?? '', Number(url.searchParams.get('seg') ?? '')).catch(
+      () => undefined
+    )
     if (!wav) return json(res, 404, { error: 'Esa pista no está.' })
     return servir(req, res, wav, 'no-cache')
   }
@@ -336,7 +407,10 @@ export async function piezasApi(
   // «Añadir música» en Opciones → Música: el archivo (cuerpo crudo, como `/api/upload`) cae en `data/musica/`.
   if (url.pathname === '/api/musica/subir' && req.method === 'POST') {
     const guardada = await subirPista(req, url.searchParams.get('name') ?? '')
-    if (!guardada) return json(res, 400, { error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.' })
+    if (!guardada)
+      return json(res, 400, {
+        error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.'
+      })
     return json(res, 200, { ok: true, pista: guardada })
   }
   // La categoría de una pista en Opciones → Música (`data/musica/categorias.json`).
@@ -344,7 +418,8 @@ export async function piezasApi(
     let texto = ''
     for await (const trozo of req) texto += trozo
     const { pista, categoria } = JSON.parse(texto || '{}') as { pista?: unknown; categoria?: unknown }
-    if (typeof pista !== 'string' || typeof categoria !== 'string' || !ponerCategoria(pista, categoria)) return json(res, 404, { error: 'Esa pista no está.' })
+    if (typeof pista !== 'string' || typeof categoria !== 'string' || !ponerCategoria(pista, categoria))
+      return json(res, 404, { error: 'Esa pista no está.' })
     return json(res, 200, { ok: true })
   }
   // La música que sonaría en el video de esa imagen, para escucharla antes de «Pasar a video».
@@ -360,9 +435,26 @@ export async function piezasApi(
   // acercamiento suave), que entra en «Mis videos» y se programa en las redes como cualquier video. Se rehace si ya
   // había uno. `musica: false` lo saca sin sonido; `segundos` elige la duración.
   if (url.pathname === '/api/piezas/video' && req.method === 'POST') {
-    const { ruta = '', musica, pista, segundos, modo, volumen } = await cuerpo<{ ruta?: string; musica?: boolean; pista?: string; segundos?: number; modo?: number; volumen?: number }>(req)
+    const {
+      ruta = '',
+      musica,
+      pista,
+      segundos,
+      modo,
+      volumen
+    } = await cuerpo<{
+      ruta?: string
+      musica?: boolean
+      pista?: string
+      segundos?: number
+      modo?: number
+      volumen?: number
+    }>(req)
     if (!imagenPieza(cards, sessions, ruta)) return json(res, 404, { error: 'Esa imagen ya no está.' })
-    if (segundos !== undefined && (!Number.isFinite(segundos) || segundos < SEGUNDOS_VIDEO.min || segundos > SEGUNDOS_VIDEO.max)) {
+    if (
+      segundos !== undefined &&
+      (!Number.isFinite(segundos) || segundos < SEGUNDOS_VIDEO.min || segundos > SEGUNDOS_VIDEO.max)
+    ) {
       return json(res, 400, { error: `La duración va de ${SEGUNDOS_VIDEO.min} a ${SEGUNDOS_VIDEO.max} segundos.` })
     }
     if (modo !== undefined && (!Number.isInteger(modo) || modo < 0 || modo >= MODOS_IMAGEN_VIDEO.length)) {
@@ -372,9 +464,20 @@ export async function piezasApi(
       return json(res, 400, { error: 'El volumen va de 0 a 100.' })
     }
     try {
-      return json(res, 200, { ok: true, video: await imagenAVideo(ruta, undefined, { conMusica: musica !== false, pista, segundos: segundosVideo(segundos), modo, volumen }) })
+      return json(res, 200, {
+        ok: true,
+        video: await imagenAVideo(ruta, undefined, {
+          conMusica: musica !== false,
+          pista,
+          segundos: segundosVideo(segundos),
+          modo,
+          volumen
+        })
+      })
     } catch (err) {
-      return json(res, 500, { error: `No pude pasar la imagen a video: ${err instanceof Error ? err.message : String(err)}` })
+      return json(res, 500, {
+        error: `No pude pasar la imagen a video: ${err instanceof Error ? err.message : String(err)}`
+      })
     }
   }
   const m = /^\/api\/cards\/([\w-]+)\/videos$/.exec(url.pathname)
@@ -417,7 +520,10 @@ export function imagenPieza(cards: Card[], sessions: Sessions, ruta: string): Im
 /** Si el archivo está dentro de las carpetas de una card que produce piezas (o de sus `videosExtra`): lo único que se
  *  sirve y se borra. */
 export function enPiezas(cards: Card[], file: string): boolean {
-  return cards.some((c) => !!c.produce && [...carpetasDe(c), ...(c.videosExtra ? [c.videosExtra] : [])].some((f) => file.startsWith(f + sep)))
+  return cards.some(
+    (c) =>
+      !!c.produce && [...carpetasDe(c), ...(c.videosExtra ? [c.videosExtra] : [])].some((f) => file.startsWith(f + sep))
+  )
 }
 
 /** Si un agente trabaja en la carpeta del archivo: hasta que termine, no se borra. */
@@ -425,7 +531,9 @@ export function trabajaEnPieza(cards: Card[], sessions: Sessions, ruta: string):
   const productoras = new Set(cards.filter((c) => c.produce).map((c) => c.id))
   return sessions.list().some((s) => {
     const rel = relative(resolve(folderOf(s)), ruta)
-    return productoras.has(s.cardId) && (s.running || !!s.background?.length) && !rel.startsWith('..') && !isAbsolute(rel)
+    return (
+      productoras.has(s.cardId) && (s.running || !!s.background?.length) && !rel.startsWith('..') && !isAbsolute(rel)
+    )
   })
 }
 
@@ -454,8 +562,11 @@ export function videosDe(card: Card, sessions: Sessions): VideoHecho[] {
       // La portada de un proyecto de varios videos (los clips de `out/redes/`): `portada/<nombre del mp4>` antes
       // que la compartida de la raíz, como manda PORTADA.md para piezas múltiples.
       const stem = basename(a.ruta).replace(/\.[^.]+$/, '')
-      const portada = one(folder, `portada/${stem}.png`) ?? one(folder, `portada/${stem}.jpg`)
-        ?? one(folder, 'portada.png') ?? one(folder, 'portada.jpg')
+      const portada =
+        one(folder, `portada/${stem}.png`) ??
+        one(folder, `portada/${stem}.jpg`) ??
+        one(folder, 'portada.png') ??
+        one(folder, 'portada.jpg')
       videos.push({
         src: `/api/piezas/archivo?ruta=${encodeURIComponent(file)}&t=${Math.round(a.t)}`,
         titulo: hilo?.title ?? basename(folder),
@@ -476,7 +587,10 @@ export function videosDe(card: Card, sessions: Sessions): VideoHecho[] {
   if (card.produce === 'imagen') {
     // Las de las carpetas de sus hilos, y las de `videosExtra` (las imágenes del estudio de Imágenes, en
     // `data/imagenes/videos/<slug>/`: ahí el `**/` baja a la carpeta de cada una).
-    const donde = [...carpetasDe(card).map((dir) => ({ dir, patron: '*-video.mp4' })), ...(card.videosExtra ? [{ dir: card.videosExtra, patron: '**/*-video.mp4' }] : [])]
+    const donde = [
+      ...carpetasDe(card).map((dir) => ({ dir, patron: '*-video.mp4' })),
+      ...(card.videosExtra ? [{ dir: card.videosExtra, patron: '**/*-video.mp4' }] : [])
+    ]
     for (const { dir: folder, patron } of donde) {
       const hilo = hilos.get(folder)
       for (const a of files(folder, patron)) {
@@ -553,11 +667,18 @@ export function articulosDe(card: Card, sessions: Sessions): ArticuloHecho[] {
 /** Lo que `publicar.mjs` deja en `publicado.json` tras enviar el artículo: estado y URL, si los trae. */
 function publicadoDe(file: string): { estado?: string; url?: string } | undefined {
   try {
-    const { estado, status, url } = JSON.parse(readFileSync(file, 'utf8')) as { estado?: string; status?: string; url?: string }
+    const { estado, status, url } = JSON.parse(readFileSync(file, 'utf8')) as {
+      estado?: string
+      status?: string
+      url?: string
+    }
     // `estado` es la intención (DRAFT/PUBLISHED); en los `publicado.json` viejos solo está `status`, que con la
     // config clásica vale lo mismo.
     const e = estado ?? status
-    return { estado: e === 'PUBLISHED' || e === 'DRAFT' ? e : undefined, url: typeof url === 'string' && url.startsWith('http') ? url : undefined }
+    return {
+      estado: e === 'PUBLISHED' || e === 'DRAFT' ? e : undefined,
+      url: typeof url === 'string' && url.startsWith('http') ? url : undefined
+    }
   } catch {
     // El archivo existe: el artículo se envió aunque no se pueda leer el detalle.
     return {}
@@ -681,7 +802,9 @@ export function imagenesDe(card: Card, sessions: Sessions): ImagenHecha[] {
     // El `lista.json` del cierre de la skill `imagenes` trae el prompt de cada imagen: es lo que enseña su ficha.
     const prompts = new Map<string, string>()
     try {
-      const lista = JSON.parse(readFileSync(join(folder, 'lista.json'), 'utf8').replace(/^\uFEFF/, '')) as { imagenes?: { archivo?: string; prompt?: string }[] }
+      const lista = JSON.parse(readFileSync(join(folder, 'lista.json'), 'utf8').replace(/^\uFEFF/, '')) as {
+        imagenes?: { archivo?: string; prompt?: string }[]
+      }
       for (const i of lista.imagenes ?? []) if (i.archivo && i.prompt) prompts.set(basename(i.archivo), i.prompt)
     } catch {
       // Sin lista.json no hay prompts que enseñar.
@@ -711,7 +834,8 @@ export function imagenesDe(card: Card, sessions: Sessions): ImagenHecha[] {
 export function ultimoVideo(card: Card): Archivo | undefined {
   let ultimo: Archivo | undefined
   for (const folder of carpetasDe(card))
-    for (const a of terminados(card, folder)) if (!ultimo || a.t > ultimo.t) ultimo = { ruta: join(folder, a.ruta), t: a.t }
+    for (const a of terminados(card, folder))
+      if (!ultimo || a.t > ultimo.t) ultimo = { ruta: join(folder, a.ruta), t: a.t }
   return ultimo
 }
 
@@ -738,7 +862,10 @@ const NO_ENTRADAS = ['**/node_modules', '**/.git', '**/__pycache__', 'out']
 function cambioTras(folder: string, entradas: string[], final: Archivo): Archivo | undefined {
   const exclude = [...NO_ENTRADAS, ...entradas.filter((g) => g.startsWith('!')).map((g) => g.slice(1))]
   let nueva: Archivo | undefined
-  for (const ruta of globSync(entradas.filter((g) => !g.startsWith('!')), { cwd: folder, exclude })) {
+  for (const ruta of globSync(
+    entradas.filter((g) => !g.startsWith('!')),
+    { cwd: folder, exclude }
+  )) {
     const st = statSync(join(folder, ruta), { throwIfNoEntry: false })
     if (st?.isFile() && st.mtimeMs > (nueva?.t ?? final.t)) nueva = { ruta: ruta.replaceAll('\\', '/'), t: st.mtimeMs }
   }
@@ -751,9 +878,19 @@ function cambioTras(folder: string, entradas: string[], final: Archivo): Archivo
  * vivo y su video final, con las `entradas` de la card; sin él, solo sus renders (`rendersDe`). `avisar` relee el avance
  * de quien mira la carpeta cuando el motor tiene otra versión.
  */
-function monitorDe(sessionId: string, card: Card, folder: string, etapas: Avance['etapas'], avisar: () => void): Avance['monitor'] {
+function monitorDe(
+  sessionId: string,
+  card: Card,
+  folder: string,
+  etapas: Avance['etapas'],
+  avisar: () => void
+): Avance['monitor'] {
   const ed = card.editor
-  const estado = motorDe(folder, avisar, (ed?.entradas ?? []).filter((g) => g.startsWith('!')).map((g) => g.slice(1)))
+  const estado = motorDe(
+    folder,
+    avisar,
+    (ed?.entradas ?? []).filter((g) => g.startsWith('!')).map((g) => g.slice(1))
+  )
   const motor = estado && { url: `/api/sessions/${sessionId}/motor`, ...estado }
   if (!ed) return { motor, renders: rendersDe(etapas, folder) }
   // La vista en vivo cambia cuando se vuelve a armar: su `t` es el del archivo más nuevo de su carpeta. Antes de que haya
@@ -765,9 +902,22 @@ function monitorDe(sessionId: string, card: Card, folder: string, etapas: Avance
   const otros = rendersDe(etapas, folder).filter((a) => a.ruta !== video?.ruta)
   return {
     motor,
-    vivo: vivo ? { url: `/api/sessions/${sessionId}/vivo/${vivo.ruta.split('/').map(encodeURIComponent).join('/')}`, t: vivo.t } : undefined,
+    vivo: vivo
+      ? { url: `/api/sessions/${sessionId}/vivo/${vivo.ruta.split('/').map(encodeURIComponent).join('/')}`, t: vivo.t }
+      : undefined,
     // El final quedó viejo si cambió una de sus entradas después del render; sin `entradas`, el guion.
-    renders: [...(video ? [{ ...video, viejo: cambioTras(folder, ed.entradas ?? [ed.guion], video), vertical: esVertical(join(folder, video.ruta), video.t) }] : []), ...otros]
+    renders: [
+      ...(video
+        ? [
+            {
+              ...video,
+              viejo: cambioTras(folder, ed.entradas ?? [ed.guion], video),
+              vertical: esVertical(join(folder, video.ruta), video.t)
+            }
+          ]
+        : []),
+      ...otros
+    ]
   }
 }
 
@@ -779,7 +929,9 @@ function rendersDe(etapas: Avance['etapas'], folder: string): Render[] {
   return etapas
     .filter((e) => e.fase === 'video')
     .reverse()
-    .flatMap((e) => e.archivos.filter((a) => /\.(mp4|webm)$/i.test(a.ruta) && !basename(a.ruta).startsWith('_')).reverse())
+    .flatMap((e) =>
+      e.archivos.filter((a) => /\.(mp4|webm)$/i.test(a.ruta) && !basename(a.ruta).startsWith('_')).reverse()
+    )
     .map((a) => ({ ...a, vertical: a.ruta.endsWith('.mp4') ? esVertical(join(folder, a.ruta), a.t) : undefined }))
 }
 
@@ -909,7 +1061,8 @@ function vigilar(cwd: string, card: Card, sessions: Sessions, avisar: Avisar) {
       const [primera, ...resto] = ruta?.split('/') ?? ['*']
       // Una carpeta que nace, se borra o cambia de nombre puede ser la de un hilo; dentro de ella, solo lo que enseña el
       // panel, visto desde la carpeta del hilo o desde `cwd`.
-      if (ruta && resto.length && !vigilada.globs.some((g) => matchesGlob(resto.join('/'), g) || matchesGlob(ruta, g))) return
+      if (ruta && resto.length && !vigilada.globs.some((g) => matchesGlob(resto.join('/'), g) || matchesGlob(ruta, g)))
+        return
       partes.add(primera.toLowerCase())
       const ahora = Date.now()
       if (!timer) desde = ahora
@@ -934,10 +1087,13 @@ const reavisos = new Map<string, ReturnType<typeof setTimeout>>()
 /** Vuelve a avisar del hilo a la hora `cuando`, aunque su carpeta no cambie. */
 function reavisar(sessionId: string, cuando: number, avisar: Avisar) {
   clearTimeout(reavisos.get(sessionId))
-  const timer = setTimeout(() => {
-    reavisos.delete(sessionId)
-    avisar({ type: 'etapas', sessionId })
-  }, cuando - Date.now() + 200)
+  const timer = setTimeout(
+    () => {
+      reavisos.delete(sessionId)
+      avisar({ type: 'etapas', sessionId })
+    },
+    cuando - Date.now() + 200
+  )
   reavisos.set(sessionId, timer)
 }
 
@@ -951,7 +1107,9 @@ type Edicion = {
     desplazaY?: number
     cajaColor?: string
     colores?: { activa?: string; resto?: string; inactiva?: string }
-    frases?: { palabras: { t: string; s: number; e: number; clave?: boolean; caja?: boolean; icono?: string | null }[] }[]
+    frases?: {
+      palabras: { t: string; s: number; e: number; clave?: boolean; caja?: boolean; icono?: string | null }[]
+    }[]
   }
   escenas?: Record<string, { entrada?: 'desenfoque' | 'destello' | 'fundido' }>
 }
@@ -1012,16 +1170,24 @@ function edicionValida(v: unknown): Edicion | null {
           palabras: palabras.map((w) => {
             const p = w as Record<string, unknown>
             if (typeof p.t !== 'string' || p.t.length > 200) return null
-            if (typeof p.s !== 'number' || typeof p.e !== 'number' || !Number.isFinite(p.s) || !Number.isFinite(p.e) || p.s < 0 || p.e <= p.s) return null
+            if (
+              typeof p.s !== 'number' ||
+              typeof p.e !== 'number' ||
+              !Number.isFinite(p.s) ||
+              !Number.isFinite(p.e) ||
+              p.s < 0 ||
+              p.e <= p.s
+            )
+              return null
             return {
               t: p.t,
               s: p.s,
               e: p.e,
               ...(p.clave ? { clave: true } : {}),
               ...(p.caja ? { caja: true } : {}),
-              ...(p.icono !== undefined && p.icono !== null ? { icono: String(p.icono).slice(0, 200) } : {}),
+              ...(p.icono !== undefined && p.icono !== null ? { icono: String(p.icono).slice(0, 200) } : {})
             }
-          }),
+          })
         }
       })
       if (frases.some((fr) => !fr || fr.palabras.some((p) => !p))) return null
@@ -1059,7 +1225,17 @@ export function finalDe(card: Card | undefined): string | undefined {
 }
 
 /** Lo que no es entrada del render final: salidas, cachés y archivos de trabajo. `src/`, `public/` y `edicion.json` sí cuentan. */
-const NO_RENDER = ['**/node_modules', '**/.git', '**/__pycache__', 'out', 'revision', 'portada', 'trabajo', '**/.*', '*.log']
+const NO_RENDER = [
+  '**/node_modules',
+  '**/.git',
+  '**/__pycache__',
+  'out',
+  'revision',
+  'portada',
+  'trabajo',
+  '**/.*',
+  '*.log'
+]
 
 /**
  * Cómo está el render final respecto a las entradas del proyecto: `sinVideo` si aún no hay MP4 en `out/`; si lo hay,
@@ -1099,8 +1275,16 @@ export async function etapasApi(
   avisar: Avisar,
   miniatura: (file: string) => Promise<string>
 ): Promise<boolean> {
-  const m = /^\/api\/sessions\/([\w-]+)\/(etapas|archivo|carpeta|vivo|motor|onda|imagen|version|edicion|renderizar)(?:\/(.+))?$/.exec(url.pathname)
-  const metodos = m?.[2] === 'carpeta' || m?.[2] === 'renderizar' ? ['GET', 'POST'] : m?.[2] === 'version' || m?.[2] === 'edicion' ? ['POST'] : ['GET']
+  const m =
+    /^\/api\/sessions\/([\w-]+)\/(etapas|archivo|carpeta|vivo|motor|onda|imagen|version|edicion|renderizar)(?:\/(.+))?$/.exec(
+      url.pathname
+    )
+  const metodos =
+    m?.[2] === 'carpeta' || m?.[2] === 'renderizar'
+      ? ['GET', 'POST']
+      : m?.[2] === 'version' || m?.[2] === 'edicion'
+        ? ['POST']
+        : ['GET']
   // `vivo` va siempre con su ruta; `motor`, con o sin ella (la página o su script); las demás, sin.
   const ruta = m?.[2] === 'vivo' ? !!m[3] : m?.[2] === 'motor' || !m?.[3]
   if (!m || !ruta || !metodos.includes(req.method ?? '')) return false
@@ -1112,7 +1296,8 @@ export async function etapasApi(
   if (m[2] === 'imagen') {
     const file = resolve(url.searchParams.get('ruta') ?? '')
     const dentro = file.toLowerCase().startsWith(resolve(meta.cwd).toLowerCase() + sep)
-    if (!dentro || !IMAGE_TYPES[extname(file).toLowerCase()]) return json(res, 403, { error: 'No es una imagen de donde trabaja este hilo' })
+    if (!dentro || !IMAGE_TYPES[extname(file).toLowerCase()])
+      return json(res, 403, { error: 'No es una imagen de donde trabaja este hilo' })
     return servir(req, res, file, 'no-cache')
   }
 
@@ -1132,13 +1317,20 @@ export async function etapasApi(
       // `revision/{id}_95.jpg`: el id de cada escena sale del nombre del archivo.
       const [pre, post] = (ed.cuadros ?? '').split('{id}')
       const cuadros: Record<string, Archivo> = {}
-      if (ed.cuadros) for (const a of files(folder, `${pre}*${post}`)) cuadros[a.ruta.slice(pre.length, a.ruta.length - post.length)] = a
+      if (ed.cuadros)
+        for (const a of files(folder, `${pre}*${post}`))
+          cuadros[a.ruta.slice(pre.length, a.ruta.length - post.length)] = a
       editor = { guion: one(folder, ed.guion), linea: one(folder, ed.linea), cuadros }
     }
     const etapas: Avance['etapas'] = (card?.etapas ?? []).map((e) => {
       // El nacimiento y no la última edición: rehacer un archivo no mueve la etapa en el tiempo.
       const born = listos(folder, e.listo).map(({ st }) => st.birthtimeMs)
-      return { ...e, hecha: born.length > 0, hechaEn: born.length ? Math.min(...born) : undefined, archivos: e.muestra ? files(folder, e.muestra) : [] }
+      return {
+        ...e,
+        hecha: born.length > 0,
+        hechaEn: born.length ? Math.min(...born) : undefined,
+        archivos: e.muestra ? files(folder, e.muestra) : []
+      }
     })
     // Cuánto tardó cada etapa (de la anterior a la suya): lo ve el estudio y lo acumula `telemetria.ts` en equipo.json.
     tiemposDe(etapas, meta.createdAt).forEach((t, i) => {
@@ -1188,7 +1380,8 @@ export async function etapasApi(
   // en otra, o uno de antes de que Hermit nombrara la suya.
   if (m[2] === 'carpeta') {
     if (!card?.etapas?.length) return json(res, 400, { error: 'Este hilo no tiene carpeta de video' })
-    if (req.method === 'GET') return json(res, 200, { actual: carpetaDe(meta), carpetas: carpetasDeVideo(meta.cwd, sessions) })
+    if (req.method === 'GET')
+      return json(res, 200, { actual: carpetaDe(meta), carpetas: carpetasDeVideo(meta.cwd, sessions) })
     const pide = String((await cuerpo<{ carpeta?: string }>(req)).carpeta ?? '')
     const carpeta = carpetaValida(meta.cwd, pide)
     if (!carpeta) return json(res, 400, { error: `No hay una carpeta «${pide}» en ${meta.cwd}` })
@@ -1198,8 +1391,10 @@ export async function etapasApi(
   }
 
   if (m[2] === 'version') {
-    if (!card?.etapas?.length || !carpetaDe(meta)) return json(res, 400, { error: 'Este hilo no tiene una carpeta de video propia' })
-    if (meta.running || meta.background?.length || meta.pendiente) return json(res, 409, { error: 'El agente sigue con este video: espera a que termine.' })
+    if (!card?.etapas?.length || !carpetaDe(meta))
+      return json(res, 400, { error: 'Este hilo no tiene una carpeta de video propia' })
+    if (meta.running || meta.background?.length || meta.pendiente)
+      return json(res, 409, { error: 'El agente sigue con este video: espera a que termine.' })
     const bloqueo = sessions.bloqueoEspera(meta.id, '')
     if (bloqueo) return json(res, 409, { error: bloqueo })
     const { antes, nueva } = otraVersion(meta, sessions)
@@ -1217,7 +1412,8 @@ export async function etapasApi(
   // `public/`: el motor la relee sin recompilar y, si no existe (videos de antes), todo queda por omisión. El agente la
   // lee como cualquier archivo de la carpeta.
   if (m[2] === 'edicion') {
-    if (!card?.etapas?.length || !carpetaDe(meta)) return json(res, 400, { error: 'Este hilo no tiene una carpeta de video propia' })
+    if (!card?.etapas?.length || !carpetaDe(meta))
+      return json(res, 400, { error: 'Este hilo no tiene una carpeta de video propia' })
     const edicion = edicionValida(await cuerpo<unknown>(req))
     if (!edicion) return json(res, 400, { error: 'edicion.json no tiene la forma esperada' })
     const destino = join(folder, 'public', 'edicion.json')
@@ -1234,7 +1430,8 @@ export async function etapasApi(
   // agente trabajando (los dos escribirían el mismo `out/`).
   if (m[2] === 'renderizar') {
     const final = finalDe(card)
-    if (!card?.etapas?.length || !carpetaDe(meta) || !final) return json(res, 400, { error: 'Este video no se puede renderizar desde aquí' })
+    if (!card?.etapas?.length || !carpetaDe(meta) || !final)
+      return json(res, 400, { error: 'Este video no se puede renderizar desde aquí' })
     if (req.method === 'GET') {
       const r = rendersVivos.get(meta.id)
       const corriendo = !!r && r.fin === undefined
@@ -1253,17 +1450,23 @@ export async function etapasApi(
         entrada: estado.entrada
       })
     }
-    if (meta.running || meta.background?.length || meta.pendiente) return json(res, 409, { error: 'El agente sigue con este video: espera a que termine.' })
+    if (meta.running || meta.background?.length || meta.pendiente)
+      return json(res, 409, { error: 'El agente sigue con este video: espera a que termine.' })
     const previo = rendersVivos.get(meta.id)
     if (previo && previo.fin === undefined) return json(res, 409, { error: 'Ya hay un render en curso.' })
     const estado = renderEstado(folder)
-    if (!estado.sinVideo && !estado.entrada) return json(res, 409, { error: 'El video ya está renderizado con lo último: edita algo para que cambie.' })
+    if (!estado.sinVideo && !estado.entrada)
+      return json(res, 409, { error: 'El video ya está renderizado con lo último: edita algo para que cambie.' })
     const r: RenderVivo = { inicio: Date.now(), cola: [] }
     rendersVivos.set(meta.id, r)
-    const hijo = spawn(rutaPythonHermit() ?? (process.platform === 'win32' ? 'python' : 'python3'), ['-B', '-X', 'utf8', final], {
-      cwd: folder,
-      env: { ...process.env, HERMIT_SKILLS: SKILLS }
-    })
+    const hijo = spawn(
+      rutaPythonHermit() ?? (process.platform === 'win32' ? 'python' : 'python3'),
+      ['-B', '-X', 'utf8', final],
+      {
+        cwd: folder,
+        env: { ...process.env, HERMIT_SKILLS: SKILLS }
+      }
+    )
     const oir = (d: Buffer) => {
       for (const l of d.toString('utf8').split('\n')) {
         const t = l.trim()
@@ -1304,10 +1507,12 @@ export async function etapasApi(
   if (url.searchParams.has('mini') && IMAGE_TYPES[extname(file).toLowerCase()]) {
     // Los `_` son temporales de descarga en curso (el nombre final llega al terminar): su miniatura fallaría
     // con datos a medias; se sirve la imagen tal cual y cuando ya está completa se miniaturiza sola.
-    const mini = basename(file).startsWith('_') ? file : await miniatura(file).catch((e) => {
-      if (existsSync(file)) console.error(`La miniatura de ${file} falló: ${e instanceof Error ? e.message : e}`)
-      return file
-    })
+    const mini = basename(file).startsWith('_')
+      ? file
+      : await miniatura(file).catch((e) => {
+          if (existsSync(file)) console.error(`La miniatura de ${file} falló: ${e instanceof Error ? e.message : e}`)
+          return file
+        })
     return servir(req, res, mini)
   }
   return servir(req, res, file, vivo ? 'no-cache' : undefined, url.searchParams.get('descarga') ?? undefined)
@@ -1319,7 +1524,13 @@ export async function etapasApi(
  * 304 sin volver a mandarlo. La vista en vivo carga así cientos de MB de `public/` sin bajarlos en cada recarga. Con
  * `descarga`, el navegador lo guarda con ese nombre en vez de abrirlo.
  */
-export function servir(req: IncomingMessage, res: ServerResponse, file: string, cache = 'max-age=31536000, immutable', descarga?: string): true {
+export function servir(
+  req: IncomingMessage,
+  res: ServerResponse,
+  file: string,
+  cache = 'max-age=31536000, immutable',
+  descarga?: string
+): true {
   let st: Stats
   try {
     st = statSync(file)
@@ -1332,16 +1543,25 @@ export function servir(req: IncomingMessage, res: ServerResponse, file: string, 
   // La ruta lleva `?t=<mtime>`: si el archivo cambia, cambia la URL. La de la vista en vivo no: esa pregunta.
   const validar = { etag, 'last-modified': fecha, 'cache-control': cache }
   const tiene = req.headers['if-none-match']
-  if (tiene ? tiene.split(/\s*,\s*/).some((e) => e === '*' || e.replace(/^W\//, '') === etag) : req.headers['if-modified-since'] === fecha) {
+  if (
+    tiene
+      ? tiene.split(/\s*,\s*/).some((e) => e === '*' || e.replace(/^W\//, '') === etag)
+      : req.headers['if-modified-since'] === fecha
+  ) {
     res.writeHead(304, validar)
     res.end()
     return true
   }
-  const head: Record<string, string> = { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'accept-ranges': 'bytes', ...validar }
+  const head: Record<string, string> = {
+    'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'accept-ranges': 'bytes',
+    ...validar
+  }
   if (descarga) {
     // Un nombre de archivo, sin rutas ni lo que Windows no deja; las tildes van aparte, que la cabecera es ASCII.
     const nombre = basename(descarga.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '-')) || basename(file)
-    head['content-disposition'] = `attachment; filename="${nombre.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nombre)}`
+    head['content-disposition'] =
+      `attachment; filename="${nombre.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nombre)}`
   }
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
   // Un tramo de lo que el navegador ya tiene a medias (`If-Range`) solo vale si el archivo no cambió; si cambió, va entero.
@@ -1362,4 +1582,3 @@ export function servir(req: IncomingMessage, res: ServerResponse, file: string, 
   createReadStream(file, { start, end }).pipe(res)
   return true
 }
-
