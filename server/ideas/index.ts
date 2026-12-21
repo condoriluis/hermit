@@ -1,8 +1,30 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, isAbsolute, join, relative } from 'node:path'
-import { CANAL_CARD, esVertical, IDEAS_CARD, redDeReferencia, sinInvestigar, skillDe, TU_INSTAGRAM } from '../../shared/ideas.ts'
-import type { Canal, CanalCompleto, EnVivo, IdeaElegida, Ideas, Investigacion, Rendimiento, ServerPush, SessionMeta, Temas, TrabajoYT, Transcripcion, VueltaAnterior } from '../../shared/types.ts'
+import {
+  CANAL_CARD,
+  esVertical,
+  IDEAS_CARD,
+  redDeReferencia,
+  sinInvestigar,
+  skillDe,
+  TU_INSTAGRAM
+} from '../../shared/ideas.ts'
+import type {
+  Canal,
+  CanalCompleto,
+  EnVivo,
+  IdeaElegida,
+  Ideas,
+  Investigacion,
+  Rendimiento,
+  ServerPush,
+  SessionMeta,
+  Temas,
+  TrabajoYT,
+  Transcripcion,
+  VueltaAnterior
+} from '../../shared/types.ts'
 import { guardar } from '../disco.ts'
 import { llaveYoutube, tokenMeta } from '../opciones.ts'
 import { carpetaTrabajo } from '../trabajo.ts'
@@ -107,7 +129,8 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       return undefined
     }
   }
-  const escribir = (id: string, archivo: string, datos: unknown) => guardar(join(carpeta(id), archivo), JSON.stringify(datos, null, 1))
+  const escribir = (id: string, archivo: string, datos: unknown) =>
+    guardar(join(carpeta(id), archivo), JSON.stringify(datos, null, 1))
   /** `estado.json`. Uno de antes guardaba un solo hilo por idea (`cardId` y `hilo`): se lee como el primero de la lista. */
   function estado(id: string): Estado {
     const e: Estado = { hilos: [], elegidas: {}, ...leer<Estado>(id, 'estado.json') }
@@ -124,7 +147,11 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
   function escribirResumen(id: string) {
     const inv = investigacion(id)
     const canal = leer<Canal>(id, 'canal.json')
-    if (inv?.videos.length && canal) guardar(join(carpeta(id), 'resumen.json'), enLineas(resumir(inv, canal, Date.now(), { textos: textos(id), temas: leer<Temas>(id, 'temas.json') })) + '\n')
+    if (inv?.videos.length && canal)
+      guardar(
+        join(carpeta(id), 'resumen.json'),
+        enLineas(resumir(inv, canal, Date.now(), { textos: textos(id), temas: leer<Temas>(id, 'temas.json') })) + '\n'
+      )
   }
   /** El texto entero de cada transcripción del canal, por id: el resumen busca en él lo que se dice en todo el video. */
   function textos(id: string) {
@@ -183,9 +210,19 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
   const pendientes = new Map<string, ReturnType<typeof setTimeout>>()
   watch(raiz, { recursive: true }, (_evento, nombre) => {
     const [id, archivo] = String(nombre ?? '').split(/[\\/]/)
-    if (!id || !archivo || /^((investigacion|resumen|registro|estado|temas|vectores)\.json|vectores\.bin|portadas|transcripciones)$/.test(archivo)) return
+    if (
+      !id ||
+      !archivo ||
+      /^((investigacion|resumen|registro|estado|temas|vectores)\.json|vectores\.bin|portadas|transcripciones)$/.test(
+        archivo
+      )
+    )
+      return
     clearTimeout(pendientes.get(id))
-    pendientes.set(id, setTimeout(() => avisar({ type: 'ideas', canalId: id }), 300))
+    pendientes.set(
+      id,
+      setTimeout(() => avisar({ type: 'ideas', canalId: id }), 300)
+    )
   })
 
   /** La línea con que un hilo dice de qué idea sale: `Idea: <canal>/<idea>`. «Hacer con…» la escribe en el borrador. */
@@ -243,7 +280,8 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
     }
     const destino = join(carpeta(id), 'anteriores', vuelta)
     mkdirSync(destino, { recursive: true })
-    for (const f of DE_UNA_VUELTA) if (existsSync(join(carpeta(id), f))) copyFileSync(join(carpeta(id), f), join(destino, f))
+    for (const f of DE_UNA_VUELTA)
+      if (existsSync(join(carpeta(id), f))) copyFileSync(join(carpeta(id), f), join(destino, f))
   }
 
   /**
@@ -254,7 +292,9 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
   function conservarElegidas(id: string, e: Estado) {
     const actuales = leer<Ideas>(id, 'ideas.json')
     if (!actuales) return
-    const faltan = Object.keys(e.elegidas).filter((i) => e.elegidas[i].estado === 'elegida' && !actuales.ideas.some((idea) => idea.id === i))
+    const faltan = Object.keys(e.elegidas).filter(
+      (i) => e.elegidas[i].estado === 'elegida' && !actuales.ideas.some((idea) => idea.id === i)
+    )
     if (!faltan.length) return
     const vueltas = anteriores(id)
     let cambio = false
@@ -297,7 +337,10 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
     if (!canal) return null
     const e = estado(id)
     unirHilos(id, canal.creado, e)
-    const hilo = e.hilos.map((h) => sessions.list().find((s) => s.id === h)).filter((s) => !!s).at(-1)
+    const hilo = e.hilos
+      .map((h) => sessions.list().find((s) => s.id === h))
+      .filter((s) => !!s)
+      .at(-1)
     const entrevista = e.entrevista ? sessions.list().find((s) => s.id === e.entrevista) : undefined
     const diagnostico = e.diagnostico ? sessions.list().find((s) => s.id === e.diagnostico) : undefined
     // Cuando el hilo que propone ya acabó, su ideas.json es el de la vuelta: ahí se comprueba que no faltan las elegidas.
@@ -315,9 +358,18 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       ideas: leer<Ideas>(id, 'ideas.json'),
       anteriores: anteriores(id),
       // Un hilo que borraste ya no se enseña.
-      elegidas: Object.fromEntries(Object.entries(e.elegidas).map(([i, el]) => [i, { ...el, hilos: el.hilos.filter((h) => !h.id || sessions.meta(h.id)) }])),
+      elegidas: Object.fromEntries(
+        Object.entries(e.elegidas).map(([i, el]) => [
+          i,
+          { ...el, hilos: el.hilos.filter((h) => !h.id || sessions.meta(h.id)) }
+        ])
+      ),
       hilo: hilo && { id: hilo.id, title: hilo.title, running: hilo.running || !!hilo.background?.length },
-      entrevista: entrevista && { id: entrevista.id, title: entrevista.title, running: entrevista.running || !!entrevista.background?.length },
+      entrevista: entrevista && {
+        id: entrevista.id,
+        title: entrevista.title,
+        running: entrevista.running || !!entrevista.background?.length
+      },
       demanda: texto(id, 'demanda.md'),
       formatos: texto(id, 'formatos.md'),
       esquemas,
@@ -329,7 +381,11 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
         ? {
             rendimiento: rendimiento(id),
             diagnostico: texto(id, 'diagnostico.md'),
-            diagnosticoHilo: diagnostico && { id: diagnostico.id, title: diagnostico.title, running: diagnostico.running || !!diagnostico.background?.length }
+            diagnosticoHilo: diagnostico && {
+              id: diagnostico.id,
+              title: diagnostico.title,
+              running: diagnostico.running || !!diagnostico.background?.length
+            }
           }
         : {})
     }
@@ -388,9 +444,22 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
     if (trabajos.get(id)?.estado === 'trabajando') throw new Error('Ya está investigando.')
     const vertical = esVertical(canal)
     if (!canal.semillas.length && !canal.referencias.length && !canal.handle && !canal.instagram)
-      throw new Error(vertical ? 'Pon al menos un término de búsqueda o una cuenta que conozcas.' : 'Pon al menos un término de búsqueda o un canal de referencia.')
+      throw new Error(
+        vertical
+          ? 'Pon al menos un término de búsqueda o una cuenta que conozcas.'
+          : 'Pon al menos un término de búsqueda o un canal de referencia.'
+      )
     if (!ytdlp()) throw new Error('Falta yt-dlp: instala el Python de Hermit, o corre «python -m pip install yt-dlp».')
-    const t: TrabajoYT = { canalId: id, estado: 'trabajando', fase: 'Empezando', hecho: 0, total: 1, pasos: [], empezo: Date.now(), ...(luego ? { proponer: true } : {}) }
+    const t: TrabajoYT = {
+      canalId: id,
+      estado: 'trabajando',
+      fase: 'Empezando',
+      hecho: 0,
+      total: 1,
+      pasos: [],
+      empezo: Date.now(),
+      ...(luego ? { proponer: true } : {})
+    }
     trabajos.set(id, t)
     const parar = new AbortController()
     paradas.set(id, parar)
@@ -411,27 +480,43 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       llave: llaveYoutube(),
       carpeta: carpeta(id)
     }
-    ;(vertical ? investigarVertical(canal, investigacion(id), { ...ctx, app, meta: tokenMeta() }, solo) : investigar(canal, investigacion(id), ctx, solo))
+    ;(vertical
+      ? investigarVertical(canal, investigacion(id), { ...ctx, app, meta: tokenMeta() }, solo)
+      : investigar(canal, investigacion(id), ctx, solo)
+    )
       .then(() => {
         Object.assign(t, { estado: 'listo', fase: 'Lista' })
         try {
           escribirResumen(id)
         } catch (e) {
-          t.pasos.push({ at: Date.now(), tipo: 'error', texto: 'No pude escribir resumen.json: se escribe al proponer ideas.', detalle: mensaje(e) })
+          t.pasos.push({
+            at: Date.now(),
+            tipo: 'error',
+            texto: 'No pude escribir resumen.json: se escribe al proponer ideas.',
+            detalle: mensaje(e)
+          })
         }
         try {
           luego?.()
         } catch (e) {
-          t.pasos.push({ at: Date.now(), tipo: 'error', texto: 'No pude empezar a proponer ideas.', detalle: mensaje(e) })
+          t.pasos.push({
+            at: Date.now(),
+            tipo: 'error',
+            texto: 'No pude empezar a proponer ideas.',
+            detalle: mensaje(e)
+          })
         }
       })
       .catch((e) =>
         e instanceof Detenido || parar.signal.aborted
-          ? (Object.assign(t, { estado: 'detenido', fase: 'Detenida' }), t.pasos.push({ at: Date.now(), tipo: 'info', texto: 'La detuviste. Lo leído hasta aquí quedó guardado.' }))
-          : (Object.assign(t, { estado: 'error', fase: 'Falló', error: mensaje(e) }), t.pasos.push({ at: Date.now(), tipo: 'error', texto: mensaje(e) }))
+          ? (Object.assign(t, { estado: 'detenido', fase: 'Detenida' }),
+            t.pasos.push({ at: Date.now(), tipo: 'info', texto: 'La detuviste. Lo leído hasta aquí quedó guardado.' }))
+          : (Object.assign(t, { estado: 'error', fase: 'Falló', error: mensaje(e) }),
+            t.pasos.push({ at: Date.now(), tipo: 'error', texto: mensaje(e) }))
       )
       .finally(() => {
-        if (luego && t.estado !== 'listo') t.pasos.push({ at: Date.now(), tipo: 'info', texto: 'No propongo ideas: la investigación no terminó.' })
+        if (luego && t.estado !== 'listo')
+          t.pasos.push({ at: Date.now(), tipo: 'info', texto: 'No propongo ideas: la investigación no terminó.' })
         t.termino = Date.now()
         paradas.delete(id)
         try {
@@ -465,7 +550,13 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
   function hilo(id: string, title: string, text: string, eleccion: Eleccion, card = IDEAS_CARD) {
     if (!eleccion.model) throw new Error('Falta elegir el modelo.')
     const canal = leer<Canal>(id, 'canal.json')
-    const meta = sessions.create({ cardId: card.id, title: title.slice(0, 80), model: eleccion.model, effort: eleccion.effort, cwd: carpeta(id) })
+    const meta = sessions.create({
+      cardId: card.id,
+      title: title.slice(0, 80),
+      model: eleccion.model,
+      effort: eleccion.effort,
+      cwd: carpeta(id)
+    })
     // Las mismas cards para los dos formatos: cambia la skill. La de vertical trae además las herramientas de `mcp.ts`.
     sessions.send(meta.id, text, skillRef(canal ? skillDe(canal) : card.skill!))
     return meta
@@ -475,7 +566,12 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
    * La entrevista: Claude pregunta, una cosa a la vez, lo que el usuario no sabe poner en el formulario, y va guardando
    * cada respuesta en `canal.json`. Sin canal, crea uno («Canal nuevo») que la entrevista nombra.
    */
-  function entrevistar(canalId: string | undefined, campo: string | undefined, eleccion: Eleccion, formato?: Canal['formato']) {
+  function entrevistar(
+    canalId: string | undefined,
+    campo: string | undefined,
+    eleccion: Eleccion,
+    formato?: Canal['formato']
+  ) {
     // Antes de crear nada: sin modelo no hay entrevista.
     if (!eleccion.model) throw new Error('Falta elegir el modelo con que pregunta Claude.')
     const canal = canalId ? leer<Canal>(canalId, 'canal.json') : guardarCanal({ nombre: NUEVO, formato })
@@ -499,16 +595,28 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
    * primero se investiga solo eso y Claude propone al terminar: proponer sin ello gasta la vuelta en el perfil de antes.
    * Si aun así falta algo (YouTube no dejó buscarlo), propone con lo que hay, y el resumen dice qué falta.
    */
-  function proponer(id: string, eleccion: Eleccion, nota?: string, investigado = false): SessionMeta | { investigando: string[] } {
+  function proponer(
+    id: string,
+    eleccion: Eleccion,
+    nota?: string,
+    investigado = false
+  ): SessionMeta | { investigando: string[] } {
     const c = completo(id)
     if (!c) throw new Error('No existe ese canal.')
     const vertical = esVertical(c.canal)
-    if (!c.investigacion?.videos.length) throw new Error(`Primero investiga: las ideas salen de lo que se leyó en ${vertical ? 'TikTok e Instagram' : 'YouTube'}.`)
-    if (trabajos.get(id)?.estado === 'trabajando') throw new Error('Está investigando: las ideas salen de la investigación, espera a que termine.')
+    if (!c.investigacion?.videos.length)
+      throw new Error(
+        `Primero investiga: las ideas salen de lo que se leyó en ${vertical ? 'TikTok e Instagram' : 'YouTube'}.`
+      )
+    if (trabajos.get(id)?.estado === 'trabajando')
+      throw new Error('Está investigando: las ideas salen de la investigación, espera a que termine.')
     if (c.hilo?.running) throw new Error('Claude ya está proponiendo ideas para este canal.')
     if (!eleccion.model) throw new Error('Falta elegir el modelo.')
     // Sin token de Meta, Instagram no se puede leer: pedirlo otra vez en cada vuelta solo la retrasaría.
-    const legible = (o: string) => !vertical || !!c.meta || (o !== TU_INSTAGRAM && !(c.canal.referencias.includes(o) && redDeReferencia(o) === 'instagram'))
+    const legible = (o: string) =>
+      !vertical ||
+      !!c.meta ||
+      (o !== TU_INSTAGRAM && !(c.canal.referencias.includes(o) && redDeReferencia(o) === 'instagram'))
     const faltan = investigado ? [] : sinInvestigar(c.investigacion, c.canal).filter(legible)
     if (faltan.length) {
       empezarInvestigacion(id, faltan, () => proponer(id, eleccion, nota, true))
@@ -517,13 +625,16 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
     // La vuelta de ahora se guarda antes: Claude reescribe ideas.json. Y el resumen, al día con la investigación guardada.
     archivar(id)
     escribirResumen(id)
-    const elegidas = Object.entries(c.elegidas).filter(([, el]) => el.estado === 'elegida').map(([i]) => i)
+    const elegidas = Object.entries(c.elegidas)
+      .filter(([, el]) => el.estado === 'elegida')
+      .map(([i]) => i)
     const text = [
       `Propón ideas de ${vertical ? 'video vertical (TikTok e Instagram)' : 'video largo'} para el canal «${c.canal.nombre}» con lo que hay en esta carpeta: canal.json y resumen.json (lo ya contado de investigacion.json). Sigue «Proponer ideas» de la skill.`,
       c.ideas &&
         [
           'Ya hay ideas de una vuelta anterior (ideas.json). Hermit ya la guardó en anteriores/, así que puedes reescribir el archivo: mejora las que sigan valiendo, quita las que la investigación nueva desmienta y no repitas las descartadas de estado.json.',
-          elegidas.length && `Las que el usuario eligió (${elegidas.join(', ')}) se quedan con su mismo id: puedes mejorarlas. Si alguna falta al terminar, Hermit la vuelve a poner como estaba.`
+          elegidas.length &&
+            `Las que el usuario eligió (${elegidas.join(', ')}) se quedan con su mismo id: puedes mejorarlas. Si alguna falta al terminar, Hermit la vuelve a poner como estaba.`
         ]
           .filter(Boolean)
           .join(' '),
@@ -549,7 +660,12 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
     if (!eleccion.model) throw new Error('Falta elegir el modelo.')
     await medir(id)
     const canal = leer<Canal>(id, 'canal.json')!
-    const meta = hilo(id, `Tus videos · ${canal.nombre}`, `Diagnostica cómo le fue a mis videos de «${canal.nombre}»: sigue «Diagnosticar tus videos» de la skill. Hermit acaba de dejar los números en rendimiento.json.`, eleccion)
+    const meta = hilo(
+      id,
+      `Tus videos · ${canal.nombre}`,
+      `Diagnostica cómo le fue a mis videos de «${canal.nombre}»: sigue «Diagnosticar tus videos» de la skill. Hermit acaba de dejar los números en rendimiento.json.`,
+      eleccion
+    )
     const ahora = estado(id)
     ahora.diagnostico = meta.id
     escribir(id, 'estado.json', ahora)
@@ -560,7 +676,9 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
   function preparar(id: string, ideaId: string, eleccion: Eleccion): SessionMeta {
     const idea = leer<Ideas>(id, 'ideas.json')?.ideas.find((i) => i.id === ideaId)
     if (!idea) throw new Error('No encuentro esa idea en ideas.json.')
-    const grabando = estado(id).elegidas[ideaId]?.hilos.filter((h) => h.cardId === 'grabar').map((h) => h.id)
+    const grabando = estado(id)
+      .elegidas[ideaId]?.hilos.filter((h) => h.cardId === 'grabar')
+      .map((h) => h.id)
     const enCurso = activos(id).find((s) => grabando?.includes(s.id))
     if (enCurso) return enCurso
     const meta = hilo(
@@ -584,10 +702,16 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
     if (!path.startsWith('/api/ideas')) return false
     const post = req.method === 'POST'
     try {
-      if (path === '/api/ideas' && !post) return json(res, 200, { canales: canales(), trabajando: [...trabajos.values()].filter((t) => t.estado === 'trabajando').map((t) => t.canalId) })
+      if (path === '/api/ideas' && !post)
+        return json(res, 200, {
+          canales: canales(),
+          trabajando: [...trabajos.values()].filter((t) => t.estado === 'trabajando').map((t) => t.canalId)
+        })
       if (path === '/api/ideas/canales' && post) return json(res, 200, guardarCanal(await body<Partial<Canal>>(req)))
       if (path === '/api/ideas/entrevista' && post) {
-        const { canalId, campo, formato, ...eleccion } = await body<Eleccion & { canalId?: string; campo?: string; formato?: Canal['formato'] }>(req)
+        const { canalId, campo, formato, ...eleccion } = await body<
+          Eleccion & { canalId?: string; campo?: string; formato?: Canal['formato'] }
+        >(req)
         return json(res, 200, entrevistar(canalId, campo, eleccion, formato))
       }
 
@@ -618,15 +742,17 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       // Su ventana, en la red que se pida (`{ red }`; sin ella, TikTok).
       if (accion === 'navegador') {
         const { red } = await body<{ red?: string }>(req)
-        return await abrirInvestigacion(app, red === 'instagram' ? 'instagram' : 'tiktok'), json(res, 200, { ok: true })
+        return (
+          await abrirInvestigacion(app, red === 'instagram' ? 'instagram' : 'tiktok'), json(res, 200, { ok: true })
+        )
       }
-      if (accion === 'investigar') return empezarInvestigacion(id), json(res, 200, { ok: true })
-      if (accion === 'detener') return paradas.get(id)?.abort(), json(res, 200, { ok: true })
+      if (accion === 'investigar') return (empezarInvestigacion(id), json(res, 200, { ok: true }))
+      if (accion === 'detener') return (paradas.get(id)?.abort(), json(res, 200, { ok: true }))
       if (accion === 'proponer') {
         const { nota, ...eleccion } = await body<Eleccion & { nota?: string }>(req)
         return json(res, 200, proponer(id, eleccion, nota))
       }
-      if (accion === 'rendimiento') return await medir(id), json(res, 200, { ok: true })
+      if (accion === 'rendimiento') return (await medir(id), json(res, 200, { ok: true }))
       if (accion === 'diagnosticar') return json(res, 200, await diagnosticar(id, await body<Eleccion>(req)))
       if (accion === 'preparar') {
         const { ideaId, ...eleccion } = await body<Eleccion & { ideaId: string }>(req)
@@ -638,7 +764,11 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
         return json(res, 200, { ok: true })
       }
       if (accion === 'elegir') {
-        const { ideaId, estado: nuevo, cardId } = await body<{ ideaId: string; estado: IdeaElegida['estado'] | null; cardId?: string }>(req)
+        const {
+          ideaId,
+          estado: nuevo,
+          cardId
+        } = await body<{ ideaId: string; estado: IdeaElegida['estado'] | null; cardId?: string }>(req)
         const e = estado(id)
         const hilos = e.elegidas[ideaId]?.hilos ?? []
         if (nuevo === 'elegida' && cardId) {
@@ -656,10 +786,14 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
         return json(res, 200, e.elegidas)
       }
       if (accion === 'borrar') {
-        if (trabajos.get(id)?.estado === 'trabajando') return json(res, 409, { error: 'Está investigando: detenlo antes de borrar el canal.' })
+        if (trabajos.get(id)?.estado === 'trabajando')
+          return json(res, 409, { error: 'Está investigando: detenlo antes de borrar el canal.' })
         // Cualquier hilo que escriba en su carpeta, no solo la investigación: borrarla le quitaría el suelo.
         const ocupado = activos(id)[0]
-        if (ocupado) return json(res, 409, { error: `Claude está trabajando en este canal («${ocupado.title}»): espera a que termine, o detenlo, antes de borrarlo.` })
+        if (ocupado)
+          return json(res, 409, {
+            error: `Claude está trabajando en este canal («${ocupado.title}»): espera a que termine, o detenlo, antes de borrarlo.`
+          })
         trabajos.delete(id)
         rmSync(carpeta(id), { recursive: true, force: true })
         return json(res, 200, { ok: true })
@@ -673,7 +807,9 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
   /** Si se está investigando algún canal, por qué: un reinicio la cortaría. «Reiniciar backend» espera a que termine. */
   function ocupado(): string | null {
     const t = [...trabajos.values()].find((t) => t.estado === 'trabajando')
-    return t ? `Se está investigando en Ideas («${leer<Canal>(t.canalId, 'canal.json')?.nombre ?? t.canalId}»). Espera a que termine, o detenla.` : null
+    return t
+      ? `Se está investigando en Ideas («${leer<Canal>(t.canalId, 'canal.json')?.nombre ?? t.canalId}»). Espera a que termine, o detenla.`
+      : null
   }
 
   return { api, ocupado }
