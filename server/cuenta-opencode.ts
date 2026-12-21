@@ -22,7 +22,8 @@ let iniciando: Promise<Cuenta> | undefined
 /** `cambio`: la cuenta se conectó en esta lectura, y hay que volver a pedir los modelos. */
 type Cuenta = CuentaClaude & { cambio?: boolean }
 
-export const conectandoOpenCode = () => (intento || iniciando ? 'Se está conectando la cuenta de OpenCode. Termina de autorizarla primero.' : null)
+export const conectandoOpenCode = () =>
+  intento || iniciando ? 'Se está conectando la cuenta de OpenCode. Termina de autorizarla primero.' : null
 
 /** Las lecturas simultáneas comparten un viaje: cada una abriría (o despertaría) el `opencode serve` para lo mismo. */
 let lectura: Promise<Cuenta> | undefined
@@ -43,12 +44,20 @@ async function leer(): Promise<Cuenta> {
     let cambio = false
     if (intento) {
       const pendiente = intento
-      const estado = await client.integration.oauth.status({ integrationID: CONSOLA, attemptID: pendiente.id }).then((r) => r.data, () => null)
+      const estado = await client.integration.oauth.status({ integrationID: CONSOLA, attemptID: pendiente.id }).then(
+        (r) => r.data,
+        () => null
+      )
       if (estado?.status !== 'pending' && intento === pendiente) {
         intento = undefined
         pendiente.soltar()
         cambio = estado?.status === 'complete'
-        fallo = estado?.status === 'failed' ? estado.message : estado?.status === 'expired' || !estado ? 'El código venció antes de autorizarlo. Vuelve a conectar.' : undefined
+        fallo =
+          estado?.status === 'failed'
+            ? estado.message
+            : estado?.status === 'expired' || !estado
+              ? 'El código venció antes de autorizarlo. Vuelve a conectar.'
+              : undefined
       }
     }
     const cuentas = (await client.credential.list()).filter((c) => c.integrationID === CONSOLA)
@@ -59,7 +68,12 @@ async function leer(): Promise<Cuenta> {
       return typeof correo === 'string' ? correo : c.label
     }
     // Dónde se ven el saldo y el uso de la cuenta activa, en su organización de opencode.ai.
-    const uso = activa && (await client.experimental.usage.limits().then((r) => r.data?.workspace.usageURL, () => undefined))
+    const uso =
+      activa &&
+      (await client.experimental.usage.limits().then(
+        (r) => r.data?.workspace.usageURL,
+        () => undefined
+      ))
     return {
       conectada: !!activa,
       quien: activa && quien(activa),
@@ -79,7 +93,9 @@ async function leer(): Promise<Cuenta> {
 /** Baja OpenCode si falta y pide el código. Conectar otra vez agrega otra cuenta, que queda como la activa. */
 export function conectarOpenCode(): Promise<Cuenta> {
   if (intento) return cuentaOpenCode()
-  iniciando ??= iniciarCuenta().finally(() => { iniciando = undefined })
+  iniciando ??= iniciarCuenta().finally(() => {
+    iniciando = undefined
+  })
   return iniciando
 }
 
@@ -95,13 +111,26 @@ async function iniciarCuenta(): Promise<Cuenta> {
     for (const fin = Date.now() + 15_000; ; await new Promise((r) => setTimeout(r, 250))) {
       const i = await client.integration.get({ integrationID: CONSOLA }).catch(() => null)
       if (i?.data.methods.some((m) => 'id' in m && m.id === 'device')) break
-      if (Date.now() > fin) throw new Error('OpenCode no ofrece conectar la cuenta ahora. Intenta otra vez en un momento.')
+      if (Date.now() > fin)
+        throw new Error('OpenCode no ofrece conectar la cuenta ahora. Intenta otra vez en un momento.')
     }
-    const r = await client.integration.oauth.connect({ integrationID: CONSOLA, methodID: 'device', answer: { server: SERVIDOR } })
+    const r = await client.integration.oauth.connect({
+      integrationID: CONSOLA,
+      methodID: 'device',
+      answer: { server: SERVIDOR }
+    })
     // Si se deja Opciones, comprueba también cuándo termina o vence el código y libera su reserva del servidor.
     const reloj = setInterval(() => void cuentaOpenCode(), 30_000)
     reloj.unref()
-    intento = { id: r.data.attemptID, url: r.data.url, codigo: /code:\s*(\S+)/i.exec(r.data.instructions)?.[1], soltar: () => { clearInterval(reloj); soltarConexion(s) } }
+    intento = {
+      id: r.data.attemptID,
+      url: r.data.url,
+      codigo: /code:\s*(\S+)/i.exec(r.data.instructions)?.[1],
+      soltar: () => {
+        clearInterval(reloj)
+        soltarConexion(s)
+      }
+    }
     reservada = true
   } finally {
     if (!reservada) soltarConexion(s)
