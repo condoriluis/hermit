@@ -77,14 +77,18 @@ export async function hacerProyecto(trabajo: string, clips = CLIPS): Promise<str
 
 /**
  * La API del Editor sobre `trabajo` (donde `hacerProyecto` dejó el proyecto), en un puerto libre de esta computadora.
- * Sin hilos ni agentes: el proyecto se pide por `?proyecto=`, como un video abierto desde su galería.
+ * Sin hilos ni agentes: el proyecto se pide por `?proyecto=`, como un video abierto desde su galería. `scripts` es la
+ * carpeta de la app de donde salen las skills que corre (`unir.py`): la de esta copia, salvo en un test.
  */
-export async function servirEditor(trabajo: string): Promise<{ base: string; cerrar: () => Promise<void> }> {
+export async function servirEditor(
+  trabajo: string,
+  scripts = APP
+): Promise<{ base: string; cerrar: () => Promise<void> }> {
   const card = readCards(join(APP, 'cards.json'), APP).find((c) => c.id === CARD)
   if (!card) throw new Error(`cards.json no tiene la card ${CARD}`)
   const cards = [{ ...card, cwd: join(trabajo, CARD) }]
   const { api } = recortes(
-    APP,
+    scripts,
     () => cards,
     {} as Sessions,
     () => false,
