@@ -61,9 +61,23 @@ export type AudioMotor = { src: string; desde: number; hasta: number; recorte: n
  * Una pieza del video (un texto, una imagen, el 3D…) y el tramo en que se ve, según el sondeo del motor. `clave`: los
  * componentes de los que sale, la misma que trae lo elegido en el cuadro.
  */
-export type PiezaMotor = { clave: string; componentes: string[]; tipo: string; texto: string; desde: number; hasta: number }
+export type PiezaMotor = {
+  clave: string
+  componentes: string[]
+  tipo: string
+  texto: string
+  desde: number
+  hasta: number
+}
 /** Lo elegido con un clic en el cuadro. `caja`, en fracciones del cuadro; `t`, el segundo en que se eligió. */
-export type Elemento = { tipo: string; texto: string; componentes: string[]; caja: { x: number; y: number; w: number; h: number }; t: number; clave?: string }
+export type Elemento = {
+  tipo: string
+  texto: string
+  componentes: string[]
+  caja: { x: number; y: number; w: number; h: number }
+  t: number
+  clave?: string
+}
 
 type Marco = { url: string; n: number }
 
@@ -73,16 +87,25 @@ type Marco = { url: string; n: number }
  * segundos, y en el mismo proceso congelaba la interfaz entera cada vez que el agente cambiaba algo. Se habla con ella por
  * `postMessage`, que no necesita el mismo sitio (`server/origen.ts` la deja abrir así).
  */
-const aparte = (ruta: string) => `${location.protocol}//${location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1'}:${location.port}${ruta}`
+const aparte = (ruta: string) =>
+  `${location.protocol}//${location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1'}:${location.port}${ruta}`
 
 /**
  * Todo lo que suena en el monitor, sea el motor en vivo, la vista en vivo de la skill o el render: qué se ve, el segundo,
  * si suena, y cómo moverlo. Lo que pide el usuario (velocidad, silencio, bucle) vale también para la versión que llega.
  */
-export function useMonitor({ sessionId, avance, p, visible, onVer }: PropsDeVideo, al: { elegido(e: Elemento | null): void; tecla(code: string, shift: boolean): void }) {
+export function useMonitor(
+  { sessionId, avance, p, visible, onVer }: PropsDeVideo,
+  al: { elegido(e: Elemento | null): void; tecla(code: string, shift: boolean): void }
+) {
   const { motor, vivo, renders } = avance.monitor ?? { renders: [] }
   // El motor, en cuanto tiene su primera versión; mientras, la vista en vivo de la skill si la trae.
-  const url = motor && motor.v > 0 ? aparte(`${motor.url}?v=${motor.v}`) : vivo ? aparte(`${vivo.url}?t=${Math.round(vivo.t)}`) : undefined
+  const url =
+    motor && motor.v > 0
+      ? aparte(`${motor.url}?v=${motor.v}`)
+      : vivo
+        ? aparte(`${vivo.url}?t=${Math.round(vivo.t)}`)
+        : undefined
   // El render que tocaste en la galería va en el hash (`#/s/<id>/<archivo>`): se ve ese.
   const [cual, setCual] = useState(() => decodeURIComponent(location.hash.split('/')[3] ?? ''))
   const render = renders.find((v) => v.ruta === cual) ?? renders[0]
@@ -163,7 +186,11 @@ export function useMonitor({ sessionId, avance, p, visible, onVer }: PropsDeVide
         setAudios(d.audios ?? [])
       } else if (d.vivo === 'piezas') setPiezas(d.piezas ?? [])
       else if (d.vivo === 'error') {
-        setError(deNuevo ? `El último cambio falló al verse: ${d.mensaje} · se ve la versión anterior.` : `El video falló: ${d.mensaje}`)
+        setError(
+          deNuevo
+            ? `El último cambio falló al verse: ${d.mensaje} · se ve la versión anterior.`
+            : `El video falló: ${d.mensaje}`
+        )
         if (deNuevo) setMarcos((m) => ({ actual: m.actual }))
       } else if (d.vivo === 'listo') {
         if (d.fps) setInfo({ duracion: d.duracion, fps: d.fps, ancho: d.ancho, alto: d.alto })
@@ -308,7 +335,9 @@ export function useMonitor({ sessionId, avance, p, visible, onVer }: PropsDeVide
     piezas,
     // Mientras el agente trabaja, un cambio a medias (un archivo que ya importa lo que el otro aún no tiene) no es un error:
     // se sigue viendo la versión anterior y la siguiente lo arregla. Solo se dice si sigue al acabar.
-    error: p.working ? '' : error || (motor?.error ? `El último cambio no se pudo ver: ${motor.error} · se ve la versión anterior.` : ''),
+    error: p.working
+      ? ''
+      : error || (motor?.error ? `El último cambio no se pudo ver: ${motor.error} · se ve la versión anterior.` : ''),
     velocidad,
     setVelocidad,
     silencio,
@@ -335,7 +364,27 @@ export type MonitorDeVideo = ReturnType<typeof useMonitor>
  * dice de la escena en curso; `antes` y `despues` saltan de escena; `vertical`, la forma si el motor aún no la dijo. Lo de
  * cada estilo (`children`) va en el transporte.
  */
-export function Monitor({ m, escena, antes, despues, vertical, label, inspector, ocultarSelector, children }: { m: MonitorDeVideo; escena?: ReactNode; antes?(): void; despues?(): void; vertical?: boolean; label?: string; inspector?: ReactNode; ocultarSelector?: boolean; children?: ReactNode }) {
+export function Monitor({
+  m,
+  escena,
+  antes,
+  despues,
+  vertical,
+  label,
+  inspector,
+  ocultarSelector,
+  children
+}: {
+  m: MonitorDeVideo
+  escena?: ReactNode
+  antes?(): void
+  despues?(): void
+  vertical?: boolean
+  label?: string
+  inspector?: ReactNode
+  ocultarSelector?: boolean
+  children?: ReactNode
+}) {
   const { modo, info, render } = m
   // La forma del video: la que dice el motor o el render; si aún no la dijo, la del estilo o la del render guardado.
   const ratio = info?.ancho && info.alto ? info.ancho / info.alto : (vertical ?? render?.vertical) ? 9 / 16 : 16 / 9
@@ -447,130 +496,201 @@ export function Monitor({ m, escena, antes, despues, vertical, label, inspector,
   }, [flotante, ratio])
 
   return (
-    <section className={`estudio-centro estudio-video${inspector ? ' estudio-video-clips' : ''}`} style={m.visible ? undefined : { display: 'none' }} aria-label={label}>
+    <section
+      className={`estudio-centro estudio-video${inspector ? ' estudio-video-clips' : ''}`}
+      style={m.visible ? undefined : { display: 'none' }}
+      aria-label={label}
+    >
       <div
         ref={marcoFlotante}
         className={`monitor-marco${flotante ? ' flotante' : ''}`}
-        style={flotante && cajaFlotante ? { left: cajaFlotante.x + (desplaz?.x ?? 0), top: cajaFlotante.y + (desplaz?.y ?? 0), width: cajaFlotante.w, height: cajaFlotante.h } : undefined}
+        style={
+          flotante && cajaFlotante
+            ? {
+                left: cajaFlotante.x + (desplaz?.x ?? 0),
+                top: cajaFlotante.y + (desplaz?.y ?? 0),
+                width: cajaFlotante.w,
+                height: cajaFlotante.h
+              }
+            : undefined
+        }
       >
         <div className="escenario">
-        <div className="monitor-caja">
-          <div className="monitor" style={{ '--ratio': ratio } as React.CSSProperties} onClick={modo === 'render' ? m.toggle : undefined}>
-            {render && <video key={render.ruta} ref={m.video} src={`/api/sessions/${m.sessionId}/archivo?ruta=${encodeURIComponent(render.ruta)}&t=${Math.round(render.t)}`} preload="metadata" hidden={modo !== 'render'} {...m.eventos} />}
-            {/* El marco que se ve y, detrás, el nuevo que carga. Atienden ellos sus clics: elegir o pausar. */}
-            {m.montado &&
-              modo === 'vivo' &&
-              [m.marcos.actual, m.marcos.nuevo].map(
-                (f) =>
-                  f && (
-                    <iframe
-                      key={f.n}
-                      ref={(el) => void (el ? m.elems.current.set(f.n, el) : m.elems.current.delete(f.n))}
-                      src={f.url}
-                      allow="autoplay"
-                      title="Video en vivo"
-                      className={f === m.marcos.actual ? undefined : 'monitor-nuevo'}
-                    />
-                  )
+          <div className="monitor-caja">
+            <div
+              className="monitor"
+              style={{ '--ratio': ratio } as React.CSSProperties}
+              onClick={modo === 'render' ? m.toggle : undefined}
+            >
+              {render && (
+                <video
+                  key={render.ruta}
+                  ref={m.video}
+                  src={`/api/sessions/${m.sessionId}/archivo?ruta=${encodeURIComponent(render.ruta)}&t=${Math.round(render.t)}`}
+                  preload="metadata"
+                  hidden={modo !== 'render'}
+                  {...m.eventos}
+                />
               )}
-            {modo === 'nada' && <div className="monitor-vacio muted">{m.motor?.armando ? 'Preparando el video en vivo…' : errorMotor && m.error ? `No se pudo armar el video en vivo: ${errorMotor}` : 'El video aparece aquí en cuanto el agente lo arme…'}</div>}
-            {modo === 'render' && !m.playing && (
-              <span className="monitor-play">
-                <Icono de="play" />
-              </span>
-            )}
-            {armando && (
-              <span className="monitor-aviso">
-                <span className="spinner" /> Actualizando
-              </span>
-            )}
-            {/* El render del estilo en curso: el borde del marco se llena con su %, como en CapCut. */}
-            {m.progresoRender !== undefined && (
-              <div className="monitor-progreso" style={{ '--p': m.progresoRender } as React.CSSProperties}>
-                <span className="monitor-progreso-pct">{m.progresoRender}%</span>
-              </div>
-            )}
+              {/* El marco que se ve y, detrás, el nuevo que carga. Atienden ellos sus clics: elegir o pausar. */}
+              {m.montado &&
+                modo === 'vivo' &&
+                [m.marcos.actual, m.marcos.nuevo].map(
+                  (f) =>
+                    f && (
+                      <iframe
+                        key={f.n}
+                        ref={(el) => void (el ? m.elems.current.set(f.n, el) : m.elems.current.delete(f.n))}
+                        src={f.url}
+                        allow="autoplay"
+                        title="Video en vivo"
+                        className={f === m.marcos.actual ? undefined : 'monitor-nuevo'}
+                      />
+                    )
+                )}
+              {modo === 'nada' && (
+                <div className="monitor-vacio muted">
+                  {m.motor?.armando
+                    ? 'Preparando el video en vivo…'
+                    : errorMotor && m.error
+                      ? `No se pudo armar el video en vivo: ${errorMotor}`
+                      : 'El video aparece aquí en cuanto el agente lo arme…'}
+                </div>
+              )}
+              {modo === 'render' && !m.playing && (
+                <span className="monitor-play">
+                  <Icono de="play" />
+                </span>
+              )}
+              {armando && (
+                <span className="monitor-aviso">
+                  <span className="spinner" /> Actualizando
+                </span>
+              )}
+              {/* El render del estilo en curso: el borde del marco se llena con su %, como en CapCut. */}
+              {m.progresoRender !== undefined && (
+                <div className="monitor-progreso" style={{ '--p': m.progresoRender } as React.CSSProperties}>
+                  <span className="monitor-progreso-pct">{m.progresoRender}%</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-      {modo === 'vivo' && m.error && (
-        <div className="monitor-error small" title={m.error}>
-          {m.error}
-        </div>
-      )}
-      <div className="transporte">
-        {/* Flotando va primero: la barra se desplaza en horizontal y al final quedaría escondido; así siempre se ve para cerrar. */}
-        {flotante && (
-          <button className="transporte-boton on" title="Devolver el video a su lugar" onClick={cerrarFlote}>
-            <Icono de="flotante" />
-          </button>
+        {modo === 'vivo' && m.error && (
+          <div className="monitor-error small" title={m.error}>
+            {m.error}
+          </div>
         )}
-        {flotante && (
-          <button
-            className="transporte-boton transporte-mover"
-            title="Arrastrar la ventana"
-            onPointerDown={moverVentana}
-            onPointerMove={arrastrarVentana}
-            onPointerUp={soltarVentana}
-            onPointerCancel={soltarVentana}
-          >
-            <Icono de="mover" />
-          </button>
-        )}
-        <button className="transporte-boton" disabled={!antes} title="Escena anterior" onClick={antes}>
-          <Icono de="atras" />
-        </button>
-        <button className="transporte-play" disabled={modo === 'nada'} title="Reproducir o pausar (espacio)" onClick={m.toggle}>
-          <Icono de={m.playing ? 'pausa' : 'play'} />
-        </button>
-        <button className="transporte-boton" disabled={!despues} title="Escena siguiente" onClick={despues}>
-          <Icono de="adelante" />
-        </button>
-        <Reloj m={m} />
-        <span className="transporte-escena small">{escena}</span>
-        {children}
-        {/* El render solo se elige si lo hay (y si el editor unificado no muestra ya su propio selector). */}
-        {!ocultarSelector && render && m.url && (
-          <Segmento
-            label="Qué se ve"
-            valor={modo === 'render' ? 'render' : 'vivo'}
-            opciones={[
-              { id: 'vivo', texto: 'En vivo', title: 'El video tal cual saldrá, sin renderizar, al día con lo último del agente' },
-              { id: 'render', texto: 'Render', title: `El video renderizado: ${render.ruta}` }
-            ]}
-            onCambio={m.elegirModo}
-          />
-        )}
-        {modo === 'render' && m.renders.length > 1 && (
-          <select className="monitor-cual" aria-label="Qué video se ve" value={render?.ruta} onChange={(e) => m.elegirRender(e.target.value)}>
-            {m.renders.map((v) => (
-              <option key={v.ruta} value={v.ruta}>
-                {v.ruta.split('/').pop()!.replace(/\.\w+$/, '')}
-                {v.vertical === undefined ? '' : v.vertical ? ' · vertical' : ' · horizontal'}
-              </option>
-            ))}
-          </select>
-        )}
-        {modo === 'render' && render?.viejo && <span className="small render-viejo">Desactualizado: cambió {render.viejo.ruta}</span>}
-        <button className={`transporte-boton ${m.silencio ? 'on' : ''}`} title={m.silencio ? 'Con sonido' : 'Sin sonido'} onClick={() => m.setSilencio(!m.silencio)}>
-          <Icono de={m.silencio ? 'silencio' : 'sonido'} />
-        </button>
-        <button className={`transporte-boton ${m.bucle ? 'on' : ''}`} title={m.rango ? 'Repetir el tramo elegido' : 'Repetir el video'} onClick={() => m.setBucle(!m.bucle)}>
-          <Icono de="bucle" />
-        </button>
-        <div className="transporte-velocidad" role="radiogroup" aria-label="Velocidad">
-          {[0.5, 1, 1.5, 2].map((x) => (
-            <button key={x} role="radio" aria-checked={m.velocidad === x} className={m.velocidad === x ? 'on' : ''} onClick={() => m.setVelocidad(x)}>
-              {x}×
+        <div className="transporte">
+          {/* Flotando va primero: la barra se desplaza en horizontal y al final quedaría escondido; así siempre se ve para cerrar. */}
+          {flotante && (
+            <button className="transporte-boton on" title="Devolver el video a su lugar" onClick={cerrarFlote}>
+              <Icono de="flotante" />
             </button>
-          ))}
-        </div>
-        {!flotante && (
-          <button className="transporte-boton" title="Ver el video en grande sobre la columna del chat" onClick={() => setFlotante(true)}>
-            <Icono de="flotante" />
+          )}
+          {flotante && (
+            <button
+              className="transporte-boton transporte-mover"
+              title="Arrastrar la ventana"
+              onPointerDown={moverVentana}
+              onPointerMove={arrastrarVentana}
+              onPointerUp={soltarVentana}
+              onPointerCancel={soltarVentana}
+            >
+              <Icono de="mover" />
+            </button>
+          )}
+          <button className="transporte-boton" disabled={!antes} title="Escena anterior" onClick={antes}>
+            <Icono de="atras" />
           </button>
-        )}
-      </div>
+          <button
+            className="transporte-play"
+            disabled={modo === 'nada'}
+            title="Reproducir o pausar (espacio)"
+            onClick={m.toggle}
+          >
+            <Icono de={m.playing ? 'pausa' : 'play'} />
+          </button>
+          <button className="transporte-boton" disabled={!despues} title="Escena siguiente" onClick={despues}>
+            <Icono de="adelante" />
+          </button>
+          <Reloj m={m} />
+          <span className="transporte-escena small">{escena}</span>
+          {children}
+          {/* El render solo se elige si lo hay (y si el editor unificado no muestra ya su propio selector). */}
+          {!ocultarSelector && render && m.url && (
+            <Segmento
+              label="Qué se ve"
+              valor={modo === 'render' ? 'render' : 'vivo'}
+              opciones={[
+                {
+                  id: 'vivo',
+                  texto: 'En vivo',
+                  title: 'El video tal cual saldrá, sin renderizar, al día con lo último del agente'
+                },
+                { id: 'render', texto: 'Render', title: `El video renderizado: ${render.ruta}` }
+              ]}
+              onCambio={m.elegirModo}
+            />
+          )}
+          {modo === 'render' && m.renders.length > 1 && (
+            <select
+              className="monitor-cual"
+              aria-label="Qué video se ve"
+              value={render?.ruta}
+              onChange={(e) => m.elegirRender(e.target.value)}
+            >
+              {m.renders.map((v) => (
+                <option key={v.ruta} value={v.ruta}>
+                  {v.ruta
+                    .split('/')
+                    .pop()!
+                    .replace(/\.\w+$/, '')}
+                  {v.vertical === undefined ? '' : v.vertical ? ' · vertical' : ' · horizontal'}
+                </option>
+              ))}
+            </select>
+          )}
+          {modo === 'render' && render?.viejo && (
+            <span className="small render-viejo">Desactualizado: cambió {render.viejo.ruta}</span>
+          )}
+          <button
+            className={`transporte-boton ${m.silencio ? 'on' : ''}`}
+            title={m.silencio ? 'Con sonido' : 'Sin sonido'}
+            onClick={() => m.setSilencio(!m.silencio)}
+          >
+            <Icono de={m.silencio ? 'silencio' : 'sonido'} />
+          </button>
+          <button
+            className={`transporte-boton ${m.bucle ? 'on' : ''}`}
+            title={m.rango ? 'Repetir el tramo elegido' : 'Repetir el video'}
+            onClick={() => m.setBucle(!m.bucle)}
+          >
+            <Icono de="bucle" />
+          </button>
+          <div className="transporte-velocidad" role="radiogroup" aria-label="Velocidad">
+            {[0.5, 1, 1.5, 2].map((x) => (
+              <button
+                key={x}
+                role="radio"
+                aria-checked={m.velocidad === x}
+                className={m.velocidad === x ? 'on' : ''}
+                onClick={() => m.setVelocidad(x)}
+              >
+                {x}×
+              </button>
+            ))}
+          </div>
+          {!flotante && (
+            <button
+              className="transporte-boton"
+              title="Ver el video en grande sobre la columna del chat"
+              onClick={() => setFlotante(true)}
+            >
+              <Icono de="flotante" />
+            </button>
+          )}
+        </div>
       </div>
       {flotante && (
         <button type="button" className="monitor-hueco" onClick={cerrarFlote}>
