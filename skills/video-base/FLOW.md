@@ -59,8 +59,8 @@ llama a `estado_flow` sin `id`: dice cuántos créditos le quedan a cada cuenta 
 cuántos clips son, cuánto gastan y si alcanzan. Cada video hecho dice también cuánto queda. Si un pedido cuesta más que `tope` (24), no se genera: no subas el tope sin que el
 usuario lo pida.
 
-Lo que se dice en el clip va en el prompt, entre comillas y con quién lo dice: Veo genera las voces con el movimiento de
-la boca. Que quepa en 8 s: unas 20 palabras por clip. Las líneas van **cortas y con puntuación simple**: sin puntos
+Lo que se dice en el clip va en el prompt, entre comillas y con quién lo dice (por lo que se ve de él, abajo): Veo
+genera las voces con el movimiento de la boca. Que quepa en 8 s: unas 20 palabras por clip. Las líneas van **cortas y con puntuación simple**: sin puntos
 suspensivos (`...`), sin incisos ni comas dobles — el generador de audio de Veo falla más con pausas largas y frases
 enroscadas, y un `...` puede tirar el clip entero aunque todo lo demás esté bien. El golpe dramático lo da la imagen,
 no la puntuación.
@@ -86,20 +86,21 @@ mismo personaje sale con otra voz en cada escena y, en un diálogo, hasta se las
 recibe para acertar son las palabras del prompt, así que la voz se fija con **una ficha literal por personaje** (los
 estilos con elenco la guardan en el renglón de cada uno en `ELENCO.md`).
 
-- **La ficha es una sola frase en inglés**, con el género, la edad, el tono, el timbre, el ritmo, el acento y la entrega.
-  Ejemplo: `deep, slow, authoritative male voice, neutral Latin-American Spanish, warm, gravelly`.
-  La ficha describe la voz, no la actuación: nada de palabras que le pidan a Veo un sonido que no es la línea — ni
-  `laughing`, `whispering`, `breathy`, `sobbing`, `dramatic` ni `telenovela intensity`; la emoción va en el diálogo.
-- **En cada prompt va copiada igual**, palabra por palabra, junto al nombre de quien habla y delante de su diálogo. No se
-  parafrasea, no se acorta ni se cambia una palabra: cada reescritura es una voz nueva. Si un clip se repite, la ficha se
-  copia igual.
+- **La ficha es una sola frase en inglés** que empieza por la edad y el género, y sigue con el tono, el ritmo, el
+  timbre y el acento. Ejemplo: `adult male voice, deep, slow, authoritative, warm, gravelly, neutral Latin-American
+  Spanish`. La ficha describe la voz, no la actuación: nada de palabras que le pidan a Veo un sonido que no es la
+  línea — ni `laughing`, `whispering`, `breathy`, `sobbing`, `dramatic` ni `telenovela intensity`; la emoción va en
+  el diálogo.
+- **En cada prompt va copiada igual**, palabra por palabra, delante del diálogo de quien habla. No se parafrasea, no se
+  acorta ni se cambia una palabra: cada reescritura es una voz nueva. Si un clip se repite, la ficha se copia igual.
 - **Dos personajes nunca llevan fichas parecidas**: que apunten a extremos distintos (uno muy grave y lento, otro agudo y
-  rápido, otro cálido y medio); con dos parecidas, Veo las confunde.
-- **Dos hablantes como mucho por clip.** Con tres, Veo reparte peor las voces y es más fácil que las cruce.
-- **Quien no habla, se calla por escrito.** Todo personaje que sale en el cuadro sin línea propia se pide como
-  `does not speak, keeps mouth closed` (o `mouth stays closed`): sin esas palabras Veo le da la línea al que está más
-  cerca —el error de «habló el otro»— y la transcripción no lo detecta porque solo devuelve palabras. Las voces se
-  comprueban después con `comprobar_voz.py` (NOVELA.md, paso 6): mide el tono real de cada línea contra su ficha.
+  rápido, otro cálido y medio); con dos parecidas, Veo las confunde. Las palabras que lo hacen comprobable están en
+  [`NOVELA.md`](NOVELA.md), «Elenco».
+- **Un solo hablante por clip, nombrado por lo que se ve.** Veo no conoce los nombres: quien habla se nombra por su
+  aspecto y su sitio en el cuadro, va delante y de frente, y todo el que sale sin línea se pide como `does not speak,
+  keeps mouth closed the whole clip`. Sin eso Veo le da la línea al que mejor se ve —el error de «habló el otro»— y la
+  transcripción no lo detecta. La plantilla y un ejemplo están en [`NOVELA.md`](NOVELA.md), «Quién habla en el clip»;
+  después, `comprobar_voz.py` mide el tono real de cada línea contra su ficha.
 
 ## Si falla
 

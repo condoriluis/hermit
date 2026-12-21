@@ -24,11 +24,11 @@ Lee además [`LEEME.md`](LEEME.md) (los errores ya vistos), [`FORMATO.md`](FORMA
 
 ## Hablan ellos, sin narrador
 
-Cada clip son 8 s de uno o dos personajes diciéndose algo. **Un clip tiene un solo hablante**: si el guion
-necesita que respondan los dos, van en clips seguidos (el que calla escucha, sin línea). Con dos que hablan en el
-mismo clip, Veo reparte mal quién dice qué — la voz de uno y la boca del otro— y ni la transcripción ni el chequeo
-de tono lo detectan. Veo genera las voces con la boca a tiempo, y las voces
-son las que dice el guion para cada personaje. **El audio del clip es solo la línea dicha**: ni risas, ni suspiros,
+Cada clip son 8 s de uno o dos personajes diciéndose algo. **Un clip tiene un solo hablante**, en todo estilo de
+clips: si el guion necesita que respondan los dos, van en clips seguidos (el que calla escucha, sin línea). Con dos
+que hablan en el mismo clip, Veo reparte mal quién dice qué —la voz de uno y la boca del otro—. Veo genera las
+voces con la boca a tiempo, y las voces son las que dice el guion para cada personaje; cómo se le dice quién habla
+está en «Quién habla en el clip», abajo. **El audio del clip es solo la línea dicha**: ni risas, ni suspiros,
 ni gritos, ni golpes de voz, ni ningún sonido que el guion no escriba — si la escena necesita un llanto o un grito,
 va en la línea («¡No me abandones!»), no como sonido suelto. La cámara casi no se mueve: plano medio o entero, dos o tres
 personajes, un lugar por escena; lo que se mueve es la cara y las manos, que es lo que Veo hace bien. El primer
@@ -39,11 +39,48 @@ segundo ya es el conflicto, sin presentación, y el último clip deja la pregunt
 
 Los personajes viven en `personajes/`, en la carpeta donde arrancas (la de todos los videos del estilo). Así se
 usan otra vez en la parte 2 sin rehacerlos. Cada uno lleva su hoja `personajes/<nombre>.jpg` y su renglón en
-`personajes/ELENCO.md`: qué representa, **cómo es exactamente** (la regla de cada estilo), su voz (la ficha
-literal en inglés de [`FLOW.md`](FLOW.md), «La voz de cada personaje») y en qué capítulos sale. Antes de inventar
-a uno, mira si ya está y conserva su diseño. La ficha describe la voz (timbre, edad, ritmo, acento), no la
-actuación: nada de palabras que le pidan a Veo un sonido — ni `laughing`, `whispering`, `breathy`, `dramatic`,
-`telenovela intensity` ni parecidas; la emoción la pone la línea, no la voz.
+`personajes/ELENCO.md`: qué representa, **cómo es exactamente** (la regla de cada estilo), su **aspecto** (cómo lo
+nombra el prompt, abajo), su voz (la ficha literal en inglés de [`FLOW.md`](FLOW.md), «La voz de cada personaje») y
+en qué capítulos sale. Antes de inventar a uno, mira si ya está y conserva su diseño. La ficha describe la voz
+(timbre, edad, ritmo, acento), no la actuación: nada de palabras que le pidan a Veo un sonido — ni `laughing`,
+`whispering`, `breathy`, `dramatic`, `telenovela intensity` ni parecidas; la emoción la pone la línea, no la voz.
+
+- **El aspecto** es una frase corta en inglés con lo que se ve y nadie más del elenco tiene: su fruta, logo o cabeza,
+  si es hombre o mujer, y la prenda o el color que lo distingue (`the pineapple woman in the green dress`). Veo no
+  sabe quién es «Rosaura»: solo ve una piña y una manzana en el cuadro.
+- **Fichas que no se confunden.** Toda ficha empieza por la edad y el género (`adult male voice`, `adult female
+  voice`, `elderly male voice`, `young female voice`) —`comprobar_voz.py` mide por `male`/`female`; sin ella no
+  compara— y lleva una palabra de tono (`deep`, `low`, `medium`, `high`) y una de ritmo (`slow`, `measured`, `quick`).
+  Al sumar a alguien a `ELENCO.md`, compara su ficha con las de todos: dos del mismo género no comparten la palabra de
+  tono, y un hombre y una mujer van a extremos (`deep` frente a `high`), no los dos `medium`.
+
+## Quién habla en el clip
+
+Veo le da la línea a quien mejor parece hablar en el primer cuadro, no a quien dice el guion. En una frutinovela de
+prueba, la línea de Rosaura (piña, mujer) la dijo Julián (manzana, hombre): se le movió la boca a él y sonó grave.
+Por eso, en el cuadro y en el prompt:
+
+- **Uno habla, los demás callan por escrito.** Cada personaje se nombra por su aspecto (`ELENCO.md`) y su sitio en
+  el cuadro (`on the left`, `on the right`, `in the foreground`), nunca por su nombre. Quien habla va delante, más
+  cerca y de frente a la cámara; de cada uno que calla se dice `does not speak, keeps mouth closed the whole clip`.
+- **La utilería, en la mano de alguien.** El objeto que pasa de un clip a otro (el acta, el teléfono) se dice en qué
+  mano está, y sigue en esa mano en el clip siguiente salvo que el guion lo pase.
+- **El prompt tiene este orden**: plano y lugar; quién está dónde y qué tiene; lo que hace quien habla; su línea
+  con su ficha delante; los que callan; el cierre del estilo.
+
+Ejemplo, el clip 2 de esa prueba (Rosaura habla, Julián escucha con el acta en la mano):
+
+```text
+Medium shot in a warm living room. On the right, in the foreground and facing the camera: the pineapple woman in
+the green dress. On the left, a step behind: the apple man in the blue shirt, holding a yellowed paper in his right
+hand, looking at her.
+The pineapple woman in the green dress lowers her eyes and puts her hand on her chest. Only she speaks, with an
+adult female voice, high, quick, warm, neutral Latin-American Spanish: "Te lo iba a decir, Julián. Mamá no te tuvo.
+Te dejaron en nuestra puerta una noche de lluvia y yo juré callarlo."
+The apple man in the blue shirt does not speak, keeps mouth closed the whole clip, and only listens.
+static camera, no music, no subtitles, no text on screen, clean dialogue audio only — no laughter, no sighs, no
+non-verbal sounds, no ad-libs
+```
 
 ## Voces: la línea `Voces:` y TTS por personaje
 
@@ -93,7 +130,8 @@ referencias.
 2. **Guion.** En `guion.md` de la carpeta del proyecto: el título, la parte, el elenco de este capítulo y una
    tabla con una fila por escena. Cada fila lleva el número, el lugar, quién sale, el plano, lo que hacen y lo que
    dicen, entre comillas y con quién lo dice — frases cortas y sin puntos suspensivos: el audio de Veo falla con
-   pausas largas. En cada escena caben unas 20 palabras, de un solo personaje que habla (el otro, si sale, calla).
+   pausas largas. En cada escena caben unas 20 palabras, de un solo personaje que habla (el otro, si sale, calla), y
+   el plano lo pone a él delante.
    La habla tiene que llenar los ~8 s del clip: si las líneas son más cortas, el montaje corta la escena y el
    video queda más corto que lo pedido — escribe líneas con más contenido o más escenas, nunca pienses en
    alargar el clip con silencio. La cuenta de escenas va en cada
@@ -108,25 +146,30 @@ referencias.
    del proyecto: el mismo mundo 3D del estilo, con luz cálida y sin personas ni texto. Listo cuando cada lugar
    tiene su imagen.
 5. **Cuadros.** El primer cuadro de cada escena, con `generar_imagen` en el formato del video y en `referencias`
-   las hojas de quienes salen más la del lugar (cuatro como mucho), a `cuadros/esc-<NN>.jpg`. El pedido dice
-   dónde está cada uno, hacia dónde mira, su gesto al empezar la escena, el plano, y que todo coincida con las
-   referencias y sin texto. Mira todos en una hoja (`node <base>/scripts/hoja.mjs cuadros revision/cuadros.png`).
-   Si uno cambió de cara o de ropa o salió con texto, pídelo otra vez: no gasta. Listo cuando los personajes se
-   ven iguales en todos.
+   las hojas de quienes salen más la del lugar (cuatro como mucho), a `cuadros/esc-<NN>.jpg`. El pedido nombra a
+   cada uno por su aspecto y dice dónde está, hacia dónde mira, su gesto al empezar la escena, qué tiene en las
+   manos, el plano, que quien habla está delante y de frente, que todos tienen la boca cerrada, y que todo coincida
+   con las referencias y sin texto. Mira todos en una hoja (`node <base>/scripts/hoja.mjs cuadros
+   revision/cuadros.png`). Si uno cambió de cara o de ropa o salió con texto, pídelo otra vez: no gasta.
+   **Antes de gastar, revisa cada cuadro** contra su fila del guion (el cuadro suelto si en la hoja no se ve): ¿quien
+   habla está delante, más cerca y de frente?, ¿los que callan tienen la boca cerrada?, ¿la utilería está en la mano
+   que toca y sigue como en el cuadro anterior? Lo que falle se pide otra vez (gratis) antes de pedir el clip. Anota
+   una línea por escena en `revision/cuadros.md`:
+   `esc-02 · habla: the pineapple woman in the green dress, derecha, delante · callan: the apple man in the blue
+   shirt, boca cerrada · acta: mano derecha de él, como en esc-01 · ✓`. Listo cuando los personajes se ven iguales
+   en todos y cada escena tiene su línea con ✓ en `revision/cuadros.md`.
 6. **Clips.** Mira con `estado_flow` sin `id` cuánto les queda a sus cuentas. Dile al usuario cuántos clips son,
    cuánto gastan y si alcanzan (paso «Lo que no se negocia»), y pídelos todos seguidos, sin esperar uno para pedir
    el siguiente. Se reparten entre sus cuentas. Usa `generar_video` con `primerCuadro` `cuadros/esc-<NN>.jpg`, el
    formato del video, Veo 3.1 - Lite (salvo que el usuario pida otro) y `salida` `clips/esc-<NN>.mp4`. El prompt,
    en inglés, describe la acción **solo lo que se ve**: gestos, posturas, miradas, objetos — nunca cómo suena
-   («angrily», «laughing», «sighs»); el audio es la línea dicha y nada más. El diálogo va en español, entre comillas y con quién lo dice; delante de cada
-   línea, la ficha de voz de ese personaje copiada igual que en `ELENCO.md` (ver [`FLOW.md`](FLOW.md), «La voz de
-   cada personaje»). Si en el cuadro hay quien no habla, el plano favorece a quien habla (más cerca, más en
-   cuadro) y de cada uno que no habla se dice explícitamente que no habla y que
-   mantiene la boca cerrada (`does not speak, keeps mouth closed`): sin eso, Veo le da la línea al que está más
-   cerca y nadie lo nota hasta ver el video. Las líneas que dice el clip quedan también en `dialogos/esc-<NN>.txt`,
-   tal cual y sin más texto, para que `unir.py` compare lo que se oyó con el guion, y en `dialogos/esc-<NN>.json`
-   como `[{ "quien": "<personaje>", "ficha": "<su ficha de ELENCO.md>", "texto": "<su línea>" }, ...]`, para
-   `comprobar_voz.py`. Al final, el cierre de cada `SKILL.md`
+   («angrily», «laughing», «sighs»); el audio es la línea dicha y nada más. Quién habla y quién calla va como en
+   «Quién habla en el clip» (arriba, con su ejemplo): por aspecto y sitio, con la ficha de voz copiada igual que en
+   `ELENCO.md` delante de la línea, en español y entre comillas. Las líneas que dice el clip quedan también en
+   `dialogos/esc-<NN>.txt`, tal cual y sin más texto, para que `unir.py` compare lo que se oyó con el guion, y en
+   `dialogos/esc-<NN>.json` como `[{ "quien": "<personaje>", "aspecto": "<su aspecto y sitio, como en el prompt>",
+   "ficha": "<su ficha de ELENCO.md>", "texto": "<su línea>" }]`, para `comprobar_voz.py`. Al final, el cierre de
+   cada `SKILL.md`
    (`static camera, no music, no subtitles, no text on screen, clean dialogue audio only — no laughter, no sighs,
    no non-verbal sounds, no ad-libs`). Espera los pendientes con `estado_flow`. Listo cuando están todos
    los clips y sus voces cuadran (abajo). Si una cuenta se quedó sin créditos, la herramienta ya pasó a otra. Si ninguna puede, dile al
@@ -137,9 +180,10 @@ referencias.
    **Las voces.** Con todos los clips, corre `python <base>/scripts/comprobar_voz.py clips/esc-<NN>.mp4
    dialogos/esc-<NN>.json` por cada escena que tenga diálogo (las que no, no hace falta). Mide el tono real de
    cada línea y lo compara con la ficha: la transcripción solo devuelve palabras, no quién habla, así que este
-   paso es el único que detecta que Veo le dio la frase a otro personaje. La que salga con `FALLA` se regenera una
-   vez con el prompt corregido (el que no habla, otra vez `does not speak, keeps mouth closed`, y si repite,
-   encuadre más cerrado en quien habla); si vuelve a fallar, otra regeneración y, si a la tercera sigue:
+   paso es el único que detecta que Veo le dio la frase a otro personaje. Ante un `FALLA`, mira en una hoja del clip
+   quién movió la boca: si fue el que calla, el cuadro lo favorecía —rehazlo (gratis) con quien habla más cerca y de
+   frente— y regenera el clip con el prompt revisado contra «Quién habla en el clip»; si vuelve a fallar, encuadre
+   más cerrado en quien habla y otra regeneración y, si a la tercera sigue:
    - `Voces: tts` o `auto` → esa escena pasa a TTS: se elige la voz del catálogo que pida la ficha (sección
      «Voces»), se escribe `voces/personajes.json` si falta y `voces/esc-<NN>.json` solo para las escenas caídas, y
      `unir.py` las monta con voz fija mientras las demás quedan con Veo. **Ojo con la mezcla**: si un personaje
@@ -157,7 +201,7 @@ referencias.
    y una hoja del final del clip) y pasa `--hasta <NN>=<s>`. Luego une los clips en orden, masteriza el audio a −14 LUFS y pone los
    subtítulos en bloques de hasta tres palabras, con la más larga en amarillo (`--sin-subtitulos` si el usuario
    no los quiere). Si `unir.py` para con «Escenas que no dicen lo del guion», una escena dijo otra cosa:
-   regenera ese clip con el prompt corregido (o más corto y con menos hablantes) y vuelve a unir;
+   regenera ese clip con el prompt corregido (o con la línea más corta) y vuelve a unir;
    `revision/sospechosas.txt` dice qué se esperaba y qué se oyó. Si están bien de verdad, `--forzar`. Mira
    `revision/transcripcion.txt` contra el guion y una hoja del video (`node <base>/scripts/hoja.mjs
    out/<estilo>-<nombre>.mp4 revision/hoja.png --cada 2`). Si un clip dice otra cosa, habla con la voz de otro,
