@@ -35,7 +35,13 @@ export function hilosPara(agentes: number): number {
 }
 
 /** Las variables que leen NumPy, Torch, OpenBLAS, MKL y Accelerate (macOS) para sus hilos. */
-const HILOS_ENV = ['OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMEXPR_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS']
+const HILOS_ENV = [
+  'OMP_NUM_THREADS',
+  'MKL_NUM_THREADS',
+  'OPENBLAS_NUM_THREADS',
+  'NUMEXPR_NUM_THREADS',
+  'VECLIB_MAXIMUM_THREADS'
+]
 /** Las que puso Hermit: se actualizan en cada reparto. Las que puso el usuario, nunca se tocan. */
 const puestas = new Set<string>()
 
@@ -48,7 +54,7 @@ export function fijarHilos(agentes: number) {
   for (const varName of HILOS_ENV) {
     if (!puestas.has(varName) && process.env[varName] !== undefined) continue
     if (process.env[varName] !== hilos) process.env[varName] = hilos
-   puestas.add(varName)
+    puestas.add(varName)
   }
 }
 
@@ -132,7 +138,10 @@ async function pasada() {
   }
   if (!estado || estado.nivel !== nivel) {
     const mb = (libre / 1e6).toFixed(0)
-    console.warn(`[recursos] memoria ${nivel === 'ok' ? 'volvió a la normal' : `en zona ${nivel}`}: ${mb} MB libres` + (agentesMb ? `, ${agentesMb} MB en agentes` : ''))
+    console.warn(
+      `[recursos] memoria ${nivel === 'ok' ? 'volvió a la normal' : `en zona ${nivel}`}: ${mb} MB libres` +
+        (agentesMb ? `, ${agentesMb} MB en agentes` : '')
+    )
   }
   // Prioridad baja solo donde se puede devolver (Windows, vía el módulo nativo): en Linux y macOS
   // un `nice` más alto no se quita sin privilegios, así que ahí el vigilante solo avisa y frena.
@@ -149,7 +158,14 @@ async function pasada() {
       }
     }
   }
-  estado = { nivel, libreMb: Math.round(libre / 1e6), totalMb: Math.round(hardware.totalMb), agentesMb, procesos, fecha: new Date().toISOString() }
+  estado = {
+    nivel,
+    libreMb: Math.round(libre / 1e6),
+    totalMb: Math.round(hardware.totalMb),
+    agentesMb,
+    procesos,
+    fecha: new Date().toISOString()
+  }
 }
 
 let vigilando = false
@@ -161,7 +177,8 @@ let vigilando = false
 export function vigilar() {
   if (vigilando) return
   vigilando = true
-  const tick = () => void pasada().catch((e) => console.warn('[recursos] la pasada falló:', e instanceof Error ? e.message : e))
+  const tick = () =>
+    void pasada().catch((e) => console.warn('[recursos] la pasada falló:', e instanceof Error ? e.message : e))
   tick()
   setInterval(tick, CADA_MS).unref()
 }
