@@ -38,9 +38,9 @@ Los cuerpos explican el trabajo; los sub-issues y las dependencias determinan la
 - **Comprobar disponibilidad:** consulta `gh api repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by` y
   `gh api repos/<owner>/<repo>/issues/<n>/sub_issues`. Una respuesta `[]` confirma disponibilidad sin relaciones.
   Ante un error, comprueba que la issue exista y que la cuenta tenga acceso; un 404 aislado no demuestra incompatibilidad.
-- **Jerarquía:** vincula cada ticket como sub-issue de su especificación o mapa con la mutación GraphQL
-  `addSubIssue(input: {issueId: <parent-node-id>, subIssueId: <child-node-id>})`.
-  Obtén cada `node_id` con `gh api repos/<owner>/<repo>/issues/<n> --jq .node_id`.
+- **Jerarquía:** vincula cada ticket como sub-issue de su especificación o mapa con
+  `gh api --method POST repos/<owner>/<repo>/issues/<padre>/sub_issues -F sub_issue_id=<child-db-id>`, con el `.id`
+  numérico del hijo. GraphQL está prohibido en `.claude/settings.json`: todo va por REST.
   GitHub calcula el progreso del padre a partir de sus hijos.
 - **Bloqueos:** `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`.
   Usa el `.id` numérico de la issue bloqueante, obtenido con `gh api repos/<owner>/<repo>/issues/<n> --jq .id`;
