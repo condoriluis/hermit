@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSy
 import type { Dirent } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
+import { dos } from '../shared/formato.ts'
 import type { CambioSkill } from '../shared/types.ts'
 
 /**
@@ -83,7 +84,6 @@ export async function cambiosDe(original: string, actual: string, skill: string)
 
 /** El nombre de la carpeta de una copia: la fecha, que ordena, y por qué se hizo. */
 export function nombreCopia(motivo: string, ahora = new Date()) {
-  const dos = (n: number) => String(n).padStart(2, '0')
   return `${ahora.getFullYear()}-${dos(ahora.getMonth() + 1)}-${dos(ahora.getDate())} ${dos(ahora.getHours())}.${dos(ahora.getMinutes())} ${motivo}`
 }
 

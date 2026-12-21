@@ -16,6 +16,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { esDeVideo, type Card, type Model, type ServerPush } from '../shared/types.ts'
+import { dos } from '../shared/formato.ts'
 import { VENTA } from '../shared/venta.ts'
 import { cambiarAcceso } from './acceso.ts'
 import { cuerpo as body, json as send } from './http.ts'
@@ -488,7 +489,6 @@ void cargarPreciosCodex(APP)
  * de la card delante. Si ese nombre ya lo usa otro lote, aunque sus carpetas aún no existan, va `-2`, `-3`…
  */
 function carpetasDeLote(card: Card, n: number): string[] {
-  const dos = (x: number) => String(x).padStart(2, '0')
   const d = new Date()
   const base = `${card.lote?.prefijo ?? ''}lote-${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}`
   const usadas = [
@@ -522,7 +522,6 @@ function carpetaDePieza(card: Card, title: string): string {
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((p) => p && !RELLENO.has(p))
-  const dos = (x: number) => String(x).padStart(2, '0')
   const d = new Date()
   const base = `${card.lote?.prefijo ?? ''}${palabras.slice(0, 4).join('-') || `video-${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}`}`
   const usadas = new Set(

@@ -18,7 +18,8 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import type { BrowserContext, Page } from 'playwright-core'
-import { huecos, RITMO_VERTICAL, RITMO_POSTS_FB, tocaElDia, validarRitmo } from '../../shared/ritmo.ts'
+import { dos } from '../../shared/formato.ts'
+import { fechaRitmo, huecos, RITMO_VERTICAL, RITMO_POSTS_FB, tocaElDia, validarRitmo } from '../../shared/ritmo.ts'
 import {
   esDeVideo,
   type AvisoRedes,
@@ -220,9 +221,6 @@ function ritmoGuardado(r: Partial<Ritmo> | undefined) {
     return RITMO_VERTICAL
   }
 }
-const dos = (n: number) => String(n).padStart(2, '0')
-const fecha = (d: Date) =>
-  `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`
 const enFecha = (s: string) => new Date(s.replace(' ', 'T')).getTime()
 const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0]
@@ -522,7 +520,7 @@ export function redes(
       estado: 'espera' | 'publicado' | 'error'
       error?: string
     }[]
-  ): PostFB[] => lista.map((p) => ({ ...p, cuando: fecha(new Date(p.cuando)) }))
+  ): PostFB[] => lista.map((p) => ({ ...p, cuando: fechaRitmo(new Date(p.cuando)) }))
   let postsFb: PostFB[] = []
   /** Lee la cola de publicaciones de Facebook de la nube; la usan `sincronizar` y los endpoints que la necesitan fresca. */
   async function leerPostsFb() {
@@ -865,7 +863,7 @@ export function redes(
    * siguiente que programes.
    */
   function calendario(): CalendarioRed[] {
-    const hoy = fecha(new Date()).slice(0, 10)
+    const hoy = fechaRitmo(new Date()).slice(0, 10)
     const salida: CalendarioRed[] = []
     for (const d of destinos()) {
       // Los videos del destino y, en Facebook, sus posts: cada ritmo tiene su calendario (comparten horas, no puntos).
@@ -901,7 +899,7 @@ export function redes(
         const dias: CalendarioRed['dias'] = []
         // Los días que no tocan, solo si tienen algo (de un ritmo de antes).
         for (const x = new Date(); ultimo; x.setDate(x.getDate() + 1)) {
-          const dia = fecha(x).slice(0, 10)
+          const dia = fechaRitmo(x).slice(0, 10)
           if (dia > ultimo) break
           if (!tocaElDia(v.ritmo, dia) && !v.items.has(dia)) continue
           dias.push({ dia, videos: (v.items.get(dia) ?? []).sort((a, b) => a.cuando.localeCompare(b.cuando)) })
@@ -1065,7 +1063,7 @@ export function redes(
     if (!png) return
     try {
       const d = new Date()
-      const nombre = `${fecha(d).replace(/[ :]/g, '-')}-${dos(d.getSeconds())}.png`
+      const nombre = `${fechaRitmo(d).replace(/[ :]/g, '-')}-${dos(d.getSeconds())}.png`
       mkdirSync(fallos, { recursive: true })
       writeFileSync(join(fallos, nombre), png)
       p.captura = nombre
@@ -1578,7 +1576,7 @@ export function redes(
           texto: texto?.trim() ?? '',
           ...(link?.trim() ? { link: link.trim() } : {}),
           ...(foto ? { foto } : {}),
-          cuando: fecha(new Date(cuandoMs)),
+          cuando: fechaRitmo(new Date(cuandoMs)),
           pagina: pagina!,
           estado: 'espera'
         })

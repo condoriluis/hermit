@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, isAbsolute, join, relative } from 'node:path'
+import { dos } from '../../shared/formato.ts'
 import {
   CANAL_CARD,
   esVertical,
@@ -271,7 +272,6 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
     if (!existsSync(ideas)) return
     const actual = readFileSync(ideas, 'utf8')
     const d = new Date(statSync(ideas).mtimeMs)
-    const dos = (n: number) => String(n).padStart(2, '0')
     const base = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}`
     let vuelta = base
     for (let n = 2; existsSync(join(carpeta(id), 'anteriores', vuelta)); n++) {

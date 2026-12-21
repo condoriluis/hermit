@@ -1,16 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import {
-  agrupar,
-  ass,
-  corregir,
-  nombreArchivo,
-  srt,
-  tiempoAss,
-  tiempoSrt,
-  tiempos,
-  type Palabra
-} from './subtitulos.ts'
+import { tiempoSrt } from '../shared/formato.ts'
+import { agrupar, ass, corregir, nombreArchivo, srt, tiempoAss, tiempos, type Palabra } from './subtitulos.ts'
 
 const dichas = (texto: string, desde = 0, paso = 0.3): Palabra[] =>
   texto.split(' ').map((text, i) => ({ text, start: desde + i * paso, end: desde + i * paso + 0.25 }))

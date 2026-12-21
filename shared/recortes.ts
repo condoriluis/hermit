@@ -1,5 +1,7 @@
 /** Modelo compartido del editor de clips (frutinovela / cards con `clips`). Lo leen el servidor, la web y el agente. */
 
+import { clamp, tiempoSrt } from './formato.ts'
+
 export type CorteClip = { t: number; transicion?: string; transicionDur?: number }
 export type Quita = [number, number]
 export type FormatoVideo = 'vertical' | 'horizontal' | 'cuadrado'
@@ -812,15 +814,6 @@ export function normalizarEstiloSubtitulo(crudo: unknown): EstiloSubtitulo | und
   return Object.keys(out).length ? out : undefined
 }
 
-const fmtSrtTiempo = (seg: number) => {
-  const ms = Math.max(0, Math.round(seg * 1000))
-  const h = Math.floor(ms / 3_600_000)
-  const m = Math.floor((ms % 3_600_000) / 60_000)
-  const s = Math.floor((ms % 60_000) / 1000)
-  const r = ms % 1000
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(r).padStart(3, '0')}`
-}
-
 const leeSrtTiempo = (txt: string): number => {
   const m = /(\d+):(\d{2}):(\d{2})[,.](\d{1,3})/.exec(txt.trim())
   if (!m) return Number.NaN
@@ -924,7 +917,7 @@ export function parseSrt(srt: string): SubtituloItem[] {
 export function exportSrt(items: SubtituloItem[]): string {
   return [...items]
     .sort((a, b) => a.inicio - b.inicio)
-    .map((s, idx) => `${idx + 1}\n${fmtSrtTiempo(s.inicio)} --> ${fmtSrtTiempo(s.fin)}\n${s.texto.trim()}\n`)
+    .map((s, idx) => `${idx + 1}\n${tiempoSrt(s.inicio)} --> ${tiempoSrt(s.fin)}\n${s.texto.trim()}\n`)
     .join('\n')
 }
 
@@ -1039,8 +1032,6 @@ export function serializarRecortes(
 export function ajusteDe(ajustes: Record<string, Partial<AjusteClip> | undefined>, nombre: string): AjusteClip {
   return { ...ajusteBase(), ...(ajustes[nombre] ?? {}) }
 }
-
-const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b)
 
 /** Tramos sobrevivientes de un clip en segundos de fuente tras `desde`/`hasta` y `quita`, como `unir.py`. */
 export function tramosDe(

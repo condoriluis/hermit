@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import type { EstiloSubtitulos, OpcionesSubtitulos, Renglon, TrabajoSubtitulos } from '../shared/subtitulos.ts'
 import { OPCIONES_SUBTITULOS } from '../shared/subtitulos.ts'
+import { dos, tiempoSrt } from '../shared/formato.ts'
 import { guardar } from './disco.ts'
 import { cuerpo, json } from './http.ts'
 
@@ -105,16 +106,9 @@ export function tiempos(renglones: Renglon[]): { inicio: number; fin: number }[]
 
 // ——— Los archivos ———
 
-const dos = (n: number) => String(n).padStart(2, '0')
-
 function hms(s: number) {
   const total = Math.max(0, s)
   return { h: Math.floor(total / 3600), m: Math.floor((total % 3600) / 60), s: Math.floor(total % 60), frac: total % 1 }
-}
-
-export function tiempoSrt(s: number): string {
-  const t = hms(Math.round(s * 1000) / 1000)
-  return `${dos(t.h)}:${dos(t.m)}:${dos(t.s)},${String(Math.round(t.frac * 1000) % 1000).padStart(3, '0')}`
 }
 
 export function tiempoAss(s: number): string {
