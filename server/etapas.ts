@@ -43,7 +43,7 @@ import {
 import { cuerpo, json } from './http.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
-import { motorDe, servirMotor, servirOnda } from './motor.ts'
+import { edicionEscrita, motorDe, servirMotor, servirOnda } from './motor.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
 import { tamImagen } from './tamano-imagen.ts'
 import {
@@ -1419,7 +1419,10 @@ export async function etapasApi(
     if (!edicion) return json(res, 400, { error: 'edicion.json no tiene la forma esperada' })
     const destino = join(folder, 'public', 'edicion.json')
     mkdirSync(join(folder, 'public'), { recursive: true })
-    guardar(destino, `${JSON.stringify(edicion, null, 2)}\n`)
+    const texto = `${JSON.stringify(edicion, null, 2)}\n`
+    // La vista previa ya la tiene: el Inspector se la mandó al monitor al cambiarla. El motor no la hace releer.
+    edicionEscrita(folder, texto)
+    guardar(destino, texto)
     // Las frases de subtítulos editadas a mano viven aquí (`subtitulos.frases`): el GET de recortes las fusiona con
     // la declaración, así que se reavisa para que la línea de tiempo y el inspector muestren el contenido nuevo ya.
     avisar({ type: 'recortes', proyecto: folder, evento: 'timeline' })

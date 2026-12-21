@@ -360,13 +360,14 @@ export interface Avance {
   editor?: { guion?: Archivo; linea?: Archivo; cuadros: Record<string, Archivo> }
   /**
    * El monitor de la fase Video, el mismo para todos los estilos. `motor`: el motor en vivo de Hermit (`server/motor.ts`),
-   * el video sin renderizar de cualquier proyecto de Remotion; `v` sube con cada versión y `armando` dice que viene otra.
+   * el video sin renderizar de cualquier proyecto de Remotion; `v` sube con cada versión y `armando` dice que viene otra;
+   * `edicion`, cuando alguien que no es el Inspector cambia `public/edicion.json` (la página la relee sin recargarse).
    * `vivo`: la página en vivo que arma la propia skill (la de El Diff), para cuando el motor no puede (sin `node_modules`);
    * `t` es el de su entrada más nueva. Las dos hablan con el monitor por `postMessage` (`listo`, `tiempo`, `ir`, `play`,
    * `pausa`). `renders`: los videos renderizados de la fase Video, del más avanzado al primero.
    */
   monitor?: {
-    motor?: { url: string; v: number; armando: boolean; error?: string }
+    motor?: { url: string; v: number; armando: boolean; error?: string; edicion: number }
     vivo?: { url: string; t: number }
     renders: Render[]
   }
