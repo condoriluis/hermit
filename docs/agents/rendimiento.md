@@ -24,6 +24,10 @@ nada de lo que recibe la gente. Varias ideas razonables de abajo no sirvieron: p
 - **Una computadora lenta:** `Emulation.setCPUThrottlingRate` (4× y 6×). No simula un disco lento ni poca memoria.
 - `percentCPUUsage` de Electron se reparte entre todos los núcleos: 3 % con 12 núcleos es un tercio de uno.
 - Windows no pinta una ventana tapada: el primer pintado puede no llegar. Usa cuándo se monta `#root`.
+- **El Editor:** `npm run medir-editor` hace un proyecto de 20 clips con FFmpeg, monta la API del Editor
+  (`server/recortes.ts`) en otro proceso y da una tabla con lo que tarda cada petición y cuánto se detuvo el servidor.
+  `server/recortes-servidor.test.ts` falla si se detiene más de 50 ms. Lanzar veinte programas de golpe lo detenía 130 ms
+  en Linux: van de pocos en pocos (`fila` de `server/medios.ts`).
 - **Cuánto tarda un video y en qué:** `npm run medir-videos -- --estilo <skill> --fases`, de las transcripciones de Claude
   y de Codex, de esta copia y de la app instalada. El plan para bajarlo: `docs/plan-videos-rapidos.md`.
 
