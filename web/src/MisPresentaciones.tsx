@@ -15,7 +15,11 @@ import { IDIOMA } from '../../shared/idioma'
 /** La fecha de una presentación: el día y el mes, con el año solo si no es el de ahora. */
 const fecha = (t: number) => {
   const d = new Date(t)
-  return d.toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+  return d.toLocaleDateString(IDIOMA, {
+    day: 'numeric',
+    month: 'short',
+    ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
+  })
 }
 
 export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
@@ -26,11 +30,17 @@ export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions
   return (
     <Galeria
       titulo="Mis presentaciones"
-      cuenta={datos ? `${presentaciones.length === 1 ? '1 presentación' : `${presentaciones.length} presentaciones`}, de la más nueva a la más vieja.` : !error && 'Buscando las presentaciones terminadas…'}
+      cuenta={
+        datos
+          ? `${presentaciones.length === 1 ? '1 presentación' : `${presentaciones.length} presentaciones`}, de la más nueva a la más vieja.`
+          : !error && 'Buscando las presentaciones terminadas…'
+      }
     >
       {error && <p className="bad small">{error}</p>}
       {!datos ? null : presentaciones.length ? (
-        <Rejilla clase="presentaciones" items={presentaciones}>{(p) => <PresentacionDe key={p.ruta} presentacion={p} onVer={setViendo} />}</Rejilla>
+        <Rejilla clase="presentaciones" items={presentaciones}>
+          {(p) => <PresentacionDe key={p.ruta} presentacion={p} onVer={setViendo} />}
+        </Rejilla>
       ) : (
         <p className="estilo-vacio">Aún no hay presentaciones. Cada una sale aquí en cuanto su skill la termina.</p>
       )}
@@ -49,9 +59,12 @@ export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions
  */
 function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHecha; onVer(src: string): void }) {
   const [borrar, setBorrar] = useState(false)
-  const portada = presentacion.portada ? `/api/piezas/archivo?ruta=${encodeURIComponent(presentacion.portada)}&t=${Math.round(presentacion.t)}` : undefined
+  const portada = presentacion.portada
+    ? `/api/piezas/archivo?ruta=${encodeURIComponent(presentacion.portada)}&t=${Math.round(presentacion.t)}`
+    : undefined
   const abrir = () => {
-    if (presentacion.sessionId) location.hash = `/s/${presentacion.sessionId}/${encodeURIComponent(presentacion.archivo)}`
+    if (presentacion.sessionId)
+      location.hash = `/s/${presentacion.sessionId}/${encodeURIComponent(presentacion.archivo)}`
     else if (portada) onVer(portada)
   }
   return (
@@ -75,7 +88,9 @@ function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHec
         </Confirm>
       )}
       <button className="presentacion-tile" title={presentacion.sessionId ? 'Abrir su hilo' : 'Verla'} onClick={abrir}>
-        <span className="presentacion-marco">{portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="diapositivas" />}</span>
+        <span className="presentacion-marco">
+          {portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="diapositivas" />}
+        </span>
         <span className="pieza-titulo">{presentacion.titulo}</span>
         <span className="pieza-dato">{fecha(presentacion.t)}</span>
       </button>
