@@ -369,8 +369,7 @@ export function RevisionYoutube({
       if (file.size > 50 * 1024 * 1024 || !/\.(png|jpe?g)$/i.test(file.name))
         throw new Error('Elige una miniatura PNG o JPEG de hasta 50 MB.')
       const subida = await subir(file, file.name)
-      if (!subida.ok)
-        throw new Error(typeof subida.error === 'string' ? subida.error : 'No se pudo importar la miniatura.')
+      if (!subida.ok || subida.path === undefined) throw new Error(subida.error ?? 'No se pudo importar la miniatura.')
       const m = await api<MiniaturaYoutube>('/api/youtube/elegir-miniatura', {
         cardId: v.cardId,
         ruta: v.ruta,

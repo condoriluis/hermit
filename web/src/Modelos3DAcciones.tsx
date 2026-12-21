@@ -183,8 +183,8 @@ function Nuevo({ onCerrar }: { onCerrar(): void }) {
       let ruta: string | undefined = referencia?.path
       if (referencia?.archivo) {
         const subida = await subir(referencia.archivo, referencia.nombre || 'referencia.png')
-        if (!subida.ok) throw new Error('No se pudo subir la imagen.')
-        ruta = subida.path as string
+        if (!subida.ok || subida.path === undefined) throw new Error('No se pudo subir la imagen.')
+        ruta = subida.path
       }
       const meta = await api<{ id: string }>('/api/modelos3d/nuevo', { descripcion, referencia: ruta, ...eleccion() })
       location.hash = `/s/${meta.id}`

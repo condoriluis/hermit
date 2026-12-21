@@ -3,21 +3,26 @@
  * a mano 5 y 15 archivos de `web/src/` (Spec 3); aquí queda una sola vez, con las mismas URL de siempre.
  */
 
-/** Cómo contestó el servidor a una subida: `path` es dónde quedó el archivo (sin él, no hay nada que mandarle al agente). */
-export type ResultadoSubida = { ok: boolean; status: number; path?: unknown; error?: unknown }
+/**
+ * Cómo contestó el servidor a una subida: `path` es dónde quedó el archivo (sin él, no hay nada que mandarle al agente)
+ * y `error`, su texto. Cada uno viene solo si el servidor mandó texto.
+ */
+export type ResultadoSubida = { ok: boolean; status: number; path?: string; error?: string }
+
+const texto = (v: unknown) => (typeof v === 'string' ? v : undefined)
 
 /**
  * Sube `archivo` a `/api/upload` con el nombre `nombre` (`wav`: el servidor lo convierte a WAV, para la voz). No lanza
  * por una respuesta mala: devuelve lo que dijo el servidor y cada quien decide su texto de error. Una respuesta que no
- * es JSON cuenta como sin `path` ni `error`. Si el servidor no responde, `fetch` lanza como siempre.
+ * es JSON cuenta como sin `path` ni `error`. Un `ok` sin `path` es un fallo para quien llama. Si el servidor no responde, `fetch` lanza como siempre.
  */
 export async function subir(archivo: File, nombre: string, opciones: { wav?: boolean } = {}): Promise<ResultadoSubida> {
   const res = await fetch(`/api/upload?name=${encodeURIComponent(nombre)}${opciones.wav ? '&wav' : ''}`, {
     method: 'POST',
     body: archivo
   })
-  const { path, error } = await res.json().catch(() => ({}))
-  return { ok: res.ok, status: res.status, path, error }
+  const cuerpo = await res.json().catch(() => ({}))
+  return { ok: res.ok, status: res.status, path: texto(cuerpo?.path), error: texto(cuerpo?.error) }
 }
 
 /**
@@ -26,7 +31,7 @@ export async function subir(archivo: File, nombre: string, opciones: { wav?: boo
  */
 export async function subirRuta(archivo: File, nombre: string, opciones: { wav?: boolean } = {}): Promise<string> {
   const r = await subir(archivo, nombre, opciones)
-  if (!r.ok || typeof r.path !== 'string')
+  if (!r.ok || r.path === undefined)
     throw new Error(`No se pudo subir «${nombre}»: ${r.error ?? `el servidor respondió ${r.status}`}`)
   return r.path
 }
