@@ -12,9 +12,20 @@ import './Final.css'
 
 /** Lo que pide cada cambio de un clic. `conVoz`: vale también cuando la voz es una grabación del usuario (El Diff). */
 const CAMBIOS: { texto: string; pide: string; conVoz?: boolean }[] = [
-  { texto: 'Hazlo más corto', pide: 'Hazlo más corto: quita lo que sobra y deja lo esencial, sin perder el gancho ni el cierre.' },
-  { texto: 'Dale más ritmo', pide: 'Dale más ritmo: cortes más rápidos, menos pausas y más movimiento, con la música y los efectos a tono.', conVoz: true },
-  { texto: 'Cambia la música', pide: 'Cambia la música por otra distinta que le vaya al video, y ajusta los efectos de sonido a ella.', conVoz: true },
+  {
+    texto: 'Hazlo más corto',
+    pide: 'Hazlo más corto: quita lo que sobra y deja lo esencial, sin perder el gancho ni el cierre.'
+  },
+  {
+    texto: 'Dale más ritmo',
+    pide: 'Dale más ritmo: cortes más rápidos, menos pausas y más movimiento, con la música y los efectos a tono.',
+    conVoz: true
+  },
+  {
+    texto: 'Cambia la música',
+    pide: 'Cambia la música por otra distinta que le vaya al video, y ajusta los efectos de sonido a ella.',
+    conVoz: true
+  }
 ]
 /** No pisa la actual: el servidor pasa el hilo a una carpeta nueva y se lo dice al agente (`otraVersion` en etapas.ts). */
 const VERSION = 'Haz otra versión'
@@ -22,7 +33,17 @@ const VERSION = 'Haz otra versión'
 /** El nombre de un video en su botón: `video-vertical.mp4` es «vertical». */
 const etiqueta = (f: VideoFinal) => (f.ruta.split('/').pop() ?? f.ruta).replace(/\.mp4$/i, '').replace(/^video-/, '')
 
-export function Final({ session, card, carpeta, finales }: { session: SessionMeta; card: Card; carpeta: string; finales: VideoFinal[] }) {
+export function Final({
+  session,
+  card,
+  carpeta,
+  finales
+}: {
+  session: SessionMeta
+  card: Card
+  carpeta: string
+  finales: VideoFinal[]
+}) {
   const [pedido, setPedido] = useState('')
   const [error, setError] = useState('')
   const trabaja = session.running || !!session.background?.length || !!session.pendiente
@@ -45,8 +66,13 @@ export function Final({ session, card, carpeta, finales }: { session: SessionMet
     }
   }
   const mandar = (c: (typeof CAMBIOS)[number]) =>
-    pedir(c.texto, () => api(`/api/sessions/${session.id}/send`, { text: `${c.pide}${narrado ? ' La voz no se toca.' : ''} Cuando acabes, vuelve a renderizar el video final.` }))
-  const src = (f: VideoFinal) => `/api/sessions/${session.id}/archivo?ruta=${encodeURIComponent(f.ruta)}&t=${Math.round(f.t)}&descarga=${encodeURIComponent(f.nombre)}`
+    pedir(c.texto, () =>
+      api(`/api/sessions/${session.id}/send`, {
+        text: `${c.pide}${narrado ? ' La voz no se toca.' : ''} Cuando acabes, vuelve a renderizar el video final.`
+      })
+    )
+  const src = (f: VideoFinal) =>
+    `/api/sessions/${session.id}/archivo?ruta=${encodeURIComponent(f.ruta)}&t=${Math.round(f.t)}&descarga=${encodeURIComponent(f.nombre)}`
   const abrir = (ruta: string) => api('/api/open', { path: ruta }).catch((e) => setError(e.message))
   if (!finales.length) return null
 
@@ -55,14 +81,36 @@ export function Final({ session, card, carpeta, finales }: { session: SessionMet
       <div className="final-titulo">{finales.length > 1 ? 'Videos terminados' : 'Video terminado'}</div>
       <div className="final-fila">
         {finales.map((f, k) => (
-          <a key={f.ruta} className={`final-boton ${k ? '' : 'principal'}`} href={src(f)} download={f.nombre} title={`Bajarlo como «${f.nombre}»`}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <a
+            key={f.ruta}
+            className={`final-boton ${k ? '' : 'principal'}`}
+            href={src(f)}
+            download={f.nombre}
+            title={`Bajarlo como «${f.nombre}»`}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" />
             </svg>
             Descargar{finales.length > 1 ? ` ${etiqueta(f)}` : ''}
           </a>
         ))}
-        {finales.map((f) => <YoutubeBoton key={`youtube:${f.ruta}`} nombre={finales.length > 1 ? etiqueta(f) : undefined} disabled={trabaja} video={{ cardId: card.id, ruta: `${carpeta}/${f.ruta}`, titulo: session.title }} />)}
+        {finales.map((f) => (
+          <YoutubeBoton
+            key={`youtube:${f.ruta}`}
+            nombre={finales.length > 1 ? etiqueta(f) : undefined}
+            disabled={trabaja}
+            video={{ cardId: card.id, ruta: `${carpeta}/${f.ruta}`, titulo: session.title }}
+          />
+        ))}
         <button className="final-boton" title={carpeta} onClick={() => abrir(`${carpeta}/${finales[0].ruta}`)}>
           <CarpetaIcono />
           Ver en la carpeta
@@ -72,7 +120,12 @@ export function Final({ session, card, carpeta, finales }: { session: SessionMet
       <div className="final-cambios">
         <span className="muted small">¿Algún cambio?</span>
         {cambios.map((c) => (
-          <button key={c.texto} className={pedido === c.texto ? 'on' : ''} disabled={trabaja || !!pedido} onClick={() => mandar(c)}>
+          <button
+            key={c.texto}
+            className={pedido === c.texto ? 'on' : ''}
+            disabled={trabaja || !!pedido}
+            onClick={() => mandar(c)}
+          >
             {c.texto}
           </button>
         ))}
@@ -94,7 +147,16 @@ export function Final({ session, card, carpeta, finales }: { session: SessionMet
 }
 
 const CarpetaIcono = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
   </svg>
 )
