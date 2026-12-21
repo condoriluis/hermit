@@ -16,7 +16,6 @@ import { asegurarAgente, descartarRoto, programaClaude, rutaAgente } from './age
  * sesión se complete en su propio flujo, sin que una app lo maneje por el usuario.
  */
 
-
 /** Si sigue abierta la ventana de Claude Code donde se autoriza la cuenta. Solo hay una: mientras esté, no se abre otra. */
 let login = false
 /**
@@ -24,7 +23,11 @@ let login = false
  * de sesión.
  */
 export const conectando = () =>
-  login ? 'Se está conectando la cuenta de Claude. Termina de autorizarla primero.' : leyendo ? 'Se están leyendo los límites del plan de Claude. Es un momento.' : null
+  login
+    ? 'Se está conectando la cuenta de Claude. Termina de autorizarla primero.'
+    : leyendo
+      ? 'Se están leyendo los límites del plan de Claude. Es un momento.'
+      : null
 /** Por qué falló el último inicio de sesión. */
 let fallo = ''
 /**
@@ -37,7 +40,9 @@ let conectada: CuentaClaude | null = null
  * `claude auth status` sale con 1 cuando no hay sesión, pero escribe el JSON igual. Sin el programa de Claude Code (aún
  * no se bajó, `server/agentes.ts`), no hay sesión: mirarla no lo baja; conectarla, sí.
  */
-function estado(_app: string): Promise<{ loggedIn?: boolean; email?: string; subscriptionType?: string; apiKeySource?: string }> {
+function estado(
+  _app: string
+): Promise<{ loggedIn?: boolean; email?: string; subscriptionType?: string; apiKeySource?: string }> {
   return new Promise((ok) => {
     const exe = rutaAgente('claude')
     if (!exe) return ok({})
@@ -99,7 +104,11 @@ export function conectarClaude(app: string): Promise<CuentaClaude> {
     const ventana = asegurarAgente('claude').then((exe) => {
       const comando = [exe, 'auth', 'login', '--claudeai']
       return process.platform === 'win32'
-        ? new Promise<void>((ok, falla) => spawn('cmd', ['/c', 'start', 'Claude Code', '/wait', ...comando], { stdio: 'ignore' }).on('error', falla).on('exit', () => ok()))
+        ? new Promise<void>((ok, falla) =>
+            spawn('cmd', ['/c', 'start', 'Claude Code', '/wait', ...comando], { stdio: 'ignore' })
+              .on('error', falla)
+              .on('exit', () => ok())
+          )
         : enTerminal(comando)
     })
     // Sigue conectando hasta saberlo: Opciones deja de preguntar en cuanto deja de estarlo, y no vería el fallo.
@@ -119,7 +128,15 @@ function cerrar(app: string, error?: Error) {
 }
 
 /** Las terminales de Linux que se prueban, en orden, con lo que va antes del guion. */
-const TERMINALES = [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['konsole', '-e'], ['xfce4-terminal', '-x'], ['kitty'], ['alacritty', '-e'], ['xterm', '-e']]
+const TERMINALES = [
+  ['x-terminal-emulator', '-e'],
+  ['gnome-terminal', '--'],
+  ['konsole', '-e'],
+  ['xfce4-terminal', '-x'],
+  ['kitty'],
+  ['alacritty', '-e'],
+  ['xterm', '-e']
+]
 /** Lo más que se espera a que acabe: si la terminal no avisa, la cuenta deja de estar «conectando» al menos aquí. */
 const ESPERA = 15 * 60_000
 
@@ -136,7 +153,10 @@ const ESPERA = 15 * 60_000
 export function enVentana(titulo: string, comando: string[], env: Record<string, string> = {}): Promise<void> {
   if (process.platform === 'win32')
     return new Promise<void>((ok, falla) =>
-      spawn('cmd', ['/c', 'start', `Cuenta de ${titulo}`, '/wait', ...comando], { stdio: 'ignore', env: { ...entornoSinLlaves(), ...env } })
+      spawn('cmd', ['/c', 'start', `Cuenta de ${titulo}`, '/wait', ...comando], {
+        stdio: 'ignore',
+        env: { ...entornoSinLlaves(), ...env }
+      })
         .on('error', falla)
         .on('exit', () => ok())
     )
@@ -149,13 +169,25 @@ function enTerminal(comando: string[], env: Record<string, string> = {}): Promis
   const guion = join(carpeta, 'Claude Code.command')
   const q = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
   // La Terminal de Mac no hereda el entorno de Hermit: la configuración de Claude de la copia del repo va en el guion.
-  const variables = { ...(process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}), ...env }
-  const config = Object.entries(variables).map(([k, v]) => `export ${k}=${q(v)}\n`).join('')
-  writeFileSync(guion, `#!/bin/sh\ntrap 'touch ${q(fin)}' EXIT HUP INT TERM\n${config}${comando.map(q).join(' ')}\n`, { mode: 0o755 })
+  const variables = {
+    ...(process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}),
+    ...env
+  }
+  const config = Object.entries(variables)
+    .map(([k, v]) => `export ${k}=${q(v)}\n`)
+    .join('')
+  writeFileSync(guion, `#!/bin/sh\ntrap 'touch ${q(fin)}' EXIT HUP INT TERM\n${config}${comando.map(q).join(' ')}\n`, {
+    mode: 0o755
+  })
   const enElPath = (p: string) => (process.env.PATH ?? '').split(delimiter).some((d) => d && existsSync(join(d, p)))
   const terminal = process.platform === 'darwin' ? ['open', '-a', 'Terminal'] : TERMINALES.find(([t]) => enElPath(t))
   return new Promise<void>((ok, falla) => {
-    if (!terminal) return falla(new Error(`No encontré una terminal donde autorizar la cuenta. Corre «${comando.map((c) => c.split('/').pop()).join(' ')}» en la tuya.`))
+    if (!terminal)
+      return falla(
+        new Error(
+          `No encontré una terminal donde autorizar la cuenta. Corre «${comando.map((c) => c.split('/').pop()).join(' ')}» en la tuya.`
+        )
+      )
     const desde = Date.now()
     const reloj = setInterval(() => {
       if (!existsSync(fin) && Date.now() - desde < ESPERA) return
@@ -173,7 +205,12 @@ function enTerminal(comando: string[], env: Record<string, string> = {}): Promis
 }
 
 /** Las ventanas de los límites del plan, con su nombre en Opciones. Las de cada modelo llegan aparte, con el que da Claude. */
-const VENTANAS = { five_hour: 'Sesión de 5 horas', seven_day: 'Semana', seven_day_opus: 'Semana · Opus', seven_day_sonnet: 'Semana · Sonnet' } as const
+const VENTANAS = {
+  five_hour: 'Sesión de 5 horas',
+  seven_day: 'Semana',
+  seven_day_opus: 'Semana · Opus',
+  seven_day_sonnet: 'Semana · Sonnet'
+} as const
 type Ventana = { utilization: number | null; resets_at: string | null } | null | undefined
 
 /** La última lectura de los límites, con su hora: preguntar es abrir Claude Code, y Opciones lo pide cada vez que se abre. */
@@ -199,12 +236,18 @@ async function leerLimites(): Promise<LimitesClaude> {
   let reloj: ReturnType<typeof setTimeout> | undefined
   try {
     q = query({ prompt: new Inbox<SDKUserMessage>(), options: { ...programaClaude(), settingSources: [] } })
-    const tarde = new Promise<never>((_, mal) => (reloj = setTimeout(() => mal(new Error('Claude Code no contestó a tiempo.')), 20_000)))
-    const u = await Promise.race([q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }), tarde])
+    const tarde = new Promise<never>(
+      (_, mal) => (reloj = setTimeout(() => mal(new Error('Claude Code no contestó a tiempo.')), 20_000))
+    )
+    const u = await Promise.race([
+      q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
+      tarde
+    ])
     const r = u.rate_limits
     const ventanas: LimitesClaude['ventanas'] = []
     const poner = (nombre: string, v: Ventana) => {
-      if (typeof v?.utilization === 'number' && !ventanas.some((x) => x.nombre === nombre)) ventanas.push({ nombre, uso: v.utilization, reinicia: v.resets_at ?? undefined })
+      if (typeof v?.utilization === 'number' && !ventanas.some((x) => x.nombre === nombre))
+        ventanas.push({ nombre, uso: v.utilization, reinicia: v.resets_at ?? undefined })
     }
     for (const [clave, nombre] of Object.entries(VENTANAS)) poner(nombre, r?.[clave as keyof typeof VENTANAS])
     for (const m of r?.model_scoped ?? []) poner(`Semana · ${m.display_name}`, m)
