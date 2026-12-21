@@ -38,7 +38,16 @@ import { FUENTES_TEXTO, repartirCarrilesAudio, type EstadoPistaAudio, type Pista
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
 import { clamp, mmss } from '../../shared/formato'
-import { type Elemento, Monitor, type PiezaMotor, type PropsDeVideo, type Reloj, useMonitor } from './Monitor'
+import {
+  EDICION_VIVA,
+  type EdicionViva,
+  type Elemento,
+  Monitor,
+  type PiezaMotor,
+  type PropsDeVideo,
+  type Reloj,
+  useMonitor
+} from './Monitor'
 import { ponerReferencia, useReferencia } from './Referencia'
 import { Segmento } from './Segmento'
 import { toast } from './Toast'
@@ -305,6 +314,10 @@ export function Editor(props: PropsDeVideo) {
     props.onEditor?.(enEditorCapCut)
     return () => props.onEditor?.(false)
   }, [enEditorCapCut, props.onEditor])
+  // Las piezas del video (el sondeo de la vista en vivo, que monta y recorre otro video entero) solo las muestra la línea
+  // de tiempo del motor: en el editor de clips no se sacan.
+  const verPiezas = m.verPiezas
+  useEffect(() => verPiezas(rec.listo && !enEditorCapCut), [rec.listo, enEditorCapCut, verPiezas])
   // Las escenas que declaró la skill (`rec.escenas`, de `src/edicion.json`): mandan cuando el motor en vivo ya no las
   // arma, para que un video terminado siga marcando sus escenas. En el editor de clips manda la línea de los clips.
   const escenasMontaje = useMemo(
@@ -3723,7 +3736,8 @@ const ENTRADAS: { v: EntradaEdicion | ''; nombre: string }[] = [
 
 /**
  * La edición a mano del video (`public/edicion.json`): la lee una vez y la guarda con debounce en cada cambio
- * (POST …/edicion, que la valida y la escribe atómica). El motor en vivo la relee solo, sin recompilar.
+ * (POST …/edicion, que la valida y la escribe atómica). Cada cambio va antes al monitor (`EDICION_VIVA`), que se lo pasa a
+ * la vista en vivo sin esperar a que se guarde ni recargarla.
  */
 function useEdicion(sessionId: string) {
   const [ed, setEd] = useState<Edicion>()
@@ -3762,6 +3776,7 @@ function useEdicion(sessionId: string) {
       const nuevo = fn(actual.current)
       actual.current = nuevo
       setEd(nuevo)
+      dispatchEvent(new CustomEvent<EdicionViva>(EDICION_VIVA, { detail: { sessionId, edicion: nuevo } }))
       clearTimeout(guarda.current)
       guarda.current = setTimeout(() => {
         fetch(`/api/sessions/${sessionId}/edicion`, {
