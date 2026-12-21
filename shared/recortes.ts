@@ -62,15 +62,7 @@ export type SubtituloItem = {
   ref?: boolean
 }
 
-export type PlantillaSub =
-  | 'clasico'
-  | 'impacto'
-  | 'caja'
-  | 'minimal'
-  | 'karaoke'
-  | 'neon'
-  | 'tiktok'
-  | 'contorno'
+export type PlantillaSub = 'clasico' | 'impacto' | 'caja' | 'minimal' | 'karaoke' | 'neon' | 'tiktok' | 'contorno'
 export const PLANTILLAS_SUB: { id: PlantillaSub; nombre: string }[] = [
   { id: 'clasico', nombre: 'Clásico' },
   { id: 'impacto', nombre: 'Impacto' },
@@ -79,7 +71,7 @@ export const PLANTILLAS_SUB: { id: PlantillaSub; nombre: string }[] = [
   { id: 'karaoke', nombre: 'Hormozi' },
   { id: 'neon', nombre: 'Neón' },
   { id: 'tiktok', nombre: 'TikTok' },
-  { id: 'contorno', nombre: 'Cómic 3D' },
+  { id: 'contorno', nombre: 'Cómic 3D' }
 ]
 export const PLANTILLAS_SUB_SET = new Set<string>(PLANTILLAS_SUB.map((p) => p.id))
 export type EstiloSubtitulo = {
@@ -118,7 +110,7 @@ export const FUENTES_TEXTO = [
   { id: 'arimo', nombre: 'Arimo', familia: 'Arimo' },
   { id: 'bodoni', nombre: 'Bodoni Moda', familia: 'Bodoni Moda' },
   { id: 'caveat', nombre: 'Caveat', familia: 'Caveat' },
-  { id: 'archivo-var', nombre: 'Archivo', familia: 'Archivo' },
+  { id: 'archivo-var', nombre: 'Archivo', familia: 'Archivo' }
 ] as const
 export type FuenteTexto = (typeof FUENTES_TEXTO)[number]['id']
 const FUENTES_TEXTO_SET = new Set<string>(FUENTES_TEXTO.map((f) => f.id))
@@ -202,7 +194,10 @@ export type PistaAudio = {
   carril?: number
 }
 
-export type RecortesV1 = Record<string, Partial<{ desde: number; hasta: number; transicion: string; quita: unknown; cortes: unknown }>>
+export type RecortesV1 = Record<
+  string,
+  Partial<{ desde: number; hasta: number; transicion: string; quita: unknown; cortes: unknown }>
+>
 export type EstadoPista = { oculta?: boolean; silenciada?: boolean; bloqueada?: boolean }
 /** Estado de una fila de audio concreta (`voz` o su número): `mudos` son las piezas que la fila silenció al activarse. */
 export type EstadoPistaAudio = EstadoPista & { mudos?: string[] }
@@ -250,7 +245,14 @@ export type ClipRecorte = {
   fadeOut: number
 }
 
-export type EstadoRearme = { estado: 'corriendo' | 'listo' | 'error' | 'interrumpido'; inicio?: number; fin?: number; codigo?: number; progreso?: number; etapa?: string }
+export type EstadoRearme = {
+  estado: 'corriendo' | 'listo' | 'error' | 'interrumpido'
+  inicio?: number
+  fin?: number
+  codigo?: number
+  progreso?: number
+  etapa?: string
+}
 
 export const FILTROS_VISUALES: [FiltroVisual, string][] = [
   ['ninguno', 'Natural'],
@@ -260,7 +262,7 @@ export const FILTROS_VISUALES: [FiltroVisual, string][] = [
   ['cinematografico', 'Cine'],
   ['bn', 'B/N'],
   ['sepia', 'Sepia'],
-  ['vigneta', 'Viñeta'],
+  ['vigneta', 'Viñeta']
 ]
 export const FILTROS_SET = new Set<string>(FILTROS_VISUALES.map(([id]) => id))
 
@@ -273,7 +275,20 @@ export const COLOR_SUB_ACENTO_DEFECTO = '#ffe600'
 export const COLOR_CAJA_DEFECTO = '#2f80ed'
 export const COLOR_FONDO_PILL_DEFECTO = '#0b0e11'
 
-export const TRANSICIONES = new Set(['fade', 'fadeblack', 'fadewhite', 'dissolve', 'slideleft', 'slideright', 'slideup', 'slidedown', 'circleopen', 'circleclose', 'pixelize', 'radial'])
+export const TRANSICIONES = new Set([
+  'fade',
+  'fadeblack',
+  'fadewhite',
+  'dissolve',
+  'slideleft',
+  'slideright',
+  'slideup',
+  'slidedown',
+  'circleopen',
+  'circleclose',
+  'pixelize',
+  'radial'
+])
 
 export const TRANSICIONES_UI: [string, string][] = [
   ['', 'Corte'],
@@ -288,11 +303,22 @@ export const TRANSICIONES_UI: [string, string][] = [
   ['circleopen', 'Círculo abre'],
   ['circleclose', 'Círculo cierra'],
   ['pixelize', 'Pixelar'],
-  ['radial', 'Radial'],
+  ['radial', 'Radial']
 ]
 
 export function ajusteBase(): AjusteClip {
-  return { desde: 0, hasta: 0, transicion: '', quita: [], cortes: [], volumen: 1, silencio: false, audioSeparado: false, fadeIn: 0, fadeOut: 0 }
+  return {
+    desde: 0,
+    hasta: 0,
+    transicion: '',
+    quita: [],
+    cortes: [],
+    volumen: 1,
+    silencio: false,
+    audioSeparado: false,
+    fadeIn: 0,
+    fadeOut: 0
+  }
 }
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.NaN)
@@ -312,7 +338,7 @@ export function limpiarAjuste(v: unknown, duracion = Number.POSITIVE_INFINITY): 
   }
   if (Array.isArray(o.quita)) {
     r.quita = o.quita
-      .map((q) => (Array.isArray(q) ? [num(q[0]), num(q[1])] as Quita : null))
+      .map((q) => (Array.isArray(q) ? ([num(q[0]), num(q[1])] as Quita) : null))
       .filter((q): q is Quita => !!q && Number.isFinite(q[0]) && Number.isFinite(q[1]) && q[0] >= 0 && q[1] > q[0])
       .map(([a, b]) => [Math.max(0, a), Math.min(duracion, b)] as Quita)
       .filter(([a, b]) => b - a >= 0.05)
@@ -327,7 +353,10 @@ export function limpiarAjuste(v: unknown, duracion = Number.POSITIVE_INFINITY): 
         if (!Number.isFinite(t) || t <= 0 || t >= duracion) return null
         const tr = typeof k.transicion === 'string' && TRANSICIONES.has(k.transicion) ? k.transicion : undefined
         const td = num(k.transicionDur)
-        const trDur = Number.isFinite(td) && td >= 0.15 && Math.abs(td - DURACION_TRANSICION) >= 0.01 ? clamp(Math.round(td * 100) / 100, 0.15, 2) : undefined
+        const trDur =
+          Number.isFinite(td) && td >= 0.15 && Math.abs(td - DURACION_TRANSICION) >= 0.01
+            ? clamp(Math.round(td * 100) / 100, 0.15, 2)
+            : undefined
         return { t, ...(tr ? { transicion: tr } : {}), ...(trDur ? { transicionDur: trDur } : {}) }
       })
       .filter((x): x is CorteClip => !!x)
@@ -342,7 +371,8 @@ export function limpiarAjuste(v: unknown, duracion = Number.POSITIVE_INFINITY): 
   if (Number.isFinite(audioOffset) && Math.abs(audioOffset) >= 0.01) {
     r.audioOffset = Math.min(600, Math.max(-600, Math.round(audioOffset * 100) / 100))
   }
-  const fadeIn = num(o.fadeIn); const fadeOut = num(o.fadeOut)
+  const fadeIn = num(o.fadeIn)
+  const fadeOut = num(o.fadeOut)
   r.fadeIn = Number.isFinite(fadeIn) && fadeIn > 0 ? Math.min(10, Math.round(fadeIn * 100) / 100) : 0
   r.fadeOut = Number.isFinite(fadeOut) && fadeOut > 0 ? Math.min(10, Math.round(fadeOut * 100) / 100) : 0
   if (typeof o.fuente === 'string' && o.fuente.trim()) r.fuente = o.fuente.trim()
@@ -362,7 +392,12 @@ export function limpiarAjuste(v: unknown, duracion = Number.POSITIVE_INFINITY): 
     const cw = clamp(Number.isFinite(num(cp.w)) ? num(cp.w) : 1, 0.1, 1 - cx)
     const ch = clamp(Number.isFinite(num(cp.h)) ? num(cp.h) : 1, 0.1, 1 - cy)
     if (cx > 0.005 || cy > 0.005 || cw < 0.995 || ch < 0.995) {
-      r.crop = { x: Math.round(cx * 1000) / 1000, y: Math.round(cy * 1000) / 1000, w: Math.round(cw * 1000) / 1000, h: Math.round(ch * 1000) / 1000 }
+      r.crop = {
+        x: Math.round(cx * 1000) / 1000,
+        y: Math.round(cy * 1000) / 1000,
+        w: Math.round(cw * 1000) / 1000,
+        h: Math.round(ch * 1000) / 1000
+      }
     }
   }
   const col = normalizarColor(o.color)
@@ -400,19 +435,51 @@ export function limpiarAjuste(v: unknown, duracion = Number.POSITIVE_INFINITY): 
       .slice(0, 40)
     if (kfs.length) r.keyframes = kfs
   }
-  const vacio = r.desde === 0 && r.hasta === 0 && !r.transicion && !r.transicionDur && !r.quita.length && !r.cortes.length && !r.fuente && !r.velocidad && !r.reversa && r.congelarEn === undefined && !r.crop && !r.color && !r.keyframes?.length && r.volumen === 1 && !r.silencio && !r.audioSeparado && !r.audioOffset && !r.fadeIn && !r.fadeOut
+  const vacio =
+    r.desde === 0 &&
+    r.hasta === 0 &&
+    !r.transicion &&
+    !r.transicionDur &&
+    !r.quita.length &&
+    !r.cortes.length &&
+    !r.fuente &&
+    !r.velocidad &&
+    !r.reversa &&
+    r.congelarEn === undefined &&
+    !r.crop &&
+    !r.color &&
+    !r.keyframes?.length &&
+    r.volumen === 1 &&
+    !r.silencio &&
+    !r.audioSeparado &&
+    !r.audioOffset &&
+    !r.fadeIn &&
+    !r.fadeOut
   return vacio ? null : r
 }
 
-export function normalizarRecortes(crudo: unknown, nombres: Set<string>, duraciones: Record<string, number> = {}): Record<string, AjusteClip> {
-  const src = (crudo && typeof crudo === 'object' && !Array.isArray(crudo) && (crudo as any).version === 2 && (crudo as any).clips && typeof (crudo as any).clips === 'object')
-    ? (crudo as any).clips
-    : crudo
+export function normalizarRecortes(
+  crudo: unknown,
+  nombres: Set<string>,
+  duraciones: Record<string, number> = {}
+): Record<string, AjusteClip> {
+  const src =
+    crudo &&
+    typeof crudo === 'object' &&
+    !Array.isArray(crudo) &&
+    (crudo as any).version === 2 &&
+    (crudo as any).clips &&
+    typeof (crudo as any).clips === 'object'
+      ? (crudo as any).clips
+      : crudo
   const out: Record<string, AjusteClip> = {}
   if (!src || typeof src !== 'object' || Array.isArray(src)) return out
   for (const [k, v] of Object.entries(src as Record<string, unknown>)) {
-    const fuente = v && typeof v === 'object' && !Array.isArray(v) && typeof (v as any).fuente === 'string' ? (v as any).fuente.trim() : undefined
-    const real = nombres.has(k) ? k : (fuente && nombres.has(fuente) ? fuente : null)
+    const fuente =
+      v && typeof v === 'object' && !Array.isArray(v) && typeof (v as any).fuente === 'string'
+        ? (v as any).fuente.trim()
+        : undefined
+    const real = nombres.has(k) ? k : fuente && nombres.has(fuente) ? fuente : null
     if (!real) continue
     const limpio = limpiarAjuste(v, duraciones[real] ?? Number.POSITIVE_INFINITY)
     if (limpio) {
@@ -439,7 +506,8 @@ export function limpiarAudio(v: unknown): PistaAudio | null {
   const fadeIn = Math.min(10, Math.max(0, num(o.fadeIn) || 0))
   const fadeOut = Math.min(10, Math.max(0, num(o.fadeOut) || 0))
   const duckRaw = num(o.ducking)
-  const ducking = Number.isFinite(duckRaw) && duckRaw > 0 ? Math.min(0.95, Math.max(0, Math.round(duckRaw * 100) / 100)) : 0
+  const ducking =
+    Number.isFinite(duckRaw) && duckRaw > 0 ? Math.min(0.95, Math.max(0, Math.round(duckRaw * 100) / 100)) : 0
   const carrilN = num(o.carril)
   const carril = Number.isInteger(carrilN) && carrilN >= 0 && carrilN <= 99 ? carrilN : undefined
   return {
@@ -460,13 +528,24 @@ export function limpiarAudio(v: unknown): PistaAudio | null {
 }
 
 export function normalizarAudios(crudo: unknown): PistaAudio[] {
-  const arr: unknown[] = Array.isArray(crudo) ? crudo : (crudo && typeof crudo === 'object' && Array.isArray((crudo as any).audios) ? (crudo as any).audios : [])
-  return arr.map(limpiarAudio).filter((x): x is PistaAudio => !!x).slice(0, 40)
+  const arr: unknown[] = Array.isArray(crudo)
+    ? crudo
+    : crudo && typeof crudo === 'object' && Array.isArray((crudo as any).audios)
+      ? (crudo as any).audios
+      : []
+  return arr
+    .map(limpiarAudio)
+    .filter((x): x is PistaAudio => !!x)
+    .slice(0, 40)
 }
 
 /** Normaliza el orden explícito de clips v2 descartando duplicados o nombres desconocidos. */
 export function normalizarOrden(crudo: unknown, nombres?: Set<string>): string[] {
-  const arr: unknown[] = Array.isArray(crudo) ? crudo : (crudo && typeof crudo === 'object' && Array.isArray((crudo as any).orden) ? (crudo as any).orden : [])
+  const arr: unknown[] = Array.isArray(crudo)
+    ? crudo
+    : crudo && typeof crudo === 'object' && Array.isArray((crudo as any).orden)
+      ? (crudo as any).orden
+      : []
   const vistos = new Set<string>()
   const out: string[] = []
   for (const item of arr) {
@@ -501,22 +580,29 @@ export function normalizarColor(crudo: unknown): AjusteColor | undefined {
     out.intensidad = Number.isFinite(inten) ? clamp(Math.round(inten * 100) / 100, 0, 1) : 0.7
   } else {
     const inten = num(o.intensidad)
-    if (Number.isFinite(inten) && inten >= 0 && inten < 0.995 && out.filtro) out.intensidad = clamp(Math.round(inten * 100) / 100, 0, 1)
+    if (Number.isFinite(inten) && inten >= 0 && inten < 0.995 && out.filtro)
+      out.intensidad = clamp(Math.round(inten * 100) / 100, 0, 1)
   }
   return Object.keys(out).length ? out : undefined
 }
 
 export function normalizarExport(crudo: unknown): ExportPreset | undefined {
-  const src = crudo && typeof crudo === 'object' && !Array.isArray(crudo) && 'exportar' in (crudo as any) ? (crudo as any).exportar : crudo
+  const src =
+    crudo && typeof crudo === 'object' && !Array.isArray(crudo) && 'exportar' in (crudo as any)
+      ? (crudo as any).exportar
+      : crudo
   if (!src || typeof src !== 'object' || Array.isArray(src)) return undefined
   const o = src as Record<string, unknown>
   const out: ExportPreset = {}
-  if (o.resolucion === '720p' || o.resolucion === '1080p' || o.resolucion === '1440p' || o.resolucion === '4k') out.resolucion = o.resolucion
+  if (o.resolucion === '720p' || o.resolucion === '1080p' || o.resolucion === '1440p' || o.resolucion === '4k')
+    out.resolucion = o.resolucion
   const fps = num(o.fps)
   if (fps === 24 || fps === 30 || fps === 60) out.fps = fps
-  if (o.bitrate === 'auto' || o.bitrate === 'alta' || o.bitrate === 'media' || o.bitrate === 'ligera') out.bitrate = o.bitrate
+  if (o.bitrate === 'auto' || o.bitrate === 'alta' || o.bitrate === 'media' || o.bitrate === 'ligera')
+    out.bitrate = o.bitrate
   if (o.codec === 'h264' || o.codec === 'hevc') out.codec = o.codec
-  if (o.audioBitrate === '128k' || o.audioBitrate === '192k' || o.audioBitrate === '256k' || o.audioBitrate === '320k') out.audioBitrate = o.audioBitrate
+  if (o.audioBitrate === '128k' || o.audioBitrate === '192k' || o.audioBitrate === '256k' || o.audioBitrate === '320k')
+    out.audioBitrate = o.audioBitrate
   return Object.keys(out).length ? out : undefined
 }
 
@@ -544,14 +630,18 @@ export function normalizarAudioPistas(v: unknown): Record<string, EstadoPistaAud
 
 /** Reparte los clips de audio en filas como en CapCut: el sonido de los clips comparte la fila `voz`; los
  *  añadidos con `carril` fijo se agrupan por él y los sueltos caen en la primera fila donde no pisan a otro. */
-export function repartirCarrilesAudio<T extends { id: string; origenClip?: string; carril?: number; desde: number; hasta: number }>(
-  audios: T[]
-): { key: number | 'voz'; items: T[] }[] {
+export function repartirCarrilesAudio<
+  T extends { id: string; origenClip?: string; carril?: number; desde: number; hasta: number }
+>(audios: T[]): { key: number | 'voz'; items: T[] }[] {
   const esVoz = (a: T) => !!a.origenClip && a.carril == null
   const voz = audios.filter(esVoz)
   const resto = audios.filter((a) => !esVoz(a))
   const Vs = [...new Set(resto.filter((a) => a.carril != null).map((a) => a.carril!))].sort((x, y) => x - y)
-  const grupos: { key: number; items: T[]; ocup: [number, number][] }[] = Vs.map((v) => ({ key: v, items: [], ocup: [] }))
+  const grupos: { key: number; items: T[]; ocup: [number, number][] }[] = Vs.map((v) => ({
+    key: v,
+    items: [],
+    ocup: []
+  }))
   for (const a of resto) {
     if (a.carril == null) continue
     const g = grupos[Vs.indexOf(a.carril)]
@@ -583,7 +673,11 @@ export function repartirCarrilesAudio<T extends { id: string; origenClip?: strin
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 
 export function normalizarTextos(crudo: unknown): OverlayTexto[] {
-  const arr: unknown[] = Array.isArray(crudo) ? crudo : (crudo && typeof crudo === 'object' && Array.isArray((crudo as any).textos) ? (crudo as any).textos : [])
+  const arr: unknown[] = Array.isArray(crudo)
+    ? crudo
+    : crudo && typeof crudo === 'object' && Array.isArray((crudo as any).textos)
+      ? (crudo as any).textos
+      : []
   const out: OverlayTexto[] = []
   for (const v of arr) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) continue
@@ -594,8 +688,14 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
     const hastaRaw = Number.isFinite(num(o.hasta)) ? num(o.hasta) : desde + 2
     const hasta = Math.max(desde + 0.2, hastaRaw)
     const id = typeof o.id === 'string' && o.id ? o.id : `txt-${Math.random().toString(36).slice(2, 8)}`
-    const plantilla = o.plantilla === 'titulo' || o.plantilla === 'etiqueta' || o.plantilla === 'pill' || o.plantilla === 'minimal' ? o.plantilla : 'titulo'
-    const animacion = o.animacion === 'fade' || o.animacion === 'pop' || o.animacion === 'slide' || o.animacion === 'ninguna' ? o.animacion : 'pop'
+    const plantilla =
+      o.plantilla === 'titulo' || o.plantilla === 'etiqueta' || o.plantilla === 'pill' || o.plantilla === 'minimal'
+        ? o.plantilla
+        : 'titulo'
+    const animacion =
+      o.animacion === 'fade' || o.animacion === 'pop' || o.animacion === 'slide' || o.animacion === 'ninguna'
+        ? o.animacion
+        : 'pop'
     const x = Number.isFinite(num(o.x)) ? clamp(Math.round(num(o.x) * 1000) / 1000, 0.05, 0.95) : 0.5
     const y = Number.isFinite(num(o.y)) ? clamp(Math.round(num(o.y) * 1000) / 1000, 0.08, 0.92) : 0.22
     const escala = Number.isFinite(num(o.escala)) ? clamp(Math.round(num(o.escala) * 100) / 100, 0.5, 2.5) : 1
@@ -603,15 +703,35 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
     const fondo = typeof o.fondo === 'string' && HEX_COLOR.test(o.fondo) ? o.fondo : undefined
     const filaRaw = num(o.fila)
     const fila = Number.isFinite(filaRaw) ? clamp(Math.round(filaRaw), 0, 23) : undefined
-    const fuente = typeof o.fuente === 'string' && FUENTES_TEXTO_SET.has(o.fuente) ? (o.fuente as FuenteTexto) : undefined
-    out.push({ id, texto, desde: Math.round(desde * 100) / 100, hasta: Math.round(hasta * 100) / 100, plantilla, animacion, x, y, escala, color, ...(fondo ? { fondo } : {}), ...(fila !== undefined ? { fila } : {}), ...(fuente ? { fuente } : {}), ...(o.ref === true ? { ref: true } : {}) })
+    const fuente =
+      typeof o.fuente === 'string' && FUENTES_TEXTO_SET.has(o.fuente) ? (o.fuente as FuenteTexto) : undefined
+    out.push({
+      id,
+      texto,
+      desde: Math.round(desde * 100) / 100,
+      hasta: Math.round(hasta * 100) / 100,
+      plantilla,
+      animacion,
+      x,
+      y,
+      escala,
+      color,
+      ...(fondo ? { fondo } : {}),
+      ...(fila !== undefined ? { fila } : {}),
+      ...(fuente ? { fuente } : {}),
+      ...(o.ref === true ? { ref: true } : {})
+    })
     if (out.length >= 40) break
   }
   return out
 }
 
 export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
-  const arr: unknown[] = Array.isArray(crudo) ? crudo : (crudo && typeof crudo === 'object' && Array.isArray((crudo as any).subtitulos) ? (crudo as any).subtitulos : [])
+  const arr: unknown[] = Array.isArray(crudo)
+    ? crudo
+    : crudo && typeof crudo === 'object' && Array.isArray((crudo as any).subtitulos)
+      ? (crudo as any).subtitulos
+      : []
   const out: SubtituloItem[] = []
   for (const v of arr) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) continue
@@ -629,9 +749,11 @@ export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
           if (!w || typeof w !== 'object') return null
           const kw = w as Record<string, unknown>
           const t = typeof kw.t === 'string' ? kw.t.trim() : ''
-          const s = num(kw.s); const e = num(kw.e)
+          const s = num(kw.s)
+          const e = num(kw.e)
           if (!t || !Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null
-          const icono = typeof kw.icono === 'string' && kw.icono ? kw.icono.slice(0, 200) : kw.icono === null ? null : undefined
+          const icono =
+            typeof kw.icono === 'string' && kw.icono ? kw.icono.slice(0, 200) : kw.icono === null ? null : undefined
           return {
             t,
             s: Math.round(s * 100) / 100,
@@ -662,11 +784,15 @@ export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
 }
 
 export function normalizarEstiloSubtitulo(crudo: unknown): EstiloSubtitulo | undefined {
-  const v = crudo && typeof crudo === 'object' && !Array.isArray(crudo) && 'subEstilo' in (crudo as any) ? (crudo as any).subEstilo : crudo
+  const v =
+    crudo && typeof crudo === 'object' && !Array.isArray(crudo) && 'subEstilo' in (crudo as any)
+      ? (crudo as any).subEstilo
+      : crudo
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
   const o = v as Record<string, unknown>
   const out: EstiloSubtitulo = {}
-  if (typeof o.plantilla === 'string' && PLANTILLAS_SUB_SET.has(o.plantilla)) out.plantilla = o.plantilla as PlantillaSub
+  if (typeof o.plantilla === 'string' && PLANTILLAS_SUB_SET.has(o.plantilla))
+    out.plantilla = o.plantilla as PlantillaSub
   const tam = num(o.tamano)
   if (Number.isFinite(tam)) out.tamano = clamp(Math.round(tam), 32, 120)
   if (typeof o.color === 'string' && HEX_COLOR.test(o.color)) out.color = o.color
@@ -678,7 +804,8 @@ export function normalizarEstiloSubtitulo(crudo: unknown): EstiloSubtitulo | und
   const colores = o.colores
   if (colores && typeof colores === 'object' && !Array.isArray(colores)) {
     const c = colores as Record<string, unknown>
-    const estado = (k: 'activa' | 'resto' | 'inactiva') => (typeof c[k] === 'string' && HEX_COLOR.test(c[k]) ? { [k]: c[k] } : {})
+    const estado = (k: 'activa' | 'resto' | 'inactiva') =>
+      typeof c[k] === 'string' && HEX_COLOR.test(c[k]) ? { [k]: c[k] } : {}
     const cols = { ...estado('activa'), ...estado('resto'), ...estado('inactiva') }
     if (Object.keys(cols).length) out.colores = cols as NonNullable<EstiloSubtitulo['colores']>
   }
@@ -705,7 +832,10 @@ export function repartirPalabras(texto: string, inicio: number, fin: number): Pa
   const parts = texto.trim().split(/\s+/).filter(Boolean)
   if (!parts.length) return []
   const dur = Math.max(0.1, fin - inicio)
-  const totalChars = Math.max(1, parts.reduce((acc, p) => acc + p.length, 0))
+  const totalChars = Math.max(
+    1,
+    parts.reduce((acc, p) => acc + p.length, 0)
+  )
   let t = inicio
   return parts.map((p, idx) => {
     const share = idx === parts.length - 1 ? fin - t : (dur * p.length) / totalChars
@@ -727,17 +857,22 @@ export function segmentarSubtitulos(
   const out: SubtituloItem[] = []
   const maxW = Math.max(1, Math.min(8, Math.round(maxPalabras)))
   for (const s of segs) {
-    if (!s || typeof s.text !== 'string' || !Number.isFinite(s.start) || !Number.isFinite(s.end) || s.end <= s.start) continue
+    if (!s || typeof s.text !== 'string' || !Number.isFinite(s.start) || !Number.isFinite(s.end) || s.end <= s.start)
+      continue
     const palabras = s.text.trim().split(/\s+/).filter(Boolean)
     if (!palabras.length) continue
     const grupos: string[][] = []
     for (let i = 0; i < palabras.length; i += maxW) grupos.push(palabras.slice(i, i + maxW))
-    const totalChars = Math.max(1, grupos.reduce((acc, g) => acc + g.join(' ').length, 0))
+    const totalChars = Math.max(
+      1,
+      grupos.reduce((acc, g) => acc + g.join(' ').length, 0)
+    )
     let t = Math.max(0, s.start)
     const span = Math.max(0.1, s.end - t)
     grupos.forEach((g, idx) => {
       const txt = g.join(' ')
-      const share = idx === grupos.length - 1 ? Math.max(0.1, s.end - t) : Math.max(0.1, (span * txt.length) / totalChars)
+      const share =
+        idx === grupos.length - 1 ? Math.max(0.1, s.end - t) : Math.max(0.1, (span * txt.length) / totalChars)
       const ini = Math.round(t * 100) / 100
       const fin = Math.round(Math.max(ini + 0.1, t + share) * 100) / 100
       t = fin
@@ -757,17 +892,27 @@ export function trocearSubtitulos(subs: SubtituloItem[], maxPalabras = 3): Subti
 }
 
 export function parseSrt(srt: string): SubtituloItem[] {
-  const bloques = srt.replace(/\r\n?/g, '\n').trim().split(/\n{2,}/)
+  const bloques = srt
+    .replace(/\r\n?/g, '\n')
+    .trim()
+    .split(/\n{2,}/)
   const out: SubtituloItem[] = []
   for (const blk of bloques) {
-    const lines = blk.split('\n').map((l) => l.trim()).filter(Boolean)
+    const lines = blk
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
     if (lines.length < 2) continue
     const ti = lines.findIndex((l) => l.includes('-->'))
     if (ti < 0) continue
     const [rawA, rawB] = lines[ti].split('-->')
     const inicio = leeSrtTiempo(rawA ?? '')
     const fin = leeSrtTiempo(rawB ?? '')
-    const texto = lines.slice(ti + 1).join(' ').replace(/<[^>]+>/g, '').trim()
+    const texto = lines
+      .slice(ti + 1)
+      .join(' ')
+      .replace(/<[^>]+>/g, '')
+      .trim()
     if (!Number.isFinite(inicio) || !Number.isFinite(fin) || fin <= inicio || !texto) continue
     const iR = Math.round(inicio * 100) / 100
     const fR = Math.round(fin * 100) / 100
@@ -1024,37 +1169,41 @@ export function calcularPosiciones(
       if (congelarEn !== undefined) {
         const hastaFreeze = (a.hasta ?? 0) > 0 ? (a.hasta as number) : 2
         const d = clamp(hastaFreeze - (a.desde || 0), MIN_PEDAZO, 30)
-        return [{
-          c,
-          idx,
-          segs: [[0, d] as Quita],
-          d,
-          vel: 1,
-          reversa: false,
-          congelarEn,
-          transicion: a.transicion ?? '',
-          transicionDur: a.transicionDur ?? DURACION_TRANSICION,
-          id: c.nombre,
-          primero: true,
-          ultimo: true
-        }]
+        return [
+          {
+            c,
+            idx,
+            segs: [[0, d] as Quita],
+            d,
+            vel: 1,
+            reversa: false,
+            congelarEn,
+            transicion: a.transicion ?? '',
+            transicionDur: a.transicionDur ?? DURACION_TRANSICION,
+            id: c.nombre,
+            primero: true,
+            ultimo: true
+          }
+        ]
       }
       const bs = bloquesDe(c, a)
-      return bs.map((b, k): BloquePosicion => ({
-        c,
-        idx,
-        segs: b.segs,
-        d: b.segs.reduce((t, [s, e]) => t + (e - s) / vel, 0),
-        vel,
-        reversa,
-        transicion: b.transicion,
-        transicionDur: b.transicionDur ?? DURACION_TRANSICION,
-        id: bs.length === 1 ? c.nombre : `${c.nombre}#${k}`,
-        primero: k === 0,
-        ultimo: k === bs.length - 1,
-        corteA: b.corteA,
-        corteD: b.corteD
-      }))
+      return bs.map(
+        (b, k): BloquePosicion => ({
+          c,
+          idx,
+          segs: b.segs,
+          d: b.segs.reduce((t, [s, e]) => t + (e - s) / vel, 0),
+          vel,
+          reversa,
+          transicion: b.transicion,
+          transicionDur: b.transicionDur ?? DURACION_TRANSICION,
+          id: bs.length === 1 ? c.nombre : `${c.nombre}#${k}`,
+          primero: k === 0,
+          ultimo: k === bs.length - 1,
+          corteA: b.corteA,
+          corteD: b.corteD
+        })
+      )
     })
     .filter((e) => e.d >= MIN_PEDAZO)
   const trans = eff.map((e, i) => {
@@ -1088,7 +1237,7 @@ export function interpolarTransform(
     brillo: colorBase?.brillo ?? 0,
     contraste: colorBase?.contraste ?? 1,
     saturacion: colorBase?.saturacion ?? 1,
-    intensidad: colorBase?.intensidad ?? (colorBase?.filtro && colorBase.filtro !== 'ninguno' ? 0.7 : 0),
+    intensidad: colorBase?.intensidad ?? (colorBase?.filtro && colorBase.filtro !== 'ninguno' ? 0.7 : 0)
   }
   if (!keyframes?.length) return base
   const sorted = [...keyframes].sort((a, b) => a.t - b.t)
@@ -1101,7 +1250,7 @@ export function interpolarTransform(
     brillo: k.brillo ?? base.brillo,
     contraste: k.contraste ?? base.contraste,
     saturacion: k.saturacion ?? base.saturacion,
-    intensidad: k.intensidad ?? base.intensidad,
+    intensidad: k.intensidad ?? base.intensidad
   })
   const k0 = sorted[0]
   if (t <= k0.t) return at(k0)
@@ -1127,6 +1276,6 @@ export function interpolarTransform(
     brillo: mix(a.brillo, b.brillo, base.brillo),
     contraste: mix(a.contraste, b.contraste, base.contraste),
     saturacion: mix(a.saturacion, b.saturacion, base.saturacion),
-    intensidad: mix(a.intensidad, b.intensidad, base.intensidad),
+    intensidad: mix(a.intensidad, b.intensidad, base.intensidad)
   }
 }
