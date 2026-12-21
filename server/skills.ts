@@ -1,4 +1,16 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, symlinkSync, unlinkSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  statSync,
+  symlinkSync,
+  unlinkSync
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +29,8 @@ import { cambiosDe, nombreCopia, respaldar, restaurar } from './originales.ts'
  */
 /** Donde la app que se vende enlaza sus skills (`enlazarSkills`, `enlazarSkillsCodex`): la carpeta de Claude del usuario. */
 const CASA = join(homedir(), '.claude', 'skills')
-export const SKILLS = process.env.HERMIT_SKILLS || (VENTA ? CASA : resolve(dirname(fileURLToPath(import.meta.url)), '..', 'skills'))
+export const SKILLS =
+  process.env.HERMIT_SKILLS || (VENTA ? CASA : resolve(dirname(fileURLToPath(import.meta.url)), '..', 'skills'))
 
 /**
  * La configuración de Claude de la copia del repo, en su `data/claude` (`CLAUDE_CONFIG_DIR`), con sus `skills` enlazadas
@@ -33,7 +46,9 @@ export function configClaudeDev(app: string): string {
     if (!existsSync(enlace) && lstatSync(enlace, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(enlace)
     if (!existsSync(enlace)) symlinkSync(join(app, 'skills'), enlace, 'junction')
   } catch (error) {
-    console.error(`No se pudieron enlazar las skills del repo en ${enlace}: ${error instanceof Error ? error.message : error}`)
+    console.error(
+      `No se pudieron enlazar las skills del repo en ${enlace}: ${error instanceof Error ? error.message : error}`
+    )
   }
   return dir
 }
@@ -51,10 +66,14 @@ export function enlazarSkills(app: string) {
     try {
       try {
         if (lstatSync(destino).isSymbolicLink()) unlinkSync(destino)
-      } catch { /* No había nada. */ }
+      } catch {
+        /* No había nada. */
+      }
       symlinkSync(join(app, 'skills', nombre), destino, 'junction')
     } catch (error) {
-      console.error(`No se pudo enlazar la skill ${nombre} en ${CASA}: ${error instanceof Error ? error.message : error}`)
+      console.error(
+        `No se pudo enlazar la skill ${nombre} en ${CASA}: ${error instanceof Error ? error.message : error}`
+      )
     }
   }
 }
@@ -79,7 +98,9 @@ export function enlazarSkillsCodex(app: string, bases = basesCodex()) {
         let enlace = false
         try {
           enlace = lstatSync(destino).isSymbolicLink()
-        } catch { /* No había nada. */ }
+        } catch {
+          /* No había nada. */
+        }
         if (enlace && existsSync(destino) && realpathSync(destino) === origen) continue
         if (enlace) unlinkSync(destino)
         else if (existsSync(destino)) {
@@ -88,7 +109,9 @@ export function enlazarSkillsCodex(app: string, bases = basesCodex()) {
         }
         symlinkSync(origen, destino, 'junction')
       } catch (error) {
-        console.error(`No se pudo enlazar la skill ${nombre} en ${carpeta}: ${error instanceof Error ? error.message : error}`)
+        console.error(
+          `No se pudo enlazar la skill ${nombre} en ${carpeta}: ${error instanceof Error ? error.message : error}`
+        )
       }
     }
   }
@@ -101,7 +124,12 @@ const basesCodex = () => [process.env.CODEX_HOME || join(homedir(), '.codex'), j
  * Al borrar un estilo tuyo, su skill sale de `<app>/skills` a una copia en `data/skills-tuyas`, por si te arrepientes, y
  * se quitan los enlaces de Claude y Codex que se quedaron sin ella. Una que trae Hermit no se toca. Devuelve la copia.
  */
-export function guardarSkillTuya(app: string, skill: string, datos: string, enlaces = VENTA ? [CASA, ...basesCodex().map((b) => join(b, 'skills'))] : []) {
+export function guardarSkillTuya(
+  app: string,
+  skill: string,
+  datos: string,
+  enlaces = VENTA ? [CASA, ...basesCodex().map((b) => join(b, 'skills'))] : []
+) {
   const dir = join(app, 'skills', skill)
   if (!existsSync(dir) || (ORIGINALES && existsSync(join(ORIGINALES, skill)))) return undefined
   const copia = join(datos, 'skills-tuyas', nombreCopia(`estilo borrado ${skill}`))
@@ -110,13 +138,17 @@ export function guardarSkillTuya(app: string, skill: string, datos: string, enla
     renameSync(dir, join(copia, skill))
   } catch (error) {
     rmdirSync(copia)
-    throw new Error(`No se pudo quitar su skill: algo tiene abierto un archivo de ${dir}. Ciérralo y vuelve a intentarlo. (${error instanceof Error ? error.message : error})`)
+    throw new Error(
+      `No se pudo quitar su skill: algo tiene abierto un archivo de ${dir}. Ciérralo y vuelve a intentarlo. (${error instanceof Error ? error.message : error})`
+    )
   }
   for (const carpeta of enlaces) {
     const enlace = join(carpeta, skill)
     try {
       if (lstatSync(enlace).isSymbolicLink() && !existsSync(enlace)) unlinkSync(enlace)
-    } catch { /* No había enlace. */ }
+    } catch {
+      /* No había enlace. */
+    }
   }
   return copia
 }
@@ -149,8 +181,12 @@ function skillsDeCard(card: Card, todas: Card[]): string[] {
   let texto = ''
   try {
     texto = readFileSync(join(ORIGINALES, card.skill, 'SKILL.md'), 'utf8')
-  } catch { /* Sin SKILL.md no nombra ninguna. */ }
-  const bases = readdirSync(ORIGINALES, { withFileTypes: true }).filter((d) => d.isDirectory() && !deCards.has(d.name) && texto.includes(d.name))
+  } catch {
+    /* Sin SKILL.md no nombra ninguna. */
+  }
+  const bases = readdirSync(ORIGINALES, { withFileTypes: true }).filter(
+    (d) => d.isDirectory() && !deCards.has(d.name) && texto.includes(d.name)
+  )
   return [card.skill, ...bases.map((d) => d.name)]
 }
 
@@ -158,13 +194,20 @@ function skillsDeCard(card: Card, todas: Card[]): string[] {
 export async function cambiosDeCard(card: Card, todas: Card[], datos: string): Promise<CambiosCard | null> {
   if (!ORIGINALES) return null
   const skills = skillsDeCard(card, todas)
-  const cambios = (await Promise.all(skills.map((s) => {
-    const dir = carpetaSkill(s)
-    return dir ? cambiosDe(join(ORIGINALES, s), dir, s) : []
-  }))).flat()
+  const cambios = (
+    await Promise.all(
+      skills.map((s) => {
+        const dir = carpetaSkill(s)
+        return dir ? cambiosDe(join(ORIGINALES, s), dir, s) : []
+      })
+    )
+  ).flat()
   const tuyas = join(datos, 'skills-tuyas')
   const copia = existsSync(tuyas)
-    ? readdirSync(tuyas).sort().reverse().find((c) => skills.some((s) => existsSync(join(tuyas, c, s))))
+    ? readdirSync(tuyas)
+        .sort()
+        .reverse()
+        .find((c) => skills.some((s) => existsSync(join(tuyas, c, s))))
     : undefined
   return { cambios, ...(copia ? { copia: join(tuyas, copia) } : {}) }
 }
@@ -173,12 +216,23 @@ export async function cambiosDeCard(card: Card, todas: Card[], datos: string): P
  * Vuelve a la original las skills de una card, o solo `uno` de sus archivos. Lo que se pisa se copia antes a
  * `data/skills-tuyas`, por si te arrepientes.
  */
-export async function volverAOriginal(card: Card, todas: Card[], datos: string, uno?: { skill: string; archivo: string }) {
-  const cambios = ((await cambiosDeCard(card, todas, datos))?.cambios ?? []).filter((c) => !uno || (c.skill === uno.skill && c.archivo === uno.archivo))
+export async function volverAOriginal(
+  card: Card,
+  todas: Card[],
+  datos: string,
+  uno?: { skill: string; archivo: string }
+) {
+  const cambios = ((await cambiosDeCard(card, todas, datos))?.cambios ?? []).filter(
+    (c) => !uno || (c.skill === uno.skill && c.archivo === uno.archivo)
+  )
   if (!ORIGINALES || !cambios.length) return
   respaldar(cambios, (s) => carpetaSkill(s)!, join(datos, 'skills-tuyas', nombreCopia('antes de volver a la original')))
   for (const s of new Set(cambios.map((c) => c.skill))) {
-    restaurar(join(ORIGINALES, s), carpetaSkill(s)!, cambios.filter((c) => c.skill === s).map((c) => c.archivo))
+    restaurar(
+      join(ORIGINALES, s),
+      carpetaSkill(s)!,
+      cambios.filter((c) => c.skill === s).map((c) => c.archivo)
+    )
   }
 }
 
@@ -206,7 +260,11 @@ export function seriesDe(skill: string, estilo: boolean): Serie[] {
  */
 export function marcasDe(cwd: string): Marcas {
   const dir = join(cwd, 'marcas')
-  const otras = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)) : []
+  const otras = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => f.slice(0, -5))
+    : []
   let base: string | undefined
   try {
     const m = JSON.parse(readFileSync(join(cwd, 'marca.json'), 'utf8'))
@@ -220,12 +278,17 @@ export function readCards(file: string, appDir: string): Card[] {
   if (!Array.isArray(cards)) throw new Error(`${file} no es una lista de cards`)
   // Sin `cwd`, la card trabaja en su propia carpeta de `carpetaTrabajo`. Una etapa sin `muestra` enseña lo de `listo`.
   // Una sin `id` (a medio escribir por un agente) no cuenta.
-  return cards.filter((c) => typeof c?.id === 'string' && c.id).map((c) => ({
-    ...c,
-    cwd: c.cwd ? c.cwd.replace('{app}', appDir) : join(carpetaTrabajo(appDir), c.id!),
-    ...(c.videosExtra ? { videosExtra: c.videosExtra.replace('{app}', appDir) } : {}),
-    ...(c.etapas ? { etapas: c.etapas.map((e) => ({ ...e, muestra: e.muestra ?? e.listo })) } : {})
-  }) as Card)
+  return cards
+    .filter((c) => typeof c?.id === 'string' && c.id)
+    .map(
+      (c) =>
+        ({
+          ...c,
+          cwd: c.cwd ? c.cwd.replace('{app}', appDir) : join(carpetaTrabajo(appDir), c.id!),
+          ...(c.videosExtra ? { videosExtra: c.videosExtra.replace('{app}', appDir) } : {}),
+          ...(c.etapas ? { etapas: c.etapas.map((e) => ({ ...e, muestra: e.muestra ?? e.listo })) } : {})
+        }) as Card
+    )
 }
 
 /** Copia la card justo después de la original, con un id libre (`<id>-2`, `<id>-3`…). La skill es la misma. */
@@ -245,5 +308,12 @@ export function duplicateCard(file: string, id: string): string {
 export function removeCard(file: string, id: string) {
   const cards = JSON.parse(readFileSync(file, 'utf8')) as Partial<Card>[]
   if (!cards.some((c) => c.id === id)) throw new Error('No existe esa card')
-  guardar(file, JSON.stringify(cards.filter((c) => c.id !== id), null, 2) + '\n')
+  guardar(
+    file,
+    JSON.stringify(
+      cards.filter((c) => c.id !== id),
+      null,
+      2
+    ) + '\n'
+  )
 }
