@@ -27,6 +27,9 @@ aquí en la misma sesión, por PR.
   cambio, espera el CI y deja un comentario de revisión. Luego pide la fusión al dueño.
 - Tras fusionar: se cierra la issue y se borran la copia de trabajo y las ramas del agente, para que nadie arrastre
   contexto viejo.
+- Los agentes comparten una carpeta temporal, y uno ya borró archivos de otro (dos veces: un documento del dueño y los
+  registros de un agente). Cada agente escribe solo en su subcarpeta (`agente-<issue>/`) de la carpeta temporal y borra
+  solo esa subcarpeta.
 
 ## Git y GitHub
 

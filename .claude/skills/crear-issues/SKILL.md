@@ -13,7 +13,8 @@ Lee antes `AGENTS.md`, `.claude/lecciones.md`, `docs/agents/issue-tracker.md` y 
    scope, **Files**, **Depends on** y **Parallel with**.
 3. **Files completo.** Cada ruta que el trabajo toca, una por línea, también tests, docs y `package.json` si cambian.
    Una ruta que termina en `/` cubre su carpeta; úsala solo cuando la issue de verdad es dueña de esa carpeta. La guardia
-   de CI rechaza el PR que cambie algo que no esté ahí.
+   de CI `archivos` rechaza el PR que cambie algo que no esté ahí desde que esté en `main` (antes no corre y quien revisa
+   compara a mano; ver `docs/agents/issue-tracker.md`).
 4. **Paralelo.** Dos issues van en «Parallel with» solo si no comparten ningún archivo de Files. Si comparten, una va en
    «Depends on» de la otra.
 5. **Crear.** Con `gh api repos/condoriluis/hermit/issues -f title=... -F body=@<archivo>` y las etiquetas de
