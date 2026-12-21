@@ -41,24 +41,35 @@ export function Propuestas(props: {
   const modelo = props.elegir?.model
   // Lo del perfil que la investigación no cubre: «Proponer» lo investiga primero, solo eso.
   const faltan = sinInvestigar(d.investigacion, d.canal)
-  const faltanCanales = faltan.filter((f) => f === TU_CANAL || f === TU_INSTAGRAM || d.canal.referencias.includes(f)).length
+  const faltanCanales = faltan.filter(
+    (f) => f === TU_CANAL || f === TU_INSTAGRAM || d.canal.referencias.includes(f)
+  ).length
   const faltanTerminos = faltan.length - faltanCanales
 
   function proponer() {
     if (!props.elegir) return setError('No hay ningún modelo de Claude disponible.')
     setError('')
-    api(`/api/ideas/${d.canal.id}/proponer`, { ...props.elegir, nota }).then(() => (setNota(''), props.onCambio()), (e) => setError(e.message))
+    api(`/api/ideas/${d.canal.id}/proponer`, { ...props.elegir, nota }).then(
+      () => (setNota(''), props.onCambio()),
+      (e) => setError(e.message)
+    )
   }
 
   function sumarTermino(t: string) {
-    api('/api/ideas/canales', { ...d.canal, semillas: [...d.canal.semillas, t] }).then(props.onCambio, (e) => setError(e.message))
+    api('/api/ideas/canales', { ...d.canal, semillas: [...d.canal.semillas, t] }).then(props.onCambio, (e) =>
+      setError(e.message)
+    )
   }
 
   return (
     <section className="ideas-bloque">
       <div className="ideas-bloque-head">
         <h2>Ideas</h2>
-        <span className="muted small">{ideas.length ? `${vivas.length} ideas${d.ideas?.generadas ? ` · ${hace(d.ideas.generadas)}` : ''}` : 'Claude las saca de la investigación'}</span>
+        <span className="muted small">
+          {ideas.length
+            ? `${vivas.length} ideas${d.ideas?.generadas ? ` · ${hace(d.ideas.generadas)}` : ''}`
+            : 'Claude las saca de la investigación'}
+        </span>
         <span className="spacer" />
         {d.hilo && (
           <button className="ghost small" onClick={() => props.onHilo(d.hilo!.id)}>
@@ -90,19 +101,35 @@ export function Propuestas(props: {
           {vivo && (
             <div className="idea-vivo small">
               <span className="vivo-ahora">Ahora: {vivo.ahora}</span>
-              {vivo.desde && <span className="muted">{Math.max(1, Math.round((Date.now() - vivo.desde) / 60000))} min</span>}
+              {vivo.desde && (
+                <span className="muted">{Math.max(1, Math.round((Date.now() - vivo.desde) / 60000))} min</span>
+              )}
             </div>
           )}
           <p className="muted small">
-            Primero el mapa de demanda, luego las fórmulas con su tasa de éxito y al final las ideas. Cada archivo aparece aquí en cuanto lo escribe. Parte del
-            resumen de la investigación que Hermit ya contó; con Opus, una vuelta tarda varios minutos.
+            Primero el mapa de demanda, luego las fórmulas con su tasa de éxito y al final las ideas. Cada archivo
+            aparece aquí en cuanto lo escribe. Parte del resumen de la investigación que Hermit ya contó; con Opus, una
+            vuelta tarda varios minutos.
           </p>
         </div>
       ) : (
         <div className="proponer">
-          <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Algo que Claude deba tener en cuenta (opcional)" />
-          <button className="primary" disabled={props.investigando || !props.elegir} onClick={proponer} title={modelo ? `Con ${modelo}, en un hilo que puedes abrir` : undefined}>
-            {faltan.length ? 'Investigar lo que falta y proponer' : ideas.length ? 'Proponer otra vez' : 'Proponer ideas'}
+          <input
+            value={nota}
+            onChange={(e) => setNota(e.target.value)}
+            placeholder="Algo que Claude deba tener en cuenta (opcional)"
+          />
+          <button
+            className="primary"
+            disabled={props.investigando || !props.elegir}
+            onClick={proponer}
+            title={modelo ? `Con ${modelo}, en un hilo que puedes abrir` : undefined}
+          >
+            {faltan.length
+              ? 'Investigar lo que falta y proponer'
+              : ideas.length
+                ? 'Proponer otra vez'
+                : 'Proponer ideas'}
           </button>
         </div>
       )}
@@ -111,7 +138,8 @@ export function Propuestas(props: {
           La investigación aún no cubre todo tu perfil:{' '}
           {[
             faltanTerminos && `${faltanTerminos} ${faltanTerminos === 1 ? 'búsqueda' : 'búsquedas'}`,
-            faltanCanales && `${faltanCanales} ${esVertical(d.canal) ? (faltanCanales === 1 ? 'cuenta' : 'cuentas') : faltanCanales === 1 ? 'canal' : 'canales'} sin leer`
+            faltanCanales &&
+              `${faltanCanales} ${esVertical(d.canal) ? (faltanCanales === 1 ? 'cuenta' : 'cuentas') : faltanCanales === 1 ? 'canal' : 'canales'} sin leer`
           ]
             .filter(Boolean)
             .join(' y ')}
@@ -127,7 +155,8 @@ export function Propuestas(props: {
       )}
       {!corriendo && ideas.length > 0 && (
         <p className="muted small">
-          Otra vuelta no borra nada: las ideas de ahora se guardan en «Vueltas anteriores», de donde puedes recuperar cualquiera, y las que elegiste se quedan.
+          Otra vuelta no borra nada: las ideas de ahora se guardan en «Vueltas anteriores», de donde puedes recuperar
+          cualquiera, y las que elegiste se quedan.
         </p>
       )}
       {error && <p className="bad small">{error}</p>}
@@ -136,18 +165,26 @@ export function Propuestas(props: {
         <div className="razon">
           <span className="muted small">El razonamiento:</span>
           {d.demanda && (
-            <button className={`ficha boton ${razon === 'demanda' ? 'on' : ''}`} onClick={() => setRazon(razon === 'demanda' ? null : 'demanda')}>
+            <button
+              className={`ficha boton ${razon === 'demanda' ? 'on' : ''}`}
+              onClick={() => setRazon(razon === 'demanda' ? null : 'demanda')}
+            >
               Mapa de demanda
             </button>
           )}
           {d.formatos && (
-            <button className={`ficha boton ${razon === 'formatos' ? 'on' : ''}`} onClick={() => setRazon(razon === 'formatos' ? null : 'formatos')}>
+            <button
+              className={`ficha boton ${razon === 'formatos' ? 'on' : ''}`}
+              onClick={() => setRazon(razon === 'formatos' ? null : 'formatos')}
+            >
               Fórmulas y su tasa de éxito
             </button>
           )}
         </div>
       )}
-      {razon && <div className="razon-texto">{<Md texto={(razon === 'demanda' ? d.demanda : d.formatos) ?? ''} />}</div>}
+      {razon && (
+        <div className="razon-texto">{<Md texto={(razon === 'demanda' ? d.demanda : d.formatos) ?? ''} />}</div>
+      )}
 
       {vivas.map((idea, i) => (
         <IdeaVista key={idea.id} n={i + 1} idea={idea} {...props} />
@@ -158,7 +195,12 @@ export function Propuestas(props: {
           {d.ideas.terminosNuevos
             .filter((t) => !d.canal.semillas.some((s) => s.toLowerCase() === t.toLowerCase()))
             .map((t) => (
-              <button key={t} className="ficha boton" title="Añadirlo a lo que se busca, para la próxima investigación" onClick={() => sumarTermino(t)}>
+              <button
+                key={t}
+                className="ficha boton"
+                title="Añadirlo a lo que se busca, para la próxima investigación"
+                onClick={() => sumarTermino(t)}
+              >
                 + {t}
               </button>
             ))}
@@ -191,8 +233,12 @@ export function Propuestas(props: {
 function Anteriores({ d, corriendo, onCambio }: { d: CanalCompleto; corriendo: boolean; onCambio(): void }) {
   const [error, setError] = useState('')
   const ahora = new Set(d.ideas?.ideas.map((i) => i.titulo))
-  const fecha = (t: number) => new Date(t).toLocaleString(IDIOMA, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-  const recuperar = (vuelta: string, ideaId: string) => (setError(''), api(`/api/ideas/${d.canal.id}/recuperar`, { vuelta, ideaId }).then(onCambio, (e) => setError(e.message)))
+  const fecha = (t: number) =>
+    new Date(t).toLocaleString(IDIOMA, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const recuperar = (vuelta: string, ideaId: string) => (
+    setError(''),
+    api(`/api/ideas/${d.canal.id}/recuperar`, { vuelta, ideaId }).then(onCambio, (e) => setError(e.message))
+  )
   return (
     <div className="anteriores">
       {error && <p className="bad small">{error}</p>}
@@ -214,7 +260,12 @@ function Anteriores({ d, corriendo, onCambio }: { d: CanalCompleto; corriendo: b
                 {esta ? (
                   <span className="muted small">Sigue entre las de ahora</span>
                 ) : (
-                  <button className="ghost small" disabled={corriendo} onClick={() => recuperar(v.vuelta, i.id)} title="Vuelve a ponerla entre las ideas de ahora">
+                  <button
+                    className="ghost small"
+                    disabled={corriendo}
+                    onClick={() => recuperar(v.vuelta, i.id)}
+                    title="Vuelve a ponerla entre las ideas de ahora"
+                  >
                     Recuperar
                   </button>
                 )}
@@ -239,7 +290,8 @@ function brief(d: CanalCompleto, idea: Idea): string {
   const videos = new Map(d.investigacion?.videos.map((v) => [v.id, v]))
   const evidencia = idea.evidencia.map((id) => videos.get(id)).filter((v): v is VideoYT => !!v)
   const vertical = esVertical(d.canal)
-  const x = (v: VideoYT) => (v.x !== undefined ? veces(v.x) : sinVistas(v) ? 'sin vistas (cuenta no medible)' : 'sin medir')
+  const x = (v: VideoYT) =>
+    v.x !== undefined ? veces(v.x) : sinVistas(v) ? 'sin vistas (cuenta no medible)' : 'sin medir'
   return [
     vertical
       ? `Un video vertical (9:16) para ${redesDe(idea.red)}, del canal «${d.canal.nombre}». Sale de la sección Ideas de Hermit.`
@@ -287,7 +339,8 @@ function IdeaVista(props: {
   // El estilo que Claude sugiere va primero.
   const conQue = estilos(props.cards).sort((a, b) => Number(b.id === idea.estilo) - Number(a.id === idea.estilo))
 
-  const elegir = (estado: IdeaElegida['estado'] | null, cardId?: string) => api(`/api/ideas/${d.canal.id}/elegir`, { ideaId: idea.id, estado, cardId })
+  const elegir = (estado: IdeaElegida['estado'] | null, cardId?: string) =>
+    api(`/api/ideas/${d.canal.id}/elegir`, { ideaId: idea.id, estado, cardId })
   async function hacerCon(card: Card) {
     try {
       await elegir('elegida', card.id)
@@ -303,7 +356,10 @@ function IdeaVista(props: {
     setPreparando(true)
     setError('')
     api<SessionMeta>(`/api/ideas/${d.canal.id}/preparar`, { ideaId: idea.id, ...props.elegir })
-      .then((m) => props.onHilo(m.id), (e) => setError(e.message))
+      .then(
+        (m) => props.onHilo(m.id),
+        (e) => setError(e.message)
+      )
       .finally(() => setPreparando(false))
   }
 
@@ -453,7 +509,11 @@ function IdeaVista(props: {
                   Ver en el feed
                 </button>
               )}
-              <button className="ghost small" onClick={() => elegir('descartada').then(props.onCambio)} title="No la vuelve a proponer">
+              <button
+                className="ghost small"
+                onClick={() => elegir('descartada').then(props.onCambio)}
+                title="No la vuelve a proponer"
+              >
                 Descartar
               </button>
             </span>
@@ -478,7 +538,10 @@ function Feed({ idea, d, onClose }: { idea: Idea; d: CanalCompleto; onClose(): v
   const red = t?.red === 'instagram' ? 'Instagram' : 'TikTok'
   const videos = new Map(d.investigacion?.videos.map((v) => [v.id, v]))
   // En vertical van cinco por fila: con nueve y el tuyo, dos filas llenas.
-  const otros = (t?.ids ?? []).map((id) => videos.get(id)).filter((v): v is VideoYT => !!v).slice(0, vertical ? 9 : 8)
+  const otros = (t?.ids ?? [])
+    .map((id) => videos.get(id))
+    .filter((v): v is VideoYT => !!v)
+    .slice(0, vertical ? 9 : 8)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     addEventListener('keydown', onKey)
@@ -501,7 +564,11 @@ function Feed({ idea, d, onClose }: { idea: Idea; d: CanalCompleto; onClose(): v
           </div>
           {otros.map((v) => (
             <a className="feed-tile" key={v.id} href={enlace(v)} target="_blank" rel="noreferrer">
-              {v.red ? <Portada canalId={d.canal.id} v={v} className="feed-thumb" /> : <img className="feed-thumb" src={miniatura(v.id)} alt="" />}
+              {v.red ? (
+                <Portada canalId={d.canal.id} v={v} className="feed-thumb" />
+              ) : (
+                <img className="feed-thumb" src={miniatura(v.id)} alt="" />
+              )}
               <strong>{v.titulo}</strong>
               <span className="muted small">
                 {v.canal} · {sinVistas(v) ? 'sin vistas' : `${mil(v.vistas)} vistas`} <Idioma de={v.idioma} />
