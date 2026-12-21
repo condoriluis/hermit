@@ -3,7 +3,8 @@ import type { Espacio, EstadoTrabajo, GrupoEspacio, IdEspacio } from '../../shar
 import { api } from './api'
 import { Icono } from './Iconos'
 
-const gb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : b > 0 ? '<1 MB' : '0 MB')
+const gb = (b: number) =>
+  b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : b > 0 ? '<1 MB' : '0 MB'
 /** Lo que no vale un botón: menos de esto no se enseña. */
 const MINIMO = 20e6
 /** El ejemplo de ruta según el sistema: `D:\…` en Windows, `~/…` en Mac y Linux (el servidor expande `~`). */
@@ -149,24 +150,45 @@ export function EspacioDisco() {
                   </strong>
                   <span>
                     {e.liberado ? `Se liberaron ${gb(e.liberado)}. ` : ''}
-                    {visibles.length ? 'Nada de esto es tuyo: tus videos terminados, tus grabaciones y tus guiones no se tocan.' : 'No hay nada que sobre.'}
+                    {visibles.length
+                      ? 'Nada de esto es tuyo: tus videos terminados, tus grabaciones y tus guiones no se tocan.'
+                      : 'No hay nada que sobre.'}
                   </span>
                 </div>
               </div>
             </div>
             {visibles.map((g) => (
-              <Fila key={g.id} g={g} liberando={ocupado && (liberando === 'seguros' ? g.seguro : liberando.includes(g.id))} disabled={ocupado} onLiberar={() => liberar([g.id])} />
+              <Fila
+                key={g.id}
+                g={g}
+                liberando={ocupado && (liberando === 'seguros' ? g.seguro : liberando.includes(g.id))}
+                disabled={ocupado}
+                onLiberar={() => liberar([g.id])}
+              />
             ))}
           </>
         )}
       </div>
       {e && error && <p className="bad small fila-extra">{error}</p>}
-      <p className="grupo-nota">Lo de «Liberar» Hermit también lo borra solo cada 6 horas, cuando nada trabaja. Lo que usa un hilo que está trabajando se queda para la próxima.</p>
+      <p className="grupo-nota">
+        Lo de «Liberar» Hermit también lo borra solo cada 6 horas, cuando nada trabaja. Lo que usa un hilo que está
+        trabajando se queda para la próxima.
+      </p>
     </section>
   )
 }
 
-function Fila({ g, liberando, disabled, onLiberar }: { g: GrupoEspacio; liberando: boolean; disabled: boolean; onLiberar(): void }) {
+function Fila({
+  g,
+  liberando,
+  disabled,
+  onLiberar
+}: {
+  g: GrupoEspacio
+  liberando: boolean
+  disabled: boolean
+  onLiberar(): void
+}) {
   return (
     <div className="item">
       <div className="fila">
