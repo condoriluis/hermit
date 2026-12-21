@@ -6,10 +6,33 @@ import { api } from './api'
 import { Arranque } from './Arranque'
 import { useEventos } from './eventos'
 import { Icon } from './Composer'
-import { LINK, LINK_ICON, linkParts, pedirMejora, QUOTE, QUOTE_EVENT, QUOTE_ICON, quoteText, THREAD, THREAD_ICON, threadIconOf } from './etiquetas'
+import {
+  LINK,
+  LINK_ICON,
+  linkParts,
+  pedirMejora,
+  QUOTE,
+  QUOTE_EVENT,
+  QUOTE_ICON,
+  quoteText,
+  THREAD,
+  THREAD_ICON,
+  threadIconOf
+} from './etiquetas'
 import { MarcaAgente } from './Logos'
 import { imageUrl, Thumbs } from './Images'
-import { buildTimeline, compact, delHilo, duration, errorLlano, finDeRuta, REINTENTAR, toolSummary, type Item, type Subagente } from './items'
+import {
+  buildTimeline,
+  compact,
+  delHilo,
+  duration,
+  errorLlano,
+  finDeRuta,
+  REINTENTAR,
+  toolSummary,
+  type Item,
+  type Subagente
+} from './items'
 import { bloquesDeMarkdown } from './markdown'
 import { BarraSubagente, FilaSubagente, GrupoSubagentes } from './Subagentes'
 
@@ -30,7 +53,11 @@ function onMarkdownClick(e: React.MouseEvent) {
   if (el.tagName !== 'CODE') return
   const text = el.textContent?.trim() ?? ''
   if (!RUTA.test(text) || text.includes('\n')) return
-  fetch('/api/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: text }) })
+  fetch('/api/open', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: text })
+  })
 }
 
 /**
@@ -46,8 +73,13 @@ const Markdown = memo(function Markdown({ text, sessionId }: { text: string; ses
   const bloques = useMemo(
     () =>
       // Una imagen del disco (`![](C:\…\perro.jpg)`) se pide al servidor, como las que lee el agente.
-      bloquesDeMarkdown(text, sessionId ? (ruta) => `/api/sessions/${sessionId}/imagen?ruta=${encodeURIComponent(ruta)}` : undefined).map((html) =>
-        html.replaceAll('<pre>', '<div class="code-block"><button class="copy" type="button">Copiar</button><pre>').replaceAll('</pre>', '</pre></div>')
+      bloquesDeMarkdown(
+        text,
+        sessionId ? (ruta) => `/api/sessions/${sessionId}/imagen?ruta=${encodeURIComponent(ruta)}` : undefined
+      ).map((html) =>
+        html
+          .replaceAll('<pre>', '<div class="code-block"><button class="copy" type="button">Copiar</button><pre>')
+          .replaceAll('</pre>', '</pre></div>')
       ),
     [text, sessionId]
   )
@@ -69,7 +101,11 @@ const Markdown = memo(function Markdown({ text, sessionId }: { text: string; ses
   }, [bloques])
   return (
     <>
-      <div className="md" ref={caja} onClick={(e) => (e.target instanceof HTMLImageElement ? setGrande(e.target.src) : onMarkdownClick(e))} />
+      <div
+        className="md"
+        ref={caja}
+        onClick={(e) => (e.target instanceof HTMLImageElement ? setGrande(e.target.src) : onMarkdownClick(e))}
+      />
       {grande && (
         <div className="lightbox" onClick={() => setGrande(undefined)}>
           <img src={grande} alt="" />
@@ -104,7 +140,10 @@ function enFilas(lista: (Item | Trabajo)[]): Fila[] {
 }
 
 /** Lo que es trabajo y no conversación. Un subagente que sigue trabajando se ve aunque el turno haya acabado. */
-const esTrabajo = (i: Item, acabado: boolean) => i.kind === 'thinking' || (i.kind === 'text' && !!i.parent) || (i.kind === 'tool' && (!i.subagente || (acabado && i.subagente.estado !== 'running')))
+const esTrabajo = (i: Item, acabado: boolean) =>
+  i.kind === 'thinking' ||
+  (i.kind === 'text' && !!i.parent) ||
+  (i.kind === 'tool' && (!i.subagente || (acabado && i.subagente.estado !== 'running')))
 
 /**
  * Cada turno, plegado: si acabó, todo su trabajo va en una fila y solo se ve la respuesta (el último texto). Mientras
@@ -114,7 +153,8 @@ const esTrabajo = (i: Item, acabado: boolean) => i.kind === 'thinking' || (i.kin
 function plegarTrabajo(lista: Item[], acabado: boolean): (Item | Trabajo)[] {
   const fuera: (Item | Trabajo)[] = []
   let turno: Item[] = []
-  const trabajo = (items: Item[], vivo = false): Trabajo[] => (items.length ? [{ kind: 'trabajo', key: `trabajo:${items[0].key}`, items, vivo }] : [])
+  const trabajo = (items: Item[], vivo = false): Trabajo[] =>
+    items.length ? [{ kind: 'trabajo', key: `trabajo:${items[0].key}`, items, vivo }] : []
   const cerrar = (fin: boolean) => {
     if (fin) {
       const respuesta = turno.findLast((i) => i.kind === 'text' && !i.parent && i.text.trim())
@@ -152,21 +192,53 @@ function plegarTrabajo(lista: Item[], acabado: boolean): (Item | Trabajo)[] {
  * eventos los lee él mismo (`eventos.ts`): con cada trozo del agente se vuelve a dibujar el chat y nada más, y de él solo
  * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió).
  */
-export function Timeline({ running, background, sessionId, proveedor = 'claude', subagente, onSubagente, onResponder }: { running: boolean; background: string[]; sessionId: string; proveedor?: string; subagente?: string; onSubagente?(id: string | null): void; onResponder?(text: string): Promise<unknown> }) {
+export function Timeline({
+  running,
+  background,
+  sessionId,
+  proveedor = 'claude',
+  subagente,
+  onSubagente,
+  onResponder
+}: {
+  running: boolean
+  background: string[]
+  sessionId: string
+  proveedor?: string
+  subagente?: string
+  onSubagente?(id: string | null): void
+  onResponder?(text: string): Promise<unknown>
+}) {
   const events = useEventos(sessionId) ?? SIN_EVENTOS
   const items = buildTimeline(events)
-  const lanzador = subagente ? items.find((i): i is Extract<Item, { kind: 'tool' }> => i.kind === 'tool' && i.id === subagente && !!i.subagente) : undefined
+  const lanzador = subagente
+    ? items.find((i): i is Extract<Item, { kind: 'tool' }> => i.kind === 'tool' && i.id === subagente && !!i.subagente)
+    : undefined
   const sub = lanzador?.subagente
   // Al volver de un subagente lanzado por otro, se vuelve a ese.
-  const padre = lanzador?.parent && items.some((i) => i.kind === 'tool' && i.id === lanzador.parent && i.subagente) ? lanzador.parent : null
+  const padre =
+    lanzador?.parent && items.some((i) => i.kind === 'tool' && i.id === lanzador.parent && i.subagente)
+      ? lanzador.parent
+      : null
   const lista = useMemo(() => (sub ? sub.items : delHilo(items)), [items, sub])
-  const filas = useMemo(() => enFilas(plegarTrabajo(lista, sub ? sub.estado !== 'running' : !running)), [lista, sub, running])
+  const filas = useMemo(
+    () => enFilas(plegarTrabajo(lista, sub ? sub.estado !== 'running' : !running)),
+    [lista, sub, running]
+  )
   // Solo se contesta con un clic lo último del agente, con el hilo quieto y sin nada tuyo después.
   const responder = running || sub ? undefined : onResponder
   const tuyo = lista.findLastIndex((i) => i.kind === 'user')
-  const contestables = new Set([lista.findLastIndex((i) => i.kind === 'text' && !i.parent), lista.findLastIndex((i) => i.kind === 'turn_end')].filter((n) => n > tuyo).map((n) => lista[n].key))
+  const contestables = new Set(
+    [lista.findLastIndex((i) => i.kind === 'text' && !i.parent), lista.findLastIndex((i) => i.kind === 'turn_end')]
+      .filter((n) => n > tuyo)
+      .map((n) => lista[n].key)
+  )
   // Los que siguen en segundo plano se abren desde su nombre.
-  const porTitulo = useMemo(() => new Map(items.flatMap((i) => (i.kind === 'tool' && i.subagente ? [[i.subagente.titulo, i.id] as const] : []))), [items])
+  const porTitulo = useMemo(
+    () =>
+      new Map(items.flatMap((i) => (i.kind === 'tool' && i.subagente ? [[i.subagente.titulo, i.id] as const] : []))),
+    [items]
+  )
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const [cita, setCita] = useState<{ text: string; x: number; y: number } | null>(null)
@@ -178,16 +250,22 @@ export function Timeline({ running, background, sessionId, proveedor = 'claude',
   const [desplegados, setDesplegados] = useState<ReadonlySet<string>>(new Set())
   const desde = Math.max(0, filas.length - visibles)
 
-  useEffect(() => { setVisibles(60); stick.current = true; setCita(null) }, [sessionId])
+  useEffect(() => {
+    setVisibles(60)
+    stick.current = true
+    setCita(null)
+  }, [sessionId])
   // Si el subagente abierto ya no está en el hilo, vuelve el hilo (y con él, el compositor).
-  useEffect(() => { if (subagente && !sub) onSubagente?.(null) }, [subagente, sub, onSubagente])
+  useEffect(() => {
+    if (subagente && !sub) onSubagente?.(null)
+  }, [subagente, sub, onSubagente])
 
   function abrir(id: string | null) {
     const el = scroller.current
     if (id && !sub && el) vuelta.current = { top: el.scrollTop, visibles }
     // Un subagente se abre por el final, donde va; el hilo vuelve a donde estabas.
     stick.current = !!id || !vuelta.current
-    setVisibles(id ? 60 : vuelta.current?.visibles ?? 60)
+    setVisibles(id ? 60 : (vuelta.current?.visibles ?? 60))
     setCita(null)
     onSubagente?.(id)
   }
@@ -202,10 +280,15 @@ export function Timeline({ running, background, sessionId, proveedor = 'claude',
     const sel = getSelection()
     const text = sel?.toString().trim()
     const range = sel?.rangeCount ? sel.getRangeAt(0) : null
-    if (!text || !range || sel!.isCollapsed || !scroller.current?.contains(range.commonAncestorContainer)) return setCita(null)
+    if (!text || !range || sel!.isCollapsed || !scroller.current?.contains(range.commonAncestorContainer))
+      return setCita(null)
     const rects = range.getClientRects()
     const end = rects[rects.length - 1] ?? range.getBoundingClientRect()
-    setCita({ text, x: Math.min(end.right, innerWidth - (sessionId ? 230 : 90)), y: Math.min(end.bottom + 6, innerHeight - 40) })
+    setCita({
+      text,
+      x: Math.min(end.right, innerWidth - (sessionId ? 230 : 90)),
+      y: Math.min(end.bottom + 6, innerHeight - 40)
+    })
   }
 
   // Si la selección desaparece (clic en otro sitio, Escape), el botón también.
@@ -238,9 +321,38 @@ export function Timeline({ running, background, sessionId, proveedor = 'claude',
     })
 
   function pintar(fila: Fila): React.ReactNode {
-    if ('trabajo' in fila) return <PlegadoTrabajo key={fila.key} t={fila.trabajo} abierto={desplegados.has(fila.key)} onPlegar={plegar(fila.key)} pintar={pintar} />
-    if ('grupo' in fila) return <GrupoSubagentes key={fila.key} subs={fila.grupo} proveedor={proveedor} abierto={desplegados.has(fila.key)} onPlegar={plegar(fila.key)} onAbrir={onAbrir} />
-    return <Row key={fila.key} item={fila.item} sessionId={sessionId} anidado={!sub && 'parent' in fila.item && !!fila.item.parent} proveedor={proveedor} onAbrir={onAbrir} onResponder={contestables.has(fila.key) ? responder : undefined} />
+    if ('trabajo' in fila)
+      return (
+        <PlegadoTrabajo
+          key={fila.key}
+          t={fila.trabajo}
+          abierto={desplegados.has(fila.key)}
+          onPlegar={plegar(fila.key)}
+          pintar={pintar}
+        />
+      )
+    if ('grupo' in fila)
+      return (
+        <GrupoSubagentes
+          key={fila.key}
+          subs={fila.grupo}
+          proveedor={proveedor}
+          abierto={desplegados.has(fila.key)}
+          onPlegar={plegar(fila.key)}
+          onAbrir={onAbrir}
+        />
+      )
+    return (
+      <Row
+        key={fila.key}
+        item={fila.item}
+        sessionId={sessionId}
+        anidado={!sub && 'parent' in fila.item && !!fila.item.parent}
+        proveedor={proveedor}
+        onAbrir={onAbrir}
+        onResponder={contestables.has(fila.key) ? responder : undefined}
+      />
+    )
   }
 
   return (
@@ -259,12 +371,19 @@ export function Timeline({ running, background, sessionId, proveedor = 'claude',
       >
         <div className="timeline-inner">
           {sub && <Encargo s={sub} />}
-          {desde > 0 && <button className="link small" onClick={() => {
-            const el = scroller.current
-            if (el) ancla.current = { alto: el.scrollHeight, top: el.scrollTop }
-            stick.current = false
-            setVisibles((n) => n + 60)
-          }}>Ver mensajes anteriores</button>}
+          {desde > 0 && (
+            <button
+              className="link small"
+              onClick={() => {
+                const el = scroller.current
+                if (el) ancla.current = { alto: el.scrollHeight, top: el.scrollTop }
+                stick.current = false
+                setVisibles((n) => n + 60)
+              }}
+            >
+              Ver mensajes anteriores
+            </button>
+          )}
           {filas.slice(desde).map(pintar)}
           {sub?.estado === 'running' && !lista.length && (
             <div className="working">
@@ -280,7 +399,13 @@ export function Timeline({ running, background, sessionId, proveedor = 'claude',
                 {background.map((tarea, i) => (
                   <Fragment key={i}>
                     {i > 0 && ' · '}
-                    {porTitulo.has(tarea) ? <button className="link" onClick={() => abrir(porTitulo.get(tarea)!)}>{tarea}</button> : tarea}
+                    {porTitulo.has(tarea) ? (
+                      <button className="link" onClick={() => abrir(porTitulo.get(tarea)!)}>
+                        {tarea}
+                      </button>
+                    ) : (
+                      tarea
+                    )}
                   </Fragment>
                 ))}
               </span>
@@ -328,7 +453,17 @@ export function Timeline({ running, background, sessionId, proveedor = 'claude',
 }
 
 /** El trabajo de un turno en una fila, siempre plegada: cuántos pasos dio, y abierta, cada uno. */
-function PlegadoTrabajo({ t, abierto, onPlegar, pintar }: { t: Trabajo; abierto: boolean; onPlegar(abierto: boolean): void; pintar(fila: Fila): React.ReactNode }) {
+function PlegadoTrabajo({
+  t,
+  abierto,
+  onPlegar,
+  pintar
+}: {
+  t: Trabajo
+  abierto: boolean
+  onPlegar(abierto: boolean): void
+  pintar(fila: Fila): React.ReactNode
+}) {
   const pasos = t.items.filter((i) => i.kind !== 'thinking' || i.text.trim())
   if (!pasos.length) return null
   const filas = enFilas(pasos)
@@ -453,7 +588,7 @@ function WithFiles({ text }: { text: string }) {
         <b className="ext">{/\.(\w{1,5})$/.exec(part)?.[1]?.toUpperCase() ?? 'ARCHIVO'}</b>
         <span className="chip-name">{part}</span>
       </span>
-    ) : null,
+    ) : null
   )
 }
 
@@ -473,7 +608,7 @@ function WithLinks({ text }: { text: string }) {
           {host}
           <small>{rest}</small>
         </span>
-      </a>,
+      </a>
     ]
   })
 }
@@ -482,7 +617,21 @@ function WithLinks({ text }: { text: string }) {
  * `anidado`: lo de un subagente que no se sabe cuál es, suelto en el hilo, va sangrado. Memorizada: mientras el agente
  * escribe, solo se vuelve a dibujar la fila que crece.
  */
-const Row = memo(function Row({ item, sessionId, anidado, proveedor, onAbrir, onResponder }: { item: Item; sessionId?: string; anidado: boolean; proveedor: string; onAbrir(id: string): void; onResponder?(text: string): Promise<unknown> }) {
+const Row = memo(function Row({
+  item,
+  sessionId,
+  anidado,
+  proveedor,
+  onAbrir,
+  onResponder
+}: {
+  item: Item
+  sessionId?: string
+  anidado: boolean
+  proveedor: string
+  onAbrir(id: string): void
+  onResponder?(text: string): Promise<unknown>
+}) {
   const nested = anidado ? 'nested' : ''
   switch (item.kind) {
     case 'user':
@@ -515,7 +664,13 @@ const Row = memo(function Row({ item, sessionId, anidado, proveedor, onAbrir, on
     case 'info':
       return <div className="info">{item.text}</div>
     case 'arranque':
-      return <Arranque texto={`${item.nombre} está arrancando: la primera vez tarda cerca de un minuto`} desde={item.desde} dura={item.dura} />
+      return (
+        <Arranque
+          texto={`${item.nombre} está arrancando: la primera vez tarda cerca de un minuto`}
+          desde={item.desde}
+          dura={item.dura}
+        />
+      )
   }
 })
 
@@ -553,7 +708,19 @@ function Respuestas({ opciones, onElegir }: { opciones: string[]; onElegir?(text
  * del agente del hilo, que pide una mejora con el error para que no vuelva a pasar. El error habla de ese agente: con
  * Codex, el plan y la cuenta son los de ChatGPT.
  */
-function Fallo({ item, datos, proveedor, sessionId, onResponder }: { item: Extract<Item, { kind: 'turn_end' }>; datos: string; proveedor: string; sessionId?: string; onResponder?(text: string): Promise<unknown> }) {
+function Fallo({
+  item,
+  datos,
+  proveedor,
+  sessionId,
+  onResponder
+}: {
+  item: Extract<Item, { kind: 'turn_end' }>
+  datos: string
+  proveedor: string
+  sessionId?: string
+  onResponder?(text: string): Promise<unknown>
+}) {
   const agente = proveedorDe(proveedor === 'claude' ? '' : `${proveedor}:`)
   const e = errorLlano(item.error, item.caida, agente)
   const [enviando, setEnviando] = useState(false)
@@ -564,7 +731,18 @@ function Fallo({ item, datos, proveedor, sessionId, onResponder }: { item: Extra
         {e.titulo}
         {datos}
         {sessionId && (
-          <button className="pedir-mejora" title={`Pide una mejora para que esto no vuelva a pasar; ${NOMBRE_AGENTE[agente]} te ayuda a decirla`} onClick={() => pedirMejora({ hilo: sessionId, cita: [e.titulo, item.error].filter((t, i): t is string => !!t && (i === 0 || !e.titulo.toLowerCase().includes(t.toLowerCase()))).join('\n') })}>
+          <button
+            className="pedir-mejora"
+            title={`Pide una mejora para que esto no vuelva a pasar; ${NOMBRE_AGENTE[agente]} te ayuda a decirla`}
+            onClick={() =>
+              pedirMejora({
+                hilo: sessionId,
+                cita: [e.titulo, item.error]
+                  .filter((t, i): t is string => !!t && (i === 0 || !e.titulo.toLowerCase().includes(t.toLowerCase())))
+                  .join('\n')
+              })
+            }
+          >
             <MarcaAgente de={agente} />
             Pedir mejora
           </button>
@@ -580,7 +758,9 @@ function Fallo({ item, datos, proveedor, sessionId, onResponder }: { item: Extra
               onClick={() => {
                 setEnviando(true)
                 setFallo('')
-                onResponder(REINTENTAR).catch((err) => (setEnviando(false), setFallo(err instanceof Error ? err.message : String(err))))
+                onResponder(REINTENTAR).catch(
+                  (err) => (setEnviando(false), setFallo(err instanceof Error ? err.message : String(err)))
+                )
               }}
             >
               Reintentar
@@ -625,14 +805,27 @@ const ICONS: Record<string, string> = {
   ToolSearch: '⊕'
 }
 
-function Tool({ item, nested, sessionId }: { item: Extract<Item, { kind: 'tool' }>; nested: string; sessionId?: string }) {
+function Tool({
+  item,
+  nested,
+  sessionId
+}: {
+  item: Extract<Item, { kind: 'tool' }>
+  nested: string
+  sessionId?: string
+}) {
   const [open, setOpen] = useState(false)
   // Una imagen que el agente lee (una captura, un recorte, una hoja de cuadros) se ve aquí: es lo que está mirando.
   const ruta = item.name === 'Read' && typeof item.input?.file_path === 'string' ? (item.input.file_path as string) : ''
-  const imagen = sessionId && /\.(png|jpe?g|gif|webp)$/i.test(ruta) ? `/api/sessions/${sessionId}/imagen?ruta=${encodeURIComponent(ruta)}` : ''
+  const imagen =
+    sessionId && /\.(png|jpe?g|gif|webp)$/i.test(ruta)
+      ? `/api/sessions/${sessionId}/imagen?ruta=${encodeURIComponent(ruta)}`
+      : ''
   const flow = HERRAMIENTA_FLOW.test(item.name) && item.output ? hechoDeFlow(item.output) : null
   // Un pedido que tardó sale hecho en su `estado_flow`: esa fila dice qué clip fue, no el id con que se esperó.
-  const { verb, detail } = flow ? { verb: MODELOS_IMAGEN.includes(flow.modelo) ? 'Imagen' : 'Video', detail: finDeRuta(flow.archivo) } : toolSummary(item.name, item.input)
+  const { verb, detail } = flow
+    ? { verb: MODELOS_IMAGEN.includes(flow.modelo) ? 'Imagen' : 'Video', detail: finDeRuta(flow.archivo) }
+    : toolSummary(item.name, item.input)
   const state = !item.done ? 'running' : item.error ? 'error' : 'ok'
   // Las salidas largas no vienen con el hilo: se piden al abrir la fila.
   const [pedida, setPedida] = useState<string>()
@@ -660,7 +853,9 @@ function Tool({ item, nested, sessionId }: { item: Extract<Item, { kind: 'tool' 
       {imagen && <Mirada src={imagen} />}
       {open && (
         <div className="tool-body">
-          <pre className="tool-input">{typeof item.input === 'string' ? item.input : JSON.stringify(item.input, null, 2)}</pre>
+          <pre className="tool-input">
+            {typeof item.input === 'string' ? item.input : JSON.stringify(item.input, null, 2)}
+          </pre>
           {salida ? <Output text={salida} /> : falta && <pre className="tool-output">Cargando…</pre>}
         </div>
       )}
@@ -674,7 +869,12 @@ function Tool({ item, nested, sessionId }: { item: Extract<Item, { kind: 'tool' 
  */
 function FlowHecho({ h }: { h: NonNullable<ReturnType<typeof hechoDeFlow>> }) {
   if (MODELOS_IMAGEN.includes(h.modelo)) return <span className="tool-flow gris">gratis</span>
-  if (!h.creditos) return <span className="tool-flow gris" title="No cambió nada desde la última vez: no se volvió a pedir">sin gastar</span>
+  if (!h.creditos)
+    return (
+      <span className="tool-flow gris" title="No cambió nada desde la última vez: no se volvió a pedir">
+        sin gastar
+      </span>
+    )
   const cuenta = h.cuenta?.replace(/@gmail\.com$/, '')
   const titulo = `${h.modelo}${h.cuenta ? `, con ${h.cuenta}` : ''}${h.quedan === undefined ? '' : `. Les quedaron ${h.quedan} créditos a tus cuentas`}`
   return (
