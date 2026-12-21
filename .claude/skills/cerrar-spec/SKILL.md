@@ -11,9 +11,11 @@ Lo hace el agente principal. Lee antes `AGENTS.md`, `.claude/lecciones.md` y `.c
 1. **Todo dentro.** Cada sub-issue de la spec está cerrada
    (`gh api repos/condoriluis/hermit/issues/<spec>/sub_issues`) y su PR fusionado en `spec/NN-<nombre>`.
 2. **El PR final.** De `spec/NN-<nombre>` hacia `desarrollo`, en inglés, con lo que cambia la spec entera y
-   `Closes #<spec>`. La guardia `archivos` no aplica: cada fase ya pasó la suya.
-3. **El CI en los 3 sistemas.** Es la primera vez que la spec corre en Windows, Mac y Linux: espera `calidad` y los 4
-   `comprobar` en verde y arregla lo que falle con una issue y su PR hacia la spec.
+   `Closes #<spec>`. La guardia `archivos` deja pasar una rama `spec/...` sin mirar sus archivos: cada fase ya pasó la
+   suya (la guardia, si ya estaba en `main`, o la revisión a mano de Files).
+3. **El CI en los 3 sistemas.** Es la primera vez que la spec corre en Windows, Mac y Linux (`calidad` y `comprobar`
+   solo se disparan con PR hacia `main` o `desarrollo`): espera `calidad` y los 4 `comprobar` en verde y arregla lo que
+   falle con una issue y su PR hacia la spec.
 4. **La fusión.** Pídela al dueño como dice `.claude/lecciones.md` («El dueño»). Con su «sí», «Rebase and merge».
 5. **El plan.** Actualiza la issue del plan (#15): la spec queda hecha y se dice cuál sigue.
 6. **El traspaso.** Reescribe `.claude/traspaso.md` entero, en una página: lo publicado, lo que está en curso y lo que
