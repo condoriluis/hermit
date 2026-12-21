@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -14,6 +14,7 @@ import {
 import { createServer, request } from 'node:http'
 import { join, resolve, sep } from 'node:path'
 import test from 'node:test'
+import { promisify } from 'node:util'
 import type { Card } from '../shared/types.ts'
 import { Sessions } from './sessions.ts'
 import { clienteYoutube, youtube } from './youtube.ts'
@@ -30,6 +31,18 @@ test('las credenciales deben ser OAuth de escritorio, nunca la llave de Ideas', 
     { id: '123.apps.googleusercontent.com', secreto: 'prueba' }
   )
 })
+
+/**
+ * Espera a que el trabajo de fondo llegue a `listo`. Con la máquina ocupada tarda más, así que no hay un número fijo de
+ * vueltas: solo un plazo amplio que, si se agota, dice qué se esperaba. Así el test falla por el código, no por la carga.
+ */
+async function esperar(que: string, listo: () => boolean | Promise<boolean>, plazo = 15_000) {
+  const limite = Date.now() + plazo
+  while (!(await listo())) {
+    if (Date.now() > limite) assert.fail(`Pasaron ${plazo / 1000} s esperando ${que}.`)
+    await new Promise((r) => setTimeout(r, 10))
+  }
+}
 
 test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir una subida terminada', async (t) => {
   const base = resolve('data')
@@ -254,15 +267,16 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
   assert.equal((await pedir('/subida', datos)).status, 202)
   assert.ok(servicio.ocupado())
   completar()
-  let estado = JSON.parse((await pedir(`/subida?${new URLSearchParams({ cardId: 'prueba', ruta })}`)).texto)
-  for (let n = 0; estado.estado === 'subiendo' && n < 30; n++) {
-    await new Promise((r) => setTimeout(r, 10))
+  let estado = { estado: 'subiendo' } as { estado: string; id?: string; url?: string }
+  await esperar('a que la subida deje de estar «subiendo»', async () => {
     estado = JSON.parse((await pedir(`/subida?${new URLSearchParams({ cardId: 'prueba', ruta })}`)).texto)
-  }
+    return estado.estado !== 'subiendo'
+  })
   assert.equal(estado.id, 'video-final')
   assert.equal(estado.estado, 'terminado')
   assert.equal(estado.url, undefined)
-  assert.equal(servicio.ocupado(), null)
+  // «terminado» se guarda en cuanto YouTube confirma, antes de cerrar el archivo; el servicio se libera justo después.
+  await esperar('a que el servicio quede libre tras la subida', () => servicio.ocupado() === null)
   servicio = crear()
   assert.equal((await pedir('/subida', datos)).status, 200)
   assert.equal(insertados, 1)
@@ -272,6 +286,7 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
     body: '{}'
   })
   assert.equal(rechazado.status, 403)
+  const ejecutarArchivo = promisify(execFile)
   // El lote usa archivos reales para recorrer la misma identificación de formato que la galería.
   for (const [nombre, color, forma] of [
     ['primero', 'red', '320x180'],
@@ -281,7 +296,8 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
     const carpeta = join(cwd, nombre)
     mkdirSync(carpeta)
     const video = join(carpeta, 'video.mp4')
-    execFileSync(
+    // Sin bloquear el proceso: el servidor de la prueba sigue atendiendo mientras FFmpeg crea el video.
+    await ejecutarArchivo(
       'ffmpeg',
       [
         '-nostdin',
@@ -343,10 +359,7 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
   )
   assert.equal(insertados, 1)
   assert.equal((await pedir('/programar', { borradores })).status, 200)
-  async function esperarCola() {
-    for (let n = 0; servicio.ocupado() && n < 100; n++) await new Promise((r) => setTimeout(r, 10))
-    assert.equal(servicio.ocupado(), null)
-  }
+  const esperarCola = () => esperar('a que termine la cola de YouTube', () => servicio.ocupado() === null)
   await esperarCola()
   const terminado = JSON.parse((await pedir('/catalogo')).texto)
   const conError = terminado.videos.find((v: { subida?: { estado: string } }) => v.subida?.estado === 'error')
