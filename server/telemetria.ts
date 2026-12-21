@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import type { Card, Etapa, SessionMeta } from '../shared/types.ts'
 import { tiemposDe } from '../shared/etapas.ts'
 import { guardar } from './disco.ts'
@@ -69,5 +70,8 @@ export function anotar(
   hechos[folder] = marca
   const claves = Object.keys(hechos)
   if (claves.length > MAX_HECHOS) for (const k of claves.slice(0, claves.length - MAX_HECHOS)) delete hechos[k]
+  // Con la carpeta de datos recién creada, `youtube/` aún no existe: la voz y el render la crean al medir, pero esto
+  // puede llegar antes (#50).
+  mkdirSync(dirname(ruta), { recursive: true })
   guardar(ruta, JSON.stringify(d, null, 1))
 }
