@@ -9,7 +9,13 @@ import { Icono } from './Iconos'
  * viaja como `Imagen adjunta:` y se ve en miniatura. Solo imágenes — el servidor vuelve a comprobar que la ruta es una
  * pieza terminada, así que ninguna otra del disco entra.
  */
-export function ElegirImagen({ onCerrar, onAdjuntar }: { onCerrar(): void; onAdjuntar(p: { path: string; nombre: string; bytes: number }): void }) {
+export function ElegirImagen({
+  onCerrar,
+  onAdjuntar
+}: {
+  onCerrar(): void
+  onAdjuntar(p: { path: string; nombre: string; bytes: number }): void
+}) {
   const [imagenes, setImagenes] = useState<ImagenHecha[] | null>(null)
   const [error, setError] = useState('')
   const [yendo, setYendo] = useState('')
@@ -60,11 +66,19 @@ export function ElegirImagen({ onCerrar, onAdjuntar }: { onCerrar(): void; onAdj
             </div>
           )
         ) : !imagenes.length ? (
-          <p className="elegir-img-vacio">Aún no hay imágenes en «Mis imágenes»: las llena la card «Imágenes con IA».</p>
+          <p className="elegir-img-vacio">
+            Aún no hay imágenes en «Mis imágenes»: las llena la card «Imágenes con IA».
+          </p>
         ) : (
           <div className="elegir-img-rejilla">
             {imagenes.map((i) => (
-              <button key={i.ruta} className={`elegir-img-tile${yendo === i.ruta ? ' yendo' : ''}`} disabled={!!yendo} title={i.titulo} onClick={() => elegir(i)}>
+              <button
+                key={i.ruta}
+                className={`elegir-img-tile${yendo === i.ruta ? ' yendo' : ''}`}
+                disabled={!!yendo}
+                title={i.titulo}
+                onClick={() => elegir(i)}
+              >
                 <span className="elegir-img-marco">
                   <img src={src(i)} alt="" loading="lazy" />
                 </span>
