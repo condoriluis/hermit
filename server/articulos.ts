@@ -78,7 +78,8 @@ function limpiar(d: ArticulosConfig): ArticulosConfig {
     folder: vacio(cl.folder, 100) || 'articulos'
   }
   if (cloudinary.cloudName || cloudinary.apiKey || cloudinary.apiSecret) c.cloudinary = cloudinary
-  if (typeof d.categoryId === 'number' && Number.isFinite(d.categoryId) && d.categoryId > 0) c.categoryId = Math.floor(d.categoryId)
+  if (typeof d.categoryId === 'number' && Number.isFinite(d.categoryId) && d.categoryId > 0)
+    c.categoryId = Math.floor(d.categoryId)
   else {
     const slug = vacio(d.categoryId, 100)
     if (slug) c.categoryId = slug
@@ -98,12 +99,12 @@ export function articulos(app: string) {
   }
   async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
     if (path === '/api/articulos/config') {
-      if (req.method === 'GET') return json(res, 200, leer()), true
+      if (req.method === 'GET') return (json(res, 200, leer()), true)
       if (req.method === 'POST') {
         const c = limpiar(await cuerpo<ArticulosConfig>(req))
         mkdirSync(dirname(archivo), { recursive: true })
         guardar(archivo, JSON.stringify(c, null, 1))
-        return json(res, 200, c), true
+        return (json(res, 200, c), true)
       }
       return false
     }
@@ -112,7 +113,7 @@ export function articulos(app: string) {
       const d = await cuerpo<ArticulosConfig>(req)
       const apiUrl = vacio(d.apiUrl, 300)
       const apiKey = vacio(d.apiKey, 500)
-      if (!apiUrl || !apiKey) return json(res, 200, { ok: false, detalle: 'Faltan la dirección o la llave.' }), true
+      if (!apiUrl || !apiKey) return (json(res, 200, { ok: false, detalle: 'Faltan la dirección o la llave.' }), true)
       let base = ''
       try {
         const u = new URL(apiUrl)
@@ -120,7 +121,7 @@ export function articulos(app: string) {
       } catch {
         // la dirección no es URL: cae al aviso
       }
-      if (!base) return json(res, 200, { ok: false, detalle: 'La dirección no es una URL http(s) válida.' }), true
+      if (!base) return (json(res, 200, { ok: false, detalle: 'La dirección no es una URL http(s) válida.' }), true)
       const ep = vacio(d.endpoint, 200)
       const ruta = ep ? (ep.startsWith('/') ? ep : `/${ep}`) : '/api/articles'
       const auth = vacio(d.authHeader, 100)
@@ -135,16 +136,51 @@ export function articulos(app: string) {
       }
       headers[cab] = apiKey
       try {
-        const r = await fetch(base + ruta, { method: 'GET', headers, redirect: 'follow', signal: AbortSignal.timeout(10_000) })
+        const r = await fetch(base + ruta, {
+          method: 'GET',
+          headers,
+          redirect: 'follow',
+          signal: AbortSignal.timeout(10_000)
+        })
         const muestra = (await r.text().catch(() => '')).slice(0, 300)
-        if (r.ok) return json(res, 200, { ok: true, estado: r.status, detalle: `La API respondió ${r.status} y aceptó la llave en la prueba de lectura.`, muestra }), true
+        if (r.ok)
+          return (
+            json(res, 200, {
+              ok: true,
+              estado: r.status,
+              detalle: `La API respondió ${r.status} y aceptó la llave en la prueba de lectura.`,
+              muestra
+            }),
+            true
+          )
         if (r.status === 401 || r.status === 403)
-          return json(res, 200, { ok: false, estado: r.status, detalle: `La API respondió pero rechazó la llave (HTTP ${r.status}): revisa el header «${cab}» y su valor.`, muestra }), true
+          return (
+            json(res, 200, {
+              ok: false,
+              estado: r.status,
+              detalle: `La API respondió pero rechazó la llave (HTTP ${r.status}): revisa el header «${cab}» y su valor.`,
+              muestra
+            }),
+            true
+          )
         if (r.status === 404 || r.status === 405)
-          return json(res, 200, { ok: false, estado: r.status, detalle: `El servidor responde, pero ${ruta} no acepta lectura (HTTP ${r.status}). La llave no se pudo comprobar así: se confirmará al publicar.`, muestra }), true
-        return json(res, 200, { ok: false, estado: r.status, detalle: `La API respondió HTTP ${r.status}.`, muestra }), true
+          return (
+            json(res, 200, {
+              ok: false,
+              estado: r.status,
+              detalle: `El servidor responde, pero ${ruta} no acepta lectura (HTTP ${r.status}). La llave no se pudo comprobar así: se confirmará al publicar.`,
+              muestra
+            }),
+            true
+          )
+        return (
+          json(res, 200, { ok: false, estado: r.status, detalle: `La API respondió HTTP ${r.status}.`, muestra }), true
+        )
       } catch (e) {
-        return json(res, 200, { ok: false, detalle: `No se pudo conectar: ${e instanceof Error ? e.message : String(e)}` }), true
+        return (
+          json(res, 200, { ok: false, detalle: `No se pudo conectar: ${e instanceof Error ? e.message : String(e)}` }),
+          true
+        )
       }
     }
     return false
