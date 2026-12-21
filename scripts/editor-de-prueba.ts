@@ -144,9 +144,37 @@ export async function recorrer(base: string, proyecto: string, lazo: Lazo): Prom
     return { tipo: r.headers.get('content-type') ?? '', cuerpo }
   }
   const json = async (ruta: string, init?: RequestInit) => JSON.parse((await pedir(ruta, init)).cuerpo.toString('utf8'))
-  const tira = async (clip: string) => {
-    const { tipo } = await pedir(`/api/recortes/filmstrip?${q}&clip=${clip}&dur=1`)
-    if (tipo !== 'image/jpeg') throw new Error(`La tira de ${clip} no es una imagen (${tipo})`)
+  // Lo que hace la línea de tiempo (`web/src/TiraClip.tsx`): pide el índice de las fuentes, que pone en la cola las
+  // hojas que faltan, y baja cada hoja cuando está. Aquí se vuelve a preguntar cada 100 ms, no cada 600 como la web,
+  // para medir cuándo está lista cada hoja y no cuándo se pregunta.
+  type Indice = { v: string; listas: number[]; pendientes: number }
+  const hoja = async (v: string, i: number) => {
+    const { tipo, cuerpo } = await pedir(`/api/recortes/tiras/hoja?${q}&v=${v}&hoja=${i}`)
+    if (tipo !== 'image/jpeg' || cuerpo.subarray(0, 2).toString('hex') !== 'ffd8')
+      throw new Error(`La hoja ${i} de ${v} no es una imagen (${tipo})`)
+  }
+  const tiras = async (alVer: (clip: string) => void) => {
+    const bajadas = new Set<string>()
+    for (;;) {
+      const { fuentes } = (await json(`/api/recortes/tiras?${q}`)) as { fuentes: Record<string, Indice> }
+      if (Object.keys(fuentes).length !== CLIPS)
+        throw new Error(`El índice trae ${Object.keys(fuentes).length} fuentes`)
+      const nuevas = Object.entries(fuentes).flatMap(([clip, f]) =>
+        f.listas.filter((i) => !bajadas.has(`${f.v}/${i}`)).map((i) => ({ clip, v: f.v, i }))
+      )
+      await Promise.all(
+        nuevas.map(async ({ clip, v, i }) => {
+          bajadas.add(`${v}/${i}`)
+          await hoja(v, i)
+          alVer(clip)
+        })
+      )
+      if (Object.values(fuentes).every((f) => !f.pendientes)) {
+        if (Object.values(fuentes).some((f) => !f.listas.length)) throw new Error('Una fuente se quedó sin tira')
+        return
+      }
+      await dormir(100)
+    }
   }
   const medir = async (nombre: string, hacer: () => Promise<unknown>) => {
     await lazo.paso()
@@ -165,7 +193,9 @@ export async function recorrer(base: string, proyecto: string, lazo: Lazo): Prom
   let primera = 0
   await medir('Las 20 tiras a la vez (en frío)', async () => {
     const t0 = performance.now()
-    await Promise.all(nombres.map((n) => tira(n).then(() => (primera ||= performance.now() - t0))))
+    await tiras(() => {
+      primera ||= performance.now() - t0
+    })
   })
   pasos.push({ nombre: 'La primera de esas tiras', ms: primera, bloqueo: Number.NaN })
   await medir('GET /api/recortes, de nuevo (mediana de 10)', async () => {
@@ -180,14 +210,16 @@ export async function recorrer(base: string, proyecto: string, lazo: Lazo): Prom
   await medir('Audios y onda', async () => {
     await Promise.all([json(`/api/recortes/audios?${q}`), json(`/api/recortes/onda?${q}&src=audio/musica.wav`)])
   })
-  // La tira recién hecha se sirve tal cual 1,5 s (un arrastre no relanza FFmpeg en cada cuadro): se espera a que pase.
-  await dormir(1600)
   let tiraNueva = 0
   await medir('Recortar un clip y pedir su tira', async () => {
     const recortes = { version: 2, clips: { [nombres[0]]: { desde: 1 } } }
     await json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })
+    // La web ya tiene la hoja (caché `immutable`): solo vuelve a pedir el índice. Aquí también la hoja, sin caché.
     const t0 = performance.now()
-    await tira(nombres[0])
+    const { fuentes } = (await json(`/api/recortes/tiras?${q}`)) as { fuentes: Record<string, Indice> }
+    const f = fuentes[nombres[0]]
+    if (!f?.listas.includes(0) || f.pendientes) throw new Error('Recortar no debe rehacer la tira')
+    await hoja(f.v, 0)
     tiraNueva = performance.now() - t0
   })
   pasos.push({ nombre: 'La tira tras recortar', ms: tiraNueva, bloqueo: Number.NaN })
