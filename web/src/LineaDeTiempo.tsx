@@ -13,13 +13,33 @@ import './LineaDeTiempo.css'
  */
 
 /** Una escena en la línea de tiempo, en segundos. `marca`: su número o su id (`b06`); `cuadro`: su miniatura, si la tiene. `escena`: su id si la plantilla lo da (edicion.json, V8). */
-export type Clip = { id: string; marca: string; nombre: string; desde: number; hasta: number; cuadro?: ReactNode; title?: string; escena?: string; tira?: string; tiraInicio?: number; tiraDur?: number; badge?: string }
+export type Clip = {
+  id: string
+  marca: string
+  nombre: string
+  desde: number
+  hasta: number
+  cuadro?: ReactNode
+  title?: string
+  escena?: string
+  tira?: string
+  tiraInicio?: number
+  tiraDur?: number
+  badge?: string
+}
 
 /** Lo que suena, ya como archivo de la carpeta del hilo. */
 export type Pista = Omit<AudioMotor, 'src'> & { ruta: string }
 
 /** Clip de texto o subtítulo en timeline. */
-export type TextoClip = { id: string; tipo: 'texto' | 'sub'; texto: string; desde: number; hasta: number; fila?: number }
+export type TextoClip = {
+  id: string
+  tipo: 'texto' | 'sub'
+  texto: string
+  desde: number
+  hasta: number
+  fila?: number
+}
 
 /** Clip de audio en timeline (audio de clip enlazado, audio separado o música). */
 export type AudioClip = {
@@ -45,7 +65,13 @@ export type AudioClip = {
  *  inicio/fin, una marca en cada unión para elegir la transición, y la tijera de CapCut: un clic en un clip marca el
  *  punto de corte con su línea vertical y sus opciones. `dt` son segundos de la línea; `fase` marca el arrastre. */
 export type Editar = {
-  onBorde(id: string, lado: 'ini' | 'fin', dt: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean }): void
+  onBorde(
+    id: string,
+    lado: 'ini' | 'fin',
+    dt: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean }
+  ): void
   onUnion(i: number): void
   /** Lo que lleva la unión tras la escena `i` (la transición elegida), para su marca. */
   union?(i: number): string
@@ -84,12 +110,34 @@ export type Editar = {
   onAbrirAgregarAudio?(): void
   onAgregarTexto?(): void
   onAbrirSubtitulos?(): void
-  onTextoMover?(t: TextoClip, nuevoDesde: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean; fila?: number }): void
-  onTextoBorde?(t: TextoClip, lado: 'ini' | 'fin', dt: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean }): void
+  onTextoMover?(
+    t: TextoClip,
+    nuevoDesde: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean; fila?: number }
+  ): void
+  onTextoBorde?(
+    t: TextoClip,
+    lado: 'ini' | 'fin',
+    dt: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean }
+  ): void
   onAudioVolumen?(a: AudioClip, volumen: number, fase: 'inicio' | 'mover' | 'fin'): void
   onAudioFade?(a: AudioClip, lado: 'ini' | 'fin', segs: number, fase: 'inicio' | 'mover' | 'fin'): void
-  onAudioMover?(a: AudioClip, nuevoDesde: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean }): void
-  onAudioBorde?(a: AudioClip, lado: 'ini' | 'fin', dt: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean }): void
+  onAudioMover?(
+    a: AudioClip,
+    nuevoDesde: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean }
+  ): void
+  onAudioBorde?(
+    a: AudioClip,
+    lado: 'ini' | 'fin',
+    dt: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean }
+  ): void
   /** Soltar un audio sobre otra fila de la línea: `carril` es su índice, `'voz'` la fila del audio de los clips. */
   onAudioCarril?(a: AudioClip, carril: number | 'voz'): void
   undo?(): void
@@ -197,7 +245,15 @@ export function LineaDeTiempo(props: {
   acercarRef.current = acercar
 
   // Arrastrar: recorrer (o marcar un tramo con Shift). Un clic sin moverse sobre una escena la elige.
-  const arrastre = useRef<{ modo: 'recorrer' | 'tramo'; desde: number; x: number; movido: boolean; clip?: Clip; pieza?: Clip; audio?: AudioClip } | null>(null)
+  const arrastre = useRef<{
+    modo: 'recorrer' | 'tramo'
+    desde: number
+    x: number
+    movido: boolean
+    clip?: Clip
+    pieza?: Clip
+    audio?: AudioClip
+  } | null>(null)
   const [fantasma, setFantasma] = useState<number | null>(null)
   const [snapLocal, setSnapLocal] = useState<number | null>(null)
   const [infoAbierta, setInfoAbierta] = useState(false)
@@ -244,7 +300,15 @@ export function LineaDeTiempo(props: {
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     const t = tiempoEn(e.clientX)
-    arrastre.current = { modo: e.shiftKey ? 'tramo' : 'recorrer', desde: t, x: e.clientX, movido: false, clip: clipEn(e.target), pieza: piezaEn(e.target), audio: audioEn(e.target) }
+    arrastre.current = {
+      modo: e.shiftKey ? 'tramo' : 'recorrer',
+      desde: t,
+      x: e.clientX,
+      movido: false,
+      clip: clipEn(e.target),
+      pieza: piezaEn(e.target),
+      audio: audioEn(e.target)
+    }
     if (e.shiftKey) props.onRango([t, t])
     else props.onIr(t, { recorriendo: true })
   }
@@ -298,7 +362,8 @@ export function LineaDeTiempo(props: {
   const paso = PASOS.find((s) => s * porSeg >= 72) ?? 1200
   const primera = Math.floor(izq / porSeg / paso) * paso
   const marcas: number[] = []
-  for (let t = primera; t <= Math.min(duracion, (izq + ancho) / porSeg + paso); t += paso) marcas.push(Math.round(t * 100) / 100)
+  for (let t = primera; t <= Math.min(duracion, (izq + ancho) / porSeg + paso); t += paso)
+    marcas.push(Math.round(t * 100) / 100)
 
   // Las pistas que hay: las escenas si las marca el video (o mientras no hay nada), las piezas en cuanto se conocen.
   // La onda del motor (`Ondas`) solo se muestra si trae pistas reales o cuando no hay pista de audio por clips (`audios`),
@@ -368,17 +433,30 @@ export function LineaDeTiempo(props: {
         {props.editar && (
           <>
             <span className="linea-sep" aria-hidden="true" />
-            <button data-tip="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled={!props.editar.canUndo} onClick={() => props.editar?.undo?.()}>
+            <button
+              data-tip="Deshacer (Ctrl+Z)"
+              aria-label="Deshacer"
+              disabled={!props.editar.canUndo}
+              onClick={() => props.editar?.undo?.()}
+            >
               <Icono de="deshacer" />
             </button>
-            <button data-tip="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled={!props.editar.canRedo} onClick={() => props.editar?.redo?.()}>
+            <button
+              data-tip="Rehacer (Ctrl+Y)"
+              aria-label="Rehacer"
+              disabled={!props.editar.canRedo}
+              onClick={() => props.editar?.redo?.()}
+            >
               <Icono de="rehacer" />
             </button>
             <span className="linea-sep" aria-hidden="true" />
             <button
               data-tip="Dividir (Ctrl+B)"
               aria-label="Dividir"
-              disabled={!props.editar.puedeDividir || (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)}
+              disabled={
+                !props.editar.puedeDividir ||
+                (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)
+              }
               onClick={() => props.editar?.dividir?.()}
             >
               <Icono de="corte" />
@@ -388,7 +466,10 @@ export function LineaDeTiempo(props: {
                 <button
                   data-tip="Recortar izquierda"
                   aria-label="Recortar izquierda"
-                  disabled={!props.editar.puedeDividir || (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)}
+                  disabled={
+                    !props.editar.puedeDividir ||
+                    (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)
+                  }
                   onClick={() => props.editar?.alLado?.('izq')}
                 >
                   <Icono de="corteIzq" />
@@ -396,7 +477,10 @@ export function LineaDeTiempo(props: {
                 <button
                   data-tip="Recortar derecha"
                   aria-label="Recortar derecha"
-                  disabled={!props.editar.puedeDividir || (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)}
+                  disabled={
+                    !props.editar.puedeDividir ||
+                    (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)
+                  }
                   onClick={() => props.editar?.alLado?.('der')}
                 >
                   <Icono de="corteDer" />
@@ -428,11 +512,7 @@ export function LineaDeTiempo(props: {
             >
               <Icono de="musica" />
             </button>
-            <button
-              data-tip="Añadir texto"
-              aria-label="Añadir texto"
-              onClick={() => props.editar?.onAgregarTexto?.()}
-            >
+            <button data-tip="Añadir texto" aria-label="Añadir texto" onClick={() => props.editar?.onAgregarTexto?.()}>
               <Icono de="texto" />
             </button>
             <button
@@ -477,7 +557,12 @@ export function LineaDeTiempo(props: {
             <div className="linea-info" role="dialog" aria-label="Guía rápida de la línea de tiempo">
               <div className="linea-info-head">
                 <span>Controles de la línea de tiempo</span>
-                <button type="button" className="linea-info-cerrar" aria-label="Cerrar" onClick={() => setInfoAbierta(false)}>
+                <button
+                  type="button"
+                  className="linea-info-cerrar"
+                  aria-label="Cerrar"
+                  onClick={() => setInfoAbierta(false)}
+                >
                   <Icono de="cerrar" />
                 </button>
               </div>
@@ -486,34 +571,85 @@ export function LineaDeTiempo(props: {
                   <div className="linea-info-sec">
                     <div className="linea-info-sub">Mouse y pistas</div>
                     <ul>
-                      <li><span>Mover cabezal / marcar corte</span><b>Clic</b></li>
-                      <li><span>Recortar inicio o fin</span><b>Bordes</b></li>
-                      <li><span>Reordenar / añadir transición</span><b>Arrastrar / ⋮</b></li>
-                      <li><span>Subir o bajar volumen</span><b>Línea en Audio</b></li>
-                      <li><span>Fade in / out · Doble clic 100%</span><b>Esquinas Audio</b></li>
-                      <li><span>Seleccionar varios clips</span><b>Ctrl + Clic</b></li>
+                      <li>
+                        <span>Mover cabezal / marcar corte</span>
+                        <b>Clic</b>
+                      </li>
+                      <li>
+                        <span>Recortar inicio o fin</span>
+                        <b>Bordes</b>
+                      </li>
+                      <li>
+                        <span>Reordenar / añadir transición</span>
+                        <b>Arrastrar / ⋮</b>
+                      </li>
+                      <li>
+                        <span>Subir o bajar volumen</span>
+                        <b>Línea en Audio</b>
+                      </li>
+                      <li>
+                        <span>Fade in / out · Doble clic 100%</span>
+                        <b>Esquinas Audio</b>
+                      </li>
+                      <li>
+                        <span>Seleccionar varios clips</span>
+                        <b>Ctrl + Clic</b>
+                      </li>
                     </ul>
                   </div>
                   <div className="linea-info-sec">
                     <div className="linea-info-sub">Atajos de teclado</div>
                     <ul>
-                      <li><span>Reproducir / pausar</span><kbd>Espacio</kbd></li>
-                      <li><span>Mover ±1 cuadro / ±1 s</span><kbd>← → · Shift</kbd></li>
-                      <li><span>Dividir en marca o cabezal</span><kbd>Ctrl+B</kbd></li>
-                      <li><span>Duplicar clip</span><kbd>Ctrl+D</kbd></li>
-                      <li><span>Deshacer / Rehacer</span><kbd>Ctrl+Z / Y</kbd></li>
-                      <li><span>Snap · Eliminar</span><kbd>S · Supr</kbd></li>
+                      <li>
+                        <span>Reproducir / pausar</span>
+                        <kbd>Espacio</kbd>
+                      </li>
+                      <li>
+                        <span>Mover ±1 cuadro / ±1 s</span>
+                        <kbd>← → · Shift</kbd>
+                      </li>
+                      <li>
+                        <span>Dividir en marca o cabezal</span>
+                        <kbd>Ctrl+B</kbd>
+                      </li>
+                      <li>
+                        <span>Duplicar clip</span>
+                        <kbd>Ctrl+D</kbd>
+                      </li>
+                      <li>
+                        <span>Deshacer / Rehacer</span>
+                        <kbd>Ctrl+Z / Y</kbd>
+                      </li>
+                      <li>
+                        <span>Snap · Eliminar</span>
+                        <kbd>S · Supr</kbd>
+                      </li>
                     </ul>
                   </div>
                 </div>
               ) : (
                 <div className="linea-info-sec">
                   <ul>
-                    <li><span>Ir a un segundo</span><b>Clic en la regla</b></li>
-                    <li><span>Recorrer con audio</span><b>Arrastrar</b></li>
-                    <li><span>Marcar tramo para el agente</span><b>Shift + Arrastrar</b></li>
-                    <li><span>Elegir escena o subtítulos</span><b>Clic en pista</b></li>
-                    <li><span>Acercar / alejar zoom</span><b>Ctrl + Rueda</b></li>
+                    <li>
+                      <span>Ir a un segundo</span>
+                      <b>Clic en la regla</b>
+                    </li>
+                    <li>
+                      <span>Recorrer con audio</span>
+                      <b>Arrastrar</b>
+                    </li>
+                    <li>
+                      <span>Marcar tramo para el agente</span>
+                      <b>Shift + Arrastrar</b>
+                    </li>
+                    <li>
+                      <span>Elegir escena o subtítulos</span>
+                      <b>Clic en pista</b>
+                    </li>
+                    <li>
+                      <span>Acercar / alejar zoom</span>
+                      <b>Ctrl + Rueda</b>
+                    </li>
                   </ul>
                 </div>
               )}
@@ -521,10 +657,20 @@ export function LineaDeTiempo(props: {
           )}
         </div>
         <span className="spacer" />
-        <button data-tip="Alejar" aria-label="Alejar" disabled={porSeg <= ajustado * 1.001} onClick={() => acercar(0.66)}>
+        <button
+          data-tip="Alejar"
+          aria-label="Alejar"
+          disabled={porSeg <= ajustado * 1.001}
+          onClick={() => acercar(0.66)}
+        >
           <Icono de="alejar" />
         </button>
-        <button data-tip="Acercar (Ctrl+rueda)" aria-label="Acercar" disabled={porSeg >= MAX_POR_SEGUNDO || !duracion} onClick={() => acercar(1.5)}>
+        <button
+          data-tip="Acercar (Ctrl+rueda)"
+          aria-label="Acercar"
+          disabled={porSeg >= MAX_POR_SEGUNDO || !duracion}
+          onClick={() => acercar(1.5)}
+        >
           <Icono de="acercar" />
         </button>
         <button data-tip="Ajustar vista" aria-label="Ver el video entero" disabled={!zoom} onClick={() => acercar(0)}>
@@ -590,46 +736,46 @@ export function LineaDeTiempo(props: {
           const silenciada = !!est?.silenciada || carril.items.every((a) => a.silencio || (a.volumen ?? 1) <= 0.001)
           const bloqueada = !!est?.bloqueada || !!props.editar?.audioBloqueado
           return (
-          <div className="linea-nombre-pista" key={carril.items[0]?.id ?? `audio-${i}`}>
-            <span>{i === 0 ? 'Audio' : `Audio ${i + 1}`}</span>
-            {props.editar && (
-              <div className="linea-pista-btns">
-                {props.editar.onToggleSilencioPista && (
-                  <button
-                    type="button"
-                    className={`linea-pista-btn${silenciada ? ' silenciada' : ''}`}
-                    data-tip={silenciada ? 'Activar audio' : 'Silenciar audio'}
-                    aria-label={silenciada ? 'Activar esta fila de audio' : 'Silenciar esta fila de audio'}
-                    onClick={() => props.editar?.onToggleSilencioPista?.(carril.key)}
-                  >
-                    <Icono de={silenciada ? 'silencio' : 'sonido'} />
-                  </button>
-                )}
-                {props.editar.onToggleBloquearAudio && (
-                  <button
-                    type="button"
-                    className={`linea-pista-btn${bloqueada ? ' silenciada' : ''}`}
-                    data-tip={bloqueada ? 'Desbloquear' : 'Bloquear'}
-                    aria-label={bloqueada ? 'Desbloquear esta fila de audio' : 'Bloquear esta fila de audio'}
-                    onClick={() => props.editar?.onToggleBloquearAudio?.(carril.key)}
-                  >
-                    <Icono de={bloqueada ? 'candado' : 'candadoAbierto'} />
-                  </button>
-                )}
-                {i === 0 && props.editar.onAbrirAgregarAudio && (
-                  <button
-                    type="button"
-                    className="linea-pista-btn"
-                    data-tip="Añadir música/audio"
-                    aria-label="Añadir música o audio a la pista"
-                    onClick={() => props.editar?.onAbrirAgregarAudio?.()}
-                  >
-                    <Icono de="mas" />
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+            <div className="linea-nombre-pista" key={carril.items[0]?.id ?? `audio-${i}`}>
+              <span>{i === 0 ? 'Audio' : `Audio ${i + 1}`}</span>
+              {props.editar && (
+                <div className="linea-pista-btns">
+                  {props.editar.onToggleSilencioPista && (
+                    <button
+                      type="button"
+                      className={`linea-pista-btn${silenciada ? ' silenciada' : ''}`}
+                      data-tip={silenciada ? 'Activar audio' : 'Silenciar audio'}
+                      aria-label={silenciada ? 'Activar esta fila de audio' : 'Silenciar esta fila de audio'}
+                      onClick={() => props.editar?.onToggleSilencioPista?.(carril.key)}
+                    >
+                      <Icono de={silenciada ? 'silencio' : 'sonido'} />
+                    </button>
+                  )}
+                  {props.editar.onToggleBloquearAudio && (
+                    <button
+                      type="button"
+                      className={`linea-pista-btn${bloqueada ? ' silenciada' : ''}`}
+                      data-tip={bloqueada ? 'Desbloquear' : 'Bloquear'}
+                      aria-label={bloqueada ? 'Desbloquear esta fila de audio' : 'Bloquear esta fila de audio'}
+                      onClick={() => props.editar?.onToggleBloquearAudio?.(carril.key)}
+                    >
+                      <Icono de={bloqueada ? 'candado' : 'candadoAbierto'} />
+                    </button>
+                  )}
+                  {i === 0 && props.editar.onAbrirAgregarAudio && (
+                    <button
+                      type="button"
+                      className="linea-pista-btn"
+                      data-tip="Añadir música/audio"
+                      aria-label="Añadir música o audio a la pista"
+                      onClick={() => props.editar?.onAbrirAgregarAudio?.()}
+                    >
+                      <Icono de="mas" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )
         })}
         {mostrarOndas && <span>{audios.length > 0 ? 'Mezcla' : 'Audio'}</span>}
@@ -658,9 +804,40 @@ export function LineaDeTiempo(props: {
               </span>
             ))}
           </div>
-          {conTextos && <PistaTextos textos={textos} carriles={carrilesTexto} porSeg={porSeg} elegido={props.textoElegido} editar={props.editar} onTexto={props.onTexto} visIni={visIni} visFin={visFin} />}
-          {conEscenas && <Escenas escenas={props.escenas} porSeg={porSeg} elegida={props.elegida} agente={props.agente} sin={props.sinEscenas} editar={props.editar} visIni={visIni} visFin={visFin} />}
-          {nCarriles > 0 && <Piezas piezas={props.piezas} carriles={carriles} porSeg={porSeg} elegida={props.pieza} visIni={visIni} visFin={visFin} />}
+          {conTextos && (
+            <PistaTextos
+              textos={textos}
+              carriles={carrilesTexto}
+              porSeg={porSeg}
+              elegido={props.textoElegido}
+              editar={props.editar}
+              onTexto={props.onTexto}
+              visIni={visIni}
+              visFin={visFin}
+            />
+          )}
+          {conEscenas && (
+            <Escenas
+              escenas={props.escenas}
+              porSeg={porSeg}
+              elegida={props.elegida}
+              agente={props.agente}
+              sin={props.sinEscenas}
+              editar={props.editar}
+              visIni={visIni}
+              visFin={visFin}
+            />
+          )}
+          {nCarriles > 0 && (
+            <Piezas
+              piezas={props.piezas}
+              carriles={carriles}
+              porSeg={porSeg}
+              elegida={props.pieza}
+              visIni={visIni}
+              visFin={visFin}
+            />
+          )}
           {carrilesAudio.map((carril, i) => {
             const esDestino = arrDestino !== undefined && String(carril.key) === arrDestino
             return (
@@ -672,29 +849,43 @@ export function LineaDeTiempo(props: {
                 alDestino={setArrDestino}
                 fantasma={esDestino ? audioFantasma : undefined}
                 destino={esDestino}
-              porSeg={porSeg}
-              elegidas={props.audioElegido ? [props.audioElegido, ...(props.audioExtras ?? [])] : (props.audioExtras ?? [])}
-              ondaSrc={props.ondaSrc}
-              editar={props.editar}
-              onSeleccionar={(a, t, multi) => {
-                props.editar?.onMarca?.(t, 'audio')
-                props.onAudio?.(a, multi)
-              }}
+                porSeg={porSeg}
+                elegidas={
+                  props.audioElegido ? [props.audioElegido, ...(props.audioExtras ?? [])] : (props.audioExtras ?? [])
+                }
+                ondaSrc={props.ondaSrc}
+                editar={props.editar}
+                onSeleccionar={(a, t, multi) => {
+                  props.editar?.onMarca?.(t, 'audio')
+                  props.onAudio?.(a, multi)
+                }}
                 tiempoEn={tiempoEn}
                 visIni={visIni}
                 visFin={visFin}
               />
             )
           })}
-          {mostrarOndas && <Ondas sessionId={props.sessionId} pistas={props.pistas} porSeg={porSeg} izq={izq} ancho={ancho} />}
+          {mostrarOndas && (
+            <Ondas sessionId={props.sessionId} pistas={props.pistas} porSeg={porSeg} izq={izq} ancho={ancho} />
+          )}
           {props.rango && (
-            <div className="linea-rango" style={{ left: props.rango[0] * porSeg, width: (props.rango[1] - props.rango[0]) * porSeg }}>
-              <span className="linea-rango-tag mono">{reloj(props.rango[0], true)} – {reloj(props.rango[1], true)}</span>
+            <div
+              className="linea-rango"
+              style={{ left: props.rango[0] * porSeg, width: (props.rango[1] - props.rango[0]) * porSeg }}
+            >
+              <span className="linea-rango-tag mono">
+                {reloj(props.rango[0], true)} – {reloj(props.rango[1], true)}
+              </span>
             </div>
           )}
-          {guiaSnap !== null && guiaSnap !== undefined && <div className="linea-snap" style={{ left: guiaSnap * porSeg }} />}
+          {guiaSnap !== null && guiaSnap !== undefined && (
+            <div className="linea-snap" style={{ left: guiaSnap * porSeg }} />
+          )}
           {props.editar?.marca !== undefined && props.editar.onMarca && (
-            <div className={`marca-corte${props.editar.marcaPista === 'audio' ? ' audio' : ''}`} style={{ left: props.editar.marca * porSeg }} />
+            <div
+              className={`marca-corte${props.editar.marcaPista === 'audio' ? ' audio' : ''}`}
+              style={{ left: props.editar.marca * porSeg }}
+            />
           )}
           {fantasma !== null && (
             <div className="linea-fantasma" style={{ left: fantasma * porSeg }}>
@@ -709,7 +900,17 @@ export function LineaDeTiempo(props: {
 }
 
 /** El cabezal: se pinta solo con el segundo que suena y, mientras suena, no se sale de la vista. */
-function Cabezal({ reloj: r, porSeg, playing, scroller }: { reloj: Reloj; porSeg: number; playing: boolean; scroller: React.RefObject<HTMLDivElement | null> }) {
+function Cabezal({
+  reloj: r,
+  porSeg,
+  playing,
+  scroller
+}: {
+  reloj: Reloj
+  porSeg: number
+  playing: boolean
+  scroller: React.RefObject<HTMLDivElement | null>
+}) {
   const x = useTiempo(r) * porSeg
   useEffect(() => {
     const el = scroller.current
@@ -817,13 +1018,21 @@ const PistaTextos = memo(function PistaTextos({
           movido = true
           editar.onTextoMover!(tc, desde0, 'inicio', { porSeg, sinSnap: ev.shiftKey, fila: filaDe(ev.clientY) })
         }
-        editar.onTextoMover!(tc, Math.max(0, desde0 + (ev.clientX - x0) / porSeg), 'mover', { porSeg, sinSnap: ev.shiftKey, fila: filaDe(ev.clientY) })
+        editar.onTextoMover!(tc, Math.max(0, desde0 + (ev.clientX - x0) / porSeg), 'mover', {
+          porSeg,
+          sinSnap: ev.shiftKey,
+          fila: filaDe(ev.clientY)
+        })
       },
       onFin: (ev) => {
         if (movido) {
           const cx = ev?.clientX ?? x0
           const cy = ev?.clientY ?? y0
-          editar.onTextoMover!(tc, Math.max(0, desde0 + (cx - x0) / porSeg), 'fin', { porSeg, sinSnap: !!ev?.shiftKey, fila: filaDe(cy) })
+          editar.onTextoMover!(tc, Math.max(0, desde0 + (cx - x0) / porSeg), 'fin', {
+            porSeg,
+            sinSnap: !!ev?.shiftKey,
+            fila: filaDe(cy)
+          })
         } else {
           onTexto?.(tc)
         }
@@ -853,7 +1062,9 @@ const PistaTextos = memo(function PistaTextos({
 
   return (
     <div className="pista pista-texto-clips">
-      {!textos.length && <span className="pista-vacia muted small">Sin textos · pulsa + para añadir títulos o subtítulos</span>}
+      {!textos.length && (
+        <span className="pista-vacia muted small">Sin textos · pulsa + para añadir títulos o subtítulos</span>
+      )}
       {visibles.map(({ t, i }) => {
         const w = Math.max(10, (t.hasta - t.desde) * porSeg)
         return (
@@ -878,7 +1089,25 @@ const PistaTextos = memo(function PistaTextos({
   )
 })
 
-const Escenas = memo(function Escenas({ escenas, porSeg, elegida, agente, sin, editar, visIni, visFin }: { escenas: Clip[]; porSeg: number; elegida?: string; agente?: string; sin: string; editar?: Editar; visIni: number; visFin: number }) {
+const Escenas = memo(function Escenas({
+  escenas,
+  porSeg,
+  elegida,
+  agente,
+  sin,
+  editar,
+  visIni,
+  visFin
+}: {
+  escenas: Clip[]
+  porSeg: number
+  elegida?: string
+  agente?: string
+  sin: string
+  editar?: Editar
+  visIni: number
+  visFin: number
+}) {
   const [drag, setDrag] = useState<{ id: string; destino: number; xDrop: number } | null>(null)
   const visibles = escenas.filter((c) => c.hasta >= visIni && c.desde <= visFin)
   const multiSet = new Set(editar?.seleccionExtra ?? [])
@@ -920,7 +1149,9 @@ const Escenas = memo(function Escenas({ escenas, porSeg, elegida, agente, sin, e
   }
 
   return (
-    <div className={`pista pista-escenas${editar?.videoBloqueado ? ' bloqueada' : ''}${editar?.videoOculto ? ' oculta' : ''}`}>
+    <div
+      className={`pista pista-escenas${editar?.videoBloqueado ? ' bloqueada' : ''}${editar?.videoOculto ? ' oculta' : ''}`}
+    >
       {!escenas.length && <span className="pista-vacia muted small">{sin}</span>}
       {visibles.map((c) => {
         const ancho = (c.hasta - c.desde) * porSeg
@@ -933,19 +1164,34 @@ const Escenas = memo(function Escenas({ escenas, porSeg, elegida, agente, sin, e
             style={{ left: c.desde * porSeg, width: Math.max(3, ancho - 2) }}
             onPointerDown={editar && !editar.videoBloqueado ? (e) => downClip(e, c) : undefined}
             // En modo recorte el bloque es para cortar: sin tooltip (su texto largo salía en una cajita angosta).
-            title={editar ? undefined : (c.title ?? `${c.marca} · ${c.nombre}
+            title={
+              editar
+                ? undefined
+                : (c.title ??
+                  `${c.marca} · ${c.nombre}
 ${reloj(c.desde, true)} – ${reloj(c.hasta, true)}
 
-${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para su transición' : 'Clic: elegirla para pedir un cambio'}`)}
+${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para su transición' : 'Clic: elegirla para pedir un cambio'}`)
+            }
           >
             {/* La tira de fotogramas del clip: sprite por fuente, recortado al tramo visible (sin regenerar). */}
-            {c.tira && (() => {
-              const srcDur = Math.max(0.2, (c.tiraDur ?? (c.hasta - c.desde)) + (c.tiraInicio ?? 0))
-              const w = Math.max(3, ancho - 2)
-              const totalW = (srcDur / Math.max(0.2, c.hasta - c.desde)) * w
-              const off = ((c.tiraInicio ?? 0) / Math.max(0.2, c.hasta - c.desde)) * w
-              return <span className="clip-tira" style={{ backgroundImage: `url(${c.tira})`, backgroundSize: `${totalW}px 100%`, backgroundPosition: `-${off}px 0` }} />
-            })()}
+            {c.tira &&
+              (() => {
+                const srcDur = Math.max(0.2, (c.tiraDur ?? c.hasta - c.desde) + (c.tiraInicio ?? 0))
+                const w = Math.max(3, ancho - 2)
+                const totalW = (srcDur / Math.max(0.2, c.hasta - c.desde)) * w
+                const off = ((c.tiraInicio ?? 0) / Math.max(0.2, c.hasta - c.desde)) * w
+                return (
+                  <span
+                    className="clip-tira"
+                    style={{
+                      backgroundImage: `url(${c.tira})`,
+                      backgroundSize: `${totalW}px 100%`,
+                      backgroundPosition: `-${off}px 0`
+                    }}
+                  />
+                )
+              })()}
             {/* Con poco sitio, la escena es solo su bloque: la miniatura y el texto salen al acercar. */}
             {ancho >= 64 && c.cuadro}
             {ancho >= 26 && (
@@ -954,7 +1200,8 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
               </span>
             )}
             {c.badge && ancho >= 48 && <span className="clip-badges">{c.badge}</span>}
-            {editar && !editar.videoBloqueado &&
+            {editar &&
+              !editar.videoBloqueado &&
               (['ini', 'fin'] as const).map((lado) => (
                 <BordeClip key={lado} id={c.id} lado={lado} porSeg={porSeg} onBorde={editar.onBorde} />
               ))}
@@ -987,7 +1234,17 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
 })
 
 /** Una manija de recorte en el borde de un bloque: arrastrar mueve `desde` (izquierda) o `hasta` (derecha). */
-function BordeClip({ id, lado, porSeg, onBorde }: { id: string; lado: 'ini' | 'fin'; porSeg: number; onBorde: Editar['onBorde'] }) {
+function BordeClip({
+  id,
+  lado,
+  porSeg,
+  onBorde
+}: {
+  id: string
+  lado: 'ini' | 'fin'
+  porSeg: number
+  onBorde: Editar['onBorde']
+}) {
   function abajo(e: React.PointerEvent) {
     e.preventDefault()
     e.stopPropagation()
@@ -1010,13 +1267,20 @@ function BordeClip({ id, lado, porSeg, onBorde }: { id: string; lado: 'ini' | 'f
 }
 
 /** El carril de cada bloque: respeta `fila` manual y auto-ubica el resto por tiempo (sin solaparse). */
-function enCarriles<T extends { desde: number; hasta: number; fila?: number }>(piezas: T[], max = MAX_CARRILES): number[] {
+function enCarriles<T extends { desde: number; hasta: number; fila?: number }>(
+  piezas: T[],
+  max = MAX_CARRILES
+): number[] {
   const fin: number[] = []
   const res = new Array<number>(piezas.length).fill(0)
-  const orden = piezas.map((_, i) => i).sort((a, b) => piezas[a].desde - piezas[b].desde || piezas[a].hasta - piezas[b].hasta)
+  const orden = piezas
+    .map((_, i) => i)
+    .sort((a, b) => piezas[a].desde - piezas[b].desde || piezas[a].hasta - piezas[b].hasta)
   for (const i of orden) {
     const c = piezas[i]
-    let k = Number.isFinite(c.fila) ? Math.max(0, Math.min(max - 1, Math.round(c.fila as number))) : fin.findIndex((f) => f <= c.desde + 0.01)
+    let k = Number.isFinite(c.fila)
+      ? Math.max(0, Math.min(max - 1, Math.round(c.fila as number)))
+      : fin.findIndex((f) => f <= c.desde + 0.01)
     if (k < 0) k = fin.length < max ? fin.length : fin.indexOf(Math.min(...fin))
     while (fin.length <= k) fin.push(0)
     fin[k] = c.hasta
@@ -1026,7 +1290,21 @@ function enCarriles<T extends { desde: number; hasta: number; fila?: number }>(p
 }
 
 /** Las piezas, cada una en su carril y en el tramo en que se ve. No se vuelven a pintar mientras suena. */
-const Piezas = memo(function Piezas({ piezas, carriles, porSeg, elegida, visIni, visFin }: { piezas: Clip[]; carriles: number[]; porSeg: number; elegida?: string; visIni: number; visFin: number }) {
+const Piezas = memo(function Piezas({
+  piezas,
+  carriles,
+  porSeg,
+  elegida,
+  visIni,
+  visFin
+}: {
+  piezas: Clip[]
+  carriles: number[]
+  porSeg: number
+  elegida?: string
+  visIni: number
+  visFin: number
+}) {
   return (
     <div className="pista pista-piezas">
       {piezas.map((c, i) => {
@@ -1226,7 +1504,10 @@ const PistaAudioClips = memo(function PistaAudioClips({
   }
 
   return (
-    <div className={`pista pista-audio-clips${editar?.audioBloqueado ? ' bloqueada' : ''}${editar?.pistaAudioSilenciada ? ' silenciada' : ''}${destino ? ' destino' : ''}`} data-carril={carril === undefined ? undefined : String(carril)}>
+    <div
+      className={`pista pista-audio-clips${editar?.audioBloqueado ? ' bloqueada' : ''}${editar?.pistaAudioSilenciada ? ' silenciada' : ''}${destino ? ' destino' : ''}`}
+      data-carril={carril === undefined ? undefined : String(carril)}
+    >
       {fantasma && (
         <div
           className="audio-clip fantasma"
@@ -1338,8 +1619,15 @@ const OndaClip = memo(function OndaClip({
   const ancho = Math.max(8, Math.round(duracion * porSeg))
   useEffect(() => {
     let vivo = true
-    fetch(src).then((r) => r.ok ? r.json() : Promise.reject()).then((o) => { if (vivo) setOnda(o) }).catch(() => {})
-    return () => { vivo = false }
+    fetch(src)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((o) => {
+        if (vivo) setOnda(o)
+      })
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
   }, [src])
   useLayoutEffect(() => {
     const c = lienzo.current
@@ -1399,10 +1687,24 @@ const OndaClip = memo(function OndaClip({
  * La onda de cada audio que suena, en su tramo: la voz arriba y el resto debajo. Se dibuja en un lienzo del ancho de la
  * vista, que se repinta al desplazar o acercar: así sirve igual para un short que para un video de media hora.
  */
-function Ondas({ sessionId, pistas, porSeg, izq, ancho }: { sessionId: string; pistas: Pista[]; porSeg: number; izq: number; ancho: number }) {
+function Ondas({
+  sessionId,
+  pistas,
+  porSeg,
+  izq,
+  ancho
+}: {
+  sessionId: string
+  pistas: Pista[]
+  porSeg: number
+  izq: number
+  ancho: number
+}) {
   const lienzo = useRef<HTMLCanvasElement>(null)
   const [datos, setDatos] = useState<Record<string, Onda>>({})
-  const orden = [...pistas].sort((a, b) => Number(/voz|narr|voice/i.test(b.ruta)) - Number(/voz|narr|voice/i.test(a.ruta)))
+  const orden = [...pistas].sort(
+    (a, b) => Number(/voz|narr|voice/i.test(b.ruta)) - Number(/voz|narr|voice/i.test(a.ruta))
+  )
   const clave = orden.map((p) => p.ruta).join('|')
 
   useEffect(() => {
@@ -1412,8 +1714,10 @@ function Ondas({ sessionId, pistas, porSeg, izq, ancho }: { sessionId: string; p
     for (const ruta of rutas) {
       const url = `/api/sessions/${sessionId}/onda?ruta=${encodeURIComponent(ruta)}`
       fetch(url, { signal: corte.signal })
-        .then((r) => r.ok ? r.json() as Promise<Onda> : Promise.reject(new Error(String(r.status))))
-        .then((o) => { if (!corte.signal.aborted) setDatos((d) => ({ ...d, [ruta]: o })) })
+        .then((r) => (r.ok ? (r.json() as Promise<Onda>) : Promise.reject(new Error(String(r.status)))))
+        .then((o) => {
+          if (!corte.signal.aborted) setDatos((d) => ({ ...d, [ruta]: o }))
+        })
         .catch(() => {})
     }
     return () => corte.abort()
