@@ -10,7 +10,10 @@ import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:chil
 export class RpcLineas {
   readonly proc: ChildProcessWithoutNullStreams
   private siguiente = 0
-  private pendientes = new Map<number, { ok(value: unknown): void; mal(error: Error): void; reloj?: ReturnType<typeof setTimeout> }>()
+  private pendientes = new Map<
+    number,
+    { ok(value: unknown): void; mal(error: Error): void; reloj?: ReturnType<typeof setTimeout> }
+  >()
   private resto = ''
   /** El final de lo que escribió en stderr, para decir por qué se cerró. */
   private errores = ''
@@ -39,7 +42,9 @@ export class RpcLineas {
       for (const linea of d.split('\n')) if (linea.trim()) this.eventos.alTexto?.(linea.trim())
     })
     this.proc.on('error', (e) => this.finalizar(e))
-    this.proc.on('exit', (code) => this.finalizar(new Error(`${this.nombre} se cerró (código ${code})${this.ultimoError()}.`), false))
+    this.proc.on('exit', (code) =>
+      this.finalizar(new Error(`${this.nombre} se cerró (código ${code})${this.ultimoError()}.`), false)
+    )
     this.proc.stdin.on('error', (e) => this.finalizar(e))
   }
 
@@ -56,7 +61,13 @@ export class RpcLineas {
       const linea = this.resto.slice(0, i).replace(/\r$/, '')
       this.resto = this.resto.slice(i + 1)
       if (!linea.trim()) continue
-      let m: { id?: number | string; method?: string; params?: unknown; result?: unknown; error?: { code?: number; message: string; data?: unknown } }
+      let m: {
+        id?: number | string
+        method?: string
+        params?: unknown
+        result?: unknown
+        error?: { code?: number; message: string; data?: unknown }
+      }
       try {
         m = JSON.parse(linea)
       } catch {
@@ -70,7 +81,12 @@ export class RpcLineas {
         if (!p) continue
         clearTimeout(p.reloj)
         this.pendientes.delete(m.id)
-        if (m.error) p.mal(Object.assign(new Error(m.error.message + (typeof m.error.data === 'string' ? ` (${m.error.data})` : '')), { code: m.error.code }))
+        if (m.error)
+          p.mal(
+            Object.assign(new Error(m.error.message + (typeof m.error.data === 'string' ? ` (${m.error.data})` : '')), {
+              code: m.error.code
+            })
+          )
         else p.ok(m.result)
       }
     }
@@ -80,7 +96,11 @@ export class RpcLineas {
     try {
       this.escribir({ jsonrpc: '2.0', id, result: (await this.eventos.alPedir(method, params)) ?? null })
     } catch (e) {
-      this.escribir({ jsonrpc: '2.0', id, error: { code: -32601, message: e instanceof Error ? e.message : String(e) } })
+      this.escribir({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32601, message: e instanceof Error ? e.message : String(e) }
+      })
     }
   }
 
@@ -130,7 +150,10 @@ export class RpcLineas {
 }
 
 /** En Windows, kill() deja vivos los MCP y los comandos hijos: se termina el árbol entero. */
-export function matarArbol(proc: { pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null; kill(): boolean }, esperar = false) {
+export function matarArbol(
+  proc: { pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null; kill(): boolean },
+  esperar = false
+) {
   if (!proc.pid || proc.exitCode !== null || proc.signalCode !== null) return
   if (process.platform !== 'win32') return void proc.kill()
   const args = ['/PID', String(proc.pid), '/T', '/F']
