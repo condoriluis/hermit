@@ -1,5 +1,17 @@
 import { spawn } from 'node:child_process'
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statfsSync, statSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  statfsSync,
+  statSync
+} from 'node:fs'
 import { cp, lstat, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
@@ -28,7 +40,9 @@ const WINDOWS = process.platform === 'win32'
 /** En Mac y Linux lo pone scripts/start.mjs; sin él, la misma carpeta que elige él. */
 const APPDATA =
   process.env.APPDATA ??
-  (process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support') : process.env.XDG_CONFIG_HOME || join(homedir(), '.config'))
+  (process.platform === 'darwin'
+    ? join(homedir(), 'Library', 'Application Support')
+    : process.env.XDG_CONFIG_HOME || join(homedir(), '.config'))
 const CONFIG = join(APPDATA, 'hermit', 'almacenamiento.json')
 
 export interface Rutas {
@@ -106,16 +120,30 @@ export function estadoAlmacenamiento(): EstadoAlmacenamiento {
   const r = actual
   const base = visible(r)
   const { libre, total } = discoDe(base)
-  return { ruta: base, porDefecto: !r.raiz, piezas: r.piezas, pythonHermit: r.pythonHermit, modelos: r.modelos, libre, total, moviendo, error }
+  return {
+    ruta: base,
+    porDefecto: !r.raiz,
+    piezas: r.piezas,
+    pythonHermit: r.pythonHermit,
+    modelos: r.modelos,
+    libre,
+    total,
+    moviendo,
+    error
+  }
 }
 
-export const ocupadoAlmacenamiento = () => (moviendo ? 'Hermit está moviendo sus descargas. Espera a que termine.' : null)
+export const ocupadoAlmacenamiento = () =>
+  moviendo ? 'Hermit está moviendo sus descargas. Espera a que termine.' : null
 
 /** Los que usan lo descargado (`start.mjs`, los agentes, FFmpeg) lo ven sin reiniciar. */
 let puestos: string[] = []
 export function aplicarEntorno() {
   const r = actual
-  const nuevos = [join(r.piezas, 'bin'), ...(WINDOWS ? [join(r.piezas, 'python', 'python'), join(r.piezas, 'python', 'python', 'Scripts')] : [])]
+  const nuevos = [
+    join(r.piezas, 'bin'),
+    ...(WINDOWS ? [join(r.piezas, 'python', 'python'), join(r.piezas, 'python', 'python', 'Scripts')] : [])
+  ]
   const resto = (process.env.PATH ?? '')
     .split(delimiter)
     .filter((p) => p && !puestos.some((x) => igual(x, p)) && !nuevos.some((x) => igual(x, p)))
@@ -162,7 +190,8 @@ function comprobarCambio(nueva: Rutas) {
     if (parse(nueva.raiz).root === nueva.raiz) throw new Error('Elige una carpeta, no la raíz del disco.')
     if (dentro(appDir(), nueva.raiz)) throw new Error('Esa carpeta está dentro de Hermit. Elige otra.')
     for (const p of [actual.piezas, actual.pythonHermit, actual.modelos]) {
-      if (existsSync(p) && dentro(p, nueva.raiz)) throw new Error('Esa carpeta está dentro de lo que se va a mover. Elige otra.')
+      if (existsSync(p) && dentro(p, nueva.raiz))
+        throw new Error('Esa carpeta está dentro de lo que se va a mover. Elige otra.')
     }
     carpeta(nueva.raiz, 'La carpeta elegida')
   }
@@ -193,7 +222,8 @@ async function comprobarEspacio(pares: Par[]) {
   }
   if (!necesita) return
   const { libre } = discoDe(destino)
-  if (libre < necesita + 100e6) throw new Error(`No hay espacio en ${destino}: hacen falta ${legible(necesita)} y quedan ${legible(libre)}.`)
+  if (libre < necesita + 100e6)
+    throw new Error(`No hay espacio en ${destino}: hacen falta ${legible(necesita)} y quedan ${legible(libre)}.`)
 }
 
 /** Borra las carpetas que quedaron vacías al mover, sin tocar nada fuera de los datos de Hermit. */
@@ -256,7 +286,13 @@ export async function moverDatos(desde: Rutas, hacia: Rutas): Promise<{ deshacer
     for (const p of pares) {
       const tmp = p.destino + '.moviendo'
       rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-      await cp(p.origen, tmp, { recursive: true, preserveTimestamps: true, errorOnExist: true, force: false, verbatimSymlinks: true })
+      await cp(p.origen, tmp, {
+        recursive: true,
+        preserveTimestamps: true,
+        errorOnExist: true,
+        force: false,
+        verbatimSymlinks: true
+      })
       copiados.push({ p, tmp })
     }
     for (const { p, tmp } of copiados) {
@@ -317,7 +353,8 @@ function normalizar(entrada: string | null): string | null {
 export async function cambiarAlmacenamiento(entrada: string | null): Promise<EstadoAlmacenamiento> {
   if (moviendo) throw new Error('Ya se están moviendo las descargas. Espera a que termine.')
   const raiz = normalizar(entrada)
-  if ((raiz ?? null) === (actual.raiz ?? null) || (raiz && actual.raiz && igual(raiz, actual.raiz))) return estadoAlmacenamiento()
+  if ((raiz ?? null) === (actual.raiz ?? null) || (raiz && actual.raiz && igual(raiz, actual.raiz)))
+    return estadoAlmacenamiento()
 
   const nueva = rutasDe(raiz)
   comprobarCambio(nueva)
@@ -365,7 +402,9 @@ export function abrirCarpeta() {
     : process.platform === 'darwin'
       ? ['open', [ruta]]
       : ['xdg-open', [ruta]]
-  spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref()
+  spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true })
+    .on('error', () => {})
+    .unref()
 }
 
 aplicarEntorno()
