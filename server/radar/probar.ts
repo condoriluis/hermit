@@ -15,7 +15,11 @@ const ESPERA = 12_000
 /** La búsqueda de Google Noticias de unas palabras, como feed. En español, o en inglés con `ingles`. */
 export function googleNoticias(consulta: string, ingles = false): FuenteRadar {
   const region = ingles ? 'hl=en-US&gl=US&ceid=US:en' : 'hl=es-419&gl=MX&ceid=MX:es-419'
-  return { tipo: 'rss', nombre: `${ingles ? 'Google News' : 'Google Noticias'}: ${consulta}`, url: `https://news.google.com/rss/search?q=${encodeURIComponent(consulta)}&${region}` }
+  return {
+    tipo: 'rss',
+    nombre: `${ingles ? 'Google News' : 'Google Noticias'}: ${consulta}`,
+    url: `https://news.google.com/rss/search?q=${encodeURIComponent(consulta)}&${region}`
+  }
 }
 
 /**
@@ -33,11 +37,24 @@ export function patronDe(url: string): string {
  * que es el sitio: «Autosport».
  */
 function titulo(xml: string, url: string): string {
-  const sitio = new URL(url).hostname.replace(/^www\./, '').split('.')[0].replace(/[^a-z0-9]/g, '')
+  const sitio = new URL(url).hostname
+    .replace(/^www\./, '')
+    .split('.')[0]
+    .replace(/[^a-z0-9]/g, '')
   const t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(xml)?.[1]
-  const entero = t ? entidades(t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/, '$1')).replace(/\s+/g, ' ').trim() : ''
-  const letras = (p: string) => p.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '')
-  const parte = entero.split(/\s+[-|\\–—:·]\s+/).find((p) => letras(p) && (sitio.includes(letras(p)) || letras(p).includes(sitio)))
+  const entero = t
+    ? entidades(t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/, '$1'))
+        .replace(/\s+/g, ' ')
+        .trim()
+    : ''
+  const letras = (p: string) =>
+    p
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[^a-z0-9]/g, '')
+  const parte = entero
+    .split(/\s+[-|\\–—:·]\s+/)
+    .find((p) => letras(p) && (sitio.includes(letras(p)) || letras(p).includes(sitio)))
   return (parte ?? entero).slice(0, 50) || new URL(url).hostname.replace(/^www\./, '')
 }
 const entradas = (xml: string) => (xml.match(/<(item|entry)\b/g) ?? []).length
@@ -48,12 +65,15 @@ export async function interpretar(texto: string): Promise<FuenteRadar> {
   const t = texto.trim()
   if (/^(hn|hacker ?news)$/i.test(t)) return { tipo: 'hn' }
   if (/^github( trending)?$/i.test(t)) return { tipo: 'github' }
-  const cuenta = /^@(\w{1,15})$/.exec(t)?.[1] ?? /^(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/(\w{1,15})\/?(?:[?#].*)?$/i.exec(t)?.[1]
+  const cuenta =
+    /^@(\w{1,15})$/.exec(t)?.[1] ??
+    /^(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/(\w{1,15})\/?(?:[?#].*)?$/i.exec(t)?.[1]
   if (cuenta) return { tipo: 'x', cuenta }
   const sub = /^(?:https?:\/\/)?(?:www\.|old\.)?reddit\.com\/r\/(\w+)/i.exec(t)?.[1] ?? /^r\/(\w+)$/i.exec(t)?.[1]
   if (sub) return { tipo: 'rss', nombre: `r/${sub}`, url: `https://www.reddit.com/r/${sub}/.rss` }
   if (!/^https?:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t)) {
-    if (t.length < 2 || t.length > 80) throw new Error('Escribe la dirección de una página, una cuenta de X (@cuenta) o unas palabras para buscar.')
+    if (t.length < 2 || t.length > 80)
+      throw new Error('Escribe la dirección de una página, una cuenta de X (@cuenta) o unas palabras para buscar.')
     return googleNoticias(t)
   }
   const url = canonica(/^https?:\/\//i.test(t) ? t : `https://${t}`)
@@ -99,13 +119,22 @@ export async function probar(f: FuenteRadar): Promise<FuenteProbada> {
       }
       case 'pagina': {
         const html = await traer(lista.url, 'texto', ESPERA)
-        const n = new Set([...html.matchAll(/href=["']([^"'#]+)["']/g)].map((m) => canonica(m[1], lista.url)).filter((u) => u && lista.enlaces.test(u))).size
-        return n ? bien(plural(n, 'artículo enlazado', 'artículos enlazados')) : mal('La página responde, pero no se ven artículos en ella.')
+        const n = new Set(
+          [...html.matchAll(/href=["']([^"'#]+)["']/g)]
+            .map((m) => canonica(m[1], lista.url))
+            .filter((u) => u && lista.enlaces.test(u))
+        ).size
+        return n
+          ? bien(plural(n, 'artículo enlazado', 'artículos enlazados'))
+          : mal('La página responde, pero no se ven artículos en ella.')
       }
       case 'x': {
         // FxTwitter a veces responde vacío a una cuenta que existe: un segundo intento.
         for (let intento = 0; intento < 2; intento++) {
-          const j = await traer(`https://api.fxtwitter.com/2/profile/${lista.cuenta}/statuses`, 'json', ESPERA).then((t) => JSON.parse(t) as { results?: unknown[] }, () => null)
+          const j = await traer(`https://api.fxtwitter.com/2/profile/${lista.cuenta}/statuses`, 'json', ESPERA).then(
+            (t) => JSON.parse(t) as { results?: unknown[] },
+            () => null
+          )
           if (j?.results?.length) return bien(plural(j.results.length, 'post reciente', 'posts recientes'))
         }
         return mal('No se encontraron posts de esa cuenta.')
@@ -120,11 +149,13 @@ export async function probar(f: FuenteRadar): Promise<FuenteProbada> {
 export async function probarVarias(fuentes: FuenteRadar[]): Promise<FuenteProbada[]> {
   const probadas: FuenteProbada[] = new Array(fuentes.length)
   let i = 0
-  await Promise.all(Array.from({ length: Math.min(6, fuentes.length) }, async () => {
-    while (i < fuentes.length) {
-      const k = i++
-      probadas[k] = await probar(fuentes[k])
-    }
-  }))
+  await Promise.all(
+    Array.from({ length: Math.min(6, fuentes.length) }, async () => {
+      while (i < fuentes.length) {
+        const k = i++
+        probadas[k] = await probar(fuentes[k])
+      }
+    })
+  )
   return probadas
 }
