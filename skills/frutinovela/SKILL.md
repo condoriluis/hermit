@@ -43,8 +43,10 @@ Todo cuadro va en el formato del video: un cuadro vertical animado en horizontal
 ## El elenco
 
 Los personajes viven en `personajes/`, en la carpeta donde arrancas (la de todas las frutinovelas). El renglón de
-`ELENCO.md` lleva nombre, fruta, cómo se ve y qué ropa lleva, su voz y en qué capítulos sale (lo común está en
-[`NOVELA.md`](../video-base/NOVELA.md)). Antes de inventar a uno, mira si ya está.
+`ELENCO.md` lleva nombre, fruta, cómo se ve y qué ropa lleva, su aspecto, su voz y en qué capítulos sale (lo común
+está en [`NOVELA.md`](../video-base/NOVELA.md)). Antes de inventar a uno, mira si ya está. El aspecto es fruta,
+hombre o mujer y la prenda que lo distingue: `the pineapple woman in the green dress`. Dos personajes no comparten
+fruta ni color de ropa: es lo único con que Veo los separa.
 
 ## Pasos
 

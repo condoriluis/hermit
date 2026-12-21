@@ -19,7 +19,8 @@ Lo que se repite en los tres:
 - **Las mismas caras y la misma ropa de principio a fin.** Es lo que hace creíble la serie y lo que más cuesta.
 - **Un lugar por escena y la cámara quieta.** Sala, parque, coche, tienda: cada uno se repite en varias escenas.
 - **Dos personajes hablando por escena**, a veces tres. Frases cortas y de telenovela («Es lo que mereces», «Siempre
-  cuidaré de ti»).
+  cuidaré de ti»). En las nuestras no: con Veo, un clip tiene un solo hablante y la respuesta va en el clip siguiente
+  ([`NOVELA.md`](../../video-base/NOVELA.md), «Quién habla en el clip»).
 - **Un giro y un final abierto.** La traición se descubre, el hijo elige al padre equivocado, la gallina era el marido.
 - **Lo absurdo está en que sean frutas.** El drama es serio, y lo raro se vuelve parte de la trama (el huevo de oro, el
   contador de vida).

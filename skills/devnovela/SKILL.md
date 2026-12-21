@@ -58,8 +58,10 @@ Todo cuadro va en el formato del video: un cuadro vertical animado en horizontal
 
 Los personajes viven en `personajes/`, en la carpeta donde arrancas (la de todas las devnovelas). El renglón de
 `ELENCO.md` lleva nombre, qué lenguaje o herramienta representa, **cuál es el logo o símbolo exacto de su cabeza**,
-su silueta y colores, cómo son sus rasgos, qué ropa lleva, su voz y en qué capítulos sale (lo común está en
-[`NOVELA.md`](../video-base/NOVELA.md)). Antes de inventar a uno, mira si ya está y conserva su diseño.
+su silueta y colores, cómo son sus rasgos, qué ropa lleva, su aspecto, su voz y en qué capítulos sale (lo común
+está en [`NOVELA.md`](../video-base/NOVELA.md)). Antes de inventar a uno, mira si ya está y conserva su diseño. El
+aspecto describe la cabeza por su forma y sus colores, no por el nombre del lenguaje, más la ropa:
+`the man with the blue-and-yellow two-snake logo head and the yellow hoodie`.
 
 Un elenco de cuatro a seis funciona mejor que uno de doce. Cada uno necesita una silueta distinta y una personalidad
 que se entienda en un solo plano. No hay una lista cerrada de lenguajes compatibles: representa los que pida el
