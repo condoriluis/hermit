@@ -2,6 +2,8 @@
 Auto-subtítulos estilo CapCut para cualquier proyecto de vídeo (clips de escena o MP4 de post-edición).
 Extrae el audio del montaje en `revision/auto-subs.wav`, lo transcribe con Whisper (`hermit.transcribir`)
 y escribe JSON en stdout: `{"segmentos": [{"start", "end", "text"}], "idioma": "..."}`.
+No guarda la transcripción: `revision/transcripcion.json` es la caché de otros estilos y la de unos clips
+pegados uno tras otro la pisaría.
 """
 
 import json
@@ -90,8 +92,6 @@ def main() -> None:
         for s in (res.get("segmentos") or [])
         if str(s.get("text") or "").strip() and float(s.get("end", 0)) > float(s.get("start", 0))
     ]
-    if not "--sin-guardar" in sys.argv:
-        (revision / "transcripcion.json").write_text(json.dumps(segs, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     print(json.dumps({"ok": True, "idioma": res.get("idioma"), "segmentos": segs}, ensure_ascii=False))
 
 
