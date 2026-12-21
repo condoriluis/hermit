@@ -34,8 +34,14 @@ export function radar(app: string) {
   function rastrear() {
     if (hijo) return
     // Compilada (`scripts/compilar.mjs`), el rastreo va armado aparte; aquí es el .ts, que corre con tsx (`execArgv`).
-    const script = VENTA ? join(app, 'server', 'radar', 'rastrear.mjs') : join(dirname(fileURLToPath(import.meta.url)), 'rastrear.ts')
-    hijo = spawn(process.execPath, [...process.execArgv, script], { cwd: app, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    const script = VENTA
+      ? join(app, 'server', 'radar', 'rastrear.mjs')
+      : join(dirname(fileURLToPath(import.meta.url)), 'rastrear.ts')
+    hijo = spawn(process.execPath, [...process.execArgv, script], {
+      cwd: app,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
+    })
     let salida = ''
     hijo.stdout?.on('data', (d) => (salida += d))
     hijo.stderr?.on('data', (d) => (salida += d))
@@ -51,16 +57,40 @@ export function radar(app: string) {
   /** Las fuentes que se leen, con lo que se sabe de cada una. Lo leído de una que se quitó se queda en la base. */
   function fuentes(): FuentesRadar {
     const d = base()
-    const leidas = new Map((d.prepare('select nombre, ultima, error from fuentes').all() as Array<{ nombre: string; ultima: number; error: string | null }>).map((f) => [f.nombre, f]))
-    const docs = new Map((d.prepare('select fuente, count(*) n from docs group by fuente').all() as Array<{ fuente: string; n: number }>).map((f) => [f.fuente, f.n]))
-    const hoy = new Map((d.prepare('select fuente, count(*) n from docs where coalesce(fecha, visto) >= ? group by fuente').all(Date.now() - 864e5) as Array<{ fuente: string; n: number }>).map((f) => [f.fuente, f.n]))
+    const leidas = new Map(
+      (
+        d.prepare('select nombre, ultima, error from fuentes').all() as Array<{
+          nombre: string
+          ultima: number
+          error: string | null
+        }>
+      ).map((f) => [f.nombre, f])
+    )
+    const docs = new Map(
+      (
+        d.prepare('select fuente, count(*) n from docs group by fuente').all() as Array<{ fuente: string; n: number }>
+      ).map((f) => [f.fuente, f.n])
+    )
+    const hoy = new Map(
+      (
+        d
+          .prepare('select fuente, count(*) n from docs where coalesce(fecha, visto) >= ? group by fuente')
+          .all(Date.now() - 864e5) as Array<{ fuente: string; n: number }>
+      ).map((f) => [f.fuente, f.n])
+    )
     const { fuentes: lista, deSiempre } = leerFuentes(app)
     return {
       deSiempre,
       recientes: lista.reduce((n, f) => n + (hoy.get(nombreDe(f)) ?? 0), 0),
       fuentes: lista.map((f) => {
         const id = nombreDe(f)
-        return { ...aTexto(f), id, ultima: leidas.get(id)?.ultima ?? null, error: leidas.get(id)?.error ?? null, docs: docs.get(id) ?? 0 }
+        return {
+          ...aTexto(f),
+          id,
+          ultima: leidas.get(id)?.ultima ?? null,
+          error: leidas.get(id)?.error ?? null,
+          docs: docs.get(id) ?? 0
+        }
       })
     }
   }
@@ -72,40 +102,52 @@ export function radar(app: string) {
       for await (const trozo of req) texto += trozo
       return JSON.parse(texto || '{}') as T
     }
-    if (url.pathname === '/api/radar/fuentes' && req.method === 'GET') return enviar(res, fuentes()), true
+    if (url.pathname === '/api/radar/fuentes' && req.method === 'GET') return (enviar(res, fuentes()), true)
     if (url.pathname === '/api/radar/fuentes' && req.method === 'POST') {
       const { fuentes: lista } = await cuerpo<{ fuentes?: FuenteRadar[] | null }>()
-      if (lista !== null && !Array.isArray(lista)) return enviar(res, { error: 'Faltan las fuentes.' }, 400), true
+      if (lista !== null && !Array.isArray(lista)) return (enviar(res, { error: 'Faltan las fuentes.' }, 400), true)
       guardarFuentes(app, lista)
       // Las nuevas se leen ya, no en la siguiente pasada.
       rastrear()
-      return enviar(res, fuentes()), true
+      return (enviar(res, fuentes()), true)
     }
     if (url.pathname === '/api/radar/fuentes/probar' && req.method === 'POST') {
       const { texto = '' } = await cuerpo<{ texto?: string }>()
       try {
-        return enviar(res, await probar(await interpretar(texto))), true
+        return (enviar(res, await probar(await interpretar(texto))), true)
       } catch (e) {
-        return enviar(res, { error: e instanceof Error ? e.message : String(e) }, 400), true
+        return (enviar(res, { error: e instanceof Error ? e.message : String(e) }, 400), true)
       }
     }
     if (url.pathname === '/api/radar/proponer' && req.method === 'POST') {
       const { tema = '' } = await cuerpo<{ tema?: string }>()
-      if (!tema.trim()) return enviar(res, { error: 'Escribe un tema.' }, 400), true
-      return enviar(res, await proponerFuentes(tema.trim())), true
+      if (!tema.trim()) return (enviar(res, { error: 'Escribe un tema.' }, 400), true)
+      return (enviar(res, await proponerFuentes(tema.trim())), true)
     }
     if (url.pathname === '/api/radar/buscar' && req.method === 'POST') {
-      const { consultas = [], n = 5, horas, textos = false } = await cuerpo<{ consultas?: string[]; n?: number; horas?: number; textos?: boolean }>()
+      const {
+        consultas = [],
+        n = 5,
+        horas,
+        textos = false
+      } = await cuerpo<{ consultas?: string[]; n?: number; horas?: number; textos?: boolean }>()
       const t0 = Date.now()
-      const resultados = consultas.map((consulta) => ({ consulta, docs: buscarEn(base(), consulta, { n, horas, textos }) }))
+      const resultados = consultas.map((consulta) => ({
+        consulta,
+        docs: buscarEn(base(), consulta, { n, horas, textos })
+      }))
       enviar(res, { resultados, ms: Date.now() - t0 })
       return true
     }
     if (url.pathname === '/api/radar' && req.method === 'GET') {
       const d = base()
-      const total = d.prepare('select count(*) n, sum(completo) completos, min(coalesce(fecha, visto)) desde from docs').get()
-      const porFuente = d.prepare(`select f.nombre, f.ultima, f.error, f.nuevos, count(d.id) docs from fuentes f
-        left join docs d on d.fuente = f.nombre group by f.nombre order by f.nombre`).all()
+      const total = d
+        .prepare('select count(*) n, sum(completo) completos, min(coalesce(fecha, visto)) desde from docs')
+        .get()
+      const porFuente = d
+        .prepare(`select f.nombre, f.ultima, f.error, f.nuevos, count(d.id) docs from fuentes f
+        left join docs d on d.fuente = f.nombre group by f.nombre order by f.nombre`)
+        .all()
       enviar(res, { total, rastreando: Boolean(hijo), fuentes: porFuente })
       return true
     }
