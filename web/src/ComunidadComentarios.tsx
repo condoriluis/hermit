@@ -30,7 +30,10 @@ export function Comentario(props: {
     const antes = c
     props.onCambio({ ...c, megusta: !c.megusta, likes: c.likes + (c.megusta ? -1 : 1) })
     try {
-      props.onCambio({ ...c, ...(await api<{ likes: number; megusta: boolean }>(`/api/comunidad/c/${c.id}/megusta`, {})) })
+      props.onCambio({
+        ...c,
+        ...(await api<{ likes: number; megusta: boolean }>(`/api/comunidad/c/${c.id}/megusta`, {}))
+      })
     } catch (e) {
       props.onCambio(antes)
       setError(e instanceof Error ? e.message : String(e))
@@ -73,7 +76,11 @@ export function Comentario(props: {
           )}
         </div>
         <div className="com-comentario-pie">
-          <button className={`com-gusta chico${c.megusta ? ' on' : ''}`} title={c.megusta ? 'Ya no me gusta' : 'Me gusta'} onClick={() => props.conNombre(() => void megusta())}>
+          <button
+            className={`com-gusta chico${c.megusta ? ' on' : ''}`}
+            title={c.megusta ? 'Ya no me gusta' : 'Me gusta'}
+            onClick={() => props.conNombre(() => void megusta())}
+          >
             <Icono de="pulgar" /> {c.likes || ''}
           </button>
           <button className="com-responder" onClick={() => props.conNombre(props.onResponder)}>
@@ -83,7 +90,12 @@ export function Comentario(props: {
             <button
               className="com-responder"
               title="Lo revisaste y se queda: se le quitan los reportes"
-              onClick={() => void api(`/api/comunidad/c/${c.id}/revisada`, {}).then(() => props.onCambio({ ...c, reportes: undefined }), (e: Error) => setError(e.message))}
+              onClick={() =>
+                void api(`/api/comunidad/c/${c.id}/revisada`, {}).then(
+                  () => props.onCambio({ ...c, reportes: undefined }),
+                  (e: Error) => setError(e.message)
+                )
+              }
             >
               <Icono de="palomita" /> Está bien
             </button>
@@ -92,8 +104,20 @@ export function Comentario(props: {
         </div>
       </div>
       {borrando && (
-        <Confirm title="¿Borrar este comentario?" action="Borrar" danger onConfirm={props.onBorrar} onClose={() => setBorrando(false)}>
-          <p className="com-confirmar">{c.texto ? `«${c.texto.slice(0, 140)}${c.texto.length > 140 ? '…' : ''}»` : c.adjuntos?.length === 1 ? 'Una imagen' : 'Unas imágenes'}</p>
+        <Confirm
+          title="¿Borrar este comentario?"
+          action="Borrar"
+          danger
+          onConfirm={props.onBorrar}
+          onClose={() => setBorrando(false)}
+        >
+          <p className="com-confirmar">
+            {c.texto
+              ? `«${c.texto.slice(0, 140)}${c.texto.length > 140 ? '…' : ''}»`
+              : c.adjuntos?.length === 1
+                ? 'Una imagen'
+                : 'Unas imágenes'}
+          </p>
           {!c.responde && <p className="muted small">Se borran también sus respuestas.</p>}
         </Confirm>
       )}
@@ -197,8 +221,8 @@ export function Comentar(props: {
           maxLength={5000}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), mandar())
-            if (e.key === 'Escape' && props.onCancelar) (e.stopPropagation(), props.onCancelar())
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) e.preventDefault(), mandar()
+            if (e.key === 'Escape' && props.onCancelar) e.stopPropagation(), props.onCancelar()
           }}
           onPaste={(e) => {
             const archivos = [...e.clipboardData.files]
@@ -226,7 +250,12 @@ export function Comentar(props: {
             e.target.value = ''
           }}
         />
-        <button className="com-enviar" disabled={vacio || subiendo > 0 || ocupado} title={subiendo ? 'Espera a que termine de subir' : 'Comentar (Enter)'} onClick={mandar}>
+        <button
+          className="com-enviar"
+          disabled={vacio || subiendo > 0 || ocupado}
+          title={subiendo ? 'Espera a que termine de subir' : 'Comentar (Enter)'}
+          onClick={mandar}
+        >
           <Icono de="flechaArriba" />
         </button>
       </div>
