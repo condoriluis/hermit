@@ -112,6 +112,15 @@ test('subir con una respuesta que no es JSON da sin path ni error', async () => 
   assert.deepEqual(await subir(archivo, 'a.png'), { ok: false, status: 502, path: undefined, error: undefined })
 })
 
+test('subir da path y error solo si son texto: un ok sin ruta llega sin path', async () => {
+  simular(json({ path: 5, error: { x: 1 } }))
+  assert.deepEqual(await subir(archivo, 'a.png'), { ok: true, status: 200, path: undefined, error: undefined })
+  simular(json({}))
+  assert.deepEqual(await subir(archivo, 'a.png'), { ok: true, status: 200, path: undefined, error: undefined })
+  simular(json(null))
+  assert.deepEqual(await subir(archivo, 'a.png'), { ok: true, status: 200, path: undefined, error: undefined })
+})
+
 test('subir deja pasar el fallo de red', async () => {
   simular(new TypeError('Failed to fetch'))
   await assert.rejects(subir(archivo, 'a.png'), /Failed to fetch/)
