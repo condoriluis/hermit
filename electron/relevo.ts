@@ -5,6 +5,8 @@
  * Sale del de T3 Code (`apps/desktop/src/preview/CdpRelay.ts`, MIT).
  */
 
+import { mensaje } from '../shared/errores.ts'
+
 /** La página del hilo, vista desde el relevo. */
 export interface PaginaDelRelevo {
   /** Un comando a su depurador; con `sesion`, a uno de sus marcos o workers. */
@@ -162,7 +164,7 @@ export function crearRelevo(pagina: PaginaDelRelevo, escribir: (texto: string) =
         (error: unknown) =>
           mandar({
             id: c.id,
-            error: { code: -32000, message: error instanceof Error ? error.message : String(error) },
+            error: { code: -32000, message: mensaje(error) },
             ...ruta
           })
       )

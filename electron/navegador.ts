@@ -22,6 +22,7 @@
  * hilo que siguió abierto vuelve a encontrarlo.
  */
 import { randomBytes } from 'node:crypto'
+import { mensaje } from '../shared/errores.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -577,7 +578,7 @@ async function conectar(ws: WebSocket, hilo: string) {
   try {
     if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
   } catch (e) {
-    console.error('El agente no pudo tomar el navegador del hilo:', e instanceof Error ? e.message : e)
+    console.error('El agente no pudo tomar el navegador del hilo:', mensaje(e))
     return ws.close(1011)
   }
   h.id ??= wc.debugger

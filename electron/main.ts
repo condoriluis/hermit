@@ -13,6 +13,7 @@
  * cada hilo, dentro de esta ventana (navegador.ts). Lo compila scripts/electron.mjs.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { createHash } from 'node:crypto'
 import {
   cpSync,
@@ -192,7 +193,7 @@ async function iniciar() {
     if (!WINDOWS) await prepararApp()
     await prepararSkills()
   } catch (e) {
-    anotar(`No se pudo poner esta versión de Hermit: ${e instanceof Error ? e.message : e}`)
+    anotar(`No se pudo poner esta versión de Hermit: ${mensaje(e)}`)
   }
   arrancar()
   actualizaciones()
@@ -727,7 +728,7 @@ function guardarInstalador(cache: string) {
     for (const f of readdirSync(datos))
       if (/^instalador-.+\.exe$/.test(f) && f !== copia) rmSync(join(datos, f), { force: true })
   } catch (e) {
-    anotar(`No se pudo guardar el instalador de esta versión: ${e instanceof Error ? e.message : e}`)
+    anotar(`No se pudo guardar el instalador de esta versión: ${mensaje(e)}`)
   }
 }
 
