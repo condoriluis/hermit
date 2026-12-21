@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
-import { query, type AgentDefinition, type McpServerStatus, type ModelInfo, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import {
+  query,
+  type AgentDefinition,
+  type McpServerStatus,
+  type ModelInfo,
+  type Query,
+  type SDKMessage,
+  type SDKUserMessage
+} from '@anthropic-ai/claude-agent-sdk'
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, Inbox, sinArrancar, stringify, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
 import { herramientasIdeas } from './ideas/mcp.ts' // ideas
@@ -23,11 +31,13 @@ const AGENTE = 'Agent|Task'
  * todas las herramientas y los MCP (38 mil tokens) para escribir 100 palabras.
  */
 const GUIONISTA: AgentDefinition = {
-  description: 'Escribe un solo archivo de texto (un guion corto, un texto) con Opus, de un resumen que le pasas con todo lo que necesita: datos, tono y reglas. No investiga ni lee archivos.',
-  prompt: 'Eres guionista. Escribe el archivo que te piden, en la ruta que te dan, con Write, siguiendo al pie de la letra las reglas del pedido (largo, tono, estructura). No investigues ni inventes datos: usa solo los que te dan. Al terminar, responde en una línea qué archivo escribiste y cuántas palabras tiene.',
+  description:
+    'Escribe un solo archivo de texto (un guion corto, un texto) con Opus, de un resumen que le pasas con todo lo que necesita: datos, tono y reglas. No investiga ni lee archivos.',
+  prompt:
+    'Eres guionista. Escribe el archivo que te piden, en la ruta que te dan, con Write, siguiendo al pie de la letra las reglas del pedido (largo, tono, estructura). No investigues ni inventes datos: usa solo los que te dan. Al terminar, responde en una línea qué archivo escribiste y cuántas palabras tiene.',
   tools: ['Write'],
   model: 'opus',
-  maxTurns: 3,
+  maxTurns: 3
 }
 /** La que vuelve a poner a trabajar a un subagente que ya acabó. */
 const DESPIERTA = 'SendMessage'
@@ -67,9 +77,15 @@ export async function claudeModels(): Promise<Model[]> {
   if (!rutaAgente('claude')) return []
   const modelos = new Map<string, Model>()
   for (const m of await catalogoClaude()) {
-    if (m.value === 'default' || !m.resolvedModel || m.value === m.resolvedModel || modelos.has(m.resolvedModel)) continue
+    if (m.value === 'default' || !m.resolvedModel || m.value === m.resolvedModel || modelos.has(m.resolvedModel))
+      continue
     const efforts = m.supportedEffortLevels ?? []
-    modelos.set(m.resolvedModel, { id: m.resolvedModel, label: m.displayName, efforts, defaultEffort: efforts.includes('high') ? 'high' : efforts[0] })
+    modelos.set(m.resolvedModel, {
+      id: m.resolvedModel,
+      label: m.displayName,
+      efforts,
+      defaultEffort: efforts.includes('high') ? 'high' : efforts[0]
+    })
   }
   return [...modelos.values()]
 }
@@ -92,8 +108,12 @@ Al pulsar una, te llega su texto como mensaje del usuario. No lo uses en pregunt
  * Claude Code los nombra en `mcpServerStatus` como el usuario (`claude.ai Claude Docs`) y en las herramientas, normalizados.
  */
 export function aApagar(quitar: string[] | undefined, estado: Pick<McpServerStatus, 'name' | 'status'>[]): string[] {
-  const enteros = new Set((quitar ?? []).filter((q) => q.split('__').length === 2 && q.startsWith('mcp__')).map((q) => q.slice(5)))
-  return estado.filter((s) => s.status !== 'disabled' && enteros.has(s.name.replace(/[^a-zA-Z0-9_-]/g, '_'))).map((s) => s.name)
+  const enteros = new Set(
+    (quitar ?? []).filter((q) => q.split('__').length === 2 && q.startsWith('mcp__')).map((q) => q.slice(5))
+  )
+  return estado
+    .filter((s) => s.status !== 'disabled' && enteros.has(s.name.replace(/[^a-zA-Z0-9_-]/g, '_')))
+    .map((s) => s.name)
 }
 
 /**
@@ -106,7 +126,11 @@ async function apagarServidores(run: Query, quitar: string[] | undefined) {
   try {
     for (let i = 0; i < 30; i++) {
       const estado = await run.mcpServerStatus()
-      for (const nombre of aApagar(quitar, estado.filter((s) => s.status !== 'pending'))) await run.toggleMcpServer(nombre, false).catch(() => {})
+      for (const nombre of aApagar(
+        quitar,
+        estado.filter((s) => s.status !== 'pending')
+      ))
+        await run.toggleMcpServer(nombre, false).catch(() => {})
       if (estado.every((s) => s.status !== 'pending')) return
       await new Promise((r) => setTimeout(r, 1000))
     }
@@ -145,42 +169,70 @@ export function startClaude(opts: AgentOptions): AgentRun {
       ...(deepseek ? {} : { agents: { guionista: GUIONISTA } }),
       // El navegador del agente, la voz de AI Studio, Google Flow y, en un canal de Ideas, sus herramientas (`parecidos`; en uno vertical,
       // también las de TikTok e Instagram): se suman a los MCP del usuario.
-      mcpServers: { ...navegadorAgente(opts.lote, opts.hilo), ...mcpVoz(), ...mcpFlow(opts.hilo), ...mcpEditor(opts.hilo), ...herramientasIdeas(opts.cwd) },
+      mcpServers: {
+        ...navegadorAgente(opts.lote, opts.hilo),
+        ...mcpVoz(),
+        ...mcpFlow(opts.hilo),
+        ...mcpEditor(opts.hilo),
+        ...herramientasIdeas(opts.cwd)
+      },
       includePartialMessages: true,
       // Un subagente espera su sitio en la máquina antes de arrancar (`TOPE_AGENTES`). El que lanza otro subagente ya tiene
       // el suyo: si esperara, ninguno soltaría nada.
       hooks: {
-        PreToolUse: [{
-          matcher: `${AGENTE}|${DESPIERTA}`,
-          timeout: ESPERA_AGENTE,
-          hooks: [async (entrada, id, { signal }) => {
-            if (id && !entrada.agent_id) await agentes.pedir(id, signal)
-            return {}
-          }]
-        }, {
-          // Esperar con `sleep` lo que corre de fondo es tiempo parado: se le dice cómo esperar sin perderlo.
-          matcher: 'Bash|PowerShell',
-          hooks: [async (entrada) => {
-            const { command, run_in_background } = (entrada as { tool_input?: { command?: unknown; run_in_background?: unknown } }).tool_input ?? {}
-            const por = frenarEspera(String(command ?? ''), run_in_background === true)
-            if (!por) return {}
-            return { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: por } }
-          }]
-        }],
-        PostToolUse: [{
-          matcher: DESPIERTA,
-          hooks: [async (_, id) => {
-            if (id) agentes.siNoArranca(id)
-            return {}
-          }]
-        }],
-        PostToolUseFailure: [{
-          matcher: `${AGENTE}|${DESPIERTA}`,
-          hooks: [async (_, id) => {
-            if (id) agentes.soltar(id)
-            return {}
-          }]
-        }]
+        PreToolUse: [
+          {
+            matcher: `${AGENTE}|${DESPIERTA}`,
+            timeout: ESPERA_AGENTE,
+            hooks: [
+              async (entrada, id, { signal }) => {
+                if (id && !entrada.agent_id) await agentes.pedir(id, signal)
+                return {}
+              }
+            ]
+          },
+          {
+            // Esperar con `sleep` lo que corre de fondo es tiempo parado: se le dice cómo esperar sin perderlo.
+            matcher: 'Bash|PowerShell',
+            hooks: [
+              async (entrada) => {
+                const { command, run_in_background } =
+                  (entrada as { tool_input?: { command?: unknown; run_in_background?: unknown } }).tool_input ?? {}
+                const por = frenarEspera(String(command ?? ''), run_in_background === true)
+                if (!por) return {}
+                return {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse' as const,
+                    permissionDecision: 'deny' as const,
+                    permissionDecisionReason: por
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        PostToolUse: [
+          {
+            matcher: DESPIERTA,
+            hooks: [
+              async (_, id) => {
+                if (id) agentes.siNoArranca(id)
+                return {}
+              }
+            ]
+          }
+        ],
+        PostToolUseFailure: [
+          {
+            matcher: `${AGENTE}|${DESPIERTA}`,
+            hooks: [
+              async (_, id) => {
+                if (id) agentes.soltar(id)
+                return {}
+              }
+            ]
+          }
+        ]
       }
     }
   })
@@ -193,7 +245,14 @@ export function startClaude(opts: AgentOptions): AgentRun {
   // Con DeepSeek, los dólares de Claude Code serían los de un modelo de Claude: se cuentan con los precios de DeepSeek, en
   // hora valle, y el turno que acaba en hora pico cuesta el doble.
   const read = deepseek
-    ? reader({ ...opts, onEvent: (e) => emit(e.t === 'turn_end' && e.costUsd ? { ...e, costUsd: e.costUsd * tarifaDeepSeek() } : e) }, state, dolaresDeepSeek)
+    ? reader(
+        {
+          ...opts,
+          onEvent: (e) => emit(e.t === 'turn_end' && e.costUsd ? { ...e, costUsd: e.costUsd * tarifaDeepSeek() } : e)
+        },
+        state,
+        dolaresDeepSeek
+      )
     : reader({ ...opts, onEvent: emit }, state)
 
   /** Lo que ocupa la conversación, contado por Claude Code como en `/context`. */
@@ -217,13 +276,15 @@ export function startClaude(opts: AgentOptions): AgentRun {
     } catch (e) {
       error = e instanceof Error ? e.message : String(e)
       // Si se bajó a medias, se borra: el siguiente mensaje lo baja otra vez (`conAgente`).
-      if (descartarRoto('claude', e)) error = 'el programa de Claude Code se había bajado a medias; el siguiente mensaje lo baja otra vez'
+      if (descartarRoto('claude', e))
+        error = 'el programa de Claude Code se había bajado a medias; el siguiente mensaje lo baja otra vez'
     }
     // Un turno abierto se cierra con el error. Con el hilo quieto no hay turno que cerrar: solo se avisa.
     const turno = !state.idle
     if (turno) error ||= 'el proceso de Claude terminó a mitad del turno'
     if (turno) emit({ t: 'turn_end', at: Date.now(), ok: false, error, caida: true })
-    else if (error) emit({ t: 'info', text: `El proceso de Claude se cerró (${error}). El siguiente mensaje lo vuelve a abrir.` })
+    else if (error)
+      emit({ t: 'info', text: `El proceso de Claude se cerró (${error}). El siguiente mensaje lo vuelve a abrir.` })
     agentes.cerrar()
     // Antes de vaciar el segundo plano: la sesión todavía sabe qué se cortó.
     opts.onExit?.(error ? { error, turno } : undefined)
@@ -234,8 +295,15 @@ export function startClaude(opts: AgentOptions): AgentRun {
   function push(prompt: string, images: string[], priority?: SDKUserMessage['priority']) {
     // Las imágenes van antes del texto: Claude Code toma el último bloque de texto como la orden (y la skill).
     try {
-      const content = images.length ? [...images.map(imageBlock), ...(prompt ? [{ type: 'text', text: prompt }] : [])] : prompt
-      inbox.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, priority } as SDKUserMessage)
+      const content = images.length
+        ? [...images.map(imageBlock), ...(prompt ? [{ type: 'text', text: prompt }] : [])]
+        : prompt
+      inbox.push({
+        type: 'user',
+        message: { role: 'user', content },
+        parent_tool_use_id: null,
+        priority
+      } as SDKUserMessage)
     } catch (error) {
       emit({ t: 'turn_end', at: Date.now(), ok: false, error: error instanceof Error ? error.message : String(error) })
     }
@@ -290,7 +358,12 @@ function juntarTrozos(onEvent: (event: AgentEvent) => void): (event: AgentEvent)
     if (listo) onEvent(listo)
   }
   return (event) => {
-    if ((event.t === 'text' || event.t === 'thinking') && trozo?.t === event.t && trozo.id === event.id && trozo.parent === event.parent) {
+    if (
+      (event.t === 'text' || event.t === 'thinking') &&
+      trozo?.t === event.t &&
+      trozo.id === event.id &&
+      trozo.parent === event.parent
+    ) {
       trozo.delta += event.delta
       return
     }
@@ -307,7 +380,10 @@ interface Gasto {
   tokens: Tokens
 }
 const CERO: Gasto = { usd: 0, tokens: { input: 0, output: 0, cacheRead: 0 } }
-type PorModelo = Record<string, { inputTokens: number; outputTokens: number; cacheReadInputTokens: number; cacheCreationInputTokens: number }>
+type PorModelo = Record<
+  string,
+  { inputTokens: number; outputTokens: number; cacheReadInputTokens: number; cacheCreationInputTokens: number }
+>
 
 /**
  * Los dólares y los tokens de todos los modelos juntos. La escritura en caché cuenta como entrada, como en el resto de Hermit.
@@ -335,7 +411,10 @@ function delTurno(ahora: Gasto, antes: Gasto | null, error: boolean): Gasto | un
   if (!antes) return
   const [a, b] = [ahora.tokens, antes.tokens]
   if (ahora.usd < antes.usd || a.input < b.input || a.output < b.output || a.cacheRead < b.cacheRead) return ahora
-  return { usd: ahora.usd - antes.usd, tokens: { input: a.input - b.input, output: a.output - b.output, cacheRead: a.cacheRead - b.cacheRead } }
+  return {
+    usd: ahora.usd - antes.usd,
+    tokens: { input: a.input - b.input, output: a.output - b.output, cacheRead: a.cacheRead - b.cacheRead }
+  }
 }
 
 function imageBlock(path: string) {
@@ -371,7 +450,9 @@ function partialString(json: string, key: string): string | undefined {
 export function esperaACiegas(command: string): number {
   let mas = 0
   const por: Record<string, number> = { s: 1, m: 60, h: 3600 }
-  for (const m of command.matchAll(/\b(?:sleep|Start-Sleep)\s+(?:-(Seconds|s|Milliseconds|ms)\s+)?(\d+(?:\.\d+)?)([smh]?)(?![\w.])/gi)) {
+  for (const m of command.matchAll(
+    /\b(?:sleep|Start-Sleep)\s+(?:-(Seconds|s|Milliseconds|ms)\s+)?(\d+(?:\.\d+)?)([smh]?)(?![\w.])/gi
+  )) {
     const ms = /^m/i.test(m[1] ?? '')
     mas = Math.max(mas, (Number(m[2]) * (por[m[3].toLowerCase()] ?? 1)) / (ms ? 1000 : 1))
   }
@@ -399,7 +480,10 @@ export function frenarEspera(command: string, deFondo: boolean): string | null {
 export function heredocs(command: string): { path: string; text: string }[] {
   const ruta = String.raw`("[^"\n]+"|'[^'\n]+'|[^\s;&|]+)`
   const fin = String.raw`<<-?\s*(['"]?)(\w+)`
-  const abre = new RegExp(String.raw`(?:\bcat\s*>\s*${ruta}\s*${fin}\2|\bcat\s*${fin}\4\s*>\s*${ruta}|\btee\s+${ruta}\s*${fin}\8)[^\n]*\n`, 'g')
+  const abre = new RegExp(
+    String.raw`(?:\bcat\s*>\s*${ruta}\s*${fin}\2|\bcat\s*${fin}\4\s*>\s*${ruta}|\btee\s+${ruta}\s*${fin}\8)[^\n]*\n`,
+    'g'
+  )
   const hechos: { path: string; text: string }[] = []
   for (let m; (m = abre.exec(command)); ) {
     const path = (m[1] ?? m[6] ?? m[7]).replace(/^(['"])(.*)\1$/, '$2')
@@ -417,7 +501,18 @@ export function heredocs(command: string): { path: string; text: string }[] {
  * Convierte los mensajes del SDK en eventos. El texto llega a trozos; las herramientas, completas en el mensaje. `precio`:
  * cuánto cuestan los tokens de cada modelo, si no es Claude (`gastoDe`).
  */
-export function reader(opts: AgentOptions, state: { idle: boolean; max: number; measure: () => void; tareas: string[]; detenido: boolean; agentes?: Pick<ReturnType<typeof sitiosDeAgente>, 'arranco' | 'soltar'> }, precio?: (modelos: PorModelo) => number) {
+export function reader(
+  opts: AgentOptions,
+  state: {
+    idle: boolean
+    max: number
+    measure: () => void
+    tareas: string[]
+    detenido: boolean
+    agentes?: Pick<ReturnType<typeof sitiosDeAgente>, 'arranco' | 'soltar'>
+  },
+  precio?: (modelos: PorModelo) => number
+) {
   const streamed = new Set<string>()
   // Los `Write` y `Bash` que el modelo está escribiendo, por bloque: su JSON a medias y cuándo salió el último borrador.
   const writing = new Map<string, { id: string; bash: boolean; json: string; sent: number }>()
@@ -425,7 +520,10 @@ export function reader(opts: AgentOptions, state: { idle: boolean; max: number; 
     w.sent = Date.now()
     if (w.bash) {
       const command = partialString(w.json, 'command')
-      if (command) heredocs(command).forEach((h, n) => opts.onDraft?.({ id: `${w.id}#${n}`, path: h.path, text: h.text, at: w.sent }))
+      if (command)
+        heredocs(command).forEach((h, n) =>
+          opts.onDraft?.({ id: `${w.id}#${n}`, path: h.path, text: h.text, at: w.sent })
+        )
       return
     }
     const path = partialString(w.json, 'file_path')
@@ -453,7 +551,10 @@ export function reader(opts: AgentOptions, state: { idle: boolean; max: number; 
       const { trigger, pre_tokens, post_tokens } = m.compact_metadata
       const cifra = (n: number) => n.toLocaleString(IDIOMA)
       const cuanto = post_tokens === undefined ? '' : `: de ${cifra(pre_tokens)} a ${cifra(post_tokens)} tokens`
-      opts.onEvent({ t: 'info', text: `Claude resumió lo antiguo del chat${trigger === 'auto' ? ' para seguir' : ''}${cuanto}.` })
+      opts.onEvent({
+        t: 'info',
+        text: `Claude resumió lo antiguo del chat${trigger === 'auto' ? ' para seguir' : ''}${cuanto}.`
+      })
       state.measure()
       return
     }
@@ -499,13 +600,26 @@ export function reader(opts: AgentOptions, state: { idle: boolean; max: number; 
         // Si aún no se sabe la ventana (primer turno, o tras reiniciar), se mide entera: trae las dos cosas.
         const u = e.message.usage
         if (!parent && state.max) {
-          opts.onEvent({ t: 'context', used: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), max: state.max })
+          opts.onEvent({
+            t: 'context',
+            used: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+            max: state.max
+          })
         } else if (!parent) {
           state.measure()
         }
       }
-      if (e.type === 'content_block_start' && e.content_block.type === 'tool_use' && (e.content_block.name === 'Write' || e.content_block.name === 'Bash')) {
-        writing.set(`${messageId}:${e.index}`, { id: e.content_block.id, bash: e.content_block.name === 'Bash', json: '', sent: 0 })
+      if (
+        e.type === 'content_block_start' &&
+        e.content_block.type === 'tool_use' &&
+        (e.content_block.name === 'Write' || e.content_block.name === 'Bash')
+      ) {
+        writing.set(`${messageId}:${e.index}`, {
+          id: e.content_block.id,
+          bash: e.content_block.name === 'Bash',
+          json: '',
+          sent: 0
+        })
       }
       if (e.type === 'content_block_stop') {
         const w = writing.get(`${messageId}:${e.index}`)
@@ -548,7 +662,13 @@ export function reader(opts: AgentOptions, state: { idle: boolean; max: number; 
       if (!Array.isArray(content)) return
       for (const block of content) {
         if (typeof block === 'object' && block.type === 'tool_result') {
-          opts.onEvent({ t: 'tool_update', id: block.tool_use_id, output: stringify(block.content ?? ''), done: true, error: block.is_error === true })
+          opts.onEvent({
+            t: 'tool_update',
+            id: block.tool_use_id,
+            output: stringify(block.content ?? ''),
+            done: true,
+            error: block.is_error === true
+          })
         }
       }
       return
@@ -597,7 +717,13 @@ export async function tituloCorto(mensaje: string): Promise<string | null> {
   try {
     for await (const m of q) {
       if (m.type !== 'result') continue
-      const titulo = m.subtype === 'success' && !m.is_error ? m.result.trim().split('\n')[0].replace(/^["'«“*#\s]+|["'»”*.\s]+$/g, '') : ''
+      const titulo =
+        m.subtype === 'success' && !m.is_error
+          ? m.result
+              .trim()
+              .split('\n')[0]
+              .replace(/^["'«“*#\s]+|["'»”*.\s]+$/g, '')
+          : ''
       return titulo.length > 1 && titulo.length <= 60 ? titulo : null
     }
   } catch {
