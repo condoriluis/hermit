@@ -33,12 +33,20 @@ interface Comando {
 }
 
 const esComando = (v: unknown): v is Comando =>
-  typeof v === 'object' && v !== null && typeof (v as Comando).id === 'number' && typeof (v as Comando).method === 'string'
+  typeof v === 'object' &&
+  v !== null &&
+  typeof (v as Comando).id === 'number' &&
+  typeof (v as Comando).method === 'string'
 
 const CONTEXTO = 'hermit'
 const SESION_PAGINA = 'hermit-pagina'
 /** Lo que se contesta con un `{}`: en un navegador de una sola página no hay nada que hacer. */
-const SIN_EFECTO = new Set(['Target.setDiscoverTargets', 'Browser.grantPermissions', 'Browser.resetPermissions', 'Browser.cancelDownload'])
+const SIN_EFECTO = new Set([
+  'Target.setDiscoverTargets',
+  'Browser.grantPermissions',
+  'Browser.resetPermissions',
+  'Browser.cancelDownload'
+])
 /** Lo que se contesta y además anuncia la página (`Target.attachedToTarget`), después de la respuesta. */
 const ANUNCIO = Symbol('anuncio')
 
@@ -83,7 +91,16 @@ export function crearRelevo(pagina: PaginaDelRelevo, escribir: (texto: string) =
       case 'Storage.clearCookies':
         return pagina.enviar('Network.clearBrowserCookies', {})
       case 'Target.getTargetInfo':
-        return { targetInfo: { targetId: 'navegador', type: 'browser', title: '', url: '', attached: true, canAccessOpener: false } }
+        return {
+          targetInfo: {
+            targetId: 'navegador',
+            type: 'browser',
+            title: '',
+            url: '',
+            attached: true,
+            canAccessOpener: false
+          }
+        }
       case 'Target.getBrowserContexts':
         return { browserContextIds: [] }
       case 'Target.getTargets':
@@ -101,7 +118,12 @@ export function crearRelevo(pagina: PaginaDelRelevo, escribir: (texto: string) =
       case 'Target.setAutoAttach':
         if (unida) return {}
         unida = true
-        return { [ANUNCIO]: { method: 'Target.attachedToTarget', params: { sessionId: SESION_PAGINA, targetInfo: await info(), waitingForDebugger: false } } }
+        return {
+          [ANUNCIO]: {
+            method: 'Target.attachedToTarget',
+            params: { sessionId: SESION_PAGINA, targetInfo: await info(), waitingForDebugger: false }
+          }
+        }
       default:
         throw new Error(`El navegador del hilo no tiene ${c.method}: solo es una página.`)
     }
@@ -125,15 +147,24 @@ export function crearRelevo(pagina: PaginaDelRelevo, escribir: (texto: string) =
       }
       if (!esComando(c)) return
       const ruta = c.sessionId === undefined ? {} : { sessionId: c.sessionId }
-      const resultado = c.sessionId === undefined || sesiones.get(c.sessionId) === 'navegador' ? delNavegador(c) : deLaPagina(c)
+      const resultado =
+        c.sessionId === undefined || sesiones.get(c.sessionId) === 'navegador' ? delNavegador(c) : deLaPagina(c)
       // Cada respuesta sale cuando su comando acaba, como en Chromium: una captura lenta no detiene a las de detrás.
       resultado.then(
         (valor) => {
-          const anuncio = typeof valor === 'object' && valor !== null && ANUNCIO in valor ? (valor as { [ANUNCIO]: Record<string, unknown> })[ANUNCIO] : undefined
+          const anuncio =
+            typeof valor === 'object' && valor !== null && ANUNCIO in valor
+              ? (valor as { [ANUNCIO]: Record<string, unknown> })[ANUNCIO]
+              : undefined
           mandar({ id: c.id, result: anuncio ? {} : (valor ?? {}), ...ruta })
           if (anuncio) mandar(anuncio)
         },
-        (error: unknown) => mandar({ id: c.id, error: { code: -32000, message: error instanceof Error ? error.message : String(error) }, ...ruta })
+        (error: unknown) =>
+          mandar({
+            id: c.id,
+            error: { code: -32000, message: error instanceof Error ? error.message : String(error) },
+            ...ruta
+          })
       )
     },
     evento(metodo, params, sesion) {
