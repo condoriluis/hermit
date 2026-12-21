@@ -1,17 +1,19 @@
 /**
  * El motor de la vista previa de clips (`MonitorRecortes` en `RecortesClip.tsx`): dos `<video>` que se relevan.
  * Mientras suena uno, el otro espera el tramo siguiente cargado y en su primer cuadro (`precargar`); en cada unión
- * entra con un corte o con la mezcla de su transición, como las une `unir.py` (xfade). `paso` es un cuadro de pantalla
- * de la reproducción: no sabe de React ni del navegador, y así se prueba sin él (`reproduccion-clips.test.ts`).
+ * entra con un corte o con la mezcla de su transición, como las une `unir.py` (xfade): a su hora, ni un cuadro antes,
+ * y con los pesos de xfade. `paso` es un cuadro de pantalla de la reproducción: no sabe de React ni del navegador, y
+ * así se prueba sin él (`reproduccion-clips.test.ts`).
  */
 import { clamp } from '../../shared/formato'
-import type {
-  AjusteClip,
-  AjusteColor,
-  ClipRecorte,
-  CropClip,
-  KeyframeTransform,
-  ResultadoPosiciones
+import {
+  type AjusteClip,
+  type AjusteColor,
+  CORTE_SUTIL,
+  type ClipRecorte,
+  type CropClip,
+  type KeyframeTransform,
+  type ResultadoPosiciones
 } from '../../shared/recortes'
 
 /** Un tramo del programa: lo que suena de un clip entre dos cortes, con su velocidad, su imagen y su unión de salida. */
@@ -35,7 +37,10 @@ export type SegProg = {
 
 /**
  * El programa de la vista previa: cada tramo que queda de cada bloque (`calcularPosiciones`), con su velocidad, su
- * imagen y la unión con el siguiente. `fuente` da el archivo de cada clip (la fuente o su proxy).
+ * imagen y la unión con el siguiente. `fuente` da el archivo de cada clip (la fuente o su proxy). Entre bloques, como
+ * en `unir.py`: si alguna unión lleva transición, las que no la llevan pasan con un `fade` de `CORTE_SUTIL` (xfade en
+ * toda la cadena), que también se come su parte de la línea; sin ninguna, se pegan (concat). Los tramos de un mismo
+ * bloque siempre se pegan.
  */
 export function programaDe(
   { eff, trans }: Pick<ResultadoPosiciones, 'eff' | 'trans'>,
@@ -43,8 +48,11 @@ export function programaDe(
   fuente: (c: ClipRecorte) => string
 ): SegProg[] {
   const out: SegProg[] = []
+  const hay = trans.some((t) => t > 0)
   eff.forEach((e, i) => {
-    const tr = trans[i] ?? 0
+    const sutil = hay && i < eff.length - 1 && !trans[i]
+    const tr = sutil ? CORTE_SUTIL : (trans[i] ?? 0)
+    const tipo = sutil ? 'fade' : e.transicion
     const src = fuente(e.c)
     const aj = ajustes[e.c.nombre]
     e.segs.forEach(([a, b], j) => {
@@ -61,7 +69,7 @@ export function programaDe(
         crop: aj?.crop,
         color: aj?.color,
         keyframes: aj?.keyframes,
-        tipo: ultimo && tr ? e.transicion : '',
+        tipo: ultimo && tr ? tipo : '',
         tr: ultimo ? tr : 0
       })
     })
@@ -107,6 +115,8 @@ export type Entorno<V extends Video = Video> = {
   /** La imagen del tramo `seg` en su segundo `localOut`, con la opacidad multiplicada y una transformación extra. */
   visual(v: V, seg: SegProg | undefined, localOut: number, multOpacidad?: number, extraTransform?: string): void
   ganancia(v: V, g: number): void
+  /** Lo que asoma bajo los dos videos: el negro del monitor o, en `fadewhite`, blanco. */
+  fondo(blanco: boolean): void
   /** El volumen del audio de un clip en su segundo `localT` (volumen, mudo, fundidos). */
   gananciaClip(clipNombre: string, localT: number, dur: number): number
 }
@@ -166,6 +176,7 @@ export function solo<V extends Video>(env: Entorno<V>, v: V) {
   const w = v === env.a ? env.b : env.a
   retirar(env, w)
   apilar(v, w)
+  env.fondo(false)
 }
 
 /**
@@ -195,7 +206,26 @@ export function entrar(e: EstadoMotor, nxt: Video, ns: SegProg) {
   nxt.playbackRate = ns.congelarEn === undefined && !ns.reversa ? ns.vel : 1
 }
 
-/** La mezcla del borde: soporta todas las transiciones de `unir.py` con duración configurable. */
+const suave = (a: number, b: number, x: number) => {
+  const t = clamp((x - a) / (b - a), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * Cuánto pesan lo que sale y lo que entra en el cuadro `pr` (0 a 1) de un fundido, como xfade (`vf_xfade.c`, que
+ * cuenta `progress` de 1 a 0). En `fadeblack`/`fadewhite` lo que sale se va al fondo en el primer 20 % y lo que entra
+ * sale de él poco a poco; lo que falta para 1 es el fondo.
+ */
+export function pesos(tipo: string, pr: number): [number, number] {
+  const p = 1 - clamp(pr, 0, 1)
+  if (tipo === 'fadeblack' || tipo === 'fadewhite') return [p * suave(0.8, 1, p), (1 - p) * (1 - suave(0.2, 1, p))]
+  return [p, 1 - p]
+}
+
+/**
+ * La mezcla del borde, en el cuadro `pr` de la unión: todas las transiciones de `unir.py` con su duración. `b`, lo
+ * que entra, va encima (`paso` lo apila así), salvo en `circleclose`.
+ */
 export function mezcla<V extends Video>(
   env: Entorno<V>,
   a: V,
@@ -228,15 +258,14 @@ export function mezcla<V extends Video>(
     const rPct = tipo === 'circleclose' ? (1 - pr) * 75 : pr * 75
     if (tipo === 'circleclose') a.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
     else b.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
-  } else if (tipo === 'fadeblack' || tipo === 'fadewhite') {
-    const opA = pr < 0.5 ? 1 - pr * 2 : 0
-    const opB = pr < 0.5 ? 0 : (pr - 0.5) * 2
-    visual(a, segA, tA, opA)
-    visual(b, segB, tB, opB)
   } else {
-    visual(a, segA, tA, 1 - pr)
-    visual(b, segB, tB, pr)
+    // Los fundidos (y lo demás, que se ve como uno): `b` va encima, así que `b` pesa su opacidad y `a`, debajo, la
+    // suya por lo que deja ver `b`; el resto es el fondo.
+    const [wA, wB] = pesos(tipo, pr)
+    visual(a, segA, tA, wB < 1 ? wA / (1 - wB) : 0)
+    visual(b, segB, tB, wB)
   }
+  env.fondo(tipo === 'fadewhite')
   env.ganancia(a, gA * Math.max(0, 1 - pr))
   env.ganancia(b, gB * Math.min(1, pr))
 }
@@ -258,66 +287,63 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     }
   }
   const localCur = localOutDe(e, seg, cur, ahora)
-  if (e.blend) {
-    const pr = Math.min(1, (ahora - e.t0) / Math.max(1, e.dur))
-    const nxt = env[otro(e.cur)]
+  if (!e.blend) {
+    precargar(e, p, env)
+    env.visual(cur, seg, localCur, 1)
+    env.ganancia(cur, env.gananciaClip(seg.clipNombre, localCur, seg.d))
+    // El tramo acaba en su segundo `d` de salida (o al acabarse su video), y su unión empieza `tr` antes: ni un cuadro
+    // antes, como en `unir.py`; si no, cada unión se come un trozo y la vista previa se adelanta al MP4.
+    const acabo = localCur >= seg.d || (seg.congelarEn === undefined && !seg.reversa && cur.ended)
     const ns = p[e.i + 1]
-    const gCur = env.gananciaClip(seg.clipNombre, localCur, seg.d)
-    const localNxt = ns ? localOutDe(e, ns, nxt, ahora) : 0
-    const gNxt = ns ? env.gananciaClip(ns.clipNombre, localNxt, ns.d) : 0
-    mezcla(env, cur, nxt, pr, e.tipo, gCur, gNxt, seg, ns, localCur, localNxt)
-    if (pr >= 1) {
-      // Acabó la unión: el que entró se queda delante y el que salió se va (si no, en `slide*` y `circle*` seguía a
-      // la vista con su último cuadro).
-      const nuevo = otro(e.cur)
+    const nxt = env[otro(e.cur)]
+    if (ns && seg.tr > 0 && (acabo || seg.d - localCur <= seg.tr)) {
+      entrar(e, nxt, ns)
+      reponer(env, nxt, 0, ns, 0)
+      e.segT0 = ahora
+      e.revT0 = ahora
+      if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
+      // Como xfade: lo que entra se desliza o se abre encima de lo que sale; en `circleclose` lo que sale se cierra
+      // encima de lo que entra.
+      if (seg.tipo === 'circleclose') apilar(cur, nxt)
+      else apilar(nxt, cur)
+      e.blend = true
+      e.t0 = ahora
+      e.dur = seg.tr * 1000
+      e.tipo = seg.tipo
+      // Y este mismo cuadro ya es el primero de la mezcla (abajo), no uno con lo que entra encima y entero.
+    } else if (acabo) {
+      if (!ns) return 'fin'
+      entrar(e, nxt, ns)
+      reponer(env, nxt, env.gananciaClip(ns.clipNombre, 0, ns.d), ns, 0)
+      e.segT0 = ahora
+      e.revT0 = ahora
+      if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
+      else nxt.pause()
       retirar(env, cur)
-      reponer(env, env[nuevo], gNxt, ns, localNxt)
-      apilar(env[nuevo], cur)
-      e.cur = nuevo
+      apilar(nxt, cur)
+      e.cur = otro(e.cur)
       e.i++
-      e.blend = false
-    }
-    return 'sigue'
+      return 'sigue'
+    } else return 'sigue'
   }
-  precargar(e, p, env)
+  const pr = Math.min(1, (ahora - e.t0) / Math.max(1, e.dur))
+  const nxt = env[otro(e.cur)]
+  const ns = p[e.i + 1]
   const gCur = env.gananciaClip(seg.clipNombre, localCur, seg.d)
-  env.visual(cur, seg, localCur, 1)
-  env.ganancia(cur, gCur)
-  const restan = seg.d - localCur
-  const tr = seg.tr
-  if (e.i < p.length - 1 && tr > 0 && restan <= tr + 0.06) {
-    const ns = p[e.i + 1]
-    const nxt = env[otro(e.cur)]
-    entrar(e, nxt, ns)
-    reponer(env, nxt, 0, ns, 0)
-    e.segT0 = ahora
-    e.revT0 = ahora
-    if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
-    // Como xfade: lo que entra se desliza o se abre encima de lo que sale; en `circleclose` lo que sale se cierra
-    // encima de lo que entra.
-    if (seg.tipo === 'circleclose') apilar(cur, nxt)
-    else apilar(nxt, cur)
-    e.blend = true
-    e.t0 = ahora
-    e.dur = tr * 1000
-    e.tipo = seg.tipo
-  } else if (
-    localCur >= seg.d - 0.04 ||
-    (seg.congelarEn === undefined && !seg.reversa && (cur.currentTime >= seg.fin - 0.04 || cur.ended))
-  ) {
-    if (e.i >= p.length - 1) return 'fin'
-    const ns = p[e.i + 1]
-    const nxt = env[otro(e.cur)]
-    entrar(e, nxt, ns)
-    reponer(env, nxt, env.gananciaClip(ns.clipNombre, 0, ns.d), ns, 0)
-    e.segT0 = ahora
-    e.revT0 = ahora
-    if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
-    else nxt.pause()
+  const localNxt = ns ? localOutDe(e, ns, nxt, ahora) : 0
+  const gNxt = ns ? env.gananciaClip(ns.clipNombre, localNxt, ns.d) : 0
+  mezcla(env, cur, nxt, pr, e.tipo, gCur, gNxt, seg, ns, localCur, localNxt)
+  if (pr >= 1) {
+    // Acabó la unión: el que entró se queda delante y el que salió se va (si no, en `slide*` y `circle*` seguía a
+    // la vista con su último cuadro).
+    const nuevo = otro(e.cur)
     retirar(env, cur)
-    apilar(nxt, cur)
-    e.cur = otro(e.cur)
+    reponer(env, env[nuevo], gNxt, ns, localNxt)
+    apilar(env[nuevo], cur)
+    env.fondo(false)
+    e.cur = nuevo
     e.i++
+    e.blend = false
   }
   return 'sigue'
 }
