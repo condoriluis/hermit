@@ -25,7 +25,9 @@ const entorno = {
         if (esperarBuild) await esperarBuild
         return { outputFiles: [{ text: 'video' }], metafile: { inputs: { 'src/index.ts': {} } } }
       },
-      dispose() { ctx.cerrado = true }
+      dispose() {
+        ctx.cerrado = true
+      }
     }
     contextos.push(ctx)
     return ctx
@@ -34,14 +36,21 @@ const entorno = {
 ;(globalThis as any).__hermitMotorPrueba = entorno
 // Estas pruebas hablan con un FFmpeg falso: se fuerza el respaldo, sin el módulo de Rust.
 process.env.HERMIT_SIN_NATIVO = '1'
-registerHooks({ resolve(specifier, context, next) {
-  if (specifier === 'node:child_process' && /\/motor\.ts$/.test(context.parentURL ?? '')) {
-    return { url: 'data:text/javascript,export const spawn = (...args) => globalThis.__hermitMotorPrueba.spawn(...args)', shortCircuit: true }
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'node:child_process' && /\/motor\.ts$/.test(context.parentURL ?? '')) {
+      return {
+        url: 'data:text/javascript,export const spawn = (...args) => globalThis.__hermitMotorPrueba.spawn(...args)',
+        shortCircuit: true
+      }
+    }
+    return next(specifier, context)
   }
-  return next(specifier, context)
-} })
+})
 const { motorDe, cerrarMotoresOciosos, servirMotor, servirOnda } = await import('./motor.ts')
-const avanzar = async () => { for (let i = 0; i < 4; i++) await setImmediate() }
+const avanzar = async () => {
+  for (let i = 0; i < 4; i++) await setImmediate()
+}
 
 function carpeta(t: test.TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-motor-'))
@@ -53,7 +62,16 @@ function carpeta(t: test.TestContext) {
 }
 function respuesta() {
   const r = { estado: 0, headers: {} as Record<string, string>, cuerpo: '' }
-  const res = Object.assign(new EventEmitter(), { destroyed: false, writeHead(code: number, headers: Record<string, string>) { r.estado = code; r.headers = headers }, end(body: string) { r.cuerpo = body } }) as unknown as ServerResponse
+  const res = Object.assign(new EventEmitter(), {
+    destroyed: false,
+    writeHead(code: number, headers: Record<string, string>) {
+      r.estado = code
+      r.headers = headers
+    },
+    end(body: string) {
+      r.cuerpo = body
+    }
+  }) as unknown as ServerResponse
   return { r, res }
 }
 function acabarOnda(valor = 32767, code = 0) {
@@ -107,7 +125,10 @@ test('muchas pistas se calculan de una en una y un fallo no bloquea las siguient
     assert.equal(ffmpegs.length, n + i + 1)
     acabarOnda(100, i === 0 ? 1 : 0)
   }
-  assert.deepEqual((await Promise.all(pedidos)).map((r) => r.estado), [500, 200, 200])
+  assert.deepEqual(
+    (await Promise.all(pedidos)).map((r) => r.estado),
+    [500, 200, 200]
+  )
   const reintento = pedirOnda(join(dir, '0.wav'))
   await avanzar()
   acabarOnda()
@@ -145,7 +166,10 @@ test('salir del editor descarta ondas en espera sin cancelar la que otra ventana
   const b = servirOnda(compartida.res, join(dir, 'compartida.wav'))
   const c = pedirOnda(join(dir, 'compartida.wav'))
   await avanzar()
-  for (const res of [dejada.res, compartida.res]) { res.destroyed = true; res.emit('close') }
+  for (const res of [dejada.res, compartida.res]) {
+    res.destroyed = true
+    res.emit('close')
+  }
   const n = ffmpegs.length
   acabarOnda()
   await avanzar()
@@ -161,9 +185,13 @@ test('salir del editor descarta ondas en espera sin cancelar la que otra ventana
 function proyecto(t: test.TestContext) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
   const dir = carpeta(t)
-  for (const parte of ['src', 'node_modules/@remotion/player', 'node_modules/remotion', 'node_modules/esbuild/lib']) mkdirSync(join(dir, parte), { recursive: true })
+  for (const parte of ['src', 'node_modules/@remotion/player', 'node_modules/remotion', 'node_modules/esbuild/lib'])
+    mkdirSync(join(dir, parte), { recursive: true })
   guardar(join(dir, 'src/index.ts'), 'registerRoot')
-  guardar(join(dir, 'node_modules/esbuild/lib/main.js'), 'module.exports = { context: async () => globalThis.__hermitMotorPrueba.contexto() }')
+  guardar(
+    join(dir, 'node_modules/esbuild/lib/main.js'),
+    'module.exports = { context: async () => globalThis.__hermitMotorPrueba.contexto() }'
+  )
   t.after(() => {
     t.mock.timers.tick(600_000)
     cerrarMotoresOciosos([])
@@ -209,7 +237,9 @@ test('todo Player de la página admite las pistas de audio que junta un video', 
 test('cerrar un motor mientras compila no lo vuelve a publicar al terminar', async (t) => {
   const dir = proyecto(t)
   let soltar!: () => void
-  esperarBuild = new Promise<void>((ok) => { soltar = ok })
+  esperarBuild = new Promise<void>((ok) => {
+    soltar = ok
+  })
   motorDe(dir, () => {})
   await avanzar()
   t.mock.timers.tick(600_000)
