@@ -1,6 +1,15 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +22,13 @@ import { carpetaSkill } from './skills.ts'
 import { carpetaTrabajo } from './trabajo.ts'
 import { guardar } from './disco.ts'
 import { matarArbol } from './rpc-lineas.ts'
-import { abierto as navegadorAbierto, deLaApp, navegador as navegadorDeRedes, pestana, sinAviso } from './redes/navegador.ts'
+import {
+  abierto as navegadorAbierto,
+  deLaApp,
+  navegador as navegadorDeRedes,
+  pestana,
+  sinAviso
+} from './redes/navegador.ts'
 
 /**
  * El live de la página Clips: pegas la URL de una emisión en directo y Hermit la graba en un buffer circular de
@@ -246,7 +261,11 @@ export function limpiarTituloLive(titulo: string): string {
   let t = titulo
   for (let i = 0; i < 3; i++) {
     const antes = t
-    t = t.replace(RE_FECHA_LIVE, '').replace(RE_HORA_LIVE, '').replace(/[\s·|:;,.—–-]+$/u, '').trim()
+    t = t
+      .replace(RE_FECHA_LIVE, '')
+      .replace(RE_HORA_LIVE, '')
+      .replace(/[\s·|:;,.—–-]+$/u, '')
+      .trim()
     if (t === antes) break
   }
   return t
@@ -274,19 +293,44 @@ export function limpiarUrlLive(url: string): string {
 export function explicarFalloLive(fallo: string): string {
   const f = fallo.toLowerCase()
   const casos: [RegExp, string][] = [
-    [/not currently live|livestream has ended|isn'?t live|this live (event )?(has|will) end|will begin|premieres in|starts in/, 'Ese directo ya terminó o todavía no empieza. Cuando esté emitiendo, vuelve a pegar el enlace.'],
+    [
+      /not currently live|livestream has ended|isn'?t live|this live (event )?(has|will) end|will begin|premieres in|starts in/,
+      'Ese directo ya terminó o todavía no empieza. Cuando esté emitiendo, vuelve a pegar el enlace.'
+    ],
     [/private|unlisted/, 'Ese contenido es privado o no listado: no se puede leer.'],
-    [/sign in|log ?in|cookies|members.?only|channel'?s members|sponsors only/, 'Esa plataforma pide iniciar sesión o ser miembro para ver el directo.'],
+    [
+      /sign in|log ?in|cookies|members.?only|channel'?s members|sponsors only/,
+      'Esa plataforma pide iniciar sesión o ser miembro para ver el directo.'
+    ],
     [/drm|encrypted/, 'Ese directo está protegido y no se puede grabar.'],
     [/not available in your (country|region)|geo|region.?blocked/, 'Ese directo no está disponible en tu región.'],
-    [/404|not found|does not exist|no longer available/, 'El enlace no existe o ya caducó: cópialo de nuevo desde el directo.'],
-    [/captcha|challenge|verify you|are you a robot|unusual traffic/, 'La plataforma está pidiendo verificación: espera un momento y vuelve a intentarlo.'],
-    [/unsupported url|not a valid url|no suitable|unable to extract|does not support/, 'No reconozco ese enlace como directo. Prueba con la dirección de la emisión (la que abre el reproductor del live).'],
-    [/timed? ?out|timeout|timed out|connection (reset|refused|closed)/, 'El directo tardó demasiado en responder: puede que esté caído o saturado. Inténtalo de nuevo.']
+    [
+      /404|not found|does not exist|no longer available/,
+      'El enlace no existe o ya caducó: cópialo de nuevo desde el directo.'
+    ],
+    [
+      /captcha|challenge|verify you|are you a robot|unusual traffic/,
+      'La plataforma está pidiendo verificación: espera un momento y vuelve a intentarlo.'
+    ],
+    [
+      /unsupported url|not a valid url|no suitable|unable to extract|does not support/,
+      'No reconozco ese enlace como directo. Prueba con la dirección de la emisión (la que abre el reproductor del live).'
+    ],
+    [
+      /timed? ?out|timeout|timed out|connection (reset|refused|closed)/,
+      'El directo tardó demasiado en responder: puede que esté caído o saturado. Inténtalo de nuevo.'
+    ]
   ]
   for (const [re, msg] of casos) if (re.test(f)) return msg
-  const linea = fallo.trim().split('\n').filter((l) => l.trim()).at(-1) ?? ''
-  return linea ? `No pude leer ese directo: ${linea.slice(0, 160)}` : 'No pude leer ese directo. Revisa que el enlace sea el del live y esté emitiendo ahora.'
+  const linea =
+    fallo
+      .trim()
+      .split('\n')
+      .filter((l) => l.trim())
+      .at(-1) ?? ''
+  return linea
+    ? `No pude leer ese directo: ${linea.slice(0, 160)}`
+    : 'No pude leer ese directo. Revisa que el enlace sea el del live y esté emitiendo ahora.'
 }
 
 /**
@@ -357,7 +401,14 @@ export interface CaraEnVivo {
  * 0,4), la cámara no se mueve dentro de la zona muerta (22 % de la ventana) y panea a lo sumo 1,2
  * ventanas por segundo. Sin cara, la cámara se queda donde estaba. `ahora` en ms.
  */
-export function pasoPersona(estado: CaraEnVivo, cara: { x: number; y: number } | null, sw: number, sh: number, formato: 'vertical' | 'horizontal', ahora: number): CaraEnVivo {
+export function pasoPersona(
+  estado: CaraEnVivo,
+  cara: { x: number; y: number } | null,
+  sw: number,
+  sh: number,
+  formato: 'vertical' | 'horizontal',
+  ahora: number
+): CaraEnVivo {
   const v = ventanaEncuadre(sw, sh, formato)
   const suave = cara
     ? estado.suave
@@ -431,18 +482,17 @@ export function slugEnVivo(titulo: string, url: string, ahora = new Date()): str
 // Un live no siempre es m3u8: TikTok da el video en HLS pero el audio en un FLV `only_audio` por https, y
 // ffmpeg lee ambos igual. Solo se abren m3u8 y flv: un `.mp4` por https suele ser un VOD, no un live.
 const esLive = (f: FormatoStream) =>
-  /m3u8/i.test(f.protocol ?? '') ||
-  /\.(m3u8|flv)(\?|#|$)/i.test(f.url ?? '') ||
-  !!f.manifest_url
+  /m3u8/i.test(f.protocol ?? '') || /\.(m3u8|flv)(\?|#|$)/i.test(f.url ?? '') || !!f.manifest_url
 const tieneVideo = (f: FormatoStream) => !!f.vcodec && f.vcodec !== 'none'
 // yt-dlp a veces etiqueta mal la pista de audio de un live (TikTok da el FLV `only_audio` con `vcodec: h264`
 // y sin `acodec`): la marca de solo-audio está en la URL o en el id del formato (`flv-ao`, `-audio`…).
-const marcaAudio = (f: FormatoStream) => /only_audio=1/i.test(f.url ?? '') || /[-_.](?:ao|audio)(?:[-_.]|$)/i.test(f.format_id ?? '')
+const marcaAudio = (f: FormatoStream) =>
+  /only_audio=1/i.test(f.url ?? '') || /[-_.](?:ao|audio)(?:[-_.]|$)/i.test(f.format_id ?? '')
 const esVideo = (f: FormatoStream) => tieneVideo(f) && !marcaAudio(f)
 // yt-dlp no siempre sabe el codec de audio de una pista HLS (`acodec: null` en las de solo audio de YouTube):
 // ahí manda el `vcodec: 'none'` — una entrada de live sin vídeo y sin audio declarado es la pista de sonido.
 const tieneAudio = (f: FormatoStream) =>
-  (f.acodec ? f.acodec !== 'none' : (f.vcodec === 'none' || marcaAudio(f)) && !!(f.url || f.manifest_url))
+  f.acodec ? f.acodec !== 'none' : (f.vcodec === 'none' || marcaAudio(f)) && !!(f.url || f.manifest_url)
 const altoDe = (f: FormatoStream) => f.height ?? (Number(/(\d{3,4})x\d+/.exec(f.resolution ?? '')?.[1]) || 0)
 // A igual resolución y tasa, el m3u8 gana: se reconecta mejor que un FLV continuo.
 const peso = (f: FormatoStream) => altoDe(f) * 10000 + (f.tbr ?? 0) + (/m3u8/i.test(f.protocol ?? '') ? 5000 : 0)
@@ -454,7 +504,8 @@ const peso = (f: FormatoStream) => altoDe(f) * 10000 + (f.tbr ?? 0) + (/m3u8/i.t
  */
 export function elegirStreams(info: { formats?: FormatoStream[] }): StreamElegido {
   const formatos = (info.formats ?? []).filter((f) => f.url && esLive(f))
-  const mejor = (fs: FormatoStream[]) => fs.reduce<FormatoStream | undefined>((a, f) => (!a || peso(f) > peso(a) ? f : a), undefined)
+  const mejor = (fs: FormatoStream[]) =>
+    fs.reduce<FormatoStream | undefined>((a, f) => (!a || peso(f) > peso(a) ? f : a), undefined)
   const videoSolo = mejor(formatos.filter((f) => esVideo(f) && !tieneAudio(f)))
   const audioSolo = mejor(formatos.filter((f) => tieneAudio(f) && !esVideo(f)))
   const ambos = mejor(formatos.filter((f) => esVideo(f) && tieneAudio(f)))
@@ -491,7 +542,14 @@ export function elegirStreams(info: { formats?: FormatoStream[] }): StreamElegid
   const hlsVista = mejor(formatos.filter((f) => /m3u8/i.test(f.protocol ?? '') && esVideo(f)))
   const urlVista = conManifiesto?.manifest_url ?? muxadoVista?.url ?? hlsVista?.url
   const headersVista = conManifiesto?.http_headers ?? muxadoVista?.http_headers ?? vHeaders ?? aHeaders
-  return { video, audio, conAudio, vHeaders, aHeaders, stream: urlVista ? { url: urlVista, headers: headersVista } : null }
+  return {
+    video,
+    audio,
+    conAudio,
+    vHeaders,
+    aHeaders,
+    stream: urlVista ? { url: urlVista, headers: headersVista } : null
+  }
 }
 
 /**
@@ -540,8 +598,17 @@ async function latenciaBordeMs(url: string | undefined, headers?: Record<string,
  */
 export function candidatosMuxados(formatos: FormatoStream[] | undefined, e: StreamElegido): FormatoStream[] {
   return (formatos ?? [])
-    .filter((f) => f.url && f.url !== e.video && f.url !== e.audio && esLive(f) && esVideo(f)
-      && !/m3u8/i.test(f.protocol ?? '') && !/\.m3u8(?:\?|#|$)/i.test(f.url) && !f.manifest_url)
+    .filter(
+      (f) =>
+        f.url &&
+        f.url !== e.video &&
+        f.url !== e.audio &&
+        esLive(f) &&
+        esVideo(f) &&
+        !/m3u8/i.test(f.protocol ?? '') &&
+        !/\.m3u8(?:\?|#|$)/i.test(f.url) &&
+        !f.manifest_url
+    )
     .sort((a, b) => peso(b) - peso(a))
 }
 
@@ -554,7 +621,12 @@ function tienePistaAudio(url: string, headers?: Record<string, string>): Promise
   return new Promise((ok) => {
     const args = ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0']
     if (headers && Object.keys(headers).length) {
-      args.push('-headers', Object.entries(headers).map(([k, v]) => `${k}: ${v}`).join('\r\n'))
+      args.push(
+        '-headers',
+        Object.entries(headers)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join('\r\n')
+      )
     }
     args.push(url)
     const p = spawn('ffprobe', args, { windowsHide: true })
@@ -578,7 +650,10 @@ function tienePistaAudio(url: string, headers?: Record<string, string>): Promise
 }
 
 /** La primera entrada candidata que de verdad traiga audio, comprobado con ffprobe (yt-dlp miente a veces). */
-async function muxadoConAudio(info: { formats?: FormatoStream[] }, e: StreamElegido): Promise<FormatoStream | undefined> {
+async function muxadoConAudio(
+  info: { formats?: FormatoStream[] },
+  e: StreamElegido
+): Promise<FormatoStream | undefined> {
   const probadas = new Set<string>()
   for (const f of candidatosMuxados(info.formats, e).slice(0, 3)) {
     if (probadas.has(f.url!)) continue
@@ -610,7 +685,14 @@ function proximoNumero(dir: string, prefijo: string): number {
 
 /** El `-headers` de ffmpeg para las cabeceras de un formato de yt-dlp. */
 const cabeceras = (h?: Record<string, string>) =>
-  h && Object.keys(h).length ? ['-headers', Object.entries(h).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n'] : []
+  h && Object.keys(h).length
+    ? [
+        '-headers',
+        Object.entries(h)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join('\r\n') + '\r\n'
+      ]
+    : []
 
 export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
   let vivo: Vivo | null = null
@@ -631,7 +713,11 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     return new Promise((ok) => {
       const py = rutaPythonHermit()
       if (!py) return ok({ error: 'No está el Python de Hermit: instálalo en Opciones → Herramientas.' })
-      const p = spawn(py, [...BANDERAS, '-m', 'yt_dlp', '-j', '--no-warnings', '--socket-timeout', '30', ...args, url], { windowsHide: true })
+      const p = spawn(
+        py,
+        [...BANDERAS, '-m', 'yt_dlp', '-j', '--no-warnings', '--socket-timeout', '30', ...args, url],
+        { windowsHide: true }
+      )
       let salida = ''
       let fallo = ''
       const reloj = setTimeout(() => {
@@ -655,13 +741,21 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
 
   /** Si el mp4 tiene pista de audio (ffprobe): sin ella no hay voz que transcribir ni sonido que masterizar. */
   function hayAudio(archivo: string): boolean {
-    const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', archivo], { encoding: 'utf8' })
+    const r = spawnSync(
+      'ffprobe',
+      ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', archivo],
+      { encoding: 'utf8' }
+    )
     return (r.stdout ?? '').includes('audio')
   }
 
   /** Duración e inicio de un archivo de media, con ffprobe. */
   function sonda(archivo: string): { dur: number; inicio: number } {
-    const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration,start_time', '-of', 'json', archivo], { encoding: 'utf8' })
+    const r = spawnSync(
+      'ffprobe',
+      ['-v', 'error', '-show_entries', 'format=duration,start_time', '-of', 'json', archivo],
+      { encoding: 'utf8' }
+    )
     try {
       const f = JSON.parse(r.stdout).format ?? {}
       return { dur: Number(f.duration) || 0, inicio: Number(f.start_time) || 0 }
@@ -686,11 +780,34 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     v.caraOcupado = true
     try {
       const foto = join(tmpdir(), `hermit-cara-${v.id}.jpg`)
-      const ff = spawnSync('ffmpeg', ['-hide_banner', '-v', 'error', '-sseof', '-2', '-i', join(v.buffer, ultimo),
-        '-frames:v', '1', '-q:v', '4', '-y', foto], { timeout: 20_000, windowsHide: true })
+      const ff = spawnSync(
+        'ffmpeg',
+        [
+          '-hide_banner',
+          '-v',
+          'error',
+          '-sseof',
+          '-2',
+          '-i',
+          join(v.buffer, ultimo),
+          '-frames:v',
+          '1',
+          '-q:v',
+          '4',
+          '-y',
+          foto
+        ],
+        { timeout: 20_000, windowsHide: true }
+      )
       if (ff.status !== 0 || !existsSync(foto)) return null
-      const d = await new Promise<{ ancho?: number; alto?: number; caras?: { x: number; y: number; w: number; h: number }[] } | null>((ok) => {
-        const p = spawn(py, [...BANDERAS, '-X', 'utf8', join(base, 'scripts', 'detectar.py'), '--una', foto], { windowsHide: true })
+      const d = await new Promise<{
+        ancho?: number
+        alto?: number
+        caras?: { x: number; y: number; w: number; h: number }[]
+      } | null>((ok) => {
+        const p = spawn(py, [...BANDERAS, '-X', 'utf8', join(base, 'scripts', 'detectar.py'), '--una', foto], {
+          windowsHide: true
+        })
         let out = ''
         const reloj = setTimeout(() => (matarArbol(p, true), ok(null)), 30_000)
         p.stdout.on('data', (x) => (out += x))
@@ -706,7 +823,10 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       })
       rmSync(foto, { force: true })
       if (!d?.ancho || !d?.alto) return null
-      const principal = (d.caras ?? []).reduce<{ x: number; y: number; w: number; h: number } | null>((a, b) => (!a || b.h > a.h ? b : a), null)
+      const principal = (d.caras ?? []).reduce<{ x: number; y: number; w: number; h: number } | null>(
+        (a, b) => (!a || b.h > a.h ? b : a),
+        null
+      )
       const centro = principal ? { x: principal.x + principal.w / 2, y: principal.y + principal.h / 2 } : null
       const win = ventanaEncuadre(d.ancho, d.alto, formato)
       const previo = v.caras?.[formato] ?? { x: win.maxX / 2, y: win.maxY / 2, suave: null, t: 0 }
@@ -723,8 +843,18 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     // Las opciones de entrada (`-reconnect`, `-rw_timeout`) aplican solo a la siguiente `-i`: van delante de
     // cada una. Sin ellas en la segunda pista, un corte de red en el audio congela ffmpeg entero (ya pasó:
     // el buffer se quedó en 7 segmentos y la voz no escribió ni un WAV).
-    const RECONEXION = ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
-      '-reconnect_on_network_error', '1', '-rw_timeout', '15000000']
+    const RECONEXION = [
+      '-reconnect',
+      '1',
+      '-reconnect_streamed',
+      '1',
+      '-reconnect_delay_max',
+      '5',
+      '-reconnect_on_network_error',
+      '1',
+      '-rw_timeout',
+      '15000000'
+    ]
     const args = ['-hide_banner', '-nostdin', '-v', 'warning']
     if (e.video) args.push(...RECONEXION, ...cabeceras(e.vHeaders), '-i', e.video)
     // Si el audio viene de otro pipeline (TikTok: FLV casi en vivo vs HLS con cola), `-itsoffset` lo retrasa
@@ -743,15 +873,48 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     const desdeSeg = proximoNumero(v.buffer, 'seg-')
     const desdeVoz = proximoNumero(v.vozDir, 'voz-')
     // Salida 1: el buffer, copiado (no re-codifica: es lo que permite cortar sin perder calidad).
-    args.push('-map', '0:v:0?', hayAudio ? '-map' : '-an', ...(hayAudio ? [`${idxAudio}:a?`] : []),
-      '-c', 'copy', '-f', 'segment', '-segment_time', String(SEG_VIDEO), '-segment_format', 'mpegts',
-      '-reset_timestamps', '1', '-segment_start_number', String(desdeSeg), join(v.buffer, 'seg-%05d.ts'))
+    args.push(
+      '-map',
+      '0:v:0?',
+      hayAudio ? '-map' : '-an',
+      ...(hayAudio ? [`${idxAudio}:a?`] : []),
+      '-c',
+      'copy',
+      '-f',
+      'segment',
+      '-segment_time',
+      String(SEG_VIDEO),
+      '-segment_format',
+      'mpegts',
+      '-reset_timestamps',
+      '1',
+      '-segment_start_number',
+      String(desdeSeg),
+      join(v.buffer, 'seg-%05d.ts')
+    )
     // Salida 2: la voz del mismo live, a WAV mono 16 kHz para el transcriptor (solo si hay audio).
     if (hayAudio) {
       // Solo la primera pista de audio: el muxer wav no admite más de una (y el buffer copia lo que haya).
-      args.push('-map', `${idxAudio}:a:0?`, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
-        '-f', 'segment', '-segment_time', String(SEG_VOZ), '-segment_format', 'wav',
-        '-segment_start_number', String(desdeVoz), join(v.vozDir, 'voz-%05d.wav'))
+      args.push(
+        '-map',
+        `${idxAudio}:a:0?`,
+        '-vn',
+        '-ac',
+        '1',
+        '-ar',
+        '16000',
+        '-c:a',
+        'pcm_s16le',
+        '-f',
+        'segment',
+        '-segment_time',
+        String(SEG_VOZ),
+        '-segment_format',
+        'wav',
+        '-segment_start_number',
+        String(desdeVoz),
+        join(v.vozDir, 'voz-%05d.wav')
+      )
     }
     const p = spawn('ffmpeg', args, { windowsHide: true })
     v.ffmpeg = p
@@ -784,7 +947,10 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
   /** El último archivo de una carpeta con el patrón del buffer o de la voz (el que ffmpeg tiene abierto al morir). */
   const ultimoArchivo = (dir: string, re: RegExp) => {
     try {
-      return readdirSync(dir).filter((f) => re.test(f)).sort().at(-1)
+      return readdirSync(dir)
+        .filter((f) => re.test(f))
+        .sort()
+        .at(-1)
     } catch {
       return undefined
     }
@@ -876,7 +1042,12 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
           // empezara la emisión.
           const desde = v.vozDesdeActual
           for (const s of r.segmentos ?? []) {
-            if (s.text?.trim()) v.transcript.push({ start: desde + (s.start ?? 0), end: desde + (s.end ?? 0), text: String(s.text).trim() })
+            if (s.text?.trim())
+              v.transcript.push({
+                start: desde + (s.start ?? 0),
+                end: desde + (s.end ?? 0),
+                text: String(s.text).trim()
+              })
           }
           emitirTexto()
         }
@@ -917,7 +1088,8 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     // El vivo sano: si en 45 s no llegó ni un archivo, ffmpeg está colgado (stream caído a medias) y se
     // relanza solo; si en 90 s no arrancó ni el primero, se rinde con un motivo claro.
     if (v.estado === 'en-vivo' && ahora - v.ultimoAvance > SILENCIO_MS) {
-      if (v.reinicios >= MAX_REINICIOS) return fallar(v, 'El live no se sostiene: el stream se corta cada vez que se reconecta.')
+      if (v.reinicios >= MAX_REINICIOS)
+        return fallar(v, 'El live no se sostiene: el stream se corta cada vez que se reconecta.')
       v.reinicios++
       return relanzar(v)
     }
@@ -946,7 +1118,9 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     // Los segmentos de video: el último puede seguir escribiéndose (su mtime es de hace un instante): no se toca.
     let toco = false
     try {
-      const ts = readdirSync(v.buffer).filter((f) => /^seg-\d+\.ts$/.test(f)).sort()
+      const ts = readdirSync(v.buffer)
+        .filter((f) => /^seg-\d+\.ts$/.test(f))
+        .sort()
       for (const f of ts) {
         const ruta = join(v.buffer, f)
         const st = statSync(ruta, { throwIfNoEntry: false })
@@ -972,7 +1146,9 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     }
     // Los trozos de voz: cada WAV nuevo se mide y se apunta a su segundo de la emisión.
     try {
-      const wavs = readdirSync(v.vozDir).filter((f) => /^voz-\d+\.wav$/.test(f)).sort()
+      const wavs = readdirSync(v.vozDir)
+        .filter((f) => /^voz-\d+\.wav$/.test(f))
+        .sort()
       for (const f of wavs) {
         const ruta = join(v.vozDir, f)
         const st = statSync(ruta, { throwIfNoEntry: false })
@@ -996,7 +1172,10 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
   /** Los `n` últimos segmentos completos del buffer, listos para el concat de la ventana. */
   function ventana(v: Vivo, segundos: number): { lista: string; durs: number[] } | null {
     const orden = [...v.segmentos.entries()].sort(([a], [b]) => a.localeCompare(b))
-    const n = planVentana(orden.map(([, d]) => d), segundos)
+    const n = planVentana(
+      orden.map(([, d]) => d),
+      segundos
+    )
     if (!n || n > orden.length) return null
     const trozos = orden.slice(-n)
     const lista = join(v.proyecto, 'concat.txt')
@@ -1005,14 +1184,45 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
   }
 
   /** Corta la ventana del buffer y deja `fuente-<n>.mp4` listo para `hacer.py`, con sus tiempos en `cortes.json`. */
-  function prepararFuente(v: Vivo, pedido: PedidoClip): { fuente: string; desde: number; hasta: number } | { error: string } {
+  function prepararFuente(
+    v: Vivo,
+    pedido: PedidoClip
+  ): { fuente: string; desde: number; hasta: number } | { error: string } {
     const w = ventana(v, pedido.segundos)
-    if (!w) return { error: `El buffer aún no cubre ${pedido.segundos} s de live: espera a que pasen y vuelve a pedirlo.` }
+    if (!w)
+      return { error: `El buffer aún no cubre ${pedido.segundos} s de live: espera a que pasen y vuelve a pedirlo.` }
     const nombre = `fuente-${v.proximo}.mp4`
     const salida = join(v.proyecto, nombre)
-    const r = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-v', 'error', '-f', 'concat', '-safe', '0',
-      '-i', w.lista, '-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k',
-      '-movflags', '+faststart', salida], { encoding: 'utf8' })
+    const r = spawnSync(
+      'ffmpeg',
+      [
+        '-hide_banner',
+        '-nostdin',
+        '-y',
+        '-v',
+        'error',
+        '-f',
+        'concat',
+        '-safe',
+        '0',
+        '-i',
+        w.lista,
+        '-map',
+        '0:v:0?',
+        '-map',
+        '0:a:0?',
+        '-c:v',
+        'copy',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '160k',
+        '-movflags',
+        '+faststart',
+        salida
+      ],
+      { encoding: 'utf8' }
+    )
     if (r.status !== 0 || !existsSync(salida)) {
       return { error: `No pude juntar los segmentos del buffer: ${(r.stderr || '').trim().split('\n').at(-1) ?? ''}` }
     }
@@ -1021,8 +1231,30 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     let s = sonda(salida)
     if (s.inicio > 0.05) {
       const corrido = salida.replace(/\.mp4$/, '.corr.mp4')
-      const r2 = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-v', 'error', '-i', salida,
-        '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-output_ts_offset', `-${s.inicio.toFixed(3)}`, '-movflags', '+faststart', corrido], { encoding: 'utf8' })
+      const r2 = spawnSync(
+        'ffmpeg',
+        [
+          '-hide_banner',
+          '-nostdin',
+          '-y',
+          '-v',
+          'error',
+          '-i',
+          salida,
+          '-map',
+          '0:v:0?',
+          '-map',
+          '0:a:0?',
+          '-c',
+          'copy',
+          '-output_ts_offset',
+          `-${s.inicio.toFixed(3)}`,
+          '-movflags',
+          '+faststart',
+          corrido
+        ],
+        { encoding: 'utf8' }
+      )
       if (r2.status === 0 && existsSync(corrido)) {
         borrar(salida)
         renameSync(corrido, salida)
@@ -1031,11 +1263,15 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     }
     // Sin audio no hay clip: la transcripción y el masterizado lo necesitan. Mejor decirlo que dejar que
     // `hacer.py` caiga en `masterizar.mjs` con un «map 0:a:0» sin pistas.
-    if (!hayAudio(salida)) return { error: 'El live no está trayendo audio en este tramo: sin voz no hay subtítulos ni sonido para el clip.' }
+    if (!hayAudio(salida))
+      return {
+        error: 'El live no está trayendo audio en este tramo: sin voz no hay subtítulos ni sonido para el clip.'
+      }
     const total = s.dur
     const hasta = total - COLA_CLIP
     const desde = Math.max(0, hasta - pedido.segundos)
-    if (hasta - desde < MIN_CLIP) return { error: `La ventana salió demasiado corta (${(hasta - desde).toFixed(1)} s): pide menos segundos.` }
+    if (hasta - desde < MIN_CLIP)
+      return { error: `La ventana salió demasiado corta (${(hasta - desde).toFixed(1)} s): pide menos segundos.` }
     return { fuente: nombre, desde, hasta }
   }
 
@@ -1044,12 +1280,21 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     const dir = carpetaSkill('video-clips') ?? join(app, 'skills', 'video-clips')
     const script = join(dir, 'scripts', 'hacer.py')
     const py = rutaPythonHermit()
-    const proc = spawn(py ?? 'python', [...(py ? BANDERAS : []), '-I', '-B', '-X', 'utf8', script, '--en', v.proyecto], { windowsHide: true })
+    const proc = spawn(
+      py ?? 'python',
+      [...(py ? BANDERAS : []), '-I', '-B', '-X', 'utf8', script, '--en', v.proyecto],
+      { windowsHide: true }
+    )
     let salida = ''
     let errout = ''
     proc.stdout.on('data', (d) => {
       salida += d
-      const linea = salida.trim().split('\n').filter((l) => l.trim()).at(-1) ?? ''
+      const linea =
+        salida
+          .trim()
+          .split('\n')
+          .filter((l) => l.trim())
+          .at(-1) ?? ''
       if (linea && linea !== clip.detalle) {
         clip.detalle = linea.slice(0, 140)
         emitir()
@@ -1074,7 +1319,16 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         }
       } else {
         clip.estado = 'error'
-        clip.error = `hacer.py falló: ${salida.trim().split('\n').filter((l) => l.trim()).slice(-3).join(' · ') || errout.trim().split('\n').at(-1) || `salió con ${c}`}`.slice(0, 300)
+        clip.error = `hacer.py falló: ${
+          salida
+            .trim()
+            .split('\n')
+            .filter((l) => l.trim())
+            .slice(-3)
+            .join(' · ') ||
+          errout.trim().split('\n').at(-1) ||
+          `salió con ${c}`
+        }`.slice(0, 300)
       }
       emitir()
       seguirCola(v)
@@ -1117,7 +1371,12 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     const propio = p.portadaTitulo?.trim()
     // Sin título propio, la portada toma el del live ya limpio de su fecha-hora («Bienvenidas 2026-11-19
     // 22:17» → «Bienvenidas»); si el título era solo la fecha, cae al canal.
-    const delLive = [limpiarTituloLive(v.titulo), v.canal].map((t) => t?.trim()).find(Boolean)?.split(/\s+/).slice(0, 6).join(' ')
+    const delLive = [limpiarTituloLive(v.titulo), v.canal]
+      .map((t) => t?.trim())
+      .find(Boolean)
+      ?.split(/\s+/)
+      .slice(0, 6)
+      .join(' ')
     const portadaTitulo = propio || delLive
     const corte = {
       desde: prep.desde,
@@ -1133,7 +1392,10 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       ...(p.reencuadre && { reencuadre: p.reencuadre })
     }
     try {
-      guardar(join(v.proyecto, 'cortes.json'), JSON.stringify({ fuente: prep.fuente, formato: p.formato, cortes: [corte] }, null, 1))
+      guardar(
+        join(v.proyecto, 'cortes.json'),
+        JSON.stringify({ fuente: prep.fuente, formato: p.formato, cortes: [corte] }, null, 1)
+      )
     } catch (e) {
       clip.estado = 'error'
       clip.error = `No pude escribir cortes.json: ${e instanceof Error ? e.message : e}`
@@ -1211,7 +1473,15 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       const lineas = [
         '# Netscape HTTP Cookie File',
         ...cs.map((c) =>
-          [c.domain, c.domain.startsWith('.') ? 'TRUE' : 'FALSE', c.path || '/', c.secure ? 'TRUE' : 'FALSE', c.expires > 0 ? String(Math.floor(c.expires)) : '0', c.name, c.value].join('\t')
+          [
+            c.domain,
+            c.domain.startsWith('.') ? 'TRUE' : 'FALSE',
+            c.path || '/',
+            c.secure ? 'TRUE' : 'FALSE',
+            c.expires > 0 ? String(Math.floor(c.expires)) : '0',
+            c.name,
+            c.value
+          ].join('\t')
         )
       ]
       const archivo = join(tmpdir(), `hermit-facebook-${randomUUID()}.txt`)
@@ -1231,7 +1501,10 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     try {
       const ctx = await navegadorDeRedes(app, 'https://www.facebook.com/')
       const entrar = async (p: Page) => {
-        if (!p.url().includes('facebook.com')) await sinAviso(p).then(() => p.goto('https://www.facebook.com/', { waitUntil: 'commit' })).catch(() => {})
+        if (!p.url().includes('facebook.com'))
+          await sinAviso(p)
+            .then(() => p.goto('https://www.facebook.com/', { waitUntil: 'commit' }))
+            .catch(() => {})
       }
       if (deLaApp()) {
         await entrar(await pestana(ctx))
@@ -1248,7 +1521,9 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     }
   }
 
-  async function conectar(url: string): Promise<VivoEstado | { error: string; navegador?: 'redes'; enLaApp?: boolean }> {
+  async function conectar(
+    url: string
+  ): Promise<VivoEstado | { error: string; navegador?: 'redes'; enLaApp?: boolean }> {
     if (vivo && (vivo.estado === 'conectando' || vivo.estado === 'en-vivo')) {
       return { error: 'Ya hay un live abierto: ciérralo antes de conectar otro.' }
     }
@@ -1294,17 +1569,27 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       // el enlace caducó— se devuelven tal cual, sin abrir nada.
       if (esFb && /iniciar sesión|ser miembro|cookies/i.test(String(r.error ?? ''))) {
         const enLaApp = await mostrarLoginFacebook()
-        return { error: 'Facebook pide sesión para leer el live: te abrí su página en el navegador — inicia sesión una vez y vuelve a intentarlo.', navegador: 'redes', enLaApp }
+        return {
+          error:
+            'Facebook pide sesión para leer el live: te abrí su página en el navegador — inicia sesión una vez y vuelve a intentarlo.',
+          navegador: 'redes',
+          enLaApp
+        }
       }
       return { error: r.error ?? 'No pude leer ese directo: inténtalo de nuevo.' }
     }
     // Solo emisiones en directo: un VOD o «a punto de empezar» no tiene borde vivo que grabar.
     const estadoLive = info.live_status ?? (info.is_live ? 'is_live' : undefined)
     if (estadoLive === 'is_upcoming') return { error: 'Ese live aún no ha empezado: vuelve cuando esté emitiendo.' }
-    if (estadoLive !== 'is_live') return { error: 'Esa URL no es un live ahora mismo (o no se pudo confirmar). Prueba con la del directo.' }
+    if (estadoLive !== 'is_live')
+      return { error: 'Esa URL no es un live ahora mismo (o no se pudo confirmar). Prueba con la del directo.' }
     const elegido = elegirStreams(info)
     if (!elegido.video) {
-      return { error: elegido.audio ? 'Ese live solo trae audio: no hay imagen para los clips.' : 'El live no soltó ninguna entrada que FFmpeg pueda leer (¿DRM o un formato raro?).' }
+      return {
+        error: elegido.audio
+          ? 'Ese live solo trae audio: no hay imagen para los clips.'
+          : 'El live no soltó ninguna entrada que FFmpeg pueda leer (¿DRM o un formato raro?).'
+      }
     }
     // Pistas separadas = pipelines distintos: el audio puede llegar segundos antes que el vídeo (pasa en
     // TikTok, donde el audio es un FLV casi en vivo y el vídeo un HLS con cola). Si el live también suelta
@@ -1377,12 +1662,14 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       return { error: 'No hay un live grabando: conecta uno primero.' }
     }
     const segundos = Number(b.segundos)
-    if (!Number.isFinite(segundos) || segundos < MIN_CLIP || segundos > MAX_CLIP) return { error: `La duración del clip va de ${MIN_CLIP} a ${MAX_CLIP} segundos.` }
+    if (!Number.isFinite(segundos) || segundos < MIN_CLIP || segundos > MAX_CLIP)
+      return { error: `La duración del clip va de ${MIN_CLIP} a ${MAX_CLIP} segundos.` }
     const formato = b.formato === 'horizontal' ? 'horizontal' : 'vertical'
     const subtitulos = String(b.subtitulos ?? 'minimal')
     if (!SUBTILOS.has(subtitulos)) return { error: `El estilo de subtítulos «${subtitulos}» no existe.` }
     const acento = b.acento ? String(b.acento).trim().toLowerCase() : undefined
-    if (acento && !ACENTOS.has(acento) && !/^#[0-9a-f]{6}$/i.test(acento)) return { error: 'El acento es un color de la lista o un #RRGGBB.' }
+    if (acento && !ACENTOS.has(acento) && !/^#[0-9a-f]{6}$/i.test(acento))
+      return { error: 'El acento es un color de la lista o un #RRGGBB.' }
     const portadaFuente = b.portadaFuente ? String(b.portadaFuente).trim().toLowerCase() : undefined
     if (portadaFuente && !PORTADA_FUENTES.has(portadaFuente)) return { error: 'Esa letra de portada no existe.' }
     const reencuadre = b.reencuadre ? String(b.reencuadre).trim().toLowerCase() : undefined
@@ -1431,7 +1718,12 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     if (!orden.length) return null
     const maxDur = Math.max(...orden.map(([, d]) => d))
     const seq = Number(/^seg-(\d+)\.ts$/.exec(orden[0][0])?.[1] ?? 0)
-    const lineas = ['#EXTM3U', '#EXT-X-VERSION:3', `#EXT-X-TARGETDURATION:${Math.ceil(maxDur)}`, `#EXT-X-MEDIA-SEQUENCE:${seq}`]
+    const lineas = [
+      '#EXTM3U',
+      '#EXT-X-VERSION:3',
+      `#EXT-X-TARGETDURATION:${Math.ceil(maxDur)}`,
+      `#EXT-X-MEDIA-SEQUENCE:${seq}`
+    ]
     // Cada `.ts` se grabó con sus tiempos desde cero (`-reset_timestamps`): todo borde de segmento es una
     // discontinuidad. Sin la marca, hls.js ve el reloj retroceder en cada archivo y el preview se congela.
     orden.forEach(([f, d], i) => {
@@ -1494,7 +1786,10 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         // La posición del reencuadre «quien habla» para la previa: la cara más grande del último
         // frame del buffer, con la misma regla de zona muerta y paneo que usará el render.
         if (!vivo) return json(res, 200, { x: 0.5, y: 0.5 })
-        const formato = new URL(req.url ?? '/', 'http://local').searchParams.get('formato') === 'horizontal' ? 'horizontal' : 'vertical'
+        const formato =
+          new URL(req.url ?? '/', 'http://local').searchParams.get('formato') === 'horizontal'
+            ? 'horizontal'
+            : 'vertical'
         const r = await encuadreEnVivo(vivo, formato)
         return json(res, 200, r ?? { x: 0.5, y: 0.5 })
       }
@@ -1511,7 +1806,8 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     },
     ocupado(): string | null {
       if (vivo?.renderizando) return 'Se está renderizando un clip del live de Clips. Espera a que termine.'
-      if (vivo && (vivo.estado === 'conectando' || vivo.estado === 'en-vivo')) return 'Hay un live de Clips grabando. Ciérralo antes de reiniciar.'
+      if (vivo && (vivo.estado === 'conectando' || vivo.estado === 'en-vivo'))
+        return 'Hay un live de Clips grabando. Ciérralo antes de reiniciar.'
       return null
     },
     cerrar
