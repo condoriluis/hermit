@@ -1,8 +1,8 @@
 /**
  * «Quitar fondo», en el editor de imágenes (`EditorImagen.tsx`): sin gastar nada, en esta computadora, con
- * `video-base/scripts/recorte.py` (rembg), con el Python de las skills (`rutaPythonHermit`, el que Hermit instaló con
- * sus paquetes). Devuelve un PNG del mismo tamaño con el fondo transparente; las zonas marcadas con «Conservar» se
- * quedan como estaban.
+ * `video-base/scripts/recorte.py` (rembg), con el Python de las skills (`rutaPython` de `medios.ts`, el que Hermit
+ * instaló con sus paquetes). Devuelve un PNG del mismo tamaño con el fondo transparente; las zonas marcadas con
+ * «Conservar» se quedan como estaban.
  */
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -10,11 +10,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { MarcaImagen } from '../../shared/estilos-imagen.ts'
-import { BANDERAS, rutaPythonHermit } from '../requisitos.ts'
+import { BANDERAS } from '../requisitos.ts'
 import { SKILLS } from '../skills.ts'
+import { rutaPython } from '../medios.ts'
 
 const ejecutar = promisify(execFile)
-const python = () => rutaPythonHermit() ?? (process.platform === 'win32' ? 'python' : 'python3')
 
 export async function quitarFondo(app: string, referencia: string, marcas: MarcaImagen[]) {
   const script = join(SKILLS, 'video-base', 'scripts', 'recorte.py')
@@ -22,7 +22,7 @@ export async function quitarFondo(app: string, referencia: string, marcas: Marca
   const salida = join(carpeta, 'sin-fondo.png')
   try {
     await ejecutar(
-      python(),
+      rutaPython(),
       [...BANDERAS, script, referencia, salida, '--lienzo', `--conservar=${JSON.stringify(marcas)}`],
       {
         cwd: app,
