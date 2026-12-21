@@ -18,6 +18,7 @@ import { buscarReferenciasYoutube, type ApiPublicaYoutube } from './youtube-refe
 import { jsonYoutube, redactarYoutube } from './youtube-redactor.ts'
 import { subtitulosYoutube } from './ideas/transcribir.ts'
 import { DESCRIPCION_YOUTUBE, PLAN_YOUTUBE, RECOMENDACION_YOUTUBE } from './youtube-esquemas.ts'
+import { duracion as duracionDe } from './medios.ts'
 
 /**
  * Investiga el tema del video con su guion y fotogramas, reúne Ideas y datos públicos de YouTube, y adjunta miniaturas
@@ -287,12 +288,7 @@ export function recomendacionesYoutube(
     const h = huella(v.ruta)
     const dir = join(app, 'data', 'youtube', 'analisis', h)
     mkdirSync(dir, { recursive: true })
-    const { stdout } = await execFileP(
-      'ffprobe',
-      ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', v.ruta],
-      { timeout: 15_000, windowsHide: true }
-    )
-    const duracion = Number(stdout.trim())
+    const duracion = await duracionDe(v.ruta, { timeout: 15_000, windowsHide: true })
     if (!Number.isFinite(duracion) || duracion <= 0)
       throw new Error('No se pudo leer el video para analizar sus fotogramas.')
     const fotogramas: string[] = []

@@ -20,6 +20,7 @@ import { carpetaSkill } from './skills.ts'
 import { BANDERAS, rutaPythonHermit } from './requisitos.ts'
 import { guardar } from './disco.ts'
 import { nombreAdjunto } from './agent.ts'
+import { duracion, tamanoDelVideo, tieneAudio } from './medios.ts'
 
 const execFileP = promisify(execFile)
 
@@ -65,18 +66,7 @@ export function videoListo(rutaImagen: string): string | undefined {
 /** El tamaño del video, leído del stream de vídeo (como `vertical` en redes). `undefined` si no se pudo. */
 async function tamano(ruta: string): Promise<{ w: number; h: number } | undefined> {
   try {
-    const { stdout } = await execFileP('ffprobe', [
-      '-v',
-      'error',
-      '-select_streams',
-      'v:0',
-      '-show_entries',
-      'stream=width,height',
-      '-of',
-      'csv=p=0',
-      ruta
-    ])
-    const [w, h] = stdout.trim().split(',').map(Number)
+    const { w, h } = await tamanoDelVideo(ruta)
     return w > 0 && h > 0 ? { w, h } : undefined
   } catch {
     return undefined
@@ -269,16 +259,7 @@ async function duracionDe(ruta: string): Promise<number | undefined> {
   const ya = duraciones.get(ruta)
   if (ya !== undefined) return ya
   try {
-    const { stdout } = await execFileP('ffprobe', [
-      '-v',
-      'error',
-      '-show_entries',
-      'format=duration',
-      '-of',
-      'csv=p=0',
-      ruta
-    ])
-    const d = Number(stdout.trim())
+    const d = await duracion(ruta)
     if (d > 0) {
       duraciones.set(ruta, d)
       return d
@@ -342,18 +323,7 @@ export async function subirPista(req: IncomingMessage, nombre: string): Promise<
       req.pipe(createWriteStream(destino)).on('finish', ok).on('error', fail)
     })
     // Que sea audio de verdad: un ejecutable o texto renombrado a .mp3 no tiene pista de sonido.
-    const { stdout } = await execFileP('ffprobe', [
-      '-v',
-      'error',
-      '-select_streams',
-      'a:0',
-      '-show_entries',
-      'stream=codec_type',
-      '-of',
-      'csv=p=0',
-      destino
-    ])
-    if (!stdout.includes('audio')) throw new Error('no es audio')
+    if (!(await tieneAudio(destino))) throw new Error('no es audio')
     return basename(destino)
   } catch {
     try {

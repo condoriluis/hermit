@@ -11,7 +11,7 @@
  *   POST /api/recortes/rearmar    {sesion|ruta}             → lanza `unir.py` en segundo plano y devuelve al momento
  *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
  */
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import {
   appendFileSync,
@@ -64,6 +64,7 @@ import {
 } from '../shared/recortes.ts'
 import { aplicarAccionTimeline, type AccionTimeline } from '../shared/recortes-acciones.ts'
 import { servirOnda } from './motor.ts'
+import { duracionDelVideoSync, duracionSync, tamanoDelVideoSync } from './medios.ts'
 
 type Estado = EstadoRearme
 type Clip = ClipRecorte
@@ -90,10 +91,7 @@ function rutaSegura(src: string): string | null {
 const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'])
 
 function duracionAudio(ruta: string): number {
-  const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', ruta], {
-    encoding: 'utf8'
-  })
-  return Math.max(0, Number((r.stdout ?? '').trim()) || 0)
+  return Math.max(0, duracionSync(ruta) || 0)
 }
 
 function audiosDe(proyecto: string): { nombre: string; src: string; duracion: number }[] {
@@ -170,29 +168,6 @@ function mp4DeOut(proyecto: string): { nombre: string; ruta: string; t: number }
   return []
 }
 
-function probeDuracion(ruta: string): number {
-  const r = spawnSync(
-    'ffprobe',
-    [
-      '-v',
-      'error',
-      '-select_streams',
-      'v:0',
-      '-show_entries',
-      'stream=duration:format=duration',
-      '-of',
-      'default=nw=1:nk=1',
-      ruta
-    ],
-    { encoding: 'utf8' }
-  )
-  const nums = (r.stdout ?? '')
-    .split(/\s+/)
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 0)
-  return nums[0] ?? 0
-}
-
 /** Fuentes editables de un proyecto: `clips/esc-*.mp4` (Frutinovela) o los MP4 finales de `out/` (todos los demás estilos). */
 export function fuentesDeProyecto(proyecto: string): {
   modo: ModoProyecto
@@ -209,7 +184,7 @@ export function fuentesDeProyecto(proyecto: string): {
         modo: 'clips',
         fuentes: escs.map((f) => {
           const ruta = join(dirClips, f)
-          return { nombre: basename(f, '.mp4'), ruta, duracion: probeDuracion(ruta), t: statSync(ruta).mtimeMs }
+          return { nombre: basename(f, '.mp4'), ruta, duracion: duracionDelVideoSync(ruta), t: statSync(ruta).mtimeMs }
         })
       }
     }
@@ -230,7 +205,7 @@ export function fuentesDeProyecto(proyecto: string): {
         salidaPost: salAbs,
         fuentes: maestro.fuentes.map((f) => {
           const abs = join(proyecto, f.maestro)
-          return { nombre: f.nombre, ruta: abs, duracion: probeDuracion(abs), t: statSync(abs).mtimeMs }
+          return { nombre: f.nombre, ruta: abs, duracion: duracionDelVideoSync(abs), t: statSync(abs).mtimeMs }
         })
       }
     }
@@ -240,7 +215,7 @@ export function fuentesDeProyecto(proyecto: string): {
     return {
       modo: 'post',
       salidaPost: outMp4[0].ruta,
-      fuentes: outMp4.map((o) => ({ nombre: o.nombre, ruta: o.ruta, duracion: probeDuracion(o.ruta), t: o.t }))
+      fuentes: outMp4.map((o) => ({ nombre: o.nombre, ruta: o.ruta, duracion: duracionDelVideoSync(o.ruta), t: o.t }))
     }
   }
   return { modo: 'clips', fuentes: [] }
@@ -1537,11 +1512,6 @@ async function filmstrip(res: ServerResponse, proyecto: string, nombre: string, 
 
 /** El ancho y alto del video, para saber si es vertical u horizontal. */
 function formaDe(video: string): 'vertical' | 'horizontal' {
-  const r = spawnSync(
-    'ffprobe',
-    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', video],
-    { encoding: 'utf8' }
-  )
-  const [w, h] = (r.stdout ?? '').trim().split(',').map(Number)
+  const { w, h } = tamanoDelVideoSync(video)
   return h > w ? 'vertical' : 'horizontal'
 }

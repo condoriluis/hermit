@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { esDeVideo, type Card, type Previa } from '../shared/types.ts'
 import { articulosDe, imagenesDe, presentacionesDe, publicacionesDe, servir, ultimoVideo } from './etapas.ts'
 import type { Sessions } from './sessions.ts'
+import { duracion } from './medios.ts'
 
 /**
  * La previa de cada card de estilo: un clip mudo de 6 s, sacado a trozos de su video terminado más nuevo, y su primer
@@ -35,16 +36,7 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
 
   async function hacer(origen: string, nombre: string): Promise<string> {
     if (existsSync(join(dir, `${nombre}.mp4`)) && existsSync(join(dir, `${nombre}.jpg`))) return nombre
-    const { stdout } = await execFileP('ffprobe', [
-      '-v',
-      'error',
-      '-show_entries',
-      'format=duration',
-      '-of',
-      'csv=p=0',
-      origen
-    ])
-    const dura = Number(stdout.trim())
+    const dura = await duracion(origen)
     // Un video corto entra entero.
     const inicios = dura >= 8 ? TRAMOS.map((f) => f * dura) : [0]
     const largo = dura >= 8 ? TRAMO : Math.min(dura, TRAMOS.length * TRAMO)

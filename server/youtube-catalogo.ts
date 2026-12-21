@@ -1,18 +1,16 @@
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { promisify } from 'node:util'
 import type { VideoHecho } from '../shared/types.ts'
 import type { MiniaturaYoutube } from '../shared/youtube.ts'
 import { leerEntrega } from './youtube-entrega.ts'
+import { tamanoYDuracion } from './medios.ts'
 
 /**
  * Lee las propuestas que ya entregó cada video (publicacion.md, youtube.md, informe.md), sin inventar títulos desde
  * el nombre del archivo. Solo ofrece imágenes de portadas/miniaturas o archivos llamados así; las capturas del material
  * no se confunden con una miniatura. FFprobe y las huellas se guardan en memoria por versión del archivo.
  */
-const execFileP = promisify(execFile)
 const formas = new Map<string, Promise<{ formato: 'horizontal' | 'vertical' | 'desconocido'; duracion: number }>>()
 const imagenes = new Map<string, { huella: string }>()
 export const LIMITE_MINIATURA = 50 * 1024 * 1024
@@ -22,37 +20,11 @@ export function formaYoutube(v: VideoHecho) {
   if (!formas.has(clave))
     formas.set(
       clave,
-      execFileP(
-        'ffprobe',
-        [
-          '-v',
-          'error',
-          '-select_streams',
-          'v:0',
-          '-show_entries',
-          'stream=width,height:format=duration',
-          '-of',
-          'json',
-          v.ruta
-        ],
-        { timeout: 15_000, windowsHide: true }
-      ).then(
-        ({ stdout }) => {
-          const j = JSON.parse(stdout) as {
-            streams?: { width: number; height: number }[]
-            format?: { duration?: string }
-          }
-          const stream = j.streams?.[0]
-          return {
-            formato:
-              !stream?.width || !stream.height
-                ? ('desconocido' as const)
-                : stream.height >= stream.width
-                  ? ('vertical' as const)
-                  : ('horizontal' as const),
-            duracion: Number(j.format?.duration) || 0
-          }
-        },
+      tamanoYDuracion(v.ruta, { timeout: 15_000, windowsHide: true }).then(
+        ({ w, h, duracion }) => ({
+          formato: !w || !h ? ('desconocido' as const) : h >= w ? ('vertical' as const) : ('horizontal' as const),
+          duracion
+        }),
         () => ({ formato: 'desconocido' as const, duracion: 0 })
       )
     )
