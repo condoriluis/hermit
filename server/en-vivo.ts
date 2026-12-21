@@ -1671,7 +1671,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     }
     const clip: ClipVivo = {
       id: randomUUID().slice(0, 8),
-      nombre: `clip-${String(v.proximo++).padStart(2, '0')}`,
+      nombre: `clip-${dos(v.proximo++)}`,
       estado: 'cola',
       formato,
       t: Date.now(),

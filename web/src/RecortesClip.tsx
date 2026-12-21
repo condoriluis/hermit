@@ -11,7 +11,7 @@ import {
 import { mensaje } from '../../shared/errores.ts'
 import type { Clip } from './LineaDeTiempo'
 import { Icono } from './Iconos'
-import { clamp, mmss } from '../../shared/formato'
+import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
 import { api } from './api'
 import './Recortes.css'
@@ -414,7 +414,7 @@ export function posiciones(
       .join(' ')
     return {
       id: e.id,
-      marca: String(i + 1).padStart(2, '0'),
+      marca: dos(i + 1),
       nombre: a?.fuente ? `${a.fuente} copia` : e.c.nombre,
       desde: S[i],
       hasta: S[i] + e.d,

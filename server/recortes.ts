@@ -13,6 +13,7 @@
  */
 import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
+import { dos } from '../shared/formato.ts'
 import {
   appendFileSync,
   copyFileSync,
@@ -675,7 +676,7 @@ export function recortes(
         // tras un `final.py` hay que recopiar desde ahí —la copia quedó con los píxeles del video viejo—.
         const origenDe = new Map((previo?.fuentes ?? []).map((f) => [resolve(join(proyecto, f.maestro)), f.origen]))
         const fuentesMaestro = clips.map((c, idx) => {
-          const nomRel = join('revision', `maestro-${String(idx + 1).padStart(2, '0')}.mp4`)
+          const nomRel = join('revision', `maestro-${dos(idx + 1)}.mp4`)
           const destAbs = join(proyecto, nomRel)
           const ya = previo?.fuentes.find((f) => f.nombre === c.nombre)
           const origen = origenDe.get(resolve(c.ruta)) ?? c.ruta
