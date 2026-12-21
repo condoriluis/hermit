@@ -6,7 +6,7 @@ Gracias por querer mejorar Hermit. Antes de abrir un PR:
 2. **Lee [`AGENTS.md`](AGENTS.md)**: ahí están las reglas del proyecto. Las más importantes:
    - La interfaz y los comentarios van en español.
    - Rápida y sencilla antes que completa: antes de añadir algo, piensa si se puede quitar otra cosa.
-   - La paleta es la de Hermit (`web/src/styles.css`) y los iconos son de trazo (`web/src/Iconos.tsx`), nunca emojis.
+   - La paleta es la de Hermit (`web/src/tokens.css`) y los iconos son de trazo (`web/src/Iconos.tsx`), nunca emojis.
    - Lo de un sistema (Windows, Mac o Linux) lleva su par en los otros.
 3. **Comprueba tu cambio** con `npm run typecheck` y `npm test` y, si tocaste `skills/`, con `npm run comprobar-skills`.
 4. **Formato por archivo**: antes de cambiar un archivo que aún no tiene el formato de Biome, dale formato en un commit
