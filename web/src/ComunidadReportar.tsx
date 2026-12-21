@@ -4,7 +4,15 @@ import './Comunidad.css'
 const MOTIVOS = ['Es spam o publicidad', 'Es ofensivo o agresivo', 'No tiene que ver con Hermit', 'Otro']
 
 /** Reportar una publicación o un comentario: por qué, y le llega al creador. Con 3 reportes deja de verse hasta que lo revise. */
-export function Reportar({ que, onListo, onCerrar }: { que: 'publicación' | 'comentario'; onListo(motivo: string): Promise<void>; onCerrar(): void }) {
+export function Reportar({
+  que,
+  onListo,
+  onCerrar
+}: {
+  que: 'publicación' | 'comentario'
+  onListo(motivo: string): Promise<void>
+  onCerrar(): void
+}) {
   const [motivo, setMotivo] = useState('')
   const [detalle, setDetalle] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -50,7 +58,13 @@ export function Reportar({ que, onListo, onCerrar }: { que: 'publicación' | 'co
             <p>¿Qué tiene? Solo lo ve el creador de Hermit.</p>
             <div className="com-motivos" role="radiogroup">
               {MOTIVOS.map((m) => (
-                <button key={m} role="radio" aria-checked={motivo === m} className={motivo === m ? 'on' : ''} onClick={() => setMotivo(m)}>
+                <button
+                  key={m}
+                  role="radio"
+                  aria-checked={motivo === m}
+                  className={motivo === m ? 'on' : ''}
+                  onClick={() => setMotivo(m)}
+                >
                   <span className="com-motivo-marca" />
                   {m}
                 </button>
