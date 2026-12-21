@@ -23,7 +23,16 @@ import {
   trocearSubtitulos,
   useRecortes
 } from './RecortesClip' // videos de clips: recorte manual
-import type { Ajuste, AjusteColor, ClipRecorte, EstiloSubtitulo, FiltroVisual, OverlayTexto, SnapshotEdicion, SubtituloItem } from './RecortesClip'
+import type {
+  Ajuste,
+  AjusteColor,
+  ClipRecorte,
+  EstiloSubtitulo,
+  FiltroVisual,
+  OverlayTexto,
+  SnapshotEdicion,
+  SubtituloItem
+} from './RecortesClip'
 import { FUENTES_TEXTO, repartirCarrilesAudio, type EstadoPistaAudio, type PistaAudio } from '../../shared/recortes'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
@@ -43,7 +52,11 @@ import './Editor.css'
 
 type Beat = { id: string; say: string; v: Record<string, any> }
 type Palabra = { t: string; s: number; e: number }
-type Linea = { duracion?: number; parrafos?: { inicio: number }[]; beats?: { id: string; inicio: number; fin: number; palabras?: Palabra[] }[] }
+type Linea = {
+  duracion?: number
+  parrafos?: { inicio: number }[]
+  beats?: { id: string; inicio: number; fin: number; palabras?: Palabra[] }[]
+}
 /** `formato: "vertical"`: un short de 1080x1920. */
 type Guion = { formato?: string; parrafos?: { id: string; beats: Beat[] }[] }
 /** Una escena del guion puesta en el tiempo. */
@@ -54,7 +67,10 @@ const PALABRAS_POR_SEGUNDO = 2.6
 
 export function Editor(props: PropsDeVideo) {
   const { sessionId, card, avance, p } = props
-  const archivo = useCallback((ruta: string, t = 0) => `/api/sessions/${sessionId}/archivo?ruta=${encodeURIComponent(ruta)}&t=${Math.round(t)}`, [sessionId])
+  const archivo = useCallback(
+    (ruta: string, t = 0) => `/api/sessions/${sessionId}/archivo?ruta=${encodeURIComponent(ruta)}&t=${Math.round(t)}`,
+    [sessionId]
+  )
   const pub = useCallback((ruta: string) => archivo(`public/${ruta}`), [archivo])
   const files = avance.editor ?? { cuadros: {} }
   const guion = useJson<Guion>(files.guion && archivo(files.guion.ruta, files.guion.t))
@@ -79,10 +95,21 @@ export function Editor(props: PropsDeVideo) {
               desde: b.inicio,
               hasta: b.fin,
               title: `${b.id} · ${b.v?.tipo ?? ''}\n${b.say}\n\nClic: elegirla para pedir un cambio`,
-              cuadro: cuadro ? <img src={archivo(cuadro.ruta, cuadro.t)} alt="" loading="lazy" /> : <Cuadro v={b.v} pub={pub} />
+              cuadro: cuadro ? (
+                <img src={archivo(cuadro.ruta, cuadro.t)} alt="" loading="lazy" />
+              ) : (
+                <Cuadro v={b.v} pub={pub} />
+              )
             }
           })
-        : m.escenas.map((e, i) => ({ id: e.escena ?? `${i}:${e.desde}`, marca: String(i + 1), nombre: e.nombre || `Escena ${i + 1}`, escena: e.escena, desde: e.desde, hasta: e.hasta })),
+        : m.escenas.map((e, i) => ({
+            id: e.escena ?? `${i}:${e.desde}`,
+            marca: String(i + 1),
+            nombre: e.nombre || `Escena ${i + 1}`,
+            escena: e.escena,
+            desde: e.desde,
+            hasta: e.hasta
+          })),
     [tomas, m.escenas, files.cuadros, archivo, pub]
   )
   const clipsRef = useRef(clips)
@@ -132,7 +159,14 @@ export function Editor(props: PropsDeVideo) {
   const [errorAudio, setErrorAudio] = useState('')
   const [generandoSubs, setGenerandoSubs] = useState(false)
   const [errorSubs, setErrorSubs] = useState('')
-  const arrastreAudioRef = useRef<{ id: string; inicio: number; fin: number; en: number; durFuente: number; puntosSnap: number[] } | null>(null)
+  const arrastreAudioRef = useRef<{
+    id: string
+    inicio: number
+    fin: number
+    en: number
+    durFuente: number
+    puntosSnap: number[]
+  } | null>(null)
   const arrastreTextoRef = useRef<{ id: string; desde: number; hasta: number; puntosSnap: number[] } | null>(null)
   /** Los bordes de la pieza que se arrastra por el cuerpo, para que el snap no los use de imán contra sí misma. */
   const arrastreCuerpoRef = useRef<{ edges: [number, number] } | null>(null)
@@ -170,7 +204,9 @@ export function Editor(props: PropsDeVideo) {
   async function cargarAudiosProyecto() {
     if (!rec.datos) return
     try {
-      const r = await api<{ audios: { nombre: string; src: string; duracion: number }[] }>(`/api/recortes/audios?sesion=${sessionId}`)
+      const r = await api<{ audios: { nombre: string; src: string; duracion: number }[] }>(
+        `/api/recortes/audios?sesion=${sessionId}`
+      )
       setAudiosProyecto(r.audios ?? [])
     } catch {
       setAudiosProyecto([])
@@ -209,11 +245,14 @@ export function Editor(props: PropsDeVideo) {
       const bytes = new Uint8Array(buf)
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
       const base64 = btoa(bin)
-      const r = await api<{ ok: boolean; audio: { nombre: string; src: string; duracion: number } }>('/api/recortes/audio', {
-        sesion: sessionId,
-        nombre: file.name,
-        base64
-      })
+      const r = await api<{ ok: boolean; audio: { nombre: string; src: string; duracion: number } }>(
+        '/api/recortes/audio',
+        {
+          sesion: sessionId,
+          nombre: file.name,
+          base64
+        }
+      )
       if (r.audio) {
         setAudiosProyecto((xs) => [r.audio, ...xs.filter((x) => x.src !== r.audio.src)])
         agregarPistaAudio(r.audio)
@@ -251,13 +290,14 @@ export function Editor(props: PropsDeVideo) {
         ? posiciones(
             rec.datos.clips,
             rec.ajustes,
-            (n, dur) => `/api/recortes/filmstrip?sesion=${sessionId}&clip=${encodeURIComponent(n)}&dur=${dur.toFixed(2)}`,
+            (n, dur) =>
+              `/api/recortes/filmstrip?sesion=${sessionId}&clip=${encodeURIComponent(n)}&dur=${dur.toFixed(2)}`,
             rec.orden
           )
         : null,
     [rec.datos, rec.ajustes, rec.orden, sessionId]
   )
-  const tieneEditorClips = !!(rec.datos?.clips.length)
+  const tieneEditorClips = !!rec.datos?.clips.length
   const enEditorCapCut = tieneEditorClips && vistaClips === 'editor'
 
   // El estudio lo sabe para esconder el chat mientras se edita a mano (y soltarlo al volver a las otras vistas).
@@ -268,7 +308,14 @@ export function Editor(props: PropsDeVideo) {
   // Las escenas que declaró la skill (`rec.escenas`, de `src/edicion.json`): mandan cuando el motor en vivo ya no las
   // arma, para que un video terminado siga marcando sus escenas. En el editor de clips manda la línea de los clips.
   const escenasMontaje = useMemo(
-    () => (rec.escenas ?? []).map((e, i) => ({ id: `montaje-${i}`, marca: String(i + 1), nombre: e.nombre, desde: e.desde, hasta: e.hasta })),
+    () =>
+      (rec.escenas ?? []).map((e, i) => ({
+        id: `montaje-${i}`,
+        marca: String(i + 1),
+        nombre: e.nombre,
+        desde: e.desde,
+        hasta: e.hasta
+      })),
     [rec.escenas]
   )
   const escenasMostradas = enEditorCapCut && recPos ? recPos.escenas : escenasMontaje.length ? escenasMontaje : clips
@@ -292,7 +339,13 @@ export function Editor(props: PropsDeVideo) {
 
   /** Arrastre de un borde de bloque: `dt` en segundos de la línea (1:1 con los del clip). El borde exterior mueve
    *  `desde`/`hasta`; el interior, el punto de corte que separa dos bloques del mismo clip. */
-  function bordeRecorte(id: string, lado: 'ini' | 'fin', dt: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean }) {
+  function bordeRecorte(
+    id: string,
+    lado: 'ini' | 'fin',
+    dt: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean }
+  ) {
     if (!rec.datos || !recPos) return
     const idxEff = recPos.eff.findIndex((x) => x.id === id)
     const e = idxEff >= 0 ? recPos.eff[idxEff] : undefined
@@ -336,7 +389,12 @@ export function Editor(props: PropsDeVideo) {
     let dtUse = dt
     if (rec.snap && !opt?.sinSnap) {
       const objetivo = ini.corte || lado === 'fin' ? ini.seamTimeline0 + dt : ini.finTimeline0 - dt
-      const s = snapTiempo(objetivo, { activo: true, puntos: ini.puntosSnap, porSeg: opt?.porSeg ?? 40, max: duracionMostrada })
+      const s = snapTiempo(objetivo, {
+        activo: true,
+        puntos: ini.puntosSnap,
+        porSeg: opt?.porSeg ?? 40,
+        max: duracionMostrada
+      })
       dtUse = ini.corte || lado === 'fin' ? s.t - ini.seamTimeline0 : ini.finTimeline0 - s.t
       setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
     } else {
@@ -359,7 +417,10 @@ export function Editor(props: PropsDeVideo) {
         const nt = Math.round(clamp(t0 + dtUse, lo, hi) * 100) / 100
         if (Math.abs(nt - t0) > 0.005) {
           cortes[j] = { ...cortes[j], t: nt }
-          rec.arrastreMover((p) => ({ ...p, ajustes: { ...p.ajustes, [c.nombre]: { ...(p.ajustes[c.nombre] ?? aj), cortes } } }))
+          rec.arrastreMover((p) => ({
+            ...p,
+            ajustes: { ...p.ajustes, [c.nombre]: { ...(p.ajustes[c.nombre] ?? aj), cortes } }
+          }))
         }
       }
     } else if (aj.congelarEn !== undefined) {
@@ -428,8 +489,13 @@ export function Editor(props: PropsDeVideo) {
 
   /** Dentro de un `mutar`: si el audio de `nombre` aún va enlazado al clip, lo separa (un PistaAudio por tramo que
    *  suena, con el clip quedando mudo) y devuelve audios y ajustes ya actualizados; si no, los deja igual. */
-  function conAudioSeparado(p: SnapshotEdicion, nombre: string | undefined, enlazado: boolean): { audios: PistaAudio[]; ajustes: Record<string, Ajuste> } {
-    if (!enlazado || !nombre || p.audios.some((a) => a.origenClip === nombre) || !rec.datos || !recPos) return { audios: p.audios, ajustes: p.ajustes }
+  function conAudioSeparado(
+    p: SnapshotEdicion,
+    nombre: string | undefined,
+    enlazado: boolean
+  ): { audios: PistaAudio[]; ajustes: Record<string, Ajuste> } {
+    if (!enlazado || !nombre || p.audios.some((a) => a.origenClip === nombre) || !rec.datos || !recPos)
+      return { audios: p.audios, ajustes: p.ajustes }
     const clip = clipDeAudio(nombre, p.ajustes)
     if (!clip) return { audios: p.audios, ajustes: p.ajustes }
     const aj = p.ajustes[nombre] ?? ajusteVacio(clip)
@@ -556,14 +622,20 @@ export function Editor(props: PropsDeVideo) {
       const a = rec.audios.find((x) => x.id === audioSel)
       const aClip = a ? audiosMostrados.find((x) => x.id === a.id) : undefined
       if (a && !(aClip && audioPistaBloqueada(aClip))) {
-        const dur = Math.max(0.2, (a.fin > a.inicio ? a.fin - a.inicio : 0.2))
+        const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
         const ini = a.en
         const fin = a.en + dur
         if (tCorte > ini + 0.05 && tCorte < fin - 0.05) {
           const delta = tCorte - ini
           const izq = { ...a, fin: a.inicio + delta }
-          const der = { ...a, id: `aud-${a.origenClip ?? 'x'}-${Date.now().toString(36)}`, nombre: a.nombre, inicio: a.inicio + delta, en: tCorte }
-          rec.setAudios(rec.audios.flatMap((x) => x.id === a.id ? [izq, der] : [x]))
+          const der = {
+            ...a,
+            id: `aud-${a.origenClip ?? 'x'}-${Date.now().toString(36)}`,
+            nombre: a.nombre,
+            inicio: a.inicio + delta,
+            en: tCorte
+          }
+          rec.setAudios(rec.audios.flatMap((x) => (x.id === a.id ? [izq, der] : [x])))
           rec.seleccionar({ tipo: 'audio', id: der.id })
         }
         return
@@ -596,15 +668,13 @@ export function Editor(props: PropsDeVideo) {
       const a = rec.audios.find((x) => x.id === audioSel)
       const aClip = a ? audiosMostrados.find((x) => x.id === a.id) : undefined
       if (a && !(aClip && audioPistaBloqueada(aClip))) {
-        const dur = Math.max(0.2, (a.fin > a.inicio ? a.fin - a.inicio : 0.2))
+        const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
         const ini = a.en
         const fin = a.en + dur
         if (t <= ini + 0.02 || t >= fin - 0.02) return
         const delta = t - ini
-        const next = lado === 'izq'
-          ? { ...a, inicio: a.inicio + delta, en: t }
-          : { ...a, fin: a.inicio + delta }
-        rec.setAudios(rec.audios.map((x) => x.id === a.id ? next : x))
+        const next = lado === 'izq' ? { ...a, inicio: a.inicio + delta, en: t } : { ...a, fin: a.inicio + delta }
+        rec.setAudios(rec.audios.map((x) => (x.id === a.id ? next : x)))
         setMarca(undefined)
         return
       }
@@ -722,7 +792,9 @@ export function Editor(props: PropsDeVideo) {
   function duplicarClipSel() {
     if (!rec.datos || !recPos) return
     const baseIds = Array.from(new Set([selClip, ...selExtra].filter((x): x is string => !!x)))
-    const clipsUnicos = Array.from(new Set(baseIds.map((id) => recPos.eff.find((x) => x.id === id)?.c.nombre ?? id.split('#')[0])))
+    const clipsUnicos = Array.from(
+      new Set(baseIds.map((id) => recPos.eff.find((x) => x.id === id)?.c.nombre ?? id.split('#')[0]))
+    )
     if (!clipsUnicos.length) return
     let ultimoNuevo = ''
     rec.mutar((p) => {
@@ -750,7 +822,11 @@ export function Editor(props: PropsDeVideo) {
     const aClip = audiosMostrados.find((x) => x.id === a.id)
     if (aClip && audioPistaBloqueada(aClip)) return
     const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
-    const copia: PistaAudio = { ...a, id: `aud-dup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, en: a.en + dur }
+    const copia: PistaAudio = {
+      ...a,
+      id: `aud-dup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      en: a.en + dur
+    }
     rec.setAudios([...rec.audios, copia])
     rec.seleccionar({ tipo: 'audio', id: copia.id })
   }
@@ -786,7 +862,13 @@ export function Editor(props: PropsDeVideo) {
         inicio: Math.round((s.inicio + dur) * 100) / 100,
         fin: Math.round((s.fin + dur) * 100) / 100,
         ...(s.palabras
-          ? { palabras: s.palabras.map((w) => ({ ...w, s: Math.round((w.s + dur) * 100) / 100, e: Math.round((w.e + dur) * 100) / 100 })) }
+          ? {
+              palabras: s.palabras.map((w) => ({
+                ...w,
+                s: Math.round((w.s + dur) * 100) / 100,
+                e: Math.round((w.e + dur) * 100) / 100
+              }))
+            }
           : {})
       }
       rec.mutar((p) => ({ ...p, subtitulos: [...(p.subtitulos ?? []), copia] }))
@@ -798,12 +880,13 @@ export function Editor(props: PropsDeVideo) {
     if (!rec.datos || !recPos) return
     const tObj = marca ?? m.reloj.get()
     const i = recPos.eff.findIndex((e, j) => tObj >= recPos.S[j] && tObj < recPos.S[j] + e.d)
-    const blk = i >= 0 ? recPos.eff[i] : (selClip ? recPos.eff.find((x) => x.id === selClip) : undefined)
+    const blk = i >= 0 ? recPos.eff[i] : selClip ? recPos.eff.find((x) => x.id === selClip) : undefined
     if (!blk) return
     const idxEff = recPos.eff.indexOf(blk)
-    const tFuente = blk.congelarEn !== undefined
-      ? blk.congelarEn
-      : Math.round(fuenteEn(blk.segs, Math.max(0, tObj - (recPos.S[idxEff] ?? 0)) * blk.vel) * 100) / 100
+    const tFuente =
+      blk.congelarEn !== undefined
+        ? blk.congelarEn
+        : Math.round(fuenteEn(blk.segs, Math.max(0, tObj - (recPos.S[idxEff] ?? 0)) * blk.vel) * 100) / 100
     const ajOrig = rec.ajustes[blk.c.nombre]
     const fuente = ajOrig?.fuente ?? blk.c.nombre
     const freezeId = `${fuente}~fz${Date.now().toString(36).slice(-3)}`
@@ -861,7 +944,11 @@ export function Editor(props: PropsDeVideo) {
     if (!enEditorCapCut) return
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      if (
+        el &&
+        (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+      )
+        return
       const k = e.key.toLowerCase()
       if ((e.ctrlKey || e.metaKey) && k === 'z') {
         e.preventDefault()
@@ -890,7 +977,12 @@ export function Editor(props: PropsDeVideo) {
         rec.toggleSnap()
         return
       }
-      if (!e.ctrlKey && !e.metaKey && (e.key === 'Delete' || e.key === 'Supr' || e.key === 'Backspace') && (marca !== undefined || selClip || audioSel || textoSel || subSel)) {
+      if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.key === 'Delete' || e.key === 'Supr' || e.key === 'Backspace') &&
+        (marca !== undefined || selClip || audioSel || textoSel || subSel)
+      ) {
         e.preventDefault()
         borrarSel()
       }
@@ -901,38 +993,39 @@ export function Editor(props: PropsDeVideo) {
 
   const audiosMostrados = useMemo<AudioClip[]>(() => {
     if (!rec.datos?.clips.length) return []
-    const base = recPos?.eff.flatMap((e, i) => {
-      if (rec.audios.some((a) => a.origenClip === e.c.nombre)) return []
-      const ini = recPos!.S[i]
-      const aj = rec.ajustes[e.c.nombre]
-      let off = 0
-      return e.segs.map((seg, j) => {
-        const dur = seg[1] - seg[0]
-        const desde = ini + off
-        off += dur
-        return {
-          id: `clipaud:${e.c.nombre}:${i}:${j}`,
-          nombre: e.c.nombre,
-          src: e.c.ruta,
-          desde,
-          hasta: desde + dur,
-          inicioFuente: seg[0],
-          duracionFuente: e.c.duracion,
-          volumen: aj?.volumen ?? 1,
-          silencio: !!aj?.silencio,
-          fadeIn: aj?.fadeIn ?? 0,
-          fadeOut: aj?.fadeOut ?? 0,
-          origenClip: e.c.nombre,
-          esSeparado: false
-        }
-      })
-    }) ?? []
+    const base =
+      recPos?.eff.flatMap((e, i) => {
+        if (rec.audios.some((a) => a.origenClip === e.c.nombre)) return []
+        const ini = recPos!.S[i]
+        const aj = rec.ajustes[e.c.nombre]
+        let off = 0
+        return e.segs.map((seg, j) => {
+          const dur = seg[1] - seg[0]
+          const desde = ini + off
+          off += dur
+          return {
+            id: `clipaud:${e.c.nombre}:${i}:${j}`,
+            nombre: e.c.nombre,
+            src: e.c.ruta,
+            desde,
+            hasta: desde + dur,
+            inicioFuente: seg[0],
+            duracionFuente: e.c.duracion,
+            volumen: aj?.volumen ?? 1,
+            silencio: !!aj?.silencio,
+            fadeIn: aj?.fadeIn ?? 0,
+            fadeOut: aj?.fadeOut ?? 0,
+            origenClip: e.c.nombre,
+            esSeparado: false
+          }
+        })
+      }) ?? []
     const detached = rec.audios.map((a) => ({
       id: a.id,
       nombre: a.nombre,
       src: a.src,
       desde: a.en,
-      hasta: a.en + Math.max(0.2, (a.fin > a.inicio ? a.fin - a.inicio : 0.2)),
+      hasta: a.en + Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2),
       inicioFuente: a.inicio,
       volumen: a.volumen,
       silencio: a.silencio,
@@ -974,16 +1067,16 @@ export function Editor(props: PropsDeVideo) {
     return pts
   }, [recPos, rec.audios, m.reloj])
 
-  const clipNombreSel = selClip ? (recPos?.eff.find((x) => x.id === selClip)?.c.nombre ?? selClip.split('#')[0]) : undefined
+  const clipNombreSel = selClip
+    ? (recPos?.eff.find((x) => x.id === selClip)?.c.nombre ?? selClip.split('#')[0])
+    : undefined
   const audioSeparadoSel = audioSel ? rec.audios.find((a) => a.id === audioSel) : undefined
   const audiosMultiSel =
     audioSelIds.length > 1
       ? audioSelIds.map((id) => rec.audios.find((a) => a.id === id)).filter((x): x is NonNullable<typeof x> => !!x)
       : []
   const pistaAudioSilenciada = useMemo(
-    () =>
-      audiosMostrados.length > 0 &&
-      audiosMostrados.every((a) => a.silencio || (a.volumen ?? 1) <= 0.001),
+    () => audiosMostrados.length > 0 && audiosMostrados.every((a) => a.silencio || (a.volumen ?? 1) <= 0.001),
     [audiosMostrados]
   )
 
@@ -997,7 +1090,10 @@ export function Editor(props: PropsDeVideo) {
         return {
           ...p,
           audios: p.audios.filter((x) => x.id !== audioSeparadoSel.id),
-          ajustes: { ...p.ajustes, [id]: { ...aj, audioSeparado: false, silencio: false, volumen: aj.volumen > 0.001 ? aj.volumen : 1 } }
+          ajustes: {
+            ...p.ajustes,
+            [id]: { ...aj, audioSeparado: false, silencio: false, volumen: aj.volumen > 0.001 ? aj.volumen : 1 }
+          }
         }
       })
       rec.seleccionar({ tipo: 'clip', id })
@@ -1015,7 +1111,10 @@ export function Editor(props: PropsDeVideo) {
         return {
           ...p,
           audios: p.audios.filter((x) => x.origenClip !== id),
-          ajustes: { ...p.ajustes, [id]: { ...a, audioSeparado: false, silencio: false, volumen: a.volumen > 0.001 ? a.volumen : 1 } }
+          ajustes: {
+            ...p.ajustes,
+            [id]: { ...a, audioSeparado: false, silencio: false, volumen: a.volumen > 0.001 ? a.volumen : 1 }
+          }
         }
       })
       return
@@ -1039,7 +1138,11 @@ export function Editor(props: PropsDeVideo) {
     }
     rec.mutar((p) => {
       const a = p.ajustes[id] ?? ajusteVacio(clip)
-      return { ...p, audios: [...p.audios, pista], ajustes: { ...p.ajustes, [id]: { ...a, audioSeparado: true, silencio: true, volumen: 0 } } }
+      return {
+        ...p,
+        audios: [...p.audios, pista],
+        ajustes: { ...p.ajustes, [id]: { ...a, audioSeparado: true, silencio: true, volumen: 0 } }
+      }
     })
     rec.seleccionar({ tipo: 'audio', id: pista.id })
   }
@@ -1080,7 +1183,12 @@ export function Editor(props: PropsDeVideo) {
     if (fase === 'fin') rec.arrastreFin()
   }
 
-  function audioMoverDirecto(a: AudioClip, nuevoDesde: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean }) {
+  function audioMoverDirecto(
+    a: AudioClip,
+    nuevoDesde: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean }
+  ) {
     if (!a.esSeparado || audioPistaBloqueada(a)) return
     if (fase === 'inicio') {
       arrastreCuerpoRef.current = { edges: [a.desde, a.hasta] }
@@ -1094,7 +1202,12 @@ export function Editor(props: PropsDeVideo) {
       const base = snapPuntos.filter((pt) => Math.abs(pt - propios[0]) > 0.011 && Math.abs(pt - propios[1]) > 0.011)
       // Imán por los dos bordes: además de pegar el inicio, el final de la pieza pega con los bordes ajenos.
       const puntos = [...base, ...base.map((p) => p - durPieza)]
-      const s = snapTiempo(enUse, { activo: true, puntos, porSeg: opt?.porSeg ?? 40, umbral: Math.min(0.3, 12 / (opt?.porSeg ?? 40)) })
+      const s = snapTiempo(enUse, {
+        activo: true,
+        puntos,
+        porSeg: opt?.porSeg ?? 40,
+        umbral: Math.min(0.3, 12 / (opt?.porSeg ?? 40))
+      })
       enUse = s.t
       setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
     } else {
@@ -1134,12 +1247,22 @@ export function Editor(props: PropsDeVideo) {
       return {
         ...p,
         ...(audioPistas ? { audioPistas } : {}),
-        audios: p.audios.map((x) => (x.id === a.id ? { ...x, carril: carril === 'voz' ? undefined : carril, ...(silenciada ? { silencio: true } : {}) } : x))
+        audios: p.audios.map((x) =>
+          x.id === a.id
+            ? { ...x, carril: carril === 'voz' ? undefined : carril, ...(silenciada ? { silencio: true } : {}) }
+            : x
+        )
       }
     })
   }
 
-  function audioBordeDirecto(a: AudioClip, lado: 'ini' | 'fin', dt: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean }) {
+  function audioBordeDirecto(
+    a: AudioClip,
+    lado: 'ini' | 'fin',
+    dt: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean }
+  ) {
     if (!a.esSeparado || audioPistaBloqueada(a)) return
     const item = rec.audios.find((x) => x.id === a.id)
     if (!item) return
@@ -1283,7 +1406,9 @@ export function Editor(props: PropsDeVideo) {
   function agregarTexto() {
     if (!rec.datos) return
     const desde = Math.max(0, Math.round((marca ?? m.reloj.get()) * 100) / 100)
-    const hasta = Math.round(Math.min(Math.max(desde + 2.5, desde + 0.5), Math.max(desde + 2.5, duracionMostrada || 30)) * 100) / 100
+    const hasta =
+      Math.round(Math.min(Math.max(desde + 2.5, desde + 0.5), Math.max(desde + 2.5, duracionMostrada || 30)) * 100) /
+      100
     const nuevo = {
       id: `txt-${Date.now().toString(36)}`,
       texto: 'Nuevo título',
@@ -1300,7 +1425,12 @@ export function Editor(props: PropsDeVideo) {
     rec.seleccionar({ tipo: 'texto', id: nuevo.id })
   }
 
-  function textoMoverDirecto(tc: TextoClip, nuevoDesde: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean; fila?: number }) {
+  function textoMoverDirecto(
+    tc: TextoClip,
+    nuevoDesde: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean; fila?: number }
+  ) {
     if (fase === 'inicio') {
       arrastreCuerpoRef.current = { edges: [tc.desde, tc.hasta] }
       rec.arrastreInicio()
@@ -1312,7 +1442,12 @@ export function Editor(props: PropsDeVideo) {
       const propios = arrastreCuerpoRef.current?.edges ?? [tc.desde, tc.hasta]
       const base = snapPuntos.filter((pt) => Math.abs(pt - propios[0]) > 0.011 && Math.abs(pt - propios[1]) > 0.011)
       const puntos = [...base, ...base.map((p) => p - dur)]
-      const s = snapTiempo(desdeUse, { activo: true, puntos, porSeg: opt?.porSeg ?? 40, umbral: Math.min(0.3, 12 / (opt?.porSeg ?? 40)) })
+      const s = snapTiempo(desdeUse, {
+        activo: true,
+        puntos,
+        porSeg: opt?.porSeg ?? 40,
+        umbral: Math.min(0.3, 12 / (opt?.porSeg ?? 40))
+      })
       desdeUse = s.t
       setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
     } else setSnapGuia(null)
@@ -1321,7 +1456,14 @@ export function Editor(props: PropsDeVideo) {
     rec.arrastreMover((p) => {
       if (arrastreCuerpoRef.current) arrastreCuerpoRef.current.edges = [dR, dR + dur]
       if (tc.tipo === 'texto') {
-        return { ...p, textos: (p.textos ?? []).map((x) => (x.id === tc.id ? { ...x, desde: dR, hasta: Math.round((dR + dur) * 100) / 100, ...(fila !== undefined ? { fila } : {}) } : x)) }
+        return {
+          ...p,
+          textos: (p.textos ?? []).map((x) =>
+            x.id === tc.id
+              ? { ...x, desde: dR, hasta: Math.round((dR + dur) * 100) / 100, ...(fila !== undefined ? { fila } : {}) }
+              : x
+          )
+        }
       }
       return {
         ...p,
@@ -1332,7 +1474,15 @@ export function Editor(props: PropsDeVideo) {
             ...x,
             inicio: dR,
             fin: Math.round((dR + dur) * 100) / 100,
-            ...(x.palabras ? { palabras: x.palabras.map((w) => ({ ...w, s: Math.round((w.s + delta) * 100) / 100, e: Math.round((w.e + delta) * 100) / 100 })) } : {}),
+            ...(x.palabras
+              ? {
+                  palabras: x.palabras.map((w) => ({
+                    ...w,
+                    s: Math.round((w.s + delta) * 100) / 100,
+                    e: Math.round((w.e + delta) * 100) / 100
+                  }))
+                }
+              : {}),
             ...(fila !== undefined ? { fila } : {})
           }
         })
@@ -1345,7 +1495,13 @@ export function Editor(props: PropsDeVideo) {
     }
   }
 
-  function textoBordeDirecto(tc: TextoClip, lado: 'ini' | 'fin', dt: number, fase: 'inicio' | 'mover' | 'fin', opt?: { porSeg: number; sinSnap: boolean }) {
+  function textoBordeDirecto(
+    tc: TextoClip,
+    lado: 'ini' | 'fin',
+    dt: number,
+    fase: 'inicio' | 'mover' | 'fin',
+    opt?: { porSeg: number; sinSnap: boolean }
+  ) {
     if (fase === 'inicio') {
       arrastreTextoRef.current = {
         id: tc.id,
@@ -1443,7 +1599,10 @@ export function Editor(props: PropsDeVideo) {
         alLado: ladoDeMarca,
         onSepararAudio: separarOEnlazarAudio,
         puedeSepararAudio: !!(clipNombreSel || audioSeparadoSel?.origenClip),
-        audioYaSeparado: !!(audioSeparadoSel?.origenClip || (clipNombreSel && rec.audios.some((a) => a.origenClip === clipNombreSel))),
+        audioYaSeparado: !!(
+          audioSeparadoSel?.origenClip ||
+          (clipNombreSel && rec.audios.some((a) => a.origenClip === clipNombreSel))
+        ),
         onEliminar: borrarSel,
         puedeEliminar: !!(marca !== undefined || selClip || audioSel || textoSel || subSel),
         onDuplicar: () => {
@@ -1457,14 +1616,16 @@ export function Editor(props: PropsDeVideo) {
           (!!clipNombreSel && !rec.pistaVideo?.bloqueada) ||
           (!!(audioSel && rec.audios.some((a) => a.id === audioSel)) && !rec.pistaAudio?.bloqueada),
         onCongelar: congelarEnCabezal,
-        puedeCongelar: !!(recPos?.eff.length),
+        puedeCongelar: !!recPos?.eff.length,
         onReordenar: reordenarClip,
         seleccionExtra: selExtra,
         onToggleMulti: toggleMultiClip,
         videoOculto: !!rec.pistaVideo?.oculta,
         videoBloqueado: !!rec.pistaVideo?.bloqueada,
-        onToggleOcultarVideo: () => rec.mutar((p) => ({ ...p, pistaVideo: { ...p.pistaVideo, oculta: !p.pistaVideo?.oculta } })),
-        onToggleBloquearVideo: () => rec.mutar((p) => ({ ...p, pistaVideo: { ...p.pistaVideo, bloqueada: !p.pistaVideo?.bloqueada } })),
+        onToggleOcultarVideo: () =>
+          rec.mutar((p) => ({ ...p, pistaVideo: { ...p.pistaVideo, oculta: !p.pistaVideo?.oculta } })),
+        onToggleBloquearVideo: () =>
+          rec.mutar((p) => ({ ...p, pistaVideo: { ...p.pistaVideo, bloqueada: !p.pistaVideo?.bloqueada } })),
         pistaAudioSilenciada: !!rec.pistaAudio?.silenciada || pistaAudioSilenciada,
         audioBloqueado: !!rec.pistaAudio?.bloqueada,
         onToggleSilencioPista: toggleSilencioAudio,
@@ -1503,7 +1664,10 @@ export function Editor(props: PropsDeVideo) {
   // Lo que suena, como archivo de la carpeta: la onda de la línea de tiempo y el sonido al recorrerla.
   const base = `/api/sessions/${sessionId}/vivo/`
   const pistas: Pista[] = useMemo(
-    () => m.audios.filter((a) => a.src.startsWith(base)).map(({ src, ...a }) => ({ ...a, ruta: decodeURIComponent(src.slice(base.length)) })),
+    () =>
+      m.audios
+        .filter((a) => a.src.startsWith(base))
+        .map(({ src, ...a }) => ({ ...a, ruta: decodeURIComponent(src.slice(base.length)) })),
     [m.audios, base]
   )
   const sonar = useSonido(sessionId, pistas, m.silencio)
@@ -1542,7 +1706,11 @@ export function Editor(props: PropsDeVideo) {
 
   function elegirEscena(c: Clip) {
     setElegida(c.id)
-    ponerReferencia(sessionId, { tipo: 'escena', nombre: `Escena ${c.marca} · ${c.nombre}`, texto: `Sobre el video: la escena ${c.marca} «${c.nombre}», de ${reloj(c.desde, true)} a ${reloj(c.hasta, true)}.` })
+    ponerReferencia(sessionId, {
+      tipo: 'escena',
+      nombre: `Escena ${c.marca} · ${c.nombre}`,
+      texto: `Sobre el video: la escena ${c.marca} «${c.nombre}», de ${reloj(c.desde, true)} a ${reloj(c.hasta, true)}.`
+    })
   }
 
   function elegirPieza(x: Clip & PiezaMotor) {
@@ -1583,13 +1751,26 @@ export function Editor(props: PropsDeVideo) {
     if (!r) return void (ref?.tipo === 'tramo' && ponerReferencia(sessionId))
     if (!fin) return
     const dentro = escenasMostradas.filter((c) => c.hasta > r[0] && c.desde < r[1])
-    const escenas = dentro.length ? ` (escena${dentro.length > 1 ? `s ${dentro[0].marca} a ${dentro.at(-1)!.marca}` : ` ${dentro[0].marca}`})` : ''
-    ponerReferencia(sessionId, { tipo: 'tramo', nombre: `Tramo ${reloj(r[0], true)} – ${reloj(r[1], true)}`, texto: `Sobre el video: el tramo de ${reloj(r[0], true)} a ${reloj(r[1], true)}${escenas}.` })
+    const escenas = dentro.length
+      ? ` (escena${dentro.length > 1 ? `s ${dentro[0].marca} a ${dentro.at(-1)!.marca}` : ` ${dentro[0].marca}`})`
+      : ''
+    ponerReferencia(sessionId, {
+      tipo: 'tramo',
+      nombre: `Tramo ${reloj(r[0], true)} – ${reloj(r[1], true)}`,
+      texto: `Sobre el video: el tramo de ${reloj(r[0], true)} a ${reloj(r[1], true)}${escenas}.`
+    })
   }
 
   // Saltar de escena: a la anterior (o al principio de la que suena) y a la siguiente.
-  const antes = escenasMostradas.length ? () => m.ir(escenasMostradas.findLast((c) => c.desde < m.reloj.get() - 0.25)?.desde ?? 0) : undefined
-  const despues = escenasMostradas.length ? () => (({ desde }) => m.ir(desde))(escenasMostradas.find((c) => c.desde > m.reloj.get() + 0.01) ?? { desde: m.reloj.get() }) : undefined
+  const antes = escenasMostradas.length
+    ? () => m.ir(escenasMostradas.findLast((c) => c.desde < m.reloj.get() - 0.25)?.desde ?? 0)
+    : undefined
+  const despues = escenasMostradas.length
+    ? () =>
+        (({ desde }) => m.ir(desde))(
+          escenasMostradas.find((c) => c.desde > m.reloj.get() + 0.01) ?? { desde: m.reloj.get() }
+        )
+    : undefined
 
   // Las teclas, aquí y con el foco en el video: espacio, un cuadro con las flechas (un segundo con Shift), y Escape suelta.
   al.current.tecla = (code, shift) => {
@@ -1611,7 +1792,12 @@ export function Editor(props: PropsDeVideo) {
     if (!m.visible) return
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (!['Space', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.code) || t.isContentEditable || t.closest('input, textarea, select')) return
+      if (
+        !['Space', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.code) ||
+        t.isContentEditable ||
+        t.closest('input, textarea, select')
+      )
+        return
       if (e.code === 'Space' && t.closest('button')) return
       if (e.code === 'Escape' && !ref) return
       e.preventDefault()
@@ -1630,16 +1816,35 @@ export function Editor(props: PropsDeVideo) {
 
   // Donde trabaja el agente (El Diff): se marca su escena, sin mover el cabezal.
   const foco = useFoco(guion, tomas, p.items)
-  const sinEscenas = m.motor?.armando && !m.info ? 'Preparando el video en vivo…' : m.info && m.modo === 'vivo' ? 'Este video no marca escenas: recórrelo por su audio.' : 'Las escenas aparecen aquí en cuanto el agente las arme.'
+  const sinEscenas =
+    m.motor?.armando && !m.info
+      ? 'Preparando el video en vivo…'
+      : m.info && m.modo === 'vivo'
+        ? 'Este video no marca escenas: recórrelo por su audio.'
+        : 'Las escenas aparecen aquí en cuanto el agente las arme.'
 
   const opcionesVista = [
     { id: 'editor' as const, texto: 'Editor', title: 'Editor completo: cortar, audio, texto, color y Exportar MP4' },
     // En los estilos de motor (post) la composición en vivo ya vive dentro del editor: la vista Motor sería la misma.
     ...(m.url && !(rec.datos?.modo === 'post' && m.motor)
-      ? [{ id: 'motor' as const, texto: m.motor ? 'Motor' : 'En vivo', title: m.motor ? 'Vista previa interactiva de la plantilla Remotion' : 'La página en vivo de la skill' }]
+      ? [
+          {
+            id: 'motor' as const,
+            texto: m.motor ? 'Motor' : 'En vivo',
+            title: m.motor ? 'Vista previa interactiva de la plantilla Remotion' : 'La página en vivo de la skill'
+          }
+        ]
       : []),
     ...(m.render || renderVisto.current
-      ? [{ id: 'exportado' as const, texto: 'Exportado', title: m.render ? `Ver el MP4 final en disco: ${m.render.ruta}` : 'El MP4 final se está reescribiendo: se ve en cuanto quede listo' }]
+      ? [
+          {
+            id: 'exportado' as const,
+            texto: 'Exportado',
+            title: m.render
+              ? `Ver el MP4 final en disco: ${m.render.ruta}`
+              : 'El MP4 final se está reescribiendo: se ve en cuanto quede listo'
+          }
+        ]
       : [])
   ]
   const selectorVistaClips =
@@ -1661,8 +1866,12 @@ export function Editor(props: PropsDeVideo) {
   const inspectorMotor = (
     <>
       <div className="rec-inspector-head">
-        <span className="rec-inspector-tipo">{esSubtitulos ? 'Subtítulos' : escenaEdicion ? 'Escena' : 'Inspector'}</span>
-        <span className="rec-inspector-nombre" title={escenaEdicion ?? card.title}>{escenaEdicion ?? card.title}</span>
+        <span className="rec-inspector-tipo">
+          {esSubtitulos ? 'Subtítulos' : escenaEdicion ? 'Escena' : 'Inspector'}
+        </span>
+        <span className="rec-inspector-nombre" title={escenaEdicion ?? card.title}>
+          {escenaEdicion ?? card.title}
+        </span>
       </div>
       {escenaEdicion && <EdicionEscena sessionId={sessionId} escena={escenaEdicion} />}
       {esSubtitulos && <EdicionSubtitulos sessionId={sessionId} estilo={rec.subEstilo} />}
@@ -1696,7 +1905,9 @@ export function Editor(props: PropsDeVideo) {
               toast.success('MP4 exportado', { descripcion: 'El video con tus recortes y audio ya está listo.' })
               setVistaClips('exportado')
             } else if (est === 'error') {
-              toast.error('El export falló', { descripcion: 'Revisa la línea de tiempo: el error quedó en el registro del rearme.' })
+              toast.error('El export falló', {
+                descripcion: 'Revisa la línea de tiempo: el error quedó en el registro del rearme.'
+              })
             }
           }}
           ver={m.rango?.[0] ?? marca ?? ver}
@@ -1711,12 +1922,19 @@ export function Editor(props: PropsDeVideo) {
               <div className="rec-agregar-audio">
                 <div className="rec-campo-fila">
                   <span className="rec-inspector-tipo">Añadir audio / música</span>
-                  <button type="button" className="ghost small" onClick={() => setAgregarAudioAbierto(false)}>Cerrar</button>
+                  <button type="button" className="ghost small" onClick={() => setAgregarAudioAbierto(false)}>
+                    Cerrar
+                  </button>
                 </div>
                 {audiosProyecto.length > 0 ? (
                   <div className="rec-agregar-lista">
                     {audiosProyecto.map((it) => (
-                      <button key={it.src} type="button" className="rec-agregar-item" onClick={() => agregarPistaAudio(it)}>
+                      <button
+                        key={it.src}
+                        type="button"
+                        className="rec-agregar-item"
+                        onClick={() => agregarPistaAudio(it)}
+                      >
                         <span>{it.nombre}</span>
                         <span className="muted mono">{it.duracion > 0 ? reloj(it.duracion) : 'Audio'}</span>
                       </button>
@@ -1726,7 +1944,16 @@ export function Editor(props: PropsDeVideo) {
                   <span className="muted small">No hay audios guardados aún en la carpeta del proyecto.</span>
                 )}
                 <label className="rec-agregar-subir">
-                  <input type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*" hidden disabled={subiendoAudio} onChange={(e) => { void subirArchivoAudio(e.target.files?.[0]); e.target.value = '' }} />
+                  <input
+                    type="file"
+                    accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
+                    hidden
+                    disabled={subiendoAudio}
+                    onChange={(e) => {
+                      void subirArchivoAudio(e.target.files?.[0])
+                      e.target.value = ''
+                    }}
+                  />
                   {subiendoAudio ? 'Importando…' : 'Importar audio desde tu PC'}
                 </label>
                 {errorAudio && <span className="bad small">{errorAudio}</span>}
@@ -1738,9 +1965,15 @@ export function Editor(props: PropsDeVideo) {
               const eL = recPos.eff[selUnion]
               const eR = recPos.eff[selUnion + 1]
               const cortes = rec.ajustes[ui.nombre]?.cortes ?? []
-              const val = ui.interna ? (ui.j !== undefined ? (cortes[ui.j]?.transicion ?? '') : '') : (rec.ajustes[eL.c.nombre]?.transicion ?? '')
+              const val = ui.interna
+                ? ui.j !== undefined
+                  ? (cortes[ui.j]?.transicion ?? '')
+                  : ''
+                : (rec.ajustes[eL.c.nombre]?.transicion ?? '')
               const durVal = ui.interna
-                ? (ui.j !== undefined ? (cortes[ui.j]?.transicionDur ?? 0.4) : 0.4)
+                ? ui.j !== undefined
+                  ? (cortes[ui.j]?.transicionDur ?? 0.4)
+                  : 0.4
                 : (rec.ajustes[eL.c.nombre]?.transicionDur ?? 0.4)
               const setUnion = (v: string, dur?: number) => {
                 if (ui.interna && ui.j !== undefined) {
@@ -1748,14 +1981,21 @@ export function Editor(props: PropsDeVideo) {
                     const aj = m2[ui.nombre] ?? ajusteVacio(recPos?.eff.find((x) => x.c.nombre === ui.nombre)?.c)
                     const cs = [...(aj.cortes ?? [])]
                     if (cs[ui.j!]) {
-                      cs[ui.j!] = { ...cs[ui.j!], transicion: v || undefined, ...(dur !== undefined ? { transicionDur: dur } : {}) }
+                      cs[ui.j!] = {
+                        ...cs[ui.j!],
+                        transicion: v || undefined,
+                        ...(dur !== undefined ? { transicionDur: dur } : {})
+                      }
                     }
                     return { ...m2, [ui.nombre]: { ...aj, cortes: cs } }
                   })
                 } else {
                   ponAjustes((m2) => {
                     const a = m2[eL.c.nombre] ?? ajusteVacio(eL.c)
-                    return { ...m2, [eL.c.nombre]: { ...a, transicion: v, ...(dur !== undefined ? { transicionDur: dur } : {}) } }
+                    return {
+                      ...m2,
+                      [eL.c.nombre]: { ...a, transicion: v, ...(dur !== undefined ? { transicionDur: dur } : {}) }
+                    }
                   })
                 }
               }
@@ -1763,29 +2003,54 @@ export function Editor(props: PropsDeVideo) {
               const probarTransicion = () => {
                 const desde = Math.max(0, puntoCorte - Math.max(0.8, val ? durVal : 0.35))
                 irA(desde, { recorriendo: false, fin: true })
-                requestAnimationFrame(() => { if (!recSonando) recCtl.current?.toggle() })
+                requestAnimationFrame(() => {
+                  if (!recSonando) recCtl.current?.toggle()
+                })
               }
               return (
                 <>
                   <div className="rec-inspector-head">
                     <span className="rec-inspector-tipo">Transición</span>
-                    <span className="rec-inspector-nombre" title={ui.interna ? ui.nombre : `${eL.c.nombre} → ${eR.c.nombre}`}>
+                    <span
+                      className="rec-inspector-nombre"
+                      title={ui.interna ? ui.nombre : `${eL.c.nombre} → ${eR.c.nombre}`}
+                    >
                       {ui.interna ? ui.nombre : `${eL.c.nombre} → ${eR.c.nombre}`}
                     </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
                     <div className="rec-trans-head">
-                      <span className={`entrada-previa trans-previa trans-previa-grande previa-trans-${val || 'corte'}`} aria-hidden="true" />
+                      <span
+                        className={`entrada-previa trans-previa trans-previa-grande previa-trans-${val || 'corte'}`}
+                        aria-hidden="true"
+                      />
                       <div className="rec-trans-head-info">
                         <b>{nombreUnion(val)}</b>
                         <span className="muted small">{val ? `${durVal.toFixed(2)} s` : 'Sin transición'}</span>
                       </div>
-                      <button type="button" className="ghost small" onClick={probarTransicion} title="Reproducir esta unión en el monitor">Probar</button>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={probarTransicion}
+                        title="Reproducir esta unión en el monitor"
+                      >
+                        Probar
+                      </button>
                     </div>
                     {val && (
                       <label className="rec-campo">
-                        <span className="rec-campo-fila"><span className="muted">Duración</span><b>{durVal.toFixed(2)} s</b></span>
-                        <input type="range" min={0.15} max={2} step={0.05} value={durVal} onChange={(e) => setUnion(val, Number(e.target.value))} />
+                        <span className="rec-campo-fila">
+                          <span className="muted">Duración</span>
+                          <b>{durVal.toFixed(2)} s</b>
+                        </span>
+                        <input
+                          type="range"
+                          min={0.15}
+                          max={2}
+                          step={0.05}
+                          value={durVal}
+                          onChange={(e) => setUnion(val, Number(e.target.value))}
+                        />
                       </label>
                     )}
                     <div className="rec-trans-previas" role="radiogroup" aria-label="Transición entre bloques">
@@ -1798,14 +2063,19 @@ export function Editor(props: PropsDeVideo) {
                           className={`entrada-opcion ${val === v ? 'activa' : ''}`}
                           onClick={() => setUnion(v)}
                         >
-                          <span className={`entrada-previa trans-previa previa-trans-${v || 'corte'}`} aria-hidden="true" />
+                          <span
+                            className={`entrada-previa trans-previa previa-trans-${v || 'corte'}`}
+                            aria-hidden="true"
+                          />
                           <span>{n}</span>
                         </button>
                       ))}
                     </div>
                     {ui.interna && ui.j !== undefined && (
                       <div className="rec-acciones-col">
-                        <button type="button" className="ghost small" onClick={() => quitarCorte(ui.nombre, ui.j!)}>Juntar mitades del clip</button>
+                        <button type="button" className="ghost small" onClick={() => quitarCorte(ui.nombre, ui.j!)}>
+                          Juntar mitades del clip
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1817,7 +2087,10 @@ export function Editor(props: PropsDeVideo) {
             const textoObj = textoSel ? rec.textos.find((x) => x.id === textoSel) : undefined
             if (textoObj) {
               const setT = (patch: Partial<typeof textoObj>) =>
-                rec.mutar((p) => ({ ...p, textos: (p.textos ?? []).map((x) => (x.id === textoObj.id ? { ...x, ...patch } : x)) }))
+                rec.mutar((p) => ({
+                  ...p,
+                  textos: (p.textos ?? []).map((x) => (x.id === textoObj.id ? { ...x, ...patch } : x))
+                }))
               return (
                 <>
                   <div className="rec-inspector-head">
@@ -1827,13 +2100,30 @@ export function Editor(props: PropsDeVideo) {
                   <div className="rec-inspector-cuerpo">
                     <label className="rec-campo">
                       <span className="muted">Contenido</span>
-                      <textarea className="rec-input-txt" rows={2} value={textoObj.texto} onChange={(e) => setT({ texto: e.target.value })} />
+                      <textarea
+                        className="rec-input-txt"
+                        rows={2}
+                        value={textoObj.texto}
+                        onChange={(e) => setT({ texto: e.target.value })}
+                      />
                     </label>
                     <div className="rec-campo">
                       <span className="muted">Plantilla</span>
                       <div className="rec-pills">
                         {(['titulo', 'etiqueta', 'pill', 'minimal'] as const).map((pl) => (
-                          <button key={pl} type="button" className={`rec-pill${(textoObj.plantilla ?? 'titulo') === pl ? ' activa' : ''}`} onClick={() => setT({ plantilla: pl, ...(pl === 'pill' && !textoObj.fondo ? { fondo: COLOR_FONDO_PILL_DEFECTO } : {}) })}>{pl}</button>
+                          <button
+                            key={pl}
+                            type="button"
+                            className={`rec-pill${(textoObj.plantilla ?? 'titulo') === pl ? ' activa' : ''}`}
+                            onClick={() =>
+                              setT({
+                                plantilla: pl,
+                                ...(pl === 'pill' && !textoObj.fondo ? { fondo: COLOR_FONDO_PILL_DEFECTO } : {})
+                              })
+                            }
+                          >
+                            {pl}
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -1841,7 +2131,14 @@ export function Editor(props: PropsDeVideo) {
                       <span className="muted">Animación entrada</span>
                       <div className="rec-pills">
                         {(['pop', 'fade', 'slide', 'ninguna'] as const).map((an) => (
-                          <button key={an} type="button" className={`rec-pill${(textoObj.animacion ?? 'pop') === an ? ' activa' : ''}`} onClick={() => setT({ animacion: an })}>{an}</button>
+                          <button
+                            key={an}
+                            type="button"
+                            className={`rec-pill${(textoObj.animacion ?? 'pop') === an ? ' activa' : ''}`}
+                            onClick={() => setT({ animacion: an })}
+                          >
+                            {an}
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -1853,30 +2150,101 @@ export function Editor(props: PropsDeVideo) {
                         titulo="Tipografía del texto"
                         label={FUENTES_TEXTO.find((f) => f.id === (textoObj.fuente ?? 'inter'))?.nombre ?? 'Inter'}
                         value={textoObj.fuente ?? 'inter'}
-                        groups={[{
-                          label: 'Tipografía',
-                          options: FUENTES_TEXTO.map((f) => ({
-                            value: f.id,
-                            label: <span style={f.id === 'inter' ? undefined : { fontFamily: `'${f.familia}'` }}>{f.nombre}</span>
-                          }))
-                        }]}
+                        groups={[
+                          {
+                            label: 'Tipografía',
+                            options: FUENTES_TEXTO.map((f) => ({
+                              value: f.id,
+                              label: (
+                                <span style={f.id === 'inter' ? undefined : { fontFamily: `'${f.familia}'` }}>
+                                  {f.nombre}
+                                </span>
+                              )
+                            }))
+                          }
+                        ]}
                         onChange={(v) => setT({ fuente: (v === 'inter' ? undefined : v) as typeof textoObj.fuente })}
                       />
                     </div>
                     <div className="rec-grid-2">
-                      <label className="rec-campo"><span className="muted">Inicio (s)</span><input type="number" min={0} step={0.1} value={textoObj.desde} onChange={(e) => { const d = Math.max(0, Number(e.target.value) || 0); setT({ desde: d, hasta: Math.max(d + 0.2, textoObj.hasta) }) }} /></label>
-                      <label className="rec-campo"><span className="muted">Fin (s)</span><input type="number" min={textoObj.desde + 0.2} step={0.1} value={textoObj.hasta} onChange={(e) => setT({ hasta: Math.max(textoObj.desde + 0.2, Number(e.target.value) || 0) })} /></label>
+                      <label className="rec-campo">
+                        <span className="muted">Inicio (s)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.1}
+                          value={textoObj.desde}
+                          onChange={(e) => {
+                            const d = Math.max(0, Number(e.target.value) || 0)
+                            setT({ desde: d, hasta: Math.max(d + 0.2, textoObj.hasta) })
+                          }}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Fin (s)</span>
+                        <input
+                          type="number"
+                          min={textoObj.desde + 0.2}
+                          step={0.1}
+                          value={textoObj.hasta}
+                          onChange={(e) => setT({ hasta: Math.max(textoObj.desde + 0.2, Number(e.target.value) || 0) })}
+                        />
+                      </label>
                     </div>
                     <div className="rec-grid-2">
-                      <label className="rec-campo"><span className="muted">X ({Math.round((textoObj.x ?? 0.5) * 100)}%)</span><input type="range" min={10} max={90} value={Math.round((textoObj.x ?? 0.5) * 100)} onChange={(e) => setT({ x: Number(e.target.value) / 100 })} /></label>
-                      <label className="rec-campo"><span className="muted">Y ({Math.round((textoObj.y ?? 0.22) * 100)}%)</span><input type="range" min={10} max={90} value={Math.round((textoObj.y ?? 0.22) * 100)} onChange={(e) => setT({ y: Number(e.target.value) / 100 })} /></label>
+                      <label className="rec-campo">
+                        <span className="muted">X ({Math.round((textoObj.x ?? 0.5) * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={10}
+                          max={90}
+                          value={Math.round((textoObj.x ?? 0.5) * 100)}
+                          onChange={(e) => setT({ x: Number(e.target.value) / 100 })}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Y ({Math.round((textoObj.y ?? 0.22) * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={10}
+                          max={90}
+                          value={Math.round((textoObj.y ?? 0.22) * 100)}
+                          onChange={(e) => setT({ y: Number(e.target.value) / 100 })}
+                        />
+                      </label>
                     </div>
                     <div className="rec-grid-2">
-                      <label className="rec-campo"><span className="muted">Escala ({Math.round((textoObj.escala ?? 1) * 100)}%)</span><input type="range" min={50} max={220} step={5} value={Math.round((textoObj.escala ?? 1) * 100)} onChange={(e) => setT({ escala: Number(e.target.value) / 100 })} /></label>
-                      <label className="rec-campo"><span className="muted">Color</span><input type="color" value={textoObj.color ?? COLOR_TEXTO_DEFECTO} onChange={(e) => setT({ color: e.target.value })} /></label>
+                      <label className="rec-campo">
+                        <span className="muted">Escala ({Math.round((textoObj.escala ?? 1) * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={50}
+                          max={220}
+                          step={5}
+                          value={Math.round((textoObj.escala ?? 1) * 100)}
+                          onChange={(e) => setT({ escala: Number(e.target.value) / 100 })}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Color</span>
+                        <input
+                          type="color"
+                          value={textoObj.color ?? COLOR_TEXTO_DEFECTO}
+                          onChange={(e) => setT({ color: e.target.value })}
+                        />
+                      </label>
                     </div>
                     <div className="rec-acciones-col">
-                      <button type="button" className="ghost small" onClick={() => { rec.mutar((p) => ({ ...p, textos: (p.textos ?? []).filter((x) => x.id !== textoObj.id) })); rec.seleccionar(null) }}>Eliminar texto</button>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() => {
+                          rec.mutar((p) => ({ ...p, textos: (p.textos ?? []).filter((x) => x.id !== textoObj.id) }))
+                          rec.seleccionar(null)
+                        }}
+                      >
+                        Eliminar texto
+                      </button>
                     </div>
                   </div>
                   {agregarDrawer}
@@ -1887,10 +2255,16 @@ export function Editor(props: PropsDeVideo) {
             const subObj = subSel ? rec.subtitulos.find((s) => s.id === subSel) : undefined
             if (subObj || subsAbierto) {
               const est = rec.subEstilo ?? {}
-              const setEst = (patch: Partial<typeof est>) => rec.mutar((p) => ({ ...p, subEstilo: { ...p.subEstilo, ...patch } }))
+              const setEst = (patch: Partial<typeof est>) =>
+                rec.mutar((p) => ({ ...p, subEstilo: { ...p.subEstilo, ...patch } }))
               const setSub = (idSub: string, patch: Partial<NonNullable<typeof subObj>>) =>
-                rec.mutar((p) => ({ ...p, subtitulos: (p.subtitulos ?? []).map((x) => (x.id === idSub ? { ...x, ...patch } : x)) }))
-              const palabras = subObj ? (subObj.palabras ?? repartirPalabras(subObj.texto, subObj.inicio, subObj.fin)) : []
+                rec.mutar((p) => ({
+                  ...p,
+                  subtitulos: (p.subtitulos ?? []).map((x) => (x.id === idSub ? { ...x, ...patch } : x))
+                }))
+              const palabras = subObj
+                ? (subObj.palabras ?? repartirPalabras(subObj.texto, subObj.inicio, subObj.fin))
+                : []
               const pAct = palabras[Math.min(subPalabraIdx, Math.max(0, palabras.length - 1))]
               // Los subtítulos con estilo propio (los declara la skill con sus marcas, como el karaoke del
               // explicativo): el estilo se edita por el canal V8 (`public/edicion.json`, que el render sí aplica) y
@@ -1947,32 +2321,79 @@ export function Editor(props: PropsDeVideo) {
                         titulo="Tipografía de los subtítulos"
                         label={FUENTES_TEXTO.find((f) => f.id === (est.fuente ?? 'inter'))?.nombre ?? 'Inter'}
                         value={est.fuente ?? 'inter'}
-                        groups={[{
-                          label: 'Tipografía',
-                          options: FUENTES_TEXTO.map((f) => ({
-                            value: f.id,
-                            label: <span style={f.id === 'inter' ? undefined : { fontFamily: `'${f.familia}'` }}>{f.nombre}</span>
-                          }))
-                        }]}
+                        groups={[
+                          {
+                            label: 'Tipografía',
+                            options: FUENTES_TEXTO.map((f) => ({
+                              value: f.id,
+                              label: (
+                                <span style={f.id === 'inter' ? undefined : { fontFamily: `'${f.familia}'` }}>
+                                  {f.nombre}
+                                </span>
+                              )
+                            }))
+                          }
+                        ]}
                         onChange={(v) => setEst({ fuente: (v === 'inter' ? undefined : v) as typeof est.fuente })}
                       />
                     </div>
                     <div className="rec-grid-2">
-                      <label className="rec-campo"><span className="muted">Tamaño ({est.tamano ?? 74})</span><input type="range" min={40} max={110} step={2} value={est.tamano ?? 74} onChange={(e) => setEst({ tamano: Number(e.target.value) })} /></label>
-                      <label className="rec-campo"><span className="muted">Altura Y ({Math.round((est.posicionY ?? 0.76) * 100)}%)</span><input type="range" min={15} max={90} value={Math.round((est.posicionY ?? 0.76) * 100)} onChange={(e) => setEst({ posicionY: Number(e.target.value) / 100 })} /></label>
+                      <label className="rec-campo">
+                        <span className="muted">Tamaño ({est.tamano ?? 74})</span>
+                        <input
+                          type="range"
+                          min={40}
+                          max={110}
+                          step={2}
+                          value={est.tamano ?? 74}
+                          onChange={(e) => setEst({ tamano: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Altura Y ({Math.round((est.posicionY ?? 0.76) * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={15}
+                          max={90}
+                          value={Math.round((est.posicionY ?? 0.76) * 100)}
+                          onChange={(e) => setEst({ posicionY: Number(e.target.value) / 100 })}
+                        />
+                      </label>
                     </div>
                     <div className="rec-grid-2">
-                      <label className="rec-campo"><span className="muted">Color</span><input type="color" value={est.color ?? COLOR_TEXTO_DEFECTO} onChange={(e) => setEst({ color: e.target.value })} /></label>
-                      <label className="rec-campo"><span className="muted">Palabra activa</span><input type="color" value={est.acento ?? COLOR_SUB_ACENTO_DEFECTO} onChange={(e) => setEst({ acento: e.target.value })} /></label>
+                      <label className="rec-campo">
+                        <span className="muted">Color</span>
+                        <input
+                          type="color"
+                          value={est.color ?? COLOR_TEXTO_DEFECTO}
+                          onChange={(e) => setEst({ color: e.target.value })}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Palabra activa</span>
+                        <input
+                          type="color"
+                          value={est.acento ?? COLOR_SUB_ACENTO_DEFECTO}
+                          onChange={(e) => setEst({ acento: e.target.value })}
+                        />
+                      </label>
                     </div>
                     <div className="rec-pills">
                       <button
                         type="button"
                         className="rec-pill activa"
                         disabled={generandoSubs}
-                        onClick={() => { void generarAutoSubtitulos() }}
+                        onClick={() => {
+                          void generarAutoSubtitulos()
+                        }}
                       >
-                        {generandoSubs ? <><span className="btn-spinner" /> Transcribiendo…</> : 'Auto-subtítulos'}
+                        {generandoSubs ? (
+                          <>
+                            <span className="btn-spinner" /> Transcribiendo…
+                          </>
+                        ) : (
+                          'Auto-subtítulos'
+                        )}
                       </button>
                       <button
                         type="button"
@@ -1980,8 +2401,17 @@ export function Editor(props: PropsDeVideo) {
                         onClick={() => {
                           const ini = Math.round(m.reloj.get() * 100) / 100
                           const fin = Math.round((ini + 1.8) * 100) / 100
-                          const ns = { id: `sub-${Date.now().toString(36)}`, inicio: ini, fin, texto: 'Nuevo subtítulo', palabras: repartirPalabras('Nuevo subtítulo', ini, fin) }
-                          rec.mutar((p) => ({ ...p, subtitulos: [...(p.subtitulos ?? []), ns].sort((a, b) => a.inicio - b.inicio) }))
+                          const ns = {
+                            id: `sub-${Date.now().toString(36)}`,
+                            inicio: ini,
+                            fin,
+                            texto: 'Nuevo subtítulo',
+                            palabras: repartirPalabras('Nuevo subtítulo', ini, fin)
+                          }
+                          rec.mutar((p) => ({
+                            ...p,
+                            subtitulos: [...(p.subtitulos ?? []), ns].sort((a, b) => a.inicio - b.inicio)
+                          }))
                           rec.seleccionar({ tipo: 'sub', id: ns.id })
                         }}
                       >
@@ -2002,11 +2432,21 @@ export function Editor(props: PropsDeVideo) {
                         </button>
                       )}
                       <label className="rec-pill" style={{ cursor: 'pointer' }}>
-                        <input type="file" accept=".srt,text/plain" hidden onChange={(e) => { void importarArchivoSrt(e.target.files?.[0]); e.target.value = '' }} />
+                        <input
+                          type="file"
+                          accept=".srt,text/plain"
+                          hidden
+                          onChange={(e) => {
+                            void importarArchivoSrt(e.target.files?.[0])
+                            e.target.value = ''
+                          }}
+                        />
                         Importar .srt
                       </label>
                       {rec.subtitulos.length > 0 && (
-                        <button type="button" className="rec-pill" onClick={descargarSrt}>Exportar .srt</button>
+                        <button type="button" className="rec-pill" onClick={descargarSrt}>
+                          Exportar .srt
+                        </button>
                       )}
                     </div>
                     {errorSubs && <span className="bad small">{errorSubs}</span>}
@@ -2019,17 +2459,55 @@ export function Editor(props: PropsDeVideo) {
                             className="rec-input-txt"
                             rows={2}
                             value={subObj.texto}
-                            onChange={(e) => setSub(subObj.id, { texto: e.target.value, palabras: repartirPalabras(e.target.value, subObj.inicio, subObj.fin) })}
+                            onChange={(e) =>
+                              setSub(subObj.id, {
+                                texto: e.target.value,
+                                palabras: repartirPalabras(e.target.value, subObj.inicio, subObj.fin)
+                              })
+                            }
                           />
                         </label>
                         <div className="rec-grid-2">
-                          <label className="rec-campo"><span className="muted">Inicio (s)</span><input type="number" min={0} step={0.05} value={subObj.inicio} onChange={(e) => { const ini = Math.max(0, Number(e.target.value) || 0); setSub(subObj.id, { inicio: ini, fin: Math.max(ini + 0.1, subObj.fin) }) }} /></label>
-                          <label className="rec-campo"><span className="muted">Fin (s)</span><input type="number" min={subObj.inicio + 0.1} step={0.05} value={subObj.fin} onChange={(e) => setSub(subObj.id, { fin: Math.max(subObj.inicio + 0.1, Number(e.target.value) || 0) })} /></label>
+                          <label className="rec-campo">
+                            <span className="muted">Inicio (s)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.05}
+                              value={subObj.inicio}
+                              onChange={(e) => {
+                                const ini = Math.max(0, Number(e.target.value) || 0)
+                                setSub(subObj.id, { inicio: ini, fin: Math.max(ini + 0.1, subObj.fin) })
+                              }}
+                            />
+                          </label>
+                          <label className="rec-campo">
+                            <span className="muted">Fin (s)</span>
+                            <input
+                              type="number"
+                              min={subObj.inicio + 0.1}
+                              step={0.05}
+                              value={subObj.fin}
+                              onChange={(e) =>
+                                setSub(subObj.id, { fin: Math.max(subObj.inicio + 0.1, Number(e.target.value) || 0) })
+                              }
+                            />
+                          </label>
                         </div>
                         <div className="rec-campo">
                           <span className="rec-campo-fila">
                             <span className="muted">Palabra por palabra</span>
-                            <button type="button" className="ghost small" onClick={() => setSub(subObj.id, { palabras: repartirPalabras(subObj.texto, subObj.inicio, subObj.fin) })}>Auto-repartir</button>
+                            <button
+                              type="button"
+                              className="ghost small"
+                              onClick={() =>
+                                setSub(subObj.id, {
+                                  palabras: repartirPalabras(subObj.texto, subObj.inicio, subObj.fin)
+                                })
+                              }
+                            >
+                              Auto-repartir
+                            </button>
                           </span>
                           <div className="rec-sub-palabras">
                             {palabras.map((w, idx) => (
@@ -2056,27 +2534,77 @@ export function Editor(props: PropsDeVideo) {
                                 className="rec-input-txt"
                                 value={pAct.t}
                                 onChange={(e) => {
-                                  const nextW = palabras.map((w, i) => (i === Math.min(subPalabraIdx, palabras.length - 1) ? { ...w, t: e.target.value } : w))
+                                  const nextW = palabras.map((w, i) =>
+                                    i === Math.min(subPalabraIdx, palabras.length - 1) ? { ...w, t: e.target.value } : w
+                                  )
                                   setSub(subObj.id, { palabras: nextW, texto: nextW.map((x) => x.t).join(' ') })
                                 }}
                               />
                             </label>
                             <label className="rec-campo">
-                              <span className="muted">Tiempo ({pAct.s.toFixed(2)}–{pAct.e.toFixed(2)}s)</span>
+                              <span className="muted">
+                                Tiempo ({pAct.s.toFixed(2)}–{pAct.e.toFixed(2)}s)
+                              </span>
                               <div className="rec-grid-2">
-                                <input type="number" step={0.05} value={pAct.s} onChange={(e) => { const s = Math.max(0, Number(e.target.value) || 0); const nextW = palabras.map((w, i) => (i === Math.min(subPalabraIdx, palabras.length - 1) ? { ...w, s, e: Math.max(s + 0.05, w.e) } : w)); setSub(subObj.id, { palabras: nextW }) }} />
-                                <input type="number" step={0.05} value={pAct.e} onChange={(e) => { const ev = Math.max(pAct.s + 0.05, Number(e.target.value) || 0); const nextW = palabras.map((w, i) => (i === Math.min(subPalabraIdx, palabras.length - 1) ? { ...w, e: ev } : w)); setSub(subObj.id, { palabras: nextW }) }} />
+                                <input
+                                  type="number"
+                                  step={0.05}
+                                  value={pAct.s}
+                                  onChange={(e) => {
+                                    const s = Math.max(0, Number(e.target.value) || 0)
+                                    const nextW = palabras.map((w, i) =>
+                                      i === Math.min(subPalabraIdx, palabras.length - 1)
+                                        ? { ...w, s, e: Math.max(s + 0.05, w.e) }
+                                        : w
+                                    )
+                                    setSub(subObj.id, { palabras: nextW })
+                                  }}
+                                />
+                                <input
+                                  type="number"
+                                  step={0.05}
+                                  value={pAct.e}
+                                  onChange={(e) => {
+                                    const ev = Math.max(pAct.s + 0.05, Number(e.target.value) || 0)
+                                    const nextW = palabras.map((w, i) =>
+                                      i === Math.min(subPalabraIdx, palabras.length - 1) ? { ...w, e: ev } : w
+                                    )
+                                    setSub(subObj.id, { palabras: nextW })
+                                  }}
+                                />
                               </div>
                             </label>
                           </div>
                         )}
-                        <button type="button" className="ghost small" onClick={() => { rec.mutar((p) => ({ ...p, subtitulos: (p.subtitulos ?? []).filter((x) => x.id !== subObj.id) })); rec.seleccionar(null) }}>Eliminar línea</button>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => {
+                            rec.mutar((p) => ({
+                              ...p,
+                              subtitulos: (p.subtitulos ?? []).filter((x) => x.id !== subObj.id)
+                            }))
+                            rec.seleccionar(null)
+                          }}
+                        >
+                          Eliminar línea
+                        </button>
                       </div>
                     ) : (
                       <div className="rec-sub-lista">
                         {rec.subtitulos.map((s) => (
-                          <button key={s.id} type="button" className="rec-sub-item" onClick={() => { rec.seleccionar({ tipo: 'sub', id: s.id }); irA(s.inicio, { recorriendo: false }) }}>
-                            <span className="mono muted">{reloj(s.inicio, true)} – {reloj(s.fin, true)}</span>
+                          <button
+                            key={s.id}
+                            type="button"
+                            className="rec-sub-item"
+                            onClick={() => {
+                              rec.seleccionar({ tipo: 'sub', id: s.id })
+                              irA(s.inicio, { recorriendo: false })
+                            }}
+                          >
+                            <span className="mono muted">
+                              {reloj(s.inicio, true)} – {reloj(s.fin, true)}
+                            </span>
                             <span>{s.texto}</span>
                           </button>
                         ))}
@@ -2101,7 +2629,10 @@ export function Editor(props: PropsDeVideo) {
                   </div>
                   <div className="rec-inspector-cuerpo">
                     <label className="rec-campo">
-                      <span className="rec-campo-fila"><span className="muted">Volumen</span><b>{Math.round(volBase * 100)}%</b></span>
+                      <span className="rec-campo-fila">
+                        <span className="muted">Volumen</span>
+                        <b>{Math.round(volBase * 100)}%</b>
+                      </span>
                       <input
                         type="range"
                         min={0}
@@ -2133,7 +2664,12 @@ export function Editor(props: PropsDeVideo) {
                               if (!a.origenClip) continue
                               const clip = rec.datos?.clips.find((c) => c.nombre === a.origenClip)
                               const aj = ajustes[a.origenClip] ?? ajusteVacio(clip)
-                              ajustes[a.origenClip] = { ...aj, audioSeparado: false, silencio: false, volumen: aj.volumen > 0.001 ? aj.volumen : 1 }
+                              ajustes[a.origenClip] = {
+                                ...aj,
+                                audioSeparado: false,
+                                silencio: false,
+                                volumen: aj.volumen > 0.001 ? aj.volumen : 1
+                              }
                             }
                             return { ...p, audios: p.audios.filter((x) => !idsObj.has(x.id)), ajustes }
                           })
@@ -2151,41 +2687,120 @@ export function Editor(props: PropsDeVideo) {
 
             if (audioSeparadoSel) {
               const audio = audioSeparadoSel
-              const setA = (patch: Partial<typeof audio>) => rec.setAudios(rec.audios.map((x) => (x.id === audio.id ? { ...x, ...patch } : x)))
+              const setA = (patch: Partial<typeof audio>) =>
+                rec.setAudios(rec.audios.map((x) => (x.id === audio.id ? { ...x, ...patch } : x)))
               return (
                 <>
                   <div className="rec-inspector-head">
                     <span className="rec-inspector-tipo">Audio</span>
-                    <span className="rec-inspector-nombre" title={audio.nombre}>{audio.nombre}</span>
+                    <span className="rec-inspector-nombre" title={audio.nombre}>
+                      {audio.nombre}
+                    </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
                     <label className="rec-campo">
-                      <span className="rec-campo-fila"><span className="muted">Volumen</span><b>{audio.silencio ? '0%' : `${Math.round((audio.volumen ?? 1) * 100)}%`}</b></span>
-                      <input type="range" min={0} max={200} step={5} value={Math.round((audio.silencio ? 0 : (audio.volumen ?? 1)) * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setA({ volumen: v, silencio: v <= 0.001 }) }} />
+                      <span className="rec-campo-fila">
+                        <span className="muted">Volumen</span>
+                        <b>{audio.silencio ? '0%' : `${Math.round((audio.volumen ?? 1) * 100)}%`}</b>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={200}
+                        step={5}
+                        value={Math.round((audio.silencio ? 0 : (audio.volumen ?? 1)) * 100)}
+                        onChange={(e) => {
+                          const v = Number(e.target.value) / 100
+                          setA({ volumen: v, silencio: v <= 0.001 })
+                        }}
+                      />
                     </label>
                     <div className="rec-grid-2">
-                      <label className="rec-campo"><span className="muted">Fade in (s)</span><input type="number" min={0} max={10} step={0.1} value={audio.fadeIn ?? 0} onChange={(e) => setA({ fadeIn: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} /></label>
-                      <label className="rec-campo"><span className="muted">Fade out (s)</span><input type="number" min={0} max={10} step={0.1} value={audio.fadeOut ?? 0} onChange={(e) => setA({ fadeOut: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} /></label>
+                      <label className="rec-campo">
+                        <span className="muted">Fade in (s)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={10}
+                          step={0.1}
+                          value={audio.fadeIn ?? 0}
+                          onChange={(e) => setA({ fadeIn: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Fade out (s)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={10}
+                          step={0.1}
+                          value={audio.fadeOut ?? 0}
+                          onChange={(e) => setA({ fadeOut: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
+                        />
+                      </label>
                     </div>
                     <label className="rec-campo">
-                      <span className="rec-campo-fila"><span className="muted">Entrada en línea (s)</span><b>{audio.en.toFixed(1)} s</b></span>
-                      <input type="number" min={0} step={0.1} value={audio.en} onChange={(e) => setA({ en: Math.max(0, Math.round((Number(e.target.value) || 0) * 100) / 100) })} />
+                      <span className="rec-campo-fila">
+                        <span className="muted">Entrada en línea (s)</span>
+                        <b>{audio.en.toFixed(1)} s</b>
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.1}
+                        value={audio.en}
+                        onChange={(e) =>
+                          setA({ en: Math.max(0, Math.round((Number(e.target.value) || 0) * 100) / 100) })
+                        }
+                      />
                     </label>
                     {!audio.origenClip && (
                       <label className="rec-campo">
-                        <span className="rec-campo-fila"><span className="muted">Ducking bajo voz</span><b>{Math.round((audio.ducking ?? 0) * 100)}%</b></span>
-                        <input type="range" min={0} max={95} step={5} value={Math.round((audio.ducking ?? 0) * 100)} onChange={(e) => setA({ ducking: Math.round((Number(e.target.value) / 100) * 100) / 100 })} />
+                        <span className="rec-campo-fila">
+                          <span className="muted">Ducking bajo voz</span>
+                          <b>{Math.round((audio.ducking ?? 0) * 100)}%</b>
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={95}
+                          step={5}
+                          value={Math.round((audio.ducking ?? 0) * 100)}
+                          onChange={(e) => setA({ ducking: Math.round((Number(e.target.value) / 100) * 100) / 100 })}
+                        />
                       </label>
                     )}
                     <div className="rec-acciones-col">
-                      <button type="button" className="ghost small" onClick={() => setA({ silencio: !audio.silencio, volumen: !audio.silencio ? 0 : (audio.volumen > 0.001 ? audio.volumen : 1) })}>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() =>
+                          setA({
+                            silencio: !audio.silencio,
+                            volumen: !audio.silencio ? 0 : audio.volumen > 0.001 ? audio.volumen : 1
+                          })
+                        }
+                      >
                         {audio.silencio || (audio.volumen ?? 1) <= 0.001 ? 'Activar audio' : 'Silenciar'}
                       </button>
                       {audio.origenClip && (
-                        <button type="button" className="ghost small" onClick={separarOEnlazarAudio}>Enlazar al clip</button>
+                        <button type="button" className="ghost small" onClick={separarOEnlazarAudio}>
+                          Enlazar al clip
+                        </button>
                       )}
-                      <button type="button" className="ghost small" onClick={duplicarAudioSel}>Duplicar</button>
-                      <button type="button" className="ghost small" onClick={() => { rec.setAudios(rec.audios.filter((x) => x.id !== audio.id)); rec.seleccionar(null) }}>Quitar de la pista</button>
+                      <button type="button" className="ghost small" onClick={duplicarAudioSel}>
+                        Duplicar
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() => {
+                          rec.setAudios(rec.audios.filter((x) => x.id !== audio.id))
+                          rec.seleccionar(null)
+                        }}
+                      >
+                        Quitar de la pista
+                      </button>
                     </div>
                   </div>
                   {agregarDrawer}
@@ -2194,15 +2809,21 @@ export function Editor(props: PropsDeVideo) {
             }
 
             if (clipNombreSel) {
-              const ajSel = rec.ajustes[clipNombreSel] ?? ajusteVacio(rec.datos?.clips.find((c) => c.nombre === clipNombreSel))
+              const ajSel =
+                rec.ajustes[clipNombreSel] ?? ajusteVacio(rec.datos?.clips.find((c) => c.nombre === clipNombreSel))
               const clipDatos = rec.datos?.clips.find((c) => c.nombre === (ajSel.fuente ?? clipNombreSel))
               const bloqueSel = recPos?.eff.find((x) => x.c.nombre === clipNombreSel)
               const idxBloque = bloqueSel ? recPos!.eff.indexOf(bloqueSel) : -1
               const salidaIni = idxBloque >= 0 ? (recPos!.S[idxBloque] ?? 0) : 0
-              const localEnClip = bloqueSel ? Math.round(clamp(m.reloj.get() - salidaIni, 0, bloqueSel.d) * 100) / 100 : 0
+              const localEnClip = bloqueSel
+                ? Math.round(clamp(m.reloj.get() - salidaIni, 0, bloqueSel.d) * 100) / 100
+                : 0
               const separado = rec.audios.some((a) => a.origenClip === clipNombreSel)
               const setClipAj = (patch: Partial<Ajuste>) =>
-                ponAjustes((m2) => ({ ...m2, [clipNombreSel]: { ...(m2[clipNombreSel] ?? ajusteVacio(clipDatos)), ...patch } }))
+                ponAjustes((m2) => ({
+                  ...m2,
+                  [clipNombreSel]: { ...(m2[clipNombreSel] ?? ajusteVacio(clipDatos)), ...patch }
+                }))
               const kfs = [...(ajSel.keyframes ?? [])].sort((a, b) => a.t - b.t)
               const kfAct = kfTiempoSel !== null ? kfs.find((k) => Math.abs(k.t - kfTiempoSel) < 0.02) : kfs[0]
               const upKf = (patch: Record<string, number>) => {
@@ -2215,17 +2836,35 @@ export function Editor(props: PropsDeVideo) {
               return (
                 <>
                   <div className="rec-inspector-head">
-                    <span className="rec-inspector-tipo">{ajSel.congelarEn !== undefined ? 'Congelado' : ajSel.fuente ? 'Copia' : 'Clip'}</span>
+                    <span className="rec-inspector-tipo">
+                      {ajSel.congelarEn !== undefined ? 'Congelado' : ajSel.fuente ? 'Copia' : 'Clip'}
+                    </span>
                     <span className="rec-inspector-nombre" title={clipNombreSel}>
                       {selExtra.length > 0 ? `${selExtra.length + 1} seleccionados` : clipNombreSel}
                     </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
                     <div className="rec-campo">
-                      <span className="rec-campo-fila"><span className="muted">Formato salida</span><b>{fmtAct === 'vertical' ? '9:16' : fmtAct === 'horizontal' ? '16:9' : '1:1'}</b></span>
+                      <span className="rec-campo-fila">
+                        <span className="muted">Formato salida</span>
+                        <b>{fmtAct === 'vertical' ? '9:16' : fmtAct === 'horizontal' ? '16:9' : '1:1'}</b>
+                      </span>
                       <div className="rec-pills iguales">
-                        {([['vertical', '9:16'], ['horizontal', '16:9'], ['cuadrado', '1:1']] as const).map(([val, lbl]) => (
-                          <button key={val} type="button" className={`rec-pill${fmtAct === val ? ' activa' : ''}`} onClick={() => rec.mutar((p) => ({ ...p, formato: val }))}>{lbl}</button>
+                        {(
+                          [
+                            ['vertical', '9:16'],
+                            ['horizontal', '16:9'],
+                            ['cuadrado', '1:1']
+                          ] as const
+                        ).map(([val, lbl]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            className={`rec-pill${fmtAct === val ? ' activa' : ''}`}
+                            onClick={() => rec.mutar((p) => ({ ...p, formato: val }))}
+                          >
+                            {lbl}
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -2233,19 +2872,42 @@ export function Editor(props: PropsDeVideo) {
                     {ajSel.congelarEn === undefined && (
                       <div className="rec-seccion">
                         <label className="rec-campo">
-                          <span className="rec-campo-fila"><span className="muted">Velocidad</span><b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b></span>
+                          <span className="rec-campo-fila">
+                            <span className="muted">Velocidad</span>
+                            <b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b>
+                          </span>
                           <div className="rec-pills">
                             {[0.5, 1, 1.5, 2].map((v) => (
-                              <button key={v} type="button" className={`rec-pill${Math.abs((ajSel.velocidad ?? 1) - v) < 0.02 ? ' activa' : ''}`} onClick={() => setClipAj({ velocidad: v })}>{v}×</button>
+                              <button
+                                key={v}
+                                type="button"
+                                className={`rec-pill${Math.abs((ajSel.velocidad ?? 1) - v) < 0.02 ? ' activa' : ''}`}
+                                onClick={() => setClipAj({ velocidad: v })}
+                              >
+                                {v}×
+                              </button>
                             ))}
                           </div>
-                          <input type="range" min={0.25} max={4} step={0.05} value={ajSel.velocidad ?? 1} onChange={(e) => setClipAj({ velocidad: Number(e.target.value) })} />
+                          <input
+                            type="range"
+                            min={0.25}
+                            max={4}
+                            step={0.05}
+                            value={ajSel.velocidad ?? 1}
+                            onChange={(e) => setClipAj({ velocidad: Number(e.target.value) })}
+                          />
                         </label>
                         <div className="rec-pills">
-                          <button type="button" className={`rec-pill${ajSel.reversa ? ' activa' : ''}`} onClick={() => setClipAj({ reversa: !ajSel.reversa })}>
+                          <button
+                            type="button"
+                            className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
+                            onClick={() => setClipAj({ reversa: !ajSel.reversa })}
+                          >
                             ⇄ Reversa
                           </button>
-                          <button type="button" className="rec-pill" onClick={duplicarClipSel}>Duplicar</button>
+                          <button type="button" className="rec-pill" onClick={duplicarClipSel}>
+                            Duplicar
+                          </button>
                           <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
                             <Icono de="congelar" /> Congelar
                           </button>
@@ -2254,16 +2916,57 @@ export function Editor(props: PropsDeVideo) {
                     )}
 
                     <div className="rec-seccion">
-                      <span className="rec-campo-fila"><span className="muted">Reencuadre / Crop</span><b>{Math.round(cropAct.w * 100)}%</b></span>
+                      <span className="rec-campo-fila">
+                        <span className="muted">Reencuadre / Crop</span>
+                        <b>{Math.round(cropAct.w * 100)}%</b>
+                      </span>
                       <div className="rec-pills">
-                        <button type="button" className={`rec-pill${!ajSel.crop ? ' activa' : ''}`} onClick={() => setClipAj({ crop: undefined })}>Original</button>
-                        <button type="button" className={`rec-pill${Math.abs(cropAct.w - 0.85) < 0.02 ? ' activa' : ''}`} onClick={() => setClipAj({ crop: { x: 0.075, y: 0.075, w: 0.85, h: 0.85 } })}>Zoom 115%</button>
-                        <button type="button" className={`rec-pill${Math.abs(cropAct.w - 0.72) < 0.02 ? ' activa' : ''}`} onClick={() => setClipAj({ crop: { x: 0.14, y: 0.14, w: 0.72, h: 0.72 } })}>Primer plano</button>
+                        <button
+                          type="button"
+                          className={`rec-pill${!ajSel.crop ? ' activa' : ''}`}
+                          onClick={() => setClipAj({ crop: undefined })}
+                        >
+                          Original
+                        </button>
+                        <button
+                          type="button"
+                          className={`rec-pill${Math.abs(cropAct.w - 0.85) < 0.02 ? ' activa' : ''}`}
+                          onClick={() => setClipAj({ crop: { x: 0.075, y: 0.075, w: 0.85, h: 0.85 } })}
+                        >
+                          Zoom 115%
+                        </button>
+                        <button
+                          type="button"
+                          className={`rec-pill${Math.abs(cropAct.w - 0.72) < 0.02 ? ' activa' : ''}`}
+                          onClick={() => setClipAj({ crop: { x: 0.14, y: 0.14, w: 0.72, h: 0.72 } })}
+                        >
+                          Primer plano
+                        </button>
                       </div>
                       {ajSel.crop && (
                         <div className="rec-grid-2">
-                          <label className="rec-campo"><span className="muted">Pos X</span><input type="range" min={0} max={Math.round((1 - cropAct.w) * 100)} step={1} value={Math.round(cropAct.x * 100)} onChange={(e) => setClipAj({ crop: { ...cropAct, x: Number(e.target.value) / 100 } })} /></label>
-                          <label className="rec-campo"><span className="muted">Pos Y</span><input type="range" min={0} max={Math.round((1 - cropAct.h) * 100)} step={1} value={Math.round(cropAct.y * 100)} onChange={(e) => setClipAj({ crop: { ...cropAct, y: Number(e.target.value) / 100 } })} /></label>
+                          <label className="rec-campo">
+                            <span className="muted">Pos X</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={Math.round((1 - cropAct.w) * 100)}
+                              step={1}
+                              value={Math.round(cropAct.x * 100)}
+                              onChange={(e) => setClipAj({ crop: { ...cropAct, x: Number(e.target.value) / 100 } })}
+                            />
+                          </label>
+                          <label className="rec-campo">
+                            <span className="muted">Pos Y</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={Math.round((1 - cropAct.h) * 100)}
+                              step={1}
+                              value={Math.round(cropAct.y * 100)}
+                              onChange={(e) => setClipAj({ crop: { ...cropAct, y: Number(e.target.value) / 100 } })}
+                            />
+                          </label>
                         </div>
                       )}
                     </div>
@@ -2272,7 +2975,9 @@ export function Editor(props: PropsDeVideo) {
                       <div className="rec-campo-fila">
                         <span className="muted">Color y filtros</span>
                         {ajSel.color && (
-                          <button type="button" className="ghost small" onClick={() => setClipAj({ color: undefined })}>Restablecer</button>
+                          <button type="button" className="ghost small" onClick={() => setClipAj({ color: undefined })}>
+                            Restablecer
+                          </button>
                         )}
                       </div>
                       {(() => {
@@ -2280,7 +2985,10 @@ export function Editor(props: PropsDeVideo) {
                         const filtroAct: FiltroVisual = colAct.filtro ?? 'ninguno'
                         const setColor = (patch: Partial<AjusteColor>) => {
                           const next: AjusteColor = { ...colAct, ...patch }
-                          if (next.filtro === 'ninguno') { delete next.filtro; delete next.intensidad }
+                          if (next.filtro === 'ninguno') {
+                            delete next.filtro
+                            delete next.intensidad
+                          }
                           setClipAj({ color: Object.keys(next).length ? next : undefined })
                         }
                         return (
@@ -2291,7 +2999,13 @@ export function Editor(props: PropsDeVideo) {
                                   key={id}
                                   type="button"
                                   className={`rec-pill${filtroAct === id ? ' activa' : ''}`}
-                                  onClick={() => setColor(id === 'ninguno' ? { filtro: 'ninguno' } : { filtro: id, intensidad: colAct.intensidad ?? 0.7 })}
+                                  onClick={() =>
+                                    setColor(
+                                      id === 'ninguno'
+                                        ? { filtro: 'ninguno' }
+                                        : { filtro: id, intensidad: colAct.intensidad ?? 0.7 }
+                                    )
+                                  }
                                 >
                                   {lbl}
                                 </button>
@@ -2299,22 +3013,56 @@ export function Editor(props: PropsDeVideo) {
                             </div>
                             {filtroAct !== 'ninguno' && (
                               <label className="rec-campo">
-                                <span className="rec-campo-fila"><span className="muted">Intensidad</span><b>{Math.round((colAct.intensidad ?? 0.7) * 100)}%</b></span>
-                                <input type="range" min={0} max={100} step={5} value={Math.round((colAct.intensidad ?? 0.7) * 100)} onChange={(e) => setColor({ intensidad: Number(e.target.value) / 100 })} />
+                                <span className="rec-campo-fila">
+                                  <span className="muted">Intensidad</span>
+                                  <b>{Math.round((colAct.intensidad ?? 0.7) * 100)}%</b>
+                                </span>
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  value={Math.round((colAct.intensidad ?? 0.7) * 100)}
+                                  onChange={(e) => setColor({ intensidad: Number(e.target.value) / 100 })}
+                                />
                               </label>
                             )}
                             <label className="rec-campo">
-                              <span className="rec-campo-fila"><span className="muted">Brillo</span><b>{Math.round((colAct.brillo ?? 0) * 100)}%</b></span>
-                              <input type="range" min={-50} max={50} step={2} value={Math.round((colAct.brillo ?? 0) * 100)} onChange={(e) => setColor({ brillo: Number(e.target.value) / 100 })} />
+                              <span className="rec-campo-fila">
+                                <span className="muted">Brillo</span>
+                                <b>{Math.round((colAct.brillo ?? 0) * 100)}%</b>
+                              </span>
+                              <input
+                                type="range"
+                                min={-50}
+                                max={50}
+                                step={2}
+                                value={Math.round((colAct.brillo ?? 0) * 100)}
+                                onChange={(e) => setColor({ brillo: Number(e.target.value) / 100 })}
+                              />
                             </label>
                             <div className="rec-grid-2">
                               <label className="rec-campo">
                                 <span className="muted">Contraste {Math.round((colAct.contraste ?? 1) * 100)}%</span>
-                                <input type="range" min={50} max={200} step={5} value={Math.round((colAct.contraste ?? 1) * 100)} onChange={(e) => setColor({ contraste: Number(e.target.value) / 100 })} />
+                                <input
+                                  type="range"
+                                  min={50}
+                                  max={200}
+                                  step={5}
+                                  value={Math.round((colAct.contraste ?? 1) * 100)}
+                                  onChange={(e) => setColor({ contraste: Number(e.target.value) / 100 })}
+                                />
                               </label>
                               <label className="rec-campo">
                                 <span className="muted">Sat. {Math.round((colAct.saturacion ?? 1) * 100)}%</span>
-                                <input type="range" min={0} max={200} step={5} value={Math.round((colAct.saturacion ?? 1) * 100)} onChange={(e) => setColor({ saturacion: Number(e.target.value) / 100 })} />
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={200}
+                                  step={5}
+                                  value={Math.round((colAct.saturacion ?? 1) * 100)}
+                                  onChange={(e) => setColor({ saturacion: Number(e.target.value) / 100 })}
+                                />
                               </label>
                             </div>
                           </>
@@ -2330,7 +3078,10 @@ export function Editor(props: PropsDeVideo) {
                           className="ghost small"
                           onClick={() => {
                             const existe = kfs.find((k) => Math.abs(k.t - localEnClip) < 0.05)
-                            if (existe) { setKfTiempoSel(existe.t); return }
+                            if (existe) {
+                              setKfTiempoSel(existe.t)
+                              return
+                            }
                             const col0 = ajSel.color ?? {}
                             const nuevo = {
                               t: localEnClip,
@@ -2342,7 +3093,10 @@ export function Editor(props: PropsDeVideo) {
                               brillo: kfAct?.brillo ?? col0.brillo ?? 0,
                               contraste: kfAct?.contraste ?? col0.contraste ?? 1,
                               saturacion: kfAct?.saturacion ?? col0.saturacion ?? 1,
-                              intensidad: kfAct?.intensidad ?? col0.intensidad ?? (col0.filtro && col0.filtro !== 'ninguno' ? 0.7 : 0),
+                              intensidad:
+                                kfAct?.intensidad ??
+                                col0.intensidad ??
+                                (col0.filtro && col0.filtro !== 'ninguno' ? 0.7 : 0)
                             }
                             setClipAj({ keyframes: [...kfs, nuevo].sort((a, b) => a.t - b.t) })
                             setKfTiempoSel(nuevo.t)
@@ -2370,26 +3124,136 @@ export function Editor(props: PropsDeVideo) {
                           </div>
                           {kfAct && (
                             <>
-                              <label className="rec-campo"><span className="rec-campo-fila"><span className="muted">Escala</span><b>{Math.round((kfAct.escala ?? 1) * 100)}%</b></span><input type="range" min={20} max={250} step={5} value={Math.round((kfAct.escala ?? 1) * 100)} onChange={(e) => upKf({ escala: Number(e.target.value) / 100 })} /></label>
+                              <label className="rec-campo">
+                                <span className="rec-campo-fila">
+                                  <span className="muted">Escala</span>
+                                  <b>{Math.round((kfAct.escala ?? 1) * 100)}%</b>
+                                </span>
+                                <input
+                                  type="range"
+                                  min={20}
+                                  max={250}
+                                  step={5}
+                                  value={Math.round((kfAct.escala ?? 1) * 100)}
+                                  onChange={(e) => upKf({ escala: Number(e.target.value) / 100 })}
+                                />
+                              </label>
                               <div className="rec-grid-2">
-                                <label className="rec-campo"><span className="muted">X ({Math.round((kfAct.x ?? 0) * 100)}%)</span><input type="range" min={-50} max={50} step={2} value={Math.round((kfAct.x ?? 0) * 100)} onChange={(e) => upKf({ x: Number(e.target.value) / 100 })} /></label>
-                                <label className="rec-campo"><span className="muted">Y ({Math.round((kfAct.y ?? 0) * 100)}%)</span><input type="range" min={-50} max={50} step={2} value={Math.round((kfAct.y ?? 0) * 100)} onChange={(e) => upKf({ y: Number(e.target.value) / 100 })} /></label>
+                                <label className="rec-campo">
+                                  <span className="muted">X ({Math.round((kfAct.x ?? 0) * 100)}%)</span>
+                                  <input
+                                    type="range"
+                                    min={-50}
+                                    max={50}
+                                    step={2}
+                                    value={Math.round((kfAct.x ?? 0) * 100)}
+                                    onChange={(e) => upKf({ x: Number(e.target.value) / 100 })}
+                                  />
+                                </label>
+                                <label className="rec-campo">
+                                  <span className="muted">Y ({Math.round((kfAct.y ?? 0) * 100)}%)</span>
+                                  <input
+                                    type="range"
+                                    min={-50}
+                                    max={50}
+                                    step={2}
+                                    value={Math.round((kfAct.y ?? 0) * 100)}
+                                    onChange={(e) => upKf({ y: Number(e.target.value) / 100 })}
+                                  />
+                                </label>
                               </div>
                               <div className="rec-grid-2">
-                                <label className="rec-campo"><span className="muted">Rot ({Math.round(kfAct.rotacion ?? 0)}°)</span><input type="range" min={-45} max={45} step={1} value={Math.round(kfAct.rotacion ?? 0)} onChange={(e) => upKf({ rotacion: Number(e.target.value) })} /></label>
-                                <label className="rec-campo"><span className="muted">Opac ({Math.round((kfAct.opacidad ?? 1) * 100)}%)</span><input type="range" min={0} max={100} step={5} value={Math.round((kfAct.opacidad ?? 1) * 100)} onChange={(e) => upKf({ opacidad: Number(e.target.value) / 100 })} /></label>
+                                <label className="rec-campo">
+                                  <span className="muted">Rot ({Math.round(kfAct.rotacion ?? 0)}°)</span>
+                                  <input
+                                    type="range"
+                                    min={-45}
+                                    max={45}
+                                    step={1}
+                                    value={Math.round(kfAct.rotacion ?? 0)}
+                                    onChange={(e) => upKf({ rotacion: Number(e.target.value) })}
+                                  />
+                                </label>
+                                <label className="rec-campo">
+                                  <span className="muted">Opac ({Math.round((kfAct.opacidad ?? 1) * 100)}%)</span>
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={100}
+                                    step={5}
+                                    value={Math.round((kfAct.opacidad ?? 1) * 100)}
+                                    onChange={(e) => upKf({ opacidad: Number(e.target.value) / 100 })}
+                                  />
+                                </label>
                               </div>
                               <div className="rec-grid-2">
-                                <label className="rec-campo"><span className="muted">Brillo ({Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)}%)</span><input type="range" min={-50} max={50} step={2} value={Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)} onChange={(e) => upKf({ brillo: Number(e.target.value) / 100 })} /></label>
-                                <label className="rec-campo"><span className="muted">Contr ({Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)}%)</span><input type="range" min={50} max={200} step={5} value={Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)} onChange={(e) => upKf({ contraste: Number(e.target.value) / 100 })} /></label>
+                                <label className="rec-campo">
+                                  <span className="muted">
+                                    Brillo ({Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)}%)
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={-50}
+                                    max={50}
+                                    step={2}
+                                    value={Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)}
+                                    onChange={(e) => upKf({ brillo: Number(e.target.value) / 100 })}
+                                  />
+                                </label>
+                                <label className="rec-campo">
+                                  <span className="muted">
+                                    Contr ({Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)}%)
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={50}
+                                    max={200}
+                                    step={5}
+                                    value={Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)}
+                                    onChange={(e) => upKf({ contraste: Number(e.target.value) / 100 })}
+                                  />
+                                </label>
                               </div>
                               <div className="rec-grid-2">
-                                <label className="rec-campo"><span className="muted">Sat ({Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)}%)</span><input type="range" min={0} max={200} step={5} value={Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)} onChange={(e) => upKf({ saturacion: Number(e.target.value) / 100 })} /></label>
+                                <label className="rec-campo">
+                                  <span className="muted">
+                                    Sat ({Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)}%)
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={200}
+                                    step={5}
+                                    value={Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)}
+                                    onChange={(e) => upKf({ saturacion: Number(e.target.value) / 100 })}
+                                  />
+                                </label>
                                 {ajSel.color?.filtro && ajSel.color.filtro !== 'ninguno' && (
-                                  <label className="rec-campo"><span className="muted">Inten ({Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)}%)</span><input type="range" min={0} max={100} step={5} value={Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)} onChange={(e) => upKf({ intensidad: Number(e.target.value) / 100 })} /></label>
+                                  <label className="rec-campo">
+                                    <span className="muted">
+                                      Inten ({Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)}%)
+                                    </span>
+                                    <input
+                                      type="range"
+                                      min={0}
+                                      max={100}
+                                      step={5}
+                                      value={Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)}
+                                      onChange={(e) => upKf({ intensidad: Number(e.target.value) / 100 })}
+                                    />
+                                  </label>
                                 )}
                               </div>
-                              <button type="button" className="ghost small" onClick={() => { setClipAj({ keyframes: kfs.filter((k) => Math.abs(k.t - kfAct.t) >= 0.02) }); setKfTiempoSel(null) }}>Quitar keyframe</button>
+                              <button
+                                type="button"
+                                className="ghost small"
+                                onClick={() => {
+                                  setClipAj({ keyframes: kfs.filter((k) => Math.abs(k.t - kfAct.t) >= 0.02) })
+                                  setKfTiempoSel(null)
+                                }}
+                              >
+                                Quitar keyframe
+                              </button>
                             </>
                           )}
                         </>
@@ -2399,20 +3263,81 @@ export function Editor(props: PropsDeVideo) {
                     {ajSel.congelarEn === undefined && (
                       <div className="rec-seccion">
                         <label className="rec-campo">
-                          <span className="rec-campo-fila"><span className="muted">Volumen</span><b>{ajSel.silencio ? '0%' : `${Math.round((ajSel.volumen ?? 1) * 100)}%`}</b></span>
-                          <input type="range" min={0} max={200} step={5} disabled={separado} value={Math.round((ajSel.silencio ? 0 : (ajSel.volumen ?? 1)) * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setClipAj({ volumen: v, silencio: v <= 0.001 }) }} />
+                          <span className="rec-campo-fila">
+                            <span className="muted">Volumen</span>
+                            <b>{ajSel.silencio ? '0%' : `${Math.round((ajSel.volumen ?? 1) * 100)}%`}</b>
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={200}
+                            step={5}
+                            disabled={separado}
+                            value={Math.round((ajSel.silencio ? 0 : (ajSel.volumen ?? 1)) * 100)}
+                            onChange={(e) => {
+                              const v = Number(e.target.value) / 100
+                              setClipAj({ volumen: v, silencio: v <= 0.001 })
+                            }}
+                          />
                         </label>
                         <div className="rec-grid-2">
-                          <label className="rec-campo"><span className="muted">Fade in (s)</span><input type="number" min={0} max={10} step={0.1} disabled={separado} value={ajSel.fadeIn ?? 0} onChange={(e) => setClipAj({ fadeIn: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} /></label>
-                          <label className="rec-campo"><span className="muted">Fade out (s)</span><input type="number" min={0} max={10} step={0.1} disabled={separado} value={ajSel.fadeOut ?? 0} onChange={(e) => setClipAj({ fadeOut: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} /></label>
+                          <label className="rec-campo">
+                            <span className="muted">Fade in (s)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={10}
+                              step={0.1}
+                              disabled={separado}
+                              value={ajSel.fadeIn ?? 0}
+                              onChange={(e) =>
+                                setClipAj({ fadeIn: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })
+                              }
+                            />
+                          </label>
+                          <label className="rec-campo">
+                            <span className="muted">Fade out (s)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={10}
+                              step={0.1}
+                              disabled={separado}
+                              value={ajSel.fadeOut ?? 0}
+                              onChange={(e) =>
+                                setClipAj({ fadeOut: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })
+                              }
+                            />
+                          </label>
                         </div>
                         <label className="rec-campo">
-                          <span className="rec-campo-fila"><span className="muted">Desfase audio</span><b>{(ajSel.audioOffset ?? 0).toFixed(2)} s</b></span>
-                          <input type="range" min={-2} max={2} step={0.05} disabled={separado} value={ajSel.audioOffset ?? 0} onChange={(e) => setClipAj({ audioOffset: Math.round(Number(e.target.value) * 100) / 100 })} />
+                          <span className="rec-campo-fila">
+                            <span className="muted">Desfase audio</span>
+                            <b>{(ajSel.audioOffset ?? 0).toFixed(2)} s</b>
+                          </span>
+                          <input
+                            type="range"
+                            min={-2}
+                            max={2}
+                            step={0.05}
+                            disabled={separado}
+                            value={ajSel.audioOffset ?? 0}
+                            onChange={(e) => setClipAj({ audioOffset: Math.round(Number(e.target.value) * 100) / 100 })}
+                          />
                         </label>
                         <div className="rec-acciones-col">
                           {!separado && (
-                            <button type="button" className="ghost small" onClick={() => { const silencio = !ajSel.silencio; setClipAj({ silencio, volumen: silencio ? 0 : (ajSel.volumen > 0.001 ? ajSel.volumen : 1) }) }}>
+                            <button
+                              type="button"
+                              className="ghost small"
+                              onClick={() => {
+                                const silencio = !ajSel.silencio
+                                setClipAj({
+                                  silencio,
+                                  volumen: silencio ? 0 : ajSel.volumen > 0.001 ? ajSel.volumen : 1
+                                })
+                              }}
+                            >
                               {ajSel.silencio || (ajSel.volumen ?? 1) <= 0.001 ? 'Activar audio' : 'Silenciar'}
                             </button>
                           )}
@@ -2442,15 +3367,37 @@ export function Editor(props: PropsDeVideo) {
                 </div>
                 <div className="rec-inspector-vacio">
                   <div className="rec-campo">
-                    <span className="rec-campo-fila"><span className="muted">Formato salida</span><b>{fmtGlobal === 'vertical' ? '9:16' : fmtGlobal === 'horizontal' ? '16:9' : '1:1'}</b></span>
+                    <span className="rec-campo-fila">
+                      <span className="muted">Formato salida</span>
+                      <b>{fmtGlobal === 'vertical' ? '9:16' : fmtGlobal === 'horizontal' ? '16:9' : '1:1'}</b>
+                    </span>
                     <div className="rec-pills iguales">
-                      {([['vertical', '9:16'], ['horizontal', '16:9'], ['cuadrado', '1:1']] as const).map(([val, lbl]) => (
-                        <button key={val} type="button" className={`rec-pill${fmtGlobal === val ? ' activa' : ''}`} onClick={() => rec.mutar((p) => ({ ...p, formato: val }))}>{lbl}</button>
+                      {(
+                        [
+                          ['vertical', '9:16'],
+                          ['horizontal', '16:9'],
+                          ['cuadrado', '1:1']
+                        ] as const
+                      ).map(([val, lbl]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          className={`rec-pill${fmtGlobal === val ? ' activa' : ''}`}
+                          onClick={() => rec.mutar((p) => ({ ...p, formato: val }))}
+                        >
+                          {lbl}
+                        </button>
                       ))}
                     </div>
                   </div>
-                  <span>Selecciona un <b>clip</b>, una <b>pista de audio</b> o una unión <b>⋮</b> para editar sus propiedades.</span>
-                  <span>Arrastra un clip para <b>reordenarlo</b>, usa <b>Ctrl+Clic</b> para seleccionar varios o arrastra la línea en <b>Audio</b> para subir/bajar volumen.</span>
+                  <span>
+                    Selecciona un <b>clip</b>, una <b>pista de audio</b> o una unión <b>⋮</b> para editar sus
+                    propiedades.
+                  </span>
+                  <span>
+                    Arrastra un clip para <b>reordenarlo</b>, usa <b>Ctrl+Clic</b> para seleccionar varios o arrastra la
+                    línea en <b>Audio</b> para subir/bajar volumen.
+                  </span>
                   <button
                     type="button"
                     className="ghost small"
@@ -2507,7 +3454,10 @@ export function Editor(props: PropsDeVideo) {
         onIr={irA}
         onRango={rango}
         onEscena={(c) => (enEditorCapCut ? rec.seleccionar({ tipo: 'clip', id: c.id }) : elegirEscena(c))}
-        onPieza={(c) => { if (enEditorCapCut) return; elegirPieza(c as Clip & PiezaMotor) }}
+        onPieza={(c) => {
+          if (enEditorCapCut) return
+          elegirPieza(c as Clip & PiezaMotor)
+        }}
         onAudio={(a, multi) => {
           if (rec.audios.some((x) => x.id === a.id)) {
             // Ctrl+clic sobre una pieza con la selección ya en audio: la agrega o la quita, como en CapCut.
@@ -2523,15 +3473,33 @@ export function Editor(props: PropsDeVideo) {
           } else if (a.origenClip) rec.seleccionar({ tipo: 'clip', id: a.origenClip })
         }}
         editar={enEditorCapCut ? editar : undefined}
-        ondaSrc={enEditorCapCut ? (src) => `/api/recortes/onda?${new URLSearchParams({ sesion: sessionId, src }).toString()}` : undefined}
+        ondaSrc={
+          enEditorCapCut
+            ? (src) => `/api/recortes/onda?${new URLSearchParams({ sesion: sessionId, src }).toString()}`
+            : undefined
+        }
       />
     </>
   )
 }
 
-const TIPOS: Record<string, string> = { texto: 'el texto', imagen: 'la imagen', video: 'el video', '3d': 'el 3D', dibujo: 'el dibujo', forma: 'la forma' }
+const TIPOS: Record<string, string> = {
+  texto: 'el texto',
+  imagen: 'la imagen',
+  video: 'el video',
+  '3d': 'el 3D',
+  dibujo: 'el dibujo',
+  forma: 'la forma'
+}
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b)
-const NOMBRES: Record<string, string> = { texto: 'Texto', imagen: 'Imagen', video: 'Video', '3d': 'El 3D', dibujo: 'Dibujo', forma: 'Forma' }
+const NOMBRES: Record<string, string> = {
+  texto: 'Texto',
+  imagen: 'Imagen',
+  video: 'Video',
+  '3d': 'El 3D',
+  dibujo: 'Dibujo',
+  forma: 'Forma'
+}
 
 /** Un texto entre comillas, si no las trae ya. */
 const citar = (t: string) => (/^[«"“]/.test(t) ? t : `«${t}»`)
@@ -2571,7 +3539,9 @@ function useSonido(sessionId: string, pistas: Pista[], silencio: boolean) {
   return useCallback(
     (t: number) => {
       const { pistas, silencio } = datos.current
-      const p = [...pistas].sort((a, b) => Number(/voz|narr|voice/i.test(b.ruta)) - Number(/voz|narr|voice/i.test(a.ruta))).find((x) => t >= x.desde && t < x.hasta)
+      const p = [...pistas]
+        .sort((a, b) => Number(/voz|narr|voice/i.test(b.ruta)) - Number(/voz|narr|voice/i.test(a.ruta)))
+        .find((x) => t >= x.desde && t < x.hasta)
       const ahora = performance.now()
       if (!p || silencio || ahora - ultimo.current < 70) return
       ultimo.current = ahora
@@ -2599,7 +3569,9 @@ function useFoco(guion: Guion | undefined, clips: Toma[], items: Pasos['items'])
   const antes = useRef<Map<string, string> | undefined>(undefined)
   useEffect(() => {
     if (!guion) return
-    const ahora = new Map((guion.parrafos ?? []).flatMap((p) => p.beats ?? []).map((b) => [b.id, JSON.stringify([b.say, b.v])]))
+    const ahora = new Map(
+      (guion.parrafos ?? []).flatMap((p) => p.beats ?? []).map((b) => [b.id, JSON.stringify([b.say, b.v])])
+    )
     const cambio = antes.current && [...ahora].find(([id, s]) => antes.current!.get(id) !== s)?.[0]
     if (cambio) setFoco(cambio)
     antes.current = ahora
@@ -2646,7 +3618,9 @@ function Cuadro({ v, pub }: { v: Record<string, any>; pub: (ruta: string) => str
       <div className="cuadro-meme">
         <img src={pub(v.img)} alt="" loading="lazy" />
         {(v.etiquetas ?? []).map((e: any, i: number) => (
-          <span key={i} style={{ left: `${e.x * 100}%`, top: `${e.y * 100}%` }}>{e.texto}</span>
+          <span key={i} style={{ left: `${e.x * 100}%`, top: `${e.y * 100}%` }}>
+            {e.texto}
+          </span>
         ))}
       </div>
     )
@@ -2656,13 +3630,29 @@ function Cuadro({ v, pub }: { v: Record<string, any>; pub: (ruta: string) => str
         <span>{v.titulo}</span>
         <div>
           {(v.items ?? []).map((it: any, i: number) => (
-            <div key={i}>{it.img && it.w ? <Recorte v={{ img: it.img, w: it.w, h: it.h, vista: it.recorte }} pub={pub} /> : it.clip || it.video ? clip : null}</div>
+            <div key={i}>
+              {it.img && it.w ? (
+                <Recorte v={{ img: it.img, w: it.w, h: it.h, vista: it.recorte }} pub={pub} />
+              ) : it.clip || it.video ? (
+                clip
+              ) : null}
+            </div>
           ))}
         </div>
       </div>
     )
-  else if (v?.tipo === 'logo') body = <div className="cuadro-titular crema"><span>{v.final ? 'Cierre' : `El Diff\n${v.fecha ?? ''}`}</span></div>
-  else body = <div className="cuadro-titular"><span className="muted">{v?.tipo ?? '?'}</span></div>
+  else if (v?.tipo === 'logo')
+    body = (
+      <div className="cuadro-titular crema">
+        <span>{v.final ? 'Cierre' : `El Diff\n${v.fecha ?? ''}`}</span>
+      </div>
+    )
+  else
+    body = (
+      <div className="cuadro-titular">
+        <span className="muted">{v?.tipo ?? '?'}</span>
+      </div>
+    )
   return <div className="cuadro">{body}</div>
 }
 
@@ -2677,13 +3667,32 @@ function Recorte({ v, pub }: { v: Record<string, any>; pub: (ruta: string) => st
   const H: number = v.h || 1080
   const [x, y, w, h]: Rect = v.vista ?? [0, 0, W, H]
   const ratio = w / h
-  const box = ratio >= 16 / 9 ? { width: '100%', height: `${((16 / 9) / ratio) * 100}%` } : { height: '100%', width: `${(ratio / (16 / 9)) * 100}%` }
-  const at = (r: Rect) => ({ left: `${(r[0] / W) * 100}%`, top: `${(r[1] / H) * 100}%`, width: `${(r[2] / W) * 100}%`, height: `${(r[3] / H) * 100}%` })
+  const box =
+    ratio >= 16 / 9
+      ? { width: '100%', height: `${(16 / 9 / ratio) * 100}%` }
+      : { height: '100%', width: `${(ratio / (16 / 9)) * 100}%` }
+  const at = (r: Rect) => ({
+    left: `${(r[0] / W) * 100}%`,
+    top: `${(r[1] / H) * 100}%`,
+    width: `${(r[2] / W) * 100}%`,
+    height: `${(r[3] / H) * 100}%`
+  })
   return (
     <div className="recorte" style={box}>
-      <div className="recorte-imagen" style={{ left: `${(-x / w) * 100}%`, top: `${(-y / h) * 100}%`, width: `${(W / w) * 100}%`, height: `${(H / h) * 100}%` }}>
+      <div
+        className="recorte-imagen"
+        style={{
+          left: `${(-x / w) * 100}%`,
+          top: `${(-y / h) * 100}%`,
+          width: `${(W / w) * 100}%`,
+          height: `${(H / h) * 100}%`
+        }}
+      >
         <img src={pub(v.img)} alt="" loading="lazy" />
-        {(v.marcas ?? []).map((m: any, i: number) => m.r && <span key={i} className={m.tipo === 'marcador' ? 'marca' : 'caja'} style={at(m.r)} />)}
+        {(v.marcas ?? []).map(
+          (m: any, i: number) =>
+            m.r && <span key={i} className={m.tipo === 'marcador' ? 'marca' : 'caja'} style={at(m.r)} />
+        )}
       </div>
     </div>
   )
@@ -2710,7 +3719,7 @@ const ENTRADAS: { v: EntradaEdicion | ''; nombre: string }[] = [
   { v: '', nombre: 'Corte' },
   { v: 'desenfoque', nombre: 'Desenfoque' },
   { v: 'destello', nombre: 'Destello' },
-  { v: 'fundido', nombre: 'Fundido' },
+  { v: 'fundido', nombre: 'Fundido' }
 ]
 
 /**
@@ -2726,7 +3735,9 @@ function useEdicion(sessionId: string) {
   useEffect(() => {
     let vivo = true
     const cargar = () =>
-      fetch(`/api/sessions/${sessionId}/archivo?ruta=${encodeURIComponent('public/edicion.json')}`, { cache: 'no-store' })
+      fetch(`/api/sessions/${sessionId}/archivo?ruta=${encodeURIComponent('public/edicion.json')}`, {
+        cache: 'no-store'
+      })
         .then((r) => (r.ok ? r.json() : {}))
         .then((d: Edicion) => {
           if (!vivo) return
@@ -2754,7 +3765,11 @@ function useEdicion(sessionId: string) {
       setEd(nuevo)
       clearTimeout(guarda.current)
       guarda.current = setTimeout(() => {
-        fetch(`/api/sessions/${sessionId}/edicion`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(nuevo) })
+        fetch(`/api/sessions/${sessionId}/edicion`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(nuevo)
+        })
           .then((r) => {
             if (r.ok) {
               setError('')
@@ -2778,13 +3793,14 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
   const sub = ed.subtitulos ?? {}
   const tam = sub.tamano ?? estilo?.tamano ?? 74
   const karaoke = !!estilo?.colores
-  const num = (v: number | undefined) => (v ?? 0)
+  const num = (v: number | undefined) => v ?? 0
   // El color por omisión es el del tema (el texto del video); el selector lo muestra para no confundir.
   const colorOmision = getComputedStyle(document.documentElement).getPropertyValue('--text').trim()
   const pon = (cambio: SubEdicion) =>
     cambiar((e) => {
       const subtitulos = { ...e.subtitulos, ...cambio }
-      for (const k of Object.keys(subtitulos) as (keyof SubEdicion)[]) if (subtitulos[k] === undefined) delete subtitulos[k]
+      for (const k of Object.keys(subtitulos) as (keyof SubEdicion)[])
+        if (subtitulos[k] === undefined) delete subtitulos[k]
       return { ...e, subtitulos: Object.keys(subtitulos).length ? subtitulos : undefined }
     })
   // Los tres estados del karaoke: la palabra que suena, las del grupo ya dichas y las que faltan.
@@ -2792,15 +3808,27 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
     const valor = sub.colores?.[k] ?? estilo?.colores?.[k]
     return (
       <label className="rec-campo" key={k}>
-        <span className="rec-campo-fila"><span className="muted">{nombre}</span></span>
+        <span className="rec-campo-fila">
+          <span className="muted">{nombre}</span>
+        </span>
         <div className="rec-campo-fila">
-          <input type="color" value={valor ?? colorOmision} onChange={(e) => pon({ colores: { ...sub.colores, [k]: e.target.value } })} />
+          <input
+            type="color"
+            value={valor ?? colorOmision}
+            onChange={(e) => pon({ colores: { ...sub.colores, [k]: e.target.value } })}
+          />
           {sub.colores?.[k] && (
-            <button type="button" className="ghost small" onClick={() => {
-              const colores = { ...sub.colores }
-              delete colores[k]
-              pon({ colores: Object.keys(colores).length ? colores : undefined })
-            }}>Restablecer</button>
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => {
+                const colores = { ...sub.colores }
+                delete colores[k]
+                pon({ colores: Object.keys(colores).length ? colores : undefined })
+              }}
+            >
+              Restablecer
+            </button>
           )}
         </div>
       </label>
@@ -2809,8 +3837,18 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
   return (
     <div className="rec-inspector-cuerpo">
       <label className="rec-campo">
-        <span className="rec-campo-fila"><span className="muted">Tamaño</span><b>{tam}</b></span>
-        <input type="range" min={40} max={120} step={2} value={tam} onChange={(e) => pon({ tamano: +e.target.value })} />
+        <span className="rec-campo-fila">
+          <span className="muted">Tamaño</span>
+          <b>{tam}</b>
+        </span>
+        <input
+          type="range"
+          min={40}
+          max={120}
+          step={2}
+          value={tam}
+          onChange={(e) => pon({ tamano: +e.target.value })}
+        />
       </label>
       {karaoke ? (
         <>
@@ -2821,20 +3859,32 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
       ) : (
         <>
           <label className="rec-campo">
-            <span className="rec-campo-fila"><span className="muted">Color</span></span>
+            <span className="rec-campo-fila">
+              <span className="muted">Color</span>
+            </span>
             <div className="rec-campo-fila">
               <input type="color" value={sub.color ?? colorOmision} onChange={(e) => pon({ color: e.target.value })} />
               {sub.color && (
-                <button type="button" className="ghost small" onClick={() => pon({ color: undefined })}>Restablecer</button>
+                <button type="button" className="ghost small" onClick={() => pon({ color: undefined })}>
+                  Restablecer
+                </button>
               )}
             </div>
           </label>
           <label className="rec-campo">
-            <span className="rec-campo-fila"><span className="muted">Caja de la palabra</span></span>
+            <span className="rec-campo-fila">
+              <span className="muted">Caja de la palabra</span>
+            </span>
             <div className="rec-campo-fila">
-              <input type="color" value={sub.cajaColor ?? COLOR_CAJA_DEFECTO} onChange={(e) => pon({ cajaColor: e.target.value })} />
+              <input
+                type="color"
+                value={sub.cajaColor ?? COLOR_CAJA_DEFECTO}
+                onChange={(e) => pon({ cajaColor: e.target.value })}
+              />
               {sub.cajaColor && (
-                <button type="button" className="ghost small" onClick={() => pon({ cajaColor: undefined })}>Restablecer</button>
+                <button type="button" className="ghost small" onClick={() => pon({ cajaColor: undefined })}>
+                  Restablecer
+                </button>
               )}
             </div>
           </label>
@@ -2848,26 +3898,48 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
           titulo="Tipografía de los subtítulos"
           label={fuentePorId(sub.fuente)?.nombre ?? 'Del video'}
           value={sub.fuente ?? ''}
-          groups={[{
-            label: 'Tipografía',
-            options: [
-              { value: '', label: 'Del video' },
-              ...FUENTES_GLOBAL.filter((f) => f.familia).map((f) => ({
-                value: f.id,
-                label: <span style={{ fontFamily: `'${f.familia}'` }}>{f.nombre}</span>
-              })),
-            ],
-          }]}
+          groups={[
+            {
+              label: 'Tipografía',
+              options: [
+                { value: '', label: 'Del video' },
+                ...FUENTES_GLOBAL.filter((f) => f.familia).map((f) => ({
+                  value: f.id,
+                  label: <span style={{ fontFamily: `'${f.familia}'` }}>{f.nombre}</span>
+                }))
+              ]
+            }
+          ]}
           onChange={(v) => pon({ fuente: v || undefined })}
         />
       </div>
       <label className="rec-campo">
-        <span className="rec-campo-fila"><span className="muted">Posición X</span><b>{num(sub.desplazaX)}</b></span>
-        <input type="range" min={-300} max={300} step={10} value={num(sub.desplazaX)} onChange={(e) => pon({ desplazaX: +e.target.value || undefined })} />
+        <span className="rec-campo-fila">
+          <span className="muted">Posición X</span>
+          <b>{num(sub.desplazaX)}</b>
+        </span>
+        <input
+          type="range"
+          min={-300}
+          max={300}
+          step={10}
+          value={num(sub.desplazaX)}
+          onChange={(e) => pon({ desplazaX: +e.target.value || undefined })}
+        />
       </label>
       <label className="rec-campo">
-        <span className="rec-campo-fila"><span className="muted">Posición Y</span><b>{num(sub.desplazaY)}</b></span>
-        <input type="range" min={-300} max={300} step={10} value={num(sub.desplazaY)} onChange={(e) => pon({ desplazaY: +e.target.value || undefined })} />
+        <span className="rec-campo-fila">
+          <span className="muted">Posición Y</span>
+          <b>{num(sub.desplazaY)}</b>
+        </span>
+        <input
+          type="range"
+          min={-300}
+          max={300}
+          step={10}
+          value={num(sub.desplazaY)}
+          onChange={(e) => pon({ desplazaY: +e.target.value || undefined })}
+        />
       </label>
       {error && <span className="bad small">{error}</span>}
     </div>
@@ -2888,7 +3960,7 @@ function SubtitulosPropiosEditor({
   setPalabraIdx,
   seleccionar,
   irA,
-  ahora,
+  ahora
 }: {
   sessionId: string
   items: SubtituloItem[]
@@ -2913,8 +3985,8 @@ function SubtitulosPropiosEditor({
         e: w.e,
         ...(w.clave ? { clave: true } : {}),
         ...(w.caja ? { caja: true } : {}),
-        ...(w.icono != null ? { icono: w.icono } : {}),
-      })),
+        ...(w.icono != null ? { icono: w.icono } : {})
+      }))
     }))
   const frasesDe = (e: Edicion): FraseEdicion[] => (e.subtitulos?.frases?.length ? e.subtitulos.frases : derivar())
   const frases = frasesDe(ed ?? {})
@@ -2956,7 +4028,11 @@ function SubtitulosPropiosEditor({
       if (!fr) return
       const dur = Math.max(0.2, fin - ini || 0.2)
       const copia: FraseEdicion = {
-        palabras: fr.palabras.map((p) => ({ ...p, s: Math.round((p.s + dur) * 100) / 100, e: Math.round((p.e + dur) * 100) / 100 })),
+        palabras: fr.palabras.map((p) => ({
+          ...p,
+          s: Math.round((p.s + dur) * 100) / 100,
+          e: Math.round((p.e + dur) * 100) / 100
+        }))
       }
       const next = [...frasesDe(ed ?? {})]
       next.splice(i + 1, 0, copia)
@@ -2994,8 +4070,8 @@ function SubtitulosPropiosEditor({
           e: w.e,
           ...(w.clave ? { clave: true } : {}),
           ...(w.caja ? { caja: true } : {}),
-          ...(w.icono != null ? { icono: w.icono } : {}),
-        })),
+          ...(w.icono != null ? { icono: w.icono } : {})
+        }))
       }))
     )
     // Las líneas que vuelven del servidor se numeran `sub-N`: la primera queda seleccionada al refrescar.
@@ -3005,15 +4081,17 @@ function SubtitulosPropiosEditor({
     setGenerandoSubs(true)
     setErrorSubs('')
     try {
-      const r = await api<{ ok: boolean; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', { sesion: sessionId })
+      const r = await api<{ ok: boolean; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', {
+        sesion: sessionId
+      })
       if (r.subtitulos?.length) {
         ponerFrases(
           r.subtitulos.map((it) => ({
             palabras: (it.palabras ?? repartirPalabras(it.texto, it.inicio, it.fin)).map((w) => ({
               t: w.t,
               s: w.s,
-              e: w.e,
-            })),
+              e: w.e
+            }))
           }))
         )
         seleccionar({ tipo: 'sub', id: 'sub-1' })
@@ -3029,7 +4107,13 @@ function SubtitulosPropiosEditor({
     <div className="rec-inspector-cuerpo">
       <div className="rec-pills">
         <button type="button" className="rec-pill activa" disabled={generandoSubs} onClick={() => void autoSubs()}>
-          {generandoSubs ? <><span className="btn-spinner" /> Transcribiendo…</> : 'Auto-subtítulos'}
+          {generandoSubs ? (
+            <>
+              <span className="btn-spinner" /> Transcribiendo…
+            </>
+          ) : (
+            'Auto-subtítulos'
+          )}
         </button>
         <button
           type="button"
@@ -3037,7 +4121,9 @@ function SubtitulosPropiosEditor({
           onClick={() => {
             const ini = Math.round(ahora() * 100) / 100
             const fin2 = Math.round((ini + 1.8) * 100) / 100
-            const nueva: FraseEdicion = { palabras: repartirPalabras('Nuevo subtítulo', ini, fin2).map((w) => ({ t: w.t, s: w.s, e: w.e })) }
+            const nueva: FraseEdicion = {
+              palabras: repartirPalabras('Nuevo subtítulo', ini, fin2).map((w) => ({ t: w.t, s: w.s, e: w.e }))
+            }
             ponerFrases([...frases, nueva])
           }}
         >
@@ -3058,8 +4144,8 @@ function SubtitulosPropiosEditor({
                     e: w.e,
                     ...(w.clave ? { clave: true } : {}),
                     ...(w.caja ? { caja: true } : {}),
-                    ...(w.icono != null ? { icono: w.icono } : {}),
-                  })),
+                    ...(w.icono != null ? { icono: w.icono } : {})
+                  }))
                 }))
               )
             }}
@@ -3068,10 +4154,22 @@ function SubtitulosPropiosEditor({
           </button>
         )}
         <label className="rec-pill" style={{ cursor: 'pointer' }}>
-          <input type="file" accept=".srt,text/plain" hidden onChange={(e) => { void importarSrt(e.target.files?.[0]); e.target.value = '' }} />
+          <input
+            type="file"
+            accept=".srt,text/plain"
+            hidden
+            onChange={(e) => {
+              void importarSrt(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
           Importar .srt
         </label>
-        {items.length > 0 && <button type="button" className="rec-pill" onClick={descargarSrt}>Exportar .srt</button>}
+        {items.length > 0 && (
+          <button type="button" className="rec-pill" onClick={descargarSrt}>
+            Exportar .srt
+          </button>
+        )}
       </div>
       {(errorSubs || error) && <span className="bad small">{errorSubs || error}</span>}
 
@@ -3100,7 +4198,13 @@ function SubtitulosPropiosEditor({
                 onChange={(e) => {
                   const nIni = Math.max(0, Number(e.target.value) || 0)
                   const d = nIni - ini
-                  parchear(idx, { palabras: frase.palabras.map((p) => ({ ...p, s: Math.round((p.s + d) * 100) / 100, e: Math.round((p.e + d) * 100) / 100 })) })
+                  parchear(idx, {
+                    palabras: frase.palabras.map((p) => ({
+                      ...p,
+                      s: Math.round((p.s + d) * 100) / 100,
+                      e: Math.round((p.e + d) * 100) / 100
+                    }))
+                  })
                 }}
               />
             </label>
@@ -3126,7 +4230,11 @@ function SubtitulosPropiosEditor({
               <button
                 type="button"
                 className="ghost small"
-                onClick={() => parchear(idx, { palabras: repartirPalabras(textoDe(frase), ini, fin).map((w) => ({ t: w.t, s: w.s, e: w.e })) })}
+                onClick={() =>
+                  parchear(idx, {
+                    palabras: repartirPalabras(textoDe(frase), ini, fin).map((w) => ({ t: w.t, s: w.s, e: w.e }))
+                  })
+                }
               >
                 Auto-repartir
               </button>
@@ -3158,13 +4266,15 @@ function SubtitulosPropiosEditor({
                   onChange={(e) => {
                     const i = Math.min(palabraIdx, palabras.length - 1)
                     parchear(idx, {
-                      palabras: palabras.map((w, k) => (k === i ? { ...w, t: e.target.value } : w)),
+                      palabras: palabras.map((w, k) => (k === i ? { ...w, t: e.target.value } : w))
                     })
                   }}
                 />
               </label>
               <label className="rec-campo">
-                <span className="muted">Tiempo ({pAct.s.toFixed(2)}–{pAct.e.toFixed(2)}s)</span>
+                <span className="muted">
+                  Tiempo ({pAct.s.toFixed(2)}–{pAct.e.toFixed(2)}s)
+                </span>
                 <div className="rec-grid-2">
                   <input
                     type="number"
@@ -3173,7 +4283,9 @@ function SubtitulosPropiosEditor({
                     onChange={(e) => {
                       const i = Math.min(palabraIdx, palabras.length - 1)
                       const s = Math.max(0, Number(e.target.value) || 0)
-                      parchear(idx, { palabras: palabras.map((w, k) => (k === i ? { ...w, s, e: Math.max(s + 0.05, w.e) } : w)) })
+                      parchear(idx, {
+                        palabras: palabras.map((w, k) => (k === i ? { ...w, s, e: Math.max(s + 0.05, w.e) } : w))
+                      })
                     }}
                   />
                   <input
@@ -3204,8 +4316,18 @@ function SubtitulosPropiosEditor({
       ) : (
         <div className="rec-sub-lista">
           {items.map((s) => (
-            <button key={s.id} type="button" className="rec-sub-item" onClick={() => { seleccionar({ tipo: 'sub', id: s.id }); irA(s.inicio, { recorriendo: false }) }}>
-              <span className="mono muted">{reloj(s.inicio, true)} – {reloj(s.fin, true)}</span>
+            <button
+              key={s.id}
+              type="button"
+              className="rec-sub-item"
+              onClick={() => {
+                seleccionar({ tipo: 'sub', id: s.id })
+                irA(s.inicio, { recorriendo: false })
+              }}
+            >
+              <span className="mono muted">
+                {reloj(s.inicio, true)} – {reloj(s.fin, true)}
+              </span>
               <span>{s.texto}</span>
             </button>
           ))}
