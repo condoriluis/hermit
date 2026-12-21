@@ -21,6 +21,7 @@ import {
   servirEditor,
   tabla
 } from './editor-de-prueba.ts'
+import { medirProxies } from './proxies-de-prueba.ts'
 
 type Mensaje = { base?: string; id?: number; bloqueo?: Bloqueo }
 
@@ -71,7 +72,10 @@ if (process.argv[2] === '--servir') {
     const lazo: Lazo = { paso: () => preguntar('paso'), total: () => preguntar('total') }
 
     console.log(`\n${process.platform}, Node ${process.version}\n`)
-    console.log(tabla(await recorrer(base, proyecto, lazo)))
+    const { pasos } = await recorrer(base, proyecto, lazo)
+    // Después, ya sin otras peticiones: los proxies de la vista previa (`scripts/proxies-de-prueba.ts`).
+    pasos.push(...(await medirProxies(base, proyecto, lazo)).pasos)
+    console.log(tabla({ pasos, total: await lazo.total() }))
   } finally {
     hijo?.kill()
     if (process.argv.includes('--conservar')) console.log(`\nEl proyecto sigue en ${carpeta}`)
