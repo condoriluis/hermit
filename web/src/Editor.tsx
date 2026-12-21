@@ -43,6 +43,7 @@ import { ponerReferencia, useReferencia } from './Referencia'
 import { Segmento } from './Segmento'
 import { toast } from './Toast'
 import './Editor.css'
+import { urlSesion } from './archivos'
 
 /**
  * La fase Video del estudio, la misma para todos los estilos: el monitor en vivo (`Monitor.tsx`) y la línea de tiempo
@@ -69,10 +70,7 @@ const PALABRAS_POR_SEGUNDO = 2.6
 
 export function Editor(props: PropsDeVideo) {
   const { sessionId, card, avance, p } = props
-  const archivo = useCallback(
-    (ruta: string, t = 0) => `/api/sessions/${sessionId}/archivo?ruta=${encodeURIComponent(ruta)}&t=${Math.round(t)}`,
-    [sessionId]
-  )
+  const archivo = useCallback((ruta: string, t = 0) => urlSesion(sessionId, ruta, { t: Math.round(t) }), [sessionId])
   const pub = useCallback((ruta: string) => archivo(`public/${ruta}`), [archivo])
   const files = avance.editor ?? { cuadros: {} }
   const guion = useJson<Guion>(files.guion && archivo(files.guion.ruta, files.guion.t))
@@ -3736,7 +3734,7 @@ function useEdicion(sessionId: string) {
   useEffect(() => {
     let vivo = true
     const cargar = () =>
-      fetch(`/api/sessions/${sessionId}/archivo?ruta=${encodeURIComponent('public/edicion.json')}`, {
+      fetch(urlSesion(sessionId, 'public/edicion.json'), {
         cache: 'no-store'
       })
         .then((r) => (r.ok ? r.json() : {}))

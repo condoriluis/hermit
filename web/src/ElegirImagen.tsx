@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
 import { api } from './api'
 import { Icono } from './Iconos'
+import { urlPieza } from './archivos'
 
 /**
  * «De Mis imágenes»: el selector del compositor para adjuntar una imagen que ya está en la galería. Al elegirla, el
@@ -43,7 +44,7 @@ export function ElegirImagen({
     }
   }
 
-  const src = (i: ImagenHecha) => `/api/piezas/archivo?ruta=${encodeURIComponent(i.ruta)}&t=${Math.round(i.t)}`
+  const src = (i: ImagenHecha) => urlPieza(i.ruta, { t: Math.round(i.t) })
 
   return (
     <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onCerrar()}>

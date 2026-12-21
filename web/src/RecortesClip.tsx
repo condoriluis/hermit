@@ -58,6 +58,7 @@ import {
   type EstadoPistaAudio,
   type SubtituloItem
 } from '../../shared/recortes'
+import { urlPieza } from './archivos'
 
 /**
  * El recorte manual de los videos de clips (frutinovela y los estilos con `clips`), en la pestaña Video del hilo:
@@ -580,7 +581,7 @@ export function MonitorRecortes(props: {
 
     for (const a of lista) {
       let elA = extraPoolRef.current.get(a.id)
-      const url = `/api/piezas/archivo?ruta=${encodeURIComponent(rutaAbs(a.src))}`
+      const url = urlPieza(rutaAbs(a.src))
       if (!elA) {
         elA = new Audio()
         elA.preload = 'auto'
@@ -634,7 +635,7 @@ export function MonitorRecortes(props: {
     const out: SegProg[] = []
     eff.forEach((e, i) => {
       const tr = trans[i] ?? 0
-      const src = `/api/piezas/archivo?ruta=${encodeURIComponent(e.c.ruta)}&t=${e.c.mtime ?? 0}`
+      const src = urlPieza(e.c.ruta, { t: e.c.mtime ?? 0 })
       const aj = ajustes[e.c.nombre]
       e.segs.forEach(([a, b], j) => {
         const ultimo = j === e.segs.length - 1

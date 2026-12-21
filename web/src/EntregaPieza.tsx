@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import type { Archivo, Card, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import './Final.css'
+import { urlSesion } from './archivos'
 
 /**
  * La entrega de una pieza que no es video (una presentación, una imagen): lo que se hace con ella terminada, arriba de
@@ -136,7 +137,7 @@ export function EntregaPieza({
   const trabaja = session.running || !!session.background?.length || !!session.pendiente
   useEffect(() => {
     if (card.produce !== 'articulo') return
-    api<{ url?: string }>(`/api/sessions/${session.id}/archivo?ruta=${encodeURIComponent('publicado.json')}`)
+    api<{ url?: string }>(urlSesion(session.id, 'publicado.json'))
       .then((p) => setPublicado(p.url))
       .catch(() => {})
   }, [card.produce, session.id])
@@ -157,8 +158,7 @@ export function EntregaPieza({
   }
   const mandar = (c: (typeof cfg.cambios)[number]) =>
     pedir(c.texto, () => api(`/api/sessions/${session.id}/send`, { text: `${c.pide} ${cfg.cierre}` }))
-  const src = (a: Archivo) =>
-    `/api/sessions/${session.id}/archivo?ruta=${encodeURIComponent(a.ruta)}&t=${Math.round(a.t)}`
+  const src = (a: Archivo) => urlSesion(session.id, a.ruta, { t: Math.round(a.t) })
   const descargar = (a: Archivo) => `${src(a)}&descarga=${encodeURIComponent(a.ruta.split('/').pop() ?? a.ruta)}`
   const abrir = (ruta: string, esArchivo = false) =>
     api('/api/open', { path: ruta, abrir: esArchivo }).catch((e) => setError(e.message))

@@ -11,6 +11,7 @@ import { buildTimeline } from './items'
 import { GenerarVoz } from './Voz' // voz de AI Studio
 import { Icono } from './Iconos'
 import './Etapas.css'
+import { subirRuta, urlSesion } from './archivos'
 
 /** Cuánto tardó una etapa: «3 min», «1 h 20 min». */
 const duracion = (s: number) =>
@@ -277,14 +278,8 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
     setBusy(true)
     setError('')
     try {
-      const res = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}${voz ? '&wav' : ''}`, {
-        method: 'POST',
-        body: file
-      })
       // Sin ruta no se manda nada: el agente recibiría "undefined" como archivo.
-      const { path, error } = await res.json().catch(() => ({}))
-      if (!res.ok || typeof path !== 'string')
-        throw new Error(`No se pudo subir «${file.name}»: ${error ?? `el servidor respondió ${res.status}`}`)
+      const path = await subirRuta(file, file.name, { wav: voz })
       await api(`/api/sessions/${sessionId}/send`, {
         text: `Aquí está lo de «${etapa.nombre}»: "${path}"`,
         steer: true
@@ -396,8 +391,7 @@ function Muestra({
   writing?: { text: string; json: boolean }
   copiar?: boolean
 }) {
-  const src = (a: { ruta: string; t: number }) =>
-    `/api/sessions/${sessionId}/archivo?ruta=${encodeURIComponent(a.ruta)}&t=${Math.round(a.t)}`
+  const src = (a: { ruta: string; t: number }) => urlSesion(sessionId, a.ruta, { t: Math.round(a.t) })
   const images = archivos.filter((a) => kind(a.ruta) === 'imagen')
   const videos = archivos.filter((a) => kind(a.ruta) === 'video')
   const audios = archivos.filter((a) => kind(a.ruta) === 'audio')

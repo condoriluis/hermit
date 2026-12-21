@@ -8,6 +8,7 @@ import { Logo } from './Logos'
 import { ACENTOS_CLIP } from '../../shared/clips'
 import { mmss } from '../../shared/formato'
 import { abrirNavegador, hayNavegador, PanelNavegador, useNavegadorAbierto, verEnNavegador } from './Navegador'
+import { urlPieza } from './archivos'
 
 /**
  * La sección «En vivo» de Clips: pegas la URL de una emisión y Hermit la graba en un buffer circular de ~10
@@ -338,8 +339,7 @@ function VistaClip({
 }
 
 /** El nombre del archivo de un clip listo, para su `<video>` (por `/api/piezas/archivo`, el mismo de las piezas). */
-const srcDe = (clip: VivoClip) =>
-  clip.archivo ? `/api/piezas/archivo?ruta=${encodeURIComponent(clip.archivo)}&t=${clip.t}` : undefined
+const srcDe = (clip: VivoClip) => (clip.archivo ? urlPieza(clip.archivo, { t: clip.t }) : undefined)
 
 export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
   const [vivo, setVivo] = useState<VivoCompleto | null>(null)

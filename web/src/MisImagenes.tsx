@@ -8,6 +8,7 @@ import { Icono } from './Iconos'
 import { PasarVideo } from './PasarVideo'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { toast } from './Toast'
+import { urlPieza } from './archivos'
 
 /**
  * «Mis imágenes»: las imágenes terminadas de las skills que generan imágenes, del más nuevo al más viejo. Cada tarjeta es
@@ -241,7 +242,7 @@ export function MisImagenes({
                     const i = imagenes.find((x) => x.ruta === ruta)
                     return i
                       ? {
-                          src: `/api/piezas/archivo?ruta=${encodeURIComponent(ruta)}&t=${Math.round(i.t)}`,
+                          src: urlPieza(ruta, { t: Math.round(i.t) }),
                           nombre: base(ruta)
                         }
                       : undefined
@@ -259,7 +260,7 @@ export function MisImagenes({
               muestra={
                 una
                   ? {
-                      src: `/api/piezas/archivo?ruta=${encodeURIComponent(una.ruta)}&t=${Math.round(una.t)}`,
+                      src: urlPieza(una.ruta, { t: Math.round(una.t) }),
                       nombre: base(una.ruta)
                     }
                   : undefined
@@ -320,7 +321,7 @@ function ImagenDe({
   const [tam, setTam] = useState<{ w: number; h: number } | undefined>(
     imagen.ancho && imagen.alto ? { w: imagen.ancho, h: imagen.alto } : undefined
   )
-  const src = `/api/piezas/archivo?ruta=${encodeURIComponent(imagen.ruta)}&t=${Math.round(imagen.t)}`
+  const src = urlPieza(imagen.ruta, { t: Math.round(imagen.t) })
   return (
     <div className="pieza-card">
       {!imagen.video && (
@@ -419,7 +420,7 @@ function FotoDialogo({
     hour: '2-digit',
     minute: '2-digit'
   })
-  const src = `/api/piezas/archivo?ruta=${encodeURIComponent(imagen.ruta)}&t=${Math.round(imagen.t)}`
+  const src = urlPieza(imagen.ruta, { t: Math.round(imagen.t) })
 
   useEffect(() => {
     if (!copiado) return

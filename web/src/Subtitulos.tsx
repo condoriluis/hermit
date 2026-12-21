@@ -7,6 +7,7 @@ import { api } from './api'
 import { Picker } from './Composer'
 import { Icono } from './Iconos'
 import './Subtitulos.css'
+import { urlSesion } from './archivos'
 
 /**
  * Los subtítulos de un video terminado, en la Entrega (dentro de `Final.tsx`): gratis, sin agente
@@ -106,8 +107,7 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
   }
 
   const base = final.nombre.replace(/\.mp4$/i, '')
-  const archivo = (ruta: string, descarga: string) =>
-    `/api/sessions/${sessionId}/archivo?ruta=${encodeURIComponent(ruta)}&t=${estado.t}&descarga=${encodeURIComponent(descarga)}`
+  const archivo = (ruta: string, descarga: string) => urlSesion(sessionId, ruta, { t: estado.t, descarga })
 
   return (
     <div className="subt">

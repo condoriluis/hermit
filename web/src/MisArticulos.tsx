@@ -5,6 +5,7 @@ import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { fechaCorta } from '../../shared/formato'
+import { urlPieza } from './archivos'
 
 /**
  * «Mis artículos»: los artículos terminados de las skills que escriben artículos, del más nuevo al más viejo. Cada tarjeta
@@ -47,9 +48,7 @@ export function MisArticulos({ cards, sessions }: { cards: Card[]; sessions: Ses
  */
 function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: string): void }) {
   const [borrar, setBorrar] = useState(false)
-  const portada = articulo.portada
-    ? `/api/piezas/archivo?ruta=${encodeURIComponent(articulo.portada)}&t=${Math.round(articulo.t)}`
-    : undefined
+  const portada = articulo.portada ? urlPieza(articulo.portada, { t: Math.round(articulo.t) }) : undefined
   const abrir = () => {
     if (articulo.sessionId) location.hash = `/s/${articulo.sessionId}/${encodeURIComponent(articulo.archivo)}`
     else if (portada) onVer(portada)

@@ -5,6 +5,7 @@ import { api } from './api'
 import { SubtitulosEntrega } from './Subtitulos'
 import { YoutubeBoton } from './Youtube'
 import './Final.css'
+import { urlSesion } from './archivos'
 
 /**
  * Lo que se hace con un video terminado, arriba de la fase Entrega del estudio: bajarlo, verlo en su carpeta y pedirle
@@ -72,8 +73,7 @@ export function Final({
         text: `${c.pide}${narrado ? ' La voz no se toca.' : ''} Cuando acabes, vuelve a renderizar el video final.`
       })
     )
-  const src = (f: VideoFinal) =>
-    `/api/sessions/${session.id}/archivo?ruta=${encodeURIComponent(f.ruta)}&t=${Math.round(f.t)}&descarga=${encodeURIComponent(f.nombre)}`
+  const src = (f: VideoFinal) => urlSesion(session.id, f.ruta, { t: Math.round(f.t), descarga: f.nombre })
   const abrir = (ruta: string) => api('/api/open', { path: ruta }).catch((e) => setError(e.message))
   if (!finales.length) return null
 
