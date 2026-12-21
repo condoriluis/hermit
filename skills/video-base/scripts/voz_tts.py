@@ -11,8 +11,13 @@ Archivos del proyecto (los escribe el agente según el elenco de ESE proyecto �
 `preparar()` devuelve, por escena con archivo, su mp4 con el audio TTS y los segmentos sintéticos (mismo formato que
 `transcribir`) para subtítulos y transcripcion.txt. Las escenas sin `voces/esc-NN.json` no se tocan: siguen con el
 audio de Veo.
+
+Cada WAV queda en `revision/voz/` con la huella de lo que suena (la voz y el texto, `_wav_para`) en el nombre: una línea
+que no cambió no se vuelve a pedir, aunque cambie de lugar, y una a la que le cambiaron el texto o la voz se pide de
+nuevo. Los WAV de antes, nombrados por su posición (`esc-NN-<i>.wav`), ya no se leen.
 """
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -37,6 +42,13 @@ def _pedir(ruta: str, datos: dict | None = None) -> dict:
             sys.exit(f"Voz TTS: {json.load(e).get('error', e)}")
         except Exception:
             sys.exit(f"Voz TTS: {e}")
+
+
+def _wav_para(carpeta: Path, stem: str, voz: str, texto: str) -> Path:
+    """Dónde va el WAV de una línea. Su sonido lo deciden solo la voz (como la nombra su motor) y el texto: es todo
+    lo que se le pide a `/api/voz/generar`, y el modelo de cada motor lo fija Hermit. Van en el nombre como huella."""
+    huella = hashlib.sha1(json.dumps([voz, texto], ensure_ascii=False).encode()).hexdigest()[:12]
+    return carpeta / f"{stem}-{huella}.wav"
 
 
 def _wav_de(texto: str, voz: str, destino: Path) -> None:
@@ -90,12 +102,12 @@ def preparar(proyecto: Path, clips: list[Path], revision: Path) -> dict:
         carpeta_wav.mkdir(exist_ok=True)
         total = _duracion(clip)
         wavs, t, segmentos = [], INICIO, []
-        for i, linea in enumerate(lineas):
+        for linea in lineas:
             quien, texto = linea["quien"], linea["texto"].strip()
             voz = mapa.get(quien)
             if not voz:
                 sys.exit(f"{clip.stem}: «{quien}» no tiene voz en voces/personajes.json (hay: {', '.join(mapa)}).")
-            wav = carpeta_wav / f"{clip.stem}-{i}.wav"
+            wav = _wav_para(carpeta_wav, clip.stem, voz, texto)
             _wav_de(texto, voz, wav)
             hechas += 1
             if total_lineas:
