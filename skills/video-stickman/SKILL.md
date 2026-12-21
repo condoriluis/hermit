@@ -1,0 +1,216 @@
+---
+name: video-stickman
+description: Hace shorts verticales (1080×1920, ~35–45 s) de historias reales con un stickman de dibujo metido en un mundo 3D pintado — la cámara se coloca sola por planos, subtítulos palabra a palabra, la voz del usuario o generada, música y efectos CC0 propios (sin Content ID). Personajes dibujados a mano sobre mundo 3D, salas pintadas, y un revisor automático que caza lo que atraviesa antes de renderizar. Úsala cuando pidan un short de stickman, de monigotes, una historia animada, «otro tema» de este estilo o arreglar un short que «atraviesa cosas» o tiene «planos malos».
+---
+
+# Video stickman (dibujado en mundo 3D)
+
+Es el kit `estudio-stickman`: un proyecto Remotion + Three.js donde **los personajes son dibujos a mano**
+(cabeza, cara y ropa pintadas en `src/dibujoPersonaje.ts`, pegadas en el mundo 3D como recortes que miran
+a cámara) sobre un mundo 3D pintado que parece hecho a mano (`src/dibujo.ts`: pincelada, línea de tinta,
+fondo desenfocado, grano). La cámara **nunca se escribe a mano**: se coloca sola según los planos que
+declara `PLANOS` en `src/mundo.tsx`.
+
+**La plantilla es el punto de partida limpio**: la estructura completa del estilo (utilería de
+mundo, personajes, cámara por planos, subtítulos, revisor) con un ejemplo mínimo que ya renderiza.
+El short terminado que la demuestra («El logo de un pintor», Chupa Chups/Dalí, pasó el revisor)
+está en `ejemplo/` dentro de esta skill: se lee como referencia, no se copia.
+
+**La escena NO se escribe en código: se declara en `src/ficha.ts`.** El agente llena la ficha
+(lugar del catálogo, actores con sus claves de tiempo, puntos de cámara, planos, destellos) y el
+motor (`src/motor.tsx`) arma la escena con las piezas ya depuradas de `src/catalogo/`. Las medidas
+de muebles, las luces y las poses vienen del catálogo: no se calculan por video. Un lugar o una
+acción que no existe se crea UNA vez como pieza nueva del catálogo (medidas verificadas por el
+revisor) y queda para todos los videos siguientes.
+
+`<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Los scripts de Python van con el
+`python` del sistema (`-B -X utf8`); dentro del proyecto, `npm`.
+
+## Las normas que no se rompen
+
+1. **Nunca escribas coordenadas de cámara.** Solo el plano en `PLANOS`: sala, sujeto, tipo, ángulo,
+   altura, movimiento y segundo.
+2. **`npm run revisar` tiene que decir «✅ Todo bien» antes de renderizar.** Si avisa de algo se arregla
+   y se vuelve a revisar; no se renderiza con avisos. Después se abre `revision/hoja.html` y se mira
+   foto a foto: el revisor no ve si un plano es feo o aburrido.
+3. **Sonido sin Content ID.** `npm run sonidos` deja la música (la genera el kit, es nuestra) y los
+   efectos del banco CC0 de `tools/banco`. No descargues canciones ni efectos y no fabriques efectos
+   con código: los sintetizados suenan estridentes.
+4. **Los personajes son solo los dibujados** (`ASPECTO` en `src/personaje.tsx`). No esferas, cápsulas
+   ni piezas 3D en ellos; todo se elige en su línea de `ASPECTO`. No cambies `ADELANTE_ROPA` ni
+   `ADELANTE_CABEZA`.
+5. **Reparto mínimo**: solo los personajes que la historia nombra. Nadie se dibuja «de fondo» para
+   llenar la escena — una habitación con seis durmientes cuando el guion habla de uno es un error,
+   no un ambiente. Si la sala se ve vacía, se enriquece con objetos (muebles, luz, detalles), nunca
+   con personajes extra.
+
+## Lo que el usuario pidió y no se negocia
+
+- **Historia real con giro**: de las 30 comprobadas del kit o una nueva verificada. La primera frase
+  dice a alguien haciendo algo en menos de 15 palabras; máximo 3 cifras en todo el short; último
+  plano que repite el primero (bucle); cierre que se pueda citar.
+- **Ritmo de short**: ~2,6–3 palabras por segundo → ~90–115 palabras para 32–44 s. `TT.FIN` en
+  `src/mundo.tsx` = fin de la voz + 0,7 s; `DUR` sale solo.
+- **Un plano por frase o sustantivo**: cuando la voz dice «margarita», hay plano de la margarita.
+- **Formato: solo vertical** 1080×1920 (TikTok, Reels, Shorts). Si el mensaje trae `Formato: horizontal`,
+  dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la lectura de los planos
+  están hechos para vertical; en horizontal no se hace.
+- **La voz**: la que elija el usuario (`Voz:` del mensaje, ver `VOZ.md` de video-base). Ninguna otra.
+
+## Pasos
+
+1. **Proyecto**: `python -B <skill>/scripts/nuevo.py <carpeta>` (`<carpeta>` = la ruta completa de la
+   línea `Carpeta:`; sin ella, `stickman-<tema>` en el directorio actual). Deja `public/voz.wav` muda.
+2. **Guion** (`guion.md`): la historia. Título con `# `. Datos verdaderos y verificables.
+3. **Voz** (`VOZ.md`): si el mensaje trae `Voz: genérala tú…`, `generar_voz` del MCP `voz` con salida
+   `<carpeta>/fuentes/voz/narracion.wav`; si es la del usuario, el audio llega a
+   `<carpeta>/fuentes/voz/original.wav`.
+4. **Tiempos de la voz** (dentro del proyecto):
+   ```
+   python -B -X utf8 scripts/alinear.py fuentes/voz/<el audio>.wav
+   python -B -X utf8 scripts/acelerar.py public/voz.wav fuentes/voz/voz-lenta.json
+   python -B -X utf8 <skill>/scripts/escribir_palabras.py
+   ```
+   `acelerar.py` solo si la voz queda lenta o con pausas largas (los subtítulos y `TT` se miden sobre
+   la voz final; si no la corres, `escribir_palabras.py` igual funciona con `src/datos/voz.json` de
+   `alinear.py`). `terminos.txt` (uno por renglón) ayuda al transcriptor con nombres propios.
+5. **La ficha** (`src/ficha.ts`): la escena entera declarada, sin código 3D.
+   - `lugar`: un lugar del catálogo (`src/catalogo/`, registrado en `LUGARES` del motor). Si la
+     historia pide un lugar que no existe, se crea `src/catalogo/<lugar>.tsx` UNA vez (suelo,
+     paredes, muebles con `Caja`/`Pared`, ambiente en `LUGARES`, hueco en `SALAS` de `base.ts`),
+     se verifica con `npm run revisar` y queda para siempre.
+   - **Varios lugares**: `lugar` es el principal y `otros` los demás (`["casaVigilante","costa"]`).
+     Cada lugar ocupa su sala de `SALAS` y la cámara barre de una a otra entre planos de salas
+     distintas (el revisor no marca las paredes que cruza en el barrido). `actores`, `puntos` y
+     `destellos` pueden declarar `lugar` (sin él, el principal); los planos eligen sala con su
+     `sala` de siempre. La luz y el fondo siguen al lugar de la sala más cercana a la cámara.
+   - `momentos`: `{ nombre: claveDeTT | segundos }` — instantes que el decorado anima solo (lo que
+     desaparece, se llena, cambia). Los nombres los define cada pieza del catálogo (p. ej. el
+     almacén: `saqueo`, `cristal`, `diosaSale`).
+   - `actores`: `{ id, tipo, animal?, semilla?, lugar?, claves }`. Cada clave es un estado que se cumple
+     EN `t`: `pose` (nombre del catálogo: humano `parado·camina·acostado·acostadoLado·
+     acostadoFetal·sentado·agachado·deRodillas·firma·senala·manosArriba`; animal
+     `parado·camina·acostado·sentado·echa`),
+     `pos` (locales de sala, suelo y=0), `giro`, `cara`, `escala`, `cabeza`, y `mezcla` (segundos
+     de fundido ANTES de `t`; 0 = corte). Lo que no se declara se hereda de la clave anterior.
+     `camina` usa el ciclo de marcha solo; para acciones más finas se compone la pose a mano en
+     el catálogo de movimientos del motor (`POSES_H`/`POSES_A` en `motor.tsx`: una pose nueva se
+     añade ahí UNA vez y queda para todos los videos).
+   - `puntos`: los sujetos de cámara que no son actores (`{ p, tam?, mira?, lugar? }`).
+   - `destellos`: `{ c, en, antes?, dur?, radio?, lugar? }` — `en` es una clave de `TT`.
+   - `estilo.subtitulos`: `{ activa, resto, inactiva }` en hex — los colores de los subtítulos
+     palabra a palabra (la palabra hablada, las demás activas y las que faltan). Sin declararlo
+     quedan los de siempre (verde lima / blanco / blanco 55 %); si el usuario pide otro color,
+     se declara aquí, no se toca `Video.tsx`.
+   - `TT` en `src/mundo.tsx`: un tiempo por momento clave de la voz (sale de `palabras.ts`).
+   - Referencia completa de una ficha terminada: `src/ficha.ts` del proyecto
+     «short-stickman-historia-real» (tres lugares, decorado animado con `momentos`); para una sola
+     sala, «porque-gato-no-duerme-contigo».
+6. **Personajes**: `<Stickman id="…" tipo="…" pose={vivo(pose, t)}>`; el `tipo` es una línea de
+   `ASPECTO` (soldado, ingeniero, mujer, vdlt, maestra, alumno, artesano, gordo, flaco, abuela,
+   abuelo, nino… o una nueva). `vivo()` da respiración y parpadeo. Manos con `manoD`/`manoI` a un
+   punto: lo que toca, a su alcance — **el brazo mide 0,68 m desde el hombro**; de rodillas el objeto
+   va a ~0,25 m delante con `inclina` 0,5–0,7 y las dos manos encima; apoyado en una mesa, el punto
+   va encima del tablero (+0,06). `npm run ficha` pinta las 5 vistas de cada personaje en
+   `out/ficha/`: míralas.
+   **Animales** (`perro`, `gato`, `conejo` en `ASPECTO`): se usan con `<Animal tipo pose>` y
+   `PoseAnimal` + `vivoAnimal(pose, t)` — cuerpo de cuatro patas de perfil (4 patas `pataDelI/D` +
+   `pataTrasI/D` con `{a, k}`, cola con `cola`), no con `<Stickman>`. Para que camine:
+   `pose={{ ...base, ...andarAnimal(t / 0.9) }}`; `cabezaAnimalDe(tipo, pose)` da el punto de la
+   cabeza a la cámara (`sujetos`).
+   **Poses** (`src/personaje.tsx`, helpers listos): humanos `acostado()` (espaldas), `acostadoLado()`
+   (+`rodar: ±π/2` para el otro costado), `acostadoFetal()`, `sentado()`, `agachado()`; animales
+   `sentadoAnimal()`, `acostadoAnimal()`, `echaAnimal()` (panza arriba). Grados de libertad: `tumba`
+   (pitch del cuerpo entero sobre la cadera: acostarse, nadar, plancha), `rodar` (giro sobre el eje
+   largo: de lado en humanos, panza arriba en animales), `inclina` (solo torso/pecho), `altura`
+   (cadera o cuerpo forzado a una altura) y `cara: "dormido"`. Tumbado, la cabeza gira con el cuerpo:
+   de lado muestra cara o nuca según el costado; en espaldas mira arriba. Recetas: patear = `tumba`
+   ~-0,5 + `pierna` alta; nadar = `tumba` + `pos` sobre el agua + brazos alternos; de rodillas =
+   `deRodillas()`; colgado/trepando se compone con `manoI/D` a puntos del muro. Ojo: con la cámara
+   justo de lado (90°), la cabeza-cartón y el cuerpo-cartón se solapan y la cabeza «corta» el cuerpo:
+   usa ángulos de tres cuartos como en los planos normales.
+   **Sobre superficies elevadas** (cama, mesa, sofá, camita): los helpers de pose traen su `altura`
+   calculada para el suelo (y≈0), así que `pos.y` debe ser la **altura de la superficie + la
+   corrección del helper** — si pones `pos.y` como si fuera el suelo, el personaje queda enterrado
+   dentro del mueble (se ven patas por debajo, «mueble transparente»). Y nunca dejes dos caras en el
+   mismo plano (base de frazada = tapizado del colchón, base de cojín = suelo): es z-fighting y se ve
+   como parpadeo; entierra la pieza 1 cm o sepárala. Y nunca una dimensión negativa en `boxGeometry`
+   (p. ej. `z0 - z1` cuando `z0 < z1`): invierte las caras y la pieza parpadea igual — `Caja` ya pasa
+   todo por `Math.abs`, pero calcula las medidas bien.
+7. **Planos** (`planos` en `src/ficha.ts`), uno por frase o sustantivo:
+   ```ts
+   { t: 4.7, sala: "hangar", sujeto: "personaje", tipo: "primer", angulo: "dcha", mov: "acercar" },
+   ```
+   `sujeto` es el `id` de un actor de la ficha o una clave de `puntos`. `sala` es la sala del
+   catálogo donde transcurre (el `sala` de su registro en `LUGARES`).
+   `tipo`: general · entero · medio · primer · detalle · dron. `angulo`: frente · izq · dcha ·
+   perfilIzq · perfilDcha · espalda. `altura`: normal · bajo · alto. `mov`: acercar · alejar ·
+   rodearIzq · rodearDcha · subir · bajar · quieto · corte. La cara queda en el tercio de arriba, lejos
+   de los subtítulos. Entre salas la cámara hace barrido; dentro, se desliza.
+8. **Sonidos**: `npm run sonidos` (la música dura lo que la voz, lo lee sola de `voz.json`). En
+   `src/Video.tsx`, la lista `SONIDOS` pone cada efecto en su segundo: `whoosh` en barridos (como mucho
+   uno cada 3 s), `pop` cuando aparece algo, `golpe` cuando cae, `logro` en el momento clave, `sub` en
+   el giro. Efectos a ~0,3 de volumen; la música a 0,16.
+9. **Revisión**: `npm run comprobar` (types) y `npm run revisar` hasta el ✅. Arreglos ya vistos:
+   - «la mano de X no llega» → acerca el objeto al personaje (o el `pos`), o `inclina` más; lo que se
+     frota o escribe, la mano tiene que tocarlo.
+   - «se mete en «mueble»» → separa su `pos` del mueble o sube la mano encima del tablero.
+   - «la cámara está dentro de…» / «detrás de una pared» → otro `angulo`.
+   - «a X le tapa la cara» / «a «objeto» lo tapa…» → otro `angulo` o mueve lo que estorba.
+   - «se sale del cuadro» / «demasiado pequeño» → otro `tipo` (más abierto o más cerrado).
+   - «la imagen se quema» → `intensity` de la luz direccional/hemisférica a 2 como mucho y a >0,5 m;
+     `pointLight` usa unidades físicas: lámpara de techo 8–16, de mesa/lamparita 5–12 (nunca >20);
+     las bombillas `MeshBasicMaterial` con `multiplyScalar` >2 alimentan el bloom — mantenlas ≤1,8.
+   - «la imagen sale casi negra» → falta luz en la sala o la cámara mira a una pared oscura.
+   - Banda en los cambios de sala → deja ≥0,8 s entre planos de salas distintas.
+   Luego abre `revision/hoja.html` y míralo foto a foto.
+10. **Declaración para el Editor**: `python -B -X utf8 <skill>/scripts/declarar.py` — arma `src/edicion.json` (los
+    planos como escenas, la voz, la música y cada efecto) para que el Editor muestre el short por partes y se pueda
+    retocar; el MP4 de `out/` sigue siendo la entrega. Va con la ficha y los sonidos cerrados, antes del render.
+11. **Render**: `npm run render` → `out/video.mp4` (ya sale a −16 LUFS). Solo con ✅.
+    El «Renderizar» del Editor corre `scripts/final.py`: el mismo render con la edición a mano
+    (`public/edicion.json`, V8) ya dentro. Después `npm run parpadeo`: compara fotogramas consecutivos del MP4 y avisa de saltos
+    repetidos (z-fighting, flashes). Los picos aislados son cortes de plano; varios seguidos en
+    el mismo segundo hay que mirarlos en `revision/hoja.html` o extrayendo fotogramas.
+12. **Portada**: la de todo vertical (`PORTADA.md` de video-base): `portada.png`, 2–5 palabras de la
+    promesa, protagonista grande; sin cuenta de ChatGPT, `portada_sin_ia.mjs`.
+
+## Dirección (cómo se ve bien)
+
+- El gancho abre con alguien haciendo algo raro; el dato que no se cree se ve, no solo se cuenta.
+- Cambia de sala cuando cambia de mundo: la sala nueva es el golpe de la historia.
+- La cara actúa: `normal`, `sorpresa`, `guino`, `concentrado`, `feliz`, `parpadeo` — cámbiala en los
+  giros de la frase.
+- Luces: la sala ya viene iluminada; solo enciende `pointLight` para objetos que dan luz, con
+  `intensity` 5–12 y lejos de lo que iluminan. Nada de GTAO ni oclusión ambiental.
+- Textos de carteles dentro del mundo (paredes, placas, calendarios), `tam` ≥ 110 para que la
+  pincelada no se coma las letras.
+
+## Errores ya vistos
+
+- `No conozco el sujeto «X» en la sala «Y»` → falta ese `id` en `actores` o en `puntos` de la ficha.
+- `El actor «X» no tiene claves` / pose que no se mueve → revisa `claves` en `ficha.ts`.
+- `Lugar «X» sin registrar en LUGARES` → el lugar no está en el catálogo: créalo en
+  `src/catalogo/` y regístralo en `motor.tsx`.
+- Objeto que cae no sale en su plano detalle → su sujeto en `sujetos()` tiene que dar la misma
+  posición que pinta `estadoX(t)` (usa la misma cuenta).
+- Pantalla negra o WebGL → `npm run render` ya lleva `--gl=angle`; si persiste, mira `Entorno`/luces.
+- Imagen lavada o «pintada» en letras de cartel → sube `tam` o baja `pincel` en `ESTILO` de
+  `src/dibujo.ts`.
+- Brazo que parece atravesar el cuerpo → casi siempre es «la mano no llega»: arregla el objetivo,
+  no las piezas del personaje.
+- Personaje raro de espaldas o de perfil → `npm run ficha` y mira `out/ficha/`.
+
+## Personaje propio
+
+Una línea en `ASPECTO` de `src/personaje.tsx` (copia una y cámbiala): `ropa`/`prenda`
+(camiseta·bata·vestido·jersey·chaqueta), `pelo` {color, forma: corto·mono·melena·flequillo}, `gorro`
+{color, forma: gorra·militar·boina}, `gafas`, `barba`, `corbata`, `cuello`, `delantal`, `piel`.
+Complexión y animales (ya vienen: `gordo`, `flaco`, `abuela`, `abuelo`, `nino`, `perro`, `gato`,
+`conejo`): `complexion: "gordo"` (torso ancho con panza) o `"flaco"` (torso fino: hombros, caderas
+y el cuerpo que mide el revisor se ajustan solos); `animal: { especie: "perro" | "gato" | "conejo",
+pelaje?, claro? }` hace un quadrúpedo completo (cuerpo de perfil, 4 patas, cola y la cabeza de
+animal con orejas, hocico, nariz y bigotes — los ojos son los de siempre, parpadean y siguen la
+mirada). Se anima con `<Animal>` + `PoseAnimal`, no con `<Stickman>` (ver punto 6).
+Después `npm run ficha` y mira las 5 fotos: cada personaje sale con su forma de cabeza y su cara.
+Nunca copies el personaje de otro canal.

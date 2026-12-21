@@ -1,0 +1,974 @@
+[
+  {
+    "id": "video-explicativo",
+    "title": "Video explicativo",
+    "description": "Un video que explica cualquier tema en el tiempo que necesite: un solo mundo 3D que la cámara recorre sin cortes, el texto palabra por palabra y tu personaje (el perro salchicha, uno tuyo o ninguno). Tú grabas la voz y el cierre lleva a donde quieras.",
+    "skill": "video-explicativo",
+    "produce": "video",
+    "musica": true,
+    "icon": "pizarra",
+    "modelos": {
+      "principal": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "medido": "5 nov 2026, tamal, agua y estafas con el director: medium 2.9–4.3 min y $0.27–0.38; high 2.9–7.0 min y $0.39–1.08, con guiones igual de buenos. Sin esto iba en Opus high."
+      }
+    },
+    "etapas": [
+      {
+        "nombre": "Investigación",
+        "listo": "fuentes/investigacion.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "copiar": true,
+        "fase": "guion"
+      },
+      {
+        "nombre": "Tu voz",
+        "listo": "fuentes/voz/original.wav",
+        "espera": "Graba el guion (con el celular basta) y súbelo aquí o mándalo por el chat.",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Voz lista",
+        "listo": "fuentes/voz/rapida.wav",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/!(render*|borrador*|_*).mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-explicativo.webp",
+    "musicaPistas": true
+  },
+  {
+    "id": "video-stickman",
+    "title": "Stickman dibujado",
+    "description": "Un short vertical de historia real con monigotes dibujados a mano dentro de un mundo 3D pintado: la cámara se coloca sola por planos, subtítulos palabra a palabra, la voz del usuario o generada, música y efectos propios. Para TikTok, Reels y Shorts.",
+    "skill": "video-stickman",
+    "produce": "video",
+    "musica": true,
+    "icon": "monigote",
+    "etapas": [
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "copiar": true,
+        "fase": "guion"
+      },
+      {
+        "nombre": "Tu voz",
+        "listo": "fuentes/voz/original.wav",
+        "espera": "Graba el guion (con el celular basta) y súbelo aquí o mándalo por el chat.",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Voz lista",
+        "listo": "fuentes/voz/rapida.wav",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.html",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/!(render*|borrador*|_*).mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-stickman.webp"
+  },
+  {
+    "id": "video-el-diff",
+    "title": "El Diff",
+    "description": "Tu noticiero para TikTok o YouTube, con tu nombre, tu sello y tu despedida: le das un enlace o un tema, te escribe el guion, grabas tu voz y arma el episodio, o un short.",
+    "skill": "video-el-diff",
+    "produce": "video",
+    "icon": "noticiero",
+    "etapas": [
+      {
+        "nombre": "Fuentes",
+        "listo": "{fuentes/tema/transcripcion.txt,fuentes/textos/indice.json}",
+        "muestra": "fuentes/tema/video.mp4",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Datos",
+        "listo": "fuentes/fichas/citas.json",
+        "muestra": "{fuentes/fichas/citas.md,fuentes/fichas/citas.json}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "copiar": true,
+        "fase": "guion"
+      },
+      {
+        "nombre": "Tu voz",
+        "listo": "public/voz/narracion.wav",
+        "espera": "Graba el guion (con el celular basta) y súbelo aquí o mándalo por el chat.",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Material",
+        "listo": "material.md",
+        "muestra": "{material.md,fuentes/material/**/*.{png,jpg,jpeg,webp}}",
+        "fase": "video"
+      },
+      {
+        "nombre": "Escenas",
+        "listo": "guion.json",
+        "muestra": "{guion.md,guion.json}",
+        "fase": "video"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/el-diff-final.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "fase": "entrega"
+      }
+    ],
+    "editor": {
+      "guion": "guion.json",
+      "linea": "src/timeline.json",
+      "video": "out/el-diff-final.mp4",
+      "cuadros": "revision/{id}_95.jpg",
+      "vivo": "vivo/index.html",
+      "entradas": [
+        "guion.json",
+        "src/**",
+        "public/**"
+      ]
+    },
+    "modelos": {
+      "principal": {
+        "model": "claude-opus-5-5",
+        "effort": "high"
+      },
+      "tareas": [
+        {
+          "nombre": "captura",
+          "para": "Capturas de las páginas y tuits",
+          "model": "sonnet",
+          "effort": "medium",
+          "medido": "Pasada 3: lo mismo que high por un 40-45 % menos; low capturó el canal equivocado"
+        },
+        {
+          "nombre": "pantalla",
+          "para": "Mapa de lo que se ve en el video del tema",
+          "model": "sonnet",
+          "effort": "high",
+          "medido": "Pasada 3: el único que no se salta lo que dura poco ni lo que solo se lee con OCR"
+        },
+        {
+          "nombre": "revisión",
+          "para": "Revisión de las hojas de cada escena",
+          "model": "sonnet",
+          "effort": "high",
+          "medido": "Pasada 3: medium falló un defecto en una de tres corridas"
+        },
+        {
+          "nombre": "escenas",
+          "para": "Armar el video: escenas, revisión y render (fase 2)",
+          "model": "opus",
+          "effort": "medium",
+          "medido": "Sin medir en esta skill: elegido el 19 de octubre para bajar el tiempo (Opus 5.5 en medium rinde como Opus 5 en high, según Anthropic)"
+        }
+      ]
+    },
+    "sinHerramientas": [
+      "mcp__21st__add_to_list",
+      "mcp__21st__bookmark",
+      "mcp__21st__create_bookmark_list",
+      "mcp__21st__delete_component",
+      "mcp__21st__delete_template",
+      "mcp__21st__delete_theme",
+      "mcp__21st__edit_component",
+      "mcp__21st__edit_profile",
+      "mcp__21st__edit_take",
+      "mcp__21st__edit_template",
+      "mcp__21st__edit_theme",
+      "mcp__21st__get_bookmark_list",
+      "mcp__21st__get_changes",
+      "mcp__21st__get_component",
+      "mcp__21st__get_generation",
+      "mcp__21st__get_generation_job",
+      "mcp__21st__get_inspiration",
+      "mcp__21st__get_notes",
+      "mcp__21st__get_profile",
+      "mcp__21st__get_take",
+      "mcp__21st__get_theme",
+      "mcp__21st__get_usage",
+      "mcp__21st__list_bookmark_lists",
+      "mcp__21st__list_bookmarks",
+      "mcp__21st__list_team_components",
+      "mcp__21st__list_team_libraries",
+      "mcp__21st__list_team_lists",
+      "mcp__21st__list_teams",
+      "mcp__21st__record_inspiration_feedback",
+      "mcp__21st__record_take_outcome",
+      "mcp__21st__remove_component_from_catalog",
+      "mcp__21st__resubmit_component",
+      "mcp__21st__search",
+      "mcp__21st__search_picker",
+      "mcp__21st__send_feedback",
+      "mcp__21st__submit_component",
+      "mcp__21st__update_note",
+      "mcp__21st__upload_profile_media",
+      "mcp__21st__video_apply_ops",
+      "mcp__21st__video_create_project",
+      "mcp__21st__video_export",
+      "mcp__21st__video_export_status",
+      "mcp__21st__video_finalize_asset",
+      "mcp__21st__video_get_doc",
+      "mcp__21st__video_list_blocks",
+      "mcp__21st__video_propose_variants",
+      "mcp__21st__video_search_blocks",
+      "mcp__21st__video_snapshot",
+      "mcp__21st__video_upload_asset",
+      "mcp__21st__withdraw_component",
+      "mcp__claude_ai_Claude_Docs",
+      "mcp__navegador__browser_click",
+      "mcp__navegador__browser_close",
+      "mcp__navegador__browser_console_messages",
+      "mcp__navegador__browser_drag",
+      "mcp__navegador__browser_drop",
+      "mcp__navegador__browser_emulate_media",
+      "mcp__navegador__browser_file_upload",
+      "mcp__navegador__browser_fill_form",
+      "mcp__navegador__browser_find",
+      "mcp__navegador__browser_handle_dialog",
+      "mcp__navegador__browser_hover",
+      "mcp__navegador__browser_navigate_back",
+      "mcp__navegador__browser_network_request",
+      "mcp__navegador__browser_network_requests",
+      "mcp__navegador__browser_press_key",
+      "mcp__navegador__browser_select_option",
+      "mcp__navegador__browser_snapshot",
+      "mcp__navegador__browser_tabs",
+      "mcp__navegador__browser_type",
+      "mcp__openseo",
+      "mcp__pinterest",
+      "mcp__plugin_mercadopago_mcp",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "DesignSync",
+      "EnterWorktree",
+      "ExitWorktree",
+      "NotebookEdit",
+      "PushNotification",
+      "RemoteTrigger"
+    ],
+    "muestra": "estilos/video-el-diff.webp"
+  },
+  {
+    "id": "reel-collage",
+    "title": "Reel de comedia",
+    "description": "Un sketch de comedia sobre cualquier tema o tu propio guion: un experto muy serio enseña a resolver una situación con pasos físicos absurdos, con tus poses recortadas sobre fotos reales y la voz que elijas.",
+    "skill": "reel-collage",
+    "produce": "video",
+    "icon": "risa",
+    "voz": {
+      "propia": "Voz de edge-tts"
+    },
+    "lote": {
+      "prefijo": "reel-"
+    },
+    "etapas": [
+      {
+        "nombre": "Fuentes",
+        "listo": "{fuentes/tema/transcripcion.txt,fuentes/tema/*.mp4,public/clip.mp4}",
+        "muestra": "{fuentes/tema/*.mp4,public/clip.mp4}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Material",
+        "listo": "fuentes/material/*",
+        "muestra": "fuentes/material/**/*.{png,jpg,jpeg,webp}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "muestra": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/reel-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/reel-collage.webp"
+  },
+  {
+    "id": "video-documental",
+    "title": "Documental",
+    "description": "Tu grabación hablando a cámara, convertida en un documental para YouTube, TikTok o Reels: cada frase con material real encontrado en internet, recoloreado y animado a golpe de corte, tú recortado delante de un mundo que cambia y un clic en cada imagen.",
+    "skill": "video-documental",
+    "produce": "video",
+    "icon": "claqueta",
+    "voz": false,
+    "etapas": [
+      {
+        "nombre": "Tu grabación",
+        "listo": "public/assets/media/cam_raw.*",
+        "muestra": "public/assets/media/cam_raw.mp4",
+        "espera": "Grábate hablando a cámara, en el formato que elegiste (horizontal: el celular de lado; vertical: de pie), y súbelo aquí o mándalo por el chat.",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Transcripción",
+        "listo": "work/tx/words.json",
+        "muestra": "work/tx/transcript.txt",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Qué se ve en cada frase",
+        "listo": "momentos.json",
+        "muestra": "{momentos.md,momentos.json}",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Material",
+        "listo": "work/material.json",
+        "muestra": "revision/material.jpg",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Fuentes y derechos",
+        "listo": "FUENTES.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/final.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-documental.webp"
+  },
+  {
+    "id": "video-top",
+    "title": "Top curiosidades",
+    "description": "Un top de curiosidades, lugares o datos asombrosos: cuenta regresiva, cortes dinámicos con fotos y clips reales, música rítmica y tarjetas numeradas.",
+    "skill": "video-top",
+    "produce": "video",
+    "icon": "trofeo",
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "top-"
+    },
+    "etapas": [
+      {
+        "nombre": "Investigación",
+        "listo": "fuentes/investigacion.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "muestra": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Material",
+        "listo": "{fuentes/**/*,material/*}.{png,jpg,jpeg,webp,gif,bmp,tif,tiff,avif,mp4,mov,mkv,avi,webm,m4v}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/top-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-top.webp"
+  },
+  {
+    "id": "publicidad",
+    "title": "Publicidad",
+    "description": "Un anuncio o video publicitario profesional para cualquier empresa o producto: gancho, problema, solución, prueba y tarjeta de marca con el logo oficial, eslogan y llamada a la acción.",
+    "skill": "publicidad",
+    "produce": "video",
+    "icon": "megafono",
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "publicidad-"
+    },
+    "etapas": [
+      {
+        "nombre": "Marca",
+        "listo": "marca.json",
+        "muestra": "{marca/*.{png,jpg,jpeg,webp},logo*.{png,jpg,jpeg,webp},*-logo*.{png,jpg,jpeg,webp},*_logo*.{png,jpg,jpeg,webp}}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Investigación",
+        "listo": "fuentes/investigacion.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "muestra": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Material",
+        "listo": "{fuentes/**/*,material/*}.{png,jpg,jpeg,webp,gif,bmp,tif,tiff,avif,mp4,mov,mkv,avi,webm,m4v}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/publicidad-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/publicidad.webp"
+  },
+  {
+    "id": "video-reddit",
+    "title": "Historia de Reddit",
+    "description": "Una historia viral de Reddit o tuya, narrada con voz IA sobre fondo inmersivo (gameplay o paisaje), subtítulos dinámicos palabra por palabra y la tarjeta del post original al inicio.",
+    "skill": "video-reddit",
+    "produce": "video",
+    "icon": "reddit",
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "reddit-"
+    },
+    "etapas": [
+      {
+        "nombre": "Fuentes",
+        "listo": "{fuentes/tema/post.md,fuentes/tema/post.json}",
+        "muestra": "{fuentes/tema/post.md,fuentes/tema/post.json}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "muestra": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/reddit-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-reddit.webp"
+  },
+  {
+    "id": "video-crimen",
+    "title": "Misterio y Crimen",
+    "description": "Casos reales, desapariciones y misterios sin resolver: narración envolvente, archivo policial o periodístico, efectos de cinta o expediente y ambiente de suspenso.",
+    "skill": "video-crimen",
+    "produce": "video",
+    "icon": "misterio",
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "crimen-"
+    },
+    "etapas": [
+      {
+        "nombre": "Investigación",
+        "listo": "fuentes/caso.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "muestra": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Material",
+        "listo": "fuentes/evidencia/*",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/crimen-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-crimen.webp"
+  },
+  {
+    "id": "video-clips",
+    "title": "Clips",
+    "soloCreador": true,
+    "description": "Momentos de un video largo, propios o con permiso: cada clip es un corte exacto en borde de palabra, con su tarjeta de gancho, reencuadre a 9:16 u 16:9 y subtítulos karaoke palabra a palabra, listo para TikTok, Reels, Shorts o YouTube.",
+    "skill": "video-clips",
+    "produce": "video",
+    "icon": "tramo",
+    "etapas": [
+      {
+        "nombre": "Fuente",
+        "listo": "{public/video.mp4,video.mp4,fuentes/**/video.mp4}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Cortes",
+        "listo": "cortes.json",
+        "muestra": "{guion.md,cortes.json}",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Hojas",
+        "listo": "revision/hoja-*.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/redes/*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-clips.webp"
+  },
+  {
+    "id": "video-politica",
+    "title": "Política sin filtro",
+    "description": "Análisis político y económico sin concesiones: qué decidieron, cuánto costó y a quién perjudicó. Respaldado con datos duros, documentos oficiales, subtítulos de impacto y remate de debate para TikTok, Shorts y YouTube.",
+    "skill": "video-politica",
+    "produce": "video",
+    "icon": "megafono",
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "politica-"
+    },
+    "etapas": [
+      {
+        "nombre": "Evidencia",
+        "listo": "fuentes/caso.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Montaje",
+        "listo": "montaje.json",
+        "muestra": "{montaje.md,montaje.json}",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "muestra": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Material",
+        "listo": "{material.md,FUENTES.md,fuentes/material/**/*.{png,jpg,jpeg,webp}}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/politica-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-politica.webp"
+  },
+  {
+    "id": "video-propio",
+    "title": "Video con tu material",
+    "description": "Sube tus fotos y videos —viajes, eventos, familia, producto, lo que sea— y el agente arma un video profesional: collage animado, paneos, clips recortados, títulos cinéticos y música.",
+    "skill": "video-propio",
+    "produce": "video",
+    "icon": "escena",
+    "voz": {
+      "propia": "Sin narración"
+    },
+    "etapas": [
+      {
+        "nombre": "Material",
+        "listo": "fuentes/*",
+        "muestra": "fuentes/*.{jpg,jpeg,png,webp,bmp,tif,tiff,heic,heif,avif,mp4,mov,mkv,avi,webm,m4v,3gp,mts,m4a,mp3,wav}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Plan",
+        "listo": "plan.json",
+        "muestra": "{plan.md,plan.json}",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/final.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/video-propio.webp"
+  },
+  {
+    "id": "frutinovela",
+    "title": "Frutinovela",
+    "description": "Una telenovela de frutas en 3D que hablan con sus propias voces: los mismos personajes en cada escena, drama de traición o familia y un final que pide la siguiente parte. Se hace en Google Flow con tus cuentas de Google.",
+    "skill": "frutinovela",
+    "produce": "video",
+    "icon": "fruta",
+    "voz": false,
+    "clips": true,
+    "etapas": [
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Cuadros",
+        "listo": "cuadros/esc-*.jpg",
+        "fase": "video"
+      },
+      {
+        "nombre": "Clips",
+        "listo": "clips/esc-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/frutinovela-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/frutinovela.webp"
+  },
+  {
+    "id": "devnovela",
+    "title": "Devnovela",
+    "description": "Una telenovela cómica de lenguajes y herramientas de programación convertidos en personajes 3D con cabeza de su logo o símbolo reconocible, cara expresiva y cuerpo humano: dramas de oficina, deploys, código legacy y merges imposibles. Se hace en Google Flow con tus cuentas de Google.",
+    "skill": "devnovela",
+    "produce": "video",
+    "icon": "codigo",
+    "voz": false,
+    "clips": true,
+    "etapas": [
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Cuadros",
+        "listo": "cuadros/esc-*.jpg",
+        "fase": "video"
+      },
+      {
+        "nombre": "Clips",
+        "listo": "clips/esc-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/devnovela-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/devnovela.webp"
+  },
+  {
+    "id": "facebook-posts",
+    "title": "Publicación para Facebook",
+    "soloCreador": true,
+    "description": "Un post de Facebook a partir de un tema: el agente investiga, lo escribe con imagen o enlace y te lo deja como borrador en «Mis publicaciones», donde lo programas en las páginas que elijas.",
+    "skill": "facebook-posts",
+    "produce": "publicacion",
+    "icon": "megafono",
+    "voz": false,
+    "lote": {
+      "prefijo": "fb-"
+    },
+    "etapas": [
+      {
+        "nombre": "Encargo",
+        "listo": "encargo.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Publicación",
+        "listo": "{publicacion.md,publicacion.json}",
+        "muestra": "{publicacion.md,publicacion.json,portada.png,imagen-prompt.md}",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Lista",
+        "listo": "lista.json",
+        "muestra": "publicacion.md",
+        "fase": "entrega"
+      }
+    ]
+  },
+  {
+    "id": "articulo-blog",
+    "title": "Artículo para tu blog",
+    "soloCreador": true,
+    "description": "Redacta artículos de alta calidad técnica y SEO con imagen de portada editorial generada con IA, categoría y tags, y los publica en el blog que conectes en Opciones → Artículos.",
+    "skill": "articulo-blog",
+    "produce": "articulo",
+    "icon": "lapiz",
+    "lote": {
+      "prefijo": "blog-"
+    },
+    "etapas": [
+      {
+        "nombre": "Enfoque",
+        "listo": "{tema.md,fuentes/tema.md}",
+        "muestra": "{tema.md,fuentes/tema.md}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Artículo",
+        "listo": "{articulo.md,articulo.json}",
+        "muestra": "{articulo.md,articulo.json}",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "muestra": "portada.png",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Publicado",
+        "listo": "publicado.json",
+        "muestra": "vista-previa.html",
+        "fase": "entrega"
+      }
+    ],
+    "voz": false
+  },
+  {
+    "id": "presentaciones",
+    "title": "Presentaciones",
+    "description": "Investiga un tema, crea las diapositivas, diseña sus imágenes y redacta el contenido, y lo exporta a PowerPoint y PDF listos para presentar o compartir.",
+    "skill": "presentaciones",
+    "produce": "presentacion",
+    "icon": "diapositivas",
+    "etapas": [
+      {
+        "nombre": "Enfoque",
+        "listo": "{tema.md,fuentes/tema.md}",
+        "muestra": "{tema.md,fuentes/tema.md}",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "{diapositivas.md,presentacion.json}",
+        "muestra": "{diapositivas.md,presentacion.json}",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Diseño",
+        "listo": "diapositivas/*.{png,jpg,jpeg,webp}",
+        "muestra": "diapositivas/*.{png,jpg,jpeg,webp}",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Exportado",
+        "listo": "{presentacion.pptx,presentacion.pdf}",
+        "muestra": "{vista-previa.html,presentacion.pptx,presentacion.pdf}",
+        "fase": "entrega"
+      }
+    ],
+    "voz": false
+  },
+  {
+    "id": "imagenes",
+    "title": "Imágenes con IA",
+    "description": "Genera hasta 10 imágenes con IA por tanda en el formato que pidas (vertical, cuadrada, horizontal…; también el mismo set para varias redes a la vez); cada una queda en «Mis imágenes», lista para verla o borrarla.",
+    "skill": "imagenes",
+    "produce": "imagen",
+    "videosExtra": "{app}/data/imagenes/videos",
+    "icon": "imagen",
+    "voz": false,
+    "etapas": [
+      {
+        "nombre": "Encargo",
+        "listo": "encargo.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Imágenes",
+        "listo": "lista.json",
+        "muestra": "*.png",
+        "fase": "entrega"
+      }
+    ]
+  },
+  {
+    "id": "nuevo-estilo",
+    "title": "Nuevo estilo",
+    "description": "Cuéntale el video que quieres hacer, o pásale ejemplos, y Hermit arma tu propio estilo con su card, listo para usarlo como los demás.",
+    "skill": "crear-estilo",
+    "icon": "mas",
+    "cwd": "{app}/skills"
+  }
+]

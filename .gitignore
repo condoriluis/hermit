@@ -1,0 +1,48 @@
+node_modules
+/data/
+dist
+/trabajo/
+
+# Módulo nativo de Rust — binarios compilados (se regeneran con npm run build-native)
+/target/
+/crates/*/target/
+/crates/*/libnode*
+/crates/*/node.def
+/server/native/
+
+# La demo del kit fx: su render de prueba se regenera, no se sube.
+/skills/video-base/fx/prueba/out/
+
+# Lo que cada quien guarda solo en su copia: sus poses, su biblioteca de modelos 3D, lo que Hermit aprende de sus
+# videos y el material que no es de Hermit (memes, referencias, las métricas de Ideas).
+/references/
+/skills/reel-collage/personaje/
+/skills/video-explicativo/huellas/
+/skills/video-stickman-3d/huellas/
+/skills/video-evidence-board/huellas/
+/skills/video-pixel/huellas/
+/skills/*/series/banco/
+/skills/video-el-diff/plantilla/public/img/*
+!/skills/video-el-diff/plantilla/public/img/grano.png
+!/skills/video-el-diff/plantilla/public/img/LEEME.md
+/skills/modelos-3d/modelos/
+/skills/ideas-*/METODO.md
+# Las skills de la cuenta de claude.ai (docx, pdf…): Claude Code las baja a data/claude/skills, que es esta carpeta.
+/skills/synced/
+# Un repo aparte que comparta esta carpeta, para respaldar lo de arriba.
+/.privado.git/
+
+# La activación manual de apoyos por QR: solo local (tiene el comando y la llave implícita), no va al repo público.
+/docs/agents/apoyo-qr.md
+
+# La página de venta (landing/): su compilado y lo que no debe subir.
+.next/
+.vercel/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+
+# Salida de buscar.py corrida desde la raíz del repo por error (pertenece a la carpeta de un proyecto).
+/revision/
+

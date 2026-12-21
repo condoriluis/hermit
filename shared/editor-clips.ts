@@ -1,0 +1,235 @@
+/**
+ * Estado puro, historial (undo/redo) y snap magnético para el editor de clips (F1).
+ * Sin dependencias de React ni DOM: lo comparten la UI y los tests unitarios.
+ */
+import type { AjusteClip, EstadoPista, EstadoPistaAudio, EstiloSubtitulo, ExportPreset, FormatoVideo, OverlayTexto, PistaAudio, SubtituloItem } from './recortes.ts'
+
+export type SnapshotEdicion = {
+  ajustes: Record<string, AjusteClip>
+  orden: string[]
+  audios: PistaAudio[]
+  textos?: OverlayTexto[]
+  subtitulos?: SubtituloItem[]
+  subEstilo?: EstiloSubtitulo
+  formato?: FormatoVideo
+  exportar?: ExportPreset
+  pistaVideo?: EstadoPista
+  pistaAudio?: EstadoPista
+  audioPistas?: Record<string, EstadoPistaAudio>
+}
+
+export type SeleccionEditor =
+  | { tipo: 'clip'; id: string; extra?: string[] }
+  | { tipo: 'union'; index: number }
+  | { tipo: 'audio'; id: string; extra?: string[] }
+  | { tipo: 'texto'; id: string }
+  | { tipo: 'sub'; id: string }
+  | null
+
+export type EstadoGuardado = 'guardado' | 'pendiente' | 'guardando' | 'error'
+
+export type EstadoEditorClips = {
+  proyecto: string
+  present: SnapshotEdicion
+  savedKey: string
+  undo: SnapshotEdicion[]
+  redo: SnapshotEdicion[]
+  dragBase: SnapshotEdicion | null
+  seleccion: SeleccionEditor
+  marca: number | undefined
+  /** Sobre qué pista cayó la marca de corte: el video o el audio (como en CapCut, cada una corta lo suyo). */
+  marcaPista?: 'video' | 'audio'
+  snap: boolean
+}
+
+export type AccionEditorClips =
+  | { type: 'INIT'; proyecto: string; snapshot: SnapshotEdicion; snap?: boolean }
+  | { type: 'MUTAR'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
+  | { type: 'ARRASTRE_INICIO' }
+  | { type: 'ARRASTRE_MOVER'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
+  | { type: 'ARRASTRE_FIN' }
+  | { type: 'UNDO' }
+  | { type: 'REDO' }
+  | { type: 'SELECCIONAR'; seleccion: SeleccionEditor }
+  | { type: 'MARCAR'; t?: number; clipId?: string; pista?: 'video' | 'audio' }
+  | { type: 'TOGGLE_SNAP'; valor?: boolean }
+  | { type: 'MARCAR_GUARDADO'; snapshot?: SnapshotEdicion }
+
+const MAX_HISTORIAL = 60
+
+export const VACIO_SNAPSHOT: SnapshotEdicion = { ajustes: {}, orden: [], audios: [] }
+
+export function claveSnapshot(s: SnapshotEdicion): string {
+  const keys = Object.keys(s.ajustes).sort()
+  const ajustesOrdenados: Record<string, AjusteClip> = {}
+  for (const k of keys) ajustesOrdenados[k] = s.ajustes[k]
+  return JSON.stringify({
+    ajustes: ajustesOrdenados,
+    orden: s.orden,
+    audios: s.audios,
+    ...(s.textos?.length ? { textos: s.textos } : {}),
+    ...(s.subtitulos?.length ? { subtitulos: s.subtitulos } : {}),
+    ...(s.subEstilo ? { subEstilo: s.subEstilo } : {}),
+    ...(s.formato ? { formato: s.formato } : {}),
+    ...(s.exportar ? { exportar: s.exportar } : {}),
+    ...(s.pistaVideo ? { pistaVideo: s.pistaVideo } : {}),
+    ...(s.pistaAudio ? { pistaAudio: s.pistaAudio } : {}),
+    ...(s.audioPistas ? { audioPistas: s.audioPistas } : {})
+  })
+}
+
+export function estadoInicialEditor(snap = true): EstadoEditorClips {
+  const savedKey = claveSnapshot(VACIO_SNAPSHOT)
+  return {
+    proyecto: '',
+    present: VACIO_SNAPSHOT,
+    savedKey,
+    undo: [],
+    redo: [],
+    dragBase: null,
+    seleccion: null,
+    marca: undefined,
+    marcaPista: undefined,
+    snap
+  }
+}
+
+function empujarUndo(undo: SnapshotEdicion[], item: SnapshotEdicion): SnapshotEdicion[] {
+  const next = [...undo, item]
+  return next.length > MAX_HISTORIAL ? next.slice(next.length - MAX_HISTORIAL) : next
+}
+
+export function editorClipsReducer(state: EstadoEditorClips, action: AccionEditorClips): EstadoEditorClips {
+  switch (action.type) {
+    case 'INIT': {
+      return {
+        proyecto: action.proyecto,
+        present: action.snapshot,
+        savedKey: claveSnapshot(action.snapshot),
+        undo: [],
+        redo: [],
+        dragBase: null,
+        seleccion: null,
+        marca: undefined,
+        marcaPista: undefined,
+        snap: action.snap ?? state.snap
+      }
+    }
+    case 'MUTAR': {
+      const next = action.fn(state.present)
+      if (next === state.present || claveSnapshot(next) === claveSnapshot(state.present)) return state
+      return {
+        ...state,
+        present: next,
+        undo: empujarUndo(state.undo, state.present),
+        redo: []
+      }
+    }
+    case 'ARRASTRE_INICIO': {
+      return state.dragBase ? state : { ...state, dragBase: state.present }
+    }
+    case 'ARRASTRE_MOVER': {
+      const next = action.fn(state.present)
+      if (next === state.present) return state
+      return { ...state, present: next }
+    }
+    case 'ARRASTRE_FIN': {
+      if (!state.dragBase) return state
+      const cambio = claveSnapshot(state.dragBase) !== claveSnapshot(state.present)
+      return {
+        ...state,
+        dragBase: null,
+        undo: cambio ? empujarUndo(state.undo, state.dragBase) : state.undo,
+        redo: cambio ? [] : state.redo
+      }
+    }
+    case 'UNDO': {
+      if (!state.undo.length || state.dragBase) return state
+      const anterior = state.undo[state.undo.length - 1]
+      return {
+        ...state,
+        present: anterior,
+        undo: state.undo.slice(0, -1),
+        redo: [...state.redo, state.present]
+      }
+    }
+    case 'REDO': {
+      if (!state.redo.length || state.dragBase) return state
+      const siguiente = state.redo[state.redo.length - 1]
+      return {
+        ...state,
+        present: siguiente,
+        undo: empujarUndo(state.undo, state.present),
+        redo: state.redo.slice(0, -1)
+      }
+    }
+    case 'SELECCIONAR': {
+      return { ...state, seleccion: action.seleccion }
+    }
+    case 'MARCAR': {
+      if (action.t === undefined) return { ...state, marca: undefined, marcaPista: undefined }
+      return {
+        ...state,
+        marca: action.t,
+        marcaPista: action.pista ?? (action.clipId ? 'video' : state.marcaPista),
+        seleccion: action.clipId ? { tipo: 'clip', id: action.clipId } : state.seleccion?.tipo === 'union' ? null : state.seleccion
+      }
+    }
+    case 'TOGGLE_SNAP': {
+      return { ...state, snap: action.valor ?? !state.snap }
+    }
+    case 'MARCAR_GUARDADO': {
+      const snap = action.snapshot ?? state.present
+      return { ...state, savedKey: claveSnapshot(snap) }
+    }
+  }
+}
+
+export type ResultadoSnap = {
+  t: number
+  snapped: boolean
+  tipo?: 'marca' | 'rejilla'
+}
+
+/**
+ * Ajusta un tiempo `t` al punto magnético más cercano (playhead, bordes de clips/audios) o a segundos/frames
+ * cuando `activo` está encendido. Si el salto excede el umbral visual (~7 px), respeta `t` sin modificarlo.
+ */
+export function snapTiempo(
+  t: number,
+  opts: { activo: boolean; puntos: number[]; porSeg: number; fps?: number; max?: number; umbral?: number }
+): ResultadoSnap {
+  const clamped = opts.max !== undefined ? Math.min(Math.max(0, t), opts.max) : Math.max(0, t)
+  if (!opts.activo || opts.porSeg <= 0) return { t: clamped, snapped: false }
+
+  const umbral = opts.umbral ?? Math.min(0.35, Math.max(0.03, 7 / opts.porSeg))
+  let mejor = clamped
+  let mejorDist = umbral
+  let encontroMarca = false
+
+  for (const p of opts.puntos) {
+    if (!Number.isFinite(p)) continue
+    const d = Math.abs(clamped - p)
+    if (d <= mejorDist) {
+      mejorDist = d
+      mejor = p
+      encontroMarca = true
+    }
+  }
+  if (encontroMarca) {
+    const final = opts.max !== undefined ? Math.min(Math.max(0, mejor), opts.max) : Math.max(0, mejor)
+    return { t: final, snapped: true, tipo: 'marca' }
+  }
+
+  // Rejilla adaptativa según el zoom: frames a zoom alto, medios segundos/segundos en vista amplia.
+  const fps = opts.fps ?? 30
+  const pasoRejilla = opts.porSeg >= 140 ? 1 / fps : opts.porSeg >= 45 ? 0.5 : 1
+  const rejilla = Math.round(clamped / pasoRejilla) * pasoRejilla
+  const distRejilla = Math.abs(clamped - rejilla)
+  if (distRejilla <= Math.min(umbral * 0.75, pasoRejilla * 0.35)) {
+    const final = opts.max !== undefined ? Math.min(Math.max(0, rejilla), opts.max) : Math.max(0, rejilla)
+    return { t: Math.round(final * 1000) / 1000, snapped: true, tipo: 'rejilla' }
+  }
+
+  return { t: clamped, snapped: false }
+}

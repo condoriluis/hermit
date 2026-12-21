@@ -1,0 +1,84 @@
+// La edición a mano del video (`public/edicion.json`, lo escribe el usuario desde Hermit, V8): lo que cambia del estilo
+// sin tocar la ficha ni la voz. Si el archivo no está (un video de antes), todo queda por omisión. La página del motor
+// la lee una vez al abrir (`Video.tsx`) y la sirve `staticFile` igual en el render.
+import { createContext, useContext } from "react";
+import { staticFile } from "remotion";
+
+/** Una palabra de subtítulo editada a mano en el Editor: texto y sus segundos en la voz (los mismos que trae la
+ *  declaración); `clave`, `caja` e `icono` son las marcas del karaoke (este estilo no las usa: las palabras se
+ *  reparten en grupos y la que suena se pinta con `colores.activa`). Con `frases` presente, esto reemplaza a los
+ *  grupos medidos (`palabras.ts`) solo para los subtítulos. */
+export type PalabraEdicion = { t: string; s: number; e: number; clave?: boolean; caja?: boolean; icono?: string | null };
+export type FraseEdicion = { palabras: PalabraEdicion[] };
+
+/** Los tres estados del karaoke palabra a palabra: la que suena (`activa`), las del grupo ya dichas (`resto`) y las
+ *  que faltan (`inactiva`). Cada color es #rrggbb; el que no se dice queda como la ficha lo declaró. */
+export type ColoresEdicion = { activa?: string; resto?: string; inactiva?: string };
+
+/** Lo que se puede retocar de los subtítulos; lo que no se dice, va como el estilo lo trae. */
+export type SubtitulosEdicion = {
+  /** El tamaño de la letra en px (84 por omisión). */
+  tamano?: number;
+  /** Los colores del karaoke (activa / resto / inactiva); sin ellos, los de `estilo.subtitulos` de la ficha. */
+  colores?: ColoresEdicion;
+  /** La fuente: el id del registro global (`shared/fuentes.ts`: archivo, anton, inter…); sin ella, Archivo Black. */
+  fuente?: string;
+  /** Cuánto se corre el texto en horizontal y en vertical, en px. */
+  desplazaX?: number;
+  desplazaY?: number;
+  /** Las frases de los subtítulos tal como las dejó el Editor (texto y tiempos por palabra, una frase = un grupo en
+   *  pantalla); sin ellas, los grupos medidos de la voz. */
+  frases?: FraseEdicion[];
+};
+
+/** Cómo se entra a un plano del video (V8); sin entrada, el corte o el desliz de siempre. */
+export type Entrada = "desenfoque" | "destello" | "fundido";
+export type EscenaEdicion = { entrada?: Entrada };
+
+export type Edicion = { subtitulos?: SubtitulosEdicion; escenas?: Record<string, EscenaEdicion> };
+
+/** Cuánto dura cada entrada, en cuadros. */
+export const DURACION_ENTRADA: Record<Entrada, number> = { desenfoque: 8, destello: 10, fundido: 14 };
+
+/** La entrada elegida a mano para el plano `indice` (su id es `plano-N`, el mismo de `ESCENAS`) en el cuadro `f`,
+ *  que arrancó en el cuadro `f0`; `k` va de 0 (recién entra) a 1 (ya está), o null si no hay entrada. */
+export const entradaEn = (f: number, f0: number, indice: number, ed: Edicion): { tipo: Entrada; k: number } | null => {
+  const tipo = ed.escenas?.[`plano-${indice + 1}`]?.entrada;
+  if (!tipo || !(tipo in DURACION_ENTRADA)) return null;
+  const d = f - f0;
+  if (d < 0 || d >= DURACION_ENTRADA[tipo]) return null;
+  return { tipo, k: d / DURACION_ENTRADA[tipo] };
+};
+
+export const EdicionContexto = createContext<Edicion>({});
+export const useEdicion = () => useContext(EdicionContexto);
+
+/** Lee `public/edicion.json`; si no está o no es un objeto, vacío (los videos de antes no lo traen). */
+export const leerEdicion = async (): Promise<Edicion> => {
+  try {
+    const r = await fetch(staticFile("edicion.json"));
+    if (!r.ok) return {};
+    const d = await r.json();
+    return d && typeof d === "object" && !Array.isArray(d) ? (d as Edicion) : {};
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * La edición a mano puede cambiar con la previa ya abierta (el Editor la guarda en `public/edicion.json`): se
+ * relee cada ~1,5 s y se avisa solo si cambió —la previa en vivo refleja el cambio al momento, sin recargar la
+ * página. Devuelve la función que lo para.
+ */
+export const vigilarEdicion = (poner: (ed: Edicion) => void, cada = 1500): (() => void) => {
+  let ultimo = "";
+  const id = setInterval(() => {
+    void leerEdicion().then((ed) => {
+      const firma = JSON.stringify(ed);
+      if (firma === ultimo) return;
+      ultimo = firma;
+      poner(ed);
+    });
+  }, cada);
+  return () => clearInterval(id);
+};

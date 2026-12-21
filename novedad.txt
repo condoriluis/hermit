@@ -1,0 +1,1 @@
+Hermit 0.7.8: el Editor de video con línea de tiempo — voz, música, efectos, clips, escenas y subtítulos palabra a palabra editables, con un solo «Exportar MP4» —, edición manual en los estilos del motor, devnovela de vuelta, recorte de clips estilo CapCut y YouTube Shorts como destino

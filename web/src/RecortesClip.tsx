@@ -1,0 +1,1492 @@
+import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import type { Clip } from './LineaDeTiempo'
+import { Icono } from './Iconos'
+import { reloj, type MonitorDeVideo } from './Monitor'
+import { api } from './api'
+import './Recortes.css'
+import {
+  claveSnapshot,
+  editorClipsReducer,
+  estadoInicialEditor,
+  type EstadoGuardado,
+  type SeleccionEditor,
+  type SnapshotEdicion
+} from '../../shared/editor-clips'
+import {
+  calcularPosiciones,
+  COLOR_CAJA_DEFECTO,
+  COLOR_FONDO_PILL_DEFECTO,
+  COLOR_SUB_ACENTO_DEFECTO,
+  COLOR_TEXTO_DEFECTO,
+  exportSrt,
+  familiaFuenteTexto,
+  FILTROS_VISUALES,
+  fuenteEn,
+  interpolarTransform,
+  parseSrt,
+  PLANTILLAS_SUB,
+  repartirPalabras,
+  segmentarSubtitulos,
+  sumaQuita,
+  TRANSICIONES_UI,
+  trocearSubtitulos,
+  type AjusteClip,
+  type AjusteColor,
+  type ClipRecorte,
+  type CorteClip,
+  type CropClip,
+  type EstadoPista,
+  type EstadoRearme,
+  type EstiloSubtitulo,
+  type ExportPreset,
+  type FiltroVisual,
+  type FormatoVideo,
+  type KeyframeTransform,
+  type OverlayTexto,
+  type PistaAudio,
+  type EstadoPistaAudio,
+  type SubtituloItem
+} from '../../shared/recortes'
+
+/**
+ * El recorte manual de los videos de clips (frutinovela y los estilos con `clips`), en la pestaña Video del hilo:
+ * la `LineaDeTiempo` de siempre muestra cada `esc-NN.mp4` como bloque en el tiempo de salida —arrastrando sus bordes
+ * se quita el ruido del inicio (`desde`) o del final (`hasta`)— y cada unión lleva su transición. La vista previa
+ * reproduce la unión en vivo (dos videos y un fundido, en el navegador); «Rearmar» corre `unir.py`, que lo deja en
+ * `out/` con subtítulos, TTS y portada rehechos. Los ajustes viven en `recortes.json` del proyecto.
+ */
+
+export type { AjusteColor, CorteClip, ClipRecorte, CropClip, EstadoGuardado, EstiloSubtitulo, ExportPreset, FiltroVisual, FormatoVideo, KeyframeTransform, OverlayTexto, SeleccionEditor, SnapshotEdicion, SubtituloItem }
+export { COLOR_CAJA_DEFECTO, COLOR_FONDO_PILL_DEFECTO, COLOR_SUB_ACENTO_DEFECTO, COLOR_TEXTO_DEFECTO, exportSrt, FILTROS_VISUALES, fuenteEn, interpolarTransform, parseSrt, PLANTILLAS_SUB, repartirPalabras, segmentarSubtitulos, sumaQuita, trocearSubtitulos }
+type Estado = EstadoRearme
+export type DatosRecortes = {
+  proyecto: string
+  modo?: 'clips' | 'post'
+  clips: ClipRecorte[]
+  copias?: Record<string, AjusteClip>
+  estado: Estado
+  orden?: string[]
+  audios?: PistaAudio[]
+  textos?: OverlayTexto[]
+  subtitulos?: SubtituloItem[]
+  /** Las escenas del montaje de la skill (`escenas[]` de `src/edicion.json`), en segundos: la línea las marca aunque
+   *  el motor en vivo ya no las arme (un video terminado). */
+  escenas?: { nombre: string; desde: number; hasta: number }[]
+  subEstilo?: EstiloSubtitulo
+  /** Los subtítulos los declara la skill con estilo propio (karaoke del explicativo): la previa los pinta fiel y el
+   *  estilo genérico del inspector no aplica (el render no los vuelve a quemar). */
+  subtitulosPropios?: boolean
+  formato?: FormatoVideo
+  exportar?: ExportPreset
+  pistaVideo?: EstadoPista
+  pistaAudio?: EstadoPista
+  audioPistas?: Record<string, EstadoPistaAudio>
+}
+export type Ajuste = AjusteClip
+
+/** Las transiciones que el editor ofrece (las más usadas de CapCut/ffmpeg); `unir.py` acepta más si se escriben a mano. */
+export const TRANSICIONES = TRANSICIONES_UI
+const NOMBRE = new Map(TRANSICIONES)
+
+const fmt = (n: number) => `${n.toFixed(1)} s`
+const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b)
+
+/** Cómo se nombra el proyecto en la API: por el hilo (`sesion`) o por el video terminado (`ruta`, desde «Mis videos»). */
+export type Donde = { sesion?: string; ruta?: string }
+const params = (d: Donde) => new URLSearchParams(Object.entries(d).filter((e): e is [string, string] => !!e[1])).toString()
+
+const leerSnapInicial = () => {
+  try {
+    return localStorage.getItem('linea-snap') !== '0'
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Los datos de recorte y el estado completo del editor de clips (`useReducer` unificado con historial undo/redo,
+ * selección clara, snap y autoguardado con respaldo inmediato para Rearmar).
+ */
+export function useRecortes(donde: Donde, recargarClave = 0) {
+  const [datos, setDatos] = useState<DatosRecortes | null>(null)
+  const [listo, setListo] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [state, dispatch] = useReducer(editorClipsReducer, undefined, () => estadoInicialEditor(leerSnapInicial()))
+  const presentRef = useRef(state.present)
+  presentRef.current = state.present
+  const dragBaseRef = useRef(state.dragBase)
+  dragBaseRef.current = state.dragBase
+  const savingRef = useRef(saving)
+  savingRef.current = saving
+  const inFlightRef = useRef<Promise<boolean> | null>(null)
+  const clave = params(donde)
+  const ultimaClaveRef = useRef('')
+
+  const aplicarDatos = useCallback((d: DatosRecortes, esRefresco = false) => {
+    const ajustes: Record<string, Ajuste> = Object.fromEntries(
+      d.clips.map((c) => [
+        c.nombre,
+        {
+          desde: c.desde,
+          hasta: c.hasta,
+          transicion: c.transicion,
+          ...(c.transicionDur ? { transicionDur: c.transicionDur } : {}),
+          quita: c.quita ?? [],
+          cortes: c.cortes ?? [],
+          ...(c.velocidad ? { velocidad: c.velocidad } : {}),
+          ...(c.reversa ? { reversa: true } : {}),
+          ...(c.congelarEn !== undefined ? { congelarEn: c.congelarEn } : {}),
+          ...(c.crop ? { crop: c.crop } : {}),
+          ...(c.color ? { color: c.color } : {}),
+          ...(c.keyframes?.length ? { keyframes: c.keyframes } : {}),
+          volumen: c.volumen ?? 1,
+          silencio: !!c.silencio,
+          audioSeparado: !!c.audioSeparado,
+          ...(c.audioOffset ? { audioOffset: c.audioOffset } : {}),
+          fadeIn: c.fadeIn ?? 0,
+          fadeOut: c.fadeOut ?? 0
+        }
+      ])
+    )
+    if (d.copias) {
+      for (const [k, v] of Object.entries(d.copias)) ajustes[k] = v
+    }
+    const snapshot: SnapshotEdicion = {
+      ajustes,
+      orden: d.orden ?? [],
+      audios: d.audios ?? [],
+      textos: d.textos ?? [],
+      subtitulos: d.subtitulos ?? [],
+      ...(d.subEstilo ? { subEstilo: d.subEstilo } : {}),
+      ...(d.formato ? { formato: d.formato } : {}),
+      ...(d.exportar ? { exportar: d.exportar } : {}),
+      ...(d.pistaVideo ? { pistaVideo: d.pistaVideo } : {}),
+      ...(d.pistaAudio ? { pistaAudio: d.pistaAudio } : {}),
+      ...(d.audioPistas ? { audioPistas: d.audioPistas } : {})
+    }
+    setDatos(d)
+    if (esRefresco && claveSnapshot(snapshot) === claveSnapshot(presentRef.current)) return
+    dispatch({ type: 'INIT', proyecto: d.proyecto, snapshot })
+  }, [])
+
+  useEffect(() => {
+    let vivo = true
+    const cambioSesion = ultimaClaveRef.current !== clave
+    ultimaClaveRef.current = clave
+    if (cambioSesion) {
+      setListo(false)
+      setDatos(null)
+      setSaveError('')
+      inFlightRef.current = null
+      dispatch({ type: 'INIT', proyecto: '', snapshot: { ajustes: {}, orden: [], audios: [] } })
+    }
+    api<DatosRecortes>(`/api/recortes?${clave}`)
+      .then((d) => {
+        if (!vivo) return
+        aplicarDatos(d, !cambioSesion)
+        setListo(true)
+      })
+      .catch(() => vivo && setListo(true))
+    return () => {
+      vivo = false
+    }
+  }, [clave, recargarClave, aplicarDatos])
+
+  const dirty = !!datos && claveSnapshot(state.present) !== state.savedKey
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+
+  useEffect(() => {
+    if (!datos?.proyecto) return
+    const proy = datos.proyecto
+    const onPush = (ev: Event) => {
+      const d = (ev as CustomEvent<{ proyecto?: string; evento?: string }>).detail
+      if (!d || d.proyecto !== proy || d.evento !== 'timeline') return
+      if (dragBaseRef.current || savingRef.current || inFlightRef.current || dirtyRef.current) return
+      void api<DatosRecortes>(`/api/recortes?${clave}`)
+        .then((remoto) => {
+          if (!dragBaseRef.current && !savingRef.current && !dirtyRef.current) aplicarDatos(remoto, true)
+        })
+        .catch(() => {})
+    }
+    addEventListener('hermit-recortes', onPush)
+    return () => removeEventListener('hermit-recortes', onPush)
+  }, [datos?.proyecto, clave, aplicarDatos])
+
+  const guardarAhora = useCallback(async (): Promise<boolean> => {
+    if (!datos) return false
+    if (inFlightRef.current) return inFlightRef.current
+    const snapshot = presentRef.current
+    const p = (async () => {
+      setSaving(true)
+      setSaveError('')
+      try {
+        await api('/api/recortes', {
+          ...donde,
+          recortes: {
+            version: 2,
+            clips: snapshot.ajustes,
+            ...(snapshot.orden.length ? { orden: snapshot.orden } : {}),
+            audios: snapshot.audios,
+            textos: snapshot.textos ?? [],
+            subtitulos: snapshot.subtitulos ?? [],
+            ...(snapshot.subEstilo ? { subEstilo: snapshot.subEstilo } : {}),
+            ...(snapshot.formato ? { formato: snapshot.formato } : {}),
+            ...(snapshot.exportar ? { exportar: snapshot.exportar } : {}),
+            ...(snapshot.pistaVideo ? { pistaVideo: snapshot.pistaVideo } : {}),
+            ...(snapshot.pistaAudio ? { pistaAudio: snapshot.pistaAudio } : {}),
+            ...(snapshot.audioPistas ? { audioPistas: snapshot.audioPistas } : {})
+          }
+        })
+        dispatch({ type: 'MARCAR_GUARDADO', snapshot })
+        return true
+      } catch (e) {
+        setSaveError(e instanceof Error ? e.message : String(e))
+        return false
+      } finally {
+        setSaving(false)
+        inFlightRef.current = null
+      }
+    })()
+    inFlightRef.current = p
+    const ok = await p
+    if (ok && claveSnapshot(presentRef.current) !== claveSnapshot(snapshot)) {
+      return guardarAhora()
+    }
+    return ok
+  }, [datos, clave]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!datos || !dirty || state.dragBase || saving) return
+    const id = setTimeout(() => {
+      void guardarAhora()
+    }, 750)
+    return () => clearTimeout(id)
+  }, [datos, dirty, state.dragBase, saving, state.present, guardarAhora])
+
+  const estadoGuardado: EstadoGuardado = saving ? 'guardando' : saveError ? 'error' : dirty ? 'pendiente' : 'guardado'
+
+  const mutar = useCallback((fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'MUTAR', fn }), [])
+  const setAjustes = useCallback(
+    (fnOrVal: Record<string, Ajuste> | ((m: Record<string, Ajuste>) => Record<string, Ajuste>)) =>
+      dispatch({
+        type: 'MUTAR',
+        fn: (p) => ({ ...p, ajustes: typeof fnOrVal === 'function' ? fnOrVal(p.ajustes) : fnOrVal })
+      }),
+    []
+  )
+  const setAudios = useCallback(
+    (next: PistaAudio[] | ((a: PistaAudio[]) => PistaAudio[])) =>
+      dispatch({
+        type: 'MUTAR',
+        fn: (p) => ({ ...p, audios: typeof next === 'function' ? next(p.audios) : next })
+      }),
+    []
+  )
+  const arrastreInicio = useCallback(() => dispatch({ type: 'ARRASTRE_INICIO' }), [])
+  const arrastreMover = useCallback((fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'ARRASTRE_MOVER', fn }), [])
+  const arrastreFin = useCallback(() => dispatch({ type: 'ARRASTRE_FIN' }), [])
+  const undo = useCallback(() => dispatch({ type: 'UNDO' }), [])
+  const redo = useCallback(() => dispatch({ type: 'REDO' }), [])
+  const seleccionar = useCallback((seleccion: SeleccionEditor) => dispatch({ type: 'SELECCIONAR', seleccion }), [])
+  const marcar = useCallback((t?: number, clipId?: string, pista?: 'video' | 'audio') => dispatch({ type: 'MARCAR', t, clipId, pista }), [])
+  const toggleSnap = useCallback(() => {
+    dispatch({ type: 'TOGGLE_SNAP' })
+  }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('linea-snap', state.snap ? '1' : '0')
+    } catch {
+      // sin localStorage disponible
+    }
+  }, [state.snap])
+
+  return {
+    datos,
+    // Las escenas del montaje (de la declaración): la línea las marca aunque el motor en vivo ya no corra.
+    escenas: datos?.escenas,
+    listo,
+    ajustes: state.present.ajustes,
+    orden: state.present.orden,
+    audios: state.present.audios,
+    textos: state.present.textos ?? [],
+    subtitulos: state.present.subtitulos ?? [],
+    subEstilo: state.present.subEstilo,
+    formato: state.present.formato,
+    exportar: state.present.exportar,
+    pistaVideo: state.present.pistaVideo,
+    pistaAudio: state.present.pistaAudio,
+    audioPistas: state.present.audioPistas,
+    seleccion: state.seleccion,
+    marca: state.marca,
+    marcaPista: state.marcaPista,
+    snap: state.snap,
+    canUndo: state.undo.length > 0 && !state.dragBase,
+    canRedo: state.redo.length > 0 && !state.dragBase,
+    dirty,
+    estadoGuardado,
+    errorGuardado: saveError,
+    guardarAhora,
+    mutar,
+    setAjustes,
+    setAudios,
+    arrastreInicio,
+    arrastreMover,
+    arrastreFin,
+    undo,
+    redo,
+    seleccionar,
+    marcar,
+    toggleSnap
+  }
+}
+
+/**
+ * Los bloques en el tiempo de salida, como los pone `unir.py`: delega la matemática pura a `calcularPosiciones`
+ * en `shared/recortes.ts` y arma las etiquetas/miniaturas de UI para `LineaDeTiempo`.
+ */
+export function posiciones(
+  clips: ClipRecorte[],
+  ajustes: Record<string, Ajuste>,
+  tira?: (nombre: string, duracion: number) => string,
+  orden?: string[]
+) {
+  const { eff, trans, S, total } = calcularPosiciones(clips, ajustes, orden)
+  const escenas: Clip[] = eff.map((e, i) => {
+    const a = ajustes[e.c.nombre]
+    const badges = [
+      e.vel !== 1 ? `${e.vel}×` : '',
+      e.reversa ? '⇄' : '',
+      e.congelarEn !== undefined ? '▣' : '',
+      a?.keyframes?.length ? '◆' : ''
+    ].filter(Boolean).join(' ')
+    return {
+      id: e.id,
+      marca: String(i + 1).padStart(2, '0'),
+      nombre: a?.fuente ? `${a.fuente} copia` : e.c.nombre,
+      desde: S[i],
+      hasta: S[i] + e.d,
+      title: `${e.c.nombre} · ${fmt(e.c.duracion)} de clip, ${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,
+      tira: tira?.(e.c.nombre, e.c.duracion),
+      tiraInicio: e.segs[0]?.[0] ?? 0,
+      tiraDur: e.segs.reduce((acc, [a, b]) => acc + b - a, 0),
+      ...(badges ? { badge: badges } : {})
+    }
+  })
+  return { escenas, eff, trans, S, total }
+}
+
+/** El nombre de la transición de la unión tras el clip `i` (su bloque es el i-ésimo de `escenas`). */
+export const nombreUnion = (transicion: string | undefined) => (transicion ? (NOMBRE.get(transicion) ?? transicion) : 'Corte')
+
+/** El monitor de recorte: ocupa el lugar del video en la pestaña Video y muestra el montaje en vivo —los clips
+ *  seguidos con sus cortes (`quita`, `desde`/`hasta`) y sus transiciones viéndose—, con su transporte y las acciones
+ *  (Guardar y Rearmar). `ver` es el segundo de salida que pide ver el usuario (un clic en la línea o el inicio del
+ *  tramo marcado con Shift): la vista previa se queda en pausa sobre ese fotograma. `onTiempo` avisa de cada segundo
+ *  mientras suena, para que el cabezal de la línea lo siga. */
+export function MonitorRecortes(props: {
+  donde: Donde
+  datos: DatosRecortes
+  ajustes: Record<string, Ajuste>
+  orden?: string[]
+  audios?: PistaAudio[]
+  textos?: OverlayTexto[]
+  subtitulos?: SubtituloItem[]
+  subEstilo?: EstiloSubtitulo
+  formato?: FormatoVideo
+  exportar?: ExportPreset
+  onCambiarFormato?: (f: FormatoVideo) => void
+  onCambiarExport?: (e: ExportPreset) => void
+  videoOculto?: boolean
+  audioSilenciadoGlobal?: boolean
+  estadoGuardado: EstadoGuardado
+  errorGuardado?: string
+  onGuardarAhora: () => Promise<boolean>
+  ver?: number
+  onTiempo?: (t: number) => void
+  /** Suena o no: el cabezal de la línea se mueve solo mientras suena. */
+  onSonando?: (s: boolean) => void
+  /** Los atajos del editor (espacio, flechas): reproducir/pausar e ir a un segundo. */
+  control?: React.MutableRefObject<{ toggle(): void; ir(t: number): void } | null>
+  /** Si la pestaña Video está a la vista (como `m.visible` del monitor de siempre). */
+  visible?: boolean
+  /** El monitor del estudio (`useMonitor`): en proyectos `post` (estilos de motor) la vista previa es la composición
+   *  en vivo — los cambios de `edicion.json` se ven al instante, igual que en la vista Motor. */
+  motor?: MonitorDeVideo
+  /** Selector opcional en el transporte para alternar entre el montaje en vivo y el MP4 ya exportado. */
+  vistaSelector?: ReactNode
+  /** Aviso cuando el rearme termina (listo, error o interrumpido): para notificar y saltar a «Exportado». */
+  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido') => void
+  /** Inspector lateral contextual tipo CapCut (propiedades de Clip, Audio o Unión). */
+  inspector?: ReactNode
+}) {
+  const { datos, ajustes } = props
+  const [sonando, setSonando] = useState(false)
+  const [termino, setTermino] = useState(false)
+  const [pos, setPos] = useState(0)
+  const va = useRef<HTMLVideoElement>(null)
+  const vb = useRef<HTMLVideoElement>(null)
+  const eng = useRef({ i: 0, cur: 'a' as 'a' | 'b', blend: false, t0: 0, dur: 0, tipo: '', segT0: 0, revT0: 0 })
+  const raf = useRef(0)
+  const barra = useRef<HTMLDivElement>(null)
+  const cargado = useRef<{ src: string; ok: boolean } | null>(null)
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const gainMapRef = useRef<WeakMap<HTMLMediaElement, GainNode>>(new WeakMap())
+  const extraPoolRef = useRef<Map<string, HTMLAudioElement>>(new Map())
+  const refRender = useRef<HTMLDivElement>(null)
+  const [tamRender, setTamRender] = useState({ w: 0, h: 0 })
+  // Alto real del marco en px de pantalla: la previa dibuja subtítulos y textos a escala de video (como el MP4),
+  // no con tamaños fijos de pantalla — así lo que se ve es lo que sale en el export.
+  const refMonitor = useRef<HTMLDivElement>(null)
+  const [tamMonitor, setTamMonitor] = useState({ w: 0, h: 0 })
+  const ajustesRef = useRef(ajustes)
+  ajustesRef.current = ajustes
+  const audiosRef = useRef(props.audios ?? [])
+  audiosRef.current = props.audios ?? []
+  const ocultoRef = useRef(!!props.videoOculto)
+  ocultoRef.current = !!props.videoOculto
+  const silencioGlobalRef = useRef(!!props.audioSilenciadoGlobal)
+  silencioGlobalRef.current = !!props.audioSilenciadoGlobal
+  // Estilos de motor (proyectos `post`): el monitor es la composición de Remotion en vivo — la misma página que la
+  // vista Motor, conducida por el mismo reloj y el mismo postMessage. `posV`/`reproduciendo`/`durV` son su estado;
+  // en el resto de proyectos (clips) la previa es el montaje de videos de siempre.
+  const mo = props.motor
+  const enVivo = !!mo && !!mo.motor && datos.modo === 'post' && mo.modo === 'vivo' && !!mo.url
+  const posReloj = useSyncExternalStore(mo?.reloj.oir ?? (() => () => {}), () => mo?.reloj.get() ?? 0)
+  const posV = enVivo ? posReloj : pos
+  const reproduciendo = enVivo ? !!mo?.playing : sonando
+  const silencioPrevio = useRef<boolean | null>(null)
+
+  function rutaAbs(src: string): string {
+    if (/^[a-zA-Z]:[\\/]|^\//.test(src)) return src
+    return `${datos.proyecto.replace(/[\\/]+$/, '')}/${src.replace(/^[\\/]+/, '')}`
+  }
+
+  function setMediaGain(media: HTMLMediaElement, gain: number) {
+    const g = clamp(gain, 0, 2)
+    try {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (AC) {
+        const ctx = (audioCtxRef.current ??= new AC())
+        if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+        let node = gainMapRef.current.get(media)
+        if (!node) {
+          const srcNode = ctx.createMediaElementSource(media)
+          node = ctx.createGain()
+          srcNode.connect(node).connect(ctx.destination)
+          gainMapRef.current.set(media, node)
+        }
+        media.volume = 1
+        media.muted = false
+        node.gain.value = g
+        return
+      }
+    } catch {
+      // Fallback directo si AudioContext no está disponible
+    }
+    media.muted = g <= 0.001
+    media.volume = clamp(g, 0, 1)
+  }
+
+  function gananciaClipEn(clipNombre: string, localT: number, dur: number): number {
+    if (silencioGlobalRef.current) return 0
+    const aj = ajustesRef.current[clipNombre]
+    if (!aj || aj.silencio || aj.audioSeparado || aj.congelarEn !== undefined) return 0
+    const base = clamp(aj.volumen ?? 1, 0, 2)
+    if (base <= 0.001) return 0
+    const fIn = (aj.fadeIn ?? 0) > 0.01 ? clamp(localT / aj.fadeIn, 0, 1) : 1
+    const fOut = (aj.fadeOut ?? 0) > 0.01 ? clamp((dur - localT) / aj.fadeOut, 0, 1) : 1
+    return base * fIn * fOut
+  }
+
+  function pararExtras() {
+    for (const elA of extraPoolRef.current.values()) {
+      if (!elA.paused) elA.pause()
+    }
+  }
+
+  function sincronizarExtras(t: number, vozClipActiva: boolean) {
+    const lista = audiosRef.current
+    const activos = new Set(lista.map((a) => a.id))
+    for (const [id, elA] of extraPoolRef.current.entries()) {
+      if (!activos.has(id)) {
+        elA.pause()
+        extraPoolRef.current.delete(id)
+      }
+    }
+    if (silencioGlobalRef.current) {
+      pararExtras()
+      return
+    }
+    const vozExtraActiva = lista.some((a) => {
+      if (!a.origenClip || a.silencio || (a.volumen ?? 1) <= 0.01) return false
+      const d = a.fin > a.inicio ? a.fin - a.inicio : 30
+      return t >= a.en && t < a.en + d
+    })
+    const vozActiva = vozClipActiva || vozExtraActiva
+
+    for (const a of lista) {
+      let elA = extraPoolRef.current.get(a.id)
+      const url = `/api/piezas/archivo?ruta=${encodeURIComponent(rutaAbs(a.src))}`
+      if (!elA) {
+        elA = new Audio()
+        elA.preload = 'auto'
+        elA.src = url
+        extraPoolRef.current.set(a.id, elA)
+      } else if (elA.dataset.src !== url) {
+        elA.src = url
+      }
+      elA.dataset.src = url
+      const rawDur = Number.isFinite(elA.duration) && elA.duration > 0 ? Math.max(0.2, elA.duration - a.inicio) : 60
+      const dur = a.fin > a.inicio ? a.fin - a.inicio : rawDur
+      if (!a.silencio && (a.volumen ?? 1) > 0.001 && t >= a.en && t < a.en + dur) {
+        const localT = t - a.en
+        const srcT = a.inicio + localT
+        const remT = dur - localT
+        if (elA.paused || Math.abs(elA.currentTime - srcT) > 0.22) {
+          try { elA.currentTime = srcT } catch {}
+          void elA.play().catch(() => {})
+        }
+        const fIn = (a.fadeIn ?? 0) > 0.01 ? clamp(localT / a.fadeIn, 0, 1) : 1
+        const fOut = (a.fadeOut ?? 0) > 0.01 ? clamp(remT / a.fadeOut, 0, 1) : 1
+        const duck = (a.ducking ?? 0) > 0.01 && vozActiva && !a.origenClip ? (1 - (a.ducking ?? 0)) : 1
+        setMediaGain(elA, (a.volumen ?? 1) * fIn * fOut * duck)
+      } else if (!elA.paused) {
+        elA.pause()
+      }
+    }
+  }
+
+  type SegProg = {
+    clipNombre: string
+    src: string
+    desde: number
+    fin: number
+    d: number
+    vel: number
+    reversa: boolean
+    congelarEn?: number
+    crop?: CropClip
+    color?: AjusteColor
+    keyframes?: KeyframeTransform[]
+    tipo: string
+    tr: number
+  }
+
+  /** El programa de la vista previa: cada tramo que queda de cada clip, con velocidad, crop, color, keyframes y transición. */
+  const prog = useMemo<SegProg[]>(() => {
+    const { eff, trans } = posiciones(datos.clips, ajustes, undefined, props.orden)
+    const out: SegProg[] = []
+    eff.forEach((e, i) => {
+      const tr = trans[i] ?? 0
+      const src = `/api/piezas/archivo?ruta=${encodeURIComponent(e.c.ruta)}&t=${e.c.mtime ?? 0}`
+      const aj = ajustes[e.c.nombre]
+      e.segs.forEach(([a, b], j) => {
+        const ultimo = j === e.segs.length - 1
+        out.push({
+          clipNombre: e.c.nombre,
+          src,
+          desde: a,
+          fin: b,
+          d: e.congelarEn !== undefined ? e.d : (b - a) / e.vel,
+          vel: e.vel,
+          reversa: e.reversa,
+          congelarEn: e.congelarEn,
+          crop: aj?.crop,
+          color: aj?.color,
+          keyframes: aj?.keyframes,
+          tipo: ultimo && tr ? e.transicion : '',
+          tr: ultimo ? tr : 0
+        })
+      })
+    })
+    return out
+  }, [datos.clips, ajustes, props.orden])
+  const progRef = useRef(prog)
+  progRef.current = prog
+  const total = useMemo(() => prog.reduce((s, p) => s + p.d - p.tr, 0), [prog])
+  // La posición de salida de cada clip (con el solape de las transiciones), para la barra.
+  const salidas = useMemo(() => {
+    const S = [0]
+    for (let i = 1; i < prog.length; i++) S.push(S[i - 1] + prog[i - 1].d - prog[i - 1].tr)
+    return S
+  }, [prog])
+  const durV = enVivo ? mo?.duracion || total : total
+  // El audio del iframe es el audio del clip (la mezcla de la composición es lo que el MP4 lleva quemado): solo
+  // suena cuando algún clip lo trae; si no, el sonido lo dan las pistas —voz, música, efectos— como en el export.
+  const hayAudioClip = useMemo(
+    () =>
+      !props.audioSilenciadoGlobal &&
+      prog.some((s) => {
+        const aj = ajustes[s.clipNombre]
+        return !aj?.silencio && !aj?.audioSeparado && (aj?.volumen ?? 1) > 0.001 && aj?.congelarEn === undefined
+      }),
+    [prog, ajustes, props.audioSilenciadoGlobal]
+  )
+
+  const el = (k: 'a' | 'b') => (k === 'a' ? va : vb).current
+  const otro = (k: 'a' | 'b') => (k === 'a' ? 'b' : 'a')
+  const onTiempo = useRef(props.onTiempo)
+  onTiempo.current = props.onTiempo
+
+  function aplicarVisual(v: HTMLVideoElement, seg: SegProg | undefined, localOut: number, multOpacidad = 1, extraTransform = '') {
+    if (!seg || ocultoRef.current) {
+      v.style.opacity = '0'
+      v.style.transform = extraTransform
+      v.style.clipPath = ''
+      v.style.filter = ''
+      return
+    }
+    const tf = interpolarTransform(seg.keyframes, localOut, seg.color)
+    const c = seg.crop
+    if (c) {
+      const top = (c.y * 100).toFixed(2)
+      const right = Math.max(0, (1 - c.x - c.w) * 100).toFixed(2)
+      const bottom = Math.max(0, (1 - c.y - c.h) * 100).toFixed(2)
+      const left = (c.x * 100).toFixed(2)
+      v.style.clipPath = `inset(${top}% ${right}% ${bottom}% ${left}%)`
+    } else {
+      v.style.clipPath = ''
+    }
+    const filtrosCss: string[] = []
+    if (Math.abs(tf.brillo) >= 0.005) filtrosCss.push(`brightness(${(1 + tf.brillo).toFixed(3)})`)
+    if (Math.abs(tf.contraste - 1) >= 0.005) filtrosCss.push(`contrast(${tf.contraste.toFixed(3)})`)
+    if (Math.abs(tf.saturacion - 1) >= 0.005) filtrosCss.push(`saturate(${tf.saturacion.toFixed(3)})`)
+    const fx = seg.color?.filtro
+    const k = clamp(tf.intensidad, 0, 1)
+    if (fx && fx !== 'ninguno' && k > 0.005) {
+      if (fx === 'calido') filtrosCss.push(`sepia(${(0.28 * k).toFixed(3)}) saturate(${(1 + 0.18 * k).toFixed(3)})`)
+      else if (fx === 'frio') filtrosCss.push(`hue-rotate(${(-14 * k).toFixed(1)}deg) saturate(${(1 + 0.1 * k).toFixed(3)})`)
+      else if (fx === 'vivido') filtrosCss.push(`saturate(${(1 + 0.55 * k).toFixed(3)}) contrast(${(1 + 0.15 * k).toFixed(3)})`)
+      else if (fx === 'cinematografico') filtrosCss.push(`contrast(${(1 + 0.18 * k).toFixed(3)}) saturate(${Math.max(0.1, 1 - 0.12 * k).toFixed(3)}) sepia(${(0.14 * k).toFixed(3)})`)
+      else if (fx === 'bn') filtrosCss.push(`grayscale(${k.toFixed(3)})`)
+      else if (fx === 'sepia') filtrosCss.push(`sepia(${k.toFixed(3)})`)
+    }
+    v.style.filter = filtrosCss.join(' ')
+    const trKf = `translate(${(tf.x * 100).toFixed(2)}%, ${(tf.y * 100).toFixed(2)}%) scale(${tf.escala.toFixed(3)}) rotate(${tf.rotacion.toFixed(1)}deg)`
+    v.style.transform = extraTransform ? `${extraTransform} ${trKf}` : trKf
+    v.style.opacity = String(clamp(tf.opacidad * multOpacidad, 0, 1))
+  }
+
+  function resetEstilo(v: HTMLVideoElement, gain = 1, seg?: SegProg, localOut = 0) {
+    v.playbackRate = seg && seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
+    aplicarVisual(v, seg, localOut, 1)
+    setMediaGain(v, gain)
+  }
+
+  /** La mezcla del borde: soporta todas las transiciones de `unir.py` con duración configurable. */
+  function mezcla(a: HTMLVideoElement, b: HTMLVideoElement, pr: number, tipo: string, gA = 1, gB = 1, segA?: SegProg, segB?: SegProg, tA = 0, tB = 0) {
+    if (tipo === 'slideleft') {
+      aplicarVisual(a, segA, tA, 1, `translateX(${-pr * 30}%)`)
+      aplicarVisual(b, segB, tB, 1, `translateX(${(1 - pr) * 100}%)`)
+    } else if (tipo === 'slideright') {
+      aplicarVisual(a, segA, tA, 1, `translateX(${pr * 30}%)`)
+      aplicarVisual(b, segB, tB, 1, `translateX(${-(1 - pr) * 100}%)`)
+    } else if (tipo === 'slideup') {
+      aplicarVisual(a, segA, tA, 1, `translateY(${-pr * 30}%)`)
+      aplicarVisual(b, segB, tB, 1, `translateY(${(1 - pr) * 100}%)`)
+    } else if (tipo === 'slidedown') {
+      aplicarVisual(a, segA, tA, 1, `translateY(${pr * 30}%)`)
+      aplicarVisual(b, segB, tB, 1, `translateY(${-(1 - pr) * 100}%)`)
+    } else if (tipo === 'circleopen' || tipo === 'circleclose' || tipo === 'radial') {
+      aplicarVisual(a, segA, tA, 1)
+      aplicarVisual(b, segB, tB, 1)
+      const rPct = tipo === 'circleclose' ? (1 - pr) * 75 : pr * 75
+      if (tipo === 'circleclose') a.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
+      else b.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
+    } else if (tipo === 'fadeblack' || tipo === 'fadewhite') {
+      const opA = pr < 0.5 ? 1 - pr * 2 : 0
+      const opB = pr < 0.5 ? 0 : (pr - 0.5) * 2
+      aplicarVisual(a, segA, tA, opA)
+      aplicarVisual(b, segB, tB, opB)
+    } else {
+      aplicarVisual(a, segA, tA, 1 - pr)
+      aplicarVisual(b, segB, tB, pr)
+    }
+    setMediaGain(a, gA * Math.max(0, 1 - pr))
+    setMediaGain(b, gB * Math.min(1, pr))
+  }
+
+  function localOutDe(seg: SegProg, v: HTMLVideoElement, ahora = performance.now()): number {
+    if (seg.congelarEn !== undefined) return clamp((ahora - eng.current.segT0) / 1000, 0, seg.d)
+    if (seg.reversa) return clamp((ahora - eng.current.revT0) / 1000, 0, seg.d)
+    return clamp((v.currentTime - seg.desde) / seg.vel, 0, seg.d)
+  }
+
+  function posicion(): number {
+    const p = progRef.current
+    const e = eng.current
+    const v = el(e.cur)
+    const seg = p[e.i]
+    if (!v || !seg) return 0
+    return salidas[e.i] + localOutDe(seg, v)
+  }
+
+  /** El segundo de la fuente del clip que suena al segundo `t` de salida (el programa aplanado de los tramos). */
+  function fuenteDeSalida(t: number): { src: string; t: number; seg: SegProg; localOut: number } | null {
+    const p = progRef.current
+    let i = p.findIndex((_, j) => t < salidas[j] + p[j].d)
+    if (i < 0) i = p.length - 1
+    while (i + 1 < p.length && salidas[i + 1] <= t) i++ // en el solape de una transición gana el clip que entra
+    const seg = p[i]
+    if (!seg) return null
+    const localOut = clamp(t - salidas[i], 0, seg.d)
+    if (seg.congelarEn !== undefined) {
+      return { src: seg.src, t: Math.max(0, seg.congelarEn), seg, localOut }
+    }
+    const srcT = seg.reversa
+      ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
+      : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
+    return { src: seg.src, t: srcT, seg, localOut }
+  }
+
+  /** La tijera: con el tramo marcado (o un clic en la línea) la vista previa se queda en pausa sobre ese fotograma. */
+  function verFrame(t: number) {
+    if (enVivo && mo) {
+      pararExtras()
+      mo.pausa()
+      mo.ir(clamp(t, 0, durV))
+      return
+    }
+    parar()
+    setPos(t)
+    if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
+    const f = fuenteDeSalida(t)
+    const v = va.current
+    const w = vb.current
+    if (w) {
+      w.pause()
+      w.style.opacity = '0'
+      w.style.transform = ''
+      w.volume = 1
+    }
+    if (!f || !v) return
+    resetEstilo(v, 1, f.seg, f.localOut)
+    const poner = () => {
+      v.currentTime = f.t
+      v.pause()
+    }
+    if (cargado.current?.src !== f.src || !cargado.current.ok) {
+      cargado.current = { src: f.src, ok: false }
+      v.onloadedmetadata = () => {
+        cargado.current!.ok = true
+        poner()
+      }
+      v.src = f.src
+    } else poner()
+  }
+
+  function cuadro() {
+    const p = progRef.current
+    const e = eng.current
+    const cur = el(e.cur)
+    if (!cur || !p.length) return
+    const seg = p[e.i]
+    const ahora = performance.now()
+    if (seg.reversa && seg.congelarEn === undefined) {
+      const localRev = clamp((ahora - e.revT0) / 1000, 0, seg.d)
+      const targetSrc = clamp(seg.fin - localRev * seg.vel, seg.desde, seg.fin - 0.04)
+      if (Math.abs(cur.currentTime - targetSrc) > 0.05) {
+        try { cur.currentTime = targetSrc } catch {}
+      }
+    }
+    const localCur = localOutDe(seg, cur, ahora)
+    if (e.blend) {
+      const pr = Math.min(1, (ahora - e.t0) / Math.max(1, e.dur))
+      const nxt = el(otro(e.cur))
+      const ns = p[e.i + 1]
+      const gCur = gananciaClipEn(seg.clipNombre, localCur, seg.d)
+      const localNxt = nxt && ns ? localOutDe(ns, nxt, ahora) : 0
+      const gNxt = nxt && ns ? gananciaClipEn(ns.clipNombre, localNxt, ns.d) : 0
+      if (nxt) mezcla(cur, nxt, pr, e.tipo, gCur, gNxt, seg, ns, localCur, localNxt)
+      if (pr >= 1) {
+        cur.pause()
+        const nuevo = otro(e.cur)
+        const nv = el(nuevo)!
+        resetEstilo(nv, gNxt, ns, localNxt)
+        e.cur = nuevo
+        e.i++
+        e.blend = false
+      }
+    } else {
+      const gCur = gananciaClipEn(seg.clipNombre, localCur, seg.d)
+      aplicarVisual(cur, seg, localCur, 1)
+      setMediaGain(cur, gCur)
+      const restan = seg.d - localCur
+      const tr = seg.tr
+      if (e.i < p.length - 1 && tr > 0 && restan <= tr + 0.06) {
+        const ns = p[e.i + 1]
+        const nxt = el(otro(e.cur))
+        if (nxt) {
+          nxt.src = ns.src
+          nxt.playbackRate = ns.congelarEn === undefined && !ns.reversa ? ns.vel : 1
+          nxt.currentTime = ns.congelarEn !== undefined ? ns.congelarEn : ns.reversa ? ns.fin - 0.04 : ns.desde
+          resetEstilo(nxt, 0, ns, 0)
+          e.segT0 = ahora
+          e.revT0 = ahora
+          if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
+          e.blend = true
+          e.t0 = ahora
+          e.dur = tr * 1000
+          e.tipo = seg.tipo
+        }
+      } else if (localCur >= seg.d - 0.04 || (seg.congelarEn === undefined && !seg.reversa && (cur.currentTime >= seg.fin - 0.04 || cur.ended))) {
+        if (e.i >= p.length - 1) {
+          terminar()
+          return
+        }
+        const ns = p[e.i + 1]
+        const nxt = el(otro(e.cur))
+        if (nxt) {
+          nxt.src = ns.src
+          nxt.playbackRate = ns.congelarEn === undefined && !ns.reversa ? ns.vel : 1
+          nxt.currentTime = ns.congelarEn !== undefined ? ns.congelarEn : ns.reversa ? ns.fin - 0.04 : ns.desde
+          resetEstilo(nxt, gananciaClipEn(ns.clipNombre, 0, ns.d), ns, 0)
+          e.segT0 = ahora
+          e.revT0 = ahora
+          if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
+          else nxt.pause()
+          cur.pause()
+          e.cur = otro(e.cur)
+          e.i++
+        }
+      }
+    }
+    const t = posicion()
+    const segActual = p[e.i]
+    const vozClipActiva = segActual ? gananciaClipEn(segActual.clipNombre, localOutDe(segActual, el(e.cur)!, ahora), segActual.d) > 0.01 : false
+    sincronizarExtras(t, vozClipActiva)
+    if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
+    onTiempo.current?.(t)
+    // El reloj se repinta unas veces por segundo, no a cada cuadro.
+    if (cuadros.current++ % 3 === 0) setPos(t)
+    raf.current = requestAnimationFrame(cuadro)
+  }
+  const cuadros = useRef(0)
+
+  function parar() {
+    if (enVivo && mo) {
+      mo.pausa()
+      pararExtras()
+      return
+    }
+    const t = posicion()
+    cancelAnimationFrame(raf.current)
+    va.current?.pause()
+    vb.current?.pause()
+    pararExtras()
+    setSonando(false)
+    setPos(t)
+  }
+
+  /** Reproduce el montaje desde `desde` (0 al empezar, el segundo pedido al resumir o saltar). */
+  function empezar(desde = 0) {
+    if (enVivo && mo) {
+      setTermino(false)
+      mo.ir(clamp(desde, 0, durV))
+      mo.play()
+      return
+    }
+    parar()
+    cargado.current = null
+    const p = progRef.current
+    if (!p.length) return
+    let i = p.findIndex((_, j) => desde < salidas[j] + p[j].d)
+    if (i < 0) i = p.length - 1
+    const seg = p[i]
+    const localOut = clamp(Math.max(0, desde - salidas[i]), 0, seg.d)
+    const ahora = performance.now()
+    eng.current = { i, cur: 'a', blend: false, t0: 0, dur: 0, tipo: '', segT0: ahora - localOut * 1000, revT0: ahora - localOut * 1000 }
+    const a = va.current
+    if (!a || !seg) return
+    const w = vb.current
+    if (w) {
+      w.pause()
+      w.style.opacity = '0'
+      w.style.transform = ''
+      setMediaGain(w, 0)
+    }
+    a.src = seg.src
+    a.playbackRate = seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
+    a.currentTime = seg.congelarEn !== undefined
+      ? seg.congelarEn
+      : seg.reversa
+        ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
+        : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
+    const gIni = gananciaClipEn(seg.clipNombre, localOut, seg.d)
+    resetEstilo(a, gIni, seg, localOut)
+    if (seg.congelarEn === undefined && !seg.reversa) void a.play().catch(() => {})
+    else a.pause()
+    sincronizarExtras(desde, gIni > 0.01)
+    setTermino(false)
+    setSonando(true)
+    raf.current = requestAnimationFrame(cuadro)
+  }
+
+  /** Los atajos: espacio reproduce o pausa; las flechas van a un segundo (en pausa, su fotograma). */
+  useEffect(() => {
+    const c = props.control
+    if (!c) return
+    c.current = {
+      toggle: () => (reproduciendo ? parar() : empezar(termino ? 0 : posV)),
+      ir: (t) => (reproduciendo ? empezar(clamp(t, 0, durV)) : verFrame(clamp(t, 0, durV)))
+    }
+    return () => {
+      c.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    props.onSonando?.(reproduciendo)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reproduciendo])
+
+  function terminar() {
+    parar()
+    setTermino(true)
+    setPos(total)
+    if (barra.current) barra.current.style.width = '100%'
+  }
+
+  /** Un clic en la barra de progreso: ir a ese segundo de salida, en pausa. */
+  function irAlProgreso(e: React.MouseEvent<HTMLDivElement>) {
+    const elx = e.currentTarget.getBoundingClientRect()
+    const f = clamp((e.clientX - elx.left) / elx.width, 0, 1)
+    verFrame(f * durV)
+  }
+
+  // Si cambian los ajustes, la vista previa se para: lo que sonaba ya no es lo que se ve.
+  const clave = prog.map((p) => `${p.desde}-${p.fin}-${p.tipo}-${p.tr}`).join('|')
+  useEffect(() => {
+    parar()
+    setPos(0)
+    if (barra.current) barra.current.style.width = '0%'
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave])
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(raf.current)
+      pararExtras()
+      void audioCtxRef.current?.close().catch(() => {})
+    },
+    []
+  )
+
+  // Al salir de la pestaña Video el monitor se oculta: la reproducción se pausa (como el monitor de siempre).
+  useEffect(() => {
+    if (props.visible === false && reproduciendo) parar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.visible])
+
+  // Con el tramo marcado para la tijera (o un clic nuevo en la línea), la vista previa se queda en su fotograma.
+  useEffect(() => {
+    if (props.ver === undefined) return
+    const id = setTimeout(() => verFrame(props.ver!), 120)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.ver])
+
+  // En vivo: el segundo lo reporta la composición (ya cae en `m.reloj`, el mismo de la línea de tiempo); la barra
+  // de progreso y las pistas de audio extra siguen ese reloj.
+  useEffect(() => {
+    if (!enVivo || !barra.current || durV <= 0) return
+    barra.current.style.width = `${clamp(posV / durV, 0, 1) * 100}%`
+  }, [enVivo, posV, durV])
+
+  useEffect(() => {
+    if (!enVivo || !mo?.playing) return
+    let rafV = 0
+    const paso = () => {
+      sincronizarExtras(mo.reloj.get(), false)
+      rafV = requestAnimationFrame(paso)
+    }
+    rafV = requestAnimationFrame(paso)
+    return () => cancelAnimationFrame(rafV)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enVivo, mo?.playing])
+
+  useEffect(() => {
+    if (enVivo && !mo?.playing) pararExtras()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enVivo, mo?.playing])
+
+  // El sonido del iframe es el audio del clip: solo suena cuando el clip lo trae. Si no, lo dan las pistas —voz,
+  // música, efectos— igual que en el export, y el iframe calla para no duplicar la mezcla de la composición.
+  useEffect(() => {
+    const motor = props.motor
+    if (!motor) return
+    if (enVivo) {
+      if (silencioPrevio.current === null) silencioPrevio.current = motor.silencio
+      motor.setSilencio(!hayAudioClip)
+    } else if (silencioPrevio.current !== null) {
+      motor.setSilencio(silencioPrevio.current)
+      silencioPrevio.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enVivo, hayAudioClip])
+
+  // Fin del video en vivo: la composición avisa `playing:false` al llegar al final.
+  useEffect(() => {
+    if (enVivo) setTermino(!mo?.playing && durV > 0 && posV >= durV - 0.15)
+  }, [enVivo, mo?.playing, posV, durV])
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Las acciones: autoguardado desde `useRecortes` y Rearmar (`unir.py`).
+  const [error, setError] = useState('')
+  const [ocupado, setOcupado] = useState<'rearmar' | null>(null)
+  const [exportAbierto, setExportAbierto] = useState(false)
+  const [estado, setEstado] = useState<Estado>(datos.estado)
+  const [log, setLog] = useState('')
+  const sondeo = useRef<ReturnType<typeof setInterval> | null>(null)
+  const corriendo = estado.estado === 'corriendo'
+
+  // Un rearme que ya venía corriendo (o que se lanzó antes de abrir el monitor o por acción del agente) se sigue en vivo.
+  useEffect(() => {
+    setEstado(datos.estado)
+    if (datos.estado.estado === 'corriendo') sondear()
+    const onRenderPush = (ev: Event) => {
+      const det = (ev as CustomEvent<{ proyecto?: string; evento?: string; estado?: Estado }>).detail
+      if (!det || det.proyecto !== datos.proyecto || det.evento !== 'render' || !det.estado) return
+      setEstado(det.estado)
+      if (det.estado.estado === 'corriendo') sondear()
+      else if (det.estado.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
+    }
+    addEventListener('hermit-recortes', onRenderPush)
+    return () => removeEventListener('hermit-recortes', onRenderPush)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [datos.proyecto])
+  useEffect(
+    () => () => {
+      if (sondeo.current) clearInterval(sondeo.current)
+    },
+    []
+  )
+  // Tamaño del marco para el SVG del barrido de exportación (borde horario, como CapCut).
+  useEffect(() => {
+    const el = refRender.current
+    if (!el || !corriendo) return
+    const medir = () => {
+      const r = el.getBoundingClientRect()
+      setTamRender((t) => (Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t))
+    }
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [corriendo])
+  useEffect(() => {
+    const el = refMonitor.current
+    if (!el) return
+    const medir = () => {
+      const r = el.getBoundingClientRect()
+      setTamMonitor((t) => (Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t))
+    }
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  function sondear() {
+    if (sondeo.current) return
+    sondeo.current = setInterval(async () => {
+      try {
+        const e = await api<Estado & { log?: string }>(`/api/recortes/estado?${params(props.donde)}`)
+        setEstado(e)
+        if (e.log) setLog(e.log)
+        if (e.estado !== 'corriendo') {
+          if (sondeo.current) clearInterval(sondeo.current)
+          sondeo.current = null
+          if (e.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
+          props.onRearmeFin?.(e.estado)
+        }
+      } catch {
+        // Un fallo de red no corta el sondeo: el siguiente intento lo retoma.
+      }
+    }, 850)
+  }
+
+  async function rearmar() {
+    if (corriendo || ocupado) return
+    setExportAbierto(false)
+    setOcupado('rearmar')
+    setError('')
+    try {
+      // Lo que se re-arma es lo guardado: si queda algún cambio pendiente, se vacía el autoguardado antes.
+      if (props.estadoGuardado !== 'guardado' && !(await props.onGuardarAhora())) return
+      await api('/api/recortes/rearmar', { ...props.donde, formato: props.formato, exportar: props.exportar })
+      setEstado({ estado: 'corriendo', progreso: 2, etapa: 'Analizando clips' })
+      sondear()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOcupado(null)
+    }
+  }
+
+  const pctProg = clamp(estado.progreso ?? 0, 0, 100)
+  // Subtítulos y textos se dibujan en píxeles de video (los mismos que quema unir.py), convertidos a pantalla con
+  // la escala real del marco — la previa es fiel al MP4 a cualquier tamaño de ventana.
+  const resLado = props.exportar?.resolucion === '720p' ? 720 : props.exportar?.resolucion === '1440p' ? 1440 : 1080
+  const fmtVideo = props.formato ?? 'vertical'
+  const anchoVideo = fmtVideo === 'horizontal' ? Math.round((resLado * 16) / 9 / 2) * 2 : resLado
+  const altoVideo = fmtVideo === 'horizontal' ? resLado : fmtVideo === 'cuadrado' ? resLado : Math.round((resLado * 16) / 9 / 2) * 2
+  const escalaVideo = tamMonitor.h > 0 ? tamMonitor.h / altoVideo : 0.22
+  const letraVideo = props.subEstilo?.tamano ?? (fmtVideo === 'vertical' ? Math.round(anchoVideo * 0.075) : Math.round(altoVideo * 0.085))
+  const estadoTxt =
+    estado.estado === 'corriendo'
+      ? estado.etapa || 'Rearmando…'
+      : estado.estado === 'error'
+        ? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`
+        : estado.estado === 'interrumpido'
+          ? 'Rearme a medias: relánzalo'
+          : ''
+
+  return (
+    <section className="estudio-centro estudio-video estudio-video-clips" style={props.visible === false ? { display: 'none' } : undefined} aria-label="El video de los clips">
+      <div className="monitor-marco">
+        <div className="escenario">
+          <div className="monitor-caja">
+            {/* Los clips respetan el formato elegido (9:16, 16:9 o 1:1). */}
+            <div
+              ref={refMonitor}
+              className="monitor"
+              style={{ '--ratio': props.formato === 'horizontal' ? '1.7778' : props.formato === 'cuadrado' ? '1' : '0.5625' } as React.CSSProperties}
+              onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
+            >
+              {enVivo && mo ? (
+                !props.videoOculto &&
+                mo.montado &&
+                [mo.marcos.actual, mo.marcos.nuevo].map(
+                  (f) =>
+                    f && (
+                      <iframe
+                        key={f.n}
+                        ref={(el) => void (el ? mo.elems.current.set(f.n, el) : mo.elems.current.delete(f.n))}
+                        src={f.url}
+                        allow="autoplay"
+                        title="Video en vivo"
+                        className={f === mo.marcos.actual ? undefined : 'monitor-nuevo'}
+                      />
+                    )
+                )
+              ) : (
+                <>
+                  <video ref={va} playsInline preload="auto" />
+                  <video ref={vb} playsInline preload="auto" style={{ opacity: 0 }} />
+                </>
+              )}
+              {!props.videoOculto && (() => {
+                const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
+                const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
+                const tfAct = segAct ? interpolarTransform(segAct.keyframes, localAct, segAct.color) : null
+                const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
+                return (
+                <div className="monitor-capas" aria-hidden="true">
+                  {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
+                  {(props.textos ?? [])
+                    .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
+                    .map((ov) => {
+                      const localT = posV - ov.desde
+                      const remT = ov.hasta - posV
+                      let op = 1
+                      let extraT = ''
+                      if (ov.animacion === 'fade') op = Math.min(1, localT / 0.22, remT / 0.22)
+                      else if (ov.animacion === 'pop') {
+                        const sc = localT < 0.16 ? 0.75 + (localT / 0.16) * 0.25 : 1
+                        extraT = ` scale(${sc.toFixed(3)})`
+                        op = Math.min(1, localT / 0.12, remT / 0.12)
+                      } else if (ov.animacion === 'slide') {
+                        const dy = localT < 0.22 ? (1 - localT / 0.22) * 18 : 0
+                        extraT = ` translateY(${dy.toFixed(1)}px)`
+                        op = Math.min(1, localT / 0.12, remT / 0.12)
+                      }
+                      return (
+                        <div
+                          key={ov.id}
+                          className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                          style={{
+                            left: `${(ov.x ?? 0.5) * 100}%`,
+                            top: `${(ov.y ?? 0.22) * 100}%`,
+                            transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${extraT}`,
+                            // Mismo tamaño base que el estilo Overlay de unir.py (letra de subtítulos × 0.9), a escala de video.
+                            fontSize: `${Math.max(6, Math.round(letraVideo * 0.9 * escalaVideo))}px`,
+                            color: ov.color ?? COLOR_TEXTO_DEFECTO,
+                            ...(ov.fondo ? { background: ov.fondo } : {}),
+                            // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
+                            ...(ov.fuente && ov.fuente !== 'inter' ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` } : {}),
+                            opacity: op
+                          }}
+                        >
+                          {ov.texto}
+                        </div>
+                      )
+                    })}
+                  {(() => {
+                    // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
+                    // no se dibujan: saldrían dobles sobre los del video.
+                    const sub = (props.subtitulos ?? []).find((s) => !s.ref && posV >= s.inicio && posV <= s.fin)
+                    if (!sub) return null
+                    const est = props.subEstilo ?? {}
+                    const tpl = est.plantilla ?? 'clasico'
+                    const scaleFactor = Math.max(4, Math.round((est.tamano ?? letraVideo) * escalaVideo))
+                    const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
+                    const color = est.color ?? COLOR_TEXTO_DEFECTO
+                    return (
+                      <div
+                        className={`monitor-sub ${tpl}`}
+                        style={{
+                          top: `${(est.posicionY ?? 0.76) * 100}%`,
+                          fontSize: `${scaleFactor}px`,
+                          color,
+                          ...(est.fuente && est.fuente !== 'inter' ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` } : {}),
+                        }}
+                      >
+                        <span>
+                          {sub.palabras?.length
+                            ? sub.palabras.map((w, idx) => {
+                                const activa = posV >= w.s && posV <= w.e
+                                const palStyle = !activa
+                                  ? undefined
+                                  : tpl === 'karaoke'
+                                    ? { background: acento, color: 'var(--media-bg)' }
+                                    : tpl === 'neon'
+                                      ? { color: acento, textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)` }
+                                      : { color: acento }
+                                return (
+                                  <span
+                                    key={`${sub.id}-${idx}`}
+                                    className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
+                                    style={palStyle}
+                                  >
+                                    {idx > 0 ? ' ' : ''}{w.t}
+                                  </span>
+                                )
+                              })
+                            : sub.texto}
+                        </span>
+                      </div>
+                    )
+                  })()}
+                </div>
+                )
+              })()}
+              {enVivo && mo?.motor?.armando && (
+                <span className="monitor-aviso">
+                  <span className="spinner" /> Actualizando
+                </span>
+              )}
+              {props.videoOculto && <div className="monitor-vacio">Pista de video oculta</div>}
+              {!reproduciendo && !termino && !props.videoOculto && prog.length > 0 && (
+                <span className="monitor-play">
+                  <Icono de="play" />
+                </span>
+              )}
+              {termino && <div className="monitor-vacio">Fin del video · «Exportar MP4» genera el archivo final</div>}
+              {estado.estado === 'corriendo' && (
+                <div className="monitor-render" ref={refRender} aria-hidden="true">
+                  {/* Velo como en CapCut: el preview se apaga mientras renderiza y no acepta clics. */}
+                  <div className="monitor-render-vello" />
+                  {tamRender.w > 8 && tamRender.h > 8 && (() => {
+                    // Borde horario como en CapCut: el % recorre el perímetro del marco en sentido horario desde la
+                    // esquina superior izquierda, con cabeza brillante; el resto queda en un borde tenue. Va pegado
+                    // al filo del monitor (m = 3): más adentro se veía un hueco entre el marco y el recorrido.
+                    const m = 3
+                    const w = tamRender.w - m * 2
+                    const h = tamRender.h - m * 2
+                    const per = 2 * (w + h)
+                    const cabeza = (pctProg / 100) * per
+                    return (
+                      <svg className="monitor-render-svg" width={tamRender.w} height={tamRender.h}>
+                        <rect className="monitor-render-borde-fondo" x={m} y={m} width={w} height={h} rx="5" />
+                        <rect
+                          className="monitor-render-borde-lleno"
+                          x={m}
+                          y={m}
+                          width={w}
+                          height={h}
+                          rx="5"
+                          strokeDasharray={`${Math.max(cabeza, 0.01)} ${per}`}
+                        />
+                        <rect
+                          className="monitor-render-cabeza"
+                          x={m}
+                          y={m}
+                          width={w}
+                          height={h}
+                          rx="5"
+                          strokeDasharray={`1.6 ${per - 1.6}`}
+                          strokeDashoffset={-cabeza}
+                        />
+                      </svg>
+                    )
+                  })()}
+                  <span className="monitor-render-pct mono">{pctProg}%</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="transporte">
+          <button className="transporte-play" disabled={!prog.length} title="Reproducir o pausar (clic en el video)" onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}>
+            <Icono de={reproduciendo ? 'pausa' : 'play'} />
+          </button>
+          <div className="rec-progreso" title="Ir a este segundo" onClick={irAlProgreso}>
+            <div ref={barra} />
+          </div>
+          <span className="transporte-reloj mono small">
+            {reloj(posV, true)} / {reloj(durV, true)}
+          </span>
+          {props.vistaSelector}
+          <span className="spacer" />
+          {(estadoTxt || error || log) && (
+            <span className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`} title={log || error}>
+              {corriendo && (
+                <span className="rec-rearmar-prog" aria-hidden="true">
+                  <span style={{ width: `${pctProg}%` }} />
+                </span>
+              )}
+              {error || estadoTxt}
+            </span>
+          )}
+          {props.estadoGuardado === 'error' ? (
+            <button
+              type="button"
+              className="rec-guardado error"
+              title={props.errorGuardado || 'Error al autoguardar · clic para reintentar'}
+              onClick={() => void props.onGuardarAhora()}
+            >
+              Error · Reintentar
+            </button>
+          ) : (
+            <span
+              className={`rec-guardado ${props.estadoGuardado}`}
+              title={
+                props.estadoGuardado === 'guardando'
+                  ? 'Guardando recortes.json automáticamente…'
+                  : props.estadoGuardado === 'pendiente'
+                    ? 'Cambios pendientes de autoguardado (clic para guardar ya)'
+                    : 'Todos los cambios guardados en recortes.json'
+              }
+              role={props.estadoGuardado === 'pendiente' ? 'button' : undefined}
+              onClick={props.estadoGuardado === 'pendiente' ? () => void props.onGuardarAhora() : undefined}
+              style={props.estadoGuardado === 'pendiente' ? { cursor: 'pointer' } : undefined}
+            >
+              {props.estadoGuardado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
+              {props.estadoGuardado === 'guardado' && <Icono de="palomita" />}
+              {props.estadoGuardado === 'guardando' ? 'Guardando…' : props.estadoGuardado === 'pendiente' ? 'Sin guardar' : 'Guardado'}
+            </span>
+          )}
+          <div className="rec-export-wrap">
+            <button
+              type="button"
+              className={`ghost small${exportAbierto ? ' activa' : ''}`}
+              title="Ajustar preset de exportación (formato, resolución, fps, bitrate, codec, audio)"
+              onClick={() => setExportAbierto((v) => !v)}
+            >
+              {props.exportar?.resolucion === '4k' ? '4K' : (props.exportar?.resolucion ?? '1080p')} · {props.exportar?.fps ?? 30}fps{props.exportar?.codec === 'hevc' ? ' · HEVC' : ''}
+            </button>
+          </div>
+          <button
+            className="primary small rec-accion"
+            disabled={!!ocupado || corriendo}
+            title="Elegir formato, calidad y exportar"
+            onClick={() => setExportAbierto(true)}
+          >
+            {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
+            {corriendo ? `Exportando ${pctProg}%` : 'Exportar MP4'}
+          </button>
+        </div>
+      </div>
+      {props.inspector && (
+        <aside className="rec-inspector" aria-label="Inspector de propiedades">
+          {props.inspector}
+        </aside>
+      )}
+      {exportAbierto && (
+        <div className="modal-backdrop" onClick={() => !corriendo && setExportAbierto(false)}>
+          <div
+            className="modal rec-export-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Exportar MP4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2>Exportar MP4</h2>
+            <div className="rec-export-campos">
+              <div className="rec-campo">
+                <span className="muted">Forma del video</span>
+                <div className="rec-pills rec-pills-formato">
+                  {([
+                    { v: 'vertical' as const, nombre: 'Vertical', uso: 'TikTok · Reels · Shorts', w: 9, h: 16 },
+                    { v: 'horizontal' as const, nombre: 'Horizontal', uso: 'YouTube', w: 16, h: 9 },
+                    { v: 'cuadrado' as const, nombre: 'Cuadrado', uso: 'Posts', w: 1, h: 1 },
+                  ]).map((f) => (
+                    <button key={f.v} type="button" className={`rec-pill rec-pill-formato${(props.formato ?? 'vertical') === f.v ? ' activa' : ''}`} onClick={() => props.onCambiarFormato?.(f.v)}>
+                      <span className="rec-forma" style={{ aspectRatio: `${f.w} / ${f.h}` }} aria-hidden="true" />
+                      <span className="rec-forma-txt"><b>{f.nombre}</b><i>{f.uso}</i></span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="rec-campo">
+                <span className="muted">Calidad</span>
+                <div className="rec-pills">
+                  {([['720p', '720p · ligera'], ['1080p', '1080p · nítida'], ['1440p', '1440p · muy nítida'], ['4k', '4K · máxima']] as const).map(([r, l]) => (
+                    <button key={r} type="button" className={`rec-pill${(props.exportar?.resolucion ?? '1080p') === r ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, resolucion: r })} title={r === '720p' ? 'Para WhatsApp y archivos ligeros' : r === '1440p' ? 'Entre Full HD y 4K' : r === '4k' ? 'El doble de 1080p: archivos grandes' : 'El estándar para TikTok, Reels y YouTube'}>{l}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="rec-campo">
+                <span className="muted">Suavidad</span>
+                <div className="rec-pills">
+                  {([24, 30, 60] as const).map((f) => (
+                    <button key={f} type="button" className={`rec-pill${(props.exportar?.fps ?? 30) === f ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, fps: f })} title="Fotogramas por segundo: más número = movimiento más suave">{f} fps</button>
+                  ))}
+                </div>
+              </div>
+              <div className="rec-campo">
+                <span className="muted">Peso del archivo</span>
+                <div className="rec-pills">
+                  {([['auto', 'Automático'], ['alta', 'Alta'], ['media', 'Media'], ['ligera', 'Baja']] as const).map(([b, l]) => (
+                    <button key={b} type="button" className={`rec-pill${(props.exportar?.bitrate ?? 'auto') === b ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, bitrate: b })} title={b === 'auto' ? 'Hermit elige la mejor calidad para tu video' : b === 'alta' ? 'Máxima calidad: archivo más pesado' : b === 'media' ? 'Equilibrio entre calidad y peso' : 'Archivo pequeño: algo menos de nitidez'}>{l}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="rec-campo">
+                <span className="muted">Compatibilidad</span>
+                <div className="rec-pills">
+                  {([['h264', 'Universal'], ['hevc', 'Liviano']] as const).map(([c, l]) => (
+                    <button key={c} type="button" className={`rec-pill${(props.exportar?.codec ?? 'h264') === c ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, codec: c })} title={c === 'hevc' ? 'HEVC (H.265): ~40% menos peso, ideal para archivar o enviar' : 'H.264: se abre en cualquier teléfono, TV o editor'}>{l}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="rec-campo">
+                <span className="muted">Calidad de audio</span>
+                <div className="rec-pills">
+                  {([['128k', 'Estándar'], ['192k', 'Buena'], ['256k', 'Alta'], ['320k', 'Máxima']] as const).map(([a, l]) => (
+                    <button key={a} type="button" className={`rec-pill${(props.exportar?.audioBitrate ?? '192k') === a ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, audioBitrate: a })} title={`${a} de bitrate: más número = audio más fiel`}>{l}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="ghost" disabled={corriendo} onClick={() => setExportAbierto(false)}>Cancelar</button>
+              <button
+                type="button"
+                className="primary"
+                disabled={!!ocupado || corriendo}
+                onClick={() => { setExportAbierto(false); void rearmar() }}
+              >
+                {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
+                Exportar MP4 ahora
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

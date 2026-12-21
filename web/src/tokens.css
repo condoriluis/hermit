@@ -1,0 +1,80 @@
+/* La única fuente de color de Hermit: grafito neutro y menta. Los componentes usan el rol, no el color. */
+:root {
+  color-scheme: dark;
+
+  --bg: #0b0e11;
+  --panel: #12161b;
+  --panel-2: #181d24;
+
+  --line: #232a33;
+  --line-fuerte: #323c49;
+
+  --text: #e8edf2;
+  --text-2: #c4ccd6;
+  --muted: #8b97a5;
+  --placeholder: #667281;
+
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
+  --on-solid: #04201c;
+
+  --warn: #fbbf24;
+  --warn-soft: color-mix(in srgb, var(--warn) 13%, transparent);
+  --warn-border: color-mix(in srgb, var(--warn) 45%, transparent);
+
+  --ok: #4ade80;
+  --ok-soft: color-mix(in srgb, var(--ok) 13%, transparent);
+  --ok-border: color-mix(in srgb, var(--ok) 35%, transparent);
+
+  --bad: #f87171;
+  --bad-soft: color-mix(in srgb, var(--bad) 13%, transparent);
+  --bad-border: color-mix(in srgb, var(--bad) 45%, transparent);
+
+  --scrim: rgba(5, 9, 16, 0.78);
+  --scrim-control: rgba(5, 9, 16, 0.82);
+  --scrim-fuerte: rgba(5, 9, 16, 0.92);
+  --scrim-suave: rgba(5, 9, 16, 0.35);
+
+  --shadow: rgba(0, 0, 0, 0.5);
+  --shadow-fuerte: rgba(0, 0, 0, 0.6);
+
+  --media-bg: #000;
+
+  /* Los colores por defecto del pipeline de video, no de la paleta de la app: el acento karaoke de cada
+     estilo de subtítulo (skills/video-base/scripts/subtitulos.py) y el golpe por defecto de la portada
+     (portada_sin_ia.mjs). La vista previa de clips los usa cuando no se elige acento. */
+  --sub-acento-minimal: #fff4e6;
+  --sub-acento-crimen: #ffb042;
+  --sub-acento-top: #ffff00;
+  --sub-acento-archivo: #ff4d4d;
+  --sub-acento-varela: #22d3ee;
+  --portada-golpe: #ffe600;
+
+  /* Los colores de la marca de Facebook, para la vista previa de un post (FacebookPreview.tsx): la imita, no son la
+     paleta de la app. */
+  --fb: #1877f2;
+  --fb-claro: #5b9dff;
+  --fb-fondo: #0f1419;
+  --fb-texto: #ffffff;
+
+  --radio: 10px;
+  --mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+
+  /* Alias para las hojas del estudio de Imágenes (EstudioImagenes.css): nombres de variables de otros temas;
+     aquí todo es el acento menta y el panel de siempre. */
+  --suave: color-mix(in srgb, var(--muted) 35%, var(--text));
+  --gris-300: var(--muted);
+  --gris-950: var(--bg);
+  --radio-tarjeta: 14px;
+  --cristal-fondo: var(--panel);
+  --cristal-borde: var(--line);
+  --cristal-reflejo: none;
+  --cristal-fondo-flotante: var(--panel);
+  --cristal-sombra-flotante: 0 16px 36px color-mix(in srgb, var(--bg) 65%, transparent);
+  --acento-imagen: var(--accent);
+  --acento-modelo: var(--accent);
+  --acento-codex: var(--accent);
+  --acento-voz: var(--accent);
+}

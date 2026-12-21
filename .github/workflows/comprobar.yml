@@ -1,0 +1,83 @@
+# Comprueba lo que llegaría a la app instalada antes de publicar desde venta.
+# Usa el empaquetado real en cada sistema (las dos de Mac, Intel y Apple Silicon); deja los archivos en el runner.
+name: Comprobar Hermit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comprobar-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  comprobar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, macos-15, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # El módulo nativo (crates/hermit-native) se compila en cada sistema; sin él
+      # Hermit cae a FFmpeg, pero aquí se prueba también el camino rápido.
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm run build-native
+      # Las pruebas de YouTube generan videos y extraen sus fotogramas con FFmpeg.
+      - name: Instalar FFmpeg en Windows
+        if: runner.os == 'Windows'
+        run: |
+          choco install ffmpeg --yes --no-progress
+          # A veces el shim de chocolatey no queda en el PATH del siguiente paso: se busca el ffmpeg.exe real
+          # dentro del paquete y se agrega su carpeta al PATH del job.
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            $exe = Get-ChildItem 'C:\ProgramData\chocolatey\lib\ffmpeg' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe) {
+              $dir = Split-Path $exe.FullName
+              $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+              $env:Path = "$dir;$env:Path"
+            }
+          }
+          ffmpeg -version | Select-Object -First 1
+      - name: Instalar FFmpeg en Mac
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+      - name: Instalar FFmpeg en Linux
+        if: runner.os == 'Linux'
+        # El espejo de Ubuntu del runner se atora algunos días y bajar FFmpeg (unos 100 MB con sus librerías) pasa de los
+        # diez minutos. Reintenta cada descarga y, si de verdad se atoró, corta a los treinta en vez de esperar al límite.
+        timeout-minutes: 30
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install --yes ffmpeg
+      - run: ffmpeg -version
+      - run: npm test
+      # La sintaxis de los scripts de las skills; sin videos hechos, las plantillas se saltan.
+      - run: npm run comprobar-skills
+      # compilar incluye el typecheck y comprueba los paquetes que llevará el servidor.
+      - run: npm run compilar -- --sin-instalador
+        env:
+          HERMIT_TUYO: ${{ secrets.HERMIT_TUYO }}
+          # Reproduce también los secretos vacíos que GitHub entrega cuando faltan.
+          # Mac usa la firma ad hoc; esta comprobación no necesita credenciales.
+          CSC_LINK: ''
+          CSC_KEY_PASSWORD: ''
+          WIN_CSC_LINK: ''
+          WIN_CSC_KEY_PASSWORD: ''
+          APPLE_ID: ''
+          APPLE_APP_SPECIFIC_PASSWORD: ''
+          APPLE_TEAM_ID: ''

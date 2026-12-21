@@ -1,0 +1,70 @@
+"""
+El short, otra vez, con lo que el usuario cambió a mano en el Editor (`public/edicion.json`, V8): colores, tamaño,
+fuente, corrimiento y palabras de los subtítulos. Lo corre el «Renderizar» de Hermit desde la raíz del proyecto.
+
+    python -B -X utf8 <skill>/scripts/final.py
+
+La composición «Video» lee la edición en vivo (`vigilarEdicion` de `plantilla/src/edicion.ts`) y lleva el audio
+dentro (voz, música y efectos: este estilo no mezcla por ffmpeg como los declarativos), así que es el mismo render de
+`npm run render` —`render.cjs` de video-base, que ya dibuja con ANGLE y avisa el avance— más el volumen a −16 LUFS de
+`tools/volumen.mjs`. El MP4 se escribe aparte y se pone en `out/video.mp4` al final: el estudio puede tenerlo abierto.
+"""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+BASE = SKILL.parent / "video-base" / "scripts"
+sys.path.insert(0, str(BASE))
+import candado  # noqa: E402
+from espacio import comprobar_disco  # noqa: E402
+from remate import PORTADAS, poner  # noqa: E402
+
+
+def correr(*cmd, **kw) -> None:
+    print("›", " ".join(str(c) for c in cmd), flush=True)
+    subprocess.run([str(c) for c in cmd], check=True, **kw)
+
+
+def main() -> None:
+    raiz = Path.cwd()
+    if not (raiz / "package.json").exists() or not (raiz / "src" / "index.ts").exists():
+        sys.exit("Córrelo desde la raíz del proyecto (donde están package.json y src/index.ts).")
+    candado.tomar(raiz)
+    try:
+        comprobar_disco(raiz)
+        edicion = raiz / "src" / "edicion.json"
+        datos = json.loads(edicion.read_text(encoding="utf-8")) if edicion.exists() else {}
+        salida = raiz / "out" / "video.mp4"
+        sin_volumen = raiz / "out" / "_sin_volumen.mp4"
+        listo = raiz / "out" / "_video-listo.mp4"
+        try:
+            # El render con su audio (no --muted: la voz, la música y los efectos van dentro de la composición).
+            correr("node", BASE / "render.cjs", sin_volumen, "--id=Video", cwd=raiz)
+            correr("node", raiz / "tools" / "volumen.mjs", sin_volumen, listo, cwd=raiz)
+            # La comprobación de siempre: tamaño de la declaración y sonoridad (ya va a −16 LUFS).
+            tamano = f"{datos.get('ancho', 1080)}x{datos.get('alto', 1920)}"
+            r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(listo), "--tamano", tamano],
+                               capture_output=True, text=True, encoding="utf8")
+            print((r.stdout or r.stderr)[-1500:], flush=True)
+            if r.returncode or "✘" in r.stdout:
+                sys.exit("comprobar.mjs encontró problemas: queda el video de antes.")
+            poner(listo, salida)
+            # La portada del primer fotograma, si el video ya la tiene (PORTADA.md de video-base).
+            if datos.get("alto", 1920) > datos.get("ancho", 1080):
+                portada = next((raiz / p for p in PORTADAS if (raiz / p).exists()), None)
+                if portada:
+                    subprocess.run(["node", str(BASE / "portada.mjs"), str(salida), str(portada)], cwd=raiz, check=False)
+                else:
+                    print("Sin portada.png: el video sale sin ella (hazla según PORTADA.md de video-base).")
+            print(f"listo: {salida}")
+        finally:
+            for f in (sin_volumen, listo):
+                f.unlink(missing_ok=True)
+    finally:
+        candado.soltar(raiz)
+
+
+main()

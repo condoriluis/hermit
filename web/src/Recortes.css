@@ -1,0 +1,471 @@
+/* El recorte de los videos de clips en la pestaña Video (`RecortesClip.tsx`): el monitor en vivo a la izquierda y el
+   Inspector contextual tipo CapCut a la derecha; abajo la línea de tiempo con control directo de volumen y fades. */
+
+.estudio-video-clips { flex-direction: row !important; min-width: 0; min-height: 0; }
+.estudio-video-clips .monitor-marco { flex: 1; min-width: 0; min-height: 0; }
+
+/* Inspector contextual derecho (CapCut): Clip, Audio o Unión/Transición */
+.rec-inspector {
+  flex: none;
+  width: clamp(300px, 34%, 400px);
+  max-width: 46%;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.rec-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.rec-inspector-tipo {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.rec-inspector-nombre {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rec-inspector-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+.rec-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rec-campo-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rec-campo-fila b {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.rec-campo input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.rec-campo input[type='number'] {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.rec-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.rec-acciones-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.rec-inspector-vacio {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.rec-inspector-trans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.rec-inspector-trans .entrada-opcion {
+  width: 100%;
+  justify-content: flex-start;
+}
+.rec-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.rec-pills.iguales {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+}
+.rec-pills.iguales .rec-pill {
+  text-align: center;
+  white-space: nowrap;
+}
+.rec-pill {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.rec-pill:hover {
+  color: var(--text);
+  border-color: var(--line-fuerte);
+}
+.rec-pill.activa {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.rec-seccion {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.rec-kf-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rec-kf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+.rec-kf-chip.activa {
+  border-color: var(--accent);
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+}
+.rec-trans-previas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.rec-trans-previas .entrada-opcion {
+  padding: 4px 7px 4px 4px;
+  font-size: 11px;
+}
+.rec-trans-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.trans-previa-grande { width: 72px; height: 42px; border-radius: 7px; flex: none; }
+.rec-trans-head-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rec-trans-head-info b { font-size: 12.5px; color: var(--text); }
+.rec-sub-palabras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rec-palabra-chip {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 11px;
+}
+.rec-palabra-chip.activa {
+  border-color: var(--accent);
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+}
+.rec-sub-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  text-align: left;
+  cursor: pointer;
+}
+.rec-sub-item.activa {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+}
+.rec-sub-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 155px;
+  overflow-y: auto;
+}
+.rec-input-txt {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+/* Overlays de texto y subtítulos en vivo sobre el monitor */
+.monitor-capas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+/* Las fuentes de los textos overlay (las mismas que quema unir.py desde video-base/assets/fonts). */
+@font-face { font-family: 'Anton'; src: url('/fonts/Anton-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Archivo Black'; src: url('/fonts/ArchivoBlack-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Bebas Neue'; src: url('/fonts/BebasNeue-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Varela Round'; src: url('/fonts/VarelaRound-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Courier Prime'; src: url('/fonts/CourierPrime-Bold.ttf') format('truetype'); font-weight: 700; }
+.monitor-texto {
+  position: absolute;
+  max-width: 86%;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-shadow: 0 2px 8px var(--shadow-fuerte);
+}
+.monitor-texto.titulo { font-size: 20px; letter-spacing: -0.01em; }
+.monitor-texto.etiqueta { font-size: 14px; padding: 3px 9px; border-radius: 4px; background: var(--scrim); }
+.monitor-texto.pill { font-size: 15px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-fuerte); }
+.monitor-texto.minimal { font-size: 16px; font-weight: 650; text-shadow: 0 1px 4px var(--shadow); }
+.monitor-sub {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  transform: translateY(-50%);
+  text-align: center;
+  font-weight: 850;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-shadow: -1.5px -1.5px 0 var(--media-bg), 1.5px -1.5px 0 var(--media-bg), -1.5px 1.5px 0 var(--media-bg), 1.5px 1.5px 0 var(--media-bg), 0 3px 8px var(--shadow-fuerte);
+}
+.monitor-sub.minimal { text-shadow: 0 2px 6px var(--shadow-fuerte); font-weight: 700; text-transform: none; }
+.monitor-sub.caja > span { padding: 3px 9px; border-radius: 6px; background: var(--scrim-fuerte); }
+.monitor-sub.karaoke { font-weight: 900; letter-spacing: 0.02em; }
+.monitor-sub.karaoke .sub-pal-activa {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 5px;
+  transform: scale(1.06);
+  text-shadow: none;
+}
+.monitor-sub.neon {
+  text-shadow: 0 0 8px currentColor, 0 0 18px currentColor, 0 2px 6px var(--media-bg);
+}
+.monitor-sub.tiktok {
+  font-weight: 750;
+  letter-spacing: 0.005em;
+  text-transform: none;
+}
+.monitor-sub.tiktok > span {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--scrim-fuerte);
+  text-shadow: none;
+  box-shadow: 0 2px 8px var(--shadow-fuerte);
+}
+.monitor-sub.contorno {
+  font-weight: 900;
+  letter-spacing: 0.015em;
+  text-shadow: -2px -2px 0 var(--media-bg), 2px -2px 0 var(--media-bg), -2px 2px 0 var(--media-bg), 2px 2px 0 var(--media-bg), 3px 4px 0 var(--media-bg), 4px 5px 0 var(--media-bg);
+}
+
+/* Modal/cajón compacto para agregar música o audio del proyecto */
+.rec-agregar-audio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.rec-agregar-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.rec-agregar-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11.5px;
+  text-align: left;
+}
+.rec-agregar-item:hover {
+  border-color: var(--accent);
+}
+.rec-agregar-subir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px dashed var(--line-fuerte);
+  color: var(--text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.rec-agregar-subir:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@container (max-width: 680px) {
+  .estudio-video-clips { flex-direction: column !important; }
+  .rec-inspector { width: 100%; max-width: none; max-height: min(46vh, 340px); border-left: 0; border-top: 1px solid var(--line); }
+}
+
+@media (max-width: 980px) {
+  .estudio-video-clips { flex-direction: column !important; }
+  .rec-inspector { width: 100%; max-width: none; max-height: min(46vh, 340px); border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* La barra de progreso del monitor de recorte: clic para ir a ese segundo, en pausa. */
+.rec-progreso { flex: 1; min-width: 60px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; cursor: pointer; }
+.rec-progreso > div { height: 100%; width: 0; background: var(--accent); }
+.rec-estado { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Los botones del transporte nunca se parten en dos líneas: si falta sitio, la barra se desplaza. */
+.primary.rec-accion { flex: none; white-space: nowrap; padding: 6px 14px; font-size: 12px; }
+.rec-guardado { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.rec-guardado .ico { width: 12px; height: 12px; }
+.rec-guardado.guardado { color: var(--ok); border-color: var(--ok-border); background: var(--ok-soft); }
+.rec-guardado.pendiente { color: var(--warn); border-color: var(--warn-border); background: var(--warn-soft); }
+.rec-guardado.error { color: var(--bad); border-color: var(--bad-border); background: var(--bad-soft); cursor: pointer; }
+.rec-guardado.error:hover { filter: brightness(1.1); }
+
+/* F5: viñeta en vivo, barra de progreso real de exportación y popover de presets MP4 */
+.monitor-vigneta {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 42%, var(--shadow-fuerte) 100%);
+}
+.rec-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rec-rearmar-prog {
+  width: 56px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+  flex: none;
+}
+.rec-rearmar-prog > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 200ms ease;
+}
+.rec-export-wrap {
+  position: relative;
+  flex: none;
+}
+.rec-export-wrap > button.activa {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* Exportar MP4: diálogo modal (como el de CapCut). Vive fuera de `.transporte`, que recorta lo que sobresale. */
+.rec-export-modal { width: min(400px, calc(100vw - 32px)); }
+.rec-export-campos { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+
+/* «Forma del video»: cada opción lleva su silueta dibujada — se entiende sin saber qué es 9:16. */
+.rec-pills-formato { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rec-pill-formato {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px 7px;
+}
+.rec-forma {
+  width: 14px;
+  max-height: 26px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+.rec-forma-txt { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.15; }
+.rec-forma-txt b { font-size: 11px; font-weight: 650; color: inherit; }
+.rec-forma-txt i { font-style: normal; font-size: 9px; color: var(--muted); white-space: nowrap; }
+.rec-pill-formato.activa .rec-forma-txt i { color: var(--accent); opacity: 0.85; }
+
+/* El barrido del render sobre la vista previa, como en CapCut: un borde luminoso recorre el perímetro del marco en
+   sentido horario según el % real del rearme, con cabeza brillante, y un chip con el número arriba a la derecha. */
+.monitor-render { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.monitor-render-vello {
+  position: absolute; inset: 0;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  pointer-events: auto;
+}
+.monitor-render-svg { position: absolute; inset: 0; overflow: visible; }
+.monitor-render-borde-fondo,
+.monitor-render-borde-lleno,
+.monitor-render-cabeza { fill: none; }
+.monitor-render-borde-fondo {
+  stroke: color-mix(in srgb, var(--accent) 26%, transparent);
+  stroke-width: 5;
+}
+.monitor-render-borde-lleno {
+  stroke: var(--accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 75%, transparent));
+  transition: stroke-dasharray 0.45s linear;
+}
+.monitor-render-cabeza {
+  stroke: var(--accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--accent) 90%, transparent));
+  transition: stroke-dashoffset 0.45s linear;
+}
+.monitor-render-pct {
+  position: absolute; top: 8px; right: 10px;
+  padding: 2px 8px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  color: var(--text); font-size: 11px; font-weight: 600;
+  border: 1px solid var(--line);
+}

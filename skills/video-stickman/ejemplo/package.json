@@ -1,0 +1,29 @@
+{
+  "name": "estudio-stickman",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "estudio": "remotion studio src/index.ts",
+    "comprobar": "tsc --noEmit",
+    "revisar": "node tools/revisar.mjs revision 3",
+    "sonidos": "python tools/sonidos.py public/stickman/sonidos",
+    "render": "remotion render src/index.ts Video out/_sin_volumen.mp4 --gl=angle && node tools/volumen.mjs out/_sin_volumen.mp4 out/video.mp4",
+    "ficha": "remotion render src/index.ts Personajes out/ficha --sequence --image-format=png --gl=angle"
+  },
+  "dependencies": {
+    "@react-three/fiber": "9.8.1",
+    "@remotion/bundler": "4.0.474",
+    "@remotion/cli": "4.0.474",
+    "@remotion/renderer": "4.0.474",
+    "@remotion/three": "4.0.474",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.474",
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/three": "0.186.0",
+    "typescript": "^5.6.0"
+  }
+}

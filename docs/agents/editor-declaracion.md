@@ -1,0 +1,287 @@
+# Editor: la declaración de la línea de tiempo (`src/edicion.json`) en los 13 estilos
+
+Estado real (revisado en código) y plan de implementación por fases. No inventar funciones: lo que no esté aquí marcado
+como hecho, no existe. La referencia de arquitectura del Editor con clips está en `docs/agents/editor-clips.md` y el
+contrato del motor de video en `skills/video-base/MOTOR.md`.
+
+## El problema
+
+El usuario pide que el agente, al generar un video de cualquier estilo, entregue además del MP4 montado **todo lo
+editable** en el Editor: escenas, clip, video, audio, textos, subtítulos, sonido de fondo, música y efectos, y que el
+agente conozca bien la línea de tiempo.
+
+Hoy eso pasa en **11 de los 13 estilos** por la declaración (`src/edicion.json`). Los **2 estilos de clips** no la
+necesitan: **frutinovela** (modo `clips`: el Editor lee su `recortes.json` y los propios `clips/`) y **video-clips** (modo
+`post`, sin plantilla: sus clips de `out/redes/` ya salen como fuentes de video). Los que no lo hacían eran los 5 estilos
+del grupo B con plantilla —explicativo, el-diff, reel-collage, video-propio y stickman—, que entregaban el MP4 pero el
+Editor no podía mostrar sus pistas porque su pipeline nunca escribía la declaración.
+
+La regla de oro (confirmada en `server/recortes.ts` y en `.trae/memory` del proyecto): **la línea de tiempo se arma desde
+la declaración, nunca desde el MP4**. El MP4 de `out/` es la entrega, no la fuente. Un elemento es editable **solo si
+tiene su archivo propio declarado**.
+
+## El contrato: dos archivos con el mismo nombre
+
+Hay dos `edicion.json` distintos, en sitios distintos, y no se deben confundir:
+
+| Ruta | Qué es | Quién la escribe | Quién la lee |
+|---|---|---|---|
+| `<proyecto>/src/edicion.json` | **Declaración del motor**: la línea de tiempo del proyecto | El director del estilo (`comp.py`/`director.py`) + el bloque `sonido` del `hacer.py` | `leerDeclaracion()` de `server/recortes.ts` y `skills/video-base/scripts/remate.py` |
+| `<proyecto>/public/edicion.json` | **Edición a mano (V8)**: los retoques del usuario | El Editor (al guardar) | `plantilla/src/edicion.ts` de cada estilo durante el render |
+
+Esta implementación trata **la primera** (`src/edicion.json`). La segunda ya existe y no se toca.
+
+### Qué lee el Editor de la declaración
+
+`leerDeclaracion(proyecto, origenClip?)` en `server/recortes.ts` (aprox. líneas 273-329) traduce `src/edicion.json` a
+filas del Editor:
+
+- `sonido.voz` → carril 0 (voz, `esVoz`).
+- `sonido.musica` → carril 1 (música de fondo).
+- `sonido.sfx[i]` → carril 2 (efectos).
+- `clips[pieza === 'textos']` → textos, con `ref: true` (se ven pero no se re-aplican).
+- `doc.subtitulos` → subtítulos (palabra a palabra: `inicio`/`fin` en segundos y sus `palabras[]`), todos con `ref`:
+  son los que el render ya quemó en el MP4, así que se ven y se recorren pero **no se guardan en `recortes.json` ni se
+  dibujan en la previa** (saldrían dobles). Cada palabra puede traer las marcas del estilo (`clave`, `caja`, `icono`)
+  y cada fila su `color` (el tema de su escena, ya resuelto por la skill).
+- `doc.estiloSubtitulos` → el estilo propio de esos subtítulos (`posicionY`, `tamano`, `cajaColor`…): marca
+  `subtitulosPropios` para que el inspector use el editor de subtítulos del estilo. El aspecto y el **contenido**
+  (texto y tiempos por palabra) se editan en la pieza «Subtítulos» del video por el canal V8
+  (`public/edicion.json` → `EdicionSubtitulos`/`SubtitulosPropiosEditor` → `remate.py` → la plantilla):
+  - El estilo: `subtitulos.{tamano,color,fuente,desplazaX,desplazaY,cajaColor}` — `fuente` es un id del registro
+    global `shared/fuentes.ts` (todas las familias de los 13 estilos; la plantilla las carga con
+    `@remotion/google-fonts` y `tema.ts` las resuelve a familia CSS).
+  - El contenido: `subtitulos.frases[]` (`{palabras:[{t,s,e,clave,caja,icono}]}`, segundos de la voz). Si está,
+    reemplaza a las frases medidas de `voz.json` solo para los subtítulos (la sincronía de escenas sigue yendo por
+    la voz real). El GET de recortes las fusiona con la declaración para que la línea y el inspector muestren el
+    contenido efectivo; el POST `/edicion` avisa `evento: 'timeline'` para refrescarla.
+- `doc.escenas` → escenas (vienen en **cuadros** y se pasan a segundos).
+
+Reglas de `leerDeclaracion`:
+
+- `ruta()` resuelve relativo a `public/` y **exige que el archivo exista**.
+- `pista()` calcula `desde`/`hasta` en cuadros, `volumen` (tope 2) y `fin` en segundos.
+- Devuelve `null` si no hay audios, textos, subtítulos ni escenas.
+- **No lee `videos[]`**: hoy la fila de video sale del MP4 de `out/` (ver F7).
+- Solo se usa en `modo === 'post'`.
+
+### Modos de proyecto
+
+`fuentesDeProyecto` en `server/recortes.ts` distingue:
+
+- **`clips`**: Frutinovela (`clips/esc-*.mp4`), manda su `recortes.json`.
+- **`post`**: los 12 restantes; la fila de video sale de los MP4 finales de `out/` (`salidaPost = outMp4[0].ruta`).
+
+## El patrón canónico (lo que ya hacen los 6 declarativos)
+
+Para publicidad, video-crimen, video-top, video-politica, video-reddit y video-documental, la declaración se produce así:
+
+1. **El director** (`components/comp.py` con `Comp.write()`, o `components/director.py`) arma y escribe
+   `src/edicion.json` con: `titulo`, `fps`, `ancho`, `alto`, `duracion` (cuadros), `css`, `clips[]`, `videos[]`, `pre`,
+   `js` y `escenas[]` (`{nombre, f0, f1}` en cuadros). **No** añade `sonido`.
+2. **El `hacer.py`** del estilo, en su paso final, añade el bloque de audio: `edicion["sonido"] = pistas(voz, escenas, total)`
+   y lo reescribe.
+3. **`skills/video-base/scripts/pistas.py`** es la librería compartida del audio (la usan los `hacer.py` cuyo render final
+   mezcla por ffmpeg):
+   - `firma(*partes)` → sha1 truncado a 10.
+   - `a_public(src, nombre, proyecto)` → copia a `public/sonido/<nombre>-<firma>.wav` (ffmpeg `-ac 2 -ar 48000 -c:a
+     pcm_s16le`), borra los viejos del mismo nombre y devuelve `sonido/<nombre>.wav`.
+   - `duracion_wav(p)` → segundos (0.0 si falla).
+   - `ganancia_musica(voz, desde, dur, ...)` → envolvente de ducking (sidechaincompress).
+4. **Re-render sin agente** (`POST /renderizar`): `server/etapas.ts` (`finalDe(card)`) usa
+   `skills/<skill>/scripts/final.py`, que para los declarativos llama a `remate.py`. `remate.py` exige que existan
+   `src/edicion.json` y `public/sonido.wav`, renderiza con `render.cjs --muted`, mezcla `public/sonido.wav` por ffmpeg y
+   devuelve la portada.
+
+Ejemplo mínimo de `final.py`: `skills/publicidad/scripts/final.py`.
+
+### Publicar las escenas al motor en vivo
+
+La plantilla puede exponer sus escenas reales al monitor con `window.__hermitEscenas`; `leer()` de
+`server/motor-pagina.jsx` (aprox. líneas 83-96) las toma si existen. Ya lo hacen los once estilos con plantilla (grupo A
+y B, F1–F5). Los dos de `clips` no aplican (F6): `video-clips` no tiene plantilla y `frutinovela` monta sus clips sin
+exponer escenas.
+
+Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos cosas distintas y hay que hacer las dos.
+
+## Estado por estilo
+
+| Estilo | Grupo | Escribe `src/edicion.json` | `final.py` propio | `__hermitEscenas` |
+|---|---|---|---|---|
+| publicidad | A (declarativo) | Sí (`comp.py` + `hacer.py`) | Sí (`remate.py`) | Sí |
+| video-crimen | A | Sí | Sí (`remate.py`) | Sí |
+| video-top | A | Sí | Sí (`remate.py`) | Sí |
+| video-politica | A | Sí | Sí (`remate.py`) | Sí |
+| video-reddit | A | Sí | Sí (`remate.py`) | Sí |
+| video-documental | A | Sí | Sí (`remate.py`) | Sí |
+| video-explicativo | B | Sí (`escribir.mjs` + `hacer.py`) | Sí (propio) | Sí |
+| video-el-diff | B | Sí (`hacer.py`) | Sí (propio) | Sí |
+| reel-collage | B | Sí (`escribir.mjs` + `final.py`) | Sí (propio) | Sí |
+| video-propio | B | Sí (`hacer.py`) | No (usa `terminar.py`) | Sí |
+| video-stickman | B | Sí (`escribir.mjs` + `declarar.py`) | No (usa `npm run render`) | Sí |
+| video-clips | clips | No aplica (sin plantilla; sus clips de `out/redes/` ya son fuentes) | No aplica (solo `hacer.py`) | No aplica |
+| frutinovela | clips | No aplica (el Editor lee su `recortes.json`) | No aplica | No aplica |
+
+## Fases
+
+### F0 — Base y contrato (hecha)
+
+- [x] `skills/video-base/MOTOR.md`: el contrato del motor (`momentos.json` → director → render). El agente solo escribe
+  `momentos.json` (y `guion.md`); el director determinista produce el resto.
+- [x] `skills/video-base/scripts/pistas.py`: la librería del audio (`a_public`, `duracion_wav`, `firma`,
+  `ganancia_musica`).
+- [x] `skills/video-base/scripts/remate.py`: el "Renderizar" sin agente de los declarativos.
+- [x] `server/recortes.ts`: `leerDeclaracion()` y el `GET /api/recortes` en modo `post`.
+- [x] `server/motor-pagina.jsx`: `leer()` con `window.__hermitEscenas`.
+- [x] Los 6 estilos del grupo A escriben `src/edicion.json` con su `sonido`.
+- [x] Este documento.
+
+### F1 — video-explicativo (hecha)
+
+**Por qué es distinto**: sus tiempos, escenas y sonidos viven en **TypeScript** (`plantilla/src/director/guion.ts`), no en
+un JSON que Python pueda leer. No se reescribe el director en Python (sería un parche con dos verdades que se separan).
+
+- [x] **Extractor sin duplicar lógica**: `scripts/escribir.mjs` con **esbuild** del proyecto (mismo patrón que
+  `server/motor.ts`, `plantilla/vivo.mjs` y `scripts/web.mjs`) que compile `src/director/guion.ts` para Node y vuelque a
+  JSON:
+  - `TRAMOS_ESCENA` → `escenas[]` (`{nombre, f0, f1}`; `desde`/`hasta` ya están en cuadros).
+  - `SONIDOS` (`{f, s: "pop" | "clic" | "barrido"}`) → lista cruda de efectos.
+  - `FRASES`/`PALABRAS` (de `tiempo.ts`) → `subtitulos[]` palabra a palabra (una frase por fila, con `s`/`e` en segundos).
+  - `PASOS[].tarjeta` (de `guion.ts`, aplanada con `etiqueta()`) → `clips[pieza === 'textos']` (una fila por tarjeta, en cuadros).
+  - `DURACION`, `FPS`, `ANCHO`, `ALTO` (de `tiempo.ts` y `tema.ts`).
+  - Stubs mínimos: `remotion` (`Easing`, `interpolate`, `spring`, `staticFile`, …), `@remotion/google-fonts/*`
+    (`loadFont`) y los `src/modelos/*.tsx` + `src/piezas/*.tsx` (sus componentes no se llaman; solo se necesita `CAJAS`,
+    que sale del propio `modelos.ts`). `three` y `react` se resuelven nativos.
+- [x] **`hacer.py` declara**: tras dejar `src/datos/voz.json`, `public/voz.wav` y `src/datos/momentos.json`, y antes de
+  `final.py`, llamar al extractor y escribir `src/edicion.json`:
+  - `fps`/`ancho`/`alto`/`duracion`.
+  - `escenas[]` del extractor.
+  - `subtitulos[]` y `clips[]` del extractor (lo que el render quema: los subtítulos palabra a palabra y los textos).
+  - `sonido.voz` = `a_public(public/voz.wav, "voz")`, `desde: 0`, `hasta: DURACION`, `volumen: 1.0`.
+  - `sonido.sfx[]` = los `SONIDOS` con `src` de `public/sfx/<s>.wav`, `desde: f`, `hasta: f + duracion_wav(...)` y su
+    `volumen`.
+  - `sonido.musica` = de `src/datos/musica.json` si existe (la `pista` del usuario o, si es sintetizada, el wav que
+    produce `musica.py <segundos> <salida>`), con `volumen` tipo 0.08.
+- [x] **Cuidado**: el render del explicativo lee `public/edicion.json` (edición a mano), no `src/edicion.json`; añadir la
+  declaración no debe cambiar el render. Verificado: la plantilla lee `public/` por `staticFile` y `./edicion`; la
+  declaración es otro archivo.
+
+### F2 — video-el-diff (hecha)
+
+**Por qué es fácil**: su línea de tiempo ya es JSON.
+
+- [x] En `scripts/hacer.py`, después de que `voz/adaptar.py` deje `src/timeline.json` y antes de `final.py`, escribir
+  `src/edicion.json` desde ese JSON:
+  - `fps` = `linea.fps`; `duracion` = `ceil(linea.duracion * fps)`; `ancho`/`alto` según `linea.formato`.
+  - `escenas[]` = los `beats` (`{nombre: "<id> · <tipo>", f0: round(inicio*fps), f1: round(fin*fps)}`).
+  - `sonido.voz` = `a_public(public/voz/narracion.wav, "voz")` con `desde`/`hasta` del párrafo.
+  - `sonido.musica` = `a_public(public/audio/musica.wav, "musica")`, `volumen` 0.08.
+- [x] Publicar `window.__hermitEscenas` en `plantilla/src/Video.tsx` (hoy no lo hace) para que el monitor en vivo también
+  vea las escenas.
+- [x] `final.py`: sacar `edicion.json` de la huella del render (como `timeline.json`), que lo lee el Editor y no el render,
+  para no re-renderizar los tramos al declarar.
+
+### F3 — reel-collage (hecha)
+
+- [x] Los cortes viven en `plantilla/src/datos.ts`, que solo lee `public/voz.json`: `PRIMERA_DEL_SKETCH`, `PATADA`,
+  `SALE`, `CHOCA`, `CARGA` y `ESCENAS` (gancho/fondo/pared, en fotogramas). `Reel.tsx` los usa desde ahí.
+- [x] `scripts/escribir.mjs`: extrae `src/datos.ts` con el esbuild del proyecto (sin dependencias pesadas, sin stubs) y
+  vuelca `{fps, ancho, alto, duracion, escenas}` por la salida estándar.
+- [x] Declarar `src/edicion.json` (en `scripts/final.py`, que corre al final y es también el re-render), con las escenas
+  del extractor y `sonido.voz` = `a_public(public/voz.wav, "voz")`, `desde: 0`, `hasta: DURACION`, `volumen: 1.0`.
+- [x] Publicar `window.__hermitEscenas` en `Reel.tsx` desde `ESCENAS`.
+
+### F4 — video-propio (hecha)
+
+**Por qué es fácil**: su línea de tiempo ya es JSON.
+
+- [x] **Reconocido**: la fuente ya es `src/montaje.json` (lo escribe `hacer.py` al medir el plan, con las escenas en
+  cuadros y el `sonido` completo: `voz`, `musica` con su `ganancia` y `sfx[]`). **No** hay `final.py` propio: el render
+  lo hace `terminar.py` y el sonido va dentro de la composición, no como `public/sonido.wav`. Así, en el Editor la fila
+  de video sale del MP4 de `out/` (modo `post`), como en el el-diff y el reel-collage; su «Renderizar» no está
+  disponible hasta que tenga `final.py`.
+- [x] `hacer.py` declara `src/edicion.json` desde `montaje.json` (`declarar()`): `escenas[]` (cada escena con su
+  `nombre`, que el propio `hacer.py` escribe en el montaje), `videos[]` (cada tramo de video del usuario, con su archivo
+  propio en `public/media/` — la fila de video de la declaración, para F7) y el `sonido` tal cual.
+- [x] Publicar `window.__hermitEscenas` en `plantilla/src/Montaje.tsx` desde las escenas del montaje.
+
+### F5 — video-stickman (hecha)
+
+**Por qué es distinto**: sus tiempos y sonidos viven en **TypeScript** (`src/mundo.tsx` con `TT`/`PLANOS`,
+`src/Video.tsx` con `DUR`/`SONIDOS`, `src/base.ts` con `FPS`/`W`/`H`), pero —a diferencia del explicativo— cargar
+`src/mundo.tsx` ejecuta `montar(FICHA, TT)`, que arrastra `three`, `@react-three/fiber`, `@remotion/three` y el
+catálogo 3D. No tiene `hacer.py` ni `final.py`: el render es `npm run render` y el audio va dentro de la composición
+(sin `public/sonido.wav`).
+
+- [x] **Reconocido**: escenas = los planos (`FICHA.planos`, `t` en segundos); duración = `DUR = round(TT.FIN·FPS)`;
+  efectos = `SONIDOS` (`[segundo, tipo, volumen]`) con los `whoosh` turnándose entre `whoosh`/`whoosh2-4`.
+- [x] **Extractor esbuild** (`scripts/escribir.mjs`), como en F1, con los stubs de lo que no hace falta para los
+  números: `remotion`, `@remotion/three`, `@react-three/fiber`, `three` y sus ejemplos, las fuentes, y las piezas
+  que trabajan al cargarse (`./motor`, `./camara`, `./revisor`, `./dibujo`). Se conservan `base.ts`, `ficha.ts`,
+  `palabras.ts` y la superficie de `mundo.tsx`.
+- [x] **Escenas sin duplicar**: `mundo.tsx` exporta `ESCENAS` (cada plano hasta el siguiente, el último hasta
+  `TT.FIN`), que el extractor lee y el monitor publica; en `Video.tsx`, `EFECTOS` resuelve cada efecto (variante y
+  fotograma) y lo usa también el render.
+- [x] **Declaración** (`scripts/declarar.py`, que corre el extractor y escribe `src/edicion.json`): escenas, la voz
+  (`public/voz.wav`), la música (`public/stickman/sonidos/musica.wav`) y cada efecto, referenciados donde ya están en
+  `public/` (el audio va en la composición, no en un `public/sonido.wav`). `SKILL.md` lo pone como paso previo al
+  render.
+- [x] **Publicar** `window.__hermitEscenas` en `plantilla/src/Video.tsx` desde `ESCENAS`.
+
+### F6 — video-clips y frutinovela (los dos de clips) (hecha: no aplica)
+
+Confirmado en código: ninguno necesita la declaración; el Editor ya arma sus pistas.
+
+- [x] **frutinovela** (modo `clips`, con `clips/esc-*.mp4`): `GET /api/recortes` solo llama `leerDeclaracion` cuando
+  `modo === 'post'` (`server/recortes.ts`, aprox. línea 842), así que en modo `clips` la declaración ni se lee; el Editor
+  toma las escenas y el audio de `recortes.json` y de los propios `clips/`.
+- [x] **video-clips** (modo `post`, sin plantilla): sus clips van a `out/redes/<n>-<nombre>.mp4` y `mp4DeOut` de
+  `server/recortes.ts` ya los lista como fuentes de video; sin `src/edicion.json`, `leerDeclaracion` devuelve `null` y el
+  Editor muestra cada clip igual.
+- [x] Ninguno escribe declaración ni publica `__hermitEscenas`: `video-clips` solo tiene `scripts/hacer.py` (todo su
+  procesado es ffmpeg sobre `cortes.json`) y `frutinovela` no trae scripts (`SKILL.md` + `ejemplos`).
+- [x] **Conclusión**: F6 **no aplica**; no se toca. El propio servidor ya lo dice: «Frutinovela (modo `clips`) manda con
+  su `recortes.json`, y lo ya guardado no se toca».
+
+### F7 — Servidor: la fila de video desde la declaración (F7.2 y F7.3 hechas; F7.1 decidida que no)
+
+Hoy `leerDeclaracion` **no lee `videos[]`**; la fila de video de modo `post` sale del MP4 de `out/`. Decidida en tres
+partes:
+
+- [ ] **F7.1 — fila de video desde `videos[]`**: **No se hace** (decidido). `videos[]` se escribe en las declaraciones
+  (`comp.py`, `director.py`, `video-propio/hacer.py`), pero el Editor **no tiene pista de video declarativa**:
+  `DatosRecortes` (`web/src/RecortesClip.tsx`), `RecortesClip` y `LineaDeTiempo.tsx` no leen `videos`. Implementarlo
+  sería una **función nueva del Editor** (una pista de video por tramos con archivo propio), no un ajuste del servidor;
+  queda fuera de este plan hasta que se pida esa función.
+- [x] **F7.2 — textos `ref`**: **Ya funciona**. `leerDeclaracion` mapea `clips[pieza === 'textos']` a filas con
+  `ref: true` (la única skill del grupo A que emite `pieza="textos"` es publicidad); `normalizarTextos` de
+  `shared/recortes.ts` preserva `ref`, y el GET los marca como «de referencia» (`server/recortes.ts`, aprox. líneas
+  852-854).
+- [x] **F7.3 — tests de lógica pura de `leerDeclaracion`**: hechos en `server/recortes.test.ts` (voz con su carril y
+  tiempos, música, efectos, la marca `origenClip`, los textos `ref` con su texto plano de HTML, los subtítulos palabra a
+  palabra, las escenas cuadros→segundos, el descarte de escena sin nombre, el caso de solo subtítulos y los de `null`).
+
+## Verificación
+
+Tras tocar `skills/`:
+
+- `npm run typecheck`
+- `npm test` (un solo test: `node --import tsx --test <archivo>`)
+- `npm run comprobar-skills`
+
+Comprobación manual de la declaración de un proyecto:
+
+- Ver el hilo: `npm run hilo -- <id>`.
+- Pedir `GET /api/recortes?proyecto=<p>` y confirmar que trae `escenas`, `sonido` (voz/música/sfx) y, cuando aplique,
+  textos, subtítulos y `videos[]`.
+- Re-render sin agente desde el Editor ("Renderizar") y confirmar que la mezcla sale igual (para los estilos con
+  `remate.py`).
+
+## Reglas y lo que no se toca
+
+- Los JSON se escriben con `guardar()` de `server/disco.ts` (temporal y reemplazo), no con `writeFileSync`.
+- Lo que se repetiría en dos estilos va a `skills/video-base`.
+- La interfaz y los comentarios van en español.
+- `public/edicion.json` (edición a mano) no se toca; la declaración es `src/edicion.json`.
+- Sin duplicar lógica en dos lenguajes: si el director es TS, se extrae (esbuild); si la fuente ya es JSON, se lee.
+- Los 6 estilos del grupo A no se cambian salvo que aparezca un error real.

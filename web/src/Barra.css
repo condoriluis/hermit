@@ -1,0 +1,176 @@
+/*
+ * La barra lateral: «Nuevo chat» (el único botón con fondo), la navegación agrupada, los hilos por fechas (los lotes
+ * plegados en una fila) y Archivados al final. Los avisos de redes van encima del historial. Buscar, Opciones, los
+ * créditos y el estado están en el marco (Marco.css): cabecera y barra de estado.
+ */
+
+.sidebar { display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); min-height: 0; }
+
+/* Las filas de navegación son como las de los hilos, con su icono en la misma columna. */
+.new-chat { display: flex; align-items: center; gap: 9px; height: 34px; margin: 0 8px 2px; padding: 0 8px; border-radius: 8px; text-align: left; color: var(--text); font-weight: 600; transition: background 0.15s, color 0.15s; }
+.new-chat:hover, .new-chat.active { background: var(--panel-2); }
+/* El único CTA de la barra: «Nuevo chat» va con fondo de acento; el resto, filas discretas. */
+.new-chat.primario { margin-top: 8px; background: var(--accent); color: var(--on-solid); }
+.new-chat.primario:hover, .new-chat.primario.active { background: var(--accent-hover); }
+.new-chat.primario .new-chat-icon { color: var(--on-solid); opacity: 0.85; }
+/* Los grupos de la navegación («Crear», «Social»), como los títulos de sección de los hilos. */
+.nav-grupo { padding: 14px 14px 5px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+.new-chat:first-of-type + .nav-grupo { padding-top: 4px; }
+/* El icono de cada fila, sin caja: solo el trazo, apagado, y en azul cuando la fila es la vista o pasa el ratón. */
+.new-chat-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--muted); transition: color 0.15s; }
+.new-chat:hover .new-chat-icon, .new-chat.active .new-chat-icon { color: var(--accent); }
+.new-chat.primario:hover .new-chat-icon, .new-chat.primario.active .new-chat-icon { color: var(--on-solid); }
+.new-chat-icon .ico, .new-chat-icon svg { width: 15px; height: 15px; stroke-width: 1.8; }
+/* comunidad: los avisos sin leer, a la derecha de «Comunidad»; plegada, un punto sobre su icono. */
+
+/* Los avisos de redes (Redes.tsx), encima del historial: filas de aviso con su punto rojo. */
+.avisos-redes { flex: none; display: flex; flex-direction: column; gap: 1px; padding-bottom: 4px; }
+.avisos-redes:empty { display: none; }
+.avisos-redes .aviso-redes { display: flex; align-items: center; gap: 9px; min-height: 30px; margin: 0 8px; padding: 4px 8px; border-radius: 8px; color: var(--bad); font-size: 12.5px; text-align: left; }
+.avisos-redes .aviso-redes::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); flex: none; }
+.avisos-redes .aviso-redes span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avisos-redes .aviso-redes:hover { background: var(--panel-2); }
+
+.sessions { flex: 1; overflow-y: auto; padding: 0 8px 10px; }
+/* Hoy, Ayer, Esta semana, Antes. Archivados es uno que se abre, con cuántos hay. */
+.barra-seccion { display: flex; align-items: center; gap: 6px; width: 100%; padding: 14px 8px 5px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; text-align: left; }
+button.barra-seccion { transition: color 0.15s; }
+button.barra-seccion:hover { color: var(--text); }
+.barra-seccion.archivados::after, .lote-row::after { content: ''; flex: none; width: 5px; height: 5px; margin: 0 3px 0 1px; border-right: 1.5px solid; border-bottom: 1.5px solid; opacity: 0.6; transform: rotate(-45deg); transition: transform 0.15s; }
+.barra-seccion.archivados.on::after, .lote-row.abierto::after { transform: rotate(45deg); }
+.barra-vacio { margin: 18px 8px; color: var(--muted); font-size: 12.5px; }
+
+.session-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border-radius: 8px; text-align: left; color: var(--muted); transition: background 0.12s, color 0.12s; }
+.session-row:hover { background: var(--panel-2); color: var(--text); }
+.session-row.active { background: var(--panel-2); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+/* El ⋯ del menú del hilo: solo al pasar el ratón (el clic derecho lo abre siempre). */
+.fila-menu { display: none; flex: none; width: 22px; height: 22px; place-items: center; margin-right: -4px; border-radius: 6px; color: var(--muted); }
+.fila-menu .ico { width: 14px; height: 14px; }
+.session-row:hover .fila-menu, .session-row.active .fila-menu { display: grid; }
+.fila-menu:hover { background: var(--line); color: var(--text); }
+.session-row.archived { opacity: 0.6; }
+.session-row.selected { background: var(--accent-soft); color: var(--text); }
+.session-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; }
+/* La lista de hilos va sin iconos: el título y su estado bastan (el del encabezado del hilo sí lo lleva). */
+.sessions .session-row .session-icon { display: none; }
+.session-icon svg, .session-icon .icon-trazo { width: 15px; height: 15px; stroke-width: 1.8; color: var(--muted); }
+.session-row:hover .session-icon svg, .session-row.active .session-icon svg,
+.session-row:hover .session-icon .icon-trazo, .session-row.active .session-icon .icon-trazo { color: var(--text); }
+.session-title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.check { width: 15px; height: 15px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; line-height: 1; }
+.session-row.selected .check { background: var(--accent); border-color: var(--accent); color: var(--on-solid); }
+/* Un borrador: lo que se dejó escrito en un hilo nuevo. La × para tirarlo sale al pasar el ratón, en lugar de la etiqueta. */
+.draft-row { cursor: pointer; }
+/* La etiqueta entra sola, un instante después de la fila: se enfoca y crece un poco desde la derecha. */
+.draft-tag { flex: none; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; transform-origin: right center; animation: tag-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s backwards; }
+@keyframes tag-in { from { opacity: 0; transform: translateX(4px) scale(0.86); filter: blur(3px); } }
+.draft-x { display: none; flex: none; width: 18px; height: 18px; place-items: center; border-radius: 5px; font-size: 11px; color: var(--muted); }
+.draft-x:hover { background: var(--line); color: var(--bad); }
+.draft-row:hover .draft-tag { display: none; }
+.draft-row:hover .draft-x { display: grid; }
+
+/* Un lote: una fila con cuántos videos lleva, que se abre en sus hilos, un poco hacia dentro y con una línea que los agrupa. */
+.lote-row .session-title { color: var(--text); }
+.barra-seccion .cuantos, .lote-cuenta { flex: none; padding: 0 6px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.session-row:hover .lote-cuenta, .session-row.active .lote-cuenta { background: var(--line); }
+.lote-videos { margin-left: 16px; padding-left: 4px; border-left: 1px solid var(--line); }
+/* Si «Seguir» falla, el porqué baja a su propia línea. */
+.lote-pausa { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 0 8px 4px 36px; }
+.lote-pausa .ghost { padding: 2px 4px; color: var(--warn); }
+
+/* Una carpeta de «Proyectos» (`Proyectos.tsx`): se abre como un lote. Su + sale al pasar el ratón, en lugar de la cuenta. */
+.proyecto-row { cursor: pointer; }
+.proyecto-row .session-title { color: var(--text); }
+.proyecto-row .session-icon .ico { width: 15px; height: 15px; }
+.proyecto-row::after { content: ''; flex: none; width: 5px; height: 5px; margin: 0 3px 0 1px; border-right: 1.5px solid; border-bottom: 1.5px solid; opacity: 0.6; transform: rotate(-45deg); transition: transform 0.15s; }
+.proyecto-row.abierto::after { transform: rotate(45deg); }
+.proyecto-nuevo { display: none; flex: none; width: 18px; height: 18px; place-items: center; border-radius: 5px; color: var(--muted); }
+.proyecto-nuevo .ico { width: 13px; height: 13px; }
+.proyecto-nuevo:hover { background: var(--line); color: var(--text); }
+.proyecto-row:hover .proyecto-nuevo, .proyecto-row:focus-within .proyecto-nuevo { display: grid; }
+.proyecto-row:hover .lote-cuenta, .proyecto-row:focus-within .lote-cuenta { display: none; }
+.proyecto-error { padding: 0 8px 4px 36px; }
+.plegada .proyecto-row::after, .plegada .proyecto-row .proyecto-nuevo { display: none; }
+
+/* A qué proyecto va: en el menú de un hilo y bajo la selección. */
+.elegir-proyecto { display: flex; flex-direction: column; min-width: 220px; max-height: min(320px, 60vh); overflow-y: auto; }
+.elegir-proyecto > button { display: flex; align-items: center; gap: 8px; }
+.elegir-proyecto > button .ico { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.elegir-proyecto > button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.proyecto-campo { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-radius: 6px; }
+.proyecto-campo:focus-within { background: var(--panel-2); }
+.proyecto-campo > .ico { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.proyecto-campo input { flex: 1; min-width: 0; padding: 3px 0; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
+.proyecto-campo input::placeholder { color: var(--muted); }
+.menu .proyecto-campo .proyecto-crear { flex: none; padding: 3px 8px; color: var(--accent); font-weight: 600; }
+.elegir-proyecto .proyecto-sacar { margin-top: 2px; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; color: var(--muted); }
+.menu.select-proyecto { position: static; }
+/* El chat nuevo que nace en una carpeta, arriba a la derecha con los demás avisos. */
+.proyecto-aviso { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); }
+.proyecto-aviso .ico { width: 14px; height: 14px; }
+
+/* Renombrar en línea: el campo ocupa el sitio del título, en su fila o en la cabecera del hilo (`Renombrar.tsx`). */
+.renombrar { flex: 1; min-width: 0; padding: 1px 6px; margin: -2px 0; border-radius: 6px; background: var(--bg); border: 1px solid var(--accent); outline: none; font-size: 13px; }
+.renombrar.mal { border-color: var(--bad); }
+.session-row.renombrando { background: var(--panel-2); color: var(--text); }
+.session-head .renombrar { flex: 0 1 420px; margin: -2px 0; padding: 1px 8px; font-size: inherit; font-weight: 650; }
+/* El lápiz de la cabecera, discreto hasta que pasas por encima. */
+.lapiz { flex: none; width: 24px; height: 24px; margin-left: -6px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0.6; transition: opacity 0.15s, background 0.15s, color 0.15s; }
+.lapiz:hover, .lapiz:focus-visible { opacity: 1; background: var(--panel-2); color: var(--text); }
+.lapiz svg { width: 14px; height: 14px; }
+
+/* Un video: bajo el título, en qué fase va y una barra fina con las etapas que lleva (`Barra.tsx`). */
+.session-row:has(.session-texto) { padding-block: 5px; }
+.session-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.session-texto .session-title { line-height: 1.4; }
+.avance { display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.avance-texto { flex: none; max-width: 75%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.avance-barra { flex: 1; min-width: 20px; height: 3px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.avance-barra span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
+.avance.espera { color: var(--warn); }
+/* Terminado: una palomita verde + la palabra, en el mismo tamaño discreto que las demás fases. */
+.avance.hecho { gap: 4px; }
+.avance-hecho { width: 11px; height: 11px; flex: none; color: var(--ok); stroke-width: 2.6; }
+
+/*
+ * Plegada: una columna de iconos, cada uno con su nombre al pasar el ratón. Los textos se esconden con `font-size: 0` (los
+ * iconos llevan su propio tamaño): una entrada nueva de la barra se pliega igual sin tocar nada. Las secciones quedan en
+ * una raya, y el punto de cada hilo (trabajando, terminó) va sobre su icono.
+ */
+.app.plegada .cuerpo { grid-template-columns: 52px 1fr; }
+.plegada .select-bar { left: 64px; }
+.plegada .new-chat { justify-content: center; gap: 0; margin: 2px 6px; padding: 0; font-size: 0; }
+.plegada .new-chat.primario { margin-top: 6px; }
+.plegada .nav-grupo { display: none; }
+/* Plegada, un aviso de redes queda en su punto rojo, que lo dice al pasar el ratón. */
+.plegada .avisos-redes .aviso-redes { margin: 0 6px; justify-content: center; gap: 0; font-size: 0; }
+.plegada .avisos-redes .aviso-redes span { display: none; }
+/* Plegada: los hilos también quedan como iconos — el del estilo de cada uno, con su punto de estado
+   (trabajando, terminó sin ver) en la esquina. El título sale al pasar el ratón; un clic abre el hilo. */
+.plegada .sessions { padding: 0 6px 8px; }
+.plegada .sessions .session-row .session-icon { display: grid; }
+/* Un borrador no tiene punto de estado: el suyo es un punto de acento, como «pendiente de enviar». */
+.plegada .draft-row::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+/* Un lote en pausa lo delata su icono en menta: su aviso y el «Seguir» solo salen con la barra abierta. */
+.plegada .lote:has(.lote-pausa) .session-icon svg, .plegada .lote:has(.lote-pausa) .session-icon .icon-trazo { color: var(--warn); }
+/* Con el filtro de atención las cabeceras de sección («Hoy», «Ayer»…) quedarían sueltas: ni líneas ni botones
+   de archivados; los iconos que quedan ya hablan por su punto. */
+.plegada .barra-seccion { display: none; }
+.plegada .lote-row::after { display: none; }
+.plegada .session-row { position: relative; justify-content: center; margin: 2px 0; padding: 0; height: 34px; border-radius: 8px; }
+.plegada :is(.session-title, .session-texto, .draft-tag, .draft-x, .check, .lote-cuenta, .barra-vacio, .lote-pausa, .fila-menu) { display: none; }
+/* El input de renombrar solo se esconde en su fila del sidebar: el del lápiz del encabezado del hilo sigue saliendo
+   con la barra plegada. */
+.plegada .session-row .renombrar { display: none; }
+/* Plegada es barra de actividad: de los hilos solo quedan los que piden atención — trabajando, en espera,
+   terminados sin ver, el abierto o un lote en pausa. Los demás se llegan desplegando o con Buscar. Las carpetas de
+   Proyectos quedan: son la forma de llegar a sus hilos sin buscarlos. */
+.plegada .session-row:not(.active):not(.proyecto-row):not(:has(.dot, .draft-tag)) { display: none; }
+.plegada .lote:has(.lote-pausa) > .lote-row { display: flex; }
+/* El ⋮ y la ✕ de borrador no vuelven ni con el ratón encima: plegada solo queda el icono del estilo. */
+.plegada .session-row :is(.fila-menu, .draft-x, .lote-cuenta) { display: none; }
+.plegada .session-row .dot { position: absolute; top: 4px; right: 4px; }
+.plegada .lote-videos { margin-left: 3px; padding-left: 2px; }
+/* El estado plegado: solo el punto; los textos y botones de texto se esconden. */
+.plegada .estado-pie { padding: 6px; align-items: center; }
+.plegada .estado-pie :is(.estado-texto, .estado-tareas, .estado-error, .estado-btn) { display: none; }

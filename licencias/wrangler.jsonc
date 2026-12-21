@@ -1,0 +1,42 @@
+// El cobro de Hermit (ver src/index.ts), en la cuenta de Cloudflare de Hermit, como la nube. Se
+// despliega con `npm run licencias -- deploy` desde la raíz. Los secretos van con `npm run licencias -- secret put X`:
+// PAYPAL_CLIENT_ID y PAYPAL_SECRET (las de la app de PayPal del modo `PAYPAL_MODO`, en developer.paypal.com), PAYPAL_WEBHOOK_ID
+// (el id del webhook de esa app, a ORIGEN/webhook/paypal, con todos los eventos; `npm run paypal` pone los tres),
+// FIRMA (la llave privada Ed25519 en PKCS8 y base64; la pública va en server/licencia.ts) y PUBLICAR (la llave de
+// `npm run publicar`, que también está en %APPDATA%\hermit\licencias\publicar.txt). La base de datos se crea con
+// `npm run licencias -- d1 migrations apply hermit-licencias --remote`. El instalador vive en el bucket DESCARGAS.
+// Los correos salen por Resend (RESEND_API_KEY) o, sin ella o si falla, por la Gmail API de la cuenta de soporte:
+// GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN y GOOGLE_EMAIL_ADDRESS (los mismos del backend de BotFlow).
+{
+  "name": "hermit-licencias",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // Su dirección es la de workers.dev (gratis, sin dominio propio). Con dominio propio se añadiría una ruta "custom_domain".
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // Cada día a las 15:00 UTC: el aviso de los cobros que vienen.
+  "triggers": { "crons": ["0 15 * * *"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "hermit-licencias", "database_id": "a8cb489a-1f8e-49bf-8ea2-63d960b62fe7" }],
+  "r2_buckets": [{ "binding": "DESCARGAS", "bucket_name": "hermit-descargas" }],
+  "vars": {
+    // `prueba` cobra en el sandbox de PayPal; `produccion`, de verdad. Al cambiarlo, cambian también sus tres secretos. Al
+    // pasar a `produccion`, borra las suscripciones de prueba (no existen en la cuenta real) sin tocar los lugares gratis
+    // ni las cuentas, que son de personas de verdad:
+    // DELETE FROM licencias WHERE plan IN ('mensual', 'anual') AND modo = 'prueba'; DELETE FROM equipos WHERE clave NOT IN (SELECT clave FROM licencias);
+    "PAYPAL_MODO": "produccion",
+    "ORIGEN": "https://hermit-licencias.myhermit.workers.dev",
+    // GRATIS: los lugares gratis de por vida que se dieron cuando Hermit se vendía (ya no se dan). El apoyo cuesta lo mismo
+    // para todos, en MONEDA e IVA incluido; las FUNDADORES primeras personas que apoyan (hasta FUNDADORES_HASTA si se pone,
+    // una fecha ISO) son fundadoras. Cada suscripción conserva su monto y su moneda aunque estos cambien. Solo cuentan las
+    // pagadas de verdad (modo produccion), no las de prueba.
+    "GRATIS": 25,
+    "FUNDADORES": 25,
+    "PRECIO_MENSUAL": 5,
+    "PRECIO_ANUAL": 50,
+    "MONEDA": "USD",
+    // Los correos salen de este remitente en Resend (con su RESEND_API_KEY como secreto) y se responden en support.luchodev@gmail.com.
+    // `onboarding@resend.dev` es el de pruebas de Resend: solo llega al correo con el que se registró. Con dominio verificado, `avisos@tudominio`.
+    "CORREO_DE": "Hermit <onboarding@resend.dev>",
+    "CORREO_RESPUESTA": "support.luchodev@gmail.com"
+  }
+}

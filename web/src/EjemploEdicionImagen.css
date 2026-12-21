@@ -1,0 +1,101 @@
+.ejemplo-edicion-titulo { font-size: 14px; }
+.ejemplo-edicion p, .ejemplo-edicion figcaption { color: var(--suave); font-size: 12px; }
+.ejemplo-edicion p { margin: 5px 0 9px; }
+.ejemplo-edicion-doble { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.ejemplo-edicion-doble figure { min-width: 0; margin: 0; }
+.ejemplo-edicion-doble figcaption { padding-top: 4px; }
+.ejemplo-edicion .ejemplo-edicion-frase { display: grid; gap: 3px; margin: 9px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
+.ejemplo-edicion-frase strong { color: var(--text); }
+.ejemplo-edicion-escena {
+  isolation: isolate; position: relative; overflow: hidden; aspect-ratio: 3 / 2; border-radius: 9px; background: var(--bg);
+}
+.ejemplo-edicion-encuadre, .ejemplo-edicion-fondo, .ejemplo-edicion-efecto { position: absolute; inset: 0; }
+.ejemplo-edicion-encuadre { transform-origin: 52% 64%; }
+.ejemplo-edicion-fondo { background: linear-gradient(#466c91, #c4d6da 62%, #36948e 64%, #25605e); }
+.ejemplo-edicion-sol {
+  position: absolute; top: 16%; left: 66%; width: 13%; aspect-ratio: 1; border-radius: 50%; background: #ffe1ae;
+}
+.ejemplo-edicion-montanas {
+  position: absolute; inset: 19% 0 29%; background: linear-gradient(125deg, #b8c9c9, #597783 50%, #38565e);
+  clip-path: polygon(0 77%, 22% 23%, 35% 58%, 53% 7%, 69% 55%, 86% 28%, 100% 63%, 100% 100%, 0 100%);
+}
+.ejemplo-edicion-casa {
+  position: absolute; bottom: 22%; left: 47%; width: 19%; height: 20%;
+  background: repeating-linear-gradient(0deg, transparent 0 4px, #77392220 4px 5px), #dda276;
+  box-shadow: 5px 5px 8px #123e435c;
+}
+.ejemplo-edicion-casa::before {
+  content: ''; position: absolute; left: -20%; bottom: 98%; width: 140%; height: 75%;
+  background: #703d42; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.ejemplo-edicion-casa::after { content: ''; position: absolute; bottom: 0; left: 40%; width: 20%; height: 60%; background: #754d45; }
+.ejemplo-edicion-zona {
+  position: absolute; inset: 39% 23% 16% 39%; border: 2px dashed #a2cdff; border-radius: 34%;
+}
+[data-ejemplo="quitar"] .ejemplo-edicion-zona { border-color: #ff967f; }
+[data-ejemplo="conservar"] .ejemplo-edicion-zona { border-color: #96d9ba; }
+[data-ejemplo="objeto"] .ejemplo-edicion-zona { inset: 7% 49% 48% 12%; }
+[data-ejemplo="editar"][data-despues] .ejemplo-edicion-casa { background: #76c4e6; }
+:is([data-ejemplo="quitar"], [data-ejemplo="reemplazar"])[data-despues] .ejemplo-edicion-casa { display: none; }
+:is([data-ejemplo="conservar"],[data-ejemplo="fondo"])[data-despues] .ejemplo-edicion-fondo {
+  background: linear-gradient(#774064, #ffc398 63%, #735d80 65%, #453c68);
+}
+[data-ejemplo="fondo"][data-despues] .ejemplo-edicion-montanas { opacity: .4; }
+[data-ejemplo="luz"]:not([data-despues]) .ejemplo-edicion-encuadre { filter: brightness(.48); }
+[data-ejemplo="color"]:not([data-despues]) .ejemplo-edicion-encuadre { filter: sepia(.8) saturate(1.4); }
+[data-ejemplo="detalle"]:not([data-despues]) .ejemplo-edicion-encuadre { filter: blur(2px); }
+:is([data-ejemplo="restaurar"], [data-ejemplo="colorizar"]):not([data-despues]) .ejemplo-edicion-encuadre { filter: grayscale(1); }
+[data-ejemplo="restaurar"]:not([data-despues]) .ejemplo-edicion-efecto {
+  background: radial-gradient(circle at 22% 25%, #392a2977, transparent 24%), repeating-linear-gradient(80deg, transparent 0 17px, #fdfad666 18px 19px, transparent 20px 36px);
+}
+[data-ejemplo="restaurar"][data-despues] .ejemplo-edicion-encuadre { filter: grayscale(1); }
+[data-ejemplo="reflejos"]:not([data-despues]) .ejemplo-edicion-efecto { background: linear-gradient(135deg, #ffffffa0 12%, transparent 25% 45%, #f3faffb8 50%, transparent 65%); }
+[data-ejemplo="perspectiva"]:not([data-despues]) .ejemplo-edicion-encuadre { transform: scale(1.18) rotate(12deg) skewX(-10deg); }
+[data-ejemplo="estilo"][data-despues] .ejemplo-edicion-encuadre { filter: hue-rotate(42deg) saturate(.64) brightness(1.22); }
+[data-ejemplo="objeto"][data-despues] .ejemplo-edicion-efecto {
+  inset: 2% 45% 27% 16%; background: #fff0ac;
+  clip-path: polygon(55% 0, 38% 42%, 60% 36%, 34% 100%, 45% 54%, 25% 58%, 42% 4%);
+}
+.ejemplo-edicion-arbol {
+  position: absolute; bottom: 18%; left: 51%; width: 17%; height: 50%;
+  background: linear-gradient(#78b286, #294d3c 85%, #704738 85%);
+  clip-path: polygon(50% 0, 86% 41%, 71% 39%, 99% 77%, 60% 76%, 60% 100%, 42% 100%, 42% 75%, 0 76%, 27% 39%, 12% 41%);
+}
+[data-ejemplo="profundidad"][data-despues] .ejemplo-edicion-fondo { filter: blur(3px); }
+[data-ejemplo="reencuadre"][data-despues] .ejemplo-edicion-encuadre { transform: scale(1.55) translateX(-6%); }
+[data-ejemplo="mover"] .ejemplo-edicion-encuadre { transform: scale(1.8) translateX(8%); }
+[data-ejemplo="mover"][data-despues] .ejemplo-edicion-encuadre { transform: scale(1.8) translateX(-16%); }
+[data-ejemplo="retrato"] .ejemplo-edicion-fondo { background: linear-gradient(135deg, #514363, #9993b0); }
+.ejemplo-edicion-retrato {
+  position: absolute; left: 34%; top: 16%; width: 33%; height: 68%; border-radius: 47% 49% 45% 48%;
+  background: radial-gradient(ellipse at 39% 47%, #503540 0 6%, transparent 7%),
+    radial-gradient(ellipse at 66% 47%, #503540 0 6%, transparent 7%),
+    radial-gradient(ellipse at 53% 76%, #a25c65 0 9%, transparent 10%),
+    radial-gradient(ellipse at 43% 24%, #f7c9a5, #bc7d6f 70%);
+  box-shadow: 0 -6px 0 5px #3c2a39;
+}
+[data-ejemplo="retrato"]:not([data-despues]) .ejemplo-edicion-efecto {
+  background: radial-gradient(ellipse at 49% 30%, #fff4d4b0 0 4%, transparent 12%);
+}
+:is([data-ejemplo="producto"], [data-ejemplo="recorte"]) .ejemplo-edicion-fondo {
+  background: repeating-linear-gradient(105deg, #755747 0 9px, #886756 10px 15px);
+}
+[data-ejemplo="producto"][data-despues] .ejemplo-edicion-fondo { background: radial-gradient(ellipse at center, #ece5c9, #8c95a0); }
+[data-ejemplo="recorte"][data-despues] .ejemplo-edicion-fondo { background: repeating-conic-gradient(var(--panel-2) 0 25%, var(--line) 0 50%) 0 0 / 14px 14px; }
+.ejemplo-edicion-frasco {
+  position: absolute; bottom: 21%; left: 40%; width: 20%; height: 46%; border-radius: 18% 18% 20% 20%;
+  background: linear-gradient(90deg, #40625a, #a9cfc1 32%, #4b786d); box-shadow: 6px 7px 9px #151b2c48;
+}
+.ejemplo-edicion-frasco::before { content: ''; position: absolute; inset: -17% 17% 96%; border-radius: 18% 18% 0 0; background: #e9d7ac; }
+.ejemplo-edicion-frasco::after { content: ''; position: absolute; inset: 31% 0 23%; background: #f6daba; }
+[data-ejemplo="recorte"][data-despues] .ejemplo-edicion-frasco { box-shadow: none; }
+
+/* «Subir imagen»: un botón compacto más, al lado de los selectores (formato, modelo…), con su icono pequeño. */
+body .imagen-formulario .imagen-subir {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 10px; margin: 0;
+  border: 1px solid var(--cristal-borde, var(--line)); border-radius: 12px; background: transparent;
+  color: var(--suave); font-size: 12px; font-weight: 500; white-space: nowrap; box-sizing: border-box;
+}
+body .imagen-formulario .imagen-subir:hover:not(:disabled) { color: var(--text); border-color: var(--acento-modelo); }
+body .imagen-formulario .imagen-subir:disabled { opacity: 0.55; cursor: default; }
+body .imagen-formulario .imagen-subir .ico { width: 14px; height: 14px; flex: none; color: var(--acento-modelo); }

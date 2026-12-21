@@ -1,0 +1,75 @@
+/* La vista previa de un post de Facebook (FacebookPreview.tsx): imita el feed de Meta a tamaño real (~470px, como la
+   columna del feed en escritorio), con su azul de marca en los enlaces y el check de página verificada (los colores
+   --fb-* están en tokens.css). */
+
+.fb-previa { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel); font-size: 15px; line-height: 1.45; }
+.fb-previa-cabeza { display: flex; align-items: center; gap: 10px; padding: 12px 16px 6px; }
+.fb-previa-avatar { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--fb); color: var(--fb-texto); font-size: 15px; font-weight: 700; }
+.fb-previa-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fb-previa-quien { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fb-previa-quien strong { display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; color: var(--text); }
+.fb-previa-quien strong svg { flex: none; width: 15px; height: 15px; fill: var(--fb); }
+.fb-previa-quien > span { color: var(--muted); font-size: 13px; }
+.fb-previa-cabeza > .ico { flex: none; width: 18px; height: 18px; color: var(--muted); }
+/* La acción rápida de la esquina (en las tarjetas de «Mis publicaciones»): un icono que sí abre algo. */
+.fb-previa-accion { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px -6px -4px 0; border-radius: 7px; border: 0; background: none; color: var(--muted); cursor: pointer; transition: color 0.15s, background 0.15s; }
+.fb-previa-accion:hover { color: var(--fb-claro); background: var(--fb-fondo); }
+.fb-previa-accion .ico { width: 17px; height: 17px; }
+.fb-previa-accion:focus-visible { outline: 2px solid var(--fb-claro); outline-offset: 1px; }
+.fb-previa-texto { margin: 0; padding: 0 16px 12px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-previa-texto.vacio { color: var(--muted); }
+.fb-previa-texto a, .fb-previa-tag { color: var(--fb-claro); }
+/* La tarjeta del enlace como la del feed: una franja fina con el dominio arriba (no un bloque alto) y debajo el
+   enlace resumido. En la tarjeta compacta se reduce a una sola línea con el dominio. */
+.fb-previa-enlace { margin: 0 16px 12px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.fb-previa-enlace-host { display: block; padding: 6px 12px; background: var(--fb-fondo); color: var(--muted); font-size: 11.5px; font-weight: 600; overflow-wrap: anywhere; }
+.fb-previa-enlace-cuerpo { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; }
+.fb-previa-enlace-cuerpo strong { font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-previa-enlace-cuerpo span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-previa-enlace-pie { display: block; padding: 5px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+/* La foto va sin marco, como en el feed real de Facebook: sin borde ni radio, solo sus márgenes. */
+.fb-previa-img { display: block; width: calc(100% - 32px); margin: 0 16px 12px; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--fb-fondo); cursor: zoom-in; }
+.fb-previa-img img { display: block; width: 100%; max-height: min(560px, 78vh); object-fit: contain; }
+.fb-previa-img.grande { cursor: zoom-out; }
+/* Al agrandar, la foto manda en ancho (el de la previa, como en el feed): el tope de alto solo frena fotos muy altas. */
+.fb-previa-img.grande img { max-height: min(640px, 72vh); }
+.fb-previa-pie { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; padding: 4px 16px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+.fb-previa-pie span { cursor: default; }
+/* Las acciones reales (la barra justificada de me gusta/comentar/compartir) heredan el cuerpo de la previa y, al
+   desplegar los comentarios, estos ocupan toda la fila debajo de los botones. */
+.fb-previa-pie > .fb-social { flex-basis: 100%; }
+/* Mientras la nube no sabe los números del post, el pie muestra su forma en gris en vez de etiquetas que luego cambian. */
+.fb-hueso { display: inline-block; border-radius: 4px; background: var(--line-fuerte); }
+.fb-hueso-accion { width: 46px; height: 10px; }
+.fb-hueso-corto { width: 26px; }
+.fb-previa-rotulo { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
+
+/* En una tarjeta de «Mis publicaciones»: la misma previa, más compacta, con el texto recortado a seis líneas como el
+   «Ver más» del feed y la foto con un tope de alto para que las tarjetas no se disparen. El texto de dentro no se
+   toca: sigue siendo el post real, con sus enlaces y hashtags. */
+.fb-previa.compacta { font-size: 12.5px; line-height: 1.45; }
+.fb-previa.compacta .fb-previa-cabeza { gap: 8px; padding: 10px 12px 6px; }
+.fb-previa.compacta .fb-previa-avatar { width: 30px; height: 30px; font-size: 11px; }
+.fb-previa.compacta .fb-previa-quien strong { font-size: 13px; }
+.fb-previa.compacta .fb-previa-quien strong svg { width: 12px; height: 12px; }
+.fb-previa.compacta .fb-previa-quien > span { font-size: 11px; }
+.fb-previa.compacta .fb-previa-cabeza > .ico { width: 15px; height: 15px; }
+.fb-previa.compacta .fb-previa-accion { width: 24px; height: 24px; margin: -3px -5px -3px 0; }
+.fb-previa.compacta .fb-previa-accion .ico { width: 15px; height: 15px; }
+.fb-previa.compacta .fb-previa-texto { display: -webkit-box; padding: 0 12px 16px; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fb-previa.compacta .fb-previa-enlace { margin: 0 12px 12px; }
+/* En la tarjeta el enlace es una sola línea con el dominio, como el preview mínimo del feed móvil. */
+.fb-previa.compacta .fb-previa-enlace-host,
+.fb-previa.compacta .fb-previa-enlace-cuerpo span,
+.fb-previa.compacta .fb-previa-enlace-pie { display: none; }
+.fb-previa.compacta .fb-previa-enlace-cuerpo { padding: 8px 12px; }
+.fb-previa.compacta .fb-previa-enlace-cuerpo strong { font-size: 12px; }
+/* En la tarjeta la foto va sin marco (como en el feed real) y el clic la agranda dentro de la tarjeta, igual que en la
+   vista previa del programador. */
+.fb-previa.compacta .fb-previa-img { width: calc(100% - 24px); min-height: 96px; margin: 4px 12px 12px; cursor: zoom-in; }
+.fb-previa.compacta .fb-previa-img img { max-height: 200px; }
+.fb-previa.compacta .fb-previa-img.grande img { max-height: min(480px, 60vh); }
+.fb-previa.compacta .fb-previa-pie { gap: 12px; padding: 8px 12px 12px; font-size: 11.5px; }
+/* Sin foto ni tarjeta de enlace, el texto queda justo encima del pie: más aire para que no se vea pegado. */
+.fb-previa.compacta:not(:has(> .fb-previa-img)):not(:has(> .fb-previa-enlace)) .fb-previa-texto { padding-bottom: 24px; }
+

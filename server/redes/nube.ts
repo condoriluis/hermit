@@ -1,0 +1,92 @@
+import { execFile } from 'node:child_process'
+import { closeSync, fstatSync, openAsBlob, openSync, readSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { leer } from '../opciones.ts'
+
+/**
+ * El cliente del Worker de la nube de Hermit, compartido por las redes que publican desde ahí (Instagram, Facebook):
+ * los videos suben a R2 y el Worker los suelta a su hora aunque esta computadora esté apagada.
+ */
+
+/**
+ * Dónde está el Worker y el secreto que comparte con él, en las variables del usuario de Windows como las llaves. Los
+ * escribes tú (la nube del dueño) o los deja `montarNube` al montarla en tu cuenta de Cloudflare.
+ */
+export const NUBE = 'HERMIT_NUBE'
+export const SECRETO = 'HERMIT_NUBE_SECRETO'
+/** ¿Ya hay una nube donde esperan los videos? Sin ella, las redes de la nube no se pueden conectar. */
+export const hayNube = () => !!leer(NUBE)
+/** El Worker no recibe más de 100 MB de una vez: el video va en partes de este tamaño. */
+const PARTE = 50 * 1024 * 1024
+
+const execFileP = promisify(execFile)
+
+/** La respuesta cruda del Worker (para lo que no es JSON, como la imagen de un post). */
+export async function nubeRespuesta(ruta: string, init: RequestInit = {}): Promise<Response> {
+  const url = leer(NUBE)
+  if (!url) throw new Error('Falta tu nube: móntala en Opciones → Redes → Instagram.')
+  return fetch(`${url}${ruta}`, { ...init, headers: { authorization: `Bearer ${leer(SECRETO)}`, ...(init.headers as Record<string, string> | undefined) } }).catch((e) => {
+    throw new Error(`No llegué a la nube de Hermit: ${e instanceof Error ? e.message : e}`)
+  })
+}
+
+export async function nube<T = unknown>(ruta: string, init: RequestInit = {}): Promise<T> {
+  const res = await nubeRespuesta(ruta, init)
+  if (init.method === 'HEAD') {
+    if (!res.ok) throw new Error(`La nube de Hermit respondió ${res.status}`)
+    return null as T
+  }
+  const json = await res.json().catch(() => ({}))
+  // Recién montada, Cloudflare responde su página de «aún no hay nada» hasta que estrena la dirección.
+  if (res.status === 404 && !json.error) throw new Error('Tu nube aún se está estrenando: Cloudflare tarda unos minutos la primera vez. Prueba otra vez en un momento.')
+  if (!res.ok) throw new Error(json.error ?? `La nube de Hermit respondió ${res.status}`)
+  return json as T
+}
+
+/** Sube el video a la nube por partes, con el `moov` al principio como lo pide Instagram. */
+export async function subir(ref: string, ruta: string) {
+  const archivo = await moovAlPrincipio(ruta)
+  try {
+    const video = await openAsBlob(archivo)
+    const { subida } = await nube<{ subida: string }>(`/videos/${ref}`, { method: 'POST' })
+    const partes: unknown[] = []
+    for (let n = 1, desde = 0; desde < video.size; n++, desde += PARTE)
+      partes.push(await nube(`/videos/${ref}?subida=${encodeURIComponent(subida)}&parte=${n}`, { method: 'PUT', body: video.slice(desde, desde + PARTE) }))
+    await nube(`/videos/${ref}?subida=${encodeURIComponent(subida)}`, { method: 'POST', body: JSON.stringify({ partes }) })
+  } finally {
+    if (archivo !== ruta) rmSync(archivo, { force: true })
+  }
+}
+
+/** Instagram pide el índice del MP4 (`moov`) antes de los datos. Si va al final, se sube una copia que lo mueve, sin recodificar. */
+async function moovAlPrincipio(ruta: string) {
+  const c = cajas(ruta)
+  if (!c.includes('moov') || c.indexOf('moov') < c.indexOf('mdat')) return ruta
+  const copia = join(tmpdir(), `hermit-instagram-${Date.now()}.mp4`)
+  await execFileP('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', ruta, '-c', 'copy', '-movflags', '+faststart', copia])
+  return copia
+}
+
+/** Las cajas de primer nivel del MP4, en orden: `ftyp`, `moov`, `mdat`… */
+function cajas(ruta: string) {
+  const fd = openSync(ruta, 'r')
+  const total = fstatSync(fd).size
+  const b = Buffer.alloc(16)
+  const tipos: string[] = []
+  try {
+    for (let pos = 0; pos + 8 <= total && tipos.length < 20; ) {
+      readSync(fd, b, 0, 16, pos)
+      let n = b.readUInt32BE(0)
+      if (n === 1) n = Number(b.readBigUInt64BE(8))
+      if (n === 0) n = total - pos
+      if (n < 8) break
+      tipos.push(b.toString('latin1', 4, 8))
+      pos += n
+    }
+  } finally {
+    closeSync(fd)
+  }
+  return tipos
+}
