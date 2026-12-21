@@ -1,4 +1,13 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import type { Clip } from './LineaDeTiempo'
 import { Icono } from './Iconos'
 import { reloj, type MonitorDeVideo } from './Monitor'
@@ -56,8 +65,38 @@ import {
  * `out/` con subtítulos, TTS y portada rehechos. Los ajustes viven en `recortes.json` del proyecto.
  */
 
-export type { AjusteColor, CorteClip, ClipRecorte, CropClip, EstadoGuardado, EstiloSubtitulo, ExportPreset, FiltroVisual, FormatoVideo, KeyframeTransform, OverlayTexto, SeleccionEditor, SnapshotEdicion, SubtituloItem }
-export { COLOR_CAJA_DEFECTO, COLOR_FONDO_PILL_DEFECTO, COLOR_SUB_ACENTO_DEFECTO, COLOR_TEXTO_DEFECTO, exportSrt, FILTROS_VISUALES, fuenteEn, interpolarTransform, parseSrt, PLANTILLAS_SUB, repartirPalabras, segmentarSubtitulos, sumaQuita, trocearSubtitulos }
+export type {
+  AjusteColor,
+  CorteClip,
+  ClipRecorte,
+  CropClip,
+  EstadoGuardado,
+  EstiloSubtitulo,
+  ExportPreset,
+  FiltroVisual,
+  FormatoVideo,
+  KeyframeTransform,
+  OverlayTexto,
+  SeleccionEditor,
+  SnapshotEdicion,
+  SubtituloItem
+}
+export {
+  COLOR_CAJA_DEFECTO,
+  COLOR_FONDO_PILL_DEFECTO,
+  COLOR_SUB_ACENTO_DEFECTO,
+  COLOR_TEXTO_DEFECTO,
+  exportSrt,
+  FILTROS_VISUALES,
+  fuenteEn,
+  interpolarTransform,
+  parseSrt,
+  PLANTILLAS_SUB,
+  repartirPalabras,
+  segmentarSubtitulos,
+  sumaQuita,
+  trocearSubtitulos
+}
 type Estado = EstadoRearme
 export type DatosRecortes = {
   proyecto: string
@@ -93,7 +132,8 @@ const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b)
 
 /** Cómo se nombra el proyecto en la API: por el hilo (`sesion`) o por el video terminado (`ruta`, desde «Mis videos»). */
 export type Donde = { sesion?: string; ruta?: string }
-const params = (d: Donde) => new URLSearchParams(Object.entries(d).filter((e): e is [string, string] => !!e[1])).toString()
+const params = (d: Donde) =>
+  new URLSearchParams(Object.entries(d).filter((e): e is [string, string] => !!e[1])).toString()
 
 const leerSnapInicial = () => {
   try {
@@ -285,12 +325,18 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
     []
   )
   const arrastreInicio = useCallback(() => dispatch({ type: 'ARRASTRE_INICIO' }), [])
-  const arrastreMover = useCallback((fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'ARRASTRE_MOVER', fn }), [])
+  const arrastreMover = useCallback(
+    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'ARRASTRE_MOVER', fn }),
+    []
+  )
   const arrastreFin = useCallback(() => dispatch({ type: 'ARRASTRE_FIN' }), [])
   const undo = useCallback(() => dispatch({ type: 'UNDO' }), [])
   const redo = useCallback(() => dispatch({ type: 'REDO' }), [])
   const seleccionar = useCallback((seleccion: SeleccionEditor) => dispatch({ type: 'SELECCIONAR', seleccion }), [])
-  const marcar = useCallback((t?: number, clipId?: string, pista?: 'video' | 'audio') => dispatch({ type: 'MARCAR', t, clipId, pista }), [])
+  const marcar = useCallback(
+    (t?: number, clipId?: string, pista?: 'video' | 'audio') => dispatch({ type: 'MARCAR', t, clipId, pista }),
+    []
+  )
   const toggleSnap = useCallback(() => {
     dispatch({ type: 'TOGGLE_SNAP' })
   }, [])
@@ -361,7 +407,9 @@ export function posiciones(
       e.reversa ? '⇄' : '',
       e.congelarEn !== undefined ? '▣' : '',
       a?.keyframes?.length ? '◆' : ''
-    ].filter(Boolean).join(' ')
+    ]
+      .filter(Boolean)
+      .join(' ')
     return {
       id: e.id,
       marca: String(i + 1).padStart(2, '0'),
@@ -379,7 +427,8 @@ export function posiciones(
 }
 
 /** El nombre de la transición de la unión tras el clip `i` (su bloque es el i-ésimo de `escenas`). */
-export const nombreUnion = (transicion: string | undefined) => (transicion ? (NOMBRE.get(transicion) ?? transicion) : 'Corte')
+export const nombreUnion = (transicion: string | undefined) =>
+  transicion ? (NOMBRE.get(transicion) ?? transicion) : 'Corte'
 
 /** El monitor de recorte: ocupa el lugar del video en la pestaña Video y muestra el montaje en vivo —los clips
  *  seguidos con sus cortes (`quita`, `desde`/`hasta`) y sus transiciones viéndose—, con su transporte y las acciones
@@ -467,7 +516,8 @@ export function MonitorRecortes(props: {
   function setMediaGain(media: HTMLMediaElement, gain: number) {
     const g = clamp(gain, 0, 2)
     try {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      const AC =
+        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (AC) {
         const ctx = (audioCtxRef.current ??= new AC())
         if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
@@ -546,12 +596,14 @@ export function MonitorRecortes(props: {
         const srcT = a.inicio + localT
         const remT = dur - localT
         if (elA.paused || Math.abs(elA.currentTime - srcT) > 0.22) {
-          try { elA.currentTime = srcT } catch {}
+          try {
+            elA.currentTime = srcT
+          } catch {}
           void elA.play().catch(() => {})
         }
         const fIn = (a.fadeIn ?? 0) > 0.01 ? clamp(localT / a.fadeIn, 0, 1) : 1
         const fOut = (a.fadeOut ?? 0) > 0.01 ? clamp(remT / a.fadeOut, 0, 1) : 1
-        const duck = (a.ducking ?? 0) > 0.01 && vozActiva && !a.origenClip ? (1 - (a.ducking ?? 0)) : 1
+        const duck = (a.ducking ?? 0) > 0.01 && vozActiva && !a.origenClip ? 1 - (a.ducking ?? 0) : 1
         setMediaGain(elA, (a.volumen ?? 1) * fIn * fOut * duck)
       } else if (!elA.paused) {
         elA.pause()
@@ -631,7 +683,13 @@ export function MonitorRecortes(props: {
   const onTiempo = useRef(props.onTiempo)
   onTiempo.current = props.onTiempo
 
-  function aplicarVisual(v: HTMLVideoElement, seg: SegProg | undefined, localOut: number, multOpacidad = 1, extraTransform = '') {
+  function aplicarVisual(
+    v: HTMLVideoElement,
+    seg: SegProg | undefined,
+    localOut: number,
+    multOpacidad = 1,
+    extraTransform = ''
+  ) {
     if (!seg || ocultoRef.current) {
       v.style.opacity = '0'
       v.style.transform = extraTransform
@@ -658,9 +716,14 @@ export function MonitorRecortes(props: {
     const k = clamp(tf.intensidad, 0, 1)
     if (fx && fx !== 'ninguno' && k > 0.005) {
       if (fx === 'calido') filtrosCss.push(`sepia(${(0.28 * k).toFixed(3)}) saturate(${(1 + 0.18 * k).toFixed(3)})`)
-      else if (fx === 'frio') filtrosCss.push(`hue-rotate(${(-14 * k).toFixed(1)}deg) saturate(${(1 + 0.1 * k).toFixed(3)})`)
-      else if (fx === 'vivido') filtrosCss.push(`saturate(${(1 + 0.55 * k).toFixed(3)}) contrast(${(1 + 0.15 * k).toFixed(3)})`)
-      else if (fx === 'cinematografico') filtrosCss.push(`contrast(${(1 + 0.18 * k).toFixed(3)}) saturate(${Math.max(0.1, 1 - 0.12 * k).toFixed(3)}) sepia(${(0.14 * k).toFixed(3)})`)
+      else if (fx === 'frio')
+        filtrosCss.push(`hue-rotate(${(-14 * k).toFixed(1)}deg) saturate(${(1 + 0.1 * k).toFixed(3)})`)
+      else if (fx === 'vivido')
+        filtrosCss.push(`saturate(${(1 + 0.55 * k).toFixed(3)}) contrast(${(1 + 0.15 * k).toFixed(3)})`)
+      else if (fx === 'cinematografico')
+        filtrosCss.push(
+          `contrast(${(1 + 0.18 * k).toFixed(3)}) saturate(${Math.max(0.1, 1 - 0.12 * k).toFixed(3)}) sepia(${(0.14 * k).toFixed(3)})`
+        )
       else if (fx === 'bn') filtrosCss.push(`grayscale(${k.toFixed(3)})`)
       else if (fx === 'sepia') filtrosCss.push(`sepia(${k.toFixed(3)})`)
     }
@@ -677,7 +740,18 @@ export function MonitorRecortes(props: {
   }
 
   /** La mezcla del borde: soporta todas las transiciones de `unir.py` con duración configurable. */
-  function mezcla(a: HTMLVideoElement, b: HTMLVideoElement, pr: number, tipo: string, gA = 1, gB = 1, segA?: SegProg, segB?: SegProg, tA = 0, tB = 0) {
+  function mezcla(
+    a: HTMLVideoElement,
+    b: HTMLVideoElement,
+    pr: number,
+    tipo: string,
+    gA = 1,
+    gB = 1,
+    segA?: SegProg,
+    segB?: SegProg,
+    tA = 0,
+    tB = 0
+  ) {
     if (tipo === 'slideleft') {
       aplicarVisual(a, segA, tA, 1, `translateX(${-pr * 30}%)`)
       aplicarVisual(b, segB, tB, 1, `translateX(${(1 - pr) * 100}%)`)
@@ -789,7 +863,9 @@ export function MonitorRecortes(props: {
       const localRev = clamp((ahora - e.revT0) / 1000, 0, seg.d)
       const targetSrc = clamp(seg.fin - localRev * seg.vel, seg.desde, seg.fin - 0.04)
       if (Math.abs(cur.currentTime - targetSrc) > 0.05) {
-        try { cur.currentTime = targetSrc } catch {}
+        try {
+          cur.currentTime = targetSrc
+        } catch {}
       }
     }
     const localCur = localOutDe(seg, cur, ahora)
@@ -832,7 +908,10 @@ export function MonitorRecortes(props: {
           e.dur = tr * 1000
           e.tipo = seg.tipo
         }
-      } else if (localCur >= seg.d - 0.04 || (seg.congelarEn === undefined && !seg.reversa && (cur.currentTime >= seg.fin - 0.04 || cur.ended))) {
+      } else if (
+        localCur >= seg.d - 0.04 ||
+        (seg.congelarEn === undefined && !seg.reversa && (cur.currentTime >= seg.fin - 0.04 || cur.ended))
+      ) {
         if (e.i >= p.length - 1) {
           terminar()
           return
@@ -856,7 +935,9 @@ export function MonitorRecortes(props: {
     }
     const t = posicion()
     const segActual = p[e.i]
-    const vozClipActiva = segActual ? gananciaClipEn(segActual.clipNombre, localOutDe(segActual, el(e.cur)!, ahora), segActual.d) > 0.01 : false
+    const vozClipActiva = segActual
+      ? gananciaClipEn(segActual.clipNombre, localOutDe(segActual, el(e.cur)!, ahora), segActual.d) > 0.01
+      : false
     sincronizarExtras(t, vozClipActiva)
     if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
     onTiempo.current?.(t)
@@ -898,7 +979,16 @@ export function MonitorRecortes(props: {
     const seg = p[i]
     const localOut = clamp(Math.max(0, desde - salidas[i]), 0, seg.d)
     const ahora = performance.now()
-    eng.current = { i, cur: 'a', blend: false, t0: 0, dur: 0, tipo: '', segT0: ahora - localOut * 1000, revT0: ahora - localOut * 1000 }
+    eng.current = {
+      i,
+      cur: 'a',
+      blend: false,
+      t0: 0,
+      dur: 0,
+      tipo: '',
+      segT0: ahora - localOut * 1000,
+      revT0: ahora - localOut * 1000
+    }
     const a = va.current
     if (!a || !seg) return
     const w = vb.current
@@ -910,11 +1000,12 @@ export function MonitorRecortes(props: {
     }
     a.src = seg.src
     a.playbackRate = seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
-    a.currentTime = seg.congelarEn !== undefined
-      ? seg.congelarEn
-      : seg.reversa
-        ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
-        : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
+    a.currentTime =
+      seg.congelarEn !== undefined
+        ? seg.congelarEn
+        : seg.reversa
+          ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
+          : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
     const gIni = gananciaClipEn(seg.clipNombre, localOut, seg.d)
     resetEstilo(a, gIni, seg, localOut)
     if (seg.congelarEn === undefined && !seg.reversa) void a.play().catch(() => {})
@@ -1069,7 +1160,9 @@ export function MonitorRecortes(props: {
     if (!el || !corriendo) return
     const medir = () => {
       const r = el.getBoundingClientRect()
-      setTamRender((t) => (Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t))
+      setTamRender((t) =>
+        Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t
+      )
     }
     medir()
     const ro = new ResizeObserver(medir)
@@ -1081,7 +1174,9 @@ export function MonitorRecortes(props: {
     if (!el) return
     const medir = () => {
       const r = el.getBoundingClientRect()
-      setTamMonitor((t) => (Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t))
+      setTamMonitor((t) =>
+        Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t
+      )
     }
     medir()
     const ro = new ResizeObserver(medir)
@@ -1132,9 +1227,12 @@ export function MonitorRecortes(props: {
   const resLado = props.exportar?.resolucion === '720p' ? 720 : props.exportar?.resolucion === '1440p' ? 1440 : 1080
   const fmtVideo = props.formato ?? 'vertical'
   const anchoVideo = fmtVideo === 'horizontal' ? Math.round((resLado * 16) / 9 / 2) * 2 : resLado
-  const altoVideo = fmtVideo === 'horizontal' ? resLado : fmtVideo === 'cuadrado' ? resLado : Math.round((resLado * 16) / 9 / 2) * 2
+  const altoVideo =
+    fmtVideo === 'horizontal' ? resLado : fmtVideo === 'cuadrado' ? resLado : Math.round((resLado * 16) / 9 / 2) * 2
   const escalaVideo = tamMonitor.h > 0 ? tamMonitor.h / altoVideo : 0.22
-  const letraVideo = props.subEstilo?.tamano ?? (fmtVideo === 'vertical' ? Math.round(anchoVideo * 0.075) : Math.round(altoVideo * 0.085))
+  const letraVideo =
+    props.subEstilo?.tamano ??
+    (fmtVideo === 'vertical' ? Math.round(anchoVideo * 0.075) : Math.round(altoVideo * 0.085))
   const estadoTxt =
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
@@ -1145,7 +1243,11 @@ export function MonitorRecortes(props: {
           : ''
 
   return (
-    <section className="estudio-centro estudio-video estudio-video-clips" style={props.visible === false ? { display: 'none' } : undefined} aria-label="El video de los clips">
+    <section
+      className="estudio-centro estudio-video estudio-video-clips"
+      style={props.visible === false ? { display: 'none' } : undefined}
+      aria-label="El video de los clips"
+    >
       <div className="monitor-marco">
         <div className="escenario">
           <div className="monitor-caja">
@@ -1153,7 +1255,11 @@ export function MonitorRecortes(props: {
             <div
               ref={refMonitor}
               className="monitor"
-              style={{ '--ratio': props.formato === 'horizontal' ? '1.7778' : props.formato === 'cuadrado' ? '1' : '0.5625' } as React.CSSProperties}
+              style={
+                {
+                  '--ratio': props.formato === 'horizontal' ? '1.7778' : props.formato === 'cuadrado' ? '1' : '0.5625'
+                } as React.CSSProperties
+              }
               onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
             >
               {enVivo && mo ? (
@@ -1178,101 +1284,110 @@ export function MonitorRecortes(props: {
                   <video ref={vb} playsInline preload="auto" style={{ opacity: 0 }} />
                 </>
               )}
-              {!props.videoOculto && (() => {
-                const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
-                const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
-                const tfAct = segAct ? interpolarTransform(segAct.keyframes, localAct, segAct.color) : null
-                const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
-                return (
-                <div className="monitor-capas" aria-hidden="true">
-                  {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
-                  {(props.textos ?? [])
-                    .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
-                    .map((ov) => {
-                      const localT = posV - ov.desde
-                      const remT = ov.hasta - posV
-                      let op = 1
-                      let extraT = ''
-                      if (ov.animacion === 'fade') op = Math.min(1, localT / 0.22, remT / 0.22)
-                      else if (ov.animacion === 'pop') {
-                        const sc = localT < 0.16 ? 0.75 + (localT / 0.16) * 0.25 : 1
-                        extraT = ` scale(${sc.toFixed(3)})`
-                        op = Math.min(1, localT / 0.12, remT / 0.12)
-                      } else if (ov.animacion === 'slide') {
-                        const dy = localT < 0.22 ? (1 - localT / 0.22) * 18 : 0
-                        extraT = ` translateY(${dy.toFixed(1)}px)`
-                        op = Math.min(1, localT / 0.12, remT / 0.12)
-                      }
-                      return (
-                        <div
-                          key={ov.id}
-                          className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
-                          style={{
-                            left: `${(ov.x ?? 0.5) * 100}%`,
-                            top: `${(ov.y ?? 0.22) * 100}%`,
-                            transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${extraT}`,
-                            // Mismo tamaño base que el estilo Overlay de unir.py (letra de subtítulos × 0.9), a escala de video.
-                            fontSize: `${Math.max(6, Math.round(letraVideo * 0.9 * escalaVideo))}px`,
-                            color: ov.color ?? COLOR_TEXTO_DEFECTO,
-                            ...(ov.fondo ? { background: ov.fondo } : {}),
-                            // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
-                            ...(ov.fuente && ov.fuente !== 'inter' ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` } : {}),
-                            opacity: op
-                          }}
-                        >
-                          {ov.texto}
-                        </div>
-                      )
-                    })}
-                  {(() => {
-                    // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
-                    // no se dibujan: saldrían dobles sobre los del video.
-                    const sub = (props.subtitulos ?? []).find((s) => !s.ref && posV >= s.inicio && posV <= s.fin)
-                    if (!sub) return null
-                    const est = props.subEstilo ?? {}
-                    const tpl = est.plantilla ?? 'clasico'
-                    const scaleFactor = Math.max(4, Math.round((est.tamano ?? letraVideo) * escalaVideo))
-                    const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
-                    const color = est.color ?? COLOR_TEXTO_DEFECTO
-                    return (
-                      <div
-                        className={`monitor-sub ${tpl}`}
-                        style={{
-                          top: `${(est.posicionY ?? 0.76) * 100}%`,
-                          fontSize: `${scaleFactor}px`,
-                          color,
-                          ...(est.fuente && est.fuente !== 'inter' ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` } : {}),
-                        }}
-                      >
-                        <span>
-                          {sub.palabras?.length
-                            ? sub.palabras.map((w, idx) => {
-                                const activa = posV >= w.s && posV <= w.e
-                                const palStyle = !activa
-                                  ? undefined
-                                  : tpl === 'karaoke'
-                                    ? { background: acento, color: 'var(--media-bg)' }
-                                    : tpl === 'neon'
-                                      ? { color: acento, textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)` }
-                                      : { color: acento }
-                                return (
-                                  <span
-                                    key={`${sub.id}-${idx}`}
-                                    className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                                    style={palStyle}
-                                  >
-                                    {idx > 0 ? ' ' : ''}{w.t}
-                                  </span>
-                                )
-                              })
-                            : sub.texto}
-                        </span>
-                      </div>
-                    )
-                  })()}
-                </div>
-                )
-              })()}
+              {!props.videoOculto &&
+                (() => {
+                  const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
+                  const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
+                  const tfAct = segAct ? interpolarTransform(segAct.keyframes, localAct, segAct.color) : null
+                  const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
+                  return (
+                    <div className="monitor-capas" aria-hidden="true">
+                      {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
+                      {(props.textos ?? [])
+                        .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
+                        .map((ov) => {
+                          const localT = posV - ov.desde
+                          const remT = ov.hasta - posV
+                          let op = 1
+                          let extraT = ''
+                          if (ov.animacion === 'fade') op = Math.min(1, localT / 0.22, remT / 0.22)
+                          else if (ov.animacion === 'pop') {
+                            const sc = localT < 0.16 ? 0.75 + (localT / 0.16) * 0.25 : 1
+                            extraT = ` scale(${sc.toFixed(3)})`
+                            op = Math.min(1, localT / 0.12, remT / 0.12)
+                          } else if (ov.animacion === 'slide') {
+                            const dy = localT < 0.22 ? (1 - localT / 0.22) * 18 : 0
+                            extraT = ` translateY(${dy.toFixed(1)}px)`
+                            op = Math.min(1, localT / 0.12, remT / 0.12)
+                          }
+                          return (
+                            <div
+                              key={ov.id}
+                              className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                              style={{
+                                left: `${(ov.x ?? 0.5) * 100}%`,
+                                top: `${(ov.y ?? 0.22) * 100}%`,
+                                transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${extraT}`,
+                                // Mismo tamaño base que el estilo Overlay de unir.py (letra de subtítulos × 0.9), a escala de video.
+                                fontSize: `${Math.max(6, Math.round(letraVideo * 0.9 * escalaVideo))}px`,
+                                color: ov.color ?? COLOR_TEXTO_DEFECTO,
+                                ...(ov.fondo ? { background: ov.fondo } : {}),
+                                // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
+                                ...(ov.fuente && ov.fuente !== 'inter'
+                                  ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` }
+                                  : {}),
+                                opacity: op
+                              }}
+                            >
+                              {ov.texto}
+                            </div>
+                          )
+                        })}
+                      {(() => {
+                        // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
+                        // no se dibujan: saldrían dobles sobre los del video.
+                        const sub = (props.subtitulos ?? []).find((s) => !s.ref && posV >= s.inicio && posV <= s.fin)
+                        if (!sub) return null
+                        const est = props.subEstilo ?? {}
+                        const tpl = est.plantilla ?? 'clasico'
+                        const scaleFactor = Math.max(4, Math.round((est.tamano ?? letraVideo) * escalaVideo))
+                        const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
+                        const color = est.color ?? COLOR_TEXTO_DEFECTO
+                        return (
+                          <div
+                            className={`monitor-sub ${tpl}`}
+                            style={{
+                              top: `${(est.posicionY ?? 0.76) * 100}%`,
+                              fontSize: `${scaleFactor}px`,
+                              color,
+                              ...(est.fuente && est.fuente !== 'inter'
+                                ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` }
+                                : {})
+                            }}
+                          >
+                            <span>
+                              {sub.palabras?.length
+                                ? sub.palabras.map((w, idx) => {
+                                    const activa = posV >= w.s && posV <= w.e
+                                    const palStyle = !activa
+                                      ? undefined
+                                      : tpl === 'karaoke'
+                                        ? { background: acento, color: 'var(--media-bg)' }
+                                        : tpl === 'neon'
+                                          ? {
+                                              color: acento,
+                                              textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)`
+                                            }
+                                          : { color: acento }
+                                    return (
+                                      <span
+                                        key={`${sub.id}-${idx}`}
+                                        className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
+                                        style={palStyle}
+                                      >
+                                        {idx > 0 ? ' ' : ''}
+                                        {w.t}
+                                      </span>
+                                    )
+                                  })
+                                : sub.texto}
+                            </span>
+                          </div>
+                        )
+                      })()}
+                    </div>
+                  )
+                })()}
               {enVivo && mo?.motor?.armando && (
                 <span className="monitor-aviso">
                   <span className="spinner" /> Actualizando
@@ -1289,40 +1404,42 @@ export function MonitorRecortes(props: {
                 <div className="monitor-render" ref={refRender} aria-hidden="true">
                   {/* Velo como en CapCut: el preview se apaga mientras renderiza y no acepta clics. */}
                   <div className="monitor-render-vello" />
-                  {tamRender.w > 8 && tamRender.h > 8 && (() => {
-                    // Borde horario como en CapCut: el % recorre el perímetro del marco en sentido horario desde la
-                    // esquina superior izquierda, con cabeza brillante; el resto queda en un borde tenue. Va pegado
-                    // al filo del monitor (m = 3): más adentro se veía un hueco entre el marco y el recorrido.
-                    const m = 3
-                    const w = tamRender.w - m * 2
-                    const h = tamRender.h - m * 2
-                    const per = 2 * (w + h)
-                    const cabeza = (pctProg / 100) * per
-                    return (
-                      <svg className="monitor-render-svg" width={tamRender.w} height={tamRender.h}>
-                        <rect className="monitor-render-borde-fondo" x={m} y={m} width={w} height={h} rx="5" />
-                        <rect
-                          className="monitor-render-borde-lleno"
-                          x={m}
-                          y={m}
-                          width={w}
-                          height={h}
-                          rx="5"
-                          strokeDasharray={`${Math.max(cabeza, 0.01)} ${per}`}
-                        />
-                        <rect
-                          className="monitor-render-cabeza"
-                          x={m}
-                          y={m}
-                          width={w}
-                          height={h}
-                          rx="5"
-                          strokeDasharray={`1.6 ${per - 1.6}`}
-                          strokeDashoffset={-cabeza}
-                        />
-                      </svg>
-                    )
-                  })()}
+                  {tamRender.w > 8 &&
+                    tamRender.h > 8 &&
+                    (() => {
+                      // Borde horario como en CapCut: el % recorre el perímetro del marco en sentido horario desde la
+                      // esquina superior izquierda, con cabeza brillante; el resto queda en un borde tenue. Va pegado
+                      // al filo del monitor (m = 3): más adentro se veía un hueco entre el marco y el recorrido.
+                      const m = 3
+                      const w = tamRender.w - m * 2
+                      const h = tamRender.h - m * 2
+                      const per = 2 * (w + h)
+                      const cabeza = (pctProg / 100) * per
+                      return (
+                        <svg className="monitor-render-svg" width={tamRender.w} height={tamRender.h}>
+                          <rect className="monitor-render-borde-fondo" x={m} y={m} width={w} height={h} rx="5" />
+                          <rect
+                            className="monitor-render-borde-lleno"
+                            x={m}
+                            y={m}
+                            width={w}
+                            height={h}
+                            rx="5"
+                            strokeDasharray={`${Math.max(cabeza, 0.01)} ${per}`}
+                          />
+                          <rect
+                            className="monitor-render-cabeza"
+                            x={m}
+                            y={m}
+                            width={w}
+                            height={h}
+                            rx="5"
+                            strokeDasharray={`1.6 ${per - 1.6}`}
+                            strokeDashoffset={-cabeza}
+                          />
+                        </svg>
+                      )
+                    })()}
                   <span className="monitor-render-pct mono">{pctProg}%</span>
                 </div>
               )}
@@ -1330,7 +1447,12 @@ export function MonitorRecortes(props: {
           </div>
         </div>
         <div className="transporte">
-          <button className="transporte-play" disabled={!prog.length} title="Reproducir o pausar (clic en el video)" onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}>
+          <button
+            className="transporte-play"
+            disabled={!prog.length}
+            title="Reproducir o pausar (clic en el video)"
+            onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
+          >
             <Icono de={reproduciendo ? 'pausa' : 'play'} />
           </button>
           <div className="rec-progreso" title="Ir a este segundo" onClick={irAlProgreso}>
@@ -1342,7 +1464,10 @@ export function MonitorRecortes(props: {
           {props.vistaSelector}
           <span className="spacer" />
           {(estadoTxt || error || log) && (
-            <span className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`} title={log || error}>
+            <span
+              className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`}
+              title={log || error}
+            >
               {corriendo && (
                 <span className="rec-rearmar-prog" aria-hidden="true">
                   <span style={{ width: `${pctProg}%` }} />
@@ -1376,7 +1501,11 @@ export function MonitorRecortes(props: {
             >
               {props.estadoGuardado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
               {props.estadoGuardado === 'guardado' && <Icono de="palomita" />}
-              {props.estadoGuardado === 'guardando' ? 'Guardando…' : props.estadoGuardado === 'pendiente' ? 'Sin guardar' : 'Guardado'}
+              {props.estadoGuardado === 'guardando'
+                ? 'Guardando…'
+                : props.estadoGuardado === 'pendiente'
+                  ? 'Sin guardar'
+                  : 'Guardado'}
             </span>
           )}
           <div className="rec-export-wrap">
@@ -1386,7 +1515,8 @@ export function MonitorRecortes(props: {
               title="Ajustar preset de exportación (formato, resolución, fps, bitrate, codec, audio)"
               onClick={() => setExportAbierto((v) => !v)}
             >
-              {props.exportar?.resolucion === '4k' ? '4K' : (props.exportar?.resolucion ?? '1080p')} · {props.exportar?.fps ?? 30}fps{props.exportar?.codec === 'hevc' ? ' · HEVC' : ''}
+              {props.exportar?.resolucion === '4k' ? '4K' : (props.exportar?.resolucion ?? '1080p')} ·{' '}
+              {props.exportar?.fps ?? 30}fps{props.exportar?.codec === 'hevc' ? ' · HEVC' : ''}
             </button>
           </div>
           <button
@@ -1419,14 +1549,22 @@ export function MonitorRecortes(props: {
               <div className="rec-campo">
                 <span className="muted">Forma del video</span>
                 <div className="rec-pills rec-pills-formato">
-                  {([
+                  {[
                     { v: 'vertical' as const, nombre: 'Vertical', uso: 'TikTok · Reels · Shorts', w: 9, h: 16 },
                     { v: 'horizontal' as const, nombre: 'Horizontal', uso: 'YouTube', w: 16, h: 9 },
-                    { v: 'cuadrado' as const, nombre: 'Cuadrado', uso: 'Posts', w: 1, h: 1 },
-                  ]).map((f) => (
-                    <button key={f.v} type="button" className={`rec-pill rec-pill-formato${(props.formato ?? 'vertical') === f.v ? ' activa' : ''}`} onClick={() => props.onCambiarFormato?.(f.v)}>
+                    { v: 'cuadrado' as const, nombre: 'Cuadrado', uso: 'Posts', w: 1, h: 1 }
+                  ].map((f) => (
+                    <button
+                      key={f.v}
+                      type="button"
+                      className={`rec-pill rec-pill-formato${(props.formato ?? 'vertical') === f.v ? ' activa' : ''}`}
+                      onClick={() => props.onCambiarFormato?.(f.v)}
+                    >
                       <span className="rec-forma" style={{ aspectRatio: `${f.w} / ${f.h}` }} aria-hidden="true" />
-                      <span className="rec-forma-txt"><b>{f.nombre}</b><i>{f.uso}</i></span>
+                      <span className="rec-forma-txt">
+                        <b>{f.nombre}</b>
+                        <i>{f.uso}</i>
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -1434,8 +1572,31 @@ export function MonitorRecortes(props: {
               <div className="rec-campo">
                 <span className="muted">Calidad</span>
                 <div className="rec-pills">
-                  {([['720p', '720p · ligera'], ['1080p', '1080p · nítida'], ['1440p', '1440p · muy nítida'], ['4k', '4K · máxima']] as const).map(([r, l]) => (
-                    <button key={r} type="button" className={`rec-pill${(props.exportar?.resolucion ?? '1080p') === r ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, resolucion: r })} title={r === '720p' ? 'Para WhatsApp y archivos ligeros' : r === '1440p' ? 'Entre Full HD y 4K' : r === '4k' ? 'El doble de 1080p: archivos grandes' : 'El estándar para TikTok, Reels y YouTube'}>{l}</button>
+                  {(
+                    [
+                      ['720p', '720p · ligera'],
+                      ['1080p', '1080p · nítida'],
+                      ['1440p', '1440p · muy nítida'],
+                      ['4k', '4K · máxima']
+                    ] as const
+                  ).map(([r, l]) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={`rec-pill${(props.exportar?.resolucion ?? '1080p') === r ? ' activa' : ''}`}
+                      onClick={() => props.onCambiarExport?.({ ...props.exportar, resolucion: r })}
+                      title={
+                        r === '720p'
+                          ? 'Para WhatsApp y archivos ligeros'
+                          : r === '1440p'
+                            ? 'Entre Full HD y 4K'
+                            : r === '4k'
+                              ? 'El doble de 1080p: archivos grandes'
+                              : 'El estándar para TikTok, Reels y YouTube'
+                      }
+                    >
+                      {l}
+                    </button>
                   ))}
                 </div>
               </div>
@@ -1443,42 +1604,110 @@ export function MonitorRecortes(props: {
                 <span className="muted">Suavidad</span>
                 <div className="rec-pills">
                   {([24, 30, 60] as const).map((f) => (
-                    <button key={f} type="button" className={`rec-pill${(props.exportar?.fps ?? 30) === f ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, fps: f })} title="Fotogramas por segundo: más número = movimiento más suave">{f} fps</button>
+                    <button
+                      key={f}
+                      type="button"
+                      className={`rec-pill${(props.exportar?.fps ?? 30) === f ? ' activa' : ''}`}
+                      onClick={() => props.onCambiarExport?.({ ...props.exportar, fps: f })}
+                      title="Fotogramas por segundo: más número = movimiento más suave"
+                    >
+                      {f} fps
+                    </button>
                   ))}
                 </div>
               </div>
               <div className="rec-campo">
                 <span className="muted">Peso del archivo</span>
                 <div className="rec-pills">
-                  {([['auto', 'Automático'], ['alta', 'Alta'], ['media', 'Media'], ['ligera', 'Baja']] as const).map(([b, l]) => (
-                    <button key={b} type="button" className={`rec-pill${(props.exportar?.bitrate ?? 'auto') === b ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, bitrate: b })} title={b === 'auto' ? 'Hermit elige la mejor calidad para tu video' : b === 'alta' ? 'Máxima calidad: archivo más pesado' : b === 'media' ? 'Equilibrio entre calidad y peso' : 'Archivo pequeño: algo menos de nitidez'}>{l}</button>
+                  {(
+                    [
+                      ['auto', 'Automático'],
+                      ['alta', 'Alta'],
+                      ['media', 'Media'],
+                      ['ligera', 'Baja']
+                    ] as const
+                  ).map(([b, l]) => (
+                    <button
+                      key={b}
+                      type="button"
+                      className={`rec-pill${(props.exportar?.bitrate ?? 'auto') === b ? ' activa' : ''}`}
+                      onClick={() => props.onCambiarExport?.({ ...props.exportar, bitrate: b })}
+                      title={
+                        b === 'auto'
+                          ? 'Hermit elige la mejor calidad para tu video'
+                          : b === 'alta'
+                            ? 'Máxima calidad: archivo más pesado'
+                            : b === 'media'
+                              ? 'Equilibrio entre calidad y peso'
+                              : 'Archivo pequeño: algo menos de nitidez'
+                      }
+                    >
+                      {l}
+                    </button>
                   ))}
                 </div>
               </div>
               <div className="rec-campo">
                 <span className="muted">Compatibilidad</span>
                 <div className="rec-pills">
-                  {([['h264', 'Universal'], ['hevc', 'Liviano']] as const).map(([c, l]) => (
-                    <button key={c} type="button" className={`rec-pill${(props.exportar?.codec ?? 'h264') === c ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, codec: c })} title={c === 'hevc' ? 'HEVC (H.265): ~40% menos peso, ideal para archivar o enviar' : 'H.264: se abre en cualquier teléfono, TV o editor'}>{l}</button>
+                  {(
+                    [
+                      ['h264', 'Universal'],
+                      ['hevc', 'Liviano']
+                    ] as const
+                  ).map(([c, l]) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`rec-pill${(props.exportar?.codec ?? 'h264') === c ? ' activa' : ''}`}
+                      onClick={() => props.onCambiarExport?.({ ...props.exportar, codec: c })}
+                      title={
+                        c === 'hevc'
+                          ? 'HEVC (H.265): ~40% menos peso, ideal para archivar o enviar'
+                          : 'H.264: se abre en cualquier teléfono, TV o editor'
+                      }
+                    >
+                      {l}
+                    </button>
                   ))}
                 </div>
               </div>
               <div className="rec-campo">
                 <span className="muted">Calidad de audio</span>
                 <div className="rec-pills">
-                  {([['128k', 'Estándar'], ['192k', 'Buena'], ['256k', 'Alta'], ['320k', 'Máxima']] as const).map(([a, l]) => (
-                    <button key={a} type="button" className={`rec-pill${(props.exportar?.audioBitrate ?? '192k') === a ? ' activa' : ''}`} onClick={() => props.onCambiarExport?.({ ...props.exportar, audioBitrate: a })} title={`${a} de bitrate: más número = audio más fiel`}>{l}</button>
+                  {(
+                    [
+                      ['128k', 'Estándar'],
+                      ['192k', 'Buena'],
+                      ['256k', 'Alta'],
+                      ['320k', 'Máxima']
+                    ] as const
+                  ).map(([a, l]) => (
+                    <button
+                      key={a}
+                      type="button"
+                      className={`rec-pill${(props.exportar?.audioBitrate ?? '192k') === a ? ' activa' : ''}`}
+                      onClick={() => props.onCambiarExport?.({ ...props.exportar, audioBitrate: a })}
+                      title={`${a} de bitrate: más número = audio más fiel`}
+                    >
+                      {l}
+                    </button>
                   ))}
                 </div>
               </div>
             </div>
             <div className="modal-actions">
-              <button type="button" className="ghost" disabled={corriendo} onClick={() => setExportAbierto(false)}>Cancelar</button>
+              <button type="button" className="ghost" disabled={corriendo} onClick={() => setExportAbierto(false)}>
+                Cancelar
+              </button>
               <button
                 type="button"
                 className="primary"
                 disabled={!!ocupado || corriendo}
-                onClick={() => { setExportAbierto(false); void rearmar() }}
+                onClick={() => {
+                  setExportAbierto(false)
+                  void rearmar()
+                }}
               >
                 {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
                 Exportar MP4 ahora
