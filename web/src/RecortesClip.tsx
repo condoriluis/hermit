@@ -22,7 +22,8 @@ import {
   localOutDe,
   paso,
   reponer,
-  type SegProg
+  type SegProg,
+  solo
 } from './reproduccion-clips'
 import './Recortes.css'
 import {
@@ -815,18 +816,12 @@ export function MonitorRecortes(props: {
    */
   function mostrar(t: number, listo?: () => void) {
     const f = fuenteDeSalida(t)
-    const v = va.current
-    const w = vb.current
-    if (w) {
-      w.pause()
-      w.style.opacity = '0'
-      w.style.transform = ''
-      w.volume = 1
-    }
-    if (!f || !v) return listo?.()
-    eng.current.prep = ''
     const env = motor()
-    if (env) reponer(env, v, 1, f.seg, f.localOut)
+    if (env) solo(env, env.a)
+    if (!f || !env) return listo?.()
+    const v = env.a
+    eng.current.prep = ''
+    reponer(env, v, 1, f.seg, f.localOut)
     destino.current = f.t
     const ir = () => {
       v.pause()
@@ -951,15 +946,10 @@ export function MonitorRecortes(props: {
     const localOut = clamp(Math.max(0, desde - salidas[i]), 0, seg.d)
     const ahora = performance.now()
     eng.current = estadoInicial(i, ahora - localOut * 1000)
-    const a = va.current
-    if (!a || !seg) return
-    const w = vb.current
-    if (w) {
-      w.pause()
-      w.style.opacity = '0'
-      w.style.transform = ''
-      setMediaGain(w, 0)
-    }
+    const env = motor()
+    if (!env || !seg) return
+    const a = env.a
+    solo(env, a)
     cargar(a, seg.src)
     a.playbackRate = seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
     a.currentTime =
@@ -969,8 +959,7 @@ export function MonitorRecortes(props: {
           ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
           : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
     const gIni = gananciaClipEn(seg.clipNombre, localOut, seg.d)
-    const env = motor()
-    if (env) reponer(env, a, gIni, seg, localOut)
+    reponer(env, a, gIni, seg, localOut)
     if (seg.congelarEn === undefined && !seg.reversa) void a.play().catch(() => {})
     else a.pause()
     sincronizarExtras(desde, gIni > 0.01)
