@@ -18,7 +18,17 @@ import { CalendarioRedes, type EstadoRedes, estadoEnRedes, Marcas, ResumenRedes 
  * elegido va en el hash). Las piezas llegan con las marcas de redes (`usePiezas`), y las tarjetas son las de la galería
  * de cada estilo (`VideoDe`). Lo que es de los videos (el filtro por estilo, las redes, YouTube, el ritmo) vive aquí.
  */
-export function MisVideos({ cards, sessions, estilo, onEstilo }: { cards: Card[]; sessions: SessionMeta[]; estilo?: string; onEstilo(id?: string): void }) {
+export function MisVideos({
+  cards,
+  sessions,
+  estilo,
+  onEstilo
+}: {
+  cards: Card[]
+  sessions: SessionMeta[]
+  estilo?: string
+  onEstilo(id?: string): void
+}) {
   const { datos, error, otraVuelta } = usePiezas(cards, sessions)
   // Lo que falló al tocar una marca de redes (reintentar, descartar).
   const [fallo, setFallo] = useState('')
@@ -40,13 +50,18 @@ export function MisVideos({ cards, sessions, estilo, onEstilo }: { cards: Card[]
   const filtro = estilo && cuantos.has(estilo) ? estilo : undefined
   const vistos = filtro ? videos.filter((v) => v.cardId === filtro) : videos
   // Sin forma leída (`vertical` undefined) se cuenta como vertical: es lo que sale en TikTok, Reels y Shorts.
-  const enForma = vistos.filter((v) => (forma === 'todas' ? true : forma === 'horizontal' ? v.vertical === false : v.vertical !== false))
+  const enForma = vistos.filter((v) =>
+    forma === 'todas' ? true : forma === 'horizontal' ? v.vertical === false : v.vertical !== false
+  )
   // Las redes llevan verticales y, solo en Facebook, cuadrados: en «Horizontales» (donde caen los cuadrados) el resumen
   // y el calendario se muestran si hay alguno de esos entre los que se ven; los horizontales de verdad (YouTube) no
   // tienen marcas de redes.
   const redesAplican = forma !== 'horizontal' || !!enForma.some((v) => datos?.redes?.verticales.includes(v.ruta))
   // Un estado que ya no tiene videos (los arreglaste) es como ninguno. Sin redes aplicables, el estado elegido se ignora.
-  const enEstado = redesAplican && porEstado && datos?.redes ? enForma.filter((v) => estadoEnRedes(datos.redes!, v.ruta) === porEstado) : []
+  const enEstado =
+    redesAplican && porEstado && datos?.redes
+      ? enForma.filter((v) => estadoEnRedes(datos.redes!, v.ruta) === porEstado)
+      : []
   const enRejilla = enEstado.length ? enEstado : enForma
   // redes: los que se ven y ya están en todas las redes conectadas. Su archivo sobra en el disco.
   const programados = enForma.filter((v) => datos?.redes?.programados?.includes(v.ruta))
@@ -78,7 +93,12 @@ export function MisVideos({ cards, sessions, estilo, onEstilo }: { cards: Card[]
         <>
           {videos.length > 0 && (
             <div className="mis-formas" role="group" aria-label="Forma del video">
-              <button className={`todas${forma === 'todas' ? ' on' : ''}`} aria-pressed={forma === 'todas'} title="Todos los videos" onClick={() => setForma('todas')}>
+              <button
+                className={`todas${forma === 'todas' ? ' on' : ''}`}
+                aria-pressed={forma === 'todas'}
+                title="Todos los videos"
+                onClick={() => setForma('todas')}
+              >
                 Todas
               </button>
               {(
@@ -87,17 +107,32 @@ export function MisVideos({ cards, sessions, estilo, onEstilo }: { cards: Card[]
                   ['horizontal', 'Horizontales', 'horizontal', 'YouTube y videos no verticales']
                 ] as const
               ).map(([f, nombre, icono, donde]) => (
-                <button key={f} className={forma === f ? 'on' : ''} aria-pressed={forma === f} title={`${nombre} · ${donde}`} onClick={() => setForma(f)}>
+                <button
+                  key={f}
+                  className={forma === f ? 'on' : ''}
+                  aria-pressed={forma === f}
+                  title={`${nombre} · ${donde}`}
+                  onClick={() => setForma(f)}
+                >
                   <Icono de={icono} />
                 </button>
               ))}
             </div>
           )}
-          <button className={`mis-ritmo${ritmo ? ' on' : ''}`} aria-expanded={ritmo} title="Cuántos videos salen y cada cuántos días, en TikTok, Instagram y YouTube" onClick={() => setRitmo(!ritmo)}>
+          <button
+            className={`mis-ritmo${ritmo ? ' on' : ''}`}
+            aria-expanded={ritmo}
+            title="Cuántos videos salen y cada cuántos días, en TikTok, Instagram y YouTube"
+            onClick={() => setRitmo(!ritmo)}
+          >
             <Icono de="calendario" /> Ritmo de publicación
           </button>
           {programados.length > 0 && (
-            <button className="mis-eliminar" title="Los quita de tu disco, no de las redes" onClick={() => setEliminar(true)}>
+            <button
+              className="mis-eliminar"
+              title="Los quita de tu disco, no de las redes"
+              onClick={() => setEliminar(true)}
+            >
               Eliminar los que ya se programaron ({programados.length})
             </button>
           )}
@@ -119,7 +154,16 @@ export function MisVideos({ cards, sessions, estilo, onEstilo }: { cards: Card[]
       )}
       {/* Las redes (TikTok, Instagram, Facebook y los Shorts de YouTube) llevan verticales y, en Facebook, cuadrados:
           en «Horizontales» solo salen si hay alguno de esos entre los que se ven. */}
-      {redesAplican && <ResumenRedes marcas={datos?.redes} videos={enForma} estado={enEstado.length ? porEstado : null} onEstado={setPorEstado} onCambio={otraVuelta} />} {/* redes */}
+      {redesAplican && (
+        <ResumenRedes
+          marcas={datos?.redes}
+          videos={enForma}
+          estado={enEstado.length ? porEstado : null}
+          onEstado={setPorEstado}
+          onCambio={otraVuelta}
+        />
+      )}{' '}
+      {/* redes */}
       {/* La app que se vende aún no publica: sin marcas de redes, lo de redes no se dibuja; lo de YouTube se quita aquí. */}
       {ritmo && <Ritmos />}
       {/* La revisión y el calendario de YouTube son de los horizontales (videos largos): en la vista vertical no salen. */}
@@ -144,7 +188,9 @@ export function MisVideos({ cards, sessions, estilo, onEstilo }: { cards: Card[]
         </Rejilla>
       ) : (
         <p className="estilo-vacio">
-          {vistos.length ? `Aún no hay videos ${forma === 'horizontal' ? 'horizontales' : 'verticales'}.` : 'Aún no hay videos terminados. Cada uno sale aquí en cuanto su estilo lo termina.'}
+          {vistos.length
+            ? `Aún no hay videos ${forma === 'horizontal' ? 'horizontales' : 'verticales'}.`
+            : 'Aún no hay videos terminados. Cada uno sale aquí en cuanto su estilo lo termina.'}
         </p>
       )}
       {viendo && (
@@ -160,13 +206,19 @@ export function MisVideos({ cards, sessions, estilo, onEstilo }: { cards: Card[]
           onClose={() => setEliminar(false)}
           onConfirm={async () => {
             setFallo('')
-            const r = await api<{ borrados: number; quedan: number }>('/api/redes/eliminar', { rutas: programados.map((v) => v.ruta) })
-            if (r.quedan) setFallo(`${r.quedan === 1 ? 'Uno no se borró' : `${r.quedan} no se borraron`}: un agente trabaja en su carpeta, o Windows no lo dejó mover.`)
+            const r = await api<{ borrados: number; quedan: number }>('/api/redes/eliminar', {
+              rutas: programados.map((v) => v.ruta)
+            })
+            if (r.quedan)
+              setFallo(
+                `${r.quedan === 1 ? 'Uno no se borró' : `${r.quedan} no se borraron`}: un agente trabaja en su carpeta, o Windows no lo dejó mover.`
+              )
             otraVuelta()
           }}
         >
-          Van a la Papelera de reciclaje{filtro ? ` los de ${cards.find((c) => c.id === filtro)?.title}` : ''} que ya están programados o publicados en todas tus
-          redes. En las redes no cambia nada: siguen saliendo a su hora. Los que están en cola o fallaron se quedan.
+          Van a la Papelera de reciclaje{filtro ? ` los de ${cards.find((c) => c.id === filtro)?.title}` : ''} que ya
+          están programados o publicados en todas tus redes. En las redes no cambia nada: siguen saliendo a su hora. Los
+          que están en cola o fallaron se quedan.
         </Confirm>
       )}
     </Galeria>
@@ -180,7 +232,17 @@ export function MisVideos({ cards, sessions, estilo, onEstilo }: { cards: Card[]
  * Con `estilo`, su icono va delante del título. `insignia`: sus marcas de redes. Su ✕, tras confirmar, lo manda a la
  * Papelera.
  */
-export function VideoDe({ video, onVer, insignia, estilo }: { video: VideoHecho; onVer(): void; insignia?: ReactNode; estilo?: Card }) {
+export function VideoDe({
+  video,
+  onVer,
+  insignia,
+  estilo
+}: {
+  video: VideoHecho
+  onVer(): void
+  insignia?: ReactNode
+  estilo?: Card
+}) {
   const { sessionId } = video
   const [borrar, setBorrar] = useState(false)
   const [abriendo, setAbriendo] = useState(false)
@@ -219,17 +281,33 @@ export function VideoDe({ video, onVer, insignia, estilo }: { video: VideoHecho;
             dispatchEvent(new Event('hermit-videos'))
           }}
         >
-          El archivo del video va a la Papelera de reciclaje, de donde puedes recuperarlo. Lo demás de su carpeta se queda, y lo
-          que ya está programado o subido en tus redes sigue igual.
+          El archivo del video va a la Papelera de reciclaje, de donde puedes recuperarlo. Lo demás de su carpeta se
+          queda, y lo que ya está programado o subido en tus redes sigue igual.
         </Confirm>
       )}
       {/* El hilo se abre con este video en el monitor: un hilo puede tener varios (el episodio en las dos formas, los cortes).
           Los de una imagen (`preview`) no: su hilo es el de la imagen, así que un clic lo reproduce en grande. */}
-      <button className={`video-tile${video.vertical === false ? ' ancha' : ''}`} title={sessionId && !video.preview ? 'Abrir su hilo' : 'Verlo'} onClick={() => (sessionId && !video.preview ? void (location.hash = `/s/${sessionId}/${encodeURIComponent(video.archivo)}`) : onVer())}>
-        <span className={`video-marco${video.vertical === undefined ? '' : video.vertical ? ' vertical' : ' horizontal'}`}>
+      <button
+        className={`video-tile${video.vertical === false ? ' ancha' : ''}`}
+        title={sessionId && !video.preview ? 'Abrir su hilo' : 'Verlo'}
+        onClick={() =>
+          sessionId && !video.preview
+            ? void (location.hash = `/s/${sessionId}/${encodeURIComponent(video.archivo)}`)
+            : onVer()
+        }
+      >
+        <span
+          className={`video-marco${video.vertical === undefined ? '' : video.vertical ? ' vertical' : ' horizontal'}`}
+        >
           {/* La portada del episodio (en horizontal, la miniatura de YouTube) tapa el video hasta que pasas el ratón;
               sin ella, su primer cuadro en pequeño (`&cuadro`). Solo entonces se baja el video. */}
-          {video.portada && <img className="video-portada" src={`/api/piezas/archivo?ruta=${encodeURIComponent(video.portada)}&t=${Math.round(video.t)}`} alt="" />}
+          {video.portada && (
+            <img
+              className="video-portada"
+              src={`/api/piezas/archivo?ruta=${encodeURIComponent(video.portada)}&t=${Math.round(video.t)}`}
+              alt=""
+            />
+          )}
           <video
             src={video.src}
             poster={video.portada ? undefined : `${video.src}&cuadro`}
@@ -244,7 +322,9 @@ export function VideoDe({ video, onVer, insignia, estilo }: { video: VideoHecho;
               e.currentTarget.currentTime = 0
             }}
           />
-          {video.vertical !== undefined && <span className="video-forma">{video.vertical ? 'Vertical' : 'Horizontal'}</span>}
+          {video.vertical !== undefined && (
+            <span className="video-forma">{video.vertical ? 'Vertical' : 'Horizontal'}</span>
+          )}
         </span>
         <span className="pieza-titulo">
           {estilo && (
@@ -258,10 +338,17 @@ export function VideoDe({ video, onVer, insignia, estilo }: { video: VideoHecho;
         {insignia}
       </button>
       {/* YouTube solo programa horizontales: un vertical no lleva el botón. */}
-      {!video.vertical && <YoutubeBoton video={{ cardId: video.cardId, ruta: video.ruta, titulo: video.titulo }} chico />}
+      {!video.vertical && (
+        <YoutubeBoton video={{ cardId: video.cardId, ruta: video.ruta, titulo: video.titulo }} chico />
+      )}
       {/* Los videos de clips (frutinovela y afines) se recortan en la línea de tiempo de su pestaña Video. */}
       {video.recortable && (
-        <button className="ghost small recortar-btn" disabled={abriendo} title="Quitar el ruido de cada clip y elegir transiciones, en la línea de tiempo de su hilo" onClick={() => void abrirRecortes()}>
+        <button
+          className="ghost small recortar-btn"
+          disabled={abriendo}
+          title="Quitar el ruido de cada clip y elegir transiciones, en la línea de tiempo de su hilo"
+          onClick={() => void abrirRecortes()}
+        >
           {abriendo ? 'Abriendo…' : 'Recortar'}
         </button>
       )}
