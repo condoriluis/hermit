@@ -109,7 +109,7 @@ body.arrastrando-panel * {
 /* Flotando, el escenario aprovecha todo el alto: casi sin relleno vertical (la ventana ya es del tamaño justo del video). */
 .monitor-marco.flotante .escenario { padding: 2px 8px 0; }
 .monitor-caja { flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
-.monitor { --ratio: 1.7778; position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); overflow: hidden; border-radius: 8px; background: var(--media-bg); border: 1px solid var(--line); }
+.monitor { --ratio: 1.7778; position: relative; isolation: isolate; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); overflow: hidden; border-radius: 8px; background: var(--media-bg); border: 1px solid var(--line); }
 .monitor > video, .monitor > iframe { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border: 0; }
 .monitor > video { cursor: pointer; }
 /* La versión nueva carga detrás de la que se ve, y la reemplaza ya pintada. */
