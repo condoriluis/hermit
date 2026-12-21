@@ -9,7 +9,11 @@ import './Final.css'
  * (`Final.tsx`). Los cambios le llegan al agente como si los escribieras, y no se pueden pedir mientras trabaja.
  */
 
-interface Boton { texto: string; descarga: boolean; principal?: boolean }
+interface Boton {
+  texto: string
+  descarga: boolean
+  principal?: boolean
+}
 interface Config {
   /** Por extensión de archivo: qué botón le toca (las que no están, no se entregan). */
   botones: Record<string, Boton>
@@ -20,9 +24,18 @@ interface Config {
 }
 
 const CAMBIOS_PRESENTACION: Config['cambios'] = [
-  { texto: 'Hazla más corta', pide: 'Hazla más corta: quita las diapositivas que sobren y deja lo esencial, sin perder el mensaje ni el cierre.' },
-  { texto: 'Más visual', pide: 'Hazla más visual: más imágenes y menos texto por diapositiva, con el mismo contenido.' },
-  { texto: 'Cambia el estilo', pide: 'Cambia el estilo visual: otros colores, tipografía y distribución, manteniendo el contenido y las imágenes que sirvan.' },
+  {
+    texto: 'Hazla más corta',
+    pide: 'Hazla más corta: quita las diapositivas que sobren y deja lo esencial, sin perder el mensaje ni el cierre.'
+  },
+  {
+    texto: 'Más visual',
+    pide: 'Hazla más visual: más imágenes y menos texto por diapositiva, con el mismo contenido.'
+  },
+  {
+    texto: 'Cambia el estilo',
+    pide: 'Cambia el estilo visual: otros colores, tipografía y distribución, manteniendo el contenido y las imágenes que sirvan.'
+  }
 ]
 
 const CAMBIOS_IMAGEN: Config['cambios'] = [
@@ -31,9 +44,18 @@ const CAMBIOS_IMAGEN: Config['cambios'] = [
 ]
 
 const CAMBIOS_ARTICULO: Config['cambios'] = [
-  { texto: 'Reescribe el artículo', pide: 'Reescribe el artículo: mejor estructura y textos más claros y contundentes, sin perder el tema ni las fuentes.' },
-  { texto: 'Cambia el tono', pide: 'Cambia el tono del artículo (más cercano, más técnico o más divulgativo), manteniendo los datos y las fuentes.' },
-  { texto: 'Mejor el SEO', pide: 'Mejora el SEO del artículo: título, extracto, subtítulos y palabras clave, sin perder el contenido.' }
+  {
+    texto: 'Reescribe el artículo',
+    pide: 'Reescribe el artículo: mejor estructura y textos más claros y contundentes, sin perder el tema ni las fuentes.'
+  },
+  {
+    texto: 'Cambia el tono',
+    pide: 'Cambia el tono del artículo (más cercano, más técnico o más divulgativo), manteniendo los datos y las fuentes.'
+  },
+  {
+    texto: 'Mejor el SEO',
+    pide: 'Mejora el SEO del artículo: título, extracto, subtítulos y palabras clave, sin perder el contenido.'
+  }
 ]
 
 const BOTONES_PRESENTACION: Record<string, Boton> = {
@@ -49,9 +71,15 @@ const BOTONES_IMAGEN: Record<string, Boton> = {
 }
 
 const CAMBIOS_PUBLICACION: Config['cambios'] = [
-  { texto: 'Reescribe el texto', pide: 'Reescribe el texto de la publicación: más gancho en la primera línea y un cierre con llamada a la acción, sin perder el tema.' },
+  {
+    texto: 'Reescribe el texto',
+    pide: 'Reescribe el texto de la publicación: más gancho en la primera línea y un cierre con llamada a la acción, sin perder el tema.'
+  },
   { texto: 'Cambia la imagen', pide: 'Genera otra imagen para la publicación, con una composición o estilo distinto.' },
-  { texto: 'Cambia el tono', pide: 'Cambia el tono de la publicación (más cercano, más técnico o más directo), manteniendo el tema.' }
+  {
+    texto: 'Cambia el tono',
+    pide: 'Cambia el tono de la publicación (más cercano, más técnico o más directo), manteniendo el tema.'
+  }
 ]
 
 const BOTONES_ARTICULO: Record<string, Boton> = {}
@@ -88,7 +116,17 @@ const CONFIG: Record<string, Config> = {
 
 const ext = (ruta: string) => ruta.slice(ruta.lastIndexOf('.')).toLowerCase()
 
-export function EntregaPieza({ session, card, carpeta, archivos }: { session: SessionMeta; card: Card; carpeta: string; archivos: Archivo[] }) {
+export function EntregaPieza({
+  session,
+  card,
+  carpeta,
+  archivos
+}: {
+  session: SessionMeta
+  card: Card
+  carpeta: string
+  archivos: Archivo[]
+}) {
   const cfg = CONFIG[card.produce ?? ''] ?? CONFIG.presentacion
   const [pedido, setPedido] = useState('')
   const [error, setError] = useState('')
@@ -116,15 +154,22 @@ export function EntregaPieza({ session, card, carpeta, archivos }: { session: Se
       setError(e instanceof Error ? e.message : String(e))
     }
   }
-  const mandar = (c: (typeof cfg.cambios)[number]) => pedir(c.texto, () => api(`/api/sessions/${session.id}/send`, { text: `${c.pide} ${cfg.cierre}` }))
-  const src = (a: Archivo) => `/api/sessions/${session.id}/archivo?ruta=${encodeURIComponent(a.ruta)}&t=${Math.round(a.t)}`
+  const mandar = (c: (typeof cfg.cambios)[number]) =>
+    pedir(c.texto, () => api(`/api/sessions/${session.id}/send`, { text: `${c.pide} ${cfg.cierre}` }))
+  const src = (a: Archivo) =>
+    `/api/sessions/${session.id}/archivo?ruta=${encodeURIComponent(a.ruta)}&t=${Math.round(a.t)}`
   const descargar = (a: Archivo) => `${src(a)}&descarga=${encodeURIComponent(a.ruta.split('/').pop() ?? a.ruta)}`
-  const abrir = (ruta: string, esArchivo = false) => api('/api/open', { path: ruta, abrir: esArchivo }).catch((e) => setError(e.message))
+  const abrir = (ruta: string, esArchivo = false) =>
+    api('/api/open', { path: ruta, abrir: esArchivo }).catch((e) => setError(e.message))
 
   // Los archivos que se entregan: los que tienen botón, el principal (si lo hay) primero y luego por nombre.
   const entregas = archivos
     .filter((a) => cfg.botones[ext(a.ruta)])
-    .sort((a, b) => Number(!!cfg.botones[ext(b.ruta)].principal) - Number(!!cfg.botones[ext(a.ruta)].principal) || a.ruta.localeCompare(b.ruta))
+    .sort(
+      (a, b) =>
+        Number(!!cfg.botones[ext(b.ruta)].principal) - Number(!!cfg.botones[ext(a.ruta)].principal) ||
+        a.ruta.localeCompare(b.ruta)
+    )
   if (!entregas.length) return null
   // Con una sola imagen (o un solo formato), esa es la principal.
   const principal = entregas.findIndex((a) => cfg.botones[ext(a.ruta)].principal)
@@ -138,8 +183,23 @@ export function EntregaPieza({ session, card, carpeta, archivos }: { session: Se
           const nombre = a.ruta.split('/').pop() ?? a.ruta
           const esPrincipal = b.principal || (principal === -1 && i === 0)
           return b.descarga ? (
-            <a key={a.ruta} className={`final-boton ${esPrincipal ? 'principal' : ''}`} href={descargar(a)} download={nombre} title={`Bajarlo como «${nombre}»`}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <a
+              key={a.ruta}
+              className={`final-boton ${esPrincipal ? 'principal' : ''}`}
+              href={descargar(a)}
+              download={nombre}
+              title={`Bajarlo como «${nombre}»`}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" />
               </svg>
               {b.texto}
@@ -147,15 +207,39 @@ export function EntregaPieza({ session, card, carpeta, archivos }: { session: Se
           ) : null
         })}
         {card.produce === 'articulo' && publicado && (
-          <a className="final-boton principal" href={publicado} target="_blank" rel="noreferrer" title="Abrir el artículo en tu blog">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <a
+            className="final-boton principal"
+            href={publicado}
+            target="_blank"
+            rel="noreferrer"
+            title="Abrir el artículo en tu blog"
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3" />
             </svg>
             Ver en producción ↗
           </a>
         )}
         <button className="final-boton" title={carpeta} onClick={() => abrir(carpeta)}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
           </svg>
           Ver en la carpeta
@@ -164,7 +248,12 @@ export function EntregaPieza({ session, card, carpeta, archivos }: { session: Se
       <div className="final-cambios">
         <span className="muted small">¿Algún cambio?</span>
         {cfg.cambios.map((c) => (
-          <button key={c.texto} className={pedido === c.texto ? 'on' : ''} disabled={trabaja || !!pedido} onClick={() => mandar(c)}>
+          <button
+            key={c.texto}
+            className={pedido === c.texto ? 'on' : ''}
+            disabled={trabaja || !!pedido}
+            onClick={() => mandar(c)}
+          >
             {c.texto}
           </button>
         ))}
