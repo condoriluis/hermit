@@ -15,12 +15,24 @@ import { toast } from './Toast'
  */
 type Forma = 'todas' | 'vertical' | 'horizontal' | 'cuadrada'
 /** La orientación de una imagen por su tamaño: vertical, horizontal o cuadrada (queda con las verticales). */
-const orientacion = (w: number, h: number): 'vertical' | 'horizontal' | 'cuadrada' => (h > w * 1.02 ? 'vertical' : w > h * 1.02 ? 'horizontal' : 'cuadrada')
-const escribiendo = (e: Event) => e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
+const orientacion = (w: number, h: number): 'vertical' | 'horizontal' | 'cuadrada' =>
+  h > w * 1.02 ? 'vertical' : w > h * 1.02 ? 'horizontal' : 'cuadrada'
+const escribiendo = (e: Event) =>
+  e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
 /** El nombre del archivo de una ruta (con \ o con /): el mismo con el que el servidor elige el movimiento del video. */
 const base = (ruta: string) => ruta.split(/[\\/]/).pop() ?? ruta
 
-export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'Mis imágenes' }: { cards: Card[]; sessions: SessionMeta[]; ocultarVacia?: boolean; titulo?: string }) {
+export function MisImagenes({
+  cards,
+  sessions,
+  ocultarVacia = false,
+  titulo = 'Mis imágenes'
+}: {
+  cards: Card[]
+  sessions: SessionMeta[]
+  ocultarVacia?: boolean
+  titulo?: string
+}) {
   const { datos, error } = usePiezas(cards, sessions)
   // La ruta de la que está en la ficha: si la galería se recarga y ya no está, la ficha se cierra sola.
   const [viendo, setViendo] = useState<string | null>(null)
@@ -31,7 +43,8 @@ export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'M
   const imagenes = datos ? deTipo(datos.piezas, 'imagen') : []
   // La orientación: la que midió la tarjeta al cargar, o la del tamaño que ya mandó el servidor — así el filtro y la
   // clase «ancha» son correctos desde el primer cuadro, sin esperar a que cargue la imagen.
-  const orientadaDe = (i: ImagenHecha) => orientadas[i.ruta] ?? (i.ancho && i.alto ? orientacion(i.ancho, i.alto) : undefined)
+  const orientadaDe = (i: ImagenHecha) =>
+    orientadas[i.ruta] ?? (i.ancho && i.alto ? orientacion(i.ancho, i.alto) : undefined)
   // Sin medida (ni del servidor ni de la tarjeta) se enseña en cualquier filtro: al medirla, se coloca sola.
   const enForma = imagenes.filter((i) => {
     const o = orientadaDe(i)
@@ -57,15 +70,24 @@ export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'M
   const seleccion = enForma.filter((i) => marcadas.has(i.ruta) && sinVideo.has(i.ruta))
   // Las que se ven y aún no tienen video: si no hay ninguna, ni el check ni el botón tienen sentido.
   const candidatos = enForma.filter((i) => sinVideo.has(i.ruta))
-  const marcar = (ruta: string, on: boolean) => setMarcadas((s) => {
-    const n = new Set(s)
-    if (on) n.add(ruta)
-    else n.delete(ruta)
-    return n
-  })
+  const marcar = (ruta: string, on: boolean) =>
+    setMarcadas((s) => {
+      const n = new Set(s)
+      if (on) n.add(ruta)
+      else n.delete(ruta)
+      return n
+    })
   const marcarTodas = (on: boolean) => setMarcadas(on ? new Set(candidatos.map((i) => i.ruta)) : new Set())
   const todas = candidatos.length > 0 && candidatos.every((i) => marcadas.has(i.ruta))
-  const pasarMarcadas = async (opcion: { conMusica: boolean; segundos: number; volumen?: number; pista?: string; pistas?: (string | undefined)[]; modo?: number; modos?: (number | undefined)[] }) => {
+  const pasarMarcadas = async (opcion: {
+    conMusica: boolean
+    segundos: number
+    volumen?: number
+    pista?: string
+    pistas?: (string | undefined)[]
+    modo?: number
+    modos?: (number | undefined)[]
+  }) => {
     const rutas = videoDe?.rutas ?? seleccion.map((i) => i.ruta)
     const porRuta = new Map(imagenes.map((i) => [i.ruta, i]))
     // `modos` va alineado con las `muestras` del diálogo: las rutas que tienen imagen, en su mismo orden.
@@ -79,27 +101,46 @@ export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'M
     let hechas = 0
     for (const [k, { ruta, i }] of pares.entries()) {
       try {
-        await api('/api/piezas/video', { ruta, musica: opcion.conMusica, pista: opcion.pistas?.[k] ?? opcion.pista, segundos: opcion.segundos, volumen: opcion.volumen, modo: opcion.modos?.[k] ?? opcion.modo })
+        await api('/api/piezas/video', {
+          ruta,
+          musica: opcion.conMusica,
+          pista: opcion.pistas?.[k] ?? opcion.pista,
+          segundos: opcion.segundos,
+          volumen: opcion.volumen,
+          modo: opcion.modos?.[k] ?? opcion.modo
+        })
         marcar(i.ruta, false)
         hechas++
       } catch (e) {
         const mensaje = e instanceof Error ? e.message : 'No pude pasar una imagen a video.'
         setFallo(mensaje)
-        if (hechas) toast.error(`Se pasaron ${hechas === 1 ? '1 imagen' : `${hechas} imágenes`} y falló una`, { descripcion: mensaje })
+        if (hechas)
+          toast.error(`Se pasaron ${hechas === 1 ? '1 imagen' : `${hechas} imágenes`} y falló una`, {
+            descripcion: mensaje
+          })
         else toast.error(mensaje)
         break
       }
     }
     setPasando(false)
     if (hechas === pares.length && hechas)
-      toast.success(hechas === 1 ? '1 imagen pasada a video' : `${hechas} imágenes pasadas a video`, { descripcion: 'Ya están en «Mis videos» para programarlas en tus redes.' })
+      toast.success(hechas === 1 ? '1 imagen pasada a video' : `${hechas} imágenes pasadas a video`, {
+        descripcion: 'Ya están en «Mis videos» para programarlas en tus redes.'
+      })
     dispatchEvent(new Event('hermit-videos'))
   }
   // Incrustada en el estudio (`ocultarVacia`): sin imágenes ni error, no ocupa sitio; con error sí se ve.
   if (ocultarVacia && !error && (!datos || imagenes.length === 0)) return null
 
   // Con un filtro puesto, el conteo habla solo de las que se ven (las verticales, las cuadradas…).
-  const formaNombre = forma === 'todas' ? '' : forma === 'vertical' ? ' verticales' : forma === 'horizontal' ? ' horizontales' : ' cuadradas'
+  const formaNombre =
+    forma === 'todas'
+      ? ''
+      : forma === 'vertical'
+        ? ' verticales'
+        : forma === 'horizontal'
+          ? ' horizontales'
+          : ' cuadradas'
   const cuenta = datos
     ? forma === 'todas'
       ? `${imagenes.length === 1 ? '1 imagen' : `${imagenes.length} imágenes`}, de la más nueva a la más vieja.`
@@ -108,7 +149,12 @@ export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'M
   const acciones = imagenes.length > 0 && (
     <>
       <div className="mis-formas" role="group" aria-label="Forma de la imagen">
-        <button className={`todas${forma === 'todas' ? ' on' : ''}`} aria-pressed={forma === 'todas'} title="Todas las formas" onClick={() => setForma('todas')}>
+        <button
+          className={`todas${forma === 'todas' ? ' on' : ''}`}
+          aria-pressed={forma === 'todas'}
+          title="Todas las formas"
+          onClick={() => setForma('todas')}
+        >
           Todas
         </button>
         {(
@@ -118,7 +164,13 @@ export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'M
             ['cuadrada', 'Cuadradas', 'cuadrada', '1:1, como un post de Facebook']
           ] as const
         ).map(([f, nombre, icono, donde]) => (
-          <button key={f} className={forma === f ? 'on' : ''} aria-pressed={forma === f} title={`${nombre} · ${donde}`} onClick={() => setForma(f)}>
+          <button
+            key={f}
+            className={forma === f ? 'on' : ''}
+            aria-pressed={forma === f}
+            title={`${nombre} · ${donde}`}
+            onClick={() => setForma(f)}
+          >
             <Icono de={icono} />
           </button>
         ))}
@@ -160,10 +212,22 @@ export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'M
           )}
         </Rejilla>
       ) : (
-        <p className="estilo-vacio">{imagenes.length ? 'Aún no hay imágenes de esa forma.' : 'Aún no hay imágenes. Cada una sale aquí en cuanto su skill la genera.'}</p>
+        <p className="estilo-vacio">
+          {imagenes.length
+            ? 'Aún no hay imágenes de esa forma.'
+            : 'Aún no hay imágenes. Cada una sale aquí en cuanto su skill la genera.'}
+        </p>
       )}
       {/* Sin `key`: la ficha no se desmonta al pasar de una imagen a otra (como la de un modelo 3D); solo cambia la foto y los datos. */}
-      {actual && <FotoDialogo imagen={actual} total={enForma.length} cards={cards} onCerrar={() => setViendo(null)} onPaso={pasar} />}
+      {actual && (
+        <FotoDialogo
+          imagen={actual}
+          total={enForma.length}
+          cards={cards}
+          onCerrar={() => setViendo(null)}
+          onPaso={pasar}
+        />
+      )}
       {videoDe &&
         (() => {
           const una = videoDe.rutas.length === 1 ? imagenes.find((i) => i.ruta === videoDe.rutas[0]) : undefined
@@ -173,15 +237,31 @@ export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'M
               ? videoDe.rutas
                   .map((ruta) => {
                     const i = imagenes.find((x) => x.ruta === ruta)
-                    return i ? { src: `/api/piezas/archivo?ruta=${encodeURIComponent(ruta)}&t=${Math.round(i.t)}`, nombre: base(ruta) } : undefined
+                    return i
+                      ? {
+                          src: `/api/piezas/archivo?ruta=${encodeURIComponent(ruta)}&t=${Math.round(i.t)}`,
+                          nombre: base(ruta)
+                        }
+                      : undefined
                   })
                   .filter((m): m is { src: string; nombre: string } => !!m)
               : undefined
           return (
             <PasarVideo
               key={videoDe.rutas.join('|')}
-              titulo={videoDe.rutas.length === 1 ? 'Pasar a video' : `Pasar ${videoDe.rutas.length === 1 ? '1 imagen' : `${videoDe.rutas.length} imágenes`} a video`}
-              muestra={una ? { src: `/api/piezas/archivo?ruta=${encodeURIComponent(una.ruta)}&t=${Math.round(una.t)}`, nombre: base(una.ruta) } : undefined}
+              titulo={
+                videoDe.rutas.length === 1
+                  ? 'Pasar a video'
+                  : `Pasar ${videoDe.rutas.length === 1 ? '1 imagen' : `${videoDe.rutas.length} imágenes`} a video`
+              }
+              muestra={
+                una
+                  ? {
+                      src: `/api/piezas/archivo?ruta=${encodeURIComponent(una.ruta)}&t=${Math.round(una.t)}`,
+                      nombre: base(una.ruta)
+                    }
+                  : undefined
+              }
               muestras={muestras}
               audio={una ? (seg) => `/api/piezas/musica?ruta=${encodeURIComponent(una.ruta)}&seg=${seg}` : undefined}
               onConfirm={pasarMarcadas}
@@ -218,7 +298,21 @@ export function MisImagenes({ cards, sessions, ocultarVacia = false, titulo = 'M
  * escrita encima. Un clic abre su ficha (`onVer`); su ✕ la manda a la Papelera. `onMedir` le dice a la galería su
  * orientación.
  */
-function ImagenDe({ imagen, orientacion: orientada, onMedir, onVer, marcada, onMarcar }: { imagen: ImagenHecha; orientacion?: 'vertical' | 'horizontal' | 'cuadrada'; onMedir(o: 'vertical' | 'horizontal' | 'cuadrada'): void; onVer(): void; marcada: boolean; onMarcar(on: boolean): void }) {
+function ImagenDe({
+  imagen,
+  orientacion: orientada,
+  onMedir,
+  onVer,
+  marcada,
+  onMarcar
+}: {
+  imagen: ImagenHecha
+  orientacion?: 'vertical' | 'horizontal' | 'cuadrada'
+  onMedir(o: 'vertical' | 'horizontal' | 'cuadrada'): void
+  onVer(): void
+  marcada: boolean
+  onMarcar(on: boolean): void
+}) {
   const [borrar, setBorrar] = useState(false)
   // La proporción real, si el servidor ya la midió: el marco nace del tamaño justo, sin el salto de medirla al cargar.
   const [tam, setTam] = useState<{ w: number; h: number } | undefined>(
@@ -255,7 +349,12 @@ function ImagenDe({ imagen, orientacion: orientada, onMedir, onVer, marcada, onM
           La imagen va a la Papelera de reciclaje, de donde puedes recuperarla. Lo demás de su carpeta se queda.
         </Confirm>
       )}
-      <button className={`imagen-tile${orientada === 'horizontal' ? ' ancha' : ''}`} style={tam ? ({ '--img-ratio': tam.w / tam.h } as React.CSSProperties) : undefined} title="Verla" onClick={onVer}>
+      <button
+        className={`imagen-tile${orientada === 'horizontal' ? ' ancha' : ''}`}
+        style={tam ? ({ '--img-ratio': tam.w / tam.h } as React.CSSProperties) : undefined}
+        title="Verla"
+        onClick={onVer}
+      >
         <span className="imagen-marco">
           <img
             src={src}
@@ -268,7 +367,11 @@ function ImagenDe({ imagen, orientacion: orientada, onMedir, onVer, marcada, onM
               onMedir(orientacion(i.naturalWidth, i.naturalHeight))
             }}
           />
-          {orientada && <span className="video-forma">{orientada === 'cuadrada' ? 'Cuadrada' : orientada === 'vertical' ? 'Vertical' : 'Horizontal'}</span>}
+          {orientada && (
+            <span className="video-forma">
+              {orientada === 'cuadrada' ? 'Cuadrada' : orientada === 'vertical' ? 'Vertical' : 'Horizontal'}
+            </span>
+          )}
         </span>
         <span className="pieza-titulo">{imagen.titulo}</span>
         <span className="pieza-dato">{imagen.archivo.split('/').pop()}</span>
@@ -283,7 +386,19 @@ function ImagenDe({ imagen, orientacion: orientada, onMedir, onVer, marcada, onM
  * agente. Esc y el fondo la cierran, ← y → pasan a la de al lado y Tab no sale de ella. «Abrir su hilo» lleva a su
  * sesión cuando la tiene.
  */
-function FotoDialogo({ imagen, total, cards, onCerrar, onPaso }: { imagen: ImagenHecha; total: number; cards: Card[]; onCerrar(): void; onPaso(paso: number): void }) {
+function FotoDialogo({
+  imagen,
+  total,
+  cards,
+  onCerrar,
+  onPaso
+}: {
+  imagen: ImagenHecha
+  total: number
+  cards: Card[]
+  onCerrar(): void
+  onPaso(paso: number): void
+}) {
   const [copiado, setCopiado] = useState(false)
   const [copiadoPrompt, setCopiadoPrompt] = useState(false)
   // Su video para las redes: el que ya tenía al abrir la ficha, o el que acaba de salir al pasarlo.
@@ -295,7 +410,13 @@ function FotoDialogo({ imagen, total, cards, onCerrar, onPaso }: { imagen: Image
   const dialogo = useRef<HTMLDivElement>(null)
   const estilo = cards.find((c) => c.id === imagen.cardId)?.title
   const tamano = imagen.ancho && imagen.alto ? `${imagen.ancho} × ${imagen.alto} px` : '—'
-  const fecha = new Date(imagen.t).toLocaleString('es', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const fecha = new Date(imagen.t).toLocaleString('es', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
   const src = `/api/piezas/archivo?ruta=${encodeURIComponent(imagen.ruta)}&t=${Math.round(imagen.t)}`
 
   useEffect(() => {
@@ -325,7 +446,10 @@ function FotoDialogo({ imagen, total, cards, onCerrar, onPaso }: { imagen: Image
     return () => removeEventListener('keydown', tecla)
   }, [onPaso])
   /** Lo que toma el foco en la ficha, en orden. */
-  const enfocables = () => [...(dialogo.current?.querySelectorAll<HTMLElement>('button, [href], select, input, [tabindex="0"]') ?? [])].filter((x) => x.offsetParent)
+  const enfocables = () =>
+    [...(dialogo.current?.querySelectorAll<HTMLElement>('button, [href], select, input, [tabindex="0"]') ?? [])].filter(
+      (x) => x.offsetParent
+    )
   /** Tab da la vuelta dentro de la ficha, sin salir a la rejilla de atrás. */
   function sinSalir(e: TeclaReact<HTMLDivElement>) {
     if (e.key !== 'Tab' || !dialogo.current) return
@@ -336,15 +460,38 @@ function FotoDialogo({ imagen, total, cards, onCerrar, onPaso }: { imagen: Image
     e.preventDefault()
     hay[j].focus()
   }
-  const copiar = () => navigator.clipboard.writeText(imagen.ruta).then(() => setCopiado(true), () => {})
-  const copiarPrompt = () => (imagen.prompt ? navigator.clipboard.writeText(imagen.prompt).then(() => setCopiadoPrompt(true), () => {}) : undefined)
+  const copiar = () =>
+    navigator.clipboard.writeText(imagen.ruta).then(
+      () => setCopiado(true),
+      () => {}
+    )
+  const copiarPrompt = () =>
+    imagen.prompt
+      ? navigator.clipboard.writeText(imagen.prompt).then(
+          () => setCopiadoPrompt(true),
+          () => {}
+        )
+      : undefined
   // La imagen se vuelve un video con acercamiento suave (`<nombre>-video.mp4`, de 5 a 20 s): entra en «Mis videos»
   // y se programa en las redes como cualquier video, con su texto y hashtags. Antes se elige duración y música.
-  const pasarAVideo = async (opcion: { conMusica: boolean; segundos: number; volumen?: number; pista?: string; modo?: number }) => {
+  const pasarAVideo = async (opcion: {
+    conMusica: boolean
+    segundos: number
+    volumen?: number
+    pista?: string
+    modo?: number
+  }) => {
     setPasando(true)
     setFallo('')
     try {
-      const r = await api<{ video: string }>('/api/piezas/video', { ruta: imagen.ruta, musica: opcion.conMusica, pista: opcion.pista, segundos: opcion.segundos, volumen: opcion.volumen, modo: opcion.modo })
+      const r = await api<{ video: string }>('/api/piezas/video', {
+        ruta: imagen.ruta,
+        musica: opcion.conMusica,
+        pista: opcion.pista,
+        segundos: opcion.segundos,
+        volumen: opcion.volumen,
+        modo: opcion.modo
+      })
       setHecho(r.video)
       toast.success('Imagen pasada a video', { descripcion: 'Ya está en «Mis videos» para programarla en tus redes.' })
       dispatchEvent(new Event('hermit-videos'))
@@ -360,16 +507,38 @@ function FotoDialogo({ imagen, total, cards, onCerrar, onPaso }: { imagen: Image
   const desdeElVelo = useRef(false)
 
   return (
-    <div className="pieza-velo" onPointerDown={(e) => (desdeElVelo.current = e.target === e.currentTarget)} onClick={(e) => desdeElVelo.current && e.target === e.currentTarget && onCerrar()}>
-      <div ref={dialogo} className="pieza-dialogo" role="dialog" aria-modal="true" aria-label={imagen.titulo} tabIndex={-1} onKeyDown={sinSalir}>
+    <div
+      className="pieza-velo"
+      onPointerDown={(e) => (desdeElVelo.current = e.target === e.currentTarget)}
+      onClick={(e) => desdeElVelo.current && e.target === e.currentTarget && onCerrar()}
+    >
+      <div
+        ref={dialogo}
+        className="pieza-dialogo"
+        role="dialog"
+        aria-modal="true"
+        aria-label={imagen.titulo}
+        tabIndex={-1}
+        onKeyDown={sinSalir}
+      >
         <div className="pieza-dialogo-img">
           <img src={src} alt={imagen.titulo} />
           {total > 1 && (
             <>
-              <button className="pieza-paso izq" title="La anterior (←)" aria-label="La anterior" onClick={() => onPaso(-1)}>
+              <button
+                className="pieza-paso izq"
+                title="La anterior (←)"
+                aria-label="La anterior"
+                onClick={() => onPaso(-1)}
+              >
                 <Icono de="anterior" />
               </button>
-              <button className="pieza-paso der" title="La siguiente (→)" aria-label="La siguiente" onClick={() => onPaso(1)}>
+              <button
+                className="pieza-paso der"
+                title="La siguiente (→)"
+                aria-label="La siguiente"
+                onClick={() => onPaso(1)}
+              >
                 <Icono de="siguiente" />
               </button>
             </>
@@ -424,7 +593,12 @@ function FotoDialogo({ imagen, total, cards, onCerrar, onPaso }: { imagen: Image
                 Ver su video en Mis videos
               </button>
             ) : (
-              <button className="pieza-accion" disabled={pasando} title="Un video con acercamiento suave, de 5 a 20 s y con o sin música: aparece en «Mis videos» para programarlo en tus redes" onClick={() => setOpcionesVideo(true)}>
+              <button
+                className="pieza-accion"
+                disabled={pasando}
+                title="Un video con acercamiento suave, de 5 a 20 s y con o sin música: aparece en «Mis videos» para programarlo en tus redes"
+                onClick={() => setOpcionesVideo(true)}
+              >
                 <Icono de="video" />
                 {pasando ? 'Pasando a video…' : 'Pasar a video para redes'}
               </button>
