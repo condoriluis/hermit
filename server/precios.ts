@@ -44,14 +44,21 @@ let intento = 0
 export function deLitellm(lista: Record<string, Record<string, unknown>>): Record<string, Precio> {
   const modelos: Record<string, Precio> = {}
   for (const [id, m] of Object.entries(lista)) {
-    if (m?.litellm_provider !== 'openai' || typeof m.input_cost_per_token !== 'number' || typeof m.output_cost_per_token !== 'number') continue
+    if (
+      m?.litellm_provider !== 'openai' ||
+      typeof m.input_cost_per_token !== 'number' ||
+      typeof m.output_cost_per_token !== 'number'
+    )
+      continue
     const tarifa = (fin: string): Tarifa => ({
       entrada: m[`input_cost_per_token${fin}`] as number,
       cache: (m[`cache_read_input_token_cost${fin}`] ?? m[`input_cost_per_token${fin}`]) as number,
       salida: (m[`output_cost_per_token${fin}`] ?? m.output_cost_per_token) as number
     })
     const precio: Precio = tarifa('')
-    const k = Object.keys(m).map((c) => /^input_cost_per_token_above_(\d+)k_tokens$/.exec(c)?.[1]).find(Boolean)
+    const k = Object.keys(m)
+      .map((c) => /^input_cost_per_token_above_(\d+)k_tokens$/.exec(c)?.[1])
+      .find(Boolean)
     if (k) precio.largo = { desde: Number(k) * 1000, ...tarifa(`_above_${k}k_tokens`) }
     modelos[id] = precio
   }
@@ -67,7 +74,8 @@ export function costo(precio: Precio, uso: Uso, leidos = uso.input + uso.cacheRe
 const archivo = () => join(app, 'data', 'precios-codex.json')
 const versionCodex = () => {
   try {
-    return JSON.parse(readFileSync(join(app, 'node_modules', '@openai', 'codex', 'package.json'), 'utf8')).version as string
+    return JSON.parse(readFileSync(join(app, 'node_modules', '@openai', 'codex', 'package.json'), 'utf8'))
+      .version as string
   } catch {
     return ''
   }
