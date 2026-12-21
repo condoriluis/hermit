@@ -10,10 +10,17 @@ import { urlSesion } from './archivos'
  * El monitor del estudio, uno solo para todos los estilos en la fase Video (`useMonitor` y `Monitor`). Enseña el video
  * en vivo, sin renderizar: lo arma el motor de Hermit (`server/motor.ts`) para cualquier proyecto de Remotion, y cada vez
  * que el agente cambia algo llega una versión nueva, que se carga detrás de la que se ve y la reemplaza en el mismo
- * segundo, sin parpadeo. Si no hay motor, la vista en vivo de la skill o el render. Con el video en pausa, un clic en el
+ * segundo, sin parpadeo. La edición a mano (`edicion.json`) no recarga nada: se le manda a la página que se ve. Si no hay motor, la vista en vivo de la skill o el render. Con el video en pausa, un clic en el
  * cuadro elige lo que hay debajo para pedir un cambio. Debajo, la barra de transporte; la línea de tiempo va en
  * `LineaDeTiempo.tsx`, y quien junta las dos es `Editor.tsx`.
  */
+
+/**
+ * La edición a mano que acaba de cambiar el Inspector (`useEdicion` de Editor.tsx), antes de guardarla: el monitor de esa
+ * sesión se la pasa a la vista en vivo en el acto. Va por evento porque el Inspector no conoce el monitor.
+ */
+export const EDICION_VIVA = 'hermit-edicion-viva'
+export type EdicionViva = { sessionId: string; edicion: object }
 
 /** Lo que el estudio le da a su parte de video. */
 export type PropsDeVideo = {
@@ -150,9 +157,15 @@ export function useMonitor(
       return m.actual ? { actual: m.actual, nuevo } : { actual: nuevo }
     })
   }, [url, montado])
-  const ventana = (m?: Marco) => (m ? elems.current.get(m.n)?.contentWindow : undefined)
-  const mandarA = (m: Marco | undefined, msg: object) => ventana(m)?.postMessage(msg, '*')
+  const ventana = useCallback((m?: Marco) => (m ? elems.current.get(m.n)?.contentWindow : undefined), [])
+  const mandarA = useCallback((m: Marco | undefined, msg: object) => ventana(m)?.postMessage(msg, '*'), [ventana])
   const mandar = (msg: object) => mandarA(marcosRef.current.actual, msg)
+
+  // La edición a mano que mandó el Inspector y la vista aún no lee del disco: un marco que carga mientras se guarda
+  // también la recibe. La olvida cuando alguien más cambia el archivo (`motor.edicion`): entonces manda el disco.
+  const edicion = useRef<object>(undefined)
+  // Si se ven las piezas del video (`verPiezas`): solo entonces las recorre la página, y otra vez con cada versión nueva.
+  const quierePiezas = useRef(false)
 
   /** Lo que el usuario pidió, para un marco que acaba de cargar. */
   function ajustar(m: Marco) {
@@ -161,7 +174,45 @@ export function useMonitor(
     mandarA(m, { vivo: 'silencio', si: a.silencio })
     mandarA(m, { vivo: 'bucle', si: a.bucle, desde: a.rango?.[0], hasta: a.rango?.[1] })
     mandarA(m, { vivo: 'ir', t: reloj.current.get() })
+    if (edicion.current) mandarA(m, { vivo: 'edicion', edicion: edicion.current })
+    if (quierePiezas.current) mandarA(m, { vivo: 'sondear', si: true })
   }
+
+  // Lo que cambia el Inspector, al marco que se ve y al que carga detrás.
+  useEffect(() => {
+    const oir = (e: Event) => {
+      const d = (e as CustomEvent<EdicionViva>).detail
+      if (d?.sessionId !== sessionId) return
+      edicion.current = d.edicion
+      const { actual, nuevo } = marcosRef.current
+      for (const m of [actual, nuevo]) mandarA(m, { vivo: 'edicion', edicion: d.edicion })
+    }
+    addEventListener(EDICION_VIVA, oir)
+    return () => removeEventListener(EDICION_VIVA, oir)
+  }, [sessionId, mandarA])
+  // Lo que cambió otro (el agente): la página relee el archivo.
+  const edicionMotor = motor?.edicion ?? 0
+  const edicionVista = useRef(edicionMotor)
+  useEffect(() => {
+    if (edicionMotor === edicionVista.current) return
+    edicionVista.current = edicionMotor
+    edicion.current = undefined
+    const { actual, nuevo } = marcosRef.current
+    for (const m of [actual, nuevo]) mandarA(m, { vivo: 'edicion' })
+  }, [edicionMotor, mandarA])
+
+  /**
+   * Si se ven las piezas del video: la página las saca recorriendo un segundo video entero, así que solo lo hace mientras
+   * alguien las muestra; si deja de mostrarlas, para.
+   */
+  const verPiezas = useCallback(
+    (si: boolean) => {
+      if (quierePiezas.current === si) return
+      quierePiezas.current = si
+      mandarA(marcosRef.current.actual, { vivo: 'sondear', si })
+    },
+    [mandarA]
+  )
 
   // El nuevo tiene medio minuto para cargar; si no, se queda el que se ve.
   useEffect(() => {
@@ -355,7 +406,8 @@ export function useMonitor(
     /** Quita lo elegido en el cuadro (su contorno). */
     soltar: () => mandar({ vivo: 'soltar' }),
     elegirModo,
-    elegirRender
+    elegirRender,
+    verPiezas
   }
 }
 

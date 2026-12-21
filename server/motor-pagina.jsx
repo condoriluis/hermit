@@ -5,6 +5,8 @@
 // El monitor de Hermit (web/src/Monitor.tsx) la mueve con mensajes:
 //   { vivo: 'ir', t } · { vivo: 'play' } · { vivo: 'pausa' } · { vivo: 'velocidad', x } · { vivo: 'silencio', si }
 //   { vivo: 'bucle', si, desde?, hasta? } · { vivo: 'soltar' } (quita lo elegido)
+//   { vivo: 'edicion', edicion? } (la edición a mano nueva; sin ella, se relee `public/edicion.json`)
+//   { vivo: 'sondear', si } (que recorra el video para avisar sus piezas, o que pare: solo mientras alguien las muestra)
 // y ella le avisa:
 //   { vivo: 'listo', duracion, fps, ancho, alto } · { vivo: 'tiempo', t, playing } · { vivo: 'escenas', escenas, audios }
 //   { vivo: 'elegido', elemento } · { vivo: 'tecla', code, shift } · { vivo: 'error', mensaje }
@@ -24,6 +26,38 @@ const MAX_AUDIOS = 50
 const avisar = (m) => parent.postMessage(m, '*')
 // Los errores sueltos ya los avisa la página (server/motor.ts), desde antes de que cargue el proyecto; aquí, los de React.
 const fallo = (e) => avisar({ vivo: 'error', mensaje: String(e?.message ?? e ?? 'Error').slice(0, 400) })
+
+/**
+ * La edición a mano (`public/edicion.json`, V8) sin recargar la página. El Inspector la manda al cambiarla, antes de
+ * guardarla: desde ese momento es la que vale aquí, y la plantilla que la pida (`fetch(staticFile('edicion.json'))`)
+ * recibe esa y no la del disco, que llega un rato después. Lo que se haya apuntado en `__hermitEdicion` (lo pone
+ * server/motor.ts) la recibe en el acto; si nadie se apuntó (una plantilla que la lee una vez al montar), se vuelve a
+ * montar el video en el mismo cuadro, sin recargar el código.
+ */
+const URL_EDICION = new URL(`${globalThis.remotion_staticBase ?? ''}/edicion.json`, location.href).href
+const fetchDelDisco = globalThis.fetch.bind(globalThis)
+let edicionViva
+globalThis.fetch = (pedido, opciones) => {
+  const url = typeof pedido === 'string' || pedido instanceof URL ? String(pedido) : pedido?.url
+  if (edicionViva === undefined || new URL(url, location.href).href !== URL_EDICION)
+    return fetchDelDisco(pedido, opciones)
+  return Promise.resolve(new Response(JSON.stringify(edicionViva), { headers: { 'content-type': 'application/json' } }))
+}
+/** Pone la edición nueva (la del mensaje o, sin ella, la del disco). Dice si alguien la recibió en el acto. */
+async function ponerEdicion(m) {
+  const ed =
+    'edicion' in m
+      ? m.edicion
+      : await fetchDelDisco(URL_EDICION, { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : {}))
+          .catch(() => undefined)
+  if (ed === undefined) return true
+  edicionViva = ed && typeof ed === 'object' && !Array.isArray(ed) ? ed : {}
+  const oyentes = globalThis.__hermitEdicion
+  if (!oyentes?.size) return false
+  for (const f of oyentes) f(edicionViva)
+  return true
+}
 
 /**
  * El video que registra el proyecto: `registerRoot` y `<Composition>` solo lo anotan (los cambia server/motor.ts). Es el
@@ -351,9 +385,11 @@ const INTERNOS =
  * Las piezas del video y cuándo se ven, para la línea de tiempo: un segundo reproductor, escondido fuera de la vista,
  * recorre el video a saltos y anota en cada uno lo que se ve (un texto, una imagen, el 3D), juntado por el componente que
  * lo dibuja. Así cualquier video tiene sus piezas en la línea, aunque sea una sola toma sin secuencias. Solo avanza con
- * el video en pausa, para no robarle cuadros al que se ve. Devuelve cómo pararlo.
+ * el video en pausa, para no robarle cuadros al que se ve, y solo si el monitor lo pide (`sondear`): es un segundo
+ * video entero que monta y recorre. `principal` da el reproductor que se ve; `alAcabar`, a quién avisar al terminar.
+ * Devuelve cómo pararlo.
  */
-function sondear(c, principal) {
+function sondear(c, principal, alAcabar) {
   const k = Math.min(1, 320 / c.alto)
   const caja = document.createElement('div')
   caja.style.cssText = `position:fixed;left:-99999px;top:0;width:${Math.round(c.ancho * k)}px;height:${Math.round(c.alto * k)}px;overflow:hidden;pointer-events:none`
@@ -375,7 +411,7 @@ function sondear(c, principal) {
     /** Por pieza: su componente, qué es, su texto y en qué saltos se vio. */
     const piezas = new Map()
     for (let i = 0; i * paso < dura && vivo; i++) {
-      while (vivo && principal.isPlaying()) await espera(400)
+      while (vivo && principal()?.isPlaying()) await espera(400)
       p.seekTo(Math.min(c.duracion - 1, Math.round(i * paso * c.fps)))
       // Un par de vueltas para que React pinte el cuadro (y lo que espera a un efecto).
       for (let j = 0; j < 3; j++) await espera(0)
@@ -497,6 +533,7 @@ function sondear(c, principal) {
   function parar() {
     if (!vivo) return
     vivo = false
+    alAcabar()
     setTimeout(() => {
       raiz.unmount()
       caja.remove()
@@ -543,9 +580,15 @@ function Motor({ c }) {
   const ref = useRef(null)
   const [velocidad, setVelocidad] = useState(1)
   const [bucle, setBucle] = useState(null)
+  // Cada vuelta es un montaje del video: sube cuando la edición a mano cambia y la plantilla no la recibe en el acto.
+  // Vuelve en el mismo cuadro (`desde`), sonando si sonaba y con el mismo silencio.
+  const [vuelta, setVuelta] = useState(0)
+  const desde = useRef({ cuadro: 0, sonaba: false })
+  const silencio = useRef(false)
   const elegir = useRef(null)
   const ultimo = useRef('')
 
+  // Lo del reproductor de esta vuelta: su segundo y elegir en el cuadro.
   useEffect(() => {
     const p = ref.current
     const e = elegirCon(p, c)
@@ -556,39 +599,60 @@ function Motor({ c }) {
     }
     const eventos = ['frameupdate', 'play', 'pause', 'seeked', 'ended']
     for (const x of eventos) p.addEventListener(x, tiempo)
+    // Al volver a montarse, suena si sonaba.
+    if (vuelta && desde.current.sonaba) p.play()
+    return () => {
+      for (const x of eventos) p.removeEventListener(x, tiempo)
+      e.cerrar()
+    }
+  }, [c, vuelta])
+
+  // Lo de la página: los mensajes del monitor y las teclas.
+  useEffect(() => {
+    let parar
+    const remontar = () => {
+      const p = ref.current
+      desde.current = { cuadro: p.getCurrentFrame(), sonaba: p.isPlaying() }
+      setVuelta((v) => v + 1)
+    }
     const oir = (ev) => {
       if (ev.source !== parent) return
       const m = ev.data ?? {}
+      const p = ref.current
       if (m.vivo === 'ir') p.seekTo(Math.max(0, Math.min(c.duracion - 1, Math.round(m.t * c.fps))))
       else if (m.vivo === 'play') p.play()
       else if (m.vivo === 'pausa') p.pause()
       else if (m.vivo === 'velocidad') setVelocidad(m.x)
-      else if (m.vivo === 'silencio') m.si ? p.mute() : p.unmute()
-      else if (m.vivo === 'bucle') setBucle(m.si ? { desde: m.desde, hasta: m.hasta } : null)
-      else if (m.vivo === 'soltar') e.soltar()
+      else if (m.vivo === 'silencio') {
+        silencio.current = !!m.si
+        m.si ? p.mute() : p.unmute()
+      } else if (m.vivo === 'bucle') setBucle(m.si ? { desde: m.desde, hasta: m.hasta } : null)
+      else if (m.vivo === 'soltar') elegir.current?.soltar()
+      else if (m.vivo === 'edicion') void ponerEdicion(m).then((enElActo) => enElActo || remontar())
+      else if (m.vivo === 'sondear' && !m.si) parar?.()
+      else if (m.vivo === 'sondear')
+        parar ??= sondear(
+          c,
+          () => ref.current,
+          () => (parar = undefined)
+        )
     }
     // Con el foco en el video, las teclas del monitor siguen sirviendo: se le pasan.
     const tecla = (ev) => {
       if (!TECLAS.includes(ev.code)) return
       ev.preventDefault()
-      if (ev.code === 'Escape') e.soltar()
+      if (ev.code === 'Escape') elegir.current?.soltar()
       avisar({ vivo: 'tecla', code: ev.code, shift: ev.shiftKey })
     }
     addEventListener('message', oir)
     addEventListener('keydown', tecla)
     avisar({ vivo: 'listo', duracion: c.duracion / c.fps, fps: c.fps, ancho: c.ancho, alto: c.alto })
-    // Las piezas, un momento después: primero que se vea.
-    let parar = () => {}
-    const sondeo = setTimeout(() => (parar = sondear(c, p)), 1000)
     return () => {
-      clearTimeout(sondeo)
-      parar()
-      for (const x of eventos) p.removeEventListener(x, tiempo)
+      parar?.()
       removeEventListener('message', oir)
       removeEventListener('keydown', tecla)
-      e.cerrar()
     }
-  }, [])
+  }, [c])
 
   const secuencias = useCallback((seqs) => {
     const leido = leer(seqs, c)
@@ -601,6 +665,7 @@ function Motor({ c }) {
   const rango = bucle?.hasta > bucle?.desde
   const player = (
     <Player
+      key={vuelta}
       ref={ref}
       component={c.component}
       inputProps={c.props}
@@ -609,6 +674,8 @@ function Motor({ c }) {
       compositionWidth={c.ancho}
       compositionHeight={c.alto}
       style={{ width: '100%', height: '100%' }}
+      initialFrame={desde.current.cuadro}
+      initiallyMuted={silencio.current}
       playbackRate={velocidad}
       loop={!!bucle}
       inFrame={rango ? Math.round(bucle.desde * c.fps) : null}
