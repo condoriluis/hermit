@@ -89,6 +89,24 @@ En Linux (Docker, xvfb, 42 hilos reales, hasta la interfaz montada):
 Lo que el agente abre en una página: Codex solo usaba el navegador de Hermit 1 de 6 veces (curl o `cua_repl`, igual antes de
 estos cambios); con `USA_EL_NAVEGADOR`, 6 de 6. La prueba es una página cuyo código pone JavaScript, con cada dirección distinta.
 
+## La vista previa de los estilos de motor (Spec 14.D, diciembre, Linux sin GPU, copia de desarrollo)
+
+Medido con Playwright en la app real, un explicativo de 10 s: mover «Tamaño» del Inspector hasta que el subtítulo cambia
+en el marco que se ve.
+
+| Qué                                              | Antes                | Después          |
+| ------------------------------------------------ | -------------------- | ---------------- |
+| Inspector → se ve (mediana de 10)                 | 2.134 ms             | 355 ms           |
+| Lo mismo, con el 3D quieto (`frameloop="demand"`) | 474 ms               | 13 ms            |
+| Recarga por un cambio en `public/`               | 4,7–5,7 s · 10,2 MB  | 2,5–4,3 s · 0 MB |
+| Guardar el código sin cambiar lo que se arma      | 4,7–5,1 s, recarga   | sin recarga      |
+
+- La edición a mano va por mensaje a la página (`motor-pagina.jsx`), sin guardar ni recargar; el script va por su huella
+  y se guarda en el navegador. Lo que queda sin GPU es el 3D: `ThreeCanvas` dibuja sin parar en la previa
+  (`frameloop: 'always'`), 120 ms por cuadro en software, y el mensaje espera a que acabe.
+- En Linux, `fs.watch` recursivo de Node deja de avisar de un archivo en cuanto se reemplaza (como escribe `guardar()`):
+  `edicion.json` tiene su propio vigilante de `public/`. El resto del motor sigue con el recursivo.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del
