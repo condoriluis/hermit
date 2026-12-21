@@ -21,6 +21,7 @@
     "comprobar-formato": "biome format --changed --since=origin/desarrollo --no-errors-on-unmatched",
     "hilo": "node scripts/hilo.mjs",
     "medir-videos": "node scripts/medir-videos.mjs",
+    "medir-editor": "node --import tsx scripts/medir-editor.ts",
     "redes": "node --import tsx scripts/redes.ts",
     "nube": "node scripts/nube.mjs",
     "licencias": "node scripts/nube.mjs --licencias",

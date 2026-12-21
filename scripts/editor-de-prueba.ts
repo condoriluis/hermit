@@ -1,0 +1,206 @@
+/**
+ * El proyecto fijo con que se mide el Editor (Spec 14), la API que lo atiende y el recorrido de peticiones que hace al
+ * abrirse y al recortar. Lo usan `npm run medir-editor` (la API en otro proceso) y `server/recortes-servidor.test.ts`
+ * (en el mismo). Los clips se hacen al momento con FFmpeg (`testsrc2` y `sine`): no se sube ningún video al repo.
+ *
+ * La API es la de `server/recortes.ts`, la misma que monta `server/index.ts`, con la card de la frutinovela apuntando al
+ * proyecto de medida. No se levanta `server/index.ts` entero: usa el `data/` de la copia (hilos, cuentas, agentes que
+ * retomar) y medir no debe tocar nada de eso.
+ */
+import { execFile } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { availableParallelism } from 'node:os'
+import { dirname, join } from 'node:path'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { mensaje } from '../shared/errores.ts'
+import { json } from '../server/http.ts'
+import { recortes } from '../server/recortes.ts'
+import type { Sessions } from '../server/sessions.ts'
+import { readCards } from '../server/skills.ts'
+
+const APP = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+const execFileP = promisify(execFile)
+
+/** Clips del proyecto de medida. */
+export const CLIPS = 20
+/** La card cuyo `cwd` (`<trabajo>/frutinovela`) contiene el proyecto: es de clips y produce video. */
+export const CARD = 'frutinovela'
+
+/** Lo que se detuvo el hilo del servidor, en ms. */
+export type Bloqueo = { p50: number; p99: number; max: number }
+/** Cómo pedirle al servidor lo que se detuvo: desde la última vez (`paso`) y desde que empezó la medida (`total`). */
+export type Lazo = { paso: () => Promise<Bloqueo> | Bloqueo; total: () => Promise<Bloqueo> | Bloqueo }
+export type Paso = { nombre: string; ms: number; bloqueo: number }
+
+const nombre = (i: number) => `esc-${String(i + 1).padStart(2, '0')}`
+
+/**
+ * Los clips como los de una frutinovela: verticales de 720×1280 a 30 cuadros, con audio, en H.264 con un cuadro clave
+ * cada 250 (como `unir.py`), de 5 a 8 s. Más `audio/musica.wav` para la onda. Devuelve la carpeta del proyecto.
+ */
+export async function hacerProyecto(trabajo: string, clips = CLIPS): Promise<string> {
+  const proyecto = join(trabajo, CARD, 'medir-editor')
+  mkdirSync(join(proyecto, 'clips'), { recursive: true })
+  mkdirSync(join(proyecto, 'audio'), { recursive: true })
+  const ffmpeg = (args: string[]) =>
+    execFileP('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...args], { windowsHide: true })
+  const trabajos = Array.from({ length: clips }, (_, i) => () => {
+    const s = 5 + (i % 4)
+    return ffmpeg([
+      ...['-f', 'lavfi', '-i', `testsrc2=size=720x1280:rate=30:duration=${s}`],
+      ...['-f', 'lavfi', '-i', `sine=frequency=${220 + i * 20}:duration=${s}`],
+      ...['-c:v', 'libx264', '-preset', 'ultrafast', '-g', '250', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'],
+      join(proyecto, 'clips', `${nombre(i)}.mp4`)
+    ])
+  })
+  trabajos.push(() =>
+    ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=330:duration=30', join(proyecto, 'audio', 'musica.wav')])
+  )
+  // De varios en varios, sin pasar de los núcleos que hay.
+  const libres = Math.max(1, availableParallelism())
+  await Promise.all(
+    Array.from({ length: libres }, async () => {
+      for (let t = trabajos.shift(); t; t = trabajos.shift()) await t()
+    })
+  )
+  return proyecto
+}
+
+/**
+ * La API del Editor sobre `trabajo` (donde `hacerProyecto` dejó el proyecto), en un puerto libre de esta computadora.
+ * Sin hilos ni agentes: el proyecto se pide por `?proyecto=`, como un video abierto desde su galería.
+ */
+export async function servirEditor(trabajo: string): Promise<{ base: string; cerrar: () => Promise<void> }> {
+  const card = readCards(join(APP, 'cards.json'), APP).find((c) => c.id === CARD)
+  if (!card) throw new Error(`cards.json no tiene la card ${CARD}`)
+  const cards = [{ ...card, cwd: join(trabajo, CARD) }]
+  const { api } = recortes(
+    APP,
+    () => cards,
+    {} as Sessions,
+    () => false,
+    () => ''
+  )
+  const servidor = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      if (!(await api(req, res, url))) json(res, 404, { error: 'No existe' })
+    } catch (e) {
+      if (!res.headersSent) json(res, 500, { error: mensaje(e) })
+    }
+  })
+  await new Promise<void>((listo) => servidor.listen(0, '127.0.0.1', listo))
+  const { port } = servidor.address() as AddressInfo
+  return {
+    base: `http://127.0.0.1:${port}`,
+    cerrar: () =>
+      new Promise((listo) => {
+        servidor.close(() => listo())
+        servidor.closeAllConnections()
+      })
+  }
+}
+
+/** Un `Lazo` para medir el hilo de este mismo proceso. */
+export function crearLazo(): Lazo {
+  const total = monitorEventLoopDelay({ resolution: 5 })
+  const paso = monitorEventLoopDelay({ resolution: 5 })
+  total.enable()
+  paso.enable()
+  const leer = (h: ReturnType<typeof monitorEventLoopDelay>): Bloqueo => ({
+    p50: h.percentile(50) / 1e6,
+    p99: h.percentile(99) / 1e6,
+    max: h.max / 1e6
+  })
+  return {
+    paso: () => {
+      const r = leer(paso)
+      paso.reset()
+      return r
+    },
+    total: () => leer(total)
+  }
+}
+
+const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const mediana = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]
+
+/**
+ * Lo que pide el Editor al abrir el proyecto y al recortar un clip, en orden, con el tiempo de cada paso y lo que más se
+ * detuvo el servidor mientras. Falla si una respuesta no es la esperada: medir un error no sirve.
+ */
+export async function recorrer(base: string, proyecto: string, lazo: Lazo): Promise<{ pasos: Paso[]; total: Bloqueo }> {
+  const q = `proyecto=${encodeURIComponent(proyecto)}`
+  const pasos: Paso[] = []
+  const pedir = async (ruta: string, init?: RequestInit) => {
+    const r = await fetch(`${base}${ruta}`, init)
+    const cuerpo = Buffer.from(await r.arrayBuffer())
+    if (!r.ok) throw new Error(`${ruta}: ${r.status} ${cuerpo.toString('utf8').slice(0, 200)}`)
+    return { tipo: r.headers.get('content-type') ?? '', cuerpo }
+  }
+  const json = async (ruta: string, init?: RequestInit) => JSON.parse((await pedir(ruta, init)).cuerpo.toString('utf8'))
+  const tira = async (clip: string) => {
+    const { tipo } = await pedir(`/api/recortes/filmstrip?${q}&clip=${clip}&dur=1`)
+    if (tipo !== 'image/jpeg') throw new Error(`La tira de ${clip} no es una imagen (${tipo})`)
+  }
+  const medir = async (nombre: string, hacer: () => Promise<unknown>) => {
+    await lazo.paso()
+    const t0 = performance.now()
+    const r = await hacer()
+    const ms = typeof r === 'number' ? r : performance.now() - t0
+    pasos.push({ nombre, ms, bloqueo: (await lazo.paso()).max })
+  }
+  await lazo.paso()
+
+  await medir('GET /api/recortes, en frío', async () => {
+    const d = await json(`/api/recortes?${q}`)
+    if (d.clips?.length !== CLIPS) throw new Error(`El proyecto trae ${d.clips?.length} clips, no ${CLIPS}`)
+  })
+  const nombres = Array.from({ length: CLIPS }, (_, i) => nombre(i))
+  let primera = 0
+  await medir('Las 20 tiras a la vez (en frío)', async () => {
+    const t0 = performance.now()
+    await Promise.all(nombres.map((n) => tira(n).then(() => (primera ||= performance.now() - t0))))
+  })
+  pasos.push({ nombre: 'La primera de esas tiras', ms: primera, bloqueo: Number.NaN })
+  await medir('GET /api/recortes, de nuevo (mediana de 10)', async () => {
+    const ms: number[] = []
+    for (let i = 0; i < 10; i++) {
+      const t0 = performance.now()
+      await json(`/api/recortes?${q}`)
+      ms.push(performance.now() - t0)
+    }
+    return mediana(ms)
+  })
+  await medir('Audios y onda', async () => {
+    await Promise.all([json(`/api/recortes/audios?${q}`), json(`/api/recortes/onda?${q}&src=audio/musica.wav`)])
+  })
+  // La tira recién hecha se sirve tal cual 1,5 s (un arrastre no relanza FFmpeg en cada cuadro): se espera a que pase.
+  await dormir(1600)
+  let tiraNueva = 0
+  await medir('Recortar un clip y pedir su tira', async () => {
+    const recortes = { version: 2, clips: { [nombres[0]]: { desde: 1 } } }
+    await json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })
+    const t0 = performance.now()
+    await tira(nombres[0])
+    tiraNueva = performance.now() - t0
+  })
+  pasos.push({ nombre: 'La tira tras recortar', ms: tiraNueva, bloqueo: Number.NaN })
+  return { pasos, total: await lazo.total() }
+}
+
+/** La tabla en Markdown, para pegarla en el PR. */
+export function tabla({ pasos, total }: { pasos: Paso[]; total: Bloqueo }): string {
+  const ms = (n: number) => (Number.isNaN(n) ? '—' : `${Math.round(n)} ms`)
+  return [
+    '| Paso | Tiempo | Bloqueo máx. |',
+    '| --- | ---: | ---: |',
+    ...pasos.map((p) => `| ${p.nombre} | ${ms(p.ms)} | ${ms(p.bloqueo)} |`),
+    `| **Bloqueo del servidor (p50 / p99 / máx.)** | | **${ms(total.p50)} / ${ms(total.p99)} / ${ms(total.max)}** |`
+  ].join('\n')
+}
