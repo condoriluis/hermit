@@ -13,6 +13,7 @@ import {
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { dos } from '../shared/formato.ts'
 import type { ServerPush, VivoClip, VivoEstado, VivoSegmento } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { chromiumDelSistema, navegadorBajado } from './chromium.ts'
@@ -462,8 +463,7 @@ async function roomIdTikTok(url: string): Promise<string | null> {
 
 /** Un nombre corto y único para la carpeta del live: fecha, hora y un pedazo del título o de la URL. */
 export function slugEnVivo(titulo: string, url: string, ahora = new Date()): string {
-  const d = (n: number) => String(n).padStart(2, '0')
-  const fecha = `${d(ahora.getMonth() + 1)}${d(ahora.getDate())}-${d(ahora.getHours())}${d(ahora.getMinutes())}`
+  const fecha = `${dos(ahora.getMonth() + 1)}${dos(ahora.getDate())}-${dos(ahora.getHours())}${dos(ahora.getMinutes())}`
   let base = titulo
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')

@@ -1,5 +1,6 @@
 import type { BrowserContext, Locator, Page } from 'playwright-core'
 import { cerrar, elegirArchivo, liberarContexto, ocuparContexto, pestana, SinSesion } from './navegador.ts'
+import { dos } from '../../shared/formato.ts'
 import type { ModuloRed } from './index.ts'
 
 /**
@@ -27,7 +28,6 @@ const MESES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 
 const LISTA = 'https://www.tiktok.com/tiktokstudio/content'
 /** Una hora de la lista: `16 oct, 16:00`. */
 const HORA = /(\d+) (ene|feb|mar|abr|may|jun|jul|ago|sept|oct|nov|dic), (\d\d:\d\d)/
-const dos = (n: number) => String(n).padStart(2, '0')
 /** El tour de las novedades de TikTok Studio («Mira la vista previa…»): tapa la página hasta que lo cierras. */
 const TOUR = '.react-joyride__overlay'
 
