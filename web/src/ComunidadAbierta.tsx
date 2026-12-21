@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { AdjuntoComunidad, CategoriaComunidad, ComentarioComunidad, PublicacionComunidad } from '../../shared/types'
+import type {
+  AdjuntoComunidad,
+  CategoriaComunidad,
+  ComentarioComunidad,
+  PublicacionComunidad
+} from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
 import { Escribir } from './Escribir'
@@ -74,7 +79,11 @@ export function Abierta(props: {
   /** Un comentario, o la respuesta a uno de primer nivel, con sus imágenes. */
   async function comentar(texto: string, adjuntos: AdjuntoComunidad[], responde?: string) {
     if (!p) return
-    const c = await api<ComentarioComunidad>(`/api/comunidad/p/${p.id}/comentar`, { texto, adjuntos, ...(responde ? { responde } : {}) })
+    const c = await api<ComentarioComunidad>(`/api/comunidad/p/${p.id}/comentar`, {
+      texto,
+      adjuntos,
+      ...(responde ? { responde } : {})
+    })
     setComentarios((l) => [...(l ?? []), c])
     props.onComento()
     const comentaron = [c.autor, ...p.comentaron.filter((a) => a.id !== c.autor.id)].slice(0, 5)
@@ -123,7 +132,11 @@ export function Abierta(props: {
                     </button>
                   )}
                   {yo.creador && (
-                    <button className={`com-icono${p.fijada ? ' on' : ''}`} title={p.fijada ? 'Desfijar' : 'Fijar arriba, para todos'} onClick={() => void delCreador({ fijada: !p.fijada })}>
+                    <button
+                      className={`com-icono${p.fijada ? ' on' : ''}`}
+                      title={p.fijada ? 'Desfijar' : 'Fijar arriba, para todos'}
+                      onClick={() => void delCreador({ fijada: !p.fijada })}
+                    >
                       <Icono de="pin" />
                     </button>
                   )}
@@ -163,7 +176,15 @@ export function Abierta(props: {
                 {p.titulo && <h2 className="com-abierta-titulo">{p.titulo}</h2>}
                 {p.texto && <Texto texto={p.texto} className="com-abierta-texto" />}
                 {video && (
-                  <video className={`com-video${video.vertical ? ' vertical' : ''}`} src={video.url} poster={video.posterUrl} controls loop playsInline preload="metadata" />
+                  <video
+                    className={`com-video${video.vertical ? ' vertical' : ''}`}
+                    src={video.url}
+                    poster={video.posterUrl}
+                    controls
+                    loop
+                    playsInline
+                    preload="metadata"
+                  />
                 )}
                 {imagenes.length > 0 && (
                   <div className={`com-fotos n${Math.min(imagenes.length, 3)}`}>
@@ -184,13 +205,22 @@ export function Abierta(props: {
                   <button
                     className="com-boton ok"
                     title="La revisaste y se queda: se le quitan los reportes y todos la vuelven a ver"
-                    onClick={() => void api(`/api/comunidad/p/${p.id}/revisada`, {}).then(() => cambiar({ ...p, reportes: undefined }), (e: Error) => setError(e.message))}
+                    onClick={() =>
+                      void api(`/api/comunidad/p/${p.id}/revisada`, {}).then(
+                        () => cambiar({ ...p, reportes: undefined }),
+                        (e: Error) => setError(e.message)
+                      )
+                    }
                   >
                     <Icono de="palomita" /> Está bien, se queda
                   </button>
                 )}
                 {p.categoria === 'mejoras' && !p.estado && (
-                  <button className="com-boton" title="Todos ven que ya se está haciendo" onClick={() => void delCreador({ estado: 'haciendo' })}>
+                  <button
+                    className="com-boton"
+                    title="Todos ven que ya se está haciendo"
+                    onClick={() => void delCreador({ estado: 'haciendo' })}
+                  >
                     Se está haciendo
                   </button>
                 )}
@@ -200,7 +230,11 @@ export function Abierta(props: {
                       <Icono de="palomita" /> Marcar hecha
                     </button>
                   ) : (
-                    <button className="com-boton" title="Vuelve a ser una idea" onClick={() => void delCreador({ estado: null })}>
+                    <button
+                      className="com-boton"
+                      title="Vuelve a ser una idea"
+                      onClick={() => void delCreador({ estado: null })}
+                    >
                       <Icono de="reabrir" /> Reabrir
                     </button>
                   ))}
@@ -210,7 +244,10 @@ export function Abierta(props: {
             {error && p && <div className="com-error">{error}</div>}
 
             <div className="com-abierta-pie">
-              <button className={`com-gusta grande${p.megusta ? ' on' : ''}`} onClick={() => props.conNombre(() => void props.onMegusta(p).then(setP))}>
+              <button
+                className={`com-gusta grande${p.megusta ? ' on' : ''}`}
+                onClick={() => props.conNombre(() => void props.onMegusta(p).then(setP))}
+              >
                 <Icono de="pulgar" /> {p.likes ? `${p.likes} me gusta` : 'Me gusta'}
               </button>
               <span className="com-cuenta">
@@ -264,7 +301,12 @@ export function Abierta(props: {
                     </div>
                   )
                 })}
-              <Comentar yo={yo} placeholder="Escribe un comentario" conNombre={props.conNombre} onListo={(texto, adjuntos) => comentar(texto, adjuntos)} />
+              <Comentar
+                yo={yo}
+                placeholder="Escribe un comentario"
+                conNombre={props.conNombre}
+                onListo={(texto, adjuntos) => comentar(texto, adjuntos)}
+              />
             </div>
           </>
         )}
@@ -279,7 +321,9 @@ export function Abierta(props: {
         <Reportar
           que={reportando.que}
           onListo={async (motivo) => {
-            await api(`/api/comunidad/${reportando.que === 'publicación' ? 'p' : 'c'}/${reportando.id}/reportar`, { motivo })
+            await api(`/api/comunidad/${reportando.que === 'publicación' ? 'p' : 'c'}/${reportando.id}/reportar`, {
+              motivo
+            })
             if (reportando.que === 'publicación') setReportada(true)
           }}
           onCerrar={() => setReportando(null)}
@@ -297,7 +341,10 @@ export function Abierta(props: {
           onClose={() => setBorrando(false)}
         >
           <p className="com-confirmar">«{(p.titulo || p.texto || 'Una imagen').slice(0, 140)}»</p>
-          <p className="muted small">Se borran también sus comentarios, sus imágenes y su video. {suya ? '' : 'No es tuya: la escribió ' + (p.autor.nombre || 'alguien') + '.'}</p>
+          <p className="muted small">
+            Se borran también sus comentarios, sus imágenes y su video.{' '}
+            {suya ? '' : 'No es tuya: la escribió ' + (p.autor.nombre || 'alguien') + '.'}
+          </p>
         </Confirm>
       )}
     </div>
