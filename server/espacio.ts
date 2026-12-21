@@ -1,5 +1,17 @@
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statfsSync, statSync, symlinkSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statfsSync,
+  statSync,
+  symlinkSync
+} from 'node:fs'
 import { lstat, readdir, readFile, rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
@@ -27,16 +39,60 @@ const CACHES_QUE_QUEDAN = 2
 const LOCAL = process.env.LOCALAPPDATA || join(homedir(), '.cache')
 
 const GRUPOS: Record<IdEspacio, Omit<GrupoEspacio, 'id' | 'bytes' | 'cuantos'>> = {
-  temporales: { nombre: 'Temporales de los renders', detalle: 'Lo que Remotion deja en la carpeta temporal al empaquetar y renderizar. Nada lo vuelve a usar.', seguro: true },
-  renders: { nombre: 'Pedazos de render', detalle: 'Las partes que se guardan para no renderizar todo otra vez, de videos terminados o que no tocas hace días. Los videos finales se quedan; si cambias uno, su siguiente render tarda más.', seguro: true },
-  modulos: { nombre: 'Dependencias repetidas', detalle: 'Cada video traía su propia copia de lo mismo (cerca de 1 GB). Queda una sola, que comparten todos.', seguro: true },
-  caches: { nombre: 'Cachés viejas del empaquetado', detalle: 'Remotion guarda una nueva cada vez que cambia algo y nunca borra las viejas. Quedan las dos más nuevas.', seguro: true },
-  perfiles: { nombre: 'Perfiles viejos del navegador', detalle: 'Copias de respaldo de perfiles del navegador que ya se cambiaron.', seguro: true },
-  fuentes: { nombre: 'Videos bajados de internet', detalle: 'Los originales de videos que terminaste hace más de una semana. El video final no los usa; si lo rehaces, se vuelven a bajar.', seguro: false },
-  python: { nombre: 'Otra copia del Python de Hermit', detalle: 'Una instalación vieja de la IA local (torch, Whisper) que Hermit ya no usa.', seguro: false },
-  adjuntos: { nombre: 'Adjuntos de hilos borrados', detalle: 'Imágenes y audios que pegaste en hilos que ya no existen, de hace más de una semana.', seguro: false },
-  agentes: { nombre: 'Basura de los agentes y de Python', detalle: 'Carpetas de configuración vacías que los agentes crean en la carpeta del estilo, y los `__pycache__` de los episodios. Todo se rehace solo.', seguro: true },
-  sueltos: { nombre: 'Archivos sueltos en la carpeta del estilo', detalle: 'Lo que quedó en la raíz del estilo en vez de dentro de su episodio: scripts de un solo uso, capturas, restos de agentes. `marca.json` no se toca; revísalos antes de borrar.', seguro: false }
+  temporales: {
+    nombre: 'Temporales de los renders',
+    detalle: 'Lo que Remotion deja en la carpeta temporal al empaquetar y renderizar. Nada lo vuelve a usar.',
+    seguro: true
+  },
+  renders: {
+    nombre: 'Pedazos de render',
+    detalle:
+      'Las partes que se guardan para no renderizar todo otra vez, de videos terminados o que no tocas hace días. Los videos finales se quedan; si cambias uno, su siguiente render tarda más.',
+    seguro: true
+  },
+  modulos: {
+    nombre: 'Dependencias repetidas',
+    detalle: 'Cada video traía su propia copia de lo mismo (cerca de 1 GB). Queda una sola, que comparten todos.',
+    seguro: true
+  },
+  caches: {
+    nombre: 'Cachés viejas del empaquetado',
+    detalle: 'Remotion guarda una nueva cada vez que cambia algo y nunca borra las viejas. Quedan las dos más nuevas.',
+    seguro: true
+  },
+  perfiles: {
+    nombre: 'Perfiles viejos del navegador',
+    detalle: 'Copias de respaldo de perfiles del navegador que ya se cambiaron.',
+    seguro: true
+  },
+  fuentes: {
+    nombre: 'Videos bajados de internet',
+    detalle:
+      'Los originales de videos que terminaste hace más de una semana. El video final no los usa; si lo rehaces, se vuelven a bajar.',
+    seguro: false
+  },
+  python: {
+    nombre: 'Otra copia del Python de Hermit',
+    detalle: 'Una instalación vieja de la IA local (torch, Whisper) que Hermit ya no usa.',
+    seguro: false
+  },
+  adjuntos: {
+    nombre: 'Adjuntos de hilos borrados',
+    detalle: 'Imágenes y audios que pegaste en hilos que ya no existen, de hace más de una semana.',
+    seguro: false
+  },
+  agentes: {
+    nombre: 'Basura de los agentes y de Python',
+    detalle:
+      'Carpetas de configuración vacías que los agentes crean en la carpeta del estilo, y los `__pycache__` de los episodios. Todo se rehace solo.',
+    seguro: true
+  },
+  sueltos: {
+    nombre: 'Archivos sueltos en la carpeta del estilo',
+    detalle:
+      'Lo que quedó en la raíz del estilo en vez de dentro de su episodio: scripts de un solo uso, capturas, restos de agentes. `marca.json` no se toca; revísalos antes de borrar.',
+    seguro: false
+  }
 }
 
 /** Algo que se puede borrar: una carpeta o un archivo, o un cambio (`hacer`) como poner un enlace en lugar de una copia. */
@@ -62,8 +118,20 @@ export function espacio(o: OpcionesEspacio) {
 
   /** Si un hilo de un estilo de video trabaja (o dejó algo de fondo) en esa carpeta, o en una que la contiene. */
   function enUso(carpeta: string): boolean {
-    const estilos = new Set(o.cards().filter(esDeVideo).map((c) => c.id))
-    return o.sessions.list().some((s) => estilos.has(s.cardId) && (s.running || !!s.background?.length) && (dentro(folderOf(s), carpeta) || dentro(carpeta, folderOf(s))))
+    const estilos = new Set(
+      o
+        .cards()
+        .filter(esDeVideo)
+        .map((c) => c.id)
+    )
+    return o.sessions
+      .list()
+      .some(
+        (s) =>
+          estilos.has(s.cardId) &&
+          (s.running || !!s.background?.length) &&
+          (dentro(folderOf(s), carpeta) || dentro(carpeta, folderOf(s)))
+      )
   }
 
   async function candidatos(auto: boolean): Promise<Candidato[]> {
@@ -114,7 +182,11 @@ export function espacio(o: OpcionesEspacio) {
     for (const p of propias) {
       const plantilla = join(o.app, 'skills', p.card.skill!, 'plantilla')
       const casa = casaDe(p.card.skill!, plantilla)
-      if (casa && completo(p.nm) && mismoArbol(join(p.carpeta, 'package-lock.json'), join(plantilla, 'package-lock.json'))) {
+      if (
+        casa &&
+        completo(p.nm) &&
+        mismoArbol(join(p.carpeta, 'package-lock.json'), join(plantilla, 'package-lock.json'))
+      ) {
         // El mismo árbol pesa lo mismo: se mide una vez por estilo (son ~40.000 archivos) y la caché aparte.
         if (!tamanos.has(casa)) tamanos.set(casa, await tamano(p.nm, ['.cache']))
         const bytes = tamanos.get(casa)! + (await tamano(join(p.nm, '.cache')))
@@ -128,7 +200,14 @@ export function espacio(o: OpcionesEspacio) {
     // Las carpetas compartidas: las de un package-lock que ya no es el de ninguna plantilla ni enlaza ningún video
     // (las de antes de una actualización) sobran; de las demás, solo sobran sus cachés viejas. Las que sobran, solo con el
     // botón: otra copia de Hermit en la misma computadora (la de desarrollo y la instalada) puede tener videos enlazados ahí.
-    const vigentes = new Set(o.cards().filter((c) => c.skill).map((c) => casaDe(c.skill!, join(o.app, 'skills', c.skill!, 'plantilla'))).filter(Boolean).map((c) => clave(c!)))
+    const vigentes = new Set(
+      o
+        .cards()
+        .filter((c) => c.skill)
+        .map((c) => casaDe(c.skill!, join(o.app, 'skills', c.skill!, 'plantilla')))
+        .filter(Boolean)
+        .map((c) => clave(c!))
+    )
     for (const e of enlacesDeOtrasCopias()) enlazadas.add(e)
     for (const casa of casasCompartidas()) {
       if (!vigentes.has(clave(casa)) && !enlazadas.has(clave(join(casa, 'node_modules')))) {
@@ -138,14 +217,18 @@ export function espacio(o: OpcionesEspacio) {
 
     // Los perfiles viejos del navegador: data/<algo>/perfil-viejo-*.
     const datos = join(o.app, 'data')
-    for (const d of listar(datos)) for (const p of listar(join(datos, d))) if (p.startsWith('perfil-viejo')) await poner('perfiles', join(datos, d, p))
+    for (const d of listar(datos))
+      for (const p of listar(join(datos, d)))
+        if (p.startsWith('perfil-viejo')) await poner('perfiles', join(datos, d, p))
 
     if (!auto) {
       // Otro Python de Hermit: solo si el que se usa está entero.
       const elegido = await o.python()
       if (elegido) {
         const pythones = dirname(elegido)
-        for (const id of listar(pythones)) if (clave(join(pythones, id)) !== clave(elegido) && esCarpeta(join(pythones, id))) await poner('python', join(pythones, id))
+        for (const id of listar(pythones))
+          if (clave(join(pythones, id)) !== clave(elegido) && esCarpeta(join(pythones, id)))
+            await poner('python', join(pythones, id))
       }
       for (const a of await adjuntosSueltos(o.app, ahora - 7 * DIA)) await poner('adjuntos', a)
     }
@@ -206,12 +289,12 @@ export function espacio(o: OpcionesEspacio) {
       res.end(JSON.stringify(data))
     }
     try {
-      if (req.method === 'GET') return send(200, await revisar()), true
+      if (req.method === 'GET') return (send(200, await revisar()), true)
       if (req.method !== 'POST') return false
       let texto = ''
       for await (const parte of req) texto += parte
       const { grupos } = (texto ? JSON.parse(texto) : {}) as { grupos?: IdEspacio[] }
-      if (grupos?.some((g) => !GRUPOS[g])) return send(400, { error: 'No conozco ese grupo.' }), true
+      if (grupos?.some((g) => !GRUPOS[g])) return (send(400, { error: 'No conozco ese grupo.' }), true)
       send(200, await liberar(grupos))
     } catch (e) {
       send(409, { error: e instanceof Error ? e.message : String(e) })
@@ -266,7 +349,8 @@ function enlace(ruta: string): string | undefined {
 /** Lo último que cambió en la carpeta de un video: lo de arriba y lo de `out/`, sin bajar más (es rápido). */
 function ultimoCambio(carpeta: string): number {
   let t = mtime(carpeta)
-  for (const d of [carpeta, join(carpeta, 'out')]) for (const n of listar(d)) if (n !== 'node_modules') t = Math.max(t, mtime(join(d, n)))
+  for (const d of [carpeta, join(carpeta, 'out')])
+    for (const n of listar(d)) if (n !== 'node_modules') t = Math.max(t, mtime(join(d, n)))
   return t
 }
 
@@ -292,7 +376,8 @@ export function regenerables(carpeta: string): string[] {
       if (st.isDirectory()) {
         if (n === '_bundle_rev' || (n === 'partes' && (dir === out || dir === join(out, 'redes')))) hallados.push(ruta)
         else if (n !== 'node_modules' && nivel < 3) mirar(ruta, nivel + 1)
-      } else if (/^_(render|viejo|corte)-/.test(n) || n === 'borrador.mp4' || n.endsWith('.remotion-in-progress')) hallados.push(ruta)
+      } else if (/^_(render|viejo|corte)-/.test(n) || n === 'borrador.mp4' || n.endsWith('.remotion-in-progress'))
+        hallados.push(ruta)
     }
   }
   if (esCarpeta(out)) mirar(out, 0)
@@ -306,7 +391,17 @@ export function regenerables(carpeta: string): string[] {
  * `marca.json` es la marca vigente del estilo y no se toca; las carpetas visibles son episodios o recursos del estilo
  * (`personajes/`, `portada/`) y tampoco se tocan. Lo del control de versiones se respeta siempre.
  */
-const PROTEGIDOS = new Set(['.git', '.github', '.gitignore', '.gitattributes', '.gitmodules', '.editorconfig', '.vscode', '.idea', 'node_modules'])
+const PROTEGIDOS = new Set([
+  '.git',
+  '.github',
+  '.gitignore',
+  '.gitattributes',
+  '.gitmodules',
+  '.editorconfig',
+  '.vscode',
+  '.idea',
+  'node_modules'
+])
 const MARCAS = new Set(['marca.json'])
 
 export function raizDelEstilo(raiz: string): { vacios: string[]; sueltos: string[] } {
@@ -390,7 +485,9 @@ export function casaDe(skill: string, plantilla: string): string | undefined {
     return
   }
   const huella = createHash('sha1').update(lock).digest('hex').slice(0, 10)
-  return skill === 'video-el-diff' ? join(LOCAL, 'video-el-diff', 'modulos', huella) : join(LOCAL, 'hermit-modulos', `${skill}-${huella}`)
+  return skill === 'video-el-diff'
+    ? join(LOCAL, 'video-el-diff', 'modulos', huella)
+    : join(LOCAL, 'hermit-modulos', `${skill}-${huella}`)
 }
 
 /**
@@ -399,14 +496,20 @@ export function casaDe(skill: string, plantilla: string): string | undefined {
  */
 function enlacesDeOtrasCopias(): string[] {
   return [join(LOCAL, 'Programs', 'hermit', 'app', 'trabajo'), TRABAJO_DEV]
-    .flatMap((raiz) => listar(raiz).flatMap((card) => listar(join(raiz, card)).map((v) => join(raiz, card, v, 'node_modules'))))
+    .flatMap((raiz) =>
+      listar(raiz).flatMap((card) => listar(join(raiz, card)).map((v) => join(raiz, card, v, 'node_modules')))
+    )
     .map(enlace)
     .filter((e): e is string => !!e)
     .map(clave)
 }
 
 function casasCompartidas(): string[] {
-  return [join(LOCAL, 'hermit-modulos'), join(LOCAL, 'video-el-diff', 'modulos')].flatMap((d) => listar(d).map((n) => join(d, n)).filter(esCarpeta))
+  return [join(LOCAL, 'hermit-modulos'), join(LOCAL, 'video-el-diff', 'modulos')].flatMap((d) =>
+    listar(d)
+      .map((n) => join(d, n))
+      .filter(esCarpeta)
+  )
 }
 
 /** Lo que instala un package-lock, sin la raíz (que cambia con package.json aunque el árbol no), en orden. */
@@ -419,7 +522,11 @@ function arbol(lock: string): string {
 function ordenado(x: unknown): unknown {
   if (Array.isArray(x)) return x.map(ordenado)
   if (!x || typeof x !== 'object') return x
-  return Object.fromEntries(Object.keys(x).sort().map((k) => [k, ordenado((x as Record<string, unknown>)[k])]))
+  return Object.fromEntries(
+    Object.keys(x)
+      .sort()
+      .map((k) => [k, ordenado((x as Record<string, unknown>)[k])])
+  )
 }
 
 export function mismoArbol(a: string, b: string): boolean {
