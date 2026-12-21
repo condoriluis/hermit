@@ -69,11 +69,18 @@ export const leerEdicion = async (): Promise<Edicion> => {
 };
 
 /**
- * La edición a mano puede cambiar con la previa ya abierta (el Editor la guarda en `public/edicion.json`): se
- * relee cada ~1,5 s y se avisa solo si cambió —la previa en vivo refleja el cambio al momento, sin recargar la
- * página. Devuelve la función que lo para.
+ * La edición a mano puede cambiar con la previa ya abierta (el Editor la guarda en `public/edicion.json`). En el motor
+ * en vivo de Hermit, la página la entrega en cuanto el Inspector la cambia (`__hermitEdicion`), sin recargar ni
+ * preguntar; fuera de él (el Studio de Remotion, el render) se relee cada ~1,5 s y se avisa solo si cambió. Devuelve
+ * la función que lo para.
  */
 export const vigilarEdicion = (poner: (ed: Edicion) => void, cada = 1500): (() => void) => {
+  const oyentes = (globalThis as { __hermitEdicion?: Set<(ed: unknown) => void> }).__hermitEdicion;
+  if (oyentes) {
+    const oir = (ed: unknown) => poner(ed && typeof ed === "object" && !Array.isArray(ed) ? (ed as Edicion) : {});
+    oyentes.add(oir);
+    return () => void oyentes.delete(oir);
+  }
   let ultimo = "";
   const id = setInterval(() => {
     void leerEdicion().then((ed) => {
