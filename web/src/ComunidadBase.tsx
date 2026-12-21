@@ -6,10 +6,25 @@ import './Comunidad.css'
 /** Las secciones de la comunidad y lo que se invita a escribir en cada una. */
 export const SECCIONES: { id: CategoriaComunidad; nombre: string; icono: NombreIcono; escribe: string }[] = [
   { id: 'general', nombre: 'General', icono: 'hilo', escribe: 'Preséntate, platica o comparte lo que quieras.' },
-  { id: 'hice', nombre: 'Lo que hice', icono: 'video', escribe: 'Cuenta cómo lo hiciste: el estilo, lo que le pediste a Hermit, lo que aprendiste.' },
-  { id: 'ayuda', nombre: 'Ayuda', icono: 'pregunta', escribe: '¿Qué no te sale? Cuéntalo y, si puedes, pega una captura.' },
-  { id: 'mejoras', nombre: 'Mejoras', icono: 'flechaArriba', escribe: '¿Qué le falta a Hermit o qué debería hacer mejor?' },
-  { id: 'anuncios', nombre: 'Anuncios', icono: 'megafono', escribe: '¿Qué hay de nuevo en Hermit?' },
+  {
+    id: 'hice',
+    nombre: 'Lo que hice',
+    icono: 'video',
+    escribe: 'Cuenta cómo lo hiciste: el estilo, lo que le pediste a Hermit, lo que aprendiste.'
+  },
+  {
+    id: 'ayuda',
+    nombre: 'Ayuda',
+    icono: 'pregunta',
+    escribe: '¿Qué no te sale? Cuéntalo y, si puedes, pega una captura.'
+  },
+  {
+    id: 'mejoras',
+    nombre: 'Mejoras',
+    icono: 'flechaArriba',
+    escribe: '¿Qué le falta a Hermit o qué debería hacer mejor?'
+  },
+  { id: 'anuncios', nombre: 'Anuncios', icono: 'megafono', escribe: '¿Qué hay de nuevo en Hermit?' }
 ]
 export const seccionDe = (id: CategoriaComunidad) => SECCIONES.find((s) => s.id === id) ?? SECCIONES[0]
 
@@ -36,7 +51,11 @@ export function hace(iso: string) {
   if (min < 24 * 60) return `hace ${Math.floor(min / 60)} h`
   if (min < 7 * 24 * 60) return `hace ${Math.floor(min / 60 / 24)} d`
   const d = new Date(ms)
-  return d.toLocaleDateString('es', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+  return d.toLocaleDateString('es', {
+    day: 'numeric',
+    month: 'short',
+    ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
+  })
 }
 export const fechaLarga = (iso: string) => new Date(iso).toLocaleString('es', { dateStyle: 'full', timeStyle: 'short' })
 
