@@ -5,7 +5,16 @@ import { fileURLToPath } from 'node:url'
 import type { CuentaClaude, Model } from '../shared/types.ts'
 import type { AgentOptions, AgentRun } from './agent.ts'
 import { entornoSinLlaves } from './acceso.ts'
-import { conectar, soltar, startAcp, valoresDe, cerrarCompartida, type Conexion, type OpcionAcp, type SaborAcp } from './acp.ts'
+import {
+  conectar,
+  soltar,
+  startAcp,
+  valoresDe,
+  cerrarCompartida,
+  type Conexion,
+  type OpcionAcp,
+  type SaborAcp
+} from './acp.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { guardar } from './disco.ts'
 
@@ -52,7 +61,8 @@ let llaveMala = false
 /** Los `credentials.toml` que el Devin del usuario puede tener, del más probable al repesca. */
 function rutasCredenciales(): string[] {
   const home = homedir()
-  if (process.platform === 'win32') return [join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'devin', 'credentials.toml')]
+  if (process.platform === 'win32')
+    return [join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'devin', 'credentials.toml')]
   if (process.platform === 'darwin') return [join(home, 'Library', 'Application Support', 'devin', 'credentials.toml')]
   return [
     join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'devin', 'credentials.toml'),
@@ -129,7 +139,14 @@ const SABOR: SaborAcp = {
     const forzar = existsSync(FORZAR)
     const tieneCredenciales = credenciales()
     const resultado = forzar || !tieneCredenciales ? 'devin-browser' : undefined
-    console.log('[Devin] autenticar(): forzar=', forzar, 'tieneCredenciales=', tieneCredenciales, 'resultado=', resultado)
+    console.log(
+      '[Devin] autenticar(): forzar=',
+      forzar,
+      'tieneCredenciales=',
+      tieneCredenciales,
+      'resultado=',
+      resultado
+    )
     return resultado
   },
   authMeta: () => {
@@ -179,7 +196,8 @@ export async function modelosDevin(): Promise<Model[]> {
 
 /** La cuenta es el flujo ACP: «conectada» es tenerla marcada o la llave del Devin del usuario. */
 export function cuentaDevin(): CuentaClaude {
-  const conectada = !!rutaAgente('devin') && !existsSync(SALIO) && !existsSync(FORZAR) && (existsSync(CUENTA) || !!apiKey()) && !login
+  const conectada =
+    !!rutaAgente('devin') && !existsSync(SALIO) && !existsSync(FORZAR) && (existsSync(CUENTA) || !!apiKey()) && !login
   return {
     conectada,
     quien: conectada ? 'Cuenta de Devin' : undefined,
@@ -188,7 +206,8 @@ export function cuentaDevin(): CuentaClaude {
   }
 }
 
-export const conectandoDevin = () => (login ? 'Se está conectando la cuenta de Devin. Termina de autorizarla en el navegador.' : null)
+export const conectandoDevin = () =>
+  login ? 'Se está conectando la cuenta de Devin. Termina de autorizarla en el navegador.' : null
 
 /** Mientras se conecta: el enlace si el agente lo da y el proceso que espera. */
 type Login = { url?: string; c?: Conexion }
@@ -234,10 +253,9 @@ export async function conectarDevin(): Promise<CuentaClaude> {
           : mensaje
       }
     }
-  })()
-    .finally(() => {
-      if (login === este) login = undefined
-    })
+  })().finally(() => {
+    if (login === este) login = undefined
+  })
   return cuentaDevin()
 }
 
