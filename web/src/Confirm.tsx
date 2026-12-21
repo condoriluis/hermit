@@ -52,7 +52,13 @@ export function Confirm(props: {
 
   return createPortal(
     <div className="modal-backdrop" onClick={() => !busy && props.onClose()}>
-      <div className={`modal${props.grande ? ' grande' : ''}`} role="dialog" aria-modal aria-label={props.title} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`modal${props.grande ? ' grande' : ''}`}
+        role="dialog"
+        aria-modal
+        aria-label={props.title}
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2>{props.title}</h2>
         <div className="modal-body">{props.children}</div>
         {busy && <div className="modal-progreso" />}
@@ -66,12 +72,21 @@ export function Confirm(props: {
               {props.otra.texto}
             </button>
           )}
-          <button className={props.danger ? 'primary danger' : 'primary'} disabled={busy} onClick={() => void confirm('main', props.onConfirm)} autoFocus={!props.enfocarCancelar}>
+          <button
+            className={props.danger ? 'primary danger' : 'primary'}
+            disabled={busy}
+            onClick={() => void confirm('main', props.onConfirm)}
+            autoFocus={!props.enfocarCancelar}
+          >
             {cual === 'main' && <span className="btn-spinner" aria-hidden="true" />}
             {cual === 'main' && props.ocupado ? props.ocupado : props.action}
           </button>
           {otraAccion && (
-            <button className="primary danger" disabled={busy} onClick={() => void confirm('otra', otraAccion.ejecutar)}>
+            <button
+              className="primary danger"
+              disabled={busy}
+              onClick={() => void confirm('otra', otraAccion.ejecutar)}
+            >
               {cual === 'otra' && <span className="btn-spinner" aria-hidden="true" />}
               {otraAccion.etiqueta}
             </button>
@@ -79,6 +94,6 @@ export function Confirm(props: {
         </div>
       </div>
     </div>,
-    document.body,
+    document.body
   )
 }
