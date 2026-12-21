@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -103,9 +104,7 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
     if (!hecha) {
       hecha = cola
         .then(() => hacer(ultimo.ruta, nombre))
-        .catch(
-          (e) => (console.error(`La previa de «${card.title}» falló: ${e instanceof Error ? e.message : e}`), undefined)
-        )
+        .catch((e) => (console.error(`La previa de «${card.title}» falló: ${mensaje(e)}`), undefined))
       cola = hecha
       enCurso.set(nombre, hecha)
       hecha.then(() => enCurso.delete(nombre))

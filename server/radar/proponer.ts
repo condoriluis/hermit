@@ -1,4 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import { mensaje } from '../../shared/errores.ts'
 import type { FuenteProbada, FuenteRadar } from '../../shared/types.ts'
 import { googleNoticias, probarVarias } from './probar.ts'
 import { programaClaude } from '../agentes.ts'
@@ -21,7 +22,7 @@ export async function proponerFuentes(tema: string): Promise<{ propuestas: Fuent
   try {
     fuentes = await preguntar(tema)
   } catch (e) {
-    error = `Claude no respondió (${e instanceof Error ? e.message : e}); van solo las búsquedas de Google Noticias.`
+    error = `Claude no respondió (${mensaje(e)}); van solo las búsquedas de Google Noticias.`
   }
   const probadas = await probarVarias([googleNoticias(tema), googleNoticias(tema, true), ...fuentes])
   // Sin repetir, y primero lo que respondió.

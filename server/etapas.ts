@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import {
   closeSync,
   createReadStream,
@@ -476,7 +477,7 @@ export async function piezasApi(
       })
     } catch (err) {
       return json(res, 500, {
-        error: `No pude pasar la imagen a video: ${err instanceof Error ? err.message : String(err)}`
+        error: `No pude pasar la imagen a video: ${mensaje(err)}`
       })
     }
   }
@@ -1510,7 +1511,7 @@ export async function etapasApi(
     const mini = basename(file).startsWith('_')
       ? file
       : await miniatura(file).catch((e) => {
-          if (existsSync(file)) console.error(`La miniatura de ${file} falló: ${e instanceof Error ? e.message : e}`)
+          if (existsSync(file)) console.error(`La miniatura de ${file} falló: ${mensaje(e)}`)
           return file
         })
     return servir(req, res, mini)

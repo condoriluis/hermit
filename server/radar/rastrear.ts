@@ -6,6 +6,7 @@
  * En otro proceso porque leer cientos de páginas no debe frenar al servidor, y uno que se trabe se corta solo.
  */
 import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mensaje } from '../../shared/errores.ts'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { abrirBase, type Doc } from './base.ts'
@@ -399,7 +400,7 @@ await enParalelo(toca, 6, async (f) => {
     if (n) resumen.push(`${nombreDe(f)}: ${n}`)
     return n
   } catch (e) {
-    const error = e instanceof Error ? e.message : String(e)
+    const error = mensaje(e)
     marcar.run(nombreDe(f), Date.now(), error.slice(0, 300), 0)
     resumen.push(`${nombreDe(f)}: ERROR ${error.slice(0, 120)}`)
     return 0

@@ -1,4 +1,5 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 
 /**
  * Un agente que habla JSON-RPC 2.0, un mensaje por línea, por su entrada y su salida: los de ACP (Grok, Antigravity) y
@@ -99,7 +100,7 @@ export class RpcLineas {
       this.escribir({
         jsonrpc: '2.0',
         id,
-        error: { code: -32601, message: e instanceof Error ? e.message : String(e) }
+        error: { code: -32601, message: mensaje(e) }
       })
     }
   }

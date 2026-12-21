@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, join, relative, resolve, sep } from 'node:path'
@@ -486,7 +487,7 @@ export function subtitulos(d: Dependencias) {
       guardar(l.json, JSON.stringify(g, null, 2))
       await grabar(l, g)
     } catch (e) {
-      errores.set(l.video, e instanceof Error ? e.message : String(e))
+      errores.set(l.video, mensaje(e))
     } finally {
       actual = null
     }

@@ -1,4 +1,5 @@
 import { execFile, type ExecFileException } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
@@ -483,7 +484,7 @@ export function asegurarAgente(proveedor: Proveedor): Promise<string> {
     },
     (e) => {
       instalando.delete(p)
-      errores.set(p, `No se pudo descargar ${a.nombre}: ${e instanceof Error ? e.message : e}`)
+      errores.set(p, `No se pudo descargar ${a.nombre}: ${mensaje(e)}`)
     }
   )
   return descarga
@@ -589,7 +590,7 @@ export async function actualizarAgentes(): Promise<AgentesAlDia> {
       try {
         await bajarVersion(id as Programa, de[id as Programa]!)
       } catch (e) {
-        fallos.push(`${nombre}: ${e instanceof Error ? e.message : e}`)
+        fallos.push(`${nombre}: ${mensaje(e)}`)
       }
     }
     actualizando = null
@@ -675,7 +676,7 @@ export function conAgente(p: Proveedor, opts: AgentOptions, arrancar: (opts: Age
     },
     (e) => {
       if (cerrado) return
-      const error = e instanceof Error ? e.message : String(e)
+      const error = mensaje(e)
       if (turno)
         opts.onEvent({
           t: 'turn_end',

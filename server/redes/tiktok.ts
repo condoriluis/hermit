@@ -1,4 +1,5 @@
 import type { BrowserContext, Locator, Page } from 'playwright-core'
+import { mensaje } from '../../shared/errores.ts'
 import { cerrar, elegirArchivo, liberarContexto, ocuparContexto, pestana, SinSesion } from './navegador.ts'
 import { dos } from '../../shared/formato.ts'
 import type { ModuloRed } from './index.ts'
@@ -254,7 +255,7 @@ export const tiktok: ModuloRed = {
       // Sin sesión, TikTok Studio a veces tarda en mandar al login: la subida falla esperando dónde elegir el archivo.
       if (paso === 'Al subir el video' && page.url().includes('/login')) throw new SinSesion(SESION)
       const captura = await page.screenshot().catch(() => undefined)
-      throw Object.assign(new Error(`${paso}: ${e instanceof Error ? e.message : e}`), { captura })
+      throw Object.assign(new Error(`${paso}: ${mensaje(e)}`), { captura })
     } finally {
       // TikTok Studio guarda en IndexedDB una copia de cada video que se sube: sin borrarla, el perfil crece sin fin.
       const cdp = await ctx.newCDPSession(page).catch(() => null)

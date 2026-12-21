@@ -1,4 +1,5 @@
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
+import { mensaje } from '../../shared/errores.ts'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
@@ -168,7 +169,7 @@ async function responder(fn: () => Promise<string>) {
   try {
     return { content: [{ type: 'text' as const, text: await fn() }] }
   } catch (e) {
-    return { content: [{ type: 'text' as const, text: e instanceof Error ? e.message : String(e) }], isError: true }
+    return { content: [{ type: 'text' as const, text: mensaje(e) }], isError: true }
   }
 }
 

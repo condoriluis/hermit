@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -246,11 +247,11 @@ export async function conectarDevin(): Promise<CuentaClaude> {
       }
     } catch (e) {
       if (login === este) {
-        const mensaje = e instanceof Error ? e.message : String(e)
+        const texto = mensaje(e)
         // Mensaje más claro si el usuario cerró la pestaña antes de tiempo
-        fallo = /timeout|cancel/i.test(mensaje)
+        fallo = /timeout|cancel/i.test(texto)
           ? 'No se terminó de autorizar la cuenta. Probablemente cerraste la pestaña del navegador antes de tiempo. Vuelve a conectar y espera a que aparezca «Cuenta conectada» antes de cerrar la pestaña.'
-          : mensaje
+          : texto
       }
     }
   })().finally(() => {

@@ -1,4 +1,5 @@
 import { entornoAgente, llavesPrestables, llavesPrestadas, prestarLlaves } from './acceso.ts'
+import { mensaje } from '../shared/errores.ts'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
@@ -202,7 +203,7 @@ export function startPi(opts: AgentOptions): AgentRun {
   let costo = 0
   let ventana = 0
   let turno = 0
-  let mensaje = 0
+  let numMensaje = 0
   let usado = 0
 
   const terminar = (ok: boolean, error?: string) => {
@@ -224,14 +225,14 @@ export function startPi(opts: AgentOptions): AgentRun {
         }
         return
       case 'message_start':
-        if (e.message?.role === 'assistant') mensaje++
+        if (e.message?.role === 'assistant') numMensaje++
         return
       case 'message_update': {
         const a = e.assistantMessageEvent
         if (a?.delta && (a.type === 'text_delta' || a.type === 'thinking_delta'))
           emit({
             t: a.type === 'text_delta' ? 'text' : 'thinking',
-            id: `${turno}:${mensaje}:${a.contentIndex ?? 0}${a.type === 'thinking_delta' ? ':pensamiento' : ''}`,
+            id: `${turno}:${numMensaje}:${a.contentIndex ?? 0}${a.type === 'thinking_delta' ? ':pensamiento' : ''}`,
             delta: a.delta
           })
         const total = e.usage?.totalTokens
@@ -344,7 +345,7 @@ export function startPi(opts: AgentOptions): AgentRun {
       if (cerrado) return
       busy = true
       turno++
-      mensaje = 0
+      numMensaje = 0
       // `steer`: si ya trabaja, lo mete antes de su siguiente llamada al modelo; si no, empieza.
       const r = await rpc.orden(
         'prompt',
@@ -363,7 +364,7 @@ export function startPi(opts: AgentOptions): AgentRun {
       if (r?.disposition === 'handled') terminar(true)
     } catch (e) {
       busy = true
-      terminar(false, e instanceof Error ? e.message : String(e))
+      terminar(false, mensaje(e))
     }
   }
 
@@ -374,7 +375,7 @@ export function startPi(opts: AgentOptions): AgentRun {
         void mandar(conSkill(text, skill), images)
       } catch (e) {
         busy = true
-        terminar(false, e instanceof Error ? e.message : String(e))
+        terminar(false, mensaje(e))
       }
     },
     steer(text, images = []) {
@@ -387,7 +388,7 @@ export function startPi(opts: AgentOptions): AgentRun {
         .then(() => rpc.orden('compact', {}, 0))
         .catch((e) => {
           compactando = false
-          terminar(false, e instanceof Error ? e.message : String(e))
+          terminar(false, mensaje(e))
         })
     },
     async interrupt() {

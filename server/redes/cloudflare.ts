@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { mensaje } from '../../shared/errores.ts'
 import { join } from 'node:path'
 import { escribir, leer, variablesListas } from '../opciones.ts'
 import { NUBE, SECRETO } from './instagram.ts'
@@ -52,7 +53,7 @@ async function cf<T>(token: string, metodo: string, ruta: string, cuerpo?: unkno
     },
     body: cuerpo instanceof FormData ? cuerpo : cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined
   }).catch((e) => {
-    throw new Error(`No llegué a Cloudflare: ${e instanceof Error ? e.message : e}`)
+    throw new Error(`No llegué a Cloudflare: ${mensaje(e)}`)
   })
   const j = (await res.json().catch(() => ({}))) as {
     success?: boolean
@@ -160,7 +161,5 @@ export async function nubeAlDia() {
   const token = leer(TOKEN)
   if (!token || !leer(NUBE)) return
   if (leer(VERSION) === version(await codigo())) return
-  await montarNube(token).catch((e) =>
-    console.error('redes: no pude poner al día tu nube de Cloudflare:', e instanceof Error ? e.message : e)
-  )
+  await montarNube(token).catch((e) => console.error('redes: no pude poner al día tu nube de Cloudflare:', mensaje(e)))
 }

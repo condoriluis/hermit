@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { mensaje } from '../shared/errores.ts'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, relative, resolve, isAbsolute } from 'node:path'
@@ -378,7 +379,7 @@ export function youtube(
   }
   function fallo(subida: SubidaYoutube, e: unknown) {
     subida.estado = subida.id && !subida.datos.cuando ? 'terminado' : 'error'
-    subida.error = e instanceof Error ? e.message : 'No se pudo completar la publicación.'
+    subida.error = mensaje(e, 'No se pudo completar la publicación.')
     if (/https?:\/\//i.test(subida.error))
       subida.error = 'Se cortó la conexión con YouTube. Pulsa «Reintentar» para comprobar y retomar la publicación.'
     guardarDatos()
@@ -815,7 +816,7 @@ export function youtube(
           return true
         } catch (e) {
           acceso = null
-          error = e instanceof Error ? e.message : 'No se pudo conectar YouTube.'
+          error = mensaje(e, 'No se pudo conectar YouTube.')
           return json(res, 400, { error })
         } finally {
           autorizando = false
@@ -885,7 +886,7 @@ export function youtube(
       }
       return json(res, 404, { error: 'No existe esta función de YouTube.' })
     } catch (e) {
-      return json(res, 400, { error: e instanceof Error ? e.message : 'No se pudo completar la petición de YouTube.' })
+      return json(res, 400, { error: mensaje(e, 'No se pudo completar la petición de YouTube.') })
     }
   }
   setTimeout(() => {

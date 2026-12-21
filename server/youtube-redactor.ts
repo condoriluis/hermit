@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { extname } from 'node:path'
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { proveedorDe } from '../shared/providers.ts'
@@ -78,7 +79,7 @@ export async function redactarYoutube(
     throw new Error('El agente terminó sin devolver la recomendación.')
   } catch (e) {
     if (e instanceof ErrorRedactorYoutube) throw e
-    throw errorRedactorYoutube('Claude', '', e instanceof Error ? e.message : '')
+    throw errorRedactorYoutube('Claude', '', mensaje(e, ''))
   } finally {
     clearTimeout(reloj)
     q.close()

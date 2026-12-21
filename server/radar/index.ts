@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { mensaje } from '../../shared/errores.ts'
 import { writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
@@ -116,7 +117,7 @@ export function radar(app: string) {
       try {
         return (enviar(res, await probar(await interpretar(texto))), true)
       } catch (e) {
-        return (enviar(res, { error: e instanceof Error ? e.message : String(e) }, 400), true)
+        return (enviar(res, { error: mensaje(e) }, 400), true)
       }
     }
     if (url.pathname === '/api/radar/proponer' && req.method === 'POST') {

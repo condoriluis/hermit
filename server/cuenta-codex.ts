@@ -1,4 +1,5 @@
 import type { CuentaClaude, LimitesClaude } from '../shared/types.ts'
+import { mensaje } from '../shared/errores.ts'
 import { conLlave, llaveDe, llaveEnUso } from './acceso.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { CodexRpc } from './codex-rpc.ts'
@@ -72,7 +73,7 @@ export function cuentaCodex(): Promise<CuentaClaude> {
         llave: llaveDe('codex')
       }
     } catch (error) {
-      return { conectada: false, error: error instanceof Error ? error.message : String(error) }
+      return { conectada: false, error: mensaje(error) }
     } finally {
       lectura = undefined
       descansar()

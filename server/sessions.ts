@@ -11,6 +11,7 @@ import {
   statSync,
   writeSync
 } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { join } from 'node:path'
 import { hardware, ramLibreBytes } from './gobernador.ts'
 import { critico, fijarHilos, vigilar } from './recursos.ts'
@@ -174,7 +175,7 @@ export class Sessions {
         meta = alDia(JSON.parse(readFileSync(join(dir, file), 'utf8')))
       } catch (error) {
         // Un hilo que no se puede leer no impide abrir los demás. Su archivo se queda donde está, para recuperarlo.
-        console.error(`No se pudo leer el hilo ${file}, y se salta: ${error instanceof Error ? error.message : error}`)
+        console.error(`No se pudo leer el hilo ${file}, y se salta: ${mensaje(error)}`)
         continue
       }
       this.metas.set(meta.id, meta)
@@ -589,7 +590,7 @@ export class Sessions {
         t: 'turn_end',
         at: Date.now(),
         ok: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: mensaje(error)
       })
     }
   }
@@ -755,9 +756,7 @@ export class Sessions {
         try {
           falta = this.faltaDe(meta)
         } catch (error) {
-          return console.error(
-            `No se pudo leer qué le falta a ${id}: ${error instanceof Error ? error.message : error}`
-          )
+          return console.error(`No se pudo leer qué le falta a ${id}: ${mensaje(error)}`)
         }
         if (!falta.length) return
         const veces = this.despertados.get(id) ?? 0
@@ -917,7 +916,7 @@ export class Sessions {
         } catch (error) {
           this.emit(id, {
             t: 'info',
-            text: `No se pudo compactar: ${error instanceof Error ? error.message : String(error)}`
+            text: `No se pudo compactar: ${mensaje(error)}`
           })
         }
       })
@@ -1051,6 +1050,6 @@ function escribir(guardar: () => void) {
   try {
     guardar()
   } catch (error) {
-    console.error(`No se pudo guardar el hilo: ${error instanceof Error ? error.message : error}`)
+    console.error(`No se pudo guardar el hilo: ${mensaje(error)}`)
   }
 }

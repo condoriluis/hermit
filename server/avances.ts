@@ -1,4 +1,5 @@
 import { esDeEstudio } from '../shared/etapas.ts'
+import { mensaje } from '../shared/errores.ts'
 import type { AgentEvent, AvanceCorto, Card, ServerPush } from '../shared/types.ts'
 import { avanceCorto } from './etapas.ts'
 import type { Sessions } from './sessions.ts'
@@ -34,7 +35,7 @@ export function avances(sessions: Sessions, cards: () => Card[], avisar: (msg: S
       vistos.set(id, avance)
       avisar({ type: 'avance', sessionId: id, avance })
     } catch (error) {
-      console.error(`No se pudo leer el avance de ${id}: ${error instanceof Error ? error.message : error}`)
+      console.error(`No se pudo leer el avance de ${id}: ${mensaje(error)}`)
     }
   }
 

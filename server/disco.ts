@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { createHash } from 'node:crypto'
 import {
   closeSync,
@@ -86,7 +87,7 @@ async function aLaPapeleraFuera(rutas: string[]) {
           : await execFileP('gio', ['trash', '--', ...parte])
       if (stderr.trim()) console.error('papelera:', stderr.trim())
     } catch (error) {
-      console.error('papelera:', error instanceof Error ? error.message : error)
+      console.error('papelera:', mensaje(error))
     }
   }
 }

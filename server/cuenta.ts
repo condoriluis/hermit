@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -58,7 +59,7 @@ function estado(
       // No arrancó (EFTYPE sale de golpe): si se bajó a medias, se borra y «Conectar con Claude» lo baja otra vez.
       fallo = descartarRoto('claude', e)
         ? 'El programa de Claude Code se había bajado a medias. «Conectar con Claude» lo baja otra vez.'
-        : `No se pudo abrir Claude Code (${e instanceof Error ? e.message : e}).`
+        : `No se pudo abrir Claude Code (${mensaje(e)}).`
       ok({})
     }
   })

@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch } from 'node:fs'
+import { primeraLinea } from '../../shared/errores.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import { dos } from '../../shared/formato.ts'
@@ -81,8 +82,6 @@ const RESERVADOS = ['canales', 'entrevista']
 const NUEVO = 'Canal nuevo'
 
 type Eleccion = { model: string; effort?: string }
-
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0]
 
 /** Una herramienta del agente, dicha como la vería el usuario: «Escribe demanda.md», «Lee investigacion.json». */
 function queHace(nombre: string, input: unknown): string {
@@ -493,7 +492,7 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
             at: Date.now(),
             tipo: 'error',
             texto: 'No pude escribir resumen.json: se escribe al proponer ideas.',
-            detalle: mensaje(e)
+            detalle: primeraLinea(e)
           })
         }
         try {
@@ -503,7 +502,7 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
             at: Date.now(),
             tipo: 'error',
             texto: 'No pude empezar a proponer ideas.',
-            detalle: mensaje(e)
+            detalle: primeraLinea(e)
           })
         }
       })
@@ -511,8 +510,8 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
         e instanceof Detenido || parar.signal.aborted
           ? (Object.assign(t, { estado: 'detenido', fase: 'Detenida' }),
             t.pasos.push({ at: Date.now(), tipo: 'info', texto: 'La detuviste. Lo leído hasta aquí quedó guardado.' }))
-          : (Object.assign(t, { estado: 'error', fase: 'Falló', error: mensaje(e) }),
-            t.pasos.push({ at: Date.now(), tipo: 'error', texto: mensaje(e) }))
+          : (Object.assign(t, { estado: 'error', fase: 'Falló', error: primeraLinea(e) }),
+            t.pasos.push({ at: Date.now(), tipo: 'error', texto: primeraLinea(e) }))
       )
       .finally(() => {
         if (luego && t.estado !== 'listo')
@@ -800,7 +799,7 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       }
       return false
     } catch (e) {
-      return json(res, 400, { error: mensaje(e) })
+      return json(res, 400, { error: primeraLinea(e) })
     }
   }
 

@@ -1,4 +1,5 @@
 import { entornoSinLlaves } from './acceso.ts'
+import { mensaje } from '../shared/errores.ts'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { copyFileSync, readFileSync } from 'node:fs'
 import { dirname, extname, join } from 'node:path'
@@ -284,7 +285,7 @@ export function startCursor(opts: AgentOptions): AgentRun {
       if (!cerrado) enviar(texto, images)
     } catch (e) {
       busy = true
-      terminar(false, errorDe(e instanceof Error ? e.message : String(e)))
+      terminar(false, errorDe(mensaje(e)))
     }
   }
 
@@ -295,7 +296,7 @@ export function startCursor(opts: AgentOptions): AgentRun {
         void mandar(conSkill(text, skill), images)
       } catch (e) {
         busy = true
-        terminar(false, e instanceof Error ? e.message : String(e))
+        terminar(false, mensaje(e))
       }
     },
     // Lo mete en el turno si el SDK puede; si no, va al acabar (`revert_to_followup`).
@@ -395,7 +396,7 @@ export async function conectarCursor(): Promise<CuentaClaude> {
     proc.on('exit', () => (login = undefined))
     for (let i = 0; i < 60 && login && !login.url; i++) await new Promise((r) => setTimeout(r, 500))
   } catch (e) {
-    fallo = e instanceof Error ? e.message : String(e)
+    fallo = mensaje(e)
     login = undefined
   }
   return cuentaCursor()

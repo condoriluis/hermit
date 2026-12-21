@@ -4,6 +4,7 @@
  * `articulo-blog`, que lo buscan en `<app>/data/` — en desarrollo, la raíz del repo; en la app instalada, la suya.
  */
 import { mkdirSync, readFileSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { ArticulosConfig } from '../shared/types.ts'
@@ -177,10 +178,7 @@ export function articulos(app: string) {
           json(res, 200, { ok: false, estado: r.status, detalle: `La API respondió HTTP ${r.status}.`, muestra }), true
         )
       } catch (e) {
-        return (
-          json(res, 200, { ok: false, detalle: `No se pudo conectar: ${e instanceof Error ? e.message : String(e)}` }),
-          true
-        )
+        return (json(res, 200, { ok: false, detalle: `No se pudo conectar: ${mensaje(e)}` }), true)
       }
     }
     return false

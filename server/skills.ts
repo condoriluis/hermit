@@ -11,6 +11,7 @@ import {
   symlinkSync,
   unlinkSync
 } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -46,9 +47,7 @@ export function configClaudeDev(app: string): string {
     if (!existsSync(enlace) && lstatSync(enlace, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(enlace)
     if (!existsSync(enlace)) symlinkSync(join(app, 'skills'), enlace, 'junction')
   } catch (error) {
-    console.error(
-      `No se pudieron enlazar las skills del repo en ${enlace}: ${error instanceof Error ? error.message : error}`
-    )
+    console.error(`No se pudieron enlazar las skills del repo en ${enlace}: ${mensaje(error)}`)
   }
   return dir
 }
@@ -71,9 +70,7 @@ export function enlazarSkills(app: string) {
       }
       symlinkSync(join(app, 'skills', nombre), destino, 'junction')
     } catch (error) {
-      console.error(
-        `No se pudo enlazar la skill ${nombre} en ${CASA}: ${error instanceof Error ? error.message : error}`
-      )
+      console.error(`No se pudo enlazar la skill ${nombre} en ${CASA}: ${mensaje(error)}`)
     }
   }
 }
@@ -109,9 +106,7 @@ export function enlazarSkillsCodex(app: string, bases = basesCodex()) {
         }
         symlinkSync(origen, destino, 'junction')
       } catch (error) {
-        console.error(
-          `No se pudo enlazar la skill ${nombre} en ${carpeta}: ${error instanceof Error ? error.message : error}`
-        )
+        console.error(`No se pudo enlazar la skill ${nombre} en ${carpeta}: ${mensaje(error)}`)
       }
     }
   }
@@ -139,7 +134,7 @@ export function guardarSkillTuya(
   } catch (error) {
     rmdirSync(copia)
     throw new Error(
-      `No se pudo quitar su skill: algo tiene abierto un archivo de ${dir}. Ciérralo y vuelve a intentarlo. (${error instanceof Error ? error.message : error})`
+      `No se pudo quitar su skill: algo tiene abierto un archivo de ${dir}. Ciérralo y vuelve a intentarlo. (${mensaje(error)})`
     )
   }
   for (const carpeta of enlaces) {

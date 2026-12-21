@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { primeraLinea } from '../../shared/errores.ts'
 import { join } from 'node:path'
 import type { EstadoProveedorVoz, PlanVoz, ProveedorVoz, VozApi } from '../../shared/types.ts'
 import { MOTORES, motorDe, pcmDeWav, trozosParaVoz, wavDePcm } from '../../shared/voz.ts'
@@ -342,7 +343,7 @@ export function vozPorApi(carpeta: string) {
       delete errores[m]
       guardarVoces()
     } catch (e) {
-      errores[m] = mensaje(e)
+      errores[m] = primeraLinea(e)
       throw e
     }
   }
@@ -435,7 +436,7 @@ export function vozPorApi(carpeta: string) {
           archivoAudio
         )
       } catch (e) {
-        if (m !== 'fish' || !/model creation limit|top up/i.test(mensaje(e))) throw e
+        if (m !== 'fish' || !/model creation limit|top up/i.test(primeraLinea(e))) throw e
         id = `${TUYA}${Date.now().toString(36)}`
         mkdirSync(tuyas, { recursive: true })
         guardar(join(tuyas, `${m}-${id}`), audio)
@@ -534,5 +535,3 @@ async function motivo(m: ProveedorVoz, r: Response): Promise<string> {
   if (r.status === 429) return `${nombre} está saturado o llegaste a su límite${extra} Prueba en un rato.`
   return `${nombre} respondió ${r.status}${extra}`
 }
-
-const mensaje = (e: unknown) => String(e instanceof Error ? e.message : e).split('\n')[0]

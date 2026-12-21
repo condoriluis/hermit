@@ -1,4 +1,5 @@
 import { entornoSinLlaves } from './acceso.ts'
+import { mensaje } from '../shared/errores.ts'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -258,7 +259,7 @@ export async function conectarAntigravity(): Promise<CuentaClaude> {
       // Si lo cancelaste, no hay nada que avisar. Si no, el porqué va en el mensaje y, entero, en `REGISTRO`: «No se
       // terminó» a secas no decía nada de lo que pasa en las computadoras donde no entra.
       if (login !== este) return
-      const porque = e instanceof Error ? e.message : String(e)
+      const porque = mensaje(e)
       fallo =
         !arranco && porque.includes('(initialize)')
           ? 'Antigravity no terminó de arrancar en 10 minutos. Cada vez que se abre desempaca 335 MB en la carpeta temporal, y en esta computadora no le alcanzó el tiempo: suele ser el antivirus revisando cada archivo, o el disco casi lleno. Vuelve a intentarlo con menos programas abiertos.'

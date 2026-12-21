@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { join } from 'node:path'
 import { guardar } from './disco.ts'
 
@@ -93,7 +94,7 @@ function bajar(): Promise<void> {
       guardar(archivo(), JSON.stringify(tabla))
     } catch (error) {
       // Sin internet se queda la tabla de antes; los turnos sin precio salen con «≥» en la cabecera.
-      console.warn('No se pudieron bajar los precios de Codex:', error instanceof Error ? error.message : error)
+      console.warn('No se pudieron bajar los precios de Codex:', mensaje(error))
     } finally {
       bajando = null
     }

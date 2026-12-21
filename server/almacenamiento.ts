@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import {
   accessSync,
   constants,
@@ -385,7 +386,7 @@ export async function cambiarAlmacenamiento(entrada: string | null): Promise<Est
       }
       cambio.finalizar()
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e)
+      error = mensaje(e)
     } finally {
       moviendo = null
     }

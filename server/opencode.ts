@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -521,12 +522,12 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
 
   const enOrden = (fn: () => Promise<void>, cerrarTurno = true) => {
     serie = serie.then(fn).catch((error) => {
-      const mensaje = error instanceof Error ? error.message : String(error)
-      if (cerrarTurno || !busy) terminar(false, mensaje)
+      const texto = mensaje(error)
+      if (cerrarTurno || !busy) terminar(false, texto)
       else
         emit({
           t: 'info',
-          text: `OpenCode no pudo recibir el mensaje: ${mensaje}. El turno sigue trabajando; vuelve a intentarlo.`
+          text: `OpenCode no pudo recibir el mensaje: ${texto}. El turno sigue trabajando; vuelve a intentarlo.`
         })
     })
   }

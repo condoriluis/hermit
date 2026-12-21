@@ -1,4 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import { primeraLinea } from '../../shared/errores.ts'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
@@ -223,7 +224,6 @@ function ritmoGuardado(r: Partial<Ritmo> | undefined) {
 }
 const enFecha = (s: string) => new Date(s.replace(' ', 'T')).getTime()
 const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0]
 /** Un hashtag como lo quieren las redes: letras, números y guion bajo, sin `#`. */
 const limpiarTag = (t: string) => t.replace(/[^\p{L}\p{N}_]/gu, '')
 
@@ -472,7 +472,7 @@ export function redes(
     }
     delete datos.cuentas.tiktok
   } catch (e) {
-    roto = `data/redes/redes.json está dañado (${mensaje(e)}). Arréglalo o bórralo y reinicia; mientras, no se programa nada, para no repetir lo que ya estaba.`
+    roto = `data/redes/redes.json está dañado (${primeraLinea(e)}). Arréglalo o bórralo y reinicia; mientras, no se programa nada, para no repetir lo que ya estaba.`
     console.error(roto)
   }
   // Una subida que se cortó al reiniciar pudo quedar programada o no: no se repite sola, para no duplicarla.
@@ -603,7 +603,7 @@ export function redes(
       .then(() => page.goto(login, { waitUntil: 'commit' }))
       .catch(() => {})
     await conGoogle(app, login, cuenta).catch((e) =>
-      console.error('redes: no pude abrir Edge para entrar con Google:', mensaje(e))
+      console.error('redes: no pude abrir Edge para entrar con Google:', primeraLinea(e))
     )
     yendoAGoogle = false
   }
@@ -938,7 +938,7 @@ export function redes(
    */
   async function marcas(videos: VideoHecho[]): Promise<MarcasDeRedes> {
     // Sin esperar a la nube: si algo cambió, el aviso por el WebSocket hace que la vista lo vuelva a pedir.
-    sincronizar().catch((err) => console.error('redes:', mensaje(err)))
+    sincronizar().catch((err) => console.error('redes:', primeraLinea(err)))
     const { lista: suyos, cuadradas } = await paraRedes(videos)
     const publicaciones: Record<string, Publicacion[]> = {}
     const otra: string[] = []
@@ -1018,7 +1018,7 @@ export function redes(
       return { ruta, texto: json.texto.trim(), tags: unirTags(a.tags, json.tags ?? []) }
     } catch (e) {
       // Sin quien lo escriba, el video no se queda fuera: va vacío, para escribirlo a mano.
-      return { ruta, texto: '', tags: unirTags(a.tags, []), aviso: mensaje(e) }
+      return { ruta, texto: '', tags: unirTags(a.tags, []), aviso: primeraLinea(e) }
     } finally {
       escribiendoTextos--
     }
@@ -1068,7 +1068,7 @@ export function redes(
       writeFileSync(join(fallos, nombre), png)
       p.captura = nombre
     } catch (err) {
-      console.error('redes: no pude guardar la captura del fallo:', mensaje(err))
+      console.error('redes: no pude guardar la captura del fallo:', primeraLinea(err))
     }
   }
   function soltarCaptura(p: Publicacion) {
@@ -1148,7 +1148,7 @@ export function redes(
             sinSesion.add(k)
           } else {
             p.estado = 'error'
-            p.error = mensaje(e)
+            p.error = primeraLinea(e)
             capturar(p, e)
           }
         }
@@ -1158,7 +1158,7 @@ export function redes(
       }
       // Acabó: el navegador de la cuenta se cierra solo si nadie lo usa. Lo que entró en la cola mientras se cerraba, sigue.
       if (red.login && subidos)
-        await soltar(d.cuenta?.id).catch((e) => console.error('redes: no pude cerrar el navegador:', mensaje(e)))
+        await soltar(d.cuenta?.id).catch((e) => console.error('redes: no pude cerrar el navegador:', primeraLinea(e)))
       otraVuelta = !!siguiente(d)
     } finally {
       trabajando.delete(k)
@@ -1208,7 +1208,7 @@ export function redes(
   setInterval(() => {
     if (roto) return
     seguir()
-    sincronizar().catch((e) => console.error('redes:', mensaje(e)))
+    sincronizar().catch((e) => console.error('redes:', primeraLinea(e)))
   }, 3 * 60000)
 
   /**
@@ -1221,7 +1221,7 @@ export function redes(
   function limpiar(card: Card) {
     limpieza = limpieza
       .then(() => liberar(card))
-      .catch((e) => console.error('redes: no pude liberar espacio:', mensaje(e)))
+      .catch((e) => console.error('redes: no pude liberar espacio:', primeraLinea(e)))
   }
   const mismaRuta = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase()
   const trabajaEn = (card: Card) =>
@@ -1331,7 +1331,7 @@ export function redes(
           (sinSesion.has(clave(d)) || s.cuenta !== (d.cuenta ? d.cuenta.nombre : datos.cuentas[d.red.id]))
         )
           await pasarDeEdge(app, d.red.login, cuenta).catch((e) =>
-            console.error('redes: no pude pasar la sesión de Edge a la app:', mensaje(e))
+            console.error('redes: no pude pasar la sesión de Edge a la app:', primeraLinea(e))
           )
       }
       const sesiones = new Map<string, Sesion>()
@@ -1484,7 +1484,7 @@ export function redes(
       try {
         return json(res, 200, { url: await montarNube(token) })
       } catch (err) {
-        return json(res, 400, { error: mensaje(err) })
+        return json(res, 400, { error: primeraLinea(err) })
       }
     }
 
@@ -1512,7 +1512,7 @@ export function redes(
         seguir()
         return json(res, 200, { ok: true, externo: true, cuenta: r.cuenta, paginas: r.paginas.length })
       } catch (err) {
-        return json(res, 400, { error: mensaje(err) })
+        return json(res, 400, { error: primeraLinea(err) })
       }
     }
     // Desconectar la cuenta de Facebook entera: la nube olvida el usuario y todas sus páginas.
@@ -1520,7 +1520,7 @@ export function redes(
       try {
         await desconectarFacebook()
       } catch (err) {
-        return json(res, 502, { error: `No pude desconectarla de la nube: ${mensaje(err)}` })
+        return json(res, 502, { error: `No pude desconectarla de la nube: ${primeraLinea(err)}` })
       }
       datos.cuentas.facebook = null
       datos.facebook.paginas = []
@@ -1537,7 +1537,7 @@ export function redes(
         postsFb = aPostsFb(lista)
         return json(res, 200, lista)
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
     }
     if (path === '/api/redes/facebook/posts' && post) {
@@ -1581,7 +1581,7 @@ export function redes(
           estado: 'espera'
         })
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
       return json(res, 200, { ok: true, ref })
     }
@@ -1592,7 +1592,7 @@ export function redes(
         postsFb = postsFb.filter((p) => p.ref !== postFb[1])
         return json(res, 200, { ok: true })
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
     }
     // Los borradores de la card «Publicación para Facebook»: posts escritos por el agente que esperan en «Mis
@@ -1762,7 +1762,7 @@ export function redes(
           }
         }
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
       return json(res, 200, { ok: true, posts: hechos })
     }
@@ -1789,7 +1789,7 @@ export function redes(
           return servir(req, res, await miniatura(local).catch(() => local))
         return servir(req, res, local)
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
     }
     if (path === '/api/redes/facebook/fotos' && post) {
@@ -1807,14 +1807,14 @@ export function redes(
           body: new Blob([new Uint8Array(crudo)], { type: contentType })
         })
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
       // La copia local es solo para que la tarjeta abra rápido: si el disco no deja, la publicación sigue igual y la
       // foto se baja de la nube la primera vez que se mire.
       try {
         guardarFoto(ref, contentType, crudo)
       } catch (err) {
-        console.error('redes: no pude guardar la foto de Facebook en disco:', mensaje(err))
+        console.error('redes: no pude guardar la foto de Facebook en disco:', primeraLinea(err))
       }
       return json(res, 200, { ref })
     }
@@ -1829,7 +1829,7 @@ export function redes(
         res.end()
         return true
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
     }
 
@@ -1839,7 +1839,7 @@ export function redes(
       try {
         return json(res, 200, await nube('/fb/comentarios'))
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
     }
     // Pedir el sondeo ya, sin esperar al cron: tras publicar o al abrir la bandeja. Devuelve los errores por página.
@@ -1854,7 +1854,7 @@ export function redes(
         })
         return json(res, 200, { ok: true, errores: r.errores ?? [] })
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
     }
     // Lo que la IA ya analizó de cada comentario (por id de Meta): categoría, acción propuesta y respuesta borrador.
@@ -1915,7 +1915,7 @@ export function redes(
         }
         return json(res, 200, ia)
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
     }
     const comentarioFb = /^\/api\/redes\/facebook\/comentarios\/(responder|ocultar|borrar)$/.exec(path)
@@ -1934,7 +1934,7 @@ export function redes(
         }
         return json(res, 200, { ok: true })
       } catch (err) {
-        return json(res, 502, { error: mensaje(err) })
+        return json(res, 502, { error: primeraLinea(err) })
       }
     }
 
@@ -1959,7 +1959,7 @@ export function redes(
         try {
           await quitarPaginaFacebook(cid)
         } catch (err) {
-          return json(res, 502, { error: `No pude quitarla de la nube: ${mensaje(err)}` })
+          return json(res, 502, { error: `No pude quitarla de la nube: ${primeraLinea(err)}` })
         }
         for (const p of [...datos.publicaciones]) {
           if (p.red !== 'facebook' || p.cuenta !== cid) continue
@@ -2024,7 +2024,7 @@ export function redes(
         datos.cuentas[red.id] = cuenta
         if (!cuenta) delete datos.fotos[red.id]
       } catch (err) {
-        return json(res, 400, { error: mensaje(err) })
+        return json(res, 400, { error: primeraLinea(err) })
       }
       guardar()
       seguir()
@@ -2128,7 +2128,7 @@ export function redes(
         else if (destino) datos.ritmos[destino.red.id] = ritmo
         else datos.ritmo = ritmo
       } catch (err) {
-        return json(res, 400, { error: mensaje(err) })
+        return json(res, 400, { error: primeraLinea(err) })
       }
       guardar()
       return json(res, 200, estadoRitmo(destino, esPostsPost === true))
@@ -2162,7 +2162,7 @@ export function redes(
                 (validas.has(ruta)
                   ? borrador(card, ruta)
                   : Promise.reject(new Error('No es un video de este estilo'))
-                ).catch((err) => ({ ruta, error: mensaje(err) }))
+                ).catch((err) => ({ ruta, error: primeraLinea(err) }))
               )
           ))
         )
@@ -2247,7 +2247,7 @@ export function redes(
           try {
             await modulo.quitar(p.ref)
           } catch (err) {
-            return json(res, 502, { error: `No pude quitarlo de ${modulo.nombre}: ${mensaje(err)}` })
+            return json(res, 502, { error: `No pude quitarlo de ${modulo.nombre}: ${primeraLinea(err)}` })
           } finally {
             quitando.delete(p)
           }
