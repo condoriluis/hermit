@@ -96,17 +96,26 @@
 .clip > img, .clip > .cuadro { flex: none; height: 100%; width: auto; aspect-ratio: 16 / 9; object-fit: cover; border: 0; border-radius: 0; }
 
 /* Recorte de clips: la manija de cada borde (se agarra y se arrastra) y la marca de cada unión, que elige la
-   transición. */
+   transición. La marca va en su propia franja bajo los bloques, nunca encima de las manijas: así las dos se agarran
+   enteras a cualquier zoom (#51). Con el dedo, manijas y marca crecen. */
+.pista-escenas.recorte .clip { bottom: 21px; }
 .clip-borde { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 2; }
 .clip-borde.ini { left: 0; }
 .clip-borde.fin { right: 0; }
 .clip-borde::after { content: ''; position: absolute; top: 20%; bottom: 20%; left: 2px; width: 3px; border-radius: 2px; background: transparent; transition: background 0.12s; }
 .clip-borde.fin::after { left: auto; right: 2px; }
 .clip-borde:hover::after, .clip-borde:active::after { background: var(--accent); }
-.clip-union { position: absolute; top: 50%; width: 12px; height: 22px; margin-top: -11px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); font-size: 9px; line-height: 1; cursor: pointer; z-index: 3; }
+.clip-union { position: absolute; bottom: 3px; width: 22px; height: 15px; margin-left: -11px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); font-size: 9px; line-height: 1; cursor: pointer; z-index: 3; }
 .clip-union::before { content: '⋮'; display: block; transform: rotate(90deg); }
 .clip-union:hover { border-color: var(--accent); color: var(--accent); }
 .clip-union.con { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+@media (pointer: coarse) {
+  .pista-escenas.recorte .clip { bottom: 27px; }
+  .clip-borde { width: 12px; }
+  .clip-borde::after { left: 4px; background: var(--line-fuerte); }
+  .clip-borde.fin::after { right: 4px; }
+  .clip-union { width: 30px; height: 22px; margin-left: -15px; bottom: 2px; }
+}
 
 /* Las piezas: una barra por cada tramo en que se ve, en carriles. La elegida, en menta. */
 .pista-piezas { border-bottom: 1px solid var(--line); }
