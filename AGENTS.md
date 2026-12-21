@@ -79,7 +79,7 @@ del repo. Cada rol tiene su skill en `.claude/skills/`:
 
 ### Issue tracker
 
-GitHub (`condoriluis/Hermit-app`): usar siempre la cuenta **condoriluis** para `gh`, commits y push; comprobar la cuenta antes de operar.
+GitHub (`condoriluis/hermit`): usar siempre la cuenta **condoriluis** para `gh`, commits y push; comprobar la cuenta antes de operar.
 Para el autor de los commits, usar el correo `noreply` de esa cuenta.
 Issues, sub-issues y bloqueos nativos: `docs/agents/issue-tracker.md`.
 
