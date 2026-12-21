@@ -21,6 +21,8 @@ Ahí están los repos, los comandos y cómo verificar cada despliegue. Si algo v
 - El servidor escucha en `$PORT`: la app instalada usa 4848, y la copia donde trabajas puede usar otro.
 - Comprueba con `npm run typecheck` y `npm test` antes de dar algo por hecho, y con `npm run comprobar-skills` si tocaste
   `skills/`. Un solo test: `node --import tsx --test <archivo>`.
+- Un archivo sin el formato de Biome se formatea en su propio commit antes de cambiarlo (`npm run formato -- <archivo>`);
+  las ramas salen de `desarrollo` y vuelven a ella por PR (`CONTRIBUTING.md`).
 - La app que se vende es de Electron (`electron/main.ts`, ADR 0004) y sale de `npm run compilar`, para Windows, Mac y
   Linux (ADR 0006: lo de un sistema lleva su par en los otros); lo que solo sirve aquí
   se esconde con `VENTA` (`shared/venta.ts`); lo que en la venta es solo tuyo (Ideas, cards `soloCreador`) lo abre tu

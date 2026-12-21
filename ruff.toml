@@ -1,0 +1,8 @@
+# Python de Hermit (python/ y los scripts de las skills): solo errores reales, sin reglas de estilo.
+# El ancho es el de skills/video-base y python/procesos.
+line-length = 120
+target-version = "py310"
+
+[lint]
+# Los que rompen al correr: sintaxis, nombres sin definir, comparaciones inválidas.
+select = ["E9", "F63", "F7", "F82"]

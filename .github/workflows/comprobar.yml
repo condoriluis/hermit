@@ -4,9 +4,9 @@ name: Comprobar Hermit
 
 on:
   push:
-    branches: [main]
+    branches: [main, desarrollo]
   pull_request:
-    branches: [main]
+    branches: [main, desarrollo]
   workflow_dispatch:
 
 permissions:

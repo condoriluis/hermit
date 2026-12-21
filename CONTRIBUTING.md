@@ -9,7 +9,11 @@ Gracias por querer mejorar Hermit. Antes de abrir un PR:
    - La paleta es la de Hermit (`web/src/styles.css`) y los iconos son de trazo (`web/src/Iconos.tsx`), nunca emojis.
    - Lo de un sistema (Windows, Mac o Linux) lleva su par en los otros.
 3. **Comprueba tu cambio** con `npm run typecheck` y `npm test` y, si tocaste `skills/`, con `npm run comprobar-skills`.
-4. **Un PR por tema**, con una descripción de qué cambia y por qué.
+4. **Formato por archivo**: antes de cambiar un archivo que aún no tiene el formato de Biome, dale formato en un commit
+   aparte, solo de formato (`npm run formato -- <archivo>`, o `cargo fmt` en Rust); luego, tu cambio. La CI (`Calidad`)
+   revisa el formato de los archivos que cambian. `npm run lint` muestra los avisos del código que tocas.
+5. **Un PR por tema, hacia `desarrollo`**, con una descripción de qué cambia y por qué. `main` recibe `desarrollo` cuando
+   un conjunto de cambios está terminado y probado.
 
 ## Lo que no entra
 

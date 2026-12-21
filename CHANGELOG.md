@@ -4,6 +4,18 @@ Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la ver
 terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los usuarios sale de la rama `venta` como
 `0.8.0`, mayor que la `0.7.8` instalada.
 
+## v0.8.0-alpha.2
+
+### Spec 2: red de seguridad del código
+
+- Biome (`biome.json`) para formato y lint de TypeScript, TSX y JSON, con el estilo de siempre: sin punto y coma,
+  comillas simples, 2 espacios, 120 de ancho. `npm run lint`, `npm run formato -- <archivo>` y
+  `npm run comprobar-formato`.
+- Formato por archivo: cada archivo se formatea en su propio commit antes de que un spec lo toque.
+- `ruff.toml` para Python (solo errores reales), `.editorconfig` y `cargo fmt` en el módulo nativo.
+- CI `Calidad`: bloquea el formato de lo que cambia, Python y el formato de Rust; el lint de Biome y clippy avisan.
+- Flujo de ramas: cada spec entra a `desarrollo` por PR; `main` la recibe cuando todo está terminado.
+
 ## v0.8.0-alpha.1
 
 Primer commit del repo: el código de Hermit 0.7.8, sin el historial anterior, más el spec 1.
