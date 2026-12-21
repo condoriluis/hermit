@@ -14,7 +14,8 @@ import './Subtitulos.css'
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-const nombreDe = <K extends keyof OpcionesSubtitulos>(k: K, v: OpcionesSubtitulos[K]) => OPCIONES_SUBTITULOS[k].find((o) => o.value === v)?.label ?? v
+const nombreDe = <K extends keyof OpcionesSubtitulos>(k: K, v: OpcionesSubtitulos[K]) =>
+  OPCIONES_SUBTITULOS[k].find((o) => o.value === v)?.label ?? v
 const textoDe = (r: { palabras: { text: string }[] }) => r.palabras.map((p) => p.text).join(' ')
 const trabajando = (s?: TrabajoSubtitulos | null) => s?.estado === 'transcribiendo' || s?.estado === 'grabando'
 
@@ -23,7 +24,16 @@ function Opciones({ valor, onCambio }: { valor: OpcionesSubtitulos; onCambio(o: 
     <Picker
       label={k === 'estilo' ? nombreDe(k, valor[k]) : `${titulo}: ${nombreDe(k, valor[k]).toLowerCase()}`}
       value={valor[k]}
-      groups={[{ label: titulo, options: OPCIONES_SUBTITULOS[k].map((o) => ({ value: o.value, label: o.label, detalle: 'detalle' in o ? o.detalle : undefined })) }]}
+      groups={[
+        {
+          label: titulo,
+          options: OPCIONES_SUBTITULOS[k].map((o) => ({
+            value: o.value,
+            label: o.label,
+            detalle: 'detalle' in o ? o.detalle : undefined
+          }))
+        }
+      ]}
       onChange={(v) => onCambio({ ...valor, [k]: v })}
     />
   )
@@ -72,14 +82,23 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
 
   if (!estado || !opciones) return null
   const ocupado = trabajando(estado)
-  const otrasOpciones = (Object.keys(opciones) as (keyof OpcionesSubtitulos)[]).some((k) => opciones[k] !== estado.opciones[k])
-  const textoCambiado = corrigiendo && textos.some((t, i) => estado.renglones?.[i] && t !== textoDe(estado.renglones[i]))
+  const otrasOpciones = (Object.keys(opciones) as (keyof OpcionesSubtitulos)[]).some(
+    (k) => opciones[k] !== estado.opciones[k]
+  )
+  const textoCambiado =
+    corrigiendo && textos.some((t, i) => estado.renglones?.[i] && t !== textoDe(estado.renglones[i]))
   const listo = estado.estado === 'listo'
 
   async function poner(conTexto: boolean) {
     setError('')
     try {
-      setEstado(await api<TrabajoSubtitulos>(`/api/sessions/${sessionId}/subtitulos`, { ruta: final.ruta, opciones, ...(conTexto ? { textos } : {}) }))
+      setEstado(
+        await api<TrabajoSubtitulos>(`/api/sessions/${sessionId}/subtitulos`, {
+          ruta: final.ruta,
+          opciones,
+          ...(conTexto ? { textos } : {})
+        })
+      )
       setCorrigiendo(false)
     } catch (e) {
       setError(mensaje(e))
@@ -100,7 +119,12 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
           <Picker
             label={final.ruta.split('/').pop()}
             value={final.ruta}
-            groups={[{ label: 'De qué video', options: finales.map((f) => ({ value: f.ruta, label: f.ruta.split('/').pop() ?? f.ruta })) }]}
+            groups={[
+              {
+                label: 'De qué video',
+                options: finales.map((f) => ({ value: f.ruta, label: f.ruta.split('/').pop() ?? f.ruta }))
+              }
+            ]}
             onChange={(r) => (setElegido(r), setCorrigiendo(false))}
           />
         )}
@@ -112,9 +136,15 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
           {estado.estado === 'error' ? (
             <span className="bad small">{estado.aviso}</span>
           ) : estado.desactualizado ? (
-            <span className="muted small">El video cambió después de ponerle subtítulos: los de abajo son del de antes.</span>
+            <span className="muted small">
+              El video cambió después de ponerle subtítulos: los de abajo son del de antes.
+            </span>
           ) : (
-            estado.estado === 'nada' && <span className="muted small">Gratis: Hermit oye la voz en tu computadora, sin agente ni créditos. Por ahora, en español.</span>
+            estado.estado === 'nada' && (
+              <span className="muted small">
+                Gratis: Hermit oye la voz en tu computadora, sin agente ni créditos. Por ahora, en español.
+              </span>
+            )
           )}
           {(!listo || estado.desactualizado) && (
             <button className="final-boton principal" onClick={() => void poner(false)}>
@@ -139,7 +169,14 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
 
       {listo && estado.video && estado.srt && (
         <div className="subt-listo">
-          <video ref={reproductor} key={estado.t} src={archivo(estado.video, `${base} - subtítulos.mp4`)} controls playsInline preload="metadata" />
+          <video
+            ref={reproductor}
+            key={estado.t}
+            src={archivo(estado.video, `${base} - subtítulos.mp4`)}
+            controls
+            playsInline
+            preload="metadata"
+          />
           <div className="subt-acciones">
             <a className="final-boton" href={archivo(estado.video, `${base} - subtítulos.mp4`)} download>
               <Icono de="descargar" /> Descargar con subtítulos
@@ -147,7 +184,10 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
             <a className="final-boton" href={archivo(estado.srt, `${base}.srt`)} download>
               <Icono de="descargar" /> Descargar el .srt
             </a>
-            <button className={`final-boton${corrigiendo ? ' activa' : ''}`} onClick={() => setCorrigiendo(!corrigiendo)}>
+            <button
+              className={`final-boton${corrigiendo ? ' activa' : ''}`}
+              onClick={() => setCorrigiendo(!corrigiendo)}
+            >
               <Icono de="lapiz" /> Corregir el texto
             </button>
             {!estado.desactualizado && (otrasOpciones || textoCambiado) && (
