@@ -99,6 +99,33 @@ export function reponer<V extends Video>(env: Entorno<V>, v: V, gain = 1, seg?: 
 }
 
 /**
+ * Quién va delante. Los dos videos ocupan el mismo sitio y sin esto delante va siempre `b`, el último en la página,
+ * suene o no: tras pasar de `b` a `a`, `b` tapaba al que sonaba con su último cuadro. `.monitor` aísla sus capas
+ * (`isolation`), así que el de detrás no baja del fondo del monitor, y lo que va encima de los videos (textos,
+ * subtítulos, avisos) sigue encima.
+ */
+export function apilar(delante: Video, detras: Video) {
+  delante.style.zIndex = '0'
+  detras.style.zIndex = '-1'
+}
+
+/** El video que acaba de salir, o el que no se usa: en pausa, transparente, sin transformación ni recorte, y callado. */
+export function retirar<V extends Video>(env: Entorno<V>, v: V) {
+  v.pause()
+  v.style.opacity = '0'
+  v.style.transform = ''
+  v.style.clipPath = ''
+  env.ganancia(v, 0)
+}
+
+/** Un solo video en pantalla, `v` (al empezar o al ver un fotograma en pausa): el otro se retira detrás. */
+export function solo<V extends Video>(env: Entorno<V>, v: V) {
+  const w = v === env.a ? env.b : env.a
+  retirar(env, w)
+  apilar(v, w)
+}
+
+/**
  * Deja el tramo que sigue al `e.i` cargado y en su primer cuadro en el video de reserva, oculto: al llegar el corte
  * solo falta reproducirlo, sin esperar a que baje y busque.
  */
@@ -197,9 +224,12 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     const gNxt = ns ? env.gananciaClip(ns.clipNombre, localNxt, ns.d) : 0
     mezcla(env, cur, nxt, pr, e.tipo, gCur, gNxt, seg, ns, localCur, localNxt)
     if (pr >= 1) {
-      cur.pause()
+      // Acabó la unión: el que entró se queda delante y el que salió se va (si no, en `slide*` y `circle*` seguía a
+      // la vista con su último cuadro).
       const nuevo = otro(e.cur)
+      retirar(env, cur)
       reponer(env, env[nuevo], gNxt, ns, localNxt)
+      apilar(env[nuevo], cur)
       e.cur = nuevo
       e.i++
       e.blend = false
@@ -220,6 +250,10 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     e.segT0 = ahora
     e.revT0 = ahora
     if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
+    // Como xfade: lo que entra se desliza o se abre encima de lo que sale; en `circleclose` lo que sale se cierra
+    // encima de lo que entra.
+    if (seg.tipo === 'circleclose') apilar(cur, nxt)
+    else apilar(nxt, cur)
     e.blend = true
     e.t0 = ahora
     e.dur = tr * 1000
@@ -237,7 +271,8 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     e.revT0 = ahora
     if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
     else nxt.pause()
-    cur.pause()
+    retirar(env, cur)
+    apilar(nxt, cur)
     e.cur = otro(e.cur)
     e.i++
   }
