@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
 import {
   duracion,
-  duracionDelVideoSync,
-  duracionEInicioSync,
-  duracionSync,
+  duracionDelVideo,
+  duracionEInicio,
   leerAudio,
   leerDuracion,
   leerDuracionDelVideo,
@@ -19,10 +18,8 @@ import {
   pythonDelSistema,
   rutaPython,
   tamanoDelVideo,
-  tamanoDelVideoSync,
   tamanoYDuracion,
   tieneAudio,
-  tieneAudioSync,
   type Tamano
 } from './medios.ts'
 import { rutaPythonHermit } from './requisitos.ts'
@@ -163,12 +160,20 @@ const antes = {
   python: () => rutaPythonHermit() ?? (process.platform === 'win32' ? 'python' : 'python3')
 }
 
-/** Lo que hacen ahora los llamadores con lo que devuelve `medios.ts`, para compararlo con lo de antes. */
+/**
+ * Lo que hacen ahora los llamadores con lo que devuelve `medios.ts`, para compararlo con lo de antes. Los que antes
+ * preguntaban de forma síncrona (`recortes.ts`, `en-vivo.ts`) esperan la promesa y, si ffprobe falla, siguen con lo
+ * que daba entonces una salida vacía.
+ */
 const ahora = {
-  formaDe: (video: string) => {
-    const { w, h } = tamanoDelVideoSync(video)
+  duracionAudio: async (ruta: string) => Math.max(0, (await duracion(ruta).catch(() => 0)) || 0),
+  probeDuracion: (ruta: string) => duracionDelVideo(ruta).catch(() => 0),
+  formaDe: async (video: string) => {
+    const { w, h } = await tamanoDelVideo(video).catch(() => ({ w: 0, h: 0 }))
     return h > w ? 'vertical' : 'horizontal'
   },
+  hayAudio: (archivo: string) => tieneAudio(archivo).catch(() => false),
+  sonda: (ruta: string) => duracionEInicio(ruta).catch(() => ({ dur: 0, inicio: 0 })),
   tamano: async (ruta: string) => {
     try {
       const { w, h } = await tamanoDelVideo(ruta)
@@ -307,6 +312,11 @@ before(() => {
   hacer('cuadrado.mp4', [...video('120x120'), '-pix_fmt', 'yuv420p'])
   hacer('pista.wav', sonido)
   hacer('corrido.ts', [...video('64x64'), ...sonido, '-output_ts_offset', '5', '-shortest'])
+  // Lo que ffprobe no sabe leer: un MP4 a medio bajar y un archivo que no es video.
+  archivos['cortado.mp4'] = join(carpeta, 'cortado.mp4')
+  writeFileSync(archivos['cortado.mp4'], readFileSync(archivos['vertical-con-audio.mp4']).subarray(0, 600))
+  archivos['roto.mp4'] = join(carpeta, 'roto.mp4')
+  writeFileSync(archivos['roto.mp4'], Buffer.alloc(2000, 7))
   archivos['no-existe.mp4'] = join(carpeta, 'no-existe.mp4')
 })
 
@@ -314,22 +324,51 @@ after(() => {
   if (carpeta) rmSync(carpeta, { recursive: true, force: true })
 })
 
-test('con archivos de verdad, las preguntas síncronas contestan lo mismo que antes', { skip: !hayFfmpeg }, () => {
+test('con archivos de verdad, lo que antes se preguntaba sin soltar el servidor contesta lo mismo', {
+  skip: !hayFfmpeg
+}, async () => {
   for (const ruta of Object.values(archivos)) {
-    assert.equal(Math.max(0, duracionSync(ruta) || 0), antes.duracionAudio(ruta), ruta)
-    assert.equal(duracionDelVideoSync(ruta), antes.probeDuracion(ruta), ruta)
-    assert.equal(ahora.formaDe(ruta), antes.formaDe(ruta), ruta)
-    assert.equal(tieneAudioSync(ruta), antes.hayAudio(ruta), ruta)
+    assert.equal(await ahora.duracionAudio(ruta), antes.duracionAudio(ruta), ruta)
+    assert.equal(await ahora.probeDuracion(ruta), antes.probeDuracion(ruta), ruta)
+    assert.equal(await ahora.formaDe(ruta), antes.formaDe(ruta), ruta)
+    assert.equal(await ahora.hayAudio(ruta), antes.hayAudio(ruta), ruta)
     const r = spawnSync(
       'ffprobe',
       ['-v', 'error', '-show_entries', 'format=duration,start_time', '-of', 'json', ruta],
       { encoding: 'utf8' }
     )
-    assert.deepEqual(duracionEInicioSync(ruta), antes.sonda(r.stdout), ruta)
+    assert.deepEqual(await ahora.sonda(ruta), antes.sonda(r.stdout), ruta)
   }
-  assert.equal(ahora.formaDe(archivos['vertical-con-audio.mp4']), 'vertical')
-  assert.equal(tieneAudioSync(archivos['horizontal-mudo.mp4']), false)
-  assert.ok(duracionEInicioSync(archivos['corrido.ts']).inicio >= 5)
+  assert.equal(await ahora.formaDe(archivos['vertical-con-audio.mp4']), 'vertical')
+  assert.equal(await ahora.hayAudio(archivos['horizontal-mudo.mp4']), false)
+  assert.ok((await duracionEInicio(archivos['corrido.ts'])).inicio >= 5)
+  await assert.rejects(duracionDelVideo(archivos['roto.mp4']))
+})
+
+test('lo que contesta ffprobe se guarda por ruta, tamaño y fecha del archivo', { skip: !hayFfmpeg }, async () => {
+  // Dos videos de distinta duración y del mismo tamaño (el MP4 aguanta ceros al final).
+  const corto = readFileSync(archivos['horizontal-mudo.mp4'])
+  const largo = readFileSync(archivos['corrido.ts'])
+  const n = Math.max(corto.length, largo.length)
+  const relleno = (b: Buffer) => Buffer.concat([b, Buffer.alloc(n - b.length)])
+  const uno = join(carpeta, 'uno.mp4')
+  const otro = join(carpeta, 'otro.ts')
+  writeFileSync(uno, relleno(corto))
+  writeFileSync(otro, relleno(largo))
+  const fecha = new Date('2026-01-02T03:04:05Z')
+  utimesSync(uno, fecha, fecha)
+  const antesDeCambiar = await duracion(uno)
+  // Las que llegan juntas esperan la misma respuesta.
+  assert.deepEqual(await Promise.all([duracion(uno), duracion(uno)]), [antesDeCambiar, antesDeCambiar])
+  // Otro contenido con el mismo tamaño y la misma fecha: se contesta lo guardado, sin abrirlo.
+  copyFileSync(otro, uno)
+  utimesSync(uno, fecha, fecha)
+  assert.equal(await duracion(uno), antesDeCambiar)
+  // Con otra fecha, se vuelve a preguntar.
+  const despues = new Date('2026-01-02T03:04:06Z')
+  utimesSync(uno, despues, despues)
+  assert.equal(await duracion(uno), await duracion(otro))
+  assert.notEqual(await duracion(uno), antesDeCambiar)
 })
 
 test('con archivos de verdad, las preguntas asíncronas contestan o fallan igual que antes', {
