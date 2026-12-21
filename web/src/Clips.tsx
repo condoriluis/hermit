@@ -88,7 +88,8 @@ export function Clips(props: { sessions: SessionMeta[]; models: Model[]; onHilo(
   useEffect(() => {
     if (!agenteOpen) return
     const away = (e: PointerEvent) => !agenteRef.current?.contains(e.target as Node) && setAgenteOpen(false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !agenteRef.current?.querySelector('.picker.open') && setAgenteOpen(false)
+    const esc = (e: KeyboardEvent) =>
+      e.key === 'Escape' && !agenteRef.current?.querySelector('.picker.open') && setAgenteOpen(false)
     addEventListener('pointerdown', away)
     addEventListener('keydown', esc)
     return () => {
@@ -132,7 +133,11 @@ export function Clips(props: { sessions: SessionMeta[]; models: Model[]; onHilo(
         conPermiso && permiso.trim() && `Permiso: ${permiso.trim()}`,
         `Formato: ${formato}`
       ].filter(Boolean)
-      const meta = await api<SessionMeta>('/api/sessions', { cardId: 'video-clips', text: lineas.join('\n'), ...modelo })
+      const meta = await api<SessionMeta>('/api/sessions', {
+        cardId: 'video-clips',
+        text: lineas.join('\n'),
+        ...modelo
+      })
       props.onHilo(meta.id)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -146,207 +151,236 @@ export function Clips(props: { sessions: SessionMeta[]; models: Model[]; onHilo(
         {/* En «En vivo» no hay cabecera: la pestaña es un espacio de trabajo como el estudio del hilo.
             El botón «Volver» vive dentro del panel de la URL, en su esquina superior derecha. */}
         {vista === 'video' && (
-        <header className="clips-head galeria-head">
-          <div>
-            <h1>Clips</h1>
-            <p>Pega la URL de un video y el agente lo corta en clips listos para redes.</p>
-          </div>
-          <div className="clips-pestanas" role="tablist">
-            {(
-              [
-                { v: 'video', nombre: 'Video' },
-                { v: 'en-vivo', nombre: 'En vivo' }
-              ] as const
-            ).map((t) => (
-              <button key={t.v} role="tab" aria-selected={vista === t.v} className={`clips-pestana ${vista === t.v ? 'on' : ''}`} onClick={() => setVista(t.v)}>
-                {t.nombre}
-              </button>
-            ))}
-          </div>
-        </header>
+          <header className="clips-head galeria-head">
+            <div>
+              <h1>Clips</h1>
+              <p>Pega la URL de un video y el agente lo corta en clips listos para redes.</p>
+            </div>
+            <div className="clips-pestanas" role="tablist">
+              {(
+                [
+                  { v: 'video', nombre: 'Video' },
+                  { v: 'en-vivo', nombre: 'En vivo' }
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.v}
+                  role="tab"
+                  aria-selected={vista === t.v}
+                  className={`clips-pestana ${vista === t.v ? 'on' : ''}`}
+                  onClick={() => setVista(t.v)}
+                >
+                  {t.nombre}
+                </button>
+              ))}
+            </div>
+          </header>
         )}
 
         {vista === 'en-vivo' ? (
           <ClipsEnVivo onVolver={() => setVista('video')} />
         ) : (
-        <>
-        <section className="clips-panel">
-          {/* La URL, con su plataforma y el pegado de un toque. */}
-          <div className={`clips-url ${tocada && !limpia ? 'mal' : ''} ${limpia ? 'bien' : ''}`}>
-            <span className="clips-url-red">
-              {red ? <Logo de={red} chico nombre={red} /> : <Icono de="play" />}
-            </span>
-            <input
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="Pega la URL del video…"
-              value={url}
-              onChange={(e) => (setUrl(e.target.value), setError(''))}
-              onKeyDown={(e) => e.key === 'Enter' && limpia && !mandando && void mandar()}
-              disabled={mandando}
-              aria-label="URL del video"
-              aria-invalid={tocada && !limpia}
-            />
-            {tocada && limpia && <Icono de="palomita" />}
-            <button className="clips-pegar" onClick={() => void pegar()} disabled={mandando} title="Pegar del portapapeles">
-              Pegar
-            </button>
-          </div>
-          <p className={`clips-pista ${tocada && !limpia ? 'mal' : ''}`}>
-            {tocada && !limpia
-              ? 'Esa no parece una URL: empieza por https://'
-              : limpia
-                ? `Listo: ${new URL(limpia).hostname.replace(/^www\./, '')}`
-                : 'YouTube, TikTok, Instagram… o el archivo de tu equipo'}
-          </p>
-
-          {/* Tres columnas parejas: formato, agente y permiso en el mismo renglón; el botón va abajo
-              a todo lo ancho, como el CTA del live. */}
-          <div className="clips-opciones">
-            <div className="clips-grupo">
-              <span className="clips-grupo-titulo">Formato</span>
-              <div className="clips-formato" role="radiogroup" aria-label="Formato">
-                {(
-                  [
-                    { v: 'vertical', ico: 'vertical', nombre: 'Vertical', detalle: 'TikTok · Reels · Shorts' },
-                    { v: 'horizontal', ico: 'horizontal', nombre: 'Horizontal', detalle: 'YouTube' }
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.v}
-                    role="radio"
-                    aria-checked={formato === f.v}
-                    className={`clips-formato-op ${formato === f.v ? 'on' : ''}`}
-                    onClick={() => setFormato(f.v)}
-                    disabled={mandando}
-                  >
-                    <Icono de={f.ico} />
-                    <span>
-                      <b>{f.nombre}</b>
-                      <small>{f.detalle}</small>
-                    </span>
-                  </button>
-                ))}
+          <>
+            <section className="clips-panel">
+              {/* La URL, con su plataforma y el pegado de un toque. */}
+              <div className={`clips-url ${tocada && !limpia ? 'mal' : ''} ${limpia ? 'bien' : ''}`}>
+                <span className="clips-url-red">
+                  {red ? <Logo de={red} chico nombre={red} /> : <Icono de="play" />}
+                </span>
+                <input
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Pega la URL del video…"
+                  value={url}
+                  onChange={(e) => (setUrl(e.target.value), setError(''))}
+                  onKeyDown={(e) => e.key === 'Enter' && limpia && !mandando && void mandar()}
+                  disabled={mandando}
+                  aria-label="URL del video"
+                  aria-invalid={tocada && !limpia}
+                />
+                {tocada && limpia && <Icono de="palomita" />}
+                <button
+                  className="clips-pegar"
+                  onClick={() => void pegar()}
+                  disabled={mandando}
+                  title="Pegar del portapapeles"
+                >
+                  Pegar
+                </button>
               </div>
-            </div>
+              <p className={`clips-pista ${tocada && !limpia ? 'mal' : ''}`}>
+                {tocada && !limpia
+                  ? 'Esa no parece una URL: empieza por https://'
+                  : limpia
+                    ? `Listo: ${new URL(limpia).hostname.replace(/^www\./, '')}`
+                    : 'YouTube, TikTok, Instagram… o el archivo de tu equipo'}
+              </p>
 
-            <div className="clips-grupo">
-              <span className="clips-grupo-titulo">Agente</span>
-                <div ref={agenteRef} className={`picker modelos-selector clips-agente${agenteOpen ? ' open' : ''}`}>
-                  <button
-                    type="button"
-                    className="picker-trigger"
-                    disabled={mandando || !props.models.length}
-                    onClick={() => setAgenteOpen(!agenteOpen)}
-                  >
-                    {modelObj?.label ?? modelo?.model ?? 'Modelo'}
-                    {modelo?.effort ? ` · ${modelo.effort}` : ''}
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                  </button>
-                  {agenteOpen && (
-                    <div className="picker-menu modelos-menu">
-                      <div className="modelos-filas">
-                        <Fila nombre="Hilo principal" para="Lo que escribe, decide y arma">
-                          <Picker
-                            className="modelos-selector"
-                            menuClassName="modelos-lista"
-                            flotante
-                            label={modelObj?.label ?? modelo?.model ?? 'Modelo'}
-                            value={modelo?.model ?? ''}
-                            groups={gruposModelos(props.models)}
-                            onChange={(id) => {
-                              const m = props.models.find((x) => x.id === id)
-                              if (!m) return
-                              const c = { model: m.id, effort: m.efforts.includes(modelo?.effort ?? '') ? modelo?.effort : m.defaultEffort }
-                              setElegido(c)
-                              try {
-                                localStorage.setItem('choice', JSON.stringify(c))
-                              } catch {}
-                            }}
-                          />
-                          <Picker
-                            className="modelos-selector"
-                            menuClassName="modelos-lista"
-                            menuWidth={160}
-                            flotante
-                            label={modelo?.effort ?? 'Esfuerzo'}
-                            value={modelo?.effort ?? ''}
-                            disabled={!modelObj?.efforts.length}
-                            groups={[{ label: 'Esfuerzo', options: (modelObj?.efforts ?? []).map((e) => ({ value: e, label: e })) }]}
-                            onChange={(effort) => {
-                              if (!modelo) return
-                              const c = { ...modelo, effort }
-                              setElegido(c)
-                              try {
-                                localStorage.setItem('choice', JSON.stringify(c))
-                              } catch {}
-                            }}
-                          />
-                        </Fila>
+              {/* Tres columnas parejas: formato, agente y permiso en el mismo renglón; el botón va abajo
+              a todo lo ancho, como el CTA del live. */}
+              <div className="clips-opciones">
+                <div className="clips-grupo">
+                  <span className="clips-grupo-titulo">Formato</span>
+                  <div className="clips-formato" role="radiogroup" aria-label="Formato">
+                    {(
+                      [
+                        { v: 'vertical', ico: 'vertical', nombre: 'Vertical', detalle: 'TikTok · Reels · Shorts' },
+                        { v: 'horizontal', ico: 'horizontal', nombre: 'Horizontal', detalle: 'YouTube' }
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.v}
+                        role="radio"
+                        aria-checked={formato === f.v}
+                        className={`clips-formato-op ${formato === f.v ? 'on' : ''}`}
+                        onClick={() => setFormato(f.v)}
+                        disabled={mandando}
+                      >
+                        <Icono de={f.ico} />
+                        <span>
+                          <b>{f.nombre}</b>
+                          <small>{f.detalle}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="clips-grupo">
+                  <span className="clips-grupo-titulo">Agente</span>
+                  <div ref={agenteRef} className={`picker modelos-selector clips-agente${agenteOpen ? ' open' : ''}`}>
+                    <button
+                      type="button"
+                      className="picker-trigger"
+                      disabled={mandando || !props.models.length}
+                      onClick={() => setAgenteOpen(!agenteOpen)}
+                    >
+                      {modelObj?.label ?? modelo?.model ?? 'Modelo'}
+                      {modelo?.effort ? ` · ${modelo.effort}` : ''}
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                    {agenteOpen && (
+                      <div className="picker-menu modelos-menu">
+                        <div className="modelos-filas">
+                          <Fila nombre="Hilo principal" para="Lo que escribe, decide y arma">
+                            <Picker
+                              className="modelos-selector"
+                              menuClassName="modelos-lista"
+                              flotante
+                              label={modelObj?.label ?? modelo?.model ?? 'Modelo'}
+                              value={modelo?.model ?? ''}
+                              groups={gruposModelos(props.models)}
+                              onChange={(id) => {
+                                const m = props.models.find((x) => x.id === id)
+                                if (!m) return
+                                const c = {
+                                  model: m.id,
+                                  effort: m.efforts.includes(modelo?.effort ?? '') ? modelo?.effort : m.defaultEffort
+                                }
+                                setElegido(c)
+                                try {
+                                  localStorage.setItem('choice', JSON.stringify(c))
+                                } catch {}
+                              }}
+                            />
+                            <Picker
+                              className="modelos-selector"
+                              menuClassName="modelos-lista"
+                              menuWidth={160}
+                              flotante
+                              label={modelo?.effort ?? 'Esfuerzo'}
+                              value={modelo?.effort ?? ''}
+                              disabled={!modelObj?.efforts.length}
+                              groups={[
+                                {
+                                  label: 'Esfuerzo',
+                                  options: (modelObj?.efforts ?? []).map((e) => ({ value: e, label: e }))
+                                }
+                              ]}
+                              onChange={(effort) => {
+                                if (!modelo) return
+                                const c = { ...modelo, effort }
+                                setElegido(c)
+                                try {
+                                  localStorage.setItem('choice', JSON.stringify(c))
+                                } catch {}
+                              }}
+                            />
+                          </Fila>
+                        </div>
+                        <p className="modelos-nota muted small">
+                          El hilo de clips va en el modelo y esfuerzo que elijas aquí; queda guardado como tu elección
+                          para las demás cards.
+                        </p>
                       </div>
-                      <p className="modelos-nota muted small">
-                        El hilo de clips va en el modelo y esfuerzo que elijas aquí; queda guardado como tu elección para las demás cards.
-                      </p>
-                    </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* El permiso es la tercera columna del mismo renglón: solo si hace falta decirlo. */}
+                <div className="clips-permiso">
+                  <span className="clips-grupo-titulo">Permiso</span>
+                  <button
+                    className={`clips-permiso-toggle ${conPermiso ? 'on' : ''}`}
+                    onClick={() => setConPermiso(!conPermiso)}
+                    disabled={mandando}
+                    aria-expanded={conPermiso}
+                  >
+                    <Icono de="bandera" />
+                    Tengo permiso o es mi video
+                    <Icono de={conPermiso ? 'cerrar' : 'mas'} />
+                  </button>
+                  {conPermiso && (
+                    <input
+                      type="text"
+                      placeholder="¿De quién es y por qué puedes usarlo?"
+                      value={permiso}
+                      onChange={(e) => setPermiso(e.target.value)}
+                      disabled={mandando}
+                      autoFocus
+                    />
                   )}
                 </div>
               </div>
 
-              {/* El permiso es la tercera columna del mismo renglón: solo si hace falta decirlo. */}
-              <div className="clips-permiso">
-                <span className="clips-grupo-titulo">Permiso</span>
-                <button
-                  className={`clips-permiso-toggle ${conPermiso ? 'on' : ''}`}
-                  onClick={() => setConPermiso(!conPermiso)}
-                  disabled={mandando}
-                  aria-expanded={conPermiso}
-                >
-                  <Icono de="bandera" />
-                  Tengo permiso o es mi video
-                  <Icono de={conPermiso ? 'cerrar' : 'mas'} />
+              <div className="clips-acciones">
+                {error && <p className="bad small">{error}</p>}
+                <button className="clips-mandar" onClick={() => void mandar()} disabled={mandando || !limpia}>
+                  {mandando ? 'Abriendo…' : 'Hacer clips'}
+                  {!mandando && <Icono de="flecha" />}
                 </button>
-                {conPermiso && (
-                  <input
-                    type="text"
-                    placeholder="¿De quién es y por qué puedes usarlo?"
-                    value={permiso}
-                    onChange={(e) => setPermiso(e.target.value)}
-                    disabled={mandando}
-                    autoFocus
-                  />
-                )}
               </div>
-            </div>
+            </section>
 
-          <div className="clips-acciones">
-            {error && <p className="bad small">{error}</p>}
-            <button className="clips-mandar" onClick={() => void mandar()} disabled={mandando || !limpia}>
-              {mandando ? 'Abriendo…' : 'Hacer clips'}
-              {!mandando && <Icono de="flecha" />}
-            </button>
-          </div>
-        </section>
-
-        {hilos.length > 0 && (
-          <section className="clips-hilos">
-            <div className="clips-hilos-titulo">Tus clips</div>
-            {hilos.map((s) => (
-              <button key={s.id} className="clips-hilo" onClick={() => props.onHilo(s.id)}>
-                <Icono de="tramo" />
-                <span className="clips-hilo-titulo">{s.title}</span>
-                <span className={`muted small ${s.running ? 'trabajando' : ''}`}>
-                  {s.running ? 'trabajando' : hace(s.updatedAt)}
-                </span>
-                <Icono de="flecha" />
-              </button>
-            ))}
-          </section>
-        )}
-        </>
+            {hilos.length > 0 && (
+              <section className="clips-hilos">
+                <div className="clips-hilos-titulo">Tus clips</div>
+                {hilos.map((s) => (
+                  <button key={s.id} className="clips-hilo" onClick={() => props.onHilo(s.id)}>
+                    <Icono de="tramo" />
+                    <span className="clips-hilo-titulo">{s.title}</span>
+                    <span className={`muted small ${s.running ? 'trabajando' : ''}`}>
+                      {s.running ? 'trabajando' : hace(s.updatedAt)}
+                    </span>
+                    <Icono de="flecha" />
+                  </button>
+                ))}
+              </section>
+            )}
+          </>
         )}
       </div>
     </div>
