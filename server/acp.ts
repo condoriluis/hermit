@@ -73,7 +73,10 @@ export interface OpcionAcp {
   category?: string
   type?: string
   currentValue?: string
-  options?: ({ value: string; name?: string } | { group?: string; name?: string; options: { value: string; name?: string }[] })[]
+  options?: (
+    | { value: string; name?: string }
+    | { group?: string; name?: string; options: { value: string; name?: string }[] }
+  )[]
 }
 
 /** Las opciones de un select de ACP, aunque vengan en grupos. */
@@ -113,22 +116,32 @@ export function conectar(sabor: SaborAcp, opts: AgentOptions): Conexion {
   const l = sabor.lanzar(opts)
   const c = { desde: Date.now(), sesiones: new Map(), cierres: new Set(), usos: 1 } as unknown as Conexion
   // El compartido no es de la carpeta de ningún hilo: cada sesión lleva la suya.
-  c.rpc = new RpcLineas(sabor.nombre, l.command, l.args, { cwd: sabor.compartido ? tmpdir() : opts.cwd, env: l.env }, {
-    alAvisar: (method, params) => c.sesiones.get(params?.sessionId)?.(method, params),
-    alPedir: (method, params) => pedir(sabor, method, params),
-    alTexto: sabor.alTexto,
-    alCerrar(error) {
-      l.alCerrar?.()
-      if (compartidas.get(sabor.prefijo) === c) compartidas.delete(sabor.prefijo)
-      for (const f of [...c.cierres]) f(error)
+  c.rpc = new RpcLineas(
+    sabor.nombre,
+    l.command,
+    l.args,
+    { cwd: sabor.compartido ? tmpdir() : opts.cwd, env: l.env },
+    {
+      alAvisar: (method, params) => c.sesiones.get(params?.sessionId)?.(method, params),
+      alPedir: (method, params) => pedir(sabor, method, params),
+      alTexto: sabor.alTexto,
+      alCerrar(error) {
+        l.alCerrar?.()
+        if (compartidas.get(sabor.prefijo) === c) compartidas.delete(sabor.prefijo)
+        for (const f of [...c.cierres]) f(error)
+      }
     }
-  })
+  )
   c.ini = (async () => {
-    const ini = await c.rpc.request('initialize', {
-      protocolVersion: 1,
-      clientCapabilities: { fs: { readTextFile: !!sabor.leeArchivos, writeTextFile: false }, terminal: false },
-      clientInfo: sabor.clientInfo ?? { name: 'hermit', version: '1' }
-    }, sabor.esperaInicio?.() ?? 180_000)
+    const ini = await c.rpc.request(
+      'initialize',
+      {
+        protocolVersion: 1,
+        clientCapabilities: { fs: { readTextFile: !!sabor.leeArchivos, writeTextFile: false }, terminal: false },
+        clientInfo: sabor.clientInfo ?? { name: 'hermit', version: '1' }
+      },
+      sabor.esperaInicio?.() ?? 180_000
+    )
     const metodo = typeof sabor.autenticar === 'function' ? sabor.autenticar() : sabor.autenticar
     if (metodo) {
       const meta = sabor.authMeta?.()
@@ -158,7 +171,9 @@ async function pedir(sabor: SaborAcp, method: string, params: any) {
     // Sin permisos, como con Claude y Codex: una vez (las de «siempre» se guardan en el proyecto).
     const ops: { optionId: string; kind: string }[] = params?.options ?? []
     const elegida = ops.find((o) => o.kind === 'allow_once') ?? ops.find((o) => o.kind === 'allow_always')
-    return elegida ? { outcome: { outcome: 'selected', optionId: elegida.optionId } } : { outcome: { outcome: 'cancelled' } }
+    return elegida
+      ? { outcome: { outcome: 'selected', optionId: elegida.optionId } }
+      : { outcome: { outcome: 'cancelled' } }
   }
   if (method === 'fs/read_text_file' && sabor.leeArchivos) {
     const lineas = readFileSync(params.path, 'utf8').split('\n')
@@ -171,7 +186,10 @@ async function pedir(sabor: SaborAcp, method: string, params: any) {
 }
 
 /** El nombre y la entrada de una herramienta de ACP, como las de Claude que ya dibuja la interfaz. */
-function herramienta(t: { kind?: string; title?: string; rawInput?: any; locations?: { path: string }[] }): { name: string; input: unknown } {
+function herramienta(t: { kind?: string; title?: string; rawInput?: any; locations?: { path: string }[] }): {
+  name: string
+  input: unknown
+} {
   const r = t.rawInput && typeof t.rawInput === 'object' ? t.rawInput : {}
   const ruta = t.locations?.[0]?.path ?? r.path ?? r.file_path ?? r.filePath ?? r.AbsolutePath ?? r.TargetFile
   const titulo = t.title ?? ''
@@ -195,7 +213,9 @@ function herramienta(t: { kind?: string; title?: string; rawInput?: any; locatio
 
 /** El texto de lo que devolvió una herramienta de ACP. */
 function salida(u: { content?: any[]; rawOutput?: unknown }): string {
-  const partes = (u.content ?? []).map((c) => (c.type === 'content' && c.content?.type === 'text' ? c.content.text : c.type === 'diff' ? `${c.path}` : ''))
+  const partes = (u.content ?? []).map((c) =>
+    c.type === 'content' && c.content?.type === 'text' ? c.content.text : c.type === 'diff' ? `${c.path}` : ''
+  )
   const texto = partes.filter(Boolean).join('\n')
   if (texto) return texto
   if (typeof u.rawOutput === 'string') return u.rawOutput
@@ -254,14 +274,20 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
   function escuchar() {
     clearTimeout(mudez)
     if (!sabor.mudo) return
-    mudez = setTimeout(() => {
-      if (!busy || !pidiendo) return
-      pidiendo = false
-      turno++
-      pendiente = []
-      con?.rpc.notify('session/cancel', { sessionId: sesion, ...(sabor.cancelarMeta ? { _meta: sabor.cancelarMeta } : {}) })
-      terminar(false, `${sabor.nombre} dejó de contestar.`, { caida: true, relevo: 'sigue' })
-    }, abiertas.size ? sabor.mudo.con : sabor.mudo.sin)
+    mudez = setTimeout(
+      () => {
+        if (!busy || !pidiendo) return
+        pidiendo = false
+        turno++
+        pendiente = []
+        con?.rpc.notify('session/cancel', {
+          sessionId: sesion,
+          ...(sabor.cancelarMeta ? { _meta: sabor.cancelarMeta } : {})
+        })
+        terminar(false, `${sabor.nombre} dejó de contestar.`, { caida: true, relevo: 'sigue' })
+      },
+      abiertas.size ? sabor.mudo.con : sabor.mudo.sin
+    )
     mudez.unref()
   }
 
@@ -291,7 +317,12 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
       case 'agent_thought_chunk': {
         const texto = u.content?.type === 'text' ? u.content.text : ''
         if (texto && u.sessionUpdate === 'agent_message_chunk') ultimo += texto
-        if (texto) emit({ t: u.sessionUpdate === 'agent_message_chunk' ? 'text' : 'thinking', id: `${turno}:${parte}${u.sessionUpdate === 'agent_thought_chunk' ? ':pensamiento' : ''}`, delta: texto })
+        if (texto)
+          emit({
+            t: u.sessionUpdate === 'agent_message_chunk' ? 'text' : 'thinking',
+            id: `${turno}:${parte}${u.sessionUpdate === 'agent_thought_chunk' ? ':pensamiento' : ''}`,
+            delta: texto
+          })
         return
       }
       case 'tool_call': {
@@ -299,16 +330,28 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
         ultimo = ''
         const h = herramienta(u)
         emit({ t: 'tool', id: u.toolCallId, name: h.name, input: h.input })
-        if (u.status === 'completed' || u.status === 'failed') emit({ t: 'tool_update', id: u.toolCallId, done: true, error: u.status === 'failed', output: salida(u) })
+        if (u.status === 'completed' || u.status === 'failed')
+          emit({ t: 'tool_update', id: u.toolCallId, done: true, error: u.status === 'failed', output: salida(u) })
         return
       }
       case 'tool_call_update':
-        if (u.status === 'completed' || u.status === 'failed') emit({ t: 'tool_update', id: u.toolCallId, done: true, error: u.status === 'failed', output: salida(u) })
+        if (u.status === 'completed' || u.status === 'failed')
+          emit({ t: 'tool_update', id: u.toolCallId, done: true, error: u.status === 'failed', output: salida(u) })
         return
       case 'plan':
         // Como la lista de tareas de Claude (TodoWrite), que la interfaz ya dibuja.
         parte++
-        emit({ t: 'tool', id: `plan:${turno}:${parte}`, name: 'TodoWrite', input: { todos: (u.entries ?? []).map((e: any) => ({ content: e.content, status: e.status === 'in_progress' ? 'in_progress' : e.status })) } })
+        emit({
+          t: 'tool',
+          id: `plan:${turno}:${parte}`,
+          name: 'TodoWrite',
+          input: {
+            todos: (u.entries ?? []).map((e: any) => ({
+              content: e.content,
+              status: e.status === 'in_progress' ? 'in_progress' : e.status
+            }))
+          }
+        })
         emit({ t: 'tool_update', id: `plan:${turno}:${parte}`, done: true, output: '' })
         return
       case 'usage_update':
@@ -324,7 +367,11 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
   function contar(u: any) {
     if (!u) return
     const cache = (u.cachedReadTokens ?? 0) + (u.cacheCreationTokens ?? 0)
-    tokens = { input: tokens.input + Math.max(0, (u.inputTokens ?? 0) - cache) + (u.cacheCreationTokens ?? 0), output: tokens.output + (u.outputTokens ?? 0) + (u.thoughtTokens ?? 0), cacheRead: tokens.cacheRead + (u.cachedReadTokens ?? 0) }
+    tokens = {
+      input: tokens.input + Math.max(0, (u.inputTokens ?? 0) - cache) + (u.cacheCreationTokens ?? 0),
+      output: tokens.output + (u.outputTokens ?? 0) + (u.thoughtTokens ?? 0),
+      cacheRead: tokens.cacheRead + (u.cachedReadTokens ?? 0)
+    }
     // Grok cuenta el costo en diezmilmillonésimas de dólar.
     if (typeof u.costUsdTicks === 'number') costo += u.costUsdTicks / 10_000_000_000
   }
@@ -336,7 +383,10 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
     const siguiente = pendiente.shift()
     if (siguiente && !detenido) return void mandar(siguiente.text, siguiente.images)
     const fallo = fin === 'error'
-    terminar(!detenido && !fallo && fin !== 'cancelled', detenido || fin === 'cancelled' ? 'lo detuviste' : fallo ? `${sabor.nombre} falló.` : undefined)
+    terminar(
+      !detenido && !fallo && fin !== 'cancelled',
+      detenido || fin === 'cancelled' ? 'lo detuviste' : fallo ? `${sabor.nombre} falló.` : undefined
+    )
   }
 
   // Un turno que el agente abrió solo (una tarea de fondo que terminó y lo despertó) no tiene `session/prompt` que conteste.
@@ -344,7 +394,8 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
   // siempre: sin novedades ni herramientas abiertas durante `silencio`, se da por acabado. Si sigue, abre otro turno.
   function oirVendedor(method: string, p: any) {
     const u = p?.update
-    if (method !== '_x.ai/session_notification' || u?.sessionUpdate !== 'turn_completed' || p.sessionId !== sesion) return
+    if (method !== '_x.ai/session_notification' || u?.sessionUpdate !== 'turn_completed' || p.sessionId !== sesion)
+      return
     if (!busy || pidiendo || !String(u.prompt_id ?? '').startsWith('task-completed-')) return
     contar(u.usage)
     cerrarSolo(u.stop_reason)
@@ -361,7 +412,13 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
     const habia = busy
     if (busy) {
       busy = false
-      emit({ t: 'turn_end', at: Date.now(), ok: false, error: detenido ? 'lo detuviste' : (error?.message ?? `Se cerró ${sabor.nombre}.`), caida: !detenido })
+      emit({
+        t: 'turn_end',
+        at: Date.now(),
+        ok: false,
+        error: detenido ? 'lo detuviste' : (error?.message ?? `Se cerró ${sabor.nombre}.`),
+        caida: !detenido
+      })
     }
     opts.onExit?.(cerrado || !error ? undefined : { error: error.message, turno: habia })
   }
@@ -374,8 +431,20 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
     const r = c.rpc
     const ini = await c.ini
     // Los MCP de Hermit, como los pide ACP 1: `env` es una lista.
-    const mcpServers = Object.entries(mcpHermit(opts.lote, opts.hilo)).map(([name, s]) => ({ name, command: s.command, args: s.args ?? [], env: Object.entries(s.env ?? {}).map(([n, value]) => ({ name: n, value })) }))
-    let abierta: { sessionId?: string; configOptions?: OpcionAcp[]; modes?: { currentModeId?: string; availableModes?: { id: string }[] }; models?: { availableModels?: { modelId: string; _meta?: any }[] } } | undefined
+    const mcpServers = Object.entries(mcpHermit(opts.lote, opts.hilo)).map(([name, s]) => ({
+      name,
+      command: s.command,
+      args: s.args ?? [],
+      env: Object.entries(s.env ?? {}).map(([n, value]) => ({ name: n, value }))
+    }))
+    let abierta:
+      | {
+          sessionId?: string
+          configOptions?: OpcionAcp[]
+          modes?: { currentModeId?: string; availableModes?: { id: string }[] }
+          models?: { availableModels?: { modelId: string; _meta?: any }[] }
+        }
+      | undefined
     if (opts.resume) {
       const cap = ini?.agentCapabilities ?? {}
       const metodo = cap.sessionCapabilities?.resume ? 'session/resume' : cap.loadSession ? 'session/load' : ''
@@ -411,13 +480,19 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
       return true
     }
     const modos = abierta!.modes
-    if (sabor.modo && !(await elegir('mode', sabor.modo).catch(() => false)) && modos?.currentModeId !== sabor.modo && modos?.availableModes?.some((m) => m.id === sabor.modo)) {
+    if (
+      sabor.modo &&
+      !(await elegir('mode', sabor.modo).catch(() => false)) &&
+      modos?.currentModeId !== sabor.modo &&
+      modos?.availableModes?.some((m) => m.id === sabor.modo)
+    ) {
       // Gemini lo confirma con un mensaje suyo (`[MODE_UPDATE] yolo`), que abriría un turno.
       cargando = true
       await r.request('session/set_mode', { sessionId: sesion, modeId: sabor.modo }).catch(() => {})
       cargando = false
     }
-    if (!(await elegir('model', modelo).catch(() => false)) && modelo) await r.request('session/set_model', { sessionId: sesion, modelId: modelo }).catch(() => {})
+    if (!(await elegir('model', modelo).catch(() => false)) && modelo)
+      await r.request('session/set_model', { sessionId: sesion, modelId: modelo }).catch(() => {})
     if (opts.effort) await elegir('thought_level', opts.effort).catch(() => {})
     ventana = abierta!.models?.availableModels?.find((m) => m.modelId === modelo)?._meta?.totalContextTokens ?? ventana
   })()
@@ -428,7 +503,11 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
     primero = false
     return [
       { type: 'text', text: texto },
-      ...images.map((p) => ({ type: 'image', mimeType: IMAGE_TYPES[extname(p).toLowerCase()] ?? 'image/png', data: readFileSync(p).toString('base64') }))
+      ...images.map((p) => ({
+        type: 'image',
+        mimeType: IMAGE_TYPES[extname(p).toLowerCase()] ?? 'image/png',
+        data: readFileSync(p).toString('base64')
+      }))
     ]
   }
 
@@ -466,13 +545,25 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
       const siguiente = pendiente.shift()
       if (siguiente && !detenido) return void (await mandar(siguiente.text, siguiente.images))
       const fin = res?.stopReason
-      terminar(fin !== 'refusal' && fin !== 'cancelled' && fin !== 'error', fin === 'cancelled' ? 'lo detuviste' : fin === 'refusal' ? `${sabor.nombre} se negó a seguir.` : fin === 'rate_limit' ? `Llegaste al límite de uso de ${sabor.nombre}. Espera o revisa tu plan.` : undefined)
+      terminar(
+        fin !== 'refusal' && fin !== 'cancelled' && fin !== 'error',
+        fin === 'cancelled'
+          ? 'lo detuviste'
+          : fin === 'refusal'
+            ? `${sabor.nombre} se negó a seguir.`
+            : fin === 'rate_limit'
+              ? `Llegaste al límite de uso de ${sabor.nombre}. Espera o revisa tu plan.`
+              : undefined
+      )
     } catch (e: any) {
       pidiendo = false
       if (turno !== mio) return
       pendiente = []
       const mensaje = e instanceof Error ? e.message : String(e)
-      terminar(false, detenido ? 'lo detuviste' : (sabor.traducir?.(mensaje) ?? (e?.code === -32000 ? sabor.sinCuenta : mensaje)))
+      terminar(
+        false,
+        detenido ? 'lo detuviste' : (sabor.traducir?.(mensaje) ?? (e?.code === -32000 ? sabor.sinCuenta : mensaje))
+      )
     }
   }
 
@@ -493,17 +584,22 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
       if (busy) pendiente.push({ text, images })
       else void mandar(text, images)
     },
-    compact: sabor.sinCompactar ? undefined : () => {
-      if (!sabor.contextoOpaco) return void mandar('/compact', [])
-      busy = true
-      terminar(true, undefined, { relevo: 'espera' })
-    },
+    compact: sabor.sinCompactar
+      ? undefined
+      : () => {
+          if (!sabor.contextoOpaco) return void mandar('/compact', [])
+          busy = true
+          terminar(true, undefined, { relevo: 'espera' })
+        },
     async interrupt() {
       detenido = true
       pendiente = []
       await ready.catch(() => {})
       if (!con || !sesion) return
-      con.rpc.notify('session/cancel', { sessionId: sesion, ...(sabor.cancelarMeta ? { _meta: sabor.cancelarMeta } : {}) })
+      con.rpc.notify('session/cancel', {
+        sessionId: sesion,
+        ...(sabor.cancelarMeta ? { _meta: sabor.cancelarMeta } : {})
+      })
       // Si en 15 segundos no corta, se cierra su proceso y el siguiente mensaje retoma la sesión. El compartido no, que
       // cortaría a los demás hilos: el turno se da por detenido y esa sesión, colgada, se deja.
       const c = con
@@ -519,7 +615,11 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
       cerrado = true
       const c = con
       if (!c) return
-      if (busy && sesion) c.rpc.notify('session/cancel', { sessionId: sesion, ...(sabor.cancelarMeta ? { _meta: sabor.cancelarMeta } : {}) })
+      if (busy && sesion)
+        c.rpc.notify('session/cancel', {
+          sessionId: sesion,
+          ...(sabor.cancelarMeta ? { _meta: sabor.cancelarMeta } : {})
+        })
       c.sesiones.delete(sesion)
       c.cierres.delete(alCerrar)
       alCerrar()
