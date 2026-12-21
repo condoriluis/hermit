@@ -19,7 +19,13 @@ import { redactarCodexYoutube } from './youtube-redactor.ts'
  * lo que escribe en su turno. Sin `model`, el primero que esté bajado: Claude, OpenCode o Codex. Devuelve lo que
  * contestó; el JSON se lee de ahí.
  */
-export async function redactar(model: string | undefined, cwd: string, prompt: string, instruccion: string, esquema: Record<string, unknown>): Promise<string> {
+export async function redactar(
+  model: string | undefined,
+  cwd: string,
+  prompt: string,
+  instruccion: string,
+  esquema: Record<string, unknown>
+): Promise<string> {
   const p = model ? proveedorDe(model) : rutaAgente('claude') ? 'claude' : rutaAgente('opencode') ? 'opencode' : 'codex'
   const nombre = NOMBRE_AGENTE[p]
   const conEsquema = `${prompt}\n\nResponde solo con un JSON que cumpla este esquema:\n${JSON.stringify(esquema)}`
@@ -28,7 +34,11 @@ export async function redactar(model: string | undefined, cwd: string, prompt: s
   if (p === 'codex') model ??= (await codexModels())[0]?.id
   if (!model) throw new Error('No tienes ningún agente bajado: elige uno en Opciones → Agentes.')
   if (p === 'codex') return conCodex(model, cwd, prompt, instruccion, esquema, nombre)
-  return conOtro(model, `<instrucciones>\n${instruccion}\n</instrucciones>\n\n${conEsquema}\n\nNo uses herramientas ni abras archivos: contesta con lo que ya tienes aquí.`, nombre)
+  return conOtro(
+    model,
+    `<instrucciones>\n${instruccion}\n</instrucciones>\n\n${conEsquema}\n\nNo uses herramientas ni abras archivos: contesta con lo que ya tienes aquí.`,
+    nombre
+  )
 }
 
 /**
@@ -85,26 +95,41 @@ function conOtro(model: string, prompt: string, nombre: string): Promise<string>
       else ok(texto)
     }
     const plazo = setTimeout(() => acabar(`${nombre} no respondió a tiempo. Intenta otra vez.`), 180_000)
-    const run = conAgente(p, {
-      cwd,
-      model,
-      onEvent(e) {
-        if (e.t === 'text' && !e.parent) texto += e.delta
-        if (e.t === 'turn_end') acabar(e.ok ? undefined : (e.error ?? `${nombre} no pudo responder. Intenta otra vez.`))
+    const run = conAgente(
+      p,
+      {
+        cwd,
+        model,
+        onEvent(e) {
+          if (e.t === 'text' && !e.parent) texto += e.delta
+          if (e.t === 'turn_end')
+            acabar(e.ok ? undefined : (e.error ?? `${nombre} no pudo responder. Intenta otra vez.`))
+        },
+        onProviderSession() {},
+        onExit: (caida) => caida && acabar(`${nombre} se cerró antes de responder. Intenta otra vez.`)
       },
-      onProviderSession() {},
-      onExit: (caida) => caida && acabar(`${nombre} se cerró antes de responder. Intenta otra vez.`)
-    }, start)
+      start
+    )
     run.send(prompt)
   })
 }
 
-async function conCodex(model: string, cwd: string, prompt: string, instruccion: string, esquema: Record<string, unknown>, nombre: string): Promise<string> {
+async function conCodex(
+  model: string,
+  cwd: string,
+  prompt: string,
+  instruccion: string,
+  esquema: Record<string, unknown>,
+  nombre: string
+): Promise<string> {
   try {
     return await redactarCodexYoutube(model, cwd, prompt, [], esquema, undefined, 'low', instruccion)
   } catch (error) {
     const detalle = error instanceof Error ? error.message : ''
-    if (/límite/.test(detalle)) throw new Error(`Llegaste al límite de tu plan de ${nombre}. Escríbelo tú, o vuelve a intentarlo cuando se reinicie.`)
+    if (/límite/.test(detalle))
+      throw new Error(
+        `Llegaste al límite de tu plan de ${nombre}. Escríbelo tú, o vuelve a intentarlo cuando se reinicie.`
+      )
     if (/Conecta/.test(detalle)) throw new Error(`Conecta tu cuenta de ${nombre} en Opciones → Agentes → Codex.`)
     throw new Error(`${nombre} no pudo responder. Intenta otra vez.`)
   }
