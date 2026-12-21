@@ -12,7 +12,7 @@
     "start": "node scripts/start.mjs",
     "build-native": "node scripts/build-native.mjs",
     "build-native:dev": "node scripts/build-native.mjs --dev",
-    "test": "node scripts/comprobar-colores.mjs && node --import tsx --test server/*.test.ts shared/*.test.ts web/src/*.test.ts electron/*.test.ts licencias/src/*.test.ts",
+    "test": "node scripts/comprobar-colores.mjs && node --import tsx --test server/*.test.ts shared/*.test.ts web/src/*.test.ts electron/*.test.ts licencias/src/*.test.ts scripts/*.test.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p nube && tsc --noEmit -p licencias",
     "comprobar-colores": "node scripts/comprobar-colores.mjs",
     "comprobar-skills": "node scripts/comprobar-skills.mjs",
