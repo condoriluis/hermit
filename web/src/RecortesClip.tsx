@@ -433,6 +433,45 @@ export function posiciones(
 export const nombreUnion = (transicion: string | undefined) =>
   transicion ? (NOMBRE.get(transicion) ?? transicion) : 'Corte'
 
+/** Lo que el editor le pide a la vista previa: los atajos y el cabezal de la línea de tiempo. */
+export type ControlMonitor = {
+  toggle(): void
+  /** Ir a un segundo: si suena, sigue sonando desde ahí; en pausa, enseña su fotograma. */
+  ir(t: number): void
+  /** El fotograma del segundo mientras se arrastra el cabezal: de los pedidos mientras busca, solo vale el último. */
+  recorrer(t: number): void
+}
+
+/**
+ * Los proxies de las fuentes (`server/proxies.ts`): ruta de la fuente → URL de su copia ligera, que busca un cuadro en
+ * milisegundos. Mientras falten se vuelve a preguntar cada 2 s; una fuente sin proxy se ve tal cual. Solo para la vista
+ * previa: el export usa siempre las fuentes.
+ */
+function useProxies(donde: Donde, activo: boolean, fuentes: string): Record<string, string> {
+  const [proxies, setProxies] = useState<Record<string, string>>({})
+  const q = params(donde)
+  useEffect(() => {
+    if (!activo || !fuentes) return
+    let vivo = true
+    let espera: ReturnType<typeof setTimeout> | undefined
+    const pedir = () =>
+      api<{ proxies: Record<string, string>; faltan: number }>(`/api/recortes/proxies?${q}`).then(
+        (d) => {
+          if (!vivo) return
+          setProxies((antes) => (JSON.stringify(antes) === JSON.stringify(d.proxies) ? antes : d.proxies))
+          if (d.faltan > 0) espera = setTimeout(pedir, 2000)
+        },
+        () => {} // Sin proxies, la vista previa sigue con las fuentes.
+      )
+    void pedir()
+    return () => {
+      vivo = false
+      clearTimeout(espera)
+    }
+  }, [activo, q, fuentes])
+  return proxies
+}
+
 /** El monitor de recorte: ocupa el lugar del video en la pestaña Video y muestra el montaje en vivo —los clips
  *  seguidos con sus cortes (`quita`, `desde`/`hasta`) y sus transiciones viéndose—, con su transporte y las acciones
  *  (Guardar y Rearmar). `ver` es el segundo de salida que pide ver el usuario (un clic en la línea o el inicio del
@@ -460,8 +499,8 @@ export function MonitorRecortes(props: {
   onTiempo?: (t: number) => void
   /** Suena o no: el cabezal de la línea se mueve solo mientras suena. */
   onSonando?: (s: boolean) => void
-  /** Los atajos del editor (espacio, flechas): reproducir/pausar e ir a un segundo. */
-  control?: React.MutableRefObject<{ toggle(): void; ir(t: number): void } | null>
+  /** Los atajos del editor (espacio, flechas) y el cabezal: reproducir/pausar, ir a un segundo y recorrer. */
+  control?: React.MutableRefObject<ControlMonitor | null>
   /** Si la pestaña Video está a la vista (como `m.visible` del monitor de siempre). */
   visible?: boolean
   /** El monitor del estudio (`useMonitor`): en proyectos `post` (estilos de motor) la vista previa es la composición
@@ -480,10 +519,25 @@ export function MonitorRecortes(props: {
   const [pos, setPos] = useState(0)
   const va = useRef<HTMLVideoElement>(null)
   const vb = useRef<HTMLVideoElement>(null)
-  const eng = useRef({ i: 0, cur: 'a' as 'a' | 'b', blend: false, t0: 0, dur: 0, tipo: '', segT0: 0, revT0: 0 })
+  // `prep`: el tramo que ya espera en el video de reserva, cargado y en su primer cuadro (`precargar`).
+  const eng = useRef({
+    i: 0,
+    cur: 'a' as 'a' | 'b',
+    blend: false,
+    t0: 0,
+    dur: 0,
+    tipo: '',
+    segT0: 0,
+    revT0: 0,
+    prep: ''
+  })
   const raf = useRef(0)
   const barra = useRef<HTMLDivElement>(null)
-  const cargado = useRef<{ src: string; ok: boolean } | null>(null)
+  /** El segundo al que va el video del cuadro en pausa: si aún carga su archivo, va al último pedido. */
+  const destino = useRef(0)
+  /** El recorrido del cabezal: el último segundo pedido (`t`), si hay una búsqueda en curso y cuál es (`vez`), y
+   *  cuándo se repintó el reloj (`pintado`). */
+  const scrub = useRef({ t: null as number | null, buscando: false, vez: 0, pintado: 0 })
   const audioCtxRef = useRef<AudioContext | null>(null)
   const gainMapRef = useRef<WeakMap<HTMLMediaElement, GainNode>>(new WeakMap())
   const extraPoolRef = useRef<Map<string, HTMLAudioElement>>(new Map())
@@ -630,13 +684,14 @@ export function MonitorRecortes(props: {
     tr: number
   }
 
+  const proxies = useProxies(props.donde, !enVivo, datos.clips.map((c) => `${c.ruta}|${c.mtime ?? 0}`).join('\n'))
   /** El programa de la vista previa: cada tramo que queda de cada clip, con velocidad, crop, color, keyframes y transición. */
   const prog = useMemo<SegProg[]>(() => {
     const { eff, trans } = posiciones(datos.clips, ajustes, undefined, props.orden)
     const out: SegProg[] = []
     eff.forEach((e, i) => {
       const tr = trans[i] ?? 0
-      const src = urlPieza(e.c.ruta, { t: e.c.mtime ?? 0 })
+      const src = proxies[e.c.ruta] ?? urlPieza(e.c.ruta, { t: e.c.mtime ?? 0 })
       const aj = ajustes[e.c.nombre]
       e.segs.forEach(([a, b], j) => {
         const ultimo = j === e.segs.length - 1
@@ -658,7 +713,7 @@ export function MonitorRecortes(props: {
       })
     })
     return out
-  }, [datos.clips, ajustes, props.orden])
+  }, [datos.clips, ajustes, props.orden, proxies])
   const progRef = useRef(prog)
   progRef.current = prog
   const total = useMemo(() => prog.reduce((s, p) => s + p.d - p.tr, 0), [prog])
@@ -819,6 +874,78 @@ export function MonitorRecortes(props: {
     return { src: seg.src, t: srcT, seg, localOut }
   }
 
+  /** Cambia el archivo de `v` solo si es otro: volver a poner el mismo `src` lo descarga y lo decodifica de nuevo. */
+  function cargar(v: HTMLVideoElement, src: string): boolean {
+    if (v.getAttribute('src') === src) return false
+    v.src = src
+    return true
+  }
+
+  /** El primer segundo de la fuente que suena en un tramo. */
+  const inicioDe = (s: SegProg) => (s.congelarEn !== undefined ? s.congelarEn : s.reversa ? s.fin - 0.04 : s.desde)
+
+  /**
+   * Deja el tramo que sigue al `e.i` cargado y en su primer cuadro en el video de reserva, oculto: al llegar el corte
+   * solo falta reproducirlo, sin esperar a que baje y busque.
+   */
+  function precargar() {
+    const e = eng.current
+    const ns = progRef.current[e.i + 1]
+    const nxt = el(otro(e.cur))
+    if (!ns || !nxt) return
+    const prep = `${e.i + 1}|${ns.src}|${inicioDe(ns)}`
+    if (e.prep === prep) return
+    e.prep = prep
+    nxt.pause()
+    nxt.style.opacity = '0'
+    cargar(nxt, ns.src)
+    nxt.currentTime = inicioDe(ns)
+  }
+
+  /** Pone en `nxt` el tramo `ns`, que entra ahora: si `precargar` ya lo dejó listo, no se toca. */
+  function entrar(nxt: HTMLVideoElement, ns: SegProg) {
+    const e = eng.current
+    if (e.prep !== `${e.i + 1}|${ns.src}|${inicioDe(ns)}`) {
+      cargar(nxt, ns.src)
+      nxt.currentTime = inicioDe(ns)
+    }
+    e.prep = ''
+    nxt.playbackRate = ns.congelarEn === undefined && !ns.reversa ? ns.vel : 1
+  }
+
+  /**
+   * El fotograma del segundo `t` de salida, en pausa, en el video de arriba (el otro se oculta). Si hay que cambiar de
+   * archivo, busca al tener sus datos. `listo` avisa cuando el cuadro ya está.
+   */
+  function mostrar(t: number, listo?: () => void) {
+    const f = fuenteDeSalida(t)
+    const v = va.current
+    const w = vb.current
+    if (w) {
+      w.pause()
+      w.style.opacity = '0'
+      w.style.transform = ''
+      w.volume = 1
+    }
+    if (!f || !v) return listo?.()
+    eng.current.prep = ''
+    resetEstilo(v, 1, f.seg, f.localOut)
+    destino.current = f.t
+    const ir = () => {
+      v.pause()
+      if (!v.seeking && Math.abs(v.currentTime - destino.current) < 0.001) return listo?.()
+      // Al terminar de buscar, el cuadro se pinta en el siguiente repintado de la página: ahí ya se ve.
+      if (listo) v.addEventListener('seeked', () => requestAnimationFrame(() => listo()), { once: true })
+      v.currentTime = destino.current
+    }
+    if (cargar(v, f.src) || v.readyState < HTMLMediaElement.HAVE_METADATA) {
+      v.onloadedmetadata = () => {
+        v.onloadedmetadata = null
+        ir()
+      }
+    } else ir()
+  }
+
   /** La tijera: con el tramo marcado (o un clic en la línea) la vista previa se queda en pausa sobre ese fotograma. */
   function verFrame(t: number) {
     if (enVivo && mo) {
@@ -830,29 +957,45 @@ export function MonitorRecortes(props: {
     parar()
     setPos(t)
     if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
-    const f = fuenteDeSalida(t)
-    const v = va.current
-    const w = vb.current
-    if (w) {
-      w.pause()
-      w.style.opacity = '0'
-      w.style.transform = ''
-      w.volume = 1
-    }
-    if (!f || !v) return
-    resetEstilo(v, 1, f.seg, f.localOut)
-    const poner = () => {
-      v.currentTime = f.t
-      v.pause()
-    }
-    if (cargado.current?.src !== f.src || !cargado.current.ok) {
-      cargado.current = { src: f.src, ok: false }
-      v.onloadedmetadata = () => {
-        cargado.current!.ok = true
-        poner()
+    mostrar(t)
+  }
+
+  /**
+   * Arrastrando el cabezal: el fotograma de cada segundo pedido, sin esperar a soltar. Mientras el video busca, los
+   * pedidos se pisan y al terminar va al último: el ratón pide más rápido de lo que se decodifica, y buscar cada uno
+   * dejaría la imagen atrás. El proxy busca en milisegundos; con la fuente, se ven menos cuadros pero nunca viejos.
+   */
+  function recorrer(t: number) {
+    if (enVivo) return // La composición en vivo ya sigue al cabezal (`m.ir`).
+    if (sonando) parar()
+    const s = scrub.current
+    s.t = clamp(t, 0, total)
+    if (barra.current && total > 0) barra.current.style.width = `${(s.t / total) * 100}%`
+    if (!s.buscando) siguienteCuadro()
+  }
+  function siguienteCuadro() {
+    const s = scrub.current
+    const t = s.t
+    s.t = null
+    s.buscando = t !== null
+    if (t === null) return
+    const vez = ++s.vez
+    // Llega una vez: al terminar de buscar o al vencer el tope, lo que pase antes.
+    const hecho = () => {
+      if (s.vez !== vez) return
+      s.vez++
+      clearTimeout(tope)
+      // El reloj y los textos del monitor, unas veces por segundo y con el último cuadro (como al reproducir).
+      const ahora = performance.now()
+      if (s.t === null || ahora - s.pintado > 50) {
+        s.pintado = ahora
+        setPos(t)
       }
-      v.src = f.src
-    } else poner()
+      siguienteCuadro()
+    }
+    // Si el video no avisa (un archivo que no carga), el recorrido sigue igual.
+    const tope = setTimeout(hecho, 400)
+    mostrar(t, hecho)
   }
 
   function cuadro() {
@@ -890,6 +1033,7 @@ export function MonitorRecortes(props: {
         e.blend = false
       }
     } else {
+      precargar()
       const gCur = gananciaClipEn(seg.clipNombre, localCur, seg.d)
       aplicarVisual(cur, seg, localCur, 1)
       setMediaGain(cur, gCur)
@@ -899,9 +1043,7 @@ export function MonitorRecortes(props: {
         const ns = p[e.i + 1]
         const nxt = el(otro(e.cur))
         if (nxt) {
-          nxt.src = ns.src
-          nxt.playbackRate = ns.congelarEn === undefined && !ns.reversa ? ns.vel : 1
-          nxt.currentTime = ns.congelarEn !== undefined ? ns.congelarEn : ns.reversa ? ns.fin - 0.04 : ns.desde
+          entrar(nxt, ns)
           resetEstilo(nxt, 0, ns, 0)
           e.segT0 = ahora
           e.revT0 = ahora
@@ -922,9 +1064,7 @@ export function MonitorRecortes(props: {
         const ns = p[e.i + 1]
         const nxt = el(otro(e.cur))
         if (nxt) {
-          nxt.src = ns.src
-          nxt.playbackRate = ns.congelarEn === undefined && !ns.reversa ? ns.vel : 1
-          nxt.currentTime = ns.congelarEn !== undefined ? ns.congelarEn : ns.reversa ? ns.fin - 0.04 : ns.desde
+          entrar(nxt, ns)
           resetEstilo(nxt, gananciaClipEn(ns.clipNombre, 0, ns.d), ns, 0)
           e.segT0 = ahora
           e.revT0 = ahora
@@ -974,7 +1114,6 @@ export function MonitorRecortes(props: {
       return
     }
     parar()
-    cargado.current = null
     const p = progRef.current
     if (!p.length) return
     let i = p.findIndex((_, j) => desde < salidas[j] + p[j].d)
@@ -990,7 +1129,8 @@ export function MonitorRecortes(props: {
       dur: 0,
       tipo: '',
       segT0: ahora - localOut * 1000,
-      revT0: ahora - localOut * 1000
+      revT0: ahora - localOut * 1000,
+      prep: ''
     }
     const a = va.current
     if (!a || !seg) return
@@ -1001,7 +1141,7 @@ export function MonitorRecortes(props: {
       w.style.transform = ''
       setMediaGain(w, 0)
     }
-    a.src = seg.src
+    cargar(a, seg.src)
     a.playbackRate = seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
     a.currentTime =
       seg.congelarEn !== undefined
@@ -1025,7 +1165,8 @@ export function MonitorRecortes(props: {
     if (!c) return
     c.current = {
       toggle: () => (reproduciendo ? parar() : empezar(termino ? 0 : posV)),
-      ir: (t) => (reproduciendo ? empezar(clamp(t, 0, durV)) : verFrame(clamp(t, 0, durV)))
+      ir: (t) => (reproduciendo ? empezar(clamp(t, 0, durV)) : verFrame(clamp(t, 0, durV))),
+      recorrer
     }
     return () => {
       c.current = null
