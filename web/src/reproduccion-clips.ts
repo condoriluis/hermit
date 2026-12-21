@@ -106,6 +106,13 @@ export type EstadoMotor = {
   segT0: number
   revT0: number
   prep: string
+  /** La hora del cuadro anterior: de ahí sale cuánto dura un cuadro de pantalla. */
+  antes: number
+  /**
+   * Cuánto va la vista previa por detrás del montaje (s): cada relevo cae en un cuadro de pantalla, no en el instante
+   * justo, y lo que entra arranca en su primer cuadro. Se descuenta en el relevo siguiente, así no se suma.
+   */
+  deuda: number
 }
 
 /** Lo que pone el componente: los dos videos, su imagen (crop, color, keyframes) y su sonido. */
@@ -124,7 +131,19 @@ export type Entorno<V extends Video = Video> = {
 export const otro = (k: Cual): Cual => (k === 'a' ? 'b' : 'a')
 
 export function estadoInicial(i = 0, ahora = 0): EstadoMotor {
-  return { i, cur: 'a', blend: false, t0: 0, dur: 0, tipo: '', segT0: ahora, revT0: ahora, prep: '' }
+  return {
+    i,
+    cur: 'a',
+    blend: false,
+    t0: 0,
+    dur: 0,
+    tipo: '',
+    segT0: ahora,
+    revT0: ahora,
+    prep: '',
+    antes: 0,
+    deuda: 0
+  }
 }
 
 /** El primer segundo de la fuente que suena en un tramo. */
@@ -138,10 +157,14 @@ export function cargar(v: Video, src: string): boolean {
 }
 
 /** El segundo del tramo (en tiempo de salida) que pone `v`. */
-export function localOutDe(e: EstadoMotor, seg: SegProg, v: Video, ahora: number): number {
-  if (seg.congelarEn !== undefined) return clamp((ahora - e.segT0) / 1000, 0, seg.d)
-  if (seg.reversa) return clamp((ahora - e.revT0) / 1000, 0, seg.d)
-  return clamp((v.currentTime - seg.desde) / seg.vel, 0, seg.d)
+export const localOutDe = (e: EstadoMotor, seg: SegProg, v: Video, ahora: number) =>
+  clamp(transcurrido(e, seg, v, ahora), 0, seg.d)
+
+/** Lo mismo sin el tope del tramo: cuánto se pasó de su final (o le faltó) en el cuadro en que se releva. */
+function transcurrido(e: EstadoMotor, seg: SegProg, v: Video, ahora: number): number {
+  if (seg.congelarEn !== undefined) return (ahora - e.segT0) / 1000
+  if (seg.reversa) return (ahora - e.revT0) / 1000
+  return (v.currentTime - seg.desde) / seg.vel
 }
 
 /** Deja `v` listo para poner `seg`: su velocidad, su imagen y su volumen. */
@@ -271,6 +294,14 @@ export function mezcla<V extends Video>(
 }
 
 /**
+ * Lo que el relevo de ahora adelanta (negativo) o atrasa respecto a su hora se suma a `deuda`. Con tope de un poco más
+ * de un cuadro: un video que se acabó antes de tiempo no hace que el siguiente se pase de su final.
+ */
+function pagar(e: EstadoMotor, desvio: number) {
+  e.deuda = clamp(e.deuda + desvio, -0.02, 0.02)
+}
+
+/**
  * Un cuadro de pantalla de la reproducción, a la hora `ahora` (ms): sigue la reversa, mezcla la transición en curso o
  * la empieza, y en cada corte pasa al otro video. `'fin'` cuando acabó el último tramo.
  */
@@ -287,16 +318,21 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     }
   }
   const localCur = localOutDe(e, seg, cur, ahora)
+  // Medio cuadro de pantalla: cada unión cae en el cuadro más cercano a su hora, ni el anterior ni el siguiente.
+  const medio = e.antes ? clamp((ahora - e.antes) / 2000, 0, 0.025) : 0
+  e.antes = ahora
   if (!e.blend) {
     precargar(e, p, env)
     env.visual(cur, seg, localCur, 1)
     env.ganancia(cur, env.gananciaClip(seg.clipNombre, localCur, seg.d))
-    // El tramo acaba en su segundo `d` de salida (o al acabarse su video), y su unión empieza `tr` antes: ni un cuadro
-    // antes, como en `unir.py`; si no, cada unión se come un trozo y la vista previa se adelanta al MP4.
-    const acabo = localCur >= seg.d || (seg.congelarEn === undefined && !seg.reversa && cur.ended)
+    // El tramo acaba en su segundo `d` de salida (o al acabarse su video), y su unión empieza `tr` antes, como en
+    // `unir.py`: si el relevo se adelanta, cada unión se come un trozo y la vista previa se adelanta al MP4.
+    const restan = seg.d - localCur - medio - e.deuda
+    const acabo = restan <= 0 || (seg.congelarEn === undefined && !seg.reversa && cur.ended)
     const ns = p[e.i + 1]
     const nxt = env[otro(e.cur)]
-    if (ns && seg.tr > 0 && (acabo || seg.d - localCur <= seg.tr)) {
+    if (ns && seg.tr > 0 && (acabo || restan <= seg.tr)) {
+      pagar(e, transcurrido(e, seg, cur, ahora) - (seg.d - seg.tr))
       entrar(e, nxt, ns)
       reponer(env, nxt, 0, ns, 0)
       e.segT0 = ahora
@@ -313,6 +349,7 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
       // Y este mismo cuadro ya es el primero de la mezcla (abajo), no uno con lo que entra encima y entero.
     } else if (acabo) {
       if (!ns) return 'fin'
+      pagar(e, transcurrido(e, seg, cur, ahora) - seg.d)
       entrar(e, nxt, ns)
       reponer(env, nxt, env.gananciaClip(ns.clipNombre, 0, ns.d), ns, 0)
       e.segT0 = ahora
