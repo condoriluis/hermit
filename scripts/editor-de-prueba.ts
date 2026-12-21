@@ -7,9 +7,10 @@
  * proyecto de medida. No se levanta `server/index.ts` entero: usa el `data/` de la copia (hilos, cuentas, agentes que
  * retomar) y medir no debe tocar nada de eso.
  */
-import { execFile } from 'node:child_process'
+import childProcess, { execFile } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -31,11 +32,14 @@ export const CLIPS = 20
 /** La card cuyo `cwd` (`<trabajo>/frutinovela`) contiene el proyecto: es de clips y produce video. */
 export const CARD = 'frutinovela'
 
-/** Lo que se detuvo el hilo del servidor, en ms. */
-export type Bloqueo = { p50: number; p99: number; max: number }
+/**
+ * Lo que se detuvo el hilo del servidor, en ms: en tiempo de reloj (`p50`, `p99`, `max`) y lo más que trabajó sin
+ * soltarse, en CPU del hilo (`cpu`; sin `process.threadCpuUsage`, el `max`).
+ */
+export type Bloqueo = { p50: number; p99: number; max: number; cpu: number }
 /** Cómo pedirle al servidor lo que se detuvo: desde la última vez (`paso`) y desde que empezó la medida (`total`). */
 export type Lazo = { paso: () => Promise<Bloqueo> | Bloqueo; total: () => Promise<Bloqueo> | Bloqueo }
-export type Paso = { nombre: string; ms: number; bloqueo: number }
+export type Paso = { nombre: string; ms: number; bloqueo: number; cpu?: number }
 
 const nombre = (i: number) => `esc-${String(i + 1).padStart(2, '0')}`
 
@@ -106,24 +110,95 @@ export async function servirEditor(trabajo: string): Promise<{ base: string; cer
   }
 }
 
+/** La CPU que ha gastado este hilo, en ms; `undefined` en un Node sin `process.threadCpuUsage`. */
+function cpuDelHilo(): number | undefined {
+  if (typeof process.threadCpuUsage !== 'function') return undefined
+  const { user, system } = process.threadCpuUsage()
+  return (user + system) / 1000
+}
+
 /** Un `Lazo` para medir el hilo de este mismo proceso. */
 export function crearLazo(): Lazo {
   const total = monitorEventLoopDelay({ resolution: 5 })
   const paso = monitorEventLoopDelay({ resolution: 5 })
   total.enable()
   paso.enable()
-  const leer = (h: ReturnType<typeof monitorEventLoopDelay>): Bloqueo => ({
+  // Lo mismo en CPU del hilo: la que gastó entre dos vueltas de un reloj de 5 ms. Con la máquina ocupada, el sistema
+  // le quita el núcleo al hilo y el reloj llega tarde aunque el código no haga nada; la CPU que gastó no crece.
+  let cpuPaso = 0
+  let cpuTotal = 0
+  let antes = cpuDelHilo()
+  const reloj =
+    antes === undefined
+      ? undefined
+      : setInterval(() => {
+          const ahora = cpuDelHilo() ?? 0
+          const gasto = ahora - (antes ?? 0)
+          antes = ahora
+          cpuPaso = Math.max(cpuPaso, gasto)
+          cpuTotal = Math.max(cpuTotal, gasto)
+        }, 5)
+  reloj?.unref()
+  const leer = (h: ReturnType<typeof monitorEventLoopDelay>, cpu: number): Bloqueo => ({
     p50: h.percentile(50) / 1e6,
     p99: h.percentile(99) / 1e6,
-    max: h.max / 1e6
+    max: h.max / 1e6,
+    cpu: reloj ? cpu : h.max / 1e6
   })
   return {
     paso: () => {
-      const r = leer(paso)
+      const r = leer(paso, cpuPaso)
       paso.reset()
+      cpuPaso = 0
       return r
     },
-    total: () => leer(total)
+    total: () => leer(total, cpuTotal)
+  }
+}
+
+/**
+ * Los programas que se lanzan en este proceso mientras se vigila: los síncronos (`spawnSync` y los suyos), que detienen
+ * el hilo lo que dure el programa, y los más que se lanzaron en una misma vuelta del hilo, sin soltarlo entre uno y otro.
+ * Lanzar uno, aunque sea asíncrono, detiene al que lo lanza hasta que el programa arranca: en Linux, 20 de golpe lo
+ * detenían 280–320 ms, más en Windows (`docs/agents/rendimiento.md`). Es tiempo de espera, no de CPU, y crece con la
+ * máquina ocupada: por eso se cuenta en vez de medirse. `soltar()` deja todo como estaba.
+ */
+export function vigilarProgramas(): { sincronos: string[]; porVuelta: () => number; soltar: () => void } {
+  const sincronos: string[] = []
+  const originales = new Map<string, unknown>()
+  for (const f of ['spawnSync', 'execFileSync', 'execSync'] as const) {
+    const original = childProcess[f] as (...a: unknown[]) => unknown
+    originales.set(f, original)
+    Object.assign(childProcess, {
+      [f]: (...a: unknown[]) => {
+        sincronos.push(`${f} ${String(a[0])}`)
+        return original(...a)
+      }
+    })
+  }
+  syncBuiltinESMExports()
+  // `spawn`, `execFile` y `exec` pasan todos por aquí, en los tres sistemas (no está en los tipos de Node). La vuelta
+  // acaba en el siguiente `setImmediate`.
+  const proto = childProcess.ChildProcess.prototype as unknown as { spawn: (...a: unknown[]) => unknown }
+  const lanzar = proto.spawn
+  let enVuelta = 0
+  let max = 0
+  proto.spawn = function (this: unknown, ...a: unknown[]) {
+    if (!enVuelta)
+      setImmediate(() => {
+        enVuelta = 0
+      })
+    max = Math.max(max, ++enVuelta)
+    return lanzar.apply(this, a)
+  }
+  return {
+    sincronos,
+    porVuelta: () => max,
+    soltar: () => {
+      Object.assign(childProcess, Object.fromEntries(originales))
+      syncBuiltinESMExports()
+      proto.spawn = lanzar
+    }
   }
 }
 
@@ -181,7 +256,8 @@ export async function recorrer(base: string, proyecto: string, lazo: Lazo): Prom
     const t0 = performance.now()
     const r = await hacer()
     const ms = typeof r === 'number' ? r : performance.now() - t0
-    pasos.push({ nombre, ms, bloqueo: (await lazo.paso()).max })
+    const b = await lazo.paso()
+    pasos.push({ nombre, ms, bloqueo: b.max, cpu: b.cpu })
   }
   await lazo.paso()
 
