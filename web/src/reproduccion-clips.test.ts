@@ -176,12 +176,9 @@ function comprobar(p: SegProg[], m: Medida) {
   assert.deepEqual(m.mal.slice(0, 3), [], 'la transición se pinta en el orden equivocado')
   assert.ok(m.acabo, 'no llegó al final')
   const total = p.reduce((s, x) => s + x.d - x.tr, 0) * 1000
-  // Ni se adelanta (cada tramo suena entero) ni se atrasa más de un cuadro por unión: el que entra arranca en el cuadro
-  // de pantalla en que acaba el que sale, que puede pasarse de su final menos de un cuadro.
-  assert.ok(
-    m.ms >= total - CUADRO && m.ms <= total + CUADRO * p.length + 1,
-    `duró ${m.ms | 0} ms y el montaje ${total | 0} ms`
-  )
+  // Ni se adelanta ni se atrasa: cada unión cae en el cuadro de pantalla más cercano a su hora (medio cuadro, como
+  // mucho), y lo que se desvía una no se suma a la siguiente.
+  assert.ok(Math.abs(m.ms - total) <= CUADRO * 1.5, `duró ${m.ms | 0} ms y el montaje ${total | 0} ms`)
   m.cuadros.forEach((n, i) => {
     // Lo que se ve de cada tramo sin solape: su duración menos las transiciones que lo tocan, a 60 cuadros por segundo.
     const solo = (p[i].d - p[i].tr - (p[i - 1]?.tr ?? 0)) * 60
@@ -240,19 +237,23 @@ test('con proxy o con la fuente, y si el proxy llega a media reproducción', () 
 })
 
 test('cada tramo se ve hasta su último cuadro y cada unión llega a su hora, sin derivar (12 cortes)', () => {
-  // Tramos de 3,3 s de clips de 4 s: el video sigue más allá de `fin`, y los finales no caen en un cuadro de pantalla.
-  const p = programa(13, [], 0.4, undefined, 3.3)
+  // Tramos de 3,31 s de clips de 4 s: el video sigue más allá de `fin`, y los finales no caen en un cuadro de pantalla
+  // (198,6 cuadros): si lo que se pasa cada relevo se sumara, al final serían 80 ms.
+  const p = programa(13, [], 0.4, undefined, 3.31)
   const m = reproducir(p)
   comprobar(p, m)
+  // Lo último que se ve de cada tramo: como mucho dos cuadros de pantalla antes de su final (el que lo cubre y lo que
+  // se descuenta del relevo anterior), menos que un cuadro de un video de 30 fps.
   m.hasta.forEach((h, i) => {
-    assert.ok(h >= p[i].d - CUADRO / 1000, `el tramo ${i} se dejó de ver en ${h.toFixed(3)} s de ${p[i].d} s`)
+    assert.ok(h >= p[i].d - (2 * CUADRO) / 1000, `el tramo ${i} se dejó de ver en ${h.toFixed(3)} s de ${p[i].d} s`)
   })
   // Y con transiciones: la mezcla empieza a `tr` del final, ni antes ni un cuadro después.
-  const q = programa(6, Array(5).fill('fade'), 0.5, undefined, 3.3)
+  const q = programa(6, Array(5).fill('fade'), 0.5, undefined, 3.31)
   const mq = reproducir(q)
   comprobar(q, mq)
   assert.equal(mq.restaban.length, 5)
-  for (const r of mq.restaban) assert.ok(r <= 0.5 && r > 0.5 - CUADRO / 1000, `la transición empezó a ${r} s del final`)
+  for (const r of mq.restaban)
+    assert.ok(Math.abs(r - 0.5) <= CUADRO / 1000, `la transición empezó a ${r.toFixed(3)} s del final`)
 })
 
 /** Un clip de prueba de `s` segundos, como los da `GET /api/recortes`. */
