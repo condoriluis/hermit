@@ -7,7 +7,16 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { CuentaClaude, Model } from '../shared/types.ts'
 import type { AgentOptions, AgentRun } from './agent.ts'
-import { cerrarCompartida, conectar, soltar, startAcp, valoresDe, type Conexion, type OpcionAcp, type SaborAcp } from './acp.ts'
+import {
+  cerrarCompartida,
+  conectar,
+  soltar,
+  startAcp,
+  valoresDe,
+  type Conexion,
+  type OpcionAcp,
+  type SaborAcp
+} from './acp.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { guardar } from './disco.ts'
 
@@ -46,7 +55,8 @@ const METODO = 'oauth-personal'
 const ENLACE = /Open the following link to authenticate the ACP server:\s*(\S+)/i
 
 /** Las llaves de Google del entorno mandarían sobre la cuenta: se quitan, como en T3 Code. */
-const FUERA = /^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_.*|GOOGLE_GENAI_USE_VERTEXAI|GCLOUD_PROJECT|CLOUDSDK_CORE_PROJECT|AGY_ACP_.*|GEMINI_HOME|ANTIGRAVITY_HARNESS_PATH|ELECTRON_RUN_AS_NODE)$/i
+const FUERA =
+  /^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_.*|GOOGLE_GENAI_USE_VERTEXAI|GCLOUD_PROJECT|CLOUDSDK_CORE_PROJECT|AGY_ACP_.*|GEMINI_HOME|ANTIGRAVITY_HARNESS_PATH|ELECTRON_RUN_AS_NODE)$/i
 
 /** Las carpetas temporales en uso. Al salir Hermit no llega el reloj que las borra (y el proceso ya se cerró: `server/acp.ts`). */
 const temporales = new Set<string>()
@@ -65,7 +75,8 @@ function barrer() {
   for (const d of readdirSync(tmpdir())) {
     if (!d.startsWith('hermit-agy-')) continue
     const ruta = join(tmpdir(), d)
-    if (Date.now() - (statSync(ruta, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 86_400_000) void rm(ruta, { recursive: true, force: true }).catch(() => {})
+    if (Date.now() - (statSync(ruta, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 86_400_000)
+      void rm(ruta, { recursive: true, force: true }).catch(() => {})
   }
 }
 
@@ -85,7 +96,10 @@ function lanzar(exe: string) {
     GEMINI_HOME: DATOS,
     AGY_ACP_FORCE_FILE_STORAGE: '1',
     PYTHONUNBUFFERED: '1',
-    ANTIGRAVITY_HARNESS_PATH: join(dirname(exe), process.platform === 'win32' ? 'localharness_external.exe' : 'localharness_external'),
+    ANTIGRAVITY_HARNESS_PATH: join(
+      dirname(exe),
+      process.platform === 'win32' ? 'localharness_external.exe' : 'localharness_external'
+    ),
     ...(process.platform === 'win32' ? { TEMP: temporal, TMP: temporal } : { TMPDIR: temporal })
   })
   // Tarda en soltar sus archivos después de cerrarse.
@@ -108,10 +122,20 @@ export function errorAntigravity(texto: string): { error: string; relevo?: boole
   const t = texto.trim()
   if (t.length > 2000) return
   if (/^Usage Limit Reached\b/i.test(t)) {
-    const cuando = /reset in ([^.\n]+)/i.exec(t)?.[1].replace(/\bdays?\b/g, (d) => (d === 'day' ? 'día' : 'días')).replace(/\bhours?\b/g, (h) => (h === 'hour' ? 'hora' : 'horas')).replace(/\bminutes?\b/g, (m) => (m === 'minute' ? 'minuto' : 'minutos'))
-    return { error: `Se acabó tu cuota de este grupo de modelos.${cuando ? ` Se renueva en ${cuando}.` : ''} Mientras, elige abajo un modelo del otro grupo (Gemini, o Claude y GPT) y pulsa «Reintentar».` }
+    const cuando = /reset in ([^.\n]+)/i
+      .exec(t)?.[1]
+      .replace(/\bdays?\b/g, (d) => (d === 'day' ? 'día' : 'días'))
+      .replace(/\bhours?\b/g, (h) => (h === 'hour' ? 'hora' : 'horas'))
+      .replace(/\bminutes?\b/g, (m) => (m === 'minute' ? 'minuto' : 'minutos'))
+    return {
+      error: `Se acabó tu cuota de este grupo de modelos.${cuando ? ` Se renueva en ${cuando}.` : ''} Mientras, elige abajo un modelo del otro grupo (Gemini, o Claude y GPT) y pulsa «Reintentar».`
+    }
   }
-  if (/^(?:Error:?\s*)?(?:Requested token count|The input\b|Prompt is too long|Input length)/i.test(t) && /\btokens?\b/i.test(t) && /exceed|too long|maximum/i.test(t)) {
+  if (
+    /^(?:Error:?\s*)?(?:Requested token count|The input\b|Prompt is too long|Input length)/i.test(t) &&
+    /\btokens?\b/i.test(t) &&
+    /exceed|too long|maximum/i.test(t)
+  ) {
     return { error: 'La conversación se pasó del tamaño que aguanta el modelo.', relevo: true }
   }
 }
@@ -141,7 +165,8 @@ const leerTardanzas = (): Partial<typeof TARDA> => {
   }
 }
 const dura = (que: keyof typeof TARDA) => leerTardanzas()[que] ?? TARDA[que]
-const medido = (que: keyof typeof TARDA, ms: number) => guardar(ARRANQUE, JSON.stringify({ ...leerTardanzas(), [que]: ms }))
+const medido = (que: keyof typeof TARDA, ms: number) =>
+  guardar(ARRANQUE, JSON.stringify({ ...leerTardanzas(), [que]: ms }))
 
 const SABOR: SaborAcp = {
   nombre: 'Antigravity',
@@ -197,10 +222,16 @@ let fallo = ''
 export function cuentaAntigravity(): CuentaClaude {
   const conectada = !!rutaAgente('antigravity') && existsSync(TOKEN) && !login
   const arranque = login?.c && !login.url ? { desde: login.c.desde, dura: dura('login') } : undefined
-  return { conectada, quien: conectada ? 'Cuenta de Google' : undefined, conectando: login && { url: login.url, arranque }, error: fallo || undefined }
+  return {
+    conectada,
+    quien: conectada ? 'Cuenta de Google' : undefined,
+    conectando: login && { url: login.url, arranque },
+    error: fallo || undefined
+  }
 }
 
-export const conectandoAntigravity = () => (login ? 'Se está conectando la cuenta de Google de Antigravity. Termina de autorizarla primero.' : null)
+export const conectandoAntigravity = () =>
+  login ? 'Se está conectando la cuenta de Google de Antigravity. Termina de autorizarla primero.' : null
 
 /**
  * Inicia sesión: el servidor ACP tarda en arrancar y luego abre él mismo el navegador en la página de Google, y espera en
@@ -228,11 +259,12 @@ export async function conectarAntigravity(): Promise<CuentaClaude> {
       // terminó» a secas no decía nada de lo que pasa en las computadoras donde no entra.
       if (login !== este) return
       const porque = e instanceof Error ? e.message : String(e)
-      fallo = !arranco && porque.includes('(initialize)')
-        ? 'Antigravity no terminó de arrancar en 10 minutos. Cada vez que se abre desempaca 335 MB en la carpeta temporal, y en esta computadora no le alcanzó el tiempo: suele ser el antivirus revisando cada archivo, o el disco casi lleno. Vuelve a intentarlo con menos programas abiertos.'
-        : este.c?.rpc.terminado && !existsSync(TOKEN)
-          ? `No se terminó de iniciar sesión (${porque}). Vuelve a intentarlo.`
-          : porque
+      fallo =
+        !arranco && porque.includes('(initialize)')
+          ? 'Antigravity no terminó de arrancar en 10 minutos. Cada vez que se abre desempaca 335 MB en la carpeta temporal, y en esta computadora no le alcanzó el tiempo: suele ser el antivirus revisando cada archivo, o el disco casi lleno. Vuelve a intentarlo con menos programas abiertos.'
+          : este.c?.rpc.terminado && !existsSync(TOKEN)
+            ? `No se terminó de iniciar sesión (${porque}). Vuelve a intentarlo.`
+            : porque
       try {
         mkdirSync(DATOS, { recursive: true })
         guardar(REGISTRO, [new Date().toISOString(), porque, '', ...este.lineas].join('\n'))
