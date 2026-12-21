@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,24 +48,31 @@ async function pedir(ruta: string, init?: RequestInit) {
 }
 const json = async (ruta: string, init?: RequestInit) => JSON.parse((await pedir(ruta, init)).cuerpo.toString('utf8'))
 
-/** Lo que ffprobe dice del archivo, como lo preguntaba `recortes.ts` antes de Spec 14. */
-function ffprobe(ruta: string, args: string[]): string {
-  return spawnSync('ffprobe', ['-v', 'error', ...args, ruta], { encoding: 'utf8' }).stdout ?? ''
-}
-const duracionDelVideo = (ruta: string) =>
-  ffprobe(ruta, [
-    '-select_streams',
-    'v:0',
-    '-show_entries',
-    'stream=duration:format=duration',
-    '-of',
-    'default=nw=1:nk=1'
-  ])
+/**
+ * Lo que ffprobe dice del archivo, como lo preguntaba `recortes.ts` antes de Spec 14. Sin detener el hilo, que es
+ * también el del servidor: con la máquina ocupada, unos segundos detenido y el servidor cerraba la conexión que el
+ * `fetch` siguiente iba a reusar (ECONNRESET).
+ */
+const ffprobe = (ruta: string, args: string[]) =>
+  new Promise<string>((listo) =>
+    execFile('ffprobe', ['-v', 'error', ...args, ruta], (_e, stdout) => listo(stdout ?? ''))
+  )
+const duracionDelVideo = async (ruta: string) =>
+  (
+    await ffprobe(ruta, [
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=duration:format=duration',
+      '-of',
+      'default=nw=1:nk=1'
+    ])
+  )
     .split(/\s+/)
     .map(Number)
     .filter((n) => Number.isFinite(n) && n > 0)[0] ?? 0
-const duracion = (ruta: string) =>
-  Math.max(0, Number(ffprobe(ruta, ['-show_entries', 'format=duration', '-of', 'csv=p=0']).trim()) || 0)
+const duracion = async (ruta: string) =>
+  Math.max(0, Number((await ffprobe(ruta, ['-show_entries', 'format=duration', '-of', 'csv=p=0'])).trim()) || 0)
 
 // Va primero, con todo en frío: lo que el servidor ya midió no cuenta.
 //
@@ -100,16 +107,18 @@ test('GET /api/recortes contesta los clips con la duración y la fecha de su arc
 }, async () => {
   const nombres = readdirSync(join(proyecto, 'clips')).sort()
   assert.equal(nombres.length, CLIPS)
-  const clips = nombres.map((f) => {
-    const ruta = join(proyecto, 'clips', f)
-    return {
-      nombre: f.replace('.mp4', ''),
-      ruta: ruta.replaceAll('\\', '/'),
-      duracion: duracionDelVideo(ruta),
-      mtime: Math.round(statSync(ruta).mtimeMs),
-      ...ajusteBase()
-    }
-  })
+  const clips = await Promise.all(
+    nombres.map(async (f) => {
+      const ruta = join(proyecto, 'clips', f)
+      return {
+        nombre: f.replace('.mp4', ''),
+        ruta: ruta.replaceAll('\\', '/'),
+        duracion: await duracionDelVideo(ruta),
+        mtime: Math.round(statSync(ruta).mtimeMs),
+        ...ajusteBase()
+      }
+    })
+  )
   const d = await json(`/api/recortes?${q()}`)
   assert.deepEqual(d, {
     proyecto,
@@ -143,7 +152,7 @@ test('guardar un recorte cambia lo que contestan el GET y la línea de tiempo', 
 test('los audios del proyecto y su onda', { skip: !hayFfmpeg }, async () => {
   const musica = join(proyecto, 'audio', 'musica.wav')
   assert.deepEqual(await json(`/api/recortes/audios?${q()}`), {
-    audios: [{ nombre: 'musica', src: musica.replaceAll('\\', '/'), duracion: duracion(musica) }]
+    audios: [{ nombre: 'musica', src: musica.replaceAll('\\', '/'), duracion: await duracion(musica) }]
   })
   const onda = await json(`/api/recortes/onda?${q()}&src=audio/musica.wav`)
   assert.equal(onda.porSegundo, 50)
@@ -164,7 +173,7 @@ test('las tiras: un índice por fuente, hojas con caché larga, y recortar no re
     {
       v: '',
       cada: 0.5,
-      n: Math.ceil(duracionDelVideo(ruta) / 0.5),
+      n: Math.ceil((await duracionDelVideo(ruta)) / 0.5),
       porHoja: 60,
       ancho: 46,
       alto: 80,
