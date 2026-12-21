@@ -32,11 +32,19 @@ const iso = (cuando: string) => new Date(cuando.replace(' ', 'T')).toISOString()
 /** Título (la primera línea del texto, como lo vería quien lo busca) y descripción (texto + hashtags). */
 function datosDe(p: { texto: string; tags: string[] }, cuando: string): DatosYoutube {
   const texto = p.texto.trim().replace(/[<>]/g, '')
-  const primera = texto.split('\n').map((l) => l.trim()).find(Boolean) ?? ''
+  const primera =
+    texto
+      .split('\n')
+      .map((l) => l.trim())
+      .find(Boolean) ?? ''
   const titulo = [...primera].slice(0, 100).join('').trim() || 'Video'
-  const etiquetas = p.tags.map((t) => `#${t.replace(/#/g, '').trim()}`).filter((t) => t !== '#').join(' ')
+  const etiquetas = p.tags
+    .map((t) => `#${t.replace(/#/g, '').trim()}`)
+    .filter((t) => t !== '#')
+    .join(' ')
   let descripcion = [texto, etiquetas].filter(Boolean).join('\n\n')
-  while (Buffer.byteLength(descripcion, 'utf8') > MAX_DESCRIPCION && descripcion.length) descripcion = descripcion.slice(0, -50)
+  while (Buffer.byteLength(descripcion, 'utf8') > MAX_DESCRIPCION && descripcion.length)
+    descripcion = descripcion.slice(0, -50)
   return { titulo, descripcion: descripcion.trimEnd(), privacidad: 'private', infantil: false, sintetico: true, cuando }
 }
 
@@ -47,7 +55,8 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
   try {
     if (existsSync(archivo)) {
       const d = JSON.parse(readFileSync(archivo, 'utf8')) as Datos
-      if (!d || typeof d !== 'object' || !d.subidas || typeof d.subidas !== 'object' || Array.isArray(d.subidas)) throw new Error('Datos inválidos')
+      if (!d || typeof d !== 'object' || !d.subidas || typeof d.subidas !== 'object' || Array.isArray(d.subidas))
+        throw new Error('Datos inválidos')
       datos = d
     }
   } catch (e) {
@@ -64,12 +73,21 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
     try {
       return await yt.token()
     } catch (e) {
-      throw new SinSesion(e instanceof Error ? e.message : 'La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.')
+      throw new SinSesion(
+        e instanceof Error
+          ? e.message
+          : 'La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.'
+      )
     }
   }
-  const esDeSesion = (e: unknown) => e instanceof Error && /autorización de YouTube caducó|autorizar el canal|retiró el permiso/.test(e.message)
+  const esDeSesion = (e: unknown) =>
+    e instanceof Error && /autorización de YouTube caducó|autorizar el canal|retiró el permiso/.test(e.message)
   const pedir = async (url: string, init: RequestInit = {}) => {
-    const res = await fetch(url, { ...init, headers: { ...init.headers, authorization: `Bearer ${await token()}` }, signal: AbortSignal.timeout(30_000) })
+    const res = await fetch(url, {
+      ...init,
+      headers: { ...init.headers, authorization: `Bearer ${await token()}` },
+      signal: AbortSignal.timeout(30_000)
+    })
     if (!res.ok) throw await errorYoutube(res)
     return res
   }
@@ -92,15 +110,32 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
         cuenta: c?.nombre ?? null,
         foto: c?.foto,
         // Sin el permiso de programación no se puede soltar a su hora: se avisa en la fila como un token por renovar.
-        renovacion: c && !yt.programar() ? 'Falta autorizar la programación del canal: en «YouTube», abajo, «Autorizar programación».' : undefined
+        renovacion:
+          c && !yt.programar()
+            ? 'Falta autorizar la programación del canal: en «YouTube», abajo, «Autorizar programación».'
+            : undefined
       }
     },
 
     // Sube el video (reanudable, por si se corta) y lo deja privado con su `publishAt`. Con el video ya arriba —un
     // reintento o «Pasar al ritmo nuevo»— solo cambia la fecha, sin volver a subirlo.
-    async programar(_nav: Navegador, p: { ruta: string; huella: string; texto: string; tags: string[]; cuando: string; ref: string; reintento: boolean }) {
+    async programar(
+      _nav: Navegador,
+      p: {
+        ruta: string
+        huella: string
+        texto: string
+        tags: string[]
+        cuando: string
+        ref: string
+        reintento: boolean
+      }
+    ) {
       if (roto) throw new Error(roto)
-      if (!yt.programar()) throw new SinSesion('El canal no autorizó programar publicaciones. En Opciones → Redes → YouTube, pulsa «Autorizar programación» y la cola sigue sola.')
+      if (!yt.programar())
+        throw new SinSesion(
+          'El canal no autorizó programar publicaciones. En Opciones → Redes → YouTube, pulsa «Autorizar programación» y la cola sigue sola.'
+        )
       let s = datos.subidas[p.ref]
       if (!s) {
         let total: number
@@ -118,7 +153,8 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
         await programarShort(s, token, guardarDatos)
       } catch (e) {
         if (e instanceof SinSesion) throw e
-        if (esDeSesion(e)) throw new SinSesion('La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.')
+        if (esDeSesion(e))
+          throw new SinSesion('La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.')
         throw e
       }
     },
@@ -131,7 +167,11 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
     async quitar(ref) {
       const s = datos.subidas[ref]
       if (s?.id) {
-        const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?id=${encodeURIComponent(s.id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${await token()}` }, signal: AbortSignal.timeout(30_000) })
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?id=${encodeURIComponent(s.id)}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${await token()}` },
+          signal: AbortSignal.timeout(30_000)
+        })
         if (!res.ok && res.status !== 404) throw await errorYoutube(res)
       }
       delete datos.subidas[ref]
@@ -147,8 +187,12 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
       const ids = [...porId.keys()]
       for (let i = 0; i < ids.length; i += 50) {
         const tanda = ids.slice(i, i + 50)
-        const res = await pedir(`https://www.googleapis.com/youtube/v3/videos?part=status&id=${tanda.map(encodeURIComponent).join(',')}`)
-        const j = (await res.json()) as { items?: { id: string; status: { privacyStatus?: string; publishAt?: string } }[] }
+        const res = await pedir(
+          `https://www.googleapis.com/youtube/v3/videos?part=status&id=${tanda.map(encodeURIComponent).join(',')}`
+        )
+        const j = (await res.json()) as {
+          items?: { id: string; status: { privacyStatus?: string; publishAt?: string } }[]
+        }
         const vistos = new Set<string>()
         for (const it of j.items ?? []) {
           vistos.add(it.id)
@@ -157,13 +201,19 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
           const st = it.status
           if (st.privacyStatus === 'public' || st.privacyStatus === 'unlisted') salida[ref] = { estado: 'publicado' }
           else if (st.privacyStatus === 'private') {
-            if (st.publishAt && Date.parse(st.publishAt) < Date.now() - 30 * 60000) salida[ref] = { estado: 'error', error: 'YouTube no lo publicó a su hora. Revísalo en YouTube Studio.' }
-            else if (!st.publishAt) salida[ref] = { estado: 'error', error: 'El video quedó privado sin fecha de publicación. Revísalo en YouTube Studio.' }
+            if (st.publishAt && Date.parse(st.publishAt) < Date.now() - 30 * 60000)
+              salida[ref] = { estado: 'error', error: 'YouTube no lo publicó a su hora. Revísalo en YouTube Studio.' }
+            else if (!st.publishAt)
+              salida[ref] = {
+                estado: 'error',
+                error: 'El video quedó privado sin fecha de publicación. Revísalo en YouTube Studio.'
+              }
           }
         }
         for (const id of tanda) {
           const ref = porId.get(id)
-          if (ref && !vistos.has(id)) salida[ref] = { estado: 'error', error: 'El video ya no está en YouTube. ¿Lo borraste en Studio?' }
+          if (ref && !vistos.has(id))
+            salida[ref] = { estado: 'error', error: 'El video ya no está en YouTube. ¿Lo borraste en Studio?' }
         }
       }
       return salida
