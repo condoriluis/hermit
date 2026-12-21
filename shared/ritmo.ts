@@ -14,7 +14,8 @@ export const RITMO_POSTS_FB: Ritmo = { porDia: 2, cadaDias: 1, inicio: '2026-10-
 
 const dos = (n: number) => String(n).padStart(2, '0')
 /** `'2026-10-27 12:00'`, en hora local. */
-export const fechaRitmo = (d: Date) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`
+export const fechaRitmo = (d: Date) =>
+  `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`
 const DIA = 24 * 3600000
 const utc = (dia: string) => Date.UTC(+dia.slice(0, 4), +dia.slice(5, 7) - 1, +dia.slice(8, 10))
 
@@ -70,15 +71,23 @@ export function huecos(r: Ritmo, n: number, ocupados: Iterable<string>, minimo: 
  */
 export function validarRitmo(x: Partial<Ritmo>, antes: Ritmo): Ritmo {
   const entero = (v: unknown, min: number, max: number, que: string) => {
-    if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) throw new Error(`${que}: un número de ${min} a ${max}.`)
+    if (!Number.isInteger(v) || (v as number) < min || (v as number) > max)
+      throw new Error(`${que}: un número de ${min} a ${max}.`)
     return v as number
   }
   const porDia = entero(x.porDia, 1, 24, 'Videos por día')
   const cadaDias = entero(x.cadaDias, 1, 30, 'Cada cuántos días')
-  const cadaMin = porDia === 1 ? (Number.isInteger(x.cadaMin) && x.cadaMin! >= 5 ? x.cadaMin! : antes.cadaMin) : entero(x.cadaMin, 5, 720, 'Minutos entre uno y otro')
-  if (typeof x.desde !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(x.desde)) throw new Error('Elige la hora del primero.')
+  const cadaMin =
+    porDia === 1
+      ? Number.isInteger(x.cadaMin) && x.cadaMin! >= 5
+        ? x.cadaMin!
+        : antes.cadaMin
+      : entero(x.cadaMin, 5, 720, 'Minutos entre uno y otro')
+  if (typeof x.desde !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(x.desde))
+    throw new Error('Elige la hora del primero.')
   const [h, m] = x.desde.split(':').map(Number)
-  if (h * 60 + m + (porDia - 1) * cadaMin >= 24 * 60) throw new Error('El último saldría después de medianoche: empieza antes, o deja menos minutos entre uno y otro.')
+  if (h * 60 + m + (porDia - 1) * cadaMin >= 24 * 60)
+    throw new Error('El último saldría después de medianoche: empieza antes, o deja menos minutos entre uno y otro.')
   const valido = typeof x.inicio === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.inicio) && Number.isFinite(utc(x.inicio))
   const inicio = valido ? x.inicio! : cadaDias === antes.cadaDias ? antes.inicio : fechaRitmo(new Date()).slice(0, 10)
   return { porDia, cadaDias, inicio, desde: x.desde, cadaMin }
