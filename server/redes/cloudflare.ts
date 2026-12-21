@@ -22,7 +22,14 @@ declare const __NUBE__: string | undefined
 const codigo = (): Promise<string> => (typeof __NUBE__ !== 'undefined' ? Promise.resolve(__NUBE__) : armar())
 async function armar() {
   const { build } = await import('esbuild')
-  const r = await build({ entryPoints: [join(import.meta.dirname, '..', '..', 'nube', 'src', 'index.ts')], bundle: true, format: 'esm', target: 'es2022', write: false, logLevel: 'silent' })
+  const r = await build({
+    entryPoints: [join(import.meta.dirname, '..', '..', 'nube', 'src', 'index.ts')],
+    bundle: true,
+    format: 'esm',
+    target: 'es2022',
+    write: false,
+    logLevel: 'silent'
+  })
   return r.outputFiles[0].text
 }
 const version = (js: string) => createHash('sha256').update(js).digest('hex').slice(0, 12)
@@ -39,15 +46,25 @@ class Cloudflare extends Error {
 async function cf<T>(token: string, metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
   const res = await fetch(`${API}${ruta}`, {
     method: metodo,
-    headers: { authorization: `Bearer ${token}`, ...(cuerpo !== undefined && !(cuerpo instanceof FormData) ? { 'content-type': 'application/json' } : {}) },
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(cuerpo !== undefined && !(cuerpo instanceof FormData) ? { 'content-type': 'application/json' } : {})
+    },
     body: cuerpo instanceof FormData ? cuerpo : cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined
   }).catch((e) => {
     throw new Error(`No llegué a Cloudflare: ${e instanceof Error ? e.message : e}`)
   })
-  const j = (await res.json().catch(() => ({}))) as { success?: boolean; result?: T; errors?: { code: number; message: string }[] }
+  const j = (await res.json().catch(() => ({}))) as {
+    success?: boolean
+    result?: T
+    errors?: { code: number; message: string }[]
+  }
   if (!res.ok || j.success === false) {
     const errores = j.errors ?? []
-    throw new Cloudflare(errores.map((e) => e.message).join(' · ') || `Cloudflare respondió ${res.status}`, errores.map((e) => e.code))
+    throw new Cloudflare(
+      errores.map((e) => e.message).join(' · ') || `Cloudflare respondió ${res.status}`,
+      errores.map((e) => e.code)
+    )
   }
   return j.result as T
 }
@@ -75,9 +92,14 @@ export async function montarNube(token: string): Promise<string> {
 /** Sube el Worker `nombre`, con su bucket del mismo nombre, a la cuenta del token. No guarda nada en esta computadora. */
 export async function desplegar(token: string, nombre: string, secreto: string): Promise<{ url: string; js: string }> {
   const cuentas = await cf<{ id: string }[]>(token, 'GET', '/accounts').catch((e) => {
-    throw new Error(e instanceof Cloudflare ? 'Cloudflare no aceptó ese token. Créalo con el enlace de Hermit y cópialo entero.' : e.message)
+    throw new Error(
+      e instanceof Cloudflare
+        ? 'Cloudflare no aceptó ese token. Créalo con el enlace de Hermit y cópialo entero.'
+        : e.message
+    )
   })
-  if (!cuentas.length) throw new Error('Ese token no tiene permiso sobre ninguna cuenta. Créalo otra vez con el enlace de Hermit.')
+  if (!cuentas.length)
+    throw new Error('Ese token no tiene permiso sobre ninguna cuenta. Créalo otra vez con el enlace de Hermit.')
   const cuenta = `/accounts/${cuentas[0].id}`
 
   // El bucket: si ya existe (la montaste antes), sirve el mismo. Sin R2 activado, Cloudflare no deja crearlo.
@@ -89,8 +111,16 @@ export async function desplegar(token: string, nombre: string, secreto: string):
   })
 
   // La dirección de la cuenta en workers.dev. Una cuenta nueva no la tiene: se le pone una al azar.
-  let sub = await cf<{ subdomain?: string }>(token, 'GET', `${cuenta}/workers/subdomain`).then((r) => r.subdomain, () => undefined)
-  if (!sub) sub = (await cf<{ subdomain: string }>(token, 'PUT', `${cuenta}/workers/subdomain`, { subdomain: `hermit-${randomBytes(4).toString('hex')}` })).subdomain
+  let sub = await cf<{ subdomain?: string }>(token, 'GET', `${cuenta}/workers/subdomain`).then(
+    (r) => r.subdomain,
+    () => undefined
+  )
+  if (!sub)
+    sub = (
+      await cf<{ subdomain: string }>(token, 'PUT', `${cuenta}/workers/subdomain`, {
+        subdomain: `hermit-${randomBytes(4).toString('hex')}`
+      })
+    ).subdomain
   const url = `https://${nombre}.${sub}.workers.dev`
 
   const js = await codigo()
@@ -130,6 +160,7 @@ export async function nubeAlDia() {
   const token = leer(TOKEN)
   if (!token || !leer(NUBE)) return
   if (leer(VERSION) === version(await codigo())) return
-  await montarNube(token).catch((e) => console.error('redes: no pude poner al día tu nube de Cloudflare:', e instanceof Error ? e.message : e))
+  await montarNube(token).catch((e) =>
+    console.error('redes: no pude poner al día tu nube de Cloudflare:', e instanceof Error ? e.message : e)
+  )
 }
-
