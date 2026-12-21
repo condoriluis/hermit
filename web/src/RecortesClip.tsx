@@ -21,6 +21,7 @@ import {
   type Entorno,
   localOutDe,
   paso,
+  programaDe,
   reponer,
   type SegProg,
   solo
@@ -671,34 +672,15 @@ export function MonitorRecortes(props: {
 
   const proxies = useProxies(props.donde, !enVivo, datos.clips.map((c) => `${c.ruta}|${c.mtime ?? 0}`).join('\n'))
   /** El programa de la vista previa: cada tramo que queda de cada clip, con velocidad, crop, color, keyframes y transición. */
-  const prog = useMemo<SegProg[]>(() => {
-    const { eff, trans } = posiciones(datos.clips, ajustes, undefined, props.orden)
-    const out: SegProg[] = []
-    eff.forEach((e, i) => {
-      const tr = trans[i] ?? 0
-      const src = proxies[e.c.ruta] ?? urlPieza(e.c.ruta, { t: e.c.mtime ?? 0 })
-      const aj = ajustes[e.c.nombre]
-      e.segs.forEach(([a, b], j) => {
-        const ultimo = j === e.segs.length - 1
-        out.push({
-          clipNombre: e.c.nombre,
-          src,
-          desde: a,
-          fin: b,
-          d: e.congelarEn !== undefined ? e.d : (b - a) / e.vel,
-          vel: e.vel,
-          reversa: e.reversa,
-          congelarEn: e.congelarEn,
-          crop: aj?.crop,
-          color: aj?.color,
-          keyframes: aj?.keyframes,
-          tipo: ultimo && tr ? e.transicion : '',
-          tr: ultimo ? tr : 0
-        })
-      })
-    })
-    return out
-  }, [datos.clips, ajustes, props.orden, proxies])
+  const prog = useMemo<SegProg[]>(
+    () =>
+      programaDe(
+        posiciones(datos.clips, ajustes, undefined, props.orden),
+        ajustes,
+        (c) => proxies[c.ruta] ?? urlPieza(c.ruta, { t: c.mtime ?? 0 })
+      ),
+    [datos.clips, ajustes, props.orden, proxies]
+  )
   const progRef = useRef(prog)
   progRef.current = prog
   const total = useMemo(() => prog.reduce((s, p) => s + p.d - p.tr, 0), [prog])
