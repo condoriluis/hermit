@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -88,8 +88,11 @@ async function esperar(): Promise<Lista> {
   }
   throw new Error('Los proxies no terminaron en 60 s')
 }
+/** Sin detener el hilo, que es también el del servidor (como en `recortes-servidor.test.ts`). */
 const probar = (ruta: string, args: string[]) =>
-  spawnSync('ffprobe', ['-v', 'error', ...args, ruta], { encoding: 'utf8' }).stdout.trim()
+  new Promise<string>((listo) =>
+    execFile('ffprobe', ['-v', 'error', ...args, ruta], (_e, stdout) => listo(String(stdout ?? '').trim()))
+  )
 const cuadros = (ruta: string) =>
   probar(ruta, [
     '-select_streams',
@@ -100,8 +103,8 @@ const cuadros = (ruta: string) =>
     '-of',
     'csv=p=0'
   ])
-const duracionDe = (ruta: string) =>
-  Number(probar(ruta, ['-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0']))
+const duracionDe = async (ruta: string) =>
+  Number(await probar(ruta, ['-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0']))
 
 // Va primero, con todo en frío.
 test('los proxies se hacen en segundo plano sin detener el servidor', { skip: !hayFfmpeg }, async (t) => {
@@ -138,16 +141,16 @@ test('cada proxy tiene los cuadros y la duración de su fuente, y no pasa de LAD
     const archivo = join(carpetaProxies(proyecto), `${clave}.mp4`)
     const [, tamano] = TAMANOS[Number(/esc-(\d+)/.exec(fuente)?.[1]) - 1]
     assert.equal(
-      probar(archivo, ['-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0']),
+      await probar(archivo, ['-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0']),
       tamano
     )
-    assert.equal(cuadros(archivo), cuadros(fuente))
-    assert.ok(
-      Math.abs(duracionDe(archivo) - duracionDe(fuente)) < 0.04,
-      `${duracionDe(archivo)} ≠ ${duracionDe(fuente)}`
-    )
+    assert.equal(await cuadros(archivo), await cuadros(fuente))
+    const [da, df] = [await duracionDe(archivo), await duracionDe(fuente)]
+    assert.ok(Math.abs(da - df) < 0.04, `${da} ≠ ${df}`)
     // Ningún cuadro queda a más de GOP de un cuadro clave.
-    const claves = probar(archivo, ['-select_streams', 'v:0', '-show_entries', 'packet=flags', '-of', 'csv=p=0'])
+    const claves = (
+      await probar(archivo, ['-select_streams', 'v:0', '-show_entries', 'packet=flags', '-of', 'csv=p=0'])
+    )
       .split('\n')
       .map((f) => f.includes('K'))
     let tras = 0
@@ -156,7 +159,7 @@ test('cada proxy tiene los cuadros y la duración de su fuente, y no pasa de LAD
       assert.ok(tras < GOP, `${tras} cuadros sin cuadro clave`)
     }
     assert.equal(
-      probar(archivo, ['-select_streams', 'a:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0']),
+      await probar(archivo, ['-select_streams', 'a:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0']),
       'aac'
     )
   }
