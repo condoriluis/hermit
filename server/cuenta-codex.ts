@@ -13,25 +13,33 @@ let lectura: Promise<CuentaClaude> | undefined
 let limites: { leido: number; valor: Promise<LimitesClaude> } | undefined
 let leyendoLimites = 0
 
-export const conectandoCodex = () => login ? 'Se está conectando la cuenta de ChatGPT. Termina de autorizarla primero.' : leyendoLimites ? 'Se están leyendo los límites de Codex.' : null
+export const conectandoCodex = () =>
+  login
+    ? 'Se está conectando la cuenta de ChatGPT. Termina de autorizarla primero.'
+    : leyendoLimites
+      ? 'Se están leyendo los límites de Codex.'
+      : null
 
 function cliente() {
   clearTimeout(reloj)
   if (!rpc) {
-    const nuevo = new CodexRpc((method, value) => {
-      if (method !== 'account/login/completed') return
-      const p = value as { loginId: string; success: boolean; error?: string }
-      if (p.loginId !== login?.id) return
-      login = undefined
-      limites = undefined
-      fallo = p.success ? undefined : p.error ?? 'No se pudo conectar la cuenta de ChatGPT.'
-      descansar()
-    }, (error) => {
-      if (rpc !== nuevo) return
-      rpc = undefined
-      if (login) fallo = error?.message ?? 'Se cerró el inicio de sesión. Vuelve a intentarlo.'
-      login = undefined
-    })
+    const nuevo = new CodexRpc(
+      (method, value) => {
+        if (method !== 'account/login/completed') return
+        const p = value as { loginId: string; success: boolean; error?: string }
+        if (p.loginId !== login?.id) return
+        login = undefined
+        limites = undefined
+        fallo = p.success ? undefined : (p.error ?? 'No se pudo conectar la cuenta de ChatGPT.')
+        descansar()
+      },
+      (error) => {
+        if (rpc !== nuevo) return
+        rpc = undefined
+        if (login) fallo = error?.message ?? 'Se cerró el inicio de sesión. Vuelve a intentarlo.'
+        login = undefined
+      }
+    )
     rpc = nuevo
   }
   return rpc
@@ -51,11 +59,24 @@ export function cuentaCodex(): Promise<CuentaClaude> {
     const c = cliente()
     try {
       await c.ready
-      const r = await c.request<{ account: { type: string; email?: string; planType?: string } | null }>('account/read', { refreshToken: false })
-      return { conectada: r.account?.type === 'chatgpt', quien: r.account?.email, plan: r.account?.planType, conectando: login && { url: login.url }, error: fallo, llave: llaveDe('codex') }
+      const r = await c.request<{ account: { type: string; email?: string; planType?: string } | null }>(
+        'account/read',
+        { refreshToken: false }
+      )
+      return {
+        conectada: r.account?.type === 'chatgpt',
+        quien: r.account?.email,
+        plan: r.account?.planType,
+        conectando: login && { url: login.url },
+        error: fallo,
+        llave: llaveDe('codex')
+      }
     } catch (error) {
       return { conectada: false, error: error instanceof Error ? error.message : String(error) }
-    } finally { lectura = undefined; descansar() }
+    } finally {
+      lectura = undefined
+      descansar()
+    }
   })()
   return lectura
 }
@@ -77,14 +98,20 @@ export function limitesCodex(): Promise<LimitesClaude> {
   // Con la llave no hay plan: se paga por uso.
   if (llaveEnUso('codex')) return Promise.resolve({ ventanas: [], llave: true })
   if (!limites || Date.now() - limites.leido > 60_000) {
-    limites = { leido: Date.now(), valor: (async () => {
-      leyendoLimites++
-      try {
-        const c = cliente()
-        await c.ready
-        return ventanasCodex(await c.request<LimitesCodexRpc>('account/rateLimits/read'))
-      } finally { leyendoLimites--; descansar() }
-    })() }
+    limites = {
+      leido: Date.now(),
+      valor: (async () => {
+        leyendoLimites++
+        try {
+          const c = cliente()
+          await c.ready
+          return ventanasCodex(await c.request<LimitesCodexRpc>('account/rateLimits/read'))
+        } finally {
+          leyendoLimites--
+          descansar()
+        }
+      })()
+    }
   }
   return limites.valor
 }
