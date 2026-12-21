@@ -28,7 +28,12 @@ function puente(): string {
 }
 
 function lanzar(modo: string, cwd: string) {
-  return spawn(process.execPath, [puente(), modo], { cwd, windowsHide: true, stdio: 'pipe', env: { ...entornoSinLlaves(), CURSOR_HOST_APP_NAME: 'Hermit' } })
+  return spawn(process.execPath, [puente(), modo], {
+    cwd,
+    windowsHide: true,
+    stdio: 'pipe',
+    env: { ...entornoSinLlaves(), CURSOR_HOST_APP_NAME: 'Hermit' }
+  })
 }
 
 /** Lee lo que escribe el puente, una línea JSON a la vez. */
@@ -89,7 +94,15 @@ function herramienta(t: { type?: string; args?: any }): { name: string; input: u
     case 'task':
       return { name: 'Agent', input: { description: a.description, prompt: a.prompt } }
     case 'updateTodos':
-      return { name: 'TodoWrite', input: { todos: (a.todos ?? []).map((x: any) => ({ content: x.content, status: x.status === 'inProgress' ? 'in_progress' : x.status })) } }
+      return {
+        name: 'TodoWrite',
+        input: {
+          todos: (a.todos ?? []).map((x: any) => ({
+            content: x.content,
+            status: x.status === 'inProgress' ? 'in_progress' : x.status
+          }))
+        }
+      }
   }
   return { name: t.type ?? 'Herramienta', input: a }
 }
@@ -100,12 +113,16 @@ function salida(r: any): string {
   if (r.status === 'error') return typeof r.error === 'string' ? r.error : JSON.stringify(r.error)
   const v = r.value
   if (typeof v === 'string') return v
-  if (v && (typeof v.stdout === 'string' || typeof v.stderr === 'string')) return [v.stdout, v.stderr].filter(Boolean).join('\n')
+  if (v && (typeof v.stdout === 'string' || typeof v.stderr === 'string'))
+    return [v.stdout, v.stderr].filter(Boolean).join('\n')
   return v ? JSON.stringify(v, null, 2).slice(0, 20_000) : ''
 }
 
 /** `cursor:claude-opus-4-8` y el esfuerzo → lo que pide el SDK. */
-const seleccion = (model: string, effort?: string) => ({ id: model.replace(/^cursor:/, ''), ...(effort ? { params: [{ id: 'effort', value: effort }] } : {}) })
+const seleccion = (model: string, effort?: string) => ({
+  id: model.replace(/^cursor:/, ''),
+  ...(effort ? { params: [{ id: 'effort', value: effort }] } : {})
+})
 
 const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
 
@@ -146,11 +163,21 @@ export function startCursor(opts: AgentOptions): AgentRun {
       // Si no se abrió, el error es de abrir.
       alFallar(new Error(m.error ?? 'Cursor no pudo abrir la sesión.'))
       const u = m.usage
-      const tokens = u ? { input: (u.inputTokens ?? 0) + (u.cacheWriteTokens ?? 0), output: u.outputTokens ?? 0, cacheRead: u.cacheReadTokens ?? 0 } : CERO
+      const tokens = u
+        ? {
+            input: (u.inputTokens ?? 0) + (u.cacheWriteTokens ?? 0),
+            output: u.outputTokens ?? 0,
+            cacheRead: u.cacheReadTokens ?? 0
+          }
+        : CERO
       const siguiente = pendiente.shift()
       if (siguiente !== undefined && !detenido && m.status === 'finished') return enviar(siguiente)
       pendiente = []
-      return terminar(m.status === 'finished', m.status === 'cancelled' || detenido ? 'lo detuviste' : m.status === 'error' ? errorDe(m.error) : undefined, tokens)
+      return terminar(
+        m.status === 'finished',
+        m.status === 'cancelled' || detenido ? 'lo detuviste' : m.status === 'error' ? errorDe(m.error) : undefined,
+        tokens
+      )
     }
     // Lo metió en el turno: ya no va al acabar.
     const i = m.type === 'steer' && m.ack !== 'revert_to_followup' ? pendiente.indexOf(m.texto) : -1
@@ -161,7 +188,13 @@ export function startCursor(opts: AgentOptions): AgentRun {
     const habia = busy
     if (busy) {
       busy = false
-      emit({ t: 'turn_end', at: Date.now(), ok: false, error: detenido ? 'lo detuviste' : `Cursor se cerró${errores ? `: ${errores.trim().split('\n').pop()}` : '.'}`, caida: !detenido })
+      emit({
+        t: 'turn_end',
+        at: Date.now(),
+        ok: false,
+        error: detenido ? 'lo detuviste' : `Cursor se cerró${errores ? `: ${errores.trim().split('\n').pop()}` : '.'}`,
+        caida: !detenido
+      })
     }
     opts.onExit?.(cerrado ? undefined : { error: `Cursor se cerró (código ${code}).`, turno: habia })
   })
@@ -171,7 +204,12 @@ export function startCursor(opts: AgentOptions): AgentRun {
     switch (u.type) {
       case 'text-delta':
       case 'thinking-delta':
-        if (u.text) emit({ t: u.type === 'text-delta' ? 'text' : 'thinking', id: `${turno}:${parte}${u.type === 'thinking-delta' ? ':pensamiento' : ''}`, delta: u.text })
+        if (u.text)
+          emit({
+            t: u.type === 'text-delta' ? 'text' : 'thinking',
+            id: `${turno}:${parte}${u.type === 'thinking-delta' ? ':pensamiento' : ''}`,
+            delta: u.text
+          })
         return
       case 'tool-call-started':
       case 'tool-call-completed': {
@@ -183,7 +221,13 @@ export function startCursor(opts: AgentOptions): AgentRun {
         }
         if (u.type === 'tool-call-completed') {
           herramientas.delete(u.callId)
-          emit({ t: 'tool_update', id: u.callId, done: true, error: u.toolCall?.result?.status === 'error', output: salida(u.toolCall?.result) })
+          emit({
+            t: 'tool_update',
+            id: u.callId,
+            done: true,
+            error: u.toolCall?.result?.status === 'error',
+            output: salida(u.toolCall?.result)
+          })
         }
         return
       }
@@ -194,7 +238,9 @@ export function startCursor(opts: AgentOptions): AgentRun {
   }
 
   // Los MCP de Hermit, como los pide el SDK, y la configuración del proyecto y del usuario (sus reglas, skills y MCP).
-  const mcpServers = Object.fromEntries(Object.entries(mcpHermit(opts.lote, opts.hilo)).map(([n, s]) => [n, { type: 'stdio', ...s }]))
+  const mcpServers = Object.fromEntries(
+    Object.entries(mcpHermit(opts.lote, opts.hilo)).map(([n, s]) => [n, { type: 'stdio', ...s }])
+  )
   orden({
     type: 'abrir',
     resume: opts.resume,
@@ -203,7 +249,13 @@ export function startCursor(opts: AgentOptions): AgentRun {
       name: `Hermit ${opts.hilo ?? ''}`.trim(),
       mode: 'agent',
       mcpServers,
-      local: { cwd: opts.cwd, settingSources: ['project', 'user', 'team', 'mdm', 'plugins'], sandboxOptions: { enabled: false }, enableAgentRetries: true, autoReview: false }
+      local: {
+        cwd: opts.cwd,
+        settingSources: ['project', 'user', 'team', 'mdm', 'plugins'],
+        sandboxOptions: { enabled: false },
+        enableAgentRetries: true,
+        autoReview: false
+      }
     }
   })
 
@@ -214,7 +266,15 @@ export function startCursor(opts: AgentOptions): AgentRun {
     // Cursor no tiene instrucciones de sistema que el SDK deje poner: van al principio del primer mensaje.
     const text = conRutas(primero ? `<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n${texto}` : texto, images)
     primero = false
-    const mensaje = images.length ? { text, images: images.map((p) => ({ mimeType: IMAGE_TYPES[extname(p).toLowerCase()] ?? 'image/png', data: readFileSync(p).toString('base64') })) } : text
+    const mensaje = images.length
+      ? {
+          text,
+          images: images.map((p) => ({
+            mimeType: IMAGE_TYPES[extname(p).toLowerCase()] ?? 'image/png',
+            data: readFileSync(p).toString('base64')
+          }))
+        }
+      : text
     orden({ type: 'mandar', mensaje, modelo: seleccion(opts.model, opts.effort) })
   }
 
@@ -266,8 +326,10 @@ export function startCursor(opts: AgentOptions): AgentRun {
 /** Los errores de Cursor, en palabras de Hermit. */
 function errorDe(error = ''): string {
   if (/plan_required|paid plan/i.test(error)) return 'Cursor pide un plan de pago para usar su agente.'
-  if (/unauthenticated|not logged in|AuthenticationError|api key/i.test(error)) return 'Conecta tu cuenta de Cursor en Opciones.'
-  if (/rate.?limit|usage.?limit|resource_exhausted|\b429\b/i.test(error)) return 'Llegaste al límite de uso de tu plan de Cursor. Espera o revisa tu plan.'
+  if (/unauthenticated|not logged in|AuthenticationError|api key/i.test(error))
+    return 'Conecta tu cuenta de Cursor en Opciones.'
+  if (/rate.?limit|usage.?limit|resource_exhausted|\b429\b/i.test(error))
+    return 'Llegaste al límite de uso de tu plan de Cursor. Espera o revisa tu plan.'
   return error || 'Cursor falló.'
 }
 
@@ -284,9 +346,15 @@ export async function modelosCursor(): Promise<Model[]> {
   try {
     const { modelos } = await consultar<{ modelos: ModeloCursor[] }>('modelos')
     return modelos.map((m) => {
-      const esfuerzos = m.parameters?.find((p) => p.id === 'effort' || p.id === 'reasoning')?.values.map((v) => v.value) ?? []
+      const esfuerzos =
+        m.parameters?.find((p) => p.id === 'effort' || p.id === 'reasoning')?.values.map((v) => v.value) ?? []
       const porDefecto = m.variants?.find((v) => v.isDefault)?.params.find((p) => p.id === 'effort')?.value
-      return { id: `cursor:${m.id}`, label: `Cursor · ${m.displayName ?? m.id}`, efforts: esfuerzos, defaultEffort: porDefecto }
+      return {
+        id: `cursor:${m.id}`,
+        label: `Cursor · ${m.displayName ?? m.id}`,
+        efforts: esfuerzos,
+        defaultEffort: porDefecto
+      }
     })
   } catch {
     return []
@@ -300,11 +368,15 @@ let fallo = ''
 export async function cuentaCursor(): Promise<CuentaClaude> {
   if (login) return { conectada: false, conectando: { url: login.url } }
   if (!rutaAgente('cursor')) return { conectada: false, error: fallo || undefined }
-  const s = await consultar<{ conectada: boolean; quien?: string }>('estado').catch(() => ({ conectada: false, quien: undefined }))
+  const s = await consultar<{ conectada: boolean; quien?: string }>('estado').catch(() => ({
+    conectada: false,
+    quien: undefined
+  }))
   return { ...s, error: fallo || undefined, uso: 'https://cursor.com/dashboard' }
 }
 
-export const conectandoCursor = () => (login ? 'Se está conectando la cuenta de Cursor. Termina de autorizarla primero.' : null)
+export const conectandoCursor = () =>
+  login ? 'Se está conectando la cuenta de Cursor. Termina de autorizarla primero.' : null
 
 /** Abre el inicio de sesión del SDK: da un enlace que se autoriza en el navegador; el puente espera hasta 5 minutos. */
 export async function conectarCursor(): Promise<CuentaClaude> {
