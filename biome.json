@@ -32,6 +32,7 @@
     }
   },
   "json": { "formatter": { "trailingCommas": "none" } },
+  "yaml": { "formatter": { "quoteStyle": "single" } },
   "assist": { "enabled": false },
   "linter": {
     "enabled": true,
