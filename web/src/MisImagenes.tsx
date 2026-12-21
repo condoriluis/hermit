@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as TeclaReact } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { deTipo, type Card, type ImagenHecha, type SessionMeta } from '../../shared/types'
 import { IDIOMA } from '../../shared/idioma'
 import { api } from './api'
@@ -113,13 +114,13 @@ export function MisImagenes({
         marcar(i.ruta, false)
         hechas++
       } catch (e) {
-        const mensaje = e instanceof Error ? e.message : 'No pude pasar una imagen a video.'
-        setFallo(mensaje)
+        const texto = mensaje(e, 'No pude pasar una imagen a video.')
+        setFallo(texto)
         if (hechas)
           toast.error(`Se pasaron ${hechas === 1 ? '1 imagen' : `${hechas} imágenes`} y falló una`, {
-            descripcion: mensaje
+            descripcion: texto
           })
-        else toast.error(mensaje)
+        else toast.error(texto)
         break
       }
     }
@@ -497,9 +498,9 @@ function FotoDialogo({
       toast.success('Imagen pasada a video', { descripcion: 'Ya está en «Mis videos» para programarla en tus redes.' })
       dispatchEvent(new Event('hermit-videos'))
     } catch (e) {
-      const mensaje = e instanceof Error ? e.message : 'No pude pasar la imagen a video.'
-      setFallo(mensaje)
-      toast.error(mensaje)
+      const texto = mensaje(e, 'No pude pasar la imagen a video.')
+      setFallo(texto)
+      toast.error(texto)
     } finally {
       setPasando(false)
     }

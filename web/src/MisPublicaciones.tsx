@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import {
   deTipo,
   type BorradorFB,
@@ -508,7 +509,7 @@ function PostSuelto({
       await api(`/api/redes/facebook/posts/${post.ref}`, {})
       onCambio()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setQuitando(false)
     }
@@ -618,7 +619,7 @@ function BorradorCard({
       await api(`/api/redes/facebook/borradores/${borrador.id}`, {})
       onCambio()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setQuitando(false)
     }
@@ -732,7 +733,7 @@ function PublicacionDe({
       dispatchEvent(new Event('hermit-videos'))
       onCambio()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setQuitando(false)
     }
@@ -959,7 +960,7 @@ function NuevaPublicacion({
       onHecho()
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       setEnviando(false)
     }
   }
@@ -1180,7 +1181,7 @@ function ComentariosFb({
         setItems(cs)
         onCambio(cs)
       })
-      .catch((e) => setFallo(e instanceof Error ? e.message : String(e)))
+      .catch((e) => setFallo(mensaje(e)))
     // Tras cada acción (responder, ocultar, borrar) el análisis también se refresca: la marca «respondido» y las
     // propuestas nuevas vienen del servidor, no del estado local.
     api<AnalisisFb>('/api/redes/facebook/comentarios/analisis')
@@ -1198,7 +1199,7 @@ function ComentariosFb({
       if (r.errores?.length) setFallo(`La revisión falló en: ${r.errores.join(' · ')}`)
       await leer()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setSondeando(false)
     }
@@ -1211,7 +1212,7 @@ function ComentariosFb({
     try {
       onAnalisis(await api<AnalisisFb>('/api/redes/facebook/comentarios/analizar', {}))
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setAnalizando(false)
     }
@@ -1462,7 +1463,7 @@ function PostComentarios({
       }
       onAccion()
     } catch (e) {
-      setFallo(e instanceof Error ? e.message : String(e))
+      setFallo(mensaje(e))
     } finally {
       setOcupado('')
     }

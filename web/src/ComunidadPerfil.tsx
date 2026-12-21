@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { Autor } from '../../shared/types'
 import { api } from './api'
 import { Cara, Icono, type Yo } from './ComunidadBase'
@@ -31,7 +32,7 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
       if (!r.ok || !j.llave || !j.url) throw new Error(j.error ?? 'No se pudo subir tu foto.')
       setFoto({ llave: j.llave, url: j.url })
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setSubiendo(false)
     }
@@ -50,7 +51,7 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
         })
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       setOcupado(false)
     }
   }

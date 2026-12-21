@@ -1,4 +1,5 @@
 import { type CSSProperties, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { RoadmapComunidad } from '../../shared/types'
 import { api } from './api'
 import { Icono } from './Iconos'
@@ -17,7 +18,7 @@ export function Votar({ roadmap, onVoto }: { roadmap: RoadmapComunidad; onVoto(r
     try {
       onVoto(await api<RoadmapComunidad>('/api/comunidad/roadmap', { meta }))
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setEnviando('')
     }

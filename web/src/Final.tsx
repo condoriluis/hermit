@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { Card, SessionMeta, VideoFinal } from '../../shared/types'
 import { api } from './api'
 import { SubtitulosEntrega } from './Subtitulos'
@@ -62,7 +63,7 @@ export function Final({
       await hacer()
     } catch (e) {
       setPedido('')
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
   const mandar = (c: (typeof CAMBIOS)[number]) =>

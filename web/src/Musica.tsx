@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { api } from './api'
 import { sinTildes } from './AppBase'
 import { Grupo } from './OpcionesBase'
@@ -30,7 +31,7 @@ export function Musica() {
   const cargar = () =>
     api<{ pistas: Pista[] }>('/api/musica')
       .then((r) => setPistas(r.pistas))
-      .catch((e) => setError(e instanceof Error ? e.message : 'No pude leer la biblioteca.'))
+      .catch((e) => setError(mensaje(e, 'No pude leer la biblioteca.')))
   useEffect(() => {
     void cargar()
   }, [])
@@ -73,7 +74,7 @@ export function Musica() {
       if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
       await cargar()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No pude subir la pista.')
+      setError(mensaje(e, 'No pude subir la pista.'))
     } finally {
       setSubiendo(false)
     }
@@ -93,7 +94,7 @@ export function Musica() {
       if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
       await cargar()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No pude cambiar la categoría.')
+      setError(mensaje(e, 'No pude cambiar la categoría.'))
     }
   }
 

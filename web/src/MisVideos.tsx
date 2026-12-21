@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { deTipo, type Card, NAVEGADOR_REDES, type SessionMeta, type VideoHecho } from '../../shared/types'
 import { api } from './api'
 import { Icon } from './Composer'
@@ -257,7 +258,7 @@ export function VideoDe({
       const r = await api<{ id: string }>('/api/recortes/hilo', { ruta: video.ruta, cardId: video.cardId })
       location.hash = `/s/${r.id}/${encodeURIComponent(video.archivo)}`
     } catch (e) {
-      setFalloRecorte(e instanceof Error ? e.message : String(e))
+      setFalloRecorte(mensaje(e))
       setAbriendo(false)
     }
   }

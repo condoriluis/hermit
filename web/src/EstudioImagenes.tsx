@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import {
   ESTILOS_IMAGEN,
   MODELO_RECORTE,
@@ -379,9 +380,9 @@ export function EstudioImagenes({
       toast.success('Imagen pasada a video', { descripcion: 'Ya está en «Mis videos» para programarla en tus redes.' })
       dispatchEvent(new Event('hermit-videos'))
     } catch (e) {
-      const mensaje = e instanceof Error ? e.message : 'No pude pasar la imagen a video.'
-      setFalloVideo(mensaje)
-      toast.error(mensaje)
+      const texto = mensaje(e, 'No pude pasar la imagen a video.')
+      setFalloVideo(texto)
+      toast.error(texto)
     } finally {
       setPasandoVideo(undefined)
     }

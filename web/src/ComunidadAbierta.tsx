@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type {
   AdjuntoComunidad,
   CategoriaComunidad,
@@ -72,7 +73,7 @@ export function Abierta(props: {
       cambiar(await api<PublicacionComunidad>(`/api/comunidad/p/${p.id}`, c))
       if (c.fijada !== undefined) dispatchEvent(new Event('hermit-comunidad'))
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 

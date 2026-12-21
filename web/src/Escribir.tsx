@@ -7,6 +7,7 @@ import {
   useRef,
   useState
 } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { createPortal } from 'react-dom'
 import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import type { AdjuntoComunidad, AyudaMejora, OrigenMejora, PiezasDeTodos, VideoHecho } from '../../shared/types'
@@ -117,7 +118,7 @@ export function Escribir(props: {
       // Un solo video: el nuevo reemplaza al de antes.
       setAdjuntos((l) => [...(a.tipo === 'video' ? l.filter((x) => x.tipo !== 'video') : l), a])
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setSubiendo((l) => l.filter((s) => s.id !== id))
     }
@@ -166,7 +167,7 @@ export function Escribir(props: {
         base
       })
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setPensando(false)
     }
@@ -196,7 +197,7 @@ export function Escribir(props: {
         setPropuesta(null)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setOcupado(false)
     }

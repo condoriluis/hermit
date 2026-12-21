@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { createPortal } from 'react-dom'
 import type { Licencia } from '../../shared/types'
 import { api } from './api'
@@ -118,7 +119,7 @@ function Clave({
         )
       onCambio(l)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setOcupado(false)
     }
@@ -186,7 +187,7 @@ export function Unirse({ onListo }: { onListo(): void }) {
       if (!l.enviada) return onListo()
       setEnviada(l)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
     setOcupado(false)
   }

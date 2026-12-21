@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { createPortal } from 'react-dom'
 import type { ConexionYoutube } from '../../shared/youtube'
 import { api } from './api'
@@ -73,7 +74,7 @@ export function YoutubeOpciones() {
       setConexion(await api<ConexionYoutube>('/api/youtube/cliente', { cliente }))
       setEnlace('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setOcupado(false)
       if (fichero.current) fichero.current.value = ''
@@ -92,7 +93,7 @@ export function YoutubeOpciones() {
       setConexion(await api<ConexionYoutube>('/api/youtube'))
     } catch (e) {
       ventana?.close()
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setOcupado(false)
     }
@@ -104,7 +105,7 @@ export function YoutubeOpciones() {
       setConexion(await api<ConexionYoutube>('/api/youtube/desconectar', {}))
       setEnlace('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setOcupado(false)
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
 import { api } from './api'
 import { Icono } from './Iconos'
@@ -23,7 +24,7 @@ export function ElegirImagen({
   useEffect(() => {
     api<PiezasDeTodos>('/api/piezas')
       .then((d) => setImagenes(deTipo(d.piezas, 'imagen')))
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e) => setError(mensaje(e)))
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar()
     addEventListener('keydown', tecla)
     return () => removeEventListener('keydown', tecla)
@@ -37,7 +38,7 @@ export function ElegirImagen({
       const r = await api<{ path: string; size: number }>('/api/piezas/adjuntar', { ruta: i.ruta })
       onAdjuntar({ path: r.path, nombre: i.titulo, bytes: r.size })
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       setYendo('')
     }
   }

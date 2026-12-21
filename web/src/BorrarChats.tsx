@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
@@ -57,7 +58,7 @@ export function BorrarChats({
         ids.push(h.id)
         if (aviso) errores.push(aviso)
       } catch (e) {
-        errores.push(e instanceof Error ? e.message : String(e))
+        errores.push(mensaje(e))
       }
     }
     if (ids.length) onDeleted(ids)

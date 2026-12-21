@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { OPCIONES_SUBTITULOS, type OpcionesSubtitulos, type TrabajoSubtitulos } from '../../shared/subtitulos'
 import type { VideoFinal } from '../../shared/types'
 import { mmss } from '../../shared/formato'
@@ -13,7 +14,6 @@ import './Subtitulos.css'
  * grabar. Se bajan el video con subtítulos y el .srt; el video de siempre no se toca.
  */
 
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const nombreDe = <K extends keyof OpcionesSubtitulos>(k: K, v: OpcionesSubtitulos[K]) =>
   OPCIONES_SUBTITULOS[k].find((o) => o.value === v)?.label ?? v
 const textoDe = (r: { palabras: { text: string }[] }) => r.palabras.map((p) => p.text).join(' ')

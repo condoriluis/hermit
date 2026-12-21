@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { createPortal } from 'react-dom'
 import { api } from './api'
 import { ElegirImagen } from './ElegirImagen'
@@ -22,8 +23,6 @@ function eleccion(): { model?: string; effort?: string } {
     return {}
   }
 }
-
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function Acciones3D({ tipos, onImportado }: { tipos: string[]; onImportado(id: string): void }) {
   const [abierta, setAbierta] = useState<'importar' | 'nuevo' | null>(null)

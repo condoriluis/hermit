@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { EstadoRecomendacionYoutube, VideoParaYoutube } from '../../shared/youtube'
 import { api } from './api'
 import { IDIOMA } from '../../shared/idioma'
@@ -87,7 +88,7 @@ export function YoutubeRecomendaciones({
       )
     } catch (e) {
       rellenar.current = null
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setEnviando(false)
     }

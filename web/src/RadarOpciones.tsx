@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { FuenteProbada, FuenteRadar, FuentesRadar } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
@@ -29,7 +30,6 @@ const sola = ({ id: _i, ultima: _u, error: _e, docs: _d, ...f }: FuentesRadar['f
 const esFuente = (t: string) =>
   /^(@\w{1,15}|r\/\w+|hn|hacker ?news|github( trending)?)$/i.test(t) || /^https?:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t)
 const plural = (n: number, una: string, varias: string) => `${n.toLocaleString(IDIOMA)} ${n === 1 ? una : varias}`
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function RadarOpciones() {
   const [datos, setDatos] = useState<FuentesRadar | null>(null)

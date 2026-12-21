@@ -1,4 +1,5 @@
 import { Fragment, type CSSProperties, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import Hls from 'hls.js'
 import { NAVEGADOR_CLIPS, type VivoClip, type VivoEstado, type VivoSegmento } from '../../shared/types'
 import { api, ErrorApi } from './api'
@@ -469,7 +470,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
         sessionStorage.setItem('hermit-fb-login', '1')
         location.hash = '/opciones/redes'
       }
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setConectando(false)
     }
@@ -479,7 +480,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
     try {
       await api('/api/en-vivo/cerrar', {})
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 
@@ -500,7 +501,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
       })
       setAviso(`Cortando los últimos ${segundos} s: el clip sale en cuanto el render acaba.`)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
 

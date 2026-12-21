@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
 import type { AgentEvent } from '../../shared/types'
@@ -691,7 +692,7 @@ function Respuestas({ opciones, onElegir }: { opciones: string[]; onElegir?(text
           onClick={() => {
             setElegida(o)
             setFallo('')
-            onElegir?.(o).catch((e) => (setElegida(undefined), setFallo(e instanceof Error ? e.message : String(e))))
+            onElegir?.(o).catch((e) => (setElegida(undefined), setFallo(mensaje(e))))
           }}
         >
           {o}
@@ -758,9 +759,7 @@ function Fallo({
               onClick={() => {
                 setEnviando(true)
                 setFallo('')
-                onResponder(REINTENTAR).catch(
-                  (err) => (setEnviando(false), setFallo(err instanceof Error ? err.message : String(err)))
-                )
+                onResponder(REINTENTAR).catch((err) => (setEnviando(false), setFallo(mensaje(err))))
               }}
             >
               Reintentar
@@ -835,7 +834,7 @@ function Tool({
     let vivo = true
     api<{ output: string }>(`/api/sessions/${sessionId}/salida?tool=${encodeURIComponent(item.id)}`).then(
       (r) => vivo && setPedida(r.output),
-      (e) => vivo && setPedida(`No se pudo leer la salida: ${e instanceof Error ? e.message : e}`)
+      (e) => vivo && setPedida(`No se pudo leer la salida: ${mensaje(e)}`)
     )
     return () => void (vivo = false)
   }, [falta, sessionId, item.id])

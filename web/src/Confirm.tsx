@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { createPortal } from 'react-dom'
 
 /**
@@ -37,7 +38,7 @@ export function Confirm(props: {
       await ejecutar()
       props.onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
       setCual(null)
     }
   }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import { createPortal } from 'react-dom'
 import type { Model, VideoHecho } from '../../shared/types'
 import { proveedorDe } from '../../shared/providers'
@@ -298,7 +299,7 @@ export function RevisionYoutube({
       cerrar()
       if (irOpciones) location.hash = '/opciones'
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       guardando.current = false
       setOcupado(false)
@@ -333,7 +334,7 @@ export function RevisionYoutube({
       await leer()
       onCambio?.()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       guardando.current = false
       setOcupado(false)
@@ -385,7 +386,7 @@ export function RevisionYoutube({
       )
       cambiar(v, { miniatura: m.ruta, huellaMiniatura: m.huella })
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setImportando('')
     }
@@ -396,7 +397,7 @@ export function RevisionYoutube({
       await leer()
       onCambio?.()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
   return (

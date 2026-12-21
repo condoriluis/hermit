@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { EstadoVoz, ProveedorVoz, VozApi } from '../../shared/types'
 import {
   comoSuena,
@@ -1071,7 +1072,7 @@ function Clonar({ voz, onListo, onVolver }: { voz: UsoVoz; onListo(v?: string): 
       const nueva = nuevo.motores?.[destino]?.voces.find((v) => v.propia && v.nombre === nombre.trim())
       onListo(nueva ? `${destino}:${nueva.id}` : undefined)
     } catch (x) {
-      setError(x instanceof Error ? x.message : String(x))
+      setError(mensaje(x))
     } finally {
       setOcupado(false)
     }

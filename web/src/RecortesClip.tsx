@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { Clip } from './LineaDeTiempo'
 import { Icono } from './Iconos'
 import { clamp, mmss } from '../../shared/formato'
@@ -282,7 +283,7 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
         dispatch({ type: 'MARCAR_GUARDADO', snapshot })
         return true
       } catch (e) {
-        setSaveError(e instanceof Error ? e.message : String(e))
+        setSaveError(mensaje(e))
         return false
       } finally {
         setSaving(false)
@@ -1215,7 +1216,7 @@ export function MonitorRecortes(props: {
       setEstado({ estado: 'corriendo', progreso: 2, etapa: 'Analizando clips' })
       sondear()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     } finally {
       setOcupado(null)
     }

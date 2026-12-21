@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mensaje } from '../../shared/errores.ts'
 import type { Archivo, Card, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import './Final.css'
@@ -151,7 +152,7 @@ export function EntregaPieza({
       await hacer()
     } catch (e) {
       setPedido('')
-      setError(e instanceof Error ? e.message : String(e))
+      setError(mensaje(e))
     }
   }
   const mandar = (c: (typeof cfg.cambios)[number]) =>
