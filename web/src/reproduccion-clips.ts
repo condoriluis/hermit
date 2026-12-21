@@ -77,6 +77,13 @@ export function programaDe(
   return out
 }
 
+/**
+ * Lo que xfade pinta píxel a píxel en una transición, y la mezcla con opacidades no da (`Entorno.lienzo`):
+ * - `disolver`: en `dissolve`, la parte de los píxeles del video exportado que ya son de lo que entra (0 a 1).
+ * - `bloque`: en `pixelize`, el lado de los cuadros del mosaico, en fracción del lado corto del cuadro.
+ */
+export type Lienzo = { disolver: number } | { bloque: number }
+
 /** Lo que el motor usa de un `<video>`. */
 export type Video = {
   src: string
@@ -124,6 +131,11 @@ export type Entorno<V extends Video = Video> = {
   ganancia(v: V, g: number): void
   /** Lo que asoma bajo los dos videos: el negro del monitor o, en `fadewhite`, blanco. */
   fondo(blanco: boolean): void
+  /**
+   * `v` se ve por su lienzo, con lo que xfade pinta píxel a píxel (`dissolve`, `pixelize`) y su misma imagen (opacidad,
+   * transformación, recorte, color, orden); `null`: se ve el video tal cual.
+   */
+  lienzo(v: V, efecto: Lienzo | null): void
   /** El volumen del audio de un clip en su segundo `localT` (volumen, mudo, fundidos). */
   gananciaClip(clipNombre: string, localT: number, dur: number): number
 }
@@ -170,6 +182,7 @@ function transcurrido(e: EstadoMotor, seg: SegProg, v: Video, ahora: number): nu
 /** Deja `v` listo para poner `seg`: su velocidad, su imagen y su volumen. */
 export function reponer<V extends Video>(env: Entorno<V>, v: V, gain = 1, seg?: SegProg, localOut = 0) {
   v.playbackRate = seg && seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
+  env.lienzo(v, null)
   env.visual(v, seg, localOut, 1)
   env.ganancia(v, gain)
 }
@@ -188,6 +201,7 @@ export function apilar(delante: Video, detras: Video) {
 /** El video que acaba de salir, o el que no se usa: en pausa, transparente, sin transformación ni recorte, y callado. */
 export function retirar<V extends Video>(env: Entorno<V>, v: V) {
   v.pause()
+  env.lienzo(v, null)
   v.style.opacity = '0'
   v.style.transform = ''
   v.style.clipPath = ''
@@ -246,6 +260,81 @@ export function pesos(tipo: string, pr: number): [number, number] {
 }
 
 /**
+ * El lado del mosaico de `pixelize` en el cuadro `pr`, en fracción del lado corto del cuadro, como xfade
+ * (`vf_xfade.c`: `dist = ceil(min(p, 1 − p)·50)/50`, cuadros de `2·dist·lado/20`): crece a saltos hasta la mitad de la
+ * unión y vuelve. 0 en los extremos, sin mosaico.
+ */
+export function bloquePixelize(pr: number): number {
+  const p = 1 - clamp(pr, 0, 1)
+  return Math.ceil(Math.min(p, 1 - p) * 50) / 50 / 10
+}
+
+/**
+ * La máscara de `dissolve` en un lienzo de `w`×`h` px, como se ve el MP4 a ese tamaño. xfade pasa cada píxel exportado
+ * (`W`×`H`) entero de lo que sale a lo que entra, en un orden al azar fijo; en la parte `pr` de la unión ya pasó esa parte
+ * de ellos. El navegador reduce el MP4 al monitor con el bilineal: cada píxel de pantalla mezcla los cuatro exportados
+ * que rodean su centro. Así que cada píxel del lienzo deja ver lo que entra en el peso de los suyos que ya pasaron: el
+ * grano es el del MP4 en el monitor, ni más ni menos. `alfa` es RGBA para `putImageData`, con la máscara en el alfa, y
+ * cada cuadro solo toca los píxeles que pasan en él.
+ */
+export class MascaraDisolver {
+  readonly alfa: Uint8ClampedArray<ArrayBuffer>
+  /** Cuánto de cada píxel del lienzo ya pasó: la suma de los pesos de sus cuatro píxeles exportados que cambiaron. */
+  private readonly paso: Float32Array
+  /** Dónde cae el centro de cada columna y fila del lienzo entre dos píxeles exportados (0 a 1): sus pesos. */
+  private readonly fx: Float32Array
+  private readonly fy: Float32Array
+  /** Los cuatro píxeles exportados de cada uno del lienzo (`j·4 + esquina`), en el orden en que pasan. */
+  private readonly orden: Uint32Array
+  private hechos = 0
+  constructor(
+    readonly w: number,
+    readonly h: number,
+    readonly W: number,
+    readonly H: number,
+    azar: () => number = Math.random
+  ) {
+    const entre = (n: number, N: number) =>
+      Float32Array.from({ length: n }, (_, i) => {
+        const s = clamp(((i + 0.5) * N) / n - 0.5, 0, N - 1)
+        return s - Math.floor(s)
+      })
+    this.fx = entre(w, W)
+    this.fy = entre(h, H)
+    this.alfa = new Uint8ClampedArray(w * h * 4)
+    this.paso = new Float32Array(w * h)
+    this.orden = new Uint32Array(w * h * 4)
+    for (let i = 0; i < this.orden.length; i++) this.orden[i] = i
+    // Fisher–Yates: el orden al azar en que pasan.
+    for (let i = this.orden.length - 1; i > 0; i--) {
+      const r = Math.floor(azar() * (i + 1))
+      const t = this.orden[i]
+      this.orden[i] = this.orden[r]
+      this.orden[r] = t
+    }
+  }
+  /** La máscara en la parte `pr` de la unión. Hacia atrás (otra unión, o el cabezal), vuelve a empezar. */
+  hasta(pr: number) {
+    const n = Math.floor(clamp(pr, 0, 1) * this.orden.length)
+    if (n < this.hechos) {
+      this.alfa.fill(0)
+      this.paso.fill(0)
+      this.hechos = 0
+    }
+    const { w, fx, fy, paso, alfa, orden } = this
+    for (let i = this.hechos; i < n; i++) {
+      const e = orden[i]
+      const j = e >>> 2
+      const x = j % w
+      const y = (j - x) / w
+      paso[j] += (e & 1 ? fx[x] : 1 - fx[x]) * (e & 2 ? fy[y] : 1 - fy[y])
+      alfa[j * 4 + 3] = Math.round(paso[j] * 255)
+    }
+    this.hechos = n
+  }
+}
+
+/**
  * La mezcla del borde, en el cuadro `pr` de la unión: todas las transiciones de `unir.py` con su duración. `b`, lo
  * que entra, va encima (`paso` lo apila así), salvo en `circleclose`.
  */
@@ -281,13 +370,22 @@ export function mezcla<V extends Video>(
     const rPct = tipo === 'circleclose' ? (1 - pr) * 75 : pr * 75
     if (tipo === 'circleclose') a.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
     else b.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
+  } else if (tipo === 'dissolve') {
+    // Cada píxel del video exportado es entero de lo que sale o de lo que entra: `b`, encima, deja ver los suyos que ya
+    // cambiaron, una parte `pr`.
+    visual(a, segA, tA, 1)
+    visual(b, segB, tB, 1)
   } else {
-    // Los fundidos (y lo demás, que se ve como uno): `b` va encima, así que `b` pesa su opacidad y `a`, debajo, la
-    // suya por lo que deja ver `b`; el resto es el fondo.
+    // Los fundidos (y `pixelize`, que funde los dos en mosaico): `b` va encima, así que `b` pesa su opacidad y `a`,
+    // debajo, la suya por lo que deja ver `b`; el resto es el fondo.
     const [wA, wB] = pesos(tipo, pr)
     visual(a, segA, tA, wB < 1 ? wA / (1 - wB) : 0)
     visual(b, segB, tB, wB)
   }
+  // Lo que xfade pinta píxel a píxel va por el lienzo de cada video, después de su imagen (que el lienzo copia).
+  const bloque = tipo === 'pixelize' ? bloquePixelize(pr) : 0
+  env.lienzo(a, bloque ? { bloque } : null)
+  env.lienzo(b, bloque ? { bloque } : tipo === 'dissolve' ? { disolver: clamp(pr, 0, 1) } : null)
   env.fondo(tipo === 'fadewhite')
   env.ganancia(a, gA * Math.max(0, 1 - pr))
   env.ganancia(b, gB * Math.min(1, pr))
