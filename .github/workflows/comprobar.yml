@@ -53,9 +53,21 @@ jobs:
           ffmpeg -version | Select-Object -First 1
       - name: Instalar FFmpeg en Mac
         if: runner.os == 'macOS'
-        run: brew install ffmpeg
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
+        # Homebrew ya no prepara paquetes para Mac Intel: `brew install ffmpeg` compilaba FFmpeg y 19 librerías y pasaba
+        # del límite de una hora. Se bajan los mismos FFmpeg y FFprobe que instala la app (`instalarFfmpeg` en
+        # server/requisitos.ts), para Intel o Apple Silicon: así se prueba lo que reciben quienes usan Hermit.
+        timeout-minutes: 10
+        run: |
+          arq=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo amd64)
+          dir="$RUNNER_TEMP/ffmpeg"
+          mkdir -p "$dir"
+          for f in ffmpeg ffprobe; do
+            curl -fsSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/$f.zip" \
+              "https://ffmpeg.martin-riedl.de/redirect/latest/macos/$arq/release/$f.zip"
+            unzip -o -q "$RUNNER_TEMP/$f.zip" -d "$dir"
+          done
+          chmod +x "$dir/ffmpeg" "$dir/ffprobe"
+          echo "$dir" >> "$GITHUB_PATH"
       - name: Instalar FFmpeg en Linux
         if: runner.os == 'Linux'
         # El espejo de Ubuntu del runner se atora algunos días y bajar FFmpeg (unos 100 MB con sus librerías) pasa de los
