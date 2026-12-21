@@ -32,6 +32,7 @@ import './EstudioImagenes.css'
  */
 import { MetadatosImagen } from './MetadatosImagen'
 import './EstudioCreacion.css'
+import { subirRuta } from './archivos'
 
 const RUTA = '/api/flow/estudio'
 type Pedido = ImagenEstudio & { estado: string; error?: string; paso?: PasoImagen }
@@ -307,10 +308,7 @@ export function EstudioImagenes({
     setSubiendo(true)
     try {
       const nombre = archivo.name || 'imagen.png'
-      const res = await fetch(`/api/upload?name=${encodeURIComponent(nombre)}`, { method: 'POST', body: archivo })
-      const { path, error: fallo } = await res.json().catch(() => ({}))
-      if (!res.ok || typeof path !== 'string')
-        throw new Error(`No se pudo subir «${nombre}»: ${fallo ?? `el servidor respondió ${res.status}`}`)
+      const path = await subirRuta(archivo, nombre)
       const subida = await api<ImagenEstudio>(`${RUTA}/subir`, { ruta: path })
       setActualizar((n) => n + 1)
       abrir(subida.id)

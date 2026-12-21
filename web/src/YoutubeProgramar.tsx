@@ -11,6 +11,7 @@ import './Youtube.css'
 import { YoutubeRecomendaciones } from './YoutubeRecomendaciones'
 import { YoutubeEliminar } from './YoutubeEliminar'
 import { IDIOMA } from '../../shared/idioma'
+import { subir } from './archivos'
 
 /** La revisión por lote de YouTube: guarda borradores, exige revisar título y miniatura y confirma las fechas juntas. */
 const enCurso = (v: VideoParaYoutube) => !!v.subida && ['cola', 'subiendo', 'preparando'].includes(v.subida.estado)
@@ -366,13 +367,13 @@ export function RevisionYoutube({
     try {
       if (file.size > 50 * 1024 * 1024 || !/\.(png|jpe?g)$/i.test(file.name))
         throw new Error('Elige una miniatura PNG o JPEG de hasta 50 MB.')
-      const res = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file })
-      const j = await res.json()
-      if (!res.ok) throw new Error(j.error ?? 'No se pudo importar la miniatura.')
+      const subida = await subir(file, file.name)
+      if (!subida.ok)
+        throw new Error(typeof subida.error === 'string' ? subida.error : 'No se pudo importar la miniatura.')
       const m = await api<MiniaturaYoutube>('/api/youtube/elegir-miniatura', {
         cardId: v.cardId,
         ruta: v.ruta,
-        imagen: j.path
+        imagen: subida.path
       })
       setCatalogo(
         (c) =>

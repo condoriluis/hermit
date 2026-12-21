@@ -19,6 +19,7 @@ import { FacebookPreview } from './FacebookPreview'
 import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
 import { dos, fechaCorta, MESES_CORTOS } from '../../shared/formato'
+import { urlPieza } from './archivos'
 
 /**
  * «Mis publicaciones»: los posts de Facebook, del más nuevo al más viejo — los que programan las cards (cada uno es su
@@ -696,13 +697,13 @@ function PublicacionDe({
   const imagen = post?.foto
     ? `/api/redes/facebook/fotos/${post.foto}?previa`
     : publicacion.portada
-      ? `/api/piezas/archivo?ruta=${encodeURIComponent(publicacion.portada)}&previa&t=${Math.round(publicacion.t)}`
+      ? urlPieza(publicacion.portada, { previa: true, t: Math.round(publicacion.t) })
       : undefined
   // La tarjeta usa la versión de 400px (`?previa`); la vista previa completa del ojo pide la imagen entera.
   const imagenFull = post?.foto
     ? `/api/redes/facebook/fotos/${post.foto}`
     : publicacion.portada
-      ? `/api/piezas/archivo?ruta=${encodeURIComponent(publicacion.portada)}&t=${Math.round(publicacion.t)}`
+      ? urlPieza(publicacion.portada, { t: Math.round(publicacion.t) })
       : undefined
   const contenido = post?.texto ?? publicacion.texto
   const enlace = post?.link
@@ -900,7 +901,7 @@ function NuevaPublicacion({
   // Una imagen de «Mis imágenes»: se baja como archivo y entra por el mismo camino que una del disco (se sube a la
   // nube al programar). Si no se puede leer, se queda como error visible.
   async function elegirGaleria(i: ImagenHecha) {
-    const url = `/api/piezas/archivo?ruta=${encodeURIComponent(i.ruta)}&t=${Math.round(i.t)}`
+    const url = urlPieza(i.ruta, { t: Math.round(i.t) })
     try {
       const blob = await (await fetch(url)).blob()
       elegirArchivo(new File([blob], i.archivo || 'imagen', { type: blob.type || 'image/png' }))
@@ -1064,11 +1065,7 @@ function NuevaPublicacion({
                         title={i.titulo}
                         onClick={() => elegirGaleria(i)}
                       >
-                        <img
-                          src={`/api/piezas/archivo?ruta=${encodeURIComponent(i.ruta)}&t=${Math.round(i.t)}`}
-                          alt=""
-                          loading="lazy"
-                        />
+                        <img src={urlPieza(i.ruta, { t: Math.round(i.t) })} alt="" loading="lazy" />
                       </button>
                     ))}
                   </div>

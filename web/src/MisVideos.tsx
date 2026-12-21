@@ -12,6 +12,7 @@ import { YoutubeBoton } from './Youtube'
 import { YoutubeLote } from './YoutubeProgramar'
 import { CalendarioYoutube } from './YoutubeCalendario'
 import { CalendarioRedes, type EstadoRedes, estadoEnRedes, Marcas, ResumenRedes } from './Redes' // redes
+import { urlPieza } from './archivos'
 
 /**
  * «Mis videos»: los videos terminados de todos los estilos, del más nuevo al más viejo, con un filtro por estilo (el
@@ -302,11 +303,7 @@ export function VideoDe({
           {/* La portada del episodio (en horizontal, la miniatura de YouTube) tapa el video hasta que pasas el ratón;
               sin ella, su primer cuadro en pequeño (`&cuadro`). Solo entonces se baja el video. */}
           {video.portada && (
-            <img
-              className="video-portada"
-              src={`/api/piezas/archivo?ruta=${encodeURIComponent(video.portada)}&t=${Math.round(video.t)}`}
-              alt=""
-            />
+            <img className="video-portada" src={urlPieza(video.portada, { t: Math.round(video.t) })} alt="" />
           )}
           <video
             src={video.src}

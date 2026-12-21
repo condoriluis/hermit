@@ -5,6 +5,7 @@ import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { fechaCorta } from '../../shared/formato'
+import { urlPieza } from './archivos'
 
 /**
  * «Mis presentaciones»: las terminadas de las cards que las hacen, de la más nueva a la más vieja. Cada tarjeta es su
@@ -49,9 +50,7 @@ export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions
  */
 function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHecha; onVer(src: string): void }) {
   const [borrar, setBorrar] = useState(false)
-  const portada = presentacion.portada
-    ? `/api/piezas/archivo?ruta=${encodeURIComponent(presentacion.portada)}&t=${Math.round(presentacion.t)}`
-    : undefined
+  const portada = presentacion.portada ? urlPieza(presentacion.portada, { t: Math.round(presentacion.t) }) : undefined
   const abrir = () => {
     if (presentacion.sessionId)
       location.hash = `/s/${presentacion.sessionId}/${encodeURIComponent(presentacion.archivo)}`

@@ -4,6 +4,7 @@ import { mmss } from '../../shared/formato'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { Segmento } from './Segmento'
+import { urlSesion } from './archivos'
 
 /**
  * El monitor del estudio, uno solo para todos los estilos en la fase Video (`useMonitor` y `Monitor`). Enseña el video
@@ -527,7 +528,7 @@ export function Monitor({
                 <video
                   key={render.ruta}
                   ref={m.video}
-                  src={`/api/sessions/${m.sessionId}/archivo?ruta=${encodeURIComponent(render.ruta)}&t=${Math.round(render.t)}`}
+                  src={urlSesion(m.sessionId, render.ruta, { t: Math.round(render.t) })}
                   preload="metadata"
                   hidden={modo !== 'render'}
                   {...m.eventos}

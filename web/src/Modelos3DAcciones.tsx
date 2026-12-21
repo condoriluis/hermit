@@ -4,6 +4,7 @@ import { api } from './api'
 import { ElegirImagen } from './ElegirImagen'
 import { Icono } from './Iconos'
 import './Modelos3DAcciones.css'
+import { subir } from './archivos'
 
 /**
  * Los botones de «Modelos 3D» además de mirar: «Importar .glb» (un modelo hecho fuera, sin agente) y «Nuevo modelo» (un
@@ -182,12 +183,9 @@ function Nuevo({ onCerrar }: { onCerrar(): void }) {
     try {
       let ruta: string | undefined = referencia?.path
       if (referencia?.archivo) {
-        const subida = await fetch(`/api/upload?name=${encodeURIComponent(referencia.nombre || 'referencia.png')}`, {
-          method: 'POST',
-          body: referencia.archivo
-        })
+        const subida = await subir(referencia.archivo, referencia.nombre || 'referencia.png')
         if (!subida.ok) throw new Error('No se pudo subir la imagen.')
-        ruta = ((await subida.json()) as { path: string }).path
+        ruta = subida.path as string
       }
       const meta = await api<{ id: string }>('/api/modelos3d/nuevo', { descripcion, referencia: ruta, ...eleccion() })
       location.hash = `/s/${meta.id}`
