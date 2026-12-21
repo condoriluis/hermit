@@ -24,7 +24,7 @@ export function issuesQueCierra(cuerpo: string): number[] {
 
 /**
  * Las rutas de la sección **Files** de una issue: desde su título (`## Files` o `**Files**`) hasta el título siguiente.
- * Una ruta por línea; se toleran viñetas, comillas invertidas y comentarios HTML.
+ * Una ruta por línea; se toleran viñetas, comillas invertidas, bloques de código y comentarios HTML.
  */
 export function archivosDelIssue(cuerpo: string): string[] {
   const lineas = cuerpo.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)
@@ -33,6 +33,8 @@ export function archivosDelIssue(cuerpo: string): string[] {
   const rutas: string[] = []
   for (const linea of lineas.slice(inicio + 1)) {
     if (/^\s*(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$)/.test(linea)) break
+    // Las vallas de un bloque de código y el «_No response_» que deja un campo vacío del formulario no son rutas.
+    if (/^\s*```|^\s*_No response_\s*$/.test(linea)) continue
     const ruta = linea
       .trim()
       .replace(/^[-*+]\s+/, '')
