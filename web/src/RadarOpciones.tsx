@@ -20,17 +20,25 @@ const GRUPOS: Array<{ nombre: string; tipos: Array<FuenteRadar['tipo']> }> = [
   { nombre: 'Tendencias', tipos: ['hn', 'github'] }
 ]
 const TIPO: Record<FuenteRadar['tipo'], string> = { rss: 'Web', pagina: 'Web', x: 'Cuenta de X', hn: '', github: '' }
-const nombre = (f: FuenteRadar) => (f.tipo === 'x' ? `@${f.cuenta}` : f.tipo === 'hn' ? 'Hacker News' : f.tipo === 'github' ? 'GitHub Trending' : f.nombre)
+const nombre = (f: FuenteRadar) =>
+  f.tipo === 'x' ? `@${f.cuenta}` : f.tipo === 'hn' ? 'Hacker News' : f.tipo === 'github' ? 'GitHub Trending' : f.nombre
 /** Sin lo que cuenta el servidor de cada una: así se guarda. */
 const sola = ({ id: _i, ultima: _u, error: _e, docs: _d, ...f }: FuentesRadar['fuentes'][number]): FuenteRadar => f
 /** Lo que se pega como fuente (una dirección, una @cuenta, un subreddit); lo demás es un tema. Como `interpretar` de `probar.ts`. */
-const esFuente = (t: string) => /^(@\w{1,15}|r\/\w+|hn|hacker ?news|github( trending)?)$/i.test(t) || /^https?:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t)
+const esFuente = (t: string) =>
+  /^(@\w{1,15}|r\/\w+|hn|hacker ?news|github( trending)?)$/i.test(t) || /^https?:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t)
 const plural = (n: number, una: string, varias: string) => `${n.toLocaleString(IDIOMA)} ${n === 1 ? una : varias}`
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 function hace(t: number) {
   const min = Math.round((Date.now() - t) / 60_000)
-  return min < 2 ? 'hace un momento' : min < 60 ? `hace ${min} min` : min < 48 * 60 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} días`
+  return min < 2
+    ? 'hace un momento'
+    : min < 60
+      ? `hace ${min} min`
+      : min < 48 * 60
+        ? `hace ${Math.round(min / 60)} h`
+        : `hace ${Math.round(min / 1440)} días`
 }
 
 export function RadarOpciones() {
@@ -56,7 +64,8 @@ export function RadarOpciones() {
   if (!datos) return <div className="item fila muted small">{error || 'Mirando…'}</div>
   const lista = datos.fuentes.map(sola)
   const tiene = (id: string) => datos.fuentes.some((f) => f.id === id)
-  const sin = (quitar: (f: FuentesRadar['fuentes'][number]) => boolean) => guardar(lista.filter((_, i) => !quitar(datos.fuentes[i])))
+  const sin = (quitar: (f: FuentesRadar['fuentes'][number]) => boolean) =>
+    guardar(lista.filter((_, i) => !quitar(datos.fuentes[i])))
   const fallan = datos.fuentes.filter((f) => f.error).length
   const leidas = Math.max(0, ...datos.fuentes.map((f) => f.ultima ?? 0))
   const cuantas = plural(datos.fuentes.length, 'fuente', 'fuentes')
@@ -93,10 +102,20 @@ export function RadarOpciones() {
                       <span
                         key={f.id}
                         className={`radar-chip${f.error ? ' falla' : f.ultima ? '' : ' nueva'}`}
-                        title={f.error ? `No respondió: ${f.error}` : f.ultima ? `Leída ${hace(f.ultima)} · ${plural(f.docs, 'noticia guardada', 'noticias guardadas')}` : 'Se lee en los próximos minutos'}
+                        title={
+                          f.error
+                            ? `No respondió: ${f.error}`
+                            : f.ultima
+                              ? `Leída ${hace(f.ultima)} · ${plural(f.docs, 'noticia guardada', 'noticias guardadas')}`
+                              : 'Se lee en los próximos minutos'
+                        }
                       >
                         {nombre(f)}
-                        <button aria-label={`Quitar ${nombre(f)}`} title="Quitar" onClick={() => sin((x) => x.id === f.id)}>
+                        <button
+                          aria-label={`Quitar ${nombre(f)}`}
+                          title="Quitar"
+                          onClick={() => sin((x) => x.id === f.id)}
+                        >
                           <Icono de="cerrar" />
                         </button>
                       </span>
@@ -108,7 +127,9 @@ export function RadarOpciones() {
               <div className="radar-pie">
                 {fallan > 0 && (
                   <>
-                    <span className="estado falta">{fallan === 1 ? 'Una no respondió' : `${fallan} no respondieron`} en la última lectura</span>
+                    <span className="estado falta">
+                      {fallan === 1 ? 'Una no respondió' : `${fallan} no respondieron`} en la última lectura
+                    </span>
                     <button className="boton" onClick={() => sin((f) => !!f.error)}>
                       {fallan === 1 ? 'Quitarla' : 'Quitarlas'}
                     </button>
@@ -128,9 +149,14 @@ export function RadarOpciones() {
       <Anadir tiene={tiene} onAnadir={(fs) => guardar([...lista, ...fs])} onCambiar={guardar} />
       {error && <p className="bad small fila-extra">{error}</p>}
       {reiniciar && (
-        <Confirm title="¿Volver a las fuentes de siempre?" action="Volver" onConfirm={() => guardar(null)} onClose={() => setReiniciar(false)}>
-          Se quitan las {datos.fuentes.length} que tienes ahora y vuelven las de IA y tecnología con que viene Hermit. Lo que ya leyeron se queda en el
-          radar.
+        <Confirm
+          title="¿Volver a las fuentes de siempre?"
+          action="Volver"
+          onConfirm={() => guardar(null)}
+          onClose={() => setReiniciar(false)}
+        >
+          Se quitan las {datos.fuentes.length} que tienes ahora y vuelven las de IA y tecnología con que viene Hermit.
+          Lo que ya leyeron se queda en el radar.
         </Confirm>
       )}
     </>
@@ -141,7 +167,15 @@ export function RadarOpciones() {
  * El campo para darle más al radar. Una web o una @cuenta se prueba y, si responde, se añade. Unas palabras son un tema:
  * Claude propone sus fuentes, ya probadas, y se añaden las marcadas o se usan solo esas.
  */
-function Anadir({ tiene, onAnadir, onCambiar }: { tiene(id: string): boolean; onAnadir(fs: FuenteRadar[]): Promise<boolean>; onCambiar(fs: FuenteRadar[]): Promise<boolean> }) {
+function Anadir({
+  tiene,
+  onAnadir,
+  onCambiar
+}: {
+  tiene(id: string): boolean
+  onAnadir(fs: FuenteRadar[]): Promise<boolean>
+  onCambiar(fs: FuenteRadar[]): Promise<boolean>
+}) {
   const [texto, setTexto] = useState('')
   const [ocupado, setOcupado] = useState<'probando' | 'buscando' | null>(null)
   const [aviso, setAviso] = useState<{ bien: boolean; texto: string } | null>(null)
@@ -162,7 +196,10 @@ function Anadir({ tiene, onAnadir, onCambiar }: { tiene(id: string): boolean; on
         if (!p.ok) setAviso({ bien: false, texto: `${nombre(p.fuente)}: ${p.detalle}` })
         else if (tiene(p.id)) setAviso({ bien: true, texto: `${nombre(p.fuente)} ya está en el radar.` })
         else if (await onAnadir([p.fuente])) {
-          setAviso({ bien: true, texto: `Añadida: ${nombre(p.fuente)} · ${p.detalle}. Se lee en los próximos minutos.` })
+          setAviso({
+            bien: true,
+            texto: `Añadida: ${nombre(p.fuente)} · ${p.detalle}. Se lee en los próximos minutos.`
+          })
           setTexto('')
         }
       } else {
@@ -184,14 +221,28 @@ function Anadir({ tiene, onAnadir, onCambiar }: { tiene(id: string): boolean; on
   return (
     <div className="item">
       <form className="fila opcion-fila radar-campo" onSubmit={(e) => (e.preventDefault(), t && !ocupado && enviar())}>
-        <input placeholder="Una web, una @cuenta de X o un tema: Fórmula 1, cripto…" value={texto} onChange={(e) => (setTexto(e.target.value), setAviso(null))} />
+        <input
+          placeholder="Una web, una @cuenta de X o un tema: Fórmula 1, cripto…"
+          value={texto}
+          onChange={(e) => (setTexto(e.target.value), setAviso(null))}
+        />
         <button className="boton" disabled={!!ocupado || !t}>
-          {ocupado === 'probando' ? 'Probando…' : ocupado === 'buscando' ? 'Buscando…' : t && !esFuente(t) ? 'Buscar fuentes' : 'Añadir'}
+          {ocupado === 'probando'
+            ? 'Probando…'
+            : ocupado === 'buscando'
+              ? 'Buscando…'
+              : t && !esFuente(t)
+                ? 'Buscar fuentes'
+                : 'Añadir'}
         </button>
       </form>
       {(ocupado === 'buscando' || aviso || propuestas) && (
         <div className="fila-extra">
-          {ocupado === 'buscando' && <p className="muted small">Claude busca de dónde salen primero las noticias de «{tema}» y se prueba cada una: unos 20 segundos.</p>}
+          {ocupado === 'buscando' && (
+            <p className="muted small">
+              Claude busca de dónde salen primero las noticias de «{tema}» y se prueba cada una: unos 20 segundos.
+            </p>
+          )}
           {aviso &&
             (aviso.bien ? (
               <p className="small radar-hecho">
@@ -215,17 +266,32 @@ function Anadir({ tiene, onAnadir, onCambiar }: { tiene(id: string): boolean; on
                         type="checkbox"
                         disabled={!p.ok || ya}
                         checked={marcadas.has(p.id)}
-                        onChange={(e) => setMarcadas((m) => (e.target.checked ? new Set(m).add(p.id) : new Set([...m].filter((id) => id !== p.id))))}
+                        onChange={(e) =>
+                          setMarcadas((m) =>
+                            e.target.checked ? new Set(m).add(p.id) : new Set([...m].filter((id) => id !== p.id))
+                          )
+                        }
                       />
                       <strong className="una-linea">{nombre(p.fuente)}</strong>
-                      <span className={`una-linea ${p.ok ? 'muted' : 'bad'}`}>{[TIPO[p.fuente.tipo], ya ? 'Ya está en el radar' : p.detalle].filter(Boolean).join(' · ')}</span>
+                      <span className={`una-linea ${p.ok ? 'muted' : 'bad'}`}>
+                        {[TIPO[p.fuente.tipo], ya ? 'Ya está en el radar' : p.detalle].filter(Boolean).join(' · ')}
+                      </span>
                     </label>
                   )
                 })}
               </div>
               <div className="opcion-fila">
-                <button type="button" className="primary" disabled={!elegidas.length} onClick={() => onAnadir(elegidas).then(listo)}>
-                  {elegidas.length > 1 ? `Añadir las ${elegidas.length}` : elegidas.length ? 'Añadir la marcada' : 'Añadir'}
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={!elegidas.length}
+                  onClick={() => onAnadir(elegidas).then(listo)}
+                >
+                  {elegidas.length > 1
+                    ? `Añadir las ${elegidas.length}`
+                    : elegidas.length
+                      ? 'Añadir la marcada'
+                      : 'Añadir'}
                 </button>
                 <button type="button" className="boton" disabled={!elegidas.length} onClick={() => setCambiar(true)}>
                   Usar solo estas
@@ -239,9 +305,15 @@ function Anadir({ tiene, onAnadir, onCambiar }: { tiene(id: string): boolean; on
         </div>
       )}
       {cambiar && (
-        <Confirm title="¿Usar solo estas fuentes?" action="Usar solo estas" onConfirm={() => onCambiar(elegidas).then(listo)} onClose={() => setCambiar(false)}>
-          El radar deja de leer las que tiene ahora y lee solo {elegidas.length === 1 ? 'la que marcaste' : `las ${elegidas.length} que marcaste`}. Lo que ya
-          leyó se queda, y puedes volver a las de siempre cuando quieras.
+        <Confirm
+          title="¿Usar solo estas fuentes?"
+          action="Usar solo estas"
+          onConfirm={() => onCambiar(elegidas).then(listo)}
+          onClose={() => setCambiar(false)}
+        >
+          El radar deja de leer las que tiene ahora y lee solo{' '}
+          {elegidas.length === 1 ? 'la que marcaste' : `las ${elegidas.length} que marcaste`}. Lo que ya leyó se queda,
+          y puedes volver a las de siempre cuando quieras.
         </Confirm>
       )}
     </div>
