@@ -57,7 +57,12 @@ const clave = (ruta: string) => ruta.replaceAll('\\', '/').toLowerCase()
 /** El archivo con `registerRoot` de un proyecto de Remotion con lo que hace falta instalado, o nada. */
 function entradaDe(folder: string): string | undefined {
   const nm = join(folder, 'node_modules')
-  if (!existsSync(join(nm, '@remotion', 'player')) || !existsSync(join(nm, 'esbuild')) || !existsSync(join(nm, 'remotion'))) return
+  if (
+    !existsSync(join(nm, '@remotion', 'player')) ||
+    !existsSync(join(nm, 'esbuild')) ||
+    !existsSync(join(nm, 'remotion'))
+  )
+    return
   return ENTRADAS.map((e) => join(folder, e)).find((e) => existsSync(e))
 }
 
@@ -84,7 +89,19 @@ function abrir(folder: string, entrada: string): Motor {
   if (motores.size >= MAX) [...motores.values()].sort((a, b) => a.usado - b.usado)[0].cerrar()
   let timer: ReturnType<typeof setTimeout> | undefined
   let rearmar = false
-  const m: Motor = { folder, entrada, v: 0, armando: false, entradas: new Set(), desde: 0, ignorar: [], otraVez: false, usado: Date.now(), avisar: () => {}, cerrar }
+  const m: Motor = {
+    folder,
+    entrada,
+    v: 0,
+    armando: false,
+    entradas: new Set(),
+    desde: 0,
+    ignorar: [],
+    otraVez: false,
+    usado: Date.now(),
+    avisar: () => {},
+    cerrar
+  }
   // Lo que cambia en la carpeta: lo que entra en el video se vuelve a armar; lo de `public/` (imágenes, la voz) solo
   // pide recargar la página. Se juntan los cambios de un cuarto de segundo. Windows también avisa cuando solo se lee un
   // archivo: lo que no cambió desde la versión que se ve no cuenta.
@@ -128,7 +145,11 @@ function abrir(folder: string, entrada: string): Motor {
 const esbuilds = new Map<string, Promise<any>>()
 function esbuildDe(folder: string): Promise<any> {
   const main = join(folder, 'node_modules', 'esbuild', 'lib', 'main.js')
-  if (!esbuilds.has(main)) esbuilds.set(main, import(pathToFileURL(main).href).then((mod) => mod.default ?? mod))
+  if (!esbuilds.has(main))
+    esbuilds.set(
+      main,
+      import(pathToFileURL(main).href).then((mod) => mod.default ?? mod)
+    )
   return esbuilds.get(main)!
 }
 
@@ -154,14 +175,27 @@ async function contexto(m: Motor) {
       b.onResolve({ filter: /^hermit:raiz$/ }, () => ({ path: m.entrada }))
       // El `remotion` del proyecto pasa por la página; el de las librerías y el de la propia página, no.
       b.onResolve({ filter: /^remotion$/ }, (args: any) =>
-        args.namespace === 'hermit' || /[\\/]node_modules[\\/]/.test(args.importer) ? undefined : { path: 'remotion', namespace: 'hermit' }
+        args.namespace === 'hermit' || /[\\/]node_modules[\\/]/.test(args.importer)
+          ? undefined
+          : { path: 'remotion', namespace: 'hermit' }
       )
-      b.onLoad({ filter: /.*/, namespace: 'hermit' }, () => ({ contents: REMOTION, resolveDir: m.folder, loader: 'js' }))
+      b.onLoad({ filter: /.*/, namespace: 'hermit' }, () => ({
+        contents: REMOTION,
+        resolveDir: m.folder,
+        loader: 'js'
+      }))
     }
   }
-  const imagenes = Object.fromEntries(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.woff', '.woff2', '.ttf', '.otf'].map((e) => [e, 'dataurl']))
+  const imagenes = Object.fromEntries(
+    ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.woff', '.woff2', '.ttf', '.otf'].map((e) => [e, 'dataurl'])
+  )
   return esbuild.context({
-    stdin: { contents: readFileSync(PAGINA, 'utf8'), resolveDir: m.folder, sourcefile: 'hermit-motor.jsx', loader: 'jsx' },
+    stdin: {
+      contents: readFileSync(PAGINA, 'utf8'),
+      resolveDir: m.folder,
+      sourcefile: 'hermit-motor.jsx',
+      loader: 'jsx'
+    },
     absWorkingDir: m.folder,
     bundle: true,
     write: false,
@@ -195,7 +229,11 @@ async function armar(m: Motor) {
     const r = await (await m.ctx).rebuild()
     if (motores.get(clave(m.folder)) !== m) return
     m.js = r.outputFiles[0].text
-    m.entradas = new Set(Object.keys(r.metafile.inputs).filter((i) => !i.includes('node_modules') && !i.includes(':')).map(clave))
+    m.entradas = new Set(
+      Object.keys(r.metafile.inputs)
+        .filter((i) => !i.includes('node_modules') && !i.includes(':'))
+        .map(clave)
+    )
     m.error = undefined
     m.desde = inicio
     m.v = ++version
@@ -271,14 +309,17 @@ function ondaDe(file: string, marca: string, res: ServerResponse): Promise<Uint8
     // FFmpeg de uno en uno: abrir un video con muchas pistas no compite con su render por todos los núcleos.
     const nuevo: OndaPendiente = {
       lectores: new Set(),
-      valor: colaOndas.then(() => nuevo.lectores.size ? picos(file) : undefined).then((p) => {
-        if (p) {
-          ondas.delete(file)
-          ondas.set(file, { marca, picos: p })
-          if (ondas.size > MAX_ONDAS) ondas.delete(ondas.keys().next().value!)
-        }
-        return p
-      }).finally(() => ondasEnCurso.delete(k))
+      valor: colaOndas
+        .then(() => (nuevo.lectores.size ? picos(file) : undefined))
+        .then((p) => {
+          if (p) {
+            ondas.delete(file)
+            ondas.set(file, { marca, picos: p })
+            if (ondas.size > MAX_ONDAS) ondas.delete(ondas.keys().next().value!)
+          }
+          return p
+        })
+        .finally(() => ondasEnCurso.delete(k))
     }
     pedido = nuevo
     ondasEnCurso.set(k, pedido)
@@ -288,7 +329,10 @@ function ondaDe(file: string, marca: string, res: ServerResponse): Promise<Uint8
   const soltar = () => actual.lectores.delete(res)
   if (!res.destroyed) actual.lectores.add(res)
   res.once('close', soltar)
-  return actual.valor.finally(() => { soltar(); res.off('close', soltar) })
+  return actual.valor.finally(() => {
+    soltar()
+    res.off('close', soltar)
+  })
 }
 
 /**
@@ -321,7 +365,11 @@ function picosFFmpeg(file: string): Promise<Uint8Array> {
   const RATE = 8000
   const cada = RATE / POR_SEGUNDO
   return new Promise((ok, mal) => {
-    const p = spawn('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-'], { windowsHide: true })
+    const p = spawn(
+      'ffmpeg',
+      ['-v', 'error', '-nostdin', '-i', file, '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-'],
+      { windowsHide: true }
+    )
     const out: number[] = []
     let max = 0
     let n = 0
