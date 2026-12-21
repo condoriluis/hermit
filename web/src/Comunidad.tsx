@@ -62,7 +62,12 @@ export function Comunidad() {
   const [sinCuenta, setSinCuenta] = useState(false)
   const [abierta, setAbierta] = useState<string | null>(null)
   // El compositor abierto: en qué sección y, si llega de «Mis videos», con qué. `clave` lo vuelve a armar.
-  const [escribiendo, setEscribiendo] = useState<{ seccion: CategoriaComunidad; titulo?: string; video?: { subida: Promise<AdjuntoComunidad>; poster?: string }; clave: number } | null>(null)
+  const [escribiendo, setEscribiendo] = useState<{
+    seccion: CategoriaComunidad
+    titulo?: string
+    video?: { subida: Promise<AdjuntoComunidad>; poster?: string }
+    clave: number
+  } | null>(null)
   // Tu perfil: al tocarlo o, sin nombre, antes de publicar, comentar o dar me gusta (`luego`).
   const [perfil, setPerfil] = useState<{ luego?: () => void } | null>(null)
   const [nueva, setNueva] = useState<string | null>(null)
@@ -104,7 +109,9 @@ export function Comunidad() {
     if (!ultima || cargandoMas) return
     setCargandoMas(true)
     try {
-      const f = await api<FeedComunidad>(`/api/comunidad?${new URLSearchParams({ ...(seccion ? { categoria: seccion } : {}), antes: ultima })}`)
+      const f = await api<FeedComunidad>(
+        `/api/comunidad?${new URLSearchParams({ ...(seccion ? { categoria: seccion } : {}), antes: ultima })}`
+      )
       setLista((l) => [...(l ?? []), ...f.publicaciones.filter((p) => !l?.some((x) => x.id === p.id))])
       setMas(f.mas)
     } catch (e) {
@@ -134,7 +141,12 @@ export function Comunidad() {
       if (!v) return
       sessionStorage.removeItem(COMPARTIR)
       const { ruta, titulo, src } = JSON.parse(v) as { ruta: string; titulo: string; src: string }
-      setEscribiendo({ seccion: 'hice', titulo, video: { subida: api<AdjuntoComunidad>('/api/comunidad/video', { ruta }), poster: `${src}&cuadro` }, clave: Date.now() })
+      setEscribiendo({
+        seccion: 'hice',
+        titulo,
+        video: { subida: api<AdjuntoComunidad>('/api/comunidad/video', { ruta }), poster: `${src}&cuadro` },
+        clave: Date.now()
+      })
     }
     const abrir = () => {
       const id = sessionStorage.getItem(ABRIR)
@@ -155,7 +167,10 @@ export function Comunidad() {
     else accion()
   }
 
-  function abrirCompositor(s: CategoriaComunidad = seccion && seccion !== 'anuncios' ? seccion : 'general', titulo?: string) {
+  function abrirCompositor(
+    s: CategoriaComunidad = seccion && seccion !== 'anuncios' ? seccion : 'general',
+    titulo?: string
+  ) {
     conNombre(() => setEscribiendo({ seccion: s, titulo, clave: Date.now() }))
   }
 
@@ -164,7 +179,7 @@ export function Comunidad() {
     setEscribiendo(null)
     setFeed((f) => f && { ...f, yo: { ...f.yo, publicaciones: f.yo.publicaciones + 1 } })
     // Entra después de lo fijado, si es de la sección que ves; si no, cambia a la suya.
-    if (seccion && seccion !== s) return setSeccion(s), setLista(null), setNueva(p.id)
+    if (seccion && seccion !== s) return (setSeccion(s), setLista(null), setNueva(p.id))
     setLista((l) => {
       const fijadas = (l ?? []).filter((x) => x.fijada)
       return [...fijadas, p, ...(l ?? []).filter((x) => !x.fijada)]
@@ -192,7 +207,11 @@ export function Comunidad() {
 
   function visto(id: string) {
     setVistas((v) => {
-      const nuevas = Object.fromEntries([...Object.entries({ ...v, [id]: new Date().toISOString() })].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 400))
+      const nuevas = Object.fromEntries(
+        [...Object.entries({ ...v, [id]: new Date().toISOString() })]
+          .sort((a, b) => b[1].localeCompare(a[1]))
+          .slice(0, 400)
+      )
       localStorage.setItem(VISTAS, JSON.stringify(nuevas))
       return nuevas
     })
@@ -214,10 +233,17 @@ export function Comunidad() {
       if (e.isDefaultPrevented() || !sirve(e)) return
       e.preventDefault()
       subirAlCompositor.current?.([...e.dataTransfer.files])
-    },
+    }
   }
 
-  const caras = [...new Map((lista ?? []).flatMap((p) => [p.autor, ...p.comentaron]).filter((a) => a.nombre).map((a) => [a.id, a])).values()].slice(0, 8)
+  const caras = [
+    ...new Map(
+      (lista ?? [])
+        .flatMap((p) => [p.autor, ...p.comentaron])
+        .filter((a) => a.nombre)
+        .map((a) => [a.id, a])
+    ).values()
+  ].slice(0, 8)
   const escribe = escribiendo && seccionDe(escribiendo.seccion)
 
   return (
@@ -228,7 +254,13 @@ export function Comunidad() {
             <div>
               <h1>Comunidad</h1>
             </div>
-            {feed && <Avisos sinLeer={feed.avisos} onAbrir={setAbierta} onLeidos={() => setFeed((f) => f && { ...f, avisos: 0 })} />}
+            {feed && (
+              <Avisos
+                sinLeer={feed.avisos}
+                onAbrir={setAbierta}
+                onLeidos={() => setFeed((f) => f && { ...f, avisos: 0 })}
+              />
+            )}
           </header>
 
           {yo?.creador && <Liberar onAnunciar={(v) => abrirCompositor('anuncios', `Hermit ${v} ya es para todos`)} />}
@@ -238,7 +270,8 @@ export function Comunidad() {
               <div className="com-nueva-cabeza">
                 <Cara autor={yo} />
                 <span>
-                  <strong>{yo?.nombre || 'Tú'}</strong> publica en <span className="com-nueva-seccion">{escribe.nombre}</span>
+                  <strong>{yo?.nombre || 'Tú'}</strong> publica en{' '}
+                  <span className="com-nueva-seccion">{escribe.nombre}</span>
                 </span>
               </div>
               <Escribir
@@ -253,7 +286,13 @@ export function Comunidad() {
                 autoFocus
                 subir={subirAlCompositor}
                 soltando={arrastrando}
-                extra={<ElegirSeccion valor={escribiendo.seccion} creador={!!yo?.creador} onCambio={(s) => setEscribiendo((x) => x && { ...x, seccion: s })} />}
+                extra={
+                  <ElegirSeccion
+                    valor={escribiendo.seccion}
+                    creador={!!yo?.creador}
+                    onCambio={(s) => setEscribiendo((x) => x && { ...x, seccion: s })}
+                  />
+                }
                 onListo={(e) => publicar(e, escribiendo.seccion)}
                 onCancelar={() => setEscribiendo(null)}
               />
@@ -266,11 +305,18 @@ export function Comunidad() {
           )}
 
           <nav className="com-secciones" aria-label="Secciones">
-            <button className={seccion === '' ? 'on' : ''} onClick={() => seccion !== '' && (setLista(null), setSeccion(''))}>
+            <button
+              className={seccion === '' ? 'on' : ''}
+              onClick={() => seccion !== '' && (setLista(null), setSeccion(''))}
+            >
               Todo
             </button>
             {SECCIONES.map((s) => (
-              <button key={s.id} className={seccion === s.id ? 'on' : ''} onClick={() => seccion !== s.id && (setLista(null), setSeccion(s.id))}>
+              <button
+                key={s.id}
+                className={seccion === s.id ? 'on' : ''}
+                onClick={() => seccion !== s.id && (setLista(null), setSeccion(s.id))}
+              >
                 <Icono de={s.icono} />
                 {s.nombre}
               </button>
@@ -300,7 +346,11 @@ export function Comunidad() {
                 <img src="/icon.svg" alt="" />
               </div>
               <strong>{seccion ? `Aún no hay nada en ${seccionDe(seccion).nombre}` : 'Aún no hay nada aquí'}</strong>
-              <p>{seccion === 'anuncios' ? 'Lo nuevo de Hermit saldrá aquí.' : 'Sé el primero: preséntate o comparte un video que hiciste con Hermit.'}</p>
+              <p>
+                {seccion === 'anuncios'
+                  ? 'Lo nuevo de Hermit saldrá aquí.'
+                  : 'Sé el primero: preséntate o comparte un video que hiciste con Hermit.'}
+              </p>
             </div>
           )}
 
@@ -337,9 +387,15 @@ export function Comunidad() {
             </div>
             <div className="com-comunidad-pie">
               <span className="com-stats">
-                <span><b>{feed ? feed.miembros.toLocaleString(IDIOMA) : '–'}</b> miembros</span>
-                <span><b>{feed ? feed.activos.toLocaleString(IDIOMA) : '–'}</b> activos hoy</span>
-                <span><b>1</b> creador</span>
+                <span>
+                  <b>{feed ? feed.miembros.toLocaleString(IDIOMA) : '–'}</b> miembros
+                </span>
+                <span>
+                  <b>{feed ? feed.activos.toLocaleString(IDIOMA) : '–'}</b> activos hoy
+                </span>
+                <span>
+                  <b>1</b> creador
+                </span>
               </span>
               <span className="com-comunidad-acciones">
                 {caras.length > 0 && (
@@ -379,7 +435,14 @@ export function Comunidad() {
           onListo={(a) => {
             setFeed((f) => f && { ...f, yo: { ...f.yo, ...a } })
             // Tu nombre y tu foto también en lo que ya está a la vista.
-            setLista((l) => l?.map((p) => ({ ...p, autor: p.autor.id === a.id ? a : p.autor, comentaron: p.comentaron.map((c) => (c.id === a.id ? a : c)) })) ?? l)
+            setLista(
+              (l) =>
+                l?.map((p) => ({
+                  ...p,
+                  autor: p.autor.id === a.id ? a : p.autor,
+                  comentaron: p.comentaron.map((c) => (c.id === a.id ? a : c))
+                })) ?? l
+            )
             const luego = perfil.luego
             setPerfil(null)
             luego?.()
