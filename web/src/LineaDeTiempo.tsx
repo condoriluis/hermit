@@ -1,9 +1,11 @@
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { snapTiempo } from '../../shared/editor-clips'
 import { repartirCarrilesAudio } from '../../shared/recortes'
+import type { Tira } from '../../shared/tiras'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
 import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
+import { TiraClip } from './TiraClip'
 import './LineaDeTiempo.css'
 
 /**
@@ -23,9 +25,8 @@ export type Clip = {
   cuadro?: ReactNode
   title?: string
   escena?: string
-  tira?: string
-  tiraInicio?: number
-  tiraDur?: number
+  /** Su tira de fotogramas, armada con el índice de su fuente (`TiraClip`). */
+  tira?: Tira
   badge?: string
 }
 
@@ -1175,24 +1176,15 @@ ${mmss(c.desde, true)} – ${mmss(c.hasta, true)}
 ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para su transición' : 'Clic: elegirla para pedir un cambio'}`)
             }
           >
-            {/* La tira de fotogramas del clip: sprite por fuente, recortado al tramo visible (sin regenerar). */}
-            {c.tira &&
-              (() => {
-                const srcDur = Math.max(0.2, (c.tiraDur ?? c.hasta - c.desde) + (c.tiraInicio ?? 0))
-                const w = Math.max(3, ancho - 2)
-                const totalW = (srcDur / Math.max(0.2, c.hasta - c.desde)) * w
-                const off = ((c.tiraInicio ?? 0) / Math.max(0.2, c.hasta - c.desde)) * w
-                return (
-                  <span
-                    className="clip-tira"
-                    style={{
-                      backgroundImage: `url(${c.tira})`,
-                      backgroundSize: `${totalW}px 100%`,
-                      backgroundPosition: `-${off}px 0`
-                    }}
-                  />
-                )
-              })()}
+            {/* La tira de fotogramas: cuadros del índice de su fuente, sin pedir nada al recortar. */}
+            {c.tira && (
+              <TiraClip
+                tira={c.tira}
+                ancho={Math.max(3, ancho - 2)}
+                x0={(visIni - c.desde) * porSeg}
+                x1={(visFin - c.desde) * porSeg}
+              />
+            )}
             {/* Con poco sitio, la escena es solo su bloque: la miniatura y el texto salen al acercar. */}
             {ancho >= 64 && c.cuadro}
             {ancho >= 26 && (

@@ -139,7 +139,7 @@ test('guardar un recorte cambia lo que contestan el GET y la línea de tiempo', 
   rmSync(join(proyecto, 'recortes.json'), { force: true })
 })
 
-test('los audios del proyecto, su onda y la tira de un clip', { skip: !hayFfmpeg }, async () => {
+test('los audios del proyecto y su onda', { skip: !hayFfmpeg }, async () => {
   const musica = join(proyecto, 'audio', 'musica.wav')
   assert.deepEqual(await json(`/api/recortes/audios?${q()}`), {
     audios: [{ nombre: 'musica', src: musica.replaceAll('\\', '/'), duracion: duracion(musica) }]
@@ -147,9 +147,41 @@ test('los audios del proyecto, su onda y la tira de un clip', { skip: !hayFfmpeg
   const onda = await json(`/api/recortes/onda?${q()}&src=audio/musica.wav`)
   assert.equal(onda.porSegundo, 50)
   assert.ok(Math.abs(onda.picos.length - 30 * 50) <= 2, `${onda.picos.length} picos`)
-  const tira = await pedir(`/api/recortes/filmstrip?${q()}&clip=esc-03`)
-  assert.equal(tira.status, 200)
-  assert.equal(tira.tipo, 'image/jpeg')
-  assert.equal(tira.cuerpo.subarray(0, 2).toString('hex'), 'ffd8')
-  assert.equal((await pedir(`/api/recortes/filmstrip?${q()}&clip=esc-99`)).status, 404)
+})
+
+test('las tiras: un índice por fuente, hojas con caché larga, y recortar no rehace nada', {
+  skip: !hayFfmpeg
+}, async () => {
+  // El recorrido de la primera prueba ya dejó hechos los índices.
+  const { fuentes } = await json(`/api/recortes/tiras?${q()}`)
+  assert.equal(Object.keys(fuentes).length, CLIPS)
+  const ruta = join(proyecto, 'clips', 'esc-03.mp4')
+  const f = fuentes['esc-03']
+  // 720×1280 a 80 px de alto: 45 px, que FFmpeg deja en 46 (par). Un cuadro cada medio segundo.
+  assert.deepEqual(
+    { ...f, v: '' },
+    {
+      v: '',
+      cada: 0.5,
+      n: Math.ceil(duracionDelVideo(ruta) / 0.5),
+      porHoja: 60,
+      ancho: 46,
+      alto: 80,
+      listas: [0],
+      pendientes: 0
+    }
+  )
+  const hoja = await fetch(`${base()}/api/recortes/tiras/hoja?${q()}&v=${f.v}&hoja=0`)
+  assert.equal(hoja.status, 200)
+  assert.equal(hoja.headers.get('content-type'), 'image/jpeg')
+  assert.match(hoja.headers.get('cache-control') ?? '', /immutable/)
+  const jpg = Buffer.from(await hoja.arrayBuffer())
+  assert.equal(jpg.subarray(0, 2).toString('hex'), 'ffd8')
+  assert.equal((await pedir(`/api/recortes/tiras/hoja?${q()}&v=${f.v}&hoja=1`)).status, 404)
+  assert.equal((await pedir(`/api/recortes/tiras/hoja?${q()}&v=../x&hoja=0`)).status, 400)
+  // Recortar no cambia el índice: la web ya tiene lo que necesita.
+  const recortes = { version: 2, clips: { 'esc-03': { desde: 2, hasta: 4 } } }
+  await json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })
+  assert.deepEqual((await json(`/api/recortes/tiras?${q()}`)).fuentes['esc-03'], f)
+  rmSync(join(proyecto, 'recortes.json'), { force: true })
 })

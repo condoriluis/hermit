@@ -14,16 +14,7 @@
 import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { dos } from '../shared/formato.ts'
-import {
-  appendFileSync,
-  createReadStream,
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync
-} from 'node:fs'
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { copyFile, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -64,7 +55,8 @@ import {
 } from '../shared/recortes.ts'
 import { aplicarAccionTimeline, type AccionTimeline } from '../shared/recortes-acciones.ts'
 import { servirOnda } from './motor.ts'
-import { duracion, duracionDelVideo, fila, rutaPython, tamanoDelVideo } from './medios.ts'
+import { duracion, duracionDelVideo, rutaPython, tamanoDelVideo } from './medios.ts'
+import { indicesDe, servirHoja } from './tiras.ts'
 
 type Estado = EstadoRearme
 type Clip = ClipRecorte
@@ -830,7 +822,8 @@ export function recortes(
       (url.pathname === '/timeline' || url.pathname === '/api/recortes/timeline') && req.method === 'GET'
     const esAudios = url.pathname === '/api/recortes/audios' && req.method === 'GET'
     const esEstado = (url.pathname === '/api/recortes/estado' || url.pathname === '/estado') && req.method === 'GET'
-    const esFilmstrip = url.pathname === '/api/recortes/filmstrip' && req.method === 'GET'
+    const esTiras = url.pathname === '/api/recortes/tiras' && req.method === 'GET'
+    const esHoja = url.pathname === '/api/recortes/tiras/hoja' && req.method === 'GET'
     const esOnda = url.pathname === '/api/recortes/onda' && req.method === 'GET'
     const esGuardar = url.pathname === '/api/recortes' && req.method === 'POST'
     const esAcciones =
@@ -844,7 +837,8 @@ export function recortes(
       !esTimelineGet &&
       !esAudios &&
       !esEstado &&
-      !esFilmstrip &&
+      !esTiras &&
+      !esHoja &&
       !esOnda &&
       !esGuardar &&
       !esAcciones &&
@@ -900,7 +894,7 @@ export function recortes(
     let formatoPeticion: unknown
     let exportarPeticion: unknown
     let accionesBody: { accion?: AccionTimeline; acciones?: AccionTimeline[] } | undefined
-    if (esGet || esTimelineGet || esAudios || esEstado || esFilmstrip || esOnda) {
+    if (esGet || esTimelineGet || esAudios || esEstado || esTiras || esHoja || esOnda) {
       sesion = q || undefined
       ruta = qr || undefined
       proyectoParam = qp || undefined
@@ -933,7 +927,7 @@ export function recortes(
     const p = proyectoDePeticion(sesion, ruta, proyectoParam)
     if (!p)
       return (
-        json(res, esGet || esTimelineGet || esAudios || esEstado || esFilmstrip || esOnda ? 404 : 403, {
+        json(res, esGet || esTimelineGet || esAudios || esEstado || esTiras || esHoja || esOnda ? 404 : 403, {
           error: sesion ? 'Ese hilo no tiene clips para recortar.' : 'Fuera de las carpetas de tus piezas'
         }),
         true
@@ -941,10 +935,10 @@ export function recortes(
     const { proyecto } = p
     const cardId = p.cardId ?? cardIdPeticion
 
-    // La tira de fotogramas del clip (como la de CapCut): 12 cuadros de los tramos que quedan, para ver el
-    // contenido en la línea de tiempo sin adivinar el milisegundo.
-    if (esFilmstrip) {
-      await filmstrip(res, proyecto, url.searchParams.get('clip') ?? '', url)
+    // Las tiras de fotogramas de la línea de tiempo (`server/tiras.ts`): el índice de cada fuente y sus hojas.
+    if (esTiras) return (json(res, 200, { fuentes: await indicesDe(proyecto, await clipsDe(proyecto)) }), true)
+    if (esHoja) {
+      await servirHoja(res, proyecto, url.searchParams.get('v') ?? '', url.searchParams.get('hoja') ?? '')
       return true
     }
 
@@ -1389,150 +1383,6 @@ export function recortes(
     return (json(res, 200, { ok: true }), true)
   }
   return { api }
-}
-
-const CUADROS = 12
-/** La última generación por clip: el arrastre de un borde cambia los tramos a cada cuadro y no debe lanzar ffmpeg
- *  por cada uno — se sirve la tira que haya (se refresca ~cada segundo y medio). */
-const tiraHecha = new Map<string, number>()
-const tiraEnCurso = new Map<string, Promise<boolean>>()
-/** Las tiras que se sacan a la vez: la línea de tiempo pide la de cada clip al abrirse, y FFmpeg decodifica con todos
- *  los núcleos: con dos ya están llenos, y más lanzados de golpe detienen el servidor (`npm run medir-editor`). */
-const tiras = fila(2)
-
-/** La tira de fotogramas de un clip: un sprite jpg de CUADROS cuadros tomados de los tramos que quedan (los
- *  mismos que `tramosDe` de la web y `unir.py`: de `desde` a su fin, menos los `quita`), en `revision/filmstrip/`. */
-async function filmstrip(res: ServerResponse, proyecto: string, nombre: string, url: URL): Promise<void> {
-  const fallo = (codigo: number, error: string) => {
-    json(res, codigo, { error })
-  }
-  const todos = await clipsDe(proyecto)
-  let clip = todos.find((c) => c.nombre === nombre)
-  if (!clip) {
-    try {
-      const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
-      const fuente = crudo?.clips?.[nombre]?.fuente
-      if (typeof fuente === 'string') clip = todos.find((c) => c.nombre === fuente)
-    } catch {}
-  }
-  if (!clip) return fallo(404, 'Ese clip no está.')
-  // Los tramos que la línea está mostrando ahora (`segs=1.2-4.5;6.0-8.0`): si vienen, mandan sobre lo guardado,
-  // así la tira cuadra con los ajustes aunque aún no se guarden.
-  const pedido = url.searchParams.get('segs') ?? ''
-  let segs: [number, number][] = []
-  if (pedido) {
-    for (const par of pedido.split(';')) {
-      const [a, b] = par.split('-').map(Number)
-      if (Number.isFinite(a) && Number.isFinite(b) && b > a && b > 0 && a < clip.duracion)
-        segs.push([Math.max(0, a), Math.min(clip.duracion, b)])
-    }
-    segs = segs.filter(([s, e]) => e - s >= 0.2)
-    if (!segs.length) return fallo(400, 'Esos tramos no sirven.')
-  } else {
-    const guardados = leerRecortes(proyecto, new Set([clip.nombre]), { [clip.nombre]: clip.duracion })
-    const r = guardados[nombre] ?? ajusteBase()
-    const auto = finAutoDe(proyecto)
-    const finAuto = auto.t && clip.t <= auto.t ? auto.fin.get(nombre) : undefined
-    const desde = Math.min(Math.max(0, r.desde || 0), Math.max(0, clip.duracion - 0.5))
-    const deseado = r.hasta > 0 ? r.hasta : (finAuto ?? clip.duracion)
-    const fin = Math.min(Math.max(deseado, desde + 0.3), clip.duracion)
-    segs = fin - desde >= 0.2 ? [[desde, fin]] : []
-    for (const [qa, qb] of r.quita ?? []) {
-      segs = segs.flatMap(([s, e]): [number, number][] => {
-        if (qb <= s || qa >= e) return [[s, e]]
-        const out: [number, number][] = []
-        if (qa > s) out.push([s, Math.min(qa, e)])
-        if (qb < e) out.push([Math.max(qb, s), e])
-        return out
-      })
-    }
-    segs = segs.filter(([s, e]) => e - s >= 0.2)
-  }
-  const d = segs.reduce((t, [s, e]) => t + e - s, 0)
-  if (!segs.length || d < 0.2) return fallo(404, 'De ese clip no queda nada.')
-
-  const dir = join(proyecto, 'revision', 'filmstrip')
-  mkdirSync(dir, { recursive: true })
-  const safeNom = nombre.replace(/[^a-zA-Z0-9._-]+/g, '_') || 'clip'
-  const img = join(dir, `${safeNom}.jpg`)
-  const meta = join(dir, `${safeNom}.json`)
-  const huella = JSON.stringify({ t: clip.t, s: segs })
-  const enviar = () => {
-    res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' })
-    createReadStream(img).pipe(res)
-  }
-  try {
-    if (existsSync(img) && readFileSync(meta, 'utf8') === huella) return enviar()
-  } catch {
-    // sin meta o ilegible: se regenera
-  }
-
-  const clave = `${proyecto}|${nombre}`
-  // Si se generó hace nada y ya hay imagen, se sirve esa: el arrastre en curso la refresca al soltar.
-  if (existsSync(img) && Date.now() - (tiraHecha.get(clave) ?? 0) < 1500) return enviar()
-
-  const partes = segs
-    .map(([a, b], j) => `[0:v]trim=start=${a.toFixed(3)}:end=${b.toFixed(3)},setpts=PTS-STARTPTS[sv${j}]`)
-    .join(';')
-  const unid = segs.map((_, j) => `[sv${j}]`).join('') + `concat=n=${segs.length}:v=1:a=0[vc]`
-  const filtro =
-    `${partes};${unid};` +
-    `[vc]fps=${(CUADROS / d).toFixed(4)},tpad=stop_mode=clone:stop=4,select='lt(n,${CUADROS})',` +
-    `scale='if(gt(iw,ih),144,80)':'if(gt(iw,ih),80,144)',tile=${CUADROS}x1[vo]`
-  // En segundo plano: el servidor sigue atendiendo mientras ffmpeg saca los cuadros; quien pida la misma
-  // generación espera la que ya corre.
-  let pendiente = tiraEnCurso.get(clave)
-  if (!pendiente) {
-    pendiente = tiras(
-      () =>
-        new Promise<boolean>((res) => {
-          const proc = spawn(
-            'ffmpeg',
-            [
-              '-nostdin',
-              '-y',
-              '-v',
-              'error',
-              '-i',
-              clip.ruta,
-              '-filter_complex',
-              filtro,
-              '-map',
-              '[vo]',
-              '-frames:v',
-              '1',
-              '-q:v',
-              '4',
-              img
-            ],
-            { windowsHide: true }
-          )
-          proc.on('close', (codigo) => {
-            tiraEnCurso.delete(clave)
-            tiraHecha.set(clave, Date.now())
-            if (codigo === 0 && existsSync(img)) {
-              guardar(meta, huella)
-              res(true)
-            } else res(false)
-          })
-          proc.on('error', () => {
-            tiraEnCurso.delete(clave)
-            res(false)
-          })
-        })
-    )
-    tiraEnCurso.set(clave, pendiente)
-  }
-  if (!(await pendiente)) return fallo(500, 'No pude sacar los fotogramas.')
-  // Si la espera fue larga y los tramos cambiaron mientras tanto, la imagen es de los anteriores: se pide otra.
-  let actual = ''
-  try {
-    actual = readFileSync(meta, 'utf8')
-  } catch {
-    // sin meta: se regenera
-  }
-  if (actual !== huella) return filmstrip(res, proyecto, nombre, url)
-  enviar()
 }
 
 /** El ancho y alto del video, para saber si es vertical u horizontal; horizontal si ffprobe no lo sabe. */

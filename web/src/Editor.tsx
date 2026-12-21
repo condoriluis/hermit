@@ -41,6 +41,7 @@ import { clamp, mmss } from '../../shared/formato'
 import { type Elemento, Monitor, type PiezaMotor, type PropsDeVideo, type Reloj, useMonitor } from './Monitor'
 import { ponerReferencia, useReferencia } from './Referencia'
 import { Segmento } from './Segmento'
+import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
 import { urlSesion } from './archivos'
@@ -284,18 +285,27 @@ export function Editor(props: PropsDeVideo) {
     fadeIn: c?.fadeIn ?? 0,
     fadeOut: c?.fadeOut ?? 0
   })
+  // Las miniaturas de cada fuente (`TiraClip.tsx`): se piden de nuevo si cambia un clip (su nombre o su fecha).
+  const indicesTira = useTiras(
+    `sesion=${sessionId}`,
+    rec.datos?.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|') ?? ''
+  )
   const recPos = useMemo(
     () =>
       rec.datos
         ? posiciones(
             rec.datos.clips,
             rec.ajustes,
-            (n, dur) =>
-              `/api/recortes/filmstrip?sesion=${sessionId}&clip=${encodeURIComponent(n)}&dur=${dur.toFixed(2)}`,
+            (fuente) => {
+              const indice = indicesTira[fuente]
+              return indice?.listas.length
+                ? { indice, url: (hoja) => `/api/recortes/tiras/hoja?sesion=${sessionId}&v=${indice.v}&hoja=${hoja}` }
+                : undefined
+            },
             rec.orden
           )
         : null,
-    [rec.datos, rec.ajustes, rec.orden, sessionId]
+    [rec.datos, rec.ajustes, rec.orden, sessionId, indicesTira]
   )
   const tieneEditorClips = !!rec.datos?.clips.length
   const enEditorCapCut = tieneEditorClips && vistaClips === 'editor'

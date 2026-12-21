@@ -81,7 +81,8 @@
 .clip.elegida { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel-2)); }
 .clip.agente { border-color: var(--accent-hover); box-shadow: 0 0 0 2px var(--accent-soft); }
 .clip-texto { position: relative; z-index: 1; min-width: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
-.clip-tira { position: absolute; inset: 0; background-size: 100% 100%; opacity: 0.75; pointer-events: none; }
+.clip-tira { position: absolute; inset: 0; overflow: hidden; opacity: 0.75; pointer-events: none; }
+.clip-tira > span { position: absolute; top: 0; bottom: 0; background-repeat: no-repeat; }
 .clip > img, .clip > .cuadro { position: relative; z-index: 1; }
 .clip-texto b { color: var(--text); font-weight: 650; }
 .clip.elegida .clip-texto { color: var(--accent-hover); }
