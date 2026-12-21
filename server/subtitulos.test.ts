@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agrupar, ass, corregir, nombreArchivo, srt, tiempoAss, tiempoSrt, tiempos, type Palabra } from './subtitulos.ts'
+import {
+  agrupar,
+  ass,
+  corregir,
+  nombreArchivo,
+  srt,
+  tiempoAss,
+  tiempoSrt,
+  tiempos,
+  type Palabra
+} from './subtitulos.ts'
 
 const dichas = (texto: string, desde = 0, paso = 0.3): Palabra[] =>
   texto.split(' ').map((text, i) => ({ text, start: desde + i * paso, end: desde + i * paso + 0.25 }))
@@ -12,7 +22,9 @@ test('la palabra resaltada va de tres en tres y corta en cada signo y cada silen
 })
 
 test('los clásicos juntan la frase entera y solo cortan al acabarla', () => {
-  const renglones = agrupar(dichas('hola a todos, hoy les cuento algo. Y otra cosa'), 'clasicos').map((r) => r.palabras.map((p) => p.text).join(' '))
+  const renglones = agrupar(dichas('hola a todos, hoy les cuento algo. Y otra cosa'), 'clasicos').map((r) =>
+    r.palabras.map((p) => p.text).join(' ')
+  )
   assert.deepEqual(renglones, ['hola a todos, hoy les cuento algo.', 'Y otra cosa'])
 })
 
@@ -45,14 +57,22 @@ test('los tiempos del .srt y del .ass', () => {
 })
 
 test('el .ass resalta en el color de Hermit la palabra que se dice y limpia lo que ASS leería como órdenes', () => {
-  const texto = ass([{ palabras: dichas('hola {mundo}') }], { estilo: 'resaltada', tamano: 'mediano', posicion: 'abajo' }, { ancho: 1080, alto: 1920 })
+  const texto = ass(
+    [{ palabras: dichas('hola {mundo}') }],
+    { estilo: 'resaltada', tamano: 'mediano', posicion: 'abajo' },
+    { ancho: 1080, alto: 1920 }
+  )
   const eventos = texto.split('\n').filter((l) => l.startsWith('Dialogue:'))
   assert.equal(eventos.length, 2)
   assert.match(eventos[0], /\{\\c&HBFD42D&\}HOLA\{\\c&HFFFFFF&\} MUNDO$/)
   assert.match(eventos[1], /HOLA \{\\c&HBFD42D&\}MUNDO\{\\c&HFFFFFF&\}$/)
   // Abajo en un vertical: por encima de los botones de TikTok.
   assert.match(texto, /Style: Hermit,Arial Black,86,.*,2,86,86,384,1$/m)
-  const clasicos = ass([{ palabras: dichas('hola mundo') }], { estilo: 'clasicos', tamano: 'mediano', posicion: 'arriba' }, { ancho: 1920, alto: 1080 })
+  const clasicos = ass(
+    [{ palabras: dichas('hola mundo') }],
+    { estilo: 'clasicos', tamano: 'mediano', posicion: 'arriba' },
+    { ancho: 1920, alto: 1080 }
+  )
   assert.equal(clasicos.split('\n').filter((l) => l.startsWith('Dialogue:')).length, 1)
   assert.match(clasicos, /,8,154,154,86,1$/m)
 })
