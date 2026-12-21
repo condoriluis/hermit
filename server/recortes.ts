@@ -57,6 +57,7 @@ import { aplicarAccionTimeline, type AccionTimeline } from '../shared/recortes-a
 import { servirOnda } from './motor.ts'
 import { duracion, duracionDelVideo, rutaPython, tamanoDelVideo } from './medios.ts'
 import { indicesDe, servirHoja } from './tiras.ts'
+import { proxiesApi } from './proxies.ts'
 
 type Estado = EstadoRearme
 type Clip = ClipRecorte
@@ -817,6 +818,12 @@ export function recortes(
     const q = url.searchParams.get('sesion') ?? ''
     const qr = url.searchParams.get('ruta') ?? ''
     const qp = url.searchParams.get('proyecto') ?? ''
+    // Los proxies de la vista previa (`server/proxies.ts`): el proyecto se nombra igual que en las demás rutas.
+    if (url.pathname.startsWith('/api/recortes/prox') && req.method === 'GET') {
+      const p = proyectoDePeticion(q || undefined, qr || undefined, qp || undefined)
+      if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
+      return proxiesApi(req, res, url, p.proyecto, () => clipsDe(p.proyecto))
+    }
     const esGet = url.pathname === '/api/recortes' && req.method === 'GET'
     const esTimelineGet =
       (url.pathname === '/timeline' || url.pathname === '/api/recortes/timeline') && req.method === 'GET'
