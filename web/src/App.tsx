@@ -24,7 +24,7 @@ import { EstudioImagenes } from './EstudioImagenes'
 import { MisPresentaciones } from './MisPresentaciones'
 import { MisPublicaciones } from './MisPublicaciones'
 import { Modelos3D } from './Modelos3D' // modelos 3D
- // la biblioteca de música
+// la biblioteca de música
 import { abrirPublicacion, Comunidad } from './Comunidad' // comunidad
 import { PedirMejora } from './PedirMejora' // comunidad
 import { Icono } from './Iconos'
@@ -148,7 +148,9 @@ export function App() {
         if (push.type === 'avance') setAvances((all) => ({ ...all, [push.sessionId]: push.avance })) // avance
         if (push.type === 'session') {
           eventos.cambio(push.session.id)
-          setSessions((list) => [push.session, ...list.filter((s) => s.id !== push.session.id)].sort((a, b) => b.updatedAt - a.updatedAt))
+          setSessions((list) =>
+            [push.session, ...list.filter((s) => s.id !== push.session.id)].sort((a, b) => b.updatedAt - a.updatedAt)
+          )
         }
         if (push.type === 'removed') {
           setSessions((list) => list.filter((s) => s.id !== push.sessionId))
@@ -174,7 +176,8 @@ export function App() {
   const deSesiones = useRef(sessions)
   deSesiones.current = sessions
   useEffect(() => {
-    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify({ type: 'subscribe', sessionId: openId }))
+    if (socket.current?.readyState === WebSocket.OPEN)
+      socket.current.send(JSON.stringify({ type: 'subscribe', sessionId: openId }))
     eventos.abrir(openId, (id) => {
       const meta = deSesiones.current.find((s) => s.id === id)
       return !!(meta?.running || meta?.background?.length)
@@ -183,12 +186,17 @@ export function App() {
 
   // Lo último que se vio de cada hilo. `updatedAt` solo cambia al empezar o acabar un turno, así que si es más
   // nuevo que lo visto, el hilo terminó sin que lo miraras. Lo anterior a la primera vez cuenta como visto.
-  const [seen, setSeen] = useStored<{ since: number; at: Record<string, number> }>('seen', { since: Date.now(), at: {} })
+  const [seen, setSeen] = useStored<{ since: number; at: Record<string, number> }>('seen', {
+    since: Date.now(),
+    at: {}
+  })
   const openUpdated = sessions.find((s) => s.id === openId)?.updatedAt
   useEffect(() => {
-    if (openId && openUpdated && openUpdated > (seen.at[openId] ?? 0)) setSeen({ ...seen, at: { ...seen.at, [openId]: openUpdated } })
+    if (openId && openUpdated && openUpdated > (seen.at[openId] ?? 0))
+      setSeen({ ...seen, at: { ...seen.at, [openId]: openUpdated } })
   }, [openId, openUpdated])
-  const finished = (s: SessionMeta) => !s.running && !s.background?.length && s.id !== openId && s.updatedAt > (seen.at[s.id] ?? seen.since)
+  const finished = (s: SessionMeta) =>
+    !s.running && !s.background?.length && s.id !== openId && s.updatedAt > (seen.at[s.id] ?? seen.since)
   // Avisos: la notificación y el tono cuando algo acaba mientras miras otra cosa, y en el título los del punto verde.
   // Lo que terminó (o espera) sin que lo miraras: alimenta el título de la ventana, los avisos y la campana de la barra.
   const sinVer = sessions.filter((s) => !s.archived && finished(s))
@@ -210,9 +218,14 @@ export function App() {
     if (!connected) return
     const quietos = sessions.filter((s) => {
       const card = cardOf(s.cardId)
-      if (!card || esDeEstudio(card) || s.archived || s.id === openId || archivadosSolos[s.id] === s.updatedAt) return false
+      if (!card || esDeEstudio(card) || s.archived || s.id === openId || archivadosSolos[s.id] === s.updatedAt)
+        return false
       if (s.running || s.background?.length || s.pendiente || s.acaboBien !== true) return false
-      return s.updatedAt <= (seen.at[s.id] ?? seen.since) && ahora - s.updatedAt >= QUIETO && !localStorage.getItem(respuesta(s.id))
+      return (
+        s.updatedAt <= (seen.at[s.id] ?? seen.since) &&
+        ahora - s.updatedAt >= QUIETO &&
+        !localStorage.getItem(respuesta(s.id))
+      )
     })
     if (!quietos.length) return
     const vivos = Object.entries(archivadosSolos).filter(([id]) => sessions.some((s) => s.id === id))
@@ -247,7 +260,8 @@ export function App() {
   }
 
   // Los hilos de Ideas y de «Nuevo modelo» son de cards que no salen en el inicio: les dan su icono.
-  const cardOf = (id: string) => cards.find((c) => c.id === id) ?? [IDEAS_CARD, CANAL_CARD, MODELO3D_CARD].find((c) => c.id === id)
+  const cardOf = (id: string) =>
+    cards.find((c) => c.id === id) ?? [IDEAS_CARD, CANAL_CARD, MODELO3D_CARD].find((c) => c.id === id)
   // Antes de dibujar: las etiquetas de hilo del compositor y de las burbujas lo leen al pintarse.
   threadIcons.clear()
   for (const s of sessions) {
@@ -274,7 +288,8 @@ export function App() {
   const proyectos = proyectosDe(sessions).map((p) => ({ ...p, items: agrupar(p.hilos) }))
   const [proyectosAbiertos, setProyectosAbiertos] = useStored<Record<string, boolean>>('proyectos', {})
   /** Una carpeta, abierta si la abriste o si el hilo que miras está en ella. */
-  const abiertoProyecto = (p: { nombre: string; hilos: SessionMeta[] }) => proyectosAbiertos[p.nombre] ?? p.hilos.some((s) => s.id === openId)
+  const abiertoProyecto = (p: { nombre: string; hilos: SessionMeta[] }) =>
+    proyectosAbiertos[p.nombre] ?? p.hilos.some((s) => s.id === openId)
   // El + de una carpeta: el chat nuevo nace en ella. Se olvida al salir del chat nuevo.
   const [proyectoNuevo, setProyectoNuevo] = useState<string | null>(null)
   useEffect(() => {
@@ -312,7 +327,8 @@ export function App() {
       try {
         const { sinLeer } = await api<{ sinLeer: number }>('/api/comunidad/avisos?cuenta')
         setAvisosComunidad(sinLeer)
-        if (sinLeer > sabidos) avisarAnuncio((await api<{ avisos: AvisoComunidad[] }>('/api/comunidad/avisos')).avisos, abrirPublicacion)
+        if (sinLeer > sabidos)
+          avisarAnuncio((await api<{ avisos: AvisoComunidad[] }>('/api/comunidad/avisos')).avisos, abrirPublicacion)
         sabidos = sinLeer
       } catch {
         // Sin conexión o sin cuenta: se vuelve a pedir.
@@ -336,7 +352,9 @@ export function App() {
   useEffect(() => {
     if (q && plegada) plegar(false)
   }, [q])
-  const encontrados = q ? sessions.filter((s) => sinTildes(`${s.title} ${cardOf(s.cardId)?.title ?? ''}`).includes(q)) : []
+  const encontrados = q
+    ? sessions.filter((s) => sinTildes(`${s.title} ${cardOf(s.cardId)?.title ?? ''}`).includes(q))
+    : []
 
   /**
    * Marca o desmarca un hilo; con Mayús marca todos los que hay a la vista desde el último que tocaste. El tramo va en el
@@ -408,10 +426,25 @@ export function App() {
   const item = (x: SessionMeta | SessionMeta[]) => {
     if (!Array.isArray(x)) return row(x)
     const { id, videos, abierto } = delLote(x)
-    return <LoteFila key={id} videos={videos} card={cardOf(videos[0].cardId)} abierto={abierto} onToggle={() => setAbiertos({ ...abiertos, [id]: !abierto })} fila={row} vista={vistaDeLote(videos, avances)} />
+    return (
+      <LoteFila
+        key={id}
+        videos={videos}
+        card={cardOf(videos[0].cardId)}
+        abierto={abierto}
+        onToggle={() => setAbiertos({ ...abiertos, [id]: !abierto })}
+        fila={row}
+        vista={vistaDeLote(videos, avances)}
+      />
+    )
   }
   const lastCard = () => cardOf(localStorage.getItem('card') ?? '') ?? cards[0]
-  const newCard = view.kind === 'new' ? (cardOf(view.cardId ?? '') ?? lastCard()) : view.kind === 'draft' ? (cardOf(drafts[view.id]?.cardId ?? '') ?? lastCard()) : undefined
+  const newCard =
+    view.kind === 'new'
+      ? (cardOf(view.cardId ?? '') ?? lastCard())
+      : view.kind === 'draft'
+        ? (cardOf(drafts[view.id]?.cardId ?? '') ?? lastCard())
+        : undefined
   const shownDrafts = Object.entries(drafts)
     .filter(([id, d]) => filled(d) && !(id === freshId && view.kind === 'new'))
     .sort(([, a], [, b]) => b.at - a.at)
@@ -422,7 +455,14 @@ export function App() {
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((s) => {
       const card = cardOf(s.cardId)
-      return { id: s.id, titulo: s.title, tarjeta: card?.title, icono: card?.icon, error: s.acaboBien === false, espera: !!s.pendiente }
+      return {
+        id: s.id,
+        titulo: s.title,
+        tarjeta: card?.title,
+        icono: card?.icon,
+        error: s.acaboBien === false,
+        espera: !!s.pendiente
+      }
     })
 
   return (
@@ -430,301 +470,370 @@ export function App() {
       <TooltipGlobal />
       <ToastContainer />
       <div className={`app${plegada ? ' plegada' : ''}`}>
-      <Cabecera
-        plegada={plegada}
-        plegar={plegar}
-        onNuevo={newChat}
-        enOpciones={view.kind === 'opciones'}
-        onOpciones={(seccion?: string) => go({ kind: 'opciones', seccion })}
-        avisosComunidad={avisosComunidad}
-        terminadas={terminadas}
-        alAbrirAviso={(id) => go({ kind: 'session', id })}
-        busca={busca}
-        setBusca={setBusca}
-        campoBusca={campoBusca}
-      />
-      <div className="cuerpo">
-      <aside className="sidebar">
-        {/* Plegada, cada botón es su icono y dice qué es al pasar el ratón; los textos se esconden en Barra.css. */}
-        <button className={`new-chat primario${view.kind === 'new' ? ' active' : ''}`} onClick={newChat} title={plegada ? 'Nuevo chat' : undefined}>
-          <span className="new-chat-icon">
-            <Icono de="mas" />
-          </span>{' '}
-          Nuevo chat
-        </button>
-        <div className="nav-grupo">Crear</div>
-        {(!VENTA || creador) && (
-          <button className={`new-chat${view.kind === 'ideas' ? ' active' : ''}`} onClick={() => go({ kind: 'ideas' })} title={plegada ? 'Ideas' : undefined}>
-            <span className="new-chat-icon">
-              <Icono de="foco" />
-            </span>{' '}
-            Ideas
-          </button>
-        )}
-        {(!VENTA || creador) && (
-          <button className={`new-chat${view.kind === 'clips' ? ' active' : ''}`} onClick={() => go({ kind: 'clips' })} title={plegada ? 'Clips' : undefined}>
-            <span className="new-chat-icon">
-              <Icono de="tramo" />
-            </span>{' '}
-            Clips
-          </button>
-        )}
-        <button
-          className={`new-chat${view.kind === 'galeria' && view.tipo === 'video' ? ' active' : ''}`}
-          onClick={() => go({ kind: 'galeria', tipo: 'video' })}
-          title={plegada ? 'Mis videos' : undefined}
-        >
-          <span className="new-chat-icon">
-            <Icono de="video" />
-          </span>{' '}
-          Mis videos
-        </button>
-        <button className={`new-chat${view.kind === 'imagenes' ? ' active' : ''}`} onClick={() => go({ kind: 'imagenes' })} title={plegada ? 'Imágenes' : undefined}>
-          <span className="new-chat-icon">
-            <Icono de="estrella" />
-          </span>{' '}
-          Imágenes
-        </button>
-        {(!VENTA || creador) && (
-          <button
-            className={`new-chat${view.kind === 'galeria' && view.tipo === 'articulo' ? ' active' : ''}`}
-            onClick={() => go({ kind: 'galeria', tipo: 'articulo' })}
-            title={plegada ? 'Mis artículos' : undefined}
-          >
-            <span className="new-chat-icon">
-              <Icono de="lapiz" />
-            </span>{' '}
-            Mis artículos
-          </button>
-        )}
-        <button
-          className={`new-chat${view.kind === 'galeria' && view.tipo === 'presentacion' ? ' active' : ''}`}
-          onClick={() => go({ kind: 'galeria', tipo: 'presentacion' })}
-          title={plegada ? 'Mis presentaciones' : undefined}
-        >
-          <span className="new-chat-icon">
-            <Icono de="diapositivas" />
-          </span>{' '}
-          Mis presentaciones
-        </button>
-        {(!VENTA || creador) && (
-          <button
-            className={`new-chat${view.kind === 'galeria' && view.tipo === 'publicacion' ? ' active' : ''}`}
-            onClick={() => go({ kind: 'galeria', tipo: 'publicacion' })}
-            title={plegada ? 'Mis publicaciones' : undefined}
-          >
-            <span className="new-chat-icon">
-              <Icono de="megafono" />
-            </span>{' '}
-            Mis publicaciones
-          </button>
-        )}
-        {/* modelos 3D */}
-        <button className={`new-chat${view.kind === 'modelos3d' ? ' active' : ''}`} onClick={() => go({ kind: 'modelos3d' })} title={plegada ? 'Modelos 3D' : undefined}>
-          <span className="new-chat-icon">
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-              <path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z" />
-              <path d="M3 7.5 12 12.5l9-5M12 12.5v9" />
-            </svg>
-          </span>{' '}
-          Modelos 3D
-        </button>
-        {/* La comunidad vive en la cabecera (icono de cuenta), con sus avisos sin leer de cuenta. */}
-        {/* Redes: lo que falló o las sesiones que se cerraron, cada aviso con su enlace a donde se arregla. */}
-        <div className="avisos-redes">
-          <AvisoRedes connected={connected} />
-        </div>
-        <div className="sessions">
-          {q ? (
-            encontrados.length ? (
-              <>
-                <div className="barra-seccion">{encontrados.length === 1 ? '1 hilo' : `${encontrados.length} hilos`}</div>
-                {encontrados.map(row)}
-              </>
-            ) : (
-              <p className="barra-vacio">Ningún hilo dice «{busca.trim()}».</p>
-            )
-          ) : (
-            <>
-          {shownDrafts.length > 0 && <div className="barra-seccion">Borradores</div>}
-          {shownDrafts.map(([id, d]) => (
-            <div key={id} role="button" className={`session-row draft-row ${view.kind === 'draft' && view.id === id ? 'active' : ''}`} title={plegada ? `Borrador: ${d.text.trim().split('\n')[0] || 'Imagen'}` : undefined} onClick={() => go({ kind: 'draft', id })}>
-              <span className="session-icon"><Icon icon={cardOf(d.cardId)?.icon ?? '•'} /></span>
-              <span className="session-title">{d.text.trim().split('\n')[0] || 'Imagen'}</span>
-              {/* Mientras lo editas no es un borrador todavía: la etiqueta sale al irte a otro hilo. */}
-              {!(view.kind === 'draft' && view.id === id) && <span className="draft-tag">Borrador</span>}
-              <button className="draft-x" title="Borrar el borrador" onClick={(e) => (e.stopPropagation(), dropDraft(id))}>
-                ✕
-              </button>
-            </div>
-          ))}
-          {proyectos.length > 0 && <div className="barra-seccion">Proyectos</div>}
-          {proyectos.map((p) => {
-            const abierto = abiertoProyecto(p)
-            return (
-              <ProyectoFila
-                key={`proyecto-${p.nombre}`}
-                nombre={p.nombre}
-                hilos={p.hilos}
-                abierto={abierto}
-                plegada={plegada}
-                onToggle={() => setProyectosAbiertos({ ...proyectosAbiertos, [p.nombre]: !abierto })}
-                onNuevo={() => (newChat(), setProyectoNuevo(p.nombre))}
-              >
-                {p.items.map(item)}
-              </ProyectoFila>
-            )
-          })}
-          {secciones.flatMap((sec) => [
-            <div key={`seccion-${sec.nombre}`} className="barra-seccion">
-              {sec.nombre}
-            </div>,
-            ...sec.items.map(item),
-          ])}
-          {/* Los archivados, al final y plegados: casi siempre se llega a ellos buscando. */}
-          {archived.length > 0 && (
-            <button
-              className={`barra-seccion archivados ${showArchived ? 'on' : ''}`}
-              title="Los hilos sin estudio que ya viste terminar bien se archivan solos a las 12 h. Desarchívalos con clic derecho."
-              onClick={() => setShowArchived(!showArchived)}
-            >
-              Archivados <span className="cuantos">{archived.length}</span>
-            </button>
-          )}
-          {showArchived && archived.map(row)}
-            </>
-          )}
-        </div>
-        {/* La selección flota fuera de la barra lateral, a media altura, señalando a los hilos. */}
-        {selected && (
-          <SelectBar
-            picked={sessions.filter((s) => selected.has(s.id))}
-            proyectos={nombresDeProyectos(sessions)}
-            y={pickY}
-            app={app}
-            onClose={() => setSelected(null)}
-            onDeleted={(ids) => openId && ids.includes(openId) && go({ kind: 'new' })}
-          />
-        )}
-        {menu && (
-          <SessionMenu
-            {...menu}
-            app={app}
-            proyectos={nombresDeProyectos(sessions)}
-            onClose={() => setMenu(null)}
-            onSelect={() => {
-              if (!selected) setPickY(menu.y)
-              setSelected(new Set([...(selected ?? []), menu.session.id]))
-              setAnchor(menu.session.id)
-            }}
-            onDeleted={(id) => openId === id && go({ kind: 'new' })}
-            onRename={() => (plegar(false), setRenombrando(menu.session.id))}
-          />
-        )}
-        {/* El estado (En línea, Reiniciar backend) va fijo abajo de la barra lateral, no en un footer. */}
-        <BarraEstado
-          connected={connected}
-          fallo={falloEstado}
-          trabajando={trabajando.length}
-          nombres={trabajando.map((s) => s.title)}
+        <Cabecera
+          plegada={plegada}
+          plegar={plegar}
+          onNuevo={newChat}
+          enOpciones={view.kind === 'opciones'}
+          onOpciones={(seccion?: string) => go({ kind: 'opciones', seccion })}
+          avisosComunidad={avisosComunidad}
+          terminadas={terminadas}
+          alAbrirAviso={(id) => go({ kind: 'session', id })}
+          busca={busca}
+          setBusca={setBusca}
+          campoBusca={campoBusca}
         />
-      </aside>
+        <div className="cuerpo">
+          <aside className="sidebar">
+            {/* Plegada, cada botón es su icono y dice qué es al pasar el ratón; los textos se esconden en Barra.css. */}
+            <button
+              className={`new-chat primario${view.kind === 'new' ? ' active' : ''}`}
+              onClick={newChat}
+              title={plegada ? 'Nuevo chat' : undefined}
+            >
+              <span className="new-chat-icon">
+                <Icono de="mas" />
+              </span>{' '}
+              Nuevo chat
+            </button>
+            <div className="nav-grupo">Crear</div>
+            {(!VENTA || creador) && (
+              <button
+                className={`new-chat${view.kind === 'ideas' ? ' active' : ''}`}
+                onClick={() => go({ kind: 'ideas' })}
+                title={plegada ? 'Ideas' : undefined}
+              >
+                <span className="new-chat-icon">
+                  <Icono de="foco" />
+                </span>{' '}
+                Ideas
+              </button>
+            )}
+            {(!VENTA || creador) && (
+              <button
+                className={`new-chat${view.kind === 'clips' ? ' active' : ''}`}
+                onClick={() => go({ kind: 'clips' })}
+                title={plegada ? 'Clips' : undefined}
+              >
+                <span className="new-chat-icon">
+                  <Icono de="tramo" />
+                </span>{' '}
+                Clips
+              </button>
+            )}
+            <button
+              className={`new-chat${view.kind === 'galeria' && view.tipo === 'video' ? ' active' : ''}`}
+              onClick={() => go({ kind: 'galeria', tipo: 'video' })}
+              title={plegada ? 'Mis videos' : undefined}
+            >
+              <span className="new-chat-icon">
+                <Icono de="video" />
+              </span>{' '}
+              Mis videos
+            </button>
+            <button
+              className={`new-chat${view.kind === 'imagenes' ? ' active' : ''}`}
+              onClick={() => go({ kind: 'imagenes' })}
+              title={plegada ? 'Imágenes' : undefined}
+            >
+              <span className="new-chat-icon">
+                <Icono de="estrella" />
+              </span>{' '}
+              Imágenes
+            </button>
+            {(!VENTA || creador) && (
+              <button
+                className={`new-chat${view.kind === 'galeria' && view.tipo === 'articulo' ? ' active' : ''}`}
+                onClick={() => go({ kind: 'galeria', tipo: 'articulo' })}
+                title={plegada ? 'Mis artículos' : undefined}
+              >
+                <span className="new-chat-icon">
+                  <Icono de="lapiz" />
+                </span>{' '}
+                Mis artículos
+              </button>
+            )}
+            <button
+              className={`new-chat${view.kind === 'galeria' && view.tipo === 'presentacion' ? ' active' : ''}`}
+              onClick={() => go({ kind: 'galeria', tipo: 'presentacion' })}
+              title={plegada ? 'Mis presentaciones' : undefined}
+            >
+              <span className="new-chat-icon">
+                <Icono de="diapositivas" />
+              </span>{' '}
+              Mis presentaciones
+            </button>
+            {(!VENTA || creador) && (
+              <button
+                className={`new-chat${view.kind === 'galeria' && view.tipo === 'publicacion' ? ' active' : ''}`}
+                onClick={() => go({ kind: 'galeria', tipo: 'publicacion' })}
+                title={plegada ? 'Mis publicaciones' : undefined}
+              >
+                <span className="new-chat-icon">
+                  <Icono de="megafono" />
+                </span>{' '}
+                Mis publicaciones
+              </button>
+            )}
+            {/* modelos 3D */}
+            <button
+              className={`new-chat${view.kind === 'modelos3d' ? ' active' : ''}`}
+              onClick={() => go({ kind: 'modelos3d' })}
+              title={plegada ? 'Modelos 3D' : undefined}
+            >
+              <span className="new-chat-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="12"
+                  height="12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z" />
+                  <path d="M3 7.5 12 12.5l9-5M12 12.5v9" />
+                </svg>
+              </span>{' '}
+              Modelos 3D
+            </button>
+            {/* La comunidad vive en la cabecera (icono de cuenta), con sus avisos sin leer de cuenta. */}
+            {/* Redes: lo que falló o las sesiones que se cerraron, cada aviso con su enlace a donde se arregla. */}
+            <div className="avisos-redes">
+              <AvisoRedes connected={connected} />
+            </div>
+            <div className="sessions">
+              {q ? (
+                encontrados.length ? (
+                  <>
+                    <div className="barra-seccion">
+                      {encontrados.length === 1 ? '1 hilo' : `${encontrados.length} hilos`}
+                    </div>
+                    {encontrados.map(row)}
+                  </>
+                ) : (
+                  <p className="barra-vacio">Ningún hilo dice «{busca.trim()}».</p>
+                )
+              ) : (
+                <>
+                  {shownDrafts.length > 0 && <div className="barra-seccion">Borradores</div>}
+                  {shownDrafts.map(([id, d]) => (
+                    <div
+                      key={id}
+                      role="button"
+                      className={`session-row draft-row ${view.kind === 'draft' && view.id === id ? 'active' : ''}`}
+                      title={plegada ? `Borrador: ${d.text.trim().split('\n')[0] || 'Imagen'}` : undefined}
+                      onClick={() => go({ kind: 'draft', id })}
+                    >
+                      <span className="session-icon">
+                        <Icon icon={cardOf(d.cardId)?.icon ?? '•'} />
+                      </span>
+                      <span className="session-title">{d.text.trim().split('\n')[0] || 'Imagen'}</span>
+                      {/* Mientras lo editas no es un borrador todavía: la etiqueta sale al irte a otro hilo. */}
+                      {!(view.kind === 'draft' && view.id === id) && <span className="draft-tag">Borrador</span>}
+                      <button
+                        className="draft-x"
+                        title="Borrar el borrador"
+                        onClick={(e) => (e.stopPropagation(), dropDraft(id))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  {proyectos.length > 0 && <div className="barra-seccion">Proyectos</div>}
+                  {proyectos.map((p) => {
+                    const abierto = abiertoProyecto(p)
+                    return (
+                      <ProyectoFila
+                        key={`proyecto-${p.nombre}`}
+                        nombre={p.nombre}
+                        hilos={p.hilos}
+                        abierto={abierto}
+                        plegada={plegada}
+                        onToggle={() => setProyectosAbiertos({ ...proyectosAbiertos, [p.nombre]: !abierto })}
+                        onNuevo={() => (newChat(), setProyectoNuevo(p.nombre))}
+                      >
+                        {p.items.map(item)}
+                      </ProyectoFila>
+                    )
+                  })}
+                  {secciones.flatMap((sec) => [
+                    <div key={`seccion-${sec.nombre}`} className="barra-seccion">
+                      {sec.nombre}
+                    </div>,
+                    ...sec.items.map(item)
+                  ])}
+                  {/* Los archivados, al final y plegados: casi siempre se llega a ellos buscando. */}
+                  {archived.length > 0 && (
+                    <button
+                      className={`barra-seccion archivados ${showArchived ? 'on' : ''}`}
+                      title="Los hilos sin estudio que ya viste terminar bien se archivan solos a las 12 h. Desarchívalos con clic derecho."
+                      onClick={() => setShowArchived(!showArchived)}
+                    >
+                      Archivados <span className="cuantos">{archived.length}</span>
+                    </button>
+                  )}
+                  {showArchived && archived.map(row)}
+                </>
+              )}
+            </div>
+            {/* La selección flota fuera de la barra lateral, a media altura, señalando a los hilos. */}
+            {selected && (
+              <SelectBar
+                picked={sessions.filter((s) => selected.has(s.id))}
+                proyectos={nombresDeProyectos(sessions)}
+                y={pickY}
+                app={app}
+                onClose={() => setSelected(null)}
+                onDeleted={(ids) => openId && ids.includes(openId) && go({ kind: 'new' })}
+              />
+            )}
+            {menu && (
+              <SessionMenu
+                {...menu}
+                app={app}
+                proyectos={nombresDeProyectos(sessions)}
+                onClose={() => setMenu(null)}
+                onSelect={() => {
+                  if (!selected) setPickY(menu.y)
+                  setSelected(new Set([...(selected ?? []), menu.session.id]))
+                  setAnchor(menu.session.id)
+                }}
+                onDeleted={(id) => openId === id && go({ kind: 'new' })}
+                onRename={() => (plegar(false), setRenombrando(menu.session.id))}
+              />
+            )}
+            {/* El estado (En línea, Reiniciar backend) va fijo abajo de la barra lateral, no en un footer. */}
+            <BarraEstado
+              connected={connected}
+              fallo={falloEstado}
+              trabajando={trabajando.length}
+              nombres={trabajando.map((s) => s.title)}
+            />
+          </aside>
 
-      <main className="main">
-        <Bienvenida version={version} />
-        <AvisoVideos />
-        <AvisoFlow />
-        {view.kind === 'opciones' && (
-          <Opciones creador={creador} seccion={view.seccion} onDone={() => go({ kind: 'new' })} />
-        )}
-        {(!VENTA || creador) && view.kind === 'ideas' && (
-          <Ideas
-            canalId={view.canalId}
-            cards={cards}
-            models={models}
-            sessions={sessions}
-            onCanal={(canalId) => go({ kind: 'ideas', canalId })}
-            onHilo={(id) => go({ kind: 'session', id })}
-            // «Hacer con…»: un borrador de esa card con la idea ya escrita, para revisarla antes de mandarla. Si es vertical
-            // o un video largo para YouTube lo dice la primera línea de la idea.
-            onBorrador={(cardId, texto) => {
-              const id = newId()
-              setDrafts((all) => ({ ...all, [id]: { text: texto, html: textoAHtml(texto), images: [], cardId, at: Date.now() } }))
-              go({ kind: 'draft', id })
-            }}
-          />
-        )}
-        {(!VENTA || creador) && view.kind === 'clips' && <Clips sessions={sessions} models={models} onHilo={(id) => go({ kind: 'session', id })} />}
-        {view.kind === 'modelos3d' && <Modelos3D />} {/* modelos 3D */}
-        {view.kind === 'comunidad' && <Comunidad />}
-        {/* comunidad: «Pedir una mejora», que abre el símbolo del agente de cualquier hilo y la publica en Mejoras. */}
-        <PedirMejora sessions={sessions} />
-        {view.kind === 'galeria' && view.tipo === 'video' && (
-          <ConNavegadorRedes>
-            <MisVideos cards={cards} sessions={sessions} estilo={view.estilo} onEstilo={(estilo) => go({ kind: 'galeria', tipo: 'video', estilo })} />
-          </ConNavegadorRedes>
-        )}
-        {view.kind === 'galeria' && view.tipo === 'imagen' && <MisImagenes cards={cards} sessions={sessions} />}
-        {view.kind === 'imagenes' && <EstudioImagenes models={models} imagenId={view.imagenId} abrir={(imagenId) => go({ kind: 'imagenes', imagenId })} cards={cards} sessions={sessions} />}
-        {(!VENTA || creador) && view.kind === 'galeria' && view.tipo === 'articulo' && <MisArticulos cards={cards} sessions={sessions} />}
-        {view.kind === 'galeria' && view.tipo === 'presentacion' && <MisPresentaciones cards={cards} sessions={sessions} />}
-        {(!VENTA || creador) && view.kind === 'galeria' && view.tipo === 'publicacion' && <MisPublicaciones cards={cards} sessions={sessions} />}
-        {newCard && draftId && (
-          <div className="avisos-nuevo">
-            {proyectoNuevo && view.kind === 'new' && (
-              <div className="proyecto-aviso small">
-                <Icono de="carpeta" /> Este chat nace en el proyecto «{proyectoNuevo}».
-                <button className="ghost small" title="Que vaya a la lista por fechas" onClick={() => setProyectoNuevo(null)}>
-                  Quitar
-                </button>
+          <main className="main">
+            <Bienvenida version={version} />
+            <AvisoVideos />
+            <AvisoFlow />
+            {view.kind === 'opciones' && (
+              <Opciones creador={creador} seccion={view.seccion} onDone={() => go({ kind: 'new' })} />
+            )}
+            {(!VENTA || creador) && view.kind === 'ideas' && (
+              <Ideas
+                canalId={view.canalId}
+                cards={cards}
+                models={models}
+                sessions={sessions}
+                onCanal={(canalId) => go({ kind: 'ideas', canalId })}
+                onHilo={(id) => go({ kind: 'session', id })}
+                // «Hacer con…»: un borrador de esa card con la idea ya escrita, para revisarla antes de mandarla. Si es vertical
+                // o un video largo para YouTube lo dice la primera línea de la idea.
+                onBorrador={(cardId, texto) => {
+                  const id = newId()
+                  setDrafts((all) => ({
+                    ...all,
+                    [id]: { text: texto, html: textoAHtml(texto), images: [], cardId, at: Date.now() }
+                  }))
+                  go({ kind: 'draft', id })
+                }}
+              />
+            )}
+            {(!VENTA || creador) && view.kind === 'clips' && (
+              <Clips sessions={sessions} models={models} onHilo={(id) => go({ kind: 'session', id })} />
+            )}
+            {view.kind === 'modelos3d' && <Modelos3D />} {/* modelos 3D */}
+            {view.kind === 'comunidad' && <Comunidad />}
+            {/* comunidad: «Pedir una mejora», que abre el símbolo del agente de cualquier hilo y la publica en Mejoras. */}
+            <PedirMejora sessions={sessions} />
+            {view.kind === 'galeria' && view.tipo === 'video' && (
+              <ConNavegadorRedes>
+                <MisVideos
+                  cards={cards}
+                  sessions={sessions}
+                  estilo={view.estilo}
+                  onEstilo={(estilo) => go({ kind: 'galeria', tipo: 'video', estilo })}
+                />
+              </ConNavegadorRedes>
+            )}
+            {view.kind === 'galeria' && view.tipo === 'imagen' && <MisImagenes cards={cards} sessions={sessions} />}
+            {view.kind === 'imagenes' && (
+              <EstudioImagenes
+                models={models}
+                imagenId={view.imagenId}
+                abrir={(imagenId) => go({ kind: 'imagenes', imagenId })}
+                cards={cards}
+                sessions={sessions}
+              />
+            )}
+            {(!VENTA || creador) && view.kind === 'galeria' && view.tipo === 'articulo' && (
+              <MisArticulos cards={cards} sessions={sessions} />
+            )}
+            {view.kind === 'galeria' && view.tipo === 'presentacion' && (
+              <MisPresentaciones cards={cards} sessions={sessions} />
+            )}
+            {(!VENTA || creador) && view.kind === 'galeria' && view.tipo === 'publicacion' && (
+              <MisPublicaciones cards={cards} sessions={sessions} />
+            )}
+            {newCard && draftId && (
+              <div className="avisos-nuevo">
+                {proyectoNuevo && view.kind === 'new' && (
+                  <div className="proyecto-aviso small">
+                    <Icono de="carpeta" /> Este chat nace en el proyecto «{proyectoNuevo}».
+                    <button
+                      className="ghost small"
+                      title="Que vaya a la lista por fechas"
+                      onClick={() => setProyectoNuevo(null)}
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
-        {newCard && draftId && (
-          <NewSession
-            key={draftId}
-            card={newCard}
-            cards={cards}
-            sessions={sessions}
-            models={models}
-            draft={drafts[draftId]}
-            onDraft={(d) =>
-              setDrafts((all) => {
-                const old = all[draftId]
-                // Abrirlo no lo cambia: así no salta al principio de la lista solo por mirarlo.
-                if (old ? old.html === d.html && old.images.length === d.images.length : !filled(d)) return all
-                return { ...all, [draftId]: { ...old, ...d, cardId: newCard.id, at: Date.now() } }
-              })
-            }
-            onPick={(c) => {
-              localStorage.setItem('card', c.id)
-              // En un borrador la card es suya; en el hilo nuevo va en el hash.
-              setDrafts((all) => (all[draftId] ? { ...all, [draftId]: { ...all[draftId], cardId: c.id } } : all))
-              if (view.kind === 'new') go({ kind: 'new', cardId: c.id })
-            }}
-            onCreated={(id, todos) => {
-              setDrafts(({ [draftId]: _, ...rest }) => rest)
-              // Nació desde el + de una carpeta: va a ella, también los videos de un lote.
-              if (proyectoNuevo) void aProyecto(todos ?? [id], proyectoNuevo).catch(() => {})
-              go({ kind: 'session', id })
-            }}
-          />
-        )}
-        {view.kind === 'session' && (
-          <SessionView
-            id={view.id}
-            session={sessions.find((s) => s.id === view.id)}
-            card={cardOf(sessions.find((s) => s.id === view.id)?.cardId ?? '')}
-            models={models}
-          />
-        )}
-      </main>
+            {newCard && draftId && (
+              <NewSession
+                key={draftId}
+                card={newCard}
+                cards={cards}
+                sessions={sessions}
+                models={models}
+                draft={drafts[draftId]}
+                onDraft={(d) =>
+                  setDrafts((all) => {
+                    const old = all[draftId]
+                    // Abrirlo no lo cambia: así no salta al principio de la lista solo por mirarlo.
+                    if (old ? old.html === d.html && old.images.length === d.images.length : !filled(d)) return all
+                    return { ...all, [draftId]: { ...old, ...d, cardId: newCard.id, at: Date.now() } }
+                  })
+                }
+                onPick={(c) => {
+                  localStorage.setItem('card', c.id)
+                  // En un borrador la card es suya; en el hilo nuevo va en el hash.
+                  setDrafts((all) => (all[draftId] ? { ...all, [draftId]: { ...all[draftId], cardId: c.id } } : all))
+                  if (view.kind === 'new') go({ kind: 'new', cardId: c.id })
+                }}
+                onCreated={(id, todos) => {
+                  setDrafts(({ [draftId]: _, ...rest }) => rest)
+                  // Nació desde el + de una carpeta: va a ella, también los videos de un lote.
+                  if (proyectoNuevo) void aProyecto(todos ?? [id], proyectoNuevo).catch(() => {})
+                  go({ kind: 'session', id })
+                }}
+              />
+            )}
+            {view.kind === 'session' && (
+              <SessionView
+                id={view.id}
+                session={sessions.find((s) => s.id === view.id)}
+                card={cardOf(sessions.find((s) => s.id === view.id)?.cardId ?? '')}
+                models={models}
+              />
+            )}
+          </main>
+        </div>
+        <Novedades />
+        <CerrarHermit />
       </div>
-      <Novedades />
-      <CerrarHermit />
-    </div>
     </>
   )
 }
-
