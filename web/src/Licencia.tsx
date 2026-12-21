@@ -7,7 +7,8 @@ import './Licencia.css'
 import { IDIOMA } from '../../shared/idioma'
 
 const dinero = (n: number) => `$${n.toLocaleString(IDIOMA)}`
-const fecha = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'long', year: 'numeric' }) : '')
+const fecha = (iso?: string) =>
+  iso ? new Date(iso).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 /** La página de Hermit: ahí se apoya, y tiene los términos y el aviso de privacidad. */
 const PAGINA = 'https://myhermit.vercel.app'
 /** Cada cuántos inicios sale el recordatorio a quien no apoya. */
@@ -34,7 +35,10 @@ export function Recordatorio() {
     localStorage.setItem(INICIOS, String(inicios))
     if (inicios < CADA) return
     // Sin conexión con el cobro, no se sabe si apoya: no se le molesta.
-    api<Licencia>('/api/licencia').then((l) => (setLicencia(l), setAbierto(!apoya(l) && !l.error)), () => {})
+    api<Licencia>('/api/licencia').then(
+      (l) => (setLicencia(l), setAbierto(!apoya(l) && !l.error)),
+      () => {}
+    )
   }, [])
 
   function luego() {
@@ -45,14 +49,24 @@ export function Recordatorio() {
   if (!abierto || !licencia) return null
   return createPortal(
     <div className="modal-backdrop" onClick={luego}>
-      <div className="modal licencia-caja" role="dialog" aria-modal aria-label="Apoya a Hermit" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal licencia-caja"
+        role="dialog"
+        aria-modal
+        aria-label="Apoya a Hermit"
+        onClick={(e) => e.stopPropagation()}
+      >
         {clave ? (
-          <Clave licencia={licencia} onCambio={(l) => (setLicencia(l), apoya(l) && setAbierto(false))} onVolver={() => setClave(false)} />
+          <Clave
+            licencia={licencia}
+            onCambio={(l) => (setLicencia(l), apoya(l) && setAbierto(false))}
+            onVolver={() => setClave(false)}
+          />
         ) : (
           <>
             <Cabeza titulo="Hermit es gratis">
-              La hace una sola persona. Si te sirve, <b>apóyala al mes</b>: quien apoya recibe lo nuevo antes y decide qué sale
-              primero. Mira lo que viene en myhermit.vercel.app.
+              La hace una sola persona. Si te sirve, <b>apóyala al mes</b>: quien apoya recibe lo nuevo antes y decide
+              qué sale primero. Mira lo que viene en myhermit.vercel.app.
             </Cabeza>
             <div className="licencia-pie">
               <button className="primary" autoFocus onClick={() => (apoyar(), luego())}>
@@ -74,7 +88,17 @@ export function Recordatorio() {
 }
 
 /** Pegar la clave del apoyo, la de otra computadora, la de antes de reinstalar o la de la cuenta gratis recién creada (`aviso`). */
-function Clave({ licencia, aviso, onCambio, onVolver }: { licencia: Licencia; aviso?: ReactNode; onCambio(l: Licencia): void; onVolver(): void }) {
+function Clave({
+  licencia,
+  aviso,
+  onCambio,
+  onVolver
+}: {
+  licencia: Licencia
+  aviso?: ReactNode
+  onCambio(l: Licencia): void
+  onVolver(): void
+}) {
   const [clave, setClave] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
@@ -86,7 +110,12 @@ function Clave({ licencia, aviso, onCambio, onVolver }: { licencia: Licencia; av
     setError('')
     try {
       const l = await api<Licencia>('/api/licencia/clave', { clave })
-      if (!l.activa) setError(l.estado === 'pending' ? 'Todavía no se confirma el pago de esa clave.' : 'Ese apoyo ya terminó. Puedes renovarlo en myhermit.vercel.app.')
+      if (!l.activa)
+        setError(
+          l.estado === 'pending'
+            ? 'Todavía no se confirma el pago de esa clave.'
+            : 'Ese apoyo ya terminó. Puedes renovarlo en myhermit.vercel.app.'
+        )
       onCambio(l)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -100,7 +129,8 @@ function Clave({ licencia, aviso, onCambio, onVolver }: { licencia: Licencia; av
       <Cabeza titulo="Escribe tu clave">
         {aviso ?? (
           <>
-            <b>Te llegó a tu correo</b> al apoyar en myhermit.vercel.app, en «Tu clave de Hermit» (si no lo ves, revisa spam o promociones).
+            <b>Te llegó a tu correo</b> al apoyar en myhermit.vercel.app, en «Tu clave de Hermit» (si no lo ves, revisa
+            spam o promociones).
             {licencia.plan === 'cuenta' && ' Tu cuenta de la comunidad se queda: es la misma con tu correo.'}
           </>
         )}
@@ -108,9 +138,19 @@ function Clave({ licencia, aviso, onCambio, onVolver }: { licencia: Licencia; av
       <form onSubmit={usarClave}>
         <label>
           Tu clave
-          <input className="mono" autoFocus placeholder="HERMIT-XXXX-XXXX-XXXX-XXXX" value={clave} onChange={(e) => setClave(e.target.value)} autoComplete="off" spellCheck={false} />
+          <input
+            className="mono"
+            autoFocus
+            placeholder="HERMIT-XXXX-XXXX-XXXX-XXXX"
+            value={clave}
+            onChange={(e) => setClave(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
         </label>
-        <span className="muted small">Sirve en dos computadoras a la vez. Si ya la usas en otra, también está en sus Opciones.</span>
+        <span className="muted small">
+          Sirve en dos computadoras a la vez. Si ya la usas en otra, también está en sus Opciones.
+        </span>
         {error && <p className="bad small">{error}</p>}
         <div className="licencia-pie">
           <button className="primary" disabled={ocupado || !clave.trim()}>
@@ -158,7 +198,8 @@ export function Unirse({ onListo }: { onListo(): void }) {
           licencia={enviada}
           aviso={
             <>
-              <b>Te la mandamos a {email.trim()}</b>, en «Tu cuenta de Hermit» (si no lo ves, revisa spam o promociones).
+              <b>Te la mandamos a {email.trim()}</b>, en «Tu cuenta de Hermit» (si no lo ves, revisa spam o
+              promociones).
             </>
           }
           onCambio={(l) => l.activa && onListo()}
@@ -170,7 +211,8 @@ export function Unirse({ onListo }: { onListo(): void }) {
   return (
     <div className="licencia-caja licencia-unirse">
       <Cabeza titulo="Entra a la comunidad">
-        Mira qué hace la gente con Hermit y cómo, y enseña lo tuyo. Crea tu cuenta gratis con tu correo: ahí te llega tu clave.
+        Mira qué hace la gente con Hermit y cómo, y enseña lo tuyo. Crea tu cuenta gratis con tu correo: ahí te llega tu
+        clave.
       </Cabeza>
       <form onSubmit={unirse}>
         <label>
@@ -203,8 +245,8 @@ function Privacidad() {
   // Quién es el responsable, su domicilio y su correo están en el aviso completo: aquí no se enseñan.
   return (
     <span className="muted small licencia-privacidad">
-      Tu correo, tu clave y un identificador de esta computadora solo sirven para tu cuenta, tu apoyo y darte soporte; nunca para
-      publicidad. Todo en el{' '}
+      Tu correo, tu clave y un identificador de esta computadora solo sirven para tu cuenta, tu apoyo y darte soporte;
+      nunca para publicidad. Todo en el{' '}
       <a href={`${PAGINA}/privacidad`} target="_blank" rel="noreferrer">
         aviso de privacidad
       </a>
@@ -237,9 +279,18 @@ export function SuscripcionOpciones() {
     api<Licencia>('/api/licencia?fresco').then(setL, (e) => setError(e.message))
   }, [])
 
-  if (!l) return <div className="fila"><span className="muted small">{error || 'Mirando…'}</span></div>
+  if (!l)
+    return (
+      <div className="fila">
+        <span className="muted small">{error || 'Mirando…'}</span>
+      </div>
+    )
   // Un año pagado de una vez: el pago del siguiente.
-  const renovar = () => api<{ enlace: string }>('/api/licencia/pago', {}).then((r) => window.open(r.enlace, '_blank'), (e) => setError(e.message))
+  const renovar = () =>
+    api<{ enlace: string }>('/api/licencia/pago', {}).then(
+      (r) => window.open(r.enlace, '_blank'),
+      (e) => setError(e.message)
+    )
   const cada = l.plan === 'anual' ? 'al año' : 'al mes'
   const pagado = l.plan === 'mensual' || l.plan === 'anual'
   const titulo = `${l.plan === 'gratis' ? 'Gratis de por vida' : pagado ? `Apoyo ${l.plan}` : 'Sin apoyo'}${l.fundador ? ' · Fundador' : ''}`
@@ -257,8 +308,8 @@ export function SuscripcionOpciones() {
           : l.estado === 'pagado' && l.activa
             ? `Pagado hasta el ${fecha(l.pagadaHasta)} · no se renueva solo`
             : l.activa
-            ? `Cancelado: vale hasta el ${fecha(l.pagadaHasta)}${l.folio ? ` · folio ${l.folio}` : ''}`
-            : 'Terminó'
+              ? `Cancelado: vale hasta el ${fecha(l.pagadaHasta)}${l.folio ? ` · folio ${l.folio}` : ''}`
+              : 'Terminó'
   return (
     <div className="item">
       <div className="fila">
@@ -296,7 +347,11 @@ export function SuscripcionOpciones() {
             <span className="mono">{l.clave}</span>
             <button
               className="ghost small"
-              onClick={() => navigator.clipboard.writeText(l.clave!).then(() => (setCopiada(true), setTimeout(() => setCopiada(false), 1500)))}
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(l.clave!)
+                  .then(() => (setCopiada(true), setTimeout(() => setCopiada(false), 1500)))
+              }
             >
               {copiada ? 'Copiada' : 'Copiar'}
             </button>
@@ -317,8 +372,18 @@ export function SuscripcionOpciones() {
       {clave &&
         createPortal(
           <div className="modal-backdrop" onClick={() => setClave(false)}>
-            <div className="modal licencia-caja" role="dialog" aria-modal aria-label="Tu clave" onClick={(e) => e.stopPropagation()}>
-              <Clave licencia={l} onCambio={(n) => (setL(n), apoya(n) && setClave(false))} onVolver={() => setClave(false)} />
+            <div
+              className="modal licencia-caja"
+              role="dialog"
+              aria-modal
+              aria-label="Tu clave"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Clave
+                licencia={l}
+                onCambio={(n) => (setL(n), apoya(n) && setClave(false))}
+                onVolver={() => setClave(false)}
+              />
             </div>
           </div>,
           document.body
