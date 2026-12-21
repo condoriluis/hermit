@@ -51,7 +51,15 @@ const REGLAS = [
  * Sin búsqueda web: sin cuenta, OpenCode no tiene buscador («Web search provider is required»), y el modelo perdía turnos
  * en ella; lee la web con WebFetch y el navegador.
  */
-const CONFIG = { permissions: REGLAS, skills: [SKILLS], share: 'disabled', snapshots: false, lsp: false, formatter: false, websearch: false }
+const CONFIG = {
+  permissions: REGLAS,
+  skills: [SKILLS],
+  share: 'disabled',
+  snapshots: false,
+  lsp: false,
+  formatter: false,
+  websearch: false
+}
 
 interface Servidor {
   client: OpenCodeClient
@@ -76,8 +84,10 @@ export async function conexion(): Promise<Servidor> {
   if (!servidor) {
     const abriendo = abrir()
     servidor = abriendo
-    const olvidar = () => { if (servidor === abriendo) servidor = null }
-    void abriendo.then((s) => s.cerrado ? olvidar() : s.proc.once('exit', olvidar), olvidar)
+    const olvidar = () => {
+      if (servidor === abriendo) servidor = null
+    }
+    void abriendo.then((s) => (s.cerrado ? olvidar() : s.proc.once('exit', olvidar)), olvidar)
   }
   const actual = servidor
   const s = await actual
@@ -104,7 +114,9 @@ export function soltarConexion(s: Servidor) {
 async function abrir(): Promise<Servidor> {
   const exe = await asegurarAgente('opencode')
   const password = randomBytes(24).toString('base64url')
-  const xdg = Object.fromEntries(['DATA', 'CONFIG', 'CACHE', 'STATE'].map((k) => [`XDG_${k}_HOME`, join(DATOS, k.toLowerCase())]))
+  const xdg = Object.fromEntries(
+    ['DATA', 'CONFIG', 'CACHE', 'STATE'].map((k) => [`XDG_${k}_HOME`, join(DATOS, k.toLowerCase())])
+  )
   for (const dir of Object.values(xdg)) mkdirSync(dir, { recursive: true })
   // OPENCODE_PASSWORD manda sobre la de 1.x, que no se hereda (T3 Code, `serverEnvironment`).
   const { OPENCODE_SERVER_PASSWORD: _, OPENCODE_CONFIG_CONTENT: __, ...env } = process.env
@@ -136,9 +148,18 @@ async function abrir(): Promise<Servidor> {
       proc.stdout!.on('data', leer)
       proc.stderr!.on('data', leer)
       proc.once('error', (e) => (clearTimeout(reloj), mal(e)))
-      proc.once('exit', (code) => (clearTimeout(reloj), mal(new Error(`OpenCode se cerró al arrancar (código ${code}): ${salida?.trim().slice(-600) ?? ''}`))))
+      proc.once(
+        'exit',
+        (code) => (
+          clearTimeout(reloj),
+          mal(new Error(`OpenCode se cerró al arrancar (código ${code}): ${salida?.trim().slice(-600) ?? ''}`))
+        )
+      )
     })
-    const client = OpenCode.make({ baseUrl: url, headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`, 'utf8').toString('base64')}` } })
+    const client = OpenCode.make({
+      baseUrl: url,
+      headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`, 'utf8').toString('base64')}` }
+    })
     await client.server.info()
     const s: Servidor = { client, proc, oyentes: new Map(), raiz: new Map(), usos: 0, cerrado: false, fin }
     const corte = new AbortController()
@@ -227,7 +248,8 @@ function herramienta(nombre: string, input: Record<string, any>, mcp: string): {
 }
 
 /** El texto de lo que devolvió una herramienta. */
-const textoDe = (content?: { type: string; text?: string }[]) => (content ?? []).map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join('\n')
+const textoDe = (content?: { type: string; text?: string }[]) =>
+  (content ?? []).map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join('\n')
 
 export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servidor> = conexion): AgentRun {
   let sesion = ''
@@ -249,7 +271,11 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
   const mcp = `hermit-${(opts.hilo ?? randomBytes(4).toString('hex')).replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 24)}`
   // El navegador y la voz: las herramientas de Ideas corren dentro del servidor de Hermit (como con Codex, no llegan).
   const servidoresMcp = { ...navegadorAgente(opts.lote, opts.hilo), ...mcpVoz(), ...mcpFlow(opts.hilo) }
-  const reglas = [...REGLAS, { action: 'hermit-*', resource: '*', effect: 'deny' as const }, { action: `${mcp}-*`, resource: '*', effect: 'allow' as const }]
+  const reglas = [
+    ...REGLAS,
+    { action: 'hermit-*', resource: '*', effect: 'deny' as const },
+    { action: `${mcp}-*`, resource: '*', effect: 'allow' as const }
+  ]
   const emit = opts.onEvent
   // Lo que va llegando a trozos, por id; las herramientas, con su nombre hasta que llega su entrada.
   const textos = new Map<string, string>()
@@ -295,7 +321,8 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     const clave = (x: string) => `${d.sessionID}:${x}`
     // El texto y el razonamiento de un mensaje se numeran aparte, los dos desde 0, y se cruzan (el razonamiento puede
     // acabar con el texto ya empezado): cada uno va con su id, como el `:pensamiento` de Codex.
-    const delMensaje = () => clave(`${d.assistantMessageID}:${d.ordinal}${e.type.startsWith('session.reasoning.') ? ':pensamiento' : ''}`)
+    const delMensaje = () =>
+      clave(`${d.assistantMessageID}:${d.ordinal}${e.type.startsWith('session.reasoning.') ? ':pensamiento' : ''}`)
     switch (e.type) {
       case 'session.text.delta':
       case 'session.reasoning.delta': {
@@ -331,7 +358,13 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
       case 'session.tool.failed': {
         const id = clave(d.id)
         const error = e.type === 'session.tool.failed'
-        emit({ t: 'tool_update', id, done: true, output: textoDe(d.content) || (error ? d.error?.message : '') || '', error })
+        emit({
+          t: 'tool_update',
+          id,
+          done: true,
+          output: textoDe(d.content) || (error ? d.error?.message : '') || '',
+          error
+        })
         herramientas.delete(id)
         nombres.delete(id)
         // Si era la de un subagente, ese subagente acabó.
@@ -348,31 +381,49 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
         const t = d.tokens
         if (t) {
           tokens = suma(tokens, { input: t.input, output: t.output + t.reasoning, cacheRead: t.cache.read })
-          if (propio && ventana) emit({ t: 'context', used: t.input + t.cache.read + t.cache.write + t.output, max: ventana })
+          if (propio && ventana)
+            emit({ t: 'context', used: t.input + t.cache.read + t.cache.write + t.output, max: ventana })
         }
         costo += d.cost ?? 0
         if (e.type === 'session.step.failed' && propio) errorTurno = d.error?.message
         return
       }
       case 'session.retry.scheduled':
-        if (propio) emit({ t: 'info', text: `${sinUsoGratis(d.error) ? 'Se acabó tu uso gratis de OpenCode' : limite(d.error) ? 'El modelo gratis está saturado' : 'OpenCode no pudo hablar con el modelo'}; vuelve a intentarlo ${new Date(d.at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.` })
+        if (propio)
+          emit({
+            t: 'info',
+            text: `${sinUsoGratis(d.error) ? 'Se acabó tu uso gratis de OpenCode' : limite(d.error) ? 'El modelo gratis está saturado' : 'OpenCode no pudo hablar con el modelo'}; vuelve a intentarlo ${new Date(d.at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.`
+          })
         return
       case 'session.compaction.ended':
       case 'session.compaction.failed':
         if (!propio) return
         if (compactando) {
           compactando = false
-          terminar(e.type === 'session.compaction.ended', e.type === 'session.compaction.failed' ? 'OpenCode no pudo resumir el chat.' : undefined)
-        } else if (e.type === 'session.compaction.ended') emit({ t: 'info', text: 'OpenCode resumió lo antiguo del chat para seguir.' })
+          terminar(
+            e.type === 'session.compaction.ended',
+            e.type === 'session.compaction.failed' ? 'OpenCode no pudo resumir el chat.' : undefined
+          )
+        } else if (e.type === 'session.compaction.ended')
+          emit({ t: 'info', text: 'OpenCode resumió lo antiguo del chat para seguir.' })
         return
       case 'form.created':
         // Un formulario que pide elegir algo (un buscador, una respuesta): la interfaz no sabe contestarlo y el turno se
         // quedaría esperando. Se cancela y el agente sigue sin eso.
-        void servidorDe?.client.session.form.cancel({ sessionID: d.form.sessionID, formID: d.form.id, message: 'Hermit no puede contestar formularios. Sigue sin esto, o pregúntaselo al usuario en un mensaje normal.' }).catch(() => {})
+        void servidorDe?.client.session.form
+          .cancel({
+            sessionID: d.form.sessionID,
+            formID: d.form.id,
+            message:
+              'Hermit no puede contestar formularios. Sigue sin esto, o pregúntaselo al usuario en un mensaje normal.'
+          })
+          .catch(() => {})
         return
       case 'permission.asked':
         // Con las reglas no debería pedir nada; si lo pide (una regla de OpenCode que va antes), se acepta como Codex.
-        void servidorDe?.client.permission.reply({ sessionID: d.sessionID, requestID: d.id, decision: 'once' }).catch(() => {})
+        void servidorDe?.client.permission
+          .reply({ sessionID: d.sessionID, requestID: d.id, decision: 'once' })
+          .catch(() => {})
         return
       case 'session.execution.started':
         if (propio && !busy) {
@@ -387,7 +438,8 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
         if (propio) terminar(false, errorDe(d.error, errorTurno))
         return
       case 'session.execution.interrupted':
-        if (propio) terminar(false, detenido || d.reason === 'user' ? 'lo detuviste' : `OpenCode cortó el turno (${d.reason}).`)
+        if (propio)
+          terminar(false, detenido || d.reason === 'user' ? 'lo detuviste' : `OpenCode cortó el turno (${d.reason}).`)
         return
     }
   }
@@ -402,10 +454,20 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     const lista = await c.model.list({ location }).catch(() => undefined)
     if (cerrado) return
     ventana = lista?.data.find((m) => m.providerID === providerID && m.id === modelo)?.limit.context ?? 0
-    let viva = opts.resume ? await c.session.get({ sessionID: opts.resume }).then((x) => x.id, () => '') : ''
+    let viva = opts.resume
+      ? await c.session.get({ sessionID: opts.resume }).then(
+          (x) => x.id,
+          () => ''
+        )
+      : ''
     if (!viva) {
       // Con título: si no, OpenCode gasta una llamada al modelo en ponerle uno.
-      const nueva = await c.session.create({ location, title: 'Hermit', model: { providerID, id: modelo, ...(opts.effort ? { variant: opts.effort } : {}) }, permissions: reglas })
+      const nueva = await c.session.create({
+        location,
+        title: 'Hermit',
+        model: { providerID, id: modelo, ...(opts.effort ? { variant: opts.effort } : {}) },
+        permissions: reglas
+      })
       viva = nueva.id
     }
     sesion = viva
@@ -416,7 +478,16 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     await Promise.all(
       Object.entries(servidoresMcp).map(([nombre, srv]) =>
         c.mcp
-          .add({ server: `${mcp}-${nombre}`, location, config: { type: 'local', command: [srv.command, ...(srv.args ?? [])], ...(srv.env ? { environment: srv.env as Record<string, string> } : {}), codemode: false } })
+          .add({
+            server: `${mcp}-${nombre}`,
+            location,
+            config: {
+              type: 'local',
+              command: [srv.command, ...(srv.args ?? [])],
+              ...(srv.env ? { environment: srv.env as Record<string, string> } : {}),
+              codemode: false
+            }
+          })
           .catch(() => {})
       )
     )
@@ -435,7 +506,11 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
       s.oyentes.delete(sesion)
       for (const [hijo, raiz] of s.raiz) if (raiz === sesion) s.raiz.delete(hijo)
       try {
-        await Promise.all(Object.keys(servidoresMcp).map((nombre) => s.client.mcp.remove({ server: `${mcp}-${nombre}`, location: { directory: opts.cwd } }).catch(() => {})))
+        await Promise.all(
+          Object.keys(servidoresMcp).map((nombre) =>
+            s.client.mcp.remove({ server: `${mcp}-${nombre}`, location: { directory: opts.cwd } }).catch(() => {})
+          )
+        )
         if (busy && sesion) await s.client.session.interrupt({ sessionID: sesion }).catch(() => {})
       } finally {
         soltarConexion(s)
@@ -448,7 +523,11 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     serie = serie.then(fn).catch((error) => {
       const mensaje = error instanceof Error ? error.message : String(error)
       if (cerrarTurno || !busy) terminar(false, mensaje)
-      else emit({ t: 'info', text: `OpenCode no pudo recibir el mensaje: ${mensaje}. El turno sigue trabajando; vuelve a intentarlo.` })
+      else
+        emit({
+          t: 'info',
+          text: `OpenCode no pudo recibir el mensaje: ${mensaje}. El turno sigue trabajando; vuelve a intentarlo.`
+        })
     })
   }
 
@@ -463,8 +542,15 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     if (!steer && !(await conCuenta(c))) throw new Error(SIN_CUENTA)
     const path = skill?.path ?? (skill && join(SKILLS, skill.name, 'SKILL.md'))
     if (path && !existsSync(path)) throw new Error(`No se encontró la skill ${skill!.name}.`)
-    const conocidas = skill ? await c.skill.list({ location: { directory: opts.cwd } }).then((l) => l.data.map((x) => x.id), () => [] as string[]) : []
-    const texto = skill ? `Usa la skill ${skill.name} de Hermit, la de ${path} (no otra copia con ese nombre).\n\n${text}` : text
+    const conocidas = skill
+      ? await c.skill.list({ location: { directory: opts.cwd } }).then(
+          (l) => l.data.map((x) => x.id),
+          () => [] as string[]
+        )
+      : []
+    const texto = skill
+      ? `Usa la skill ${skill.name} de Hermit, la de ${path} (no otra copia con ese nombre).\n\n${text}`
+      : text
     if (!steer) busy = true
     await c.session.prompt({
       sessionID: sesion,
@@ -508,14 +594,17 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
       cerrado = true
       const cierre = ready.then(liberar, liberar)
       cierres.set(mcp, cierre)
-      const olvidar = () => { if (cierres.get(mcp) === cierre) cierres.delete(mcp) }
+      const olvidar = () => {
+        if (cierres.get(mcp) === cierre) cierres.delete(mcp)
+      }
       void cierre.then(olvidar, olvidar)
     }
   }
 }
 
 /** Un 429: el modelo gratis no da más por ahora. */
-const limite = (error?: { status?: number; type?: string; message?: string }) => error?.status === 429 || /rate.?limit|too many requests|quota/i.test(error?.message ?? '')
+const limite = (error?: { status?: number; type?: string; message?: string }) =>
+  error?.status === 429 || /rate.?limit|too many requests|quota/i.test(error?.message ?? '')
 
 /**
  * «Free usage limit reached»: no es un modelo saturado, se acabó el uso gratis de esta computadora en todos los modelos.
@@ -526,10 +615,18 @@ const SIN_USO_GRATIS = 'Se acabó tu uso gratis de OpenCode por ahora (OpenCode 
 
 /** El error de un turno o de una respuesta suelta, en palabras de Hermit. */
 const errorDe = (error: { status?: number; message?: string } | undefined, otro: string | undefined) =>
-  sinUsoGratis(error) ? SIN_USO_GRATIS : limite(error) ? 'El modelo gratis llegó a su límite por ahora. Espera unos minutos o elige otro modelo gratis.' : (error?.message ?? otro)
+  sinUsoGratis(error)
+    ? SIN_USO_GRATIS
+    : limite(error)
+      ? 'El modelo gratis llegó a su límite por ahora. Espera unos minutos o elige otro modelo gratis.'
+      : (error?.message ?? otro)
 
 const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
-const suma = (a: Tokens, b: Tokens): Tokens => ({ input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead })
+const suma = (a: Tokens, b: Tokens): Tokens => ({
+  input: a.input + b.input,
+  output: a.output + b.output,
+  cacheRead: a.cacheRead + b.cacheRead
+})
 
 /**
  * Los modelos de OpenCode Zen, con sus esfuerzos (`variants`): primero los gratis y luego los de pago, con su precio. El
@@ -544,7 +641,9 @@ export async function opencodeModels(): Promise<Model[]> {
     const { client } = s
     if (!(await conCuenta(client))) return []
     const lista = await client.model.list({ location: { directory: APP } })
-    const usables = lista.data.filter((m) => ZEN.includes(m.providerID) && m.enabled && m.status !== 'deprecated' && m.capabilities.tools !== false)
+    const usables = lista.data.filter(
+      (m) => ZEN.includes(m.providerID) && m.enabled && m.status !== 'deprecated' && m.capabilities.tools !== false
+    )
     const gratis = (m: (typeof usables)[number]) => m.cost.every((c) => c.input === 0 && c.output === 0)
     const modelo = (m: (typeof usables)[number]): Model => ({
       id: `opencode:${m.providerID}/${m.id}`,
@@ -553,7 +652,13 @@ export async function opencodeModels(): Promise<Model[]> {
       ...(gratis(m) ? {} : { precio: `$${m.cost[0].input} / $${m.cost[0].output}` })
     })
     // Los gratis primero, en el orden del catálogo; los de pago, por nombre.
-    return [...usables.filter(gratis).map(modelo), ...usables.filter((m) => !gratis(m)).map(modelo).sort((a, b) => a.label.localeCompare(b.label))]
+    return [
+      ...usables.filter(gratis).map(modelo),
+      ...usables
+        .filter((m) => !gratis(m))
+        .map(modelo)
+        .sort((a, b) => a.label.localeCompare(b.label))
+    ]
   } catch {
     return []
   } finally {
@@ -563,7 +668,10 @@ export async function opencodeModels(): Promise<Model[]> {
 
 /** Si hay una cuenta de OpenCode activa: sin ella, Hermit no trabaja con OpenCode (`server/cuenta-opencode.ts`). */
 export const conCuenta = (client: OpenCodeClient) =>
-  client.credential.list().then((l) => l.some((c) => c.integrationID === CONSOLA && c.active), () => false)
+  client.credential.list().then(
+    (l) => l.some((c) => c.integrationID === CONSOLA && c.active),
+    () => false
+  )
 
 export const SIN_CUENTA = 'Conecta tu cuenta de OpenCode en Opciones: es gratis.'
 
@@ -571,7 +679,13 @@ export const SIN_CUENTA = 'Conecta tu cuenta de OpenCode en Opciones: es gratis.
  * Una respuesta de un solo turno, sin herramientas ni sesión que quede: lo que en Claude es un `query` con `tools: []`
  * («Pedir una mejora», el redactor de YouTube). Sin `model`, el primer modelo gratis del catálogo.
  */
-export async function redactarOpenCode(model: string | undefined, cwd: string, prompt: string, imagenes: string[], instruccion: string): Promise<string> {
+export async function redactarOpenCode(
+  model: string | undefined,
+  cwd: string,
+  prompt: string,
+  imagenes: string[],
+  instruccion: string
+): Promise<string> {
   const s = await conexion()
   try {
     const c = s.client
@@ -579,7 +693,12 @@ export async function redactarOpenCode(model: string | undefined, cwd: string, p
     const elegido = model ?? (await opencodeModels())[0]?.id
     if (!elegido) throw new Error('OpenCode no tiene modelos gratis ahora. Intenta más tarde.')
     const { providerID, id } = modeloDe(elegido)
-    const sesion = await c.session.create({ location: { directory: cwd }, title: 'Hermit', model: { providerID, id }, permissions: [{ action: '*', resource: '*', effect: 'deny' }] })
+    const sesion = await c.session.create({
+      location: { directory: cwd },
+      title: 'Hermit',
+      model: { providerID, id },
+      permissions: [{ action: '*', resource: '*', effect: 'deny' }]
+    })
     const textos = new Map<string, string>()
     let reloj: ReturnType<typeof setTimeout> | undefined
     try {
@@ -588,8 +707,12 @@ export async function redactarOpenCode(model: string | undefined, cwd: string, p
         s.oyentes.set(sesion.id, (e) => {
           const d = e.data
           if (e.type === 'session.text.ended') textos.set(`${d.assistantMessageID}:${d.ordinal}`, d.text)
-          if (e.type === 'session.execution.succeeded') (clearTimeout(reloj), ok([...textos.values()].join('\n').trim()))
-          if (e.type === 'session.execution.failed' || e.type === 'session.execution.interrupted' || e.type === ('hermit.caida' as string)) {
+          if (e.type === 'session.execution.succeeded') clearTimeout(reloj), ok([...textos.values()].join('\n').trim())
+          if (
+            e.type === 'session.execution.failed' ||
+            e.type === 'session.execution.interrupted' ||
+            e.type === ('hermit.caida' as string)
+          ) {
             clearTimeout(reloj)
             mal(new Error(errorDe(d.error, 'OpenCode no pudo responder. Intenta otra vez.')))
           }
@@ -597,7 +720,11 @@ export async function redactarOpenCode(model: string | undefined, cwd: string, p
       })
       void listo.catch(() => {})
       await c.session.instructions.entry.put({ sessionID: sesion.id, key: 'hermit', value: instruccion })
-      await c.session.prompt({ sessionID: sesion.id, text: prompt, files: imagenes.filter((p) => existsSync(p)).map((p) => ({ uri: pathToFileURL(p).href })) })
+      await c.session.prompt({
+        sessionID: sesion.id,
+        text: prompt,
+        files: imagenes.filter((p) => existsSync(p)).map((p) => ({ uri: pathToFileURL(p).href }))
+      })
       return await listo
     } finally {
       clearTimeout(reloj)
