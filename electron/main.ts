@@ -14,11 +14,36 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, type WriteStream } from 'node:fs'
+import {
+  cpSync,
+  createWriteStream,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  type WriteStream
+} from 'node:fs'
 import { cp } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, screen, session, shell, type MenuItemConstructorOptions, type WebContents } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  net,
+  screen,
+  session,
+  shell,
+  type MenuItemConstructorOptions,
+  type WebContents
+} from 'electron'
 import { autoUpdater, CancellationToken } from 'electron-updater'
 import { guardar } from '../server/disco.ts'
 import { anclada, anclar } from './barra.ts'
@@ -36,10 +61,16 @@ const MAC = process.platform === 'darwin'
 /** El sistema ante el cobro (`?so=`): la de Mac con Apple Silicon tiene su propia última versión. */
 const SO = MAC ? (process.arch === 'arm64' ? 'mac-arm64' : 'mac') : WINDOWS ? 'windows' : 'linux'
 /** Fuera de Windows, dónde viven Hermit y lo tuyo: la app no se puede escribir. */
-const DATOS = MAC ? join(homedir(), 'Library', 'Application Support', 'Hermit') : join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'hermit')
+const DATOS = MAC
+  ? join(homedir(), 'Library', 'Application Support', 'Hermit')
+  : join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'hermit')
 /** La carpeta de Hermit.exe. */
 const RAIZ = dirname(process.execPath)
-const APP = SOLO_VENTANA ? (process.env.HERMIT_APP ?? process.env.HERMIT_APP ?? process.cwd()) : WINDOWS ? join(RAIZ, 'app') : DATOS
+const APP = SOLO_VENTANA
+  ? (process.env.HERMIT_APP ?? process.env.HERMIT_APP ?? process.cwd())
+  : WINDOWS
+    ? join(RAIZ, 'app')
+    : DATOS
 /** El cobro de Hermit: de ahí bajan el instalador y las actualizaciones. */
 const COBRO = process.env.HERMIT_COBRO ?? 'https://hermit-licencias.myhermit.workers.dev'
 /**
@@ -103,7 +134,11 @@ else {
   app.on('web-contents-created', (_e, wc) => {
     if (!app.isPackaged) return
     wc.on('before-input-event', (e, t) => {
-      if (t.type === 'keyDown' && (t.key === 'F12' || ((t.control || t.meta) && t.shift && t.key.toLowerCase() === 'i'))) e.preventDefault()
+      if (
+        t.type === 'keyDown' &&
+        (t.key === 'F12' || ((t.control || t.meta) && t.shift && t.key.toLowerCase() === 'i'))
+      )
+        e.preventDefault()
     })
   })
   app.on('second-instance', () => abrir())
@@ -173,7 +208,8 @@ function fichaDelMenu() {
   try {
     const icono = join(DATOS, 'icono.png')
     const original = join(process.resourcesPath, 'icon.png')
-    if (existsSync(original) && (!existsSync(icono) || statSync(original).mtimeMs > statSync(icono).mtimeMs)) cpSync(original, icono)
+    if (existsSync(original) && (!existsSync(icono) || statSync(original).mtimeMs > statSync(icono).mtimeMs))
+      cpSync(original, icono)
     const dir = join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'applications')
     mkdirSync(dir, { recursive: true })
     writeFileSync(
@@ -215,9 +251,19 @@ function abrir() {
     // Windows 10 solo se oscurecen.
     accentColor: FONDO,
     // La compilada lleva el logo en Hermit.exe y en Hermit.app; en el repo es electron.exe, con el suyo. Linux lo pide siempre.
-    icon: MAC || (WINDOWS && app.isPackaged) ? undefined : app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(APP, 'assets', WINDOWS ? 'icon.ico' : 'icon.png'),
+    icon:
+      MAC || (WINDOWS && app.isPackaged)
+        ? undefined
+        : app.isPackaged
+          ? join(process.resourcesPath, 'icon.png')
+          : join(APP, 'assets', WINDOWS ? 'icon.ico' : 'icon.png'),
     // Sin consola en la que se le instala al cliente: es un programa, no un navegador. En el repo sigue, para trabajar.
-    webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true, devTools: !app.isPackaged, autoplayPolicy: 'no-user-gesture-required' }
+    webPreferences: {
+      preload: join(__dirname, 'preload.cjs'),
+      sandbox: true,
+      devTools: !app.isPackaged,
+      autoplayPolicy: 'no-user-gesture-required'
+    }
   })
   ventana = v
   v.setMenuBarVisibility(false)
@@ -234,7 +280,11 @@ function abrir() {
     if (d.reason === 'clean-exit') return
     caidas = [...caidas.filter((t) => Date.now() - t < 60_000), Date.now()]
     if (caidas.length <= 3) v.reload()
-    else if (caidas.length === 4) dialog.showErrorBox('Hermit', 'La ventana se cerró varias veces seguidas. Recárgala con Ctrl+R: los agentes y tus archivos siguen trabajando.')
+    else if (caidas.length === 4)
+      dialog.showErrorBox(
+        'Hermit',
+        'La ventana se cerró varias veces seguidas. Recárgala con Ctrl+R: los agentes y tus archivos siguen trabajando.'
+      )
   })
   v.on('close', (e) => {
     // Solo si el servidor es de esta ventana: si no (el repo, o Hermit ya abierta de otra forma), cerrarla no detiene nada.
@@ -308,7 +358,8 @@ async function avisarAlCerrar(v: BrowserWindow) {
     type: 'question',
     title: 'Hermit',
     message: '¿Cerrar Hermit?',
-    detail: 'Se cierra por completo, sin quedarse de fondo: se detiene todo lo que esté haciendo, también los videos a medias.',
+    detail:
+      'Se cierra por completo, sin quedarse de fondo: se detiene todo lo que esté haciendo, también los videos a medias.',
     buttons: ['Cerrar Hermit', 'Cancelar'],
     defaultId: 0,
     cancelId: 1,
@@ -340,7 +391,11 @@ function traer(v: BrowserWindow) {
 function lugar(): { x?: number; y?: number; width: number; height: number; maximizada?: boolean } {
   try {
     const l = JSON.parse(readFileSync(LUGAR, 'utf8'))
-    const visible = screen.getAllDisplays().some(({ workArea: a }) => l.x < a.x + a.width && l.x + l.width > a.x && l.y < a.y + a.height && l.y + l.height > a.y)
+    const visible = screen
+      .getAllDisplays()
+      .some(
+        ({ workArea: a }) => l.x < a.x + a.width && l.x + l.width > a.x && l.y < a.y + a.height && l.y + l.height > a.y
+      )
     if (visible) return l
   } catch {
     // La primera vez.
@@ -398,7 +453,9 @@ function enlaces(wc: WebContents) {
 
 /** Lo que pide la interfaz (avisos, portapapeles, micrófono) se da sin preguntar: es Hermit. A nadie más. */
 function permisos() {
-  session.defaultSession.setPermissionRequestHandler((_wc, _permiso, responder, d) => responder(propia(d.requestingUrl)))
+  session.defaultSession.setPermissionRequestHandler((_wc, _permiso, responder, d) =>
+    responder(propia(d.requestingUrl))
+  )
   session.defaultSession.setPermissionCheckHandler((_wc, _permiso, origen) => propia(origen))
 }
 
@@ -411,9 +468,25 @@ function menu() {
   // «Herramientas de desarrollo» (Ctrl+May+I) solo en el repo: en la que se le instala al cliente le abriría la consola
   // del navegador, que no es cosa de un programa.
   const ver: MenuItemConstructorOptions = app.isPackaged
-    ? { label: 'Ver', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] }
+    ? {
+        label: 'Ver',
+        submenu: [
+          { role: 'reload' },
+          { type: 'separator' },
+          { role: 'resetZoom' },
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { type: 'separator' },
+          { role: 'togglefullscreen' }
+        ]
+      }
     : { role: 'viewMenu' }
-  return Menu.buildFromTemplate([...(mac ? [{ role: 'appMenu' as const }] : []), { role: 'editMenu' }, ver, ...(mac ? [{ role: 'windowMenu' as const }] : [])])
+  return Menu.buildFromTemplate([
+    ...(mac ? [{ role: 'appMenu' as const }] : []),
+    { role: 'editMenu' },
+    ver,
+    ...(mac ? [{ role: 'windowMenu' as const }] : [])
+  ])
 }
 
 /**
@@ -456,7 +529,8 @@ async function prepararSkills() {
   for (const [id, huellas] of Object.entries(MODELOS_VIEJOS)) {
     try {
       const fuente = readFileSync(join(modelos, id, `${id}.tsx`), 'utf8').replaceAll('\r\n', '\n')
-      if (huellas.includes(createHash('sha256').update(fuente).digest('hex').slice(0, 16))) rmSync(join(modelos, id), { recursive: true, force: true })
+      if (huellas.includes(createHash('sha256').update(fuente).digest('hex').slice(0, 16)))
+        rmSync(join(modelos, id), { recursive: true, force: true })
     } catch {
       // No está: nunca llegó o ya se fue.
     }
@@ -485,9 +559,15 @@ function respaldarCambios(antes: Record<string, string>) {
     const f = join(APP, 'skills', r)
     if (!existsSync(f)) return []
     const h = huella(f)
-    return h === huella(join(nuevas, r)) || h === antes[r] ? [] : [{ skill: r.split('/')[0], archivo: r.slice(r.indexOf('/') + 1) }]
+    return h === huella(join(nuevas, r)) || h === antes[r]
+      ? []
+      : [{ skill: r.split('/')[0], archivo: r.slice(r.indexOf('/') + 1) }]
   })
-  respaldar(cambios, (s) => join(APP, 'skills', s), join(APP, 'data', 'skills-tuyas', nombreCopia(`antes de la ${app.getVersion()}`)))
+  respaldar(
+    cambios,
+    (s) => join(APP, 'skills', s),
+    join(APP, 'data', 'skills-tuyas', nombreCopia(`antes de la ${app.getVersion()}`))
+  )
 }
 
 /**
@@ -500,7 +580,8 @@ function mudarPerfil() {
   if (!existsSync(viejo)) return
   const guardado = join(viejo, 'Default', 'Local Storage')
   try {
-    if (existsSync(guardado) && !existsSync(join(perfil, 'Local Storage'))) cpSync(guardado, join(perfil, 'Local Storage'), { recursive: true })
+    if (existsSync(guardado) && !existsSync(join(perfil, 'Local Storage')))
+      cpSync(guardado, join(perfil, 'Local Storage'), { recursive: true })
     rmSync(viejo, { recursive: true, force: true })
     rmSync(join(APP, 'data', 'ventana.txt'), { force: true })
   } catch {
@@ -514,7 +595,13 @@ function arrancar() {
   // La ventana la pone este proceso, no start.mjs. Fuera de Windows, en su propio grupo, para cerrarlo con lo que lanzó.
   // Con las skills como las trae esta versión, para «Volver a la original» (server/originales.ts).
   const env = { ...process.env, HERMIT_SKILLS_ORIGINALES: join(process.resourcesPath, 'skills') }
-  const s = spawn(node, ['scripts/start.mjs', '--no-open'], { cwd: APP, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' })
+  const s = spawn(node, ['scripts/start.mjs', '--no-open'], {
+    cwd: APP,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    detached: process.platform !== 'win32'
+  })
   servidor = s
   s.stdout!.on('data', escribir)
   s.stderr!.on('data', escribir)
@@ -560,7 +647,12 @@ function termino(codigo: number | null) {
     salir()
     return
   }
-  dialog.showMessageBoxSync({ type: 'warning', title: 'Hermit', message: 'Hermit se cerró.', detail: `Lo que pasó está en el registro:\n${REGISTRO}` })
+  dialog.showMessageBoxSync({
+    type: 'warning',
+    title: 'Hermit',
+    message: 'Hermit se cerró.',
+    detail: `Lo que pasó está en el registro:\n${REGISTRO}`
+  })
   salir()
 }
 
@@ -597,7 +689,12 @@ function bajar() {
     const enLinea = net.isOnline()
     if (enLinea && !t.cancelled && ++fallos >= INTENTOS) {
       bajada = undefined
-      actualizacion = { ...actualizacion, avance: undefined, sinRed: undefined, error: `No se pudo bajar la versión nueva: ${e.message}. Intenta otra vez.` }
+      actualizacion = {
+        ...actualizacion,
+        avance: undefined,
+        sinRed: undefined,
+        error: `No se pudo bajar la versión nueva: ${e.message}. Intenta otra vez.`
+      }
       return
     }
     actualizacion = { ...actualizacion, avance: 0, sinRed: !enLinea || undefined }
@@ -627,7 +724,8 @@ function guardarInstalador(cache: string) {
       linkSync(join(datos, copia), puesto)
       anotar('El instalador de esta versión no estaba: se repuso')
     }
-    for (const f of readdirSync(datos)) if (/^instalador-.+\.exe$/.test(f) && f !== copia) rmSync(join(datos, f), { force: true })
+    for (const f of readdirSync(datos))
+      if (/^instalador-.+\.exe$/.test(f) && f !== copia) rmSync(join(datos, f), { force: true })
   } catch (e) {
     anotar(`No se pudo guardar el instalador de esta versión: ${e instanceof Error ? e.message : e}`)
   }
@@ -687,7 +785,9 @@ function actualizaciones() {
     // abrir Hermit, se espera a que arranque: sin la clave, la versión de quien apoya le llegaba 6 horas después. Si no
     // arranca en 2 minutos, se pregunta igual: una versión nueva puede ser el arreglo.
     await Promise.race([servidorListo, new Promise((ok) => setTimeout(ok, 120_000))])
-    const c = (await fetch(`${URL_HERMIT}/api/licencia/credencial`).then((r) => r.json()).catch(() => ({}))) as { clave?: string; equipo?: string }
+    const c = (await fetch(`${URL_HERMIT}/api/licencia/credencial`)
+      .then((r) => r.json())
+      .catch(() => ({}))) as { clave?: string; equipo?: string }
     autoUpdater.requestHeaders = c.clave && c.equipo ? { 'x-hermit-clave': c.clave, 'x-hermit-equipo': c.equipo } : null
     await autoUpdater.checkForUpdates().catch(() => {})
   }
