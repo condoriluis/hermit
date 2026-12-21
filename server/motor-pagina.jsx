@@ -40,7 +40,15 @@ async function composicion() {
   const c = todas.find((x) => !x.still) ?? todas[0]
   if (!c) throw new Error('El proyecto no registra ningún video (<Composition>).')
   const props = c.defaultProps ?? {}
-  const meta = c.calculateMetadata ? ((await c.calculateMetadata({ defaultProps: props, props, abortSignal: new AbortController().signal, compositionId: c.id, isRendering: false })) ?? {}) : {}
+  const meta = c.calculateMetadata
+    ? ((await c.calculateMetadata({
+        defaultProps: props,
+        props,
+        abortSignal: new AbortController().signal,
+        compositionId: c.id,
+        isRendering: false
+      })) ?? {})
+    : {}
   return {
     component: c.component ?? lazy(c.lazyComponent),
     props: meta.props ?? props,
@@ -91,16 +99,30 @@ function leer(seqs, c) {
         .sort((a, b) => a.desde - b.desde),
       audios: seqs
         .filter((s) => (s.type === 'audio' || s.type === 'video') && typeof s.src === 'string' && !s.muted)
-        .map((s) => ({ src: s.src, desde: seg(abs(s)), hasta: seg(abs(s) + s.duration), recorte: seg(s.startMediaFrom ?? 0) })),
+        .map((s) => ({
+          src: s.src,
+          desde: seg(abs(s)),
+          hasta: seg(abs(s) + s.duration),
+          recorte: seg(s.startMediaFrom ?? 0)
+        }))
     }
   }
   return {
     escenas: escenas
-      .map((s) => ({ nombre: s.displayName || nombreDe(s.singleChildComponent), desde: seg(abs(s)), hasta: seg(abs(s) + s.duration) }))
+      .map((s) => ({
+        nombre: s.displayName || nombreDe(s.singleChildComponent),
+        desde: seg(abs(s)),
+        hasta: seg(abs(s) + s.duration)
+      }))
       .sort((a, b) => a.desde - b.desde),
     audios: seqs
       .filter((s) => (s.type === 'audio' || s.type === 'video') && typeof s.src === 'string' && !s.muted)
-      .map((s) => ({ src: s.src, desde: seg(abs(s)), hasta: seg(abs(s) + s.duration), recorte: seg(s.startMediaFrom ?? 0) }))
+      .map((s) => ({
+        src: s.src,
+        desde: seg(abs(s)),
+        hasta: seg(abs(s) + s.duration),
+        recorte: seg(s.startMediaFrom ?? 0)
+      }))
   }
 }
 
@@ -108,7 +130,8 @@ const tieneFondo = (n) => {
   const cs = getComputedStyle(n)
   return cs.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(cs.backgroundColor)
 }
-const propio = (n) => /^(IMG|VIDEO|CANVAS|svg)$/.test(n.tagName) || [...n.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim())
+const propio = (n) =>
+  /^(IMG|VIDEO|CANVAS|svg)$/.test(n.tagName) || [...n.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim())
 
 /** Los componentes de los que sale un nodo, del más cercano al más lejano, hasta el del video: su nombre y su fibra. */
 function cadena(n, c) {
@@ -117,7 +140,12 @@ function cadena(n, c) {
   for (let f = k && n[k]; f && todos.length < 40; f = f.return) {
     const t = f.type
     if (t === c.component) break
-    const nombre = typeof t === 'function' ? t.displayName || t.name : t && typeof t === 'object' ? nombreDe(t.render) || nombreDe(t.type) || t.displayName : ''
+    const nombre =
+      typeof t === 'function'
+        ? t.displayName || t.name
+        : t && typeof t === 'object'
+          ? nombreDe(t.render) || nombreDe(t.type) || t.displayName
+          : ''
     if (nombre && /^[A-Z]/.test(nombre) && !todos.some((x) => x.nombre === nombre)) todos.push({ nombre, f })
   }
   return todos
@@ -142,7 +170,8 @@ function elegirCon(p, c) {
     const d = document.createElement('div')
     d.style.cssText = `position:fixed;pointer-events:none;z-index:10;display:none;box-sizing:border-box;border-radius:3px;border:1.5px ${fija ? 'solid' : 'dashed'} #e8a33d;${fija ? 'box-shadow:0 0 0 9999px rgba(15,14,12,0.18)' : ''}`
     const l = document.createElement('span')
-    l.style.cssText = 'position:absolute;left:-1.5px;padding:1px 6px;border-radius:4px;background:#e8a33d;color:#1b1408;font:600 11px/16px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
+    l.style.cssText =
+      'position:absolute;left:-1.5px;padding:1px 6px;border-radius:4px;background:#e8a33d;color:#1b1408;font:600 11px/16px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
     d.append(l)
     document.body.append(d)
     return d
@@ -194,7 +223,10 @@ function elegirCon(p, c) {
   }
 
   const archivo = (src) => decodeURIComponent(String(src).split(/[?#]/)[0].split('/').pop() ?? '')
-  const limpio = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
+  const limpio = (s) =>
+    String(s ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
   /** El trozo de `r` que cae dentro del cuadro del video. */
   const dentro = (r, m) => {
     const x = Math.max(r.left, m.x)
@@ -207,24 +239,64 @@ function elegirCon(p, c) {
     const tag = n.tagName
     const todos = cadena(n, c).map((x) => x.nombre)
     // Un lienzo puede ser el 3D o un video que Remotion dibuja ahí.
-    const lienzo = todos.some((x) => /Video/.test(x)) ? 'video' : todos.some((x) => /Three|Canvas|Fiber/.test(x)) ? '3d' : 'imagen'
-    const tipo = tag === 'IMG' ? 'imagen' : tag === 'VIDEO' ? 'video' : tag === 'CANVAS' ? lienzo : tag === 'svg' ? 'dibujo' : propio(n) ? 'texto' : 'forma'
-    const texto = tag === 'IMG' ? n.alt || archivo(n.currentSrc || n.src) : tag === 'VIDEO' ? archivo(n.currentSrc || n.src) : tag === 'CANVAS' ? '' : limpio(n.innerText || n.textContent)
+    const lienzo = todos.some((x) => /Video/.test(x))
+      ? 'video'
+      : todos.some((x) => /Three|Canvas|Fiber/.test(x))
+        ? '3d'
+        : 'imagen'
+    const tipo =
+      tag === 'IMG'
+        ? 'imagen'
+        : tag === 'VIDEO'
+          ? 'video'
+          : tag === 'CANVAS'
+            ? lienzo
+            : tag === 'svg'
+              ? 'dibujo'
+              : propio(n)
+                ? 'texto'
+                : 'forma'
+    const texto =
+      tag === 'IMG'
+        ? n.alt || archivo(n.currentSrc || n.src)
+        : tag === 'VIDEO'
+          ? archivo(n.currentSrc || n.src)
+          : tag === 'CANVAS'
+            ? ''
+            : limpio(n.innerText || n.textContent)
     const caja = { x: (r.x - m.x) / m.w, y: (r.y - m.y) / m.h, w: r.w / m.w, h: r.h / m.h }
     const componentes = todos.filter((x) => !INTERNOS.test(x)).slice(0, 3)
     return { tipo, texto: texto.slice(0, 90), componentes, caja, t: p.getCurrentFrame() / c.fps, clave: claveDe(n, c) }
   }
-  const etiqueta = (d) => [d.componentes[0], d.texto || { imagen: 'Imagen', video: 'Video', '3d': 'El 3D', dibujo: 'Dibujo', forma: 'Forma', texto: 'Texto' }[d.tipo]].filter(Boolean).join(' · ')
+  const etiqueta = (d) =>
+    [
+      d.componentes[0],
+      d.texto ||
+        { imagen: 'Imagen', video: 'Video', '3d': 'El 3D', dibujo: 'Dibujo', forma: 'Forma', texto: 'Texto' }[d.tipo]
+    ]
+      .filter(Boolean)
+      .join(' · ')
 
   function poner(caja, n) {
     const m = marco()
     const r = dentro(n.getBoundingClientRect(), m)
-    Object.assign(caja.style, { display: 'block', left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` })
+    Object.assign(caja.style, {
+      display: 'block',
+      left: `${r.x}px`,
+      top: `${r.y}px`,
+      width: `${r.w}px`,
+      height: `${r.h}px`
+    })
     const l = caja.firstChild
     l.textContent = etiqueta(describir(n))
     l.style.maxWidth = `${Math.max(80, m.x + m.w - r.x - 4)}px`
     // Arriba del contorno si cabe; si no, por dentro.
-    Object.assign(l.style, r.y > 22 ? { bottom: '100%', top: 'auto', marginBottom: '3px' } : { top: '2px', bottom: 'auto', marginBottom: '0' })
+    Object.assign(
+      l.style,
+      r.y > 22
+        ? { bottom: '100%', top: 'auto', marginBottom: '3px' }
+        : { top: '2px', bottom: 'auto', marginBottom: '0' }
+    )
   }
   const quitar = (caja) => (caja.style.display = 'none')
 
@@ -272,7 +344,8 @@ function elegirCon(p, c) {
 }
 
 /** Los componentes de Remotion, React y el Player, que no dicen nada de qué es lo elegido. */
-const INTERNOS = /RefForwarding|Inner$|^(Inner|Native|Regular|AbsoluteFill|Sequence|Series|Img|Audio|Video|OffthreadVideo|Html5|IFrame|Freeze|Loop|Still|Folder|ThreeCanvas|Canvas|Suspense|Fragment|Player|Remotion|Internal|Shared|Composition|Premount|Postmount|Timeline|Media|Buffer|Error|Lazy|Memo|ForwardRef|Context|Provider|Wrapper|Calculate|Portal|Root$)/
+const INTERNOS =
+  /RefForwarding|Inner$|^(Inner|Native|Regular|AbsoluteFill|Sequence|Series|Img|Audio|Video|OffthreadVideo|Html5|IFrame|Freeze|Loop|Still|Folder|ThreeCanvas|Canvas|Suspense|Fragment|Player|Remotion|Internal|Shared|Composition|Premount|Postmount|Timeline|Media|Buffer|Error|Lazy|Memo|ForwardRef|Context|Provider|Wrapper|Calculate|Portal|Root$)/
 
 /**
  * Las piezas del video y cuándo se ven, para la línea de tiempo: un segundo reproductor, escondido fuera de la vista,
@@ -327,14 +400,42 @@ function sondear(c, principal) {
         let x = piezas.get(id)
         if (!x) {
           const componentes = cad.map((y) => y.nombre).filter((y) => !INTERNOS.test(y))
-          piezas.set(id, (x = { clave: componentes.join(' › '), componentes: componentes.slice(0, 3), tipos: new Set(), texto: '', primera: i, vistas: [] }))
+          piezas.set(
+            id,
+            (x = {
+              clave: componentes.join(' › '),
+              componentes: componentes.slice(0, 3),
+              tipos: new Set(),
+              texto: '',
+              primera: i,
+              vistas: []
+            })
+          )
         }
         if (x.vistas.at(-1) !== i) x.vistas.push(i)
         const tag = el.tagName
-        x.tipos.add(tag === 'IMG' ? 'imagen' : tag === 'VIDEO' ? 'video' : tag === 'CANVAS' ? '3d' : tag === 'svg' ? 'dibujo' : suyo ? 'texto' : 'forma')
+        x.tipos.add(
+          tag === 'IMG'
+            ? 'imagen'
+            : tag === 'VIDEO'
+              ? 'video'
+              : tag === 'CANVAS'
+                ? '3d'
+                : tag === 'svg'
+                  ? 'dibujo'
+                  : suyo
+                    ? 'texto'
+                    : 'forma'
+        )
         // Su texto, el del primer salto en que se ve.
         if (x.primera === i && x.texto.length < 80) {
-          const t = tag === 'IMG' ? '' : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ')
+          const t =
+            tag === 'IMG'
+              ? ''
+              : [...el.childNodes]
+                  .filter((n) => n.nodeType === 3)
+                  .map((n) => n.textContent)
+                  .join(' ')
           x.texto = `${x.texto} ${t}`.replace(/\s+/g, ' ').trim()
         }
       }
@@ -345,13 +446,15 @@ function sondear(c, principal) {
     const claves = new Set([...piezas.values()].map((x) => x.clave))
     const afuera = (clave) => {
       let k = clave
-      for (let i = clave.indexOf(' › '); i >= 0; i = clave.indexOf(' › ', i + 1)) if (claves.has(clave.slice(i + 3))) k = clave.slice(i + 3)
+      for (let i = clave.indexOf(' › '); i >= 0; i = clave.indexOf(' › ', i + 1))
+        if (claves.has(clave.slice(i + 3))) k = clave.slice(i + 3)
       return k
     }
     const juntas = new Map()
     for (const x of [...piezas.values()].sort((a, b) => a.clave.split(' › ').length - b.clave.split(' › ').length)) {
       const k = afuera(x.clave)
-      if (!juntas.has(k)) juntas.set(k, { clave: k, componentes: x.componentes, tipos: x.tipos, vistas: new Set(), partes: [] })
+      if (!juntas.has(k))
+        juntas.set(k, { clave: k, componentes: x.componentes, tipos: x.tipos, vistas: new Set(), partes: [] })
       const j = juntas.get(k)
       x.vistas.forEach((i) => j.vistas.add(i))
       j.partes.push({ ...x, propia: x.clave === k })
@@ -365,7 +468,10 @@ function sondear(c, principal) {
         const en = x.partes.filter((y) => y.texto && y.vistas.some((i) => i >= a && i <= b))
         const propias = en.filter((y) => y.propia)
         const visual = ['imagen', 'video', '3d'].some((t) => x.tipos.has(t))
-        return (propias.length ? propias : visual ? [] : en).map((y) => y.texto).join(' ').slice(0, 80)
+        return (propias.length ? propias : visual ? [] : en)
+          .map((y) => y.texto)
+          .join(' ')
+          .slice(0, 80)
       }
       const vistas = [...x.vistas].sort((a, b) => a - b)
       let a = vistas[0]
@@ -375,7 +481,14 @@ function sondear(c, principal) {
           b = i
           continue
         }
-        lista.push({ clave: x.clave, componentes: x.componentes, tipo, texto: textoEn(a, b), desde: seg(a * paso), hasta: seg((b + 1) * paso) })
+        lista.push({
+          clave: x.clave,
+          componentes: x.componentes,
+          tipo,
+          texto: textoEn(a, b),
+          desde: seg(a * paso),
+          hasta: seg((b + 1) * paso)
+        })
         a = b = i
       }
     }
@@ -389,7 +502,9 @@ function sondear(c, principal) {
       caja.remove()
     })
   }
-  recorrer().catch(() => {}).finally(parar)
+  recorrer()
+    .catch(() => {})
+    .finally(parar)
   return parar
 }
 
