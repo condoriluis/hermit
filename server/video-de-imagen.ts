@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { hashNombre, movimientoDeImagenON, MODOS_IMAGEN_VIDEO, SEGUNDOS_VIDEO, segundosVideo, type ModoImagenVideo } from '../shared/imagen-video.ts'
+import {
+  hashNombre,
+  movimientoDeImagenON,
+  MODOS_IMAGEN_VIDEO,
+  SEGUNDOS_VIDEO,
+  segundosVideo,
+  type ModoImagenVideo
+} from '../shared/imagen-video.ts'
 import { CATEGORIA_GENERAL } from '../shared/tipos-musica.ts'
 
 export { MODOS_IMAGEN_VIDEO, SEGUNDOS_VIDEO, segundosVideo }
@@ -27,7 +34,8 @@ const execFileP = promisify(execFile)
  */
 
 /** La ruta del video de una imagen: `<carpeta>/<nombre>-video.mp4`. */
-export const videoDe = (rutaImagen: string) => join(dirname(rutaImagen), `${basename(rutaImagen, extname(rutaImagen))}-video.mp4`)
+export const videoDe = (rutaImagen: string) =>
+  join(dirname(rutaImagen), `${basename(rutaImagen, extname(rutaImagen))}-video.mp4`)
 
 /** La imagen de un video derivado: `foto-video.mp4` → `foto.png` (o .jpg/.jpeg/.webp), si está en su misma carpeta. */
 export function imagenDe(video: string): string | undefined {
@@ -57,7 +65,17 @@ export function videoListo(rutaImagen: string): string | undefined {
 /** El tamaño del video, leído del stream de vídeo (como `vertical` en redes). `undefined` si no se pudo. */
 async function tamano(ruta: string): Promise<{ w: number; h: number } | undefined> {
   try {
-    const { stdout } = await execFileP('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', ruta])
+    const { stdout } = await execFileP('ffprobe', [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height',
+      '-of',
+      'csv=p=0',
+      ruta
+    ])
     const [w, h] = stdout.trim().split(',').map(Number)
     return w > 0 && h > 0 ? { w, h } : undefined
   } catch {
@@ -100,7 +118,7 @@ function filtroVideo(w: number, h: number, modo: ModoImagenVideo, segundos: numb
     'vignette',
     // Sin fundido de entrada: el primer cuadro es la portada que TikTok y Reels enseñan, y con el fundido salía negro.
     `fade=t=out:st=${segundos - 0.5}:d=0.5`,
-    'format=yuv420p',
+    'format=yuv420p'
   ].join(',')
 }
 
@@ -110,7 +128,18 @@ function filtroVideo(w: number, h: number, modo: ModoImagenVideo, segundos: numb
 // y luego los del sistema — `python3` en Mac/Linux, `python`/`py` en Windows. El que no exista simplemente falla y sigue.
 const PYTHONES = ['python', 'python3', 'py']
 /** Los humores de `cama.py` (`--humor`): la lista de músicas posibles de una imagen a video. */
-const HUMORES = ['epic', 'chill', 'dark', 'pop', 'corporativo', 'tropical', 'cinematic', 'suspenso', 'edm', 'ambient'] as const
+const HUMORES = [
+  'epic',
+  'chill',
+  'dark',
+  'pop',
+  'corporativo',
+  'tropical',
+  'cinematic',
+  'suspenso',
+  'edm',
+  'ambient'
+] as const
 type Humor = (typeof HUMORES)[number]
 /** El último humor asignado: el siguiente al azar no lo repite (dos videos seguidos no suenan igual). */
 let ultimoHumor: Humor | undefined
@@ -143,7 +172,7 @@ async function musica(segundos: number, salida: string, semilla: number, humor?:
   if (!scripts || !existsSync(scripts)) return undefined
   for (const [script, extra] of [
     [join(scripts, 'cama.py'), ['--semilla', String(semilla), ...(humor ? ['--humor', humor] : [])]],
-    [join(scripts, 'musica.py'), ['--semilla', String(semilla)]],
+    [join(scripts, 'musica.py'), ['--semilla', String(semilla)]]
   ] as const) {
     if (!existsSync(script)) continue
     const pythons = [...new Set([rutaPythonHermit(), ...PYTHONES].filter((p): p is string => !!p))]
@@ -240,7 +269,15 @@ async function duracionDe(ruta: string): Promise<number | undefined> {
   const ya = duraciones.get(ruta)
   if (ya !== undefined) return ya
   try {
-    const { stdout } = await execFileP('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', ruta])
+    const { stdout } = await execFileP('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'csv=p=0',
+      ruta
+    ])
     const d = Number(stdout.trim())
     if (d > 0) {
       duraciones.set(ruta, d)
@@ -253,11 +290,18 @@ async function duracionDe(ruta: string): Promise<number | undefined> {
 }
 
 /** Las pistas de la biblioteca con su duración, categoría y ruta (`archivo`), para Opciones → Música y el compositor. */
-export async function pistasDeBiblioteca(): Promise<{ nombre: string; titulo: string; categoria: string; segundos?: number; archivo?: string }[]> {
+export async function pistasDeBiblioteca(): Promise<
+  { nombre: string; titulo: string; categoria: string; segundos?: number; archivo?: string }[]
+> {
   return Promise.all(
     listaPistas().map(async (p) => {
       const ruta = archivoDePista(p.nombre)
-      return { ...p, categoria: categoriaDe(p.nombre), segundos: ruta ? await duracionDe(ruta) : undefined, archivo: ruta }
+      return {
+        ...p,
+        categoria: categoriaDe(p.nombre),
+        segundos: ruta ? await duracionDe(ruta) : undefined,
+        archivo: ruta
+      }
     })
   )
 }
@@ -298,7 +342,17 @@ export async function subirPista(req: IncomingMessage, nombre: string): Promise<
       req.pipe(createWriteStream(destino)).on('finish', ok).on('error', fail)
     })
     // Que sea audio de verdad: un ejecutable o texto renombrado a .mp3 no tiene pista de sonido.
-    const { stdout } = await execFileP('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', destino])
+    const { stdout } = await execFileP('ffprobe', [
+      '-v',
+      'error',
+      '-select_streams',
+      'a:0',
+      '-show_entries',
+      'stream=codec_type',
+      '-of',
+      'csv=p=0',
+      destino
+    ])
     if (!stdout.includes('audio')) throw new Error('no es audio')
     return basename(destino)
   } catch {
@@ -328,7 +382,24 @@ function pistaAleatoria(): { nombre: string; ruta: string } | undefined {
  */
 async function wavDePista(segundos: number, salida: string, ruta: string): Promise<string | undefined> {
   try {
-    await execFileP('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-stream_loop', '-1', '-i', ruta, '-t', String(segundos), '-vn', '-ac', '2', '-ar', '44100', salida])
+    await execFileP('ffmpeg', [
+      '-nostdin',
+      '-v',
+      'error',
+      '-y',
+      '-stream_loop',
+      '-1',
+      '-i',
+      ruta,
+      '-t',
+      String(segundos),
+      '-vn',
+      '-ac',
+      '2',
+      '-ar',
+      '44100',
+      salida
+    ])
     return existsSync(salida) ? salida : undefined
   } catch {
     return undefined
@@ -361,7 +432,10 @@ export async function imagenAVideo(
   const args = ['-nostdin', '-v', 'error', '-y', '-i', rutaImagen]
 
   // El volumen (0–100, 100 por defecto) baja el objetivo de la normalización: 50 ≈ −20 LUFS en vez de −14.
-  const volumen = typeof opciones?.volumen === 'number' && Number.isFinite(opciones.volumen) ? Math.min(100, Math.max(0, opciones.volumen)) : 100
+  const volumen =
+    typeof opciones?.volumen === 'number' && Number.isFinite(opciones.volumen)
+      ? Math.min(100, Math.max(0, opciones.volumen))
+      : 100
 
   let conMusica = false
   let wav: string | undefined
@@ -394,7 +468,10 @@ export async function imagenAVideo(
   if (conMusica) args.push('-c:a', 'aac', '-b:a', '128k')
   args.push('-movflags', '+faststart', conMusica ? '-shortest' : '', salida)
   try {
-    await execFileP('ffmpeg', args.filter((a) => a !== ''))
+    await execFileP(
+      'ffmpeg',
+      args.filter((a) => a !== '')
+    )
   } finally {
     try {
       unlinkSync(wavTmp)
@@ -412,8 +489,11 @@ export async function imagenAVideo(
 export async function previaPista(nombre: string, segundos: number): Promise<string | undefined> {
   const ruta = archivoDePista(nombre)
   if (!ruta) return undefined
-  const salida = join(tmpdir(), `hermit-musica-previa-pista-${basename(nombre, extname(nombre))}-${segundosVideo(segundos)}.wav`)
-  return existsSync(salida) ? salida : (await wavDePista(segundosVideo(segundos), salida, ruta)) ?? undefined
+  const salida = join(
+    tmpdir(),
+    `hermit-musica-previa-pista-${basename(nombre, extname(nombre))}-${segundosVideo(segundos)}.wav`
+  )
+  return existsSync(salida) ? salida : ((await wavDePista(segundosVideo(segundos), salida, ruta)) ?? undefined)
 }
 
 /** Las que ya se probaron y no dieron música (sin Python o sin numpy): no se vuelve a intentar en cada vista previa. */
