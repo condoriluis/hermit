@@ -1,5 +1,14 @@
 import { spawn } from 'node:child_process'
-import { createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, rmdirSync, rmSync, unlinkSync } from 'node:fs'
+import {
+  createWriteStream,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync
+} from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -34,7 +43,8 @@ export const idDe = (texto: string) =>
 
 /** El primer mensaje del hilo: lo pedido y por dónde empieza la skill (su §6). */
 export function mensajeNuevo(descripcion: string, conImagen: boolean): string {
-  const pide = 'Hazme un modelo 3D nuevo para la biblioteca de «Modelos 3D», sin video: sigue la skill modelos-3d, «Un modelo sin video».'
+  const pide =
+    'Hazme un modelo 3D nuevo para la biblioteca de «Modelos 3D», sin video: sigue la skill modelos-3d, «Un modelo sin video».'
   const imagen = conImagen ? '\nLa imagen que te mando es la referencia: mírala antes de modelar.' : ''
   return `${pide}${imagen}\n\n${descripcion.trim()}`
 }
@@ -45,10 +55,21 @@ export interface Ejecucion {
 }
 
 /** Corre un programa y junta lo que dice; con `limite` (ms), si tarda más, se le termina. */
-export function ejecutar(programa: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limite?: number): Promise<Ejecucion> {
+export function ejecutar(
+  programa: string,
+  args: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  limite?: number
+): Promise<Ejecucion> {
   return new Promise((ok) => {
     let salida = ''
-    const p = spawn(programa, args, { cwd, env: { ...process.env, ...env, PYTHONUTF8: '1' }, windowsHide: true, ...(limite ? { timeout: limite } : {}) })
+    const p = spawn(programa, args, {
+      cwd,
+      env: { ...process.env, ...env, PYTHONUTF8: '1' },
+      windowsHide: true,
+      ...(limite ? { timeout: limite } : {})
+    })
     p.stdout.on('data', (d) => (salida += d))
     p.stderr.on('data', (d) => (salida += d))
     p.on('error', (e) => ok({ codigo: -1, salida: e.message }))
@@ -97,16 +118,19 @@ function borrar(carpeta: string) {
 export function modelos3dAcciones(d: Dependencias) {
   let importando = false
   const run = d.ejecutar ?? ejecutar
-  const existe = (id: string) => ['modelos', 'plantilla'].some((c) => existsSync(join(d.biblioteca, c, id, 'modelo.json')))
+  const existe = (id: string) =>
+    ['modelos', 'plantilla'].some((c) => existsSync(join(d.biblioteca, c, id, 'modelo.json')))
 
   async function importar(req: IncomingMessage, res: ServerResponse, pedido: URL) {
     const nombre = (pedido.searchParams.get('nombre') ?? '').trim()
     const categoria = (pedido.searchParams.get('categoria') ?? 'Objetos').trim()
     const licencia = (pedido.searchParams.get('licencia') ?? '').trim()
     if (!nombre) return json(res, 400, { error: 'Ponle nombre al modelo.' })
-    if (Number(req.headers['content-length'] ?? 0) > TOPE_GLB) return json(res, 413, { error: 'El archivo pasa de 300 MB.' })
+    if (Number(req.headers['content-length'] ?? 0) > TOPE_GLB)
+      return json(res, 413, { error: 'El archivo pasa de 300 MB.' })
     if (importando) return json(res, 409, { error: 'Ya se está importando un modelo. Espera a que termine.' })
-    if (existe(idDe(nombre))) return json(res, 409, { error: `Ya hay un modelo «${idDe(nombre)}» en la biblioteca: ponle otro nombre.` })
+    if (existe(idDe(nombre)))
+      return json(res, 409, { error: `Ya hay un modelo «${idDe(nombre)}» en la biblioteca: ponle otro nombre.` })
     importando = true
     mkdirSync(d.trabajo, { recursive: true })
     const tmp = mkdtempSync(join(d.trabajo, '.importar-'))
@@ -124,7 +148,20 @@ export function modelos3dAcciones(d: Dependencias) {
         },
         createWriteStream(archivo)
       )
-      const args = ['-B', '-X', 'utf8', join(d.biblioteca, 'scripts', 'modelos.py'), 'importar', archivo, '--nombre', nombre, '--categoria', categoria, '--proyecto', join(tmp, 'proyecto')]
+      const args = [
+        '-B',
+        '-X',
+        'utf8',
+        join(d.biblioteca, 'scripts', 'modelos.py'),
+        'importar',
+        archivo,
+        '--nombre',
+        nombre,
+        '--categoria',
+        categoria,
+        '--proyecto',
+        join(tmp, 'proyecto')
+      ]
       if (licencia) args.push('--licencia', licencia)
       const r = await run(d.python(), args, tmp, { HERMIT_SKILLS: dirname(d.biblioteca) })
       const id = /^importado: (\S+)$/m.exec(r.salida)?.[1]
@@ -143,8 +180,15 @@ export function modelos3dAcciones(d: Dependencias) {
     const descripcion = String(i.descripcion ?? '').trim()
     if (!descripcion) return json(res, 400, { error: 'Describe el objeto que quieres.' })
     const referencia = i.referencia ? resolve(String(i.referencia)) : undefined
-    if (referencia && (!referencia.startsWith(resolve(d.adjuntos) + sep) || !IMAGENES.has(extname(referencia).toLowerCase()) || !existsSync(referencia)))
-      return json(res, 400, { error: 'La imagen de referencia tiene que ser una PNG, JPG, WebP o GIF subida desde Hermit.' })
+    if (
+      referencia &&
+      (!referencia.startsWith(resolve(d.adjuntos) + sep) ||
+        !IMAGENES.has(extname(referencia).toLowerCase()) ||
+        !existsSync(referencia))
+    )
+      return json(res, 400, {
+        error: 'La imagen de referencia tiene que ser una PNG, JPG, WebP o GIF subida desde Hermit.'
+      })
     const modelo = d.modelo(i)
     if (!modelo) return json(res, 409, { error: 'Todavía no hay ningún agente con que hacerlo.' })
     // Su carpeta, con las primeras palabras de lo pedido: una nueva por hilo, aunque se pida lo mismo dos veces.
