@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
-import childProcess, { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { CARD, crearLazo, servirEditor } from '../scripts/editor-de-prueba.ts'
+import { CARD, crearLazo, servirEditor, vigilarProgramas } from '../scripts/editor-de-prueba.ts'
 import { argsProxy, carpetaProxies, claveProxy, GOP, LADO } from './proxies.ts'
 
 /*
@@ -106,21 +105,9 @@ const duracionDe = (ruta: string) =>
 
 // Va primero, con todo en frío.
 test('los proxies se hacen en segundo plano sin detener el servidor', { skip: !hayFfmpeg }, async (t) => {
-  // Ningún programa lanzado de forma síncrona (como en `recortes-servidor.test.ts`): lo que se detenga en ms se apunta,
-  // pero no se exige aquí, que este test corre junto a todos los demás; lo exige `npm run medir-editor`.
-  const sincronos: string[] = []
-  const originales = new Map<string, unknown>()
-  for (const f of ['spawnSync', 'execFileSync', 'execSync'] as const) {
-    const original = childProcess[f] as (...a: unknown[]) => unknown
-    originales.set(f, original)
-    Object.assign(childProcess, {
-      [f]: (...a: unknown[]) => {
-        sincronos.push(`${f} ${String(a[0])}`)
-        return original(...a)
-      }
-    })
-  }
-  syncBuiltinESMExports()
+  // Lo mismo que cuenta `recortes-servidor.test.ts`: ningún programa síncrono ni más de 4 lanzados sin soltar el hilo.
+  // Lo que se detenga en ms de reloj se apunta; lo da `npm run medir-editor`, en su propio proceso.
+  const programas = vigilarProgramas()
   try {
     const lazo = crearLazo()
     await lazo.paso()
@@ -129,12 +116,15 @@ test('los proxies se hacen en segundo plano sin detener el servidor', { skip: !h
     assert.equal(primera.faltan, CLIPS)
     assert.deepEqual(primera.proxies, {})
     const l = await esperar()
-    t.diagnostic(`bloqueo máx. ${Math.round((await lazo.paso()).max)} ms`)
-    assert.deepEqual(sincronos, [])
+    const b = await lazo.paso()
+    t.diagnostic(
+      `reloj ${Math.round(b.max)} ms, CPU ${Math.round(b.cpu)} ms, ${programas.porVuelta()} programas a la vez`
+    )
+    assert.deepEqual(programas.sincronos, [])
+    assert.ok(programas.porVuelta() <= 4, `${programas.porVuelta()} programas lanzados sin soltar el servidor`)
     assert.equal(Object.keys(l.proxies).length, CLIPS)
   } finally {
-    Object.assign(childProcess, Object.fromEntries(originales))
-    syncBuiltinESMExports()
+    programas.soltar()
   }
 })
 
