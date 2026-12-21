@@ -27,7 +27,10 @@ const execFileP = promisify(execFile)
 export async function nubeRespuesta(ruta: string, init: RequestInit = {}): Promise<Response> {
   const url = leer(NUBE)
   if (!url) throw new Error('Falta tu nube: móntala en Opciones → Redes → Instagram.')
-  return fetch(`${url}${ruta}`, { ...init, headers: { authorization: `Bearer ${leer(SECRETO)}`, ...(init.headers as Record<string, string> | undefined) } }).catch((e) => {
+  return fetch(`${url}${ruta}`, {
+    ...init,
+    headers: { authorization: `Bearer ${leer(SECRETO)}`, ...(init.headers as Record<string, string> | undefined) }
+  }).catch((e) => {
     throw new Error(`No llegué a la nube de Hermit: ${e instanceof Error ? e.message : e}`)
   })
 }
@@ -40,7 +43,10 @@ export async function nube<T = unknown>(ruta: string, init: RequestInit = {}): P
   }
   const json = await res.json().catch(() => ({}))
   // Recién montada, Cloudflare responde su página de «aún no hay nada» hasta que estrena la dirección.
-  if (res.status === 404 && !json.error) throw new Error('Tu nube aún se está estrenando: Cloudflare tarda unos minutos la primera vez. Prueba otra vez en un momento.')
+  if (res.status === 404 && !json.error)
+    throw new Error(
+      'Tu nube aún se está estrenando: Cloudflare tarda unos minutos la primera vez. Prueba otra vez en un momento.'
+    )
   if (!res.ok) throw new Error(json.error ?? `La nube de Hermit respondió ${res.status}`)
   return json as T
 }
@@ -53,8 +59,16 @@ export async function subir(ref: string, ruta: string) {
     const { subida } = await nube<{ subida: string }>(`/videos/${ref}`, { method: 'POST' })
     const partes: unknown[] = []
     for (let n = 1, desde = 0; desde < video.size; n++, desde += PARTE)
-      partes.push(await nube(`/videos/${ref}?subida=${encodeURIComponent(subida)}&parte=${n}`, { method: 'PUT', body: video.slice(desde, desde + PARTE) }))
-    await nube(`/videos/${ref}?subida=${encodeURIComponent(subida)}`, { method: 'POST', body: JSON.stringify({ partes }) })
+      partes.push(
+        await nube(`/videos/${ref}?subida=${encodeURIComponent(subida)}&parte=${n}`, {
+          method: 'PUT',
+          body: video.slice(desde, desde + PARTE)
+        })
+      )
+    await nube(`/videos/${ref}?subida=${encodeURIComponent(subida)}`, {
+      method: 'POST',
+      body: JSON.stringify({ partes })
+    })
   } finally {
     if (archivo !== ruta) rmSync(archivo, { force: true })
   }
@@ -65,7 +79,19 @@ async function moovAlPrincipio(ruta: string) {
   const c = cajas(ruta)
   if (!c.includes('moov') || c.indexOf('moov') < c.indexOf('mdat')) return ruta
   const copia = join(tmpdir(), `hermit-instagram-${Date.now()}.mp4`)
-  await execFileP('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', ruta, '-c', 'copy', '-movflags', '+faststart', copia])
+  await execFileP('ffmpeg', [
+    '-nostdin',
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    ruta,
+    '-c',
+    'copy',
+    '-movflags',
+    '+faststart',
+    copia
+  ])
   return copia
 }
 
