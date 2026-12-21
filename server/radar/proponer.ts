@@ -26,7 +26,9 @@ export async function proponerFuentes(tema: string): Promise<{ propuestas: Fuent
   const probadas = await probarVarias([googleNoticias(tema), googleNoticias(tema, true), ...fuentes])
   // Sin repetir, y primero lo que respondió.
   const vistas = new Set<string>()
-  const propuestas = probadas.filter((p) => p.id && !vistas.has(p.id) && vistas.add(p.id)).sort((a, b) => Number(b.ok) - Number(a.ok))
+  const propuestas = probadas
+    .filter((p) => p.id && !vistas.has(p.id) && vistas.add(p.id))
+    .sort((a, b) => Number(b.ok) - Number(a.ok))
   return { propuestas, error }
 }
 
