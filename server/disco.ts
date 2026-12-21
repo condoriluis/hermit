@@ -1,6 +1,16 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, openSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { promisify } from 'node:util'
 
 /**
@@ -42,7 +52,9 @@ export async function aLaPapelera(rutas: string[]): Promise<string[]> {
   const ps =
     "Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($r in ($env:HERMIT_PAPELERA | ConvertFrom-Json)) { try { if (Test-Path -LiteralPath $r -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($r, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($r, 'OnlyErrorDialogs', 'SendToRecycleBin') } } catch { [Console]::Error.WriteLine($_.Exception.Message) } }; exit 0"
   for (let i = 0; i < rutas.length; i += 100) {
-    const { stderr } = await execFileP('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { env: { ...process.env, HERMIT_PAPELERA: JSON.stringify(rutas.slice(i, i + 100)) } })
+    const { stderr } = await execFileP('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+      env: { ...process.env, HERMIT_PAPELERA: JSON.stringify(rutas.slice(i, i + 100)) }
+    })
     if (stderr.trim()) console.error('papelera:', stderr.trim())
   }
   return rutas.filter((r) => existsSync(r))
@@ -68,7 +80,10 @@ async function aLaPapeleraFuera(rutas: string[]) {
   for (let i = 0; i < rutas.length; i += 100) {
     const parte = rutas.slice(i, i + 100)
     try {
-      const { stderr } = process.platform === 'darwin' ? await execFileP('osascript', ['-e', PAPELERA_MAC, ...parte]) : await execFileP('gio', ['trash', '--', ...parte])
+      const { stderr } =
+        process.platform === 'darwin'
+          ? await execFileP('osascript', ['-e', PAPELERA_MAC, ...parte])
+          : await execFileP('gio', ['trash', '--', ...parte])
       if (stderr.trim()) console.error('papelera:', stderr.trim())
     } catch (error) {
       console.error('papelera:', error instanceof Error ? error.message : error)
