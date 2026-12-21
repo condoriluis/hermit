@@ -762,7 +762,8 @@ export function MonitorRecortes(props: {
     const a = va.current
     const b = vb.current
     if (!a || !b) return null
-    return { a, b, visual: aplicarVisual, ganancia: setMediaGain, gananciaClip: gananciaClipEn }
+    const fondo = (blanco: boolean) => refMonitor.current?.classList.toggle('fundido-blanco', blanco)
+    return { a, b, visual: aplicarVisual, ganancia: setMediaGain, gananciaClip: gananciaClipEn, fondo }
   }
 
   function posicion(): number {
