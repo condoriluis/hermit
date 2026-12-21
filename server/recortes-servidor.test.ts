@@ -82,18 +82,25 @@ const duracion = async (ruta: string) =>
 test('atender las peticiones del Editor no detiene el servidor más de 50 ms', { skip: !hayFfmpeg }, async (t) => {
   const programas = vigilarProgramas()
   try {
-    const { pasos, total } = await recorrer(base(), proyecto, crearLazo())
+    const { pasos, total } = await recorrer(base(), proyecto, crearLazo(programas.cpu))
     const ms = (n: number | undefined) => `${Math.round(n ?? Number.NaN)} ms`
-    const detalle = pasos.map((p) => `${p.nombre}: ${ms(p.ms)}, reloj ${ms(p.bloqueo)}, CPU ${ms(p.cpu)}`).join('\n')
+    const detalle = pasos
+      .map((p) =>
+        p.cpu === undefined
+          ? `${p.nombre}: ${ms(p.ms)}`
+          : `${p.nombre}: ${ms(p.ms)}, reloj ${ms(p.bloqueo)}, CPU ${ms(p.cpu)} (lanzando ${ms(p.lanzar)})`
+      )
+      .join('\n')
     t.diagnostic(
-      `sin soltarse: ${ms(total.cpu)} de CPU, ${programas.porVuelta()} programas lanzados; ${ms(total.max)} de reloj\n${detalle}`
+      `sin soltarse: ${ms(total.cpu)} de CPU propia, ${programas.porVuelta()} programas lanzados (${ms(total.lanzar)} de CPU); ${ms(total.max)} de reloj\n${detalle}`
     )
     // Un programa síncrono detiene todo lo que dure el programa.
     const cuales = [...new Set(programas.sincronos)].join(', ')
     assert.equal(programas.sincronos.length, 0, `${programas.sincronos.length} programas síncronos (${cuales})`)
     // Lanzar uno detiene de 10 a 15 ms en Linux: más de 4 seguidos pasan de 50 ms (`fila` de `server/medios.ts`).
     assert.ok(programas.porVuelta() <= 4, `${programas.porVuelta()} programas lanzados sin soltar el servidor`)
-    // El trabajo del propio hilo (JSON, lecturas síncronas, cálculos): su CPU no crece con la máquina ocupada.
+    // El trabajo del propio hilo (JSON, lecturas síncronas, cálculos): su CPU no crece con la máquina ocupada. La de
+    // lanzar los programas no entra: ya se cuentan arriba, y lo que cuesta cada uno cambia mucho con el sistema.
     assert.ok(total.cpu < 50, `el servidor trabajó ${ms(total.cpu)} de CPU sin soltarse:\n${detalle}`)
   } finally {
     programas.soltar()

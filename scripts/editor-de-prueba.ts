@@ -34,12 +34,13 @@ export const CARD = 'frutinovela'
 
 /**
  * Lo que se detuvo el hilo del servidor, en ms: en tiempo de reloj (`p50`, `p99`, `max`) y lo más que trabajó sin
- * soltarse, en CPU del hilo (`cpu`; sin `process.threadCpuUsage`, el `max`).
+ * soltarse, en CPU del hilo (`cpu`; sin `process.threadCpuUsage`, el `max`). La CPU de lanzar programas no está en
+ * `cpu` si el lazo la descuenta: va aparte, en `lanzar` (lo más que gastó en eso sin soltarse).
  */
-export type Bloqueo = { p50: number; p99: number; max: number; cpu: number }
+export type Bloqueo = { p50: number; p99: number; max: number; cpu: number; lanzar: number }
 /** Cómo pedirle al servidor lo que se detuvo: desde la última vez (`paso`) y desde que empezó la medida (`total`). */
 export type Lazo = { paso: () => Promise<Bloqueo> | Bloqueo; total: () => Promise<Bloqueo> | Bloqueo }
-export type Paso = { nombre: string; ms: number; bloqueo: number; cpu?: number }
+export type Paso = { nombre: string; ms: number; bloqueo: number; cpu?: number; lanzar?: number }
 
 const nombre = (i: number) => `esc-${String(i + 1).padStart(2, '0')}`
 
@@ -117,42 +118,53 @@ function cpuDelHilo(): number | undefined {
   return (user + system) / 1000
 }
 
-/** Un `Lazo` para medir el hilo de este mismo proceso. */
-export function crearLazo(): Lazo {
+/**
+ * Un `Lazo` para medir el hilo de este mismo proceso. `descontar` da la CPU del hilo que no cuenta como trabajo propio
+ * (la de lanzar programas, de `vigilarProgramas`), en ms acumulados.
+ */
+export function crearLazo(descontar: () => number = () => 0): Lazo {
   const total = monitorEventLoopDelay({ resolution: 5 })
   const paso = monitorEventLoopDelay({ resolution: 5 })
   total.enable()
   paso.enable()
   // Lo mismo en CPU del hilo: la que gastó entre dos vueltas de un reloj de 5 ms. Con la máquina ocupada, el sistema
   // le quita el núcleo al hilo y el reloj llega tarde aunque el código no haga nada; la CPU que gastó no crece.
-  let cpuPaso = 0
-  let cpuTotal = 0
+  const cero = { cpu: 0, lanzar: 0 }
+  let enPaso = { ...cero }
+  const enTotal = { ...cero }
   let antes = cpuDelHilo()
+  let lanzadoAntes = descontar()
   const reloj =
     antes === undefined
       ? undefined
       : setInterval(() => {
           const ahora = cpuDelHilo() ?? 0
-          const gasto = ahora - (antes ?? 0)
+          const lanzado = descontar()
+          const lanzar = lanzado - lanzadoAntes
+          const cpu = ahora - (antes ?? 0) - lanzar
           antes = ahora
-          cpuPaso = Math.max(cpuPaso, gasto)
-          cpuTotal = Math.max(cpuTotal, gasto)
+          lanzadoAntes = lanzado
+          for (const m of [enPaso, enTotal]) {
+            m.cpu = Math.max(m.cpu, cpu)
+            m.lanzar = Math.max(m.lanzar, lanzar)
+          }
         }, 5)
   reloj?.unref()
-  const leer = (h: ReturnType<typeof monitorEventLoopDelay>, cpu: number): Bloqueo => ({
+  const leer = (h: ReturnType<typeof monitorEventLoopDelay>, m: typeof cero): Bloqueo => ({
     p50: h.percentile(50) / 1e6,
     p99: h.percentile(99) / 1e6,
     max: h.max / 1e6,
-    cpu: reloj ? cpu : h.max / 1e6
+    cpu: reloj ? m.cpu : h.max / 1e6,
+    lanzar: m.lanzar
   })
   return {
     paso: () => {
-      const r = leer(paso, cpuPaso)
+      const r = leer(paso, enPaso)
       paso.reset()
-      cpuPaso = 0
+      enPaso = { ...cero }
       return r
     },
-    total: () => leer(total, cpuTotal)
+    total: () => leer(total, enTotal)
   }
 }
 
@@ -161,9 +173,16 @@ export function crearLazo(): Lazo {
  * el hilo lo que dure el programa, y los más que se lanzaron en una misma vuelta del hilo, sin soltarlo entre uno y otro.
  * Lanzar uno, aunque sea asíncrono, detiene al que lo lanza hasta que el programa arranca: en Linux, 20 de golpe lo
  * detenían 280–320 ms, más en Windows (`docs/agents/rendimiento.md`). Es tiempo de espera, no de CPU, y crece con la
- * máquina ocupada: por eso se cuenta en vez de medirse. `soltar()` deja todo como estaba.
+ * máquina ocupada: por eso se cuenta en vez de medirse. Lanzarlo también gasta CPU del hilo, y cuánto cambia mucho de
+ * un sistema a otro: `cpu()` da la que se fue en eso, para que `crearLazo` no la cuente dos veces. `soltar()` deja todo
+ * como estaba.
  */
-export function vigilarProgramas(): { sincronos: string[]; porVuelta: () => number; soltar: () => void } {
+export function vigilarProgramas(): {
+  sincronos: string[]
+  porVuelta: () => number
+  cpu: () => number
+  soltar: () => void
+} {
   const sincronos: string[] = []
   const originales = new Map<string, unknown>()
   for (const f of ['spawnSync', 'execFileSync', 'execSync'] as const) {
@@ -183,17 +202,24 @@ export function vigilarProgramas(): { sincronos: string[]; porVuelta: () => numb
   const lanzar = proto.spawn
   let enVuelta = 0
   let max = 0
+  let cpu = 0
   proto.spawn = function (this: unknown, ...a: unknown[]) {
     if (!enVuelta)
       setImmediate(() => {
         enVuelta = 0
       })
     max = Math.max(max, ++enVuelta)
-    return lanzar.apply(this, a)
+    const antes = cpuDelHilo() ?? 0
+    try {
+      return lanzar.apply(this, a)
+    } finally {
+      cpu += (cpuDelHilo() ?? 0) - antes
+    }
   }
   return {
     sincronos,
     porVuelta: () => max,
+    cpu: () => cpu,
     soltar: () => {
       Object.assign(childProcess, Object.fromEntries(originales))
       syncBuiltinESMExports()
@@ -257,7 +283,7 @@ export async function recorrer(base: string, proyecto: string, lazo: Lazo): Prom
     const r = await hacer()
     const ms = typeof r === 'number' ? r : performance.now() - t0
     const b = await lazo.paso()
-    pasos.push({ nombre, ms, bloqueo: b.max, cpu: b.cpu })
+    pasos.push({ nombre, ms, bloqueo: b.max, cpu: b.cpu, lanzar: b.lanzar })
   }
   await lazo.paso()
 
