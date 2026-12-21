@@ -22,6 +22,7 @@
     "hilo": "node scripts/hilo.mjs",
     "medir-videos": "node scripts/medir-videos.mjs",
     "medir-editor": "node --import tsx scripts/medir-editor.ts",
+    "medir-exportar": "node --import tsx scripts/medir-exportar.ts",
     "redes": "node --import tsx scripts/redes.ts",
     "nube": "node scripts/nube.mjs",
     "licencias": "node scripts/nube.mjs --licencias",
