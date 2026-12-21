@@ -84,8 +84,9 @@ async function hacerProyecto(
   const voces = join(proyecto, '..', `.voces-${etiqueta}`)
   mkdirSync(join(proyecto, 'clips'), { recursive: true })
   mkdirSync(voces, { recursive: true })
-  // Lo que queda de cada clip tras su corte (la voz y 0,35 s): unos 7 s.
-  const n = Math.max(2, Math.round(seg / 7))
+  // Lo que queda de cada clip tras su corte (la voz, unos 4,3 s con flite, y 0,35 s), menos lo que solapan las
+  // uniones: unos 5 s.
+  const n = Math.max(2, Math.round(seg / 5))
   const guion: Record<string, Segmento[]> = {}
   await enParalelo(
     Array.from({ length: n }, (_, i) => async () => {
