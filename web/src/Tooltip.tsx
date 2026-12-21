@@ -32,7 +32,14 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
  */
 export function TooltipGlobal() {
   const ref = useRef<HTMLDivElement>(null)
-  const [estado, setEstado] = useState<TooltipState>({ texto: '', rect: { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }, lado: 'arriba', x: 0, y: 0, visible: false })
+  const [estado, setEstado] = useState<TooltipState>({
+    texto: '',
+    rect: { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 },
+    lado: 'arriba',
+    x: 0,
+    y: 0,
+    visible: false
+  })
 
   useEffect(() => {
     function buscarTexto(target: EventTarget | null): { el: HTMLElement; texto: string } | null {
@@ -151,7 +158,12 @@ export function TooltipGlobal() {
   if (!estado.visible && !estado.texto) return null
 
   return (
-    <div ref={ref} role="tooltip" className={`hermit-tooltip ${estado.lado}${estado.texto.length < 26 ? ' corto' : ''}${estado.visible ? ' visible' : ''}`} style={{ left: `${estado.x}px`, top: `${estado.y}px` }}>
+    <div
+      ref={ref}
+      role="tooltip"
+      className={`hermit-tooltip ${estado.lado}${estado.texto.length < 26 ? ' corto' : ''}${estado.visible ? ' visible' : ''}`}
+      style={{ left: `${estado.x}px`, top: `${estado.y}px` }}
+    >
       {estado.texto}
     </div>
   )
