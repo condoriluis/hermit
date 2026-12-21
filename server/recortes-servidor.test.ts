@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict'
-import childProcess, { spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { CLIPS, crearLazo, hacerProyecto, recorrer, servirEditor } from '../scripts/editor-de-prueba.ts'
+import {
+  CLIPS,
+  crearLazo,
+  hacerProyecto,
+  recorrer,
+  servirEditor,
+  vigilarProgramas
+} from '../scripts/editor-de-prueba.ts'
 import { ajusteBase } from '../shared/recortes.ts'
 
 /*
@@ -62,33 +68,28 @@ const duracion = (ruta: string) =>
   Math.max(0, Number(ffprobe(ruta, ['-show_entries', 'format=duration', '-of', 'csv=p=0']).trim()) || 0)
 
 // Va primero, con todo en frío: lo que el servidor ya midió no cuenta.
+//
+// Lo que detiene al servidor se cuenta en unidades que no cambian con la máquina: con la CPU ocupada por otros (los
+// demás tests de `npm test` corren a la vez), el sistema le quita el núcleo al hilo y el reloj pasaba de 50 ms aunque el
+// código estuviera bien. `npm run medir-editor` sigue dando los milisegundos de reloj, en su propio proceso.
 test('atender las peticiones del Editor no detiene el servidor más de 50 ms', { skip: !hayFfmpeg }, async (t) => {
-  // Ningún programa lanzado de forma síncrona mientras tanto: esos detienen todo lo que dure el programa.
-  const sincronos: string[] = []
-  const originales = new Map<string, unknown>()
-  for (const f of ['spawnSync', 'execFileSync', 'execSync'] as const) {
-    const original = childProcess[f] as (...a: unknown[]) => unknown
-    originales.set(f, original)
-    Object.assign(childProcess, {
-      [f]: (...a: unknown[]) => {
-        sincronos.push(`${f} ${String(a[0])}`)
-        return original(...a)
-      }
-    })
-  }
-  syncBuiltinESMExports()
+  const programas = vigilarProgramas()
   try {
     const { pasos, total } = await recorrer(base(), proyecto, crearLazo())
-    const detalle = pasos
-      .map((p) => `${p.nombre}: ${Math.round(p.ms)} ms, bloqueo ${Math.round(p.bloqueo)} ms`)
-      .join('\n')
-    const cuales = [...new Set(sincronos)].join(', ')
-    assert.equal(sincronos.length, 0, `${sincronos.length} programas lanzados sin soltar el servidor (${cuales})`)
-    t.diagnostic(`bloqueo máx. ${Math.round(total.max)} ms\n${detalle}`)
-    assert.ok(total.max < 50, `el servidor se detuvo ${Math.round(total.max)} ms:\n${detalle}`)
+    const ms = (n: number | undefined) => `${Math.round(n ?? Number.NaN)} ms`
+    const detalle = pasos.map((p) => `${p.nombre}: ${ms(p.ms)}, reloj ${ms(p.bloqueo)}, CPU ${ms(p.cpu)}`).join('\n')
+    t.diagnostic(
+      `sin soltarse: ${ms(total.cpu)} de CPU, ${programas.porVuelta()} programas lanzados; ${ms(total.max)} de reloj\n${detalle}`
+    )
+    // Un programa síncrono detiene todo lo que dure el programa.
+    const cuales = [...new Set(programas.sincronos)].join(', ')
+    assert.equal(programas.sincronos.length, 0, `${programas.sincronos.length} programas síncronos (${cuales})`)
+    // Lanzar uno detiene de 10 a 15 ms en Linux: más de 4 seguidos pasan de 50 ms (`fila` de `server/medios.ts`).
+    assert.ok(programas.porVuelta() <= 4, `${programas.porVuelta()} programas lanzados sin soltar el servidor`)
+    // El trabajo del propio hilo (JSON, lecturas síncronas, cálculos): su CPU no crece con la máquina ocupada.
+    assert.ok(total.cpu < 50, `el servidor trabajó ${ms(total.cpu)} de CPU sin soltarse:\n${detalle}`)
   } finally {
-    Object.assign(childProcess, Object.fromEntries(originales))
-    syncBuiltinESMExports()
+    programas.soltar()
     // Lo que guardó el recorrido (un recorte) no entra en las demás pruebas.
     rmSync(join(proyecto, 'recortes.json'), { force: true })
   }

@@ -26,8 +26,10 @@ nada de lo que recibe la gente. Varias ideas razonables de abajo no sirvieron: p
 - Windows no pinta una ventana tapada: el primer pintado puede no llegar. Usa cuándo se monta `#root`.
 - **El Editor:** `npm run medir-editor` hace un proyecto de 20 clips con FFmpeg, monta la API del Editor
   (`server/recortes.ts`) en otro proceso y da una tabla con lo que tarda cada petición y cuánto se detuvo el servidor.
-  `server/recortes-servidor.test.ts` falla si se detiene más de 50 ms. Lanzar veinte programas de golpe lo detenía 130 ms
-  en Linux: van de pocos en pocos (`fila` de `server/medios.ts`).
+  `server/recortes-servidor.test.ts` lo guarda sin reloj, que con la máquina ocupada pasaba de 50 ms con el código bien:
+  falla con un programa síncrono, con más de 4 lanzados sin soltar el hilo o con 50 ms de CPU del hilo sin soltarse
+  (`vigilarProgramas` y `crearLazo`). Lanzar veinte programas de golpe lo detenía 130–320 ms en Linux, casi todo
+  esperando a que arranquen, no en CPU: van de pocos en pocos (`fila` de `server/medios.ts`).
   Las tiras de fotogramas salen de un índice por fuente (`server/tiras.ts`), hecho una vez en segundo plano por una sola
   cola de dos FFmpeg; un recorte solo elige otros cuadros y sus hojas se sirven con caché `immutable`.
   Al final mide los proxies de la vista previa (`server/proxies.ts`): cuánto tardan en hacerse y cuánto tarda buscar
