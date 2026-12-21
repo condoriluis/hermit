@@ -1,0 +1,45 @@
+# Guardia de archivos (scripts/archivos-del-issue.ts): un PR solo cambia las rutas de la sección Files de la issue que
+# cierra (`Closes #N`), para que los agentes que trabajan en paralelo no se pisen.
+#
+# Corre con `pull_request_target`: GitHub usa este archivo y el script tal como están en la rama de destino, así que un
+# PR no puede aflojar la guardia que lo revisa. Por eso nunca se baja el código del PR: el checkout es el de la rama de
+# destino, y la lista de archivos cambiados sale de la API. El token solo lee y no hay secretos.
+#
+# Un PR que cambia la propia guardia la prueba además con `pull_request` (su versión nueva, con otro nombre de check):
+# así se ve que funciona antes de fusionarla. El check obligatorio, si se pide, es `archivos`.
+name: Archivos del issue
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+    branches: [main, desarrollo, 'spec/**']
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [main, desarrollo, 'spec/**']
+    paths: ['.github/workflows/archivos.yml', 'scripts/archivos-del-issue.ts']
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: archivos-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  archivos:
+    name: ${{ github.event_name == 'pull_request' && 'archivos (versión del PR)' || 'archivos' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Con pull_request_target es la rama de destino; con pull_request, el PR (solo si cambia la guardia).
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.18.0
+      - run: node scripts/archivos-del-issue.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
