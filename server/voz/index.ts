@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { primeraLinea } from '../../shared/errores.ts'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
@@ -524,7 +525,7 @@ export function voz(app: string) {
       }
       if (!cuenta) throw new Error('AI Studio no abrió con tu cuenta de Google.')
     } catch (e) {
-      error = mensaje(e)
+      error = primeraLinea(e)
     } finally {
       conectando = false
     }
@@ -610,7 +611,7 @@ export function voz(app: string) {
       t.estado = 'lista'
     } catch (e) {
       t.estado = 'error'
-      t.error = mensaje(e)
+      t.error = primeraLinea(e)
       await p.page.screenshot({ path: join(carpeta, 'error.png') }).catch(() => {})
     } finally {
       rmSync(bajada, { recursive: true, force: true })
@@ -655,7 +656,7 @@ export function voz(app: string) {
       t.estado = 'lista'
     } catch (e) {
       t.estado = 'error'
-      t.error = mensaje(e)
+      t.error = primeraLinea(e)
     } finally {
       porApi--
     }
@@ -720,7 +721,7 @@ export function voz(app: string) {
         await enTurno(leerVoces)
         return (enviar(200, estado()), true)
       } catch (e) {
-        return (enviar(500, { error: mensaje(e) }), true)
+        return (enviar(500, { error: primeraLinea(e) }), true)
       }
     }
     if (path === '/api/voz/generar' && metodo === 'POST') {
@@ -825,7 +826,7 @@ export function voz(app: string) {
         apis.quitarTuya(quitar[1] as ProveedorVoz, id)
         return (enviar(200, estado()), true)
       } catch (e) {
-        return (enviar(400, { error: mensaje(e) }), true)
+        return (enviar(400, { error: primeraLinea(e) }), true)
       }
     }
     // Fish Audio y ElevenLabs: poner o quitar la llave, volver a leer sus voces y clonar la tuya.
@@ -852,7 +853,7 @@ export function voz(app: string) {
         }
         return (enviar(200, estado()), true)
       } catch (e) {
-        return (enviar(400, { error: mensaje(e) }), true)
+        return (enviar(400, { error: primeraLinea(e) }), true)
       }
     }
     const t = /^\/api\/voz\/trabajos\/(\w+)$/.exec(path)
@@ -920,4 +921,3 @@ async function avisos(page: Page): Promise<string> {
 }
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const mensaje = (e: unknown) => String(e instanceof Error ? e.message : e).split('\n')[0]

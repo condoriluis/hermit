@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import {
   createWriteStream,
   existsSync,
@@ -168,7 +169,7 @@ export function modelos3dAcciones(d: Dependencias) {
       if (r.codigo !== 0 || !id) return json(res, 500, { error: cola(r.salida) || 'No se pudo importar el modelo.' })
       return json(res, 200, { id })
     } catch (error) {
-      return json(res, 500, { error: error instanceof Error ? error.message : String(error) })
+      return json(res, 500, { error: mensaje(error) })
     } finally {
       borrar(tmp)
       importando = false

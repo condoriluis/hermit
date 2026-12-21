@@ -1,4 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { randomUUID } from 'node:crypto'
 import {
   createReadStream,
@@ -1357,7 +1358,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     try {
       prep = prepararFuente(v, clip.pedido)
     } catch (e) {
-      prep = { error: `No pude preparar la fuente del clip: ${e instanceof Error ? e.message : e}` }
+      prep = { error: `No pude preparar la fuente del clip: ${mensaje(e)}` }
     }
     if ('error' in prep) {
       clip.estado = 'error'
@@ -1398,7 +1399,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       )
     } catch (e) {
       clip.estado = 'error'
-      clip.error = `No pude escribir cortes.json: ${e instanceof Error ? e.message : e}`
+      clip.error = `No pude escribir cortes.json: ${mensaje(e)}`
       emitir()
       return seguirCola(v)
     }

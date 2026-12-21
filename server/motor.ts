@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { existsSync, readFileSync, statSync, watch } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { join, matchesGlob, resolve } from 'node:path'
@@ -350,7 +351,7 @@ export async function servirOnda(res: ServerResponse, file: string): Promise<tru
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' })
     res.end(JSON.stringify({ porSegundo: POR_SEGUNDO, picos: Array.from(p) }))
   } catch (e) {
-    texto(res, 500, 'application/json', JSON.stringify({ error: e instanceof Error ? e.message : String(e) }))
+    texto(res, 500, 'application/json', JSON.stringify({ error: mensaje(e) }))
   }
   return true
 }

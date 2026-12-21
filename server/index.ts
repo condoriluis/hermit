@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import {
   copyFileSync,
   createReadStream,
@@ -258,17 +259,12 @@ function cards(): Card[] {
             .filter((c) => !ids.has(c.id))
             .map((c) => ({ ...c, tuya: true }))
       } catch (error) {
-        console.error(
-          `${CARDS_TUYAS} tiene un error; van solo las cards de Hermit. ${error instanceof Error ? error.message : error}`
-        )
+        console.error(`${CARDS_TUYAS} tiene un error; van solo las cards de Hermit. ${mensaje(error)}`)
       }
       leidas = { mtime, cards: [...deHermit, ...suyas] }
     }
   } catch (error) {
-    if (mala !== mtime)
-      console.error(
-        `cards.json tiene un error; siguen las cards de antes. ${error instanceof Error ? error.message : error}`
-      )
+    if (mala !== mtime) console.error(`cards.json tiene un error; siguen las cards de antes. ${mensaje(error)}`)
     mala = mtime
   }
   return leidas?.cards ?? []
@@ -594,7 +590,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       leidas = undefined
       send(res, 200, estado)
     } catch (e) {
-      send(res, 400, { error: e instanceof Error ? e.message : String(e) })
+      send(res, 400, { error: mensaje(e) })
     }
     return true
   }
@@ -643,7 +639,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       send(res, 200, cuenta)
       if (cambio || id) pedirModelos()
     } catch (error) {
-      send(res, 400, { error: error instanceof Error ? error.message : String(error) })
+      send(res, 400, { error: mensaje(error) })
     }
     return true
   }
@@ -667,7 +663,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       send(res, 200, await hacer())
       if (otro[2] !== 'cuenta' || url.searchParams.has('fresco')) pedirModelos()
     } catch (error) {
-      send(res, 400, { error: error instanceof Error ? error.message : String(error) })
+      send(res, 400, { error: mensaje(error) })
     }
     return true
   }
@@ -683,7 +679,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         await { youtube: guardarYoutube, meta: guardarMeta }[op[1] as 'youtube' | 'meta'](llave?.trim() || null)
       )
     } catch (error) {
-      send(res, 400, { error: error instanceof Error ? error.message : String(error) })
+      send(res, 400, { error: mensaje(error) })
     }
     return true
   }
@@ -710,7 +706,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       send(res, 200, await (p === 'codex' ? cuentaCodex() : soloLlave ? OTROS[p]!.cuenta() : cuentaClaude(APP, true)))
       if (soloLlave) pedirModelos()
     } catch (error) {
-      send(res, 400, { error: error instanceof Error ? error.message : String(error) })
+      send(res, 400, { error: mensaje(error) })
     }
     return true
   }
@@ -731,7 +727,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
               : sinLimites())
       )
     } catch (error) {
-      send(res, 500, { error: error instanceof Error ? error.message : String(error) })
+      send(res, 500, { error: mensaje(error) })
     }
     return true
   }
@@ -857,7 +853,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     if (!titulo && pedido && proveedorDe(input.model) === 'claude')
       void tituloCorto(pedido)
         .then((corto) => corto && sessions.meta(meta.id)?.title === title && sessions.rename(meta.id, corto))
-        .catch((e) => console.error('Título corto:', e instanceof Error ? e.message : e))
+        .catch((e) => console.error('Título corto:', mensaje(e)))
     send(res, 200, meta)
     return true
   }
@@ -1021,7 +1017,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         })
       } catch (error) {
         movidas?.restaurar()
-        return send(res, 409, { error: error instanceof Error ? error.message : String(error) })
+        return send(res, 409, { error: mensaje(error) })
       }
       // Lo que estaba en uso se queda anotado y se borra solo después (`porBorrar`): al abrir Hermit o en el siguiente borrado.
       const quedan = (await movidas?.limpiar()) ?? []
@@ -1042,7 +1038,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         sessions.compactar(id)
         send(res, 200, { ok: true })
       } catch (error) {
-        send(res, 409, { error: error instanceof Error ? error.message : String(error) })
+        send(res, 409, { error: mensaje(error) })
       }
     } else if (action === 'send') {
       // Con el agente trabajando, le llega ya, en mitad del turno; si no, abre uno.
@@ -1059,7 +1055,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         sessions.steer(id, input.text, input.images, input)
         send(res, 200, { ok: true })
       } catch (error) {
-        send(res, 409, { error: error instanceof Error ? error.message : String(error) })
+        send(res, 409, { error: mensaje(error) })
       }
     } else if (action === 'empezar') {
       const input = await body<{ masDeDos?: boolean }>(req)
@@ -1075,7 +1071,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       try {
         sessions.setModel(id, model, effort)
       } catch (error) {
-        return (send(res, 400, { error: error instanceof Error ? error.message : String(error) }), true)
+        return (send(res, 400, { error: mensaje(error) }), true)
       }
       send(res, 200, { ok: true })
     } else return false
@@ -1236,7 +1232,7 @@ server.on('request', async (req, res) => {
       if (await api(req, res, url)) return
     }
   } catch (error) {
-    return send(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    return send(res, 500, { error: mensaje(error) })
   }
   res.setHeader('Content-Security-Policy-Report-Only', CSP)
   interfaz(req, res)

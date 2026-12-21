@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -363,7 +364,7 @@ export function comunidad(app: string, o: Opciones) {
     try {
       return await redactarCodexYoutube(model, cwd, prompt, [], ESQUEMA_AYUDA, undefined, 'low', AYUDA)
     } catch (error) {
-      const detalle = error instanceof Error ? error.message : ''
+      const detalle = mensaje(error, '')
       if (/límite/.test(detalle))
         throw new Error(`Llegaste al límite de tu plan de ${nombre}. Escríbela tú, o pide ayuda cuando se reinicie.`)
       if (/Conecta/.test(detalle)) throw new Error(`Conecta tu cuenta de ${nombre} en Opciones → Agentes → Codex.`)
@@ -389,7 +390,7 @@ export function comunidad(app: string, o: Opciones) {
         try {
           return enviar(res, 200, await redactar(String(texto ?? '').trim(), origenValido(origen)))
         } catch (e) {
-          throw new Rechazo(502, e instanceof Error ? e.message : String(e))
+          throw new Rechazo(502, mensaje(e))
         }
       }
       if (ruta === '/api/mejoras' && metodo === 'POST') {
@@ -415,7 +416,7 @@ export function comunidad(app: string, o: Opciones) {
       res.end(texto || '{}')
       return true
     } catch (e) {
-      return enviar(res, e instanceof Rechazo ? e.status : 500, { error: e instanceof Error ? e.message : String(e) })
+      return enviar(res, e instanceof Rechazo ? e.status : 500, { error: mensaje(e) })
     }
   }
 

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { primeraLinea } from '../../shared/errores.ts'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { type AddressInfo, createServer } from 'node:net'
@@ -344,7 +345,7 @@ export function cuentasFlow(carpeta: string) {
       agregando = true
       error = undefined
       void agregar(deLaVoz, alAgregar)
-        .catch((x) => void (error = String(x instanceof Error ? x.message : x).split('\n')[0]))
+        .catch((x) => void (error = primeraLinea(x)))
         .finally(() => void (agregando = false))
     },
     /** Quita la cuenta y borra su perfil (su sesión). Quien llama ya comprobó que no está generando. */

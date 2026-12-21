@@ -1,4 +1,5 @@
 import type { FuenteProbada, FuenteRadar } from '../../shared/types.ts'
+import { mensaje } from '../../shared/errores.ts'
 import { aTexto, nombreDe, validar } from './fuentes.ts'
 import { canonica, entidades, traer } from './leer.ts'
 
@@ -79,7 +80,7 @@ export async function interpretar(texto: string): Promise<FuenteRadar> {
   const url = canonica(/^https?:\/\//i.test(t) ? t : `https://${t}`)
   if (!url) throw new Error('Esa dirección no es válida.')
   const contenido = await traer(url, 'texto', ESPERA).catch((e) => {
-    throw new Error(`La página no respondió (${e instanceof Error ? e.message : e}).`)
+    throw new Error(`La página no respondió (${mensaje(e)}).`)
   })
   if (esFeed(contenido)) return { tipo: 'rss', nombre: titulo(contenido, url), url }
   // La página anuncia su feed: se lee ese, que trae cada noticia con su fecha.
@@ -141,7 +142,7 @@ export async function probar(f: FuenteRadar): Promise<FuenteProbada> {
       }
     }
   } catch (e) {
-    return mal(`No respondió (${(e instanceof Error ? e.message : String(e)).replace(/ en https?:\/\/\S+/, '')}).`)
+    return mal(`No respondió (${(mensaje(e)).replace(/ en https?:\/\/\S+/, '')}).`)
   }
 }
 

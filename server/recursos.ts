@@ -8,6 +8,7 @@
  */
 
 import { hardware, ramLibreBytes } from './gobernador.ts'
+import { mensaje } from '../shared/errores.ts'
 import { procesosNativo, prioridadNativa, type ProcesoInfo } from './native.ts'
 
 export type { ProcesoInfo }
@@ -177,8 +178,7 @@ let vigilando = false
 export function vigilar() {
   if (vigilando) return
   vigilando = true
-  const tick = () =>
-    void pasada().catch((e) => console.warn('[recursos] la pasada falló:', e instanceof Error ? e.message : e))
+  const tick = () => void pasada().catch((e) => console.warn('[recursos] la pasada falló:', mensaje(e)))
   tick()
   setInterval(tick, CADA_MS).unref()
 }

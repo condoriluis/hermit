@@ -7,6 +7,7 @@
  */
 
 import { createRequire } from 'node:module'
+import { mensaje } from '../shared/errores.ts'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -62,7 +63,7 @@ export function hardwareInfo(): HardwareInfo | null {
   try {
     return nativo()?.hardwareInfo() ?? null
   } catch (error) {
-    console.warn('[native] hardwareInfo falló:', error instanceof Error ? error.message : error)
+    console.warn('[native] hardwareInfo falló:', mensaje(error))
     return null
   }
 }
@@ -79,7 +80,7 @@ export async function picosAudioNativo(ruta: string): Promise<Uint8Array | null>
     const picos = await mod.calcularPicosAudio(ruta)
     return picos.length ? picos : null
   } catch (error) {
-    console.warn('[native] la onda de Rust falló, se usa FFmpeg:', error instanceof Error ? error.message : error)
+    console.warn('[native] la onda de Rust falló, se usa FFmpeg:', mensaje(error))
     return null
   }
 }
@@ -95,7 +96,7 @@ export async function procesosNativo(): Promise<ProcesoInfo[] | null> {
   try {
     return await mod.procesos()
   } catch (error) {
-    console.warn('[native] no se pudieron leer los procesos:', error instanceof Error ? error.message : error)
+    console.warn('[native] no se pudieron leer los procesos:', mensaje(error))
     return null
   }
 }

@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { query } from '@anthropic-ai/claude-agent-sdk'
@@ -125,7 +126,7 @@ async function conCodex(
   try {
     return await redactarCodexYoutube(model, cwd, prompt, [], esquema, undefined, 'low', instruccion)
   } catch (error) {
-    const detalle = error instanceof Error ? error.message : ''
+    const detalle = mensaje(error, '')
     if (/límite/.test(detalle))
       throw new Error(
         `Llegaste al límite de tu plan de ${nombre}. Escríbelo tú, o vuelve a intentarlo cuando se reinicie.`

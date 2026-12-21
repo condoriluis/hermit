@@ -1,4 +1,5 @@
 import type { CuentaClaude, LimitesClaude } from '../shared/types.ts'
+import { mensaje } from '../shared/errores.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { CONSOLA, conexion, soltarConexion } from './opencode.ts'
 
@@ -84,7 +85,7 @@ async function leer(): Promise<Cuenta> {
       cambio
     }
   } catch (error) {
-    return { conectada: false, error: error instanceof Error ? error.message : String(error) }
+    return { conectada: false, error: mensaje(error) }
   } finally {
     if (s) soltarConexion(s)
   }

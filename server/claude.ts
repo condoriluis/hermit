@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { extname } from 'node:path'
 import {
   query,
@@ -274,7 +275,7 @@ export function startClaude(opts: AgentOptions): AgentRun {
         if (message.type === 'result') void measure()
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e)
+      error = mensaje(e)
       // Si se bajó a medias, se borra: el siguiente mensaje lo baja otra vez (`conAgente`).
       if (descartarRoto('claude', e))
         error = 'el programa de Claude Code se había bajado a medias; el siguiente mensaje lo baja otra vez'
@@ -305,7 +306,7 @@ export function startClaude(opts: AgentOptions): AgentRun {
         priority
       } as SDKUserMessage)
     } catch (error) {
-      emit({ t: 'turn_end', at: Date.now(), ok: false, error: error instanceof Error ? error.message : String(error) })
+      emit({ t: 'turn_end', at: Date.now(), ok: false, error: mensaje(error) })
     }
   }
 

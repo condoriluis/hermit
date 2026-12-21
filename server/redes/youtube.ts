@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { mensaje } from '../../shared/errores.ts'
 import { dirname, join } from 'node:path'
 import type { DatosYoutube } from '../../shared/youtube.ts'
 import { guardar } from '../disco.ts'
@@ -60,7 +61,7 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
       datos = d
     }
   } catch (e) {
-    roto = `data/redes/youtube.json está dañado (${e instanceof Error ? e.message : e}). Arréglalo o bórralo y reinicia; las subidas de Shorts no se repiten solas.`
+    roto = `data/redes/youtube.json está dañado (${mensaje(e)}). Arréglalo o bórralo y reinicia; las subidas de Shorts no se repiten solas.`
     console.error(roto)
   }
   function guardarDatos() {
@@ -74,9 +75,7 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
       return await yt.token()
     } catch (e) {
       throw new SinSesion(
-        e instanceof Error
-          ? e.message
-          : 'La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.'
+        mensaje(e, 'La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.')
       )
     }
   }

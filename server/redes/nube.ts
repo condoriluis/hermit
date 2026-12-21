@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { mensaje } from '../../shared/errores.ts'
 import { closeSync, fstatSync, openAsBlob, openSync, readSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +32,7 @@ export async function nubeRespuesta(ruta: string, init: RequestInit = {}): Promi
     ...init,
     headers: { authorization: `Bearer ${leer(SECRETO)}`, ...(init.headers as Record<string, string> | undefined) }
   }).catch((e) => {
-    throw new Error(`No llegué a la nube de Hermit: ${e instanceof Error ? e.message : e}`)
+    throw new Error(`No llegué a la nube de Hermit: ${mensaje(e)}`)
   })
 }
 

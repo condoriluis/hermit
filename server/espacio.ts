@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { mensaje } from '../shared/errores.ts'
 import {
   copyFileSync,
   existsSync,
@@ -264,7 +265,7 @@ export function espacio(o: OpcionesEspacio) {
           else await rm(c.ruta, { recursive: true, force: true, maxRetries: 2 })
           if (c.hacer || !existsSync(c.ruta)) liberado += c.bytes
         } catch (e) {
-          console.log(`espacio: no pude liberar ${c.ruta}: ${e instanceof Error ? e.message : e}`)
+          console.log(`espacio: no pude liberar ${c.ruta}: ${mensaje(e)}`)
         }
       }
       if (liberado) console.log(`espacio: liberé ${legible(liberado)}${auto ? ' (solo, sin que nada trabajara)' : ''}.`)
@@ -277,7 +278,7 @@ export function espacio(o: OpcionesEspacio) {
   // Solo, cada 6 horas (y unos minutos después de arrancar), si nada trabaja.
   const solo = () => {
     if (o.ocupado() || liberando) return
-    liberar(undefined, true).catch((e) => console.log(`espacio: ${e instanceof Error ? e.message : e}`))
+    liberar(undefined, true).catch((e) => console.log(`espacio: ${mensaje(e)}`))
   }
   setTimeout(solo, 3 * 60_000).unref()
   setInterval(solo, CADA).unref()
@@ -297,7 +298,7 @@ export function espacio(o: OpcionesEspacio) {
       if (grupos?.some((g) => !GRUPOS[g])) return (send(400, { error: 'No conozco ese grupo.' }), true)
       send(200, await liberar(grupos))
     } catch (e) {
-      send(409, { error: e instanceof Error ? e.message : String(e) })
+      send(409, { error: mensaje(e) })
     }
     return true
   }

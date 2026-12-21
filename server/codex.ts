@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Model, Tokens } from '../shared/types.ts'
@@ -316,12 +317,12 @@ ${USA_EL_NAVEGADOR}`
 
   const enOrden = (fn: () => Promise<void>, cerrarTurno = true) => {
     serie = serie.then(fn).catch((error) => {
-      const mensaje = error instanceof Error ? error.message : String(error)
-      if (cerrarTurno || !turnId) terminar(false, mensaje)
+      const texto = mensaje(error)
+      if (cerrarTurno || !turnId) terminar(false, texto)
       else
         emit({
           t: 'info',
-          text: `Codex no pudo recibir la petición: ${mensaje}. El turno sigue trabajando; vuelve a intentarlo.`
+          text: `Codex no pudo recibir la petición: ${texto}. El turno sigue trabajando; vuelve a intentarlo.`
         })
       if (!threadId) rpc.close()
     })

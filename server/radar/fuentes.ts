@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { mensaje } from '../../shared/errores.ts'
 import { dirname, join } from 'node:path'
 import type { FuenteRadar } from '../../shared/types.ts'
 import { guardar } from '../disco.ts'
@@ -217,9 +218,7 @@ export function leerFuentes(app: string): { fuentes: Fuente[]; deSiempre: boolea
   try {
     return { fuentes: (JSON.parse(texto) as FuenteRadar[]).flatMap((f) => validar(f) ?? []), deSiempre: false }
   } catch (error) {
-    console.error(
-      `data/radar/fuentes.json tiene un error; el radar lee las de siempre. ${error instanceof Error ? error.message : error}`
-    )
+    console.error(`data/radar/fuentes.json tiene un error; el radar lee las de siempre. ${mensaje(error)}`)
     return { fuentes: DE_SIEMPRE, deSiempre: true }
   }
 }

@@ -12,6 +12,7 @@
  *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
  */
 import { spawn, spawnSync } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import {
   appendFileSync,
   copyFileSync,
@@ -1043,7 +1044,7 @@ export function recortes(
           } catch (e) {
             resolveProc({
               ok: false,
-              error: `Respuesta inválida al transcribir: ${e instanceof Error ? e.message : String(e)}`
+              error: `Respuesta inválida al transcribir: ${mensaje(e)}`
             })
           }
         })
@@ -1309,7 +1310,7 @@ export function recortes(
           )
         }
       } catch (e) {
-        return (json(res, 400, { error: e instanceof Error ? e.message : String(e) }), true)
+        return (json(res, 400, { error: mensaje(e) }), true)
       }
 
       if (resultados.some((r) => r.cambiado)) {

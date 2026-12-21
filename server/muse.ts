@@ -1,4 +1,5 @@
 import { entornoSinLlaves } from './acceso.ts'
+import { mensaje } from '../shared/errores.ts'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { extname } from 'node:path'
@@ -336,7 +337,7 @@ export function startMuse(opts: AgentOptions): AgentRun {
       })
     } catch (e) {
       busy = true
-      terminar(false, errorDe(e instanceof Error ? e.message : String(e)))
+      terminar(false, errorDe(mensaje(e)))
     }
   }
 
@@ -347,7 +348,7 @@ export function startMuse(opts: AgentOptions): AgentRun {
         void mandar(conSkill(text, skill), images)
       } catch (e) {
         busy = true
-        terminar(false, e instanceof Error ? e.message : String(e))
+        terminar(false, mensaje(e))
       }
     },
     steer(text, images = []) {
@@ -358,7 +359,7 @@ export function startMuse(opts: AgentOptions): AgentRun {
       void ready
         .then(() => rpc!.request('session/compact', { commandId: uuid7(), sessionId: sesion }))
         .then((r) => r?.status === 'noop' && terminar(true))
-        .catch((e) => terminar(false, e instanceof Error ? e.message : String(e)))
+        .catch((e) => terminar(false, mensaje(e)))
     },
     async interrupt() {
       detenido = true

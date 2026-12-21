@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { mensaje, primeraLinea } from '../../shared/errores.ts'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { open, readFile, readdir, rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -703,17 +704,17 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
       if (e instanceof Rechazado) {
         if (e.saldo) apuntarSaldo(c.correo, e.saldo)
         if (e.gasto) apuntarUso(c.correo, { creditos: e.gasto, videos: 0 })
-        if (frenada) descansar(c.correo, 'frenada', e.aviso || mensaje(e))
+        if (frenada) descansar(c.correo, 'frenada', e.aviso || primeraLinea(e))
       }
       // Un fallo de la página (Playwright: clic tapado, timeout, pestaña cerrada) sin créditos gastados no es una frenada
       // de Google: descansa solo esta cuenta unos minutos ('navegador'), sin calma global, y el pedido sigue con otra.
       const falloNavegador =
         !t.creditos &&
         !frenada &&
-        (e instanceof FalloNavegador || (!(e instanceof Rechazado) && esFalloDeNavegador(mensaje(e))))
+        (e instanceof FalloNavegador || (!(e instanceof Rechazado) && esFalloDeNavegador(primeraLinea(e))))
       if (falloNavegador) {
-        descansar(c.correo, 'navegador', mensaje(e))
-      } else if (e instanceof SinEmpezar && !esPasaTope(mensaje(e))) {
+        descansar(c.correo, 'navegador', primeraLinea(e))
+      } else if (e instanceof SinEmpezar && !esPasaTope(primeraLinea(e))) {
         // No gastó: la cuenta descansa y el pedido vuelve al frente de la fila, para otra. Si el pedido pasa de su
         // tope de créditos no es de la cuenta: todas fallarían igual, así que no se descansa ninguna.
         // `frenada` solo con evidencia: el aviso de Flow o el pedido que llegó y no arrancó (`NoArranco`). Lo demás que
@@ -724,13 +725,13 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
             : frenada || e instanceof NoArranco
               ? 'frenada'
               : motivoDeDescanso(t.tipo, !!e.sesion, saldoVigente(c.correo, Date.now()))
-        descansar(c.correo, motivo, mensaje(e))
+        descansar(c.correo, motivo, primeraLinea(e))
         if (t.estudio && motivo === 'frenada') motivoFrenada = true
       }
       // Si no empezó, si falló el navegador antes de generar, o si fue frenada sin gasto confirmado de créditos: se
       // reencola limpiamente para que continúe con la siguiente cuenta. Si pasa de su tope de créditos es del pedido:
       // ninguna cuenta lo salvaría, así que no se reencola ni se descansa a nadie.
-      const pasaTope = esPasaTope(mensaje(e))
+      const pasaTope = esPasaTope(primeraLinea(e))
       const sinGastoConfirmado =
         !pasaTope &&
         (e instanceof SinEmpezar ||
@@ -738,20 +739,20 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
           (frenada && e instanceof Rechazado && (e.gasto === 0 || e.gasto === null)))
       // Un fallo técnico de la generación (Flow no pudo hacer el audio o el vídeo) no es un rechazo por contenido ni
       // de la cuenta: no gasta créditos, la escena no pierde vidas y se reintenta con el mismo pedido.
-      const falloTecnico = e instanceof Rechazado && e.gasto === 0 && !frenada && esFalloTecnico(mensaje(e))
+      const falloTecnico = e instanceof Rechazado && e.gasto === 0 && !frenada && esFalloTecnico(primeraLinea(e))
       if (pasaTope) {
         t.estado = 'error'
-        t.error = `${mensaje(e)} El pedido no cabe en su tope de créditos: no es cosa de la cuenta ni se reintenta en otra. Súbelo con \`tope\` si el usuario lo permite, o pide un modelo más barato.`
+        t.error = `${primeraLinea(e)} El pedido no cabe en su tope de créditos: no es cosa de la cuenta ni se reintenta en otra. Súbelo con \`tope\` si el usuario lo permite, o pide un modelo más barato.`
       } else if (falloTecnico) {
         t.estado = 'error'
-        t.error = `${mensaje(e)} Flow no pudo generarlo (falla técnica, no de contenido) y no cobró: reinténtalo; si vuelve a caer, pide el clip más corto o con menos diálogo.`
+        t.error = `${primeraLinea(e)} Flow no pudo generarlo (falla técnica, no de contenido) y no cobró: reinténtalo; si vuelve a caer, pide el clip más corto o con menos diálogo.`
       } else if (t.estudio && motivoFrenada) {
         // Una imagen del estudio frenada por Google no pasa a otra cuenta: se dice y se reintenta desde la galería.
         t.estado = 'error'
         t.error = `Google Flow limitó temporalmente la generación. Vuelve a probar después de las ${hora(ajustes.descansos?.[c.correo]?.hasta ?? Date.now() + CALMA)} o elige ChatGPT.`
       } else if (sinGastoConfirmado) {
         t.probadas.push(c.correo)
-        t.ultimo = `${c.correo}: ${mensaje(e)}`
+        t.ultimo = `${c.correo}: ${primeraLinea(e)}`
         t.estado = 'en-fila'
         if (t.estudio) t.estudio.paso = 'turno'
         t.cuenta = undefined
@@ -765,10 +766,10 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
         // Hermit la deja, y el agente sigue con las demás: reintentarla solo daría vueltas (es lo que pasaba con una
         // premisa con derechos de autor, que se reformulaba sin fin).
         t.estado = 'bloqueado'
-        t.aviso = `Flow rechazó esta escena ${RECHAZOS_PARA_BLOQUEAR} veces por su contenido (derechos o política de Google): ${mensaje(e)} Hermit no la vuelve a pedir, ni con otro prompt ni con otro archivo; déjala fuera, sigue con las demás y avisa al final cuál faltó.`
+        t.aviso = `Flow rechazó esta escena ${RECHAZOS_PARA_BLOQUEAR} veces por su contenido (derechos o política de Google): ${primeraLinea(e)} Hermit no la vuelve a pedir, ni con otro prompt ni con otro archivo; déjala fuera, sigue con las demás y avisa al final cuál faltó.`
       } else {
         t.estado = 'error'
-        t.error = e instanceof Rechazado ? `${mensaje(e)} ${cuantoGasto(e, frenada)}` : mensaje(e)
+        t.error = e instanceof Rechazado ? `${primeraLinea(e)} ${cuantoGasto(e, frenada)}` : primeraLinea(e)
       }
     } finally {
       acabo.set(c.correo, Date.now())
@@ -788,16 +789,16 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
       if (e.sesion) descansarVids(c.correo, 'sesion')
       else if (e.aviso) descansarVids(c.correo, motivoDeVids(e.aviso) ?? 'creditos')
       t.probadas.push(c.correo)
-      t.ultimo = `${c.correo}: ${mensaje(e)}`
+      t.ultimo = `${c.correo}: ${primeraLinea(e)}`
       t.estado = 'en-fila'
       t.cuenta = undefined
       fila.unshift(t)
       return
     }
-    if (!(e instanceof Rechazado) && esFalloDeNavegador(mensaje(e))) {
-      descansar(c.correo, 'navegador', mensaje(e))
+    if (!(e instanceof Rechazado) && esFalloDeNavegador(primeraLinea(e))) {
+      descansar(c.correo, 'navegador', primeraLinea(e))
       t.probadas.push(c.correo)
-      t.ultimo = `${c.correo}: ${mensaje(e)}`
+      t.ultimo = `${c.correo}: ${primeraLinea(e)}`
       t.estado = 'en-fila'
       t.cuenta = undefined
       fila.unshift(t)
@@ -806,8 +807,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
     t.estado = 'error'
     t.error =
       e instanceof Rechazado
-        ? `${mensaje(e)} No se sabe si gastó el cupo de Vids de la cuenta: no lo pidas otra vez sin decírselo al usuario.`
-        : mensaje(e)
+        ? `${primeraLinea(e)} No se sabe si gastó el cupo de Vids de la cuenta: no lo pidas otra vez sin decírselo al usuario.`
+        : primeraLinea(e)
   }
 
   /** Lo que se le dice al agente de un pedido rechazado: si gastó y si puede pedirlo otra vez. */
@@ -897,7 +898,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
           fallarLectura(c.correo, 'flow', diag.dicho)
         }
       } catch (e) {
-        const dicho = mensaje(e)
+        const dicho = primeraLinea(e)
         if (e instanceof SinEmpezar && e.sesion) {
           descansar(c.correo, 'sesion', dicho)
           fallarLectura(c.correo, 'sesion', dicho)
@@ -1309,7 +1310,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
           encargos.delete(id)
         } catch (e) {
           actual.estado = 'error'
-          actual.error = mensaje(e)
+          actual.error = primeraLinea(e)
           registro?.terminar(actual.error)
           const errores = [...encargos.values()].filter((p) => p.estado === 'error')
           for (const anterior of errores.slice(0, -12)) encargos.delete(anterior.id)
@@ -1520,7 +1521,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
         })
       } catch (err) {
         return json(res, 500, {
-          error: `No pude pasar la imagen a video: ${err instanceof Error ? err.message : String(err)}`
+          error: `No pude pasar la imagen a video: ${mensaje(err)}`
         })
       }
     }
@@ -1855,5 +1856,3 @@ export function mcpFlow(hilo?: string): Record<string, McpStdioServerConfig> {
     }
   }
 }
-
-const mensaje = (e: unknown) => String(e instanceof Error ? e.message : e).split('\n')[0]

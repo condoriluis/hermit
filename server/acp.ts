@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { mensaje } from '../shared/errores.ts'
 import { tmpdir } from 'node:os'
 import { extname } from 'node:path'
 import type { AgentEvent, Tokens } from '../shared/types.ts'
@@ -520,7 +521,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
       await ready
     } catch (e) {
       busy = true
-      return terminar(false, e instanceof Error ? e.message : String(e))
+      return terminar(false, mensaje(e))
     }
     if (cerrado) return
     if (desde) {
@@ -559,10 +560,10 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
       pidiendo = false
       if (turno !== mio) return
       pendiente = []
-      const mensaje = e instanceof Error ? e.message : String(e)
+      const texto = mensaje(e)
       terminar(
         false,
-        detenido ? 'lo detuviste' : (sabor.traducir?.(mensaje) ?? (e?.code === -32000 ? sabor.sinCuenta : mensaje))
+        detenido ? 'lo detuviste' : (sabor.traducir?.(texto) ?? (e?.code === -32000 ? sabor.sinCuenta : texto))
       )
     }
   }
@@ -575,7 +576,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
         texto = conSkill(text, skill)
       } catch (e) {
         busy = true
-        return terminar(false, e instanceof Error ? e.message : String(e))
+        return terminar(false, mensaje(e))
       }
       void mandar(texto, images)
     },

@@ -1,4 +1,5 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
+import { mensaje } from '../shared/errores.ts'
 import {
   chmodSync,
   createWriteStream,
@@ -355,7 +356,7 @@ export async function actualizarYtDlp(app: string, libre: () => boolean) {
     )
     writeFileSync(marca, hoy)
   } catch (e) {
-    console.error(`No se pudo poner al día yt-dlp: ${e instanceof Error ? e.message : e}`)
+    console.error(`No se pudo poner al día yt-dlp: ${mensaje(e)}`)
   } finally {
     ytDlp = false
   }
@@ -829,7 +830,7 @@ async function siguiente(app: string) {
   try {
     await pieza.instalar!(app)
   } catch (e) {
-    fallos[pieza.id] = e instanceof Error ? e.message : String(e)
+    fallos[pieza.id] = mensaje(e)
   }
   paso = undefined
   refrescarPath()

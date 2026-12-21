@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { mensaje } from '../../shared/errores.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright-core'
@@ -282,9 +283,7 @@ export async function leerSaldo(page: Page, diag?: { dicho?: string; archivo?: s
     } catch (e) {
       ultimo = {
         saldo: null,
-        fallo: String(e instanceof Error ? e.message : e)
-          .split('\n')[0]
-          .slice(0, 160)
+        fallo: String(mensaje(e)).split('\n')[0].slice(0, 160)
       }
       await cerrarDialogoUsuario(page).catch(() => {})
     }
@@ -749,7 +748,7 @@ export async function generarEnFlow(
     creditos = await prepararEnFlow(page, proyecto, p, alEntrar)
   } catch (e) {
     const aviso = await avisos(page).catch(() => '')
-    const msg = e instanceof Error ? e.message : String(e)
+    const msg = mensaje(e)
     if (AVISO_FRENADA.test(aviso) || AVISO_FRENADA.test(msg)) {
       throw new Rechazado(`Flow frenó la cuenta al preparar: ${msg}${aviso}`, aviso || msg, 0)
     }
@@ -777,7 +776,7 @@ export async function generarEnFlow(
     await icono(page, 'arrow_forward').last().click({ timeout: 10_000 })
   } catch (e) {
     const aviso = await avisos(page).catch(() => '')
-    const msg = e instanceof Error ? e.message : String(e)
+    const msg = mensaje(e)
     if (AVISO_FRENADA.test(aviso) || AVISO_FRENADA.test(msg)) {
       throw new Rechazado(`Flow frenó la cuenta al enviar el prompt: ${msg}${aviso}`, aviso || msg, 0)
     }
