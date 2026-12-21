@@ -1,5 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { type CuentaClaude as Cuenta, type EstadoAgente, type LimitesClaude, type Model, type VersionClaude } from '../../shared/types'
+import {
+  type CuentaClaude as Cuenta,
+  type EstadoAgente,
+  type LimitesClaude,
+  type Model,
+  type VersionClaude
+} from '../../shared/types'
 import { type Proveedor, proveedorDe } from '../../shared/providers'
 import { api } from './api'
 import { leerCuenta, ponerCuenta } from './cuentas'
@@ -22,7 +28,10 @@ function useCuenta(fresco = false, proveedor = 'claude') {
 
   // La lectura se comparte entre componentes (`cuentas.ts`): `fresco` (Opciones) la fuerza, el resto vale la de hace
   // menos de un minuto — abrir la app ya no la pide una vez por cada quien.
-  useEffect(() => void leerCuenta(proveedor, fresco).then(setCuenta, (e: Error) => setError(e.message)), [fresco, proveedor])
+  useEffect(
+    () => void leerCuenta(proveedor, fresco).then(setCuenta, (e: Error) => setError(e.message)),
+    [fresco, proveedor]
+  )
 
   // Mientras autorizas en el navegador, se mira cada dos segundos si ya entraste.
   const conectando = !!cuenta?.conectando
@@ -52,7 +61,13 @@ function useCuenta(fresco = false, proveedor = 'claude') {
       .finally(() => setOcupado(false))
   }
 
-  return { cuenta, ocupado, error: error || cuenta?.error, conectar: () => pedir(`/api/${proveedor}/conectar`, {}), pedir }
+  return {
+    cuenta,
+    ocupado,
+    error: error || cuenta?.error,
+    conectar: () => pedir(`/api/${proveedor}/conectar`, {}),
+    pedir
+  }
 }
 
 type UsoCuenta = ReturnType<typeof useCuenta>
@@ -66,7 +81,10 @@ function Autorizando({ c }: { c: UsoCuenta }) {
   return (
     <div className="fila-extra">
       <p className="small">Autoriza a Claude Code en la pestaña que se abrió. Al terminar, esto se actualiza solo.</p>
-      <p className="muted small">¿No se abrió el navegador? Sigue lo que dice la ventana de Claude Code: ahí mismo te da el enlace y te pide el código.</p>
+      <p className="muted small">
+        ¿No se abrió el navegador? Sigue lo que dice la ventana de Claude Code: ahí mismo te da el enlace y te pide el
+        código.
+      </p>
     </div>
   )
 }
@@ -101,9 +119,13 @@ function useLlave(c: UsoCuenta, proveedor: 'claude' | 'codex') {
   const l = c.cuenta?.llave
   const a = API[proveedor]
   const cambiar = (api: boolean, nueva?: string | null) =>
-    c.pedir(`/api/${proveedor}/acceso`, { api, llave: nueva }).then((cuenta) => cuenta && (setPegando(false), setLlave('')))
+    c
+      .pedir(`/api/${proveedor}/acceso`, { api, llave: nueva })
+      .then((cuenta) => cuenta && (setPegando(false), setLlave('')))
   // Con la llave, el menú de la cuenta lleva a lo que se gasta; lo demás está en `selector`.
-  const menu = l?.activa ? [{ label: 'Llave de API', options: [{ value: 'uso-api', label: 'Ver lo que gastas ↗' }] }] : []
+  const menu = l?.activa
+    ? [{ label: 'Llave de API', options: [{ value: 'uso-api', label: 'Ver lo que gastas ↗' }] }]
+    : []
   /** Lo que toca hacer con lo elegido en el menú; `false` si no es de la llave. */
   const elegir = (que: string) => que === 'uso-api' && (window.open(a.uso, '_blank', 'noreferrer'), true)
   /** Elegir la llave sin ninguna guardada abre el campo; volver a la suscripción lo cierra. */
@@ -122,7 +144,7 @@ function useLlave(c: UsoCuenta, proveedor: 'claude' | 'codex') {
         valor={pegando || l?.activa ? 'api' : 'cuenta'}
         opciones={[
           { id: 'cuenta', texto: 'Tu suscripción', disabled: c.ocupado },
-          { id: 'api', texto: l ? `Llave de API …${l.final}` : 'Llave de API', disabled: c.ocupado },
+          { id: 'api', texto: l ? `Llave de API …${l.final}` : 'Llave de API', disabled: c.ocupado }
         ]}
         onCambio={elegirPago}
       />
@@ -146,7 +168,14 @@ function useLlave(c: UsoCuenta, proveedor: 'claude' | 'codex') {
   const formulario = pegando && (
     <form className="fila-extra" onSubmit={(e) => (e.preventDefault(), llave.trim() && void cambiar(true, llave))}>
       <div className="opcion-fila">
-        <input type="password" autoFocus placeholder={`Pega tu llave de ${a.marca}`} value={llave} onChange={(e) => setLlave(e.target.value)} autoComplete="off" />
+        <input
+          type="password"
+          autoFocus
+          placeholder={`Pega tu llave de ${a.marca}`}
+          value={llave}
+          onChange={(e) => setLlave(e.target.value)}
+          autoComplete="off"
+        />
         <button className="primary" disabled={c.ocupado || !llave.trim()}>
           {c.ocupado ? 'Probando…' : 'Guardar'}
         </button>
@@ -172,8 +201,15 @@ function useLlave(c: UsoCuenta, proveedor: 'claude' | 'codex') {
  */
 export function CuentaClaude({ model, onFalta }: { model?: string; onFalta?(falta?: boolean): void }) {
   const p = proveedorDe(model ?? '')
-  if ((OTROS_AGENTES as readonly string[]).includes(p)) return <CuentaAgente key={p} p={p as OtroAgente} aviso onFalta={onFalta} />
-  return p === 'codex' ? <CuentaCodex aviso onFalta={onFalta} /> : p === 'opencode' ? <CuentaOpenCode aviso onFalta={onFalta} /> : <AvisoClaude onFalta={onFalta} />
+  if ((OTROS_AGENTES as readonly string[]).includes(p))
+    return <CuentaAgente key={p} p={p as OtroAgente} aviso onFalta={onFalta} />
+  return p === 'codex' ? (
+    <CuentaCodex aviso onFalta={onFalta} />
+  ) : p === 'opencode' ? (
+    <CuentaOpenCode aviso onFalta={onFalta} />
+  ) : (
+    <AvisoClaude onFalta={onFalta} />
+  )
 }
 
 const CUENTA_CONECTADA = 'hermit-cuenta-conectada'
@@ -278,7 +314,11 @@ function useAgentes(vigilar = false) {
 
 /** «Descargando Claude Code (290 MB)…», mientras se baja el programa del agente; si no, nada. */
 function Bajando({ a }: { a?: EstadoAgente }) {
-  return a?.instalando ? <span className="estado moviendo">Descargando {a.nombre} ({a.pesa})…</span> : null
+  return a?.instalando ? (
+    <span className="estado moviendo">
+      Descargando {a.nombre} ({a.pesa})…
+    </span>
+  ) : null
 }
 
 /**
@@ -338,18 +378,20 @@ export function CuentaOpenCode({ aviso = false, onFalta }: { aviso?: boolean; on
                   options: [
                     { value: 'saldo', label: 'Ver tu saldo y tu uso ↗' },
                     { value: 'otra', label: 'Conectar otra cuenta' },
-                    ...(activa ? [{ value: `quitar:${activa.id}`, label: 'Quitar esta cuenta' }] : []),
-                  ],
+                    ...(activa ? [{ value: `quitar:${activa.id}`, label: 'Quitar esta cuenta' }] : [])
+                  ]
                 },
-                ...(otras.length ? [{ label: 'Cambiar a', options: otras.map((x) => ({ value: `usar:${x.id}`, label: x.quien })) }] : []),
+                ...(otras.length
+                  ? [{ label: 'Cambiar a', options: otras.map((x) => ({ value: `usar:${x.id}`, label: x.quien })) }]
+                  : [])
               ]}
               onChange={elegir}
             />
           ) : (
             <span>
-              Hermit trabaja con tu cuenta de OpenCode, que se crea gratis en su página. Sus modelos gratis no te cobran nada; si
-              le pones saldo, también puedes usar los de pago. Pueden equivocarse más que Claude o ChatGPT, y no hacen imágenes
-              (portadas ni personajes nuevos).
+              Hermit trabaja con tu cuenta de OpenCode, que se crea gratis en su página. Sus modelos gratis no te cobran
+              nada; si le pones saldo, también puedes usar los de pago. Pueden equivocarse más que Claude o ChatGPT, y
+              no hacen imágenes (portadas ni personajes nuevos).
             </span>
           )}
         </div>
@@ -357,7 +399,11 @@ export function CuentaOpenCode({ aviso = false, onFalta }: { aviso?: boolean; on
         {a?.instalando ? null : espera ? (
           <>
             <span className="estado moviendo">Esperando al navegador…</span>
-            <button className="ghost small" disabled={c.ocupado} onClick={() => void c.pedir('/api/opencode/cancelar', {})}>
+            <button
+              className="ghost small"
+              disabled={c.ocupado}
+              onClick={() => void c.pedir('/api/opencode/cancelar', {})}
+            >
               Cancelar
             </button>
           </>
@@ -372,8 +418,8 @@ export function CuentaOpenCode({ aviso = false, onFalta }: { aviso?: boolean; on
       </div>
       {espera?.url && (
         <p className="fila-extra small">
-          En la página de OpenCode, entra o crea tu cuenta gratis y confirma el código <b>{espera.codigo}</b>. Al terminar, esto
-          se actualiza solo.{' '}
+          En la página de OpenCode, entra o crea tu cuenta gratis y confirma el código <b>{espera.codigo}</b>. Al
+          terminar, esto se actualiza solo.{' '}
           <a href={espera.url} target="_blank" rel="noreferrer">
             Abrir la página de OpenCode ↗
           </a>
@@ -382,11 +428,10 @@ export function CuentaOpenCode({ aviso = false, onFalta }: { aviso?: boolean; on
       {!aviso && cuenta?.conectada && <Limites proveedor="opencode" />}
       <div className="fila-extra small">
         <p>
-          <b>Antes de usarlo:</b> los modelos gratis lo son por tiempo limitado, a veces se saturan y tu uso gratis tiene un
-          tope que OpenCode no publica. Ese tope es de tu computadora, no de tu cuenta: cambiar de cuenta no lo repone; al
-          acabarse, vuelve solo en unas horas. Algunos (como Big Pickle)
-          usan lo que les mandas para mejorar el modelo, y otros lo guardan unos días: no les mandes datos personales ni
-          privados.{' '}
+          <b>Antes de usarlo:</b> los modelos gratis lo son por tiempo limitado, a veces se saturan y tu uso gratis
+          tiene un tope que OpenCode no publica. Ese tope es de tu computadora, no de tu cuenta: cambiar de cuenta no lo
+          repone; al acabarse, vuelve solo en unas horas. Algunos (como Big Pickle) usan lo que les mandas para mejorar
+          el modelo, y otros lo guardan unos días: no les mandes datos personales ni privados.{' '}
           <a href="https://opencode.ai/docs/zen" target="_blank" rel="noreferrer">
             Qué hace cada modelo con tus datos ↗
           </a>
@@ -400,7 +445,16 @@ export function CuentaOpenCode({ aviso = false, onFalta }: { aviso?: boolean; on
 }
 
 /** Los agentes que llegaron después de Claude, Codex y OpenCode (`server/proveedores.ts`), en el orden de Opciones. */
-export const OTROS_AGENTES = ['deepseek', 'grok', 'antigravity', 'gemini', 'cursor', 'muse', 'pi', 'devin'] as const satisfies readonly Proveedor[]
+export const OTROS_AGENTES = [
+  'deepseek',
+  'grok',
+  'antigravity',
+  'gemini',
+  'cursor',
+  'muse',
+  'pi',
+  'devin'
+] as const satisfies readonly Proveedor[]
 type OtroAgente = (typeof OTROS_AGENTES)[number]
 
 /**
@@ -408,13 +462,28 @@ type OtroAgente = (typeof OTROS_AGENTES)[number]
  * iniciar sesión; `navegador`: da un enlace que se autoriza en el navegador; `llave`: se pega una llave de API.
  */
 /** `salir`: el de ventana que sabe cerrar su sesión (los de navegador y llave siempre pueden). */
-const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' | 'navegador' | 'llave'; texto: ReactNode; ayuda?: ReactNode; uso?: string; abreSolo?: string; beta?: boolean; gratis?: string; salir?: true }> = {
+const OTROS: Record<
+  OtroAgente,
+  {
+    titulo: string
+    logo: string
+    como: 'ventana' | 'navegador' | 'llave'
+    texto: ReactNode
+    ayuda?: ReactNode
+    uso?: string
+    abreSolo?: string
+    beta?: boolean
+    gratis?: string
+    salir?: true
+  }
+> = {
   deepseek: {
     titulo: 'DeepSeek · con tu llave de API',
     logo: 'deepseek',
     como: 'llave',
     beta: true,
-    texto: 'Trabaja en el mismo Claude Code de Hermit, con los modelos de DeepSeek: las skills, los subagentes y el navegador van igual que con Claude. Se cobra por uso, del saldo de tu cuenta de DeepSeek.',
+    texto:
+      'Trabaja en el mismo Claude Code de Hermit, con los modelos de DeepSeek: las skills, los subagentes y el navegador van igual que con Claude. Se cobra por uso, del saldo de tu cuenta de DeepSeek.',
     ayuda: (
       <>
         Créala en{' '}
@@ -431,7 +500,8 @@ const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' 
     como: 'ventana',
     beta: true,
     gratis: 'Gratis con cupo',
-    texto: 'Hermit trabaja con tu cuenta de Grok. Al conectar se abre una ventana de Grok que te lleva a autorizarla en el navegador.',
+    texto:
+      'Hermit trabaja con tu cuenta de Grok. Al conectar se abre una ventana de Grok que te lleva a autorizarla en el navegador.',
     uso: 'https://grok.com',
     salir: true
   },
@@ -442,7 +512,8 @@ const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' 
     beta: true,
     abreSolo: 'Abriendo Antigravity: al terminar se abre sola la página de Google',
     gratis: 'Gratis con cupo semanal',
-    texto: 'Hermit trabaja con tu cuenta de Google en Antigravity, con sus modelos de Gemini. La cuenta se autoriza en el navegador.'
+    texto:
+      'Hermit trabaja con tu cuenta de Google en Antigravity, con sus modelos de Gemini. La cuenta se autoriza en el navegador.'
   },
   gemini: {
     titulo: 'Gemini · con tu llave de API',
@@ -450,7 +521,8 @@ const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' 
     como: 'llave',
     beta: true,
     gratis: 'Gratis para probar',
-    texto: 'Trabaja con Gemini CLI y tu llave de AI Studio: no con tu cuenta ni tu plan de Google, que Gemini CLI ya no acepta. La llave gratis alcanza para probar; para trabajar, actívale la facturación.',
+    texto:
+      'Trabaja con Gemini CLI y tu llave de AI Studio: no con tu cuenta ni tu plan de Google, que Gemini CLI ya no acepta. La llave gratis alcanza para probar; para trabajar, actívale la facturación.',
     ayuda: (
       <>
         Créala en{' '}
@@ -465,24 +537,28 @@ const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' 
     titulo: 'Cursor',
     logo: 'cursor',
     como: 'navegador',
-    texto: 'Hermit trabaja con tu cuenta de Cursor, que pide un plan de pago para su agente. La cuenta se autoriza en el navegador.'
+    texto:
+      'Hermit trabaja con tu cuenta de Cursor, que pide un plan de pago para su agente. La cuenta se autoriza en el navegador.'
   },
   muse: {
     titulo: 'Muse Code · Meta',
     logo: 'muse',
     como: 'ventana',
-    texto: 'Hermit trabaja con tu cuenta de Meta. Al conectar se abre una ventana de Muse Code que te lleva a autorizarla.'
+    texto:
+      'Hermit trabaja con tu cuenta de Meta. Al conectar se abre una ventana de Muse Code que te lleva a autorizarla.'
   },
   pi: {
     titulo: 'Pi',
     logo: 'pi',
     como: 'ventana',
     beta: true,
-    texto: 'Pi trabaja con el proveedor que conectes en él: tu plan de Claude, de ChatGPT o de Copilot, Gemini o una llave de API (DeepSeek, OpenRouter…).',
+    texto:
+      'Pi trabaja con el proveedor que conectes en él: tu plan de Claude, de ChatGPT o de Copilot, Gemini o una llave de API (DeepSeek, OpenRouter…).',
     ayuda: (
       <>
-        En la ventana de Pi, elige tu proveedor y sigue sus pasos: se cierra sola al terminar. Pi también usa las llaves de API que tengas en las variables
-        de tu usuario, pero no las que guardaste en Hermit, salvo que se lo elijas aquí.
+        En la ventana de Pi, elige tu proveedor y sigue sus pasos: se cierra sola al terminar. Pi también usa las llaves
+        de API que tengas en las variables de tu usuario, pero no las que guardaste en Hermit, salvo que se lo elijas
+        aquí.
       </>
     )
   },
@@ -491,8 +567,10 @@ const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' 
     logo: 'devin',
     como: 'navegador',
     beta: true,
-    texto: 'Hermit trabaja con tu cuenta de Devin (la de Cognition: la misma con la que entras en Devin o en Windsurf). La cuenta se autoriza en el navegador; si ya tienes sesión ahí, entra sola.',
-    ayuda: 'No cierres la pestaña del navegador hasta que aparezca «Cuenta conectada» en Opciones. Si la cierras antes, la conexión falla.',
+    texto:
+      'Hermit trabaja con tu cuenta de Devin (la de Cognition: la misma con la que entras en Devin o en Windsurf). La cuenta se autoriza en el navegador; si ya tienes sesión ahí, entra sola.',
+    ayuda:
+      'No cierres la pestaña del navegador hasta que aparezca «Cuenta conectada» en Opciones. Si la cierras antes, la conexión falla.',
     uso: 'https://app.devin.ai',
     salir: true
   }
@@ -502,7 +580,15 @@ const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' 
  * Un agente de los demás: su cuenta, su versión y el botón para conectarla, según cómo se conecta. `aviso`: encima del
  * compositor y en la bienvenida, solo mientras falte la cuenta.
  */
-export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; aviso?: boolean; onFalta?(falta?: boolean): void }) {
+export function CuentaAgente({
+  p,
+  aviso = false,
+  onFalta
+}: {
+  p: OtroAgente
+  aviso?: boolean
+  onFalta?(falta?: boolean): void
+}) {
   const o = OTROS[p]
   const c = useCuenta(!aviso, p)
   const { agentes, error } = useAgentes(c.ocupado || !!c.cuenta?.conectando)
@@ -555,11 +641,15 @@ export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; avi
                 {
                   label: o.como === 'llave' ? 'Llave' : 'Cuenta',
                   options: [
-                    ...(cuenta.uso || o.uso ? [{ value: 'uso', label: o.como === 'llave' ? 'Ver tu saldo ↗' : 'Ver tu uso ↗' }] : []),
+                    ...(cuenta.uso || o.uso
+                      ? [{ value: 'uso', label: o.como === 'llave' ? 'Ver tu saldo ↗' : 'Ver tu uso ↗' }]
+                      : []),
                     { value: 'cambiar', label: o.como === 'llave' ? 'Cambiar de llave' : 'Cambiar de cuenta' },
-                    ...(o.como !== 'ventana' || o.salir ? [{ value: 'quitar', label: o.como === 'llave' ? 'Quitar la llave' : 'Cerrar sesión' }] : []),
-                  ],
-                },
+                    ...(o.como !== 'ventana' || o.salir
+                      ? [{ value: 'quitar', label: o.como === 'llave' ? 'Quitar la llave' : 'Cerrar sesión' }]
+                      : [])
+                  ]
+                }
               ]}
               onChange={elegir}
             />
@@ -570,9 +660,15 @@ export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; avi
         {a?.instalando ? <Bajando a={a} /> : a?.instalado && !aviso ? version.estado : null}
         {a?.instalando ? null : espera ? (
           <>
-            <span className="estado moviendo">{o.como === 'ventana' ? 'Esperando a la ventana…' : 'Esperando al navegador…'}</span>
+            <span className="estado moviendo">
+              {o.como === 'ventana' ? 'Esperando a la ventana…' : 'Esperando al navegador…'}
+            </span>
             {o.como === 'navegador' && (
-              <button className="ghost small" disabled={c.ocupado} onClick={() => void c.pedir(`/api/${p}/cancelar`, {})}>
+              <button
+                className="ghost small"
+                disabled={c.ocupado}
+                onClick={() => void c.pedir(`/api/${p}/cancelar`, {})}
+              >
                 Cancelar
               </button>
             )}
@@ -582,16 +678,35 @@ export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; avi
           !cuenta.conectada &&
           !pegando && (
             <button className="primary" disabled={c.ocupado} onClick={conectar}>
-              {c.ocupado ? 'Conectando…' : o.como === 'llave' ? 'Añadir llave' : `Conectar con ${o.titulo.split(' ·')[0]}`}
+              {c.ocupado
+                ? 'Conectando…'
+                : o.como === 'llave'
+                  ? 'Añadir llave'
+                  : `Conectar con ${o.titulo.split(' ·')[0]}`}
             </button>
           )
         )}
       </div>
-      {o.beta && <p className="fila-extra muted small">Está en beta: puedes probarlo, pero puede tener errores. Si te topas con uno, repórtalo en la Comunidad, en Ayuda.</p>}
+      {o.beta && (
+        <p className="fila-extra muted small">
+          Está en beta: puedes probarlo, pero puede tener errores. Si te topas con uno, repórtalo en la Comunidad, en
+          Ayuda.
+        </p>
+      )}
       {pegando && (
-        <form className="fila-extra" onSubmit={(e) => (e.preventDefault(), llave.trim() && void guardarLlave(llave.trim()))}>
+        <form
+          className="fila-extra"
+          onSubmit={(e) => (e.preventDefault(), llave.trim() && void guardarLlave(llave.trim()))}
+        >
           <div className="opcion-fila">
-            <input type="password" autoFocus placeholder="Pega tu llave de API" value={llave} onChange={(e) => setLlave(e.target.value)} autoComplete="off" />
+            <input
+              type="password"
+              autoFocus
+              placeholder="Pega tu llave de API"
+              value={llave}
+              onChange={(e) => setLlave(e.target.value)}
+              autoComplete="off"
+            />
             <button className="primary" disabled={c.ocupado || !llave.trim()}>
               {c.ocupado ? 'Probando…' : 'Guardar'}
             </button>
@@ -602,24 +717,47 @@ export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; avi
           {o.ayuda && <p className="muted small">{o.ayuda}</p>}
         </form>
       )}
-      {espera && o.como === 'ventana' && <p className="fila-extra small"><span>{o.ayuda ?? `Sigue lo que dice la ventana de ${o.titulo.split(' ·')[0]}. Al cerrarla, esto se actualiza solo.`}</span></p>}
-      {espera && !espera.url && o.abreSolo && <div className="fila-extra small">{espera.arranque ? <Arranque texto={o.abreSolo} {...espera.arranque} /> : o.abreSolo}</div>}
+      {espera && o.como === 'ventana' && (
+        <p className="fila-extra small">
+          <span>
+            {o.ayuda ??
+              `Sigue lo que dice la ventana de ${o.titulo.split(' ·')[0]}. Al cerrarla, esto se actualiza solo.`}
+          </span>
+        </p>
+      )}
+      {espera && !espera.url && o.abreSolo && (
+        <div className="fila-extra small">
+          {espera.arranque ? <Arranque texto={o.abreSolo} {...espera.arranque} /> : o.abreSolo}
+        </div>
+      )}
       {espera?.url && (
         <p className="fila-extra small">
-          Autoriza la cuenta en la pestaña que se abrió. <b>No la cierres</b> hasta que aparezca «Cuenta conectada» aquí. Al terminar, esto se actualiza solo.{' '}
+          Autoriza la cuenta en la pestaña que se abrió. <b>No la cierres</b> hasta que aparezca «Cuenta conectada»
+          aquí. Al terminar, esto se actualiza solo.{' '}
           <a href={espera.url} target="_blank" rel="noreferrer">
             Abrir la página de inicio de sesión ↗
           </a>
         </p>
       )}
-      {!cuenta?.conectada && !espera && !pegando && o.como === 'ventana' && o.ayuda && !aviso && <p className="fila-extra muted small"><span>{o.ayuda}</span></p>}
+      {!cuenta?.conectada && !espera && !pegando && o.como === 'ventana' && o.ayuda && !aviso && (
+        <p className="fila-extra muted small">
+          <span>{o.ayuda}</span>
+        </p>
+      )}
       {cuenta?.llavesHermit && !!cuenta.llavesHermit.de.length && !aviso && (
         <div className="fila-extra pago">
           <span className="muted small">
             Tienes en Hermit llaves de {cuenta.llavesHermit.de.join(', ')}.{' '}
-            {cuenta.llavesHermit.usar ? `${o.titulo} las usa, y lo que hagas con esos modelos se cobra por uso en ellas.` : `${o.titulo} no las ve: así no cobra en ellas sin que lo elijas.`}
+            {cuenta.llavesHermit.usar
+              ? `${o.titulo} las usa, y lo que hagas con esos modelos se cobra por uso en ellas.`
+              : `${o.titulo} no las ve: así no cobra en ellas sin que lo elijas.`}
           </span>
-          <Interruptor on={cuenta.llavesHermit.usar} disabled={c.ocupado} onCambiar={(usar) => void c.pedir(`/api/${p}/llaves`, { usar })} etiqueta="Usarlas en Pi" />
+          <Interruptor
+            on={cuenta.llavesHermit.usar}
+            disabled={c.ocupado}
+            onCambiar={(usar) => void c.pedir(`/api/${p}/llaves`, { usar })}
+            etiqueta="Usarlas en Pi"
+          />
         </div>
       )}
       {(c.error || error || a?.error) && <p className="bad small fila-extra">{c.error || error || a?.error}</p>}
@@ -630,7 +768,9 @@ export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; avi
 }
 
 /** La cuenta de ChatGPT, solo si falta, como la de Claude: en la bienvenida. */
-export const CuentaChatGPT = ({ onFalta }: { onFalta?(falta?: boolean): void }) => <CuentaCodex aviso onFalta={onFalta} />
+export const CuentaChatGPT = ({ onFalta }: { onFalta?(falta?: boolean): void }) => (
+  <CuentaCodex aviso onFalta={onFalta} />
+)
 
 function AvisoClaude({ onFalta }: { onFalta?(falta?: boolean): void }) {
   const c = useCuenta()
@@ -646,7 +786,12 @@ function AvisoClaude({ onFalta }: { onFalta?(falta?: boolean): void }) {
           <Logo de="claude" />
           <div className="fila-nombre">
             <strong>Conecta tu cuenta de Claude</strong>
-            {!c.cuenta.conectando && <span>Hermit trabaja con tu plan de pago de Claude (Pro o Max), o con una llave de API. La cuenta se autoriza una sola vez en el navegador.</span>}
+            {!c.cuenta.conectando && (
+              <span>
+                Hermit trabaja con tu plan de pago de Claude (Pro o Max), o con una llave de API. La cuenta se autoriza
+                una sola vez en el navegador.
+              </span>
+            )}
           </div>
           {agentes?.claude.instalando ? (
             <Bajando a={agentes.claude} />
@@ -699,7 +844,9 @@ export function CuentaCodex({ aviso = false, onFalta }: { aviso?: boolean; onFal
         <div className="fila-nombre">
           <strong>
             Codex · ChatGPT
-            {cuenta?.conectada && !llave.activa && cuenta.plan?.toLowerCase() === 'free' && <span className="gratis">Gratis con cupo</span>}
+            {cuenta?.conectada && !llave.activa && cuenta.plan?.toLowerCase() === 'free' && (
+              <span className="gratis">Gratis con cupo</span>
+            )}
           </strong>
           {cuenta?.conectada ? (
             <Picker
@@ -715,16 +862,24 @@ export function CuentaCodex({ aviso = false, onFalta }: { aviso?: boolean; onFal
                         label: 'Cuenta',
                         options: [
                           { value: 'uso', label: 'Ver tu uso ↗' },
-                          { value: 'cambiar', label: 'Cambiar de cuenta' },
-                        ],
-                      },
+                          { value: 'cambiar', label: 'Cambiar de cuenta' }
+                        ]
+                      }
                     ]),
-                ...llave.menu,
+                ...llave.menu
               ]}
-              onChange={(que) => llave.elegir(que) || (que === 'uso' ? window.open('https://chatgpt.com/codex/settings/usage', '_blank', 'noreferrer') : conectar())}
+              onChange={(que) =>
+                llave.elegir(que) ||
+                (que === 'uso'
+                  ? window.open('https://chatgpt.com/codex/settings/usage', '_blank', 'noreferrer')
+                  : conectar())
+              }
             />
           ) : (
-            <span>Hermit trabaja con tu cuenta de ChatGPT — el plan gratis tiene cupo limitado — o con una llave de API, y con ella hace las imágenes de los videos: portadas y personajes. La cuenta se autoriza en el navegador.</span>
+            <span>
+              Hermit trabaja con tu cuenta de ChatGPT — el plan gratis tiene cupo limitado — o con una llave de API, y
+              con ella hace las imágenes de los videos: portadas y personajes. La cuenta se autoriza en el navegador.
+            </span>
           )}
         </div>
         {agentes?.codex.instalando ? <Bajando a={agentes.codex} /> : version.estado}
@@ -744,7 +899,14 @@ export function CuentaCodex({ aviso = false, onFalta }: { aviso?: boolean; onFal
       </div>
       {!aviso && cuenta && llave.selector}
       {llave.formulario}
-      {url && <p className="fila-extra small"><a href={url} target="_blank" rel="noreferrer">Abrir inicio de sesión de ChatGPT ↗</a>. Vuelve aquí después de autorizar.</p>}
+      {url && (
+        <p className="fila-extra small">
+          <a href={url} target="_blank" rel="noreferrer">
+            Abrir inicio de sesión de ChatGPT ↗
+          </a>
+          . Vuelve aquí después de autorizar.
+        </p>
+      )}
       {!aviso && cuenta?.conectada && <Limites proveedor="codex" />}
       {c.error && <p className="bad small fila-extra">{c.error}</p>}
       {version.aviso}
@@ -808,18 +970,25 @@ export function Agentes() {
                           label: 'Cuenta',
                           options: [
                             { value: 'uso', label: 'Ver tu uso ↗' },
-                            { value: 'cambiar', label: 'Cambiar de cuenta' },
-                          ],
-                        },
+                            { value: 'cambiar', label: 'Cambiar de cuenta' }
+                          ]
+                        }
                       ]),
-                  ...llave.menu,
+                  ...llave.menu
                 ]}
-                onChange={(que) => llave.elegir(que) || (que === 'uso' ? window.open('https://claude.ai/settings/usage', '_blank', 'noreferrer') : c.conectar())}
+                onChange={(que) =>
+                  llave.elegir(que) ||
+                  (que === 'uso'
+                    ? window.open('https://claude.ai/settings/usage', '_blank', 'noreferrer')
+                    : c.conectar())
+                }
               />
             ) : cuenta.conectando ? (
               <span className="falta">Esperando al navegador…</span>
             ) : (
-              <span className="falta">Sin cuenta: Hermit trabaja con tu plan de pago de Claude (Pro o Max) o con una llave de API</span>
+              <span className="falta">
+                Sin cuenta: Hermit trabaja con tu plan de pago de Claude (Pro o Max) o con una llave de API
+              </span>
             )}
           </div>
           {agentes?.claude.instalando ? <Bajando a={agentes.claude} /> : version.estado}
@@ -861,11 +1030,21 @@ function Limites({ proveedor }: { proveedor: Proveedor }) {
             <span>{v.nombre}</span>
             <span>{Math.round(v.uso)} %</span>
           </div>
-          <div className={`limite-barra${v.uso >= 90 ? ' lleno' : v.uso >= 70 ? ' alto' : ''}`} role="meter" aria-label={v.nombre} aria-valuenow={Math.round(v.uso)} aria-valuemin={0} aria-valuemax={100}>
+          <div
+            className={`limite-barra${v.uso >= 90 ? ' lleno' : v.uso >= 70 ? ' alto' : ''}`}
+            role="meter"
+            aria-label={v.nombre}
+            aria-valuenow={Math.round(v.uso)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
             <span style={{ width: `${Math.min(v.uso, 100)}%` }} />
           </div>
           {v.reinicia && (
-            <span className="muted" title={new Date(v.reinicia).toLocaleString(IDIOMA, { dateStyle: 'full', timeStyle: 'short' })}>
+            <span
+              className="muted"
+              title={new Date(v.reinicia).toLocaleString(IDIOMA, { dateStyle: 'full', timeStyle: 'short' })}
+            >
               Se reinicia {cuandoReinicia(new Date(v.reinicia))}
             </span>
           )}
@@ -876,7 +1055,20 @@ function Limites({ proveedor }: { proveedor: Proveedor }) {
 }
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const MESES = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre'
+]
 
 /** Cuándo vuelve a cero un límite, dicho en llano: «hoy a las 21:09», «mañana a la 1:30», «el miércoles 14», «el jueves 4 de diciembre». */
 function cuandoReinicia(d: Date) {
@@ -887,6 +1079,7 @@ function cuandoReinicia(d: Date) {
   if (d.toDateString() === ahora.toDateString()) return `hoy a ${hora}`
   if (d.toDateString() === manana.toDateString()) return `mañana a ${hora}`
   // El mes, solo cuando no es el de ahora: sin él, «el viernes 4» parecía un día de este mes.
-  const mes = d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear() ? '' : ` de ${MESES[d.getMonth()]}`
+  const mes =
+    d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear() ? '' : ` de ${MESES[d.getMonth()]}`
   return `el ${DIAS[d.getDay()]} ${d.getDate()}${mes}`
 }
