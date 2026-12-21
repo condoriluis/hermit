@@ -1,4 +1,14 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import type { GastoFlow, Model } from '../../shared/types'
 import { proveedorDe, type Proveedor } from '../../shared/providers'
 import { imageUrl, Thumbs, type Attached } from './Images'
@@ -8,7 +18,18 @@ import { Logo } from './Logos'
 import { VistaAyuda } from './Ayuda'
 import { Dictado } from './Dictado'
 import { FlowEnUso, LimitesContexto } from './LimitesContexto'
-import { invocacion, LINK, LINK_ICON, linkParts, QUOTE_EVENT, QUOTE_ICON, quoteRef, THREAD, THREAD_ICON, threadIconOf } from './etiquetas'
+import {
+  invocacion,
+  LINK,
+  LINK_ICON,
+  linkParts,
+  QUOTE_EVENT,
+  QUOTE_ICON,
+  quoteRef,
+  THREAD,
+  THREAD_ICON,
+  threadIconOf
+} from './etiquetas'
 
 /**
  * El aviso con el que el inicio le pasa al compositor lo que se soltó fuera de él (`Soltar.tsx`): los archivos y el texto
@@ -32,7 +53,10 @@ export const desdeFuera = () => !deAqui
 export function soltado(dt: DataTransfer): Soltado {
   const files = Array.from(dt.files)
   // `text/uri-list` lleva un enlace por línea, y comentarios con `#`.
-  const enlaces = dt.getData('text/uri-list').split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('#'))
+  const enlaces = dt
+    .getData('text/uri-list')
+    .split(/\r?\n/)
+    .filter((l) => l.trim() && !l.startsWith('#'))
   return { files, texto: files.length ? '' : enlaces.join(' ') || dt.getData('text/plain') }
 }
 
@@ -64,27 +88,30 @@ export function gruposModelos(models: Model[], conectados?: Proveedor[]) {
     { id: 'muse', label: 'Muse Code (Meta)' },
     { id: 'pi', label: 'Pi · beta · gratis' },
     { id: 'pi', label: 'Pi · beta · de pago (por millón de tokens)', pago: true },
-    { id: 'devin', label: 'Devin · beta' },
+    { id: 'devin', label: 'Devin · beta' }
   ]
 
   // Si se pasan proveedores conectados, priorizamos los que tienen cuenta activa primero
-  const ordenados = conectados && conectados.length > 0
-    ? [...grupos].sort((a, b) => {
-        const aCon = conectados.includes(a.id as Proveedor) ? 1 : 0
-        const bCon = conectados.includes(b.id as Proveedor) ? 1 : 0
-        return bCon - aCon
-      })
-    : grupos
+  const ordenados =
+    conectados && conectados.length > 0
+      ? [...grupos].sort((a, b) => {
+          const aCon = conectados.includes(a.id as Proveedor) ? 1 : 0
+          const bCon = conectados.includes(b.id as Proveedor) ? 1 : 0
+          return bCon - aCon
+        })
+      : grupos
 
-  return ordenados.map((p) => {
-    const estaConectado = conectados ? conectados.includes(p.id as Proveedor) : true
-    return {
-      label: p.label + (conectados && estaConectado ? ' ✓' : ''),
-      options: models
-        .filter((m) => proveedorDe(m.id) === p.id && !!m.precio === !!p.pago)
-        .map((m) => ({ value: m.id, label: m.precio ? `${m.label} · ${m.precio}` : m.label })),
-    }
-  }).filter((g) => g.options.length > 0)
+  return ordenados
+    .map((p) => {
+      const estaConectado = conectados ? conectados.includes(p.id as Proveedor) : true
+      return {
+        label: p.label + (conectados && estaConectado ? ' ✓' : ''),
+        options: models
+          .filter((m) => proveedorDe(m.id) === p.id && !!m.precio === !!p.pago)
+          .map((m) => ({ value: m.id, label: m.precio ? `${m.label} · ${m.precio}` : m.label }))
+      }
+    })
+    .filter((g) => g.options.length > 0)
 }
 
 /** Las que Claude sabe leer. */
@@ -94,10 +121,15 @@ function size(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-
 /** El icono de una card: una imagen (`/icon.svg`), el nombre de un icono de trazo (`Iconos.tsx`) o un emoji de las de antes. */
 export const Icon = ({ icon }: { icon: string }) =>
-  icon.startsWith('/') ? <img className="icon-img" src={icon} alt="" /> : esIcono(icon) ? <Icono de={icon} className="icon-trazo" /> : <>{icon}</>
+  icon.startsWith('/') ? (
+    <img className="icon-img" src={icon} alt="" />
+  ) : esIcono(icon) ? (
+    <Icono de={icon} className="icon-trazo" />
+  ) : (
+    <>{icon}</>
+  )
 
 /**
  * El texto del campo, sin las etiquetas de imagen: las imágenes viajan aparte. La etiqueta de un archivo se vuelve su
@@ -128,7 +160,9 @@ function etiquetarInvocacion(el: HTMLElement) {
     r.setEnd(node, offset)
     return r.toString().length
   }
-  const cursor = dentro ? [posicion(rango.startContainer, rango.startOffset), posicion(rango.endContainer, rango.endOffset)] : undefined
+  const cursor = dentro
+    ? [posicion(rango.startContainer, rango.startOffset), posicion(rango.endContainer, rango.endOffset)]
+    : undefined
 
   // Chromium puede conservar el estilo de una etiqueta borrada como <font>/<span style>. El campo sigue siendo plano.
   el.querySelectorAll<HTMLElement>('font, span[style], b').forEach((n) => {
@@ -222,7 +256,8 @@ function threadChip(ref: string, title: string): HTMLElement {
   el.title = ref
   const icon = threadIconOf(ref)
   el.innerHTML = `${icon ? '<span class="chip-emoji"></span>' : `<svg class="chip-icon" viewBox="0 0 24 24"><path d="${THREAD_ICON}"/></svg>`}<span class="chip-name"></span>`
-  if (icon?.startsWith('/')) el.querySelector('.chip-emoji')!.innerHTML = `<img class="icon-img" src="${icon}" alt="" />`
+  if (icon?.startsWith('/'))
+    el.querySelector('.chip-emoji')!.innerHTML = `<img class="icon-img" src="${icon}" alt="" />`
   else if (icon) el.querySelector('.chip-emoji')!.textContent = icon
   el.querySelector('.chip-name')!.textContent = title
   return el
@@ -259,9 +294,11 @@ function withChips(text: string): Node[] {
   if (!new RegExp(THREAD).test(text) && !LINK.test(text)) return []
   // `split` con un grupo deja: texto, título, texto, título…; la referencia entera se recupera con `match`.
   const refs = text.match(new RegExp(THREAD, 'g')) ?? []
-  return text.split(new RegExp(THREAD, 'g')).flatMap((part, i) =>
-    i % 2 === 0 ? withLinks(part) : [threadChip(refs[(i - 1) / 2], part), document.createTextNode(' ')],
-  )
+  return text
+    .split(new RegExp(THREAD, 'g'))
+    .flatMap((part, i) =>
+      i % 2 === 0 ? withLinks(part) : [threadChip(refs[(i - 1) / 2], part), document.createTextNode(' ')]
+    )
 }
 
 function withLinks(text: string): Node[] {
@@ -270,7 +307,7 @@ function withLinks(text: string): Node[] {
   return parts.flatMap((part, i) => [
     ...(part ? [document.createTextNode(part)] : []),
     // Un espacio tras la etiqueta solo si cierra lo pegado: ahí hace falta para que el cursor quede después.
-    ...(i < links.length ? [linkChip(links[i]), ...(parts[i + 1] ? [] : [document.createTextNode(' ')])] : []),
+    ...(i < links.length ? [linkChip(links[i]), ...(parts[i + 1] ? [] : [document.createTextNode(' ')])] : [])
   ])
 }
 
@@ -280,7 +317,19 @@ function withLinks(text: string): Node[] {
  * punto menta y se puede resumir ya (lo mismo que escribir /compact); si no, el agente lo resume solo al llenarse. El plan
  * se consulta solo con la tarjeta abierta: pedirlo abre Claude Code o Codex.
  */
-function Uso({ used, max, proveedor, flow, onCompactar }: { used: number; max: number; proveedor: Proveedor; flow?: GastoFlow; onCompactar?(): Promise<unknown> }) {
+function Uso({
+  used,
+  max,
+  proveedor,
+  flow,
+  onCompactar
+}: {
+  used: number
+  max: number
+  proveedor: Proveedor
+  flow?: GastoFlow
+  onCompactar?(): Promise<unknown>
+}) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const root = useRef<HTMLSpanElement>(null)
@@ -306,7 +355,12 @@ function Uso({ used, max, proveedor, flow, onCompactar }: { used: number; max: n
 
   return (
     <span ref={root} className={`uso ${full ? 'full' : ''} ${open ? 'open' : ''}`}>
-      <button className="picker-trigger" aria-expanded={open} title="Memoria de este chat y tu plan" onClick={() => (setError(''), setOpen(!open))}>
+      <button
+        className="picker-trigger"
+        aria-expanded={open}
+        title="Memoria de este chat y tu plan"
+        onClick={() => (setError(''), setOpen(!open))}
+      >
         {full && <span className="punto" aria-label="Chat casi lleno" />}
         Uso
       </button>
@@ -317,9 +371,19 @@ function Uso({ used, max, proveedor, flow, onCompactar }: { used: number; max: n
           <span className="context-bar">
             <span style={{ width: `${queda * 100}%` }} />
           </span>
-          <span className="context-nota">Es lo que el agente recuerda de esta conversación. Si se llena, resume lo antiguo solo y sigue trabajando.</span>
+          <span className="context-nota">
+            Es lo que el agente recuerda de esta conversación. Si se llena, resume lo antiguo solo y sigue trabajando.
+          </span>
           {full && onCompactar && (
-            <button className="context-resumir" onClick={() => onCompactar().then(() => setOpen(false), (e) => setError(e instanceof Error ? e.message : String(e)))}>
+            <button
+              className="context-resumir"
+              onClick={() =>
+                onCompactar().then(
+                  () => setOpen(false),
+                  (e) => setError(e instanceof Error ? e.message : String(e))
+                )
+              }
+            >
               Resumir ahora
             </button>
           )}
@@ -360,7 +424,11 @@ export function Picker(props: {
   /** Con más de `BUSCAR_DESDE` opciones, un buscador arriba de la lista. */
   buscar?: boolean
   /** `detalle` va a la derecha de la opción, apagado (lo que cuesta y tarda cada modelo). Con `proveedor`, su logo; con `logo`, el de esa opción. */
-  groups: { label: string; proveedor?: string; options: { value: string; label: ReactNode; detalle?: string; logo?: string }[] }[]
+  groups: {
+    label: string
+    proveedor?: string
+    options: { value: string; label: ReactNode; detalle?: string; logo?: string }[]
+  }[]
   /** Lo mismo que `nombre`, para quien no ve. */
   etiqueta?: string
   /**
@@ -402,7 +470,14 @@ export function Picker(props: {
   const largo = !!props.buscar && props.groups.reduce((n, g) => n + g.options.length, 0) > BUSCAR_DESDE
   const palabras = largo ? busca.toLowerCase().split(/\s+/).filter(Boolean) : []
   const groups = palabras.length
-    ? props.groups.map((g) => ({ ...g, options: g.options.filter((o) => palabras.every((p) => `${g.label} ${typeof o.label === 'string' ? o.label : ''}`.toLowerCase().includes(p))) })).filter((g) => g.options.length)
+    ? props.groups
+        .map((g) => ({
+          ...g,
+          options: g.options.filter((o) =>
+            palabras.every((p) => `${g.label} ${typeof o.label === 'string' ? o.label : ''}`.toLowerCase().includes(p))
+          )
+        }))
+        .filter((g) => g.options.length)
     : props.groups
 
   const toggle = () => {
@@ -413,7 +488,13 @@ export function Picker(props: {
       const below = innerHeight - r.bottom - 16
       const down = props.abajo ? below >= 220 || below > above : above < 360 && below > above
       const width = Math.min(props.menuWidth ?? (props.abajo ? Math.max(220, r.width) : 280), innerWidth - 24)
-      setPlace({ down, max: Math.max(0, Math.min(360, down ? below : above)), left: Math.max(12, Math.min(r.left, innerWidth - width - 12)), edge: down ? r.bottom + 8 : innerHeight - r.top + 8, width })
+      setPlace({
+        down,
+        max: Math.max(0, Math.min(360, down ? below : above)),
+        left: Math.max(12, Math.min(r.left, innerWidth - width - 12)),
+        edge: down ? r.bottom + 8 : innerHeight - r.top + 8,
+        width
+      })
     }
     setOpen(!open)
   }
@@ -437,7 +518,8 @@ export function Picker(props: {
     elegido?.scrollIntoView({ block: 'nearest' })
     // Con buscador, el foco va a él para escribir: aquí y no con `autoFocus`, que en la capa superior llega antes de que se vea.
     if (largo) menu.current?.querySelector<HTMLInputElement>('.picker-buscar')?.focus({ preventScroll: true })
-    else if (props.flotante) (elegido ?? menu.current?.querySelector<HTMLButtonElement>('.picker-option'))?.focus({ preventScroll: true })
+    else if (props.flotante)
+      (elegido ?? menu.current?.querySelector<HTMLButtonElement>('.picker-option'))?.focus({ preventScroll: true })
     const mover = (e: Event) => {
       if (menu.current?.contains(e.target as Node)) return setVista(undefined)
       if (props.flotante) setOpen(false)
@@ -454,32 +536,78 @@ export function Picker(props: {
 
   return (
     <div ref={root} className={`picker ${props.className ?? ''} ${open ? 'open' : ''}`}>
-      <button type="button" className="picker-trigger" disabled={props.disabled} aria-label={props.nombre ?? props.etiqueta} title={props.titulo} aria-haspopup="listbox" aria-expanded={open} onClick={toggle} onKeyDown={(e) => {
-        if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); toggle() }
-      }}>
+      <button
+        type="button"
+        className="picker-trigger"
+        disabled={props.disabled}
+        aria-label={props.nombre ?? props.etiqueta}
+        title={props.titulo}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={toggle}
+        onKeyDown={(e) => {
+          if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault()
+            toggle()
+          }
+        }}
+      >
         {props.label}
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
       {open && (
-        <div ref={menu} popover={props.flotante ? 'manual' : undefined} className={`picker-menu ${props.menuClassName ?? ''} ${props.flotante ? 'picker-flotante' : ''} ${place.down ? 'down' : ''}`} style={{ maxHeight: place.max, ...(props.flotante ? { left: place.left, width: place.width, top: place.down ? place.edge : 'auto', bottom: place.down ? 'auto' : place.edge } : {}) }} role="listbox" onKeyDown={(e) => {
-          if (e.key === 'Escape') {
+        <div
+          ref={menu}
+          popover={props.flotante ? 'manual' : undefined}
+          className={`picker-menu ${props.menuClassName ?? ''} ${props.flotante ? 'picker-flotante' : ''} ${place.down ? 'down' : ''}`}
+          style={{
+            maxHeight: place.max,
+            ...(props.flotante
+              ? {
+                  left: place.left,
+                  width: place.width,
+                  top: place.down ? place.edge : 'auto',
+                  bottom: place.down ? 'auto' : place.edge
+                }
+              : {})
+          }}
+          role="listbox"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              setOpen(false)
+              root.current?.querySelector<HTMLButtonElement>('.picker-trigger')?.focus()
+              return
+            }
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+            // En el buscador, Inicio y Fin mueven el cursor por lo escrito.
+            if (e.target instanceof HTMLInputElement && (e.key === 'Home' || e.key === 'End')) return
             e.preventDefault()
-            e.stopPropagation()
-            setOpen(false)
-            root.current?.querySelector<HTMLButtonElement>('.picker-trigger')?.focus()
-            return
-          }
-          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
-          // En el buscador, Inicio y Fin mueven el cursor por lo escrito.
-          if (e.target instanceof HTMLInputElement && (e.key === 'Home' || e.key === 'End')) return
-          e.preventDefault()
-          const opciones = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('.picker-option, .picker-info') ?? [])
-          const actual = opciones.indexOf(document.activeElement as HTMLButtonElement)
-          const siguiente = e.key === 'Home' ? 0 : e.key === 'End' ? opciones.length - 1 : (actual + (e.key === 'ArrowDown' ? 1 : -1) + opciones.length) % opciones.length
-          opciones[siguiente]?.focus()
-        }}>
+            const opciones = Array.from(
+              menu.current?.querySelectorAll<HTMLButtonElement>('.picker-option, .picker-info') ?? []
+            )
+            const actual = opciones.indexOf(document.activeElement as HTMLButtonElement)
+            const siguiente =
+              e.key === 'Home'
+                ? 0
+                : e.key === 'End'
+                  ? opciones.length - 1
+                  : (actual + (e.key === 'ArrowDown' ? 1 : -1) + opciones.length) % opciones.length
+            opciones[siguiente]?.focus()
+          }}
+        >
           {largo && (
             <input
               className="picker-buscar"
@@ -487,13 +615,18 @@ export function Picker(props: {
               aria-label="Buscar en la lista"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && menu.current?.querySelector<HTMLButtonElement>('.picker-option')?.click()}
+              onKeyDown={(e) =>
+                e.key === 'Enter' && menu.current?.querySelector<HTMLButtonElement>('.picker-option')?.click()
+              }
             />
           )}
           {largo && !groups.length && <span className="picker-label">Nada con ese nombre</span>}
           {groups.map((g) => (
             <div key={g.label} className="picker-group" data-proveedor={g.proveedor}>
-              <span className="picker-label">{g.proveedor && <Logo de={g.proveedor} chico />}{g.label}</span>
+              <span className="picker-label">
+                {g.proveedor && <Logo de={g.proveedor} chico />}
+                {g.label}
+              </span>
               {g.options.map((o) => {
                 const opcion = (
                   <button
@@ -510,10 +643,26 @@ export function Picker(props: {
                       if (o.value !== props.value) props.onChange(o.value)
                     }}
                   >
-                    {o.logo ? <span className="picker-modelo-logo"><Logo de={o.logo} chico />{o.label}</span> : o.label}
+                    {o.logo ? (
+                      <span className="picker-modelo-logo">
+                        <Logo de={o.logo} chico />
+                        {o.label}
+                      </span>
+                    ) : (
+                      o.label
+                    )}
                     {o.detalle && <span className="picker-detalle">{o.detalle}</span>}
                     {o.value === props.value && (
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <path d="M20 6 9 17l-5-5" />
                       </svg>
                     )}
@@ -531,7 +680,9 @@ export function Picker(props: {
                       aria-describedby={vista?.valor === o.value ? idVista : undefined}
                       onPointerEnter={(e) => e.pointerType !== 'touch' && mostrarVista(o.value, e.currentTarget)}
                       onPointerLeave={ocultarVista}
-                      onFocus={(e) => e.currentTarget.matches(':focus-visible') && mostrarVista(o.value, e.currentTarget)}
+                      onFocus={(e) =>
+                        e.currentTarget.matches(':focus-visible') && mostrarVista(o.value, e.currentTarget)
+                      }
                       onBlur={ocultarVista}
                       onClick={(e) => mostrarVista(o.value, e.currentTarget)}
                     >
@@ -545,7 +696,13 @@ export function Picker(props: {
         </div>
       )}
       {open && vista && menu.current && props.ayuda && (
-        <VistaAyuda id={idVista} ancla={vista.ancla} menu={menu.current} mantener={mantenerVista} ocultar={ocultarVista}>
+        <VistaAyuda
+          id={idVista}
+          ancla={vista.ancla}
+          menu={menu.current}
+          mantener={mantenerVista}
+          ocultar={ocultarVista}
+        >
           {props.ayuda.vista(vista.valor)}
         </VistaAyuda>
       )}
@@ -707,7 +864,7 @@ export function Composer(props: {
     const dentro = !!sel?.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)
     el.focus()
     // Si el cursor no estaba en el campo, va al final: ahí entra lo soltado.
-    if (!dentro) (sel?.selectAllChildren(el), sel?.collapseToEnd())
+    if (!dentro) sel?.selectAllChildren(el), sel?.collapseToEnd()
     if (files.length) return void attach(files)
     if (!texto.trim()) return
     const nodes = withChips(texto)
@@ -735,7 +892,11 @@ export function Composer(props: {
     setBusy(true)
     setError('')
     try {
-      await props.onSend(text.trim(), choice, images.map((i) => i.path))
+      await props.onSend(
+        text.trim(),
+        choice,
+        images.map((i) => i.path)
+      )
       box.current!.replaceChildren()
       setText('')
       setImages([])
@@ -780,10 +941,16 @@ export function Composer(props: {
     for (const [i, file] of files.entries()) {
       const src = srcs[i]
       try {
-        const res = await fetch(`/api/upload?name=${encodeURIComponent(file.name || 'imagen.png')}`, { method: 'POST', body: file })
+        const res = await fetch(`/api/upload?name=${encodeURIComponent(file.name || 'imagen.png')}`, {
+          method: 'POST',
+          body: file
+        })
         // Si el servidor no la guardó, no hay ruta: adjuntarla le mandaría al agente "undefined".
         const { path, error } = await res.json().catch(() => ({}))
-        if (!res.ok || typeof path !== 'string') throw new Error(`No se pudo subir «${file.name || 'imagen.png'}»: ${error ?? `el servidor respondió ${res.status}`}`)
+        if (!res.ok || typeof path !== 'string')
+          throw new Error(
+            `No se pudo subir «${file.name || 'imagen.png'}»: ${error ?? `el servidor respondió ${res.status}`}`
+          )
         const chip = chipped && !!src
         // Si borraron la etiqueta mientras subía, la imagen ya no va.
         if (chip && !box.current?.querySelector(`[data-src="${src}"]`)) continue
@@ -813,127 +980,156 @@ export function Composer(props: {
 
   return (
     <MenusContexto.Provider value={avisarMenu}>
-    <div
-      className={`composer ${dragging ? 'dragging' : ''}`}
-      onFocus={() => setEnfocado(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEnfocado(false)
-      }}
-      onDragOver={(e) => (e.preventDefault(), setDragging(true))}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault()
-        setDragging(false)
-        if (desdeFuera()) soltar(soltado(e.dataTransfer))
-      }}
-    >
-      <Thumbs
-        images={images}
-        onRemove={(image) => {
-          box.current?.querySelector(`[data-src="${image.src}"]`)?.remove()
-          setImages((list) => list.filter((i) => i !== image))
-          sync()
+      <div
+        className={`composer ${dragging ? 'dragging' : ''}`}
+        onFocus={() => setEnfocado(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEnfocado(false)
         }}
-      />
-      <div className="editor">
-        {!text.trim() && !images.some((i) => i.chip) && (
-          <span className="placeholder">{props.running ? 'Enter le llega ya, en mitad del turno' : props.placeholder}</span>
-        )}
-        <div
-          ref={box}
-          className="field"
-          contentEditable="plaintext-only"
-          role="textbox"
-          aria-multiline
-          onInput={sync}
-          onPaste={(e) => {
-            const files = Array.from(e.clipboardData.files)
-            if (files.length) {
+        onDragOver={(e) => (e.preventDefault(), setDragging(true))}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          if (desdeFuera()) soltar(soltado(e.dataTransfer))
+        }}
+      >
+        <Thumbs
+          images={images}
+          onRemove={(image) => {
+            box.current?.querySelector(`[data-src="${image.src}"]`)?.remove()
+            setImages((list) => list.filter((i) => i !== image))
+            sync()
+          }}
+        />
+        <div className="editor">
+          {!text.trim() && !images.some((i) => i.chip) && (
+            <span className="placeholder">
+              {props.running ? 'Enter le llega ya, en mitad del turno' : props.placeholder}
+            </span>
+          )}
+          <div
+            ref={box}
+            className="field"
+            contentEditable="plaintext-only"
+            role="textbox"
+            aria-multiline
+            onInput={sync}
+            onPaste={(e) => {
+              const files = Array.from(e.clipboardData.files)
+              if (files.length) {
+                e.preventDefault()
+                attach(files)
+                return
+              }
+              const nodes = withChips(e.clipboardData.getData('text/plain'))
+              if (!nodes.length) return
               e.preventDefault()
-              attach(files)
-              return
-            }
-            const nodes = withChips(e.clipboardData.getData('text/plain'))
-            if (!nodes.length) return
-            e.preventDefault()
-            insert(...nodes)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              submit()
-            }
-          }}
-        />
-      </div>
-      <div className="composer-bar">
-        <span className="adjuntos">
-          <button className="attach" title="Adjuntar archivos" onClick={() => picker.current?.click()}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m21.4 11.6-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
-            </svg>
-          </button>
-          <button className="attach" title="De Mis imágenes" onClick={() => setElegir(true)}>
-            <Icono de="imagen" />
-          </button>
-        </span>
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            attach(Array.from(e.target.files ?? []))
-            e.target.value = ''
-          }}
-        />
-        {props.modelos ?? (
-          <>
-        <Picker
-          label={model?.label ?? choice?.model ?? 'Modelo'}
-          disabled={props.running || props.lockModel}
-          groups={gruposModelos(props.models)}
-          value={model?.id ?? choice?.model ?? ''}
-          onChange={(id) => {
-            const m = props.models.find((x) => x.id === id)!
-            pick({ model: id, effort: m.efforts.includes(choice?.effort ?? '') ? choice?.effort : m.defaultEffort })
-          }}
-        />
-        {model && model.efforts.length > 0 && (
-          <Picker
-            label={choice?.effort ?? ''}
-            disabled={props.running || props.lockModel}
-            groups={[{ label: 'Esfuerzo', options: model.efforts.map((e) => ({ value: e, label: e })) }]}
-            value={choice?.effort ?? ''}
-            onChange={(effort) => pick({ ...choice!, effort })}
+              insert(...nodes)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                submit()
+              }
+            }}
           />
-        )}
-          </>
-        )}
-        {props.extra != null && <div className={`composer-extra ${extraVisible ? 'visible' : ''}`}>{props.extra}</div>}
-        <span className="spacer" />
-        {props.context && <Uso {...props.context} proveedor={proveedorDe(choice?.model ?? '')} flow={props.flow} onCompactar={props.onCompactar} />}
-        {uploading > 0 && <span className="muted small">Subiendo…</span>}
-        {error && <span className="bad small">{error}</span>}
-        <Dictado onTexto={textoDictado} onFin={() => (dictando.current = null)} />
-        {(!trabajando || !empty) && (
-          <button
-            className="send"
-            title={props.bloqueo ?? (props.running ? 'Enviar ya, en mitad del turno (Enter)' : 'Enviar (Enter)')}
-            disabled={empty || busy || uploading > 0 || !!props.bloqueo}
-            onClick={() => submit()}
-          >
-            ↑
-          </button>
-        )}
-        {trabajando && (
-          <button className="send stop" title={props.running ? 'Detener' : 'Detener lo que corre en segundo plano'} onClick={stop}>
-            ■
-          </button>
+        </div>
+        <div className="composer-bar">
+          <span className="adjuntos">
+            <button className="attach" title="Adjuntar archivos" onClick={() => picker.current?.click()}>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="m21.4 11.6-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
+              </svg>
+            </button>
+            <button className="attach" title="De Mis imágenes" onClick={() => setElegir(true)}>
+              <Icono de="imagen" />
+            </button>
+          </span>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              attach(Array.from(e.target.files ?? []))
+              e.target.value = ''
+            }}
+          />
+          {props.modelos ?? (
+            <>
+              <Picker
+                label={model?.label ?? choice?.model ?? 'Modelo'}
+                disabled={props.running || props.lockModel}
+                groups={gruposModelos(props.models)}
+                value={model?.id ?? choice?.model ?? ''}
+                onChange={(id) => {
+                  const m = props.models.find((x) => x.id === id)!
+                  pick({
+                    model: id,
+                    effort: m.efforts.includes(choice?.effort ?? '') ? choice?.effort : m.defaultEffort
+                  })
+                }}
+              />
+              {model && model.efforts.length > 0 && (
+                <Picker
+                  label={choice?.effort ?? ''}
+                  disabled={props.running || props.lockModel}
+                  groups={[{ label: 'Esfuerzo', options: model.efforts.map((e) => ({ value: e, label: e })) }]}
+                  value={choice?.effort ?? ''}
+                  onChange={(effort) => pick({ ...choice!, effort })}
+                />
+              )}
+            </>
+          )}
+          {props.extra != null && (
+            <div className={`composer-extra ${extraVisible ? 'visible' : ''}`}>{props.extra}</div>
+          )}
+          <span className="spacer" />
+          {props.context && (
+            <Uso
+              {...props.context}
+              proveedor={proveedorDe(choice?.model ?? '')}
+              flow={props.flow}
+              onCompactar={props.onCompactar}
+            />
+          )}
+          {uploading > 0 && <span className="muted small">Subiendo…</span>}
+          {error && <span className="bad small">{error}</span>}
+          <Dictado onTexto={textoDictado} onFin={() => (dictando.current = null)} />
+          {(!trabajando || !empty) && (
+            <button
+              className="send"
+              title={props.bloqueo ?? (props.running ? 'Enviar ya, en mitad del turno (Enter)' : 'Enviar (Enter)')}
+              disabled={empty || busy || uploading > 0 || !!props.bloqueo}
+              onClick={() => submit()}
+            >
+              ↑
+            </button>
+          )}
+          {trabajando && (
+            <button
+              className="send stop"
+              title={props.running ? 'Detener' : 'Detener lo que corre en segundo plano'}
+              onClick={stop}
+            >
+              ■
+            </button>
+          )}
+        </div>
+        {elegir && (
+          <ElegirImagen onCerrar={() => setElegir(false)} onAdjuntar={(p) => (setElegir(false), adjuntarServidor(p))} />
         )}
       </div>
-      {elegir && <ElegirImagen onCerrar={() => setElegir(false)} onAdjuntar={(p) => (setElegir(false), adjuntarServidor(p))} />}
-    </div>
     </MenusContexto.Provider>
   )
 }
