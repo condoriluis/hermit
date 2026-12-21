@@ -1152,7 +1152,7 @@ const Escenas = memo(function Escenas({
 
   return (
     <div
-      className={`pista pista-escenas${editar?.videoBloqueado ? ' bloqueada' : ''}${editar?.videoOculto ? ' oculta' : ''}`}
+      className={`pista pista-escenas${editar ? ' recorte' : ''}${editar?.videoBloqueado ? ' bloqueada' : ''}${editar?.videoOculto ? ' oculta' : ''}`}
     >
       {!escenas.length && <span className="pista-vacia muted small">{sin}</span>}
       {visibles.map((c) => {
@@ -1202,7 +1202,8 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
         )
       })}
       {drag && <div className="clip-drop" style={{ left: drag.xDrop * porSeg }} />}
-      {/* La marca de cada unión (tras la escena i, menos la última): el clic elige su transición. */}
+      {/* La marca de cada unión (tras la escena i, menos la última): el clic elige su transición. Va en su franja, bajo
+          los bloques, para no tapar las manijas de recorte de los dos lados (#51). */}
       {editar &&
         escenas.slice(0, -1).map((c, i) => {
           const x = escenas[i + 1].desde
@@ -1212,7 +1213,8 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
             <button
               key={`union-${c.id}`}
               className={`clip-union${t ? ' con' : ''}`}
-              style={{ left: x * porSeg - 6 }}
+              // En el centro del hueco de 2 px entre los dos bloques.
+              style={{ left: x * porSeg - 1 }}
               aria-label={t ? `Transición ${t}` : 'Elegir transición'}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
