@@ -1,5 +1,17 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { chmodSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { copyFile, cp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -27,21 +39,48 @@ import { correr } from './version.ts'
  * Los paquetes de Python que importan los scripts de las skills: módulo → paquete de pip, su nombre, para qué es y las
  * skills que lo importan. La card de cada estilo pide solo los de su skill; Opciones, todos.
  */
-const PAQUETES: Record<string, { pip: string; nombre: string; uso: string; skills: string[]; fueraDeWindows?: true }> = {
-  PIL: { pip: 'pillow', nombre: 'Pillow', uso: 'imágenes', skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental', 'presentaciones'] },
-  pptx: { pip: 'python-pptx', nombre: 'python-pptx', uso: 'PowerPoint', skills: ['presentaciones'] },
-  fpdf: { pip: 'fpdf2', nombre: 'fpdf2', uso: 'PDF', skills: ['presentaciones'] },
-  numpy: { pip: 'numpy', nombre: 'NumPy', uso: 'sonido', skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental'] },
-  cv2: { pip: 'opencv-python-headless', nombre: 'OpenCV', uso: 'el color de las imágenes', skills: ['video-documental'] },
-  soundfile: { pip: 'soundfile', nombre: 'soundfile', uso: 'sonido', skills: ['video-documental'] },
-  scipy: { pip: 'scipy', nombre: 'SciPy', uso: 'sonido', skills: ['video-el-diff', 'video-explicativo'] },
-  playwright: { pip: 'playwright', nombre: 'Playwright', uso: 'capturas', skills: ['reel-collage'] },
-  // El Diff recorta con `recorte.py` de video-base.
-  rembg: { pip: 'rembg[cpu]', nombre: 'rembg', uso: 'recortes', skills: ['video-el-diff', 'video-explicativo', 'reel-collage'] },
-  edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', uso: 'voz', skills: ['reel-collage'] },
-  // El OCR de `ubicar.py` en Mac y Linux (en Windows usa el del sistema). Corre con el onnxruntime que trae rembg[cpu].
-  rapidocr: { pip: 'rapidocr', nombre: 'RapidOCR', uso: 'leer texto en imágenes', skills: ['video-el-diff'], fueraDeWindows: true }
-}
+const PAQUETES: Record<string, { pip: string; nombre: string; uso: string; skills: string[]; fueraDeWindows?: true }> =
+  {
+    PIL: {
+      pip: 'pillow',
+      nombre: 'Pillow',
+      uso: 'imágenes',
+      skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental', 'presentaciones']
+    },
+    pptx: { pip: 'python-pptx', nombre: 'python-pptx', uso: 'PowerPoint', skills: ['presentaciones'] },
+    fpdf: { pip: 'fpdf2', nombre: 'fpdf2', uso: 'PDF', skills: ['presentaciones'] },
+    numpy: {
+      pip: 'numpy',
+      nombre: 'NumPy',
+      uso: 'sonido',
+      skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental']
+    },
+    cv2: {
+      pip: 'opencv-python-headless',
+      nombre: 'OpenCV',
+      uso: 'el color de las imágenes',
+      skills: ['video-documental']
+    },
+    soundfile: { pip: 'soundfile', nombre: 'soundfile', uso: 'sonido', skills: ['video-documental'] },
+    scipy: { pip: 'scipy', nombre: 'SciPy', uso: 'sonido', skills: ['video-el-diff', 'video-explicativo'] },
+    playwright: { pip: 'playwright', nombre: 'Playwright', uso: 'capturas', skills: ['reel-collage'] },
+    // El Diff recorta con `recorte.py` de video-base.
+    rembg: {
+      pip: 'rembg[cpu]',
+      nombre: 'rembg',
+      uso: 'recortes',
+      skills: ['video-el-diff', 'video-explicativo', 'reel-collage']
+    },
+    edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', uso: 'voz', skills: ['reel-collage'] },
+    // El OCR de `ubicar.py` en Mac y Linux (en Windows usa el del sistema). Corre con el onnxruntime que trae rembg[cpu].
+    rapidocr: {
+      pip: 'rapidocr',
+      nombre: 'RapidOCR',
+      uso: 'leer texto en imágenes',
+      skills: ['video-el-diff'],
+      fueraDeWindows: true
+    }
+  }
 
 interface Pieza {
   id: string
@@ -60,13 +99,20 @@ interface Pieza {
   instalar?(app: string): Promise<string>
 }
 
-const version = (comando: string, patron: RegExp) => (app: string) => correr(comando, app).then((s) => patron.exec(s)?.[1] ?? '', () => null)
+const version = (comando: string, patron: RegExp) => (app: string) =>
+  correr(comando, app).then(
+    (s) => patron.exec(s)?.[1] ?? '',
+    () => null
+  )
 
 /** Los de `modulos` que faltan, sin importarlos (rembg tarda segundos en cargar). `null` si no hay Python. */
 async function modulosQueFaltan(app: string, modulos: string[]): Promise<string[] | null> {
   // Con comillas simples: las dobles las lee cmd.
   const codigo = `import importlib.util as u;print(','.join(m for m in [${modulos.map((m) => `'${m}'`)}] if not u.find_spec(m)))`
-  return correr(`python -c "${codigo}"`, app).then((s) => s.split(',').filter(Boolean), () => null)
+  return correr(`python -c "${codigo}"`, app).then(
+    (s) => s.split(',').filter(Boolean),
+    () => null
+  )
 }
 
 const WINDOWS = process.platform === 'win32'
@@ -93,7 +139,12 @@ const PYTHON_BAJADO = () => join(BAJADAS(), 'python', 'python', EXE_PY)
  * -B, el que instaló la app de YouTube (archivada) reescribe sus .pyc, aquella app cree que se dañó y vuelve a bajar 4 GB.
  */
 export function rutaPythonHermit(): string | null {
-  const id = elegirPython(existsSync(PYTHONES()) ? readdirSync(PYTHONES()).filter((id) => existsSync(join(PYTHONES(), id, 'python', EXE_PY))) : [], (id) => statSync(join(PYTHONES(), id, 'python', EXE_PY)).mtimeMs)
+  const id = elegirPython(
+    existsSync(PYTHONES())
+      ? readdirSync(PYTHONES()).filter((id) => existsSync(join(PYTHONES(), id, 'python', EXE_PY)))
+      : [],
+    (id) => statSync(join(PYTHONES(), id, 'python', EXE_PY)).mtimeMs
+  )
   return id ? join(PYTHONES(), id, 'python', EXE_PY) : null
 }
 
@@ -103,7 +154,9 @@ export function rutaPythonHermit(): string | null {
  * miraba uno y las skills usaban otro.
  */
 export function elegirPython(ids: string[], fecha: (id: string) => number): string | undefined {
-  return [...ids].sort((a, b) => Number(b.endsWith('-hermit')) - Number(a.endsWith('-hermit')) || fecha(b) - fecha(a))[0]
+  return [...ids].sort(
+    (a, b) => Number(b.endsWith('-hermit')) - Number(a.endsWith('-hermit')) || fecha(b) - fecha(a)
+  )[0]
 }
 
 /** La carpeta del Python de Hermit que se usa (`<piezas>/python/<id>`), si está entero (para borrar los otros); si no, null. */
@@ -118,7 +171,8 @@ export async function pythonHermitEntero(app: string): Promise<string | null> {
  * Con qué transcribe la voz el Python de Hermit (`MotorVoz`): sin NVIDIA, Parakeet va unas cinco veces más rápido que
  * Whisper en el procesador. Se elige al instalarlo y lo dice el nombre de su carpeta.
  */
-export const motorDe = (carpeta: string): Motor => (/-cu\d+/.test(carpeta) ? 'whisper' : /-onnx-/.test(carpeta) ? 'parakeet-solo' : 'parakeet')
+export const motorDe = (carpeta: string): Motor =>
+  /-cu\d+/.test(carpeta) ? 'whisper' : /-onnx-/.test(carpeta) ? 'parakeet-solo' : 'parakeet'
 
 /** El motor del Python de Hermit que se usa, o null si no hay. */
 export function motorHermit(): Motor | null {
@@ -136,15 +190,21 @@ function revisarPythonHermit(app: string): Promise<{ falta: string[]; mejora: st
   const python = rutaPythonHermit()
   const motor = motorHermit()
   if (!python || !motor) return Promise.resolve(null)
-  const codigo = 'import sys,json,pathlib,modelos_transcripcion as m;print(json.dumps(m.check(pathlib.Path(sys.argv[1]),sys.argv[2])))'
+  const codigo =
+    'import sys,json,pathlib,modelos_transcripcion as m;print(json.dumps(m.check(pathlib.Path(sys.argv[1]),sys.argv[2])))'
   return new Promise((ok) =>
-    execFile(python, [...BANDERAS, '-c', codigo, rutaModelos(), motor], { cwd: join(app, 'python', 'procesos'), windowsHide: true }, (error, salida) => {
-      try {
-        ok(error ? null : JSON.parse(salida.trim().split(/\r?\n/).pop()!))
-      } catch {
-        ok(null)
+    execFile(
+      python,
+      [...BANDERAS, '-c', codigo, rutaModelos(), motor],
+      { cwd: join(app, 'python', 'procesos'), windowsHide: true },
+      (error, salida) => {
+        try {
+          ok(error ? null : JSON.parse(salida.trim().split(/\r?\n/).pop()!))
+        } catch {
+          ok(null)
+        }
       }
-    })
+    )
   )
 }
 
@@ -175,7 +235,12 @@ const SISTEMA: Record<string, string> = {
 export const ARQUITECTURA = (() => {
   if (process.platform !== 'darwin' || process.arch !== 'x64') return process.arch
   try {
-    return execFileSync('sysctl', ['-n', 'sysctl.proc_translated'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === '1' ? 'arm64' : 'x64'
+    return execFileSync('sysctl', ['-n', 'sysctl.proc_translated'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim() === '1'
+      ? 'arm64'
+      : 'x64'
   } catch {
     return 'x64'
   }
@@ -216,15 +281,37 @@ export function aguantaCuda(salida: string): boolean {
   })
 }
 
-export async function instalarPythonHermit(app: string, { raiz = PYTHONES(), modelos = rutaModelos(), cuda }: { raiz?: string; modelos?: string; cuda?: boolean } = {}) {
-  cuda ??= await correr('nvidia-smi --query-gpu=compute_cap,driver_version,memory.total --format=csv,noheader,nounits', app).then(aguantaCuda, () => false)
+export async function instalarPythonHermit(
+  app: string,
+  { raiz = PYTHONES(), modelos = rutaModelos(), cuda }: { raiz?: string; modelos?: string; cuda?: boolean } = {}
+) {
+  cuda ??= await correr(
+    'nvidia-smi --query-gpu=compute_cap,driver_version,memory.total --format=csv,noheader,nounits',
+    app
+  ).then(aguantaCuda, () => false)
   const motor: Motor = cuda ? 'whisper' : SIN_TORCH ? 'parakeet-solo' : 'parakeet'
   const carpeta = join(raiz, `3.12.15-${cuda ? 'cu128' : SIN_TORCH ? 'onnx' : 'cpu'}-hermit`)
   paso = 'Bajando Python'
   const python = await pythonStandalone(carpeta, app)
   paso = 'Preparando los paquetes'
   const pip = (...args: string[]) =>
-    ejecutar(python, ['-E', '-s', '-X', 'utf8', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-warn-script-location', ...args], app, verPaso)
+    ejecutar(
+      python,
+      [
+        '-E',
+        '-s',
+        '-X',
+        'utf8',
+        '-m',
+        'pip',
+        'install',
+        '--disable-pip-version-check',
+        '--no-warn-script-location',
+        ...args
+      ],
+      app,
+      verPaso
+    )
   if (motor === 'parakeet-solo') await pip(...PIP_SIN_TORCH)
   else {
     // En Windows y Mac, el torch de PyPI es el de CPU (en Mac, con la GPU de Apple); en Linux, el de CUDA, que pesa gigas
@@ -249,7 +336,23 @@ export async function actualizarYtDlp(app: string, libre: () => boolean) {
   if (!python || instalando || ytDlp || !libre() || (existsSync(marca) && readFileSync(marca, 'utf8') === hoy)) return
   ytDlp = true
   try {
-    await ejecutar(python, ['-E', '-s', '-X', 'utf8', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-warn-script-location', '--upgrade', 'yt-dlp[default]'], app)
+    await ejecutar(
+      python,
+      [
+        '-E',
+        '-s',
+        '-X',
+        'utf8',
+        '-m',
+        'pip',
+        'install',
+        '--disable-pip-version-check',
+        '--no-warn-script-location',
+        '--upgrade',
+        'yt-dlp[default]'
+      ],
+      app
+    )
     writeFileSync(marca, hoy)
   } catch (e) {
     console.error(`No se pudo poner al día yt-dlp: ${e instanceof Error ? e.message : e}`)
@@ -292,7 +395,11 @@ async function pythonStandalone(carpeta: string, app: string): Promise<string> {
     await bajar(PYTHON_STANDALONE, tar)
     rmSync(aparte, { recursive: true, force: true, ...REINTENTOS })
     mkdirSync(aparte, { recursive: true })
-    await ejecutar(WINDOWS ? join(process.env.WINDIR ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-xzf', tar, '-C', aparte], app)
+    await ejecutar(
+      WINDOWS ? join(process.env.WINDIR ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar',
+      ['-xzf', tar, '-C', aparte],
+      app
+    )
     await moverPython(join(aparte, 'python'), join(carpeta, 'python'))
   } finally {
     rmSync(tar, { force: true })
@@ -313,7 +420,11 @@ async function instalarPython(app: string) {
   const python = await pythonStandalone(join(BAJADAS(), 'python'), app)
   if (!WINDOWS) {
     mkdirSync(BAJADAS_BIN(), { recursive: true })
-    for (const [nombre, destino] of [['python', python], ['python3', python], ['pip', join(dirname(python), 'pip3')]]) {
+    for (const [nombre, destino] of [
+      ['python', python],
+      ['python3', python],
+      ['pip', join(dirname(python), 'pip3')]
+    ]) {
       rmSync(join(BAJADAS_BIN(), nombre), { force: true })
       symlinkSync(destino, join(BAJADAS_BIN(), nombre))
     }
@@ -333,7 +444,9 @@ async function ffmpegDeBtbN(plataforma: string, ext: 'zip' | 'tar.xz'): Promise<
   })
   if (!r.ok) throw new Error(`No se pudo leer los envases de FFmpeg (${r.status})`)
   const { assets } = (await r.json()) as { assets?: { name: string }[] }
-  const patron = new RegExp(`^ffmpeg-n(\\d+(?:\\.\\d+)*)-latest-${plataforma}-gpl-[\\d.]+\\.${ext === 'zip' ? 'zip' : 'tar\\.xz'}$`)
+  const patron = new RegExp(
+    `^ffmpeg-n(\\d+(?:\\.\\d+)*)-latest-${plataforma}-gpl-[\\d.]+\\.${ext === 'zip' ? 'zip' : 'tar\\.xz'}$`
+  )
   const candidatos = (assets ?? [])
     .map((a) => ({ nombre: a.name, v: patron.exec(a.name)?.[1] }))
     .filter((x): x is { nombre: string; v: string } => !!x.v)
@@ -360,18 +473,29 @@ async function instalarFfmpeg(app: string) {
       await bajar(await ffmpegDeBtbN(plataforma, 'zip'), zip)
       // El `tar` de Windows abre zips; el de Git, si va antes en el PATH, no.
       const tar = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
-      await ejecutar(tar, ['-xf', zip, '-C', aparte, '--strip-components=2', '*/bin/ffmpeg.exe', '*/bin/ffprobe.exe'], app)
+      await ejecutar(
+        tar,
+        ['-xf', zip, '-C', aparte, '--strip-components=2', '*/bin/ffmpeg.exe', '*/bin/ffprobe.exe'],
+        app
+      )
     } else if (process.platform === 'darwin') {
       for (const f of ['ffmpeg', 'ffprobe']) {
         const zip = join(aparte, `${f}.zip`)
-        await bajar(`https://ffmpeg.martin-riedl.de/redirect/latest/macos/${ARQUITECTURA === 'arm64' ? 'arm64' : 'amd64'}/release/${f}.zip`, zip)
+        await bajar(
+          `https://ffmpeg.martin-riedl.de/redirect/latest/macos/${ARQUITECTURA === 'arm64' ? 'arm64' : 'amd64'}/release/${f}.zip`,
+          zip
+        )
         await ejecutar('unzip', ['-o', zip, '-d', aparte], app)
       }
     } else {
       const tar = join(aparte, 'ffmpeg.tar.xz')
       const plataforma = `linux${ARQUITECTURA === 'arm64' ? 'arm64' : '64'}`
       await bajar(await ffmpegDeBtbN(plataforma, 'tar.xz'), tar)
-      await ejecutar('tar', ['-xJf', tar, '-C', aparte, '--strip-components=2', '--wildcards', '*/bin/ffmpeg', '*/bin/ffprobe'], app)
+      await ejecutar(
+        'tar',
+        ['-xJf', tar, '-C', aparte, '--strip-components=2', '--wildcards', '*/bin/ffmpeg', '*/bin/ffprobe'],
+        app
+      )
     }
     for (const f of ['ffmpeg', 'ffprobe']) {
       await copyFile(join(aparte, f + exe), join(BAJADAS_BIN(), f + exe))
@@ -464,7 +588,9 @@ function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: str
     proc.stdout.on('data', leer)
     proc.stderr.on('data', leer)
     proc.on('error', falla)
-    proc.on('exit', (code) => (code === 0 ? ok(salida.trim()) : falla(new Error(salida.trim().slice(-600) || `${exe} salió con código ${code}`))))
+    proc.on('exit', (code) =>
+      code === 0 ? ok(salida.trim()) : falla(new Error(salida.trim().slice(-600) || `${exe} salió con código ${code}`))
+    )
   })
 }
 
@@ -482,7 +608,8 @@ const PIEZAS: Pieza[] = [
     nombre: 'Python',
     para: 'Corre los scripts de los estilos de video.',
     // Sin Python, `python` es el atajo de la Microsoft Store, que sale con 9009. Fuera de Windows cuenta solo el propio.
-    mirar: async (app) => (WINDOWS || existsSync(join(BAJADAS_BIN(), 'python')) ? version('python --version', /Python (3\.\S+)/)(app) : null),
+    mirar: async (app) =>
+      WINDOWS || existsSync(join(BAJADAS_BIN(), 'python')) ? version('python --version', /Python (3\.\S+)/)(app) : null,
     instalar: instalarPython
   },
   paquetes(Object.keys(PAQUETES)),
@@ -521,12 +648,19 @@ const PIEZAS: Pieza[] = [
     opcional: true,
     // `codex` lo pone en el PATH scripts/start.mjs (o `npm start`). Sale con 0 si hay sesión. Con la llave de API
     // (`server/acceso.ts`), `codex exec` la lee de CODEX_API_KEY.
-    mirar: (app) => (llaveEnUso('codex') ? Promise.resolve('con llave de API') : correr('codex login status', app).then(() => 'conectado', () => null))
+    mirar: (app) =>
+      llaveEnUso('codex')
+        ? Promise.resolve('con llave de API')
+        : correr('codex login status', app).then(
+            () => 'conectado',
+            () => null
+          )
   }
 ]
 
 /** Lo que dice pip cuando un paquete no tiene rueda para este Python. */
-export const sinRueda = (error: string) => /No matching distribution found|Could not find a version|ResolutionImpossible/i.test(error)
+export const sinRueda = (error: string) =>
+  /No matching distribution found|Could not find a version|ResolutionImpossible/i.test(error)
 
 /**
  * Lo que pip no compila. Fuera de Windows, numba y llvmlite (de rembg, por pymatting): desde la 0.63 y la 0.46 no salen
@@ -551,7 +685,10 @@ function paquetes(modulos: string[]): Pieza {
     instalar: async (app) => {
       const pip = async () => {
         const faltan = (await modulosQueFaltan(app, modulos)) ?? modulos
-        return correr(`python -m pip install --disable-pip-version-check --only-binary=${SOLO_RUEDAS} ${faltan.map((m) => `"${PAQUETES[m].pip}"`).join(' ')}`, app)
+        return correr(
+          `python -m pip install --disable-pip-version-check --only-binary=${SOLO_RUEDAS} ${faltan.map((m) => `"${PAQUETES[m].pip}"`).join(' ')}`,
+          app
+        )
       }
       try {
         return await pip()
@@ -573,7 +710,9 @@ function paquetes(modulos: string[]): Pieza {
 function piezas(app: string, skill?: string): Pieza[] {
   const modulos = Object.keys(PAQUETES)
     .filter((m) => !(WINDOWS && PAQUETES[m].fueraDeWindows))
-    .filter((m) => (skill ? PAQUETES[m].skills.includes(skill) : PAQUETES[m].skills.some((s) => existsSync(join(app, 'skills', s)))))
+    .filter((m) =>
+      skill ? PAQUETES[m].skills.includes(skill) : PAQUETES[m].skills.some((s) => existsSync(join(app, 'skills', s)))
+    )
   return PIEZAS.flatMap((p) => (p.id !== 'paquetes' ? [p] : modulos.length ? [paquetes(modulos)] : []))
 }
 
@@ -581,7 +720,12 @@ function piezas(app: string, skill?: string): Pieza[] {
 let instalando: Pieza | null = null
 let cola: Pieza[] = []
 /** Si se está instalando algo: reiniciar el servidor cortaría una descarga o pip a la mitad. */
-export const instalandoAlgo = () => (instalando ? `Se está instalando ${instalando.nombre}. Espera a que termine.` : ytDlp ? 'Se está poniendo al día yt-dlp. Espera a que termine.' : null)
+export const instalandoAlgo = () =>
+  instalando
+    ? `Se está instalando ${instalando.nombre}. Espera a que termine.`
+    : ytDlp
+      ? 'Se está poniendo al día yt-dlp. Espera a que termine.'
+      : null
 const fallos: Record<string, string> = {}
 /**
  * Por skill, la última vez que no había nada que bajar. Mirarlo son cinco procesos (ffmpeg, python…), y se miraba en
@@ -667,7 +811,12 @@ const MEJORA: Pieza = {
 
 /** Cómo va la instalación de una pieza: si se instala o espera, en qué paso va y por qué falló la última vez. */
 export const instalacionDe = (id: string) => ({
-  estado: instalando?.id === id ? ('instalando' as const) : cola.some((c) => c.id === id) ? ('esperando' as const) : undefined,
+  estado:
+    instalando?.id === id
+      ? ('instalando' as const)
+      : cola.some((c) => c.id === id)
+        ? ('esperando' as const)
+        : undefined,
   paso: instalando?.id === id ? paso : undefined,
   error: fallos[id]
 })
@@ -698,7 +847,11 @@ function refrescarPath() {
   // Fuera de Windows, todo va a `BAJADAS_BIN`, que ya estaba en el PATH.
   if (!WINDOWS) return
   const leer = (de: string) =>
-    execFileSync('powershell.exe', ['-NoProfile', '-Command', `[Environment]::GetEnvironmentVariable('Path', '${de}')`], { encoding: 'utf8' }).trim()
+    execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-Command', `[Environment]::GetEnvironmentVariable('Path', '${de}')`],
+      { encoding: 'utf8' }
+    ).trim()
   try {
     // Lo de este proceso va primero: el Python de Hermit debe seguir delante del que haya en el sistema.
     const nuevo = [process.env.PATH ?? '', leer('Machine'), leer('User')].join(';').split(';').filter(Boolean)
