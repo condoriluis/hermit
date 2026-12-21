@@ -7,7 +7,9 @@ otro — el error que la transcripción no ve porque solo devuelve palabras, no 
 Uso:  python comprobar_voz.py clips/esc-NN.mp4 dialogos/esc-NN.json
 
 `dialogos/esc-NN.json` lo escribe el agente junto al .txt del paso 6 de NOVELA.md:
-    [{"quien": "Python", "ficha": "adult female voice, ...", "texto": "..."}, ...]
+    [{"quien": "Rosaura", "aspecto": "the pineapple woman in the green dress, on the right",
+      "ficha": "adult female voice, high, ...", "texto": "..."}, ...]
+`aspecto` es como el prompt nombra a quien habla (Veo no sabe nombres); si falta, la línea sale solo con `quien`.
 
 Sale 0 si todo cuadra (o no se pudo medir); sale 1 si alguna línea sonó con el tono contrario al de su ficha.
 """
@@ -38,6 +40,25 @@ def _ficha(ficha: str) -> str:
     if re.search(r"\b(male|man|boy|masculina|hombre)\b", f):
         return "grave"
     return "?"
+
+
+def etiqueta(linea: dict) -> str:
+    """Quién debía decir la línea, con su aspecto del prompt si lo trae: es lo que hay que buscar en el clip."""
+    quien, aspecto = linea.get("quien", "?"), (linea.get("aspecto") or "").strip()
+    return f"{quien} («{aspecto}»)" if aspecto else quien
+
+
+def veredicto(espera: str, f0: float) -> tuple[str, bool]:
+    """El veredicto de una línea por su tono y lo que pide la ficha; el booleano dice si es un fallo."""
+    if espera == "?":
+        return "sin medir (la ficha no dice si es voz de hombre o de mujer: empiézala por «adult male/female voice»)", False
+    if espera == "aguda" and f0 < GRAVE_HASTA:
+        return "FALLA: sonó grave y su ficha es de voz aguda", True
+    if espera == "grave" and f0 > AGUDO_DESDE + 20:
+        return "FALLA: sonó agudo y su ficha es de voz grave", True
+    if (espera == "aguda" and f0 >= AGUDO_DESDE) or (espera == "grave" and f0 <= AGUDO_DESDE):
+        return "OK", False
+    return "dudoso (tono en la zona compartida)", False
 
 
 def _f0_mediana(muestras: np.ndarray, sr: int = 16000) -> float:
@@ -100,7 +121,7 @@ def main() -> int:
     segmentos = dicho.get("segmentos", [])
     fallos = 0
     for linea in lineas:
-        quien, texto, ficha = linea.get("quien", "?"), linea.get("texto", ""), linea.get("ficha", "")
+        quien, texto, ficha = etiqueta(linea), linea.get("texto", ""), linea.get("ficha", "")
         espera = _ficha(ficha)
         seg = _segmento_de(texto, segmentos)
         if not seg:
@@ -111,21 +132,14 @@ def main() -> int:
         if not f0:
             print(f"  {clip.stem} · {quien}: sin medir (no se oyó voz en su tramo)")
             continue
-        if espera == "aguda" and f0 < GRAVE_HASTA:
-            veredicto = "FALLA: sonó grave y su ficha es de voz aguda"
-            fallos += 1
-        elif espera == "grave" and f0 > AGUDO_DESDE + 20:
-            veredicto = "FALLA: sonó agudo y su ficha es de voz grave"
-            fallos += 1
-        elif espera == "aguda" and f0 >= AGUDO_DESDE:
-            veredicto = "OK"
-        elif espera == "grave" and f0 <= AGUDO_DESDE:
-            veredicto = "OK"
-        else:
-            veredicto = "dudoso (tono en la zona compartida)"
-        print(f"  {clip.stem} · {quien}: {f0:.0f} Hz · esperaba {'aguda' if espera == 'aguda' else 'grave' if espera == 'grave' else '?'} · {veredicto}")
+        texto_veredicto, falla = veredicto(espera, f0)
+        fallos += falla
+        print(f"  {clip.stem} · {quien}: {f0:.0f} Hz · esperaba {espera} · {texto_veredicto}")
     if fallos:
-        print(f"{clip.stem}: {fallos} línea(s) con la voz de otro personaje — regenera el clip.")
+        print(
+            f"{clip.stem}: {fallos} línea(s) con la voz de otro personaje — mira quién movió la boca, revisa el cuadro"
+            " (quien habla, delante y de frente) y regenera el clip (NOVELA.md, «Quién habla en el clip»)."
+        )
         return 1
     print(f"{clip.stem}: voces cuadran.")
     return 0
