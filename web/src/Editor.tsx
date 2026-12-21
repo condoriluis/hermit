@@ -28,6 +28,7 @@ import type {
   Ajuste,
   AjusteColor,
   ClipRecorte,
+  ControlMonitor,
   EstiloSubtitulo,
   FiltroVisual,
   OverlayTexto,
@@ -191,7 +192,7 @@ export function Editor(props: PropsDeVideo) {
   if (m.render) renderVisto.current = true
   const vistaClips = vistaClipsElegida ?? (renderVisto.current ? 'exportado' : 'editor')
   const [recSonando, setRecSonando] = useState(false)
-  const recCtl = useRef<{ toggle(): void; ir(t: number): void } | null>(null)
+  const recCtl = useRef<ControlMonitor | null>(null)
   useEffect(() => {
     setVistaClips(null)
     renderVisto.current = false
@@ -1700,10 +1701,12 @@ export function Editor(props: PropsDeVideo) {
   function irA(t: number, o: { recorriendo: boolean; fin?: boolean }) {
     if (!m.visible) props.onVer()
     if (rec.datos && m.rango) m.setRango(undefined) // en clips, un clic nuevo suelta el tramo marcado para la tijera
-    // En clips, la vista previa muestra el fotograma del segundo pedido (al hacer clic o al soltar el arrastre).
+    // En clips, la vista previa muestra el fotograma del segundo pedido: al hacer clic o al soltar el arrastre, y
+    // mientras se arrastra, cada uno que le dé tiempo de buscar (`recorrer`).
     if (rec.datos && (!o.recorriendo || o.fin)) setVer(t)
     if (o.recorriendo && !o.fin) {
       if (m.playing) m.pausa()
+      if (rec.datos) recCtl.current?.recorrer(t)
       sonar(t)
     }
     m.reloj.set(t)
