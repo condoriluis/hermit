@@ -39,20 +39,20 @@ nada de lo que recibe la gente. Varias ideas razonables de abajo no sirvieron: p
 
 ## Lo que ya se hizo (31 de octubre, Windows, 42 hilos reales)
 
-| Qué                                        | Antes     | Después   |
-| ------------------------------------------ | --------- | --------- |
-| Hermit.exe hasta el servidor listo          | 1.230 ms  | 651 ms    |
-| Hermit.exe hasta la interfaz montada        | 1.470 ms  | 867 ms    |
-| Hermit.exe hasta tener los datos            | 1.765 ms  | 964 ms    |
-| El servidor solo                           | 890 ms    | 520 ms    |
-| Lo que baja el hilo mayor (13,1 MB)        | 9,71 MB   | 1,12 MB   |
-| Abrirlo, en una máquina 4× más lenta       | 300 ms    | 105 ms    |
-| Memoria tras abrirlo                       | 15,4 MB   | 5,9 MB    |
-| MCP del navegador en un hilo que no lo usa | 662 ms, 114 MB | 281 ms, 49 MB |
-| Página oculta con timers                   | 36 % de un núcleo | 0,6 % |
-| La misma, con el agente conectado          | 1,36 s de CPU en 2,5 s | 0,06 s |
-| Rutas de `/api` al recargar                | 160 ms    | 10 ms     |
-| Parón del servidor al abrir                | 625 ms    | 94 ms     |
+| Qué                                        | Antes                  | Después       |
+| ------------------------------------------ | ---------------------- | ------------- |
+| Hermit.exe hasta el servidor listo         | 1.230 ms               | 651 ms        |
+| Hermit.exe hasta la interfaz montada       | 1.470 ms               | 867 ms        |
+| Hermit.exe hasta tener los datos           | 1.765 ms               | 964 ms        |
+| El servidor solo                           | 890 ms                 | 520 ms        |
+| Lo que baja el hilo mayor (13,1 MB)        | 9,71 MB                | 1,12 MB       |
+| Abrirlo, en una máquina 4× más lenta       | 300 ms                 | 105 ms        |
+| Memoria tras abrirlo                       | 15,4 MB                | 5,9 MB        |
+| MCP del navegador en un hilo que no lo usa | 662 ms, 114 MB         | 281 ms, 49 MB |
+| Página oculta con timers                   | 36 % de un núcleo      | 0,6 %         |
+| La misma, con el agente conectado          | 1,36 s de CPU en 2,5 s | 0,06 s        |
+| Rutas de `/api` al recargar                | 160 ms                 | 10 ms         |
+| Parón del servidor al abrir                | 625 ms                 | 94 ms         |
 
 - Lanzar un programa suele detener de 150 a 300 ms a quien lo lanza, aunque sea asíncrono, sobre todo la primera vez de cada
   uno: lo demás del tiempo son 5 ms. No depende de la consola, del entorno ni de la carpeta; no se sabe si es el antivirus.
@@ -104,12 +104,12 @@ estos cambios); con `USA_EL_NAVEGADOR`, 6 de 6. La prueba es una página cuyo c�
 Medido con Playwright en la app real, un explicativo de 10 s: mover «Tamaño» del Inspector hasta que el subtítulo cambia
 en el marco que se ve.
 
-| Qué                                              | Antes                | Después          |
-| ------------------------------------------------ | -------------------- | ---------------- |
-| Inspector → se ve (mediana de 10)                 | 2.134 ms             | 355 ms           |
-| Lo mismo, con el 3D quieto (`frameloop="demand"`) | 474 ms               | 13 ms            |
-| Recarga por un cambio en `public/`               | 4,7–5,7 s · 10,2 MB  | 2,5–4,3 s · 0 MB |
-| Guardar el código sin cambiar lo que se arma      | 4,7–5,1 s, recarga   | sin recarga      |
+| Qué                                               | Antes               | Después          |
+| ------------------------------------------------- | ------------------- | ---------------- |
+| Inspector → se ve (mediana de 10)                 | 2.134 ms            | 355 ms           |
+| Lo mismo, con el 3D quieto (`frameloop="demand"`) | 474 ms              | 13 ms            |
+| Recarga por un cambio en `public/`                | 4,7–5,7 s · 10,2 MB | 2,5–4,3 s · 0 MB |
+| Guardar el código sin cambiar lo que se arma      | 4,7–5,1 s, recarga  | sin recarga      |
 
 - La edición a mano va por mensaje a la página (`motor-pagina.jsx`), sin guardar ni recargar; el script va por su huella
   y se guarda en el navegador. Lo que queda sin GPU es el 3D: `ThreeCanvas` dibuja sin parar en la previa

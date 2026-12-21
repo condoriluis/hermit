@@ -36,6 +36,7 @@ Archivo del proyecto: `recortes.json` (compat v1) evolucionado a v2 versionado.
 ## Fases
 
 ### F0 Contrato y compat (completa)
+
 - [x] Documento de plan/estado.
 - [x] Tipos/utilidades compartidas para normalizar v1/v2 (`shared/recortes.ts`).
 - [x] Server valida/normaliza con el modelo compartido.
@@ -43,12 +44,14 @@ Archivo del proyecto: `recortes.json` (compat v1) evolucionado a v2 versionado.
 - [x] Tests de lógica pura (rangos/cortes/posiciones).
 
 ### F1 Timeline pro (completa)
+
 - [x] Reducer de estado, selección clara, autosave con indicador.
 - [x] Undo/redo visible.
 - [x] Snap a segundos/frames/playhead, atajos visibles.
 - [x] Virtualización ligera de filmstrips/bloques y menos renders.
 
 ### F2 Audio e Inspector tipo CapCut (completa)
+
 - [x] Inspector lateral contextual junto al monitor (Clip / Audio / Unión) quitando la fila de controles dentro de la línea de tiempo.
 - [x] En la fila Audio: línea horizontal de volumen arrastrable arriba/abajo sobre la onda (0–200% con tooltip en vivo), manijas visuales de Fade In/Out y botón Mute en la cabecera izquierda de la pista.
 - [x] Pistas: video enlazado + audio separado + música/audios del proyecto o importados.
@@ -57,19 +60,23 @@ Archivo del proyecto: `recortes.json` (compat v1) evolucionado a v2 versionado.
 - [x] `unir.py` y vista previa (`MonitorRecortes`) respetan volumen, fades, audio separado, ducking y mezcla real.
 
 ### F3 Edición video completa (completa)
+
 - [x] Reordenar drag&drop, ripple delete/cerrar hueco, mover, multi-selección, copiar/duplicar, bloqueo/ocultar de pista.
 - [x] Velocidad/reverse/freeze, crop y reencuadre (`9:16` / `16:9` / `1:1`).
 - [x] Keyframes básicos de zoom/posición/escala/opacidad.
 
 ### F4 Texto/subtítulos/transiciones (completa)
+
 - [x] Subtítulos editables palabra por palabra desde transcripción, importar/exportar `.srt`, overlay texto con plantillas/estilo.
 - [x] Todas las transiciones de `unir.py` expuestas con duración configurable.
 
 ### F5 Color/efectos/exportación (completa)
+
 - [x] Filtros y ajustes visuales/color básicos con intensidad y keyframes.
 - [x] Export preset (`9:16` / `16:9` / `1:1`, resolución, fps/bitrate/MP4) con progreso real.
 
 ### F6 Agente por acciones (completa)
+
 - [x] API/MCP tipada: `GET /timeline`, `POST /timeline/acciones`, `GET /estado`.
 - [x] Acciones idempotentes y auditadas (`revision/acciones.jsonl`): `split`, `trim`, `move`, `delete`, `duplicate`, `reorder`, `detachAudio`, `setVolume`, `setFade`, `setTransition`, `setSpeed`, `addText`, `setKeyframes`, `render`.
 - [x] UI refresca por evento; agente usa acciones, no edición ciega de JSON.
