@@ -1,6 +1,6 @@
 # Editor de clips (frutinovela / videos con `clips`)
 
-Estado real y plan. Revisado en código sobre `desarrollo` (`c35b7cc`) contra la auditoría de Spec 15 (#59, comentario en #14). Vale para las cards con `clips: true` (`frutinovela`, `devnovela`), que se arman con `skills/video-base/scripts/unir.py`. No inventar funciones: lo que no esté aquí marcado como hecho, no existe. Las referencias `archivo:línea` son de ese commit.
+Estado real y plan. Revisado en código sobre `desarrollo` (`2b3f468`) contra la auditoría de Spec 15 (#59, comentario en #14). Vale para las cards con `clips: true` (`frutinovela`, `devnovela`), que se arman con `skills/video-base/scripts/unir.py`. No inventar funciones: lo que no esté aquí marcado como hecho, no existe. Las referencias `archivo:línea` son de ese commit.
 
 ## Estado actual (base)
 
@@ -61,7 +61,7 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 - [ ] **Separar audio** existe (`LineaDeTiempo.tsx:509-510`, `Editor.tsx:1107-1171`) pero falla de cuatro modos: en escenas TTS suena la voz de Veo junto a la TTS (`Editor.tsx:1153` usa `clip.ruta`; `unir.py:1300` deja el clip audible si es TTS); el audio separado es un tramo continuo que ignora `quita` (`Editor.tsx:1147-1148`); la acción `detachAudio` del agente lo pone en `en: 0` (`shared/recortes-acciones.ts:484-493`); y pierde la limpieza de ruido (`unir.py:463` frente a los extras en `494-516`).
 - [x] Volumen, mute, fade in/out, ducking, `audioOffset` y split/mover/recortar/borrar en la pista de audio.
 - [ ] `unir.py` y vista previa iguales: no. La previa solo atenúa las pistas sin `origenClip` (`RecortesClip.tsx:692`) y `unir.py` todos los extras; el master a −14 LUFS (`unir.py:1354`) y `LIMPIAR` no están en la previa ni tienen control.
-- [ ] Voz TTS: el Editor no lee `voces/*.json`; la previa y la onda suenan la voz de Veo y el export la TTS. La caché de WAV va por número de línea, no por texto (`voz_tts.py:45,98`): editar una línea reusa el audio viejo.
+- [ ] Voz TTS: el Editor no lee `voces/*.json`; la previa y la onda suenan la voz de Veo y el export la TTS. La caché de WAV ya va por la voz y el texto de cada línea (`_wav_para`, `voz_tts.py:47-51,110`; #74): cambiar una línea o una voz la vuelve a generar.
 
 ### F3 Edición video completa (completa)
 
@@ -101,7 +101,7 @@ Las fases del comentario de la auditoría en #14, una área cada una:
 - **15.A** Guardar el montaje: el corte exacto por clip y las banderas de `unir.py` en el proyecto; «Rearmar» las repite.
 - **15.B** Pista de subtítulos: los que quema `unir.py`, anclados al clip, con «Auto» en tiempo de salida y la hoja de estilo compartida con `overlays/`.
 - **15.C** Separar audio: selección sin enlace y los cuatro fallos de F2.
-- **15.D** Pista de voz TTS: líneas de `voces/*.json`, editar y regenerar una, caché por texto y voz.
+- **15.D** Pista de voz TTS: líneas de `voces/*.json`, editar y regenerar una.
 - **15.E** Portada en el Editor, con su cuadro de más.
 - **15.F** Acabado de audio: master y limpieza visibles, una sola regla de ducking.
 - **15.G** El agente: acciones de subtítulos, voz y portada, herramienta MCP o skill, y este documento al día.
