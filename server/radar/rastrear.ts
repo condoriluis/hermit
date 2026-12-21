@@ -40,7 +40,16 @@ const insertar = db.prepare(`insert or ignore into docs (url, fuente, titulo, fe
   values (?, ?, ?, ?, ?, ?, ?, ?)`)
 const ya = (url: string) => Boolean(existe.get(url))
 function guardar(d: Doc): number {
-  const r = insertar.run(d.url, d.fuente, d.titulo, d.fecha, d.visto, d.completo ? 1 : 0, d.extra, d.texto.slice(0, 200_000))
+  const r = insertar.run(
+    d.url,
+    d.fuente,
+    d.titulo,
+    d.fecha,
+    d.visto,
+    d.completo ? 1 : 0,
+    d.extra,
+    d.texto.slice(0, 200_000)
+  )
   return Number(r.changes)
 }
 
@@ -51,19 +60,24 @@ function htmlATexto(html: string): string {
   const s = html
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|svg|template|iframe|nav|header|footer|aside|form|button|dialog|select)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(
+      /<(script|style|noscript|svg|template|iframe|nav|header|footer|aside|form|button|dialog|select)\b[^>]*>[\s\S]*?<\/\1>/gi,
+      ''
+    )
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<li\b[^>]*>/gi, '\n- ')
     .replace(/<\/?(p|div|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption|main)\b[^>]*>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-  return entidades(s)
-    .split('\n')
-    .map((l) => l.replace(/[ 	 ]+/g, ' ').trim())
-    // Las viñetas sueltas de un menú o de una lista de enlaces.
-    .map((l) => (/^[-*•·|]$/.test(l) ? '' : l))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  return (
+    entidades(s)
+      .split('\n')
+      .map((l) => l.replace(/[ 	 ]+/g, ' ').trim())
+      // Las viñetas sueltas de un menú o de una lista de enlaces.
+      .map((l) => (/^[-*•·|]$/.test(l) ? '' : l))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  )
 }
 
 const meta = (html: string, ...nombres: string[]) => {
@@ -83,16 +97,36 @@ function fechaDe(s: string | null | undefined): number | null {
 
 /** El artículo de una página: el `<article>` más grande, o `<main>`, o el cuerpo; con su título y su fecha. */
 function articulo(html: string): { titulo: string | null; fecha: number | null; texto: string } {
-  const limpio = html.replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => (/application\/ld\+json/i.test(m) ? m : ''))
-  const titulo = meta(limpio, 'og:title', 'twitter:title') ?? (/<title[^>]*>([^<]*)<\/title>/i.exec(limpio)?.[1] ? entidades(/<title[^>]*>([^<]*)<\/title>/i.exec(limpio)![1]).trim() : null)
-  const fecha = fechaDe(meta(limpio, 'article:published_time', 'og:published_time', 'date', 'publish-date', 'parsely-pub-date', 'datePublished'))
-    ?? fechaDe(/"datePublished"\s*:\s*"([^"]+)"/.exec(limpio)?.[1])
-    ?? fechaDe(/<time[^>]+datetime=["']([^"']+)["']/i.exec(limpio)?.[1])
-  const articulos = [...limpio.matchAll(/<article\b[\s\S]*?<\/article>/gi)].map((m) => m[0]).sort((a, b) => b.length - a.length)
-  const region = (articulos[0] && articulos[0].length > 3000 ? articulos[0] : null)
-    ?? /<main\b[\s\S]*<\/main>/i.exec(limpio)?.[0]
-    ?? /<body\b[\s\S]*<\/body>/i.exec(limpio)?.[0]
-    ?? limpio
+  const limpio = html.replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) =>
+    /application\/ld\+json/i.test(m) ? m : ''
+  )
+  const titulo =
+    meta(limpio, 'og:title', 'twitter:title') ??
+    (/<title[^>]*>([^<]*)<\/title>/i.exec(limpio)?.[1]
+      ? entidades(/<title[^>]*>([^<]*)<\/title>/i.exec(limpio)![1]).trim()
+      : null)
+  const fecha =
+    fechaDe(
+      meta(
+        limpio,
+        'article:published_time',
+        'og:published_time',
+        'date',
+        'publish-date',
+        'parsely-pub-date',
+        'datePublished'
+      )
+    ) ??
+    fechaDe(/"datePublished"\s*:\s*"([^"]+)"/.exec(limpio)?.[1]) ??
+    fechaDe(/<time[^>]+datetime=["']([^"']+)["']/i.exec(limpio)?.[1])
+  const articulos = [...limpio.matchAll(/<article\b[\s\S]*?<\/article>/gi)]
+    .map((m) => m[0])
+    .sort((a, b) => b.length - a.length)
+  const region =
+    (articulos[0] && articulos[0].length > 3000 ? articulos[0] : null) ??
+    /<main\b[\s\S]*<\/main>/i.exec(limpio)?.[0] ??
+    /<body\b[\s\S]*<\/body>/i.exec(limpio)?.[0] ??
+    limpio
   return { titulo, fecha, texto: htmlATexto(region) }
 }
 
@@ -113,27 +147,47 @@ async function leerYGuardar(p: Pendiente): Promise<number> {
   const url = canonica(p.url)
   if (!url || ya(url)) return 0
   p = { ...p, url }
-  let titulo = p.titulo ?? null, fecha = p.fecha ?? null, texto = '', completo = false
+  let titulo = p.titulo ?? null,
+    fecha = p.fecha ?? null,
+    texto = '',
+    completo = false
   // Lo que se lee mejor con su API (un post, un repo, un PDF, un video) lo lee leer.mjs al usarlo.
-  if (!/^https:\/\/(x\.com|twitter\.com|github\.com|www\.youtube\.com|youtu\.be)\//.test(p.url) && !/\.pdf($|\?)/i.test(p.url)) {
+  if (
+    !/^https:\/\/(x\.com|twitter\.com|github\.com|www\.youtube\.com|youtu\.be)\//.test(p.url) &&
+    !/\.pdf($|\?)/i.test(p.url)
+  ) {
     try {
       const a = articulo(await traer(p.url))
       titulo ||= a.titulo
       fecha ??= a.fecha
       if (palabras(a.texto) >= PALABRAS) [texto, completo] = [a.texto, true]
-    } catch { /* Queda el resumen. */ }
+    } catch {
+      /* Queda el resumen. */
+    }
   }
   if (!completo && p.resumen && palabras(p.resumen) >= PALABRAS) [texto, completo] = [p.resumen, true]
   texto ||= p.resumen ?? ''
   if (!texto && !titulo) return 0
-  return guardar({ url: p.url, fuente: p.fuente, titulo, fecha, visto: Date.now(), completo, extra: p.extra ?? null, texto })
+  return guardar({
+    url: p.url,
+    fuente: p.fuente,
+    titulo,
+    fecha,
+    visto: Date.now(),
+    completo,
+    extra: p.extra ?? null,
+    texto
+  })
 }
 
 async function enParalelo<T>(cosas: T[], n: number, hacer: (c: T) => Promise<number>): Promise<number> {
-  let i = 0, total = 0
-  await Promise.all(Array.from({ length: Math.min(n, cosas.length) }, async () => {
-    while (i < cosas.length) total += await hacer(cosas[i++]).catch(() => 0)
-  }))
+  let i = 0,
+    total = 0
+  await Promise.all(
+    Array.from({ length: Math.min(n, cosas.length) }, async () => {
+      while (i < cosas.length) total += await hacer(cosas[i++]).catch(() => 0)
+    })
+  )
   return total
 }
 
@@ -153,23 +207,31 @@ async function rss(f: Extract<Fuente, { tipo: 'rss' }>): Promise<number> {
   if (!items.length) throw new Error('el feed no trae entradas')
   const nuevos: Pendiente[] = []
   for (const item of items) {
-    const href = /<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i.exec(item)?.[1]
-      ?? /<link\b[^>]*href=["']([^"']+)["']/i.exec(item)?.[1]
-      ?? etiqueta(item, 'link')
+    const href =
+      /<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i.exec(item)?.[1] ??
+      /<link\b[^>]*href=["']([^"']+)["']/i.exec(item)?.[1] ??
+      etiqueta(item, 'link')
     const url = href && canonica(href.trim(), f.url)
     const fecha = fechaDe(etiqueta(item, 'pubDate', 'published', 'dc:date', 'updated'))
     if (!url || ya(url) || (fecha && fecha < desde)) continue
     const cuerpo = etiqueta(item, 'content:encoded', 'content', 'description', 'summary')
     const titulo = etiqueta(item, 'title')
-    nuevos.push({ url, fuente: nombreDe(f), titulo: titulo && htmlATexto(titulo), fecha, resumen: cuerpo ? htmlATexto(entidades(cuerpo)) : undefined })
+    nuevos.push({
+      url,
+      fuente: nombreDe(f),
+      titulo: titulo && htmlATexto(titulo),
+      fecha,
+      resumen: cuerpo ? htmlATexto(entidades(cuerpo)) : undefined
+    })
   }
   return enParalelo(nuevos.slice(0, POR_FUENTE), 4, leerYGuardar)
 }
 
 async function pagina(f: Extract<Fuente, { tipo: 'pagina' }>): Promise<number> {
   const html = await traer(f.url)
-  const urls = [...new Set([...html.matchAll(/href=["']([^"'#]+)["']/g)].map((m) => canonica(m[1], f.url)))]
-    .filter((u): u is string => !!u && f.enlaces.test(u) && !ya(u))
+  const urls = [...new Set([...html.matchAll(/href=["']([^"'#]+)["']/g)].map((m) => canonica(m[1], f.url)))].filter(
+    (u): u is string => !!u && f.enlaces.test(u) && !ya(u)
+  )
   return enParalelo(urls.slice(0, POR_FUENTE), 4, (url) => leerYGuardar({ url, fuente: nombreDe(f) }))
 }
 
@@ -191,8 +253,15 @@ interface Post {
 }
 
 const cifrasPost = (p: Post) =>
-  [`${p.likes ?? 0} likes`, `${p.reposts ?? 0} reposts`, `${p.replies ?? 0} respuestas`, p.views ? `${p.views} vistas` : '', p.bookmarks ? `${p.bookmarks} guardados` : '']
-    .filter(Boolean).join(' · ')
+  [
+    `${p.likes ?? 0} likes`,
+    `${p.reposts ?? 0} reposts`,
+    `${p.replies ?? 0} respuestas`,
+    p.views ? `${p.views} vistas` : '',
+    p.bookmarks ? `${p.bookmarks} guardados` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 async function x(f: Extract<Fuente, { tipo: 'x' }>): Promise<number> {
   // FxTwitter a veces responde 404 o sin posts a una cuenta que existe: al segundo o tercer intento los trae.
@@ -201,7 +270,12 @@ async function x(f: Extract<Fuente, { tipo: 'x' }>): Promise<number> {
   for (let intento = 0; intento < 3 && !posts.length; intento++) {
     if (intento) await new Promise((r) => setTimeout(r, 2000 * intento))
     try {
-      posts = ((JSON.parse(await traer(`https://api.fxtwitter.com/2/profile/${f.cuenta}/statuses`, 'json')) as { results?: Post[] }).results) ?? []
+      posts =
+        (
+          JSON.parse(await traer(`https://api.fxtwitter.com/2/profile/${f.cuenta}/statuses`, 'json')) as {
+            results?: Post[]
+          }
+        ).results ?? []
     } catch (e) {
       fallo = e
     }
@@ -214,12 +288,23 @@ async function x(f: Extract<Fuente, { tipo: 'x' }>): Promise<number> {
     if (fecha < desde) continue
     const fuente = nombreDe(f)
     const fechaTexto = new Date(fecha).toISOString().slice(0, 16).replace('T', ' ')
-    const cita = p.quote?.author ? `\n\n> Cita a @${p.quote.author.screen_name} (${p.quote.author.name}): ${p.quote.text.replace(/\n+/g, '\n> ')}\n> ${p.quote.url}` : ''
+    const cita = p.quote?.author
+      ? `\n\n> Cita a @${p.quote.author.screen_name} (${p.quote.author.name}): ${p.quote.text.replace(/\n+/g, '\n> ')}\n> ${p.quote.url}`
+      : ''
     const respuesta = p.replying_to?.screen_name ? `En respuesta a @${p.replying_to.screen_name}\n` : ''
     if (!p.author?.screen_name) continue
     const texto = `@${p.author.screen_name} (${p.author.name}) · ${fechaTexto} UTC · ${cifrasPost(p)}\n${p.url}\n\n${respuesta}${p.text}${cita}`
     if (!ya(p.url))
-      nuevos += guardar({ url: p.url, fuente, titulo: `Post de @${p.author.screen_name}`, fecha, visto: Date.now(), completo: false, extra: p.reposted_by ? `reposteado por @${p.reposted_by.screen_name}` : null, texto })
+      nuevos += guardar({
+        url: p.url,
+        fuente,
+        titulo: `Post de @${p.author.screen_name}`,
+        fecha,
+        visto: Date.now(),
+        completo: false,
+        extra: p.reposted_by ? `reposteado por @${p.reposted_by.screen_name}` : null,
+        texto
+      })
     // Lo que enlaza el post es casi siempre la fuente primaria: el anuncio, el paper, el repo.
     for (const fa of [...(p.raw_text?.facets ?? []), ...(p.quote?.raw_text?.facets ?? [])])
       if (fa.type === 'url' && fa.replacement && !/^https?:\/\/(x|twitter|t)\.(com|co)\//.test(fa.replacement))
@@ -230,11 +315,24 @@ async function x(f: Extract<Fuente, { tipo: 'x' }>): Promise<number> {
 
 async function hn(): Promise<number> {
   const api = `https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=200&numericFilters=points>=60,created_at_i>${Math.floor(ahora / 1000) - 3 * 86400}`
-  const { hits } = JSON.parse(await traer(api, 'json')) as { hits: Array<{ objectID: string; title: string; url?: string; points: number; num_comments: number; created_at_i: number; story_text?: string }> }
+  const { hits } = JSON.parse(await traer(api, 'json')) as {
+    hits: Array<{
+      objectID: string
+      title: string
+      url?: string
+      points: number
+      num_comments: number
+      created_at_i: number
+      story_text?: string
+    }>
+  }
   const pendientes: Pendiente[] = hits.map((h) => {
     const hilo = `https://news.ycombinator.com/item?id=${h.objectID}`
     return {
-      url: h.url || hilo, fuente: 'hn', titulo: h.title, fecha: h.url ? null : h.created_at_i * 1000,
+      url: h.url || hilo,
+      fuente: 'hn',
+      titulo: h.title,
+      fecha: h.url ? null : h.created_at_i * 1000,
       resumen: h.story_text ? htmlATexto(h.story_text) : h.title,
       extra: `Hacker News: ${h.points} puntos, ${h.num_comments} comentarios · ${hilo}`
     }
@@ -255,17 +353,34 @@ async function github(): Promise<number> {
     const hoy = /([\d,]+) stars today/.exec(fila)?.[1]
     const readme = await traer(`https://raw.githubusercontent.com/${repo}/HEAD/README.md`).catch(() => '')
     return guardar({
-      url, fuente: 'github', titulo: `GitHub ${repo}`, fecha: null, visto: Date.now(), completo: false,
-      extra: hoy ? `${hoy} estrellas hoy en GitHub Trending` : null, texto: `${repo}: ${descripcion}\n\n${readme.slice(0, 30_000)}`
+      url,
+      fuente: 'github',
+      titulo: `GitHub ${repo}`,
+      fecha: null,
+      visto: Date.now(),
+      completo: false,
+      extra: hoy ? `${hoy} estrellas hoy en GitHub Trending` : null,
+      texto: `${repo}: ${descripcion}\n\n${readme.slice(0, 30_000)}`
     })
   })
 }
 
-const LEER: { [T in Fuente['tipo']]: (f: Extract<Fuente, { tipo: T }>) => Promise<number> } = { x, rss, pagina, hn, github }
+const LEER: { [T in Fuente['tipo']]: (f: Extract<Fuente, { tipo: T }>) => Promise<number> } = {
+  x,
+  rss,
+  pagina,
+  hn,
+  github
+}
 
 // ——— La pasada ———
 
-const ultimas = new Map((db.prepare('select nombre, ultima from fuentes').all() as Array<{ nombre: string; ultima: number }>).map((f) => [f.nombre, f.ultima]))
+const ultimas = new Map(
+  (db.prepare('select nombre, ultima from fuentes').all() as Array<{ nombre: string; ultima: number }>).map((f) => [
+    f.nombre,
+    f.ultima
+  ])
+)
 // Las que eligió el usuario (`data/radar/fuentes.json`) o las de siempre. Lo que ya leyó una fuente que quitó se queda en
 // la base hasta que se borra por viejo.
 const toca = leerFuentes(APP).fuentes.filter((f) => (ultimas.get(nombreDe(f)) ?? 0) + CADA[f.tipo] <= ahora)
@@ -273,7 +388,10 @@ const marcar = db.prepare(`insert into fuentes (nombre, ultima, error, nuevos) v
   on conflict (nombre) do update set ultima = excluded.ultima, error = excluded.error, nuevos = excluded.nuevos`)
 const resumen: string[] = []
 // Cualquier pasada que se trabe más de 8 minutos se corta: la siguiente sigue donde quedó.
-const corte = setTimeout(() => { rmSync(candado, { force: true }); process.exit(2) }, 8 * 60_000)
+const corte = setTimeout(() => {
+  rmSync(candado, { force: true })
+  process.exit(2)
+}, 8 * 60_000)
 await enParalelo(toca, 6, async (f) => {
   try {
     const n = await (LEER[f.tipo] as (f: Fuente) => Promise<number>)(f)
@@ -292,4 +410,6 @@ const borrados = db.prepare('delete from docs where visto < ?').run(ahora - BORR
 clearTimeout(corte)
 db.close()
 rmSync(candado, { force: true })
-console.log(`${new Date().toISOString()} · ${toca.length} fuentes en ${((Date.now() - ahora) / 1000).toFixed(0)} s${borrados ? ` · ${borrados} viejos borrados` : ''}\n${resumen.join('\n')}`)
+console.log(
+  `${new Date().toISOString()} · ${toca.length} fuentes en ${((Date.now() - ahora) / 1000).toFixed(0)} s${borrados ? ` · ${borrados} viejos borrados` : ''}\n${resumen.join('\n')}`
+)
