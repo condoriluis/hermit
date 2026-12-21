@@ -48,7 +48,13 @@ export function Musica() {
     }
     return [...por.entries()].sort(([a], [b]) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b, 'es'))
   }, [visibles])
-  const sugerencias = useMemo(() => [...new Set((pistas ?? []).map((p) => p.categoria?.trim() || CATEGORIA_GENERAL))].sort((a, b) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b, 'es')), [pistas])
+  const sugerencias = useMemo(
+    () =>
+      [...new Set((pistas ?? []).map((p) => p.categoria?.trim() || CATEGORIA_GENERAL))].sort(
+        (a, b) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b, 'es')
+      ),
+    [pistas]
+  )
 
   const añadir = async (archivo: File) => {
     setError('')
@@ -58,7 +64,10 @@ export function Musica() {
     }
     setSubiendo(true)
     try {
-      const res = await fetch(`/api/musica/subir?name=${encodeURIComponent(archivo.name || 'pista.mp3')}`, { method: 'POST', body: archivo })
+      const res = await fetch(`/api/musica/subir?name=${encodeURIComponent(archivo.name || 'pista.mp3')}`, {
+        method: 'POST',
+        body: archivo
+      })
       const r = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
       await cargar()
@@ -74,7 +83,11 @@ export function Musica() {
     if (limpia === (pista.categoria?.trim() || CATEGORIA_GENERAL)) return
     setError('')
     try {
-      const res = await fetch('/api/musica/categoria', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pista: pista.nombre, categoria: limpia }) })
+      const res = await fetch('/api/musica/categoria', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pista: pista.nombre, categoria: limpia })
+      })
       const r = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
       await cargar()
@@ -88,7 +101,9 @@ export function Musica() {
       titulo="Biblioteca de música"
       extra={
         <>
-          {pistas && <span className="musica-conteo">{pistas.length === 1 ? '1 pista' : `${pistas.length} pistas`}</span>}
+          {pistas && (
+            <span className="musica-conteo">{pistas.length === 1 ? '1 pista' : `${pistas.length} pistas`}</span>
+          )}
           <button type="button" className="boton" disabled={subiendo} onClick={() => entrada.current?.click()}>
             {subiendo ? 'Añadiendo…' : 'Añadir música'}
           </button>
@@ -123,7 +138,7 @@ export function Musica() {
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') (setBusca(''), e.currentTarget.blur())
+              if (e.key === 'Escape') setBusca(''), e.currentTarget.blur()
             }}
           />
           {busca ? (
@@ -140,7 +155,9 @@ export function Musica() {
               <Icono de="cerrar" />
             </button>
           ) : (
-            <span className="musica-busca-n">{visibles.length === pistas.length ? '' : `${visibles.length} de ${pistas.length}`}</span>
+            <span className="musica-busca-n">
+              {visibles.length === pistas.length ? '' : `${visibles.length} de ${pistas.length}`}
+            </span>
           )}
         </label>
       )}
@@ -192,7 +209,14 @@ export function Musica() {
                       <Icono de={sonando ? 'pausa' : 'play'} />
                     </button>
                   </div>
-                  {sonando && <Reproductor key={`${p.nombre}-${vez}`} className="musica-fila-sonando" src={`/api/musica/sonido?pista=${encodeURIComponent(p.nombre)}`} autoPlay />}
+                  {sonando && (
+                    <Reproductor
+                      key={`${p.nombre}-${vez}`}
+                      className="musica-fila-sonando"
+                      src={`/api/musica/sonido?pista=${encodeURIComponent(p.nombre)}`}
+                      autoPlay
+                    />
+                  )}
                 </div>
               )
             })}
@@ -201,7 +225,9 @@ export function Musica() {
       ) : busca.trim() ? (
         <p className="muted small">Ninguna pista coincide con «{busca.trim()}».</p>
       ) : (
-        <p className="muted small">La biblioteca está vacía: añade tus pistas con «Añadir música» o copiándolas a data/musica/.</p>
+        <p className="muted small">
+          La biblioteca está vacía: añade tus pistas con «Añadir música» o copiándolas a data/musica/.
+        </p>
       )}
     </Grupo>
   )
