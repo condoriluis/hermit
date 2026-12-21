@@ -28,6 +28,7 @@ import type { Sessions } from './sessions.ts'
 import {
   ajusteBase,
   calcularPosiciones,
+  leerLineaUnir,
   normalizarAudios,
   normalizarAudioPistas,
   normalizarEstadoPista,
@@ -48,6 +49,7 @@ import {
   type EstadoPistaAudio,
   type EstadoRearme,
   type EstiloSubtitulo,
+  type EtapaRearme,
   type ExportPreset,
   type FormatoVideo,
   type OverlayTexto,
@@ -659,8 +661,9 @@ export function recortes(
     const inicio = Date.now()
     let ultimaEtapa = 'Iniciando'
     let ultimoPct = 0
+    const etapas: EtapaRearme[] = []
     const guardarEstado = (patch: Partial<Estado>) => {
-      const est: Estado = { estado: 'corriendo', inicio, progreso: ultimoPct, etapa: ultimaEtapa, ...patch }
+      const est: Estado = { estado: 'corriendo', inicio, progreso: ultimoPct, etapa: ultimaEtapa, etapas, ...patch }
       guardar(join(revision, 'rearmar.json'), JSON.stringify(est))
       avisar?.({ type: 'recortes', proyecto, evento: 'render', estado: est })
     }
@@ -730,12 +733,14 @@ export function recortes(
         const lines = bufOut.split(/\r?\n/)
         bufOut = lines.pop() ?? ''
         for (const ln of lines) {
-          const m = /^HERMIT_PROGRESO:\s*(\d{1,3})\|(.+)$/.exec(ln.trim())
-          if (m) {
-            ultimoPct = pctUnir(Number(m[1]))
-            ultimaEtapa = m[2].trim()
-            guardarEstado({})
+          const l = leerLineaUnir(ln)
+          if (!l) continue
+          if ('terminada' in l) etapas.push(l.terminada)
+          else {
+            ultimoPct = pctUnir(l.progreso)
+            ultimaEtapa = l.etapa
           }
+          guardarEstado({})
         }
       })
       proc.stderr?.on('data', (t) => log.write(t))
