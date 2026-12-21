@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import type { ServerResponse } from 'node:http'
 import { basename, extname, join, matchesGlob, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { largo } from './disco.ts'
 import { picosAudioNativo } from './native.ts'
 
 /**
@@ -143,7 +144,8 @@ function abrir(folder: string, entrada: string): Motor {
   let w: ReturnType<typeof watch> | undefined
   // `edicion.json` tiene su propio vigilante, solo de `public/` y sin `recursive`: el recursivo de Node en Linux deja de
   // avisar de un archivo en cuanto se reemplaza, que es como lo escriben `guardar()` y el agente. Lo que avise cualquiera
-  // de los dos se relee una vez (`releerEdicion` compara con lo último que vio).
+  // de los dos se relee una vez (`releerEdicion` compara con lo último que vio). Los dos vigilan la carpeta con sus
+  // nombres largos (`largo`): con uno corto de Windows, libuv aborta el proceso al primer cambio.
   let wEdicion: ReturnType<typeof watch> | undefined
   let timerEdicion: ReturnType<typeof setTimeout> | undefined
   const cambioEdicion = () => {
@@ -153,7 +155,7 @@ function abrir(folder: string, entrada: string): Motor {
   const vigilarEdicion = () => {
     if (wEdicion) return
     try {
-      wEdicion = watch(join(folder, 'public'), (_e, nombre) => {
+      wEdicion = watch(largo(join(folder, 'public')), (_e, nombre) => {
         if (nombre && EDICION.test(clave(`public/${nombre}`))) cambioEdicion()
       })
       wEdicion.on('error', () => {
@@ -166,7 +168,7 @@ function abrir(folder: string, entrada: string): Motor {
   }
   vigilarEdicion()
   try {
-    w = watch(folder, { recursive: true }, (_e, nombre) => {
+    w = watch(largo(folder), { recursive: true }, (_e, nombre) => {
       const ruta = clave(nombre ?? '')
       if (!ruta || /(^|\/)(node_modules|\.git)(\/|$)/.test(ruta)) return
       if (ruta.startsWith('public')) vigilarEdicion()
