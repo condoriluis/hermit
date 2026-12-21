@@ -6,7 +6,15 @@ import { join } from 'node:path'
 import type { Browser } from 'playwright-core'
 import { WebSocket } from 'ws'
 import { MAX_CUENTAS } from '../../shared/flow.ts'
-import { chromiumParaGoogle, lanzarChromium, matarNavegador, nombreDe, paginaNueva, SIN_CHROMIUM, SIN_VENTANA } from '../chromium.ts'
+import {
+  chromiumParaGoogle,
+  lanzarChromium,
+  matarNavegador,
+  nombreDe,
+  paginaNueva,
+  SIN_CHROMIUM,
+  SIN_VENTANA
+} from '../chromium.ts'
 import { guardar } from '../disco.ts'
 import { conectarCDP } from '../playwright.ts'
 import { URL_FLOW } from './pagina.ts'
@@ -72,13 +80,21 @@ function edgeDe(perfil: string) {
         let texto = ''
         res.setEncoding('utf8')
         res.on('data', (d) => (texto += d))
-        res.on('end', () => (res.statusCode === 200 ? ok(texto) : mal(new Error(`El CDP respondió ${res.statusCode}.`))))
+        res.on('end', () =>
+          res.statusCode === 200 ? ok(texto) : mal(new Error(`El CDP respondió ${res.statusCode}.`))
+        )
       })
       req.once('timeout', () => req.destroy(new Error('El CDP no respondió.')))
       req.once('error', mal)
       req.end()
     })
-  const responde = (p = puerto()) => (p ? pedir('/json/version', p).then(() => true, () => false) : Promise.resolve(false))
+  const responde = (p = puerto()) =>
+    p
+      ? pedir('/json/version', p).then(
+          () => true,
+          () => false
+        )
+      : Promise.resolve(false)
   const paginas = async () => {
     if (!puerto()) return []
     try {
@@ -147,7 +163,18 @@ function edgeDe(perfil: string) {
       // (nunca se deja el archivo apuntando a un puerto muerto) o se borra.
       writeFileSync(archivoPuerto, String(nuevo))
       // `--disable-sync` evita el diálogo «Se están sincronizando los datos» de Edge, que bloquea la ventana visible.
-      lanzarChromium(exe, [`--remote-debugging-port=${nuevo}`, `--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', ...extra], ventana)
+      lanzarChromium(
+        exe,
+        [
+          `--remote-debugging-port=${nuevo}`,
+          `--user-data-dir=${perfil}`,
+          '--no-first-run',
+          '--no-default-browser-check',
+          '--disable-sync',
+          ...extra
+        ],
+        ventana
+      )
       for (let i = 0; i < 40 && !(await responde(nuevo)); i++) await espera(500)
       return (await responde(nuevo)) ? nuevo : null
     }
@@ -182,8 +209,12 @@ function edgeDe(perfil: string) {
     sesiones: () =>
       alNavegador<{ cookies: { name: string; domain: string }[] }>('Storage.getCookies').then(
         ({ cookies }) => {
-          const de = (dominio: RegExp, nombre: RegExp) => cookies.some((c) => nombre.test(c.name) && dominio.test(c.domain.replace(/^\./, '')))
-          return { google: de(/(^|\.)google\.com$/, /^SAPISID$/), flow: de(new RegExp(`^${new URL(URL_FLOW).hostname.replaceAll('.', '\\.')}$`), /^(__Secure-)?OSID$/) }
+          const de = (dominio: RegExp, nombre: RegExp) =>
+            cookies.some((c) => nombre.test(c.name) && dominio.test(c.domain.replace(/^\./, '')))
+          return {
+            google: de(/(^|\.)google\.com$/, /^SAPISID$/),
+            flow: de(new RegExp(`^${new URL(URL_FLOW).hostname.replaceAll('.', '\\.')}$`), /^(__Secure-)?OSID$/)
+          }
         },
         () => ({ google: false, flow: false })
       ),
@@ -276,8 +307,14 @@ export function cuentasFlow(carpeta: string) {
         }
       }
       await e.cerrar()
-      if (!google) throw new Error(`No entraste con Google en ${nombreNavegador()}, o cerraste la ventana antes de llegar a Flow. Vuelve a intentarlo.`)
-      if (!flow) throw new Error('Cerraste la ventana antes de que Flow abriera con tu cuenta. Vuelve a intentarlo y ciérrala cuando veas tu foto arriba a la derecha de Flow.')
+      if (!google)
+        throw new Error(
+          `No entraste con Google en ${nombreNavegador()}, o cerraste la ventana antes de llegar a Flow. Vuelve a intentarlo.`
+        )
+      if (!flow)
+        throw new Error(
+          'Cerraste la ventana antes de que Flow abriera con tu cuenta. Vuelve a intentarlo y ciérrala cuando veas tu foto arriba a la derecha de Flow.'
+        )
       const correo = await e.enEdge((b) => correoEnFlow(b, join(carpeta, 'error.png')))
       if (!correo) throw new Error('Entraste, pero Flow no dijo con qué cuenta. Vuelve a intentarlo.')
       if (correo === deLaVoz) throw new Error(`${correo} es la cuenta de la voz: ya genera en Flow.`)
@@ -293,7 +330,8 @@ export function cuentasFlow(carpeta: string) {
   }
 
   return {
-    lista: (): CuentaFlow[] => lista.map((c) => ({ correo: c.correo, deLaVoz: false, enEdge: edge(c.id).enEdge, abrir: edge(c.id).abrir })),
+    lista: (): CuentaFlow[] =>
+      lista.map((c) => ({ correo: c.correo, deLaVoz: false, enEdge: edge(c.id).enEdge, abrir: edge(c.id).abrir })),
     agregando: () => agregando,
     error: () => error,
     /** Empieza a agregar una cuenta; acaba cuando cierras la ventana. */
