@@ -433,7 +433,7 @@ test('F5: color, filtros con intensidad, keyframes de color y preset de exportac
   assert.ok(Math.abs(mid.saturacion - 1.4) < 1e-5)
 })
 
-test('fuentesDeProyecto detecta modo clips, modo post-edición y maestro sin bucle', () => {
+test('fuentesDeProyecto detecta modo clips, modo post-edición y maestro sin bucle', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-fuentes-'))
   try {
     // 1. Estilo con out/*.mp4 (cualquier plantilla Remotion o video final) -> modo post
@@ -443,7 +443,7 @@ test('fuentesDeProyecto detecta modo clips, modo post-edición y maestro sin buc
     mkdirSync(revDir, { recursive: true })
     const outVideo = join(outDir, 'reddit-historia.mp4')
     writeFileSync(outVideo, 'mp4-base')
-    const rPost = fuentesDeProyecto(dir)
+    const rPost = await fuentesDeProyecto(dir)
     assert.equal(rPost.modo, 'post')
     assert.equal(rPost.fuentes[0]?.nombre, 'video-01')
     assert.equal(rPost.fuentes[0]?.ruta, outVideo)
@@ -463,7 +463,7 @@ test('fuentesDeProyecto detecta modo clips, modo post-edición y maestro sin buc
         ]
       })
     )
-    const rMaestro = fuentesDeProyecto(dir)
+    const rMaestro = await fuentesDeProyecto(dir)
     assert.equal(rMaestro.modo, 'post')
     assert.equal(rMaestro.fuentes[0]?.ruta, maestroMp4)
 
@@ -472,7 +472,7 @@ test('fuentesDeProyecto detecta modo clips, modo post-edición y maestro sin buc
     mkdirSync(clipsDir, { recursive: true })
     const esc1 = join(clipsDir, 'esc-01.mp4')
     writeFileSync(esc1, 'clip1')
-    const rClips = fuentesDeProyecto(dir)
+    const rClips = await fuentesDeProyecto(dir)
     assert.equal(rClips.modo, 'clips')
     assert.equal(rClips.fuentes[0]?.nombre, 'esc-01')
     assert.equal(rClips.fuentes[0]?.ruta, esc1)

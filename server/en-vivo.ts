@@ -31,7 +31,7 @@ import {
   pestana,
   sinAviso
 } from './redes/navegador.ts'
-import { duracionEInicioSync, tieneAudioSync } from './medios.ts'
+import { duracionEInicio, tieneAudio as hayAudio } from './medios.ts'
 
 /**
  * El live de la página Clips: pegas la URL de una emisión en directo y Hermit la graba en un buffer circular de
@@ -206,6 +206,24 @@ interface Vivo {
   caras?: Partial<Record<'vertical' | 'horizontal', CaraEnVivo>>
   /** Una detección de caras a la vez: la previa pregunta cada ~2,5 s y no se encimar. */
   caraOcupado?: boolean
+  /** El `paso` en curso: mide con ffprobe sin detener el servidor, y uno lento no se encima con el siguiente. */
+  mirando?: Promise<void>
+  /** El último clip que prepara su fuente: van de uno en uno (comparten `concat.txt` y `cortes.json`). */
+  preparando?: Promise<unknown>
+}
+
+/** Duración e inicio de un trozo del buffer o de un clip; ceros si ffprobe no lo lee (aún a medio escribir). */
+const medirTrozo = (ruta: string) => duracionEInicio(ruta).catch(() => ({ dur: 0, inicio: 0 }))
+
+/** FFmpeg sin detener el servidor: su código de salida y lo que dijo por stderr (`''` si ni arrancó). */
+function correrFfmpeg(args: string[]): Promise<{ status: number | null; stderr: string }> {
+  return new Promise((listo) => {
+    const p = spawn('ffmpeg', args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
+    let stderr = ''
+    p.stderr.on('data', (d) => (stderr += d))
+    p.on('error', () => listo({ status: null, stderr: '' }))
+    p.on('close', (status) => listo({ status, stderr }))
+  })
 }
 
 /** El estado que ven la página y el WebSocket: sin procesos ni rutas de trabajo. */
@@ -905,9 +923,11 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       if (c === 0) {
         // El último segmento y el último WAV se asientan al cerrar ffmpeg: un respiro y un repaso antes
         // de dar el live por terminado, para no perder la cola de la emisión.
-        setTimeout(() => {
+        setTimeout(async () => {
           if (v.estado === 'cerrado' || v.estado === 'error') return
-          paso(v)
+          // Si el repaso de cada 3 s está a medias, puede haber listado la carpeta antes: se espera y se mira otra vez.
+          await v.mirando
+          await mirar(v)
           v.estado = 'terminado'
           emitir()
         }, 3000)
@@ -1057,8 +1077,20 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     siguienteVoz(v)
   }
 
+  /** Un `paso` a la vez por live: si ya hay uno, se espera ese. */
+  function mirar(v: Vivo): Promise<void> {
+    v.mirando ??= (async () => {
+      try {
+        await paso(v)
+      } finally {
+        v.mirando = undefined
+      }
+    })()
+    return v.mirando
+  }
+
   /** Mira el buffer y la voz: segmentos nuevos, el anillo que se poda y los WAV que esperan transcripción. */
-  function paso(v: Vivo) {
+  async function paso(v: Vivo) {
     // «terminado» también drena la voz: los últimos trozos del live se terminan de transcribir.
     if (v.estado !== 'en-vivo' && v.estado !== 'conectando' && v.estado !== 'terminado') return
     const ahora = Date.now()
@@ -1102,7 +1134,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         const ruta = join(v.buffer, f)
         const st = statSync(ruta, { throwIfNoEntry: false })
         if (!st || v.segmentos.has(f) || ahora - st.mtimeMs < 2500) continue
-        const { dur } = duracionEInicioSync(ruta)
+        const { dur } = await medirTrozo(ruta)
         if (dur > 0) {
           v.segmentos.set(f, dur)
           toco = true
@@ -1131,7 +1163,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         const st = statSync(ruta, { throwIfNoEntry: false })
         if (!st || ahora - st.mtimeMs < 2500) continue
         if (v.colaVoz.some((c) => c.wav === ruta) || v.procesandoVoz === ruta || v.hechos.has(ruta)) continue
-        const { dur } = duracionEInicioSync(ruta)
+        const { dur } = await medirTrozo(ruta)
         if (dur <= 0) continue
         oirTrozo(v, ruta, v.offsetVoz)
         v.offsetVoz += dur
@@ -1161,86 +1193,78 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
   }
 
   /** Corta la ventana del buffer y deja `fuente-<n>.mp4` listo para `hacer.py`, con sus tiempos en `cortes.json`. */
-  function prepararFuente(
+  async function prepararFuente(
     v: Vivo,
     pedido: PedidoClip
-  ): { fuente: string; desde: number; hasta: number } | { error: string } {
+  ): Promise<{ fuente: string; desde: number; hasta: number } | { error: string }> {
     const w = ventana(v, pedido.segundos)
     if (!w)
       return { error: `El buffer aún no cubre ${pedido.segundos} s de live: espera a que pasen y vuelve a pedirlo.` }
     const nombre = `fuente-${v.proximo}.mp4`
     const salida = join(v.proyecto, nombre)
-    const r = spawnSync(
-      'ffmpeg',
-      [
-        '-hide_banner',
-        '-nostdin',
-        '-y',
-        '-v',
-        'error',
-        '-f',
-        'concat',
-        '-safe',
-        '0',
-        '-i',
-        w.lista,
-        '-map',
-        '0:v:0?',
-        '-map',
-        '0:a:0?',
-        '-c:v',
-        'copy',
-        '-c:a',
-        'aac',
-        '-b:a',
-        '160k',
-        '-movflags',
-        '+faststart',
-        salida
-      ],
-      { encoding: 'utf8' }
-    )
+    const r = await correrFfmpeg([
+      '-hide_banner',
+      '-nostdin',
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'concat',
+      '-safe',
+      '0',
+      '-i',
+      w.lista,
+      '-map',
+      '0:v:0?',
+      '-map',
+      '0:a:0?',
+      '-c:v',
+      'copy',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '160k',
+      '-movflags',
+      '+faststart',
+      salida
+    ])
     if (r.status !== 0 || !existsSync(salida)) {
       return { error: `No pude juntar los segmentos del buffer: ${(r.stderr || '').trim().split('\n').at(-1) ?? ''}` }
     }
     // El concat puede empezar donde empezó el live (pts grandes): `cortes.json` mide desde 0, así que se corre
     // el inicio a cero con una segunda pasada de copia (rápida: no re-codifica).
-    let s = duracionEInicioSync(salida)
+    let s = await medirTrozo(salida)
     if (s.inicio > 0.05) {
       const corrido = salida.replace(/\.mp4$/, '.corr.mp4')
-      const r2 = spawnSync(
-        'ffmpeg',
-        [
-          '-hide_banner',
-          '-nostdin',
-          '-y',
-          '-v',
-          'error',
-          '-i',
-          salida,
-          '-map',
-          '0:v:0?',
-          '-map',
-          '0:a:0?',
-          '-c',
-          'copy',
-          '-output_ts_offset',
-          `-${s.inicio.toFixed(3)}`,
-          '-movflags',
-          '+faststart',
-          corrido
-        ],
-        { encoding: 'utf8' }
-      )
+      const r2 = await correrFfmpeg([
+        '-hide_banner',
+        '-nostdin',
+        '-y',
+        '-v',
+        'error',
+        '-i',
+        salida,
+        '-map',
+        '0:v:0?',
+        '-map',
+        '0:a:0?',
+        '-c',
+        'copy',
+        '-output_ts_offset',
+        `-${s.inicio.toFixed(3)}`,
+        '-movflags',
+        '+faststart',
+        corrido
+      ])
       if (r2.status === 0 && existsSync(corrido)) {
         borrar(salida)
         renameSync(corrido, salida)
-        s = duracionEInicioSync(salida)
+        s = await medirTrozo(salida)
       }
     }
     // Sin audio no hay clip: la transcripción y el masterizado lo necesitan. Mejor decirlo que dejar que
     // `hacer.py` caiga en `masterizar.mjs` con un «map 0:a:0» sin pistas.
-    if (!tieneAudioSync(salida))
+    if (!(await hayAudio(salida).catch(() => false)))
       return {
         error: 'El live no está trayendo audio en este tramo: sin voz no hay subtítulos ni sonido para el clip.'
       }
@@ -1329,10 +1353,19 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     clip.estado = 'renderizando'
     clip.detalle = 'Preparando la fuente…'
     emitir()
+    // De uno en uno hasta lanzar su render, como cuando esto no soltaba el servidor: el de al lado reescribiría
+    // `concat.txt` y `cortes.json` mientras FFmpeg y `hacer.py` los leen.
+    const turno = (v.preparando ?? Promise.resolve()).then(() => preparar(v, clip))
+    v.preparando = turno.catch(() => {})
+    await turno
+  }
+
+  /** Corta la fuente del clip, escribe su `cortes.json` y lanza su render. */
+  async function preparar(v: Vivo, clip: ClipVivo) {
     // Un fallo de disco aquí no debe tumbar el servidor: el clip queda en error y sigue la cola.
-    let prep: ReturnType<typeof prepararFuente>
+    let prep: Awaited<ReturnType<typeof prepararFuente>>
     try {
-      prep = prepararFuente(v, clip.pedido)
+      prep = await prepararFuente(v, clip.pedido)
     } catch (e) {
       prep = { error: `No pude preparar la fuente del clip: ${mensaje(e)}` }
     }
@@ -1627,7 +1660,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     vivo = v
     lanzarFfmpeg(v, elegido)
     lanzarTranscriptor(v)
-    ticker ??= setInterval(() => vivo && paso(vivo), PASO_MS)
+    ticker ??= setInterval(() => vivo && void mirar(vivo), PASO_MS)
     ticker.unref?.()
     emitir()
     return publico(v)

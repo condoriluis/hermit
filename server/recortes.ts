@@ -16,16 +16,15 @@ import { mensaje } from '../shared/errores.ts'
 import { dos } from '../shared/formato.ts'
 import {
   appendFileSync,
-  copyFileSync,
   createReadStream,
   createWriteStream,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
-  statSync,
-  writeFileSync
+  statSync
 } from 'node:fs'
+import { copyFile, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Card, ServerPush } from '../shared/types.ts'
@@ -65,7 +64,7 @@ import {
 } from '../shared/recortes.ts'
 import { aplicarAccionTimeline, type AccionTimeline } from '../shared/recortes-acciones.ts'
 import { servirOnda } from './motor.ts'
-import { duracionDelVideoSync, duracionSync, rutaPython, tamanoDelVideoSync } from './medios.ts'
+import { duracion, duracionDelVideo, fila, rutaPython, tamanoDelVideo } from './medios.ts'
 
 type Estado = EstadoRearme
 type Clip = ClipRecorte
@@ -91,12 +90,16 @@ function rutaSegura(src: string): string | null {
 
 const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'])
 
-function duracionAudio(ruta: string): number {
-  return Math.max(0, duracionSync(ruta) || 0)
+/** La duración de un audio; `0` si ffprobe no la sabe. */
+async function duracionAudio(ruta: string): Promise<number> {
+  return Math.max(0, (await duracion(ruta).catch(() => 0)) || 0)
 }
 
-function audiosDe(proyecto: string): { nombre: string; src: string; duracion: number }[] {
-  const out: { nombre: string; src: string; duracion: number }[] = []
+/** La duración de un clip; `0` si ffprobe no la sabe. */
+const duracionClip = (ruta: string) => duracionDelVideo(ruta).catch(() => 0)
+
+async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string; duracion: number }[]> {
+  const out: { nombre: string; src: string; abs: string }[] = []
   const vistos = new Set<string>()
   for (const sub of ['audio', 'musica', 'voz', 'voces', '']) {
     const dir = sub ? join(proyecto, sub) : proyecto
@@ -119,10 +122,10 @@ function audiosDe(proyecto: string): { nombre: string; src: string; duracion: nu
       const norm = abs.replaceAll('\\', '/')
       if (vistos.has(norm)) continue
       vistos.add(norm)
-      out.push({ nombre: basename(f, ext), src: norm, duracion: duracionAudio(abs) })
+      out.push({ nombre: basename(f, ext), src: norm, abs })
     }
   }
-  return out
+  return Promise.all(out.map(async ({ abs, ...a }) => ({ ...a, duracion: await duracionAudio(abs) })))
 }
 
 type ModoProyecto = 'clips' | 'post'
@@ -170,11 +173,11 @@ function mp4DeOut(proyecto: string): { nombre: string; ruta: string; t: number }
 }
 
 /** Fuentes editables de un proyecto: `clips/esc-*.mp4` (Frutinovela) o los MP4 finales de `out/` (todos los demás estilos). */
-export function fuentesDeProyecto(proyecto: string): {
+export async function fuentesDeProyecto(proyecto: string): Promise<{
   modo: ModoProyecto
   fuentes: FuenteVideo[]
   salidaPost?: string
-} {
+}> {
   const dirClips = join(proyecto, 'clips')
   if (existsSync(dirClips)) {
     const escs = readdirSync(dirClips)
@@ -183,10 +186,12 @@ export function fuentesDeProyecto(proyecto: string): {
     if (escs.length) {
       return {
         modo: 'clips',
-        fuentes: escs.map((f) => {
-          const ruta = join(dirClips, f)
-          return { nombre: basename(f, '.mp4'), ruta, duracion: duracionDelVideoSync(ruta), t: statSync(ruta).mtimeMs }
-        })
+        fuentes: await Promise.all(
+          escs.map(async (f) => {
+            const ruta = join(dirClips, f)
+            return { nombre: basename(f, '.mp4'), ruta, duracion: await duracionClip(ruta), t: statSync(ruta).mtimeMs }
+          })
+        )
       }
     }
   }
@@ -204,10 +209,12 @@ export function fuentesDeProyecto(proyecto: string): {
       return {
         modo: 'post',
         salidaPost: salAbs,
-        fuentes: maestro.fuentes.map((f) => {
-          const abs = join(proyecto, f.maestro)
-          return { nombre: f.nombre, ruta: abs, duracion: duracionDelVideoSync(abs), t: statSync(abs).mtimeMs }
-        })
+        fuentes: await Promise.all(
+          maestro.fuentes.map(async (f) => {
+            const abs = join(proyecto, f.maestro)
+            return { nombre: f.nombre, ruta: abs, duracion: await duracionClip(abs), t: statSync(abs).mtimeMs }
+          })
+        )
       }
     }
   }
@@ -216,15 +223,17 @@ export function fuentesDeProyecto(proyecto: string): {
     return {
       modo: 'post',
       salidaPost: outMp4[0].ruta,
-      fuentes: outMp4.map((o) => ({ nombre: o.nombre, ruta: o.ruta, duracion: duracionDelVideoSync(o.ruta), t: o.t }))
+      fuentes: await Promise.all(
+        outMp4.map(async (o) => ({ nombre: o.nombre, ruta: o.ruta, duracion: await duracionClip(o.ruta), t: o.t }))
+      )
     }
   }
   return { modo: 'clips', fuentes: [] }
 }
 
 /** Los clips editables de un proyecto (clips de escena o video maestro de post-edición). */
-function clipsDe(proyecto: string): FuenteVideo[] {
-  return fuentesDeProyecto(proyecto).fuentes
+async function clipsDe(proyecto: string): Promise<FuenteVideo[]> {
+  return (await fuentesDeProyecto(proyecto)).fuentes
 }
 
 /**
@@ -444,8 +453,8 @@ function huellaDe(proyecto: string, clips: { t: number }[]): number {
 /** El GET medido hace un momento sigue valiendo: los clips no cambiaron ni los ajustes. */
 const medidas = new Map<string, { huella: number; modo: ModoProyecto; clips: Clip[] }>()
 
-function clipsMedidos(proyecto: string): { modo: ModoProyecto; clips: Clip[] } {
-  const info = fuentesDeProyecto(proyecto)
+async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; clips: Clip[] }> {
+  const info = await fuentesDeProyecto(proyecto)
   const crudos = info.fuentes
   const h = huellaDe(proyecto, crudos)
   const guardada = medidas.get(proyecto)
@@ -554,8 +563,8 @@ export function recortes(
     return { proyecto: py, cardId: cardDeProyecto(py)?.id }
   }
 
-  function leerDocumento(proyecto: string): { modo: ModoProyecto; clipsBase: Clip[]; doc: RecortesDoc } {
-    const { modo, clips } = clipsMedidos(proyecto)
+  async function leerDocumento(proyecto: string): Promise<{ modo: ModoProyecto; clipsBase: Clip[]; doc: RecortesDoc }> {
+    const { modo, clips } = await clipsMedidos(proyecto)
     const nombres = new Set(clips.map((c) => c.nombre))
     const duraciones = Object.fromEntries(clips.map((c) => [c.nombre, c.duracion]))
     let audios: PistaAudio[] = []
@@ -609,17 +618,16 @@ export function recortes(
     return { estado, log }
   }
 
-  function lanzarRearme(
+  async function lanzarRearme(
     proyecto: string,
     cardId: string | undefined,
     opts?: { formato?: unknown; exportar?: unknown }
-  ): { ok: true } | { error: string; status: number } {
-    const info = fuentesDeProyecto(proyecto)
+  ): Promise<{ ok: true } | { error: string; status: number }> {
+    const info = await fuentesDeProyecto(proyecto)
     const clips = info.fuentes
     if (!clips.length) return { error: 'Ese proyecto no tiene clips o video para exportar.', status: 404 }
     if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4')))
       return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
-    if (corriendo.has(proyecto)) return { error: 'Ya se está exportando este video.', status: 409 }
     if (!existsSync(unir)) return { error: 'No encuentro unir.py en las skills.', status: 500 }
 
     const card = (cardId ? cards().find((c) => c.id === cardId) : undefined) ?? cardDeProyecto(proyecto)
@@ -634,8 +642,11 @@ export function recortes(
       exportGuardado = normalizarExport(crudoDoc)
     } catch {}
     const refVideo = info.modo === 'post' ? (info.salidaPost ?? clips[0].ruta) : video
-    const formato = normalizarFormato(opts?.formato) ?? formatoGuardado ?? (refVideo ? formaDe(refVideo) : 'vertical')
+    const formato =
+      normalizarFormato(opts?.formato) ?? formatoGuardado ?? (refVideo ? await formaDe(refVideo) : 'vertical')
     const exportPreset = normalizarExport(opts?.exportar) ?? exportGuardado
+    // Aquí, tras lo último que espera (`formaDe`) y antes de marcarlo: dos «Exportar» seguidos no lanzan dos rearmes.
+    if (corriendo.has(proyecto)) return { error: 'Ya se está exportando este video.', status: 409 }
     const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })
@@ -666,7 +677,7 @@ export function recortes(
     const pctUnir = (p: number) =>
       necesitaRender ? Math.min(99, 65 + Math.round((p / 100) * 35)) : Math.min(99, Math.max(0, p))
 
-    const continuar = () => {
+    const continuar = async () => {
       let maestroDoc: MaestroDoc | null = null
       let salidaPost = ''
       if (info.modo === 'post') {
@@ -675,7 +686,9 @@ export function recortes(
         // Cuando las fuentes son las copias `maestro-*` de la vez anterior, el origen real está en `previo.fuentes`:
         // tras un `final.py` hay que recopiar desde ahí —la copia quedó con los píxeles del video viejo—.
         const origenDe = new Map((previo?.fuentes ?? []).map((f) => [resolve(join(proyecto, f.maestro)), f.origen]))
-        const fuentesMaestro = clips.map((c, idx) => {
+        // Copiar un MP4 entero lleva su rato: se copia sin detener el servidor, de uno en uno como antes.
+        const fuentesMaestro: MaestroDoc['fuentes'] = []
+        for (const [idx, c] of clips.entries()) {
           const nomRel = join('revision', `maestro-${dos(idx + 1)}.mp4`)
           const destAbs = join(proyecto, nomRel)
           const ya = previo?.fuentes.find((f) => f.nombre === c.nombre)
@@ -684,11 +697,11 @@ export function recortes(
           const tAhora = statSync(origen, { throwIfNoEntry: false })?.mtimeMs ?? c.t
           if (resolve(origen) !== resolve(destAbs)) {
             if (!ya || !existsSync(destAbs) || Math.abs(tAhora - ya.origenMtime) > 25) {
-              copyFileSync(origen, destAbs)
+              await copyFile(origen, destAbs)
             }
           }
-          return { nombre: c.nombre, origen, maestro: nomRel, origenMtime: tAhora }
-        })
+          fuentesMaestro.push({ nombre: c.nombre, origen, maestro: nomRel, origenMtime: tAhora })
+        }
         maestroDoc = {
           modo: 'post',
           salida: salidaPost,
@@ -783,7 +796,12 @@ export function recortes(
       p1.on('close', (codigo) => {
         if (codigo === 0) {
           ultimaEtapa = 'Rearmando video'
-          continuar()
+          continuar().catch((err) => {
+            corriendo.delete(proyecto)
+            log.write(String(err))
+            log.end()
+            guardarEstado({ estado: 'error', fin: Date.now(), codigo: -1 })
+          })
         } else {
           corriendo.delete(proyecto)
           log.end()
@@ -798,7 +816,7 @@ export function recortes(
       })
     } else {
       guardarEstado({ progreso: 2, etapa: info.modo === 'post' ? 'Preparando exportación' : 'Analizando clips' })
-      continuar()
+      await continuar()
     }
     return { ok: true }
   }
@@ -936,13 +954,13 @@ export function recortes(
       if (!segura) return (json(res, 400, { error: 'Ruta inválida' }), true)
       const abs = isAbsolute(segura) ? resolve(segura) : resolve(proyecto, segura)
       const dentro = abs.startsWith(resolve(proyecto) + sep) || abs === resolve(proyecto)
-      const conocido = clipsDe(proyecto).some((c) => resolve(c.ruta) === abs)
+      const conocido = (await clipsDe(proyecto)).some((c) => resolve(c.ruta) === abs)
       if (!dentro && !conocido) return (json(res, 403, { error: 'Fuera del proyecto' }), true)
       return (servirOnda(res, abs), true)
     }
 
     if (esAudios) {
-      return (json(res, 200, { audios: audiosDe(proyecto) }), true)
+      return (json(res, 200, { audios: await audiosDe(proyecto) }), true)
     }
 
     if (esSubirAudio) {
@@ -956,19 +974,19 @@ export function recortes(
       const dirAudio = join(proyecto, 'audio')
       mkdirSync(dirAudio, { recursive: true })
       const abs = join(dirAudio, limpio)
-      writeFileSync(abs, Buffer.from(audioBase64, 'base64'))
+      // Hasta ~25 MB: se escriben sin detener el servidor.
+      await writeFile(abs, Buffer.from(audioBase64, 'base64'))
       const src = abs.replaceAll('\\', '/')
-      return (
-        json(res, 200, { ok: true, audio: { nombre: basename(limpio, ext), src, duracion: duracionAudio(abs) } }), true
-      )
+      const audio = { nombre: basename(limpio, ext), src, duracion: await duracionAudio(abs) }
+      return (json(res, 200, { ok: true, audio }), true)
     }
 
     if (esAutoSubs) {
       if (trabajaEnPieza(proyecto))
         return (json(res, 409, { error: 'El hilo está editando el vídeo ahora mismo.' }), true)
-      const info = fuentesDeProyecto(proyecto)
+      const info = await fuentesDeProyecto(proyecto)
       if (!info.fuentes.length) return (json(res, 404, { error: 'No encontré vídeo o clips para transcribir.' }), true)
-      const { doc } = leerDocumento(proyecto)
+      const { doc } = await leerDocumento(proyecto)
       const porNombre = new Map(info.fuentes.map((f) => [f.nombre, f]))
       const ordenadas = doc.orden?.length
         ? doc.orden.map((n) => porNombre.get(n)).filter((x): x is NonNullable<typeof x> => !!x)
@@ -1033,7 +1051,7 @@ export function recortes(
     }
 
     if (esGet) {
-      const { modo, clips } = clipsMedidos(proyecto)
+      const { modo, clips } = await clipsMedidos(proyecto)
       const nombres = new Set(clips.map((c) => c.nombre))
       const duraciones = Object.fromEntries(clips.map((c) => [c.nombre, c.duracion]))
       let audios: PistaAudio[] = []
@@ -1180,7 +1198,7 @@ export function recortes(
     }
 
     if (esTimelineGet) {
-      const { clipsBase, doc } = leerDocumento(proyecto)
+      const { clipsBase, doc } = await leerDocumento(proyecto)
       const pos = calcularPosiciones(clipsBase, doc.clips, doc.orden)
       const { estado } = estadoConLog(proyecto)
       return (
@@ -1223,7 +1241,7 @@ export function recortes(
           : []
       if (!lista.length) return (json(res, 400, { error: 'Envía `accion` o `acciones`.' }), true)
 
-      const { clipsBase, doc: inicial } = leerDocumento(proyecto)
+      const { clipsBase, doc: inicial } = await leerDocumento(proyecto)
       if (!clipsBase.length) return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
 
       const revision = join(proyecto, 'revision')
@@ -1297,7 +1315,7 @@ export function recortes(
 
       let renderResp: { ok?: boolean; error?: string } | undefined
       if (renderPedido) {
-        const rr = lanzarRearme(proyecto, cardId, renderPedido)
+        const rr = await lanzarRearme(proyecto, cardId, renderPedido)
         if ('error' in rr) return (json(res, rr.status, { error: rr.error, resultados }), true)
         renderResp = { ok: true }
       }
@@ -1315,7 +1333,7 @@ export function recortes(
     }
 
     if (esGuardar) {
-      const clips = clipsDe(proyecto)
+      const clips = await clipsDe(proyecto)
       if (!clips.length) return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
       const nombres = new Set(clips.map((c) => c.nombre))
       const duraciones = Object.fromEntries(clips.map((c) => [c.nombre, c.duracion]))
@@ -1366,7 +1384,7 @@ export function recortes(
     }
 
     // Rearmar.
-    const rr = lanzarRearme(proyecto, cardId, { formato: formatoPeticion, exportar: exportarPeticion })
+    const rr = await lanzarRearme(proyecto, cardId, { formato: formatoPeticion, exportar: exportarPeticion })
     if ('error' in rr) return (json(res, rr.status, { error: rr.error }), true)
     return (json(res, 200, { ok: true }), true)
   }
@@ -1378,6 +1396,9 @@ const CUADROS = 12
  *  por cada uno — se sirve la tira que haya (se refresca ~cada segundo y medio). */
 const tiraHecha = new Map<string, number>()
 const tiraEnCurso = new Map<string, Promise<boolean>>()
+/** Las tiras que se sacan a la vez: la línea de tiempo pide la de cada clip al abrirse, y FFmpeg decodifica con todos
+ *  los núcleos: con dos ya están llenos, y más lanzados de golpe detienen el servidor (`npm run medir-editor`). */
+const tiras = fila(2)
 
 /** La tira de fotogramas de un clip: un sprite jpg de CUADROS cuadros tomados de los tramos que quedan (los
  *  mismos que `tramosDe` de la web y `unir.py`: de `desde` a su fin, menos los `quita`), en `revision/filmstrip/`. */
@@ -1385,7 +1406,7 @@ async function filmstrip(res: ServerResponse, proyecto: string, nombre: string, 
   const fallo = (codigo: number, error: string) => {
     json(res, codigo, { error })
   }
-  const todos = clipsDe(proyecto)
+  const todos = await clipsDe(proyecto)
   let clip = todos.find((c) => c.nombre === nombre)
   if (!clip) {
     try {
@@ -1462,41 +1483,44 @@ async function filmstrip(res: ServerResponse, proyecto: string, nombre: string, 
   // generación espera la que ya corre.
   let pendiente = tiraEnCurso.get(clave)
   if (!pendiente) {
-    pendiente = new Promise<boolean>((res) => {
-      const proc = spawn(
-        'ffmpeg',
-        [
-          '-nostdin',
-          '-y',
-          '-v',
-          'error',
-          '-i',
-          clip.ruta,
-          '-filter_complex',
-          filtro,
-          '-map',
-          '[vo]',
-          '-frames:v',
-          '1',
-          '-q:v',
-          '4',
-          img
-        ],
-        { windowsHide: true }
-      )
-      proc.on('close', (codigo) => {
-        tiraEnCurso.delete(clave)
-        tiraHecha.set(clave, Date.now())
-        if (codigo === 0 && existsSync(img)) {
-          guardar(meta, huella)
-          res(true)
-        } else res(false)
-      })
-      proc.on('error', () => {
-        tiraEnCurso.delete(clave)
-        res(false)
-      })
-    })
+    pendiente = tiras(
+      () =>
+        new Promise<boolean>((res) => {
+          const proc = spawn(
+            'ffmpeg',
+            [
+              '-nostdin',
+              '-y',
+              '-v',
+              'error',
+              '-i',
+              clip.ruta,
+              '-filter_complex',
+              filtro,
+              '-map',
+              '[vo]',
+              '-frames:v',
+              '1',
+              '-q:v',
+              '4',
+              img
+            ],
+            { windowsHide: true }
+          )
+          proc.on('close', (codigo) => {
+            tiraEnCurso.delete(clave)
+            tiraHecha.set(clave, Date.now())
+            if (codigo === 0 && existsSync(img)) {
+              guardar(meta, huella)
+              res(true)
+            } else res(false)
+          })
+          proc.on('error', () => {
+            tiraEnCurso.delete(clave)
+            res(false)
+          })
+        })
+    )
     tiraEnCurso.set(clave, pendiente)
   }
   if (!(await pendiente)) return fallo(500, 'No pude sacar los fotogramas.')
@@ -1511,8 +1535,8 @@ async function filmstrip(res: ServerResponse, proyecto: string, nombre: string, 
   enviar()
 }
 
-/** El ancho y alto del video, para saber si es vertical u horizontal. */
-function formaDe(video: string): 'vertical' | 'horizontal' {
-  const { w, h } = tamanoDelVideoSync(video)
+/** El ancho y alto del video, para saber si es vertical u horizontal; horizontal si ffprobe no lo sabe. */
+async function formaDe(video: string): Promise<'vertical' | 'horizontal'> {
+  const { w, h } = await tamanoDelVideo(video).catch(() => ({ w: 0, h: 0 }))
   return h > w ? 'vertical' : 'horizontal'
 }
