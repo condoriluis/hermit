@@ -94,7 +94,7 @@ export type Video = {
   getAttribute(nombre: string): string | null
   play(): Promise<void>
   pause(): void
-  style: Pick<CSSStyleDeclaration, 'opacity' | 'transform' | 'clipPath' | 'filter' | 'zIndex'>
+  style: Pick<CSSStyleDeclaration, 'opacity' | 'transform' | 'clipPath' | 'filter' | 'zIndex' | 'maskImage'>
 }
 
 export type Cual = 'a' | 'b'
@@ -183,6 +183,7 @@ function transcurrido(e: EstadoMotor, seg: SegProg, v: Video, ahora: number): nu
 export function reponer<V extends Video>(env: Entorno<V>, v: V, gain = 1, seg?: SegProg, localOut = 0) {
   v.playbackRate = seg && seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
   env.lienzo(v, null)
+  v.style.maskImage = ''
   env.visual(v, seg, localOut, 1)
   env.ganancia(v, gain)
 }
@@ -198,13 +199,17 @@ export function apilar(delante: Video, detras: Video) {
   detras.style.zIndex = '-1'
 }
 
-/** El video que acaba de salir, o el que no se usa: en pausa, transparente, sin transformación ni recorte, y callado. */
+/**
+ * El video que acaba de salir, o el que no se usa: en pausa, transparente, sin transformación, recorte ni máscara, y
+ * callado.
+ */
 export function retirar<V extends Video>(env: Entorno<V>, v: V) {
   v.pause()
   env.lienzo(v, null)
   v.style.opacity = '0'
   v.style.transform = ''
   v.style.clipPath = ''
+  v.style.maskImage = ''
   env.ganancia(v, 0)
 }
 
@@ -335,6 +340,49 @@ export class MascaraDisolver {
 }
 
 /**
+ * La máscara del video de encima en `circleopen`, `circleclose` y `radial` (`mask-image`), como xfade (`vf_xfade.c`,
+ * con `progress = 1 − pr`): lo de encima se ve con alfa `1 − smoothstep(t − t0)` en un borde de ancho 1. En los círculos,
+ * `t` es la distancia al centro en medias diagonales (`hypot(x − W/2, y − H/2)/hypot(W/2, H/2)`, el radio
+ * `farthest-corner`); en `circleopen` lo que entra, encima, tiene `t0 = 3·pr − 1,5`, y en `circleclose` lo que sale,
+ * encima, `t0 = 1,5 − 3·pr`: un borde muy suave que cruza todo el cuadro. En `radial`, `t` es el ángulo desde arriba en
+ * horario (el de `conic-gradient`; xfade mide `atan2(x − W/2, y − H/2)`, que es `π − t`) y lo que entra, encima, tiene
+ * `t0 = π − 1 − (0,5 − pr)·2,5π`: un barrido en giro con un borde de un radián. La rampa va en `TRAMOS` paradas rectas
+ * (se aparta menos de 1/255 de la curva) y solo las que caen en el cuadro. `''`: esa transición no lleva máscara.
+ */
+export function mascaraBorde(tipo: string, pr: number): string {
+  const p = clamp(pr, 0, 1)
+  const [forma, t0, max, escala, unidad] =
+    tipo === 'circleopen'
+      ? ['radial-gradient(circle farthest-corner at 50% 50%', 3 * p - 1.5, 1, 100, '%']
+      : tipo === 'circleclose'
+        ? ['radial-gradient(circle farthest-corner at 50% 50%', 1.5 - 3 * p, 1, 100, '%']
+        : tipo === 'radial'
+          ? [
+              'conic-gradient(from 0deg at 50% 50%',
+              Math.PI - 1 - (0.5 - p) * 2.5 * Math.PI,
+              2 * Math.PI,
+              180 / Math.PI,
+              'deg'
+            ]
+          : ['', 0, 0, 0, '']
+  if (!forma) return ''
+  const alfa = (t: number) => 1 - suave(t0, t0 + 1, t)
+  const ts = [0, max]
+  for (let k = 0; k <= TRAMOS; k++) {
+    const t = t0 + k / TRAMOS
+    if (t > 0 && t < max) ts.push(t)
+  }
+  ts.sort((x, y) => x - y)
+  // La máscara solo usa el alfa: cada parada es negro mezclado con transparente en esa parte.
+  const parada = (t: number) =>
+    `color-mix(in srgb, black ${(alfa(t) * 100).toFixed(2)}%, transparent) ${(t * escala).toFixed(3)}${unidad}`
+  return `${forma}, ${ts.map(parada).join(', ')})`
+}
+
+/** En cuántos tramos rectos va la rampa de `mascaraBorde`. */
+const TRAMOS = 16
+
+/**
  * La mezcla del borde, en el cuadro `pr` de la unión: todas las transiciones de `unir.py` con su duración. `b`, lo
  * que entra, va encima (`paso` lo apila así), salvo en `circleclose`.
  */
@@ -352,27 +400,22 @@ export function mezcla<V extends Video>(
   tB = 0
 ) {
   const { visual } = env
+  // En `slide*` los dos se corren juntos y enteros, pegados: lo que sale se va del todo mientras lo que entra llega.
   if (tipo === 'slideleft') {
-    visual(a, segA, tA, 1, `translateX(${-pr * 30}%)`)
+    visual(a, segA, tA, 1, `translateX(${-pr * 100}%)`)
     visual(b, segB, tB, 1, `translateX(${(1 - pr) * 100}%)`)
   } else if (tipo === 'slideright') {
-    visual(a, segA, tA, 1, `translateX(${pr * 30}%)`)
+    visual(a, segA, tA, 1, `translateX(${pr * 100}%)`)
     visual(b, segB, tB, 1, `translateX(${-(1 - pr) * 100}%)`)
   } else if (tipo === 'slideup') {
-    visual(a, segA, tA, 1, `translateY(${-pr * 30}%)`)
+    visual(a, segA, tA, 1, `translateY(${-pr * 100}%)`)
     visual(b, segB, tB, 1, `translateY(${(1 - pr) * 100}%)`)
   } else if (tipo === 'slidedown') {
-    visual(a, segA, tA, 1, `translateY(${pr * 30}%)`)
+    visual(a, segA, tA, 1, `translateY(${pr * 100}%)`)
     visual(b, segB, tB, 1, `translateY(${-(1 - pr) * 100}%)`)
-  } else if (tipo === 'circleopen' || tipo === 'circleclose' || tipo === 'radial') {
-    visual(a, segA, tA, 1)
-    visual(b, segB, tB, 1)
-    const rPct = tipo === 'circleclose' ? (1 - pr) * 75 : pr * 75
-    if (tipo === 'circleclose') a.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
-    else b.style.clipPath = `circle(${rPct.toFixed(1)}% at 50% 50%)`
-  } else if (tipo === 'dissolve') {
-    // Cada píxel del video exportado es entero de lo que sale o de lo que entra: `b`, encima, deja ver los suyos que ya
-    // cambiaron, una parte `pr`.
+  } else if (tipo === 'dissolve' || tipo === 'circleopen' || tipo === 'circleclose' || tipo === 'radial') {
+    // Los dos enteros: el de encima deja ver el de debajo por su lienzo (`dissolve`: cada píxel exportado es entero de
+    // uno o del otro) o por su máscara (`circle*`, `radial`: el borde suave, abajo).
     visual(a, segA, tA, 1)
     visual(b, segB, tB, 1)
   } else {
@@ -382,6 +425,11 @@ export function mezcla<V extends Video>(
     visual(a, segA, tA, wB < 1 ? wA / (1 - wB) : 0)
     visual(b, segB, tB, wB)
   }
+  // `circle*` y `radial`: el de encima, opaco, se ve por la máscara de su borde suave (`mascaraBorde`); el de debajo,
+  // entero. Así el navegador pinta `mix` de xfade en cada píxel.
+  const mascara = mascaraBorde(tipo, pr)
+  a.style.maskImage = tipo === 'circleclose' ? mascara : ''
+  b.style.maskImage = tipo === 'circleclose' ? '' : mascara
   // Lo que xfade pinta píxel a píxel va por el lienzo de cada video, después de su imagen (que el lienzo copia).
   const bloque = tipo === 'pixelize' ? bloquePixelize(pr) : 0
   env.lienzo(a, bloque ? { bloque } : null)
