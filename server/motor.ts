@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { existsSync, readFileSync, statSync, watch } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import type { ServerResponse } from 'node:http'
-import { join, matchesGlob, resolve } from 'node:path'
+import { basename, extname, join, matchesGlob, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { picosAudioNativo } from './native.ts'
 
@@ -13,15 +14,33 @@ import { picosAudioNativo } from './native.ts'
  * segundo se puede ver y recorrer. Las skills no hacen nada para tenerlo. La página es `motor-pagina.jsx`; el monitor la
  * cambia por la nueva sin parpadear ni perder el segundo (`web/src/Monitor.tsx`). Los motores que ya no se ven se
  * liberan tras cinco minutos; al volver, su versión sigue avanzando para que el monitor recargue el código correcto.
+ *
+ * El script va por su huella (`motor/motor-<hash>.js`) y las imágenes y fuentes que importa el código, como archivos
+ * (`motor/<nombre>-<hash>.png`): los dos se guardan en el navegador para siempre, y una recarga que no cambió el código
+ * no vuelve a bajar nada. La edición a mano (`public/edicion.json`) no recarga la página: el Inspector se la manda al
+ * monitor al instante, y lo que la cambie desde fuera (el agente) sube `edicion` para que la página la relea.
  */
 
-/** Cómo va el motor de una carpeta: `v` sube con cada versión que se puede ver; `error`, por qué no salió la última. */
-export type EstadoMotor = { v: number; armando: boolean; error?: string }
+/**
+ * Cómo va el motor de una carpeta: `v` sube con cada versión que se puede ver; `error`, por qué no salió la última;
+ * `edicion`, con cada cambio de `public/edicion.json` que no hizo el Inspector.
+ */
+export type EstadoMotor = { v: number; armando: boolean; error?: string; edicion: number }
+
+/** Un archivo de la página armada (el script o una imagen que importa), por su nombre con huella. */
+type Salida = { tipo: string; datos: Uint8Array }
 
 type Motor = EstadoMotor & {
   folder: string
   entrada: string
+  /** El nombre del script de la versión que se ve (`motor-<hash>.js`). */
   js?: string
+  /** Lo armado, por nombre: la versión que se ve y la anterior (una página que aún la carga no se queda sin ella). */
+  salidas: Map<string, Salida>
+  anteriores: Map<string, Salida>
+  /** El último `edicion.json` que se vio en el disco y el último que escribió el Inspector (`edicionEscrita`). */
+  edicionVista?: string
+  edicionEscrita?: string
   /** El armado incremental de esbuild: la segunda vez solo relee lo que cambió. */
   ctx?: Promise<any>
   /** La hora de `motor-pagina.jsx` con que se hizo `ctx`: si la página cambia, se vuelve a hacer. */
@@ -83,8 +102,20 @@ export function motorDe(folder: string, avisar: () => void, ignorar: string[] = 
   m.avisar = avisar
   m.ignorar = ignorar.map((g) => g.toLowerCase())
   m.usado = Date.now()
-  return { v: m.v, armando: m.armando, error: m.error }
+  return { v: m.v, armando: m.armando, error: m.error, edicion: m.edicion }
 }
+
+/**
+ * El Inspector guardó `edicion.json` en `folder` (`POST …/edicion`): ese cambio ya lo tiene la página, así que el
+ * vigilante no la hace releer. Se llama antes de escribirlo.
+ */
+export function edicionEscrita(folder: string, texto: string) {
+  const m = motores.get(clave(resolve(folder)))
+  if (m) m.edicionEscrita = texto
+}
+
+/** `public/edicion.json` y el temporal con que lo escribe `guardar()`, en la forma de `clave`. */
+const EDICION = /^public\/edicion\.json(\.tmp)?$/
 
 function abrir(folder: string, entrada: string): Motor {
   if (motores.size >= MAX) [...motores.values()].sort((a, b) => a.usado - b.usado)[0].cerrar()
@@ -94,7 +125,10 @@ function abrir(folder: string, entrada: string): Motor {
     folder,
     entrada,
     v: 0,
+    edicion: 0,
     armando: false,
+    salidas: new Map(),
+    anteriores: new Map(),
     entradas: new Set(),
     desde: 0,
     ignorar: [],
@@ -104,13 +138,39 @@ function abrir(folder: string, entrada: string): Motor {
     cerrar
   }
   // Lo que cambia en la carpeta: lo que entra en el video se vuelve a armar; lo de `public/` (imágenes, la voz) solo
-  // pide recargar la página. Se juntan los cambios de un cuarto de segundo. Windows también avisa cuando solo se lee un
-  // archivo: lo que no cambió desde la versión que se ve no cuenta.
+  // pide recargar la página, salvo `edicion.json`, que la página relee sin recargar. Se juntan los cambios de un cuarto
+  // de segundo. Windows también avisa cuando solo se lee un archivo: lo que no cambió desde la versión que se ve no cuenta.
   let w: ReturnType<typeof watch> | undefined
+  // `edicion.json` tiene su propio vigilante, solo de `public/` y sin `recursive`: el recursivo de Node en Linux deja de
+  // avisar de un archivo en cuanto se reemplaza, que es como lo escriben `guardar()` y el agente. Lo que avise cualquiera
+  // de los dos se relee una vez (`releerEdicion` compara con lo último que vio).
+  let wEdicion: ReturnType<typeof watch> | undefined
+  let timerEdicion: ReturnType<typeof setTimeout> | undefined
+  const cambioEdicion = () => {
+    clearTimeout(timerEdicion)
+    timerEdicion = setTimeout(() => void releerEdicion(m), 100)
+  }
+  const vigilarEdicion = () => {
+    if (wEdicion) return
+    try {
+      wEdicion = watch(join(folder, 'public'), (_e, nombre) => {
+        if (nombre && EDICION.test(clave(`public/${nombre}`))) cambioEdicion()
+      })
+      wEdicion.on('error', () => {
+        wEdicion?.close()
+        wEdicion = undefined
+      })
+    } catch {
+      // Aún no hay `public/`: se vuelve a intentar cuando aparezca.
+    }
+  }
+  vigilarEdicion()
   try {
     w = watch(folder, { recursive: true }, (_e, nombre) => {
       const ruta = clave(nombre ?? '')
       if (!ruta || /(^|\/)(node_modules|\.git)(\/|$)/.test(ruta)) return
+      if (ruta.startsWith('public')) vigilarEdicion()
+      if (EDICION.test(ruta)) return cambioEdicion()
       const entra = m.entradas.has(ruta) || ruta.startsWith('src/')
       if ((!entra && !ruta.startsWith('public/')) || m.ignorar.some((g) => matchesGlob(ruta, g))) return
       const st = statSync(join(folder, nombre!), { throwIfNoEntry: false })
@@ -131,7 +191,9 @@ function abrir(folder: string, entrada: string): Motor {
   } catch {}
   function cerrar() {
     clearTimeout(timer)
+    clearTimeout(timerEdicion)
     w?.close()
+    wEdicion?.close()
     m.otraVez = false
     m.avisar = () => {}
     void m.ctx?.then((c) => c.dispose()).catch(() => {})
@@ -139,7 +201,26 @@ function abrir(folder: string, entrada: string): Motor {
   }
   motores.set(clave(folder), m)
   void armar(m)
+  void leerEdicion(m).then((texto) => {
+    m.edicionVista ??= texto
+  })
   return m
+}
+
+/** El `public/edicion.json` de un motor tal cual está en el disco (`''` si no está). */
+const leerEdicion = (m: Motor) => readFile(join(m.folder, 'public', 'edicion.json'), 'utf8').catch(() => '')
+
+/**
+ * Cambió `public/edicion.json`: si no es lo que ya escribió el Inspector (lo cambió el agente, o a mano), `edicion` sube y
+ * la interfaz le pide a la página que lo relea, sin recargarla.
+ */
+async function releerEdicion(m: Motor) {
+  const texto = await leerEdicion(m)
+  if (motores.get(clave(m.folder)) !== m || texto === m.edicionVista) return
+  m.edicionVista = texto
+  if (texto === m.edicionEscrita) return
+  m.edicion++
+  m.avisar()
 }
 
 /** El esbuild del proyecto, el mismo con que Remotion arma sus renders: así no hace falta otro. */
@@ -187,8 +268,10 @@ async function contexto(m: Motor) {
       }))
     }
   }
-  const imagenes = Object.fromEntries(
-    ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.woff', '.woff2', '.ttf', '.otf'].map((e) => [e, 'dataurl'])
+  // Las imágenes y las fuentes que importa el código van aparte, con su huella en el nombre, como en el render: dentro
+  // del script (en base64) lo inflaban y se volvían a bajar con cada versión.
+  const archivos = Object.fromEntries(
+    ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.woff', '.woff2', '.ttf', '.otf'].map((e) => [e, 'file'])
   )
   return esbuild.context({
     stdin: {
@@ -200,12 +283,18 @@ async function contexto(m: Motor) {
     absWorkingDir: m.folder,
     bundle: true,
     write: false,
+    // No se escribe nada (`write: false`): la carpeta solo da nombre a las salidas, que se sirven desde la memoria.
+    outdir: join(m.folder, '.hermit-motor'),
+    entryNames: 'motor-[hash]',
+    assetNames: '[name]-[hash]',
+    // Relativa a la página (`…/motor`): las imágenes se piden a `…/motor/<nombre>`.
+    publicPath: 'motor',
     metafile: true,
     format: 'iife',
     platform: 'browser',
     target: 'chrome120',
     jsx: 'automatic',
-    loader: imagenes,
+    loader: archivos,
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
     plugins: [plugin]
@@ -229,7 +318,23 @@ async function armar(m: Motor) {
     m.ctx ??= contexto(m)
     const r = await (await m.ctx).rebuild()
     if (motores.get(clave(m.folder)) !== m) return
-    m.js = r.outputFiles[0].text
+    const salidas = new Map<string, Salida>()
+    for (const f of r.outputFiles as { path: string; contents: Uint8Array }[]) {
+      const nombre = basename(f.path)
+      salidas.set(nombre, {
+        tipo: TIPOS[extname(nombre).toLowerCase()] ?? 'application/octet-stream',
+        datos: f.contents
+      })
+    }
+    const js = [...salidas.keys()].find((n) => n.endsWith('.js'))
+    // Lo mismo de antes (un archivo que se guardó sin cambiar, o que Windows avisa con solo leerlo) no es otra versión:
+    // la huella del script incluye la de todo lo que importa.
+    const igual = !!js && js === m.js
+    if (js && !igual) {
+      m.js = js
+      m.anteriores = m.salidas
+      m.salidas = salidas
+    }
     m.entradas = new Set(
       Object.keys(r.metafile.inputs)
         .filter((i) => !i.includes('node_modules') && !i.includes(':'))
@@ -237,7 +342,7 @@ async function armar(m: Motor) {
     )
     m.error = undefined
     m.desde = inicio
-    m.v = ++version
+    if (!igual) m.v = ++version
   } catch (e: any) {
     // Si ni siquiera empezó (falta algo del proyecto), la próxima vez se intenta desde cero.
     if (!e?.errors) m.ctx = undefined
@@ -253,15 +358,38 @@ async function armar(m: Motor) {
   }
 }
 
+const TIPOS: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf'
+}
+
 /**
- * `GET /api/sessions/<id>/motor`: la página del motor de la carpeta `folder`; `/motor/motor.js`, su script. `base` es
- * la ruta desde la que se sirve la carpeta del hilo: de ahí lee la página lo de `public/` (`staticFile`).
+ * `GET /api/sessions/<id>/motor`: la página del motor de la carpeta `folder`; `/motor/<nombre>`, lo que armó (su script
+ * y las imágenes que importa), que lleva su huella en el nombre y se guarda para siempre. `base` es la ruta desde la que
+ * se sirve la carpeta del hilo: de ahí lee la página lo de `public/` (`staticFile`).
  */
 export function servirMotor(res: ServerResponse, folder: string, sub: string | undefined, base: string): true {
   const m = motores.get(clave(resolve(folder)))
-  if (sub === 'motor.js') {
-    if (!m?.js) return texto(res, 404, 'text/plain', 'Aún no está armado')
-    return texto(res, 200, 'text/javascript; charset=utf-8', m.js)
+  if (sub !== undefined) {
+    let nombre = sub
+    try {
+      nombre = decodeURIComponent(sub)
+    } catch {}
+    const s = m?.salidas.get(nombre) ?? m?.anteriores.get(nombre)
+    if (!s) return texto(res, 404, 'text/plain', 'Aún no está armado')
+    res.writeHead(200, { 'content-type': s.tipo, 'cache-control': 'public, max-age=31536000, immutable' })
+    res.end(s.datos)
+    return true
   }
   const html = `<!doctype html>
 <html lang="es">
@@ -271,13 +399,16 @@ export function servirMotor(res: ServerResponse, folder: string, sub: string | u
 <div id="raiz"></div>
 <script>
   window.remotion_staticBase = ${JSON.stringify(`${base}/public`)}
+  // Quien apunte aquí una función recibe la edición a mano (\`public/edicion.json\`) en cuanto cambia, sin preguntar
+  // (\`motor-pagina.jsx\`).
+  window.__hermitEdicion = new Set()
   // Antes que nada: si el video falla al cargar (el código del proyecto corre antes que el de la página), el monitor se
   // entera y se queda con la versión anterior.
   const fallo = (e) => { const m = String(e?.message ?? e ?? 'Error'); if (!/ResizeObserver/.test(m)) parent.postMessage({ vivo: 'error', mensaje: m.slice(0, 400) }, '*') }
   addEventListener('error', (e) => fallo(e.error ?? e.message))
   addEventListener('unhandledrejection', (e) => fallo(e.reason))
 </script>
-<script src="motor/motor.js?v=${m?.v ?? 0}"></script>
+${m?.js ? `<script src="motor/${m.js}"></script>` : ''}
 `
   return texto(res, 200, 'text/html; charset=utf-8', html)
 }
