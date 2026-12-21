@@ -35,6 +35,11 @@ aquí en la misma sesión, por PR.
 
 - Autor de todo commit: `condoriluis` con el correo `noreply` de la cuenta. Cada commit termina con `Co-Authored-By` y
   `Claude-Session`.
+- Eso vale también para un merge, un revert o un cherry-pick: un `git merge --no-edit` salió con el autor «Claude» y sin
+  las líneas de cierre, y el dueño lo marcó como error. Cuando el principal pide a un agente un commit o un merge, le da
+  el comando entero (`git -c user.name=condoriluis -c user.email=<noreply> merge --no-edit -m "<mensaje y cierre>"`).
+  Antes de pedir una fusión, el principal revisa la lista de commits del PR: si uno no es de `condoriluis` o le falta el
+  cierre, se corrige antes de avisar al dueño.
 - Las ramas salen de `desarrollo` y vuelven a ella por PR; una spec grande trabaja en `spec/NN-<nombre>` y sus fases
   entran ahí por PR. Se fusiona con «Rebase and merge», nunca squash.
 - `main` y `desarrollo` están protegidas: PR obligatorio, los 5 trabajos del CI en verde e historia lineal.
