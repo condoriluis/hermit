@@ -21,9 +21,16 @@ export async function quitarFondo(app: string, referencia: string, marcas: Marca
   const carpeta = await mkdtemp(join(tmpdir(), 'hermit-recorte-'))
   const salida = join(carpeta, 'sin-fondo.png')
   try {
-    await ejecutar(python(), [...BANDERAS, script, referencia, salida, '--lienzo', `--conservar=${JSON.stringify(marcas)}`], {
-      cwd: app, windowsHide: true, timeout: 300_000, env: { ...process.env, OMP_NUM_THREADS: '2' }
-    })
+    await ejecutar(
+      python(),
+      [...BANDERAS, script, referencia, salida, '--lienzo', `--conservar=${JSON.stringify(marcas)}`],
+      {
+        cwd: app,
+        windowsHide: true,
+        timeout: 300_000,
+        env: { ...process.env, OMP_NUM_THREADS: '2' }
+      }
+    )
     return await readFile(salida)
   } catch (error) {
     const fallo = error as NodeJS.ErrnoException & { stderr?: string; killed?: boolean }
