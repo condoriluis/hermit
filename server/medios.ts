@@ -1,12 +1,17 @@
-import { type ExecFileOptions, execFile, spawnSync } from 'node:child_process'
+import { type ExecFileOptions, execFile } from 'node:child_process'
+import { stat } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { rutaPythonHermit } from './requisitos.ts'
 
 /**
  * Lo que el servidor le pregunta a un archivo de video o audio (con ffprobe) y el Python con que corren los scripts.
- * Una función por pregunta: la que termina en `Sync` bloquea y nunca lanza (sin ffprobe, o si el archivo no se lee,
- * contesta como si no hubiera nada); la otra es una promesa que se rechaza si ffprobe falla, y cada llamador decide qué
- * hace entonces. La salida de ffprobe se lee con las funciones `leer…`, puras y con tests en `medios.test.ts`.
+ * Una función por pregunta, siempre una promesa: ffprobe corre aparte y el servidor sigue atendiendo mientras tanto
+ * (Spec 14). Se rechaza si ffprobe falla, y cada llamador decide qué hace entonces. La salida de ffprobe se lee con las
+ * funciones `leer…`, puras y con tests en `medios.test.ts`.
+ *
+ * Lo contestado se guarda por pregunta, ruta, tamaño y fecha del archivo, para todas las rutas del servidor: el mismo
+ * clip no se vuelve a abrir mientras no cambie, y dos peticiones que llegan juntas esperan la misma respuesta. Un fallo
+ * no se guarda.
  */
 
 /** Ancho y alto en píxeles; `NaN` (o `undefined`) si ffprobe no dio el número. */
@@ -20,14 +25,56 @@ const DURACION = ['-show_entries', 'format=duration', '-of', 'csv=p=0']
 const TAMANO = ['-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0']
 const AUDIO = ['-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0']
 
-async function sonda(args: string[], ruta: string, opciones?: OpcionesSonda): Promise<string> {
-  const { stdout } = await execFileP('ffprobe', ['-v', 'error', ...args, ruta], opciones)
-  return String(stdout)
+/**
+ * Para lanzar programas de `n` en `n`: los demás esperan su turno. Lanzar uno detiene al servidor unos milisegundos (más
+ * en Windows, `docs/agents/rendimiento.md`), y veinte de golpe lo detienen veinte veces seguidas.
+ */
+export function fila(n: number) {
+  let activos = 0
+  const esperan: (() => void)[] = []
+  return async <T>(hacer: () => Promise<T>): Promise<T> => {
+    // El que termina le pasa su lugar al siguiente.
+    if (activos >= n) await new Promise<void>((pasa) => esperan.push(pasa))
+    else activos++
+    try {
+      return await hacer()
+    } finally {
+      const siguiente = esperan.shift()
+      if (siguiente) siguiente()
+      else activos--
+    }
+  }
 }
 
-/** Sin ffprobe o con un archivo que no se lee, devuelve `''`. */
-function sondaSync(args: string[], ruta: string): string {
-  return spawnSync('ffprobe', ['-v', 'error', ...args, ruta], { encoding: 'utf8' }).stdout ?? ''
+/** ffprobe lee la cabecera y sale: de cuatro en cuatro, los 20 clips de un proyecto se miden en unos 300 ms. */
+const ffprobes = fila(4)
+
+/** Respuestas que se guardan: de sobra para los clips y audios de los proyectos abiertos. */
+const GUARDADAS = 2000
+const guardadas = new Map<string, Promise<string>>()
+
+async function sonda(args: string[], ruta: string, opciones?: OpcionesSonda): Promise<string> {
+  const st = await stat(ruta).catch(() => undefined)
+  const clave = st?.isFile() ? [...args, ruta, st.size, st.mtimeMs].join('\n') : undefined
+  const ya = clave && guardadas.get(clave)
+  if (ya) {
+    // La más usada pasa al final: lo que sale primero es lo que lleva más tiempo sin pedirse.
+    guardadas.delete(clave)
+    guardadas.set(clave, ya)
+    return ya
+  }
+  const respuesta = ffprobes(() => execFileP('ffprobe', ['-v', 'error', ...args, ruta], opciones)).then(({ stdout }) =>
+    String(stdout)
+  )
+  if (clave) {
+    guardadas.set(clave, respuesta)
+    respuesta.catch(() => guardadas.delete(clave))
+    for (const vieja of guardadas.keys()) {
+      if (guardadas.size <= GUARDADAS) break
+      guardadas.delete(vieja)
+    }
+  }
+  return respuesta
 }
 
 /* ---------- Lo que dice ffprobe ---------- */
@@ -76,22 +123,19 @@ export function leerTamanoYDuracion(salida: string): Partial<Tamano> & { duracio
 export const duracion = async (ruta: string, opciones?: OpcionesSonda) =>
   leerDuracion(await sonda(DURACION, ruta, opciones))
 
-export const duracionSync = (ruta: string) => leerDuracion(sondaSync(DURACION, ruta))
-
 /** La duración del primer stream de video, o la del archivo si el stream no la trae; `0` si no se sabe. */
-export const duracionDelVideoSync = (ruta: string) =>
+export const duracionDelVideo = async (ruta: string, opciones?: OpcionesSonda) =>
   leerDuracionDelVideo(
-    sondaSync(
+    await sonda(
       ['-select_streams', 'v:0', '-show_entries', 'stream=duration:format=duration', '-of', 'default=nw=1:nk=1'],
-      ruta
+      ruta,
+      opciones
     )
   )
 
 /** El tamaño del primer stream de video. */
 export const tamanoDelVideo = async (ruta: string, opciones?: OpcionesSonda) =>
   leerTamano(await sonda(TAMANO, ruta, opciones))
-
-export const tamanoDelVideoSync = (ruta: string) => leerTamano(sondaSync(TAMANO, ruta))
 
 /** El tamaño del primer stream de video y la duración del archivo, en una sola llamada. */
 export const tamanoYDuracion = async (ruta: string, opciones?: OpcionesSonda) =>
@@ -107,11 +151,9 @@ export const tamanoYDuracion = async (ruta: string, opciones?: OpcionesSonda) =>
 export const tieneAudio = async (ruta: string, opciones?: OpcionesSonda) =>
   leerAudio(await sonda(AUDIO, ruta, opciones))
 
-export const tieneAudioSync = (ruta: string) => leerAudio(sondaSync(AUDIO, ruta))
-
 /** Duración e inicio (`start_time`) del archivo: un trozo de un directo no empieza en 0. */
-export const duracionEInicioSync = (ruta: string) =>
-  leerDuracionEInicio(sondaSync(['-show_entries', 'format=duration,start_time', '-of', 'json'], ruta))
+export const duracionEInicio = async (ruta: string, opciones?: OpcionesSonda) =>
+  leerDuracionEInicio(await sonda(['-show_entries', 'format=duration,start_time', '-of', 'json'], ruta, opciones))
 
 /* ---------- Python ---------- */
 
