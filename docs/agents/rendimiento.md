@@ -28,6 +28,8 @@ nada de lo que recibe la gente. Varias ideas razonables de abajo no sirvieron: p
   (`server/recortes.ts`) en otro proceso y da una tabla con lo que tarda cada petición y cuánto se detuvo el servidor.
   `server/recortes-servidor.test.ts` falla si se detiene más de 50 ms. Lanzar veinte programas de golpe lo detenía 130 ms
   en Linux: van de pocos en pocos (`fila` de `server/medios.ts`).
+  Las tiras de fotogramas salen de un índice por fuente (`server/tiras.ts`), hecho una vez en segundo plano por una sola
+  cola de dos FFmpeg; un recorte solo elige otros cuadros y sus hojas se sirven con caché `immutable`.
 - **Cuánto tarda un video y en qué:** `npm run medir-videos -- --estilo <skill> --fases`, de las transcripciones de Claude
   y de Codex, de esta copia y de la app instalada. El plan para bajarlo: `docs/plan-videos-rapidos.md`.
 
