@@ -15,17 +15,22 @@
  * /api/recortes/sonido?id=` (uno, para escucharlo), `POST /api/recortes/medio {…, origen, id}` (copia música o un sonido
  * a `audio/` del proyecto) y `POST /api/recortes/importar?…&nombre=` (un audio de la computadora, cuerpo crudo).
  * `GET /api/recortes?…&abrir=1`, la primera lectura al abrir el proyecto, borra las copias que ya nadie usa.
+ *
+ * La portada (Spec 15.B.1, `skills/video-base/PORTADA.md`): el GET trae `portada` (si hay, su dirección con versión, y si
+ * el video es vertical). `GET /api/recortes/portada?…` la sirve; `POST /api/recortes/portada?…` (una imagen, cuerpo
+ * crudo) la cambia, escalada y recortada a su tamaño, en el archivo que lee `unir.py` y con la de antes a la Papelera; y
+ * `POST /api/recortes/portada/deshacer {sesion|ruta|proyecto}` la devuelve. El agente la cambia con la acción `setCover`.
  */
 import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { dos } from '../shared/formato.ts'
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { copyFile } from 'node:fs/promises'
+import { copyFile, readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
-import { guardar } from './disco.ts'
+import { aLaPapelera, guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
 import { SKILLS } from './skills.ts'
@@ -71,7 +76,7 @@ import {
   limpiarCopias
 } from './biblioteca-medios.ts'
 import { archivoDePista, listaPistas } from './video-de-imagen.ts'
-import { duracion, duracionDelVideo, rutaPython, tamanoDelVideo } from './medios.ts'
+import { duracion, duracionDelVideo, fila, rutaPython, tamanoDelVideo } from './medios.ts'
 import { indicesDe, servirHoja } from './tiras.ts'
 import { proxiesApi } from './proxies.ts'
 
@@ -534,7 +539,9 @@ export function recortes(
   sessions: Sessions,
   trabajaEnPieza: (ruta: string) => boolean,
   modeloDefecto: () => string,
-  avisar?: (msg: ServerPush) => void
+  avisar?: (msg: ServerPush) => void,
+  /** `papelera`: a dónde va la portada que se cambia (la del sistema; los tests ponen la suya). */
+  { papelera = aLaPapelera }: { papelera?: (rutas: string[]) => Promise<string[]> } = {}
 ) {
   const unir = join(app, 'skills', 'video-base', 'scripts', 'unir.py')
   const subtitular = join(app, 'skills', 'video-base', 'scripts', 'subtitular.py')
@@ -628,6 +635,112 @@ export function recortes(
     return { estado, log }
   }
 
+  /**
+   * Lo que el export le pasa a `unir.py`: la card y su estilo, el `nombre` del video, el MP4 que deja (`salida`, su
+   * `final`), el formato (el pedido, el guardado o la forma del video) y el preset guardado. La portada sale de lo
+   * mismo, y así el Editor la busca y la escribe donde `unir.py` la va a leer.
+   */
+  async function planDelExport(
+    proyecto: string,
+    cardId: string | undefined,
+    info: Awaited<ReturnType<typeof fuentesDeProyecto>>,
+    formatoPedido?: unknown
+  ) {
+    const card = (cardId ? cards().find((c) => c.id === cardId) : undefined) ?? cardDeProyecto(proyecto)
+    const estilo = card?.skill ?? card?.id ?? ''
+    const { nombre, video } = nombreDelVideo(proyecto, estilo)
+    let formatoGuardado: FormatoVideo | undefined
+    let exportar: ExportPreset | undefined
+    try {
+      const crudoDoc = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+      formatoGuardado = normalizarFormato(crudoDoc)
+      exportar = normalizarExport(crudoDoc)
+    } catch {}
+    const porDefecto = join(proyecto, 'out', `${estilo}-${nombre}.mp4`)
+    const salida = info.modo === 'post' ? (info.salidaPost ?? leerMaestro(proyecto)?.salida ?? porDefecto) : porDefecto
+    const refVideo = info.modo === 'post' ? (info.salidaPost ?? info.fuentes[0]?.ruta) : video
+    const formato =
+      normalizarFormato(formatoPedido) ?? formatoGuardado ?? (refVideo ? await formaDe(refVideo) : 'vertical')
+    return { card, estilo, nombre, salida, formato, exportar }
+  }
+
+  /**
+   * La portada como la ve el export: el archivo que `unir.py` pegaría (`actual`), dónde va una nueva (ese mismo o, sin
+   * ninguna, `portada.png`) y si el video sale vertical. En horizontal es la miniatura de YouTube y no entra al video.
+   */
+  async function portadaDelExport(proyecto: string, cardId: string | undefined) {
+    const { salida, formato } = await planDelExport(proyecto, cardId, await fuentesDeProyecto(proyecto))
+    const actual = portadaDe(proyecto, basename(salida, extname(salida)))
+    return { actual, destino: actual ?? join(proyecto, 'portada.png'), vertical: formato === 'vertical' }
+  }
+
+  /** Lo que el Editor sabe de la portada: si hay, su dirección (con su fecha, para que el navegador no la guarde vieja) y
+   *  si es vertical. `consulta` nombra el proyecto como lo nombró la petición. */
+  function infoPortada(p: { actual: string | null; vertical: boolean }, consulta: string) {
+    const t = p.actual ? statSync(p.actual, { throwIfNoEntry: false })?.mtimeMs : undefined
+    return t
+      ? { existe: true, url: `/api/recortes/portada?${consulta}&v=${Math.round(t)}`, vertical: p.vertical }
+      : { existe: false, vertical: p.vertical }
+  }
+
+  /** El tamaño y la fecha de un archivo: si cambian, alguien lo reescribió. */
+  const firma = (ruta: string) => {
+    const st = statSync(ruta, { throwIfNoEntry: false })
+    return st ? `${st.size}:${st.mtimeMs}` : ''
+  }
+
+  /**
+   * Lo que «Deshacer» devuelve, por proyecto: el archivo que se escribió, su firma al escribirlo y la portada de antes
+   * (sus bytes; `null` si no había). Vive en memoria: en el disco no queda ninguna copia, y la de antes también está en
+   * la Papelera. Solo el último cambio de cada proyecto.
+   */
+  const portadasPrevias = new Map<string, { ruta: string; escrita: string; previa: Buffer | null }>()
+
+  type Fallo = { error: string; status: number }
+
+  /** Cambia la portada por `imagen`, escalada y recortada a su tamaño; la de antes va a la Papelera. */
+  function cambiarPortada(proyecto: string, cardId: string | undefined, imagen: Buffer) {
+    return colaPortada(async (): Promise<Fallo | { actual: string; vertical: boolean }> => {
+      if (corriendo.has(proyecto))
+        return { error: 'Se está exportando el video: cambia la portada cuando termine.', status: 409 }
+      const p = await portadaDelExport(proyecto, cardId)
+      const nueva = await escalarPortada(imagen, p.vertical, extname(p.destino).toLowerCase() === '.jpg')
+      if (!nueva) return { error: 'No pude abrir esa imagen: usa un PNG, un JPG o un WebP.', status: 400 }
+      const previa = p.actual ? await readFile(p.actual) : null
+      if (p.actual && (await papelera([p.actual])).length)
+        return {
+          error: 'No pude mandar la portada de antes a la Papelera: puede que otro programa la tenga abierta.',
+          status: 409
+        }
+      mkdirSync(dirname(p.destino), { recursive: true })
+      guardar(p.destino, nueva)
+      portadasPrevias.set(proyecto, { ruta: p.destino, escrita: firma(p.destino), previa })
+      avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
+      return { actual: p.destino, vertical: p.vertical }
+    })
+  }
+
+  /** «Deshacer»: la portada nueva va a la Papelera y vuelve la de antes (o ninguna, si no había). */
+  function deshacerPortada(proyecto: string) {
+    return colaPortada(async (): Promise<Fallo | { ok: true }> => {
+      const u = portadasPrevias.get(proyecto)
+      if (!u) return { error: 'No hay un cambio de portada que deshacer.', status: 409 }
+      if (firma(u.ruta) !== u.escrita) {
+        portadasPrevias.delete(proyecto)
+        return { error: 'La portada cambió después: ese cambio ya no se puede deshacer.', status: 409 }
+      }
+      if ((await papelera([u.ruta])).length)
+        return {
+          error: 'No pude mandar la portada a la Papelera: puede que otro programa la tenga abierta.',
+          status: 409
+        }
+      if (u.previa) guardar(u.ruta, u.previa)
+      portadasPrevias.delete(proyecto)
+      avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
+      return { ok: true }
+    })
+  }
+
   async function lanzarRearme(
     proyecto: string,
     cardId: string | undefined,
@@ -640,21 +753,10 @@ export function recortes(
       return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
     if (!existsSync(unir)) return { error: 'No encuentro unir.py en las skills.', status: 500 }
 
-    const card = (cardId ? cards().find((c) => c.id === cardId) : undefined) ?? cardDeProyecto(proyecto)
-    const estilo = card?.skill ?? card?.id ?? ''
-    if (!estilo) return { error: 'No sé de qué estilo es este video.', status: 400 }
-    const { nombre, video } = nombreDelVideo(proyecto, estilo)
-    let formatoGuardado: FormatoVideo | undefined
-    let exportGuardado: ExportPreset | undefined
-    try {
-      const crudoDoc = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
-      formatoGuardado = normalizarFormato(crudoDoc)
-      exportGuardado = normalizarExport(crudoDoc)
-    } catch {}
-    const refVideo = info.modo === 'post' ? (info.salidaPost ?? clips[0].ruta) : video
-    const formato =
-      normalizarFormato(opts?.formato) ?? formatoGuardado ?? (refVideo ? await formaDe(refVideo) : 'vertical')
-    const exportPreset = normalizarExport(opts?.exportar) ?? exportGuardado
+    const plan = await planDelExport(proyecto, cardId, info, opts?.formato)
+    if (!plan.estilo) return { error: 'No sé de qué estilo es este video.', status: 400 }
+    const { card, estilo, nombre, formato } = plan
+    const exportPreset = normalizarExport(opts?.exportar) ?? plan.exportar
     // Aquí, tras lo último que espera (`formaDe`) y antes de marcarlo: dos «Exportar» seguidos no lanzan dos rearmes.
     if (corriendo.has(proyecto)) return { error: 'Ya se está exportando este video.', status: 409 }
     const python = rutaPython()
@@ -692,7 +794,7 @@ export function recortes(
       let salidaPost = ''
       if (info.modo === 'post') {
         const previo = leerMaestro(proyecto)
-        salidaPost = info.salidaPost ?? previo?.salida ?? join(proyecto, 'out', `${estilo}-${nombre}.mp4`)
+        salidaPost = plan.salida
         // Cuando las fuentes son las copias `maestro-*` de la vez anterior, el origen real está en `previo.fuentes`:
         // tras un `final.py` hay que recopiar desde ahí —la copia quedó con los píxeles del video viejo—.
         const origenDe = new Map((previo?.fuentes ?? []).map((f) => [resolve(join(proyecto, f.maestro)), f.origen]))
@@ -869,6 +971,37 @@ export function recortes(
       else
         json(res, 400, { error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.' })
       return true
+    }
+    // La portada: verla, cambiarla por una imagen de la computadora (cuerpo crudo) y deshacer el último cambio.
+    if (url.pathname.startsWith('/api/recortes/portada') && (req.method === 'GET' || req.method === 'POST')) {
+      const esDeshacer = url.pathname === '/api/recortes/portada/deshacer' && req.method === 'POST'
+      if (url.pathname !== '/api/recortes/portada' && !esDeshacer) return false
+      const d = esDeshacer ? await cuerpo<{ sesion?: string; ruta?: string; proyecto?: string }>(req) : {}
+      const donde = { sesion: d.sesion || q, ruta: d.ruta || qr, proyecto: d.proyecto || qp }
+      const p = proyectoDePeticion(donde.sesion || undefined, donde.ruta || undefined, donde.proyecto || undefined)
+      if (!p) {
+        req.resume()
+        return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
+      }
+      const consulta = new URLSearchParams(Object.entries(donde).filter((e) => !!e[1])).toString()
+      if (req.method === 'GET') {
+        const { actual } = await portadaDelExport(p.proyecto, p.cardId)
+        if (!actual) return json(res, 404, { error: 'El proyecto aún no tiene portada.' })
+        return servir(req, res, actual, 'no-cache')
+      }
+      if (esDeshacer) {
+        const r = await deshacerPortada(p.proyecto)
+        if ('error' in r) return json(res, r.status, { error: r.error })
+        return json(res, 200, {
+          ok: true,
+          portada: infoPortada(await portadaDelExport(p.proyecto, p.cardId), consulta)
+        })
+      }
+      const imagen = await cuerpoCrudo(req, MAX_IMAGEN)
+      if (!imagen?.length) return json(res, 400, { error: 'Sube una imagen de menos de 40 MB.' })
+      const r = await cambiarPortada(p.proyecto, p.cardId, imagen)
+      if ('error' in r) return json(res, r.status, { error: r.error })
+      return json(res, 200, { ok: true, portada: infoPortada(r, consulta) })
     }
     const esGet = url.pathname === '/api/recortes' && req.method === 'GET'
     const esTimelineGet =
@@ -1243,6 +1376,12 @@ export function recortes(
           ...(pistaVideo ? { pistaVideo } : {}),
           ...(pistaAudio ? { pistaAudio } : {}),
           ...(audioPistas ? { audioPistas } : {}),
+          portada: infoPortada(
+            await portadaDelExport(proyecto, cardId),
+            new URLSearchParams(
+              Object.entries({ sesion, ruta, proyecto: proyectoParam }).filter((e): e is [string, string] => !!e[1])
+            ).toString()
+          ),
           estado: estadoDe(proyecto)
         }),
         true
@@ -1310,6 +1449,7 @@ export function recortes(
 
       let docActual = inicial
       let renderPedido: { formato?: FormatoVideo; exportar?: ExportPreset } | undefined
+      let portadaPedida: string | undefined
       const resultados: {
         tipo: string
         idempotencyKey?: string
@@ -1332,6 +1472,14 @@ export function recortes(
             continue
           }
           const r = aplicarAccionTimeline({ clipsBase, doc: docActual }, a)
+          if (r.portada) {
+            // `setCover`: solo una imagen que ya esté dentro de la carpeta del proyecto.
+            const abs = resolve(proyecto, r.portada)
+            const dentro = abs.startsWith(resolve(proyecto) + sep)
+            if (!dentro || !statSync(abs, { throwIfNoEntry: false })?.isFile())
+              throw new Error(`La portada tiene que ser una imagen dentro del proyecto: «${r.portada}» no lo es.`)
+            portadaPedida = abs
+          }
           docActual = r.doc
           if (r.render) renderPedido = r.render
           if (ik) llavesPrevias.add(ik)
@@ -1363,6 +1511,12 @@ export function recortes(
         guardar(join(proyecto, 'recortes.json'), JSON.stringify(docActual, null, 1))
         medidas.delete(proyecto)
         avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
+      }
+
+      // La portada antes que el render: un `setCover` y un `render` en el mismo lote exportan ya con la nueva.
+      if (portadaPedida) {
+        const rp = await cambiarPortada(proyecto, cardId, await readFile(portadaPedida))
+        if ('error' in rp) return json(res, rp.status, { error: rp.error, resultados })
       }
 
       let renderResp: { ok?: boolean; error?: string } | undefined
@@ -1451,6 +1605,85 @@ export function recortes(
     return (json(res, 200, { ok: true }), true)
   }
   return { api }
+}
+
+/* ---------- La portada ---------- */
+
+/**
+ * Dónde busca `unir.py` la portada del video `stem` (el nombre de su MP4) al exportar, en su orden: pega la primera que
+ * exista. Es su misma lista (`recortes-portada.test.ts` lo comprueba), y el Editor escribe en ese mismo archivo.
+ */
+export const RUTAS_PORTADA = (stem: string) => [
+  `portada/${stem}.png`,
+  `portada/${stem}.jpg`,
+  'portada.png',
+  'public/portada.png',
+  'portada/portada.png',
+  'portada/portada.jpg'
+]
+
+/** La portada que `unir.py` pegaría al video `stem`, o `null` si el proyecto no tiene. */
+export function portadaDe(proyecto: string, stem: string): string | null {
+  for (const rel of RUTAS_PORTADA(stem)) {
+    const abs = join(proyecto, rel)
+    if (statSync(abs, { throwIfNoEntry: false })?.isFile()) return abs
+  }
+  return null
+}
+
+/** El tamaño de la portada: 1080×1920 la vertical, que es el primer cuadro del video, y 1280×720 la de YouTube. */
+export const tamanoPortada = (vertical: boolean) => (vertical ? { w: 1080, h: 1920 } : { w: 1280, h: 720 })
+
+/** Una imagen importada no pasa de esto: una foto grande de cámara mide unos 20 MB. */
+const MAX_IMAGEN = 40 * 1024 * 1024
+
+/** De una en una en todo el servidor: cambiar una portada lanza FFmpeg, y cambiarla y deshacer no se cruzan. */
+const colaPortada = fila(1)
+
+/**
+ * La imagen escalada y recortada al tamaño de la portada con los filtros de `PORTADA.md`, en PNG (en JPG si el archivo
+ * que lee `unir.py` es un `.jpg`). FFmpeg la lee de su entrada y la deja en su salida: nada pasa por el disco. `null` si
+ * no es una imagen.
+ */
+function escalarPortada(imagen: Buffer, vertical: boolean, jpg: boolean): Promise<Buffer | null> {
+  const { w, h } = tamanoPortada(vertical)
+  return new Promise((listo) => {
+    const proc = spawn(
+      'ffmpeg',
+      [
+        ...['-v', 'error', '-nostdin', '-i', 'pipe:0', '-frames:v', '1'],
+        ...['-vf', `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h}`],
+        ...['-f', 'image2pipe', ...(jpg ? ['-c:v', 'mjpeg', '-q:v', '2'] : ['-c:v', 'png']), 'pipe:1']
+      ],
+      { windowsHide: true }
+    )
+    const trozos: Buffer[] = []
+    proc.stdout.on('data', (t: Buffer) => trozos.push(t))
+    proc.stderr.resume()
+    // Si no la reconoce, FFmpeg cierra su entrada sin leerla entera: no es un error aparte.
+    proc.stdin.on('error', () => {})
+    proc.on('error', () => listo(null))
+    proc.on('close', (codigo) => listo(codigo === 0 && trozos.length ? Buffer.concat(trozos) : null))
+    proc.stdin.end(imagen)
+  })
+}
+
+/** El cuerpo crudo de una petición, o `null` si pasa de `max` o se corta. */
+function cuerpoCrudo(req: IncomingMessage, max: number): Promise<Buffer | null> {
+  return new Promise((listo) => {
+    const trozos: Buffer[] = []
+    let bytes = 0
+    req.on('data', (t: Buffer) => {
+      bytes += t.length
+      if (bytes <= max) trozos.push(t)
+      else {
+        req.destroy()
+        listo(null)
+      }
+    })
+    req.on('end', () => listo(Buffer.concat(trozos)))
+    req.on('error', () => listo(null))
+  })
 }
 
 /** El ancho y alto del video, para saber si es vertical u horizontal; horizontal si ffprobe no lo sabe. */
