@@ -678,3 +678,41 @@ test('un audio separado con velocidad suena al ritmo del clip, y la voz no se at
   const musica = { inicio: 0, fin: 30, en: 0, ducking: 0.65 }
   assert.equal(redondo(motor.sonidoExtra(musica, 9, { total: 20, vozActiva: true }))?.ganancia, 0.35)
 })
+
+// Una escena con voz generada suena en la previa con el audio de `revision/esc-NN-voz.mp4`, no con el del clip, en los
+// mismos tramos que su audio enlazado; y lo que ocupa una línea sin regenerar no suena (el MP4 aún lleva la de antes).
+test('la voz generada en la previa: el MP4 de la voz por tramos, y nada donde una línea sigue sin regenerar', () => {
+  const clips: ClipRecorte[] = [clip('esc-01', 4), { ...clip('esc-02', 8), voz: 'revision/esc-02-voz.mp4' }]
+  const ajustes: Record<string, Partial<AjusteClip>> = { 'esc-02': { quita: [[5, 6]], volumen: 0.8 } }
+  const pos = calcularPosiciones(clips, ajustes)
+  const lineas = (sinRegenerar: boolean[]) =>
+    sinRegenerar.map((s, indice) => ({
+      clip: 'esc-02',
+      indice,
+      quien: 'Ana',
+      texto: '',
+      inicio: 0,
+      fin: 0,
+      sinRegenerar: s,
+      tramos: [[{ en: 4.3, fin: 5.3 }], [{ en: 5.65, fin: 7.65 }]][indice]
+    }))
+  const ver = (l: ReturnType<typeof lineas>, aj = ajustes) =>
+    motor.audiosDeVoz(pos, aj, clips, l).map((a) => [a.src, a.inicio, a.fin, a.en, a.volumen, a.origenClip])
+  // Todo vigente: los dos tramos de esc-02 (sin su segundo 5–6), con su volumen; esc-01 suena con su propio audio.
+  assert.deepEqual(ver(lineas([false, false])), [
+    ['revision/esc-02-voz.mp4', 0, 5, 4, 0.8, 'esc-02'],
+    ['revision/esc-02-voz.mp4', 6, 8, 9, 0.8, 'esc-02']
+  ])
+  // La línea 1 sin regenerar: su tramo (5,65–7,65 de salida) calla.
+  assert.deepEqual(ver(lineas([false, true])), [
+    ['revision/esc-02-voz.mp4', 0, 1.65, 4, 0.8, 'esc-02'],
+    ['revision/esc-02-voz.mp4', 3.65, 5, 7.65, 0.8, 'esc-02'],
+    ['revision/esc-02-voz.mp4', 6, 8, 9, 0.8, 'esc-02']
+  ])
+  // Separada o muda, la escena no suena por aquí (su pista separada ya es la voz).
+  assert.deepEqual(ver(lineas([false, false]), { 'esc-02': { audioSeparado: true, silencio: true, volumen: 0 } }), [])
+  assert.deepEqual(ver(lineas([false, false]), { 'esc-02': { silencio: true } }), [])
+  // Y el `<video>` de esa escena no suena: su audio es el de antes de la voz.
+  assert.equal(motor.suenaSuVideo(clips[1]), false)
+  assert.equal(motor.suenaSuVideo(clips[0]), true)
+})

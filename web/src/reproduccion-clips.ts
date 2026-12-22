@@ -15,6 +15,8 @@ import {
   durPista,
   factorDucking,
   type KeyframeTransform,
+  type LineaDeVoz,
+  piezasDeAudio,
   type ResultadoPosiciones,
   velocidadDe
 } from '../../shared/recortes'
@@ -185,6 +187,65 @@ export type AudioExtra = {
   ducking?: number
   origenClip?: string
   velocidad?: number
+}
+
+/** ¿Suena el audio del `<video>` de este clip? No en una escena con voz generada: su audio es el del clip de antes de la
+ *  voz, y la voz la dan los tramos de `audiosDeVoz`. */
+export const suenaSuVideo = (c: Pick<ClipRecorte, 'voz'> | undefined) => !c?.voz
+
+/**
+ * Lo que suena de cada escena con voz generada en la previa, como en el export (`unir.py` usa
+ * `revision/esc-NN-voz.mp4` en vez del clip): un audio por tramo de su audio enlazado (`piezasDeAudio`), del MP4 de la
+ * voz y con el volumen y los fundidos del clip, sin ducking (`origenClip`: es voz). Donde una línea sigue sin
+ * regenerar no suena nada: el MP4 aún lleva la de antes. Separada o muda, la escena no suena por aquí (su pista
+ * separada ya es la voz); una copia del clip tampoco, como en `unir.py`.
+ */
+export function audiosDeVoz(
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  ajustes: Record<string, Partial<AjusteClip> | undefined>,
+  clips: Pick<ClipRecorte, 'nombre' | 'voz'>[],
+  lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'tramos'>[]
+): (AudioExtra & { id: string; src: string })[] {
+  const voz = new Map(clips.filter((c) => c.voz).map((c) => [c.nombre, c.voz as string]))
+  const out: (AudioExtra & { id: string; src: string })[] = []
+  const r3 = (n: number) => Math.round(n * 1000) / 1000
+  const piezas = piezasDeAudio(pos, ajustes)
+  for (const p of piezas) {
+    const src = voz.get(p.nombre)
+    const a = ajustes[p.nombre]
+    if (!src || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) continue
+    const fin = p.en + (p.fin - p.inicio) / p.velocidad
+    // Lo que callan las líneas sin regenerar de esta escena, en segundos de salida.
+    const mudos = lineas
+      .filter((l) => l.clip === p.nombre && l.sinRegenerar)
+      .flatMap((l) => l.tramos)
+      .filter((t) => t.fin > p.en && t.en < fin)
+      .sort((x, y) => x.en - y.en)
+    const suenan: [number, number][] = []
+    let desde = p.en
+    for (const m of mudos) {
+      if (m.en > desde + 0.01) suenan.push([desde, m.en])
+      desde = Math.max(desde, m.fin)
+    }
+    if (fin > desde + 0.01) suenan.push([desde, fin])
+    const propias = piezas.filter((x) => x.nombre === p.nombre)
+    suenan.forEach(([a0, b0], k) => {
+      out.push({
+        id: `voz:${p.nombre}:${p.i}:${p.j}:${k}`,
+        src,
+        inicio: r3(p.inicio + (a0 - p.en) * p.velocidad),
+        fin: r3(p.inicio + (b0 - p.en) * p.velocidad),
+        en: r3(a0),
+        volumen: a?.volumen ?? 1,
+        velocidad: p.velocidad,
+        origenClip: p.nombre,
+        // Los fundidos del clip, en su primer y su último tramo.
+        ...(a?.fadeIn && p === propias[0] && k === 0 ? { fadeIn: a.fadeIn } : {}),
+        ...(a?.fadeOut && p === propias[propias.length - 1] && k === suenan.length - 1 ? { fadeOut: a.fadeOut } : {})
+      })
+    })
+  }
+  return out
 }
 
 /**
