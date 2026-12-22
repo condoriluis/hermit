@@ -271,7 +271,7 @@ function proyectoDe(nombre: string, n: number): string {
   return dir
 }
 
-type Tramos = { hechos: number[]; total: number; mp4: string; cache: string[] }
+type Tramos = { hechos: number[]; motivos: string[]; audio?: string; total: number; mp4: string; cache: string[] }
 
 /**
  * Exporta el proyecto con este `recortes.json` (en modo post, sin capa) y dice qué tramos se hicieron (contados desde 1),
@@ -295,6 +295,9 @@ function porTramos(dir: string, clips: Record<string, object>, ...extra: string[
   assert.ok(total, `sin la etapa de los tramos:\n${r.stdout}`)
   return {
     hechos: [...r.stdout.matchAll(/^Tramo (\d+) de \d+/gm)].map((m) => Number(m[1])),
+    // Por qué se hizo cada uno: qué partes de la clave cambiaron desde el tramo de ese lugar (sin rutas).
+    motivos: [...r.stdout.matchAll(/^Tramo \d+ de \d+ \(cuadros \d+-\d+\): se hace; (.+)$/gm)].map((m) => m[1]),
+    audio: /^Audio: se hace; (.+)$/m.exec(r.stdout)?.[1],
     total: Number(total[1]),
     mp4: createHash('md5').update(readFileSync(mp4)).digest('hex'),
     cache: readdirSync(join(dir, 'revision', 'cache')).sort()
@@ -308,15 +311,22 @@ test('cambiar una pieza rehace solo su tramo', { skip: !hay }, () => {
   const dir = proyectoDe('una-pieza', 4)
   const antes = porTramos(dir, {})
   assert.deepEqual(antes.hechos, [1, 2, 3, 4], 'el primero hace todos')
+  assert.deepEqual(antes.motivos, ['nuevo', 'nuevo', 'nuevo', 'nuevo'])
   assert.deepEqual(porTramos(dir, {}).hechos, [], 'sin cambios no rehace ninguno')
   // El color de la segunda: sin transiciones, solo su tramo.
   const color = { 'esc-02': { color: { brillo: 0.2 } } }
   const despues = porTramos(dir, color)
   assert.deepEqual(despues.hechos, [2])
+  // Dice qué parte de la clave cambió, y solo eso: si un tramo se rehace sin razón, se ve cuál.
+  assert.deepEqual(despues.motivos, ['cambió: grafo'])
+  assert.equal(despues.audio, undefined, 'el audio no cambió')
   assert.equal(despues.mp4, limpio(dir, color), 'el MP4 es el de un export limpio')
   // Un recorte de la segunda corre las de después, que no cambian: tampoco se rehacen.
   const recorte = { 'esc-02': { desde: 0.4 } }
-  assert.deepEqual(porTramos(dir, recorte).hechos, [2])
+  const recortado = porTramos(dir, recorte)
+  assert.deepEqual(recortado.hechos, [2])
+  assert.deepEqual(recortado.motivos, ['cambió: grafo, cuadros'])
+  assert.equal(recortado.audio, 'cambió: grafo')
   assert.equal(porTramos(dir, recorte).mp4, limpio(dir, recorte))
 })
 
@@ -366,6 +376,7 @@ test('un tramo dañado o que falta en la caché se rehace', { skip: !hay }, () =
   writeFileSync(danado, datos)
   const tras = porTramos(dir, {})
   assert.equal(tras.hechos.length, 1, 'se rehace el dañado')
+  assert.deepEqual(tras.motivos, ['el de la caché estaba dañado o faltaba'])
   assert.equal(tras.mp4, bien.mp4, 'y el MP4 es el de antes')
   // Uno que falta, y el audio.
   rmSync(join(cache, tramos[1]))
@@ -417,7 +428,9 @@ test('un cambio solo de la capa rehace los tramos que toca y nada más', { skip:
       { encoding: 'utf8', cwd: dir }
     )
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
-    return JSON.parse(r.stdout.trim().split('\n').at(-1) ?? '{}') as { hechos: number; total: number; tramos: string[] }
+    const datos = JSON.parse(r.stdout.trim().split('\n').at(-1) ?? '{}') as { hechos: number; tramos: string[] }
+    const motivos = [...r.stdout.matchAll(/^Tramo (\d+) de \d+ .*: se hace; (.+)$/gm)].map((m) => `${m[1]}: ${m[2]}`)
+    return { ...datos, motivos }
   }
   capa(255, 0)
   const antes = video('cache')
@@ -426,6 +439,7 @@ test('un cambio solo de la capa rehace los tramos que toca y nada más', { skip:
   capa(0, 255)
   const despues = video('cache')
   assert.equal(despues.hechos, 1, 'otro color en el primer segundo: solo el primer tramo')
+  assert.deepEqual(despues.motivos, ['1: cambió: capa'])
   assert.notEqual(despues.tramos[0], antes.tramos[0])
   assert.deepEqual(despues.tramos.slice(1), antes.tramos.slice(1))
   assert.deepEqual(video('otra', true).tramos, despues.tramos, 'lo mismo que de cero')
