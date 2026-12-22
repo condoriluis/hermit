@@ -159,6 +159,69 @@ Cada paso, en frío:
   máquina con el Python de Hermit.
 - Con otros programas ocupando la CPU, los tiempos suben hasta el doble: el script dice la carga tras cada export.
 
+## La capa de subtítulos y textos (Spec 21.B, diciembre, la misma máquina)
+
+`skills/video-base/overlays/render.mjs` ya no dibuja cada cuadro ni codifica a ProRes:
+
+- **Caché:** `clave.mjs` hace un hash de las props (claves en orden), el código de `overlays/` (src/, `render.mjs`,
+  `clave.mjs`, `package.json` y su lock), las fuentes que carga `estilos.css` y la versión de Remotion instalada. La
+  clave va en `revision/overlays.mov.clave`, escrita solo cuando el render acaba bien. Misma clave, nada que hacer.
+  `unir.py --sin-cache` la salta.
+- **Cada estado una vez:** `src/estado.mjs` dice qué se ve en un cuadro (subtítulo, palabras activas, opacidad y
+  transformación de cada texto) y `Video.tsx` dibuja solo desde eso. Remotion dibuja a PNG solo el primer cuadro de cada
+  estado distinto (`renderFrames` con `frames`): 358 de 3.611 en el proyecto de 2 min con karaoke.
+- **Armar sin pérdida:** FFmpeg repite cada PNG los cuadros que dura (lista `concat` con `option framerate`: sin ella,
+  la imagen entra a 25 cuadros por segundo y un cambio de cada seis caía un cuadro tarde) y lo codifica a QuickTime
+  Animation (`qtrle`, ARGB sin pérdida), en tantos pedazos como núcleos, que se juntan sin recodificar.
+
+La capa sola, el proyecto de 2 min (3.611 cuadros), carga de 3 a 4 por otro agente:
+
+| Cómo                                                         | Dibujar |  Armar |     Total | Tamaño |
+| ------------------------------------------------------------ | ------: | -----: | --------: | -----: |
+| Antes: cada cuadro, ProRes 4444 (`renderMedia`)              |         |        | 218–287 s | 488 MB |
+| Cada estado una vez, ProRes 4444 con el FFmpeg del sistema   |         |        |     221 s | 488 MB |
+| Cada estado una vez, `qtrle`, concurrencia por defecto (2)   |  17,5 s | 11,5 s |    29,1 s |  68 MB |
+| Igual, concurrencia 4                                        |  11,1 s | 10,9 s |    22,2 s |  68 MB |
+| Igual, concurrencia 1                                        |  32,2 s | 11,2 s |    43,5 s |  68 MB |
+| Igual, PNG en `.mov` en vez de `qtrle`                       |  17,2 s | 25,6 s |    42,9 s | 106 MB |
+| Concurrencia 4, `qtrle` en 4 pedazos a la vez (lo que quedó) |  12,2 s |  5,9 s |    18,3 s |  68 MB |
+
+- Lo caro era codificar ProRes 4444 de 1080×1920 (unos 190 s de los 220), no Chrome. Dibujar menos cuadros sin cambiar
+  de códec no ganó nada.
+- Empaquetar con webpack son 1,7 s: no vale una caché del paquete.
+- La concurrencia es la de los núcleos, con tope de 8 (memoria: una pestaña de Chrome por hilo). Más de 4 no se midió.
+- Decodificar la capa en la codificación final: 1,1 s con `qtrle`, 17 s con ProRes. Por eso baja también ese paso.
+
+«Exportar» entero con `npm run medir-exportar` (Whisper simulado; otro agente corría tests a la vez, carga de 4 a 10):
+
+| Largo  | En frío, antes | En frío, ahora | Tras cambiar un color, antes | Ahora | Sin cambios, antes | Ahora |
+| ------ | -------------: | -------------: | ---------------------------: | ----: | -----------------: | ----: |
+| 30 s   |           91 s |           36 s |                         90 s |  35 s |               87 s |  41 s |
+| 1 min  |          206 s |           62 s |                        162 s |  71 s |              167 s |  44 s |
+| 2 min  |      324–391 s |          102 s |                    332–381 s | 107 s |          338–370 s |  94 s |
+| 5 min  |          716 s |          234 s |                        822 s | 259 s |              827 s | 244 s |
+| 10 min |        1.468 s |          545 s |                      1.413 s | 528 s |            1.475 s | 429 s |
+
+Solo el paso «Subtítulos y textos»:
+
+| Largo  | Antes (21.A) | Tras cambiar un color | Sin cambios |
+| ------ | -----------: | --------------------: | ----------: |
+| 30 s   |       59,8 s |                 7,0 s |      0,04 s |
+| 1 min  |        138 s |                11,5 s |      0,04 s |
+| 2 min  |    230–287 s |                17,3 s |      0,04 s |
+| 5 min  |        511 s |                32,0 s |      0,05 s |
+| 10 min |        980 s |                63,8 s |      0,05 s |
+
+- «Antes» de 2 min es el de 21.A y el que medí en esta fase con la rama base; los demás, los de 21.A.
+- **El MP4 es el mismo:** el de 2 min de la rama base y el de esta, tras las tres exportaciones, comparados cuadro a
+  cuadro (`psnr` de FFmpeg, 3.611 cuadros): el peor cuadro 47,4 dB, mediana 57 dB (umbral: 40 dB en todos). El audio
+  es idéntico (mismo MD5 del flujo y del PCM). La capa sola, sobre gris: 40,4 dB el peor cuadro contra la de ProRes
+  (lo que pierde ProRes), e idéntica cuadro a cuadro si las dos se codifican a ProRes, también con textos `fade`, `pop`
+  y `slide`. Un cuadro corrido daría unos 18 dB: así se vio el fallo de los 25 cuadros por segundo.
+- El desfase de un cuadro del overlay en el MP4 (`crudo.mkv` con base de tiempo 1/1000, auditoría 22.A) sigue igual:
+  está en los dos MP4 comparados y esta fase no toca cómo se superpone.
+- Lo que queda caro es la codificación final y el montaje (21.C).
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del
