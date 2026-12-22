@@ -158,6 +158,9 @@ Cada paso, en frío:
   `parakeet.py`), así que en un proyecto de 60 clips solo cargar ya serían unos 4 minutos. Falta medirlo en una
   máquina con el Python de Hermit.
 - Con otros programas ocupando la CPU, los tiempos suben hasta el doble: el script dice la carga tras cada export.
+- **Medido sobre un proyecto congelado** (#126): el montaje de estos proyectos se paraba en el segundo borde sin
+  transición (en el de 30 s, a los 10,5 s) y el resto era un cuadro quieto. Montaje y codificación salen más baratos de
+  lo que son. Las cifras sin congelar están en «El montaje ya no se congela».
 
 ## La capa de subtítulos y textos (Spec 21.B, diciembre, la misma máquina)
 
@@ -192,7 +195,8 @@ La capa sola, el proyecto de 2 min (3.611 cuadros), carga de 3 a 4 por otro agen
 - La concurrencia es la de los núcleos, con tope de 8 (memoria: una pestaña de Chrome por hilo). Más de 4 no se midió.
 - Decodificar la capa en la codificación final: 1,1 s con `qtrle`, 17 s con ProRes. Por eso baja también ese paso.
 
-«Exportar» entero con `npm run medir-exportar` (Whisper simulado; otro agente corría tests a la vez, carga de 4 a 10):
+«Exportar» entero con `npm run medir-exportar` (Whisper simulado; otro agente corría tests a la vez, carga de 4 a 10;
+sobre el proyecto congelado de #126, como 21.A):
 
 | Largo  | En frío, antes | En frío, ahora | Tras cambiar un color, antes | Ahora | Sin cambios, antes | Ahora |
 | ------ | -------------: | -------------: | ---------------------------: | ----: | -----------------: | ----: |
@@ -248,7 +252,7 @@ Solo el paso «Subtítulos y textos»:
 quieto pronto: en el de 30 s trae 315 cuadros de 911 (10,5 s) y la salida repite el último bajo la capa. No se buscó la
 causa. Pasa igual antes y después de esta fase, así que comparar vale, pero codificar un cuadro
 quieto sale casi gratis. Por eso hay también medidas «reales»: clips con grano (`--ruido`) y sin transiciones, que no se
-congelan.
+congelan. (La causa estaba en `unir.py` y la sufrían también los proyectos de verdad: «El montaje ya no se congela».)
 
 «Exportar» entero con `npm run medir-exportar` (Whisper simulado). Antes: la rama base medida el mismo día de 30 s a
 2 min (carga 4,6–7,3) y las cifras de 21.B en 5 y 10 min (carga 4–10). Ahora, carga 2,6–7,6:
@@ -289,6 +293,85 @@ El montaje y la codificación final solos, 2 min (los comandos de `unir.py` saca
   AAC y del PCM) y coinciden la duración, los cuadros, el códec, la etiqueta `hvc1` y los colores BT.709.
 - **`--sin-cache`**, 30 s: rehace la capa y el video (31 s) y da un MP4 idéntico byte a byte al de la caché. El export
   siguiente, sin cambios, tarda 0,1 s.
+
+## El montaje ya no se congela (#126, diciembre, la misma máquina)
+
+**La causa, en `unir.py`** (en la rama de 21.C): con alguna transición elegida, el montaje es una cadena de `xfade`
+(línea 507, `offset={off:.3f}`), y los bordes sin transición pasan con `CORTE_SUTIL = 0.02` (líneas 85 y 1372). La
+imagen de cada pieza eran los cuadros de su recorte (`trim=start={a}:end={b}`, línea 398), y su audio dura justo el
+recorte. Pero xfade solapa cuadros enteros, al menos uno, y esos 20 ms son 0,6 de cuadro: en cada borde la imagen se
+quedaba algo más atrás del audio. FFmpeg redondea `offset` al cuadro más cercano, y cuando ese cuadro caía después del
+último del video unido, el fundido no empezaba nunca. Entonces xfade (`forward_frame` de `vf_xfade.c`, de 6.1 a 8.0;
+lo arregla la rama principal de FFmpeg) pasa la pieza siguiente con los tiempos desde 0. FFmpeg tira esos cuadros
+que van hacia atrás, y el montaje acaba ahí. En el proyecto de 30 s, el segundo borde: lo unido tiene 315 cuadros
+(0–314), y `offset=10.493` cae en el cuadro 314,79 → 315, uno después del último:
+
+```
+[v0][v1]xfade=transition=fade:duration=0.020:offset=5.313[xv1]     v0: 160 cuadros, v1: 156 → xv1: 315
+[xv1][v2]xfade=transition=fade:duration=0.020:offset=10.493[xv2]    empieza en 315: no hay → xv2 = xv1, y v2 desde 0
+```
+
+Encima, la capa de Remotion dura 0,2 s más que el video, y `overlay=0:0` (línea 563) repetía el último cuadro del
+montaje bajo ella hasta que acababa: 911 cuadros, 596 de ellos quietos. En todo export con capa, los últimos 4–7
+cuadros salían repetidos.
+
+**Quién lo sufría:** todo proyecto con alguna transición y al menos dos bordes sin ella. Con clips de cuadros enteros a
+30 fps (el corte de `unir.py` cae en un cuadro), se paraba siempre en el segundo borde sin transición. Con recortes del
+Editor en cualquier milésima, o clips a 24 o 60 cuadros, antes o después. En 40 proyectos al azar (3 a 7 clips a 24,
+25, 29,97, 30 y 60 cuadros, recortes, tijera, velocidad, reversa, congelados y transiciones) se congelaron 33 antes y
+ninguno ahora. Sin ninguna transición el montaje es un `concat` y no le pasaba.
+
+**El arreglo:**
+
+- Cada pieza empieza en el cuadro donde empieza su audio (`arranque`, el `offset` de su xfade, ya en cuadros) y da
+  los cuadros que su lugar pide, hasta el último de su fundido con la siguiente. Si su recorte no llega, sigue con los
+  cuadros que vienen después en su clip, y si el clip se acaba, su último cuadro se queda los que falten (uno o dos).
+  Cada borde se mide desde el tiempo de la salida, así que ninguno arrastra el error del anterior. En los 40 proyectos,
+  el video acaba a 1,2 cuadros o menos del audio.
+- Cada tramo se corta ya en la rejilla de la salida (`fps` antes de `trim`). Así su número de cuadros se sabe antes
+  de montar, también con clips a 24 o 60 cuadros. En un clip a la tasa de la salida son los mismos cuadros que antes.
+- `overlay=0:0:shortest=1`: el video acaba con su montaje, no con la capa.
+- `npm run medir-exportar` dice los cuadros de cada MP4 y falla si no son los que pide su audio.
+
+«Exportar» entero, ahora sin congelar, con `npm run medir-exportar` (Whisper simulado). «Antes» es la rama de 21.C
+medida el mismo día, una tras otra, sobre el proyecto que se congelaba. Con otros agentes en la máquina (carga entre
+4 y 15), así que vale la proporción, no el segundo:
+
+| Proyecto     | En frío, antes |     Ahora | Tras cambiar un color, antes |     Ahora | Sin cambios, antes |       Ahora |
+| ------------ | -------------: | --------: | ---------------------------: | --------: | -----------------: | ----------: |
+| 30 s         |           26 s |   31–50 s |                         28 s |   32–33 s |             0,11 s | 0,10–0,14 s |
+| 2 min        |           83 s | 108–119 s |                         85 s | 124–131 s |             0,10 s | 0,10–0,13 s |
+| 30 s, grano  |           50 s |     109 s |                         51 s |     100 s |             0,10 s |      0,10 s |
+| 2 min, grano |          127 s |     352 s |                        133 s |     363 s |             0,12 s |      0,11 s |
+
+- Antes, el video de los cuatro se quedaba quieto en el segundo borde sin transición, a unos 10 s; ahora tiene los
+  cuadros de su audio (905 en 30 s, 3.605 en 2 min) y ninguno quieto. Los dos números de «ahora» son dos tandas.
+
+Solo «Montaje y codificación», en frío:
+
+| Proyecto     | Antes (congelado) |       Ahora |
+| ------------ | ----------------: | ----------: |
+| 30 s         |            16,4 s | 20,1–34,7 s |
+| 2 min        |            52,7 s | 76,0–85,0 s |
+| 30 s, grano  |            39,8 s |      98,4 s |
+| 2 min, grano |            96,9 s |       317 s |
+
+- Las cifras de 21.A, 21.B y 21.C sobre el patrón de prueba se quedan cortas: con grano, montar y codificar 2 min
+  cuesta 3,3 veces lo que parecía. La capa de Remotion, Whisper, el master y «Sin cambios» no cambian.
+- La meta de 21.C (2 min, un color, en 66 s) queda más lejos: unos 120 s con el patrón y unos 360 s con grano, casi
+  todo montar y codificar. Es lo que tiene que bajar el encoder de hardware.
+
+**Lo de 21.C sigue igual** (contra el pipeline de antes de 21.C, en proyectos que no se congelaban; todos con Remotion):
+
+| Proyecto (30 s)                                                            | Peor cuadro | Mediana | Audio     | Contra la rama de 21.C         |
+| -------------------------------------------------------------------------- | ----------: | ------: | --------- | ------------------------------ |
+| Sin transiciones (`concat`)                                                |    45,66 dB | 46,8 dB | mismo MD5 | 921 cuadros: 4 repetidos menos |
+| Todos los bordes con transición                                            |    40,51 dB | 46,7 dB | mismo MD5 | 859 cuadros: 6 repetidos menos |
+| El de `medir-exportar`, hasta donde se congelaba el de antes (310 cuadros) |     45,8 dB | 46,8 dB | mismo MD5 | 905 cuadros, sin congelar      |
+
+- El audio (MD5 del flujo AAC y del PCM) es el mismo en los tres: el arreglo solo toca la imagen.
+- Con la capa en ASS (sin `overlay`) y sin congelar, el MP4 es idéntico byte a byte al de la rama de 21.C.
+- `--sin-cache` dos veces da el mismo MP4 byte a byte.
 
 ## Lo que ya se mide solo
 
