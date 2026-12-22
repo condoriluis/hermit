@@ -1,0 +1,80 @@
+/**
+ * La interfaz: lo que el servidor contesta a todo lo que no es de `/api` (ni lo atendió su tabla), con la cabecera de
+ * CSP. En el repo la sirve Vite, que la recarga con cada cambio; en la app que se vende, `estaticos`, ya armada.
+ * `server/index.ts` la arma una vez, antes de atender peticiones (`await interfaz(APP, server)`).
+ */
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { join } from 'node:path'
+import { VENTA } from '../shared/venta.ts'
+import { estaticos } from './estaticos.ts'
+
+/**
+ * Primera pasada de CSP, solo en reporte: nada se bloquea, los avisos salen en la consola del navegador para ver qué
+ * rompería una política de verdad. `unsafe-inline` en script y style hace falta hoy (el index trae un módulo en línea y
+ * los componentes usan estilos en línea); afinarla es el paso siguiente cuando el reporte salga limpio.
+ */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self'",
+  "connect-src 'self' ws: wss:",
+  "worker-src 'self' blob:",
+  "frame-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'"
+].join('; ')
+
+/** Lo que sirve la interfaz, con su CSP. `server`: el de Hermit, donde Vite engancha su recarga (HMR). */
+export async function interfaz(app: string, server: Server) {
+  // Compilada, la interfaz ya viene armada en `web/` (`scripts/compilar.mjs`); aquí la sirve Vite, que la recarga con cada cambio.
+  // Vite se importa en esta rama, que la compilada descarta: importado dentro de la función, la app que se vende lo pedía.
+  const servir = VENTA
+    ? estaticos(join(app, 'web'))
+    : await interfazDelRepo(app, server, await import('vite'), (await import('@vitejs/plugin-react')).default)
+  return (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader('Content-Security-Policy-Report-Only', CSP)
+    servir(req, res)
+  }
+}
+
+/**
+ * La interfaz del repo, con Vite: cada cambio en `web/` recarga la página. Con React de producción, como la que se vende:
+ * el de desarrollo va dos o tres veces más lento en todo (escribir, cambiar de hilo, el streaming) y calienta la
+ * computadora. Sin Fast Refresh, que solo funciona con el de desarrollo: el cambio se ve recargando, igual de rápido.
+ * Vite y su plugin de React lo leen de `NODE_ENV` al arrancar; después vuelve a lo de antes, que es lo que heredan los
+ * agentes y lo que lanzan.
+ */
+async function interfazDelRepo(
+  app: string,
+  server: Server,
+  vite: typeof import('vite'),
+  react: typeof import('@vitejs/plugin-react').default
+) {
+  const antes = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+  try {
+    const produccion = { 'process.env.NODE_ENV': '"production"' }
+    const servidor = await vite.createServer({
+      root: join(app, 'web'),
+      configFile: false,
+      plugins: [react()],
+      define: produccion,
+      // Las dependencias (React) también, aunque Vite las vuelva a armar más tarde, con `NODE_ENV` ya devuelto. Sin
+      // `keepProcessEnv`, la huella de las dependencias armadas incluye `NODE_ENV`, que cambia al devolverlo: Vite las volvía
+      // a armar en cada arranque, y recargaba la página.
+      optimizeDeps: { rolldownOptions: { transform: { define: produccion } } },
+      environments: { client: { keepProcessEnv: true } },
+      server: { middlewareMode: true, hmr: { server } },
+      appType: 'spa'
+    })
+    return servidor.middlewares
+  } finally {
+    // Vite lo dejaba en `development` cuando no venía puesto: así sigue para los agentes.
+    process.env.NODE_ENV = antes ?? 'development'
+  }
+}
