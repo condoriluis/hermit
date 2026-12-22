@@ -158,6 +158,30 @@ const MAX_CARRILES = 5
 const ALTO_CARRIL = 15
 const ALTO_TEXTO = 24
 const PASOS = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
+/** Lo que se mueve un clip apretado (px) antes de que el gesto deje de ser un clic y pase a reordenarlo. */
+const UMBRAL_REORDEN = 8
+
+/**
+ * Dónde caería el clip `id` soltado en el segundo `t`: delante del primer clip cuya mitad queda después de `t`, o al
+ * final. `xDrop` es el segundo de esa unión, para la marca; `cambia` es falso si cae junto a sí mismo (el orden queda).
+ */
+export function soltarClip(
+  escenas: Clip[],
+  id: string,
+  t: number
+): { destino: number; xDrop: number; cambia: boolean } {
+  let destino = escenas.length
+  let xDrop = escenas[escenas.length - 1]?.hasta ?? 0
+  for (let i = 0; i < escenas.length; i++) {
+    if (t < (escenas[i].desde + escenas[i].hasta) / 2) {
+      destino = i
+      xDrop = escenas[i].desde
+      break
+    }
+  }
+  const desde = escenas.findIndex((c) => c.id === id)
+  return { destino, xDrop, cambia: destino !== desde && destino !== desde + 1 }
+}
 
 export function LineaDeTiempo(props: {
   sessionId: string
@@ -246,16 +270,21 @@ export function LineaDeTiempo(props: {
   const acercarRef = useRef(acercar)
   acercarRef.current = acercar
 
-  // Arrastrar: recorrer (o marcar un tramo con Shift). Un clic sin moverse sobre una escena la elige.
+  // Arrastrar: recorrer (o marcar un tramo con Shift). Un clic sin moverse sobre una escena la elige. En modo recorte, un
+  // clip apretado es `clip` (aún un clic) hasta pasar `UMBRAL_REORDEN`; entonces el gesto entero lo reordena (`reordenar`):
+  // el cabezal se queda donde se apretó y la marca `soltarEn` dice dónde caerá. Escape o un puntero perdido lo cancelan.
   const arrastre = useRef<{
-    modo: 'recorrer' | 'tramo'
+    modo: 'recorrer' | 'tramo' | 'clip' | 'reordenar'
     desde: number
     x: number
     movido: boolean
     clip?: Clip
     pieza?: Clip
     audio?: AudioClip
+    /** Mientras se aprieta un clip: Escape cancela. */
+    tecla?: (e: KeyboardEvent) => void
   } | null>(null)
+  const [soltarEn, setSoltarEn] = useState<{ id: string; xDrop: number } | null>(null)
   const [fantasma, setFantasma] = useState<number | null>(null)
   const [snapLocal, setSnapLocal] = useState<number | null>(null)
   const [infoAbierta, setInfoAbierta] = useState(false)
@@ -297,19 +326,39 @@ export function LineaDeTiempo(props: {
     return id ? (props.audios ?? []).find((c) => c.id === id) : undefined
   }
 
+  /** Termina el gesto sin aplicarlo: el cabezal se queda donde se apretó. */
+  function cancelar() {
+    const a = arrastre.current
+    arrastre.current = null
+    setSnapLocal(null)
+    setSoltarEn(null)
+    if (a?.tecla) removeEventListener('keydown', a.tecla)
+    if (a && (a.modo === 'clip' || a.modo === 'reordenar')) props.onIr(a.desde, { recorriendo: true, fin: true })
+  }
+
   function abajo(e: React.PointerEvent) {
     if (e.button !== 0 || !duracion || (e.target as HTMLElement).closest('.linea-barra')) return
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     const t = tiempoEn(e.clientX)
+    const clip = clipEn(e.target)
+    const reordena =
+      !!clip && !!props.editar?.onReordenar && !props.editar.videoBloqueado && !e.shiftKey && !e.ctrlKey && !e.metaKey
     arrastre.current = {
-      modo: e.shiftKey ? 'tramo' : 'recorrer',
+      modo: e.shiftKey ? 'tramo' : reordena ? 'clip' : 'recorrer',
       desde: t,
       x: e.clientX,
       movido: false,
-      clip: clipEn(e.target),
+      clip,
       pieza: piezaEn(e.target),
       audio: audioEn(e.target)
+    }
+    if (reordena) {
+      const tecla = (ev: KeyboardEvent) => {
+        if (ev.key === 'Escape') cancelar()
+      }
+      arrastre.current.tecla = tecla
+      addEventListener('keydown', tecla)
     }
     if (e.shiftKey) props.onRango([t, t])
     else props.onIr(t, { recorriendo: true })
@@ -322,9 +371,18 @@ export function LineaDeTiempo(props: {
     setSnapLocal(s.snapped ? s.t : null)
     const a = arrastre.current
     if (!a) return
-    if (Math.abs(e.clientX - a.x) > 3) a.movido = true
-    if (a.modo === 'tramo') props.onRango([Math.min(a.desde, tRaw), Math.max(a.desde, tRaw)])
-    else props.onIr(tRaw, { recorriendo: true })
+    if (a.clip && (a.modo === 'clip' || a.modo === 'reordenar')) {
+      if (a.modo === 'clip') {
+        if (Math.abs(e.clientX - a.x) <= UMBRAL_REORDEN) return
+        a.modo = 'reordenar'
+        a.movido = true
+      }
+      setSoltarEn({ id: a.clip.id, xDrop: soltarClip(props.escenas, a.clip.id, tRaw).xDrop })
+    } else {
+      if (Math.abs(e.clientX - a.x) > 3) a.movido = true
+      if (a.modo === 'tramo') props.onRango([Math.min(a.desde, tRaw), Math.max(a.desde, tRaw)])
+      else props.onIr(tRaw, { recorriendo: true })
+    }
     // Arrastrando junto al borde, la vista se desplaza sola.
     const el = scroller.current!
     const box = el.getBoundingClientRect()
@@ -333,10 +391,17 @@ export function LineaDeTiempo(props: {
   }
   function arriba(e: React.PointerEvent) {
     const a = arrastre.current
-    arrastre.current = null
-    setSnapLocal(null)
     if (!a) return
     const t = tiempoEn(e.clientX)
+    if (a.modo === 'reordenar' && a.clip) {
+      cancelar()
+      const s = soltarClip(props.escenas, a.clip.id, t)
+      if (s.cambia) props.editar?.onReordenar?.(a.clip.id, s.destino)
+      return
+    }
+    arrastre.current = null
+    setSnapLocal(null)
+    if (a.tecla) removeEventListener('keydown', a.tecla)
     if (a.modo === 'tramo') {
       const [x, y] = [Math.min(a.desde, t), Math.max(a.desde, t)]
       // En videos de clips el tramo es para la tijera: vale hasta un fotograma; para pedir un cambio al agente, 0,2 s.
@@ -789,10 +854,7 @@ export function LineaDeTiempo(props: {
         onPointerDown={abajo}
         onPointerMove={mover}
         onPointerUp={arriba}
-        onPointerCancel={() => {
-          arrastre.current = null
-          setSnapLocal(null)
-        }}
+        onPointerCancel={cancelar}
         onPointerLeave={() => {
           setFantasma(null)
           setSnapLocal(null)
@@ -828,6 +890,7 @@ export function LineaDeTiempo(props: {
               editar={props.editar}
               visIni={visIni}
               visFin={visFin}
+              soltarEn={soltarEn}
             />
           )}
           {nCarriles > 0 && (
@@ -1099,7 +1162,8 @@ const Escenas = memo(function Escenas({
   sin,
   editar,
   visIni,
-  visFin
+  visFin,
+  soltarEn
 }: {
   escenas: Clip[]
   porSeg: number
@@ -1109,46 +1173,11 @@ const Escenas = memo(function Escenas({
   editar?: Editar
   visIni: number
   visFin: number
+  /** El clip que se reordena y la unión donde caería: lo lleva el gesto de la línea (`arrastre`). */
+  soltarEn: { id: string; xDrop: number } | null
 }) {
-  const [drag, setDrag] = useState<{ id: string; destino: number; xDrop: number } | null>(null)
   const visibles = escenas.filter((c) => c.hasta >= visIni && c.desde <= visFin)
   const multiSet = new Set(editar?.seleccionExtra ?? [])
-
-  function downClip(e: React.PointerEvent, c: Clip) {
-    if (!editar?.onReordenar || editar.videoBloqueado || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return
-    if ((e.target as HTMLElement).closest('.clip-borde')) return
-    const x0 = e.clientX
-    let moviendo = false
-    let curDest = escenas.findIndex((x) => x.id === c.id)
-    const mover = (ev: PointerEvent) => {
-      if (!moviendo && Math.abs(ev.clientX - x0) <= 8) return
-      moviendo = true
-      const sc = (e.currentTarget as HTMLElement).closest('.linea-scroll')
-      const rect = sc?.getBoundingClientRect()
-      const px = rect ? ev.clientX - rect.left + sc!.scrollLeft : 0
-      const t = px / Math.max(1, porSeg)
-      let dest = escenas.length
-      let xDrop = escenas[escenas.length - 1]?.hasta ?? 0
-      for (let i = 0; i < escenas.length; i++) {
-        const mid = (escenas[i].desde + escenas[i].hasta) / 2
-        if (t < mid) {
-          dest = i
-          xDrop = escenas[i].desde
-          break
-        }
-      }
-      curDest = dest
-      setDrag({ id: c.id, destino: dest, xDrop })
-    }
-    const soltar = () => {
-      removeEventListener('pointermove', mover)
-      removeEventListener('pointerup', soltar)
-      if (moviendo) editar.onReordenar?.(c.id, curDest)
-      setDrag(null)
-    }
-    addEventListener('pointermove', mover)
-    addEventListener('pointerup', soltar)
-  }
 
   return (
     <div
@@ -1162,9 +1191,8 @@ const Escenas = memo(function Escenas({
           <div
             key={c.id}
             data-id={c.id}
-            className={`clip ${c.id === elegida ? 'elegida' : ''} ${isMulti ? 'multi' : ''} ${drag?.id === c.id ? 'arrastrando' : ''} ${c.id === agente ? 'agente' : ''}`}
+            className={`clip ${c.id === elegida ? 'elegida' : ''} ${isMulti ? 'multi' : ''} ${soltarEn?.id === c.id ? 'arrastrando' : ''} ${c.id === agente ? 'agente' : ''}`}
             style={{ left: c.desde * porSeg, width: Math.max(3, ancho - 2) }}
-            onPointerDown={editar && !editar.videoBloqueado ? (e) => downClip(e, c) : undefined}
             // En modo recorte el bloque es para cortar: sin tooltip (su texto largo salía en una cajita angosta).
             title={
               editar
@@ -1201,7 +1229,7 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
           </div>
         )
       })}
-      {drag && <div className="clip-drop" style={{ left: drag.xDrop * porSeg }} />}
+      {soltarEn && <div className="clip-drop" style={{ left: soltarEn.xDrop * porSeg }} />}
       {/* La marca de cada unión (tras la escena i, menos la última): el clic elige su transición. Va en su franja, bajo
           los bloques, para no tapar las manijas de recorte de los dos lados (#51). */}
       {editar &&
