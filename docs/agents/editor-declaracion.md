@@ -170,23 +170,31 @@ aunque haya `capas` en la edición.
 ```json
 {
   "capas": {
-    "c13": { "textos": ["SIN FILTRO", "SIN ESPERA"] },
-    "c24": { "f0": 70, "f1": 130 },
-    "c29": { "texto": "DESPIERTA HOY" }
+    "c24": { "f0": 70, "f1": 130, "huella": "93a51f4d" },
+    "c29": { "texto": "DESPIERTA HOY", "huella": "0bf9afee" },
+    "c36": { "texto": "TU CAFE YA LISTO", "huella": "a8c40871" }
   }
 }
 ```
 
 - La clave es el `id` de la capa en la declaración. Cada cambio trae solo lo que difiere del estilo.
+- `huella`: la de la versión de la capa sobre la que se hizo el cambio (`huellaDeCapa`: su `pieza`, sus piezas de
+  texto y su `f0`/`f1`, en FNV-1a de 32 bits, 8 cifras hexadecimales). El cambio solo se aplica si la capa con ese id
+  tiene hoy esa huella: si el agente rehace la declaración en la misma carpeta y `c24` ya es otra capa, el cambio es
+  huérfano. No se aplica ni en el GET ni en el render, el Editor no lo muestra, y el siguiente guardado de las capas lo
+  quita. Un cambio sin huella también es huérfano.
 - `texto`: el texto nuevo de un `texto` o una línea de subtítulos. Si la capa tiene una sola pieza de texto, va
-  entera; si tiene varias (las palabras de una línea de karaoke), va una palabra por pieza y la última se lleva las
-  que sobran.
+  entera; si tiene varias (las palabras de una línea de karaoke), va una palabra por pieza. Las que sobran van cada una
+  en una copia de la última pieza (`id="<id>-2" data-de="<id>"`), con su espacio, y la plantilla reparte el tramo de
+  esa pieza entre ella y sus copias: cada palabra se enciende en su parte. Sin `id` que copiar, la última pieza se las
+  lleva.
 - `textos`: uno por cada texto de una `tarjeta`, en orden (las piezas de texto de su HTML; los huecos vacíos no
   cuentan). Lo que no es texto deja el del estilo; los de más se ignoran.
 - `f0`, `f1`: el cuadro de entrada y el de salida, enteros. Valen si `f1 > f0` y `f1` no pasa de la `duracion`.
 - Un id desconocido, una capa sin `editable` o un tipo malo se ignora: nunca rompe el render ni el GET.
-- Las piezas de texto son las mismas para el servidor (`piezasDeTexto`, `shared/recortes.ts`) y para la plantilla
-  (`plantilla/src/edicion.ts`); `server/edicion-capas.test.ts` comprueba que coinciden.
+- Las piezas de texto y la huella son las mismas para el servidor (`piezasDeTexto` y `huellaDeCapa`,
+  `shared/recortes.ts`) y para la plantilla (`plantilla/src/edicion.ts`); `server/edicion-capas.test.ts` comprueba que
+  coinciden.
 
 ### Quién lo escribe y quién lo lee
 
@@ -195,16 +203,18 @@ aunque haya `capas` en la edición.
   deshacer (`editarCapa` y `restaurarCapa` de `shared/recortes-acciones.ts`). Si ya no es la del estilo
   (`capaCambiada`), lleva el lápiz y «Restaurar la del estilo».
 - **El servidor**: el GET aplica `capas` a las filas (`leerDeclaracion`). Guardar (`guardarCapasDelEstilo`) escribe
-  en `capas` solo lo que difiere de la declaración, con `guardar()`; una fila igual a la del estilo (restaurada) quita
-  su cambio. Nada va a `recortes.json` y `src/edicion.json` no se escribe nunca. El POST V8 (`/edicion`, el de las
+  en `capas` solo lo que difiere de la declaración, con su huella, y con `guardar()`; una fila igual a la del estilo
+  (restaurada) quita su cambio, y un cambio huérfano sale. Nada va a `recortes.json` y `src/edicion.json` no se escribe nunca. El POST V8 (`/edicion`, el de las
   entradas de escena y los subtítulos propios) conserva las `capas` del disco: solo el guardado del Editor las escribe.
 - **La plantilla** (Publicidad: `conCapas` de `plantilla/src/edicion.ts`, pura): funde `capas` con las capas de la
-  composición antes de montarlas. Una capa movida corre con ella sus animaciones de GSAP (su entrada, el subrayado, el
+  composición antes de montarlas, si la huella coincide. `repartir` (`Publicidad.tsx`) enciende las copias de una
+  palabra de karaoke en su parte del tramo. Una capa movida corre con ella sus animaciones de GSAP (su entrada, el subrayado, el
   karaoke), por los cuadros que se corrió su inicio. Recortar el final no las corre. Sin `capas`, las capas son las
   mismas (el mismo objeto): un video de antes da al render lo mismo que antes.
 
 Lo que falta para los demás estilos (S-\*-2): leer `capas` en su plantilla con la misma regla y pasar a su director
-`editables=True`. Lo que falta después: cambiar el material (otra fase), y el karaoke palabra a palabra (S-\*).
+`editables=True`. Lo que falta después: cambiar el material (otra fase) y medir de nuevo el tiempo de cada palabra
+de una línea cambiada (hoy se reparte a partes iguales en el tramo de su pieza).
 
 ### Modos de proyecto
 
