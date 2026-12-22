@@ -1,15 +1,24 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdtemp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { LIMITE_ESTUDIO, MODELO_RECORTE } from '../shared/estilos-imagen.ts'
 import { flow } from './flow/index.ts'
 import { registroDeImagen } from './flow/hilo-imagen.ts'
 import { Sessions } from './sessions.ts'
+import { piezasApi } from './etapas.ts'
+import { miniaturas } from './miniaturas.ts'
+import { tamImagen } from './tamano-imagen.ts'
+import type { Card } from '../shared/types.ts'
+
+const execFileP = promisify(execFile)
 
 const agenteFalso = () => ({
   send() {},
@@ -395,5 +404,219 @@ test('la cola del estudio acepta hasta LIMITE_ESTUDIO (10) pedidos activos y rec
     }
   } finally {
     await rm(app, { recursive: true, force: true })
+  }
+})
+
+// --- La galería rápida (issue 143): páginas estables con su total y miniaturas en WebP ---
+
+const sinGoogle = () => ({
+  cuenta: () => null,
+  enEdge: async () => {
+    throw new Error('No debe abrir Google Flow')
+  },
+  abrirEnEdge: async () => {}
+})
+
+/** Una petición a una API del servidor, esperando a que la respuesta termine de escribirse (los archivos van por stream). */
+async function pedirA(
+  atender: (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>,
+  ruta: string,
+  cuerpo?: object,
+  cabeceras: Record<string, string> = {}
+) {
+  const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), {
+    method: cuerpo ? 'POST' : 'GET',
+    url: ruta,
+    headers: cabeceras
+  })
+  const partes: Buffer[] = []
+  let status = 0
+  let headers: Record<string, string | number> = {}
+  const res = Object.assign(
+    new Writable({
+      write(trozo: Buffer, _encoding, done) {
+        partes.push(trozo)
+        done()
+      }
+    }),
+    {
+      writeHead(codigo: number, h: Record<string, string | number> = {}) {
+        status = codigo
+        headers = Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), v]))
+      }
+    }
+  )
+  const terminado = new Promise((ok) => res.on('finish', ok))
+  assert.equal(
+    await atender(req as unknown as IncomingMessage, res as unknown as ServerResponse, new URL(ruta, 'http://x')),
+    true
+  )
+  await terminado
+  return { status, headers, cuerpo: Buffer.concat(partes) }
+}
+
+/** Una imagen de color liso de `ancho`×`alto`, hecha con FFmpeg. */
+async function imagenDe(ruta: string, ancho: number, alto: number, color = 'red') {
+  await execFileP('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    `color=c=${color}:s=${ancho}x${alto}`,
+    '-frames:v',
+    '1',
+    ruta
+  ])
+}
+
+const idDe = (i: number) => `${1795276800000 + i * 1000}-${i.toString(16).padStart(12, '0')}`
+
+async function sembrar(carpeta: string, i: number, png: Buffer) {
+  const id = idDe(i)
+  const imagen = {
+    id,
+    prompt: `Imagen ${i}`,
+    estilo: 'realista',
+    modelo: 'chatgpt',
+    formato: '1:1',
+    creada: 1795276800000 + i * 1000
+  }
+  await writeFile(join(carpeta, `${id}.json`), JSON.stringify(imagen))
+  await writeFile(join(carpeta, `${id}.jpg`), png)
+  await writeFile(join(carpeta, `${id}.jpg.huella`), 'terminada')
+  return id
+}
+
+test('el estudio pagina por id con su total: 70 imágenes en 2 páginas, sin repetir ni saltar aunque llegue una nueva', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-paginas-'))
+  try {
+    const servicio = flow(app, sinGoogle())
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const leer = async (ruta: string) => JSON.parse((await pedirA(api, ruta)).cuerpo.toString())
+    const carpeta = join(app, 'data', 'imagenes')
+    await mkdir(carpeta, { recursive: true })
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2WQAAAAASUVORK5CYII=',
+      'base64'
+    )
+    const ids: string[] = []
+    for (let i = 0; i < 70; i++) ids.push(await sembrar(carpeta, i, png))
+    const nuevasPrimero = [...ids].reverse()
+
+    // Sin parámetros, la respuesta de siempre (las 60 más nuevas), ahora con el total y el cursor.
+    const todo = await leer('/api/flow/estudio')
+    assert.equal(todo.imagenes.length, 60)
+    assert.equal(todo.total, 70)
+    assert.equal(todo.siguiente, nuevasPrimero[59])
+
+    const primera = await leer('/api/flow/estudio?n=40')
+    assert.equal(primera.total, 70)
+    assert.deepEqual(
+      primera.imagenes.map((i: { id: string }) => i.id),
+      nuevasPrimero.slice(0, 40)
+    )
+    assert.equal(primera.siguiente, nuevasPrimero[39])
+
+    // Entre una página y la otra llega una imagen nueva: la segunda página sigue donde quedó la primera.
+    const nueva = await sembrar(carpeta, 500, png)
+    const segunda = await leer(`/api/flow/estudio?antes=${primera.siguiente}&n=40`)
+    assert.equal(segunda.total, 71)
+    assert.equal(segunda.siguiente, null)
+    const vistas = [...primera.imagenes, ...segunda.imagenes].map((i: { id: string }) => i.id)
+    assert.equal(new Set(vistas).size, 70, 'ninguna repetida')
+    assert.deepEqual(vistas, nuevasPrimero, 'ninguna saltada, de la más nueva a la más vieja')
+    assert.ok(!vistas.includes(nueva))
+
+    // Si se borra la que sirve de cursor, la página siguiente no cambia.
+    assert.equal((await pedirA(api, `/api/flow/estudio/${nuevasPrimero[39]}/borrar`, {})).status, 200)
+    const trasBorrar = await leer(`/api/flow/estudio?antes=${nuevasPrimero[39]}&n=40`)
+    assert.deepEqual(
+      trasBorrar.imagenes.map((i: { id: string }) => i.id),
+      nuevasPrimero.slice(40)
+    )
+    assert.equal(trasBorrar.total, 70)
+  } finally {
+    await rm(app, { recursive: true, force: true })
+  }
+})
+
+test('la miniatura del estudio: WebP de 480 px en el lado largo con su proporción, hecha una vez, rehecha si la imagen cambia y borrada con ella', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-mini-'))
+  try {
+    const servicio = flow(app, sinGoogle())
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const carpeta = join(app, 'data', 'imagenes')
+    await mkdir(carpeta, { recursive: true })
+    const id = await sembrar(carpeta, 1, Buffer.alloc(0))
+    await imagenDe(join(carpeta, `${id}.png`), 1000, 500)
+    await rename(join(carpeta, `${id}.png`), join(carpeta, `${id}.jpg`))
+    const mini = join(carpeta, 'miniaturas', `${id}.webp`)
+
+    const una = await pedirA(api, `/api/flow/estudio/${id}?mini`)
+    assert.equal(una.status, 200)
+    assert.equal(una.headers['content-type'], 'image/webp')
+    assert.equal(una.cuerpo.subarray(8, 12).toString(), 'WEBP')
+    await writeFile(join(app, 'vista.webp'), una.cuerpo)
+    assert.deepEqual(tamImagen(join(app, 'vista.webp')), { ancho: 480, alto: 240 })
+    assert.ok(una.cuerpo.length < (await stat(join(carpeta, `${id}.jpg`))).size)
+
+    // La segunda vez se sirve la misma, sin volver a hacerla; con su huella, el navegador recibe un 304.
+    const hecha = (await stat(mini)).mtimeMs
+    const otra = await pedirA(api, `/api/flow/estudio/${id}?mini`)
+    assert.deepEqual(otra.cuerpo, una.cuerpo)
+    assert.equal((await stat(mini)).mtimeMs, hecha)
+    const validada = await pedirA(api, `/api/flow/estudio/${id}?mini`, undefined, {
+      'if-none-match': String(otra.headers.etag)
+    })
+    assert.equal(validada.status, 304)
+
+    // La imagen cambia (ahora vertical): la miniatura se rehace con la proporción nueva, en el mismo sitio.
+    await esperar(20)
+    await imagenDe(join(carpeta, `${id}.png`), 400, 800, 'blue')
+    await rename(join(carpeta, `${id}.png`), join(carpeta, `${id}.jpg`))
+    const rehecha = await pedirA(api, `/api/flow/estudio/${id}?mini`)
+    await writeFile(join(app, 'vista.webp'), rehecha.cuerpo)
+    assert.deepEqual(tamImagen(join(app, 'vista.webp')), { ancho: 240, alto: 480 })
+    assert.deepEqual(await readdir(join(carpeta, 'miniaturas')), [`${id}.webp`])
+
+    // La imagen entera sigue igual para el visor, el editor y las descargas.
+    const entera = await pedirA(api, `/api/flow/estudio/${id}`)
+    assert.equal(entera.headers['content-type'], 'image/png')
+
+    // Borrar la imagen borra su miniatura.
+    assert.equal((await pedirA(api, `/api/flow/estudio/${id}/borrar`, {})).status, 200)
+    assert.equal(existsSync(mini), false)
+    assert.equal((await pedirA(api, `/api/flow/estudio/${id}?mini`)).status, 404)
+  } finally {
+    await rm(app, { recursive: true, force: true })
+  }
+})
+
+test('las imágenes de las skills se piden en pequeño por `&previa`: WebP con su proporción, no la foto entera', async () => {
+  const raiz = await mkdtemp(join(tmpdir(), 'hermit-previa-'))
+  try {
+    const tanda = join(raiz, 'imagenes', 'tanda-01')
+    await mkdir(tanda, { recursive: true })
+    const foto = join(tanda, 'foto.png')
+    await imagenDe(foto, 1080, 1920)
+    const cards = [{ id: 'imagenes', cwd: join(raiz, 'imagenes'), produce: 'imagen' } as Card]
+    const { previa, miniatura, cuadro } = miniaturas(join(raiz, 'miniaturas'))
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) =>
+      piezasApi(req, res, url, {} as Sessions, cards, undefined, cuadro, miniatura, previa)
+    const ruta = `/api/piezas/archivo?ruta=${encodeURIComponent(foto)}&previa&t=1`
+    const chica = await pedirA(api, ruta)
+    assert.equal(chica.status, 200)
+    assert.equal(chica.headers['content-type'], 'image/webp')
+    await writeFile(join(raiz, 'vista.webp'), chica.cuerpo)
+    const tam = tamImagen(join(raiz, 'vista.webp'))
+    assert.ok(tam && Math.abs(tam.ancho / tam.alto - 1080 / 1920) < 0.01, `proporción ${JSON.stringify(tam)}`)
+    assert.ok(chica.cuerpo.length < (await stat(foto)).size)
+    // Fuera de las carpetas de las piezas no se sirve nada.
+    const fuera = `/api/piezas/archivo?ruta=${encodeURIComponent(join(raiz, 'otro.png'))}&previa`
+    assert.equal((await pedirA(api, fuera)).status, 403)
+  } finally {
+    await rm(raiz, { recursive: true, force: true })
   }
 })
