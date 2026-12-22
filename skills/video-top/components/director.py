@@ -215,7 +215,7 @@ def armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: in
 
 def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: int, alto: int,
           total: float, audio: str | None, subs: list | None) -> dict:
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto)
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, cid="top")
     # En horizontal la letra no se encoge (FORMATO.md): el mismo tamaño en píxeles que en vertical.
     escala = min(ancho / 1080, alto / 1920) if ancho < alto else 1.0
     k_global = 0
