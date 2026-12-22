@@ -2,8 +2,9 @@
  * La biblioteca de Imágenes (`MisImagenes.tsx`, incrustada en `EstudioImagenes.tsx`): las del estudio y las de los
  * chats en una sola lista, de la más nueva a la más vieja, con su barra de búsqueda, origen, forma y orden. Aquí está lo
  * que no dibuja nada: cómo se unen las dos fuentes mientras las del estudio llegan por páginas, qué deja ver cada
- * filtro, cuándo hace falta otra página, el total de la cabecera, la vecina del visor y las flechas de la rejilla. También
- * lo de borrar con «Deshacer» (las que se ocultan, el aviso que espera y a dónde va el foco) y el nombre nuevo.
+ * filtro, cuándo hace falta otra página, el total de la cabecera, la vecina del visor y del editor, las teclas del
+ * editor y las flechas de la rejilla. También lo de borrar con «Deshacer» (las que se ocultan, el aviso que espera y a
+ * dónde va el foco) y el nombre nuevo.
  */
 import { type FiltroForma, FORMA_INICIAL, textoImagenes } from './estudio-imagenes-cabecera'
 import type { Forma } from './estudio-imagenes-tamano'
@@ -88,14 +89,41 @@ export const textoCuenta = (total: number, coinciden?: number) =>
   coinciden === undefined ? textoImagenes(total) : `${coinciden.toLocaleString('es-419')} de ${textoImagenes(total)}`
 
 /**
- * La vecina en el visor (`paso` 1 o -1) sobre la lista filtrada y ordenada: su índice; `'cargar'` si es la última que
- * llegó y faltan páginas; `null` en las puntas (el visor no da la vuelta).
+ * La vecina en el visor y en el editor (`paso` 1 o -1) sobre la lista filtrada y ordenada: su índice; `'cargar'` si
+ * hacia adelante se acabó lo que llegó y faltan páginas; `null` en las puntas (no se da la vuelta). `sirve` salta las
+ * que no se pueden abrir ahí: el editor solo abre las del estudio.
  */
-export function vecino(indice: number, paso: number, largo: number, completo: boolean): number | 'cargar' | null {
+export function vecino(
+  indice: number,
+  paso: number,
+  largo: number,
+  completo: boolean,
+  sirve: (j: number) => boolean = () => true
+): number | 'cargar' | null {
   if (indice < 0 || indice >= largo) return null
-  const j = indice + paso
-  if (j >= 0 && j < largo) return j
-  return j >= largo && !completo ? 'cargar' : null
+  for (let j = indice + paso; j >= 0 && j < largo; j += paso) if (sirve(j)) return j
+  return paso > 0 && !completo ? 'cargar' : null
+}
+
+/** Lo que hace una tecla en el editor de una imagen (`EditorImagen.tsx`). */
+export type TeclaEditor = 'cerrar' | 'salir' | 'anterior' | 'siguiente' | null
+
+/**
+ * Esc y las flechas en el editor. Un menú o un diálogo abierto (`capaAbierta`) los atiende primero. Escribiendo, Esc
+ * solo deja el campo, sin perder lo escrito, y las flechas son del texto. Con una edición en marcha o algo sin mandar
+ * (`ocupado`), las flechas no cambian de imagen. Con Ctrl, Alt o Cmd son atajos de otros.
+ */
+export function teclaEditor(t: {
+  tecla: string
+  modificador: boolean
+  escribiendo: boolean
+  capaAbierta: boolean
+  ocupado: boolean
+}): TeclaEditor {
+  if (t.modificador || t.capaAbierta) return null
+  if (t.tecla === 'Escape') return t.escribiendo ? 'salir' : 'cerrar'
+  if (t.escribiendo || t.ocupado) return null
+  return t.tecla === 'ArrowLeft' ? 'anterior' : t.tecla === 'ArrowRight' ? 'siguiente' : null
 }
 
 /**
