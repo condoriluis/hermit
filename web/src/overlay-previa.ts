@@ -1,9 +1,18 @@
 /**
  * Las medidas de la capa de subtítulos y textos que la vista previa del Editor de clips dibuja sobre el monitor
  * (`RecortesClip.tsx`), y la animación de cada texto. Remotion (`skills/video-base/overlays/src/Video.tsx`) dibuja el
- * mismo CSS sobre el cuadro del video.
+ * mismo CSS sobre el cuadro del video: lo maqueta en un lienzo de `ancho/K × alto/K` px y lo amplía a px de video con
+ * `zoom: K`. La previa hace lo mismo y luego lo escala al monitor con un solo `transform`, así el trazo, la sombra, el
+ * padding, los radios, el recorrido de `slide` y los saltos de línea son los del MP4 a cualquier tamaño de ventana.
  */
 import type { AnimacionTexto } from '../../shared/recortes'
+
+/**
+ * La escala de referencia de Remotion (`ESCALA_REF` de `overlays/src/Video.tsx`; un test comprueba que es la misma):
+ * el CSS de subtítulos y textos está escrito para un monitor de ese tamaño.
+ */
+const ESCALA_REF = 0.4
+const K = 1 / ESCALA_REF
 
 /**
  * La capa: el lienzo en px CSS donde se maquetan subtítulos y textos (`ancho`×`alto`, ampliado con `zoom`) y la escala
@@ -28,20 +37,21 @@ export function capaPrevia(
   altoMonitor: number,
   letraVideo: number
 ): CapaPrevia {
-  const e = altoMonitor / video.alto
+  // Las mismas cuentas que `Video.tsx`, para que el redondeo de la letra caiga igual.
   return {
-    ancho: video.ancho * e,
-    alto: altoMonitor,
-    zoom: 1,
-    escala: 1,
-    letraSub: Math.max(4, Math.round(letraVideo * e)),
-    letraTexto: Math.max(6, Math.round(letraVideo * 0.9 * e))
+    ancho: video.ancho / K,
+    alto: video.alto / K,
+    zoom: K,
+    escala: altoMonitor / video.alto,
+    letraSub: Math.max(4, Math.round(letraVideo / K)),
+    letraTexto: Math.max(6, Math.round((letraVideo * 0.9) / K))
   }
 }
 
 /**
  * La opacidad y el transform extra de un texto a `localT` s de su entrada y `remT` s de su salida: `fade` funde en
- * 0,22 s; `pop` crece de 0,75 a 1 en 0,16 s; `slide` sube 18 px del lienzo en 0,22 s. Los mismos números que Remotion.
+ * 0,22 s; `pop` crece de 0,75 a 1 en 0,16 s; `slide` sube 18 px del lienzo (45 px de video) en 0,22 s. Los mismos
+ * números que Remotion.
  */
 export function animacionTexto(
   animacion: AnimacionTexto | undefined,

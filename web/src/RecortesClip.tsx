@@ -1208,14 +1208,12 @@ export function MonitorRecortes(props: {
   useEffect(() => {
     const el = refMonitor.current
     if (!el) return
-    const medir = () => {
-      const r = el.getBoundingClientRect()
-      setTamMonitor((t) =>
-        Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t
-      )
-    }
-    medir()
-    const ro = new ResizeObserver(medir)
+    // El tamaño de maquetación de dentro del borde (el de `.monitor-capas`), con decimales: la capa de subtítulos y
+    // textos se escala a él (`capaPrevia`). El ResizeObserver lo da al observar y en cada cambio.
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e.contentRect
+      setTamMonitor((t) => (t.w === w && t.h === h ? t : { w, h }))
+    })
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -1258,8 +1256,8 @@ export function MonitorRecortes(props: {
   }
 
   const pctProg = clamp(estado.progreso ?? 0, 0, 100)
-  // Subtítulos y textos se dibujan en píxeles de video (los mismos que quema unir.py), convertidos a pantalla con
-  // la escala real del marco — la previa es fiel al MP4 a cualquier tamaño de ventana.
+  // Subtítulos y textos se maquetan en el lienzo del overlay de Remotion (`capaPrevia`) y una sola escala lo lleva al
+  // monitor: la previa es el MP4 en chico a cualquier tamaño de ventana.
   const resLado = props.exportar?.resolucion === '720p' ? 720 : props.exportar?.resolucion === '1440p' ? 1440 : 1080
   const fmtVideo = props.formato ?? 'vertical'
   const anchoVideo = fmtVideo === 'horizontal' ? Math.round((resLado * 16) / 9 / 2) * 2 : resLado
