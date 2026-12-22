@@ -38,6 +38,10 @@ export async function abrirVentana(url) {
   await armarVentana(salida)
   // Si quien lanza Hermit corre dentro de otra app de Electron (un editor), esto haría de electron.exe un Node.
   const { ELECTRON_RUN_AS_NODE, ...env } = process.env
-  spawn(electron, [join(salida, 'main.cjs')], { detached: true, stdio: 'ignore', env: { ...env, HERMIT_VENTANA: url, HERMIT_APP: REPO, HERMIT_VENTANA: url, HERMIT_APP: REPO } }).unref()
+  spawn(electron, [join(salida, 'main.cjs')], {
+    detached: true,
+    stdio: 'ignore',
+    env: { ...env, HERMIT_VENTANA: url, HERMIT_APP: REPO, HERMIT_VENTANA: url, HERMIT_APP: REPO }
+  }).unref()
   return true
 }
