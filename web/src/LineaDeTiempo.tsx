@@ -241,6 +241,8 @@ export function LineaDeTiempo(props: {
   editar?: Editar
   /** Onda de audio en modo clips. */
   ondaSrc?: (src: string) => string
+  /** La portada del video (`PortadaClip`): va en la cabecera de la fila Video, fuera del eje del tiempo. */
+  portada?: ReactNode
 }) {
   const { duracion } = props
   const raiz = useRef<HTMLDivElement>(null)
@@ -991,8 +993,9 @@ export function LineaDeTiempo(props: {
           </div>
         )}
         {conEscenas && (
-          <div className="linea-nombre-pista fila-video">
+          <div className={`linea-nombre-pista fila-video${props.portada ? ' con-portada' : ''}`}>
             <span>Video</span>
+            {props.portada}
             {props.editar && (
               <div className="linea-pista-btns">
                 {props.editar.onToggleOcultarVideo && (
