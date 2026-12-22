@@ -131,7 +131,7 @@ export interface FuenteEstudio {
 export interface PuertoEditor {
   /** Pasa a la anterior o a la siguiente del estudio en la lista filtrada y ordenada, como el visor. */
   paso(clave: string, paso: 1 | -1): void
-  /** Las acciones de su menú «Más»: las de la tarjeta, sin las que ahí no hacen falta. */
+  /** Las acciones de su menú «Más»: las de la tarjeta, sin las que ahí no hacen falta o ya son un botón. */
   acciones(e: ImagenBiblioteca): AccionImagen[]
   renombrar(e: ImagenBiblioteca, texto: string | null): void
 }
@@ -745,7 +745,8 @@ export function BibliotecaImagenes({
   if (estudio?.puerto)
     estudio.puerto.current = {
       paso: pasoEditor,
-      acciones: (e) => acciones(e, true).filter((a) => !a.soloMenu && a.clave !== 'editar'),
+      // Sin «Editar con IA» (ya se está editando) ni «Descargar», que el editor tiene como botón a su lado.
+      acciones: (e) => acciones(e, true).filter((a) => !a.soloMenu && a.clave !== 'editar' && a.clave !== 'descargar'),
       renombrar: (e, texto) => void renombrar(e, texto)
     }
 
