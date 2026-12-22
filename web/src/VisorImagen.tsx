@@ -86,7 +86,6 @@ export function CampoNombre({
       value={texto}
       maxLength={NOMBRE_MAXIMO}
       aria-label="Nombre de la imagen"
-      title="Intro guarda, Esc lo deja como estaba"
       onChange={(e) => setTexto(e.target.value)}
       onKeyDown={(e) => {
         // Tab sigue su camino (el visor no deja salir el foco); lo demás es del campo.
