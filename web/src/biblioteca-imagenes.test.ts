@@ -14,7 +14,16 @@ import {
   pedirOtraPagina,
   textoCuenta,
   unir,
-  vecino
+  vecino,
+  alBorrar,
+  alDeshacer,
+  conNombres,
+  focoTrasBorrar,
+  NOMBRE_MAXIMO,
+  nombreNuevo,
+  podarOcultas,
+  sinOcultas,
+  textoBorradas
 } from './biblioteca-imagenes.ts'
 
 const estudio = (n: number, fecha: number, extra: Partial<Elemento> = {}): Elemento => ({
@@ -183,4 +192,75 @@ test('los filtros y el orden se recuerdan; lo que no se entiende vuelve a lo de 
   }
   assert.deepEqual(leerFiltros(roto), FILTROS_INICIALES)
   assert.doesNotThrow(() => guardarFiltros(FILTROS_INICIALES, roto))
+})
+
+// --- Borrar con deshacer y renombrar (issue 156) ---
+
+test('el aviso dice cuántas se borraron', () => {
+  assert.equal(textoBorradas(1), 'Imagen borrada')
+  assert.equal(textoBorradas(3), '3 imágenes borradas')
+  assert.equal(textoBorradas(1200), '1.200 imágenes borradas')
+})
+
+test('las borradas desaparecen de la lista al momento y vuelven al deshacer, en su mismo sitio', () => {
+  const lista = [estudio(1, 900), chat(1, 800), estudio(2, 700), chat(2, 600)]
+  const ocultas = new Set([chat(1, 0).clave, 'e2'])
+  assert.deepEqual(claves(sinOcultas(lista, ocultas)), ['e1', chat(2, 0).clave])
+  // Deshacer quita sus claves de las ocultas: vuelven por fecha, donde estaban.
+  const tras = alDeshacer(ocultas, [chat(1, 0).clave, 'e2'])
+  assert.equal(tras.size, 0)
+  assert.deepEqual(claves(sinOcultas(lista, tras)), claves(lista))
+  // Sin cambios, la misma lista (para no rehacer la rejilla).
+  assert.equal(sinOcultas(lista, new Set()), lista)
+})
+
+test('las ocultas que ya no llegan de ninguna fuente se olvidan', () => {
+  const ocultas = new Set(['e1', 'e2'])
+  assert.deepEqual([...podarOcultas(ocultas, ['e2', 'e3'])], ['e2'])
+  assert.equal(podarOcultas(ocultas, ['e1', 'e2']), ocultas)
+})
+
+test('un borrado nuevo suelta el que esperaba: un solo aviso, un solo deshacer', () => {
+  const primero = { id: 1, claves: ['e1'], tokens: [{ origen: 'estudio' as const, token: 'a' }] }
+  const segundo = {
+    id: 2,
+    claves: ['e2', 'e3'],
+    tokens: [
+      { origen: 'estudio' as const, token: 'b' },
+      { origen: 'chat' as const, token: 'c' }
+    ]
+  }
+  assert.deepEqual(alBorrar(null, primero), { aviso: primero, soltar: null })
+  assert.deepEqual(alBorrar(primero, segundo), { aviso: segundo, soltar: primero })
+})
+
+test('tras borrar, el foco va a la tarjeta que ocupa el lugar de la primera borrada', () => {
+  const antes = ['a', 'b', 'c', 'd', 'e']
+  assert.equal(focoTrasBorrar(antes, new Set(['b'])), 'c')
+  assert.equal(focoTrasBorrar(antes, new Set(['b', 'c'])), 'd')
+  // La última: va a la de antes.
+  assert.equal(focoTrasBorrar(antes, new Set(['e'])), 'd')
+  assert.equal(focoTrasBorrar(antes, new Set(['d', 'e'])), 'c')
+  // Marcadas sueltas: la primera que sigue y no se borró.
+  assert.equal(focoTrasBorrar(antes, new Set(['a', 'c'])), 'b')
+  assert.equal(focoTrasBorrar(antes, new Set(antes)), undefined)
+  assert.equal(focoTrasBorrar(antes, new Set(['z'])), undefined)
+})
+
+test('renombrar: sin espacios de más; vacío o igual, nada que guardar', () => {
+  assert.equal(nombreNuevo('  Mi   foto ', 'Vieja'), 'Mi foto')
+  assert.equal(nombreNuevo('   ', 'Vieja'), null)
+  assert.equal(nombreNuevo('Vieja', 'Vieja'), null)
+  assert.equal(nombreNuevo('x'.repeat(NOMBRE_MAXIMO + 5), 'Vieja'), 'x'.repeat(NOMBRE_MAXIMO))
+})
+
+test('el nombre nuevo se ve al momento y la búsqueda lo encuentra', () => {
+  const lista = [estudio(1, 900, { prompt: 'un gato' }), chat(1, 800)]
+  const con = conNombres(lista, { e1: 'Portada de enero' })
+  assert.equal(con[0].titulo, 'Portada de enero')
+  assert.equal(con[1], lista[1])
+  assert.deepEqual(claves(filtrar(con, FILTROS_INICIALES, 'enero')), ['e1'])
+  // El prompt sigue sirviendo para buscarla.
+  assert.deepEqual(claves(filtrar(con, FILTROS_INICIALES, 'gato')), ['e1'])
+  assert.equal(conNombres(lista, {}), lista)
 })
