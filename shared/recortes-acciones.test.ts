@@ -4,7 +4,9 @@ import {
   aplicarAccionTimeline,
   cortarAudioEnEdicion,
   enlazarAudioEnEdicion,
+  exportNegado,
   parchearAudioEnEdicion,
+  pideRender,
   quitarAudiosEnEdicion,
   recortarAudioEnEdicion,
   separarAudioEnEdicion
@@ -479,4 +481,23 @@ test('regenVoiceLine pide regenerar una línea que existe, sin tocar recortes.js
     () => aplicarAccionTimeline({ clipsBase, doc, voces }, { tipo: 'regenVoiceLine', clip: 'esc-02', indice: 0 }),
     /esc-02/
   )
+})
+
+// Spec 15.M (issue 165, decisión D3 c): un proyecto `post` con varios MP4 terminados no se exporta; abrirlo, sí.
+test('exportNegado: solo un proyecto post con más de un MP4 terminado, con un mensaje claro', () => {
+  assert.equal(exportNegado('post', 1), undefined)
+  assert.equal(exportNegado('post', 0), undefined)
+  assert.equal(exportNegado('clips', 5), undefined)
+  assert.equal(exportNegado(undefined, 3), undefined)
+  const m = exportNegado('post', 2)
+  assert.ok(m)
+  assert.match(m, /2 videos/)
+  assert.match(m, /Exportar/)
+})
+
+test('pideRender: un lote con la acción render, y nada más la cuenta', () => {
+  assert.equal(pideRender([{ tipo: 'trim', clipId: 'a' }]), false)
+  assert.equal(pideRender([{ tipo: 'trim', clipId: 'a' }, { tipo: 'render' }]), true)
+  assert.equal(pideRender([null, 'render', { tipo: 'Render' }]), false)
+  assert.equal(pideRender([]), false)
 })

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   mkdirSync,
@@ -8,6 +9,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -26,6 +28,7 @@ import {
 import { mensaje } from '../shared/errores.ts'
 import { ajusteBase } from '../shared/recortes.ts'
 import { json as responder } from './http.ts'
+import { rutaPython } from './medios.ts'
 import { recortes as apiRecortes, wavDeLinea } from './recortes.ts'
 import type { Sessions } from './sessions.ts'
 import { readCards } from './skills.ts'
@@ -640,5 +643,308 @@ test('regenerar una línea: solo esa, y nunca mientras se exporta (409)', { skip
     })
     rmSync(app, { recursive: true, force: true })
     rmSync(join(proyecto, 'out'), { recursive: true, force: true })
+  }
+})
+
+/* ---------- Exportar en modo post sin perder nada (Spec 15.M, issue 165) ---------- */
+
+const correr = (prog: string, args: string[], cwd?: string) =>
+  new Promise<string>((listo, falla) =>
+    execFile(prog, args, { cwd }, (e, stdout, stderr) =>
+      e ? falla(new Error(`${e.message}\n${stderr}`)) : listo(stdout)
+    )
+  )
+/** Un MP4 de `seg` segundos de un color, con audio, como los que deja un estilo en `out/`. */
+const mp4De = (ruta: string, color: string, seg = 1) =>
+  correr('ffmpeg', [
+    ...['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${color}:s=108x192:r=30:d=${seg}`],
+    ...[
+      '-f',
+      'lavfi',
+      '-i',
+      `sine=duration=${seg}`,
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      '-shortest'
+    ],
+    ruta
+  ])
+const huella = (ruta: string) => createHash('sha256').update(readFileSync(ruta)).digest('hex')
+
+/**
+ * Una API del Editor aparte, con su app de prueba (`unir.py` de mentira que deja `crudo.mkv` y escribe la salida con la
+ * primera fuente) y la card `id` apuntando a `trabajo`. `final` es el `final.py` que correría el estilo.
+ */
+async function apiPost(id: string, trabajo: string, final?: string) {
+  const app = mkdtempSync(join(tmpdir(), 'hermit-app-post-'))
+  const scripts = join(app, 'skills', 'video-base', 'scripts')
+  mkdirSync(scripts, { recursive: true })
+  writeFileSync(
+    join(scripts, 'unir.py'),
+    [
+      'import json, shutil, sys',
+      'from pathlib import Path',
+      'a = sys.argv',
+      'en = Path(a[a.index("--en") + 1])',
+      '(en / "unir-corrio.txt").write_text(" ".join(a[1:]), encoding="utf-8")',
+      '(en / "revision" / "crudo.mkv").write_bytes(b"crudo")',
+      'if "--post" in a:',
+      '    fuentes = json.loads(Path(a[a.index("--fuentes") + 1]).read_text(encoding="utf-8"))',
+      '    shutil.copyfile(fuentes[0]["ruta"], a[a.index("--salida") + 1])',
+      ''
+    ].join('\n')
+  )
+  const APP = join(import.meta.dirname, '..')
+  const card = readCards(join(APP, 'cards.json'), APP).find((c) => c.id === id)
+  assert.ok(card, id)
+  const cards = [{ ...card, cwd: trabajo }]
+  const { api } = apiRecortes(
+    app,
+    () => cards,
+    {} as Sessions,
+    () => false,
+    () => '',
+    undefined,
+    { finalDe: () => final }
+  )
+  const servidor = createServer(async (req, res) => {
+    try {
+      if (!(await api(req, res, new URL(req.url ?? '/', 'http://localhost')))) responder(res, 404, {})
+    } catch (e) {
+      if (!res.headersSent) responder(res, 500, { error: mensaje(e) })
+    }
+  })
+  const base2 = await new Promise<string>((listo) =>
+    servidor.listen(0, '127.0.0.1', () => listo(`http://127.0.0.1:${(servidor.address() as AddressInfo).port}`))
+  )
+  return {
+    base: base2,
+    cerrar: async () => {
+      await new Promise((listo) => {
+        servidor.close(listo)
+        servidor.closeAllConnections()
+      })
+      rmSync(app, { recursive: true, force: true })
+    }
+  }
+}
+
+test('un proyecto post con dos MP4 se abre, pero «Exportar» y la acción render se niegan sin tocar nada (409)', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-clips-'))
+  const dir = join(trabajo, 'clips-de-prueba')
+  const redes = join(dir, 'out', 'redes')
+  mkdirSync(redes, { recursive: true })
+  const uno = join(redes, '1-el-remate.mp4')
+  const dos = join(redes, '2-la-cifra.mp4')
+  await mp4De(uno, 'red')
+  await mp4De(dos, 'blue')
+  const antes = [huella(uno), huella(dos)]
+  const p = await apiPost('video-clips', trabajo)
+  const qd = `proyecto=${encodeURIComponent(dir)}`
+  const post = async (ruta: string, datos: object) => {
+    const r = await fetch(`${p.base}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto: dir, ...datos }) })
+    return { status: r.status, cuerpo: await r.json() }
+  }
+  try {
+    // Abrirlo sí: los dos clips, en modo post, y el motivo para que la interfaz apague «Exportar».
+    const d = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    assert.equal(d.modo, 'post')
+    assert.deepEqual(
+      d.clips.map((c: { nombre: string }) => c.nombre),
+      ['1-el-remate', '2-la-cifra']
+    )
+    assert.match(d.exportNegado, /2 videos/)
+
+    const r1 = await post('/api/recortes/rearmar', {})
+    assert.equal(r1.status, 409)
+    assert.equal(r1.cuerpo.error, d.exportNegado)
+    const r2 = await post('/api/recortes/acciones', { accion: { tipo: 'render' } })
+    assert.equal(r2.status, 409)
+    assert.equal(r2.cuerpo.error, d.exportNegado)
+    // Un lote con un cambio y el render no aplica nada: se niega entero.
+    const r3 = await post('/api/recortes/acciones', {
+      acciones: [{ tipo: 'trim', clipId: '1-el-remate', desde: 0.2 }, { tipo: 'render' }]
+    })
+    assert.equal(r3.status, 409)
+    assert.ok(!statSync(join(dir, 'recortes.json'), { throwIfNoEntry: false }), 'recortes.json no se crea')
+    // Editar sí: un lote sin render se aplica.
+    const r4 = await post('/api/recortes/acciones', { accion: { tipo: 'trim', clipId: '1-el-remate', desde: 0.2 } })
+    assert.equal(r4.status, 200, JSON.stringify(r4.cuerpo))
+
+    // Nada se unió ni se escribió encima: los dos MP4 quedan idénticos, y ni `unir.py` ni las copias corrieron.
+    assert.deepEqual([huella(uno), huella(dos)], antes)
+    assert.ok(!statSync(join(dir, 'unir-corrio.txt'), { throwIfNoEntry: false }), 'unir.py no corre')
+    const rev = join(dir, 'revision')
+    const enRevision = statSync(rev, { throwIfNoEntry: false }) ? readdirSync(rev) : []
+    assert.deepEqual(
+      enRevision.filter((f) => /^maestro|^crudo/.test(f)),
+      []
+    )
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+test('el render que pide el Editor: final.py recibe HERMIT_RENDER=editor, y el export limpia solo sus restos', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-post-'))
+  const dir = join(trabajo, 'episodio')
+  const out = join(dir, 'out')
+  const rev = join(dir, 'revision')
+  mkdirSync(out, { recursive: true })
+  mkdirSync(join(dir, 'src'), { recursive: true })
+  mkdirSync(rev, { recursive: true })
+  const video = join(out, 'el-diff-final.mp4')
+  await mp4De(video, 'red')
+  // La composición quedó más nueva que el MP4: el export corre antes el `final.py` del estilo.
+  writeFileSync(join(dir, 'src', 'edicion.json'), '{}')
+  const viejo = new Date(Date.now() - 60_000)
+  utimesSync(video, viejo, viejo)
+  // El `final.py` de mentira anota lo que recibió.
+  const final = join(trabajo, 'final.py')
+  writeFileSync(
+    final,
+    [
+      'import os',
+      'from pathlib import Path',
+      'Path("revision", "entorno.txt").write_text(os.environ.get("HERMIT_RENDER", "(sin valor)"), encoding="utf-8")',
+      ''
+    ].join('\n')
+  )
+  // Lo que no es del export se queda: una copia maestra de otra vez que ya nadie nombra sí se va.
+  writeFileSync(join(rev, 'maestro-02.mp4'), 'vieja')
+  writeFileSync(join(rev, 'maestro-notas.txt'), 'mía')
+  writeFileSync(join(rev, 'crudo.mkv.txt'), 'mía')
+  writeFileSync(join(dir, 'maestro-01.mp4'), 'fuera de revision')
+  const p = await apiPost('video-el-diff', trabajo, final)
+  const qd = `proyecto=${encodeURIComponent(dir)}`
+  try {
+    const r = await fetch(`${p.base}/api/recortes/rearmar`, { method: 'POST', body: JSON.stringify({ proyecto: dir }) })
+    assert.equal(r.status, 200, await r.text())
+    let e: { estado?: string } = {}
+    for (let i = 0; i < 150; i++) {
+      e = await (await fetch(`${p.base}/api/recortes/estado?${qd}`)).json()
+      if (e.estado !== 'corriendo') break
+      await new Promise((r2) => setTimeout(r2, 100))
+    }
+    assert.equal(e.estado, 'listo', JSON.stringify(e))
+    assert.equal(readFileSync(join(rev, 'entorno.txt'), 'utf8'), 'editor')
+
+    // Los restos del export se van; la copia que nombra `maestro.json` y lo ajeno, no.
+    const quedan = readdirSync(rev).sort()
+    assert.ok(!quedan.includes('crudo.mkv'), quedan.join(', '))
+    assert.ok(!quedan.includes('maestro-02.mp4'), quedan.join(', '))
+    for (const f of ['maestro-01.mp4', 'maestro.json', 'maestro-notas.txt', 'crudo.mkv.txt', 'entorno.txt'])
+      assert.ok(quedan.includes(f), `${f} se queda (${quedan.join(', ')})`)
+    assert.ok(statSync(join(dir, 'maestro-01.mp4'), { throwIfNoEntry: false }), 'nada fuera de revision/')
+    const doc = JSON.parse(readFileSync(join(rev, 'maestro.json'), 'utf8'))
+    assert.deepEqual(
+      doc.fuentes.map((f: { maestro: string }) => f.maestro.replaceAll('\\', '/')),
+      ['revision/maestro-01.mp4']
+    )
+
+    // Volver a abrirlo lee la copia sin editar, no el MP4 exportado: los recortes y la portada no se aplican dos veces.
+    const d = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    assert.equal(d.modo, 'post')
+    assert.equal(d.clips.length, 1)
+    assert.match(d.clips[0].ruta, /revision\/maestro-01\.mp4$/)
+    assert.equal(d.exportNegado, undefined)
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+/*
+ * La portada que «El Diff» pega delante (su tramo `00-portada`) va marcada como la de `portada.mjs` de video-base, para
+ * que el export la cambie en vez de sumar otra. Se une con su propio `unir_tramos` sobre tramos sintéticos.
+ */
+test('la portada de «El Diff» sale marcada con hermit-portada, y solo cuando va delante', {
+  skip: !hayFfmpeg
+}, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-el-diff-'))
+  try {
+    const tramo = (nombre: string, color: string, cuadros: number) =>
+      correr('ffmpeg', [
+        ...['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${color}:s=108x192:r=30`],
+        ...['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-frames:v', String(cuadros)],
+        ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', '-shortest', join(dir, nombre)]
+      ])
+    await tramo('00-portada.mov', 'red', 1)
+    await tramo('01-cuerpo.mov', 'blue', 30)
+    writeFileSync(join(dir, 'lista.txt'), "file '00-portada.mov'\nfile '01-cuerpo.mov'\n")
+    writeFileSync(join(dir, 'solo.txt'), "file '01-cuerpo.mov'\n")
+    await correr(
+      'ffmpeg',
+      ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=duration=1.1', '-c:a', 'aac', 'master.m4a'],
+      dir
+    )
+    const scripts = join(import.meta.dirname, '..', 'skills', 'video-el-diff', 'scripts')
+    const py = [
+      'import sys, types',
+      'from pathlib import Path',
+      // Pillow solo lo usa la hoja del final: si esta máquina no lo tiene, no hace falta para unir.
+      'try:\n    import PIL  # noqa: F401\nexcept ImportError:\n    sys.modules["PIL"] = types.SimpleNamespace(Image=None)',
+      `sys.path.insert(0, ${JSON.stringify(scripts)})`,
+      'import final',
+      'd = Path(sys.argv[1])',
+      'final.unir_tramos(d / "lista.txt", d / "master.m4a", d / "con.mp4", True)',
+      'final.unir_tramos(d / "solo.txt", d / "master.m4a", d / "sin.mp4", False)',
+      'print(final.marcada(d / "con.mp4"), final.marcada(d / "sin.mp4"))'
+    ].join('\n')
+    assert.equal((await correr(rutaPython(), ['-B', '-X', 'utf8', '-c', py, dir])).trim(), 'True False')
+    const comentario = async (f: string) =>
+      (await ffprobe(join(dir, f), ['-show_entries', 'format_tags=comment', '-of', 'default=nw=1:nk=1'])).trim()
+    assert.equal(await comentario('con.mp4'), 'hermit-portada')
+    assert.equal(await comentario('sin.mp4'), '')
+    // El primer cuadro es la portada (roja), con un cuadro más que el cuerpo.
+    const rgb = await new Promise<Buffer>((listo) =>
+      execFile(
+        'ffmpeg',
+        [
+          '-v',
+          'error',
+          '-i',
+          join(dir, 'con.mp4'),
+          '-frames:v',
+          '1',
+          '-vf',
+          'scale=1:1',
+          '-f',
+          'rawvideo',
+          '-pix_fmt',
+          'rgb24',
+          '-'
+        ],
+        { encoding: 'buffer' },
+        (_e, stdout) => listo(stdout)
+      )
+    )
+    assert.ok(rgb[0] > 200 && rgb[2] < 60, `primer cuadro ${[...rgb].join(',')}`)
+    const cuadros = async (f: string) =>
+      Number(
+        (
+          await ffprobe(join(dir, f), [
+            '-select_streams',
+            'v:0',
+            '-count_packets',
+            '-show_entries',
+            'stream=nb_read_packets',
+            '-of',
+            'csv=p=0'
+          ])
+        ).trim()
+      )
+    assert.equal(await cuadros('con.mp4'), (await cuadros('sin.mp4')) + 1)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

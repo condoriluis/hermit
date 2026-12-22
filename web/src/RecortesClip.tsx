@@ -155,6 +155,9 @@ export type DatosRecortes = {
    *  cada `revision/esc-NN-voz.mp4`. Solo en proyectos de clips con voz. */
   voces?: VocesProyecto
   vozEnMp4?: Record<string, LineaEnMp4[]>
+  /** Por qué este proyecto no se exporta (`exportNegado` de `shared/recortes-acciones.ts`, issue 165): una carpeta con
+   *  varios MP4 terminados. Se abre y se edita, pero «Exportar MP4» queda apagado con este mensaje. */
+  exportNegado?: string
 }
 export type Ajuste = AjusteClip
 
@@ -1624,6 +1627,16 @@ export function MonitorRecortes(props: {
             </span>
             {props.vistaSelector}
             <span className="spacer" />
+            {datos.exportNegado && !(estadoTxt || error) && (
+              // El motivo entero, en dos o tres líneas: cortado con «…» no se entendería por qué está apagado.
+              <span
+                className="small warn rec-estado"
+                style={{ maxWidth: 'min(400px, 34vw)', whiteSpace: 'normal' }}
+                title={datos.exportNegado}
+              >
+                {datos.exportNegado}
+              </span>
+            )}
             {(estadoTxt || error || log) && (
               <span
                 className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`}
@@ -1684,8 +1697,8 @@ export function MonitorRecortes(props: {
             </div>
             <button
               className="primary small rec-accion"
-              disabled={!!ocupado || corriendo}
-              title="Elegir formato, calidad y exportar"
+              disabled={!!ocupado || corriendo || !!datos.exportNegado}
+              title={datos.exportNegado ?? 'Elegir formato, calidad y exportar'}
               onClick={() => setExportAbierto(true)}
             >
               {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
@@ -1860,6 +1873,7 @@ export function MonitorRecortes(props: {
                 </div>
               </div>
             </div>
+            {datos.exportNegado && <p className="small warn">{datos.exportNegado}</p>}
             <div className="modal-actions">
               <button type="button" className="ghost" disabled={corriendo} onClick={() => setExportAbierto(false)}>
                 Cancelar
@@ -1867,7 +1881,8 @@ export function MonitorRecortes(props: {
               <button
                 type="button"
                 className="primary"
-                disabled={!!ocupado || corriendo}
+                disabled={!!ocupado || corriendo || !!datos.exportNegado}
+                title={datos.exportNegado}
                 onClick={() => {
                   setExportAbierto(false)
                   void rearmar()

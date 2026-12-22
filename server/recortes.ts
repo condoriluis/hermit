@@ -99,7 +99,7 @@ import {
 } from '../shared/recortes.ts'
 // @ts-expect-error: un script de la skill, sin tipos (los de abajo, `ModuloPortada`)
 import * as moduloPortada from '../skills/video-base/scripts/portada_html.mjs'
-import { aplicarAccionTimeline, type AccionTimeline } from '../shared/recortes-acciones.ts'
+import { aplicarAccionTimeline, exportNegado, pideRender, type AccionTimeline } from '../shared/recortes-acciones.ts'
 import { servirOnda } from './motor.ts'
 import {
   archivoDeSonido,
@@ -321,6 +321,33 @@ function renderViejo(proyecto: string): boolean {
     }
   }
   return false
+}
+
+/** Por qué no se exporta el proyecto (`exportNegado`, issue 165): en `post`, por cuántos MP4 terminados hay en `out/`. */
+function negadoDe(proyecto: string, modo: ModoProyecto): string | undefined {
+  return modo === 'post' ? exportNegado(modo, mp4DeOut(proyecto).length) : undefined
+}
+
+/**
+ * Lo que un export `post` que salió bien deja y ya no sirve (issue 165): `revision/crudo.mkv`, el montaje sin audio de
+ * `unir.py`, y las copias `revision/maestro-NN.mp4` que el `maestro.json` nuevo no nombra (de una vez con más fuentes).
+ * Las que nombra se quedan: son el video sin editar del que el Editor vuelve a partir (`fuentesDeProyecto`), y sin ellas
+ * el siguiente export aplicaría los recortes y la portada otra vez sobre el MP4 ya exportado. Nada más, y nada fuera de
+ * `revision/`.
+ */
+function limpiarRestosPost(proyecto: string, doc: MaestroDoc): void {
+  const revision = join(proyecto, 'revision')
+  const usadas = new Set(doc.fuentes.map((f) => resolve(proyecto, f.maestro)))
+  let nombres: string[] = []
+  try {
+    nombres = readdirSync(revision)
+  } catch {
+    return
+  }
+  for (const f of nombres) {
+    const ruta = join(revision, f)
+    if (f === 'crudo.mkv' || (/^maestro-\d+\.mp4$/.test(f) && !usadas.has(resolve(ruta)))) rmSync(ruta, { force: true })
+  }
 }
 
 function tieneFuentesProyecto(proyecto: string): boolean {
@@ -727,8 +754,14 @@ export function recortes(
    */
   {
     papelera = aLaPapelera,
-    ejecutarPortada = ejecutarNode
-  }: { papelera?: (rutas: string[]) => Promise<string[]>; ejecutarPortada?: (args: string[]) => Promise<void> } = {}
+    ejecutarPortada = ejecutarNode,
+    finalDe: finalDelEstilo = finalDe
+  }: {
+    papelera?: (rutas: string[]) => Promise<string[]>
+    ejecutarPortada?: (args: string[]) => Promise<void>
+    /** El `final.py` del estilo de una card (`finalDe`); los tests ponen uno que anota lo que recibe. */
+    finalDe?: (card: Card | undefined) => string | undefined
+  } = {}
 ) {
   const unir = join(app, 'skills', 'video-base', 'scripts', 'unir.py')
   const portadaSinIa = join(app, 'skills', 'video-base', 'scripts', 'portada_sin_ia.mjs')
@@ -1107,6 +1140,9 @@ export function recortes(
     const info = await fuentesDeProyecto(proyecto)
     const clips = info.fuentes
     if (!clips.length) return { error: 'Ese proyecto no tiene clips o video para exportar.', status: 404 }
+    // Varios MP4 terminados (los clips de «Clips»): el export los uniría encima del primero. Antes de copiar nada.
+    const negado = negadoDe(proyecto, info.modo)
+    if (negado) return { error: negado, status: 409 }
     if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4')))
       return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
     if (!existsSync(unir)) return { error: 'No encuentro unir.py en las skills.', status: 500 }
@@ -1144,7 +1180,7 @@ export function recortes(
     // En los estilos del motor (post con `final.py`) la composición lee `public/edicion.json`: si `src/` o `public/`
     // quedaron más nuevos que el MP4 hay que re-dibujarla primero —las copias `maestro-*` y el `--fuentes` se arman
     // después, ya sobre el video nuevo— y luego `unir.py` aplica audio, textos y el preset. Un solo «Exportar MP4».
-    const final = info.modo === 'post' ? finalDe(card) : undefined
+    const final = info.modo === 'post' ? finalDelEstilo(card) : undefined
     const necesitaRender = !!final && renderViejo(proyecto)
     const pctUnir = (p: number) =>
       necesitaRender ? Math.min(99, 65 + Math.round((p / 100) * 35)) : Math.min(99, Math.max(0, p))
@@ -1223,6 +1259,7 @@ export function recortes(
             maestroDoc.exportadoMtime = statSync(salidaPost).mtimeMs
             guardar(join(revision, 'maestro.json'), JSON.stringify(maestroDoc, null, 2))
             medidas.delete(proyecto)
+            limpiarRestosPost(proyecto, maestroDoc)
           } catch {}
         }
         guardarEstado({
@@ -1244,9 +1281,12 @@ export function recortes(
 
     if (necesitaRender && final) {
       guardarEstado({ progreso: 1, etapa: 'Renderizando video' })
+      // `HERMIT_RENDER=editor`: el render lo pidió la persona desde el Editor, con sus cambios. Un `final.py` que solo
+      // rehace un final ya hecho si se lo piden («El Diff», `--otra-vez`) lo toma como ese pedido
+      // (`docs/agents/editor-clips.md`, «Exportar en modo post»).
       const p1 = spawn(python, ['-B', '-X', 'utf8', final], {
         cwd: proyecto,
-        env: { ...process.env, HERMIT_SKILLS: SKILLS },
+        env: { ...process.env, HERMIT_SKILLS: SKILLS, HERMIT_RENDER: 'editor' },
         windowsHide: true
       })
       let buf1 = ''
@@ -1789,6 +1829,7 @@ export function recortes(
         }
       }
       const voces = modo === 'clips' ? leerVoces(proyecto, [...nombres]) : undefined
+      const negado = negadoDe(proyecto, modo)
       return (
         json(res, 200, {
           proyecto,
@@ -1814,6 +1855,7 @@ export function recortes(
               Object.entries({ sesion, ruta, proyecto: proyectoParam }).filter((e): e is [string, string] => !!e[1])
             ).toString()
           ),
+          ...(negado ? { exportNegado: negado } : {}),
           estado: estadoDe(proyecto)
         }),
         true
@@ -1880,8 +1922,14 @@ export function recortes(
           : []
       if (!lista.length) return (json(res, 400, { error: 'Envía `accion` o `acciones`.' }), true)
 
-      const { clipsBase, doc: inicial } = await leerDocumento(proyecto)
+      const { modo: modoAcc, clipsBase, doc: inicial } = await leerDocumento(proyecto)
       if (!clipsBase.length) return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
+      // Un lote con `render` en un proyecto que no se exporta se niega entero, antes de aplicar nada (issue 165).
+      const negadoAcc = pideRender(lista) ? negadoDe(proyecto, modoAcc) : undefined
+      if (negadoAcc) {
+        json(res, 409, { error: negadoAcc })
+        return true
+      }
 
       const revision = join(proyecto, 'revision')
       mkdirSync(revision, { recursive: true })
