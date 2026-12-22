@@ -1,21 +1,21 @@
 import './EjemploEdicionImagen.css'
 
-const ejemplos: Record<string, [titulo: string, descripcion: string, ejemplo: string]> = {
+type Ejemplo = [titulo: string, descripcion: string, ejemplo: string]
+
+/** Los niveles de zoom de «Vista» (más allá de ajustar) se explican igual: una sola vez. */
+const ejemploZoom = (nivel: number): Ejemplo => [
+  `${nivel * 100}%`,
+  'Amplía la vista sin cambiar el archivo ni la posición de las marcas.',
+  'Acércate para revisar el contorno de la casa.'
+]
+
+const ejemplos: Record<string, Ejemplo> = {
   '1': [
     'Ajustar al lienzo',
     'Encaja la imagen completa dentro del área visible.',
     'Vuelve a la vista completa después de revisar un detalle.'
   ],
-  '2': [
-    '200%',
-    'Amplía la vista sin cambiar el archivo ni la posición de las marcas.',
-    'Acércate para revisar el contorno de la casa.'
-  ],
-  '3': [
-    '300%',
-    'Amplía la vista sin cambiar el archivo ni la posición de las marcas.',
-    'Acércate para revisar el contorno de la casa.'
-  ],
+  ...Object.fromEntries([1.25, 1.5, 2, 3].map((nivel) => [String(nivel), ejemploZoom(nivel)])),
   editar: [
     'Cambiar zona',
     'Rodea la parte que quieres editar y describe únicamente el cambio.',
@@ -120,16 +120,6 @@ const ejemplos: Record<string, [titulo: string, descripcion: string, ejemplo: st
     'Desplazar con arrastre',
     'Mueve la vista ampliada arrastrando el lienzo. Los píxeles quedan intactos.',
     'Desplázate hacia la derecha para revisar un borde.'
-  ],
-  '1.25': [
-    '125%',
-    'Amplía la vista sin cambiar el archivo ni la posición de las marcas.',
-    'Acércate para revisar el contorno de la casa.'
-  ],
-  '1.5': [
-    '150%',
-    'Amplía la vista sin cambiar el archivo ni la posición de las marcas.',
-    'Acércate para revisar el contorno de la casa.'
   ]
 }
 
