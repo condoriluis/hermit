@@ -8,16 +8,14 @@
  * cambian mientras el servidor corre, y las cards se vuelven a leer con `olvidarCards()`.
  */
 import { spawn } from 'node:child_process'
-import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
-import { basename, dirname, extname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { paraMandar, salidaDe, sinSalidasLargas } from '../../shared/historial.ts'
 import { mensaje } from '../../shared/errores.ts'
 import { PROVEEDORES, type Proveedor, proveedorDe } from '../../shared/providers.ts'
 import { esDeVideo, type Card, type Model, type ServerPush } from '../../shared/types.ts'
-import { VENTA } from '../../shared/venta.ts'
 import { cambiarAcceso } from '../acceso.ts'
-import { nombreAdjunto } from '../agent.ts'
 import { actualizarAgentes, agentesAlDia, asegurarAgente, estadoAgentes, rutaAgente } from '../agentes.ts'
 import type { articulos } from '../articulos.ts'
 import type { avances } from '../avances.ts'
@@ -39,7 +37,7 @@ import type { enVivo } from '../en-vivo.ts'
 import { enlacesApi } from '../enlaces.ts'
 import type { equipo } from '../equipo.ts'
 import type { espacio } from '../espacio.ts'
-import { etapasApi, imagenPieza, piezasApi } from '../etapas.ts'
+import { etapasApi, piezasApi } from '../etapas.ts'
 import type { flow } from '../flow/index.ts'
 import { cuerpo as body, json as send } from '../http.ts'
 import type { ideas } from '../ideas/index.ts'
@@ -56,21 +54,14 @@ import type { redes } from '../redes/index.ts'
 import { instalar, requisitos } from '../requisitos.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
 import type { Sessions } from '../sessions.ts'
-import {
-  cambiosDeCard,
-  duplicateCard,
-  guardarSkillTuya,
-  marcasDe,
-  removeCard,
-  seriesDe,
-  skillRef,
-  volverAOriginal
-} from '../skills.ts'
+import { skillRef } from '../skills.ts'
 import type { subtitulos } from '../subtitulos.ts'
 import { abrirCarpetaTrabajo, cambiarTrabajo, estadoTrabajo } from '../trabajo.ts'
 import { type Agente, version } from '../version.ts'
 import type { voz } from '../voz/index.ts'
 import type { youtube } from '../youtube.ts'
+import { rutasArchivos } from './archivos.ts'
+import { rutasCards } from './cards.ts'
 
 /** Lo de `server/index.ts` que usan las rutas. Lo que cambia va como getter o función, para leerlo en cada petición. */
 export type Contexto = {
@@ -79,7 +70,6 @@ export type Contexto = {
   CARDS: string
   CARDS_TUYAS: string
   ATTACHMENTS: string
-  ATTACHMENT_TYPES: Record<string, string>
   sessions: Sessions
   cards(): Card[]
   cardsVisibles(): Card[]
@@ -94,7 +84,6 @@ export type Contexto = {
   pideConfirmar(res: ServerResponse, confirmado: boolean | undefined, nuevos?: number): boolean
   carpetaDePieza(card: Card, title: string): string
   carpetasDeLote(card: Card, n: number): string[]
-  aWav(file: string): Promise<string | null>
   credencialDictado: CredencialDictado
   ocupado(): string | null
   reiniciar(): void
@@ -431,77 +420,7 @@ export function tabla(c: Contexto): Ruta[] {
       manejador: async ({ res }) => (send(res, 200, await actualizarAgentes()), true)
     },
 
-    // Las series de la skill de una card, para elegir una al crear un video. Se leen cada vez: viven en las skills, y
-    // todo estilo de video (la card con `produce: 'video'`) tiene las de video-base.
-    {
-      nombre: 'cards.series',
-      metodo: 'GET',
-      ruta: /^\/api\/cards\/([\w-]+)\/series$/,
-      manejador: ({ res, p: ser }) => {
-        const card = c.cards().find((t) => t.id === ser[0])
-        return (send(res, 200, card?.skill ? seriesDe(card.skill, esDeVideo(card)) : []), true)
-      }
-    },
-
-    // Sus marcas (una por canal), para elegir cuál lleva el video: el compositor manda la línea `Marca:`.
-    {
-      nombre: 'cards.marcas',
-      metodo: 'GET',
-      ruta: /^\/api\/cards\/([\w-]+)\/marcas$/,
-      manejador: ({ res, p: mar }) => {
-        const card = c.cards().find((t) => t.id === mar[0])
-        return (send(res, 200, card ? marcasDe(card.cwd) : { otras: [] }), true)
-      }
-    },
-
-    // «Con tus cambios»: lo que el usuario (o su agente) cambió en la skill de una card, y volver a la original, entera o
-    // un archivo. Solo en la app que se vende, que trae la original (`server/originales.ts`). Sin la card, 404 con
-    // cualquier método; con ella y otro método, sigue buscando.
-    {
-      nombre: 'cards.cambios',
-      metodo: '*',
-      ruta: /^\/api\/cards\/([\w-]+)\/(cambios|original)$/,
-      manejador: async ({ req, res, p: cam, metodo: method }) => {
-        const todas = c.cards()
-        const card = todas.find((t) => t.id === cam[0])
-        if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
-        if (cam[1] === 'cambios' && method === 'GET')
-          return (send(res, 200, await cambiosDeCard(card, todas, join(c.APP, 'data'))), true)
-        if (cam[1] === 'original' && method === 'POST') {
-          const { skill, archivo } = await body<{ skill?: string; archivo?: string }>(req)
-          await volverAOriginal(card, todas, join(c.APP, 'data'), skill && archivo ? { skill, archivo } : undefined)
-          return (send(res, 200, await cambiosDeCard(card, todas, join(c.APP, 'data'))), true)
-        }
-        return false
-      }
-    },
-
-    // Duplicar y borrar, en el repo. En la app que se vende, solo se borran los estilos tuyos: con su card se va su skill,
-    // a una copia (`guardarSkillTuya`), si no la usa otra card.
-    {
-      nombre: 'cards.duplicar-borrar',
-      metodo: 'POST',
-      ruta: /^\/api\/cards\/([\w-]+)\/(duplicate|delete)$/,
-      manejador: ({ res, p: [id, action] }) => {
-        const todas = c.cards()
-        const card = todas.find((t) => t.id === id)
-        if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
-        if (VENTA && !card.tuya)
-          return (send(res, 403, { error: 'Las cards de Hermit no se duplican ni se borran.' }), true)
-        const archivo = card.tuya ? c.CARDS_TUYAS : c.CARDS
-        if (action === 'duplicate') return (send(res, 200, { id: duplicateCard(archivo, id) }), true)
-        if (card.tuya) {
-          if (c.sessions.list().some((s) => s.cardId === id && (s.running || s.background?.length))) {
-            return (send(res, 409, { error: 'Un hilo de este estilo está trabajando. Espera a que termine.' }), true)
-          }
-          if (card.skill && !todas.some((t) => t.id !== id && t.skill === card.skill))
-            guardarSkillTuya(c.APP, card.skill, join(c.APP, 'data'))
-        }
-        removeCard(archivo, id)
-        send(res, 200, { ok: true })
-        return true
-      }
-    },
+    ...rutasCards(c),
 
     {
       nombre: 'sesiones.crear',
@@ -810,63 +729,7 @@ export function tabla(c: Contexto): Ruta[] {
       }
     },
 
-    // Una imagen de «Mis imágenes» como adjunto: se copia a `data/attachments` y vuelve con su `path`, igual que una
-    // subida. Solo entra lo que la galería lista como imagen terminada; ninguna otra ruta del disco se acepta.
-    {
-      nombre: 'archivos.adjuntar-pieza',
-      metodo: 'POST',
-      ruta: '/api/piezas/adjuntar',
-      manejador: async ({ req, res }) => {
-        const { ruta } = await body<{ ruta?: string }>(req)
-        const pieza = imagenPieza(c.cards(), c.sessions, String(ruta ?? ''))
-        if (!pieza) return send(res, 404, { error: 'Esa imagen ya no está.' })
-        mkdirSync(c.ATTACHMENTS, { recursive: true })
-        const file = join(
-          c.ATTACHMENTS,
-          `${Date.now()}-${nombreAdjunto(pieza.archivo.split(/[\\/]/).pop() ?? 'imagen.png')}`
-        )
-        copyFileSync(pieza.ruta, file)
-        send(res, 200, { path: file, size: statSync(file).size })
-        return true
-      }
-    },
-
-    {
-      nombre: 'archivos.subir',
-      metodo: 'POST',
-      ruta: '/api/upload',
-      manejador: async ({ req, res, url }) => {
-        mkdirSync(c.ATTACHMENTS, { recursive: true })
-        const file = join(
-          c.ATTACHMENTS,
-          `${Date.now()}-${nombreAdjunto(basename(url.searchParams.get('name') ?? 'archivo'))}`
-        )
-        await new Promise((ok, fail) => req.pipe(createWriteStream(file)).on('finish', ok).on('error', fail))
-        // `wav`: la voz de una etapa que pide un WAV, como la grabó el celular (m4a, mp3…). Si FFmpeg no puede, va tal cual.
-        const wav = url.searchParams.has('wav') && extname(file).toLowerCase() !== '.wav' ? await c.aWav(file) : null
-        send(res, 200, { path: wav ?? file })
-        return true
-      }
-    },
-
-    // Los adjuntos, para dibujarlos en el composer y en el mensaje, y oír en el panel de etapas lo que se entregó. Solo
-    // sirve lo de `data/attachments`. Con su tamaño: sin él, un audio no sabe cuánto dura.
-    {
-      nombre: 'archivos.adjunto',
-      metodo: 'GET',
-      ruta: /^\/api\/attachments\/([^/]+)$/,
-      manejador: ({ res, p: a }) => {
-        const file = join(c.ATTACHMENTS, basename(decodeURIComponent(a[0])))
-        if (!existsSync(file)) return (send(res, 404, { error: 'No existe' }), true)
-        res.writeHead(200, {
-          'content-type': c.ATTACHMENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
-          'content-length': statSync(file).size,
-          'cache-control': 'max-age=31536000, immutable'
-        })
-        createReadStream(file).pipe(res)
-        return true
-      }
-    },
+    ...rutasArchivos(c),
 
     {
       nombre: 'sistema.abrir',
