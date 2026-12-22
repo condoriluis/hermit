@@ -1,6 +1,8 @@
 /**
- * MCP `editor` (F6): permite a cualquier agente inspeccionar la línea de tiempo (`GET /timeline`, `GET /estado`)
- * y aplicar acciones idempotentes y auditadas (`POST /timeline/acciones`) sin editar `recortes.json` a ciegas.
+ * MCP `editor` (F6): permite a cualquier agente inspeccionar la línea de tiempo (`GET /api/recortes/timeline`,
+ * `GET /api/recortes/estado`) y aplicar acciones idempotentes y auditadas (`POST /api/recortes/acciones`) sin editar
+ * `recortes.json` a ciegas. Van por `/api/`: el servidor solo despacha a sus rutas lo que empieza así, y lo demás es la
+ * interfaz (`server/index.ts`); con `/timeline` a secas cada herramienta recibía la página y devolvía `{}`.
  * Las descripciones de abajo son lo que el agente lee para saber qué hace cada herramienta y cuándo usarla; las
  * acciones y sus campos son los de `AccionTimeline` (`shared/recortes-acciones.ts`).
  */
@@ -23,7 +25,7 @@ const HERRAMIENTAS = [
   {
     name: 'timeline_leer',
     description:
-      'Lee la línea de tiempo de un video de clips tal como la ve el Editor (`GET /timeline`). Úsala antes de editar, para saber ids y tiempos. Devuelve `total` (segundos del video), `orden`, `clips` (cada `esc-NN` con su `duracion` y `finAuto`, el corte automático de `unir.py`), `bloques` (lo que suena, en segundos de salida: `inicio`, `fin`, y `segs` en segundos de la fuente), `audios`, `textos`, `subtitulos`, `formato`, `exportar` y el `estado` del último rearme.',
+      'Lee la línea de tiempo de un video de clips tal como la ve el Editor (`GET /api/recortes/timeline`). Úsala antes de editar, para saber ids y tiempos. Devuelve `total` (segundos del video), `orden`, `clips` (cada `esc-NN` con su `duracion` y `finAuto`, el corte automático de `unir.py`), `bloques` (lo que suena, en segundos de salida: `inicio`, `fin`, y `segs` en segundos de la fuente), `audios`, `textos`, `subtitulos`, `formato`, `exportar` y el `estado` del último rearme.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -39,7 +41,7 @@ const HERRAMIENTAS = [
   {
     name: 'timeline_estado',
     description:
-      'Dice cómo va el rearme del video (`GET /estado`: corriendo, listo, error o interrumpido, con progreso y etapa) y las últimas 40 líneas del registro de `unir.py`. Úsala después de la acción `render` o cuando el usuario pregunte por una exportación.',
+      'Dice cómo va el rearme del video (`GET /api/recortes/estado`: corriendo, listo, error o interrumpido, con progreso y etapa) y las últimas 40 líneas del registro de `unir.py`. Úsala después de la acción `render` o cuando el usuario pregunte por una exportación.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -52,7 +54,7 @@ const HERRAMIENTAS = [
   {
     name: 'timeline_acciones',
     description:
-      'Edita el video como el Editor (`POST /timeline/acciones`): cada acción se guarda en `recortes.json`, queda en `revision/acciones.jsonl` y se ve al momento en el Editor abierto; «Rearmar» y `unir.py` la repiten. Úsala para toda decisión de montaje, en vez de banderas de `unir.py` o de escribir `recortes.json` a mano. Los tiempos de `trim` y `split` son segundos de la fuente del clip. Con `idempotencyKey`, una acción cuya llave ya se usó se salta. Tipos: `trim` {clipId, desde?, hasta?, quitar?: [a, b]} (dónde empieza y acaba el clip, o un pedazo que se quita; `hasta` manda sobre el corte automático); `split` {clipId, t, enSalida?, transicion?, transicionDur?}; `delete` {clipId | audioId | textoId, corteEn?}; `reorder` {orden}; `move` {clipId + indice | audioOffset, audioId + en | inicio | fin, textoId + desde | hasta}; `duplicate` {clipId, nuevoId?, congelarEn?}; `detachAudio` {clipId, separar?, audioId?} (separa el audio como el Editor: una pista por tramo que suena, en su segundo de salida, y el clip mudo; `separar: false` lo vuelve a enlazar); `setVolume` {clipId | audioId, volumen?, silencio?, ducking?}; `setFade` {clipId | audioId, fadeIn?, fadeOut?}; `setTransition` {clipId, transicion, transicionDur?, corteEn?}; `setSpeed` {clipId, velocidad?, reversa?}; `addText` {texto, desde, hasta, id?, plantilla?, animacion?, x?, y?, escala?, color?, fondo?}; `setKeyframes` {clipId, keyframes}; `render` {formato?, exportar?} (lanza el rearme; no corre mientras un agente trabaja en la carpeta del proyecto).',
+      'Edita el video como el Editor (`POST /api/recortes/acciones`): cada acción se guarda en `recortes.json`, queda en `revision/acciones.jsonl` y se ve al momento en el Editor abierto; «Rearmar» y `unir.py` la repiten. Úsala para toda decisión de montaje, en vez de banderas de `unir.py` o de escribir `recortes.json` a mano. Los tiempos de `trim` y `split` son segundos de la fuente del clip. Con `idempotencyKey`, una acción cuya llave ya se usó se salta. Tipos: `trim` {clipId, desde?, hasta?, quitar?: [a, b]} (dónde empieza y acaba el clip, o un pedazo que se quita; `hasta` manda sobre el corte automático); `split` {clipId, t, enSalida?, transicion?, transicionDur?}; `delete` {clipId | audioId | textoId, corteEn?}; `reorder` {orden}; `move` {clipId + indice | audioOffset, audioId + en | inicio | fin, textoId + desde | hasta}; `duplicate` {clipId, nuevoId?, congelarEn?}; `detachAudio` {clipId, separar?, audioId?} (separa el audio como el Editor: una pista por tramo que suena, en su segundo de salida, y el clip mudo; `separar: false` lo vuelve a enlazar); `setVolume` {clipId | audioId, volumen?, silencio?, ducking?}; `setFade` {clipId | audioId, fadeIn?, fadeOut?}; `setTransition` {clipId, transicion, transicionDur?, corteEn?}; `setSpeed` {clipId, velocidad?, reversa?}; `addText` {texto, desde, hasta, id?, plantilla?, animacion?, x?, y?, escala?, color?, fondo?}; `setKeyframes` {clipId, keyframes}; `render` {formato?, exportar?} (lanza el rearme; no corre mientras un agente trabaja en la carpeta del proyecto).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -77,11 +79,11 @@ const HERRAMIENTAS = [
 
 const LLAMADAS = {
   async timeline_leer(args = {}) {
-    const data = await pedir(`/timeline?${queryDe(args)}`)
+    const data = await pedir(`/api/recortes/timeline?${queryDe(args)}`)
     return JSON.stringify(data, null, 2)
   },
   async timeline_estado(args = {}) {
-    const data = await pedir(`/estado?${queryDe(args)}`)
+    const data = await pedir(`/api/recortes/estado?${queryDe(args)}`)
     return JSON.stringify(data, null, 2)
   },
   async timeline_acciones(args = {}) {
@@ -93,7 +95,7 @@ const LLAMADAS = {
     if (!destino.sesion && !destino.ruta && !destino.proyecto) {
       throw new Error('Indica `proyecto`, `sesion` o `ruta` del video.')
     }
-    const r = await pedir('/timeline/acciones', {
+    const r = await pedir('/api/recortes/acciones', {
       ...destino,
       ...(args.accion ? { accion: args.accion } : {}),
       ...(Array.isArray(args.acciones) ? { acciones: args.acciones } : {})
