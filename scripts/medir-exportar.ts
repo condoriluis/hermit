@@ -1,7 +1,7 @@
 // Mide «Exportar MP4» del Editor de clips (Spec 21, fase A): cuánto tarda cada paso de `unir.py` con proyectos de prueba
 // de varios largos, hechos al momento con FFmpeg en una carpeta temporal. Cada largo se exporta tres veces: en frío,
 // tras cambiar solo el color de los subtítulos y sin cambiar nada. Saca tablas en Markdown para pegarlas en el PR. Ver
-// docs/agents/rendimiento.md.
+// docs/agents/rendimiento.md. Falla si el video no tiene los cuadros que pide su audio.
 //
 //   npm run medir-exportar                    30 s, 1, 2, 5 y 10 min (los largos tardan: horas en una máquina lenta)
 //   npm run medir-exportar -- 30s 2m          solo esos largos
@@ -209,23 +209,25 @@ async function exportar(base: string, proyecto: string): Promise<Medida> {
   if (e.estado !== 'listo') throw new Error(`El export acabó en «${e.estado}»:\n${e.log}`)
   // Sin MP4 anterior, `unir.py` lo nombra por la carpeta del proyecto (`nombreDelVideo` de `server/recortes.ts`).
   const mp4 = join(proyecto, 'out', `${CARD}-${basename(proyecto)}.mp4`)
-  const [codec, ancho, alto, dura] = (
+  const [codec, ancho, alto, tasa, cuadros] = (
     await ffprobe([
-      '-select_streams',
-      'v:0',
-      '-show_entries',
-      'stream=codec_name,width,height:format=duration',
-      '-of',
-      'csv=p=0:s=,',
-      mp4
+      ...['-select_streams', 'v:0', '-count_packets'],
+      ...['-show_entries', 'stream=codec_name,width,height,r_frame_rate,nb_read_packets', '-of', 'csv=p=0:s=,', mp4]
     ])
+  ).split(',')
+  const audio = Number(
+    await ffprobe(['-select_streams', 'a:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0', mp4])
   )
-    .split(/[\n,]/)
-    .filter(Boolean)
+  // Un montaje que se para antes de tiempo deja menos cuadros de los que pide el audio (#126): medir eso no sirve, y
+  // codificar un cuadro fijo sale casi gratis.
+  const [num, den] = tasa.split('/').map(Number)
+  const esperados = (audio * num) / (den || 1)
+  if (Math.abs(Number(cuadros) - esperados) > 2)
+    throw new Error(`El video tiene ${cuadros} cuadros y su audio pide ${esperados.toFixed(1)}: el montaje falló`)
   return {
     etapas: e.etapas ?? [],
     total: ((e.fin ?? 0) - (e.inicio ?? 0)) / 1000,
-    video: `${codec} ${ancho}×${alto}, ${Number(dura).toFixed(1)} s`
+    video: `${codec} ${ancho}×${alto}, ${audio.toFixed(1)} s, ${cuadros} cuadros`
   }
 }
 
