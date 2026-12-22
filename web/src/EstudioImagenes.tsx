@@ -18,7 +18,7 @@ import { gruposModelos, Picker } from './Composer'
 import { Dictado } from './Dictado'
 import { EditorImagen } from './EditorImagen'
 import { Icono } from './Iconos'
-import { BibliotecaImagenes, type FuenteEstudio, type ImagenBiblioteca } from './MisImagenes'
+import { BibliotecaImagenes, type FuenteEstudio, type ImagenBiblioteca, type PuertoEditor } from './MisImagenes'
 import './EstudioImagenes.css'
 
 /**
@@ -32,6 +32,11 @@ import './EstudioImagenes.css'
  * compositor queda fijo arriba y, al bajar, se pliega a una línea; se abre de nuevo al enfocarlo o al volver arriba del
  * todo. Debajo, la biblioteca (`MisImagenes.tsx`): las del estudio, que llegan aquí por páginas, y las de los chats en
  * una sola rejilla. La que está en el visor va en la URL (`#/imagenes/ver/<clave>`), así «atrás» lo cierra.
+ *
+ * El editor se dibuja en lugar de la página, que sigue montada y oculta: así la biblioteca guarda sus filtros, su
+ * búsqueda y su lista, de donde el editor toma la anterior y la siguiente (← y →). Pasar a otra imagen o a otra versión
+ * reemplaza la entrada del historial, y cerrarlo (Esc o la flecha de volver) vuelve atrás: al visor o a la tarjeta
+ * desde donde se abrió.
  */
 import './EstudioCreacion.css'
 import { subirRuta } from './archivos'
@@ -78,6 +83,22 @@ function avisoDeImagen(error: string) {
 }
 const nombreModelo = (id: string) =>
   id === IMAGEN_CHATGPT ? 'ChatGPT' : id === MODELO_RECORTE ? 'Recorte local' : id === MODELO_SUBIDA ? 'Subida' : id
+/** Una del estudio como imagen de la biblioteca: la misma tarjeta y el mismo visor que las de los chats. */
+const aBiblioteca = (i: ImagenEstudio): ImagenBiblioteca => ({
+  clave: i.id,
+  origen: 'estudio',
+  fecha: i.creada,
+  titulo: i.nombre || i.prompt,
+  prompt: i.prompt,
+  forma: formaDeFormato(i.formato),
+  modelo: nombreModelo(i.modelo),
+  estilo: ESTILOS_IMAGEN[i.estilo]?.nombre,
+  editada: !!i.origen,
+  src: `${RUTA}/${i.id}`,
+  mini: `${RUTA}/${i.id}?mini`,
+  archivo: `${i.id}.jpg`,
+  estudio: i
+})
 const unirDictado = (base: string, texto: string) =>
   (base.trimEnd() + (base.trim() ? ' ' : '') + texto.trim()).slice(0, 4000)
 const formatos = {
@@ -183,6 +204,12 @@ export function EstudioImagenes({
   // La que está en el visor: la URL manda, y «atrás» la cierra.
   const [ver, setVer] = useState(verDeLaUrl)
   const abiertoAqui = useRef(false)
+  // El editor se abrió desde esta página (no por la URL): cerrarlo es volver atrás.
+  const editorAbiertoAqui = useRef(false)
+  // Lo que el editor le pide a la biblioteca (`PuertoEditor`): la anterior, la siguiente y las acciones de «Más».
+  const puerto = useRef<PuertoEditor | null>(null)
+  // «Reutilizar prompt» desde el editor: el campo se enfoca cuando la página vuelve a verse.
+  const enfocarCampo = useRef(false)
   // Plegado por el scroll; `abierto`, desplegado otra vez porque se enfocó su campo.
   const [plegado, setPlegado] = useState(false)
   const [abierto, setAbierto] = useState(false)
@@ -234,6 +261,11 @@ export function EstudioImagenes({
 
   useLayoutEffect(() => {
     if (!imagenId) galeria.current?.scrollTo({ top: desplazamiento.current })
+  }, [imagenId])
+  useEffect(() => {
+    if (imagenId || !enfocarCampo.current) return
+    enfocarCampo.current = false
+    campo.current?.focus()
   }, [imagenId])
 
   // El compositor se pliega cuando el scroll deja atrás la cabecera, y vuelve a abrirse arriba del todo. Una vez por
@@ -370,7 +402,7 @@ export function EstudioImagenes({
       const path = await subirRuta(archivo, nombre)
       const subida = await api<ImagenEstudio>(`${RUTA}/subir`, { ruta: path })
       setActualizar((n) => n + 1)
-      abrir(subida.id)
+      abrirEditor(subida.id)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -413,7 +445,9 @@ export function EstudioImagenes({
       const imagenes = cabe
         ? [...anterior.imagenes.filter((i) => i.id !== imagen.id), imagen].sort((a, b) => (a.id < b.id ? 1 : -1))
         : anterior.imagenes
-      return { ...anterior, imagenes, total: anterior.total + (estaba ? 0 : 1) }
+      // La del editor (que llega aparte si es vieja) también cambia: su nombre nuevo se ve en su cabecera.
+      const enEditor = anterior.imagen?.id === imagen.id ? imagen : anterior.imagen
+      return { ...anterior, imagenes, imagen: enEditor, total: anterior.total + (estaba ? 0 : 1) }
     })
   const reutilizar = (imagen: ImagenEstudio) => {
     if (dictando) return
@@ -423,81 +457,78 @@ export function EstudioImagenes({
     setFormato(imagen.formato)
     setOrquestador(imagen.orquestador ?? '')
     setError('')
-    campo.current?.focus()
+    if (imagenId) enfocarCampo.current = true
+    else campo.current?.focus()
   }
-  // Las del estudio como imágenes de la biblioteca: la misma tarjeta y el mismo visor que las de los chats.
   const imagenes = estado?.imagenes
-  const delEstudio = useMemo(
-    () =>
-      imagenes?.map(
-        (i): ImagenBiblioteca => ({
-          clave: i.id,
-          origen: 'estudio',
-          fecha: i.creada,
-          titulo: i.nombre || i.prompt,
-          prompt: i.prompt,
-          forma: formaDeFormato(i.formato),
-          modelo: nombreModelo(i.modelo),
-          estilo: ESTILOS_IMAGEN[i.estilo]?.nombre,
-          editada: !!i.origen,
-          src: `${RUTA}/${i.id}`,
-          mini: `${RUTA}/${i.id}?mini`,
-          archivo: `${i.id}.jpg`,
-          estudio: i
-        })
-      ),
-    [imagenes]
-  )
-
-  if (imagenId) {
-    const imagen = estado?.imagen?.id === imagenId ? estado.imagen : estado?.imagenes.find((i) => i.id === imagenId)
-    if (!imagen)
-      return (
-        <section className="estudio-imagenes">
-          <a className="editor-imagen-volver" href="#/imagenes">
-            <Icono de="izquierda" />
-            Volver a Imágenes
-          </a>
-          <p role="status">
-            {consulta?.imagenId === imagenId
-              ? consulta.error || 'Esta imagen ya no está disponible.'
-              : 'Abriendo imagen…'}
-          </p>
-        </section>
-      )
-    return (
-      <EditorImagen
-        key={imagen.id}
-        imagen={imagen}
-        url={url}
-        models={models}
-        {...hiloDeImagen(imagen, estado)}
-        hayFlow={!!estado?.conectado}
-        derechos={!!estado?.derechos}
-        hayChatGPT={!!estado?.chatgpt}
-        hayRecorte={!!estado?.recorte}
-        abrir={(version) => abrir(version.id)}
-        editar={(prompt, modelo, marcas, orquestador, ajustesEdicion) =>
-          editar(imagen, prompt, modelo, marcas, orquestador, ajustesEdicion)
-        }
-      />
-    )
-  }
+  const delEstudio = useMemo(() => imagenes?.map(aBiblioteca), [imagenes])
 
   const subir = () => entradaSubida.current?.click()
-  const abrirEditor = (id: string) => {
+  const abrirEditor = (id: string, como: 'abrir' | 'cambiar' = 'abrir') => {
+    if (como === 'cambiar') {
+      // A otra imagen o a otra versión sin otra entrada en el historial: cerrar vuelve a donde se abrió.
+      location.replace(`#/imagenes/editar/${encodeURIComponent(id)}`)
+      return
+    }
     desplazamiento.current = galeria.current?.scrollTop ?? 0
+    editorAbiertoAqui.current = true
     setDictando(false)
     setParcial('')
     abrir(id)
   }
+  // Cierra el editor: atrás, al visor o a la tarjeta de donde se abrió; si se llegó por la URL, o con `irABiblioteca`,
+  // a la biblioteca.
+  const cerrarEditor = (irABiblioteca = false) => {
+    if (editorAbiertoAqui.current && !irABiblioteca) history.back()
+    else location.replace('#/imagenes')
+    editorAbiertoAqui.current = false
+  }
+  const enEditor = imagenId
+    ? estado?.imagen?.id === imagenId
+      ? estado.imagen
+      : estado?.imagenes.find((i) => i.id === imagenId)
+    : undefined
+  const editor = !imagenId ? null : !enEditor ? (
+    <section className="estudio-imagenes">
+      <a className="editor-imagen-volver" href="#/imagenes">
+        <Icono de="izquierda" />
+        Volver a Imágenes
+      </a>
+      <p role="status">
+        {consulta?.imagenId === imagenId ? consulta.error || 'Esta imagen ya no está disponible.' : 'Abriendo imagen…'}
+      </p>
+    </section>
+  ) : (
+    <EditorImagen
+      key={enEditor.id}
+      imagen={enEditor}
+      titulo={enEditor.nombre || enEditor.prompt}
+      url={url}
+      models={models}
+      {...hiloDeImagen(enEditor, estado)}
+      hayFlow={!!estado?.conectado}
+      derechos={!!estado?.derechos}
+      hayChatGPT={!!estado?.chatgpt}
+      hayRecorte={!!estado?.recorte}
+      abrir={(version) => abrirEditor(version.id, 'cambiar')}
+      editar={(prompt, modelo, marcas, orquestador, ajustesEdicion) =>
+        editar(enEditor, prompt, modelo, marcas, orquestador, ajustesEdicion)
+      }
+      acciones={() => puerto.current?.acciones(aBiblioteca(enEditor)) ?? []}
+      onRenombrar={(texto) => puerto.current?.renombrar(aBiblioteca(enEditor), texto)}
+      onPaso={(p) => puerto.current?.paso(enEditor.id, p)}
+      onCerrar={cerrarEditor}
+    />
+  )
   const fuente: FuenteEstudio = {
     imagenes: delEstudio,
     total: estado?.total,
     completo: !!estado && !estado.siguiente,
     cargando: cargandoMas || pausa,
     cargarMas: (todo) => void cargarMas(todo),
-    editar: (id) => abrirEditor(id),
+    editar: abrirEditor,
+    editando: imagenId,
+    puerto,
     reutilizar: dictando ? undefined : reutilizar,
     borrar: (imagen) => borrar(imagen, true),
     devolver,
@@ -566,240 +597,243 @@ export function EstudioImagenes({
     )
   }
   return (
-    <section ref={galeria} className="estudio-imagenes">
-      <input
-        ref={entradaSubida}
-        type="file"
-        accept="image/png,image/jpeg"
-        hidden
-        aria-label="Imagen para editar"
-        onChange={(e) => {
-          const archivo = e.currentTarget.files?.[0]
-          e.currentTarget.value = ''
-          if (archivo) void subirImagen(archivo)
-        }}
-      />
-      {vacia ? (
-        <header ref={cabecera} className="creacion-portada">
-          <img
-            className="creacion-portada-fondo"
-            src="/estudio-imagenes-2.webp"
-            alt=""
-            width={1440}
-            height={803}
-            fetchPriority="high"
-            decoding="async"
-          />
-          <span className="creacion-portada-icono" aria-hidden="true">
+    <>
+      {editor}
+      <section ref={galeria} className="estudio-imagenes" hidden={!!imagenId}>
+        <input
+          ref={entradaSubida}
+          type="file"
+          accept="image/png,image/jpeg"
+          hidden
+          aria-label="Imagen para editar"
+          onChange={(e) => {
+            const archivo = e.currentTarget.files?.[0]
+            e.currentTarget.value = ''
+            if (archivo) void subirImagen(archivo)
+          }}
+        />
+        {vacia ? (
+          <header ref={cabecera} className="creacion-portada">
+            <img
+              className="creacion-portada-fondo"
+              src="/estudio-imagenes-2.webp"
+              alt=""
+              width={1440}
+              height={803}
+              fetchPriority="high"
+              decoding="async"
+            />
+            <span className="creacion-portada-icono" aria-hidden="true">
+              <Icono de="imagen" />
+            </span>
+            <h1>Imágenes</h1>
+            <p>Describe la imagen que quieres o sube una tuya para editarla.</p>
+            <div className="creacion-portada-acciones">
+              <button type="button" className="primary" onClick={() => campo.current?.focus()}>
+                Describe una imagen
+              </button>
+              <button type="button" className="imagenes-subir" disabled={subiendo || dictando} onClick={subir}>
+                <Icono de="importar" />
+                {subiendo ? 'Subiendo…' : 'Subir imagen'}
+              </button>
+            </div>
+          </header>
+        ) : (
+          <header ref={cabecera} className="imagenes-cabecera">
             <Icono de="imagen" />
-          </span>
-          <h1>Imágenes</h1>
-          <p>Describe la imagen que quieres o sube una tuya para editarla.</p>
-          <div className="creacion-portada-acciones">
-            <button type="button" className="primary" onClick={() => campo.current?.focus()}>
-              Describe una imagen
-            </button>
+            <h1>Imágenes</h1>
+            {total !== undefined && <span className="muted">{textoCuenta(total, cuenta.coinciden)}</span>}
             <button type="button" className="imagenes-subir" disabled={subiendo || dictando} onClick={subir}>
               <Icono de="importar" />
               {subiendo ? 'Subiendo…' : 'Subir imagen'}
             </button>
-          </div>
-        </header>
-      ) : (
-        <header ref={cabecera} className="imagenes-cabecera">
-          <Icono de="imagen" />
-          <h1>Imágenes</h1>
-          {total !== undefined && <span className="muted">{textoCuenta(total, cuenta.coinciden)}</span>}
-          <button type="button" className="imagenes-subir" disabled={subiendo || dictando} onClick={subir}>
-            <Icono de="importar" />
-            {subiendo ? 'Subiendo…' : 'Subir imagen'}
-          </button>
-        </header>
-      )}
-      <div ref={flotante} className="creacion-flotante" data-plegado={(plegado && !abierto) || undefined}>
-        <form
-          className="composer imagen-formulario"
-          onFocus={(e) => {
-            if (campo.current?.contains(e.target)) setAbierto(true)
-          }}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAbierto(false)
-          }}
-          onSubmit={(e) => {
-            e.preventDefault()
-            void crear()
-          }}
-        >
-          <textarea
-            ref={campo}
-            aria-label="Describe la imagen"
-            required
-            maxLength={4000}
-            rows={1}
-            readOnly={dictando}
-            value={parcial ? unirDictado(prompt, parcial) : prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="¿Qué imagen quieres crear?"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                e.currentTarget.form?.requestSubmit()
-              }
+          </header>
+        )}
+        <div ref={flotante} className="creacion-flotante" data-plegado={(plegado && !abierto) || undefined}>
+          <form
+            className="composer imagen-formulario"
+            onFocus={(e) => {
+              if (campo.current?.contains(e.target)) setAbierto(true)
             }}
-          />
-          <div className="composer-bar imagen-controles">
-            <div className="imagen-selector imagen-selector-estilo" data-elegido={estilo !== 'realista' || undefined}>
-              <Picker
-                flotante
-                menuClassName="imagen-menu-estilos"
-                menuWidth={340}
-                value={estilo}
-                onChange={(id) => setEstilo(id as EstiloImagen)}
-                label={
-                  <>
-                    <span className="imagen-selector-nombre">Estilo:</span>
-                    {ESTILOS_IMAGEN[estilo].nombre}
-                  </>
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAbierto(false)
+            }}
+            onSubmit={(e) => {
+              e.preventDefault()
+              void crear()
+            }}
+          >
+            <textarea
+              ref={campo}
+              aria-label="Describe la imagen"
+              required
+              maxLength={4000}
+              rows={1}
+              readOnly={dictando}
+              value={parcial ? unirDictado(prompt, parcial) : prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="¿Qué imagen quieres crear?"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  e.currentTarget.form?.requestSubmit()
                 }
-                groups={[{ label: 'Estilo visual', options: estilos }]}
-              />
-            </div>
-            <div
-              className="imagen-selector"
-              data-proveedor={modeloPrompt ? proveedorDe(modeloPrompt.id) : undefined}
-              data-elegido={!!modeloPrompt || undefined}
-            >
-              <Picker
-                flotante
-                buscar
-                titulo="Con un modelo, un agente escribe el pedido antes de generar; «Directo» manda lo que escribiste"
-                value={modeloPrompt?.id ?? ''}
-                onChange={setOrquestador}
-                label={
-                  <>
-                    <span className="imagen-selector-nombre">Prompt:</span>
-                    {modeloPrompt?.label ?? 'Directo'}
-                  </>
-                }
-                groups={[
-                  { label: 'Directo', options: [{ value: '', label: 'Mi descripción' }] },
-                  ...gruposModelos(models)
-                ]}
-              />
-            </div>
-            <div
-              className="imagen-selector"
-              data-proveedor={esChatGPT ? 'codex' : 'gemini'}
-              data-elegido={modelo !== MODELOS_IMAGEN[0] || undefined}
-            >
-              <Picker
-                flotante
-                value={modelo}
-                onChange={setModelo}
-                label={
-                  <>
-                    <span className="imagen-selector-nombre">Imágenes:</span>
-                    {nombreModelo(modelo)}
-                  </>
-                }
-                groups={[
-                  { label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT', logo: 'codex' }] },
-                  {
-                    label: 'Google Flow · 0 créditos',
-                    options: MODELOS_IMAGEN.map((m) => ({ value: m, label: m, logo: 'flow' }))
+              }}
+            />
+            <div className="composer-bar imagen-controles">
+              <div className="imagen-selector imagen-selector-estilo" data-elegido={estilo !== 'realista' || undefined}>
+                <Picker
+                  flotante
+                  menuClassName="imagen-menu-estilos"
+                  menuWidth={340}
+                  value={estilo}
+                  onChange={(id) => setEstilo(id as EstiloImagen)}
+                  label={
+                    <>
+                      <span className="imagen-selector-nombre">Estilo:</span>
+                      {ESTILOS_IMAGEN[estilo].nombre}
+                    </>
                   }
-                ]}
-              />
-            </div>
-            <div className="imagen-selector" data-elegido={formato !== '1:1' || undefined}>
-              <Picker
-                flotante
-                value={formato}
-                label={
-                  <>
-                    <VistaFormato formato={formato} />
-                    {formato}
-                  </>
-                }
-                onChange={setFormato}
-                groups={[
-                  {
-                    label: 'Formato de imagen',
-                    options: Object.entries(formatos)
-                      .filter(([f]) => Object.hasOwn(FORMATOS_IMAGEN, f))
-                      .map(([f, nombre]) => ({
-                        value: f,
-                        label: (
-                          <span className="imagen-formato-opcion">
-                            <VistaFormato formato={f} />
-                            {nombre}
-                          </span>
-                        ),
-                        detalle: f
-                      }))
-                  }
-                ]}
-              />
-            </div>
-            <button
-              type="button"
-              className="imagen-desplegar"
-              aria-label="Elegir estilo, modelo y formato"
-              title="Elegir estilo, modelo y formato"
-              onClick={() => campo.current?.focus({ preventScroll: true })}
-            >
-              <Icono de="ajustes" />
-            </button>
-            <div className="imagen-enviar">
-              <Dictado
-                onActivo={setDictando}
-                onFin={() => setParcial('')}
-                onTexto={(texto, final) => {
-                  if (final) {
-                    setPrompt((actual) => unirDictado(actual, texto))
-                    setParcial('')
-                  } else setParcial(texto)
-                }}
-              />
-              <button
-                className="send"
-                type="submit"
-                disabled={!puedeGenerar}
-                title="Generar imagen (Ctrl + Enter)"
-                aria-label="Generar imagen"
+                  groups={[{ label: 'Estilo visual', options: estilos }]}
+                />
+              </div>
+              <div
+                className="imagen-selector"
+                data-proveedor={modeloPrompt ? proveedorDe(modeloPrompt.id) : undefined}
+                data-elegido={!!modeloPrompt || undefined}
               >
-                <Icono de="flechaArriba" />
+                <Picker
+                  flotante
+                  buscar
+                  titulo="Con un modelo, un agente escribe el pedido antes de generar; «Directo» manda lo que escribiste"
+                  value={modeloPrompt?.id ?? ''}
+                  onChange={setOrquestador}
+                  label={
+                    <>
+                      <span className="imagen-selector-nombre">Prompt:</span>
+                      {modeloPrompt?.label ?? 'Directo'}
+                    </>
+                  }
+                  groups={[
+                    { label: 'Directo', options: [{ value: '', label: 'Mi descripción' }] },
+                    ...gruposModelos(models)
+                  ]}
+                />
+              </div>
+              <div
+                className="imagen-selector"
+                data-proveedor={esChatGPT ? 'codex' : 'gemini'}
+                data-elegido={modelo !== MODELOS_IMAGEN[0] || undefined}
+              >
+                <Picker
+                  flotante
+                  value={modelo}
+                  onChange={setModelo}
+                  label={
+                    <>
+                      <span className="imagen-selector-nombre">Imágenes:</span>
+                      {nombreModelo(modelo)}
+                    </>
+                  }
+                  groups={[
+                    { label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT', logo: 'codex' }] },
+                    {
+                      label: 'Google Flow · 0 créditos',
+                      options: MODELOS_IMAGEN.map((m) => ({ value: m, label: m, logo: 'flow' }))
+                    }
+                  ]}
+                />
+              </div>
+              <div className="imagen-selector" data-elegido={formato !== '1:1' || undefined}>
+                <Picker
+                  flotante
+                  value={formato}
+                  label={
+                    <>
+                      <VistaFormato formato={formato} />
+                      {formato}
+                    </>
+                  }
+                  onChange={setFormato}
+                  groups={[
+                    {
+                      label: 'Formato de imagen',
+                      options: Object.entries(formatos)
+                        .filter(([f]) => Object.hasOwn(FORMATOS_IMAGEN, f))
+                        .map(([f, nombre]) => ({
+                          value: f,
+                          label: (
+                            <span className="imagen-formato-opcion">
+                              <VistaFormato formato={f} />
+                              {nombre}
+                            </span>
+                          ),
+                          detalle: f
+                        }))
+                    }
+                  ]}
+                />
+              </div>
+              <button
+                type="button"
+                className="imagen-desplegar"
+                aria-label="Elegir estilo, modelo y formato"
+                title="Elegir estilo, modelo y formato"
+                onClick={() => campo.current?.focus({ preventScroll: true })}
+              >
+                <Icono de="ajustes" />
               </button>
+              <div className="imagen-enviar">
+                <Dictado
+                  onActivo={setDictando}
+                  onFin={() => setParcial('')}
+                  onTexto={(texto, final) => {
+                    if (final) {
+                      setPrompt((actual) => unirDictado(actual, texto))
+                      setParcial('')
+                    } else setParcial(texto)
+                  }}
+                />
+                <button
+                  className="send"
+                  type="submit"
+                  disabled={!puedeGenerar}
+                  title="Generar imagen (Ctrl + Enter)"
+                  aria-label="Generar imagen"
+                >
+                  <Icono de="flechaArriba" />
+                </button>
+              </div>
             </div>
-          </div>
-          {(faltaFlow || esChatGPT || error) && (
-            <div className="imagen-estado">
-              {faltaFlow && <a href="#/opciones/flow">Conectar Google Flow en Opciones</a>}
-              {esChatGPT && (
-                <p>
-                  Usa tu cuenta de <a href="#/opciones/agentes">ChatGPT en Hermit</a>. La proporción se pide al modelo y
-                  puede variar.
-                </p>
-              )}
-              {error && (
-                <p className="bad" role="alert">
-                  {error}
-                </p>
-              )}
-            </div>
-          )}
-        </form>
-      </div>
-      <section aria-label="Biblioteca de imágenes" hidden={vacia}>
-        <BibliotecaImagenes
-          cards={cards}
-          sessions={sessions}
-          estudio={fuente}
-          ver={ver}
-          onVer={verImagen}
-          onCuenta={setCuenta}
-        />
+            {(faltaFlow || esChatGPT || error) && (
+              <div className="imagen-estado">
+                {faltaFlow && <a href="#/opciones/flow">Conectar Google Flow en Opciones</a>}
+                {esChatGPT && (
+                  <p>
+                    Usa tu cuenta de <a href="#/opciones/agentes">ChatGPT en Hermit</a>. La proporción se pide al modelo
+                    y puede variar.
+                  </p>
+                )}
+                {error && (
+                  <p className="bad" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
+            )}
+          </form>
+        </div>
+        <section aria-label="Biblioteca de imágenes" hidden={vacia}>
+          <BibliotecaImagenes
+            cards={cards}
+            sessions={sessions}
+            estudio={fuente}
+            ver={ver}
+            onVer={verImagen}
+            onCuenta={setCuenta}
+          />
+        </section>
       </section>
-    </section>
+    </>
   )
 }

@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type KeyboardEvent,
+  type MutableRefObject,
   type ReactNode,
   useCallback,
   useEffect,
@@ -80,6 +81,10 @@ import { type AccionImagen, CampoNombre, type DatosVisor, VisorImagen } from './
  * suelta el anterior: siempre se deshace el último. «Renombrar» cambia solo el nombre que se ve, en la tarjeta o en el
  * visor: Intro guarda, Esc deja el de antes, y vacío no cambia nada.
  *
+ * Mientras el editor de una del estudio está abierto (`estudio.editando`), la biblioteca sigue montada pero oculta: el
+ * editor le pide por `estudio.puerto` la anterior y la siguiente de esta misma lista (solo las del estudio) y las
+ * acciones de su menú «Más», las mismas de la tarjeta. Al cerrarlo, el foco vuelve a la tarjeta desde la que se abrió.
+ *
  * Sola, en `#/mis-imagenes`, es la página «Mis imágenes» con las de los chats.
  */
 
@@ -106,8 +111,12 @@ export interface FuenteEstudio {
   cargando: boolean
   /** Pide la página siguiente; `todo`, en páginas grandes, para tenerlas todas. */
   cargarMas(todo: boolean): void
-  /** Abre el editor (`#/imagenes/editar/<id>`). */
-  editar(id: string): void
+  /** Abre el editor (`#/imagenes/editar/<id>`); `cambiar`, desde el editor a otra, sin otra entrada en el historial. */
+  editar(id: string, como?: 'abrir' | 'cambiar'): void
+  /** El id de la que está en el editor: mientras tanto, la biblioteca no se ve. */
+  editando?: string
+  /** Lo que el editor le pide a la biblioteca; ella lo pone aquí. */
+  puerto?: MutableRefObject<PuertoEditor | null>
   /** Lleva su prompt, su estilo, su modelo y su formato al compositor. Sin él (dictando), no se ofrece. */
   reutilizar?(imagen: ImagenEstudio): void
   /** La borra (el servidor la aparta) y devuelve el token con que se deshace; lanza si no se pudo. */
@@ -116,6 +125,15 @@ export interface FuenteEstudio {
   devolver(imagen: ImagenEstudio): void
   /** Los pedidos en curso, en su propia rejilla antes de las imágenes. */
   pedidos?: ReactNode
+}
+
+/** Lo que el editor de una imagen del estudio le pide a la biblioteca. */
+export interface PuertoEditor {
+  /** Pasa a la anterior o a la siguiente del estudio en la lista filtrada y ordenada, como el visor. */
+  paso(clave: string, paso: 1 | -1): void
+  /** Las acciones de su menú «Más»: las de la tarjeta, sin las que ahí no hacen falta. */
+  acciones(e: ImagenBiblioteca): AccionImagen[]
+  renombrar(e: ImagenBiblioteca, texto: string | null): void
 }
 
 /** El nombre del archivo de una ruta (con \ o con /): el mismo con el que el servidor elige el movimiento del video. */
@@ -281,6 +299,9 @@ export function BibliotecaImagenes({
   const pendiente = useRef<number | null>(null)
   // Al cerrar el visor el foco vuelve a su tarjeta, salvo si la acción lleva a otro sitio (el editor, el compositor).
   const sinFoco = useRef(false)
+  // La tarjeta desde la que se abrió el editor: al cerrarlo, el foco vuelve a ella.
+  const origenEditor = useRef<string | null>(null)
+  const editando = estudio?.editando
 
   const verImagen = useCallback(
     (clave: string | null, como: 'abrir' | 'cambiar' | 'cerrar') => {
@@ -425,15 +446,18 @@ export function BibliotecaImagenes({
     dispatchEvent(new Event('hermit-videos'))
   }
 
-  const editar = (id: string) => {
+  const editar = (id: string, desde: string) => {
+    // Desde la tarjeta, al cerrar el editor el foco vuelve a ella; desde el visor, vuelve el visor.
+    if (verClave) sinFoco.current = true
+    else if (estudio) origenEditor.current = desde
     if (estudio) estudio.editar(id)
     else location.hash = `/imagenes/editar/${id}`
   }
   // «Editar con IA»: una del estudio abre su editor; una de un chat entra antes al estudio como una imagen subida.
   const editarConIA = async (e: ImagenBiblioteca) => {
+    setActivo(e.clave)
     if (e.estudio) {
-      sinFoco.current = true
-      editar(e.estudio.id)
+      editar(e.estudio.id, e.clave)
       return
     }
     setAbriendo(true)
@@ -443,8 +467,7 @@ export function BibliotecaImagenes({
       const blob = await r.blob()
       const ruta = await subirRuta(new File([blob], e.archivo, { type: blob.type }), e.archivo)
       const subida = await api<ImagenEstudio>('/api/flow/estudio/subir', { ruta })
-      sinFoco.current = true
-      editar(subida.id)
+      editar(subida.id, e.clave)
     } catch (err) {
       toast.error(mensaje(err, 'No pude abrir la imagen en el editor.'))
     } finally {
@@ -559,12 +582,14 @@ export function BibliotecaImagenes({
   const borrar = async (lote: ImagenBiblioteca[]) => {
     if (!lote.length) return
     const claves = new Set(lote.map((e) => e.clave))
-    if (!verClave)
-      focoPendiente.current =
-        focoTrasBorrar(
-          visibles.map((e) => e.clave),
-          claves
-        ) ?? null
+    const tras = focoTrasBorrar(
+      visibles.map((e) => e.clave),
+      claves
+    )
+    // Borrada desde el editor: al cerrarlo, el foco va a la que ocupa su lugar.
+    if (editando) {
+      if (origenEditor.current && claves.has(origenEditor.current)) origenEditor.current = tras ?? null
+    } else if (!verClave) focoPendiente.current = tras ?? null
     setOcultas((o) => new Set([...o, ...claves]))
     setMarcadas((m) => new Set([...m].filter((c) => !claves.has(c))))
     setMenu(null)
@@ -587,7 +612,7 @@ export function BibliotecaImagenes({
     }
     if (fallidas.length) {
       setOcultas((o) => alDeshacer(o, fallidas))
-      if (!verClave && fallidas.length === lote.length) focoPendiente.current = fallidas[0]
+      if (!verClave && !editando && fallidas.length === lote.length) focoPendiente.current = fallidas[0]
     }
     if (lote.some((e) => e.chat)) dispatchEvent(new Event('hermit-videos'))
     if (tokens.length) {
@@ -628,7 +653,7 @@ export function BibliotecaImagenes({
     // Todas dejan de ocultarse: las que volvieron, y lo que ocupe el sitio de una que no pudo volver.
     setOcultas((o) => alDeshacer(o, a.claves))
     if (a.tokens.some((t) => t.origen === 'chat')) dispatchEvent(new Event('hermit-videos'))
-    if (!verClave && vuelven.length) focoPendiente.current = vuelven[0]
+    if (!verClave && !editando && vuelven.length) focoPendiente.current = vuelven[0]
     if (error) toast.error(error)
   }
   const vencerAviso = () => {
@@ -642,10 +667,13 @@ export function BibliotecaImagenes({
   // Ctrl+Z deshace el último borrado mientras su aviso se ve, salvo escribiendo (ahí deshace el texto) o en otro diálogo.
   const atajoDeshacer = useRef(deshacer)
   atajoDeshacer.current = deshacer
+  const editandoAhora = useRef(editando)
+  editandoAhora.current = editando
   useEffect(() => {
     const tecla = (e: globalThis.KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
-      if (!avisoActual.current || escribiendo(e) || otroModal()) return
+      // Con el editor abierto, el aviso no se ve: Ctrl+Z no deshace a ciegas.
+      if (!avisoActual.current || editandoAhora.current || escribiendo(e) || otroModal()) return
       e.preventDefault()
       void atajoDeshacer.current()
     }
@@ -688,6 +716,49 @@ export function BibliotecaImagenes({
       toast.error(mensaje(err, 'No pude cambiarle el nombre.'))
     }
   }
+
+  // El editor pasa a la anterior o la siguiente del estudio de esta lista; si la siguiente está en una página que aún no
+  // llegó, se pide, y al llegar se pasa a ella.
+  const pendienteEditor = useRef<{ clave: string; paso: 1 | -1 } | null>(null)
+  const delEstudioEn = (j: number) => !!lista[j]?.estudio
+  const pasoEditor = (clave: string, p: 1 | -1) => {
+    const j = vecino(
+      lista.findIndex((e) => e.clave === clave),
+      p,
+      lista.length,
+      completo,
+      delEstudioEn
+    )
+    pendienteEditor.current = j === 'cargar' ? { clave, paso: p } : null
+    if (j === 'cargar') setLimite((l) => Math.max(l, lista.length + 1))
+    else if (j !== null && lista[j].estudio) estudio?.editar(lista[j].estudio.id, 'cambiar')
+  }
+  const pasoEditorAhora = useRef(pasoEditor)
+  pasoEditorAhora.current = pasoEditor
+  useEffect(() => {
+    const p = pendienteEditor.current
+    if (!p) return
+    if (p.clave !== editando) pendienteEditor.current = null
+    else if (lista.length >= limite || completo) pasoEditorAhora.current(p.clave, p.paso)
+  }, [lista, limite, completo, editando])
+  if (estudio?.puerto)
+    estudio.puerto.current = {
+      paso: pasoEditor,
+      acciones: (e) => acciones(e, true).filter((a) => !a.soloMenu && a.clave !== 'editar'),
+      renombrar: (e, texto) => void renombrar(e, texto)
+    }
+
+  // Al cerrar el editor (sin volver al visor), el foco vuelve a la tarjeta desde la que se abrió.
+  const editandoAntes = useRef(editando)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando el editor se cierra.
+  useEffect(() => {
+    const antes = editandoAntes.current
+    editandoAntes.current = editando
+    if (!antes || editando) return
+    const clave = origenEditor.current
+    origenEditor.current = null
+    if (clave && !verClave) enfocar(clave)
+  }, [editando])
 
   function teclaRejilla(e: KeyboardEvent<HTMLUListElement>) {
     const t = e.target as HTMLElement
@@ -1177,7 +1248,7 @@ function CeldaImagen({
         </div>
       </div>
       {menuAbierto && (
-        <MenuCelda
+        <MenuAcciones
           acciones={acciones}
           titulo={e.titulo}
           onCerrar={(volver) => {
@@ -1220,10 +1291,10 @@ function CeldaImagen({
 }
 
 /**
- * Las acciones de una tarjeta, en un menú bajo su esquina: ↑ y ↓ las recorren, Intro elige, Esc y Tab lo cierran (Esc
- * devuelve el foco a la tarjeta), y un clic fuera también.
+ * Las acciones de una imagen, en un menú bajo su botón «Más» (el de la tarjeta, o el del editor): ↑ y ↓ las recorren,
+ * Intro elige, Esc y Tab lo cierran (Esc devuelve el foco a su botón), y un clic fuera también.
  */
-function MenuCelda({
+export function MenuAcciones({
   acciones,
   titulo,
   onCerrar
