@@ -62,6 +62,11 @@ export type SubtituloItem = {
   color?: string
   /** Solo referencia: lo que la skill ya quemó en el video. Se ve en la línea, no se guarda ni se vuelve a dibujar. */
   ref?: boolean
+  /** De una capa `ref` que el render del estilo vuelve a dibujar con lo cambiado (Spec 15.P): sus palabras y su tramo
+   *  se editan, y se guardan en `public/edicion.json` (`capas`). */
+  editable?: boolean
+  /** La línea como la hizo el estilo, para marcar que cambió y restaurarla. */
+  estilo?: { texto: string; inicio: number; fin: number }
 }
 
 export type PlantillaSub = 'clasico' | 'impacto' | 'caja' | 'minimal' | 'karaoke' | 'neon' | 'tiktok' | 'contorno'
@@ -139,6 +144,13 @@ export type OverlayTexto = {
   ref?: boolean
   /** De una fila declarada (`ref`): el tipo de su capa si no es `texto` (una tarjeta o un material). */
   capa?: 'tarjeta' | 'material'
+  /** De una capa `ref` que el render del estilo vuelve a dibujar con lo cambiado (Spec 15.P): sus palabras y su tramo
+   *  se editan, y se guardan en `public/edicion.json` (`capas`). */
+  editable?: boolean
+  /** Los textos de una tarjeta editable, uno por campo; `texto` es todos juntos. */
+  textos?: string[]
+  /** La capa como la hizo el estilo, para marcar que cambió y restaurarla. */
+  estilo?: { texto: string; desde: number; hasta: number; textos?: string[] }
 }
 
 /**
@@ -181,6 +193,73 @@ export const PIEZAS_DECLARADAS: Record<string, TipoCapa> = {
 /** El tipo de capa de un nombre de pieza, o nada si no está en la tabla (esa capa no es fila). */
 export function tipoDePieza(pieza: unknown): TipoCapa | undefined {
   return typeof pieza === 'string' && Object.hasOwn(PIEZAS_DECLARADAS, pieza) ? PIEZAS_DECLARADAS[pieza] : undefined
+}
+
+/**
+ * Las capas que el Editor deja editar (Spec 15.P): sus palabras y su tramo. Una capa lo es si la declaración la marca
+ * `editable` —su estilo lee lo cambiado al dibujarla— y es de uno de estos tipos; el material y el adorno, nunca.
+ */
+export const TIPOS_EDITABLES: readonly TipoCapa[] = ['texto', 'tarjeta', 'subtitulo']
+
+/** Lo que el Editor cambió de una capa del estilo, en `public/edicion.json` → `capas[<id>]`: cuadros enteros. */
+export type CambioDeCapa = { texto?: string; textos?: (string | null)[]; f0?: number; f1?: number }
+
+const ENTIDADES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+
+/**
+ * Los textos visibles de una capa, en orden: cada tramo de texto entre etiquetas que no está vacío, con sus entidades
+ * leídas y sus espacios juntos. Un título es una pieza; una línea de karaoke, una por palabra; una tarjeta, una por
+ * texto. La plantilla de Publicidad tiene la misma (`plantilla/src/edicion.ts`), y `server/edicion-capas.test.ts`
+ * comprueba que dicen lo mismo.
+ */
+export function piezasDeTexto(html: unknown): string[] {
+  if (typeof html !== 'string') return []
+  return html
+    .split(/<[^>]*>/)
+    .map((t) =>
+      t
+        .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (e, c: string) =>
+          c[0] === '#'
+            ? String.fromCodePoint(c[1] === 'x' || c[1] === 'X' ? Number.parseInt(c.slice(2), 16) : Number(c.slice(1)))
+            : (ENTIDADES[c.toLowerCase()] ?? e)
+        )
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter(Boolean)
+}
+
+const cuadro = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined)
+
+/**
+ * El cambio de una capa leído de `public/edicion.json`, con solo lo que tiene su tipo: un `texto` que no esté vacío,
+ * unos `textos` (lo que no es texto queda `null`: ahí manda el del estilo) y cuadros enteros no negativos. Lo demás se
+ * ignora; sin nada válido, `undefined`. La plantilla lo lee con las mismas reglas.
+ */
+export function cambioDeCapa(v: unknown): CambioDeCapa | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+  const o = v as Record<string, unknown>
+  const c: CambioDeCapa = {}
+  if (typeof o.texto === 'string' && o.texto.trim()) c.texto = o.texto.trim()
+  if (Array.isArray(o.textos)) c.textos = o.textos.map((t) => (typeof t === 'string' ? t.trim() : null))
+  const f0 = cuadro(o.f0)
+  const f1 = cuadro(o.f1)
+  if (f0 !== undefined) c.f0 = f0
+  if (f1 !== undefined) c.f1 = f1
+  return Object.keys(c).length ? c : undefined
+}
+
+/** Si una fila editable ya no es como la hizo el estilo (sus palabras o su tramo): la marca «cambiada» del Editor. */
+export function capaCambiada(f: OverlayTexto | SubtituloItem | undefined): boolean {
+  if (!f?.editable || !f.estilo) return false
+  if ('inicio' in f) {
+    const e = f.estilo as NonNullable<SubtituloItem['estilo']>
+    return f.texto !== e.texto || f.inicio !== e.inicio || f.fin !== e.fin
+  }
+  const e = f.estilo as NonNullable<OverlayTexto['estilo']>
+  // Una tarjeta se compara por sus textos: su `texto` es solo todos juntos.
+  const palabras = e.textos ? JSON.stringify(f.textos ?? []) !== JSON.stringify(e.textos) : f.texto !== e.texto
+  return palabras || f.desde !== e.desde || f.hasta !== e.hasta
 }
 
 /** Las filas propias que caben, y las de referencia (las de un estilo del motor son muchas: no les quitan sitio). */
@@ -992,6 +1071,43 @@ export function repartirCarrilesAudio<
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 
+const textosDe = (v: unknown) =>
+  Array.isArray(v) ? v.slice(0, 20).map((t) => (typeof t === 'string' ? t.slice(0, 200) : '')) : undefined
+const seg2 = (v: unknown) => (Number.isFinite(num(v)) ? Math.round(Math.max(0, num(v)) * 100) / 100 : 0)
+
+/** Lo de una capa editable (Spec 15.P) en una fila `ref`: su marca, sus textos (tarjeta) y la versión del estilo. */
+function editableDe(o: Record<string, unknown>): Pick<OverlayTexto, 'editable' | 'textos' | 'estilo'> {
+  if (o.editable !== true) return {}
+  const textos = textosDe(o.textos)
+  const e = o.estilo && typeof o.estilo === 'object' ? (o.estilo as Record<string, unknown>) : undefined
+  const textosEstilo = textosDe(e?.textos)
+  return {
+    editable: true,
+    ...(textos ? { textos } : {}),
+    ...(e && typeof e.texto === 'string'
+      ? {
+          estilo: {
+            texto: e.texto.slice(0, 200),
+            desde: seg2(e.desde),
+            hasta: seg2(e.hasta),
+            ...(textosEstilo ? { textos: textosEstilo } : {})
+          }
+        }
+      : {})
+  }
+}
+
+/** Lo de una línea de subtítulos editable (Spec 15.P): su marca y la versión del estilo. */
+function lineaEditable(v: unknown): Pick<SubtituloItem, 'editable' | 'estilo'> {
+  const e = v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined
+  return {
+    editable: true,
+    ...(e && typeof e.texto === 'string'
+      ? { estilo: { texto: e.texto.trim().slice(0, 300), inicio: seg2(e.inicio), fin: seg2(e.fin) } }
+      : {})
+  }
+}
+
 export function normalizarTextos(crudo: unknown): OverlayTexto[] {
   const arr: unknown[] = Array.isArray(crudo)
     ? crudo
@@ -1043,7 +1159,8 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
       ...(fila !== undefined ? { fila } : {}),
       ...(fuente ? { fuente } : {}),
       ...(o.ref === true ? { ref: true } : {}),
-      ...(o.ref === true && (o.capa === 'tarjeta' || o.capa === 'material') ? { capa: o.capa } : {})
+      ...(o.ref === true && (o.capa === 'tarjeta' || o.capa === 'material') ? { capa: o.capa } : {}),
+      ...(o.ref === true ? editableDe(o) : {})
     })
     if (o.ref === true) refs++
     else propios++
@@ -1127,7 +1244,8 @@ export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
       ...(palabras ? { palabras } : {}),
       ...(fila !== undefined ? { fila } : {}),
       ...(color ? { color } : {}),
-      ...(o.ref === true ? { ref: true } : {})
+      ...(o.ref === true ? { ref: true } : {}),
+      ...(o.ref === true && o.editable === true ? lineaEditable(o.estilo) : {})
     })
     if (o.ref === true) refs++
     else propios++

@@ -31,6 +31,11 @@ PIEZAS = {
 }
 RENOMBRES = {"textos": "texto", "subtitulos": "subtitulo"}
 
+# Los tipos que el Editor deja editar (sus palabras y su tramo, Spec 15.P). Una capa lo dice con `editable: true`, y
+# solo la escribe así el estilo cuyo render lee lo cambiado (`public/edicion.json` → `capas`): si no, el cambio se
+# vería en el Editor y no en el video.
+EDITABLES = ("texto", "tarjeta", "subtitulo")
+
 
 def tipo_de(pieza):
     """El tipo del contrato de un nombre de pieza, o None si no está en la tabla."""
@@ -52,10 +57,16 @@ def _de_tipo(nombre, tipo):
     return p
 
 
-def capa(id, f0, f1, html, *, pieza, z=0, cls="", style=""):
-    """Una capa de HTML visible del cuadro `f0` al `f1`: el tipo sale de su `pieza`."""
-    return {"id": id, "f0": int(f0), "f1": int(f1), "z": z, "cls": cls, "style": style, "html": html,
-            "pieza": nombre_de_pieza(pieza)}
+def capa(id, f0, f1, html, *, pieza, z=0, cls="", style="", editable=False):
+    """Una capa de HTML visible del cuadro `f0` al `f1`: el tipo sale de su `pieza`. `editable` la marca como editable
+    en el Editor (solo un tipo de `EDITABLES`, y solo si el render del estilo lee `capas`); sin ella, no lleva la clave."""
+    p = nombre_de_pieza(pieza)
+    c = {"id": id, "f0": int(f0), "f1": int(f1), "z": z, "cls": cls, "style": style, "html": html, "pieza": p}
+    if editable:
+        if PIEZAS[p] not in EDITABLES:
+            raise ValueError(f"una capa de tipo {PIEZAS[p]} no es editable")
+        c["editable"] = True
+    return c
 
 
 def texto(id, f0, f1, html, *, pieza="texto", **kw):

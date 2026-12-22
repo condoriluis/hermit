@@ -23,6 +23,10 @@ Cada capa se escribe con el ayudante del contrato (`declaracion.py`): su `pieza`
 (`texto`, `tarjeta`, `subtitulo`, `material` o `adorno`, o un nombre de la tabla de
 `docs/agents/editor-declaracion.md`). Un nombre fuera de la tabla falla aquí, y los plurales viejos (`textos`,
 `subtitulos`) salen en singular.
+
+`editables=True` lo pasa el director de un estilo cuya plantilla lee lo que el Editor cambió en sus capas
+(`public/edicion.json` → `capas`, Spec 15.P): sus textos, tarjetas y subtítulos salen con `editable: true`. Sin él,
+como antes: el Editor las muestra de solo lectura.
 """
 import html as _html
 from pathlib import Path
@@ -46,8 +50,9 @@ def esc(s):
 
 
 class Comp:
-    def __init__(self, dur, ancho, alto, fps=FPS, *, cid):
+    def __init__(self, dur, ancho, alto, fps=FPS, *, cid, editables=False):
         self.dur, self.ancho, self.alto, self.fps, self.cid = fr(dur), ancho, alto, fps, cid
+        self.editables = editables
         self.capa = f"{cid}-layer"
         self.els, self.vids, self.js, self.pre, self.css, self.escenas = [], [], [], [], [], []
         self.n = 0
@@ -59,8 +64,9 @@ class Comp:
     def clip(self, t0, t1, inner, z, cls=None, style="", pieza="capa"):
         """Una capa de HTML (texto, foto con paneo, tarjeta, subtítulo) visible entre t0 y t1."""
         cid = self.uid("c")
+        editable = self.editables and declaracion.tipo_de(pieza) in declaracion.EDITABLES
         self.els.append(declaracion.capa(cid, round(t0 * self.fps), round(t1 * self.fps), inner, pieza=pieza, z=z,
-                                         cls=cls or self.capa, style=style))
+                                         cls=cls or self.capa, style=style, editable=editable))
         return cid
 
     def video(self, t0, t1, src, media_start_s, z, velocidad=1.0, filtro="", style="", pieza="material"):
