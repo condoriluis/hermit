@@ -41,6 +41,8 @@
   --shadow-fuerte: rgba(0, 0, 0, 0.6);
 
   --media-bg: #000;
+  /* El blanco de la transición «A blanco» (`fadewhite` de xfade), el mismo que exporta `unir.py`. */
+  --media-blanco: #fff;
 
   /* Los colores por defecto del pipeline de video, no de la paleta de la app: el acento karaoke de cada
      estilo de subtítulo (skills/video-base/scripts/subtitulos.py) y el golpe por defecto de la portada

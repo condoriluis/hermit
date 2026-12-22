@@ -19,8 +19,11 @@ import {
   type EstadoMotor,
   estadoInicial,
   type Entorno,
+  type Lienzo,
   localOutDe,
+  MascaraDisolver,
   paso,
+  programaDe,
   reponer,
   type SegProg,
   solo
@@ -483,6 +486,24 @@ function useProxies(donde: Donde, activo: boolean, fuentes: string): Record<stri
   return proxies
 }
 
+/** El tamaño de los lienzos del monitor: el suyo en px de pantalla, sin pasar del video exportado `W`×`H` (más no se vería). */
+function tamLienzo(monitor: HTMLElement | null, W: number, H: number) {
+  const r = window.devicePixelRatio || 1
+  if (!monitor?.clientWidth || !monitor.clientHeight) return null
+  return { w: Math.min(W, Math.round(monitor.clientWidth * r)), h: Math.min(H, Math.round(monitor.clientHeight * r)) }
+}
+
+/** La máscara de `dissolve` de un lienzo de `w`×`h`: armarla tarda (decenas de ms), así que se guarda en `l` y se rehace
+ *  solo si cambia el tamaño. */
+function mascaraDe(l: { mascara: MascaraDisolver | null }, w: number, h: number, W: number, H: number) {
+  let m = l.mascara
+  if (!m || m.w !== w || m.h !== h || m.W !== W || m.H !== H) {
+    m = new MascaraDisolver(w, h, W, H)
+    l.mascara = m
+  }
+  return m
+}
+
 /** El monitor de recorte: ocupa el lugar del video en la pestaña Video y muestra el montaje en vivo —los clips
  *  seguidos con sus cortes (`quita`, `desde`/`hasta`) y sus transiciones viéndose—, con su transporte y las acciones
  *  (Guardar y Rearmar). `ver` es el segundo de salida que pide ver el usuario (un clic en la línea o el inicio del
@@ -530,6 +551,13 @@ export function MonitorRecortes(props: {
   const [pos, setPos] = useState(0)
   const va = useRef<HTMLVideoElement>(null)
   const vb = useRef<HTMLVideoElement>(null)
+  /** El lienzo de cada video, para lo que xfade pinta píxel a píxel (`dissolve`, `pixelize`): ver `pintarLienzo`. */
+  const la = useRef<HTMLCanvasElement>(null)
+  const lb = useRef<HTMLCanvasElement>(null)
+  /** La máscara de `dissolve` del tamaño del lienzo, armada antes de la primera unión, y el mosaico de `pixelize`. */
+  const lienzos = useRef({ mascara: null as MascaraDisolver | null, mosaico: null as HTMLCanvasElement | null })
+  /** El tamaño del video exportado (`unir.py`): la rejilla de los píxeles de xfade. */
+  const tamExport = useRef({ w: 1080, h: 1920 })
   /** Dónde va la reproducción (`reproduccion-clips.ts`). */
   const eng = useRef<EstadoMotor>(estadoInicial())
   const raf = useRef(0)
@@ -671,34 +699,15 @@ export function MonitorRecortes(props: {
 
   const proxies = useProxies(props.donde, !enVivo, datos.clips.map((c) => `${c.ruta}|${c.mtime ?? 0}`).join('\n'))
   /** El programa de la vista previa: cada tramo que queda de cada clip, con velocidad, crop, color, keyframes y transición. */
-  const prog = useMemo<SegProg[]>(() => {
-    const { eff, trans } = posiciones(datos.clips, ajustes, undefined, props.orden)
-    const out: SegProg[] = []
-    eff.forEach((e, i) => {
-      const tr = trans[i] ?? 0
-      const src = proxies[e.c.ruta] ?? urlPieza(e.c.ruta, { t: e.c.mtime ?? 0 })
-      const aj = ajustes[e.c.nombre]
-      e.segs.forEach(([a, b], j) => {
-        const ultimo = j === e.segs.length - 1
-        out.push({
-          clipNombre: e.c.nombre,
-          src,
-          desde: a,
-          fin: b,
-          d: e.congelarEn !== undefined ? e.d : (b - a) / e.vel,
-          vel: e.vel,
-          reversa: e.reversa,
-          congelarEn: e.congelarEn,
-          crop: aj?.crop,
-          color: aj?.color,
-          keyframes: aj?.keyframes,
-          tipo: ultimo && tr ? e.transicion : '',
-          tr: ultimo ? tr : 0
-        })
-      })
-    })
-    return out
-  }, [datos.clips, ajustes, props.orden, proxies])
+  const prog = useMemo<SegProg[]>(
+    () =>
+      programaDe(
+        posiciones(datos.clips, ajustes, undefined, props.orden),
+        ajustes,
+        (c) => proxies[c.ruta] ?? urlPieza(c.ruta, { t: c.mtime ?? 0 })
+      ),
+    [datos.clips, ajustes, props.orden, proxies]
+  )
   const progRef = useRef(prog)
   progRef.current = prog
   const total = useMemo(() => prog.reduce((s, p) => s + p.d - p.tr, 0), [prog])
@@ -775,12 +784,85 @@ export function MonitorRecortes(props: {
     v.style.opacity = String(clamp(tf.opacidad * multOpacidad, 0, 1))
   }
 
+  /**
+   * Lo que xfade pinta píxel a píxel y con opacidades no sale: el video se ve por su lienzo, que toma la imagen que le
+   * dio `aplicarVisual` (opacidad, transformación, recorte, color y orden), mientras el video sigue sonando detrás,
+   * transparente. En `pixelize`, su mosaico: cada cuadro con el color de su centro, como xfade (se reduce sin suavizar
+   * y se vuelve a agrandar). En `dissolve`, lo que entra solo en los píxeles que ya pasaron (`MascaraDisolver`).
+   */
+  function pintarLienzo(v: HTMLVideoElement, efecto: Lienzo | null) {
+    const c = v === va.current ? la.current : lb.current
+    if (!c) return
+    if (!efecto) {
+      if (!c.hidden) c.hidden = true
+      return
+    }
+    for (const k of ['opacity', 'transform', 'clipPath', 'filter', 'zIndex'] as const) c.style[k] = v.style[k]
+    v.style.opacity = '0'
+    if (c.hidden) {
+      const tam = tamLienzo(refMonitor.current, tamExport.current.w, tamExport.current.h)
+      if (tam && (c.width !== tam.w || c.height !== tam.h)) {
+        c.width = tam.w
+        c.height = tam.h
+      }
+      c.hidden = false
+    }
+    const ctx = c.getContext('2d')
+    if (!ctx) return
+    const { width: w, height: h } = c
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.clearRect(0, 0, w, h)
+    const { videoWidth: vw, videoHeight: vh } = v
+    if (!vw || !vh) return
+    // Donde lo pone `object-fit: contain`.
+    const k = Math.min(w / vw, h / vh)
+    const [dw, dh] = [vw * k, vh * k]
+    const [dx, dy] = [(w - dw) / 2, (h - dh) / 2]
+    if ('bloque' in efecto) {
+      const lado = efecto.bloque * Math.min(w, h)
+      const [nx, ny] = [Math.ceil(w / lado), Math.ceil(h / lado)]
+      lienzos.current.mosaico ??= document.createElement('canvas')
+      const m = lienzos.current.mosaico
+      if (m.width !== nx || m.height !== ny) {
+        m.width = nx
+        m.height = ny
+      }
+      const mc = m.getContext('2d')
+      if (!mc) return
+      mc.setTransform(1, 0, 0, 1, 0, 0)
+      mc.clearRect(0, 0, nx, ny)
+      // Sin suavizar, cada píxel del mosaico toma el del video en el centro de su cuadro.
+      mc.imageSmoothingEnabled = false
+      mc.setTransform(1 / lado, 0, 0, 1 / lado, 0, 0)
+      mc.drawImage(v, dx, dy, dw, dh)
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(m, 0, 0, nx, ny, 0, 0, nx * lado, ny * lado)
+    } else {
+      const ms = mascaraDe(lienzos.current, w, h, tamExport.current.w, tamExport.current.h)
+      ms.hasta(efecto.disolver)
+      ctx.putImageData(new ImageData(ms.alfa, w, h), 0, 0)
+      ctx.globalCompositeOperation = 'source-in'
+      ctx.imageSmoothingEnabled = true
+      ctx.drawImage(v, dx, dy, dw, dh)
+      ctx.globalCompositeOperation = 'source-over'
+    }
+  }
+
   /** Lo que el motor (`reproduccion-clips.ts`) necesita de este monitor: los dos videos, su imagen y su sonido. */
   function motor(): Entorno<HTMLVideoElement> | null {
     const a = va.current
     const b = vb.current
     if (!a || !b) return null
-    return { a, b, visual: aplicarVisual, ganancia: setMediaGain, gananciaClip: gananciaClipEn }
+    const fondo = (blanco: boolean) => refMonitor.current?.classList.toggle('fundido-blanco', blanco)
+    return {
+      a,
+      b,
+      visual: aplicarVisual,
+      ganancia: setMediaGain,
+      gananciaClip: gananciaClipEn,
+      fondo,
+      lienzo: pintarLienzo
+    }
   }
 
   function posicion(): number {
@@ -1183,6 +1265,17 @@ export function MonitorRecortes(props: {
   const altoVideo =
     fmtVideo === 'horizontal' ? resLado : fmtVideo === 'cuadrado' ? resLado : Math.round((resLado * 16) / 9 / 2) * 2
   const escalaVideo = tamMonitor.h > 0 ? tamMonitor.h / altoVideo : 0.22
+  tamExport.current = { w: anchoVideo, h: altoVideo }
+  // La máscara de `dissolve` se arma en un rato libre, no en el primer cuadro de la unión.
+  const hayDisolver = prog.some((s) => s.tipo === 'dissolve')
+  useEffect(() => {
+    if (!hayDisolver || !tamMonitor.w || !tamMonitor.h) return
+    const id = requestIdleCallback(() => {
+      const tam = tamLienzo(refMonitor.current, anchoVideo, altoVideo)
+      if (tam) mascaraDe(lienzos.current, tam.w, tam.h, anchoVideo, altoVideo)
+    })
+    return () => cancelIdleCallback(id)
+  }, [hayDisolver, tamMonitor.w, tamMonitor.h, anchoVideo, altoVideo])
   const letraVideo =
     props.subEstilo?.tamano ??
     (fmtVideo === 'vertical' ? Math.round(anchoVideo * 0.075) : Math.round(altoVideo * 0.085))
@@ -1234,7 +1327,9 @@ export function MonitorRecortes(props: {
               ) : (
                 <>
                   <video ref={va} playsInline preload="auto" />
+                  <canvas ref={la} className="monitor-lienzo" hidden />
                   <video ref={vb} playsInline preload="auto" style={{ opacity: 0 }} />
+                  <canvas ref={lb} className="monitor-lienzo" hidden />
                 </>
               )}
               {!props.videoOculto &&

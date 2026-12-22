@@ -62,11 +62,24 @@ Ahí están los repos, los comandos y cómo verificar cada despliegue. Si algo v
   usuario a mano y no se toca desde la base.
 - Este archivo entra en cada hilo que programa Hermit, y un test lo para en 1.000 palabras. Lo que entra, saca otra cosa.
 
+## Equipo de agentes
+
+Toda sesión lee antes `.claude/lecciones.md` (las reglas del equipo) y `.claude/traspaso.md` (dónde quedó el trabajo).
+`.claude/settings.json` prohíbe a toda sesión etiquetas, versiones, push forzado, borrar ramas remotas y la configuración
+del repo. Cada rol tiene su skill en `.claude/skills/`:
+
+| Rol                      | Skill               |
+| ------------------------ | ------------------- |
+| Implementar una issue    | `implementar-issue` |
+| Revisar un PR            | `revisar-pr`        |
+| Partir un plan en issues | `crear-issues`      |
+| Cerrar una spec          | `cerrar-spec`       |
+
 ## Agent skills
 
 ### Issue tracker
 
-GitHub (`condoriluis/Hermit-app`): usar siempre la cuenta **condoriluis** para `gh`, commits y push; comprobar la cuenta antes de operar.
+GitHub (`condoriluis/hermit`): usar siempre la cuenta **condoriluis** para `gh`, commits y push; comprobar la cuenta antes de operar.
 Para el autor de los commits, usar el correo `noreply` de esa cuenta.
 Issues, sub-issues y bloqueos nativos: `docs/agents/issue-tracker.md`.
 

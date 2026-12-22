@@ -1,14 +1,27 @@
 // La vista previa de clips de principio a fin, sin navegador: dos videos de mentira que avanzan con el reloj y el
 // motor de `reproduccion-clips.ts` cuadro a cuadro (60 por segundo). En cada cuadro se mira qué video se ve delante
-// —el de mayor `zIndex` y, a igual, el que va después en la página, como `.monitor`— y si es el que suena.
+// —el de mayor `zIndex` y, a igual, el que va después en la página, como `.monitor`— y si es el que suena. Y lo que
+// exporta `unir.py`: dónde empieza cada tramo y el color de cada cuadro de un fundido, como xfade.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import {
+  type AjusteClip,
+  ajusteBase,
+  CORTE_SUTIL,
+  type ClipRecorte,
+  calcularPosiciones
+} from '../../shared/recortes.ts'
+import * as motor from './reproduccion-clips.ts'
 import {
   type Entorno,
   estadoInicial,
   type EstadoMotor,
+  type Lienzo,
+  localOutDe,
+  mezcla,
   otro,
   paso,
+  programaDe,
   type SegProg,
   type Video
 } from './reproduccion-clips.ts'
@@ -21,7 +34,9 @@ class VideoDePrueba implements Video {
   currentTime = 0
   playbackRate = 1
   paused = true
-  style = { opacity: '', transform: '', clipPath: '', filter: '', zIndex: '' }
+  style = { opacity: '', transform: '', clipPath: '', filter: '', zIndex: '', maskImage: '' }
+  /** Lo que xfade pinta píxel a píxel y este video enseña por su lienzo (`Entorno.lienzo`). */
+  lienzo: Lienzo | null = null
   constructor(readonly orden: number) {}
   get ended() {
     return this.currentTime >= DUR
@@ -41,8 +56,12 @@ class VideoDePrueba implements Video {
   }
 }
 
-function entorno(): Entorno<VideoDePrueba> & { a: VideoDePrueba; b: VideoDePrueba } {
+function entorno(): Entorno<VideoDePrueba> & { a: VideoDePrueba; b: VideoDePrueba; blanco: boolean } {
   return {
+    blanco: false,
+    fondo(blanco) {
+      this.blanco = blanco
+    },
     a: new VideoDePrueba(0),
     b: new VideoDePrueba(1),
     // Como `aplicarVisual` sin crop, color ni keyframes.
@@ -52,7 +71,10 @@ function entorno(): Entorno<VideoDePrueba> & { a: VideoDePrueba; b: VideoDePrueb
       v.style.opacity = seg ? String(Math.min(1, Math.max(0, mult))) : '0'
     },
     ganancia() {},
-    gananciaClip: () => 1
+    gananciaClip: () => 1,
+    lienzo(v, efecto) {
+      v.lienzo = efecto
+    }
   }
 }
 
@@ -70,7 +92,8 @@ function programa(
   n: number,
   uniones: string[] = [],
   dur = 0.4,
-  fuente = (k: number) => `esc-0${k + 1}.mp4`
+  fuente = (k: number) => `esc-0${k + 1}.mp4`,
+  fin = DUR
 ): SegProg[] {
   return Array.from({ length: n }, (_, k) => {
     const tipo = k < n - 1 ? (uniones[k] ?? '') : ''
@@ -78,8 +101,8 @@ function programa(
       clipNombre: `esc-0${k + 1}`,
       src: fuente(k),
       desde: 0,
-      fin: DUR,
-      d: DUR,
+      fin,
+      d: fin,
       vel: 1,
       reversa: false,
       tipo,
@@ -88,7 +111,16 @@ function programa(
   })
 }
 
-type Medida = { cuadros: number[]; congelados: string[]; mal: string[]; acabo: boolean; ms: number }
+type Medida = {
+  cuadros: number[]
+  congelados: string[]
+  mal: string[]
+  acabo: boolean
+  ms: number
+  /** El último segundo que se vio de cada tramo, y cuánto le quedaba al empezar su transición. */
+  hasta: number[]
+  restaban: number[]
+}
 
 /** Reproduce `p` desde el principio y anota, por tramo, cuántos cuadros se ven del video que suena. */
 function reproducir(p: SegProg[], cambio?: (ms: number, p: SegProg[]) => SegProg[]): Medida {
@@ -100,12 +132,22 @@ function reproducir(p: SegProg[], cambio?: (ms: number, p: SegProg[]) => SegProg
   env.visual(env.a, p[0], 0)
   env.b.style.opacity = '0'
   void env.a.play()
-  const m: Medida = { cuadros: p.map(() => 0), congelados: [], mal: [], acabo: false, ms: 0 }
+  const m: Medida = {
+    cuadros: p.map(() => 0),
+    congelados: [],
+    mal: [],
+    acabo: false,
+    ms: 0,
+    hasta: p.map(() => 0),
+    restaban: []
+  }
   let prog = p
   for (let ms = CUADRO; ms < 60_000; ms += CUADRO) {
     env.a.avanzar(CUADRO)
     env.b.avanzar(CUADRO)
     prog = cambio?.(ms, prog) ?? prog
+    const enMezcla = e.blend
+    const antes = { i: e.i, local: localOutDe(e, prog[e.i], env[e.cur], ms) }
     if (paso(e, prog, env, ms) === 'fin') {
       m.acabo = true
       m.ms = ms
@@ -113,18 +155,26 @@ function reproducir(p: SegProg[], cambio?: (ms: number, p: SegProg[]) => SegProg
     }
     const cur = env[e.cur]
     const delante = visible(env)
+    if (e.blend && !enMezcla) m.restaban.push(prog[antes.i].d - antes.local)
     if (e.blend) {
       // En la unión, lo que entra va encima (se desliza o se abre sobre lo que sale); en `circleclose`, lo que sale
       // se cierra encima de lo que entra. Los fundidos no dependen del orden.
       const tipo = e.tipo
       const encima = apilado(env)[0]
       const entra = env[otro(e.cur)]
-      if (/^slide|circleopen|radial/.test(tipo) && encima !== entra) m.mal.push(`${ms | 0} ms: ${tipo} entra debajo`)
+      if (/^slide|circleopen|radial|dissolve/.test(tipo) && encima !== entra)
+        m.mal.push(`${ms | 0} ms: ${tipo} entra debajo`)
       if (tipo === 'circleclose' && encima !== cur) m.mal.push(`${ms | 0} ms: circleclose sale debajo`)
       continue
     }
-    if (delante === cur && !cur.paused) m.cuadros[e.i]++
-    else
+    // Fuera de una unión nada se ve por su lienzo ni por una máscara: lo que pintó la transición se va con ella.
+    if (env.a.lienzo || env.b.lienzo) m.mal.push(`${ms | 0} ms: el lienzo de una transición sigue a la vista`)
+    if (env.a.style.maskImage || env.b.style.maskImage)
+      m.mal.push(`${ms | 0} ms: la máscara de una transición sigue puesta`)
+    if (delante === cur && !cur.paused) {
+      m.cuadros[e.i]++
+      m.hasta[e.i] = Math.max(m.hasta[e.i], localOutDe(e, prog[e.i], cur, ms))
+    } else
       m.congelados.push(
         `${ms | 0} ms, tramo ${e.i}: se ve ${delante === cur ? 'el que suena, en pausa' : 'el otro video'}`
       )
@@ -138,9 +188,9 @@ function comprobar(p: SegProg[], m: Medida) {
   assert.deepEqual(m.mal.slice(0, 3), [], 'la transición se pinta en el orden equivocado')
   assert.ok(m.acabo, 'no llegó al final')
   const total = p.reduce((s, x) => s + x.d - x.tr, 0) * 1000
-  // Cada tramo pasa al siguiente 40 ms antes de su final (`paso`): el video no se acerca a su último cuadro.
-  const margen = 45 * p.length + CUADRO
-  assert.ok(m.ms <= total + CUADRO && m.ms >= total - margen, `duró ${m.ms | 0} ms y el montaje ${total | 0} ms`)
+  // Ni se adelanta ni se atrasa: cada unión cae en el cuadro de pantalla más cercano a su hora (medio cuadro, como
+  // mucho), y lo que se desvía una no se suma a la siguiente.
+  assert.ok(Math.abs(m.ms - total) <= CUADRO * 1.5, `duró ${m.ms | 0} ms y el montaje ${total | 0} ms`)
   m.cuadros.forEach((n, i) => {
     // Lo que se ve de cada tramo sin solape: su duración menos las transiciones que lo tocan, a 60 cuadros por segundo.
     const solo = (p[i].d - p[i].tr - (p[i - 1]?.tr ?? 0)) * 60
@@ -196,4 +246,387 @@ test('con proxy o con la fuente, y si el proxy llega a media reproducción', () 
       reproducir(p, (ms, actual) => (ms > 2500 && actual === p ? programa(3, uniones, 0.4, proxy) : actual))
     )
   }
+})
+
+test('cada tramo se ve hasta su último cuadro y cada unión llega a su hora, sin derivar (12 cortes)', () => {
+  // Tramos de 3,31 s de clips de 4 s: el video sigue más allá de `fin`, y los finales no caen en un cuadro de pantalla
+  // (198,6 cuadros): si lo que se pasa cada relevo se sumara, al final serían 80 ms.
+  const p = programa(13, [], 0.4, undefined, 3.31)
+  const m = reproducir(p)
+  comprobar(p, m)
+  // Lo último que se ve de cada tramo: como mucho dos cuadros de pantalla antes de su final (el que lo cubre y lo que
+  // se descuenta del relevo anterior), menos que un cuadro de un video de 30 fps.
+  m.hasta.forEach((h, i) => {
+    assert.ok(h >= p[i].d - (2 * CUADRO) / 1000, `el tramo ${i} se dejó de ver en ${h.toFixed(3)} s de ${p[i].d} s`)
+  })
+  // Y con transiciones: la mezcla empieza a `tr` del final, ni antes ni un cuadro después.
+  const q = programa(6, Array(5).fill('fade'), 0.5, undefined, 3.31)
+  const mq = reproducir(q)
+  comprobar(q, mq)
+  assert.equal(mq.restaban.length, 5)
+  for (const r of mq.restaban)
+    assert.ok(Math.abs(r - 0.5) <= CUADRO / 1000, `la transición empezó a ${r.toFixed(3)} s del final`)
+})
+
+/** Un clip de prueba de `s` segundos, como los da `GET /api/recortes`. */
+const clip = (nombre: string, s: number): ClipRecorte => ({
+  ...ajusteBase(),
+  nombre,
+  ruta: `${nombre}.mp4`,
+  duracion: s,
+  hasta: s
+})
+
+test('las uniones sin transición se comen CORTE_SUTIL como en unir.py, si hay alguna transición', () => {
+  const clips = ['esc-01', 'esc-02', 'esc-03', 'esc-04', 'esc-05'].map((n) => clip(n, 3))
+  const casos: Record<string, Partial<AjusteClip>>[] = [
+    // Una transición y tres cortes; uno de los clips en dos tramos (lo quitado de en medio se pega, sin solape).
+    { 'esc-02': { transicion: 'slideleft', transicionDur: 0.5 }, 'esc-04': { quita: [[1, 1.5]] } },
+    // Sin ninguna transición: concat, nada se solapa.
+    {}
+  ]
+  for (const ajustes of casos) {
+    const pos = calcularPosiciones(clips, ajustes)
+    const p = programaDe(pos, ajustes, (c) => c.ruta)
+    // Dónde empieza cada bloque en la vista previa (el primer tramo de cada clip) y cuánto dura todo.
+    const inicios: number[] = []
+    let t = 0
+    p.forEach((s, i) => {
+      if (i === 0 || p[i - 1].clipNombre !== s.clipNombre) inicios.push(t)
+      t += s.d - s.tr
+    })
+    assert.deepEqual(
+      inicios.map((x) => x.toFixed(4)),
+      pos.S.map((x) => x.toFixed(4))
+    )
+    assert.equal(t.toFixed(4), pos.total.toFixed(4))
+    const hay = Object.keys(ajustes).length > 0
+    const uniones = p.filter((s, i) => i < p.length - 1 && s.clipNombre !== p[i + 1].clipNombre)
+    assert.deepEqual(
+      uniones.map((s) => [s.tipo, s.tr]),
+      hay
+        ? [
+            ['fade', CORTE_SUTIL],
+            ['slideleft', 0.5],
+            ['fade', CORTE_SUTIL],
+            ['fade', CORTE_SUTIL]
+          ]
+        : [
+            ['', 0],
+            ['', 0],
+            ['', 0],
+            ['', 0]
+          ]
+    )
+    comprobar(p, reproducir(p))
+  }
+})
+
+test('los fundidos pintan cada cuadro como xfade: fade, fadeblack y fadewhite (a blanco, no a negro)', () => {
+  // `vf_xfade.c`: `progress` va de 1 a 0 y `mix(a, b, m) = a·m + b·(1 − m)`.
+  const mix = (a: number, b: number, k: number) => a * k + b * (1 - k)
+  const suave = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+  }
+  const xfade = (tipo: string, A: number, B: number, pr: number) => {
+    const p = 1 - pr
+    if (tipo === 'fade') return mix(A, B, p)
+    const bg = tipo === 'fadewhite' ? 255 : 0
+    return mix(mix(A, bg, suave(0.8, 1, p)), mix(bg, B, suave(0.2, 1, p)), p)
+  }
+  const [A, B] = [200, 50]
+  const mal: string[] = []
+  for (const tipo of ['fade', 'fadeblack', 'fadewhite']) {
+    const env = entorno()
+    const seg = programa(1)[0]
+    // Como en `paso`: lo que entra (`b`) va encima.
+    env.a.style.zIndex = '-1'
+    env.b.style.zIndex = '0'
+    for (let k = 0; k <= 20; k++) {
+      const pr = k / 20
+      mezcla(env, env.a, env.b, pr, tipo, 1, 1, seg, seg)
+      const bg = env.blanco ? 255 : 0
+      const oA = Number(env.a.style.opacity)
+      const oB = Number(env.b.style.opacity)
+      // El navegador: `b` encima de `a` encima del fondo del monitor.
+      const se = B * oB + (1 - oB) * (A * oA + (1 - oA) * bg)
+      const esperado = xfade(tipo, A, B, pr)
+      if (Math.abs(se - esperado) >= 0.5)
+        mal.push(`${tipo} al ${pr}: se ve ${se.toFixed(1)} y xfade da ${esperado.toFixed(1)}`)
+    }
+  }
+  // El primero de cada tipo que no coincide.
+  assert.deepEqual(
+    mal.filter((x, i) => mal.findIndex((y) => y.split(' ')[0] === x.split(' ')[0]) === i),
+    []
+  )
+})
+
+test('dissolve y pixelize pintan cada cuadro como xfade: píxeles enteros salteados y mosaico', () => {
+  // `vf_xfade.c`, con `progress` de 1 a 0. `dissolve`: cada píxel es entero de uno o del otro, y ya es de lo que entra
+  // si `frand(x, y) < 1 − progress` (una parte `pr` de ellos). `pixelize`: los dos en mosaico, con cuadros de
+  // `2·dist·lado/20` y `dist = ceil(min(p, 1 − p)·50)/50`, fundidos como `fade`.
+  const lado = (pr: number) => {
+    const p = 1 - pr
+    return (2 * (Math.ceil(Math.min(p, 1 - p) * 50) / 50)) / 20
+  }
+  const [A, B] = [200, 50]
+  const mal: string[] = []
+  // 0,23 y 0,77 caen en otro escalón del mosaico que los vigésimos.
+  const prs = [...Array.from({ length: 21 }, (_, k) => k / 20), 0.23, 0.77]
+  for (const tipo of ['dissolve', 'pixelize']) {
+    const env = entorno()
+    const seg = programa(1)[0]
+    env.a.style.zIndex = '-1'
+    env.b.style.zIndex = '0'
+    for (const pr of prs) {
+      mezcla(env, env.a, env.b, pr, tipo, 1, 1, seg, seg)
+      const oA = Number(env.a.style.opacity)
+      const oB = Number(env.b.style.opacity)
+      const ea = env.a.lienzo
+      const eb = env.b.lienzo
+      if (tipo === 'dissolve') {
+        // Lo que entra, encima y opaco, deja ver sus píxeles en la parte `disolver`; lo que sale, debajo, entero.
+        const parte = eb && 'disolver' in eb ? eb.disolver : 0
+        const enteros = oA === 1 && oB === 1 && !ea
+        if (pr > 0 && pr < 1 && (!enteros || Math.abs(parte - pr) > 1e-9))
+          mal.push(
+            `dissolve al ${pr}: ${(parte * 100).toFixed(0)} % de los píxeles son de lo que entra (opacidades ${oA}/${oB}) y en xfade ${(pr * 100).toFixed(0)} %`
+          )
+      } else {
+        const ba = ea && 'bloque' in ea ? ea.bloque : 0
+        const bb = eb && 'bloque' in eb ? eb.bloque : 0
+        const esperado = lado(pr)
+        if (Math.abs(ba - esperado) > 1e-9 || Math.abs(bb - esperado) > 1e-9)
+          mal.push(
+            `pixelize al ${pr}: mosaico de ${ba.toFixed(3)}/${bb.toFixed(3)} del lado y xfade ${esperado.toFixed(3)}`
+          )
+        // Y el fundido de los dos mosaicos, como `fade`.
+        const se = B * oB + (1 - oB) * A * oA
+        const fade = A * (1 - pr) + B * pr
+        if (Math.abs(se - fade) >= 0.5)
+          mal.push(`pixelize al ${pr}: se ve ${se.toFixed(1)} y xfade da ${fade.toFixed(1)}`)
+      }
+    }
+  }
+  assert.deepEqual(
+    mal.filter((x, i) => mal.findIndex((y) => y.split(' ')[0] === x.split(' ')[0]) === i),
+    []
+  )
+})
+
+const media = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length
+const desvio = (xs: number[]) => {
+  const mu = media(xs)
+  return Math.sqrt(media(xs.map((x) => (x - mu) ** 2)))
+}
+
+test('la máscara de dissolve deja ver lo que entra como el MP4 reducido al monitor: ni más grano ni menos', () => {
+  const { MascaraDisolver } = motor as Partial<typeof motor>
+  assert.ok(MascaraDisolver, 'no hay máscara de dissolve')
+  // El azar de xfade (`frand`), con la precisión de `float` de C.
+  const f = Math.fround
+  const frand = (x: number, y: number) => {
+    const r = f(f(Math.sin(f(f(x * f(12.9898)) + f(y * f(78.233))))) * f(43758.545))
+    return r - Math.floor(r)
+  }
+  // Un MP4 de 216×384 visto en un lienzo de 79×140 (como 1080×1920 en un monitor de 494×880), y en uno de su tamaño.
+  const [W, H] = [216, 384]
+  // Lo que hace el navegador al reducirlo: cada píxel de pantalla, el bilineal de los cuatro exportados de su centro.
+  const bilineal = (i: number, n: number, N: number): [number, number] => {
+    const s = Math.min(N - 1, Math.max(0, ((i + 0.5) * N) / n - 0.5))
+    return [Math.min(N - 2, Math.floor(s)), s - Math.min(N - 2, Math.floor(s))]
+  }
+  for (const [w, h] of [
+    [79, 140],
+    [W, H]
+  ]) {
+    let semilla = 7
+    const azar = () => {
+      semilla = (semilla * 16807) % 2147483647
+      return semilla / 2147483647
+    }
+    const m: motor.MascaraDisolver = new MascaraDisolver(w, h, W, H, azar)
+    const antes = new Uint8ClampedArray(w * h)
+    for (const pr of [0.1, 0.3, 0.5, 0.8, 1, 0.4]) {
+      m.hasta(pr)
+      // El MP4 a ese tamaño: de cada píxel de pantalla, el peso de sus cuatro exportados que ya son de lo que entra.
+      const ref = new Float64Array(w * h)
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const [x0, fx] = bilineal(x, w, W)
+          const [y0, fy] = bilineal(y, h, H)
+          for (const [dx, dy] of [
+            [0, 0],
+            [1, 0],
+            [0, 1],
+            [1, 1]
+          ])
+            if (frand(x0 + dx, y0 + dy) < pr) ref[y * w + x] += (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy)
+        }
+      const vista = Array.from({ length: w * h }, (_, j) => m.alfa[j * 4 + 3] / 255)
+      const [mv, mr] = [media(vista), media(Array.from(ref))]
+      const [dv, dr] = [desvio(vista), desvio(Array.from(ref))]
+      assert.ok(Math.abs(mv - pr) < 0.01, `${w}×${h} al ${pr}: deja ver ${mv.toFixed(4)} de lo que entra`)
+      assert.ok(Math.abs(mr - pr) < 0.02, `xfade al ${pr} deja ver ${mr.toFixed(4)}`)
+      // El grano: cuánto se aparta cada píxel del lienzo de la media, como en el MP4 reducido.
+      if (pr < 1)
+        assert.ok(Math.abs(dv - dr) <= 0.1 * dr, `${w}×${h} al ${pr}: grano ${dv.toFixed(3)} y xfade ${dr.toFixed(3)}`)
+      // Un píxel que ya pasó no vuelve, salvo al volver atrás (aquí, de 1 a 0,4: empieza de nuevo).
+      if (pr !== 0.4)
+        for (let j = 0; j < w * h; j++) assert.ok(m.alfa[j * 4 + 3] >= antes[j], `el píxel ${j} volvió atrás`)
+      for (let j = 0; j < w * h; j++) antes[j] = m.alfa[j * 4 + 3]
+    }
+  }
+})
+
+/**
+ * Lo que pinta el navegador en el píxel de pantalla `(x, y)` de un monitor de `W`×`H`: el fondo y encima cada video, del
+ * de atrás al de delante, corrido por su `translateX/Y`, recortado por su `clip-path: circle()` y con el alfa de su
+ * `mask-image` (degradados `radial-gradient(circle farthest-corner …)` y `conic-gradient(from 0deg …)`, en las
+ * coordenadas del video, entre paradas en línea recta). `img` da el valor de cada píxel de cada video.
+ */
+function pantalla(
+  env: Entorno<VideoDePrueba>,
+  W: number,
+  H: number,
+  img: (v: VideoDePrueba, x: number, y: number) => number,
+  bg = 0
+): Float64Array {
+  const capas = apilado(env)
+    .reverse()
+    .filter((v) => Number(v.style.opacity || '1') > 0)
+    .map((v) => {
+      const corre = (eje: 'X' | 'Y') =>
+        Number(new RegExp(`translate${eje}\\((-?[\\d.e-]+)%\\)`).exec(v.style.transform)?.[1] ?? 0) / 100
+      const circulo = /circle\(([\d.]+)% at 50% 50%\)/.exec(v.style.clipPath)
+      const m = v.style.maskImage
+      const paradas = [...m.matchAll(/color-mix\(in srgb, black ([\d.]+)%, transparent\) (-?[\d.]+)(?:%|deg)/g)].map(
+        (r) => [Number(r[2]), Number(r[1]) / 100]
+      )
+      assert.ok(!m || paradas.length > 1, `máscara que no se entiende: ${m}`)
+      const radio = Math.hypot(W / 2, H / 2)
+      // Dónde cae el punto en el degradado: en % del radio a la esquina más lejana, o en grados desde arriba, en horario.
+      const donde = m.startsWith('radial-gradient(circle farthest-corner at 50% 50%')
+        ? (dx: number, dy: number) => (Math.hypot(dx, dy) / radio) * 100
+        : m.startsWith('conic-gradient(from 0deg at 50% 50%')
+          ? (dx: number, dy: number) => ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360
+          : null
+      assert.ok(!m || donde, `máscara que no se entiende: ${m}`)
+      const alfa = (t: number) => {
+        if (t <= paradas[0][0]) return paradas[0][1]
+        for (let k = 1; k < paradas.length; k++)
+          if (t <= paradas[k][0]) {
+            const [[t0, a0], [t1, a1]] = [paradas[k - 1], paradas[k]]
+            return t1 > t0 ? a0 + ((a1 - a0) * (t - t0)) / (t1 - t0) : a1
+          }
+        return paradas[paradas.length - 1][1]
+      }
+      return { v, op: Number(v.style.opacity || '1'), tx: corre('X') * W, ty: corre('Y') * H, circulo, donde, alfa }
+    })
+  const out = new Float64Array(W * H)
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let c = bg
+      for (const k of capas) {
+        // El centro del píxel, en las coordenadas del video.
+        const [lx, ly] = [x + 0.5 - k.tx, y + 0.5 - k.ty]
+        if (lx < 0 || ly < 0 || lx >= W || ly >= H) continue
+        const [dx, dy] = [lx - W / 2, ly - H / 2]
+        if (k.circulo && Math.hypot(dx, dy) > ((Number(k.circulo[1]) / 100) * Math.hypot(W, H)) / Math.SQRT2) continue
+        const a = k.op * (k.donde ? k.alfa(k.donde(dx, dy)) : 1)
+        c = img(k.v, Math.floor(lx), Math.floor(ly)) * a + c * (1 - a)
+      }
+      out[y * W + x] = c
+    }
+  return out
+}
+
+test('slide*, circle* y radial pintan cada cuadro como xfade: se corre entero, borde suave y barrido en giro', () => {
+  // `vf_xfade.c` (ffmpeg 6.1), con `progress` de 1 a 0, `mix(a, b, m) = a·m + b·(1 − m)` y `x`, `y` enteros.
+  const suave = (x: number) => {
+    const t = Math.min(1, Math.max(0, x))
+    return t * t * (3 - 2 * t)
+  }
+  const mix = (a: number, b: number, k: number) => a * k + b * (1 - k)
+  // Un monitor de 160×288 (9:16) y dos imágenes con dibujo, para que se note dónde cae cada píxel.
+  const [W, H] = [160, 288]
+  const A = (x: number, y: number) => (x * 7 + y * 3) % 256
+  const B = (x: number, y: number) => (x * 5 + y * 11 + 100) % 256
+  const xfade = (tipo: string, pr: number, x: number, y: number) => {
+    const progress = 1 - pr
+    const corre = (z: number, n: number, i: number, f: (k: number) => number, g: (k: number) => number) => {
+      const zi = z + i
+      const zz = (zi % n) + n * Number(zi % n < 0)
+      return zi >= 0 && zi < n ? g(zz) : f(zz)
+    }
+    const [cx, cy] = [x - Math.trunc(W / 2), y - Math.trunc(H / 2)]
+    const z = Math.hypot(Math.trunc(W / 2), Math.trunc(H / 2))
+    switch (tipo) {
+      case 'slideleft':
+        return corre(
+          Math.trunc(-progress * W),
+          W,
+          x,
+          (k) => A(k, y),
+          (k) => B(k, y)
+        )
+      case 'slideright':
+        return corre(
+          Math.trunc(progress * W),
+          W,
+          x,
+          (k) => A(k, y),
+          (k) => B(k, y)
+        )
+      case 'slideup':
+        return corre(
+          Math.trunc(-progress * H),
+          H,
+          y,
+          (k) => A(x, k),
+          (k) => B(x, k)
+        )
+      case 'slidedown':
+        return corre(
+          Math.trunc(progress * H),
+          H,
+          y,
+          (k) => A(x, k),
+          (k) => B(x, k)
+        )
+      case 'circleopen':
+        return mix(A(x, y), B(x, y), suave(Math.hypot(cx, cy) / z + (progress - 0.5) * 3))
+      case 'circleclose':
+        return mix(B(x, y), A(x, y), suave(Math.hypot(cx, cy) / z + (1 - progress - 0.5) * 3))
+      default:
+        return mix(B(x, y), A(x, y), suave(Math.atan2(cx, cy) - (progress - 0.5) * Math.PI * 2.5))
+    }
+  }
+  const mal: string[] = []
+  for (const tipo of ['slideleft', 'slideright', 'slideup', 'slidedown', 'circleopen', 'circleclose', 'radial']) {
+    const env = entorno()
+    const seg = programa(1)[0]
+    // Como en `paso`: lo que entra va encima, salvo en `circleclose`.
+    const [encima, debajo] = tipo === 'circleclose' ? [env.a, env.b] : [env.b, env.a]
+    encima.style.zIndex = '0'
+    debajo.style.zIndex = '-1'
+    for (let k = 1; k < 8; k++) {
+      const pr = k / 8
+      mezcla(env, env.a, env.b, pr, tipo, 1, 1, seg, seg)
+      const se = pantalla(env, W, H, (v, x, y) => (v === env.a ? A(x, y) : B(x, y)))
+      const dif = Array.from(se, (c, j) => Math.abs(c - xfade(tipo, pr, j % W, Math.floor(j / W)))).sort(
+        (p, q) => p - q
+      )
+      const [med, p99] = [media(dif), dif[Math.floor(dif.length * 0.99)]]
+      // Lo que queda es el medio píxel en que xfade pone el centro (`x − W/2` con `x` entero) y la rampa en tramos rectos.
+      if (med > 0.5 || p99 > 3)
+        mal.push(`${tipo} al ${pr}: se aparta ${med.toFixed(2)} de media (p99 ${p99.toFixed(1)}) de lo que pinta xfade`)
+    }
+  }
+  assert.deepEqual(
+    mal.filter((x, i) => mal.findIndex((y) => y.split(' ')[0] === x.split(' ')[0]) === i),
+    []
+  )
 })

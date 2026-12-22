@@ -1,0 +1,53 @@
+# Guardia de archivos (scripts/archivos-del-issue.ts): un PR solo cambia las rutas de la sección Files de la issue que
+# cierra (`Closes #N`), para que los agentes que trabajan en paralelo no se pisen.
+#
+# Corre con `pull_request_target`, que en github.com corre en el contexto de la rama por defecto del repo (`main`), no
+# en el de la rama de destino: GitHub toma este archivo de `main`, y el checkout sin `ref` baja `main` (`GITHUB_REF` es
+# la rama por defecto), así que el script que corre también es el de `main`. Es a propósito: un PR no puede aflojar la
+# guardia que lo revisa. Por eso nunca se baja el código del PR, y la lista de archivos cambiados sale de la API. El
+# token solo lee y no hay secretos.
+#
+# Mientras este archivo no esté en `main`, la guardia no corre en ningún PR (hacia `main`, `desarrollo` ni `spec/...`):
+# empieza a funcionar cuando `desarrollo` llega a `main`, y desde entonces se comporta como esté en `main`. Hasta ese
+# día quien revisa compara a mano los archivos del PR con Files.
+#
+# Un PR que cambia la propia guardia la prueba además con `pull_request` (su versión nueva, con otro nombre de check):
+# así se ve que funciona antes de fusionarla. El check obligatorio, si se pide, es `archivos`, y solo después de que
+# este archivo llegue a `main`: antes, un PR esperaría para siempre un check que nunca llega.
+name: Archivos del issue
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+    branches: [main, desarrollo, 'spec/**']
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [main, desarrollo, 'spec/**']
+    paths: ['.github/workflows/archivos.yml', 'scripts/archivos-del-issue.ts']
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: archivos-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  archivos:
+    name: ${{ github.event_name == 'pull_request' && 'archivos (versión del PR)' || 'archivos' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Sin `ref` a propósito: con pull_request_target baja `main` (la rama por defecto); con pull_request, el PR
+      # (solo si cambia la guardia).
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.18.0
+      - run: node scripts/archivos-del-issue.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

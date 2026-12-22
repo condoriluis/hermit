@@ -30,6 +30,23 @@ Con `yes`, `/triage` usa los mismos estados y etiquetas mediante `gh pr`:
 GitHub comparte la numeración entre issues y PR. Resuelve un `#42` ambiguo con `gh pr view 42` y, si no es PR,
 `gh issue view 42`.
 
+## La sección Files y la guardia de archivos
+
+Un PR solo cambia las rutas que lista **Files** en la issue que cierra (`Closes #N`). Lo comprueba la guardia `archivos`
+(`.github/workflows/archivos.yml` con `scripts/archivos-del-issue.ts`), que corre con `pull_request_target`. En
+github.com ese evento corre en el contexto de la rama por defecto (`main`): GitHub toma el workflow de `main` y su
+checkout baja `main`, así que la guardia funciona como esté en `main`, y un PR no puede aflojarla.
+
+- **Hasta que `desarrollo` llegue a `main`** la guardia no corre en ningún PR: quien revisa compara a mano
+  `gh api repos/<owner>/<repo>/pulls/<n>/files` con Files. Solo un PR que cambia la guardia la prueba, con
+  `pull_request`, en el check `archivos (versión del PR)`.
+- **Después**, `archivos` corre en cada PR hacia `main`, `desarrollo` o `spec/...`. Una rama `desarrollo` o `spec/...`
+  del mismo repo pasa sin mirar sus archivos: integra trabajo que ya pasó la guardia en su propio PR.
+- `archivos` solo se marca como check obligatorio después de que el workflow esté en `main`; antes, cada PR esperaría un
+  check que nunca llega.
+- Lo demás del CI: `calidad` y `comprobar` corren en los push y los PR hacia `main` o `desarrollo`, no en los PR hacia
+  `spec/...`.
+
 ## Jerarquía y bloqueos: una sola fuente
 
 Las relaciones nativas de GitHub son la fuente de verdad tanto para los tickets normales como para `/wayfinder`.
@@ -38,9 +55,9 @@ Los cuerpos explican el trabajo; los sub-issues y las dependencias determinan la
 - **Comprobar disponibilidad:** consulta `gh api repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by` y
   `gh api repos/<owner>/<repo>/issues/<n>/sub_issues`. Una respuesta `[]` confirma disponibilidad sin relaciones.
   Ante un error, comprueba que la issue exista y que la cuenta tenga acceso; un 404 aislado no demuestra incompatibilidad.
-- **Jerarquía:** vincula cada ticket como sub-issue de su especificación o mapa con la mutación GraphQL
-  `addSubIssue(input: {issueId: <parent-node-id>, subIssueId: <child-node-id>})`.
-  Obtén cada `node_id` con `gh api repos/<owner>/<repo>/issues/<n> --jq .node_id`.
+- **Jerarquía:** vincula cada ticket como sub-issue de su especificación o mapa con
+  `gh api --method POST repos/<owner>/<repo>/issues/<padre>/sub_issues -F sub_issue_id=<child-db-id>`, con el `.id`
+  numérico del hijo. GraphQL está prohibido en `.claude/settings.json`: todo va por REST.
   GitHub calcula el progreso del padre a partir de sus hijos.
 - **Bloqueos:** `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`.
   Usa el `.id` numérico de la issue bloqueante, obtenido con `gh api repos/<owner>/<repo>/issues/<n> --jq .id`;
