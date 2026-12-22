@@ -31,7 +31,7 @@ Archivo del proyecto: `recortes.json` (compat v1) evolucionado a v2 versionado (
   - clip: `desde`, `hasta`, `quita`, `cortes`, `transicion`, `volumen` (0-2), `silencio`, `fadeIn`, `fadeOut`, `audioSeparado` (bool), `audioOffset`, velocidad/reversa/congelar, `crop`, `color`, `keyframes`.
   - global: `orden` (ids), `audios` (`id`, `nombre`, `src`, `inicio`, `fin`, `en`, `volumen`, `silencio`, `fadeIn`, `fadeOut`, `ducking`, `origenClip`), `textos`, `subtitulos`, `subEstilo`, `formato`, `exportar`, `pistaVideo`, `pistaAudio`.
   - Solo de la UI (`unir.py` no los lee): `audioPistas`, `audios[].carril`, `*.bloqueada`. El silencio por carril funciona porque la UI también pone `silencio` en cada pieza (`Editor.tsx:1261-1270`, según la auditoría).
-- Fuera de `recortes.json`, y que el Editor no lee: `voces/*.json` (TTS), `revision/esc-NN-voz.mp4`, `revision/transcripcion.json` (subtítulos automáticos), `dialogos/esc-NN.txt`, `portada.png`, y las banderas con que el agente corrió `unir.py`.
+- Fuera de `recortes.json`, y que el Editor no lee: `voces/*.json` (TTS), `revision/esc-NN-voz.mp4`, `revision/transcripcion.json` (subtítulos automáticos), `dialogos/esc-NN.txt`, `portada.png`, y las banderas `--forzar` y `--duracion` de `unir.py`, que aún no tienen campo (15.F). Lo demás que decide el agente al armar el video (dónde acaba cada clip, sin subtítulos) va en `recortes.json` desde la 15.A (`NOVELA.md`, paso 7).
 - Reglas: validar nombres contra clips reales, rangos dentro de duración, guardar atómico, nunca tocar media fuente; render siempre regenerable.
 
 ## Fases
@@ -58,7 +58,7 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 - [x] Inspector lateral contextual junto al monitor (Clip / Audio / Unión).
 - [x] En la fila Audio: línea de volumen arrastrable (0–200 %), manijas de Fade In/Out y Mute en la cabecera.
 - [ ] Pistas: video enlazado + audio separado + música. La música y los audios importados sí; el audio del clip va enlazado por defecto y un clic en él elige el clip (`Editor.tsx:3499`).
-- [ ] **Separar audio** existe (`LineaDeTiempo.tsx:509-510`, `Editor.tsx:1107-1171`) pero falla de cuatro modos: en escenas TTS suena la voz de Veo junto a la TTS (`Editor.tsx:1153` usa `clip.ruta`; `unir.py:1300` deja el clip audible si es TTS); el audio separado es un tramo continuo que ignora `quita` (`Editor.tsx:1147-1148`); la acción `detachAudio` del agente lo pone en `en: 0` (`shared/recortes-acciones.ts:484-493`); y pierde la limpieza de ruido (`unir.py:463` frente a los extras en `494-516`).
+- [ ] **Separar audio** existe por tres caminos. Cortar o arrastrar el audio (`conAudioSeparado`, `Editor.tsx:516-552`) y la acción `detachAudio` del agente hacen lo mismo desde la 15.A, con `separarAudioDeClip` (`shared/recortes-acciones.ts`): una pista por tramo que suena (respeta `quita` y `cortes`), cada una en su segundo de salida, y el clip mudo (`silencio`, `volumen: 0`). Con el clip mudo, `unir.py:1300` calla también la escena TTS, así que la pista separada (el audio del clip generado, `clip.ruta`) reemplaza la voz TTS en vez de doblarla. Lo que falla todavía (15.C): el botón «Separar audio» (`Editor.tsx:1107-1171`) hace un solo tramo continuo que ignora `quita`, y la interfaz aún no usa `separarAudioDeClip`; ningún camino divide los tramos por la velocidad; en una escena TTS lo separado debería ser la voz TTS (`revision/esc-NN-voz.mp4`); y el audio separado pierde la limpieza de ruido (`unir.py:463` frente a los extras en `491-516`).
 - [x] Volumen, mute, fade in/out, ducking, `audioOffset` y split/mover/recortar/borrar en la pista de audio.
 - [ ] `unir.py` y vista previa iguales: no. La previa solo atenúa las pistas sin `origenClip` (`RecortesClip.tsx:692`) y `unir.py` todos los extras; el master a −14 LUFS (`unir.py:1354`) y `LIMPIAR` no están en la previa ni tienen control.
 - [ ] Voz TTS: el Editor no lee `voces/*.json`; la previa y la onda suenan la voz de Veo y el export la TTS. La caché de WAV ya va por la voz y el texto de cada línea (`_wav_para`, `voz_tts.py:47-51,110`; #74): cambiar una línea o una voz la vuelve a generar.
@@ -84,7 +84,7 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 
 - [x] Filtros y ajustes de color con intensidad y keyframes (previa por CSS, aproximada).
 - [x] Export preset (`9:16` / `16:9` / `1:1`, resolución, fps/bitrate/códec) con progreso real.
-- [ ] «Rearmar» no repite el montaje del agente: `lanzarRearme` solo pasa el preset (`server/recortes.ts:647-653`). Se pierden `--hasta`, `--sin-subtitulos`, `--forzar`, `--duracion` y `--sin-recortar`; un proyecto que necesitó `--forzar` falla al rearmar. El corte automático se lee con un decimal (`unir.py:247`, `server/recortes.ts:280-293`).
+- [ ] «Rearmar» repite solo lo guardado: `lanzarRearme` pasa el preset (`server/recortes.ts:617-651`) y `unir.py` lee `recortes.json`. Desde la 15.A el agente guarda ahí lo que antes eran `--hasta` (`hasta` del clip), `--sin-recortar` (`hasta` = su duración) y `--sin-subtitulos` (`subtitulos: []`); el largo total sale del `hasta` del último clip (`NOVELA.md`, paso 7). Faltan `--forzar` y `--duracion` (15.F): un proyecto que necesitó `--forzar` se detiene otra vez en el control del guion al rearmar. El corte automático se lee con un decimal (`unir.py:247`, `finAutoDe` en `server/recortes.ts:282-295`).
 - [ ] La portada no está en el Editor: `unir.py:1432-1440` la vuelve a poner como primer cuadro y el export dura un cuadro más que la línea de tiempo.
 
 ### F6 Agente por acciones (parcial)
@@ -93,19 +93,19 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 - [x] Acciones idempotentes y auditadas (`revision/acciones.jsonl`): `split`, `trim`, `move`, `delete`, `duplicate`, `reorder`, `detachAudio`, `setVolume`, `setFade`, `setTransition`, `setSpeed`, `addText`, `setKeyframes`, `render` (`shared/recortes-acciones.ts:156-170`).
 - [x] La UI refresca por evento (`recortes` / `timeline`, `App.tsx:140`).
 - [ ] Ninguna acción para subtítulos, su estilo, color/crop, líneas de voz ni portada.
-- [ ] El agente no usa las acciones: `server/mcp.mjs` no tiene herramienta de línea de tiempo y `NOVELA.md:212-218` le dice que edite `recortes.json` a mano.
+- [x] El MCP `editor` (`server/editor/mcp.mjs`) da al agente `timeline_leer`, `timeline_estado` y `timeline_acciones` (las 14 acciones); `mcpEditor` (`server/editor/index.ts`) lo monta en cada hilo. Sus descripciones dicen qué hace cada herramienta, los campos de cada acción y cuándo usarlas (15.A).
+- [x] La skill lo usa: `NOVELA.md` (paso 7) manda guardar cada decisión de montaje con estas acciones o en su campo de `recortes.json`, y deja las banderas de `unir.py` para pruebas de una vez (15.A).
 
 ## Lo que falta (Spec 15, #14)
 
-Las fases del comentario de la auditoría en #14, una área cada una:
+Las fases del corte revisado de la auditoría en #14, una área cada una:
 
-- **15.A** Guardar el montaje: el corte exacto por clip y las banderas de `unir.py` en el proyecto; «Rearmar» las repite.
-- **15.B** Pista de subtítulos: los que quema `unir.py`, anclados al clip, con «Auto» en tiempo de salida y la hoja de estilo compartida con `overlays/`.
-- **15.C** Separar audio: selección sin enlace y los cuatro fallos de F2.
+- **15.A** (hecha) El agente edita el proyecto, no banderas: `NOVELA.md` paso 7, el MCP `editor` descrito y `detachAudio` como la interfaz.
+- **15.B** Portada en el Editor, con su cuadro de más y una acción `setCover`.
+- **15.C** Separar audio: un solo camino (`separarAudioDeClip`) para botón, corte, arrastre y agente, con la velocidad; la voz TTS como audio separado; selección sin enlace; una sola regla de ducking para la previa y el export.
 - **15.D** Pista de voz TTS: líneas de `voces/*.json`, editar y regenerar una.
-- **15.E** Portada en el Editor, con su cuadro de más.
-- **15.F** Acabado de audio: master y limpieza visibles, una sola regla de ducking.
-- **15.G** El agente: acciones de subtítulos, voz y portada, herramienta MCP o skill, y este documento al día.
+- **15.E** Pista de subtítulos: los que quema `unir.py`, de una sola fuente y anclados al clip, con «Auto» en tiempo de salida.
+- **15.F** Lo que falta del rearme: forma guardada para `--forzar` y `--duracion`, y el corte automático exacto.
 
 ## Sin verificar
 
