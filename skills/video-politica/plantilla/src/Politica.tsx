@@ -8,14 +8,16 @@
  * Los subtítulos van como capas dentro del video: no hay `.ass` ni post-pase, `out/` queda solo con el mp4.
  *
  * Las capas se montan siempre (GSAP las busca por su id), la línea se lleva al cuadro que toca y cada capa se enseña
- * solo en su tramo. Los clips van con `OffthreadVideo` en vivo y como imágenes ya sacadas (`_cuadros/`) en el render
+ * solo en su tramo. Antes de montarlas se les funde lo que el Editor cambió (`public/edicion.json` → `capas`: las
+ * palabras y el tramo del titular o de una línea de subtítulos, `conCapas`); una capa movida corre con ella sus
+ * animaciones. Los clips van con `OffthreadVideo` en vivo y como imágenes ya sacadas (`_cuadros/`) en el render
  * final, que es varias veces más rápido. Las rutas son de `public/`.
  */
 import gsap from "gsap";
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
 import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import json from "./edicion.json";
-import { entradaEn, leerEdicion, type Edicion } from "./edicion";
+import { conCapas, entradaEn, leerEdicion, type Edicion } from "./edicion";
 
 /** El cuadro que toca de un clip, como imagen: su tramo empieza en el cuadro 0 de su `Sequence`. */
 const Cuadros: FC<{ id: string; n: number; alfa: boolean; filtro?: string | null }> = ({ id, n, alfa, filtro }) => {
@@ -24,7 +26,7 @@ const Cuadros: FC<{ id: string; n: number; alfa: boolean; filtro?: string | null
 };
 
 type Capa = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string };
-type Clip = Capa & { html: string };
+type Clip = Capa & { html: string; editable?: boolean };
 type Video = Capa & { src: string; desde: number; velocidad?: number; filtro?: string | null };
 type Escena = { nombre: string; f0: number; f1: number };
 /** Las pistas del monitor en vivo y de la línea de tiempo (`sonido` de edicion.json, lo escribe hacer.py):
@@ -113,11 +115,11 @@ function pieza(nombre: string) {
 
 /**
  * Todas las capas, montadas siempre (GSAP las busca por su id al armar la línea) y sin volver a dibujarse: lo que cambia
- * con el cuadro lo pone `Politica` directamente en el DOM.
+ * con el cuadro lo pone `Politica` directamente en el DOM. `clips` son las de la edición con lo que el Editor les cambió.
  */
-const Capas = memo(({ cuadros }: { cuadros?: boolean }) => (
+const Capas = memo(({ clips, cuadros }: { clips: Clip[]; cuadros?: boolean }) => (
   <>
-    {datos.clips.map((c) => {
+    {clips.map((c) => {
       const P = pieza(c.pieza);
       return <P key={c.id} id={c.id} className={c.cls} style={estilo(c.style, c.z)} data-f0={c.f0} data-f1={c.f1} dangerouslySetInnerHTML={{ __html: conRutas(c.html) }} />;
     })}
@@ -152,30 +154,36 @@ export const Politica: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   const { fps } = useVideoConfig();
   const raiz = useRef<HTMLDivElement>(null);
   const linea = useRef<gsap.core.Timeline | null>(null);
-  const [fuentes] = useState(() => delayRender("Las fuentes del estilo"));
-  const [edicion, setEdicion] = useState<Edicion>({});
+  const [fuentes] = useState(() => delayRender("Las fuentes del estilo y la edición a mano"));
+  // La edición a mano (`public/edicion.json`, V8) con las capas que salen de ella; hasta leerla, nada se monta.
+  const [vista, setVista] = useState<{ edicion: Edicion; clips: Clip[]; corridas: Record<string, number> } | null>(null);
 
-  // La línea de tiempo, una vez. Con `gsap.context`, los `#id` se buscan solo dentro de este video.
+  // Las fuentes y la edición a mano se leen antes de soltar el cuadro: la entrada de escena elegida y las capas
+  // cambiadas ya están en el primer fotograma. Si el archivo no está, todo queda por omisión.
   useLayoutEffect(() => {
+    const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("Pol"));
+    void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion(staticFile("edicion.json"))]).then(
+      ([, ed]) => setVista({ edicion: ed, ...conCapas(datos.clips, ed, datos.duracion) }),
+    );
+  }, []);
+
+  // La línea de tiempo, una vez montadas las capas. Con `gsap.context`, los `#id` se buscan solo dentro de este video.
+  // Lo que anima una capa movida se corre con ella.
+  useLayoutEffect(() => {
+    if (!vista) return;
     const ctx = gsap.context(() => {
       new Function("gsap", datos.pre)(gsap);
       const tl = gsap.timeline({ paused: true });
       new Function("gsap", "tl", datos.js)(gsap, tl);
+      correr(tl, raiz.current!, vista.corridas, datos.fps);
       linea.current = tl;
     }, raiz.current!);
-    const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("Pol"));
-    // Las fuentes y la edición a mano (`public/edicion.json`, V8) se leen antes de soltar el cuadro: la entrada de
-    // escena elegida ya está puesta en el primer fotograma. Si el archivo no está, todo queda por omisión.
-    Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion()])
-      .then(([, ed]) => {
-        setEdicion(ed);
-        continueRender(fuentes);
-      });
+    continueRender(fuentes);
     return () => {
       ctx.revert();
       linea.current = null;
     };
-  }, [fuentes]);
+  }, [vista, fuentes]);
 
   // Cada cuadro: la línea en su tiempo (un pelo después: los tiempos van redondeados a 4 decimales), cada capa visible
   // solo en su tramo y, en el render, esperar a las imágenes que entran.
@@ -195,18 +203,18 @@ export const Politica: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
         img.addEventListener("error", listo, { once: true });
       });
     void Promise.all(pendientes.map(cargada)).then(() => continueRender(espera));
-  }, [frame, fps]);
+  }, [frame, fps, vista]);
 
   // La entrada elegida a mano para la escena que toca (`public/edicion.json`): el desenfoque, el destello o el
   // fundido se suman al corte de siempre, sin tocar la línea GSAP de los textos.
-  const entrada = entradaEn(frame, datos.escenas, edicion);
+  const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   const borroso = entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0;
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       <style>{css}</style>
       <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
         <div ref={raiz} className="pol-frame" style={{ width: datos.ancho, height: datos.alto }}>
-          <Capas cuadros={cuadros} />
+          {vista ? <Capas clips={vista.clips} cuadros={cuadros} /> : null}
         </div>
       </AbsoluteFill>
       {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} /> : null}
@@ -242,6 +250,18 @@ export const Politica: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
     </AbsoluteFill>
   );
 };
+
+/** Corre `corridas[id]` cuadros cada animación de la línea cuyo objetivo está dentro de la capa `id` (una capa que el
+ *  Editor movió): lo que la anima entra con ella, no en su sitio de antes. */
+function correr(tl: gsap.core.Timeline, raiz: HTMLElement, corridas: Record<string, number>, fps: number) {
+  for (const [id, df] of Object.entries(corridas)) {
+    const capa = raiz.querySelector(`#${CSS.escape(id)}`);
+    if (!capa || !df) continue;
+    for (const tw of tl.getChildren(false, true, false))
+      if (tw.targets().some((t: unknown) => t instanceof Element && capa.contains(t)))
+        tw.startTime(Math.max(0, tw.startTime() + df / fps));
+  }
+}
 
 /** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el negro. */
 const Entrada: FC<{ entrada: { tipo: "destello" | "fundido"; k: number } }> = ({ entrada }) => {
