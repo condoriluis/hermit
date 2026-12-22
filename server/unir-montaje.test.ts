@@ -122,7 +122,7 @@ test('los bordes sin transición no congelan el montaje (clips de cuadros entero
 })
 
 test('clips a 24 cuadros con recortes en cualquier milésima tampoco se congelan', { skip: !hay }, () => {
-  // Los de Veo van a 24: al llevarlos a 30, los cuadros de cada pedazo no salen de su duración por una cuenta simple.
+  // Muchos clips generados van a 24: al llevarlos a 30, los cuadros de un pedazo no salen de su duración a ojo.
   const clips = {
     'esc-01': { desde: 0.137 },
     'esc-02': { desde: 0.071, hasta: 1.433 },
