@@ -15,7 +15,7 @@ import {
   pasoEnBorde
 } from './linea-tiempo-alto'
 import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
-import { BANDA_NORMAL, bandaDeNivel } from './onda-color'
+import { altoDePico, BANDA_NORMAL, bandaDeNivel, cajaDeOnda, FRANJA_NOMBRE } from './onda-color'
 import { TiraClip } from './TiraClip'
 import './LineaDeTiempo.css'
 
@@ -1762,6 +1762,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
     <div
       className={`pista pista-audio-clips${editar?.audioBloqueado ? ' bloqueada' : ''}${editar?.pistaAudioSilenciada ? ' silenciada' : ''}${destino ? ' destino' : ''}`}
       data-carril={carril === undefined ? undefined : String(carril)}
+      style={{ '--franja-nombre': `${FRANJA_NOMBRE}px` } as React.CSSProperties}
     >
       {fantasma && (
         <div
@@ -1895,9 +1896,10 @@ const OndaClip = memo(function OndaClip({
     g.scale(dpr, dpr)
     g.clearRect(0, 0, ancho, alto)
     const colores = coloresDeOnda(c)
-    const medio = alto / 2
+    // Bajo el nombre y anclada abajo (`cajaDeOnda`): 0 dBFS llega al borde de arriba de la caja.
+    const caja = cajaDeOnda(alto)
+    const base = caja.y + caja.alto
     const vol = Math.min(2, Math.max(0, volumen))
-    const escala = vol * 0.55
     g.globalAlpha = 0.72
     // Cada tramo de columnas del mismo color va con un solo `fillStyle`: cuesta lo mismo que la onda de un color.
     let banda = -1
@@ -1910,34 +1912,35 @@ const OndaClip = memo(function OndaClip({
       for (let i = i0; i < i1 && i < onda.picos.length; i++) v = Math.max(v, onda.picos[i])
       const fIn = fadeIn > 0.01 ? Math.min(1, localT / fadeIn) : 1
       const fOut = fadeOut > 0.01 ? Math.min(1, (duracion - localT) / fadeOut) : 1
-      const h = Math.max(1, (v / 255) * (alto - 8) * escala * fIn * fOut)
-      // El color, por el nivel que suena: el pico con el volumen y los fundidos de esta columna.
-      const b = bandaDeNivel(v, vol * fIn * fOut)
+      // El alto y el color salen del mismo nivel: el pico con el volumen y los fundidos de esta columna.
+      const ganancia = vol * fIn * fOut
+      const h = altoDePico(v, ganancia, caja.alto)
+      const b = bandaDeNivel(v, ganancia)
       if (b !== banda) {
         banda = b
         g.fillStyle = colores[b]
       }
-      g.fillRect(x, medio - h / 2, 1.4, h)
+      g.fillRect(x, base - h, 1.4, h)
     }
-    // Rampa visual de Fade In / Fade Out sobre la onda
+    // Rampa visual de Fade In / Fade Out sobre la onda, en su caja: sube desde el silencio, abajo, hasta el nivel lleno.
     if (fadeIn > 0.01 || fadeOut > 0.01) {
       g.fillStyle = colores[BANDA_NORMAL]
       g.globalAlpha = 0.14
       if (fadeIn > 0.01) {
         const wIn = Math.min(ancho, fadeIn * porSeg)
         g.beginPath()
-        g.moveTo(0, 0)
-        g.lineTo(wIn, 0)
-        g.lineTo(0, alto)
+        g.moveTo(0, caja.y)
+        g.lineTo(wIn, caja.y)
+        g.lineTo(0, base)
         g.closePath()
         g.fill()
       }
       if (fadeOut > 0.01) {
         const wOut = Math.min(ancho, fadeOut * porSeg)
         g.beginPath()
-        g.moveTo(ancho, 0)
-        g.lineTo(ancho - wOut, 0)
-        g.lineTo(ancho, alto)
+        g.moveTo(ancho, caja.y)
+        g.lineTo(ancho - wOut, caja.y)
+        g.lineTo(ancho, base)
         g.closePath()
         g.fill()
       }
@@ -2004,7 +2007,9 @@ function Ondas({
       // La voz lleva más alto y más fuerza que lo demás.
       const alto1 = k === 0 && carriles > 1 ? alto * 0.62 : carriles > 1 ? (alto * 0.38) / (carriles - 1) : alto
       const y0 = k === 0 ? 0 : alto * 0.62 + (k - 1) * alto1
-      const medio = y0 + alto1 / 2
+      // La misma regla que en cada audio: anclada abajo de su carril y 0 dBFS en el borde (aquí sin nombre encima).
+      const caja = cajaDeOnda(alto1, 0)
+      const base = y0 + caja.y + caja.alto
       g.globalAlpha = k === 0 ? 0.75 : 0.35
       let banda = -1
       for (let x = 0; x < ancho; x += 2) {
@@ -2014,13 +2019,13 @@ function Ondas({
         const i1 = Math.max(i0 + 1, Math.floor((t + 2 / porSeg - p.desde + p.recorte) * o.porSegundo))
         let v = 0
         for (let i = i0; i < i1 && i < o.picos.length; i++) v = Math.max(v, o.picos[i])
-        const h = Math.max(1, (v / 255) * (alto1 - 4))
+        const h = altoDePico(v, 1, caja.alto)
         const b = bandaDeNivel(v, 1)
         if (b !== banda) {
           banda = b
           g.fillStyle = colores[b]
         }
-        g.fillRect(x, medio - h / 2, 1.4, h)
+        g.fillRect(x, base - h, 1.4, h)
       }
     })
   }, [datos, porSeg, izq, ancho, clave])
