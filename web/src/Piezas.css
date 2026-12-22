@@ -26,9 +26,6 @@
 .pieza-borrar { position: absolute; top: 7px; left: 7px; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--scrim-control); color: var(--text); font-size: 12px; opacity: 0; transition: opacity 0.15s; }
 .pieza-card:hover .pieza-borrar, .pieza-borrar:focus-visible { opacity: 1; }
 .pieza-borrar:hover { background: var(--panel); color: var(--bad); }
-/* La casilla para pasar la imagen a video: arriba a la derecha, siempre visible (el ✕ está a la izquierda). */
-.pieza-check { position: absolute; top: 7px; right: 7px; z-index: 1; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; filter: drop-shadow(0 1px 2px var(--shadow)); }
-.pieza-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 /* comunidad: compartir la pieza, junto al ✕. */
 .pieza-compartir { position: absolute; top: 7px; left: 35px; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--scrim-control); color: var(--text); opacity: 0; transition: opacity 0.15s; }
 .pieza-card:hover .pieza-compartir, .pieza-compartir:focus-visible { opacity: 1; }
@@ -46,12 +43,46 @@
 .articulo-contenido .pieza-dato { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; font-size: 12.5px; color: var(--muted); }
 .articulo-contenido .muted.small { font-size: 11px; margin-top: 2px; }
 
-/* Una imagen terminada: la imagen, su título y su archivo. Como los videos, el marco abraza su proporción real
-   (`--img-ratio`, medida al cargar la imagen) a la misma altura máxima (`--pieza-alto`): sin bandas de relleno. */
-.imagen-tile { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; }
-.imagen-marco { position: relative; display: block; align-self: flex-start; width: min(100%, calc(var(--pieza-alto) * var(--img-ratio, 1))); aspect-ratio: var(--img-ratio, 1); border-radius: var(--radio); border: 1px solid var(--line); background: var(--bg); overflow: hidden; transition: border-color 0.15s; }
-.imagen-tile:hover .imagen-marco { border-color: var(--accent); }
-.imagen-marco img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/*
+ * La galería de Imágenes, la del estudio y la de los chats («Mis imágenes»): celdas iguales y cuadradas, del ancho que
+ * pide el control de tamaño (`--celda`, `estudio-imagenes-tamano.ts`), y la imagen entera dentro sobre el panel. Lo
+ * cuadrado reparte igual lo vertical y lo horizontal; las columnas se reparten el ancho que sobra. Las acciones flotan
+ * sobre la imagen y no ocupan sitio: entre filas queda el mismo aire que entre columnas.
+ */
+.imagen-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--celda, 200px)), 1fr)); align-items: start; gap: 20px 16px; }
+.imagen-tamano { display: contents; }
+.imagen-celda { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.imagen-celda-marco { position: relative; isolation: isolate; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel-2); transition: border-color 0.15s; }
+.imagen-celda:is(:hover, :focus-within) .imagen-celda-marco { border-color: var(--line-fuerte); }
+.imagen-celda-ver { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; cursor: zoom-in; }
+.imagen-celda-ver:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.imagen-celda-ver img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+.imagen-celda-ver > .ico { width: 24px; height: 24px; color: var(--muted); opacity: 0.65; }
+/* Las acciones, arriba a la derecha sobre la imagen: con el ratón encima o el foco dentro; en una pantalla táctil, siempre. */
+.imagen-herramientas { position: absolute; top: 6px; right: 6px; z-index: 2; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--scrim-control); opacity: 0; transition: opacity 0.15s; }
+.imagen-celda:is(:hover, :focus-within) .imagen-herramientas, .imagen-herramientas:has(.picker.open), .imagen-herramientas.fija { opacity: 1; }
+@media (hover: none) { .imagen-herramientas { opacity: 1; } }
+.imagen-herramientas > :is(a, button), .imagen-herramientas .picker-trigger { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 6px; color: var(--text); text-decoration: none; transition: background 0.15s, color 0.15s; }
+.imagen-herramientas > :is(a, button):hover:not(:disabled), .imagen-herramientas .picker-trigger:hover:not(:disabled), .imagen-herramientas .picker.open > .picker-trigger { background: var(--panel-2); color: var(--accent); }
+.imagen-herramientas > .peligro:hover { color: var(--bad); }
+.imagen-herramientas :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.imagen-herramientas .ico { width: 15px; height: 15px; }
+/* «Más» es un menú: su icono basta, sin la flecha del selector. */
+.imagen-herramientas .picker-trigger > svg:not(.ico) { display: none; }
+/* La casilla para pasar la imagen a video: arriba a la izquierda, sobre la imagen. */
+.imagen-check { position: absolute; top: 9px; left: 9px; z-index: 2; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; filter: drop-shadow(0 1px 2px var(--shadow)); }
+.imagen-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+/* Debajo: el prompt o el título en dos renglones como mucho y, pegado a él, «Modelo · fecha» apagado. El pie guarda
+   siempre el alto de dos renglones y el dato, así todas las celdas miden lo mismo y las filas no se descuadran. */
+.imagen-celda-pie { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: calc(2 * 12.5px * 1.35 + 3px + 11.5px * 1.4); }
+.imagen-celda-titulo { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.imagen-celda-pie .imagen-metadatos { display: block; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
+/* Mientras se pasa a video: un aviso sobre la imagen. */
+.imagen-celda-estado { position: absolute; top: 7px; left: 7px; z-index: 1; padding: 2px 8px; border-radius: 999px; background: var(--scrim-control); color: var(--text); font-size: 11px; font-weight: 600; }
+/* El control de tamaño: el mismo segmento que el filtro de forma, con un cuadrado de cada tamaño. */
+.mis-formas.imagen-tamanos button .ico.imagen-tamano-pequeno { width: 10px; height: 10px; }
+.mis-formas.imagen-tamanos button .ico.imagen-tamano-mediano { width: 13px; height: 13px; }
+.mis-formas.imagen-tamanos button .ico.imagen-tamano-grande { width: 16px; height: 16px; }
 
 /* Una presentación terminada: su portada 16:9, su título y su fecha. La rejilla es más ancha que la de las demás
    (`.presentaciones`), porque la portada es apaisada como una diapositiva. */
