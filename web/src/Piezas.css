@@ -313,3 +313,7 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 .biblioteca-boton.peligro:hover:not(:disabled) .ico { color: var(--bad); }
 .imagen-celda-nombre { width: 100%; min-width: 0; height: calc(12.5px * 1.35 + 10px); padding: 0 7px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; }
 .imagen-celda-nombre:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
+/* Con el aviso de «Deshacer» abajo, la última fila puede subir por encima de él, y el foco que va a una tarjeta no la
+   deja debajo. */
+.biblioteca-imagenes[data-aviso] { padding-bottom: 88px; }
+.biblioteca-imagenes[data-aviso] .imagen-celda-ver { scroll-margin-bottom: 88px; }
