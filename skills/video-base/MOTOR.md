@@ -25,6 +25,12 @@ este contrato; lo que cambia de un estilo a otro es su director y su material, n
    lo mismo de entrada da el mismo video. Por eso se puede volver a dibujar un video ya hecho con el director cambiado
    y compararlo con el de antes.
 
+## Lo que ve el Editor: `src/edicion.json`
+
+Lo que un estilo declara de su video (escenas, sonido, y cada capa con su tipo: texto, tarjeta, subtítulo, material o
+adorno) sigue un solo contrato para los 13 estilos, en `docs/agents/editor-declaracion.md` («El contrato de las
+capas»), y se escribe con `scripts/declaracion.py`. El `Comp` del motor declarativo (`scripts/comp.py`) ya lo usa.
+
 ## Lo común: `scripts/momentos.py`
 
 `normal`, `palabras_de` y `busca` (comparar palabras sin acentos ni signos), `anclar` (cada momento en su palabra, con
