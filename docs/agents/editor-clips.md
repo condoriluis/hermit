@@ -65,7 +65,8 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 
 ### F3 Edición video completa (completa)
 
-- [x] Reordenar drag&drop, borrar cerrando hueco (la pista es lineal), mover, multi-selección (Ctrl+clic), copiar/duplicar (Ctrl+D), bloqueo/ocultar de pista.
+- [x] Reordenar arrastrando el clip (`LineaDeTiempo.tsx`, gesto `arrastre`; #114): hasta 8 px es un clic (cabezal y marca de corte); pasado eso el gesto entero mueve el clip, sin recorrer, con la marca de la unión donde caerá (`soltarClip`), y el cabezal se queda donde se apretó. Soltarlo junto a sí mismo no cambia nada; Escape o un puntero perdido cancelan. Va por `reordenarClip` (`Editor.tsx`): cambia `orden`, se guarda como cualquier edición y se deshace con Ctrl+Z. Antes de #114 el arrastre lanzaba un error en cada movimiento y nunca reordenaba.
+- [x] Borrar cerrando hueco (la pista es lineal), mover, multi-selección (Ctrl+clic), copiar/duplicar (Ctrl+D), bloqueo/ocultar de pista.
 - [x] Velocidad/reverse/freeze, crop y reencuadre (`9:16` / `16:9` / `1:1`).
 - [x] Keyframes básicos de zoom/posición/escala/opacidad.
 - Sin verificar: el bloque de audio enlazado se dibuja con la duración de la fuente y no entre la velocidad (auditoría, `Editor.tsx:1024-1036`); que el color y los filtros por CSS se vean igual que el `eq` de ffmpeg.
