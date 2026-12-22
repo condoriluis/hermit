@@ -242,3 +242,27 @@
 .menu-enlace { z-index: 60; min-width: 0; }
 .menu-enlace button { display: flex; align-items: center; gap: 8px; }
 .menu-enlace .ico { width: 14px; height: 14px; }
+
+/* La fila «Voz» (Spec 15.D, `PistaVoz.tsx`): cada línea de la voz generada en su segundo de salida. Va con su clip: no se
+   arrastra. La que se cambió y aún no suena en el MP4 de su voz, con borde discontinuo y su alerta. */
+.pista-voz { border-bottom: 1px solid var(--line); }
+.voz-linea { position: absolute; top: 5px; height: 20px; display: flex; align-items: center; gap: 4px; padding: 0 6px; overflow: hidden; border-radius: 5px; border: 1px solid var(--accent-border); background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); color: var(--text); font-size: 10.5px; cursor: pointer; }
+.voz-linea:hover { border-color: var(--accent-hover); }
+.voz-linea.elegida { border-color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 28%, var(--panel-2)); box-shadow: 0 0 0 1px var(--accent-soft); }
+.voz-linea.sin-regenerar { border-style: dashed; border-color: var(--warn-border); background: var(--warn-soft); }
+.voz-linea.sin-regenerar.elegida { border-color: var(--warn); }
+.voz-linea .ico { flex: none; width: 11px; height: 11px; color: var(--warn); }
+.voz-linea-etq { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.voz-linea-etq b { font-weight: 650; color: var(--accent-hover); }
+.voz-linea.sin-regenerar .voz-linea-etq b { color: var(--warn); }
+/* Su inspector: el aviso «Sin regenerar», las listas y el progreso de «Regenerar». */
+.voz-estado { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 6px; font-size: 11px; line-height: 1.35; }
+.voz-estado .ico { flex: none; width: 13px; height: 13px; margin-top: 1px; }
+.voz-estado.sin-regenerar { border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--text); }
+.voz-estado.sin-regenerar .ico { color: var(--warn); }
+.voz-estado.error { border: 1px solid var(--bad); background: var(--bad-soft); color: var(--text); }
+.voz-select { width: 100%; min-width: 0; padding: 5px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 12px; }
+.voz-regenerar { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.voz-regenerar .ico { width: 13px; height: 13px; }
+.voz-progreso { display: grid; gap: 4px; }
+.voz-progreso > div { height: 5px; border-radius: 3px; background: var(--accent); transition: width 0.3s steps(6); }
