@@ -192,6 +192,8 @@ export type PistaAudio = {
   ducking?: number
   /** Si viene de separar el audio de un clip. */
   origenClip?: string
+  /** Velocidad del tramo (0.25..4; sin ella, 1): la del clip del que se separó. Dura `(fin - inicio) / velocidad`. */
+  velocidad?: number
   /** Fila de audio elegida a mano al arrastrarla entre pistas; sin ella se reparte sola por solape. */
   carril?: number
 }
@@ -232,6 +234,9 @@ export type ClipRecorte = {
   finAuto?: number
   quita: Quita[]
   cortes: CorteClip[]
+  /** La voz generada de la escena (`revision/<nombre>-voz.mp4`, relativa al proyecto), si `unir.py` la usa: con
+   *  `voces/<nombre>.json` y ya armada. Separar su audio da esa voz, no el audio del clip. */
+  voz?: string
   fuente?: string
   velocidad?: number
   reversa?: boolean
@@ -510,6 +515,8 @@ export function limpiarAudio(v: unknown): PistaAudio | null {
   const duckRaw = num(o.ducking)
   const ducking =
     Number.isFinite(duckRaw) && duckRaw > 0 ? Math.min(0.95, Math.max(0, Math.round(duckRaw * 100) / 100)) : 0
+  const velN = num(o.velocidad)
+  const velocidad = Number.isFinite(velN) && Math.abs(velN - 1) > 0.001 ? clamp(velN, 0.25, 4) : undefined
   const carrilN = num(o.carril)
   const carril = Number.isInteger(carrilN) && carrilN >= 0 && carrilN <= 99 ? carrilN : undefined
   return {
@@ -525,8 +532,94 @@ export function limpiarAudio(v: unknown): PistaAudio | null {
     fadeOut,
     ...(ducking > 0 ? { ducking } : {}),
     ...(origenClip ? { origenClip } : {}),
+    ...(velocidad !== undefined ? { velocidad } : {}),
     ...(carril !== undefined ? { carril } : {})
   }
+}
+
+/** La velocidad de una pista (0.25..4; sin ella, 1). */
+export function velocidadDe(a: { velocidad?: number }): number {
+  return Number.isFinite(a.velocidad) ? clamp(a.velocidad as number, 0.25, 4) : 1
+}
+
+/** Lo que dura una pista en la línea: su tramo de fuente entre su velocidad (0 sin `fin`: sigue hasta el final). */
+export function durPista(a: { inicio: number; fin: number; velocidad?: number }): number {
+  return a.fin > a.inicio ? (a.fin - a.inicio) / velocidadDe(a) : 0
+}
+
+/** El tope de ducking de `unir.py` (y de `limpiarAudio`). */
+export const DUCKING_MAX = 0.95
+export type RangoVoz = [number, number]
+
+/**
+ * Dónde suena voz en el video, en segundos de salida: cada bloque cuyo clip suena enlazado (sin `silencio`, sin
+ * `audioSeparado`, con volumen y sin congelar) y cada audio separado de un clip que suena. Es la regla del ducking de la
+ * previa y del export (`voz_rangos` de `unir.py`), con el borde mínimo de 0,05 s de este. Con `silencio` (la pista de
+ * audio entera callada) no hay voz.
+ */
+export function rangosDeVoz(
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  ajustes: Record<string, Partial<AjusteClip> | undefined>,
+  audios: Pick<PistaAudio, 'inicio' | 'fin' | 'en' | 'volumen' | 'silencio' | 'origenClip' | 'velocidad'>[],
+  o: { silencio?: boolean } = {}
+): RangoVoz[] {
+  if (o.silencio) return []
+  const rangos: RangoVoz[] = []
+  pos.eff.forEach((e, i) => {
+    const a = ajustes[e.c.nombre]
+    if (a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001 || e.congelarEn !== undefined) return
+    rangos.push([pos.S[i], pos.S[i] + e.d])
+  })
+  for (const a of audios) {
+    if (!a.origenClip || a.silencio || (a.volumen ?? 1) <= 0.001) continue
+    rangos.push([a.en, a.en + durPista(a)])
+  }
+  return rangos.filter(([a, b]) => b > a + 0.05)
+}
+
+/** ¿Suena voz en el segundo `t`? (`between(t, a, b)` de `unir.py`, con los dos bordes dentro). */
+export function vozEn(t: number, rangos: RangoVoz[]): boolean {
+  return rangos.some(([a, b]) => t >= a && t <= b)
+}
+
+/**
+ * Lo que multiplica el ducking al volumen de un audio: `1 - ducking` (hasta `DUCKING_MAX`) mientras suena voz, y 1 si
+ * no. La voz (un audio separado de un clip, `origenClip`) nunca baja, ni bajo su propio tramo; un sonido entra con
+ * ducking 0 y suena tal cual. Es la regla de la previa (`sonidoExtra`) y la que sigue el export.
+ */
+export function factorDucking(a: { ducking?: number; origenClip?: string }, vozSuena: boolean): number {
+  const d = clamp(a.ducking ?? 0, 0, DUCKING_MAX)
+  if (a.origenClip || d <= 0.01 || !vozSuena) return 1
+  return Math.round((1 - d) * 1e6) / 1e6
+}
+
+/** Un tramo del audio enlazado de un clip: de su bloque `i`, en su segundo de salida `en` y a su velocidad. */
+export type PiezaAudio = {
+  nombre: string
+  i: number
+  j: number
+  inicio: number
+  fin: number
+  en: number
+  velocidad: number
+}
+
+/**
+ * Los tramos del audio enlazado de cada clip, como suenan en la línea: uno por tramo de cada bloque (respeta `quita` y
+ * `cortes`), cada uno en su segundo de salida y con la duración que le da su velocidad. Un fotograma congelado no
+ * suena. Lo dibuja el Editor como audio enlazado y lo da `separarAudioDeClip` al separar: son los mismos.
+ */
+export function piezasDeAudio(pos: Pick<ResultadoPosiciones, 'eff' | 'S'>): PiezaAudio[] {
+  const out: PiezaAudio[] = []
+  pos.eff.forEach((e, i) => {
+    if (e.congelarEn !== undefined) return
+    let off = 0
+    e.segs.forEach(([inicio, fin], j) => {
+      out.push({ nombre: e.c.nombre, i, j, inicio, fin, en: Math.max(0, pos.S[i] + off), velocidad: e.vel })
+      off += (fin - inicio) / e.vel
+    })
+  })
+  return out
 }
 
 export function normalizarAudios(crudo: unknown): PistaAudio[] {
