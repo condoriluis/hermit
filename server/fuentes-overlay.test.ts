@@ -1,0 +1,130 @@
+// Las 17 fuentes de subtítulos y textos (`FUENTES_TEXTO`) se dibujan igual en la previa del Editor y en el export de
+// Remotion (`skills/video-base/overlays`): las dos hojas declaran cada familia con el MISMO archivo local y el mismo
+// peso, y ese archivo es la copia única de `skills/video-base/assets/fonts`, la que también quema el ASS. Así no
+// dependen del servicio de fuentes en línea, y la Hermit instalada, que copia las skills lejos de `web/`, las encuentra.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { FUENTES } from '../shared/fuentes.ts'
+import { FUENTES_TEXTO } from '../shared/recortes.ts'
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
+const VIDEO_BASE = join(REPO, 'skills', 'video-base')
+const FUENTES_DIR = join(VIDEO_BASE, 'assets', 'fonts')
+const HOJA_WEB = join(REPO, 'web', 'src', 'styles.css')
+const HOJA_OVERLAY = join(VIDEO_BASE, 'overlays', 'src', 'estilos.css')
+
+type Cara = { archivo: string; peso: string }
+
+/** Las caras `@font-face` de una hoja: familia → sus caras, con el archivo ya resuelto desde la hoja. */
+function caras(hoja: string): Map<string, Cara[]> {
+  const css = readFileSync(hoja, 'utf8')
+  const out = new Map<string, Cara[]>()
+  for (const [, cuerpo] of css.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
+    const familia = /font-family:\s*'([^']+)'/.exec(cuerpo)?.[1]
+    const url = /url\('([^']+)'\)/.exec(cuerpo)?.[1]
+    const peso = /font-weight:\s*([^;]+);/.exec(cuerpo)?.[1].trim() ?? '400'
+    assert.ok(familia && url, `una @font-face sin familia o sin url en ${hoja}`)
+    out.set(familia, [...(out.get(familia) ?? []), { archivo: resolve(dirname(hoja), url), peso }])
+  }
+  return out
+}
+
+/** El nombre CSS de cada id según `FAMILIAS` del overlay. */
+function familiasOverlay(): Record<string, string> {
+  const src = readFileSync(join(VIDEO_BASE, 'overlays', 'src', 'Video.tsx'), 'utf8')
+  const bloque = /const FAMILIAS[^{]*\{([^}]*)\}/.exec(src)?.[1] ?? ''
+  return Object.fromEntries([...bloque.matchAll(/'?([\w-]+)'?:\s*'([^']+)'/g)].map((m) => [m[1], m[2]]))
+}
+
+const web = caras(HOJA_WEB)
+const overlay = caras(HOJA_OVERLAY)
+const dentro = (archivo: string, carpeta: string) => !relative(carpeta, archivo).startsWith('..')
+
+test('cada fuente de FUENTES_TEXTO tiene su familia en el overlay de Remotion', () => {
+  const familias = familiasOverlay()
+  for (const f of FUENTES_TEXTO) {
+    // Inter es la letra de la página en los dos: no pasa por FAMILIAS.
+    if (f.id === 'inter') continue
+    assert.equal(familias[f.id], f.familia, `el overlay no sabe dibujar «${f.nombre}» (${f.id}): saldría en Inter`)
+  }
+})
+
+test('la previa y el overlay cargan cada familia del mismo archivo local, con el mismo peso', () => {
+  const familias = [...new Set(['Inter', ...FUENTES_TEXTO.filter((f) => f.id !== 'inter').map((f) => f.familia)])]
+  for (const familia of familias) {
+    const enWeb = web.get(familia)
+    const enOverlay = overlay.get(familia)
+    assert.ok(enWeb?.length, `la previa no declara «${familia}» en local (dependería del servicio en línea)`)
+    assert.ok(enOverlay?.length, `el overlay no declara «${familia}»`)
+    assert.deepEqual(enOverlay, enWeb, `«${familia}» no es la misma cara en la previa y en el overlay`)
+    for (const c of enWeb) {
+      assert.ok(existsSync(c.archivo), `falta ${c.archivo}`)
+      assert.ok(dentro(c.archivo, FUENTES_DIR), `«${familia}» no sale de la copia única (${c.archivo})`)
+    }
+  }
+})
+
+test('la cara de cada fuente es el .ttf que quema el ASS, con su peso real', () => {
+  // El peso del archivo (OS/2 usWeightClass): con el declarado igual, Chromium elige y engruesa igual en los dos.
+  const pesoDe = (archivo: string) => readFileSync(archivo).readUInt16BE(os2(readFileSync(archivo)) + 4)
+  for (const f of FUENTES) {
+    if (f.id === 'inter' || !f.familia || !f.ass) continue
+    const [cara] = web.get(f.familia) ?? []
+    assert.ok(cara, `sin cara local para ${f.familia}`)
+    assert.equal(cara.archivo, join(FUENTES_DIR, f.ass), `${f.familia} no usa el .ttf del ASS`)
+    assert.equal(cara.peso, String(pesoDe(cara.archivo)), `${f.familia} declara un peso que su archivo no tiene`)
+  }
+})
+
+test('la Hermit instalada encuentra las fuentes del overlay dentro de la skill', () => {
+  // compilar.mjs copia cada skill entera (resources/skills → app/skills, enlazada en ~/.claude/skills) y la interfaz
+  // va aparte, ya armada: una url que salga de video-base no existiría allí.
+  for (const [familia, lista] of overlay)
+    for (const c of lista)
+      assert.ok(
+        dentro(c.archivo, VIDEO_BASE),
+        `«${familia}» sale de la skill: ${relative(REPO, c.archivo).split(sep).join('/')}`
+      )
+})
+
+test('cada fuente que lleva la skill trae su licencia', () => {
+  const licencias = join(VIDEO_BASE, 'assets', 'licenses')
+  for (const c of [...web.values()].flat()) {
+    if (!dentro(c.archivo, FUENTES_DIR)) continue
+    const base = c.archivo.endsWith('.woff2') ? 'Inter' : /^[A-Za-z]+/.exec(c.archivo.split(sep).pop() ?? '')?.[0]
+    assert.ok(
+      existsSync(join(licencias, `${base}-OFL.txt`)) || existsSync(join(licencias, `${base}-Apache.txt`)),
+      `sin licencia para ${base}`
+    )
+  }
+})
+
+test('la página no pide al servicio en línea ninguna cara que ya es local', () => {
+  const html = readFileSync(join(REPO, 'web', 'index.html'), 'utf8')
+  const pedidas = [...html.matchAll(/family=([^&:"]+)(?::([^&"]+))?/g)].map((m) => ({
+    familia: decodeURIComponent(m[1].replaceAll('+', ' ')),
+    pesos: m[2] ?? 'wght@400'
+  }))
+  for (const { familia, pesos } of pedidas) {
+    const locales = web.get(familia)
+    if (!locales) continue
+    // Solo puede quedar lo que la interfaz usa y no está en local (p. ej. JetBrains Mono fina, la de `--mono`):
+    // ningún peso pedido puede coincidir con uno local, o la previa dependería de qué hoja llegó antes.
+    const pesosLocales = new Set(locales.map((c) => c.peso))
+    for (const p of pesos.replace(/^.*@/, '').split(';'))
+      assert.ok(!pesosLocales.has(p.split(',').pop() ?? p), `${familia} ${p} se pide en línea y también es local`)
+  }
+})
+
+/** Desplazamiento de la tabla OS/2 en un .ttf. */
+function os2(buf: Buffer): number {
+  const n = buf.readUInt16BE(4)
+  for (let i = 0; i < n; i++) {
+    const r = 12 + i * 16
+    if (buf.toString('latin1', r, r + 4) === 'OS/2') return buf.readUInt32BE(r + 8)
+  }
+  throw new Error('sin tabla OS/2')
+}
