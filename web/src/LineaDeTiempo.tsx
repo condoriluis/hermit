@@ -1985,9 +1985,10 @@ const PistaAudioClips = memo(function PistaAudioClips({
                 fadeOut={fOut}
               />
             )}
-            <span className="audio-clip-nombre">
+            {/* Con las manijas de fundido a la vista, el nombre empieza tras la de la izquierda y el icono va después. */}
+            <span className={`audio-clip-nombre${editar && w >= 26 ? ' con-fades' : ''}`}>
+              <span className="audio-clip-texto">{a.nombre}</span>
               {a.origenClip && w >= 40 && <IconoEnlace separado={!!a.esSeparado} />}
-              {a.nombre}
             </span>
             {w >= 76 && !tip && (a.silencio || Math.abs(vol - 1) >= 0.02) && (
               <span className="audio-clip-vol-etq">{a.silencio ? 'Mudo' : `${Math.round(vol * 100)}%`}</span>
