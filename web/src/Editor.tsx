@@ -36,6 +36,7 @@ import type {
   SubtituloItem
 } from './RecortesClip'
 import {
+  capaCambiada,
   durPista,
   FUENTES_TEXTO,
   lineasDeVoz,
@@ -49,11 +50,13 @@ import {
 } from '../../shared/recortes'
 import {
   cortarAudioEnEdicion,
+  editarCapa,
   enlazarAudioEnEdicion,
   parchearAudioEnEdicion,
   quitarAudiosEnEdicion,
   type RefAudio,
   recortarAudioEnEdicion,
+  restaurarCapa,
   separarAudioEnEdicion
 } from '../../shared/recortes-acciones'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
@@ -1395,8 +1398,9 @@ export function Editor(props: PropsDeVideo) {
       desde: t.desde,
       hasta: t.hasta,
       ...(t.fila !== undefined ? { fila: t.fila } : {}),
-      ...(t.ref ? { fija: true } : {}),
-      ...(t.capa ? { capa: t.capa } : {})
+      ...(t.ref && !t.editable ? { fija: true } : {}),
+      ...(t.capa ? { capa: t.capa } : {}),
+      ...(t.ref && t.editable ? { delEstilo: true, cambiada: capaCambiada(t) } : {})
     }))
     const sbs: TextoClip[] = (rec.subtitulos ?? []).map((s) => ({
       id: s.id,
@@ -1405,7 +1409,8 @@ export function Editor(props: PropsDeVideo) {
       desde: s.inicio,
       hasta: s.fin,
       ...(s.fila !== undefined ? { fila: s.fila } : {}),
-      ...(s.ref ? { fija: true } : {})
+      ...(s.ref && !s.editable ? { fija: true } : {}),
+      ...(s.ref && s.editable ? { delEstilo: true, cambiada: capaCambiada(s) } : {})
     }))
     return [...txs, ...sbs]
   }, [rec.datos, rec.textos, rec.subtitulos])
@@ -1463,6 +1468,8 @@ export function Editor(props: PropsDeVideo) {
     const fila = Number.isFinite(opt?.fila) ? Math.max(0, Math.min(23, Math.round(opt!.fila as number))) : undefined
     rec.arrastreMover((p) => {
       if (arrastreCuerpoRef.current) arrastreCuerpoRef.current.edges = [dR, dR + dur]
+      // Una capa del estilo se mueve por su camino (`editarCapa`): sin cambiar de fila, que no se guarda.
+      if (tc.delEstilo) return editarCapa(p, tc.id, { desde: dR, hasta: Math.round((dR + dur) * 100) / 100 })
       if (tc.tipo === 'texto') {
         return {
           ...p,
@@ -1533,6 +1540,7 @@ export function Editor(props: PropsDeVideo) {
     const nIni = lado === 'ini' ? Math.round(clamp(ini.desde + dtUse, 0, ini.hasta - 0.2) * 100) / 100 : ini.desde
     const nFin = lado === 'fin' ? Math.round(Math.max(ini.desde + 0.2, ini.hasta + dtUse) * 100) / 100 : ini.hasta
     rec.arrastreMover((p) => {
+      if (tc.delEstilo) return editarCapa(p, tc.id, { desde: nIni, hasta: nFin })
       if (tc.tipo === 'texto') {
         return { ...p, textos: (p.textos ?? []).map((x) => (x.id === tc.id ? { ...x, desde: nIni, hasta: nFin } : x)) }
       }
@@ -2063,12 +2071,23 @@ export function Editor(props: PropsDeVideo) {
 
             const textoObj = textoSel ? rec.textos.find((x) => x.id === textoSel) : undefined
             if (textoObj?.ref) {
+              const id = textoObj.id
               return (
                 <CapaDelEstilo
                   tipo={textoObj.capa === 'tarjeta' ? 'Tarjeta' : textoObj.capa === 'material' ? 'Material' : 'Texto'}
                   texto={textoObj.texto}
                   desde={textoObj.desde}
                   hasta={textoObj.hasta}
+                  editar={
+                    textoObj.editable
+                      ? {
+                          textos: textoObj.textos,
+                          cambiada: capaCambiada(textoObj),
+                          cambiar: (c) => rec.mutar((p) => editarCapa(p, id, c)),
+                          restaurar: () => rec.mutar((p) => restaurarCapa(p, id))
+                        }
+                      : undefined
+                  }
                 />
               )
             }
@@ -2243,7 +2262,24 @@ export function Editor(props: PropsDeVideo) {
             const subObj = subSel ? rec.subtitulos.find((s) => s.id === subSel) : undefined
             // Un subtítulo del estilo sin editor propio (V8): se ve, pero sus campos no guardarían nada.
             if (subObj?.ref && !rec.datos?.subtitulosPropios) {
-              return <CapaDelEstilo tipo="Subtítulo" texto={subObj.texto} desde={subObj.inicio} hasta={subObj.fin} />
+              const id = subObj.id
+              return (
+                <CapaDelEstilo
+                  tipo="Subtítulo"
+                  texto={subObj.texto}
+                  desde={subObj.inicio}
+                  hasta={subObj.fin}
+                  editar={
+                    subObj.editable
+                      ? {
+                          cambiada: capaCambiada(subObj),
+                          cambiar: (c) => rec.mutar((p) => editarCapa(p, id, c)),
+                          restaurar: () => rec.mutar((p) => restaurarCapa(p, id))
+                        }
+                      : undefined
+                  }
+                />
+              )
             }
             if (subObj || subsAbierto) {
               const est = rec.subEstilo ?? {}
@@ -3507,7 +3543,30 @@ function soloDelEstilo(subs: SubtituloItem[] | undefined): SubtituloItem[] {
  * El inspector de una capa que declaró el estilo (Spec 15.O): qué es, qué dice y cuándo sale, sin campos. Guardar no la
  * escribe (el render ya la quemó en el video), así que no se ofrece nada que se perdería; editarla es la 15.P.
  */
-function CapaDelEstilo({ tipo, texto, desde, hasta }: { tipo: string; texto: string; desde: number; hasta: number }) {
+/**
+ * El inspector de una capa que declaró el estilo. De solo lectura (Spec 15.O) salvo con `editar`: una capa que el render
+ * del estilo vuelve a dibujar con lo cambiado (Spec 15.P), cuyas palabras se editan aquí —un campo por texto en una
+ * tarjeta— y cuyo tramo se mueve y recorta en la línea de tiempo. Si ya no es la del estilo, lo dice y la restaura.
+ */
+function CapaDelEstilo({
+  tipo,
+  texto,
+  desde,
+  hasta,
+  editar
+}: {
+  tipo: string
+  texto: string
+  desde: number
+  hasta: number
+  editar?: {
+    textos?: string[]
+    cambiada: boolean
+    cambiar: (c: { texto?: string; textos?: string[] }) => void
+    restaurar: () => void
+  }
+}) {
+  const textos = editar?.textos
   return (
     <>
       <div className="rec-inspector-head">
@@ -3517,19 +3576,62 @@ function CapaDelEstilo({ tipo, texto, desde, hasta }: { tipo: string; texto: str
         </span>
       </div>
       <div className="rec-inspector-cuerpo">
-        <p className="rec-solo-lectura">
-          <Icono de="candado" />
-          <span>Lo dibujó el estilo en el video: aquí se ve, pero todavía no se edita.</span>
-        </p>
-        <div className="rec-campo">
-          <span className="muted">{tipo === 'Material' ? 'Archivo' : 'Contenido'}</span>
-          <p className="rec-capa-texto">{texto}</p>
-        </div>
+        {!editar ? (
+          <p className="rec-solo-lectura">
+            <Icono de="candado" />
+            <span>Lo dibujó el estilo en el video: aquí se ve, pero todavía no se edita.</span>
+          </p>
+        ) : editar.cambiada ? (
+          <div className="rec-capa-cambiada">
+            <Icono de="lapiz" />
+            <span>Cambiada: ya no es la del estilo.</span>
+            <button type="button" className="ghost small" onClick={editar.restaurar}>
+              <Icono de="deshacer" />
+              Restaurar la del estilo
+            </button>
+          </div>
+        ) : (
+          <p className="rec-solo-lectura">
+            <Icono de="lapiz" />
+            <span>Es del estilo: lo que cambies se dibuja al renderizar.</span>
+          </p>
+        )}
+        {editar && textos ? (
+          textos.map((t, i) => (
+            // Los textos de una tarjeta no tienen id: su lugar en la tarjeta es lo que los nombra.
+            // biome-ignore lint/suspicious/noArrayIndexKey: el orden de los textos de una tarjeta es fijo
+            <label key={i} className="rec-campo">
+              <span className="muted">Texto {i + 1}</span>
+              <textarea
+                className="rec-input-txt"
+                rows={2}
+                value={t}
+                onChange={(e) => editar.cambiar({ textos: textos.map((x, k) => (k === i ? e.target.value : x)) })}
+              />
+            </label>
+          ))
+        ) : editar ? (
+          <label className="rec-campo">
+            <span className="muted">Contenido</span>
+            <textarea
+              className="rec-input-txt"
+              rows={2}
+              value={texto}
+              onChange={(e) => editar.cambiar({ texto: e.target.value })}
+            />
+          </label>
+        ) : (
+          <div className="rec-campo">
+            <span className="muted">{tipo === 'Material' ? 'Archivo' : 'Contenido'}</span>
+            <p className="rec-capa-texto">{texto}</p>
+          </div>
+        )}
         <div className="rec-campo">
           <span className="muted">Aparece</span>
           <span className="mono">
             {mmss(desde, true)} – {mmss(hasta, true)}
           </span>
+          {editar && <span className="muted small">Muévela o recórtala en la línea de tiempo.</span>}
         </div>
       </div>
     </>

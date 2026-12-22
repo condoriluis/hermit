@@ -69,6 +69,10 @@ export type TextoClip = {
   fija?: boolean
   /** Su tipo de capa, si no es un texto: una tarjeta o un material. */
   capa?: 'tarjeta' | 'material'
+  /** Una capa del estilo que se edita (Spec 15.P): se mueve y se recorta como un texto propio. */
+  delEstilo?: boolean
+  /** Esa capa ya no es como la hizo el estilo: lleva la marca «cambiada». */
+  cambiada?: boolean
 }
 
 /** Clip de audio en timeline (audio de clip enlazado, audio separado o música). */
@@ -1432,15 +1436,22 @@ const PistaTextos = memo(function PistaTextos({
           <div
             key={t.id}
             data-id={t.id}
-            className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${elegido === t.id ? ' elegida' : ''}`}
+            className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${t.delEstilo ? ' del-estilo' : ''}${t.cambiada ? ' cambiada' : ''}${elegido === t.id ? ' elegida' : ''}`}
             style={{ left: t.desde * porSeg, width: w, top: 4 + (carriles[i] ?? 0) * ALTO_TEXTO }}
-            title={t.fija ? `${t.texto} · del estilo, aún no se edita` : undefined}
+            title={
+              t.fija
+                ? `${t.texto} · del estilo, aún no se edita`
+                : t.delEstilo
+                  ? `${t.texto} · del estilo${t.cambiada ? ', cambiada' : ''}`
+                  : undefined
+            }
             onPointerDown={(e) => moverTexto(e, t)}
           >
             {/* En una pieza corta, el texto antes que el candado: el título dice igual que es del estilo. */}
             {t.fija && w >= 40 && (
               <Icono de={t.capa === 'material' ? 'imagen' : 'candado'} className="ico texto-clip-ico" />
             )}
+            {t.cambiada && w >= 40 && <Icono de="lapiz" className="ico texto-clip-ico" />}
             <span className="texto-clip-etq">{t.texto}</span>
             {editar?.onTextoBorde && !t.fija && w >= 18 && (
               <>

@@ -469,6 +469,29 @@
   margin-top: 1px;
   color: var(--muted);
 }
+/* Una capa del estilo que ya no es la suya (Spec 15.P): la marca y el botón para restaurarla. */
+.rec-capa-cambiada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radio);
+  background: var(--accent-soft);
+  color: var(--text);
+  line-height: 1.4;
+}
+.rec-capa-cambiada > .ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--accent);
+}
+.rec-capa-cambiada > span {
+  flex: 1;
+  min-width: 0;
+}
 .rec-capa-texto {
   margin: 0;
   color: var(--text);
