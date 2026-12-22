@@ -1,16 +1,6 @@
 import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
-import {
-  copyFileSync,
-  createReadStream,
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  watch
-} from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, watch } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as servidorTcp } from 'node:net'
 import { basename, dirname, extname, join, resolve } from 'node:path'
@@ -19,65 +9,33 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { esDeVideo, type Card, type Model, type ServerPush } from '../shared/types.ts'
 import { dos } from '../shared/formato.ts'
 import { VENTA } from '../shared/venta.ts'
-import { cambiarAcceso } from './acceso.ts'
-import { cuerpo as body, json as send } from './http.ts'
+import { json as send } from './http.ts'
 import { ideas } from './ideas/index.ts' // ideas
-import { IMAGE_TYPES, nombreAdjunto } from './agent.ts'
+import { IMAGE_TYPES } from './agent.ts'
 import { avances } from './avances.ts'
-import { claudeModels, tituloCorto } from './claude.ts'
+import { claudeModels } from './claude.ts'
 import { codexModels } from './codex.ts'
-import {
-  actualizarAgentes,
-  agentesAlDia,
-  alBajarAgente,
-  asegurarAgente,
-  bajandoAgente,
-  estadoAgentes,
-  rutaAgente
-} from './agentes.ts'
+import { alBajarAgente, bajandoAgente } from './agentes.ts'
 import { opencodeModels } from './opencode.ts'
-import { conectandoOtro, OTROS, sinLimites } from './proveedores.ts'
-import { PROVEEDORES, type Proveedor, proveedorDe } from '../shared/providers.ts'
-import { paraMandar, salidaDe, sinSalidasLargas } from '../shared/historial.ts'
-import { conectandoCodex, conectarCodex, cuentaCodex, limitesCodex } from './cuenta-codex.ts'
-import { conectando, conectarClaude, cuentaClaude, limitesClaude } from './cuenta.ts'
-import {
-  cancelarOpenCode,
-  conectandoOpenCode,
-  conectarOpenCode,
-  cuentaOpenCode,
-  limitesOpenCode,
-  quitarCuentaOpenCode,
-  usarCuentaOpenCode
-} from './cuenta-opencode.ts'
+import { conectandoOtro, OTROS } from './proveedores.ts'
+import { type Proveedor, proveedorDe } from '../shared/providers.ts'
+import { conectandoCodex } from './cuenta-codex.ts'
+import { conectando } from './cuenta.ts'
+import { conectandoOpenCode } from './cuenta-opencode.ts'
 import { articulos } from './articulos.ts' // dónde publica la card de artículos
 import { recortes } from './recortes.ts' // recortar los clips de un video y rearmarlo
-import { enlacesApi } from './enlaces.ts' // tarjeta de los enlaces
-import {
-  cerrarVigilantesOciosos,
-  esperaDe,
-  etapasApi,
-  folderOf,
-  imagenPieza,
-  mismaCwd,
-  piezasApi,
-  queFalta,
-  trabajaEnPieza,
-  videosDe
-} from './etapas.ts' // panel de etapas; `videosDe`/`trabajaEnPieza`, de comunidad y recortes
+import { cerrarVigilantesOciosos, esperaDe, folderOf, mismaCwd, queFalta, trabajaEnPieza, videosDe } from './etapas.ts' // panel de etapas; `videosDe`/`trabajaEnPieza`, de comunidad y recortes
 import { CARPETA_MUSICA } from './video-de-imagen.ts'
 import { cerrarMotoresOciosos } from './motor.ts'
 import { modelos3d } from './modelos3d.ts' // modelos 3D
 import { modelos3dAcciones } from './modelos3d-acciones.ts' // modelos 3D
 import { miniaturas } from './miniaturas.ts' // panel de etapas
-import { guardarMeta, guardarYoutube, opciones } from './opciones.ts'
 import { previas } from './previas.ts' // previas de las cards
 import { radar } from './radar/index.ts' // radar
 import { comunidad, llaveDelCreador } from './comunidad.ts' // comunidad
-import { esCreador, permite } from './permisos.ts' // permisos: lo del creador
+import { permite } from './permisos.ts' // permisos: lo del creador
 import { enVivo } from './en-vivo.ts' // clips en vivo
 import { subtitulos } from './subtitulos.ts' // subtítulos
-import { dictado, dictadoAdmin } from './dictado.ts' // dictado con Deepgram
 import { dictadoVivo } from './dictado-vivo.ts'
 import { redes } from './redes/index.ts' // redes
 import { voz } from './voz/index.ts' // voz de AI Studio
@@ -86,48 +44,34 @@ import { registroDeImagen } from './flow/hilo-imagen.ts' // el chat de una image
 import { imagenCodex } from './imagen-codex.ts' // imágenes con ChatGPT, para el estudio
 import { quitarFondo } from './flow/recorte.ts' // «Quitar fondo» del editor de imágenes
 import { redactar } from './redactar.ts' // una respuesta suelta de un agente
-import { carpetasDelHilo, dentroDe, moverProyectos, pendientes, rutaReal } from './borrar-hilo.ts'
+import { pendientes } from './borrar-hilo.ts'
 import { youtube } from './youtube.ts'
 import { peticionDeConfianza } from './origen.ts'
-import {
-  actualizarYtDlp,
-  BANDERAS,
-  instalandoAlgo,
-  instalar,
-  pythonHermitEntero,
-  requisitos,
-  rutaPythonHermit
-} from './requisitos.ts'
+import { actualizarYtDlp, BANDERAS, instalandoAlgo, pythonHermitEntero, rutaPythonHermit } from './requisitos.ts'
 import { espacio } from './espacio.ts' // espacio en disco
 import { equipo } from './equipo.ts' // tu equipo
 import { licencia } from './licencia.ts' // suscripción
 import { Sessions } from './sessions.ts'
 import { mantenerVoz } from './voz-viva.ts'
 import { avisoDeVideos } from '../shared/limites.ts'
-import { abrirCarpetaTrabajo, carpetaTrabajo, cambiarTrabajo, estadoTrabajo } from './trabajo.ts'
+import { carpetaTrabajo } from './trabajo.ts'
 import { estadoRecursos } from './gobernador.ts'
 import { eventosEnVivo } from './eventos-en-vivo.ts'
 import { enviarCliente } from './enviar-cliente.ts'
 import {
-  cambiosDeCard,
   carpetaSkill,
   configClaudeDev,
-  duplicateCard,
   enlazarSkills,
   enlazarSkillsCodex,
-  guardarSkillTuya,
-  marcasDe,
   readCards,
-  removeCard,
-  seriesDe,
   SKILLS,
-  skillRef,
-  volverAOriginal
+  skillRef
 } from './skills.ts'
 import { estaticos } from './estaticos.ts'
-import { type Agente, version } from './version.ts'
 import { cargarPreciosCodex } from './precios.ts'
 import { rutaPython } from './medios.ts'
+import { despachar } from './rutas.ts' // las rutas de /api, en orden
+import { type Contexto, tabla } from './rutas/tabla.ts'
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // La versión de la app, para la barra de estado. Si el package.json no está (un empaquetado raro), no se muestra.
@@ -159,16 +103,12 @@ const RESTART = 75
 const PUERTO_OCUPADO = 76
 // Los scripts de las skills buscan aquí los procesos del Python de Hermit (`hermit.py` o `hermit.py`).
 process.env.HERMIT_PROCESOS ??= join(APP, 'python', 'procesos')
-process.env.HERMIT_PROCESOS ??= process.env.HERMIT_PROCESOS
 // Y aquí las skills (`video-base`, la suya).
-process.env.HERMIT_SKILLS ??= SKILLS
 process.env.HERMIT_SKILLS ??= SKILLS
 // Y la biblioteca de música (`data/musica/`): los agentes la ven si el usuario pide una pista en el chat.
 process.env.HERMIT_MUSICA ??= CARPETA_MUSICA
-process.env.HERMIT_MUSICA ??= process.env.HERMIT_MUSICA
 // Y aquí, este servidor: el MCP de la voz (`server/voz/mcp.mjs`) y los scripts que piden algo a Hermit.
 process.env.HERMIT_URL = `http://127.0.0.1:${PORT}`
-process.env.HERMIT_URL = process.env.HERMIT_URL
 if (VENTA) {
   // La app que se vende trae sus skills: las enlaza en ~/.claude/skills, donde las busca Claude, y Codex las lee de esas
   // mismas carpetas, no de copias suyas.
@@ -554,605 +494,64 @@ function pideConfirmar(res: ServerResponse, confirmado: boolean | undefined, nue
   return !!aviso
 }
 
-async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
-  const path = url.pathname
-  const method = req.method ?? 'GET'
-
-  if (path === '/api/state' && method === 'GET') {
-    if (
-      !cargandoModelos &&
-      (['claude', 'codex', 'opencode'] as const).some(
-        (p) => rutaAgente(p) && !modelos.some((m) => proveedorDe(m.id) === p)
-      )
-    )
-      pedirModelos()
-    send(res, 200, {
-      cards: cardsVisibles(),
-      sessions: sessions.list(),
-      models: modelos,
-      app: APP,
-      version: VERSION,
-      avances: avance?.todos() ?? {},
-      creador: esCreador()
-    })
-    return true
-  }
-
-  if (await disco.api(req, res, path)) return true // espacio en disco
-  if (path === '/api/trabajo' && method === 'GET') {
-    send(res, 200, estadoTrabajo(APP))
-    return true
-  }
-  if (path === '/api/trabajo' && method === 'POST') {
-    try {
-      const b = (await body(req)) as { ruta?: string | null }
-      const estado = cambiarTrabajo(APP, b.ruta ?? null)
-      // El cwd de cada card sale de `carpetaTrabajo`: sin esto, seguiría apuntando a la carpeta vieja.
-      leidas = undefined
-      send(res, 200, estado)
-    } catch (e) {
-      send(res, 400, { error: mensaje(e) })
-    }
-    return true
-  }
-  if (path === '/api/trabajo/abrir' && method === 'POST') {
-    abrirCarpetaTrabajo(APP)
-    send(res, 200, { ok: true })
-    return true
-  }
-  if (await maquina.api(req, res, path)) return true // tu equipo
-  if (await narrar.api(req, res, path)) return true // voz de AI Studio
-  if (await generarFlow.api(req, res, path)) return true // Google Flow
-  if (permite('articulos') && (await blog.api(req, res, path))) return true // artículos: la config del blog, solo el creador
-  if (permite('clips') && (await enVivoApi.api(req, res, path))) return true // clips en vivo: solo el creador
-  // El dictado (`server/dictado.ts`): si puedes dictar, y para el creador, Opciones → Dictado (`/api/admin/dictado`).
-  if (path === '/api/dictado') return dictado(credencialDictado, req, res)
-  if (path === '/api/admin/dictado') return dictadoAdmin(llaveDelCreador(), req, res)
-
-  if (path === '/api/opciones' && method === 'GET') {
-    send(res, 200, opciones())
-    return true
-  }
-
-  if (path === '/api/codex/cuenta' && method === 'GET') {
-    send(res, 200, await cuentaCodex())
-    return true
-  }
-  if (path === '/api/codex/conectar' && method === 'POST') {
-    send(res, 200, await conectarCodex())
-    pedirModelos()
-    return true
-  }
-
-  // La cuenta de OpenCode (`server/cuenta-opencode.ts`): mirarla, conectar otra, dejar de esperar al navegador, usar otra
-  // de las conectadas o quitarla. Sus modelos dependen de la cuenta: cada cambio los vuelve a pedir.
-  const oc = /^\/api\/opencode\/(cuenta|conectar|cancelar|usar|quitar)$/.exec(path)
-  if (oc && method === (oc[1] === 'cuenta' ? 'GET' : 'POST')) {
-    try {
-      const id = oc[1] === 'usar' || oc[1] === 'quitar' ? (await body<{ id: string }>(req)).id : ''
-      const { cambio, ...cuenta } = await {
-        cuenta: cuentaOpenCode,
-        conectar: conectarOpenCode,
-        cancelar: cancelarOpenCode,
-        usar: () => usarCuentaOpenCode(id),
-        quitar: () => quitarCuentaOpenCode(id)
-      }[oc[1] as 'cuenta']()
-      send(res, 200, cuenta)
-      if (cambio || id) pedirModelos()
-    } catch (error) {
-      send(res, 400, { error: mensaje(error) })
-    }
-    return true
-  }
-
-  // La cuenta de los demás agentes (`server/proveedores.ts`): mirarla (`?fresco` vuelve a mirar), conectarla, dejar de
-  // esperarla, quitarla o darle las llaves de Hermit (`{usar}`). Sus modelos dependen de la cuenta: cada cambio los vuelve a pedir.
-  const otro = /^\/api\/(\w+)\/(cuenta|conectar|cancelar|salir|llaves)$/.exec(path)
-  const o = otro && OTROS[otro[1] as Proveedor]
-  if (otro && o && method === (otro[2] === 'cuenta' ? 'GET' : 'POST')) {
-    try {
-      const usar = otro[2] === 'llaves' && !!(await body<{ usar?: boolean }>(req)).usar
-      const llaves = o.llaves
-      const hacer = {
-        cuenta: () => o.cuenta(url.searchParams.has('fresco')),
-        conectar: o.conectar,
-        cancelar: o.cancelar,
-        salir: o.salir,
-        llaves: llaves && (() => llaves(usar))
-      }[otro[2] as 'cuenta']
-      if (!hacer) throw new Error('Este agente no admite eso.')
-      send(res, 200, await hacer())
-      if (otro[2] !== 'cuenta' || url.searchParams.has('fresco')) pedirModelos()
-    } catch (error) {
-      send(res, 400, { error: mensaje(error) })
-    }
-    return true
-  }
-
-  // `meta` es un token, no una llave, pero llega igual: `{ llave }`.
-  const op = /^\/api\/opciones\/(youtube|meta)$/.exec(path)
-  if (op && method === 'POST') {
-    const { llave } = await body<{ llave: string | null }>(req)
-    try {
-      send(
-        res,
-        200,
-        await { youtube: guardarYoutube, meta: guardarMeta }[op[1] as 'youtube' | 'meta'](llave?.trim() || null)
-      )
-    } catch (error) {
-      send(res, 400, { error: mensaje(error) })
-    }
-    return true
-  }
-
-  // `?fresco` (Opciones) vuelve a mirar; sin él vale lo último que se vio bien.
-  if (path === '/api/claude/cuenta' && method === 'GET') {
-    send(res, 200, await cuentaClaude(APP, url.searchParams.has('fresco')))
-    return true
-  }
-
-  if (path === '/api/claude/conectar' && method === 'POST') {
-    send(res, 200, await conectarClaude(APP))
-    return true
-  }
-
-  // Pagar con la cuenta o con una llave de API (`server/acceso.ts`). Devuelve la cuenta como queda.
-  const acceso = /^\/api\/(claude|codex|deepseek|gemini)\/acceso$/.exec(path)
-  if (acceso && method === 'POST') {
-    const { api, llave } = await body<{ api: boolean; llave?: string | null }>(req)
-    const p = acceso[1] as Proveedor
-    try {
-      await cambiarAcceso(p, !!api, llave)
-      const soloLlave = p === 'deepseek' || p === 'gemini'
-      send(res, 200, await (p === 'codex' ? cuentaCodex() : soloLlave ? OTROS[p]!.cuenta() : cuentaClaude(APP, true)))
-      if (soloLlave) pedirModelos()
-    } catch (error) {
-      send(res, 400, { error: mensaje(error) })
-    }
-    return true
-  }
-
-  // Opciones y hover del contexto: cuotas reales de cada plan, como mucho una consulta por minuto.
-  const lim = /^\/api\/(\w+)\/limites$/.exec(path)
-  if (lim && PROVEEDORES.includes(lim[1] as Proveedor) && method === 'GET') {
-    try {
-      send(
-        res,
-        200,
-        await (lim[1] === 'codex'
-          ? limitesCodex()
-          : lim[1] === 'opencode'
-            ? limitesOpenCode()
-            : lim[1] === 'claude'
-              ? limitesClaude()
-              : sinLimites())
-      )
-    } catch (error) {
-      send(res, 500, { error: mensaje(error) })
-    }
-    return true
-  }
-
-  if (path === '/api/requisitos' && method === 'GET') {
-    send(res, 200, await requisitos(APP, url.searchParams.has('fresco'), url.searchParams.get('skill') ?? undefined))
-    return true
-  }
-
-  // Sin `ids`, todo lo que falta; con `skill`, de lo que pide esa skill.
-  if (path === '/api/requisitos/instalar' && method === 'POST') {
-    const { ids, skill } = await body<{ ids?: string[]; skill?: string }>(req)
-    send(res, 200, await instalar(APP, ids, skill))
-    return true
-  }
-
-  // El programa de cada agente, que se baja al elegirlo (`server/agentes.ts`). Al acabar, su catálogo de modelos.
-  if (path === '/api/agentes' && method === 'GET') return (send(res, 200, estadoAgentes()), true)
-  const baja = /^\/api\/(\w+)\/descargar$/.exec(path)
-  if (baja && PROVEEDORES.includes(baja[1] as Proveedor) && method === 'POST') {
-    void asegurarAgente(baja[1] as Proveedor).catch(() => {})
-    return (send(res, 200, estadoAgentes()), true)
-  }
-
-  const ver = /^\/api\/(\w+)\/version$/.exec(path)
-  if (ver && PROVEEDORES.includes(ver[1] as Proveedor) && method === 'GET')
-    return (send(res, 200, version(ver[1] as Agente)), true)
-  // «Actualizar los agentes», arriba del hilo nuevo: Claude Code, Codex y OpenCode en su versión más nueva.
-  if (path === '/api/agentes/al-dia' && method === 'GET') return (send(res, 200, await agentesAlDia()), true)
-  if (path === '/api/agentes/actualizar' && method === 'POST') return (send(res, 200, await actualizarAgentes()), true)
-
-  // Las series de la skill de una card, para elegir una al crear un video. Se leen cada vez: viven en las skills, y
-  // todo estilo de video (la card con `produce: 'video'`) tiene las de video-base.
-  const ser = /^\/api\/cards\/([\w-]+)\/series$/.exec(path)
-  if (ser && method === 'GET') {
-    const card = cards().find((c) => c.id === ser[1])
-    return (send(res, 200, card?.skill ? seriesDe(card.skill, esDeVideo(card)) : []), true)
-  }
-
-  // Sus marcas (una por canal), para elegir cuál lleva el video: el compositor manda la línea `Marca:`.
-  const mar = /^\/api\/cards\/([\w-]+)\/marcas$/.exec(path)
-  if (mar && method === 'GET') {
-    const card = cards().find((c) => c.id === mar[1])
-    return (send(res, 200, card ? marcasDe(card.cwd) : { otras: [] }), true)
-  }
-
-  // «Con tus cambios»: lo que el usuario (o su agente) cambió en la skill de una card, y volver a la original, entera o un
-  // archivo. Solo en la app que se vende, que trae la original (`server/originales.ts`).
-  const cam = /^\/api\/cards\/([\w-]+)\/(cambios|original)$/.exec(path)
-  if (cam) {
-    const todas = cards()
-    const card = todas.find((c) => c.id === cam[1])
-    if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
-    if (cam[2] === 'cambios' && method === 'GET')
-      return (send(res, 200, await cambiosDeCard(card, todas, join(APP, 'data'))), true)
-    if (cam[2] === 'original' && method === 'POST') {
-      const { skill, archivo } = await body<{ skill?: string; archivo?: string }>(req)
-      await volverAOriginal(card, todas, join(APP, 'data'), skill && archivo ? { skill, archivo } : undefined)
-      return (send(res, 200, await cambiosDeCard(card, todas, join(APP, 'data'))), true)
-    }
-  }
-
-  // Duplicar y borrar, en el repo. En la app que se vende, solo se borran los estilos tuyos: con su card se va su skill,
-  // a una copia (`guardarSkillTuya`), si no la usa otra card.
-  const c = /^\/api\/cards\/([\w-]+)\/(duplicate|delete)$/.exec(path)
-  if (c && method === 'POST') {
-    const [, id, action] = c
-    const todas = cards()
-    const card = todas.find((t) => t.id === id)
-    if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
-    if (VENTA && !card.tuya)
-      return (send(res, 403, { error: 'Las cards de Hermit no se duplican ni se borran.' }), true)
-    const archivo = card.tuya ? CARDS_TUYAS : CARDS
-    if (action === 'duplicate') return (send(res, 200, { id: duplicateCard(archivo, id) }), true)
-    if (card.tuya) {
-      if (sessions.list().some((s) => s.cardId === id && (s.running || s.background?.length))) {
-        return (send(res, 409, { error: 'Un hilo de este estilo está trabajando. Espera a que termine.' }), true)
-      }
-      if (card.skill && !todas.some((t) => t.id !== id && t.skill === card.skill))
-        guardarSkillTuya(APP, card.skill, join(APP, 'data'))
-    }
-    removeCard(archivo, id)
-    send(res, 200, { ok: true })
-    return true
-  }
-
-  if (path === '/api/sessions' && method === 'POST') {
-    const input = await body<{
-      cardId: string
-      model: string
-      effort?: string
-      text: string
-      images?: string[]
-      masDeDos?: boolean
-    }>(req)
-    const card = cards().find((c) => c.id === input.cardId)
-    if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
-    if (card.soloCreador && !permite('privadas'))
-      return (send(res, 403, { error: 'Esa card es solo del creador de Hermit.' }), true)
-    if (esDeVideo(card) && pideConfirmar(res, input.masDeDos)) return true
-    mkdirSync(card.cwd, { recursive: true })
-    // Uno que sale de Ideas se llama como la idea (su línea `Título:`); los demás, como su primer mensaje, hasta que llegue
-    // el título corto.
-    const titulo = /^Título: (.+)$/m.exec(input.text)?.[1].trim()
-    const title = (titulo ?? input.text.split('\n')[0]).slice(0, 80) || (input.images?.length ? 'Imagen' : card.title)
-    // Cada pieza nueva (un video, un artículo) nace con su carpeta, como las de un lote: la skill la crea con el nombre
-    // que trae la línea `Carpeta:`. Una card sin `produce` es una herramienta y trabaja en `cwd`, sin carpeta propia.
-    const nueva = card.produce ? carpetaDePieza(card, title) : undefined // panel de etapas
-    const meta = sessions.create({
-      cardId: card.id,
-      title,
-      model: input.model,
-      effort: input.effort,
-      cwd: card.cwd,
-      carpeta: nueva
-    })
-    // La ruta completa, no solo el nombre: la carpeta no depende de dónde esté parado el agente.
-    const text = [input.text, nueva && `Carpeta: ${join(card.cwd, nueva)}`].filter(Boolean).join('\n\n')
-    sessions.send(meta.id, text, card.skill ? skillRef(card.skill) : undefined, input.images)
-    // El primer mensaje recortado se cambia por un título corto cuando llega, como un renombrado. Nadie lo espera; si
-    // falla, o mientras alguien le puso otro nombre, se queda el que tiene. Sin las líneas que añade la app.
-    const pedido = input.text.replace(/^(Formato|Subagentes): .*$/gm, '').trim()
-    if (!titulo && pedido && proveedorDe(input.model) === 'claude')
-      void tituloCorto(pedido)
-        .then((corto) => corto && sessions.meta(meta.id)?.title === title && sessions.rename(meta.id, corto))
-        .catch((e) => console.error('Título corto:', mensaje(e)))
-    send(res, 200, meta)
-    return true
-  }
-
-  // Un lote: un hilo por enlace, cada uno con su carpeta ya nombrada. Esperan su turno en `sessions`.
-  if (path === '/api/lotes' && method === 'POST') {
-    const input = await body<{
-      cardId: string
-      model: string
-      effort?: string
-      text: string
-      enlaces: string[]
-      images?: string[]
-      masDeDos?: boolean
-    }>(req)
-    const card = cards().find((c) => c.id === input.cardId)
-    if (!card?.lote) return (send(res, 404, { error: 'Esa card no hace lotes' }), true)
-    if (card.soloCreador && !permite('privadas'))
-      return (send(res, 403, { error: 'Esa card es solo del creador de Hermit.' }), true)
-    const n = input.enlaces.length
-    if (n < 2) return (send(res, 400, { error: 'Un lote lleva al menos dos enlaces' }), true)
-    // Todos los videos del lote copian a la misma carpeta, cada uno con el nombre de la suya.
-    if (pideConfirmar(res, input.masDeDos, n)) return true
-    mkdirSync(card.cwd, { recursive: true })
-    const videos = carpetasDeLote(card, n).map((carpeta, i) => ({
-      carpeta,
-      title: `${i + 1}/${n} · ${input.enlaces[i].replace(/^https?:\/\/(www\.)?/, '')}`.slice(0, 80),
-      text: [
-        input.text,
-        `Enlace: ${input.enlaces[i]}`,
-        `Lote: video ${i + 1} de ${n}. Carpeta: ${join(card.cwd, carpeta)}`
-      ]
-        .filter(Boolean)
-        .join('\n\n')
-    }))
-    const { cardId, model, effort } = input
-    const metas = sessions.crearLote(
-      { cardId, model, effort, cwd: card.cwd },
-      videos,
-      card.skill ? skillRef(card.skill) : undefined,
-      input.images
-    )
-    send(res, 200, metas)
-    return true
-  }
-
-  const l = /^\/api\/lotes\/([\w-]+)\/seguir$/.exec(path)
-  if (l && method === 'POST') {
-    sessions.seguirLote(l[1])
-    send(res, 200, { ok: true })
-    return true
-  }
-
-  // «Haz otra versión» pone a trabajar otra vez un video que estaba quieto.
-  const otra = method === 'POST' && /^\/api\/sessions\/([\w-]+)\/version$/.exec(path)
-  if (otra) {
-    const meta = sessions.meta(otra[1])
-    const { masDeDos } = await body<{ masDeDos?: boolean }>(req)
-    if (meta && sessions.sumaVideo(meta) && pideConfirmar(res, masDeDos)) return true
-  }
-  if (await etapasApi(req, res, url, sessions, cards(), broadcast, miniatura)) return true // panel de etapas
-  if (await piezasApi(req, res, url, sessions, cards(), publicar?.marcas, cuadro, miniatura, fotoPrevia)) return true // galerías; `publicar.marcas`, de redes
-  if (publicar && (await publicar.api(req, res, url))) return true // redes
-  if (subirLargos && (await subirLargos.api(req, res, url))) return true // videos largos de YouTube
-  if (await previa.api(req, res, url)) return true // previas de las cards
-  if (idear && (await idear.api(req, res, url))) return true // ideas
-  if (await acciones3d.api(req, res, url)) return true // modelos 3D
-  if (await biblioteca3d.api(req, res, url)) return true // modelos 3D
-  if (await subtitular.api(req, res, url)) return true // subtítulos
-  if (await noticias.api(req, res, url)) return true // radar
-  if (await comunidadApi.api(req, res, url)) return true // comunidad
-  if (await enlacesApi(req, res, url)) return true // tarjeta de los enlaces
-  if (await recortesApi.api(req, res, url)) return true // recortes de los videos de clips
-
-  const m = /^\/api\/sessions\/([\w-]+)(?:\/(\w+))?$/.exec(path)
-  if (m) {
-    const [, id, action] = m
-    if (action === 'historial' && method === 'GET') {
-      const found = await sessions.historial(id)
-      // Lo que no cambia nada va como hueco (`paraMandar`), y las salidas largas se piden al abrir su fila.
-      send(
-        res,
-        found ? 200 : 404,
-        found ? { ...found, events: paraMandar(sinSalidasLargas(found.events)) } : { error: 'No existe' }
-      )
-    } else if (action === 'salida' && method === 'GET') {
-      const found = await sessions.historial(id)
-      send(
-        res,
-        found ? 200 : 404,
-        found ? { output: salidaDe(found.events, url.searchParams.get('tool') ?? '') } : { error: 'No existe' }
-      )
-    } else if (!action && method === 'GET') {
-      const found = sessions.get(id)
-      send(res, found ? 200 : 404, found ?? { error: 'No existe' })
-    } else if (action === 'archive') {
-      const { archived } = await body<{ archived: boolean }>(req)
-      sessions.archive(id, archived)
-      send(res, 200, { ok: true })
-    } else if (action === 'proyecto') {
-      // Una línea corta: es el nombre de su carpeta en la barra lateral. Vacío, lo saca de la carpeta.
-      const { proyecto } = await body<{ proyecto?: string | null }>(req)
-      sessions.aProyecto(
-        id,
-        String(proyecto ?? '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 40)
-      )
-      send(res, 200, { ok: true })
-    } else if (action === 'rename') {
-      // Una línea, del largo de los títulos que salen del primer mensaje.
-      const { title } = await body<{ title?: string }>(req)
-      const limpio = String(title ?? '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 80)
-      if (limpio) sessions.rename(id, limpio)
-      send(res, limpio ? 200 : 400, limpio ? { ok: true } : { error: 'Escribe un nombre.' })
-    } else if (
-      (action === 'borrado' && (method === 'GET' || method === 'POST')) ||
-      (action === 'delete' && method === 'POST')
-    ) {
-      // `delete` quita solo el chat. `borrado`: GET dice si tiene archivos propios que borrar (los de su video o sus
-      // imágenes) y POST lo quita con ellos (`server/borrar-hilo.ts`): primero se apartan, y si algo falla, vuelven.
-      let movidas: ReturnType<typeof moverProyectos> | undefined
-      try {
-        const conArchivos = action === 'borrado' && method === 'POST'
-        const hilo = sessions.meta(id)
-        if (!hilo)
-          return send(
-            res,
-            method === 'POST' ? 200 : 404,
-            method === 'POST' ? { ok: true } : { error: 'Este chat ya se eliminó.' }
-          )
-        const mirar = conArchivos || method === 'GET'
-        const imagenes = mirar && hilo.imagenEstudio ? generarFlow.archivosDelHilo(hilo.imagenEstudio) : undefined
-        const videos =
-          mirar && !imagenes && conEtapas(id)
-            ? carpetasDelHilo(hilo, sessions.list(), sessions.primerUsuario(id)?.text)
-            : []
-        if (method === 'GET')
-          return send(res, 200, { tipo: imagenes?.archivos.length ? 'imagen' : videos.length ? 'video' : null })
-        sessions.remove(id, () => {
-          if (!conArchivos) return
-          if (videos.length) {
-            // Un video que espera subirse a Redes o a YouTube no se borra: la subida se quedaría sin archivo.
-            const enCola = [...publicar.rutasEnCola(), ...(subirLargos?.rutasEnCola() ?? [])]
-            if (
-              enCola.some((ruta) =>
-                videos.some((carpeta) =>
-                  dentroDe(carpeta, join(rutaReal(dirname(ruta)) ?? dirname(ruta), basename(ruta)))
-                )
-              )
-            )
-              throw new Error(
-                'Hay un video en cola de publicación. Retíralo de la cola antes de eliminar sus archivos.'
-              )
-            movidas = moverProyectos(videos)
-          } else if (imagenes) movidas = generarFlow.moverImagenesDelHilo(imagenes)
-        })
-      } catch (error) {
-        movidas?.restaurar()
-        return send(res, 409, { error: mensaje(error) })
-      }
-      // Lo que estaba en uso se queda anotado y se borra solo después (`porBorrar`): al abrir Hermit o en el siguiente borrado.
-      const quedan = (await movidas?.limpiar()) ?? []
-      porBorrar.anotar(quedan)
-      void porBorrar.reintentar()
-      send(
-        res,
-        200,
-        quedan.length
-          ? {
-              ok: true,
-              aviso: 'El chat se eliminó. Algunos archivos estaban en uso: se borran solos en cuanto se suelten.'
-            }
-          : { ok: true }
-      )
-    } else if (action === 'compactar' && method === 'POST') {
-      try {
-        sessions.compactar(id)
-        send(res, 200, { ok: true })
-      } catch (error) {
-        send(res, 409, { error: mensaje(error) })
-      }
-    } else if (action === 'send') {
-      // Con el agente trabajando, le llega ya, en mitad del turno; si no, abre uno.
-      const input = await body<{ text: string; images?: string[]; masDeDos?: boolean; permitirEspera?: boolean }>(req)
-      const meta = sessions.meta(id)
-      if (meta && sessions.sumaVideo(meta) && pideConfirmar(res, input.masDeDos)) return true
-      // Sin el archivo que espera su etapa, no se abre un turno nuevo; «generar la voz» lo pide con `permitirEspera`.
-      const bloqueo = sessions.bloqueoEspera(id, input.text, input.images, input)
-      if (bloqueo) {
-        send(res, 409, { error: bloqueo })
-        return true
-      }
-      try {
-        sessions.steer(id, input.text, input.images, input)
-        send(res, 200, { ok: true })
-      } catch (error) {
-        send(res, 409, { error: mensaje(error) })
-      }
-    } else if (action === 'empezar') {
-      const input = await body<{ masDeDos?: boolean }>(req)
-      const meta = sessions.meta(id)
-      if (meta && sessions.sumaVideo(meta) && pideConfirmar(res, input.masDeDos)) return true
-      sessions.empezarYa(id)
-      send(res, 200, { ok: true })
-    } else if (action === 'stop') {
-      await sessions.interrupt(id)
-      send(res, 200, { ok: true })
-    } else if (action === 'model') {
-      const { model, effort } = await body<{ model: string; effort?: string }>(req)
-      try {
-        sessions.setModel(id, model, effort)
-      } catch (error) {
-        return (send(res, 400, { error: mensaje(error) }), true)
-      }
-      send(res, 200, { ok: true })
-    } else return false
-    return true
-  }
-
-  // Una imagen de «Mis imágenes» como adjunto: se copia a `data/attachments` y vuelve con su `path`, igual que una
-  // subida. Solo entra lo que la galería lista como imagen terminada; ninguna otra ruta del disco se acepta.
-  if (path === '/api/piezas/adjuntar' && method === 'POST') {
-    const { ruta } = await body<{ ruta?: string }>(req)
-    const pieza = imagenPieza(cards(), sessions, String(ruta ?? ''))
-    if (!pieza) return send(res, 404, { error: 'Esa imagen ya no está.' })
-    mkdirSync(ATTACHMENTS, { recursive: true })
-    const file = join(ATTACHMENTS, `${Date.now()}-${nombreAdjunto(pieza.archivo.split(/[\\/]/).pop() ?? 'imagen.png')}`)
-    copyFileSync(pieza.ruta, file)
-    send(res, 200, { path: file, size: statSync(file).size })
-    return true
-  }
-
-  if (path === '/api/upload' && method === 'POST') {
-    mkdirSync(ATTACHMENTS, { recursive: true })
-    const file = join(
-      ATTACHMENTS,
-      `${Date.now()}-${nombreAdjunto(basename(url.searchParams.get('name') ?? 'archivo'))}`
-    )
-    await new Promise((ok, fail) => req.pipe(createWriteStream(file)).on('finish', ok).on('error', fail))
-    // `wav`: la voz de una etapa que pide un WAV, como la grabó el celular (m4a, mp3…). Si FFmpeg no puede, va tal cual.
-    const wav = url.searchParams.has('wav') && extname(file).toLowerCase() !== '.wav' ? await aWav(file) : null
-    send(res, 200, { path: wav ?? file })
-    return true
-  }
-
-  // Los adjuntos, para dibujarlos en el composer y en el mensaje, y oír en el panel de etapas lo que se entregó. Solo sirve
-  // lo de `data/attachments`. Con su tamaño: sin él, un audio no sabe cuánto dura.
-  const a = /^\/api\/attachments\/([^/]+)$/.exec(path)
-  if (a && method === 'GET') {
-    const file = join(ATTACHMENTS, basename(decodeURIComponent(a[1])))
-    if (!existsSync(file)) return (send(res, 404, { error: 'No existe' }), true)
-    res.writeHead(200, {
-      'content-type': ATTACHMENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
-      'content-length': statSync(file).size,
-      'cache-control': 'max-age=31536000, immutable'
-    })
-    createReadStream(file).pipe(res)
-    return true
-  }
-
-  if (path === '/api/open' && method === 'POST') {
-    const { path: target, abrir } = await body<{ path: string; abrir?: boolean }>(req)
-    // El frontend une con `/`, que en Linux y Mac es el separador; en Windows el Explorador y `start` piden `\`.
-    const p = process.platform === 'win32' ? target.replaceAll('/', '\\') : target
-    // `abrir` lo abre con su app (el navegador, para un `.html`); si no, solo se señala en su carpeta: el Explorador
-    // y el Finder saben; en Linux se abre la carpeta que lo tiene.
-    const [programa, args] = abrir
-      ? process.platform === 'win32'
-        ? ['cmd.exe', ['/c', 'start', '""', `"${p}"`]]
-        : process.platform === 'darwin'
-          ? ['open', [p]]
-          : ['xdg-open', [p]]
-      : process.platform === 'win32'
-        ? ['explorer.exe', [`/select,${p}`]]
-        : process.platform === 'darwin'
-          ? ['open', ['-R', p]]
-          : ['xdg-open', [existsSync(p) && statSync(p).isDirectory() ? p : dirname(p)]]
-    spawn(programa, args, { detached: true, stdio: 'ignore' })
-      .on('error', () => {})
-      .unref()
-    send(res, 200, { ok: true })
-    return true
-  }
-
-  if (path === '/api/restart' && method === 'POST') {
-    if (ocupado()) return (send(res, 409, { error: ocupado() }), true)
-    send(res, 200, { ok: true })
-    setTimeout(reiniciar, 100)
-    return true
-  }
-
-  return false
+/**
+ * Lo que las rutas de `/api` (`server/rutas/tabla.ts`) usan de aquí. Lo que cambia mientras el servidor corre (los
+ * modelos, si se están pidiendo, el avance y las cards leídas) va por getters y funciones, nunca copiado.
+ */
+const contexto: Contexto = {
+  APP,
+  VERSION,
+  CARDS,
+  CARDS_TUYAS,
+  ATTACHMENTS,
+  ATTACHMENT_TYPES,
+  sessions,
+  cards,
+  cardsVisibles,
+  olvidarCards: () => {
+    leidas = undefined
+  },
+  get modelos() {
+    return modelos
+  },
+  get cargandoModelos() {
+    return cargandoModelos
+  },
+  pedirModelos,
+  get avance() {
+    return avance
+  },
+  broadcast,
+  conEtapas,
+  pideConfirmar,
+  carpetaDePieza,
+  carpetasDeLote,
+  aWav,
+  credencialDictado,
+  ocupado,
+  reiniciar,
+  miniatura,
+  cuadro,
+  fotoPrevia,
+  porBorrar,
+  disco,
+  maquina,
+  narrar,
+  generarFlow,
+  blog,
+  enVivoApi,
+  publicar,
+  subirLargos,
+  previa,
+  idear,
+  acciones3d,
+  biblioteca3d,
+  subtitular,
+  noticias,
+  comunidadApi,
+  recortesApi
 }
+const rutas = tabla(contexto)
 
 const server = createServer()
 // Compilada, la interfaz ya viene armada en `web/` (`scripts/compilar.mjs`); aquí la sirve Vite, que la recarga con cada cambio.
@@ -1230,7 +629,7 @@ server.on('request', async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (suscripcion && (await suscripcion.api(req, res, url))) return // suscripción
-      if (await api(req, res, url)) return
+      if (await despachar(rutas, req, res, url)) return
     }
   } catch (error) {
     return send(res, 500, { error: mensaje(error) })
