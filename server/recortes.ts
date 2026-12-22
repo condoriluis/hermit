@@ -94,6 +94,7 @@ import {
   type RecortesDoc,
   type ResultadoPosiciones,
   type SubtituloItem,
+  tipoDePieza,
   type VocesProyecto,
   vocesDelElenco
 } from '../shared/recortes.ts'
@@ -411,12 +412,23 @@ function textoDe(html: unknown): string {
     .trim()
 }
 
+/** El archivo de un material: el `src` de un clip de `videos[]`, o el de la primera imagen o video de su HTML. */
+function archivoDe(c: { src?: unknown; html?: unknown }): string {
+  if (typeof c.src === 'string' && c.src.trim()) return c.src.trim()
+  if (typeof c.html !== 'string') return ''
+  return /<(?:img|video|source)\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i.exec(c.html)?.[1]?.trim() ?? ''
+}
+
 /**
  * Lo que la skill declaró al montar el video (`<proyecto>/src/edicion.json`): sus pistas de sonido (voz, música
- * y cada efecto, con su tiempo en cuadros), los textos que quemó y —si los midió palabra a palabra— los subtítulos.
+ * y cada efecto, con su tiempo en cuadros), sus capas y —si los midió palabra a palabra— los subtítulos.
  * Es lo que deja al Editor mostrar el video por partes —video, audio, música, efectos, textos, subtítulos— en vez de
- * un solo bloque. Los subtítulos solo entran si la skill los declara (`subtitulos[]`); si van quemados en el MP4 sin
- * declarar, la línea no los inventa.
+ * un solo bloque. Los subtítulos solo entran si la skill los declara (`subtitulos[]`, o capas de subtítulo); si van
+ * quemados en el MP4 sin declarar, la línea no los inventa.
+ * Cada capa de `clips[]` y `videos[]` es del tipo que dice su `pieza` (el contrato de `docs/agents/editor-declaracion.md`
+ * y la tabla `PIEZAS_DECLARADAS`): un texto, una tarjeta o un material es una fila de texto, un subtítulo una de
+ * subtítulo, y un adorno (o una pieza fuera de la tabla) no es fila. Todas son de referencia (`ref`): se ven y se
+ * eligen, pero no se editan ni se guardan (Spec 15.O; editarlas es la 15.P).
  * También sus escenas (`escenas[]`): son las del montaje de verdad, y así la línea las marca aunque el motor en vivo
  * ya no esté corriendo (un video terminado).
  * `origenClip` (el nombre del MP4 del proyecto `post`) se marca en la voz: su fila ocupa el lugar del audio del
@@ -482,22 +494,52 @@ export function leerDeclaracion(
   pista('dec-voz', 'Voz', sonido.voz, 0, true)
   pista('dec-musica', 'Música', sonido.musica, 1)
   if (Array.isArray(sonido.sfx)) sonido.sfx.forEach((e: any, i: number) => pista(`dec-sfx-${i}`, 'Efecto', e, 2))
-  const clips: any[] = Array.isArray(doc.clips) ? doc.clips : []
+  const capas: any[] = [
+    ...(Array.isArray(doc.clips) ? doc.clips : []),
+    ...(Array.isArray(doc.videos) ? doc.videos : [])
+  ].filter((c) => c && typeof c === 'object')
+  const idDe = (c: { id?: unknown }, i: number) => (typeof c.id === 'string' && c.id ? c.id : `dec-capa-${i + 1}`)
   const textos = normalizarTextos(
-    clips
-      .filter((c) => c?.pieza === 'textos')
-      .map((c) => ({
-        id: c.id,
-        texto: textoDe(c.html),
-        desde: seg(Number(c.f0) || 0),
-        hasta: seg(Number(c.f1) || 0),
-        ref: true
-      }))
+    capas.flatMap((c, i) => {
+      const tipo = tipoDePieza(c.pieza)
+      if (tipo !== 'texto' && tipo !== 'tarjeta' && tipo !== 'material') return []
+      const archivo = tipo === 'material' ? archivoDe(c) : ''
+      const texto = tipo === 'material' ? basename(archivo.replaceAll('\\', '/')) : textoDe(c.html)
+      return [
+        {
+          id: idDe(c, i),
+          texto,
+          desde: seg(Number(c.f0) || 0),
+          hasta: seg(Number(c.f1) || 0),
+          ref: true,
+          ...(tipo === 'texto' ? {} : { capa: tipo })
+        }
+      ]
+    })
   )
   // Los subtítulos que la skill midió palabra a palabra (`subtitulos[]`, con `inicio`/`fin` en segundos y sus
   // `palabras`): los que el render quemó en el MP4. Son de referencia (`ref`, como los textos): se ven y se recorren,
-  // pero no se guardan ni se vuelven a dibujar en la previa. Si no van declarados, la línea no los inventa.
-  const subtitulos = normalizarSubtitulos(doc.subtitulos ?? []).map((s) => ({ ...s, ref: true as const }))
+  // pero no se guardan ni se vuelven a dibujar en la previa. Sin ellos, las capas de subtítulo de la composición (el
+  // motor), con su texto y su tramo; con ellos no, que saldrían dobles. Si no van declarados, la línea no los inventa.
+  const medidos = normalizarSubtitulos(doc.subtitulos ?? [])
+  const subtitulos = (
+    medidos.length
+      ? medidos
+      : normalizarSubtitulos(
+          capas.flatMap((c, i) =>
+            tipoDePieza(c.pieza) === 'subtitulo'
+              ? [
+                  {
+                    id: idDe(c, i),
+                    texto: textoDe(c.html),
+                    inicio: seg(Number(c.f0) || 0),
+                    fin: seg(Number(c.f1) || 0)
+                  }
+                ]
+              : []
+          )
+        )
+  ).map((s) => ({ ...s, ref: true as const }))
   // El estilo propio de los subtítulos del estilo (`estiloSubtitulos` de la declaración: posición, tamaño, caja…):
   // la línea lo usa para la previa fiel y el Editor sabe que el genérico no aplica.
   const estiloSubtitulos = normalizarEstiloSubtitulo(doc.estiloSubtitulos)
@@ -512,6 +554,15 @@ export function leerDeclaracion(
     .filter((e: { nombre: string; desde: number; hasta: number }) => e.nombre && e.hasta > e.desde)
   if (!audios.length && !textos.length && !subtitulos.length && !escenas.length) return null
   return { audios, textos, subtitulos, escenas, ...(estiloSubtitulos ? { estiloSubtitulos } : {}) }
+}
+
+/**
+ * Los ids de las filas de texto que salen de la declaración (las de solo lectura), para no guardarlas nunca como
+ * propias. Los subtítulos no: los medidos se llaman `sub-N`, como los que el usuario hace con «Auto-subtítulos», y a
+ * esos los separa su marca `ref`.
+ */
+function textosDeclarados(proyecto: string): Set<string> {
+  return new Set((leerDeclaracion(proyecto)?.textos ?? []).map((x) => x.id))
 }
 
 /** La fecha del cambio más reciente entre los clips y lo que el GET devuelve: si no cambió, se reusa la medición. */
@@ -2067,8 +2118,10 @@ export function recortes(
       const orden = normalizarOrden(payload, permitidos)
       const audios = normalizarAudios(payload)
       // Las filas de referencia (los textos que la skill ya quemó en el video) se ven en la línea, pero no se guardan:
-      // quemarlas otra vez en el export las duplicaría. Vuelven a armarse del `edicion.json` en cada GET.
-      const textos = normalizarTextos(payload).filter((t) => !t.ref)
+      // quemarlas otra vez en el export las duplicaría. Vuelven a armarse del `edicion.json` en cada GET. Son de solo
+      // lectura: una que llegue cambiada, o sin su marca `ref` pero con el id de una capa declarada, tampoco se guarda.
+      const declarados = textosDeclarados(proyecto)
+      const textos = normalizarTextos(payload).filter((t) => !t.ref && !declarados.has(t.id))
       // Las filas de referencia (los subtítulos que la skill ya quemó en el video) tampoco se guardan: vuelven a
       // armarse de la declaración en cada GET, con sus marcas y tiempos de la voz medida. Una lista vacía solo guarda
       // `[]` (sin subtítulos en el export) si el archivo ya tenía la clave (`subtitulosAGuardar`).
