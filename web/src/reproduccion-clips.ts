@@ -193,49 +193,65 @@ export type AudioExtra = {
  *  voz, y la voz la dan los tramos de `audiosDeVoz`. */
 export const suenaSuVideo = (c: Pick<ClipRecorte, 'voz'> | undefined) => !c?.voz
 
+const r3 = (n: number) => Math.round(n * 1000) / 1000
+
+/** De dónde sale el audio de un clip, para su onda y su sonido: en una escena con voz generada, el MP4 de su voz (lo que
+ *  suena en la previa y en el export), no el del clip. */
+export const fuenteDeAudio = (c: Pick<ClipRecorte, 'voz' | 'ruta'>) => c.voz ?? c.ruta
+
+/**
+ * Lo que queda del tramo de fuente `inicio`–`fin` (que suena desde el segundo `en` de salida, a `velocidad`) sin los
+ * pedazos `mudos` de esa misma fuente: lo que calla se corta en el MP4 de la voz, así da igual dónde esté la pista.
+ */
+function sinMudos(
+  inicio: number,
+  fin: number,
+  en: number,
+  velocidad: number,
+  mudos: [number, number][]
+): { inicio: number; fin: number; en: number }[] {
+  const quedan: [number, number][] = []
+  let desde = inicio
+  for (const [a, b] of [...mudos].sort((x, y) => x[0] - y[0])) {
+    if (b <= desde || a >= fin) continue
+    if (a > desde + 0.01) quedan.push([desde, a])
+    desde = Math.max(desde, b)
+  }
+  if (fin > desde + 0.01) quedan.push([desde, fin])
+  return quedan.map(([a, b]) => ({ inicio: r3(a), fin: r3(b), en: r3(en + (a - inicio) / velocidad) }))
+}
+
+/** Los segundos del MP4 de la voz de `clip` que callan: los de sus líneas sin regenerar. */
+const mudosDe = (clip: string, lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[]) =>
+  lineas.filter((l) => l.clip === clip && l.sinRegenerar).map((l): [number, number] => [l.inicio, l.fin])
+
 /**
  * Lo que suena de cada escena con voz generada en la previa, como en el export (`unir.py` usa
  * `revision/esc-NN-voz.mp4` en vez del clip): un audio por tramo de su audio enlazado (`piezasDeAudio`), del MP4 de la
  * voz y con el volumen y los fundidos del clip, sin ducking (`origenClip`: es voz). Donde una línea sigue sin
  * regenerar no suena nada: el MP4 aún lleva la de antes. Separada o muda, la escena no suena por aquí (su pista
- * separada ya es la voz); una copia del clip tampoco, como en `unir.py`.
+ * separada ya es la voz, y la corta `audiosSinLineasMudas`); una copia del clip tampoco, como en `unir.py`.
  */
 export function audiosDeVoz(
   pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
   ajustes: Record<string, Partial<AjusteClip> | undefined>,
   clips: Pick<ClipRecorte, 'nombre' | 'voz'>[],
-  lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'tramos'>[]
+  lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[]
 ): (AudioExtra & { id: string; src: string })[] {
   const voz = new Map(clips.filter((c) => c.voz).map((c) => [c.nombre, c.voz as string]))
   const out: (AudioExtra & { id: string; src: string })[] = []
-  const r3 = (n: number) => Math.round(n * 1000) / 1000
   const piezas = piezasDeAudio(pos, ajustes)
   for (const p of piezas) {
     const src = voz.get(p.nombre)
     const a = ajustes[p.nombre]
     if (!src || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) continue
-    const fin = p.en + (p.fin - p.inicio) / p.velocidad
-    // Lo que callan las líneas sin regenerar de esta escena, en segundos de salida.
-    const mudos = lineas
-      .filter((l) => l.clip === p.nombre && l.sinRegenerar)
-      .flatMap((l) => l.tramos)
-      .filter((t) => t.fin > p.en && t.en < fin)
-      .sort((x, y) => x.en - y.en)
-    const suenan: [number, number][] = []
-    let desde = p.en
-    for (const m of mudos) {
-      if (m.en > desde + 0.01) suenan.push([desde, m.en])
-      desde = Math.max(desde, m.fin)
-    }
-    if (fin > desde + 0.01) suenan.push([desde, fin])
+    const suenan = sinMudos(p.inicio, p.fin, p.en, p.velocidad, mudosDe(p.nombre, lineas))
     const propias = piezas.filter((x) => x.nombre === p.nombre)
-    suenan.forEach(([a0, b0], k) => {
+    suenan.forEach((t, k) => {
       out.push({
         id: `voz:${p.nombre}:${p.i}:${p.j}:${k}`,
         src,
-        inicio: r3(p.inicio + (a0 - p.en) * p.velocidad),
-        fin: r3(p.inicio + (b0 - p.en) * p.velocidad),
-        en: r3(a0),
+        ...t,
         volumen: a?.volumen ?? 1,
         velocidad: p.velocidad,
         origenClip: p.nombre,
@@ -246,6 +262,50 @@ export function audiosDeVoz(
     })
   }
   return out
+}
+
+/**
+ * Las pistas separadas de la voz de una escena (su `src` es la `voz` del clip de `origenClip`), sin lo que callan sus
+ * líneas sin regenerar: la misma regla que el audio enlazado (`audiosDeVoz`), así separar no cambia lo que se oye. Un
+ * pedazo que pierde su principio o su final pierde también ese fundido. Las demás pistas, tal cual.
+ */
+export function audiosSinLineasMudas<T extends AudioExtra & { id: string; src: string; origenClip?: string }>(
+  audios: T[],
+  clips: Pick<ClipRecorte, 'nombre' | 'voz'>[],
+  lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[]
+): T[] {
+  const voz = new Map(clips.filter((c) => c.voz).map((c) => [c.nombre, c.voz as string]))
+  return audios.flatMap((a) => {
+    const mudos = a.origenClip && voz.get(a.origenClip) === a.src ? mudosDe(a.origenClip, lineas) : []
+    if (!mudos.length) return [a]
+    // Sin `fin`, hasta el final del archivo: el último pedazo lo sigue siendo.
+    const fin = a.fin > a.inicio ? a.fin : Number.POSITIVE_INFINITY
+    const quedan = sinMudos(a.inicio, fin, a.en, velocidadDe(a), mudos)
+    if (quedan.length === 1 && quedan[0].inicio === a.inicio && quedan[0].fin === fin) return [a]
+    return quedan.map((t, k) => ({
+      ...a,
+      id: `${a.id}:${k}`,
+      inicio: t.inicio,
+      fin: Number.isFinite(t.fin) ? t.fin : 0,
+      en: t.en,
+      fadeIn: t.inicio === a.inicio ? a.fadeIn : 0,
+      fadeOut: t.fin === fin ? a.fadeOut : 0
+    }))
+  })
+}
+
+/** Lo que se oye de la voz al recorrer la línea en el segundo `t`: el archivo y su segundo, como al reproducir
+ *  (`sonidoExtra`), o `null` si ahí no suena voz. */
+export function vozAlRecorrer(
+  audios: (AudioExtra & { src: string })[],
+  t: number,
+  total: number
+): { src: string; srcT: number } | null {
+  for (const a of audios) {
+    const s = sonidoExtra(a, t, { total })
+    if (s && s.ganancia > 0.001) return { src: a.src, srcT: r3(s.srcT) }
+  }
+  return null
 }
 
 /**

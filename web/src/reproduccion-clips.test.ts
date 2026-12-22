@@ -9,7 +9,8 @@ import {
   ajusteBase,
   CORTE_SUTIL,
   type ClipRecorte,
-  calcularPosiciones
+  calcularPosiciones,
+  type PistaAudio
 } from '../../shared/recortes.ts'
 import * as motor from './reproduccion-clips.ts'
 import {
@@ -691,8 +692,8 @@ test('la voz generada en la previa: el MP4 de la voz por tramos, y nada donde un
       indice,
       quien: 'Ana',
       texto: '',
-      inicio: 0,
-      fin: 0,
+      inicio: [0.3, 1.65][indice],
+      fin: [1.3, 3.65][indice],
       sinRegenerar: s,
       tramos: [[{ en: 4.3, fin: 5.3 }], [{ en: 5.65, fin: 7.65 }]][indice]
     }))
@@ -715,4 +716,59 @@ test('la voz generada en la previa: el MP4 de la voz por tramos, y nada donde un
   // Y el `<video>` de esa escena no suena: su audio es el de antes de la voz.
   assert.equal(motor.suenaSuVideo(clips[1]), false)
   assert.equal(motor.suenaSuVideo(clips[0]), true)
+})
+
+test('separada o enlazada, la voz calla igual sus líneas sin regenerar, aunque la pista se haya movido', () => {
+  const clips: ClipRecorte[] = [clip('esc-01', 4), { ...clip('esc-02', 8), voz: 'revision/esc-02-voz.mp4' }]
+  // La línea 1 de esc-02 suena en el segundo 1,65–3,65 de su MP4 y sigue sin regenerar; la 0 está bien.
+  const lineas = [
+    { clip: 'esc-02', indice: 0, sinRegenerar: false, inicio: 0.3, fin: 1.3 },
+    { clip: 'esc-02', indice: 1, sinRegenerar: true, inicio: 1.65, fin: 3.65 }
+  ]
+  const pista = (id: string, o: Partial<PistaAudio>): PistaAudio => ({
+    id,
+    nombre: id,
+    src: 'revision/esc-02-voz.mp4',
+    inicio: 0,
+    fin: 8,
+    en: 0,
+    volumen: 1,
+    silencio: false,
+    fadeIn: 0.2,
+    fadeOut: 0.3,
+    origenClip: 'esc-02',
+    ...o
+  })
+  const audios = [
+    pista('a', { inicio: 0, fin: 2, en: 10 }),
+    pista('b', { inicio: 2, fin: 8, en: 20, velocidad: 2 }),
+    pista('musica', { src: 'musica.mp3', origenClip: undefined, inicio: 0, fin: 30 }),
+    pista('esc-01', { src: 'clips/esc-01.mp4', origenClip: 'esc-01', fin: 4 })
+  ]
+  const ver = (ls: typeof lineas) =>
+    motor.audiosSinLineasMudas(audios, clips, ls).map((a) => [a.id, a.inicio, a.fin, a.en, a.fadeIn, a.fadeOut])
+  // La pista `a` (movida al segundo 10) pierde 1,65–2 de su fuente; la `b` (a 2×), 2–3,65, que en salida es 20–20,825.
+  assert.deepEqual(ver(lineas), [
+    ['a:0', 0, 1.65, 10, 0.2, 0],
+    ['b:0', 3.65, 8, 20.825, 0, 0.3],
+    ['musica', 0, 30, 0, 0.2, 0.3],
+    ['esc-01', 0, 4, 0, 0.2, 0.3]
+  ])
+  // Todo regenerado: las pistas quedan tal cual, con su id.
+  assert.deepEqual(motor.audiosSinLineasMudas(audios, clips, [{ ...lineas[1], sinRegenerar: false }]), audios)
+})
+
+test('la onda y el sonido al recorrer una escena con voz generada son los de su voz, enlazada o separada', () => {
+  const tts = { ...clip('esc-02', 8), voz: 'revision/esc-02-voz.mp4' }
+  assert.equal(motor.fuenteDeAudio(tts), 'revision/esc-02-voz.mp4')
+  assert.equal(motor.fuenteDeAudio(clip('esc-01', 4)), clip('esc-01', 4).ruta)
+  // Al recorrer suena lo que sonaría al reproducir: la voz de la escena, y nada donde calla una línea sin regenerar.
+  const voz = [
+    { id: 'v0', src: 'revision/esc-02-voz.mp4', inicio: 0, fin: 1.65, en: 4, volumen: 1 },
+    { id: 'v1', src: 'revision/esc-02-voz.mp4', inicio: 3.65, fin: 8, en: 7.65, volumen: 1 }
+  ]
+  assert.deepEqual(motor.vozAlRecorrer(voz, 5, 20), { src: 'revision/esc-02-voz.mp4', srcT: 1 })
+  assert.equal(motor.vozAlRecorrer(voz, 6, 20), null)
+  assert.deepEqual(motor.vozAlRecorrer(voz, 8.65, 20), { src: 'revision/esc-02-voz.mp4', srcT: 4.65 })
+  assert.equal(motor.vozAlRecorrer(voz, 2, 20), null)
 })

@@ -1849,7 +1849,7 @@ export function recortes(
               proyecto,
               clipsBase.map((c) => c.nombre)
             )
-            return lineasDeVoz(pos, doc.clips, voces, await vozEnMp4(proyecto, voces)).map((l) => ({
+            return lineasDeVoz(pos, doc.clips, voces, await vozEnMp4(proyecto, voces), doc.audios ?? []).map((l) => ({
               clip: l.clip,
               indice: l.indice,
               quien: l.quien,

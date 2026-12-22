@@ -192,6 +192,37 @@ test('cada línea de voz en su segundo de salida: tras los recortes, la velocida
   ])
 })
 
+test('con el audio separado, cada línea va con la pista separada de su voz, aunque se haya movido', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 8)]
+  const aj: Record<string, Partial<AjusteClip>> = { 'esc-02': { audioSeparado: true, silencio: true, volumen: 0 } }
+  const pos = calcularPosiciones(clips, aj)
+  // La voz de esc-02 separada en dos pistas: la primera movida 2 s antes, la segunda a 2× (dura la mitad).
+  const audios = [
+    { origenClip: 'esc-02', inicio: 0, fin: 2, en: 2 },
+    { origenClip: 'esc-02', inicio: 2, fin: 8, en: 10, velocidad: 2 },
+    { origenClip: 'esc-01', inicio: 0, fin: 4, en: 0 }
+  ]
+  assert.deepEqual(
+    lineasDeVoz(pos, aj, voces(), enMp4, audios).map((l) => [l.indice, l.tramos.map((t) => [t.en, t.fin])]),
+    [
+      [0, [[2.3, 3.3]]],
+      [
+        1,
+        [
+          [3.65, 4],
+          [10, 10.825]
+        ]
+      ],
+      [2, [[11, 11.5]]]
+    ]
+  )
+  // Sin las pistas, una escena separada no tiene dónde sonar.
+  assert.deepEqual(
+    lineasDeVoz(pos, aj, voces(), enMp4).map((l) => l.tramos),
+    [[], [], []]
+  )
+})
+
 test('una línea cambiada queda «sin regenerar» hasta que el MP4 de su voz la lleva', () => {
   const clips = [clip('esc-02', 8)]
   const pos = calcularPosiciones(clips, {})

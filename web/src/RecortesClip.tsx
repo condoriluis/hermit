@@ -24,13 +24,15 @@ import {
   MascaraDisolver,
   paso,
   audiosDeVoz,
+  audiosSinLineasMudas,
   programaDe,
   reponer,
   type SegProg,
   solo,
   sonidoExtra,
   suenaSuVideo,
-  verEnPausa
+  verEnPausa,
+  vozAlRecorrer
 } from './reproduccion-clips'
 import './Recortes.css'
 import {
@@ -616,22 +618,29 @@ export function MonitorRecortes(props: {
   ajustesRef.current = ajustes
   const clipsRef = useRef(datos.clips)
   clipsRef.current = datos.clips
-  // Las escenas con voz generada suenan con el MP4 de su voz, por tramos, como el export (`audiosDeVoz`).
-  const audiosVoz = useMemo((): PistaAudio[] => {
-    if (!props.voces) return []
+  // Las escenas con voz generada suenan con el MP4 de su voz, por tramos, como el export (`audiosDeVoz`); separada,
+  // su pista calla lo mismo (`audiosSinLineasMudas`): las líneas sin regenerar no suenan.
+  const audiosPrevia = useMemo((): PistaAudio[] => {
+    const audios = props.audios ?? []
+    if (!props.voces) return audios
     const p = calcularPosiciones(datos.clips, ajustes, props.orden)
-    const lineas = lineasDeVoz(p, ajustes, props.voces, datos.vozEnMp4)
-    return audiosDeVoz(p, ajustes, datos.clips, lineas).map((a) => ({
-      nombre: 'Voz',
-      silencio: false,
-      fadeIn: 0,
-      fadeOut: 0,
-      volumen: 1,
-      ...a
-    }))
-  }, [datos.clips, datos.vozEnMp4, ajustes, props.orden, props.voces])
+    const lineas = lineasDeVoz(p, ajustes, props.voces, datos.vozEnMp4, audios)
+    const enlazada = audiosDeVoz(p, ajustes, datos.clips, lineas).map(
+      (a): PistaAudio => ({ nombre: 'Voz', silencio: false, fadeIn: 0, fadeOut: 0, volumen: 1, ...a })
+    )
+    return [...audiosSinLineasMudas(audios, datos.clips, lineas), ...enlazada]
+  }, [datos.clips, datos.vozEnMp4, ajustes, props.orden, props.voces, props.audios])
   const audiosRef = useRef<PistaAudio[]>([])
-  audiosRef.current = [...(props.audios ?? []), ...audiosVoz]
+  audiosRef.current = audiosPrevia
+  // Al recorrer suena la voz generada que sonaría ahí al reproducir, enlazada o separada; lo demás, como antes, calla.
+  const vozRecorrerRef = useRef<{
+    audio: HTMLAudioElement | null
+    ultimo: number
+    parar?: ReturnType<typeof setTimeout>
+  }>({
+    audio: null,
+    ultimo: 0
+  })
   const ocultoRef = useRef(!!props.videoOculto)
   ocultoRef.current = !!props.videoOculto
   const silencioGlobalRef = useRef(!!props.audioSilenciadoGlobal)
@@ -1013,9 +1022,34 @@ export function MonitorRecortes(props: {
    * pedidos se pisan y al terminar va al último: el ratón pide más rápido de lo que se decodifica, y buscar cada uno
    * dejaría la imagen atrás. El proxy busca en milisegundos; con la fuente, se ven menos cuadros pero nunca viejos.
    */
+  function sonarVozAl(t: number) {
+    const r = vozRecorrerRef.current
+    const ahora = performance.now()
+    if (silencioGlobalRef.current || ahora - r.ultimo < 70) return
+    const voces = new Set(clipsRef.current.flatMap((c) => (c.voz ? [c.voz] : [])))
+    const s = vozAlRecorrer(
+      audiosRef.current.filter((a) => voces.has(a.src)),
+      t,
+      totalRef.current
+    )
+    if (!s) return
+    r.ultimo = ahora
+    if (!r.audio) r.audio = new Audio()
+    const a = r.audio
+    const url = urlPieza(rutaAbs(s.src))
+    if (a.dataset.src !== url) {
+      a.src = url
+      a.dataset.src = url
+    }
+    a.currentTime = s.srcT
+    void a.play().catch(() => {})
+    clearTimeout(r.parar)
+    r.parar = setTimeout(() => a.pause(), 120)
+  }
   function recorrer(t: number) {
     if (enVivo) return // La composición en vivo ya sigue al cabezal (`m.ir`).
     if (sonando) parar()
+    sonarVozAl(t)
     const s = scrub.current
     s.t = clamp(t, 0, total)
     if (barra.current && total > 0) barra.current.style.width = `${(s.t / total) * 100}%`
