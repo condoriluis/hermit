@@ -10,10 +10,13 @@ import {
   type LineaEnMp4,
   lineasDeVoz,
   limpiarAudio,
+  normalizarSubtitulos,
+  normalizarTextos,
   type PistaAudio,
   piezasDeAudio,
   rangosDeVoz,
   tiemposDeVoz,
+  tipoDePieza,
   VOZ_ENTRE_LINEAS,
   VOZ_INICIO,
   type VocesProyecto,
@@ -265,4 +268,43 @@ test('editar una línea de voz: texto, quién la dice y la voz del personaje, si
   assert.throws(() => editarLineaVoz(v, 'esc-02', 0, { texto: '  ' }), /texto/)
   // Sin cambios devuelve el mismo objeto.
   assert.equal(editarLineaVoz(v, 'esc-02', 0, { texto: 'Hola.' }), v)
+})
+
+// Spec 15.O (issue 171): el contrato de las capas que declara un estilo.
+test('tipoDePieza: cada nombre de la tabla tiene su tipo, y lo que no está en ella no tiene ninguno', () => {
+  assert.equal(tipoDePieza('textos'), 'texto')
+  assert.equal(tipoDePieza('puesto'), 'texto')
+  assert.equal(tipoDePieza('subtitulos'), 'subtitulo')
+  assert.equal(tipoDePieza('tarjeta'), 'tarjeta')
+  assert.equal(tipoDePieza('fondo'), 'material')
+  assert.equal(tipoDePieza('flash'), 'adorno')
+  assert.equal(tipoDePieza('inventada'), undefined)
+  assert.equal(tipoDePieza(undefined), undefined)
+  // Las claves del prototipo de un objeto no son piezas.
+  assert.equal(tipoDePieza('toString'), undefined)
+})
+
+test('normalizarTextos: la capa de una fila declarada pasa, y las de referencia no le quitan sitio a las propias', () => {
+  const [tarjeta, material, mal, propia] = normalizarTextos([
+    { id: 'c1', texto: 'Caso', desde: 0, hasta: 1, ref: true, capa: 'tarjeta' },
+    { id: 'v2', texto: 'clip.mp4', desde: 0, hasta: 1, ref: true, capa: 'material' },
+    { id: 'c3', texto: 'x', desde: 0, hasta: 1, ref: true, capa: 'adorno' },
+    { id: 't4', texto: 'Mío', desde: 0, hasta: 1, capa: 'tarjeta' }
+  ])
+  assert.equal(tarjeta.capa, 'tarjeta')
+  assert.equal(material.capa, 'material')
+  // Un adorno no es fila, y un texto propio no tiene capa declarada.
+  assert.equal(mal.capa, undefined)
+  assert.equal(propia.capa, undefined)
+  // Un video del motor trae muchas filas de referencia: las 40 propias siguen entrando detrás de ellas.
+  const refs = Array.from({ length: 60 }, (_, i) => ({ id: `c${i}`, texto: 'ref', desde: 0, hasta: 1, ref: true }))
+  const propias = Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, texto: 'mío', desde: 0, hasta: 1 }))
+  const todas = normalizarTextos([...refs, ...propias])
+  assert.equal(todas.filter((t) => !t.ref).length, 40)
+  assert.equal(todas.filter((t) => t.ref).length, 60)
+  const subs = normalizarSubtitulos([
+    ...Array.from({ length: 210 }, (_, i) => ({ id: `c${i}`, texto: 'ref', inicio: i, fin: i + 1, ref: true })),
+    { id: 'sub-mio', texto: 'mío', inicio: 0, fin: 1 }
+  ])
+  assert.ok(subs.some((s) => s.id === 'sub-mio'))
 })
