@@ -30,6 +30,9 @@ este contrato; lo que cambia de un estilo a otro es su director y su material, n
 Lo que un estilo declara de su video (escenas, sonido, y cada capa con su tipo: texto, tarjeta, subtítulo, material o
 adorno) sigue un solo contrato para los 13 estilos, en `docs/agents/editor-declaracion.md` («El contrato de las
 capas»), y se escribe con `scripts/declaracion.py`. El `Comp` del motor declarativo (`scripts/comp.py`) ya lo usa.
+Un estilo cuya plantilla lee lo que el Editor cambia en sus textos, tarjetas y subtítulos (`public/edicion.json` →
+`capas`) los declara editables con `Comp(..., editables=True)`: el formato está en el mismo documento («Las capas
+editables»). Publicidad es el primero.
 
 ## Lo común: `scripts/momentos.py`
 
