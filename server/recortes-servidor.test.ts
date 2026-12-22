@@ -236,3 +236,85 @@ test('las tiras: un índice por fuente, hojas con caché larga, y recortar no re
   assert.deepEqual((await json(`/api/recortes/tiras?${q()}`)).fuentes['esc-03'], f)
   rmSync(join(proyecto, 'recortes.json'), { force: true })
 })
+
+// El panel Medios: un sonido de las skills se copia al proyecto una vez, la copia que nadie usa se borra al abrirlo, y
+// lo que no es del panel (los clips, la música del proyecto, lo importado) se queda.
+test('el panel Medios: catálogo, copia única, limpieza al abrir e importar crudo', { skip: !hayFfmpeg }, async () => {
+  const audio = join(proyecto, 'audio')
+  const antes = readdirSync(audio).sort()
+  try {
+    const { sonidos } = await json('/api/recortes/sonidos')
+    assert.equal(sonidos.length, 54)
+    assert.ok(
+      sonidos.every((s: object) => !('ruta' in s)),
+      'el catálogo no expone rutas del disco'
+    )
+    const sonido = await pedir(`/api/recortes/sonido?id=${sonidos[0].id}`)
+    assert.equal(sonido.status, 200)
+    assert.equal(sonido.cuerpo.subarray(0, 4).toString('ascii'), 'RIFF')
+    assert.equal((await pedir('/api/recortes/sonido?id=nada')).status, 404)
+
+    // Añadir dos veces el mismo sonido: una copia.
+    const medio = () =>
+      json('/api/recortes/medio', {
+        method: 'POST',
+        body: JSON.stringify({ proyecto, origen: 'sonido', id: sonidos[0].id })
+      })
+    const a = await medio()
+    const b = await medio()
+    assert.equal(a.audio.src, b.audio.src)
+    assert.equal(a.audio.nombre, sonidos[0].nombre)
+    assert.match(a.audio.src, /^audio\/medio-[0-9a-f]{16}\.wav$/)
+    assert.deepEqual(readdirSync(audio).sort(), [...antes, a.audio.src.slice('audio/'.length)].sort())
+    const otro = await json('/api/recortes/medio', {
+      method: 'POST',
+      body: JSON.stringify({ proyecto, origen: 'musica', id: '../../etc/passwd' })
+    })
+    assert.match(otro.error, /no está/)
+
+    // Importar: el cuerpo crudo, a `audio/` del proyecto; lo que no es audio o pasa del tope no queda.
+    const wav = readFileSync(join(audio, 'musica.wav'))
+    const imp = await json(`/api/recortes/importar?${q()}&nombre=${encodeURIComponent('Mi voz.wav')}`, {
+      method: 'POST',
+      body: wav
+    })
+    assert.equal(imp.ok, true)
+    assert.equal(imp.audio.src, 'audio/Mi-voz.wav')
+    assert.ok(imp.audio.duracion > 29)
+    const falso = await pedir(`/api/recortes/importar?${q()}&nombre=x.mp3`, { method: 'POST', body: 'no es audio' })
+    assert.equal(falso.status, 400)
+    const grande = await pedir(`/api/recortes/importar?${q()}&nombre=x.wav`, {
+      method: 'POST',
+      body: wav,
+      headers: { 'content-length': String(100_000_001) }
+    }).catch(() => ({ status: 400 }))
+    assert.equal(grande.status, 400)
+    // La ruta vieja en base64 ya no existe.
+    const vieja = await pedir('/api/recortes/audio', {
+      method: 'POST',
+      body: JSON.stringify({ proyecto, nombre: 'a.wav', base64: wav.toString('base64') })
+    })
+    assert.equal(vieja.status, 404)
+
+    // Al abrir: la copia no la usa ningún audio guardado y se borra; lo importado y la música del proyecto se quedan.
+    await json(`/api/recortes?${q()}&abrir=1`)
+    assert.deepEqual(readdirSync(audio).sort(), [...antes, 'Mi-voz.wav'].sort())
+    assert.equal(readdirSync(join(proyecto, 'clips')).length, CLIPS)
+    // Una copia que sí se usa no se borra.
+    const c = await medio()
+    const recortes = { version: 2, clips: {}, audios: [{ id: 'm1', src: c.audio.src, inicio: 0, fin: 1, en: 0 }] }
+    await json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })
+    await json(`/api/recortes?${q()}&abrir=1`)
+    assert.ok(readdirSync(audio).includes(c.audio.src.slice('audio/'.length)))
+    // Sin `abrir`, una lectura no limpia nada (el Editor abierto puede deshacer el borrado de su audio).
+    await json('/api/recortes', {
+      method: 'POST',
+      body: JSON.stringify({ proyecto, recortes: { version: 2, clips: {} } })
+    })
+    await json(`/api/recortes?${q()}`)
+    assert.ok(readdirSync(audio).includes(c.audio.src.slice('audio/'.length)))
+  } finally {
+    for (const f of readdirSync(audio)) if (!antes.includes(f)) rmSync(join(audio, f), { force: true })
+    rmSync(join(proyecto, 'recortes.json'), { force: true })
+  }
+})
