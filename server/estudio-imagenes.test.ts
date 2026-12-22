@@ -313,6 +313,38 @@ test('una imagen subida entra a la galería lista para editarla, con su formato 
       [subida.cuerpo.id]
     )
     assert.deepEqual(await readFile(join(app, 'data', 'imagenes', `${subida.cuerpo.id}.jpg`)), png)
+    assert.equal(subida.cuerpo.nombre, undefined)
+    // Una imagen de un chat que se abre en el editor llega con su título: queda como su nombre, en su `.json`; los
+    // archivos no cambian de nombre. Uno de más de 120 caracteres se corta; uno vacío no pone nombre.
+    await writeFile(join(carpeta, '1795276800001-imagen-2.png'), png)
+    const conTitulo = await pedir('/api/flow/estudio/subir', {
+      ruta: join(carpeta, '1795276800001-imagen-2.png'),
+      nombre: '  Portada   de enero  '
+    })
+    assert.equal(conTitulo.status, 200)
+    assert.equal(conTitulo.cuerpo.nombre, 'Portada de enero')
+    const guardada = JSON.parse(
+      await readFile(join(app, 'data', 'imagenes', `${conTitulo.cuerpo.id}.json`), 'utf8')
+    ) as { nombre?: string }
+    assert.equal(guardada.nombre, 'Portada de enero')
+    assert.deepEqual(await readFile(join(app, 'data', 'imagenes', `${conTitulo.cuerpo.id}.jpg`)), png)
+    assert.deepEqual(await readFile(join(carpeta, '1795276800001-imagen-2.png')), png)
+    const largo = await pedir('/api/flow/estudio/subir', {
+      ruta: join(carpeta, '1795276800001-imagen-2.png'),
+      nombre: 'x'.repeat(300)
+    })
+    assert.equal(largo.cuerpo.nombre, 'x'.repeat(120))
+    const vacio = await pedir('/api/flow/estudio/subir', {
+      ruta: join(carpeta, '1795276800001-imagen-2.png'),
+      nombre: '  '
+    })
+    assert.equal(vacio.status, 200)
+    assert.equal(vacio.cuerpo.nombre, undefined)
+    const enGaleria = await pedir('/api/flow/estudio')
+    assert.equal(
+      enGaleria.cuerpo.imagenes.find((i: { id: string }) => i.id === conTitulo.cuerpo.id)?.nombre,
+      'Portada de enero'
+    )
     // Fuera de la carpeta de adjuntos no se sube nada.
     await writeFile(join(app, 'secreto.png'), png)
     assert.equal((await pedir('/api/flow/estudio/subir', { ruta: join(app, 'secreto.png') })).status, 400)
