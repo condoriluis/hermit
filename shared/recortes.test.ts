@@ -5,11 +5,18 @@ import {
   type ClipRecorte,
   calcularPosiciones,
   durPista,
+  editarLineaVoz,
   factorDucking,
+  type LineaEnMp4,
+  lineasDeVoz,
   limpiarAudio,
   type PistaAudio,
   piezasDeAudio,
   rangosDeVoz,
+  tiemposDeVoz,
+  VOZ_ENTRE_LINEAS,
+  VOZ_INICIO,
+  type VocesProyecto,
   vozEn
 } from './recortes.ts'
 
@@ -117,4 +124,105 @@ test('una sola regla de ducking: la música baja bajo la voz, la voz nunca bajo 
     rangosDeVoz(calcularPosiciones(clips, ajustes), ajustes, [{ ...voz, silencio: true }]).map((r) => r[0]),
     [0]
   )
+})
+
+test('las líneas de voz van donde las pone voz_tts.py: INICIO, ENTRE_LINEAS y lo que dura cada WAV', () => {
+  assert.equal(VOZ_INICIO, 0.3)
+  assert.equal(VOZ_ENTRE_LINEAS, 0.35)
+  // 0,3 + 1,5 + 0,35 = 2,15; la última no pasa del final del clip.
+  assert.deepEqual(tiemposDeVoz([1.5, 2, 4], 7), [
+    [0.3, 1.8],
+    [2.15, 4.15],
+    [4.5, 7]
+  ])
+})
+
+/** Una escena con tres líneas, todas en el MP4 de su voz (1 s, 2 s y 1 s). */
+const voces = (): VocesProyecto => ({
+  personajes: { Ana: 'voz-a', Beto: 'voz-b' },
+  escenas: {
+    'esc-02': [
+      { quien: 'Ana', texto: 'Hola.' },
+      { quien: 'Beto', texto: '¿Qué tal?' },
+      { quien: 'Ana', texto: 'Bien.' }
+    ]
+  }
+})
+const enMp4 = {
+  'esc-02': [
+    { voz: 'voz-a', texto: 'Hola.', dur: 1 },
+    { voz: 'voz-b', texto: '¿Qué tal?', dur: 2 },
+    { voz: 'voz-a', texto: 'Bien.', dur: 1 }
+  ]
+}
+
+test('cada línea de voz en su segundo de salida: tras los recortes, la velocidad y el orden', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 8)]
+  const tramos = (aj: Record<string, Partial<AjusteClip>>, orden?: string[]) =>
+    lineasDeVoz(calcularPosiciones(clips, aj, orden), aj, voces(), enMp4).map((l) => [
+      l.indice,
+      l.quien,
+      l.tramos.map((t) => [t.en, t.fin])
+    ])
+  // En la fuente: 0,3–1,3; 1,65–3,65; 4–5. esc-02 empieza en el segundo 4.
+  assert.deepEqual(tramos({}), [
+    [0, 'Ana', [[4.3, 5.3]]],
+    [1, 'Beto', [[5.65, 7.65]]],
+    [2, 'Ana', [[8, 9]]]
+  ])
+  // Primero en el orden, a 2× y sin su primer segundo: la línea 0 pierde lo que cae antes de `desde`.
+  assert.deepEqual(tramos({ 'esc-02': { desde: 1, velocidad: 2 } }, ['esc-02', 'esc-01']), [
+    [0, 'Ana', [[0, 0.15]]],
+    [1, 'Beto', [[0.325, 1.325]]],
+    [2, 'Ana', [[1.5, 2]]]
+  ])
+  // Un `quita` en medio de la línea 1 la parte en dos tramos; una línea que cae entera fuera no tiene tramos.
+  assert.deepEqual(tramos({ 'esc-02': { quita: [[2, 3]], hasta: 3.9 } }), [
+    [0, 'Ana', [[4.3, 5.3]]],
+    [
+      1,
+      'Beto',
+      [
+        [5.65, 6],
+        [6, 6.65]
+      ]
+    ],
+    [2, 'Ana', []]
+  ])
+})
+
+test('una línea cambiada queda «sin regenerar» hasta que el MP4 de su voz la lleva', () => {
+  const clips = [clip('esc-02', 8)]
+  const pos = calcularPosiciones(clips, {})
+  const sin = (v: VocesProyecto, mp4: Record<string, LineaEnMp4[]> = enMp4) =>
+    lineasDeVoz(pos, {}, v, mp4).map((l) => l.sinRegenerar)
+  assert.deepEqual(sin(voces()), [false, false, false])
+  // Otro texto: solo esa. Los espacios de los bordes no cuentan (`strip()` de voz_tts.py).
+  const v = voces()
+  v.escenas['esc-02'][1] = { quien: 'Beto', texto: '¿Y tú?' }
+  v.escenas['esc-02'][0] = { quien: 'Ana', texto: '  Hola. ' }
+  assert.deepEqual(sin(v), [false, true, false])
+  // Otra voz para Ana: sus dos líneas, en todas las escenas.
+  assert.deepEqual(sin({ ...voces(), personajes: { Ana: 'voz-c', Beto: 'voz-b' } }), [true, false, true])
+  // Sin MP4 armado, ninguna suena todavía. La que sigue sin regenerar ocupa el lugar de lo que suena en él.
+  assert.deepEqual(sin(voces(), {}), [true, true, true])
+  const l = lineasDeVoz(pos, {}, v, enMp4)[1]
+  assert.deepEqual([l.inicio, l.fin], [1.65, 3.65])
+})
+
+test('editar una línea de voz: texto, quién la dice y la voz del personaje, sin inventar personajes ni voces', () => {
+  const v = voces()
+  const texto = editarLineaVoz(v, 'esc-02', 1, { texto: '  ¿Y tú? ' })
+  assert.deepEqual(texto.escenas['esc-02'][1], { quien: 'Beto', texto: '¿Y tú?' })
+  assert.deepEqual(v.escenas['esc-02'][1].texto, '¿Qué tal?', 'no toca el original')
+  assert.deepEqual(editarLineaVoz(v, 'esc-02', 1, { quien: 'Ana' }).escenas['esc-02'][1].quien, 'Ana')
+  // La voz es del personaje: cambia en todas sus líneas y escenas.
+  assert.deepEqual(editarLineaVoz(v, 'esc-02', 0, { voz: 'voz-b' }).personajes, { Ana: 'voz-b', Beto: 'voz-b' })
+  assert.throws(() => editarLineaVoz(v, 'esc-02', 0, { voz: 'otra' }), /voz/)
+  assert.throws(() => editarLineaVoz(v, 'esc-02', 0, { quien: 'Carla' }), /Carla/)
+  assert.throws(() => editarLineaVoz(v, 'esc-02', 3, { texto: 'x' }), /línea/)
+  assert.throws(() => editarLineaVoz(v, 'esc-09', 0, { texto: 'x' }), /esc-09/)
+  assert.throws(() => editarLineaVoz(v, 'esc-02', 0, { texto: '  ' }), /texto/)
+  // Sin cambios devuelve el mismo objeto.
+  assert.equal(editarLineaVoz(v, 'esc-02', 0, { texto: 'Hola.' }), v)
 })

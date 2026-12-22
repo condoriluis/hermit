@@ -11,7 +11,8 @@ import type {
   FormatoVideo,
   OverlayTexto,
   PistaAudio,
-  SubtituloItem
+  SubtituloItem,
+  VocesProyecto
 } from './recortes.ts'
 
 export type SnapshotEdicion = {
@@ -26,6 +27,8 @@ export type SnapshotEdicion = {
   pistaVideo?: EstadoPista
   pistaAudio?: EstadoPista
   audioPistas?: Record<string, EstadoPistaAudio>
+  /** La voz generada (`voces/*.json`, Spec 15.D): fuera de `recortes.json`, pero se deshace con lo demás. */
+  voces?: VocesProyecto
 }
 
 export type SeleccionEditor =
@@ -34,6 +37,7 @@ export type SeleccionEditor =
   | { tipo: 'audio'; id: string; extra?: string[] }
   | { tipo: 'texto'; id: string }
   | { tipo: 'sub'; id: string }
+  | { tipo: 'voz'; clip: string; indice: number }
   | null
 
 export type EstadoGuardado = 'guardado' | 'pendiente' | 'guardando' | 'error'
@@ -84,7 +88,8 @@ export function claveSnapshot(s: SnapshotEdicion): string {
     ...(s.exportar ? { exportar: s.exportar } : {}),
     ...(s.pistaVideo ? { pistaVideo: s.pistaVideo } : {}),
     ...(s.pistaAudio ? { pistaAudio: s.pistaAudio } : {}),
-    ...(s.audioPistas ? { audioPistas: s.audioPistas } : {})
+    ...(s.audioPistas ? { audioPistas: s.audioPistas } : {}),
+    ...(s.voces ? { voces: s.voces } : {})
   })
 }
 
