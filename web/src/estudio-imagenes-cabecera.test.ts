@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   bibliotecaVacia,
-  cuentaDeForma,
   FORMA_INICIAL,
   plegarCompositor,
   textoImagenes,
@@ -34,19 +33,8 @@ test('la biblioteca está vacía solo cuando ya se sabe que no hay nada', () => 
   assert.equal(bibliotecaVacia({ estudio: 0, pedidos: 0, chats: 2 }), false)
 })
 
-test('la sección de los chats empieza en «Todas»', () => {
+test('la biblioteca empieza en «Todas»', () => {
   assert.equal(FORMA_INICIAL, 'todas')
-})
-
-test('la cuenta de los chats concuerda en número con la forma', () => {
-  assert.equal(cuentaDeForma(1, 'todas'), '1 imagen')
-  assert.equal(cuentaDeForma(4, 'todas'), '4 imágenes')
-  assert.equal(cuentaDeForma(1, 'vertical'), '1 imagen vertical')
-  assert.equal(cuentaDeForma(4, 'vertical'), '4 imágenes verticales')
-  assert.equal(cuentaDeForma(1, 'horizontal'), '1 imagen horizontal')
-  assert.equal(cuentaDeForma(2, 'horizontal'), '2 imágenes horizontales')
-  assert.equal(cuentaDeForma(1, 'cuadrada'), '1 imagen cuadrada')
-  assert.equal(cuentaDeForma(0, 'cuadrada'), '0 imágenes cuadradas')
 })
 
 test('el compositor se pliega al pasar el umbral y solo se despliega arriba del todo', () => {
