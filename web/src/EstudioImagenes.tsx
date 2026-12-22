@@ -750,7 +750,7 @@ export function EstudioImagenes({
                     flotante
                     nombre="Más acciones"
                     titulo="Más acciones"
-                    label={<Icono de="tres" />}
+                    label={<Icono de="puntos" />}
                     value=""
                     disabled={!!borrando}
                     groups={[
