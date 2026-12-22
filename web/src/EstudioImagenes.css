@@ -22,11 +22,7 @@
 .imagenes-subir:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .imagenes-subir svg { width: 15px; height: 15px; flex: none; color: var(--acento-imagen); }
 .creacion-portada .imagenes-subir { height: auto; padding: 9px 18px; }
-.estudio-imagenes h2 { margin: 0 0 10px; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
-.estudio-imagenes .galeria-head h2 { margin: 0 0 4px; }
-.estudio-imagenes .galeria-head p { margin: 0; font-size: 12.5px; }
 .estudio-imagenes p { margin: 0; }
-.imagen-galeria-vacia { border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel); }
 body .imagen-formulario.composer { --acento-modelo: var(--acento-imagen); width: 100%; margin: 0; padding: 14px 16px; box-sizing: border-box; }
 .imagen-formulario textarea { display: block; box-sizing: border-box; width: 100%; min-height: 46px; max-height: min(280px, 40vh); field-sizing: content; overflow-y: auto; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; line-height: 1.5; }
 .imagen-formulario textarea::placeholder { color: var(--muted); }
@@ -65,8 +61,6 @@ body .imagen-formulario .imagen-selector:is([data-elegido], :has(> .picker.open)
 .imagen-estado p.bad { color: var(--bad); }
 .imagen-estado a { color: var(--accent); }
 .imagen-estado a:hover { color: var(--accent-hover); }
-.imagen-galeria-vacia { display: flex; align-items: center; gap: 12px; padding: 18px; }
-.imagen-galeria-vacia svg { flex: none; width: 24px; height: 24px; color: var(--muted); }
 /* La celda y la rejilla son las de `Piezas.css` (`.imagen-galeria`), las mismas que las imágenes de los chats. Un pedido
    en curso ocupa una celda igual, con su etapa. */
 .imagen-celda-marco.imagen-cargando { isolation: isolate; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 12px; color: var(--muted); text-align: center; }
@@ -131,14 +125,11 @@ body .imagen-formulario .imagen-selector:is([data-elegido], :has(> .picker.open)
 @keyframes imagen-espera { from { mask-position: -110% -120%; opacity: .55; } to { mask-position: 210% 220%; opacity: 1; } }
 @keyframes imagen-brillo { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 @keyframes imagen-progreso { from { background-position: 0 0, -45% 0; } to { background-position: 0 0, 145% 0; } }
-/* La miniatura del estudio no se ve hasta que llega: mientras, la celda enseña el icono. */
-.imagen-mini:not([data-lista]) { opacity: 0; }
 .imagen-metadatos { display: block; color: var(--muted); font-size: 11px; }
 @media (prefers-reduced-motion: no-preference) {
   .imagen-mini[data-lista] { animation: imagen-entrada 230ms ease-out both; }
   .imagen-metadatos { animation: imagen-entrada 180ms ease-out both; }
 }
-.imagen-mostrar-mas { margin-top: 12px; }
 .editor-imagen {
   --tinte-editor: var(--gris-300);
   container: editor-imagen / inline-size;
@@ -372,12 +363,6 @@ body .editor-imagen .imagen-selector .picker-trigger { --tinte-control: var(--ac
 .editor-imagen-menu-herramientas .picker-info:hover { background: var(--panel-2); color: var(--text); }
 .editor-imagen-menu-herramientas .picker-info:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
 .editor-imagen-menu-herramientas .picker-info svg { width: 15px; height: 15px; }
-
-/* «Mis imágenes» va incrustada al final del estudio: la galería de piezas pierde su marco de página
-   (`.galeria` scrollea y se encuadra sola) y su encabezado queda como título de sección. */
-.estudio-imagenes > .galeria { height: auto; overflow: visible; }
-.estudio-imagenes .galeria-dentro { max-width: 100%; padding: 0; }
-.estudio-imagenes .galeria-head h1 { font-size: 20px; }
 
 /* Pantallas angostas: el margen lateral de la página se achica (el de arriba/abajo ya era fluido). */
 @media (max-width: 720px) {
