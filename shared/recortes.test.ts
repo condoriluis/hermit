@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  type AjusteClip,
+  type ClipRecorte,
+  calcularPosiciones,
+  durPista,
+  factorDucking,
+  limpiarAudio,
+  type PistaAudio,
+  piezasDeAudio,
+  rangosDeVoz,
+  vozEn
+} from './recortes.ts'
+
+const clip = (nombre: string, duracion = 8): ClipRecorte => ({
+  nombre,
+  ruta: `clips/${nombre}.mp4`,
+  duracion,
+  desde: 0,
+  hasta: 0,
+  transicion: '',
+  quita: [],
+  cortes: [],
+  volumen: 1,
+  silencio: false,
+  audioSeparado: false,
+  fadeIn: 0,
+  fadeOut: 0
+})
+
+const pista = (p: Partial<PistaAudio> & Pick<PistaAudio, 'id' | 'inicio' | 'fin' | 'en'>): PistaAudio => ({
+  nombre: p.id,
+  src: `audio/${p.id}.wav`,
+  volumen: 1,
+  silencio: false,
+  fadeIn: 0,
+  fadeOut: 0,
+  ...p
+})
+
+test('una pista con velocidad dura en la línea lo que su tramo entre la velocidad, y se guarda', () => {
+  assert.equal(durPista({ inicio: 2, fin: 6, velocidad: 2 }), 2)
+  assert.equal(durPista({ inicio: 2, fin: 6 }), 4)
+  assert.equal(durPista({ inicio: 2, fin: 0, velocidad: 2 }), 0)
+  assert.equal(limpiarAudio({ id: 'a', src: 'x.wav', inicio: 0, fin: 4, en: 1, velocidad: 2 })?.velocidad, 2)
+  // 1× no se escribe; fuera de 0,25–4 se recorta como la del clip.
+  assert.equal(limpiarAudio({ id: 'a', src: 'x.wav', inicio: 0, fin: 4, en: 1, velocidad: 1 })?.velocidad, undefined)
+  assert.equal(limpiarAudio({ id: 'a', src: 'x.wav', inicio: 0, fin: 4, en: 1, velocidad: 9 })?.velocidad, 4)
+})
+
+test('el audio enlazado de cada clip sigue a su imagen: velocidad, quita, orden y borrar', () => {
+  const clips = [clip('esc-01', 8), clip('esc-02', 6)]
+  const ajustes: Record<string, Partial<AjusteClip>> = { 'esc-02': { velocidad: 2, quita: [[1, 2]] } }
+  const piezas = (aj: Record<string, Partial<AjusteClip>>, orden?: string[]) =>
+    piezasDeAudio(calcularPosiciones(clips, aj, orden)).map((p) => [p.nombre, p.inicio, p.fin, p.en, p.velocidad])
+  // A 2× cada tramo de esc-02 dura la mitad en la línea: 0,5 s y 2 s.
+  assert.deepEqual(piezas(ajustes), [
+    ['esc-01', 0, 8, 0, 1],
+    ['esc-02', 0, 1, 8, 2],
+    ['esc-02', 2, 6, 8.5, 2]
+  ])
+  // Moverlo (reordenar) mueve su audio con él.
+  assert.deepEqual(piezas(ajustes, ['esc-02', 'esc-01']), [
+    ['esc-02', 0, 1, 0, 2],
+    ['esc-02', 2, 6, 0.5, 2],
+    ['esc-01', 0, 8, 2.5, 1]
+  ])
+  // Recortarlo recorta su audio.
+  assert.deepEqual(piezas({ ...ajustes, 'esc-01': { hasta: 5 } }).slice(0, 2), [
+    ['esc-01', 0, 5, 0, 1],
+    ['esc-02', 0, 1, 5, 2]
+  ])
+  // Borrarlo entero (todo en `quita`) se lleva su audio.
+  assert.deepEqual(piezas({ ...ajustes, 'esc-01': { quita: [[0, 8]] } }), [
+    ['esc-02', 0, 1, 0, 2],
+    ['esc-02', 2, 6, 0.5, 2]
+  ])
+  // Un fotograma congelado no suena (`unir.py` le pone silencio): no tiene audio.
+  assert.deepEqual(
+    piezas({ 'esc-01': { congelarEn: 1, hasta: 2 } }).map((p) => p[0]),
+    ['esc-02']
+  )
+})
+
+test('una sola regla de ducking: la música baja bajo la voz, la voz nunca bajo sí misma y los sonidos no bajan', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 4), clip('esc-03', 4)]
+  // esc-02 va muda; el audio de esc-03 está separado (su pista es la voz que suena en 8–12).
+  const ajustes: Record<string, Partial<AjusteClip>> = {
+    'esc-02': { silencio: true },
+    'esc-03': { audioSeparado: true, silencio: true, volumen: 0 }
+  }
+  const voz = pista({ id: 'sep-esc-03', inicio: 0, fin: 4, en: 8, origenClip: 'esc-03', ducking: 0.65 })
+  const musica = pista({ id: 'musica', inicio: 0, fin: 30, en: 0, ducking: 0.65 })
+  const sonido = pista({ id: 'golpe', inicio: 0, fin: 1, en: 1 })
+  const rangos = rangosDeVoz(calcularPosiciones(clips, ajustes), ajustes, [voz, musica, sonido])
+  assert.deepEqual(rangos, [
+    [0, 4],
+    [8, 12]
+  ])
+  assert.equal(vozEn(2, rangos), true)
+  assert.equal(vozEn(6, rangos), false, 'esc-02 va muda: ahí no hay voz')
+  assert.equal(vozEn(9, rangos), true, 'la voz separada también es voz')
+  // La música baja su ducking bajo la voz, y vuelve fuera de ella.
+  assert.equal(factorDucking(musica, vozEn(2, rangos)), 0.35)
+  assert.equal(factorDucking(musica, vozEn(6, rangos)), 1)
+  // La voz separada nunca baja, ni bajo su propio tramo, aunque traiga ducking.
+  assert.equal(factorDucking(voz, vozEn(9, rangos)), 1)
+  // Un sonido entra sin ducking: suena tal cual.
+  assert.equal(factorDucking(sonido, vozEn(1.5, rangos)), 1)
+  // El tope de `unir.py` (0,95).
+  assert.equal(factorDucking({ ducking: 2 }, true), 0.05)
+  // Con la pista de audio entera silenciada, no hay voz.
+  assert.deepEqual(rangosDeVoz(calcularPosiciones(clips, ajustes), ajustes, [voz], { silencio: true }), [])
+  // Una voz separada callada tampoco cuenta.
+  assert.deepEqual(
+    rangosDeVoz(calcularPosiciones(clips, ajustes), ajustes, [{ ...voz, silencio: true }]).map((r) => r[0]),
+    [0]
+  )
+})
