@@ -417,3 +417,66 @@ test('con audioOffset, lo separado queda donde sonaba enlazado (como `unir.py`),
   assert.equal(en.doc.clips['esc-02'].audioOffset, 0.5)
   assert.equal(en.doc.clips['esc-02'].silencio, false)
 })
+
+test('setVoiceLine cambia el texto o quién dice una línea de voz, con las reglas del Editor', () => {
+  const clipsBase = [clip('esc-01', 8)]
+  const doc: RecortesDoc = { version: 2, clips: {} }
+  const voces = {
+    personajes: { Ana: 'voz-a', Beto: 'voz-b' },
+    escenas: {
+      'esc-01': [
+        { quien: 'Ana', texto: 'Hola.' },
+        { quien: 'Beto', texto: '¿Qué tal?' }
+      ]
+    }
+  }
+  const r = aplicarAccionTimeline(
+    { clipsBase, doc, voces },
+    { tipo: 'setVoiceLine', clip: 'esc-01', indice: 1, texto: ' ¿Y tú? ', quien: 'Ana' }
+  )
+  assert.equal(r.cambiado, true)
+  assert.equal(r.doc, doc, 'recortes.json no cambia')
+  assert.deepEqual(r.voces?.escenas['esc-01'][1], { quien: 'Ana', texto: '¿Y tú?' })
+  assert.deepEqual(voces.escenas['esc-01'][1], { quien: 'Beto', texto: '¿Qué tal?' })
+  // Lo mismo otra vez no cambia nada.
+  const otra = aplicarAccionTimeline(
+    { clipsBase, doc, voces: r.voces },
+    {
+      tipo: 'setVoiceLine',
+      clip: 'esc-01',
+      indice: 1,
+      texto: '¿Y tú?'
+    }
+  )
+  assert.equal(otra.cambiado, false)
+  // Ni personajes nuevos ni líneas que no existen ni escenas sin voz.
+  const mal = (a: Record<string, unknown>) =>
+    assert.throws(() => aplicarAccionTimeline({ clipsBase, doc, voces }, { tipo: 'setVoiceLine', ...a } as never))
+  mal({ clip: 'esc-01', indice: 0, quien: 'Carla' })
+  mal({ clip: 'esc-01', indice: 5, texto: 'x' })
+  mal({ clip: 'esc-02', indice: 0, texto: 'x' })
+  mal({ clip: 'esc-01', indice: 0, texto: '' })
+  mal({ clip: 'esc-01', indice: 0 })
+  assert.throws(
+    () => aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'setVoiceLine', clip: 'esc-01', indice: 0, texto: 'x' }),
+    /voz generada/
+  )
+})
+
+test('regenVoiceLine pide regenerar una línea que existe, sin tocar recortes.json', () => {
+  const clipsBase = [clip('esc-01', 8)]
+  const doc: RecortesDoc = { version: 2, clips: {} }
+  const voces = { personajes: { Ana: 'voz-a' }, escenas: { 'esc-01': [{ quien: 'Ana', texto: 'Hola.' }] } }
+  const r = aplicarAccionTimeline({ clipsBase, doc, voces }, { tipo: 'regenVoiceLine', clip: 'esc-01', indice: 0 })
+  assert.deepEqual(r.regenerarVoz, { clip: 'esc-01', indice: 0 })
+  assert.equal(r.cambiado, false)
+  assert.equal(r.doc, doc)
+  assert.throws(
+    () => aplicarAccionTimeline({ clipsBase, doc, voces }, { tipo: 'regenVoiceLine', clip: 'esc-01', indice: 1 }),
+    /línea 1/
+  )
+  assert.throws(
+    () => aplicarAccionTimeline({ clipsBase, doc, voces }, { tipo: 'regenVoiceLine', clip: 'esc-02', indice: 0 }),
+    /esc-02/
+  )
+})

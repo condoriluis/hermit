@@ -10,8 +10,10 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import {
   CLIPS,
@@ -21,7 +23,12 @@ import {
   servirEditor,
   vigilarProgramas
 } from '../scripts/editor-de-prueba.ts'
+import { mensaje } from '../shared/errores.ts'
 import { ajusteBase } from '../shared/recortes.ts'
+import { json as responder } from './http.ts'
+import { recortes as apiRecortes, wavDeLinea } from './recortes.ts'
+import type { Sessions } from './sessions.ts'
+import { readCards } from './skills.ts'
 
 /*
  * La API del Editor (`server/recortes.ts`) sobre el proyecto de `npm run medir-editor`: lo que contesta cada ruta,
@@ -364,5 +371,274 @@ test('el panel Medios: catálogo, copia única, limpieza al abrir e importar cru
   } finally {
     for (const f of readdirSync(audio)) if (!antes.includes(f)) rmSync(join(audio, f), { force: true })
     rmSync(join(proyecto, 'recortes.json'), { force: true })
+  }
+})
+
+/* ---------- La voz generada (Spec 15.D) ---------- */
+
+/** Una escena con voz generada y armada (`voces/`, sus WAV y el MP4 de la voz con lo que suena en él), para `fn`. */
+async function conVozGenerada(fn: (voces: string, revision: string) => Promise<void>) {
+  const voces = join(proyecto, 'voces')
+  const revision = join(proyecto, 'revision')
+  mkdirSync(voces, { recursive: true })
+  mkdirSync(join(revision, 'voz'), { recursive: true })
+  writeFileSync(join(voces, 'personajes.json'), JSON.stringify({ Ana: 'voz-a', Beto: 'voz-b' }))
+  writeFileSync(
+    join(voces, 'esc-02.json'),
+    JSON.stringify([
+      { quien: 'Ana', texto: 'Hola.' },
+      { quien: 'Beto', texto: '¿Qué tal?' }
+    ])
+  )
+  copyFileSync(join(proyecto, 'clips', 'esc-02.mp4'), join(revision, 'esc-02-voz.mp4'))
+  writeFileSync(
+    join(revision, 'esc-02-voz.json'),
+    JSON.stringify({
+      lineas: [
+        { quien: 'Ana', voz: 'voz-a', texto: 'Hola.', wav: 'a.wav', dur: 1 },
+        { quien: 'Beto', voz: 'voz-b', texto: '¿Qué tal?', wav: 'b.wav', dur: 2 }
+      ]
+    })
+  )
+  try {
+    await fn(voces, revision)
+  } finally {
+    rmSync(voces, { recursive: true, force: true })
+    rmSync(revision, { recursive: true, force: true })
+    rmSync(join(proyecto, 'recortes.json'), { force: true })
+  }
+}
+
+test('la voz generada: el GET trae las líneas y lo que suena en el MP4 de su voz', { skip: !hayFfmpeg }, async () => {
+  await conVozGenerada(async (_voces, revision) => {
+    const d = await json(`/api/recortes?${q()}`)
+    assert.deepEqual(d.voces, {
+      personajes: { Ana: 'voz-a', Beto: 'voz-b' },
+      escenas: {
+        'esc-02': [
+          { quien: 'Ana', texto: 'Hola.' },
+          { quien: 'Beto', texto: '¿Qué tal?' }
+        ]
+      }
+    })
+    assert.deepEqual(d.vozEnMp4, {
+      'esc-02': [
+        { voz: 'voz-a', texto: 'Hola.', dur: 1 },
+        { voz: 'voz-b', texto: '¿Qué tal?', dur: 2 }
+      ]
+    })
+    // La línea de tiempo del agente las pone en su segundo de salida: esc-02 empieza tras esc-01.
+    const tl = await json(`/api/recortes/timeline?${q()}`)
+    const ini = tl.bloques.find((b: { clip: string }) => b.clip === 'esc-02').inicio
+    assert.deepEqual(
+      tl.lineasVoz.map((l: { indice: number; tramos: { en: number }[]; sinRegenerar: boolean }) => [
+        l.indice,
+        Math.round((l.tramos[0].en - ini) * 100) / 100,
+        l.sinRegenerar
+      ]),
+      [
+        [0, 0.3, false],
+        [1, 1.65, false]
+      ]
+    )
+    // Un MP4 armado antes de ese archivo: suenan los WAV de las líneas tal como están (con la huella de voz_tts.py).
+    rmSync(join(revision, 'esc-02-voz.json'))
+    const ffmpeg = (destino: string, s: number) =>
+      spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=duration=${s}`, destino])
+    ffmpeg(join(revision, 'voz', wavDeLinea('esc-02', 'voz-a', 'Hola.')), 0.5)
+    assert.deepEqual(
+      (await json(`/api/recortes?${q()}`)).vozEnMp4['esc-02'].map((l: { texto: string; dur: number }) => [
+        l.texto,
+        Math.round(l.dur * 10) / 10
+      ]),
+      [['Hola.', 0.5]],
+      'desde la primera línea sin WAV no se sabe qué suena'
+    )
+  })
+})
+
+test('editar una línea de voz escribe voces/*.json, y escribir lo de antes (deshacer) lo devuelve', {
+  skip: !hayFfmpeg
+}, async () => {
+  await conVozGenerada(async (voces) => {
+    const leer = (f: string) => JSON.parse(readFileSync(join(voces, f), 'utf8'))
+    const antes = (await json(`/api/recortes?${q()}`)).voces
+    const guardarVoces = (v: unknown) =>
+      pedir('/api/recortes/voz', { method: 'POST', body: JSON.stringify({ proyecto, voces: v }) })
+    const editadas = {
+      personajes: { Ana: 'voz-b', Beto: 'voz-b' },
+      escenas: { 'esc-02': [{ quien: 'Ana', texto: ' Hola, Beto. ' }, antes.escenas['esc-02'][1]] }
+    }
+    assert.equal((await guardarVoces(editadas)).status, 200)
+    assert.deepEqual(leer('esc-02.json')[0], { quien: 'Ana', texto: 'Hola, Beto.' })
+    assert.deepEqual(leer('personajes.json'), { Ana: 'voz-b', Beto: 'voz-b' })
+    // El MP4 aún lleva lo de antes: la línea 0 queda sin regenerar (lo dice la línea de tiempo del agente).
+    const tl = await json(`/api/recortes/timeline?${q()}`)
+    assert.deepEqual(
+      tl.lineasVoz.map((l: { sinRegenerar: boolean }) => l.sinRegenerar),
+      [true, false]
+    )
+    // Deshacer en el Editor guarda lo de antes: los archivos vuelven a ser los de antes.
+    assert.equal((await guardarVoces(antes)).status, 200)
+    assert.deepEqual(leer('esc-02.json'), antes.escenas['esc-02'])
+    assert.deepEqual(leer('personajes.json'), antes.personajes)
+    // Lo que el Editor no hace: personajes o voces nuevas, otro número de líneas, textos vacíos.
+    for (const mal of [
+      { ...antes, personajes: { ...antes.personajes, Carla: 'voz-a' } },
+      { ...antes, personajes: { Ana: 'voz-z', Beto: 'voz-b' } },
+      { ...antes, escenas: { 'esc-02': [antes.escenas['esc-02'][0]] } },
+      { ...antes, escenas: { 'esc-02': [{ quien: 'Ana', texto: ' ' }, antes.escenas['esc-02'][1]] } }
+    ])
+      assert.equal((await guardarVoces(mal)).status, 400, JSON.stringify(mal))
+    assert.deepEqual(leer('esc-02.json'), antes.escenas['esc-02'])
+    // El agente, por su acción: el mismo archivo, sin tocar recortes.json.
+    const r = await json('/api/recortes/acciones', {
+      method: 'POST',
+      body: JSON.stringify({ proyecto, accion: { tipo: 'setVoiceLine', clip: 'esc-02', indice: 1, texto: '¿Y tú?' } })
+    })
+    assert.equal(r.ok, true)
+    assert.deepEqual(leer('esc-02.json')[1], { quien: 'Beto', texto: '¿Y tú?' })
+    assert.ok(!statSync(join(proyecto, 'recortes.json'), { throwIfNoEntry: false }), 'recortes.json no se crea')
+  })
+})
+
+/*
+ * Regenerar una línea con su propia API del Editor: la app de prueba lleva el `voz_tts.py` de verdad y un `unir.py` de
+ * mentira que tarda (un export en curso), y la API de voz es un servidor de mentira que deja un tono corto de FFmpeg.
+ */
+test('regenerar una línea: solo esa, y nunca mientras se exporta (409)', { skip: !hayFfmpeg }, async () => {
+  const app = mkdtempSync(join(tmpdir(), 'hermit-app-voz-'))
+  const scripts = join(app, 'skills', 'video-base', 'scripts')
+  mkdirSync(scripts, { recursive: true })
+  const real = join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts', 'voz_tts.py')
+  copyFileSync(real, join(scripts, 'voz_tts.py'))
+  writeFileSync(join(scripts, 'unir.py'), 'import time\ntime.sleep(4)\n')
+  const APP = join(import.meta.dirname, '..')
+  const card = readCards(join(APP, 'cards.json'), APP).find((c) => c.id === 'frutinovela')
+  assert.ok(card)
+  const cards = [{ ...card, cwd: dirname(proyecto) }]
+  const { api } = apiRecortes(
+    app,
+    () => cards,
+    {} as Sessions,
+    () => false,
+    () => ''
+  )
+  const servidor = createServer(async (req, res) => {
+    try {
+      if (!(await api(req, res, new URL(req.url ?? '/', 'http://localhost')))) responder(res, 404, {})
+    } catch (e) {
+      if (!res.headersSent) responder(res, 500, { error: mensaje(e) })
+    }
+  })
+  // La API de voz de mentira: anota cada pedido y, tras `espera` ms, deja un tono en `salida`.
+  const pedidos: string[] = []
+  let espera = 0
+  const vozFalsa: Server = createServer((req, res) => {
+    let cuerpo = ''
+    req.on('data', (c) => {
+      cuerpo += c
+    })
+    req.on('end', () => {
+      const d = JSON.parse(cuerpo || '{}')
+      pedidos.push(`${d.voz}|${d.texto}`)
+      setTimeout(() => {
+        execFile('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=duration=0.6', d.salida], () =>
+          responder(res, 200, { estado: 'lista' })
+        )
+      }, espera)
+    })
+  })
+  const escuchar = (s: Server) =>
+    new Promise<string>((listo) =>
+      s.listen(0, '127.0.0.1', () => listo(`http://127.0.0.1:${(s.address() as AddressInfo).port}`))
+    )
+  const base2 = await escuchar(servidor)
+  const urlAntes = process.env.HERMIT_URL
+  process.env.HERMIT_URL = await escuchar(vozFalsa)
+  const post = async (ruta: string, datos: object) => {
+    const r = await fetch(`${base2}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto, ...datos }) })
+    return { status: r.status, cuerpo: await r.json() }
+  }
+  try {
+    await conVozGenerada(async (voces, revision) => {
+      // La línea 1 cambia; la 0 no se pide aunque su WAV de antes (`a.wav`) no esté.
+      writeFileSync(
+        join(voces, 'esc-02.json'),
+        JSON.stringify([
+          { quien: 'Ana', texto: 'Hola.' },
+          { quien: 'Beto', texto: '¿Y tú?' }
+        ])
+      )
+      const r = await post('/api/recortes/voz/regenerar', { clip: 'esc-02', indice: 1 })
+      assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+      assert.deepEqual(pedidos, ['voz-b|¿Y tú?'])
+      const m = JSON.parse(readFileSync(join(revision, 'esc-02-voz.json'), 'utf8'))
+      assert.deepEqual(
+        m.lineas.map((l: { texto: string | null }) => l.texto),
+        [null, '¿Y tú?']
+      )
+      const d = await (await fetch(`${base2}/api/recortes?${q()}`)).json()
+      assert.deepEqual(
+        d.vozEnMp4['esc-02'].map((l: { texto: string | null }) => l.texto),
+        [null, '¿Y tú?']
+      )
+      // Una línea que no existe.
+      assert.equal((await post('/api/recortes/voz/regenerar', { clip: 'esc-02', indice: 9 })).status, 400)
+
+      // Mientras regenera, ni otra línea ni un export; y se ve cómo va.
+      espera = 1500
+      writeFileSync(
+        join(voces, 'esc-02.json'),
+        JSON.stringify([
+          { quien: 'Ana', texto: 'Hola otra vez.' },
+          { quien: 'Beto', texto: '¿Y tú?' }
+        ])
+      )
+      const enCurso = post('/api/recortes/voz/regenerar', { clip: 'esc-02', indice: 0 })
+      let estado = null
+      for (let i = 0; i < 40 && !estado; i++) {
+        await new Promise((r2) => setTimeout(r2, 50))
+        estado = (await (await fetch(`${base2}/api/recortes/voz/estado?${q()}`)).json()).regenerando
+      }
+      assert.equal(estado?.clip, 'esc-02')
+      assert.equal(estado?.indice, 0)
+      assert.equal((await post('/api/recortes/voz/regenerar', { clip: 'esc-02', indice: 1 })).status, 409)
+      assert.equal((await post('/api/recortes/rearmar', {})).status, 409)
+      assert.equal((await enCurso).status, 200)
+      espera = 0
+
+      // Con un export en curso, regenerar se niega (409), también por la acción del agente, y no pide nada.
+      assert.equal((await post('/api/recortes/rearmar', {})).status, 200)
+      pedidos.length = 0
+      const r409 = await post('/api/recortes/voz/regenerar', { clip: 'esc-02', indice: 1 })
+      assert.equal(r409.status, 409)
+      assert.match(r409.cuerpo.error, /export/i)
+      const acc = await post('/api/recortes/acciones', {
+        accion: { tipo: 'regenVoiceLine', clip: 'esc-02', indice: 1 }
+      })
+      assert.equal(acc.status, 409)
+      assert.deepEqual(pedidos, [])
+      // Al terminar el export, ya se puede.
+      for (let i = 0; i < 100; i++) {
+        const e = await (await fetch(`${base2}/api/recortes/estado?${q()}`)).json()
+        if (e.estado !== 'corriendo') break
+        await new Promise((r2) => setTimeout(r2, 100))
+      }
+      const acc2 = await post('/api/recortes/acciones', {
+        accion: { tipo: 'regenVoiceLine', clip: 'esc-02', indice: 1 }
+      })
+      assert.equal(acc2.status, 200, JSON.stringify(acc2.cuerpo))
+    })
+  } finally {
+    process.env.HERMIT_URL = urlAntes
+    if (urlAntes === undefined) delete process.env.HERMIT_URL
+    await new Promise((listo) => vozFalsa.close(listo))
+    await new Promise((listo) => {
+      servidor.close(listo)
+      servidor.closeAllConnections()
+    })
+    rmSync(app, { recursive: true, force: true })
+    rmSync(join(proyecto, 'out'), { recursive: true, force: true })
   }
 })
