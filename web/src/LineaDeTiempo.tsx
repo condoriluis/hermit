@@ -877,6 +877,7 @@ export function LineaDeTiempo(props: {
         })}
         {mostrarOndas && <span>{audios.length > 0 ? 'Mezcla' : 'Audio'}</span>}
       </div>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: soltar un medio del panel es arrastre con el puntero; con teclado entra con «+» en el panel */}
       <div
         className="linea-scroll"
         ref={scroller}
