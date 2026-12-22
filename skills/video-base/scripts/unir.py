@@ -1086,7 +1086,6 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
     ffmpeg(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", "pcm_s16le", str(crudo))
     audio = crudo
     if masterizar:
-        _emitir_progreso(93, "Masterizando audio")
         audio = cache.ruta("_audio.wav")
         subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(audio)], check=True)
     tmp = cache.ruta(f"_{nombre}")
@@ -2122,10 +2121,19 @@ def main() -> None:
     # rompe su sintaxis.
     for viejo in ("crudo.mkv", "crudo.wav", "video.mp4", "audio.wav"):  # lo que dejaban los exports de antes
         (revision / viejo).unlink(missing_ok=True)
-    audio, guardado = hacer_audio(montaje, cache, not es_post, audio_bitrate)
-    reloj = _etapa("Audio", reloj, "de la caché" if guardado else "")
+    # El audio, a la vez que el video: no se esperan (sus pasos van en otros procesos). Su etapa sale al acabar, con
+    # lo que tardó él; la del video cuenta desde aquí.
+    def solo_audio() -> Path:
+        desde = time.perf_counter()
+        hecho, guardado = hacer_audio(montaje, cache, not es_post, audio_bitrate)
+        _etapa("Audio", desde, "de la caché" if guardado else "")
+        return hecho
+
     hilos, codificar = reparto(enc_args, fps_salida)
-    video_tramos, rehechos, cuantos = hacer_video(montaje, overlays_mov, video, codificar, cache, revision, hilos)
+    with ThreadPoolExecutor(max_workers=1) as aparte:
+        en_curso = aparte.submit(solo_audio)
+        video_tramos, rehechos, cuantos = hacer_video(montaje, overlays_mov, video, codificar, cache, revision, hilos)
+        audio = en_curso.result()
     reloj = _etapa("Montaje y codificación", reloj, f"{rehechos} de {cuantos} tramos")
     _emitir_progreso(96, "Guardando el MP4")
     etiqueta = ["-tag:v", "hvc1"] if "hvc1" in enc_args else []
