@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import {
@@ -648,9 +648,9 @@ test('regenerar una línea: solo esa, y nunca mientras se exporta (409)', { skip
 
 /* ---------- Exportar en modo post sin perder nada (Spec 15.M, issue 165) ---------- */
 
-const correr = (prog: string, args: string[], cwd?: string) =>
+const correr = (prog: string, args: string[], cwd?: string, env?: NodeJS.ProcessEnv) =>
   new Promise<string>((listo, falla) =>
-    execFile(prog, args, { cwd }, (e, stdout, stderr) =>
+    execFile(prog, args, { cwd, env }, (e, stdout, stderr) =>
       e ? falla(new Error(`${e.message}\n${stderr}`)) : listo(stdout)
     )
   )
@@ -673,6 +673,30 @@ const mp4De = (ruta: string, color: string, seg = 1) =>
     ],
     ruta
   ])
+/**
+ * Un test nunca instala ni baja nada. El `final.py` de «El Diff» llena la primera vez una carpeta de `node_modules`
+ * con `npm ci` (`_compartidos` de su `comun.py`, en `MODULOS`) bajo un candado en la carpeta temporal: esto dice si
+ * apareció algo de eso durante `fn`. Se miran los dos lugares que usaría: el del sistema y el que se le pasa.
+ */
+async function sinInstalar(fn: () => Promise<void>, otros: string[] = []) {
+  const modulos = join(process.env.LOCALAPPDATA || join(homedir(), '.cache'), 'video-el-diff')
+  const candados = (d: string) => {
+    try {
+      return readdirSync(d).filter((f) => /^hermit-modulos-.*\.lock$/.test(f))
+    } catch {
+      return []
+    }
+  }
+  const lugares = [modulos, ...otros]
+  const antes = lugares.map((l) => !!statSync(l, { throwIfNoEntry: false }))
+  const candadosAntes = candados(tmpdir()).length
+  await fn()
+  lugares.forEach((l, i) => {
+    if (!antes[i]) assert.ok(!statSync(l, { throwIfNoEntry: false }), `un test creó ${l}`)
+  })
+  assert.equal(candados(tmpdir()).length, candadosAntes, 'un test tomó el candado de node_modules de «El Diff»')
+}
+
 const huella = (ruta: string) => createHash('sha256').update(readFileSync(ruta)).digest('hex')
 
 /**
@@ -827,36 +851,41 @@ test('el render que pide el Editor: final.py recibe HERMIT_RENDER=editor, y el e
   const p = await apiPost('video-el-diff', trabajo, final)
   const qd = `proyecto=${encodeURIComponent(dir)}`
   try {
-    const r = await fetch(`${p.base}/api/recortes/rearmar`, { method: 'POST', body: JSON.stringify({ proyecto: dir }) })
-    assert.equal(r.status, 200, await r.text())
-    let e: { estado?: string } = {}
-    for (let i = 0; i < 150; i++) {
-      e = await (await fetch(`${p.base}/api/recortes/estado?${qd}`)).json()
-      if (e.estado !== 'corriendo') break
-      await new Promise((r2) => setTimeout(r2, 100))
-    }
-    assert.equal(e.estado, 'listo', JSON.stringify(e))
-    assert.equal(readFileSync(join(rev, 'entorno.txt'), 'utf8'), 'editor')
+    await sinInstalar(async () => {
+      const r = await fetch(`${p.base}/api/recortes/rearmar`, {
+        method: 'POST',
+        body: JSON.stringify({ proyecto: dir })
+      })
+      assert.equal(r.status, 200, await r.text())
+      let e: { estado?: string } = {}
+      for (let i = 0; i < 150; i++) {
+        e = await (await fetch(`${p.base}/api/recortes/estado?${qd}`)).json()
+        if (e.estado !== 'corriendo') break
+        await new Promise((r2) => setTimeout(r2, 100))
+      }
+      assert.equal(e.estado, 'listo', JSON.stringify(e))
+      assert.equal(readFileSync(join(rev, 'entorno.txt'), 'utf8'), 'editor')
 
-    // Los restos del export se van; la copia que nombra `maestro.json` y lo ajeno, no.
-    const quedan = readdirSync(rev).sort()
-    assert.ok(!quedan.includes('crudo.mkv'), quedan.join(', '))
-    assert.ok(!quedan.includes('maestro-02.mp4'), quedan.join(', '))
-    for (const f of ['maestro-01.mp4', 'maestro.json', 'maestro-notas.txt', 'crudo.mkv.txt', 'entorno.txt'])
-      assert.ok(quedan.includes(f), `${f} se queda (${quedan.join(', ')})`)
-    assert.ok(statSync(join(dir, 'maestro-01.mp4'), { throwIfNoEntry: false }), 'nada fuera de revision/')
-    const doc = JSON.parse(readFileSync(join(rev, 'maestro.json'), 'utf8'))
-    assert.deepEqual(
-      doc.fuentes.map((f: { maestro: string }) => f.maestro.replaceAll('\\', '/')),
-      ['revision/maestro-01.mp4']
-    )
+      // Los restos del export se van; la copia que nombra `maestro.json` y lo ajeno, no.
+      const quedan = readdirSync(rev).sort()
+      assert.ok(!quedan.includes('crudo.mkv'), quedan.join(', '))
+      assert.ok(!quedan.includes('maestro-02.mp4'), quedan.join(', '))
+      for (const f of ['maestro-01.mp4', 'maestro.json', 'maestro-notas.txt', 'crudo.mkv.txt', 'entorno.txt'])
+        assert.ok(quedan.includes(f), `${f} se queda (${quedan.join(', ')})`)
+      assert.ok(statSync(join(dir, 'maestro-01.mp4'), { throwIfNoEntry: false }), 'nada fuera de revision/')
+      const doc = JSON.parse(readFileSync(join(rev, 'maestro.json'), 'utf8'))
+      assert.deepEqual(
+        doc.fuentes.map((f: { maestro: string }) => f.maestro.replaceAll('\\', '/')),
+        ['revision/maestro-01.mp4']
+      )
 
-    // Volver a abrirlo lee la copia sin editar, no el MP4 exportado: los recortes y la portada no se aplican dos veces.
-    const d = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
-    assert.equal(d.modo, 'post')
-    assert.equal(d.clips.length, 1)
-    assert.match(d.clips[0].ruta, /revision\/maestro-01\.mp4$/)
-    assert.equal(d.exportNegado, undefined)
+      // Volver a abrirlo lee la copia sin editar, no el MP4 exportado: los recortes y la portada no se aplican dos veces.
+      const d = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+      assert.equal(d.modo, 'post')
+      assert.equal(d.clips.length, 1)
+      assert.match(d.clips[0].ruta, /revision\/maestro-01\.mp4$/)
+      assert.equal(d.exportNegado, undefined)
+    })
   } finally {
     await p.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
@@ -894,13 +923,29 @@ test('la portada de «El Diff» sale marcada con hermit-portada, y solo cuando v
       // Pillow solo lo usa la hoja del final: si esta máquina no lo tiene, no hace falta para unir.
       'try:\n    import PIL  # noqa: F401\nexcept ImportError:\n    sys.modules["PIL"] = types.SimpleNamespace(Image=None)',
       `sys.path.insert(0, ${JSON.stringify(scripts)})`,
+      'import comun',
       'import final',
+      // Lo que instalaría `node_modules` (`npm ci`) o tomaría su turno no corre en un test: si se llama, falla.
+      'def _prohibido(*_a, **_k):\n    raise SystemExit("un test no instala nada: se llamó al arreglo de node_modules")',
+      'comun._compartidos = comun.enlazar_modulos = final.enlazar_modulos = final.turno_render = _prohibido',
       'd = Path(sys.argv[1])',
       'final.unir_tramos(d / "lista.txt", d / "master.m4a", d / "con.mp4", True)',
       'final.unir_tramos(d / "solo.txt", d / "master.m4a", d / "sin.mp4", False)',
       'print(final.marcada(d / "con.mp4"), final.marcada(d / "sin.mp4"))'
     ].join('\n')
-    assert.equal((await correr(rutaPython(), ['-B', '-X', 'utf8', '-c', py, dir])).trim(), 'True False')
+    // Su LOCALAPPDATA y su carpeta temporal son las del test: aun si algo llegara a instalar, no saldría de aquí.
+    const casa = join(dir, 'casa')
+    mkdirSync(casa)
+    await sinInstalar(async () => {
+      const salida = await correr(rutaPython(), ['-B', '-X', 'utf8', '-c', py, dir], undefined, {
+        ...process.env,
+        LOCALAPPDATA: casa,
+        TMPDIR: casa,
+        TEMP: casa,
+        TMP: casa
+      })
+      assert.equal(salida.trim(), 'True False')
+    }, [join(casa, 'video-el-diff')])
     const comentario = async (f: string) =>
       (await ffprobe(join(dir, f), ['-show_entries', 'format_tags=comment', '-of', 'default=nw=1:nk=1'])).trim()
     assert.equal(await comentario('con.mp4'), 'hermit-portada')
