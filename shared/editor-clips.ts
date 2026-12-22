@@ -2,7 +2,17 @@
  * Estado puro, historial (undo/redo) y snap magnético para el editor de clips (F1).
  * Sin dependencias de React ni DOM: lo comparten la UI y los tests unitarios.
  */
-import type { AjusteClip, EstadoPista, EstadoPistaAudio, EstiloSubtitulo, ExportPreset, FormatoVideo, OverlayTexto, PistaAudio, SubtituloItem } from './recortes.ts'
+import type {
+  AjusteClip,
+  EstadoPista,
+  EstadoPistaAudio,
+  EstiloSubtitulo,
+  ExportPreset,
+  FormatoVideo,
+  OverlayTexto,
+  PistaAudio,
+  SubtituloItem
+} from './recortes.ts'
 
 export type SnapshotEdicion = {
   ajustes: Record<string, AjusteClip>
@@ -172,7 +182,11 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         ...state,
         marca: action.t,
         marcaPista: action.pista ?? (action.clipId ? 'video' : state.marcaPista),
-        seleccion: action.clipId ? { tipo: 'clip', id: action.clipId } : state.seleccion?.tipo === 'union' ? null : state.seleccion
+        seleccion: action.clipId
+          ? { tipo: 'clip', id: action.clipId }
+          : state.seleccion?.tipo === 'union'
+            ? null
+            : state.seleccion
       }
     }
     case 'TOGGLE_SNAP': {
