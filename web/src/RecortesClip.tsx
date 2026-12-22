@@ -305,7 +305,7 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
       setSaving(true)
       setSaveError('')
       try {
-        await api('/api/recortes', {
+        const r = await api<{ edicion?: boolean }>('/api/recortes', {
           ...donde,
           recortes: {
             version: 2,
@@ -322,6 +322,10 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
             ...(snapshot.audioPistas ? { audioPistas: snapshot.audioPistas } : {})
           }
         })
+        // Lo cambiado en las capas del estilo fue a `public/edicion.json` (`capas`): los paneles que guardan su copia de
+        // la edición (la entrada de escena, el estilo de los subtítulos) la releen, y no la pisan con una vieja.
+        const { sesion } = donde
+        if (r?.edicion && sesion) dispatchEvent(new CustomEvent('hermit-edicion', { detail: sesion }))
         // La voz va a `voces/*.json`, aparte: solo si cambió (una edición, o deshacerla).
         const voces = JSON.stringify(snapshot.voces ?? null)
         if (snapshot.voces && voces !== vocesGuardadasRef.current) {
