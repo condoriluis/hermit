@@ -15,6 +15,7 @@ import {
   type Forma as Orientacion,
   type TamanoCelda
 } from './estudio-imagenes-tamano'
+import { cuentaDeForma, FORMA_INICIAL, type FiltroForma } from './estudio-imagenes-cabecera'
 import { Icono } from './Iconos'
 import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
@@ -29,7 +30,7 @@ import { urlPieza } from './archivos'
  * Las llena la card «Imágenes con IA» (skill `imagenes`); sin ninguna hecha todavía, la galería se ve vacía. Las celdas
  * son las del estudio (`.imagen-galeria` en `Piezas.css`): iguales y cuadradas, del tamaño elegido (`--celda`).
  */
-type Forma = 'todas' | Orientacion
+type Forma = FiltroForma
 const escribiendo = (e: Event) =>
   e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
 /** El nombre del archivo de una ruta (con \ o con /): el mismo con el que el servidor elige el movimiento del video. */
@@ -39,18 +40,21 @@ export function MisImagenes({
   cards,
   sessions,
   ocultarVacia = false,
-  titulo = 'Mis imágenes'
+  titulo = 'Mis imágenes',
+  onCuenta
 }: {
   cards: Card[]
   sessions: SessionMeta[]
   ocultarVacia?: boolean
   titulo?: string
+  /** Cuántas hay, para el total de la página que la incrusta; `undefined` mientras se buscan. */
+  onCuenta?(n: number | undefined): void
 }) {
   const { datos, error } = usePiezas(cards, sessions)
   // La ruta de la que está en la ficha: si la galería se recarga y ya no está, la ficha se cierra sola.
   const [viendo, setViendo] = useState<string | null>(null)
-  // Por defecto se ven las verticales (lo que más se genera para TikTok); «Todas» las mezcla todas las formas.
-  const [forma, setForma] = useState<Forma>('vertical')
+  // Empieza con todas las formas; los botones de forma dejan ver solo las verticales, las horizontales o las cuadradas.
+  const [forma, setForma] = useState<Forma>(FORMA_INICIAL)
   // La orientación de cada imagen, cuando su tarjeta la midió al cargarla.
   const [orientadas, setOrientadas] = useState<Record<string, Orientacion>>({})
   // Sola en su página, con su propio control de tamaño; dentro del estudio, el tamaño es el de la página.
@@ -144,22 +148,17 @@ export function MisImagenes({
       })
     dispatchEvent(new Event('hermit-videos'))
   }
+  // Con error y sin datos se cuentan como ninguna: la página no se queda esperando una respuesta que no llegará.
+  const cuantas = datos ? imagenes.length : error ? 0 : undefined
+  useEffect(() => onCuenta?.(cuantas), [cuantas, onCuenta])
   // Incrustada en el estudio (`ocultarVacia`): sin imágenes ni error, no ocupa sitio; con error sí se ve.
   if (ocultarVacia && !error && (!datos || imagenes.length === 0)) return null
 
-  // Con un filtro puesto, el conteo habla solo de las que se ven (las verticales, las cuadradas…).
-  const formaNombre =
-    forma === 'todas'
-      ? ''
-      : forma === 'vertical'
-        ? ' verticales'
-        : forma === 'horizontal'
-          ? ' horizontales'
-          : ' cuadradas'
+  // Con un filtro puesto, el conteo habla solo de las que se ven («1 imagen vertical», «4 imágenes cuadradas»).
   const cuenta = datos
     ? forma === 'todas'
-      ? `${imagenes.length === 1 ? '1 imagen' : `${imagenes.length} imágenes`}, de la más nueva a la más vieja.`
-      : `${enForma.length === 1 ? '1 imagen' : `${enForma.length} imágenes`}${formaNombre}.`
+      ? `${cuentaDeForma(imagenes.length, forma)}, de la más nueva a la más vieja.`
+      : `${cuentaDeForma(enForma.length, forma)}.`
     : !error && 'Buscando las imágenes terminadas…'
   const acciones = imagenes.length > 0 && (
     <>
