@@ -184,10 +184,10 @@ export function Editor(props: PropsDeVideo) {
   // El segundo que la vista previa de recorte debe mostrar (un clic en la línea o el inicio del tramo marcado).
   const [ver, setVer] = useState(0)
   // Vista activa cuando hay clips/MP4 editables: por defecto el MP4 exportado (el video que generó el agente);
-  // el editor CapCut y el motor quedan a un clic. `null` = automático, lo que el usuario elija manda.
+  // la vista Editor y el motor quedan a un clic. `null` = automático, lo que el usuario elija manda.
   const [vistaClipsElegida, setVistaClips] = useState<'editor' | 'motor' | 'exportado' | null>(null)
   // El MP4 se reescribe varias veces al generar (render, música, portada) y el servidor lo suelta de `renders` mientras
-  // está fresco: sin memoria, la vista automática abría y cerraba el editor CapCut en cada pasada.
+  // está fresco: sin memoria, la vista automática abría y cerraba la vista Editor en cada pasada.
   const renderVisto = useRef(false)
   if (m.render) renderVisto.current = true
   const vistaClips = vistaClipsElegida ?? (renderVisto.current ? 'exportado' : 'editor')
@@ -318,17 +318,17 @@ export function Editor(props: PropsDeVideo) {
     [rec.datos, rec.ajustes, rec.orden, sessionId, indicesTira]
   )
   const tieneEditorClips = !!rec.datos?.clips.length
-  const enEditorCapCut = tieneEditorClips && vistaClips === 'editor'
+  const enVistaEditor = tieneEditorClips && vistaClips === 'editor'
 
   // El estudio lo sabe para esconder el chat mientras se edita a mano (y soltarlo al volver a las otras vistas).
   useEffect(() => {
-    props.onEditor?.(enEditorCapCut)
+    props.onEditor?.(enVistaEditor)
     return () => props.onEditor?.(false)
-  }, [enEditorCapCut, props.onEditor])
+  }, [enVistaEditor, props.onEditor])
   // Las piezas del video (el sondeo de la vista en vivo, que monta y recorre otro video entero) solo las muestra la línea
   // de tiempo del motor: en el editor de clips no se sacan.
   const verPiezas = m.verPiezas
-  useEffect(() => verPiezas(rec.listo && !enEditorCapCut), [rec.listo, enEditorCapCut, verPiezas])
+  useEffect(() => verPiezas(rec.listo && !enVistaEditor), [rec.listo, enVistaEditor, verPiezas])
   // Las escenas que declaró la skill (`rec.escenas`, de `src/edicion.json`): mandan cuando el motor en vivo ya no las
   // arma, para que un video terminado siga marcando sus escenas. En el editor de clips manda la línea de los clips.
   const escenasMontaje = useMemo(
@@ -342,8 +342,8 @@ export function Editor(props: PropsDeVideo) {
       })),
     [rec.escenas]
   )
-  const escenasMostradas = enEditorCapCut && recPos ? recPos.escenas : escenasMontaje.length ? escenasMontaje : clips
-  const duracionMostrada = (enEditorCapCut ? recPos?.total : 0) || duracion
+  const escenasMostradas = enVistaEditor && recPos ? recPos.escenas : escenasMontaje.length ? escenasMontaje : clips
+  const duracionMostrada = (enVistaEditor ? recPos?.total : 0) || duracion
   const arrastreRec = useRef<{
     id: string
     lado: 'ini' | 'fin'
@@ -473,8 +473,8 @@ export function Editor(props: PropsDeVideo) {
     }
   }
 
-  /** El clic en la línea (modo edición): marca el punto de corte en la pista donde cayó (video o audio, como en
-   *  CapCut cada una corta lo suyo) y deja elegido el bloque sobre el que cae; el clic fuera suelta la marca. */
+  /** El clic en la línea (modo edición): marca el punto de corte en la pista donde cayó (video o audio, cada una
+   *  corta lo suyo) y deja elegido el bloque sobre el que cae; el clic fuera suelta la marca. */
   function marcar(t?: number, pista?: 'video' | 'audio') {
     if (t === undefined) {
       rec.marcar(undefined)
@@ -495,7 +495,7 @@ export function Editor(props: PropsDeVideo) {
     return audiosMostrados.find((a) => t >= a.desde && t < a.hasta)
   }
 
-  /** El audio que corta la tijera en `t`: el seleccionado si cubre la marca (como CapCut); si no, el que suena ahí. */
+  /** El audio que corta la tijera en `t`: el seleccionado si cubre la marca; si no, el que suena ahí. */
   function audioParaCorte(t: number) {
     const sel = audioSel ? audiosMostrados.find((a) => a.id === audioSel) : undefined
     if (sel && t >= sel.desde - 0.001 && t < sel.hasta + 0.001) return sel
@@ -517,7 +517,7 @@ export function Editor(props: PropsDeVideo) {
   }
 
   /** «Cortar» en la fila de audio: parte la pista que suena en la marca —separándola antes si aún va enlazada
-   *  al clip— sin tocar el video, como la tijera de CapCut sobre el audio. */
+   *  al clip— sin tocar el video, como la tijera sobre el audio. */
   function dividirAudioEnMarca(tCorte: number) {
     if (!rec.datos || !recPos) return
     const aMost = audioParaCorte(tCorte)
@@ -682,7 +682,7 @@ export function Editor(props: PropsDeVideo) {
     setMarca(undefined)
   }
 
-  /** Supr: quita el bloque, audio, texto o subtítulo elegido, como la tijera de CapCut. */
+  /** Supr: quita el bloque, audio, texto o subtítulo elegido. */
   function borrarSel() {
     if (!rec.datos || !recPos) return
     if (textoSel) {
@@ -929,7 +929,7 @@ export function Editor(props: PropsDeVideo) {
 
   // Los atajos de la edición de clips: Ctrl+Z / Ctrl+Y (undo/redo), Ctrl+B (dividir), S (snap), Supr (quitar).
   useEffect(() => {
-    if (!enEditorCapCut) return
+    if (!enVistaEditor) return
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       if (
@@ -1089,7 +1089,7 @@ export function Editor(props: PropsDeVideo) {
 
   /** El parche de audio sobre la pieza `a`: si es pista separada, por id; si aún va enlazada al clip, primero se
    *  separa el audio del clip (un PistaAudio por tramo) y el parche cae solo en la pieza que se tocó — así cada
-   *  pedazo queda independiente, como en CapCut. */
+   *  pedazo queda independiente. */
   function parcheAudio(p: SnapshotEdicion, a: AudioClip, patch: (x: PistaAudio) => PistaAudio): SnapshotEdicion {
     if (a.esSeparado) {
       return { ...p, audios: p.audios.map((x) => (x.id === a.id ? patch(x) : x)) }
@@ -1252,7 +1252,7 @@ export function Editor(props: PropsDeVideo) {
     }
   }
 
-  /** Silencia/activa una fila de audio concreta (`voz` o número), como el parlante de cada pista en CapCut.
+  /** Silencia/activa una fila de audio concreta (`voz` o número), con el parlante de cada pista.
    *  Al silenciar se anotan en `mudos` solo las piezas que la fila apagó, para no revivir las mudas a mano. */
   function toggleSilencioAudio(carril: number | 'voz') {
     if (!rec.datos) return
@@ -1717,8 +1717,8 @@ export function Editor(props: PropsDeVideo) {
   // Las teclas, aquí y con el foco en el video: espacio, un cuadro con las flechas (un segundo con Shift), y Escape suelta.
   al.current.tecla = (code, shift) => {
     const paso = shift ? 1 : 1 / (m.info?.fps || 30)
-    // En modo editor CapCut los atajos los lleva la vista previa en vivo.
-    if (enEditorCapCut && recCtl.current) {
+    // En la vista Editor los atajos los lleva la vista previa en vivo.
+    if (enVistaEditor && recCtl.current) {
       if (code === 'Space') recCtl.current.toggle()
       else if (code === 'ArrowLeft') recCtl.current.ir(m.reloj.get() - paso)
       else if (code === 'ArrowRight') recCtl.current.ir(m.reloj.get() + paso)
@@ -1822,8 +1822,8 @@ export function Editor(props: PropsDeVideo) {
 
   return (
     <>
-      {/* Workspace CapCut unificado para los 13 estilos: monitor al centro, inspector a la derecha y timeline multipista abajo. */}
-      {enEditorCapCut ? (
+      {/* La vista Editor, igual para los 13 estilos: monitor al centro, inspector a la derecha y timeline multipista abajo. */}
+      {enVistaEditor ? (
         <MonitorRecortes
           donde={{ sesion: sessionId }}
           datos={rec.datos!}
@@ -3374,35 +3374,35 @@ export function Editor(props: PropsDeVideo) {
         sessionId={sessionId}
         duracion={duracionMostrada}
         reloj={m.reloj}
-        playing={enEditorCapCut ? recSonando : m.playing}
+        playing={enVistaEditor ? recSonando : m.playing}
         escenas={escenasMostradas}
-        piezas={enEditorCapCut ? [] : piezas}
-        audios={enEditorCapCut ? audiosMostrados : []}
-        textos={enEditorCapCut ? textosMostrados : []}
+        piezas={enVistaEditor ? [] : piezas}
+        audios={enVistaEditor ? audiosMostrados : []}
+        textos={enVistaEditor ? textosMostrados : []}
         textoElegido={textoSel ?? subSel}
         onTexto={(tc) => {
           rec.seleccionar({ tipo: tc.tipo, id: tc.id })
           irA(tc.desde, { recorriendo: false })
         }}
-        pistas={enEditorCapCut ? [] : pistas}
+        pistas={enVistaEditor ? [] : pistas}
         rango={m.rango}
-        elegida={enEditorCapCut ? selClip : elegida}
+        elegida={enVistaEditor ? selClip : elegida}
         pieza={pieza}
         audioElegido={audioSel}
         audioExtras={selExtraAudio}
         audioPistas={rec.audioPistas}
         agente={p.working ? foco : undefined}
-        sinEscenas={enEditorCapCut ? 'Los clips del video, en el tiempo de salida.' : sinEscenas}
+        sinEscenas={enVistaEditor ? 'Los clips del video, en el tiempo de salida.' : sinEscenas}
         onIr={irA}
         onRango={rango}
-        onEscena={(c) => (enEditorCapCut ? rec.seleccionar({ tipo: 'clip', id: c.id }) : elegirEscena(c))}
+        onEscena={(c) => (enVistaEditor ? rec.seleccionar({ tipo: 'clip', id: c.id }) : elegirEscena(c))}
         onPieza={(c) => {
-          if (enEditorCapCut) return
+          if (enVistaEditor) return
           elegirPieza(c as Clip & PiezaMotor)
         }}
         onAudio={(a, multi) => {
           if (rec.audios.some((x) => x.id === a.id)) {
-            // Ctrl+clic sobre una pieza con la selección ya en audio: la agrega o la quita, como en CapCut.
+            // Ctrl+clic sobre una pieza con la selección ya en audio: la agrega o la quita.
             if (multi && rec.seleccion?.tipo === 'audio') {
               const todos = new Set([rec.seleccion.id, ...(rec.seleccion.extra ?? [])])
               if (todos.has(a.id)) todos.delete(a.id)
@@ -3414,9 +3414,9 @@ export function Editor(props: PropsDeVideo) {
             }
           } else if (a.origenClip) rec.seleccionar({ tipo: 'clip', id: a.origenClip })
         }}
-        editar={enEditorCapCut ? editar : undefined}
+        editar={enVistaEditor ? editar : undefined}
         ondaSrc={
-          enEditorCapCut
+          enVistaEditor
             ? (src) => `/api/recortes/onda?${new URLSearchParams({ sesion: sessionId, src }).toString()}`
             : undefined
         }

@@ -630,7 +630,7 @@ export function normalizarAudioPistas(v: unknown): Record<string, EstadoPistaAud
   return Object.keys(out).length ? out : undefined
 }
 
-/** Reparte los clips de audio en filas como en CapCut: el sonido de los clips comparte la fila `voz`; los
+/** Reparte los clips de audio en filas: el sonido de los clips comparte la fila `voz`; los
  *  añadidos con `carril` fijo se agrupan por él y los sueltos caen en la primera fila donde no pisan a otro. */
 export function repartirCarrilesAudio<
   T extends { id: string; origenClip?: string; carril?: number; desde: number; hasta: number }

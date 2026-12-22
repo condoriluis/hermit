@@ -15,9 +15,9 @@ Estado real y plan. Revisado en código sobre `desarrollo` (`2b3f468`) contra la
 
 ## Objetivo
 
-Editor tipo CapCut para clips: manual y con agente, profesional, limpio, seguro, fluido. Misma fuente de verdad para UI y agente; render final no destructivo por `unir.py`/ffmpeg. Regla del dueño: todo lo que muestra el video final se edita desde el Editor (subtítulos, portada, voz, música, transiciones…).
+Editor de clips: manual y con agente, profesional, limpio, seguro, fluido. Misma fuente de verdad para UI y agente; render final no destructivo por `unir.py`/ffmpeg. Regla del dueño: todo lo que muestra el video final se edita desde el Editor (subtítulos, portada, voz, música, transiciones…).
 
-- UI/UX tipo CapCut:
+- UI/UX de un editor de video profesional:
   - Centro: Monitor + Inspector lateral contextual (propiedades de Clip, Audio o Unión; nunca una barra aplastada encima de las pistas).
   - Abajo: Línea de tiempo multipista con cabecera izquierda por pista (Mute/Ocultar/Bloquear), barra superior de edición (Split, Separar audio, Eliminar, Undo/Redo, Snap, Atajos, Zoom) y controles directos en la pista Audio (línea de volumen arrastrable arriba/abajo + manijas de Fade In/Out).
   - Derecha del estudio: Chat del agente (colapsable), que opera el mismo motor mediante acciones estructuradas (F6).
@@ -53,7 +53,7 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 - [x] Snap a segundos/frames/playhead (`snapTiempo`), atajos visibles (`LineaDeTiempo.tsx:550-603`).
 - [x] Virtualización ligera de filmstrips/bloques y menos renders (`LineaDeTiempo.tsx:423`, `TiraClip.tsx`).
 
-### F2 Audio e Inspector tipo CapCut (parcial)
+### F2 Audio e Inspector (parcial)
 
 - [x] Inspector lateral contextual junto al monitor (Clip / Audio / Unión).
 - [x] En la fila Audio: línea de volumen arrastrable (0–200 %), manijas de Fade In/Out y Mute en la cabecera.
