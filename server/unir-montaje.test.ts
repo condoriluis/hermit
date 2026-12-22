@@ -136,21 +136,26 @@ test('clips a 24 cuadros con recortes en cualquier milésima tampoco se congelan
 })
 
 test('la capa de subtítulos, más larga que el video, no alarga el video con su último cuadro', { skip: !hay }, () => {
-  // `montar_y_codificar` con un montaje de 2 s y una capa transparente de 2,2 s, como la de Remotion (`largo + 0.2`).
+  // `hacer_video` con un clip de 2 s y una capa transparente de 2,2 s, como la de Remotion (`largo + 0.2`): el tramo
+  // acaba con el clip.
   const dir = join(carpeta, 'capa')
   mkdirSync(dir, { recursive: true })
   const capa = join(dir, 'capa.mov')
   ffmpeg('-f', 'lavfi', '-i', 'color=c=black@0.0:s=180x320:r=30:d=2.2,format=argb', '-c:v', 'qtrle', capa)
+  ffmpeg(
+    ...['-f', 'lavfi', '-i', 'testsrc2=size=180x320:rate=30:duration=2', '-f', 'lavfi', '-i', 'sine=d=2'],
+    ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(dir, 'clip.mp4')]
+  )
   const codigo = [
-    'import sys',
+    'import shutil, sys',
     'from pathlib import Path',
     'sys.path.insert(0, sys.argv[1])',
     'import unir',
     'd = Path(sys.argv[2])',
-    'entradas = ["-f", "lavfi", "-i", "testsrc2=size=180x320:rate=30:duration=2", "-f", "lavfi", "-i", "sine=d=2"]',
-    'montaje = (entradas, "[0:v]null[v];[1:a]anull[a]", "[v]", "[a]")',
+    'm = unir.unir([d / "clip.mp4"], [[(0.0, 2.0)]], None, 180, 320, piezas_meta=[{}], limpiar_audio=False)',
     'codificar = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-r", "30"]',
-    'unir.montar_y_codificar(montaje, d / "capa.mov", [], codificar, d / "video.mp4", d / "audio.wav", 2.0, d)'
+    'archivos, _, _ = unir.hacer_video(m, d / "capa.mov", [], codificar, unir.Cache(d / "cache", True), d, 1)',
+    'shutil.copyfile(archivos[0], d / "video.mp4")'
   ].join('\n')
   const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), dir], { encoding: 'utf8', cwd: dir })
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
