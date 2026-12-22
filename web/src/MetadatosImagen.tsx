@@ -5,7 +5,10 @@ const fechaImagen = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeSty
 export function MetadatosImagen({ imagen }: { imagen: ImagenEstudio }) {
   const fecha = new Date(imagen.creada)
   if (!Number.isFinite(fecha.getTime())) return null
-  return <small className="imagen-metadatos">
-    {imagen.origen ? 'Edición solicitada' : 'Creación solicitada'} · <time dateTime={fecha.toISOString()}>{fechaImagen.format(fecha)}</time>
-  </small>
+  return (
+    <small className="imagen-metadatos">
+      {imagen.origen ? 'Edición solicitada' : 'Creación solicitada'} ·{' '}
+      <time dateTime={fecha.toISOString()}>{fechaImagen.format(fecha)}</time>
+    </small>
+  )
 }
