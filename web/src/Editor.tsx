@@ -36,13 +36,24 @@ import type {
   SubtituloItem
 } from './RecortesClip'
 import {
+  durPista,
   FUENTES_TEXTO,
+  piezasDeAudio,
   repartirCarrilesAudio,
+  velocidadDe,
   type EstadoPistaAudio,
   type PistaAudio,
   type PlantillaTexto
 } from '../../shared/recortes'
-import { enlazarAudioEnEdicion, separarAudioEnEdicion } from '../../shared/recortes-acciones'
+import {
+  cortarAudioEnEdicion,
+  enlazarAudioEnEdicion,
+  parchearAudioEnEdicion,
+  quitarAudiosEnEdicion,
+  type RefAudio,
+  recortarAudioEnEdicion,
+  separarAudioEnEdicion
+} from '../../shared/recortes-acciones'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
 import { clamp, mmss } from '../../shared/formato'
@@ -416,8 +427,7 @@ export function Editor(props: PropsDeVideo) {
         if (Math.abs(s + b.d - seamTimeline0) > 0.01) puntosSnap.push(s + b.d)
       })
       rec.audios.forEach((a) => {
-        const dA = a.fin > a.inicio ? a.fin - a.inicio : 0.2
-        puntosSnap.push(a.en, a.en + dA)
+        puntosSnap.push(a.en, a.en + (durPista(a) || 0.2))
       })
       arrastreRec.current = {
         id,
@@ -529,18 +539,17 @@ export function Editor(props: PropsDeVideo) {
     return audioBajoMarca(t)
   }
 
-  /** Dentro de un `mutar`: si el audio de `nombre` aún va enlazado al clip, lo separa (un PistaAudio por tramo que
-   *  suena, con el clip quedando mudo) y devuelve audios y ajustes ya actualizados; si no, los deja igual. Es el mismo
-   *  camino que la acción `detachAudio` del agente (`separarAudioEnEdicion`). `sello` hace únicos los ids de las
-   *  pistas nuevas: `aud-<clip>-<sello>-<k>`. */
-  function conAudioSeparado(
-    p: SnapshotEdicion,
-    nombre: string | undefined,
-    enlazado: boolean,
-    sello = Date.now().toString(36)
-  ): { audios: PistaAudio[]; ajustes: Record<string, Ajuste> } {
-    if (!enlazado || !nombre || !rec.datos) return { audios: p.audios, ajustes: p.ajustes }
-    return separarAudioEnEdicion(rec.datos.clips, p, nombre, (k) => `aud-${nombre}-${sello}-${k}`)
+  /** Los ids de las pistas que deja separar el audio de `nombre`: `aud-<clip>-<sello>-<k>`. */
+  const idsSeparar =
+    (nombre: string, sello = Date.now().toString(36)) =>
+    (k: number) =>
+      `aud-${nombre}-${sello}-${k}`
+
+  /** La pieza de audio de la línea para los caminos compartidos de `recortes-acciones`: la pista separada por su id, o
+   *  el tramo enlazado de su clip por el segundo en que empieza. */
+  function refDe(a: AudioClip): RefAudio | undefined {
+    if (a.esSeparado) return { id: a.id }
+    return a.origenClip ? { origenClip: a.origenClip, en: a.desde } : undefined
   }
 
   /** «Cortar» en la fila de audio: parte la pista que suena en la marca —separándola antes si aún va enlazada
@@ -548,24 +557,13 @@ export function Editor(props: PropsDeVideo) {
   function dividirAudioEnMarca(tCorte: number) {
     if (!rec.datos || !recPos) return
     const aMost = audioParaCorte(tCorte)
-    if (!aMost || audioPistaBloqueada(aMost)) return
-    const eraEnlazado = !aMost.esSeparado
+    const ref = aMost && refDe(aMost)
+    if (!aMost || !ref || audioPistaBloqueada(aMost)) return
+    const clips = rec.datos.clips
+    const der = `aud-${aMost.origenClip ?? 'x'}-${Date.now().toString(36)}-b`
     rec.mutar((p) => {
-      const { audios, ajustes } = conAudioSeparado(p, aMost.origenClip, eraEnlazado)
-      // La pista exacta: por id si ya era separada; si se acaba de separar, la de ese clip que cubre la marca.
-      let i = audios.findIndex((x) => x.id === aMost.id)
-      if (i < 0)
-        i = audios.findIndex((x) => {
-          if (x.origenClip !== aMost.origenClip) return false
-          const dur = x.fin > x.inicio ? x.fin - x.inicio : 0.2
-          return tCorte > x.en + 0.05 && tCorte < x.en + dur - 0.05
-        })
-      if (i < 0) return audios === p.audios ? p : { ...p, audios, ajustes }
-      const a = audios[i]
-      const delta = tCorte - a.en
-      const izq = { ...a, fin: a.inicio + delta }
-      const der = { ...a, id: `${a.id}-b${Date.now().toString(36)}`, inicio: a.inicio + delta, en: tCorte }
-      return { ...p, audios: audios.flatMap((x, j) => (j === i ? [izq, der] : [x])), ajustes }
+      const r = cortarAudioEnEdicion(clips, p, ref, tCorte, idsSeparar(aMost.origenClip ?? 'x'), der)
+      return r.audios === p.audios ? p : { ...p, ...r }
     })
     setMarca(undefined)
   }
@@ -574,26 +572,12 @@ export function Editor(props: PropsDeVideo) {
   function ladoAudioEnMarca(t: number, lado: 'izq' | 'der') {
     if (!rec.datos || !recPos) return
     const aMost = audioParaCorte(t)
-    if (!aMost || audioPistaBloqueada(aMost)) return
-    const eraEnlazado = !aMost.esSeparado
+    const ref = aMost && refDe(aMost)
+    if (!aMost || !ref || audioPistaBloqueada(aMost)) return
+    const clips = rec.datos.clips
     rec.mutar((p) => {
-      const { audios, ajustes } = conAudioSeparado(p, aMost.origenClip, eraEnlazado)
-      let i = audios.findIndex((x) => x.id === aMost.id)
-      if (i < 0)
-        i = audios.findIndex((x) => {
-          if (x.origenClip !== aMost.origenClip) return false
-          const dur = x.fin > x.inicio ? x.fin - x.inicio : 0.2
-          return t > x.en + 0.02 && t < x.en + dur - 0.02
-        })
-      if (i < 0) return audios === p.audios ? p : { ...p, audios, ajustes }
-      const a = audios[i]
-      const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
-      const ini = a.en
-      const fin = a.en + dur
-      if (t <= ini + 0.02 || t >= fin - 0.02) return audios === p.audios ? p : { ...p, audios, ajustes }
-      const delta = t - ini
-      const next = lado === 'izq' ? { ...a, inicio: a.inicio + delta, en: t } : { ...a, fin: a.inicio + delta }
-      return { ...p, audios: audios.map((x, j) => (j === i ? next : x)), ajustes }
+      const r = recortarAudioEnEdicion(clips, p, ref, t, lado, idsSeparar(aMost.origenClip ?? 'x'))
+      return r.audios === p.audios ? p : { ...p, ...r }
     })
     setMarca(undefined)
   }
@@ -612,7 +596,7 @@ export function Editor(props: PropsDeVideo) {
       return
     }
     if (aMost.esSeparado) {
-      rec.mutar((p) => ({ ...p, audios: p.audios.filter((x) => x.id !== aMost.id) }))
+      rec.mutar((p) => ({ ...p, ...quitarAudiosEnEdicion(p, [aMost.id]) }))
     } else if (aMost.origenClip) {
       const id = aMost.origenClip
       const clip = rec.datos?.clips.find((c) => c.nombre === id)
@@ -637,21 +621,18 @@ export function Editor(props: PropsDeVideo) {
       const a = rec.audios.find((x) => x.id === audioSel)
       const aClip = a ? audiosMostrados.find((x) => x.id === a.id) : undefined
       if (a && !(aClip && audioPistaBloqueada(aClip))) {
-        const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
-        const ini = a.en
-        const fin = a.en + dur
-        if (tCorte > ini + 0.05 && tCorte < fin - 0.05) {
-          const delta = tCorte - ini
-          const izq = { ...a, fin: a.inicio + delta }
-          const der = {
-            ...a,
-            id: `aud-${a.origenClip ?? 'x'}-${Date.now().toString(36)}`,
-            nombre: a.nombre,
-            inicio: a.inicio + delta,
-            en: tCorte
-          }
-          rec.setAudios(rec.audios.flatMap((x) => (x.id === a.id ? [izq, der] : [x])))
-          rec.seleccionar({ tipo: 'audio', id: der.id })
+        const der = `aud-${a.origenClip ?? 'x'}-${Date.now().toString(36)}`
+        const r = cortarAudioEnEdicion(
+          rec.datos.clips,
+          { ajustes: rec.ajustes, audios: rec.audios },
+          { id: a.id },
+          tCorte,
+          idsSeparar('x'),
+          der
+        )
+        if (r.audios.some((x) => x.id === der)) {
+          rec.setAudios(r.audios)
+          rec.seleccionar({ tipo: 'audio', id: der })
         }
         return
       }
@@ -683,13 +664,17 @@ export function Editor(props: PropsDeVideo) {
       const a = rec.audios.find((x) => x.id === audioSel)
       const aClip = a ? audiosMostrados.find((x) => x.id === a.id) : undefined
       if (a && !(aClip && audioPistaBloqueada(aClip))) {
-        const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
-        const ini = a.en
-        const fin = a.en + dur
-        if (t <= ini + 0.02 || t >= fin - 0.02) return
-        const delta = t - ini
-        const next = lado === 'izq' ? { ...a, inicio: a.inicio + delta, en: t } : { ...a, fin: a.inicio + delta }
-        rec.setAudios(rec.audios.map((x) => (x.id === a.id ? next : x)))
+        if (!rec.datos) return
+        const r = recortarAudioEnEdicion(
+          rec.datos.clips,
+          { ajustes: rec.ajustes, audios: rec.audios },
+          { id: a.id },
+          t,
+          lado,
+          idsSeparar('x')
+        )
+        if (r.audios === rec.audios) return
+        rec.setAudios(r.audios)
         setMarca(undefined)
         return
       }
@@ -732,19 +717,8 @@ export function Editor(props: PropsDeVideo) {
       return
     }
     if (audioSel && rec.audios.some((a) => a.id === audioSel)) {
-      const objetivos = rec.audios.filter((a) => audioSelIds.includes(a.id))
-      const idsObj = new Set(objetivos.map((a) => a.id))
-      rec.mutar((p) => {
-        const ajustes = { ...p.ajustes }
-        for (const a of objetivos) {
-          if (!a.origenClip) continue
-          const id = a.origenClip
-          const clip = rec.datos?.clips.find((c) => c.nombre === id)
-          const aj = ajustes[id] ?? ajusteVacio(clip)
-          ajustes[id] = { ...aj, audioSeparado: false, silencio: false, volumen: aj.volumen > 0.001 ? aj.volumen : 1 }
-        }
-        return { ...p, audios: p.audios.filter((x) => !idsObj.has(x.id)), ajustes }
-      })
+      // Lo separado es independiente: borrarlo no devuelve el sonido al clip (`quitarAudiosEnEdicion`).
+      rec.mutar((p) => ({ ...p, ...quitarAudiosEnEdicion(p, audioSelIds) }))
       rec.seleccionar(null)
       return
     }
@@ -836,7 +810,7 @@ export function Editor(props: PropsDeVideo) {
     if (!a) return
     const aClip = audiosMostrados.find((x) => x.id === a.id)
     if (aClip && audioPistaBloqueada(aClip)) return
-    const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
+    const dur = Math.max(0.2, durPista(a) || 0.2)
     const copia: PistaAudio = {
       ...a,
       id: `aud-dup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1034,49 +1008,51 @@ export function Editor(props: PropsDeVideo) {
 
   const audiosMostrados = useMemo<AudioClip[]>(() => {
     if (!rec.datos?.clips.length) return []
-    const base =
-      recPos?.eff.flatMap((e, i) => {
-        if (rec.audios.some((a) => a.origenClip === e.c.nombre)) return []
-        const ini = recPos!.S[i]
-        const aj = rec.ajustes[e.c.nombre]
-        let off = 0
-        return e.segs.map((seg, j) => {
-          const dur = seg[1] - seg[0]
-          const desde = ini + off
-          off += dur
-          return {
-            id: `clipaud:${e.c.nombre}:${i}:${j}`,
-            nombre: e.c.nombre,
-            src: e.c.ruta,
-            desde,
-            hasta: desde + dur,
-            inicioFuente: seg[0],
-            duracionFuente: e.c.duracion,
-            volumen: aj?.volumen ?? 1,
-            silencio: !!aj?.silencio,
-            fadeIn: aj?.fadeIn ?? 0,
-            fadeOut: aj?.fadeOut ?? 0,
-            origenClip: e.c.nombre,
-            esSeparado: false
-          }
-        })
-      }) ?? []
-    const detached = rec.audios.map((a) => ({
-      id: a.id,
-      nombre: a.nombre,
-      src: a.src,
-      desde: a.en,
-      hasta: a.en + Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2),
-      inicioFuente: a.inicio,
-      volumen: a.volumen,
-      silencio: a.silencio,
-      fadeIn: a.fadeIn,
-      fadeOut: a.fadeOut,
-      ducking: a.ducking,
-      origenClip: a.origenClip,
-      carril: a.carril,
-      esSeparado: true
-    }))
+    // El audio enlazado de cada clip: los mismos tramos que daría separarlo (`piezasDeAudio`), a su velocidad.
+    const base = recPos
+      ? piezasDeAudio(recPos)
+          .filter((pz) => !rec.audios.some((a) => a.origenClip === pz.nombre))
+          .map((pz): AudioClip => {
+            const e = recPos.eff[pz.i]
+            const aj = rec.ajustes[pz.nombre]
+            return {
+              id: `clipaud:${pz.nombre}:${pz.i}:${pz.j}`,
+              nombre: pz.nombre,
+              src: e.c.ruta,
+              desde: pz.en,
+              hasta: pz.en + (pz.fin - pz.inicio) / pz.velocidad,
+              inicioFuente: pz.inicio,
+              duracionFuente: e.c.duracion,
+              ...(pz.velocidad !== 1 ? { velocidad: pz.velocidad } : {}),
+              volumen: aj?.volumen ?? 1,
+              silencio: !!aj?.silencio,
+              fadeIn: aj?.fadeIn ?? 0,
+              fadeOut: aj?.fadeOut ?? 0,
+              origenClip: pz.nombre,
+              bloque: e.id,
+              esSeparado: false
+            }
+          })
+      : []
+    const detached = rec.audios.map(
+      (a): AudioClip => ({
+        id: a.id,
+        nombre: a.nombre,
+        src: a.src,
+        desde: a.en,
+        hasta: a.en + Math.max(0.2, durPista(a) || 0.2),
+        inicioFuente: a.inicio,
+        ...(a.velocidad ? { velocidad: a.velocidad } : {}),
+        volumen: a.volumen,
+        silencio: a.silencio,
+        fadeIn: a.fadeIn,
+        fadeOut: a.fadeOut,
+        ducking: a.ducking,
+        origenClip: a.origenClip,
+        carril: a.carril,
+        esSeparado: true
+      })
+    )
     return [...base, ...detached]
   }, [rec.datos, recPos, rec.audios, rec.ajustes])
 
@@ -1102,8 +1078,7 @@ export function Editor(props: PropsDeVideo) {
       pts.push(s, s + b.d)
     })
     rec.audios.forEach((a) => {
-      const d = a.fin > a.inicio ? a.fin - a.inicio : 0.2
-      pts.push(a.en, a.en + d)
+      pts.push(a.en, a.en + (durPista(a) || 0.2))
     })
     return pts
   }, [recPos, rec.audios, m.reloj])
@@ -1116,6 +1091,11 @@ export function Editor(props: PropsDeVideo) {
     audioSelIds.length > 1
       ? audioSelIds.map((id) => rec.audios.find((a) => a.id === id)).filter((x): x is NonNullable<typeof x> => !!x)
       : []
+  /** El audio enlazado de los clips elegidos: se ve elegido con ellos, porque va con ellos. */
+  const bloquesSel = new Set([selClip, ...selExtra].filter((x): x is string => !!x))
+  const audiosEnlazadosSel = bloquesSel.size
+    ? audiosMostrados.filter((a) => !a.esSeparado && a.bloque && bloquesSel.has(a.bloque)).map((a) => a.id)
+    : []
   const pistaAudioSilenciada = useMemo(
     () => audiosMostrados.length > 0 && audiosMostrados.every((a) => a.silencio || (a.volumen ?? 1) <= 0.001),
     [audiosMostrados]
@@ -1124,34 +1104,37 @@ export function Editor(props: PropsDeVideo) {
   /** «Separar audio» / «Enlazar audio» del clip o de la pista elegida. Enlazar quita todas las pistas separadas del
    *  clip, no solo la elegida: si quedara alguna, sonaría doble con el clip. */
   function separarOEnlazarAudio() {
+    const nombre = audioSeparadoSel?.origenClip ?? clipNombreSel
+    if (nombre) alternarAudioDe(nombre)
+  }
+
+  /** «Separar audio» / «Enlazar audio» del clip `nombre` (barra, inspector o el menú del clic derecho). Al separar
+   *  queda elegida su primera pista, que ya se edita sola; al enlazar, el clip, que lleva su audio consigo. */
+  function alternarAudioDe(nombre: string) {
     if (!rec.datos) return
-    const enlazar =
-      audioSeparadoSel?.origenClip ??
-      (clipNombreSel && rec.audios.some((a) => a.origenClip === clipNombreSel) ? clipNombreSel : undefined)
-    if (enlazar) {
-      rec.mutar((p) => ({ ...p, ...enlazarAudioEnEdicion(p, enlazar) }))
-      rec.seleccionar({ tipo: 'clip', id: enlazar })
+    if (rec.audios.some((a) => a.origenClip === nombre)) {
+      rec.mutar((p) => ({ ...p, ...enlazarAudioEnEdicion(p, nombre) }))
+      rec.seleccionar({ tipo: 'clip', id: recPos?.eff.find((e) => e.c.nombre === nombre)?.id ?? nombre })
       return
     }
-    const id = clipNombreSel
-    if (!id || !recPos?.eff.some((e) => e.c.nombre === id)) return
-    const sello = Date.now().toString(36)
-    rec.mutar((p) => ({ ...p, ...conAudioSeparado(p, id, true, sello) }))
-    rec.seleccionar({ tipo: 'audio', id: `aud-${id}-${sello}-0` })
+    if (!recPos?.eff.some((e) => e.c.nombre === nombre)) return
+    const clips = rec.datos.clips
+    const idDe = idsSeparar(nombre)
+    rec.mutar((p) => {
+      const r = separarAudioEnEdicion(clips, p, nombre, idDe)
+      return r.audios === p.audios ? p : { ...p, ...r }
+    })
+    rec.seleccionar({ tipo: 'audio', id: idDe(0) })
   }
 
   /** El parche de audio sobre la pieza `a`: si es pista separada, por id; si aún va enlazada al clip, primero se
    *  separa el audio del clip (un PistaAudio por tramo) y el parche cae solo en la pieza que se tocó — así cada
    *  pedazo queda independiente. */
   function parcheAudio(p: SnapshotEdicion, a: AudioClip, patch: (x: PistaAudio) => PistaAudio): SnapshotEdicion {
-    if (a.esSeparado) {
-      return { ...p, audios: p.audios.map((x) => (x.id === a.id ? patch(x) : x)) }
-    }
-    if (!a.origenClip) return p
-    const { audios, ajustes } = conAudioSeparado(p, a.origenClip, true)
-    const pista = audios.find((x) => x.origenClip === a.origenClip && Math.abs(x.en - a.desde) < 0.051)
-    if (!pista) return { ...p, audios, ajustes }
-    return { ...p, audios: audios.map((x) => (x.id === pista.id ? patch(x) : x)), ajustes }
+    const ref = refDe(a)
+    if (!ref || !rec.datos) return p
+    // Un arrastre separa una sola vez: en los pasos siguientes el tramo ya es la pista de su clip en ese segundo.
+    return { ...p, ...parchearAudioEnEdicion(rec.datos.clips, p, ref, idsSeparar(a.origenClip ?? 'x'), patch) }
   }
 
   function audioVolumenDirecto(a: AudioClip, volumen: number, fase: 'inicio' | 'mover' | 'fin') {
@@ -1259,16 +1242,18 @@ export function Editor(props: PropsDeVideo) {
     if (!a.esSeparado || audioPistaBloqueada(a)) return
     const item = rec.audios.find((x) => x.id === a.id)
     if (!item) return
+    // `dt` es de la línea; a velocidad `vel`, cada segundo de línea son `vel` de fuente.
+    const vel = velocidadDe(item)
     if (fase === 'inicio') {
-      const durAct = item.fin > item.inicio ? item.fin - item.inicio : 10
+      const durAct = durPista(item) || 10
       const puntos = snapPuntos.filter((pt) => Math.abs(pt - (lado === 'ini' ? item.en : item.en + durAct)) > 0.01)
       arrastreAudioRef.current = {
         id: item.id,
         inicio: item.inicio,
-        fin: item.fin > item.inicio ? item.fin : item.inicio + durAct,
+        fin: item.fin > item.inicio ? item.fin : item.inicio + durAct * vel,
         en: item.en,
         // El borde derecho llega hasta el final del archivo, si se sabe cuánto dura.
-        durFuente: Math.max(item.fin, item.inicio + durAct, durArchivo(item.src) ?? 600),
+        durFuente: Math.max(item.fin, item.inicio + durAct * vel, durArchivo(item.src) ?? 600),
         puntosSnap: puntos
       }
       rec.arrastreInicio()
@@ -1276,11 +1261,12 @@ export function Editor(props: PropsDeVideo) {
     }
     const ini = arrastreAudioRef.current
     if (!ini || ini.id !== a.id) return
+    const finLinea = ini.en + (ini.fin - ini.inicio) / vel
     let dtUse = dt
     if (rec.snap && !opt?.sinSnap) {
-      const obj = (lado === 'ini' ? ini.en : ini.en + (ini.fin - ini.inicio)) + dt
+      const obj = (lado === 'ini' ? ini.en : finLinea) + dt
       const s = snapTiempo(obj, { activo: true, puntos: ini.puntosSnap, porSeg: opt?.porSeg ?? 40 })
-      dtUse = s.t - (lado === 'ini' ? ini.en : ini.en + (ini.fin - ini.inicio))
+      dtUse = s.t - (lado === 'ini' ? ini.en : finLinea)
       setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
     } else {
       setSnapGuia(null)
@@ -1290,12 +1276,16 @@ export function Editor(props: PropsDeVideo) {
       audios: p.audios.map((x) => {
         if (x.id !== item.id) return x
         if (lado === 'ini') {
-          const maxDt = Math.max(0, ini.fin - ini.inicio - 0.2)
-          const minDt = Math.max(-ini.inicio, -ini.en)
+          const maxDt = Math.max(0, (ini.fin - ini.inicio - 0.2) / vel)
+          const minDt = Math.max(-ini.inicio / vel, -ini.en)
           const d = clamp(dtUse, minDt, maxDt)
-          return { ...x, inicio: Math.round((ini.inicio + d) * 100) / 100, en: Math.round((ini.en + d) * 100) / 100 }
+          return {
+            ...x,
+            inicio: Math.round((ini.inicio + d * vel) * 100) / 100,
+            en: Math.round((ini.en + d) * 100) / 100
+          }
         }
-        const nuevoFin = clamp(ini.fin + dtUse, ini.inicio + 0.2, ini.durFuente)
+        const nuevoFin = clamp(ini.fin + dtUse * vel, ini.inicio + 0.2, ini.durFuente)
         return { ...x, fin: Math.round(nuevoFin * 100) / 100 }
       })
     }))
@@ -1595,6 +1585,7 @@ export function Editor(props: PropsDeVideo) {
         puedeDividir: !!recPos?.eff.length,
         alLado: ladoDeMarca,
         onSepararAudio: separarOEnlazarAudio,
+        onAlternarAudio: alternarAudioDe,
         puedeSepararAudio: !!(clipNombreSel || audioSeparadoSel?.origenClip),
         audioYaSeparado: !!(
           audioSeparadoSel?.origenClip ||
@@ -2602,22 +2593,7 @@ export function Editor(props: PropsDeVideo) {
                         type="button"
                         className="ghost small"
                         onClick={() => {
-                          const idsObj = new Set(audioSelIds)
-                          rec.mutar((p) => {
-                            const ajustes = { ...p.ajustes }
-                            for (const a of audiosMultiSel) {
-                              if (!a.origenClip) continue
-                              const clip = rec.datos?.clips.find((c) => c.nombre === a.origenClip)
-                              const aj = ajustes[a.origenClip] ?? ajusteVacio(clip)
-                              ajustes[a.origenClip] = {
-                                ...aj,
-                                audioSeparado: false,
-                                silencio: false,
-                                volumen: aj.volumen > 0.001 ? aj.volumen : 1
-                              }
-                            }
-                            return { ...p, audios: p.audios.filter((x) => !idsObj.has(x.id)), ajustes }
-                          })
+                          rec.mutar((p) => ({ ...p, ...quitarAudiosEnEdicion(p, audioSelIds) }))
                           rec.seleccionar(null)
                         }}
                       >
@@ -2642,6 +2618,12 @@ export function Editor(props: PropsDeVideo) {
                     </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
+                    {audio.origenClip && (
+                      <span className="muted small">
+                        Separado de {audio.origenClip}: se edita aparte
+                        {velocidadDe(audio) !== 1 ? `, a ${velocidadDe(audio)}× como su clip` : ''}.
+                      </span>
+                    )}
                     <label className="rec-campo">
                       <span className="rec-campo-fila">
                         <span className="muted">Volumen</span>
@@ -2684,12 +2666,12 @@ export function Editor(props: PropsDeVideo) {
                       </label>
                     </div>
                     <CampoDuracion
-                      segundos={Math.max(0, audio.fin - audio.inicio)}
+                      segundos={durPista(audio)}
                       max={(() => {
                         const d = durArchivo(audio.src)
-                        return d ? Math.max(0.2, d - audio.inicio) : undefined
+                        return d ? Math.max(0.2, (d - audio.inicio) / velocidadDe(audio)) : undefined
                       })()}
-                      onCambio={(d) => setA({ fin: Math.round((audio.inicio + d) * 100) / 100 })}
+                      onCambio={(d) => setA({ fin: Math.round((audio.inicio + d * velocidadDe(audio)) * 100) / 100 })}
                     />
                     <label className="rec-campo">
                       <span className="rec-campo-fila">
@@ -2747,7 +2729,7 @@ export function Editor(props: PropsDeVideo) {
                         type="button"
                         className="ghost small"
                         onClick={() => {
-                          rec.setAudios(rec.audios.filter((x) => x.id !== audio.id))
+                          rec.mutar((p) => ({ ...p, ...quitarAudiosEnEdicion(p, [audio.id]) }))
                           rec.seleccionar(null)
                         }}
                       >
@@ -3386,7 +3368,7 @@ export function Editor(props: PropsDeVideo) {
         elegida={enVistaEditor ? selClip : elegida}
         pieza={pieza}
         audioElegido={audioSel}
-        audioExtras={selExtraAudio}
+        audioExtras={enVistaEditor ? [...selExtraAudio, ...audiosEnlazadosSel] : selExtraAudio}
         audioPistas={rec.audioPistas}
         agente={p.working ? foco : undefined}
         sinEscenas={enVistaEditor ? 'Los clips del video, en el tiempo de salida.' : sinEscenas}
@@ -3409,7 +3391,10 @@ export function Editor(props: PropsDeVideo) {
             } else {
               rec.seleccionar({ tipo: 'audio', id: a.id })
             }
-          } else if (a.origenClip) rec.seleccionar({ tipo: 'clip', id: a.origenClip })
+          } else if (a.origenClip) {
+            // Enlazado: el clic elige el clip, que lleva su audio consigo (se mueve, recorta y borra con él).
+            rec.seleccionar({ tipo: 'clip', id: a.bloque ?? a.origenClip })
+          }
         }}
         editar={enVistaEditor ? editar : undefined}
         portada={

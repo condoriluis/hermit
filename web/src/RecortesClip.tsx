@@ -52,11 +52,14 @@ import {
   interpolarTransform,
   parseSrt,
   PLANTILLAS_SUB,
+  rangosDeVoz,
   repartirPalabras,
   segmentarSubtitulos,
   sumaQuita,
   TRANSICIONES_UI,
   trocearSubtitulos,
+  velocidadDe,
+  vozEn,
   type AjusteClip,
   type AjusteColor,
   type ClipRecorte,
@@ -442,7 +445,11 @@ export function posiciones(
       hasta: S[i] + e.d,
       title: `${e.c.nombre} · ${fmt(e.c.duracion)} de clip, ${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,
       ...(fuente ? { tira: { ...fuente, segs: e.segs, reversa: e.reversa, congelarEn: e.congelarEn } } : {}),
-      ...(badges ? { badge: badges } : {})
+      ...(badges ? { badge: badges } : {}),
+      // Su audio: enlazado (va con él) o separado (sus pistas se editan solas). Congelado no suena.
+      ...(e.congelarEn === undefined
+        ? { audio: { clip: e.c.nombre, estado: a?.audioSeparado ? ('separado' as const) : ('enlazado' as const) } }
+        : {})
     }
   })
   return { escenas, eff, trans, S, total }
@@ -650,7 +657,7 @@ export function MonitorRecortes(props: {
     }
   }
 
-  function sincronizarExtras(t: number, vozClipActiva: boolean) {
+  function sincronizarExtras(t: number) {
     const lista = audiosRef.current
     const activos = new Set(lista.map((a) => a.id))
     for (const [id, elA] of extraPoolRef.current.entries()) {
@@ -663,12 +670,8 @@ export function MonitorRecortes(props: {
       pararExtras()
       return
     }
-    const vozExtraActiva = lista.some((a) => {
-      if (!a.origenClip || a.silencio || (a.volumen ?? 1) <= 0.01) return false
-      const d = a.fin > a.inicio ? a.fin - a.inicio : 30
-      return t >= a.en && t < a.en + d
-    })
-    const vozActiva = vozClipActiva || vozExtraActiva
+    // Dónde suena voz: la misma regla que el export (`rangosDeVoz`), no la ganancia de este cuadro.
+    const vozActiva = vozEn(t, rangosVozRef.current)
 
     for (const a of lista) {
       let elA = extraPoolRef.current.get(a.id)
@@ -689,7 +692,10 @@ export function MonitorRecortes(props: {
         vozActiva
       })
       if (suena) {
-        if (elA.paused || Math.abs(elA.currentTime - suena.srcT) > 0.22) {
+        // Un audio separado de un clip a 2× suena a 2× (`preservesPitch` del navegador, como `atempo`).
+        const vel = velocidadDe(a)
+        if (elA.playbackRate !== vel) elA.playbackRate = vel
+        if (elA.paused || Math.abs(elA.currentTime - suena.srcT) > 0.22 * vel) {
           try {
             elA.currentTime = suena.srcT
           } catch {}
@@ -715,6 +721,16 @@ export function MonitorRecortes(props: {
   )
   const progRef = useRef(prog)
   progRef.current = prog
+  // Dónde suena voz en el video, para el ducking de la música (`rangosDeVoz`, la regla del export).
+  const rangosVoz = useMemo(
+    () =>
+      rangosDeVoz(calcularPosiciones(datos.clips, ajustes, props.orden), ajustes, props.audios ?? [], {
+        silencio: !!props.audioSilenciadoGlobal
+      }),
+    [datos.clips, ajustes, props.orden, props.audios, props.audioSilenciadoGlobal]
+  )
+  const rangosVozRef = useRef(rangosVoz)
+  rangosVozRef.current = rangosVoz
   const total = useMemo(() => prog.reduce((s, p) => s + p.d - p.tr, 0), [prog])
   const totalRef = useRef(total)
   totalRef.current = total
@@ -1001,11 +1017,7 @@ export function MonitorRecortes(props: {
       return
     }
     const t = posicion()
-    const segActual = p[e.i]
-    const vozClipActiva = segActual
-      ? gananciaClipEn(segActual.clipNombre, localOutDe(e, segActual, env[e.cur], ahora), segActual.d) > 0.01
-      : false
-    sincronizarExtras(t, vozClipActiva)
+    sincronizarExtras(t)
     if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
     onTiempo.current?.(t)
     // El reloj se repinta unas veces por segundo, no a cada cuadro.
@@ -1062,7 +1074,7 @@ export function MonitorRecortes(props: {
     reponer(env, a, gIni, seg, localOut)
     if (seg.congelarEn === undefined && !seg.reversa) void a.play().catch(() => {})
     else a.pause()
-    sincronizarExtras(desde, gIni > 0.01)
+    sincronizarExtras(desde)
     setTermino(false)
     setSonando(true)
     raf.current = requestAnimationFrame(cuadro)
@@ -1149,7 +1161,7 @@ export function MonitorRecortes(props: {
     if (!enVivo || !mo?.playing) return
     let rafV = 0
     const paso = () => {
-      sincronizarExtras(mo.reloj.get(), false)
+      sincronizarExtras(mo.reloj.get())
       rafV = requestAnimationFrame(paso)
     }
     rafV = requestAnimationFrame(paso)

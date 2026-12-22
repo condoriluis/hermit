@@ -1,4 +1,5 @@
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { snapTiempo } from '../../shared/editor-clips'
 import { repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
@@ -48,6 +49,8 @@ export type Clip = {
   /** Su tira de fotogramas, armada con el índice de su fuente (`TiraClip`). */
   tira?: Tira
   badge?: string
+  /** El audio del clip `clip` (editor de clips): `enlazado` va con su imagen; `separado`, sus pistas van solas. */
+  audio?: { clip: string; estado: 'enlazado' | 'separado' }
 }
 
 /** Lo que suena, ya como archivo de la carpeta del hilo. */
@@ -81,6 +84,10 @@ export type AudioClip = {
   /** Fila de audio elegida a mano; sin ella se reparte sola por solape. */
   carril?: number
   esSeparado?: boolean
+  /** Velocidad del tramo (la de su clip): un segundo de línea son `velocidad` de fuente. */
+  velocidad?: number
+  /** El bloque de video con el que va, si va enlazado: el clic en el audio lo elige. */
+  bloque?: string
 }
 
 /** Modo recorte (los videos de clips, `RecortesClip.tsx`): manijas en los bordes de cada escena para arrastrar su
@@ -110,6 +117,8 @@ export type Editar = {
   /** Quita lo que hay a un lado de la marca dentro del bloque (`izq`/`der`). */
   alLado?(lado: 'izq' | 'der'): void
   onSepararAudio?(): void
+  /** «Separar audio» o «Enlazar audio» del clip `clip`, desde el menú del clic derecho de su bloque o de su audio. */
+  onAlternarAudio?(clip: string): void
   puedeSepararAudio?: boolean
   audioYaSeparado?: boolean
   onEliminar?(): void
@@ -1434,9 +1443,15 @@ const Escenas = memo(function Escenas({
 }) {
   const visibles = escenas.filter((c) => c.hasta >= visIni && c.desde <= visFin)
   const multiSet = new Set(editar?.seleccionExtra ?? [])
+  const fila = useRef<HTMLDivElement>(null)
+  const [menu, cerrarMenu] = useMenuEnlace(fila, !!editar?.onAlternarAudio, (id) => {
+    const au = escenas.find((c) => c.id === id)?.audio
+    return au ? { clip: au.clip, separado: au.estado === 'separado' } : undefined
+  })
 
   return (
     <div
+      ref={fila}
       className={`pista pista-escenas${editar ? ' recorte' : ''}${editar?.videoBloqueado ? ' bloqueada' : ''}${editar?.videoOculto ? ' oculta' : ''}`}
     >
       {!escenas.length && <span className="pista-vacia muted small">{sin}</span>}
@@ -1477,6 +1492,7 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
               </span>
             )}
             {c.badge && ancho >= 48 && <span className="clip-badges">{c.badge}</span>}
+            {editar && c.audio && ancho >= 40 && <IconoEnlace separado={c.audio.estado === 'separado'} />}
             {editar &&
               !editar.videoBloqueado &&
               (['ini', 'fin'] as const).map((lado) => (
@@ -1486,6 +1502,9 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
         )
       })}
       {soltarEn && <div className="clip-drop" style={{ left: soltarEn.xDrop * porSeg }} />}
+      {menu && editar?.onAlternarAudio && (
+        <MenuEnlace menu={menu} onAlternar={editar.onAlternarAudio} onCerrar={cerrarMenu} />
+      )}
       {/* La marca de cada unión (tras la escena i, menos la última): el clic elige su transición. Va en su franja, bajo
           los bloques, para no tapar las manijas de recorte de los dos lados (#51). */}
       {editar &&
@@ -1511,6 +1530,101 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
     </div>
   )
 })
+
+type MenuEnlaceAbierto = { x: number; y: number; clip: string; separado: boolean }
+
+/** Si el audio de un clip va enlazado a su imagen (cadena entera) o separado (cadena partida). Lo llevan el bloque de
+ *  video y su audio, como en un editor profesional. */
+function IconoEnlace({ separado }: { separado: boolean }) {
+  return (
+    <span
+      className={`audio-enlace${separado ? ' separado' : ''}`}
+      title={separado ? 'Audio separado: se edita aparte' : 'Audio enlazado: va con su clip'}
+    >
+      <Icono de={separado ? 'desenlazado' : 'enlazado'} />
+    </span>
+  )
+}
+
+/**
+ * El clic derecho sobre un bloque de la fila `ref` (su `data-id`): abre el menú del audio de su clip, si `menuDe` lo
+ * da. Va con un oyente de la fila, no de cada bloque, que siguen siendo solo para arrastrar.
+ */
+function useMenuEnlace(
+  ref: React.RefObject<HTMLDivElement | null>,
+  activo: boolean,
+  menuDe: (id: string) => Omit<MenuEnlaceAbierto, 'x' | 'y'> | undefined
+) {
+  const [menu, setMenu] = useState<MenuEnlaceAbierto | null>(null)
+  const deRef = useRef(menuDe)
+  deRef.current = menuDe
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !activo) return
+    const h = (e: MouseEvent) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id
+      const m = id ? deRef.current(id) : undefined
+      if (!m) return
+      e.preventDefault()
+      setMenu({ ...m, x: e.clientX, y: e.clientY })
+    }
+    el.addEventListener('contextmenu', h)
+    return () => el.removeEventListener('contextmenu', h)
+  }, [ref, activo])
+  const cerrar = useCallback(() => setMenu(null), [])
+  return [menu, cerrar] as const
+}
+
+/** El menú del clic derecho sobre un clip o su audio: «Separar audio» o «Enlazar audio» (`onAlternarAudio`). Se
+ *  cierra con Escape o con un clic fuera. */
+function MenuEnlace({
+  menu,
+  onAlternar,
+  onCerrar
+}: {
+  menu: MenuEnlaceAbierto
+  onAlternar(clip: string): void
+  onCerrar(): void
+}) {
+  const caja = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    caja.current?.querySelector('button')?.focus()
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar()
+    const fuera = (e: PointerEvent) => {
+      if (!caja.current?.contains(e.target as Node)) onCerrar()
+    }
+    window.addEventListener('keydown', tecla)
+    window.addEventListener('pointerdown', fuera, true)
+    return () => {
+      window.removeEventListener('keydown', tecla)
+      window.removeEventListener('pointerdown', fuera, true)
+    }
+  }, [onCerrar])
+  // En `body`: dentro de la línea, las filas fijas (`sticky`) lo taparían.
+  return createPortal(
+    <div
+      ref={caja}
+      className="menu menu-enlace"
+      role="menu"
+      // Por el portal, React lleva sus eventos a la línea: que el clic no llegue a sus gestos.
+      onPointerDown={(e) => e.stopPropagation()}
+      style={{ left: Math.min(menu.x, innerWidth - 210), top: Math.min(menu.y, innerHeight - 60) }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onAlternar(menu.clip)
+          onCerrar()
+        }}
+      >
+        <Icono de={menu.separado ? 'enlazado' : 'desenlazado'} />
+        {menu.separado ? 'Enlazar audio' : 'Separar audio'}
+      </button>
+    </div>,
+    document.body
+  )
+}
 
 /** Una manija de recorte en el borde de un bloque: arrastrar mueve `desde` (izquierda) o `hasta` (derecha). */
 function BordeClip({
@@ -1669,6 +1783,11 @@ const PistaAudioClips = memo(function PistaAudioClips({
   visFin: number
 }) {
   const [tip, setTip] = useState<{ id: string; txt: string } | null>(null)
+  const fila = useRef<HTMLDivElement>(null)
+  const [menu, cerrarMenu] = useMenuEnlace(fila, !!editar?.onAlternarAudio, (id) => {
+    const a = audios.find((x) => x.id === id)
+    return a?.origenClip ? { clip: a.origenClip, separado: !!a.esSeparado } : undefined
+  })
   const visibles = audios.filter((a) => a.hasta >= visIni && a.desde <= visFin)
 
   function arrastrarVolumen(e: React.PointerEvent, a: AudioClip) {
@@ -1815,6 +1934,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
 
   return (
     <div
+      ref={fila}
       className={`pista pista-audio-clips${editar?.audioBloqueado ? ' bloqueada' : ''}${editar?.pistaAudioSilenciada ? ' silenciada' : ''}${destino ? ' destino' : ''}`}
       data-carril={carril === undefined ? undefined : String(carril)}
       style={{ '--franja-nombre': `${FRANJA_NOMBRE}px` } as React.CSSProperties}
@@ -1830,6 +1950,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
               porSeg={porSeg}
               duracion={Math.max(0.2, fantasma.hasta - fantasma.desde)}
               inicioFuente={fantasma.inicioFuente ?? 0}
+              velocidad={fantasma.velocidad}
               volumen={fantasma.silencio ? 0 : (fantasma.volumen ?? 1)}
               fadeIn={fantasma.fadeIn ?? 0}
               fadeOut={fantasma.fadeOut ?? 0}
@@ -1858,12 +1979,16 @@ const PistaAudioClips = memo(function PistaAudioClips({
                 porSeg={porSeg}
                 duracion={dur}
                 inicioFuente={a.inicioFuente ?? 0}
+                velocidad={a.velocidad}
                 volumen={vol}
                 fadeIn={fIn}
                 fadeOut={fOut}
               />
             )}
-            <span className="audio-clip-nombre">{a.nombre}</span>
+            <span className="audio-clip-nombre">
+              {a.origenClip && w >= 40 && <IconoEnlace separado={!!a.esSeparado} />}
+              {a.nombre}
+            </span>
             {w >= 76 && !tip && (a.silencio || Math.abs(vol - 1) >= 0.02) && (
               <span className="audio-clip-vol-etq">{a.silencio ? 'Mudo' : `${Math.round(vol * 100)}%`}</span>
             )}
@@ -1904,6 +2029,9 @@ const PistaAudioClips = memo(function PistaAudioClips({
           </div>
         )
       })}
+      {menu && editar?.onAlternarAudio && (
+        <MenuEnlace menu={menu} onAlternar={editar.onAlternarAudio} onCerrar={cerrarMenu} />
+      )}
     </div>
   )
 })
@@ -1913,6 +2041,7 @@ const OndaClip = memo(function OndaClip({
   porSeg,
   duracion,
   inicioFuente,
+  velocidad = 1,
   volumen = 1,
   fadeIn = 0,
   fadeOut = 0
@@ -1921,6 +2050,8 @@ const OndaClip = memo(function OndaClip({
   porSeg: number
   duracion: number
   inicioFuente: number
+  /** A 2×, cada segundo de línea son 2 de fuente: la onda se ve comprimida, como suena. */
+  velocidad?: number
   volumen?: number
   fadeIn?: number
   fadeOut?: number
@@ -1969,9 +2100,9 @@ const OndaClip = memo(function OndaClip({
     let banda = -1
     for (let x = 0; x < ancho; x += 2) {
       const localT = x / porSeg
-      const t = inicioFuente + localT
+      const t = inicioFuente + localT * velocidad
       const i0 = Math.floor(t * onda.porSegundo)
-      const i1 = Math.max(i0 + 1, Math.floor((t + 2 / porSeg) * onda.porSegundo))
+      const i1 = Math.max(i0 + 1, Math.floor((t + (2 / porSeg) * velocidad) * onda.porSegundo))
       let v = 0
       for (let i = i0; i < i1 && i < onda.picos.length; i++) v = Math.max(v, onda.picos[i])
       const fIn = fadeIn > 0.01 ? Math.min(1, localT / fadeIn) : 1
@@ -2009,7 +2140,7 @@ const OndaClip = memo(function OndaClip({
         g.fill()
       }
     }
-  }, [onda, porSeg, ancho, inicioFuente, duracion, volumen, fadeIn, fadeOut, altoLienzo])
+  }, [onda, porSeg, ancho, inicioFuente, velocidad, duracion, volumen, fadeIn, fadeOut, altoLienzo])
   return <canvas ref={lienzo} className="audio-clip-onda" style={{ width: ancho }} />
 })
 

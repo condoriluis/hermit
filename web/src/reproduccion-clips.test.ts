@@ -667,3 +667,14 @@ test('un audio sin fin suena hasta el final del video o del archivo, y sus fundi
   assert.equal(motor.sonidoExtra({ inicio: 0, fin: 3, en: 0, silencio: true }, 1, { total: 20 }), null)
   assert.equal(motor.sonidoExtra({ inicio: 0, fin: 3, en: 0, volumen: 0 }, 1, { total: 20 }), null)
 })
+
+// El audio separado de un clip a 2× (15.C): su tramo de 4 s de fuente dura 2 s en la línea y avanza al doble, como el
+// clip; y la voz separada nunca baja bajo sí misma, aunque traiga ducking (la regla de `factorDucking`).
+test('un audio separado con velocidad suena al ritmo del clip, y la voz no se atenúa bajo sí misma', () => {
+  const voz = { inicio: 2, fin: 6, en: 8, velocidad: 2, origenClip: 'esc-02', ducking: 0.65 }
+  assert.deepEqual(redondo(motor.sonidoExtra(voz, 9, { total: 20, vozActiva: true })), { srcT: 4, ganancia: 1 })
+  assert.equal(motor.sonidoExtra(voz, 10, { total: 20 }), null, 'acaba en 10 s, no en 12')
+  // La música sí baja.
+  const musica = { inicio: 0, fin: 30, en: 0, ducking: 0.65 }
+  assert.equal(redondo(motor.sonidoExtra(musica, 9, { total: 20, vozActiva: true }))?.ganancia, 0.35)
+})
