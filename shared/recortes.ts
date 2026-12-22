@@ -201,8 +201,11 @@ export function tipoDePieza(pieza: unknown): TipoCapa | undefined {
  */
 export const TIPOS_EDITABLES: readonly TipoCapa[] = ['texto', 'tarjeta', 'subtitulo']
 
-/** Lo que el Editor cambió de una capa del estilo, en `public/edicion.json` → `capas[<id>]`: cuadros enteros. */
-export type CambioDeCapa = { texto?: string; textos?: (string | null)[]; f0?: number; f1?: number }
+/**
+ * Lo que el Editor cambió de una capa del estilo, en `public/edicion.json` → `capas[<id>]`: cuadros enteros, y la
+ * `huella` de la versión del estilo sobre la que se hizo (`huellaDeCapa`).
+ */
+export type CambioDeCapa = { texto?: string; textos?: (string | null)[]; f0?: number; f1?: number; huella?: string }
 
 const ENTIDADES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
@@ -232,9 +235,29 @@ export function piezasDeTexto(html: unknown): string[] {
 const cuadro = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined)
 
 /**
+ * La huella de una versión de una capa del estilo: su pieza, sus textos visibles y sus cuadros, en 8 cifras
+ * hexadecimales (FNV-1a de 32 bits). Un cambio guardado lleva la de la capa sobre la que se hizo y solo se aplica si la
+ * capa con ese id sigue siendo esa: si el agente rehace la declaración en la misma carpeta, un `c24` que ya es otra
+ * capa no recibe lo de la vieja. La plantilla de Publicidad tiene la misma (`plantilla/src/edicion.ts`), y
+ * `server/edicion-capas.test.ts` comprueba que dan lo mismo.
+ */
+export function huellaDeCapa(pieza: unknown, html: unknown, f0: unknown, f1: unknown): string {
+  const s = JSON.stringify([
+    typeof pieza === 'string' ? pieza : '',
+    piezasDeTexto(html),
+    Math.round(Number(f0)) || 0,
+    Math.round(Number(f1)) || 0
+  ])
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+/**
  * El cambio de una capa leído de `public/edicion.json`, con solo lo que tiene su tipo: un `texto` que no esté vacío,
  * unos `textos` (lo que no es texto queda `null`: ahí manda el del estilo) y cuadros enteros no negativos. Lo demás se
- * ignora; sin nada válido, `undefined`. La plantilla lo lee con las mismas reglas.
+ * ignora; sin nada válido, `undefined`. La `huella` viaja con el cambio (sola no es uno). La plantilla lo lee con las
+ * mismas reglas.
  */
 export function cambioDeCapa(v: unknown): CambioDeCapa | undefined {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
@@ -246,7 +269,9 @@ export function cambioDeCapa(v: unknown): CambioDeCapa | undefined {
   const f1 = cuadro(o.f1)
   if (f0 !== undefined) c.f0 = f0
   if (f1 !== undefined) c.f1 = f1
-  return Object.keys(c).length ? c : undefined
+  if (!Object.keys(c).length) return undefined
+  if (typeof o.huella === 'string' && o.huella) c.huella = o.huella
+  return c
 }
 
 /** Si una fila editable ya no es como la hizo el estilo (sus palabras o su tramo): la marca «cambiada» del Editor. */

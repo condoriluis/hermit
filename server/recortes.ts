@@ -65,6 +65,7 @@ import {
   type CambioDeCapa,
   calcularPosiciones,
   cambioDeCapa,
+  huellaDeCapa,
   fuenteEn,
   normalizarAudios,
   normalizarAudioPistas,
@@ -512,7 +513,7 @@ export function leerDeclaracion(
     const piezas = piezasDeTexto(c.html)
     const f0 = Math.round(Number(c.f0) || 0)
     const f1 = Math.round(Number(c.f1) || 0)
-    const o = cambioDeCapa(cambios[id])
+    const o = vigente(c, cambios[id])
     const nf0 = o?.f0 ?? f0
     const nf1 = o?.f1 ?? f1
     const tramo = nf1 > nf0 && (!totalF || nf1 <= totalF) ? [nf0, nf1] : [f0, f1]
@@ -621,6 +622,15 @@ type CapaDeclarada = { id?: unknown; f0?: unknown; f1?: unknown; html?: unknown;
 const esEditable = (c: CapaDeclarada) =>
   c.editable === true && TIPOS_EDITABLES.includes(tipoDePieza(c.pieza) as TipoCapa)
 
+/**
+ * El cambio guardado de una capa, si se hizo sobre la versión que la declaración tiene ahora (su `huella`): uno sin
+ * huella, o el de una capa vieja que tenía el mismo id, es huérfano y no se aplica.
+ */
+function vigente(c: CapaDeclarada, v: unknown): CambioDeCapa | undefined {
+  const o = cambioDeCapa(v)
+  return o?.huella && o.huella === huellaDeCapa(c.pieza, c.html, c.f0, c.f1) ? o : undefined
+}
+
 /** Los textos de una tarjeta como una sola línea: su `texto` en la fila. */
 const juntar = (textos: string[]) => textos.join(' ').replace(/\s+/g, ' ').trim()
 
@@ -661,10 +671,12 @@ export function guardarCapasDelEstilo(proyecto: string, textos: unknown, subtitu
   if (!declaradas.size) return false
   const ed = edicionDe(proyecto)
   const capas: Record<string, CambioDeCapa> = {}
-  // Lo guardado de una capa que sigue siendo editable se queda si su fila no llega (un texto vaciado no es fila).
+  // Lo guardado de una capa que sigue siendo editable se queda si su fila no llega (un texto vaciado no es fila); el
+  // huérfano (hecho sobre otra versión de la capa con ese id) sale.
   for (const [id, v] of Object.entries(capasDe(proyecto))) {
-    const o = cambioDeCapa(v)
-    if (o && declaradas.has(id)) capas[id] = o
+    const c = declaradas.get(id)
+    const o = c && vigente(c, v)
+    if (o) capas[id] = o
   }
   const cambio = (id: string, texto: string, textos: string[] | undefined, desde: number, hasta: number) => {
     const c = declaradas.get(id)
@@ -686,7 +698,7 @@ export function guardarCapasDelEstilo(proyecto: string, textos: unknown, subtitu
       if (n0 !== f0) o.f0 = n0
       if (n1 !== f1) o.f1 = n1
     }
-    if (Object.keys(o).length) capas[id] = o
+    if (Object.keys(o).length) capas[id] = { ...o, huella: huellaDeCapa(c.pieza, c.html, c.f0, c.f1) }
     else delete capas[id]
   }
   const esLinea = (id: string) => tipoDePieza(declaradas.get(id)?.pieza) === 'subtitulo'
