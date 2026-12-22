@@ -7,7 +7,19 @@ renderizado, y no se pregunta: va siempre. El vídeo horizontal no la lleva dent
 
 El usuario también la cambia desde el Editor: el recuadro «Portada» al principio de la pista de video importa una
 imagen (la escala y recorta a su tamaño en el mismo archivo que pega `unir.py`) o te pide otra; tú puedes ponerla con la
-acción `setCover` del MCP `editor`.
+acción `setCover` del MCP `editor`. En la pestaña «Cuadro del video» del mismo diálogo elige un cuadro del vídeo y le
+edita el título encima (texto, palabras resaltadas, tamaño, altura, contorno y sombra); «Aplicar» la dibuja con
+`portada_sin_ia.mjs` y la página de `scripts/portada_html.mjs`, la misma que enseña su vista previa.
+
+**`portada.json`**, junto a `portada.png` (o `portada/<nombre>.json` junto a `portada/<nombre>.png`), guarda el título
+que propusiste y los ajustes de esa pestaña. `portada_sin_ia.mjs` lo escribe solo. Si haces la portada de otra forma
+(con imagen generada), escríbelo tú, con el título que propones y la letra y el color del estilo, para que el usuario
+parta de ahí:
+
+    {"version": 1, "propuesto": "<EL TÍTULO>", "fuente": "<ruta a la letra del estilo>", "color": "<el de su título>", "resaltar": "<las palabras de color>"}
+
+`fuente` es relativa a la carpeta del JSON o absoluta; `color`, un `#rrggbb` o un nombre de CSS. Lo demás
+(`titulo`, `t`, `tamano`, `posicion`, `contorno`, `sombra`) lo pone el Editor.
 
 ## Cómo se ve
 
@@ -45,6 +57,8 @@ al usuario una vez, en llano, que con su cuenta de ChatGPT conectada (Opciones �
     node <base>/scripts/portada_sin_ia.mjs out/<video>.mp4 portada.png --titulo "<EL TÍTULO>" --t <s> [--fuente <la letra del estilo>] [--color <el de su título>]
 
 `--t`, el segundo de su mejor momento: el protagonista grande y a la vista, sin texto del vídeo encima del centro.
+`--resaltar "<palabras>"` pinta esas palabras del color. Sin más banderas, el título se ajusta solo al centro de la caja;
+`--tamano <px>`, `--posicion <0 arriba … 1 abajo>`, `--contorno <em>` y `--sombra <0…1>` lo fijan (son las del Editor).
 Mírala (paso 4) y sigue en el paso 5. **Con ella:**
 
 1. Tres cuadros del vídeo terminado de referencia, de su mejor momento:
