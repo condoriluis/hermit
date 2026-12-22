@@ -34,6 +34,14 @@ nada de lo que recibe la gente. Varias ideas razonables de abajo no sirvieron: p
   cola de dos FFmpeg; un recorte solo elige otros cuadros y sus hojas se sirven con caché `immutable`.
   Al final mide los proxies de la vista previa (`server/proxies.ts`): cuánto tardan en hacerse y cuánto tarda buscar
   un cuadro en la fuente y en su proxy.
+- **«Exportar MP4» del Editor de clips (Spec 21):** `npm run medir-exportar` hace proyectos de clips de 30 s, 1, 2, 5 y
+  10 min con FFmpeg en una carpeta temporal (clips de 8 s como los de Veo, una voz con `flite`, unas transiciones y
+  subtítulos con estilo) y exporta cada uno por la API del Editor tres veces: en frío, tras cambiar solo el color de los
+  subtítulos y sin cambiar nada. `-- 30s 2m` mide solo esos largos; `--conservar` deja la carpeta. Saca una tabla por
+  largo y por paso. Los pasos los apunta `unir.py` (`HERMIT_ETAPA: <paso>|<s>[|<detalle>]` en `revision/rearmar.log`)
+  y el servidor los deja en `etapas` de `revision/rearmar.json`: también en cada export de verdad. Sin el Python de Hermit
+  (en Mac y Linux) Whisper se simula y la tabla lo dice; el render de Remotion baja su Chrome Headless Shell de
+  remotion.media la primera vez, y si no puede los subtítulos salen con ASS (la fila dice cuál se usó).
 - **Cuánto tarda un video y en qué:** `npm run medir-videos -- --estilo <skill> --fases`, de las transcripciones de Claude
   y de Codex, de esta copia y de la app instalada. El plan para bajarlo: `docs/plan-videos-rapidos.md`.
 
@@ -116,6 +124,40 @@ en el marco que se ve.
   (`frameloop: 'always'`), 120 ms por cuadro en software, y el mensaje espera a que acabe.
 - En Linux, `fs.watch` recursivo de Node deja de avisar de un archivo en cuanto se reemplaza (como escribe `guardar()`):
   `edicion.json` tiene su propio vigilante de `public/`. El resto del motor sigue con el recursivo.
+
+## «Exportar MP4» del Editor de clips (Spec 21.A, diciembre, Linux, 4 núcleos Xeon a 2,3 GHz, sin GPU)
+
+La base antes de acelerar nada, con `npm run medir-exportar` en la copia de desarrollo. Sin el Python de Hermit en esa
+máquina: la fila de Whisper es simulada (sacar el WAV de cada clip y lanzar el proceso, no transcribir). Remotion corrió
+con un Chrome Headless Shell local, porque remotion.media no estaba al alcance. Lo que tarda «Exportar», hasta listo:
+
+| Largo  | Clips | En frío | Tras cambiar un color | Sin cambios |
+| ------ | ----: | ------: | --------------------: | ----------: |
+| 30 s   |     6 |    91 s |                  90 s |        87 s |
+| 1 min  |    12 |   206 s |                 162 s |       167 s |
+| 2 min  |    24 |   324 s |                 332 s |       370 s |
+| 5 min  |    60 |   716 s |                 822 s |       827 s |
+| 10 min |   120 | 1.468 s |               1.413 s |     1.475 s |
+
+Cada paso, en frío:
+
+| Paso                           |   30 s |  1 min |  2 min |  5 min | 10 min |
+| ------------------------------ | -----: | -----: | -----: | -----: | -----: |
+| Whisper (simulado)             |  1,3 s |  2,4 s |  5,2 s | 11,5 s | 26,5 s |
+| Preparar montaje               |  1,0 s |  1,8 s |  4,3 s |  9,6 s | 18,7 s |
+| Montaje (`unir()`, crf 16)     |  9,8 s | 14,2 s | 24,8 s | 52,2 s |  129 s |
+| Master de audio                |  1,4 s |  2,5 s |  5,4 s | 12,8 s | 25,1 s |
+| Subtítulos y textos (Remotion) | 59,8 s |  138 s |  230 s |  511 s |  980 s |
+| Codificación final             | 17,0 s | 47,1 s | 54,6 s |  119 s |  288 s |
+
+- Nada se reutiliza: cambiar solo un color, o no cambiar nada, tarda lo mismo que en frío (la diferencia es ruido).
+- La capa de Remotion (subtítulos a ProRes 4444 con alfa) es dos tercios del total en todos los largos: unos 1,6–2,3 s
+  por segundo de video. Después, la codificación final (17–23 %) y el montaje (7–11 %). Exportar cuesta de 2,4 a 3,4
+  veces lo que dura el video.
+- Whisper de verdad no se midió aquí. Es un proceso por clip: sin NVIDIA, cada uno vuelve a cargar Parakeet (4 s según
+  `parakeet.py`), así que en un proyecto de 60 clips solo cargar ya serían unos 4 minutos. Falta medirlo en una
+  máquina con el Python de Hermit.
+- Con otros programas ocupando la CPU, los tiempos suben hasta el doble: el script dice la carga tras cada export.
 
 ## Lo que ya se mide solo
 
