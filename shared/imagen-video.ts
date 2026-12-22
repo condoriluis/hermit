@@ -28,7 +28,7 @@ export const MODOS_IMAGEN_VIDEO: ModoImagenVideo[] = [
   { z0: 1.1, z1: 1.1, px: 0, py: 0, onda: 2 }, // respiro: el zoom late dos veces
   { z0: 1, z1: 1.26, px: 0.3, py: 0.22 }, // gran acercamiento
   { z0: 1, z1: 1, px: 0, py: 0 }, // quieto: la foto fija, solo el acabado (color, grano, viñeta y fundidos)
-  { z0: 1.09, z1: 1.09, px: 0, py: 0, latido: 2 }, // latido: el zoom late como un corazón, dos veces
+  { z0: 1.09, z1: 1.09, px: 0, py: 0, latido: 2 } // latido: el zoom late como un corazón, dos veces
 ]
 
 /** Hash estable de un nombre: elige el modo (y la semilla de la música en el servidor). */
@@ -42,18 +42,34 @@ export function hashNombre(s: string): number {
 }
 
 /** El modo del video de una imagen, por el nombre de su archivo (el mismo que usa el servidor). */
-export const movimientoDeImagen = (nombre: string): ModoImagenVideo => MODOS_IMAGEN_VIDEO[hashNombre(nombre) % MODOS_IMAGEN_VIDEO.length]
+export const movimientoDeImagen = (nombre: string): ModoImagenVideo =>
+  MODOS_IMAGEN_VIDEO[hashNombre(nombre) % MODOS_IMAGEN_VIDEO.length]
 
 /** Cómo se llama cada movimiento en la interfaz (los zooms y paneos de las plantillas de CapCut/TikTok). */
-export const NOMBRES_MOVIMIENTO = ['Acercar suave', 'Alejar', 'Paneo a la derecha', 'Paneo a la izquierda', 'Paneo hacia abajo', 'Diagonal', 'Respiro', 'Gran acercamiento', 'Quieto', 'Latido'] as const
+export const NOMBRES_MOVIMIENTO = [
+  'Acercar suave',
+  'Alejar',
+  'Paneo a la derecha',
+  'Paneo a la izquierda',
+  'Paneo hacia abajo',
+  'Diagonal',
+  'Respiro',
+  'Gran acercamiento',
+  'Quieto',
+  'Latido'
+] as const
 
 /** El movimiento pedido si es válido (un índice de `MODOS_IMAGEN_VIDEO`); si no, el que elige el nombre. */
 export const movimientoDeImagenON = (nombre: string, pedido?: number): ModoImagenVideo =>
-  typeof pedido === 'number' && Number.isInteger(pedido) && MODOS_IMAGEN_VIDEO[pedido] ? MODOS_IMAGEN_VIDEO[pedido] : movimientoDeImagen(nombre)
+  typeof pedido === 'number' && Number.isInteger(pedido) && MODOS_IMAGEN_VIDEO[pedido]
+    ? MODOS_IMAGEN_VIDEO[pedido]
+    : movimientoDeImagen(nombre)
 
 /** La duración del video de una imagen: de 5 a 20 s, 6 por defecto (la elige la interfaz; la música dura lo mismo). */
 export const SEGUNDOS_VIDEO = { min: 5, max: 20, porDefecto: 6 } as const
 
 /** La duración pedida, sujeta a los límites: lo que no sea un número sano cae al defecto. */
 export const segundosVideo = (s?: number) =>
-  typeof s === 'number' && Number.isFinite(s) ? Math.min(SEGUNDOS_VIDEO.max, Math.max(SEGUNDOS_VIDEO.min, Math.round(s))) : SEGUNDOS_VIDEO.porDefecto
+  typeof s === 'number' && Number.isFinite(s)
+    ? Math.min(SEGUNDOS_VIDEO.max, Math.max(SEGUNDOS_VIDEO.min, Math.round(s)))
+    : SEGUNDOS_VIDEO.porDefecto
