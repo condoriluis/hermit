@@ -4,8 +4,12 @@ import {
   BANDA_FUERTE,
   BANDA_NORMAL,
   BANDA_PICO,
+  altoDePico,
   bandaDeNivel,
+  cajaDeOnda,
   dbfsDePico,
+  FRANJA_NOMBRE,
+  MARGEN_ONDA,
   UMBRAL_FUERTE_DBFS,
   UMBRAL_PICO_DBFS
 } from './onda-color.ts'
@@ -45,4 +49,38 @@ test('la banda se mide después del volumen y los fundidos', () => {
   assert.equal(bandaDeNivel(p, 2), BANDA_PICO)
   // Mudo: nada se pinta de rojo.
   assert.equal(bandaDeNivel(255, 0), BANDA_NORMAL)
+})
+
+test('la caja de la onda es el alto del audio menos la franja del nombre y un margen', () => {
+  // Un audio de la línea de tiempo mide 34 px por dentro: la onda va bajo el nombre, hasta casi el borde de abajo.
+  assert.deepEqual(cajaDeOnda(34), { y: FRANJA_NOMBRE + MARGEN_ONDA, alto: 34 - FRANJA_NOMBRE - 2 * MARGEN_ONDA })
+  // Sigue el alto del audio.
+  assert.deepEqual(cajaDeOnda(80), { y: FRANJA_NOMBRE + MARGEN_ONDA, alto: 80 - FRANJA_NOMBRE - 2 * MARGEN_ONDA })
+  // Sin franja (la fila de mezcla), todo el alto menos el margen.
+  assert.deepEqual(cajaDeOnda(21, 0), { y: MARGEN_ONDA, alto: 21 - 2 * MARGEN_ONDA })
+  // Si bajo el nombre no queda sitio para leer la onda, ocupa todo el alto.
+  assert.deepEqual(cajaDeOnda(20), { y: MARGEN_ONDA, alto: 20 - 2 * MARGEN_ONDA })
+  assert.deepEqual(cajaDeOnda(0), { y: 0, alto: 0 })
+})
+
+test('0 dBFS llega al borde de la caja, en la misma escala raíz del servidor', () => {
+  assert.equal(altoDePico(255, 1, 19), 19)
+  // Por encima de 0 dBFS (volumen al 200 %) no se sale de la caja.
+  assert.equal(altoDePico(255, 2, 19), 19)
+  // −6 dBFS: la raíz de la amplitud, 0,707 del alto; al 50 % de volumen, lo mismo que ese nivel.
+  assert.ok(Math.abs(altoDePico(picoDe(-6), 1, 100) - 70.7) < 0.5)
+  assert.ok(Math.abs(altoDePico(255, 0.5, 100) - 70.7) < 0.1)
+  // Lo callado sigue a la vista: −30 dBFS es casi un quinto del alto, no una raya.
+  assert.ok(Math.abs(altoDePico(picoDe(-30), 1, 100) - 17.8) < 0.5)
+  // Silencio o mudo: la raya mínima de 1 px.
+  assert.equal(altoDePico(0, 1, 19), 1)
+  assert.equal(altoDePico(255, 0, 19), 1)
+})
+
+test('la banda sale del nivel, no del alto dibujado', () => {
+  // Con la caja más alta o más baja, el mismo nivel cae en la misma banda.
+  const p = picoDe(-6)
+  for (const alto of [8, 19, 120]) assert.ok(altoDePico(p, 1, alto) <= alto)
+  assert.equal(bandaDeNivel(p, 1), BANDA_FUERTE)
+  assert.equal(bandaDeNivel(255, 0.5), BANDA_FUERTE)
 })
