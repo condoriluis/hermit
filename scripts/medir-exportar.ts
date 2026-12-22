@@ -6,6 +6,8 @@
 //   npm run medir-exportar                    30 s, 1, 2, 5 y 10 min (los largos tardan: horas en una máquina lenta)
 //   npm run medir-exportar -- 30s 2m          solo esos largos
 //   npm run medir-exportar -- --conservar     deja la carpeta (dice dónde)
+//   npm run medir-exportar -- --ruido         clips con grano, como los de una cámara o Veo: el patrón de prueba limpio
+//                                             se codifica casi gratis y esconde lo que cuesta codificar de verdad
 //
 // El export es el de la app: la API del Editor (`server/recortes.ts`, como `npm run medir-editor`) en otro proceso,
 // `POST /api/recortes/rearmar` y las `etapas` que deja en `revision/rearmar.json`. Nunca toca los proyectos de nadie.
@@ -72,13 +74,15 @@ async function enParalelo(trabajos: (() => Promise<unknown>)[]): Promise<void> {
 /**
  * Un proyecto de clips de `seg` segundos de video en `<trabajo>/frutinovela/exportar-<etiqueta>`: clips verticales de
  * 720×1280 a 30 cuadros, como los de Veo, con una voz que dice dos frases (FFmpeg con `flite` si lo trae; si no, un
- * tono que sube y baja a ritmo de sílabas) y silencio al final. Devuelve la carpeta y lo que dice cada clip.
+ * tono que sube y baja a ritmo de sílabas) y silencio al final. Con `ruido`, la imagen lleva grano que cambia en cada
+ * cuadro. Devuelve la carpeta y lo que dice cada clip.
  */
 async function hacerProyecto(
   trabajo: string,
   etiqueta: string,
   seg: number,
-  conFlite: boolean
+  conFlite: boolean,
+  ruido: boolean
 ): Promise<{ proyecto: string; guion: Record<string, Segmento[]> }> {
   const proyecto = join(trabajo, CARD, `exportar-${etiqueta}`)
   const voces = join(proyecto, '..', `.voces-${etiqueta}`)
@@ -88,6 +92,7 @@ async function hacerProyecto(
   // uniones: unos 5 s.
   const n = Math.max(2, Math.round(seg / 5))
   const guion: Record<string, Segmento[]> = {}
+  const grano = ruido ? ',noise=alls=14:allf=t+u' : ''
   await enParalelo(
     Array.from({ length: n }, (_, i) => async () => {
       const nombre = `esc-${dos(i + 1)}`
@@ -110,7 +115,7 @@ async function hacerProyecto(
         { start: corte, end: VOZ_DESDE + voz, text: frases[1] }
       ]
       await ffmpeg([
-        ...['-f', 'lavfi', '-i', `testsrc2=size=720x1280:rate=30:duration=${CLIP},hue=h=${(i * 37) % 360}`],
+        ...['-f', 'lavfi', '-i', `testsrc2=size=720x1280:rate=30:duration=${CLIP},hue=h=${(i * 37) % 360}${grano}`],
         ...['-i', wav],
         ...['-filter_complex', `[1:a]aresample=48000,adelay=${Math.round(VOZ_DESDE * 1000)}:all=1,apad[a]`],
         ...['-map', '0:v', '-map', '[a]', '-t', String(CLIP), '-ac', '2'],
@@ -284,7 +289,8 @@ if (process.argv[2] === '--servir') {
     console.log(
       `${process.platform}, ${cpus()[0]?.model ?? '?'} × ${availableParallelism()}, Node ${process.version}\n` +
         `Whisper ${real ? `de verdad (${real})` : 'simulado: no hay Python de Hermit; ese paso no mide a Whisper'}. ` +
-        `Voz de prueba: ${conFlite ? 'flite' : 'tono a ritmo de sílabas (este FFmpeg no trae flite)'}.\n`
+        `Voz de prueba: ${conFlite ? 'flite' : 'tono a ritmo de sílabas (este FFmpeg no trae flite)'}. ` +
+        `Imagen: ${process.argv.includes('--ruido') ? 'con grano' : 'patrón de prueba limpio'}.\n`
     )
     mkdirSync(join(trabajo, CARD), { recursive: true })
     const api = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), '--servir', trabajo], {
@@ -300,7 +306,7 @@ if (process.argv[2] === '--servir') {
     const resultados: Resultado[] = []
     for (const { etiqueta, seg } of largos) {
       const t0 = performance.now()
-      const p = await hacerProyecto(trabajo, etiqueta, seg, conFlite)
+      const p = await hacerProyecto(trabajo, etiqueta, seg, conFlite, process.argv.includes('--ruido'))
       for (const [clip, segs] of Object.entries(p.guion)) guion[join(p.proyecto, 'clips', `${clip}.mp4`)] = segs
       mentira?.guardar(guion)
       const clips = Object.keys(p.guion).length
