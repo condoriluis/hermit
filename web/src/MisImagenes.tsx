@@ -1,138 +1,368 @@
-import { type CSSProperties, useEffect, useRef, useState, type KeyboardEvent as TeclaReact } from 'react'
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import { deTipo, type Card, type ImagenHecha, type SessionMeta } from '../../shared/types'
-import { IDIOMA } from '../../shared/idioma'
+import type { ImagenEstudio } from '../../shared/estilos-imagen'
+import { type Card, deTipo, type ImagenHecha, type SessionMeta } from '../../shared/types'
 import { api } from './api'
+import { subirRuta, urlPieza } from './archivos'
+import {
+  claveChat,
+  type FiltroOrigen,
+  type Filtros,
+  FILTROS_INICIALES,
+  filtrando,
+  filtrar,
+  guardarFiltros,
+  hayQueCargarTodo,
+  leerFiltros,
+  moverEnRejilla,
+  type Orden,
+  pedirOtraPagina,
+  textoCuenta,
+  unir,
+  vecino
+} from './biblioteca-imagenes'
+import { Picker } from './Composer'
 import { Confirm } from './Confirm'
+import type { FiltroForma } from './estudio-imagenes-cabecera'
 import {
   CELDA_PX,
-  formaDe as orientacion,
-  leerTamano,
+  type Forma,
+  formaDe,
   guardarTamano,
+  leerTamano,
   NOMBRE_FORMA,
   NOMBRE_TAMANO,
   TAMANOS_CELDA,
-  type Forma as Orientacion,
   type TamanoCelda
 } from './estudio-imagenes-tamano'
-import { cuentaDeForma, FORMA_INICIAL, type FiltroForma } from './estudio-imagenes-cabecera'
 import { Icono } from './Iconos'
 import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
-import { Galeria, Rejilla, usePiezas } from './Piezas'
+import { Galeria, usePiezas } from './Piezas'
 import { toast } from './Toast'
-import { urlPieza } from './archivos'
+import { type AccionImagen, type DatosVisor, VisorImagen } from './VisorImagen'
 
 /**
- * «Mis imágenes»: las imágenes terminadas de las skills que generan imágenes, del más nuevo al más viejo. Cada tarjeta es
- * su imagen; un clic abre su ficha: la imagen en grande con sus datos y su ruta para copiarla (lo que se le pide al
- * agente). Su ✕ la manda a la Papelera. Se filtran por forma (vertical, horizontal o cuadrada), como en «Mis videos».
- * Las llena la card «Imágenes con IA» (skill `imagenes`); sin ninguna hecha todavía, la galería se ve vacía. Las celdas
- * son las del estudio (`.imagen-galeria` en `Piezas.css`): iguales y cuadradas, del tamaño elegido (`--celda`).
+ * La biblioteca de Imágenes: las del estudio (`EstudioImagenes.tsx`, que la incrusta y le da sus páginas) y las de las
+ * skills dentro de los chats (`GET /api/piezas`) en una sola rejilla, de la más nueva a la más vieja. Arriba, una barra
+ * con la búsqueda (prompt y título), el origen, la forma, el orden y el tamaño de las celdas; los filtros y el orden se
+ * recuerdan (`biblioteca-imagenes.ts`). Cada imagen es la misma tarjeta, venga de donde venga, y un clic o Intro la
+ * abre en el visor (`VisorImagen.tsx`).
+ *
+ * Con el teclado, la rejilla es una sola parada de Tab: las flechas van por filas y columnas, Intro abre, Espacio marca,
+ * «.» o la tecla de menú abren sus acciones, Supr la borra (con la confirmación de siempre) y Ctrl+A las marca todas.
+ * «/» lleva a la búsqueda. Las marcadas pasan a video de una vez.
+ *
+ * Sola, en `#/mis-imagenes`, es la página «Mis imágenes» con las de los chats.
  */
-type Forma = FiltroForma
-const escribiendo = (e: Event) =>
-  e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
+
+/** Cuántas se enseñan al abrir y cuántas más con «Mostrar más». */
+const LIMITE = 48
+const MAS = 48
+
+/** Una imagen de la biblioteca, venga del estudio o de un chat. */
+export interface ImagenBiblioteca extends DatosVisor {
+  prompt?: string
+  forma?: Forma
+  /** El nombre con que se descarga. */
+  archivo: string
+  estudio?: ImagenEstudio
+  chat?: ImagenHecha
+}
+
+/** Lo que el estudio le da a la biblioteca: sus imágenes por páginas y lo que se hace con ellas. */
+export interface FuenteEstudio {
+  /** Las que llegaron, de la más nueva a la más vieja; `undefined` mientras llega la primera página. */
+  imagenes?: ImagenBiblioteca[]
+  total?: number
+  /** Ya llegaron todas las páginas. */
+  completo: boolean
+  cargando: boolean
+  /** Pide la página siguiente; `todo`, en páginas grandes, para tenerlas todas. */
+  cargarMas(todo: boolean): void
+  /** Abre el editor (`#/imagenes/editar/<id>`). */
+  editar(id: string): void
+  /** Lleva su prompt, su estilo, su modelo y su formato al compositor. Sin él (dictando), no se ofrece. */
+  reutilizar?(imagen: ImagenEstudio): void
+  /** La borra; lanza si no se pudo. */
+  borrar(imagen: ImagenEstudio): Promise<void>
+  /** Los pedidos en curso, en su propia rejilla antes de las imágenes. */
+  pedidos?: ReactNode
+}
+
 /** El nombre del archivo de una ruta (con \ o con /): el mismo con el que el servidor elige el movimiento del video. */
 const base = (ruta: string) => ruta.split(/[\\/]/).pop() ?? ruta
+const escribiendo = (e: Event | KeyboardEvent) =>
+  e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
+const hayModal = () => !!document.querySelector('[aria-modal="true"]')
 
-export function MisImagenes({
+/** Cuántas columnas tiene la rejilla ahora mismo, para mover el foco por filas. */
+const columnasDe = (rejilla: HTMLElement | null) =>
+  rejilla ? getComputedStyle(rejilla).gridTemplateColumns.split(' ').filter(Boolean).length || 1 : 1
+
+const ORIGENES: [FiltroOrigen, string][] = [
+  ['todas', 'Todas'],
+  ['estudio', 'Estudio'],
+  ['chat', 'De chats']
+]
+const FORMAS: Forma[] = ['cuadrada', 'vertical', 'horizontal']
+const ORDENES: { value: Orden; label: string }[] = [
+  { value: 'nuevas', label: 'Más nuevas primero' },
+  { value: 'antiguas', label: 'Más antiguas primero' }
+]
+
+type OpcionVideo = {
+  conMusica: boolean
+  segundos: number
+  volumen?: number
+  pista?: string
+  pistas?: (string | undefined)[]
+  modo?: number
+  modos?: (number | undefined)[]
+}
+
+export function BibliotecaImagenes({
   cards,
   sessions,
-  ocultarVacia = false,
-  titulo = 'Mis imágenes',
+  estudio,
+  ver: verControlado,
+  onVer,
   onCuenta
 }: {
   cards: Card[]
   sessions: SessionMeta[]
-  ocultarVacia?: boolean
-  titulo?: string
-  /** Cuántas hay, para el total de la página que la incrusta; `undefined` mientras se buscan. */
-  onCuenta?(n: number | undefined): void
+  /** Dentro de «Imágenes»: las del estudio. Sin él, solo las de los chats. */
+  estudio?: FuenteEstudio
+  /**
+   * La que está en el visor, si quien la incrusta la guarda en la URL (`#/imagenes/ver/<clave>`): `abrir` añade una
+   * entrada al historial (atrás la cierra), `cambiar` la reemplaza y `cerrar` vuelve. Sin ellos, el visor vive aquí.
+   */
+  ver?: string | null
+  onVer?(clave: string | null, como: 'abrir' | 'cambiar' | 'cerrar'): void
+  /** Cuántas hay de los chats y cuántas coinciden con los filtros (sin filtros, `undefined`), para la cabecera. */
+  onCuenta?(cuenta: { chats?: number; coinciden?: number }): void
 }) {
   const { datos, error } = usePiezas(cards, sessions)
-  // La ruta de la que está en la ficha: si la galería se recarga y ya no está, la ficha se cierra sola.
-  const [viendo, setViendo] = useState<string | null>(null)
-  // Empieza con todas las formas; los botones de forma dejan ver solo las verticales, las horizontales o las cuadradas.
-  const [forma, setForma] = useState<Forma>(FORMA_INICIAL)
-  // La orientación de cada imagen, cuando su tarjeta la midió al cargarla.
-  const [orientadas, setOrientadas] = useState<Record<string, Orientacion>>({})
-  // Sola en su página, con su propio control de tamaño; dentro del estudio, el tamaño es el de la página.
+  const [guardados, setGuardados] = useState(leerFiltros)
+  // Sin el estudio todas son de los chats: el filtro de origen no se ve ni cuenta.
+  const filtros: Filtros = estudio ? guardados : { ...guardados, origen: 'todas' }
+  const [busqueda, setBusqueda] = useState('')
   const [tamano, setTamano] = useState(leerTamano)
-  const imagenes = datos ? deTipo(datos.piezas, 'imagen') : []
-  // La orientación: la que midió la tarjeta al cargar, o la del tamaño que ya mandó el servidor — así el filtro y la
-  // clase «ancha» son correctos desde el primer cuadro, sin esperar a que cargue la imagen.
-  const orientadaDe = (i: ImagenHecha) =>
-    orientadas[i.ruta] ?? (i.ancho && i.alto ? orientacion(i.ancho, i.alto) : undefined)
-  // Sin medida (ni del servidor ni de la tarjeta) se enseña en cualquier filtro: al medirla, se coloca sola.
-  const enForma = imagenes.filter((i) => {
-    const o = orientadaDe(i)
-    if (!o || forma === 'todas') return true
-    return o === forma
-  })
-  const indice = viendo ? enForma.findIndex((i) => i.ruta === viendo) : -1
-  const actual = indice >= 0 ? enForma[indice] : null
-  const pasar = (paso: number) => {
-    const j = (indice + paso + enForma.length) % enForma.length
-    if (enForma[j]) setViendo(enForma[j].ruta)
-  }
-  // Las que se pueden pasar a video para las redes (todavía no tienen su `<nombre>-video.mp4`): se marcan con su
-  // casilla y «Pasar a video» las convierte una detrás de otra; cada una aparece en «Mis videos».
-  const sinVideo = new Set(imagenes.filter((i) => !i.video).map((i) => i.ruta))
+  const [limite, setLimite] = useState(LIMITE)
+  // La orientación de cada imagen de los chats, cuando su tarjeta la midió al cargarla.
+  const [orientadas, setOrientadas] = useState<Record<string, Forma>>({})
   const [marcadas, setMarcadas] = useState<ReadonlySet<string>>(new Set())
-  const [pasando, setPasando] = useState(false)
-  const [fallo, setFallo] = useState('')
-  // Antes de pasar a video se pregunta duración y música; con una sola imagen se ve su movimiento y se escucha.
-  const [videoDe, setVideoDe] = useState<{ rutas: string[] } | null>(null)
-  // La selección es de lo que se ve: con un filtro puesto, el lote y el contador solo cuentan las de esa forma
-  // (las marcadas de otra forma siguen marcadas, pero no entran hasta que se vean).
-  const seleccion = enForma.filter((i) => marcadas.has(i.ruta) && sinVideo.has(i.ruta))
-  // Las que se ven y aún no tienen video: si no hay ninguna, ni el check ni el botón tienen sentido.
-  const candidatos = enForma.filter((i) => sinVideo.has(i.ruta))
-  const marcar = (ruta: string, on: boolean) =>
+  const [videoDe, setVideoDe] = useState<ImagenBiblioteca[] | null>(null)
+  const [pasando, setPasando] = useState<ReadonlySet<string>>(new Set())
+  // Las del estudio que ya se pasaron a video en esta visita (las de los chats lo dicen ellas, con `video`).
+  const [videosHechos, setVideosHechos] = useState<ReadonlySet<string>>(new Set())
+  const [porBorrar, setPorBorrar] = useState<{ imagen: ImagenBiblioteca; indice: number }>()
+  const [menu, setMenu] = useState<string | null>(null)
+  const [activo, setActivo] = useState<string | null>(null)
+  const [verLocal, setVerLocal] = useState<string | null>(null)
+  const [focoVisor, setFocoVisor] = useState(0)
+  const [abriendo, setAbriendo] = useState(false)
+  const rejilla = useRef<HTMLUListElement>(null)
+  const buscador = useRef<HTMLInputElement>(null)
+  const botones = useRef(new Map<string, HTMLButtonElement>())
+  const idAyuda = useId()
+
+  const cambiarFiltros = (f: Partial<Filtros>) => {
+    const nuevos = { ...guardados, ...f }
+    setGuardados(nuevos)
+    guardarFiltros(nuevos)
+    setLimite(LIMITE)
+  }
+
+  // Las de los chats, como elementos de la biblioteca.
+  const chats = useMemo<ImagenBiblioteca[]>(
+    () =>
+      (datos ? deTipo(datos.piezas, 'imagen') : []).map((i) => ({
+        clave: claveChat(i.ruta),
+        origen: 'chat',
+        fecha: i.t,
+        titulo: i.titulo,
+        prompt: i.prompt,
+        forma: orientadas[i.ruta] ?? (i.ancho && i.alto ? formaDe(i.ancho, i.alto) : undefined),
+        estilo: cards.find((c) => c.id === i.cardId)?.title,
+        src: urlPieza(i.ruta, { t: Math.round(i.t) }),
+        mini: urlPieza(i.ruta, { t: Math.round(i.t), previa: true }),
+        archivo: base(i.ruta),
+        ancho: i.ancho,
+        alto: i.alto,
+        chat: i
+      })),
+    [datos, orientadas, cards]
+  )
+  const delEstudio = estudio?.imagenes ?? []
+  const completo = estudio ? estudio.completo : true
+  // Lo que ya llegó de las dos fuentes (un error cuenta como llegada: no se espera para siempre).
+  const listo = (!estudio || !!estudio.imagenes) && (!!datos || !!error)
+  const unida = useMemo(() => unir(delEstudio, chats, completo), [delEstudio, chats, completo])
+  const todo = hayQueCargarTodo(filtros, busqueda)
+  // Para ordenar de la más vieja o para contar bien, se esperan todas las páginas del estudio.
+  const esperandoTodo = todo && !completo
+  const lista = useMemo(
+    () => (esperandoTodo ? [] : filtrar(unida, filtros, busqueda)),
+    [esperandoTodo, unida, filtros, busqueda]
+  )
+  const visibles = lista.slice(0, limite)
+  const conFiltro = filtrando(filtros, busqueda)
+  const coinciden = conFiltro && !esperandoTodo ? lista.length : undefined
+  const cuantasChats = datos ? chats.length : error ? 0 : undefined
+  useEffect(() => onCuenta?.({ chats: cuantasChats, coinciden }), [cuantasChats, coinciden, onCuenta])
+
+  // El visor: la que está abierta, dónde está en la lista y cómo se abre, se cambia y se cierra.
+  const verClave = verControlado !== undefined ? verControlado : verLocal
+  const enVisor = verClave
+    ? (delEstudio.find((e) => e.clave === verClave) ?? chats.find((e) => e.clave === verClave))
+    : undefined
+  const posicion = verClave ? lista.findIndex((e) => e.clave === verClave) : -1
+  // Abierta por la URL pero todavía sin llegar: se piden todas las páginas para encontrarla.
+  const buscandoVer = !!verClave && !enVisor && !completo
+  const ultimaPos = useRef(-1)
+  if (posicion >= 0) ultimaPos.current = posicion
+  const pendiente = useRef<number | null>(null)
+  // Al cerrar el visor el foco vuelve a su tarjeta, salvo si la acción lleva a otro sitio (el editor, el compositor).
+  const sinFoco = useRef(false)
+
+  const verImagen = useCallback(
+    (clave: string | null, como: 'abrir' | 'cambiar' | 'cerrar') => {
+      if (onVer) onVer(clave, como)
+      else setVerLocal(clave)
+    },
+    [onVer]
+  )
+  const abrirVisor = (clave: string) => {
+    setActivo(clave)
+    setMenu(null)
+    verImagen(clave, 'abrir')
+  }
+  const cerrarVisor = (devolverFoco = true) => {
+    sinFoco.current = !devolverFoco
+    verImagen(null, 'cerrar')
+  }
+  const paso = (p: 1 | -1) => {
+    const j = vecino(posicion, p, lista.length, completo)
+    if (j === 'cargar') {
+      // La siguiente está en la página que aún no llegó: se pide, y al llegar se pasa a ella.
+      pendiente.current = posicion + 1
+      setLimite((l) => Math.max(l, posicion + 2))
+    } else if (j !== null) verImagen(lista[j].clave, 'cambiar')
+  }
+
+  // Se pide otra página del estudio cuando lo que se ve no llega al límite, cuando hacen falta todas o cuando el visor
+  // busca una que aún no llegó.
+  useEffect(() => {
+    if (!estudio || estudio.cargando || !estudio.imagenes) return
+    if (pedirOtraPagina({ completo, largo: lista.length, limite, todo: todo || buscandoVer }))
+      estudio.cargarMas(todo || buscandoVer)
+  }, [estudio, completo, lista.length, limite, todo, buscandoVer])
+
+  // La siguiente del visor llegó con la página nueva (o no había más).
+  useEffect(() => {
+    const j = pendiente.current
+    if (j === null) return
+    if (lista.length > j) {
+      pendiente.current = null
+      verImagen(lista[j].clave, 'cambiar')
+    } else if (completo) pendiente.current = null
+  }, [lista, completo, verImagen])
+
+  // La del visor siempre tiene su tarjeta dibujada: al cerrar, el foco vuelve a ella.
+  useEffect(() => {
+    if (posicion >= limite) setLimite(posicion + 1)
+  }, [posicion, limite])
+
+  // La del visor ya no está (se borró, o la URL es vieja): se pasa a la que ocupa su lugar, o se cierra.
+  const resuelta = useRef<string | null>(null)
+  useEffect(() => {
+    if (!verClave || enVisor || !listo || buscandoVer || resuelta.current === verClave) return
+    resuelta.current = verClave
+    const otra = ultimaPos.current >= 0 ? lista[Math.min(ultimaPos.current, lista.length - 1)] : undefined
+    if (otra) verImagen(otra.clave, 'cambiar')
+    else cerrarVisor(false)
+  })
+
+  // Al cerrarse el visor (con Esc, con su botón o con «atrás»), el foco vuelve a la tarjeta de la que se veía.
+  const visorAntes = useRef<string | null>(null)
+  useEffect(() => {
+    const antes = visorAntes.current
+    visorAntes.current = verClave
+    if (!antes || verClave) return
+    if (sinFoco.current) {
+      sinFoco.current = false
+      return
+    }
+    setActivo(antes)
+    requestAnimationFrame(() => botones.current.get(antes)?.focus())
+  }, [verClave])
+
+  // «/» lleva a la búsqueda, como en cualquier biblioteca.
+  useEffect(() => {
+    const tecla = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || escribiendo(e) || hayModal()) return
+      if (!buscador.current?.offsetParent) return
+      e.preventDefault()
+      buscador.current.focus()
+    }
+    addEventListener('keydown', tecla)
+    return () => removeEventListener('keydown', tecla)
+  }, [])
+
+  const enfocar = (clave: string | undefined) => {
+    if (!clave) return
+    setActivo(clave)
+    const b = botones.current.get(clave)
+    b?.focus({ preventScroll: true })
+    b?.scrollIntoView({ block: 'nearest' })
+  }
+
+  // Lo que se puede pasar a video: las de los chats que aún no tienen su video y las del estudio que no se pasaron ya.
+  // Se marcan entre las que se ven.
+  const hecho = (e: ImagenBiblioteca) => !!e.chat?.video || videosHechos.has(e.clave)
+  const candidatos = visibles.filter((e) => !hecho(e))
+  const seleccion = candidatos.filter((e) => marcadas.has(e.clave))
+  const marcar = (clave: string, on: boolean) =>
     setMarcadas((s) => {
       const n = new Set(s)
-      if (on) n.add(ruta)
-      else n.delete(ruta)
+      if (on) n.add(clave)
+      else n.delete(clave)
       return n
     })
-  const marcarTodas = (on: boolean) => setMarcadas(on ? new Set(candidatos.map((i) => i.ruta)) : new Set())
-  const todas = candidatos.length > 0 && candidatos.every((i) => marcadas.has(i.ruta))
-  const pasarMarcadas = async (opcion: {
-    conMusica: boolean
-    segundos: number
-    volumen?: number
-    pista?: string
-    pistas?: (string | undefined)[]
-    modo?: number
-    modos?: (number | undefined)[]
-  }) => {
-    const rutas = videoDe?.rutas ?? seleccion.map((i) => i.ruta)
-    const porRuta = new Map(imagenes.map((i) => [i.ruta, i]))
-    // `modos` va alineado con las `muestras` del diálogo: las rutas que tienen imagen, en su mismo orden.
-    const pares: { ruta: string; i: (typeof imagenes)[number] }[] = []
-    for (const ruta of rutas) {
-      const i = porRuta.get(ruta)
-      if (i) pares.push({ ruta, i })
-    }
-    setPasando(true)
-    setFallo('')
+  const marcarTodas = (on: boolean) => setMarcadas(on ? new Set(candidatos.map((e) => e.clave)) : new Set())
+
+  const pasarAVideo = async (opcion: OpcionVideo) => {
+    const lote = videoDe ?? []
+    setPasando(new Set(lote.map((e) => e.clave)))
     let hechas = 0
-    for (const [k, { ruta, i }] of pares.entries()) {
+    for (const [k, e] of lote.entries()) {
+      const comun = {
+        musica: opcion.conMusica,
+        pista: opcion.pistas?.[k] ?? opcion.pista,
+        segundos: opcion.segundos,
+        volumen: opcion.volumen,
+        modo: opcion.modos?.[k] ?? opcion.modo
+      }
       try {
-        await api('/api/piezas/video', {
-          ruta,
-          musica: opcion.conMusica,
-          pista: opcion.pistas?.[k] ?? opcion.pista,
-          segundos: opcion.segundos,
-          volumen: opcion.volumen,
-          modo: opcion.modos?.[k] ?? opcion.modo
-        })
-        marcar(i.ruta, false)
+        if (e.estudio) {
+          await api('/api/flow/estudio/video', { id: e.estudio.id, ...comun })
+          setVideosHechos((s) => new Set(s).add(e.clave))
+        } else if (e.chat) await api('/api/piezas/video', { ruta: e.chat.ruta, ...comun })
+        marcar(e.clave, false)
         hechas++
-      } catch (e) {
-        const texto = mensaje(e, 'No pude pasar una imagen a video.')
-        setFallo(texto)
+      } catch (err) {
+        const texto = mensaje(err, 'No pude pasar la imagen a video.')
         if (hechas)
           toast.error(`Se pasaron ${hechas === 1 ? '1 imagen' : `${hechas} imágenes`} y falló una`, {
             descripcion: texto
@@ -141,189 +371,441 @@ export function MisImagenes({
         break
       }
     }
-    setPasando(false)
-    if (hechas === pares.length && hechas)
-      toast.success(hechas === 1 ? '1 imagen pasada a video' : `${hechas} imágenes pasadas a video`, {
+    setPasando(new Set())
+    if (hechas === lote.length && hechas)
+      toast.success(hechas === 1 ? 'Imagen pasada a video' : `${hechas} imágenes pasadas a video`, {
         descripcion: 'Ya están en «Mis videos» para programarlas en tus redes.'
       })
     dispatchEvent(new Event('hermit-videos'))
   }
-  // Con error y sin datos se cuentan como ninguna: la página no se queda esperando una respuesta que no llegará.
-  const cuantas = datos ? imagenes.length : error ? 0 : undefined
-  useEffect(() => onCuenta?.(cuantas), [cuantas, onCuenta])
-  // Incrustada en el estudio (`ocultarVacia`): sin imágenes ni error, no ocupa sitio; con error sí se ve.
-  if (ocultarVacia && !error && (!datos || imagenes.length === 0)) return null
 
-  // Con un filtro puesto, el conteo habla solo de las que se ven («1 imagen vertical», «4 imágenes cuadradas»).
-  const cuenta = datos
-    ? forma === 'todas'
-      ? `${cuentaDeForma(imagenes.length, forma)}, de la más nueva a la más vieja.`
-      : `${cuentaDeForma(enForma.length, forma)}.`
-    : !error && 'Buscando las imágenes terminadas…'
-  const acciones = imagenes.length > 0 && (
-    <>
-      <div className="mis-formas" role="group" aria-label="Forma de la imagen">
-        <button
-          className={`todas${forma === 'todas' ? ' on' : ''}`}
-          aria-pressed={forma === 'todas'}
-          title="Todas las formas"
-          onClick={() => setForma('todas')}
-        >
-          Todas
-        </button>
-        {(
-          [
-            ['vertical', 'Verticales', 'vertical', 'De pie, como un TikTok'],
-            ['horizontal', 'Horizontales', 'horizontal', 'Apaisadas, como YouTube'],
-            ['cuadrada', 'Cuadradas', 'cuadrada', '1:1, como un post de Facebook']
-          ] as const
-        ).map(([f, nombre, icono, donde]) => (
-          <button
-            key={f}
-            className={forma === f ? 'on' : ''}
-            aria-pressed={forma === f}
-            title={`${nombre} · ${donde}`}
-            onClick={() => setForma(f)}
-          >
-            <Icono de={icono} />
-          </button>
-        ))}
+  const editar = (id: string) => {
+    if (estudio) estudio.editar(id)
+    else location.hash = `/imagenes/editar/${id}`
+  }
+  // «Editar con IA»: una del estudio abre su editor; una de un chat entra antes al estudio como una imagen subida.
+  const editarConIA = async (e: ImagenBiblioteca) => {
+    if (e.estudio) {
+      sinFoco.current = true
+      editar(e.estudio.id)
+      return
+    }
+    setAbriendo(true)
+    try {
+      const r = await fetch(e.src)
+      if (!r.ok) throw new Error('No pude leer la imagen.')
+      const blob = await r.blob()
+      const ruta = await subirRuta(new File([blob], e.archivo, { type: blob.type }), e.archivo)
+      const subida = await api<ImagenEstudio>('/api/flow/estudio/subir', { ruta })
+      sinFoco.current = true
+      editar(subida.id)
+    } catch (err) {
+      toast.error(mensaje(err, 'No pude abrir la imagen en el editor.'))
+    } finally {
+      setAbriendo(false)
+    }
+  }
+  const copiarRuta = (ruta: string) =>
+    navigator.clipboard.writeText(ruta).then(
+      () => toast.success('Ruta copiada', { descripcion: 'Pégala en un chat para pedirle algo con esta imagen.' }),
+      () => toast.error('No pude copiar la ruta.')
+    )
+  // Ir a otra página: el visor se cierra solo al cambiar la URL, y «atrás» vuelve a él.
+  const irA = (hash: string) => {
+    sinFoco.current = true
+    if (!onVer) setVerLocal(null)
+    location.hash = hash
+  }
+
+  /** Lo que se puede hacer con una imagen: lo mismo en el menú de su tarjeta y en el visor. */
+  const acciones = (e: ImagenBiblioteca): AccionImagen[] => {
+    const todas: (AccionImagen | false | undefined)[] = [
+      { clave: 'ver', texto: 'Ver en grande', icono: 'ojo', soloMenu: true, hacer: () => abrirVisor(e.clave) },
+      { clave: 'descargar', texto: 'Descargar', icono: 'descargar', href: e.src, descarga: e.archivo },
+      {
+        clave: 'editar',
+        texto: abriendo ? 'Abriendo el editor…' : 'Editar con IA',
+        icono: 'lapiz',
+        desactivada: abriendo,
+        hacer: () => void editarConIA(e)
+      },
+      hecho(e)
+        ? { clave: 'video', texto: 'Ver en Mis videos', icono: 'video', hacer: () => irA('/mis-videos/imagenes') }
+        : {
+            clave: 'video',
+            texto: pasando.has(e.clave) ? 'Pasando a video…' : 'Pasar a video',
+            icono: 'video',
+            desactivada: pasando.size > 0,
+            hacer: () => setVideoDe([e])
+          },
+      !hecho(e) && {
+        clave: 'marcar',
+        texto: marcadas.has(e.clave) ? 'Quitar la marca' : 'Marcar para pasar a video',
+        icono: 'palomita',
+        soloMenu: true,
+        hacer: () => marcar(e.clave, !marcadas.has(e.clave))
+      },
+      !!e.estudio &&
+        !!estudio?.reutilizar && {
+          clave: 'reutilizar',
+          texto: 'Reutilizar prompt',
+          icono: 'recargar',
+          hacer: () => {
+            if (verClave) cerrarVisor(false)
+            if (e.estudio) estudio.reutilizar?.(e.estudio)
+          }
+        },
+      !!e.chat && {
+        clave: 'ruta',
+        texto: 'Copiar ruta',
+        icono: 'copiar',
+        hacer: () => void copiarRuta(e.chat?.ruta ?? '')
+      },
+      !!e.chat?.sessionId && {
+        clave: 'hilo',
+        texto: 'Abrir su hilo',
+        icono: 'hilo',
+        hacer: () => irA(`/s/${e.chat?.sessionId}/${encodeURIComponent(e.chat?.archivo ?? '')}`)
+      },
+      {
+        clave: 'borrar',
+        texto: 'Borrar',
+        icono: 'basura',
+        peligro: true,
+        hacer: () => borrarDesde(e)
+      }
+    ]
+    return todas.filter((a): a is AccionImagen => !!a)
+  }
+  const borrarDesde = (e: ImagenBiblioteca) =>
+    setPorBorrar({
+      imagen: e,
+      indice: Math.max(
+        0,
+        visibles.findIndex((x) => x.clave === e.clave)
+      )
+    })
+
+  // Tras borrar, el foco va al visor (si sigue abierto) o a la tarjeta que ocupa el lugar de la borrada, cuando la lista
+  // ya la quitó.
+  const focoTrasBorrar = useRef<{ clave: string; indice: number } | null>(null)
+  useEffect(() => {
+    const f = focoTrasBorrar.current
+    if (!f || visibles.some((e) => e.clave === f.clave)) return
+    focoTrasBorrar.current = null
+    enfocar(visibles[Math.min(f.indice, visibles.length - 1)]?.clave)
+  })
+
+  function teclaRejilla(e: KeyboardEvent<HTMLUListElement>) {
+    const t = e.target as HTMLElement
+    if (!t.classList.contains('imagen-celda-ver')) return
+    const i = visibles.findIndex((x) => x.clave === t.dataset.clave)
+    const actual = visibles[i]
+    if (!actual) return
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault()
+      marcarTodas(true)
+      return
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const j = moverEnRejilla(i, e.key, columnasDe(rejilla.current), visibles.length)
+    if (j !== null) {
+      e.preventDefault()
+      enfocar(visibles[j].clave)
+    } else if (e.key === ' ') {
+      e.preventDefault()
+      if (!hecho(actual)) marcar(actual.clave, !marcadas.has(actual.clave))
+    } else if (e.key === 'Delete') {
+      e.preventDefault()
+      borrarDesde(actual)
+    } else if (e.key === '.') {
+      e.preventDefault()
+      setMenu(actual.clave)
+    } else if (e.key === 'Escape' && marcadas.size) {
+      e.preventDefault()
+      setMarcadas(new Set())
+    }
+  }
+
+  const sinNada = listo && !unida.length && !estudio?.pedidos
+  const cuantas = coinciden ?? lista.length
+  const mostrarOrigen = !!estudio && filtros.origen === 'todas'
+  // La que tiene la parada de Tab: la activa si se ve; si no, la primera.
+  const conTab = visibles.some((e) => e.clave === activo) ? activo : visibles[0]?.clave
+
+  const barra = (
+    <div className="biblioteca-barra">
+      <label className="biblioteca-buscar">
+        <Icono de="buscar" />
+        <span className="biblioteca-oculto">Buscar imágenes</span>
+        <input
+          ref={buscador}
+          type="search"
+          placeholder="Buscar por prompt o título"
+          aria-keyshortcuts="/"
+          value={busqueda}
+          onChange={(e) => {
+            setBusqueda(e.target.value)
+            setLimite(LIMITE)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' && conTab) {
+              e.preventDefault()
+              enfocar(conTab)
+            }
+          }}
+        />
+        {!busqueda && (
+          <kbd className="biblioteca-atajo" title="Pulsa / para buscar">
+            /
+          </kbd>
+        )}
+      </label>
+      {estudio && (
+        <Segmento
+          nombre="Origen"
+          valor={filtros.origen}
+          opciones={ORIGENES.map(([v, texto]) => ({ valor: v, texto }))}
+          onCambio={(origen) => cambiarFiltros({ origen })}
+        />
+      )}
+      <Segmento<FiltroForma>
+        nombre="Forma"
+        valor={filtros.forma}
+        opciones={[
+          { valor: 'todas', texto: 'Todas' },
+          ...FORMAS.map((f) => ({ valor: f, texto: NOMBRE_FORMA[f], icono: f }))
+        ]}
+        onCambio={(forma) => cambiarFiltros({ forma })}
+      />
+      <div className="biblioteca-orden">
+        <Picker
+          abajo
+          nombre="Orden"
+          titulo="Orden"
+          value={filtros.orden}
+          label={
+            <>
+              <Icono de="ordenar" />
+              {filtros.orden === 'nuevas' ? 'Más nuevas' : 'Más antiguas'}
+            </>
+          }
+          groups={[{ label: 'Orden', options: ORDENES }]}
+          onChange={(orden) => cambiarFiltros({ orden: orden as Orden })}
+        />
       </div>
-      {candidatos.length > 0 && (
-        <div className="mis-pasar">
-          <label className="mis-todas" title="Marcar todas las que se ven para pasarlas a video">
-            <input type="checkbox" checked={todas} onChange={(e) => marcarTodas(e.target.checked)} />
-            Marcar todas
-          </label>
+      <TamanoCeldas
+        tamano={tamano}
+        onCambio={(t) => {
+          setTamano(t)
+          guardarTamano(t)
+        }}
+      />
+    </div>
+  )
+
+  return (
+    <div className="biblioteca-imagenes" style={{ '--celda': `${CELDA_PX[tamano]}px` } as CSSProperties}>
+      {barra}
+      {seleccion.length > 0 && (
+        <div className="biblioteca-seleccion" role="status">
+          <span>{seleccion.length === 1 ? '1 marcada' : `${seleccion.length} marcadas`}</span>
+          {seleccion.length < candidatos.length && (
+            <button type="button" className="biblioteca-boton" onClick={() => marcarTodas(true)}>
+              Marcar todas
+            </button>
+          )}
+          <button type="button" className="biblioteca-boton" onClick={() => marcarTodas(false)}>
+            Quitar marcas
+          </button>
           <button
-            className={`mis-ritmo${seleccion.length ? ' on' : ''}`}
-            disabled={pasando || !seleccion.length}
-            title="Cada una se vuelve un video con acercamiento suave —de 5 a 20 s, con o sin música— y aparece en «Mis videos» para programarla en tus redes"
-            onClick={() => setVideoDe({ rutas: seleccion.map((i) => i.ruta) })}
+            type="button"
+            className="biblioteca-boton principal"
+            disabled={pasando.size > 0}
+            title="Cada una se vuelve un video con acercamiento suave —de 5 a 20 s, con o sin música— y aparece en «Mis videos»"
+            onClick={() => setVideoDe(seleccion)}
           >
-            <Icono de="video" /> {pasando ? 'Pasando a video…' : `Pasar a video (${seleccion.length})`}
+            <Icono de="video" />
+            {pasando.size ? 'Pasando a video…' : `Pasar a video (${seleccion.length})`}
           </button>
         </div>
       )}
-    </>
-  )
-  const contenido = (
-    <>
       {error && <p className="bad small">{error}</p>}
-      {fallo && <p className="bad small">{fallo}</p>}
-      {!datos ? null : enForma.length ? (
-        <Rejilla key={forma} items={enForma} clase="imagen-galeria">
-          {(i) => (
-            <ImagenDe
-              key={i.ruta}
-              imagen={i}
-              estilo={cards.find((c) => c.id === i.cardId)?.title}
-              orientacion={orientadaDe(i)}
-              onMedir={(o) => setOrientadas((t) => (t[i.ruta] === o ? t : { ...t, [i.ruta]: o }))}
-              onVer={() => setViendo(i.ruta)}
-              marcada={marcadas.has(i.ruta)}
-              onMarcar={(on) => marcar(i.ruta, on)}
-            />
-          )}
-        </Rejilla>
-      ) : (
-        <p className="estilo-vacio">
-          {imagenes.length
-            ? 'Aún no hay imágenes de esa forma.'
-            : 'Aún no hay imágenes. Cada una sale aquí en cuanto su skill la genera.'}
+      {filtros.origen !== 'chat' && estudio?.pedidos}
+      <p id={idAyuda} className="biblioteca-oculto">
+        Flechas para moverte, Intro para abrirla, Espacio para marcarla, punto o la tecla de menú para sus acciones y
+        Suprimir para borrarla.
+      </p>
+      {esperandoTodo ? (
+        <p className="muted biblioteca-aviso" role="status">
+          Cargando toda la biblioteca…
         </p>
+      ) : !listo ? (
+        <p className="muted biblioteca-aviso" role="status">
+          Buscando tus imágenes…
+        </p>
+      ) : sinNada ? (
+        <p className="muted biblioteca-aviso">Aún no hay imágenes. Cada una sale aquí en cuanto su skill la genera.</p>
+      ) : !lista.length && unida.length ? (
+        <div className="biblioteca-vacia">
+          <p>Ninguna imagen coincide</p>
+          <button
+            type="button"
+            className="biblioteca-boton"
+            onClick={() => {
+              setBusqueda('')
+              cambiarFiltros({ origen: FILTROS_INICIALES.origen, forma: FILTROS_INICIALES.forma })
+            }}
+          >
+            Quitar filtros
+          </button>
+        </div>
+      ) : (
+        <ul
+          ref={rejilla}
+          className="imagen-galeria"
+          aria-label={`Imágenes: ${cuantas}`}
+          data-marcando={marcadas.size > 0 || undefined}
+          onKeyDown={teclaRejilla}
+        >
+          {visibles.map((e) => (
+            <CeldaImagen
+              key={e.clave}
+              imagen={e}
+              tab={e.clave === conTab}
+              ayuda={idAyuda}
+              mostrarOrigen={mostrarOrigen}
+              marcada={marcadas.has(e.clave)}
+              candidata={!hecho(e)}
+              pasando={pasando.has(e.clave)}
+              acciones={acciones(e)}
+              menuAbierto={menu === e.clave}
+              boton={(b) => {
+                if (b) botones.current.set(e.clave, b)
+                else botones.current.delete(e.clave)
+              }}
+              onFoco={() => setActivo(e.clave)}
+              onVer={() => abrirVisor(e.clave)}
+              onMarcar={(on) => marcar(e.clave, on)}
+              onMenu={(abrir) => {
+                setActivo(e.clave)
+                setMenu(abrir ? e.clave : null)
+              }}
+              onMedir={(o) =>
+                e.chat && setOrientadas((t) => (t[e.chat?.ruta ?? ''] === o ? t : { ...t, [e.chat?.ruta ?? '']: o }))
+              }
+            />
+          ))}
+        </ul>
       )}
-      {/* Sin `key`: la ficha no se desmonta al pasar de una imagen a otra (como la de un modelo 3D); solo cambia la foto y los datos. */}
-      {actual && (
-        <FotoDialogo
-          imagen={actual}
-          total={enForma.length}
-          cards={cards}
-          onCerrar={() => setViendo(null)}
-          onPaso={pasar}
+      {lista.length > 0 && (lista.length > limite || !completo) && (
+        <button
+          type="button"
+          className="boton imagen-mostrar-mas"
+          disabled={!!estudio?.cargando}
+          onClick={() => setLimite((l) => l + MAS)}
+        >
+          {estudio?.cargando ? 'Cargando…' : 'Mostrar más imágenes'}
+        </button>
+      )}
+      {enVisor && (
+        <VisorImagen
+          imagen={enVisor}
+          posicion={posicion}
+          total={conFiltro ? coinciden : (estudio?.total ?? 0) + (cuantasChats ?? 0)}
+          anterior={vecino(posicion, -1, lista.length, completo) !== null}
+          siguiente={vecino(posicion, 1, lista.length, completo) !== null}
+          vecinas={[lista[posicion - 1], lista[posicion + 1]]
+            .filter((x) => x && posicion >= 0)
+            .map((x) => x.src)
+            .join('\n')}
+          acciones={acciones(enVisor)}
+          foco={focoVisor}
+          onPaso={paso}
+          onCerrar={() => cerrarVisor()}
         />
       )}
-      {videoDe &&
-        (() => {
-          const una = videoDe.rutas.length === 1 ? imagenes.find((i) => i.ruta === videoDe.rutas[0]) : undefined
-          // En lote, cada imagen con su mini-animación (cada una elige su movimiento por su nombre, como en el mp4).
-          const muestras =
-            videoDe.rutas.length > 1
-              ? videoDe.rutas
-                  .map((ruta) => {
-                    const i = imagenes.find((x) => x.ruta === ruta)
-                    return i
-                      ? {
-                          src: urlPieza(ruta, { t: Math.round(i.t) }),
-                          nombre: base(ruta)
-                        }
-                      : undefined
-                  })
-                  .filter((m): m is { src: string; nombre: string } => !!m)
+      {porBorrar && (
+        <Confirm
+          title={porBorrar.imagen.estudio ? '¿Borrar esta imagen?' : `¿Borrar «${porBorrar.imagen.titulo}»?`}
+          action="Borrar imagen"
+          danger
+          enfocarCancelar
+          onClose={() => {
+            setPorBorrar(undefined)
+            if (verClave) setFocoVisor((n) => n + 1)
+            else if (!focoTrasBorrar.current) requestAnimationFrame(() => enfocar(porBorrar.imagen.clave))
+          }}
+          onConfirm={async () => {
+            const e = porBorrar.imagen
+            if (e.estudio && estudio) await estudio.borrar(e.estudio)
+            else if (e.chat) {
+              await api('/api/piezas/borrar', { ruta: e.chat.ruta })
+              dispatchEvent(new Event('hermit-videos'))
+            }
+            marcar(e.clave, false)
+            if (!verClave) focoTrasBorrar.current = { clave: e.clave, indice: porBorrar.indice }
+          }}
+        >
+          {porBorrar.imagen.estudio
+            ? 'Se eliminará de tu galería.'
+            : 'La imagen va a la Papelera de reciclaje, de donde puedes recuperarla. Lo demás de su carpeta se queda.'}
+        </Confirm>
+      )}
+      {videoDe && (
+        <PasarVideo
+          key={videoDe.map((e) => e.clave).join('|')}
+          titulo={videoDe.length === 1 ? 'Pasar a video' : `Pasar ${videoDe.length} imágenes a video`}
+          muestra={videoDe.length === 1 ? { src: videoDe[0].src, nombre: videoDe[0].archivo } : undefined}
+          muestras={videoDe.length > 1 ? videoDe.map((e) => ({ src: e.src, nombre: e.archivo })) : undefined}
+          audio={
+            videoDe.length === 1
+              ? (seg) =>
+                  videoDe[0].estudio
+                    ? `/api/flow/estudio/musica?id=${encodeURIComponent(videoDe[0].estudio.id)}&seg=${seg}`
+                    : `/api/piezas/musica?ruta=${encodeURIComponent(videoDe[0].chat?.ruta ?? '')}&seg=${seg}`
               : undefined
-          return (
-            <PasarVideo
-              key={videoDe.rutas.join('|')}
-              titulo={
-                videoDe.rutas.length === 1
-                  ? 'Pasar a video'
-                  : `Pasar ${videoDe.rutas.length === 1 ? '1 imagen' : `${videoDe.rutas.length} imágenes`} a video`
-              }
-              muestra={
-                una
-                  ? {
-                      src: urlPieza(una.ruta, { t: Math.round(una.t) }),
-                      nombre: base(una.ruta)
-                    }
-                  : undefined
-              }
-              muestras={muestras}
-              audio={una ? (seg) => `/api/piezas/musica?ruta=${encodeURIComponent(una.ruta)}&seg=${seg}` : undefined}
-              onConfirm={pasarMarcadas}
-              onClose={() => setVideoDe(null)}
-            />
-          )
-        })()}
-    </>
+          }
+          onConfirm={pasarAVideo}
+          onClose={() => {
+            setVideoDe(null)
+            if (verClave) setFocoVisor((n) => n + 1)
+          }}
+        />
+      )}
+    </div>
   )
-  // Incrustada en el estudio (`ocultarVacia`): es una sección más de la página, sin su propia página `.galeria` —
-  // el encabezado baja a h2 y la retícula usa el mismo aire que las tarjetas del estudio.
-  if (ocultarVacia)
-    return (
-      <section className="galeria-seccion">
-        <header className="galeria-head">
-          <div>
-            <h2>{titulo}</h2>
-            <p className="muted">{cuenta}</p>
-          </div>
-          {acciones && <div className="galeria-acciones">{acciones}</div>}
-        </header>
-        {contenido}
-      </section>
-    )
+}
+
+/** Un grupo de botones donde uno está elegido (`aria-pressed`): el origen y la forma. */
+function Segmento<T extends string>({
+  nombre,
+  valor,
+  opciones,
+  onCambio
+}: {
+  nombre: string
+  valor: T
+  opciones: { valor: T; texto: string; icono?: Forma }[]
+  onCambio(v: T): void
+}) {
   return (
-    <Galeria
-      titulo={titulo}
-      cuenta={cuenta}
-      acciones={
-        imagenes.length > 0 && (
-          <>
-            {acciones}
-            <TamanoCeldas
-              tamano={tamano}
-              onCambio={(t) => {
-                setTamano(t)
-                guardarTamano(t)
-              }}
-            />
-          </>
-        )
-      }
-    >
-      <div className="imagen-tamano" style={{ '--celda': `${CELDA_PX[tamano]}px` } as CSSProperties}>
-        {contenido}
-      </div>
-    </Galeria>
+    <fieldset className="mis-formas biblioteca-segmento">
+      <legend className="biblioteca-oculto">{nombre}</legend>
+      {opciones.map((o) => (
+        <button
+          key={o.valor}
+          type="button"
+          className={`${o.icono ? '' : 'todas'}${valor === o.valor ? ' on' : ''}`}
+          aria-pressed={valor === o.valor}
+          aria-label={o.icono ? o.texto : undefined}
+          title={o.icono ? o.texto : undefined}
+          onClick={() => onCambio(o.valor)}
+        >
+          {o.icono ? <Icono de={o.icono} /> : o.texto}
+        </button>
+      ))}
+    </fieldset>
   )
 }
 
@@ -333,7 +815,8 @@ export function MisImagenes({
  */
 export function TamanoCeldas({ tamano, onCambio }: { tamano: TamanoCelda; onCambio(t: TamanoCelda): void }) {
   return (
-    <div className="mis-formas imagen-tamanos" role="group" aria-label="Tamaño de las miniaturas">
+    <fieldset className="mis-formas imagen-tamanos">
+      <legend className="biblioteca-oculto">Tamaño de las miniaturas</legend>
       {TAMANOS_CELDA.map((t) => (
         <button
           key={t}
@@ -347,362 +830,269 @@ export function TamanoCeldas({ tamano, onCambio }: { tamano: TamanoCelda; onCamb
           <Icono de="cuadrada" className={`ico imagen-tamano-${t}`} />
         </button>
       ))}
-    </div>
+    </fieldset>
   )
 }
 
 /**
- * Una imagen terminada, en su celda: la imagen entera, su forma en el sello y, encima, la casilla para pasarla a video
- * (arriba a la izquierda) y sus acciones (arriba a la derecha, al pasar el ratón o con el foco). Debajo, su título y
- * «Estilo · fecha». Un clic abre su ficha (`onVer`); la papelera la manda a la Papelera. `onMedir` le dice a la galería
- * su orientación.
+ * Una imagen en su celda, sea del estudio o de un chat: la imagen entera (su miniatura; si falla, la entera), su forma
+ * en el sello, la casilla para marcarla (arriba a la izquierda) y sus acciones (arriba a la derecha, con el ratón).
+ * Debajo, el prompt o el título y «Modelo o estilo · fecha», con su origen delante si se ven las dos fuentes. Solo el
+ * botón de la imagen toma el foco con Tab (y solo el de la activa): lo demás se alcanza con «.» o la tecla de menú.
  */
-function ImagenDe({
-  imagen,
-  estilo,
-  orientacion: orientada,
-  onMedir,
-  onVer,
+function CeldaImagen({
+  imagen: e,
+  tab,
+  ayuda,
+  mostrarOrigen,
   marcada,
-  onMarcar
+  candidata,
+  pasando,
+  acciones,
+  menuAbierto,
+  boton,
+  onFoco,
+  onVer,
+  onMarcar,
+  onMenu,
+  onMedir
 }: {
-  imagen: ImagenHecha
-  estilo?: string
-  orientacion?: Orientacion
-  onMedir(o: Orientacion): void
-  onVer(): void
+  imagen: ImagenBiblioteca
+  tab: boolean
+  ayuda: string
+  mostrarOrigen: boolean
   marcada: boolean
+  candidata: boolean
+  pasando: boolean
+  acciones: AccionImagen[]
+  menuAbierto: boolean
+  boton(b: HTMLButtonElement | null): void
+  onFoco(): void
+  onVer(): void
   onMarcar(on: boolean): void
+  onMenu(abrir: boolean): void
+  onMedir(forma: Forma): void
 }) {
-  const [borrar, setBorrar] = useState(false)
-  // La celda pide la imagen en pequeño (`&previa`, un WebP de 400 px de alto); la entera queda para la ficha y las
-  // descargas. Si la pequeña falla, va la entera.
   const [entera, setEntera] = useState(false)
-  const src = urlPieza(imagen.ruta, { t: Math.round(imagen.t), previa: !entera })
+  const [lista, setLista] = useState(false)
+  const propio = useRef<HTMLButtonElement | null>(null)
+  const descargar = acciones.find((a) => a.clave === 'descargar')
+  const editar = acciones.find((a) => a.clave === 'editar')
   return (
-    <article className="imagen-celda">
+    <li
+      className="imagen-celda"
+      data-marcada={marcada || undefined}
+      onContextMenu={(ev) => {
+        // La tecla de menú y el clic derecho abren las acciones de la tarjeta.
+        ev.preventDefault()
+        onMenu(true)
+      }}
+    >
       <div className="imagen-celda-marco">
-        <button type="button" className="imagen-celda-ver" aria-label={`Ver imagen: ${imagen.titulo}`} onClick={onVer}>
+        <button
+          ref={(b) => {
+            propio.current = b
+            boton(b)
+          }}
+          type="button"
+          className="imagen-celda-ver"
+          data-clave={e.clave}
+          tabIndex={tab ? 0 : -1}
+          aria-label={`Ver imagen: ${e.titulo}`}
+          aria-describedby={ayuda}
+          aria-haspopup="dialog"
+          onFocus={onFoco}
+          onClick={onVer}
+        >
           <img
-            src={src}
+            className="imagen-mini"
+            src={entera ? e.src : e.mini}
             alt=""
             loading="lazy"
             decoding="async"
+            data-lista={lista || undefined}
             onError={() => setEntera(true)}
-            onLoad={(e) => {
-              const i = e.currentTarget
-              if (i.naturalWidth && i.naturalHeight) onMedir(orientacion(i.naturalWidth, i.naturalHeight))
+            onLoad={(ev) => {
+              setLista(true)
+              const i = ev.currentTarget
+              if (i.naturalWidth && i.naturalHeight) onMedir(formaDe(i.naturalWidth, i.naturalHeight))
             }}
           />
+          {!lista && <Icono de="imagen" />}
         </button>
-        {orientada && <span className="video-forma">{NOMBRE_FORMA[orientada]}</span>}
-        {!imagen.video && (
+        {e.forma && <span className="video-forma">{NOMBRE_FORMA[e.forma]}</span>}
+        {pasando && (
+          <span className="imagen-celda-estado" role="status">
+            Pasando a video…
+          </span>
+        )}
+        {candidata && (
           <input
             type="checkbox"
             className="imagen-check"
+            tabIndex={-1}
             checked={marcada}
-            title="Pasarla a video para las redes"
-            aria-label={`Pasar «${imagen.titulo}» a video`}
-            onChange={(e) => onMarcar(e.target.checked)}
+            title="Marcarla para pasarla a video"
+            aria-label={`Marcar «${e.titulo}» para pasarla a video`}
+            onChange={(ev) => onMarcar(ev.target.checked)}
           />
         )}
-        <div className="imagen-herramientas" role="toolbar" aria-label="Acciones de la imagen">
-          <a
-            href={urlPieza(imagen.ruta, { t: Math.round(imagen.t) })}
-            download={base(imagen.ruta)}
-            aria-label="Descargar imagen"
-            title="Descargar imagen"
-          >
-            <Icono de="descargar" />
-          </a>
+        <div className="imagen-herramientas">
+          {descargar && (
+            <a
+              href={descargar.href}
+              download={descargar.descarga}
+              tabIndex={-1}
+              title="Descargar"
+              aria-label="Descargar"
+            >
+              <Icono de="descargar" />
+            </a>
+          )}
+          {editar && (
+            <button
+              type="button"
+              tabIndex={-1}
+              title="Editar con IA"
+              aria-label="Editar con IA"
+              disabled={editar.desactivada}
+              onClick={editar.hacer}
+            >
+              <Icono de="lapiz" />
+            </button>
+          )}
           <button
             type="button"
-            className="peligro"
-            aria-label="Borrar imagen"
-            title="Borrar imagen (va a la Papelera)"
-            onClick={() => setBorrar(true)}
+            tabIndex={-1}
+            title="Más acciones (.)"
+            aria-label="Más acciones"
+            aria-haspopup="menu"
+            aria-expanded={menuAbierto}
+            onClick={() => onMenu(!menuAbierto)}
           >
-            <Icono de="basura" />
+            <Icono de="puntos" />
           </button>
         </div>
       </div>
-      <div className="imagen-celda-pie">
-        <span className="imagen-celda-titulo" title={imagen.titulo}>
-          {imagen.titulo}
-        </span>
-        <MetadatosImagen imagen={{ creada: imagen.t }} quien={estilo} corta />
-      </div>
-      {borrar && (
-        <Confirm
-          title={`¿Borrar «${imagen.titulo}»?`}
-          action="Borrar"
-          danger
-          onClose={() => setBorrar(false)}
-          onConfirm={async () => {
-            await api('/api/piezas/borrar', { ruta: imagen.ruta })
-            dispatchEvent(new Event('hermit-videos'))
+      {menuAbierto && (
+        <MenuCelda
+          acciones={acciones}
+          titulo={e.titulo}
+          onCerrar={(volver) => {
+            onMenu(false)
+            if (volver) propio.current?.focus({ preventScroll: true })
           }}
-        >
-          La imagen va a la Papelera de reciclaje, de donde puedes recuperarla. Lo demás de su carpeta se queda.
-        </Confirm>
+        />
       )}
-    </article>
+      <div className="imagen-celda-pie">
+        <span className="imagen-celda-titulo" title={e.titulo}>
+          {e.titulo}
+        </span>
+        <span className="imagen-celda-datos">
+          {mostrarOrigen && (
+            <span className="imagen-origen" title={e.origen === 'estudio' ? 'Del estudio' : 'De un chat'}>
+              <Icono de={e.origen === 'estudio' ? 'imagen' : 'hilo'} />
+              <span className="biblioteca-oculto">{e.origen === 'estudio' ? 'Del estudio' : 'De un chat'}</span>
+            </span>
+          )}
+          <MetadatosImagen
+            imagen={{ creada: e.fecha, origen: e.editada ? 'editada' : undefined }}
+            quien={e.modelo ?? e.estilo}
+            corta
+          />
+        </span>
+      </div>
+    </li>
   )
 }
 
 /**
- * La ficha de una imagen, como la de un modelo 3D: la imagen en grande a la izquierda y sus datos a la derecha — el
- * estilo que la hizo, su archivo, su tamaño, su fecha y su ruta completa, que es lo que se copia para pedírsela al
- * agente. Esc y el fondo la cierran, ← y → pasan a la de al lado y Tab no sale de ella. «Abrir su hilo» lleva a su
- * sesión cuando la tiene.
+ * Las acciones de una tarjeta, en un menú bajo su esquina: ↑ y ↓ las recorren, Intro elige, Esc y Tab lo cierran (Esc
+ * devuelve el foco a la tarjeta), y un clic fuera también.
  */
-function FotoDialogo({
-  imagen,
-  total,
-  cards,
-  onCerrar,
-  onPaso
+function MenuCelda({
+  acciones,
+  titulo,
+  onCerrar
 }: {
-  imagen: ImagenHecha
-  total: number
-  cards: Card[]
-  onCerrar(): void
-  onPaso(paso: number): void
+  acciones: AccionImagen[]
+  titulo: string
+  onCerrar(volver: boolean): void
 }) {
-  const [copiado, setCopiado] = useState(false)
-  const [copiadoPrompt, setCopiadoPrompt] = useState(false)
-  // Su video para las redes: el que ya tenía al abrir la ficha, o el que acaba de salir al pasarlo.
-  const [hecho, setHecho] = useState<string>()
-  const [pasando, setPasando] = useState(false)
-  const [fallo, setFallo] = useState('')
-  const [opcionesVideo, setOpcionesVideo] = useState(false)
-  const video = imagen.video ?? hecho
-  const dialogo = useRef<HTMLDivElement>(null)
-  const estilo = cards.find((c) => c.id === imagen.cardId)?.title
-  const tamano = imagen.ancho && imagen.alto ? `${imagen.ancho} × ${imagen.alto} px` : '—'
-  const fecha = new Date(imagen.t).toLocaleString(IDIOMA, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-  const src = urlPieza(imagen.ruta, { t: Math.round(imagen.t) })
-
+  const menu = useRef<HTMLDivElement>(null)
+  const cerrar = useRef(onCerrar)
+  cerrar.current = onCerrar
+  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]
   useEffect(() => {
-    if (!copiado) return
-    const t = setTimeout(() => setCopiado(false), 1600)
-    return () => clearTimeout(t)
-  }, [copiado])
-  useEffect(() => {
-    if (!copiadoPrompt) return
-    const t = setTimeout(() => setCopiadoPrompt(false), 1600)
-    return () => clearTimeout(t)
-  }, [copiadoPrompt])
-  // Al abrir, el foco entra a la ficha: lo que se teclea ya no va a la rejilla de atrás.
-  useEffect(() => {
-    const cuadro = requestAnimationFrame(() => dialogo.current?.focus({ preventScroll: true }))
-    return () => cancelAnimationFrame(cuadro)
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true })
+    menu.current?.scrollIntoView({ block: 'nearest' })
+    const fuera = (ev: PointerEvent) => {
+      const dentro = menu.current?.contains(ev.target as Node)
+      const disparador = (ev.target as HTMLElement).closest?.('[aria-haspopup="menu"]')
+      if (!dentro && !disparador) cerrar.current(false)
+    }
+    addEventListener('pointerdown', fuera)
+    return () => removeEventListener('pointerdown', fuera)
   }, [])
-  useEffect(() => {
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCerrar()
-      else if (!escribiendo(e) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (e.key === 'ArrowRight') onPaso(1)
-        else if (e.key === 'ArrowLeft') onPaso(-1)
-      }
-    }
-    addEventListener('keydown', tecla)
-    return () => removeEventListener('keydown', tecla)
-  }, [onPaso])
-  /** Lo que toma el foco en la ficha, en orden. */
-  const enfocables = () =>
-    [...(dialogo.current?.querySelectorAll<HTMLElement>('button, [href], select, input, [tabindex="0"]') ?? [])].filter(
-      (x) => x.offsetParent
-    )
-  /** Tab da la vuelta dentro de la ficha, sin salir a la rejilla de atrás. */
-  function sinSalir(e: TeclaReact<HTMLDivElement>) {
-    if (e.key !== 'Tab' || !dialogo.current) return
-    const hay = enfocables()
-    if (!hay.length) return
+  function tecla(ev: KeyboardEvent<HTMLDivElement>) {
+    const hay = items()
     const i = hay.indexOf(document.activeElement as HTMLElement)
-    const j = e.shiftKey ? (i <= 0 ? hay.length - 1 : i - 1) : i < 0 || i === hay.length - 1 ? 0 : i + 1
-    e.preventDefault()
-    hay[j].focus()
-  }
-  const copiar = () =>
-    navigator.clipboard.writeText(imagen.ruta).then(
-      () => setCopiado(true),
-      () => {}
-    )
-  const copiarPrompt = () =>
-    imagen.prompt
-      ? navigator.clipboard.writeText(imagen.prompt).then(
-          () => setCopiadoPrompt(true),
-          () => {}
-        )
-      : undefined
-  // La imagen se vuelve un video con acercamiento suave (`<nombre>-video.mp4`, de 5 a 20 s): entra en «Mis videos»
-  // y se programa en las redes como cualquier video, con su texto y hashtags. Antes se elige duración y música.
-  const pasarAVideo = async (opcion: {
-    conMusica: boolean
-    segundos: number
-    volumen?: number
-    pista?: string
-    modo?: number
-  }) => {
-    setPasando(true)
-    setFallo('')
-    try {
-      const r = await api<{ video: string }>('/api/piezas/video', {
-        ruta: imagen.ruta,
-        musica: opcion.conMusica,
-        pista: opcion.pista,
-        segundos: opcion.segundos,
-        volumen: opcion.volumen,
-        modo: opcion.modo
-      })
-      setHecho(r.video)
-      toast.success('Imagen pasada a video', { descripcion: 'Ya está en «Mis videos» para programarla en tus redes.' })
-      dispatchEvent(new Event('hermit-videos'))
-    } catch (e) {
-      const texto = mensaje(e, 'No pude pasar la imagen a video.')
-      setFallo(texto)
-      toast.error(texto)
-    } finally {
-      setPasando(false)
+    const ir = (j: number) => {
+      ev.preventDefault()
+      hay[(j + hay.length) % hay.length]?.focus()
     }
+    ev.stopPropagation()
+    if (ev.key === 'ArrowDown') ir(i + 1)
+    else if (ev.key === 'ArrowUp') ir(i - 1)
+    else if (ev.key === 'Home') ir(0)
+    else if (ev.key === 'End') ir(hay.length - 1)
+    else if (ev.key === 'Escape') {
+      ev.preventDefault()
+      onCerrar(true)
+    } else if (ev.key === 'Tab') onCerrar(false)
   }
-  // Solo cierra un clic que empezó y acabó en el velo: soltar fuera una selección de texto no la cierra.
-  const desdeElVelo = useRef(false)
-
+  const elegir = (a: AccionImagen) => {
+    // Las que abren un diálogo o el visor se ocupan del foco; las demás lo devuelven a la tarjeta.
+    onCerrar(!['ver', 'video', 'borrar', 'editar', 'reutilizar', 'hilo'].includes(a.clave))
+    a.hacer?.()
+  }
   return (
-    <div
-      className="pieza-velo"
-      onPointerDown={(e) => (desdeElVelo.current = e.target === e.currentTarget)}
-      onClick={(e) => desdeElVelo.current && e.target === e.currentTarget && onCerrar()}
-    >
-      <div
-        ref={dialogo}
-        className="pieza-dialogo"
-        role="dialog"
-        aria-modal="true"
-        aria-label={imagen.titulo}
-        tabIndex={-1}
-        onKeyDown={sinSalir}
-      >
-        <div className="pieza-dialogo-img">
-          <img src={src} alt={imagen.titulo} />
-          {total > 1 && (
-            <>
-              <button
-                className="pieza-paso izq"
-                title="La anterior (←)"
-                aria-label="La anterior"
-                onClick={() => onPaso(-1)}
-              >
-                <Icono de="anterior" />
-              </button>
-              <button
-                className="pieza-paso der"
-                title="La siguiente (→)"
-                aria-label="La siguiente"
-                onClick={() => onPaso(1)}
-              >
-                <Icono de="siguiente" />
-              </button>
-            </>
-          )}
-          <button className="pieza-cerrar" title="Cerrar (Esc)" aria-label="Cerrar" onClick={onCerrar}>
-            <Icono de="cerrar" />
+    <div ref={menu} className="imagen-menu" role="menu" aria-label={`Acciones de «${titulo}»`} onKeyDown={tecla}>
+      {acciones.map((a) =>
+        a.href ? (
+          <a key={a.clave} role="menuitem" href={a.href} download={a.descarga ?? true} onClick={() => onCerrar(true)}>
+            <Icono de={a.icono} />
+            {a.texto}
+          </a>
+        ) : (
+          <button
+            key={a.clave}
+            type="button"
+            role="menuitem"
+            className={a.peligro ? 'peligro' : undefined}
+            disabled={a.desactivada}
+            onClick={() => elegir(a)}
+          >
+            <Icono de={a.icono} />
+            {a.texto}
           </button>
-        </div>
-        <div className="pieza-dialogo-texto">
-          <h2>{imagen.titulo}</h2>
-          <dl className="pieza-datos">
-            <dt>Estilo</dt>
-            <dd>{estilo ?? '—'}</dd>
-            <dt>Archivo</dt>
-            <dd>
-              <code>{imagen.archivo}</code>
-            </dd>
-            <dt>Tamaño</dt>
-            <dd>{tamano}</dd>
-            <dt>Fecha</dt>
-            <dd>{fecha}</dd>
-            <dt>Ruta</dt>
-            <dd>
-              <code>{imagen.ruta}</code>
-            </dd>
-            {imagen.prompt && (
-              <>
-                <dt>Prompt</dt>
-                <dd>
-                  <div className="pieza-prompt-caixa">
-                    <pre className="pieza-prompt">{imagen.prompt}</pre>
-                    <button className={`pieza-prompt-copiar${copiadoPrompt ? ' copiado' : ''}`} onClick={copiarPrompt}>
-                      <Icono de={copiadoPrompt ? 'palomita' : 'copiar'} />
-                      {copiadoPrompt ? 'Copiado' : 'Copiar'}
-                    </button>
-                  </div>
-                </dd>
-              </>
-            )}
-          </dl>
-          <div className="pieza-dialogo-acciones">
-            {video ? (
-              <button
-                className="pieza-accion principal"
-                title="Se programa en TikTok e Instagram desde «Mis videos», con su texto y hashtags"
-                onClick={() => {
-                  location.hash = '/mis-videos/imagenes'
-                  onCerrar()
-                }}
-              >
-                <Icono de="video" />
-                Ver su video en Mis videos
-              </button>
-            ) : (
-              <button
-                className="pieza-accion"
-                disabled={pasando}
-                title="Un video con acercamiento suave, de 5 a 20 s y con o sin música: aparece en «Mis videos» para programarlo en tus redes"
-                onClick={() => setOpcionesVideo(true)}
-              >
-                <Icono de="video" />
-                {pasando ? 'Pasando a video…' : 'Pasar a video para redes'}
-              </button>
-            )}
-            {fallo && <p className="bad small">{fallo}</p>}
-            {opcionesVideo && (
-              <PasarVideo
-                key={imagen.ruta}
-                titulo="Pasar a video"
-                muestra={{ src, nombre: base(imagen.ruta) }}
-                audio={(seg) => `/api/piezas/musica?ruta=${encodeURIComponent(imagen.ruta)}&seg=${seg}`}
-                onConfirm={pasarAVideo}
-                onClose={() => setOpcionesVideo(false)}
-              />
-            )}
-            <button className="pieza-accion" onClick={copiar}>
-              <Icono de={copiado ? 'palomita' : 'copiar'} />
-              {copiado ? 'Copiada' : 'Copiar ruta'}
-            </button>
-            {imagen.sessionId && (
-              <button
-                className="pieza-accion principal"
-                onClick={() => {
-                  location.hash = `/s/${imagen.sessionId}/${encodeURIComponent(imagen.archivo)}`
-                  onCerrar()
-                }}
-              >
-                <Icono de="hilo" />
-                Abrir su hilo
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+        )
+      )}
     </div>
+  )
+}
+
+/** «Mis imágenes» (`#/mis-imagenes`): la biblioteca con las de los chats, en su propia página. */
+export function MisImagenes({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
+  const [cuenta, setCuenta] = useState<{ chats?: number; coinciden?: number }>({})
+  return (
+    <Galeria
+      titulo="Mis imágenes"
+      cuenta={
+        cuenta.chats === undefined ? 'Buscando las imágenes terminadas…' : textoCuenta(cuenta.chats, cuenta.coinciden)
+      }
+    >
+      <BibliotecaImagenes cards={cards} sessions={sessions} onCuenta={setCuenta} />
+    </Galeria>
   )
 }
