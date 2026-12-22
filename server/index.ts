@@ -74,7 +74,7 @@ const ATTACHMENTS = join(APP, 'data', 'attachments')
 const RESTART = 75
 /** El puerto está tomado por otra aplicación: start.mjs no lo reintenta y Electron dice qué pasó. */
 const PUERTO_OCUPADO = 76
-// Los scripts de las skills buscan aquí los procesos del Python de Hermit (`hermit.py` o `hermit.py`).
+// Los scripts de las skills buscan aquí los procesos del Python de Hermit (`hermit.py` de video-base, que importa El Diff).
 process.env.HERMIT_PROCESOS ??= join(APP, 'python', 'procesos')
 // Y aquí las skills (`video-base`, la suya).
 process.env.HERMIT_SKILLS ??= SKILLS

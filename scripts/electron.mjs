@@ -41,7 +41,7 @@ export async function abrirVentana(url) {
   spawn(electron, [join(salida, 'main.cjs')], {
     detached: true,
     stdio: 'ignore',
-    env: { ...env, HERMIT_VENTANA: url, HERMIT_APP: REPO, HERMIT_VENTANA: url, HERMIT_APP: REPO }
+    env: { ...env, HERMIT_VENTANA: url, HERMIT_APP: REPO }
   }).unref()
   return true
 }
