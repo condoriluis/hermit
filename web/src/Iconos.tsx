@@ -51,6 +51,19 @@ const TRAZOS = {
     'M14.47 14.48 20 20',
     'M8.12 8.12 12 12'
   ],
+  // El audio de un clip: la cadena entera si va enlazado a su imagen, partida si ya se separó.
+  enlazado: [
+    'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
+    'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'
+  ],
+  desenlazado: [
+    'm18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71',
+    'm5.17 11.75-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71',
+    'M8 2v3',
+    'M2 8h3',
+    'M16 19v3',
+    'M19 16h3'
+  ],
   // Las tijeras de la línea de tiempo: el clip partido por la marca — C de esquinas cuadradas.
   corte: ['M5 4h6v16H5', 'M19 4H13v16h6'],
   corteIzq: ['M10 4h6v16h-6'],
