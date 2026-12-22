@@ -4,6 +4,7 @@ en el video final. Se corre desde la raíz del proyecto (o con `--en <carpeta>`,
 
     python <base>/scripts/unir.py <nombre> --estilo <estilo> [--en <carpeta>] [--formato vertical|horizontal]
         [--duracion 30|45|1:30|2 min] [--sin-subtitulos] [--sin-recortar] [--hasta NN=s ...] [--forzar]
+        [--sin-cache]
 
 Toma `clips/esc-*.mp4` en orden y transcribe cada uno con el Whisper de Hermit. Corta el final muerto de cada clip, el
 segundo o dos en que nadie habla ni se mueve, a 0,35 s de su última palabra, salvo `--sin-recortar`. `--hasta 03=7.6`
@@ -18,7 +19,8 @@ tamaño del formato (Veo da 720p) a 30 fps, limpia el fondo de cada clip (`sonid
 lo masteriza (`masterizar.mjs`, −14 LUFS y −1 dBTP). Deja lo que dicen en `revision/transcripcion.txt`, para compararlo con el guion, y salvo `--sin-subtitulos`
 lo pone encima en bloques de hasta tres palabras, con la más larga en amarillo. Las escenas con `voces/esc-NN.json`
 suenan con la voz TTS fija de cada personaje (`voces/personajes.json`, voz_tts.py) y sus subtítulos son
-el guion mismo. Deja `out/<estilo>-<nombre>.mp4`.
+el guion mismo. Deja `out/<estilo>-<nombre>.mp4`. La capa de subtítulos y textos (`revision/overlays.mov`) se reutiliza
+si no cambió nada de lo que la dibuja; `--sin-cache` la hace de nuevo.
 """
 
 import json
@@ -126,10 +128,13 @@ def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fi
 def _render_overlay(props_p: Path, destino: Path) -> bool:
     """La capa de subtítulos y textos (Remotion, `overlays/render.mjs`) para superponerla al video. El render
     imprime su avance real a stdout como `HERMIT_OVERLAY: <0..1>` y aquí se lleva al tramo 76..86 de la barra:
-    así el export muestra qué está haciendo en vez de quedarse clavado en un punto. Devuelve si terminó bien."""
+    así el export muestra qué está haciendo en vez de quedarse clavado en un punto. Si `destino` ya es la capa de
+    estas props, el render la reutiliza al momento; `--sin-cache` lo obliga a dibujarla de nuevo. Devuelve si terminó
+    bien."""
     _emitir_progreso(76, "Preparando subtítulos y textos")
+    sin_cache = ["--sin-cache"] if "--sin-cache" in sys.argv else []
     proc = subprocess.Popen(
-        ["node", str(SKILL / "overlays" / "render.mjs"), str(props_p), str(destino)],
+        ["node", str(SKILL / "overlays" / "render.mjs"), str(props_p), str(destino), *sin_cache],
         stdout=subprocess.PIPE, stderr=None, text=True, encoding="utf-8", errors="replace",
         cwd=str(SKILL / "overlays"),
     )
@@ -1379,7 +1384,7 @@ def main() -> None:
     # las del sistema: sin esto el estilo se veía con otra tipografía y no se parecía al editor.
     fuentes_ass = "'" + (SKILL / "assets" / "fonts").as_posix().replace(":", "\\:") + "'"
     # Los subtítulos y textos se dibujan con el MISMO motor de la vista previa: el proyecto Remotion de
-    # video-base/overlays renderiza el CSS y las fuentes idénticos a un ProRes 4444 con alpha y ffmpeg lo
+    # video-base/overlays renderiza el CSS y las fuentes idénticos a un .mov sin pérdida con alpha y ffmpeg lo
     # superpone — el MP4 lleva los mismos píxeles que el monitor. Si node/Remotion falla, se cae al ASS.
     overlays_mov: Path | None = None
     subs_overlay = None
