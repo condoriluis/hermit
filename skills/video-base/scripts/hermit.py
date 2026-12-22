@@ -417,47 +417,64 @@ def ffmpeg(*args: str) -> None:
 
 # El encoder de video de esta computadora: el de hardware que midió `equipo.cjs` de video-base y dejó en
 # `equipo.json` (junto a MODELOS), o libx264 si no hay medida o si el hardware no ganó. Solo cambia quién
-# codifica; la calidad va por el mismo camino (un CRV ~18) en todos.
+# codifica; la calidad va por el mismo camino en todos: un CRF ~18 o, con `bitrate`, la misma tasa, tope y búfer.
+# Cada uno es `(calidad, bitrate) -> args`; `bitrate` es None (por calidad) o `(tasa, tope, búfer)`, como ("6M", "8M", "12M").
+
+def _tasa(br: tuple[str, str, str]) -> list[str]:
+    return ["-b:v", br[0], "-maxrate", br[1], "-bufsize", br[2]]
+
 
 _ENCODERS = {
-    # NVIDIA (en cualquier sistema): VBR con CQ, como un CRF.
-    "h264_nvenc": lambda c: ["-c:v", "h264_nvenc", "-rc", "vbr", "-cq", str(min(51, c)), "-preset", "p4", "-pix_fmt", "yuv420p"],
-    # Intel Quick Sync: calidad por ICQ (`global_quality`, 1-51, menor = mejor).
-    "h264_qsv": lambda c: ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", str(min(51, c + 4)), "-pix_fmt", "yuv420p"],
-    # Apple (todo Mac): VideoToolbox, `-q:v` de 1 a 100.
-    "h264_videotoolbox": lambda c: ["-c:v", "h264_videotoolbox", "-q:v", "65"],
-    # Windows sin más: Media Foundation.
-    "h264_mf": lambda c: ["-c:v", "h264_mf", "-rate_control", "quality", "-quality", "85"],
+    # NVIDIA (en cualquier sistema): VBR con CQ, como un CRF; con bitrate, VBR a esa tasa.
+    "h264_nvenc": lambda c, br: ["-c:v", "h264_nvenc", "-rc", "vbr", *(_tasa(br) if br else ["-cq", str(min(51, c))]), "-preset", "p4", "-pix_fmt", "yuv420p"],
+    # Intel Quick Sync: calidad por ICQ (`global_quality`, 1-51, menor = mejor); con bitrate, VBR.
+    "h264_qsv": lambda c, br: ["-c:v", "h264_qsv", "-preset", "medium", *(_tasa(br) if br else ["-global_quality", str(min(51, c + 4))]), "-pix_fmt", "yuv420p"],
+    # Apple (todo Mac): VideoToolbox, `-q:v` de 1 a 100; con bitrate, su tasa media y su tope.
+    "h264_videotoolbox": lambda c, br: ["-c:v", "h264_videotoolbox", *(_tasa(br) if br else ["-q:v", "65"])],
+    # Windows sin más: Media Foundation, por calidad o VBR con tope.
+    "h264_mf": lambda c, br: ["-c:v", "h264_mf", *(["-rate_control", "pc_vbr", *_tasa(br)] if br else ["-rate_control", "quality", "-quality", "85"])],
 }
 
 
 # HEVC (H.265) por hardware: los mismos encoders con su variante hevc; sin él, libx265 por software.
 _ENCODERS_HEVC = {
-    "h264_nvenc": lambda c: ["-c:v", "hevc_nvenc", "-rc", "vbr", "-cq", str(min(51, c + 6)), "-preset", "p4", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-    "h264_qsv": lambda c: ["-c:v", "hevc_qsv", "-preset", "medium", "-global_quality", str(min(51, c + 8)), "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-    "h264_videotoolbox": lambda c: ["-c:v", "hevc_videotoolbox", "-q:v", "55", "-tag:v", "hvc1"],
-    "h264_mf": lambda c: ["-c:v", "hevc_mf", "-rate_control", "quality", "-quality", "75", "-tag:v", "hvc1"],
+    "h264_nvenc": lambda c, br: ["-c:v", "hevc_nvenc", "-rc", "vbr", *(_tasa(br) if br else ["-cq", str(min(51, c + 6))]), "-preset", "p4", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+    "h264_qsv": lambda c, br: ["-c:v", "hevc_qsv", "-preset", "medium", *(_tasa(br) if br else ["-global_quality", str(min(51, c + 8))]), "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+    "h264_videotoolbox": lambda c, br: ["-c:v", "hevc_videotoolbox", *(_tasa(br) if br else ["-q:v", "55"]), "-tag:v", "hvc1"],
+    "h264_mf": lambda c, br: ["-c:v", "hevc_mf", *(["-rate_control", "pc_vbr", *_tasa(br)] if br else ["-rate_control", "quality", "-quality", "75"]), "-tag:v", "hvc1"],
 }
 
 
-def encoder_video(calidad: int = 18, codec: str = "h264") -> list[str]:
-    """Los argumentos de ffmpeg para codificar el video de esta computadora (va tras `-c:v` incluido).
-    `codec` es 'h264' (defecto) o 'hevc': con HEVC se prefiere el encoder por hardware y, si no, libx265."""
-    if codec == "hevc":
-        try:
-            nombre = json.loads((MODELOS.parent / "equipo.json").read_text(encoding="utf-8")).get("encode", {}).get("nombre", "")
-        except Exception:
-            nombre = ""
-        hacer = _ENCODERS_HEVC.get(nombre)
-        if hacer:
-            return hacer(calidad)
-        return ["-c:v", "libx265", "-crf", str(calidad + 4), "-preset", "medium", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
+def encoder_medido() -> str:
+    """El encoder de hardware que `equipo.cjs` midió como el más rápido en esta computadora, o '' si no hay medida."""
     try:
-        nombre = json.loads((MODELOS.parent / "equipo.json").read_text(encoding="utf-8")).get("encode", {}).get("nombre", "")
+        return json.loads((MODELOS.parent / "equipo.json").read_text(encoding="utf-8")).get("encode", {}).get("nombre", "") or ""
     except Exception:
-        nombre = ""
-    hacer = _ENCODERS.get(nombre)
-    return hacer(calidad) if hacer else ["-c:v", "libx264", "-crf", str(calidad), "-preset", "medium", "-pix_fmt", "yuv420p"]
+        return ""
+
+
+def encoder_software(calidad: int = 18, codec: str = "h264", bitrate: tuple[str, str, str] | None = None) -> list[str]:
+    """libx264 o libx265 (`preset medium`), por CRF o, con `bitrate`, a esa tasa: lo que codifica sin GPU."""
+    if codec == "hevc":
+        return ["-c:v", "libx265", *(_tasa(bitrate) if bitrate else ["-crf", str(calidad + 4)]), "-preset", "medium", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
+    return ["-c:v", "libx264", *(_tasa(bitrate) if bitrate else ["-crf", str(calidad)]), "-preset", "medium", "-pix_fmt", "yuv420p"]
+
+
+def encoder_video(calidad: int = 18, codec: str = "h264", bitrate: tuple[str, str, str] | None = None) -> list[str]:
+    """Los argumentos de ffmpeg para codificar el video de esta computadora (va tras `-c:v` incluido).
+    `codec` es 'h264' (defecto) o 'hevc'. Con el encoder de hardware medido (`equipo.json`), ese; si no, libx264 o
+    libx265 (`encoder_software`). `bitrate` (tasa, tope, búfer) pide esa tasa en vez de la calidad `calidad`."""
+    hacer = (_ENCODERS_HEVC if codec == "hevc" else _ENCODERS).get(encoder_medido())
+    return hacer(calidad, bitrate) if hacer else encoder_software(calidad, codec, bitrate)
+
+
+def encoder_abre(args: list[str], ancho: int, alto: int) -> bool:
+    """Si este encoder abre de verdad aquí: un cuadro negro del tamaño del video, a ningún archivo. Un encoder de
+    hardware puede estar en `equipo.json` y no abrir hoy (otro controlador, la GPU ocupada, otra computadora con la misma
+    carpeta de datos); así se sabe antes de empezar, en menos de un segundo, y se codifica por software."""
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s={ancho}x{alto}:r=30:d=0.1",
+                        "-frames:v", "1", *args, "-f", "null", "-"], capture_output=True, text=True)
+    return r.returncode == 0
 
 
 def wav16k(origen: Path, destino: Path) -> None:
