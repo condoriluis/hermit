@@ -44,7 +44,7 @@ movimiento) y `pares` (el antes y el después lado a lado).
 Política sigue el mismo contrato con `montaje.json` en vez de `momentos.json`: cada escena es una imagen con la
 `palabra` del guion donde entra y su `titular` opcional. Su director es `components/director.py`, como en el
 documental: escribe `src/edicion.json` con cada imagen y su paneo Ken Burns, el banner del titular y los subtítulos
-de impacto como capas de la composición, sin `.ass`. La plantilla Remotion (`plantilla/src/Politica.tsx`) la dibuja
-sin sonido, y `hacer.py` le pega por FFmpeg la mezcla de voz, efectos y música a −14 LUFS (`public/sonido.wav`). La
-voz es la que deja `fuentes/voz/` (`VOZ.md`), y `final.py` vuelve a dibujar el video con la edición a mano
-(`public/edicion.json`) por `remate.py`.
+de impacto como capas de la composición, sin `.ass`. La plantilla (`plantilla/src/Politica.tsx`) la dibuja sin
+sonido, y `hacer.py` le pega la mezcla de voz, efectos y música a −14 LUFS (`public/sonido.wav`). La voz es la que
+deja `fuentes/voz/` (`VOZ.md`), y `final.py` vuelve a dibujar el video con la edición a mano (`public/edicion.json`)
+por `remate.py`.
