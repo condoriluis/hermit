@@ -431,7 +431,7 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
            total: float, marca: dict | None, audio: str | None, subs: list | None,
            sonido: dict | None) -> dict:
     marca = marca or {}
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto)
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, cid="pub")
     escala = min(ancho / 1080, alto / 1920)
     # La marca de la campaña, inyectada como variables CSS: el fondo y la tinta de la tarjeta de marca, el
     # color de la píldora del CTA y el acento del karaoke (el amarillo del formato si la marca no trae color).

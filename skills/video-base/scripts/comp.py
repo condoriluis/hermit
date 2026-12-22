@@ -1,23 +1,27 @@
-"""comp.py — la edición del video de política como JSON para Remotion, sin que nadie escriba un `build.py`.
+"""comp.py — la composición de un estilo del motor declarativo como JSON para Remotion, sin que nadie escriba un
+`build.py`.
 
-El director (`components/director.py`) arma las capas —una imagen por escena con su paneo Ken Burns y sus
-fundidos, el titular de alerta y los subtítulos de impacto— y las entradas como una línea de tiempo de GSAP.
-`Comp.write` deja `src/edicion.json`, que dibuja `plantilla/src/Politica.tsx` (la misma arquitectura que los
-demás estilos: capas con su tramo de cuadros, `tl.seek` por cuadro, clips con `OffthreadVideo` en vivo y como
-`_cuadros/` en el render final).
+Lo comparten los estilos cuyo director (`components/director.py`) escribe la composición entera en
+`src/edicion.json`: `video-crimen`, `video-top`, `publicidad`, `video-politica` y el de historias narradas. El
+director arma las capas (material, textos, tarjetas, subtítulos) y las entradas como una línea de tiempo de GSAP, y
+`Comp.write` deja el JSON que dibuja la plantilla del estilo: capas con su tramo de cuadros, `tl.seek` por cuadro,
+clips con `OffthreadVideo` en vivo y como `_cuadros/` en el render final.
 
-Lo usan desde la raíz del proyecto:
+Lo de cada estilo va en los argumentos: `cid` es el prefijo de sus clases (`<cid>-layer`, la capa por defecto), y
+`tokens`, `audio` y `title` los da su director al escribir.
 
     from comp import Comp
-    c = Comp(duracion_s, ancho, alto)
-    c.clip(t0, t1, '<div class="pol-img"><img …></div>', z=1)
+    c = Comp(duracion_s, ancho, alto, cid="cri")
+    c.clip(t0, t1, '<div class="cri-fill"><img …></div>', z=1)
     c.at('tl.fromTo("#x", …);')
-    c.write('src/edicion.json', tokens='public/assets/politica/tokens.css', audio='sonido.wav')
+    c.write('src/edicion.json', tokens='public/assets/crimen/tokens.css', audio='sonido.wav', title='Crimen')
+
+El director lo halla como a los demás scripts de la base: pone `video-base/scripts` (junto a su skill) en
+`sys.path`.
 """
 import html as _html
 import json
 import os
-import sys
 from pathlib import Path
 
 FPS = 30
@@ -37,8 +41,9 @@ def esc(s):
 
 
 class Comp:
-    def __init__(self, dur, ancho, alto, fps=FPS, cid="pol"):
+    def __init__(self, dur, ancho, alto, fps=FPS, *, cid):
         self.dur, self.ancho, self.alto, self.fps, self.cid = fr(dur), ancho, alto, fps, cid
+        self.capa = f"{cid}-layer"
         self.els, self.vids, self.js, self.pre, self.css, self.escenas = [], [], [], [], [], []
         self.n = 0
 
@@ -46,19 +51,20 @@ class Comp:
         self.n += 1
         return f"{p}{self.n}"
 
-    def clip(self, t0, t1, inner, z, cls="pol-layer", style="", pieza="capa"):
-        """Una capa de HTML (texto, imagen con paneo) visible entre t0 y t1."""
+    def clip(self, t0, t1, inner, z, cls=None, style="", pieza="capa"):
+        """Una capa de HTML (texto, foto con paneo, tarjeta, subtítulo) visible entre t0 y t1."""
         cid = self.uid("c")
         self.els.append({"id": cid, "f0": round(t0 * self.fps), "f1": round(t1 * self.fps), "z": z,
-                         "cls": cls, "style": style, "html": inner, "pieza": pieza})
+                         "cls": cls or self.capa, "style": style, "html": inner, "pieza": pieza})
         return cid
 
     def video(self, t0, t1, src, media_start_s, z, velocidad=1.0, filtro="", style="", pieza="material"):
-        """Un clip de video: `src` relativo a public/, `media_start_s` el segundo de entrada y `velocidad` su
-        cámara lenta/apuro. El formato trabaja con imágenes; queda por si una escena declara video."""
+        """Un clip de video: `src` relativo a public/, `media_start_s` el segundo de entrada, `velocidad` su
+        cámara lenta/apuro (0.6 = lenta) y `filtro` un filtro CSS que se aplica solo al medio (el `look` de una escena
+        de crimen; el grano y la viñeta del ambiente quedan fuera)."""
         vid = self.uid("v")
         self.vids.append({"id": vid, "f0": round(t0 * self.fps), "f1": round(t1 * self.fps), "z": z,
-                          "cls": "pol-layer", "style": style, "src": src,
+                          "cls": self.capa, "style": style, "src": src,
                           "desde": round(media_start_s * self.fps),
                           "velocidad": velocidad if velocidad and velocidad != 1 else None,
                           "filtro": filtro or None,
@@ -72,11 +78,11 @@ class Comp:
     def at(self, line):
         self.js.append(line)
 
-    def write(self, path="src/edicion.json", tokens="public/assets/politica/tokens.css", audio=None, title="Política",
-              sonido=None):
-        """La edición para Remotion (`src/Politica.tsx`). `audio`: el sonido entero relativo a public/, con `?v=` de su
-        fecha para que el monitor en vivo lo vuelva a pedir cuando cambia. `sonido`: las pistas por separado del
-        monitor en vivo y la línea de tiempo (la voz, la música y cada efecto)."""
+    def write(self, path="src/edicion.json", *, tokens, audio=None, title="", sonido=None):
+        """La composición para Remotion. `tokens`: el CSS del estilo (falla si no está: sin él la composición sale
+        sin estilo). `audio`: el sonido entero relativo a public/, con `?v=` de su fecha para que el monitor en vivo
+        lo vuelva a pedir cuando cambia. `sonido`: las pistas por separado del monitor en vivo y la línea de tiempo
+        (la voz, la música y cada efecto)."""
         archivo = Path("public") / audio if audio else None
         audio = f"{audio}?v={int(archivo.stat().st_mtime)}" if archivo and archivo.exists() else None
         doc = {"titulo": title, "fps": self.fps, "ancho": self.ancho, "alto": self.alto,

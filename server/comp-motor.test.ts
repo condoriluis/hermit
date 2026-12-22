@@ -8,7 +8,7 @@ import { pythonDelSistema } from './medios.ts'
 // El `Comp` del motor declarativo es uno solo, en skills/video-base/scripts/comp.py: lo usan los cinco estilos cuyo
 // director escribe la composición entera en `src/edicion.json`. Antes cada uno tenía su copia en components/comp.py;
 // el documento esperado de abajo es el que escribían esas copias con estas mismas llamadas (con el `filtro` nulo que
-// tres de ellas no escribían, ver el PR #166).
+// tres de ellas no escribían; ver la issue #166).
 const SKILLS = join(import.meta.dirname, '..', 'skills')
 const BASE = join(SKILLS, 'video-base', 'scripts')
 const python = pythonDelSistema()

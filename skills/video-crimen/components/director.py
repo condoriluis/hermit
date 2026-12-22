@@ -188,7 +188,7 @@ def armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: in
 
 def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: int, alto: int,
           total: float, audio: str | None, subs: list | None, sonido: dict | None) -> dict:
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto)
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, cid="cri")
     k_global = 0
     for k, e in enumerate(escenas_t):
         t0, t1 = e["t0"], e["t1"]
