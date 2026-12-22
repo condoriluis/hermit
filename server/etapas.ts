@@ -43,6 +43,7 @@ import {
 import { cuerpo, json } from './http.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
+import { type Apartadero, deChats, limpiarNombre, type Nombres } from './papelera-imagenes.ts'
 import { edicionEscrita, motorDe, servirMotor, servirOnda } from './motor.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
 import { tamImagen } from './tamano-imagen.ts'
@@ -328,11 +329,16 @@ export async function piezasApi(
   marcas?: (videos: VideoHecho[]) => Promise<MarcasDeRedes | undefined>,
   cuadro?: (video: string) => Promise<string>,
   miniatura?: (imagen: string) => Promise<string>,
-  previa?: (imagen: string) => Promise<string>
+  previa?: (imagen: string) => Promise<string>,
+  imagenes: { apartadas: Apartadero; nombres: Nombres } = deChats
 ): Promise<boolean> {
   if (url.pathname === '/api/piezas' && req.method === 'GET') {
     const porRuta = new Map<string, Pieza>()
-    for (const c of cards) for (const p of piezasDe(c, sessions)) if (!porRuta.has(p.ruta)) porRuta.set(p.ruta, p)
+    const nombres = imagenes.nombres.todos()
+    for (const c of cards)
+      for (const p of piezasDe(c, sessions))
+        if (!porRuta.has(p.ruta))
+          porRuta.set(p.ruta, p.tipo === 'imagen' && nombres[p.ruta] ? { ...p, titulo: nombres[p.ruta] } : p)
     const piezas = [...porRuta.values()].sort((a, b) => b.t - a.t)
     return json(res, 200, { piezas, redes: await marcas?.(deTipo(piezas, 'video')) } satisfies PiezasDeTodos)
   }
@@ -357,7 +363,8 @@ export async function piezasApi(
     return servir(req, res, file, nocache)
   }
   // El ✕ de una pieza terminada: su archivo va a la Papelera; lo demás de su carpeta se queda. No si un agente trabaja en
-  // ella, ni, en un video, si espera en la cola de una red (fallaría sin archivo): ahí se descarta antes.
+  // ella, ni, en un video, si espera en la cola de una red (fallaría sin archivo): ahí se descarta antes. Una imagen no va
+  // directa: se aparta para «Deshacer» (`server/papelera-imagenes.ts`) y su video, si lo tiene, se queda en «Mis videos».
   if (url.pathname === '/api/piezas/borrar' && req.method === 'POST') {
     let texto = ''
     for await (const trozo of req) texto += trozo
@@ -366,6 +373,15 @@ export async function piezasApi(
     if (!pieza) return json(res, 404, { error: 'Esa pieza ya no está.' })
     if (trabajaEnPieza(cards, sessions, ruta))
       return json(res, 409, { error: 'Un agente trabaja en su carpeta. Espera a que termine.' })
+    if (pieza.tipo === 'imagen') {
+      const raiz = cards.find((c) => c.id === pieza.cardId)?.cwd ?? dirname(ruta)
+      try {
+        const token = imagenes.apartadas.apartar(raiz, [ruta], () => imagenes.nombres.quitar(ruta))
+        return json(res, 200, { ok: true, deshacer: token })
+      } catch {
+        return json(res, 409, { error: 'No pude moverla: puede que otro programa la tenga abierta.' })
+      }
+    }
     const ps = pieza.tipo === 'video' ? ((await marcas?.([pieza]))?.publicaciones[ruta] ?? []) : []
     if (ps.some((p) => p.estado === 'cola' || p.estado === 'subiendo'))
       return json(res, 409, {
@@ -387,6 +403,31 @@ export async function piezasApi(
       if (suyos.length) await aLaPapelera(suyos)
     }
     return json(res, 200, { ok: true })
+  }
+  // «Deshacer» de una imagen apartada: vuelve a su sitio, igual que estaba. 410 si ya se fue a la papelera.
+  if (url.pathname === '/api/piezas/deshacer' && req.method === 'POST') {
+    const { token } = await cuerpo<{ token?: unknown }>(req)
+    try {
+      if (!imagenes.apartadas.devolver(token)) return json(res, 410, { error: 'Ya está en la papelera de tu sistema.' })
+    } catch (err) {
+      return json(res, 409, { error: mensaje(err) })
+    }
+    return json(res, 200, { ok: true })
+  }
+  // El aviso venció o la página se fue: lo apartado va ya a la papelera del sistema.
+  if (url.pathname === '/api/piezas/soltar' && req.method === 'POST') {
+    await imagenes.apartadas.soltar((await cuerpo<{ token?: unknown }>(req)).token)
+    return json(res, 200, { ok: true })
+  }
+  // Renombrar una imagen de un chat: solo el nombre que se enseña (`data/imagenes-nombres.json`), nunca el archivo.
+  if (url.pathname === '/api/piezas/nombre' && req.method === 'POST') {
+    const d = await cuerpo<{ ruta?: unknown; nombre?: unknown }>(req)
+    const nombre = limpiarNombre(d.nombre)
+    if (typeof nombre !== 'string') return json(res, 400, nombre)
+    if (typeof d.ruta !== 'string' || !imagenPieza(cards, sessions, d.ruta))
+      return json(res, 404, { error: 'Esa imagen ya no está.' })
+    imagenes.nombres.poner(d.ruta, nombre)
+    return json(res, 200, { ok: true, nombre })
   }
   // La biblioteca de música de `data/musica/` para «Pasar a video»: la lista, y la previa de una pista recortada a
   // los segundos elegidos (lo que sonaría en el video).

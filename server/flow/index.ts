@@ -71,6 +71,7 @@ import {
   type PasoImagen
 } from '../../shared/estilos-imagen.ts'
 import { guardar } from '../disco.ts'
+import { type Apartadero, apartadero, limpiarNombre } from '../papelera-imagenes.ts'
 import { cuerpo, json } from '../http.ts'
 import { type CuentaFlow, cuentasFlow, nombreNavegador } from './cuentas.ts'
 import {
@@ -137,7 +138,8 @@ import { IDIOMA } from '../../shared/idioma.ts'
  * queda en `data/imagenes`: la imagen, su `.huella` y sus datos en un `.json`. Hasta `LIMITE_ESTUDIO` pedidos a la vez.
  * La galería pide páginas (`?antes=<id>&n=<cuántas>`, por id: una imagen nueva o una borrada no hace saltar ni repetir
  * ninguna) con el total, y cada imagen en pequeño (`/api/flow/estudio/<id>?mini`, un WebP hecho una vez y guardado en
- * `data/imagenes/miniaturas`, que se borra con ella). La imagen entera queda para el editor y las descargas.
+ * `data/imagenes/miniaturas`, que se aparta con ella al borrarla). La imagen entera queda para el editor y las
+ * descargas. Borrar aparta, con «Deshacer», y renombrar guarda `nombre` en su `.json` (`server/papelera-imagenes.ts`).
  */
 
 type Trabajo = TrabajoFlow & {
@@ -313,7 +315,7 @@ function describirMarca(m: MarcaImagen, i: number): string {
   return `Zona ${i + 1}: ${zona} ${instruccion}`.trimEnd()
 }
 
-export function flow(app: string, google: Google, motores?: MotoresEstudio) {
+export function flow(app: string, google: Google, motores?: MotoresEstudio, apartadas: Apartadero = apartadero()) {
   const carpeta = join(app, 'data', 'flow')
   const estudio = join(app, 'data', 'imagenes')
   // Las miniaturas de la galería: no caducan, se borran con su imagen.
@@ -351,6 +353,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
     return base
   }
   const encargos = new Map<string, EncargoImagen>()
+  /** El id de cada imagen apartada por su token, para devolverla entera a la galería al deshacer. */
+  const apartadasPorToken = new Map<string, string>()
   let procesandoEstudio = false
   const estudioOcupado = () => procesandoEstudio || [...encargos.values()].some((p) => p.estado === 'en-fila')
   const descargas = join(carpeta, 'descargas')
@@ -1573,6 +1577,9 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
       guardar(join(estudio, `${id}.json`), JSON.stringify(imagen))
       return json(res, 200, imagen)
     }
+    // Borrar una del estudio aparta sus archivos (la imagen, su `.huella`, su `.json` y su miniatura) para «Deshacer»
+    // (`server/papelera-imagenes.ts`); su video, si se pasó a video, se queda en «Mis videos». Un pedido sin terminar no
+    // tiene nada que deshacer: lo suyo va a la papelera al momento.
     const borrarImagen = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})\/borrar$/.exec(path)
     if (borrarImagen && metodo === 'POST') {
       const id = borrarImagen[1]
@@ -1583,17 +1590,58 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
         })
       if (encargo && encargo.estado !== 'en-fila' && encargo.estado !== 'error')
         return json(res, 409, { error: 'Este pedido ya empezó. Podrás borrarlo cuando termine.' })
-      const datos = join(estudio, `${id}.json`)
       const imagen = join(estudio, `${id}.jpg`)
-      if (!encargo && !existsSync(`${imagen}.huella`))
-        return json(res, 404, { error: 'El pedido ya no está en la galería.' })
-      rmSync(imagen, { force: true })
-      rmSync(`${imagen}.huella`, { force: true })
-      rmSync(datos, { force: true })
-      await minis.quitar(id)
+      const terminada = existsSync(`${imagen}.huella`)
+      if (!encargo && !terminada) return json(res, 404, { error: 'El pedido ya no está en la galería.' })
+      let token: string
+      try {
+        token = apartadas.apartar(
+          estudio,
+          [imagen, `${imagen}.huella`, join(estudio, `${id}.json`), join(estudio, 'miniaturas', `${id}.webp`)],
+          () => apartadasPorToken.delete(token)
+        )
+      } catch {
+        return json(res, 409, { error: 'No pude moverla: puede que otro programa la tenga abierta.' })
+      }
+      apartadasPorToken.set(token, id)
       metadatosEstudio.delete(`${id}.json`)
       encargos.delete(id)
+      if (!terminada) {
+        await apartadas.soltar(token)
+        return json(res, 200, { ok: true })
+      }
+      return json(res, 200, { ok: true, deshacer: token })
+    }
+    // «Deshacer»: la apartada vuelve a su sitio, igual que estaba. 410 si ya se fue a la papelera.
+    if (path === '/api/flow/estudio/deshacer' && metodo === 'POST') {
+      const { token } = await cuerpo<{ token?: unknown }>(req)
+      try {
+        if (!apartadas.devolver(token)) return json(res, 410, { error: 'Ya está en la papelera de tu sistema.' })
+      } catch (err) {
+        return json(res, 409, { error: mensaje(err) })
+      }
+      const id = apartadasPorToken.get(token as string)
+      apartadasPorToken.delete(token as string)
+      return json(res, 200, { ok: true, imagen: id ? await leerImagenEstudio(`${id}.json`) : null })
+    }
+    // El aviso venció o la página se fue: lo apartado va ya a la papelera del sistema.
+    if (path === '/api/flow/estudio/soltar' && metodo === 'POST') {
+      const { token } = await cuerpo<{ token?: unknown }>(req)
+      await apartadas.soltar(token)
       return json(res, 200, { ok: true })
+    }
+    // Renombrar: solo el nombre que se enseña, en su `.json`. La imagen no cambia ni de nombre ni de bytes.
+    const renombrar = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})\/nombre$/.exec(path)
+    if (renombrar && metodo === 'POST') {
+      const nombre = limpiarNombre((await cuerpo<{ nombre?: unknown }>(req)).nombre)
+      if (typeof nombre !== 'string') return json(res, 400, nombre)
+      const datos = `${renombrar[1]}.json`
+      const actual = existsSync(join(estudio, `${renombrar[1]}.jpg.huella`)) ? await leerImagenEstudio(datos) : null
+      if (!actual) return json(res, 404, { error: 'Esa imagen ya no está.' })
+      const imagen: ImagenEstudio = { ...actual, nombre }
+      guardar(join(estudio, datos), JSON.stringify(imagen))
+      metadatosEstudio.delete(datos)
+      return json(res, 200, { ok: true, imagen })
     }
     const foto = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})$/.exec(path)
     if (foto && metodo === 'GET') {
