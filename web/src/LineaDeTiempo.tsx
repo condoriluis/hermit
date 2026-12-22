@@ -1434,10 +1434,13 @@ const PistaTextos = memo(function PistaTextos({
             data-id={t.id}
             className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${elegido === t.id ? ' elegida' : ''}`}
             style={{ left: t.desde * porSeg, width: w, top: 4 + (carriles[i] ?? 0) * ALTO_TEXTO }}
-            title={t.fija ? 'Del estilo: aún no se edita' : undefined}
+            title={t.fija ? `${t.texto} · del estilo, aún no se edita` : undefined}
             onPointerDown={(e) => moverTexto(e, t)}
           >
-            {t.fija && <Icono de={t.capa === 'material' ? 'imagen' : 'candado'} className="ico texto-clip-ico" />}
+            {/* En una pieza corta, el texto antes que el candado: el título dice igual que es del estilo. */}
+            {t.fija && w >= 40 && (
+              <Icono de={t.capa === 'material' ? 'imagen' : 'candado'} className="ico texto-clip-ico" />
+            )}
             <span className="texto-clip-etq">{t.texto}</span>
             {editar?.onTextoBorde && !t.fija && w >= 18 && (
               <>
