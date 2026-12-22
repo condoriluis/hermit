@@ -37,6 +37,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -95,8 +96,20 @@ TASAS = {"alta": ("12M", "15M", "24M"), "media": ("6M", "8M", "12M"), "ligera": 
 RECORTES = PROYECTO / "recortes.json"
 
 
+_SALIDA = threading.Lock()
+
+
+def _linea(texto: str) -> None:
+    """Una línea entera de salida, de una vez: el audio y los tramos se hacen en otros hilos, y `print` escribe el texto
+    y el salto por separado; dos hilos a la vez pegaban una línea al principio de otra (y el servidor y los tests leen
+    cada una desde su principio)."""
+    with _SALIDA:
+        sys.stdout.write(texto + "\n")
+        sys.stdout.flush()
+
+
 def _emitir_progreso(pct: int, etapa: str) -> None:
-    print(f"HERMIT_PROGRESO: {max(0, min(100, int(pct)))}|{etapa}", flush=True)
+    _linea(f"HERMIT_PROGRESO: {max(0, min(100, int(pct)))}|{etapa}")
 
 
 def _etapa(nombre: str, desde: float, detalle: str = "") -> float:
@@ -105,7 +118,7 @@ def _etapa(nombre: str, desde: float, detalle: str = "") -> float:
     en `revision/rearmar.log`, y `server/recortes.ts` lo junta en `etapas` de `revision/rearmar.json` (Spec 21: medir
     cada paso antes de acelerarlo). Solo mide: no cambia lo que se hace."""
     ahora = time.perf_counter()
-    print(f"HERMIT_ETAPA: {nombre}|{ahora - desde:.3f}" + (f"|{detalle}" if detalle else ""), flush=True)
+    _linea(f"HERMIT_ETAPA: {nombre}|{ahora - desde:.3f}" + (f"|{detalle}" if detalle else ""))
     return ahora
 
 
@@ -1039,7 +1052,7 @@ def hacer_video(m: Montaje, capa: Path | None, filtro: list[str], codificar: lis
             cache.apuntar(nombre, "tramo", k, partes)
         else:
             motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("tramo", k), partes)
-            print(f"Tramo {k + 1} de {len(lista)} (cuadros {t.desde}-{t.hasta}): se hace; {motivo}", flush=True)
+            _linea(f"Tramo {k + 1} de {len(lista)} (cuadros {t.desde}-{t.hasta}): se hace; {motivo}")
             trabajos.append((t, entradas, grafo, nombre, k, partes))
     # Los más largos primero: el último que queda no hace esperar a los demás.
     trabajos.sort(key=lambda tr: tr[0].desde - tr[0].hasta)
@@ -1081,13 +1094,17 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
         cache.apuntar(nombre, "audio", 0, huellas)
         return cache.ruta(nombre), True
     motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("audio", 0), huellas)
-    print(f"Audio: se hace; {motivo}", flush=True)
+    _linea(f"Audio: se hace; {motivo}")
     crudo = cache.ruta("_crudo.wav")
     ffmpeg(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", "pcm_s16le", str(crudo))
     audio = crudo
     if masterizar:
         audio = cache.ruta("_audio.wav")
-        subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(audio)], check=True)
+        # Lo que dice va por `_linea`: el video se está haciendo a la vez.
+        dicho = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(audio)], check=True,
+                               stdout=subprocess.PIPE, text=True).stdout
+        for renglon in dicho.splitlines():
+            _linea(renglon)
     tmp = cache.ruta(f"_{nombre}")
     ffmpeg("-i", str(audio), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(tmp))
     crudo.unlink(missing_ok=True)
