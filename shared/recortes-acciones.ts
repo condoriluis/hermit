@@ -4,6 +4,7 @@
  */
 import {
   ajusteBase,
+  calcularPosiciones,
   clipsActivos,
   limpiarAjuste,
   limpiarAudio,
@@ -29,6 +30,7 @@ import {
   type PlantillaTexto,
   type Quita,
   type RecortesDoc,
+  type ResultadoPosiciones,
   type SubtituloItem
 } from './recortes.ts'
 
@@ -220,6 +222,49 @@ function guardarSnapshot(
 ): RecortesDoc {
   const nombres = new Set(clipsBase.map((c) => c.nombre))
   return serializarRecortes(ajustes, nombres, audios, orden, extras)
+}
+
+/**
+ * Separa el audio enlazado del clip `nombre`, como la interfaz al cortar o arrastrar su audio: una pista por tramo que
+ * suena (respeta `quita` y los `cortes`), cada una en su segundo de salida, y el clip queda mudo. Con el clip mudo,
+ * `unir.py` calla también la voz de una escena TTS, así que su audio no se dobla: lo reemplaza la pista separada.
+ * `pos` es `calcularPosiciones` del proyecto, el mismo que la línea de tiempo del Editor; `idDe(k)` nombra la pista
+ * k-ésima. Lo usa la acción `detachAudio` y, desde la Spec 15.C, la interfaz.
+ */
+export function separarAudioDeClip(
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  nombre: string,
+  src: string,
+  ajuste: AjusteClip,
+  idDe: (k: number) => string
+): { pistas: PistaAudio[]; ajuste: AjusteClip } {
+  const pistas: PistaAudio[] = []
+  pos.eff.forEach((e, i) => {
+    if (e.c.nombre !== nombre) return
+    let off = 0
+    for (const [inicio, fin] of e.segs) {
+      pistas.push({
+        id: idDe(pistas.length),
+        nombre: `Audio ${nombre}`,
+        src,
+        inicio,
+        fin,
+        en: Math.max(0, pos.S[i] + off),
+        volumen: ajuste.volumen ?? 1,
+        silencio: !!ajuste.silencio,
+        fadeIn: ajuste.fadeIn ?? 0,
+        fadeOut: ajuste.fadeOut ?? 0,
+        origenClip: nombre
+      })
+      off += fin - inicio
+    }
+  })
+  return { pistas, ajuste: { ...ajuste, audioSeparado: true, silencio: true, volumen: 0 } }
+}
+
+/** Vuelve a enlazar el audio de un clip, como «Enlazar audio» de la interfaz: suena otra vez, con su volumen o al 100 %. */
+export function enlazarAudioDeClip(ajuste: AjusteClip): AjusteClip {
+  return { ...ajuste, audioSeparado: false, silencio: false, volumen: ajuste.volumen > 0.001 ? ajuste.volumen : 1 }
 }
 
 /** Aplica una acción validada e idempotente sobre el documento `RecortesDoc`. */
@@ -478,34 +523,27 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
 
     case 'detachAudio': {
       const { clipBase, ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
-      const separar = accion.separar !== false
       const aid = accion.audioId || `sep-${accion.clipId}`
-      let cambio = ajuste.audioSeparado !== separar
-      ajuste.audioSeparado = separar
-      ajustes[accion.clipId] = ajuste
-      if (separar) {
-        if (!audios.some((a) => a.origenClip === accion.clipId || a.id === aid)) {
-          audios.push({
-            id: aid,
-            nombre: `${accion.clipId} (audio)`,
-            src: clipBase.ruta,
-            inicio: ajuste.desde || 0,
-            fin: ajuste.hasta > 0 ? ajuste.hasta : (clipBase.finAuto ?? clipBase.duracion),
-            en: 0,
-            volumen: ajuste.volumen ?? 1,
-            silencio: !!ajuste.silencio,
-            fadeIn: ajuste.fadeIn ?? 0,
-            fadeOut: ajuste.fadeOut ?? 0,
-            origenClip: accion.clipId
-          })
-          cambio = true
-        }
-      } else {
-        const antes = audios.length
-        audios = audios.filter((a) => a.origenClip !== accion.clipId && a.id !== aid)
-        if (audios.length !== antes) cambio = true
+      const propias = (a: PistaAudio) => a.origenClip === accion.clipId || a.id === aid || a.id.startsWith(`${aid}-`)
+      if (accion.separar !== false) {
+        if (audios.some(propias)) return emitir(false, `El audio de ${accion.clipId} ya está separado`)
+        const pos = calcularPosiciones(estado.clipsBase, ajustes, orden)
+        const sep = separarAudioDeClip(pos, accion.clipId, clipBase.ruta, ajuste, (k) => (k ? `${aid}-${k + 1}` : aid))
+        if (!sep.pistas.length) return emitir(false, `${accion.clipId} no suena en la línea de tiempo`)
+        audios = [...audios, ...sep.pistas]
+        ajustes[accion.clipId] = sep.ajuste
+        return emitir(true, `Audio separado en ${accion.clipId} (${sep.pistas.length} tramos)`)
       }
-      return emitir(cambio, `${separar ? 'Audio separado' : 'Audio enlazado'} en ${accion.clipId}`)
+      const antes = audios.length
+      audios = audios.filter((a) => !propias(a))
+      const enlazado = enlazarAudioDeClip(ajuste)
+      const cambio =
+        audios.length !== antes ||
+        ajuste.audioSeparado ||
+        ajuste.silencio !== enlazado.silencio ||
+        ajuste.volumen !== enlazado.volumen
+      ajustes[accion.clipId] = enlazado
+      return emitir(cambio, `Audio enlazado en ${accion.clipId}`)
     }
 
     case 'setVolume': {
