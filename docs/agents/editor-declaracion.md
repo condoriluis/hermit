@@ -29,7 +29,8 @@ Hay dos `edicion.json` distintos, en sitios distintos, y no se deben confundir:
 | `<proyecto>/src/edicion.json`    | **Declaración del motor**: la línea de tiempo del proyecto | El director del estilo (`comp.py`/`director.py`) + el bloque `sonido` del `hacer.py` | `leerDeclaracion()` de `server/recortes.ts` y `skills/video-base/scripts/remate.py` |
 | `<proyecto>/public/edicion.json` | **Edición a mano (V8)**: los retoques del usuario          | El Editor (al guardar)                                                               | `plantilla/src/edicion.ts` de cada estilo durante el render                         |
 
-Esta implementación trata **la primera** (`src/edicion.json`). La segunda ya existe y no se toca.
+Esta implementación trata **la primera** (`src/edicion.json`). De la segunda, aquí solo se documenta su clave `capas`
+(lo cambiado en las capas editables, Spec 15.P: ver «Las capas editables», abajo).
 
 ### Qué lee el Editor de la declaración
 
@@ -41,7 +42,7 @@ filas del Editor:
 - `sonido.sfx[i]` → carril 2 (efectos).
 - `clips[]` y `videos[]` → una fila por capa, según el tipo de su `pieza` (ver «El contrato de las capas», abajo):
   textos, tarjetas y materiales en la fila de textos; subtítulos en la de subtítulos. Todas con `ref: true`: se ven y
-  se eligen, pero no se editan ni se re-aplican.
+  se eligen, pero no se guardan en `recortes.json` ni se re-aplican. Las marcadas `editable` se editan (15.P, abajo).
 - `doc.subtitulos` → subtítulos (palabra a palabra: `inicio`/`fin` en segundos y sus `palabras[]`; si los trae, mandan
   sobre las capas de subtítulo), todos con `ref`: son los que el render ya quemó en el MP4, así que se ven y se recorren
   pero **no se guardan en `recortes.json` ni se dibujan en la previa** (saldrían dobles). Cada palabra puede traer las
@@ -95,9 +96,9 @@ en la tabla de abajo, tampoco.
   su contenido: `html` en `clips[]` (el texto es el del HTML sin etiquetas) o `src` en `videos[]` (relativo a
   `public/`). Las de `Comp` llevan además `z`, `cls` y `style`; las de `videos[]`, `desde` (cuadro de entrada en el
   clip), `velocidad` y `filtro`.
-- **`editable`:** si falta es `false`, y hoy ninguna capa es editable: el servidor no lo lee y toda fila declarada es
-  de solo lectura. Lo que se pueda editar y cómo se guarda es la 15.P (decisión D1: la composición sigue mandando y
-  `final.py` vuelve a dibujarla).
+- **`editable`:** si falta es `false` y la fila es de solo lectura. `true` solo en un `texto`, una `tarjeta` o un
+  `subtitulo` de un estilo cuya plantilla lee lo cambiado (`capas`, ver «Las capas editables»): el Editor edita sus
+  palabras y su tramo. Hoy lo escribe Publicidad.
 - **`subtitulos[]`:** las líneas medidas palabra a palabra (`id`, `inicio`, `fin` en segundos, `texto` y
   `palabras[]` con `t`, `s`, `e`, y las marcas `clave`, `caja`, `icono`). Si están, son los subtítulos de la fila y
   las capas de tipo `subtitulo` no se suman.
@@ -116,18 +117,18 @@ Cada nombre que escribe algún estilo tiene un tipo, y uno solo. Esta tabla es l
 las tres dicen lo mismo. Un nombre nuevo se suma en las tres. Los plurales son nombres viejos: se siguen leyendo y el
 ayudante los escribe en singular.
 
-| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                    |
-| --------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
-| `texto`, `textos`                                                     | `texto`     | publicidad (`textos`, antes de 15.O), video-explicativo (`textos`, sus tarjetas desde `escribir.mjs`)                |
-| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                     |
-| `titular`                                                             | `texto`     | video-politica (el banner)                                                                                           |
-| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua)                                                        |
-| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad, historias narradas                                                              |
-| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica; historias narradas (`subtitulos`, antes de 15.O)                |
-| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`)                                       |
-| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color liso: sin archivo, no es fila; `logo`) |
-| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza: todas las de video-documental)                                          |
-| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad, historias narradas (`vignette`)                                        |
+| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                                   |
+| --------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`)                        |
+| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                    |
+| `titular`                                                             | `texto`     | video-politica (el banner)                                                                                                          |
+| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua)                                                                       |
+| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas                          |
+| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica; historias narradas (`subtitulos`, antes de 15.O)                               |
+| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`)                                                      |
+| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`)      |
+| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza: todas las de video-documental)                                                         |
+| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`) |
 
 Los demás estilos no declaran capas: video-el-diff, reel-collage y video-stickman declaran escenas, audio y (el
 stickman) `subtitulos[]`; video-clips y frutinovela no tienen declaración (F6).
@@ -142,11 +143,68 @@ del motor escribe cada capa por él (`capa`, `material` y `escribir`).
 
 ### En el Editor
 
-Las filas declaradas son de **solo lectura** hasta la 15.P: en la línea de tiempo no se arrastran ni se recortan, y el
+Las filas declaradas sin `editable` son de **solo lectura**: en la línea de tiempo no se arrastran ni se recortan, y el
 inspector muestra su tipo, su contenido y su tramo, sin campos. Guardar no las escribe en `recortes.json`: el servidor
 descarta toda fila `ref`, y también un texto que llegue sin la marca pero con el `id` de una capa declarada, así que
 `src/edicion.json` queda igual byte a byte. Los subtítulos con estilo propio (`estiloSubtitulos`) siguen editándose
-por el canal V8, en su panel.
+por el canal V8, en su panel. Las filas `editable` se editan como se dice abajo.
+
+## Las capas editables (Spec 15.P)
+
+Decisiones del dueño en #164: lo editado va a la edición a mano (`public/edicion.json`) y el `final.py` del estilo
+vuelve a dibujar con ello (D1 a); se editan **las palabras y los tiempos** de los textos, las tarjetas y las líneas de
+subtítulos (una línea como un título: sus palabras, su inicio y su fin). El material y los adornos, no. Piloto:
+Publicidad.
+
+### Cómo lo dice un estilo
+
+Cada capa editable lleva `editable: true` en `src/edicion.json`. La escribe el director con
+`Comp(..., editables=True)` (o `declaracion.capa(..., editable=True)`), y **solo** el de un estilo cuya plantilla lee
+`capas` (regla X6: una fila nunca parece editable si el render ignoraría el cambio). `declaracion.EDITABLES` y
+`TIPOS_EDITABLES` (`shared/recortes.ts`) son los tipos que se pueden marcar: `texto`, `tarjeta` y `subtitulo`. Una
+declaración sin la marca (un estilo que aún no las lee, o un proyecto de antes) se abre como siempre, de solo lectura,
+aunque haya `capas` en la edición.
+
+### El formato: `capas` en `public/edicion.json`
+
+```json
+{
+  "capas": {
+    "c13": { "textos": ["SIN FILTRO", "SIN ESPERA"] },
+    "c24": { "f0": 70, "f1": 130 },
+    "c29": { "texto": "DESPIERTA HOY" }
+  }
+}
+```
+
+- La clave es el `id` de la capa en la declaración. Cada cambio trae solo lo que difiere del estilo.
+- `texto`: el texto nuevo de un `texto` o una línea de subtítulos. Si la capa tiene una sola pieza de texto, va
+  entera; si tiene varias (las palabras de una línea de karaoke), va una palabra por pieza y la última se lleva las
+  que sobran.
+- `textos`: uno por cada texto de una `tarjeta`, en orden (las piezas de texto de su HTML; los huecos vacíos no
+  cuentan). Lo que no es texto deja el del estilo; los de más se ignoran.
+- `f0`, `f1`: el cuadro de entrada y el de salida, enteros. Valen si `f1 > f0` y `f1` no pasa de la `duracion`.
+- Un id desconocido, una capa sin `editable` o un tipo malo se ignora: nunca rompe el render ni el GET.
+- Las piezas de texto son las mismas para el servidor (`piezasDeTexto`, `shared/recortes.ts`) y para la plantilla
+  (`plantilla/src/edicion.ts`); `server/edicion-capas.test.ts` comprueba que coinciden.
+
+### Quién lo escribe y quién lo lee
+
+- **El Editor**: una fila `editable` lleva su `estilo` (la versión del estilo) y, la tarjeta, sus `textos`. El
+  inspector edita sus palabras (un campo por texto en una tarjeta) y la línea de tiempo la mueve y la recorta, con
+  deshacer (`editarCapa` y `restaurarCapa` de `shared/recortes-acciones.ts`). Si ya no es la del estilo
+  (`capaCambiada`), lleva el lápiz y «Restaurar la del estilo».
+- **El servidor**: el GET aplica `capas` a las filas (`leerDeclaracion`). Guardar (`guardarCapasDelEstilo`) escribe
+  en `capas` solo lo que difiere de la declaración, con `guardar()`; una fila igual a la del estilo (restaurada) quita
+  su cambio. Nada va a `recortes.json` y `src/edicion.json` no se escribe nunca. El POST V8 (`/edicion`, el de las
+  entradas de escena y los subtítulos propios) conserva las `capas` del disco: solo el guardado del Editor las escribe.
+- **La plantilla** (Publicidad: `conCapas` de `plantilla/src/edicion.ts`, pura): funde `capas` con las capas de la
+  composición antes de montarlas. Una capa movida corre con ella sus animaciones de GSAP (su entrada, el subrayado, el
+  karaoke), por los cuadros que se corrió su inicio. Recortar el final no las corre. Sin `capas`, las capas son las
+  mismas (el mismo objeto): un video de antes da al render lo mismo que antes.
+
+Lo que falta para los demás estilos (S-\*-2): leer `capas` en su plantilla con la misma regla y pasar a su director
+`editables=True`. Lo que falta después: cambiar el material (otra fase), y el karaoke palabra a palabra (S-\*).
 
 ### Modos de proyecto
 
