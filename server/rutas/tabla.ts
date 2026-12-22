@@ -7,21 +7,19 @@
  * Lo de `index.ts` llega por el `Contexto`: funciones y getters, nunca una copia. `modelos`, `cargandoModelos` y `avance`
  * cambian mientras el servidor corre, y las cards se vuelven a leer con `olvidarCards()`.
  */
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { basename, dirname, join } from 'node:path'
 import { paraMandar, salidaDe, sinSalidasLargas } from '../../shared/historial.ts'
 import { mensaje } from '../../shared/errores.ts'
 import { proveedorDe } from '../../shared/providers.ts'
 import { esDeVideo, type Card, type Model, type ServerPush } from '../../shared/types.ts'
-import { rutaAgente } from '../agentes.ts'
 import type { articulos } from '../articulos.ts'
 import type { avances } from '../avances.ts'
 import { carpetasDelHilo, dentroDe, moverProyectos, type pendientes, rutaReal } from '../borrar-hilo.ts'
 import { tituloCorto } from '../claude.ts'
-import { type comunidad, llaveDelCreador } from '../comunidad.ts'
-import { type CredencialDictado, dictado, dictadoAdmin } from '../dictado.ts'
+import type { comunidad } from '../comunidad.ts'
+import type { CredencialDictado } from '../dictado.ts'
 import type { enVivo } from '../en-vivo.ts'
 import { enlacesApi } from '../enlaces.ts'
 import type { equipo } from '../equipo.ts'
@@ -33,23 +31,28 @@ import type { ideas } from '../ideas/index.ts'
 import type { miniaturas } from '../miniaturas.ts'
 import type { modelos3d } from '../modelos3d.ts'
 import type { modelos3dAcciones } from '../modelos3d-acciones.ts'
-import { guardarMeta, guardarYoutube, opciones } from '../opciones.ts'
-import { esCreador, permite } from '../permisos.ts'
+import { permite } from '../permisos.ts'
 import type { previas } from '../previas.ts'
 import type { radar } from '../radar/index.ts'
 import type { recortes } from '../recortes.ts'
 import type { redes } from '../redes/index.ts'
-import { instalar, requisitos } from '../requisitos.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
 import type { Sessions } from '../sessions.ts'
 import { skillRef } from '../skills.ts'
 import type { subtitulos } from '../subtitulos.ts'
-import { abrirCarpetaTrabajo, cambiarTrabajo, estadoTrabajo } from '../trabajo.ts'
 import type { voz } from '../voz/index.ts'
 import type { youtube } from '../youtube.ts'
 import { rutasAgentesAcceso, rutasAgentesCuentas, rutasAgentesProgramas } from './agentes.ts'
 import { rutasArchivos } from './archivos.ts'
 import { rutasCards } from './cards.ts'
+import {
+  rutasSistemaAbrirReiniciar,
+  rutasSistemaEstado,
+  rutasSistemaLlaves,
+  rutasSistemaOpciones,
+  rutasSistemaRequisitos,
+  rutasSistemaTrabajo
+} from './sistema.ts'
 
 /** Lo de `server/index.ts` que usan las rutas. Lo que cambia va como getter o función, para leerlo en cada petición. */
 export type Contexto = {
@@ -100,67 +103,9 @@ export type Contexto = {
 /** La tabla, en orden. Solo arma cierres: no toca el contexto hasta que llega una petición. */
 export function tabla(c: Contexto): Ruta[] {
   return [
-    {
-      nombre: 'sistema.estado',
-      metodo: 'GET',
-      ruta: '/api/state',
-      manejador: ({ res }) => {
-        if (
-          !c.cargandoModelos &&
-          (['claude', 'codex', 'opencode'] as const).some(
-            (p) => rutaAgente(p) && !c.modelos.some((m) => proveedorDe(m.id) === p)
-          )
-        )
-          c.pedirModelos()
-        send(res, 200, {
-          cards: c.cardsVisibles(),
-          sessions: c.sessions.list(),
-          models: c.modelos,
-          app: c.APP,
-          version: c.VERSION,
-          avances: c.avance?.todos() ?? {},
-          creador: esCreador()
-        })
-        return true
-      }
-    },
+    ...rutasSistemaEstado(c),
     { nombre: 'espacio', delega: (req, res, url) => c.disco.api(req, res, url.pathname) }, // espacio en disco
-    {
-      nombre: 'sistema.trabajo',
-      metodo: 'GET',
-      ruta: '/api/trabajo',
-      manejador: ({ res }) => {
-        send(res, 200, estadoTrabajo(c.APP))
-        return true
-      }
-    },
-    {
-      nombre: 'sistema.cambiar-trabajo',
-      metodo: 'POST',
-      ruta: '/api/trabajo',
-      manejador: async ({ req, res }) => {
-        try {
-          const b = (await body(req)) as { ruta?: string | null }
-          const estado = cambiarTrabajo(c.APP, b.ruta ?? null)
-          // El cwd de cada card sale de `carpetaTrabajo`: sin esto, seguiría apuntando a la carpeta vieja.
-          c.olvidarCards()
-          send(res, 200, estado)
-        } catch (e) {
-          send(res, 400, { error: mensaje(e) })
-        }
-        return true
-      }
-    },
-    {
-      nombre: 'sistema.abrir-trabajo',
-      metodo: 'POST',
-      ruta: '/api/trabajo/abrir',
-      manejador: ({ res }) => {
-        abrirCarpetaTrabajo(c.APP)
-        send(res, 200, { ok: true })
-        return true
-      }
-    },
+    ...rutasSistemaTrabajo(c),
     { nombre: 'equipo', delega: (req, res, url) => c.maquina.api(req, res, url.pathname) }, // tu equipo
     { nombre: 'voz', delega: (req, res, url) => c.narrar.api(req, res, url.pathname) }, // voz de AI Studio
     { nombre: 'flow', delega: (req, res, url) => c.generarFlow.api(req, res, url.pathname) }, // Google Flow
@@ -176,79 +121,15 @@ export function tabla(c: Contexto): Ruta[] {
       activa: () => permite('clips'),
       delega: (req, res, url) => c.enVivoApi.api(req, res, url.pathname)
     },
-    // El dictado (`server/dictado.ts`): si puedes dictar, y para el creador, Opciones → Dictado (`/api/admin/dictado`).
-    {
-      nombre: 'sistema.dictado',
-      metodo: '*',
-      ruta: '/api/dictado',
-      manejador: ({ req, res }) => dictado(c.credencialDictado, req, res)
-    },
-    {
-      nombre: 'sistema.dictado-admin',
-      metodo: '*',
-      ruta: '/api/admin/dictado',
-      manejador: ({ req, res }) => dictadoAdmin(llaveDelCreador(), req, res)
-    },
-
-    {
-      nombre: 'sistema.opciones',
-      metodo: 'GET',
-      ruta: '/api/opciones',
-      manejador: ({ res }) => {
-        send(res, 200, opciones())
-        return true
-      }
-    },
+    ...rutasSistemaOpciones(c),
 
     ...rutasAgentesCuentas(c),
 
-    // `meta` es un token, no una llave, pero llega igual: `{ llave }`.
-    {
-      nombre: 'sistema.opciones-llave',
-      metodo: 'POST',
-      ruta: /^\/api\/opciones\/(youtube|meta)$/,
-      manejador: async ({ req, res, p: op }) => {
-        const { llave } = await body<{ llave: string | null }>(req)
-        try {
-          send(
-            res,
-            200,
-            await { youtube: guardarYoutube, meta: guardarMeta }[op[0] as 'youtube' | 'meta'](llave?.trim() || null)
-          )
-        } catch (error) {
-          send(res, 400, { error: mensaje(error) })
-        }
-        return true
-      }
-    },
+    ...rutasSistemaLlaves(),
 
     ...rutasAgentesAcceso(c),
 
-    {
-      nombre: 'sistema.requisitos',
-      metodo: 'GET',
-      ruta: '/api/requisitos',
-      manejador: async ({ res, url }) => {
-        send(
-          res,
-          200,
-          await requisitos(c.APP, url.searchParams.has('fresco'), url.searchParams.get('skill') ?? undefined)
-        )
-        return true
-      }
-    },
-
-    // Sin `ids`, todo lo que falta; con `skill`, de lo que pide esa skill.
-    {
-      nombre: 'sistema.instalar-requisitos',
-      metodo: 'POST',
-      ruta: '/api/requisitos/instalar',
-      manejador: async ({ req, res }) => {
-        const { ids, skill } = await body<{ ids?: string[]; skill?: string }>(req)
-        send(res, 200, await instalar(c.APP, ids, skill))
-        return true
-      }
-    },
+    ...rutasSistemaRequisitos(c),
 
     ...rutasAgentesProgramas(),
 
@@ -563,46 +444,7 @@ export function tabla(c: Contexto): Ruta[] {
 
     ...rutasArchivos(c),
 
-    {
-      nombre: 'sistema.abrir',
-      metodo: 'POST',
-      ruta: '/api/open',
-      manejador: async ({ req, res }) => {
-        const { path: target, abrir } = await body<{ path: string; abrir?: boolean }>(req)
-        // El frontend une con `/`, que en Linux y Mac es el separador; en Windows el Explorador y `start` piden `\`.
-        const p = process.platform === 'win32' ? target.replaceAll('/', '\\') : target
-        // `abrir` lo abre con su app (el navegador, para un `.html`); si no, solo se señala en su carpeta: el Explorador
-        // y el Finder saben; en Linux se abre la carpeta que lo tiene.
-        const [programa, args] = abrir
-          ? process.platform === 'win32'
-            ? ['cmd.exe', ['/c', 'start', '""', `"${p}"`]]
-            : process.platform === 'darwin'
-              ? ['open', [p]]
-              : ['xdg-open', [p]]
-          : process.platform === 'win32'
-            ? ['explorer.exe', [`/select,${p}`]]
-            : process.platform === 'darwin'
-              ? ['open', ['-R', p]]
-              : ['xdg-open', [existsSync(p) && statSync(p).isDirectory() ? p : dirname(p)]]
-        spawn(programa, args, { detached: true, stdio: 'ignore' })
-          .on('error', () => {})
-          .unref()
-        send(res, 200, { ok: true })
-        return true
-      }
-    },
-
-    {
-      nombre: 'sistema.reiniciar',
-      metodo: 'POST',
-      ruta: '/api/restart',
-      manejador: ({ res }) => {
-        if (c.ocupado()) return (send(res, 409, { error: c.ocupado() }), true)
-        send(res, 200, { ok: true })
-        setTimeout(c.reiniciar, 100)
-        return true
-      }
-    }
+    ...rutasSistemaAbrirReiniciar(c)
   ]
 
   /**
