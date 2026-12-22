@@ -6,18 +6,18 @@ de prueba para verificar el resultado y la limpieza de la carpeta. Sin commits h
 
 ## Estado
 
-| # | Estilo | Auditoría | Correcciones | Prueba real | Limpieza verificada |
-|---|--------|-----------|--------------|-------------|---------------------|
-| 1 | `video-explicativo` | ✅ | ✅ | ✅ 19.6 s, 1080×1920 | ✅ |
-| 2 | `video-el-diff` | ✅ | ✅ | ✅ 38.3 s, 1080×1920 | ✅ |
-| 3 | `reel-collage` | ✅ | ✅ | ✅ 30.4 s, 1080×1920 | ✅ |
-| 4 | `video-documental` | ✅ | ✅ | ✅ 63.8 s, 1080×1920 | ✅ |
-| 5 | `video-top` | ✅ | ✅ | ✅ 78.1 s, 1080×1920 | ✅ |
-| 6 | `publicidad` | ✅ | ✅ | ✅ 35.8 s, 1080×1920 | ✅ |
-| 7 | `video-reddit` | ✅ | ✅ | ✅ 51.3 s, 1080×1920 | ✅ |
-| 8 | `video-motivacional` | ✅ | ✅ | ✅ 33.1 s, 1080×1920 | ✅ |
-| 9 | `video-crimen` | ✅ | ✅ | ✅ 59.2 s, 1080×1920 | ✅ |
-| 10 | `video-politica` | ✅ | ✅ | ✅ 65.1 s, 1080×1920 | ✅ |
+| #   | Estilo               | Auditoría | Correcciones | Prueba real          | Limpieza verificada |
+| --- | -------------------- | --------- | ------------ | -------------------- | ------------------- |
+| 1   | `video-explicativo`  | ✅        | ✅           | ✅ 19.6 s, 1080×1920 | ✅                  |
+| 2   | `video-el-diff`      | ✅        | ✅           | ✅ 38.3 s, 1080×1920 | ✅                  |
+| 3   | `reel-collage`       | ✅        | ✅           | ✅ 30.4 s, 1080×1920 | ✅                  |
+| 4   | `video-documental`   | ✅        | ✅           | ✅ 63.8 s, 1080×1920 | ✅                  |
+| 5   | `video-top`          | ✅        | ✅           | ✅ 78.1 s, 1080×1920 | ✅                  |
+| 6   | `publicidad`         | ✅        | ✅           | ✅ 35.8 s, 1080×1920 | ✅                  |
+| 7   | `video-reddit`       | ✅        | ✅           | ✅ 51.3 s, 1080×1920 | ✅                  |
+| 8   | `video-motivacional` | ✅        | ✅           | ✅ 33.1 s, 1080×1920 | ✅                  |
+| 9   | `video-crimen`       | ✅        | ✅           | ✅ 59.2 s, 1080×1920 | ✅                  |
+| 10  | `video-politica`     | ✅        | ✅           | ✅ 65.1 s, 1080×1920 | ✅                  |
 
 ## Estilo 1 — `video-explicativo` (probado)
 
@@ -173,7 +173,8 @@ Prueba real: `D:\Hermit\video\video-top\top-formato-vertical`
 Verificado en el proyecto: video válido (H.264+AAC, 30 fps), análisis frame a frame sin negros ni congelados,
 `revision/` solo con `hoja.png`/`tiempos.json`/`transcripcion.json` (la limpieza de `hacer.py` funcionó: 0
 intermediarios, 0 `.huella`), raíz limpia (`guion.md`, `top.json`, `portada.png`), `out/` con final + `-base.mp4`
-+ `.ass`, `fuentes/` con investigación, 12 imágenes y la voz.
+
+- `.ass`, `fuentes/` con investigación, 12 imágenes y la voz.
 
 Desviación del contrato (decisión del usuario en el prompt, no del agente): el `SKILL.md` pide material real con
 licencia (`mixkit:`, `archive:`, `commons:`, `nasa:`) registrado en `FUENTES.md`, pero el mensaje pidió imágenes de
