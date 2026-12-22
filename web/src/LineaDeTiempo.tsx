@@ -1,11 +1,12 @@
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { snapTiempo } from '../../shared/editor-clips'
-import { repartirCarrilesAudio } from '../../shared/recortes'
+import { type LineaDeVoz, repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
 import { type Medio, medioDe, MIME_MEDIO } from './PanelMedios'
+import { type LineaElegida, PistaVoz } from './PistaVoz'
 import {
   type AltosPistas,
   altoDePista,
@@ -188,6 +189,8 @@ const MAX_POR_SEGUNDO = 960 // a tope, un fotograma de 30 fps mide ~32 px: se ve
 const MAX_CARRILES = 5
 const ALTO_CARRIL = 15
 const ALTO_TEXTO = 24
+/** La fila «Voz» (las líneas de la voz generada): una línea de texto, como la fila Texto. */
+const ALTO_VOZ = 30
 const PASOS = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
 /** Lo que se mueve un clip apretado (px) antes de que el gesto deje de ser un clic y pase a reordenarlo. */
 const UMBRAL_REORDEN = 8
@@ -252,6 +255,8 @@ export function LineaDeTiempo(props: {
   ondaSrc?: (src: string) => string
   /** La portada del video (`PortadaClip`): va en la cabecera de la fila Video, fuera del eje del tiempo. */
   portada?: ReactNode
+  /** La voz generada (Spec 15.D): sus líneas van en la fila «Voz», bajo Video; un clic elige una. */
+  voz?: { lineas: LineaDeVoz[]; elegida?: LineaElegida; onElegir(l: LineaDeVoz): void }
 }) {
   const { duracion } = props
   const raiz = useRef<HTMLDivElement>(null)
@@ -614,11 +619,13 @@ export function LineaDeTiempo(props: {
   const mostrarOndas = props.pistas.length > 0 || audios.length === 0
   const conEscenas = props.escenas.length > 0 || (!nCarriles && !audios.length)
   const altoTexto = conTextos ? Math.max(30, nTexto * ALTO_TEXTO + 8) : 0
+  const conVoz = !!props.voz?.lineas.length
   // Las filas, en píxeles. Las primeras (la regla, Texto y Video) se quedan fijas arriba al desplazar las demás.
   const alturas = [
     22,
     altoTexto,
     conEscenas ? 88 : 0,
+    conVoz ? ALTO_VOZ : 0,
     nCarriles ? nCarriles * ALTO_CARRIL + 8 : 0,
     ...carrilesAudio.map((c) => altoDePista(altosPistas, String(c.key))),
     mostrarOndas ? 42 : 0
@@ -1033,6 +1040,11 @@ export function LineaDeTiempo(props: {
             )}
           </div>
         )}
+        {conVoz && (
+          <div className="linea-nombre-pista fila-voz" title="Las líneas de la voz generada: van con su clip">
+            <span>Voz</span>
+          </div>
+        )}
         {nCarriles > 0 && <span>Piezas</span>}
         {carrilesAudio.map((carril, i) => {
           const clave = String(carril.key)
@@ -1140,6 +1152,20 @@ export function LineaDeTiempo(props: {
               visIni={visIni}
               visFin={visFin}
               soltarEn={soltarEn}
+            />
+          )}
+          {conVoz && props.voz && (
+            <PistaVoz
+              lineas={props.voz.lineas}
+              porSeg={porSeg}
+              elegida={props.voz.elegida}
+              onElegir={(l) => {
+                props.voz?.onElegir(l)
+                const t = l.tramos[0]?.en
+                if (t !== undefined) props.onIr(t, { recorriendo: false })
+              }}
+              visIni={visIni}
+              visFin={visFin}
             />
           )}
           {nCarriles > 0 && (

@@ -38,9 +38,11 @@ import type {
 import {
   durPista,
   FUENTES_TEXTO,
+  lineasDeVoz,
   piezasDeAudio,
   repartirCarrilesAudio,
   velocidadDe,
+  vocesDelElenco,
   type EstadoPistaAudio,
   type PistaAudio,
   type PlantillaTexto
@@ -72,6 +74,7 @@ import { type Medio, type MedioAudio, PanelMedios } from './PanelMedios'
 import { Segmento } from './Segmento'
 import { usePortada } from './EditorPortada'
 import { type InfoPortada, PortadaClip } from './PortadaClip'
+import { InspectorVoz, useRegenerarVoz } from './PistaVoz'
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
@@ -355,6 +358,13 @@ export function Editor(props: PropsDeVideo) {
         : null,
     [rec.datos, rec.ajustes, rec.orden, sessionId, indicesTira]
   )
+  // La voz generada (Spec 15.D): cada línea en su segundo de salida, la elegida y «Regenerar» (guarda antes lo pendiente).
+  const lineasVoz = useMemo(
+    () => (recPos && rec.voces ? lineasDeVoz(recPos, rec.ajustes, rec.voces, rec.datos?.vozEnMp4) : []),
+    [recPos, rec.ajustes, rec.voces, rec.datos?.vozEnMp4]
+  )
+  const vozSel = rec.seleccion?.tipo === 'voz' ? rec.seleccion : undefined
+  const regenVoz = useRegenerarVoz(sessionId, async () => rec.dirty && (await rec.guardarAhora()))
   const tieneEditorClips = !!rec.datos?.clips.length
   const enVistaEditor = tieneEditorClips && vistaClips === 'editor'
 
@@ -1922,7 +1932,22 @@ export function Editor(props: PropsDeVideo) {
               unionElegida={selUnion !== undefined}
             />
           }
+          voces={rec.voces}
           inspector={(() => {
+            const lineaVoz = vozSel && lineasVoz.find((l) => l.clip === vozSel.clip && l.indice === vozSel.indice)
+            if (lineaVoz && rec.voces) {
+              return (
+                <InspectorVoz
+                  linea={lineaVoz}
+                  voces={rec.voces}
+                  conocidas={vocesDelElenco(rec.voces, rec.datos?.vozEnMp4)}
+                  onCambiar={(voces) => rec.mutar((p) => ({ ...p, voces }))}
+                  regen={regenVoz}
+                  onRegenerar={() => void regenVoz.regenerar(lineaVoz.clip, lineaVoz.indice)}
+                  exportando={rec.datos?.estado?.estado === 'corriendo'}
+                />
+              )
+            }
             if (selUnion !== undefined && recPos?.eff[selUnion] && recPos.eff[selUnion + 1]) {
               const ui = infoUnion(selUnion)!
               const eL = recPos.eff[selUnion]
@@ -3399,6 +3424,15 @@ export function Editor(props: PropsDeVideo) {
         editar={enVistaEditor ? editar : undefined}
         portada={
           enVistaEditor && portada.info ? <PortadaClip portada={portada.info} onAbrir={portada.abrir} /> : undefined
+        }
+        voz={
+          enVistaEditor && lineasVoz.length
+            ? {
+                lineas: lineasVoz,
+                elegida: vozSel,
+                onElegir: (l) => rec.seleccionar({ tipo: 'voz', clip: l.clip, indice: l.indice })
+              }
+            : undefined
         }
         ondaSrc={
           enVistaEditor
