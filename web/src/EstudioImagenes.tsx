@@ -36,9 +36,20 @@ import './EstudioCreacion.css'
 import { subirRuta } from './archivos'
 
 const RUTA = '/api/flow/estudio'
+/**
+ * Cuántas se piden al servidor de una vez, y cuántas más enseña «Mostrar más». Un botón y no un scroll infinito: debajo
+ * está la sección de las imágenes de los chats, que un scroll sin fin dejaría siempre más lejos.
+ */
+const PAGINA = 60
+const MAS = 24
 type Pedido = ImagenEstudio & { estado: string; error?: string; paso?: PasoImagen }
 type Estado = {
+  /** Las que ya llegaron, página tras página, de la más nueva a la más vieja. */
   imagenes: ImagenEstudio[]
+  /** Todas las terminadas, también las que aún no se piden. */
+  total: number
+  /** Desde dónde sigue la página siguiente; `null` si ya llegaron todas. */
+  siguiente: string | null
   pedidos: Pedido[]
   imagen?: ImagenEstudio | null
   conectado: boolean
@@ -113,66 +124,38 @@ function hiloDeImagen(imagen: ImagenEstudio, estado: Estado | undefined) {
   return { inicial, versiones: [...versiones.values()].sort((a, b) => a.creada - b.creada) }
 }
 
-function usarCargaGaleria(clave: string, editorAbierto: boolean) {
-  const estadoCarga = useRef<{ id?: string; enVista: Set<string> }>({ enVista: new Set() })
-  const contenedor = useRef<HTMLDivElement>(null)
-  const [enVista, setEnVista] = useState<Set<string>>(new Set())
-  const [listas, setListas] = useState<Map<string, boolean>>(new Map())
-  const [cargando, setCargando] = useState<string>()
+/**
+ * La primera página recién leída, con las más viejas que ya habían llegado con «Mostrar más»: refrescar la galería no
+ * la recorta.
+ */
+function conLasCargadas(anterior: Estado | undefined, nuevo: Estado): Estado {
+  const ultima = nuevo.imagenes.at(-1)?.id
+  const viejas = nuevo.siguiente && ultima ? (anterior?.imagenes ?? []).filter((i) => i.id < ultima) : []
+  if (!viejas.length) return nuevo
+  return { ...nuevo, imagenes: [...nuevo.imagenes, ...viejas], siguiente: anterior?.siguiente ?? null }
+}
 
-  useEffect(() => {
-    const botones = Array.from(contenedor.current?.querySelectorAll<HTMLElement>('[data-imagen-id]') ?? [])
-    const ids = new Set(botones.map((boton) => boton.dataset.imagenId!))
-    setEnVista((actual) => new Set([...actual].filter((id) => ids.has(id))))
-    setListas((actual) => new Map([...actual].filter(([id]) => ids.has(id))))
-    setCargando((id) => (id && ids.has(id) ? id : undefined))
-    if (editorAbierto) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        setEnVista((actual) => {
-          const siguiente = new Set(actual)
-          for (const entry of entries) {
-            const id = (entry.target as HTMLElement).dataset.imagenId!
-            if (entry.isIntersecting) siguiente.add(id)
-            else siguiente.delete(id)
-          }
-          return siguiente
-        })
-        const fuera = new Set(
-          entries
-            .filter((entry) => !entry.isIntersecting)
-            .map((entry) => (entry.target as HTMLElement).dataset.imagenId)
-        )
-        if (fuera.size) setListas((actual) => new Map([...actual].filter(([id]) => !fuera.has(id))))
-      },
-      { rootMargin: '180px 0px' }
-    )
-    botones.forEach((boton) => observer.observe(boton))
-    return () => observer.disconnect()
-  }, [clave, editorAbierto])
-
-  useEffect(() => {
-    if (!editorAbierto && !cargando) {
-      const siguiente = clave.split(',').find((id) => enVista.has(id) && !listas.has(id))
-      if (siguiente) setCargando(siguiente)
-    }
-  }, [clave, editorAbierto, cargando, enVista, listas])
-
-  useLayoutEffect(() => {
-    estadoCarga.current = { id: cargando, enVista }
-  }, [cargando, enVista])
-
-  return {
-    contenedor,
-    lista: (id: string) => listas.get(id) === true,
-    mostrar: (id: string) => id === cargando || (enVista.has(id) && listas.get(id) === true),
-    terminar(id: string, lista: boolean) {
-      if (id !== estadoCarga.current.id) return
-      if (estadoCarga.current.enVista.has(id)) setListas((actual) => new Map(actual).set(id, lista))
-      setCargando(undefined)
-    }
-  }
+/**
+ * La miniatura de una imagen de la galería (`?mini`, un WebP pequeño): el navegador la pide al acercarse a la vista y la
+ * decodifica aparte. Hasta que llega se ve el marco de su proporción con el icono, sin saltos; si falla, va la entera.
+ */
+function Miniatura({ src }: { src: string }) {
+  const [entera, setEntera] = useState(false)
+  const [lista, setLista] = useState(false)
+  return (
+    <>
+      <img
+        src={entera ? src : `${src}?mini`}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        data-lista={lista || undefined}
+        onLoad={() => setLista(true)}
+        onError={() => setEntera(true)}
+      />
+      {!lista && <Icono de="imagen" />}
+    </>
+  )
 }
 
 export function EstudioImagenes({
@@ -201,10 +184,10 @@ export function EstudioImagenes({
   const [enviando, setEnviando] = useState(false)
   const [consulta, setConsulta] = useState<{ imagenId?: string; error?: string }>()
   const [limiteGaleria, setLimiteGaleria] = useState(12)
+  const [cargandoMas, setCargandoMas] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
   const entradaSubida = useRef<HTMLInputElement>(null)
   const imagenesGaleria = estado?.imagenes.slice(0, limiteGaleria) ?? []
-  const carga = usarCargaGaleria(imagenesGaleria.map((imagen) => imagen.id).join(','), !!imagenId)
   const [borrando, setBorrando] = useState<string>()
   const [porBorrar, setPorBorrar] = useState<ImagenEstudio>()
   // Las que ya se pasaron a video para las redes en esta visita (`<slug>-video.mp4` en `data/imagenes/videos/`): quedan
@@ -229,9 +212,11 @@ export function EstudioImagenes({
       if (leyendo || document.hidden) return
       leyendo = true
       try {
-        const nuevo = await api<Estado>(imagenId ? `${RUTA}?imagen=${encodeURIComponent(imagenId)}` : RUTA)
+        const nuevo = await api<Estado>(
+          `${RUTA}?n=${PAGINA}${imagenId ? `&imagen=${encodeURIComponent(imagenId)}` : ''}`
+        )
         if (!vigente) return
-        setEstado(nuevo)
+        setEstado((anterior) => conLasCargadas(anterior, nuevo))
         setConsulta({ imagenId })
         if (nuevo.pedidos.some(activo) && !document.hidden) reloj = setTimeout(leer, 2500)
       } catch (e) {
@@ -280,6 +265,33 @@ export function EstudioImagenes({
     }
   }
   const url = (imagen: ImagenEstudio) => `${RUTA}/${imagen.id}`
+  // Enseña unas más y, si no habían llegado, pide la página siguiente desde la última que llegó.
+  const mostrarMas = async () => {
+    const limite = limiteGaleria + MAS
+    setLimiteGaleria(limite)
+    const cursor = estado?.siguiente
+    if (!estado || !cursor || limite <= estado.imagenes.length) return
+    setCargandoMas(true)
+    try {
+      const pagina = await api<Estado>(`${RUTA}?antes=${encodeURIComponent(cursor)}&n=${PAGINA}`)
+      setEstado(
+        (anterior) =>
+          anterior &&
+          (anterior.siguiente === cursor
+            ? {
+                ...anterior,
+                imagenes: [...anterior.imagenes, ...pagina.imagenes.filter((i) => i.id < cursor)],
+                total: pagina.total,
+                siguiente: pagina.siguiente
+              }
+            : anterior)
+      )
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setCargandoMas(false)
+    }
+  }
   const editar = async (
     origen: ImagenEstudio,
     prompt: string,
@@ -330,6 +342,7 @@ export function EstudioImagenes({
           anterior && {
             ...anterior,
             imagenes: anterior.imagenes.filter((i) => i.id !== imagen.id),
+            total: anterior.total - (anterior.imagenes.some((i) => i.id === imagen.id) ? 1 : 0),
             pedidos: anterior.pedidos.filter((i) => i.id !== imagen.id)
           }
       )
@@ -616,7 +629,7 @@ export function EstudioImagenes({
             <h2>Del estudio</h2>
             <p className="muted">
               {estado
-                ? `${estado.imagenes.length + estado.pedidos.length === 1 ? '1 imagen' : `${estado.imagenes.length + estado.pedidos.length} imágenes`}, de la más nueva a la más vieja.`
+                ? `${estado.total + estado.pedidos.length === 1 ? '1 imagen' : `${estado.total + estado.pedidos.length} imágenes`}, de la más nueva a la más vieja.`
                 : 'Buscando tus imágenes…'}
             </p>
           </div>
@@ -627,7 +640,7 @@ export function EstudioImagenes({
             <p>Tus imágenes generadas aparecerán aquí.</p>
           </div>
         )}
-        <div className="imagen-galeria" ref={carga.contenedor}>
+        <div className="imagen-galeria">
           {[...(estado?.pedidos ?? [])].reverse().map((imagen) => (
             <article key={imagen.id}>
               <div
@@ -683,32 +696,11 @@ export function EstudioImagenes({
             <article key={imagen.id}>
               <button
                 className="imagen-preview"
-                data-imagen-id={imagen.id}
                 style={{ '--img-ratio': razonImagen(imagen.formato) } as CSSProperties}
                 aria-label={`Ver imagen: ${imagen.prompt}`}
                 onClick={() => abrirEditor(imagen.id)}
               >
-                {carga.mostrar(imagen.id) && (
-                  <img
-                    src={url(imagen)}
-                    alt=""
-                    data-lista={carga.lista(imagen.id) || undefined}
-                    decoding="async"
-                    onLoad={(evento) => {
-                      const vista = evento.currentTarget
-                      void vista.decode().then(
-                        () => {
-                          if (vista.isConnected) carga.terminar(imagen.id, true)
-                        },
-                        () => {
-                          if (vista.isConnected) carga.terminar(imagen.id, false)
-                        }
-                      )
-                    }}
-                    onError={() => carga.terminar(imagen.id, false)}
-                  />
-                )}
-                {!carga.lista(imagen.id) && <Icono de="imagen" />}
+                <Miniatura src={url(imagen)} />
                 <span className="video-forma">{formatoTexto(imagen.formato)}</span>
               </button>
               <div>
@@ -769,9 +761,14 @@ export function EstudioImagenes({
             </article>
           ))}
         </div>
-        {!!estado && estado.imagenes.length > limiteGaleria && (
-          <button className="boton imagen-mostrar-mas" type="button" onClick={() => setLimiteGaleria((n) => n + 12)}>
-            Mostrar más imágenes
+        {!!estado && (estado.imagenes.length > limiteGaleria || !!estado.siguiente) && (
+          <button
+            className="boton imagen-mostrar-mas"
+            type="button"
+            disabled={cargandoMas}
+            onClick={() => void mostrarMas()}
+          >
+            {cargandoMas ? 'Cargando…' : 'Mostrar más imágenes'}
           </button>
         )}
       </section>
