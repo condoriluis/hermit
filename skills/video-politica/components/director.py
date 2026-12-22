@@ -140,6 +140,8 @@ def subtitulos(c: Comp, segmentos: list, W: int, H: int, z: int = 85):
     Archivo Black real y pasa a otra línea lo que no cabe en el marco: el cuerpo es siempre el mismo en todos
     los subtítulos y ninguna línea se sale del cuadro. Cada palabra va coloreada por su contenido (cifra en
     amarillo, alarma en rojo, resto en blanco con contorno negro). `segmentos` es la transcripción de la voz.
+    Cada palabra va en su `<span>`, separadas por su espacio: es una pieza de texto, y una línea que el Editor
+    cambia pone cada palabra nueva en su sitio sin pegarla a la de al lado (las sin color juntas eran una sola).
     """
     if not segmentos:
         return
@@ -162,7 +164,7 @@ def subtitulos(c: Comp, segmentos: list, W: int, H: int, z: int = 85):
                 continue
             plano = w.upper()
             clase = clase_palabra(plano)
-            partes.append(f'<span class="{clase}">{esc(plano)}</span>' if clase else esc(plano))
+            partes.append(f'<span class="{clase}">{esc(plano)}</span>' if clase else f'<span>{esc(plano)}</span>')
         if not partes:
             continue
         t0, t1 = g[0][0], g[-1][1]
@@ -193,7 +195,9 @@ def armar(escenas_t: list[dict], proyecto: Path, ancho: int, alto: int,
 
 def _armar(escenas_t: list[dict], proyecto: Path, ancho: int, alto: int,
           total: float, audio: str | None, segmentos: list | None, sonido: dict | None) -> dict:
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, cid="pol")
+    # `editables`: la plantilla funde lo que el Editor cambia en el titular y en cada línea de subtítulos
+    # (`public/edicion.json` → `capas`), así que la edición los declara editables.
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="pol")
     for k, e in enumerate(escenas_t):
         t0, t1 = e["t0"], e["t1"]
         c.escena(f"Escena {k + 1}", t0, t1)
