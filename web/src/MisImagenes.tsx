@@ -1,10 +1,22 @@
-import { useEffect, useRef, useState, type KeyboardEvent as TeclaReact } from 'react'
+import { type CSSProperties, useEffect, useRef, useState, type KeyboardEvent as TeclaReact } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { deTipo, type Card, type ImagenHecha, type SessionMeta } from '../../shared/types'
 import { IDIOMA } from '../../shared/idioma'
 import { api } from './api'
 import { Confirm } from './Confirm'
+import {
+  CELDA_PX,
+  formaDe as orientacion,
+  leerTamano,
+  guardarTamano,
+  NOMBRE_FORMA,
+  NOMBRE_TAMANO,
+  TAMANOS_CELDA,
+  type Forma as Orientacion,
+  type TamanoCelda
+} from './estudio-imagenes-tamano'
 import { Icono } from './Iconos'
+import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { toast } from './Toast'
@@ -14,12 +26,10 @@ import { urlPieza } from './archivos'
  * «Mis imágenes»: las imágenes terminadas de las skills que generan imágenes, del más nuevo al más viejo. Cada tarjeta es
  * su imagen; un clic abre su ficha: la imagen en grande con sus datos y su ruta para copiarla (lo que se le pide al
  * agente). Su ✕ la manda a la Papelera. Se filtran por forma (vertical, horizontal o cuadrada), como en «Mis videos».
- * Las llena la card «Imágenes con IA» (skill `imagenes`); sin ninguna hecha todavía, la galería se ve vacía.
+ * Las llena la card «Imágenes con IA» (skill `imagenes`); sin ninguna hecha todavía, la galería se ve vacía. Las celdas
+ * son las del estudio (`.imagen-galeria` en `Piezas.css`): iguales y cuadradas, del tamaño elegido (`--celda`).
  */
-type Forma = 'todas' | 'vertical' | 'horizontal' | 'cuadrada'
-/** La orientación de una imagen por su tamaño: vertical, horizontal o cuadrada (queda con las verticales). */
-const orientacion = (w: number, h: number): 'vertical' | 'horizontal' | 'cuadrada' =>
-  h > w * 1.02 ? 'vertical' : w > h * 1.02 ? 'horizontal' : 'cuadrada'
+type Forma = 'todas' | Orientacion
 const escribiendo = (e: Event) =>
   e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
 /** El nombre del archivo de una ruta (con \ o con /): el mismo con el que el servidor elige el movimiento del video. */
@@ -42,7 +52,9 @@ export function MisImagenes({
   // Por defecto se ven las verticales (lo que más se genera para TikTok); «Todas» las mezcla todas las formas.
   const [forma, setForma] = useState<Forma>('vertical')
   // La orientación de cada imagen, cuando su tarjeta la midió al cargarla.
-  const [orientadas, setOrientadas] = useState<Record<string, 'vertical' | 'horizontal' | 'cuadrada'>>({})
+  const [orientadas, setOrientadas] = useState<Record<string, Orientacion>>({})
+  // Sola en su página, con su propio control de tamaño; dentro del estudio, el tamaño es el de la página.
+  const [tamano, setTamano] = useState(leerTamano)
   const imagenes = datos ? deTipo(datos.piezas, 'imagen') : []
   // La orientación: la que midió la tarjeta al cargar, o la del tamaño que ya mandó el servidor — así el filtro y la
   // clase «ancha» son correctos desde el primer cuadro, sin esperar a que cargue la imagen.
@@ -201,11 +213,12 @@ export function MisImagenes({
       {error && <p className="bad small">{error}</p>}
       {fallo && <p className="bad small">{fallo}</p>}
       {!datos ? null : enForma.length ? (
-        <Rejilla key={forma} items={enForma}>
+        <Rejilla key={forma} items={enForma} clase="imagen-galeria">
           {(i) => (
             <ImagenDe
               key={i.ruta}
               imagen={i}
+              estilo={cards.find((c) => c.id === i.cardId)?.title}
               orientacion={orientadaDe(i)}
               onMedir={(o) => setOrientadas((t) => (t[i.ruta] === o ? t : { ...t, [i.ruta]: o }))}
               onVer={() => setViendo(i.ruta)}
@@ -290,19 +303,64 @@ export function MisImagenes({
       </section>
     )
   return (
-    <Galeria titulo={titulo} cuenta={cuenta} acciones={acciones}>
-      {contenido}
+    <Galeria
+      titulo={titulo}
+      cuenta={cuenta}
+      acciones={
+        imagenes.length > 0 && (
+          <>
+            {acciones}
+            <TamanoCeldas
+              tamano={tamano}
+              onCambio={(t) => {
+                setTamano(t)
+                guardarTamano(t)
+              }}
+            />
+          </>
+        )
+      }
+    >
+      <div className="imagen-tamano" style={{ '--celda': `${CELDA_PX[tamano]}px` } as CSSProperties}>
+        {contenido}
+      </div>
     </Galeria>
   )
 }
 
 /**
- * Una imagen terminada: la imagen, su título y su archivo, con su forma (vertical, horizontal o cuadrada) dibujada y
- * escrita encima. Un clic abre su ficha (`onVer`); su ✕ la manda a la Papelera. `onMedir` le dice a la galería su
- * orientación.
+ * El tamaño de las celdas: pequeñas, medianas o grandes. Cada botón dibuja un cuadrado de su tamaño; el elegido queda
+ * marcado (`aria-pressed`) y se recuerda en esta computadora (`estudio-imagenes-tamano.ts`).
+ */
+export function TamanoCeldas({ tamano, onCambio }: { tamano: TamanoCelda; onCambio(t: TamanoCelda): void }) {
+  return (
+    <div className="mis-formas imagen-tamanos" role="group" aria-label="Tamaño de las miniaturas">
+      {TAMANOS_CELDA.map((t) => (
+        <button
+          key={t}
+          type="button"
+          className={tamano === t ? 'on' : ''}
+          aria-pressed={tamano === t}
+          aria-label={NOMBRE_TAMANO[t]}
+          title={NOMBRE_TAMANO[t]}
+          onClick={() => onCambio(t)}
+        >
+          <Icono de="cuadrada" className={`ico imagen-tamano-${t}`} />
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Una imagen terminada, en su celda: la imagen entera, su forma en el sello y, encima, la casilla para pasarla a video
+ * (arriba a la izquierda) y sus acciones (arriba a la derecha, al pasar el ratón o con el foco). Debajo, su título y
+ * «Estilo · fecha». Un clic abre su ficha (`onVer`); la papelera la manda a la Papelera. `onMedir` le dice a la galería
+ * su orientación.
  */
 function ImagenDe({
   imagen,
+  estilo,
   orientacion: orientada,
   onMedir,
   onVer,
@@ -310,37 +368,71 @@ function ImagenDe({
   onMarcar
 }: {
   imagen: ImagenHecha
-  orientacion?: 'vertical' | 'horizontal' | 'cuadrada'
-  onMedir(o: 'vertical' | 'horizontal' | 'cuadrada'): void
+  estilo?: string
+  orientacion?: Orientacion
+  onMedir(o: Orientacion): void
   onVer(): void
   marcada: boolean
   onMarcar(on: boolean): void
 }) {
   const [borrar, setBorrar] = useState(false)
-  // La proporción real, si el servidor ya la midió: el marco nace del tamaño justo, sin el salto de medirla al cargar.
-  const [tam, setTam] = useState<{ w: number; h: number } | undefined>(
-    imagen.ancho && imagen.alto ? { w: imagen.ancho, h: imagen.alto } : undefined
-  )
-  // La tarjeta pide la imagen en pequeño, con su proporción (`&previa`, un WebP de 400 px de alto); la entera queda para
-  // la ficha y las descargas. Si la pequeña falla, va la entera.
+  // La celda pide la imagen en pequeño (`&previa`, un WebP de 400 px de alto); la entera queda para la ficha y las
+  // descargas. Si la pequeña falla, va la entera.
   const [entera, setEntera] = useState(false)
   const src = urlPieza(imagen.ruta, { t: Math.round(imagen.t), previa: !entera })
   return (
-    <div className="pieza-card">
-      {!imagen.video && (
-        <input
-          type="checkbox"
-          className="pieza-check"
-          checked={marcada}
-          title="Pasarla a video para las redes"
-          aria-label={`Pasar «${imagen.titulo}» a video`}
-          onChange={(e) => onMarcar(e.target.checked)}
-          onClick={(e) => e.stopPropagation()}
-        />
-      )}
-      <button className="pieza-borrar" title="Borrar esta imagen" onClick={() => setBorrar(true)}>
-        ✕
-      </button>
+    <article className="imagen-celda">
+      <div className="imagen-celda-marco">
+        <button type="button" className="imagen-celda-ver" aria-label={`Ver imagen: ${imagen.titulo}`} onClick={onVer}>
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setEntera(true)}
+            onLoad={(e) => {
+              const i = e.currentTarget
+              if (i.naturalWidth && i.naturalHeight) onMedir(orientacion(i.naturalWidth, i.naturalHeight))
+            }}
+          />
+        </button>
+        {orientada && <span className="video-forma">{NOMBRE_FORMA[orientada]}</span>}
+        {!imagen.video && (
+          <input
+            type="checkbox"
+            className="imagen-check"
+            checked={marcada}
+            title="Pasarla a video para las redes"
+            aria-label={`Pasar «${imagen.titulo}» a video`}
+            onChange={(e) => onMarcar(e.target.checked)}
+          />
+        )}
+        <div className="imagen-herramientas" role="toolbar" aria-label="Acciones de la imagen">
+          <a
+            href={urlPieza(imagen.ruta, { t: Math.round(imagen.t) })}
+            download={base(imagen.ruta)}
+            aria-label="Descargar imagen"
+            title="Descargar imagen"
+          >
+            <Icono de="descargar" />
+          </a>
+          <button
+            type="button"
+            className="peligro"
+            aria-label="Borrar imagen"
+            title="Borrar imagen (va a la Papelera)"
+            onClick={() => setBorrar(true)}
+          >
+            <Icono de="basura" />
+          </button>
+        </div>
+      </div>
+      <div className="imagen-celda-pie">
+        <span className="imagen-celda-titulo" title={imagen.titulo}>
+          {imagen.titulo}
+        </span>
+        <MetadatosImagen imagen={{ creada: imagen.t }} quien={estilo} corta />
+      </div>
       {borrar && (
         <Confirm
           title={`¿Borrar «${imagen.titulo}»?`}
@@ -355,36 +447,7 @@ function ImagenDe({
           La imagen va a la Papelera de reciclaje, de donde puedes recuperarla. Lo demás de su carpeta se queda.
         </Confirm>
       )}
-      <button
-        className={`imagen-tile${orientada === 'horizontal' ? ' ancha' : ''}`}
-        style={tam ? ({ '--img-ratio': tam.w / tam.h } as React.CSSProperties) : undefined}
-        title="Verla"
-        onClick={onVer}
-      >
-        <span className="imagen-marco">
-          <img
-            src={src}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            onError={() => setEntera(true)}
-            onLoad={(e) => {
-              const i = e.currentTarget
-              if (!i.naturalWidth || !i.naturalHeight) return
-              setTam({ w: i.naturalWidth, h: i.naturalHeight })
-              onMedir(orientacion(i.naturalWidth, i.naturalHeight))
-            }}
-          />
-          {orientada && (
-            <span className="video-forma">
-              {orientada === 'cuadrada' ? 'Cuadrada' : orientada === 'vertical' ? 'Vertical' : 'Horizontal'}
-            </span>
-          )}
-        </span>
-        <span className="pieza-titulo">{imagen.titulo}</span>
-        <span className="pieza-dato">{imagen.archivo.split('/').pop()}</span>
-      </button>
-    </div>
+    </article>
   )
 }
 

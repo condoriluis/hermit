@@ -20,7 +20,7 @@ import { Confirm } from './Confirm'
 import { Dictado } from './Dictado'
 import { EditorImagen } from './EditorImagen'
 import { Icono } from './Iconos'
-import { MisImagenes } from './MisImagenes'
+import { MisImagenes, TamanoCeldas } from './MisImagenes'
 import { PasarVideo } from './PasarVideo'
 import { toast } from './Toast'
 import './EstudioImagenes.css'
@@ -34,6 +34,7 @@ import './EstudioImagenes.css'
 import { MetadatosImagen } from './MetadatosImagen'
 import './EstudioCreacion.css'
 import { subirRuta } from './archivos'
+import { CELDA_PX, formaDeFormato, guardarTamano, leerTamano, NOMBRE_FORMA } from './estudio-imagenes-tamano'
 
 const RUTA = '/api/flow/estudio'
 /**
@@ -76,12 +77,8 @@ const formatos = {
   '4:3': 'Apaisado',
   '3:4': 'Retrato'
 }
-/** La proporción de un formato («16:9» → 1.78) para el marco de la tarjeta, como `--img-ratio` de las piezas. */
-const razonImagen = (f: string) => {
-  const [a, b] = f.split(':').map(Number)
-  return b ? a / b : 1
-}
-const formatoTexto = (f: string) => (f in formatos ? formatos[f as keyof typeof formatos] : f)
+/** El sello de la celda: Cuadrada, Vertical u Horizontal, los mismos nombres que en las imágenes de los chats. */
+const formaTexto = (f: string) => NOMBRE_FORMA[formaDeFormato(f)]
 
 function VistaFormato({ formato }: { formato: string }) {
   return (
@@ -137,7 +134,7 @@ function conLasCargadas(anterior: Estado | undefined, nuevo: Estado): Estado {
 
 /**
  * La miniatura de una imagen de la galería (`?mini`, un WebP pequeño): el navegador la pide al acercarse a la vista y la
- * decodifica aparte. Hasta que llega se ve el marco de su proporción con el icono, sin saltos; si falla, va la entera.
+ * decodifica aparte. Hasta que llega se ve la celda con el icono, del mismo tamaño, sin saltos; si falla, va la entera.
  */
 function Miniatura({ src }: { src: string }) {
   const [entera, setEntera] = useState(false)
@@ -145,6 +142,7 @@ function Miniatura({ src }: { src: string }) {
   return (
     <>
       <img
+        className="imagen-mini"
         src={entera ? src : `${src}?mini`}
         alt=""
         loading="lazy"
@@ -184,6 +182,8 @@ export function EstudioImagenes({
   const [enviando, setEnviando] = useState(false)
   const [consulta, setConsulta] = useState<{ imagenId?: string; error?: string }>()
   const [limiteGaleria, setLimiteGaleria] = useState(12)
+  // El tamaño de las celdas de las dos secciones (`--celda`), recordado en esta computadora.
+  const [tamano, setTamano] = useState(leerTamano)
   const [cargandoMas, setCargandoMas] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
   const entradaSubida = useRef<HTMLInputElement>(null)
@@ -441,7 +441,7 @@ export function EstudioImagenes({
     abrir(id)
   }
   return (
-    <section ref={galeria} className="estudio-imagenes">
+    <section ref={galeria} className="estudio-imagenes" style={{ '--celda': `${CELDA_PX[tamano]}px` } as CSSProperties}>
       <header className="creacion-portada">
         <img
           className="creacion-portada-fondo"
@@ -498,7 +498,7 @@ export function EstudioImagenes({
             }}
           />
           <div className="composer-bar imagen-controles">
-            <div className="imagen-selector imagen-selector-estilo">
+            <div className="imagen-selector imagen-selector-estilo" data-elegido={estilo !== 'realista' || undefined}>
               <Picker
                 flotante
                 menuClassName="imagen-menu-estilos"
@@ -509,7 +509,11 @@ export function EstudioImagenes({
                 groups={[{ label: 'Estilo visual', options: estilos }]}
               />
             </div>
-            <div className="imagen-selector" data-proveedor={modeloPrompt ? proveedorDe(modeloPrompt.id) : undefined}>
+            <div
+              className="imagen-selector"
+              data-proveedor={modeloPrompt ? proveedorDe(modeloPrompt.id) : undefined}
+              data-elegido={!!modeloPrompt || undefined}
+            >
               <Picker
                 flotante
                 buscar
@@ -523,7 +527,11 @@ export function EstudioImagenes({
                 ]}
               />
             </div>
-            <div className="imagen-selector" data-proveedor={esChatGPT ? 'codex' : 'gemini'}>
+            <div
+              className="imagen-selector"
+              data-proveedor={esChatGPT ? 'codex' : 'gemini'}
+              data-elegido={modelo !== MODELOS_IMAGEN[0] || undefined}
+            >
               <Picker
                 flotante
                 value={modelo}
@@ -538,7 +546,7 @@ export function EstudioImagenes({
                 ]}
               />
             </div>
-            <div className="imagen-selector">
+            <div className="imagen-selector" data-elegido={formato !== '1:1' || undefined}>
               <Picker
                 flotante
                 value={formato}
@@ -596,7 +604,7 @@ export function EstudioImagenes({
                 title="Generar imagen (Ctrl + Enter)"
                 aria-label="Generar imagen"
               >
-                ↑
+                <Icono de="flechaArriba" />
               </button>
             </div>
           </div>
@@ -633,6 +641,15 @@ export function EstudioImagenes({
                 : 'Buscando tus imágenes…'}
             </p>
           </div>
+          <div className="galeria-acciones">
+            <TamanoCeldas
+              tamano={tamano}
+              onCambio={(t) => {
+                setTamano(t)
+                guardarTamano(t)
+              }}
+            />
+          </div>
         </header>
         {estado && !estado.imagenes.length && !estado.pedidos.length && (
           <div className="imagen-galeria-vacia">
@@ -642,11 +659,10 @@ export function EstudioImagenes({
         )}
         <div className="imagen-galeria">
           {[...(estado?.pedidos ?? [])].reverse().map((imagen) => (
-            <article key={imagen.id}>
+            <article key={imagen.id} className="imagen-celda">
               <div
-                className="imagen-cargando"
+                className="imagen-celda-marco imagen-cargando"
                 data-estado={imagen.estado}
-                style={{ '--img-ratio': razonImagen(imagen.formato) } as CSSProperties}
                 role={activo(imagen) ? 'status' : undefined}
               >
                 {activo(imagen) ? <span className="imagen-matriz" aria-hidden="true" /> : <Icono de="imagen" />}
@@ -659,15 +675,36 @@ export function EstudioImagenes({
                         ? PASOS_IMAGEN[imagen.paso]
                         : 'Generando la imagen…'}
                 </span>
-                <span className="video-forma">{formatoTexto(imagen.formato)}</span>
+                {(imagen.estado === 'error' || imagen.estado === 'en-fila') && (
+                  <div className="imagen-herramientas fija" role="toolbar" aria-label="Acciones del pedido">
+                    {imagen.estado === 'error' && (
+                      <button
+                        type="button"
+                        disabled={dictando}
+                        aria-label="Reutilizar prompt"
+                        title="Reutilizar prompt"
+                        onClick={() => reutilizar(imagen)}
+                      >
+                        <Icono de="recargar" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!!borrando}
+                      aria-label={imagen.estado === 'en-fila' ? 'Cancelar pedido' : 'Quitar aviso'}
+                      title={imagen.estado === 'en-fila' ? 'Cancelar pedido' : 'Quitar aviso'}
+                      onClick={() => void borrar(imagen)}
+                    >
+                      <Icono de="cerrar" />
+                    </button>
+                  </div>
+                )}
               </div>
-              <div>
-                <span className="pieza-titulo" title={imagen.prompt}>
+              <div className="imagen-celda-pie">
+                <span className="imagen-celda-titulo" title={imagen.prompt}>
                   {imagen.prompt}
                 </span>
-                <span className="pieza-dato">
-                  {ESTILOS_IMAGEN[imagen.estilo].nombre} · {nombreModelo(imagen.modelo)} · {imagen.formato}
-                </span>
+                <small className="imagen-metadatos">{nombreModelo(imagen.modelo)}</small>
                 {imagen.error &&
                   (avisoDeImagen(imagen.error) ? (
                     <p className="imagen-error">{avisoDeImagen(imagen.error)}</p>
@@ -677,86 +714,73 @@ export function EstudioImagenes({
                       <p className="imagen-error">{imagen.error}</p>
                     </details>
                   ))}
-                {(imagen.estado === 'error' || imagen.estado === 'en-fila') && (
-                  <div className="imagen-acciones">
-                    {imagen.estado === 'error' && (
-                      <button type="button" className="ghost" disabled={dictando} onClick={() => reutilizar(imagen)}>
-                        Reutilizar prompt
-                      </button>
-                    )}
-                    <button type="button" className="ghost" disabled={!!borrando} onClick={() => void borrar(imagen)}>
-                      {imagen.estado === 'en-fila' ? 'Cancelar pedido' : 'Quitar aviso'}
-                    </button>
-                  </div>
-                )}
               </div>
             </article>
           ))}
           {imagenesGaleria.map((imagen) => (
-            <article key={imagen.id}>
-              <button
-                className="imagen-preview"
-                style={{ '--img-ratio': razonImagen(imagen.formato) } as CSSProperties}
-                aria-label={`Ver imagen: ${imagen.prompt}`}
-                onClick={() => abrirEditor(imagen.id)}
-              >
-                <Miniatura src={url(imagen)} />
-                <span className="video-forma">{formatoTexto(imagen.formato)}</span>
-              </button>
-              <div>
-                <span className="pieza-titulo" title={imagen.prompt}>
-                  {imagen.prompt}
-                </span>
-                <span className="pieza-dato">
-                  {ESTILOS_IMAGEN[imagen.estilo].nombre} · {nombreModelo(imagen.modelo)} · {imagen.formato}
-                </span>
-                <MetadatosImagen imagen={imagen} />
-                <div className="imagen-acciones">
-                  <button type="button" className="boton" onClick={() => abrirEditor(imagen.id)}>
-                    Editar
-                  </button>
-                  <a className="boton" href={url(imagen)} download>
-                    Descargar
+            <article key={imagen.id} className="imagen-celda">
+              <div className="imagen-celda-marco">
+                <button
+                  type="button"
+                  className="imagen-celda-ver"
+                  aria-label={`Ver imagen: ${imagen.prompt}`}
+                  onClick={() => abrirEditor(imagen.id)}
+                >
+                  <Miniatura src={url(imagen)} />
+                </button>
+                <span className="video-forma">{formaTexto(imagen.formato)}</span>
+                {pasandoVideo === imagen.id && (
+                  <span className="imagen-celda-estado" role="status">
+                    Pasando a video…
+                  </span>
+                )}
+                <div className="imagen-herramientas" role="toolbar" aria-label="Acciones de la imagen">
+                  <a href={url(imagen)} download aria-label="Descargar imagen" title="Descargar imagen">
+                    <Icono de="descargar" />
                   </a>
-                  {videosHechos.has(imagen.id) ? (
-                    <a
-                      className="boton"
-                      href="#/mis-videos/imagenes"
-                      title="Ya es un video en «Mis videos»: ahí se programa en tus redes"
-                    >
-                      En Mis videos
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      className="boton"
-                      disabled={pasandoVideo === imagen.id}
-                      title="Un video con acercamiento suave, de 5 a 20 s y con o sin música: aparece en «Mis videos» para programarlo en tus redes"
-                      onClick={() => setMusicaDe(imagen)}
-                    >
-                      {pasandoVideo === imagen.id ? 'Pasando…' : 'Pasar a video'}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    aria-label="Editar imagen"
+                    title="Editar imagen"
+                    onClick={() => abrirEditor(imagen.id)}
+                  >
+                    <Icono de="lapiz" />
+                  </button>
                   <Picker
                     flotante
-                    label="Más"
+                    nombre="Más acciones"
+                    titulo="Más acciones"
+                    label={<Icono de="tres" />}
                     value=""
                     disabled={!!borrando}
                     groups={[
                       {
                         label: 'Imagen',
                         options: [
+                          ...(videosHechos.has(imagen.id)
+                            ? [{ value: 'mis-videos', label: 'Ver en Mis videos' }]
+                            : pasandoVideo === imagen.id
+                              ? []
+                              : [{ value: 'video', label: 'Pasar a video' }]),
                           ...(!dictando ? [{ value: 'reutilizar', label: 'Reutilizar prompt' }] : []),
                           { value: 'borrar', label: 'Borrar imagen…' }
                         ]
                       }
                     ]}
                     onChange={(accion) => {
+                      if (accion === 'mis-videos') location.hash = '/mis-videos/imagenes'
+                      if (accion === 'video') setMusicaDe(imagen)
                       if (accion === 'reutilizar') reutilizar(imagen)
                       if (accion === 'borrar') setPorBorrar(imagen)
                     }}
                   />
                 </div>
+              </div>
+              <div className="imagen-celda-pie">
+                <span className="imagen-celda-titulo" title={imagen.prompt}>
+                  {imagen.prompt}
+                </span>
+                <MetadatosImagen imagen={imagen} quien={nombreModelo(imagen.modelo)} corta />
               </div>
             </article>
           ))}
