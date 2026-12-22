@@ -18,11 +18,16 @@ Lo de cada estilo va en los argumentos: `cid` es el prefijo de sus clases (`<cid
 
 El director lo halla como a los demás scripts de la base: pone `video-base/scripts` (junto a su skill) en
 `sys.path`.
+
+Cada capa se escribe con el ayudante del contrato (`declaracion.py`): su `pieza` dice su tipo para el Editor
+(`texto`, `tarjeta`, `subtitulo`, `material` o `adorno`, o un nombre de la tabla de
+`docs/agents/editor-declaracion.md`). Un nombre fuera de la tabla falla aquí, y los plurales viejos (`textos`,
+`subtitulos`) salen en singular.
 """
 import html as _html
-import json
-import os
 from pathlib import Path
+
+import declaracion
 
 FPS = 30
 
@@ -54,8 +59,8 @@ class Comp:
     def clip(self, t0, t1, inner, z, cls=None, style="", pieza="capa"):
         """Una capa de HTML (texto, foto con paneo, tarjeta, subtítulo) visible entre t0 y t1."""
         cid = self.uid("c")
-        self.els.append({"id": cid, "f0": round(t0 * self.fps), "f1": round(t1 * self.fps), "z": z,
-                         "cls": cls or self.capa, "style": style, "html": inner, "pieza": pieza})
+        self.els.append(declaracion.capa(cid, round(t0 * self.fps), round(t1 * self.fps), inner, pieza=pieza, z=z,
+                                         cls=cls or self.capa, style=style))
         return cid
 
     def video(self, t0, t1, src, media_start_s, z, velocidad=1.0, filtro="", style="", pieza="material"):
@@ -63,12 +68,9 @@ class Comp:
         cámara lenta/apuro (0.6 = lenta) y `filtro` un filtro CSS que se aplica solo al medio (el `look` de una escena
         de crimen; el grano y la viñeta del ambiente quedan fuera)."""
         vid = self.uid("v")
-        self.vids.append({"id": vid, "f0": round(t0 * self.fps), "f1": round(t1 * self.fps), "z": z,
-                          "cls": self.capa, "style": style, "src": src,
-                          "desde": round(media_start_s * self.fps),
-                          "velocidad": velocidad if velocidad and velocidad != 1 else None,
-                          "filtro": filtro or None,
-                          "pieza": pieza})
+        self.vids.append(declaracion.material(vid, round(t0 * self.fps), round(t1 * self.fps), src=src,
+                                              desde=round(media_start_s * self.fps), velocidad=velocidad,
+                                              filtro=filtro, pieza=pieza, z=z, cls=self.capa, style=style))
         return vid
 
     def escena(self, nombre, t0, t1):
@@ -93,6 +95,4 @@ class Comp:
         if sonido:
             doc["sonido"] = sonido
         # Temporal y reemplazo: el motor en vivo relee el archivo en cuanto cambia y no debe verlo a medias.
-        with open(path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
-            json.dump(doc, f, ensure_ascii=False)
-        os.replace(path + ".tmp", path)
+        declaracion.escribir(path, doc)
