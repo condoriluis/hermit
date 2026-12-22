@@ -15,6 +15,7 @@ import { registroDeImagen } from './flow/hilo-imagen.ts'
 import { Sessions } from './sessions.ts'
 import { piezasApi } from './etapas.ts'
 import { miniaturas } from './miniaturas.ts'
+import { apartadero, CARPETA_APARTADAS } from './papelera-imagenes.ts'
 import { tamImagen } from './tamano-imagen.ts'
 import type { Card } from '../shared/types.ts'
 
@@ -618,5 +619,181 @@ test('las imágenes de las skills se piden en pequeño por `&previa`: WebP con s
     assert.equal((await pedirA(api, fuera)).status, 403)
   } finally {
     await rm(raiz, { recursive: true, force: true })
+  }
+})
+
+// --- Borrar con deshacer y renombrar (issue 156) ---
+
+/** Una papelera de mentira para el estudio: anota lo que le llega y lo quita, como la del sistema. */
+function papeleraDePrueba() {
+  const recibidas: string[] = []
+  return {
+    recibidas,
+    async papelera(rutas: string[]) {
+      recibidas.push(...rutas)
+      for (const r of rutas) await rm(r, { force: true })
+      return []
+    }
+  }
+}
+
+test('borrar una imagen del estudio la aparta con su miniatura y sus datos; «Deshacer» la devuelve idéntica', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-deshacer-'))
+  try {
+    const falsa = papeleraDePrueba()
+    const servicio = flow(app, sinCuenta(), undefined, apartadero({ papelera: falsa.papelera, espera: 60_000 }))
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const leer = async (ruta: string) => JSON.parse((await pedirA(api, ruta)).cuerpo.toString())
+    const carpeta = join(app, 'data', 'imagenes')
+    await mkdir(join(carpeta, 'miniaturas'), { recursive: true })
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+    const id = await sembrar(carpeta, 1, png)
+    const otra = await sembrar(carpeta, 2, png)
+    const mini = join(carpeta, 'miniaturas', `${id}.webp`)
+    await writeFile(mini, 'miniatura')
+    const archivos = [`${id}.jpg`, `${id}.jpg.huella`, `${id}.json`].map((n) => join(carpeta, n))
+    const antes = await Promise.all([...archivos, mini].map((f) => readFile(f)))
+
+    const borrada = await pedirA(api, `/api/flow/estudio/${id}/borrar`, {})
+    assert.equal(borrada.status, 200)
+    const { deshacer } = JSON.parse(borrada.cuerpo.toString())
+    assert.equal(typeof deshacer, 'string')
+    for (const f of [...archivos, mini]) assert.equal(existsSync(f), false, f)
+    assert.deepEqual((await readdir(join(carpeta, CARPETA_APARTADAS, deshacer))).sort(), [
+      `${id}.jpg`,
+      `${id}.jpg.huella`,
+      `${id}.json`,
+      `${id}.webp`
+    ])
+    const sin = await leer('/api/flow/estudio')
+    assert.deepEqual(
+      sin.imagenes.map((i: { id: string }) => i.id),
+      [otra]
+    )
+    assert.equal(sin.total, 1)
+    assert.deepEqual(falsa.recibidas, [])
+
+    const devuelta = await pedirA(api, '/api/flow/estudio/deshacer', { token: deshacer })
+    assert.equal(devuelta.status, 200)
+    assert.equal(JSON.parse(devuelta.cuerpo.toString()).imagen.id, id)
+    assert.deepEqual(await Promise.all([...archivos, mini].map((f) => readFile(f))), antes)
+    assert.equal((await leer('/api/flow/estudio')).total, 2)
+    assert.equal((await pedirA(api, '/api/flow/estudio/deshacer', { token: deshacer })).status, 410)
+
+    // Soltarla la manda a la papelera del sistema: los cuatro archivos, nada con rm.
+    const otraVez = JSON.parse((await pedirA(api, `/api/flow/estudio/${id}/borrar`, {})).cuerpo.toString()).deshacer
+    assert.equal((await pedirA(api, '/api/flow/estudio/soltar', { token: otraVez })).status, 200)
+    assert.deepEqual(falsa.recibidas.map((r) => r.split(/[\\/]/).pop()).sort(), [
+      `${id}.jpg`,
+      `${id}.jpg.huella`,
+      `${id}.json`,
+      `${id}.webp`
+    ])
+    assert.equal((await pedirA(api, '/api/flow/estudio/deshacer', { token: otraVez })).status, 410)
+  } finally {
+    await rm(app, { recursive: true, force: true })
+  }
+})
+
+test('una imagen del estudio apartada va sola a la papelera al vencer su espera', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-vence-'))
+  try {
+    const falsa = papeleraDePrueba()
+    const servicio = flow(app, sinCuenta(), undefined, apartadero({ papelera: falsa.papelera, espera: 30 }))
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const carpeta = join(app, 'data', 'imagenes')
+    await mkdir(carpeta, { recursive: true })
+    const id = await sembrar(carpeta, 1, Buffer.from('x'))
+    const { deshacer } = JSON.parse((await pedirA(api, `/api/flow/estudio/${id}/borrar`, {})).cuerpo.toString())
+    await esperar(150)
+    assert.equal(falsa.recibidas.length, 3)
+    assert.equal((await pedirA(api, '/api/flow/estudio/deshacer', { token: deshacer })).status, 410)
+  } finally {
+    await rm(app, { recursive: true, force: true })
+  }
+})
+
+test('una imagen del estudio que se está editando no se borra (409) y sigue en su sitio', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-409-'))
+  let terminar!: () => void
+  const fin = new Promise<void>((ok) => {
+    terminar = ok
+  })
+  try {
+    const falsa = papeleraDePrueba()
+    const servicio = flow(
+      app,
+      sinCuenta(),
+      {
+        async preparar() {
+          return { texto: '' }
+        },
+        async chatgpt() {
+          await fin
+          return Buffer.from('x')
+        }
+      },
+      apartadero({ papelera: falsa.papelera, espera: 60_000 })
+    )
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const carpeta = join(app, 'data', 'imagenes')
+    await mkdir(carpeta, { recursive: true })
+    const id = await sembrar(carpeta, 1, Buffer.from('x'))
+    const edicion = await pedirA(api, '/api/flow/estudio', {
+      prompt: 'Más luz',
+      estilo: 'realista',
+      modelo: 'chatgpt',
+      formato: '1:1',
+      origen: id
+    })
+    assert.equal(edicion.status, 200)
+    const r = await pedirA(api, `/api/flow/estudio/${id}/borrar`, {})
+    assert.equal(r.status, 409)
+    assert.match(JSON.parse(r.cuerpo.toString()).error, /edición/)
+    assert.ok(existsSync(join(carpeta, `${id}.jpg`)))
+  } finally {
+    terminar()
+    await esperar(50)
+    await rm(app, { recursive: true, force: true })
+  }
+})
+
+test('renombrar una imagen del estudio guarda el nombre en su .json, sin tocar la imagen, y sigue tras reiniciar', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-nombre-'))
+  try {
+    const servicio = flow(app, sinCuenta())
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const carpeta = join(app, 'data', 'imagenes')
+    await mkdir(carpeta, { recursive: true })
+    const id = await sembrar(carpeta, 1, Buffer.from('bytes de la imagen'))
+    const jpg = join(carpeta, `${id}.jpg`)
+    const antes = await stat(jpg)
+
+    const r = await pedirA(api, `/api/flow/estudio/${id}/nombre`, { nombre: '  Portada   de enero ' })
+    assert.equal(r.status, 200)
+    assert.equal(JSON.parse(r.cuerpo.toString()).imagen.nombre, 'Portada de enero')
+    assert.equal(JSON.parse(await readFile(join(carpeta, `${id}.json`), 'utf8')).nombre, 'Portada de enero')
+    assert.equal(JSON.parse(await readFile(join(carpeta, `${id}.json`), 'utf8')).prompt, 'Imagen 1')
+    assert.deepEqual(await readFile(jpg), Buffer.from('bytes de la imagen'))
+    assert.equal((await stat(jpg)).mtimeMs, antes.mtimeMs)
+    assert.equal(
+      JSON.parse((await pedirA(api, '/api/flow/estudio')).cuerpo.toString()).imagenes[0].nombre,
+      'Portada de enero'
+    )
+
+    // Otro servidor lee lo mismo.
+    const otro = flow(app, sinCuenta())
+    const api2 = (req: IncomingMessage, res: ServerResponse, url: URL) => otro.api(req, res, url.pathname)
+    assert.equal(
+      JSON.parse((await pedirA(api2, '/api/flow/estudio')).cuerpo.toString()).imagenes[0].nombre,
+      'Portada de enero'
+    )
+
+    assert.equal((await pedirA(api, `/api/flow/estudio/${id}/nombre`, { nombre: '  ' })).status, 400)
+    assert.equal((await pedirA(api, `/api/flow/estudio/${id}/nombre`, { nombre: 'x'.repeat(121) })).status, 400)
+    assert.equal((await pedirA(api, `/api/flow/estudio/${idDe(9)}/nombre`, { nombre: 'Hola' })).status, 404)
+    assert.equal(JSON.parse(await readFile(join(carpeta, `${id}.json`), 'utf8')).nombre, 'Portada de enero')
+  } finally {
+    await rm(app, { recursive: true, force: true })
   }
 })
