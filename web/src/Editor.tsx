@@ -75,6 +75,7 @@ import { Segmento } from './Segmento'
 import { usePortada } from './EditorPortada'
 import { type InfoPortada, PortadaClip } from './PortadaClip'
 import { InspectorVoz, useRegenerarVoz } from './PistaVoz'
+import { fuenteDeAudio } from './reproduccion-clips'
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
@@ -360,8 +361,8 @@ export function Editor(props: PropsDeVideo) {
   )
   // La voz generada (Spec 15.D): cada línea en su segundo de salida, la elegida y «Regenerar» (guarda antes lo pendiente).
   const lineasVoz = useMemo(
-    () => (recPos && rec.voces ? lineasDeVoz(recPos, rec.ajustes, rec.voces, rec.datos?.vozEnMp4) : []),
-    [recPos, rec.ajustes, rec.voces, rec.datos?.vozEnMp4]
+    () => (recPos && rec.voces ? lineasDeVoz(recPos, rec.ajustes, rec.voces, rec.datos?.vozEnMp4, rec.audios) : []),
+    [recPos, rec.ajustes, rec.voces, rec.datos?.vozEnMp4, rec.audios]
   )
   const vozSel = rec.seleccion?.tipo === 'voz' ? rec.seleccion : undefined
   const regenVoz = useRegenerarVoz(sessionId, async () => rec.dirty && (await rec.guardarAhora()))
@@ -1018,7 +1019,8 @@ export function Editor(props: PropsDeVideo) {
 
   const audiosMostrados = useMemo<AudioClip[]>(() => {
     if (!rec.datos?.clips.length) return []
-    // El audio enlazado de cada clip: los mismos tramos que daría separarlo (`piezasDeAudio`), a su velocidad.
+    // El audio enlazado de cada clip: los mismos tramos que daría separarlo (`piezasDeAudio`), a su velocidad. Su onda
+    // es la de lo que suena: en una escena con voz generada, el MP4 de su voz (`fuenteDeAudio`), como separada.
     const base = recPos
       ? piezasDeAudio(recPos, rec.ajustes)
           .filter((pz) => !rec.audios.some((a) => a.origenClip === pz.nombre))
@@ -1028,7 +1030,7 @@ export function Editor(props: PropsDeVideo) {
             return {
               id: `clipaud:${pz.nombre}:${pz.i}:${pz.j}`,
               nombre: pz.nombre,
-              src: e.c.ruta,
+              src: fuenteDeAudio(e.c),
               desde: pz.en,
               hasta: pz.en + (pz.fin - pz.inicio) / pz.velocidad,
               inicioFuente: pz.inicio,
