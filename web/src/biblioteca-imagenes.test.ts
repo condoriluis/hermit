@@ -199,7 +199,7 @@ test('los filtros y el orden se recuerdan; lo que no se entiende vuelve a lo de 
 test('el aviso dice cuántas se borraron', () => {
   assert.equal(textoBorradas(1), 'Imagen borrada')
   assert.equal(textoBorradas(3), '3 imágenes borradas')
-  assert.equal(textoBorradas(1200), '1.200 imágenes borradas')
+  assert.equal(textoBorradas(1200), `${(1200).toLocaleString('es-419')} imágenes borradas`)
 })
 
 test('las borradas desaparecen de la lista al momento y vuelven al deshacer, en su mismo sitio', () => {

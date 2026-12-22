@@ -2,7 +2,8 @@
  * La biblioteca de Imágenes (`MisImagenes.tsx`, incrustada en `EstudioImagenes.tsx`): las del estudio y las de los
  * chats en una sola lista, de la más nueva a la más vieja, con su barra de búsqueda, origen, forma y orden. Aquí está lo
  * que no dibuja nada: cómo se unen las dos fuentes mientras las del estudio llegan por páginas, qué deja ver cada
- * filtro, cuándo hace falta otra página, el total de la cabecera, la vecina del visor y las flechas de la rejilla.
+ * filtro, cuándo hace falta otra página, el total de la cabecera, la vecina del visor y las flechas de la rejilla. También
+ * lo de borrar con «Deshacer» (las que se ocultan, el aviso que espera y a dónde va el foco) y el nombre nuevo.
  */
 import { type FiltroForma, FORMA_INICIAL, textoImagenes } from './estudio-imagenes-cabecera'
 import type { Forma } from './estudio-imagenes-tamano'
@@ -122,6 +123,76 @@ export function moverEnRejilla(indice: number, tecla: string, columnas: number, 
     default:
       return null
   }
+}
+
+/** Cuánto dura el aviso de «Deshacer» si nadie lo toca (el servidor las aparta hasta 60 s: hay margen). */
+export const SEGUNDOS_DESHACER = 8
+/** El nombre más largo; el mismo tope que el servidor (`NOMBRE_MAXIMO` en `server/papelera-imagenes.ts`). */
+export const NOMBRE_MAXIMO = 120
+
+/** Lo que el servidor apartó de un borrado: un token por imagen, de su fuente. */
+export interface TokenBorrado {
+  origen: Origen
+  token: string
+}
+/** Un borrado que aún se puede deshacer: lo que su aviso devuelve con «Deshacer». */
+export interface Borrado {
+  id: number
+  claves: string[]
+  tokens: TokenBorrado[]
+}
+
+/** El texto del aviso: «Imagen borrada» o «N imágenes borradas». */
+export const textoBorradas = (n: number) =>
+  n === 1 ? 'Imagen borrada' : `${n.toLocaleString('es-419')} imágenes borradas`
+
+/** La lista sin las borradas (o en camino de borrarse). Sin ninguna, la misma lista. */
+export const sinOcultas = <T extends { clave: string }>(lista: T[], ocultas: ReadonlySet<string>): T[] =>
+  ocultas.size ? lista.filter((e) => !ocultas.has(e.clave)) : lista
+
+/** Las ocultas sin las que vuelven al deshacer: vuelven a la lista en su sitio, por su fecha. */
+export function alDeshacer(ocultas: ReadonlySet<string>, claves: string[]): Set<string> {
+  const quedan = new Set(ocultas)
+  for (const c of claves) quedan.delete(c)
+  return quedan
+}
+
+/** Las ocultas que alguna fuente aún trae: las que ya no llegan se olvidan. Sin cambios, el mismo conjunto. */
+export function podarOcultas(ocultas: ReadonlySet<string>, presentes: Iterable<string>): ReadonlySet<string> {
+  const hay = new Set(presentes)
+  const quedan = [...ocultas].filter((c) => hay.has(c))
+  return quedan.length === ocultas.size ? ocultas : new Set(quedan)
+}
+
+/**
+ * Un solo aviso a la vez: un borrado nuevo toma su lugar y el que esperaba se suelta (va a la papelera). Así «Deshacer»
+ * y Ctrl+Z siempre deshacen el último.
+ */
+export const alBorrar = (aviso: Borrado | null, nuevo: Borrado) => ({ aviso: nuevo, soltar: aviso })
+
+/**
+ * A qué tarjeta va el foco tras borrar: la primera que no se borró desde el lugar de la primera borrada; si no queda
+ * ninguna detrás, la última de antes. `antes`, las claves que se veían, en orden.
+ */
+export function focoTrasBorrar(antes: string[], borradas: ReadonlySet<string>): string | undefined {
+  const i = antes.findIndex((c) => borradas.has(c))
+  if (i < 0) return undefined
+  return antes.slice(i).find((c) => !borradas.has(c)) ?? antes.slice(0, i).findLast((c) => !borradas.has(c))
+}
+
+/** El nombre que se guarda al renombrar: sin espacios de más y hasta `NOMBRE_MAXIMO`; vacío o igual, `null` (nada). */
+export function nombreNuevo(texto: string, antes: string): string | null {
+  const nombre = texto.replace(/\s+/g, ' ').trim().slice(0, NOMBRE_MAXIMO)
+  return !nombre || nombre === antes ? null : nombre
+}
+
+/** Las que se renombraron en esta visita, con su nombre nuevo ya puesto, mientras su fuente lo trae. */
+export function conNombres<T extends { clave: string; titulo: string }>(
+  lista: T[],
+  nombres: Record<string, string>
+): T[] {
+  if (!Object.keys(nombres).length) return lista
+  return lista.map((e) => (nombres[e.clave] && nombres[e.clave] !== e.titulo ? { ...e, titulo: nombres[e.clave] } : e))
 }
 
 type Lee = { getItem(clave: string): string | null }

@@ -15,24 +15,35 @@ import { type Card, deTipo, type ImagenHecha, type SessionMeta } from '../../sha
 import { api } from './api'
 import { subirRuta, urlPieza } from './archivos'
 import {
+  alBorrar,
+  alDeshacer,
+  type Borrado,
   claveChat,
+  conNombres,
   type FiltroOrigen,
   type Filtros,
   FILTROS_INICIALES,
   filtrando,
   filtrar,
+  focoTrasBorrar,
   guardarFiltros,
   hayQueCargarTodo,
   leerFiltros,
   moverEnRejilla,
+  nombreNuevo,
   type Orden,
   pedirOtraPagina,
+  podarOcultas,
+  SEGUNDOS_DESHACER,
+  sinOcultas,
+  textoBorradas,
   textoCuenta,
+  type TokenBorrado,
   unir,
   vecino
 } from './biblioteca-imagenes'
+import { AvisoDeshacer } from './AvisoDeshacer'
 import { Picker } from './Composer'
-import { Confirm } from './Confirm'
 import type { FiltroForma } from './estudio-imagenes-cabecera'
 import {
   CELDA_PX,
@@ -50,7 +61,7 @@ import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
 import { Galeria, usePiezas } from './Piezas'
 import { toast } from './Toast'
-import { type AccionImagen, type DatosVisor, VisorImagen } from './VisorImagen'
+import { type AccionImagen, CampoNombre, type DatosVisor, VisorImagen } from './VisorImagen'
 
 /**
  * La biblioteca de Imágenes: las del estudio (`EstudioImagenes.tsx`, que la incrusta y le da sus páginas) y las de las
@@ -60,8 +71,14 @@ import { type AccionImagen, type DatosVisor, VisorImagen } from './VisorImagen'
  * abre en el visor (`VisorImagen.tsx`).
  *
  * Con el teclado, la rejilla es una sola parada de Tab: las flechas van por filas y columnas, Intro abre, Espacio marca,
- * «.» o la tecla de menú abren sus acciones, Supr la borra (con la confirmación de siempre) y Ctrl+A las marca todas.
- * «/» lleva a la búsqueda. Las marcadas pasan a video de una vez.
+ * «.» o la tecla de menú abren sus acciones, Supr la borra (o borra las marcadas) y Ctrl+A las marca todas. «/» lleva a
+ * la búsqueda. Las marcadas pasan a video o se borran de una vez.
+ *
+ * Borrar no pregunta: la imagen sale de la rejilla y del visor al momento y el servidor la aparta
+ * (`server/papelera-imagenes.ts`). El aviso de abajo (`AvisoDeshacer.tsx`, justo después de la rejilla con Tab) o
+ * Ctrl+Z la devuelven a su sitio; al vencer, o al salir de la página, va a la papelera del sistema. Un borrado nuevo
+ * suelta el anterior: siempre se deshace el último. «Renombrar» cambia solo el nombre que se ve, en la tarjeta o en el
+ * visor: Intro guarda, Esc deja el de antes, y vacío no cambia nada.
  *
  * Sola, en `#/mis-imagenes`, es la página «Mis imágenes» con las de los chats.
  */
@@ -72,7 +89,6 @@ const MAS = 48
 
 /** Una imagen de la biblioteca, venga del estudio o de un chat. */
 export interface ImagenBiblioteca extends DatosVisor {
-  prompt?: string
   forma?: Forma
   /** El nombre con que se descarga. */
   archivo: string
@@ -94,8 +110,10 @@ export interface FuenteEstudio {
   editar(id: string): void
   /** Lleva su prompt, su estilo, su modelo y su formato al compositor. Sin él (dictando), no se ofrece. */
   reutilizar?(imagen: ImagenEstudio): void
-  /** La borra; lanza si no se pudo. */
-  borrar(imagen: ImagenEstudio): Promise<void>
+  /** La borra (el servidor la aparta) y devuelve el token con que se deshace; lanza si no se pudo. */
+  borrar(imagen: ImagenEstudio): Promise<string | undefined>
+  /** La pone de vuelta en su lista, o la cambia por la de datos nuevos (deshacer, renombrar). */
+  devolver(imagen: ImagenEstudio): void
   /** Los pedidos en curso, en su propia rejilla antes de las imágenes. */
   pedidos?: ReactNode
 }
@@ -105,6 +123,18 @@ const base = (ruta: string) => ruta.split(/[\\/]/).pop() ?? ruta
 const escribiendo = (e: Event | KeyboardEvent) =>
   e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
 const hayModal = () => !!document.querySelector('[aria-modal="true"]')
+/** Un diálogo abierto que no es el visor: ahí Ctrl+Z no deshace un borrado. */
+const otroModal = () => !!document.querySelector('[aria-modal="true"]:not(.visor-imagen)')
+/** A la papelera ya lo que esperaba un aviso: sin esperar respuesta, y aunque la página se esté cerrando. */
+function soltar(tokens: TokenBorrado[]) {
+  for (const { origen, token } of tokens)
+    void fetch(origen === 'estudio' ? '/api/flow/estudio/soltar' : '/api/piezas/soltar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token }),
+      keepalive: true
+    }).catch(() => {})
+}
 
 /** Cuántas columnas tiene la rejilla ahora mismo, para mover el foco por filas. */
 const columnasDe = (rejilla: HTMLElement | null) =>
@@ -166,7 +196,15 @@ export function BibliotecaImagenes({
   const [pasando, setPasando] = useState<ReadonlySet<string>>(new Set())
   // Las del estudio que ya se pasaron a video en esta visita (las de los chats lo dicen ellas, con `video`).
   const [videosHechos, setVideosHechos] = useState<ReadonlySet<string>>(new Set())
-  const [porBorrar, setPorBorrar] = useState<{ imagen: ImagenBiblioteca; indice: number }>()
+  // Las borradas (o en camino) que no se ven, el aviso que aún puede deshacer y los nombres nuevos de esta visita.
+  const [ocultas, setOcultas] = useState<ReadonlySet<string>>(new Set())
+  const [aviso, setAviso] = useState<(Borrado & { texto: string }) | null>(null)
+  const avisoActual = useRef(aviso)
+  avisoActual.current = aviso
+  const borrados = useRef(0)
+  const [renombradas, setRenombradas] = useState<Record<string, string>>({})
+  const [renombrando, setRenombrando] = useState<string | null>(null)
+  const [renombrandoVisor, setRenombrandoVisor] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
   const [activo, setActivo] = useState<string | null>(null)
   const [verLocal, setVerLocal] = useState<string | null>(null)
@@ -185,7 +223,7 @@ export function BibliotecaImagenes({
   }
 
   // Las de los chats, como elementos de la biblioteca.
-  const chats = useMemo<ImagenBiblioteca[]>(
+  const todasChats = useMemo<ImagenBiblioteca[]>(
     () =>
       (datos ? deTipo(datos.piezas, 'imagen') : []).map((i) => ({
         clave: claveChat(i.ruta),
@@ -204,7 +242,15 @@ export function BibliotecaImagenes({
       })),
     [datos, orientadas, cards]
   )
-  const delEstudio = estudio?.imagenes ?? []
+  const chats = useMemo(
+    () => sinOcultas(conNombres(todasChats, renombradas), ocultas),
+    [todasChats, renombradas, ocultas]
+  )
+  const imagenesEstudio = estudio?.imagenes
+  const delEstudio = useMemo(
+    () => sinOcultas(conNombres(imagenesEstudio ?? [], renombradas), ocultas),
+    [imagenesEstudio, renombradas, ocultas]
+  )
   const completo = estudio ? estudio.completo : true
   // Lo que ya llegó de las dos fuentes (un error cuenta como llegada: no se espera para siempre).
   const listo = (!estudio || !!estudio.imagenes) && (!!datos || !!error)
@@ -418,7 +464,7 @@ export function BibliotecaImagenes({
   }
 
   /** Lo que se puede hacer con una imagen: lo mismo en el menú de su tarjeta y en el visor. */
-  const acciones = (e: ImagenBiblioteca): AccionImagen[] => {
+  const acciones = (e: ImagenBiblioteca, enVisor = false): AccionImagen[] => {
     const todas: (AccionImagen | false | undefined)[] = [
       { clave: 'ver', texto: 'Ver en grande', icono: 'ojo', soloMenu: true, hacer: () => abrirVisor(e.clave) },
       { clave: 'descargar', texto: 'Descargar', icono: 'descargar', href: e.src, descarga: e.archivo },
@@ -455,6 +501,12 @@ export function BibliotecaImagenes({
             if (e.estudio) estudio.reutilizar?.(e.estudio)
           }
         },
+      {
+        clave: 'renombrar',
+        texto: 'Renombrar',
+        icono: 'texto',
+        hacer: () => (enVisor ? setRenombrandoVisor(true) : setRenombrando(e.clave))
+      },
       !!e.chat && {
         clave: 'ruta',
         texto: 'Copiar ruta',
@@ -472,29 +524,169 @@ export function BibliotecaImagenes({
         texto: 'Borrar',
         icono: 'basura',
         peligro: true,
-        hacer: () => borrarDesde(e)
+        hacer: () => void borrar([e])
       }
     ]
     return todas.filter((a): a is AccionImagen => !!a)
   }
-  const borrarDesde = (e: ImagenBiblioteca) =>
-    setPorBorrar({
-      imagen: e,
-      indice: Math.max(
-        0,
-        visibles.findIndex((x) => x.clave === e.clave)
-      )
-    })
 
-  // Tras borrar, el foco va al visor (si sigue abierto) o a la tarjeta que ocupa el lugar de la borrada, cuando la lista
-  // ya la quitó.
-  const focoTrasBorrar = useRef<{ clave: string; indice: number } | null>(null)
+  // Tras borrar o deshacer, el foco va a la tarjeta que toca en cuanto la rejilla la dibuja: la que ocupa el lugar de la
+  // borrada, o la que volvió. Con el visor abierto, el foco se queda en él.
+  const focoPendiente = useRef<string | null>(null)
   useEffect(() => {
-    const f = focoTrasBorrar.current
-    if (!f || visibles.some((e) => e.clave === f.clave)) return
-    focoTrasBorrar.current = null
-    enfocar(visibles[Math.min(f.indice, visibles.length - 1)]?.clave)
+    const clave = focoPendiente.current
+    if (!clave || !visibles.some((e) => e.clave === clave)) return
+    focoPendiente.current = null
+    enfocar(clave)
   })
+
+  // Las ocultas que ya no llega de ninguna fuente (su borrado terminó) se olvidan.
+  useEffect(() => {
+    setOcultas((o) =>
+      o.size
+        ? podarOcultas(
+            o,
+            [...(imagenesEstudio ?? []), ...todasChats].map((e) => e.clave)
+          )
+        : o
+    )
+  }, [imagenesEstudio, todasChats])
+
+  /**
+   * Borra sin preguntar: se ocultan ya, el servidor las aparta una a una y un solo aviso las deshace todas. Las que
+   * fallan (en uso para una edición, un agente en su carpeta) vuelven, y se dice por qué.
+   */
+  const borrar = async (lote: ImagenBiblioteca[]) => {
+    if (!lote.length) return
+    const claves = new Set(lote.map((e) => e.clave))
+    if (!verClave)
+      focoPendiente.current =
+        focoTrasBorrar(
+          visibles.map((e) => e.clave),
+          claves
+        ) ?? null
+    setOcultas((o) => new Set([...o, ...claves]))
+    setMarcadas((m) => new Set([...m].filter((c) => !claves.has(c))))
+    setMenu(null)
+    const hechas: string[] = []
+    const tokens: TokenBorrado[] = []
+    const fallidas: string[] = []
+    let error = ''
+    for (const e of lote) {
+      try {
+        const token = e.estudio
+          ? await estudio?.borrar(e.estudio)
+          : (await api<{ deshacer?: string }>('/api/piezas/borrar', { ruta: e.chat?.ruta })).deshacer
+        if (!token) throw new Error('No pude borrar la imagen. Intenta otra vez.')
+        hechas.push(e.clave)
+        tokens.push({ origen: e.origen, token })
+      } catch (err) {
+        fallidas.push(e.clave)
+        error ||= mensaje(err, 'No pude borrar la imagen.')
+      }
+    }
+    if (fallidas.length) {
+      setOcultas((o) => alDeshacer(o, fallidas))
+      if (!verClave && fallidas.length === lote.length) focoPendiente.current = fallidas[0]
+    }
+    if (lote.some((e) => e.chat)) dispatchEvent(new Event('hermit-videos'))
+    if (tokens.length) {
+      const nuevo = { id: ++borrados.current, claves: hechas, tokens, texto: textoBorradas(tokens.length) }
+      const { soltar: anterior } = alBorrar(avisoActual.current, nuevo)
+      if (anterior) soltar(anterior.tokens)
+      avisoActual.current = nuevo
+      setAviso(nuevo)
+    }
+    if (error)
+      toast.error(
+        fallidas.length === lote.length
+          ? error
+          : `No se borraron ${fallidas.length === 1 ? '1 imagen' : `${fallidas.length} imágenes`}`,
+        fallidas.length === lote.length ? undefined : { descripcion: error }
+      )
+  }
+
+  /** «Deshacer» o Ctrl+Z: lo del último aviso vuelve a su sitio, igual que estaba. */
+  const deshacer = async () => {
+    const a = avisoActual.current
+    if (!a) return
+    avisoActual.current = null
+    setAviso(null)
+    const vuelven: string[] = []
+    let error = ''
+    for (const [i, { origen, token }] of a.tokens.entries()) {
+      try {
+        if (origen === 'estudio') {
+          const r = await api<{ imagen?: ImagenEstudio | null }>('/api/flow/estudio/deshacer', { token })
+          if (r.imagen) estudio?.devolver(r.imagen)
+        } else await api('/api/piezas/deshacer', { token })
+        vuelven.push(a.claves[i])
+      } catch (err) {
+        error ||= mensaje(err, 'No pude devolver la imagen.')
+      }
+    }
+    setOcultas((o) => alDeshacer(o, vuelven))
+    if (a.tokens.some((t) => t.origen === 'chat')) dispatchEvent(new Event('hermit-videos'))
+    if (!verClave && vuelven.length) focoPendiente.current = vuelven[0]
+    if (error) toast.error(error)
+  }
+  const vencerAviso = () => {
+    const a = avisoActual.current
+    if (!a) return
+    avisoActual.current = null
+    setAviso(null)
+    soltar(a.tokens)
+  }
+
+  // Ctrl+Z deshace el último borrado mientras su aviso se ve, salvo escribiendo (ahí deshace el texto) o en otro diálogo.
+  const atajoDeshacer = useRef(deshacer)
+  atajoDeshacer.current = deshacer
+  useEffect(() => {
+    const tecla = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
+      if (!avisoActual.current || escribiendo(e) || otroModal()) return
+      e.preventDefault()
+      void atajoDeshacer.current()
+    }
+    addEventListener('keydown', tecla)
+    return () => removeEventListener('keydown', tecla)
+  }, [])
+
+  // Al salir de la página (o de la biblioteca), lo que esperaba su aviso va a la papelera.
+  useEffect(() => {
+    const salir = () => {
+      const a = avisoActual.current
+      avisoActual.current = null
+      if (a) soltar(a.tokens)
+    }
+    addEventListener('pagehide', salir)
+    return () => {
+      removeEventListener('pagehide', salir)
+      salir()
+    }
+  }, [])
+
+  /** Guarda el nombre nuevo (solo el que se ve): se ve al momento; si falla, vuelve el de antes. */
+  const renombrar = async (e: ImagenBiblioteca, texto: string | null) => {
+    const nombre = texto === null ? null : nombreNuevo(texto, e.titulo)
+    if (!nombre) return
+    setRenombradas((r) => ({ ...r, [e.clave]: nombre }))
+    try {
+      if (e.estudio) {
+        const r = await api<{ imagen: ImagenEstudio }>(`/api/flow/estudio/${e.estudio.id}/nombre`, { nombre })
+        estudio?.devolver(r.imagen)
+      } else if (e.chat) {
+        await api('/api/piezas/nombre', { ruta: e.chat.ruta, nombre })
+        dispatchEvent(new Event('hermit-videos'))
+      }
+    } catch (err) {
+      setRenombradas((r) => {
+        const { [e.clave]: _, ...resto } = r
+        return resto
+      })
+      toast.error(mensaje(err, 'No pude cambiarle el nombre.'))
+    }
+  }
 
   function teclaRejilla(e: KeyboardEvent<HTMLUListElement>) {
     const t = e.target as HTMLElement
@@ -517,7 +709,7 @@ export function BibliotecaImagenes({
       if (!hecho(actual)) marcar(actual.clave, !marcadas.has(actual.clave))
     } else if (e.key === 'Delete') {
       e.preventDefault()
-      borrarDesde(actual)
+      void borrar(seleccion.length ? seleccion : [actual])
     } else if (e.key === '.') {
       e.preventDefault()
       setMenu(actual.clave)
@@ -628,13 +820,23 @@ export function BibliotecaImagenes({
             <Icono de="video" />
             {pasando.size ? 'Pasando a video…' : `Pasar a video (${seleccion.length})`}
           </button>
+          <button
+            type="button"
+            className="biblioteca-boton peligro"
+            aria-keyshortcuts="Delete"
+            title="Borrar las marcadas (Supr). Podrás deshacerlo."
+            onClick={() => void borrar(seleccion)}
+          >
+            <Icono de="basura" />
+            {`Borrar (${seleccion.length})`}
+          </button>
         </div>
       )}
       {error && <p className="bad small">{error}</p>}
       {filtros.origen !== 'chat' && estudio?.pedidos}
       <p id={idAyuda} className="biblioteca-oculto">
         Flechas para moverte, Intro para abrirla, Espacio para marcarla, punto o la tecla de menú para sus acciones y
-        Suprimir para borrarla.
+        Suprimir para borrarla, o borrar las marcadas. Control más Z deshace el último borrado.
       </p>
       {esperandoTodo ? (
         <p className="muted biblioteca-aviso" role="status">
@@ -680,6 +882,11 @@ export function BibliotecaImagenes({
               pasando={pasando.has(e.clave)}
               acciones={acciones(e)}
               menuAbierto={menu === e.clave}
+              renombrando={renombrando === e.clave}
+              onRenombrar={(texto) => {
+                setRenombrando(null)
+                void renombrar(e, texto)
+              }}
               boton={(b) => {
                 if (b) botones.current.set(e.clave, b)
                 else botones.current.delete(e.clave)
@@ -698,6 +905,12 @@ export function BibliotecaImagenes({
           ))}
         </ul>
       )}
+      <AvisoDeshacer
+        aviso={aviso}
+        segundos={SEGUNDOS_DESHACER}
+        onDeshacer={() => void deshacer()}
+        onVencer={vencerAviso}
+      />
       {lista.length > 0 && (lista.length > limite || !completo) && (
         <button
           type="button"
@@ -719,38 +932,16 @@ export function BibliotecaImagenes({
             .filter((x) => x && posicion >= 0)
             .map((x) => x.src)
             .join('\n')}
-          acciones={acciones(enVisor)}
+          acciones={acciones(enVisor, true)}
           foco={focoVisor}
+          renombrando={renombrandoVisor}
+          onRenombrar={(texto) => {
+            setRenombrandoVisor(false)
+            void renombrar(enVisor, texto)
+          }}
           onPaso={paso}
           onCerrar={() => cerrarVisor()}
         />
-      )}
-      {porBorrar && (
-        <Confirm
-          title={porBorrar.imagen.estudio ? '¿Borrar esta imagen?' : `¿Borrar «${porBorrar.imagen.titulo}»?`}
-          action="Borrar imagen"
-          danger
-          enfocarCancelar
-          onClose={() => {
-            setPorBorrar(undefined)
-            if (verClave) setFocoVisor((n) => n + 1)
-            else if (!focoTrasBorrar.current) requestAnimationFrame(() => enfocar(porBorrar.imagen.clave))
-          }}
-          onConfirm={async () => {
-            const e = porBorrar.imagen
-            if (e.estudio && estudio) await estudio.borrar(e.estudio)
-            else if (e.chat) {
-              await api('/api/piezas/borrar', { ruta: e.chat.ruta })
-              dispatchEvent(new Event('hermit-videos'))
-            }
-            marcar(e.clave, false)
-            if (!verClave) focoTrasBorrar.current = { clave: e.clave, indice: porBorrar.indice }
-          }}
-        >
-          {porBorrar.imagen.estudio
-            ? 'Se eliminará de tu galería.'
-            : 'La imagen va a la Papelera de reciclaje, de donde puedes recuperarla. Lo demás de su carpeta se queda.'}
-        </Confirm>
       )}
       {videoDe && (
         <PasarVideo
@@ -850,6 +1041,8 @@ function CeldaImagen({
   pasando,
   acciones,
   menuAbierto,
+  renombrando,
+  onRenombrar,
   boton,
   onFoco,
   onVer,
@@ -866,6 +1059,9 @@ function CeldaImagen({
   pasando: boolean
   acciones: AccionImagen[]
   menuAbierto: boolean
+  renombrando: boolean
+  /** El texto del campo al guardar; `null` si se dejó el de antes (Esc). */
+  onRenombrar(texto: string | null): void
   boton(b: HTMLButtonElement | null): void
   onFoco(): void
   onVer(): void
@@ -985,9 +1181,20 @@ function CeldaImagen({
         />
       )}
       <div className="imagen-celda-pie">
-        <span className="imagen-celda-titulo" title={e.titulo}>
-          {e.titulo}
-        </span>
+        {renombrando ? (
+          <CampoNombre
+            inicial={e.titulo}
+            className="imagen-celda-nombre"
+            onFin={(texto) => {
+              onRenombrar(texto)
+              requestAnimationFrame(() => propio.current?.focus({ preventScroll: true }))
+            }}
+          />
+        ) : (
+          <span className="imagen-celda-titulo" title={e.titulo}>
+            {e.titulo}
+          </span>
+        )}
         <span className="imagen-celda-datos">
           {mostrarOrigen && (
             <span className="imagen-origen" title={e.origen === 'estudio' ? 'Del estudio' : 'De un chat'}>
@@ -1053,7 +1260,7 @@ function MenuCelda({
   }
   const elegir = (a: AccionImagen) => {
     // Las que abren un diálogo o el visor se ocupan del foco; las demás lo devuelven a la tarjeta.
-    onCerrar(!['ver', 'video', 'borrar', 'editar', 'reutilizar', 'hilo'].includes(a.clave))
+    onCerrar(!['ver', 'video', 'borrar', 'editar', 'reutilizar', 'hilo', 'renombrar'].includes(a.clave))
     a.hacer?.()
   }
   return (
