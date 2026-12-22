@@ -139,3 +139,36 @@ test('snapTiempo ajusta a playhead/bordes o a rejilla adaptativa según zoom', (
   assert.equal(r4.snapped, false)
   assert.equal(r4.t, 3.11)
 })
+
+test('deshacer cubre las líneas de voz en el mismo orden que las ediciones de la línea de tiempo', () => {
+  const voces = (texto: string) => ({
+    personajes: { Ana: 'voz-a' },
+    escenas: { 'esc-01': [{ quien: 'Ana', texto }] }
+  })
+  let st = editorClipsReducer(estadoInicialEditor(), {
+    type: 'INIT',
+    proyecto: '/tmp/p1',
+    snapshot: { ...snapBase(0), voces: voces('Hola.') }
+  })
+  const pasos: ((p: SnapshotEdicion) => SnapshotEdicion)[] = [
+    (p) => ({ ...p, voces: voces('Hola, Beto.') }),
+    (p) => ({ ...p, ajustes: { 'esc-01': { ...p.ajustes['esc-01'], desde: 1 } } }),
+    (p) => ({ ...p, voces: voces('Adiós.') })
+  ]
+  for (const fn of pasos) st = editorClipsReducer(st, { type: 'MUTAR', fn })
+  // La voz cuenta como un cambio: el guardado lo ve.
+  assert.notEqual(claveSnapshot(st.present), claveSnapshot({ ...st.present, voces: voces('Hola.') }))
+  const ver = () => [st.present.voces?.escenas['esc-01'][0].texto, st.present.ajustes['esc-01'].desde]
+  assert.deepEqual(ver(), ['Adiós.', 1])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(ver(), ['Hola, Beto.', 1])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(ver(), ['Hola, Beto.', 0])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(ver(), ['Hola.', 0])
+  st = editorClipsReducer(st, { type: 'REDO' })
+  assert.deepEqual(ver(), ['Hola, Beto.', 0])
+  // Una línea elegida es una selección más.
+  st = editorClipsReducer(st, { type: 'SELECCIONAR', seleccion: { tipo: 'voz', clip: 'esc-01', indice: 0 } })
+  assert.deepEqual(st.seleccion, { tipo: 'voz', clip: 'esc-01', indice: 0 })
+})

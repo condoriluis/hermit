@@ -634,6 +634,149 @@ export function piezasDeAudio(
   return out
 }
 
+/* ---------- La voz generada (TTS, `skills/video-base/scripts/voz_tts.py`) ---------- */
+
+/** Lo que tarda en empezar a hablar tras empezar el clip, y el silencio entre dos líneas: `INICIO` y `ENTRE_LINEAS`
+ *  de `voz_tts.py` (`recortes.test.ts` y `server/voz-linea.test.ts` lo comprueban). */
+export const VOZ_INICIO = 0.3
+export const VOZ_ENTRE_LINEAS = 0.35
+
+/** Una línea de `voces/esc-NN.json`: quién la dice y su texto. */
+export type LineaVoz = { quien: string; texto: string }
+/** La voz del proyecto: el elenco (`voces/personajes.json`, personaje → voz) y las líneas de cada escena con TTS. */
+export type VocesProyecto = { personajes: Record<string, string>; escenas: Record<string, LineaVoz[]> }
+/**
+ * Lo que suena en `revision/esc-NN-voz.mp4`, línea por línea (`revision/esc-NN-voz.json`, lo escribe `voz_tts.py`): la
+ * voz y el texto de cada una y lo que dura su WAV. `voz` y `texto` en `null`: en ese lugar no suena nada.
+ */
+export type LineaEnMp4 = { voz: string | null; texto: string | null; dur: number }
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000
+
+/** Dónde suena cada línea en la fuente del clip, como `tiempos()` de `voz_tts.py`: la primera en `VOZ_INICIO`, cada
+ *  una tras la anterior y `VOZ_ENTRE_LINEAS`, y ninguna pasa de `total`, lo que dura el clip. */
+export function tiemposDeVoz(duraciones: number[], total: number): [number, number][] {
+  let t = VOZ_INICIO
+  return duraciones.map((dur) => {
+    const tramo: [number, number] = [r3(t), r3(Math.min(t + dur, total))]
+    t += dur + VOZ_ENTRE_LINEAS
+    return tramo
+  })
+}
+
+/** ¿El MP4 de la voz ya lleva esta línea, con su voz y su texto de ahora? Si no, está «sin regenerar». */
+export function lineaVigente(linea: LineaVoz, personajes: Record<string, string>, enMp4?: LineaEnMp4): boolean {
+  return !!enMp4?.voz && enMp4.voz === personajes[linea.quien] && enMp4.texto === linea.texto.trim()
+}
+
+/** Una línea de voz en la línea de tiempo: su lugar en la fuente del clip y, en segundos de salida, lo que se oye de
+ *  ella (un tramo por pedazo del clip que la deja sonar). */
+export type LineaDeVoz = {
+  clip: string
+  indice: number
+  quien: string
+  texto: string
+  voz?: string
+  inicio: number
+  fin: number
+  sinRegenerar: boolean
+  tramos: { en: number; fin: number }[]
+}
+
+/**
+ * Las líneas de cada escena con voz generada, en su tiempo de salida. En la fuente, la regla de `voz_tts.py`
+ * (`tiemposDeVoz`) con lo que dura cada WAV que suena en el MP4 (`enMp4`); una línea sin regenerar ocupa el lugar de lo
+ * que suena ahí ahora. En la salida, los mismos tramos que el audio enlazado (`piezasDeAudio`: recortes, `quita`,
+ * velocidad, orden y `audioOffset`): una línea se mueve con su clip. Una copia del clip no lleva la voz, como en
+ * `unir.py`.
+ */
+export function lineasDeVoz(
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  ajustes: Record<string, Partial<AjusteClip> | undefined>,
+  voces: VocesProyecto | undefined,
+  enMp4: Record<string, LineaEnMp4[]> = {}
+): LineaDeVoz[] {
+  if (!voces) return []
+  const piezas = piezasDeAudio(pos, ajustes)
+  const out: LineaDeVoz[] = []
+  const vistos = new Set<string>()
+  for (const e of pos.eff) {
+    const nombre = e.c.nombre
+    const lineas = voces.escenas[nombre]
+    if (e.c.fuente || !lineas?.length || vistos.has(nombre)) continue
+    vistos.add(nombre)
+    const mp4 = enMp4[nombre] ?? []
+    const fuente = tiemposDeVoz(
+      lineas.map((_, i) => mp4[i]?.dur ?? 0),
+      e.c.duracion
+    )
+    const suyas = piezas.filter((p) => p.nombre === nombre)
+    lineas.forEach((l, indice) => {
+      const [inicio, fin] = fuente[indice]
+      const tramos: LineaDeVoz['tramos'] = []
+      for (const p of suyas) {
+        const a = Math.max(inicio, p.inicio)
+        const b = Math.min(fin, p.fin)
+        if (b - a < 0.01) continue
+        tramos.push({ en: r3(p.en + (a - p.inicio) / p.velocidad), fin: r3(p.en + (b - p.inicio) / p.velocidad) })
+      }
+      out.push({
+        clip: nombre,
+        indice,
+        quien: l.quien,
+        texto: l.texto,
+        ...(voces.personajes[l.quien] ? { voz: voces.personajes[l.quien] } : {}),
+        inicio,
+        fin,
+        sinRegenerar: !lineaVigente(l, voces.personajes, mp4[indice]),
+        tramos
+      })
+    })
+  }
+  return out
+}
+
+/**
+ * Cambia una línea de voz con las reglas de la interfaz y del agente (`setVoiceLine`): su `texto` (sin los espacios de
+ * los bordes, nunca vacío), quién la dice (un personaje del elenco) o la `voz` de ese personaje (una de las que ya usa
+ * el elenco: cambia en todas sus líneas, de todas las escenas). No añade líneas, personajes ni voces. Sin cambios,
+ * devuelve el mismo objeto.
+ */
+export function editarLineaVoz(
+  voces: VocesProyecto,
+  clip: string,
+  indice: number,
+  cambio: { texto?: string; quien?: string; voz?: string }
+): VocesProyecto {
+  const lineas = voces.escenas[clip]
+  if (!lineas) throw new Error(`La escena «${clip}» no tiene voz generada.`)
+  const linea = Number.isInteger(indice) ? lineas[indice] : undefined
+  if (!linea) throw new Error(`«${clip}» no tiene la línea ${indice} (tiene ${lineas.length}).`)
+  let nueva = linea
+  if (cambio.texto !== undefined) {
+    const texto = typeof cambio.texto === 'string' ? cambio.texto.trim() : ''
+    if (!texto) throw new Error('El texto de la línea no puede quedar vacío.')
+    if (texto !== linea.texto) nueva = { ...nueva, texto }
+  }
+  if (cambio.quien !== undefined && cambio.quien !== linea.quien) {
+    if (!(cambio.quien in voces.personajes))
+      throw new Error(`«${cambio.quien}» no está en el elenco (hay: ${Object.keys(voces.personajes).join(', ')}).`)
+    nueva = { ...nueva, quien: cambio.quien }
+  }
+  let personajes = voces.personajes
+  if (cambio.voz !== undefined && cambio.voz !== personajes[nueva.quien]) {
+    if (!Object.values(personajes).includes(cambio.voz))
+      throw new Error(`La voz «${cambio.voz}» no es de ningún personaje del elenco.`)
+    personajes = { ...personajes, [nueva.quien]: cambio.voz }
+  }
+  if (nueva === linea && personajes === voces.personajes) return voces
+  return {
+    personajes,
+    escenas:
+      nueva === linea ? voces.escenas : { ...voces.escenas, [clip]: lineas.map((l, i) => (i === indice ? nueva : l)) }
+  }
+}
+
 export function normalizarAudios(crudo: unknown): PistaAudio[] {
   const arr: unknown[] = Array.isArray(crudo)
     ? crudo
