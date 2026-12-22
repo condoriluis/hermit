@@ -15,6 +15,7 @@ import {
   limitarTamano,
   opcionesDeAjustes,
   palabrasDe,
+  portadaDelFormato,
   posicionDesdePuntero,
   rangoResaltado,
   resaltarDe,
@@ -53,8 +54,19 @@ const pedidoAlAgente = (vertical: boolean) =>
     ? 'Rehaz la portada del video siguiendo skills/video-base/PORTADA.md: un título nuevo de 2 a 5 palabras del gancho, dentro de la zona segura del perfil, y mírala en chico antes de entregarla. Déjala en el mismo archivo de la portada, para que el export la pegue como primer cuadro.'
     : 'Rehaz la miniatura de YouTube del video siguiendo skills/video-base/PORTADA.md (la horizontal, de 1280×720): un título nuevo de 2 a 5 palabras del gancho a un lado y el protagonista al otro, y mírala en chico antes de entregarla. Déjala en el mismo archivo de la miniatura.'
 
-export function usePortada(sesion: string, inicial: InfoPortada | undefined, trabaja: boolean) {
-  const [info, setInfo] = useState<InfoPortada | undefined>(inicial)
+/**
+ * `formato` es el de salida que el Editor tiene ahora: la portada lo sigue aunque el GET trajera otro. `antesDeAbrir`
+ * guarda lo pendiente para que el servidor dibuje con ese mismo formato.
+ */
+export function usePortada(
+  sesion: string,
+  inicial: InfoPortada | undefined,
+  trabaja: boolean,
+  formato?: string,
+  antesDeAbrir?: () => Promise<unknown>
+) {
+  const [guardada, setInfo] = useState<InfoPortada | undefined>(inicial)
+  const info = portadaDelFormato(guardada, formato)
   const [abierta, setAbierta] = useState(false)
   const [deshacer, setDeshacer] = useState(false)
   // Lo que trae el GET manda cuando cambia (el agente la rehízo, se cambió de hilo).
@@ -134,7 +146,11 @@ export function usePortada(sesion: string, inicial: InfoPortada | undefined, tra
       )}
     </>
   )
-  return { info, abrir: () => setAbierta(true), nodo }
+  const abrir = () => {
+    if (!antesDeAbrir) return setAbierta(true)
+    void antesDeAbrir().finally(() => setAbierta(true))
+  }
+  return { info, abrir, nodo }
 }
 
 /** Lo que da el servidor para hacerla desde un cuadro (`GET /api/recortes/portada/ajustes`). */
@@ -345,8 +361,7 @@ function DialogoPortada(props: {
   const [pedido, setPedido] = useState(false)
   const [error, setError] = useState('')
   const cuadro = useCuadro(props.sesion, modo === 'cuadro')
-  // En «Cuadro del video» manda la forma que trae el servidor: el formato pudo cambiar con el diálogo cerrado.
-  const vertical = modo === 'cuadro' && cuadro.datos ? cuadro.datos.vertical : info.vertical
+  const vertical = info.vertical
   const nombre = vertical ? 'Portada' : 'Miniatura de YouTube'
   const { w, h } = tamanoDe(!vertical)
   // En «Cuadro del video», la zona del título (en horizontal, la mitad izquierda); si no, la que se ve en la miniatura.

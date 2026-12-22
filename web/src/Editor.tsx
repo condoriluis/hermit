@@ -162,7 +162,13 @@ export function Editor(props: PropsDeVideo) {
   // Los videos de cualquier estilo: clips de escena (`clips/esc-*.mp4`) o el MP4 generado en `out/` (`modo: 'post'`).
   const rec = useRecortes({ sesion: sessionId }, m.render?.t ?? 0)
   // La portada del video (Spec 15.B.1): su miniatura va en la pista de video y su diálogo, encima de todo.
-  const portada = usePortada(sessionId, (rec.datos as { portada?: InfoPortada } | null)?.portada, props.trabaja)
+  const portada = usePortada(
+    sessionId,
+    (rec.datos as { portada?: InfoPortada } | null)?.portada,
+    props.trabaja,
+    rec.formato,
+    async () => rec.dirty && (await rec.guardarAhora())
+  )
   const selClip = rec.seleccion?.tipo === 'clip' ? rec.seleccion.id : undefined
   const selExtra = rec.seleccion?.tipo === 'clip' ? (rec.seleccion.extra ?? []) : []
   const selUnion = rec.seleccion?.tipo === 'union' ? rec.seleccion.index : undefined

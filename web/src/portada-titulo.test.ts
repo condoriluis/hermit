@@ -6,6 +6,7 @@ import {
   conTitulo,
   cuadroVecino,
   limitarTamano,
+  portadaDelFormato,
   palabrasDe,
   posicionDesdePuntero,
   rangoResaltado,
@@ -115,4 +116,17 @@ test('paso a paso por cuadros: uno con las flechas, un segundo con Shift, sin sa
   // Cae siempre en un cuadro.
   assert.equal(cuadroVecino(1.01, 30, 0, 10), 1)
   assert.equal(cuadroVecino(1.01, 25, 1, 10), 1.04)
+})
+
+test('la portada sigue al formato de salida que el Editor tiene ahora, no al que trajo el GET', () => {
+  const vieja = { existe: true, url: '/api/recortes/portada?sesion=a&v=1', vertical: true }
+  assert.deepEqual(portadaDelFormato(vieja, 'horizontal'), { ...vieja, vertical: false })
+  // 1:1 sale como el servidor la trata: no es vertical, así que es la miniatura de 1280×720.
+  assert.equal(portadaDelFormato(vieja, 'cuadrado')?.vertical, false)
+  assert.equal(portadaDelFormato({ existe: false, vertical: false }, 'vertical')?.vertical, true)
+  // Sin formato elegido manda el del servidor (el que sacó del video).
+  assert.equal(portadaDelFormato(vieja, undefined), vieja)
+  assert.equal(portadaDelFormato(undefined, 'vertical'), undefined)
+  // Si no cambia nada, el mismo objeto: no repinta.
+  assert.equal(portadaDelFormato(vieja, 'vertical'), vieja)
 })
