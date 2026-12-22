@@ -453,7 +453,8 @@ export function BibliotecaImagenes({
     if (estudio) estudio.editar(id)
     else location.hash = `/imagenes/editar/${id}`
   }
-  // «Editar con IA»: una del estudio abre su editor; una de un chat entra antes al estudio como una imagen subida.
+  // «Editar con IA»: una del estudio abre su editor; una de un chat entra antes al estudio como una imagen subida, con
+  // su título (o el nombre que le pusieron) como nombre: en el editor y en la biblioteca se sigue llamando igual.
   const editarConIA = async (e: ImagenBiblioteca) => {
     setActivo(e.clave)
     if (e.estudio) {
@@ -466,7 +467,7 @@ export function BibliotecaImagenes({
       if (!r.ok) throw new Error('No pude leer la imagen.')
       const blob = await r.blob()
       const ruta = await subirRuta(new File([blob], e.archivo, { type: blob.type }), e.archivo)
-      const subida = await api<ImagenEstudio>('/api/flow/estudio/subir', { ruta })
+      const subida = await api<ImagenEstudio>('/api/flow/estudio/subir', { ruta, nombre: e.titulo })
       editar(subida.id, e.clave)
     } catch (err) {
       toast.error(mensaje(err, 'No pude abrir la imagen en el editor.'))

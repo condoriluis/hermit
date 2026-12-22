@@ -71,7 +71,7 @@ import {
   type PasoImagen
 } from '../../shared/estilos-imagen.ts'
 import { guardar } from '../disco.ts'
-import { type Apartadero, apartadero, limpiarNombre } from '../papelera-imagenes.ts'
+import { type Apartadero, apartadero, limpiarNombre, NOMBRE_MAXIMO } from '../papelera-imagenes.ts'
 import { cuerpo, json } from '../http.ts'
 import { type CuentaFlow, cuentasFlow, nombreNavegador } from './cuentas.ts'
 import {
@@ -1548,9 +1548,11 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       }
     }
     // Una imagen que el usuario sube (ya en `data/attachments` por `/api/upload`): entra a la galería como una más, lista
-    // para editarla. Los archivos son los mismos que los de un pedido (`.jpg`, su `.huella` y su `.json`).
+    // para editarla. Los archivos son los mismos que los de un pedido (`.jpg`, su `.huella` y su `.json`). La de un chat
+    // que se abre en el editor trae su título (`nombre`): queda como su nombre, como si la hubieran renombrado, cortado a
+    // `NOMBRE_MAXIMO`; ningún archivo cambia de nombre.
     if (path === '/api/flow/estudio/subir' && metodo === 'POST') {
-      const { ruta } = await cuerpo<{ ruta?: unknown }>(req)
+      const { ruta, nombre: titulo } = await cuerpo<{ ruta?: unknown; nombre?: unknown }>(req)
       const carpetaAdjuntos = join(app, 'data', 'attachments')
       const archivo = typeof ruta === 'string' ? resolve(ruta) : ''
       const relativo = archivo ? relative(carpetaAdjuntos, archivo) : '..'
@@ -1571,6 +1573,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         formato: formatoMasCercano(tamano),
         creada
       }
+      const nombre = typeof titulo === 'string' ? titulo.replace(/\s+/g, ' ').trim().slice(0, NOMBRE_MAXIMO).trim() : ''
+      if (nombre) imagen.nombre = nombre
       mkdirSync(estudio, { recursive: true })
       guardar(join(estudio, `${id}.jpg`), bytes)
       guardar(join(estudio, `${id}.jpg.huella`), MODELO_SUBIDA)
