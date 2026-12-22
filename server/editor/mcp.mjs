@@ -1,6 +1,8 @@
 /**
  * MCP `editor` (F6): permite a cualquier agente inspeccionar la línea de tiempo (`GET /timeline`, `GET /estado`)
  * y aplicar acciones idempotentes y auditadas (`POST /timeline/acciones`) sin editar `recortes.json` a ciegas.
+ * Las descripciones de abajo son lo que el agente lee para saber qué hace cada herramienta y cuándo usarla; las
+ * acciones y sus campos son los de `AccionTimeline` (`shared/recortes-acciones.ts`).
  */
 import { pedir, servirMcp } from '../mcp.mjs'
 
@@ -21,7 +23,7 @@ const HERRAMIENTAS = [
   {
     name: 'timeline_leer',
     description:
-      'Lee el estado estructurado completo de la línea de tiempo del proyecto (`GET /timeline`): duración total, clips base, orden, bloques efectivos con tiempos en salida, audios, textos, subtítulos y preset de exportación.',
+      'Lee la línea de tiempo de un video de clips tal como la ve el Editor (`GET /timeline`). Úsala antes de editar, para saber ids y tiempos. Devuelve `total` (segundos del video), `orden`, `clips` (cada `esc-NN` con su `duracion` y `finAuto`, el corte automático de `unir.py`), `bloques` (lo que suena, en segundos de salida: `inicio`, `fin`, y `segs` en segundos de la fuente), `audios`, `textos`, `subtitulos`, `formato`, `exportar` y el `estado` del último rearme.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -36,7 +38,8 @@ const HERRAMIENTAS = [
   },
   {
     name: 'timeline_estado',
-    description: 'Consulta el estado actual de renderizado (`GET /estado`) y las últimas líneas del log de `unir.py`.',
+    description:
+      'Dice cómo va el rearme del video (`GET /estado`: corriendo, listo, error o interrumpido, con progreso y etapa) y las últimas 40 líneas del registro de `unir.py`. Úsala después de la acción `render` o cuando el usuario pregunte por una exportación.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -49,7 +52,7 @@ const HERRAMIENTAS = [
   {
     name: 'timeline_acciones',
     description:
-      'Ejecuta una o varias acciones idempotentes y auditadas (`POST /timeline/acciones`) sobre el editor de clips y refresca la UI en vivo. Tipos soportados: `split`, `trim`, `move`, `delete`, `duplicate`, `reorder`, `detachAudio`, `setVolume`, `setFade`, `setTransition`, `setSpeed`, `addText`, `setKeyframes`, `render`.',
+      'Edita el video como el Editor (`POST /timeline/acciones`): cada acción se guarda en `recortes.json`, queda en `revision/acciones.jsonl` y se ve al momento en el Editor abierto; «Rearmar» y `unir.py` la repiten. Úsala para toda decisión de montaje, en vez de banderas de `unir.py` o de escribir `recortes.json` a mano. Los tiempos de `trim` y `split` son segundos de la fuente del clip. Con `idempotencyKey`, una acción cuya llave ya se usó se salta. Tipos: `trim` {clipId, desde?, hasta?, quitar?: [a, b]} (dónde empieza y acaba el clip, o un pedazo que se quita; `hasta` manda sobre el corte automático); `split` {clipId, t, enSalida?, transicion?, transicionDur?}; `delete` {clipId | audioId | textoId, corteEn?}; `reorder` {orden}; `move` {clipId + indice | audioOffset, audioId + en | inicio | fin, textoId + desde | hasta}; `duplicate` {clipId, nuevoId?, congelarEn?}; `detachAudio` {clipId, separar?, audioId?} (separa el audio como el Editor: una pista por tramo que suena, en su segundo de salida, y el clip mudo; `separar: false` lo vuelve a enlazar); `setVolume` {clipId | audioId, volumen?, silencio?, ducking?}; `setFade` {clipId | audioId, fadeIn?, fadeOut?}; `setTransition` {clipId, transicion, transicionDur?, corteEn?}; `setSpeed` {clipId, velocidad?, reversa?}; `addText` {texto, desde, hasta, id?, plantilla?, animacion?, x?, y?, escala?, color?, fondo?}; `setKeyframes` {clipId, keyframes}; `render` {formato?, exportar?} (lanza el rearme; no corre mientras un agente trabaja en la carpeta del proyecto).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -59,12 +62,13 @@ const HERRAMIENTAS = [
         accion: {
           type: 'object',
           description:
-            'Una acción individual (si no se envía `acciones`), con `tipo`, `idempotencyKey` opcional y sus parámetros.'
+            'Una acción (si no se envía `acciones`): `tipo`, sus campos y una `idempotencyKey` opcional. Ejemplo: `{ "tipo": "trim", "clipId": "esc-03", "hasta": 7.6 }`.'
         },
         acciones: {
           type: 'array',
           items: { type: 'object' },
-          description: 'Lista ordenada de acciones a aplicar en lote.'
+          description:
+            'Varias acciones en orden, aplicadas en lote. Si una falla, no se guarda ninguna y la respuesta trae el error.'
         }
       }
     }
