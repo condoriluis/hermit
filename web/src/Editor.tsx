@@ -2082,7 +2082,9 @@ export function Editor(props: PropsDeVideo) {
                 <>
                   <div className="rec-inspector-head">
                     <span className="rec-inspector-tipo">Texto</span>
-                    <span className="rec-inspector-nombre">{textoObj.texto.slice(0, 22) || 'Título'}</span>
+                    <span className="rec-inspector-nombre" title={textoObj.texto}>
+                      {textoObj.texto || 'Título'}
+                    </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
                     <label className="rec-campo">
@@ -3510,7 +3512,9 @@ function CapaDelEstilo({ tipo, texto, desde, hasta }: { tipo: string; texto: str
     <>
       <div className="rec-inspector-head">
         <span className="rec-inspector-tipo">{tipo}</span>
-        <span className="rec-inspector-nombre">{texto.slice(0, 22)}</span>
+        <span className="rec-inspector-nombre" title={texto}>
+          {texto}
+        </span>
       </div>
       <div className="rec-inspector-cuerpo">
         <p className="rec-solo-lectura">
