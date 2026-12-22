@@ -260,6 +260,12 @@ const TRAZOS = {
     'M12 18h.01',
     'M20 18h.01'
   ],
+  // «Más acciones» de una tarjeta: tres puntos en fila (`tres` es la rejilla de 3 × 3).
+  puntos: [
+    'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+    'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+    'M19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z'
+  ],
   // Modelos 3D: un hilo de «Nuevo modelo» e «Importar .glb», y la biblioteca.
   cubo: [
     'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z',
