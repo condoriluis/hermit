@@ -167,7 +167,7 @@ revisor) y queda para todos los videos siguientes.
 10. **Declaración para el Editor**: `python -B -X utf8 <skill>/scripts/declarar.py` — arma `src/edicion.json` (los
     planos como escenas, la voz, la música y cada efecto) para que el Editor muestre el short por partes y se pueda
     retocar; el MP4 de `out/` sigue siendo la entrega. Va con la ficha y los sonidos cerrados, antes del render.
-11. **Render**: `npm run render` → `out/video.mp4` (ya sale a −16 LUFS). Solo con ✅.
+11. **Render**: `npm run render` → `out/video.mp4` (ya sale a −14 LUFS con el pico ≤ −1 dBTP: `tools/volumen.mjs` usa el `masterizar.mjs` de video-base). Solo con ✅.
     El «Renderizar» del Editor corre `scripts/final.py`: el mismo render con la edición a mano
     (`public/edicion.json`, V8) ya dentro. Después `npm run parpadeo`: compara fotogramas consecutivos del MP4 y avisa de saltos
     repetidos (z-fighting, flashes). Los picos aislados son cortes de plano; varios seguidos en
