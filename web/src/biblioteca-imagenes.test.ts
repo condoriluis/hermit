@@ -23,6 +23,7 @@ import {
   nombreNuevo,
   podarOcultas,
   sinOcultas,
+  teclaEditor,
   textoBorradas
 } from './biblioteca-imagenes.ts'
 
@@ -263,4 +264,44 @@ test('el nombre nuevo se ve al momento y la búsqueda lo encuentra', () => {
   // El prompt sigue sirviendo para buscarla.
   assert.deepEqual(claves(filtrar(con, FILTROS_INICIALES, 'gato')), ['e1'])
   assert.equal(conNombres(lista, {}), lista)
+})
+
+test('el editor salta a la vecina que puede abrir, con el mismo vecino que el visor', () => {
+  // e1, c1, c2, e2, c3: en el editor solo se abren las del estudio.
+  const lista = [estudio(1, 900), chat(1, 800), chat(2, 700), estudio(2, 600), chat(3, 500)]
+  const delEstudio = (j: number) => lista[j].origen === 'estudio'
+  assert.equal(vecino(0, 1, lista.length, true, delEstudio), 3)
+  assert.equal(vecino(3, -1, lista.length, true, delEstudio), 0)
+  assert.equal(vecino(0, -1, lista.length, true, delEstudio), null)
+  // Detrás de la e2 solo quedan de los chats: con todo cargado no hay siguiente; si faltan páginas, se pide otra.
+  assert.equal(vecino(3, 1, lista.length, true, delEstudio), null)
+  assert.equal(vecino(3, 1, lista.length, false, delEstudio), 'cargar')
+  // Hacia atrás nunca se pide otra página: las que faltan son más viejas.
+  assert.equal(
+    vecino(1, -1, lista.length, false, () => false),
+    null
+  )
+  // Sin condición, el visor sigue igual: la de al lado, sea de donde sea.
+  assert.equal(vecino(0, 1, lista.length, true), 1)
+})
+
+test('las teclas del editor: Esc cierra después del menú o del campo, y las flechas esperan', () => {
+  const base = { modificador: false, escribiendo: false, capaAbierta: false, ocupado: false }
+  assert.equal(teclaEditor({ ...base, tecla: 'Escape' }), 'cerrar')
+  assert.equal(teclaEditor({ ...base, tecla: 'ArrowLeft' }), 'anterior')
+  assert.equal(teclaEditor({ ...base, tecla: 'ArrowRight' }), 'siguiente')
+  // Un menú o un diálogo abierto atiende su Esc y sus flechas primero.
+  assert.equal(teclaEditor({ ...base, capaAbierta: true, tecla: 'Escape' }), null)
+  assert.equal(teclaEditor({ ...base, capaAbierta: true, tecla: 'ArrowRight' }), null)
+  // Escribiendo, Esc solo deja el campo (lo escrito sigue ahí) y las flechas son del texto.
+  assert.equal(teclaEditor({ ...base, escribiendo: true, tecla: 'Escape' }), 'salir')
+  assert.equal(teclaEditor({ ...base, escribiendo: true, tecla: 'ArrowLeft' }), null)
+  assert.equal(teclaEditor({ ...base, escribiendo: true, tecla: 'ArrowRight' }), null)
+  // Con una edición en marcha (o algo sin mandar), las flechas no cambian de imagen; Esc sí cierra.
+  assert.equal(teclaEditor({ ...base, ocupado: true, tecla: 'ArrowRight' }), null)
+  assert.equal(teclaEditor({ ...base, ocupado: true, tecla: 'Escape' }), 'cerrar')
+  // Con Ctrl, Alt o Cmd son atajos de otros; las demás teclas no hacen nada.
+  assert.equal(teclaEditor({ ...base, modificador: true, tecla: 'ArrowRight' }), null)
+  assert.equal(teclaEditor({ ...base, modificador: true, tecla: 'Escape' }), null)
+  assert.equal(teclaEditor({ ...base, tecla: 'a' }), null)
 })
