@@ -40,3 +40,37 @@ export function bandaDeNivel(pico: number, ganancia: number): Banda {
   const a = amplitud(pico, ganancia)
   return a >= AMP_PICO ? BANDA_PICO : a >= AMP_FUERTE ? BANDA_FUERTE : BANDA_NORMAL
 }
+
+/**
+ * Dónde se dibuja la onda dentro de un audio de la línea de tiempo (issue 140), como en un editor profesional: llena casi
+ * todo su alto, bajo la franja de su nombre. Va anclada abajo, no simétrica: el pico es la raíz de la amplitud, sin
+ * signo, así que reflejarlo repetiría lo mismo a la mitad de alto, y en un audio de 34 px esa mitad no se lee. Anclada
+ * abajo, además, sube con la línea de volumen, que también sube con el nivel.
+ */
+
+/** Lo que mide la franja del nombre arriba de cada audio, en px (`--franja-nombre` en `LineaDeTiempo.css`). */
+export const FRANJA_NOMBRE = 13
+/** El aire entre la onda y la franja, y entre la onda y el borde de abajo, en px. */
+export const MARGEN_ONDA = 1
+/** Lo menos que mide la onda bajo el nombre; si no cabe, ocupa todo el alto del audio. */
+const ONDA_MIN = 10
+
+export type CajaDeOnda = { y: number; alto: number }
+
+/** La caja de la onda en un audio de `alto` px: lo que queda bajo la `franja` del nombre, menos un margen. */
+export function cajaDeOnda(alto: number, franja = FRANJA_NOMBRE): CajaDeOnda {
+  if (!(alto > 2 * MARGEN_ONDA)) return { y: 0, alto: Math.max(0, alto || 0) }
+  const bajoNombre = alto - franja - 2 * MARGEN_ONDA
+  if (franja > 0 && bajoNombre >= ONDA_MIN) return { y: franja + MARGEN_ONDA, alto: bajoNombre }
+  return { y: MARGEN_ONDA, alto: alto - 2 * MARGEN_ONDA }
+}
+
+/**
+ * El alto de la columna de un pico (0 a 255) con su ganancia (volumen × fundido) en una caja de `alto` px. La escala es
+ * la del servidor, la raíz de la amplitud: 0 dBFS llega al borde de la caja (más, por encima del 100 %, no se sale) y
+ * lo callado sigue a la vista. Lo mudo o el silencio dejan una raya de 1 px.
+ */
+export function altoDePico(pico: number, ganancia: number, alto: number): number {
+  const h = (pico / 255) * Math.sqrt(Math.max(0, ganancia)) * alto
+  return Math.min(alto, Math.max(1, h))
+}
