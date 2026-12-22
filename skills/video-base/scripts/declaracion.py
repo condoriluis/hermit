@@ -1,0 +1,115 @@
+"""declaracion.py — escribir `src/edicion.json` en la forma que el Editor entiende (el contrato de las capas).
+
+El contrato está en `docs/agents/editor-declaracion.md` («El contrato de las capas»): cada capa de la composición es
+de un **tipo** (`texto`, `tarjeta`, `subtitulo`, `material` o `adorno`), y su `pieza` es el tipo o uno de los nombres
+de la tabla de abajo, que es la misma del documento y de `PIEZAS_DECLARADAS` en `shared/recortes.ts` (un test las
+compara). Una pieza que no está en la tabla no se escribe: falla aquí, no en el Editor.
+
+Estas funciones arman cada capa con las claves y el orden que escribe `Comp` (`comp.py`), y `escribir` deja el JSON
+de una vez (temporal y reemplazo), porque el motor en vivo relee el archivo en cuanto cambia.
+
+    import declaracion as d
+    d.texto("c1", 0, 45, "<div>Hola</div>", pieza="titular", z=10)
+    d.material("v2", 30, 96, src="clips/a.mp4", desde=15)
+    d.escribir("src/edicion.json", doc)
+"""
+import json
+import os
+
+TIPOS = ("texto", "tarjeta", "subtitulo", "material", "adorno")
+
+# Cada nombre de pieza que escribe algún estilo, con su tipo. Los plurales son nombres viejos: se leen siempre, y
+# `nombre_de_pieza()` los escribe en singular.
+PIEZAS = {
+    "texto": "texto", "textos": "texto", "puesto": "texto", "titular": "texto", "eslogan": "texto",
+    "cta": "texto", "nombre": "texto", "sitio": "texto", "oferta": "texto", "marca": "texto",
+    "tarjeta": "tarjeta",
+    "subtitulo": "subtitulo", "subtitulos": "subtitulo",
+    "material": "material", "fondo": "material", "logo": "material",
+    "adorno": "adorno", "capa": "adorno", "flash": "adorno", "ghost": "adorno", "glow": "adorno",
+    "velo": "adorno", "vignette": "adorno", "progreso": "adorno", "subrayado": "adorno",
+}
+RENOMBRES = {"textos": "texto", "subtitulos": "subtitulo"}
+
+
+def tipo_de(pieza):
+    """El tipo del contrato de un nombre de pieza, o None si no está en la tabla."""
+    return PIEZAS.get(pieza) if isinstance(pieza, str) else None
+
+
+def nombre_de_pieza(nombre):
+    """El nombre que se escribe: el mismo, o el singular de un plural viejo. Falla si no está en la tabla."""
+    if tipo_de(nombre) is None:
+        raise ValueError(f"pieza «{nombre}» fuera del contrato: usa un tipo ({', '.join(TIPOS)}) o un nombre de la "
+                         "tabla de docs/agents/editor-declaracion.md (y súmalo ahí, aquí y en shared/recortes.ts)")
+    return RENOMBRES.get(nombre, nombre)
+
+
+def _de_tipo(nombre, tipo):
+    p = nombre_de_pieza(nombre)
+    if PIEZAS[p] != tipo:
+        raise ValueError(f"la pieza «{nombre}» es de tipo {PIEZAS[p]}, no {tipo}")
+    return p
+
+
+def capa(id, f0, f1, html, *, pieza, z=0, cls="", style=""):
+    """Una capa de HTML visible del cuadro `f0` al `f1`: el tipo sale de su `pieza`."""
+    return {"id": id, "f0": int(f0), "f1": int(f1), "z": z, "cls": cls, "style": style, "html": html,
+            "pieza": nombre_de_pieza(pieza)}
+
+
+def texto(id, f0, f1, html, *, pieza="texto", **kw):
+    """Un texto encima del video (título, rótulo, eslogan, CTA, el puesto de un ranking): su texto es el del HTML."""
+    return capa(id, f0, f1, html, pieza=_de_tipo(pieza, "texto"), **kw)
+
+
+def tarjeta(id, f0, f1, html, *, pieza="tarjeta", **kw):
+    """Un bloque con su caja y uno o varios textos (la tarjeta del expediente, la de un post)."""
+    return capa(id, f0, f1, html, pieza=_de_tipo(pieza, "tarjeta"), **kw)
+
+
+def subtitulo(id, f0, f1, html, *, pieza="subtitulo", **kw):
+    """Una línea de subtítulos que dibuja la composición."""
+    return capa(id, f0, f1, html, pieza=_de_tipo(pieza, "subtitulo"), **kw)
+
+
+def adorno(id, f0, f1, html, *, pieza="adorno", **kw):
+    """Lo que no tiene texto ni archivo que cambiar: un destello, un velo, una viñeta, una barra."""
+    return capa(id, f0, f1, html, pieza=_de_tipo(pieza, "adorno"), **kw)
+
+
+def material(id, f0, f1, *, html=None, src=None, desde=0, velocidad=None, filtro=None, pieza="material", z=1,
+             cls="", style=""):
+    """Una imagen o un clip. Con `html`, una capa (la imagen va en su `<img src>`); con `src`, un video de `videos[]`
+    (relativo a public/, con su cuadro de entrada `desde`, su `velocidad` y su `filtro` CSS)."""
+    p = _de_tipo(pieza, "material")
+    if (html is None) == (src is None):
+        raise ValueError("un material lleva html (imagen) o src (clip), uno de los dos")
+    if html is not None:
+        return capa(id, f0, f1, html, pieza=p, z=z, cls=cls, style=style)
+    return {"id": id, "f0": int(f0), "f1": int(f1), "z": z, "cls": cls, "style": style, "src": src,
+            "desde": int(desde), "velocidad": velocidad if velocidad and velocidad != 1 else None,
+            "filtro": filtro or None, "pieza": p}
+
+
+def subtitulo_medido(id, palabras):
+    """Una línea de `subtitulos[]`, medida palabra a palabra: `palabras` son (texto, inicio, fin) en segundos."""
+    ps = [{"t": str(t).strip(), "s": round(s, 2), "e": round(e, 2)} for t, s, e in palabras if str(t).strip()]
+    if not ps:
+        raise ValueError("una línea de subtítulos sin palabras")
+    return {"id": id, "inicio": ps[0]["s"], "fin": ps[-1]["e"], "texto": " ".join(p["t"] for p in ps),
+            "palabras": ps}
+
+
+def escribir(ruta, doc):
+    """El JSON de una vez: se escribe en `<ruta>.tmp` y reemplaza al de antes. Si algo falla a medias, el de antes queda
+    entero y el temporal no."""
+    tmp = f"{ruta}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(doc, f, ensure_ascii=False)
+        os.replace(tmp, ruta)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
