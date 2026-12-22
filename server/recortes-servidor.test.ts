@@ -4,32 +4,73 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import {
-  CLIPS,
-  crearLazo,
-  hacerProyecto,
-  recorrer,
-  servirEditor,
-  vigilarProgramas
-} from '../scripts/editor-de-prueba.ts'
+import { pathToFileURL } from 'node:url'
+import { Worker } from 'node:worker_threads'
+import { type Bloqueo, CLIPS, hacerProyecto, recorrer } from '../scripts/editor-de-prueba.ts'
 import { ajusteBase } from '../shared/recortes.ts'
 
 /*
  * La API del Editor (`server/recortes.ts`) sobre el proyecto de `npm run medir-editor`: lo que contesta cada ruta,
  * comparado con lo que dice ffprobe del disco, y que atenderlo no detenga el servidor (Spec 14, fase A). Sin FFmpeg,
  * se salta.
+ *
+ * La API corre en su propio hilo (un `Worker`) y el test le pide por HTTP, como la web. En el mismo hilo, la CPU del
+ * `fetch` del test (el de Node, en JavaScript, que procesa cada respuesta) contaba como trabajo del servidor: era casi
+ * todo lo de las vueltas más pesadas, y en el Mac Intel del CI llegó a 61 ms con las 20 tiras (#118). En la app, quien
+ * pide es el navegador, en otro proceso.
  */
 
 const hayFfmpeg = !spawnSync('ffprobe', ['-version']).error && !spawnSync('ffmpeg', ['-version']).error
 let carpeta = ''
 let proyecto = ''
-let editor: Awaited<ReturnType<typeof servirEditor>> | undefined
+let editor: Awaited<ReturnType<typeof servirEnHilo>> | undefined
+
+/** Lo que corre en el hilo de la API: `servirEditor`, y lo que se detuvo ese hilo cuando el test lo pide. */
+const EN_HILO = `const { parentPort, workerData } = require('node:worker_threads')
+import(workerData.modulo).then(async ({ servirEditor, crearLazo, vigilarProgramas }) => {
+  const editor = await servirEditor(workerData.trabajo)
+  let programas
+  let lazo
+  parentPort.on('message', async (pide) => {
+    if (pide === 'vigilar') {
+      programas = vigilarProgramas()
+      lazo = crearLazo(programas.cpu)
+      parentPort.postMessage(null)
+    } else if (pide === 'paso') parentPort.postMessage(await lazo.paso())
+    else if (pide === 'total') parentPort.postMessage(await lazo.total())
+    else if (pide === 'soltar') {
+      programas.soltar()
+      parentPort.postMessage({ sincronos: programas.sincronos, porVuelta: programas.porVuelta() })
+    } else if (pide === 'cerrar') parentPort.postMessage(await editor.cerrar())
+  })
+  parentPort.postMessage(editor.base)
+})`
+
+/** `servirEditor` en otro hilo. `pedir` le pregunta y espera su respuesta, de una en una. */
+async function servirEnHilo(trabajo: string) {
+  const modulo = pathToFileURL(join(import.meta.dirname, '..', 'scripts', 'editor-de-prueba.ts')).href
+  const hilo = new Worker(EN_HILO, { eval: true, workerData: { modulo, trabajo } })
+  const pedir = <T>(que?: string) =>
+    new Promise<T>((listo, fallo) => {
+      hilo.once('message', listo).once('error', fallo)
+      if (que) hilo.postMessage(que)
+    }).finally(() => hilo.removeAllListeners('error'))
+  const base = await pedir<string>()
+  return {
+    base,
+    pedir,
+    cerrar: async () => {
+      await pedir('cerrar')
+      await hilo.terminate()
+    }
+  }
+}
 
 before(async () => {
   if (!hayFfmpeg) return
   carpeta = mkdtempSync(join(tmpdir(), 'hermit-editor-'))
   proyecto = await hacerProyecto(join(carpeta, 'trabajo'))
-  editor = await servirEditor(join(carpeta, 'trabajo'))
+  editor = await servirEnHilo(join(carpeta, 'trabajo'))
 })
 
 after(async () => {
@@ -78,11 +119,18 @@ const duracion = async (ruta: string) =>
 //
 // Lo que detiene al servidor se cuenta en unidades que no cambian con la máquina: con la CPU ocupada por otros (los
 // demás tests de `npm test` corren a la vez), el sistema le quita el núcleo al hilo y el reloj pasaba de 50 ms aunque el
-// código estuviera bien. `npm run medir-editor` sigue dando los milisegundos de reloj, en su propio proceso.
+// código estuviera bien. `npm run medir-editor` sigue dando los milisegundos de reloj, en su propio proceso. Se mide el
+// hilo de la API, no el del test (`servirEnHilo`).
 test('atender las peticiones del Editor no detiene el servidor más de 50 ms', { skip: !hayFfmpeg }, async (t) => {
-  const programas = vigilarProgramas()
+  if (!editor) throw new Error('La API del Editor no arrancó')
+  const { pedir } = editor
+  await pedir('vigilar')
   try {
-    const { pasos, total } = await recorrer(base(), proyecto, crearLazo(programas.cpu))
+    const { pasos, total } = await recorrer(base(), proyecto, {
+      paso: () => pedir<Bloqueo>('paso'),
+      total: () => pedir<Bloqueo>('total')
+    })
+    const programas = await pedir<{ sincronos: string[]; porVuelta: number }>('soltar')
     const ms = (n: number | undefined) => `${Math.round(n ?? Number.NaN)} ms`
     const detalle = pasos
       .map((p) =>
@@ -92,18 +140,17 @@ test('atender las peticiones del Editor no detiene el servidor más de 50 ms', {
       )
       .join('\n')
     t.diagnostic(
-      `sin soltarse: ${ms(total.cpu)} de CPU propia, ${programas.porVuelta()} programas lanzados (${ms(total.lanzar)} de CPU); ${ms(total.max)} de reloj\n${detalle}`
+      `sin soltarse: ${ms(total.cpu)} de CPU propia, ${programas.porVuelta} programas lanzados (${ms(total.lanzar)} de CPU); ${ms(total.max)} de reloj\n${detalle}`
     )
     // Un programa síncrono detiene todo lo que dure el programa.
     const cuales = [...new Set(programas.sincronos)].join(', ')
     assert.equal(programas.sincronos.length, 0, `${programas.sincronos.length} programas síncronos (${cuales})`)
     // Lanzar uno detiene de 10 a 15 ms en Linux: más de 4 seguidos pasan de 50 ms (`fila` de `server/medios.ts`).
-    assert.ok(programas.porVuelta() <= 4, `${programas.porVuelta()} programas lanzados sin soltar el servidor`)
+    assert.ok(programas.porVuelta <= 4, `${programas.porVuelta} programas lanzados sin soltar el servidor`)
     // El trabajo del propio hilo (JSON, lecturas síncronas, cálculos): su CPU no crece con la máquina ocupada. La de
     // lanzar los programas no entra: ya se cuentan arriba, y lo que cuesta cada uno cambia mucho con el sistema.
     assert.ok(total.cpu < 50, `el servidor trabajó ${ms(total.cpu)} de CPU sin soltarse:\n${detalle}`)
   } finally {
-    programas.soltar()
     // Lo que guardó el recorrido (un recorte) no entra en las demás pruebas.
     rmSync(join(proyecto, 'recortes.json'), { force: true })
   }
