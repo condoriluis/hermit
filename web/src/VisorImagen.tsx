@@ -7,7 +7,7 @@ import { Icono, type NombreIcono } from './Iconos'
 import './VisorImagen.css'
 
 /**
- * El visor de la biblioteca de Imágenes (`MisImagenes.tsx`): la imagen entera, ajustada a la ventana sobre el velo
+ * El visor de la biblioteca de Imágenes (`MisImagenes.tsx`): la imagen entera, ajustada a la ventana sobre el fondo
  * oscuro, y a su lado sus datos y sus acciones. ← y → pasan a la anterior y a la siguiente de la lista filtrada y
  * ordenada (la biblioteca pide otra página si hace falta), Esc lo cierra y Tab no sale de él. Lo de las del estudio y
  * lo de las de los chats se ve igual: quien lo abre le da los datos y la lista de acciones.

@@ -1,12 +1,12 @@
 /*
- * El visor de Imágenes (`VisorImagen.tsx`): toda la ventana. A la izquierda la imagen entera, ajustada, sobre el velo
+ * El visor de Imágenes (`VisorImagen.tsx`): toda la ventana. A la izquierda la imagen entera, ajustada, sobre el fondo
  * oscuro, con la anterior y la siguiente a los lados; a la derecha un panel con sus datos y sus acciones. En ventanas
  * angostas el panel baja debajo de la imagen.
  */
 .visor-imagen {
   position: fixed; inset: 0; z-index: 70;
   display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 26vw, 360px); grid-template-rows: minmax(0, 1fr);
-  background: var(--scrim-fuerte); color: var(--text);
+  background: var(--bg); color: var(--text);
 }
 .visor-imagen:focus { outline: none; }
 .visor-imagen:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -14,7 +14,9 @@
 .visor-escena > img { grid-area: 1 / 1; display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
 /* La miniatura queda debajo hasta que la entera llega; luego la entera la tapa (mismo encaje, mismo sitio). */
 .visor-entera:not([data-lista]) { opacity: 0; }
-.visor-contador { position: absolute; top: 16px; left: 20px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+/* El lugar en la lista, en su propia pastilla arriba a la izquierda: fuera de la imagen (la escena deja 48 px arriba). */
+.visor-contador { position: absolute; top: 12px; left: 16px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.visor-contador:empty { display: none; }
 .visor-paso {
   position: absolute; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 44px; height: 44px;
   border: 1px solid var(--line); border-radius: 999px; background: var(--scrim-control); color: var(--text);
