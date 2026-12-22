@@ -14,11 +14,14 @@ audio de Veo.
 
 Cada WAV queda en `revision/voz/` con la huella de lo que suena (la voz y el texto, `_wav_para`) en el nombre: una línea
 que no cambió no se vuelve a pedir, aunque cambie de lugar, y una a la que le cambiaron el texto o la voz se pide de
-nuevo. Los WAV de antes, nombrados por su posición (`esc-NN-<i>.wav`), ya no se leen.
+nuevo. Los WAV de antes, nombrados por su posición (`esc-NN-<i>.wav`), ya no se leen. Cuando todas las líneas
+salieron, `_limpiar` borra los WAV de esas escenas que ya no suenan (y su `.huella` de la API), para que la carpeta no
+crezca con audio muerto.
 """
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import time
@@ -70,6 +73,18 @@ def _wav_de(texto: str, voz: str, destino: Path) -> None:
     sys.exit(f"Voz TTS: {error} (4 intentos; si es la cuota del día de AI Studio, mañana sale)")
 
 
+def _limpiar(carpeta: Path, usados: dict[str, set[Path]]) -> None:
+    """Borra de `carpeta` los WAV de este script que ya no suena ninguna línea: por escena procesada, los nombrados
+    por su posición (`<stem>-<i>.wav`) o por su huella (`<stem>-<hash12>.wav`) que no están en `usados[stem]`, con el
+    `<wav>.huella` que les deja `/api/voz/generar`. Lo demás (otras escenas, otros archivos) no se toca."""
+    for stem, wavs in usados.items():
+        propio = re.compile(re.escape(stem) + r"-(\d+|[0-9a-f]{12})\.wav")
+        for f in carpeta.iterdir():
+            if f.is_file() and propio.fullmatch(f.name) and f not in wavs:
+                f.unlink()
+                f.with_name(f.name + ".huella").unlink(missing_ok=True)
+
+
 def _duracion(wav: Path) -> float:
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(wav)],
                        capture_output=True, text=True, check=True)
@@ -98,6 +113,7 @@ def preparar(proyecto: Path, clips: list[Path], revision: Path) -> dict:
     # Cada línea TTS tarda segundos (la API de voz): el % sube por línea para que el progreso no se quede clavado.
     total_lineas = sum(len(lineas) for _, lineas in pendientes)
     hechas = 0
+    usados: dict[str, set[Path]] = {}
     for clip, lineas in pendientes:
         carpeta_wav.mkdir(exist_ok=True)
         total = _duracion(clip)
@@ -113,6 +129,7 @@ def preparar(proyecto: Path, clips: list[Path], revision: Path) -> dict:
             if total_lineas:
                 print(f"HERMIT_PROGRESO: {5 + min(3, hechas * 3 // total_lineas)}|Generando voces {hechas}/{total_lineas}", flush=True)
             dur = _duracion(wav)
+            usados.setdefault(clip.stem, set()).add(wav)
             wavs.append((t, wav))
             segmentos.append({"start": t, "end": min(t + dur, total), "text": texto})
             t += dur + ENTRE_LINEAS
@@ -131,4 +148,7 @@ def preparar(proyecto: Path, clips: list[Path], revision: Path) -> dict:
                        check=True)
         salida[clip.stem] = {"mp4": mp4, "segmentos": segmentos}
         print(f"  {clip.stem}: {len(lineas)} línea(s) con voz TTS")
+    # Solo aquí, con todas las líneas hechas: si una falló, `sys.exit` ya paró y no se borra nada.
+    if usados:
+        _limpiar(carpeta_wav, usados)
     return salida
