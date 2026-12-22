@@ -13,7 +13,12 @@ const DURA = 8
 
 function crearReloj() {
   let t = 0
-  return { get: () => t, set: (v: number) => void (t = v) }
+  return {
+    get: () => t,
+    set(v: number) {
+      t = v
+    }
+  }
 }
 
 type Reloj = ReturnType<typeof crearReloj>

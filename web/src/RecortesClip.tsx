@@ -1069,7 +1069,13 @@ export function MonitorRecortes(props: {
     if (!c) return
     c.current = {
       toggle: () => (reproduciendo ? parar() : empezar(termino ? 0 : posV)),
-      ir: (t) => (reproduciendo ? empezar(clamp(t, 0, durV)) : verFrame(t)),
+      ir: (t) => {
+        if (!reproduciendo) return verFrame(t)
+        // Sonando, `cuadro` le da el segundo al reloj en el próximo repintado: dos flechas en el mismo saldrían del mismo.
+        const s = clamp(t, 0, durV)
+        empezar(s)
+        onTiempo.current?.(s)
+      },
       recorrer
     }
     return () => {
