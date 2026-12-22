@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -170,6 +171,29 @@ def duracion(clip: Path) -> float:
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration:format=duration", "-of", "default=nw=1:nk=1", str(clip)], capture_output=True, text=True, check=True)
     valores = [float(v) for v in r.stdout.split() if v.replace(".", "", 1).isdigit()]
     return valores[0]
+
+
+@functools.cache
+def rejilla(clip: Path, fps: int) -> tuple[int, int]:
+    """El primer cuadro de la imagen del clip y el que sigue al último, contados en la rejilla de `fps` por segundo
+    desde el tiempo 0 del archivo: los que da `fps` sobre el clip entero (redondea al cuadro más cercano)."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time", "-of", "default=nw=1:nk=1", str(clip)], capture_output=True, text=True, check=True)
+    try:
+        inicio = Fraction(r.stdout.strip())
+    except ValueError:  # N/A
+        inicio = Fraction(0)
+    return _redondo(inicio * fps), _redondo((inicio + Fraction(str(duracion(clip)))) * fps)
+
+
+def _redondo(x: Fraction) -> int:
+    """Al entero más cercano, los medios hacia arriba: como FFmpeg pasa un tiempo a cuadros (`av_rescale_q`)."""
+    return math.floor(x + Fraction(1, 2))
+
+
+def _cuadro(t: float, fps: int) -> int:
+    """El primer cuadro de la rejilla de `fps` en o después de `t`, escrito como va en el grafo (milésimas): el que un
+    `trim` que empieza o acaba en `t` deja o quita."""
+    return math.ceil(Fraction(f"{t:.3f}") * fps)
 
 
 def segundos(texto: str) -> float:
@@ -370,6 +394,22 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         duras.append(sum(b - a for a, b in segs) / (1.0 if meta.get("congelarEn") is not None else vel))
     filtros = []
     n = len(clips)
+    # Con `bordes`, la imagen de cada pieza empieza en `arranque[i]`: el cuadro de la salida donde empieza su audio (el
+    # `offset` de su xfade, redondeado como FFmpeg). xfade empieza en el primer cuadro de lo unido que llega a ese punto.
+    # Si no hay ninguno, el fundido no empieza nunca y FFmpeg (de 6.1 a 8.0) sigue con la pieza siguiente desde el
+    # tiempo 0: lo que viene detrás se pierde y el video se congela (#126). Antes la imagen de cada pieza eran solo los
+    # cuadros de su recorte, que pueden ser casi uno menos que su audio, y sin transición elegida el borde solapa 20 ms
+    # de audio (`CORTE_SUTIL`) pero al menos un cuadro de imagen: en cada borde la imagen se quedaba más atrás del audio,
+    # hasta no llegar al siguiente. Ahora cada pieza da los cuadros que pide su lugar en la salida (`pide`), hasta el
+    # último de su fundido con la siguiente: los de su recorte y, si faltan, los que siguen en su clip. Si el clip ya
+    # no tiene más, su último cuadro se queda los que falten (uno o dos) y la imagen no se adelanta al audio.
+    arranque = [0]
+    if bordes is not None:
+        acc = duras[0]
+        for i in range(1, n):
+            off = acc - bordes[i - 1][1]
+            arranque.append(_redondo(Fraction(f"{off:.3f}") * fps_salida))
+            acc = off + duras[i]
     for i, (c, segs) in enumerate(zip(clips, partes)):
         inp = entrada[i]
         k = len(segs)
@@ -389,13 +429,37 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         a_off = float(cfg.get("audioOffset", 0) or 0)
         clip_dur = duracion(c)
         d = duras[i]
+        pide = 0
+        if bordes is not None and i < n - 1:
+            pide = arranque[i + 1] - arranque[i] + max(1, _redondo(Fraction(f"{bordes[i][1]:.3f}") * fps_salida))
+        # Lo que dura la imagen de una pieza que se hace de un cuadro fijo (congelada, oculta): al menos `d`, y al menos
+        # `pide` cuadros. Un `color` o un `trim=duration` de `dv` dan al menos ceil(dv × fps) cuadros.
+        dv = max(d, math.ceil(pide * 1000 / fps_salida) / 1000)
+        fijos = math.ceil(Fraction(f"{max(dv, 0.01):.3f}") * fps_salida)
         if cong is not None:
+            cuadros = fijos
             t_f = max(0.0, min(clip_dur - 0.05, float(cong)))
-            filtros.append(f"[{inp}:v]trim=start={t_f:.3f}:end={t_f + 0.08:.3f},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={d:.3f},trim=duration={d:.3f}[cv{i}]")
+            filtros.append(f"[{inp}:v]trim=start={t_f:.3f}:end={t_f + 0.08:.3f},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={dv:.3f},trim=duration={dv:.3f}[cv{i}]")
             filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={max(d, 0.01):.3f},asetpts=PTS-STARTPTS[ca{i}]")
         else:
+            # Cada tramo se corta en la rejilla de cuadros de la salida (`fps` antes de `trim`): así da justo los cuadros
+            # de su rango, sea cual sea la tasa del clip. Cortado antes de llevarlo a `fps`, uno de 24 o de 60 daba uno
+            # más o uno menos según dónde cayera el corte. En un clip ya a esa tasa son los mismos cuadros que antes.
+            k0, k1 = rejilla(c, fps_salida)
+            tramos = [[_cuadro(a, fps_salida), _cuadro(b, fps_salida)] for a, b in segs]
+            propios = sum(max(0, min(z, k1) - max(y, k0)) for y, z in tramos)
+            v = Fraction(f"{vel:.4f}") if abs(vel - 1.0) > 0.01 else Fraction(1)
+            # Los que faltan para `pide`, tras la velocidad: el `fps` de abajo deja la parte entera de cuadros / velocidad.
+            falta = max(0, math.ceil(pide * v) - propios)
+            if falta and reversa:  # al revés, lo que sigue en el clip es lo que va antes del primer tramo
+                tramos[0][0] = max(k0, min(tramos[0][0], k1) - falta)
+            elif falta:
+                tramos[-1][1] = min(k1, max(tramos[-1][1], k0) + falta)
+            propios = sum(max(0, min(z, k1) - max(y, k0)) for y, z in tramos)
+            cuadros = math.floor(propios / v)
             for j, (a, b) in enumerate(segs):
-                filtros.append(f"[{inp}:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[sv{i}_{j}]")
+                y, z = tramos[j]
+                filtros.append(f"[{inp}:v]fps={fps_salida},trim=start={y / fps_salida:.6f}:end={z / fps_salida:.6f},setpts=PTS-STARTPTS[sv{i}_{j}]")
                 if hay_audio(c) and not mudo:
                     sa = max(0.0, a - a_off)
                     sb = min(clip_dur, max(sa + 0.01, b - a_off))
@@ -424,7 +488,8 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
                 filtros.append(f"{v_chain}null[cv{i}]")
                 filtros.append(f"{a_chain}anull[ca{i}]")
         if oculto:
-            filtros.append(f"color=c=black:s={ancho}x{alto}:d={max(d, 0.01):.3f}:r={fps_salida},format=yuv420p[v{i}]")
+            cuadros = fijos
+            filtros.append(f"color=c=black:s={ancho}x{alto}:d={max(dv, 0.01):.3f}:r={fps_salida},format=yuv420p[v{i}]")
         else:
             crop_f = ""
             if isinstance(crop_cfg, dict):
@@ -434,7 +499,8 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
                 ch = max(0.1, min(1.0 - cy, float(crop_cfg.get("h", 1) or 1)))
                 if cx > 0.005 or cy > 0.005 or cw < 0.995 or ch < 0.995:
                     crop_f = f"crop=iw*{cw:.4f}:ih*{ch:.4f}:iw*{cx:.4f}:ih*{cy:.4f},"
-            filtros.append(f"[cv{i}]{crop_f}scale={ancho}:{alto}:force_original_aspect_ratio=increase,crop={ancho}:{alto},setsar=1,fps={fps_salida}[v_pre{i}]")
+            queda = f",tpad=stop_mode=clone:stop={pide - cuadros}" if pide > cuadros else ""
+            filtros.append(f"[cv{i}]{crop_f}scale={ancho}:{alto}:force_original_aspect_ratio=increase,crop={ancho}:{alto},setsar=1,fps={fps_salida}{queda}[v_pre{i}]")
             # Color y filtros con soporte de keyframes por fotograma.
             br0 = max(-0.5, min(0.5, float(color_cfg.get("brillo", 0) or 0)))
             ct0 = max(0.5, min(2.0, float(color_cfg.get("contraste", 1) or 1)))
@@ -479,7 +545,7 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
                 rot_ex = _kf_expr(kfs, "rotacion", 0.0)
                 op_ex = _kf_expr(kfs, "opacidad", 1.0)
                 filtros.append(f"[v_base{i}]format=rgba,scale=w='max(2,trunc(iw*({es_ex})/2)*2)':h='max(2,trunc(ih*({es_ex})/2)*2)':eval=frame,rotate=a='({rot_ex})*PI/180':ow=rotw(iw):oh=roth(ih):c=none,colorchannelmixer=aa={op_ex}[v_ov{i}]")
-                filtros.append(f"color=c=black:s={ancho}x{alto}:d={max(d, 0.01):.3f}:r={fps_salida},format=rgba[bg{i}]")
+                filtros.append(f"color=c=black:s={ancho}x{alto}:d={max(dv, 0.01):.3f}:r={fps_salida},format=rgba[bg{i}]")
                 filtros.append(f"[bg{i}][v_ov{i}]overlay=x='(W-w)/2+({x_ex})*W':y='(H-h)/2+({y_ex})*H':shortest=1,format=yuv420p[v{i}]")
             else:
                 filtros.append(f"[v_base{i}]format=yuv420p[v{i}]")
@@ -504,7 +570,7 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         for i in range(1, n):
             tipo, t = bordes[i - 1]
             off = acc - t
-            filtros.append(f"[{cv}][v{i}]xfade=transition={tipo}:duration={t:.3f}:offset={off:.3f}[xv{i}]")
+            filtros.append(f"[{cv}][v{i}]xfade=transition={tipo}:duration={t:.3f}:offset={arranque[i] / fps_salida:.6f}[xv{i}]")
             filtros.append(f"[{ca}][a{i}]acrossfade=d={t:.3f}[xa{i}]")
             cv, ca, acc = f"xv{i}", f"xa{i}", off + duras[i]
         mapas = [f"[{cv}]", f"[{ca}]"]
@@ -560,7 +626,9 @@ def montar_y_codificar(montaje: tuple[list[str], str, str, str], capa: Path | No
                                "-map", ma, "-c:a", "pcm_s16le", str(audio)], stdout=subprocess.PIPE)
     assert montar.stdout is not None
     capa_in = ["-i", str(capa)] if capa else []
-    imagen = ["-filter_complex", "[0:v][1:v]overlay=0:0[vout]", "-map", "[vout]"] if capa else ["-map", "0:v", *filtro]
+    # La capa dura 0,2 s más que el video: `shortest` acaba con el video. Sin él, `overlay` repetía el último cuadro del
+    # video bajo la capa hasta que ella acababa.
+    imagen = ["-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1[vout]", "-map", "[vout]"] if capa else ["-map", "0:v", *filtro]
     try:
         ffmpeg_progreso("-f", "matroska", "-i", "pipe:0", *capa_in, *imagen, *codificar, "-an", str(video),
                         total_dur=largo, pct_ini=30, pct_fin=92, etapa="Componiendo y codificando video", cwd=cwd,
