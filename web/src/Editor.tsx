@@ -2107,7 +2107,8 @@ export function Editor(props: PropsDeVideo) {
                       {textoObj.texto || 'Título'}
                     </span>
                   </div>
-                  <div className="rec-inspector-cuerpo">
+                  {/* Uno por texto: al elegir otro, sus campos nacen de nuevo y el deshacer del navegador no pasa de uno a otro. */}
+                  <div className="rec-inspector-cuerpo" key={textoObj.id}>
                     <label className="rec-campo">
                       <span className="muted">Contenido</span>
                       <textarea
@@ -2486,7 +2487,8 @@ export function Editor(props: PropsDeVideo) {
                     {errorSubs && <span className="bad small">{errorSubs}</span>}
 
                     {subObj ? (
-                      <div className="rec-seccion">
+                      // Una por línea, como los textos: el deshacer del navegador no pasa de una a otra.
+                      <div className="rec-seccion" key={subObj.id}>
                         <label className="rec-campo">
                           <span className="muted">Texto de línea</span>
                           <textarea
@@ -4312,7 +4314,8 @@ function SubtitulosPropiosEditor({
       {(errorSubs || error) && <span className="bad small">{errorSubs || error}</span>}
 
       {frase ? (
-        <div className="rec-seccion">
+        // Una por línea, como los textos: el deshacer del navegador no pasa de una a otra.
+        <div className="rec-seccion" key={idx}>
           <label className="rec-campo">
             <span className="muted">Texto de línea</span>
             <textarea
