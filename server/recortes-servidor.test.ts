@@ -993,3 +993,143 @@ test('la portada de «El Diff» sale marcada con hermit-portada, y solo cuando v
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+/* ---------- El contrato de las capas: filas de solo lectura (Spec 15.O, issue 171) ---------- */
+
+/**
+ * Un proyecto `post` de un estilo del motor: su MP4 en `out/`, la voz en `public/sonido/` y un `src/edicion.json`
+ * escrito por el `Comp` de la base, con una tarjeta, un titular, la marca, el CTA, un subtítulo, un adorno y el material.
+ */
+async function proyectoDelMotor(trabajo: string) {
+  const dir = join(trabajo, 'caso')
+  mkdirSync(join(dir, 'out'), { recursive: true })
+  mkdirSync(join(dir, 'public', 'sonido'), { recursive: true })
+  await mp4De(join(dir, 'out', 'caso.mp4'), 'black', 2)
+  writeFileSync(join(dir, 'public', 'sonido', 'voz.wav'), 'wav')
+  const programa = [
+    'import os, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'from comp import Comp',
+    'os.chdir(sys.argv[2])',
+    'os.makedirs("src", exist_ok=True)',
+    'open("tokens.css", "w").write(":root{}")',
+    'c = Comp(2, 1080, 1920, cid="cri")',
+    'c.escena("Tarjeta 1", 0, 1)',
+    'c.clip(0, 1, \'<div class="cri-quote">CASO 4</div>\', 1, pieza="tarjeta")',
+    'c.clip(1, 2, \'<div class="pol-titular">ÚLTIMA HORA</div>\', 20, pieza="titular")',
+    'c.clip(0, 2, \'<div class="pub-marca">ACME</div>\', 8, pieza="marca")',
+    'c.clip(1.5, 2, \'<div class="pub-pill"><span>COMPRA YA</span></div>\', 10, pieza="cta")',
+    'c.clip(0.2, 0.9, \'<div><span class="w">HOLA</span> <span class="w">YA</span></div>\', 85, pieza="subtitulo")',
+    'c.clip(1, 1.4, \'<div class="top-flash"></div>\', 95, pieza="flash")',
+    'c.video(1, 2, "material/clip.mp4", 0, 1, pieza="material")',
+    'c.write("src/edicion.json", tokens="tokens.css", title="Caso",',
+    '        sonido={"voz": {"src": "sonido/voz.wav", "desde": 0, "hasta": 60, "volumen": 1}})',
+    ''
+  ].join('\n')
+  await correr(rutaPython(), [
+    '-I',
+    '-B',
+    '-X',
+    'utf8',
+    '-c',
+    programa,
+    join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts'),
+    dir
+  ])
+  return dir
+}
+
+test('el GET de un proyecto del motor trae cada capa declarada como fila de solo lectura', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-capas-'))
+  const p = await apiPost('video-crimen', trabajo)
+  try {
+    const dir = await proyectoDelMotor(trabajo)
+    const d = await (await fetch(`${p.base}/api/recortes?proyecto=${encodeURIComponent(dir)}`)).json()
+    assert.equal(d.modo, 'post')
+    assert.deepEqual(
+      d.textos.map((t: { id: string; capa?: string; texto: string; desde: number; hasta: number; ref?: boolean }) => [
+        t.id,
+        t.capa ?? 'texto',
+        t.texto,
+        t.desde,
+        t.hasta,
+        t.ref
+      ]),
+      [
+        ['c1', 'tarjeta', 'CASO 4', 0, 1, true],
+        ['c2', 'texto', 'ÚLTIMA HORA', 1, 2, true],
+        ['c3', 'texto', 'ACME', 0, 2, true],
+        ['c4', 'texto', 'COMPRA YA', 1.5, 2, true],
+        ['v7', 'material', 'clip.mp4', 1, 2, true]
+      ]
+    )
+    assert.deepEqual(
+      d.subtitulos.map((s: { id: string; texto: string; inicio: number; fin: number; ref?: boolean }) => [
+        s.id,
+        s.texto,
+        s.inicio,
+        s.fin,
+        s.ref
+      ]),
+      [['c5', 'HOLA YA', 0.2, 0.9, true]]
+    )
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+test('guardar con una fila de solo lectura cambiada no aplica el cambio, y la declaración queda igual byte a byte', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-capas-'))
+  const p = await apiPost('video-crimen', trabajo)
+  try {
+    const dir = await proyectoDelMotor(trabajo)
+    const qd = `proyecto=${encodeURIComponent(dir)}`
+    const declaracion = join(dir, 'src', 'edicion.json')
+    const antes = huella(declaracion)
+    const d = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    // El Editor manda las filas como las tiene: una de solo lectura con otro texto, otra sin la marca `ref` (un
+    // cliente viejo o un error) y una línea de subtítulo cambiada. Más un texto propio, que sí se guarda.
+    const textos = d.textos.map((t: { id: string; texto: string; ref?: boolean }) =>
+      t.id === 'c1' ? { ...t, texto: 'OTRO CASO' } : t.id === 'c2' ? { ...t, ref: undefined, texto: 'CAMBIADO' } : t
+    )
+    textos.push({ id: 'txt-mio', texto: 'Mío', desde: 0, hasta: 1 })
+    const subtitulos = d.subtitulos.map((s: { texto: string }) => ({ ...s, texto: 'OTRA COSA' }))
+    const r = await fetch(`${p.base}/api/recortes`, {
+      method: 'POST',
+      body: JSON.stringify({ proyecto: dir, recortes: { version: 2, clips: {}, textos, subtitulos } })
+    })
+    assert.equal(r.status, 200, await r.text())
+    const guardado = JSON.parse(readFileSync(join(dir, 'recortes.json'), 'utf8'))
+    assert.deepEqual(
+      (guardado.textos ?? []).map((t: { id: string }) => t.id),
+      ['txt-mio']
+    )
+    assert.deepEqual(guardado.subtitulos ?? [], [])
+    assert.equal(huella(declaracion), antes, 'src/edicion.json no cambia')
+    // Al volver a abrirlo, las filas son las de la declaración.
+    const d2 = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    assert.deepEqual(
+      d2.textos.map((t: { id: string; texto: string }) => [t.id, t.texto]),
+      [
+        ['txt-mio', 'Mío'],
+        ['c1', 'CASO 4'],
+        ['c2', 'ÚLTIMA HORA'],
+        ['c3', 'ACME'],
+        ['c4', 'COMPRA YA'],
+        ['v7', 'clip.mp4']
+      ]
+    )
+    assert.deepEqual(
+      d2.subtitulos.map((s: { texto: string }) => s.texto),
+      ['HOLA YA']
+    )
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
