@@ -379,3 +379,160 @@ test('un proyecto viejo sin capas nuevas se abre exactamente como antes', () => 
     }
   }
 })
+
+// Spec 15.P (issue 173): un estilo cuyo render lee las capas cambiadas (`public/edicion.json` → `capas`) lo dice en cada
+// capa que se puede editar (`editable: true`). Sin esa marca, la fila sigue siendo de solo lectura (X6).
+
+test('el Comp de un estilo que lee las capas marca editables solo las de texto, tarjeta y subtítulo', () => {
+  const r = py(`
+import json, os, shutil, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+from comp import Comp
+import declaracion as d
+tmp = tempfile.mkdtemp()
+os.chdir(tmp)
+os.makedirs("src")
+open("t.css", "w").write("")
+docs = {}
+for editables in (False, True):
+    c = Comp(4, 1080, 1920, cid="x", editables=editables)
+    c.clip(0, 1, "<b>a</b>", 1, pieza="textos")
+    c.clip(1, 2, "<b>b</b>", 1, pieza="tarjeta")
+    c.clip(1, 2, "<b>c</b>", 1, pieza="subtitulo")
+    c.clip(0, 4, '<img src="a.jpg">', 1, pieza="material")
+    c.clip(0, 1, "<i></i>", 1, pieza="flash")
+    c.video(0, 4, "clips/a.mp4", 0, 1)
+    c.write("src/edicion.json", tokens="t.css")
+    doc = json.load(open("src/edicion.json", encoding="utf-8"))
+    docs[str(editables)] = [x.get("editable") for x in doc["clips"] + doc["videos"]]
+os.chdir(tempfile.gettempdir())
+shutil.rmtree(tmp)
+print(json.dumps({"docs": docs, "editables": list(d.EDITABLES),
+                  "ayudante": d.texto("c1", 0, 1, "<b>x</b>", editable=True).get("editable")}))
+`)
+  // Sin la marca, la capa sale como antes, sin la clave.
+  assert.deepEqual(r.docs.False, [null, null, null, null, null, null])
+  assert.deepEqual(r.docs.True, [true, true, true, null, null, null])
+  assert.deepEqual(r.editables, ['texto', 'tarjeta', 'subtitulo'])
+  assert.equal(r.ayudante, true)
+})
+
+/** Una declaración con capas editables (y una que no lo es), y lo cambiado en `public/edicion.json`. */
+function proyectoEditable(capas?: unknown): string {
+  const dir = proyecto({
+    fps: 30,
+    duracion: 90,
+    clips: [
+      { id: 'c1', f0: 0, f1: 30, pieza: 'tarjeta', editable: true, html: '<div>CASO 4</div><i></i><div>HOY</div>' },
+      { id: 'c2', f0: 30, f1: 60, pieza: 'texto', editable: true, html: '<div class="t">ÚLTIMA HORA</div>' },
+      { id: 'c3', f0: 0, f1: 90, pieza: 'marca', html: '<div>ACME</div>' },
+      { id: 'c4', f0: 0, f1: 90, pieza: 'material', editable: true, html: '<img src="a.jpg">' },
+      {
+        id: 'c5',
+        f0: 6,
+        f1: 27,
+        pieza: 'subtitulo',
+        editable: true,
+        html: '<span class="w">HOLA</span> <span class="w">YA</span>'
+      }
+    ]
+  })
+  if (capas !== undefined) {
+    mkdirSync(join(dir, 'public'), { recursive: true })
+    writeFileSync(join(dir, 'public', 'edicion.json'), JSON.stringify({ capas }))
+  }
+  return dir
+}
+
+test('una capa editable sale editable, con la versión del estilo; la marca y el material no', () => {
+  const dir = proyectoEditable()
+  try {
+    const d = leerDeclaracion(dir)
+    assert.ok(d)
+    assert.deepEqual(
+      d.textos.map((t) => [t.id, t.texto, t.editable ?? false, t.textos, t.estilo]),
+      [
+        [
+          'c1',
+          'CASO 4 HOY',
+          true,
+          ['CASO 4', 'HOY'],
+          { texto: 'CASO 4 HOY', desde: 0, hasta: 1, textos: ['CASO 4', 'HOY'] }
+        ],
+        ['c2', 'ÚLTIMA HORA', true, undefined, { texto: 'ÚLTIMA HORA', desde: 1, hasta: 2 }],
+        ['c3', 'ACME', false, undefined, undefined],
+        ['c4', 'a.jpg', false, undefined, undefined]
+      ]
+    )
+    assert.deepEqual(
+      d.subtitulos.map((s) => [s.id, s.texto, s.editable, s.estilo]),
+      [['c5', 'HOLA YA', true, { texto: 'HOLA YA', inicio: 0.2, fin: 0.9 }]]
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('lo cambiado en `capas` se ve en las filas; lo desconocido, lo mal formado y lo no editable se ignora', () => {
+  const dir = proyectoEditable({
+    c1: { textos: ['CASO 5', 7] },
+    c2: { texto: 'OTRA HORA', f0: 36, f1: 66 },
+    c3: { texto: 'NO EDITABLE' },
+    c4: { texto: 'TAMPOCO' },
+    c5: { texto: 'HOLA YA MISMO', f0: 9, f1: 3 },
+    nadie: { texto: 'X' },
+    c9: 'nada'
+  })
+  try {
+    const d = leerDeclaracion(dir)
+    assert.ok(d)
+    assert.deepEqual(
+      d.textos.map((t) => [t.id, t.texto, t.desde, t.hasta, t.textos]),
+      [
+        ['c1', 'CASO 5 HOY', 0, 1, ['CASO 5', 'HOY']],
+        ['c2', 'OTRA HORA', 1.2, 2.2, undefined],
+        ['c3', 'ACME', 0, 3, undefined],
+        ['c4', 'a.jpg', 0, 3, undefined]
+      ]
+    )
+    // El tramo al revés no se aplica: la línea queda en el suyo, con su texto nuevo.
+    assert.deepEqual(
+      d.subtitulos.map((s) => [s.id, s.texto, s.inicio, s.fin]),
+      [['c5', 'HOLA YA MISMO', 0.2, 0.9]]
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('una declaración de Publicidad de antes (sin `editable`) se abre igual aunque haya `capas` en la edición', () => {
+  const doc = {
+    fps: 30,
+    duracion: 90,
+    clips: [
+      {
+        id: 'c1',
+        f0: 0,
+        f1: 30,
+        pieza: 'textos',
+        html: '<div class="pub-tit">HOLA</div><div class="pub-sub">YA</div>'
+      },
+      { id: 'c2', f0: 6, f1: 27, pieza: 'subtitulo', html: '<span class="w">HOLA</span>' }
+    ]
+  }
+  const sin = proyecto(doc)
+  const con = proyecto(doc)
+  try {
+    mkdirSync(join(con, 'public'), { recursive: true })
+    writeFileSync(join(con, 'public', 'edicion.json'), JSON.stringify({ capas: { c1: { texto: 'X' }, c2: { f0: 0 } } }))
+    const antes = JSON.stringify(leerDeclaracion(sin))
+    assert.equal(
+      antes,
+      '{"audios":[],"textos":[{"id":"c1","texto":"HOLA YA","desde":0,"hasta":1,"plantilla":"titulo","animacion":"pop","x":0.5,"y":0.22,"escala":1,"color":"#ffffff","ref":true}],"subtitulos":[{"id":"c2","inicio":0.2,"fin":0.9,"texto":"HOLA","ref":true}],"escenas":[]}'
+    )
+    assert.equal(JSON.stringify(leerDeclaracion(con)), antes)
+  } finally {
+    rmSync(sin, { recursive: true, force: true })
+    rmSync(con, { recursive: true, force: true })
+  }
+})

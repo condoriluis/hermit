@@ -3,23 +3,29 @@ import assert from 'node:assert/strict'
 import {
   aplicarAccionTimeline,
   cortarAudioEnEdicion,
+  editarCapa,
   enlazarAudioEnEdicion,
   exportNegado,
   parchearAudioEnEdicion,
   pideRender,
   quitarAudiosEnEdicion,
   recortarAudioEnEdicion,
+  restaurarCapa,
   separarAudioEnEdicion
 } from './recortes-acciones.ts'
+import { editorClipsReducer, estadoInicialEditor, type SnapshotEdicion } from './editor-clips.ts'
 import {
   type AjusteClip,
   type ClipRecorte,
+  capaCambiada,
   durPista,
   normalizarAudios,
   normalizarRecortes,
+  type OverlayTexto,
   type PistaAudio,
   type RecortesDoc,
-  serializarRecortes
+  serializarRecortes,
+  type SubtituloItem
 } from './recortes.ts'
 
 const clip = (nombre: string, duracion = 8): ClipRecorte => ({
@@ -500,4 +506,92 @@ test('pideRender: un lote con la acción render, y nada más la cuenta', () => {
   assert.equal(pideRender([{ tipo: 'trim', clipId: 'a' }, { tipo: 'render' }]), true)
   assert.equal(pideRender([null, 'render', { tipo: 'Render' }]), false)
   assert.equal(pideRender([]), false)
+})
+
+// Spec 15.P (issue 173): las capas editables del estilo se editan como los textos propios, con deshacer.
+test('una capa del estilo: cambiar sus palabras, moverla, recortarla, restaurarla y deshacer', () => {
+  const titular: OverlayTexto = {
+    id: 'c2',
+    texto: 'ÚLTIMA HORA',
+    desde: 1,
+    hasta: 2,
+    ref: true,
+    editable: true,
+    estilo: { texto: 'ÚLTIMA HORA', desde: 1, hasta: 2 }
+  }
+  const tarjeta: OverlayTexto = {
+    id: 'c1',
+    texto: 'CASO 4 HOY',
+    desde: 0,
+    hasta: 1,
+    ref: true,
+    editable: true,
+    capa: 'tarjeta',
+    textos: ['CASO 4', 'HOY'],
+    estilo: { texto: 'CASO 4 HOY', desde: 0, hasta: 1, textos: ['CASO 4', 'HOY'] }
+  }
+  const fija: OverlayTexto = { id: 'c3', texto: 'ACME', desde: 0, hasta: 2, ref: true }
+  const linea: SubtituloItem = {
+    id: 'c5',
+    texto: 'HOLA YA',
+    inicio: 0.2,
+    fin: 0.9,
+    ref: true,
+    editable: true,
+    estilo: { texto: 'HOLA YA', inicio: 0.2, fin: 0.9 }
+  }
+  const snap: SnapshotEdicion = {
+    ajustes: {},
+    orden: [],
+    audios: [],
+    textos: [titular, tarjeta, fija],
+    subtitulos: [linea]
+  }
+  let st = editorClipsReducer(estadoInicialEditor(), { type: 'INIT', proyecto: 'p', snapshot: snap })
+  const mutar = (fn: (p: SnapshotEdicion) => SnapshotEdicion) => {
+    st = editorClipsReducer(st, { type: 'MUTAR', fn })
+  }
+  const fila = (id: string) => st.present.textos?.find((t) => t.id === id)
+
+  // Las palabras: el texto de un título, un texto de la tarjeta (su fila dice todos) y una línea de subtítulos.
+  mutar((p) => editarCapa(p, 'c2', { texto: 'ÚLTIMA NOTICIA' }))
+  assert.equal(fila('c2')?.texto, 'ÚLTIMA NOTICIA')
+  assert.equal(capaCambiada(fila('c2')), true)
+  mutar((p) => editarCapa(p, 'c1', { textos: ['CASO 5', 'HOY'] }))
+  assert.deepEqual(fila('c1')?.textos, ['CASO 5', 'HOY'])
+  assert.equal(fila('c1')?.texto, 'CASO 5 HOY')
+  mutar((p) => editarCapa(p, 'c5', { texto: 'HOLA YA MISMO' }))
+  assert.equal(st.present.subtitulos?.[0].texto, 'HOLA YA MISMO')
+
+  // Mover (el tramo entero) y recortar (un borde), en segundos; el subtítulo con sus `inicio` y `fin`.
+  mutar((p) => editarCapa(p, 'c2', { desde: 1.5, hasta: 2.5 }))
+  assert.deepEqual([fila('c2')?.desde, fila('c2')?.hasta], [1.5, 2.5])
+  mutar((p) => editarCapa(p, 'c2', { hasta: 2.2 }))
+  assert.deepEqual([fila('c2')?.desde, fila('c2')?.hasta], [1.5, 2.2])
+  mutar((p) => editarCapa(p, 'c5', { desde: 0.3, hasta: 1 }))
+  assert.deepEqual([st.present.subtitulos?.[0].inicio, st.present.subtitulos?.[0].fin], [0.3, 1])
+  // Un tramo imposible (el fin antes del inicio) no se aplica.
+  mutar((p) => editarCapa(p, 'c2', { hasta: 1 }))
+  assert.deepEqual([fila('c2')?.desde, fila('c2')?.hasta], [1.5, 2.2])
+
+  // Una capa que no es editable no cambia nunca.
+  mutar((p) => editarCapa(p, 'c3', { texto: 'OTRA', desde: 1 }))
+  assert.deepEqual(fila('c3'), fija)
+
+  // Deshacer vuelve atrás de a un paso, y rehacer lo devuelve.
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual([st.present.subtitulos?.[0].inicio, st.present.subtitulos?.[0].fin], [0.2, 0.9])
+  st = editorClipsReducer(st, { type: 'REDO' })
+  assert.deepEqual([st.present.subtitulos?.[0].inicio, st.present.subtitulos?.[0].fin], [0.3, 1])
+
+  // Restaurar: la versión del estilo, entera, y ya no está cambiada; se deshace como lo demás.
+  mutar((p) => restaurarCapa(p, 'c2'))
+  assert.deepEqual(fila('c2'), titular)
+  assert.equal(capaCambiada(fila('c2')), false)
+  mutar((p) => restaurarCapa(p, 'c1'))
+  assert.deepEqual(fila('c1'), tarjeta)
+  mutar((p) => restaurarCapa(p, 'c5'))
+  assert.deepEqual(st.present.subtitulos?.[0], linea)
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.equal(st.present.subtitulos?.[0].texto, 'HOLA YA MISMO')
 })
