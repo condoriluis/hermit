@@ -23,7 +23,8 @@ const A_LA_VEZ = 3
 
 export function miniaturas(dir: string) {
   try {
-    for (const f of readdirSync(dir)) if (f.startsWith('_') || Date.now() - statSync(join(dir, f)).mtimeMs > VIDA) rmSync(join(dir, f), { force: true })
+    for (const f of readdirSync(dir))
+      if (f.startsWith('_') || Date.now() - statSync(join(dir, f)).mtimeMs > VIDA) rmSync(join(dir, f), { force: true })
   } catch {}
 
   // Dos peticiones de la misma esperan al mismo FFmpeg.
@@ -40,7 +41,33 @@ export function miniaturas(dir: string) {
       const tmp = join(dir, `_${Math.random().toString(36).slice(2)}.webp`)
       // Un hilo cada uno: para un solo cuadro, repartirlo entre todos los núcleos tarda más (106 ms frente a 84 en un 1080p) y
       // le quita la máquina a la interfaz mientras se hacen las de una galería entera.
-      await execFileP('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-threads', '1', '-filter_threads', '1', '-i', origen, '-vf', filtro, '-frames:v', '1', '-c:v', 'libwebp', '-threads', '1', '-quality', '80', tmp], { timeout: 30_000 })
+      await execFileP(
+        'ffmpeg',
+        [
+          '-nostdin',
+          '-v',
+          'error',
+          '-y',
+          '-threads',
+          '1',
+          '-filter_threads',
+          '1',
+          '-i',
+          origen,
+          '-vf',
+          filtro,
+          '-frames:v',
+          '1',
+          '-c:v',
+          'libwebp',
+          '-threads',
+          '1',
+          '-quality',
+          '80',
+          tmp
+        ],
+        { timeout: 30_000 }
+      )
       renameSync(tmp, destino)
     } finally {
       const siguiente = turnos.shift()
@@ -55,7 +82,10 @@ export function miniaturas(dir: string) {
    */
   async function hecho(file: string, filtro: string, clave: string): Promise<string> {
     const st = statSync(file)
-    const destino = join(dir, `${createHash('sha1').update(`${file}|${st.mtimeMs}|${st.size}|${clave}`).digest('hex').slice(0, 16)}.webp`)
+    const destino = join(
+      dir,
+      `${createHash('sha1').update(`${file}|${st.mtimeMs}|${st.size}|${clave}`).digest('hex').slice(0, 16)}.webp`
+    )
     if (existsSync(destino)) return destino
     let hecha = enCurso.get(destino)
     if (!hecha) {
@@ -75,7 +105,12 @@ export function miniaturas(dir: string) {
 
   return {
     /** La miniatura de una imagen: su recorte 4:3 del centro. */
-    miniatura: (file: string) => hecho(file, `scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO}`, `${ANCHO}x${ALTO}`),
+    miniatura: (file: string) =>
+      hecho(
+        file,
+        `scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO}`,
+        `${ANCHO}x${ALTO}`
+      ),
     cuadro: proporcion,
     /**
      * Una foto con su proporción real, para la previa de un post de Facebook: la tarjeta enseña el post como se verá en
