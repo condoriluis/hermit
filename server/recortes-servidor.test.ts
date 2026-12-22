@@ -1133,3 +1133,66 @@ test('guardar con una fila de solo lectura cambiada no aplica el cambio, y la de
     rmSync(trabajo, { recursive: true, force: true })
   }
 })
+
+test('una acción addText nunca toma el id de una capa declarada: con ese id se niega, sin id recibe uno libre', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-capas-'))
+  const p = await apiPost('video-crimen', trabajo)
+  try {
+    const dir = await proyectoDelMotor(trabajo)
+    // Otro estilo puede nombrar sus capas como el Editor nombra los textos nuevos: una capa `txt-1`.
+    const declaracion = join(dir, 'src', 'edicion.json')
+    const doc = JSON.parse(readFileSync(declaracion, 'utf8'))
+    doc.clips.push({
+      id: 'txt-1',
+      f0: 0,
+      f1: 30,
+      z: 5,
+      cls: '',
+      style: '',
+      html: '<div>DEL ESTILO</div>',
+      pieza: 'texto'
+    })
+    writeFileSync(declaracion, JSON.stringify(doc))
+    const antes = huella(declaracion)
+    const accion = async (a: object) =>
+      fetch(`${p.base}/api/recortes/acciones`, { method: 'POST', body: JSON.stringify({ proyecto: dir, accion: a }) })
+    const guardados = () => {
+      try {
+        return (JSON.parse(readFileSync(join(dir, 'recortes.json'), 'utf8')).textos ?? []).map(
+          (t: { id: string; texto: string }) => [t.id, t.texto]
+        )
+      } catch {
+        return []
+      }
+    }
+    // Con el id de una capa declarada: se niega y no guarda nada.
+    for (const id of ['c1', 'v7', 'txt-1']) {
+      const r = await accion({ tipo: 'addText', id, texto: 'PISADO', desde: 0, hasta: 1 })
+      assert.equal(r.status, 400, `addText con id ${id}`)
+      assert.match((await r.json()).error, /capa del estilo/)
+    }
+    assert.deepEqual(guardados(), [])
+    // Sin id: recibe uno que ninguna capa declarada usa.
+    const r = await accion({ tipo: 'addText', texto: 'Mío', desde: 0, hasta: 1 })
+    assert.equal(r.status, 200, await r.text())
+    const [[id, texto]] = guardados()
+    assert.equal(texto, 'Mío')
+    assert.ok(!['c1', 'c2', 'c3', 'c4', 'c5', 'v7', 'txt-1'].includes(id), `id libre, no ${id}`)
+    // Al abrirlo, el texto propio y la capa del estilo están los dos, cada uno con lo suyo.
+    const d = await (await fetch(`${p.base}/api/recortes?proyecto=${encodeURIComponent(dir)}`)).json()
+    const filas = d.textos.map((t: { id: string; texto: string; ref?: boolean }) => [t.id, t.texto, !!t.ref])
+    assert.deepEqual(
+      filas.filter((f: unknown[]) => f[0] === id || f[0] === 'txt-1'),
+      [
+        [id, 'Mío', false],
+        ['txt-1', 'DEL ESTILO', true]
+      ]
+    )
+    assert.equal(huella(declaracion), antes, 'src/edicion.json no cambia')
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
