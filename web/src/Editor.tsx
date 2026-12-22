@@ -2073,7 +2073,9 @@ export function Editor(props: PropsDeVideo) {
             if (textoObj?.ref) {
               const id = textoObj.id
               return (
+                // Una por capa: al elegir otra, sus campos nacen de nuevo y el deshacer del navegador no pasa de una a otra.
                 <CapaDelEstilo
+                  key={textoObj.id}
                   tipo={textoObj.capa === 'tarjeta' ? 'Tarjeta' : textoObj.capa === 'material' ? 'Material' : 'Texto'}
                   texto={textoObj.texto}
                   desde={textoObj.desde}
@@ -2265,6 +2267,7 @@ export function Editor(props: PropsDeVideo) {
               const id = subObj.id
               return (
                 <CapaDelEstilo
+                  key={subObj.id}
                   tipo="Subtítulo"
                   texto={subObj.texto}
                   desde={subObj.inicio}
