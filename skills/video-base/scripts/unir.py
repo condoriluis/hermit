@@ -19,10 +19,13 @@ tamaño del formato (Veo da 720p) a 30 fps, limpia el fondo de cada clip (`sonid
 lo masteriza (`masterizar.mjs`, −14 LUFS y −1 dBTP). Deja lo que dicen en `revision/transcripcion.txt`, para compararlo con el guion, y salvo `--sin-subtitulos`
 lo pone encima en bloques de hasta tres palabras, con la más larga en amarillo. Las escenas con `voces/esc-NN.json`
 suenan con la voz TTS fija de cada personaje (`voces/personajes.json`, voz_tts.py) y sus subtítulos son
-el guion mismo. Deja `out/<estilo>-<nombre>.mp4`. La capa de subtítulos y textos (`revision/overlays.mov`) se reutiliza
-si no cambió nada de lo que la dibuja; `--sin-cache` la hace de nuevo.
+el guion mismo. Deja `out/<estilo>-<nombre>.mp4`. Si no cambió nada de lo que define ese MP4 (`clave_exportar`), lo
+deja como está y acaba al momento; si cambió, la capa de subtítulos y textos (`revision/overlays.mov`) se reutiliza si no
+cambió lo que la dibuja, y el video se codifica una sola vez (`montar_y_codificar`). `--sin-cache` lo hace todo de nuevo.
 """
 
+import functools
+import hashlib
 import json
 import math
 import os
@@ -80,6 +83,8 @@ MIN_PEDAZO = 0.2
 TRANSICIONES = {"fade", "fadeblack", "fadewhite", "dissolve", "slideleft", "slideright", "slideup", "slidedown", "circleopen", "circleclose", "pixelize", "radial"}
 TRANSICION_DUR = 0.4
 CORTE_SUTIL = 0.02
+# La tasa, el tope y el búfer de video de cada preset de exportación («auto» va por calidad, CRF 18).
+TASAS = {"alta": ("12M", "15M", "24M"), "media": ("6M", "8M", "12M"), "ligera": ("3M", "4M", "6M")}
 RECORTES = PROYECTO / "recortes.json"
 
 
@@ -102,10 +107,10 @@ def ffmpeg(*args: str) -> None:
     subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
-def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fin: int = 100, etapa: str = "Procesando", cwd: Path | None = None) -> None:
+def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fin: int = 100, etapa: str = "Procesando", cwd: Path | None = None, stdin=None) -> None:
     cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", "-progress", "pipe:1", "-nostats", *args]
     _emitir_progreso(pct_ini, etapa)
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=None, text=True, cwd=str(cwd) if cwd else None)
+    proc = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, stderr=None, text=True, cwd=str(cwd) if cwd else None)
     last_pct = pct_ini
     assert proc.stdout is not None
     for line in proc.stdout:
@@ -127,11 +132,11 @@ def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fi
 
 def _render_overlay(props_p: Path, destino: Path) -> bool:
     """La capa de subtítulos y textos (Remotion, `overlays/render.mjs`) para superponerla al video. El render
-    imprime su avance real a stdout como `HERMIT_OVERLAY: <0..1>` y aquí se lleva al tramo 76..86 de la barra:
+    imprime su avance real a stdout como `HERMIT_OVERLAY: <0..1>` y aquí se lleva al tramo 15..30 de la barra:
     así el export muestra qué está haciendo en vez de quedarse clavado en un punto. Si `destino` ya es la capa de
     estas props, el render la reutiliza al momento; `--sin-cache` lo obliga a dibujarla de nuevo. Devuelve si terminó
     bien."""
-    _emitir_progreso(76, "Preparando subtítulos y textos")
+    _emitir_progreso(15, "Preparando subtítulos y textos")
     sin_cache = ["--sin-cache"] if "--sin-cache" in sys.argv else []
     proc = subprocess.Popen(
         ["node", str(SKILL / "overlays" / "render.mjs"), str(props_p), str(destino), *sin_cache],
@@ -144,17 +149,21 @@ def _render_overlay(props_p: Path, destino: Path) -> bool:
         m = re.match(r"^HERMIT_OVERLAY:\s*([0-9]*\.?[0-9]+)", ln)
         if m:
             frac = min(1.0, max(0.0, float(m.group(1))))
-            _emitir_progreso(int(76 + frac * 10), "Renderizando subtítulos y textos")
+            _emitir_progreso(int(15 + frac * 15), "Renderizando subtítulos y textos")
         elif ln:
             print(ln, flush=True)
     return proc.wait() == 0
 
 
+# Cada clip se mide con ffprobe una vez por export: el montaje pregunta su duración y si tiene audio muchas veces, y cada
+# pregunta era un ffprobe (unos 50 ms: segundos en un proyecto de 60 clips).
+@functools.cache
 def con_audio(clip: Path) -> bool:
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(clip)], capture_output=True, text=True)
     return bool(r.stdout.strip())
 
 
+@functools.cache
 def duracion(clip: Path) -> float:
     """La de su imagen: el audio de Flow dura 8,04 s y la imagen 8,0, y cortar en la del archivo adelantaba el audio un
     cuadro por clip (y el video salía con menos fotogramas de los que dice su duración)."""
@@ -320,11 +329,12 @@ def _filtro_visual(filtro: str, inten: float) -> str:
     return ""
 
 
-def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: list[tuple[str, float]] | None, ancho: int, alto: int, salida: Path, audios: list[dict] | None = None, audios_extra: list[dict] | None = None, voz_rangos: list[tuple[float, float]] | None = None, piezas_meta: list[dict] | None = None, fps_salida: int = FPS, total_est: float = 0.0, limpiar_audio: bool = True) -> None:
-    """Todos al mismo tamaño, fps y audio. `partes[i]` son los tramos del clip i que quedan, en segundos de su
+def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: list[tuple[str, float]] | None, ancho: int, alto: int, audios: list[dict] | None = None, audios_extra: list[dict] | None = None, voz_rangos: list[tuple[float, float]] | None = None, piezas_meta: list[dict] | None = None, fps_salida: int = FPS, limpiar_audio: bool = True) -> tuple[list[str], str, str, str]:
+    """El montaje: todos al mismo tamaño, fps y audio. `partes[i]` son los tramos del clip i que quedan, en segundos de su
     fuente (los pedazos que dejó el editor tras recortar): se sueldan en orden y luego los clips van uno tras otro.
     Un clip sin audio va con silencio. Con `bordes`, la unión es una cadena xfade/acrossfade; sin ella, concat.
-    `audios[i]` ajusta el audio original (volumen/silencio/fade). `audios_extra` son pistas extra (música)."""
+    `audios[i]` ajusta el audio original (volumen/silencio/fade). `audios_extra` son pistas extra (música). Devuelve
+    las entradas de ffmpeg, el grafo y sus salidas de video y de audio, para `montar_y_codificar`."""
     # Las piezas del mismo clip repiten su archivo: una sola entrada de ffmpeg por ruta.
     unicos = []
     for c in clips:
@@ -532,7 +542,37 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             mezcla.append(f"[ex{j}]")
         filtros.append("".join(mezcla) + f"amix=inputs={len(mezcla)}:duration=first:dropout_transition=0:normalize=0,aresample=48000,aformat=channel_layouts=stereo[am]")
         mapas = [mapas[0], "[am]"]
-    ffmpeg_progreso(*entradas, "-filter_complex", ";".join(filtros), "-map", mapas[0], "-map", mapas[1], "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-c:a", "pcm_s16le", str(salida), total_dur=total_est, pct_ini=15, pct_fin=72, etapa="Componiendo video")
+    return entradas, ";".join(filtros), mapas[0], mapas[1]
+
+
+def montar_y_codificar(montaje: tuple[list[str], str, str, str], capa: Path | None, filtro: list[str], codificar: list[str],
+                       video: Path, audio: Path, largo: float, cwd: Path) -> None:
+    """El video se codifica una sola vez (Spec 21.C). Un FFmpeg hace el montaje y pasa los cuadros sin pérdida (Ut Video
+    en Matroska) por una tubería a otro, que pone encima la capa de subtítulos (`capa`, o el `filtro` ASS) y codifica
+    con `codificar` a `video`, sin audio; el audio del montaje queda en `audio` (WAV) para el master. Antes el montaje
+    iba a `crudo.mkv` con libx264 (CRF 16) y se volvía a codificar. Por Matroska, como antes: su base de tiempo de
+    1/1000 decide qué cuadro de la capa cae en cada cuadro del video (el desfase T2 de la auditoría 22.A), y sin ella
+    el MP4 cambiaría. Los dos van a la vez: el segundo marca el avance."""
+    entradas, grafo, mv, ma = montaje
+    base = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
+    montar = subprocess.Popen([*base, *entradas, "-filter_complex", grafo,
+                               "-map", mv, "-pix_fmt", "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1",
+                               "-map", ma, "-c:a", "pcm_s16le", str(audio)], stdout=subprocess.PIPE)
+    assert montar.stdout is not None
+    capa_in = ["-i", str(capa)] if capa else []
+    imagen = ["-filter_complex", "[0:v][1:v]overlay=0:0[vout]", "-map", "[vout]"] if capa else ["-map", "0:v", *filtro]
+    try:
+        ffmpeg_progreso("-f", "matroska", "-i", "pipe:0", *capa_in, *imagen, *codificar, "-an", str(video),
+                        total_dur=largo, pct_ini=30, pct_fin=92, etapa="Componiendo y codificando video", cwd=cwd,
+                        stdin=montar.stdout)
+    except BaseException:
+        montar.kill()
+        raise
+    finally:
+        montar.stdout.close()
+        montar.wait()
+    if montar.returncode != 0:
+        raise subprocess.CalledProcessError(montar.returncode, "ffmpeg (montaje)")
 
 
 def tiempo(s: float) -> str:
@@ -905,6 +945,100 @@ def _reemplazar_seguro(tmp: Path, destino: Path) -> None:
     tmp.unlink(missing_ok=True)
 
 
+# El export entero se reutiliza si no cambió nada de lo que define el MP4 (Spec 21.C). La clave es un hash de los
+# argumentos (el preset de exportación, el formato, la salida), cada clip, `recortes.json` y los audios que nombra, las
+# voces, guiones y portadas del proyecto, el código de los scripts de video-base y de los procesos de Hermit (Whisper),
+# las fuentes, el encoder de hardware medido y la clave del código de la capa de subtítulos (`overlays/clave.mjs`, la de
+# la Spec 21.B, con props vacías: las props salen de lo demás). Va en `revision/exportar.clave` con el tamaño y la fecha
+# del MP4 que dejó: se borra antes de exportar y se escribe solo si el export acabó bien.
+REGISTRO = "exportar.clave"
+# Lo que pesa menos que esto entra por su contenido (un guardado que no cambia nada no cuenta); lo más grande (clips,
+# audios, imágenes), por tamaño y fecha, sin leerlo.
+POR_CONTENIDO = 1 << 20
+
+
+def _huella(ruta: Path) -> str:
+    try:
+        st = ruta.stat()
+    except OSError:
+        return "-"
+    if not ruta.is_file():
+        return "-"
+    if st.st_size < POR_CONTENIDO:
+        return hashlib.sha256(ruta.read_bytes()).hexdigest()
+    return f"{st.st_size}:{st.st_mtime_ns}"
+
+
+def _huellas(carpeta: Path) -> list[tuple[str, str]]:
+    """Cada archivo de `carpeta` (con subcarpetas, sin cachés de Python ni dependencias), con su huella."""
+    if not carpeta.is_dir():
+        return []
+    return [(f.relative_to(carpeta).as_posix(), _huella(f)) for f in sorted(carpeta.rglob("*"))
+            if f.is_file() and not {"__pycache__", "node_modules"} & set(f.relative_to(carpeta).parts)]
+
+
+def _clave_capa(overlays: Path) -> str:
+    """La clave del código de la capa de subtítulos y textos (`claveOverlays` de la Spec 21.B con props vacías): cambia
+    con su código, sus fuentes y la versión de Remotion."""
+    js = "const [, url, raiz] = process.argv; const { claveOverlays } = await import(url); console.log(claveOverlays({}, raiz))"
+    try:
+        r = subprocess.run(["node", "--input-type=module", "-e", js, (overlays / "clave.mjs").as_uri(), str(overlays)],
+                           capture_output=True, text=True, timeout=60)
+        return r.stdout.strip() if r.returncode == 0 else "-"
+    except (OSError, subprocess.TimeoutExpired):
+        return "-"
+
+
+def clave_exportar(argv: list[str], proyecto: Path, clips: list[Path], encoder: str, procesos: Path,
+                   overlays: Path = SKILL / "overlays", scripts: Path = BASE) -> str:
+    """La clave de todo lo que define el MP4 de este export (ver REGISTRO). `argv` sin el programa."""
+    h = hashlib.sha256()
+
+    def parte(nombre: str, valor) -> None:
+        datos = json.dumps(valor, ensure_ascii=False).encode("utf-8")
+        h.update(f"{nombre}\0{len(datos)}\0".encode("utf-8"))
+        h.update(datos)
+
+    parte("args", [a for a in argv if a != "--sin-cache"])
+    parte("clips", [(str(c), _huella(c)) for c in clips])
+    recortes = proyecto / "recortes.json"
+    parte("recortes", _huella(recortes))
+    try:
+        audios = json.loads(recortes.read_text(encoding="utf-8")).get("audios") or []
+    except Exception:
+        audios = []
+    srcs = [a["src"] for a in audios if isinstance(a, dict) and isinstance(a.get("src"), str)]
+    parte("audios", [(s, _huella(proyecto / s)) for s in srcs])
+    for carpeta in ("voces", "dialogos", "portada"):
+        parte(carpeta, _huellas(proyecto / carpeta))
+    parte("portadas", [(p, _huella(proyecto / p)) for p in ("portada.png", "public/portada.png")])
+    parte("scripts", _huellas(scripts))
+    parte("fuentes", _huellas(SKILL / "assets" / "fonts"))
+    parte("procesos", _huellas(procesos))
+    parte("encoder", encoder)
+    parte("capa", _clave_capa(overlays))
+    return h.hexdigest()
+
+
+def _sigue(registro: Path, clave: str, final: Path) -> bool:
+    """Si el MP4 de la última vez es el de esta clave: el registro lo dice y el archivo no cambió desde entonces."""
+    try:
+        r = json.loads(registro.read_text(encoding="utf-8"))
+        st = final.stat()
+    except (OSError, ValueError):
+        return False
+    return (r.get("clave") == clave and r.get("salida") == str(final)
+            and r.get("tamano") == st.st_size and r.get("mtime_ns") == st.st_mtime_ns)
+
+
+def _apuntar(registro: Path, clave: str, final: Path) -> None:
+    st = final.stat()
+    tmp = registro.with_name(registro.name + ".tmp")
+    tmp.write_text(json.dumps({"clave": clave, "salida": str(final), "tamano": st.st_size, "mtime_ns": st.st_mtime_ns}),
+                   encoding="utf-8")
+    os.replace(tmp, registro)
+
+
 def main() -> None:
     reloj = time.perf_counter()
     # `--hasta NN=s`: dónde acaba ese clip, en vez de su corte (lo que suena o pasa tras la última palabra).
@@ -956,8 +1090,20 @@ def main() -> None:
     revision = PROYECTO / "revision"
     revision.mkdir(exist_ok=True)
     (PROYECTO / "out").mkdir(exist_ok=True)
-    from hermit import cobertura, encoder_video, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
+    # El Python de Hermit y Whisper, y el encoder de video, de video-base.
+    from hermit import PROCESOS, cobertura, encoder_abre, encoder_medido, encoder_software, encoder_video, transcribir
 
+    final = Path(salida_arg).resolve() if salida_arg else (PROYECTO / "out" / f"{estilo}-{nombre}.mp4")
+    final_tmp = final.with_name(f"_{final.name}")
+    registro = revision / REGISTRO
+    clave = clave_exportar(sys.argv[1:], PROYECTO, clips, encoder_medido(), PROCESOS)
+    if "--sin-cache" not in sys.argv and _sigue(registro, clave, final):
+        _etapa("Sin cambios", reloj)
+        _emitir_progreso(100, "Completado")
+        print(f"Nada cambió desde el último export: se reutiliza {final}")
+        print(f"Listo: {final}")
+        return
+    registro.unlink(missing_ok=True)
     reloj = _etapa("Leer clips", reloj)
     if es_post:
         tts = {}
@@ -1300,7 +1446,6 @@ def main() -> None:
     if audio_bitrate not in ("128k", "192k", "256k", "320k"):
         audio_bitrate = "192k"
 
-    crudo = revision / "crudo.mkv"
     largo = S[-1] + duras[-1] if duras else 0.0
     print(f"Uniendo {len(clips)} clips a {ancho}x{alto}@{fps_salida}fps ({bitrate_modo}): {largo:.1f} s…")
     # Las escenas TTS entran con su audio cambiado (`revision/esc-NN-voz.mp4`); las demás, el clip de Veo tal cual.
@@ -1358,26 +1503,15 @@ def main() -> None:
         if not a.get("silencio") and oc:
             voz_rangos.append((a["en"], a["en"] + max(0.0, (a["fin"] - a["inicio"]) if a["fin"] > a["inicio"] else 0.0)))
         audios_extra_final.append({**a, "ruta": a["src"]})
+    montaje = unir(clips_final, [list(map(tuple, p["segs"])) for p in piezas], bordes, ancho, alto, audios=audios, audios_extra=audios_extra_final, voz_rangos=voz_rangos, piezas_meta=piezas_meta, fps_salida=fps_salida, limpiar_audio=not es_post)
     reloj = _etapa("Preparar montaje", reloj)
-    unir(clips_final, [list(map(tuple, p["segs"])) for p in piezas], bordes, ancho, alto, crudo, audios=audios, audios_extra=audios_extra_final, voz_rangos=voz_rangos, piezas_meta=piezas_meta, fps_salida=fps_salida, total_est=largo, limpiar_audio=not es_post)
-    reloj = _etapa("Montaje", reloj)
 
-    final = Path(salida_arg).resolve() if salida_arg else (PROYECTO / "out" / f"{estilo}-{nombre}.mp4")
-    final_tmp = final.with_name(f"_{final.name}")
     if es_post:
-        audio_in = []
-        audio_map = "0:a"
         # En --post el video fuente ya trae sus subtítulos quemados: volver a quemarlos los duplica. Solo pasan los
         # textos overlay que el usuario agregó encima.
         con_ass = bool(textos_extra)
     else:
-        _emitir_progreso(74, "Masterizando audio")
-        audio = revision / "audio.wav"
-        subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(audio)], check=True)
-        reloj = _etapa("Master de audio", reloj)
         (revision / "transcripcion.json").write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        audio_in = ["-i", audio.name]
-        audio_map = "1:a"
         con_ass = ("--sin-subtitulos" not in sys.argv) or bool(textos_extra)
 
     # `fontsdir` quema las mismas fuentes de la vista previa (Inter y cía., en video-base/assets/fonts) en vez de
@@ -1422,38 +1556,38 @@ def main() -> None:
         )
     if overlays_mov is not None or con_ass:
         reloj = _etapa("Subtítulos y textos", reloj, "Remotion" if overlays_mov is not None else "ASS")
-    # HEVC (H.265): mismos bitrates pero con libx265 (`-tag:v hvc1` para que cualquier reproductor lo abra);
-    # en «auto» va por el encoder de la computadora (NVENC/QSV/VideoToolbox HEVC si lo hay).
-    enc_args = ({
-        "alta": ["-c:v", "libx265", "-b:v", "12M", "-maxrate", "15M", "-bufsize", "24M", "-preset", "medium", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-        "media": ["-c:v", "libx265", "-b:v", "6M", "-maxrate", "8M", "-bufsize", "12M", "-preset", "medium", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-        "ligera": ["-c:v", "libx265", "-b:v", "3M", "-maxrate", "4M", "-bufsize", "6M", "-preset", "medium", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-    }.get(bitrate_modo) or encoder_video(18, "hevc")) if codec_modo == "hevc" else ({
-        "alta": ["-c:v", "libx264", "-b:v", "12M", "-maxrate", "15M", "-bufsize", "24M", "-preset", "medium", "-pix_fmt", "yuv420p"],
-        "media": ["-c:v", "libx264", "-b:v", "6M", "-maxrate", "8M", "-bufsize", "12M", "-preset", "medium", "-pix_fmt", "yuv420p"],
-        "ligera": ["-c:v", "libx264", "-b:v", "3M", "-maxrate", "4M", "-bufsize", "6M", "-preset", "medium", "-pix_fmt", "yuv420p"],
-    }.get(bitrate_modo) or encoder_video(18))
-    # Desde revision/: la ruta del filtro `subtitles` en Windows (C:\…) rompe su sintaxis.
-    if overlays_mov is not None:
-        # crudo(0) + overlays(1) [+ audio.wav(2)] — el overlay lleva alpha y dura todo el video.
-        audio_map_final = "2:a" if audio_in else audio_map
-        ffmpeg_progreso(
-            "-i", crudo.name, "-i", overlays_mov.name, *audio_in,
-            "-filter_complex", "[0:v][1:v]overlay=0:0[vout]",
-            "-map", "[vout]", "-map", audio_map_final,
-            *enc_args, "-r", str(fps_salida), "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
-            "-c:a", "aac", "-b:a", audio_bitrate, "-movflags", "+faststart", str(final_tmp),
-            total_dur=largo, pct_ini=86, pct_fin=99, etapa="Exportando MP4 final", cwd=revision,
-        )
+    # El encoder de la computadora (`encoder_video`: NVENC/QSV/VideoToolbox/Media Foundation si `equipo.json` dice que
+    # ganó, H.264 o HEVC), con la misma meta que libx264/libx265: CRF 18 en «auto» o la tasa del preset. Si el de
+    # hardware no abre hoy, por software.
+    tasa = TASAS.get(bitrate_modo)
+    enc_args = encoder_video(18, codec_modo, tasa)
+    if not enc_args[1].startswith("lib") and not encoder_abre(enc_args, ancho, alto):
+        print(f"El encoder {enc_args[1]} no abre en esta computadora: se codifica por software.")
+        enc_args = encoder_software(18, codec_modo, tasa)
+    # El montaje, la capa y la codificación en una pasada (`montar_y_codificar`), desde revision/: la ruta del filtro
+    # `subtitles` en Windows (C:\…) rompe su sintaxis. El audio del montaje sale aparte para el master, y luego se junta
+    # con el video sin volver a codificarlo.
+    (revision / "crudo.mkv").unlink(missing_ok=True)  # el montaje intermedio de antes: ocupaba disco y ya no se usa
+    crudo = revision / "crudo.wav"
+    video_tmp = revision / "video.mp4"
+    montar_y_codificar(montaje, overlays_mov, video, [*enc_args, "-r", str(fps_salida), "-color_primaries", "bt709",
+                       "-color_trc", "bt709", "-colorspace", "bt709"], video_tmp, crudo, largo, revision)
+    reloj = _etapa("Montaje y codificación", reloj)
+    if es_post:
+        audio = crudo
     else:
-        ffmpeg_progreso(
-            "-i", crudo.name, *audio_in, "-map", "0:v", "-map", audio_map, *video,
-            *enc_args, "-r", str(fps_salida), "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
-            "-c:a", "aac", "-b:a", audio_bitrate, "-movflags", "+faststart", str(final_tmp),
-            total_dur=largo, pct_ini=78, pct_fin=99, etapa="Exportando MP4 final", cwd=revision,
-        )
+        _emitir_progreso(93, "Masterizando audio")
+        audio = revision / "audio.wav"
+        subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(audio)], check=True)
+        reloj = _etapa("Master de audio", reloj)
+    _emitir_progreso(96, "Guardando el MP4")
+    etiqueta = ["-tag:v", "hvc1"] if "hvc1" in enc_args else []
+    ffmpeg("-i", str(video_tmp), "-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:v", "copy", *etiqueta,
+           "-c:a", "aac", "-b:a", audio_bitrate, "-movflags", "+faststart", str(final_tmp))
+    video_tmp.unlink(missing_ok=True)
+    crudo.unlink(missing_ok=True)
     _reemplazar_seguro(final_tmp, final)
-    reloj = _etapa("Codificación final", reloj)
+    reloj = _etapa("Audio y MP4", reloj)
     # La portada como primer fotograma (PORTADA.md de video-base): unir.py rearma el video desde los clips y la
     # perdería; si el proyecto la tiene, se vuelve a poner (`portada.mjs` la marca y no la duplica). En horizontal
     # no entra: ahí `portada.png` es la miniatura de YouTube.
@@ -1465,6 +1599,10 @@ def main() -> None:
         if portada:
             subprocess.run(["node", str(BASE / "portada.mjs"), str(final), str(portada)], check=False)
             reloj = _etapa("Portada", reloj)
+    if overlays_mov is None and (subs_overlay or textos_extra):
+        print("Los subtítulos salieron con ASS porque Remotion falló: el próximo export no reutiliza este MP4.")
+    else:
+        _apuntar(registro, clave, final)
     _emitir_progreso(100, "Completado")
     print(f"Listo: {final}")
     if not es_post:
