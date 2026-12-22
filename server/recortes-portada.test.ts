@@ -17,9 +17,14 @@ import { basename, dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { calcularPosiciones, type ClipRecorte } from '../shared/recortes.ts'
 import { mensaje } from '../shared/errores.ts'
+// @ts-expect-error: un script de la skill, sin tipos
+import { opciones } from '../skills/video-base/scripts/ffmpeg.mjs'
+// @ts-expect-error: un script de la skill, sin tipos
+import * as portadaHtml from '../skills/video-base/scripts/portada_html.mjs'
 import { json } from './http.ts'
-import { portadaDe, recortes, RUTAS_PORTADA } from './recortes.ts'
+import { cuadroEn, portadaDe, recortes, RUTAS_PORTADA } from './recortes.ts'
 import type { Sessions } from './sessions.ts'
 import { readCards } from './skills.ts'
 
@@ -27,6 +32,10 @@ import { readCards } from './skills.ts'
  * La portada en el Editor (Spec 15.B.1): la busca donde la busca `unir.py` al exportar, la cambia por una imagen
  * escalada y recortada a su tamaño, manda la de antes a la Papelera (aquí, a una carpeta del test) y la devuelve con
  * «Deshacer». Sin FFmpeg, las pruebas que escalan se saltan.
+ *
+ * Y desde un cuadro del video (Spec 15.B.2): el HTML de `portada_html.mjs` es el de siempre con las banderas de
+ * siempre, `portada.json` se lee y se escribe limpio, y las rutas sacan el cuadro del clip bajo el cabezal y aplican la
+ * portada. Chrome no se abre: el test pone su propio `ejecutarPortada`, que deja una imagen y anota sus argumentos.
  */
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -92,6 +101,8 @@ let base = ''
 let cerrar = async () => {}
 /** Lo que se mandó a la «Papelera» del test: cada archivo, movido a `papelera/`. */
 const enPapelera: string[] = []
+/** Los argumentos de cada portada que se dibujó (el script, el cuadro, la salida y las banderas). */
+const ejecuciones: string[][] = []
 
 before(async () => {
   if (!hayFfmpeg) return
@@ -121,6 +132,25 @@ before(async () => {
           enPapelera.push(destino)
         }
         return rutas.filter((r) => existsSync(r))
+      },
+      // En vez de Chrome: una imagen del tamaño de la portada, y los argumentos anotados.
+      ejecutarPortada: async (args) => {
+        ejecuciones.push(args)
+        if (args.includes('--titulo=Falla del render')) throw new Error('Chrome no abrió')
+        const [w, h] = args.includes('--horizontal') ? [1280, 720] : [1080, 1920]
+        await execFileP('ffmpeg', [
+          '-v',
+          'error',
+          '-nostdin',
+          '-y',
+          '-f',
+          'lavfi',
+          '-i',
+          `color=c=magenta:s=${w}x${h}`,
+          '-frames:v',
+          '1',
+          args[2]
+        ])
       }
     }
   )
@@ -323,3 +353,393 @@ test('la acción setCover del agente pone de portada una imagen del proyecto, y 
   assert.equal(r.status, 400)
   rmSync(join(proyecto, 'portada.png'))
 })
+
+/* ---------- 15.B.2: la portada desde un cuadro del video ---------- */
+
+/**
+ * El HTML que armaba `portada_sin_ia.mjs` antes de la 15.B.2, copiado tal cual de su código: el módulo compartido tiene
+ * que dar, con las mismas banderas, esta misma página letra por letra.
+ */
+function htmlDeAntes(o: Record<string, unknown>, cuadro: string, fuente: string | null): string {
+  const horizontal = !!o.horizontal
+  const [W, H] = horizontal ? [1280, 720] : [1080, 1920]
+  const ZONA = horizontal
+    ? { arriba: 64, abajo: 656, izquierda: 64, derecha: 640 }
+    : { arriba: 300, abajo: 1350, izquierda: 120, derecha: 860 }
+  const titulo = o.titulo as string
+  const escapar = (s: string) =>
+    s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string)
+  const resaltar = typeof o.resaltar === 'string' ? o.resaltar.trim() : ''
+  const color = typeof o.color === 'string' ? o.color : '#fff'
+  const golpe = resaltar ? (typeof o.color === 'string' ? o.color : '#ffe600') : color
+  let tituloHtml = escapar(titulo.trim())
+  const i = resaltar ? titulo.toLowerCase().indexOf(resaltar.toLowerCase()) : -1
+  if (i >= 0) {
+    tituloHtml = `${escapar(titulo.slice(0, i))}<span class="acento">${escapar(titulo.slice(i, i + resaltar.length))}</span>${escapar(titulo.slice(i + resaltar.length))}`
+  }
+  return `<!doctype html><meta charset="utf-8"><style>
+${fuente ? `@font-face { font-family: Estilo; src: url("${fuente}"); }` : ''}
+html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; background: #000; }
+body { background: url("data:image/jpeg;base64,${cuadro}") center / cover; }
+.sombra { position: absolute; inset: 0; background: ${horizontal ? 'linear-gradient(90deg, rgba(0,0,0,.6), rgba(0,0,0,.1) 65%)' : 'radial-gradient(ellipse at 45% 42%, rgba(0,0,0,.15), rgba(0,0,0,.55))'}; }
+.titulo {
+  position: absolute; left: ${ZONA.izquierda}px; width: ${ZONA.derecha - ZONA.izquierda}px; top: ${ZONA.arriba}px;
+  height: ${ZONA.abajo - ZONA.arriba}px; display: flex; align-items: center; justify-content: center; text-align: center;
+  font-family: ${fuente ? 'Estilo, ' : ''}'Arial Black', Impact, sans-serif; font-weight: 900; line-height: 1.02;
+  color: ${resaltar ? '#fff' : color}; -webkit-text-stroke: 0.09em #000; paint-order: stroke fill;
+  text-shadow: 0 0.06em 0.12em rgba(0,0,0,.6); overflow-wrap: break-word;
+}
+.acento { color: ${golpe}; }
+</style><div class="sombra"></div><div class="titulo"><span id="t">${tituloHtml}</span></div>`
+}
+
+test('el HTML compartido es el de antes con las banderas de antes', () => {
+  const cuadro = Buffer.from('un cuadro cualquiera').toString('base64')
+  const casos: { banderas: string[]; fuente: string | null }[] = [
+    { banderas: ['v.mp4', 'p.png', '--titulo', 'Nadie lo vio venir'], fuente: null },
+    { banderas: ['v.mp4', 'p.png', '--titulo', '  Con espacios  ', '--color', '#ffd84a'], fuente: null },
+    {
+      banderas: ['v.mp4', 'p.png', '--titulo', 'El secreto del ÁRBOL', '--resaltar', 'árbol', '--color', 'red'],
+      fuente: 'file:///letras/Anton.ttf'
+    },
+    { banderas: ['v.mp4', 'p.png', '--titulo', 'Sin color', '--resaltar', 'color'], fuente: null },
+    { banderas: ['v.mp4', 'p.png', '--titulo', 'No está', '--resaltar', 'nada'], fuente: null },
+    { banderas: ['v.mp4', 'p.png', '--titulo', 'Vacío', '--resaltar'], fuente: null },
+    { banderas: ['v.mp4', 'p.png', '--titulo', '<b>"A & B"</b>', '--t', '3', '--horizontal'], fuente: null },
+    {
+      banderas: ['v.mp4', 'p.png', '--titulo=Uno = dos', '--color=#fff', '--resaltar=dos', '--horizontal'],
+      fuente: 'file:///C:/letras/x.woff2'
+    }
+  ]
+  for (const { banderas, fuente } of casos) {
+    const o = opciones(banderas)
+    const nuevo = portadaHtml.htmlPortada({
+      ...portadaHtml.opcionesDeBanderas(o),
+      fondo: `data:image/jpeg;base64,${cuadro}`,
+      fuente
+    })
+    assert.equal(nuevo, htmlDeAntes(o, cuadro, fuente), banderas.join(' '))
+  }
+})
+
+test('las banderas nuevas cambian solo lo suyo, siempre dentro de sus límites', () => {
+  const base = { titulo: 'Hola mundo', fondo: 'x.jpg', fuente: null }
+  const antes = portadaHtml.htmlPortada(base)
+  const o = portadaHtml.opcionesDeBanderas(
+    opciones(['v', 'p', '--titulo=Hola mundo', '--tamano=999', '--posicion=-3', '--contorno=0.5', '--sombra=0'])
+  )
+  assert.deepEqual([o.tamano, o.posicion, o.contorno, o.sombra], [280, 0, 0.2, 0])
+  const html = portadaHtml.htmlPortada({ ...base, ...o })
+  assert.ok(html.startsWith(antes.slice(0, antes.indexOf('</style>'))), 'lo de siempre queda igual, delante')
+  assert.match(html, /\.titulo \{ font-size: 280px; \}/)
+  assert.match(html, /\.titulo::before \{ content: ''; flex: 0 1 0; \}/)
+  assert.match(html, /-webkit-text-stroke: 0\.2em #000; \}/)
+  assert.match(html, /\.titulo \{ text-shadow: none; \}/)
+})
+
+test('las banderas de unos ajustes, leídas como las lee el script, dan las mismas opciones', () => {
+  const ajustes = portadaHtml.normalizarAjustes({
+    propuesto: 'Lo que nadie vio',
+    titulo: '--Lo que = nadie vio',
+    t: 4.2,
+    color: '#ffd84a',
+    tamano: 150,
+    posicion: 0.25,
+    contorno: 0.05,
+    sombra: 0.3,
+    resaltar: 'nadie vio'
+  })
+  const delScript = portadaHtml.opcionesDeBanderas(opciones(['v', 'p', ...portadaHtml.banderasDe(ajustes)]))
+  assert.deepEqual(delScript, portadaHtml.opcionesDeAjustes(ajustes, false))
+  assert.equal(delScript.titulo, '--Lo que = nadie vio')
+  assert.deepEqual(
+    [delScript.tamano, delScript.posicion, delScript.contorno, delScript.sombra, delScript.resaltar],
+    [150, 0.25, 0.05, 0.3, 'nadie vio']
+  )
+  // Sin tamaño, el script ajusta la letra él mismo: no va la bandera.
+  assert.ok(!portadaHtml.banderasDe({ ...ajustes, tamano: null }).some((b: string) => b.startsWith('--tamano')))
+})
+
+test('portada.json se lee limpio: lo que falta o no vale toma su valor de siempre', () => {
+  assert.equal(portadaHtml.normalizarAjustes(null), null)
+  assert.equal(portadaHtml.normalizarAjustes([1]), null)
+  assert.deepEqual(portadaHtml.normalizarAjustes({ propuesto: 'Hola' }), {
+    version: 1,
+    propuesto: 'Hola',
+    titulo: 'Hola',
+    t: null,
+    fuente: null,
+    color: null,
+    tamano: null,
+    posicion: 0.5,
+    contorno: 0.09,
+    sombra: 0.6,
+    resaltar: ''
+  })
+  const raro = portadaHtml.normalizarAjustes({
+    propuesto: 7,
+    titulo: '',
+    t: -2,
+    color: 'red; } body { display: none',
+    tamano: 10,
+    posicion: 2,
+    contorno: 'x',
+    sombra: 5,
+    fuente: '  letras/a.ttf ',
+    resaltar: '  hola '
+  })
+  assert.deepEqual(
+    [raro.propuesto, raro.titulo, raro.t, raro.color, raro.tamano, raro.posicion, raro.contorno, raro.sombra],
+    ['', '', null, null, 40, 1, 0.09, 1]
+  )
+  assert.equal(raro.fuente, 'letras/a.ttf')
+  assert.equal(raro.resaltar, 'hola')
+  // Lo que deja el script: su título es el propuesto y el editado.
+  const delScript = portadaHtml.ajustesDeBanderas(opciones(['v', 'p', '--titulo', ' Gran final ', '--color', '#0f0']), {
+    t: 3.5,
+    fuente: 'fonts/a.ttf'
+  })
+  assert.deepEqual(
+    [delScript.propuesto, delScript.titulo, delScript.t, delScript.fuente, delScript.color, delScript.tamano],
+    ['Gran final', 'Gran final', 3.5, 'fonts/a.ttf', '#0f0', null]
+  )
+})
+
+/** Un clip de prueba de 2 s, sin ajustes. */
+const clipDe = (ruta: string): ClipRecorte => ({
+  nombre: basename(ruta, '.mp4'),
+  ruta,
+  duracion: 2,
+  desde: 0,
+  hasta: 0,
+  transicion: '',
+  quita: [],
+  cortes: [],
+  volumen: 1,
+  silencio: false,
+  audioSeparado: false,
+  fadeIn: 0,
+  fadeOut: 0
+})
+
+test('cuadroEn da el clip bajo el cabezal y su segundo, con el orden, los recortes y la velocidad', () => {
+  const a = clipDe('/p/clips/esc-01.mp4')
+  const b = clipDe('/p/clips/esc-02.mp4')
+  // b primero; a empieza en 0,5 (`desde`) y va al doble.
+  const pos = calcularPosiciones([a, b], { 'esc-01': { desde: 0.5, velocidad: 2 } }, ['esc-02', 'esc-01'])
+  assert.deepEqual(cuadroEn(pos, 0.25), { ruta: '/p/clips/esc-02.mp4', t: 0.25, crop: undefined })
+  const enA = cuadroEn(pos, 2.25)
+  assert.equal(enA?.ruta, '/p/clips/esc-01.mp4')
+  assert.ok(Math.abs((enA?.t ?? 0) - 1) < 1e-9, `${enA?.t}`)
+  // Pasado el final, el último cuadro de lo que se ve; antes del principio, el primero.
+  assert.equal(cuadroEn(pos, 99)?.ruta, '/p/clips/esc-01.mp4')
+  assert.equal(cuadroEn(pos, -1)?.t, 0)
+  // Un congelado da siempre su cuadro; al revés, se cuenta desde el final.
+  const c = clipDe('/p/clips/esc-03.mp4')
+  assert.equal(cuadroEn(calcularPosiciones([c], { 'esc-03': { congelarEn: 1.5 } }), 0.7)?.t, 1.5)
+  const r = cuadroEn(calcularPosiciones([a], { 'esc-01': { reversa: true } }), 0.5)
+  assert.ok(Math.abs((r?.t ?? 0) - 1.5) < 1e-9, `${r?.t}`)
+  assert.equal(cuadroEn(calcularPosiciones([], {}), 1), null)
+})
+
+/** El proyecto de los cuadros: dos clips de 2 s de un solo color, en otra carpeta de la misma card. */
+let cuadros = ''
+const qc = () => `proyecto=${encodeURIComponent(cuadros)}`
+
+/** El color que más pesa en una imagen: la reduce a un píxel. */
+async function colorDe(imagen: Buffer): Promise<'rojo' | 'verde' | 'azul'> {
+  const ruta = join(carpeta, `color-${Date.now()}.jpg`)
+  writeFileSync(ruta, imagen)
+  const { stdout } = await execFileP(
+    'ffmpeg',
+    ['-v', 'error', '-i', ruta, '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
+    {
+      encoding: 'buffer'
+    }
+  )
+  const [r, g, b] = stdout as unknown as Buffer
+  return r >= g && r >= b ? 'rojo' : g >= b ? 'verde' : 'azul'
+}
+
+async function proyectoDeCuadros() {
+  if (cuadros) return
+  cuadros = join(carpeta, 'trabajo', 'frutinovela', 'cuadros')
+  mkdirSync(join(cuadros, 'clips'), { recursive: true })
+  for (const [n, c] of [
+    ['esc-01', 'red'],
+    ['esc-02', 'blue']
+  ])
+    await execFileP('ffmpeg', [
+      ...['-v', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', `color=c=${c}:s=90x160:r=30:d=2`],
+      ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', join(cuadros, 'clips', `${n}.mp4`)]
+    ])
+}
+
+const ajustesDe = async () => (await fetch(`${base}/api/recortes/portada/ajustes?${qc()}`)).json()
+
+async function aplicar(ajustes: unknown) {
+  const r = await fetch(`${base}/api/recortes/portada/aplicar`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ proyecto: cuadros, ajustes })
+  })
+  return { status: r.status, cuerpo: await r.json() }
+}
+
+test('sin portada.json, los ajustes empiezan sin título y con lo de siempre; con él, con lo guardado', {
+  skip: !hayFfmpeg
+}, async () => {
+  await proyectoDeCuadros()
+  let d = await ajustesDe()
+  assert.equal(d.guardados, false)
+  assert.equal(d.vertical, true)
+  assert.equal(d.fps, 30)
+  assert.ok(Math.abs(d.duracion - 4) < 0.1, `${d.duracion}`)
+  assert.deepEqual(
+    [d.ajustes.propuesto, d.ajustes.titulo, d.ajustes.t, d.ajustes.tamano, d.ajustes.posicion],
+    ['', '', null, null, 0.5]
+  )
+  assert.equal(d.fuente, null)
+  // Lo que dejó el agente: su título propuesto, el segundo y su letra (relativa a la carpeta del JSON).
+  mkdirSync(join(cuadros, 'letras'), { recursive: true })
+  writeFileSync(join(cuadros, 'letras', 'estilo.ttf'), 'no es una letra de verdad')
+  writeFileSync(
+    join(cuadros, 'portada.json'),
+    JSON.stringify({ propuesto: 'El final', t: 2.5, fuente: 'letras/estilo.ttf', color: '#ffd84a', sombra: 0.2 })
+  )
+  d = await ajustesDe()
+  assert.equal(d.guardados, true)
+  assert.deepEqual(
+    [d.ajustes.propuesto, d.ajustes.titulo, d.ajustes.t, d.ajustes.color, d.ajustes.sombra],
+    ['El final', 'El final', 2.5, '#ffd84a', 0.2]
+  )
+  assert.match(d.fuente, /^\/api\/recortes\/portada\/fuente\?proyecto=.+&v=\d+$/)
+  const letra = await fetch(`${base}${d.fuente}`)
+  assert.equal(letra.status, 200)
+  assert.equal(await letra.text(), 'no es una letra de verdad')
+  rmSync(join(cuadros, 'portada.json'))
+  rmSync(join(cuadros, 'letras'), { recursive: true })
+})
+
+test('el cuadro sale del clip bajo el cabezal, con el orden del Editor, al tamaño de la portada', {
+  skip: !hayFfmpeg
+}, async () => {
+  await proyectoDeCuadros()
+  const cuadro = async (t: number) => {
+    const r = await fetch(`${base}/api/recortes/portada/cuadro?${qc()}&t=${t}`)
+    assert.equal(r.status, 200)
+    assert.equal(r.headers.get('content-type'), 'image/jpeg')
+    return Buffer.from(await r.arrayBuffer())
+  }
+  assert.equal(await colorDe(await cuadro(0.5)), 'rojo')
+  assert.equal(await colorDe(await cuadro(3)), 'azul')
+  const img = join(carpeta, 'cuadro.jpg')
+  writeFileSync(img, await cuadro(1))
+  assert.equal(await tamano(img), '1080x1920')
+  // Con el orden del Editor cambiado, bajo el cabezal hay otro clip.
+  writeFileSync(join(cuadros, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, orden: ['esc-02', 'esc-01'] }))
+  assert.equal(await colorDe(await cuadro(0.5)), 'azul')
+  // Horizontal: la miniatura.
+  writeFileSync(
+    join(cuadros, 'recortes.json'),
+    JSON.stringify({ version: 2, clips: {}, orden: ['esc-02', 'esc-01'], formato: 'horizontal' })
+  )
+  writeFileSync(img, await cuadro(1))
+  assert.equal(await tamano(img), '1280x720')
+  rmSync(join(cuadros, 'recortes.json'))
+  assert.equal((await fetch(`${base}/api/recortes/portada/cuadro?${qc()}&t=abc`)).status, 400)
+})
+
+test('aplicar dibuja la portada del cuadro con sus ajustes, guarda portada.json y se deshace', {
+  skip: !hayFfmpeg
+}, async () => {
+  await proyectoDeCuadros()
+  const portada = join(cuadros, 'portada.png')
+  const json = join(cuadros, 'portada.json')
+  // La de antes, del agente, con su portada.json.
+  writeFileSync(portada, readFileSync(await imagen('del-agente.png', 1080, 1920, 'green')))
+  const delAgente = JSON.stringify({ propuesto: 'Lo que nadie vio', t: 1 })
+  writeFileSync(json, delAgente)
+  const antes = ejecuciones.length
+  const enviados = {
+    propuesto: 'Otro propuesto que no cuenta',
+    titulo: 'Nadie lo vio venir',
+    t: 3,
+    tamano: 999,
+    posicion: 0.2,
+    contorno: 0.04,
+    sombra: 0,
+    resaltar: 'venir'
+  }
+  let r = await aplicar(enviados)
+  assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+  assert.equal(r.cuerpo.portada.existe, true)
+  assert.equal(ejecuciones.length, antes + 1)
+  const [script, fondo, salida, ...banderas] = ejecuciones.at(-1) as string[]
+  assert.match(script, /portada_sin_ia\.mjs$/)
+  assert.match(fondo, /\.jpg$/)
+  assert.match(salida, /\.png$/)
+  assert.ok(!salida.startsWith(cuadros), 'se dibuja fuera del proyecto y luego se pone en su sitio')
+  assert.deepEqual(banderas, [
+    '--titulo=Nadie lo vio venir',
+    '--resaltar=venir',
+    '--tamano=280',
+    '--posicion=0.2',
+    '--contorno=0.04',
+    '--sombra=0'
+  ])
+  // El temporal ya no está, y la portada nueva es la que dibujó (magenta), en el archivo que lee unir.py.
+  assert.equal(existsSync(fondo), false)
+  assert.equal(await tamano(portada), '1080x1920')
+  // El propuesto no lo cambia el Editor: sigue siendo el del agente.
+  const guardado = JSON.parse(readFileSync(json, 'utf8'))
+  assert.deepEqual(
+    [guardado.propuesto, guardado.titulo, guardado.t, guardado.tamano, guardado.resaltar],
+    ['Lo que nadie vio', 'Nadie lo vio venir', 3, 280, 'venir']
+  )
+  // La de antes, a la Papelera; «Deshacer» devuelve la portada y su portada.json.
+  assert.deepEqual(readFileSync(enPapelera.at(-1) as string), readFileSync(join(carpeta, 'del-agente.png')))
+  r = await deshacerEn(cuadros)
+  assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+  assert.deepEqual(readFileSync(portada), readFileSync(join(carpeta, 'del-agente.png')))
+  assert.equal(readFileSync(json, 'utf8'), delAgente)
+  rmSync(portada)
+  rmSync(json)
+
+  // Sin portada.json antes: deshacer lo quita. Y en horizontal, la miniatura con `--horizontal`.
+  writeFileSync(join(cuadros, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, formato: 'horizontal' }))
+  r = await aplicar({ titulo: 'Mira esto', t: 0.5 })
+  assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+  assert.ok((ejecuciones.at(-1) as string[]).includes('--horizontal'))
+  assert.equal(await tamano(portada), '1280x720')
+  assert.equal(JSON.parse(readFileSync(json, 'utf8')).propuesto, '')
+  r = await deshacerEn(cuadros)
+  assert.equal(r.status, 200)
+  assert.equal(existsSync(portada), false)
+  assert.equal(existsSync(json), false)
+  rmSync(join(cuadros, 'recortes.json'))
+})
+
+test('aplicar sin título o con un render que falla no cambia nada', { skip: !hayFfmpeg }, async () => {
+  await proyectoDeCuadros()
+  const antes = ejecuciones.length
+  let r = await aplicar({ titulo: '   ', t: 1 })
+  assert.equal(r.status, 400)
+  assert.equal(ejecuciones.length, antes)
+  r = await aplicar('no son ajustes')
+  assert.equal(r.status, 400)
+  // El render que no deja imagen (Chrome no abrió): un error y la portada como estaba.
+  r = await aplicar({ titulo: 'Falla del render', t: 1 })
+  assert.equal(r.status, 500, JSON.stringify(r.cuerpo))
+  assert.equal(existsSync(join(cuadros, 'portada.png')), false)
+  assert.equal(existsSync(join(cuadros, 'portada.json')), false)
+})
+
+const deshacerEn = async (p: string) => {
+  const r = await fetch(`${base}/api/recortes/portada/deshacer`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ proyecto: p })
+  })
+  return { status: r.status, cuerpo: await r.json() }
+}
