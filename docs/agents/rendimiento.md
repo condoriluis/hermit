@@ -454,10 +454,14 @@ cuántas veces más rápido:
 
 **Las metas.**
 
-- **El estilo de los subtítulos en 2 min, en 66 s o menos: no se alcanza.** Ese cambio toca todos los cuadros: hay que
-  dibujar la capa de nuevo (Remotion, 22 s) y componer y codificar los 3.605 cuadros (128 s con el patrón; con grano,
-  685 s). Ninguna caché lo evita. Lo que lo bajaría: un encoder de hardware (aquí no hay GPU) y la capa sin pasar por
-  ARGB a pantalla completa; con 4 núcleos compartidos, codificar 2 min a CRF 18 ya pasa de 66 s.
+- **El estilo de los subtítulos en 2 min no puede bajar de 66 s con un encoder por software en esta máquina, ni con la
+  máquina sola.** El estilo cambia la capa en todos los cuadros: no queda tramo que reutilizar, y los 3.605 cuadros
+  se vuelven a componer y codificar. Solo codificarlos con libx264 (CRF 18, preset medium, 1080×1920) con los 4
+  núcleos va a unos 55 cuadros por segundo con el patrón (los 905 de 30 s en 16,4 s, medido aparte): 65 s para 2 min, y
+  con grano de 4 a 7 veces más. Encima hay que dibujar la capa (Remotion, 22 s, en los mismos núcleos) y ponerla sobre
+  el video (unos 10 s cada 30 s, en un hilo). Aun con todo a la vez y nada más en la máquina, son más de 87 s. Medido:
+  128 s de montaje y codificación con el patrón y 685 s con grano. Para bajar de 66 s hace falta un encoder de
+  hardware (aquí no hay GPU) o menos calidad (otro preset o CRF), y eso cambia el video.
 - **Un recorte, proporcional a lo que corre:** rehace el tramo del clip y los de después que cambian (todos con
   subtítulos automáticos). Sin cambiar cómo caen los subtítulos y las piezas en la rejilla de cuadros, no se puede
   reutilizar lo de después sin dar otro video.
@@ -476,6 +480,38 @@ cuántas veces más rápido:
   dB con grano, los mismos cuadros y el mismo MD5 del audio. Los tramos se codifican por separado, así que el MP4 no es
   el mismo archivo que el de antes.
 - Los tests de `server/unir-cache.test.ts` comparan cada export con caché con el limpio, byte a byte.
+
+**Revisión de 21.D: lo que parecía más lento y el tramo que se rehízo sin razón.**
+
+- Las tres filas que salían más lentas se midieron otra vez, alternando la base y la nueva sobre el mismo proyecto, dos
+  veces cada una. Antes de cada export se esperó a que la carga de 1 minuto bajara de 5 (se apunta la de ese momento).
+  Otros agentes volvían a cargar la máquina durante el export, así que el reloj varía mucho; el tiempo de CPU (de todos
+  los procesos del export) es lo que compara:
+
+| Fila (30 s)       | Antes: carga, reloj, CPU                 | Ahora: carga, reloj, CPU                 |
+| ----------------- | ---------------------------------------- | ---------------------------------------- |
+| En frío, patrón   | 4,4 · 110 s · 112 s; 4,7 · 133 s · 115 s | 5,0 · 115 s · 114 s; 4,7 · 117 s · 116 s |
+| Un recorte, grano | 4,8 · 359 s · 358 s; 5,0 · 347 s · 347 s | 4,8 · 315 s · 297 s; 5,0 · 315 s · 316 s |
+| El estilo, grano  | 4,6 · 377 s · 376 s; 4,8 · 380 s · 354 s | 4,9 · 360 s · 365 s; 4,6 · 365 s · 364 s |
+
+- Una tanda anterior, con la máquina algo más libre (carga 3–12): en frío 43 y 47 s antes, 46 y 46 s ahora (CPU
+  102–105 contra 106–108 s); el recorte con grano, 133 y 134 s antes, 111 y 107 s ahora; el estilo con grano, 120 y
+  129 s antes, 111 y 130 s ahora.
+- **No había regresión:** el recorte con grano es más rápido (rehace 5 de 6 tramos), el estilo cuesta lo mismo, y en
+  frío con el patrón la CPU sube un 1–3 % (dos FFmpeg por tramo y el audio en un paso aparte). Ese paso de audio (3 s en
+  30 s, 12 s en 2 min) iba antes del video; ahora va a la vez.
+- **El tramo que se rehízo sin razón** (24 de 24 tras volver a exportar sin cambios) era del arnés de la medida, no de
+  la clave: aquel `unir.py` directo corrió con `HERMIT_PROCESOS` de otro proyecto, y su Whisper simulado no tenía el
+  guion de esos clips. Otra transcripción da otros cortes y otro video: la clave cambió con razón. Se reproduce así
+  (30 s): con sus procesos, 0 de 6; con los de otro proyecto, 6 de 6 y el audio; con los suyos otra vez, 6 de 6 (la
+  caché de Whisper guarda solo lo del último export); y luego, 0.
+- **Ahora cada tramo que se rehace dice por qué:** el índice de la caché guarda su lugar y la huella de cada parte de su
+  clave, y al rehacerlo se escribe `Tramo 4 de 6 (cuadros …): se hace; cambió: grafo` (solo los nombres de las partes:
+  `ffmpeg`, `scripts`, `grafo`, `entradas`, `cuadros`, `capa`, `composicion`, `codificar`), `nuevo` si en ese lugar no
+  había, o que el guardado estaba dañado; el audio, igual. En el caso de arriba dice `cambió: grafo, cuadros, capa`.
+- Tres tandas de `medir-exportar` seguidas al momento de `unir.py` directo, con los argumentos del servidor y con
+  `--en`, con y sin `exportar.clave`, y tras cambiar una transición: 0 de 6 cada vez, y la transición rehízo solo su
+  tramo (`cambió: grafo`).
 
 ## Lo que ya se mide solo
 
