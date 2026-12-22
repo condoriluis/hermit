@@ -321,7 +321,10 @@ function ImagenDe({
   const [tam, setTam] = useState<{ w: number; h: number } | undefined>(
     imagen.ancho && imagen.alto ? { w: imagen.ancho, h: imagen.alto } : undefined
   )
-  const src = urlPieza(imagen.ruta, { t: Math.round(imagen.t) })
+  // La tarjeta pide la imagen en pequeño, con su proporción (`&previa`, un WebP de 400 px de alto); la entera queda para
+  // la ficha y las descargas. Si la pequeña falla, va la entera.
+  const [entera, setEntera] = useState(false)
+  const src = urlPieza(imagen.ruta, { t: Math.round(imagen.t), previa: !entera })
   return (
     <div className="pieza-card">
       {!imagen.video && (
@@ -363,6 +366,8 @@ function ImagenDe({
             src={src}
             alt=""
             loading="lazy"
+            decoding="async"
+            onError={() => setEntera(true)}
             onLoad={(e) => {
               const i = e.currentTarget
               if (!i.naturalWidth || !i.naturalHeight) return
