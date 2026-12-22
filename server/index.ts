@@ -161,13 +161,8 @@ setInterval(() => {
 const { miniatura, cuadro, previa: fotoPrevia } = miniaturas(join(APP, 'data', 'miniaturas')) // panel de etapas
 // Publicar los videos verticales terminados en TikTok, Instagram, Facebook y YouTube Shorts, y los largos en YouTube.
 // La app que se vende aún no publica. El canal de YouTube se conecta una vez (aquí abajo) y las dos cosas lo comparten.
-const subirLargos = youtube(
-  APP,
-  sessions,
-  cards,
-  `http://127.0.0.1:${PORT}/api/youtube/oauth`,
-  undefined,
-  () => catalogo.modelos()
+const subirLargos = youtube(APP, sessions, cards, `http://127.0.0.1:${PORT}/api/youtube/oauth`, undefined, () =>
+  catalogo.modelos()
 )
 const publicar = redes(APP, sessions, cards, broadcast, miniatura, fotoPrevia, subirLargos?.lectura) // redes
 
