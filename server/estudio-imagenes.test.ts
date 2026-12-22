@@ -409,10 +409,10 @@ test('la cola del estudio acepta hasta LIMITE_ESTUDIO (10) pedidos activos y rec
 
 // --- La galería rápida (issue 143): páginas estables con su total y miniaturas en WebP ---
 
-const sinGoogle = () => ({
+const sinCuenta = () => ({
   cuenta: () => null,
   enEdge: async () => {
-    throw new Error('No debe abrir Google Flow')
+    throw new Error('No debe abrir el generador externo')
   },
   abrirEnEdge: async () => {}
 })
@@ -479,7 +479,7 @@ async function sembrar(carpeta: string, i: number, png: Buffer) {
     id,
     prompt: `Imagen ${i}`,
     estilo: 'realista',
-    modelo: 'chatgpt',
+    modelo: MODELO_RECORTE,
     formato: '1:1',
     creada: 1795276800000 + i * 1000
   }
@@ -492,7 +492,7 @@ async function sembrar(carpeta: string, i: number, png: Buffer) {
 test('el estudio pagina por id con su total: 70 imágenes en 2 páginas, sin repetir ni saltar aunque llegue una nueva', async () => {
   const app = await mkdtemp(join(tmpdir(), 'hermit-paginas-'))
   try {
-    const servicio = flow(app, sinGoogle())
+    const servicio = flow(app, sinCuenta())
     const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
     const leer = async (ruta: string) => JSON.parse((await pedirA(api, ruta)).cuerpo.toString())
     const carpeta = join(app, 'data', 'imagenes')
@@ -545,7 +545,7 @@ test('el estudio pagina por id con su total: 70 imágenes en 2 páginas, sin rep
 test('la miniatura del estudio: WebP de 480 px en el lado largo con su proporción, hecha una vez, rehecha si la imagen cambia y borrada con ella', async () => {
   const app = await mkdtemp(join(tmpdir(), 'hermit-mini-'))
   try {
-    const servicio = flow(app, sinGoogle())
+    const servicio = flow(app, sinCuenta())
     const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
     const carpeta = join(app, 'data', 'imagenes')
     await mkdir(carpeta, { recursive: true })
