@@ -241,7 +241,9 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
       inFlightRef.current = null
       dispatch({ type: 'INIT', proyecto: '', snapshot: { ajustes: {}, orden: [], audios: [] } })
     }
-    api<DatosRecortes>(`/api/recortes?${clave}`)
+    // La primera lectura del proyecto lleva `abrir`: el servidor borra entonces las copias del panel Medios que ya no
+    // usa nadie (aún no hay historial de deshacer que pueda volver a pedirlas).
+    api<DatosRecortes>(`/api/recortes?${clave}${cambioSesion ? '&abrir=1' : ''}`)
       .then((d) => {
         if (!vivo) return
         aplicarDatos(d, !cambioSesion)
@@ -547,6 +549,8 @@ export function MonitorRecortes(props: {
   onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido') => void
   /** Inspector lateral contextual (propiedades de Clip, Audio o Unión). */
   inspector?: ReactNode
+  /** El panel Medios (`PanelMedios.tsx`), a la izquierda del monitor. */
+  medios?: ReactNode
 }) {
   const { datos, ajustes } = props
   const [sonando, setSonando] = useState(false)
@@ -1316,290 +1320,296 @@ export function MonitorRecortes(props: {
       style={props.visible === false ? { display: 'none' } : undefined}
       aria-label="El video de los clips"
     >
-      <div className="monitor-marco">
-        <div className="escenario">
-          <div className="monitor-caja">
-            {/* Los clips respetan el formato elegido (9:16, 16:9 o 1:1). */}
-            <div
-              ref={refMonitor}
-              className="monitor"
-              style={
-                {
-                  '--ratio': props.formato === 'horizontal' ? '1.7778' : props.formato === 'cuadrado' ? '1' : '0.5625'
-                } as React.CSSProperties
-              }
-              onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
-            >
-              {enVivo && mo ? (
-                !props.videoOculto &&
-                mo.montado &&
-                [mo.marcos.actual, mo.marcos.nuevo].map(
-                  (f) =>
-                    f && (
-                      <iframe
-                        key={f.n}
-                        ref={(el) => void (el ? mo.elems.current.set(f.n, el) : mo.elems.current.delete(f.n))}
-                        src={f.url}
-                        allow="autoplay"
-                        title="Video en vivo"
-                        className={f === mo.marcos.actual ? undefined : 'monitor-nuevo'}
-                      />
-                    )
-                )
-              ) : (
-                <>
-                  <video ref={va} playsInline preload="auto" />
-                  <canvas ref={la} className="monitor-lienzo" hidden />
-                  <video ref={vb} playsInline preload="auto" style={{ opacity: 0 }} />
-                  <canvas ref={lb} className="monitor-lienzo" hidden />
-                </>
-              )}
-              {!props.videoOculto &&
-                (() => {
-                  const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
-                  const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
-                  const tfAct = segAct ? interpolarTransform(segAct.keyframes, localAct, segAct.color) : null
-                  const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
-                  return (
-                    <div className="monitor-capas" aria-hidden="true">
-                      {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
-                      <div
-                        className="monitor-capas-video"
-                        style={{
-                          width: capa.ancho,
-                          height: capa.alto,
-                          zoom: capa.zoom,
-                          transform: `scale(${capa.escala})`
-                        }}
-                      >
-                        {(props.textos ?? [])
-                          .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
-                          .map((ov) => {
-                            const anim = animacionTexto(ov.animacion, posV - ov.desde, ov.hasta - posV)
+      {props.medios}
+      {/* El monitor y el inspector: en una ventana estrecha se apilan; el panel Medios sigue a la izquierda. */}
+      <div className="rec-centro">
+        <div className="monitor-marco">
+          <div className="escenario">
+            <div className="monitor-caja">
+              {/* Los clips respetan el formato elegido (9:16, 16:9 o 1:1). */}
+              <div
+                ref={refMonitor}
+                className="monitor"
+                style={
+                  {
+                    '--ratio': props.formato === 'horizontal' ? '1.7778' : props.formato === 'cuadrado' ? '1' : '0.5625'
+                  } as React.CSSProperties
+                }
+                onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
+              >
+                {enVivo && mo ? (
+                  !props.videoOculto &&
+                  mo.montado &&
+                  [mo.marcos.actual, mo.marcos.nuevo].map(
+                    (f) =>
+                      f && (
+                        <iframe
+                          key={f.n}
+                          ref={(el) => void (el ? mo.elems.current.set(f.n, el) : mo.elems.current.delete(f.n))}
+                          src={f.url}
+                          allow="autoplay"
+                          title="Video en vivo"
+                          className={f === mo.marcos.actual ? undefined : 'monitor-nuevo'}
+                        />
+                      )
+                  )
+                ) : (
+                  <>
+                    <video ref={va} playsInline preload="auto" />
+                    <canvas ref={la} className="monitor-lienzo" hidden />
+                    <video ref={vb} playsInline preload="auto" style={{ opacity: 0 }} />
+                    <canvas ref={lb} className="monitor-lienzo" hidden />
+                  </>
+                )}
+                {!props.videoOculto &&
+                  (() => {
+                    const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
+                    const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
+                    const tfAct = segAct ? interpolarTransform(segAct.keyframes, localAct, segAct.color) : null
+                    const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
+                    return (
+                      <div className="monitor-capas" aria-hidden="true">
+                        {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
+                        <div
+                          className="monitor-capas-video"
+                          style={{
+                            width: capa.ancho,
+                            height: capa.alto,
+                            zoom: capa.zoom,
+                            transform: `scale(${capa.escala})`
+                          }}
+                        >
+                          {(props.textos ?? [])
+                            .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
+                            .map((ov) => {
+                              const anim = animacionTexto(ov.animacion, posV - ov.desde, ov.hasta - posV)
+                              return (
+                                <div
+                                  key={ov.id}
+                                  className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                                  style={{
+                                    left: `${(ov.x ?? 0.5) * 100}%`,
+                                    top: `${(ov.y ?? 0.22) * 100}%`,
+                                    transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.transform}`,
+                                    fontSize: `${capa.letraTexto}px`,
+                                    color: ov.color ?? COLOR_TEXTO_DEFECTO,
+                                    ...(ov.fondo ? { background: ov.fondo } : {}),
+                                    // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
+                                    ...(ov.fuente && ov.fuente !== 'inter'
+                                      ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` }
+                                      : {}),
+                                    opacity: anim.opacidad
+                                  }}
+                                >
+                                  {ov.texto}
+                                </div>
+                              )
+                            })}
+                          {(() => {
+                            // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
+                            // no se dibujan: saldrían dobles sobre los del video.
+                            const sub = (props.subtitulos ?? []).find(
+                              (s) => !s.ref && posV >= s.inicio && posV <= s.fin
+                            )
+                            if (!sub) return null
+                            const est = props.subEstilo ?? {}
+                            const tpl = est.plantilla ?? 'clasico'
+                            const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
+                            const color = est.color ?? COLOR_TEXTO_DEFECTO
                             return (
                               <div
-                                key={ov.id}
-                                className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                                className={`monitor-sub ${tpl}`}
                                 style={{
-                                  left: `${(ov.x ?? 0.5) * 100}%`,
-                                  top: `${(ov.y ?? 0.22) * 100}%`,
-                                  transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.transform}`,
-                                  fontSize: `${capa.letraTexto}px`,
-                                  color: ov.color ?? COLOR_TEXTO_DEFECTO,
-                                  ...(ov.fondo ? { background: ov.fondo } : {}),
-                                  // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
-                                  ...(ov.fuente && ov.fuente !== 'inter'
-                                    ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` }
-                                    : {}),
-                                  opacity: anim.opacidad
+                                  top: `${(est.posicionY ?? 0.76) * 100}%`,
+                                  fontSize: `${capa.letraSub}px`,
+                                  color,
+                                  ...(est.fuente && est.fuente !== 'inter'
+                                    ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` }
+                                    : {})
                                 }}
                               >
-                                {ov.texto}
+                                <span>
+                                  {sub.palabras?.length
+                                    ? sub.palabras.map((w, idx) => {
+                                        const activa = posV >= w.s && posV <= w.e
+                                        const palStyle = !activa
+                                          ? undefined
+                                          : tpl === 'karaoke'
+                                            ? { background: acento, color: 'var(--media-bg)' }
+                                            : tpl === 'neon'
+                                              ? {
+                                                  color: acento,
+                                                  textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)`
+                                                }
+                                              : { color: acento }
+                                        return (
+                                          <span
+                                            key={`${sub.id}-${idx}`}
+                                            className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
+                                            style={palStyle}
+                                          >
+                                            {idx > 0 ? ' ' : ''}
+                                            {w.t}
+                                          </span>
+                                        )
+                                      })
+                                    : sub.texto}
+                                </span>
                               </div>
                             )
-                          })}
-                        {(() => {
-                          // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
-                          // no se dibujan: saldrían dobles sobre los del video.
-                          const sub = (props.subtitulos ?? []).find((s) => !s.ref && posV >= s.inicio && posV <= s.fin)
-                          if (!sub) return null
-                          const est = props.subEstilo ?? {}
-                          const tpl = est.plantilla ?? 'clasico'
-                          const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
-                          const color = est.color ?? COLOR_TEXTO_DEFECTO
-                          return (
-                            <div
-                              className={`monitor-sub ${tpl}`}
-                              style={{
-                                top: `${(est.posicionY ?? 0.76) * 100}%`,
-                                fontSize: `${capa.letraSub}px`,
-                                color,
-                                ...(est.fuente && est.fuente !== 'inter'
-                                  ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` }
-                                  : {})
-                              }}
-                            >
-                              <span>
-                                {sub.palabras?.length
-                                  ? sub.palabras.map((w, idx) => {
-                                      const activa = posV >= w.s && posV <= w.e
-                                      const palStyle = !activa
-                                        ? undefined
-                                        : tpl === 'karaoke'
-                                          ? { background: acento, color: 'var(--media-bg)' }
-                                          : tpl === 'neon'
-                                            ? {
-                                                color: acento,
-                                                textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)`
-                                              }
-                                            : { color: acento }
-                                      return (
-                                        <span
-                                          key={`${sub.id}-${idx}`}
-                                          className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                                          style={palStyle}
-                                        >
-                                          {idx > 0 ? ' ' : ''}
-                                          {w.t}
-                                        </span>
-                                      )
-                                    })
-                                  : sub.texto}
-                              </span>
-                            </div>
-                          )
-                        })()}
+                          })()}
+                        </div>
                       </div>
-                    </div>
-                  )
-                })()}
-              {enVivo && mo?.motor?.armando && (
-                <span className="monitor-aviso">
-                  <span className="spinner" /> Actualizando
-                </span>
-              )}
-              {props.videoOculto && <div className="monitor-vacio">Pista de video oculta</div>}
-              {!reproduciendo && !termino && !props.videoOculto && prog.length > 0 && (
-                <span className="monitor-play">
-                  <Icono de="play" />
-                </span>
-              )}
-              {termino && <div className="monitor-vacio">Fin del video · «Exportar MP4» genera el archivo final</div>}
-              {estado.estado === 'corriendo' && (
-                <div className="monitor-render" ref={refRender} aria-hidden="true">
-                  {/* Velo: el preview se apaga mientras renderiza y no acepta clics. */}
-                  <div className="monitor-render-vello" />
-                  {tamRender.w > 8 &&
-                    tamRender.h > 8 &&
-                    (() => {
-                      // Borde horario: el % recorre el perímetro del marco en sentido horario desde la
-                      // esquina superior izquierda, con cabeza brillante; el resto queda en un borde tenue. Va pegado
-                      // al filo del monitor (m = 3): más adentro se veía un hueco entre el marco y el recorrido.
-                      const m = 3
-                      const w = tamRender.w - m * 2
-                      const h = tamRender.h - m * 2
-                      const per = 2 * (w + h)
-                      const cabeza = (pctProg / 100) * per
-                      return (
-                        <svg className="monitor-render-svg" width={tamRender.w} height={tamRender.h}>
-                          <rect className="monitor-render-borde-fondo" x={m} y={m} width={w} height={h} rx="5" />
-                          <rect
-                            className="monitor-render-borde-lleno"
-                            x={m}
-                            y={m}
-                            width={w}
-                            height={h}
-                            rx="5"
-                            strokeDasharray={`${Math.max(cabeza, 0.01)} ${per}`}
-                          />
-                          <rect
-                            className="monitor-render-cabeza"
-                            x={m}
-                            y={m}
-                            width={w}
-                            height={h}
-                            rx="5"
-                            strokeDasharray={`1.6 ${per - 1.6}`}
-                            strokeDashoffset={-cabeza}
-                          />
-                        </svg>
-                      )
-                    })()}
-                  <span className="monitor-render-pct mono">{pctProg}%</span>
-                </div>
-              )}
+                    )
+                  })()}
+                {enVivo && mo?.motor?.armando && (
+                  <span className="monitor-aviso">
+                    <span className="spinner" /> Actualizando
+                  </span>
+                )}
+                {props.videoOculto && <div className="monitor-vacio">Pista de video oculta</div>}
+                {!reproduciendo && !termino && !props.videoOculto && prog.length > 0 && (
+                  <span className="monitor-play">
+                    <Icono de="play" />
+                  </span>
+                )}
+                {termino && <div className="monitor-vacio">Fin del video · «Exportar MP4» genera el archivo final</div>}
+                {estado.estado === 'corriendo' && (
+                  <div className="monitor-render" ref={refRender} aria-hidden="true">
+                    {/* Velo: el preview se apaga mientras renderiza y no acepta clics. */}
+                    <div className="monitor-render-vello" />
+                    {tamRender.w > 8 &&
+                      tamRender.h > 8 &&
+                      (() => {
+                        // Borde horario: el % recorre el perímetro del marco en sentido horario desde la
+                        // esquina superior izquierda, con cabeza brillante; el resto queda en un borde tenue. Va pegado
+                        // al filo del monitor (m = 3): más adentro se veía un hueco entre el marco y el recorrido.
+                        const m = 3
+                        const w = tamRender.w - m * 2
+                        const h = tamRender.h - m * 2
+                        const per = 2 * (w + h)
+                        const cabeza = (pctProg / 100) * per
+                        return (
+                          <svg className="monitor-render-svg" width={tamRender.w} height={tamRender.h}>
+                            <rect className="monitor-render-borde-fondo" x={m} y={m} width={w} height={h} rx="5" />
+                            <rect
+                              className="monitor-render-borde-lleno"
+                              x={m}
+                              y={m}
+                              width={w}
+                              height={h}
+                              rx="5"
+                              strokeDasharray={`${Math.max(cabeza, 0.01)} ${per}`}
+                            />
+                            <rect
+                              className="monitor-render-cabeza"
+                              x={m}
+                              y={m}
+                              width={w}
+                              height={h}
+                              rx="5"
+                              strokeDasharray={`1.6 ${per - 1.6}`}
+                              strokeDashoffset={-cabeza}
+                            />
+                          </svg>
+                        )
+                      })()}
+                    <span className="monitor-render-pct mono">{pctProg}%</span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-        <div className="transporte">
-          <button
-            className="transporte-play"
-            disabled={!prog.length}
-            title="Reproducir o pausar (clic en el video)"
-            onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
-          >
-            <Icono de={reproduciendo ? 'pausa' : 'play'} />
-          </button>
-          <div className="rec-progreso" title="Ir a este segundo" onClick={irAlProgreso}>
-            <div ref={barra} />
-          </div>
-          <span className="transporte-reloj mono small">
-            {mmss(posV, true)} / {mmss(durV, true)}
-          </span>
-          {props.vistaSelector}
-          <span className="spacer" />
-          {(estadoTxt || error || log) && (
-            <span
-              className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`}
-              title={log || error}
-            >
-              {corriendo && (
-                <span className="rec-rearmar-prog" aria-hidden="true">
-                  <span style={{ width: `${pctProg}%` }} />
-                </span>
-              )}
-              {error || estadoTxt}
-            </span>
-          )}
-          {props.estadoGuardado === 'error' ? (
+          <div className="transporte">
             <button
-              type="button"
-              className="rec-guardado error"
-              title={props.errorGuardado || 'Error al autoguardar · clic para reintentar'}
-              onClick={() => void props.onGuardarAhora()}
+              className="transporte-play"
+              disabled={!prog.length}
+              title="Reproducir o pausar (clic en el video)"
+              onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
             >
-              Error · Reintentar
+              <Icono de={reproduciendo ? 'pausa' : 'play'} />
             </button>
-          ) : (
-            <span
-              className={`rec-guardado ${props.estadoGuardado}`}
-              title={
-                props.estadoGuardado === 'guardando'
-                  ? 'Guardando recortes.json automáticamente…'
+            <div className="rec-progreso" title="Ir a este segundo" onClick={irAlProgreso}>
+              <div ref={barra} />
+            </div>
+            <span className="transporte-reloj mono small">
+              {mmss(posV, true)} / {mmss(durV, true)}
+            </span>
+            {props.vistaSelector}
+            <span className="spacer" />
+            {(estadoTxt || error || log) && (
+              <span
+                className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`}
+                title={log || error}
+              >
+                {corriendo && (
+                  <span className="rec-rearmar-prog" aria-hidden="true">
+                    <span style={{ width: `${pctProg}%` }} />
+                  </span>
+                )}
+                {error || estadoTxt}
+              </span>
+            )}
+            {props.estadoGuardado === 'error' ? (
+              <button
+                type="button"
+                className="rec-guardado error"
+                title={props.errorGuardado || 'Error al autoguardar · clic para reintentar'}
+                onClick={() => void props.onGuardarAhora()}
+              >
+                Error · Reintentar
+              </button>
+            ) : (
+              <span
+                className={`rec-guardado ${props.estadoGuardado}`}
+                title={
+                  props.estadoGuardado === 'guardando'
+                    ? 'Guardando recortes.json automáticamente…'
+                    : props.estadoGuardado === 'pendiente'
+                      ? 'Cambios pendientes de autoguardado (clic para guardar ya)'
+                      : 'Todos los cambios guardados en recortes.json'
+                }
+                role={props.estadoGuardado === 'pendiente' ? 'button' : undefined}
+                onClick={props.estadoGuardado === 'pendiente' ? () => void props.onGuardarAhora() : undefined}
+                style={props.estadoGuardado === 'pendiente' ? { cursor: 'pointer' } : undefined}
+              >
+                {props.estadoGuardado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
+                {props.estadoGuardado === 'guardado' && <Icono de="palomita" />}
+                {props.estadoGuardado === 'guardando'
+                  ? 'Guardando…'
                   : props.estadoGuardado === 'pendiente'
-                    ? 'Cambios pendientes de autoguardado (clic para guardar ya)'
-                    : 'Todos los cambios guardados en recortes.json'
-              }
-              role={props.estadoGuardado === 'pendiente' ? 'button' : undefined}
-              onClick={props.estadoGuardado === 'pendiente' ? () => void props.onGuardarAhora() : undefined}
-              style={props.estadoGuardado === 'pendiente' ? { cursor: 'pointer' } : undefined}
-            >
-              {props.estadoGuardado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
-              {props.estadoGuardado === 'guardado' && <Icono de="palomita" />}
-              {props.estadoGuardado === 'guardando'
-                ? 'Guardando…'
-                : props.estadoGuardado === 'pendiente'
-                  ? 'Sin guardar'
-                  : 'Guardado'}
-            </span>
-          )}
-          <div className="rec-export-wrap">
+                    ? 'Sin guardar'
+                    : 'Guardado'}
+              </span>
+            )}
+            <div className="rec-export-wrap">
+              <button
+                type="button"
+                className={`ghost small${exportAbierto ? ' activa' : ''}`}
+                title="Ajustar preset de exportación (formato, resolución, fps, bitrate, codec, audio)"
+                onClick={() => setExportAbierto((v) => !v)}
+              >
+                {props.exportar?.resolucion === '4k' ? '4K' : (props.exportar?.resolucion ?? '1080p')} ·{' '}
+                {props.exportar?.fps ?? 30}fps{props.exportar?.codec === 'hevc' ? ' · HEVC' : ''}
+              </button>
+            </div>
             <button
-              type="button"
-              className={`ghost small${exportAbierto ? ' activa' : ''}`}
-              title="Ajustar preset de exportación (formato, resolución, fps, bitrate, codec, audio)"
-              onClick={() => setExportAbierto((v) => !v)}
+              className="primary small rec-accion"
+              disabled={!!ocupado || corriendo}
+              title="Elegir formato, calidad y exportar"
+              onClick={() => setExportAbierto(true)}
             >
-              {props.exportar?.resolucion === '4k' ? '4K' : (props.exportar?.resolucion ?? '1080p')} ·{' '}
-              {props.exportar?.fps ?? 30}fps{props.exportar?.codec === 'hevc' ? ' · HEVC' : ''}
+              {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
+              {corriendo ? `Exportando ${pctProg}%` : 'Exportar MP4'}
             </button>
           </div>
-          <button
-            className="primary small rec-accion"
-            disabled={!!ocupado || corriendo}
-            title="Elegir formato, calidad y exportar"
-            onClick={() => setExportAbierto(true)}
-          >
-            {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
-            {corriendo ? `Exportando ${pctProg}%` : 'Exportar MP4'}
-          </button>
         </div>
+        {props.inspector && (
+          <aside className="rec-inspector" aria-label="Inspector de propiedades">
+            {props.inspector}
+          </aside>
+        )}
       </div>
-      {props.inspector && (
-        <aside className="rec-inspector" aria-label="Inspector de propiedades">
-          {props.inspector}
-        </aside>
-      )}
       {exportAbierto && (
         <div className="modal-backdrop" onClick={() => !corriendo && setExportAbierto(false)}>
           <div

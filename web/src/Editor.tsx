@@ -34,7 +34,13 @@ import type {
   SnapshotEdicion,
   SubtituloItem
 } from './RecortesClip'
-import { FUENTES_TEXTO, repartirCarrilesAudio, type EstadoPistaAudio, type PistaAudio } from '../../shared/recortes'
+import {
+  FUENTES_TEXTO,
+  repartirCarrilesAudio,
+  type EstadoPistaAudio,
+  type PistaAudio,
+  type PlantillaTexto
+} from '../../shared/recortes'
 import { enlazarAudioEnEdicion, separarAudioEnEdicion } from '../../shared/recortes-acciones'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
@@ -50,6 +56,7 @@ import {
   useMonitor
 } from './Monitor'
 import { ponerReferencia, useReferencia } from './Referencia'
+import { type Medio, type MedioAudio, PanelMedios } from './PanelMedios'
 import { Segmento } from './Segmento'
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
@@ -78,6 +85,8 @@ type Toma = Beat & { parrafo: string; inicio: number; fin: number }
 
 /** Mientras no hay línea de tiempo, la duración de cada escena sale de contar sus palabras. */
 const PALABRAS_POR_SEGUNDO = 2.6
+/** El fundido de cada borde de un audio recién añadido: tan corto que no se oye, pero el corte no chasquea. */
+const FUNDIDO_CORTO = 0.02
 
 export function Editor(props: PropsDeVideo) {
   const { sessionId, card, avance, p } = props
@@ -164,10 +173,6 @@ export function Editor(props: PropsDeVideo) {
   const [kfTiempoSel, setKfTiempoSel] = useState<number | null>(null)
   const [subPalabraIdx, setSubPalabraIdx] = useState<number>(0)
   const [subsAbierto, setSubsAbierto] = useState(false)
-  const [agregarAudioAbierto, setAgregarAudioAbierto] = useState(false)
-  const [audiosProyecto, setAudiosProyecto] = useState<{ nombre: string; src: string; duracion: number }[]>([])
-  const [subiendoAudio, setSubiendoAudio] = useState(false)
-  const [errorAudio, setErrorAudio] = useState('')
   const [generandoSubs, setGenerandoSubs] = useState(false)
   const [errorSubs, setErrorSubs] = useState('')
   const arrastreAudioRef = useRef<{
@@ -197,7 +202,6 @@ export function Editor(props: PropsDeVideo) {
     setVistaClips(null)
     renderVisto.current = false
     setSnapGuia(null)
-    setAgregarAudioAbierto(false)
     setSubsAbierto(false)
     setErrorSubs('')
   }, [rec.datos?.proyecto])
@@ -212,67 +216,79 @@ export function Editor(props: PropsDeVideo) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vistaClips, rec.datos?.modo])
 
-  async function cargarAudiosProyecto() {
-    if (!rec.datos) return
-    try {
-      const r = await api<{ audios: { nombre: string; src: string; duracion: number }[] }>(
-        `/api/recortes/audios?sesion=${sessionId}`
-      )
-      setAudiosProyecto(r.audios ?? [])
-    } catch {
-      setAudiosProyecto([])
-    }
+  // Lo que dura cada archivo de audio del proyecto (por su ruta absoluta): el tope de «Duración» y del borde derecho.
+  const [durArchivos, setDurArchivos] = useState<Record<string, number>>({})
+  const rutaAudio = (src: string) => {
+    const r = src.replaceAll('\\', '/')
+    return /^([a-zA-Z]:)?\//.test(r)
+      ? r
+      : `${(rec.datos?.proyecto ?? '').replaceAll('\\', '/').replace(/\/+$/, '')}/${r}`
   }
+  const durArchivo = (src: string): number | undefined => durArchivos[rutaAudio(src)]
+  useEffect(() => {
+    if (!rec.datos?.proyecto) return
+    let vivo = true
+    api<{ audios: { src: string; duracion: number }[] }>(`/api/recortes/audios?sesion=${sessionId}`)
+      .then((r) => {
+        if (!vivo) return
+        const m2: Record<string, number> = {}
+        for (const a of r.audios ?? []) if (a.duracion > 0) m2[a.src.replaceAll('\\', '/')] = a.duracion
+        setDurArchivos((d) => ({ ...d, ...m2 }))
+      })
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [rec.datos?.proyecto, sessionId])
 
-  function agregarPistaAudio(item: { nombre: string; src: string; duracion: number }) {
-    const dur = item.duracion > 0.2 ? item.duracion : Math.max(3, duracionMostrada || 10)
-    const fin = duracionMostrada > 0 ? Math.min(dur, Math.max(0.5, duracionMostrada)) : dur
-    const en = Math.max(0, Math.round(m.reloj.get() * 100) / 100)
-    const nueva = {
-      id: `mus-${Date.now().toString(36)}`,
+  /**
+   * Pone un audio del panel Medios en la línea: en `en` (el cabezal si no se dice) y en la fila `carril` si se soltó en
+   * una. La música y los sonidos se copian antes al proyecto (una copia por contenido). Entra entero —sin cortarlo al
+   * largo del video: lo que pase del final no suena, como en el export— con un fundido corto en cada borde para que el
+   * corte no chasque. La música y lo del proyecto bajan bajo la voz (ducking); un sonido suena tal cual.
+   */
+  async function agregarAudio(medio: MedioAudio, en?: number, carril?: number) {
+    let item = { nombre: medio.nombre, src: '', duracion: medio.duracion }
+    if (medio.origen === 'proyecto') item.src = medio.src
+    else {
+      try {
+        const r = await api<{ audio: { nombre: string; src: string; duracion: number } }>('/api/recortes/medio', {
+          sesion: sessionId,
+          origen: medio.origen,
+          id: medio.id
+        })
+        item = r.audio
+      } catch (e) {
+        toast.error('No pude añadir el audio', { descripcion: mensaje(e) })
+        return
+      }
+    }
+    const dur = item.duracion > 0.05 ? item.duracion : Math.max(3, duracionMostrada || 10)
+    setDurArchivos((d) => (item.duracion > 0 ? { ...d, [rutaAudio(item.src)]: item.duracion } : d))
+    const sonido = medio.origen === 'sonido'
+    const nueva: PistaAudio = {
+      id: `${sonido ? 'sfx' : 'mus'}-${Date.now().toString(36)}`,
       nombre: item.nombre,
       src: item.src,
       inicio: 0,
-      fin,
-      en,
-      volumen: 0.35,
+      fin: Math.round(dur * 100) / 100,
+      en: Math.max(0, Math.round((en ?? m.reloj.get()) * 100) / 100),
+      volumen: sonido ? 1 : 0.35,
       silencio: false,
-      fadeIn: 0.4,
-      fadeOut: 0.6,
-      ducking: 0.65
+      fadeIn: FUNDIDO_CORTO,
+      fadeOut: FUNDIDO_CORTO,
+      ducking: sonido ? 0 : 0.65,
+      ...(carril !== undefined ? { carril } : {})
     }
     rec.mutar((p) => ({ ...p, audios: [...p.audios, nueva] }))
     rec.seleccionar({ tipo: 'audio', id: nueva.id })
-    setAgregarAudioAbierto(false)
   }
 
-  async function subirArchivoAudio(file: File | undefined) {
-    if (!file) return
-    setSubiendoAudio(true)
-    setErrorAudio('')
-    try {
-      const buf = await file.arrayBuffer()
-      let bin = ''
-      const bytes = new Uint8Array(buf)
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-      const base64 = btoa(bin)
-      const r = await api<{ ok: boolean; audio: { nombre: string; src: string; duracion: number } }>(
-        '/api/recortes/audio',
-        {
-          sesion: sessionId,
-          nombre: file.name,
-          base64
-        }
-      )
-      if (r.audio) {
-        setAudiosProyecto((xs) => [r.audio, ...xs.filter((x) => x.src !== r.audio.src)])
-        agregarPistaAudio(r.audio)
-      }
-    } catch (e) {
-      setErrorAudio(mensaje(e))
-    } finally {
-      setSubiendoAudio(false)
-    }
+  /** Lo que se suelta en la línea de tiempo desde el panel Medios. */
+  function soltarMedio(medio: Medio, t: number, donde: { carril?: number | 'voz'; union?: number }) {
+    if (medio.tipo === 'audio') void agregarAudio(medio, t, typeof donde.carril === 'number' ? donde.carril : undefined)
+    else if (medio.tipo === 'texto') agregarTexto(medio.plantilla, t)
+    else if (donde.union !== undefined) ponerTransicion(medio.valor, donde.union)
   }
 
   const ajusteVacio = (c?: Partial<Ajuste>) => ({
@@ -927,6 +943,32 @@ export function Editor(props: PropsDeVideo) {
     return { interna, j: eR.corteA ?? eL.corteD, nombre: eL.c.nombre }
   }
 
+  /** Los ajustes con la transición `v` (y su duración, si se da) en la unión `i`: dentro de un clip va en su corte; entre
+   *  dos clips, en el de la izquierda. */
+  function transicionEnUnion(m2: Record<string, Ajuste>, i: number, v: string, dur?: number) {
+    const ui = infoUnion(i)
+    const eL = recPos?.eff[i]
+    if (!ui || !eL) return m2
+    const conDur = dur !== undefined ? { transicionDur: dur } : {}
+    if (ui.interna) {
+      if (ui.j === undefined) return m2
+      const aj = m2[ui.nombre] ?? ajusteVacio(eL.c)
+      const cs = [...(aj.cortes ?? [])]
+      if (cs[ui.j]) cs[ui.j] = { ...cs[ui.j], transicion: v || undefined, ...conDur }
+      return { ...m2, [ui.nombre]: { ...aj, cortes: cs } }
+    }
+    const a = m2[eL.c.nombre] ?? ajusteVacio(eL.c)
+    return { ...m2, [eL.c.nombre]: { ...a, transicion: v, ...conDur } }
+  }
+
+  /** Pone una transición del panel Medios en la unión `i`, o en todas (un solo paso de deshacer). */
+  function ponerTransicion(v: string, i: number | 'todas') {
+    const n = (recPos?.eff.length ?? 0) - 1
+    if (n < 1) return
+    const uniones = i === 'todas' ? Array.from({ length: n }, (_, k) => k) : [i]
+    ponAjustes((m2) => uniones.reduce((acc, k) => transicionEnUnion(acc, k, v), m2))
+  }
+
   // Los atajos de la edición de clips: Ctrl+Z / Ctrl+Y (undo/redo), Ctrl+B (dividir), S (snap), Supr (quitar).
   useEffect(() => {
     if (!enVistaEditor) return
@@ -1214,7 +1256,8 @@ export function Editor(props: PropsDeVideo) {
         inicio: item.inicio,
         fin: item.fin > item.inicio ? item.fin : item.inicio + durAct,
         en: item.en,
-        durFuente: Math.max(item.fin, item.inicio + durAct, 600),
+        // El borde derecho llega hasta el final del archivo, si se sabe cuánto dura.
+        durFuente: Math.max(item.fin, item.inicio + durAct, durArchivo(item.src) ?? 600),
         puntosSnap: puntos
       }
       rec.arrastreInicio()
@@ -1343,9 +1386,9 @@ export function Editor(props: PropsDeVideo) {
     return [...txs, ...sbs]
   }, [rec.datos, rec.textos, rec.subtitulos])
 
-  function agregarTexto() {
+  function agregarTexto(plantilla: PlantillaTexto = 'titulo', en?: number) {
     if (!rec.datos) return
-    const desde = Math.max(0, Math.round((marca ?? m.reloj.get()) * 100) / 100)
+    const desde = Math.max(0, Math.round((en ?? marca ?? m.reloj.get()) * 100) / 100)
     const hasta =
       Math.round(Math.min(Math.max(desde + 2.5, desde + 0.5), Math.max(desde + 2.5, duracionMostrada || 30)) * 100) /
       100
@@ -1354,12 +1397,13 @@ export function Editor(props: PropsDeVideo) {
       texto: 'Nuevo título',
       desde,
       hasta,
-      plantilla: 'titulo' as const,
+      plantilla,
       animacion: 'pop' as const,
       x: 0.5,
       y: 0.22,
       escala: 1,
-      color: COLOR_TEXTO_DEFECTO
+      color: COLOR_TEXTO_DEFECTO,
+      ...(plantilla === 'pill' ? { fondo: COLOR_FONDO_PILL_DEFECTO } : {})
     }
     rec.mutar((p) => ({ ...p, textos: [...(p.textos ?? []), nuevo] }))
     rec.seleccionar({ tipo: 'texto', id: nuevo.id })
@@ -1503,7 +1547,8 @@ export function Editor(props: PropsDeVideo) {
     setSubsAbierto(false)
   }
 
-  async function generarAutoSubtitulos() {
+  /** «Auto-subtítulos». Desde el panel Medios (`avisar`), el error sale en un aviso: su inspector puede no estar abierto. */
+  async function generarAutoSubtitulos(avisar = false) {
     setGenerandoSubs(true)
     setErrorSubs('')
     try {
@@ -1517,6 +1562,7 @@ export function Editor(props: PropsDeVideo) {
       }
     } catch (e) {
       setErrorSubs(mensaje(e))
+      if (avisar) toast.error('No pude generar los subtítulos', { descripcion: mensaje(e) })
     } finally {
       setGenerandoSubs(false)
     }
@@ -1570,14 +1616,8 @@ export function Editor(props: PropsDeVideo) {
         audioBloqueado: !!rec.pistaAudio?.bloqueada,
         onToggleSilencioPista: toggleSilencioAudio,
         onToggleBloquearAudio: toggleBloquearAudio,
-        onAbrirAgregarAudio: () => {
-          setAgregarAudioAbierto((v) => {
-            const next = !v
-            if (next) void cargarAudiosProyecto()
-            return next
-          })
-        },
-        onAgregarTexto: agregarTexto,
+        onAgregarTexto: () => agregarTexto(),
+        onSoltarMedio: soltarMedio,
         onAbrirSubtitulos: () => {
           setSubsAbierto((v) => !v)
           if (!subSel && rec.subtitulos.length) rec.seleccionar({ tipo: 'sub', id: rec.subtitulos[0].id })
@@ -1859,49 +1899,21 @@ export function Editor(props: PropsDeVideo) {
           visible={m.visible}
           motor={m}
           vistaSelector={selectorVistaClips}
+          medios={
+            <PanelMedios
+              sesion={sessionId}
+              onAudio={(medio) => void agregarAudio(medio)}
+              onTexto={(p) => agregarTexto(p)}
+              onSubtitulosAuto={() => void generarAutoSubtitulos(true)}
+              generandoSubs={generandoSubs}
+              onTransicion={(v, todas) => {
+                if (todas) ponerTransicion(v, 'todas')
+                else if (selUnion !== undefined) ponerTransicion(v, selUnion)
+              }}
+              unionElegida={selUnion !== undefined}
+            />
+          }
           inspector={(() => {
-            const agregarDrawer = agregarAudioAbierto && (
-              <div className="rec-agregar-audio">
-                <div className="rec-campo-fila">
-                  <span className="rec-inspector-tipo">Añadir audio / música</span>
-                  <button type="button" className="ghost small" onClick={() => setAgregarAudioAbierto(false)}>
-                    Cerrar
-                  </button>
-                </div>
-                {audiosProyecto.length > 0 ? (
-                  <div className="rec-agregar-lista">
-                    {audiosProyecto.map((it) => (
-                      <button
-                        key={it.src}
-                        type="button"
-                        className="rec-agregar-item"
-                        onClick={() => agregarPistaAudio(it)}
-                      >
-                        <span>{it.nombre}</span>
-                        <span className="muted mono">{it.duracion > 0 ? mmss(it.duracion) : 'Audio'}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="muted small">No hay audios guardados aún en la carpeta del proyecto.</span>
-                )}
-                <label className="rec-agregar-subir">
-                  <input
-                    type="file"
-                    accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
-                    hidden
-                    disabled={subiendoAudio}
-                    onChange={(e) => {
-                      void subirArchivoAudio(e.target.files?.[0])
-                      e.target.value = ''
-                    }}
-                  />
-                  {subiendoAudio ? 'Importando…' : 'Importar audio desde tu PC'}
-                </label>
-                {errorAudio && <span className="bad small">{errorAudio}</span>}
-              </div>
-            )
-
             if (selUnion !== undefined && recPos?.eff[selUnion] && recPos.eff[selUnion + 1]) {
               const ui = infoUnion(selUnion)!
               const eL = recPos.eff[selUnion]
@@ -1917,30 +1929,7 @@ export function Editor(props: PropsDeVideo) {
                   ? (cortes[ui.j]?.transicionDur ?? 0.4)
                   : 0.4
                 : (rec.ajustes[eL.c.nombre]?.transicionDur ?? 0.4)
-              const setUnion = (v: string, dur?: number) => {
-                if (ui.interna && ui.j !== undefined) {
-                  ponAjustes((m2) => {
-                    const aj = m2[ui.nombre] ?? ajusteVacio(recPos?.eff.find((x) => x.c.nombre === ui.nombre)?.c)
-                    const cs = [...(aj.cortes ?? [])]
-                    if (cs[ui.j!]) {
-                      cs[ui.j!] = {
-                        ...cs[ui.j!],
-                        transicion: v || undefined,
-                        ...(dur !== undefined ? { transicionDur: dur } : {})
-                      }
-                    }
-                    return { ...m2, [ui.nombre]: { ...aj, cortes: cs } }
-                  })
-                } else {
-                  ponAjustes((m2) => {
-                    const a = m2[eL.c.nombre] ?? ajusteVacio(eL.c)
-                    return {
-                      ...m2,
-                      [eL.c.nombre]: { ...a, transicion: v, ...(dur !== undefined ? { transicionDur: dur } : {}) }
-                    }
-                  })
-                }
-              }
+              const setUnion = (v: string, dur?: number) => ponAjustes((m2) => transicionEnUnion(m2, selUnion, v, dur))
               const puntoCorte = recPos.S[selUnion + 1] ?? 0
               const probarTransicion = () => {
                 const desde = Math.max(0, puntoCorte - Math.max(0.8, val ? durVal : 0.35))
@@ -2021,7 +2010,6 @@ export function Editor(props: PropsDeVideo) {
                       </div>
                     )}
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
@@ -2189,7 +2177,6 @@ export function Editor(props: PropsDeVideo) {
                       </button>
                     </div>
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
@@ -2229,7 +2216,6 @@ export function Editor(props: PropsDeVideo) {
                       irA={irA}
                       ahora={() => m.reloj.get()}
                     />
-                    {agregarDrawer}
                   </>
                 )
               }
@@ -2553,7 +2539,6 @@ export function Editor(props: PropsDeVideo) {
                       </div>
                     )}
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
@@ -2622,7 +2607,6 @@ export function Editor(props: PropsDeVideo) {
                       </button>
                     </div>
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
@@ -2664,7 +2648,7 @@ export function Editor(props: PropsDeVideo) {
                           type="number"
                           min={0}
                           max={10}
-                          step={0.1}
+                          step={0.01}
                           value={audio.fadeIn ?? 0}
                           onChange={(e) => setA({ fadeIn: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
                         />
@@ -2675,12 +2659,20 @@ export function Editor(props: PropsDeVideo) {
                           type="number"
                           min={0}
                           max={10}
-                          step={0.1}
+                          step={0.01}
                           value={audio.fadeOut ?? 0}
                           onChange={(e) => setA({ fadeOut: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
                         />
                       </label>
                     </div>
+                    <CampoDuracion
+                      segundos={Math.max(0, audio.fin - audio.inicio)}
+                      max={(() => {
+                        const d = durArchivo(audio.src)
+                        return d ? Math.max(0.2, d - audio.inicio) : undefined
+                      })()}
+                      onCambio={(d) => setA({ fin: Math.round((audio.inicio + d) * 100) / 100 })}
+                    />
                     <label className="rec-campo">
                       <span className="rec-campo-fila">
                         <span className="muted">Entrada en línea (s)</span>
@@ -2745,7 +2737,6 @@ export function Editor(props: PropsDeVideo) {
                       </button>
                     </div>
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
@@ -2845,10 +2836,10 @@ export function Editor(props: PropsDeVideo) {
                             className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
                             onClick={() => setClipAj({ reversa: !ajSel.reversa })}
                           >
-                            ⇄ Reversa
+                            <Icono de="reversa" /> Reversa
                           </button>
                           <button type="button" className="rec-pill" onClick={duplicarClipSel}>
-                            Duplicar
+                            <Icono de="duplicar" /> Duplicar
                           </button>
                           <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
                             <Icono de="congelar" /> Congelar
@@ -3295,7 +3286,6 @@ export function Editor(props: PropsDeVideo) {
                       </span>
                     )}
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
@@ -3340,18 +3330,7 @@ export function Editor(props: PropsDeVideo) {
                     Arrastra un clip para <b>reordenarlo</b>, usa <b>Ctrl+Clic</b> para seleccionar varios o arrastra la
                     línea en <b>Audio</b> para subir/bajar volumen.
                   </span>
-                  <button
-                    type="button"
-                    className="ghost small"
-                    onClick={() => {
-                      setAgregarAudioAbierto(true)
-                      void cargarAudiosProyecto()
-                    }}
-                  >
-                    + Añadir música o audio
-                  </button>
                 </div>
-                {agregarDrawer}
               </>
             )
           })()}
@@ -4345,4 +4324,55 @@ function useJson<T>(url?: string): T | undefined {
     }
   }, [url])
   return data
+}
+
+/** «1:05», «1:05.5», «65» o «65,5» → segundos; `undefined` si no se entiende. */
+function leerDuracion(texto: string): number | undefined {
+  const t = texto.trim().replace(',', '.')
+  const m = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(t)
+  if (!m) return undefined
+  const s = (m[1] ? Number(m[1]) * 60 : 0) + Number(m[2])
+  return Number.isFinite(s) ? s : undefined
+}
+
+/**
+ * «Duración» de un audio: se escribe (1:00, 45, 12.5) y se aplica con Enter o al salir; Escape lo deja como estaba. No
+ * pasa del final del archivo (`max`) ni baja de 0,2 s, el mínimo de la línea.
+ */
+function CampoDuracion(props: { segundos: number; max?: number; onCambio(s: number): void }) {
+  const [texto, setTexto] = useState<string | null>(null)
+  const actual = mmss(props.segundos, true)
+  const aplicar = () => {
+    const s = texto === null ? undefined : leerDuracion(texto)
+    setTexto(null)
+    if (s === undefined) return
+    const d = Math.round(clamp(s, 0.2, props.max ?? Number.POSITIVE_INFINITY) * 100) / 100
+    if (Math.abs(d - props.segundos) > 0.005) props.onCambio(d)
+  }
+  return (
+    <label className="rec-campo">
+      <span className="rec-campo-fila">
+        <span className="muted">Duración</span>
+        {props.max !== undefined && <span className="muted small">máx. {mmss(props.max, true)}</span>}
+      </span>
+      <input
+        type="text"
+        inputMode="decimal"
+        className="rec-input-txt mono"
+        aria-label="Duración del audio (minutos:segundos)"
+        title="Escribe la duración: 1:00, 45 o 12.5"
+        value={texto ?? actual}
+        onChange={(e) => setTexto(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={aplicar}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            setTexto(null)
+            requestAnimationFrame(() => (e.target as HTMLInputElement).blur())
+          }
+        }}
+      />
+    </label>
+  )
 }

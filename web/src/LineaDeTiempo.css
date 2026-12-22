@@ -137,6 +137,12 @@
 .linea-rango { position: absolute; top: 22px; bottom: 0; background: var(--accent-soft); border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); pointer-events: none; }
 .linea-fantasma { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 24%, transparent); pointer-events: none; }
 .linea-fantasma span { position: absolute; top: 2px; left: 4px; padding: 0 4px; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); font-size: 9.5px; line-height: 13px; white-space: nowrap; color: var(--muted); }
+/* Lo que pasa del final del video (un audio más largo): sombreado, porque el export acaba con el video. */
+.linea-fuera { position: absolute; top: 22px; bottom: 0; background: repeating-linear-gradient(135deg, var(--scrim-suave) 0 6px, transparent 6px 12px); border-left: 1px dashed var(--line-fuerte); pointer-events: none; z-index: 3; }
+/* Dónde caerá lo que se suelta del panel Medios; en una transición, sobre la unión. */
+.linea-soltar { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 6; }
+.linea-soltar.union { width: 4px; margin-left: -2px; border-radius: 2px; }
+.linea-soltar span { position: absolute; top: 2px; left: 5px; padding: 0 4px; border-radius: 3px; background: var(--accent); color: var(--on-solid); font-size: 9.5px; line-height: 13px; white-space: nowrap; }
 .linea-snap { position: absolute; top: 22px; bottom: 0; width: 1px; background: var(--warn); pointer-events: none; z-index: 4; opacity: 0.9; }
 .cabezal { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent-hover); pointer-events: none; will-change: transform; }
 .cabezal::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--accent-hover); }
