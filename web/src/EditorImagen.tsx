@@ -51,13 +51,13 @@ const herramientas = [
 type AjusteImagen = { id: AjusteEdicionImagen; icono: NombreIcono; nombre: string }
 const ajustesRetoque = [
   { id: 'luz', icono: 'foco', nombre: 'Mejorar iluminación' },
-  { id: 'color', icono: 'ajustar', nombre: 'Corregir color' },
+  { id: 'color', icono: 'paleta', nombre: 'Corregir color' },
   { id: 'detalle', icono: 'mira', nombre: 'Recuperar detalle' },
   { id: 'restaurar', icono: 'reabrir', nombre: 'Restaurar fotografía' },
-  { id: 'colorizar', icono: 'ajustar', nombre: 'Colorizar foto antigua' },
+  { id: 'colorizar', icono: 'pincel', nombre: 'Colorizar foto antigua' },
   { id: 'retrato', icono: 'personas', nombre: 'Retocar retrato' },
-  { id: 'reflejos', icono: 'foco', nombre: 'Reducir reflejos' },
-  { id: 'perspectiva', icono: 'ajustar', nombre: 'Corregir perspectiva' }
+  { id: 'reflejos', icono: 'atenuar', nombre: 'Reducir reflejos' },
+  { id: 'perspectiva', icono: 'perspectiva', nombre: 'Corregir perspectiva' }
 ] as const satisfies readonly AjusteImagen[]
 
 const ajustesComposicion = [
@@ -503,6 +503,7 @@ export function EditorImagen({
                 flotante
                 ayuda={ayudaHerramienta}
                 etiqueta={'Herramienta activa: ' + HERRAMIENTAS_IMAGEN[herramienta].nombre}
+                titulo={'Herramienta activa: ' + HERRAMIENTAS_IMAGEN[herramienta].nombre}
                 className="editor-imagen-selector-herramientas"
                 menuClassName="editor-imagen-menu-herramientas"
                 menuWidth={248}
@@ -555,6 +556,7 @@ export function EditorImagen({
                 flotante
                 ayuda={ayudaHerramienta}
                 etiqueta="Retocar con IA"
+                titulo="Retocar con IA"
                 className="editor-imagen-selector-herramientas editor-imagen-menu-retoque"
                 menuClassName="editor-imagen-menu-herramientas"
                 menuWidth={248}
@@ -568,6 +570,7 @@ export function EditorImagen({
                 flotante
                 ayuda={ayudaHerramienta}
                 etiqueta="Composición con IA"
+                titulo="Composición con IA"
                 className="editor-imagen-selector-herramientas editor-imagen-menu-composicion"
                 menuClassName="editor-imagen-menu-herramientas"
                 menuWidth={248}
@@ -595,6 +598,7 @@ export function EditorImagen({
                 flotante
                 ayuda={ayudaHerramienta}
                 etiqueta={zoom === 1 ? 'Vista: ajustar al lienzo' : 'Vista: ' + zoom * 100 + '% del ajuste'}
+                titulo={zoom === 1 ? 'Vista: ajustar al lienzo' : 'Vista: ' + zoom * 100 + '% del ajuste'}
                 className="editor-imagen-selector-herramientas editor-imagen-selector-vista"
                 menuClassName="editor-imagen-menu-herramientas"
                 menuWidth={200}

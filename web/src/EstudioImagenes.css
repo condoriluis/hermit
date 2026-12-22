@@ -229,12 +229,17 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
 .editor-imagen-menu-herramientas .picker-label { white-space: normal; }
 .editor-imagen-control { display: grid; place-items: center; width: 32px; flex: none; }
 .editor-imagen-control:disabled { opacity: .35; }
+/* Angosta: primero se van las flechas de Retocar, Composición y Vista, y el rótulo de Vista (su lupa ya lo dice); los
+   rótulos cortos de Retocar y Composición se quedan, porque sus iconos solos no bastan. Solo muy angosta quedan en
+   icono, con su nombre de ayuda. */
 @container editor-barra (max-width: 495px) {
-  .editor-imagen-grupo-ajustes .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
+  .editor-imagen-grupo .picker-trigger { padding-inline: 6px; }
+  .editor-imagen-grupo + .editor-imagen-grupo { padding-inline-start: 4px; margin-inline-start: 3px; }
+  .editor-imagen-grupo-ajustes .picker-trigger > svg, .editor-imagen-selector-vista .picker-trigger > svg,
+  .editor-imagen-selector-vista .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
 }
 @container editor-barra (max-width: 380px) {
-  .editor-imagen-grupo .picker-trigger { padding-inline: 6px; }
-  .editor-imagen-grupo-ajustes .picker-trigger > svg, .editor-imagen-selector-vista .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
+  .editor-imagen-grupo-ajustes .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
 }
 @container editor-barra (max-width: 340px) {
   .editor-imagen-herramientas .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
