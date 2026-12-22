@@ -25,7 +25,10 @@ const HERRAMIENTAS = [
     inputSchema: {
       type: 'object',
       properties: {
-        proyecto: { type: 'string', description: 'Carpeta del proyecto de video (con `clips/`). Opcional si se usa el hilo actual.' },
+        proyecto: {
+          type: 'string',
+          description: 'Carpeta del proyecto de video (con `clips/`). Opcional si se usa el hilo actual.'
+        },
         sesion: { type: 'string', description: 'ID del hilo (por defecto el hilo actual si existe).' },
         ruta: { type: 'string', description: 'O ruta del MP4 generado.' }
       }
@@ -55,7 +58,8 @@ const HERRAMIENTAS = [
         ruta: { type: 'string' },
         accion: {
           type: 'object',
-          description: 'Una acción individual (si no se envía `acciones`), con `tipo`, `idempotencyKey` opcional y sus parámetros.'
+          description:
+            'Una acción individual (si no se envía `acciones`), con `tipo`, `idempotencyKey` opcional y sus parámetros.'
         },
         acciones: {
           type: 'array',
