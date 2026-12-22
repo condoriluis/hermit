@@ -41,3 +41,18 @@ export function leerAlto(texto: string | null): number | null {
     return null
   }
 }
+
+/**
+ * Arrastrando algo sobre las pistas (un medio del panel o un audio a otra fila), lo que se desplazan en un paso: hacia
+ * abajo junto al borde de abajo de la vista, hacia arriba justo bajo las filas fijas. Así se llega a una fila que no
+ * se ve. `vista` es la de las pistas en la pantalla; `fijo`, lo que miden sus filas fijas.
+ */
+export function pasoEnBorde(y: number, vista: { arriba: number; abajo: number; fijo: number }): number {
+  if (y > vista.abajo - 28) return 10
+  const bajoFijas = vista.arriba + vista.fijo
+  if (y > bajoFijas && y < bajoFijas + 20) return -10
+  return 0
+}
+/** Cada cuánto se repite el paso mientras el puntero sigue quieto junto al borde: lo que tarda el navegador entre dos
+ *  `dragover` al soltar un medio. */
+export const PASO_BORDE_MS = 50

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { altoElegido, altoMinimo, leerAlto, limitesLinea, MONITOR_MIN } from './linea-tiempo-alto.ts'
+import { altoElegido, altoMinimo, leerAlto, limitesLinea, MONITOR_MIN, pasoEnBorde } from './linea-tiempo-alto.ts'
 
 test('el alto mínimo: la barra, las filas fijas y una fila más', () => {
   // Regla 22, Texto 30, Video 88 (fijas) y dos filas de audio de 44: entra solo la primera.
@@ -32,4 +32,16 @@ test('el alto recordado: un número razonable o automático', () => {
   assert.equal(leerAlto(JSON.stringify({ alto: 'alto' })), null)
   assert.equal(leerAlto(JSON.stringify({ alto: -5 })), null)
   assert.equal(leerAlto(JSON.stringify({ alto: Number.MAX_VALUE })), null)
+})
+
+test('arrastrando junto a un borde, las pistas se desplazan un paso', () => {
+  // La vista de las pistas va de 400 a 700 px; las filas fijas ocupan sus primeros 140.
+  const vista = { arriba: 400, abajo: 700, fijo: 140 }
+  assert.equal(pasoEnBorde(690, vista), 10)
+  assert.equal(pasoEnBorde(673, vista), 10)
+  assert.equal(pasoEnBorde(672, vista), 0)
+  // Justo bajo las filas fijas, hacia arriba; sobre ellas (soltar en una unión), nada.
+  assert.equal(pasoEnBorde(545, vista), -10)
+  assert.equal(pasoEnBorde(530, vista), 0)
+  assert.equal(pasoEnBorde(600, vista), 0)
 })
