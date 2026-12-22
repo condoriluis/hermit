@@ -46,6 +46,21 @@ animaciones para las fases 22.B y 22.C (#82).
 | T8  | **El control de tamaño miente:** muestra 74 cuando no hay tamaño guardado, y el que se usa es 81 (7,5 % del ancho). Y el tamaño de los textos va atado al de los subtítulos (× 0,9) en los tres renderers.                                                                                                                                                                  | —                                                                                                                                                                                                                                                     | `Editor.tsx:2368`, `:2374`; `RecortesClip.tsx:1279-1281`; `overlays/src/Video.tsx:73,108`; `unir.py:721` |
 | T9  | **La palabra activa del karaoke empuja la línea:** su `padding` de 5 px cambia el ancho y toda la línea se corre al pasar de una palabra a otra.                                                                                                                                                                                                                            | Borde izquierdo de «¿Qué pasó aquí?» en Remotion: x = 147, 163 y 163 con la palabra 1, 2 y 3 activas (en `clasico` no se mueve: 173).                                                                                                                 | `Recortes.css:275-281`                                                                                   |
 
+### T3, arreglado (#91)
+
+La previa maqueta la capa como Remotion: un lienzo de `ancho/K × alto/K` px ampliado con `zoom: K` a px de video, con la
+letra redondeada igual, y un solo `transform` la lleva al monitor (`web/src/overlay-previa.ts`). El monitor se mide por
+dentro del borde con el `ResizeObserver`; antes se leía su rectángulo en pantalla, que en los 0,4 s de la animación de
+entrada mide el 97 %, y la letra se quedaba un 3 % más chica hasta cambiar el tamaño de la ventana.
+
+Medido con el mismo proyecto contra el cuadro suelto de Remotion, con el monitor a 0,30 · 0,34 · 0,40 · 0,50 y la
+captura a 1080 px de ancho: MAD de zona de 0,0 a 4,0 en las 8 plantillas (antes, 4,7 a 43,7) y de 0,4 a 2,7 en las 4
+animaciones (antes, 3,0 a 21,0), y los mismos renglones en todos los cuadros (antes, a 0,50, «Pill de prueba» partía
+distinto). A una escala que no deja la capa en un px entero de la pantalla, el borde de las letras y de las cajas sale
+con antialias donde Remotion lo ajusta al px: es la diferencia que queda (menos de 1 px de video).
+
+Si 22.B quita `ESCALA_REF` de Remotion, `overlay-previa.ts` cambia con él: su test lee `Video.tsx`.
+
 ## Las 8 plantillas
 
 MAD de zona a 1,20 s («¿Qué pasó aquí?») y a 6,00 s (línea larga), previa a escala 0,40. El piso es 1-5.
