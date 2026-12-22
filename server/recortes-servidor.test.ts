@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { Worker } from 'node:worker_threads'
+import { SHARE_ENV, Worker } from 'node:worker_threads'
 import { type Bloqueo, CLIPS, hacerProyecto, recorrer } from '../scripts/editor-de-prueba.ts'
 import { ajusteBase } from '../shared/recortes.ts'
 
@@ -49,7 +49,9 @@ import(workerData.modulo).then(async ({ servirEditor, crearLazo, vigilarPrograma
 /** `servirEditor` en otro hilo. `pedir` le pregunta y espera su respuesta, de una en una. */
 async function servirEnHilo(trabajo: string) {
   const modulo = pathToFileURL(join(import.meta.dirname, '..', 'scripts', 'editor-de-prueba.ts')).href
-  const hilo = new Worker(EN_HILO, { eval: true, workerData: { modulo, trabajo } })
+  // El entorno de este proceso, no una copia: en Windows la copia de un Worker distingue `Path` de `PATH`, y
+  // `aplicarEntorno` (`server/almacenamiento.ts`) dejaba un `PATH` nuevo sin FFmpeg.
+  const hilo = new Worker(EN_HILO, { eval: true, env: SHARE_ENV, workerData: { modulo, trabajo } })
   const pedir = <T>(que?: string) =>
     new Promise<T>((listo, fallo) => {
       hilo.once('message', listo).once('error', fallo)
