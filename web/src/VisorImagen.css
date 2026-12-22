@@ -65,3 +65,12 @@
   .visor-escena { padding: 44px 60px 16px; }
   .visor-panel { max-height: 45vh; border-left: 0; border-top: 1px solid var(--line); }
 }
+
+/* Renombrar: el campo ocupa el sitio del título. Con un nombre puesto, el prompt se sigue leyendo debajo. */
+.visor-nombre {
+  margin: -8px 0 0; width: 100%; min-height: 34px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 8px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 14px; font-weight: 500;
+}
+.visor-nombre:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
+.visor-prompt { display: grid; gap: 4px; margin-top: -6px; }
+.visor-prompt p { margin: 0; max-height: 20vh; overflow-y: auto; color: var(--text-2); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

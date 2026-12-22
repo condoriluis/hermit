@@ -377,12 +377,13 @@ export function EstudioImagenes({
       setSubiendo(false)
     }
   }
-  const borrar = async (imagen: ImagenEstudio, terminada = false) => {
+  // Devuelve el token con que se deshace (`server/papelera-imagenes.ts`); un pedido sin terminar no tiene.
+  const borrar = async (imagen: ImagenEstudio, terminada = false): Promise<string | undefined> => {
     if (borrando) return
     setBorrando(imagen.id)
     setError('')
     try {
-      await api(`${url(imagen)}/borrar`, {})
+      const { deshacer } = await api<{ deshacer?: string }>(`${url(imagen)}/borrar`, {})
       setEstado(
         (anterior) =>
           anterior && {
@@ -392,6 +393,7 @@ export function EstudioImagenes({
             pedidos: anterior.pedidos.filter((i) => i.id !== imagen.id)
           }
       )
+      return deshacer
     } catch (e) {
       if (terminada) throw e
       setError((e as Error).message)
@@ -400,6 +402,19 @@ export function EstudioImagenes({
       setActualizar((n) => n + 1)
     }
   }
+  // Una que vuelve (deshacer) o cambia (renombrada): en su sitio por id. Si es más vieja que las que llegaron y faltan
+  // páginas, llegará con la suya; el total cuenta las que vuelven.
+  const devolver = (imagen: ImagenEstudio) =>
+    setEstado((anterior) => {
+      if (!anterior) return anterior
+      const estaba = anterior.imagenes.some((i) => i.id === imagen.id)
+      const ultima = anterior.imagenes.at(-1)?.id
+      const cabe = estaba || !anterior.siguiente || !ultima || imagen.id > ultima
+      const imagenes = cabe
+        ? [...anterior.imagenes.filter((i) => i.id !== imagen.id), imagen].sort((a, b) => (a.id < b.id ? 1 : -1))
+        : anterior.imagenes
+      return { ...anterior, imagenes, total: anterior.total + (estaba ? 0 : 1) }
+    })
   const reutilizar = (imagen: ImagenEstudio) => {
     if (dictando) return
     setPrompt(imagen.prompt)
@@ -419,7 +434,7 @@ export function EstudioImagenes({
           clave: i.id,
           origen: 'estudio',
           fecha: i.creada,
-          titulo: i.prompt,
+          titulo: i.nombre || i.prompt,
           prompt: i.prompt,
           forma: formaDeFormato(i.formato),
           modelo: nombreModelo(i.modelo),
@@ -485,6 +500,7 @@ export function EstudioImagenes({
     editar: (id) => abrirEditor(id),
     reutilizar: dictando ? undefined : reutilizar,
     borrar: (imagen) => borrar(imagen, true),
+    devolver,
     pedidos: !!estado?.pedidos.length && (
       <div className="imagen-galeria imagen-pedidos">
         {[...(estado?.pedidos ?? [])].reverse().map((imagen) => (

@@ -306,3 +306,10 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 .comentario-propuesta-texto { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); white-space: pre-wrap; }
 .comentario-propuesta-acciones { display: flex; justify-content: flex-end; margin-top: 7px; }
 .comentario-sugerencia { margin: 4px 0 0; font-size: 11.5px; }
+
+/* Borrar y renombrar en la biblioteca de Imágenes (`MisImagenes.tsx`): «Borrar (N)» en la barra de marcadas, en rojo al
+   pasar, y el campo que ocupa el sitio del título de la tarjeta al renombrarla. */
+.biblioteca-boton.peligro:hover:not(:disabled) { border-color: var(--bad-border); color: var(--bad); }
+.biblioteca-boton.peligro:hover:not(:disabled) .ico { color: var(--bad); }
+.imagen-celda-nombre { width: 100%; min-width: 0; height: calc(12.5px * 1.35 + 10px); padding: 0 7px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; }
+.imagen-celda-nombre:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
