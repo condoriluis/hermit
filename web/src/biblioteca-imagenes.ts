@@ -1,0 +1,154 @@
+/**
+ * La biblioteca de Imágenes (`MisImagenes.tsx`, incrustada en `EstudioImagenes.tsx`): las del estudio y las de los
+ * chats en una sola lista, de la más nueva a la más vieja, con su barra de búsqueda, origen, forma y orden. Aquí está lo
+ * que no dibuja nada: cómo se unen las dos fuentes mientras las del estudio llegan por páginas, qué deja ver cada
+ * filtro, cuándo hace falta otra página, el total de la cabecera, la vecina del visor y las flechas de la rejilla.
+ */
+import { type FiltroForma, FORMA_INICIAL, textoImagenes } from './estudio-imagenes-cabecera'
+import type { Forma } from './estudio-imagenes-tamano'
+
+export type Origen = 'estudio' | 'chat'
+export type FiltroOrigen = 'todas' | Origen
+export type Orden = 'nuevas' | 'antiguas'
+export interface Filtros {
+  origen: FiltroOrigen
+  forma: FiltroForma
+  orden: Orden
+}
+export const FILTROS_INICIALES: Filtros = { origen: 'todas', forma: FORMA_INICIAL, orden: 'nuevas' }
+export const CLAVE_FILTROS = 'imagenes:filtros'
+
+/** Lo que la biblioteca necesita saber de una imagen, venga de donde venga. */
+export interface Elemento {
+  /** El id del estudio, o `chat:<ruta>` para una de los chats: es lo que va en `#/imagenes/ver/<clave>`. */
+  clave: string
+  origen: Origen
+  /** Cuándo se creó, en ms. */
+  fecha: number
+  /** El prompt (estudio) o el título (chats). */
+  titulo: string
+  prompt?: string
+  /** Sin medir todavía (una de los chats sin tamaño), `undefined`: se ve con cualquier forma. */
+  forma?: Forma
+}
+
+export const claveChat = (ruta: string) => `chat:${ruta}`
+
+/** De la más nueva a la más vieja; a igual fecha, siempre en el mismo orden. */
+const masNueva = (a: Elemento, b: Elemento) => b.fecha - a.fecha || (a.clave < b.clave ? 1 : a.clave > b.clave ? -1 : 0)
+
+/**
+ * Las del estudio (por páginas, de la más nueva a la más vieja) y las de los chats (todas de una vez) en una lista. Si
+ * aún faltan páginas del estudio, una de los chats más vieja que la última que llegó se guarda para luego: podría ir
+ * detrás de una del estudio que todavía no está, y la lista no puede cambiar de orden por arriba al llegar más.
+ */
+export function unir<T extends Elemento>(estudio: T[], chats: T[], estudioCompleto: boolean): T[] {
+  const ultima = estudio.length ? Math.min(...estudio.map((e) => e.fecha)) : Number.POSITIVE_INFINITY
+  const listas = estudioCompleto ? chats : chats.filter((c) => c.fecha >= ultima)
+  return [...estudio, ...listas].sort(masNueva)
+}
+
+/** Para buscar: sin mayúsculas, sin tildes y sin espacios de más. */
+export const normalizar = (texto: string) =>
+  texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+/** Si algo deja fuera imágenes: la búsqueda, el origen o la forma. El orden no quita ninguna. */
+export const filtrando = (f: Filtros, busqueda: string) =>
+  f.origen !== 'todas' || f.forma !== 'todas' || !!normalizar(busqueda)
+
+/**
+ * Si hacen falta todas las páginas del estudio: para ordenar de la más vieja a la más nueva, o para que una búsqueda o
+ * un filtro cuenten bien («12 de 79»). Son solo datos (las miniaturas se piden al verse), así que se traen enteras.
+ */
+export const hayQueCargarTodo = (f: Filtros, busqueda: string) => f.orden === 'antiguas' || filtrando(f, busqueda)
+
+/** Las que se ven con estos filtros y esta búsqueda, en el orden elegido. `lista` viene de `unir`. */
+export function filtrar<T extends Elemento>(lista: T[], f: Filtros, busqueda: string): T[] {
+  const palabras = normalizar(busqueda).split(' ').filter(Boolean)
+  const quedan = lista.filter((e) => {
+    if (f.origen !== 'todas' && e.origen !== f.origen) return false
+    if (f.forma !== 'todas' && e.forma && e.forma !== f.forma) return false
+    if (!palabras.length) return true
+    const texto = normalizar(`${e.titulo} ${e.prompt ?? ''}`)
+    return palabras.every((p) => texto.includes(p))
+  })
+  return f.orden === 'antiguas' ? quedan.reverse() : quedan
+}
+
+/**
+ * Si hay que pedir otra página del estudio: faltan páginas y, o hacen falta todas (`hayQueCargarTodo`), o lo que se ve
+ * (`largo`) no llega a lo que «Mostrar más» quiere enseñar (`limite`).
+ */
+export const pedirOtraPagina = (p: { completo: boolean; largo: number; limite: number; todo: boolean }) =>
+  !p.completo && (p.todo || p.largo < p.limite)
+
+/** El total de la cabecera: «79 imágenes», o «12 de 79 imágenes» con un filtro o una búsqueda. */
+export const textoCuenta = (total: number, coinciden?: number) =>
+  coinciden === undefined ? textoImagenes(total) : `${coinciden.toLocaleString('es-419')} de ${textoImagenes(total)}`
+
+/**
+ * La vecina en el visor (`paso` 1 o -1) sobre la lista filtrada y ordenada: su índice; `'cargar'` si es la última que
+ * llegó y faltan páginas; `null` en las puntas (el visor no da la vuelta).
+ */
+export function vecino(indice: number, paso: number, largo: number, completo: boolean): number | 'cargar' | null {
+  if (indice < 0 || indice >= largo) return null
+  const j = indice + paso
+  if (j >= 0 && j < largo) return j
+  return j >= largo && !completo ? 'cargar' : null
+}
+
+/**
+ * La celda a la que va el foco con una tecla en una rejilla de `columnas` columnas y `largo` celdas; `null` si la tecla
+ * no mueve. Sin vuelta en los bordes; bajo una celda sin nada debajo pero con otra fila, a la última.
+ */
+export function moverEnRejilla(indice: number, tecla: string, columnas: number, largo: number): number | null {
+  if (largo <= 0) return null
+  const cols = Math.max(1, columnas)
+  const i = Math.min(Math.max(indice, 0), largo - 1)
+  switch (tecla) {
+    case 'ArrowRight':
+      return Math.min(i + 1, largo - 1)
+    case 'ArrowLeft':
+      return Math.max(i - 1, 0)
+    case 'ArrowDown':
+      if (i + cols < largo) return i + cols
+      return Math.floor((largo - 1) / cols) > Math.floor(i / cols) ? largo - 1 : i
+    case 'ArrowUp':
+      return i - cols >= 0 ? i - cols : i
+    case 'Home':
+      return 0
+    case 'End':
+      return largo - 1
+    default:
+      return null
+  }
+}
+
+type Lee = { getItem(clave: string): string | null }
+type Escribe = { setItem(clave: string, valor: string): void }
+
+const de = <T extends string>(valor: unknown, validos: readonly T[], porDefecto: T): T =>
+  validos.includes(valor as T) ? (valor as T) : porDefecto
+
+/** Los filtros y el orden guardados; lo que no se entiende vuelve a lo de siempre. La búsqueda no se guarda. */
+export function leerFiltros(almacen: Lee | undefined = globalThis.localStorage): Filtros {
+  try {
+    const v = JSON.parse(almacen?.getItem(CLAVE_FILTROS) ?? 'null') as Partial<Record<keyof Filtros, unknown>> | null
+    if (!v || typeof v !== 'object') return FILTROS_INICIALES
+    return {
+      origen: de(v.origen, ['todas', 'estudio', 'chat'], FILTROS_INICIALES.origen),
+      forma: de(v.forma, ['todas', 'vertical', 'horizontal', 'cuadrada'], FILTROS_INICIALES.forma),
+      orden: de(v.orden, ['nuevas', 'antiguas'], FILTROS_INICIALES.orden)
+    }
+  } catch {
+    return FILTROS_INICIALES
+  }
+}
+
+export function guardarFiltros(filtros: Filtros, almacen: Escribe | undefined = globalThis.localStorage) {
+  try {
+    almacen?.setItem(CLAVE_FILTROS, JSON.stringify(filtros))
+  } catch {
+    // Sin almacenamiento, los filtros duran lo que la página.
+  }
+}
