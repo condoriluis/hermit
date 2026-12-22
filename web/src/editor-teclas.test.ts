@@ -1,89 +1,92 @@
 // Las flechas del Editor: cada una mueve un cuadro (un segundo con Shift) desde donde dejó el cabezal la anterior,
-// aunque la vista previa siga buscando el fotograma de la anterior. Las dos vistas, sin navegador: el monitor (`m.ir`,
-// que pone el reloj al pedir) y el editor de clips en pausa (`verFrame`, que solo pinta su fotograma y no toca el
-// reloj).
+// aunque la vista previa siga buscando el fotograma de la anterior. El atajo es el de `Editor.tsx`: ir al reloj ± el
+// paso. En el editor de clips en pausa, `ir` es `verFrame` (`RecortesClip.tsx`), que pasa por `verEnPausa`: pinta el
+// fotograma (aquí queda pendiente, como un video que busca) y le da el segundo al reloj (`onTiempo`). En el monitor,
+// `m.ir` pone el reloj al pedir.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { irConFlecha, type Reloj } from './Monitor.tsx'
+import { verEnPausa } from './reproduccion-clips.ts'
 
 const FPS = 30
 const CUADRO = 1 / FPS
 const DURA = 8
 
-function crearReloj(): Reloj {
+function crearReloj() {
   let t = 0
-  const oyentes = new Set<() => void>()
-  return {
-    get: () => t,
-    set(v) {
-      if (v === t) return
-      t = v
-      for (const f of oyentes) f()
-    },
-    oir(f) {
-      oyentes.add(f)
-      return () => void oyentes.delete(f)
-    }
-  }
+  return { get: () => t, set: (v: number) => void (t = v) }
 }
 
-/**
- * Una vista previa cuyo video busca de fondo: lo pedido llega a la imagen después, y entre tanto llegan más flechas. El
- * monitor pone el reloj al pedir (`ir` de `Monitor.tsx`); el editor de clips en pausa no (`verFrame`).
- */
+type Reloj = ReturnType<typeof crearReloj>
+
+/** La vista previa y su `ir`: lo pedido llega a la imagen después, cuando acaba de buscar. */
 function vistaPrevia(reloj: Reloj, modo: 'monitor' | 'clips') {
-  const pedidos: number[] = []
-  return {
-    pedidos,
-    ir(t: number) {
-      pedidos.push(t)
-      if (modo === 'monitor') reloj.set(t)
-    }
-  }
+  const pintados: number[] = []
+  const ir =
+    modo === 'clips'
+      ? (t: number) => verEnPausa(t, DURA, (s) => pintados.push(s), reloj.set)
+      : (t: number) => {
+          const s = Math.max(0, Math.min(t, DURA))
+          reloj.set(s)
+          pintados.push(s)
+        }
+  return { pintados, ir }
 }
+
+/** El atajo de `Editor.tsx`: ←/→ un cuadro, con Shift un segundo, desde el reloj. */
+const flecha = (reloj: Reloj, ir: (t: number) => void, derecha: boolean, shift = false) =>
+  ir(reloj.get() + (derecha ? 1 : -1) * (shift ? 1 : CUADRO))
 
 const cuadros = (t: number) => Math.round(t * FPS)
+const ultimo = (xs: number[]) => xs.at(-1) ?? Number.NaN
 
 for (const modo of ['monitor', 'clips'] as const) {
   test(`${modo}: 5 flechas seguidas, con la búsqueda a medias, avanzan 5 cuadros`, () => {
     const reloj = crearReloj()
     const v = vistaPrevia(reloj, modo)
-    for (let i = 0; i < 5; i++) irConFlecha(reloj, CUADRO, DURA, v.ir)
-    assert.deepEqual(v.pedidos.map(cuadros), [1, 2, 3, 4, 5])
+    for (let i = 0; i < 5; i++) flecha(reloj, v.ir, true)
+    assert.deepEqual(v.pintados.map(cuadros), [1, 2, 3, 4, 5])
     assert.equal(cuadros(reloj.get()), 5)
-    assert.equal(cuadros(v.pedidos.at(-1) ?? Number.NaN), 5, 'la imagen acaba donde el reloj')
   })
 
   test(`${modo}: Shift ×3 avanza 3 s y ← ×10 vuelve 10 cuadros`, () => {
     const reloj = crearReloj()
     const v = vistaPrevia(reloj, modo)
-    for (let i = 0; i < 3; i++) irConFlecha(reloj, 1, DURA, v.ir)
+    for (let i = 0; i < 3; i++) flecha(reloj, v.ir, true, true)
     assert.equal(cuadros(reloj.get()), 90)
-    for (let i = 0; i < 10; i++) irConFlecha(reloj, -CUADRO, DURA, v.ir)
+    for (let i = 0; i < 10; i++) flecha(reloj, v.ir, false)
     assert.equal(cuadros(reloj.get()), 80)
-    assert.equal(cuadros(v.pedidos.at(-1) ?? Number.NaN), 80)
+    assert.equal(cuadros(ultimo(v.pintados)), 80, 'la imagen acaba donde el reloj')
   })
 
   test(`${modo}: en 0 y en el final se queda`, () => {
     const reloj = crearReloj()
     const v = vistaPrevia(reloj, modo)
-    for (let i = 0; i < 3; i++) irConFlecha(reloj, -CUADRO, DURA, v.ir)
+    for (let i = 0; i < 3; i++) flecha(reloj, v.ir, false)
     assert.equal(reloj.get(), 0)
-    for (let i = 0; i < 12; i++) irConFlecha(reloj, 1, DURA, v.ir)
+    for (let i = 0; i < 12; i++) flecha(reloj, v.ir, true, true)
     assert.equal(reloj.get(), DURA)
-    irConFlecha(reloj, CUADRO, DURA, v.ir)
+    flecha(reloj, v.ir, true)
     assert.equal(reloj.get(), DURA)
-    irConFlecha(reloj, -CUADRO, DURA, v.ir)
+    flecha(reloj, v.ir, false)
     assert.equal(cuadros(reloj.get()), DURA * FPS - 1)
   })
 }
 
-test('sin duración conocida, solo se para en 0', () => {
+test('la barra de progreso de los clips: el reloj va donde la imagen y la flecha sigue de ahí', () => {
   const reloj = crearReloj()
   const v = vistaPrevia(reloj, 'clips')
-  irConFlecha(reloj, 1, 0, v.ir)
-  irConFlecha(reloj, 1, 0, v.ir)
+  v.ir(0.5 * DURA) // `irAlProgreso`: la mitad de la barra
+  assert.equal(reloj.get(), 4)
+  flecha(reloj, v.ir, true)
+  assert.equal(cuadros(ultimo(v.pintados)), 121)
+  assert.equal(cuadros(reloj.get()), 121)
+})
+
+test('una orden del Editor (tramo o marca) pinta su fotograma sin tocar el reloj', () => {
+  const reloj = crearReloj()
+  reloj.set(2)
+  const pintados: number[] = []
+  verEnPausa(1.5, DURA, (s) => pintados.push(s))
+  assert.deepEqual(pintados, [1.5])
   assert.equal(reloj.get(), 2)
-  for (let i = 0; i < 3; i++) irConFlecha(reloj, -1, 0, v.ir)
-  assert.equal(reloj.get(), 0)
 })

@@ -60,17 +60,6 @@ function crearReloj(): Reloj {
 }
 export const useTiempo = (r: Reloj) => useSyncExternalStore(r.oir, r.get)
 
-/**
- * Una flecha: `ir` al segundo que está `delta` más allá del reloj (un cuadro, o un segundo con Shift), entre 0 y `hasta`
- * si se sabe, y el reloj pasa ahí en el acto. La vista previa del editor de clips, en pausa, solo pinta su fotograma y no
- * mueve el reloj: sin esto, cada flecha salía del mismo segundo y caía en el mismo cuadro.
- */
-export function irConFlecha(reloj: Reloj, delta: number, hasta: number, ir: (t: number) => void) {
-  const t = Math.max(0, hasta > 0 ? Math.min(reloj.get() + delta, hasta) : reloj.get() + delta)
-  ir(t)
-  reloj.set(t)
-}
-
 /** El video que dice el motor: cuánto dura, a cuántos cuadros por segundo y su tamaño. */
 export type Info = { duracion: number; fps: number; ancho: number; alto: number }
 /** Una escena del video según el motor (sus secuencias de Remotion), en segundos. `escena`: su id si la plantilla lo da (edicion.json, V8). */

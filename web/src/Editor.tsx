@@ -43,7 +43,6 @@ import {
   EDICION_VIVA,
   type EdicionViva,
   type Elemento,
-  irConFlecha,
   Monitor,
   type PiezaMotor,
   type PropsDeVideo,
@@ -1805,14 +1804,14 @@ export function Editor(props: PropsDeVideo) {
     // En modo editor CapCut los atajos los lleva la vista previa en vivo.
     if (enEditorCapCut && recCtl.current) {
       if (code === 'Space') recCtl.current.toggle()
-      else if (code === 'ArrowLeft') irConFlecha(m.reloj, -paso, duracionMostrada, recCtl.current.ir)
-      else if (code === 'ArrowRight') irConFlecha(m.reloj, paso, duracionMostrada, recCtl.current.ir)
+      else if (code === 'ArrowLeft') recCtl.current.ir(m.reloj.get() - paso)
+      else if (code === 'ArrowRight') recCtl.current.ir(m.reloj.get() + paso)
       else if (code === 'Escape') ponerReferencia(sessionId)
       return
     }
     if (code === 'Space') m.toggle()
-    else if (code === 'ArrowLeft') irConFlecha(m.reloj, -paso, duracionMostrada, m.ir)
-    else if (code === 'ArrowRight') irConFlecha(m.reloj, paso, duracionMostrada, m.ir)
+    else if (code === 'ArrowLeft') m.ir(m.reloj.get() - paso)
+    else if (code === 'ArrowRight') m.ir(m.reloj.get() + paso)
     else if (code === 'Escape') ponerReferencia(sessionId)
   }
   useEffect(() => {
