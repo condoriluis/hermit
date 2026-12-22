@@ -49,7 +49,9 @@ const TIPOS: { grupo: string; nombres: Record<string, string> }[] = [
       subboom: 'Sub boom',
       explosion: 'Explosión',
       sub: 'Grave',
-      subtone: 'Tono grave'
+      subtone: 'Tono grave',
+      boom_profundo: 'Boom profundo',
+      impacto_madera: 'Impacto de madera'
     }
   },
   {
@@ -61,7 +63,10 @@ const TIPOS: { grupo: string; nombres: Record<string, string> }[] = [
       sweepdown: 'Bajada',
       deslize: 'Deslizar',
       entra: 'Entrada',
-      sale: 'Salida'
+      sale: 'Salida',
+      whoosh_aire: 'Barrido de aire',
+      whoosh_corto: 'Barrido corto',
+      whoosh_rapido: 'Barrido rápido'
     }
   },
   {
@@ -77,15 +82,40 @@ const TIPOS: { grupo: string; nombres: Record<string, string> }[] = [
       mini: 'Toque',
       enchufe: 'Enchufe',
       obturador: 'Obturador',
-      reloj: 'Reloj'
+      reloj: 'Reloj',
+      click_suave: 'Clic suave',
+      interruptor: 'Interruptor',
+      pop_entrada: 'Pop de entrada',
+      pop_gota: 'Gota',
+      tick_cuenta: 'Tic de cuenta',
+      ui_abrir: 'Abrir',
+      ui_activar: 'Activar',
+      ui_cerrar: 'Cerrar',
+      ui_confirmar: 'Confirmar'
     }
   },
   { grupo: 'Glitch', nombres: { glitch: 'Glitch' } },
   {
     grupo: 'Cierres y logros',
-    nombres: { outro: 'Cierre', cierre: 'Cierre suave', logro: 'Logro', campana: 'Campana' }
+    nombres: {
+      outro: 'Cierre',
+      cierre: 'Cierre suave',
+      logro: 'Logro',
+      campana: 'Campana',
+      remate_exito: 'Éxito',
+      remate_gong: 'Gong'
+    }
   },
-  { grupo: 'Objetos', nombres: { cristal: 'Cristal', papel: 'Papel', pagina: 'Página' } }
+  {
+    grupo: 'Objetos',
+    nombres: {
+      cristal: 'Cristal',
+      papel: 'Papel',
+      pagina: 'Página',
+      brillo_cristal: 'Brillo de cristal',
+      pagina_pasar: 'Pasar página'
+    }
+  }
 ]
 const OTROS = 'Otros'
 
@@ -251,16 +281,37 @@ export async function copiarAlProyecto(proyecto: string, origen: string, nombre:
   }
 }
 
-/** Los `src` de los audios que guarda `recortes.json` del proyecto (relativos o absolutos, tal cual). */
-function srcsGuardados(proyecto: string): string[] | undefined {
+/**
+ * Los audios que guarda `recortes.json` del proyecto: su ruta absoluta y su nombre. `undefined` si el archivo existe y
+ * no se lee (entonces no se sabe qué se usa).
+ */
+function audiosGuardados(proyecto: string): Map<string, string> | undefined {
   try {
     const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
-    const audios = Array.isArray(crudo?.audios) ? crudo.audios : []
-    return audios.map((a: { src?: unknown }) => (typeof a?.src === 'string' ? a.src : '')).filter(Boolean)
+    const usados = new Map<string, string>()
+    for (const a of Array.isArray(crudo?.audios) ? crudo.audios : []) {
+      if (typeof a?.src !== 'string' || !a.src) continue
+      const ruta = resolve(isAbsolute(a.src) ? a.src : join(proyecto, a.src))
+      if (!usados.has(ruta)) usados.set(ruta, typeof a.nombre === 'string' ? a.nombre : '')
+    }
+    return usados
   } catch (e) {
     // Sin `recortes.json` nada usa las copias; uno que no se lee no dice nada y no se borra nada.
-    return (e as NodeJS.ErrnoException)?.code === 'ENOENT' ? [] : undefined
+    return (e as NodeJS.ErrnoException)?.code === 'ENOENT' ? new Map() : undefined
   }
+}
+
+/**
+ * La lista de la pestaña Proyecto: las copias del panel salen con el nombre de su audio en la línea, y las que ya nadie
+ * usa no salen (se borran al abrir el proyecto). Lo demás, tal cual.
+ */
+export function conNombresDeCopias<T extends { nombre: string; src: string }>(proyecto: string, audios: T[]): T[] {
+  const usados = audiosGuardados(proyecto) ?? new Map<string, string>()
+  return audios.flatMap((a) => {
+    if (!esCopia(basename(a.src))) return [a]
+    const nombre = usados.get(resolve(isAbsolute(a.src) ? a.src : join(proyecto, a.src)))
+    return nombre === undefined ? [] : [{ ...a, nombre: nombre || a.nombre }]
+  })
 }
 
 /**
@@ -270,9 +321,8 @@ function srcsGuardados(proyecto: string): string[] | undefined {
 export async function limpiarCopias(proyecto: string): Promise<string[]> {
   const dir = join(proyecto, CARPETA_AUDIO)
   if (!existsSync(dir)) return []
-  const srcs = srcsGuardados(proyecto)
-  if (!srcs) return []
-  const usadas = new Set(srcs.map((s) => resolve(isAbsolute(s) ? s : join(proyecto, s))))
+  const usadas = audiosGuardados(proyecto)
+  if (!usadas) return []
   const borradas: string[] = []
   for (const f of readdirSync(dir)) {
     if (!esCopia(f)) continue
