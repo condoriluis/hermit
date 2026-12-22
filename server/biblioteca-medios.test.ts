@@ -8,6 +8,7 @@ import type { IncomingMessage } from 'node:http'
 import { after, test } from 'node:test'
 import {
   catalogoSonidos,
+  conNombresDeCopias,
   copiarAlProyecto,
   esCopia,
   importarAudio,
@@ -74,6 +75,12 @@ test('el catálogo: los 56 sonidos únicos de las skills, sin los 2 sin licencia
     assert.match(s.ruta.replaceAll('\\', '/'), /\/(sfx|sonidos|banco)\//)
   }
   assert.equal(new Set(sonidos.map((s) => s.nombre)).size, sonidos.length, 'dos sonidos con el mismo nombre')
+  // Cada uno cae en un grupo con nombre: ninguno queda en «Otros».
+  assert.deepEqual(
+    sonidos.filter((s) => s.grupo === 'Otros').map((s) => s.ruta),
+    [],
+    'sonidos sin grupo'
+  )
   assert.ok(sonidos.some((s) => s.ruta.replaceAll('\\', '/').endsWith('video-base/assets/sfx/golpe.wav')))
 })
 
@@ -136,10 +143,16 @@ test('al abrir, una copia que nadie usa se borra; clips, archivos del agente e i
     JSON.stringify({
       version: 2,
       audios: [
-        { id: 'a1', src: usada.src, inicio: 0, fin: 1, en: 0 },
+        { id: 'a1', nombre: 'Usada', src: usada.src, inicio: 0, fin: 1, en: 0 },
         { id: 'a2', src: join(proyecto, absoluta.src), inicio: 0, fin: 1, en: 0 }
       ]
     })
+  )
+  // La pestaña Proyecto muestra cada copia usada con el nombre de su audio, y no las que nadie usa.
+  const lista = [usada, huerfana, absoluta, { nombre: 'mi-grabacion', src: 'audio/mi-grabacion.wav', duracion: 1 }]
+  assert.deepEqual(
+    conNombresDeCopias(proyecto, lista).map((a) => a.nombre),
+    ['Usada', 'Absoluta', 'mi-grabacion']
   )
   const borradas = await limpiarCopias(proyecto)
   assert.deepEqual(borradas, [huerfana.src.slice('audio/'.length)])

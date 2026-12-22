@@ -65,6 +65,7 @@ import { servirOnda } from './motor.ts'
 import {
   archivoDeSonido,
   catalogoSonidos,
+  conNombresDeCopias,
   copiarAlProyecto,
   importarAudio,
   limpiarCopias
@@ -1002,7 +1003,7 @@ export function recortes(
     }
 
     if (esAudios) {
-      return (json(res, 200, { audios: await audiosDe(proyecto) }), true)
+      return (json(res, 200, { audios: conNombresDeCopias(proyecto, await audiosDe(proyecto)) }), true)
     }
 
     // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido).
