@@ -25,6 +25,10 @@ aquí en la misma sesión, por PR.
   que no toquen los mismos archivos (ver «Archivos» y «En paralelo con» de cada issue).
 - El principal revisa cada PR: corre él mismo `npm run typecheck`, `npm test` y `npm run comprobar-skills`, prueba el
   cambio, espera el CI y deja un comentario de revisión. Luego pide la fusión al dueño.
+- Al entregar un agente, el principal comprueba punto por punto que hizo todo lo pedido: cada criterio de aceptación de
+  la issue, cada punto de su encargo, solo los archivos de la issue, el test que falla sin el arreglo, el CI en los 3
+  sistemas, el autor y el cierre de cada commit y la limpieza. Si algo falta, está mal o tiene errores, se lo devuelve al
+  mismo agente para corregirlo en el mismo PR, y vuelve a revisar hasta que esté completo. Solo entonces avisa al dueño.
 - Tras fusionar: se cierra la issue y se borran la copia de trabajo y las ramas del agente, para que nadie arrastre
   contexto viejo.
 - Los agentes comparten una carpeta temporal, y uno ya borró archivos de otro (dos veces: un documento del dueño y los
