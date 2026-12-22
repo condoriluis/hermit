@@ -826,6 +826,18 @@ class Cache:
     def ruta(self, nombre: str) -> Path:
         return self.carpeta / nombre
 
+    def anterior(self, tipo: str, lugar: int) -> dict | None:
+        """Las huellas de las partes de la clave del `tipo` que el último export guardó en `lugar`, si las apuntó."""
+        for dato in self.indice.values():
+            if isinstance(dato, dict) and dato.get("tipo") == tipo and dato.get("lugar") == lugar:
+                return dato.get("partes")
+        return None
+
+    def apuntar(self, nombre: str, tipo: str, lugar: int, partes: dict[str, str]) -> None:
+        """Junto a un archivo de la caché, qué es, dónde va y la huella de cada parte de su clave."""
+        if isinstance(self.indice.get(nombre), dict):
+            self.indice[nombre].update({"tipo": tipo, "lugar": lugar, "partes": partes})
+
     def tiene(self, nombre: str) -> bool:
         """Si `nombre` está y es el que se guardó (mismo tamaño y SHA-256). Uno dañado o a medias se rehace."""
         if self.sin_cache:
@@ -925,21 +937,35 @@ def _periodo(fps: int) -> int:
 
 
 def clave_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, composicion: dict, codificar: list[str],
-                capa: tuple[dict, list[tuple[bool, str]]] | None) -> str:
+                capa: tuple[dict, list[tuple[bool, str]]] | None) -> tuple[str, dict[str, str]]:
     """La clave del video de un tramo: todo lo que decide sus bytes. El grafo de su imagen (los filtros de sus piezas, sus
     fundidos y sus cuadros, contados desde el tramo: un tramo igual que solo cambió de lugar es el mismo), cada entrada
     (`_huella`), lo que se le pone encima y cómo se codifica, el FFmpeg y los scripts. De la capa entran los paquetes de
-    sus cuadros (desde el clave anterior) y dónde cae el tramo en el reparto de la base de 1/1000."""
-    encima: dict = dict(composicion)
+    sus cuadros (desde el clave anterior) y dónde cae el tramo en el reparto de la base de 1/1000. Devuelve también la
+    huella de cada parte, por nombre: si el tramo de ese lugar se rehace, se dice qué parte cambió (`hacer_video`)."""
+    capa_tramo: dict = {}
     if capa is not None:
         formato, paquetes = capa
         ini = max(0, t.desde - 3)
         k0 = max((k for k in range(min(ini, len(paquetes) - 1) + 1) if paquetes[k][0]), default=0)
         fin = min(len(paquetes), t.hasta + 2)
-        encima.update({"formato": formato, "paquetes": paquetes[k0:fin], "desde_clave": t.desde - k0,
-                       "reparto": t.desde % _periodo(m.fps)})
-    return _clave("tramo-21D", version_ffmpeg(), _huellas(BASE), grafo, [(str(e), _huella(e)) for e in entradas],
-                  t.hasta - t.desde, encima, codificar)
+        capa_tramo = {"formato": formato, "paquetes": paquetes[k0:fin], "desde_clave": t.desde - k0,
+                      "reparto": t.desde % _periodo(m.fps)}
+    partes = {
+        "version": "tramo-21D", "ffmpeg": version_ffmpeg(), "scripts": _huellas(BASE), "grafo": grafo,
+        "entradas": [(str(e), _huella(e)) for e in entradas], "cuadros": t.hasta - t.desde, "capa": capa_tramo,
+        "composicion": composicion, "codificar": codificar,
+    }
+    huellas = {k: _clave(v)[:16] for k, v in partes.items()}
+    return _clave(*partes.values()), huellas
+
+
+def _que_cambio(antes: dict | None, ahora: dict[str, str]) -> str:
+    """Qué partes de la clave cambiaron desde el tramo que estaba en ese lugar (solo sus nombres, sin rutas)."""
+    if not isinstance(antes, dict):
+        return "nuevo"
+    cambio = [k for k, v in ahora.items() if antes.get(k) != v]
+    return f"cambió: {', '.join(cambio)}" if cambio else "el de la caché estaba dañado o faltaba"
 
 
 def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Path | None, filtro: list[str],
@@ -1006,12 +1032,15 @@ def hacer_video(m: Montaje, capa: Path | None, filtro: list[str], codificar: lis
         if filtro:
             # Los subtítulos ASS van por el tiempo de la salida: un tramo que se corre es otro.
             encima["desde"] = t.desde
-        clave = clave_tramo(m, t, entradas, grafo, encima, codificar, paquetes)
+        clave, partes = clave_tramo(m, t, entradas, grafo, encima, codificar, paquetes)
         nombre = f"{clave}.mp4"
         archivos.append(cache.ruta(nombre))
-        if not cache.tiene(nombre):
-            print(f"Tramo {k + 1} de {len(lista)} (cuadros {t.desde}-{t.hasta}): se hace", flush=True)
-            trabajos.append((t, entradas, grafo, nombre))
+        if cache.tiene(nombre):
+            cache.apuntar(nombre, "tramo", k, partes)
+        else:
+            motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("tramo", k), partes)
+            print(f"Tramo {k + 1} de {len(lista)} (cuadros {t.desde}-{t.hasta}): se hace; {motivo}", flush=True)
+            trabajos.append((t, entradas, grafo, nombre, k, partes))
     # Los más largos primero: el último que queda no hace esperar a los demás.
     trabajos.sort(key=lambda tr: tr[0].desde - tr[0].hasta)
     total = sum(t.hasta - t.desde for t, *_ in trabajos)
@@ -1020,13 +1049,14 @@ def hacer_video(m: Montaje, capa: Path | None, filtro: list[str], codificar: lis
 
     def uno(trabajo) -> None:
         nonlocal hechos
-        t, entradas, grafo, nombre = trabajo
+        t, entradas, grafo, nombre, k, partes = trabajo
         tmp = cache.ruta(f"_{nombre}")
         hacer_tramo(m, t, entradas, grafo, capa, filtro, codificar, tmp, cwd)
         if _cuadros(tmp) != t.hasta - t.desde:
             tmp.unlink(missing_ok=True)
             raise SystemExit(f"El tramo {t.desde}-{t.hasta} no salió con sus {t.hasta - t.desde} cuadros: no se guarda.")
         cache.guardar(tmp, nombre)
+        cache.apuntar(nombre, "tramo", k, partes)
         hechos += t.hasta - t.desde
         _emitir_progreso(30 + int(62 * hechos / max(1, total)), "Componiendo y codificando video")
 
@@ -1043,11 +1073,15 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
     rehace el video. Devuelve el archivo y si ya estaba."""
     entradas, grafo, salida = m.audio
     archivos = [Path(entradas[k + 1]) for k in range(0, len(entradas), 2)]
-    clave = _clave("audio-21D", version_ffmpeg(), _huellas(BASE), grafo, [(str(e), _huella(e)) for e in archivos],
-                   masterizar, audio_bitrate)
-    nombre = f"{clave}.m4a"
+    partes = {"version": "audio-21D", "ffmpeg": version_ffmpeg(), "scripts": _huellas(BASE), "grafo": grafo,
+              "entradas": [(str(e), _huella(e)) for e in archivos], "master": masterizar, "tasa": audio_bitrate}
+    huellas = {k: _clave(v)[:16] for k, v in partes.items()}
+    nombre = f"{_clave(*partes.values())}.m4a"
     if cache.tiene(nombre):
+        cache.apuntar(nombre, "audio", 0, huellas)
         return cache.ruta(nombre), True
+    motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("audio", 0), huellas)
+    print(f"Audio: se hace; {motivo}", flush=True)
     crudo = cache.ruta("_crudo.wav")
     ffmpeg(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", "pcm_s16le", str(crudo))
     audio = crudo
@@ -1059,7 +1093,9 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
     ffmpeg("-i", str(audio), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(tmp))
     crudo.unlink(missing_ok=True)
     audio.unlink(missing_ok=True)
-    return cache.guardar(tmp, nombre), False
+    hecho = cache.guardar(tmp, nombre)
+    cache.apuntar(nombre, "audio", 0, huellas)
+    return hecho, False
 
 
 def reparto(enc_args: list[str], fps: int) -> tuple[int, list[str]]:
