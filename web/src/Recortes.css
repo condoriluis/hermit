@@ -237,6 +237,14 @@
   pointer-events: none;
   overflow: hidden;
 }
+/* El lienzo de subtítulos y textos (`capaPrevia` de overlay-previa.ts): se maqueta como el overlay de Remotion y una
+   sola escala lo lleva al monitor. */
+.monitor-capas-video {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
 /* Las fuentes de los textos overlay (las mismas que quema unir.py desde video-base/assets/fonts). */
 @font-face { font-family: 'Anton'; src: url('/fonts/Anton-Regular.ttf') format('truetype'); font-weight: 400; }
 @font-face { font-family: 'Archivo Black'; src: url('/fonts/ArchivoBlack-Regular.ttf') format('truetype'); font-weight: 400; }

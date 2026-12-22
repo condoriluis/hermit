@@ -73,6 +73,7 @@ import {
   type SubtituloItem
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
+import { animacionTexto, capaPrevia } from './overlay-previa'
 import type { Tira } from '../../shared/tiras'
 
 /**
@@ -1207,14 +1208,12 @@ export function MonitorRecortes(props: {
   useEffect(() => {
     const el = refMonitor.current
     if (!el) return
-    const medir = () => {
-      const r = el.getBoundingClientRect()
-      setTamMonitor((t) =>
-        Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t
-      )
-    }
-    medir()
-    const ro = new ResizeObserver(medir)
+    // El tamaño de maquetación de dentro del borde (el de `.monitor-capas`), con decimales: la capa de subtítulos y
+    // textos se escala a él (`capaPrevia`). El ResizeObserver lo da al observar y en cada cambio.
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e.contentRect
+      setTamMonitor((t) => (t.w === w && t.h === h ? t : { w, h }))
+    })
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -1257,14 +1256,13 @@ export function MonitorRecortes(props: {
   }
 
   const pctProg = clamp(estado.progreso ?? 0, 0, 100)
-  // Subtítulos y textos se dibujan en píxeles de video (los mismos que quema unir.py), convertidos a pantalla con
-  // la escala real del marco — la previa es fiel al MP4 a cualquier tamaño de ventana.
+  // Subtítulos y textos se maquetan en el lienzo del overlay de Remotion (`capaPrevia`) y una sola escala lo lleva al
+  // monitor: la previa es el MP4 en chico a cualquier tamaño de ventana.
   const resLado = props.exportar?.resolucion === '720p' ? 720 : props.exportar?.resolucion === '1440p' ? 1440 : 1080
   const fmtVideo = props.formato ?? 'vertical'
   const anchoVideo = fmtVideo === 'horizontal' ? Math.round((resLado * 16) / 9 / 2) * 2 : resLado
   const altoVideo =
     fmtVideo === 'horizontal' ? resLado : fmtVideo === 'cuadrado' ? resLado : Math.round((resLado * 16) / 9 / 2) * 2
-  const escalaVideo = tamMonitor.h > 0 ? tamMonitor.h / altoVideo : 0.22
   tamExport.current = { w: anchoVideo, h: altoVideo }
   // La máscara de `dissolve` se arma en un rato libre, no en el primer cuadro de la unión.
   const hayDisolver = prog.some((s) => s.tipo === 'dissolve')
@@ -1279,6 +1277,11 @@ export function MonitorRecortes(props: {
   const letraVideo =
     props.subEstilo?.tamano ??
     (fmtVideo === 'vertical' ? Math.round(anchoVideo * 0.075) : Math.round(altoVideo * 0.085))
+  const capa = capaPrevia(
+    { ancho: anchoVideo, alto: altoVideo },
+    tamMonitor.h > 0 ? tamMonitor.h : altoVideo * 0.22,
+    letraVideo
+  )
   const estadoTxt =
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
@@ -1341,98 +1344,93 @@ export function MonitorRecortes(props: {
                   return (
                     <div className="monitor-capas" aria-hidden="true">
                       {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
-                      {(props.textos ?? [])
-                        .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
-                        .map((ov) => {
-                          const localT = posV - ov.desde
-                          const remT = ov.hasta - posV
-                          let op = 1
-                          let extraT = ''
-                          if (ov.animacion === 'fade') op = Math.min(1, localT / 0.22, remT / 0.22)
-                          else if (ov.animacion === 'pop') {
-                            const sc = localT < 0.16 ? 0.75 + (localT / 0.16) * 0.25 : 1
-                            extraT = ` scale(${sc.toFixed(3)})`
-                            op = Math.min(1, localT / 0.12, remT / 0.12)
-                          } else if (ov.animacion === 'slide') {
-                            const dy = localT < 0.22 ? (1 - localT / 0.22) * 18 : 0
-                            extraT = ` translateY(${dy.toFixed(1)}px)`
-                            op = Math.min(1, localT / 0.12, remT / 0.12)
-                          }
+                      <div
+                        className="monitor-capas-video"
+                        style={{
+                          width: capa.ancho,
+                          height: capa.alto,
+                          zoom: capa.zoom,
+                          transform: `scale(${capa.escala})`
+                        }}
+                      >
+                        {(props.textos ?? [])
+                          .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
+                          .map((ov) => {
+                            const anim = animacionTexto(ov.animacion, posV - ov.desde, ov.hasta - posV)
+                            return (
+                              <div
+                                key={ov.id}
+                                className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                                style={{
+                                  left: `${(ov.x ?? 0.5) * 100}%`,
+                                  top: `${(ov.y ?? 0.22) * 100}%`,
+                                  transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.transform}`,
+                                  fontSize: `${capa.letraTexto}px`,
+                                  color: ov.color ?? COLOR_TEXTO_DEFECTO,
+                                  ...(ov.fondo ? { background: ov.fondo } : {}),
+                                  // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
+                                  ...(ov.fuente && ov.fuente !== 'inter'
+                                    ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` }
+                                    : {}),
+                                  opacity: anim.opacidad
+                                }}
+                              >
+                                {ov.texto}
+                              </div>
+                            )
+                          })}
+                        {(() => {
+                          // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
+                          // no se dibujan: saldrían dobles sobre los del video.
+                          const sub = (props.subtitulos ?? []).find((s) => !s.ref && posV >= s.inicio && posV <= s.fin)
+                          if (!sub) return null
+                          const est = props.subEstilo ?? {}
+                          const tpl = est.plantilla ?? 'clasico'
+                          const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
+                          const color = est.color ?? COLOR_TEXTO_DEFECTO
                           return (
                             <div
-                              key={ov.id}
-                              className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                              className={`monitor-sub ${tpl}`}
                               style={{
-                                left: `${(ov.x ?? 0.5) * 100}%`,
-                                top: `${(ov.y ?? 0.22) * 100}%`,
-                                transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${extraT}`,
-                                // Mismo tamaño base que el estilo Overlay de unir.py (letra de subtítulos × 0.9), a escala de video.
-                                fontSize: `${Math.max(6, Math.round(letraVideo * 0.9 * escalaVideo))}px`,
-                                color: ov.color ?? COLOR_TEXTO_DEFECTO,
-                                ...(ov.fondo ? { background: ov.fondo } : {}),
-                                // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
-                                ...(ov.fuente && ov.fuente !== 'inter'
-                                  ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` }
-                                  : {}),
-                                opacity: op
+                                top: `${(est.posicionY ?? 0.76) * 100}%`,
+                                fontSize: `${capa.letraSub}px`,
+                                color,
+                                ...(est.fuente && est.fuente !== 'inter'
+                                  ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` }
+                                  : {})
                               }}
                             >
-                              {ov.texto}
+                              <span>
+                                {sub.palabras?.length
+                                  ? sub.palabras.map((w, idx) => {
+                                      const activa = posV >= w.s && posV <= w.e
+                                      const palStyle = !activa
+                                        ? undefined
+                                        : tpl === 'karaoke'
+                                          ? { background: acento, color: 'var(--media-bg)' }
+                                          : tpl === 'neon'
+                                            ? {
+                                                color: acento,
+                                                textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)`
+                                              }
+                                            : { color: acento }
+                                      return (
+                                        <span
+                                          key={`${sub.id}-${idx}`}
+                                          className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
+                                          style={palStyle}
+                                        >
+                                          {idx > 0 ? ' ' : ''}
+                                          {w.t}
+                                        </span>
+                                      )
+                                    })
+                                  : sub.texto}
+                              </span>
                             </div>
                           )
-                        })}
-                      {(() => {
-                        // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
-                        // no se dibujan: saldrían dobles sobre los del video.
-                        const sub = (props.subtitulos ?? []).find((s) => !s.ref && posV >= s.inicio && posV <= s.fin)
-                        if (!sub) return null
-                        const est = props.subEstilo ?? {}
-                        const tpl = est.plantilla ?? 'clasico'
-                        const scaleFactor = Math.max(4, Math.round((est.tamano ?? letraVideo) * escalaVideo))
-                        const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
-                        const color = est.color ?? COLOR_TEXTO_DEFECTO
-                        return (
-                          <div
-                            className={`monitor-sub ${tpl}`}
-                            style={{
-                              top: `${(est.posicionY ?? 0.76) * 100}%`,
-                              fontSize: `${scaleFactor}px`,
-                              color,
-                              ...(est.fuente && est.fuente !== 'inter'
-                                ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` }
-                                : {})
-                            }}
-                          >
-                            <span>
-                              {sub.palabras?.length
-                                ? sub.palabras.map((w, idx) => {
-                                    const activa = posV >= w.s && posV <= w.e
-                                    const palStyle = !activa
-                                      ? undefined
-                                      : tpl === 'karaoke'
-                                        ? { background: acento, color: 'var(--media-bg)' }
-                                        : tpl === 'neon'
-                                          ? {
-                                              color: acento,
-                                              textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)`
-                                            }
-                                          : { color: acento }
-                                    return (
-                                      <span
-                                        key={`${sub.id}-${idx}`}
-                                        className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                                        style={palStyle}
-                                      >
-                                        {idx > 0 ? ' ' : ''}
-                                        {w.t}
-                                      </span>
-                                    )
-                                  })
-                                : sub.texto}
-                            </span>
-                          </div>
-                        )
-                      })()}
+                        })()}
+                      </div>
                     </div>
                   )
                 })()}
