@@ -16,6 +16,7 @@ import {
 import { IMAGEN_CHATGPT, MODELOS_IMAGEN } from '../../shared/flow'
 import { proveedorDe } from '../../shared/providers'
 import type { Model } from '../../shared/types'
+import { teclaEditor } from './biblioteca-imagenes'
 import { gruposModelos, Picker } from './Composer'
 import { Dictado, useDictadoEnCampo } from './Dictado'
 import { Icono, type NombreIcono } from './Iconos'
@@ -23,6 +24,8 @@ import { Logo } from './Logos'
 import { MetadatosImagen } from './MetadatosImagen'
 import { EjemploEdicionImagen, nombreDeEjemplo } from './EjemploEdicionImagen'
 import { LienzoZonas, puntosSvg } from './LienzoZonas'
+import { MenuAcciones } from './MisImagenes'
+import { type AccionImagen, CampoNombre } from './VisorImagen'
 
 /**
  * El editor de una imagen del estudio (`#/imagenes/editar/<id>`): a la izquierda la imagen, donde se dibuja a mano alzada
@@ -30,6 +33,12 @@ import { LienzoZonas, puntosSvg } from './LienzoZonas'
  * derecha, el chat de sus versiones, los ajustes de un clic (`AJUSTES_EDICION_IMAGEN`, cada uno con su ejemplo) y el
  * campo para pedir el cambio. «Quitar fondo» lo hace aquí mismo, sin gastar (`server/flow/recorte.ts`). Cada edición es
  * otra imagen de la galería, que guarda de cuál salió (`origen`).
+ *
+ * Arriba, su nombre (el que le pusieron, o su prompt), «Descargar» y «Más», con las mismas acciones de la tarjeta de la
+ * biblioteca (`MenuAcciones`, por `acciones`): ahí se renombra, en la cabecera, y se borra con «Deshacer». Esc cierra el
+ * editor (antes, el menú o el diálogo abierto; escribiendo, solo deja el campo) y ← y → pasan a la anterior y a la
+ * siguiente del estudio en la lista de la biblioteca, salvo escribiendo, con una edición en marcha o con algo sin mandar
+ * (`teclaEditor` de `biblioteca-imagenes.ts`).
  */
 
 type Version = ImagenEstudio & { estado?: string; error?: string; paso?: PasoImagen }
@@ -201,9 +210,16 @@ export function EditorImagen({
   hayChatGPT,
   hayRecorte,
   abrir,
-  editar
+  editar,
+  titulo: nombre,
+  acciones,
+  onRenombrar,
+  onPaso,
+  onCerrar
 }: {
   imagen: ImagenEstudio
+  /** Su nombre: el que le pusieron, o su prompt. */
+  titulo: string
   inicial: ImagenEstudio
   url(imagen: ImagenEstudio): string
   versiones: Version[]
@@ -220,6 +236,13 @@ export function EditorImagen({
     orquestador?: string,
     ajustesEdicion?: AjusteEdicionImagen[]
   ): Promise<void>
+  /** Las acciones de «Más», las de su tarjeta en la biblioteca. */
+  acciones(): AccionImagen[]
+  /** El nombre nuevo; `null` si se dejó el de antes. */
+  onRenombrar(texto: string | null): void
+  onPaso(paso: 1 | -1): void
+  /** Cierra el editor; `aLaBiblioteca`, a la biblioteca aunque se abriera desde el visor. */
+  onCerrar(aLaBiblioteca?: boolean): void
 }) {
   const [marcas, setMarcas] = useState<TrazoImagen[]>([])
   const [ajustes, setAjustes] = useState<AjusteEdicionImagen[]>([])
@@ -244,6 +267,10 @@ export function EditorImagen({
   const [error, setError] = useState('')
   const arrastre = useRef<{ x: number; y: number; izquierda: number; arriba: number }>(undefined)
   const titulo = useRef<HTMLHeadingElement>(null)
+  const seccion = useRef<HTMLElement>(null)
+  const botonMas = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState(false)
+  const [renombrando, setRenombrando] = useState(false)
   const campo = useRef<HTMLTextAreaElement>(null)
   const historial = useRef<HTMLDivElement>(null)
   const seguirChat = useRef(true)
@@ -271,6 +298,51 @@ export function EditorImagen({
   useEffect(() => {
     titulo.current?.focus({ preventScroll: true })
   }, [])
+
+  // Esc y ← →, estén donde estén el foco o el ratón dentro del editor. Lo que hay sin mandar (texto, zonas, ajustes) se
+  // perdería al cambiar de imagen: entonces las flechas esperan.
+  const sinMandar = !!dictado.texto.trim() || marcas.length > 0 || ajustes.length > 0
+  const teclas = useRef({ ocupado: false, onPaso, onCerrar })
+  teclas.current = { ocupado: bloqueado || sinMandar, onPaso, onCerrar }
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      const t = e.target instanceof HTMLElement ? e.target : null
+      const accion = teclaEditor({
+        tecla: e.key,
+        modificador: e.ctrlKey || e.metaKey || e.altKey,
+        escribiendo: !!t?.closest('input, textarea, select, [contenteditable="true"]'),
+        capaAbierta:
+          !!document.querySelector(':popover-open, [aria-modal="true"]') ||
+          !!seccion.current?.querySelector('[aria-expanded="true"]'),
+        ocupado: teclas.current.ocupado
+      })
+      if (!accion) return
+      e.preventDefault()
+      if (accion === 'salir') titulo.current?.focus({ preventScroll: true })
+      else if (accion === 'cerrar') teclas.current.onCerrar()
+      else teclas.current.onPaso(accion === 'siguiente' ? 1 : -1)
+    }
+    addEventListener('keydown', tecla)
+    return () => removeEventListener('keydown', tecla)
+  }, [])
+
+  // Las de «Más»: renombrar se hace aquí, en la cabecera; borrar y reutilizar el prompt cierran el editor.
+  const accionesMenu = () =>
+    acciones().map(
+      (a): AccionImagen =>
+        a.clave === 'renombrar'
+          ? { ...a, hacer: () => setRenombrando(true) }
+          : a.clave === 'borrar' || a.clave === 'reutilizar'
+            ? {
+                ...a,
+                hacer: () => {
+                  onCerrar(a.clave === 'reutilizar')
+                  a.hacer?.()
+                }
+              }
+            : a
+    )
   useLayoutEffect(() => {
     const panel = historial.current
     if (panel && seguirChat.current) panel.scrollTop = panel.scrollHeight
@@ -355,21 +427,35 @@ export function EditorImagen({
   }
 
   return (
-    <section className="editor-imagen" data-proveedor={proveedorImagen} aria-labelledby="editor-imagen-titulo">
+    <section ref={seccion} className="editor-imagen" data-proveedor={proveedorImagen} aria-label="Editar imagen">
       <header className="editor-imagen-cabecera">
         <div className="editor-imagen-titulo">
-          <a
+          <button
+            type="button"
             className="editor-imagen-volver"
-            href="#/imagenes"
-            aria-label="Volver a Imágenes"
-            title="Volver a Imágenes"
+            aria-label="Volver"
+            aria-keyshortcuts="Escape"
+            title="Volver (Esc)"
+            onClick={() => onCerrar()}
           >
             <Icono de="izquierda" />
-          </a>
-          <div>
-            <h1 ref={titulo} tabIndex={-1} id="editor-imagen-titulo">
-              Editar imagen
-            </h1>
+          </button>
+          <div className="editor-imagen-nombre">
+            {renombrando ? (
+              <CampoNombre
+                inicial={nombre}
+                className="editor-imagen-campo-nombre"
+                onFin={(texto) => {
+                  setRenombrando(false)
+                  onRenombrar(texto)
+                  requestAnimationFrame(() => botonMas.current?.focus({ preventScroll: true }))
+                }}
+              />
+            ) : (
+              <h1 ref={titulo} tabIndex={-1} title={nombre} aria-keyshortcuts="ArrowLeft ArrowRight">
+                {nombre}
+              </h1>
+            )}
             <div className="editor-imagen-datos">
               <small>
                 {ESTILOS_IMAGEN[imagen.estilo].nombre} · {imagen.formato}
@@ -379,16 +465,34 @@ export function EditorImagen({
           </div>
         </div>
         <div className="editor-imagen-cabecera-acciones">
-          <a
-            className="boton editor-imagen-boton"
-            href={url(imagen)}
-            download
-            aria-label="Descargar imagen"
-            title="Descargar imagen"
-          >
+          <a className="boton editor-imagen-boton" href={url(imagen)} download={`${imagen.id}.jpg`} title="Descargar">
             <Icono de="descargar" />
             <span>Descargar</span>
           </a>
+          <div className="editor-imagen-mas">
+            <button
+              ref={botonMas}
+              type="button"
+              className="boton editor-imagen-boton"
+              title="Más acciones"
+              aria-label="Más acciones"
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              onClick={() => setMenu(!menu)}
+            >
+              <Icono de="puntos" />
+            </button>
+            {menu && (
+              <MenuAcciones
+                acciones={accionesMenu()}
+                titulo={nombre}
+                onCerrar={(volver) => {
+                  setMenu(false)
+                  if (volver) botonMas.current?.focus({ preventScroll: true })
+                }}
+              />
+            )}
+          </div>
         </div>
       </header>
       <div className="editor-imagen-paneles">
@@ -719,20 +823,9 @@ export function EditorImagen({
                   </div>
                 </article>
               )}
-              {!versiones.length && !enviando && (
-                <p className="assistant editor-imagen-ayuda">
-                  Describe un cambio o dibuja alrededor de lo que quieres editar.
-                </p>
-              )}
             </div>
           </div>
           <div className="session-composer editor-imagen-compositor">
-            {marcas.length > 0 && (
-              <div className="editor-imagen-referencia">
-                <Icono de="mira" />
-                {marcas.length === 1 ? '1 zona marcada' : `${marcas.length} zonas marcadas`}
-              </div>
-            )}
             {ajustesElegidos.length > 0 && (
               <div className="editor-imagen-ajustes" aria-label="Ajustes de edición" role="group">
                 {ajustesElegidos.map(({ id, icono, nombre }) => (

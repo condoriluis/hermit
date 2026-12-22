@@ -1,4 +1,5 @@
 /* El mismo aire vertical que `.galeria-dentro` (Mis videos): 32 arriba, 24 abajo, 48 a los lados. */
+.estudio-imagenes[hidden] { display: none; }
 .estudio-imagenes { --pieza-alto: clamp(240px, 36vh, 380px); flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 24px; padding: 32px 48px 24px; }
 /* El mismo ancho que las demás páginas (`.galeria-dentro`: 1560 con 48 de margen → 1464 de contenido). */
 .estudio-imagenes > :not(.campo-ascii) { width: 100%; max-width: 1464px; margin-inline: auto; min-width: 0; }
@@ -141,17 +142,35 @@ body .imagen-formulario .imagen-selector:is([data-elegido], :has(> .picker.open)
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
   padding: 8px 0;
 }
-.editor-imagen-cabecera h1 { margin: 0; font-size: clamp(19px, 2.2vw, 26px); line-height: 1.2; }
-.editor-imagen-titulo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.editor-imagen-cabecera h1 {
+  margin: 0; font-size: clamp(19px, 2.2vw, 26px); line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* El título recibe el foco al abrir solo para anunciarse: no es un control, no lleva anillo. */
+.editor-imagen-cabecera h1:focus { outline: none; }
+.editor-imagen-titulo { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.editor-imagen-nombre { flex: 1 1 auto; min-width: 0; }
+.editor-imagen-campo-nombre {
+  width: min(100%, 640px); margin: -3px 0 -3px -6px; padding: 2px 6px;
+  border: 1px solid var(--accent); border-radius: 8px; background: var(--bg); color: var(--text);
+  font: inherit; font-size: clamp(19px, 2.2vw, 26px); font-weight: 700; line-height: 1.2;
+}
+.editor-imagen-campo-nombre:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
 .editor-imagen-volver {
   display: grid; place-items: center; width: 36px; height: 36px; flex: none;
   border-radius: 10px; color: var(--acento-modelo); text-decoration: none;
 }
 .editor-imagen-volver:hover { color: var(--text); background: var(--panel); }
+.editor-imagen-volver:focus-visible, .editor-imagen-cabecera-acciones .editor-imagen-boton:focus-visible {
+  outline: 2px solid var(--acento-modelo); outline-offset: 2px;
+}
 .editor-imagen-volver svg { width: 16px; height: 16px; }
 .editor-imagen-datos { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 14px; margin-top: 3px; }
 .editor-imagen-datos small { color: var(--muted); font-size: 11px; margin: 0; }
-.editor-imagen-cabecera-acciones { flex: none; }
+.editor-imagen-cabecera-acciones { flex: none; display: flex; align-items: center; gap: 8px; }
+.editor-imagen-mas { position: relative; }
+body .editor-imagen .editor-imagen-mas .editor-imagen-boton { width: 36px; padding: 0; }
+.editor-imagen-mas .imagen-menu { top: calc(100% + 6px); right: 0; z-index: 20; }
 .editor-imagen-cabecera-acciones a { text-decoration: none; white-space: nowrap; }
 .editor-imagen [data-herramienta="editar"] { --tinte-editor: var(--acento-modelo); }
 .editor-imagen [data-herramienta="quitar"] { --tinte-editor: var(--bad); }
@@ -298,11 +317,11 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
 }
 .editor-imagen-resultado:hover:not(:disabled) { background: var(--panel-2); }
 .editor-imagen-resultado[aria-current]:disabled { opacity: 1; }
-.editor-imagen-resultado img { width: 100%; height: clamp(118px, 20dvh, 168px); display: block; object-fit: contain; background: var(--bg); }
+/* La versión entera en una celda de fondo suave, como en la biblioteca: la tarjeta se lee como una sola pieza. */
+.editor-imagen-resultado img { width: 100%; height: clamp(118px, 20dvh, 168px); display: block; object-fit: contain; background: var(--panel-2); }
 .editor-imagen-resultado > span { display: flex; align-items: center; gap: 7px; padding: 7px 9px; font-size: 12px; }
 .editor-imagen-resultado svg { width: 15px; height: 15px; flex: none; color: var(--acento-modelo); }
 .editor-imagen-resultado svg:nth-of-type(2) { margin-inline-start: auto; }
-.editor-imagen-ayuda { color: var(--muted); font-size: 13px; }
 .editor-imagen-chat .editor-imagen-compositor { display: grid; gap: 7px; padding: 10px 12px 12px; flex: none; }
 .editor-imagen-compositor > :is(a, .bad) { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
 .editor-imagen-compositor > .bad { max-height: 5em; overflow: auto; }
