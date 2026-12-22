@@ -364,6 +364,8 @@
   align-items: center;
   gap: 6px;
 }
+/* Por qué no se exporta (issue 165): el motivo entero, en dos o tres líneas; cortado con «…» no se entendería. */
+.rec-estado.rec-negado { color: var(--warn); max-width: min(400px, 34vw); white-space: normal; }
 .rec-rearmar-prog {
   width: 56px;
   height: 5px;
