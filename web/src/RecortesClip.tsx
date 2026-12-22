@@ -1628,12 +1628,7 @@ export function MonitorRecortes(props: {
             {props.vistaSelector}
             <span className="spacer" />
             {datos.exportNegado && !(estadoTxt || error) && (
-              // El motivo entero, en dos o tres líneas: cortado con «…» no se entendería por qué está apagado.
-              <span
-                className="small warn rec-estado"
-                style={{ maxWidth: 'min(400px, 34vw)', whiteSpace: 'normal' }}
-                title={datos.exportNegado}
-              >
+              <span className="small rec-estado rec-negado" title={datos.exportNegado}>
                 {datos.exportNegado}
               </span>
             )}
