@@ -27,6 +27,8 @@ import {
   repartirPalabras,
   segmentarSubtitulos,
   serializarRecortes,
+  subtitulosAGuardar,
+  subtitulosGuardados,
   sumaQuita,
   tramosDe,
   TRANSICIONES,
@@ -135,6 +137,26 @@ function clipBase(nombre: string, duracion = 10): ClipRecorte {
     fadeOut: 0
   }
 }
+
+test('subtítulos: sin clave = auto; `[]` solo al quitar los que había', () => {
+  const sub = normalizarSubtitulos([{ id: 'sub-1', texto: 'hola', inicio: 0, fin: 1 }])
+  assert.equal(subtitulosGuardados({ version: 2, clips: {} }), undefined)
+  assert.equal(subtitulosGuardados({ subtitulos: null }), undefined)
+  assert.deepEqual(subtitulosGuardados({ subtitulos: [] }), [])
+  assert.deepEqual(subtitulosGuardados({ subtitulos: sub }), sub)
+  // Lista vacía sin clave en el archivo: nada que quitar, sigue sin clave.
+  assert.equal(subtitulosAGuardar([], undefined), undefined)
+  // Quitar los que había, o seguir sin ellos a propósito: `[]`.
+  assert.deepEqual(subtitulosAGuardar([], sub), [])
+  assert.deepEqual(subtitulosAGuardar([], []), [])
+  assert.deepEqual(subtitulosAGuardar(sub, undefined), sub)
+  // Lo que no manda la lista no cambia lo guardado.
+  assert.equal(subtitulosAGuardar(undefined, undefined), undefined)
+  assert.deepEqual(subtitulosAGuardar(undefined, []), [])
+  // `serializarRecortes` escribe la clave solo si hay lista.
+  assert.equal('subtitulos' in serializarRecortes({}, new Set(), [], [], { subtitulos: undefined }), false)
+  assert.deepEqual(serializarRecortes({}, new Set(), [], [], { subtitulos: [] }).subtitulos, [])
+})
 
 test('normalizarOrden y ordenarClips deduplican y conservan faltantes', () => {
   const orden = normalizarOrden(

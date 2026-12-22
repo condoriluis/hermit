@@ -728,6 +728,29 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
   return out
 }
 
+/**
+ * Los subtítulos guardados en un `recortes.json` (o en lo que manda el Editor), o `undefined` si no traen la clave:
+ * sin ella, el export los saca de la transcripción; `[]` es «sin subtítulos» (`unir.py`).
+ */
+export function subtitulosGuardados(doc: unknown): SubtituloItem[] | undefined {
+  return doc && typeof doc === 'object' && Array.isArray((doc as any).subtitulos)
+    ? normalizarSubtitulos(doc)
+    : undefined
+}
+
+/**
+ * Los subtítulos que se guardan al reemplazar `previos` (los del archivo) por `nuevos`. Una lista vacía solo apaga los
+ * automáticos (`[]`) si había clave: es quitar los que había. Sin clave antes, vacía no cambia nada, y así guardar sin
+ * tocar los subtítulos (el Editor siempre manda la lista) no los apaga. Sin `nuevos`, queda lo que había.
+ */
+export function subtitulosAGuardar(
+  nuevos: SubtituloItem[] | undefined,
+  previos: SubtituloItem[] | undefined
+): SubtituloItem[] | undefined {
+  if (!nuevos) return previos
+  return nuevos.length || previos ? nuevos : undefined
+}
+
 export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
   const arr: unknown[] = Array.isArray(crudo)
     ? crudo

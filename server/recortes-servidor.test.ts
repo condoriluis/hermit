@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -154,6 +154,40 @@ test('guardar un recorte cambia lo que contestan el GET y la línea de tiempo', 
   assert.equal(t.bloques[0].clip, 'esc-02')
   assert.equal(t.bloques[0].duracion, 3)
   rmSync(join(proyecto, 'recortes.json'), { force: true })
+})
+
+// Sin la clave `subtitulos`, el export los saca de la transcripción; con `[]`, va sin ellos (`unir.py`). Guardar desde
+// el Editor (que manda la lista aunque esté vacía) o con una acción del agente no la inventa: solo quitar a propósito
+// los subtítulos que había deja `[]`.
+test('guardar sin tocar los subtítulos no los apaga; quitarlos todos sí', { skip: !hayFfmpeg }, async () => {
+  const archivo = join(proyecto, 'recortes.json')
+  const enDisco = () => JSON.parse(readFileSync(archivo, 'utf8'))
+  const guardarRec = (recortes: object) =>
+    json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })
+  const accion = (a: object) =>
+    json('/api/recortes/acciones', { method: 'POST', body: JSON.stringify({ proyecto, accion: a }) })
+  try {
+    // Lo que manda el autoguardado del Editor tras recortar un clip en un proyecto sin subtítulos guardados.
+    assert.equal(
+      (await guardarRec({ version: 2, clips: { 'esc-01': { desde: 1, hasta: 0 } }, textos: [], subtitulos: [] })).ok,
+      true
+    )
+    assert.equal('subtitulos' in enDisco(), false, 'el Editor guardó `subtitulos: []` sin que nadie los quitara')
+    assert.equal((await accion({ tipo: 'trim', clipId: 'esc-02', desde: 1 })).ok, true)
+    assert.equal('subtitulos' in enDisco(), false, 'una acción del agente guardó `subtitulos: []`')
+
+    // Con subtítulos guardados, quitarlos todos a propósito sí guarda `[]`, y una acción después lo conserva.
+    const sub = { id: 'sub-1', texto: 'hola', inicio: 0, fin: 1 }
+    await guardarRec({ version: 2, clips: {}, subtitulos: [sub] })
+    assert.equal(enDisco().subtitulos.length, 1)
+    await guardarRec({ version: 2, clips: {}, subtitulos: [] })
+    assert.deepEqual(enDisco().subtitulos, [])
+    assert.equal((await accion({ tipo: 'trim', clipId: 'esc-02', desde: 2 })).ok, true)
+    assert.deepEqual(enDisco().subtitulos, [])
+  } finally {
+    rmSync(archivo, { force: true })
+    rmSync(join(proyecto, 'revision', 'acciones.jsonl'), { force: true })
+  }
 })
 
 test('los audios del proyecto y su onda', { skip: !hayFfmpeg }, async () => {

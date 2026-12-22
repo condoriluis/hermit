@@ -40,6 +40,8 @@ import {
   normalizarTextos,
   segmentarSubtitulos,
   serializarRecortes,
+  subtitulosAGuardar,
+  subtitulosGuardados,
   type AjusteClip,
   type ClipRecorte,
   type EstadoPista,
@@ -564,7 +566,8 @@ export function recortes(
     let orden: string[] = []
     let ajustes: Record<string, AjusteClip> = {}
     let textos: OverlayTexto[] = []
-    let subtitulos: SubtituloItem[] = []
+    // Sin la clave en el archivo sigue sin ella: las acciones del agente guardan este documento.
+    let subtitulos: SubtituloItem[] | undefined
     let subEstilo: EstiloSubtitulo | undefined
     let formato: FormatoVideo | undefined
     let exportar: ExportPreset | undefined
@@ -577,7 +580,7 @@ export function recortes(
       ajustes = normalizarRecortes(crudo, nombres, duraciones)
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
       textos = normalizarTextos(crudo)
-      subtitulos = normalizarSubtitulos(crudo)
+      subtitulos = subtitulosGuardados(crudo)
       subEstilo = normalizarEstiloSubtitulo(crudo)
       formato = normalizarFormato(crudo)
       exportar = normalizarExport(crudo)
@@ -1350,8 +1353,16 @@ export function recortes(
       // quemarlas otra vez en el export las duplicaría. Vuelven a armarse del `edicion.json` en cada GET.
       const textos = normalizarTextos(payload).filter((t) => !t.ref)
       // Las filas de referencia (los subtítulos que la skill ya quemó en el video) tampoco se guardan: vuelven a
-      // armarse de la declaración en cada GET, con sus marcas y tiempos de la voz medida.
-      const subtitulos = normalizarSubtitulos(payload).filter((s) => !s.ref)
+      // armarse de la declaración en cada GET, con sus marcas y tiempos de la voz medida. Una lista vacía solo guarda
+      // `[]` (sin subtítulos en el export) si el archivo ya tenía la clave (`subtitulosAGuardar`).
+      let previos: SubtituloItem[] | undefined
+      try {
+        previos = subtitulosGuardados(JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')))
+      } catch {}
+      const subtitulos = subtitulosAGuardar(
+        subtitulosGuardados(payload)?.filter((s) => !s.ref),
+        previos
+      )
       const subEstilo = normalizarEstiloSubtitulo(payload)
       const formato = normalizarFormato(payload)
       const exportar = normalizarExport(payload)
@@ -1381,7 +1392,9 @@ export function recortes(
       )
       medidas.delete(proyecto) // lo guardado cambia la huella: la próxima lectura lo mide de nuevo
       avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
-      return (json(res, 200, { ok: true, orden, audios, formato, exportar, textos, subtitulos }), true)
+      return (
+        json(res, 200, { ok: true, orden, audios, formato, exportar, textos, subtitulos: subtitulos ?? [] }), true
+      )
     }
 
     // Rearmar.
