@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useS
 import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo } from '../../shared/editor-clips'
 import { api } from './api'
+import { destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type TextoClip } from './LineaDeTiempo'
@@ -1654,7 +1655,12 @@ export function Editor(props: PropsDeVideo) {
 
   // Recorrer arrastrando: el cabezal va con el ratón y el video, a cada cuadro de pantalla, al último segundo pedido.
   const pendiente = useRef<number | null>(null)
-  function irA(t: number, o: { recorriendo: boolean; fin?: boolean }) {
+  function irA(pedido: number, o: { recorriendo: boolean; fin?: boolean }) {
+    const destino = destinoCabezal(
+      pedido,
+      enVistaEditor ? { total: duracionMostrada, motorEnVivo: rec.datos?.modo === 'post' } : undefined
+    )
+    const t = destino.t
     if (!m.visible) props.onVer()
     if (rec.datos && m.rango) m.setRango(undefined) // en clips, un clic nuevo suelta el tramo marcado para la tijera
     // En clips, la vista previa muestra el fotograma del segundo pedido: al hacer clic o al soltar el arrastre, y
@@ -1666,6 +1672,7 @@ export function Editor(props: PropsDeVideo) {
       sonar(t)
     }
     m.reloj.set(t)
+    if (!destino.monitor) return
     if (pendiente.current === null)
       requestAnimationFrame(() => {
         if (pendiente.current !== null) m.ir(pendiente.current)
