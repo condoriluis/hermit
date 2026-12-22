@@ -134,6 +134,7 @@ test('GET /api/recortes contesta los clips con la duración y la fecha de su arc
     audios: [],
     textos: [],
     subtitulos: [],
+    portada: { existe: false, vertical: true },
     estado: { estado: 'listo' }
   })
   // Otra vez, igual: lo que ya se midió se reusa sin cambiar la respuesta.

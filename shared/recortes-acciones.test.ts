@@ -212,3 +212,17 @@ test('detachAudio separa por tramo, en su salida y con el clip mudo (también co
     e.doc
   )
 })
+
+test('setCover pide la portada desde una imagen del proyecto, sin tocar recortes.json', () => {
+  const clipsBase = [clip('esc-01', 8)]
+  const doc: RecortesDoc = { version: 2, clips: {} }
+  const r = aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'setCover', archivo: ' portada/nueva.jpg ' })
+  assert.equal(r.portada, 'portada/nueva.jpg')
+  assert.equal(r.cambiado, false)
+  assert.deepEqual(r.doc, doc)
+  // Solo una imagen, y solo un archivo: ni una dirección de internet ni un campo vacío.
+  for (const archivo of ['', '   ', 'https://ejemplo.test/a.png', 'clips/esc-01.mp4', 'notas.txt']) {
+    assert.throws(() => aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'setCover', archivo }), /setCover/)
+  }
+  assert.throws(() => aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'setCover' } as never), /setCover/)
+})
