@@ -30,11 +30,16 @@ import './EstudioImagenes.css'
  * estilo, un modelo (los de Google Flow, con tus cuentas de Opciones, o ChatGPT) y un formato. Con «Prompt» y un modelo,
  * un agente escribe antes el pedido. Las hechas quedan en la galería; «Editar» abre el editor (`EditorImagen.tsx`,
  * `#/imagenes/editar/<id>`).
+ *
+ * Arriba, una fila compacta con el título, el total (las del estudio y las de los chats) y «Subir imagen»; con la
+ * biblioteca vacía, la portada con sus dos botones (`estudio-imagenes-cabecera.ts`). El compositor queda fijo arriba y,
+ * al bajar, se pliega a una línea; se abre de nuevo al enfocarlo o al volver arriba del todo.
  */
 import { MetadatosImagen } from './MetadatosImagen'
 import './EstudioCreacion.css'
 import { subirRuta } from './archivos'
 import { CELDA_PX, formaDeFormato, guardarTamano, leerTamano, NOMBRE_FORMA } from './estudio-imagenes-tamano'
+import { bibliotecaVacia, plegarCompositor, textoImagenes, totalBiblioteca } from './estudio-imagenes-cabecera'
 
 const RUTA = '/api/flow/estudio'
 /**
@@ -197,7 +202,16 @@ export function EstudioImagenes({
   const [falloVideo, setFalloVideo] = useState('')
   const campo = useRef<HTMLTextAreaElement>(null)
   const galeria = useRef<HTMLElement>(null)
+  const cabecera = useRef<HTMLElement>(null)
+  const flotante = useRef<HTMLDivElement>(null)
   const desplazamiento = useRef(0)
+  // Las imágenes de los chats (`MisImagenes`), para el total; `undefined` mientras se buscan.
+  const [chats, setChats] = useState<number>()
+  // Plegado por el scroll; `abierto`, desplegado otra vez porque se enfocó su campo.
+  const [plegado, setPlegado] = useState(false)
+  const [abierto, setAbierto] = useState(false)
+  const total = totalBiblioteca(estado?.total, chats)
+  const vacia = bibliotecaVacia({ estudio: estado?.total, pedidos: estado?.pedidos.length ?? 0, chats })
   const esChatGPT = modelo === IMAGEN_CHATGPT
   const faltaFlow = !!estado && !esChatGPT && !estado.conectado
   const disponible = esChatGPT ? estado?.chatgpt : estado?.conectado
@@ -244,6 +258,40 @@ export function EstudioImagenes({
 
   useLayoutEffect(() => {
     if (!imagenId) galeria.current?.scrollTo({ top: desplazamiento.current })
+  }, [imagenId])
+
+  // El compositor se pliega cuando el scroll deja atrás la cabecera, y vuelve a abrirse arriba del todo. Una vez por
+  // cuadro, no por cada evento.
+  useEffect(() => {
+    const pagina = galeria.current
+    if (imagenId || !pagina) return
+    let cuadro = 0
+    const medir = () => {
+      cuadro = 0
+      const fin = cabecera.current
+        ? cabecera.current.getBoundingClientRect().bottom - pagina.getBoundingClientRect().top + pagina.scrollTop
+        : 0
+      setPlegado((antes) => plegarCompositor(antes, pagina.scrollTop, fin))
+    }
+    const alMover = () => {
+      if (!cuadro) cuadro = requestAnimationFrame(medir)
+    }
+    pagina.addEventListener('scroll', alMover, { passive: true })
+    medir()
+    return () => {
+      pagina.removeEventListener('scroll', alMover)
+      cancelAnimationFrame(cuadro)
+    }
+  }, [imagenId])
+
+  // El foco nunca queda debajo del compositor fijo: la página reserva su alto arriba (`scroll-padding-top`).
+  useEffect(() => {
+    const pagina = galeria.current
+    const fijo = flotante.current
+    if (imagenId || !pagina || !fijo) return
+    const observador = new ResizeObserver(() => pagina.style.setProperty('--alto-compositor', `${fijo.offsetHeight}px`))
+    observador.observe(fijo)
+    return () => observador.disconnect()
   }, [imagenId])
 
   const crear = async () => {
@@ -434,6 +482,7 @@ export function EstudioImagenes({
     )
   }
 
+  const subir = () => entradaSubida.current?.click()
   const abrirEditor = (id: string) => {
     desplazamiento.current = galeria.current?.scrollTop ?? 0
     setDictando(false)
@@ -442,39 +491,64 @@ export function EstudioImagenes({
   }
   return (
     <section ref={galeria} className="estudio-imagenes" style={{ '--celda': `${CELDA_PX[tamano]}px` } as CSSProperties}>
-      <header className="creacion-portada">
-        <img
-          className="creacion-portada-fondo"
-          src="/estudio-imagenes-2.webp"
-          alt=""
-          width={1440}
-          height={803}
-          fetchPriority="high"
-          decoding="async"
-        />
-        <span className="creacion-portada-icono" aria-hidden="true">
-          <Icono de="estrella" />
-        </span>
-        <div>
+      <input
+        ref={entradaSubida}
+        type="file"
+        accept="image/png,image/jpeg"
+        hidden
+        aria-label="Imagen para editar"
+        onChange={(e) => {
+          const archivo = e.currentTarget.files?.[0]
+          e.currentTarget.value = ''
+          if (archivo) void subirImagen(archivo)
+        }}
+      />
+      {vacia ? (
+        <header ref={cabecera} className="creacion-portada">
+          <img
+            className="creacion-portada-fondo"
+            src="/estudio-imagenes-2.webp"
+            alt=""
+            width={1440}
+            height={803}
+            fetchPriority="high"
+            decoding="async"
+          />
+          <span className="creacion-portada-icono" aria-hidden="true">
+            <Icono de="imagen" />
+          </span>
           <h1>Imágenes</h1>
-          <p>Crea una imagen a partir de tu descripción.</p>
-        </div>
-      </header>
-      <div className="creacion-flotante">
-        <input
-          ref={entradaSubida}
-          type="file"
-          accept="image/png,image/jpeg"
-          hidden
-          aria-label="Imagen para editar"
-          onChange={(e) => {
-            const archivo = e.currentTarget.files?.[0]
-            e.currentTarget.value = ''
-            if (archivo) void subirImagen(archivo)
-          }}
-        />
+          <p>Describe la imagen que quieres o sube una tuya para editarla.</p>
+          <div className="creacion-portada-acciones">
+            <button type="button" className="primary" onClick={() => campo.current?.focus()}>
+              Describe una imagen
+            </button>
+            <button type="button" className="imagenes-subir" disabled={subiendo || dictando} onClick={subir}>
+              <Icono de="importar" />
+              {subiendo ? 'Subiendo…' : 'Subir imagen'}
+            </button>
+          </div>
+        </header>
+      ) : (
+        <header ref={cabecera} className="imagenes-cabecera">
+          <Icono de="imagen" />
+          <h1>Imágenes</h1>
+          {total !== undefined && <span className="muted">{textoImagenes(total)}</span>}
+          <button type="button" className="imagenes-subir" disabled={subiendo || dictando} onClick={subir}>
+            <Icono de="importar" />
+            {subiendo ? 'Subiendo…' : 'Subir imagen'}
+          </button>
+        </header>
+      )}
+      <div ref={flotante} className="creacion-flotante" data-plegado={(plegado && !abierto) || undefined}>
         <form
           className="composer imagen-formulario"
+          onFocus={(e) => {
+            if (campo.current?.contains(e.target)) setAbierto(true)
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAbierto(false)
+          }}
           onSubmit={(e) => {
             e.preventDefault()
             void crear()
@@ -505,7 +579,12 @@ export function EstudioImagenes({
                 menuWidth={340}
                 value={estilo}
                 onChange={(id) => setEstilo(id as EstiloImagen)}
-                label={<>Estilo: {ESTILOS_IMAGEN[estilo].nombre}</>}
+                label={
+                  <>
+                    <span className="imagen-selector-nombre">Estilo:</span>
+                    {ESTILOS_IMAGEN[estilo].nombre}
+                  </>
+                }
                 groups={[{ label: 'Estilo visual', options: estilos }]}
               />
             </div>
@@ -520,7 +599,12 @@ export function EstudioImagenes({
                 titulo="Con un modelo, un agente escribe el pedido antes de generar; «Directo» manda lo que escribiste"
                 value={modeloPrompt?.id ?? ''}
                 onChange={setOrquestador}
-                label={`Prompt: ${modeloPrompt?.label ?? 'Directo'}`}
+                label={
+                  <>
+                    <span className="imagen-selector-nombre">Prompt:</span>
+                    {modeloPrompt?.label ?? 'Directo'}
+                  </>
+                }
                 groups={[
                   { label: 'Directo', options: [{ value: '', label: 'Mi descripción' }] },
                   ...gruposModelos(models)
@@ -536,7 +620,12 @@ export function EstudioImagenes({
                 flotante
                 value={modelo}
                 onChange={setModelo}
-                label={`Imágenes: ${nombreModelo(modelo)}`}
+                label={
+                  <>
+                    <span className="imagen-selector-nombre">Imágenes:</span>
+                    {nombreModelo(modelo)}
+                  </>
+                }
                 groups={[
                   { label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT', logo: 'codex' }] },
                   {
@@ -578,13 +667,12 @@ export function EstudioImagenes({
             </div>
             <button
               type="button"
-              className="ghost small imagen-subir"
-              disabled={subiendo || dictando}
-              title="Sube una imagen para editarla con IA"
-              onClick={() => entradaSubida.current?.click()}
+              className="imagen-desplegar"
+              aria-label="Elegir estilo, modelo y formato"
+              title="Elegir estilo, modelo y formato"
+              onClick={() => campo.current?.focus({ preventScroll: true })}
             >
-              <Icono de="imagen" />
-              {subiendo ? 'Subiendo…' : 'Subir imagen'}
+              <Icono de="ajustes" />
             </button>
             <div className="imagen-enviar">
               <Dictado
@@ -631,13 +719,13 @@ export function EstudioImagenes({
           )}
         </form>
       </div>
-      <section aria-label="Galería de imágenes">
+      <section aria-label="Galería de imágenes" hidden={vacia}>
         <header className="galeria-head">
           <div>
             <h2>Del estudio</h2>
             <p className="muted">
               {estado
-                ? `${estado.total + estado.pedidos.length === 1 ? '1 imagen' : `${estado.total + estado.pedidos.length} imágenes`}, de la más nueva a la más vieja.`
+                ? `${textoImagenes(estado.total + estado.pedidos.length)}, de la más nueva a la más vieja.`
                 : 'Buscando tus imágenes…'}
             </p>
           </div>
@@ -798,7 +886,7 @@ export function EstudioImagenes({
       </section>
       {/* «Mis imágenes» completa: las de las skills dentro de los chats, con sus filtros y su ficha. La del estudio
         queda arriba, en «Del estudio». */}
-      <MisImagenes cards={cards} sessions={sessions} ocultarVacia titulo="De estilo de imágenes" />
+      <MisImagenes cards={cards} sessions={sessions} ocultarVacia titulo="De estilo de imágenes" onCuenta={setChats} />
       {porBorrar && (
         <Confirm
           title="¿Borrar esta imagen?"
