@@ -1,9 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { aplicarAccionTimeline, enlazarAudioEnEdicion, separarAudioEnEdicion } from './recortes-acciones.ts'
+import {
+  aplicarAccionTimeline,
+  cortarAudioEnEdicion,
+  enlazarAudioEnEdicion,
+  parchearAudioEnEdicion,
+  quitarAudiosEnEdicion,
+  recortarAudioEnEdicion,
+  separarAudioEnEdicion
+} from './recortes-acciones.ts'
 import {
   type AjusteClip,
   type ClipRecorte,
+  durPista,
   normalizarAudios,
   normalizarRecortes,
   type PistaAudio,
@@ -205,7 +214,8 @@ test('detachAudio separa por tramo, en su salida y con el clip mudo (también co
     false
   )
   assert.deepEqual([e.doc.clips['esc-01'].audioSeparado, e.doc.clips['esc-01'].silencio], [false, false])
-  assert.equal(e.doc.clips['esc-01'].volumen, 1)
+  // Con el volumen que tenía antes de separarlo (lo guardan sus pistas), no al 100 %.
+  assert.equal(e.doc.clips['esc-01'].volumen, 0.8)
   assert.equal(suenaEnExport(e.doc.clips['esc-01'], false), true)
   assert.deepEqual(
     guardadoDelEditor(clipsBase, t.doc, (ed) => enlazarAudioEnEdicion(ed, 'esc-01')),
@@ -225,4 +235,135 @@ test('setCover pide la portada desde una imagen del proyecto, sin tocar recortes
     assert.throws(() => aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'setCover', archivo }), /setCover/)
   }
   assert.throws(() => aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'setCover' } as never), /setCover/)
+})
+
+/** Las pistas sin id (cada camino nombra las suyas) y redondeadas al centésimo. */
+const sinId = (audios: PistaAudio[]) =>
+  audios.map(({ id: _id, ...a }) => ({ ...a, inicio: r2(a.inicio), fin: r2(a.fin), en: r2(a.en) }))
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+test('los cuatro caminos de separar (botón, corte, arrastre y agente) dan las mismas pistas, con velocidad y quita', () => {
+  // esc-02 a 2× y con [1, 2] quitado: dos tramos, de 0,5 s y 2 s en la línea, en 8 y 8,5.
+  const clipsBase = [clip('esc-01', 8), clip('esc-02', 6)]
+  const doc: RecortesDoc = { version: 2, clips: { 'esc-02': { velocidad: 2, quita: [[1, 2]], volumen: 0.8 } } }
+  const nombres = new Set(clipsBase.map((c) => c.nombre))
+  const ed = {
+    ajustes: normalizarRecortes(doc, nombres, Object.fromEntries(clipsBase.map((c) => [c.nombre, c.duracion]))),
+    audios: [] as PistaAudio[],
+    orden: [] as string[]
+  }
+  const idDe = (k: number) => `p-${k}`
+  const esperado = [
+    { inicio: 0, fin: 1, en: 8, velocidad: 2 },
+    { inicio: 2, fin: 6, en: 8.5, velocidad: 2 }
+  ].map((x) => ({
+    nombre: 'Audio esc-02',
+    src: 'clips/esc-02.mp4',
+    ...x,
+    volumen: 0.8,
+    silencio: false,
+    fadeIn: 0,
+    fadeOut: 0,
+    origenClip: 'esc-02'
+  }))
+
+  // El botón «Separar audio».
+  const boton = separarAudioEnEdicion(clipsBase, ed, 'esc-02', idDe)
+  assert.deepEqual(sinId(boton.audios), esperado)
+  assert.deepEqual(
+    boton.audios.map((a) => durPista(a)),
+    [0.5, 2]
+  )
+  const mudo = boton.ajustes['esc-02']
+  assert.deepEqual([mudo.audioSeparado, mudo.silencio, mudo.volumen], [true, true, 0])
+
+  // La acción `detachAudio` del agente: lo mismo, guardado.
+  const agente = aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'detachAudio', clipId: 'esc-02' })
+  assert.deepEqual(sinId(agente.doc.audios ?? []), esperado)
+
+  // El arrastre (volumen o fundido) sobre el tramo enlazado que empieza en 8,5: separa y cambia solo ese tramo.
+  const arrastre = parchearAudioEnEdicion(clipsBase, ed, { origenClip: 'esc-02', en: 8.5 }, idDe, (x) => ({
+    ...x,
+    volumen: 0.5
+  }))
+  assert.deepEqual(sinId(arrastre.audios), [esperado[0], { ...esperado[1], volumen: 0.5 }])
+  assert.deepEqual(arrastre.ajustes['esc-02'], mudo)
+
+  // El corte en 9,5 s (1 s de línea = 2 s de fuente a 2×): separa y parte el segundo tramo en [2, 4] y [4, 6].
+  const corte = cortarAudioEnEdicion(clipsBase, ed, { origenClip: 'esc-02', en: 8.5 }, 9.5, idDe, 'der')
+  assert.deepEqual(sinId(corte.audios), [
+    esperado[0],
+    { ...esperado[1], fin: 4 },
+    { ...esperado[1], inicio: 4, en: 9.5 }
+  ])
+  assert.equal(corte.audios[2].id, 'der')
+  assert.deepEqual(corte.ajustes['esc-02'], mudo)
+  // Partir una pista ya separada es lo mismo.
+  const otraVez = cortarAudioEnEdicion(clipsBase, boton, { id: 'p-1' }, 9.5, idDe, 'der')
+  assert.deepEqual(sinId(otraVez.audios), sinId(corte.audios))
+
+  // «Quitar» a un lado de la marca: a la derecha deja [2, 4]; a la izquierda, [4, 6] desde 9,5.
+  const der = recortarAudioEnEdicion(clipsBase, ed, { origenClip: 'esc-02', en: 8.5 }, 9.5, 'der', idDe)
+  assert.deepEqual(sinId(der.audios), [esperado[0], { ...esperado[1], fin: 4 }])
+  const izq = recortarAudioEnEdicion(clipsBase, ed, { origenClip: 'esc-02', en: 8.5 }, 9.5, 'izq', idDe)
+  assert.deepEqual(sinId(izq.audios), [esperado[0], { ...esperado[1], inicio: 4, en: 9.5 }])
+  assert.deepEqual(izq.ajustes['esc-02'], mudo)
+})
+
+test('en una escena con voz generada, lo separado es esa voz; enlazar la deja como estaba', () => {
+  const tts = { ...clip('esc-02', 6), voz: 'revision/esc-02-voz.mp4' }
+  const clipsBase = [clip('esc-01', 8), tts]
+  const doc: RecortesDoc = {
+    version: 2,
+    clips: { 'esc-02': { volumen: 0.8, fadeIn: 0.2 }, 'esc-02~c1': { fuente: 'esc-02' } },
+    orden: ['esc-01', 'esc-02', 'esc-02~c1']
+  }
+  const r = aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'detachAudio', clipId: 'esc-02' })
+  assert.deepEqual(
+    r.doc.audios?.map((a) => [a.src, a.inicio, a.fin, a.en]),
+    [['revision/esc-02-voz.mp4', 0, 6, 8]]
+  )
+  // Una copia de la escena (`fuente`) no lleva la voz: `unir.py` solo la pone en la escena misma.
+  const c = aplicarAccionTimeline({ clipsBase, doc: r.doc }, { tipo: 'detachAudio', clipId: 'esc-02~c1' })
+  assert.deepEqual(
+    c.doc.audios?.filter((a) => a.origenClip === 'esc-02~c1').map((a) => a.src),
+    ['clips/esc-02.mp4']
+  )
+  // Enlazar de nuevo: la escena queda como antes de separarla (suena su voz con su volumen y fundidos).
+  const e = aplicarAccionTimeline({ clipsBase, doc: c.doc }, { tipo: 'detachAudio', clipId: 'esc-02', separar: false })
+  const { volumen, fadeIn, silencio, audioSeparado } = e.doc.clips['esc-02']
+  assert.deepEqual(
+    { volumen, fadeIn, silencio, audioSeparado },
+    { volumen: 0.8, fadeIn: 0.2, silencio: false, audioSeparado: false }
+  )
+  assert.equal(
+    e.doc.audios?.some((a) => a.origenClip === 'esc-02'),
+    false
+  )
+})
+
+test('borrar un audio separado no devuelve el sonido al clip; el clip sin pistas queda enlazado y mudo', () => {
+  const clipsBase = [clip('esc-01', 8)]
+  const ajustes = normalizarRecortes(
+    { version: 2, clips: { 'esc-01': { quita: [[2, 3]], volumen: 0.7 } } },
+    new Set(['esc-01']),
+    { 'esc-01': 8 }
+  )
+  const sep = separarAudioEnEdicion(clipsBase, { ajustes, audios: [] }, 'esc-01', (k) => `p-${k}`)
+  assert.equal(sep.audios.length, 2)
+  // Borrar una de las dos: la otra sigue y el clip sigue mudo (si sonara, se oiría doble).
+  const una = quitarAudiosEnEdicion(sep, ['p-0'])
+  assert.deepEqual(
+    una.audios.map((a) => a.id),
+    ['p-1']
+  )
+  assert.deepEqual(una.ajustes['esc-01'], sep.ajustes['esc-01'])
+  // Borrar la última: el audio ya no está separado de nada, pero tampoco vuelve a sonar.
+  const todas = quitarAudiosEnEdicion(una, ['p-1'])
+  assert.deepEqual(todas.audios, [])
+  const aj = todas.ajustes['esc-01']
+  assert.deepEqual([aj.audioSeparado, aj.silencio, aj.volumen], [false, true, 0.7])
+  // La música no toca ningún clip.
+  const musica: PistaAudio = { ...sep.audios[0], id: 'm', origenClip: undefined }
+  assert.equal(quitarAudiosEnEdicion({ ajustes, audios: [musica] }, ['m']).ajustes, ajustes)
 })

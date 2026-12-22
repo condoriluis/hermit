@@ -491,13 +491,28 @@ function huellaDe(proyecto: string, clips: { t: number }[]): number {
 /** El GET medido hace un momento sigue valiendo: los clips no cambiaron ni los ajustes. */
 const medidas = new Map<string, { huella: number; modo: ModoProyecto; clips: Clip[] }>()
 
+/**
+ * La voz generada de cada escena, como la usa `unir.py`: con `voces/personajes.json` y `voces/<nombre>.json`,
+ * `voz_tts.py` deja `revision/<nombre>-voz.mp4` (la misma imagen, con la voz). Solo cuando ya existe: antes del primer
+ * armado no hay voz que separar. Va fuera de la caché de `medidas`: armar la crea sin tocar los clips.
+ */
+function conVoz(proyecto: string, modo: ModoProyecto, clips: Clip[]): Clip[] {
+  if (modo !== 'clips' || !existsSync(join(proyecto, 'voces', 'personajes.json'))) return clips
+  return clips.map((c) => {
+    const voz = `revision/${c.nombre}-voz.mp4`
+    return existsSync(join(proyecto, 'voces', `${c.nombre}.json`)) && existsSync(join(proyecto, voz))
+      ? { ...c, voz }
+      : c
+  })
+}
+
 async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; clips: Clip[] }> {
   const info = await fuentesDeProyecto(proyecto)
   const crudos = info.fuentes
   const h = huellaDe(proyecto, crudos)
   const guardada = medidas.get(proyecto)
   if (guardada && guardada.huella === h && guardada.modo === info.modo)
-    return { modo: guardada.modo, clips: guardada.clips }
+    return { modo: guardada.modo, clips: conVoz(proyecto, guardada.modo, guardada.clips) }
   const nombres = new Set(crudos.map((c) => c.nombre))
   const duraciones = Object.fromEntries(crudos.map((c) => [c.nombre, c.duracion]))
   const guardados = leerRecortes(proyecto, nombres, duraciones)
@@ -532,7 +547,7 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
     }
   })
   medidas.set(proyecto, { huella: h, modo: info.modo, clips })
-  return { modo: info.modo, clips }
+  return { modo: info.modo, clips: conVoz(proyecto, info.modo, clips) }
 }
 
 /** El `nombre` con el que `unir.py` llama al video (`out/<estilo>-<nombre>.mp4`): del mp4 que ya está en `out/`, o la

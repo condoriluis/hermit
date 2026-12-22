@@ -7,6 +7,7 @@ import {
   ajusteDe,
   calcularPosiciones,
   clipsActivos,
+  durPista,
   limpiarAjuste,
   limpiarAudio,
   normalizarAudios,
@@ -15,8 +16,10 @@ import {
   normalizarOrden,
   normalizarRecortes,
   normalizarTextos,
+  piezasDeAudio,
   serializarRecortes,
   TRANSICIONES,
+  velocidadDe,
   type AjusteClip,
   type AnimacionTexto,
   type ClipRecorte,
@@ -238,11 +241,11 @@ function guardarSnapshot(
 }
 
 /**
- * Separa el audio enlazado del clip `nombre`, como la interfaz al cortar o arrastrar su audio: una pista por tramo que
- * suena (respeta `quita` y los `cortes`), cada una en su segundo de salida, y el clip queda mudo. Con el clip mudo,
- * `unir.py` calla también la voz de una escena TTS, así que su audio no se dobla: lo reemplaza la pista separada.
- * `pos` es `calcularPosiciones` del proyecto, el mismo que la línea de tiempo del Editor; `idDe(k)` nombra la pista
- * k-ésima. Lo usan `separarAudioEnEdicion` y, por ella, el Editor y la acción `detachAudio`.
+ * Separa el audio enlazado del clip `nombre`: una pista por tramo que suena (`piezasDeAudio`: respeta `quita`, los
+ * `cortes` y la velocidad), cada una en su segundo de salida, y el clip queda mudo. Con el clip mudo, `unir.py` calla
+ * también la voz de una escena TTS; la pista separada es esa voz (`src`, la `voz` del clip), así que no se dobla ni se
+ * pierde. `pos` es `calcularPosiciones` del proyecto, el mismo que la línea de tiempo del Editor; `idDe(k)` nombra la
+ * pista k-ésima. Lo usan `separarAudioEnEdicion` y, por ella, el Editor y la acción `detachAudio`.
  */
 export function separarAudioDeClip(
   pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
@@ -251,69 +254,169 @@ export function separarAudioDeClip(
   ajuste: AjusteClip,
   idDe: (k: number) => string
 ): { pistas: PistaAudio[]; ajuste: AjusteClip } {
-  const pistas: PistaAudio[] = []
-  pos.eff.forEach((e, i) => {
-    if (e.c.nombre !== nombre) return
-    let off = 0
-    for (const [inicio, fin] of e.segs) {
-      pistas.push({
-        id: idDe(pistas.length),
+  const pistas = piezasDeAudio(pos)
+    .filter((p) => p.nombre === nombre)
+    .map(
+      (p, k): PistaAudio => ({
+        id: idDe(k),
         nombre: `Audio ${nombre}`,
         src,
-        inicio,
-        fin,
-        en: Math.max(0, pos.S[i] + off),
+        inicio: p.inicio,
+        fin: p.fin,
+        en: Math.round(p.en * 1000) / 1000,
         volumen: ajuste.volumen ?? 1,
         silencio: !!ajuste.silencio,
         fadeIn: ajuste.fadeIn ?? 0,
         fadeOut: ajuste.fadeOut ?? 0,
-        origenClip: nombre
+        origenClip: nombre,
+        ...(Math.abs(p.velocidad - 1) > 0.001 ? { velocidad: p.velocidad } : {})
       })
-      off += fin - inicio
-    }
-  })
+    )
   return { pistas, ajuste: { ...ajuste, audioSeparado: true, silencio: true, volumen: 0 } }
 }
 
-/** Vuelve a enlazar el audio de un clip, como «Enlazar audio» de la interfaz: suena otra vez, con su volumen o al 100 %. */
-export function enlazarAudioDeClip(ajuste: AjusteClip): AjusteClip {
-  return { ...ajuste, audioSeparado: false, silencio: false, volumen: ajuste.volumen > 0.001 ? ajuste.volumen : 1 }
+/** Vuelve a enlazar el audio de un clip, como «Enlazar audio» de la interfaz: suena otra vez con su volumen; si separarlo
+ *  lo dejó en 0, con el de sus pistas (`volumen`), y si no, al 100 %. */
+export function enlazarAudioDeClip(ajuste: AjusteClip, volumen?: number): AjusteClip {
+  const vol = ajuste.volumen > 0.001 ? ajuste.volumen : volumen !== undefined && volumen > 0.001 ? volumen : 1
+  return { ...ajuste, audioSeparado: false, silencio: false, volumen: vol }
 }
 
 /** Lo que cambian separar y enlazar audio: las pistas, los ajustes por clip y el orden de los clips. */
 export type EdicionAudio = { ajustes: Record<string, AjusteClip>; audios: PistaAudio[]; orden?: string[] }
+type ResultadoAudio = { audios: PistaAudio[]; ajustes: Record<string, AjusteClip> }
 
 /**
- * Separar el audio de `nombre` en una edición entera: el único camino, el del Editor (cortar, arrastrar, «Separar
- * audio») y el de la acción `detachAudio`. Las posiciones salen de `calcularPosiciones` sobre `clips` (los del disco;
- * una copia o freeze suena con el archivo de su `fuente`). Si su audio ya tiene pistas separadas o no suena en la
- * línea, devuelve `audios` y `ajustes` sin tocar (los mismos objetos).
+ * Separar el audio de `nombre` en una edición entera: el único camino, el del Editor (botón «Separar audio», cortar o
+ * quitar un lado del audio, arrastrar su volumen o sus fundidos) y el de la acción `detachAudio`. Las posiciones salen
+ * de `calcularPosiciones` sobre `clips` (los del disco; una copia o freeze suena con el archivo de su `fuente`). En una
+ * escena con voz generada (`voz`), lo separado es esa voz; en una copia no, como en `unir.py`, que solo la pone en la
+ * escena misma. Si su audio ya tiene pistas separadas o no suena en la línea, devuelve `audios` y `ajustes` sin tocar
+ * (los mismos objetos).
  */
 export function separarAudioEnEdicion(
   clips: ClipRecorte[],
   ed: EdicionAudio,
   nombre: string,
   idDe: (k: number) => string
-): { audios: PistaAudio[]; ajustes: Record<string, AjusteClip> } {
+): ResultadoAudio {
   const igual = { audios: ed.audios, ajustes: ed.ajustes }
   if (ed.audios.some((a) => a.origenClip === nombre)) return igual
-  const clip = clips.find((c) => c.nombre === nombre) ?? clips.find((c) => c.nombre === ed.ajustes[nombre]?.fuente)
+  const propio = clips.find((c) => c.nombre === nombre)
+  const clip = propio ?? clips.find((c) => c.nombre === ed.ajustes[nombre]?.fuente)
   if (!clip) return igual
   const pos = calcularPosiciones(clips, ed.ajustes, ed.orden)
-  const sep = separarAudioDeClip(pos, nombre, clip.ruta, ajusteDe(ed.ajustes, nombre), idDe)
+  const src = propio?.voz ?? clip.ruta
+  const sep = separarAudioDeClip(pos, nombre, src, ajusteDe(ed.ajustes, nombre), idDe)
   if (!sep.pistas.length) return igual
   return { audios: [...ed.audios, ...sep.pistas], ajustes: { ...ed.ajustes, [nombre]: sep.ajuste } }
 }
 
-/** Volver a enlazar el audio de `nombre` en una edición entera: quita todas sus pistas separadas y el clip suena. */
-export function enlazarAudioEnEdicion(
-  ed: EdicionAudio,
-  nombre: string
-): { audios: PistaAudio[]; ajustes: Record<string, AjusteClip> } {
+/** Volver a enlazar el audio de `nombre` en una edición entera: quita todas sus pistas separadas y el clip suena como
+ *  antes de separarlo (con el volumen de sus pistas si separarlo lo dejó en 0). */
+export function enlazarAudioEnEdicion(ed: EdicionAudio, nombre: string): ResultadoAudio {
+  const propia = ed.audios.find((a) => a.origenClip === nombre && !a.silencio)
   return {
     audios: ed.audios.filter((a) => a.origenClip !== nombre),
-    ajustes: { ...ed.ajustes, [nombre]: enlazarAudioDeClip(ajusteDe(ed.ajustes, nombre)) }
+    ajustes: { ...ed.ajustes, [nombre]: enlazarAudioDeClip(ajusteDe(ed.ajustes, nombre), propia?.volumen) }
   }
+}
+
+/** La pieza de audio que toca un gesto del Editor: una pista separada (`id`), o el tramo enlazado del clip
+ *  `origenClip` que empieza en el segundo `en` de la línea (el de `piezasDeAudio`). */
+export type RefAudio = { id: string } | { origenClip: string; en: number }
+
+/** Separa el audio del clip si `ref` es un tramo enlazado (`separarAudioEnEdicion`) y da la pista que quedó en su
+ *  lugar (`i`, o -1 si no está). */
+function piezaEnEdicion(
+  clips: ClipRecorte[],
+  ed: EdicionAudio,
+  ref: RefAudio,
+  idDe: (k: number) => string
+): ResultadoAudio & { i: number } {
+  if ('id' in ref) return { audios: ed.audios, ajustes: ed.ajustes, i: ed.audios.findIndex((a) => a.id === ref.id) }
+  const r = separarAudioEnEdicion(clips, ed, ref.origenClip, idDe)
+  const i = r.audios.findIndex((a) => a.origenClip === ref.origenClip && Math.abs(a.en - ref.en) < 0.051)
+  return { ...r, i }
+}
+
+/**
+ * «Cortar» el audio en el segundo `t` de la línea: separa el del clip si aún iba enlazado y parte la pieza en dos; la
+ * derecha se llama `idDerecha`. A velocidad `v`, un segundo de línea son `v` de fuente. Fuera de la pieza (o a menos de
+ * 0,05 s de un borde) no parte nada, pero lo separado se queda separado.
+ */
+export function cortarAudioEnEdicion(
+  clips: ClipRecorte[],
+  ed: EdicionAudio,
+  ref: RefAudio,
+  tLinea: number,
+  idDe: (k: number) => string,
+  idDerecha: string
+): ResultadoAudio {
+  const { audios, ajustes, i } = piezaEnEdicion(clips, ed, ref, idDe)
+  const t = Math.round(tLinea * 1000) / 1000
+  const a = audios[i]
+  const d = a ? Math.max(0.2, durPista(a) || 0.2) : 0
+  if (!a || t <= a.en + 0.05 || t >= a.en + d - 0.05) return { audios, ajustes }
+  const corte = Math.round((a.inicio + (t - a.en) * velocidadDe(a)) * 1000) / 1000
+  const izq = { ...a, fin: corte }
+  const der = { ...a, id: idDerecha, inicio: corte, en: t }
+  return { audios: audios.flatMap((x, j) => (j === i ? [izq, der] : [x])), ajustes }
+}
+
+/** «Quitar» el audio a un lado del segundo `t`: separa el del clip si aún iba enlazado y recorta la pieza por `lado`
+ *  (`izq` quita lo de antes de `t`, `der` lo de después), con su velocidad. */
+export function recortarAudioEnEdicion(
+  clips: ClipRecorte[],
+  ed: EdicionAudio,
+  ref: RefAudio,
+  tLinea: number,
+  lado: 'izq' | 'der',
+  idDe: (k: number) => string
+): ResultadoAudio {
+  const { audios, ajustes, i } = piezaEnEdicion(clips, ed, ref, idDe)
+  const t = Math.round(tLinea * 1000) / 1000
+  const a = audios[i]
+  const d = a ? Math.max(0.2, durPista(a) || 0.2) : 0
+  if (!a || t <= a.en + 0.02 || t >= a.en + d - 0.02) return { audios, ajustes }
+  const corte = Math.round((a.inicio + (t - a.en) * velocidadDe(a)) * 1000) / 1000
+  const next = lado === 'izq' ? { ...a, inicio: corte, en: t } : { ...a, fin: corte }
+  return { audios: audios.map((x, j) => (j === i ? next : x)), ajustes }
+}
+
+/** Cambiar una pieza (volumen o fundidos arrastrados en la línea): si iba enlazada, se separa el audio del clip y el
+ *  cambio cae solo en el tramo tocado. */
+export function parchearAudioEnEdicion(
+  clips: ClipRecorte[],
+  ed: EdicionAudio,
+  ref: RefAudio,
+  idDe: (k: number) => string,
+  patch: (a: PistaAudio) => PistaAudio
+): ResultadoAudio {
+  const { audios, ajustes, i } = piezaEnEdicion(clips, ed, ref, idDe)
+  if (i < 0) return { audios, ajustes }
+  return { audios: audios.map((x, j) => (j === i ? patch(x) : x)), ajustes }
+}
+
+/**
+ * Borrar pistas de audio. Una separada de un clip se va sola: el clip sigue mudo, porque si volviera a sonar se oiría
+ * doble con sus otras pistas (o volvería lo que se quiso borrar). Si era la última de su clip, el clip ya no está
+ * separado de nada: queda enlazado y mudo (`silencio`), con su volumen de antes, y «Activar audio» lo vuelve a oír.
+ */
+export function quitarAudiosEnEdicion(ed: EdicionAudio, ids: string[]): ResultadoAudio {
+  const fuera = new Set(ids)
+  const quitadas = ed.audios.filter((a) => fuera.has(a.id))
+  if (!quitadas.length) return { audios: ed.audios, ajustes: ed.ajustes }
+  const audios = ed.audios.filter((a) => !fuera.has(a.id))
+  let ajustes = ed.ajustes
+  for (const nombre of new Set(quitadas.map((a) => a.origenClip).filter((x): x is string => !!x))) {
+    if (audios.some((a) => a.origenClip === nombre)) continue
+    const aj = ajusteDe(ed.ajustes, nombre)
+    const vol = quitadas.find((a) => a.origenClip === nombre)?.volumen ?? 1
+    const volumen = aj.volumen > 0.001 ? aj.volumen : vol > 0.001 ? vol : 1
+    ajustes = { ...ajustes, [nombre]: { ...aj, audioSeparado: false, silencio: true, volumen } }
+  }
+  return { audios, ajustes }
 }
 
 /** Aplica una acción validada e idempotente sobre el documento `RecortesDoc`. */
