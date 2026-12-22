@@ -192,7 +192,9 @@
 .audio-clip.elegida { border-color: var(--accent-hover); box-shadow: 0 0 0 1px var(--accent-soft); background-color: color-mix(in srgb, var(--accent) 24%, var(--panel-2)); }
 .audio-clip.arrastrando { pointer-events: none; opacity: 0.55; }
 .audio-clip.silencio { opacity: 0.5; }
-.audio-clip-nombre { position: absolute; left: 6px; top: 0; right: 44px; line-height: var(--franja-nombre); z-index: 2; font-size: 10px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px var(--shadow); pointer-events: none; }
+.audio-clip-nombre { position: absolute; left: 6px; top: 0; right: 44px; display: flex; align-items: center; gap: 4px; height: var(--franja-nombre); z-index: 2; font-size: 10px; color: var(--text); white-space: nowrap; overflow: hidden; text-shadow: 0 1px 2px var(--shadow); pointer-events: none; }
+.audio-clip-nombre.con-fades { left: 16px; }
+.audio-clip-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .audio-clip-vol-etq { position: absolute; right: 6px; top: 0; line-height: var(--franja-nombre); z-index: 2; font-family: var(--mono); font-size: 9.5px; color: var(--muted); pointer-events: none; }
 .audio-clip-onda { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .audio-clip-vol { position: absolute; left: 0; right: 0; height: 11px; margin-top: -5.5px; z-index: 4; cursor: ns-resize; touch-action: none; }
@@ -236,7 +238,7 @@
 .audio-enlace.separado { color: var(--muted); }
 .clip > .audio-enlace { position: relative; z-index: 2; flex: none; margin-left: auto; margin-right: 6px; padding: 2px 3px; border-radius: 4px; background: var(--scrim); }
 .clip-badges + .audio-enlace { margin-left: 0; }
-.audio-clip-nombre .audio-enlace { margin-right: 4px; vertical-align: -1px; }
+.audio-clip-nombre .audio-enlace { flex: none; }
 .menu-enlace { z-index: 60; min-width: 0; }
 .menu-enlace button { display: flex; align-items: center; gap: 8px; }
 .menu-enlace .ico { width: 14px; height: 14px; }
