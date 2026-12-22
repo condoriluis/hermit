@@ -373,6 +373,110 @@ Solo «Montaje y codificación», en frío:
 - Con la capa en ASS (sin `overlay`) y sin congelar, el MP4 es idéntico byte a byte al de la rama de 21.C.
 - `--sin-cache` dos veces da el mismo MP4 byte a byte.
 
+## Exportar rehace solo lo que cambió (Spec 21.D, diciembre, la misma máquina)
+
+**Lo que cuesta cada paso**, antes de cambiar nada (30 s con el patrón, los comandos de `unir.py` sacados de un export,
+uno por uno):
+
+| Paso                                                        | Tiempo |
+| ----------------------------------------------------------- | -----: |
+| Solo el audio del montaje                                   |  0,5 s |
+| Montar las piezas (decodificar y filtrar), sin transiciones |  2,9 s |
+| El montaje entero, con los fundidos                         |  3,5 s |
+| Lo mismo, por la tubería de Ut Video y con la capa encima   | 13,1 s |
+| Todo, codificando con libx264                               | 25,5 s |
+| Solo codificar (lo compuesto sin pérdida → libx264)         | 16,4 s |
+
+Montar cuesta poco; lo caro es poner la capa (unos 10 s en un hilo: pasar la capa ARGB a `yuva420p` y mezclar) y
+codificar. Guardar las piezas montadas sin pérdida casi no ahorraría: lo que vale la pena guardar es el video ya
+compuesto y codificado, por tramos. Con grano, montar y codificar 2 min es de 4 a 7 veces más (la tabla de #126).
+
+**El diseño:**
+
+- **Un tramo por pieza.** Va de donde acaba el fundido de entrada de la pieza a donde acaba el de salida (`tramos`); si
+  un fundido la cubre entera, va con la anterior. Cada tramo se monta (su pieza y, para el fundido, la cabeza de la
+  siguiente), lleva su parte de la capa y se codifica solo, desde un cuadro clave. Los tramos y el audio se juntan sin
+  recodificar (`concat` de FFmpeg, `-c copy`, 0,4 s en 2 min).
+- **La clave de un tramo** (`clave_tramo`) lleva todo lo que decide sus bytes: el grafo de sus piezas y fundidos contado
+  desde el tramo (fuente, recorte, velocidad, efectos, congelado, reversa, la transición con sus vecinas y los cuadros
+  de #126), la huella de cada entrada, los paquetes de la capa que le tocan (desde el cuadro clave anterior) y dónde cae
+  en el reparto de la base 1/1000 (el desfase T2 se queda como estaba), el codificador con todos sus argumentos, la
+  versión de FFmpeg y los scripts de `video-base`. Un tramo que solo se corrió de lugar es el mismo.
+- **El audio va aparte** (`hacer_audio`: AAC en la caché; clave, su grafo, sus entradas, el master y la tasa): cambiar la
+  música no toca el video, y cambiar la imagen no toca el audio. Para que dure lo mismo que antes, se monta con imágenes
+  vacías de 16×16 de los mismos cuadros (el `concat` de FFmpeg rellena el audio hasta su video): el MD5 del PCM es el
+  mismo que con el video de verdad.
+- **Lo que oyó Whisper** de cada clip, también (`whisper.json`: por el clip, sus procesos, sus modelos y su Python).
+- **Siempre los mismos bytes:** libx264 da otros con otro número de hilos, y con su lookahead en otro hilo el mismo tramo
+  salía a veces distinto. Va con `-threads` fijo (los núcleos) y `sync-lookahead=0`. Dos tramos a la vez con 4 núcleos o
+  más; los largos primero.
+- **Sin basura:** todo va en `revision/cache/` del proyecto, con un índice (tamaño y SHA-256 de cada archivo). Al acabar
+  bien un export se borra lo que no usó, y queda solo lo del último: ocupa lo que el MP4 (95 MB en 2 min) más el audio
+  (0,6 MB). Un archivo dañado, a medias o que falta, o un índice ilegible, se rehace. Un tramo que no sale con sus
+  cuadros es un error y no se guarda. `--sin-cache` lo rehace todo y da el mismo MP4, byte a byte.
+- Sin transiciones, cada pieza empieza ahora en el cuadro de su audio, como ya pasaba con ellas (#126). Contra la rama
+  base, en 30 s con recortes: los mismos 879 cuadros, el mismo MD5 del audio y 47,1 dB el peor cuadro.
+
+**Lo que no se reutiliza, y por qué.** Un recorte corre lo que viene después, y casi nunca en cuadros enteros: las piezas
+de después redondean distinto y dan un cuadro más o uno menos (#126 las ancla a su audio), y las palabras de los
+subtítulos automáticos ya no caen sobre el mismo cuadro de la imagen. Esos tramos son otro video, y se rehacen. Sin capa,
+un recorte de 0,35 s en la pieza 12 de 24 rehízo 9 tramos: del 11 al 23, menos los que redondearon igual. Cambiar el
+estilo de los subtítulos los rehace todos.
+
+`npm run medir-exportar -- <largo> [--ruido] --cambios [--equivalencia]` exporta en frío y luego tras cada cambio, uno
+sobre otro. La rama base y la nueva se corrieron una tras otra, con otro agente en la máquina (carga de 7 a 26): vale la
+proporción, no el segundo. 2 min con grano, sin `--equivalencia` (con ella no cabía en el tiempo). Antes → ahora, y
+cuántas veces más rápido:
+
+| Cambio                      |      30 s, patrón |        30 s, grano |      2 min, patrón |       2 min, grano |
+| --------------------------- | ----------------: | -----------------: | -----------------: | -----------------: |
+| En frío                     |  35 → 42 s (0,8×) | 123 → 127 s (1,0×) | 162 → 152 s (1,1×) | 922 → 653 s (1,4×) |
+| Un recorte (clip del medio) |  38 → 37 s (1,0×) |  87 → 154 s (0,6×) | 163 → 115 s (1,4×) | 656 → 475 s (1,4×) |
+| Una transición              | 29 → 7,3 s (3,9×) |   79 → 19 s (4,1×) |   141 → 12 s (11×) |   525 → 28 s (19×) |
+| El estilo de los subtítulos |  48 → 36 s (1,3×) | 110 → 151 s (0,7×) | 213 → 155 s (1,4×) | 621 → 717 s (0,9×) |
+| Un texto                    |  38 → 20 s (2,0×) |   96 → 28 s (3,4×) |  205 → 34 s (6,0×) |   510 → 51 s (10×) |
+| El volumen de la música     | 40 → 4,9 s (8,3×) |   92 → 4,6 s (20×) |   229 → 19 s (12×) |   532 → 22 s (24×) |
+| Sin cambios                 |     0,12 → 1,4 s* |      0,13 → 2,2 s* |      0,15 → 5,6 s* |      0,17 → 0,14 s |
+
+- **Lo que se rehace en cada uno** (2 min): la transición, los dos tramos de su fundido (7 s de montaje); el texto, que va
+  de 1 a 4 s, el primero (7 s); la música, solo el audio (13 s: montarlo 3 s, el master 4 s y el AAC 5 s, lo mismo que
+  antes). El recorte del clip 12 rehace la capa (21 s) y los tramos de ahí al final (77 s de 112). El estilo, la capa y
+  todos los tramos.
+- **\* «Sin cambios»** sigue saliendo de `exportar.clave` (21.C) en 0,1 s, como en 2 min con grano. Los tres con
+  asterisco se midieron con `--equivalencia`: el export limpio del paso anterior lleva otros argumentos, y el siguiente
+  recorre la caché entera sin rehacer nada (2 min: Whisper de la caché 1,4 s, preparar el montaje 2,9 s, verificar los
+  24 tramos y juntar 1 s).
+- **Los que salen más lentos** (el frío en 30 s, el recorte y el estilo con grano en 30 s, el estilo con grano en 2
+  min) rehacen todo o casi, y casi todos se midieron con más carga que su par de antes (14–16 contra 7–8). El estilo en
+  2 min con el patrón, una tras otra con carga 10: 162 s antes y 154 s ahora. Alternando la base y la nueva sobre el
+  mismo proyecto con grano (30 s), todo de nuevo (`--sin-cache`): 116 y 160 s antes, 111 y 112 s ahora; de CPU, 311 y
+  284 s antes, 282 y 276 s ahora. Rehacer todo cuesta lo mismo que antes.
+
+**Las metas.**
+
+- **El estilo de los subtítulos en 2 min, en 66 s o menos: no se alcanza.** Ese cambio toca todos los cuadros: hay que
+  dibujar la capa de nuevo (Remotion, 22 s) y componer y codificar los 3.605 cuadros (128 s con el patrón; con grano,
+  685 s). Ninguna caché lo evita. Lo que lo bajaría: un encoder de hardware (aquí no hay GPU) y la capa sin pasar por
+  ARGB a pantalla completa; con 4 núcleos compartidos, codificar 2 min a CRF 18 ya pasa de 66 s.
+- **Un recorte, proporcional a lo que corre:** rehace el tramo del clip y los de después que cambian (todos con
+  subtítulos automáticos). Sin cambiar cómo caen los subtítulos y las piezas en la rejilla de cuadros, no se puede
+  reutilizar lo de después sin dar otro video.
+- **Lo demás, sí:** una transición, un texto, la música o nada rehacen solo su parte.
+
+**Mismo video que un export limpio** (`--equivalencia`: cada paso se exporta de nuevo con `--sin-cache` y se compara):
+
+| Proyecto      | Pasos | Cuadros                | Peor PSNR | Audio (MD5 del PCM) | El MP4           |
+| ------------- | ----: | ---------------------- | --------- | ------------------- | ---------------- |
+| 30 s, patrón  |     7 | 905 y 897, iguales     | idénticos | el mismo            | el mismo archivo |
+| 30 s, grano   |     7 | 905 y 897, iguales     | idénticos | el mismo            | el mismo archivo |
+| 2 min, patrón |     7 | 3.605 y 3.598, iguales | idénticos | el mismo            | el mismo archivo |
+
+- `--sin-cache` dos veces seguidas («Sin cambios») da el mismo archivo en los tres.
+- Contra la rama base (lo de antes de 21.D), con el mismo proyecto: 46,1 dB el peor cuadro en 30 s con el patrón y 42,3
+  dB con grano, los mismos cuadros y el mismo MD5 del audio. Los tramos se codifican por separado, así que el MP4 no es
+  el mismo archivo que el de antes.
+- Los tests de `server/unir-cache.test.ts` comparan cada export con caché con el limpio, byte a byte.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del
