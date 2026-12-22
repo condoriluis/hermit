@@ -39,11 +39,13 @@ filas del Editor:
 - `sonido.voz` → carril 0 (voz, `esVoz`).
 - `sonido.musica` → carril 1 (música de fondo).
 - `sonido.sfx[i]` → carril 2 (efectos).
-- `clips[pieza === 'textos']` → textos, con `ref: true` (se ven pero no se re-aplican).
-- `doc.subtitulos` → subtítulos (palabra a palabra: `inicio`/`fin` en segundos y sus `palabras[]`), todos con `ref`:
-  son los que el render ya quemó en el MP4, así que se ven y se recorren pero **no se guardan en `recortes.json` ni se
-  dibujan en la previa** (saldrían dobles). Cada palabra puede traer las marcas del estilo (`clave`, `caja`, `icono`)
-  y cada fila su `color` (el tema de su escena, ya resuelto por la skill).
+- `clips[]` y `videos[]` → una fila por capa, según el tipo de su `pieza` (ver «El contrato de las capas», abajo):
+  textos, tarjetas y materiales en la fila de textos; subtítulos en la de subtítulos. Todas con `ref: true`: se ven y
+  se eligen, pero no se editan ni se re-aplican.
+- `doc.subtitulos` → subtítulos (palabra a palabra: `inicio`/`fin` en segundos y sus `palabras[]`; si los trae, mandan
+  sobre las capas de subtítulo), todos con `ref`: son los que el render ya quemó en el MP4, así que se ven y se recorren
+  pero **no se guardan en `recortes.json` ni se dibujan en la previa** (saldrían dobles). Cada palabra puede traer las
+  marcas del estilo (`clave`, `caja`, `icono`) y cada fila su `color` (el tema de su escena, ya resuelto por la skill).
 - `doc.estiloSubtitulos` → el estilo propio de esos subtítulos (`posicionY`, `tamano`, `cajaColor`…): marca
   `subtitulosPropios` para que el inspector use el editor de subtítulos del estilo. El aspecto y el **contenido**
   (texto y tiempos por palabra) se editan en la pieza «Subtítulos» del video por el canal V8
@@ -62,8 +64,89 @@ Reglas de `leerDeclaracion`:
 - `ruta()` resuelve relativo a `public/` y **exige que el archivo exista**.
 - `pista()` calcula `desde`/`hasta` en cuadros, `volumen` (tope 2) y `fin` en segundos.
 - Devuelve `null` si no hay audios, textos, subtítulos ni escenas.
-- **No lee `videos[]`**: hoy la fila de video sale del MP4 de `out/` (ver F7).
+- `videos[]` solo da filas de material (de solo lectura): la fila de video sigue saliendo del MP4 de `out/` (ver F7).
 - Solo se usa en `modo === 'post'`.
+
+## El contrato de las capas (Spec 15.O)
+
+Lo que un estilo declara de su composición, para que el Editor lo muestre. Es uno para los 13 estilos: el `Comp` del
+motor ya lo escribe así, y cada estilo que declara capas a su manera pasa a escribirlo con el mismo ayudante (las
+issues S-\*-1 de cada estilo).
+
+### Los tipos
+
+Cada capa de `clips[]` (HTML) o de `videos[]` (un clip) es de uno de estos tipos, y lo dice su `pieza`:
+
+| Tipo        | Qué es                                                                                 | En el Editor                                   |
+| ----------- | -------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `texto`     | Un texto encima: título, rótulo, eslogan, CTA, marca de agua, el puesto de un ranking  | Fila de texto con el texto de su HTML          |
+| `tarjeta`   | Un bloque con su caja y uno o varios textos (la tarjeta del expediente, la de un post) | Fila de texto («Tarjeta») con todos sus textos |
+| `subtitulo` | Una línea de subtítulos que dibuja la composición                                      | Fila de subtítulo con su texto                 |
+| `material`  | Una imagen (el `<img src>` de su HTML) o un clip (`src` de `videos[]`)                 | Fila de texto («Material») con el archivo      |
+| `adorno`    | Lo que no tiene texto ni archivo que cambiar: destellos, velos, viñetas, barras        | Ninguna                                        |
+
+La `tarjeta` es aparte del `texto` porque lleva varios textos en una caja: el día que se edite (15.P) serán varios
+campos, no uno. Una capa sin contenido (un `material` sin archivo, un texto vacío) no es fila; una `pieza` que no está
+en la tabla de abajo, tampoco.
+
+### Los campos
+
+- **Toda capa:** `id` (único en el archivo), `f0` y `f1` (el cuadro en que entra y el que sale, a `fps`), `pieza`, y
+  su contenido: `html` en `clips[]` (el texto es el del HTML sin etiquetas) o `src` en `videos[]` (relativo a
+  `public/`). Las de `Comp` llevan además `z`, `cls` y `style`; las de `videos[]`, `desde` (cuadro de entrada en el
+  clip), `velocidad` y `filtro`.
+- **`editable`:** si falta es `false`, y hoy ninguna capa es editable: el servidor no lo lee y toda fila declarada es
+  de solo lectura. Lo que se pueda editar y cómo se guarda es la 15.P (decisión D1: la composición sigue mandando y
+  `final.py` vuelve a dibujarla).
+- **`subtitulos[]`:** las líneas medidas palabra a palabra (`id`, `inicio`, `fin` en segundos, `texto` y
+  `palabras[]` con `t`, `s`, `e`, y las marcas `clave`, `caja`, `icono`). Si están, son los subtítulos de la fila y
+  las capas de tipo `subtitulo` no se suman.
+- **`estiloSubtitulos`:** el aspecto propio de esos subtítulos (`posicionY`, `tamano`, `cajaColor`, `colores`…), que
+  abre el editor de subtítulos del estilo (V8, arriba).
+- **`videos[]`:** los clips de la composición, cada uno una capa de tipo `material` (o la `pieza` que diga la tabla).
+- **`sonido`:** `voz`, `musica` y `sfx[]`, cada una con `src` (relativo a `public/`), `desde` y `hasta` en cuadros y
+  `volumen`. La música puede traer `ganancia`: su envolvente (fundidos y ducking bajo la voz) como una lista de
+  ganancias, una cada 50 ms desde su `desde` (`ganancia_musica` de `pistas.py`). Aquí solo se documenta: leerla y
+  volverla fundidos y ducking del Editor es la 15.N.
+
+### Los nombres de cada pieza
+
+Cada nombre que escribe algún estilo tiene un tipo, y uno solo. Esta tabla es la misma de `PIEZAS_DECLARADAS`
+(`shared/recortes.ts`) y la de `skills/video-base/scripts/declaracion.py`; `server/declaracion.test.ts` comprueba que
+las tres dicen lo mismo. Un nombre nuevo se suma en las tres. Los plurales son nombres viejos: se siguen leyendo y el
+ayudante los escribe en singular.
+
+| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                    |
+| --------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| `texto`, `textos`                                                     | `texto`     | publicidad (`textos`, antes de 15.O), video-explicativo (`textos`, sus tarjetas desde `escribir.mjs`)                |
+| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                     |
+| `titular`                                                             | `texto`     | video-politica (el banner)                                                                                           |
+| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua)                                                        |
+| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad, historias narradas                                                              |
+| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica; historias narradas (`subtitulos`, antes de 15.O)                |
+| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`)                                       |
+| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color liso: sin archivo, no es fila; `logo`) |
+| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza: todas las de video-documental)                                          |
+| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad, historias narradas (`vignette`)                                        |
+
+Los demás estilos no declaran capas: video-el-diff, reel-collage y video-stickman declaran escenas, audio y (el
+stickman) `subtitulos[]`; video-clips y frutinovela no tienen declaración (F6).
+
+### Escribirla: `declaracion.py`
+
+`skills/video-base/scripts/declaracion.py` arma cada tipo en la forma de arriba: `texto`, `tarjeta`, `subtitulo`,
+`adorno` y `material` (con `html` para una imagen o `src` para un clip), `subtitulo_medido` (una línea de
+`subtitulos[]` desde sus palabras) y `escribir`, que deja el JSON de una vez (temporal y reemplazo; si falla a medias,
+el de antes queda entero). Una `pieza` fuera de la tabla, o de otro tipo que el pedido, falla al escribirla. El `Comp`
+del motor escribe cada capa por él (`capa`, `material` y `escribir`).
+
+### En el Editor
+
+Las filas declaradas son de **solo lectura** hasta la 15.P: en la línea de tiempo no se arrastran ni se recortan, y el
+inspector muestra su tipo, su contenido y su tramo, sin campos. Guardar no las escribe en `recortes.json`: el servidor
+descarta toda fila `ref`, y también un texto que llegue sin la marca pero con el `id` de una capa declarada, así que
+`src/edicion.json` queda igual byte a byte. Los subtítulos con estilo propio (`estiloSubtitulos`) siguen editándose
+por el canal V8, en su panel.
 
 ### Modos de proyecto
 
@@ -246,16 +329,17 @@ Confirmado en código: ninguno necesita la declaración; el Editor ya arma sus p
 
 ### F7 — Servidor: la fila de video desde la declaración (F7.2 y F7.3 hechas; F7.1 decidida que no)
 
-Hoy `leerDeclaracion` **no lee `videos[]`**; la fila de video de modo `post` sale del MP4 de `out/`. Decidida en tres
-partes:
+La fila de video de modo `post` sale del MP4 de `out/`; de `videos[]`, `leerDeclaracion` solo saca filas de material de
+solo lectura (15.O). Decidida en tres partes:
 
 - [ ] **F7.1 — fila de video desde `videos[]`**: **No se hace** (decidido). `videos[]` se escribe en las declaraciones
       (`comp.py`, `director.py`, `video-propio/hacer.py`), pero el Editor **no tiene pista de video declarativa**:
       `DatosRecortes` (`web/src/RecortesClip.tsx`), `RecortesClip` y `LineaDeTiempo.tsx` no leen `videos`. Implementarlo
       sería una **función nueva del Editor** (una pista de video por tramos con archivo propio), no un ajuste del servidor;
       queda fuera de este plan hasta que se pida esa función.
-- [x] **F7.2 — textos `ref`**: **Ya funciona**. `leerDeclaracion` mapea `clips[pieza === 'textos']` a filas con
-      `ref: true` (la única skill del grupo A que emite `pieza="textos"` es publicidad); `normalizarTextos` de
+- [x] **F7.2 — textos `ref`**: **Ya funciona** (desde la 15.O, para toda capa del contrato). `leerDeclaracion` mapea
+      `clips[pieza === 'textos']` a filas con `ref: true` (la única skill del grupo A que emitía `pieza="textos"` es
+      publicidad, que desde la 15.O escribe `texto`); `normalizarTextos` de
       `shared/recortes.ts` preserva `ref`, y el GET los marca como «de referencia» (`server/recortes.ts`, aprox. líneas
       852-854).
 - [x] **F7.3 — tests de lógica pura de `leerDeclaracion`**: hechos en `server/recortes.test.ts` (voz con su carril y
