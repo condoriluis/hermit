@@ -249,6 +249,8 @@ export function useMonitor(
         if (d.fps) setInfo({ duracion: d.duracion, fps: d.fps, ancho: d.ancho, alto: d.alto })
         // La vista en vivo de una skill solo dice cuánto dura.
         else if (d.duracion) setInfo((i) => ({ fps: 30, ancho: 0, alto: 0, ...i, duracion: d.duracion }))
+        // Como en el MP4: el cabezal de la vista Editor puede venir de más allá de lo que dura esta vista.
+        if (d.duracion > 0 && reloj.current.get() > d.duracion) reloj.current.set(d.duracion)
         const m = deNuevo ? nuevo! : actual!
         ajustar(m)
         if (!deNuevo) return
@@ -297,6 +299,8 @@ export function useMonitor(
     onPause: () => setPlaying(false),
     onLoadedMetadata: (e: { currentTarget: HTMLVideoElement }) => {
       const v = e.currentTarget
+      // El cabezal de la vista Editor va hasta el final de la línea de tiempo, que puede pasar de este archivo.
+      if (Number.isFinite(v.duration) && reloj.current.get() > v.duration) reloj.current.set(v.duration)
       v.currentTime = reloj.current.get()
       v.playbackRate = ajustes.current.velocidad
       setInfo({ duracion: v.duration, fps: 30, ancho: v.videoWidth, alto: v.videoHeight })
