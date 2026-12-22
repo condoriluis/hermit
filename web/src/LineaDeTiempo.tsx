@@ -5,6 +5,7 @@ import type { Tira } from '../../shared/tiras'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
 import { type Medio, medioDe, MIME_MEDIO } from './PanelMedios'
+import { altoElegido, altoMinimo, CLAVE_ALTO, leerAlto, limitesLinea } from './linea-tiempo-alto'
 import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
 import { TiraClip } from './TiraClip'
 import './LineaDeTiempo.css'
@@ -14,6 +15,10 @@ import './LineaDeTiempo.css'
  * (cada texto, imagen o 3D en el tramo en que se ve, en carriles) y la onda de lo que suena, con el cabezal. Se maneja como la de un editor de video: clic para ir a un segundo, arrastrar para
  * recorrer el video oyéndolo, Shift+arrastrar para marcar un tramo y Ctrl+rueda (o los botones) para acercar. Un clic en
  * una escena o una pieza la elige para pedir un cambio. El cabezal solo se mueve con el video o con el usuario.
+ *
+ * Su alto lo marca el divisor de arriba, entre el monitor y la línea (`linea-tiempo-alto.ts`): sin tocarlo, mide lo que
+ * sus filas hasta dejarle al monitor su mínimo. Si las filas no caben, las pistas se desplazan de arriba abajo dentro de
+ * la línea; la regla y las filas Texto y Video se quedan fijas arriba, y los nombres de las pistas acompañan a su fila.
  */
 
 /** Una escena en la línea de tiempo, en segundos. `marca`: su número o su id (`b06`); `cuadro`: su miniatura, si la tiene. `escena`: su id si la plantilla lo da (edicion.json, V8). */
@@ -218,15 +223,19 @@ export function LineaDeTiempo(props: {
   onEscena(c: Clip): void
   onPieza(c: Clip): void
   onAudio?(a: AudioClip, multi?: boolean): void
-  /** Una fila extra bajo la barra (p. ej. el panel de edición de la pieza elegida), a lo ancho de las dos columnas. */
-  panel?: ReactNode
   /** Modo recorte (los videos de clips): ver `Editar`. */
   editar?: Editar
   /** Onda de audio en modo clips. */
   ondaSrc?: (src: string) => string
 }) {
   const { duracion } = props
+  const raiz = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  const nombres = useRef<HTMLDivElement>(null)
+  const pistasRef = useRef<HTMLDivElement>(null)
+  // Lo que mide la barra de desplazamiento de abajo: la columna de nombres la suma a su pie para que, desplazadas hasta
+  // el final, las dos columnas sigan alineadas.
+  const [barraAbajo, setBarraAbajo] = useState(0)
   const [ancho, setAncho] = useState(0)
   const [izq, setIzq] = useState(0)
   // Ajustada, el video entero cabe a lo ancho; acercar la suelta. El zoom es de cada video: al cambiar de hilo se reinicia.
@@ -241,7 +250,10 @@ export function LineaDeTiempo(props: {
 
   useLayoutEffect(() => {
     const el = scroller.current!
-    const medir = () => setAncho(el.clientWidth)
+    const medir = () => {
+      setAncho(el.clientWidth)
+      setBarraAbajo(el.offsetHeight - el.clientHeight)
+    }
     medir()
     const ro = new ResizeObserver(medir)
     ro.observe(el)
@@ -258,13 +270,18 @@ export function LineaDeTiempo(props: {
     requestAnimationFrame(() => (el.scrollLeft = t * nuevo - x))
   }
 
-  // Ctrl+rueda acerca; la rueda sola desplaza a lo largo (no hay nada que subir ni bajar).
+  // Ctrl+rueda acerca; la rueda sola desplaza a lo largo. Shift+rueda sube y baja las pistas cuando no caben (también la
+  // rueda sobre sus nombres).
   useEffect(() => {
     const el = scroller.current!
     const rueda = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
         acercarRef.current(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - el.getBoundingClientRect().left)
+      } else if (e.shiftKey) {
+        // Con Shift, el sistema a veces ya lo manda de lado (`deltaX`).
+        e.preventDefault()
+        el.scrollTop += e.deltaY || e.deltaX
       } else if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         e.preventDefault()
         el.scrollLeft += e.deltaY
@@ -275,6 +292,50 @@ export function LineaDeTiempo(props: {
   }, [])
   const acercarRef = useRef(acercar)
   acercarRef.current = acercar
+
+  // El alto: el espacio es el del monitor más el de la línea (del borde de arriba del monitor al final del estudio). Sin
+  // el monitor al lado, no hay tope.
+  const [espacio, setEspacio] = useState(0)
+  const vigia = useRef<{ ro: ResizeObserver; centro: Element | null } | null>(null)
+  const medirEspacio = () => {
+    const padre = raiz.current?.parentElement
+    const centro = padre?.querySelector<HTMLElement>(':scope > .estudio-centro')
+    // Con medidas de maquetación, no de pantalla: la entrada animada del monitor lo desplaza un momento.
+    setEspacio(padre && centro?.offsetParent === padre ? padre.clientHeight - centro.offsetTop : 0)
+  }
+  const medirRef = useRef(medirEspacio)
+  medirRef.current = medirEspacio
+  // El estudio cambia con la ventana; el monitor, cuando cambian las filas de arriba (la cabecera, las fases).
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => medirRef.current())
+    if (raiz.current?.parentElement) ro.observe(raiz.current.parentElement)
+    vigia.current = { ro, centro: null }
+    return () => ro.disconnect()
+  }, [])
+  // El monitor puede ser otro (Editor o Exportado): se vigila el que haya.
+  useLayoutEffect(() => {
+    const v = vigia.current
+    const centro = raiz.current?.parentElement?.querySelector(':scope > .estudio-centro') ?? null
+    if (!v || centro === v.centro) return
+    if (v.centro) v.ro.unobserve(v.centro)
+    if (centro) v.ro.observe(centro)
+    v.centro = centro
+    medirRef.current()
+  })
+  // El alto elegido con el divisor, recordado en esta computadora; `null`, automático.
+  const [alto, setAlto] = useState(() => {
+    try {
+      return leerAlto(localStorage.getItem(CLAVE_ALTO))
+    } catch {
+      return null
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLAVE_ALTO, JSON.stringify({ alto }))
+    } catch {}
+  }, [alto])
+  const [divisorActivo, setDivisorActivo] = useState(false)
 
   // Arrastrar: recorrer (o marcar un tramo con Shift). Un clic sin moverse sobre una escena la elige. En modo recorte, un
   // clip apretado es `clip` (aún un clic) hasta pasar `UMBRAL_REORDEN`; entonces el gesto entero lo reordena (`reordenar`):
@@ -455,6 +516,12 @@ export function LineaDeTiempo(props: {
     if (d.transicion && d.union === undefined) return setSoltarMedio(null)
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
+    // Junto al borde de abajo, o justo bajo las filas fijas, las pistas se desplazan para llegar a las que no se ven.
+    const el = scroller.current
+    const box = el?.getBoundingClientRect()
+    if (!el || !box) return
+    if (e.clientY > box.bottom - 28) el.scrollTop += 10
+    else if (e.clientY > box.top + altoFijo && e.clientY < box.top + altoFijo + 20) el.scrollTop -= 10
     if (soltarMedio?.t !== d.t || soltarMedio.transicion !== d.transicion)
       setSoltarMedio({ t: d.t, transicion: d.transicion })
   }
@@ -513,18 +580,50 @@ export function LineaDeTiempo(props: {
   const mostrarOndas = props.pistas.length > 0 || audios.length === 0
   const conEscenas = props.escenas.length > 0 || (!nCarriles && !audios.length)
   const altoTexto = conTextos ? Math.max(30, nTexto * ALTO_TEXTO + 8) : 0
+  // Las filas, en píxeles. Las primeras (la regla, Texto y Video) se quedan fijas arriba al desplazar las demás.
+  const alturas = [
+    22,
+    altoTexto,
+    conEscenas ? 88 : 0,
+    nCarriles ? nCarriles * ALTO_CARRIL + 8 : 0,
+    ...carrilesAudio.map(() => 44),
+    mostrarOndas ? 42 : 0
+  ].filter((h) => h > 0)
+  const fijas = 1 + Number(altoTexto > 0) + Number(conEscenas)
+  const altoFijo = 22 + altoTexto + (conEscenas ? 88 : 0)
   const filas = {
-    gridTemplateRows: [
-      '22px',
-      altoTexto > 0 && `${altoTexto}px`,
-      conEscenas && '88px',
-      nCarriles && `${nCarriles * ALTO_CARRIL + 8}px`,
-      ...carrilesAudio.map(() => '44px'),
-      mostrarOndas && '42px'
-    ]
-      .filter(Boolean)
-      .join(' ')
+    gridTemplateRows: alturas.map((h) => `${h}px`).join(' '),
+    '--fila-video': `${22 + altoTexto}px`
+  } as React.CSSProperties
+  const limites = limitesLinea({ espacio, minimo: altoMinimo(alturas, fijas) })
+
+  // El divisor entre el monitor y la línea: arrastrarlo cambia su alto; doble clic vuelve al automático.
+  function redimensionar(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const y0 = e.clientY
+    const a0 = raiz.current?.offsetHeight ?? 0
+    const l = limites
+    setDivisorActivo(true)
+    const mover = (ev: PointerEvent) => setAlto(altoElegido(a0 - (ev.clientY - y0), l))
+    const fin = () => {
+      setDivisorActivo(false)
+      el.removeEventListener('pointermove', mover)
+      el.removeEventListener('pointerup', fin)
+      el.removeEventListener('pointercancel', fin)
+    }
+    el.addEventListener('pointermove', mover)
+    el.addEventListener('pointerup', fin)
+    el.addEventListener('pointercancel', fin)
   }
+  const tamano: React.CSSProperties =
+    alto !== null
+      ? { height: altoElegido(alto, limites) }
+      : Number.isFinite(limites.max)
+        ? { maxHeight: limites.max }
+        : {}
 
   // Virtualización ligera cuantizada por bandas de 160 px (con 240 px de margen) para evitar re-renders al hacer scroll.
   const pasoV = 160
@@ -535,7 +634,17 @@ export function LineaDeTiempo(props: {
   const guiaSnap = props.editar?.snapGuia ?? snapLocal
 
   return (
-    <div className="linea">
+    <div className="linea" ref={raiz} style={tamano}>
+      {/* biome-ignore lint/a11y/useSemanticElements: un borde que se arrastra, no una línea de separación */}
+      <div
+        className={`linea-divisor${divisorActivo ? ' activo' : ''}`}
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Alto de la línea de tiempo"
+        title="Arrastra para cambiar el alto · doble clic: automático"
+        onPointerDown={redimensionar}
+        onDoubleClick={() => setAlto(null)}
+      />
       <div className="linea-barra">
         <span className="linea-titulo">Línea de tiempo</span>
         {props.editar && (
@@ -703,6 +812,14 @@ export function LineaDeTiempo(props: {
                         <span>Seleccionar varios clips</span>
                         <b>Ctrl + Clic</b>
                       </li>
+                      <li>
+                        <span>Subir o bajar las pistas</span>
+                        <b>Shift + Rueda</b>
+                      </li>
+                      <li>
+                        <span>Alto de la línea · Doble clic auto</span>
+                        <b>Borde de arriba</b>
+                      </li>
                     </ul>
                   </div>
                   <div className="linea-info-sec">
@@ -758,6 +875,10 @@ export function LineaDeTiempo(props: {
                       <span>Acercar / alejar zoom</span>
                       <b>Ctrl + Rueda</b>
                     </li>
+                    <li>
+                      <span>Alto de la línea · Doble clic auto</span>
+                      <b>Borde de arriba</b>
+                    </li>
                   </ul>
                 </div>
               )}
@@ -785,11 +906,17 @@ export function LineaDeTiempo(props: {
           <Icono de="ajustar" />
         </button>
       </div>
-      {props.panel}
-      <div className="linea-nombres" style={filas}>
-        <span />
+      <div
+        className="linea-nombres"
+        ref={nombres}
+        style={{ ...filas, paddingBottom: 8 + barraAbajo }}
+        onWheel={(e) => {
+          if (scroller.current) scroller.current.scrollTop += e.deltaY
+        }}
+      >
+        <span className="fila-regla" />
         {conTextos && (
-          <div className="linea-nombre-pista">
+          <div className="linea-nombre-pista fila-texto">
             <span>Texto</span>
             {props.editar?.onAgregarTexto && (
               <div className="linea-pista-btns">
@@ -807,7 +934,7 @@ export function LineaDeTiempo(props: {
           </div>
         )}
         {conEscenas && (
-          <div className="linea-nombre-pista">
+          <div className="linea-nombre-pista fila-video">
             <span>Video</span>
             {props.editar && (
               <div className="linea-pista-btns">
@@ -881,7 +1008,13 @@ export function LineaDeTiempo(props: {
       <div
         className="linea-scroll"
         ref={scroller}
-        onScroll={(e) => setIzq(e.currentTarget.scrollLeft)}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          setIzq(el.scrollLeft)
+          // Los nombres acompañan a su fila, y las marcas de arriba (el cabezal, las etiquetas) se quedan a la vista.
+          if (nombres.current) nombres.current.scrollTop = el.scrollTop
+          pistasRef.current?.style.setProperty('--linea-y', `${el.scrollTop}px`)
+        }}
         onPointerDown={abajo}
         onPointerMove={mover}
         onPointerUp={arriba}
@@ -896,7 +1029,7 @@ export function LineaDeTiempo(props: {
         }}
         onDrop={soltar}
       >
-        <div className="linea-pistas" style={{ width: total, ...filas }}>
+        <div className="linea-pistas" ref={pistasRef} style={{ width: total, ...filas }}>
           <div className="regla">
             {marcas.map((t) => (
               <span key={t} style={{ left: t * porSeg }}>
