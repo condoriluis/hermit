@@ -6,10 +6,15 @@ import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
 import { type Medio, medioDe, MIME_MEDIO } from './PanelMedios'
 import {
+  type AltosPistas,
+  altoDePista,
   altoElegido,
   altoMinimo,
   CLAVE_ALTO,
+  CLAVE_ALTOS_PISTAS,
+  conAltoDePista,
   leerAlto,
+  leerAltosPistas,
   limitesLinea,
   PASO_BORDE_MS,
   pasoEnBorde
@@ -345,6 +350,20 @@ export function LineaDeTiempo(props: {
     } catch {}
   }, [alto])
   const [divisorActivo, setDivisorActivo] = useState(false)
+  // El alto de cada pista de audio, recordado aparte en esta computadora (`linea-tiempo-alto.ts`).
+  const [altosPistas, setAltosPistas] = useState<AltosPistas>(() => {
+    try {
+      return leerAltosPistas(localStorage.getItem(CLAVE_ALTOS_PISTAS))
+    } catch {
+      return {}
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLAVE_ALTOS_PISTAS, JSON.stringify(altosPistas))
+    } catch {}
+  }, [altosPistas])
+  const [pistaActiva, setPistaActiva] = useState<string | null>(null)
 
   // Arrastrar: recorrer (o marcar un tramo con Shift). Un clic sin moverse sobre una escena la elige. En modo recorte, un
   // clip apretado es `clip` (aún un clic) hasta pasar `UMBRAL_REORDEN`; entonces el gesto entero lo reordena (`reordenar`):
@@ -590,7 +609,7 @@ export function LineaDeTiempo(props: {
     altoTexto,
     conEscenas ? 88 : 0,
     nCarriles ? nCarriles * ALTO_CARRIL + 8 : 0,
-    ...carrilesAudio.map(() => 44),
+    ...carrilesAudio.map((c) => altoDePista(altosPistas, String(c.key))),
     mostrarOndas ? 42 : 0
   ].filter((h) => h > 0)
   const fijas = 1 + Number(altoTexto > 0) + Number(conEscenas)
@@ -614,6 +633,28 @@ export function LineaDeTiempo(props: {
     const mover = (ev: PointerEvent) => setAlto(altoElegido(a0 - (ev.clientY - y0), l))
     const fin = () => {
       setDivisorActivo(false)
+      el.removeEventListener('pointermove', mover)
+      el.removeEventListener('pointerup', fin)
+      el.removeEventListener('pointercancel', fin)
+    }
+    el.addEventListener('pointermove', mover)
+    el.addEventListener('pointerup', fin)
+    el.addEventListener('pointercancel', fin)
+  }
+  // El borde de abajo del nombre de una pista de audio: arrastrarlo cambia el alto de esa fila; doble clic, el de por
+  // defecto. Como el divisor, pero de una sola pista.
+  function redimensionarPista(e: React.PointerEvent<HTMLDivElement>, clave: string) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const y0 = e.clientY
+    const a0 = altoDePista(altosPistas, clave)
+    setPistaActiva(clave)
+    const mover = (ev: PointerEvent) => setAltosPistas((m) => conAltoDePista(m, clave, a0 + ev.clientY - y0))
+    const fin = () => {
+      setPistaActiva(null)
       el.removeEventListener('pointermove', mover)
       el.removeEventListener('pointerup', fin)
       el.removeEventListener('pointercancel', fin)
@@ -986,9 +1027,10 @@ export function LineaDeTiempo(props: {
           const est = props.audioPistas?.[clave]
           const silenciada = !!est?.silenciada || carril.items.every((a) => a.silencio || (a.volumen ?? 1) <= 0.001)
           const bloqueada = !!est?.bloqueada || !!props.editar?.audioBloqueado
+          const nombre = i === 0 ? 'Audio' : `Audio ${i + 1}`
           return (
-            <div className="linea-nombre-pista" key={carril.items[0]?.id ?? `audio-${i}`}>
-              <span>{i === 0 ? 'Audio' : `Audio ${i + 1}`}</span>
+            <div className="linea-nombre-pista pista-audio-nombre" key={carril.items[0]?.id ?? `audio-${i}`}>
+              <span>{nombre}</span>
               {props.editar && (
                 <div className="linea-pista-btns">
                   {props.editar.onToggleSilencioPista && (
@@ -1015,6 +1057,16 @@ export function LineaDeTiempo(props: {
                   )}
                 </div>
               )}
+              {/* biome-ignore lint/a11y/useSemanticElements: un borde que se arrastra, no una línea de separación */}
+              <div
+                className={`linea-pista-alto${pistaActiva === clave ? ' activo' : ''}`}
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label={`Alto de la pista ${nombre}`}
+                title="Arrastra para cambiar el alto de la pista · doble clic: el de siempre"
+                onPointerDown={(e) => redimensionarPista(e, clave)}
+                onDoubleClick={() => setAltosPistas((m) => conAltoDePista(m, clave, null))}
+              />
             </div>
           )
         })}
@@ -1873,6 +1925,15 @@ const OndaClip = memo(function OndaClip({
   const lienzo = useRef<HTMLCanvasElement>(null)
   const [onda, setOnda] = useState<Onda>()
   const ancho = Math.max(8, Math.round(duracion * porSeg))
+  // El alto del audio sigue al de su pista, que se arrastra: la onda se vuelve a dibujar en su nueva caja.
+  const [altoLienzo, setAltoLienzo] = useState(0)
+  useLayoutEffect(() => {
+    const c = lienzo.current
+    if (!c) return
+    const ro = new ResizeObserver(() => setAltoLienzo(c.clientHeight))
+    ro.observe(c)
+    return () => ro.disconnect()
+  }, [])
   useEffect(() => {
     let vivo = true
     fetch(src)
@@ -1889,7 +1950,7 @@ const OndaClip = memo(function OndaClip({
     const c = lienzo.current
     if (!c || !onda) return
     const dpr = devicePixelRatio || 1
-    const alto = c.clientHeight || 40
+    const alto = altoLienzo || c.clientHeight || 40
     c.width = Math.round(ancho * dpr)
     c.height = Math.round(alto * dpr)
     const g = c.getContext('2d')!
@@ -1945,7 +2006,7 @@ const OndaClip = memo(function OndaClip({
         g.fill()
       }
     }
-  }, [onda, porSeg, ancho, inicioFuente, duracion, volumen, fadeIn, fadeOut])
+  }, [onda, porSeg, ancho, inicioFuente, duracion, volumen, fadeIn, fadeOut, altoLienzo])
   return <canvas ref={lienzo} className="audio-clip-onda" style={{ width: ancho }} />
 })
 

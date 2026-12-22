@@ -67,6 +67,11 @@
 .linea-nombres { min-height: 0; overflow: hidden; border-right: 1px solid var(--line); font-size: 10.5px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .linea-nombres > span, .linea-nombre-pista { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 6px 0 10px; min-width: 0; }
 .linea-pista-btns { display: flex; align-items: center; gap: 2px; flex: none; }
+/* El borde de abajo del nombre de cada pista de audio: se arrastra para cambiar el alto de esa fila (issue 140), con la
+   misma línea que el divisor de arriba. Sin capa propia: al desplazarse pasa bajo las filas fijas, como los nombres. */
+.pista-audio-nombre { position: relative; }
+.linea-pista-alto { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: row-resize; touch-action: none; }
+.linea-pista-alto:hover, .linea-pista-alto.activo { background: linear-gradient(180deg, transparent 5px, var(--accent) 5px 7px); }
 .linea-pista-btn { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--muted); }
 .linea-pista-btn:hover { color: var(--text); background: var(--panel-2); }
 .linea-pista-btn.silenciada { color: var(--bad); background: var(--bad-soft); }
