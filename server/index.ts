@@ -5,18 +5,16 @@ import { createServer as servidorTcp } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { esDeVideo, type Card, type Model, type ServerPush } from '../shared/types.ts'
+import { esDeVideo, type Card, type ServerPush } from '../shared/types.ts'
 import { dos } from '../shared/formato.ts'
 import { VENTA } from '../shared/venta.ts'
 import { json as send } from './http.ts'
 import { ideas } from './ideas/index.ts' // ideas
 import { avances } from './avances.ts'
-import { claudeModels } from './claude.ts'
-import { codexModels } from './codex.ts'
-import { alBajarAgente, bajandoAgente } from './agentes.ts'
-import { opencodeModels } from './opencode.ts'
-import { conectandoOtro, OTROS } from './proveedores.ts'
-import { type Proveedor, proveedorDe } from '../shared/providers.ts'
+import { catalogoModelos, TRAS_ABRIR } from './catalogo-modelos.ts' // el catálogo de modelos
+import { bajandoAgente } from './agentes.ts'
+import { conectandoOtro } from './proveedores.ts'
+import { proveedorDe } from '../shared/providers.ts'
 import { conectandoCodex } from './cuenta-codex.ts'
 import { conectando } from './cuenta.ts'
 import { conectandoOpenCode } from './cuenta-opencode.ts'
@@ -169,7 +167,7 @@ const subirLargos = youtube(
   cards,
   `http://127.0.0.1:${PORT}/api/youtube/oauth`,
   undefined,
-  () => modelos
+  () => catalogo.modelos()
 )
 const publicar = redes(APP, sessions, cards, broadcast, miniatura, fotoPrevia, subirLargos?.lectura) // redes
 
@@ -187,6 +185,7 @@ const acciones3d = modelos3dAcciones({
   sessions,
   skillRef,
   modelo: (p) => {
+    const modelos = catalogo.modelos()
     const m = modelos.find((x) => x.id === p.model) ?? modelos.find((x) => proveedorDe(x.id) === 'claude') ?? modelos[0]
     return m && { model: m.id, effort: m.id === p.model && p.effort ? p.effort : m.defaultEffort }
   },
@@ -238,7 +237,10 @@ const recortesApi = recortes(
   cards,
   sessions,
   (ruta) => trabajaEnPieza(cards(), sessions, ruta),
-  () => modelos.find((m) => proveedorDe(m.id) === 'claude')?.id ?? modelos[0]?.id ?? '',
+  () => {
+    const modelos = catalogo.modelos()
+    return modelos.find((m) => proveedorDe(m.id) === 'claude')?.id ?? modelos[0]?.id ?? ''
+  },
   broadcast
 )
 // Las imágenes y videos de Google Flow, con esa misma cuenta y en ese mismo Edge.
@@ -251,7 +253,7 @@ const generarFlow = flow(APP, narrar.google, {
   quitarFondo: (referencia, marcas) => quitarFondo(APP, referencia, marcas),
   registrar: registroDeImagen(sessions, join(APP, 'data', 'imagenes')),
   async preparar(id, descripcion, formato, cwd) {
-    if (!modelos.some((m) => m.id === id))
+    if (!catalogo.modelos().some((m) => m.id === id))
       throw new Error('Ese modelo ya no está. Elige otro en «Prompt» o usa tu descripción tal cual.')
     const respuesta = await redactar(
       id,
@@ -309,51 +311,8 @@ function reiniciar() {
   process.exit(RESTART)
 }
 
-/**
- * Los modelos se preguntan a cada agente que ya se bajó (`server/agentes.ts`), y a DeepSeek con su llave. La
- * interfaz no los espera para enseñar cards y hilos: le llegan por el WebSocket. Se piden al arrancar, al bajar un agente
- * y, si fallaron, otra vez cuando alguien abre la app.
- *
- * Lanzar un programa suele detener el servidor unos 200 ms (docs/agents/rendimiento.md). Con todos los agentes de
- * golpe al abrir Hermit, la interfaz se quedaba sin sus datos: primero la interfaz (`TRAS_ABRIR`) y luego uno por uno.
- */
-const TRAS_ABRIR = 1000
-const ENTRE_AGENTES = 150
-let modelos: Model[] = []
-/** Empieza en `true`: hasta `TRAS_ABRIR` nadie los pide. */
-let cargandoModelos = true
-/** Se pidieron mientras llegaban: al cambiar la cuenta de OpenCode, lo que llegaba ya no vale. */
-let otraVez = false
-function pedirModelos() {
-  if (cargandoModelos) return void (otraVez = true)
-  cargandoModelos = true
-  // Cada proveedor llega por separado: el que tarda no tapa los modelos que ya se pueden elegir.
-  const pedidos: [Proveedor, () => Promise<Model[]>][] = [
-    ['claude', claudeModels],
-    ['codex', codexModels],
-    ['opencode', opencodeModels],
-    ...Object.entries(OTROS).map(([p, o]): [Proveedor, () => Promise<Model[]>] => [p as Proveedor, o!.modelos])
-  ]
-  void Promise.allSettled(
-    pedidos.map(async ([p, pedir], i) => {
-      await new Promise((listo) => setTimeout(listo, i * ENTRE_AGENTES))
-      const lista = await pedir()
-      // Sin cuenta de OpenCode (o de los demás que no son Claude ni Codex) no hay sus modelos: quitarla los quita.
-      if (!lista.length && (p === 'claude' || p === 'codex' || !modelos.some((m) => proveedorDe(m.id) === p))) return
-      modelos = [...modelos.filter((m) => proveedorDe(m.id) !== p), ...lista]
-      broadcast({ type: 'models', models: modelos })
-    })
-  ).finally(() => {
-    cargandoModelos = false
-    if (otraVez) {
-      otraVez = false
-      pedirModelos()
-    }
-  })
-}
-// Al bajarse un agente, desde donde sea (Opciones, el primer mensaje de un hilo, conectar su cuenta), llegan sus modelos:
-// si no, quien actualizaba desde una versión que traía Claude Code veía el menú de modelos vacío hasta reabrir Hermit.
-alBajarAgente(pedirModelos)
+// Los modelos de cada agente (`server/catalogo-modelos.ts`): se piden `TRAS_ABRIR` después de escuchar.
+const catalogo = catalogoModelos(broadcast)
 // Codex no da dólares: sus precios de la API se bajan con cada versión de Codex (server/precios.ts).
 void cargarPreciosCodex(APP)
 
@@ -433,12 +392,12 @@ const contexto: Contexto = {
   cardsVisibles,
   olvidarCards,
   get modelos() {
-    return modelos
+    return catalogo.modelos()
   },
   get cargandoModelos() {
-    return cargandoModelos
+    return catalogo.cargandoModelos()
   },
-  pedirModelos,
+  pedirModelos: catalogo.pedirModelos,
   get avance() {
     return avance
   },
@@ -609,10 +568,7 @@ server.on('error', (e) => {
 })
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Hermit en http://localhost:${PORT}`)
-  setTimeout(() => {
-    cargandoModelos = false
-    pedirModelos()
-  }, TRAS_ABRIR)
+  setTimeout(catalogo.empezar, TRAS_ABRIR)
   // yt-dlp al día, una vez al día: se mira cada hora por si a esa hora trabajaba algo.
   const ytDlp = () => void actualizarYtDlp(APP, () => !ocupado())
   setTimeout(ytDlp, 30_000)
