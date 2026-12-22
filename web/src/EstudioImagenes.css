@@ -3,6 +3,26 @@
 /* El mismo ancho que las demás páginas (`.galeria-dentro`: 1560 con 48 de margen → 1464 de contenido). */
 .estudio-imagenes > :not(.campo-ascii) { width: 100%; max-width: 1464px; margin-inline: auto; min-width: 0; }
 .estudio-imagenes.fondo-ramas { --opacidad-ramas: .48; padding-block-start: 0; }
+/* El foco nunca queda bajo el compositor fijo: se reserva su alto (lo mide `EstudioImagenes.tsx`) y el aire del anillo. */
+.estudio-imagenes { scroll-padding-top: calc(var(--alto-compositor, 0px) + 8px); }
+/* Con el foco en el compositor no hay nada que reservar: él siempre está a la vista, y enfocarlo o escribir en él no
+   debe mover la página para «sacarlo» de su propio hueco. */
+.estudio-imagenes:has(.creacion-flotante:focus-within) { scroll-padding-top: 0; }
+/* La cabecera con imágenes: una fila con el título, el total y «Subir imagen». */
+.imagenes-cabecera { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.imagenes-cabecera > svg { width: 20px; height: 20px; flex: none; color: var(--acento-imagen); }
+.imagenes-cabecera h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.imagenes-cabecera .muted { font-size: 13px; white-space: nowrap; }
+.imagenes-cabecera .imagenes-subir { margin-inline-start: auto; }
+.imagenes-subir {
+  display: inline-flex; align-items: center; gap: 7px; flex: none; height: 34px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel); color: var(--text);
+  font-size: 13px; font-weight: 500; white-space: nowrap;
+}
+.imagenes-subir:hover:not(:disabled) { border-color: var(--acento-imagen); }
+.imagenes-subir:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.imagenes-subir svg { width: 15px; height: 15px; flex: none; color: var(--acento-imagen); }
+.creacion-portada .imagenes-subir { height: auto; padding: 9px 18px; }
 /* El margen extra de la portada solo aplica sin padding de página (la variante de fondo con ramas). */
 .estudio-imagenes.fondo-ramas > .creacion-portada { margin-block-start: var(--imagen-margen); }
 .estudio-imagenes h2 { margin: 0 0 10px; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
