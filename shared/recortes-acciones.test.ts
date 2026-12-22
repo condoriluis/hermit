@@ -30,8 +30,14 @@ test('F6: acciones tipadas del editor son válidas e idempotentes', () => {
   }
 
   // split + idempotencia
-  assert.equal(run({ tipo: 'split', clipId: 'esc-01', t: 3.5, transicion: 'dissolve', transicionDur: 0.6 }).cambiado, true)
-  assert.equal(run({ tipo: 'split', clipId: 'esc-01', t: 3.5, transicion: 'dissolve', transicionDur: 0.6 }).cambiado, false)
+  assert.equal(
+    run({ tipo: 'split', clipId: 'esc-01', t: 3.5, transicion: 'dissolve', transicionDur: 0.6 }).cambiado,
+    true
+  )
+  assert.equal(
+    run({ tipo: 'split', clipId: 'esc-01', t: 3.5, transicion: 'dissolve', transicionDur: 0.6 }).cambiado,
+    false
+  )
 
   // trim
   assert.equal(run({ tipo: 'trim', clipId: 'esc-01', desde: 0.5, hasta: 7.5, quitar: [4.5, 5.0] }).cambiado, true)
@@ -59,7 +65,10 @@ test('F6: acciones tipadas del editor son válidas e idempotentes', () => {
 
   // setTransition + setSpeed + addText + move text + setKeyframes + delete + render
   assert.throws(() => run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'zoomin' }))
-  assert.equal(run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'fadeblack', transicionDur: 0.9 }).cambiado, true)
+  assert.equal(
+    run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'fadeblack', transicionDur: 0.9 }).cambiado,
+    true
+  )
   assert.equal(doc.clips['esc-01'].transicion, 'fadeblack')
   assert.equal(doc.clips['esc-01'].transicionDur, 0.9)
 
@@ -67,11 +76,32 @@ test('F6: acciones tipadas del editor son válidas e idempotentes', () => {
   assert.equal(doc.clips['esc-01'].velocidad, 1.5)
   assert.equal(doc.clips['esc-01'].reversa, true)
 
-  assert.equal(run({ tipo: 'addText', id: 'txt-hook', texto: 'Hook viral', desde: 0, hasta: 2.5, plantilla: 'pill', animacion: 'pop' }).cambiado, true)
+  assert.equal(
+    run({
+      tipo: 'addText',
+      id: 'txt-hook',
+      texto: 'Hook viral',
+      desde: 0,
+      hasta: 2.5,
+      plantilla: 'pill',
+      animacion: 'pop'
+    }).cambiado,
+    true
+  )
   assert.equal(run({ tipo: 'move', textoId: 'txt-hook', desde: 0.5, hasta: 3.0 }).cambiado, true)
   assert.equal(doc.textos?.[0].desde, 0.5)
 
-  assert.equal(run({ tipo: 'setKeyframes', clipId: 'esc-01', keyframes: [{ t: 0, escala: 1 }, { t: 2, escala: 1.3 }] }).cambiado, true)
+  assert.equal(
+    run({
+      tipo: 'setKeyframes',
+      clipId: 'esc-01',
+      keyframes: [
+        { t: 0, escala: 1 },
+        { t: 2, escala: 1.3 }
+      ]
+    }).cambiado,
+    true
+  )
   assert.equal(doc.clips['esc-01'].keyframes?.length, 2)
 
   const ren = run({ tipo: 'render', formato: 'cuadrado', exportar: { resolucion: '1440p', fps: 60, bitrate: 'alta' } })
