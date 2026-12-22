@@ -1533,7 +1533,8 @@ export function MonitorRecortes(props: {
               <div ref={barra} />
             </div>
             <span className="transporte-reloj mono small">
-              {mmss(posV, true)} / {mmss(durV, true)}
+              {mmss(posV, true)}
+              <span className="rec-reloj-total"> / {mmss(durV, true)}</span>
             </span>
             {props.vistaSelector}
             <span className="spacer" />
@@ -1575,11 +1576,13 @@ export function MonitorRecortes(props: {
               >
                 {props.estadoGuardado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
                 {props.estadoGuardado === 'guardado' && <Icono de="palomita" />}
-                {props.estadoGuardado === 'guardando'
-                  ? 'Guardando…'
-                  : props.estadoGuardado === 'pendiente'
-                    ? 'Sin guardar'
-                    : 'Guardado'}
+                <span className="rec-guardado-txt">
+                  {props.estadoGuardado === 'guardando'
+                    ? 'Guardando…'
+                    : props.estadoGuardado === 'pendiente'
+                      ? 'Sin guardar'
+                      : 'Guardado'}
+                </span>
               </span>
             )}
             <div className="rec-export-wrap">
