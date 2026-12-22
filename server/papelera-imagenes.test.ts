@@ -90,8 +90,7 @@ test('soltar manda a la papelera al momento; lo que la papelera no aceptó se qu
   assert.deepEqual(recibidas, [apartada(token)])
 
   // Sin papelera que funcione (`gio` falta, un archivo en uso): nada se borra a la fuerza.
-  const atascada = papeleraFalsa()
-  const otra = apartadero({ papelera: async (r) => (atascada.recibidas.push(...r), r), espera: 60_000 })
+  const otra = apartadero({ papelera: async (rutas) => rutas, espera: 60_000 })
   await writeFile(join(raiz, 'foto.png'), 'y')
   const t2 = otra.apartar(raiz, [join(raiz, 'foto.png')])
   await otra.soltar(t2)

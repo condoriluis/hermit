@@ -128,4 +128,6 @@ export interface ImagenEstudio {
   raiz?: string
   marcas?: MarcaImagen[]
   ajustesEdicion?: AjusteEdicionImagen[]
+  /** El nombre que le puso quien la renombró en la biblioteca; sin él, se enseña su prompt. */
+  nombre?: string
 }

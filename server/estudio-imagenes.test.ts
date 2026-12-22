@@ -148,7 +148,9 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
           assert.deepEqual(marcas, [protegida])
           return png
         }
-      }
+      },
+      // Un pedido cancelado va a la papelera al momento: aquí, a una de mentira.
+      apartadero({ papelera: async () => [] })
     )
     // La misma API y galería, con los motores sustituidos para no gastar cuota.
     const crear = await pedir(base, { ...imagen, modelo: 'chatgpt', orquestador: 'claude-sonnet' }, motor)
@@ -671,7 +673,7 @@ test('borrar una imagen del estudio la aparta con su miniatura y sus datos; «De
       [otra]
     )
     assert.equal(sin.total, 1)
-    assert.deepEqual(falsa.recibidas, [])
+    assert.equal(falsa.recibidas.length, 0)
 
     const devuelta = await pedirA(api, '/api/flow/estudio/deshacer', { token: deshacer })
     assert.equal(devuelta.status, 200)
