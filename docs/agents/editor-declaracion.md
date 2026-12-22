@@ -76,7 +76,8 @@ Reglas de `leerDeclaracion`:
 
 Para publicidad, video-crimen, video-top, video-politica, video-reddit y video-documental, la declaración se produce así:
 
-1. **El director** (`components/comp.py` con `Comp.write()`, o `components/director.py`) arma y escribe
+1. **El director** (`components/director.py`, con el `Comp.write()` común de `skills/video-base/scripts/comp.py`)
+   arma y escribe
    `src/edicion.json` con: `titulo`, `fps`, `ancho`, `alto`, `duracion` (cuadros), `css`, `clips[]`, `videos[]`, `pre`,
    `js` y `escenas[]` (`{nombre, f0, f1}` en cuadros). **No** añade `sonido`.
 2. **El `hacer.py`** del estilo, en su paso final, añade el bloque de audio: `edicion["sonido"] = pistas(voz, escenas, total)`
