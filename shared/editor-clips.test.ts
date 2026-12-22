@@ -31,7 +31,21 @@ test('editorClipsReducer unifica undo/redo para clips, orden y audios', () => {
     type: 'MUTAR',
     fn: (p) => ({
       ...p,
-      audios: [{ id: 'a1', nombre: 'Audio 1', src: 'clips/esc-01.mp4', inicio: 0, fin: 3, en: 0, volumen: 1, silencio: false, fadeIn: 0, fadeOut: 0, origenClip: 'esc-01' }]
+      audios: [
+        {
+          id: 'a1',
+          nombre: 'Audio 1',
+          src: 'clips/esc-01.mp4',
+          inicio: 0,
+          fin: 3,
+          en: 0,
+          volumen: 1,
+          silencio: false,
+          fadeIn: 0,
+          fadeOut: 0,
+          origenClip: 'esc-01'
+        }
+      ]
     })
   })
   assert.equal(st.undo.length, 1)
