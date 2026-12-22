@@ -94,10 +94,10 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 ### F6 Agente por acciones (parcial)
 
 - [x] API tipada: `GET /api/recortes/timeline`, `POST /api/recortes/acciones`, `GET /api/recortes/estado` (`server/recortes.ts:831-840`). Los alias cortos (`/timeline`, `/timeline/acciones`, `/estado`) que también acepta `server/recortes.ts` nunca llegan: `server/index.ts` solo despacha a las rutas lo que empieza por `/api/`.
-- [x] Acciones idempotentes y auditadas (`revision/acciones.jsonl`): `split`, `trim`, `move`, `delete`, `duplicate`, `reorder`, `detachAudio`, `setVolume`, `setFade`, `setTransition`, `setSpeed`, `addText`, `setKeyframes`, `render` (`shared/recortes-acciones.ts:156-170`).
+- [x] Acciones idempotentes y auditadas (`revision/acciones.jsonl`): `split`, `trim`, `move`, `delete`, `duplicate`, `reorder`, `detachAudio`, `setVolume`, `setFade`, `setTransition`, `setSpeed`, `addText`, `setKeyframes`, `render` (`shared/recortes-acciones.ts:156-170`) y `setCover` (15.B.1).
 - [x] La UI refresca por evento (`recortes` / `timeline`, `App.tsx:140`).
-- [ ] Ninguna acción para subtítulos, su estilo, color/crop, líneas de voz ni portada.
-- [x] El MCP `editor` (`server/editor/mcp.mjs`) da al agente `timeline_leer`, `timeline_estado` y `timeline_acciones` (las 14 acciones); `mcpEditor` (`server/editor/index.ts`) lo monta en cada hilo. Hasta la 15.A pedía los alias cortos y cada herramienta devolvía `{}` (recibía la página de la interfaz); ahora va por `/api/recortes/`. Sus descripciones dicen qué hace cada herramienta, los campos de cada acción y cuándo usarlas (15.A).
+- [ ] Ninguna acción para subtítulos, su estilo, color/crop ni líneas de voz.
+- [x] El MCP `editor` (`server/editor/mcp.mjs`) da al agente `timeline_leer`, `timeline_estado` y `timeline_acciones` (las 15 acciones); `mcpEditor` (`server/editor/index.ts`) lo monta en cada hilo. Hasta la 15.A pedía los alias cortos y cada herramienta devolvía `{}` (recibía la página de la interfaz); ahora va por `/api/recortes/`. Sus descripciones dicen qué hace cada herramienta, los campos de cada acción y cuándo usarlas (15.A).
 - [x] La skill lo usa: `NOVELA.md` (paso 7) manda guardar cada decisión de montaje con estas acciones o en su campo de `recortes.json`, y deja las banderas de `unir.py` para pruebas de una vez (15.A).
 
 ## Lo que falta (Spec 15, #14)
@@ -105,7 +105,18 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 Las fases del corte revisado de la auditoría en #14, una área cada una:
 
 - **15.A** (hecha) El agente edita el proyecto, no banderas: `NOVELA.md` paso 7, el MCP `editor` descrito y `detachAudio` como la interfaz.
-- **15.B** Portada en el Editor, con su cuadro de más y una acción `setCover`.
+- **15.B.1** (hecha) Portada en el Editor. En la cabecera de la fila Video, a la derecha del nombre, va su miniatura
+  (`web/src/PortadaClip.tsx`): «Portada», o «Miniatura» en horizontal; sin ella, «Añadir portada». Va en la cabecera y no
+  en el tiempo, así que la regla, los imanes, los recortes y el cabezal no cambian. Un clic o Enter abre su diálogo
+  (`web/src/EditorPortada.tsx`): la vista a su proporción con la zona segura de `PORTADA.md`, «Importar imagen» y «Pedir
+  al agente que la rehaga» (`/api/sessions/:id/send`, apagado mientras trabaja). El servidor (`server/recortes.ts`) la
+  busca en el orden de `unir.py` (`RUTAS_PORTADA`, con el nombre del MP4 que deja el export) y escribe en ese archivo:
+  la imagen escalada y recortada con los filtros de `PORTADA.md` a 1080×1920 (1280×720 en horizontal), con FFmpeg de
+  entrada a salida y de una en una (`fila(1)`). La de antes va a la Papelera (`aLaPapelera`) y sus bytes quedan en
+  memoria para «Deshacer» (el aviso de abajo, `POST /api/recortes/portada/deshacer`), solo si nadie la cambió después.
+  El GET trae `portada` (`existe`, `url` con `v=` y `vertical`). El agente la cambia con `setCover {archivo}`, una
+  imagen dentro del proyecto. El export no cambia: `unir.py` la vuelve a pegar como primer cuadro en vertical.
+- **15.B.2** La portada desde un cuadro del video con su título editable, y desde «Mis imágenes».
 - **15.C** Separar audio: el camino único de la 15.A (`separarAudioEnEdicion`), con la velocidad; la voz TTS como audio separado; selección sin enlace; una sola regla de ducking para la previa y el export.
 - **15.D** Pista de voz TTS: líneas de `voces/*.json`, editar y regenerar una.
 - **15.E** Pista de subtítulos: los que quema `unir.py`, de una sola fuente y anclados al clip, con «Auto» en tiempo de salida.

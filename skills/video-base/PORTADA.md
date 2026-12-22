@@ -5,6 +5,10 @@ TikTok, Reels y Shorts enseñan de portada y en la cuadrícula del perfil. Se ha
 renderizado, y no se pregunta: va siempre. El vídeo horizontal no la lleva dentro: la suya es la miniatura de YouTube
 ([abajo](#en-horizontal-la-miniatura-de-youtube)).
 
+El usuario también la cambia desde el Editor: el recuadro «Portada» al principio de la pista de video importa una
+imagen (la escala y recorta a su tamaño en el mismo archivo que pega `unir.py`) o te pide otra; tú puedes ponerla con la
+acción `setCover` del MCP `editor`.
+
 ## Cómo se ve
 
 - **Del estilo del vídeo.** Sus colores, su letra, su personaje y su mundo: quien la ve en el perfil la reconoce como
