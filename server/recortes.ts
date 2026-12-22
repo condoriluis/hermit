@@ -26,6 +26,12 @@
  * tamaño de la portada), `GET /api/recortes/portada/fuente?…` (la letra del estilo) y `POST /api/recortes/portada/aplicar
  * {…, ajustes}`, que la dibuja con `portada_sin_ia.mjs` (la misma página de la vista previa, `portada_html.mjs`) y la
  * cambia como una importada: la de antes a la Papelera, con «Deshacer», que también devuelve el `portada.json` de antes.
+ *
+ * La voz generada (Spec 15.D, `skills/video-base/scripts/voz_tts.py`): el GET trae `voces` (el elenco y las líneas de
+ * cada escena con TTS) y `vozEnMp4` (lo que suena en cada `revision/esc-NN-voz.mp4`, línea por línea). `POST
+ * /api/recortes/voz {…, voces}` guarda `voces/*.json`; `POST /api/recortes/voz/regenerar {…, clip, indice}` regenera
+ * esa línea sola (`voz_tts.py linea`) y vuelve a armar el MP4 de su escena, nunca mientras se exporta (409), y `GET
+ * /api/recortes/voz/estado?…` dice cómo va. El agente usa `setVoiceLine` y `regenVoiceLine`.
  */
 import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
@@ -81,11 +87,15 @@ import {
   type EstiloSubtitulo,
   type ExportPreset,
   type FormatoVideo,
+  type LineaEnMp4,
+  lineasDeVoz,
   type OverlayTexto,
   type PistaAudio,
   type RecortesDoc,
   type ResultadoPosiciones,
-  type SubtituloItem
+  type SubtituloItem,
+  type VocesProyecto,
+  vocesDelElenco
 } from '../shared/recortes.ts'
 // @ts-expect-error: un script de la skill, sin tipos (los de abajo, `ModuloPortada`)
 import * as moduloPortada from '../skills/video-base/scripts/portada_html.mjs'
@@ -506,6 +516,138 @@ function conVoz(proyecto: string, modo: ModoProyecto, clips: Clip[]): Clip[] {
   })
 }
 
+/* ---------- La voz generada (Spec 15.D) ---------- */
+
+/** Lee un JSON; `undefined` si no está o no se entiende. */
+function leerJson(ruta: string): unknown {
+  try {
+    return JSON.parse(readFileSync(ruta, 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * La voz del proyecto como la lee `voz_tts.py`: el elenco de `voces/personajes.json` y las líneas de `voces/<nombre>.json`
+ * de cada escena de `nombres` que lo tenga. `undefined` sin elenco o sin ninguna escena con voz.
+ */
+export function leerVoces(proyecto: string, nombres: string[]): VocesProyecto | undefined {
+  const crudo = leerJson(join(proyecto, 'voces', 'personajes.json'))
+  if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) return undefined
+  const personajes = Object.fromEntries(
+    Object.entries(crudo).filter((e): e is [string, string] => typeof e[1] === 'string')
+  )
+  const escenas: VocesProyecto['escenas'] = {}
+  for (const nombre of nombres) {
+    const lineas = leerJson(join(proyecto, 'voces', `${nombre}.json`))
+    if (!Array.isArray(lineas) || !lineas.length) continue
+    escenas[nombre] = lineas.map((l) => ({
+      quien: typeof l?.quien === 'string' ? l.quien : '',
+      texto: typeof l?.texto === 'string' ? l.texto : ''
+    }))
+  }
+  return Object.keys(escenas).length ? { personajes, escenas } : undefined
+}
+
+/** El nombre del WAV de una línea en `revision/voz/`: la huella de `_wav_para` de `voz_tts.py` (sha1 del JSON de
+ *  `[voz, texto]` como lo escribe Python, con «, » entre los dos). */
+export const wavDeLinea = (nombre: string, voz: string, texto: string) =>
+  `${nombre}-${createHash('sha1')
+    .update(`[${JSON.stringify(voz)}, ${JSON.stringify(texto)}]`)
+    .digest('hex')
+    .slice(0, 12)}.wav`
+
+/**
+ * Lo que suena en `revision/<nombre>-voz.mp4`, línea por línea: lo que dejó `voz_tts.py` en `revision/<nombre>-voz.json`.
+ * Un MP4 armado antes de ese archivo suena los WAV de las líneas tal como están, mientras estén todos (se miden); desde
+ * la primera que falta no se sabe. Sin MP4, nada suena.
+ */
+async function enMp4De(proyecto: string, nombre: string, voces: VocesProyecto): Promise<LineaEnMp4[]> {
+  const revision = join(proyecto, 'revision')
+  if (!existsSync(join(revision, `${nombre}-voz.mp4`))) return []
+  const m = leerJson(join(revision, `${nombre}-voz.json`)) as { lineas?: unknown } | undefined
+  if (Array.isArray(m?.lineas))
+    return m.lineas.map((l) => ({
+      voz: typeof l?.voz === 'string' ? l.voz : null,
+      texto: typeof l?.texto === 'string' ? l.texto : null,
+      dur: Number.isFinite(l?.dur) ? Math.max(0, Number(l.dur)) : 0
+    }))
+  const out: LineaEnMp4[] = []
+  for (const l of voces.escenas[nombre] ?? []) {
+    const voz = voces.personajes[l.quien]
+    const texto = l.texto.trim()
+    const wav = voz ? join(revision, 'voz', wavDeLinea(nombre, voz, texto)) : ''
+    if (!wav || !existsSync(wav)) break
+    out.push({ voz, texto, dur: await duracionAudio(wav) })
+  }
+  return out
+}
+
+/** Lo que suena en el MP4 de la voz de cada escena con líneas. */
+async function vozEnMp4(proyecto: string, voces: VocesProyecto | undefined): Promise<Record<string, LineaEnMp4[]>> {
+  const out: Record<string, LineaEnMp4[]> = {}
+  if (!voces) return out
+  for (const nombre of Object.keys(voces.escenas)) out[nombre] = await enMp4De(proyecto, nombre, voces)
+  return out
+}
+
+/**
+ * Lo que el Editor pide guardar en `voces/`, contra lo que hay: las mismas escenas y el mismo número de líneas, cada
+ * una de un personaje del elenco y con texto, y el mismo elenco con voces que ya conoce (`vocesDelElenco`, con las que
+ * suenan en los MP4 de la voz: `enMp4`). Añadir o quitar líneas o
+ * personajes no se hace desde aquí. Devuelve lo que se escribe, o el error.
+ */
+export function vocesAGuardar(
+  actual: VocesProyecto,
+  pedido: unknown,
+  enMp4: Record<string, LineaEnMp4[]> = {}
+): VocesProyecto | { error: string } {
+  const p = pedido as Partial<VocesProyecto> | undefined
+  if (!p || typeof p.personajes !== 'object' || typeof p.escenas !== 'object') return { error: 'Faltan las voces.' }
+  const nombres = Object.keys(actual.personajes)
+  const voces = new Set(vocesDelElenco(actual, enMp4))
+  const personajes: Record<string, string> = {}
+  for (const n of nombres) {
+    const v = (p.personajes as Record<string, unknown>)[n]
+    if (typeof v !== 'string' || !voces.has(v)) return { error: `La voz de «${n}» tiene que ser una del elenco.` }
+    personajes[n] = v
+  }
+  if (Object.keys(p.personajes).some((n) => !(n in actual.personajes)))
+    return { error: 'Desde el Editor no se añaden personajes.' }
+  const escenas: VocesProyecto['escenas'] = {}
+  for (const [nombre, lineas] of Object.entries(actual.escenas)) {
+    const pedidas = (p.escenas as Record<string, unknown>)[nombre] ?? lineas
+    if (!Array.isArray(pedidas) || pedidas.length !== lineas.length)
+      return { error: `«${nombre}» tiene que seguir con ${lineas.length} líneas.` }
+    escenas[nombre] = []
+    for (const l of pedidas) {
+      const quien = typeof l?.quien === 'string' ? l.quien : ''
+      const texto = typeof l?.texto === 'string' ? l.texto.trim() : ''
+      if (!(quien in actual.personajes)) return { error: `«${quien}» no está en el elenco.` }
+      if (!texto) return { error: 'El texto de una línea no puede quedar vacío.' }
+      escenas[nombre].push({ quien, texto })
+    }
+  }
+  if (Object.keys(p.escenas).some((n) => !(n in actual.escenas))) return { error: 'Esa escena no tiene voz generada.' }
+  return { personajes, escenas }
+}
+
+/** Escribe en `voces/` lo que cambió (`guardar`, temporal y reemplazo). Dice si escribió algo. */
+function escribirVoces(proyecto: string, antes: VocesProyecto, nuevas: VocesProyecto): boolean {
+  const texto = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`
+  let cambio = false
+  if (JSON.stringify(antes.personajes) !== JSON.stringify(nuevas.personajes)) {
+    guardar(join(proyecto, 'voces', 'personajes.json'), texto(nuevas.personajes))
+    cambio = true
+  }
+  for (const [nombre, lineas] of Object.entries(nuevas.escenas)) {
+    if (JSON.stringify(antes.escenas[nombre]) === JSON.stringify(lineas)) continue
+    guardar(join(proyecto, 'voces', `${nombre}.json`), texto(lineas))
+    cambio = true
+  }
+  return cambio
+}
+
 async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; clips: Clip[] }> {
   const info = await fuentesDeProyecto(proyecto)
   const crudos = info.fuentes
@@ -591,6 +733,70 @@ export function recortes(
   const unir = join(app, 'skills', 'video-base', 'scripts', 'unir.py')
   const portadaSinIa = join(app, 'skills', 'video-base', 'scripts', 'portada_sin_ia.mjs')
   const subtitular = join(app, 'skills', 'video-base', 'scripts', 'subtitular.py')
+  const vozTts = join(app, 'skills', 'video-base', 'scripts', 'voz_tts.py')
+
+  /** La línea de voz que se está regenerando, por proyecto, y cómo va. Una a la vez por proyecto. */
+  const regenerando = new Map<string, { clip: string; indice: number; progreso: number; etapa: string }>()
+
+  /**
+   * Regenera la línea `indice` de la escena `clip` con `voz_tts.py linea`: solo su WAV, y el MP4 de la voz de esa
+   * escena. Nunca mientras se exporta (el export lee esos archivos), con otra línea en curso o con un agente en la
+   * carpeta: 409. Espera a que termine.
+   */
+  async function regenerarLinea(
+    proyecto: string,
+    clip: unknown,
+    indice: unknown
+  ): Promise<{ ok: true } | { error: string; status: number }> {
+    if (corriendo.has(proyecto))
+      return { error: 'Se está exportando el video: regenera la línea cuando termine.', status: 409 }
+    if (regenerando.has(proyecto)) return { error: 'Ya se está regenerando una línea de este video.', status: 409 }
+    if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4')))
+      return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
+    const nombre = typeof clip === 'string' ? clip : ''
+    const lineas = leerVoces(proyecto, [nombre])?.escenas[nombre]
+    if (!lineas) return { error: `La escena «${nombre}» no tiene voz generada.`, status: 404 }
+    if (typeof indice !== 'number' || !Number.isInteger(indice) || !lineas[indice])
+      return { error: `«${nombre}» no tiene la línea ${String(indice)}.`, status: 400 }
+    if (!existsSync(vozTts)) return { error: 'No encuentro voz_tts.py en las skills.', status: 500 }
+    const estado = { clip: nombre, indice, progreso: 0, etapa: 'Empezando' }
+    regenerando.set(proyecto, estado)
+    try {
+      return await new Promise((listo) => {
+        const proc = spawn(rutaPython(), [...BANDERAS, vozTts, 'linea', proyecto, nombre, String(indice)], {
+          windowsHide: true
+        })
+        let cola = ''
+        let buf = ''
+        const leer = (t: unknown) => {
+          const s = String(t)
+          cola = (cola + s).slice(-2000)
+          buf += s
+          const lineasSalida = buf.split(/\r?\n/)
+          buf = lineasSalida.pop() ?? ''
+          for (const ln of lineasSalida) {
+            const m = /^HERMIT_PROGRESO:\s*(\d{1,3})\|(.+)$/.exec(ln.trim())
+            if (m) Object.assign(estado, { progreso: Math.min(100, Number(m[1])), etapa: m[2].trim() })
+          }
+        }
+        proc.stdout?.on('data', leer)
+        proc.stderr?.on('data', leer)
+        proc.on('error', (e) => listo({ error: `No pude regenerar la línea: ${mensaje(e)}`, status: 500 }))
+        proc.on('close', (codigo) => {
+          if (codigo === 0) return listo({ ok: true })
+          const ultima = cola
+            .trim()
+            .split(/\r?\n/)
+            .filter((l) => !l.startsWith('HERMIT_PROGRESO'))
+            .pop()
+          listo({ error: ultima || `No pude regenerar la línea (código ${codigo ?? -1}).`, status: 500 })
+        })
+      })
+    } finally {
+      regenerando.delete(proyecto)
+      avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
+    }
+  }
 
   function cardDeProyecto(proyecto: string): Card | undefined {
     const pAbs = resolve(proyecto)
@@ -911,6 +1117,8 @@ export function recortes(
     const exportPreset = normalizarExport(opts?.exportar) ?? plan.exportar
     // Aquí, tras lo último que espera (`formaDe`) y antes de marcarlo: dos «Exportar» seguidos no lanzan dos rearmes.
     if (corriendo.has(proyecto)) return { error: 'Ya se está exportando este video.', status: 409 }
+    if (regenerando.has(proyecto))
+      return { error: 'Se está regenerando una línea de voz: exporta cuando termine.', status: 409 }
     const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })
@@ -1188,6 +1396,42 @@ export function recortes(
       const r = await cambiarPortada(p.proyecto, p.cardId, imagen)
       if ('error' in r) return json(res, r.status, { error: r.error })
       return json(res, 200, { ok: true, portada: infoPortada(r, consulta) })
+    }
+    // La voz generada: guardar las líneas y el elenco, regenerar una línea y cómo va.
+    if (url.pathname.startsWith('/api/recortes/voz')) {
+      const sub = url.pathname.slice('/api/recortes/voz'.length)
+      const esEstadoVoz = sub === '/estado' && req.method === 'GET'
+      const esRegenerar = sub === '/regenerar' && req.method === 'POST'
+      const esGuardarVoz = sub === '' && req.method === 'POST'
+      if (!esEstadoVoz && !esRegenerar && !esGuardarVoz) return false
+      const d = esEstadoVoz
+        ? {}
+        : await cuerpo<{
+            sesion?: string
+            ruta?: string
+            proyecto?: string
+            voces?: unknown
+            clip?: unknown
+            indice?: unknown
+          }>(req)
+      const p = proyectoDePeticion(d.sesion || q || undefined, d.ruta || qr || undefined, d.proyecto || qp || undefined)
+      if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
+      if (esEstadoVoz) return json(res, 200, { regenerando: regenerando.get(p.proyecto) ?? null })
+      if (esRegenerar) {
+        const r = await regenerarLinea(p.proyecto, d.clip, d.indice)
+        return 'error' in r ? json(res, r.status, { error: r.error }) : json(res, 200, { ok: true })
+      }
+      const { clips } = await clipsMedidos(p.proyecto)
+      const actual = leerVoces(
+        p.proyecto,
+        clips.map((c) => c.nombre)
+      )
+      if (!actual) return json(res, 404, { error: 'Este video no tiene voz generada.' })
+      const nuevas = vocesAGuardar(actual, d.voces, await vozEnMp4(p.proyecto, actual))
+      if ('error' in nuevas) return json(res, 400, { error: nuevas.error })
+      if (escribirVoces(p.proyecto, actual, nuevas))
+        avisar?.({ type: 'recortes', proyecto: p.proyecto, evento: 'timeline' })
+      return json(res, 200, { ok: true, voces: nuevas })
     }
     const esGet = url.pathname === '/api/recortes' && req.method === 'GET'
     const esTimelineGet =
@@ -1544,11 +1788,13 @@ export function recortes(
           escenasDecl = decl.escenas
         }
       }
+      const voces = modo === 'clips' ? leerVoces(proyecto, [...nombres]) : undefined
       return (
         json(res, 200, {
           proyecto,
           modo,
           clips: clipsRespuesta,
+          ...(voces ? { voces, vozEnMp4: await vozEnMp4(proyecto, voces) } : {}),
           ...(Object.keys(copias).length ? { copias } : {}),
           ...(orden.length ? { orden } : {}),
           audios,
@@ -1597,6 +1843,22 @@ export function recortes(
           audios: doc.audios ?? [],
           textos: doc.textos ?? [],
           subtitulos: doc.subtitulos ?? [],
+          // Las líneas de la voz generada, en segundos de salida (`setVoiceLine` y `regenVoiceLine` las cambian).
+          lineasVoz: await (async () => {
+            const voces = leerVoces(
+              proyecto,
+              clipsBase.map((c) => c.nombre)
+            )
+            return lineasDeVoz(pos, doc.clips, voces, await vozEnMp4(proyecto, voces)).map((l) => ({
+              clip: l.clip,
+              indice: l.indice,
+              quien: l.quien,
+              texto: l.texto,
+              ...(l.voz ? { voz: l.voz } : {}),
+              sinRegenerar: l.sinRegenerar,
+              tramos: l.tramos
+            }))
+          })(),
           formato: doc.formato ?? 'vertical',
           exportar: doc.exportar ?? null,
           estado
@@ -1636,6 +1898,14 @@ export function recortes(
       let docActual = inicial
       let renderPedido: { formato?: FormatoVideo; exportar?: ExportPreset } | undefined
       let portadaPedida: string | undefined
+      // La voz generada: `setVoiceLine` la cambia (se escribe en `voces/` al final) y `regenVoiceLine` pide una línea.
+      const vocesIniciales = leerVoces(
+        proyecto,
+        clipsBase.map((c) => c.nombre)
+      )
+      let vocesActuales = vocesIniciales
+      let docCambiado = false
+      const regenPedidas: { clip: string; indice: number }[] = []
       const resultados: {
         tipo: string
         idempotencyKey?: string
@@ -1657,7 +1927,10 @@ export function recortes(
             })
             continue
           }
-          const r = aplicarAccionTimeline({ clipsBase, doc: docActual }, a)
+          const r = aplicarAccionTimeline({ clipsBase, doc: docActual, voces: vocesActuales }, a)
+          if (r.voces) vocesActuales = r.voces
+          else if (r.cambiado) docCambiado = true
+          if (r.regenerarVoz) regenPedidas.push(r.regenerarVoz)
           if (r.portada) {
             // `setCover`: solo una imagen que ya esté dentro de la carpeta del proyecto.
             const abs = resolve(proyecto, r.portada)
@@ -1693,10 +1966,18 @@ export function recortes(
         return (json(res, 400, { error: mensaje(e) }), true)
       }
 
-      if (resultados.some((r) => r.cambiado)) {
+      if (docCambiado) {
         guardar(join(proyecto, 'recortes.json'), JSON.stringify(docActual, null, 1))
         medidas.delete(proyecto)
-        avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
+      }
+      const vocesCambiadas =
+        !!vocesIniciales && !!vocesActuales && escribirVoces(proyecto, vocesIniciales, vocesActuales)
+      if (docCambiado || vocesCambiadas) avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
+
+      // Las líneas que pidió regenerar, de una en una y con lo de arriba ya escrito (la línea nueva es la que suena).
+      for (const rv of regenPedidas) {
+        const rr = await regenerarLinea(proyecto, rv.clip, rv.indice)
+        if ('error' in rr) return json(res, rr.status, { error: rr.error, resultados })
       }
 
       // La portada antes que el render: un `setCover` y un `render` en el mismo lote exportan ya con la nueva.

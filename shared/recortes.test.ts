@@ -17,6 +17,7 @@ import {
   VOZ_ENTRE_LINEAS,
   VOZ_INICIO,
   type VocesProyecto,
+  vocesDelElenco,
   vozEn
 } from './recortes.ts'
 
@@ -219,6 +220,14 @@ test('editar una línea de voz: texto, quién la dice y la voz del personaje, si
   // La voz es del personaje: cambia en todas sus líneas y escenas.
   assert.deepEqual(editarLineaVoz(v, 'esc-02', 0, { voz: 'voz-b' }).personajes, { Ana: 'voz-b', Beto: 'voz-b' })
   assert.throws(() => editarLineaVoz(v, 'esc-02', 0, { voz: 'otra' }), /voz/)
+  // Una voz que ya no usa nadie pero aún suena en el MP4 (para deshacer «darle a Ana la voz de Beto»).
+  const conocidas = vocesDelElenco({ ...v, personajes: { Ana: 'voz-b', Beto: 'voz-b' } }, enMp4)
+  assert.deepEqual(conocidas, ['voz-a', 'voz-b'])
+  assert.equal(
+    editarLineaVoz({ ...v, personajes: { Ana: 'voz-b', Beto: 'voz-b' } }, 'esc-02', 0, { voz: 'voz-a' }, conocidas)
+      .personajes.Ana,
+    'voz-a'
+  )
   assert.throws(() => editarLineaVoz(v, 'esc-02', 0, { quien: 'Carla' }), /Carla/)
   assert.throws(() => editarLineaVoz(v, 'esc-02', 3, { texto: 'x' }), /línea/)
   assert.throws(() => editarLineaVoz(v, 'esc-09', 0, { texto: 'x' }), /esc-09/)

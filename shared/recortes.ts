@@ -736,17 +736,28 @@ export function lineasDeVoz(
   return out
 }
 
+/** Las voces que se pueden elegir para un personaje: las del elenco y las que ya suenan en algún MP4 de la voz (así,
+ *  darle a uno la voz de otro se puede deshacer aunque la suya ya no la use nadie). Ordenadas, sin repetir. */
+export function vocesDelElenco(voces: VocesProyecto, enMp4: Record<string, LineaEnMp4[]> = {}): string[] {
+  const todas = [
+    ...Object.values(voces.personajes),
+    ...Object.values(enMp4).flatMap((ls) => ls.map((l) => l.voz ?? ''))
+  ]
+  return [...new Set(todas.filter(Boolean))].sort()
+}
+
 /**
  * Cambia una línea de voz con las reglas de la interfaz y del agente (`setVoiceLine`): su `texto` (sin los espacios de
- * los bordes, nunca vacío), quién la dice (un personaje del elenco) o la `voz` de ese personaje (una de las que ya usa
- * el elenco: cambia en todas sus líneas, de todas las escenas). No añade líneas, personajes ni voces. Sin cambios,
- * devuelve el mismo objeto.
+ * los bordes, nunca vacío), quién la dice (un personaje del elenco) o la `voz` de ese personaje (una de `conocidas`,
+ * por defecto las del elenco, `vocesDelElenco`: cambia en todas sus líneas, de todas las escenas). No añade líneas,
+ * personajes ni voces nuevas. Sin cambios, devuelve el mismo objeto.
  */
 export function editarLineaVoz(
   voces: VocesProyecto,
   clip: string,
   indice: number,
-  cambio: { texto?: string; quien?: string; voz?: string }
+  cambio: { texto?: string; quien?: string; voz?: string },
+  conocidas: string[] = vocesDelElenco(voces)
 ): VocesProyecto {
   const lineas = voces.escenas[clip]
   if (!lineas) throw new Error(`La escena «${clip}» no tiene voz generada.`)
@@ -765,8 +776,7 @@ export function editarLineaVoz(
   }
   let personajes = voces.personajes
   if (cambio.voz !== undefined && cambio.voz !== personajes[nueva.quien]) {
-    if (!Object.values(personajes).includes(cambio.voz))
-      throw new Error(`La voz «${cambio.voz}» no es de ningún personaje del elenco.`)
+    if (!conocidas.includes(cambio.voz)) throw new Error(`La voz «${cambio.voz}» no es de ningún personaje del elenco.`)
     personajes = { ...personajes, [nueva.quien]: cambio.voz }
   }
   if (nueva === linea && personajes === voces.personajes) return voces

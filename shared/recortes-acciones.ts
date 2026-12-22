@@ -7,6 +7,7 @@ import {
   ajusteDe,
   calcularPosiciones,
   clipsActivos,
+  editarLineaVoz,
   durPista,
   limpiarAjuste,
   limpiarAudio,
@@ -35,7 +36,8 @@ import {
   type Quita,
   type RecortesDoc,
   type ResultadoPosiciones,
-  type SubtituloItem
+  type SubtituloItem,
+  type VocesProyecto
 } from './recortes.ts'
 
 export type AccionTimeline =
@@ -164,6 +166,22 @@ export type AccionTimeline =
       /** Una imagen dentro de la carpeta del proyecto (relativa a ella o absoluta): pasa a ser la portada. */
       archivo: string
     }
+  | {
+      idempotencyKey?: string
+      tipo: 'setVoiceLine'
+      /** La escena con voz generada (`voces/<clip>.json`) y el número de su línea, desde 0. */
+      clip: string
+      indice: number
+      texto?: string
+      /** Un personaje del elenco (`voces/personajes.json`). */
+      quien?: string
+    }
+  | {
+      idempotencyKey?: string
+      tipo: 'regenVoiceLine'
+      clip: string
+      indice: number
+    }
 
 export const TIPOS_ACCION = new Set<string>([
   'split',
@@ -180,12 +198,16 @@ export const TIPOS_ACCION = new Set<string>([
   'addText',
   'setKeyframes',
   'render',
-  'setCover'
+  'setCover',
+  'setVoiceLine',
+  'regenVoiceLine'
 ])
 
 export type EstadoTimelineMutable = {
   clipsBase: ClipRecorte[]
   doc: RecortesDoc
+  /** La voz generada del proyecto (`voces/*.json`), si tiene: la cambian `setVoiceLine` y `regenVoiceLine`. */
+  voces?: VocesProyecto
 }
 
 export type ResultadoAccion = {
@@ -195,6 +217,10 @@ export type ResultadoAccion = {
   render?: { formato?: FormatoVideo; exportar?: ExportPreset }
   /** `setCover`: la imagen que el servidor escala a la portada (no vive en `recortes.json`). */
   portada?: string
+  /** `setVoiceLine`: la voz como queda (el servidor la escribe en `voces/`, fuera de `recortes.json`). */
+  voces?: VocesProyecto
+  /** `regenVoiceLine`: la línea que el servidor regenera (`voz_tts.py linea`). */
+  regenerarVoz?: { clip: string; indice: number }
 }
 
 /** Las imágenes que pueden ser portada: las que FFmpeg abre y `PORTADA.md` usa. */
@@ -867,6 +893,35 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         throw new Error('`setCover` requiere `archivo`: una imagen del proyecto (.png, .jpg o .webp).')
       // La portada es un archivo aparte: el documento queda tal cual.
       return { doc: estado.doc, cambiado: false, detalle: `Portada desde ${archivo}`, portada: archivo }
+    }
+
+    case 'setVoiceLine':
+    case 'regenVoiceLine': {
+      // La voz vive en `voces/`, no en `recortes.json`: el documento queda tal cual. Las reglas son las del Editor.
+      if (!estado.voces) throw new Error('Este video no tiene voz generada (`voces/personajes.json`).')
+      const indice = num(accion.indice)
+      if (accion.tipo === 'regenVoiceLine') {
+        // Sin cambio: comprueba que la línea existe.
+        editarLineaVoz(estado.voces, accion.clip, indice, {})
+        return {
+          doc: estado.doc,
+          cambiado: false,
+          detalle: `Regenerar la línea ${indice} de ${accion.clip}`,
+          regenerarVoz: { clip: accion.clip, indice }
+        }
+      }
+      if (accion.texto === undefined && accion.quien === undefined)
+        throw new Error('`setVoiceLine` requiere `texto` o `quien`.')
+      const voces = editarLineaVoz(estado.voces, accion.clip, indice, { texto: accion.texto, quien: accion.quien })
+      const cambiado = voces !== estado.voces
+      return {
+        doc: estado.doc,
+        cambiado,
+        detalle: cambiado
+          ? `Línea ${indice} de ${accion.clip} cambiada`
+          : `La línea ${indice} de ${accion.clip} ya era así`,
+        voces
+      }
     }
   }
 }
