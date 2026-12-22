@@ -565,6 +565,25 @@ function textosDeclarados(proyecto: string): Set<string> {
   return new Set((leerDeclaracion(proyecto)?.textos ?? []).map((x) => x.id))
 }
 
+/**
+ * Un `addText` (del MCP o de un agente) nunca toma el id de una capa declarada: con ese id se niega —la capa es de
+ * solo lectura—, y sin id recibe el primer `txt-N` libre, el que el Editor le habría dado si no lo usa una capa.
+ */
+function conIdPropio(a: AccionTimeline, textos: OverlayTexto[], declarados: Set<string>): AccionTimeline {
+  if (a?.tipo !== 'addText' || !declarados.size) return a
+  const pedido = typeof a.id === 'string' ? a.id.trim() : ''
+  if (pedido) {
+    if (declarados.has(pedido))
+      throw new Error(`«${pedido}» es una capa del estilo: es de solo lectura. Usa otro id para un texto propio.`)
+    return a
+  }
+  let n = textos.length + 1
+  if (!declarados.has(`txt-${n}`)) return a
+  const propios = new Set(textos.map((t) => t.id))
+  while (declarados.has(`txt-${n}`) || propios.has(`txt-${n}`)) n++
+  return { ...a, id: `txt-${n}` }
+}
+
 /** La fecha del cambio más reciente entre los clips y lo que el GET devuelve: si no cambió, se reusa la medición. */
 function huellaDe(proyecto: string, clips: { t: number }[]): number {
   let h = 0
@@ -1995,6 +2014,8 @@ export function recortes(
       } catch {}
 
       let docActual = inicial
+      // Los ids de las capas del estilo: un texto propio no toma uno (se vería como la capa y guardar lo dejaría caer).
+      const declaradosAcc = textosDeclarados(proyecto)
       let renderPedido: { formato?: FormatoVideo; exportar?: ExportPreset } | undefined
       let portadaPedida: string | undefined
       // La voz generada: `setVoiceLine` la cambia (se escribe en `voces/` al final) y `regenVoiceLine` pide una línea.
@@ -2026,7 +2047,10 @@ export function recortes(
             })
             continue
           }
-          const r = aplicarAccionTimeline({ clipsBase, doc: docActual, voces: vocesActuales }, a)
+          const r = aplicarAccionTimeline(
+            { clipsBase, doc: docActual, voces: vocesActuales },
+            conIdPropio(a, docActual.textos ?? [], declaradosAcc)
+          )
           if (r.voces) vocesActuales = r.voces
           else if (r.cambiado) docCambiado = true
           if (r.regenerarVoz) regenPedidas.push(r.regenerarVoz)
