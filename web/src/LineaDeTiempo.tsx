@@ -4,6 +4,7 @@ import { repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
+import { type Medio, medioDe, MIME_MEDIO } from './PanelMedios'
 import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
 import { TiraClip } from './TiraClip'
 import './LineaDeTiempo.css'
@@ -109,8 +110,10 @@ export type Editar = {
   audioBloqueado?: boolean
   onToggleSilencioPista?(carril: number | 'voz'): void
   onToggleBloquearAudio?(carril: number | 'voz'): void
-  onAbrirAgregarAudio?(): void
   onAgregarTexto?(): void
+  /** Soltar un elemento del panel Medios en el segundo `t`: sobre una fila de audio (`carril`) o, una transición, en la
+   *  unión más cercana (`union`). */
+  onSoltarMedio?(m: Medio, t: number, donde: { carril?: number | 'voz'; union?: number }): void
   onAbrirSubtitulos?(): void
   onTextoMover?(
     t: TextoClip,
@@ -231,7 +234,10 @@ export function LineaDeTiempo(props: {
   useEffect(() => setZoom(null), [props.sessionId])
   const ajustado = duracion > 0 && ancho > 0 ? ancho / duracion : 20
   const porSeg = Math.max(ajustado, Math.min(MAX_POR_SEGUNDO, zoom ?? 0))
-  const total = Math.max(ancho, Math.ceil(duracion * porSeg))
+  // Un audio puede seguir después del video (no se corta al añadirlo): la línea llega hasta su final, y lo que pasa del
+  // video se ve sombreado, porque no se exporta.
+  const largo = Math.max(duracion, ...(props.audios ?? []).map((a) => a.hasta))
+  const total = Math.max(ancho, Math.ceil(largo * porSeg))
 
   useLayoutEffect(() => {
     const el = scroller.current!
@@ -426,10 +432,45 @@ export function LineaDeTiempo(props: {
     }
   }
 
+  // Soltar algo del panel Medios: la línea marca dónde caerá (con el snap: cabezal y bordes) y, si es una transición,
+  // la unión más cercana. Lo que se arrastra se sabe por su tipo (`MIME_MEDIO-<tipo>`): sus datos solo se leen al soltar.
+  const [soltarMedio, setSoltarMedio] = useState<{ t: number; transicion: boolean } | null>(null)
+  function dondeSoltar(e: React.DragEvent) {
+    const transicion = e.dataTransfer.types.includes(`${MIME_MEDIO}-transicion`)
+    const t = snapMarca(tiempoEn(e.clientX), e.shiftKey).t
+    if (transicion) {
+      let union: number | undefined
+      for (let i = 0; i < props.escenas.length - 1; i++)
+        if (union === undefined || Math.abs(props.escenas[i].hasta - t) < Math.abs(props.escenas[union].hasta - t))
+          union = i
+      return { transicion, union, t: union === undefined ? t : props.escenas[union].hasta }
+    }
+    const fila = (e.target as HTMLElement).closest?.<HTMLElement>('.pista-audio-clips')?.dataset.carril
+    const carril = fila === undefined ? undefined : fila === 'voz' ? ('voz' as const) : Number(fila)
+    return { transicion, t, carril }
+  }
+  function sobreLinea(e: React.DragEvent) {
+    if (!props.editar?.onSoltarMedio || !e.dataTransfer.types.includes(MIME_MEDIO)) return
+    const d = dondeSoltar(e)
+    if (d.transicion && d.union === undefined) return setSoltarMedio(null)
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    if (soltarMedio?.t !== d.t || soltarMedio.transicion !== d.transicion)
+      setSoltarMedio({ t: d.t, transicion: d.transicion })
+  }
+  function soltar(e: React.DragEvent) {
+    const m = medioDe(e.dataTransfer.getData(MIME_MEDIO))
+    setSoltarMedio(null)
+    if (!m || !props.editar?.onSoltarMedio) return
+    e.preventDefault()
+    const d = dondeSoltar(e)
+    props.editar.onSoltarMedio(m, d.t, { carril: 'carril' in d ? d.carril : undefined, union: d.union })
+  }
+
   const paso = PASOS.find((s) => s * porSeg >= 72) ?? 1200
   const primera = Math.floor(izq / porSeg / paso) * paso
   const marcas: number[] = []
-  for (let t = primera; t <= Math.min(duracion, (izq + ancho) / porSeg + paso); t += paso)
+  for (let t = primera; t <= Math.min(largo, (izq + ancho) / porSeg + paso); t += paso)
     marcas.push(Math.round(t * 100) / 100)
 
   // Las pistas que hay: las escenas si las marca el video (o mientras no hay nada), las piezas en cuanto se conocen.
@@ -829,17 +870,6 @@ export function LineaDeTiempo(props: {
                       <Icono de={bloqueada ? 'candado' : 'candadoAbierto'} />
                     </button>
                   )}
-                  {i === 0 && props.editar.onAbrirAgregarAudio && (
-                    <button
-                      type="button"
-                      className="linea-pista-btn"
-                      data-tip="Añadir música/audio"
-                      aria-label="Añadir música o audio a la pista"
-                      onClick={() => props.editar?.onAbrirAgregarAudio?.()}
-                    >
-                      <Icono de="mas" />
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -859,6 +889,11 @@ export function LineaDeTiempo(props: {
           setFantasma(null)
           setSnapLocal(null)
         }}
+        onDragOver={sobreLinea}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSoltarMedio(null)
+        }}
+        onDrop={soltar}
       >
         <div className="linea-pistas" style={{ width: total, ...filas }}>
           <div className="regla">
@@ -941,6 +976,21 @@ export function LineaDeTiempo(props: {
               <span className="linea-rango-tag mono">
                 {mmss(props.rango[0], true)} – {mmss(props.rango[1], true)}
               </span>
+            </div>
+          )}
+          {largo > duracion && (
+            <div
+              className="linea-fuera"
+              style={{ left: duracion * porSeg, width: (largo - duracion) * porSeg }}
+              title="Después del final del video: no se exporta"
+            />
+          )}
+          {soltarMedio && (
+            <div
+              className={`linea-soltar${soltarMedio.transicion ? ' union' : ''}`}
+              style={{ left: soltarMedio.t * porSeg }}
+            >
+              <span className="mono">{mmss(soltarMedio.t, true)}</span>
             </div>
           )}
           {guiaSnap !== null && guiaSnap !== undefined && (

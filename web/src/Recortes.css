@@ -1,7 +1,9 @@
-/* El recorte de los videos de clips en la pestaña Video (`RecortesClip.tsx`): el monitor en vivo a la izquierda y el
-   Inspector contextual a la derecha; abajo la línea de tiempo con control directo de volumen y fades. */
+/* El recorte de los videos de clips en la pestaña Video (`RecortesClip.tsx`): el panel Medios a la izquierda
+   (`PanelMedios.css`), el monitor en vivo al centro y el Inspector contextual a la derecha; abajo la línea de tiempo
+   con control directo de volumen y fades. */
 
 .estudio-video-clips { flex-direction: row !important; min-width: 0; min-height: 0; }
+.rec-centro { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .estudio-video-clips .monitor-marco { flex: 1; min-width: 0; min-height: 0; }
 
 /* Inspector contextual derecho: Clip, Audio o Unión/Transición */
@@ -128,6 +130,8 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+/* Un icono dentro de una pastilla («Reversa», «Duplicar», «Congelar»): sin tamaño, el SVG tomaba el ancho del botón. */
+.rec-pill .ico { width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
 .rec-pill:hover {
   color: var(--text);
   border-color: var(--line-fuerte);
@@ -303,62 +307,13 @@
   text-shadow: -2px -2px 0 var(--media-bg), 2px -2px 0 var(--media-bg), -2px 2px 0 var(--media-bg), 2px 2px 0 var(--media-bg), 3px 4px 0 var(--media-bg), 4px 5px 0 var(--media-bg);
 }
 
-/* Modal/cajón compacto para agregar música o audio del proyecto */
-.rec-agregar-audio {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--line);
-  background: var(--panel-2);
-}
-.rec-agregar-lista {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 140px;
-  overflow-y: auto;
-}
-.rec-agregar-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 11.5px;
-  text-align: left;
-}
-.rec-agregar-item:hover {
-  border-color: var(--accent);
-}
-.rec-agregar-subir {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 7px;
-  border: 1px dashed var(--line-fuerte);
-  color: var(--text-2);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.rec-agregar-subir:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 @container (max-width: 680px) {
-  .estudio-video-clips { flex-direction: column !important; }
+  .rec-centro { flex-direction: column; }
   .rec-inspector { width: 100%; max-width: none; max-height: min(46vh, 340px); border-left: 0; border-top: 1px solid var(--line); }
 }
 
 @media (max-width: 980px) {
-  .estudio-video-clips { flex-direction: column !important; }
+  .rec-centro { flex-direction: column; }
   .rec-inspector { width: 100%; max-width: none; max-height: min(46vh, 340px); border-left: 0; border-top: 1px solid var(--line); }
 }
 

@@ -307,6 +307,8 @@ const TRAZOS = {
   duplicar: ['M8 8h12v12H8z', 'M16 8V4H4v12h4'],
   congelar: ['M12 2v20', 'M2 12h20', 'm4.93 4.93 14.14 14.14', 'm19.07 4.93-14.14 14.14'],
   reversa: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5'],
+  // Dos tomas que se cruzan: la pestaña Transiciones del panel Medios.
+  transicion: ['M4 5l8 7-8 7z', 'M20 5l-8 7 8 7z'],
   rombo: ['M12 3 21 12 12 21 3 12Z'],
   texto: ['M4 7V4h16v3', 'M9 20h6', 'M12 4v16']
 }
