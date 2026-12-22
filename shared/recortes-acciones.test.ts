@@ -367,3 +367,53 @@ test('borrar un audio separado no devuelve el sonido al clip; el clip sin pistas
   const musica: PistaAudio = { ...sep.audios[0], id: 'm', origenClip: undefined }
   assert.equal(quitarAudiosEnEdicion({ ajustes, audios: [musica] }, ['m']).ajustes, ajustes)
 })
+
+test('con audioOffset, lo separado queda donde sonaba enlazado (como `unir.py`), por los cuatro caminos; enlazar lo devuelve', () => {
+  // `unir.py` toma para cada tramo [a, b] del video el audio [a - off, b - off] de la fuente, dentro del archivo, con
+  // silencio donde no hay. esc-02 (6 s) va a 2× con [1, 2] quitado y el audio 0,5 s atrasado: sus tramos [0, 1] y
+  // [2, 6] suenan [0, 0,5] (tras 0,25 s de silencio, en 8,25) y [1,5, 5,5] (en 8,5).
+  const clipsBase = [clip('esc-01', 8), clip('esc-02', 6)]
+  const doc: RecortesDoc = { version: 2, clips: { 'esc-02': { velocidad: 2, quita: [[1, 2]], audioOffset: 0.5 } } }
+  const nombres = new Set(clipsBase.map((c) => c.nombre))
+  const ed = {
+    ajustes: normalizarRecortes(doc, nombres, Object.fromEntries(clipsBase.map((c) => [c.nombre, c.duracion]))),
+    audios: [] as PistaAudio[],
+    orden: [] as string[]
+  }
+  const idDe = (k: number) => `p-${k}`
+  const tramos = (audios: PistaAudio[]) => audios.map((a) => [r2(a.inicio), r2(a.fin), r2(a.en)])
+  const esperado = [
+    [0, 0.5, 8.25],
+    [1.5, 5.5, 8.5]
+  ]
+  const boton = separarAudioEnEdicion(clipsBase, ed, 'esc-02', idDe)
+  assert.deepEqual(tramos(boton.audios), esperado)
+  const agente = aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'detachAudio', clipId: 'esc-02' })
+  assert.deepEqual(tramos(agente.doc.audios ?? []), esperado)
+  const arrastre = parchearAudioEnEdicion(clipsBase, ed, { origenClip: 'esc-02', en: 8.5 }, idDe, (x) => x)
+  assert.deepEqual(tramos(arrastre.audios), esperado)
+  // El corte en 9,5 s: 1 s de línea tras 8,5 son 2 s de fuente.
+  const corte = cortarAudioEnEdicion(clipsBase, ed, { origenClip: 'esc-02', en: 8.5 }, 9.5, idDe, 'der')
+  assert.deepEqual(tramos(corte.audios), [esperado[0], [1.5, 3.5, 8.5], [3.5, 5.5, 9.5]])
+  // Adelantado (offset negativo): el final del archivo deja silencio al final, no corre el tramo.
+  const adelantado = separarAudioEnEdicion(
+    [clip('esc-01', 4)],
+    {
+      ajustes: normalizarRecortes({ version: 2, clips: { 'esc-01': { audioOffset: -1 } } }, new Set(['esc-01']), {
+        'esc-01': 4
+      }),
+      audios: []
+    },
+    'esc-01',
+    idDe
+  )
+  assert.deepEqual(tramos(adelantado.audios), [[1, 4, 0]])
+  // El clip guarda su `audioOffset` mientras está separado: enlazar lo devuelve tal cual.
+  assert.equal(boton.ajustes['esc-02'].audioOffset, 0.5)
+  const en = aplicarAccionTimeline(
+    { clipsBase, doc: agente.doc },
+    { tipo: 'detachAudio', clipId: 'esc-02', separar: false }
+  )
+  assert.equal(en.doc.clips['esc-02'].audioOffset, 0.5)
+  assert.equal(en.doc.clips['esc-02'].silencio, false)
+})
