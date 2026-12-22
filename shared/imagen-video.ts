@@ -45,7 +45,7 @@ export function hashNombre(s: string): number {
 export const movimientoDeImagen = (nombre: string): ModoImagenVideo =>
   MODOS_IMAGEN_VIDEO[hashNombre(nombre) % MODOS_IMAGEN_VIDEO.length]
 
-/** Cómo se llama cada movimiento en la interfaz (los zooms y paneos de las plantillas de CapCut/TikTok). */
+/** Cómo se llama cada movimiento en la interfaz (los zooms y paneos de las plantillas de videos cortos). */
 export const NOMBRES_MOVIMIENTO = [
   'Acercar suave',
   'Alejar',

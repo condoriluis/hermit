@@ -1,10 +1,10 @@
 /* El recorte de los videos de clips en la pestaña Video (`RecortesClip.tsx`): el monitor en vivo a la izquierda y el
-   Inspector contextual tipo CapCut a la derecha; abajo la línea de tiempo con control directo de volumen y fades. */
+   Inspector contextual a la derecha; abajo la línea de tiempo con control directo de volumen y fades. */
 
 .estudio-video-clips { flex-direction: row !important; min-width: 0; min-height: 0; }
 .estudio-video-clips .monitor-marco { flex: 1; min-width: 0; min-height: 0; }
 
-/* Inspector contextual derecho (CapCut): Clip, Audio o Unión/Transición */
+/* Inspector contextual derecho: Clip, Audio o Unión/Transición */
 .rec-inspector {
   flex: none;
   width: clamp(300px, 34%, 400px);
@@ -409,7 +409,7 @@
   border-color: var(--accent);
   color: var(--accent);
 }
-/* Exportar MP4: diálogo modal (como el de CapCut). Vive fuera de `.transporte`, que recorta lo que sobresale. */
+/* Exportar MP4: diálogo modal. Vive fuera de `.transporte`, que recorta lo que sobresale. */
 .rec-export-modal { width: min(400px, calc(100vw - 32px)); }
 .rec-export-campos { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
 
@@ -434,7 +434,7 @@
 .rec-forma-txt i { font-style: normal; font-size: 9px; color: var(--muted); white-space: nowrap; }
 .rec-pill-formato.activa .rec-forma-txt i { color: var(--accent); opacity: 0.85; }
 
-/* El barrido del render sobre la vista previa, como en CapCut: un borde luminoso recorre el perímetro del marco en
+/* El barrido del render sobre la vista previa: un borde luminoso recorre el perímetro del marco en
    sentido horario según el % real del rearme, con cabeza brillante, y un chip con el número arriba a la derecha. */
 .monitor-render { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .monitor-render-vello {

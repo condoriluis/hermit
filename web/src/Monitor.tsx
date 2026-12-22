@@ -36,7 +36,7 @@ export type PropsDeVideo = {
   trabaja: boolean
   /** Lleva el estudio a la fase Video: tocar la línea de tiempo desde otra fase es querer verlo. */
   onVer(): void
-  /** Avisa cuando el monitor está en el editor CapCut, para que el estudio esconda el chat mientras se edita a mano. */
+  /** Avisa cuando el monitor está en la vista Editor, para que el estudio esconda el chat mientras se edita a mano. */
   onEditor?(editando: boolean): void
 }
 
@@ -445,7 +445,7 @@ export function Monitor({
   const armando = modo === 'vivo' && (!!m.marcos.nuevo || !!m.motor?.armando)
   const errorMotor = m.motor?.error
 
-  // La ventana flotante (como la de CapCut): el mismo marco cubriendo la columna del chat, de su misma altura, para
+  // La ventana flotante: el mismo marco cubriendo la columna del chat, de su misma altura, para
   // ver el video grande en pantallas chicas. Es el mismo nodo en el DOM — solo cambia su CSS— así que el video en
   // vivo sigue sonando y en el mismo segundo.
   const [flotante, setFlotante] = useState(false)
@@ -621,7 +621,7 @@ export function Monitor({
                   <span className="spinner" /> Actualizando
                 </span>
               )}
-              {/* El render del estilo en curso: el borde del marco se llena con su %, como en CapCut. */}
+              {/* El render del estilo en curso: el borde del marco se llena con su %. */}
               {m.progresoRender !== undefined && (
                 <div className="monitor-progreso" style={{ '--p': m.progresoRender } as React.CSSProperties}>
                   <span className="monitor-progreso-pct">{m.progresoRender}%</span>

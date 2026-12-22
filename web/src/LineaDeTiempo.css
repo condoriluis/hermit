@@ -9,7 +9,7 @@
 .linea-barra button:disabled { opacity: 0.35; cursor: default; }
 .linea-barra button.activa { color: var(--accent); background: var(--accent-soft); }
 .linea-barra button .ico { width: 14px; height: 14px; }
-/* Tooltips CapCut en barra y encabezados: siempre hacia arriba, jamás tapan la regla ni las pistas. */
+/* Tooltips en barra y encabezados: siempre hacia arriba, jamás tapan la regla ni las pistas. */
 .linea [data-tip]::after {
   content: attr(data-tip);
   position: absolute;
@@ -141,7 +141,7 @@
 .cabezal { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent-hover); pointer-events: none; will-change: transform; }
 .cabezal::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--accent-hover); }
 
-/* La marca de corte (clic en un clip, estilo CapCut): la línea vertical y sus opciones. */
+/* La marca de corte (clic en un clip): la línea vertical y sus opciones. */
 .marca-corte { position: absolute; top: 22px; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent-hover); pointer-events: none; z-index: 4; }
 .marca-corte::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--accent-hover); }
 /* La marca sobre la fila de audio se tiñe de otro color: el corte afecta solo a esa pista. */
@@ -152,7 +152,7 @@
 .marca-btn .ico { width: 16px; height: 16px; }
 .linea-rango-tag { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); padding: 0 5px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); font-size: 9.5px; line-height: 14px; white-space: nowrap; color: var(--text); }
 
-/* Pista de audio tipo CapCut: onda escalada, línea horizontal de volumen arrastrable arriba/abajo y manijas de fade. */
+/* Pista de audio: onda escalada, línea horizontal de volumen arrastrable arriba/abajo y manijas de fade. */
 .pista-audio-clips { position: relative; overflow: hidden; }
 .pista-audio-clips.silenciada { opacity: 0.52; }
 .pista-audio-clips.destino { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }

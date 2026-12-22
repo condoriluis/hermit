@@ -64,7 +64,7 @@ export type AudioClip = {
 }
 
 /** Modo recorte (los videos de clips, `RecortesClip.tsx`): manijas en los bordes de cada escena para arrastrar su
- *  inicio/fin, una marca en cada unión para elegir la transición, y la tijera de CapCut: un clic en un clip marca el
+ *  inicio/fin, una marca en cada unión para elegir la transición, y la tijera: un clic en un clip marca el
  *  punto de corte con su línea vertical y sus opciones. `dt` son segundos de la línea; `fase` marca el arrastre. */
 export type Editar = {
   onBorde(
@@ -78,7 +78,7 @@ export type Editar = {
   /** Lo que lleva la unión tras la escena `i` (la transición elegida), para su marca. */
   union?(i: number): string
   /** Un clic en la línea: `t` es el segundo marcado (el punto de corte) y `pista` sobre cuál cayó
-   *  (video o audio, como en CapCut cada una corta lo suyo); sin `t`, el clic soltó la marca. */
+   *  (video o audio: cada una corta lo suyo); sin `t`, el clic soltó la marca. */
   onMarca?(t?: number, pista?: 'video' | 'audio'): void
   /** El segundo marcado para cortar, si lo hay: dibuja la línea vertical y las opciones. */
   marca?: number
@@ -202,7 +202,7 @@ export function LineaDeTiempo(props: {
   /** La pieza elegida (un clic en ella o en el cuadro). */
   pieza?: string
   audioElegido?: string
-  /** Las demás piezas de audio elegidas junto a `audioElegido` (Ctrl+clic, como en CapCut). */
+  /** Las demás piezas de audio elegidas junto a `audioElegido` (Ctrl+clic). */
   audioExtras?: string[]
   /** Estado por fila de audio (`voz` o número): silenciada/bloqueada/mudos. */
   audioPistas?: Record<string, { silenciada?: boolean; bloqueada?: boolean; mudos?: string[] }>
@@ -438,7 +438,7 @@ export function LineaDeTiempo(props: {
   const carriles = useMemo(() => enCarriles(props.piezas), [props.piezas])
   const nCarriles = carriles.length ? Math.max(...carriles) + 1 : 0
   const audios = props.audios ?? []
-  // Carriles de audio como en CapCut: el sonido de los clips comparte la fila «voz»; los audios añadidos se
+  // Carriles de audio: el sonido de los clips comparte la fila «voz»; los audios añadidos se
   // reparten en filas por solape — cada uno cae en la primera donde no pisa a otro— y el que el usuario arrastró
   // a otra fila (`carril`) se queda fija ahí. Mientras se arrastra, la pieza queda fijada a su fila de origen
   // (sin saltar a mitad del gesto) y un fantasma la dibuja en la fila que quedaría debajo del puntero.
@@ -1479,7 +1479,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
     e.preventDefault()
     e.stopPropagation()
     const el = e.currentTarget as HTMLElement
-    // La fila de audio bajo un punto de la pantalla (para soltar el clip en otra pista, como en CapCut).
+    // La fila de audio bajo un punto de la pantalla (para soltar el clip en otra pista).
     const carrilEn = (x: number, y: number): string | undefined => {
       for (const n of document.elementsFromPoint(x, y)) {
         const p = (n as HTMLElement).closest?.('.pista-audio-clips') as HTMLElement | null
@@ -1679,7 +1679,7 @@ const OndaClip = memo(function OndaClip({
       g.globalAlpha = 0.72
       g.fillRect(x, medio - h / 2, 1.4, h)
     }
-    // Rampa visual de Fade In / Fade Out sobre la onda (como CapCut)
+    // Rampa visual de Fade In / Fade Out sobre la onda
     if (fadeIn > 0.01 || fadeOut > 0.01) {
       g.fillStyle = color
       g.globalAlpha = 0.14

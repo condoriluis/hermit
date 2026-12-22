@@ -1,5 +1,5 @@
 """
-Auto-subtítulos estilo CapCut para cualquier proyecto de vídeo (clips de escena o MP4 de post-edición).
+Auto-subtítulos palabra a palabra, como los de los videos cortos, para cualquier proyecto de vídeo (clips de escena o MP4 de post-edición).
 Extrae el audio del montaje en `revision/auto-subs.wav`, lo transcribe con Whisper (`hermit.transcribir`)
 y escribe JSON en stdout: `{"segmentos": [{"start", "end", "text"}], "idioma": "..."}`.
 No guarda la transcripción: `revision/transcripcion.json` es la caché de otros estilos y la de unos clips

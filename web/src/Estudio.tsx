@@ -112,7 +112,7 @@ export function Estudio({
   // La línea de tiempo (monitor, escenas, audio) es cosa de los videos: una imagen, un artículo o una presentación no
   // tienen video en vivo, así que su fila inferior no existe (`sin-linea` en el grid).
   const esVideo = esDeVideo(card)
-  // El editor CapCut lo avisa por `onEditor`: mientras se edita a mano el chat se esconde solo (sin tocar la
+  // La vista Editor lo avisa por `onEditor`: mientras se edita a mano el chat se esconde solo (sin tocar la
   // preferencia guardada) y vuelve al salir de la vista Editor.
   const [editorAbierto, setEditorAbierto] = useState(false)
   const props: PropsDeVideo | undefined =
@@ -191,7 +191,7 @@ export function Estudio({
     })
   }, [])
 
-  // En el editor CapCut el chat se esconde solo (sin tocar la preferencia guardada) y vuelve al salir de la vista.
+  // En la vista Editor el chat se esconde solo (sin tocar la preferencia guardada) y vuelve al salir de la vista.
   const editorOculta = editorAbierto && !!props?.visible
   const chatFuera = chatColapsado || editorOculta
   const columnasGrid = chatFuera ? 'minmax(0, 1fr) 0px' : `minmax(0, 1fr) ${chatAncho}px`

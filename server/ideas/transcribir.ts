@@ -476,7 +476,7 @@ async function audio(v: VideoYT, enlace: string | undefined, tmp: string, signal
 
 /**
  * Cómo se escriben los nombres del nicho, para Whisper: las palabras con mayúscula que más se repiten en los títulos y
- * descripciones de los videos (Claude, ChatGPT, CapCut…). Un nombre lleva mayúscula también a media frase, en al menos 3
+ * descripciones de los videos (Claude, ChatGPT…). Un nombre lleva mayúscula también a media frase, en al menos 3
  * videos, y más veces con ella que sin ella: así no entra la que solo la lleva por abrir la frase («Sígueme», «Así»). Sin
  * ellas, Whisper oía «Cloud» donde decían «Claude».
  */

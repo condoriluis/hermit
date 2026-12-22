@@ -47,7 +47,7 @@ export type EstadoEditorClips = {
   dragBase: SnapshotEdicion | null
   seleccion: SeleccionEditor
   marca: number | undefined
-  /** Sobre qué pista cayó la marca de corte: el video o el audio (como en CapCut, cada una corta lo suyo). */
+  /** Sobre qué pista cayó la marca de corte: el video o el audio (cada una corta lo suyo). */
   marcaPista?: 'video' | 'audio'
   snap: boolean
 }

@@ -8,7 +8,7 @@ const ruido =
 /**
  * GlitchCorte: el corte «se corrompe» — franjas RGB desplazadas, bloques de
  * ruido que saltan y líneas de escaneo, todo determinista por cuadro. Es el
- * glitch de CapCut hecho con capas (no necesita el frame de abajo: el efecto
+ * glitch de los edits de video corto hecho con capas (no necesita el frame de abajo: el efecto
  * se lee por sí solo). `intensidad` 0-1.
  *
  *   <Sequence from={corte - 4} durationInFrames={10}><GlitchCorte /></Sequence>

@@ -143,7 +143,7 @@ export type DatosRecortes = {
 }
 export type Ajuste = AjusteClip
 
-/** Las transiciones que el editor ofrece (las más usadas de CapCut/ffmpeg); `unir.py` acepta más si se escriben a mano. */
+/** Las transiciones que el editor ofrece (las más usadas de xfade de ffmpeg); `unir.py` acepta más si se escriben a mano. */
 export const TRANSICIONES = TRANSICIONES_UI
 const NOMBRE = new Map(TRANSICIONES)
 
@@ -544,7 +544,7 @@ export function MonitorRecortes(props: {
   vistaSelector?: ReactNode
   /** Aviso cuando el rearme termina (listo, error o interrumpido): para notificar y saltar a «Exportado». */
   onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido') => void
-  /** Inspector lateral contextual tipo CapCut (propiedades de Clip, Audio o Unión). */
+  /** Inspector lateral contextual (propiedades de Clip, Audio o Unión). */
   inspector?: ReactNode
 }) {
   const { datos, ajustes } = props
@@ -1208,7 +1208,7 @@ export function MonitorRecortes(props: {
     },
     []
   )
-  // Tamaño del marco para el SVG del barrido de exportación (borde horario, como CapCut).
+  // Tamaño del marco para el SVG del barrido de exportación (borde horario).
   useEffect(() => {
     const el = refRender.current
     if (!el || !corriendo) return
@@ -1466,12 +1466,12 @@ export function MonitorRecortes(props: {
               {termino && <div className="monitor-vacio">Fin del video · «Exportar MP4» genera el archivo final</div>}
               {estado.estado === 'corriendo' && (
                 <div className="monitor-render" ref={refRender} aria-hidden="true">
-                  {/* Velo como en CapCut: el preview se apaga mientras renderiza y no acepta clics. */}
+                  {/* Velo: el preview se apaga mientras renderiza y no acepta clics. */}
                   <div className="monitor-render-vello" />
                   {tamRender.w > 8 &&
                     tamRender.h > 8 &&
                     (() => {
-                      // Borde horario como en CapCut: el % recorre el perímetro del marco en sentido horario desde la
+                      // Borde horario: el % recorre el perímetro del marco en sentido horario desde la
                       // esquina superior izquierda, con cabeza brillante; el resto queda en un borde tenue. Va pegado
                       // al filo del monitor (m = 3): más adentro se veía un hueco entre el marco y el recorrido.
                       const m = 3

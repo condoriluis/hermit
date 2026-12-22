@@ -51,7 +51,7 @@ const TRAZOS = {
     'M14.47 14.48 20 20',
     'M8.12 8.12 12 12'
   ],
-  // Las tijeras de la línea de tiempo: el clip partido por la marca — C de esquinas cuadradas, como en CapCut.
+  // Las tijeras de la línea de tiempo: el clip partido por la marca — C de esquinas cuadradas.
   corte: ['M5 4h6v16H5', 'M19 4H13v16h6'],
   corteIzq: ['M10 4h6v16h-6'],
   corteDer: ['M15 4H9v16h6'],
