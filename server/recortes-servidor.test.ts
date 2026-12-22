@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -188,6 +197,44 @@ test('guardar sin tocar los subtítulos no los apaga; quitarlos todos sí', { sk
   } finally {
     rmSync(archivo, { force: true })
     rmSync(join(proyecto, 'revision', 'acciones.jsonl'), { force: true })
+  }
+})
+
+// Una escena con voz generada (`voces/esc-NN.json` y su `revision/esc-NN-voz.mp4`, como las deja `voz_tts.py`): el
+// GET lo dice en el clip, y separar su audio (aquí, la acción del agente) da esa voz, no el audio del clip.
+test('una escena con voz generada: el GET la nombra y separar su audio da esa voz', { skip: !hayFfmpeg }, async () => {
+  const voces = join(proyecto, 'voces')
+  const revision = join(proyecto, 'revision')
+  mkdirSync(voces, { recursive: true })
+  mkdirSync(revision, { recursive: true })
+  const voz = join(revision, 'esc-03-voz.mp4')
+  try {
+    writeFileSync(join(voces, 'personajes.json'), JSON.stringify({ Ana: 'voz-1' }))
+    writeFileSync(join(voces, 'esc-03.json'), JSON.stringify([{ quien: 'Ana', texto: 'Hola.' }]))
+    // Sin el MP4 de la voz todavía (no se ha armado), no hay voz que separar.
+    const antes = await json(`/api/recortes?${q()}`)
+    assert.equal(antes.clips.find((c: { nombre: string }) => c.nombre === 'esc-03').voz, undefined)
+    copyFileSync(join(proyecto, 'clips', 'esc-03.mp4'), voz)
+    const d = await json(`/api/recortes?${q()}`)
+    assert.deepEqual(
+      d.clips.filter((c: { voz?: string }) => c.voz).map((c: { nombre: string; voz: string }) => [c.nombre, c.voz]),
+      [['esc-03', 'revision/esc-03-voz.mp4']]
+    )
+    const r = await json('/api/recortes/acciones', {
+      method: 'POST',
+      body: JSON.stringify({ proyecto, accion: { tipo: 'detachAudio', clipId: 'esc-03' } })
+    })
+    assert.equal(r.ok, true)
+    const guardado = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+    assert.deepEqual(
+      guardado.audios.map((a: { src: string; origenClip: string }) => [a.origenClip, a.src]),
+      [['esc-03', 'revision/esc-03-voz.mp4']]
+    )
+  } finally {
+    rmSync(voces, { recursive: true, force: true })
+    rmSync(voz, { force: true })
+    rmSync(join(proyecto, 'recortes.json'), { force: true })
+    rmSync(join(revision, 'acciones.jsonl'), { force: true })
   }
 })
 
