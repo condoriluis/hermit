@@ -203,6 +203,24 @@ export const TIPOS_ACCION = new Set<string>([
   'regenVoiceLine'
 ])
 
+/**
+ * Por qué no se exporta un proyecto, o `undefined` si se puede (Spec 15.M, issue 165, decisión D3 c). En modo `post` el
+ * export arma un solo video con todas las fuentes y lo escribe sobre la primera: con varios MP4 terminados en la carpeta
+ * (los clips de «Clips», cada uno para publicar aparte) uniría los clips y borraría el primero. Abrirlo y editarlo, sí.
+ * Lo usan el GET (la interfaz apaga «Exportar» con este mensaje), `POST /api/recortes/rearmar` y la acción `render`.
+ */
+export function exportNegado(modo: 'clips' | 'post' | undefined, entregables: number): string | undefined {
+  if (modo !== 'post' || entregables <= 1) return undefined
+  return (
+    `No se exporta: esta carpeta tiene ${entregables} videos, uno por clip, y «Exportar» los uniría encima del primero. ` +
+    'Puedes verlos y editarlos; cada clip se exportará por su cuenta más adelante.'
+  )
+}
+
+/** ¿Pide el lote de acciones un render? Así el servidor lo niega antes de aplicar nada. */
+export const pideRender = (acciones: unknown[]): boolean =>
+  acciones.some((a) => !!a && typeof a === 'object' && (a as { tipo?: unknown }).tipo === 'render')
+
 export type EstadoTimelineMutable = {
   clipsBase: ClipRecorte[]
   doc: RecortesDoc
