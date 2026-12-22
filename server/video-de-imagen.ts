@@ -291,12 +291,17 @@ export async function pistasDeBiblioteca(): Promise<
 const MAX_PISTA = 100_000_000
 
 /**
- * Guarda en `data/musica/` una pista que sube el usuario (el cuerpo crudo del POST). El nombre se limpia como los
+ * Guarda en `carpeta` (por defecto `data/musica/`; el Editor la usa para `audio/` del proyecto) una pista que sube el
+ * usuario (el cuerpo crudo del POST). El nombre se limpia como los
  * adjuntos y, si ya hay uno igual, se le pone `-2`, `-3`… Antes de aceptarla se comprueba que el archivo sea audio de
  * verdad (ffprobe: tiene que tener una pista de sonido) y que no pase de 100 MB; si no, no queda nada en disco.
  * Devuelve el nombre guardado; `undefined` si la extensión no es de audio, el contenido no suena o la escritura falló.
  */
-export async function subirPista(req: IncomingMessage, nombre: string): Promise<string | undefined> {
+export async function subirPista(
+  req: IncomingMessage,
+  nombre: string,
+  carpeta = CARPETA_MUSICA
+): Promise<string | undefined> {
   const ext = extname(nombre).toLowerCase()
   if (!EXTES_PISTA.has(ext)) return undefined
   if (Number(req.headers['content-length'] ?? 0) > MAX_PISTA) {
@@ -306,9 +311,9 @@ export async function subirPista(req: IncomingMessage, nombre: string): Promise<
   const limpio = nombreAdjunto(basename(nombre)) || `pista${ext}`
   const base = basename(limpio, extname(limpio))
   const extension = extname(limpio).toLowerCase() || ext
-  mkdirSync(CARPETA_MUSICA, { recursive: true })
-  let destino = join(CARPETA_MUSICA, base + extension)
-  for (let n = 2; existsSync(destino); n++) destino = join(CARPETA_MUSICA, `${base}-${n}${extension}`)
+  mkdirSync(carpeta, { recursive: true })
+  let destino = join(carpeta, base + extension)
+  for (let n = 2; existsSync(destino); n++) destino = join(carpeta, `${base}-${n}${extension}`)
   try {
     // El tamaño se cuenta al vuelo: el `content-length` puede faltar o mentir (un chunked no lo trae).
     let bytes = 0

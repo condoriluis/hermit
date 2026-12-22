@@ -10,18 +10,23 @@
  *   POST /api/recortes            {sesion|ruta, recortes} → guarda recortes.json
  *   POST /api/recortes/rearmar    {sesion|ruta}             → lanza `unir.py` en segundo plano y devuelve al momento
  *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
+ *
+ * El panel Medios (`server/biblioteca-medios.ts`): `GET /api/recortes/sonidos` (el catálogo), `GET
+ * /api/recortes/sonido?id=` (uno, para escucharlo), `POST /api/recortes/medio {…, origen, id}` (copia música o un sonido
+ * a `audio/` del proyecto) y `POST /api/recortes/importar?…&nombre=` (un audio de la computadora, cuerpo crudo).
+ * `GET /api/recortes?…&abrir=1`, la primera lectura al abrir el proyecto, borra las copias que ya nadie usa.
  */
 import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { dos } from '../shared/formato.ts'
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { copyFile, writeFile } from 'node:fs/promises'
+import { copyFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { guardar } from './disco.ts'
-import { enPiezas, finalDe, folderOf } from './etapas.ts'
+import { enPiezas, finalDe, folderOf, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
 import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
@@ -57,6 +62,14 @@ import {
 } from '../shared/recortes.ts'
 import { aplicarAccionTimeline, type AccionTimeline } from '../shared/recortes-acciones.ts'
 import { servirOnda } from './motor.ts'
+import {
+  archivoDeSonido,
+  catalogoSonidos,
+  copiarAlProyecto,
+  importarAudio,
+  limpiarCopias
+} from './biblioteca-medios.ts'
+import { archivoDePista, listaPistas } from './video-de-imagen.ts'
 import { duracion, duracionDelVideo, rutaPython, tamanoDelVideo } from './medios.ts'
 import { indicesDe, servirHoja } from './tiras.ts'
 import { proxiesApi } from './proxies.ts'
@@ -827,6 +840,33 @@ export function recortes(
       if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
       return proxiesApi(req, res, url, p.proyecto, () => clipsDe(p.proyecto))
     }
+    // El catálogo de sonidos del panel Medios y cada sonido para escucharlo: de las skills, no de un proyecto.
+    if (url.pathname === '/api/recortes/sonidos' && req.method === 'GET') {
+      const sonidos = await catalogoSonidos()
+      return (json(res, 200, { sonidos: sonidos.map(({ ruta: _r, ...s }) => s) }), true)
+    }
+    if (url.pathname === '/api/recortes/sonido' && req.method === 'GET') {
+      const ruta = await archivoDeSonido(url.searchParams.get('id') ?? '')
+      if (!ruta) return (json(res, 404, { error: 'Ese sonido no está.' }), true)
+      return (servir(req, res, ruta, 'no-cache'), true)
+    }
+    // Importar un audio de la computadora: el cuerpo crudo, como «Añadir música», a `audio/` del proyecto.
+    if (url.pathname === '/api/recortes/importar' && req.method === 'POST') {
+      const p = proyectoDePeticion(q || undefined, qr || undefined, qp || undefined)
+      if (!p) {
+        req.resume()
+        return (json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' }), true)
+      }
+      const audio = await importarAudio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
+      if (!audio)
+        return (
+          json(res, 400, {
+            error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.'
+          }),
+          true
+        )
+      return (json(res, 200, { ok: true, audio }), true)
+    }
     const esGet = url.pathname === '/api/recortes' && req.method === 'GET'
     const esTimelineGet =
       (url.pathname === '/timeline' || url.pathname === '/api/recortes/timeline') && req.method === 'GET'
@@ -838,7 +878,7 @@ export function recortes(
     const esGuardar = url.pathname === '/api/recortes' && req.method === 'POST'
     const esAcciones =
       (url.pathname === '/timeline/acciones' || url.pathname === '/api/recortes/acciones') && req.method === 'POST'
-    const esSubirAudio = url.pathname === '/api/recortes/audio' && req.method === 'POST'
+    const esMedio = url.pathname === '/api/recortes/medio' && req.method === 'POST'
     const esAutoSubs = url.pathname === '/api/recortes/subtitulos' && req.method === 'POST'
     const esRearmar = url.pathname === '/api/recortes/rearmar' && req.method === 'POST'
     const esHilo = url.pathname === '/api/recortes/hilo' && req.method === 'POST'
@@ -852,7 +892,7 @@ export function recortes(
       !esOnda &&
       !esGuardar &&
       !esAcciones &&
-      !esSubirAudio &&
+      !esMedio &&
       !esAutoSubs &&
       !esRearmar &&
       !esHilo
@@ -899,8 +939,7 @@ export function recortes(
     let proyectoParam: string | undefined
     let recs: unknown
     let cardIdPeticion: string | undefined
-    let audioNombre: string | undefined
-    let audioBase64: string | undefined
+    let medio: { origen?: unknown; id?: unknown } = {}
     let formatoPeticion: unknown
     let exportarPeticion: unknown
     let accionesBody: { accion?: AccionTimeline; acciones?: AccionTimeline[] } | undefined
@@ -915,8 +954,8 @@ export function recortes(
         proyecto?: string
         recortes?: unknown
         cardId?: string
-        nombre?: string
-        base64?: string
+        origen?: unknown
+        id?: unknown
         formato?: unknown
         exportar?: unknown
         accion?: AccionTimeline
@@ -927,8 +966,7 @@ export function recortes(
       proyectoParam = d.proyecto || undefined
       recs = d.recortes
       cardIdPeticion = d.cardId
-      audioNombre = d.nombre
-      audioBase64 = d.base64
+      medio = { origen: d.origen, id: d.id }
       formatoPeticion = d.formato
       exportarPeticion = d.exportar
       if (esAcciones) accionesBody = { accion: d.accion, acciones: d.acciones }
@@ -967,22 +1005,21 @@ export function recortes(
       return (json(res, 200, { audios: await audiosDe(proyecto) }), true)
     }
 
-    if (esSubirAudio) {
-      const rawName = basename((audioNombre ?? '').trim())
-      const ext = extname(rawName).toLowerCase()
-      if (!rawName || !AUDIO_EXT.has(ext))
-        return (json(res, 400, { error: 'Formato no admitido (usa MP3, WAV, M4A, AAC, OGG o FLAC).' }), true)
-      if (!audioBase64 || audioBase64.length > 35_000_000)
-        return (json(res, 400, { error: 'Archivo de audio vacío o demasiado grande (máx. ~25 MB).' }), true)
-      const limpio = rawName.replace(/[^a-zA-Z0-9._-]+/g, '-')
-      const dirAudio = join(proyecto, 'audio')
-      mkdirSync(dirAudio, { recursive: true })
-      const abs = join(dirAudio, limpio)
-      // Hasta ~25 MB: se escriben sin detener el servidor.
-      await writeFile(abs, Buffer.from(audioBase64, 'base64'))
-      const src = abs.replaceAll('\\', '/')
-      const audio = { nombre: basename(limpio, ext), src, duracion: await duracionAudio(abs) }
-      return (json(res, 200, { ok: true, audio }), true)
+    // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido).
+    if (esMedio) {
+      const id = typeof medio.id === 'string' ? medio.id : ''
+      let origen: string | undefined
+      let nombre = ''
+      if (medio.origen === 'musica') {
+        origen = archivoDePista(id)
+        nombre = listaPistas().find((x) => x.nombre === id)?.titulo ?? basename(id, extname(id))
+      } else if (medio.origen === 'sonido') {
+        const s = (await catalogoSonidos()).find((x) => x.id === id)
+        origen = s?.ruta
+        nombre = s?.nombre ?? ''
+      }
+      if (!origen) return (json(res, 404, { error: 'Ese medio ya no está en la biblioteca.' }), true)
+      return (json(res, 200, { ok: true, audio: await copiarAlProyecto(proyecto, origen, nombre) }), true)
     }
 
     if (esAutoSubs) {
@@ -1055,6 +1092,9 @@ export function recortes(
     }
 
     if (esGet) {
+      // Al abrir el proyecto (la primera lectura del Editor, aún sin historial de deshacer) se borran las copias del
+      // panel Medios que ya no usa ningún audio guardado. Nunca mientras se exporta: el export las está leyendo.
+      if (url.searchParams.get('abrir') === '1' && !corriendo.has(proyecto)) await limpiarCopias(proyecto)
       const { modo, clips } = await clipsMedidos(proyecto)
       const nombres = new Set(clips.map((c) => c.nombre))
       const duraciones = Object.fromEntries(clips.map((c) => [c.nombre, c.duracion]))
