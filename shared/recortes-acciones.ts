@@ -155,6 +155,12 @@ export type AccionTimeline =
       formato?: FormatoVideo
       exportar?: ExportPreset
     }
+  | {
+      idempotencyKey?: string
+      tipo: 'setCover'
+      /** Una imagen dentro de la carpeta del proyecto (relativa a ella o absoluta): pasa a ser la portada. */
+      archivo: string
+    }
 
 export const TIPOS_ACCION = new Set<string>([
   'split',
@@ -170,7 +176,8 @@ export const TIPOS_ACCION = new Set<string>([
   'setSpeed',
   'addText',
   'setKeyframes',
-  'render'
+  'render',
+  'setCover'
 ])
 
 export type EstadoTimelineMutable = {
@@ -183,7 +190,12 @@ export type ResultadoAccion = {
   cambiado: boolean
   detalle: string
   render?: { formato?: FormatoVideo; exportar?: ExportPreset }
+  /** `setCover`: la imagen que el servidor escala a la portada (no vive en `recortes.json`). */
+  portada?: string
 }
+
+/** Las imágenes que pueden ser portada: las que FFmpeg abre y `PORTADA.md` usa. */
+export const EXT_PORTADA = ['.png', '.jpg', '.jpeg', '.webp']
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.NaN)
 const round2 = (v: number) => Math.round(v * 100) / 100
@@ -743,6 +755,15 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         cambio = true
       }
       return emitir(cambio, `Render solicitado (${formato ?? 'actual'})`, { formato, exportar })
+    }
+
+    case 'setCover': {
+      const archivo = typeof accion.archivo === 'string' ? accion.archivo.trim() : ''
+      const ext = archivo.slice(archivo.lastIndexOf('.')).toLowerCase()
+      if (!archivo || /^[a-z][a-z0-9+.-]*:\/\//i.test(archivo) || !EXT_PORTADA.includes(ext))
+        throw new Error('`setCover` requiere `archivo`: una imagen del proyecto (.png, .jpg o .webp).')
+      // La portada es un archivo aparte: el documento queda tal cual.
+      return { doc: estado.doc, cambiado: false, detalle: `Portada desde ${archivo}`, portada: archivo }
     }
   }
 }
