@@ -1,11 +1,19 @@
-import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { snapTiempo } from '../../shared/editor-clips'
 import { repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
 import { type Medio, medioDe, MIME_MEDIO } from './PanelMedios'
-import { altoElegido, altoMinimo, CLAVE_ALTO, leerAlto, limitesLinea } from './linea-tiempo-alto'
+import {
+  altoElegido,
+  altoMinimo,
+  CLAVE_ALTO,
+  leerAlto,
+  limitesLinea,
+  PASO_BORDE_MS,
+  pasoEnBorde
+} from './linea-tiempo-alto'
 import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
 import { TiraClip } from './TiraClip'
 import './LineaDeTiempo.css'
@@ -516,12 +524,7 @@ export function LineaDeTiempo(props: {
     if (d.transicion && d.union === undefined) return setSoltarMedio(null)
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
-    // Junto al borde de abajo, o justo bajo las filas fijas, las pistas se desplazan para llegar a las que no se ven.
-    const el = scroller.current
-    const box = el?.getBoundingClientRect()
-    if (!el || !box) return
-    if (e.clientY > box.bottom - 28) el.scrollTop += 10
-    else if (e.clientY > box.top + altoFijo && e.clientY < box.top + altoFijo + 20) el.scrollTop -= 10
+    desplazarEnBorde(e.clientY)
     if (soltarMedio?.t !== d.t || soltarMedio.transicion !== d.transicion)
       setSoltarMedio({ t: d.t, transicion: d.transicion })
   }
@@ -618,6 +621,18 @@ export function LineaDeTiempo(props: {
     el.addEventListener('pointerup', fin)
     el.addEventListener('pointercancel', fin)
   }
+  // Arrastrando junto al borde de abajo, o justo bajo las filas fijas, las pistas se desplazan para llegar a las que no
+  // se ven: lo mismo al soltar un medio del panel que al llevar un audio a otra fila. Dice si se movieron.
+  const bordeRef = useRef<(y: number) => boolean>(() => false)
+  bordeRef.current = (y: number) => {
+    const el = scroller.current
+    if (!el) return false
+    const box = el.getBoundingClientRect()
+    const antes = el.scrollTop
+    el.scrollTop += pasoEnBorde(y, { arriba: box.top, abajo: box.bottom, fijo: altoFijo })
+    return el.scrollTop !== antes
+  }
+  const desplazarEnBorde = useCallback((y: number) => bordeRef.current(y), [])
   const tamano: React.CSSProperties =
     alto !== null
       ? { height: altoElegido(alto, limites) }
@@ -1081,6 +1096,7 @@ export function LineaDeTiempo(props: {
                 carril={carril.key}
                 alArrastrar={(v) => setArrAudio(v || null)}
                 alDestino={setArrDestino}
+                alBorde={desplazarEnBorde}
                 fantasma={esDestino ? audioFantasma : undefined}
                 destino={esDestino}
                 porSeg={porSeg}
@@ -1542,6 +1558,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
   carril,
   alArrastrar,
   alDestino,
+  alBorde,
   fantasma,
   destino,
   porSeg,
@@ -1560,6 +1577,8 @@ const PistaAudioClips = memo(function PistaAudioClips({
   alArrastrar?(arrastre: { id: string; carril: number | 'voz' } | false): void
   /** La fila de audio que queda bajo el puntero mientras se arrastra (para el fantasma y el resaltado). */
   alDestino?(destino: string | undefined): void
+  /** Desplaza las pistas un paso si `clientY` está junto a un borde (`pasoEnBorde`); dice si se movieron. */
+  alBorde?(clientY: number): boolean
   /** La pieza en arrastre dibujada aquí como fantasma cuando esta es la fila destino. */
   fantasma?: AudioClip
   /** Esta fila es la que quedaría al soltar el audio arrastrado. */
@@ -1679,8 +1698,16 @@ const PistaAudioClips = memo(function PistaAudioClips({
     // Mientras se arrastra, la pieza no captura el puntero para que se vea la fila que queda debajo.
     el.classList.add('arrastrando')
     alArrastrar?.({ id: a.id, carril: carril ?? 'voz' })
+    // Junto a un borde, las pistas se desplazan aunque el puntero no se mueva, y la fila bajo él cambia.
+    let punto = { x: e.clientX, y: e.clientY }
+    const tic = setInterval(() => {
+      if (!alBorde?.(punto.y)) return
+      carrilFin = carrilEn(punto.x, punto.y)
+      alDestino?.(carrilFin)
+    }, PASO_BORDE_MS)
     iniciarArrastrePuntero(el, e.pointerId, {
       onMover: (ev) => {
+        punto = { x: ev.clientX, y: ev.clientY }
         carrilFin = carrilEn(ev.clientX, ev.clientY)
         alDestino?.(carrilFin)
         if (!movido && Math.abs(ev.clientX - x0) <= 4) return
@@ -1693,6 +1720,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
         editar.onAudioMover!(a, nuevo, 'mover', { porSeg, sinSnap: ev.shiftKey })
       },
       onFin: (ev) => {
+        clearInterval(tic)
         el.classList.remove('arrastrando')
         const destino2 = carrilFin ?? carrilEn(ev?.clientX ?? x0, ev?.clientY ?? 0)
         const cambioFila = !!destino2 && destino2 !== carrilInicio
