@@ -630,3 +630,40 @@ test('slide*, circle* y radial pintan cada cuadro como xfade: se corre entero, b
     []
   )
 })
+
+// Un audio más largo que el video (la música ya no se corta al añadirla): la vista previa suena lo mismo que el MP4.
+// `unir.py` lo recorta con `atrim` a su tramo, le pone los fundidos con `afade` y lo mezcla con `amix duration=first`,
+// que acaba con el video: nada suena desde el final del video, y el fundido de salida del audio, que cae después, no
+// se oye antes.
+/** Lo que suena, redondeado a la milésima: los segundos en coma flotante no cambian lo que se oye. */
+const redondo = (r: { srcT: number; ganancia: number } | null) =>
+  r && { srcT: Math.round(r.srcT * 1000) / 1000, ganancia: Math.round(r.ganancia * 1000) / 1000 }
+
+test('un audio más largo que el video suena en la vista previa lo mismo que en el export', () => {
+  const total = 20
+  const musica = { inicio: 0, fin: 60, en: 5, volumen: 0.5, fadeIn: 0.4, fadeOut: 0.6, ducking: 0.65 }
+  const en = (t: number, vozActiva = false) =>
+    redondo(motor.sonidoExtra(musica, t, { total, durArchivo: 60, vozActiva }))
+  assert.equal(en(4.9), null, 'antes de su entrada')
+  assert.deepEqual(en(5.2), { srcT: 0.2, ganancia: 0.5 * 0.5 })
+  assert.deepEqual(en(10), { srcT: 5, ganancia: 0.5 })
+  // Hasta el último instante del video, sin el fundido de salida (que en el export cae en el segundo 65).
+  assert.deepEqual(en(19.99), { srcT: 14.99, ganancia: 0.5 })
+  // Desde el final del video, nada: el MP4 acaba ahí.
+  for (const t of [20, 20.01, 30, 64.9]) assert.equal(en(t), null, `suena en ${t} s, después del video`)
+  // Bajo la voz de un clip, la música baja su ducking, como en la previa de siempre.
+  assert.equal(en(10, true)?.ganancia, 0.175)
+})
+
+test('un audio sin fin suena hasta el final del video o del archivo, y sus fundidos no pasan del 90 %', () => {
+  const sinFin = { inicio: 2, fin: 0, en: 15, fadeOut: 10 }
+  // Sin `fin`, el export toma el resto del video (`total - en`): 5 s, con el fundido recortado a 4,5 s.
+  assert.deepEqual(redondo(motor.sonidoExtra(sinFin, 15.5, { total: 20 })), { srcT: 2.5, ganancia: 1 })
+  assert.deepEqual(redondo(motor.sonidoExtra(sinFin, 17.75, { total: 20 })), { srcT: 4.75, ganancia: 0.5 })
+  assert.equal(motor.sonidoExtra(sinFin, 20, { total: 20 }), null)
+  // Un archivo más corto acaba antes.
+  assert.equal(motor.sonidoExtra(sinFin, 18, { total: 20, durArchivo: 4 }), null)
+  // Callado o en silencio, nada.
+  assert.equal(motor.sonidoExtra({ inicio: 0, fin: 3, en: 0, silencio: true }, 1, { total: 20 }), null)
+  assert.equal(motor.sonidoExtra({ inicio: 0, fin: 3, en: 0, volumen: 0 }, 1, { total: 20 }), null)
+})

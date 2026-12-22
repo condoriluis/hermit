@@ -27,6 +27,7 @@ import {
   reponer,
   type SegProg,
   solo,
+  sonidoExtra,
   verEnPausa
 } from './reproduccion-clips'
 import './Recortes.css'
@@ -677,22 +678,20 @@ export function MonitorRecortes(props: {
         elA.src = url
       }
       elA.dataset.src = url
-      const rawDur = Number.isFinite(elA.duration) && elA.duration > 0 ? Math.max(0.2, elA.duration - a.inicio) : 60
-      const dur = a.fin > a.inicio ? a.fin - a.inicio : rawDur
-      if (!a.silencio && (a.volumen ?? 1) > 0.001 && t >= a.en && t < a.en + dur) {
-        const localT = t - a.en
-        const srcT = a.inicio + localT
-        const remT = dur - localT
-        if (elA.paused || Math.abs(elA.currentTime - srcT) > 0.22) {
+      // Lo mismo que mezcla `unir.py` (`sonidoExtra`): su tramo, sus fundidos y nada desde el final del video.
+      const suena = sonidoExtra(a, t, {
+        total: totalRef.current,
+        durArchivo: Number.isFinite(elA.duration) && elA.duration > 0 ? elA.duration : undefined,
+        vozActiva
+      })
+      if (suena) {
+        if (elA.paused || Math.abs(elA.currentTime - suena.srcT) > 0.22) {
           try {
-            elA.currentTime = srcT
+            elA.currentTime = suena.srcT
           } catch {}
           void elA.play().catch(() => {})
         }
-        const fIn = (a.fadeIn ?? 0) > 0.01 ? clamp(localT / a.fadeIn, 0, 1) : 1
-        const fOut = (a.fadeOut ?? 0) > 0.01 ? clamp(remT / a.fadeOut, 0, 1) : 1
-        const duck = (a.ducking ?? 0) > 0.01 && vozActiva && !a.origenClip ? 1 - (a.ducking ?? 0) : 1
-        setMediaGain(elA, (a.volumen ?? 1) * fIn * fOut * duck)
+        setMediaGain(elA, suena.ganancia)
       } else if (!elA.paused) {
         elA.pause()
       }
@@ -713,6 +712,8 @@ export function MonitorRecortes(props: {
   const progRef = useRef(prog)
   progRef.current = prog
   const total = useMemo(() => prog.reduce((s, p) => s + p.d - p.tr, 0), [prog])
+  const totalRef = useRef(total)
+  totalRef.current = total
   // La posición de salida de cada clip (con el solape de las transiciones), para la barra.
   const salidas = useMemo(() => {
     const S = [0]
