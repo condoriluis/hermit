@@ -798,7 +798,11 @@ export function BibliotecaImagenes({
   )
 
   return (
-    <div className="biblioteca-imagenes" style={{ '--celda': `${CELDA_PX[tamano]}px` } as CSSProperties}>
+    <div
+      className="biblioteca-imagenes"
+      data-aviso={aviso ? true : undefined}
+      style={{ '--celda': `${CELDA_PX[tamano]}px` } as CSSProperties}
+    >
       {barra}
       {seleccion.length > 0 && (
         <div className="biblioteca-seleccion" role="status">
