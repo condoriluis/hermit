@@ -209,10 +209,10 @@ referencias.
    - **Sin subtítulos**, si el usuario no los quiere: `"subtitulos": []` en `recortes.json` (todavía no hay acción
      para eso). Si el archivo no existe, se crea con `{ "version": 2, "clips": {}, "subtitulos": [] }`; si existe, se
      le añade solo esa clave.
-   - **El largo total**, solo para recortar lo que sobra al final cuando los clips ya pasan de largo: el `total` de
-     `timeline_leer` dice cuánto sobra, y sale del `hasta` del último clip (si sobra más que todo ese clip, quítalo
-     con `delete`). Todavía no hay un campo para el largo (Spec 15.F), así que no se usa `--duracion` para armar el
-     video.
+   - **El largo total pedido**, solo para recortar lo que sobra al final cuando los clips ya pasan de largo: se
+     traduce una vez al `hasta` del último clip. El `total` de `timeline_leer` dice cuánto sobra; si sobra más que
+     todo ese clip, se quita con `delete` y lo que queda sale del `hasta` del nuevo último. No hay un campo aparte
+     para el largo: queda en esos `hasta`, y `--duracion` no se usa para armar el video.
    Si `unir.py` para con «Escenas que no dicen lo del guion», una escena dijo otra cosa: regenera ese clip con el
    prompt corregido (o con la línea más corta) y vuelve a unir; `revision/sospechosas.txt` dice qué se esperaba y
    qué se oyó. Si están bien de verdad, `--forzar`. Esa decisión aún no se guarda en el proyecto (Spec 15.F): un
