@@ -179,6 +179,11 @@ test('regenerar una línea pide solo esa y rehace el MP4 de la voz', { skip: !ha
     { quien: 'Beto', texto: '¿Y tú qué haces aquí tan tarde?' },
     guion[2]
   ])
+  // La huella que deja la API junto al WAV viejo de la línea 1, y lo de otra escena, que no se toca.
+  const carpetaWav = join(proyecto, 'revision', 'voz')
+  const viejo = previo.lineas[1].wav as string
+  writeFileSync(join(carpetaWav, `${viejo}.huella`), 'x')
+  writeFileSync(join(carpetaWav, 'esc-02-0123456789ab.wav'), '')
   pedidos.length = 0
   const r = await correr(['linea', proyecto, 'esc-01', '1'])
   assert.equal(r.codigo, 0, r.salida)
@@ -190,8 +195,15 @@ test('regenerar una línea pide solo esa y rehace el MP4 de la voz', { skip: !ha
   assert.ok(m.lineas[1].dur > previo.lineas[1].dur, 'la línea nueva dura lo de su WAV')
   assert.deepEqual(m.lineas[2], previo.lineas[2])
   assert.ok(statSync(mp4).mtimeMs > antes, 'el MP4 de la voz se rehízo')
-  // El WAV de antes se queda (deshacer lo vuelve a usar sin pedirlo); lo borra el siguiente montaje entero.
-  assert.equal(readdirSync(join(proyecto, 'revision', 'voz')).filter((f) => f.endsWith('.wav')).length, 4)
+  // Sin basura: de esta escena quedan solo los WAV que suenan en el MP4 nuevo; el viejo de la línea 1 se va con su
+  // huella, y lo de otra escena se queda.
+  const quedan = readdirSync(carpetaWav).sort()
+  assert.deepEqual(
+    quedan.filter((f) => f.startsWith('esc-01-')),
+    m.lineas.map((l) => l.wav as string).sort()
+  )
+  assert.ok(!existsSync(join(carpetaWav, viejo)) && !existsSync(join(carpetaWav, `${viejo}.huella`)))
+  assert.ok(quedan.includes('esc-02-0123456789ab.wav'))
   // Otra vez la misma: ya está, no se pide nada.
   pedidos.length = 0
   assert.equal((await correr(['linea', proyecto, 'esc-01', '1'])).codigo, 0)

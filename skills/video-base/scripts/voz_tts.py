@@ -201,8 +201,8 @@ def regenerar_linea(proyecto: Path, stem: str, indice: int) -> None:
     Regenera solo la línea `indice` de `voces/<stem>.json` (su WAV, con la misma huella y la misma API que `preparar`)
     y vuelve a armar `revision/<stem>-voz.mp4`. Las demás no se piden: suenan lo que ya sonaba en el MP4 (su WAV de
     antes), aunque hayan cambiado; si su WAV ya no está, su lugar queda en silencio. Así una línea que se cambió y no se
-    regeneró sigue marcada como tal. Los WAV viejos no se borran aquí: deshacer los vuelve a usar sin pedirlos, y el
-    siguiente montaje entero los limpia (`_limpiar`).
+    regeneró sigue marcada como tal. Al final, como `preparar`, `_limpiar` borra los WAV de la escena que ya no suenan
+    en el MP4 nuevo (y su `.huella`): deshacer un cambio y regenerar vuelve a pedir esa línea.
     """
     revision = proyecto / "revision"
     clip = proyecto / "clips" / f"{stem}.mp4"
@@ -242,6 +242,8 @@ def regenerar_linea(proyecto: Path, stem: str, indice: int) -> None:
             dur = float(viejo.get("dur", 0)) if viejo else 0.0
             nuevas.append({"quien": linea["quien"], "voz": None, "texto": None, "wav": None, "dur": dur})
     _montar(clip, revision, _duracion(clip), nuevas)
+    # Ya escritos el MP4 y su manifiesto: los WAV de esta escena que no suenan en él se van, con su huella.
+    _limpiar(carpeta_wav, {stem: {carpeta_wav / l["wav"] for l in nuevas if l.get("wav")}})
     print("HERMIT_PROGRESO: 100|Listo", flush=True)
 
 
