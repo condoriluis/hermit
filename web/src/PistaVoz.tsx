@@ -76,12 +76,13 @@ export function useRegenerarVoz(sesion: string, guardarAntes: () => Promise<unkn
   const [enCurso, setEnCurso] = useState<RegenVoz | null>(null)
   const [error, setError] = useState('')
   const vivo = useRef(true)
-  useEffect(
-    () => () => {
+  // En modo estricto React monta, desmonta y vuelve a montar: se marca vivo en cada montaje, no solo al crear la ref.
+  useEffect(() => {
+    vivo.current = true
+    return () => {
       vivo.current = false
-    },
-    []
-  )
+    }
+  }, [])
   const regenerar = useCallback(
     async (clip: string, indice: number) => {
       setError('')
