@@ -1,12 +1,11 @@
 import { mensaje } from '../shared/errores.ts'
-import { readFileSync, readdirSync } from 'node:fs'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { createServer, type IncomingMessage } from 'node:http'
 import { createServer as servidorTcp } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { esDeVideo, type Card, type ServerPush } from '../shared/types.ts'
-import { dos } from '../shared/formato.ts'
+import { esDeVideo, type ServerPush } from '../shared/types.ts'
 import { VENTA } from '../shared/venta.ts'
 import { json as send } from './http.ts'
 import { ideas } from './ideas/index.ts' // ideas
@@ -20,7 +19,7 @@ import { conectando } from './cuenta.ts'
 import { conectandoOpenCode } from './cuenta-opencode.ts'
 import { articulos } from './articulos.ts' // dónde publica la card de artículos
 import { recortes } from './recortes.ts' // recortar los clips de un video y rearmarlo
-import { cerrarVigilantesOciosos, esperaDe, folderOf, mismaCwd, queFalta, trabajaEnPieza, videosDe } from './etapas.ts' // panel de etapas; `videosDe`/`trabajaEnPieza`, de comunidad y recortes
+import { cerrarVigilantesOciosos, esperaDe, folderOf, queFalta, trabajaEnPieza, videosDe } from './etapas.ts' // panel de etapas; `videosDe`/`trabajaEnPieza`, de comunidad y recortes
 import { CARPETA_MUSICA } from './video-de-imagen.ts'
 import { cerrarMotoresOciosos } from './motor.ts'
 import { modelos3d } from './modelos3d.ts' // modelos 3D
@@ -49,9 +48,7 @@ import { equipo } from './equipo.ts' // tu equipo
 import { licencia } from './licencia.ts' // suscripción
 import { Sessions } from './sessions.ts'
 import { mantenerVoz } from './voz-viva.ts'
-import { avisoDeVideos } from '../shared/limites.ts'
 import { carpetaTrabajo } from './trabajo.ts'
-import { estadoRecursos } from './gobernador.ts'
 import { eventosEnVivo } from './eventos-en-vivo.ts'
 import { enviarCliente } from './enviar-cliente.ts'
 import { carpetaSkill, configClaudeDev, enlazarSkills, enlazarSkillsCodex, SKILLS, skillRef } from './skills.ts'
@@ -312,67 +309,6 @@ const catalogo = catalogoModelos(broadcast)
 void cargarPreciosCodex(APP)
 
 /**
- * Las carpetas de un lote: `lote-1007-1530-01`, `-02`… (mes, día, hora y minuto, y el número del video), con el prefijo
- * de la card delante. Si ese nombre ya lo usa otro lote, aunque sus carpetas aún no existan, va `-2`, `-3`…
- */
-function carpetasDeLote(card: Card, n: number): string[] {
-  const d = new Date()
-  const base = `${card.lote?.prefijo ?? ''}lote-${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}`
-  const usadas = [
-    ...readdirSync(card.cwd),
-    ...sessions.list().flatMap((s) => (mismaCwd(s.cwd, card.cwd) && s.lote ? [s.lote.carpeta] : []))
-  ]
-  let nombre = base
-  for (let k = 2; usadas.some((u) => u.startsWith(`${nombre}-`)); k++) nombre = `${base}-${k}`
-  return Array.from({ length: n }, (_, i) => `${nombre}-${String(i + 1).padStart(Math.max(2, String(n).length), '0')}`)
-}
-
-/** Lo que se dice al pedir un video y no dice de qué va: no entra en el nombre de su carpeta. */
-const RELLENO = new Set(
-  'a al ayudame como con crea de del el en es esta este esto haz hazme hacer hola la las lo los me mi oye para por porfavor favor puedas puedes que quiero rapido se sobre su un una unos video videos y ya'.split(
-    ' '
-  )
-)
-
-/**
- * La carpeta de una pieza suelta (un video, un artículo), como las de un lote: unas palabras de su título
- * (`t-rex-naciendo`), sin enlaces ni duración, con el prefijo de la card delante; sin palabras que sirvan,
- * `video-1007-1530` (mes, día, hora y minuto). Si ese nombre ya lo usa una carpeta u otro hilo, aunque su carpeta aún no
- * exista, va `-2`, `-3`…
- */
-function carpetaDePieza(card: Card, title: string): string {
-  const palabras = title
-    .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/\b\d+\s*(segundos?|minutos?)\b/gi, ' ')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((p) => p && !RELLENO.has(p))
-  const d = new Date()
-  const base = `${card.lote?.prefijo ?? ''}${palabras.slice(0, 4).join('-') || `video-${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}`}`
-  const usadas = new Set(
-    [
-      ...readdirSync(card.cwd),
-      ...sessions.list().flatMap((s) => (mismaCwd(s.cwd, card.cwd) ? [s.carpeta ?? '', s.lote?.carpeta ?? ''] : []))
-    ].map((u) => u.toLowerCase())
-  )
-  let nombre = base
-  for (let k = 2; usadas.has(nombre); k++) nombre = `${base}-${k}`
-  return nombre
-}
-
-/** Si arrancar `nuevos` videos pasa de los que van sin aviso y no lo han confirmado: lo contesta, y la interfaz pregunta. */
-function pideConfirmar(res: ServerResponse, confirmado: boolean | undefined, nuevos = 1): boolean {
-  const { libre, total } = estadoRecursos()
-  const aviso = confirmado
-    ? undefined
-    : avisoDeVideos(sessions.videosTrabajando(), nuevos, { ramLibreMb: libre, ramTotalMb: total })
-  if (aviso) send(res, 409, { confirmar: true, error: aviso })
-  return !!aviso
-}
-
-/**
  * Lo que las rutas de `/api` (`server/rutas/tabla.ts`) usan de aquí. Lo que cambia mientras el servidor corre (los
  * modelos, si se están pidiendo, el avance y las cards leídas) va por getters y funciones, nunca copiado.
  */
@@ -398,9 +334,6 @@ const contexto: Contexto = {
   },
   broadcast,
   conEtapas,
-  pideConfirmar,
-  carpetaDePieza,
-  carpetasDeLote,
   credencialDictado,
   ocupado,
   reiniciar,
