@@ -607,16 +607,28 @@ export type PiezaAudio = {
 /**
  * Los tramos del audio enlazado de cada clip, como suenan en la línea: uno por tramo de cada bloque (respeta `quita` y
  * `cortes`), cada uno en su segundo de salida y con la duración que le da su velocidad. Un fotograma congelado no
- * suena. Lo dibuja el Editor como audio enlazado y lo da `separarAudioDeClip` al separar: son los mismos.
+ * suena. Con `audioOffset` (de `ajustes`), como `unir.py`: el tramo [a, b] del video suena [a - off, b - off] de la
+ * fuente, dentro del archivo; lo que cae fuera es silencio, así que el tramo empieza más tarde (o acaba antes). Lo
+ * dibuja el Editor como audio enlazado y lo da `separarAudioDeClip` al separar: son los mismos.
  */
-export function piezasDeAudio(pos: Pick<ResultadoPosiciones, 'eff' | 'S'>): PiezaAudio[] {
+export function piezasDeAudio(
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  ajustes: Record<string, Partial<AjusteClip> | undefined> = {}
+): PiezaAudio[] {
   const out: PiezaAudio[] = []
+  const r3 = (n: number) => Math.round(n * 1000) / 1000
   pos.eff.forEach((e, i) => {
     if (e.congelarEn !== undefined) return
+    const corrido = ajustes[e.c.nombre]?.audioOffset ?? 0
     let off = 0
-    e.segs.forEach(([inicio, fin], j) => {
-      out.push({ nombre: e.c.nombre, i, j, inicio, fin, en: Math.max(0, pos.S[i] + off), velocidad: e.vel })
-      off += (fin - inicio) / e.vel
+    e.segs.forEach(([a, b], j) => {
+      const inicio = clamp(a - corrido, 0, e.c.duracion)
+      const fin = clamp(b - corrido, 0, e.c.duracion)
+      if (fin - inicio >= 0.05) {
+        const en = Math.max(0, pos.S[i] + off + (inicio - (a - corrido)) / e.vel)
+        out.push({ nombre: e.c.nombre, i, j, inicio: r3(inicio), fin: r3(fin), en: r3(en), velocidad: e.vel })
+      }
+      off += (b - a) / e.vel
     })
   })
   return out

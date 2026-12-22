@@ -1010,7 +1010,7 @@ export function Editor(props: PropsDeVideo) {
     if (!rec.datos?.clips.length) return []
     // El audio enlazado de cada clip: los mismos tramos que daría separarlo (`piezasDeAudio`), a su velocidad.
     const base = recPos
-      ? piezasDeAudio(recPos)
+      ? piezasDeAudio(recPos, rec.ajustes)
           .filter((pz) => !rec.audios.some((a) => a.origenClip === pz.nombre))
           .map((pz): AudioClip => {
             const e = recPos.eff[pz.i]

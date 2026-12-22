@@ -254,7 +254,7 @@ export function separarAudioDeClip(
   ajuste: AjusteClip,
   idDe: (k: number) => string
 ): { pistas: PistaAudio[]; ajuste: AjusteClip } {
-  const pistas = piezasDeAudio(pos)
+  const pistas = piezasDeAudio(pos, { [nombre]: ajuste })
     .filter((p) => p.nombre === nombre)
     .map(
       (p, k): PistaAudio => ({
