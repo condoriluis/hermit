@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { PIEZAS_DECLARADAS, TIPOS_CAPA } from '../shared/recortes.ts'
+import { huellaDeCapa, PIEZAS_DECLARADAS, TIPOS_CAPA } from '../shared/recortes.ts'
 import { pythonDelSistema } from './medios.ts'
 import { leerDeclaracion } from './recortes.ts'
 
@@ -417,26 +417,32 @@ print(json.dumps({"docs": docs, "editables": list(d.EDITABLES),
   assert.equal(r.ayudante, true)
 })
 
+/** Las capas de una declaración editable (y una que no lo es). */
+const EDITABLES = [
+  { id: 'c1', f0: 0, f1: 30, pieza: 'tarjeta', editable: true, html: '<div>CASO 4</div><i></i><div>HOY</div>' },
+  { id: 'c2', f0: 30, f1: 60, pieza: 'texto', editable: true, html: '<div class="t">ÚLTIMA HORA</div>' },
+  { id: 'c3', f0: 0, f1: 90, pieza: 'marca', html: '<div>ACME</div>' },
+  { id: 'c4', f0: 0, f1: 90, pieza: 'material', editable: true, html: '<img src="a.jpg">' },
+  {
+    id: 'c5',
+    f0: 6,
+    f1: 27,
+    pieza: 'subtitulo',
+    editable: true,
+    html: '<span class="w">HOLA</span> <span class="w">YA</span>'
+  }
+]
+
+/** Lo cambiado de la capa `id` de `EDITABLES`, con la huella de su versión del estilo. */
+const con = (id: string, cambio: Record<string, unknown>) => {
+  const c = EDITABLES.find((x) => x.id === id)
+  assert.ok(c)
+  return { ...cambio, huella: huellaDeCapa(c.pieza, c.html, c.f0, c.f1) }
+}
+
 /** Una declaración con capas editables (y una que no lo es), y lo cambiado en `public/edicion.json`. */
 function proyectoEditable(capas?: unknown): string {
-  const dir = proyecto({
-    fps: 30,
-    duracion: 90,
-    clips: [
-      { id: 'c1', f0: 0, f1: 30, pieza: 'tarjeta', editable: true, html: '<div>CASO 4</div><i></i><div>HOY</div>' },
-      { id: 'c2', f0: 30, f1: 60, pieza: 'texto', editable: true, html: '<div class="t">ÚLTIMA HORA</div>' },
-      { id: 'c3', f0: 0, f1: 90, pieza: 'marca', html: '<div>ACME</div>' },
-      { id: 'c4', f0: 0, f1: 90, pieza: 'material', editable: true, html: '<img src="a.jpg">' },
-      {
-        id: 'c5',
-        f0: 6,
-        f1: 27,
-        pieza: 'subtitulo',
-        editable: true,
-        html: '<span class="w">HOLA</span> <span class="w">YA</span>'
-      }
-    ]
-  })
+  const dir = proyecto({ fps: 30, duracion: 90, clips: EDITABLES })
   if (capas !== undefined) {
     mkdirSync(join(dir, 'public'), { recursive: true })
     writeFileSync(join(dir, 'public', 'edicion.json'), JSON.stringify({ capas }))
@@ -475,12 +481,12 @@ test('una capa editable sale editable, con la versión del estilo; la marca y el
 
 test('lo cambiado en `capas` se ve en las filas; lo desconocido, lo mal formado y lo no editable se ignora', () => {
   const dir = proyectoEditable({
-    c1: { textos: ['CASO 5', 7] },
-    c2: { texto: 'OTRA HORA', f0: 36, f1: 66 },
-    c3: { texto: 'NO EDITABLE' },
-    c4: { texto: 'TAMPOCO' },
-    c5: { texto: 'HOLA YA MISMO', f0: 9, f1: 3 },
-    nadie: { texto: 'X' },
+    c1: con('c1', { textos: ['CASO 5', 7] }),
+    c2: con('c2', { texto: 'OTRA HORA', f0: 36, f1: 66 }),
+    c3: con('c3', { texto: 'NO EDITABLE' }),
+    c4: con('c4', { texto: 'TAMPOCO' }),
+    c5: con('c5', { texto: 'HOLA YA MISMO', f0: 9, f1: 3 }),
+    nadie: con('c2', { texto: 'X' }),
     c9: 'nada'
   })
   try {
