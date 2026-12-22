@@ -170,6 +170,7 @@ export const Publicidad: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
       const tl = gsap.timeline({ paused: true });
       new Function("gsap", "tl", datos.js)(gsap, tl);
       correr(tl, raiz.current!, vista.corridas, datos.fps);
+      repartir(tl, raiz.current!);
       linea.current = tl;
     }, raiz.current!);
     continueRender(fuentes);
@@ -253,6 +254,34 @@ function correr(tl: gsap.core.Timeline, raiz: HTMLElement, corridas: Record<stri
     for (const tw of tl.getChildren(false, true, false))
       if (tw.targets().some((t: unknown) => t instanceof Element && capa.contains(t)))
         tw.startTime(Math.max(0, tw.startTime() + df / fps));
+  }
+}
+
+/** Las palabras de más de una línea de karaoke cambiada (las copias `data-de` de `conCapas`): la pieza copiada se
+ *  enciende y se apaga una vez, y su tramo se reparte a partes iguales entre ella y sus copias, en orden. Si no es así
+ *  (otra animación), las copias hacen lo mismo que ella a la vez. */
+function repartir(tl: gsap.core.Timeline, raiz: HTMLElement) {
+  const grupos = new Map<Element, Element[]>();
+  for (const copia of raiz.querySelectorAll("[data-de]")) {
+    const de = copia.getAttribute("data-de") ?? "";
+    const fuente = copia.parentElement?.querySelector(`#${CSS.escape(de)}`);
+    if (fuente) grupos.set(fuente, [...(grupos.get(fuente) ?? []), copia]);
+  }
+  for (const [fuente, copias] of grupos) {
+    const tws = tl
+      .getChildren(false, true, false)
+      .filter((tw) => tw.targets().includes(fuente))
+      .sort((a, b) => a.startTime() - b.startTime());
+    if (tws.length === 2) {
+      const [enciende, apaga] = tws;
+      const ini = enciende.startTime();
+      const d = (apaga.startTime() - ini) / (copias.length + 1);
+      apaga.startTime(ini + d);
+      copias.forEach((c, j) => {
+        tl.set(c, { ...enciende.vars }, ini + (j + 1) * d);
+        tl.set(c, { ...apaga.vars }, ini + (j + 2) * d);
+      });
+    } else for (const tw of tws) for (const c of copias) tl.set(c, { ...tw.vars }, tw.startTime());
   }
 }
 
