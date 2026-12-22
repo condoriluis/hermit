@@ -89,11 +89,11 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 
 ### F6 Agente por acciones (parcial)
 
-- [x] API tipada: `GET /timeline`, `POST /timeline/acciones`, `GET /estado` (`server/recortes.ts:829-837`).
+- [x] API tipada: `GET /api/recortes/timeline`, `POST /api/recortes/acciones`, `GET /api/recortes/estado` (`server/recortes.ts:831-840`). Los alias cortos (`/timeline`, `/timeline/acciones`, `/estado`) que también acepta `server/recortes.ts` nunca llegan: `server/index.ts` solo despacha a las rutas lo que empieza por `/api/`.
 - [x] Acciones idempotentes y auditadas (`revision/acciones.jsonl`): `split`, `trim`, `move`, `delete`, `duplicate`, `reorder`, `detachAudio`, `setVolume`, `setFade`, `setTransition`, `setSpeed`, `addText`, `setKeyframes`, `render` (`shared/recortes-acciones.ts:156-170`).
 - [x] La UI refresca por evento (`recortes` / `timeline`, `App.tsx:140`).
 - [ ] Ninguna acción para subtítulos, su estilo, color/crop, líneas de voz ni portada.
-- [x] El MCP `editor` (`server/editor/mcp.mjs`) da al agente `timeline_leer`, `timeline_estado` y `timeline_acciones` (las 14 acciones); `mcpEditor` (`server/editor/index.ts`) lo monta en cada hilo. Sus descripciones dicen qué hace cada herramienta, los campos de cada acción y cuándo usarlas (15.A).
+- [x] El MCP `editor` (`server/editor/mcp.mjs`) da al agente `timeline_leer`, `timeline_estado` y `timeline_acciones` (las 14 acciones); `mcpEditor` (`server/editor/index.ts`) lo monta en cada hilo. Hasta la 15.A pedía los alias cortos y cada herramienta devolvía `{}` (recibía la página de la interfaz); ahora va por `/api/recortes/`. Sus descripciones dicen qué hace cada herramienta, los campos de cada acción y cuándo usarlas (15.A).
 - [x] La skill lo usa: `NOVELA.md` (paso 7) manda guardar cada decisión de montaje con estas acciones o en su campo de `recortes.json`, y deja las banderas de `unir.py` para pruebas de una vez (15.A).
 
 ## Lo que falta (Spec 15, #14)
