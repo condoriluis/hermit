@@ -1,8 +1,13 @@
 /* El diálogo de la portada (`EditorPortada.tsx`): la vista grande a su proporción, con la zona segura encima, y al lado
-   sus datos y sus acciones. Abajo, el aviso con «Deshacer» tras importar una. */
+   sus datos y sus acciones. Abajo, el aviso con «Deshacer» tras importar una. En «Cuadro del video», la vista es la
+   página de la portada en un iframe a escala, con la barra para recorrer el video debajo y el título al lado. */
 .modal.portada-dialogo { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 16px 18px 18px; gap: 14px; }
-.portada-cabeza { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.modal.portada-dialogo.de-cuadro { width: min(820px, calc(100vw - 32px)); }
+.portada-cabeza { flex: none; align-self: stretch; display: flex; align-items: center; gap: 12px; }
 .portada-cabeza h2 { margin: 0; font-size: 16px; }
+.portada-modos { margin-left: auto; font-size: 12.5px; }
+.portada-modos button { padding: 4px 12px; }
+.portada-modos button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .portada-cerrar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); }
 .portada-cerrar:hover { color: var(--text); background: var(--panel-2); }
 .portada-cerrar .ico { width: 15px; height: 15px; }
@@ -10,9 +15,17 @@
 
 .portada-cuerpo { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: auto minmax(220px, 1fr); gap: 18px; align-items: start; overflow: auto; }
 .portada-cuerpo.horizontal { grid-template-columns: minmax(0, 1fr); }
+.de-cuadro .portada-cuerpo.horizontal { grid-template-columns: minmax(0, 1fr) minmax(230px, 280px); }
+.portada-columna { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 /* La vista a su proporción real: 9:16 tan alta como quepa, 16:9 a lo ancho. */
-.portada-vista { position: relative; height: min(62vh, 560px); aspect-ratio: 9 / 16; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: var(--media-bg); }
-.portada-vista.horizontal { height: auto; width: min(100%, calc(48vh * 16 / 9)); justify-self: center; aspect-ratio: 16 / 9; }
+.portada-vista { position: relative; flex: none; height: min(62vh, 560px); aspect-ratio: 9 / 16; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: var(--media-bg); }
+.portada-vista.horizontal { height: auto; width: min(100%, calc(48vh * 16 / 9)); align-self: center; aspect-ratio: 16 / 9; }
+/* La página de la portada a su tamaño real (1080×1920 o 1280×720), reducida a la vista. El de detrás se arma sin verse. */
+.portada-iframes { position: absolute; inset: 0; overflow: hidden; }
+.portada-iframes iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; transform: scale(var(--escala)); visibility: hidden; pointer-events: none; }
+.portada-iframes iframe.delante { visibility: visible; }
+.portada-arrastre { position: absolute; inset: 0; z-index: 1; cursor: grab; touch-action: none; }
+.portada-arrastre.activo { cursor: grabbing; }
 .portada-vista > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .portada-vista-vacia { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
 .portada-vista-vacia .ico { width: 30px; height: 30px; }
@@ -32,6 +45,38 @@
 .portada-acciones > button:not(.primary) { border: 1px solid var(--line-fuerte); color: var(--text); }
 .portada-acciones > button:not(.primary):hover:not(:disabled) { background: var(--panel-2); }
 .portada-acciones .ico { width: 15px; height: 15px; }
+.portada-acciones .modal-progreso { margin-top: 2px; }
+
+/* Recorrer el video: la barra va de cuadro en cuadro. */
+.portada-recorrido { display: flex; flex-direction: column; gap: 4px; }
+.portada-recorrido-fila { display: flex; align-items: center; gap: 6px; }
+.portada-recorrido-fila > button { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 7px; color: var(--muted); }
+.portada-recorrido-fila > button:hover { color: var(--text); background: var(--panel-2); }
+.portada-recorrido-fila > button .ico { width: 14px; height: 14px; }
+.portada-recorrer { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+.portada-tiempo { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+
+/* El título: el texto, las palabras que se resaltan y su aspecto. */
+.portada-campos { display: flex; flex-direction: column; gap: 10px; }
+.portada-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 12.5px; color: var(--muted); }
+.portada-campo legend { padding: 0; margin-bottom: 5px; }
+.portada-campo-cabeza { display: flex; align-items: center; gap: 8px; }
+.portada-valor { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
+.portada-campo input[type='range'] { width: 100%; margin: 0; accent-color: var(--accent); }
+.portada-titulo-fila { display: flex; gap: 6px; }
+.portada-titulo-fila input { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line-fuerte); background: var(--panel-2); color: var(--text); font-size: 13px; }
+.portada-titulo-fila input:focus { outline: none; border-color: var(--accent); }
+.portada-restablecer { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 5px 9px; border-radius: 7px; border: 1px solid var(--line); color: var(--text); font-size: 12px; }
+.portada-restablecer:hover:not(:disabled) { background: var(--panel-2); }
+.portada-restablecer:disabled { color: var(--muted); opacity: 0.6; }
+.portada-restablecer .ico { width: 13px; height: 13px; }
+.portada-palabras { display: flex; flex-wrap: wrap; gap: 5px; }
+.portada-palabras button { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); font-size: 12.5px; }
+.portada-palabras button:hover { border-color: var(--line-fuerte); }
+.portada-palabras button.on { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+.portada-auto { padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+.portada-auto.activo { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+.portada-restablecer:focus-visible, .portada-palabras button:focus-visible, .portada-auto:focus-visible, .portada-recorrido-fila > button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 
 /* El aviso tras importar: abajo al centro, sobre el Editor, con «Deshacer». */
 .portada-aviso { position: fixed; left: 50%; bottom: 24px; z-index: 90; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 10px; border: 1px solid var(--line-fuerte); background: var(--panel); box-shadow: 0 12px 28px var(--shadow-fuerte); font-size: 13px; color: var(--text); }
