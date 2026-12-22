@@ -436,7 +436,7 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
     marca = marca or {}
     # `editables`: la plantilla funde lo que el Editor cambia en los textos, la tarjeta y los subtítulos
     # (`public/edicion.json` → `capas`), así que la edición los declara editables.
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, cid="pub", editables=True)
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="pub")
     escala = min(ancho / 1080, alto / 1920)
     # La marca de la campaña, inyectada como variables CSS: el fondo y la tinta de la tarjeta de marca, el
     # color de la píldora del CTA y el acento del karaoke (el amarillo del formato si la marca no trae color).
