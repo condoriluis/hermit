@@ -11,19 +11,32 @@
   --line-fuerte: #323c49;
 }
 
-/* Inter variable local (la misma de styles.css de la app): pesos 100-900 en un solo archivo. */
+/* Las fuentes, de la copia única de la skill (assets/fonts): las mismas caras, archivo y peso, que declara la previa
+   (web/src/styles.css). Van por ruta dentro de video-base para que la Hermit instalada, que copia las skills lejos de
+   la interfaz, también las encuentre. */
 @font-face {
   font-family: 'Inter';
   font-style: normal;
   font-weight: 100 900;
   font-display: block;
-  src: url('../../../../web/public/fonts/inter-latin.woff2') format('woff2');
+  src: url('../../assets/fonts/variable/inter-latin.woff2') format('woff2');
 }
-@font-face { font-family: 'Anton'; src: url('../../../../web/public/fonts/Anton-Regular.ttf') format('truetype'); font-weight: 400; }
-@font-face { font-family: 'Archivo Black'; src: url('../../../../web/public/fonts/ArchivoBlack-Regular.ttf') format('truetype'); font-weight: 400; }
-@font-face { font-family: 'Bebas Neue'; src: url('../../../../web/public/fonts/BebasNeue-Regular.ttf') format('truetype'); font-weight: 400; }
-@font-face { font-family: 'Varela Round'; src: url('../../../../web/public/fonts/VarelaRound-Regular.ttf') format('truetype'); font-weight: 400; }
-@font-face { font-family: 'Courier Prime'; src: url('../../../../web/public/fonts/CourierPrime-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Anton'; src: url('../../assets/fonts/Anton-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Archivo Black'; src: url('../../assets/fonts/ArchivoBlack-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Bebas Neue'; src: url('../../assets/fonts/BebasNeue-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Varela Round'; src: url('../../assets/fonts/VarelaRound-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Courier Prime'; src: url('../../assets/fonts/CourierPrime-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Figtree'; src: url('../../assets/fonts/Figtree-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'JetBrains Mono'; src: url('../../assets/fonts/JetBrainsMono-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Permanent Marker'; src: url('../../assets/fonts/PermanentMarker-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Lilita One'; src: url('../../assets/fonts/LilitaOne-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Silkscreen'; src: url('../../assets/fonts/Silkscreen-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Newsreader'; src: url('../../assets/fonts/Newsreader-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Playfair Display'; src: url('../../assets/fonts/PlayfairDisplay-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Arimo'; src: url('../../assets/fonts/Arimo-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Bodoni Moda'; src: url('../../assets/fonts/BodoniModa-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Caveat'; src: url('../../assets/fonts/Caveat-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Archivo'; src: url('../../assets/fonts/Archivo-Bold.ttf') format('truetype'); font-weight: 700; }
 
 /* --- Textos de línea de tiempo (copia literal de Recortes.css) --- */
 .monitor-texto {

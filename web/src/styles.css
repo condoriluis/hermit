@@ -1,12 +1,31 @@
 /* Los colores viven en tokens.css. Aquí solo se compone la interfaz. */
-/* Inter variable local (SIL OFL 1.1, The Inter Project Authors): sin CDN, Hermit funciona sin internet. */
+/* Las 17 fuentes de subtítulos y textos (FUENTES_TEXTO) y la Inter de la interfaz, de su copia única en
+   skills/video-base/assets/fonts (OFL y Apache 2.0, licencias en assets/licenses): las mismas caras, archivo y peso, que
+   declara el overlay de Remotion (overlays/src/estilos.css) y que quema el ASS. Sin servicio en línea: igual sin internet.
+   Cada cara lleva el peso real de su archivo; lo que se pida más grueso lo engruesa Chromium igual en la previa y en el MP4. */
 @font-face {
   font-family: 'Inter';
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('/fonts/inter-latin.woff2') format('woff2');
+  src: url('../../skills/video-base/assets/fonts/variable/inter-latin.woff2') format('woff2');
 }
+@font-face { font-family: 'Anton'; src: url('../../skills/video-base/assets/fonts/Anton-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Archivo Black'; src: url('../../skills/video-base/assets/fonts/ArchivoBlack-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Bebas Neue'; src: url('../../skills/video-base/assets/fonts/BebasNeue-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Varela Round'; src: url('../../skills/video-base/assets/fonts/VarelaRound-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Courier Prime'; src: url('../../skills/video-base/assets/fonts/CourierPrime-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Figtree'; src: url('../../skills/video-base/assets/fonts/Figtree-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'JetBrains Mono'; src: url('../../skills/video-base/assets/fonts/JetBrainsMono-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Permanent Marker'; src: url('../../skills/video-base/assets/fonts/PermanentMarker-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Lilita One'; src: url('../../skills/video-base/assets/fonts/LilitaOne-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Silkscreen'; src: url('../../skills/video-base/assets/fonts/Silkscreen-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Newsreader'; src: url('../../skills/video-base/assets/fonts/Newsreader-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Playfair Display'; src: url('../../skills/video-base/assets/fonts/PlayfairDisplay-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Arimo'; src: url('../../skills/video-base/assets/fonts/Arimo-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Bodoni Moda'; src: url('../../skills/video-base/assets/fonts/BodoniModa-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Caveat'; src: url('../../skills/video-base/assets/fonts/Caveat-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'Archivo'; src: url('../../skills/video-base/assets/fonts/Archivo-Bold.ttf') format('truetype'); font-weight: 700; }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {

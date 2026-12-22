@@ -2,7 +2,9 @@ import React from 'react'
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import './estilos.css'
 
-// La misma lista que FUENTES_TEXTO en shared/recortes.ts: el id viaja en recortes.json.
+// La misma lista que FUENTES_TEXTO en shared/recortes.ts (el id viaja en recortes.json), las 17: cada familia la
+// declara estilos.css desde la copia única de assets/fonts. `inter` es la letra de la página y no necesita entrada.
+// server/fuentes-overlay.test.ts comprueba que las dos listas sigan iguales.
 const FAMILIAS: Record<string, string> = {
   inter: 'Inter',
   anton: 'Anton',
@@ -10,6 +12,17 @@ const FAMILIAS: Record<string, string> = {
   bebas: 'Bebas Neue',
   varela: 'Varela Round',
   courier: 'Courier Prime',
+  figtree: 'Figtree',
+  jbmono: 'JetBrains Mono',
+  marcador: 'Permanent Marker',
+  lilita: 'Lilita One',
+  silkscreen: 'Silkscreen',
+  newsreader: 'Newsreader',
+  playfair: 'Playfair Display',
+  arimo: 'Arimo',
+  bodoni: 'Bodoni Moda',
+  caveat: 'Caveat',
+  'archivo-var': 'Archivo',
 }
 
 const COLOR_TEXTO = '#ffffff'
