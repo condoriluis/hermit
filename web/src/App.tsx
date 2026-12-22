@@ -538,7 +538,7 @@ export function App() {
               title={plegada ? 'Imágenes' : undefined}
             >
               <span className="new-chat-icon">
-                <Icono de="estrella" />
+                <Icono de="imagen" />
               </span>{' '}
               Imágenes
             </button>
