@@ -233,6 +233,8 @@ Las reglas de lo que se ve en las tarjetas: [`CINE.md`](CINE.md), al final.
 5. **Entrega**: la ruta de `out/<carpeta>.mp4`, el enfoque en una línea, cuánto dura y que el audio no lo oíste. Si
    hiciste la pieza central al vuelo, avísalo: «El <objeto> no estaba en la biblioteca: lo hice al vuelo y se ve
    menos pulido; si va a volver a salir, que se pula en Modelos 3D». Nunca dejes un video sin su pieza porque no estaba.
+   Los subtítulos se retocan después en el Editor (palabras, tamaño, color y caja): `hacer.py` los declara en
+   `src/edicion.json` con su estilo propio (`estiloSubtitulos`), y el render vuelve a dibujarlos con lo que cambió.
 
 Si algo que el video necesita de verdad no cabe en `momentos.json` (una pieza 2D que no hay), se escribe a mano como
 explica [`KIT.md`](KIT.md), y díselo al usuario: falta en el director.
