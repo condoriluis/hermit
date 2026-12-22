@@ -1,7 +1,10 @@
 /* La línea de tiempo del estudio, en todas las fases: arriba su barra (qué se puede hacer y el zoom); los nombres de las
-   pistas fijos a la izquierda; las pistas se desplazan. Su alto es el mismo en todos los estilos, para que el marco no se
-   mueva. */
-.linea { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: 28px auto; border-top: 1px solid var(--line); background: var(--panel); user-select: none; }
+   pistas fijos a la izquierda; las pistas se desplazan a lo largo y, si no caben, de arriba abajo. Su alto lo da el
+   divisor de arriba o, sin tocarlo, sus filas hasta el tope que deja el monitor (`linea-tiempo-alto.ts`). */
+.linea { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: 28px minmax(0, 1fr); border-top: 1px solid var(--line); background: var(--panel); user-select: none; }
+/* El divisor entre el monitor y la línea: el borde de arriba, que se agarra y se arrastra. */
+.linea-divisor { position: absolute; left: 0; right: 0; top: -4px; height: 8px; z-index: 8; cursor: row-resize; touch-action: none; }
+.linea-divisor:hover, .linea-divisor.activo { background: linear-gradient(180deg, transparent 3px, var(--accent) 3px 5px, transparent 5px); }
 .linea-barra { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); font-size: 11.5px; }
 .linea-titulo { flex: none; margin-right: 8px; font-weight: 650; color: var(--text); }
 .linea-barra button { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 22px; border-radius: 5px; color: var(--muted); }
@@ -58,7 +61,7 @@
 .linea-info-sec li b { font-weight: 600; font-size: 10.5px; color: var(--text); white-space: nowrap; }
 .linea-info-sec kbd { padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line-fuerte); background: var(--panel-2); font-family: var(--mono); font-size: 10px; color: var(--text); white-space: nowrap; }
 .linea-nombres, .linea-pistas { display: grid; grid-template-rows: 22px 54px 46px; }
-.linea-nombres { padding-bottom: 8px; border-right: 1px solid var(--line); font-size: 10.5px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.linea-nombres { min-height: 0; overflow: hidden; border-right: 1px solid var(--line); font-size: 10.5px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .linea-nombres > span, .linea-nombre-pista { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 6px 0 10px; min-width: 0; }
 .linea-pista-btns { display: flex; align-items: center; gap: 2px; flex: none; }
 .linea-pista-btn { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--muted); }
@@ -67,8 +70,14 @@
 .linea-pista-btn.silenciada:hover { color: var(--bad); background: var(--bad-soft); filter: brightness(1.1); }
 .linea-pista-btn .ico { width: 12px; height: 12px; }
 /* Con fondo propio: así va en su capa y no se repinta entera a cada cuadro al desplazarla. */
-.linea-scroll { position: relative; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; background: var(--panel); touch-action: none; }
+.linea-scroll { position: relative; min-height: 0; overflow: auto; padding-bottom: 8px; background: var(--panel); touch-action: none; }
 .linea-pistas { position: relative; min-width: 100%; }
+/* La regla y las filas Texto y Video se quedan arriba mientras las demás pasan por debajo; sus nombres, igual. */
+.linea-pistas > .regla, .linea-pistas > .pista-texto-clips, .linea-pistas > .pista-escenas,
+.linea-nombres > .fila-regla, .linea-nombres > .fila-texto, .linea-nombres > .fila-video { position: sticky; z-index: 2; background: var(--panel); }
+.linea-pistas > .regla, .linea-nombres > .fila-regla { top: 0; }
+.linea-pistas > .pista-texto-clips, .linea-nombres > .fila-texto { top: 22px; }
+.linea-pistas > .pista-escenas, .linea-nombres > .fila-video { top: var(--fila-video); }
 .pista { position: relative; }
 .regla { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
 .regla span { position: absolute; top: 4px; padding-left: 4px; border-left: 1px solid var(--line); font-size: 10.5px; color: var(--muted); font-family: var(--mono); line-height: 14px; white-space: nowrap; }
@@ -90,9 +99,9 @@
 .clip.arrastrando { opacity: 0.55; }
 .clip-badges { position: relative; z-index: 2; margin-left: auto; margin-right: 6px; padding: 1px 4px; border-radius: 4px; background: var(--scrim); color: var(--accent-hover); font-family: var(--mono); font-size: 9.5px; white-space: nowrap; pointer-events: none; }
 .clip-drop { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--accent-hover); box-shadow: 0 0 0 2px var(--accent-soft); z-index: 6; pointer-events: none; }
-.pista.bloqueada { opacity: 0.72; }
+.pista.bloqueada > * { opacity: 0.72; }
 .pista.bloqueada .clip-borde, .pista.bloqueada .audio-borde, .pista.bloqueada .audio-clip-vol, .pista.bloqueada .audio-clip-fade { pointer-events: none; opacity: 0; }
-.pista.oculta { opacity: 0.42; }
+.pista.oculta > * { opacity: 0.42; }
 .clip > img, .clip > .cuadro { flex: none; height: 100%; width: auto; aspect-ratio: 16 / 9; object-fit: cover; border: 0; border-radius: 0; }
 
 /* Recorte de clips: la manija de cada borde (se agarra y se arrastra) y la marca de cada unión, que elige la
@@ -134,21 +143,21 @@
 .pista-audio canvas { position: absolute; top: 4px; bottom: 4px; height: calc(100% - 8px); pointer-events: none; }
 
 /* El tramo marcado, el segundo bajo el ratón y el cabezal. */
-.linea-rango { position: absolute; top: 22px; bottom: 0; background: var(--accent-soft); border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); pointer-events: none; }
-.linea-fantasma { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 24%, transparent); pointer-events: none; }
+.linea-rango { position: absolute; top: calc(var(--linea-y, 0px) + 22px); bottom: 0; z-index: 3; background: var(--accent-soft); border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); pointer-events: none; }
+.linea-fantasma { position: absolute; top: var(--linea-y, 0px); bottom: 0; z-index: 5; width: 1px; background: color-mix(in srgb, var(--text) 24%, transparent); pointer-events: none; }
 .linea-fantasma span { position: absolute; top: 2px; left: 4px; padding: 0 4px; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); font-size: 9.5px; line-height: 13px; white-space: nowrap; color: var(--muted); }
 /* Lo que pasa del final del video (un audio más largo): sombreado, porque el export acaba con el video. */
-.linea-fuera { position: absolute; top: 22px; bottom: 0; background: repeating-linear-gradient(135deg, var(--scrim-suave) 0 6px, transparent 6px 12px); border-left: 1px dashed var(--line-fuerte); pointer-events: none; z-index: 3; }
+.linea-fuera { position: absolute; top: calc(var(--linea-y, 0px) + 22px); bottom: 0; background: repeating-linear-gradient(135deg, var(--scrim-suave) 0 6px, transparent 6px 12px); border-left: 1px dashed var(--line-fuerte); pointer-events: none; z-index: 3; }
 /* Dónde caerá lo que se suelta del panel Medios; en una transición, sobre la unión. */
-.linea-soltar { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 6; }
+.linea-soltar { position: absolute; top: var(--linea-y, 0px); bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 6; }
 .linea-soltar.union { width: 4px; margin-left: -2px; border-radius: 2px; }
 .linea-soltar span { position: absolute; top: 2px; left: 5px; padding: 0 4px; border-radius: 3px; background: var(--accent); color: var(--on-solid); font-size: 9.5px; line-height: 13px; white-space: nowrap; }
-.linea-snap { position: absolute; top: 22px; bottom: 0; width: 1px; background: var(--warn); pointer-events: none; z-index: 4; opacity: 0.9; }
-.cabezal { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent-hover); pointer-events: none; will-change: transform; }
+.linea-snap { position: absolute; top: calc(var(--linea-y, 0px) + 22px); bottom: 0; width: 1px; background: var(--warn); pointer-events: none; z-index: 4; opacity: 0.9; }
+.cabezal { position: absolute; left: 0; top: var(--linea-y, 0px); bottom: 0; z-index: 5; width: 2px; margin-left: -1px; background: var(--accent-hover); pointer-events: none; will-change: transform; }
 .cabezal::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--accent-hover); }
 
 /* La marca de corte (clic en un clip): la línea vertical y sus opciones. */
-.marca-corte { position: absolute; top: 22px; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent-hover); pointer-events: none; z-index: 4; }
+.marca-corte { position: absolute; top: calc(var(--linea-y, 0px) + 22px); bottom: 0; width: 2px; margin-left: -1px; background: var(--accent-hover); pointer-events: none; z-index: 4; }
 .marca-corte::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--accent-hover); }
 /* La marca sobre la fila de audio se tiñe de otro color: el corte afecta solo a esa pista. */
 .marca-corte.audio, .marca-corte.audio::before { background: var(--ok); border-top-color: var(--ok); }
@@ -159,7 +168,8 @@
 .linea-rango-tag { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); padding: 0 5px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); font-size: 9.5px; line-height: 14px; white-space: nowrap; color: var(--text); }
 
 /* Pista de audio: onda escalada, línea horizontal de volumen arrastrable arriba/abajo y manijas de fade. */
-.pista-audio-clips { position: relative; overflow: hidden; }
+/* Su propia capa: lo de dentro (manijas, volumen) pasa por debajo de las filas fijas al desplazarse. */
+.pista-audio-clips { position: relative; z-index: 0; overflow: hidden; }
 .pista-audio-clips.silenciada { opacity: 0.52; }
 .pista-audio-clips.destino { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
 .audio-clip.fantasma { border-style: dashed; opacity: 0.65; pointer-events: none; }
