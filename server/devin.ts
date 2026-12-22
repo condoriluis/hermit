@@ -223,12 +223,15 @@ export async function conectarDevin(): Promise<CuentaClaude> {
   if (login) return cuentaDevin()
   const este: Login = (login = {})
   fallo = ''
+  // Todo va dentro del `try`, también la descarga: lo que falle llega a `fallo` (Opciones lo enseña). Fuera, el rechazo
+  // pasaba por el `finally` de abajo a una promesa que nadie atiende, y Node cerraba el servidor entero.
+  let bajado = false
   void (async () => {
-    const exe = rutaAgente('devin') ?? (await asegurarAgente('devin'))
-    if (!exe) throw new Error('Devin aún no está descargado.')
-    rmSync(SALIO, { force: true })
-    // Con llave guardada se prueba primero (sin navegador); si ya no sirve, una vez por el flujo del navegador.
     try {
+      await asegurarAgente('devin')
+      bajado = true
+      rmSync(SALIO, { force: true })
+      // Con llave guardada se prueba primero (sin navegador); si ya no sirve, una vez por el flujo del navegador.
       for (let intento = 0; ; intento++) {
         try {
           // Proceso nuevo siempre: el compartido vivo se autenticó con las credenciales de antes.
@@ -248,10 +251,12 @@ export async function conectarDevin(): Promise<CuentaClaude> {
     } catch (e) {
       if (login === este) {
         const texto = mensaje(e)
-        // Mensaje más claro si el usuario cerró la pestaña antes de tiempo
-        fallo = /timeout|cancel/i.test(texto)
-          ? 'No se terminó de autorizar la cuenta. Probablemente cerraste la pestaña del navegador antes de tiempo. Vuelve a conectar y espera a que aparezca «Cuenta conectada» antes de cerrar la pestaña.'
-          : texto
+        // Mensaje más claro si el usuario cerró la pestaña antes de tiempo; si no se pudo bajar, como lo dice `agentes.ts`.
+        fallo = !bajado
+          ? `No se pudo descargar Devin: ${texto}`
+          : /timeout|cancel/i.test(texto)
+            ? 'No se terminó de autorizar la cuenta. Probablemente cerraste la pestaña del navegador antes de tiempo. Vuelve a conectar y espera a que aparezca «Cuenta conectada» antes de cerrar la pestaña.'
+            : texto
       }
     }
   })().finally(() => {
