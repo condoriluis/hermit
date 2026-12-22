@@ -150,6 +150,11 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
 2. El ASS con el tamaño compensado por fuente y medido igual (T1); la palabra activa en su sitio.
 3. El overlay de Remotion alineado al cuadro del video (T2).
 4. Las 17 fuentes, locales, en los tres (T4): la previa sin el servicio de fuentes en línea, Remotion con las 17.
+   **Hecho (#103):** la copia única es `skills/video-base/assets/fonts` (viaja con la skill a la Hermit instalada; la
+   interfaz armada la recibe por Vite). La previa y el overlay declaran las 17 con el mismo archivo y peso, y el servicio
+   en línea solo sirve JetBrains Mono fina a la interfaz. Medido con «¿Qué pasó aquí?» clásico a escala 0,4, con y sin
+   red: MAD de zona 0,6-2,8 con el texto alineado; sin alinear queda un desfase vertical de 0,5-3,5 px de video (sitio,
+   T3/T5, no la fuente).
 5. El mismo valor por omisión de la animación en los tres; los textos sin el límite del 50 % del ancho; su tamaño propio,
    no el de los subtítulos (T8).
 6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real.
@@ -162,8 +167,7 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
   el navegador (T5) puede cambiar con el sistema.
 - **La causa exacta de T5:** se midió la diferencia, pero no se aisló entre el redondeo del avance a 32 px de CSS y la Inter
   del servicio de fuentes en línea que carga la app.
-- **Sin internet:** las fuentes del servicio en línea cargaron en esta máquina; no se probó la previa sin conexión (T4
-  dice lo que pasaría por el código, no por captura).
+- **Sin internet:** probado después de #103, con el servicio de fuentes bloqueado: la previa sale igual píxel a píxel.
 - **Los tiempos de palabra reales:** sin Whisper, las palabras llevan tiempos proporcionales a sus letras; el resaltado se
   revisó contra esos tiempos, no contra la voz.
 - **Las flechas del Editor** avanzan solo un cuadro desde donde estaba el reloj, aunque se pulsen varias veces seguidas;
