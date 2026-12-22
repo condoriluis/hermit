@@ -229,7 +229,7 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
           total: float, audio: str | None, subs: list | None) -> dict:
     # `editables`: la plantilla funde lo que el Editor cambia en los textos, las tarjetas y el karaoke
     # (`public/edicion.json` → `capas`), así que la edición los declara editables.
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, cid="top", editables=True)
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="top")
     # En horizontal la letra no se encoge (FORMATO.md): el mismo tamaño en píxeles que en vertical.
     escala = min(ancho / 1080, alto / 1920) if ancho < alto else 1.0
     k_global = 0
