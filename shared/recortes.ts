@@ -137,7 +137,56 @@ export type OverlayTexto = {
   fuente?: FuenteTexto
   /** Solo referencia: lo que la skill ya quemó en el video. Se ve en la línea, no se guarda ni se vuelve a quemar. */
   ref?: boolean
+  /** De una fila declarada (`ref`): el tipo de su capa si no es `texto` (una tarjeta o un material). */
+  capa?: 'tarjeta' | 'material'
 }
+
+/**
+ * Los tipos de capa que entiende el Editor en la declaración de un estilo (`src/edicion.json`, Spec 15.O): el contrato
+ * está en `docs/agents/editor-declaracion.md`. Un `adorno` no es fila: no tiene texto ni archivo que mostrar.
+ */
+export const TIPOS_CAPA = ['texto', 'tarjeta', 'subtitulo', 'material', 'adorno'] as const
+export type TipoCapa = (typeof TIPOS_CAPA)[number]
+/**
+ * Cada nombre de `pieza` que escribe algún estilo, con su tipo. Es la tabla del documento y la de
+ * `skills/video-base/scripts/declaracion.py` (`server/declaracion.test.ts` comprueba que son la misma).
+ */
+export const PIEZAS_DECLARADAS: Record<string, TipoCapa> = {
+  texto: 'texto',
+  textos: 'texto',
+  puesto: 'texto',
+  titular: 'texto',
+  eslogan: 'texto',
+  cta: 'texto',
+  nombre: 'texto',
+  sitio: 'texto',
+  oferta: 'texto',
+  marca: 'texto',
+  tarjeta: 'tarjeta',
+  subtitulo: 'subtitulo',
+  subtitulos: 'subtitulo',
+  material: 'material',
+  fondo: 'material',
+  logo: 'material',
+  adorno: 'adorno',
+  capa: 'adorno',
+  flash: 'adorno',
+  ghost: 'adorno',
+  glow: 'adorno',
+  velo: 'adorno',
+  vignette: 'adorno',
+  progreso: 'adorno',
+  subrayado: 'adorno'
+}
+/** El tipo de capa de un nombre de pieza, o nada si no está en la tabla (esa capa no es fila). */
+export function tipoDePieza(pieza: unknown): TipoCapa | undefined {
+  return typeof pieza === 'string' && Object.hasOwn(PIEZAS_DECLARADAS, pieza) ? PIEZAS_DECLARADAS[pieza] : undefined
+}
+
+/** Las filas propias que caben, y las de referencia (las de un estilo del motor son muchas: no les quitan sitio). */
+const TOPE_TEXTOS = 40
+const TOPE_SUBTITULOS = 200
+const TOPE_REF = 400
 
 export type AjusteClip = {
   desde: number
@@ -950,9 +999,12 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
       ? (crudo as any).textos
       : []
   const out: OverlayTexto[] = []
+  let propios = 0
+  let refs = 0
   for (const v of arr) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) continue
     const o = v as Record<string, unknown>
+    if (o.ref === true ? refs >= TOPE_REF : propios >= TOPE_TEXTOS) continue
     const texto = typeof o.texto === 'string' ? o.texto.slice(0, 200) : ''
     if (!texto.trim()) continue
     const desde = Math.max(0, Number.isFinite(num(o.desde)) ? num(o.desde) : 0)
@@ -990,9 +1042,11 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
       ...(fondo ? { fondo } : {}),
       ...(fila !== undefined ? { fila } : {}),
       ...(fuente ? { fuente } : {}),
-      ...(o.ref === true ? { ref: true } : {})
+      ...(o.ref === true ? { ref: true } : {}),
+      ...(o.ref === true && (o.capa === 'tarjeta' || o.capa === 'material') ? { capa: o.capa } : {})
     })
-    if (out.length >= 40) break
+    if (o.ref === true) refs++
+    else propios++
   }
   return out
 }
@@ -1027,9 +1081,12 @@ export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
       ? (crudo as any).subtitulos
       : []
   const out: SubtituloItem[] = []
+  let propios = 0
+  let refs = 0
   for (const v of arr) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) continue
     const o = v as Record<string, unknown>
+    if (o.ref === true ? refs >= TOPE_REF : propios >= TOPE_SUBTITULOS) continue
     const texto = typeof o.texto === 'string' ? o.texto.trim().slice(0, 300) : ''
     if (!texto) continue
     const inicio = Math.max(0, Number.isFinite(num(o.inicio)) ? num(o.inicio) : 0)
@@ -1072,7 +1129,8 @@ export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
       ...(color ? { color } : {}),
       ...(o.ref === true ? { ref: true } : {})
     })
-    if (out.length >= 200) break
+    if (o.ref === true) refs++
+    else propios++
   }
   return out.sort((a, b) => a.inicio - b.inicio)
 }
