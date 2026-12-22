@@ -23,11 +23,13 @@ import {
   localOutDe,
   MascaraDisolver,
   paso,
+  audiosDeVoz,
   programaDe,
   reponer,
   type SegProg,
   solo,
   sonidoExtra,
+  suenaSuVideo,
   verEnPausa
 } from './reproduccion-clips'
 import './Recortes.css'
@@ -50,6 +52,7 @@ import {
   FILTROS_VISUALES,
   fuenteEn,
   interpolarTransform,
+  lineasDeVoz,
   parseSrt,
   PLANTILLAS_SUB,
   rangosDeVoz,
@@ -75,7 +78,9 @@ import {
   type OverlayTexto,
   type PistaAudio,
   type EstadoPistaAudio,
-  type SubtituloItem
+  type LineaEnMp4,
+  type SubtituloItem,
+  type VocesProyecto
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
 import { animacionTexto, capaPrevia } from './overlay-previa'
@@ -144,6 +149,10 @@ export type DatosRecortes = {
   pistaVideo?: EstadoPista
   pistaAudio?: EstadoPista
   audioPistas?: Record<string, EstadoPistaAudio>
+  /** La voz generada (Spec 15.D): el elenco y las líneas de cada escena con TTS (`voces/*.json`), y lo que suena en
+   *  cada `revision/esc-NN-voz.mp4`. Solo en proyectos de clips con voz. */
+  voces?: VocesProyecto
+  vozEnMp4?: Record<string, LineaEnMp4[]>
 }
 export type Ajuste = AjusteClip
 
@@ -185,6 +194,9 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
   const inFlightRef = useRef<Promise<boolean> | null>(null)
   const clave = params(donde)
   const ultimaClaveRef = useRef('')
+  /** Las voces como están en `voces/`: guardar las escribe solo si cambiaron (fuera de `recortes.json`). */
+  const vocesGuardadasRef = useRef('null')
+  const dirtyRef = useRef(false)
 
   const aplicarDatos = useCallback((d: DatosRecortes, esRefresco = false) => {
     const ajustes: Record<string, Ajuste> = Object.fromEntries(
@@ -226,9 +238,11 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
       ...(d.exportar ? { exportar: d.exportar } : {}),
       ...(d.pistaVideo ? { pistaVideo: d.pistaVideo } : {}),
       ...(d.pistaAudio ? { pistaAudio: d.pistaAudio } : {}),
-      ...(d.audioPistas ? { audioPistas: d.audioPistas } : {})
+      ...(d.audioPistas ? { audioPistas: d.audioPistas } : {}),
+      ...(d.voces ? { voces: d.voces } : {})
     }
     setDatos(d)
+    if (!esRefresco || !dirtyRef.current) vocesGuardadasRef.current = JSON.stringify(d.voces ?? null)
     if (esRefresco && claveSnapshot(snapshot) === claveSnapshot(presentRef.current)) return
     dispatch({ type: 'INIT', proyecto: d.proyecto, snapshot })
   }, [])
@@ -259,7 +273,6 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
   }, [clave, recargarClave, aplicarDatos])
 
   const dirty = !!datos && claveSnapshot(state.present) !== state.savedKey
-  const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
 
   useEffect(() => {
@@ -304,6 +317,12 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
             ...(snapshot.audioPistas ? { audioPistas: snapshot.audioPistas } : {})
           }
         })
+        // La voz va a `voces/*.json`, aparte: solo si cambió (una edición, o deshacerla).
+        const voces = JSON.stringify(snapshot.voces ?? null)
+        if (snapshot.voces && voces !== vocesGuardadasRef.current) {
+          await api('/api/recortes/voz', { ...donde, voces: snapshot.voces })
+          vocesGuardadasRef.current = voces
+        }
         dispatch({ type: 'MARCAR_GUARDADO', snapshot })
         return true
       } catch (e) {
@@ -390,6 +409,7 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
     pistaVideo: state.present.pistaVideo,
     pistaAudio: state.present.pistaAudio,
     audioPistas: state.present.audioPistas,
+    voces: state.present.voces,
     seleccion: state.seleccion,
     marca: state.marca,
     marcaPista: state.marcaPista,
@@ -558,6 +578,8 @@ export function MonitorRecortes(props: {
   inspector?: ReactNode
   /** El panel Medios (`PanelMedios.tsx`), a la izquierda del monitor. */
   medios?: ReactNode
+  /** La voz generada como está en la edición: sus escenas suenan con el MP4 de su voz, y una línea sin regenerar calla. */
+  voces?: VocesProyecto
 }) {
   const { datos, ajustes } = props
   const [sonando, setSonando] = useState(false)
@@ -592,8 +614,24 @@ export function MonitorRecortes(props: {
   const [tamMonitor, setTamMonitor] = useState({ w: 0, h: 0 })
   const ajustesRef = useRef(ajustes)
   ajustesRef.current = ajustes
-  const audiosRef = useRef(props.audios ?? [])
-  audiosRef.current = props.audios ?? []
+  const clipsRef = useRef(datos.clips)
+  clipsRef.current = datos.clips
+  // Las escenas con voz generada suenan con el MP4 de su voz, por tramos, como el export (`audiosDeVoz`).
+  const audiosVoz = useMemo((): PistaAudio[] => {
+    if (!props.voces) return []
+    const p = calcularPosiciones(datos.clips, ajustes, props.orden)
+    const lineas = lineasDeVoz(p, ajustes, props.voces, datos.vozEnMp4)
+    return audiosDeVoz(p, ajustes, datos.clips, lineas).map((a) => ({
+      nombre: 'Voz',
+      silencio: false,
+      fadeIn: 0,
+      fadeOut: 0,
+      volumen: 1,
+      ...a
+    }))
+  }, [datos.clips, datos.vozEnMp4, ajustes, props.orden, props.voces])
+  const audiosRef = useRef<PistaAudio[]>([])
+  audiosRef.current = [...(props.audios ?? []), ...audiosVoz]
   const ocultoRef = useRef(!!props.videoOculto)
   ocultoRef.current = !!props.videoOculto
   const silencioGlobalRef = useRef(!!props.audioSilenciadoGlobal)
@@ -644,6 +682,8 @@ export function MonitorRecortes(props: {
     if (silencioGlobalRef.current) return 0
     const aj = ajustesRef.current[clipNombre]
     if (!aj || aj.silencio || aj.audioSeparado || aj.congelarEn !== undefined) return 0
+    // Una escena con voz generada suena por su MP4 de voz (`audiosDeVoz`), no por su video.
+    if (!suenaSuVideo(clipsRef.current.find((c) => c.nombre === clipNombre))) return 0
     const base = clamp(aj.volumen ?? 1, 0, 2)
     if (base <= 0.001) return 0
     const fIn = (aj.fadeIn ?? 0) > 0.01 ? clamp(localT / aj.fadeIn, 0, 1) : 1
