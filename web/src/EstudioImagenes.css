@@ -1,8 +1,7 @@
 /* El mismo aire vertical que `.galeria-dentro` (Mis videos): 32 arriba, 24 abajo, 48 a los lados. */
-.estudio-imagenes { --imagen-margen: clamp(16px, 4vw, 48px); --pieza-alto: clamp(240px, 36vh, 380px); flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 24px; padding: 32px 48px 24px; }
+.estudio-imagenes { --pieza-alto: clamp(240px, 36vh, 380px); flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 24px; padding: 32px 48px 24px; }
 /* El mismo ancho que las demás páginas (`.galeria-dentro`: 1560 con 48 de margen → 1464 de contenido). */
 .estudio-imagenes > :not(.campo-ascii) { width: 100%; max-width: 1464px; margin-inline: auto; min-width: 0; }
-.estudio-imagenes.fondo-ramas { --opacidad-ramas: .48; padding-block-start: 0; }
 /* El foco nunca queda bajo el compositor fijo: se reserva su alto (lo mide `EstudioImagenes.tsx`) y el aire del anillo. */
 .estudio-imagenes { scroll-padding-top: calc(var(--alto-compositor, 0px) + 8px); }
 /* Con el foco en el compositor no hay nada que reservar: él siempre está a la vista, y enfocarlo o escribir en él no
@@ -23,8 +22,6 @@
 .imagenes-subir:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .imagenes-subir svg { width: 15px; height: 15px; flex: none; color: var(--acento-imagen); }
 .creacion-portada .imagenes-subir { height: auto; padding: 9px 18px; }
-/* El margen extra de la portada solo aplica sin padding de página (la variante de fondo con ramas). */
-.estudio-imagenes.fondo-ramas > .creacion-portada { margin-block-start: var(--imagen-margen); }
 .estudio-imagenes h2 { margin: 0 0 10px; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
 .estudio-imagenes .galeria-head h2 { margin: 0 0 4px; }
 .estudio-imagenes .galeria-head p { margin: 0; font-size: 12.5px; }
