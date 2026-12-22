@@ -223,7 +223,7 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, t_tarjeta: float = 3.0, z:
             f'{" ".join(partes)}'
             f'</div>'
         )
-        c.clip(t0, t1, inner, z=z, pieza="subtitulos")
+        c.clip(t0, t1, inner, z=z, pieza="subtitulo")
 
 
 def armar(post: dict, fondo_src: str, fondo_dur: float, proyecto: Path,
@@ -232,7 +232,10 @@ def armar(post: dict, fondo_src: str, fondo_dur: float, proyecto: Path,
     """
     Ensambla la composición completa de video-reddit y escribe src/edicion.json.
     """
-    c = Comp(total, ancho, alto, cid="reddit")
+    # `editables`: la plantilla funde lo que el Editor cambia en la tarjeta del post y en cada línea de subtítulos
+    # (`public/edicion.json` → `capas`, Spec 15.P), así que la edición las declara editables. El fondo (el clip) y la
+    # viñeta no son de un tipo editable: quedan de solo lectura.
+    c = Comp(total, ancho, alto, editables=True, cid="reddit")
     c.escena("Arranque y Tarjeta", 0.0, min(total, t_tarjeta))
     if total > t_tarjeta:
         c.escena("Relato", t_tarjeta, total)
