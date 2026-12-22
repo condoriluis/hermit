@@ -7,10 +7,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
-import { hacerProyecto, servirEditor } from '../../scripts/editor-de-prueba.ts'
+import { hacerProyecto, servirEditor } from '../scripts/editor-de-prueba.ts'
 
 /*
- * El MCP `editor` (`mcp.mjs`) contra la API real del Editor (`server/recortes.ts`, la de `npm run medir-editor`), detrás
+ * El MCP `editor` (`editor/mcp.mjs`) contra la API real del Editor (`server/recortes.ts`, la de `npm run medir-editor`), detrás
  * de un servidor que reparte como `server/index.ts`: lo que empieza por `/api/` va a las rutas y lo demás es la página
  * de la interfaz. Con las rutas de antes (`/timeline`, `/estado`, `/timeline/acciones`) cada herramienta recibía la
  * página y devolvía `{}`. Sin agente y sin FFmpeg se salta.
@@ -45,7 +45,7 @@ test('las herramientas del MCP editor llegan a la API del Editor', { skip: !hayF
   await new Promise<void>((r) => hermit.listen(0, '127.0.0.1', r))
   t.after(() => hermit.close())
 
-  const mcp = spawn(process.execPath, [join(import.meta.dirname, 'mcp.mjs')], {
+  const mcp = spawn(process.execPath, [join(import.meta.dirname, 'editor', 'mcp.mjs')], {
     env: { ...process.env, HERMIT_URL: `http://127.0.0.1:${(hermit.address() as AddressInfo).port}` }
   })
   t.after(() => mcp.kill())
