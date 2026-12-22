@@ -1,9 +1,8 @@
-import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
-import { existsSync, readFileSync, readdirSync, statSync, watch } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as servidorTcp } from 'node:net'
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { esDeVideo, type Card, type Model, type ServerPush } from '../shared/types.ts'
@@ -11,7 +10,6 @@ import { dos } from '../shared/formato.ts'
 import { VENTA } from '../shared/venta.ts'
 import { json as send } from './http.ts'
 import { ideas } from './ideas/index.ts' // ideas
-import { IMAGE_TYPES } from './agent.ts'
 import { avances } from './avances.ts'
 import { claudeModels } from './claude.ts'
 import { codexModels } from './codex.ts'
@@ -58,15 +56,8 @@ import { carpetaTrabajo } from './trabajo.ts'
 import { estadoRecursos } from './gobernador.ts'
 import { eventosEnVivo } from './eventos-en-vivo.ts'
 import { enviarCliente } from './enviar-cliente.ts'
-import {
-  carpetaSkill,
-  configClaudeDev,
-  enlazarSkills,
-  enlazarSkillsCodex,
-  readCards,
-  SKILLS,
-  skillRef
-} from './skills.ts'
+import { carpetaSkill, configClaudeDev, enlazarSkills, enlazarSkillsCodex, SKILLS, skillRef } from './skills.ts'
+import { cardsDe } from './cards.ts'
 import { estaticos } from './estaticos.ts'
 import { cargarPreciosCodex } from './precios.ts'
 import { rutaPython } from './medios.ts'
@@ -83,20 +74,9 @@ const VERSION = (() => {
   }
 })()
 const PORT = Number(process.env.PORT ?? 4848)
-const CARDS = join(APP, 'cards.json')
-/**
- * Los estilos que hizo cada quien con la card «Nuevo estilo» (skill `crear-estilo`): sus cards van aquí, en `data/`,
- * que ninguna versión nueva toca, y sus skills en `<app>/skills/<id>`, que tampoco.
- */
-const CARDS_TUYAS = join(APP, 'data', 'tus-cards.json')
+// Las cards de cards.json y las tuyas, leídas una vez y releídas si cambian (`server/cards.ts`).
+const { CARDS, CARDS_TUYAS, cards, cardsVisibles, olvidarCards, vigilarCards } = cardsDe(APP)
 const ATTACHMENTS = join(APP, 'data', 'attachments')
-const ATTACHMENT_TYPES: Record<string, string> = {
-  ...IMAGE_TYPES,
-  '.wav': 'audio/wav',
-  '.mp3': 'audio/mpeg',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm'
-}
 /** Código de salida que le pide a `scripts/start.mjs` que vuelva a levantar el servidor. */
 const RESTART = 75
 /** El puerto está tomado por otra aplicación: start.mjs no lo reintenta y Electron dice qué pasó. */
@@ -177,44 +157,6 @@ setInterval(() => {
     [...abiertas, ...sessions.list().filter((s) => s.running || s.background?.length)].map((s) => s.cwd)
   )
 }, 60_000).unref()
-
-/**
- * Las cards de cards.json, más las tuyas (`CARDS_TUYAS`) si hay; una tuya sin `id` o con el de una de Hermit no cuenta.
- * Se releen solo si alguno cambió. Si quedó a medio escribir o con un error, siguen las últimas buenas: una coma de más no
- * puede dejarte sin «Detener» ni «Reiniciar backend», que pasan por aquí. Un error en las tuyas no se lleva las de Hermit.
- */
-let leidas: { mtime: number; cards: Card[] } | undefined
-let mala = 0 // la fecha del archivo que falló, para avisar una sola vez
-function cards(): Card[] {
-  let mtime = 0
-  try {
-    const tuyas = existsSync(CARDS_TUYAS)
-    mtime = statSync(CARDS).mtimeMs + (tuyas ? statSync(CARDS_TUYAS).mtimeMs : 0)
-    if (leidas?.mtime !== mtime && mala !== mtime) {
-      const deHermit = readCards(CARDS, APP)
-      const ids = new Set(deHermit.map((c) => c.id))
-      let suyas: Card[] = []
-      try {
-        if (tuyas)
-          suyas = readCards(CARDS_TUYAS, APP)
-            .filter((c) => !ids.has(c.id))
-            .map((c) => ({ ...c, tuya: true }))
-      } catch (error) {
-        console.error(`${CARDS_TUYAS} tiene un error; van solo las cards de Hermit. ${mensaje(error)}`)
-      }
-      leidas = { mtime, cards: [...deHermit, ...suyas] }
-    }
-  } catch (error) {
-    if (mala !== mtime) console.error(`cards.json tiene un error; siguen las cards de antes. ${mensaje(error)}`)
-    mala = mtime
-  }
-  return leidas?.cards ?? []
-}
-
-/** Las cards que ve esta copia: las `soloCreador` solo le llegan a la del creador (`server/permisos.ts`). */
-function cardsVisibles(): Card[] {
-  return permite('privadas') ? cards() : cards().filter((c) => !c.soloCreador)
-}
 
 // Las imágenes que el panel de etapas enseña en rejilla, en pequeño. También las usan las galerías y las tarjetas de
 // «Mis publicaciones», para no bajar una foto de varios MB a un cuadro de 300 px.
@@ -335,14 +277,8 @@ const generarFlow = flow(APP, narrar.google, {
 const porBorrar = pendientes(join(APP, 'data', 'por-borrar.json'))
 void porBorrar.reintentar()
 
-// Si el agente (o tú) edita cards.json, las cards se actualizan solas.
-watch(CARDS, () => broadcast({ type: 'cards', cards: cardsVisibles() }))
-// Y si «Nuevo estilo» hizo uno: su skill se enlaza donde la buscan Claude y Codex antes del primer hilo con su card.
-watch(dirname(CARDS_TUYAS), (_, archivo) => {
-  if (archivo !== basename(CARDS_TUYAS)) return
-  if (VENTA) enlazarSkills(APP), enlazarSkillsCodex(APP)
-  broadcast({ type: 'cards', cards: cardsVisibles() })
-})
+// Si el agente (o tú) edita cards.json o «Nuevo estilo» hizo uno, las cards se actualizan solas.
+vigilarCards(broadcast)
 
 /** Por qué ahora no se puede reiniciar el servidor: lo cortaría a medias. `null` si nada trabaja. */
 function ocupado(): string | null {
@@ -472,18 +408,6 @@ function carpetaDePieza(card: Card, title: string): string {
   return nombre
 }
 
-/** El audio en WAV, junto al original, con FFmpeg. `null` si no se pudo. */
-function aWav(file: string): Promise<string | null> {
-  const wav = `${file.slice(0, file.length - extname(file).length)}.wav`
-  return new Promise((ok) => {
-    const ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-vn', '-c:a', 'pcm_s16le', wav], {
-      windowsHide: true
-    })
-    ffmpeg.on('error', () => ok(null))
-    ffmpeg.on('exit', (codigo) => ok(codigo === 0 ? wav : null))
-  })
-}
-
 /** Si arrancar `nuevos` videos pasa de los que van sin aviso y no lo han confirmado: lo contesta, y la interfaz pregunta. */
 function pideConfirmar(res: ServerResponse, confirmado: boolean | undefined, nuevos = 1): boolean {
   const { libre, total } = estadoRecursos()
@@ -504,13 +428,10 @@ const contexto: Contexto = {
   CARDS,
   CARDS_TUYAS,
   ATTACHMENTS,
-  ATTACHMENT_TYPES,
   sessions,
   cards,
   cardsVisibles,
-  olvidarCards: () => {
-    leidas = undefined
-  },
+  olvidarCards,
   get modelos() {
     return modelos
   },
@@ -526,7 +447,6 @@ const contexto: Contexto = {
   pideConfirmar,
   carpetaDePieza,
   carpetasDeLote,
-  aWav,
   credencialDictado,
   ocupado,
   reiniciar,
