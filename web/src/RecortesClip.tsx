@@ -26,7 +26,8 @@ import {
   programaDe,
   reponer,
   type SegProg,
-  solo
+  solo,
+  verEnPausa
 } from './reproduccion-clips'
 import './Recortes.css'
 import {
@@ -921,18 +922,29 @@ export function MonitorRecortes(props: {
     } else ir()
   }
 
-  /** La tijera: con el tramo marcado (o un clic en la línea) la vista previa se queda en pausa sobre ese fotograma. */
-  function verFrame(t: number) {
-    if (enVivo && mo) {
-      pararExtras()
-      mo.pausa()
-      mo.ir(clamp(t, 0, durV))
-      return
-    }
-    parar()
-    setPos(t)
-    if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
-    mostrar(t)
+  /**
+   * La vista previa en pausa sobre el fotograma de `t`: las flechas, la barra de progreso, el tramo marcado para la
+   * tijera o un clic en la línea. Le da el segundo al reloj del Editor (`onTiempo`), salvo cuando la orden es del
+   * Editor (`props.ver`), que ya tiene el suyo: devolvérselo movería el cabezal al inicio del tramo o a la marca.
+   */
+  function verFrame(t: number, avisar = true) {
+    verEnPausa(
+      t,
+      durV,
+      (s) => {
+        if (enVivo && mo) {
+          pararExtras()
+          mo.pausa()
+          mo.ir(s)
+          return
+        }
+        parar()
+        setPos(s)
+        if (barra.current && total > 0) barra.current.style.width = `${(s / total) * 100}%`
+        mostrar(s)
+      },
+      avisar ? onTiempo.current : undefined
+    )
   }
 
   /**
@@ -1057,7 +1069,13 @@ export function MonitorRecortes(props: {
     if (!c) return
     c.current = {
       toggle: () => (reproduciendo ? parar() : empezar(termino ? 0 : posV)),
-      ir: (t) => (reproduciendo ? empezar(clamp(t, 0, durV)) : verFrame(clamp(t, 0, durV))),
+      ir: (t) => {
+        if (!reproduciendo) return verFrame(t)
+        // Sonando, `cuadro` le da el segundo al reloj en el próximo repintado: dos flechas en el mismo saldrían del mismo.
+        const s = clamp(t, 0, durV)
+        empezar(s)
+        onTiempo.current?.(s)
+      },
       recorrer
     }
     return () => {
@@ -1110,7 +1128,7 @@ export function MonitorRecortes(props: {
   // Con el tramo marcado para la tijera (o un clic nuevo en la línea), la vista previa se queda en su fotograma.
   useEffect(() => {
     if (props.ver === undefined) return
-    const id = setTimeout(() => verFrame(props.ver!), 120)
+    const id = setTimeout(() => verFrame(props.ver!, false), 120)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.ver])

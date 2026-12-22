@@ -158,6 +158,18 @@ export function estadoInicial(i = 0, ahora = 0): EstadoMotor {
   }
 }
 
+/**
+ * La vista previa en pausa en el segundo `t` de salida (entre 0 y `dur`): `pintar` enseña su fotograma y `avisar` le da
+ * el segundo al reloj del Editor, que pinta el cabezal y del que sale la próxima flecha. En pausa nadie más se lo da:
+ * sin el aviso, cada flecha salía del mismo segundo y caía en el mismo cuadro. Sin `avisar` cuando la orden viene del
+ * propio Editor (un tramo para la tijera, la marca de corte), que ya puso su reloj donde quería.
+ */
+export function verEnPausa(t: number, dur: number, pintar: (t: number) => void, avisar?: (t: number) => void) {
+  const s = clamp(t, 0, dur)
+  pintar(s)
+  avisar?.(s)
+}
+
 /** El primer segundo de la fuente que suena en un tramo. */
 export const inicioDe = (s: SegProg) => (s.congelarEn !== undefined ? s.congelarEn : s.reversa ? s.fin - 0.04 : s.desde)
 
