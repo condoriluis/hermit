@@ -15,6 +15,7 @@ import {
   pasoEnBorde
 } from './linea-tiempo-alto'
 import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
+import { BANDA_NORMAL, bandaDeNivel } from './onda-color'
 import { TiraClip } from './TiraClip'
 import './LineaDeTiempo.css'
 
@@ -1551,6 +1552,25 @@ const Piezas = memo(function Piezas({
 
 type Onda = { porSegundo: number; picos: number[] }
 
+/**
+ * Los colores de la onda por banda (`onda-color.ts`), de `--onda-normal`, `--onda-fuerte` y `--onda-pico`
+ * (`LineaDeTiempo.css`). Se leen una vez, no en cada dibujo: Hermit tiene un solo tema.
+ */
+let coloresOnda: readonly [string, string, string] | undefined
+function coloresDeOnda(el: HTMLElement): readonly [string, string, string] {
+  if (coloresOnda) return coloresOnda
+  const antes = el.style.color
+  const leer = (variable: string) => {
+    el.style.color = `var(${variable})`
+    return getComputedStyle(el).color
+  }
+  const leidos = [leer('--onda-normal'), leer('--onda-fuerte'), leer('--onda-pico')] as const
+  el.style.color = antes
+  // Sin la hoja cargada las tres saldrían iguales: entonces no se guardan y se leen en el próximo dibujo.
+  if (leidos[0] !== leidos[2]) coloresOnda = leidos
+  return leidos
+}
+
 const volTopPct = (vol: number) => 88 - (Math.min(2, Math.max(0, vol)) / 2) * 76
 
 const PistaAudioClips = memo(function PistaAudioClips({
@@ -1874,10 +1894,13 @@ const OndaClip = memo(function OndaClip({
     const g = c.getContext('2d')!
     g.scale(dpr, dpr)
     g.clearRect(0, 0, ancho, alto)
-    const color = getComputedStyle(c).color
-    g.fillStyle = color
+    const colores = coloresDeOnda(c)
     const medio = alto / 2
-    const escala = Math.min(2, Math.max(0, volumen)) * 0.55
+    const vol = Math.min(2, Math.max(0, volumen))
+    const escala = vol * 0.55
+    g.globalAlpha = 0.72
+    // Cada tramo de columnas del mismo color va con un solo `fillStyle`: cuesta lo mismo que la onda de un color.
+    let banda = -1
     for (let x = 0; x < ancho; x += 2) {
       const localT = x / porSeg
       const t = inicioFuente + localT
@@ -1888,12 +1911,17 @@ const OndaClip = memo(function OndaClip({
       const fIn = fadeIn > 0.01 ? Math.min(1, localT / fadeIn) : 1
       const fOut = fadeOut > 0.01 ? Math.min(1, (duracion - localT) / fadeOut) : 1
       const h = Math.max(1, (v / 255) * (alto - 8) * escala * fIn * fOut)
-      g.globalAlpha = 0.72
+      // El color, por el nivel que suena: el pico con el volumen y los fundidos de esta columna.
+      const b = bandaDeNivel(v, vol * fIn * fOut)
+      if (b !== banda) {
+        banda = b
+        g.fillStyle = colores[b]
+      }
       g.fillRect(x, medio - h / 2, 1.4, h)
     }
     // Rampa visual de Fade In / Fade Out sobre la onda
     if (fadeIn > 0.01 || fadeOut > 0.01) {
-      g.fillStyle = color
+      g.fillStyle = colores[BANDA_NORMAL]
       g.globalAlpha = 0.14
       if (fadeIn > 0.01) {
         const wIn = Math.min(ancho, fadeIn * porSeg)
@@ -1968,7 +1996,7 @@ function Ondas({
     const g = c.getContext('2d')!
     g.scale(dpr, dpr)
     g.clearRect(0, 0, ancho, alto)
-    const color = getComputedStyle(c).color
+    const colores = coloresDeOnda(c)
     const carriles = Math.max(1, orden.length)
     orden.forEach((p, k) => {
       const o = datos[p.ruta]
@@ -1977,8 +2005,8 @@ function Ondas({
       const alto1 = k === 0 && carriles > 1 ? alto * 0.62 : carriles > 1 ? (alto * 0.38) / (carriles - 1) : alto
       const y0 = k === 0 ? 0 : alto * 0.62 + (k - 1) * alto1
       const medio = y0 + alto1 / 2
-      g.fillStyle = color
       g.globalAlpha = k === 0 ? 0.75 : 0.35
+      let banda = -1
       for (let x = 0; x < ancho; x += 2) {
         const t = (izq + x) / porSeg
         if (t < p.desde || t > p.hasta) continue
@@ -1987,6 +2015,11 @@ function Ondas({
         let v = 0
         for (let i = i0; i < i1 && i < o.picos.length; i++) v = Math.max(v, o.picos[i])
         const h = Math.max(1, (v / 255) * (alto1 - 4))
+        const b = bandaDeNivel(v, 1)
+        if (b !== banda) {
+          banda = b
+          g.fillStyle = colores[b]
+        }
         g.fillRect(x, medio - h / 2, 1.4, h)
       }
     })

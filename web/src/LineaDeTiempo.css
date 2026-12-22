@@ -2,6 +2,9 @@
    pistas fijos a la izquierda; las pistas se desplazan a lo largo y, si no caben, de arriba abajo. Su alto lo da el
    divisor de arriba o, sin tocarlo, sus filas hasta el tope que deja el monitor (`linea-tiempo-alto.ts`). */
 .linea { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: 28px minmax(0, 1fr); border-top: 1px solid var(--line); background: var(--panel); user-select: none; }
+/* El color de la onda por su nivel, como un medidor de picos (`onda-color.ts`): amarillo lo normal, naranja lo fuerte
+   (desde −12 dBFS) y rojo lo que roza la saturación (desde −3 dBFS). El lienzo los lee una vez. */
+.linea { --onda-normal: var(--warn); --onda-fuerte: color-mix(in srgb, var(--warn) 50%, var(--bad)); --onda-pico: var(--bad); }
 /* El divisor entre el monitor y la línea: el borde de arriba, que se agarra y se arrastra. */
 .linea-divisor { position: absolute; left: 0; right: 0; top: -4px; height: 8px; z-index: 8; cursor: row-resize; touch-action: none; }
 .linea-divisor:hover, .linea-divisor.activo { background: linear-gradient(180deg, transparent 3px, var(--accent) 3px 5px, transparent 5px); }
@@ -139,7 +142,7 @@
 .pieza.elegida { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel-2)); color: var(--accent-hover); }
 
 /* La onda de lo que suena: un lienzo del ancho de la vista, que se mueve con ella. */
-.pista-audio { overflow: hidden; color: var(--accent); }
+.pista-audio { overflow: hidden; }
 .pista-audio canvas { position: absolute; top: 4px; bottom: 4px; height: calc(100% - 8px); pointer-events: none; }
 
 /* El tramo marcado, el segundo bajo el ratón y el cabezal. */
@@ -183,7 +186,7 @@
 .audio-clip.silencio { opacity: 0.5; }
 .audio-clip-nombre { position: absolute; left: 6px; top: 2px; right: 44px; z-index: 2; font-size: 10px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px var(--shadow); pointer-events: none; }
 .audio-clip-vol-etq { position: absolute; right: 6px; top: 2px; z-index: 2; font-family: var(--mono); font-size: 9.5px; color: var(--muted); pointer-events: none; }
-.audio-clip-onda { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--accent); pointer-events: none; }
+.audio-clip-onda { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .audio-clip-vol { position: absolute; left: 0; right: 0; height: 11px; margin-top: -5.5px; z-index: 4; cursor: ns-resize; touch-action: none; }
 .audio-clip-vol::after { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 1.5px; background: color-mix(in srgb, var(--text) 78%, transparent); transition: background 0.12s, height 0.12s; }
 .audio-clip:hover .audio-clip-vol::after, .audio-clip-vol:hover::after, .audio-clip-vol.activo::after { background: var(--text); height: 2px; }
