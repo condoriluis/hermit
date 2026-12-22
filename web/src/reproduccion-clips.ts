@@ -12,8 +12,11 @@ import {
   CORTE_SUTIL,
   type ClipRecorte,
   type CropClip,
+  durPista,
+  factorDucking,
   type KeyframeTransform,
-  type ResultadoPosiciones
+  type ResultadoPosiciones,
+  velocidadDe
 } from '../../shared/recortes'
 
 /** Un tramo del programa: lo que suena de un clip entre dos cortes, con su velocidad, su imagen y su unión de salida. */
@@ -181,14 +184,16 @@ export type AudioExtra = {
   fadeOut?: number
   ducking?: number
   origenClip?: string
+  velocidad?: number
 }
 
 /**
  * Lo que suena de un audio de la línea en el segundo `t` de salida, como lo mezcla `unir.py` (la cadena de los extras):
- * su tramo `inicio`–`fin` de la fuente desde `en`; sin `fin`, hasta el final del video; los fundidos lineales, nunca de
+ * su tramo `inicio`–`fin` de la fuente desde `en`, a su `velocidad` (un audio separado de un clip a 2× avanza al
+ * doble y dura la mitad); sin `fin`, hasta el final del video; los fundidos lineales, nunca de
  * más del 90 % del tramo; y nada desde `total`, el final del video (`amix duration=first`), aunque el audio siga más
- * allá. `durArchivo` es lo que dura el archivo, si ya se sabe. `vozActiva`: suena la voz de un clip, y la música
- * (lo que no sale de un clip) baja su `ducking`. Devuelve el segundo de la fuente y la ganancia, o `null` si calla.
+ * allá. `durArchivo` es lo que dura el archivo, si ya se sabe. `vozActiva`: suena voz (`vozEn` sobre `rangosDeVoz`),
+ * y el audio baja lo que diga `factorDucking`, la regla compartida con el export. Devuelve el segundo de la fuente y la ganancia, o `null` si calla.
  */
 export function sonidoExtra(
   a: AudioExtra,
@@ -197,16 +202,16 @@ export function sonidoExtra(
 ): { srcT: number; ganancia: number } | null {
   const vol = clamp(a.volumen ?? 1, 0, 2)
   if (a.silencio || vol <= 0.001 || t >= o.total) return null
-  const resto = o.durArchivo && o.durArchivo > a.inicio ? o.durArchivo - a.inicio : Number.POSITIVE_INFINITY
-  const d = a.fin > a.inicio ? a.fin - a.inicio : Math.min(o.total - a.en, resto)
+  const vel = velocidadDe(a)
+  const resto = o.durArchivo && o.durArchivo > a.inicio ? (o.durArchivo - a.inicio) / vel : Number.POSITIVE_INFINITY
+  const d = a.fin > a.inicio ? durPista(a) : Math.min(o.total - a.en, resto)
   if (!(d > 0) || t < a.en || t >= a.en + d) return null
   const local = t - a.en
   const fIn = Math.min(a.fadeIn ?? 0, d * 0.9)
   const fOut = Math.min(a.fadeOut ?? 0, d * 0.9)
   const entrada = fIn > 0.01 ? clamp(local / fIn, 0, 1) : 1
   const salida = fOut > 0.01 ? clamp((d - local) / fOut, 0, 1) : 1
-  const duck = (a.ducking ?? 0) > 0.01 && o.vozActiva && !a.origenClip ? 1 - (a.ducking ?? 0) : 1
-  return { srcT: a.inicio + local, ganancia: vol * entrada * salida * duck }
+  return { srcT: a.inicio + local * vel, ganancia: vol * entrada * salida * factorDucking(a, !!o.vozActiva) }
 }
 
 /** El primer segundo de la fuente que suena en un tramo. */

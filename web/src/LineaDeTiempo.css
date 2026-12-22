@@ -230,3 +230,13 @@
 .portada-clip.vacia:hover { color: var(--accent); border-color: var(--accent); }
 .portada-clip-vacia { display: grid; place-content: center; justify-items: center; gap: 4px; height: 100%; padding: 0 2px; font-size: 8.5px; font-weight: 600; line-height: 1.15; text-align: center; }
 .portada-clip-vacia .ico { width: 15px; height: 15px; }
+/* El enlace del audio de un clip (15.C): cadena entera si va con su imagen, partida si ya se separó. */
+.audio-enlace { display: inline-flex; align-items: center; color: var(--accent-hover); pointer-events: none; }
+.audio-enlace .ico { width: 11px; height: 11px; }
+.audio-enlace.separado { color: var(--muted); }
+.clip > .audio-enlace { position: relative; z-index: 2; flex: none; margin-left: auto; margin-right: 6px; padding: 2px 3px; border-radius: 4px; background: var(--scrim); }
+.clip-badges + .audio-enlace { margin-left: 0; }
+.audio-clip-nombre .audio-enlace { margin-right: 4px; vertical-align: -1px; }
+.menu-enlace { z-index: 60; min-width: 0; }
+.menu-enlace button { display: flex; align-items: center; gap: 8px; }
+.menu-enlace .ico { width: 14px; height: 14px; }
