@@ -97,16 +97,24 @@ def leer_json():
     return limpiar_datos(datos)
 
 
-# Firmas de mojibake donde un byte UTF-8 ya se perdió como '?' (no hay decode posible,
-# pero cada firma corresponde a un solo carácter conocido).
+# Firmas de mojibake donde un byte UTF-8 ya se perdió como '?' (no hay decode posible).
+# Salen de leer los bytes UTF-8 con un código de un byte y pasarlos a otro que no tiene
+# ese carácter: latin-1 y luego cp1252, o cp1252 y luego latin-1. Las dos dejan igual
+# cada byte A0–FF y vuelven «?» cada byte 80–9F, salvo el 9D, que Windows lee en cp1252
+# como U+009D y latin-1 conserva. Un carácter E2 xx yy queda «â?» + yy: los 32 valores
+# de xx comparten firma, y se elige el que usa un texto. Por eso:
+# - «•» (E2 80 A2) y «™» (E2 84 A2) dan «â?¢»: gana «•», el de los puntos.
+# - «–», «—», «“», «‘», «’» y «→» (yy también 80–9F) dan «â??» con otros mil: no se toca.
 _MOJIBAKE = {
-    'â?¢': '•', 'â?¬': '–', 'â?"': '“', 'â?"': '”', 'â?˜': '‘', 'â?™': '’',
-    'â?': '→', 'â?¦': '…', 'â?T': '™', 'â?o': '°',
+    'â?¢': '•',  # E2 80 A2
+    'â?¦': '…',  # E2 80 A6
+    'â?¬': '€',  # E2 82 AC
+    'â?\x9d': '”',  # E2 80 9D, leído en cp1252 y escrito en latin-1
 }
 
 
 def arreglar(t):
-    """Deshace el mojibake típico: UTF-8 leído como latin-1 («â?¢», «Ã©», «Â¿»).
+    """Deshace el mojibake típico: UTF-8 leído como latin-1 o cp1252 («â?¢», «Ã©», «Â¿»).
     Si el texto trae esas marcas, se reinterpreta como UTF-8; si no, queda igual."""
     t = str(t)
     if 'â' in t or 'Ã' in t or 'Â' in t:
