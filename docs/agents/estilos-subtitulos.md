@@ -1,0 +1,176 @@
+# Estilos de subtítulos y animaciones de texto (auditoría, Spec 22.A)
+
+Revisión de las 8 plantillas de subtítulos (`PLANTILLAS_SUB`) y de las 4 animaciones de texto (`AnimacionTexto`) del Editor
+de clips, en los tres sitios que las dibujan, sobre `desarrollo` (`725191c`). Las referencias `archivo:línea` son de ese
+commit. No cambia código: dice qué está bien, qué se arregla y qué se reemplaza, y propone el juego final de 8 estilos y 6
+animaciones para las fases 22.B y 22.C (#82).
+
+## Cómo se midió
+
+- **Proyecto de prueba:** 2 clips de 5 s a 720×1280 (fondo liso `#9aa0a6`, un gris claro donde un trazo débil se nota),
+  exportados a 1080×1920 a 30 fps. Cuatro subtítulos con sus palabras: «¿Qué pasó aquí?», «¡Año 2025, señal única!», una
+  línea larga de 11 palabras («Mañana empezamos la campaña más ambiciosa del año con 1.500 niños») y «Sí». Cuatro textos
+  (`titulo`, `etiqueta`, `pill`, `minimal`) de 1,0 a 3,0 s con cada animación, y una vez sin el campo `animacion`. Los
+  subtítulos van escritos en `recortes.json` (Whisper no está en esta máquina).
+- **Los tres renderers, en los mismos cuadros** (subtítulos: 1,20 · 3,20 · 6,00 · 8,50 s; textos: 1,03 · 1,10 · 1,20 · 1,50
+  · 2,93 s):
+  1. **Vista previa:** la app corriendo (servidor y Vite de esta copia, en otro puerto y con carpetas propias), el hilo
+     abierto en «Editor», Chromium con Playwright. Se va al segundo con un clic en la regla de la línea de tiempo (las
+     flechas solo avanzan un cuadro: ver «Lo que no se pudo comprobar») y se captura `.monitor-capas` con la escala de
+     pantalla que lo deja en 1080×1920 px. El monitor medía 765,6 px de alto (escala 0,40) y, en una segunda pasada,
+     646 px (escala 0,34). Se escondió solo el ícono de play del monitor en pausa.
+  2. **Overlay de Remotion:** `renderStill` del mismo proyecto `skills/video-base/overlays` con las mismas props que arma
+     `unir.py` (`overlays.json`), compuesto sobre el mismo fondo.
+  3. **ASS de respaldo:** `ass()` de `unir.py` con los mismos datos, quemado con el filtro `subtitles` de FFmpeg (libass) y
+     `fontsdir` de `video-base/assets/fonts`, como lo hace el export.
+- **Que los cuadros sueltos son el MP4:** se exportó el proyecto dos veces con `unir.py` (plantilla `karaoke` y textos
+  `pop`): una por Remotion y otra forzando el respaldo ASS. Diferencia media absoluta (MAD, 0-255 por canal, todo el
+  cuadro) entre cuadro suelto y MP4: ASS 0,36–0,50; Remotion 1,36–1,42 (el fondo sale 2 niveles más oscuro por la
+  conversión de color) en los cuadros cuyo tiempo cae en un milisegundo entero. En los demás el MP4 va un cuadro tarde
+  (2,7 y 3,5; ver T2).
+- **La medida de cada comparación:** MAD dentro de la caja que une el texto de los tres renderers («MAD de zona»). El
+  piso, entre un cuadro suelto y su propio MP4, es de 1,0 a 4,8 en esa zona. Además, el ancho y el alto de la caja del
+  texto, y el área de trazo (píxeles < 60), de relleno blanco (> 235) y de acento.
+
+## Hallazgos que afectan a todas
+
+| #   | Qué pasa                                                                                                                                                                                                                                                                                                                                                                    | Evidencia                                                                                                                                                                                                                                             | Dónde                                                                                                    |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| T1  | **El ASS dibuja la letra más chica y desalinea la palabra activa.** libass toma `Fontsize` como el alto ascendente + descendente, no como el tamaño CSS: Inter queda al 82,6 % (Anton al 66 %, Caveat al 79 %). La posición de la palabra activa se mide con PIL al tamaño CSS, así que cae corrida y deja huecos o se monta sobre la siguiente.                            | «¿Qué pasó aquí?» mide 713 px en la previa, 732 en Remotion y 630 en ASS. Relleno blanco −35 % (9.095 contra 14.101 px). En las 8 capturas lado a lado la palabra activa del ASS queda fuera de su sitio. Anton en ASS sale a dos tercios del tamaño. | `unir.py:694` (`ImageFont.truetype(..., letra)`), `unir.py:720-721` (los `Style:` con `letra`)           |
+| T2  | **El overlay de Remotion sale un cuadro tarde** en 2 de cada 3 cuadros: `crudo.mkv` tiene base de tiempo 1/1000 y el `overlay` de FFmpeg toma el cuadro del overlay con tiempo ≤ al del video; 31/30 s se guarda como 1,033 y elige el cuadro 30.                                                                                                                           | MP4 cuadro 31 contra cuadro suelto 30: 1,33; contra el 31: 3,63. Cuadro 88: contra 87, 1,45; contra 88, 5,09. Los cuadros en ms enteros (36, 45, 96, 180, 255) no se corren.                                                                          | `unir.py:1417` (`[0:v][1:v]overlay=0:0`), base de tiempo de `crudo.mkv`                                  |
+| T3  | **La vista previa cambia con el tamaño del monitor.** El trazo, la sombra, el padding, los radios y el desplazamiento de `slide` son px de pantalla fijos, y la letra se redondea a px enteros; Remotion los fija como si el monitor midiera siempre 0,4 (`ESCALA_REF`).                                                                                                    | Trazo (px oscuros) a escala 0,40: 13.456; a 0,34: 16.955 (+26 %); Remotion: 14.756. La línea larga sale en 4 renglones a 0,40 y en 5 a 0,34 y en Remotion. MAD de zona previa↔Remotion «¿Qué pasó aquí?»: 47,9 a 0,40 y 25,8 a 0,34.                  | `Recortes.css:270`, `:277`, `:301`; `RecortesClip.tsx:1356-1359`, `:1391`; `overlays/src/Video.tsx:22`   |
+| T4  | **Las fuentes no son las mismas en los tres.** En la previa, 11 de las 17 solo llegan del servicio de fuentes en línea (sin internet caen a otra); Remotion solo conoce 6 (`FAMILIAS`) y las otras 11 salen en Inter; el ASS tiene las 17 pero con T1.                                                                                                                      | Captura «fuentes»: con Permanent Marker y Caveat la previa y el ASS las dibujan y Remotion pone Inter.                                                                                                                                                | `web/index.html:12`, `overlays/src/Video.tsx:6-13`, `overlays/src/estilos.css:15-26`                     |
+| T5  | **La previa y Remotion no miden igual el mismo texto:** con la misma letra (80 px de video) Remotion sale 2-3 % más ancho a escala 0,40 y 1 % más angosto a 0,34, y eso cambia dónde se parte la línea. No se aisló la causa (redondeo del avance de cada letra a 32 px de CSS frente al `zoom` de Remotion, o la Inter del servicio de fuentes en línea que carga la app). | Anchos de «¿Qué pasó aquí?»: 713 (previa 0,40), 738 (previa 0,34), 732 (Remotion). Alto de la línea larga: 366, 470 y 471 px.                                                                                                                         | `overlays/src/Video.tsx:82` (`zoom`), `web/index.html:12`                                                |
+| T6  | **Dos nombres de la interfaz son una persona y una marca** (los de `karaoke` y de la 7.ª plantilla).                                                                                                                                                                                                                                                                        | —                                                                                                                                                                                                                                                     | `shared/recortes.ts:73`, `:75`                                                                           |
+| T7  | **Sin límite de renglones ni zona segura.** Un subtítulo largo ocupa 4-5 renglones (366-483 px, hasta el 25 % del alto) y baja hasta el 88 % del cuadro, donde las apps verticales ponen sus botones y su texto.                                                                                                                                                            | Caja de la línea larga: de y = 1.215 a 1.700 en Remotion.                                                                                                                                                                                             | `Recortes.css:260-271` (sin límite ni reparto), `unir.py:735-775`                                        |
+| T8  | **El control de tamaño miente:** muestra 74 cuando no hay tamaño guardado, y el que se usa es 81 (7,5 % del ancho). Y el tamaño de los textos va atado al de los subtítulos (× 0,9) en los tres renderers.                                                                                                                                                                  | —                                                                                                                                                                                                                                                     | `Editor.tsx:2368`, `:2374`; `RecortesClip.tsx:1279-1281`; `overlays/src/Video.tsx:73,108`; `unir.py:721` |
+| T9  | **La palabra activa del karaoke empuja la línea:** su `padding` de 5 px cambia el ancho y toda la línea se corre al pasar de una palabra a otra.                                                                                                                                                                                                                            | Borde izquierdo de «¿Qué pasó aquí?» en Remotion: x = 147, 163 y 163 con la palabra 1, 2 y 3 activas (en `clasico` no se mueve: 173).                                                                                                                 | `Recortes.css:275-281`                                                                                   |
+
+## Las 8 plantillas
+
+MAD de zona a 1,20 s («¿Qué pasó aquí?») y a 6,00 s (línea larga), previa a escala 0,40. El piso es 1-5.
+
+| Plantilla (nombre en el Editor)    | Cómo se ve                                                                                    | Previa ↔ Remotion | Previa ↔ ASS  | Defectos propios                                                                                                                                                                                                                                                                                     | Veredicto                                                                             |
+| ---------------------------------- | --------------------------------------------------------------------------------------------- | ----------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `clasico` (Clásico)                | Mayúsculas blancas, contorno negro fino y sombra suave; palabra activa en amarillo.           | 47,9 / 81,3       | 74,1 / 61,1   | Contorno de 1,5 px de pantalla (≈ 3,75 px de video): fino para un fondo claro. En ASS el contorno es 0,12 × letra (≈ 10 px): el área de trazo es el doble (26.383 contra 14.756 px) y se ve otro estilo. T1-T5, T7.                                                                                  | **Arreglar:** trazo en `em`, el mismo en los tres.                                    |
+| `impacto` (Impacto)                | Igual que Clásico.                                                                            | 47,1 / 81,3       | 75,5 / 62,9   | **No tiene CSS propio:** en la previa y en Remotion da exactamente los mismos píxeles que Clásico (mismas áreas: 13.456 / 12.764 / 6.632). Solo el ASS le pone un contorno algo más grueso (`unir.py:645-646`).                                                                                      | **Reemplazar** (se funde con Clásico; su hueco va a un estilo nuevo).                 |
+| `caja` (Caja)                      | Mayúsculas sobre una caja oscura redondeada por renglón.                                      | 41,7 / 105,0      | 76,0 / 58,9   | La caja es el fondo de un `span` en línea: al partirse, cada renglón pierde el padding y el radio del lado del corte. En ASS la caja es cuadrada (`BorderStyle=3`, `unir.py:640`) y la palabra activa se corre (T1).                                                                                 | **Arreglar:** caja por renglón con padding y radio en los dos lados, la misma en ASS. |
+| `minimal` (Minimal)                | Minúsculas blancas sin contorno, sombra suave.                                                | 25,3 / 22,2       | 48,2 / 33,3   | Sin contorno ni fondo, blanco sobre gris claro tiene un contraste de 2,6:1: ilegible sobre cielo o pared. El ASS le pone sombra dura y algo de trazo (1.932 px oscuros contra 0).                                                                                                                    | **Arreglar:** añadir una banda o sombra que asegure el contraste.                     |
+| `karaoke` (nombre de persona)      | Mayúsculas gruesas; la palabra que suena va en una caja amarilla redondeada con texto oscuro. | 41,9 / 82,3       | 68,6 / 87,5   | Nombre de persona (T6). La caja empuja la línea (T9). En ASS la caja se dibuja corrida respecto de la palabra y más ancha (`unir.py:823`: `wpx × 1,06 + letra × 0,36`), y la palabra activa sale al 102 % en vez del 106 %.                                                                          | **Arreglar** y renombrar.                                                             |
+| `neon` (Neón)                      | Mayúsculas blancas con halo blanco; la palabra activa con halo del acento.                    | 12,6 / 45,6       | 36,8 / 32,0   | En ASS todo el texto lleva el contorno del acento (`outline_col`, `unir.py:639`) y `\blur4` (`:664`, `:834`): el área amarilla es 3 veces la de la previa (22.413 contra 7.687 px) y la palabra activa queda borrosa e ilegible. El halo blanco sobre fondo claro no separa el texto.                | **Arreglar:** halo del acento solo donde va y un trazo oscuro fino debajo.            |
+| 7.ª, la tarjeta (`recortes.ts:75`) | Frase en minúsculas dentro de una tarjeta oscura redondeada; palabra activa en amarillo.      | 29,4 / 36,3       | 106,6 / 115,5 | Su nombre es una marca (T6), y su id también. En ASS la tarjeta es casi transparente: el alfa `&HDD` deja un 13 % de opacidad (`unir.py:639`, `:658`), 0 px oscuros contra 65.192; además se ven bandas por renglón y la palabra activa se monta sobre la siguiente. Es la peor diferencia de las 8. | **Reemplazar** por una tarjeta propia (ver «Bloque»).                                 |
+| `contorno` (Cómic 3D)              | Mayúsculas con contorno y sombra dura desplazada.                                             | 47,8 / 91,7       | 79,1 / 65,3   | La sombra son 4 copias en px fijos (2-5 px de pantalla, `Recortes.css:301`): a escala 0,40 el «3D» apenas se nota. En ASS el trazo es 0,18 × letra y la sombra 0,16 × letra (≈ 15 y 13 px): mucho más pesado (36.688 px oscuros contra 23.965).                                                      | **Arreglar:** volumen en `em`, igual en los tres.                                     |
+
+Lo que todas comparten y está bien: las tildes, la ñ y los signos ¿? ¡! salen en los tres renderers con Inter, Anton,
+Permanent Marker y Caveat (las fuentes probadas); el salto de línea por palabras (sin cortar palabras); el centrado en
+`posicionY`.
+
+## Las 4 animaciones de texto
+
+Hoy solo las usan los textos encima del video; los subtítulos no tienen ninguna. MAD de zona previa ↔ Remotion y previa ↔
+ASS en los cinco cuadros (1,03 · 1,10 · 1,20 · 1,50 · 2,93 s). La previa se capturó entre 2 y 7 ms más tarde que el cuadro
+pedido, por el clic en la regla.
+
+| Animación   | Qué hace hoy                                                                | Previa ↔ Remotion  | Previa ↔ ASS      | Defectos                                                                                                                                                            | Veredicto                                                |
+| ----------- | --------------------------------------------------------------------------- | ------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `ninguna`   | Aparece y se va de golpe.                                                   | 5,7 en los cinco   | 49,0 en los cinco | Bien en tiempo. La diferencia con el ASS es de forma, no de animación (ver abajo).                                                                                  | **Mantener.**                                            |
+| `fade`      | Opacidad 0→1 en 0,22 s y 1→0 en los últimos 0,22 s, lineal.                 | 2,2–5,7            | 19,8–49,0         | Coincide en los tres (`\fad(220,220)`). Lineal: se nota mecánico.                                                                                                   | **Arreglar:** curva de salida suave y duración editable. |
+| `pop`       | Escala 0,75→1 en 0,16 s y opacidad en 0,12 s; sale con fundido de 0,12 s.   | 2,7–5,7            | 16,4–49,0         | El ASS empieza en 0,70 (`unir.py:866-867`), no en 0,75. Lineal, sin rebote: no «salta».                                                                             | **Arreglar:** rebote leve con curva, igual en los tres.  |
+| `slide`     | Sube 18 px en 0,22 s con fundido de 0,12 s.                                 | 3,8–6,8            | 18,3–49,4         | 18 px **de pantalla**: 45 px de video en Remotion, 45 en la previa a escala 0,40 y 54 a 0,34; el ASS sube 40 px (`unir.py:868-869`). Lineal.                        | **Arreglar:** recorrido en `em`, con curva.              |
+| (sin campo) | Lo que pasa con un texto escrito a mano en `recortes.json` sin `animacion`. | 31,9 / 23,6 / 17,5 | —                 | La previa y el ASS hacen `pop` (`shared/recortes.ts:697-700`, `unir.py:859`) y Remotion no anima nada (`overlays/src/Video.tsx:90-99`): el MP4 no es lo que se vio. | **Arreglar:** el mismo valor por omisión en los tres.    |
+
+Lo que la previa y Remotion dibujan igual y el ASS no, en los cuatro textos (captura «txt-ninguna»):
+
+- **Ancho:** `.monitor-texto` va con `left: 50%` y `translate(-50%)`, y el navegador lo deja crecer solo hasta la mitad
+  del cuadro: todos parten a 540 px (el 50 %), aunque `max-width` diga 86 % (`Recortes.css:246-255`). «¡Nuevo capítulo!»
+  sale en dos renglones donde cabría en uno. El ASS no parte.
+- **Plantillas:** el tamaño de cada plantilla en el CSS (`Recortes.css:256-259`) no cuenta, porque la previa y Remotion lo
+  pisan con el mismo tamaño en línea; solo cambian el peso, la sombra y el fondo. En el ASS `etiqueta` no lleva caja,
+  `pill` es un contorno negro de 23 px en vez de una píldora con borde fino, y `titulo` lleva contorno en vez de sombra
+  (`unir.py:870-874`).
+
+## Propuesta: 8 estilos y 6 animaciones
+
+Antes de añadir, lo que se quita: `impacto` (repite a `clasico`) y la 7.ª, la tarjeta (se reemplaza). Quedan 6
+plantillas arregladas y 2 nuevas. Los colores son de `web/src/tokens.css`; las fuentes, de `FUENTES_TEXTO`. Ningún nombre de
+marca ni de persona. Los ids viejos siguen abriendo: `impacto` → `nitido`, la 7.ª → `bloque`, `karaoke` → `marcador`.
+
+### Lo que todo estilo tiene y se edita
+
+Todas las medidas en **px de video o en `em`**, nunca en px de pantalla, para que el monitor sea solo una escala del MP4
+(quita T3), y la misma tabla de medidas en los tres renderers (el ASS compensa el tamaño de cada fuente: quita T1). Los
+campos nuevos son opcionales: un proyecto que ya existe abre y exporta como hoy.
+
+| Parámetro                     | Rango                                   | Por omisión                                   |
+| ----------------------------- | --------------------------------------- | --------------------------------------------- |
+| Fuente                        | las 17 de `FUENTES_TEXTO`, en los tres  | la del estilo                                 |
+| Tamaño                        | 40-120 px de video                      | 7,5 % del ancho (81 en vertical)              |
+| Posición vertical             | 0,10-0,80 del alto                      | 0,76 (aviso si entra en la franja de botones) |
+| Mayúsculas                    | sí / no                                 | la del estilo                                 |
+| Máximo de renglones           | 1-3, con reparto parejo entre renglones | 2 en lo nuevo; sin límite en lo viejo         |
+| Color del texto               | color                                   | `--media-blanco` `#fff`                       |
+| Color de la palabra activa    | color                                   | `--warn` `#fbbf24`                            |
+| Trazo                         | 0-0,15 em, color                        | la del estilo                                 |
+| Sombra                        | 0-1 (opacidad), desplazamiento en em    | la del estilo                                 |
+| Fondo                         | color y opacidad 0-1, radio en em       | la del estilo                                 |
+| Espaciado de letras           | −0,02-0,10 em                           | 0                                             |
+| Animación de entrada y salida | una de las 6, duración 0,1-0,6 s        | la del estilo                                 |
+
+### Los 8 estilos
+
+| Estilo                | Sale de              | Cómo se ve                                                                                                            | Valores propios                                                                                                       |
+| --------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Nítido**            | `clasico`, `impacto` | Mayúsculas en Inter 850, relleno claro, trazo oscuro parejo y sombra corta; la palabra activa cambia de color.        | Trazo 0,08 em `--media-bg`; sombra 0,04 em al 60 % (`--shadow-fuerte`); acento `--warn`.                              |
+| **Placa**             | `caja`               | Cada renglón en su placa oscura con esquinas redondas y el mismo margen a los dos lados.                              | Fondo `--scrim-fuerte` al 92 %; radio 0,18 em; margen 0,35 × 0,12 em; sin trazo.                                      |
+| **Susurro**           | `minimal`            | Minúsculas finas, sin trazo, con una banda difusa detrás que asegura el contraste.                                    | Inter 700; banda `--scrim-suave` (35 %) con bordes difusos; sombra 0,03 em.                                           |
+| **Marcador**          | `karaoke`            | Mayúsculas gruesas; la palabra que suena va en una píldora de color con letra oscura. La línea no se mueve.           | Inter 900; píldora `--accent` `#2dd4bf` (o `--warn`), letra `--bg` `#0b0e11`; margen reservado en todas las palabras. |
+| **Halo**              | `neon`               | Relleno claro con trazo oscuro fino; solo la palabra activa brilla con el color del acento.                           | Trazo 0,04 em; halo 0,25 em del acento al 70 %; acento `--accent`.                                                    |
+| **Relieve**           | `contorno`           | Letra redonda y gruesa con trazo ancho y una sombra dura desplazada que le da volumen.                                | Lilita One o Archivo Black; trazo 0,10 em; sombra dura 0,06 em abajo a la derecha, `--media-bg`.                      |
+| **Bloque** (nuevo)    | reemplaza la 7.ª     | Frase en minúsculas dentro de una sola tarjeta redondeada que abarca todos los renglones; la palabra activa en color. | Figtree 800; tarjeta `--panel` `#12161b` al 90 %, radio 0,30 em; acento `--accent`.                                   |
+| **Una a una** (nuevo) | —                    | Una sola palabra grande en el centro, la que suena, que entra con «Pop». Para ritmo rápido.                           | Anton o Bebas Neue; tamaño 1,6 × el base; trazo 0,06 em; animación «Pop» por palabra.                                 |
+
+### Las 6 animaciones (para subtítulos y textos)
+
+Cada una con entrada y salida, duración editable (0,1-0,6 s) y curva; los recorridos en `em`. Más «Ninguna», que sigue
+siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tiene su par (`\fad`, `\t` con aceleración,
+`\move`, eventos por palabra o por letra), dibujado con la misma curva por tramos.
+
+| Animación                       | Sale de | Qué hace                                                                                          | Parámetros                                        |
+| ------------------------------- | ------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **Fundido**                     | `fade`  | Opacidad 0→1 y 1→0.                                                                               | Duración (0,2 s), curva de salida suave.          |
+| **Pop**                         | `pop`   | Escala 0,80→1,06→1 con un rebote corto y opacidad en el primer tercio.                            | Duración (0,18 s), fuerza del rebote (0-0,15).    |
+| **Subir**                       | `slide` | Entra desde 0,5 em más abajo (o arriba) con fundido; sale al revés.                               | Duración (0,22 s), dirección, recorrido en em.    |
+| **Zoom suave** (nueva)          | —       | Escala 1,15→1 con fundido: entra de cerca y se asienta.                                           | Duración (0,25 s), escala de partida (1,05-1,30). |
+| **Palabra a palabra** (nueva)   | —       | Cada palabra aparece a su tiempo subiendo 0,3 em con fundido; las demás esperan ocultas.          | Duración por palabra (0,12 s), recorrido en em.   |
+| **Máquina de escribir** (nueva) | —       | Las letras aparecen una a una a lo largo de la frase (en textos) o de la palabra (en subtítulos). | Letras por segundo (15-40), cursor sí/no.         |
+
+## Lo que se arregla antes de añadir (para 22.B)
+
+1. Una sola tabla de medidas para los tres renderers, en px de video y `em` (T3, T5); Remotion sin `ESCALA_REF`.
+2. El ASS con el tamaño compensado por fuente y medido igual (T1); la palabra activa en su sitio.
+3. El overlay de Remotion alineado al cuadro del video (T2).
+4. Las 17 fuentes, locales, en los tres (T4): la previa sin el servicio de fuentes en línea, Remotion con las 17.
+5. El mismo valor por omisión de la animación en los tres; los textos sin el límite del 50 % del ancho; su tamaño propio,
+   no el de los subtítulos (T8).
+6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real.
+7. Una prueba por estilo y por animación que compare los tres renderers con una tolerancia escrita (la de esta auditoría:
+   MAD de zona ≤ 5 contra el cuadro suelto de Remotion).
+
+## Lo que no se pudo comprobar
+
+- **Windows y Mac:** todo se midió en Linux (Chromium 1243 de Playwright, libass de FFmpeg 6.1). El ancho de las letras en
+  el navegador (T5) puede cambiar con el sistema.
+- **La causa exacta de T5:** se midió la diferencia, pero no se aisló entre el redondeo del avance a 32 px de CSS y la Inter
+  del servicio de fuentes en línea que carga la app.
+- **Sin internet:** las fuentes del servicio en línea cargaron en esta máquina; no se probó la previa sin conexión (T4
+  dice lo que pasaría por el código, no por captura).
+- **Los tiempos de palabra reales:** sin Whisper, las palabras llevan tiempos proporcionales a sus letras; el resaltado se
+  revisó contra esos tiempos, no contra la voz.
+- **Las flechas del Editor** avanzan solo un cuadro desde donde estaba el reloj, aunque se pulsen varias veces seguidas;
+  no se investigó (no es de esta auditoría).
+- **Los controles `cajaColor` y `colores`:** solo los usan los estilos que declara una skill (subtítulos propios), no las 8
+  plantillas; no se probaron.
+- **El horizontal y el cuadrado:** solo se probó 1080×1920.
+
+Las imágenes lado a lado (previa, Remotion y ASS por plantilla, por animación y de fuentes) quedaron fuera del repo, con el
+agente principal.
