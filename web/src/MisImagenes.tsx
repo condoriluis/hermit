@@ -625,7 +625,8 @@ export function BibliotecaImagenes({
         error ||= mensaje(err, 'No pude devolver la imagen.')
       }
     }
-    setOcultas((o) => alDeshacer(o, vuelven))
+    // Todas dejan de ocultarse: las que volvieron, y lo que ocupe el sitio de una que no pudo volver.
+    setOcultas((o) => alDeshacer(o, a.claves))
     if (a.tokens.some((t) => t.origen === 'chat')) dispatchEvent(new Event('hermit-videos'))
     if (!verClave && vuelven.length) focoPendiente.current = vuelven[0]
     if (error) toast.error(error)
@@ -836,7 +837,8 @@ export function BibliotecaImagenes({
       {filtros.origen !== 'chat' && estudio?.pedidos}
       <p id={idAyuda} className="biblioteca-oculto">
         Flechas para moverte, Intro para abrirla, Espacio para marcarla, punto o la tecla de menú para sus acciones y
-        Suprimir para borrarla, o borrar las marcadas. Control más Z deshace el último borrado.
+        Suprimir para borrarla, o borrar las marcadas. Control más Z deshace el último borrado. Al renombrarla, Intro
+        guarda y Escape deja el nombre de antes.
       </p>
       {esperandoTodo ? (
         <p className="muted biblioteca-aviso" role="status">
