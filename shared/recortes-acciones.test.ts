@@ -1,15 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { aplicarAccionTimeline } from './recortes-acciones.ts'
+import { aplicarAccionTimeline, enlazarAudioEnEdicion, separarAudioEnEdicion } from './recortes-acciones.ts'
 import {
   type AjusteClip,
-  ajusteBase,
   type ClipRecorte,
-  calcularPosiciones,
-  limpiarAudio,
+  normalizarAudios,
   normalizarRecortes,
   type PistaAudio,
-  type RecortesDoc
+  type RecortesDoc,
+  serializarRecortes
 } from './recortes.ts'
 
 const clip = (nombre: string, duracion = 8): ClipRecorte => ({
@@ -123,39 +122,24 @@ test('F6: acciones tipadas del editor son válidas e idempotentes', () => {
   assert.equal(doc.orden?.includes('esc-02~dup1'), false)
 })
 
-/** El camino de la interfaz hoy (`conAudioSeparado`, `web/src/Editor.tsx`), copiado solo como referencia del test:
- *  una pista por tramo que suena, en su posición de salida, y el clip mudo. Se quita cuando la interfaz use
- *  `separarAudioDeClip` (Spec 15.C). */
-function separarComoInterfaz(clipsBase: ClipRecorte[], doc: RecortesDoc, nombre: string) {
-  const ajustes = normalizarRecortes(
-    doc,
-    new Set(clipsBase.map((c) => c.nombre)),
-    Object.fromEntries(clipsBase.map((c) => [c.nombre, c.duracion]))
-  )
-  const recPos = calcularPosiciones(clipsBase, ajustes, doc.orden)
-  const clip = clipsBase.find((c) => c.nombre === nombre) as ClipRecorte
-  const aj = ajustes[nombre] ?? ajusteBase()
-  const nuevas: Omit<PistaAudio, 'id'>[] = []
-  recPos.eff.forEach((e, i) => {
-    if (e.c.nombre !== nombre) return
-    let off = 0
-    for (const seg of e.segs) {
-      nuevas.push({
-        nombre: `Audio ${nombre}`,
-        src: clip.ruta,
-        inicio: seg[0],
-        fin: seg[1],
-        en: Math.max(0, recPos.S[i] + off),
-        volumen: aj.volumen ?? 1,
-        silencio: !!aj.silencio,
-        fadeIn: aj.fadeIn ?? 0,
-        fadeOut: aj.fadeOut ?? 0,
-        origenClip: nombre
-      })
-      off += seg[1] - seg[0]
-    }
-  })
-  return { audios: nuevas, ajuste: { ...aj, audioSeparado: true, silencio: true, volumen: 0 } }
+/** Lo que guarda el Editor al separar o enlazar: su edición (`SnapshotEdicion`) pasa por el mismo helper que la
+ *  acción y se guarda como `POST /api/recortes` (normalizar y `serializarRecortes`). */
+function guardadoDelEditor(
+  clipsBase: ClipRecorte[],
+  doc: RecortesDoc,
+  cambio: (ed: { ajustes: Record<string, AjusteClip>; audios: PistaAudio[]; orden: string[] }) => {
+    ajustes: Record<string, AjusteClip>
+    audios: PistaAudio[]
+  }
+) {
+  const nombres = new Set(clipsBase.map((c) => c.nombre))
+  const ed = {
+    ajustes: normalizarRecortes(doc, nombres, Object.fromEntries(clipsBase.map((c) => [c.nombre, c.duracion]))),
+    audios: normalizarAudios(doc),
+    orden: doc.orden ?? []
+  }
+  const r = cambio(ed)
+  return serializarRecortes(r.ajustes, nombres, r.audios, ed.orden)
 }
 
 /** Si `unir.py` deja sonar el audio enlazado de una pieza (`mudo_c`, `unir.py:1300`); en una escena TTS ese audio es
@@ -163,9 +147,7 @@ function separarComoInterfaz(clipsBase: ClipRecorte[], doc: RecortesDoc, nombre:
 const suenaEnExport = (r: Partial<AjusteClip>, tts: boolean) =>
   !(r.silencio || (r.audioSeparado && !tts) || (r.volumen ?? 1) <= 0.001)
 
-const sinId = ({ id: _id, ...resto }: PistaAudio) => resto
-
-test('detachAudio separa como la interfaz: una pista por tramo, en su salida, y el clip mudo (también con TTS)', () => {
+test('detachAudio separa por tramo, en su salida y con el clip mudo (también con TTS), igual que el Editor', () => {
   // esc-02 va primero y es una escena TTS; esc-01 tiene un `quita` y un corte con transición: tres tramos que suenan.
   const clipsBase = [clip('esc-01', 8), clip('esc-02', 6)]
   const base: RecortesDoc = {
@@ -175,32 +157,28 @@ test('detachAudio separa como la interfaz: una pista por tramo, en su salida, y 
       'esc-01': { quita: [[2, 3]], cortes: [{ t: 5, transicion: 'dissolve' }], volumen: 0.8, fadeIn: 0.2 }
     }
   }
+  const ids = (nombre: string) => (k: number) => (k ? `sep-${nombre}-${k + 1}` : `sep-${nombre}`)
 
   const r = aplicarAccionTimeline({ clipsBase, doc: base }, { tipo: 'detachAudio', clipId: 'esc-01' })
   assert.equal(r.cambiado, true)
-  const ui = separarComoInterfaz(clipsBase, base, 'esc-01')
-  assert.deepEqual(
-    (r.doc.audios ?? []).map(sinId),
-    ui.audios.map((a) => limpiarAudio({ id: 'x', ...a }) as PistaAudio).map(sinId)
-  )
   // Las posiciones a mano: esc-02 dura 6 s; con una transición en el proyecto cada unión resta 0,02 s, y la
   // disolvencia del corte en 5 s solapa 0,4 s.
   assert.deepEqual(
-    r.doc.audios?.map((a) => [a.inicio, a.fin, a.en]),
+    r.doc.audios?.map((a) => [a.id, a.inicio, a.fin, a.en, a.volumen, a.fadeIn, a.src, a.origenClip]),
     [
-      [0, 2, 5.98],
-      [3, 5, 7.98],
-      [5, 8, 9.58]
+      ['sep-esc-01', 0, 2, 5.98, 0.8, 0.2, 'clips/esc-01.mp4', 'esc-01'],
+      ['sep-esc-01-2', 3, 5, 7.98, 0.8, 0.2, 'clips/esc-01.mp4', 'esc-01'],
+      ['sep-esc-01-3', 5, 8, 9.58, 0.8, 0.2, 'clips/esc-01.mp4', 'esc-01']
     ]
   )
-  assert.deepEqual(
-    r.doc.audios?.map((a) => a.id),
-    ['sep-esc-01', 'sep-esc-01-2', 'sep-esc-01-3']
-  )
-  assert.equal(r.doc.audios?.[0].volumen, 0.8)
   const aj = r.doc.clips['esc-01']
-  assert.deepEqual([aj.audioSeparado, aj.silencio, aj.volumen], [ui.ajuste.audioSeparado, true, 0])
+  assert.deepEqual([aj.audioSeparado, aj.silencio, aj.volumen], [true, true, 0])
   assert.equal(suenaEnExport(aj, false), false)
+  // El Editor guarda el mismo `recortes.json`.
+  assert.deepEqual(
+    guardadoDelEditor(clipsBase, base, (ed) => separarAudioEnEdicion(clipsBase, ed, 'esc-01', ids('esc-01'))),
+    r.doc
+  )
 
   // Idempotente: separar otra vez no duplica.
   const r2 = aplicarAccionTimeline({ clipsBase, doc: r.doc }, { tipo: 'detachAudio', clipId: 'esc-01' })
@@ -210,18 +188,18 @@ test('detachAudio separa como la interfaz: una pista por tramo, en su salida, y 
   // Escena TTS: tras separar, su voz enlazada ya no suena en el export (sin audio doble).
   const t = aplicarAccionTimeline({ clipsBase, doc: r.doc }, { tipo: 'detachAudio', clipId: 'esc-02' })
   assert.equal(suenaEnExport(t.doc.clips['esc-02'], true), false)
-  const tUi = separarComoInterfaz(clipsBase, r.doc, 'esc-02')
-  assert.deepEqual(
-    t.doc.audios?.filter((a) => a.origenClip === 'esc-02').map(sinId),
-    tUi.audios.map((a) => limpiarAudio({ id: 'x', ...a }) as PistaAudio).map(sinId)
-  )
   assert.deepEqual(
     t.doc.audios?.filter((a) => a.origenClip === 'esc-02').map((a) => [a.inicio, a.fin, a.en]),
     [[0, 6, 0]]
   )
+  assert.deepEqual(
+    guardadoDelEditor(clipsBase, r.doc, (ed) => separarAudioEnEdicion(clipsBase, ed, 'esc-02', ids('esc-02'))),
+    t.doc
+  )
 
-  // Enlazar de nuevo: quita sus pistas y el clip vuelve a sonar con su volumen.
+  // Enlazar de nuevo: quita todas sus pistas y el clip vuelve a sonar con su volumen, igual en el Editor.
   const e = aplicarAccionTimeline({ clipsBase, doc: t.doc }, { tipo: 'detachAudio', clipId: 'esc-01', separar: false })
+  assert.equal(e.cambiado, true)
   assert.equal(
     e.doc.audios?.some((a) => a.origenClip === 'esc-01'),
     false
@@ -229,4 +207,8 @@ test('detachAudio separa como la interfaz: una pista por tramo, en su salida, y 
   assert.deepEqual([e.doc.clips['esc-01'].audioSeparado, e.doc.clips['esc-01'].silencio], [false, false])
   assert.equal(e.doc.clips['esc-01'].volumen, 1)
   assert.equal(suenaEnExport(e.doc.clips['esc-01'], false), true)
+  assert.deepEqual(
+    guardadoDelEditor(clipsBase, t.doc, (ed) => enlazarAudioEnEdicion(ed, 'esc-01')),
+    e.doc
+  )
 })

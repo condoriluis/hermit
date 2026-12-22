@@ -27,7 +27,6 @@ import {
 import type {
   Ajuste,
   AjusteColor,
-  ClipRecorte,
   ControlMonitor,
   EstiloSubtitulo,
   FiltroVisual,
@@ -36,6 +35,7 @@ import type {
   SubtituloItem
 } from './RecortesClip'
 import { FUENTES_TEXTO, repartirCarrilesAudio, type EstadoPistaAudio, type PistaAudio } from '../../shared/recortes'
+import { enlazarAudioEnEdicion, separarAudioEnEdicion } from '../../shared/recortes-acciones'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
 import { clamp, mmss } from '../../shared/formato'
@@ -502,54 +502,18 @@ export function Editor(props: PropsDeVideo) {
     return audioBajoMarca(t)
   }
 
-  /** El clip del disco para `nombre`: las copias y los freezes (`~`) no están en `datos.clips`; se resuelven por su `fuente`. */
-  function clipDeAudio(nombre: string | undefined, ajustes: Record<string, Ajuste>): ClipRecorte | undefined {
-    if (!nombre || !rec.datos) return undefined
-    return (
-      rec.datos.clips.find((c) => c.nombre === nombre) ??
-      rec.datos.clips.find((c) => c.nombre === ajustes[nombre]?.fuente)
-    )
-  }
-
   /** Dentro de un `mutar`: si el audio de `nombre` aún va enlazado al clip, lo separa (un PistaAudio por tramo que
-   *  suena, con el clip quedando mudo) y devuelve audios y ajustes ya actualizados; si no, los deja igual. */
+   *  suena, con el clip quedando mudo) y devuelve audios y ajustes ya actualizados; si no, los deja igual. Es el mismo
+   *  camino que la acción `detachAudio` del agente (`separarAudioEnEdicion`). `sello` hace únicos los ids de las
+   *  pistas nuevas: `aud-<clip>-<sello>-<k>`. */
   function conAudioSeparado(
     p: SnapshotEdicion,
     nombre: string | undefined,
-    enlazado: boolean
+    enlazado: boolean,
+    sello = Date.now().toString(36)
   ): { audios: PistaAudio[]; ajustes: Record<string, Ajuste> } {
-    if (!enlazado || !nombre || p.audios.some((a) => a.origenClip === nombre) || !rec.datos || !recPos)
-      return { audios: p.audios, ajustes: p.ajustes }
-    const clip = clipDeAudio(nombre, p.ajustes)
-    if (!clip) return { audios: p.audios, ajustes: p.ajustes }
-    const aj = p.ajustes[nombre] ?? ajusteVacio(clip)
-    const nuevas: PistaAudio[] = []
-    recPos.eff.forEach((e, i) => {
-      if (e.c.nombre !== nombre) return
-      let off = 0
-      e.segs.forEach((seg, j) => {
-        const dur = seg[1] - seg[0]
-        nuevas.push({
-          id: `aud-${nombre}-${Date.now().toString(36)}-${i}-${j}`,
-          nombre: `Audio ${nombre}`,
-          src: clip.ruta,
-          inicio: seg[0],
-          fin: seg[1],
-          en: Math.max(0, recPos.S[i] + off),
-          volumen: aj.volumen ?? 1,
-          silencio: !!aj.silencio,
-          fadeIn: aj.fadeIn ?? 0,
-          fadeOut: aj.fadeOut ?? 0,
-          origenClip: nombre
-        })
-        off += dur
-      })
-    })
-    if (!nuevas.length) return { audios: p.audios, ajustes: p.ajustes }
-    return {
-      audios: [...p.audios, ...nuevas],
-      ajustes: { ...p.ajustes, [nombre]: { ...aj, audioSeparado: true, silencio: true, volumen: 0 } }
-    }
+    if (!enlazado || !nombre || !rec.datos) return { audios: p.audios, ajustes: p.ajustes }
+    return separarAudioEnEdicion(rec.datos.clips, p, nombre, (k) => `aud-${nombre}-${sello}-${k}`)
   }
 
   /** «Cortar» en la fila de audio: parte la pista que suena en la marca —separándola antes si aún va enlazada
@@ -1104,71 +1068,23 @@ export function Editor(props: PropsDeVideo) {
     [audiosMostrados]
   )
 
+  /** «Separar audio» / «Enlazar audio» del clip o de la pista elegida. Enlazar quita todas las pistas separadas del
+   *  clip, no solo la elegida: si quedara alguna, sonaría doble con el clip. */
   function separarOEnlazarAudio() {
     if (!rec.datos) return
-    if (audioSeparadoSel?.origenClip) {
-      const id = audioSeparadoSel.origenClip
-      const clip = clipDeAudio(id, rec.ajustes)
-      rec.mutar((p) => {
-        const aj = p.ajustes[id] ?? ajusteVacio(clip)
-        return {
-          ...p,
-          audios: p.audios.filter((x) => x.id !== audioSeparadoSel.id),
-          ajustes: {
-            ...p.ajustes,
-            [id]: { ...aj, audioSeparado: false, silencio: false, volumen: aj.volumen > 0.001 ? aj.volumen : 1 }
-          }
-        }
-      })
-      rec.seleccionar({ tipo: 'clip', id })
+    const enlazar =
+      audioSeparadoSel?.origenClip ??
+      (clipNombreSel && rec.audios.some((a) => a.origenClip === clipNombreSel) ? clipNombreSel : undefined)
+    if (enlazar) {
+      rec.mutar((p) => ({ ...p, ...enlazarAudioEnEdicion(p, enlazar) }))
+      rec.seleccionar({ tipo: 'clip', id: enlazar })
       return
     }
     const id = clipNombreSel
-    if (!id) return
-    const clip = clipDeAudio(id, rec.ajustes)
-    const bloque = recPos?.eff.find((e) => e.c.nombre === id)
-    if (!clip || !bloque) return
-    const ya = rec.audios.find((a) => a.origenClip === id)
-    if (ya) {
-      rec.mutar((p) => {
-        const a = p.ajustes[id] ?? ajusteVacio(clip)
-        return {
-          ...p,
-          audios: p.audios.filter((x) => x.origenClip !== id),
-          ajustes: {
-            ...p.ajustes,
-            [id]: { ...a, audioSeparado: false, silencio: false, volumen: a.volumen > 0.001 ? a.volumen : 1 }
-          }
-        }
-      })
-      return
-    }
-    const salidaIni = recPos ? recPos.S[recPos.eff.indexOf(bloque)] : 0
-    const segIni = bloque.segs[0]?.[0] ?? (clip.desde || 0)
-    const segFin = bloque.segs[bloque.segs.length - 1]?.[1] ?? (clip.hasta || clip.duracion)
-    const ajActual = rec.ajustes[id]
-    const pista = {
-      id: `aud-${id}-${Date.now().toString(36)}`,
-      nombre: `Audio ${id}`,
-      src: clip.ruta,
-      inicio: segIni,
-      fin: segFin,
-      en: Math.max(0, salidaIni),
-      volumen: ajActual?.volumen ?? 1,
-      silencio: !!ajActual?.silencio,
-      fadeIn: ajActual?.fadeIn ?? 0,
-      fadeOut: ajActual?.fadeOut ?? 0,
-      origenClip: id
-    }
-    rec.mutar((p) => {
-      const a = p.ajustes[id] ?? ajusteVacio(clip)
-      return {
-        ...p,
-        audios: [...p.audios, pista],
-        ajustes: { ...p.ajustes, [id]: { ...a, audioSeparado: true, silencio: true, volumen: 0 } }
-      }
-    })
-    rec.seleccionar({ tipo: 'audio', id: pista.id })
+    if (!id || !recPos?.eff.some((e) => e.c.nombre === id)) return
+    const sello = Date.now().toString(36)
+    rec.mutar((p) => ({ ...p, ...conAudioSeparado(p, id, true, sello) }))
+    rec.seleccionar({ tipo: 'audio', id: `aud-${id}-${sello}-0` })
   }
 
   /** El parche de audio sobre la pieza `a`: si es pista separada, por id; si aún va enlazada al clip, primero se
