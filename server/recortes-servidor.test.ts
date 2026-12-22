@@ -27,7 +27,7 @@ import {
   vigilarProgramas
 } from '../scripts/editor-de-prueba.ts'
 import { mensaje } from '../shared/errores.ts'
-import { ajusteBase } from '../shared/recortes.ts'
+import { ajusteBase, huellaDeCapa } from '../shared/recortes.ts'
 import { json as responder } from './http.ts'
 import { rutaPython } from './medios.ts'
 import { recortes as apiRecortes, wavDeLinea } from './recortes.ts'
@@ -1248,9 +1248,22 @@ test('una capa editable cambiada se guarda en la edición, vuelve en el GET, y r
     const subtitulos = d.subtitulos.map((s: Linea) => ({ ...s, texto: 'HOLA YA MISMO' }))
     await guardar(textos, subtitulos)
     const ed = JSON.parse(readFileSync(edicion, 'utf8'))
+    // Cada cambio lleva la huella de la versión del estilo sobre la que se hizo.
+    const capasDecl: { id: string; pieza: string; html: string; f0: number; f1: number }[] = JSON.parse(
+      readFileSync(declaracion, 'utf8')
+    ).clips
+    const con = (id: string, cambio: object) => {
+      const c = capasDecl.find((x) => x.id === id)
+      assert.ok(c)
+      return { ...cambio, huella: huellaDeCapa(c.pieza, c.html, c.f0, c.f1) }
+    }
     assert.deepEqual(ed, {
       escenas: { 'Tarjeta 1': { entrada: 'fundido' } },
-      capas: { c1: { textos: ['CASO 5'] }, c2: { f0: 36, f1: 54 }, c5: { texto: 'HOLA YA MISMO' } }
+      capas: {
+        c1: con('c1', { textos: ['CASO 5'] }),
+        c2: con('c2', { f0: 36, f1: 54 }),
+        c5: con('c5', { texto: 'HOLA YA MISMO' })
+      }
     })
     // Nada de eso va a recortes.json: es del estilo, y su render lo dibuja.
     const guardado = JSON.parse(readFileSync(join(dir, 'recortes.json'), 'utf8'))
@@ -1276,8 +1289,8 @@ test('una capa editable cambiada se guarda en la edición, vuelve en el GET, y r
       d2.subtitulos
     )
     assert.deepEqual(JSON.parse(readFileSync(edicion, 'utf8')).capas, {
-      c1: { textos: ['CASO 5'] },
-      c5: { texto: 'HOLA YA MISMO' }
+      c1: con('c1', { textos: ['CASO 5'] }),
+      c5: con('c5', { texto: 'HOLA YA MISMO' })
     })
     await guardar(
       d2.textos.map((t: Fila & { estilo?: Fila }) => (t.estilo ? { ...t, ...t.estilo } : t)),

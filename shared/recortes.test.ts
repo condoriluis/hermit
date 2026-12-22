@@ -337,6 +337,10 @@ test('el cambio de una capa: solo lo que tiene su tipo, y lo demás se ignora si
   assert.equal(cambioDeCapa({ texto: '   ' }), undefined)
   assert.equal(cambioDeCapa('nada'), undefined)
   assert.equal(cambioDeCapa(null), undefined)
+  // La huella de la versión del estilo viaja con el cambio; sola no es un cambio.
+  assert.deepEqual(cambioDeCapa({ texto: 'A', huella: '0a1b2c3d' }), { texto: 'A', huella: '0a1b2c3d' })
+  assert.deepEqual(cambioDeCapa({ texto: 'A', huella: 7 }), { texto: 'A' })
+  assert.equal(cambioDeCapa({ huella: '0a1b2c3d' }), undefined)
 })
 
 test('una fila editable dice si cambió de la versión del estilo', () => {
