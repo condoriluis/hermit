@@ -68,14 +68,13 @@ test('fundir las capas: los tiempos mueven la capa y dicen cuánto se corre su a
 })
 
 test('fundir las capas: cada texto de una tarjeta, y las palabras de una línea de subtítulos', () => {
-  const { clips } = conCapas(
-    CLIPS,
-    { capas: { c4: { textos: ['CASO 5', 7, 'MAÑANA'] }, c5: { texto: 'HOLA YA MISMO' } } },
-    60
-  )
+  const { clips } = conCapas(CLIPS, { capas: { c4: { textos: ['CASO 5', 7] }, c5: { texto: 'HOLA YA MISMO' } } }, 60)
   // El texto que no es texto (`7`) deja el del estilo; el hueco sin texto no cuenta.
-  assert.deepEqual(piezasDeLaPlantilla(clips[1].html), ['CASO 5', 'MAÑANA'])
+  assert.deepEqual(piezasDeLaPlantilla(clips[1].html), ['CASO 5', 'HOY'])
   assert.match(clips[1].html, /<div class="l"><\/div>/)
+  // Los textos de más no tienen dónde ir: se ignoran.
+  const otra = conCapas(CLIPS, { capas: { c4: { textos: ['CASO 6', 'MAÑANA', 'DE MÁS'] } } }, 60).clips[1]
+  assert.deepEqual(piezasDeLaPlantilla(otra.html), ['CASO 6', 'MAÑANA'])
   // Una línea: una palabra por pieza (su resaltado del karaoke) y la última se lleva lo que sobra.
   assert.equal(
     clips[2].html,

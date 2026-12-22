@@ -284,6 +284,63 @@ function guardarSnapshot(
   return serializarRecortes(ajustes, nombres, audios, orden, extras)
 }
 
+/** Lo que tiene un estado del Editor con filas de texto y de subtítulos (la foto del deshacer, un documento). */
+export type ConCapas = { textos?: OverlayTexto[]; subtitulos?: SubtituloItem[] }
+/** Un cambio a una capa editable del estilo: sus palabras (`textos`, una por texto de una tarjeta) y su tramo. */
+export type EdicionDeCapa = { texto?: string; textos?: string[]; desde?: number; hasta?: number }
+
+/** El tramo nuevo de una capa, o `undefined` si queda imposible (el fin antes del inicio o casi encima). */
+function tramoNuevo(desde: number, hasta: number, c: EdicionDeCapa): [number, number] | undefined {
+  const d = c.desde !== undefined && Number.isFinite(c.desde) ? round2(Math.max(0, c.desde)) : desde
+  const h = c.hasta !== undefined && Number.isFinite(c.hasta) ? round2(c.hasta) : hasta
+  return h - d >= 0.1 ? [d, h] : undefined
+}
+
+/**
+ * Cambia una capa editable del estilo (Spec 15.P) como el Editor cambia un texto propio: sus palabras —el texto de un
+ * título o de una línea de subtítulos, o cada texto de una tarjeta— y su tramo (mover es cambiar los dos bordes;
+ * recortar, uno). Una capa que no es editable, o un tramo imposible, no cambia nada. Lo guarda el servidor en
+ * `public/edicion.json` (`capas`), y el deshacer lo recorre como lo demás.
+ */
+export function editarCapa<T extends ConCapas>(p: T, id: string, c: EdicionDeCapa): T {
+  const t = p.textos?.find((x) => x.id === id)
+  if (t?.ref && t.editable) {
+    const tramo = tramoNuevo(t.desde, t.hasta, c)
+    if (!tramo) return p
+    const textos = t.textos && c.textos ? t.textos.map((v, i) => c.textos?.[i] ?? v) : t.textos
+    const texto = textos ? textos.join(' ').trim() : (c.texto ?? t.texto)
+    const n: OverlayTexto = { ...t, texto, desde: tramo[0], hasta: tramo[1], ...(textos ? { textos } : {}) }
+    return { ...p, textos: p.textos?.map((x) => (x.id === id ? n : x)) }
+  }
+  const s = p.subtitulos?.find((x) => x.id === id)
+  if (s?.ref && s.editable) {
+    const tramo = tramoNuevo(s.inicio, s.fin, c)
+    if (!tramo) return p
+    // Sin palabras sueltas: la línea se edita entera, como un título (el karaoke palabra a palabra es otra fase).
+    const { palabras: _, ...linea } = s
+    const n: SubtituloItem = { ...linea, texto: c.texto ?? s.texto, inicio: tramo[0], fin: tramo[1] }
+    return { ...p, subtitulos: p.subtitulos?.map((x) => (x.id === id ? n : x)) }
+  }
+  return p
+}
+
+/** Devuelve una capa editable a la versión del estilo: al guardarla, su cambio sale de `capas`. */
+export function restaurarCapa<T extends ConCapas>(p: T, id: string): T {
+  const t = p.textos?.find((x) => x.id === id)
+  if (t?.ref && t.editable && t.estilo) {
+    const { textos, ...e } = t.estilo
+    const n: OverlayTexto = { ...t, ...e, ...(textos ? { textos: [...textos] } : {}) }
+    return { ...p, textos: p.textos?.map((x) => (x.id === id ? n : x)) }
+  }
+  const s = p.subtitulos?.find((x) => x.id === id)
+  if (s?.ref && s.editable && s.estilo) {
+    const { palabras: _, ...linea } = s
+    const n: SubtituloItem = { ...linea, ...s.estilo }
+    return { ...p, subtitulos: p.subtitulos?.map((x) => (x.id === id ? n : x)) }
+  }
+  return p
+}
+
 /**
  * Separa el audio enlazado del clip `nombre`: una pista por tramo que suena (`piezasDeAudio`: respeta `quita`, los
  * `cortes` y la velocidad), cada una en su segundo de salida, y el clip queda mudo. Con el clip mudo, `unir.py` calla

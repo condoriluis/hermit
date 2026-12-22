@@ -62,7 +62,9 @@ import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
 import {
   ajusteBase,
+  type CambioDeCapa,
   calcularPosiciones,
+  cambioDeCapa,
   fuenteEn,
   normalizarAudios,
   normalizarAudioPistas,
@@ -91,9 +93,12 @@ import {
   lineasDeVoz,
   type OverlayTexto,
   type PistaAudio,
+  piezasDeTexto,
   type RecortesDoc,
   type ResultadoPosiciones,
   type SubtituloItem,
+  TIPOS_EDITABLES,
+  type TipoCapa,
   tipoDePieza,
   type VocesProyecto,
   vocesDelElenco
@@ -428,7 +433,9 @@ function archivoDe(c: { src?: unknown; html?: unknown }): string {
  * Cada capa de `clips[]` y `videos[]` es del tipo que dice su `pieza` (el contrato de `docs/agents/editor-declaracion.md`
  * y la tabla `PIEZAS_DECLARADAS`): un texto, una tarjeta o un material es una fila de texto, un subtítulo una de
  * subtítulo, y un adorno (o una pieza fuera de la tabla) no es fila. Todas son de referencia (`ref`): se ven y se
- * eligen, pero no se editan ni se guardan (Spec 15.O; editarlas es la 15.P).
+ * eligen, pero no se guardan en `recortes.json` (Spec 15.O). Las que la declaración marca `editable` (un texto, una
+ * tarjeta o un subtítulo de un estilo que vuelve a dibujarlas con lo cambiado, Spec 15.P) salen `editable`, con la
+ * versión del estilo (`estilo`) y ya con lo que el Editor les cambió (`capasDe`, de `public/edicion.json`).
  * También sus escenas (`escenas[]`): son las del montaje de verdad, y así la línea las marca aunque el motor en vivo
  * ya no esté corriendo (un video terminado).
  * `origenClip` (el nombre del MP4 del proyecto `post`) se marca en la voz: su fila ocupa el lugar del audio del
@@ -499,10 +506,53 @@ export function leerDeclaracion(
     ...(Array.isArray(doc.videos) ? doc.videos : [])
   ].filter((c) => c && typeof c === 'object')
   const idDe = (c: { id?: unknown }, i: number) => (typeof c.id === 'string' && c.id ? c.id : `dec-capa-${i + 1}`)
+  // Lo que el Editor cambió de las capas editables: solo se lee si alguna lo es (un proyecto de antes no lo toca).
+  const cambios = capas.some((c) => esEditable(c)) ? capasDe(proyecto) : {}
+  const editable = (c: CapaDeclarada, id: string) => {
+    const piezas = piezasDeTexto(c.html)
+    const f0 = Math.round(Number(c.f0) || 0)
+    const f1 = Math.round(Number(c.f1) || 0)
+    const o = cambioDeCapa(cambios[id])
+    const nf0 = o?.f0 ?? f0
+    const nf1 = o?.f1 ?? f1
+    const tramo = nf1 > nf0 && (!totalF || nf1 <= totalF) ? [nf0, nf1] : [f0, f1]
+    const textos = tipoDePieza(c.pieza) === 'tarjeta' ? piezas.map((p, k) => o?.textos?.[k] ?? p) : undefined
+    return {
+      texto: textos ? juntar(textos) : (o?.texto ?? piezas.join(' ')),
+      estiloTexto: piezas.join(' '),
+      piezas,
+      textos,
+      f0,
+      f1,
+      desde: seg(tramo[0]),
+      hasta: seg(tramo[1])
+    }
+  }
   const textos = normalizarTextos(
     capas.flatMap((c, i) => {
       const tipo = tipoDePieza(c.pieza)
       if (tipo !== 'texto' && tipo !== 'tarjeta' && tipo !== 'material') return []
+      if (esEditable(c)) {
+        const e = editable(c, idDe(c, i))
+        return [
+          {
+            id: idDe(c, i),
+            texto: e.texto,
+            desde: e.desde,
+            hasta: e.hasta,
+            ref: true,
+            ...(tipo === 'texto' ? {} : { capa: tipo }),
+            editable: true,
+            ...(e.textos ? { textos: e.textos } : {}),
+            estilo: {
+              texto: e.estiloTexto,
+              desde: seg(e.f0),
+              hasta: seg(e.f1),
+              ...(e.textos ? { textos: e.piezas } : {})
+            }
+          }
+        ]
+      }
       const archivo = tipo === 'material' ? archivoDe(c) : ''
       const texto = tipo === 'material' ? basename(archivo.replaceAll('\\', '/')) : textoDe(c.html)
       return [
@@ -526,18 +576,26 @@ export function leerDeclaracion(
     medidos.length
       ? medidos
       : normalizarSubtitulos(
-          capas.flatMap((c, i) =>
-            tipoDePieza(c.pieza) === 'subtitulo'
-              ? [
-                  {
-                    id: idDe(c, i),
-                    texto: textoDe(c.html),
-                    inicio: seg(Number(c.f0) || 0),
-                    fin: seg(Number(c.f1) || 0)
-                  }
-                ]
-              : []
-          )
+          capas.flatMap((c, i) => {
+            if (tipoDePieza(c.pieza) !== 'subtitulo') return []
+            if (esEditable(c)) {
+              const e = editable(c, idDe(c, i))
+              return [
+                {
+                  id: idDe(c, i),
+                  texto: e.texto,
+                  inicio: e.desde,
+                  fin: e.hasta,
+                  ref: true,
+                  editable: true,
+                  estilo: { texto: e.estiloTexto, inicio: seg(e.f0), fin: seg(e.f1) }
+                }
+              ]
+            }
+            return [
+              { id: idDe(c, i), texto: textoDe(c.html), inicio: seg(Number(c.f0) || 0), fin: seg(Number(c.f1) || 0) }
+            ]
+          })
         )
   ).map((s) => ({ ...s, ref: true as const }))
   // El estilo propio de los subtítulos del estilo (`estiloSubtitulos` de la declaración: posición, tamaño, caja…):
@@ -554,6 +612,94 @@ export function leerDeclaracion(
     .filter((e: { nombre: string; desde: number; hasta: number }) => e.nombre && e.hasta > e.desde)
   if (!audios.length && !textos.length && !subtitulos.length && !escenas.length) return null
   return { audios, textos, subtitulos, escenas, ...(estiloSubtitulos ? { estiloSubtitulos } : {}) }
+}
+
+/** Una capa de `clips[]` tal como llega del archivo: cada campo se comprueba al usarlo. */
+type CapaDeclarada = { id?: unknown; f0?: unknown; f1?: unknown; html?: unknown; pieza?: unknown; editable?: unknown }
+
+/** Una capa que su estilo vuelve a dibujar con lo cambiado (`editable: true`) y de un tipo que el Editor edita. */
+const esEditable = (c: CapaDeclarada) =>
+  c.editable === true && TIPOS_EDITABLES.includes(tipoDePieza(c.pieza) as TipoCapa)
+
+/** Los textos de una tarjeta como una sola línea: su `texto` en la fila. */
+const juntar = (textos: string[]) => textos.join(' ').replace(/\s+/g, ' ').trim()
+
+/** La edición a mano del video (`public/edicion.json`, V8), o `{}` si no está o no es un objeto. */
+function edicionDe(proyecto: string): Record<string, unknown> {
+  try {
+    const d = JSON.parse(readFileSync(join(proyecto, 'public', 'edicion.json'), 'utf8'))
+    return d && typeof d === 'object' && !Array.isArray(d) ? d : {}
+  } catch {
+    return {}
+  }
+}
+
+/** Lo que el Editor cambió de las capas del estilo (`capas` de `public/edicion.json`), por su id. */
+function capasDe(proyecto: string): Record<string, unknown> {
+  const c = edicionDe(proyecto).capas
+  return c && typeof c === 'object' && !Array.isArray(c) ? (c as Record<string, unknown>) : {}
+}
+
+/**
+ * Guarda lo que el Editor cambió de las capas editables del estilo (Spec 15.P) en `public/edicion.json` → `capas`: por
+ * el id de cada capa, solo lo que difiere de la declaración (el `texto`, los `textos` de una tarjeta, `f0` y `f1` en
+ * cuadros). Una fila igual a la del estilo (restaurada) quita su cambio; una capa que no es editable, o un estilo cuyo
+ * render no las lee, no recibe nada (X6). Lo demás de la edición (las escenas, los subtítulos V8) se queda. La
+ * declaración (`src/edicion.json`) no se escribe nunca. Dice si cambió el archivo. Lo llama el guardado del Editor.
+ */
+export function guardarCapasDelEstilo(proyecto: string, textos: unknown, subtitulos: unknown): boolean {
+  let doc: { fps?: unknown; clips?: unknown } | null
+  try {
+    doc = JSON.parse(readFileSync(join(proyecto, 'src', 'edicion.json'), 'utf8'))
+  } catch {
+    return false
+  }
+  const fps = Number(doc?.fps) > 0 ? Number(doc?.fps) : 30
+  const declaradas = new Map<string, CapaDeclarada>()
+  for (const c of Array.isArray(doc?.clips) ? (doc.clips as CapaDeclarada[]) : [])
+    if (c && typeof c === 'object' && typeof c.id === 'string' && esEditable(c)) declaradas.set(c.id, c)
+  if (!declaradas.size) return false
+  const ed = edicionDe(proyecto)
+  const capas: Record<string, CambioDeCapa> = {}
+  // Lo guardado de una capa que sigue siendo editable se queda si su fila no llega (un texto vaciado no es fila).
+  for (const [id, v] of Object.entries(capasDe(proyecto))) {
+    const o = cambioDeCapa(v)
+    if (o && declaradas.has(id)) capas[id] = o
+  }
+  const cambio = (id: string, texto: string, textos: string[] | undefined, desde: number, hasta: number) => {
+    const c = declaradas.get(id)
+    if (!c) return
+    const piezas = piezasDeTexto(c.html)
+    const f0 = Math.round(Number(c.f0) || 0)
+    const f1 = Math.round(Number(c.f1) || 0)
+    const o: CambioDeCapa = {}
+    if (tipoDePieza(c.pieza) === 'tarjeta') {
+      const nuevos = piezas.map((p, k) => (typeof textos?.[k] === 'string' ? textos[k].trim() : p))
+      if (nuevos.some((t, k) => t !== piezas[k])) o.textos = nuevos
+    } else {
+      const t = texto.replace(/\s+/g, ' ').trim()
+      if (t && t !== piezas.join(' ')) o.texto = t
+    }
+    const n0 = Math.round(desde * fps)
+    const n1 = Math.round(hasta * fps)
+    if (n1 > n0) {
+      if (n0 !== f0) o.f0 = n0
+      if (n1 !== f1) o.f1 = n1
+    }
+    if (Object.keys(o).length) capas[id] = o
+    else delete capas[id]
+  }
+  const esLinea = (id: string) => tipoDePieza(declaradas.get(id)?.pieza) === 'subtitulo'
+  for (const t of normalizarTextos(textos))
+    if (t.ref && declaradas.has(t.id) && !esLinea(t.id)) cambio(t.id, t.texto, t.textos, t.desde, t.hasta)
+  for (const s of normalizarSubtitulos(subtitulos))
+    if (s.ref && esLinea(s.id)) cambio(s.id, s.texto, undefined, s.inicio, s.fin)
+  const { capas: _, ...resto } = ed
+  const nuevo = Object.keys(capas).length ? { ...resto, capas } : resto
+  if (JSON.stringify(nuevo) === JSON.stringify(ed)) return false
+  mkdirSync(join(proyecto, 'public'), { recursive: true })
+  guardar(join(proyecto, 'public', 'edicion.json'), `${JSON.stringify(nuevo, null, 2)}\n`)
+  return true
 }
 
 /**
@@ -2146,6 +2292,10 @@ export function recortes(
       // lectura: una que llegue cambiada, o sin su marca `ref` pero con el id de una capa declarada, tampoco se guarda.
       const declarados = textosDeclarados(proyecto)
       const textos = normalizarTextos(payload).filter((t) => !t.ref && !declarados.has(t.id))
+      // Lo cambiado en las capas editables del estilo va a la edición del video (`public/edicion.json`), que su render
+      // lee: no a `recortes.json`, que quemaría la capa otra vez encima.
+      const { textos: filas, subtitulos: lineas } = payload as { textos?: unknown; subtitulos?: unknown }
+      const edicion = guardarCapasDelEstilo(proyecto, filas, lineas)
       // Las filas de referencia (los subtítulos que la skill ya quemó en el video) tampoco se guardan: vuelven a
       // armarse de la declaración en cada GET, con sus marcas y tiempos de la voz medida. Una lista vacía solo guarda
       // `[]` (sin subtítulos en el export) si el archivo ya tenía la clave (`subtitulosAGuardar`).
@@ -2187,7 +2337,8 @@ export function recortes(
       medidas.delete(proyecto) // lo guardado cambia la huella: la próxima lectura lo mide de nuevo
       avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
       return (
-        json(res, 200, { ok: true, orden, audios, formato, exportar, textos, subtitulos: subtitulos ?? [] }), true
+        json(res, 200, { ok: true, orden, audios, formato, exportar, textos, subtitulos: subtitulos ?? [], edicion }),
+        true
       )
     }
 

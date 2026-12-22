@@ -1419,7 +1419,13 @@ export async function etapasApi(
     if (!edicion) return json(res, 400, { error: 'edicion.json no tiene la forma esperada' })
     const destino = join(folder, 'public', 'edicion.json')
     mkdirSync(join(folder, 'public'), { recursive: true })
-    const texto = `${JSON.stringify(edicion, null, 2)}\n`
+    // Lo cambiado en las capas del estilo (`capas`, Spec 15.P) lo escribe solo el guardado del Editor
+    // (`guardarCapasDelEstilo` de `server/recortes.ts`): aquí se queda el del disco, llegue lo que llegue.
+    let capas: unknown
+    try {
+      capas = JSON.parse(readFileSync(destino, 'utf8'))?.capas
+    } catch {}
+    const texto = `${JSON.stringify(capas === undefined ? edicion : { ...edicion, capas }, null, 2)}\n`
     // La vista previa ya la tiene: el Inspector se la mandó al monitor al cambiarla. El motor no la hace releer.
     edicionEscrita(folder, texto)
     guardar(destino, texto)
