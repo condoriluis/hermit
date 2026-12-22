@@ -222,6 +222,74 @@ Solo el paso «Subtítulos y textos»:
   está en los dos MP4 comparados y esta fase no toca cómo se superpone.
 - Lo que queda caro es la codificación final y el montaje (21.C).
 
+## Sin cambios no se hace nada, y el video se codifica una vez (Spec 21.C, diciembre, la misma máquina)
+
+- **El export entero se reutiliza:** `clave_exportar` de `unir.py` hace un hash de los argumentos (preset, formato,
+  salida), cada clip, `recortes.json` (recortes, textos, subtítulos y su estilo) y los audios que nombra (música y
+  extras), `voces/` (líneas TTS y voces; sus WAV salen de voz y texto), `dialogos/`, las portadas, los scripts de
+  video-base, los procesos de Hermit (Whisper), las fuentes, el encoder medido en `equipo.json` y la clave del código de
+  la capa (`claveOverlays` de 21.B con props vacías: las props salen de lo demás). Lo de menos de 1 MB entra por su
+  contenido; clips, audios e imágenes, por tamaño y fecha. Va en `revision/exportar.clave` con el tamaño y la fecha del
+  MP4: se borra antes de exportar y se escribe al acabar bien. Misma clave y el MP4 sin tocar: listo al momento. Si la
+  capa cayó a ASS porque Remotion falló, no se escribe. `--sin-cache` lo rehace todo.
+- **Una sola codificación:** un FFmpeg monta y pasa los cuadros sin pérdida (Ut Video en Matroska, `yuv420p`) por una
+  tubería a otro, que pone la capa encima y codifica (`montar_y_codificar`). El audio del montaje sale a WAV, se
+  masteriza y se junta con el video sin recodificarlo. Antes, el montaje iba a `crudo.mkv` con libx264 CRF 16
+  (`yuv444p`, preset medium) y se volvía a codificar.
+- **Por Matroska y no en un solo grafo:** su base de tiempo de 1/1000 decide qué cuadro de la capa cae sobre cada cuadro
+  del video (el desfase T2 de la auditoría 22.A). Con todo en un grafo, aun con `settb=1/1000`, la capa cambia de
+  cuadro en otros sitios: 11 dB contra el MP4 de antes. Arreglar T2 es otra fase.
+- **Encoder de hardware:** `encoder_video(calidad, codec, tasa)` da el que midió `equipo.cjs`, también con los presets
+  de tasa (antes solo «auto»), con la misma meta (CRF 18 o tasa, tope y búfer). `encoder_abre` lo prueba con un cuadro
+  antes de empezar; si no abre, libx264/libx265. Aquí no hay GPU: solo se probó la vuelta a software.
+- `duracion()` y `con_audio()` guardan su respuesta: cada clip pasa por ffprobe una vez por export.
+
+**Ojo con los proyectos de prueba:** con este FFmpeg (6.1.1), el video montado de `npm run medir-exportar` se queda
+quieto pronto: en el de 30 s trae 315 cuadros de 911 (10,5 s) y la salida repite el último bajo la capa. No se buscó la
+causa. Pasa igual antes y después de esta fase, así que comparar vale, pero codificar un cuadro
+quieto sale casi gratis. Por eso hay también medidas «reales»: clips con grano (`--ruido`) y sin transiciones, que no se
+congelan.
+
+«Exportar» entero con `npm run medir-exportar` (Whisper simulado). Antes: la rama base medida el mismo día de 30 s a
+2 min (carga 4,6–7,3) y las cifras de 21.B en 5 y 10 min (carga 4–10). Ahora, carga 2,6–7,6:
+
+| Largo  | En frío, antes | Ahora | Tras cambiar un color, antes | Ahora | Sin cambios, antes |  Ahora |
+| ------ | -------------: | ----: | ---------------------------: | ----: | -----------------: | -----: |
+| 30 s   |           46 s |  31 s |                         35 s |  27 s |               26 s | 0,10 s |
+| 1 min  |           57 s |  50 s |                         54 s |  48 s |               44 s | 0,12 s |
+| 2 min  |           92 s | 105 s |                         95 s | 101 s |               75 s | 0,10 s |
+| 5 min  |          234 s | 231 s |                        259 s | 225 s |              244 s | 0,11 s |
+| 10 min |          545 s | 457 s |                        528 s | 406 s |              429 s | 0,11 s |
+
+- 2 min, base y nueva alternadas con un color distinto cada vez: 113 y 102 s antes, 101 y 87 s ahora (carga 2–6).
+- **Con video que se mueve** (grano, sin transiciones), tras cambiar un color: 30 s, de 222 s (montaje 141 + final 71)
+  a 79 s (montaje y codificación 70); 2 min, de 776 s (324 + 419) a 466 s (424). Con otro agente cargando la máquina
+  (carga de 7 a 26): sirven para la proporción, no para el tiempo.
+- La meta de 21.C para 2 min, un color en 66 s o menos, no se alcanza aquí: quedan unos 100 s. La capa de Remotion
+  tarda 16–21 s, Whisper simulado 5 s, el master 5 s y juntar el audio 4 s. «Montaje y codificación» se lleva 56–70 s.
+  De eso, poner la capa encima son unos 20 s en un hilo (pasar la capa ARGB a `yuva420p` y mezclar), y el resto es
+  montar y codificar. Con un encoder de hardware baja la parte de codificar.
+
+El montaje y la codificación final solos, 2 min (los comandos de `unir.py` sacados de un export, sin Whisper ni capa):
+
+| Cómo                                               | Patrón (se congela) | Con grano |  Disco | Cuadros contra antes |
+| -------------------------------------------------- | ------------------: | --------: | -----: | -------------------- |
+| Antes: libx264 CRF 16 a `crudo.mkv` y codificar    |              56,4 s |     159 s |      — | —                    |
+| Todo en un grafo, con `settb=1/1000`               |                     |           |      0 | 11 dB: descartado    |
+| Ut Video `yuv420p` a archivo y codificar           |              54,6 s |     101 s | 215 MB | ≥ 46 dB              |
+| libx264 sin pérdida (`-qp 0`, ultrafast) a archivo |                59 s |           | 124 MB | ≥ 46 dB              |
+| Ut Video `yuv420p` por tubería (lo que quedó)      |         58,1–59,0 s |     105 s |      0 | ≥ 46 dB              |
+
+- La tubería y el archivo tardan lo mismo; el archivo de Ut Video con grano ya ocupa 461 MB en 2 min, y unos 2,3 GB en
+  10. Se quedó la tubería, que no escribe nada.
+- Con la capa en `yuv444p` (como salía de libx264) mezclar tardaba 20–23 s; en `yuv420p`, 12–15 s.
+- **El MP4 es el mismo**, comparado contra la rama base en el mismo proyecto. El peor cuadro (`psnr` de FFmpeg, todos los
+  cuadros) da 46,0 dB en 2 min con Remotion y 45,9 dB en 30 s con ASS. Con HEVC, `--bitrate media` y 24 fps, 44,9 dB;
+  en `--post`, 46,0 dB; con grano en 30 s, 41,3 dB. El umbral es 40 dB en todos. El audio es idéntico (MD5 del flujo
+  AAC y del PCM) y coinciden la duración, los cuadros, el códec, la etiqueta `hvc1` y los colores BT.709.
+- **`--sin-cache`**, 30 s: rehace la capa y el video (31 s) y da un MP4 idéntico byte a byte al de la caché. El export
+  siguiente, sin cambios, tarda 0,1 s.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del
