@@ -245,12 +245,6 @@
   top: 0;
   transform-origin: 0 0;
 }
-/* Las fuentes de los textos overlay (las mismas que quema unir.py desde video-base/assets/fonts). */
-@font-face { font-family: 'Anton'; src: url('/fonts/Anton-Regular.ttf') format('truetype'); font-weight: 400; }
-@font-face { font-family: 'Archivo Black'; src: url('/fonts/ArchivoBlack-Regular.ttf') format('truetype'); font-weight: 400; }
-@font-face { font-family: 'Bebas Neue'; src: url('/fonts/BebasNeue-Regular.ttf') format('truetype'); font-weight: 400; }
-@font-face { font-family: 'Varela Round'; src: url('/fonts/VarelaRound-Regular.ttf') format('truetype'); font-weight: 400; }
-@font-face { font-family: 'Courier Prime'; src: url('/fonts/CourierPrime-Bold.ttf') format('truetype'); font-weight: 700; }
 .monitor-texto {
   position: absolute;
   max-width: 86%;

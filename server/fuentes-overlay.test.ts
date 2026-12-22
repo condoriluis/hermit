@@ -3,7 +3,7 @@
 // peso, y ese archivo es la copia única de `skills/video-base/assets/fonts`, la que también quema el ASS. Así no
 // dependen del servicio de fuentes en línea, y la Hermit instalada, que copia las skills lejos de `web/`, las encuentra.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -100,6 +100,15 @@ test('cada fuente que lleva la skill trae su licencia', () => {
       `sin licencia para ${base}`
     )
   }
+})
+
+test('ninguna otra hoja de la interfaz declara una cara propia: la de styles.css es la única', () => {
+  // Una @font-face de la misma familia en otra hoja (p. ej. desde web/public/fonts) taparía la copia única según el
+  // orden en que lleguen las hojas.
+  const dir = join(REPO, 'web', 'src')
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.css') && n !== 'styles.css'))
+    assert.equal(caras(join(dir, f)).size, 0, `${f} declara @font-face: van en styles.css, desde la copia única`)
+  assert.ok(!existsSync(join(REPO, 'web', 'public', 'fonts')), 'web/public/fonts es otra copia de las fuentes')
 })
 
 test('la página no pide al servicio en línea ninguna cara que ya es local', () => {

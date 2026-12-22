@@ -168,8 +168,8 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
    **Hecho (#103):** la copia única es `skills/video-base/assets/fonts` (viaja con la skill a la Hermit instalada; la
    interfaz armada la recibe por Vite). La previa y el overlay declaran las 17 con el mismo archivo y peso, y el servicio
    en línea solo sirve JetBrains Mono fina a la interfaz. Medido con «¿Qué pasó aquí?» clásico a escala 0,4, con y sin
-   red: MAD de zona 0,6-2,8 con el texto alineado; sin alinear queda un desfase vertical de 0,5-3,5 px de video (sitio,
-   T3/T5, no la fuente).
+   red (iguales píxel a píxel), ya con #91: MAD de zona 3,1-5,2 tal cual y 1,5-3,2 con el texto alineado; queda un
+   desfase vertical de medio px de video, igual en las 17 (sitio, no la fuente).
 5. El mismo valor por omisión de la animación en los tres; los textos sin el límite del 50 % del ancho; su tamaño propio,
    no el de los subtítulos (T8).
 6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real.
