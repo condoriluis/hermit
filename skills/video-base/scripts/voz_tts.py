@@ -17,10 +17,16 @@ que no cambió no se vuelve a pedir, aunque cambie de lugar, y una a la que le c
 nuevo. Los WAV de antes, nombrados por su posición (`esc-NN-<i>.wav`), ya no se leen. Cuando todas las líneas
 salieron, `_limpiar` borra los WAV de esas escenas que ya no suenan (y su `.huella` de la API), para que la carpeta no
 crezca con audio muerto.
+
+Junto a `revision/<stem>-voz.mp4` queda `revision/<stem>-voz.json`, lo que suena en él línea por línea (la voz, el texto,
+su WAV y lo que dura): el Editor de Hermit lo lee para poner cada línea en la línea de tiempo y marcar las que se
+cambiaron y aún no suenan. `python voz_tts.py linea <proyecto> <stem> <indice>` regenera una sola línea (su WAV, con la
+misma huella y la misma API) y vuelve a armar el MP4 de la escena; las demás suenan como estaban.
 """
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -91,6 +97,55 @@ def _duracion(wav: Path) -> float:
     return float(r.stdout.strip())
 
 
+def tiempos(duraciones: list[float], total: float) -> list[tuple[float, float]]:
+    """Dónde suena cada línea en el clip: la primera en `INICIO`, cada una tras la anterior y `ENTRE_LINEAS`, y ninguna
+    pasa de `total` (lo que dura el clip). La misma regla pone las líneas en el Editor (`tiemposDeVoz`)."""
+    salida, t = [], INICIO
+    for dur in duraciones:
+        salida.append((t, min(t + dur, total)))
+        t += dur + ENTRE_LINEAS
+    return salida
+
+
+def _montar(clip: Path, revision: Path, total: float, lineas: list[dict]) -> None:
+    """El audio de la escena con cada línea en su sitio (silencio alrededor, a la duración del clip), en
+    `revision/<stem>-voz.mp4` con la misma imagen, y `revision/<stem>-voz.json` con lo que suena en él. Cada línea es
+    `{quien, voz, texto, wav, dur}`; sin `wav`, en su lugar no suena nada."""
+    mezcla = revision / f"{clip.stem}-voz.wav"
+    entradas, filtros = [], []
+    for desde, linea in zip((d for d, _ in tiempos([l["dur"] for l in lineas], total)), lineas):
+        if not linea["wav"]:
+            continue
+        j = len(entradas) // 2
+        entradas += ["-i", str(revision / "voz" / linea["wav"])]
+        filtros.append(f"[{j}:a]aresample=48000,aformat=channel_layouts=stereo,adelay={int(desde * 1000)}|{int(desde * 1000)}[l{j}]")
+    n = len(entradas) // 2
+    if n:
+        filtros.append("".join(f"[l{j}]" for j in range(n)) + f"amix=inputs={n}:normalize=0,apad,atrim=0:{total:.3f},asetpts=PTS-STARTPTS[a]")
+    else:
+        entradas += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        filtros.append(f"[0:a]atrim=0:{total:.3f}[a]")
+    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *entradas, "-filter_complex", ";".join(filtros),
+                    "-map", "[a]", "-c:a", "pcm_s16le", str(mezcla)], check=True)
+    mp4 = revision / f"{clip.stem}-voz.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(clip), "-i", str(mezcla),
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "pcm_s16le", "-t", f"{total:.3f}", str(mp4)],
+                   check=True)
+    manifiesto = revision / f"{clip.stem}-voz.json"
+    temporal = manifiesto.with_name(manifiesto.name + ".tmp")
+    temporal.write_text(json.dumps({"lineas": lineas}, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(temporal, manifiesto)
+
+
+def _manifiesto(revision: Path, stem: str) -> list[dict]:
+    """Lo que suena en `revision/<stem>-voz.mp4`, si se armó con este script (si no, nada)."""
+    try:
+        lineas = json.loads((revision / f"{stem}-voz.json").read_text(encoding="utf-8")).get("lineas")
+        return lineas if isinstance(lineas, list) else []
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
 def preparar(proyecto: Path, clips: list[Path], revision: Path) -> dict:
     """
     Por cada clip con `voces/<stem>.json`: genera las líneas TTS, las mezcla en un audio para la duración del clip,
@@ -117,7 +172,7 @@ def preparar(proyecto: Path, clips: list[Path], revision: Path) -> dict:
     for clip, lineas in pendientes:
         carpeta_wav.mkdir(exist_ok=True)
         total = _duracion(clip)
-        wavs, t, segmentos = [], INICIO, []
+        hechas_escena = []
         for linea in lineas:
             quien, texto = linea["quien"], linea["texto"].strip()
             voz = mapa.get(quien)
@@ -128,27 +183,70 @@ def preparar(proyecto: Path, clips: list[Path], revision: Path) -> dict:
             hechas += 1
             if total_lineas:
                 print(f"HERMIT_PROGRESO: {5 + min(3, hechas * 3 // total_lineas)}|Generando voces {hechas}/{total_lineas}", flush=True)
-            dur = _duracion(wav)
             usados.setdefault(clip.stem, set()).add(wav)
-            wavs.append((t, wav))
-            segmentos.append({"start": t, "end": min(t + dur, total), "text": texto})
-            t += dur + ENTRE_LINEAS
-        # El audio de la escena: cada línea en su sitio, silencio alrededor, a la duración del clip.
-        mezcla = revision / f"{clip.stem}-voz.wav"
-        entradas, filtros = [], []
-        for j, (desde, wav) in enumerate(wavs):
-            entradas += ["-i", str(wav)]
-            filtros.append(f"[{j}:a]aresample=48000,aformat=channel_layouts=stereo,adelay={int(desde * 1000)}|{int(desde * 1000)}[l{j}]")
-        filtros.append("".join(f"[l{j}]" for j in range(len(wavs))) + f"amix=inputs={len(wavs)}:normalize=0,apad,atrim=0:{total:.3f},asetpts=PTS-STARTPTS[a]")
-        subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *entradas, "-filter_complex", ";".join(filtros),
-                        "-map", "[a]", "-c:a", "pcm_s16le", str(mezcla)], check=True)
-        mp4 = revision / f"{clip.stem}-voz.mp4"
-        subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(clip), "-i", str(mezcla),
-                        "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "pcm_s16le", "-t", f"{total:.3f}", str(mp4)],
-                       check=True)
-        salida[clip.stem] = {"mp4": mp4, "segmentos": segmentos}
+            hechas_escena.append({"quien": quien, "voz": voz, "texto": texto, "wav": wav.name, "dur": _duracion(wav)})
+        segmentos = [{"start": a, "end": b, "text": l["texto"]}
+                     for (a, b), l in zip(tiempos([l["dur"] for l in hechas_escena], total), hechas_escena)]
+        _montar(clip, revision, total, hechas_escena)
+        salida[clip.stem] = {"mp4": revision / f"{clip.stem}-voz.mp4", "segmentos": segmentos}
         print(f"  {clip.stem}: {len(lineas)} línea(s) con voz TTS")
     # Solo aquí, con todas las líneas hechas: si una falló, `sys.exit` ya paró y no se borra nada.
     if usados:
         _limpiar(carpeta_wav, usados)
     return salida
+
+
+def regenerar_linea(proyecto: Path, stem: str, indice: int) -> None:
+    """
+    Regenera solo la línea `indice` de `voces/<stem>.json` (su WAV, con la misma huella y la misma API que `preparar`)
+    y vuelve a armar `revision/<stem>-voz.mp4`. Las demás no se piden: suenan lo que ya sonaba en el MP4 (su WAV de
+    antes), aunque hayan cambiado; si su WAV ya no está, su lugar queda en silencio. Así una línea que se cambió y no se
+    regeneró sigue marcada como tal. Los WAV viejos no se borran aquí: deshacer los vuelve a usar sin pedirlos, y el
+    siguiente montaje entero los limpia (`_limpiar`).
+    """
+    revision = proyecto / "revision"
+    clip = proyecto / "clips" / f"{stem}.mp4"
+    mapa = json.loads((proyecto / "voces" / "personajes.json").read_text(encoding="utf-8"))
+    lineas = json.loads((proyecto / "voces" / f"{stem}.json").read_text(encoding="utf-8"))
+    if not 0 <= indice < len(lineas):
+        sys.exit(f"{stem}: no tiene la línea {indice} (tiene {len(lineas)}).")
+    if not clip.exists():
+        sys.exit(f"{stem}: no está {clip.relative_to(proyecto)}.")
+    quien, texto = lineas[indice]["quien"], lineas[indice]["texto"].strip()
+    voz = mapa.get(quien)
+    if not voz:
+        sys.exit(f"{stem}: «{quien}» no tiene voz en voces/personajes.json (hay: {', '.join(mapa)}).")
+    carpeta_wav = revision / "voz"
+    carpeta_wav.mkdir(parents=True, exist_ok=True)
+    print("HERMIT_PROGRESO: 10|Generando la línea", flush=True)
+    wav = _wav_para(carpeta_wav, stem, voz, texto)
+    _wav_de(texto, voz, wav)
+    print("HERMIT_PROGRESO: 70|Armando la voz de la escena", flush=True)
+    previo = _manifiesto(revision, stem)
+    nuevas = []
+    for j, linea in enumerate(lineas):
+        if j == indice:
+            nuevas.append({"quien": quien, "voz": voz, "texto": texto, "wav": wav.name, "dur": _duracion(wav)})
+            continue
+        viejo = previo[j] if j < len(previo) else None
+        if viejo is None:
+            # Un MP4 de antes de este archivo: lo que sonaba es el WAV de la línea tal como está, si existe.
+            v = mapa.get(linea["quien"])
+            propio = _wav_para(carpeta_wav, stem, v, linea["texto"].strip()) if v else None
+            if propio and propio.exists():
+                viejo = {"quien": linea["quien"], "voz": v, "texto": linea["texto"].strip(), "wav": propio.name,
+                         "dur": _duracion(propio)}
+        if viejo and viejo.get("wav") and (carpeta_wav / viejo["wav"]).exists():
+            nuevas.append(viejo)
+        else:
+            dur = float(viejo.get("dur", 0)) if viejo else 0.0
+            nuevas.append({"quien": linea["quien"], "voz": None, "texto": None, "wav": None, "dur": dur})
+    _montar(clip, revision, _duracion(clip), nuevas)
+    print("HERMIT_PROGRESO: 100|Listo", flush=True)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 5 and sys.argv[1] == "linea" and sys.argv[4].lstrip("-").isdigit():
+        regenerar_linea(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
+    else:
+        sys.exit("Uso: python voz_tts.py linea <proyecto> <escena> <indice>")
