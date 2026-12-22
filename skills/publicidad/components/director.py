@@ -159,17 +159,17 @@ def barra_progreso(c: Comp, total: float):
          f'{{scaleX:1,duration:{fr(total):.4f},ease:"none",immediateRender:false}},0);')
 
 
-def subrayado(c: Comp, t0: float, t1: float, y: float, tam: int, escala: float, W: int):
+def subrayado(c: Comp, t0: float, y: float, tam: int, escala: float, W: int) -> str:
     """El filete del color de marca bajo el titular: entra barriendo unos 0,3 s después del texto — el
-    detalle que separa un anuncio diseñado de un drawtext encima de una foto."""
+    detalle que separa un anuncio diseñado de un drawtext encima de una foto. Devuelve su HTML, que va en la
+    capa del titular: si el Editor la mueve, el filete (y su barrido) van con ella."""
     lid = c.uid("ln")
     ancho_ln = round(min(W * 0.34, 380 * escala))
     top = round(y + tam * 1.12)
-    inner = (f'<div id="{lid}" class="pub-linea" style="top:{top}px;width:{ancho_ln}px;'
-             f'margin-left:{-ancho_ln // 2}px"></div>')
-    c.clip(t0, t1, inner, 10, pieza="subrayado")
     c.at(f'tl.fromTo("#{lid}",{{scaleX:0}},'
          f'{{scaleX:1,duration:0.3,ease:"power3.out",immediateRender:false}},{fr(t0) + 0.3:.4f});')
+    return (f'<div id="{lid}" class="pub-linea" style="top:{top}px;width:{ancho_ln}px;'
+            f'margin-left:{-ancho_ln // 2}px"></div>')
 
 
 def marca_agua(c: Comp, nombre, t0: float, t1: float, W: int, H: int):
@@ -212,13 +212,15 @@ def sticker(c: Comp, e: dict, t0: float, t1: float, W: int, H: int):
 
 
 def textos_tramo(c: Comp, k: int, j: int, e: dict, tarjeta: bool, escala: float, W: int, H: int,
-                t0: float, t1: float = 0.0, tipo: str = "") -> str:
+                t0: float, t1: float = 0.0, tipo: str = "") -> list[str]:
     """
     Los textos del anuncio sobre su tramo: `titular` en Anton blanco con contorno y `sub` en Inter gris, en
     las medidas de `escribir_textos` (titular 58·escala arriba al 17 % —al 44 % en tarjeta—; `sub` 38·escala
     debajo, 64·escala más si hay titular). Las entradas son escalonadas —titular primero, sub ~0,12 s
     después— y en el gancho el titular hace `slam` en vez de `entrada`: el pattern interrupt. Debajo del
-    titular va el `subrayado` del color de marca, que barre cuando el texto ya entró. Devuelve el HTML.
+    titular va el `subrayado` del color de marca, que barre cuando el texto ya entró. Devuelve el HTML de cada
+    texto (el titular con su subrayado, y el `sub`): sobre el material, cada uno es su capa de texto; en la
+    tarjeta, van juntos en la capa de la tarjeta. Así el Editor edita cada texto en su campo.
     """
     partes = []
     hay_titular = bool(e.get("titular"))
@@ -226,14 +228,15 @@ def textos_tramo(c: Comp, k: int, j: int, e: dict, tarjeta: bool, escala: float,
         tam = round(58 * escala)
         y = H * (0.44 if tarjeta else 0.17)
         iid = c.uid("pt")
-        partes.append(f'<div id="{iid}" class="pub-tit" style="top:{round(y)}px;font-size:{tam}px;'
-                      f'--pub-contorno:{max(3, round(tam * 0.05))}px">{esc(str(e["titular"]).upper())}</div>')
+        titular = (f'<div id="{iid}" class="pub-tit" style="top:{round(y)}px;font-size:{tam}px;'
+                   f'--pub-contorno:{max(3, round(tam * 0.05))}px">{esc(str(e["titular"]).upper())}</div>')
         if tipo == "gancho" and j == 0:
             slam(c, iid, t0, W)
         else:
             entrada(c, iid, t0, tam)
         if t1 > t0:
-            subrayado(c, t0, t1, y, tam, escala, W)
+            titular += subrayado(c, t0, y, tam, escala, W)
+        partes.append(titular)
     if e.get("sub"):
         tam = round(38 * escala)
         y = H * (0.50 if tarjeta else 0.225)
@@ -243,7 +246,7 @@ def textos_tramo(c: Comp, k: int, j: int, e: dict, tarjeta: bool, escala: float,
         partes.append(f'<div id="{iid}" class="pub-sub" style="top:{round(y)}px;font-size:{tam}px">'
                       f'{esc(str(e["sub"]).upper())}</div>')
         entrada(c, iid, t0 + 0.12, tam)
-    return "".join(partes)
+    return partes
 
 
 def _tinta_hex(color: str) -> str:
@@ -431,7 +434,9 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
            total: float, marca: dict | None, audio: str | None, subs: list | None,
            sonido: dict | None) -> dict:
     marca = marca or {}
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, cid="pub")
+    # `editables`: la plantilla funde lo que el Editor cambia en los textos, la tarjeta y los subtítulos
+    # (`public/edicion.json` → `capas`), así que la edición los declara editables.
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, cid="pub", editables=True)
     escala = min(ancho / 1080, alto / 1920)
     # La marca de la campaña, inyectada como variables CSS: el fondo y la tinta de la tarjeta de marca, el
     # color de la píldora del CTA y el acento del karaoke (el amarillo del formato si la marca no trae color).
@@ -457,12 +462,12 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
         if not suyos:
             # La tarjeta sobre el degradado: el tipo fantasma detrás y los textos centrados, como
             # render_tarjeta.
-            c.clip(t0, t1, '<div class="pub-fill pub-tarjeta"></div>', 0, pieza="tarjeta")
+            c.clip(t0, t1, '<div class="pub-fill pub-tarjeta"></div>', 0, pieza="fondo")
             ghost(c, tipo, t0, t1, ancho, alto)
-            inner = textos_tramo(c, k, 0, e, tarjeta=True, escala=escala, W=ancho, H=alto,
-                                 t0=t0, t1=t1, tipo=tipo)
-            if inner:
-                c.clip(t0, t1, inner, 10, pieza="textos")
+            partes = textos_tramo(c, k, 0, e, tarjeta=True, escala=escala, W=ancho, H=alto,
+                                  t0=t0, t1=t1, tipo=tipo)
+            if partes:
+                c.clip(t0, t1, "".join(partes), 10, pieza="tarjeta")
             sticker(c, e, t0, t1, ancho, alto)
             k_global += 1
             continue
@@ -481,10 +486,9 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
             punch(c, cid, a)
             # Los textos entran con su fundido y subida en cada tramo: con varios materiales «rebota»
             # en cada corte, como el golpe cinético del anuncio.
-            inner = textos_tramo(c, k, j, e, tarjeta=False, escala=escala, W=ancho, H=alto,
-                                 t0=t0 + j * slot, t1=t0 + (j + 1) * slot, tipo=tipo)
-            if inner:
-                c.clip(a, b, inner, 10, pieza="textos")
+            for parte in textos_tramo(c, k, j, e, tarjeta=False, escala=escala, W=ancho, H=alto,
+                                      t0=t0 + j * slot, t1=t0 + (j + 1) * slot, tipo=tipo):
+                c.clip(a, b, parte, 10, pieza="texto")
             sticker(c, e, t0 + j * slot, min(t1, t0 + (j + 1) * slot), ancho, alto)
             k_global += 1
     subtitulos(c, subs or [], ancho, alto, hasta=hasta)
