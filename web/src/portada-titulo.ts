@@ -136,3 +136,14 @@ export function cuadroVecino(t: number, fps: number, n: number, duracion: number
   const ultimo = Math.max(0, Math.ceil(duracion * fps - 1e-6) - 1)
   return limitar(Math.round(t * fps) + n, [0, ultimo]) / fps
 }
+
+/**
+ * La portada según el formato de salida que el Editor tiene ahora: el GET la trajo con el de entonces, y cambiar de 9:16
+ * a 16:9 cambia qué es (portada o miniatura) y su tamaño. Como el servidor, solo `vertical` es vertical; sin formato
+ * elegido manda el del servidor.
+ */
+export function portadaDelFormato<T extends { vertical: boolean }>(info: T | undefined, formato: string | undefined) {
+  if (!info || !formato) return info
+  const vertical = formato === 'vertical'
+  return vertical === info.vertical ? info : { ...info, vertical }
+}

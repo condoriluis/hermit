@@ -127,7 +127,8 @@ Las fases del corte revisado de la auditoría en #14, una área cada una:
   `portada_sin_ia.mjs` captura con Chrome. Los ajustes viven en `portada.json` junto a la portada (`GET
   /api/recortes/portada/ajustes`); «Aplicar» (`POST /api/recortes/portada/aplicar`) corre el script con esas banderas y
   reemplaza la portada por el camino de la 15.B.1: la de antes a la Papelera, su `portada.json` en memoria y «Deshacer»
-  devuelve las dos. En horizontal es igual a 1280×720, con el título en la mitad izquierda.
+  devuelve las dos. En horizontal es igual a 1280×720, con el título en la mitad izquierda. La miniatura de la pista y el
+  diálogo siguen el formato de salida del Editor al momento (`portadaDelFormato`), y abrirlo guarda antes lo pendiente.
 - **15.C** Separar audio: el camino único de la 15.A (`separarAudioEnEdicion`), con la velocidad; la voz TTS como audio separado; selección sin enlace; una sola regla de ducking para la previa y el export.
 - **15.D** Pista de voz TTS: líneas de `voces/*.json`, editar y regenerar una.
 - **15.E** Pista de subtítulos: los que quema `unir.py`, de una sola fuente y anclados al clip, con «Auto» en tiempo de salida.
