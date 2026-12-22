@@ -687,14 +687,16 @@ export type LineaDeVoz = {
  * Las líneas de cada escena con voz generada, en su tiempo de salida. En la fuente, la regla de `voz_tts.py`
  * (`tiemposDeVoz`) con lo que dura cada WAV que suena en el MP4 (`enMp4`); una línea sin regenerar ocupa el lugar de lo
  * que suena ahí ahora. En la salida, los mismos tramos que el audio enlazado (`piezasDeAudio`: recortes, `quita`,
- * velocidad, orden y `audioOffset`): una línea se mueve con su clip. Una copia del clip no lleva la voz, como en
- * `unir.py`.
+ * velocidad, orden y `audioOffset`): una línea se mueve con su clip. Con el audio separado (`audioSeparado`), los
+ * tramos son los de sus pistas separadas (`audios` con su `origenClip`), dondequiera que se hayan movido. Una copia del
+ * clip no lleva la voz, como en `unir.py`.
  */
 export function lineasDeVoz(
   pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
   ajustes: Record<string, Partial<AjusteClip> | undefined>,
   voces: VocesProyecto | undefined,
-  enMp4: Record<string, LineaEnMp4[]> = {}
+  enMp4: Record<string, LineaEnMp4[]> = {},
+  audios: Pick<PistaAudio, 'origenClip' | 'inicio' | 'fin' | 'en' | 'velocidad'>[] = []
 ): LineaDeVoz[] {
   if (!voces) return []
   const piezas = piezasDeAudio(pos, ajustes)
@@ -710,7 +712,16 @@ export function lineasDeVoz(
       lineas.map((_, i) => mp4[i]?.dur ?? 0),
       e.c.duracion
     )
-    const suyas = piezas.filter((p) => p.nombre === nombre)
+    const suyas = ajustes[nombre]?.audioSeparado
+      ? audios
+          .filter((a) => a.origenClip === nombre)
+          .map((a) => ({
+            inicio: a.inicio,
+            fin: a.fin > a.inicio ? a.fin : e.c.duracion,
+            en: a.en,
+            velocidad: velocidadDe(a)
+          }))
+      : piezas.filter((p) => p.nombre === nombre)
     lineas.forEach((l, indice) => {
       const [inicio, fin] = fuente[indice]
       const tramos: LineaDeVoz['tramos'] = []
