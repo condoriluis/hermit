@@ -4,6 +4,8 @@ import {
   type AjusteClip,
   type ClipRecorte,
   calcularPosiciones,
+  cambioDeCapa,
+  capaCambiada,
   durPista,
   editarLineaVoz,
   factorDucking,
@@ -14,6 +16,7 @@ import {
   normalizarTextos,
   type PistaAudio,
   piezasDeAudio,
+  piezasDeTexto,
   rangosDeVoz,
   tiemposDeVoz,
   tipoDePieza,
@@ -307,4 +310,87 @@ test('normalizarTextos: la capa de una fila declarada pasa, y las de referencia 
     { id: 'sub-mio', texto: 'mío', inicio: 0, fin: 1 }
   ])
   assert.ok(subs.some((s) => s.id === 'sub-mio'))
+})
+
+// Spec 15.P (issue 173): las capas editables del estilo, con sus palabras y sus tiempos.
+
+test('las piezas de texto de una capa: cada texto visible de su HTML, en orden y sin entidades', () => {
+  assert.deepEqual(piezasDeTexto('<div class="t">ÚLTIMA&nbsp;HORA</div>'), ['ÚLTIMA HORA'])
+  assert.deepEqual(piezasDeTexto('<div><span class="w">HOLA</span> <span class="w">MUNDO</span></div>'), [
+    'HOLA',
+    'MUNDO'
+  ])
+  // Un hueco vacío (un brillo, una línea) no es pieza; las entidades de Python (`&#x27;`) se leen.
+  assert.deepEqual(
+    piezasDeTexto('<div class="pill"><span><i class="b"></i>DON&#x27;T &amp; GO</span></div><div class="l"></div>'),
+    ["DON'T & GO"]
+  )
+  assert.deepEqual(piezasDeTexto('<div>A</div><div>B &lt;C&gt;</div>'), ['A', 'B <C>'])
+  assert.deepEqual(piezasDeTexto(42), [])
+})
+
+test('el cambio de una capa: solo lo que tiene su tipo, y lo demás se ignora sin fallar', () => {
+  assert.deepEqual(cambioDeCapa({ texto: '  Hola  ', f0: 3, f1: 40 }), { texto: 'Hola', f0: 3, f1: 40 })
+  assert.deepEqual(cambioDeCapa({ textos: ['A', 7, 'B'] }), { textos: ['A', null, 'B'] })
+  // Tipos malos: un número de texto, un cuadro negativo o con decimales, una lista que no es lista.
+  assert.equal(cambioDeCapa({ texto: 5, f0: -1, f1: 2.5, textos: 'x' }), undefined)
+  assert.equal(cambioDeCapa({ texto: '   ' }), undefined)
+  assert.equal(cambioDeCapa('nada'), undefined)
+  assert.equal(cambioDeCapa(null), undefined)
+})
+
+test('una fila editable dice si cambió de la versión del estilo', () => {
+  const estilo = { texto: 'ÚLTIMA HORA', desde: 1, hasta: 2 }
+  const fila = { id: 'c2', texto: 'ÚLTIMA HORA', desde: 1, hasta: 2, ref: true, editable: true, estilo } as const
+  assert.equal(capaCambiada(fila), false)
+  assert.equal(capaCambiada({ ...fila, texto: 'OTRA' }), true)
+  assert.equal(capaCambiada({ ...fila, desde: 1.5 }), true)
+  const tarjeta = {
+    ...fila,
+    capa: 'tarjeta' as const,
+    textos: ['A', 'B'],
+    estilo: { texto: 'A B', desde: 1, hasta: 2, textos: ['A', 'B'] }
+  }
+  assert.equal(capaCambiada(tarjeta), false)
+  assert.equal(capaCambiada({ ...tarjeta, textos: ['A', 'C'] }), true)
+  const sub = { id: 'c5', texto: 'HOLA YA', inicio: 0.2, fin: 0.9, ref: true, editable: true }
+  assert.equal(capaCambiada({ ...sub, estilo: { texto: 'HOLA YA', inicio: 0.2, fin: 0.9 } }), false)
+  assert.equal(capaCambiada({ ...sub, estilo: { texto: 'HOLA YA', inicio: 0.2, fin: 1 } }), true)
+  // Una fila que no es editable nunca está «cambiada».
+  assert.equal(capaCambiada({ id: 'c9', texto: 'x', desde: 0, hasta: 1, ref: true }), false)
+})
+
+test('normalizar conserva lo de una capa editable (su marca, sus textos y la versión del estilo), solo en filas ref', () => {
+  const [t] = normalizarTextos([
+    {
+      id: 'c1',
+      texto: 'A B',
+      desde: 0,
+      hasta: 1,
+      ref: true,
+      capa: 'tarjeta',
+      editable: true,
+      textos: ['A', 'B'],
+      estilo: { texto: 'A B', desde: 0, hasta: 1, textos: ['A', 'B'] }
+    }
+  ])
+  assert.equal(t.editable, true)
+  assert.deepEqual(t.textos, ['A', 'B'])
+  assert.deepEqual(t.estilo, { texto: 'A B', desde: 0, hasta: 1, textos: ['A', 'B'] })
+  const [propio] = normalizarTextos([{ id: 'txt-1', texto: 'Mío', desde: 0, hasta: 1, editable: true, textos: ['x'] }])
+  assert.equal(propio.editable, undefined)
+  assert.equal(propio.textos, undefined)
+  const [s] = normalizarSubtitulos([
+    {
+      id: 'c5',
+      texto: 'HOLA',
+      inicio: 0,
+      fin: 1,
+      ref: true,
+      editable: true,
+      estilo: { texto: 'HOLA', inicio: 0, fin: 1 }
+    }
+  ])
+  assert.equal(s.editable, true)
+  assert.deepEqual(s.estilo, { texto: 'HOLA', inicio: 0, fin: 1 })
 })

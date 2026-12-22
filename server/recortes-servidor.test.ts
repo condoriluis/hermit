@@ -3,6 +3,7 @@ import { execFile, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -1000,7 +1001,7 @@ test('la portada de «El Diff» sale marcada con hermit-portada, y solo cuando v
  * Un proyecto `post` de un estilo del motor: su MP4 en `out/`, la voz en `public/sonido/` y un `src/edicion.json`
  * escrito por el `Comp` de la base, con una tarjeta, un titular, la marca, el CTA, un subtítulo, un adorno y el material.
  */
-async function proyectoDelMotor(trabajo: string) {
+async function proyectoDelMotor(trabajo: string, editables = false) {
   const dir = join(trabajo, 'caso')
   mkdirSync(join(dir, 'out'), { recursive: true })
   mkdirSync(join(dir, 'public', 'sonido'), { recursive: true })
@@ -1013,7 +1014,7 @@ async function proyectoDelMotor(trabajo: string) {
     'os.chdir(sys.argv[2])',
     'os.makedirs("src", exist_ok=True)',
     'open("tokens.css", "w").write(":root{}")',
-    'c = Comp(2, 1080, 1920, cid="cri")',
+    `c = Comp(2, 1080, 1920, cid="cri", editables=${editables ? 'True' : 'False'})`,
     'c.escena("Tarjeta 1", 0, 1)',
     'c.clip(0, 1, \'<div class="cri-quote">CASO 4</div>\', 1, pieza="tarjeta")',
     'c.clip(1, 2, \'<div class="pol-titular">ÚLTIMA HORA</div>\', 20, pieza="titular")',
@@ -1111,6 +1112,8 @@ test('guardar con una fila de solo lectura cambiada no aplica el cambio, y la de
     )
     assert.deepEqual(guardado.subtitulos ?? [], [])
     assert.equal(huella(declaracion), antes, 'src/edicion.json no cambia')
+    // Un estilo que no lee las capas cambiadas no recibe ninguna: su render las ignoraría (X6).
+    assert.ok(!existsSync(join(dir, 'public', 'edicion.json')), 'sin capas para un estilo que no las lee')
     // Al volver a abrirlo, las filas son las de la declaración.
     const d2 = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
     assert.deepEqual(
@@ -1190,6 +1193,97 @@ test('una acción addText nunca toma el id de una capa declarada: con ese id se 
         ['txt-1', 'DEL ESTILO', true]
       ]
     )
+    assert.equal(huella(declaracion), antes, 'src/edicion.json no cambia')
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+// Spec 15.P (issue 173): las capas de un estilo que las lee (`editable`) se guardan en `public/edicion.json` (`capas`).
+test('una capa editable cambiada se guarda en la edición, vuelve en el GET, y restaurarla quita su cambio', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-capas-'))
+  const p = await apiPost('publicidad', trabajo)
+  try {
+    const dir = await proyectoDelMotor(trabajo, true)
+    const qd = `proyecto=${encodeURIComponent(dir)}`
+    const declaracion = join(dir, 'src', 'edicion.json')
+    const edicion = join(dir, 'public', 'edicion.json')
+    const antes = huella(declaracion)
+    // Lo que ya había en la edición a mano (la entrada de una escena) se queda.
+    writeFileSync(edicion, JSON.stringify({ escenas: { 'Tarjeta 1': { entrada: 'fundido' } } }))
+    const d = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    type Fila = { id: string; texto: string; desde: number; hasta: number; editable?: boolean; textos?: string[] }
+    type Linea = { id: string; texto: string; inicio: number; fin: number; editable?: boolean }
+    assert.deepEqual(
+      d.textos.map((t: Fila) => [t.id, !!t.editable]),
+      [
+        ['c1', true],
+        ['c2', true],
+        ['c3', true],
+        ['c4', true],
+        ['v7', false]
+      ]
+    )
+    const guardar = async (textos: unknown[], subtitulos: unknown[]) => {
+      const r = await fetch(`${p.base}/api/recortes`, {
+        method: 'POST',
+        body: JSON.stringify({ proyecto: dir, recortes: { version: 2, clips: {}, textos, subtitulos } })
+      })
+      assert.equal(r.status, 200, await r.text())
+    }
+    // La tarjeta con su texto nuevo, el titular movido y recortado, una línea de subtítulos con otras palabras; el
+    // material (que no es editable) llega cambiado y no se guarda.
+    const textos = d.textos.map((t: Fila) =>
+      t.id === 'c1'
+        ? { ...t, textos: ['CASO 5'], texto: 'CASO 5' }
+        : t.id === 'c2'
+          ? { ...t, desde: 1.2, hasta: 1.8 }
+          : t.id === 'v7'
+            ? { ...t, texto: 'otro.mp4', desde: 0 }
+            : t
+    )
+    const subtitulos = d.subtitulos.map((s: Linea) => ({ ...s, texto: 'HOLA YA MISMO' }))
+    await guardar(textos, subtitulos)
+    const ed = JSON.parse(readFileSync(edicion, 'utf8'))
+    assert.deepEqual(ed, {
+      escenas: { 'Tarjeta 1': { entrada: 'fundido' } },
+      capas: { c1: { textos: ['CASO 5'] }, c2: { f0: 36, f1: 54 }, c5: { texto: 'HOLA YA MISMO' } }
+    })
+    // Nada de eso va a recortes.json: es del estilo, y su render lo dibuja.
+    const guardado = JSON.parse(readFileSync(join(dir, 'recortes.json'), 'utf8'))
+    assert.deepEqual(guardado.textos ?? [], [])
+    assert.deepEqual(guardado.subtitulos ?? [], [])
+    assert.equal(huella(declaracion), antes, 'src/edicion.json no cambia')
+    // El GET devuelve las filas cambiadas, con la versión del estilo para restaurarlas.
+    const d2 = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    const fila = (id: string) => d2.textos.find((t: Fila) => t.id === id)
+    assert.deepEqual([fila('c1').texto, fila('c1').textos], ['CASO 5', ['CASO 5']])
+    assert.deepEqual(
+      [fila('c2').desde, fila('c2').hasta, fila('c2').estilo],
+      [1.2, 1.8, { texto: 'ÚLTIMA HORA', desde: 1, hasta: 2 }]
+    )
+    assert.deepEqual([fila('v7').texto, fila('v7').desde], ['clip.mp4', 1])
+    assert.deepEqual(
+      d2.subtitulos.map((s: Linea) => [s.id, s.texto, s.inicio, s.fin]),
+      [['c5', 'HOLA YA MISMO', 0.2, 0.9]]
+    )
+    // Restaurar: la fila vuelve a la versión del estilo y su cambio sale de `capas`; sin cambios, sin la clave.
+    await guardar(
+      d2.textos.map((t: Fila & { estilo?: Fila }) => (t.id === 'c2' && t.estilo ? { ...t, ...t.estilo } : t)),
+      d2.subtitulos
+    )
+    assert.deepEqual(JSON.parse(readFileSync(edicion, 'utf8')).capas, {
+      c1: { textos: ['CASO 5'] },
+      c5: { texto: 'HOLA YA MISMO' }
+    })
+    await guardar(
+      d2.textos.map((t: Fila & { estilo?: Fila }) => (t.estilo ? { ...t, ...t.estilo } : t)),
+      d2.subtitulos.map((s: Linea & { estilo?: Linea }) => ({ ...s, ...s.estilo }))
+    )
+    assert.deepEqual(JSON.parse(readFileSync(edicion, 'utf8')), { escenas: { 'Tarjeta 1': { entrada: 'fundido' } } })
     assert.equal(huella(declaracion), antes, 'src/edicion.json no cambia')
   } finally {
     await p.cerrar()
