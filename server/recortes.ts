@@ -844,29 +844,31 @@ export function recortes(
     // El catálogo de sonidos del panel Medios y cada sonido para escucharlo: de las skills, no de un proyecto.
     if (url.pathname === '/api/recortes/sonidos' && req.method === 'GET') {
       const sonidos = await catalogoSonidos()
-      return (json(res, 200, { sonidos: sonidos.map(({ ruta: _r, ...s }) => s) }), true)
+      json(res, 200, { sonidos: sonidos.map(({ ruta: _r, ...s }) => s) })
+      return true
     }
     if (url.pathname === '/api/recortes/sonido' && req.method === 'GET') {
       const ruta = await archivoDeSonido(url.searchParams.get('id') ?? '')
-      if (!ruta) return (json(res, 404, { error: 'Ese sonido no está.' }), true)
-      return (servir(req, res, ruta, 'no-cache'), true)
+      if (!ruta) {
+        json(res, 404, { error: 'Ese sonido no está.' })
+        return true
+      }
+      servir(req, res, ruta, 'no-cache')
+      return true
     }
     // Importar un audio de la computadora: el cuerpo crudo, como «Añadir música», a `audio/` del proyecto.
     if (url.pathname === '/api/recortes/importar' && req.method === 'POST') {
       const p = proyectoDePeticion(q || undefined, qr || undefined, qp || undefined)
       if (!p) {
         req.resume()
-        return (json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' }), true)
+        json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' })
+        return true
       }
       const audio = await importarAudio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
-      if (!audio)
-        return (
-          json(res, 400, {
-            error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.'
-          }),
-          true
-        )
-      return (json(res, 200, { ok: true, audio }), true)
+      if (audio) json(res, 200, { ok: true, audio })
+      else
+        json(res, 400, { error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.' })
+      return true
     }
     const esGet = url.pathname === '/api/recortes' && req.method === 'GET'
     const esTimelineGet =
@@ -1003,7 +1005,8 @@ export function recortes(
     }
 
     if (esAudios) {
-      return (json(res, 200, { audios: conNombresDeCopias(proyecto, await audiosDe(proyecto)) }), true)
+      json(res, 200, { audios: conNombresDeCopias(proyecto, await audiosDe(proyecto)) })
+      return true
     }
 
     // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido).
@@ -1019,8 +1022,12 @@ export function recortes(
         origen = s?.ruta
         nombre = s?.nombre ?? ''
       }
-      if (!origen) return (json(res, 404, { error: 'Ese medio ya no está en la biblioteca.' }), true)
-      return (json(res, 200, { ok: true, audio: await copiarAlProyecto(proyecto, origen, nombre) }), true)
+      if (!origen) {
+        json(res, 404, { error: 'Ese medio ya no está en la biblioteca.' })
+        return true
+      }
+      json(res, 200, { ok: true, audio: await copiarAlProyecto(proyecto, origen, nombre) })
+      return true
     }
 
     if (esAutoSubs) {
