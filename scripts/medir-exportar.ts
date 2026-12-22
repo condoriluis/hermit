@@ -315,14 +315,15 @@ async function revisar(mp4: string): Promise<{ video: string; mp4: string }> {
 
 /**
  * `--equivalencia`: exporta lo mismo con `unir.py --sin-cache` (los argumentos que el servidor dejó en la primera línea de
- * `revision/rearmar.log`) y lo compara con el MP4 del export con caché. El de `--sin-cache` se guarda aparte (`limpio`)
- * para la comparación siguiente: `--sin-cache` dos veces debe dar el mismo archivo.
+ * `revision/rearmar.log`) y lo compara con el MP4 del export con caché. El de `--sin-cache` se guarda aparte (`limpio`):
+ * en «Sin cambios» (`repetido`), el de antes es de lo mismo, y `--sin-cache` dos veces debe dar el mismo archivo.
  */
 async function equivalencia(
   proyecto: string,
   medida: Medida,
   env: NodeJS.ProcessEnv,
-  limpio: string
+  limpio: string,
+  repetido: boolean
 ): Promise<Igualdad> {
   const conCache = join(proyecto, '..', `${basename(proyecto)}-con-cache.mp4`)
   copyFileSync(medida.mp4, conCache)
@@ -359,7 +360,7 @@ async function equivalencia(
   const peor = Math.min(...valores)
   const [a, b] = [await cuadros(conCache), await cuadros(medida.mp4)]
   const igual = md5(conCache) === md5(medida.mp4)
-  const anterior = existsSync(limpio) ? md5(limpio) === md5(medida.mp4) : undefined
+  const anterior = repetido && existsSync(limpio) ? md5(limpio) === md5(medida.mp4) : undefined
   copyFileSync(medida.mp4, limpio)
   return {
     cuadros: a === b ? `${a} = ${b}` : `${a} ≠ ${b}`,
@@ -367,7 +368,11 @@ async function equivalencia(
     audio: (await pcm(conCache)) === (await pcm(medida.mp4)) ? 'mismo MD5' : 'distinto',
     archivo:
       (igual ? 'mismo archivo' : 'otro archivo') +
-      (anterior === undefined ? '' : anterior ? '; `--sin-cache` igual al anterior' : '; `--sin-cache` cambió')
+      (anterior === undefined
+        ? ''
+        : anterior
+          ? '; `--sin-cache` dos veces, igual'
+          : '; `--sin-cache` dos veces, distinto')
   }
 }
 
@@ -495,7 +500,10 @@ if (process.argv[2] === '--servir') {
         if (k === 0 || cambio.nombre !== 'Sin cambios') guardarDoc()
         const medida = await exportar(base, p.proyecto)
         console.log(`  ${cambio.nombre.toLowerCase()}: ${s(medida.total)}${carga()}`)
-        const igualdad = comparar ? await equivalencia(p.proyecto, medida, mentira?.env ?? {}, limpio) : undefined
+        const repetido = k > 0 && cambio.nombre === 'Sin cambios'
+        const igualdad = comparar
+          ? await equivalencia(p.proyecto, medida, mentira?.env ?? {}, limpio, repetido)
+          : undefined
         if (igualdad) console.log(`    contra --sin-cache: ${Object.values(igualdad).join(', ')}`)
         pasos.push({ nombre: cambio.nombre, medida, igualdad })
       }
