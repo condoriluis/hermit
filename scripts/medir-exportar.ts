@@ -8,6 +8,12 @@
 //   npm run medir-exportar -- --conservar     deja la carpeta (dice dónde)
 //   npm run medir-exportar -- --ruido         clips con grano, como los de una cámara o Veo: el patrón de prueba limpio
 //                                             se codifica casi gratis y esconde lo que cuesta codificar de verdad
+//   npm run medir-exportar -- --cambios       un cambio tras otro, cada uno por separado (Spec 21.D): un recorte de un
+//                                             clip, una transición, el estilo de los subtítulos, un texto, el volumen
+//                                             de la música y nada; el proyecto lleva un texto y música desde el inicio
+//   npm run medir-exportar -- --cambios --equivalencia
+//                                             tras cada export, otro de lo mismo con `--sin-cache`, y los compara:
+//                                             cuadros, el peor PSNR, el audio (MD5 del PCM) y si son el mismo archivo
 //
 // El export es el de la app: la API del Editor (`server/recortes.ts`, como `npm run medir-editor`) en otro proceso,
 // `POST /api/recortes/rearmar` y las `etapas` que deja en `revision/rearmar.json`. Nunca toca los proyectos de nadie.
@@ -16,7 +22,17 @@
 // lo reemplaza un transcriptor de mentira que contesta al momento lo que dice el guion de cada clip, y la tabla lo dice:
 // ese paso mide entonces solo sacar el WAV y lanzar el proceso, no a Whisper.
 import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { availableParallelism, cpus, loadavg, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,6 +40,7 @@ import { promisify } from 'node:util'
 import type { EstadoRearme, EtapaRearme, RecortesDoc } from '../shared/recortes.ts'
 import { guardar } from '../server/disco.ts'
 import { rutaPython } from '../server/medios.ts'
+import { BANDERAS } from '../server/requisitos.ts'
 import { CARD, servirEditor } from './editor-de-prueba.ts'
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -43,10 +60,26 @@ const PALABRAS =
 const ESTILO = { plantilla: 'karaoke', color: '#FFFFFF', acento: '#FFD400' } as const
 /** El único cambio entre la primera y la segunda exportación: el color de los subtítulos. */
 const OTRO_COLOR = '#7FDBFF'
+/** Con `--cambios`: la música del proyecto (`audio/musica.wav`) y el texto que lleva desde el inicio. */
+const MUSICA = 'audio/musica.wav'
+const TEXTO = {
+  id: 'texto-1',
+  texto: 'Capítulo uno',
+  desde: 1,
+  hasta: 4,
+  plantilla: 'titulo',
+  animacion: 'fade'
+} as const
 
 type Segmento = { start: number; end: number; text: string }
-type Medida = { etapas: EtapaRearme[]; total: number; video: string }
-type Resultado = { etiqueta: string; clips: number; frio: Medida; estilo: Medida; igual: Medida }
+type Medida = { etapas: EtapaRearme[]; total: number; video: string; mp4: string }
+/** Lo que se compara con un export de lo mismo con `--sin-cache` (`--equivalencia`). */
+type Igualdad = { cuadros: string; psnr: string; audio: string; archivo: string }
+/** Un export de la tanda: qué cambió antes de él y lo que tardó. */
+type Paso = { nombre: string; medida: Medida; igualdad?: Igualdad }
+type Resultado = { etiqueta: string; clips: number; pasos: Paso[] }
+/** Un cambio de la tanda sobre el `recortes.json` del proyecto (en su lugar). */
+type Cambio = { nombre: string; cambiar: (doc: RecortesDoc, clips: number) => void }
 
 const dos = (n: number) => String(n).padStart(2, '0')
 const ffmpeg = (args: string[]) =>
@@ -126,6 +159,17 @@ async function hacerProyecto(
     })
   )
   rmSync(voces, { recursive: true, force: true })
+  // La música de `--cambios`: dos tonos que cambian de nota, lo que dure el video.
+  mkdirSync(join(proyecto, 'audio'), { recursive: true })
+  await ffmpeg([
+    ...[
+      '-f',
+      'lavfi',
+      '-i',
+      `aevalsrc='0.2*sin(2*PI*(220+55*floor(mod(t,4)))*t)|0.2*sin(2*PI*330*t)':s=48000:d=${seg + 5}`
+    ],
+    join(proyecto, MUSICA)
+  ])
   return { proyecto, guion }
 }
 
@@ -134,9 +178,9 @@ async function hacerProyecto(
  * la skill: `unir.py` los saca de la transcripción. Se escribe a mano y no con `POST /api/recortes`, que guarda
  * `subtitulos: []` («sin subtítulos») cuando la petición no los trae.
  */
-function documento(clips: number, color: string): RecortesDoc {
+function documento(clips: number, color: string, conCambios = false): RecortesDoc {
   const conTransicion = Array.from({ length: clips - 1 }, (_, i) => i + 1).filter((i) => i % CADA_TRANSICION === 0)
-  return {
+  const doc: RecortesDoc = {
     version: 2,
     clips: Object.fromEntries(
       conTransicion.map((i, k) => [`esc-${dos(i)}`, { transicion: TRANSICIONES[k % TRANSICIONES.length] }])
@@ -144,7 +188,44 @@ function documento(clips: number, color: string): RecortesDoc {
     subEstilo: { ...ESTILO, color },
     formato: 'vertical'
   }
+  if (conCambios) {
+    doc.textos = [{ ...TEXTO }]
+    doc.audios = [
+      {
+        ...{ id: 'musica', nombre: 'Música', src: MUSICA, inicio: 0, fin: 0, en: 0, volumen: 0.3 },
+        ...{ silencio: false, fadeIn: 1, fadeOut: 2, ducking: 0.5 }
+      }
+    ]
+  }
+  return doc
 }
+
+/** El clip del medio: el que cambia el recorte de `--cambios` (la mitad del video queda antes y la otra después). */
+const delMedio = (clips: number) => `esc-${dos(Math.ceil(clips / 2))}`
+
+/**
+ * Los cambios de `--cambios`, en orden y cada uno sobre el anterior: lo que más se toca en el Editor. Cada uno cambia una
+ * sola cosa; «Sin cambios» repite el último.
+ */
+const CAMBIOS: Cambio[] = [
+  {
+    nombre: 'Un recorte (clip del medio)',
+    cambiar: (d, n) => {
+      d.clips[delMedio(n)] = { ...d.clips[delMedio(n)], desde: 0.25 }
+    }
+  },
+  {
+    nombre: 'Una transición (otro tipo)',
+    cambiar: (d) => {
+      const [id] = Object.keys(d.clips).filter((k) => d.clips[k].transicion)
+      d.clips[id].transicion = 'dissolve'
+    }
+  },
+  { nombre: 'El estilo de los subtítulos', cambiar: (d) => Object.assign(d.subEstilo ?? {}, { color: OTRO_COLOR }) },
+  { nombre: 'Un texto', cambiar: (d) => Object.assign(d.textos?.[0] ?? {}, { texto: 'Capítulo dos' }) },
+  { nombre: 'El volumen de la música', cambiar: (d) => Object.assign(d.audios?.[0] ?? {}, { volumen: 0.5 }) },
+  { nombre: 'Sin cambios', cambiar: () => {} }
+]
 
 /**
  * Whisper de mentira para una máquina sin el Python de Hermit: un «Python de Hermit» que es el del sistema (un enlace,
@@ -209,6 +290,11 @@ async function exportar(base: string, proyecto: string): Promise<Medida> {
   if (e.estado !== 'listo') throw new Error(`El export acabó en «${e.estado}»:\n${e.log}`)
   // Sin MP4 anterior, `unir.py` lo nombra por la carpeta del proyecto (`nombreDelVideo` de `server/recortes.ts`).
   const mp4 = join(proyecto, 'out', `${CARD}-${basename(proyecto)}.mp4`)
+  return { ...(await revisar(mp4)), etapas: e.etapas ?? [], total: ((e.fin ?? 0) - (e.inicio ?? 0)) / 1000 }
+}
+
+/** Lo que es el MP4 (códec, tamaño, segundos y cuadros). Falla si no tiene los cuadros que pide su audio. */
+async function revisar(mp4: string): Promise<{ video: string; mp4: string }> {
   const [codec, ancho, alto, tasa, cuadros] = (
     await ffprobe([
       ...['-select_streams', 'v:0', '-count_packets'],
@@ -224,10 +310,64 @@ async function exportar(base: string, proyecto: string): Promise<Medida> {
   const esperados = (audio * num) / (den || 1)
   if (Math.abs(Number(cuadros) - esperados) > 2)
     throw new Error(`El video tiene ${cuadros} cuadros y su audio pide ${esperados.toFixed(1)}: el montaje falló`)
+  return { video: `${codec} ${ancho}×${alto}, ${audio.toFixed(1)} s, ${cuadros} cuadros`, mp4 }
+}
+
+/**
+ * `--equivalencia`: exporta lo mismo con `unir.py --sin-cache` (los argumentos que el servidor dejó en la primera línea de
+ * `revision/rearmar.log`) y lo compara con el MP4 del export con caché. El de `--sin-cache` se guarda aparte (`limpio`)
+ * para la comparación siguiente: `--sin-cache` dos veces debe dar el mismo archivo.
+ */
+async function equivalencia(
+  proyecto: string,
+  medida: Medida,
+  env: NodeJS.ProcessEnv,
+  limpio: string
+): Promise<Igualdad> {
+  const conCache = join(proyecto, '..', `${basename(proyecto)}-con-cache.mp4`)
+  copyFileSync(medida.mp4, conCache)
+  const linea = readFileSync(join(proyecto, 'revision', 'rearmar.log'), 'utf8')
+    .split('\n')[0]
+    .split(' ')
+  if (linea[0] !== 'unir.py') throw new Error(`No sé con qué argumentos se exportó: «${linea.join(' ')}»`)
+  const unir = join(BASE, 'unir.py')
+  await execFileP(rutaPython(), [...BANDERAS, unir, ...linea.slice(1), '--en', proyecto, '--sin-cache'], {
+    env: { ...process.env, ...env },
+    maxBuffer: 1 << 26
+  })
+  const cuadros = async (f: string) =>
+    ffprobe([
+      '-select_streams',
+      'v:0',
+      '-count_packets',
+      '-show_entries',
+      'stream=nb_read_packets',
+      '-of',
+      'csv=p=0',
+      f
+    ])
+  const pcm = async (f: string) =>
+    (await execFileP('ffmpeg', ['-v', 'error', '-i', f, '-map', '0:a', '-f', 'md5', '-'])).stdout.trim()
+  const md5 = (f: string) => createHash('md5').update(readFileSync(f)).digest('hex')
+  // El PSNR de cada cuadro (`inf` si es idéntico); el peor es el que cuenta.
+  const psnr = await execFileP(
+    'ffmpeg',
+    ['-v', 'error', '-i', conCache, '-i', medida.mp4, '-lavfi', '[0:v][1:v]psnr=stats_file=-', '-f', 'null', '-'],
+    { maxBuffer: 1 << 28 }
+  )
+  const valores = [...psnr.stdout.matchAll(/psnr_avg:(\S+)/g)].map((m) => (m[1] === 'inf' ? Infinity : Number(m[1])))
+  const peor = Math.min(...valores)
+  const [a, b] = [await cuadros(conCache), await cuadros(medida.mp4)]
+  const igual = md5(conCache) === md5(medida.mp4)
+  const anterior = existsSync(limpio) ? md5(limpio) === md5(medida.mp4) : undefined
+  copyFileSync(medida.mp4, limpio)
   return {
-    etapas: e.etapas ?? [],
-    total: ((e.fin ?? 0) - (e.inicio ?? 0)) / 1000,
-    video: `${codec} ${ancho}×${alto}, ${audio.toFixed(1)} s, ${cuadros} cuadros`
+    cuadros: a === b ? `${a} = ${b}` : `${a} ≠ ${b}`,
+    psnr: peor === Infinity ? 'idénticos' : `${peor.toFixed(2)} dB`,
+    audio: (await pcm(conCache)) === (await pcm(medida.mp4)) ? 'mismo MD5' : 'distinto',
+    archivo:
+      (igual ? 'mismo archivo' : 'otro archivo') +
+      (anterior === undefined ? '' : anterior ? '; `--sin-cache` igual al anterior' : '; `--sin-cache` cambió')
   }
 }
 
@@ -245,21 +385,46 @@ function porPaso(m: Medida): Map<string, number> {
 }
 
 function tabla(r: Resultado, whisper: string): string {
-  const medidas = [r.frio, r.estilo, r.igual].map(porPaso)
+  const medidas = r.pasos.map((p) => porPaso(p.medida))
   const nombres = [...new Set(medidas.flatMap((m) => [...m.keys()]))]
+  const frio = r.pasos[0].medida
   const nota = (n: string) => {
     if (n === 'Whisper') return `Whisper (${r.clips} clips${whisper === 'real' ? '' : ', simulado'})`
     if (n !== 'Subtítulos y textos') return n
-    const con = r.frio.etapas.find((e) => e.nombre === n)?.detalle
+    const con = frio.etapas.find((e) => e.nombre === n)?.detalle
     return con ? `${n} (${con})` : n
   }
+  const fila = (titulo: string, celdas: string[]) => `| ${titulo} | ${celdas.join(' | ')} |`
+  const iguales = r.pasos.some((p) => p.igualdad)
   return [
-    `### ${r.etiqueta}: ${r.clips} clips, ${r.frio.video}`,
+    `### ${r.etiqueta}: ${r.clips} clips, ${frio.video}`,
     '',
-    '| Paso | En frío | Tras cambiar un color | Sin cambios |',
-    '| --- | ---: | ---: | ---: |',
-    ...nombres.map((n) => `| ${nota(n)} | ${medidas.map((m) => s(m.get(n))).join(' | ')} |`),
-    `| **Total, de «Exportar» a listo** | **${s(r.frio.total)}** | **${s(r.estilo.total)}** | **${s(r.igual.total)}** |`
+    fila(
+      'Paso',
+      r.pasos.map((p) => p.nombre)
+    ),
+    fila(
+      '---',
+      r.pasos.map(() => '---:')
+    ),
+    ...nombres.map((n) =>
+      fila(
+        nota(n),
+        medidas.map((m) => s(m.get(n)))
+      )
+    ),
+    fila(
+      '**Total, de «Exportar» a listo**',
+      r.pasos.map((p) => `**${s(p.medida.total)}**`)
+    ),
+    ...(iguales
+      ? (['cuadros', 'psnr', 'audio', 'archivo'] as const).map((k) =>
+          fila(
+            { cuadros: 'Cuadros, con caché = sin ella', psnr: 'Peor PSNR', audio: 'Audio', archivo: 'Archivo' }[k],
+            r.pasos.map((p) => p.igualdad?.[k] ?? '—')
+          )
+        )
+      : [])
   ].join('\n')
 }
 
@@ -305,6 +470,14 @@ if (process.argv[2] === '--servir') {
       api.once('exit', (codigo) => fallo(new Error(`La API de medida salió con ${codigo}`)))
     })
 
+    const conCambios = process.argv.includes('--cambios')
+    const comparar = conCambios && process.argv.includes('--equivalencia')
+    const cambios: Cambio[] = conCambios
+      ? CAMBIOS
+      : [
+          { nombre: 'Tras cambiar un color', cambiar: (d) => Object.assign(d.subEstilo ?? {}, { color: OTRO_COLOR }) },
+          { nombre: 'Sin cambios', cambiar: () => {} }
+        ]
     const resultados: Resultado[] = []
     for (const { etiqueta, seg } of largos) {
       const t0 = performance.now()
@@ -313,30 +486,34 @@ if (process.argv[2] === '--servir') {
       mentira?.guardar(guion)
       const clips = Object.keys(p.guion).length
       console.log(`${etiqueta}: ${clips} clips hechos en ${((performance.now() - t0) / 1000).toFixed(1)} s`)
-      const guardarDoc = (color: string) =>
-        guardar(join(p.proyecto, 'recortes.json'), JSON.stringify(documento(clips, color), null, 1))
-      guardarDoc(ESTILO.color)
-      const frio = await exportar(base, p.proyecto)
-      console.log(`  en frío: ${s(frio.total)}${carga()}`)
-      guardarDoc(OTRO_COLOR)
-      const estilo = await exportar(base, p.proyecto)
-      console.log(`  tras cambiar un color: ${s(estilo.total)}${carga()}`)
-      const igual = await exportar(base, p.proyecto)
-      console.log(`  sin cambios: ${s(igual.total)}${carga()}`)
-      const r = { etiqueta, clips, frio, estilo, igual }
+      const doc = documento(clips, ESTILO.color, conCambios)
+      const guardarDoc = () => guardar(join(p.proyecto, 'recortes.json'), JSON.stringify(doc, null, 1))
+      const limpio = join(p.proyecto, '..', `${basename(p.proyecto)}-sin-cache.mp4`)
+      const pasos: Paso[] = []
+      for (const [k, cambio] of [{ nombre: 'En frío', cambiar: () => {} }, ...cambios].entries()) {
+        cambio.cambiar(doc, clips)
+        if (k === 0 || cambio.nombre !== 'Sin cambios') guardarDoc()
+        const medida = await exportar(base, p.proyecto)
+        console.log(`  ${cambio.nombre.toLowerCase()}: ${s(medida.total)}${carga()}`)
+        const igualdad = comparar ? await equivalencia(p.proyecto, medida, mentira?.env ?? {}, limpio) : undefined
+        if (igualdad) console.log(`    contra --sin-cache: ${Object.values(igualdad).join(', ')}`)
+        pasos.push({ nombre: cambio.nombre, medida, igualdad })
+      }
+      const r = { etiqueta, clips, pasos }
       resultados.push(r)
       console.log(`\n${tabla(r, whisper)}\n`)
       // Lo de cada largo ocupa gigas en los largos: se borra al acabar, salvo `--conservar`.
       if (!process.argv.includes('--conservar')) rmSync(p.proyecto, { recursive: true, force: true })
     }
     console.log('## Todos los largos\n')
+    const titulos = resultados[0]?.pasos.map((p) => p.nombre) ?? []
     console.log(
       [
-        '| Largo | Clips | Video | En frío | Tras cambiar un color | Sin cambios |',
-        '| --- | ---: | --- | ---: | ---: | ---: |',
+        `| Largo | Clips | Video | ${titulos.join(' | ')} |`,
+        `| --- | ---: | --- | ${titulos.map(() => '---:').join(' | ')} |`,
         ...resultados.map(
           (r) =>
-            `| ${r.etiqueta} | ${r.clips} | ${r.frio.video} | ${s(r.frio.total)} | ${s(r.estilo.total)} | ${s(r.igual.total)} |`
+            `| ${r.etiqueta} | ${r.clips} | ${r.pasos[0].medida.video} | ${r.pasos.map((p) => s(p.medida.total)).join(' | ')} |`
         )
       ].join('\n')
     )
