@@ -65,6 +65,10 @@ export type TextoClip = {
   desde: number
   hasta: number
   fila?: number
+  /** Una capa que declaró el estilo (`ref`): se ve y se elige, pero no se mueve ni se recorta (Spec 15.O). */
+  fija?: boolean
+  /** Su tipo de capa, si no es un texto: una tarjeta o un material. */
+  capa?: 'tarjeta' | 'material'
 }
 
 /** Clip de audio en timeline (audio de clip enlazado, audio separado o música). */
@@ -1352,7 +1356,8 @@ const PistaTextos = memo(function PistaTextos({
     if (e.button !== 0 || (e.target as HTMLElement).closest('.clip-borde')) return
     e.preventDefault()
     e.stopPropagation()
-    if (!editar?.onTextoMover) {
+    // Una capa del estilo no se mueve: guardarla no la escribe, y el cambio se perdería.
+    if (!editar?.onTextoMover || tc.fija) {
       onTexto?.(tc)
       return
     }
@@ -1427,12 +1432,14 @@ const PistaTextos = memo(function PistaTextos({
           <div
             key={t.id}
             data-id={t.id}
-            className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${elegido === t.id ? ' elegida' : ''}`}
+            className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${elegido === t.id ? ' elegida' : ''}`}
             style={{ left: t.desde * porSeg, width: w, top: 4 + (carriles[i] ?? 0) * ALTO_TEXTO }}
+            title={t.fija ? 'Del estilo: aún no se edita' : undefined}
             onPointerDown={(e) => moverTexto(e, t)}
           >
+            {t.fija && <Icono de={t.capa === 'material' ? 'imagen' : 'candado'} className="ico texto-clip-ico" />}
             <span className="texto-clip-etq">{t.texto}</span>
-            {editar?.onTextoBorde && w >= 18 && (
+            {editar?.onTextoBorde && !t.fija && w >= 18 && (
               <>
                 <i className="clip-borde ini" onPointerDown={(e) => bordeTexto(e, t, 'ini')} />
                 <i className="clip-borde fin" onPointerDown={(e) => bordeTexto(e, t, 'fin')} />

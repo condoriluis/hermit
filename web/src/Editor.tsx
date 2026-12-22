@@ -192,6 +192,11 @@ export function Editor(props: PropsDeVideo) {
   const audioSelIds = Array.from(new Set([audioSel, ...selExtraAudio].filter((x): x is string => !!x)))
   const textoSel = rec.seleccion?.tipo === 'texto' ? rec.seleccion.id : undefined
   const subSel = rec.seleccion?.tipo === 'sub' ? rec.seleccion.id : undefined
+  // Lo elegido es una capa del estilo (`ref`) que el Editor no puede guardar: ni Supr ni Ctrl+D la tocan. Los subtítulos
+  // con editor propio (V8) sí se borran y duplican, por su panel.
+  const selSoloLectura =
+    (!!textoSel && !!rec.textos?.find((x) => x.id === textoSel)?.ref) ||
+    (!!subSel && !rec.datos?.subtitulosPropios && !!rec.subtitulos?.find((x) => x.id === subSel)?.ref)
   const marca = rec.marca
   const marcaPista = rec.marcaPista
   const setMarca = (t?: number) => rec.marcar(t)
@@ -708,6 +713,8 @@ export function Editor(props: PropsDeVideo) {
   /** Supr: quita el bloque, audio, texto o subtítulo elegido. */
   function borrarSel() {
     if (!rec.datos || !recPos) return
+    // Las capas del estilo son de solo lectura (Spec 15.O): Supr no las quita, que al guardar volverían.
+    if (selSoloLectura) return
     if (textoSel) {
       rec.mutar((p) => ({ ...p, textos: (p.textos ?? []).filter((x) => x.id !== textoSel) }))
       rec.seleccionar(null)
@@ -833,6 +840,7 @@ export function Editor(props: PropsDeVideo) {
 
   /** Ctrl+D con un texto o subtítulo elegido: la copia cae justo después del original, con todo su estilo, lista para cambiarle el texto. */
   function duplicarTextoSel() {
+    if (selSoloLectura) return
     if (textoSel) {
       const t = (rec.textos ?? []).find((x) => x.id === textoSel)
       if (!t) return
@@ -1386,7 +1394,9 @@ export function Editor(props: PropsDeVideo) {
       texto: t.texto,
       desde: t.desde,
       hasta: t.hasta,
-      ...(t.fila !== undefined ? { fila: t.fila } : {})
+      ...(t.fila !== undefined ? { fila: t.fila } : {}),
+      ...(t.ref ? { fija: true } : {}),
+      ...(t.capa ? { capa: t.capa } : {})
     }))
     const sbs: TextoClip[] = (rec.subtitulos ?? []).map((s) => ({
       id: s.id,
@@ -1394,7 +1404,8 @@ export function Editor(props: PropsDeVideo) {
       texto: s.texto,
       desde: s.inicio,
       hasta: s.fin,
-      ...(s.fila !== undefined ? { fila: s.fila } : {})
+      ...(s.fila !== undefined ? { fila: s.fila } : {}),
+      ...(s.ref ? { fija: true } : {})
     }))
     return [...txs, ...sbs]
   }, [rec.datos, rec.textos, rec.subtitulos])
@@ -1555,7 +1566,7 @@ export function Editor(props: PropsDeVideo) {
     const txt = await file.text()
     const items = parseSrt(txt)
     if (!items.length) return
-    rec.mutar((p) => ({ ...p, subtitulos: items }))
+    rec.mutar((p) => ({ ...p, subtitulos: [...soloDelEstilo(p.subtitulos), ...items] }))
     rec.seleccionar({ tipo: 'sub', id: items[0].id })
     setSubsAbierto(false)
   }
@@ -1569,7 +1580,7 @@ export function Editor(props: PropsDeVideo) {
         sesion: sessionId
       })
       if (r.subtitulos?.length) {
-        rec.mutar((p) => ({ ...p, subtitulos: r.subtitulos }))
+        rec.mutar((p) => ({ ...p, subtitulos: [...soloDelEstilo(p.subtitulos), ...r.subtitulos] }))
         rec.seleccionar({ tipo: 'sub', id: r.subtitulos[0].id })
         setSubsAbierto(false)
       }
@@ -2051,6 +2062,16 @@ export function Editor(props: PropsDeVideo) {
             }
 
             const textoObj = textoSel ? rec.textos.find((x) => x.id === textoSel) : undefined
+            if (textoObj?.ref) {
+              return (
+                <CapaDelEstilo
+                  tipo={textoObj.capa === 'tarjeta' ? 'Tarjeta' : textoObj.capa === 'material' ? 'Material' : 'Texto'}
+                  texto={textoObj.texto}
+                  desde={textoObj.desde}
+                  hasta={textoObj.hasta}
+                />
+              )
+            }
             if (textoObj) {
               const setT = (patch: Partial<typeof textoObj>) =>
                 rec.mutar((p) => ({
@@ -2218,6 +2239,10 @@ export function Editor(props: PropsDeVideo) {
             }
 
             const subObj = subSel ? rec.subtitulos.find((s) => s.id === subSel) : undefined
+            // Un subtítulo del estilo sin editor propio (V8): se ve, pero sus campos no guardarían nada.
+            if (subObj?.ref && !rec.datos?.subtitulosPropios) {
+              return <CapaDelEstilo tipo="Subtítulo" texto={subObj.texto} desde={subObj.inicio} hasta={subObj.fin} />
+            }
             if (subObj || subsAbierto) {
               const est = rec.subEstilo ?? {}
               const setEst = (patch: Partial<typeof est>) =>
@@ -2386,9 +2411,13 @@ export function Editor(props: PropsDeVideo) {
                           type="button"
                           className="rec-pill"
                           onClick={() => {
-                            const next = trocearSubtitulos(rec.subtitulos, 3)
+                            // Solo los propios: los del estilo ya van quemados en el video y no se rearman.
+                            const next = trocearSubtitulos(
+                              rec.subtitulos.filter((x) => !x.ref),
+                              3
+                            )
                             if (!next.length) return
-                            rec.mutar((p) => ({ ...p, subtitulos: next }))
+                            rec.mutar((p) => ({ ...p, subtitulos: [...soloDelEstilo(p.subtitulos), ...next] }))
                             rec.seleccionar({ tipo: 'sub', id: next[0].id })
                           }}
                         >
@@ -3467,6 +3496,42 @@ const NOMBRES: Record<string, string> = {
 const citar = (t: string) => (/^[«"“]/.test(t) ? t : `«${t}»`)
 
 /** Dónde está una caja dentro del cuadro, dicho en palabras. */
+/** Los subtítulos que declaró el estilo (`ref`): se quedan cuando se reemplazan los propios (un .srt, los automáticos). */
+function soloDelEstilo(subs: SubtituloItem[] | undefined): SubtituloItem[] {
+  return (subs ?? []).filter((x) => x.ref)
+}
+
+/**
+ * El inspector de una capa que declaró el estilo (Spec 15.O): qué es, qué dice y cuándo sale, sin campos. Guardar no la
+ * escribe (el render ya la quemó en el video), así que no se ofrece nada que se perdería; editarla es la 15.P.
+ */
+function CapaDelEstilo({ tipo, texto, desde, hasta }: { tipo: string; texto: string; desde: number; hasta: number }) {
+  return (
+    <>
+      <div className="rec-inspector-head">
+        <span className="rec-inspector-tipo">{tipo}</span>
+        <span className="rec-inspector-nombre">{texto.slice(0, 22)}</span>
+      </div>
+      <div className="rec-inspector-cuerpo">
+        <p className="rec-solo-lectura">
+          <Icono de="candado" />
+          <span>Lo dibujó el estilo en el video: aquí se ve, pero todavía no se edita.</span>
+        </p>
+        <div className="rec-campo">
+          <span className="muted">{tipo === 'Material' ? 'Archivo' : 'Contenido'}</span>
+          <p className="rec-capa-texto">{texto}</p>
+        </div>
+        <div className="rec-campo">
+          <span className="muted">Aparece</span>
+          <span className="mono">
+            {mmss(desde, true)} – {mmss(hasta, true)}
+          </span>
+        </div>
+      </div>
+    </>
+  )
+}
+
 function lugar({ x, y, w, h }: Elemento['caja']) {
   if (w > 0.85 && h > 0.85) return 'ocupa todo el cuadro'
   const cx = x + w / 2

@@ -142,6 +142,12 @@
 .texto-clip.sub { border-color: var(--accent-border); background: color-mix(in srgb, var(--accent) 16%, var(--panel-2)); cursor: pointer; }
 .texto-clip.elegida { border-color: var(--accent-hover); box-shadow: 0 0 0 1px var(--accent-soft); }
 .texto-clip-etq { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+/* Las capas que declaró el estilo (Spec 15.O): de solo lectura, sin manijas, con su candado o su imagen. */
+.texto-clip.fija { cursor: pointer; border-style: dashed; gap: 4px; }
+.texto-clip.fija:active { cursor: pointer; }
+.texto-clip.material { border-color: var(--line-fuerte); background: var(--panel-2); color: var(--text-2); }
+.texto-clip.material.elegida { border-color: var(--accent-hover); }
+.texto-clip-ico { width: 10px; height: 10px; flex: none; color: var(--muted); pointer-events: none; }
 .pieza { position: absolute; height: 13px; padding: 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--line); font-size: 10px; line-height: 11px; color: var(--muted); cursor: pointer; animation: etapa-entra 0.3s ease-out; }
 .pieza:hover { border-color: var(--muted); color: var(--text); }
 .pieza.elegida { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel-2)); color: var(--accent-hover); }
