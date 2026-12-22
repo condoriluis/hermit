@@ -59,6 +59,8 @@ import {
 import { ponerReferencia, useReferencia } from './Referencia'
 import { type Medio, type MedioAudio, PanelMedios } from './PanelMedios'
 import { Segmento } from './Segmento'
+import { usePortada } from './EditorPortada'
+import { type InfoPortada, PortadaClip } from './PortadaClip'
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
@@ -159,6 +161,8 @@ export function Editor(props: PropsDeVideo) {
 
   // Los videos de cualquier estilo: clips de escena (`clips/esc-*.mp4`) o el MP4 generado en `out/` (`modo: 'post'`).
   const rec = useRecortes({ sesion: sessionId }, m.render?.t ?? 0)
+  // La portada del video (Spec 15.B.1): su miniatura va en la pista de video y su diálogo, encima de todo.
+  const portada = usePortada(sessionId, (rec.datos as { portada?: InfoPortada } | null)?.portada, props.trabaja)
   const selClip = rec.seleccion?.tipo === 'clip' ? rec.seleccion.id : undefined
   const selExtra = rec.seleccion?.tipo === 'clip' ? (rec.seleccion.extra ?? []) : []
   const selUnion = rec.seleccion?.tipo === 'union' ? rec.seleccion.index : undefined
@@ -1869,6 +1873,7 @@ export function Editor(props: PropsDeVideo) {
 
   return (
     <>
+      {enVistaEditor && portada.nodo}
       {/* La vista Editor, igual para los 13 estilos: monitor al centro, inspector a la derecha y timeline multipista abajo. */}
       {enVistaEditor ? (
         <MonitorRecortes
@@ -3401,6 +3406,9 @@ export function Editor(props: PropsDeVideo) {
           } else if (a.origenClip) rec.seleccionar({ tipo: 'clip', id: a.origenClip })
         }}
         editar={enVistaEditor ? editar : undefined}
+        portada={
+          enVistaEditor && portada.info ? <PortadaClip portada={portada.info} onAbrir={portada.abrir} /> : undefined
+        }
         ondaSrc={
           enVistaEditor
             ? (src) => `/api/recortes/onda?${new URLSearchParams({ sesion: sessionId, src }).toString()}`
