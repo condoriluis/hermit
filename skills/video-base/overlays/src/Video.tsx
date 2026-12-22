@@ -1,6 +1,7 @@
 import React from 'react'
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import './estilos.css'
+import { estadoDe } from './estado.mjs'
 
 // La misma lista que FUENTES_TEXTO en shared/recortes.ts (el id viaja en recortes.json), las 17: cada familia la
 // declara estilos.css desde la copia única de assets/fonts. `inter` es la letra de la página y no necesita entrada.
@@ -73,12 +74,15 @@ export type OverlaysProps = {
 /**
  * Los subtítulos y textos del editor, renderizados con el MISMO CSS y las mismas fuentes de la vista
  * previa (estilos.css es copia literal de Recortes.css/tokens.css/styles.css). unir.py lo renderiza a
- * un ProRes 4444 con canal alpha y lo superpone al video: el MP4 lleva los mismos píxeles que el monitor.
+ * un .mov sin pérdida con canal alpha (render.mjs) y lo superpone al video: el MP4 lleva los mismos
+ * píxeles que el monitor.
  */
-export const Video: React.FC<OverlaysProps> = ({ ancho, alto, formato, subtitulos, subEstilo, textos }) => {
-  const frame = useCurrentFrame()
+export const Video: React.FC<OverlaysProps> = (props) => {
+  const { ancho, alto, formato, subtitulos, subEstilo, textos } = props
   const { fps } = useVideoConfig()
-  const pos = frame / fps
+  // Todo lo que cambia con el tiempo sale de `estadoDe`: mismo estado, mismos píxeles. render.mjs se apoya en eso para
+  // dibujar cada estado distinto una sola vez.
+  const estado = estadoDe(props, useCurrentFrame(), fps)
 
   const est = subEstilo ?? {}
   const tpl = est.plantilla ?? 'clasico'
@@ -87,29 +91,14 @@ export const Video: React.FC<OverlaysProps> = ({ ancho, alto, formato, subtitulo
   const acento = est.acento ?? COLOR_ACENTO
   const color = est.color ?? COLOR_TEXTO
 
-  const sub = (subtitulos ?? []).find((s) => pos >= s.inicio && pos <= s.fin)
+  const sub = estado.sub && subtitulos ? subtitulos[estado.sub.i] : undefined
 
   return (
     <AbsoluteFill style={{ background: 'transparent' }}>
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
         <div style={{ position: 'absolute', left: 0, top: 0, width: ancho / K, height: alto / K, zoom: K } as React.CSSProperties}>
-        {(textos ?? [])
-          .filter((ov) => pos >= ov.desde && pos <= ov.hasta)
-          .map((ov) => {
-            const localT = pos - ov.desde
-            const remT = ov.hasta - pos
-            let op = 1
-            let extraT = ''
-            if (ov.animacion === 'fade') op = Math.min(1, localT / 0.22, remT / 0.22)
-            else if (ov.animacion === 'pop') {
-              const sc = localT < 0.16 ? 0.75 + (localT / 0.16) * 0.25 : 1
-              extraT = ` scale(${sc.toFixed(3)})`
-              op = Math.min(1, localT / 0.12, remT / 0.12)
-            } else if (ov.animacion === 'slide') {
-              const dy = localT < 0.22 ? (1 - localT / 0.22) * 18 : 0
-              extraT = ` translateY(${dy.toFixed(1)}px)`
-              op = Math.min(1, localT / 0.12, remT / 0.12)
-            }
+        {estado.textos.map(({ i, op, extraT }) => {
+            const ov = (textos ?? [])[i]
             return (
               <div
                 key={ov.id}
@@ -146,7 +135,7 @@ export const Video: React.FC<OverlaysProps> = ({ ancho, alto, formato, subtitulo
             <span>
               {sub.palabras?.length
                 ? sub.palabras.map((w, idx) => {
-                    const activa = pos >= w.s && pos <= w.e
+                    const activa = estado.sub?.activas.includes(idx) ?? false
                     const palStyle = !activa
                       ? undefined
                       : tpl === 'karaoke'
