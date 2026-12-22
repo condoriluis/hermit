@@ -56,3 +56,52 @@ export function pasoEnBorde(y: number, vista: { arriba: number; abajo: number; f
 /** Cada cuánto se repite el paso mientras el puntero sigue quieto junto al borde: lo que tarda el navegador entre dos
  *  `dragover` al soltar un medio. */
 export const PASO_BORDE_MS = 50
+
+/**
+ * El alto de cada pista de audio (issue 140), como en un editor profesional: el borde de abajo de su nombre se arrastra
+ * y un doble clic la devuelve a la de por defecto. Cada fila se recuerda aparte, por su clave (`'voz'` o el número de
+ * su carril), en esta computadora.
+ */
+
+/** Lo menos que mide una pista de audio: lo que medían todas antes. */
+export const ALTO_PISTA_MIN = 44
+/**
+ * Lo que mide sin tocarla: algo más que el mínimo, para leer la onda de un vistazo (su caja pasa de 18 a unos 30 px). En una
+ * ventana de 1100×700 la línea aún llega a su mínimo (regla, Texto, Video y una pista: 233 px) sin quitarle al monitor
+ * sus 280 px, y bajo las filas fijas se ven dos pistas enteras.
+ */
+export const ALTO_PISTA_DEFECTO = 56
+/** Lo más que mide: con una pista así de alta, la línea de una ventana de 1100×700 cabe justo sobre el mínimo del monitor. */
+export const ALTO_PISTA_MAX = 120
+
+/** Dónde se recuerdan los altos de las pistas de audio en esta computadora. */
+export const CLAVE_ALTOS_PISTAS = 'hermit-pistas-audio'
+
+export type AltosPistas = Record<string, number>
+
+const enLimites = (alto: number) => Math.round(Math.min(ALTO_PISTA_MAX, Math.max(ALTO_PISTA_MIN, alto)))
+
+/** El alto de la pista `clave`: el elegido, o el de por defecto. */
+export function altoDePista(altos: AltosPistas, clave: string): number {
+  return altos[clave] ?? ALTO_PISTA_DEFECTO
+}
+
+/** Los altos con el de la pista `clave` cambiado, en px enteros dentro de los límites; `null` la vuelve a la de por defecto. */
+export function conAltoDePista(altos: AltosPistas, clave: string, alto: number | null): AltosPistas {
+  const { [clave]: _, ...resto } = altos
+  return alto === null ? resto : { ...resto, [clave]: enLimites(alto) }
+}
+
+/** Los altos recordados (`{ clave: alto }` en JSON): solo los números razonables, cada uno dentro de los límites. */
+export function leerAltosPistas(texto: string | null): AltosPistas {
+  try {
+    const crudo: unknown = JSON.parse(texto ?? 'null')
+    if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) return {}
+    const altos: AltosPistas = {}
+    for (const [clave, alto] of Object.entries(crudo))
+      if (typeof alto === 'number' && Number.isFinite(alto) && alto > 0) altos[clave] = enLimites(alto)
+    return altos
+  } catch {
+    return {}
+  }
+}
