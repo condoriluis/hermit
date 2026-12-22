@@ -116,7 +116,18 @@ Las fases del corte revisado de la auditoría en #14, una área cada una:
   memoria para «Deshacer» (el aviso de abajo, `POST /api/recortes/portada/deshacer`), solo si nadie la cambió después.
   El GET trae `portada` (`existe`, `url` con `v=` y `vertical`). El agente la cambia con `setCover {archivo}`, una
   imagen dentro del proyecto. El export no cambia: `unir.py` la vuelve a pegar como primer cuadro en vertical.
-- **15.B.2** La portada desde un cuadro del video con su título editable, y desde «Mis imágenes».
+- **15.B.2** (hecho el cuadro; falta «Mis imágenes») La portada desde un cuadro del video con su título editable. El
+  diálogo tiene dos pestañas, «Actual» y «Cuadro del video». En la segunda, una barra recorre la línea de tiempo
+  editada (← → un cuadro, Shift un segundo) y el servidor saca ese cuadro del clip que queda bajo el cabezal
+  (`cuadroEn`, que sigue orden, `desde`, velocidad, congelado y reversa; `GET /api/recortes/portada/cuadro?t=`, con
+  FFmpeg fuera del bucle de eventos, `fila(2)`). Encima va el título: texto, palabras resaltadas, tamaño (o «Auto»),
+  altura dentro de la zona del título (arrastrando o con su barra), contorno y sombra, con la letra y el color del
+  estilo; «Restablecer» vuelve a lo que propuso el agente. La vista previa y el export dibujan la misma página:
+  `skills/video-base/scripts/portada_html.mjs` (pura, sin Node), que el diálogo pone en un iframe y
+  `portada_sin_ia.mjs` captura con Chrome. Los ajustes viven en `portada.json` junto a la portada (`GET
+  /api/recortes/portada/ajustes`); «Aplicar» (`POST /api/recortes/portada/aplicar`) corre el script con esas banderas y
+  reemplaza la portada por el camino de la 15.B.1: la de antes a la Papelera, su `portada.json` en memoria y «Deshacer»
+  devuelve las dos. En horizontal es igual a 1280×720, con el título en la mitad izquierda.
 - **15.C** Separar audio: el camino único de la 15.A (`separarAudioEnEdicion`), con la velocidad; la voz TTS como audio separado; selección sin enlace; una sola regla de ducking para la previa y el export.
 - **15.D** Pista de voz TTS: líneas de `voces/*.json`, editar y regenerar una.
 - **15.E** Pista de subtítulos: los que quema `unir.py`, de una sola fuente y anclados al clip, con «Auto» en tiempo de salida.
