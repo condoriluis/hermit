@@ -139,6 +139,32 @@ Las fases del corte revisado de la auditoría en #14, una área cada una:
 - **15.E** Pista de subtítulos: los que quema `unir.py`, de una sola fuente y anclados al clip, con «Auto» en tiempo de salida.
 - **15.F** Lo que falta del rearme: forma guardada para `--forzar` y el corte automático exacto.
 - **15.G** Panel Medios: biblioteca, sonidos, texto y transiciones junto al monitor (ver «Estado actual»).
+- **15.M** (hecha la mitad del servidor y de «El Diff») Exportar en modo post sin perder nada (ver «Exportar en modo
+  post»). Falta en `unir.py` que el export no salga un cuadro más corto cuando cambia una portada marcada (15.N).
+
+## Exportar en modo post
+
+Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; auditoría de estilos en #164).
+
+- **Varios MP4 terminados: no se exporta** (decisión D3 c). El export de `post` arma un solo video con todas las
+  fuentes y lo escribe sobre la primera, así que en una carpeta con varios MP4 (`out/` o `out/redes/`, uno por clip
+  en «Clips») los uniría y borraría el primero. `exportNegado` (`shared/recortes-acciones.ts`) da el motivo, contando
+  los MP4 de `mp4DeOut`. El GET lo trae en `exportNegado`, y el Editor apaga «Exportar MP4» con ese mensaje. `POST
+  /api/recortes/rearmar` y un lote de acciones con `render` contestan 409 con el mismo texto, antes de copiar o aplicar
+  nada. Abrirlo y editarlo sí. Que cada clip sea su propio proyecto es la decisión D3 (a), una fase posterior.
+- **`HERMIT_RENDER=editor`.** Cuando el export corre el `final.py` del estilo, porque `src/` o `public/` son más nuevos
+  que el MP4, se lo corre con esa variable. Significa que la persona pidió este render desde el Editor, con sus cambios
+  (`recortes.json`, `public/edicion.json`). Un `final.py` que solo rehace un final ya hecho si se lo piden lo toma como
+  ese pedido, y no abre ventanas del sistema: el Editor sigue con `unir.py`. Fuera del Editor la variable no está.
+  «El Diff» la lee en vez de exigir `--otra-vez`. Otro estilo que la necesite la lee igual: el valor es `editor` y
+  ningún otro.
+- **La portada horneada va marcada.** Un `final.py` que pega la portada como primer cuadro escribe la marca de
+  `portada.mjs` (`comment=hermit-portada` en los metadatos). Así el export la cambia en vez de sumar otra. «El Diff» lo
+  hace en `unir_tramos` y vuelve a unir un final vertical de antes que no la tenga.
+- **Sin restos.** Cuando el export sale bien, el servidor borra `revision/crudo.mkv` y las copias
+  `revision/maestro-NN.mp4` que el `maestro.json` nuevo no nombra (`limpiarRestosPost`). Las que nombra se quedan: son
+  el video sin editar del que el Editor vuelve a partir, y sin ellas el siguiente export aplicaría otra vez los recortes
+  y la portada sobre el MP4 ya exportado. No borra nada más, ni nada fuera de `revision/`.
 
 ## Sin verificar
 
