@@ -9,6 +9,7 @@ import test from 'node:test'
 import { huellaDeCapa, piezasDeTexto } from '../shared/recortes.ts'
 import {
   conCapas,
+  conFantasmas,
   huellaDeCapa as huellaDeLaPlantilla,
   piezasDeTexto as piezasDeLaPlantilla
 } from '../skills/video-top/plantilla/src/edicion.ts'
@@ -55,7 +56,15 @@ const LINEA = capa(
   'subtitulo'
 )
 const FLASH = capa('c8', 60, 75, '<div id="fl7" class="top-flash"></div>', 'flash', false)
-const FANTASMA = capa('c15', 225, 300, '<div class="top-ghost">NÚMERO 1</div>', 'ghost', false)
+// El fantasma de la tarjeta dice de qué tarjeta es (`data-tarjeta`): la plantilla le da su tramo y su texto.
+const FANTASMA = capa(
+  'c15',
+  225,
+  300,
+  '<div class="top-ghost" data-tarjeta="c16" style="top:576px;font-size:259px;opacity:0.09">NÚMERO 1</div>',
+  'ghost',
+  false
+)
 const CLIPS = [NUMERO, TITULAR, FLASH, FANTASMA, TARJETA, LINEA]
 
 /** Lo cambiado de una capa, con la huella de la versión del estilo sobre la que se hizo. */
@@ -160,6 +169,42 @@ test('top: las piezas de texto y la huella son las mismas para el servidor y par
   for (const c of raros) assert.equal(huellaDeLaPlantilla(...c), huellaDeCapa(...c), JSON.stringify(c))
 })
 
+test('top: el fantasma de una tarjeta sin cambios queda como estaba, el mismo objeto', () => {
+  for (const ed of [{}, { capas: { c7: con(TITULAR, { texto: 'OTRO' }) } }]) {
+    const fundidas = conCapas(CLIPS, ed, 360).clips
+    const r = conFantasmas(fundidas, 1080, 1920)
+    for (const [i, c] of r.entries()) assert.equal(c, fundidas[i], JSON.stringify(ed))
+  }
+})
+
+test('top: una tarjeta movida mueve su fantasma, con el mismo texto', () => {
+  const fundidas = conCapas(CLIPS, { capas: { c16: con(TARJETA, { f0: 240, f1: 290 }) } }, 360).clips
+  const fantasma = conFantasmas(fundidas, 1080, 1920)[3]
+  assert.deepEqual([fantasma.f0, fantasma.f1], [240, 290])
+  assert.equal(fantasma.html, FANTASMA.html)
+  assert.equal(fantasma.editable, undefined)
+})
+
+test('top: el número cambiado de una tarjeta cambia su fantasma, a la medida que cabe en el ancho', () => {
+  const fundidas = conCapas(
+    CLIPS,
+    { capas: { c16: con(TARJETA, { textos: ['NÚMERO UNO & <B>', 'EL MAINE COON'] }) } },
+    360
+  ).clips
+  const fantasma = conFantasmas(fundidas, 1080, 1920)[3]
+  assert.deepEqual(piezasDeTexto(fantasma.html), ['NÚMERO UNO & <B>'])
+  // La medida del director: min(alto · 0,42; ancho · 0,92 / (letras · 0,48)), para 16 letras.
+  assert.equal(
+    fantasma.html,
+    '<div class="top-ghost" data-tarjeta="c16" style="top:576px;font-size:129px;opacity:0.09">' +
+      'NÚMERO UNO &amp; &lt;B&gt;</div>'
+  )
+  assert.deepEqual([fantasma.f0, fantasma.f1], [225, 300])
+  // Un fantasma de una tarjeta que no está (o sin tarjeta) queda igual.
+  const solo = conFantasmas([FANTASMA], 1080, 1920)
+  assert.equal(solo[0], FANTASMA)
+})
+
 /* ---------- El director de verdad, y el Editor sobre lo que escribe ---------- */
 
 const hayFfmpeg = !spawnSync('ffmpeg', ['-version']).error && !spawnSync('ffprobe', ['-version']).error
@@ -260,6 +305,12 @@ test('top: el director declara editables los textos del puesto, la tarjeta y el 
       por('ghost').map((c) => piezasDeTexto(c.html)),
       [['LOS CINCO GATOS MÁS RAROS'], ['NÚMERO 1']]
     )
+    // Cada fantasma dice cuál es su tarjeta, que tiene su mismo tramo y su texto delante.
+    for (const [i, g] of por('ghost').entries()) {
+      const t = por('tarjeta')[i]
+      assert.match(g.html, new RegExp(`data-tarjeta="${t.id}"`))
+      assert.deepEqual([g.f0, g.f1, piezasDeTexto(g.html)[0]], [t.f0, t.f1, piezasDeTexto(t.html)[0]])
+    }
   } finally {
     rmSync(trabajo, { recursive: true, force: true })
   }
