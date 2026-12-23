@@ -118,7 +118,7 @@ function exportar(dir: string, clips: Record<string, object>): { avances: Avance
     { encoding: 'utf8' }
   )
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
-  const lineas = r.stdout.split('\n')
+  const lineas = r.stdout.split(/\r?\n/)
   const avances: Avance[] = []
   const restas: number[] = []
   for (const [linea, l] of lineas.entries()) {
