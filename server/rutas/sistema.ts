@@ -1,14 +1,12 @@
 /**
  * Las rutas del sistema: el estado de la app, la carpeta de trabajo, el dictado, Opciones y sus llaves, los requisitos,
- * abrir un archivo y reiniciar. Van en seis tramos, cada uno en su sitio de la tabla (`server/rutas/tabla.ts`): entre
- * ellos quedan los enrutadores de los módulos, las de los agentes (`server/rutas/agentes.ts`), las cards, los hilos y
- * los adjuntos, y el orden no cambia.
+ * señalar un archivo en su carpeta y reiniciar. Van en seis tramos, cada uno en su sitio de la tabla
+ * (`server/rutas/tabla.ts`): entre ellos quedan los enrutadores de los módulos, las de los agentes
+ * (`server/rutas/agentes.ts`), las cards, los hilos y los adjuntos, y el orden no cambia.
  */
-import { spawn } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
-import { dirname } from 'node:path'
 import { mensaje } from '../../shared/errores.ts'
 import { proveedorDe } from '../../shared/providers.ts'
+import { raicesAbrir, revelar } from '../abrir.ts'
 import { rutaAgente } from '../agentes.ts'
 import { llaveDelCreador } from '../comunidad.ts'
 import { dictado, dictadoAdmin } from '../dictado.ts'
@@ -177,7 +175,7 @@ export function rutasSistemaRequisitos(c: Contexto): Ruta[] {
   ]
 }
 
-/** Abrir un archivo con el sistema y reiniciar el servidor. Van al final de la tabla. */
+/** Señalar un archivo en su carpeta y reiniciar el servidor. Van al final de la tabla. */
 export function rutasSistemaAbrirReiniciar(c: Contexto): Ruta[] {
   return [
     {
@@ -185,26 +183,10 @@ export function rutasSistemaAbrirReiniciar(c: Contexto): Ruta[] {
       metodo: 'POST',
       ruta: '/api/open',
       manejador: async ({ req, res }) => {
-        const { path: target, abrir } = await body<{ path: string; abrir?: boolean }>(req)
-        // El frontend une con `/`, que en Linux y Mac es el separador; en Windows el Explorador y `start` piden `\`.
-        const p = process.platform === 'win32' ? target.replaceAll('/', '\\') : target
-        // `abrir` lo abre con su app (el navegador, para un `.html`); si no, solo se señala en su carpeta: el Explorador
-        // y el Finder saben; en Linux se abre la carpeta que lo tiene.
-        const [programa, args] = abrir
-          ? process.platform === 'win32'
-            ? ['cmd.exe', ['/c', 'start', '""', `"${p}"`]]
-            : process.platform === 'darwin'
-              ? ['open', [p]]
-              : ['xdg-open', [p]]
-          : process.platform === 'win32'
-            ? ['explorer.exe', [`/select,${p}`]]
-            : process.platform === 'darwin'
-              ? ['open', ['-R', p]]
-              : ['xdg-open', [existsSync(p) && statSync(p).isDirectory() ? p : dirname(p)]]
-        spawn(programa, args, { detached: true, stdio: 'ignore' })
-          .on('error', () => {})
-          .unref()
-        send(res, 200, { ok: true })
+        // Solo señala, y solo dentro de las carpetas de Hermit (`server/abrir.ts`).
+        const { path } = await body<{ path?: unknown }>(req)
+        const r = revelar(path, raicesAbrir(c))
+        send(res, r.status, r.body)
         return true
       }
     },
