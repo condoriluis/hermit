@@ -119,27 +119,25 @@ Cada nombre que escribe algún estilo tiene un tipo, y uno solo. Esta tabla es l
 las tres dicen lo mismo. Un nombre nuevo se suma en las tres. Los plurales son nombres viejos: se siguen leyendo y el
 ayudante los escribe en singular.
 
-| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                                                                   |
-| --------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`), video-documental (las palabras grandes), reel-collage |
-| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                                                    |
-| `titular`                                                             | `texto`     | video-politica (el banner)                                                                                                                                          |
-| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua)                                                                                                       |
-| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage                                            |
-| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica, video-documental; historias narradas (`subtitulos`, antes de 15.O)                                             |
-| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`), video-documental (fotos, clips, páginas, la cámara y su recorte)                    |
-| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`)                                      |
-| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada)                                            |
-| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                 |
+| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                                                                                                             |
+| --------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`), video-documental (las palabras grandes), reel-collage, video-el-diff (rótulos y sellos de goma) |
+| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                                                                                              |
+| `titular`                                                             | `texto`     | video-politica (el banner), video-el-diff (el gancho del vertical)                                                                                                                                            |
+| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua), video-el-diff (`marca`, el sello del programa)                                                                                                 |
+| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage                                                                                      |
+| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica, video-documental; historias narradas (`subtitulos`, antes de 15.O)                                                                                       |
+| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`), video-documental (fotos, clips, páginas, la cámara y su recorte), video-el-diff (los recortes)                                |
+| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`), video-el-diff (`logo`)                                                        |
+| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada), video-el-diff (la mano que señala)                                                  |
+| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                           |
 
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
 cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.
-video-el-diff declara, de solo lectura, lo que pega encima de cada escena (S-DIF-1): `declarar()` de `scripts/hacer.py`
-lo lee de `src/timeline.json` (el `encima` de cada beat, lo mismo que dibuja `Encima.tsx`) y escribe cada rótulo y sello
-de goma como `texto`, cada logo como `logo`, cada recorte como `material` y la mano que señala como `adorno`, con el id
-`<beat>-<tipo>-<n>`; en vertical, además, el gancho de arriba (`titular`), el sello del programa (`marca`) y sus páginas
-de subtítulos (`subtitulos[]`, la misma cuenta que `paginasDe`). La plantilla no se toca.
+video-el-diff declara de solo lectura lo de encima de cada beat y, en vertical, el gancho, el sello del programa y sus
+`subtitulos[]` (S-DIF-1): `declarar()` de `scripts/hacer.py` los lee de `src/timeline.json`, con el id
+`<beat>-<tipo>-<n>`.
 Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
 no tienen declaración (F6).
 

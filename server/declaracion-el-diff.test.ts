@@ -320,3 +320,24 @@ test('un episodio de antes, sin nada encima ni subtítulos, se declara y se abre
     rmSync(trabajo, { recursive: true, force: true })
   }
 })
+
+test('la huella del render de El Diff no cambia con src/edicion.json y sí con lo demás de src/', async () => {
+  // `huella_base` de `final.py`: lo que lee el render. La declaración es del Editor, no del render; cambiarla no debe
+  // volver a renderizar los tramos (docs/agents/editor-declaracion.md, F2).
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-diff-huella-'))
+  try {
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src', 'timeline.json'), JSON.stringify({ fps: 30, duracion: 1, parrafos: [], beats: [] }))
+    writeFileSync(join(dir, 'src', 'edicion.json'), '{"a":1}')
+    writeFileSync(join(dir, 'src', 'Video.tsx'), 'uno')
+    const codigo = `import sys, json; sys.path.insert(0, ${JSON.stringify(SCRIPTS)}); import final; from pathlib import Path; r = Path("."); print(final.huella_base(r, json.loads((r / "src" / "timeline.json").read_text())).hexdigest())`
+    const huella = async () => (await correr(rutaPython(), ['-B', '-X', 'utf8', '-c', codigo], dir)).trim()
+    const antes = await huella()
+    writeFileSync(join(dir, 'src', 'edicion.json'), '{"a":1,"clips":[]}')
+    assert.equal(await huella(), antes, 'src/edicion.json cambió la huella del render')
+    writeFileSync(join(dir, 'src', 'Video.tsx'), 'dos')
+    assert.notEqual(await huella(), antes, 'otro archivo de src/ ya no cambia la huella')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
