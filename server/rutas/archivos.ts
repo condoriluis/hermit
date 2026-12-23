@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
+import { z } from 'zod'
 import { IMAGE_TYPES, nombreAdjunto } from '../agent.ts'
 import { imagenPieza } from '../etapas.ts'
 import { cuerpo as body, json as send } from '../http.ts'
@@ -31,6 +32,9 @@ function aWav(file: string): Promise<string | null> {
   })
 }
 
+/** La imagen de la galería que se adjunta (`ElegirImagen.tsx`). */
+const Pieza = z.object({ ruta: z.string().optional() })
+
 /** Solo arma cierres: no toca el contexto hasta que llega una petición. */
 export function rutasArchivos(c: Contexto): Ruta[] {
   return [
@@ -41,8 +45,8 @@ export function rutasArchivos(c: Contexto): Ruta[] {
       metodo: 'POST',
       ruta: '/api/piezas/adjuntar',
       manejador: async ({ req, res }) => {
-        const { ruta } = await body<{ ruta?: string }>(req)
-        const pieza = imagenPieza(c.cards(), c.sessions, String(ruta ?? ''))
+        const { ruta } = await body(req, Pieza)
+        const pieza = imagenPieza(c.cards(), c.sessions, ruta ?? '')
         if (!pieza) return send(res, 404, { error: 'Esa imagen ya no está.' })
         mkdirSync(c.ATTACHMENTS, { recursive: true })
         const file = join(
