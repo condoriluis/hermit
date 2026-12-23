@@ -123,13 +123,17 @@ la vez otros agentes, cada uno en su hilo:
    deja mostrar a alguien identificable de forma negativa. Los logos y productos del tema son material original.
    Listo cuando cada fila de la tabla de acciones tiene sus archivos y los miraste.
 6. **Escenas.** Llena `src/Reel.tsx` según [`ESCENAS.md`](ESCENAS.md): el ejemplo que trae la plantilla enseña cada
-   movimiento. Corre `npx tsc -p .`. Listo cuando compila y cada acción arranca en su verbo.
+   movimiento. El comentario va siempre con `Comentario` y un letrero, como texto en su elemento: así el Editor los
+   muestra en su línea de tiempo. Corre `npx tsc -p .`. Listo cuando compila y cada acción arranca en su verbo.
 7. **Revisión.** `python <skill>/scripts/revisar.py <segundos>` con los segundos de cada lanzamiento, choque y corte de
    escenario, y mira `revision/hoja.png`; cada problema se busca primero en "Problemas conocidos" de `ESCENAS.md`.
    Listo cuando en cada celda se ve lo que dice la voz en ese momento, nada queda tapado o cortado, y lo que sale de un
    escenario entra al siguiente.
 8. **Final.** `python <skill>/scripts/final.py <nombre>` renderiza, masteriza a −14 LUFS con el pico a −1 dBTP y
-   pasa `comprobar.mjs`; si algo sale con ✘, arréglalo antes de entregar. Después, una hoja más con `revisar.py
+   pasa `comprobar.mjs`; si algo sale con ✘, arréglalo antes de entregar. Al terminar, `declarar.py` (lo llama él;
+   se corre solo, sin dibujar nada) escribe la línea de tiempo del Editor en `src/edicion.json`: las escenas, la voz y
+   cada comentario y letrero que se ve, leídos de tu composición, de solo lectura. Si dice «sin los textos en
+   pantalla», es que `Reel.tsx` no se dejó leer fuera del render: el video está bien, pero el Editor no los ve. Después, una hoja más con `revisar.py
    --sin-render` sobre el final (copia el MP4 a `out/borrador.mp4`) para confirmar que es la versión nueva. Luego su
    portada como primer cuadro ([`PORTADA.md`](../video-base/PORTADA.md) de la base): collage de fotos reales y él,
    recortado de su pose más seria (pásala de referencia con otro `-i`), frente a la situación del gancho. En
