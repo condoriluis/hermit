@@ -29,7 +29,8 @@ function respuesta() {
 async function pedir(f: ReturnType<typeof flow>, ruta: string, datos: unknown) {
   const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(datos))]), {
     method: 'POST',
-    url: ruta
+    url: ruta,
+    headers: {}
   }) as unknown as IncomingMessage
   const res = respuesta()
   assert.equal(await f.api(req, res, ruta), true)

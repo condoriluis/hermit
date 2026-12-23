@@ -32,7 +32,8 @@ function respuesta() {
 async function pedir(f: ReturnType<typeof flow>, metodo: string, ruta: string, datos?: unknown) {
   const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), {
     method: metodo,
-    url: ruta
+    url: ruta,
+    headers: {}
   }) as unknown as IncomingMessage
   const res = respuesta()
   // El servidor recibe la ruta sin la consulta, y `req.url` la lleva entera (de ahí sale `esperar`).
