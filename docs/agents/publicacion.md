@@ -79,8 +79,10 @@ Comprueba la ruta afectada en `https://hermit-licencias.myhermit.workers.dev`. E
 `main` y `venta`; subir la app no actualiza el Worker. Los nombres de sus secretos están en la cabecera de su configuración.
 
 Las visitas de myhermit.vercel.app y sus descargas las cuenta el mismo Worker (`licencias/src/estadisticas.ts`, tabla
-`visitas`): la landing avisa con `POST /mide` y `/descargar` anota cada binario servido. El panel es
-`/panel?llave=` con la llave `PUBLICAR` (los datos, en `/estadisticas/datos?llave=`); sin ella, 404.
+`visitas`): la landing avisa con `POST /mide` y `/descargar` anota cada binario servido. El marcador del panel es
+`/panel#llave=…` con la llave `PUBLICAR`: el fragmento no llega al servidor, y la página guarda la llave en la sesión
+del navegador y la borra de la barra (también se puede escribir en su campo). Los datos, `/estadisticas/datos`, piden
+la llave en `Authorization: Bearer`; sin ella, con otra o con `?llave=`, 401.
 
 ## Publicaciones de Instagram: nube/
 

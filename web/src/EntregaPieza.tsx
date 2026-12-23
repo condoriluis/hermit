@@ -160,8 +160,7 @@ export function EntregaPieza({
     pedir(c.texto, () => api(`/api/sessions/${session.id}/send`, { text: `${c.pide} ${cfg.cierre}` }))
   const src = (a: Archivo) => urlSesion(session.id, a.ruta, { t: Math.round(a.t) })
   const descargar = (a: Archivo) => `${src(a)}&descarga=${encodeURIComponent(a.ruta.split('/').pop() ?? a.ruta)}`
-  const abrir = (ruta: string, esArchivo = false) =>
-    api('/api/open', { path: ruta, abrir: esArchivo }).catch((e) => setError(e.message))
+  const abrir = (ruta: string) => api('/api/open', { path: ruta }).catch((e) => setError(e.message))
 
   // Los archivos que se entregan: los que tienen botón, el principal (si lo hay) primero y luego por nombre.
   const entregas = archivos
