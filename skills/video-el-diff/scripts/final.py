@@ -93,7 +93,7 @@ def huella_base(raiz: Path, linea: dict):
     """Lo que cambia todo lo renderizado: el código, la voz y la música. La usa final.py."""
     public = (raiz / "public").resolve()
     comun = hashlib.sha1()
-    for f in sorted(p for p in (raiz / "src").rglob("*") if p.is_file() and p.name != "timeline.json"):
+    for f in sorted(p for p in (raiz / "src").rglob("*") if p.is_file() and p.name not in ("timeline.json", "edicion.json")):
         comun.update(f.read_bytes())
     comun.update((raiz / "package-lock.json").read_bytes() if (raiz / "package-lock.json").exists() else b"")
     comun.update(json.dumps(linea["parrafos"]).encode())
