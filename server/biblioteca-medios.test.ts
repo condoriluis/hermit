@@ -266,7 +266,7 @@ test('importar: lo que no es video, foto ni audio no entra, y nada cae fuera del
   assert.deepEqual(readdirSync(raiz), ['proyecto'])
   // Uno con el nombre de una copia del panel se renombra: la limpieza nunca lo toca.
   const c = await importarMedio(subida(png), proyecto, 'medio-0123456789abcdef.png')
-  assert.ok(c && !c.src.includes('/medio-'), c?.src)
+  assert.ok(c && !c.src.includes('/medio-'), String(c?.src))
 })
 
 test('una foto de «Mis imágenes» se copia por contenido a imagenes/, y la limpieza guarda la que usa una fuente', async () => {
