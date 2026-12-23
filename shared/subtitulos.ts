@@ -105,6 +105,7 @@ export const MEDIDAS_SUB = {
    * la opacidad de una sombra dura negra desplazada `sombraDist` abajo a la derecha; `fondo` es la placa de cada
    * renglón (`renglon`), una banda difusa (`banda`) o una tarjeta para todos (`bloque`); `activa` dice cómo se marca la
    * palabra que suena: en color, en una píldora, con un halo, o sola en el centro (`sola`, `escala` veces más grande).
+   * `animacion` es la de sus subtítulos si el proyecto no elige otra: Una a una entra con un fundido en cada palabra.
    */
   estilos: {
     nitido: {
@@ -121,7 +122,8 @@ export const MEDIDAS_SUB = {
       fondoOpacidad: 0,
       fondoRadio: 0,
       activa: 'color',
-      escala: 1
+      escala: 1,
+      animacion: 'ninguna'
     },
     placa: {
       fuente: 'inter',
@@ -137,7 +139,8 @@ export const MEDIDAS_SUB = {
       fondoOpacidad: 0.92,
       fondoRadio: 0.18,
       activa: 'color',
-      escala: 1
+      escala: 1,
+      animacion: 'ninguna'
     },
     susurro: {
       fuente: 'inter',
@@ -153,7 +156,8 @@ export const MEDIDAS_SUB = {
       fondoOpacidad: 0.35,
       fondoRadio: 0.3,
       activa: 'color',
-      escala: 1
+      escala: 1,
+      animacion: 'ninguna'
     },
     marcador: {
       fuente: 'inter',
@@ -169,7 +173,8 @@ export const MEDIDAS_SUB = {
       fondoOpacidad: 0,
       fondoRadio: 0,
       activa: 'pildora',
-      escala: 1
+      escala: 1,
+      animacion: 'ninguna'
     },
     halo: {
       fuente: 'inter',
@@ -185,7 +190,8 @@ export const MEDIDAS_SUB = {
       fondoOpacidad: 0,
       fondoRadio: 0,
       activa: 'halo',
-      escala: 1
+      escala: 1,
+      animacion: 'ninguna'
     },
     relieve: {
       fuente: 'lilita',
@@ -201,7 +207,8 @@ export const MEDIDAS_SUB = {
       fondoOpacidad: 0,
       fondoRadio: 0,
       activa: 'color',
-      escala: 1
+      escala: 1,
+      animacion: 'ninguna'
     },
     bloque: {
       fuente: 'figtree',
@@ -217,7 +224,8 @@ export const MEDIDAS_SUB = {
       fondoOpacidad: 0.9,
       fondoRadio: 0.3,
       activa: 'color',
-      escala: 1
+      escala: 1,
+      animacion: 'ninguna'
     },
     'una-a-una': {
       fuente: 'anton',
@@ -233,7 +241,8 @@ export const MEDIDAS_SUB = {
       fondoOpacidad: 0,
       fondoRadio: 0,
       activa: 'sola',
-      escala: 1.6
+      escala: 1.6,
+      animacion: 'fade'
     }
   },
   /** El margen de cada fondo alrededor del texto (`x` a los lados, `y` arriba y abajo) y el borde difuso de la banda,
@@ -244,6 +253,36 @@ export const MEDIDAS_SUB = {
   pildora: { x: 0.15, radio: 0.2, letra: '#0b0e11' },
   /** El halo de la palabra que suena: su radio en `em` y su opacidad. */
   halo: { radio: 0.25, opacidad: 0.7 },
+  /**
+   * Las 6 animaciones de subtítulos y textos (Spec 22.C2, auditoría 22.A «Las 6 animaciones»), con lo que cada una
+   * hace si el proyecto no dice otra cosa: `dur` es lo que dura la entrada y la salida, en s, y `curva`, cómo avanza.
+   * Pop crece de `desde` a 1 + `rebote` hasta `pico` de su avance y se asienta en 1; Subir entra desde `recorrido` `em`
+   * más abajo (`arriba`) o más arriba; Zoom suave, desde `escala`; Palabra a palabra sube cada palabra `recorrido` `em`
+   * en `porPalabra` s; Máquina de escribir escribe `letras` por segundo, con `cursor` o sin él.
+   */
+  animaciones: {
+    fade: { dur: 0.2, curva: 'suave' },
+    pop: { dur: 0.18, curva: 'suave', rebote: 0.06, desde: 0.8, pico: 0.6 },
+    slide: { dur: 0.22, curva: 'suave', direccion: 'arriba', recorrido: 0.5 },
+    zoom: { dur: 0.25, curva: 'suave', escala: 1.15 },
+    palabras: { dur: 0.2, curva: 'suave', porPalabra: 0.12, recorrido: 0.3 },
+    maquina: { dur: 0.2, curva: 'lineal', letras: 25, cursor: false }
+  },
+  /** Cada curva se dibuja en este número de tramos rectos, los mismos en los tres renderers (el ASS anima en línea
+   *  recta dentro de cada uno). */
+  tramosAnim: 6,
+  /** Las curvas y las direcciones que se pueden elegir. */
+  curvas: ['suave', 'lineal', 'pausada'],
+  direcciones: ['arriba', 'abajo'],
+  /** Lo que se puede editar de cada animación, con su rango (s, `em`, veces o letras por segundo). */
+  rangosAnim: {
+    dur: [0.1, 0.6],
+    rebote: [0, 0.15],
+    recorrido: [0, 1.5],
+    escala: [1.05, 1.3],
+    porPalabra: [0.05, 0.5],
+    letras: [15, 40]
+  },
   /** Lo que se puede editar de cada estilo, con su rango (`em` las medidas, 0-1 las opacidades). */
   rangos: {
     trazo: [0, 0.15],
@@ -257,6 +296,33 @@ export const MEDIDAS_SUB = {
 
 /** El id de cada uno de los 8 estilos de subtítulos. */
 export type IdEstiloSub = keyof typeof MEDIDAS_SUB.estilos
+
+/** El id de una de las 6 animaciones de subtítulos y textos, o `ninguna` (la de apagado). */
+export type IdAnimacion = 'ninguna' | keyof typeof MEDIDAS_SUB.animaciones
+
+/**
+ * Lo que un proyecto cambia de su animación (Spec 22.C2), dentro de `MEDIDAS_SUB.rangosAnim`; sin un campo, el de la
+ * tabla. Los tres renderers la resuelven igual: `animResuelta` de `overlays/src/estado.mjs` y `anim_resuelta` de
+ * `unir.py`.
+ */
+export interface ParamsAnim {
+  /** Lo que dura la entrada y la salida, en s. */
+  dur?: number
+  curva?: (typeof MEDIDAS_SUB.curvas)[number]
+  /** Pop: lo que se pasa de 1 antes de asentarse. */
+  rebote?: number
+  /** Subir: hacia dónde va al entrar. */
+  direccion?: (typeof MEDIDAS_SUB.direcciones)[number]
+  /** Subir y Palabra a palabra: lo que recorre, en `em`. */
+  recorrido?: number
+  /** Zoom suave: la escala de partida. */
+  escala?: number
+  /** Palabra a palabra: lo que tarda cada palabra, en s. */
+  porPalabra?: number
+  /** Máquina de escribir: letras por segundo, y si lleva cursor. */
+  letras?: number
+  cursor?: boolean
+}
 
 /**
  * Los ids de las plantillas de antes de Spec 22.C1 y el estilo con que abren hoy (auditoría 22.A, «Propuesta»): un
