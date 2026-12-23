@@ -221,9 +221,12 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
 6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real. **Hecho (#210):**
    `subEstilo.renglones` (1-3; los primeros subtítulos de un proyecto nacen con 2, y un proyecto que ya los tenía sin
    él sigue sin límite). Un subtítulo más largo se parte en páginas que se suceden en el tiempo, cada una con sus
-   renglones parejos; páginas y renglones salen de los anchos de letra de la tabla (`anchoMayus`, `anchoMinus`,
-   `anchoEspacio`, holgados para Inter), no de la fuente, así que la previa (`paginarSubtitulos`), Remotion y el ASS
-   (`paginar_subtitulos` de `unir.py`) dibujan los mismos, con un salto explícito por renglón. El Editor avisa en
+   renglones parejos. Páginas y renglones se miden con los avances reales de cada fuente, leídos de sus TTF
+   (`video-base/assets/fonts/anchos.json`, que hace `scripts/anchos_fuentes.py`; Inter por el peso de cada plantilla),
+   menos el relleno de la caja o de la palabra activa (`reservaRenglon`), no con la fuente cargada: la previa
+   (`paginarSubtitulos`), Remotion y el ASS (`paginar_subtitulos` de `unir.py`) dibujan los mismos, con un salto
+   explícito por renglón. Ningún renglón pasa del ancho de la caja: una palabra más ancha se parte en trozos pegados
+   (`fichas`). Si cambias una fuente, corre el script: un test compara la tabla con los TTF. El Editor avisa en
    vertical si el borde de abajo de la caja pasa del 84 % del alto (`franjaBotones`). El control de tamaño muestra la
    letra que sale en el MP4 (80 en vertical a 1080, el 7,5 % del ancho a pasos de 2,5), en pasos de 2,5.
    `server/subtitulos.test.ts` lo compara con `unir.py`, y comprueba que un proyecto de antes se guarda igual byte a
