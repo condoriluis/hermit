@@ -400,8 +400,8 @@ mismo con libass.
   cuenta, y el ASS pone su renglón ahí, con sus centésimas.
 - **Al fundirse,** la opacidad va en cada color (`tintaTexto`), no en el grupo: libass funde cada capa por su cuenta y la
   sombra se ve a través de la letra, y así la previa y Remotion también.
-- **Sin Pillow,** el ASS mide con la tabla de anchos y el ajuste entre pares de cada fuente (`ajustes` de `anchos.json`,
-  que lee `anchos_fuentes.py` del GPOS o de la tabla `kern` del mismo TTF), como Pillow. Las páginas de los subtítulos
+- **Sin Pillow,** el ASS mide con la tabla de anchos y el ajuste entre pares de cada fuente (`ajustes.json`, que
+  escribe `anchos_fuentes.py` del GPOS o de la tabla `kern` del mismo TTF), como Pillow. Las páginas de los subtítulos
   siguen midiendo solo con los avances: en la previa no cambia ninguna página ni ningún renglón. Marcador sin Pillow
   pasa de 5,12 a 3,83 a 1,20 s (de 2,51 a 2,47 a 3,20 s, de 2,77 a 2,51 a 6,00 s y 4,02 a 8,50 s): lo mismo que con
   Pillow.

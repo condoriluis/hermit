@@ -697,9 +697,14 @@ def fuente_de_anchos(e: dict) -> str:
 
 
 @functools.cache
+def _tabla_ajustes() -> dict:
+    return json.loads((SKILL / "assets" / "fonts" / "ajustes.json").read_text(encoding="utf-8"))["fuentes"]
+
+
+@functools.cache
 def _ajustes(fuente: str) -> dict[str, float]:
-    """El ajuste de cada par de letras de `fuente` que lo tiene (`"AV"` → `em`), de la tabla de anchos."""
-    return {a + b: v for a, derechas, v in _tabla_anchos()["fuentes"][fuente].get("ajustes", []) for b in derechas}
+    """El ajuste de cada par de letras de `fuente` que lo tiene (`"AV"` → `em`), de `assets/fonts/ajustes.json`."""
+    return {a + b: v for a, derechas, v in _tabla_ajustes().get(fuente, []) for b in derechas}
 
 
 def ancho_em(texto: str, espaciado: float, fuente: str, ajuste: bool = False) -> float:

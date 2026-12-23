@@ -9,14 +9,16 @@ más ancho de todos, para lo que no está en la lista. Inter va por peso, cada u
 previa, Remotion y el ASS (Bold 700, ExtraBold 800, Black 900). Si una entrada lleva varios archivos, se toma el más
 ancho de ellos letra por letra. Solo usa la biblioteca estándar.
 
-Lleva también `ajustes`, el ajuste entre pares de letras (kerning) de la fuente, el que suman el navegador y libass:
-sin Pillow, `unir.py` mide con él la píldora de Marcador y la caja de un texto (#219). Sale de la función `kern` de la
-tabla GPOS (sus búsquedas de pares, de tipo 2, o de tipo 9 que las envuelve), y si no la tiene, de la tabla `kern`
-de antes. Va agrupado: cada `[izquierda, derechas, ajuste]` es la letra de la izquierda, las de la derecha que llevan
-ese ajuste tras ella y el ajuste en `em`. Las páginas de los subtítulos miden solo con los avances.
+Escribe también `assets/fonts/ajustes.json`, el ajuste entre pares de letras (kerning) de cada fuente, el que suman el
+navegador y libass: sin Pillow, `unir.py` mide con él la píldora de Marcador y la caja de un texto (#219). Va aparte
+porque la previa importa `anchos.json` y no lo usa. Sale de la función `kern` de la tabla GPOS (sus búsquedas de pares,
+de tipo 2, o de tipo 9 que las envuelve), y si no la tiene, de la tabla `kern` de antes. Va agrupado: cada
+`[izquierda, derechas, ajuste]` es la letra de la izquierda, las de la derecha que llevan ese ajuste tras ella y el
+ajuste en `em`. Las páginas de los subtítulos miden solo con los avances.
 
-    python anchos_fuentes.py            escribe assets/fonts/anchos.json
-    python anchos_fuentes.py --salida - lo imprime (el test lo compara con el del repo)
+    python anchos_fuentes.py             escribe assets/fonts/anchos.json y assets/fonts/ajustes.json
+    python anchos_fuentes.py --salida -  imprime anchos.json (el test lo compara con el del repo)
+    python anchos_fuentes.py --ajustes - imprime ajustes.json (ídem)
 """
 
 from __future__ import annotations
@@ -280,8 +282,8 @@ def _agrupar(ajustes: dict[tuple[str, str], float]) -> list:
     ]
 
 
-def _fuente(archivos: str | tuple[str, ...]) -> dict:
-    """Una fuente de la tabla: de varios archivos, el avance más ancho de cada letra y el ajuste mayor de cada par."""
+def _fuente(archivos: str | tuple[str, ...]) -> tuple[dict, list]:
+    """Una fuente de las tablas: de varios archivos, el avance más ancho de cada letra y el ajuste mayor de cada par."""
     lista = (archivos,) if isinstance(archivos, str) else archivos
     medidas = [anchos_de(FUENTES_DIR / a) for a in lista]
     anchos = [
@@ -290,27 +292,29 @@ def _fuente(archivos: str | tuple[str, ...]) -> dict:
     ]
     pares = {par for m in medidas for par in m["ajustes"]}
     ajustes = {par: max(m["ajustes"].get(par, 0) for m in medidas) for par in pares}
-    return {
-        "archivo": " + ".join(lista),
-        "otro": max(a for a in anchos if a is not None),
-        "anchos": anchos,
-        "ajustes": _agrupar({par: v for par, v in ajustes.items() if v}),
-    }
+    avances = {"archivo": " + ".join(lista), "otro": max(a for a in anchos if a is not None), "anchos": anchos}
+    return avances, _agrupar({par: v for par, v in ajustes.items() if v})
 
 
-def tabla() -> dict:
-    return {"caracteres": CARACTERES, "fuentes": {clave: _fuente(archivos) for clave, archivos in ARCHIVOS.items()}}
+def tablas() -> tuple[dict, dict]:
+    """`anchos.json` (los avances) y `ajustes.json` (el kerning), de una sola lectura de los TTF."""
+    fuentes = {clave: _fuente(archivos) for clave, archivos in ARCHIVOS.items()}
+    anchos = {"caracteres": CARACTERES, "fuentes": {clave: f[0] for clave, f in fuentes.items()}}
+    return anchos, {"fuentes": {clave: f[1] for clave, f in fuentes.items()}}
 
 
-def texto() -> str:
-    return json.dumps(tabla(), ensure_ascii=False, separators=(",", ":")) + "\n"
+def _json(t: dict) -> str:
+    return json.dumps(t, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--salida", "-"]:
+    anchos, ajustes = tablas()
+    salidas = {"--salida": anchos, "--ajustes": ajustes}
+    if len(sys.argv) == 3 and sys.argv[1] in salidas and sys.argv[2] == "-":
         # En bytes UTF-8 y con `\n`, como el archivo: la salida de texto de Windows cambiaría cada `\n` por `\r\n`.
         sys.stdout.flush()
-        sys.stdout.buffer.write(texto().encode("utf-8"))
+        sys.stdout.buffer.write(_json(salidas[sys.argv[1]]).encode("utf-8"))
         sys.stdout.buffer.flush()
     else:
-        (FUENTES_DIR / "anchos.json").write_text(texto(), encoding="utf-8", newline="\n")
+        (FUENTES_DIR / "anchos.json").write_text(_json(anchos), encoding="utf-8", newline="\n")
+        (FUENTES_DIR / "ajustes.json").write_text(_json(ajustes), encoding="utf-8", newline="\n")
