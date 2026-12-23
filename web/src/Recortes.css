@@ -372,16 +372,17 @@
   flex: none;
   white-space: nowrap;
 }
-/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer. */
-.transporte:has(.rec-estado) {
+/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer.
+   El motivo de «Exportar» negado no es un estado del export: guarda su ancho de arriba (issue 165). */
+.transporte:has(.rec-estado:not(.rec-negado)) {
   flex-wrap: wrap;
 }
 /* La etapa usa el ancho libre (el del separador, y más que la barra del monitor) y, si no cabe, termina en «…» con el
    texto entero en su tooltip; lo de su derecha baja a otra línea solo si no le quedan 16em. */
-.transporte:has(.rec-estado) > .spacer {
+.transporte:has(.rec-estado:not(.rec-negado)) > .spacer {
   display: none;
 }
-.transporte:has(.rec-estado) .rec-estado {
+.transporte:has(.rec-estado:not(.rec-negado)) .rec-estado:not(.rec-negado) {
   flex: 3 1 16em;
   min-width: 8em;
   max-width: none;
