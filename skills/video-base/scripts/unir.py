@@ -1106,8 +1106,8 @@ PARAMS_TRANSICION: dict[str, dict] = {
 }
 TRANSICIONES = TRANSICIONES_XFADE | set(PARAMS_TRANSICION)
 TRANSICION_DUR = 0.4
-# Lo que dura cada transición sin `transicionDur` (decisión 5 de la Spec 22.D; `DURACION_POR_TRANSICION` de
-# shared/recortes.ts). Las que no están, TRANSICION_DUR.
+# Lo que dura cada transición del menú al elegirla (decisión 5 de la Spec 22.D; `DURACION_POR_TRANSICION` de
+# shared/recortes.ts). Sin `transicionDur`, solo las 5 nuevas toman la suya; las de antes, TRANSICION_DUR.
 DURACION_POR_TRANSICION = {"fadewhite": 0.3, "fade": 0.4, "fadeblack": 0.6, "empuje": 0.35, "zoom": 0.4,
                            "desenfoque": 0.5, "giro": 0.5, "latigazo": 0.25}
 CURVAS = ("suave", "lineal", "pausada")
@@ -2008,12 +2008,16 @@ def tramos(m: Montaje) -> list[Tramo]:
 
 
 def dur_transicion(tipo: str, valor) -> float:
-    """Lo que dura una transición: su `transicionDur`, o sin él lo de su tipo (`DURACION_POR_TRANSICION`)."""
+    """Lo que dura una transición: su `transicionDur`, o sin él lo de su tipo si es de las 5 nuevas
+    (`DURACION_POR_TRANSICION`) y TRANSICION_DUR si es de las de antes: un proyecto viejo exporta igual
+    (`duracionTransicion` de shared/recortes.ts)."""
     try:
         v = float(valor or 0)
     except (TypeError, ValueError):
         v = 0.0
-    return v if v > 0 else DURACION_POR_TRANSICION.get(tipo, TRANSICION_DUR)
+    if v > 0:
+        return v
+    return DURACION_POR_TRANSICION[tipo] if tipo in PARAMS_TRANSICION else TRANSICION_DUR
 
 
 def params_transicion(tipo: str, crudo) -> dict:

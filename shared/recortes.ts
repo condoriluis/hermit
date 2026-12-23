@@ -746,7 +746,10 @@ export const TRANSICIONES_MENU: [string, string][] = [
   ['latigazo', 'Latigazo']
 ]
 
-/** Lo que dura cada transición si su unión no dice otra cosa (decisión 5); las demás, `DURACION_TRANSICION`. */
+/**
+ * Lo que dura cada transición del menú al elegirla (decisión 5; `duracionAlElegir`). Sin `transicionDur`, solo las 5
+ * nuevas toman la suya: las de antes duran `DURACION_TRANSICION`, para que un proyecto viejo exporte igual.
+ */
 export const DURACION_POR_TRANSICION: Record<string, number> = {
   fadewhite: 0.3,
   fade: 0.4,
@@ -758,8 +761,18 @@ export const DURACION_POR_TRANSICION: Record<string, number> = {
   latigazo: 0.25
 }
 
-/** Lo que dura la transición `tipo` sin `transicionDur`: `transicionDur` se guarda solo si es otra. */
+/**
+ * Lo que dura la transición `tipo` sin `transicionDur` (`transicionDur` se guarda solo si es otra): la suya si es de las
+ * 5 nuevas (`PARAMS_TRANSICION`), `DURACION_TRANSICION` si es de las de antes, como siempre.
+ */
 export const duracionTransicion = (tipo: string | undefined): number =>
+  (tipo && tipo in PARAMS_TRANSICION && DURACION_POR_TRANSICION[tipo]) || DURACION_TRANSICION
+
+/**
+ * Lo que dura la transición `tipo` al elegirla (en el Inspector o con `setTransition`, 22.D3): la de su tipo, que se
+ * escribe en el clip. Así un Fundido a negro elegido ahora guarda sus 0,6 s y uno viejo, sin ella, sigue en 0,4.
+ */
+export const duracionAlElegir = (tipo: string | undefined): number =>
   DURACION_POR_TRANSICION[tipo ?? ''] ?? DURACION_TRANSICION
 
 /**
