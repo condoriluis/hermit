@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
 import { after, before, test } from 'node:test'
 import {
   type AjusteClip,
@@ -1407,14 +1406,6 @@ function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, k
     const b = luma(deCorte(), 30 + k)
     const sale = luma(r.mp4, k0 + k)
     const d = mad(sale, transicionEsperada(tipo, p, k, F, a, b))
-    // VOLCADO TEMPORAL: los cuadros de la CI, para mirarlos a mano. Se quita en el siguiente commit.
-    if (d > 2 && process.env.CI)
-      for (const [n, img] of [
-        ['sale', sale],
-        ['a', a],
-        ['b', b]
-      ] as const)
-        console.log(`VOLCADO ${tipo} ${k} ${n} ${gzipSync(img).toString('base64')}`)
     assert.ok(
       d <= 2,
       `${tipo} ${JSON.stringify(params)}, cuadro ${k} de ${F}: MAD ${d.toFixed(2)} (máximo 2)${d > 2 ? `; ${aQueSeParece(tipo, p, k, F, k0, sale)}` : ''}`
@@ -1500,4 +1491,86 @@ test('lo que vale cada transición sin sus ajustes es lo mismo en unir.py y en e
     py.curvas,
     CURVAS_ANIM.map((c) => c.id)
   )
+})
+
+// DIAGNÓSTICO TEMPORAL (#278): qué filtro cambia los colores con este FFmpeg. Se quita en el siguiente commit.
+test('diagnóstico temporal: colores tras cada filtro', { skip: !hay }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-diag-'))
+  const cadenas: [string, string][] = [
+    ['nada', '[0]null[v]'],
+    ['gblur', '[0]gblur=sigma=0.3[v]'],
+    ['gblur-yuv', '[0]format=yuv420p,gblur=sigma=0.3,format=yuv420p[v]'],
+    ['perspective', '[0]perspective=x0=0:y0=0:x1=W:y1=0:x2=0:y2=H:x3=W:y3=H:eval=frame[v]'],
+    ['hstack', '[0]split[p][q];[p][q]hstack=inputs=2,crop=360:640:0:0:exact=1[v]'],
+    ['xfade', '[0]split[p][q];[p][q]xfade=transition=fade:duration=0.1:offset=0[v]'],
+    [
+      'concat',
+      '[0]split[p][q];[p]trim=end_frame=1[p1];[q]trim=start_frame=1,setpts=PTS-STARTPTS[q1];[p1][q1]concat=n=2:v=1:a=0[v]'
+    ]
+  ]
+  const fuente = join(dir, 'f.mp4')
+  const base: Record<string, Buffer> = {}
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=0.3,hue=h=50', '-pix_fmt', 'yuv420p', fuente)
+  for (const [n, g] of cadenas) {
+    const sale = join(dir, `${n}.mp4`)
+    const r = spawnSync('ffmpeg', [
+      '-v',
+      'verbose',
+      '-y',
+      '-i',
+      fuente,
+      '-filter_complex',
+      `${g}`,
+      '-map',
+      '[v]',
+      '-c:v',
+      'libx264',
+      '-crf',
+      '12',
+      '-color_primaries',
+      'bt709',
+      '-color_trc',
+      'bt709',
+      '-colorspace',
+      'bt709',
+      '-frames:v',
+      '3',
+      sale
+    ])
+    const log = (r.stderr?.toString() ?? '')
+      .split('\n')
+      .filter((l) => /auto_scale|scale_|colorspace|color_range|range|matrix/i.test(l))
+      .slice(0, 8)
+    const y = spawnSync(
+      'ffmpeg',
+      ['-v', 'error', '-i', sale, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+      { maxBuffer: 1 << 24 }
+    ).stdout
+    const yuv = spawnSync('ffmpeg', ['-v', 'error', '-i', sale, '-frames:v', '1', '-f', 'rawvideo', '-'], {
+      maxBuffer: 1 << 24
+    }).stdout
+    base[n] = yuv
+    const ref = base.nada
+    let d = 0
+    let sg = 0
+    for (let q = 0; q < 360 * 640; q++) {
+      d += Math.abs(yuv[q] - ref[q])
+      sg += yuv[q] - ref[q]
+    }
+    const tags = (
+      spawnSync('ffprobe', [
+        '-v',
+        'error',
+        '-show_entries',
+        'stream=pix_fmt,color_range,color_space',
+        '-of',
+        'csv',
+        sale
+      ]).stdout?.toString() ?? ''
+    ).trim()
+    console.log(
+      `DIAG ${n} madY ${(d / (360 * 640)).toFixed(2)} sesgo ${(sg / (360 * 640)).toFixed(2)} gray0 ${y[0]} | ${tags} | ${log.join(' // ').slice(0, 600)}`
+    )
+  }
+  rmSync(dir, { recursive: true, force: true })
 })
