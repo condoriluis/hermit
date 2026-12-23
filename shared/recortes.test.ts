@@ -16,7 +16,11 @@ import {
   normalizarTextos,
   type PistaAudio,
   piezasDeAudio,
+  cajasDePiezas,
+  lugarDe,
+  noCabeLaFila,
   piezasConSaltos,
+  seTapan,
   piezasDeTexto,
   rangosDeVoz,
   tiemposDeVoz,
@@ -340,6 +344,86 @@ test('las piezas con sus saltos (issue 186): las mismas piezas, con los renglone
   assert.deepEqual(piezasConSaltos('<b>\n A \n\n  B&nbsp;C \n</b><i>\n</i>'), ['A\nB C'])
   for (const html of [tarjeta, '<div><span>HOLA</span> <span>YA</span></div>', '<i></i>', '', 7])
     assert.equal(piezasConSaltos(html).length, piezasDeTexto(html).length)
+})
+
+test('la caja de cada pieza y dónde va la capa (issue 186)', () => {
+  const html =
+    '<div class="t" style="top:845px;font-size:58px" data-caja="994 58 0.48 1">HOY 2X1</div>' +
+    '<div class="raya"></div><div class="s" style="top:1024px" data-caja="994 38 0.64 2"><b>SOLO</b> ESTA</div>' +
+    '<p>SIN CAJA</p>'
+  assert.deepEqual(cajasDePiezas(html), [
+    { ancho: 994, tam: 58, em: 0.48, renglones: 1 },
+    { ancho: 994, tam: 38, em: 0.64, renglones: 2 },
+    { ancho: 994, tam: 38, em: 0.64, renglones: 2 },
+    null
+  ])
+  assert.equal(cajasDePiezas(html).length, piezasDeTexto(html).length)
+  // Dónde la dibuja el estilo: la posición que declara el elemento de fuera, en orden, sin la letra ni lo demás.
+  assert.equal(lugarDe(html), 'top:845px')
+  assert.equal(
+    lugarDe('<div class="k" style="font-size:84px; transform:translateY(-50%) ;top:50%"><span>A</span></div>'),
+    'top:50%;transform:translateY(-50%)'
+  )
+  assert.equal(lugarDe('<div class="k">A</div>'), '')
+  assert.equal(lugarDe(7), '')
+})
+
+test('una fila editada que no cabe ni en la letra mínima (issue 186)', () => {
+  const caja = { ancho: 1000, tam: 100, em: 0.5, renglones: 1 }
+  const estilo = { texto: 'CORTO', desde: 0, hasta: 2 }
+  // Sin cambios no se mide: es como la dejó el director.
+  assert.equal(noCabeLaFila({ texto: 'CORTO', estilo, cajas: [caja] }), false)
+  assert.equal(noCabeLaFila({ texto: 'X'.repeat(26), estilo, cajas: [caja] }), false)
+  assert.equal(noCabeLaFila({ texto: 'X'.repeat(40), estilo, cajas: [caja] }), true)
+  // Un salto escrito es un renglón más: en una caja de uno, no cabe.
+  assert.equal(noCabeLaFila({ texto: 'UNO\nDOS', estilo, cajas: [caja] }), true)
+  // Sin caja (un proyecto declarado antes), nunca.
+  assert.equal(noCabeLaFila({ texto: 'X'.repeat(40), estilo }), false)
+  // En una tarjeta, cada texto con la suya; solo cuenta el que cambió.
+  const tarjeta = {
+    texto: '',
+    textos: ['HOY', 'X'.repeat(40)],
+    estilo: { texto: '', desde: 0, hasta: 2, textos: ['HOY 2X1', 'X'.repeat(40)] },
+    cajas: [caja, caja]
+  }
+  assert.equal(noCabeLaFila(tarjeta), false)
+  assert.equal(noCabeLaFila({ ...tarjeta, textos: ['X'.repeat(41), 'X'.repeat(40)] }), true)
+  // Una línea de subtítulos va en un renglón: su salto es un espacio.
+  assert.equal(noCabeLaFila({ texto: 'UNO\nDOS', estilo, cajas: [caja], subtitulo: true }), false)
+})
+
+test('dos capas del estilo que se tapan: el mismo tipo, el mismo lugar y a la vez (issue 186)', () => {
+  const fila = (id: string, tipo: string, lugar: string, desde: number, hasta: number) => ({
+    id,
+    tipo,
+    lugar,
+    desde,
+    hasta
+  })
+  // Un subtítulo alargado sobre el siguiente, en el mismo lugar.
+  assert.deepEqual(
+    [...seTapan([fila('a', 'subtitulo', 'bottom:400px', 0, 2.5), fila('b', 'subtitulo', 'bottom:400px', 2, 3)])].sort(),
+    ['a', 'b']
+  )
+  // Uno detrás del otro, sin tocarse: nada.
+  assert.equal(
+    seTapan([fila('a', 'subtitulo', 'bottom:400px', 0, 2), fila('b', 'subtitulo', 'bottom:400px', 2, 3)]).size,
+    0
+  )
+  // Otro lugar (el karaoke del centro y el de abajo), u otro tipo: nada.
+  assert.equal(seTapan([fila('a', 'subtitulo', 'bottom:384px', 0, 3), fila('b', 'subtitulo', 'top:50%', 1, 2)]).size, 0)
+  assert.equal(seTapan([fila('a', 'texto', 'top:9px', 0, 3), fila('b', 'tarjeta', 'top:9px', 1, 2)]).size, 0)
+  // Dos títulos del mismo tipo aunque sean de piezas distintas (un puesto y un titular), y uno sin lugar no cuenta.
+  assert.deepEqual(
+    [
+      ...seTapan([
+        fila('a', 'texto', 'top:9px', 0, 3),
+        fila('b', 'texto', 'top:9px', 1, 2),
+        fila('c', 'texto', '', 0, 3)
+      ])
+    ].sort(),
+    ['a', 'b']
+  )
 })
 
 test('el cambio de una capa: solo lo que tiene su tipo, y lo demás se ignora sin fallar', () => {
