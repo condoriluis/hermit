@@ -141,6 +141,9 @@ def texto() -> str:
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--salida", "-"]:
-        sys.stdout.write(texto())
+        # En bytes UTF-8 y con `\n`, como el archivo: la salida de texto de Windows cambiaría cada `\n` por `\r\n`.
+        sys.stdout.flush()
+        sys.stdout.buffer.write(texto().encode("utf-8"))
+        sys.stdout.buffer.flush()
     else:
         (FUENTES_DIR / "anchos.json").write_text(texto(), encoding="utf-8", newline="\n")
