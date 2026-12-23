@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -47,7 +48,6 @@ import {
   calcularPosiciones,
   COLOR_CAJA_DEFECTO,
   COLOR_FONDO_PILL_DEFECTO,
-  COLOR_SUB_ACENTO_DEFECTO,
   COLOR_TEXTO_DEFECTO,
   exportSrt,
   familiaFuenteTexto,
@@ -85,7 +85,15 @@ import {
   type VocesProyecto
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
-import { animacionTexto, capaPrevia } from './overlay-previa'
+import { activasDe, animacionTexto, capaPrevia, cssSubPrevia, piezasSub } from './overlay-previa'
+import {
+  cuadroVideo,
+  estiloSub,
+  letraPedida,
+  letraTexto,
+  MEDIDAS_SUB,
+  paginarSubtitulos
+} from '../../shared/subtitulos'
 import type { Tira } from '../../shared/tiras'
 
 /**
@@ -115,7 +123,6 @@ export type {
 export {
   COLOR_CAJA_DEFECTO,
   COLOR_FONDO_PILL_DEFECTO,
-  COLOR_SUB_ACENTO_DEFECTO,
   COLOR_TEXTO_DEFECTO,
   exportSrt,
   FILTROS_VISUALES,
@@ -1403,11 +1410,7 @@ export function MonitorRecortes(props: {
   const restaTxt = corriendo && estado.restan !== undefined ? `quedan ${mmss(estado.restan)}` : ''
   // Subtítulos y textos se maquetan en el lienzo del overlay de Remotion (`capaPrevia`) y una sola escala lo lleva al
   // monitor: la previa es el MP4 en chico a cualquier tamaño de ventana.
-  const resLado = props.exportar?.resolucion === '720p' ? 720 : props.exportar?.resolucion === '1440p' ? 1440 : 1080
-  const fmtVideo = props.formato ?? 'vertical'
-  const anchoVideo = fmtVideo === 'horizontal' ? Math.round((resLado * 16) / 9 / 2) * 2 : resLado
-  const altoVideo =
-    fmtVideo === 'horizontal' ? resLado : fmtVideo === 'cuadrado' ? resLado : Math.round((resLado * 16) / 9 / 2) * 2
+  const { ancho: anchoVideo, alto: altoVideo } = cuadroVideo(props.formato, props.exportar?.resolucion)
   tamExport.current = { w: anchoVideo, h: altoVideo }
   // La máscara de `dissolve` se arma en un rato libre, no en el primer cuadro de la unión.
   const hayDisolver = prog.some((s) => s.tipo === 'dissolve')
@@ -1419,14 +1422,27 @@ export function MonitorRecortes(props: {
     })
     return () => cancelIdleCallback(id)
   }, [hayDisolver, tamMonitor.w, tamMonitor.h, anchoVideo, altoVideo])
-  const letraVideo =
-    props.subEstilo?.tamano ??
-    (fmtVideo === 'vertical' ? Math.round(anchoVideo * 0.075) : Math.round(altoVideo * 0.085))
+  const letraVideo = letraPedida({ ancho: anchoVideo, alto: altoVideo }, props.subEstilo?.tamano)
+  // Con máximo de renglones, los subtítulos largos se parten en páginas con sus renglones: la misma cuenta que hace
+  // unir.py para Remotion y el ASS (`paginarSubtitulos`). Sin él (los proyectos de antes), tal cual.
+  const paginasSub = useMemo(
+    () =>
+      paginarSubtitulos(
+        (props.subtitulos ?? []).filter((s) => !s.ref),
+        { ancho: anchoVideo, alto: altoVideo },
+        props.subEstilo ?? {}
+      ),
+    [props.subtitulos, props.subEstilo, anchoVideo, altoVideo]
+  )
+  // El estilo de los subtítulos resuelto (el de su plantilla con lo que el proyecto cambió) y su CSS: el de Remotion.
+  const estiloSubs = useMemo(() => estiloSub(props.subEstilo ?? {}), [props.subEstilo])
   const capa = capaPrevia(
     { ancho: anchoVideo, alto: altoVideo },
     tamMonitor.h > 0 ? tamMonitor.h : altoVideo * 0.22,
-    letraVideo
+    letraVideo,
+    estiloSubs.escala
   )
+  const cssSubs = useMemo(() => cssSubPrevia(estiloSubs, capa.letraSub), [estiloSubs, capa.letraSub])
   const estadoTxt =
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
@@ -1515,7 +1531,12 @@ export function MonitorRecortes(props: {
                                     left: `${(ov.x ?? 0.5) * 100}%`,
                                     top: `${(ov.y ?? 0.22) * 100}%`,
                                     transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.transform}`,
-                                    fontSize: `${capa.letraTexto}px`,
+                                    // Con tamaño propio, su letra y hasta el `textosAncho` del cuadro (sin el 50 %
+                                    // que dejaba `left`); los textos de antes, como siempre.
+                                    fontSize: `${ov.tamano ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov) : capa.letraTexto}px`,
+                                    ...(ov.tamano
+                                      ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` }
+                                      : {}),
                                     color: ov.color ?? COLOR_TEXTO_DEFECTO,
                                     ...(ov.fondo ? { background: ov.fondo } : {}),
                                     // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
@@ -1532,53 +1553,32 @@ export function MonitorRecortes(props: {
                           {(() => {
                             // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
                             // no se dibujan: saldrían dobles sobre los del video.
-                            const sub = (props.subtitulos ?? []).find(
-                              (s) => !s.ref && posV >= s.inicio && posV <= s.fin
-                            )
+                            const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
                             if (!sub) return null
-                            const est = props.subEstilo ?? {}
-                            const tpl = est.plantilla ?? 'clasico'
-                            const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
-                            const color = est.color ?? COLOR_TEXTO_DEFECTO
+                            const piezas = piezasSub(sub, activasDe(sub, posV, estiloSubs), estiloSubs)
                             return (
                               <div
-                                className={`monitor-sub ${tpl}`}
+                                className="monitor-sub"
                                 style={{
-                                  top: `${(est.posicionY ?? 0.76) * 100}%`,
-                                  fontSize: `${capa.letraSub}px`,
-                                  color,
-                                  ...(est.fuente && est.fuente !== 'inter'
-                                    ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` }
-                                    : {})
+                                  top: `${(props.subEstilo?.posicionY ?? MEDIDAS_SUB.posicionY) * 100}%`,
+                                  ...cssSubs.caja,
+                                  ...('lineas' in sub ? { whiteSpace: 'nowrap' as const } : {})
                                 }}
                               >
-                                <span>
-                                  {sub.palabras?.length
-                                    ? sub.palabras.map((w, idx) => {
-                                        const activa = posV >= w.s && posV <= w.e
-                                        const palStyle = !activa
-                                          ? undefined
-                                          : tpl === 'karaoke'
-                                            ? { background: acento, color: 'var(--media-bg)' }
-                                            : tpl === 'neon'
-                                              ? {
-                                                  color: acento,
-                                                  textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)`
-                                                }
-                                              : { color: acento }
-                                        return (
-                                          <span
-                                            key={`${sub.id}-${idx}`}
-                                            className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                                            style={palStyle}
-                                          >
-                                            {idx > 0 ? ' ' : ''}
-                                            {w.t}
-                                          </span>
-                                        )
-                                      })
-                                    : sub.texto}
-                                </span>
+                                {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un
+                                    salto de renglón de la página, o un espacio. */}
+                                {cssSubs.capas.map((c, k) => (
+                                  <div key={k} style={c.capa}>
+                                    <span style={c.texto}>
+                                      {piezas.map((p, idx) => (
+                                        <Fragment key={`${sub.id}-${idx}`}>
+                                          {p.antes === '\n' ? <br /> : p.antes}
+                                          <span style={c.palabra(p.activa)}>{p.t}</span>
+                                        </Fragment>
+                                      ))}
+                                    </span>
+                                  </div>
+                                ))}
                               </div>
                             )
                           })()}

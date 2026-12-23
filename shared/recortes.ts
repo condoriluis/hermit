@@ -1,6 +1,7 @@
 /** Modelo compartido del editor de clips (frutinovela / cards con `clips`). Lo leen el servidor, la web y el agente. */
 
 import { clamp, tiempoSrt } from './formato.ts'
+import { IDS_VIEJOS, type IdEstiloSub, type IdViejoSub, MEDIDAS_SUB } from './subtitulos.ts'
 
 export type CorteClip = { t: number; transicion?: string; transicionDur?: number }
 export type Quita = [number, number]
@@ -74,24 +75,32 @@ export type SubtituloItem = {
   noCabe?: boolean
 }
 
-export type PlantillaSub = 'clasico' | 'impacto' | 'caja' | 'minimal' | 'karaoke' | 'neon' | 'tiktok' | 'contorno'
-export const PLANTILLAS_SUB: { id: PlantillaSub; nombre: string }[] = [
-  { id: 'clasico', nombre: 'Clásico' },
-  { id: 'impacto', nombre: 'Impacto' },
-  { id: 'caja', nombre: 'Caja' },
-  { id: 'minimal', nombre: 'Minimal' },
-  { id: 'karaoke', nombre: 'Hormozi' },
-  { id: 'neon', nombre: 'Neón' },
-  { id: 'tiktok', nombre: 'TikTok' },
-  { id: 'contorno', nombre: 'Cómic 3D' }
+/**
+ * Los 8 estilos de subtítulos del Editor (Spec 22.C1), con su nombre en la interfaz: lo que dibuja cada uno está en
+ * `MEDIDAS_SUB.estilos`. Un proyecto de antes guarda el id de su plantilla vieja (`IDS_VIEJOS`) y abre con el estilo
+ * que le toca.
+ */
+export type PlantillaSub = IdEstiloSub | IdViejoSub
+export const PLANTILLAS_SUB: { id: IdEstiloSub; nombre: string }[] = [
+  { id: 'nitido', nombre: 'Nítido' },
+  { id: 'placa', nombre: 'Placa' },
+  { id: 'susurro', nombre: 'Susurro' },
+  { id: 'marcador', nombre: 'Marcador' },
+  { id: 'halo', nombre: 'Halo' },
+  { id: 'relieve', nombre: 'Relieve' },
+  { id: 'bloque', nombre: 'Bloque' },
+  { id: 'una-a-una', nombre: 'Una a una' }
 ]
-export const PLANTILLAS_SUB_SET = new Set<string>(PLANTILLAS_SUB.map((p) => p.id))
+const PLANTILLAS_SUB_SET = new Set<string>([...PLANTILLAS_SUB.map((p) => p.id), ...Object.keys(IDS_VIEJOS)])
 export type EstiloSubtitulo = {
   plantilla?: PlantillaSub
   tamano?: number
   color?: string
   acento?: string
   posicionY?: number
+  /** El máximo de renglones (1-3): un subtítulo más largo se parte en páginas de renglones parejos. Sin él (los
+   *  proyectos de antes), sin límite. */
+  renglones?: number
   /** Tipografía de los subtítulos (id de `FUENTES_TEXTO`); sin definir = Inter. */
   fuente?: FuenteTexto
   /** Color de la caja de selección de la palabra marcada (`caja`), #rrggbb; sin él no se dibuja caja. */
@@ -99,6 +108,22 @@ export type EstiloSubtitulo = {
   /** Los colores del karaoke palabra a palabra del estilo (la que suena, las dichas y las que faltan), #rrggbb;
    *  cuando la declaración los trae, el Editor ofrece sus tres selectores en vez del color y la caja sueltos. */
   colores?: { activa?: string; resto?: string; inactiva?: string }
+  // Lo que se edita de cada estilo (Spec 22.C1), con el rango de `MEDIDAS_SUB.rangos`; sin el campo, el del estilo.
+  /** En mayúsculas o como está escrito. */
+  mayusculas?: boolean
+  /** El espaciado de letras, en `em`. */
+  espaciado?: number
+  /** El trazo alrededor de la letra, en `em`, y su color. */
+  trazo?: number
+  trazoColor?: string
+  /** La sombra dura: su opacidad (0-1) y lo que se desplaza abajo a la derecha, en `em`. */
+  sombra?: number
+  sombraDist?: number
+  /** El fondo: su color, su opacidad (0-1) y su radio en `em`. Con opacidad en un estilo sin fondo, una placa por
+   *  renglón. */
+  fondoColor?: string
+  fondoOpacidad?: number
+  fondoRadio?: number
 }
 
 export type PlantillaTexto = 'titulo' | 'etiqueta' | 'pill' | 'minimal'
@@ -141,6 +166,8 @@ export type OverlayTexto = {
   color?: string
   fondo?: string
   animacion?: AnimacionTexto
+  /** Su letra en px de video, sin depender de los subtítulos. Sin él (los textos de antes), el 90 % de la de ellos. */
+  tamano?: number
   /** Fila en la línea de tiempo (0 = superior). */
   fila?: number
   /** Tipografía del texto (id de `FUENTES_TEXTO`); sin definir = Inter. */
@@ -617,7 +644,6 @@ export const DURACION_TRANSICION = 0.4 // la de `unir.py` (`TRANSICION_DUR`)
 export const CORTE_SUTIL = 0.02 // la del borde sin transición cuando hay alguna (`CORTE_SUTIL`)
 export const MIN_PEDAZO = 0.2 // mínimo sobreviviente tras cortes (`MIN_PEDAZO` en `unir.py`)
 export const COLOR_TEXTO_DEFECTO = '#ffffff'
-export const COLOR_SUB_ACENTO_DEFECTO = '#ffe600'
 /** La caja de selección del karaoke del explicativo (su AZUL de tema), por omisión en el editor y en la previa. */
 export const COLOR_CAJA_DEFECTO = '#2f80ed'
 export const COLOR_FONDO_PILL_DEFECTO = '#0b0e11'
@@ -1239,7 +1265,7 @@ export function normalizarAudioPistas(v: unknown): Record<string, EstadoPistaAud
   return Object.keys(out).length ? out : undefined
 }
 
-/** Reparte los clips de audio en filas: el sonido de los clips comparte la fila `voz`; los
+/** Reparte los clips de audio en filas como en los editores de video: el sonido de los clips comparte la fila `voz`; los
  *  añadidos con `carril` fijo se agrupan por él y los sueltos caen en la primera fila donde no pisan a otro. */
 export function repartirCarrilesAudio<
   T extends { id: string; origenClip?: string; carril?: number; desde: number; hasta: number }
@@ -1367,7 +1393,7 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
     const animacion =
       o.animacion === 'fade' || o.animacion === 'pop' || o.animacion === 'slide' || o.animacion === 'ninguna'
         ? o.animacion
-        : 'pop'
+        : MEDIDAS_SUB.animacion
     const x = Number.isFinite(num(o.x)) ? clamp(Math.round(num(o.x) * 1000) / 1000, 0.05, 0.95) : 0.5
     const y = Number.isFinite(num(o.y)) ? clamp(Math.round(num(o.y) * 1000) / 1000, 0.08, 0.92) : 0.22
     const escala = Number.isFinite(num(o.escala)) ? clamp(Math.round(num(o.escala) * 100) / 100, 0.5, 2.5) : 1
@@ -1377,6 +1403,7 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
     const fila = Number.isFinite(filaRaw) ? clamp(Math.round(filaRaw), 0, 23) : undefined
     const fuente =
       typeof o.fuente === 'string' && FUENTES_TEXTO_SET.has(o.fuente) ? (o.fuente as FuenteTexto) : undefined
+    const tamano = num(o.tamano)
     out.push({
       id,
       texto,
@@ -1389,6 +1416,7 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
       escala,
       color,
       ...(fondo ? { fondo } : {}),
+      ...(Number.isFinite(tamano) ? { tamano: clamp(Math.round(tamano * 2) / 2, 20, 200) } : {}),
       ...(fila !== undefined ? { fila } : {}),
       ...(fuente ? { fuente } : {}),
       ...(o.ref === true ? { ref: true } : {}),
@@ -1503,7 +1531,27 @@ export function normalizarEstiloSubtitulo(crudo: unknown): EstiloSubtitulo | und
   if (typeof o.cajaColor === 'string' && HEX_COLOR.test(o.cajaColor)) out.cajaColor = o.cajaColor
   const posY = num(o.posicionY)
   if (Number.isFinite(posY)) out.posicionY = clamp(Math.round(posY * 100) / 100, 0.1, 0.92)
+  const renglones = num(o.renglones)
+  if (Number.isFinite(renglones)) out.renglones = clamp(Math.round(renglones), 1, 3)
   if (typeof o.fuente === 'string' && FUENTES_TEXTO_SET.has(o.fuente)) out.fuente = o.fuente as FuenteTexto
+  if (typeof o.mayusculas === 'boolean') out.mayusculas = o.mayusculas
+  // Las medidas de cada estilo, dentro de su rango y a centésimas (las opacidades) o milésimas de `em`.
+  const medida = (k: keyof typeof MEDIDAS_SUB.rangos, decimales: number) => {
+    const n = num(o[k])
+    if (!Number.isFinite(n)) return
+    const [min, max] = MEDIDAS_SUB.rangos[k]
+    out[k] = clamp(Math.round(n * 10 ** decimales) / 10 ** decimales, min, max)
+  }
+  medida('espaciado', 3)
+  medida('trazo', 3)
+  medida('sombra', 2)
+  medida('sombraDist', 3)
+  medida('fondoOpacidad', 2)
+  medida('fondoRadio', 3)
+  for (const k of ['trazoColor', 'fondoColor'] as const) {
+    const c = o[k]
+    if (typeof c === 'string' && HEX_COLOR.test(c)) out[k] = c
+  }
   const colores = o.colores
   if (colores && typeof colores === 'object' && !Array.isArray(colores)) {
     const c = colores as Record<string, unknown>
