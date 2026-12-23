@@ -2,24 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { CUPO } from './comun.ts'
 import {
-  CUPO,
   aPodar,
   deTodos,
-  esFundador,
-  faltaAvisar,
   instaladorDe,
-  leerPagos,
-  leerPaypal,
   liberada,
   rangoDe,
   sistema,
   sistemaDelBinario,
   sistemaDelYml,
-  sobran,
-  tarifa,
-  vigencia
-} from './index.ts'
+  sobran
+} from './descargas.ts'
+import { faltaAvisar, leerPagos, leerPaypal, tarifa } from './index.ts'
+import { esFundador, vigencia } from './licencias.ts'
 
 test('autorizada abre una semana sin conexión; cancelada, hasta el fin de lo pagado; pendiente, no', () => {
   const ahora = Date.parse('2026-10-21T12:00:00Z')

@@ -36,22 +36,9 @@ import type {
   PublicacionComunidad,
   RoadmapComunidad
 } from '../../shared/types.ts'
-import {
-  CLAVE,
-  EQUIPO,
-  cupo,
-  esFundador,
-  liberar,
-  type Env,
-  type Fila,
-  Rechazo,
-  cuerpo,
-  iguales,
-  json,
-  letras,
-  servir,
-  vigencia
-} from './index.ts'
+import { cupo, DIA, type Env, type Fila, Rechazo, cuerpo, iguales, json } from './comun.ts'
+import { liberar, servir } from './descargas.ts'
+import { CLAVE, EQUIPO, esFundador, letras, vigencia } from './licencias.ts'
 
 export const CATEGORIAS: CategoriaComunidad[] = ['general', 'hice', 'ayuda', 'mejoras', 'anuncios']
 
@@ -89,7 +76,6 @@ const AL_DIA = { publicaciones: 10, comentarios: 100, reportes: 20 }
 export const OCULTAR = 3
 /** Cada cuánto se anota que alguien entró. */
 const VISTO = 10 * 60_000
-const DIA = 24 * 3600_000
 /** Cuánto se guardan los avisos. */
 const AVISOS = 60 * DIA
 
