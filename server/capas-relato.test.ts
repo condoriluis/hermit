@@ -7,6 +7,7 @@ import test from 'node:test'
 import { huellaDeCapa, piezasDeTexto } from '../shared/recortes.ts'
 import {
   conCapas,
+  corrimiento,
   huellaDeCapa as huellaDeLaPlantilla,
   piezasDeTexto as piezasDeLaPlantilla
 } from '../skills/video-reddit/plantilla/src/edicion.ts'
@@ -107,7 +108,7 @@ test('relato: una línea de karaoke cambiada lleva una palabra por pieza, y las 
 })
 
 test('relato: los tiempos mueven la tarjeta y la línea, y solo el inicio corre sus animaciones', () => {
-  const { clips, corridas } = conCapas(
+  const { clips, corridas, finales } = conCapas(
     CLIPS,
     { capas: { c3: con(TARJETA, { f0: 15, f1: 120 }), c6: con(LINEA, { f1: 110 }) } },
     300
@@ -116,6 +117,8 @@ test('relato: los tiempos mueven la tarjeta y la línea, y solo el inicio corre 
   assert.deepEqual([clips[2].f0, clips[2].f1], [96, 110])
   assert.equal(clips[1].html, TARJETA.html)
   assert.deepEqual(corridas, { c3: 15 })
+  // Lo que se corrió el fin: con él va la salida de la capa (`corrimiento`).
+  assert.deepEqual(finales, { c3: 15, c6: -19 })
 })
 
 test('relato: lo desconocido, mal formado o huérfano se ignora, nunca rompe el render', () => {
@@ -142,6 +145,7 @@ test('relato: lo desconocido, mal formado o huérfano se ignora, nunca rompe el 
     const r = conCapas(CLIPS, ed as never, 300)
     assert.deepEqual(r.clips, CLIPS, JSON.stringify(ed))
     assert.deepEqual(r.corridas, {})
+    assert.deepEqual(r.finales, {})
   }
   // Rehecha la declaración (la línea ahora dice otra cosa con el mismo id), el cambio viejo no cae en ella.
   const ed = { capas: { c6: con(LINEA, { texto: 'OTRAS PALABRAS' }) } }
@@ -176,7 +180,10 @@ test('relato: las piezas de texto y la huella son las mismas para el servidor y 
 })
 
 /** Un proyecto armado por el director de verdad (`armar`), con un post, su fondo y tres líneas de karaoke. */
-function proyectoDelDirector(): { dir: string; doc: { clips: Capa[]; videos: Capa[]; duracion: number } } {
+function proyectoDelDirector(): {
+  dir: string
+  doc: { clips: Capa[]; videos: Capa[]; duracion: number; fps: number; js: string }
+} {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-capas-relato-'))
   mkdirSync(join(dir, 'src'), { recursive: true })
   const r = spawnSync(
@@ -296,6 +303,68 @@ test('relato: un proyecto de antes (sin la marca `editable`) se abre de solo lec
     assert.ok(filas.subtitulos.every((s) => !s.editable && s.texto !== 'NO VA'))
     const r = conCapas(viejas, { capas }, doc.duracion)
     for (const [i, c] of r.clips.entries()) assert.equal(c, viejas[i])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+/** Las animaciones de la línea de GSAP que escribió el director (`js`), sin GSAP: cada `tl.to`, `tl.fromTo` y `tl.set`
+ *  con su selector, lo que pone al final (`vars`, como las guarda GSAP) y su segundo. */
+function animaciones(js: string) {
+  const tws: { sel: string; vars: Record<string, unknown>; t: number }[] = []
+  const tl = {
+    to: (sel: string, vars: Record<string, unknown>, t: number) => tws.push({ sel, vars, t }),
+    set: (sel: string, vars: Record<string, unknown>, t: number) => tws.push({ sel, vars, t }),
+    fromTo: (sel: string, desde: unknown, vars: Record<string, unknown>, t: number) =>
+      tws.push({ sel, vars: { ...vars, startAt: desde }, t })
+  }
+  new Function('gsap', 'tl', js)({}, tl)
+  return tws
+}
+
+test('relato: la salida de la tarjeta sigue a su fin, alargada, acortada o movida; la entrada sigue a su inicio', () => {
+  const { dir, doc } = proyectoDelDirector()
+  try {
+    const tarjeta = doc.clips.find((c) => c.pieza === 'tarjeta')
+    assert.ok(tarjeta)
+    const dentro = (sel: string) => tarjeta.html.includes(`id="${sel.slice(1)}"`)
+    const suyas = animaciones(doc.js).filter((a) => dentro(a.sel))
+    // La tarjeta entra (fromTo a opacidad 1) y se apaga antes de su fin (to a opacidad 0).
+    const entra = suyas.find((a) => a.vars.opacity === 1)
+    const sale = suyas.find((a) => a.vars.opacity === 0)
+    assert.ok(entra && sale)
+    const fin = tarjeta.f1 / doc.fps
+    const antesDelFin = fin - sale.t
+    const dondeQueda = (cambio: Record<string, unknown>) => {
+      const r = conCapas(doc.clips, { capas: { [tarjeta.id]: con(tarjeta, cambio) } }, doc.duracion)
+      const c = r.clips.find((x) => x.id === tarjeta.id)
+      assert.ok(c)
+      const mover = (a: { vars: Record<string, unknown>; t: number }) =>
+        a.t + corrimiento(a.vars, tarjeta.id, r) / doc.fps
+      return { f0: c.f0, f1: c.f1, entra: mover(entra), sale: mover(sale) }
+    }
+    const cerca = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`)
+    // Alargada: se apaga a la misma distancia de su nuevo fin, no en el de antes (y quedaría invisible en pantalla).
+    const larga = dondeQueda({ f1: tarjeta.f1 + 45 })
+    cerca(larga.f1 / doc.fps - larga.sale, antesDelFin)
+    cerca(larga.entra, entra.t)
+    // Acortada: también, así no se corta sin apagarse.
+    const corta = dondeQueda({ f1: tarjeta.f1 - 15 })
+    cerca(corta.f1 / doc.fps - corta.sale, antesDelFin)
+    cerca(corta.entra, entra.t)
+    // Movida entera: las dos con ella.
+    const movida = dondeQueda({ f0: tarjeta.f0 + 15, f1: tarjeta.f1 + 15 })
+    cerca(movida.entra, entra.t + 0.5)
+    cerca(movida.sale, sale.t + 0.5)
+    // Sin cambio, ninguna animación se corre.
+    const igual = conCapas(doc.clips, {}, doc.duracion)
+    for (const a of animaciones(doc.js)) assert.equal(corrimiento(a.vars, tarjeta.id, igual), 0)
+    // El karaoke de una línea recortada no se corre: encender y apagar una palabra no es una salida.
+    const linea = doc.clips.find((c) => c.pieza === 'subtitulo')
+    assert.ok(linea)
+    const r = conCapas(doc.clips, { capas: { [linea.id]: con(linea, { f1: linea.f1 - 3 }) } }, doc.duracion)
+    for (const a of animaciones(doc.js).filter((x) => linea.html.includes(`id="${x.sel.slice(1)}"`)))
+      assert.equal(corrimiento(a.vars, linea.id, r), 0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
