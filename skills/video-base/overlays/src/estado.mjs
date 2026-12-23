@@ -18,6 +18,7 @@ export const MEDIDAS = {
   posicionY: 0.76,
   margenX: 0.06,
   interlineado: 1.2,
+  interlineadoTextos: 1.15,
   subirSlide: 45,
   animacion: 'pop',
   textosAncho: 0.86,
@@ -179,6 +180,64 @@ export const MEDIDAS = {
     letra: '#0b0e11',
   },
   halo: { radio: 0.25, opacidad: 0.7 },
+  plantillasTexto: {
+    titulo: {
+      peso: 800,
+      espaciado: -0.01,
+      sombraY: 5,
+      sombraDifuso: 20,
+      sombraOpacidad: 0.6,
+      rellenoX: 0,
+      rellenoY: 0,
+      radio: 0,
+      fondoColor: '#050910',
+      fondoOpacidad: 0,
+      borde: 0,
+      bordeColor: '#323c49',
+    },
+    etiqueta: {
+      peso: 800,
+      espaciado: 0,
+      sombraY: 5,
+      sombraDifuso: 20,
+      sombraOpacidad: 0.6,
+      rellenoX: 22.5,
+      rellenoY: 7.5,
+      radio: 10,
+      fondoColor: '#050910',
+      fondoOpacidad: 0.78,
+      borde: 0,
+      bordeColor: '#323c49',
+    },
+    pill: {
+      peso: 800,
+      espaciado: 0,
+      sombraY: 5,
+      sombraDifuso: 20,
+      sombraOpacidad: 0.6,
+      rellenoX: 30,
+      rellenoY: 12.5,
+      radio: 999,
+      fondoColor: '#050910',
+      fondoOpacidad: 0,
+      borde: 2.5,
+      bordeColor: '#323c49',
+    },
+    minimal: {
+      peso: 700,
+      espaciado: 0,
+      sombraY: 2.5,
+      sombraDifuso: 10,
+      sombraOpacidad: 0.5,
+      rellenoX: 0,
+      rellenoY: 0,
+      radio: 0,
+      fondoColor: '#050910',
+      fondoOpacidad: 0,
+      borde: 0,
+      bordeColor: '#323c49',
+    },
+  },
   animaciones: {
     fade: { dur: 0.2, curva: 'suave' },
     pop: { dur: 0.18, curva: 'suave', rebote: 0.06, desde: 0.8, pico: 0.6 },
@@ -406,6 +465,63 @@ export function cssSub(e, letra, familia, animada = false) {
       pildora ? (activa ? { ...relleno, background: e.acento, borderRadius: `${p.radio}em` } : relleno) : undefined,
   }
   return { caja, capas: [fondo, ...textos] }
+}
+
+/** La plantilla de un texto encima del video (`MEDIDAS.plantillasTexto`; una desconocida, Título). */
+const plantillaTexto = (ov) => MEDIDAS.plantillasTexto[ov.plantilla] ?? MEDIDAS.plantillasTexto.titulo
+
+/**
+ * La letra y la sombra de un texto encima del video con la opacidad `op` en cada color, no en el grupo: libass funde
+ * cada capa por su cuenta (la sombra se ve a través de la letra que se funde), y así la previa y Remotion también.
+ */
+export function tintaTexto(ov, op = 1) {
+  const t = plantillaTexto(ov)
+  return {
+    color: conAlfa(ov.color ?? MEDIDAS.color, op),
+    textShadow: `0 ${px(t.sombraY)} ${px(t.sombraDifuso)} ${conAlfa('#000000', t.sombraOpacidad * op)}`,
+  }
+}
+
+/**
+ * El CSS en línea de un texto encima del video (#219) a `letra` px de video, con la familia `familia` y la opacidad
+ * `op` de su animación: el de su plantilla (`MEDIDAS.plantillasTexto`), el mismo en la previa
+ * (`web/src/RecortesClip.tsx`) y en Remotion, y el que dibuja el ASS de `unir.py`. Inter va en la cara estática del
+ * peso de la plantilla (`Inter Sub`), y ninguna fuente se engruesa a mano (`font-synthesis: none`), como en libass. La
+ * caja mide con su relleno y su borde (`border-box`), y su fondo es el del texto (opaco) o el de la plantilla. Con
+ * espaciado, sin ajuste entre pares de letras, como libass. La opacidad va en cada color (`tintaTexto`).
+ */
+export function cssTexto(ov, letra, familia, op = 1) {
+  const t = plantillaTexto(ov)
+  const fondo = ov.fondo
+    ? conAlfa(ov.fondo, op)
+    : t.fondoOpacidad > 0
+      ? conAlfa(t.fondoColor, t.fondoOpacidad * op)
+      : 'none'
+  return {
+    fontFamily: familia,
+    fontWeight: t.peso,
+    fontSize: px(letra),
+    fontSynthesis: 'none',
+    letterSpacing: `${t.espaciado}em`,
+    ...(t.espaciado ? { fontKerning: 'none' } : {}),
+    lineHeight: MEDIDAS.interlineadoTextos,
+    boxSizing: 'border-box',
+    padding: `${t.rellenoY}px ${t.rellenoX}px`,
+    border: t.borde ? `${t.borde}px solid ${conAlfa(t.bordeColor, op)}` : 'none',
+    borderRadius: `${t.radio}px`,
+    background: fondo,
+    ...tintaTexto(ov, op),
+  }
+}
+
+/**
+ * El estilo de una pieza de un texto que anima por palabra (`partesPieza`): su opacidad, en sus colores
+ * (`tintaTexto`), por la del texto `op`.
+ */
+export function estiloPiezaTexto(ov, estilo, op = 1) {
+  if (estilo?.opacity === undefined) return estilo
+  const { opacity, ...resto } = estilo
+  return { ...resto, ...tintaTexto(ov, op * opacity) }
 }
 
 /** El estilo en línea de una capa de un subtítulo animado: la suya, con la opacidad de la animación (y la propia). */

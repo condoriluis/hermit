@@ -8,7 +8,7 @@
  */
 import { familiaFuenteTexto } from '../../shared/recortes'
 import { type EstiloSub, letraEstilo, letraTextos } from '../../shared/subtitulos'
-import { cssSub } from '../../skills/video-base/overlays/src/estado.mjs'
+import { cssSub, cssTexto, estiloPiezaTexto } from '../../skills/video-base/overlays/src/estado.mjs'
 
 // Las piezas del subtítulo, la palabra que se marca y la animación de cada cuadro (Spec 22.C2): las de Remotion
 // (`overlays/src/estado.mjs`), no una copia.
@@ -69,3 +69,19 @@ export function cssSubPrevia(e: EstiloSub, letra: number, animada = false) {
   const familia = e.fuente === 'inter' ? 'Inter Sub' : (familiaFuenteTexto(e.fuente) ?? 'Inter Sub')
   return cssSub(e, letra, `'${familia}', sans-serif`, animada)
 }
+
+/**
+ * El CSS en línea de un texto encima del video a `letra` px de video: el de Remotion (`cssTexto`, el de su plantilla),
+ * con la familia como la declaran las hojas (Inter, en sus caras estáticas `Inter Sub`) y la opacidad `op` de su
+ * animación en cada color.
+ */
+export function cssTextoPrevia(
+  ov: { plantilla?: string; color?: string; fondo?: string; fuente?: string },
+  letra: number,
+  op = 1
+): Record<string, string | number> {
+  const familia = ov.fuente && ov.fuente !== 'inter' ? (familiaFuenteTexto(ov.fuente) ?? 'Inter Sub') : 'Inter Sub'
+  return cssTexto(ov, letra, `'${familia}', sans-serif`, op)
+}
+
+export { estiloPiezaTexto }

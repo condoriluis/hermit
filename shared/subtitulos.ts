@@ -81,8 +81,9 @@ export const MEDIDAS_SUB = {
   /** El centro del subtítulo, en fracción del alto, y el margen de cada lado, en fracción del ancho. */
   posicionY: 0.76,
   margenX: 0.06,
-  /** El alto de cada renglón, en `em`. */
+  /** El alto de cada renglón, en `em`; el de los textos encima del video, aparte. */
   interlineado: 1.2,
+  interlineadoTextos: 1.15,
   /** Lo que sube un texto con la animación `slide`, en px de video. */
   subirSlide: 45,
   /** La animación de un texto que no dice la suya: la misma en la previa, en Remotion y en el ASS. */
@@ -253,6 +254,72 @@ export const MEDIDAS_SUB = {
   pildora: { x: 0.15, radio: 0.2, letra: '#0b0e11' },
   /** El halo de la palabra que suena: su radio en `em` y su opacidad. */
   halo: { radio: 0.25, opacidad: 0.7 },
+  /**
+   * Las 4 plantillas de los textos encima del video (#219), en px de video (no crecen con la letra, como siempre): la
+   * cara estática de Inter (`peso`; otra fuente va en la suya), el espaciado de letras en `em`, la sombra difusa negra
+   * (`sombraY` abajo, `sombraDifuso` de radio, como un `text-shadow`), el relleno de la caja a los lados y arriba y
+   * abajo, su radio, su fondo y su borde. Los colores son de `web/src/tokens.css` (`--scrim`, `--shadow`,
+   * `--shadow-fuerte` y `--line-fuerte`). La previa y Remotion las dibujan con `cssTexto` (`overlays/src/estado.mjs`) y
+   * el ASS de `unir.py`, con libass, igual.
+   */
+  plantillasTexto: {
+    titulo: {
+      peso: 800,
+      espaciado: -0.01,
+      sombraY: 5,
+      sombraDifuso: 20,
+      sombraOpacidad: 0.6,
+      rellenoX: 0,
+      rellenoY: 0,
+      radio: 0,
+      fondoColor: '#050910',
+      fondoOpacidad: 0,
+      borde: 0,
+      bordeColor: '#323c49'
+    },
+    etiqueta: {
+      peso: 800,
+      espaciado: 0,
+      sombraY: 5,
+      sombraDifuso: 20,
+      sombraOpacidad: 0.6,
+      rellenoX: 22.5,
+      rellenoY: 7.5,
+      radio: 10,
+      fondoColor: '#050910',
+      fondoOpacidad: 0.78,
+      borde: 0,
+      bordeColor: '#323c49'
+    },
+    pill: {
+      peso: 800,
+      espaciado: 0,
+      sombraY: 5,
+      sombraDifuso: 20,
+      sombraOpacidad: 0.6,
+      rellenoX: 30,
+      rellenoY: 12.5,
+      radio: 999,
+      fondoColor: '#050910',
+      fondoOpacidad: 0,
+      borde: 2.5,
+      bordeColor: '#323c49'
+    },
+    minimal: {
+      peso: 700,
+      espaciado: 0,
+      sombraY: 2.5,
+      sombraDifuso: 10,
+      sombraOpacidad: 0.5,
+      rellenoX: 0,
+      rellenoY: 0,
+      radio: 0,
+      fondoColor: '#050910',
+      fondoOpacidad: 0,
+      borde: 0,
+      bordeColor: '#323c49'
+    }
+  },
   /**
    * Las 6 animaciones de subtítulos y textos (Spec 22.C2, auditoría 22.A «Las 6 animaciones»), con lo que cada una
    * hace si el proyecto no dice otra cosa: `dur` es lo que dura la entrada y la salida, en s, y `curva`, cómo avanza.
@@ -486,9 +553,23 @@ export function cuadroVideo(formato?: string, resolucion?: string): { ancho: num
 // renglones. `unir.py` lleva la misma cuenta (`paginar_subtitulos`) con la misma tabla, y `server/subtitulos.test.ts`
 // compara las dos. Ningún renglón pasa del ancho de la caja: una palabra más larga que el renglón se parte.
 
-type TablaFuente = { otro: number; anchos: (number | null)[] }
+/** Una fuente de la tabla: sus avances y sus ajustes, `[izquierda, derechas, ajuste]` (el JSON no tipa la tupla). */
+type TablaFuente = { otro: number; anchos: (number | null)[]; ajustes: (string | number)[][] }
 const TABLA = ANCHOS as { caracteres: string; fuentes: Record<string, TablaFuente> }
 const INDICE = new Map(Array.from(TABLA.caracteres).map((c, i) => [c, i]))
+const AJUSTES = new Map<string, Map<string, number>>()
+
+/** El ajuste de cada par de letras de `fuente` que lo tiene (`"AV"` → `em`), de la tabla de anchos. */
+function ajustesDe(fuente: string): Map<string, number> {
+  let pares = AJUSTES.get(fuente)
+  if (!pares) {
+    pares = new Map()
+    for (const [a, derechas, v] of TABLA.fuentes[fuente].ajustes)
+      for (const b of Array.from(String(derechas))) pares.set(`${a}${b}`, Number(v))
+    AJUSTES.set(fuente, pares)
+  }
+  return pares
+}
 
 /** El texto como lo dibuja el estilo: en mayúsculas o como está. */
 export function enCaja(texto: string, estilo: { mayusculas: boolean }): string {
@@ -504,14 +585,25 @@ export function fuenteDeAnchos(estilo: { fuente: string; peso: number }): string
   return estilo.peso <= 700 ? 'inter-700' : estilo.peso >= 900 ? 'inter-900' : 'inter-800'
 }
 
-/** El ancho de un texto en `em` con los avances de `fuente`, más el espaciado de letras del estilo. */
-export function anchoEm(texto: string, espaciado: number, fuente: string): number {
+/**
+ * El ancho de un texto en `em` con los avances de `fuente`, más el espaciado de letras del estilo. Con `ajuste`, también
+ * el ajuste entre pares de letras (kerning), el que suman el navegador y libass: lo que mide el ASS sin Pillow (#219).
+ * Las páginas miden solo con los avances, que no se quedan cortos.
+ */
+export function anchoEm(texto: string, espaciado: number, fuente: string, ajuste = false): number {
   const f = TABLA.fuentes[fuente]
+  const letras = Array.from(texto)
   let w = 0
-  for (const c of Array.from(texto)) {
+  for (const c of letras) {
     const i = INDICE.get(c)
     w += (i === undefined ? null : f.anchos[i]) ?? f.otro
     w += espaciado
+  }
+  if (ajuste) {
+    const pares = ajustesDe(fuente)
+    let suma = 0
+    for (let k = 1; k < letras.length; k++) suma += pares.get(letras[k - 1] + letras[k]) ?? 0
+    w += suma
   }
   return w
 }

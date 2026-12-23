@@ -105,6 +105,7 @@ export const MEDIDAS: Readonly<
     | 'posicionY'
     | 'margenX'
     | 'interlineado'
+    | 'interlineadoTextos'
     | 'subirSlide'
     | 'textosAncho',
     number
@@ -113,6 +114,23 @@ export const MEDIDAS: Readonly<
   readonly estilos: Readonly<Record<string, Omit<EstiloSubResuelto, 'id' | 'color' | 'trazoColor'> & { animacion: string }>>
   readonly color: string
   readonly trazoColor: string
+  readonly plantillasTexto: Readonly<Record<string, PlantillaTexto>>
+}
+
+/** Una plantilla de los textos encima del video (`MEDIDAS_SUB.plantillasTexto`), en px de video. */
+export type PlantillaTexto = {
+  peso: number
+  espaciado: number
+  sombraY: number
+  sombraDifuso: number
+  sombraOpacidad: number
+  rellenoX: number
+  rellenoY: number
+  radio: number
+  fondoColor: string
+  fondoOpacidad: number
+  borde: number
+  bordeColor: string
 }
 
 export function estadoDe(
@@ -147,6 +165,10 @@ export function cssSub(
   capas: CapaSub[]
 }
 export function capaAnimada(c: CapaSub, an: { op: number } | null | undefined): Estilo
+type TextoCss = { plantilla?: string; color?: string; fondo?: string }
+export function tintaTexto(ov: TextoCss, op?: number): Estilo
+export function cssTexto(ov: TextoCss, letra: number, familia: string, op?: number): Estilo
+export function estiloPiezaTexto(ov: TextoCss, estilo: Estilo | undefined, op?: number): Estilo | undefined
 
 export function curvaAnim(curva: string, u: number): number
 export function animResuelta(id: string | undefined, anim?: ParamsAnim | null, texto?: boolean): Anim | null
