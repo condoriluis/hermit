@@ -8,13 +8,13 @@ import { fileURLToPath } from 'node:url'
 import type { McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Browser, Page } from 'playwright-core'
 import { WebSocket } from 'ws'
+import { z } from 'zod'
 import { conectarCDP } from '../playwright.ts'
 import {
   type EstadoVoz,
   NAVEGADOR_VOZ,
   type ProveedorVoz,
   type TrabajoVoz,
-  type VozApi,
   type VozStudio
 } from '../../shared/types.ts'
 import { VENTA } from '../../shared/venta.ts'
@@ -103,6 +103,43 @@ type Cookie = {
   sameSite?: string
   partitionKey?: unknown
 }
+
+// ── Los cuerpos de la API ──────────────────────────────────────────────────────────────────────────────────────────
+// Con la forma que mandan sus clientes: `web/src/Voz.tsx`, `web/src/ElegirVoz.tsx`, el MCP `voz` (`mcp.mjs`) y los
+// scripts de voz de las skills (`voz.py`, `voz_tts.py`, `hacer.py` de El Diff).
+
+/** `POST /api/voz/generar`: el texto (o el archivo con él), la voz y el `.wav` donde va. */
+const PedidoVoz = z.object({
+  texto: z.string().optional(),
+  archivo: z.string().optional(),
+  voz: z.string().optional(),
+  salida: z.string().optional()
+})
+
+/** `POST /api/voz/probar`: una frase con una voz, para oírla antes de elegirla. */
+const PruebaVoz = z.object({ texto: z.string().optional(), voz: z.string().optional() })
+
+/** `POST /api/voz/:motor/elegir`: una voz de la biblioteca (`VozApi`), como la dio la búsqueda. */
+const VozElegida = z.object({
+  voz: z
+    .object({
+      id: z.string(),
+      nombre: z.string(),
+      descripcion: z.string().optional(),
+      muestra: z.string().optional(),
+      usos: z.number().optional()
+    })
+    .optional()
+})
+
+/** `POST /api/voz/:motor/quitar`: el id de una voz tuya. */
+const VozQuitada = z.object({ id: z.string() })
+
+/** `POST /api/voz/:motor/llave`: la llave nueva, o `null` para quitarla. */
+const Llave = z.object({ llave: z.string().nullish() })
+
+/** `POST /api/voz/:motor/clonar`: la grabación, con su tope; lo que pasa se corta mientras llega, con 413. */
+const GRABACION = { max: 25e6, aviso: 'La grabación pesa más de 25 MB: con un minuto basta.' }
 
 /** Lo que el servidor monta: su API, si está generando y la configuración del MCP para los agentes. */
 export function voz(app: string) {
@@ -725,7 +762,7 @@ export function voz(app: string) {
       }
     }
     if (path === '/api/voz/generar' && metodo === 'POST') {
-      const d = await cuerpo<{ texto?: string; archivo?: string; voz?: string; salida?: string }>(req)
+      const d = await cuerpo(req, PedidoVoz)
       let texto = d.texto?.trim()
       // Un guion en Markdown se narra como lo copia «Copiar»: sin títulos ni encabezados.
       if (!texto && d.archivo) {
@@ -760,7 +797,7 @@ export function voz(app: string) {
     if (await deMuestra.api(req, res, path)) return true
     // Oír una voz con tu frase antes de elegirla (el menú «Voz»): sale una vez y se guarda, la segunda no gasta nada.
     if (path === '/api/voz/probar' && metodo === 'POST') {
-      const d = await cuerpo<{ texto?: string; voz?: string }>(req)
+      const d = await cuerpo(req, PruebaVoz)
       const texto = d.texto?.trim().slice(0, PRUEBA_MAXIMA)
       const nombre = d.voz?.trim()
       if (!texto || !nombre) return (enviar(400, { error: 'Escribe una frase y elige una voz.' }), true)
@@ -805,7 +842,7 @@ export function voz(app: string) {
     }
     const elegir = /^\/api\/voz\/(fish|elevenlabs)\/elegir$/.exec(path)
     if (elegir && metodo === 'POST') {
-      const { voz: v } = await cuerpo<{ voz?: VozApi }>(req)
+      const { voz: v } = await cuerpo(req, VozElegida)
       if (!v?.id || !v.nombre) return (enviar(400, { error: 'Falta la voz.' }), true)
       apis.elegir(elegir[1] as ProveedorVoz, {
         id: v.id,
@@ -820,9 +857,8 @@ export function voz(app: string) {
     // Quitar una voz tuya guardada en esta computadora (las que Fish no dejó crear sin saldo).
     const quitar = /^\/api\/voz\/(fish|elevenlabs)\/quitar$/.exec(path)
     if (quitar && metodo === 'POST') {
+      const { id } = await cuerpo(req, VozQuitada)
       try {
-        const { id } = await cuerpo<{ id?: unknown }>(req)
-        if (typeof id !== 'string') return (enviar(400, { error: 'Falta la voz.' }), true)
         apis.quitarTuya(quitar[1] as ProveedorVoz, id)
         return (enviar(200, estado()), true)
       } catch (e) {
@@ -833,16 +869,15 @@ export function voz(app: string) {
     const m = /^\/api\/voz\/(fish|elevenlabs)\/(llave|voces|clonar)$/.exec(path)
     if (m && metodo === 'POST') {
       const motor = m[1] as ProveedorVoz
+      // El cuerpo se lee antes: un cuerpo grande o mal escrito se contesta con su 413 o su 400, no con el de abajo.
+      const { llave } = m[2] === 'llave' ? await cuerpo(req, Llave) : {}
+      const audio = m[2] === 'clonar' ? await bytes(req, GRABACION) : undefined
       try {
-        if (m[2] === 'llave')
-          await apis.guardarLlave(motor, (await cuerpo<{ llave?: string | null }>(req)).llave || null)
+        if (m[2] === 'llave') await apis.guardarLlave(motor, llave || null)
         if (m[2] === 'voces') await apis.actualizar(motor)
-        if (m[2] === 'clonar') {
+        if (audio) {
           const q = new URL(req.url ?? '', 'http://x').searchParams
-          const audio = await bytes(req)
           if (audio.length < 1000) return (enviar(400, { error: 'Elige una grabación de tu voz.' }), true)
-          if (audio.length > 25e6)
-            return (enviar(400, { error: 'La grabación pesa más de 25 MB: con un minuto basta.' }), true)
           await apis.clonar(
             motor,
             q.get('nombre')?.trim() || 'Mi voz',

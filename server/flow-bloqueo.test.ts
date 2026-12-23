@@ -30,7 +30,11 @@ function respuesta() {
 }
 
 async function pedir(f: ReturnType<typeof flow>, metodo: string, ruta: string, datos?: unknown) {
-  const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), { method: metodo, url: ruta }) as unknown as IncomingMessage
+  const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), {
+    method: metodo,
+    url: ruta,
+    headers: {}
+  }) as unknown as IncomingMessage
   const res = respuesta()
   // El servidor recibe la ruta sin la consulta, y `req.url` la lleva entera (de ahí sale `esperar`).
   assert.equal(await f.api(req, res, ruta.split('?')[0]), true)
@@ -67,7 +71,12 @@ test('un rechazo por contenido se apunta y a la tercera Hermit la deja bloqueada
   // Esta escena ya cayó dos veces por su contenido: el rechazo que viene es el tercero y la deja por perdida.
   sembrarRechazos(app, salida, RECHAZOS_PARA_BLOQUEAR - 1)
   const { f, veces } = flowQueRechaza(app)
-  const creado = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'video', prompt: 'un ogro y un gato con botas', salida, hilo: 'h1' })
+  const creado = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'video',
+    prompt: 'un ogro y un gato con botas',
+    salida,
+    hilo: 'h1'
+  })
   // El video gasta: espera el permiso del usuario antes de intentarlo.
   assert.equal(creado.cuerpo.permiso, 'pendiente')
   await pedir(f, 'POST', `/api/flow/permisos/${creado.cuerpo.id}`, { permitir: true, todos: true })
@@ -87,7 +96,12 @@ test('una escena ya bloqueada se contesta al momento y sin volver a tocar Flow',
   sembrarRechazos(app, salida, RECHAZOS_PARA_BLOQUEAR)
   const { f, veces } = flowQueRechaza(app)
   // El agente insiste con otro prompt: da igual, no se vuelve a pedir ni se toca Flow.
-  const creado = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'video', prompt: 'ahora sin el ogro', salida, hilo: 'h1' })
+  const creado = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'video',
+    prompt: 'ahora sin el ogro',
+    salida,
+    hilo: 'h1'
+  })
   assert.equal(creado.cuerpo.estado, 'bloqueado')
   assert.match(creado.cuerpo.aviso, new RegExp(`ya rechazó esta escena ${RECHAZOS_PARA_BLOQUEAR} veces`))
   assert.equal(veces(), 0)
@@ -103,7 +117,13 @@ test('los rechazos se cuentan por escena: otro archivo de la misma escena compar
   sembrarRechazos(app, 'esc-03', RECHAZOS_PARA_BLOQUEAR - 1)
   const { f, veces } = flowQueRechaza(app)
   const salida = resolve(join(app, 'clip-otro-nombre.mp4'))
-  const creado = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'video', prompt: 'la misma escena, otro prompt', salida, escena: 'esc-03', hilo: 'h1' })
+  const creado = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'video',
+    prompt: 'la misma escena, otro prompt',
+    salida,
+    escena: 'esc-03',
+    hilo: 'h1'
+  })
   assert.equal(creado.cuerpo.permiso, 'pendiente')
   await pedir(f, 'POST', `/api/flow/permisos/${creado.cuerpo.id}`, { permitir: true, todos: true })
   const trabajo = await pedir(f, 'GET', `/api/flow/trabajos/${creado.cuerpo.id}?esperar=45`)
@@ -117,7 +137,12 @@ test('una escena bloqueada no se puede esquivar pidiendo el mismo contenido a ot
   // Sin `escena`, la clave es la salida: dos archivos distintos son dos escenas para Hermit (comportamiento de antes).
   sembrarRechazos(app, resolve(join(app, 'clip-a.mp4')), RECHAZOS_PARA_BLOQUEAR)
   const { f, veces } = flowQueRechaza(app)
-  const creado = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'video', prompt: 'el mismo clip', salida: resolve(join(app, 'clip-b.mp4')), hilo: 'h1' })
+  const creado = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'video',
+    prompt: 'el mismo clip',
+    salida: resolve(join(app, 'clip-b.mp4')),
+    hilo: 'h1'
+  })
   assert.notEqual(creado.cuerpo.estado, 'bloqueado')
   assert.equal(creado.cuerpo.permiso, 'pendiente')
   assert.equal(veces(), 0)

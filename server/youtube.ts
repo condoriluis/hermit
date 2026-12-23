@@ -3,6 +3,7 @@ import { mensaje } from '../shared/errores.ts'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, relative, resolve, isAbsolute } from 'node:path'
+import { z } from 'zod'
 import { fechaRitmo, huecos, RITMO_YOUTUBE, validarRitmo } from '../shared/ritmo.ts'
 import { esDeVideo, type Card, type EstadoRitmo, type Model, type Ritmo, type VideoHecho } from '../shared/types.ts'
 import type {
@@ -16,6 +17,7 @@ import type {
   VideoParaYoutube
 } from '../shared/youtube.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
+import { cuerpo, ErrorHttp } from './http.ts'
 import { folderOf, servir, videosDe } from './etapas.ts'
 import { leer, escribir } from './opciones.ts'
 import type { Sessions } from './sessions.ts'
@@ -65,6 +67,16 @@ export interface LecturaYoutube {
 }
 /** Lo más pronto que «Pasar al ritmo nuevo» pone o mueve una fecha: YouTube pide que falten al menos dos minutos. */
 const MARGEN = 10 * 60_000
+/**
+ * El tope de un lote de borradores: hasta 200 publicaciones con su descripción. Antes el tope era de 2 millones de
+ * caracteres, que en UTF-8 llegan a 6 MB: así no se rechaza nada de lo que ya pasaba.
+ */
+const MAX_LOTE = 6 * 1024 * 1024
+/** Un video de Hermit: `buscar` comprueba que sea un video terminado de ese estilo. */
+const Video = z.object({ cardId: z.string(), ruta: z.string() })
+/** Una lista de 1 a 200 `item`; si no, el error es `texto`. */
+const Lote = <T extends z.ZodType>(item: T, texto: string) =>
+  z.array(item).min(1, { error: texto }).max(200, { error: texto })
 
 export function youtube(
   app: string,
@@ -493,14 +505,6 @@ export function youtube(
     res.end(JSON.stringify(data))
     return true
   }
-  async function body(req: IncomingMessage) {
-    let texto = ''
-    for await (const chunk of req) {
-      texto += chunk
-      if (texto.length > 2_000_000) throw new Error('La petición es demasiado grande.')
-    }
-    return JSON.parse(texto || '{}')
-  }
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     if (!url.pathname.startsWith('/api/youtube')) return false
     if (roto)
@@ -552,7 +556,18 @@ export function youtube(
       // le cambia el `publishAt` en YouTube, sin subirlo otra vez.
       if (url.pathname === '/api/youtube/ritmo' && req.method === 'GET') return json(res, 200, estadoRitmo())
       if (url.pathname === '/api/youtube/ritmo' && post) {
-        datos.ritmo = validarRitmo(await body(req), ritmo())
+        // Lo que manda «Ritmo de publicación» (`web/src/Ritmos.tsx`); `validarRitmo` comprueba cada número.
+        const pedido = await cuerpo(
+          req,
+          z.object({
+            porDia: z.number().optional(),
+            cadaDias: z.number().optional(),
+            inicio: z.string().optional(),
+            desde: z.string().optional(),
+            cadaMin: z.number().optional()
+          })
+        )
+        datos.ritmo = validarRitmo(pedido, ritmo())
         guardarDatos()
         return json(res, 200, estadoRitmo())
       }
@@ -578,14 +593,22 @@ export function youtube(
       if (url.pathname === '/api/youtube/eliminar' && post) {
         eliminando = true
         try {
-          const lista = (await body(req)).videos
-          if (!Array.isArray(lista) || !lista.length || lista.length > 200)
-            throw new Error('Selecciona entre 1 y 200 videos subidos.')
+          const { videos: lista } = await cuerpo(
+            req,
+            z.object({
+              videos: Lote(
+                Video.extend({
+                  huella: z.string().regex(/^[a-f0-9]{64}$/, {
+                    error: 'Falta la versión del archivo que quieres eliminar. Vuelve a abrir la galería.'
+                  })
+                }),
+                'Selecciona entre 1 y 200 videos subidos.'
+              )
+            })
+          )
           const seleccionados: { v: VideoHecho; h: string }[] = []
           const rutas = new Set<string>()
           for (const item of lista) {
-            if (!item || typeof item.huella !== 'string' || !/^[a-f0-9]{64}$/.test(item.huella))
-              throw new Error('Falta la versión del archivo que quieres eliminar. Vuelve a abrir la galería.')
             const v = buscar(item.cardId, item.ruta)
             const ruta = resolve(v.ruta).toLowerCase()
             if (rutas.has(ruta)) throw new Error('Un video aparece dos veces en la selección.')
@@ -614,17 +637,21 @@ export function youtube(
         return json(res, 200, recomendar.estado(huella(v.ruta)) ?? null)
       }
       if (url.pathname === '/api/youtube/recomendar' && post) {
-        const b = await body(req)
+        const b = await cuerpo(
+          req,
+          Video.extend({
+            tipo: z.enum(['titulo', 'miniatura', 'descripcion'], { error: 'Elige título, miniatura o descripción.' }),
+            model: z.string().optional(),
+            effort: z.string().optional(),
+            titulo: z.string().optional(),
+            tema: z.string().optional()
+          })
+        )
         const v = buscar(b.cardId, b.ruta)
         const card = cards().find((c) => c.id === v.cardId)!
-        if (!['titulo', 'miniatura', 'descripcion'].includes(b.tipo))
-          throw new Error('Elige título, miniatura o descripción.')
-        if (
-          b.titulo !== undefined &&
-          (typeof b.titulo !== 'string' || !b.titulo.trim() || [...b.titulo].length > 100 || /[<>]/.test(b.titulo))
-        )
+        if (b.titulo !== undefined && (!b.titulo.trim() || [...b.titulo].length > 100 || /[<>]/.test(b.titulo)))
           throw new Error('El título debe tener entre 1 y 100 caracteres, sin < ni >.')
-        if (b.tema !== undefined && (typeof b.tema !== 'string' || b.tema.length > 200))
+        if (b.tema !== undefined && b.tema.length > 200)
           throw new Error('El tema debe ser un texto de hasta 200 caracteres.')
         if (enUso(v)) throw new Error('Espera a que el agente termine de trabajar en este video antes de analizarlo.')
         const s = datos.cuenta && datos.subidas[claveDe(v)]
@@ -647,7 +674,7 @@ export function youtube(
         return servir(req, res, imagen.ruta)
       }
       if (url.pathname === '/api/youtube/elegir-miniatura' && post) {
-        const b = await body(req)
+        const b = await cuerpo(req, Video.extend({ imagen: z.string() }))
         const v = buscar(b.cardId, b.ruta)
         const imagen = validarMiniatura(app, v, b.imagen)
         return json(
@@ -662,9 +689,14 @@ export function youtube(
           return json(res, 400, {
             error: 'Vuelve a conectar YouTube en Opciones para conceder el permiso de programar publicaciones.'
           })
-        const lista = (await body(req)).borradores
-        if (!Array.isArray(lista) || !lista.length || lista.length > 200)
-          throw new Error('Selecciona entre 1 y 200 publicaciones.')
+        // Cada borrador lo comprueba `leerBorrador`, campo por campo.
+        const { borradores: lista } = await cuerpo(
+          req,
+          z.object({
+            borradores: Lote(z.record(z.string(), z.unknown()), 'Selecciona entre 1 y 200 publicaciones.')
+          }),
+          { max: MAX_LOTE }
+        )
         const revisados = []
         for (const input of lista) revisados.push(await leerBorrador(input, programar))
         const fechas = new Set<string>()
@@ -728,7 +760,7 @@ export function youtube(
         return json(res, 200, { guardados: revisados.length, encolados: programar ? revisados.length : 0 })
       }
       if (url.pathname === '/api/youtube/quitar' && post) {
-        const b = await body(req)
+        const b = await cuerpo(req, Video)
         const v = buscar(b.cardId, b.ruta)
         if (!datos.cuenta) throw new Error('Conecta el canal para ver su cola.')
         const clave = claveDe(v)
@@ -742,7 +774,8 @@ export function youtube(
       if (url.pathname === '/api/youtube/cliente' && post) {
         if (activa || autorizando || recomendar.ocupado())
           return json(res, 409, { error: 'Espera a que termine la subida, el análisis o la conexión.' })
-        const cliente = clienteYoutube((await body(req)).cliente)
+        // El JSON de credenciales tal como lo baja Google Cloud: lo comprueba `clienteYoutube`.
+        const cliente = clienteYoutube((await cuerpo(req, z.object({ cliente: z.unknown() }))).cliente)
         credenciales.escribir(CLIENTE, cliente.id)
         credenciales.escribir(SECRETO, cliente.secreto)
         credenciales.escribir(REFRESH, null)
@@ -836,13 +869,28 @@ export function youtube(
         return json(res, 200, estado())
       }
       if (url.pathname === '/api/youtube/subida' && (post || req.method === 'GET')) {
-        const b = post ? await body(req) : Object.fromEntries(url.searchParams)
-        const card = cards().find((c) => c.id === b.cardId)
+        // Sin cliente en la app hoy: todo es opcional y `datosYoutube` comprueba lo que se sube.
+        const b = post
+          ? await cuerpo(
+              req,
+              z.object({
+                cardId: z.string().optional(),
+                ruta: z.string().optional(),
+                titulo: z.string().optional(),
+                descripcion: z.string().optional(),
+                privacidad: z.string().optional(),
+                infantil: z.boolean().optional(),
+                sintetico: z.boolean().optional()
+              })
+            )
+          : Object.fromEntries(url.searchParams)
+        const { cardId, ruta } = b
+        const card = cards().find((c) => c.id === cardId)
         const video =
           card &&
           esDeVideo(card) &&
-          typeof b.ruta === 'string' &&
-          videosDe(card, sessions).find((v) => v.ruta.toLowerCase() === resolve(b.ruta).toLowerCase())
+          typeof ruta === 'string' &&
+          videosDe(card, sessions).find((v) => v.ruta.toLowerCase() === resolve(ruta).toLowerCase())
         if (!video) return json(res, 404, { error: 'Este archivo no es un video terminado de Hermit.' })
         if (!conectado() || !datos.cuenta)
           return post
@@ -886,7 +934,9 @@ export function youtube(
       }
       return json(res, 404, { error: 'No existe esta función de YouTube.' })
     } catch (e) {
-      return json(res, 400, { error: mensaje(e, 'No se pudo completar la petición de YouTube.') })
+      // Un cuerpo demasiado grande sigue siendo 413; lo demás que falla aquí es un pedido que no se puede hacer.
+      const status = e instanceof ErrorHttp ? e.status : 400
+      return json(res, status, { error: mensaje(e, 'No se pudo completar la petición de YouTube.') })
     }
   }
   setTimeout(() => {

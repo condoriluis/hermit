@@ -7,9 +7,32 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { mensaje } from '../shared/errores.ts'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { z } from 'zod'
 import type { ArticulosConfig } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { guardar } from './disco.ts'
+
+/**
+ * Lo que manda `web/src/Articulos.tsx` al guardar y al probar (`ArticulosConfig`). Sin topes de largo: `limpiar` recorta
+ * cada campo, como antes.
+ */
+const Config = z.object({
+  apiUrl: z.string().optional(),
+  apiKey: z.string().optional(),
+  authHeader: z.string().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  endpoint: z.string().optional(),
+  method: z.enum(['POST', 'PUT', 'PATCH']).optional(),
+  plantilla: z.string().optional(),
+  respuesta: z.object({ ok: z.string(), id: z.string(), slug: z.string() }).partial().optional(),
+  estados: z.object({ borrador: z.string(), publicado: z.string() }).partial().optional(),
+  cloudinary: z
+    .object({ cloudName: z.string(), apiKey: z.string(), apiSecret: z.string(), folder: z.string() })
+    .partial()
+    .optional(),
+  categoryId: z.union([z.number(), z.string()]).optional(),
+  status: z.enum(['DRAFT', 'PUBLISHED']).optional()
+}) satisfies z.ZodType<ArticulosConfig>
 
 const vacio = (s: unknown, max = 500) => (typeof s === 'string' ? s.trim().slice(0, max) : '')
 
@@ -102,7 +125,7 @@ export function articulos(app: string) {
     if (path === '/api/articulos/config') {
       if (req.method === 'GET') return (json(res, 200, leer()), true)
       if (req.method === 'POST') {
-        const c = limpiar(await cuerpo<ArticulosConfig>(req))
+        const c = limpiar(await cuerpo(req, Config))
         mkdirSync(dirname(archivo), { recursive: true })
         guardar(archivo, JSON.stringify(c, null, 1))
         return (json(res, 200, c), true)
@@ -111,7 +134,7 @@ export function articulos(app: string) {
     }
     // «Probar conexión»: un GET de lectura al endpoint con la llave — nunca escribe ni publica nada.
     if (path === '/api/articulos/probar' && req.method === 'POST') {
-      const d = await cuerpo<ArticulosConfig>(req)
+      const d = await cuerpo(req, Config)
       const apiUrl = vacio(d.apiUrl, 300)
       const apiKey = vacio(d.apiKey, 500)
       if (!apiUrl || !apiKey) return (json(res, 200, { ok: false, detalle: 'Faltan la dirección o la llave.' }), true)

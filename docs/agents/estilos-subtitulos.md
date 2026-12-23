@@ -180,7 +180,7 @@ campos nuevos son opcionales: un proyecto que ya existe abre y exporta como hoy.
 | **Halo**              | `neon`               | Relleno claro con trazo oscuro fino; solo la palabra activa brilla con el color del acento.                           | Trazo 0,04 em; halo 0,25 em del acento al 70 %; acento `--accent`.                                                    |
 | **Relieve**           | `contorno`           | Letra redonda y gruesa con trazo ancho y una sombra dura desplazada que le da volumen.                                | Lilita One o Archivo Black; trazo 0,10 em; sombra dura 0,06 em abajo a la derecha, `--media-bg`.                      |
 | **Bloque** (nuevo)    | reemplaza la 7.ª     | Frase en minúsculas dentro de una sola tarjeta redondeada que abarca todos los renglones; la palabra activa en color. | Figtree 800; tarjeta `--panel` `#12161b` al 90 %, radio 0,30 em; acento `--accent`.                                   |
-| **Una a una** (nuevo) | —                    | Una sola palabra grande en el centro, la que suena, que entra con «Pop». Para ritmo rápido.                           | Anton o Bebas Neue; tamaño 1,6 × el base; trazo 0,06 em; animación «Pop» por palabra.                                 |
+| **Una a una** (nuevo) | —                    | Una sola palabra grande en el centro, la que suena, que entra con un fundido. Para ritmo rápido.                      | Anton o Bebas Neue; tamaño 1,6 × el base; trazo 0,06 em; animación «Fundido» por palabra.                             |
 
 ### Las 6 animaciones (para subtítulos y textos)
 
@@ -332,6 +332,140 @@ Abre con su estilo y el archivo no cambia. Al exportar:
 - la 7.ª plantilla de antes es la tarjeta de Bloque.
 
 `server/subtitulos.test.ts` («un proyecto de antes…») fija ese ASS.
+
+## 22.C2: las 6 animaciones, hechas (#216)
+
+Fundido (`fade`), Pop (`pop`), Subir (`slide`), Zoom suave (`zoom`), Palabra a palabra (`palabras`) y Máquina de
+escribir (`maquina`), más Ninguna, para los subtítulos y los textos. Cada una entra y sale; su duración (0,1–0,6 s), su
+curva (suave, lineal o pausada) y lo suyo se editan en el Inspector (`ControlesAnimacion` de `Editor.tsx`): el rebote de
+Pop (0–0,15), la dirección y el recorrido de Subir (en `em`), la escala de partida de Zoom suave (1,05–1,30), el tiempo
+entre palabras y el recorrido de Palabra a palabra, y las letras por segundo (15–40) y el cursor de Máquina de escribir.
+
+- **Una tabla:** lo que vale cada una por omisión y sus rangos están en `MEDIDAS_SUB.animaciones` y `rangosAnim`, con su
+  copia en `estado.mjs` y en `unir.py`; `server/subtitulos-renderers.test.ts` las compara.
+- **Una cuenta:** `estadoAnim` (`estado.mjs`) da la pose de cada momento a la previa y a Remotion; `estado_anim` de
+  `unir.py` es la misma, y `server/subtitulos.test.ts` las compara a cada centésima. La curva se parte en 6 tramos rectos
+  a centésimas de segundo (y el pico de Pop): el CSS interpola entre ellos y el ASS pone un evento por tramo con `\t`
+  lineal, `\move` y el alfa de cada color.
+- **En el CSS**, con animación, cada capa de un subtítulo se funde por su cuenta y la sombra va en su propia capa
+  (`capaAnimada`): libass funde letra, trazo y sombra por separado, y la sombra se ve a través de la letra que se funde.
+- **En el ASS**, `\pos` y `\move` van en píxeles enteros, como los subtítulos quietos.
+- **Máquina de escribir** recorre la frase en los textos y la palabra en los subtítulos; lo que aún no se escribió ocupa
+  su sitio, oculto, y el cursor no ocupa nada.
+- **Lo de antes:** un texto con `fade`, `pop` o `slide` y sin `anim` es uno de antes y sigue con sus números. Los
+  subtítulos animan si el proyecto lo pide; si no, toman la de su estilo: Ninguna en todos salvo Una a una, que lleva
+  Fundido en cada palabra. Un proyecto de antes se guarda igual byte a byte y su ASS no cambia (`server/subtitulos.test.ts`).
+
+Medido en Nítido («¿Qué pasó aquí?», de 0,5 a 2,5 s), MAD de zona contra el cuadro suelto de Remotion, en un cuadro de la
+entrada, uno del medio y uno de la salida:
+
+| Animación           | Previa             | ASS                |
+| ------------------- | ------------------ | ------------------ |
+| Fundido             | 0,05 · 0,02 · 0,06 | 2,20 · 2,75 · 2,47 |
+| Pop                 | 0,02 · 0,02 · 0,02 | 4,27 · 2,75 · 4,30 |
+| Subir               | 0,13 · 0,02 · 0,13 | 3,95 · 2,75 · 2,56 |
+| Zoom suave          | 0,12 · 0,02 · 0,12 | 2,69 · 2,75 · 2,77 |
+| Palabra a palabra   | 0,13 · 0,02 · 0,06 | 4,27 · 2,65 · 2,47 |
+| Máquina de escribir | 0,03 · 0,02 · 0,17 | 2,17 · 2,65 · 1,64 |
+| Una a una (Fundido) | 0,01 · 0,02 · 0,02 | 1,40 · 2,18 · 3,27 |
+
+Una a una se mide con su animación por omisión, Fundido en cada palabra («PASÓ» entra a 1,115 s y «AQUÍ?» sale a 2,50
+s: cuadros 35, 45 y 73).
+
+**Diferencia conocida del ASS:** Una a una con Pop elegido a mano sale en el ASS algo distinta de Remotion: 5,14 al
+entrar «PASÓ» y 7,68 al salir «AQUÍ?» (2,18 quieta). La pose es la misma en los dos (escala 1,042 en el cuadro 73, la
+caja de la letra a menos de 1 px), pero libass y Chrome dibujan distinto una letra tan grande (Anton a 1,6×) con su trazo
+mientras se escala; ni corriendo el sitio, el trazo, la sombra o la escala (con `\fs` en vez de `\fscx`) baja de 5,39.
+No entra en el barrido.
+
+Los textos se miden contra Remotion directo, en la entrada, el medio y la salida de cada animación: ver #219, abajo.
+
+## #219: los textos encima del video, iguales en el ASS
+
+Las 4 plantillas de texto (Título, Etiqueta, Pill y Minimal) salen de una tabla, `MEDIDAS_SUB.plantillasTexto`
+(`shared/subtitulos.ts`, con su copia en `estado.mjs` y en `unir.py`): el peso, el espaciado, la sombra, el relleno, el
+radio, el fondo y el borde, en px de video y con los colores de la paleta (`--scrim`, `--shadow`, `--shadow-fuerte` y
+`--line-fuerte`). `cssTexto` (`estado.mjs`) da el CSS a Remotion y a la previa (`cssTextoPrevia`), y `unir.py` dibuja lo
+mismo con libass.
+
+- **La letra:** Inter va en su cara estática (Minimal a 700, las demás a 800), sin engordar ninguna fuente
+  (`font-synthesis: none`). Con espaciado (Título, −0,01 em), sin ajuste entre pares de letras, como libass con `\fsp`;
+  sin él, libass lo ajusta, como el navegador.
+- **La caja:** el relleno y el borde van dentro de su ancho (`border-box`); en el ASS, un dibujo redondeado con el borde
+  por fuera del relleno. El texto parte sus renglones como el navegador (`caja_texto`), al 86 % del cuadro o, en un texto
+  de antes, hasta el borde derecho.
+- **La sombra difusa** es un evento aparte bajo la letra, con `\blur` (la desviación del CSS entre `BLUR_LIBASS`).
+- **La línea de base:** Chrome redondea el ascendente y el descendente a px enteros (y sube el descendente si el redondeo
+  lo recortaba) y asienta la letra en un px entero; un relleno con fracción de px la baja esa fracción. `bases_texto` lo
+  cuenta, y el ASS pone su renglón ahí, con sus centésimas.
+- **Al fundirse,** la opacidad va en cada color (`tintaTexto`), no en el grupo: libass funde cada capa por su cuenta y la
+  sombra se ve a través de la letra, y así la previa y Remotion también.
+- **Sin Pillow,** el ASS mide con la tabla de anchos y el ajuste entre pares de cada fuente (`ajustes.json`, que
+  escribe `anchos_fuentes.py` del GPOS o de la tabla `kern` del mismo TTF), como Pillow. Las páginas de los subtítulos
+  siguen midiendo solo con los avances: en la previa no cambia ninguna página ni ningún renglón. Marcador sin Pillow
+  pasa de 5,12 a 3,83 a 1,20 s (de 2,51 a 2,47 a 3,20 s, de 2,77 a 2,51 a 6,00 s y 4,02 a 8,50 s): lo mismo que con
+  Pillow.
+
+Medido con «¡Nuevo capítulo!» (tamaño 72,5, de 1 a 3 s), MAD de zona contra el cuadro suelto de Remotion en los cuadros
+32, 60 y 88 (entrada, medio y salida). El ASS sale igual con Pillow y sin él (a 0,02):
+
+| Texto                    | Previa             | ASS antes              | ASS ahora          |
+| ------------------------ | ------------------ | ---------------------- | ------------------ |
+| Título                   | 0,27 · 0,27 · 0,27 | 63,43 · 63,43 · 63,43  | 1,54 · 1,54 · 1,54 |
+| Título, Fundido          | 0,30 · 0,27 · 0,30 | 44,61 · 63,43 · 45,20  | 1,18 · 1,54 · 1,27 |
+| Título, Pop              | 0,27 · 0,27 · 0,27 | 63,58 · 63,43 · 64,02  | 1,97 · 1,54 · 1,75 |
+| Título, Subir            | 0,33 · 0,27 · 0,32 | 41,83 · 63,43 · 42,84  | 2,23 · 1,54 · 2,80 |
+| Título, Zoom suave       | 0,35 · 0,27 · 0,35 | 38,02 · 63,43 · 38,31  | 1,59 · 1,54 · 2,06 |
+| Título, Palabra a pal.   | 0,39 · 0,27 · 0,30 | 65,16 · 63,23 · 45,06  | 1,71 · 1,51 · 1,27 |
+| Título, Máquina          | 0,24 · 0,27 · 0,32 | 80,98 · 63,23 · 21,97  | 1,37 · 1,54 · 0,86 |
+| Etiqueta                 | 0,13 · 0,13 · 0,13 | 66,78 · 66,78 · 66,78  | 2,13 · 2,13 · 2,13 |
+| Etiqueta, Fundido        | 0,22 · 0,13 · 0,22 | 46,90 · 66,78 · 47,34  | 1,25 · 2,13 · 1,58 |
+| Etiqueta, Pop            | 0,14 · 0,13 · 0,14 | 65,84 · 66,78 · 65,35  | 3,50 · 2,13 · 3,03 |
+| Etiqueta, Subir          | 0,15 · 0,13 · 0,15 | 43,73 · 66,78 · 44,68  | 2,30 · 2,13 · 2,17 |
+| Etiqueta, Zoom suave     | 0,16 · 0,13 · 0,16 | 38,06 · 66,78 · 39,13  | 3,15 · 2,13 · 2,83 |
+| Etiqueta, Palabra a pal. | 0,06 · 0,13 · 0,21 | 92,71 · 66,78 · 47,34  | 1,86 · 2,42 · 1,58 |
+| Etiqueta, Máquina        | 0,04 · 0,13 · 0,30 | 100,12 · 66,78 · 22,65 | 1,70 · 2,13 · 0,71 |
+| Pill                     | 0,22 · 0,22 · 0,22 | 70,48 · 70,48 · 70,48  | 2,53 · 2,53 · 2,53 |
+| Pill, Fundido            | 0,25 · 0,22 · 0,25 | 49,72 · 70,48 · 50,29  | 1,78 · 2,53 · 1,85 |
+| Pill, Pop                | 0,22 · 0,22 · 0,22 | 70,25 · 70,48 · 70,24  | 3,36 · 2,53 · 3,19 |
+| Pill, Subir              | 0,25 · 0,22 · 0,25 | 46,40 · 70,48 · 47,53  | 2,19 · 2,53 · 1,86 |
+| Pill, Zoom suave         | 0,25 · 0,22 · 0,25 | 41,90 · 70,48 · 42,11  | 2,52 · 2,53 · 2,48 |
+| Pill, Palabra a pal.     | 0,13 · 0,22 · 0,25 | 30,88 · 70,51 · 50,29  | 2,05 · 2,68 · 1,85 |
+| Pill, Máquina            | 0,06 · 0,22 · 0,25 | 20,19 · 70,48 · 24,06  | 1,85 · 2,53 · 1,03 |
+| Minimal                  | 0,21 · 0,21 · 0,21 | 22,75 · 22,75 · 22,75  | 2,04 · 2,04 · 2,04 |
+| Minimal, Fundido         | 0,25 · 0,21 · 0,25 | 16,15 · 22,75 · 16,33  | 1,57 · 2,04 · 1,76 |
+| Minimal, Pop             | 0,22 · 0,21 · 0,22 | 23,50 · 22,75 · 23,90  | 1,36 · 2,04 · 1,43 |
+| Minimal, Subir           | 0,27 · 0,21 · 0,27 | 15,53 · 22,75 · 15,52  | 2,00 · 2,04 · 2,77 |
+| Minimal, Zoom suave      | 0,31 · 0,21 · 0,31 | 14,52 · 22,75 · 14,36  | 1,85 · 2,04 · 1,66 |
+| Minimal, Palabra a pal.  | 0,36 · 0,21 · 0,25 | 24,69 · 22,75 · 16,33  | 2,52 · 1,98 · 1,76 |
+| Minimal, Máquina         | 0,20 · 0,21 · 0,26 | 33,76 · 22,75 · 8,05   | 3,02 · 2,04 · 1,00 |
+| Pill de dos renglones    | 0,23 (cuadro 60)   | 76,56                  | 3,45               |
+| De antes: Título, fade   | 0,35 · 0,25 · 0,35 | 21,19 · 67,63 · 21,47  | 0,87 · 1,85 · 0,89 |
+| De antes: Etiqueta, pop  | 0,19 · 0,13 · 0,19 | 53,30 · 69,60 · 39,56  | 1,22 · 1,96 · 1,60 |
+| De antes: Pill, slide    | 0,25 · 0,22 · 0,25 | 46,79 · 73,79 · 42,08  | 2,04 · 2,72 · 1,67 |
+| Etiqueta en Anton, 1,2×  | 0,00 · 0,00 · 0,00 | 47,86 · 47,86 · 47,86  | 4,58 · 4,58 · 4,58 |
+
+**El ancho de cada letra en libass:** libass toma el avance de cada letra de FreeType con la fuente a 256 px de alto
+(`usWinAscent + usWinDescent`), en px enteros, y lo escala; el navegador usa el avance exacto. En Inter casi no se nota,
+pero en Anton el renglón del ASS salía ~0,5 % más ancho (la etiqueta en Anton quedaba en 5,30). `ancho_libass_em` cuenta
+ese redondeo y el ASS estrecha o ensancha cada renglón con `\fscx` lo que difiere del navegador: con «N N» a 300 px
+el redondeo da lo que mide libass a 0,05 px en Anton, Lilita One, Bebas Neue, Archivo Black e Inter. Una letra con
+hinting propio puede quedar a una unidad (en «capítulo», a 120 px, cuenta 0,7 px de los 1,7 que suma libass).
+
+### Lo que cambia al exportar un texto de antes
+
+El archivo no cambia (`server/subtitulos.test.ts`, «un proyecto de antes con textos de cada plantilla…»). Al exportar sin
+Remotion, cada texto sale como ya se ve en la previa y en Remotion. Antes, libass le ponía a todos un contorno negro de 8
+px (a Pill y a un texto con fondo, un contorno grueso de ese color; a Minimal, nada) y partía los renglones a su manera.
+Ahora:
+
+- su plantilla: la caja oscura y redondeada de Etiqueta, el borde de Pill, la sombra difusa de cada una, sin contorno;
+- Inter en su cara estática (800, o 700 en Minimal);
+- sus renglones, partidos como en la previa (en un texto de antes, hasta el borde derecho del cuadro);
+- su fondo propio, si lo tiene, en la caja;
+- `fade`, `pop` y `slide` con los números de la previa: Pop crece desde 0,75 (antes, desde 0,7);
+- sin Pillow, los subtítulos parten sus renglones con el ajuste entre pares de letras, como con Pillow (antes, «ESTA»
+  bajaba de renglón en el ejemplo de la auditoría).
 
 ## Lo que no se pudo comprobar
 
