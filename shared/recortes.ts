@@ -256,6 +256,10 @@ export type EstadoRearme = {
   etapa?: string
   /** Lo que tardó cada paso de `unir.py`, en el orden en que acabaron (Spec 21). */
   etapas?: EtapaRearme[]
+  /** Los segundos que faltan según la velocidad que midió `unir.py` (`HERMIT_RESTA`); no está hasta que la mide (21.E). */
+  restan?: number
+  /** Si lo paró «Cancelar» (va con «interrumpido»; Spec 21.E). */
+  cancelado?: boolean
 }
 
 /**

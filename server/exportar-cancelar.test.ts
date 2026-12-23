@@ -25,7 +25,7 @@ let carpeta = ''
 let proyecto = ''
 let editor: Awaited<ReturnType<typeof servirEditor>> | undefined
 
-type Estado = EstadoRearme & { cancelado?: boolean; log?: string }
+type Estado = EstadoRearme & { log?: string }
 const FUENTES = ['a', 'b', 'c', 'd']
 
 const ffmpeg = (...args: string[]) => {
