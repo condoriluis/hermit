@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  AUDIO_INSERTADO,
+  argsSoloAudio,
+  audioAlInsertar,
+  FUNDIDO_AL_FINAL,
+  gananciaAlFinal,
+  normalizarSoloAudio,
+  salidaDeAudio,
   type AjusteClip,
   type ClipRecorte,
   calcularPosiciones,
@@ -651,4 +658,79 @@ test('un proyecto de antes se guarda igual, byte a byte; uno con `fuentes` las c
   assert.equal(guardado(viejo, normalizarFuentes(viejo)), antes)
   const manual = { version: 2, clips: {}, fuentes: [], subtitulos: [], formato: 'vertical' }
   assert.deepEqual(JSON.parse(guardado(manual, normalizarFuentes(manual))).fuentes, [])
+})
+
+/* ---------- Solo el audio y los audios de un editor profesional (Spec 15.L) ---------- */
+
+test('el pedido de solo el audio: WAV o M4A, y un audio con su id', () => {
+  assert.deepEqual(normalizarSoloAudio({ soloAudio: 'wav' }), { soloAudio: 'wav' })
+  assert.deepEqual(normalizarSoloAudio({ soloAudio: 'm4a', audioId: 'mus-1' }), { soloAudio: 'm4a', audioId: 'mus-1' })
+  // Nada de MP3 todavía (decisión 8), ni un id sin formato, ni un id vacío.
+  assert.equal(normalizarSoloAudio({ soloAudio: 'mp3' }), undefined)
+  assert.equal(normalizarSoloAudio({ audioId: 'mus-1' }), undefined)
+  assert.deepEqual(normalizarSoloAudio({ soloAudio: 'wav', audioId: ' ' }), { soloAudio: 'wav' })
+  assert.equal(normalizarSoloAudio(undefined), undefined)
+  // Lo que se le pasa a `unir.py`, y dónde deja el archivo: junto al MP4, con el id si es un audio.
+  assert.deepEqual(argsSoloAudio({ soloAudio: 'wav' }), ['--solo-audio', 'wav'])
+  assert.deepEqual(argsSoloAudio({ soloAudio: 'm4a', audioId: 'mus-1' }), [
+    '--solo-audio',
+    'm4a',
+    '--audio-id',
+    'mus-1'
+  ])
+  assert.deepEqual(argsSoloAudio(undefined), [])
+  assert.equal(salidaDeAudio('/p/out/novela-casa.mp4', { soloAudio: 'wav' }), '/p/out/novela-casa.wav')
+  assert.equal(
+    salidaDeAudio('C:\\p\\out\\novela-casa.mp4', { soloAudio: 'm4a', audioId: 'mus-1' }),
+    'C:\\p\\out\\novela-casa-mus-1.m4a'
+  )
+})
+
+test('un audio entra entero, sin cortarse al largo del video, con los fundidos cortos de `AUDIO_INSERTADO`', () => {
+  // Una canción de 2 min en un video de 30 s: entra de 2 min. Lo que pasa del final no suena (y se apaga con él).
+  const musica = audioAlInsertar({ id: 'mus-1', nombre: 'canción', src: 'audio/c.mp3', duracion: 120, en: 4 })
+  assert.deepEqual(musica, {
+    id: 'mus-1',
+    nombre: 'canción',
+    src: 'audio/c.mp3',
+    inicio: 0,
+    fin: 120,
+    en: 4,
+    volumen: AUDIO_INSERTADO.volumen,
+    silencio: false,
+    fadeIn: AUDIO_INSERTADO.fundido,
+    fadeOut: AUDIO_INSERTADO.fundido,
+    ducking: AUDIO_INSERTADO.ducking
+  })
+  // Un sonido suena tal cual, sin ducking, con los mismos fundidos; y entra en su fila si se soltó en una.
+  const sonido = audioAlInsertar({
+    id: 'sfx-1',
+    nombre: 'golpe',
+    src: 'audio/g.wav',
+    duracion: 0.8,
+    en: 1,
+    sonido: true,
+    carril: 2
+  })
+  assert.equal(sonido.volumen, 1)
+  assert.equal(sonido.ducking, 0)
+  assert.equal(sonido.fadeOut, AUDIO_INSERTADO.fundido)
+  assert.equal(sonido.carril, 2)
+  assert.equal(audioAlInsertar({ id: 'm', nombre: 'm', src: 'm.wav', duracion: 7.456, en: -1 }).en, 0)
+  assert.equal(audioAlInsertar({ id: 'm', nombre: 'm', src: 'm.wav', duracion: 7.456, en: 1 }).fin, 7.46)
+})
+
+test('la música que pasa del final del video se apaga con él; la que acaba antes, no', () => {
+  const a = audioAlInsertar({ id: 'mus-1', nombre: 'm', src: 'm.wav', duracion: 20, en: 0 })
+  const total = 10
+  assert.equal(gananciaAlFinal(a, 5, total), 1)
+  assert.equal(gananciaAlFinal(a, total - FUNDIDO_AL_FINAL, total), 1)
+  assert.ok(Math.abs(gananciaAlFinal(a, total - FUNDIDO_AL_FINAL / 2, total) - 0.5) < 1e-9)
+  assert.ok(gananciaAlFinal(a, total - 0.01, total) < 0.01)
+  // Acaba antes del final, o sigue hasta él sin `fin`: suena entera, con sus fundidos.
+  assert.equal(gananciaAlFinal({ ...a, fin: 8 }, 7.9, total), 1)
+  assert.equal(gananciaAlFinal({ ...a, fin: 0 }, 9.9, total), 1)
+  // Entra a medio segundo del final: el fundido es el 90 % de lo que suena, como en `unir.py`.
+  const tarde = { ...a, en: 9.5 }
+  assert.ok(Math.abs(gananciaAlFinal(tarde, total - 0.45 / 2, total) - 0.5) < 1e-9)
 })

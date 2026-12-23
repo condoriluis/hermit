@@ -11,11 +11,16 @@ import { rutaPython } from './medios.ts'
 /*
  * «Exportar MP4» del Editor (`POST /api/recortes/rearmar`) guarda en `revision/rearmar.json` lo que tardó cada paso de
  * `unir.py` (Spec 21). Aquí `unir.py` es uno de mentira, en una app de prueba, que solo escribe lo que escribiría el de
- * verdad: así se prueba lo que hace el servidor con su salida, en un segundo y sin depender de la máquina. Sin FFmpeg
- * (hace el clip) o sin Python (corre `unir.py`), se salta.
+ * verdad: así se prueba lo que hace el servidor con su salida, en un segundo y sin depender de la máquina. Deja en
+ * `revision/args.json` lo que recibió, para ver lo que pide el servidor. Sin FFmpeg (hace el clip) o sin Python (corre
+ * `unir.py`), se salta.
  */
 
-const UNIR = `print("HERMIT_PROGRESO: 10|Analizando clip 1/1", flush=True)
+const UNIR = `import json, sys
+from pathlib import Path
+en = Path(sys.argv[sys.argv.index("--en") + 1])
+(en / "revision" / "args.json").write_text(json.dumps(sys.argv[1:]), encoding="utf-8")
+print("HERMIT_PROGRESO: 10|Analizando clip 1/1", flush=True)
 print("Transcribo 0:05 de voz.", flush=True)
 print("HERMIT_ETAPA: Whisper|1.250|esc-01", flush=True)
 print("HERMIT_PROGRESO: 50|Uniendo clips", flush=True)
@@ -85,4 +90,57 @@ test('rearmar.json guarda los pasos de unir.py en orden, con su detalle', { skip
   // El registro sigue teniendo todo lo que dijo `unir.py`, también las líneas de los pasos.
   assert.match(estado.log ?? '', /HERMIT_ETAPA: Montaje\|2\.500/)
   assert.match(estado.log ?? '', /Transcribo 0:05 de voz\./)
+})
+
+/** Pide algo a la API del Editor y, si lanza un export, espera a que acabe: devuelve su estado y lo que recibió `unir.py`. */
+async function exportar(
+  ruta: string,
+  cuerpo: object
+): Promise<{ status: number; estado?: EstadoRearme & { log?: string }; args?: string[] }> {
+  if (!editor) throw new Error('La API del Editor no arrancó')
+  rmSync(join(proyecto, 'revision', 'args.json'), { force: true })
+  const r = await fetch(`${editor.base}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto, ...cuerpo }) })
+  if (r.status !== 200) return { status: r.status }
+  let estado: EstadoRearme & { log?: string } = { estado: 'corriendo' }
+  for (let i = 0; i < 200 && estado.estado === 'corriendo'; i++) {
+    await new Promise((listo) => setTimeout(listo, 50))
+    const e = await fetch(`${editor.base}/api/recortes/estado?proyecto=${encodeURIComponent(proyecto)}`)
+    estado = await e.json()
+  }
+  assert.equal(estado.estado, 'listo', estado.log ?? '')
+  return { status: 200, estado, args: JSON.parse(readFileSync(join(proyecto, 'revision', 'args.json'), 'utf8')) }
+}
+
+test('«Exportar» pide solo el audio con {soloAudio, audioId}, y el estado dice qué archivo deja', {
+  skip: !hay
+}, async () => {
+  const musica = { id: 'mus-1', nombre: 'musica', src: 'audio/musica.wav', inicio: 0, fin: 10, en: 0, volumen: 0.35 }
+  writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, audios: [musica] }))
+  // La mezcla entera.
+  const entera = await exportar('/api/recortes/rearmar', { soloAudio: 'wav' })
+  assert.equal(entera.status, 200)
+  assert.deepEqual(entera.args?.slice(-2), ['--solo-audio', 'wav'])
+  assert.match(entera.estado?.salidaAudio ?? '', /[\\/]out[\\/][^\\/]+-medir-editor\.wav$/)
+  // Un audio, en M4A: el mismo nombre con su id.
+  const uno = await exportar('/api/recortes/rearmar', { soloAudio: 'm4a', audioId: 'mus-1' })
+  assert.deepEqual(uno.args?.slice(-4), ['--solo-audio', 'm4a', '--audio-id', 'mus-1'])
+  assert.equal(uno.estado?.salidaAudio, entera.estado?.salidaAudio?.replace(/\.wav$/, '-mus-1.m4a'))
+  // El MP4, como siempre: sin nada de audio en lo que recibe `unir.py` ni en el estado.
+  const mp4 = await exportar('/api/recortes/rearmar', {})
+  assert.ok(!mp4.args?.includes('--solo-audio'), String(mp4.args))
+  assert.equal(mp4.estado?.salidaAudio, undefined)
+  // Lo que no se exporta: MP3 (todavía no), o un audio que no está en la línea.
+  assert.equal((await exportar('/api/recortes/rearmar', { soloAudio: 'mp3' })).status, 400)
+  assert.equal((await exportar('/api/recortes/rearmar', { soloAudio: 'wav', audioId: 'mus-9' })).status, 400)
+})
+
+test('el agente pide lo mismo con la acción `render {soloAudio, audioId}`', { skip: !hay }, async () => {
+  const musica = { id: 'mus-1', nombre: 'musica', src: 'audio/musica.wav', inicio: 0, fin: 10, en: 0, volumen: 0.35 }
+  writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, audios: [musica] }))
+  const r = await exportar('/api/recortes/acciones', {
+    acciones: [{ tipo: 'render', soloAudio: 'wav', audioId: 'mus-1' }]
+  })
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.args?.slice(-4), ['--solo-audio', 'wav', '--audio-id', 'mus-1'])
+  assert.match(r.estado?.salidaAudio ?? '', /-mus-1\.wav$/)
 })
