@@ -9,6 +9,11 @@ en tinta sobre lo claro), la rejilla, los clics y el cierre. Lo usa `scripts/hac
     p = plan(m, words)                      # los tiempos y lo que se puede revisar sin material (`--revisa`)
     datos = armar(m, words, hecho, p)       # src/edicion.json, sfx-cues.txt, public/sonido.wav, work/edicion-datos.json
 
+`src/edicion.json` es a la vez la edición que dibuja la plantilla y la declaración del Editor
+(docs/agents/editor-declaracion.md): cada capa con su pieza (texto, subtítulo, material o adorno), los subtítulos
+medidos palabra a palabra (`subtitulos[]`) y el sonido en pistas: la voz (la grabación), la cama (si hay canción) y
+cada efecto. Se escribe una vez, con `declaracion.escribir` (por `Comp.write`).
+
 `m` es momentos.json; `words`, work/tx/words.json; `hecho`, work/material.json (lo deja scripts/material.py).
 
 Qué puede pedir un momento (lo dice entero SKILL.md):
@@ -32,8 +37,14 @@ import ev1_treat                # noqa: E402
 from momentos import anclar, busca, normal, palabras_de  # noqa: E402,F401
 from sonido import mezclar, resolve   # noqa: E402
 from pistas import a_public, duracion_wav   # noqa: E402
+from declaracion import subtitulo_medido   # noqa: E402
 
 ESPECIALES = ('cara', 'negro', 'maquina')
+# El sonido, desde la raíz del proyecto: la grabación, y con canción la premezcla de `bed-mix.py` (voz y cama) y la cama
+# sola que deja a su lado.
+VOZ = 'public/assets/media/vo.wav'
+PREMEZCLA = 'work/premix.wav'
+CAMA = 'work/premix_bed.wav'
 FORMAS = ('serie', 'rafaga', 'tarjetas', 'muro', 'triptico', 'mundo')
 ENTRADAS = ('corte', 'mosaico', 'enfoque', 'negativo', 'blanco', 'glitch')
 GRANDES = {'clave': 'key', 'titulo': 'title', 'choque': 'shock'}
@@ -654,14 +665,14 @@ def grupos(palabras, hasta, cortes):
     tope_n, tope_letras = (3, 17) if VERTICAL else (4, 26)
     cortes = sorted(cortes)
     fuera, g = [], []
-    for w, t, _ in palabras:
+    for w, t, fin in palabras:
         if t >= hasta:
             break
         cambia = g and any(g[0][1] < k <= t + 1e-6 for k in cortes)
         if g and (cambia or len(g) >= tope_n or sum(len(p[0]) + 1 for p in g) + len(w) > tope_letras):
             fuera.append(g)
             g = []
-        g.append((w, t))
+        g.append((w, t, fin))
         if w.rstrip().endswith(('.', ',', '?', '!', ':', ';', '…')):
             fuera.append(g)
             g = []
@@ -671,8 +682,11 @@ def grupos(palabras, hasta, cortes):
 
 
 def subtitulos(e, momentos, corrige, calla):
-    """Las palabras de la toma, cada una en su inicio: blancas, o en tinta donde lo de detrás es claro."""
+    """Las palabras de la toma, cada una en su inicio: blancas, o en tinta donde lo de detrás es claro. Devuelve cada
+    línea medida palabra a palabra para el Editor (`subtitulos[]` de la declaración, con el id de su capa): cada palabra
+    desde que sale hasta que se deja de decir, sin pasar del final de su línea."""
     c = e.c
+    lineas = []
     arreglo = {normal(k): v for k, v in (corrige or {}).items()}
 
     def escrita(w):
@@ -694,7 +708,7 @@ def subtitulos(e, momentos, corrige, calla):
                 continue
             tramo = next((t for t in e.tramos if t[0] <= a + 1e-6 < t[1]), (a, b, 0.3, 'imagen'))
             luz, suelo = tramo[2], tramo[3]
-            palabras = [(escrita(w), t) for w, t in g]
+            palabras = [(escrita(w), t) for w, t, _ in g]
             y = None
             if not VERTICAL:
                 y = '85%' if suelo == 'cara' else '88%' if suelo in ('pagina', 'tarjeta') else None
@@ -711,6 +725,10 @@ def subtitulos(e, momentos, corrige, calla):
                 captions(c, [(palabras, b, 'serif')], y=y)
             else:
                 captions(c, [(palabras, b)], y=y)
+            # La capa que se acaba de poner es la de esta línea: la línea medida lleva su id.
+            lineas.append(subtitulo_medido(c.els[-1]['id'], [(escrita(w), t, min(fin, b) if min(fin, b) > t else b)
+                                                             for w, t, fin in g]))
+    return lineas
 
 
 def rotar_clics(c):
@@ -724,17 +742,19 @@ def rotar_clics(c):
             c.cues[i] = (t, nombre, round(g0 * 0.85 * (g / 0.42), 3))
 
 
-def pistas_de_audio(base, dur):
-    """Las pistas del sonido para el monitor en vivo y la línea de tiempo: la base (voz y cama) y cada
-    efecto en su golpe, cada fuente en `public/sonido/` por `pistas.py` de video-base. El video final no
-    las usa —su audio es `public/sonido.wav`, la mezcla de `sonido.py`—: los `<Audio>` solo viven en el
+def pistas_de_audio(cama, dur):
+    """Las pistas del sonido para el monitor en vivo y la línea de tiempo del Editor, cada fuente en `public/sonido/`
+    por `pistas.py` de video-base: la voz (la grabación, `vo.wav`), la cama sola si hay canción (`cama`: la que deja
+    `bed-mix.py` junto a la premezcla, ya con su nivel, sus cortes y sus fundidos) y cada efecto en su golpe. El video
+    final no las usa —su audio es `public/sonido.wav`, la mezcla de `sonido.py`—: los `<Audio>` solo viven en el
     Player del monitor. Devuelve None si no hay nada que poner."""
     raiz = Path.cwd()
     out = {}
-    if base and os.path.exists(base):
-        rel = a_public(Path(base), 'voz', raiz)
-        n = duracion_wav(raiz / 'public' / rel)
-        out['voz'] = {'src': rel, 'desde': 0, 'hasta': min(round(dur * FPS), round(n * FPS)), 'volumen': 1.0}
+    for clave, src in (('voz', VOZ), ('musica', cama)):
+        if src and os.path.exists(src):
+            rel = a_public(Path(src), clave, raiz)
+            n = duracion_wav(raiz / 'public' / rel)
+            out[clave] = {'src': rel, 'desde': 0, 'hasta': min(round(dur * FPS), round(n * FPS)), 'volumen': 1.0}
     sfx = []
     for line in open('sfx-cues.txt', encoding='utf-8'):
         partes = line.split('#', 1)[0].split()
@@ -794,7 +814,7 @@ def armar(m, words, hecho, p, final=True):
         if t is not None:
             calla[x['k']] = t
         c.escena(' '.join(w for w, _, _ in x['palabras'][:6])[:60] or str(x.get('palabra')), x['t0'], x['t1'])
-    subtitulos(e, p['momentos'], m.get('corrige'), calla)
+    lineas = subtitulos(e, p['momentos'], m.get('corrige'), calla)
     # El cierre: negro tras la última palabra, con su golpe.
     c.clip(p['cola'], p['dur'], '<div class="ev1-layer ev1-black"></div>', z=95)
     sfx(c, p['cola'], 'outro', 0.8)
@@ -802,10 +822,11 @@ def armar(m, words, hecho, p, final=True):
     if final and huecos:
         raise SystemExit(f"✗ quedan momentos sin su material: {', '.join(str(k + 1) for k in huecos)}")
     c.write_cues('sfx-cues.txt')
-    base = 'work/premix.wav' if os.path.exists('work/premix.wav') else 'public/assets/media/vo.wav'
-    mezclar(base, 'sfx-cues.txt', 'public/sonido.wav', p['dur'])
+    # La mezcla del video: la premezcla (voz y cama) si hay canción, si no la voz. La cama sola va en su pista.
+    con_cama = os.path.exists(PREMEZCLA)
+    mezclar(PREMEZCLA if con_cama else VOZ, 'sfx-cues.txt', 'public/sonido.wav', p['dur'])
     c.write('src/edicion.json', audio='sonido.wav', title=str(m.get('titulo') or 'Documental'),
-            sonido=pistas_de_audio(base, p['dur']))
+            sonido=pistas_de_audio(CAMA if con_cama else None, p['dur']), subtitulos=lineas)
     cortes = sorted(set(e.cortes))
     huecos_t = [round(b - a, 2) for a, b in zip(cortes, cortes[1:] + [p['fin']])]
     datos = {'dur': p['dur'], 'fin': p['fin'], 'momentos': len(p['momentos']), 'cortes': cortes,
