@@ -11,5 +11,8 @@ export type Estado = {
   textos: { i: number; op: number; extraT: string }[]
 }
 
+/** La tabla de medidas en px de video y `em` (copia de `MEDIDAS_SUB` de `shared/subtitulos.ts`). */
+export const MEDIDAS: Readonly<Record<'letraAncho' | 'letraAlto' | 'paso' | 'letraMinima' | 'textos' | 'textosMinima' | 'posicionY' | 'margenX' | 'interlineado' | 'subirSlide', number>> & { readonly espaciado: Readonly<Record<string, number>> }
+
 export function estadoDe(props: { subtitulos?: Subtitulo[]; textos?: Texto[] }, frame: number, fps: number): Estado
 export function firmaDe(estado: Estado): string
