@@ -41,7 +41,8 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
     const pedir = async (ruta: string, cuerpo?: object, destino = servicio) => {
       const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), {
         method: cuerpo ? 'POST' : 'GET',
-        url: ruta
+        url: ruta,
+        headers: {}
       })
       const partes: Buffer[] = []
       let status = 0
@@ -260,7 +261,8 @@ test('una imagen subida entra a la galería lista para editarla, con su formato 
     const pedir = async (ruta: string, cuerpo?: object) => {
       const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), {
         method: cuerpo ? 'POST' : 'GET',
-        url: ruta
+        url: ruta,
+        headers: {}
       })
       const partes: Buffer[] = []
       let status = 0
@@ -347,7 +349,8 @@ test('la cola del estudio acepta hasta LIMITE_ESTUDIO (10) pedidos activos y rec
     const pedir = async (cuerpo: object) => {
       const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(cuerpo))]), {
         method: 'POST',
-        url: '/api/flow/estudio'
+        url: '/api/flow/estudio',
+        headers: {}
       })
       const partes: Buffer[] = []
       let status = 0
@@ -377,7 +380,7 @@ test('la cola del estudio acepta hasta LIMITE_ESTUDIO (10) pedidos activos y rec
     assert.equal(await pedir({ prompt: 'Imagen 11', estilo: 'realista', modelo: 'chatgpt', formato: '9:16' }), 409)
     soltar()
     for (let i = 0; i < 40; i++) {
-      const req = Object.assign(Readable.from([]), { method: 'GET', url: '/api/flow/estudio' })
+      const req = Object.assign(Readable.from([]), { method: 'GET', url: '/api/flow/estudio', headers: {} })
       const partes: Buffer[] = []
       const res = Object.assign(
         new Writable({
