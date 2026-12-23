@@ -2027,8 +2027,10 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
     pos_sub = f"{{\\an5\\pos({cx},{round(cy)})}}"
     lineas = []
     # Medidor con el MISMO TTF que se quema (assets/fonts de video-base), a la letra de la tabla: con él se parte cada
-    # renglón como el navegador de la previa (sin máximo de renglones) y se mide la tarjeta de Bloque.
-    medidor = None
+    # renglón como el navegador de la previa (sin máximo de renglones) y se miden los fondos y la píldora. Sin Pillow
+    # (no siempre está), con la tabla de anchos de las páginas (`ancho_em`), que no ajusta los pares de letras.
+    fuente_anchos = fuente_de_anchos(e)
+    medidor = lambda t: ancho_em(t, 0, fuente_anchos) * letra + espaciado * len(t)  # noqa: E731
     if subs_palabras is not None:
         try:
             from PIL import ImageFont
@@ -2039,7 +2041,7 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
                 _rasgos = ["-kern"] if espaciado else None
                 medidor = lambda t, _fm=_fm: _fm.getlength(t, features=_rasgos) + espaciado * len(t)
         except Exception:
-            medidor = None
+            pass
     if subs_palabras is not None and e["activa"] == "sola":
         # Una a una: la palabra que suena, sola en el centro, desde que empieza hasta que empieza la siguiente.
         for sb in subs_palabras:
@@ -2057,7 +2059,7 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
                 if b - a >= 0.001:
                     lineas.append(f"Dialogue: 1,{tiempo(a)},{tiempo(b)},Base,,0,0,0,,{pos_sub}{limpio(w.get('t'))}")
     elif subs_palabras is not None:
-        esp_w = medidor(" ") if medidor else letra * 0.3
+        esp_w = medidor(" ")
         # El margen de la píldora a los dos lados de cada palabra (en todas, para que la línea no se mueva), y el del
         # fondo a los dos lados de cada renglón: los mismos que reserva el CSS.
         extra = 2 * pild["x"] * letra if e["activa"] == "pildora" else 0.0
@@ -2099,17 +2101,6 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
                 # Sin tiempos por palabra ninguna suena: el texto, con su fondo.
                 items = [(t, -1.0, -1.0) for t in limpio(sb.get("texto")).split()]
             if not items:
-                continue
-            if medidor is None:
-                # Sin PIL ni la fuente: un diálogo, con el resaltado de libass (`\kf`) y su corte.
-                partes = []
-                for k, (wt, s, e2) in enumerate(items):
-                    sep = "\\N" if k in cortes_lin else ("" if k == 0 or k in pegadas else " ")
-                    partes.append(sep + (f"{{\\kf{max(5, int(round((e2 - s) * 100)))}}}" if s >= 0 else "") + wt)
-                lineas.append(
-                    f"Dialogue: 1,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}"
-                    f"{{\\1c{color_acc}\\2c{color_pri}}}{''.join(partes)}"
-                )
                 continue
             vis: list[list[tuple[str, float, float, float, bool]]] = []
             cur: list[tuple[str, float, float, float, bool]] = []

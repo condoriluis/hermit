@@ -284,6 +284,14 @@ Los 8 estilos de la propuesta reemplazan a las plantillas. Cada uno es una fila 
   filtro `subtitles` maquetaba sin kerning, y «PASÓ» salía 8 px más ancho. Un cambio de color corta el ajuste en libass y
   en el navegador no: la etiqueta que cierra la palabra marcada va tras el espacio que la sigue, porque «, » se ajusta en
   Inter. Con espaciado, ninguno de los dos ajusta (`font-kerning: none`).
+- **Sin Pillow** (no está en el CI, y la app instalada lo pide solo para las skills que lo usan), el ASS mide con la
+  tabla de anchos de las páginas (`ancho_em`), no con el TTF cargado: dibuja los mismos renglones, la placa, la banda,
+  la tarjeta y la píldora en su sitio. La tabla no lleva el ajuste entre pares de letras, así que cada fondo sale un
+  poco más ancho que su texto (hasta un 2 % en las mayúsculas de Inter, y la píldora de una palabra hasta un 4 %); la
+  MAD de zona contra el ASS con Pillow no pasa de 2,04 (Placa a 1,20 s). Sin máximo de renglones, donde el ASS parte
+  como el navegador, una línea justa puede bajar su última palabra al renglón siguiente («un proyecto de antes…» fija
+  los dos casos). Los tests que comparan el ASS con las páginas corren con Pillow y con un `PIL` que no se deja
+  importar.
 - **La altura:** libass centra el alto de `usWinAscent + usWinDescent`, y el navegador el de la fuente
   (`metricas_ass`). En Anton, la letra del ASS caía 0,11 em más abajo.
 - **El difuminado:** `\blur b` de libass es una gaussiana de desviación 0,84·b (`BLUR_LIBASS`).
