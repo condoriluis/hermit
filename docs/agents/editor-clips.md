@@ -95,6 +95,7 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 ### F5 Color/efectos/exportación (completa)
 
 - [x] Filtros y ajustes de color con intensidad y keyframes (previa por CSS, aproximada).
+- [x] Keyframes de escala, giro, posición y opacidad en el export como en la previa (`imagen()` de `unir.py`): `perspective` lleva las cuatro esquinas a tamaño fijo y `eq` funde a negro, solo en los clips que los mueven (#262).
 - [x] Export preset (`9:16` / `16:9` / `1:1`, resolución, fps/bitrate/códec) con progreso real.
 - [ ] «Rearmar» repite solo lo guardado: `lanzarRearme` pasa el preset (`server/recortes.ts:617-651`) y `unir.py` lee `recortes.json`. Desde la 15.A el agente guarda ahí lo que antes eran `--hasta` (`hasta` del clip), `--sin-recortar` (`hasta` = su duración) y `--sin-subtitulos` (`subtitulos: []`); y el largo total (`--duracion`) se traduce una vez al `hasta` del último clip, quitando con `delete` los clips que sobran enteros, sin campo aparte (decisión 4a del dueño; `NOVELA.md`, paso 7). Falta `--forzar` (15.F): un proyecto que necesitó `--forzar` se detiene otra vez en el control del guion al rearmar. El corte automático se lee con un decimal (`unir.py:247`, `finAutoDe` en `server/recortes.ts:282-295`).
 - [ ] La portada no está en el Editor: `unir.py:1432-1440` la vuelve a poner como primer cuadro y el export dura un cuadro más que la línea de tiempo.

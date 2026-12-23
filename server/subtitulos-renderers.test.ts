@@ -14,6 +14,10 @@
  *   sus dependencias y un Chromium: sin ellos esa prueba se salta y dice por qué. El test no instala nada.
  * - Sin Pillow (no está en el CI ni siempre en la app instalada), el ASS mide con la tabla de anchos y dibuja cada estilo
  *   como con Pillow: el ASS se quema también con un `PIL` que no se deja importar primero en `PYTHONPATH`.
+ * - Las 6 animaciones de 22.C2, en los subtítulos (y Una a una con su fundido por palabra), en un cuadro de su entrada,
+ *   uno del medio y uno de su salida, con la misma tolerancia.
+ * - Los textos encima del video (#219): cada plantilla, quieta y con cada animación, en su entrada, su medio y su
+ *   salida, y los textos de antes, con su fuente, su color y su fondo, con la misma tolerancia, con Pillow y sin él.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -21,11 +25,26 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { after, before, type TestContext, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { PLANTILLAS_SUB } from '../shared/recortes.ts'
-import { estiloSub, letraSubtitulos, MEDIDAS_SUB } from '../shared/subtitulos.ts'
-import { activasDe, capaPrevia, cssSubPrevia, piezasSub } from '../web/src/overlay-previa.ts'
+import { ANIMACIONES_TEXTO, PLANTILLAS_SUB } from '../shared/recortes.ts'
+import { estiloSub, letraSubtitulos, letraTexto, MEDIDAS_SUB } from '../shared/subtitulos.ts'
+import {
+  activasDe,
+  animSubDe,
+  capaAnimada,
+  capaPrevia,
+  cssSubPrevia,
+  cssTextoPrevia,
+  ESTILO_CURSOR,
+  ESTILO_OCULTO,
+  estadoSubAnim,
+  estiloPiezaTexto,
+  estadoTexto,
+  partesPieza,
+  piezasSub,
+  piezasTexto
+} from '../web/src/overlay-previa.ts'
 import { rutaPython } from './medios.ts'
 
 const REPO = join(import.meta.dirname, '..')
@@ -123,8 +142,13 @@ function quemarAss(
     )
     writeFileSync(ass, texto)
   }
+  return quemarArchivo(ass, `${nombre}${pil ? '' : '-sin-pil'}-${cuadro}`, cuadro, w, h)
+}
+
+/** Un archivo ASS quemado con libass sobre el gris, en el cuadro `cuadro`. */
+function quemarArchivo(ass: string, nombre: string, cuadro: number, w = 1080, h = 1920) {
   const fuentes = join(VIDEO_BASE, 'assets', 'fonts').replaceAll('\\', '/').replace(':', '\\:')
-  const png = join(carpeta, `${nombre}${pil ? '' : '-sin-pil'}-${cuadro}.png`)
+  const png = join(carpeta, `${nombre}.png`)
   const r = spawnSync('ffmpeg', [
     ...['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=0x9aa0a6:s=${w}x${h}:r=30:d=10,format=rgb24`],
     ...[
@@ -213,6 +237,11 @@ const CUADROS = [36, 96, 180, 255] // 1,20 · 3,20 · 6,00 · 8,50 s
 test('la tabla de medidas es la misma en la previa, en Remotion y en el ASS', {
   skip: !hay && 'sin Python'
 }, async () => {
+  // Con las 6 animaciones de 22.C2 y lo que se edita de ellas.
+  assert.deepEqual(
+    Object.keys(MEDIDAS_SUB.animaciones),
+    ANIMACIONES_TEXTO.filter((a) => a.id !== 'ninguna').map((a) => a.id)
+  )
   const { MEDIDAS } = await import(pathToFileURL(join(OVERLAYS, 'src', 'estado.mjs')).href)
   assert.deepEqual(MEDIDAS, MEDIDAS_SUB, 'la copia de Remotion (estado.mjs) no es la de shared/subtitulos.ts')
   const enPython = JSON.parse(conUnir('print(json.dumps(unir.MEDIDAS_SUB))', null))
@@ -413,23 +442,33 @@ const sinRenderers = !hay
       ? 'sin Chromium (HERMIT_CHROME, o el de Playwright)'
       : false
 
-/** El cuadro suelto de Remotion de cada estilo y cuadro, con las props que le pasa `unir.py` (el estilo resuelto). */
-async function cuadrosRemotion(dir: string) {
+/** Un caso que se dibuja en los tres: el estilo de los subtítulos (con su animación), los subtítulos, los textos y
+ *  los cuadros que se comparan. */
+type Caso = {
+  nombre: string
+  est: Record<string, unknown>
+  subs: typeof SUBS
+  textos: Record<string, unknown>[]
+  cuadros: number[]
+}
+
+/** El cuadro suelto de Remotion de cada caso y cuadro, con las props que le pasa `unir.py` (el estilo resuelto). */
+async function cuadrosRemotion(dir: string, casos: Caso[]) {
   const { bundle } = requerir('@remotion/bundler')
   const { renderStill, selectComposition } = requerir('@remotion/renderer')
   const serveUrl = await bundle({ entryPoint: join(OVERLAYS, 'src', 'index.tsx') })
-  for (const plantilla of PLANTILLAS) {
+  for (const caso of casos) {
     const inputProps = JSON.parse(
-      conUnir('print(json.dumps(unir.props_overlays(1080, 1920, 30, 10, "vertical", datos["subs"], datos["e"], [])))', {
-        subs: SUBS,
-        e: { plantilla }
-      })
+      conUnir(
+        'print(json.dumps(unir.props_overlays(1080, 1920, 30, 10, "vertical", datos["subs"], datos["e"], datos["t"])))',
+        { subs: caso.subs, e: caso.est, t: caso.textos }
+      )
     )
     const composition = await selectComposition({ serveUrl, id: 'Overlays', inputProps, browserExecutable: CHROME })
-    for (const frame of CUADROS)
+    for (const frame of caso.cuadros)
       await renderStill({
         ...{ composition, serveUrl, inputProps, frame, browserExecutable: CHROME },
-        output: join(dir, `remotion-${plantilla}-${frame}.png`)
+        output: join(dir, `remotion-${caso.nombre}-${frame}.png`)
       })
   }
 }
@@ -440,9 +479,18 @@ const enLinea = (o: Record<string, unknown> | undefined) =>
     .map(([k, v]) => `${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${v}`)
     .join(';')
 
-/** La previa: la capa de `capaPrevia` con las hojas de la web y el DOM de subtítulos de RecortesClip.tsx (sus capas y
- *  sus piezas, con el CSS de `cssSubPrevia`). */
-async function cuadrosPrevia(dir: string, escala: number) {
+/** Las partes de una pieza animada, como las dibuja RecortesClip.tsx. */
+const partesHtml = (partes: { t: string; oculta?: true; cursor?: true }[]) =>
+  partes
+    .map(
+      (pa) =>
+        `<span style="${enLinea(pa.cursor ? ESTILO_CURSOR : pa.oculta ? ESTILO_OCULTO : undefined)}">${pa.t}</span>`
+    )
+    .join('')
+
+/** La previa: la capa de `capaPrevia` con las hojas de la web y el DOM de subtítulos y textos de RecortesClip.tsx (sus
+ *  capas, sus piezas y su animación, con el CSS de `cssSubPrevia` y la cuenta de `overlay-previa.ts`). */
+async function cuadrosPrevia(dir: string, escala: number, casos: Caso[]) {
   const { chromium: navegadores } = createRequire(import.meta.url)('playwright-core')
   const hojas = ['tokens.css', 'styles.css', 'Recortes.css'].map((f) => pathToFileURL(join(REPO, 'web', 'src', f)).href)
   const navegador = await navegadores.launch({ executablePath: CHROME })
@@ -451,40 +499,100 @@ async function cuadrosPrevia(dir: string, escala: number) {
       viewport: { width: 1080 * escala, height: 1920 * escala },
       deviceScaleFactor: 1 / escala
     })
-    for (const tpl of PLANTILLAS) {
-      const e = estiloSub({ plantilla: tpl })
+    for (const caso of casos) {
+      const e = estiloSub(caso.est)
+      const animSub = animSubDe(caso.est, e)
       const capa = capaPrevia({ ancho: 1080, alto: 1920 }, 1920 * escala, 81, e.escala)
-      const css = cssSubPrevia(e, capa.letraSub)
-      for (const frame of CUADROS) {
+      const css = cssSubPrevia(e, capa.letraSub, !!animSub)
+      for (const frame of caso.cuadros) {
         const t = frame / 30
-        const sub = SUBS.find((s) => t >= s.inicio && t <= s.fin)
+        const sub = caso.subs.find((x) => t >= x.inicio && t <= x.fin)
         const piezas = sub ? piezasSub(sub, activasDe(sub, t, e), e) : []
+        const an = sub ? estadoSubAnim(sub, t, e, animSub) : null
         const capas = css.capas
           .map(
             (c) =>
-              `<div style="${enLinea(c.capa)}"><span style="${enLinea(c.texto)}">${piezas
-                .map(
-                  (p) =>
-                    `${p.antes === '\n' ? '<br>' : p.antes}<span style="${enLinea(c.palabra(p.activa))}">${p.t}</span>`
-                )
+              `<div style="${enLinea(capaAnimada(c, an))}"><span style="${enLinea(c.texto)}">${piezas
+                .map((p) => {
+                  const { estilo, partes } = partesPieza(p, an ?? undefined)
+                  const dentro = partes.length === 1 && !partes[0].oculta ? partes[0].t : partesHtml(partes)
+                  return `${p.antes === '\n' ? '<br>' : p.antes}<span style="${enLinea({ ...c.palabra(p.activa), ...estilo })}">${dentro}</span>`
+                })
                 .join('')}</span></div>`
           )
+          .join('')
+        const subHtml = sub
+          ? `<div class="monitor-sub" style="top:${MEDIDAS_SUB.posicionY * 100}%;${enLinea(css.caja)};${an ? `transform:translateY(-50%)${an.t}` : ''}">${capas}</div>`
+          : ''
+        const textosHtml = caso.textos
+          .map((ov) => {
+            const anim = estadoTexto(ov as never, t)
+            if (!anim) return ''
+            const trozos = anim.an ? piezasTexto(ov as never) : null
+            const cuerpo = trozos
+              ? trozos.piezas
+                  .map((p) => {
+                    const { estilo, partes } = partesPieza(p, anim.an)
+                    return `${p.antes}<span style="${enLinea(estiloPiezaTexto(ov, estilo, anim.op))}">${partesHtml(partes)}</span>`
+                  })
+                  .join('') + trozos.fin
+              : String(ov.texto)
+            const estilo = {
+              left: `${Number(ov.x ?? 0.5) * 100}%`,
+              top: `${Number(ov.y ?? 0.22) * 100}%`,
+              transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
+              ...cssTextoPrevia(
+                ov,
+                ov.tamano ? letraTexto({ ancho: 1080, alto: 1920 }, ov as { tamano?: number }) : capa.letraTexto,
+                anim.op
+              ),
+              ...(ov.tamano ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` } : {})
+            }
+            return `<div class="monitor-texto" style="${enLinea(estilo)}">${cuerpo}</div>`
+          })
           .join('')
         const html = `<!doctype html><html><head><meta charset="utf-8">${hojas.map((h) => `<link rel="stylesheet" href="${h}">`).join('')}
 <style>html,body{margin:0;background:#9aa0a6;overflow:hidden}.mon{position:relative;width:${1080 * escala}px;height:${1920 * escala}px}</style></head>
 <body><div class="mon"><div class="monitor-capas"><div class="monitor-capas-video" style="width:${capa.ancho}px;height:${capa.alto}px;zoom:${capa.zoom};transform:scale(${capa.escala})">
-<div class="monitor-sub" style="top:${MEDIDAS_SUB.posicionY * 100}%;${enLinea(css.caja)}">${capas}</div>
+${textosHtml}${subHtml}
 </div></div></div></body></html>`
         const archivo = join(dir, 'previa.html')
         writeFileSync(archivo, html)
         await pagina.goto(pathToFileURL(archivo).href)
         await pagina.evaluate(() => document.fonts.ready)
-        await pagina.screenshot({ path: join(dir, `previa-${tpl}-${frame}.png`) })
+        await pagina.screenshot({ path: join(dir, `previa-${caso.nombre}-${frame}.png`) })
       }
     }
   } finally {
     await navegador.close()
   }
+}
+
+/** El ASS del caso quemado con libass, en el cuadro `cuadro`. */
+function assDeCaso(caso: Caso, cuadro: number, pil = true) {
+  const nombre = `${caso.nombre}${pil ? '' : '-sin-pil'}`
+  const ass = join(carpeta, `${nombre}.ass`)
+  if (!existsSync(ass))
+    writeFileSync(
+      ass,
+      conUnir(
+        'sys.stdout.write(unir.ass([], 1080, 1920, sub_estilo=datos["est"], textos=datos["t"], subs_palabras=datos["subs"]))',
+        { est: caso.est, subs: caso.subs, t: caso.textos },
+        pil
+      )
+    )
+  return quemarArchivo(ass, `${nombre}-${cuadro}`, cuadro)
+}
+
+/** Las MAD de zona de un caso en un cuadro: previa y ASS contra Remotion. Con `pil` en falso, el ASS sale sin Pillow. */
+function medir(dir: string, caso: Caso, frame: number, pil = true) {
+  const remotion = rgb(join(dir, `remotion-${caso.nombre}-${frame}.png`), 1080, 1920)
+  const previa = rgb(join(dir, `previa-${caso.nombre}-${frame}.png`), 1080, 1920)
+  const ass = assDeCaso(caso, frame, pil)
+  const [cr, cp, ca] = [caja(remotion), caja(previa), caja(ass)]
+  assert.ok(cr && cp && ca, `${caso.nombre} ${frame}: un renderer no dibujó nada`)
+  const zona = union([cr, cp, ca])
+  return { remotion, ass, previa: madZona(previa, remotion, zona), madAss: madZona(ass, remotion, zona) }
 }
 
 // Lo que aún pasa de la tolerancia en el ASS, con su porqué: se mide y se dice, pero no se exige. Una a una dibuja la
@@ -500,20 +608,20 @@ test('los tres renderers dibujan cada estilo como el cuadro suelto de Remotion',
 }, async (t) => {
   const dir = join(carpeta, 'renderers')
   mkdirSync(dir, { recursive: true })
-  await cuadrosRemotion(dir)
-  await cuadrosPrevia(dir, 0.4)
-  for (const tpl of PLANTILLAS)
+  const casos = PLANTILLAS.map((tpl) => ({
+    nombre: tpl,
+    est: { plantilla: tpl },
+    subs: SUBS,
+    textos: [],
+    cuadros: CUADROS
+  }))
+  await cuadrosRemotion(dir, casos)
+  await cuadrosPrevia(dir, 0.4, casos)
+  for (const caso of casos)
     for (const frame of CUADROS) {
-      const remotion = rgb(join(dir, `remotion-${tpl}-${frame}.png`), 1080, 1920)
-      const previa = rgb(join(dir, `previa-${tpl}-${frame}.png`), 1080, 1920)
-      const ass = quemarAss(`r-${tpl}`, { plantilla: tpl }, SUBS, frame)
-      const assSinPil = quemarAss(`r-${tpl}`, { plantilla: tpl }, SUBS, frame, { pil: false })
-      const [cr, cp, ca] = [caja(remotion), caja(previa), caja(ass)]
-      assert.ok(cr && cp && ca, `${tpl} ${frame}: un renderer no dibujó nada`)
-      const zona = union([cr, cp, ca])
-      const madPrevia = madZona(previa, remotion, zona)
-      const madAss = madZona(ass, remotion, zona)
-      const madAssSinPil = madZona(assSinPil, remotion, union([cr, cp, caja(assSinPil)]))
+      const tpl = caso.nombre
+      const { remotion, ass, previa: madPrevia, madAss } = medir(dir, caso, frame)
+      const { madAss: madAssSinPil } = medir(dir, caso, frame, false)
       await t.test(`${tpl} ${frame}: previa ↔ Remotion, MAD de zona ${madPrevia.toFixed(2)}`, () => {
         assert.ok(madPrevia <= 5)
       })
@@ -541,4 +649,119 @@ test('los tres renderers dibujan cada estilo como el cuadro suelto de Remotion',
         })
       }
     }
+})
+
+// --- Las 6 animaciones (Spec 22.C2) ---------------------------------------------------------------------------------
+
+// Cada animación en un subtítulo de Nítido («¿Qué pasó aquí?», de 0,50 a 2,50 s), en un cuadro de su entrada, uno del
+// medio y uno de su salida. Máquina de escribir, con su cursor. Una a una, con su animación por omisión (Fundido en cada
+// palabra): «PASÓ» entra a 1,115 s y «AQUÍ?» sale a 2,50 s. Una a una con Pop elegido a mano queda fuera: su ASS difiere
+// algo (lo cuenta `docs/agents/estilos-subtitulos.md`). Las animaciones de los textos van con sus plantillas, abajo.
+const ANIMS = ANIMACIONES_TEXTO.filter((a) => a.id !== 'ninguna').map((a) => a.id)
+const param = (id: string) => (id === 'maquina' ? { cursor: true } : {})
+const CASOS_ANIM: Caso[] = [
+  ...ANIMS.map((id) => ({
+    nombre: `sub-${id}`,
+    est: { plantilla: 'nitido', animacion: id, anim: param(id) },
+    subs: [SUBS[0]],
+    textos: [],
+    cuadros: [17, 45, 73] // 0,567 · 1,50 · 2,433 s
+  })),
+  {
+    nombre: 'sub-una-a-una',
+    est: { plantilla: 'una-a-una' },
+    subs: [SUBS[0]],
+    textos: [],
+    cuadros: [35, 45, 73] // 1,167 · 1,50 · 2,433 s
+  }
+]
+
+test('los tres renderers dibujan cada animación como el cuadro suelto de Remotion', {
+  skip: sinRenderers,
+  timeout: 900_000
+}, async (t) => {
+  const dir = join(carpeta, 'animaciones')
+  mkdirSync(dir, { recursive: true })
+  await cuadrosRemotion(dir, CASOS_ANIM)
+  await cuadrosPrevia(dir, 0.4, CASOS_ANIM)
+  for (const caso of CASOS_ANIM) for (const frame of caso.cuadros) await medirCaso(t, dir, caso, frame)
+})
+
+/** Las tres MAD de un caso en un cuadro, cada una con su tolerancia: previa, ASS y ASS sin Pillow contra Remotion. */
+async function medirCaso(t: TestContext, dir: string, caso: Caso, frame: number) {
+  const { previa, madAss } = medir(dir, caso, frame)
+  await t.test(`${caso.nombre} ${frame}: previa ↔ Remotion, MAD de zona ${previa.toFixed(2)}`, () => {
+    assert.ok(previa <= 5)
+  })
+  await t.test(`${caso.nombre} ${frame}: ASS ↔ Remotion, MAD de zona ${madAss.toFixed(2)}`, () => {
+    assert.ok(madAss <= 5)
+  })
+  // Sin Pillow, el ASS mide con la tabla de anchos: cada palabra y cada letra caen igual.
+  const { madAss: sinPil } = medir(dir, caso, frame, false)
+  await t.test(`${caso.nombre} ${frame}: ASS sin Pillow ↔ Remotion, MAD de zona ${sinPil.toFixed(2)}`, () => {
+    assert.ok(sinPil <= 5)
+  })
+}
+
+// --- Los textos encima del video (#219) -----------------------------------------------------------------------------
+
+// Cada plantilla de texto («¡Nuevo capítulo!», de 1 a 3 s, con la letra propia de un texto nuevo), quieta y con cada
+// animación, en un cuadro de su entrada, uno del medio y uno de su salida. Además: uno con su fuente, su color, su fondo
+// y su escala; uno largo, que parte en dos renglones; y los textos de antes (sin tamaño propio y con `fade`, `pop` o
+// `slide` sin `anim`, que se animan como entonces), en otro sitio del cuadro.
+const PLANTILLAS_TEXTO = ['titulo', 'etiqueta', 'pill', 'minimal']
+const TEXTO = { id: 't', texto: '¡Nuevo capítulo!', desde: 1, hasta: 3, tamano: 72.5 }
+const CUADROS_TEXTO = [32, 60, 88] // 1,067 · 2,00 · 2,933 s
+const texto = (nombre: string, ov: Record<string, unknown>, cuadros = CUADROS_TEXTO): Caso => ({
+  nombre: `texto-${nombre}`,
+  est: {},
+  subs: [],
+  textos: [{ ...TEXTO, ...ov }],
+  cuadros
+})
+const CASOS_TEXTO: Caso[] = [
+  ...PLANTILLAS_TEXTO.flatMap((plantilla) => [
+    texto(plantilla, { plantilla, animacion: 'ninguna' }),
+    ...ANIMS.map((id) => texto(`${plantilla}-${id}`, { plantilla, animacion: id, anim: param(id) }))
+  ]),
+  texto('propio', {
+    plantilla: 'etiqueta',
+    animacion: 'ninguna',
+    fuente: 'anton',
+    color: '#fbbf24',
+    fondo: '#12161b',
+    escala: 1.2,
+    x: 0.45,
+    y: 0.3
+  }),
+  texto(
+    'largo',
+    { plantilla: 'pill', animacion: 'ninguna', texto: 'Un texto largo que no cabe en un solo renglón' },
+    [60]
+  ),
+  ...[
+    ['titulo', 'fade'],
+    ['etiqueta', 'pop'],
+    ['pill', 'slide']
+  ].map(([plantilla, animacion]) =>
+    texto(`viejo-${plantilla}-${animacion}`, {
+      plantilla,
+      animacion,
+      tamano: undefined,
+      texto: 'Título de antes',
+      x: 0.4,
+      y: 0.3
+    })
+  )
+]
+
+test('los tres renderers dibujan cada plantilla de texto como el cuadro suelto de Remotion', {
+  skip: sinRenderers,
+  timeout: 900_000
+}, async (t) => {
+  const dir = join(carpeta, 'textos')
+  mkdirSync(dir, { recursive: true })
+  await cuadrosRemotion(dir, CASOS_TEXTO)
+  await cuadrosPrevia(dir, 0.4, CASOS_TEXTO)
+  for (const caso of CASOS_TEXTO) for (const frame of caso.cuadros) await medirCaso(t, dir, caso, frame)
 })

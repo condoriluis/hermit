@@ -3,6 +3,7 @@
  * borrarla. Van en su sitio de la tabla (`server/rutas/tabla.ts`); las cards llegan por el `Contexto` (`server/cards.ts`).
  */
 import { join } from 'node:path'
+import { z } from 'zod'
 import { esDeVideo } from '../../shared/types.ts'
 import { VENTA } from '../../shared/venta.ts'
 import { cuerpo as body, json as send } from '../http.ts'
@@ -17,6 +18,9 @@ import {
   volverAOriginal
 } from '../skills.ts'
 import type { Contexto } from './tabla.ts'
+
+/** Volver a la original (`TusCambios.tsx`): sin nada, toda la card; con `skill` y `archivo`, solo ese archivo. */
+const Original = z.object({ skill: z.string().optional(), archivo: z.string().optional() })
 
 /** Solo arma cierres: no toca el contexto hasta que llega una petición. */
 export function rutasCards(c: Contexto): Ruta[] {
@@ -58,7 +62,7 @@ export function rutasCards(c: Contexto): Ruta[] {
         if (cam[1] === 'cambios' && method === 'GET')
           return (send(res, 200, await cambiosDeCard(card, todas, join(c.APP, 'data'))), true)
         if (cam[1] === 'original' && method === 'POST') {
-          const { skill, archivo } = await body<{ skill?: string; archivo?: string }>(req)
+          const { skill, archivo } = await body(req, Original)
           await volverAOriginal(card, todas, join(c.APP, 'data'), skill && archivo ? { skill, archivo } : undefined)
           return (send(res, 200, await cambiosDeCard(card, todas, join(c.APP, 'data'))), true)
         }

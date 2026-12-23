@@ -5,6 +5,7 @@ import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
 import type { AgentEvent } from '../../shared/types'
 import { api } from './api'
 import { Arranque } from './Arranque'
+import { toast } from './Toast'
 import { useEventos } from './eventos'
 import { Icon } from './Composer'
 import {
@@ -54,11 +55,7 @@ function onMarkdownClick(e: React.MouseEvent) {
   if (el.tagName !== 'CODE') return
   const text = el.textContent?.trim() ?? ''
   if (!RUTA.test(text) || text.includes('\n')) return
-  fetch('/api/open', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ path: text })
-  })
+  api('/api/open', { path: text }).catch((e) => toast.error('No se pudo abrir', { descripcion: mensaje(e) }))
 }
 
 /**

@@ -1,15 +1,6 @@
-/* Los mismos estilos que la vista previa del editor (Recortes.css + tokens.css + styles.css):
+/* Los mismos estilos que la vista previa del editor (Recortes.css + styles.css):
    esta hoja es la fuente única del look de subtítulos y textos tanto en el monitor como en el
    overlay que se quema en el MP4 — por eso el export se ve igualito. */
-
-:root {
-  --scrim: rgba(5, 9, 16, 0.78);
-  --scrim-fuerte: rgba(5, 9, 16, 0.92);
-  --shadow: rgba(0, 0, 0, 0.5);
-  --shadow-fuerte: rgba(0, 0, 0, 0.6);
-  --media-bg: #000;
-  --line-fuerte: #323c49;
-}
 
 /* Las fuentes, de la copia única de la skill (assets/fonts): las mismas caras, archivo y peso, que declara la previa
    (web/src/styles.css). Van por ruta dentro de video-base para que la Hermit instalada, que copia las skills lejos de
@@ -42,17 +33,10 @@
 .monitor-texto {
   position: absolute;
   max-width: 86%;
-  font-weight: 800;
-  line-height: 1.15;
   text-align: center;
   white-space: pre-wrap;
   word-break: break-word;
-  text-shadow: 0 5px 20px var(--shadow-fuerte);
 }
-.monitor-texto.titulo { font-size: 50px; letter-spacing: -0.01em; }
-.monitor-texto.etiqueta { font-size: 35px; padding: 7.5px 22.5px; border-radius: 10px; background: var(--scrim); }
-.monitor-texto.pill { font-size: 37.5px; padding: 12.5px 30px; border-radius: 999px; border: 2.5px solid var(--line-fuerte); }
-.monitor-texto.minimal { font-size: 40px; font-weight: 650; text-shadow: 0 2.5px 10px var(--shadow); }
 
 /* La app hereda Inter del body de styles.css; esta página de Remotion no la tiene, así que se declara
    igual aquí — sin esto los subtítulos salían con la fuente por defecto del navegador. */

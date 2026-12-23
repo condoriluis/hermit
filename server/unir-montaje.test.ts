@@ -69,7 +69,7 @@ function exportar(
   seg: number,
   fps: number,
   clips: Record<string, object>
-): { cuadros: string[]; audio: number } {
+): { cuadros: string[]; audio: number; mp4: string } {
   const proyecto = join(carpeta, 'trabajo', nombre)
   mkdirSync(join(proyecto, 'clips'), { recursive: true })
   const ids = Array.from({ length: n }, (_, i) => `esc-${String(i + 1).padStart(2, '0')}`)
@@ -108,7 +108,8 @@ function exportar(
       .split('\n')
       .filter((l) => l && !l.startsWith('#'))
       .map((l) => l.split(',').at(-1)?.trim() ?? ''),
-    audio: Number(audio.stdout.trim())
+    audio: Number(audio.stdout.trim()),
+    mp4
   }
 }
 
@@ -909,4 +910,251 @@ test('el audio separado de un clip se limpia de ruido como el del clip, y la mú
   unirEditor(proyecto, 'limpio', '--solo-audio', 'wav', '--audio-id', 'bajo')
   const tal = pico(join(proyecto, 'out', 'prueba-limpio-bajo.wav'), 0.5, 2.5)
   assert.ok(Math.abs(tal - pico(join(proyecto, 'audio', 'bajo.wav'), 0.5, 2.5)) < 0.5, `la música, tal cual (${tal})`)
+})
+
+/*
+ * Los keyframes de transformación (#262). Con dos o más, `_kf_expr` daba un `if(…)` con comas que entraba sin comillas
+ * en `colorchannelmixer=aa=` y partía el grafo: todo el export fallaba. La escala animada cambiaba el tamaño del cuadro
+ * a media cadena (la imagen salía torcida) y `rotate` medía su lienzo con el ancho en px como si fuera el ángulo (las
+ * esquinas se cortaban). El MP4 debe dar lo que dibuja la vista previa: `translate(x%, y%) scale() rotate()` desde el
+ * centro del cuadro, con negro alrededor y la opacidad sobre negro. Aquí se arma esa referencia a mano, píxel a píxel,
+ * sobre el mismo clip exportado sin keyframes, y se compara la luma del cuadro exportado (MAD en 0-255).
+ */
+
+const ANCHO = 720
+const ALTO = 1280
+// El negro de la luma en yuv420p de rango limitado.
+const NEGRO = 16
+
+/** La luma del cuadro `n` (desde 0) de un MP4 de `ANCHO`×`ALTO`, tal como la guarda el archivo. */
+function luma(mp4: string, n: number): Uint8Array {
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-v', 'error', '-i', mp4, '-vf', `select=eq(n\\,${n}),extractplanes=y`],
+      ...['-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']
+    ],
+    { maxBuffer: 64 * 1024 * 1024 }
+  )
+  assert.equal(r.status, 0, r.stderr?.toString())
+  const y = new Uint8Array(r.stdout)
+  assert.equal(y.length, ANCHO * ALTO, `el cuadro ${n} no tiene ${ANCHO}×${ALTO}`)
+  return y
+}
+
+interface Transformacion {
+  escala: number
+  x: number
+  y: number
+  rotacion: number
+  opacidad: number
+}
+
+/**
+ * Lo que dibuja la vista previa (`RecortesClip.tsx`): el cuadro con `translate(x%, y%) scale(s) rotate(r)` desde su
+ * centro, sobre negro, con su opacidad. Cada píxel de la salida busca el suyo en `fuente` con la transformación al revés
+ * y lo mezcla de sus cuatro vecinos; fuera del cuadro es negro.
+ */
+function afin(fuente: Uint8Array, tf: Transformacion): Uint8Array {
+  const sale = new Uint8Array(ANCHO * ALTO)
+  const a = (tf.rotacion * Math.PI) / 180
+  const cos = Math.cos(a)
+  const sin = Math.sin(a)
+  const cx = ANCHO / 2 + tf.x * ANCHO
+  const cy = ALTO / 2 + tf.y * ALTO
+  const px = (i: number, j: number) => (i < 0 || j < 0 || i >= ANCHO || j >= ALTO ? NEGRO : fuente[j * ANCHO + i])
+  for (let j = 0; j < ALTO; j++)
+    for (let i = 0; i < ANCHO; i++) {
+      const dx = (i + 0.5 - cx) / tf.escala
+      const dy = (j + 0.5 - cy) / tf.escala
+      const u = cos * dx + sin * dy + ANCHO / 2 - 0.5
+      const v = -sin * dx + cos * dy + ALTO / 2 - 0.5
+      const u0 = Math.floor(u)
+      const v0 = Math.floor(v)
+      const fu = u - u0
+      const fv = v - v0
+      const m =
+        (px(u0, v0) * (1 - fu) + px(u0 + 1, v0) * fu) * (1 - fv) +
+        (px(u0, v0 + 1) * (1 - fu) + px(u0 + 1, v0 + 1) * fu) * fv
+      sale[j * ANCHO + i] = Math.round(NEGRO + (m - NEGRO) * tf.opacidad)
+    }
+  return sale
+}
+
+/** La diferencia media absoluta de dos lumas, en el rectángulo dado (todo el cuadro si no). */
+function mad(a: Uint8Array, b: Uint8Array, caja = { x: 0, y: 0, w: ANCHO, h: ALTO }): number {
+  let suma = 0
+  for (let j = caja.y; j < caja.y + caja.h; j++)
+    for (let i = caja.x; i < caja.x + caja.w; i++) suma += Math.abs(a[j * ANCHO + i] - b[j * ANCHO + i])
+  return suma / (caja.w * caja.h)
+}
+
+/** La parte de un rectángulo que no es negra (con algo de margen para el ruido de la compresión). */
+function lleno(a: Uint8Array, caja: { x: number; y: number; w: number; h: number }): number {
+  let n = 0
+  for (let j = caja.y; j < caja.y + caja.h; j++)
+    for (let i = caja.x; i < caja.x + caja.w; i++) n += a[j * ANCHO + i] > NEGRO + 6 ? 1 : 0
+  return n / (caja.w * caja.h)
+}
+
+/** La media de la luma en un rectángulo. */
+function media(a: Uint8Array, caja: { x: number; y: number; w: number; h: number }): number {
+  let suma = 0
+  for (let j = caja.y; j < caja.y + caja.h; j++) for (let i = caja.x; i < caja.x + caja.w; i++) suma += a[j * ANCHO + i]
+  return suma / (caja.w * caja.h)
+}
+
+const BASE: Transformacion = { escala: 1, x: 0, y: 0, rotacion: 0, opacidad: 1 }
+
+/**
+ * Exporta un clip de 1 s con `keyframes` en t = 0 y t = 1 (como los escribe el Inspector: todos los campos en cada uno)
+ * y, si no lo hay ya, el mismo clip sin keyframes. Devuelve los dos MP4.
+ */
+function exportarConKeyframes(nombre: string, desde: Partial<Transformacion>, hasta: Partial<Transformacion>) {
+  const keyframes = [
+    { t: 0, ...BASE, ...desde },
+    { t: 1, ...BASE, ...hasta }
+  ]
+  const con = exportar(nombre, 1, 1, 30, { 'esc-01': { keyframes } })
+  const sin = exportar(`${nombre}-quieto`, 1, 1, 30, {})
+  return { con: con.mp4, sin: sin.mp4, cuadros: con.cuadros.length }
+}
+
+/** La transformación del cuadro `n` (a 30 fps) entre `desde` (t = 0) y `hasta` (t = 1), como `interpolarTransform`. */
+function enCuadro(n: number, desde: Partial<Transformacion>, hasta: Partial<Transformacion>): Transformacion {
+  const p = Math.min(1, n / 30)
+  const a = { ...BASE, ...desde }
+  const b = { ...BASE, ...hasta }
+  const mezcla = (k: keyof Transformacion) => a[k] + (b[k] - a[k]) * p
+  return {
+    escala: mezcla('escala'),
+    x: mezcla('x'),
+    y: mezcla('y'),
+    rotacion: mezcla('rotacion'),
+    opacidad: mezcla('opacidad')
+  }
+}
+
+/** Compara los cuadros `ns` del export con keyframes con la referencia de la vista previa; da sus MAD. */
+function comoLaVistaPrevia(
+  r: { con: string; sin: string },
+  ns: number[],
+  desde: Partial<Transformacion>,
+  hasta: Partial<Transformacion>
+) {
+  return ns.map((n) => {
+    const esperado = afin(luma(r.sin, n), enCuadro(n, desde, hasta))
+    const d = mad(luma(r.con, n), esperado)
+    assert.ok(d <= 2, `cuadro ${n}: MAD ${d.toFixed(2)} contra la vista previa (máximo 2)`)
+    return d
+  })
+}
+
+test('dos keyframes que mueven x exportan, y el clip se mueve', { skip: !hay }, () => {
+  const desde = { x: 0 }
+  const hasta = { x: 0.25 }
+  const r = exportarConKeyframes('kf-x', desde, hasta)
+  assert.equal(r.cuadros, 30)
+  comoLaVistaPrevia(r, [0, 15, 29], desde, hasta)
+  const quieto = luma(r.sin, 29)
+  const movido = mad(luma(r.con, 29), quieto)
+  assert.ok(movido > 10, `el cuadro 29 se parece demasiado al clip sin mover (MAD ${movido.toFixed(2)})`)
+})
+
+test('la escala de 1 a 0,6 da la geometría de la vista previa', { skip: !hay }, () => {
+  const desde = { escala: 1 }
+  const hasta = { escala: 0.6 }
+  comoLaVistaPrevia(exportarConKeyframes('kf-escala', desde, hasta), [0, 15, 29], desde, hasta)
+})
+
+test('un giro de 45° deja las cuatro esquinas dentro del cuadro', { skip: !hay }, () => {
+  // De 0° a 90° en un segundo a escala 0,4: el cuadro 15 (t = 0,5) va a 45°. Sus cuatro esquinas caen dentro.
+  const desde = { escala: 0.4, rotacion: 0 }
+  const hasta = { escala: 0.4, rotacion: 90 }
+  const r = exportarConKeyframes('kf-giro', desde, hasta)
+  comoLaVistaPrevia(r, [15], desde, hasta)
+  const sale = luma(r.con, 15)
+  const esperado = afin(luma(r.sin, 15), enCuadro(15, desde, hasta))
+  const a = Math.PI / 4
+  for (const [sx, sy] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1]
+  ]) {
+    // Un cuadradito de 3×3 a 10 px de la esquina por la diagonal, dentro (tiene imagen) y fuera (es negro), en el
+    // export y en la referencia. Con el lienzo mal medido de `rotate`, las esquinas se cortaban.
+    const ex = (sx * ANCHO * 0.4) / 2
+    const ey = (sy * ALTO * 0.4) / 2
+    const qx = ANCHO / 2 + Math.cos(a) * ex - Math.sin(a) * ey
+    const qy = ALTO / 2 + Math.sin(a) * ex + Math.cos(a) * ey
+    const largo = Math.hypot(qx - ANCHO / 2, qy - ALTO / 2)
+    const punto = (d: number) => ({
+      x: Math.round(qx + ((qx - ANCHO / 2) / largo) * d) - 1,
+      y: Math.round(qy + ((qy - ALTO / 2) / largo) * d) - 1,
+      w: 3,
+      h: 3
+    })
+    const dentro = punto(-10)
+    const fuera = punto(10)
+    assert.ok(
+      fuera.x > 0 && fuera.y > 0 && fuera.x < ANCHO - 3 && fuera.y < ALTO - 3,
+      'la esquina cae fuera del cuadro'
+    )
+    for (const [nombre, img] of [
+      ['el export', sale],
+      ['la referencia', esperado]
+    ] as const) {
+      assert.ok(
+        lleno(img, dentro) >= 0.75,
+        `en ${nombre}, la esquina (${sx}, ${sy}) no tiene imagen en (${dentro.x}, ${dentro.y})`
+      )
+      assert.ok(lleno(img, fuera) <= 0.25, `en ${nombre}, más allá de la esquina (${sx}, ${sy}) no es negro`)
+    }
+  }
+})
+
+test('la opacidad de 1 a 0 funde a negro', { skip: !hay }, () => {
+  const desde = { opacidad: 1 }
+  const hasta = { opacidad: 0 }
+  const r = exportarConKeyframes('kf-opacidad', desde, hasta)
+  comoLaVistaPrevia(r, [0, 15, 29], desde, hasta)
+  const todo = { x: 0, y: 0, w: ANCHO, h: ALTO }
+  const brillo = [0, 15, 29].map((n) => media(luma(r.con, n), todo))
+  assert.ok(brillo[0] > brillo[1] && brillo[1] > brillo[2], `no funde: ${brillo.map((b) => b.toFixed(1)).join(', ')}`)
+})
+
+test('un clip sin keyframes arma el mismo grafo que antes', { skip: !hay }, () => {
+  // El grafo de su imagen tal como lo armaba `unir.py` antes de #262, con un clip de 1 s a 30 fps llevado a 720×1280.
+  const dir = join(carpeta, 'grafo')
+  mkdirSync(dir, { recursive: true })
+  ffmpeg(
+    ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-f', 'lavfi', '-i', 'sine=d=1'],
+    ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'],
+    join(dir, 'clip.mp4')
+  )
+  const codigo = [
+    'import sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'm = unir.unir([Path(sys.argv[2])], [[(0.0, 1.0)]], None, 720, 1280, piezas_meta=[{}], limpiar_audio=False)',
+    'print(";".join(m.video[0]))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), join(dir, 'clip.mp4')], {
+    encoding: 'utf8',
+    cwd: dir
+  })
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+  assert.equal(
+    r.stdout.trim(),
+    [
+      '[@E@:v]fps=30,trim=start=0.000000:end=1.000000,setpts=PTS-STARTPTS[sv0_0]',
+      '[sv0_0]null[cv_raw0]',
+      '[cv_raw0]null[cv0]',
+      '[cv0]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30[v_pre0]',
+      '[v_pre0]null[v_base0]',
+      '[v_base0]format=yuv420p[v0]'
+    ].join(';')
+  )
 })
