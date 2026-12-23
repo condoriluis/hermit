@@ -163,7 +163,12 @@ interface OrdenPaypal {
   id: string
   status: string
   links?: { rel: string; href: string }[]
-  purchase_units?: { custom_id?: string; payments?: { captures?: { status: string; amount: { value: string; currency_code: string }; create_time?: string }[] } }[]
+  purchase_units?: {
+    custom_id?: string
+    payments?: {
+      captures?: { status: string; amount: { value: string; currency_code: string }; create_time?: string }[]
+    }
+  }[]
 }
 
 /** Un aviso de PayPal: solo dice qué cambió. */
@@ -222,19 +227,36 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
  * el .zip con que se actualiza la de Mac, sus mapas de bloques y `latest.yml` (`latest-mac.yml`, `latest-linux.yml`), el
  * que lee electron-updater. `tipo` es lo que va tras la versión: el de cada archivo que se poda.
  */
-const BINARIO = /^Hermit-(?:Setup-)?\d+\.\d+\.\d+(?<tipo>\.exe|-mac-(?:arm64|x64)\.(?:dmg|zip)|-linux-(?:arm64|x86_64)\.AppImage)$/
+const BINARIO =
+  /^Hermit-(?:Setup-)?\d+\.\d+\.\d+(?<tipo>\.exe|-mac-(?:arm64|x64)\.(?:dmg|zip)|-linux-(?:arm64|x86_64)\.AppImage)$/
 const AL_DIA = /^latest(-mac|-arm64-mac|-linux)?\.yml$/
 const publicable = (archivo: string) => AL_DIA.test(archivo) || BINARIO.test(archivo.replace(/\.blockmap$/, ''))
 /**
  * Cada sistema que se descarga (`?so=`) y dónde dice cuál es su última versión. Sin `so`, Windows. La de Mac con Apple
  * Silicon sale en su propia máquina y tiene su última aparte; `mac` es la de Intel.
  */
-const ULTIMAS = { windows: 'ultima.json', mac: 'ultima-mac.json', 'mac-arm64': 'ultima-mac-arm64.json', linux: 'ultima-linux.json' } as const
+const ULTIMAS = {
+  windows: 'ultima.json',
+  mac: 'ultima-mac.json',
+  'mac-arm64': 'ultima-mac-arm64.json',
+  linux: 'ultima-linux.json'
+} as const
 /** Lo que lee electron-updater de cada sistema. */
-const YML = { windows: 'latest.yml', mac: 'latest-mac.yml', 'mac-arm64': 'latest-arm64-mac.yml', linux: 'latest-linux.yml' } as const
-const NOMBRES = { windows: 'Windows', mac: 'Mac con Intel', 'mac-arm64': 'Mac con Apple Silicon', linux: 'Linux' } as const
+const YML = {
+  windows: 'latest.yml',
+  mac: 'latest-mac.yml',
+  'mac-arm64': 'latest-arm64-mac.yml',
+  linux: 'latest-linux.yml'
+} as const
+const NOMBRES = {
+  windows: 'Windows',
+  mac: 'Mac con Intel',
+  'mac-arm64': 'Mac con Apple Silicon',
+  linux: 'Linux'
+} as const
 export type Sistema = keyof typeof ULTIMAS
-export const sistema = (so: string | null): Sistema => (so && so !== 'windows' && Object.hasOwn(ULTIMAS, so) ? (so as Sistema) : 'windows')
+export const sistema = (so: string | null): Sistema =>
+  so && so !== 'windows' && Object.hasOwn(ULTIMAS, so) ? (so as Sistema) : 'windows'
 /** El sistema del que `archivo` es el instalador; `undefined` si no es uno (el .zip de Mac, un mapa, latest.yml). */
 export function instaladorDe(archivo: string): Sistema | undefined {
   const tipo = BINARIO.exec(archivo)?.groups?.tipo
@@ -252,7 +274,8 @@ export function sistemaDelBinario(archivo: string): Sistema | undefined {
 /** La versión en el nombre de un archivo publicado (`0.3.4`). */
 export const versionDe = (archivo: string) => /\d+\.\d+\.\d+/.exec(archivo)?.[0]
 /** El sistema de un `latest*.yml`. */
-export const sistemaDelYml = (archivo: string): Sistema => (Object.entries(YML).find(([, y]) => y === archivo)?.[0] as Sistema | undefined) ?? 'windows'
+export const sistemaDelYml = (archivo: string): Sistema =>
+  (Object.entries(YML).find(([, y]) => y === archivo)?.[0] as Sistema | undefined) ?? 'windows'
 /** De cada tipo de archivo (el .exe, el .dmg y el .zip de Mac, el AppImage) se quedan el último y el de antes en R2, por si alguien lo está bajando al publicar. */
 const INSTALADORES = 2
 
@@ -330,7 +353,14 @@ export default {
     // La página de Hermit (myhermit.vercel.app) enseña el precio y la versión, y suscribe: también sus errores se leen.
     const r =
       req.method === 'OPTIONS'
-        ? new Response(null, { status: 204, headers: { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } })
+        ? new Response(null, {
+            status: 204,
+            headers: {
+              'access-control-allow-methods': 'GET, POST',
+              'access-control-allow-headers': 'content-type',
+              'access-control-max-age': '86400'
+            }
+          })
         : await atender(req, env, ctx, url)
     r.headers.set('access-control-allow-origin', '*')
     return r
@@ -339,8 +369,14 @@ export default {
   /** Cada mañana: el aviso de los cobros que vienen. */
   async scheduled(_evento: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(avisarCobros(env).catch((e) => console.error('Avisos de cobro', e instanceof Error ? e.message : e)))
-    ctx.waitUntil(env.DB.prepare('DELETE FROM cupos WHERE creado < ?').bind(new Date(Date.now() - 2 * DIA).toISOString()).run())
-    ctx.waitUntil(olvidarDictado(env).catch((e) => console.error('Uso del dictado', e instanceof Error ? e.message : e)))
+    ctx.waitUntil(
+      env.DB.prepare('DELETE FROM cupos WHERE creado < ?')
+        .bind(new Date(Date.now() - 2 * DIA).toISOString())
+        .run()
+    )
+    ctx.waitUntil(
+      olvidarDictado(env).catch((e) => console.error('Uso del dictado', e instanceof Error ? e.message : e))
+    )
   }
 } satisfies ExportedHandler<Env>
 
@@ -351,12 +387,16 @@ async function atender(req: Request, env: Env, ctx: ExecutionContext, url: URL):
     if (req.method === 'GET' && url.pathname === '/correo-logo.png') {
       const obj = await env.DESCARGAS.get('correo/logo.png')
       if (!obj) return new Response('No está.', { status: 404 })
-      return new Response(obj.body, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', etag: obj.httpEtag } })
+      return new Response(obj.body, {
+        headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', etag: obj.httpEtag }
+      })
     }
     // Los Fundadores que pidieron salir en los créditos de la página.
     if (req.method === 'GET' && url.pathname === '/creditos') return json({ fundadores: await creditos(env) })
-    if (req.method === 'GET' && url.pathname === '/version') return json(await ultimaPara(req, env, sistema(url.searchParams.get('so'))))
-    if (req.method === 'GET' && url.pathname === '/ultima') return await ultimaLigera(req, env, ctx, sistema(url.searchParams.get('so')))
+    if (req.method === 'GET' && url.pathname === '/version')
+      return json(await ultimaPara(req, env, sistema(url.searchParams.get('so'))))
+    if (req.method === 'GET' && url.pathname === '/ultima')
+      return await ultimaLigera(req, env, ctx, sistema(url.searchParams.get('so')))
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/descargar') {
       const so = sistema(url.searchParams.get('so'))
       const u = await ultimaPara(req, env, so)
@@ -371,15 +411,18 @@ async function atender(req: Request, env: Env, ctx: ExecutionContext, url: URL):
       if (req.method === 'GET' && !req.headers.get('range')) ctx.waitUntil(descarga(req, env, so).catch(() => {}))
       return servir(req, env, u.archivo, u.bytes, { 'content-disposition': `attachment; filename="${u.archivo}"` })
     }
-    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/actualizaciones/')) return await actualizaciones(req, env, url)
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/actualizaciones/'))
+      return await actualizaciones(req, env, url)
     if (url.pathname.startsWith('/publicar/')) return await publicar(req, env, url)
     if (req.method === 'POST' && url.pathname === '/podar') return await podar(req, env, url.searchParams.has('seco'))
     if (req.method === 'GET' && url.pathname === '/gracias') return await gracias(env, url)
     if (req.method === 'GET' && url.pathname === '/renovar') return await renovacion(env, url)
     if (req.method === 'POST' && url.pathname === '/webhook/paypal') return await webhookPaypal(req, env, ctx)
     if (req.method === 'GET' && url.pathname === '/paypal') return json(await configPaypal(env))
-    if (req.method === 'POST' && url.pathname === '/suscribir') return await suscribir(env, await cuerpo(req), await conexion(req))
-    if (req.method === 'POST' && url.pathname === '/suscripcion') return await suscripcion(env, await cuerpo(req), await conexion(req))
+    if (req.method === 'POST' && url.pathname === '/suscribir')
+      return await suscribir(env, await cuerpo(req), await conexion(req))
+    if (req.method === 'POST' && url.pathname === '/suscripcion')
+      return await suscripcion(env, await cuerpo(req), await conexion(req))
     if (req.method === 'POST' && url.pathname === '/licencia') return await licencia(env, await cuerpo(req))
     if (req.method === 'POST' && url.pathname === '/cancelar') return await cancelar(env, await cuerpo(req))
     if (req.method === 'POST' && url.pathname === '/pago') return await pago(env, await cuerpo(req))
@@ -400,7 +443,13 @@ async function atender(req: Request, env: Env, ctx: ExecutionContext, url: URL):
 
 async function ultima(env: Env, so: Sistema = 'windows'): Promise<Ultima> {
   const u = await env.DESCARGAS.get(ULTIMAS[so])
-  if (!u) throw new Rechazo(404, so === 'windows' ? 'Todavía no hay una versión de Hermit para descargar.' : `Todavía no hay una versión de Hermit para ${NOMBRES[so]}.`)
+  if (!u)
+    throw new Rechazo(
+      404,
+      so === 'windows'
+        ? 'Todavía no hay una versión de Hermit para descargar.'
+        : `Todavía no hay una versión de Hermit para ${NOMBRES[so]}.`
+    )
   return u.json<Ultima>()
 }
 
@@ -417,7 +466,9 @@ async function ultimaLigera(req: Request, env: Env, ctx: ExecutionContext, so: S
   const guardada = await cache?.match(llave)
   if (guardada) return guardada
   const u = await (await env.DESCARGAS.get(ULTIMAS[so]))?.json<Ultima>()
-  const r = json(u ? { version: u.version, ...(u.todos ? { todos: u.todos } : {}) } : {}, 200, { 'cache-control': `public, max-age=${ULTIMA_EN_CACHE}` })
+  const r = json(u ? { version: u.version, ...(u.todos ? { todos: u.todos } : {}) } : {}, 200, {
+    'cache-control': `public, max-age=${ULTIMA_EN_CACHE}`
+  })
   if (cache) ctx.waitUntil(cache.put(llave, r.clone()))
   return r
 }
@@ -426,7 +477,8 @@ async function ultimaLigera(req: Request, env: Env, ctx: ExecutionContext, so: S
 export const deTodos = (u: Pick<Ultima, 'todos'>, ahora = Date.now()) => !u.todos || ahora >= Date.parse(u.todos)
 
 /** `u`, de todos desde `ahora` si aún era solo de quien apoya; si ya lo era, igual. */
-export const liberada = <U extends Pick<Ultima, 'todos'>>(u: U, ahora: string): U => (deTodos(u, Date.parse(ahora)) ? u : { ...u, todos: ahora })
+export const liberada = <U extends Pick<Ultima, 'todos'>>(u: U, ahora: string): U =>
+  deTodos(u, Date.parse(ahora)) ? u : { ...u, todos: ahora }
 
 /**
  * Para el creador (`/comunidad/liberar`): la última versión de cada sistema y, si aún es solo de quien apoya, desde
@@ -440,7 +492,10 @@ export async function liberar(env: Env, liberar: boolean): Promise<VersionLibera
       const u = await (await env.DESCARGAS.get(ULTIMAS[so]))?.json<Ultima>()
       if (!u) return
       const nueva = liberar ? liberada(u, ahora) : u
-      if (nueva !== u) await env.DESCARGAS.put(ULTIMAS[so], JSON.stringify(nueva), { httpMetadata: { contentType: 'application/json' } })
+      if (nueva !== u)
+        await env.DESCARGAS.put(ULTIMAS[so], JSON.stringify(nueva), {
+          httpMetadata: { contentType: 'application/json' }
+        })
       return { so, version: nueva.version, ...(deTodos(nueva) ? {} : { todos: nueva.todos }) }
     })
   )
@@ -455,14 +510,17 @@ export async function apoya(req: Request, env: Env): Promise<boolean> {
   const clave = (req.headers.get('x-hermit-clave') ?? '').replace(/\s+/g, '').toUpperCase()
   const equipo = req.headers.get('x-hermit-equipo') ?? ''
   if (!CLAVE.test(clave) || !EQUIPO.test(equipo)) return false
-  const f = await env.DB.prepare("SELECT l.estado, l.pagado_hasta FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE l.clave = ? AND e.equipo = ? AND l.plan IN ('mensual', 'anual', 'gratis')")
+  const f = await env.DB.prepare(
+    "SELECT l.estado, l.pagado_hasta FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE l.clave = ? AND e.equipo = ? AND l.plan IN ('mensual', 'anual', 'gratis')"
+  )
     .bind(clave, equipo)
     .first<Pick<Fila, 'estado' | 'pagado_hasta'>>()
   return !!f && vigencia(f, Date.now()).activa
 }
 
 /** La llave de publicar: la del creador. Con ella, siempre la última versión. */
-const conLlave = (req: Request, env: Env) => !!env.PUBLICAR && iguales(req.headers.get('authorization') ?? '', `Bearer ${env.PUBLICAR}`)
+const conLlave = (req: Request, env: Env) =>
+  !!env.PUBLICAR && iguales(req.headers.get('authorization') ?? '', `Bearer ${env.PUBLICAR}`)
 export const delCreador = (req: Request, env: Env) => conLlave(req, env)
 
 /**
@@ -505,11 +563,23 @@ async function actualizaciones(req: Request, env: Env, url: URL): Promise<Respon
   }
   const cabeza = await env.DESCARGAS.head(llave)
   if (!cabeza) throw new Rechazo(404, 'No existe')
-  return servir(req, env, llave, cabeza.size, yml ? { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } : {})
+  return servir(
+    req,
+    env,
+    llave,
+    cabeza.size,
+    yml ? { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } : {}
+  )
 }
 
 /** Un archivo de `DESCARGAS`, entero o el pedazo que pide `Range`. */
-export async function servir(req: Request, env: Env, archivo: string, bytes: number, extra: Record<string, string>): Promise<Response> {
+export async function servir(
+  req: Request,
+  env: Env,
+  archivo: string,
+  bytes: number,
+  extra: Record<string, string>
+): Promise<Response> {
   const rango = rangoDe(req.headers.get('range'), bytes)
   const cabeceras = new Headers({
     'content-type': 'application/octet-stream',
@@ -545,9 +615,19 @@ export function rangoDe(cabecera: string | null, bytes: number): { offset: numbe
 async function publicar(req: Request, env: Env, url: URL): Promise<Response> {
   if (!conLlave(req, env)) throw new Rechazo(401, 'No autorizado.')
   const archivo = url.searchParams.get('archivo') ?? ''
-  if (!publicable(archivo)) throw new Rechazo(400, 'El archivo debe ser un instalador de Hermit (.exe, .dmg, .zip de Mac o .AppImage), su .blockmap o latest.yml.')
+  if (!publicable(archivo))
+    throw new Rechazo(
+      400,
+      'El archivo debe ser un instalador de Hermit (.exe, .dmg, .zip de Mac o .AppImage), su .blockmap o latest.yml.'
+    )
   if (req.method === 'POST' && url.pathname === '/publicar/inicio')
-    return json({ upload: (await env.DESCARGAS.createMultipartUpload(archivo, { httpMetadata: { contentType: 'application/octet-stream' } })).uploadId })
+    return json({
+      upload: (
+        await env.DESCARGAS.createMultipartUpload(archivo, {
+          httpMetadata: { contentType: 'application/octet-stream' }
+        })
+      ).uploadId
+    })
   const subida = env.DESCARGAS.resumeMultipartUpload(archivo, url.searchParams.get('upload') ?? '')
   if (req.method === 'PUT' && url.pathname === '/publicar/parte') {
     const n = Number(url.searchParams.get('n'))
@@ -555,33 +635,67 @@ async function publicar(req: Request, env: Env, url: URL): Promise<Response> {
     return json(await subida.uploadPart(n, req.body))
   }
   if (req.method === 'POST' && url.pathname === '/publicar/fin') {
-    const { partes, version, paraTodos, firmada } = (await cuerpo(req)) as { partes: R2UploadedPart[]; version: string; paraTodos?: boolean; firmada?: boolean }
+    const { partes, version, paraTodos, firmada } = (await cuerpo(req)) as {
+      partes: R2UploadedPart[]
+      version: string
+      paraTodos?: boolean
+      firmada?: boolean
+    }
     const so = instaladorDe(archivo)
     const previa = so ? await (await env.DESCARGAS.get(ULTIMAS[so]))?.json<Ultima>() : undefined
     // macOS solo pone encima una versión firmada por el mismo equipo de Apple: una sin firma dejaría a todos sin actualizar.
-    if (previa?.firmada && !firmada) throw new Rechazo(409, `La última de ${NOMBRES[so!]} va firmada por Apple: una sin firma no se podría poner encima. Faltan los secretos de Apple en GitHub.`)
+    if (previa?.firmada && !firmada)
+      throw new Rechazo(
+        409,
+        `La última de ${NOMBRES[so!]} va firmada por Apple: una sin firma no se podría poner encima. Faltan los secretos de Apple en GitHub.`
+      )
     if (so && previa && previa.version !== String(version) && (deTodos(previa) || !(await anteriorDe(env, so)))) {
       const yml = YML[so]
       const actual = await env.DESCARGAS.get(yml)
       // Sin `todos`: la anterior ya es de todos, aunque su fecha no hubiera llegado.
       const { todos: _, ...anterior } = previa
-      await env.DESCARGAS.put(`anterior/${ULTIMAS[so]}`, JSON.stringify(anterior), { httpMetadata: { contentType: 'application/json' } })
-      if (actual) await env.DESCARGAS.put(`anterior/${yml}`, await actual.arrayBuffer(), { httpMetadata: { contentType: 'text/yaml; charset=utf-8' } })
+      await env.DESCARGAS.put(`anterior/${ULTIMAS[so]}`, JSON.stringify(anterior), {
+        httpMetadata: { contentType: 'application/json' }
+      })
+      if (actual)
+        await env.DESCARGAS.put(`anterior/${yml}`, await actual.arrayBuffer(), {
+          httpMetadata: { contentType: 'text/yaml; charset=utf-8' }
+        })
     }
     const obj = await subida.complete(partes)
     const tipo = BINARIO.exec(archivo)?.groups?.tipo
     if (tipo) {
-      const iguales = (await env.DESCARGAS.list({ prefix: 'Hermit-' })).objects.filter((o) => BINARIO.exec(o.key)?.groups?.tipo === tipo)
-      const anteriores = await Promise.all(Object.values(ULTIMAS).map(async (n) => (await (await env.DESCARGAS.get(`anterior/${n}`))?.json<Ultima>())?.version))
-      const viejos = sobran(iguales, anteriores.filter((v) => v !== undefined))
+      const iguales = (await env.DESCARGAS.list({ prefix: 'Hermit-' })).objects.filter(
+        (o) => BINARIO.exec(o.key)?.groups?.tipo === tipo
+      )
+      const anteriores = await Promise.all(
+        Object.values(ULTIMAS).map(
+          async (n) => (await (await env.DESCARGAS.get(`anterior/${n}`))?.json<Ultima>())?.version
+        )
+      )
+      const viejos = sobran(
+        iguales,
+        anteriores.filter((v) => v !== undefined)
+      )
       if (viejos.length) await env.DESCARGAS.delete(viejos)
     }
     if (!so) return json({ archivo, bytes: obj.size })
     // La misma versión otra vez (se volvió a publicar) conserva cuándo salió; una nueva es de quien apoya `ANTICIPO`.
     const misma = previa?.version === String(version)
     const publicado = misma ? previa.publicado : new Date().toISOString()
-    const todos = paraTodos ? undefined : misma ? previa.todos : new Date(Date.parse(publicado) + ANTICIPO).toISOString()
-    const u: Ultima = { archivo, version: String(version), bytes: obj.size, publicado, ...(todos ? { todos } : {}), ...(firmada ? { firmada: true } : {}) }
+    const todos = paraTodos
+      ? undefined
+      : misma
+        ? previa.todos
+        : new Date(Date.parse(publicado) + ANTICIPO).toISOString()
+    const u: Ultima = {
+      archivo,
+      version: String(version),
+      bytes: obj.size,
+      publicado,
+      ...(todos ? { todos } : {}),
+      ...(firmada ? { firmada: true } : {})
+    }
     await env.DESCARGAS.put(ULTIMAS[so], JSON.stringify(u), { httpMetadata: { contentType: 'application/json' } })
     return json(u)
   }
@@ -613,7 +727,13 @@ async function podar(req: Request, env: Env, seco: boolean): Promise<Response> {
   } while (cursor)
   const borrados = aPodar([...tamaños.keys()], conservar)
   const bytes = borrados.reduce((s, k) => s + (tamaños.get(k) ?? 0), 0)
-  if (seco) return json({ conservar: [...conservar].sort(), archivos: borrados.length, mb: Math.round(bytes / 1048576), claves: borrados })
+  if (seco)
+    return json({
+      conservar: [...conservar].sort(),
+      archivos: borrados.length,
+      mb: Math.round(bytes / 1048576),
+      claves: borrados
+    })
   for (let i = 0; i < borrados.length; i += 1000) await env.DESCARGAS.delete(borrados.slice(i, i + 1000))
   return json({ conservar: [...conservar].sort(), archivos: borrados.length, mb: Math.round(bytes / 1048576) })
 }
@@ -646,7 +766,9 @@ export function tarifa(c: Cuenta, env: Tarifas, ahora = Date.now()) {
  * `gratis`, una cuenta gratis (solo desde la app): la clave, ya activa.
  */
 async function suscribir(env: Env, c: Record<string, unknown>, desde: string): Promise<Response> {
-  const email = String(c.email ?? '').trim().toLowerCase()
+  const email = String(c.email ?? '')
+    .trim()
+    .toLowerCase()
   if (!EMAIL.test(email) || email.length > 254) throw new Rechazo(400, 'Escribe un correo válido.')
   const plan: Plan = c.plan === 'gratis' ? 'gratis' : c.plan === 'anual' ? 'anual' : 'mensual'
   const equipo = c.equipo === undefined && plan !== 'gratis' ? undefined : equipoDe(c)
@@ -656,9 +778,15 @@ async function suscribir(env: Env, c: Record<string, unknown>, desde: string): P
   const acepto = new Date().toISOString()
   const terminos = String(c.terminos ?? '') || acepto.slice(0, 10)
   if (c.acepto !== true || !TERMINOS.test(terminos))
-    throw new Rechazo(400, plan === 'gratis' ? 'Para unirte, acepta los términos.' : 'Para suscribirte, acepta el cobro automático y los términos.')
+    throw new Rechazo(
+      400,
+      plan === 'gratis'
+        ? 'Para unirte, acepta los términos.'
+        : 'Para suscribirte, acepta el cobro automático y los términos.'
+    )
   if (plan === 'gratis') return unirse(env, email, equipo!, acepto, terminos, desde, c.porCorreo === true)
-  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA))) throw new Rechazo(429, 'Desde esta conexión ya se hicieron muchos pagos hoy. Prueba mañana.')
+  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA)))
+    throw new Rechazo(429, 'Desde esta conexión ya se hicieron muchos pagos hoy. Prueba mañana.')
   // Con una ya pagada, otra cobraría dos veces; con un lugar gratis de por vida, no hace falta. Con una cuenta, sí se apoya.
   await sinOtra(env, email, true)
   const p = await precios(env)
@@ -669,7 +797,9 @@ async function suscribir(env: Env, c: Record<string, unknown>, desde: string): P
     .bind(email, plan, p.moneda, new Date(Date.now() - 3600_000).toISOString())
     .first<Fila>()
   if (previa) {
-    await env.DB.prepare('UPDATE licencias SET acepto = ?, terminos = ? WHERE id = ?').bind(acepto, terminos, previa.id).run()
+    await env.DB.prepare('UPDATE licencias SET acepto = ?, terminos = ? WHERE id = ?')
+      .bind(acepto, terminos, previa.id)
+      .run()
     return json(equipo ? { clave: previa.clave, enlace: previa.enlace } : { enlace: previa.enlace })
   }
 
@@ -677,10 +807,15 @@ async function suscribir(env: Env, c: Record<string, unknown>, desde: string): P
   // Dónde se paga y en qué columna queda: la orden del año o la suscripción mensual.
   let abierto: { columna: 'orden' | 'paypal'; id: string; enlace: string }
   try {
-    abierto = plan === 'anual' ? { columna: 'orden', ...(await ordenPaypal(env, fila)) } : { columna: 'paypal', ...(await suscripcionPaypal(env, fila)) }
+    abierto =
+      plan === 'anual'
+        ? { columna: 'orden', ...(await ordenPaypal(env, fila)) }
+        : { columna: 'paypal', ...(await suscripcionPaypal(env, fila)) }
   } catch (error) {
     await env.DB.prepare('DELETE FROM licencias WHERE id = ?').bind(fila.id).run()
-    throw error instanceof Rechazo ? new Rechazo(502, 'PayPal no pudo abrir el pago. Revisa tu correo e intenta otra vez.') : error
+    throw error instanceof Rechazo
+      ? new Rechazo(502, 'PayPal no pudo abrir el pago. Revisa tu correo e intenta otra vez.')
+      : error
   }
   await env.DB.prepare(`UPDATE licencias SET ${abierto.columna} = ?, enlace = ?, revisada = ? WHERE id = ?`)
     .bind(abierto.id, abierto.enlace ?? null, new Date().toISOString(), fila.id)
@@ -691,7 +826,14 @@ async function suscribir(env: Env, c: Record<string, unknown>, desde: string): P
 }
 
 /** La fila `pending` de un apoyo por PayPal, antes de abrir su cobro (orden del año o suscripción mensual). */
-async function crearPendiente(env: Env, email: string, plan: 'mensual' | 'anual', p: Awaited<ReturnType<typeof precios>>, acepto: string, terminos: string): Promise<Fila> {
+async function crearPendiente(
+  env: Env,
+  email: string,
+  plan: 'mensual' | 'anual',
+  p: Awaited<ReturnType<typeof precios>>,
+  acepto: string,
+  terminos: string
+): Promise<Fila> {
   const fila: Fila = {
     id: crypto.randomUUID(),
     clave: nuevaClave(),
@@ -715,8 +857,23 @@ async function crearPendiente(env: Env, email: string, plan: 'mensual' | 'anual'
     paypal: null,
     orden: null
   }
-  await env.DB.prepare('INSERT INTO licencias (id, clave, email, plan, monto, moneda, fundador, estado, creada, acepto, terminos, modo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(fila.id, fila.clave, email, plan, fila.monto, fila.moneda, fila.fundador, fila.estado, fila.creada, acepto, terminos, fila.modo)
+  await env.DB.prepare(
+    'INSERT INTO licencias (id, clave, email, plan, monto, moneda, fundador, estado, creada, acepto, terminos, modo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  )
+    .bind(
+      fila.id,
+      fila.clave,
+      email,
+      plan,
+      fila.monto,
+      fila.moneda,
+      fila.fundador,
+      fila.estado,
+      fila.creada,
+      acepto,
+      terminos,
+      fila.modo
+    )
     .run()
   return fila
 }
@@ -727,7 +884,8 @@ async function crearPendiente(env: Env, email: string, plan: 'mensual' | 'anual'
  */
 async function configPaypal(env: Env) {
   const plan = await idPaypal(env, `${env.PAYPAL_MODO}:mensual:${env.MONEDA}:${Number(env.PRECIO_MENSUAL)}`)
-  if (!plan || !env.PAYPAL_CLIENT_ID) throw new Rechazo(503, 'El pago con PayPal no está disponible ahora. Intenta en un rato.')
+  if (!plan || !env.PAYPAL_CLIENT_ID)
+    throw new Rechazo(503, 'El pago con PayPal no está disponible ahora. Intenta en un rato.')
   return { client_id: env.PAYPAL_CLIENT_ID, plan }
 }
 
@@ -737,7 +895,9 @@ async function configPaypal(env: Env) {
  * nuestro plan y que no esté cancelada ni vencida; si ya estaba registrada (un reintento del botón), la misma fila.
  */
 async function suscripcion(env: Env, c: Record<string, unknown>, desde: string): Promise<Response> {
-  const email = String(c.email ?? '').trim().toLowerCase()
+  const email = String(c.email ?? '')
+    .trim()
+    .toLowerCase()
   if (!EMAIL.test(email) || email.length > 254) throw new Rechazo(400, 'Escribe un correo válido.')
   const acepto = new Date().toISOString()
   const terminos = String(c.terminos ?? '') || acepto.slice(0, 10)
@@ -745,7 +905,8 @@ async function suscripcion(env: Env, c: Record<string, unknown>, desde: string):
     throw new Rechazo(400, 'Para suscribirte, acepta el cobro automático y los términos.')
   const id = String(c.suscripcion ?? '')
   if (!/^I-[A-Z0-9]+$/i.test(id)) throw new Rechazo(400, 'Suscripción inválida.')
-  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA))) throw new Rechazo(429, 'Desde esta conexión ya se hicieron muchos pagos hoy. Prueba mañana.')
+  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA)))
+    throw new Rechazo(429, 'Desde esta conexión ya se hicieron muchos pagos hoy. Prueba mañana.')
   const ya = await env.DB.prepare('SELECT id FROM licencias WHERE paypal = ?').bind(id).first<{ id: string }>()
   if (ya) return json({ id: ya.id })
   // Si ya hay un apoyo activo con ese correo no se registra otra: la recién aprobada se cancela en PayPal para que no
@@ -753,24 +914,37 @@ async function suscripcion(env: Env, c: Record<string, unknown>, desde: string):
   try {
     await sinOtra(env, email, true)
   } catch (error) {
-    await paypal(env, 'POST', `/v1/billing/subscriptions/${id}/cancel`, { reason: 'Ya tiene otra suscripción de Hermit' }).catch(() => {})
+    await paypal(env, 'POST', `/v1/billing/subscriptions/${id}/cancel`, {
+      reason: 'Ya tiene otra suscripción de Hermit'
+    }).catch(() => {})
     throw error
   }
   const p = await precios(env)
   const s = await paypal<SuscripcionPaypal>(env, 'GET', `/v1/billing/subscriptions/${id}`)
-  if (s.plan_id !== (await planPaypal(env, p.mensual, p.moneda))) throw new Rechazo(400, 'Esa suscripción no es del plan de Hermit.')
-  if (s.status !== 'ACTIVE' && s.status !== 'APPROVAL_PENDING') throw new Rechazo(400, 'Esa suscripción ya no está vigente. Vuelve a pagarla desde la página.')
+  if (s.plan_id !== (await planPaypal(env, p.mensual, p.moneda)))
+    throw new Rechazo(400, 'Esa suscripción no es del plan de Hermit.')
+  if (s.status !== 'ACTIVE' && s.status !== 'APPROVAL_PENDING')
+    throw new Rechazo(400, 'Esa suscripción ya no está vigente. Vuelve a pagarla desde la página.')
   const pagador = s.subscriber?.email_address?.trim().toLowerCase()
   if (pagador && pagador !== email) throw new Rechazo(400, 'La suscripción está a nombre de otro correo.')
   const fila = await crearPendiente(env, email, 'mensual', p, acepto, terminos)
-  await env.DB.prepare('UPDATE licencias SET paypal = ?, revisada = ? WHERE id = ?').bind(id, new Date().toISOString(), fila.id).run()
+  await env.DB.prepare('UPDATE licencias SET paypal = ?, revisada = ? WHERE id = ?')
+    .bind(id, new Date().toISOString(), fila.id)
+    .run()
   return json({ id: fila.id })
 }
 
 /** La página de PayPal en español, sin dirección de envío, y de vuelta a `/gracias` al pagar o al salir. */
 function experiencia(env: Env, f: Fila, accion: 'PAY_NOW' | 'SUBSCRIBE_NOW') {
   const vuelta = `${env.ORIGEN}/gracias?s=${f.id}`
-  return { brand_name: 'Hermit', locale: 'es-XL', shipping_preference: 'NO_SHIPPING', user_action: accion, return_url: vuelta, cancel_url: vuelta }
+  return {
+    brand_name: 'Hermit',
+    locale: 'es-XL',
+    shipping_preference: 'NO_SHIPPING',
+    user_action: accion,
+    return_url: vuelta,
+    cancel_url: vuelta
+  }
 }
 
 /** El enlace `rel` de lo que dio PayPal. */
@@ -795,7 +969,14 @@ async function suscripcionPaypal(env: Env, f: Fila): Promise<{ id: string; enlac
 async function ordenPaypal(env: Env, f: Fila): Promise<{ id: string; enlace: string }> {
   const o = await paypal<OrdenPaypal>(env, 'POST', '/v2/checkout/orders', {
     intent: 'CAPTURE',
-    purchase_units: [{ custom_id: f.id, description: 'Hermit - plan anual', soft_descriptor: 'HERMIT', amount: { currency_code: f.moneda, value: f.monto.toFixed(2) } }],
+    purchase_units: [
+      {
+        custom_id: f.id,
+        description: 'Hermit - plan anual',
+        soft_descriptor: 'HERMIT',
+        amount: { currency_code: f.moneda, value: f.monto.toFixed(2) }
+      }
+    ],
     payment_source: { paypal: { experience_context: experiencia(env, f, 'PAY_NOW') } }
   })
   return { id: o.id, enlace: enlacePaypal(o.links, 'payer-action') }
@@ -809,7 +990,17 @@ async function planPaypal(env: Env, monto: number, moneda: string): Promise<stri
   const deProducto = `${env.PAYPAL_MODO}:producto`
   const producto =
     (await idPaypal(env, deProducto)) ??
-    (await guardarIdPaypal(env, deProducto, (await paypal<{ id: string }>(env, 'POST', '/v1/catalogs/products', { name: 'Hermit', type: 'SERVICE', category: 'SOFTWARE' })).id))
+    (await guardarIdPaypal(
+      env,
+      deProducto,
+      (
+        await paypal<{ id: string }>(env, 'POST', '/v1/catalogs/products', {
+          name: 'Hermit',
+          type: 'SERVICE',
+          category: 'SOFTWARE'
+        })
+      ).id
+    ))
   const nuevo = await paypal<{ id: string }>(env, 'POST', '/v1/billing/plans', {
     product_id: producto,
     name: 'Hermit - plan mensual',
@@ -856,13 +1047,30 @@ async function renovar(env: Env, f: Fila): Promise<string> {
  * Hermit) recupera la suya, y también un lugar gratis de por vida que ya tuviera. `desde` (su conexión) pide pocas al
  * día. La app de antes no manda `porCorreo` y espera la clave: se le dice dónde escribirla.
  */
-async function unirse(env: Env, email: string, equipo: string, acepto: string, terminos: string, desde: string, porCorreo: boolean): Promise<Response> {
-  const suya = await env.DB.prepare("SELECT l.clave FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE e.equipo = ? AND l.estado = 'gratis' LIMIT 1")
+async function unirse(
+  env: Env,
+  email: string,
+  equipo: string,
+  acepto: string,
+  terminos: string,
+  desde: string,
+  porCorreo: boolean
+): Promise<Response> {
+  const suya = await env.DB.prepare(
+    "SELECT l.clave FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE e.equipo = ? AND l.estado = 'gratis' LIMIT 1"
+  )
     .bind(equipo)
     .first<{ clave: string }>()
   if (suya) return json({ clave: suya.clave })
-  if (!(await cupo(env, desde, 'cuenta', CUENTAS_AL_DIA))) throw new Rechazo(429, 'Desde esta conexión ya se pidieron muchas cuentas hoy. Prueba mañana.')
-  let clave = (await env.DB.prepare("SELECT clave FROM licencias WHERE email = ? AND plan = 'cuenta' AND estado = 'gratis' LIMIT 1").bind(email).first<{ clave: string }>())?.clave
+  if (!(await cupo(env, desde, 'cuenta', CUENTAS_AL_DIA)))
+    throw new Rechazo(429, 'Desde esta conexión ya se pidieron muchas cuentas hoy. Prueba mañana.')
+  let clave = (
+    await env.DB.prepare(
+      "SELECT clave FROM licencias WHERE email = ? AND plan = 'cuenta' AND estado = 'gratis' LIMIT 1"
+    )
+      .bind(email)
+      .first<{ clave: string }>()
+  )?.clave
   const nueva = !clave
   if (nueva) {
     await sinOtra(env, email, false)
@@ -883,7 +1091,8 @@ async function unirse(env: Env, email: string, equipo: string, acepto: string, t
     )
       .bind(crypto.randomUUID(), clave, email, acepto, acepto, acepto, terminos, env.PAYPAL_MODO)
       .run()
-  if (!porCorreo) throw new Rechazo(409, `Te mandamos tu clave a ${email}. Escríbela en Opciones de Hermit, en «Ya apoyo».`)
+  if (!porCorreo)
+    throw new Rechazo(409, `Te mandamos tu clave a ${email}. Escríbela en Opciones de Hermit, en «Ya apoyo».`)
   return json({ enviada: true })
 }
 
@@ -898,10 +1107,20 @@ async function sinOtra(env: Env, email: string, apoyar: boolean) {
     .bind(email)
     .all<Pick<Fila, 'plan' | 'estado'>>()
   if (results.some((f) => f.plan === 'gratis'))
-    throw new Rechazo(409, 'Ese correo ya tiene Hermit gratis de por vida. Usa su clave: está en Opciones de Hermit, en la computadora donde te uniste.')
+    throw new Rechazo(
+      409,
+      'Ese correo ya tiene Hermit gratis de por vida. Usa su clave: está en Opciones de Hermit, en la computadora donde te uniste.'
+    )
   if (results.some((f) => f.estado === 'authorized' || f.estado === 'pagado'))
-    throw new Rechazo(409, 'Ya hay un apoyo activo con ese correo. Usa su clave: te la mandamos por correo y está en Opciones de Hermit.')
-  if (!apoyar && results.length) throw new Rechazo(409, 'Ese correo ya tiene una cuenta de Hermit. Su clave te llegó por correo, en «Tu cuenta de Hermit».')
+    throw new Rechazo(
+      409,
+      'Ya hay un apoyo activo con ese correo. Usa su clave: te la mandamos por correo y está en Opciones de Hermit.'
+    )
+  if (!apoyar && results.length)
+    throw new Rechazo(
+      409,
+      'Ese correo ya tiene una cuenta de Hermit. Su clave te llegó por correo, en «Tu cuenta de Hermit».'
+    )
 }
 
 /** Si la clave sigue activa en esta computadora, firmado. Lee la suscripción o los pagos de PayPal si hace rato que no. */
@@ -914,7 +1133,10 @@ async function licencia(env: Env, c: Record<string, unknown>): Promise<Response>
   if ((fila.paypal || deUnaVez(fila)) && ahora - revisada > (fila.estado === 'pending' ? REVISAR_PENDIENTE : REVISAR))
     fila = await refrescar(env, fila).catch(() => fila)
   if (!(await recordarEquipo(env, fila.clave, equipo, ahora)))
-    throw new Rechazo(409, `Esta clave ya se usa en ${EQUIPOS} computadoras. Si cambiaste de computadora, escríbenos y la liberamos.`)
+    throw new Rechazo(
+      409,
+      `Esta clave ya se usa en ${EQUIPOS} computadoras. Si cambiaste de computadora, escríbenos y la liberamos.`
+    )
   return firmada(env, fila, equipo, ahora)
 }
 
@@ -928,15 +1150,23 @@ async function cancelar(env: Env, c: Record<string, unknown>): Promise<Response>
     const yaEstaba = (e: unknown) => {
       if (!(e instanceof Rechazo) || e.status !== 422) throw e
     }
-    await paypal(env, 'POST', `/v1/billing/subscriptions/${encodeURIComponent(fila.paypal)}/cancel`, { reason: 'Cancelada desde Hermit' }).catch(yaEstaba)
+    await paypal(env, 'POST', `/v1/billing/subscriptions/${encodeURIComponent(fila.paypal)}/cancel`, {
+      reason: 'Cancelada desde Hermit'
+    }).catch(yaEstaba)
     fila = await refrescar(env, fila)
-    if (fila.estado !== 'cancelled') throw new Rechazo(502, 'PayPal no pudo cancelar la suscripción. Intenta otra vez en un momento.')
+    if (fila.estado !== 'cancelled')
+      throw new Rechazo(502, 'PayPal no pudo cancelar la suscripción. Intenta otra vez en un momento.')
   }
   // El comprobante de la cancelación (Profeco pide dar un folio), una sola vez.
   if (fila.estado === 'cancelled' && !fila.folio) {
     fila = { ...fila, folio: `C-${letras(8)}`, cancelada: new Date().toISOString() }
-    await env.DB.prepare('UPDATE licencias SET folio = ?, cancelada = ? WHERE id = ?').bind(fila.folio, fila.cancelada, fila.id).run()
-    const hasta = fila.pagado_hasta && Date.parse(fila.pagado_hasta) > Date.now() ? ` Hermit sigue abierta hasta el ${fecha(fila.pagado_hasta)}, lo que ya pagaste.` : ''
+    await env.DB.prepare('UPDATE licencias SET folio = ?, cancelada = ? WHERE id = ?')
+      .bind(fila.folio, fila.cancelada, fila.id)
+      .run()
+    const hasta =
+      fila.pagado_hasta && Date.parse(fila.pagado_hasta) > Date.now()
+        ? ` Hermit sigue abierta hasta el ${fecha(fila.pagado_hasta)}, lo que ya pagaste.`
+        : ''
     await correo(env, fila.email, `Cancelaste tu suscripción a Hermit · folio ${fila.folio}`, [
       'Hola:',
       `Cancelamos tu suscripción a Hermit. Tu folio de cancelación es ${fila.folio}. PayPal ya no te hará más cobros.${hasta}`,
@@ -953,9 +1183,13 @@ async function cancelar(env: Env, c: Record<string, unknown>): Promise<Response>
 async function pago(env: Env, c: Record<string, unknown>): Promise<Response> {
   const equipo = equipoDe(c)
   const fila = await porClave(env, c.clave)
-  if (!deUnaVez(fila) || fila.estado !== 'pagado') throw new Rechazo(400, 'Esta suscripción se paga con PayPal: cambia tu tarjeta desde tu cuenta de PayPal.')
+  if (!deUnaVez(fila) || fila.estado !== 'pagado')
+    throw new Rechazo(400, 'Esta suscripción se paga con PayPal: cambia tu tarjeta desde tu cuenta de PayPal.')
   if (!(await recordarEquipo(env, fila.clave, equipo, Date.now())))
-    throw new Rechazo(409, `Esta clave ya se usa en ${EQUIPOS} computadoras. Si cambiaste de computadora, escríbenos y la liberamos.`)
+    throw new Rechazo(
+      409,
+      `Esta clave ya se usa en ${EQUIPOS} computadoras. Si cambiaste de computadora, escríbenos y la liberamos.`
+    )
   return json({ enlace: await renovar(env, fila) })
 }
 
@@ -966,9 +1200,12 @@ async function pago(env: Env, c: Record<string, unknown>): Promise<Response> {
  * dársela a mano.
  */
 async function apoyoManual(req: Request, env: Env): Promise<Response> {
-  if (!env.PUBLICAR || !iguales(req.headers.get('authorization') ?? '', `Bearer ${env.PUBLICAR}`)) throw new Rechazo(401, 'No autorizado.')
+  if (!env.PUBLICAR || !iguales(req.headers.get('authorization') ?? '', `Bearer ${env.PUBLICAR}`))
+    throw new Rechazo(401, 'No autorizado.')
   const c = await cuerpo(req)
-  const email = String(c.email ?? '').trim().toLowerCase()
+  const email = String(c.email ?? '')
+    .trim()
+    .toLowerCase()
   if (!EMAIL.test(email) || email.length > 254) throw new Rechazo(400, 'Falta un correo válido.')
   if (c.plan !== 'mensual' && c.plan !== 'anual') throw new Rechazo(400, 'El plan es «mensual» o «anual».')
   const plan = c.plan as 'mensual' | 'anual'
@@ -982,19 +1219,35 @@ async function apoyoManual(req: Request, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare('SELECT * FROM licencias WHERE email = ?').bind(email).all<Fila>()
   const pagado = results.find((f) => f.estado === 'pagado')
   const vivo = results.find((f) => f.estado === 'authorized')
-  if (vivo && !pagado) throw new Rechazo(409, 'Ese correo ya tiene un apoyo de PayPal que se renueva solo: no se le suma otro pago a mano.')
+  if (vivo && !pagado)
+    throw new Rechazo(
+      409,
+      'Ese correo ya tiene un apoyo de PayPal que se renueva solo: no se le suma otro pago a mano.'
+    )
   const terminos = TERMINOS.test(String(c.terminos ?? '')) ? String(c.terminos) : '2026-11-07'
 
   // Renovar el que ya tiene: el periodo se suma desde donde quedó (o desde hoy si ya venció).
   if (pagado) {
-    const base = pagado.pagado_hasta && Date.parse(pagado.pagado_hasta) > ahora.getTime() ? new Date(pagado.pagado_hasta) : ahora
+    const base =
+      pagado.pagado_hasta && Date.parse(pagado.pagado_hasta) > ahora.getTime() ? new Date(pagado.pagado_hasta) : ahora
     const hasta = suma(base)
     const p = await precios(env)
-    const fila = { ...pagado, plan, monto: plan === 'anual' ? p.anual : p.mensual, moneda: p.moneda, pagado_hasta: hasta, revisada: ahora.toISOString() }
-    await env.DB.prepare("UPDATE licencias SET plan = ?, monto = ?, moneda = ?, pagado_hasta = ?, revisada = ? WHERE id = ?")
+    const fila = {
+      ...pagado,
+      plan,
+      monto: plan === 'anual' ? p.anual : p.mensual,
+      moneda: p.moneda,
+      pagado_hasta: hasta,
+      revisada: ahora.toISOString()
+    }
+    await env.DB.prepare(
+      'UPDATE licencias SET plan = ?, monto = ?, moneda = ?, pagado_hasta = ?, revisada = ? WHERE id = ?'
+    )
       .bind(plan, fila.monto, fila.moneda, hasta, fila.revisada, pagado.id)
       .run()
-    const correoOk = await bienvenida(env, fila, 'manual').catch((e) => (console.error('Correo con la clave', e instanceof Error ? e.message : e), false))
+    const correoOk = await bienvenida(env, fila, 'manual').catch(
+      (e) => (console.error('Correo con la clave', e instanceof Error ? e.message : e), false)
+    )
     return json({ clave: fila.clave, email, plan, pagadaHasta: hasta, correo: correoOk })
   }
 
@@ -1026,9 +1279,27 @@ async function apoyoManual(req: Request, env: Env): Promise<Response> {
   await env.DB.prepare(
     'INSERT INTO licencias (id, clave, email, plan, monto, moneda, fundador, estado, pagado_hasta, autorizada, creada, revisada, acepto, terminos, modo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   )
-    .bind(fila.id, fila.clave, email, plan, fila.monto, fila.moneda, fila.fundador, fila.estado, fila.pagado_hasta, fila.autorizada, fila.creada, fila.revisada, fila.acepto, fila.terminos, fila.modo)
+    .bind(
+      fila.id,
+      fila.clave,
+      email,
+      plan,
+      fila.monto,
+      fila.moneda,
+      fila.fundador,
+      fila.estado,
+      fila.pagado_hasta,
+      fila.autorizada,
+      fila.creada,
+      fila.revisada,
+      fila.acepto,
+      fila.terminos,
+      fila.modo
+    )
     .run()
-  const correoOk = await bienvenida(env, fila, 'manual').catch((e) => (console.error('Correo con la clave', e instanceof Error ? e.message : e), false))
+  const correoOk = await bienvenida(env, fila, 'manual').catch(
+    (e) => (console.error('Correo con la clave', e instanceof Error ? e.message : e), false)
+  )
   return json({ clave: fila.clave, email, plan, pagadaHasta: fila.pagado_hasta, correo: correoOk })
 }
 
@@ -1039,9 +1310,12 @@ async function apoyoManual(req: Request, env: Env): Promise<Response> {
  */
 async function webhookPaypal(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const texto = await req.text()
-  if (!(await firmaDePaypal(req.headers, texto, env).catch(() => false))) return new Response('Firma inválida', { status: 401 })
+  if (!(await firmaDePaypal(req.headers, texto, env).catch(() => false)))
+    return new Response('Firma inválida', { status: 401 })
   const a = JSON.parse(texto) as AvisoPaypal
-  ctx.waitUntil(avisoPaypal(env, a).catch((e) => console.error('Aviso de PayPal', a.event_type, e instanceof Error ? e.message : e)))
+  ctx.waitUntil(
+    avisoPaypal(env, a).catch((e) => console.error('Aviso de PayPal', a.event_type, e instanceof Error ? e.message : e))
+  )
   return new Response('ok')
 }
 
@@ -1055,10 +1329,16 @@ async function avisoPaypal(env: Env, a: AvisoPaypal) {
     return
   }
   const referencia = r.custom_id ?? r.purchase_units?.[0]?.custom_id
-  const fila = referencia ? await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(referencia).first<Fila>() : null
+  const fila = referencia
+    ? await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(referencia).first<Fila>()
+    : null
   if (!fila || !deUnaVez(fila)) return
   const orden = tipo.startsWith('CHECKOUT.ORDER.') ? r.id : r.supplementary_data?.related_ids?.order_id
-  const ordenes = orden ? [orden] : (await env.DB.prepare('SELECT orden FROM paypal_pagos WHERE licencia = ?').bind(fila.id).all<{ orden: string }>()).results.map((p) => p.orden)
+  const ordenes = orden
+    ? [orden]
+    : (
+        await env.DB.prepare('SELECT orden FROM paypal_pagos WHERE licencia = ?').bind(fila.id).all<{ orden: string }>()
+      ).results.map((p) => p.orden)
   await refrescar(env, fila, { ordenes })
 }
 
@@ -1078,7 +1358,10 @@ async function firmaDePaypal(h: Headers, texto: string, env: Env): Promise<boole
   }
   if (Object.values(datos).some((v) => !v)) return false
   const cuerpo = `${JSON.stringify(datos).slice(0, -1)},"webhook_event":${texto}}`
-  return (await paypal<{ verification_status?: string }>(env, 'POST', '/v1/notifications/verify-webhook-signature', cuerpo)).verification_status === 'SUCCESS'
+  return (
+    (await paypal<{ verification_status?: string }>(env, 'POST', '/v1/notifications/verify-webhook-signature', cuerpo))
+      .verification_status === 'SUCCESS'
+  )
 }
 
 /**
@@ -1087,21 +1370,40 @@ async function firmaDePaypal(h: Headers, texto: string, env: Env): Promise<boole
  */
 async function refrescar(env: Env, fila: Fila, otros: { ordenes?: string[] } = {}): Promise<Fila> {
   if (deUnaVez(fila)) return guardarEstado(env, fila, leerPagos(await pagosDelAño(env, fila, otros), fila))
-  if (fila.paypal) return guardarEstado(env, fila, leerPaypal(await paypal<SuscripcionPaypal>(env, 'GET', `/v1/billing/subscriptions/${encodeURIComponent(fila.paypal)}`)))
+  if (fila.paypal)
+    return guardarEstado(
+      env,
+      fila,
+      leerPaypal(
+        await paypal<SuscripcionPaypal>(env, 'GET', `/v1/billing/subscriptions/${encodeURIComponent(fila.paypal)}`)
+      )
+    )
   return fila
 }
 
 /** Una suscripción de PayPal, con los estados que entiende Hermit. */
 export function leerPaypal(s: Pick<SuscripcionPaypal, 'status' | 'billing_info'>): Lectura {
   const estado: Estado =
-    s.status === 'ACTIVE' ? 'authorized' : s.status === 'SUSPENDED' ? 'paused' : s.status === 'CANCELLED' || s.status === 'EXPIRED' ? 'cancelled' : 'pending'
+    s.status === 'ACTIVE'
+      ? 'authorized'
+      : s.status === 'SUSPENDED'
+        ? 'paused'
+        : s.status === 'CANCELLED' || s.status === 'EXPIRED'
+          ? 'cancelled'
+          : 'pending'
   return { estado, hasta: estado === 'authorized' ? s.billing_info?.next_billing_time : undefined }
 }
 
 /** Los pagos de un año pagado de una vez: lo cobrado de sus órdenes de PayPal. `otros.ordenes`: las que trajo un aviso. */
-async function pagosDelAño(env: Env, f: Fila, otros: { ordenes?: string[] }): Promise<Pick<Pago, 'status' | 'transaction_amount' | 'currency_id' | 'date_approved'>[]> {
+async function pagosDelAño(
+  env: Env,
+  f: Fila,
+  otros: { ordenes?: string[] }
+): Promise<Pick<Pago, 'status' | 'transaction_amount' | 'currency_id' | 'date_approved'>[]> {
   for (const orden of new Set([f.orden, ...(otros.ordenes ?? [])])) if (orden) await cobrarOrden(env, f, orden)
-  const { results } = await env.DB.prepare('SELECT estado AS status, monto AS transaction_amount, moneda AS currency_id, aprobado AS date_approved FROM paypal_pagos WHERE licencia = ?')
+  const { results } = await env.DB.prepare(
+    'SELECT estado AS status, monto AS transaction_amount, moneda AS currency_id, aprobado AS date_approved FROM paypal_pagos WHERE licencia = ?'
+  )
     .bind(f.id)
     .all<Pick<Pago, 'status' | 'transaction_amount' | 'currency_id' | 'date_approved'>>()
   return results
@@ -1117,17 +1419,26 @@ async function cobrarOrden(env: Env, f: Fila, id: string) {
   if (o.purchase_units?.[0]?.custom_id !== f.id) return
   // Si `/gracias` y el aviso la cobran a la vez, la segunda recibe un 422: ya está cobrada, basta con leerla.
   if (o.status === 'APPROVED')
-    o = await paypal<OrdenPaypal>(env, 'POST', `${ruta}/capture`, {}, { 'paypal-request-id': `cobro-${id}` }).catch((e) => {
-      if (!(e instanceof Rechazo) || e.status !== 422) throw e
-      return paypal<OrdenPaypal>(env, 'GET', ruta)
-    })
+    o = await paypal<OrdenPaypal>(env, 'POST', `${ruta}/capture`, {}, { 'paypal-request-id': `cobro-${id}` }).catch(
+      (e) => {
+        if (!(e instanceof Rechazo) || e.status !== 422) throw e
+        return paypal<OrdenPaypal>(env, 'GET', ruta)
+      }
+    )
   const c = o.purchase_units?.[0]?.payments?.captures?.[0]
   if (!c) return
   const estado = COBRO_PAYPAL[c.status] ?? c.status.toLowerCase()
   await env.DB.prepare(
     'INSERT INTO paypal_pagos (orden, licencia, estado, monto, moneda, aprobado) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (orden) DO UPDATE SET estado = excluded.estado, aprobado = excluded.aprobado'
   )
-    .bind(id, f.id, estado, Number(c.amount.value), c.amount.currency_code, VALEN.has(estado) ? (c.create_time ?? new Date().toISOString()) : null)
+    .bind(
+      id,
+      f.id,
+      estado,
+      Number(c.amount.value),
+      c.amount.currency_code,
+      VALEN.has(estado) ? (c.create_time ?? new Date().toISOString()) : null
+    )
     .run()
 }
 
@@ -1136,9 +1447,14 @@ async function cobrarOrden(env: Env, f: Fila, id: string) {
  * que se aprobó, o desde que acaba lo ya pagado si se renovó antes. Sin ninguno que valga: reembolsado o con contracargo,
  * se acabó; si no, espera el pago.
  */
-export function leerPagos(pagos: Pick<Pago, 'status' | 'transaction_amount' | 'currency_id' | 'date_approved'>[], f: Pick<Fila, 'monto' | 'moneda'>): Lectura {
+export function leerPagos(
+  pagos: Pick<Pago, 'status' | 'transaction_amount' | 'currency_id' | 'date_approved'>[],
+  f: Pick<Fila, 'monto' | 'moneda'>
+): Lectura {
   const aprobados = pagos
-    .filter((p) => VALEN.has(p.status) && p.currency_id === f.moneda && p.transaction_amount >= f.monto && p.date_approved)
+    .filter(
+      (p) => VALEN.has(p.status) && p.currency_id === f.moneda && p.transaction_amount >= f.monto && p.date_approved
+    )
     .map((p) => Date.parse(p.date_approved!))
     .sort((a, b) => a - b)
   let fin = 0
@@ -1164,13 +1480,19 @@ async function guardarEstado(env: Env, fila: Fila, l: Lectura): Promise<Fila> {
   // El primer pago: la clave por correo, una sola vez aunque el aviso y `/gracias` lleguen a la vez. Si el correo no
   // salió (Resend caído o sin llave), `autorizada` se suelta y el próximo chequeo la vuelve a intentar.
   if (!fila.autorizada && nueva.autorizada) {
-    const r = await env.DB.prepare('UPDATE licencias SET autorizada = ? WHERE id = ? AND autorizada IS NULL').bind(ahora, fila.id).run()
+    const r = await env.DB.prepare('UPDATE licencias SET autorizada = ? WHERE id = ? AND autorizada IS NULL')
+      .bind(ahora, fila.id)
+      .run()
     if (r.meta.changes) {
-      const mandada = await bienvenida(env, nueva).catch((e) => (console.error('Correo con la clave', e instanceof Error ? e.message : e), false))
+      const mandada = await bienvenida(env, nueva).catch(
+        (e) => (console.error('Correo con la clave', e instanceof Error ? e.message : e), false)
+      )
       if (!mandada) await env.DB.prepare('UPDATE licencias SET autorizada = NULL WHERE id = ?').bind(fila.id).run()
     }
   }
-  await env.DB.prepare('UPDATE licencias SET estado = ?, pagado_hasta = ?, autorizada = COALESCE(autorizada, ?), revisada = ? WHERE id = ?')
+  await env.DB.prepare(
+    'UPDATE licencias SET estado = ?, pagado_hasta = ?, autorizada = COALESCE(autorizada, ?), revisada = ? WHERE id = ?'
+  )
     .bind(estado, nueva.pagado_hasta, nueva.autorizada, ahora, fila.id)
     .run()
   return nueva
@@ -1205,7 +1527,9 @@ export function vigencia(f: Pick<Fila, 'estado' | 'pagado_hasta'>, ahora: number
 async function firmada(env: Env, f: Fila, equipo: string, ahora: number): Promise<Response> {
   const { activa, hasta } = vigencia(f, ahora)
   // Fundador para siempre: un apoyo de su correo que entró entre los primeros y se llegó a pagar, o su lugar gratis de por vida.
-  const fundador = !!(await env.DB.prepare(`SELECT 1 FROM licencias l WHERE l.email = ? AND ${esFundador('l')} LIMIT 1`).bind(f.email).first())
+  const fundador = !!(await env.DB.prepare(`SELECT 1 FROM licencias l WHERE l.email = ? AND ${esFundador('l')} LIMIT 1`)
+    .bind(f.email)
+    .first())
   const datos = JSON.stringify({
     clave: f.clave,
     equipo,
@@ -1232,15 +1556,21 @@ async function recordarEquipo(env: Env, clave: string, equipo: string, ahora: nu
     .bind(clave, equipo, new Date(ahora - VISTO).toISOString())
     .first<{ n: number }>()
   if ((otros?.n ?? 0) >= EQUIPOS) return false
-  await env.DB.prepare('INSERT INTO equipos (clave, equipo, visto) VALUES (?, ?, ?) ON CONFLICT (clave, equipo) DO UPDATE SET visto = excluded.visto')
+  await env.DB.prepare(
+    'INSERT INTO equipos (clave, equipo, visto) VALUES (?, ?, ?) ON CONFLICT (clave, equipo) DO UPDATE SET visto = excluded.visto'
+  )
     .bind(clave, equipo, new Date(ahora).toISOString())
     .run()
   return true
 }
 
 async function porClave(env: Env, valor: unknown): Promise<Fila> {
-  const clave = String(valor ?? '').replace(/\s+/g, '').toUpperCase()
-  const fila = CLAVE.test(clave) ? await env.DB.prepare('SELECT * FROM licencias WHERE clave = ?').bind(clave).first<Fila>() : null
+  const clave = String(valor ?? '')
+    .replace(/\s+/g, '')
+    .toUpperCase()
+  const fila = CLAVE.test(clave)
+    ? await env.DB.prepare('SELECT * FROM licencias WHERE clave = ?').bind(clave).first<Fila>()
+    : null
   if (!fila) throw new Rechazo(404, 'No encontramos esa clave. Revisa que esté bien escrita.')
   return fila
 }
@@ -1265,18 +1595,24 @@ export function letras(n: number): string {
  * Anota algo que `quien` hizo (`tipo`) si en el último día lleva menos de `max`: contar y anotar es un solo paso, así
  * que varias peticiones a la vez no se lo saltan, y borrar lo hecho no lo devuelve (migración 0012).
  */
-export const CUPO = 'INSERT INTO cupos (quien, tipo, creado) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM cupos WHERE quien = ?1 AND tipo = ?2 AND creado > ?4) < ?5'
+export const CUPO =
+  'INSERT INTO cupos (quien, tipo, creado) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM cupos WHERE quien = ?1 AND tipo = ?2 AND creado > ?4) < ?5'
 
 export async function cupo(env: Env, quien: string, tipo: string, max: number): Promise<boolean> {
   const ahora = Date.now()
-  const r = await env.DB.prepare(CUPO).bind(quien, tipo, new Date(ahora).toISOString(), new Date(ahora - DIA).toISOString(), max).run()
+  const r = await env.DB.prepare(CUPO)
+    .bind(quien, tipo, new Date(ahora).toISOString(), new Date(ahora - DIA).toISOString(), max)
+    .run()
   return r.meta.changes > 0
 }
 
 /** La conexión de quien pide, resumida: para su cupo, sin guardar su IP. */
 async function conexion(req: Request): Promise<string> {
   const ip = new TextEncoder().encode(`hermit:${req.headers.get('cf-connecting-ip') ?? ''}`)
-  return `ip:${[...new Uint8Array(await crypto.subtle.digest('SHA-256', ip))].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')}`
+  return `ip:${[...new Uint8Array(await crypto.subtle.digest('SHA-256', ip))]
+    .slice(0, 12)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')}`
 }
 
 /** Compara sin cortar en la primera diferencia: el tiempo no dice cuánto se acertó. */
@@ -1291,30 +1627,55 @@ let accesoPaypal: { token: string; vence: number; modo: string } | undefined
 
 async function tokenPaypal(env: Env): Promise<string> {
   if (accesoPaypal?.modo === env.PAYPAL_MODO && Date.now() < accesoPaypal.vence) return accesoPaypal.token
-  if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_SECRET) throw new Error(`Faltan las llaves de PayPal del modo ${env.PAYPAL_MODO}.`)
+  if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_SECRET)
+    throw new Error(`Faltan las llaves de PayPal del modo ${env.PAYPAL_MODO}.`)
   const r = await fetch(`${PAYPAL[env.PAYPAL_MODO]}/v1/oauth2/token`, {
     method: 'POST',
-    headers: { authorization: `Basic ${btoa(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_SECRET}`)}`, 'content-type': 'application/x-www-form-urlencoded' },
+    headers: {
+      authorization: `Basic ${btoa(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_SECRET}`)}`,
+      'content-type': 'application/x-www-form-urlencoded'
+    },
     body: 'grant_type=client_credentials'
   })
   const j = (await r.json().catch(() => ({}))) as { access_token?: string; expires_in?: number }
   if (!r.ok || !j.access_token) throw new Error(`PayPal no dio acceso: ${r.status}`)
-  accesoPaypal = { token: j.access_token, vence: Date.now() + ((j.expires_in ?? 600) - 60) * 1000, modo: env.PAYPAL_MODO }
+  accesoPaypal = {
+    token: j.access_token,
+    vence: Date.now() + ((j.expires_in ?? 600) - 60) * 1000,
+    modo: env.PAYPAL_MODO
+  }
   return j.access_token
 }
 
 /** Una llamada a PayPal. `cuerpo` en texto va tal cual (el aviso que se comprueba); si no, en JSON. */
-async function paypal<T>(env: Env, metodo: string, ruta: string, cuerpo?: unknown, extra: Record<string, string> = {}): Promise<T> {
+async function paypal<T>(
+  env: Env,
+  metodo: string,
+  ruta: string,
+  cuerpo?: unknown,
+  extra: Record<string, string> = {}
+): Promise<T> {
   const r = await fetch(`${PAYPAL[env.PAYPAL_MODO]}${ruta}`, {
     method: metodo,
     headers: { authorization: `Bearer ${await tokenPaypal(env)}`, 'content-type': 'application/json', ...extra },
     body: cuerpo === undefined ? undefined : typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo)
   })
   // Cancelar contesta 204, sin cuerpo.
-  const datos = (await r.json().catch(() => ({}))) as { name?: string; message?: string; details?: { issue?: string }[] }
+  const datos = (await r.json().catch(() => ({}))) as {
+    name?: string
+    message?: string
+    details?: { issue?: string }[]
+  }
   if (!r.ok) {
     // Solo el estado y el error: nada del cliente.
-    console.error('PayPal', metodo, ruta.replace(/\/[\w-]{12,}(?=\/|$)/g, '/…'), r.status, datos.name ?? '', datos.details?.[0]?.issue ?? '')
+    console.error(
+      'PayPal',
+      metodo,
+      ruta.replace(/\/[\w-]{12,}(?=\/|$)/g, '/…'),
+      r.status,
+      datos.name ?? '',
+      datos.details?.[0]?.issue ?? ''
+    )
     throw new Rechazo(r.status, datos.message ?? `PayPal respondió ${r.status}`)
   }
   return datos as T
@@ -1331,7 +1692,10 @@ function base64(texto: string): Uint8Array {
 }
 
 export function json(datos: unknown, status = 200, cabeceras: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(datos), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...cabeceras } })
+  return new Response(JSON.stringify(datos), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', ...cabeceras }
+  })
 }
 
 /**
@@ -1361,13 +1725,15 @@ export async function avisarCobros(env: Env, ahora = Date.now()) {
           'Si no quieres que se renueve, cancélala antes de esa fecha en Hermit: Opciones, Suscripción, «Cancelar suscripción». También puedes responder a este correo o escribirnos por WhatsApp. Lo ya pagado sigue valiendo hasta su fecha.'
         ])
     ).catch((e) => (console.error('Aviso de cobro', e instanceof Error ? e.message : e), false))
-    if (enviado) await env.DB.prepare('UPDATE licencias SET avisado_para = ? WHERE id = ?').bind(f.pagado_hasta, f.id).run()
+    if (enviado)
+      await env.DB.prepare('UPDATE licencias SET avisado_para = ? WHERE id = ?').bind(f.pagado_hasta, f.id).run()
   }
 }
 
 /** Si el próximo cobro de esta suscripción (o el fin del año pagado de una vez) ya está a `AVISO` o menos y aún no se le avisó. */
 export function faltaAvisar(f: Pick<Fila, 'estado' | 'pagado_hasta' | 'avisado_para'>, ahora: number): boolean {
-  if ((f.estado !== 'authorized' && f.estado !== 'pagado') || !f.pagado_hasta || f.avisado_para === f.pagado_hasta) return false
+  if ((f.estado !== 'authorized' && f.estado !== 'pagado') || !f.pagado_hasta || f.avisado_para === f.pagado_hasta)
+    return false
   const cobro = Date.parse(f.pagado_hasta)
   return cobro > ahora && cobro - ahora <= AVISO
 }
@@ -1380,7 +1746,8 @@ export function faltaAvisar(f: Pick<Fila, 'estado' | 'pagado_hasta' | 'avisado_p
 async function correo(env: Env, para: string, asunto: string, parrafos: string[]): Promise<boolean> {
   const metodos: ((env: Env, para: string, asunto: string, parrafos: string[]) => Promise<boolean>)[] = []
   if (env.RESEND_API_KEY) metodos.push(correoResend)
-  if (env.GOOGLE_REFRESH_TOKEN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_EMAIL_ADDRESS) metodos.push(correoGmail)
+  if (env.GOOGLE_REFRESH_TOKEN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_EMAIL_ADDRESS)
+    metodos.push(correoGmail)
   if (!metodos.length) {
     console.log('Correo sin mandar (falta RESEND_API_KEY y la cuenta de Gmail):', asunto)
     return false
@@ -1432,8 +1799,19 @@ async function correoResend(env: Env, para: string, asunto: string, parrafos: st
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     // Resend pide un User-Agent, y el fetch de un Worker no manda ninguno.
-    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json', 'user-agent': 'hermit-licencias' },
-    body: JSON.stringify({ from: env.CORREO_DE, to: [para], reply_to: env.CORREO_RESPUESTA, subject: asunto, text: texto, html })
+    headers: {
+      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'content-type': 'application/json',
+      'user-agent': 'hermit-licencias'
+    },
+    body: JSON.stringify({
+      from: env.CORREO_DE,
+      to: [para],
+      reply_to: env.CORREO_RESPUESTA,
+      subject: asunto,
+      text: texto,
+      html
+    })
   })
   if (!r.ok) throw new Error(`Resend respondió ${r.status}: ${(await r.text()).slice(0, 200)}`)
   return true
@@ -1527,7 +1905,12 @@ function escapar(texto: string): string {
 
 /** «21 de noviembre de 2026», en la hora de La Paz. */
 function fecha(iso: string): string {
-  return new Date(iso).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/La_Paz' })
+  return new Date(iso).toLocaleDateString(IDIOMA, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'America/La_Paz'
+  })
 }
 
 /**
@@ -1537,7 +1920,9 @@ function fecha(iso: string): string {
  */
 async function gracias(env: Env, url: URL): Promise<Response> {
   const id = url.searchParams.get('s') ?? ''
-  let fila = /^[\w-]{36}$/.test(id) ? await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<Fila>() : null
+  let fila = /^[\w-]{36}$/.test(id)
+    ? await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<Fila>()
+    : null
   if (fila?.estado === 'pending' && !(Date.now() - Date.parse(fila.revisada ?? '') < REVISAR_PENDIENTE)) {
     const vieja = fila
     fila = await refrescar(env, vieja).catch(() => vieja)
@@ -1578,9 +1963,14 @@ ${correoAviso(escapar(fila.email))}
  */
 async function renovacion(env: Env, url: URL): Promise<Response> {
   const id = url.searchParams.get('s') ?? ''
-  const fila = /^[\w-]{36}$/.test(id) ? await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<Fila>() : null
+  const fila = /^[\w-]{36}$/.test(id)
+    ? await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<Fila>()
+    : null
   if (!fila || !deUnaVez(fila) || fila.estado !== 'pagado')
-    return pagina('Este enlace ya no sirve', '<p>Para apoyar a Hermit, entra a <a href="https://myhermit.vercel.app">myhermit.vercel.app</a>, o responde al correo y te ayudamos.</p>')
+    return pagina(
+      'Este enlace ya no sirve',
+      '<p>Para apoyar a Hermit, entra a <a href="https://myhermit.vercel.app">myhermit.vercel.app</a>, o responde al correo y te ayudamos.</p>'
+    )
   return Response.redirect(await renovar(env, fila), 303)
 }
 
@@ -1632,6 +2022,12 @@ main{max-width:460px;padding:32px}h1{font-size:22px;margin:0 0 10px}p,li{color:#
 .otros{margin:10px 0 0;font-size:14px;text-align:center}</style></head>
 <body><main><h1>${titulo}</h1>${cuerpo}</main></body></html>`,
     // Con la clave a la vista: que no se guarde en ninguna caché.
-    { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } }
+    {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer'
+      }
+    }
   )
 }
