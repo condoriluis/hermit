@@ -935,9 +935,9 @@ export type RangoVoz = [number, number]
 
 /**
  * Dónde suena voz en el video, en segundos de salida: cada bloque cuyo clip suena enlazado (sin `silencio`, sin
- * `audioSeparado`, con volumen y sin congelar) y cada audio separado de un clip que suena. Es la regla del ducking de la
- * previa y del export (`voz_rangos` de `unir.py`), con el borde mínimo de 0,05 s de este. Con `silencio` (la pista de
- * audio entera callada) no hay voz.
+ * `audioSeparado`, con volumen, sin congelar y que no sea una imagen, que calla) y cada audio separado de un clip que
+ * suena. Es la regla del ducking de la previa y del export (`voz_rangos` de `unir.py`), con el borde mínimo de 0,05 s de
+ * este. Con `silencio` (la pista de audio entera callada) no hay voz.
  */
 export function rangosDeVoz(
   pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
@@ -950,6 +950,7 @@ export function rangosDeVoz(
   pos.eff.forEach((e, i) => {
     const a = ajustes[e.c.nombre]
     if (a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001 || e.congelarEn !== undefined) return
+    if (e.c.tipo === 'imagen') return
     rangos.push([pos.S[i], pos.S[i] + e.d])
   })
   for (const a of audios) {
