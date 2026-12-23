@@ -539,3 +539,49 @@ test('crimen: la tarjeta de dos renglones va y vuelve con su salto, y un salto e
     rmSync(trabajo, { recursive: true, force: true })
   }
 })
+
+test('crimen: el GET marca la fila que no cabe ni en la letra mínima, como la plantilla, y dice dónde va cada capa', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-capas-crimen-'))
+  const p = await apiDelEditor(trabajo)
+  try {
+    const dir = await proyectoDeCrimen(trabajo)
+    const qd = `proyecto=${encodeURIComponent(dir)}`
+    const doc = JSON.parse(readFileSync(join(dir, 'src', 'edicion.json'), 'utf8'))
+    const d = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    // Sin cambios, nada se marca; cada fila editable trae la caja de cada pieza y su lugar.
+    for (const f of [...d.textos, ...d.subtitulos].filter((f: { editable?: boolean }) => f.editable)) {
+      assert.equal(f.noCabe, undefined, f.id)
+      assert.ok(Array.isArray(f.cajas) && f.cajas.some(Boolean), f.id)
+      assert.equal(typeof f.lugar, 'string', f.id)
+    }
+    const r = await fetch(`${p.base}/api/recortes`, {
+      method: 'POST',
+      body: JSON.stringify({
+        proyecto: dir,
+        recortes: {
+          version: 2,
+          clips: {},
+          textos: d.textos,
+          subtitulos: d.subtitulos.map((s: Linea, i: number) =>
+            i === 0 ? { ...s, texto: 'LA ÚLTIMA VEZ QUE ALGUIEN LO VIO CON VIDA EN EL MUELLE VIEJO DEL PUEBLO' } : s
+          )
+        }
+      })
+    })
+    assert.equal(r.status, 200, await r.text())
+    const d2 = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    const capas = JSON.parse(readFileSync(join(dir, 'public', 'edicion.json'), 'utf8')).capas
+    const fundidas = conCapas(doc.clips, { capas }, doc.duracion).clips
+    // El servidor y la plantilla dicen lo mismo, capa por capa.
+    for (const f of [...d2.textos, ...d2.subtitulos].filter((f: { editable?: boolean }) => f.editable)) {
+      const c = fundidas.find((c) => c.id === f.id)
+      assert.equal(!!f.noCabe, /data-no-cabe/.test(c?.html ?? ''), f.id)
+    }
+    assert.equal(d2.subtitulos[0].noCabe, true)
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
