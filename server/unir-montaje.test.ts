@@ -220,7 +220,7 @@ function unirEditor(proyecto: string, nombre: string, ...extra: string[]): { sal
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
   let lista: string[] = []
   try {
-    lista = readFileSync(oidos, 'utf8').split('\n').filter(Boolean)
+    lista = readFileSync(oidos, 'utf8').split(/\r?\n/).filter(Boolean)
   } catch {}
   rmSync(oidos, { force: true })
   return { salida: r.stdout, oidos: lista }
