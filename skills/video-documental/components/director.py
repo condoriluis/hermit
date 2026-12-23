@@ -37,7 +37,7 @@ import ev1_treat                # noqa: E402
 from momentos import anclar, busca, normal, palabras_de  # noqa: E402,F401
 from sonido import mezclar, resolve   # noqa: E402
 from pistas import a_public, duracion_wav   # noqa: E402
-from declaracion import subtitulo_medido   # noqa: E402
+from declaracion import EM, subtitulo_medido   # noqa: E402
 
 ESPECIALES = ('cara', 'negro', 'maquina')
 # El sonido, desde la raíz del proyecto: la grabación, y con canción la premezcla de `bed-mix.py` (voz y cama) y la cama
@@ -575,7 +575,7 @@ def cara(e, x, primero=False):
         # Que quepa a lo ancho también en horizontal: «MODELO» a 560 px medía 2.300 y salía cortada.
         letras = max(1, len(str(mega)))
         keyword(c, mega_t, b, str(mega).upper(), z=20, x=W // 2, y=y, kind='mega', blur_in=False,
-                size=min(560, int(0.94 * W / (letras * 0.68))))
+                size=min(560, int(0.94 * W / (letras * EM['Inter Black']))))
         broll(c, mega_t, b, x['recorte_archivo'], z=30, rate=rate, origin='50% 38%', start_scale=escala, media_start=0.0)
         sfx(c, mega_t, 'hit', 0.8)
         e.portada = e.portada or round(mega_t + (b - mega_t) * 0.6, 3)
@@ -645,7 +645,7 @@ def palabra_grande(e, x):
         t = x['t0']
     if tipo == 'choque':
         c.clip(t, x['t1'], '<div class="ev1-layer" style="background:rgba(6,6,7,.62)"></div>', z=38)
-        keyword(c, t, x['t1'], texto.upper(), z=40, kind='shock', size=fit_size(texto, 'shock', 240 if len(texto) <= 6 else 176))
+        keyword(c, t, x['t1'], texto.upper(), z=40, kind='shock', size=240 if len(texto) <= 6 else 176)
         sfx(c, t, 'hit', 0.7)
     elif tipo == 'titulo':
         c.clip(t, x['t1'], '<div class="ev1-layer" style="background:rgba(6,6,7,.45)"></div>', z=38)
@@ -655,7 +655,7 @@ def palabra_grande(e, x):
         suelo = next((tr for tr in e.tramos if tr[0] <= t + 1e-6 < tr[1]), None)
         if suelo and suelo[2] > 0.45:
             c.clip(t, x['t1'], '<div class="ev1-layer" style="background:rgba(6,6,7,.55)"></div>', z=38)
-        keyword(c, t, x['t1'], texto, z=40, kind='key', size=fit_size(texto, 'key', 150))
+        keyword(c, t, x['t1'], texto, z=40, kind='key', size=150)
     e.portada_2 = e.portada_2 or round(t + (x['t1'] - t) * 0.6, 3)
     return t
 
@@ -775,7 +775,8 @@ def pistas_de_audio(cama, dur):
 
 def armar(m, words, hecho, p, final=True):
     """La edición entera. `p` es lo que devolvió `plan`; cada momento con recorte trae ya su `recorte_archivo`."""
-    c = Comp(p['dur'])
+    # Las capas editables (la palabra grande y cada línea de subtítulos): la plantilla lee lo que el Editor les cambió.
+    c = Comp(p['dur'], editables=True)
     e = Estado(c)
     calla = {}
     huecos = []

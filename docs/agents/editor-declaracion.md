@@ -218,6 +218,10 @@ aunque haya `capas` en la edición.
   en `capas` solo lo que difiere de la declaración, con su huella, y con `guardar()`; una fila igual a la del estilo
   (restaurada) quita su cambio, y un cambio huérfano sale. Nada va a `recortes.json` y `src/edicion.json` no se escribe nunca. El POST V8 (`/edicion`, el de las
   entradas de escena y los subtítulos propios) conserva las `capas` del disco: solo el guardado del Editor las escribe.
+- **Las líneas medidas** (`subtitulos[]`, S-DOC-2): una línea cuyo `id` es el de una capa `subtitulo` editable sale
+  como la fila editable de esa capa (`lineaEditable`), con el tramo de la capa, el que se ve en el cuadro, y no el de
+  sus palabras (con ese, guardarla sin tocarla recortaría la capa). Lleva sus `palabras` mientras su texto y su tramo
+  sean los del estilo. Las demás líneas medidas siguen de referencia, como antes.
 - **La plantilla** (Publicidad: `conCapas` de `plantilla/src/edicion.ts`, pura): funde `capas` con las capas de la
   composición antes de montarlas, si la huella coincide. `repartir` (`Publicidad.tsx`) enciende las copias de una
   palabra de karaoke en su parte del tramo. Una capa movida corre con ella sus animaciones de GSAP (su entrada, el subrayado, el

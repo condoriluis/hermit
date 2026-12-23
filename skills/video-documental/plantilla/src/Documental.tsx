@@ -6,7 +6,9 @@
  * cuadro; en el render final van como imágenes ya sacadas (`Cuadros`), que es varias veces más rápido.
  *
  * El mismo archivo es la declaración del Editor (docs/agents/editor-declaracion.md): cada capa lleva su `pieza` del
- * contrato, y lo que solo lee el Editor (`subtitulos`, las pistas de `sonido`) no cambia el cuadro.
+ * contrato, y lo que solo lee el Editor (`subtitulos`, las pistas de `sonido`) no cambia el cuadro. Antes de montar las
+ * capas se les funde lo que el Editor cambió (`public/edicion.json` → `capas`: las palabras y el tramo de la palabra
+ * grande o de una línea de subtítulos, `conCapas`); una capa movida corre con ella sus animaciones.
  *
  * Así lo que se midió en las referencias (la skill venía para HyperFrames) se ve igual en el monitor de Hermit, en vivo,
  * y en el render. Las rutas son de `public/`.
@@ -15,7 +17,7 @@ import gsap from "gsap";
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
 import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import json from "./edicion.json";
-import { entradaEn, leerEdicion, type Edicion } from "./edicion";
+import { conCapas, corrimiento, entradaEn, leerEdicion, type Edicion } from "./edicion";
 
 /** El cuadro que toca de un clip, como imagen: su tramo empieza en el cuadro 0 de su `Sequence`. */
 const Cuadros: FC<{ id: string; n: number; alfa: boolean }> = ({ id, n, alfa }) => {
@@ -24,7 +26,7 @@ const Cuadros: FC<{ id: string; n: number; alfa: boolean }> = ({ id, n, alfa }) 
 };
 
 type Capa = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string };
-type Clip = Capa & { html: string };
+type Clip = Capa & { html: string; editable?: boolean };
 type Video = Capa & { src: string; desde: number };
 /** Las pistas del monitor en vivo y de la línea de tiempo (`sonido` de edicion.json, lo escribe el director):
  *  la voz, la cama (si hay canción) y cada efecto en su golpe. El video final no las usa —se renderiza mudo y su
@@ -75,8 +77,13 @@ function ruta(s: string) {
 
 const conRutas = (html: string) => html.replace(/(\ssrc=")([^"]+)"/g, (_, a: string, s: string) => `${a}${ruta(s)}"`);
 
-/** Las fuentes del estilo viven en public/assets/ev1/fonts. */
-const css = datos.css.replace(/url\("fonts\/([^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/ev1/fonts/${f}`)}")`);
+/** Las fuentes del estilo viven en public/assets/ev1/fonts. Una línea de subtítulos cambiada que no cabe ni con la letra
+ *  mínima va recortada en su caja (`data-no-cabe`, `conCapas`): la caja va centrada en el cuadro, sin los márgenes
+ *  del cuadro vertical (su ancho ya los descuenta), y la línea va en un renglón que se corta al final (en vertical
+ *  partiría en dos, y la caja de un renglón cortaría las dos por la mitad). */
+const css =
+  datos.css.replace(/url\("fonts\/([^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/ev1/fonts/${f}`)}")`) +
+  "\n.ev1-cap[data-no-cabe] { right: 0; padding: 0; flex-wrap: nowrap; justify-content: safe center; }";
 
 /** El `style` de una capa, de texto CSS al objeto de React, con su z-index. */
 function estilo(texto: string, z: number): CSSProperties {
@@ -110,11 +117,12 @@ function pieza(nombre: string) {
 
 /**
  * Todas las capas, montadas siempre (GSAP las busca por su id al armar la línea) y sin volver a dibujarse: lo que cambia
- * con el cuadro lo pone `Documental` directamente en el DOM.
+ * con el cuadro lo pone `Documental` directamente en el DOM. `clips` son las de la edición con lo que el Editor les
+ * cambió.
  */
-const Capas = memo(({ cuadros }: { cuadros?: boolean }) => (
+const Capas = memo(({ clips, cuadros }: { clips: Clip[]; cuadros?: boolean }) => (
   <>
-    {datos.clips.map((c) => {
+    {clips.map((c) => {
       const P = pieza(c.pieza);
       return <P key={c.id} id={c.id} className={c.cls} style={estilo(c.style, c.z)} data-f0={c.f0} data-f1={c.f1} dangerouslySetInnerHTML={{ __html: conRutas(c.html) }} />;
     })}
@@ -148,31 +156,44 @@ export const Documental: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   const { fps } = useVideoConfig();
   const raiz = useRef<HTMLDivElement>(null);
   const linea = useRef<gsap.core.Timeline | null>(null);
-  const [fuentes] = useState(() => delayRender("Las fuentes del estilo"));
-  const [edicion, setEdicion] = useState<Edicion>({});
+  const [fuentes] = useState(() => delayRender("Las fuentes del estilo y la edición a mano"));
+  // La edición a mano (`public/edicion.json`, V8) con las capas que salen de ella; hasta leerla, nada se monta.
+  const [vista, setVista] = useState<{
+    edicion: Edicion;
+    clips: Clip[];
+    corridas: Record<string, number>;
+    finales: Record<string, number>;
+  } | null>(null);
 
-  // La línea de tiempo, una vez. Con `gsap.context`, los `#id` se buscan solo dentro de este video: el estudio de Hermit
-  // monta otro reproductor del mismo video, escondido, para recorrerlo.
+  // Las fuentes y la edición a mano se leen antes de soltar el cuadro: la entrada de escena elegida y las capas
+  // cambiadas ya están en el primer fotograma. Si el archivo no está, todo queda por omisión.
   useLayoutEffect(() => {
+    const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("EV1"));
+    void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion(staticFile("edicion.json"))]).then(
+      ([, ed]) => setVista({ edicion: ed, ...conCapas(datos.clips, ed, datos.duracion) }),
+    );
+  }, []);
+
+  // La línea de tiempo, una vez montadas las capas. Con `gsap.context`, los `#id` se buscan solo dentro de este video:
+  // el estudio de Hermit monta otro reproductor del mismo video, escondido, para recorrerlo. Lo que anima una capa
+  // movida (el desenfoque de entrada de la palabra, el encendido de cada palabra de una línea) se corre con su inicio;
+  // una salida iría con su fin (`corrimiento`), pero estas capas no tienen: salen en corte seco.
+  useLayoutEffect(() => {
+    if (!vista) return;
     const ctx = gsap.context(() => {
       new Function("gsap", datos.pre)(gsap);
       const tl = gsap.timeline({ paused: true });
       new Function("gsap", "tl", datos.js)(gsap, tl);
+      correr(tl, raiz.current!, vista, datos.fps);
+      repartir(tl, raiz.current!);
       linea.current = tl;
     }, raiz.current!);
-    const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("EV1"));
-    // Las fuentes y la edición a mano (`public/edicion.json`, V8) se leen antes de soltar el cuadro: la entrada de
-    // escena elegida ya está puesta en el primer fotograma. Si el archivo no está, todo queda por omisión.
-    Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion()])
-      .then(([, ed]) => {
-        setEdicion(ed);
-        continueRender(fuentes);
-      });
+    continueRender(fuentes);
     return () => {
       ctx.revert();
       linea.current = null;
     };
-  }, [fuentes]);
+  }, [vista, fuentes]);
 
   // Cada cuadro: la línea en su tiempo (un pelo después: los tiempos de los dispositivos van redondeados a 4 decimales y
   // 2/30 queda en 0.0667, que si no caería en el cuadro siguiente), cada capa visible solo en su tramo y, en el render,
@@ -193,11 +214,11 @@ export const Documental: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
         img.addEventListener("error", listo, { once: true });
       });
     void Promise.all(pendientes.map(cargada)).then(() => continueRender(espera));
-  }, [frame, fps]);
+  }, [frame, fps, vista]);
 
   // La entrada elegida a mano para la escena que toca (`public/edicion.json`): el desenfoque, el destello o el
   // fundido se suman al corte de siempre, sin tocar la línea GSAP de los dispositivos.
-  const entrada = entradaEn(frame, datos.escenas, edicion);
+  const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   const borroso = entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0;
   return (
     <AbsoluteFill style={{ background: "#000" }}>
@@ -205,7 +226,7 @@ export const Documental: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
       {/* En vertical (1080×1920), .ev1-vertical cambia el tamaño del cuadro y los subtítulos de tokens.css. */}
       <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
         <div ref={raiz} className={datos.alto > datos.ancho ? "ev1-frame ev1-vertical" : "ev1-frame"} style={{ width: datos.ancho, height: datos.alto }}>
-          <Capas cuadros={cuadros} />
+          {vista ? <Capas clips={vista.clips} cuadros={cuadros} /> : null}
         </div>
       </AbsoluteFill>
       {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} /> : null}
@@ -241,6 +262,54 @@ export const Documental: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
     </AbsoluteFill>
   );
 };
+
+/** Corre cada animación de la línea cuyo objetivo está dentro de una capa que el Editor movió o recortó, lo que diga
+ *  `corrimiento` (`edicion.ts`, igual en los estilos con capas editables): la entrada y el encendido de las palabras van
+ *  con su inicio; una salida (la que apaga la capa), con su fin. */
+function correr(
+  tl: gsap.core.Timeline,
+  raiz: HTMLElement,
+  cambios: { corridas: Record<string, number>; finales: Record<string, number> },
+  fps: number,
+) {
+  for (const id of new Set([...Object.keys(cambios.corridas), ...Object.keys(cambios.finales)])) {
+    const capa = raiz.querySelector(`#${CSS.escape(id)}`);
+    if (!capa) continue;
+    for (const tw of tl.getChildren(false, true, false)) {
+      const df = corrimiento(tw.vars, id, cambios);
+      if (df && tw.targets().some((t: unknown) => t instanceof Element && capa.contains(t)))
+        tw.startTime(Math.max(0, tw.startTime() + df / fps));
+    }
+  }
+}
+
+/** Las palabras de más de una línea de subtítulos cambiada (las copias `data-de` de `conCapas`): cada una hace lo mismo
+ *  que la pieza copiada, a la vez (se enciende con la última palabra de la línea). Si la pieza se enciende y se apaga
+ *  una vez, su tramo se reparte a partes iguales entre ella y sus copias, en orden. */
+function repartir(tl: gsap.core.Timeline, raiz: HTMLElement) {
+  const grupos = new Map<Element, Element[]>();
+  for (const copia of raiz.querySelectorAll("[data-de]")) {
+    const de = copia.getAttribute("data-de") ?? "";
+    const fuente = copia.parentElement?.querySelector(`#${CSS.escape(de)}`);
+    if (fuente) grupos.set(fuente, [...(grupos.get(fuente) ?? []), copia]);
+  }
+  for (const [fuente, copias] of grupos) {
+    const tws = tl
+      .getChildren(false, true, false)
+      .filter((tw) => tw.targets().includes(fuente))
+      .sort((a, b) => a.startTime() - b.startTime());
+    if (tws.length === 2) {
+      const [enciende, apaga] = tws;
+      const ini = enciende.startTime();
+      const d = (apaga.startTime() - ini) / (copias.length + 1);
+      apaga.startTime(ini + d);
+      copias.forEach((c, j) => {
+        tl.set(c, { ...enciende.vars }, ini + (j + 1) * d);
+        tl.set(c, { ...apaga.vars }, ini + (j + 2) * d);
+      });
+    } else for (const tw of tws) for (const c of copias) tl.set(c, { ...tw.vars }, tw.startTime());
+  }
+}
 
 /** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el negro. */
 const Entrada: FC<{ entrada: { tipo: "destello" | "fundido"; k: number } }> = ({ entrada }) => {
