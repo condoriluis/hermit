@@ -92,7 +92,7 @@ tinta: 713 / 732 / 630 en la auditoría (previa antes de #91); 733 / 733 / 631 a
 | minimal   | 534 → 649 (650)                    | 0,30 → 0,30                  | 43,7 → 17,9                |
 | karaoke   | 634 → 781 (745)                    | 0,13 → 0,13                  | 57,7 → 51,2                |
 | neon      | 604 → 732 (725)                    | 0,30 → 0,31                  | 36,5 → 32,9                |
-| tiktok    | 547 → 644 (648)                    | 0,35 → 0,35                  | 111,7 → 101,3              |
+| la 7.ª    | 547 → 644 (648)                    | 0,35 → 0,35                  | 111,7 → 101,3              |
 | contorno  | 604 → 739 (732)                    | 0,33 → 0,30                  | 74,1 → 37,5                |
 
 Lo que queda del ASS es de cada estilo (22.B2): el trazo, la caja y la sombra no son los del CSS, `karaoke` escala la
@@ -236,6 +236,94 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
    `server/subtitulos-renderers.test.ts` exige la previa ≤ 5 (0,01-0,33) y el ancho del relleno del ASS a ±2 %; la
    MAD del ASS se mide y queda pendiente, con su motivo, hasta 22.B2. Sin las dependencias de Remotion o sin Chromium
    se salta y lo dice; no instala nada. Las animaciones, con las suyas (22.C).
+
+## 22.C1: los 8 estilos, hechos (#213)
+
+Los 8 estilos de la propuesta reemplazan a las plantillas. Cada uno es una fila de `MEDIDAS_SUB.estilos`
+(`shared/subtitulos.ts`, con su copia en `estado.mjs` y en `unir.py`), en `em` de la letra y con los colores de
+`tokens.css`:
+
+| Id          | Nombre    | Fuente y letras             | Trazo · sombra (em) | Fondo                          | Palabra que suena     |
+| ----------- | --------- | --------------------------- | ------------------- | ------------------------------ | --------------------- |
+| `nitido`    | Nítido    | Inter 800, MAYÚSCULAS       | 0,08 · 0,6 a 0,04   | —                              | color `--warn`        |
+| `placa`     | Placa     | Inter 800, MAYÚSCULAS       | — · —               | placa por renglón, `--bg` 92 % | color `--warn`        |
+| `susurro`   | Susurro   | Inter 700, como se escribió | — · 0,6 a 0,03      | banda difusa, `--bg` 35 %      | color `--warn`        |
+| `marcador`  | Marcador  | Inter 900, MAYÚSCULAS       | 0,08 · 0,6 a 0,04   | —                              | píldora `--warn`      |
+| `halo`      | Halo      | Inter 800, MAYÚSCULAS       | 0,04 · 0,6 a 0,04   | —                              | `--accent` con halo   |
+| `relieve`   | Relieve   | Lilita One, MAYÚSCULAS      | 0,10 · 1 a 0,06     | —                              | color `--warn`        |
+| `bloque`    | Bloque    | Figtree, como se escribió   | — · —               | tarjeta, `--panel` 90 %        | color `--accent`      |
+| `una-a-una` | Una a una | Anton, MAYÚSCULAS, 1,6×     | 0,06 · 0,6 a 0,04   | —                              | sola, la última dicha |
+
+- **Se edita:** color, color de la palabra, trazo y su color, sombra y su distancia, fondo y su color, esquinas,
+  espaciado y mayúsculas. Cada medida tiene su rango en `MEDIDAS_SUB.rangos` y `normalizarEstiloSubtitulo` la deja
+  dentro. Sin esos campos, el proyecto dibuja su estilo tal cual. Al cambiar de estilo, el Editor quita lo que se
+  cambió del anterior.
+- **Los ids de antes** (`IDS_VIEJOS`) se guardan tal cual y abren con su estilo: `clasico` e `impacto` → Nítido,
+  `caja` → Placa, `minimal` → Susurro, `karaoke` → Marcador, `neon` → Halo, la 7.ª → Bloque, `contorno` → Relieve. Un
+  id que no se conoce abre con Nítido.
+- **Un solo estilo resuelto:** `estiloSub` en TS y `estilo_sub` en Python, comparados en `server/subtitulos.test.ts`.
+  `unir.py` se lo pasa a Remotion (`props.estilo`), y la previa y Remotion lo dibujan con el mismo `cssSub`
+  (`estado.mjs`).
+
+### Cómo dibuja cada sitio lo mismo
+
+- **Capas:** el CSS pone el fondo y el texto en dos capas, en la misma celda de la rejilla, y el ASS en las capas 0 y 1.
+  El fondo se dibuja con la letra transparente, para que las dos capas partan igual.
+- **El trazo** es un anillo de `text-shadow` (16 copias al radio y 8 a la mitad): es redondo, como el `\bord` de
+  libass. `-webkit-text-stroke` se come media letra y deja picos.
+- **La sombra** es un `drop-shadow` por capa, el `\shad` de libass. Sobre un fondo traslúcido lleva su opacidad, porque
+  el `\4a` de libass no la lleva.
+- **Inter** se dibuja con sus caras estáticas (`Inter Sub`: Bold, ExtraBold y Black), los mismos archivos que quema el
+  ASS. Va con `font-synthesis: none`, y el ASS no engorda las letras salvo en Inter.
+- **El ASS pide cada fuente por su nombre completo** (`nombre_ass`). Por familia, libass pide peso 400. Figtree-Bold
+  se llama «Figtree Light», y libass tomaba otra fuente.
+- **Placa y banda:** su margen lateral no va de `padding` en el renglón, porque el navegador corría de lado los renglones
+  partidos con él. Lo reserva la caja, y lo pintan dos sombras del fondo. En el ASS, la placa, la banda, la tarjeta y la
+  píldora son dibujos (`\p1`) del ancho medido y del alto del fondo de un `span`.
+- **El ajuste entre letras:** `unir.py` quema con el filtro `ass`, con el maquetado completo y `Kerning: yes`. El
+  filtro `subtitles` maquetaba sin kerning, y «PASÓ» salía 8 px más ancho. Un cambio de color corta el ajuste en libass y
+  en el navegador no: la etiqueta que cierra la palabra marcada va tras el espacio que la sigue, porque «, » se ajusta en
+  Inter. Con espaciado, ninguno de los dos ajusta (`font-kerning: none`).
+- **La altura:** libass centra el alto de `usWinAscent + usWinDescent`, y el navegador el de la fuente
+  (`metricas_ass`). En Anton, la letra del ASS caía 0,11 em más abajo.
+- **El difuminado:** `\blur b` de libass es una gaussiana de desviación 0,84·b (`BLUR_LIBASS`).
+
+### Las medidas (vertical 1080×1920, Chromium 1243, FFmpeg 6.1 con libass 0.17)
+
+MAD de zona contra el cuadro suelto de Remotion en los cuadros de la auditoría, con el ASS de antes (la plantilla vieja
+de cada estilo) y el de ahora:
+
+| Estilo    | Previa (máx.) | ASS antes (media) | ASS ahora: 1,20 · 3,20 · 6,00 · 8,50 s | Relleno a 1,20 s (ASS / Remotion) |
+| --------- | ------------- | ----------------- | -------------------------------------- | --------------------------------- |
+| Nítido    | 0,02          | 54,1              | 2,94 · 2,36 · 3,60 · 3,31              | 710 / 710                         |
+| Placa     | 0,27          | 65,6              | 1,87 · 1,57 · 1,76 · 1,69              | 710 / 710                         |
+| Susurro   | 0,27          | 17,9              | 2,70 · 2,63 · 2,58 · 2,53              | 638 / 638                         |
+| Marcador  | 0,02          | 51,2              | 3,83 · 2,47 · 2,51 · 4,02              | 764 / 762                         |
+| Halo      | 0,16          | 32,9              | 2,87 · 2,40 · 3,72 · 3,84              | 710 / 710                         |
+| Relieve   | 0,01          | 37,5              | 3,76 · 3,81 · 3,25 · 3,92              | 643 / 643                         |
+| Bloque    | 0,29          | 101,3             | 2,43 · 2,53 · 2,11 · 1,88              | 596 / 597                         |
+| Una a una | 0,03          | —                 | 2,17 · 2,66 · **5,19** · 2,62          | 236 / 236                         |
+
+`server/subtitulos-renderers.test.ts` lo mide en cada corrida. Lo único que pasa de 5 es Una a una a 6,00 s: es
+«CAMPAÑA» a 1,6 veces la letra, y cada letra cae hasta medio px corrida entre libass (que la pone a 1/8 de px) y Chrome.
+Queda medido y dicho (`ASS_PENDIENTE`), sin exigirse.
+
+### Lo que cambia al exportar un proyecto de antes
+
+Abre con su estilo y el archivo no cambia. Al exportar:
+
+- el trazo y la sombra van en `em` de la letra, redondos y del mismo grueso en los tres sitios;
+- Inter sale en su cara estática (800, 700 o 900), no en la variable a 850;
+- el acento por omisión es el del estilo (`--warn` o `--accent`), no #ffe600;
+- Relieve sale en Lilita One, Bloque en Figtree y Una a una en Anton;
+- Susurro lleva su banda;
+- la palabra de Marcador va en una píldora, sin escalar la línea al 104 %;
+- el halo cae solo en la palabra que suena;
+- la placa de Placa es un dibujo redondeado del color de la paleta, sin la caja cuadrada de 11 px;
+- ninguna fuente sale engordada;
+- la 7.ª plantilla de antes es la tarjeta de Bloque.
+
+`server/subtitulos.test.ts` («un proyecto de antes…») fija ese ASS.
 
 ## Lo que no se pudo comprobar
 

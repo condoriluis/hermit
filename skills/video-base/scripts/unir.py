@@ -109,19 +109,154 @@ MEDIDAS_SUB = {
     "animacion": "pop",
     "textosAncho": 0.86,
     "renglones": 2,
-    "reservaRenglon": {"caja": 45, "tiktok": 60, "karaoke": 25},
-    "escalaActiva": {"karaoke": 1.06},
     "holguraRenglon": 0.98,
     "franjaBotones": 0.84,
-    "espaciado": {
-        "clasico": 0.01,
-        "impacto": 0.01,
-        "caja": 0.01,
-        "minimal": 0.01,
-        "karaoke": 0.02,
-        "neon": 0.01,
-        "tiktok": 0.005,
-        "contorno": 0.015,
+    "color": "#ffffff",
+    "trazoColor": "#000000",
+    "estilos": {
+        "nitido": {
+            "fuente": "inter",
+            "peso": 800,
+            "mayusculas": True,
+            "espaciado": 0,
+            "acento": "#fbbf24",
+            "trazo": 0.08,
+            "sombra": 0.6,
+            "sombraDist": 0.04,
+            "fondo": "",
+            "fondoColor": "#0b0e11",
+            "fondoOpacidad": 0,
+            "fondoRadio": 0,
+            "activa": "color",
+            "escala": 1,
+        },
+        "placa": {
+            "fuente": "inter",
+            "peso": 800,
+            "mayusculas": True,
+            "espaciado": 0,
+            "acento": "#fbbf24",
+            "trazo": 0,
+            "sombra": 0,
+            "sombraDist": 0,
+            "fondo": "renglon",
+            "fondoColor": "#0b0e11",
+            "fondoOpacidad": 0.92,
+            "fondoRadio": 0.18,
+            "activa": "color",
+            "escala": 1,
+        },
+        "susurro": {
+            "fuente": "inter",
+            "peso": 700,
+            "mayusculas": False,
+            "espaciado": 0,
+            "acento": "#fbbf24",
+            "trazo": 0,
+            "sombra": 0.6,
+            "sombraDist": 0.03,
+            "fondo": "banda",
+            "fondoColor": "#0b0e11",
+            "fondoOpacidad": 0.35,
+            "fondoRadio": 0.3,
+            "activa": "color",
+            "escala": 1,
+        },
+        "marcador": {
+            "fuente": "inter",
+            "peso": 900,
+            "mayusculas": True,
+            "espaciado": 0,
+            "acento": "#fbbf24",
+            "trazo": 0.08,
+            "sombra": 0.6,
+            "sombraDist": 0.04,
+            "fondo": "",
+            "fondoColor": "#0b0e11",
+            "fondoOpacidad": 0,
+            "fondoRadio": 0,
+            "activa": "pildora",
+            "escala": 1,
+        },
+        "halo": {
+            "fuente": "inter",
+            "peso": 800,
+            "mayusculas": True,
+            "espaciado": 0,
+            "acento": "#2dd4bf",
+            "trazo": 0.04,
+            "sombra": 0,
+            "sombraDist": 0,
+            "fondo": "",
+            "fondoColor": "#0b0e11",
+            "fondoOpacidad": 0,
+            "fondoRadio": 0,
+            "activa": "halo",
+            "escala": 1,
+        },
+        "relieve": {
+            "fuente": "lilita",
+            "peso": 400,
+            "mayusculas": True,
+            "espaciado": 0,
+            "acento": "#fbbf24",
+            "trazo": 0.1,
+            "sombra": 1,
+            "sombraDist": 0.06,
+            "fondo": "",
+            "fondoColor": "#0b0e11",
+            "fondoOpacidad": 0,
+            "fondoRadio": 0,
+            "activa": "color",
+            "escala": 1,
+        },
+        "bloque": {
+            "fuente": "figtree",
+            "peso": 700,
+            "mayusculas": False,
+            "espaciado": 0,
+            "acento": "#2dd4bf",
+            "trazo": 0,
+            "sombra": 0,
+            "sombraDist": 0,
+            "fondo": "bloque",
+            "fondoColor": "#12161b",
+            "fondoOpacidad": 0.9,
+            "fondoRadio": 0.3,
+            "activa": "color",
+            "escala": 1,
+        },
+        "una-a-una": {
+            "fuente": "anton",
+            "peso": 400,
+            "mayusculas": True,
+            "espaciado": 0,
+            "acento": "#fbbf24",
+            "trazo": 0.06,
+            "sombra": 0.6,
+            "sombraDist": 0.04,
+            "fondo": "",
+            "fondoColor": "#0b0e11",
+            "fondoOpacidad": 0,
+            "fondoRadio": 0,
+            "activa": "sola",
+            "escala": 1.6,
+        },
+    },
+    "fondos": {
+        "renglon": {"x": 0.35, "y": 0.12},
+        "banda": {"x": 0.35, "y": 0.12, "difuso": 0.25},
+        "bloque": {"x": 0.4, "y": 0.2},
+    },
+    "pildora": {"x": 0.15, "radio": 0.2, "letra": "#0b0e11"},
+    "halo": {"radio": 0.25, "opacidad": 0.7},
+    "rangos": {
+        "trazo": [0, 0.15],
+        "sombra": [0, 1],
+        "sombraDist": [0, 0.15],
+        "fondoOpacidad": [0, 1],
+        "fondoRadio": [0, 0.5],
+        "espaciado": [-0.02, 0.1],
     },
 }
 
@@ -153,14 +288,81 @@ def letra_texto(ancho: int, alto: int, ov: dict, tamano_sub=None) -> float:
     return letra_textos(ancho, alto, tamano_sub)
 
 
+# --- Los 8 estilos (Spec 22.C1) -------------------------------------------------------------------------------------
+# Los ids de las plantillas de antes y el estilo con que abren hoy: copia de `IDS_VIEJOS` de `shared/subtitulos.ts`
+# (`server/subtitulos.test.ts` compara las dos). Un proyecto guardado conserva su id y se dibuja con el estilo nuevo.
+IDS_VIEJOS = {
+    "clasico": "nitido",
+    "impacto": "nitido",
+    "caja": "placa",
+    "minimal": "susurro",
+    "karaoke": "marcador",
+    "neon": "halo",
+    "tiktok": "bloque",
+    "contorno": "relieve",
+}
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def id_estilo_sub(plantilla) -> str:
+    """El estilo de un id: el mismo si es de los 8, el que le toca si es de antes, y Nítido si no se conoce."""
+    p = str(plantilla or "")
+    return p if p in MEDIDAS_SUB["estilos"] else IDS_VIEJOS.get(p, "nitido")
+
+
+def estilo_sub(est: dict | None) -> dict:
+    """El estilo que se dibuja: el de `plantilla` con lo que el proyecto cambió encima, como `estiloSub` de
+    `shared/subtitulos.ts` (un campo que falta o no vale queda el del estilo). Es lo que recibe Remotion."""
+    est = est or {}
+    ident = id_estilo_sub(est.get("plantilla"))
+    base = MEDIDAS_SUB["estilos"][ident]
+
+    def numero(k: str):
+        v = est.get(k)
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    def color(k: str):
+        v = est.get(k)
+        return v if isinstance(v, str) and _HEX.match(v) else None
+
+    def o(v, defecto):
+        return defecto if v is None else v
+
+    fuente = est.get("fuente") if est.get("fuente") == "inter" or est.get("fuente") in FAMILIA_FUENTE else None
+    propia = bool(fuente) and fuente != base["fuente"]
+    fondo_opacidad = o(numero("fondoOpacidad"), base["fondoOpacidad"])
+    mayus = est.get("mayusculas")
+    return {
+        "id": ident,
+        "fuente": fuente or base["fuente"],
+        "peso": base["peso"] if not propia else (800 if fuente == "inter" else 400),
+        "mayusculas": mayus if isinstance(mayus, bool) else base["mayusculas"],
+        "espaciado": o(numero("espaciado"), base["espaciado"]),
+        "color": o(color("color"), MEDIDAS_SUB["color"]),
+        "acento": o(color("acento"), base["acento"]),
+        "trazo": o(numero("trazo"), base["trazo"]),
+        "trazoColor": o(color("trazoColor"), MEDIDAS_SUB["trazoColor"]),
+        "sombra": o(numero("sombra"), base["sombra"]),
+        "sombraDist": o(numero("sombraDist"), base["sombraDist"] or MEDIDAS_SUB["estilos"]["nitido"]["sombraDist"]),
+        "fondo": base["fondo"] or ("renglon" if fondo_opacidad > 0 else ""),
+        "fondoColor": o(color("fondoColor"), base["fondoColor"]),
+        "fondoOpacidad": fondo_opacidad,
+        "fondoRadio": o(numero("fondoRadio"), base["fondoRadio"] or MEDIDAS_SUB["estilos"]["placa"]["fondoRadio"]),
+        "activa": base["activa"],
+        "escala": base["escala"],
+    }
+
+
+def letra_estilo(ancho: int, alto: int, tamano, e: dict) -> float:
+    """La letra de los subtítulos de un estilo: la de la tabla por su `escala` (Una a una), como `letraEstilo`."""
+    return _letra(ancho, alto, tamano, e["escala"], MEDIDAS_SUB["letraMinima"])
+
+
 # --- Páginas y renglones (Spec 22.B2, T7) ---------------------------------------------------------------------------
 # La misma cuenta que `paginarSubtitulos` de `shared/subtitulos.ts`, paso a paso y en el mismo orden, con la misma tabla
 # de avances de cada fuente (`assets/fonts/anchos.json`, de `anchos_fuentes.py`): los anchos salen iguales hasta el
 # último bit, y la previa, Remotion y el ASS dibujan las mismas páginas con los mismos renglones. Ningún renglón pasa
 # del ancho de la caja: una palabra más ancha que el renglón se parte. `server/subtitulos.test.ts` compara las dos.
-
-_PESO_INTER = {"minimal": 700, "tiktok": 750, "karaoke": 900}
-
 
 @functools.cache
 def _tabla_anchos() -> dict:
@@ -169,15 +371,16 @@ def _tabla_anchos() -> dict:
     return t
 
 
-def en_caja(texto: str, plantilla) -> str:
-    return texto if (plantilla or "clasico") in ("minimal", "tiktok") else texto.upper()
+def en_caja(texto: str, e: dict) -> str:
+    return texto.upper() if e["mayusculas"] else texto
 
 
-def fuente_de_anchos(est: dict) -> str:
-    fuente = est.get("fuente")
-    if fuente and fuente != "inter" and fuente in _tabla_anchos()["fuentes"]:
-        return fuente
-    return f"inter-{_PESO_INTER.get(str(est.get('plantilla') or 'clasico'), 850)}"
+def fuente_de_anchos(e: dict) -> str:
+    """La clave de la tabla de anchos: la fuente, o Inter por la cara de su peso (la ExtraBold se mide con `inter-850`,
+    la más ancha de ella y la Black letra por letra, como `fuenteDeAnchos`)."""
+    if e["fuente"] != "inter" and e["fuente"] in _tabla_anchos()["fuentes"]:
+        return e["fuente"]
+    return "inter-700" if e["peso"] <= 700 else ("inter-900" if e["peso"] >= 900 else "inter-850")
 
 
 def ancho_em(texto: str, espaciado: float, fuente: str) -> float:
@@ -291,15 +494,15 @@ def _fichas_de(palabras: list[str], medir, util: float) -> tuple[list[dict], lis
 
 
 def _medidas(ancho: int, alto: int, est: dict):
-    letra = letra_subtitulos(ancho, alto, est.get("tamano"))
-    plantilla = str(est.get("plantilla") or "clasico")
-    espaciado = MEDIDAS_SUB["espaciado"].get(plantilla, MEDIDAS_SUB["espaciado"]["clasico"])
-    reserva = MEDIDAS_SUB["reservaRenglon"].get(plantilla, 0)
-    escala = MEDIDAS_SUB["escalaActiva"].get(plantilla, 1)
+    e = estilo_sub(est)
+    letra = letra_estilo(ancho, alto, est.get("tamano"), e)
+    # El margen del fondo a los dos lados de cada renglón, y el de la píldora a los dos lados de cada palabra.
+    fondo = 2 * MEDIDAS_SUB["fondos"][e["fondo"]]["x"] if e["fondo"] else 0
+    palabra = 2 * MEDIDAS_SUB["pildora"]["x"] if e["activa"] == "pildora" else 0
     caja = ancho * (1 - 2 * MEDIDAS_SUB["margenX"]) * MEDIDAS_SUB["holguraRenglon"]
-    util = (caja / escala - reserva) / letra
-    fuente = fuente_de_anchos(est)
-    return util, ancho_em(" ", espaciado, fuente), lambda t: ancho_em(en_caja(t, plantilla), espaciado, fuente)
+    util = caja / letra - fondo
+    fuente = fuente_de_anchos(e)
+    return util, ancho_em(" ", e["espaciado"], fuente), lambda t: ancho_em(en_caja(t, e), e["espaciado"], fuente) + palabra
 
 
 def paginar_subtitulos(subs: list[dict] | None, ancho: int, alto: int, sub_estilo: dict | None) -> list[dict] | None:
@@ -374,6 +577,73 @@ def _em_libass(ttf: Path) -> float:
             return em / (sube + baja)
     sube, baja = struct.unpack(">hh", datos[tablas[b"hhea"] + 4 : tablas[b"hhea"] + 8])
     return em / (sube - baja)
+
+
+@functools.cache
+def _nombre_completo(ttf: Path) -> str | None:
+    """El nombre completo de la fuente (`name` 4), el que libass busca primero. Por familia, libass pide peso 400 y,
+    si la cara dice otra cosa (Figtree-Bold se llama «Figtree Light»), tomaba otra fuente del sistema."""
+    import struct
+
+    datos = ttf.read_bytes()
+    tablas = {}
+    for k in range(struct.unpack(">H", datos[4:6])[0]):
+        tag, _, desde, _ = struct.unpack(">4sIII", datos[12 + 16 * k : 28 + 16 * k])
+        tablas[tag] = desde
+    if b"name" not in tablas:
+        return None
+    t = tablas[b"name"]
+    cuantos, base = struct.unpack(">HH", datos[t + 2 : t + 6])
+    for k in range(cuantos):
+        plataforma, _, _, nombre, largo, desde = struct.unpack(">HHHHHH", datos[t + 6 + 12 * k : t + 18 + 12 * k])
+        if nombre == 4 and plataforma in (0, 3):
+            return datos[t + base + desde : t + base + desde + largo].decode("utf-16-be")
+    return None
+
+
+def nombre_ass(familia: str) -> str:
+    """Con qué nombre pide el ASS la cara de `familia` que trae `assets/fonts`."""
+    ttf = SKILL / "assets" / "fonts" / ARCHIVO_FUENTE.get(familia, "Inter-ExtraBold.ttf")
+    return (_nombre_completo(ttf) if ttf.exists() else None) or familia
+
+
+@functools.cache
+def _metricas_linea(ttf: Path) -> tuple[float, float]:
+    """El alto del renglón de texto que pinta el navegador (su `content area`, donde cae el fondo de un `span`) y cuánto
+    más abajo que él pone libass la línea de base de un renglón centrado (`\\an5`), los dos en `em`. libass centra el
+    alto de `usWinAscent + usWinDescent`; el navegador, el de la fuente (`sTypo*` si la fuente lo pide con
+    USE_TYPO_METRICS, si no `hhea`), así que en Anton la letra del ASS caía 0,11 em más abajo. En Inter dan lo mismo."""
+    import struct
+
+    datos = ttf.read_bytes()
+    tablas = {}
+    for k in range(struct.unpack(">H", datos[4:6])[0]):
+        tag, _, desde, _ = struct.unpack(">4sIII", datos[12 + 16 * k : 28 + 16 * k])
+        tablas[tag] = desde
+    em = struct.unpack(">H", datos[tablas[b"head"] + 18 : tablas[b"head"] + 20])[0]
+    sube, baja = struct.unpack(">hh", datos[tablas[b"hhea"] + 4 : tablas[b"hhea"] + 8])
+    if b"OS/2" not in tablas:
+        return (sube - baja) / em, 0.0
+    os2 = tablas[b"OS/2"]
+    if struct.unpack(">H", datos[os2 + 62 : os2 + 64])[0] & 128:
+        sube, baja = struct.unpack(">hh", datos[os2 + 68 : os2 + 72])
+    win_sube, win_baja = struct.unpack(">HH", datos[os2 + 74 : os2 + 78])
+    return (sube - baja) / em, ((win_sube - win_baja) - (sube + baja)) / 2 / em
+
+
+def metricas_ass(familia: str, letra: float) -> tuple[float, float]:
+    """En px, para `familia` a `letra`: el alto del fondo de un renglón en el CSS y lo que hay que subir el renglón en
+    el ASS para que caiga donde lo pone el CSS."""
+    ttf = SKILL / "assets" / "fonts" / ARCHIVO_FUENTE.get(familia, "Inter-ExtraBold.ttf")
+    if not ttf.exists():
+        return 1.2 * letra, 0.0
+    alto, bajada = _metricas_linea(ttf)
+    return alto * letra, bajada * letra
+
+
+# libass difumina `\\blur b` con una gaussiana de desviación 0,84·b (medido con FFmpeg 6.1 y libass 0.17); el CSS
+# da la desviación en `blur()` y el doble en el radio de un `text-shadow`.
+BLUR_LIBASS = 0.84
 
 
 def tamano_ass(familia: str, letra: float) -> float:
@@ -516,6 +786,7 @@ def props_overlays(ancho: int, alto: int, fps, duracion: float, formato: str, su
         "ancho": ancho, "alto": alto, "fps": fps, "duracion": duracion,
         "formato": formato, "subtitulos": paginar_subtitulos(subs, ancho, alto, sub_estilo) or [],
         "subEstilo": sub_estilo,
+        "estilo": estilo_sub(sub_estilo),
         "textos": [t if not isinstance(t, dict) or t.get("animacion") else {**t, "animacion": MEDIDAS_SUB["animacion"]}
                    for t in textos],
     }
@@ -1683,191 +1954,223 @@ def _rect_redondeado(w: float, h: float, r: float) -> str:
     )
 
 
+def _color_ass(h: str, opacidad: float = 1.0) -> str:
+    """Un color #rrggbb con su opacidad, como lo lee libass (`&HAABBGGRR&`: el alfa es lo transparente)."""
+    s = _hex_to_ass(h, "&H00FFFFFF&")
+    return f"&H{round(255 * (1 - max(0.0, min(1.0, opacidad)))):02X}{s[4:]}"
+
+
 def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_estilo: dict | None = None, textos: list[dict] | None = None, subs_palabras: list[dict] | None = None) -> str:
-    """Blanco con contorno negro y palabra destacada o karaoke palabra-por-palabra, más overlays de texto."""
+    """Los subtítulos del estilo del proyecto (`estilo_sub`, el mismo que dibujan la previa y Remotion con `cssSub`),
+    más los textos encima del video. Cada renglón es un diálogo en su sitio (`\\an5\\pos`), en dos capas como las del
+    CSS: la 0 con el fondo (la placa de cada renglón, la banda, la tarjeta o la píldora de la palabra que suena) y la 1
+    con el texto, su trazo y su sombra."""
     est = sub_estilo or {}
-    plantilla = str(est.get("plantilla") or "clasico")
+    e = estilo_sub(est)
     # La letra, la posición y los márgenes, de la tabla de medidas (la de la previa y Remotion), en px de video. libass
     # lee `Fontsize` a su manera: cada tamaño que se le da pasa por `tamano_ass`, que lo compensa por fuente (T1).
-    letra = letra_subtitulos(ancho, alto, est.get("tamano"))
+    letra_base = letra_subtitulos(ancho, alto, est.get("tamano"))
+    letra = letra_estilo(ancho, alto, est.get("tamano"), e)
     letra_txt = letra_textos(ancho, alto, est.get("tamano"))
     pos_y = float(est.get("posicionY") or MEDIDAS_SUB["posicionY"])
     margen = max(24, round(alto * (1.0 - pos_y)))
     margen_x = max(24, round(ancho * MEDIDAS_SUB["margenX"]))
-    color_pri = _hex_to_ass(str(est.get("color") or "#ffffff"), "&H00FFFFFF&")
-    color_acc = _hex_to_ass(str(est.get("acento") or "#ffe600"), "&H0000FFFF&")
-    # La vista previa usa Inter (la fuente de la app) con peso ~850: el export quema la misma familia y el peso de
-    # cada estilo (minimal/tiktok ~700, Hormozi 900) para que se vea igual — antes era Arial Black y no se parecía.
-    fuente_sub = {
-        "minimal": "Inter Bold",
-        "tiktok": "Inter Bold",
-        "karaoke": "Inter Black",
-    }.get(plantilla, "Inter ExtraBold")
-    # Si el usuario eligió tipografía para los subtítulos (como en la vista previa), manda sobre el peso del estilo.
-    fuente_sub = FAMILIA_FUENTE.get(str(est.get("fuente") or ""), fuente_sub)
-    # El `letter-spacing` de la plantilla (el de `.monitor-sub` si no tiene propio), en px: libass lo suma tras cada letra
-    # como el navegador, y el medidor también.
-    espaciado = round(MEDIDAS_SUB["espaciado"].get(plantilla, MEDIDAS_SUB["espaciado"]["clasico"]) * letra, 2)
+    color_pri = _hex_to_ass(e["color"], "&H00FFFFFF&")
+    color_acc = _hex_to_ass(e["acento"], "&H0024BFFB&")
+    # Inter, en la cara estática de su peso (la misma que dibuja el CSS); otra fuente, en la suya y sin engrosar.
+    if e["fuente"] == "inter":
+        fuente_sub = {700: "Inter Bold", 900: "Inter Black"}.get(e["peso"], "Inter ExtraBold")
+        negrita = 1
+    else:
+        fuente_sub = FAMILIA_FUENTE.get(e["fuente"], "Inter ExtraBold")
+        negrita = 0
+    # El `letter-spacing` del estilo, en px: libass lo suma tras cada letra como el navegador, y el medidor también.
+    espaciado = round(e["espaciado"] * letra, 2)
     fs = tamano_ass(fuente_sub, letra)
-    scale_xy = 104 if plantilla == "karaoke" else 100
-    outline_col = color_acc if plantilla == "neon" else ("&HDD111114" if plantilla == "tiktok" else "&H00000000")
-    border_style = 3 if plantilla in ("caja", "tiktok") else 1
-    if plantilla == "minimal":
-        borde = 0
-    elif plantilla == "neon":
-        borde = max(3, round(letra * 0.09))
-    elif plantilla in ("impacto", "karaoke", "caja"):
-        borde = round(letra * 0.14)
-    elif plantilla == "tiktok":
-        borde = round(letra * 0.16)
-    elif plantilla == "contorno":
-        borde = round(letra * 0.18)
-    else:
-        borde = round(letra * 0.12)
-    if plantilla == "contorno":
-        sombra = round(letra * 0.16)
-        back_col = "&HFF000000&"
-    elif plantilla in ("caja", "tiktok", "neon"):
-        sombra = 0
-        back_col = "&HDD111114&" if plantilla == "tiktok" else ("&H00000000&" if plantilla == "neon" else "&HAA000000&")
-    else:
-        sombra = round(letra * 0.08) if plantilla in ("impacto", "karaoke") else round(letra * 0.06)
-        back_col = "&HC0000000&" if plantilla == "karaoke" else "&H64000000&"
-    pri_ass = color_acc if plantilla == "karaoke" else color_pri
-    sec_ass = color_pri if plantilla == "karaoke" else color_acc
-    pref_ass = "{\\blur4}" if plantilla == "neon" else ""
-    # Medidor con el MISMO TTF que se quema (assets/fonts de video-base): así el salto de línea y la posición de la
-    # palabra activa son los del navegador de la vista previa, no una aproximación. Sin PIL/fuente se cae al \kf.
+    nombre_sub = nombre_ass(fuente_sub)
+    borde = round(e["trazo"] * letra, 2)
+    sombra = round(e["sombraDist"] * letra, 2) if e["sombra"] > 0 else 0
+    col_sombra = _color_ass("#000000", e["sombra"])
+    col_trazo = _color_ass(e["trazoColor"])
+    fondo = MEDIDAS_SUB["fondos"].get(e["fondo"]) if e["fondo"] else None
+    pild = MEDIDAS_SUB["pildora"]
+    halo = MEDIDAS_SUB["halo"]
+    estilos = [
+        f"Style: Base,{nombre_sub},{fs},{color_pri},{color_acc},{col_trazo},{col_sombra},{negrita},0,0,0,100,100,{espaciado},0,1,{borde},{sombra},5,{margen_x},{margen_x},{margen},1",
+    ]
+    if fondo:
+        # El fondo (placa, banda o tarjeta) es un dibujo (`\\p1`) en este color, con la sombra del estilo. La sombra
+        # del CSS (`drop-shadow`) lleva la transparencia de lo que copia: la de libass no, así que se la damos.
+        estilos.append(
+            f"Style: Tarjeta,{nombre_sub},{fs},{_color_ass(e['fondoColor'], e['fondoOpacidad'])},&HFF000000&,&HFF000000&,{_color_ass('#000000', e['sombra'] * e['fondoOpacidad'])},0,0,0,0,100,100,0,0,1,0,{sombra},7,0,0,0,1"
+        )
+    if e["activa"] == "pildora":
+        estilos.append(
+            f"Style: Pildora,{nombre_sub},{fs},{color_acc},&HFF000000&,&HFF000000&,{col_sombra},0,0,0,0,100,100,0,0,1,0,{sombra},7,0,0,0,1"
+        )
+    cabeza = (
+        "[Script Info]\nScriptType: v4.00+\n"
+        f"PlayResX: {ancho}\nPlayResY: {alto}\nWrapStyle: 0\nKerning: yes\n\n"
+        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        + "\n".join(estilos) + "\n"
+        f"Style: Overlay,Inter ExtraBold,{tamano_ass('Inter ExtraBold', letra_txt)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{round(letra_base * 0.1)},0,5,30,30,30,1\n"
+        "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+
+    def limpio(t) -> str:
+        return en_caja(re.sub(r"[{}\\]", "", str(t or "")), e)
+
+    cx = ancho // 2
+    # El centro de los renglones, subido lo que libass baja la línea de base respecto del navegador en esta fuente.
+    centro = pos_y * alto
+    alto_fondo, bajada = metricas_ass(fuente_sub, letra)
+    cy = centro - bajada
+    pos_sub = f"{{\\an5\\pos({cx},{round(cy)})}}"
+    lineas = []
+    # Medidor con el MISMO TTF que se quema (assets/fonts de video-base), a la letra de la tabla: con él se parte cada
+    # renglón como el navegador de la previa (sin máximo de renglones) y se mide la tarjeta de Bloque.
     medidor = None
     if subs_palabras is not None:
         try:
             from PIL import ImageFont
             _f = SKILL / "assets" / "fonts" / ARCHIVO_FUENTE.get(fuente_sub, "Inter-ExtraBold.ttf")
             if _f.exists():
-                # A la letra de la tabla, que es el em que dibuja libass con `fs`.
                 _fm = ImageFont.truetype(str(_f), letra)
-                medidor = lambda t, _fm=_fm: _fm.getlength(t) + espaciado * len(t)
+                # Con espaciado, libass no ajusta los pares de letras (kerning): el medidor tampoco.
+                _rasgos = ["-kern"] if espaciado else None
+                medidor = lambda t, _fm=_fm: _fm.getlength(t, features=_rasgos) + espaciado * len(t)
         except Exception:
             medidor = None
-    # Hormozi (plantilla "karaoke"): la vista previa pinta la palabra que suena con una caja de color REDONDEADA
-    # (border-radius) y texto oscuro. ASS no tiene border-radius, pero sí dibujo vectorial: la caja se dibuja como
-    # un rectángulo con curvas Bézier (estilo CajaKaraoke, relleno = acento) y la palabra va encima en Hormozi
-    # (texto oscuro, sin caja). Antes era BorderStyle=3, una caja cuadrada que no es la de la previa.
-    style_hormozi = ""
-    if plantilla == "karaoke":
-        style_hormozi = (
-            f"Style: CajaKaraoke,{fuente_sub},{fs},{color_acc},{color_acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n"
-            f"Style: Hormozi,{fuente_sub},{fs},&H00141414&,&H00141414&,&H00000000,&H00000000,1,0,0,0,{scale_xy},{scale_xy},{espaciado},0,1,0,0,5,0,0,0,1\n"
-        )
-    cabeza = (
-        "[Script Info]\nScriptType: v4.00+\n"
-        f"PlayResX: {ancho}\nPlayResY: {alto}\nWrapStyle: 0\n\n"
-        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Base,{fuente_sub},{fs},{pri_ass},{sec_ass},{outline_col},{back_col},1,0,0,0,{scale_xy},{scale_xy},{espaciado},0,{border_style},{borde},{sombra},2,{margen_x},{margen_x},{margen},1\n"
-        f"Style: Overlay,Inter ExtraBold,{tamano_ass('Inter ExtraBold', letra_txt)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{round(letra * 0.1)},0,5,30,30,30,1\n"
-        f"{style_hormozi}"
-        "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-    )
-    a_caja = (lambda s: s) if plantilla in ("minimal", "tiktok") else str.upper
-    # La vista previa centra el subtítulo en `posicionY` del alto (no por el borde): cada diálogo lleva \an5\pos al
-    # centro exacto, igual que el monitor. `margen` queda solo para estilos que no lo usan.
-    pos_sub = f"{{\\an5\\pos({ancho // 2},{round(pos_y * alto)})}}"
-    lineas = []
-    if subs_palabras is not None:
-        # Con la fuente medida se reparten las líneas como el navegador de la previa (salto por palabras dentro del
-        # 88% útil) y se emite un diálogo por línea visual y por palabra activa, con esa palabra en acento dentro de la
-        # misma línea (caja en Hormozi). Sin medidor se cae al \kf con secondary=normal/primary=acento.
+    if subs_palabras is not None and e["activa"] == "sola":
+        # Una a una: la palabra que suena, sola en el centro, desde que empieza hasta que empieza la siguiente.
+        for sb in subs_palabras:
+            ini, fin = float(sb.get("inicio", 0) or 0), float(sb.get("fin", 0) or 0)
+            pals = [w for w in (sb.get("palabras") or []) if limpio(w.get("t"))]
+            if fin <= ini:
+                continue
+            if not pals:
+                if limpio(sb.get("texto")):
+                    lineas.append(f"Dialogue: 1,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{limpio(sb.get('texto'))}")
+                continue
+            for k, w in enumerate(pals):
+                a = ini if k == 0 else max(ini, float(w.get("s", ini) or 0))
+                b = fin if k == len(pals) - 1 else min(fin, float(pals[k + 1].get("s", fin) or 0))
+                if b - a >= 0.001:
+                    lineas.append(f"Dialogue: 1,{tiempo(a)},{tiempo(b)},Base,,0,0,0,,{pos_sub}{limpio(w.get('t'))}")
+    elif subs_palabras is not None:
         esp_w = medidor(" ") if medidor else letra * 0.3
-        usable = max(120.0, ancho - 2 * margen_x)
+        # El margen de la píldora a los dos lados de cada palabra (en todas, para que la línea no se mueva), y el del
+        # fondo a los dos lados de cada renglón: los mismos que reserva el CSS.
+        extra = 2 * pild["x"] * letra if e["activa"] == "pildora" else 0.0
+        caja_w = max(120.0, ancho - 2 * margen_x)
+        usable = max(120.0, caja_w - (2 * fondo["x"] * letra if fondo else 0.0))
         line_h = letra * MEDIDAS_SUB["interlineado"]  # el line-height de .monitor-sub
-        cy = pos_y * alto
+        # Lo que separa dos palabras: un espacio, ensanchado con el margen de la píldora (`\fsp` solo en él).
+        sep_pal = f"{{\\fsp{round(espaciado + extra, 2)}}} {{\\fsp{espaciado}}}" if extra else " "
+        sigma = round(halo["radio"] * letra / 2 / BLUR_LIBASS, 2)
         for sb in subs_palabras:
             ini = float(sb.get("inicio", 0) or 0)
             fin = float(sb.get("fin", 0) or 0)
             if fin <= ini:
                 continue
             items = []
-            # Con máximo de renglones, la página trae sus renglones (`lineas`, de `paginar_subtitulos`): se dibujan
-            # esos, los mismos de la previa y de Remotion. Sin él, el corte se mide como hasta ahora.
             # Con máximo de renglones, la página trae sus fichas y sus renglones (`paginar_subtitulos`): se dibujan
             # esos, los mismos de la previa y de Remotion, con una palabra partida `pegada` a su trozo anterior. Sin
-            # él, el corte se mide como hasta ahora.
+            # él, el corte se mide como el del navegador.
             fichas_pag = sb.get("fichas") if isinstance(sb.get("fichas"), list) and isinstance(sb.get("lineas"), list) else None
             cortes_lin: set[int] = set()
             pegadas: set[int] = set()
+            pals_sb = sb.get("palabras") or []
             if fichas_pag:
                 lineas_pag = sb["lineas"]
                 bordes = {sum(lineas_pag[:j]) for j in range(1, len(lineas_pag))}
-                pals_sb = sb.get("palabras") or []
-                if not pals_sb:
-                    txt = ""
-                    for k, f in enumerate(fichas_pag):
-                        sep = "\\N" if k in bordes else ("" if k == 0 or f.get("pegada") else " ")
-                        txt += sep + a_caja(re.sub(r"[{}\\]", "", str(f.get("t") or "")))
-                    lineas.append(f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}{{\\c{color_pri}}}{txt}")
-                    continue
                 for k, f in enumerate(fichas_pag):
-                    wt = a_caja(re.sub(r"[{}\\]", "", str(f.get("t") or "")))
                     p = f.get("p")
                     w = pals_sb[p] if isinstance(p, int) and 0 <= p < len(pals_sb) else {}
                     if k in bordes:
                         cortes_lin.add(len(items))
                     if f.get("pegada") and items:
                         pegadas.add(len(items))
-                    items.append((wt, float(w.get("s", ini) or 0), float(w.get("e", fin) or 0)))
+                    items.append((limpio(f.get("t")), float(w.get("s", -1)), float(w.get("e", -1))))
+            elif pals_sb:
+                for w in pals_sb:
+                    if limpio(w.get("t")):
+                        items.append((limpio(w.get("t")), float(w.get("s", 0) or 0), float(w.get("e", 0) or 0)))
             else:
-                for w in (sb.get("palabras") or []):
-                    wt = a_caja(re.sub(r"[{}\\]", "", str(w.get("t") or "")))
-                    if wt:
-                        items.append((wt, float(w.get("s", 0) or 0), float(w.get("e", 0) or 0)))
+                # Sin tiempos por palabra ninguna suena: el texto, con su fondo.
+                items = [(t, -1.0, -1.0) for t in limpio(sb.get("texto")).split()]
             if not items:
-                txt = a_caja(re.sub(r"[{}\\]", "", str(sb.get("texto") or "")))
-                if txt:
-                    lineas.append(f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}{{\\c{color_pri}}}{txt}")
                 continue
             if medidor is None:
+                # Sin PIL ni la fuente: un diálogo, con el resaltado de libass (`\kf`) y su corte.
                 partes = []
-                for k, (wt, s, e) in enumerate(items):
-                    dur_cs = max(5, int(round((e - s) * 100)))
+                for k, (wt, s, e2) in enumerate(items):
                     sep = "\\N" if k in cortes_lin else ("" if k == 0 or k in pegadas else " ")
-                    partes.append(sep + f"{{\\kf{dur_cs}}}{wt}")
+                    partes.append(sep + (f"{{\\kf{max(5, int(round((e2 - s) * 100)))}}}" if s >= 0 else "") + wt)
                 lineas.append(
-                    f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}"
+                    f"Dialogue: 1,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}"
                     f"{{\\1c{color_acc}\\2c{color_pri}}}{''.join(partes)}"
                 )
                 continue
             vis: list[list[tuple[str, float, float, float, bool]]] = []
             cur: list[tuple[str, float, float, float, bool]] = []
             cur_w = 0.0
-            for k, (wt, s, e) in enumerate(items):
-                wpx = medidor(wt)
+            for k, (wt, s, e2) in enumerate(items):
+                wpx = medidor(wt) + extra
                 pg = k in pegadas
                 if cur and (k in cortes_lin if fichas_pag else cur_w + esp_w + wpx > usable):
                     vis.append(cur)
-                    cur, cur_w = [(wt, s, e, wpx, pg)], wpx
+                    cur, cur_w = [(wt, s, e2, wpx, pg)], wpx
                 else:
-                    cur.append((wt, s, e, wpx, pg))
+                    cur.append((wt, s, e2, wpx, pg))
                     cur_w = cur_w + (0.0 if pg else esp_w) + wpx if len(cur) > 1 else wpx
             if cur:
                 vis.append(cur)
             n_lin = len(vis)
-            esc_x = scale_xy / 100
+            anchos_lin = [sum(x[3] for x in lw) + esp_w * sum(1 for x in lw[1:] if not x[4]) for lw in vis]
+            if e["fondo"] == "bloque":
+                # Una tarjeta para todos los renglones, centrada en la caja: lo que mide el renglón más ancho más su
+                # margen. Si el navegador partió la línea (sin máximo de renglones), la tarjeta llena la caja, como un
+                # `inline-block` que se parte.
+                tw = (max(anchos_lin) + 2 * fondo["x"] * letra) if fichas_pag or n_lin == 1 else caja_w
+                th = n_lin * line_h + 2 * fondo["y"] * letra
+                lineas.append(
+                    f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Tarjeta,,0,0,0,,"
+                    f"{{\\an7\\pos({round(cx - tw / 2, 1)},{round(centro - th / 2, 1)})\\p1}}"
+                    f"{_rect_redondeado(tw, th, e['fondoRadio'] * letra)}{{\\p0}}"
+                )
             for li, lw in enumerate(vis):
-                total = sum(x[3] for x in lw) + esp_w * sum(1 for x in lw[1:] if not x[4])
                 ly = round(cy + (li - (n_lin - 1) / 2) * line_h)
-                # La previa cambia el ESTILO de la palabra activa, no la pinta encima. La línea se emite por tramos de
-                # tiempo, uno por palabra activa, y libass la maqueta entera: la palabra en acento cae justo donde va
-                # (antes se dibujaba aparte en la posición que medía PIL, que no es la de libass, y quedaba corrida;
-                # T1 de la auditoría 22.A). En Hormozi la palabra va con alfa total (ocupa su sitio pero no se ve) y
-                # la capa 1 dibuja encima su caja y su texto oscuro.
-                tramos_t = [(max(s, ini), min(e, fin)) for _, s, e, _, _ in lw]
+                pos = f"{{\\an5\\pos({cx},{ly})}}"
+                sep = lambda k: "" if k == 0 or lw[k][4] else sep_pal  # noqa: E731
+
+                def renglon(marcar) -> str:
+                    # Un cambio de color corta el ajuste entre letras de libass (el navegador no lo corta): la etiqueta
+                    # que cierra una palabra va tras el espacio que la sigue, porque «, » y «. » se ajustan en Inter.
+                    out = ""
+                    for k, (wt, *_r) in enumerate(lw):
+                        s_k = sep(k)
+                        cierre = re.search(r"(?:\{[^}]*\})+$", out) if s_k == " " else None
+                        out = (out[: cierre.start()] + " " + cierre.group(0)) if cierre else out + s_k
+                        out += marcar(k, wt)
+                    return out
+
+                if fondo and e["fondo"] != "bloque":
+                    # La placa (o la banda, difusa) del renglón, dibujada: el ancho medido del renglón más su margen, y
+                    # de alto el del fondo de un `span` en el CSS más el suyo, centrada en el renglón.
+                    rw = anchos_lin[li] + 2 * fondo["x"] * letra
+                    rh = alto_fondo + 2 * fondo["y"] * letra
+                    ry = centro + (li - (n_lin - 1) / 2) * line_h
+                    difuso = f"\\blur{round(fondo['difuso'] * letra / BLUR_LIBASS, 2)}" if e["fondo"] == "banda" else ""
+                    lineas.append(
+                        f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Tarjeta,,0,0,0,,"
+                        f"{{\\an7\\pos({round(cx - rw / 2, 1)},{round(ry - rh / 2, 1)}){difuso}\\p1}}"
+                        f"{_rect_redondeado(rw, rh, min(e['fondoRadio'] * letra, rh / 2))}{{\\p0}}"
+                    )
+                # La línea se emite por tramos de tiempo, uno por palabra activa, y libass la maqueta entera: la palabra
+                # marcada cae justo donde va (T1 de la auditoría 22.A).
+                tramos_t = [(max(s, ini), min(e2, fin)) for _, s, e2, _, _ in lw]
                 cortes = sorted({ini, fin} | {t for par in tramos_t for t in par if ini < t < fin})
-                if plantilla == "karaoke":
-                    antes_act = "{\\1a&HFF&\\3a&HFF&\\4a&HFF&}"
-                    tras_act = "{\\1a&H00&\\3a&H00&\\4a&H00&}"
-                else:
-                    antes_act = f"{{\\c{color_acc}}}"
-                    tras_act = f"{{\\c{color_pri}}}"
                 grupos: list[list] = []
                 for a, b in zip(cortes, cortes[1:]):
                     if b - a < 0.001:
@@ -1879,44 +2182,40 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
                     else:
                         grupos.append([a, b, act])
                 for a, b, act in grupos:
-                    partes = [("" if k == 0 or pg else " ") + (antes_act + wt + tras_act if k == act else wt)
-                              for k, (wt, _s, _e, _w, pg) in enumerate(lw)]
+                    t_ab = f"{tiempo(a)},{tiempo(b)}"
+                    if e["activa"] == "pildora":
+                        # La píldora: un dibujo redondeado del acento bajo la palabra que suena, del ancho que la
+                        # palabra ocupa con su margen y del alto del fondo de un `span`.
+                        if act >= 0:
+                            x0 = cx - anchos_lin[li] / 2 + sum(lw[j][3] + (0.0 if lw[j + 1][4] else esp_w) for j in range(act))
+                            ry = centro + (li - (n_lin - 1) / 2) * line_h
+                            pw, ph = lw[act][3], alto_fondo
+                            lineas.append(
+                                f"Dialogue: 0,{t_ab},Pildora,,0,0,0,,{{\\an7\\pos({round(x0, 1)},{round(ry - ph / 2, 1)})\\p1}}"
+                                f"{_rect_redondeado(pw, ph, min(pild['radio'] * letra, ph / 2))}{{\\p0}}"
+                            )
+                        marca = lambda wt: f"{{\\c{_hex_to_ass(pild['letra'])}\\bord0}}{wt}{{\\c{color_pri}\\bord{borde}}}"  # noqa: E731
+                    elif e["activa"] == "halo":
+                        # El halo: la palabra en el acento, difuminada, debajo de la línea.
+                        if act >= 0:
+                            lineas.append(
+                                f"Dialogue: 0,{t_ab},Base,,0,0,0,,{pos}{{\\bord0\\shad0\\1a&HFF&}}"
+                                + renglon(lambda k, wt: f"{{\\1c{color_acc}\\1a{_color_ass(e['acento'], halo['opacidad'])[2:4]}&\\blur{sigma}}}{wt}{{\\1a&HFF&\\blur0}}" if k == act else wt)
+                            )
+                        marca = lambda wt: f"{{\\c{color_acc}}}{wt}{{\\c{color_pri}}}"  # noqa: E731
+                    else:
+                        marca = lambda wt: f"{{\\c{color_acc}}}{wt}{{\\c{color_pri}}}"  # noqa: E731
                     lineas.append(
-                        f"Dialogue: 0,{tiempo(a)},{tiempo(b)},Base,,0,0,0,,"
-                        f"{{\\an5\\pos({ancho // 2},{ly})}}{pref_ass}{{\\c{color_pri}}}{''.join(partes)}"
+                        f"Dialogue: 1,{t_ab},Base,,0,0,0,,{pos}" + renglon(lambda k, wt: marca(wt) if k == act else wt)
                     )
-                if plantilla != "karaoke":
-                    continue
-                x0 = ancho / 2 - total * esc_x / 2
-                acum = 0.0
-                for k, (wt, s, e, wpx, _pg) in enumerate(lw):
-                    paso = wpx + (esp_w if k < len(lw) - 1 and not lw[k + 1][4] else 0.0)
-                    s2, e2 = max(s, ini), min(e, fin)
-                    if e2 > s2:
-                        # La previa agranda la palabra un 6% y le pone una caja de acento con esquinas redondeadas: la
-                        # caja se dibuja vectorial centrada en la palabra y el texto oscuro va encima, igual que el span
-                        # de la previa.
-                        word_cx = x0 + (acum + wpx / 2) * esc_x
-                        bw = wpx * esc_x * 1.06 + letra * 0.36
-                        bh = letra * esc_x * 1.30
-                        lineas.append(
-                            f"Dialogue: 1,{tiempo(s2)},{tiempo(e2)},CajaKaraoke,,0,0,0,,"
-                            f"{{\\pos({round(word_cx)},{ly})\\p1}}{_rect_redondeado(bw, bh, letra * 0.20)}{{\\p0}}"
-                        )
-                        lineas.append(
-                            f"Dialogue: 1,{tiempo(s2)},{tiempo(e2)},Hormozi,,0,0,0,,"
-                            f"{{\\pos({round(word_cx)},{ly})\\fscx102\\fscy102}}{wt}"
-                        )
-                    acum += paso
     else:
         for ini, fin, texto in bloques_:
-            palabras = a_caja(re.sub(r"[{}\\]", "", texto)).split()
+            palabras = limpio(texto).split()
             if not palabras:
                 continue
             larga = max(range(len(palabras)), key=lambda i: len(re.sub(r"\W", "", palabras[i])))
             palabras[larga] = f"{{\\c{color_acc}}}" + palabras[larga] + f"{{\\c{color_pri}}}"
-            base_c = f"{{\\c{color_pri}}}" if plantilla == "karaoke" else ""
-            lineas.append(f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}{base_c}{' '.join(palabras)}")
+            lineas.append(f"Dialogue: 1,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{' '.join(palabras)}")
     for ov in (textos or []):
         t0 = max(0.0, float(ov.get("desde", 0) or 0))
         t1 = max(t0 + 0.1, float(ov.get("hasta", t0 + 2) or (t0 + 2)))
@@ -1935,7 +2234,7 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
         # Misma lista que FUENTES_TEXTO en shared/recortes.ts: el id viaja en recortes.json y aquí se traduce
         # al nombre de familia con que fontconfig registra cada TTF de assets/fonts.
         familia = FAMILIA_FUENTE.get(str(ov.get("fuente") or ""), "Inter ExtraBold")
-        tags = f"\\pos({px},{py})\\an5\\fscx{esc}\\fscy{esc}\\fn{familia}\\fs{tamano_ass(familia, letra_ov)}\\c{col}"
+        tags = f"\\pos({px},{py})\\an5\\fscx{esc}\\fscy{esc}\\fn{nombre_ass(familia)}\\fs{tamano_ass(familia, letra_ov)}\\c{col}"
         if anim == "fade":
             tags += "\\fad(220,220)"
         elif anim == "pop":
@@ -1944,7 +2243,7 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
             tags += f"\\move({px},{py + MEDIDAS_SUB['subirSlide']},{px},{py},0,220)\\fad(120,120)"
         if ov.get("plantilla") == "pill" or ov.get("fondo"):
             bg = _hex_to_ass(str(ov.get("fondo") or "#0b0e11"), "&H000B0E11&")
-            tags += f"\\3c{bg}\\bord{round(letra * 0.28)}\\shad0"
+            tags += f"\\3c{bg}\\bord{round(letra_base * 0.28)}\\shad0"
         elif ov.get("plantilla") == "minimal":
             tags += "\\bord0\\shad0"
         lineas.append(f"Dialogue: 1,{tiempo(t0)},{tiempo(t1)},Overlay,,{margen_ov},{margen_ov},0,,{{{tags}}}{txt}")
@@ -2569,7 +2868,10 @@ def main() -> None:
         except Exception as e:
             print(f"Overlays con Remotion no disponibles ({e}); se queman con ASS.")
             overlays_mov = None
-    video = ["-vf", f"subtitles=subtitulos.ass:fontsdir={fuentes_ass}:charenc=UTF-8"] if (con_ass and overlays_mov is None) else []
+    # El filtro `ass` con el maquetado completo de libass (HarfBuzz) y el `Kerning: yes` del archivo: el ajuste entre
+    # letras de cada fuente, como lo dibuja el navegador (`subtitles` maqueta simple y sin él: «PASÓ» salía 8 px más
+    # ancho). Lee el archivo en UTF-8, como se escribe.
+    video = ["-vf", f"ass=subtitulos.ass:fontsdir={fuentes_ass}:shaping=complex"] if (con_ass and overlays_mov is None) else []
     if con_ass and overlays_mov is None:
         subs_p = subtitulos_edit if (subtitulos_edit is not None and not es_post and "--sin-subtitulos" not in sys.argv) else None
         if subs_p is None and not es_post and "--sin-subtitulos" not in sys.argv:
