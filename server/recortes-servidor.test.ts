@@ -478,8 +478,9 @@ test('el panel Medios: catálogo, copia única, limpieza al abrir e importar cru
       body: wav
     })
     assert.equal(imp.ok, true)
-    assert.equal(imp.audio.src, 'audio/Mi-voz.wav')
-    assert.ok(imp.audio.duracion > 29)
+    assert.equal(imp.medio, 'audio')
+    assert.equal(imp.src, 'audio/Mi-voz.wav')
+    assert.ok(imp.duracion > 29)
     const falso = await pedir(`/api/recortes/importar?${q()}&nombre=x.mp3`, { method: 'POST', body: 'no es audio' })
     assert.equal(falso.status, 400)
     const grande = await pedir(`/api/recortes/importar?${q()}&nombre=x.wav`, {
@@ -1494,11 +1495,12 @@ test('exportar y cancelar no detienen el servidor con programas síncronos', { s
  * Una API del Editor con una card de prueba que produce video (la card «Video manual» es de 15.I) y unos hilos de
  * mentira que anotan lo que se les pide: `enviados` son los mensajes que le llegarían a un agente.
  */
-async function apiVacio(trabajo: string) {
+async function apiVacio(trabajo: string, otras: Card[] = []) {
   const app = mkdtempSync(join(tmpdir(), 'hermit-app-vacio-'))
   const cards = [
     { id: 'video-de-prueba', title: 'Video de prueba', produce: 'video', cwd: trabajo },
-    { id: 'herramienta', title: 'Herramienta', cwd: trabajo }
+    { id: 'herramienta', title: 'Herramienta', cwd: trabajo },
+    ...otras
   ] as Card[]
   const hilos: SessionMeta[] = []
   const enviados: unknown[] = []
@@ -1533,12 +1535,18 @@ async function apiVacio(trabajo: string) {
     const r = await fetch(`${url}${ruta}`, { method: 'POST', body: JSON.stringify(datos) })
     return { status: r.status, cuerpo: await r.json() }
   }
+  /** Un archivo de la computadora, como lo sube el panel Medios: el cuerpo crudo. */
+  const subir = async (ruta: string, cuerpo: Buffer) => {
+    const r = await fetch(`${url}${ruta}`, { method: 'POST', body: new Uint8Array(cuerpo) })
+    return { status: r.status, cuerpo: await r.json() }
+  }
   const get = async (ruta: string) => {
     const r = await fetch(`${url}${ruta}`)
     return { status: r.status, cuerpo: await r.json() }
   }
   return {
     post,
+    subir,
     get,
     hilos,
     enviados,
@@ -1719,5 +1727,86 @@ test('addMedia por la API: mide lo que añade, lo guarda relativo al proyecto y 
   } finally {
     await p.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+test('armar a mano: importar videos y fotos a sus carpetas, y una foto de «Mis imágenes» copiada por contenido', {
+  skip: !hayFfmpeg
+}, async () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-manual-'))
+  const trabajo = join(raiz, 'video')
+  const galeria = join(raiz, 'imagenes')
+  mkdirSync(trabajo)
+  mkdirSync(join(galeria, 'lote'), { recursive: true })
+  const p = await apiVacio(trabajo, [
+    { id: 'imagenes-de-prueba', title: 'Imágenes', produce: 'imagen', cwd: galeria } as Card
+  ])
+  try {
+    const { cuerpo } = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba', nombre: 'A mano' })
+    const proyecto: string = cuerpo.proyecto
+    const q = `proyecto=${encodeURIComponent(proyecto)}`
+    const hechos = join(raiz, 'hechos')
+    mkdirSync(hechos)
+    await mp4De(join(hechos, 'toma.mp4'), 'red', 2)
+    await correr('ffmpeg', [
+      ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=64x96', '-frames:v', '1'],
+      join(galeria, 'lote', 'foto.png')
+    ])
+    const mp4 = readFileSync(join(hechos, 'toma.mp4'))
+    const png = readFileSync(join(galeria, 'lote', 'foto.png'))
+
+    // Un video: a `videos/`, medido con ffprobe (su tamaño y sus cuadros por segundo).
+    const v = await p.subir(`/api/recortes/importar?${q}&nombre=${encodeURIComponent('Mi toma.mp4')}`, mp4)
+    assert.equal(v.status, 200, JSON.stringify(v.cuerpo))
+    assert.deepEqual(
+      [v.cuerpo.medio, v.cuerpo.src, v.cuerpo.ancho, v.cuerpo.alto, v.cuerpo.fps],
+      ['video', 'videos/Mi-toma.mp4', 108, 192, 30]
+    )
+    assert.ok(Math.abs(v.cuerpo.duracion - 2) < 0.1, String(v.cuerpo.duracion))
+    // Una foto: a `imagenes/`.
+    const f = await p.subir(`/api/recortes/importar?${q}&nombre=foto.png`, png)
+    assert.equal(f.status, 200, JSON.stringify(f.cuerpo))
+    assert.deepEqual([f.cuerpo.medio, f.cuerpo.src], ['imagen', 'imagenes/foto.png'])
+    // Lo que no es video, foto ni audio: 400 y nada en disco. Un nombre que sube de carpeta cae dentro.
+    assert.equal((await p.subir(`/api/recortes/importar?${q}&nombre=x.gif`, png)).status, 400)
+    assert.equal((await p.subir(`/api/recortes/importar?${q}&nombre=x.mp4`, Buffer.from('texto'))).status, 400)
+    const subeCarpeta = await p.subir(`/api/recortes/importar?${q}&nombre=${encodeURIComponent('../../x.png')}`, png)
+    assert.equal(subeCarpeta.cuerpo.src, 'imagenes/x.png')
+    assert.deepEqual(readdirSync(raiz).sort(), ['hechos', 'imagenes', 'video'])
+    // Un proyecto de fuera de las carpetas de las piezas no recibe nada.
+    const ajeno = await p.subir(`/api/recortes/importar?proyecto=${encodeURIComponent(hechos)}&nombre=y.png`, png)
+    assert.equal(ajeno.status, 404)
+    assert.deepEqual(readdirSync(hechos), ['toma.mp4'])
+
+    // «Mis imágenes»: la foto de la galería se copia al proyecto por su contenido, una vez aunque se añada dos.
+    const pieza = join(galeria, 'lote', 'foto.png')
+    const a = await p.post('/api/recortes/medio', { proyecto, origen: 'imagen', id: pieza })
+    const b = await p.post('/api/recortes/medio', { proyecto, origen: 'imagen', id: pieza })
+    assert.equal(a.status, 200, JSON.stringify(a.cuerpo))
+    assert.match(a.cuerpo.imagen.src, /^imagenes\/medio-[0-9a-f]{16}\.png$/)
+    assert.equal(a.cuerpo.imagen.src, b.cuerpo.imagen.src)
+    assert.deepEqual(readFileSync(join(proyecto, a.cuerpo.imagen.src)), png)
+    // Solo lo que la galería lista como imagen terminada: una ruta de fuera, o una que no es pieza, no.
+    for (const id of [join(hechos, 'toma.mp4'), join(proyecto, 'imagenes', 'foto.png'), '../../etc/passwd']) {
+      const mal = await p.post('/api/recortes/medio', { proyecto, origen: 'imagen', id })
+      assert.equal(mal.status, 404, id)
+    }
+
+    // Lo importado y la copia entran como fuentes con `addMedia`, igual que lo hace la interfaz al soltarlos.
+    const r = await p.post('/api/recortes/acciones', {
+      proyecto,
+      acciones: [
+        { tipo: 'addMedia', medio: 'video', ruta: v.cuerpo.src },
+        { tipo: 'addMedia', medio: 'imagen', ruta: a.cuerpo.imagen.src }
+      ]
+    })
+    assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+    // Al abrir, la copia que usa una fuente se queda.
+    await p.get(`/api/recortes?${q}&abrir=1`)
+    assert.ok(existsSync(join(proyecto, a.cuerpo.imagen.src)))
+    assert.deepEqual(p.enviados, [])
+  } finally {
+    await p.cerrar()
+    rmSync(raiz, { recursive: true, force: true })
   }
 })
