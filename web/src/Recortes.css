@@ -262,11 +262,8 @@
 .monitor-texto.minimal { font-size: 40px; font-weight: 650; text-shadow: 0 2.5px 10px var(--shadow); }
 /* Los subtítulos (Spec 22.C1): cada estilo lo pone en línea `cssSub` de overlays/src/estado.mjs (la letra, el trazo,
    la sombra, el fondo y la palabra que suena), el mismo en la previa y en Remotion; aquí, lo que comparten. Inter va
-   en sus caras estáticas, las que quema el ASS (la variable a 850 no la tiene libass), y nada se engruesa a mano:
-   cada fuente, en su cara. */
-@font-face { font-family: 'Inter Sub'; src: url('../../skills/video-base/assets/fonts/Inter-Bold.ttf') format('truetype'); font-weight: 700; font-display: block; }
-@font-face { font-family: 'Inter Sub'; src: url('../../skills/video-base/assets/fonts/Inter-ExtraBold.ttf') format('truetype'); font-weight: 800; font-display: block; }
-@font-face { font-family: 'Inter Sub'; src: url('../../skills/video-base/assets/fonts/Inter-Black.ttf') format('truetype'); font-weight: 900; font-display: block; }
+   en sus caras estáticas, las que quema el ASS (`Inter Sub`, declarada en styles.css: la variable a 850 no la tiene
+   libass), y nada se engruesa a mano: cada fuente, en su cara. */
 .monitor-sub {
   position: absolute;
   left: 6%;

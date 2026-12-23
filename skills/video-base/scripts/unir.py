@@ -376,11 +376,10 @@ def en_caja(texto: str, e: dict) -> str:
 
 
 def fuente_de_anchos(e: dict) -> str:
-    """La clave de la tabla de anchos: la fuente, o Inter por la cara de su peso (la ExtraBold se mide con `inter-850`,
-    la más ancha de ella y la Black letra por letra, como `fuenteDeAnchos`)."""
+    """La clave de la tabla de anchos: la fuente, o Inter por la cara estática de su peso (como `fuenteDeAnchos`)."""
     if e["fuente"] != "inter" and e["fuente"] in _tabla_anchos()["fuentes"]:
         return e["fuente"]
-    return "inter-700" if e["peso"] <= 700 else ("inter-900" if e["peso"] >= 900 else "inter-850")
+    return "inter-700" if e["peso"] <= 700 else ("inter-900" if e["peso"] >= 900 else "inter-800")
 
 
 def ancho_em(texto: str, espaciado: float, fuente: str) -> float:

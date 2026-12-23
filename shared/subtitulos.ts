@@ -430,13 +430,12 @@ export function enCaja(texto: string, estilo: { mayusculas: boolean }): string {
 }
 
 /**
- * La clave de la tabla de anchos de la fuente con que se dibujan los subtítulos. Inter va por la cara de su peso; la
- * ExtraBold (800) se mide con `inter-850`, el más ancho de ella y la Black letra por letra: el renglón no sale más
- * ancho de lo medido.
+ * La clave de la tabla de anchos de la fuente con que se dibujan los subtítulos. Inter va por la cara estática de su
+ * peso (700, 800 o 900), la misma que dibujan los tres renderers.
  */
 export function fuenteDeAnchos(estilo: { fuente: string; peso: number }): string {
   if (estilo.fuente !== 'inter' && TABLA.fuentes[estilo.fuente]) return estilo.fuente
-  return estilo.peso <= 700 ? 'inter-700' : estilo.peso >= 900 ? 'inter-900' : 'inter-850'
+  return estilo.peso <= 700 ? 'inter-700' : estilo.peso >= 900 ? 'inter-900' : 'inter-800'
 }
 
 /** El ancho de un texto en `em` con los avances de `fuente`, más el espaciado de letras del estilo. */
