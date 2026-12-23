@@ -2433,14 +2433,15 @@ export function subtitulosTrasEdicion(
   clips: ClipRecorte[]
 ): SubtituloItem[] | undefined {
   const lineas = despues.subtitulos
-  if (!lineas?.length) return lineas
+  const otroMontaje = despues.ajustes !== antes.ajustes || despues.orden !== antes.orden
+  if (!lineas?.length || (lineas === antes.subtitulos && !otroMontaje)) return lineas
   const pos = calcularPosiciones(clips, despues.ajustes, despues.orden)
   let subs = lineas
   if (lineas !== antes.subtitulos) {
     const previas = new Set(antes.subtitulos ?? [])
     subs = subs.map((s) => (previas.has(s) || s.ref || anclaVigente(s, pos) ? s : anclarSubtitulo(s, pos)))
   }
-  if (despues.ajustes !== antes.ajustes || despues.orden !== antes.orden) {
+  if (otroMontaje) {
     const posAntes = calcularPosiciones(clips, antes.ajustes, antes.orden)
     if (firmaDeMontaje(posAntes) !== firmaDeMontaje(pos))
       subs = proyectarSubtitulos(

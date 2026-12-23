@@ -2447,17 +2447,12 @@ export function recortes(
       // La pista de subtítulos (Spec 15.E): la que quema el export, en su segundo de salida. Sin la clave guardada, la
       // automática; guardarla (`subtitulosAuto` del Editor) la hace de la persona.
       let subtitulosAuto = false
+      const posSubs = calcularPosiciones(clipsRespuesta, clipsGuardados, orden)
       if (modo === 'clips') {
-        const linea = await subtitulosDeLaLinea(
-          proyecto,
-          modo,
-          clips,
-          subtitulosGuardados(guardado),
-          calcularPosiciones(clips, clipsGuardados, orden)
-        )
+        const linea = await subtitulosDeLaLinea(proyecto, modo, clips, subtitulosGuardados(guardado), posSubs)
         subtitulos = linea.subtitulos
         subtitulosAuto = linea.auto
-      }
+      } else subtitulos = proyectarSubtitulos(subtitulos, posSubs)
       const negado = negadoDe(proyecto, modo)
       return (
         json(res, 200, {
