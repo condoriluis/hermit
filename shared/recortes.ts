@@ -67,6 +67,11 @@ export type SubtituloItem = {
   editable?: boolean
   /** La línea como la hizo el estilo, para marcar que cambió y restaurarla. */
   estilo?: { texto: string; inicio: number; fin: number }
+  /** La caja de cada pieza (`cajasDePiezas`) y dónde la dibuja el estilo (`lugarDe`), para avisar si no cabe o se tapa. */
+  cajas?: (Caja | null)[]
+  lugar?: string
+  /** Lo que el servidor midió al abrir: no cabe ni con la letra mínima (`noCabeLaFila`). */
+  noCabe?: boolean
 }
 
 export type PlantillaSub = 'clasico' | 'impacto' | 'caja' | 'minimal' | 'karaoke' | 'neon' | 'tiktok' | 'contorno'
@@ -151,6 +156,11 @@ export type OverlayTexto = {
   textos?: string[]
   /** La capa como la hizo el estilo, para marcar que cambió y restaurarla. */
   estilo?: { texto: string; desde: number; hasta: number; textos?: string[] }
+  /** La caja de cada pieza (`cajasDePiezas`) y dónde la dibuja el estilo (`lugarDe`), para avisar si no cabe o se tapa. */
+  cajas?: (Caja | null)[]
+  lugar?: string
+  /** Lo que el servidor midió al abrir: no cabe ni con la letra mínima (`noCabeLaFila`). */
+  noCabe?: boolean
 }
 
 /**
@@ -249,6 +259,138 @@ function piezasLeidas(html: unknown, limpiar: (t: string) => string): string[] {
     )
     .filter((t) => t.trim())
     .map(limpiar)
+}
+
+/**
+ * La caja de un texto editable, como la midió el director (`data-caja="<ancho> <tam> <em> <renglones>"`, issue 186): el
+ * ancho en px, la letra del estilo en px, lo que ocupa cada carácter en em y los renglones que parte el estilo. Las cinco
+ * plantillas con capas editables tienen la misma regla (`plantilla/src/edicion.ts`), y `server/capas-ajuste.test.ts`
+ * comprueba que dicen lo mismo que esta.
+ */
+export type Caja = { ancho: number; tam: number; em: number; renglones: number }
+
+/** La caja de un `data-caja`, o undefined si no está o está mal. */
+export const leerCaja = (v: unknown): Caja | undefined => {
+  if (typeof v !== 'string') return undefined
+  const n = v.trim().split(/\s+/).map(Number)
+  if (n.length !== 4 || !n.every((x) => Number.isFinite(x) && x > 0)) return undefined
+  return { ancho: n[0], tam: n[1], em: n[2], renglones: Math.max(1, Math.floor(n[3])) }
+}
+
+/** La letra más chica que se usa, como parte de la del estilo: un 70 %, redondeado hacia arriba. */
+const LETRA_MINIMA = 0.7
+const minima = (caja: Caja) => Math.min(Math.floor(caja.tam), Math.ceil(caja.tam * LETRA_MINIMA))
+
+/** Cuántos renglones ocupa `texto` con la letra `tam` en la caja (Infinity si algo no cabe en el ancho). */
+function renglonesCon(texto: string, tam: number, caja: Caja): number {
+  const max = caja.ancho / (caja.em * tam)
+  let n = 0
+  for (const linea of texto.split('\n')) {
+    n++
+    if (caja.renglones <= 1) {
+      if ([...linea].length > max) return Number.POSITIVE_INFINITY
+      continue
+    }
+    let va = 0
+    for (const palabra of linea.split(' ').filter(Boolean)) {
+      const l = [...palabra].length
+      if (l > max) return Number.POSITIVE_INFINITY
+      if (va && va + 1 + l > max) {
+        n++
+        va = l
+      } else va += (va ? 1 : 0) + l
+    }
+  }
+  return n
+}
+
+/** La letra con que `texto` cabe en su caja: la del estilo si cabe, la más grande con que cabe si no, y nunca menos de
+ *  la mínima. Un salto escrito es un renglón como cualquiera. */
+export function tamQueCabe(texto: string, caja: Caja): number {
+  let tam = Math.floor(caja.tam)
+  while (tam > minima(caja) && renglonesCon(texto, tam, caja) > caja.renglones) tam--
+  return tam
+}
+
+/** Si `texto` cabe en su caja con la letra de `tamQueCabe`: si no, ni con la mínima. */
+export const cabeEnSuCaja = (texto: string, caja: Caja): boolean =>
+  renglonesCon(texto, tamQueCabe(texto, caja), caja) <= caja.renglones
+
+const VACIAS = /^<(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b/i
+
+/** La caja de cada pieza de texto (las de `piezasDeTexto`, en su orden): la del elemento con `data-caja` más cercano
+ *  que la contiene, o null. */
+export function cajasDePiezas(html: unknown): (Caja | null)[] {
+  if (typeof html !== 'string') return []
+  const pila: (Caja | null)[] = [null]
+  const fuera: (Caja | null)[] = []
+  for (const t of html.split(/(<[^>]*>)/)) {
+    if (!t) continue
+    if (!t.startsWith('<')) {
+      if (t.replace(/&nbsp;/gi, ' ').trim()) fuera.push(pila[pila.length - 1])
+    } else if (t.startsWith('</')) {
+      if (pila.length > 1) pila.pop()
+    } else if (!VACIAS.test(t) && !t.endsWith('/>') && !t.startsWith('<!'))
+      pila.push(leerCaja(/\sdata-caja="([^"]*)"/.exec(t)?.[1]) ?? pila[pila.length - 1])
+  }
+  return fuera
+}
+
+/** Dónde dibuja el estilo una capa: la posición que declara su elemento de fuera (`top`, `bottom`, `left`, `right`,
+ *  `transform`), en orden. Dos capas del mismo tipo con el mismo lugar se tapan si están a la vez (`seTapan`). */
+export function lugarDe(html: unknown): string {
+  if (typeof html !== 'string') return ''
+  const estilo = /^\s*<[^>]*\sstyle="([^"]*)"/.exec(html)?.[1] ?? ''
+  return estilo
+    .split(';')
+    .map((d) => d.trim().replace(/\s*:\s*/, ':'))
+    .filter((d) => /^(top|bottom|left|right|transform):/.test(d))
+    .sort()
+    .join(';')
+}
+
+/**
+ * Si una fila editable cambiada no cabe en su caja ni con la letra mínima: la misma regla con que la plantilla la dibuja
+ * recortada (`data-no-cabe`). Solo cuenta lo que cambió (lo del estilo quedó como lo dejó el director). En una tarjeta,
+ * cada texto con la caja de su pieza; en un título o una línea, todo con la primera caja de la capa. Una línea de
+ * subtítulos va en un renglón: su salto es un espacio.
+ */
+export function noCabeLaFila(f: {
+  texto: string
+  textos?: string[]
+  estilo?: { texto: string; textos?: string[] }
+  cajas?: (Caja | null)[]
+  subtitulo?: boolean
+}): boolean {
+  const cajas = f.cajas ?? []
+  if (f.textos)
+    return f.textos.some((t, k) => {
+      const caja = cajas[k]
+      const nuevo = textoConSaltos(t)
+      return !!caja && !!nuevo && nuevo !== textoConSaltos(f.estilo?.textos?.[k] ?? '') && !cabeEnSuCaja(nuevo, caja)
+    })
+  const caja = cajas.find(Boolean)
+  const limpiar = (t: string) => (f.subtitulo ? t.replace(/\s+/g, ' ').trim() : textoConSaltos(t))
+  const nuevo = limpiar(f.texto)
+  return !!caja && !!nuevo && nuevo !== limpiar(f.estilo?.texto ?? '') && !cabeEnSuCaja(nuevo, caja)
+}
+
+/**
+ * Las capas del estilo que se tapan con otra: del mismo tipo del contrato (`texto`, `tarjeta`, `subtitulo`), con el
+ * mismo lugar (`lugarDe`, que no esté vacío) y a la vez (sus tramos se pisan, no solo se tocan). Un subtítulo alargado
+ * sobre el siguiente, o dos títulos en la misma escena.
+ */
+export function seTapan(
+  filas: { id: string; tipo: string; lugar?: string; desde: number; hasta: number }[]
+): Set<string> {
+  const fuera = new Set<string>()
+  for (const [i, a] of filas.entries())
+    for (const b of filas.slice(i + 1))
+      if (a.lugar && a.tipo === b.tipo && a.lugar === b.lugar && a.desde < b.hasta && b.desde < a.hasta) {
+        fuera.add(a.id)
+        fuera.add(b.id)
+      }
+  return fuera
 }
 
 const cuadro = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined)
@@ -1117,16 +1259,33 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 
 const textosDe = (v: unknown) =>
   Array.isArray(v) ? v.slice(0, 20).map((t) => (typeof t === 'string' ? t.slice(0, 200) : '')) : undefined
+/** La caja y el lugar de una fila editable, como los manda el servidor (issue 186). */
+function cajaYLugar(o: Record<string, unknown>): { cajas?: (Caja | null)[]; lugar?: string; noCabe?: boolean } {
+  const cajas = Array.isArray(o.cajas)
+    ? o.cajas.slice(0, 20).map((c) => {
+        const v = c && typeof c === 'object' ? (c as Record<string, unknown>) : undefined
+        return v ? (leerCaja(`${v.ancho} ${v.tam} ${v.em} ${v.renglones}`) ?? null) : null
+      })
+    : undefined
+  return {
+    ...(cajas?.some(Boolean) ? { cajas } : {}),
+    ...(typeof o.lugar === 'string' ? { lugar: o.lugar.slice(0, 200) } : {}),
+    ...(o.noCabe === true ? { noCabe: true } : {})
+  }
+}
 const seg2 = (v: unknown) => (Number.isFinite(num(v)) ? Math.round(Math.max(0, num(v)) * 100) / 100 : 0)
 
 /** Lo de una capa editable (Spec 15.P) en una fila `ref`: su marca, sus textos (tarjeta) y la versión del estilo. */
-function editableDe(o: Record<string, unknown>): Pick<OverlayTexto, 'editable' | 'textos' | 'estilo'> {
+function editableDe(
+  o: Record<string, unknown>
+): Pick<OverlayTexto, 'editable' | 'textos' | 'estilo' | 'cajas' | 'lugar' | 'noCabe'> {
   if (o.editable !== true) return {}
   const textos = textosDe(o.textos)
   const e = o.estilo && typeof o.estilo === 'object' ? (o.estilo as Record<string, unknown>) : undefined
   const textosEstilo = textosDe(e?.textos)
   return {
     editable: true,
+    ...cajaYLugar(o),
     ...(textos ? { textos } : {}),
     ...(e && typeof e.texto === 'string'
       ? {
@@ -1142,10 +1301,14 @@ function editableDe(o: Record<string, unknown>): Pick<OverlayTexto, 'editable' |
 }
 
 /** Lo de una línea de subtítulos editable (Spec 15.P): su marca y la versión del estilo. */
-function lineaEditable(v: unknown): Pick<SubtituloItem, 'editable' | 'estilo'> {
+function lineaEditable(
+  o: Record<string, unknown>
+): Pick<SubtituloItem, 'editable' | 'estilo' | 'cajas' | 'lugar' | 'noCabe'> {
+  const v = o.estilo
   const e = v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined
   return {
     editable: true,
+    ...cajaYLugar(o),
     ...(e && typeof e.texto === 'string'
       ? { estilo: { texto: e.texto.trim().slice(0, 300), inicio: seg2(e.inicio), fin: seg2(e.fin) } }
       : {})
@@ -1289,7 +1452,7 @@ export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
       ...(fila !== undefined ? { fila } : {}),
       ...(color ? { color } : {}),
       ...(o.ref === true ? { ref: true } : {}),
-      ...(o.ref === true && o.editable === true ? lineaEditable(o.estilo) : {})
+      ...(o.ref === true && o.editable === true ? lineaEditable(o) : {})
     })
     if (o.ref === true) refs++
     else propios++

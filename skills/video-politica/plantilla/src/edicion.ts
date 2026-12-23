@@ -131,8 +131,10 @@ export const leerCaja = (v: unknown): Caja | undefined => {
   return { ancho: n[0], tam: n[1], em: n[2], renglones: Math.max(1, Math.floor(n[3])) };
 };
 
-/** La letra más chica que se usa: un texto que no cabe ni así se queda en ella. */
-const LETRA_MINIMA = 8;
+/** La letra más chica que se usa, como parte de la del estilo: un 70 %, redondeado hacia arriba, para que se siga
+ *  leyendo en un video vertical. Un texto que no cabe ni así se queda en ella, recortado dentro de su caja. */
+const LETRA_MINIMA = 0.7;
+const minima = (caja: Caja) => Math.min(Math.floor(caja.tam), Math.ceil(caja.tam * LETRA_MINIMA));
 
 /** Cuántos renglones ocupa `texto` con la letra `tam` en la caja: cada salto escrito abre uno, y donde el estilo parte
  *  renglones, una palabra que no entra en el que va pasa al siguiente. Infinity si algo no cabe en el ancho. */
@@ -159,25 +161,30 @@ const renglonesCon = (texto: string, tam: number, caja: Caja): number => {
 };
 
 /**
- * La letra con que `texto` cabe en su caja: la del estilo si cabe, y si no, la más grande (en px enteros) con que cabe.
- * Cabe si cada renglón entra en el ancho y el bloque no es más alto que los renglones del estilo con su letra: un salto
- * que escribió el usuario es un renglón más, así que achica la letra en vez de bajar sobre lo que va debajo (la raya de
- * un titular, otro texto). Se mide por carácter (`em`), como el director cuando no tiene la fuente: sin el navegador,
- * para que la regla sea pura y la misma en todas partes.
+ * La letra con que `texto` cabe en su caja: la del estilo si cabe, y si no, la más grande (en px enteros) con que cabe,
+ * nunca menos de la mínima (`LETRA_MINIMA`). Cabe si cada renglón entra en el ancho y no hay más renglones que los que
+ * parte el estilo; un salto que escribió el usuario es un renglón como cualquiera. Se mide por carácter (`em`), como el
+ * director cuando no tiene la fuente: sin el navegador, para que la regla sea pura y la misma en todas partes (el
+ * servidor tiene la misma en `shared/recortes.ts`, y `server/capas-ajuste.test.ts` comprueba que dicen lo mismo).
  */
 export const tamQueCabe = (texto: string, caja: Caja): number => {
-  const alto = caja.renglones * caja.tam;
   let tam = Math.floor(caja.tam);
-  while (tam > LETRA_MINIMA && renglonesCon(texto, tam, caja) * tam > alto) tam--;
+  while (tam > minima(caja) && renglonesCon(texto, tam, caja) > caja.renglones) tam--;
   return tam;
 };
+
+/** Si `texto` cabe en su caja con la letra de `tamQueCabe`: si no, ni con la mínima. */
+export const cabeEnSuCaja = (texto: string, caja: Caja): boolean =>
+  renglonesCon(texto, tamQueCabe(texto, caja), caja) <= caja.renglones;
 
 const VACIAS = /^<(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b/i;
 
 /**
  * El HTML `nuevo` (el de `antes` con otros textos) con la letra de cada caja cuyo texto cambió vuelta a medir
- * (`tamQueCabe`): solo cambia su `font-size`. Una caja con el mismo texto, o sin `data-caja` (un video declarado antes de
- * la caja), queda como estaba.
+ * (`tamQueCabe`): cambia su `font-size`. Si no cabe ni con la mínima, va en ella y recortado dentro de su caja (su ancho
+ * y sus renglones, centrada), para que nunca salga del cuadro ni tape lo de al lado, y lleva `data-no-cabe` (el Editor
+ * avisa lo mismo). Una caja con el mismo texto, o sin `data-caja` (un video declarado antes de la caja), queda como
+ * estaba.
  */
 function conLetraQueCabe(antes: string, nuevo: string): string {
   const textos = (partes: string[]) => {
@@ -202,13 +209,16 @@ function conLetraQueCabe(antes: string, nuevo: string): string {
   const viejas = textos(antes.split(/(<[^>]*>)/));
   for (const [k, { i, caja, texto }] of textos(partes).entries()) {
     if (texto === viejas[k]?.texto) continue;
-    const letra = `font-size:${tamQueCabe(texto, caja)}px`;
     const tag = partes[i];
+    const cabe = cabeEnSuCaja(texto, caja);
+    const recorte = /^<span\b/i.test(tag) ? "display:inline-block" : "margin-inline:auto";
+    const letra = `font-size:${tamQueCabe(texto, caja)}px${cabe ? "" : `;overflow:hidden;max-width:${caja.ancho}px;max-height:${caja.renglones}lh;${recorte}`}`;
     partes[i] = /font-size:\s*[\d.]+px/.test(tag)
       ? tag.replace(/font-size:\s*[\d.]+px/, letra)
       : /\sstyle="/.test(tag)
         ? tag.replace(/\sstyle="([^"]*?);?"/, (_, s: string) => ` style="${s ? `${s};` : ""}${letra}"`)
         : tag.replace(/^<([a-z0-9-]+)/i, `<$1 style="${letra}"`);
+    if (!cabe) partes[i] = partes[i].replace(/\s*(\/?>)$/, " data-no-cabe$1");
   }
   return partes.join("");
 }
