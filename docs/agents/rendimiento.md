@@ -545,8 +545,7 @@ un encoder de hardware está **pendiente de medir en hardware** (el comando, al 
   va el color si se le dice, así que se prueba sin y con), y si no puede lo recodifica en HEVC, nunca en H.264.
 - **NVENC por calidad** lleva `-b:v 0` junto a `-cq`, en H.264 y en HEVC: NVENC trae una tasa por defecto (2M) que,
   sin él, topaba la calidad. Arreglado y comprobado en los argumentos; Quick Sync (ICQ, `-global_quality`),
-  VideoToolbox (`-q:v`) y Media Foundation (`quality`) no usan tasa si no se les da. `equipo.cjs` (la medida del
-  encoder, y lo que usa `portada.mjs` al recodificar fuera del export) aún no lo lleva.
+  VideoToolbox (`-q:v`) y Media Foundation (`quality`) no usan tasa si no se les da. `equipo.cjs` (la medida del encoder, y lo que usa `portada.mjs` al recodificar fuera del export) usa los mismos argumentos: un test los compara con los de `hermit.py`.
 - **Quick Sync** toma NV12, no yuv420p: con `-pix_fmt yuv420p`, FFmpeg avisaba y elegía NV12 solo. Ahora se pide NV12
   (los mismos 4:2:0 de 8 bits): el video es el mismo. Lo vio el test que compara los argumentos de cada encoder con lo
   que dice `ffmpeg -h encoder=…` (opciones, valores y rangos, formatos de píxel); aquí están NVENC y Quick Sync, no
