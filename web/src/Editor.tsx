@@ -35,6 +35,7 @@ import type {
   SubtituloItem
 } from './RecortesClip'
 import {
+  audioAlInsertar,
   capaCambiada,
   durPista,
   FUENTES_TEXTO,
@@ -116,8 +117,6 @@ type Toma = Beat & { parrafo: string; inicio: number; fin: number }
 
 /** Mientras no hay línea de tiempo, la duración de cada escena sale de contar sus palabras. */
 const PALABRAS_POR_SEGUNDO = 2.6
-/** El fundido de cada borde de un audio recién añadido: tan corto que no se oye, pero el corte no chasquea. */
-const FUNDIDO_CORTO = 0.02
 
 export function Editor(props: PropsDeVideo) {
   const { sessionId, card, avance, p } = props
@@ -287,9 +286,9 @@ export function Editor(props: PropsDeVideo) {
 
   /**
    * Pone un audio del panel Medios en la línea: en `en` (el cabezal si no se dice) y en la fila `carril` si se soltó en
-   * una. La música y los sonidos se copian antes al proyecto (una copia por contenido). Entra entero —sin cortarlo al
-   * largo del video: lo que pase del final no suena, como en el export— con un fundido corto en cada borde para que el
-   * corte no chasque. La música y lo del proyecto bajan bajo la voz (ducking); un sonido suena tal cual.
+   * una. La música y los sonidos se copian antes al proyecto (una copia por contenido). Entra como dice
+   * `audioAlInsertar` (shared/recortes.ts): entero, sin cortarlo al largo del video —lo que pase del final se apaga con
+   * él, como en el export—, con los fundidos cortos y el ducking de `AUDIO_INSERTADO`; un sonido suena tal cual.
    */
   async function agregarAudio(medio: MedioAudio, en?: number, carril?: number) {
     let item = { nombre: medio.nombre, src: '', duracion: medio.duracion }
@@ -310,20 +309,15 @@ export function Editor(props: PropsDeVideo) {
     const dur = item.duracion > 0.05 ? item.duracion : Math.max(3, duracionMostrada || 10)
     setDurArchivos((d) => (item.duracion > 0 ? { ...d, [rutaAudio(item.src)]: item.duracion } : d))
     const sonido = medio.origen === 'sonido'
-    const nueva: PistaAudio = {
+    const nueva = audioAlInsertar({
       id: `${sonido ? 'sfx' : 'mus'}-${Date.now().toString(36)}`,
       nombre: item.nombre,
       src: item.src,
-      inicio: 0,
-      fin: Math.round(dur * 100) / 100,
-      en: Math.max(0, Math.round((en ?? m.reloj.get()) * 100) / 100),
-      volumen: sonido ? 1 : 0.35,
-      silencio: false,
-      fadeIn: FUNDIDO_CORTO,
-      fadeOut: FUNDIDO_CORTO,
-      ducking: sonido ? 0 : 0.65,
-      ...(carril !== undefined ? { carril } : {})
-    }
+      duracion: dur,
+      en: en ?? m.reloj.get(),
+      sonido,
+      carril
+    })
     rec.mutar((p) => ({ ...p, audios: [...p.audios, nueva] }))
     rec.seleccionar({ tipo: 'audio', id: nueva.id })
   }
@@ -1984,8 +1978,10 @@ export function Editor(props: PropsDeVideo) {
           estadoGuardado={rec.estadoGuardado}
           errorGuardado={rec.errorGuardado}
           onGuardarAhora={rec.guardarAhora}
-          onRearmeFin={(est) => {
-            if (est === 'listo') {
+          onRearmeFin={(est, salidaAudio) => {
+            if (est === 'listo' && salidaAudio) {
+              toast.success('Audio exportado', { descripcion: salidaAudio, duracion: 6000 })
+            } else if (est === 'listo') {
               toast.success('MP4 exportado', { descripcion: 'El video con tus recortes y audio ya está listo.' })
               setVistaClips('exportado')
             } else if (est === 'error') {
@@ -3038,6 +3034,15 @@ export function Editor(props: PropsDeVideo) {
                       )}
                       <button type="button" className="ghost small" onClick={duplicarAudioSel}>
                         Duplicar
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        disabled={!!rec.datos?.exportNegado}
+                        title={rec.datos?.exportNegado ?? 'Solo este audio, como suena: WAV o M4A'}
+                        onClick={() => recCtl.current?.exportarAudio({ id: audio.id, nombre: audio.nombre })}
+                      >
+                        Exportar este audio
                       </button>
                       <button
                         type="button"
