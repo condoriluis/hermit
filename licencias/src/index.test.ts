@@ -2,15 +2,44 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { CUPO, aPodar, deTodos, esFundador, faltaAvisar, instaladorDe, leerPagos, leerPaypal, liberada, rangoDe, sistema, sistemaDelBinario, sistemaDelYml, sobran, tarifa, vigencia } from './index.ts'
+import {
+  CUPO,
+  aPodar,
+  deTodos,
+  esFundador,
+  faltaAvisar,
+  instaladorDe,
+  leerPagos,
+  leerPaypal,
+  liberada,
+  rangoDe,
+  sistema,
+  sistemaDelBinario,
+  sistemaDelYml,
+  sobran,
+  tarifa,
+  vigencia
+} from './index.ts'
 
 test('autorizada abre una semana sin conexión; cancelada, hasta el fin de lo pagado; pendiente, no', () => {
   const ahora = Date.parse('2026-10-21T12:00:00Z')
   const dia = 24 * 3600_000
-  assert.deepEqual(vigencia({ estado: 'authorized', pagado_hasta: '2026-11-21T12:00:00Z' }, ahora), { activa: true, hasta: ahora + 7 * dia })
-  assert.deepEqual(vigencia({ estado: 'cancelled', pagado_hasta: '2026-10-24T12:00:00Z' }, ahora), { activa: true, hasta: ahora + 3 * dia })
-  assert.deepEqual(vigencia({ estado: 'cancelled', pagado_hasta: '2026-11-21T12:00:00Z' }, ahora), { activa: true, hasta: ahora + 7 * dia })
-  assert.deepEqual(vigencia({ estado: 'cancelled', pagado_hasta: '2026-10-20T12:00:00Z' }, ahora), { activa: false, hasta: ahora })
+  assert.deepEqual(vigencia({ estado: 'authorized', pagado_hasta: '2026-11-21T12:00:00Z' }, ahora), {
+    activa: true,
+    hasta: ahora + 7 * dia
+  })
+  assert.deepEqual(vigencia({ estado: 'cancelled', pagado_hasta: '2026-10-24T12:00:00Z' }, ahora), {
+    activa: true,
+    hasta: ahora + 3 * dia
+  })
+  assert.deepEqual(vigencia({ estado: 'cancelled', pagado_hasta: '2026-11-21T12:00:00Z' }, ahora), {
+    activa: true,
+    hasta: ahora + 7 * dia
+  })
+  assert.deepEqual(vigencia({ estado: 'cancelled', pagado_hasta: '2026-10-20T12:00:00Z' }, ahora), {
+    activa: false,
+    hasta: ahora
+  })
   assert.deepEqual(vigencia({ estado: 'pending', pagado_hasta: null }, ahora), { activa: false, hasta: ahora })
 })
 
@@ -29,23 +58,46 @@ test('avisa del cobro cuando faltan 7 días o menos, una sola vez por cobro', ()
   const cobro = '2026-11-21T14:58:42.000-04:00'
   assert.equal(faltaAvisar({ estado: 'authorized', pagado_hasta: cobro, avisado_para: null }, ahora), true)
   assert.equal(faltaAvisar({ estado: 'authorized', pagado_hasta: cobro, avisado_para: cobro }, ahora), false)
-  assert.equal(faltaAvisar({ estado: 'authorized', pagado_hasta: cobro, avisado_para: null }, Date.parse('2026-11-10T15:00:00Z')), false)
+  assert.equal(
+    faltaAvisar({ estado: 'authorized', pagado_hasta: cobro, avisado_para: null }, Date.parse('2026-11-10T15:00:00Z')),
+    false
+  )
   assert.equal(faltaAvisar({ estado: 'cancelled', pagado_hasta: cobro, avisado_para: null }, ahora), false)
-  assert.equal(faltaAvisar({ estado: 'authorized', pagado_hasta: '2026-11-01T00:00:00Z', avisado_para: null }, ahora), false)
+  assert.equal(
+    faltaAvisar({ estado: 'authorized', pagado_hasta: '2026-11-01T00:00:00Z', avisado_para: null }, ahora),
+    false
+  )
 })
 
 test('cada pago del año que vale suma un año desde que se aprobó, o desde que acaba lo pagado si se renueva antes', () => {
   const f = { monto: 2990, moneda: 'BOB' }
-  const pago = (status: string, date_approved: string | null, transaction_amount = 2990, currency_id = 'BOB') => ({ status, date_approved, transaction_amount, currency_id })
-  assert.deepEqual(leerPagos([pago('approved', '2026-10-28T10:00:00.000-06:00')], f), { estado: 'pagado', hasta: '2027-10-28T16:00:00.000Z' })
+  const pago = (status: string, date_approved: string | null, transaction_amount = 2990, currency_id = 'BOB') => ({
+    status,
+    date_approved,
+    transaction_amount,
+    currency_id
+  })
+  assert.deepEqual(leerPagos([pago('approved', '2026-10-28T10:00:00.000-06:00')], f), {
+    estado: 'pagado',
+    hasta: '2027-10-28T16:00:00.000Z'
+  })
   // Renovado una semana antes de que se acabe: el año nuevo empieza cuando acaba el primero.
-  assert.equal(leerPagos([pago('approved', '2027-10-21T16:00:00Z'), pago('approved', '2026-10-28T16:00:00Z')], f).hasta, '2028-10-28T16:00:00.000Z')
+  assert.equal(
+    leerPagos([pago('approved', '2027-10-21T16:00:00Z'), pago('approved', '2026-10-28T16:00:00Z')], f).hasta,
+    '2028-10-28T16:00:00.000Z'
+  )
   // Renovado cuando ya se había acabado: el año nuevo empieza ese día.
-  assert.equal(leerPagos([pago('approved', '2026-10-28T16:00:00Z'), pago('approved', '2028-01-10T16:00:00Z')], f).hasta, '2029-01-10T16:00:00.000Z')
+  assert.equal(
+    leerPagos([pago('approved', '2026-10-28T16:00:00Z'), pago('approved', '2028-01-10T16:00:00Z')], f).hasta,
+    '2029-01-10T16:00:00.000Z'
+  )
   // En reclamo sigue valiendo; reembolsado o con contracargo, ya no.
   assert.equal(leerPagos([pago('in_mediation', '2026-10-28T16:00:00Z')], f).estado, 'pagado')
   assert.deepEqual(leerPagos([pago('refunded', '2026-10-28T16:00:00Z')], f), { estado: 'cancelled' })
-  assert.deepEqual(leerPagos([pago('charged_back', '2026-10-28T16:00:00Z'), pago('approved', '2027-10-28T16:00:00Z')], f).hasta, '2028-10-28T16:00:00.000Z')
+  assert.deepEqual(
+    leerPagos([pago('charged_back', '2026-10-28T16:00:00Z'), pago('approved', '2027-10-28T16:00:00Z')], f).hasta,
+    '2028-10-28T16:00:00.000Z'
+  )
   // Un cobro pendiente, o nada todavía: espera el pago.
   assert.deepEqual(leerPagos([pago('pending', null)], f), { estado: 'pending' })
   assert.deepEqual(leerPagos([], f), { estado: 'pending' })
@@ -60,7 +112,10 @@ test('cada pago del año que vale suma un año desde que se aprobó, o desde que
 
 test('una suscripción de PayPal se lee con los estados de Hermit; solo activa dice su próximo cobro', () => {
   const cobro = { next_billing_time: '2026-11-29T10:00:00Z' }
-  assert.deepEqual(leerPaypal({ status: 'ACTIVE', billing_info: cobro }), { estado: 'authorized', hasta: '2026-11-29T10:00:00Z' })
+  assert.deepEqual(leerPaypal({ status: 'ACTIVE', billing_info: cobro }), {
+    estado: 'authorized',
+    hasta: '2026-11-29T10:00:00Z'
+  })
   assert.deepEqual(leerPaypal({ status: 'APPROVAL_PENDING' }), { estado: 'pending', hasta: undefined })
   assert.deepEqual(leerPaypal({ status: 'APPROVED' }), { estado: 'pending', hasta: undefined })
   assert.deepEqual(leerPaypal({ status: 'SUSPENDED', billing_info: cobro }), { estado: 'paused', hasta: undefined })
@@ -71,25 +126,61 @@ test('una suscripción de PayPal se lee con los estados de Hermit; solo activa d
 test('un año pagado de una vez abre hasta su fin y avisa antes de que se acabe, una sola vez', () => {
   const ahora = Date.parse('2027-10-21T12:00:00Z')
   const fin = '2027-10-28T16:00:00.000Z'
-  assert.deepEqual(vigencia({ estado: 'pagado', pagado_hasta: fin }, ahora), { activa: true, hasta: ahora + 7 * 24 * 3600_000 })
-  assert.deepEqual(vigencia({ estado: 'pagado', pagado_hasta: fin }, Date.parse('2027-10-29T00:00:00Z')), { activa: false, hasta: Date.parse('2027-10-29T00:00:00Z') })
-  assert.equal(faltaAvisar({ estado: 'pagado', pagado_hasta: fin, avisado_para: null }, Date.parse('2027-10-22T15:00:00Z')), true)
-  assert.equal(faltaAvisar({ estado: 'pagado', pagado_hasta: fin, avisado_para: fin }, Date.parse('2027-10-22T15:00:00Z')), false)
-  assert.equal(faltaAvisar({ estado: 'pagado', pagado_hasta: fin, avisado_para: null }, Date.parse('2027-10-01T15:00:00Z')), false)
+  assert.deepEqual(vigencia({ estado: 'pagado', pagado_hasta: fin }, ahora), {
+    activa: true,
+    hasta: ahora + 7 * 24 * 3600_000
+  })
+  assert.deepEqual(vigencia({ estado: 'pagado', pagado_hasta: fin }, Date.parse('2027-10-29T00:00:00Z')), {
+    activa: false,
+    hasta: Date.parse('2027-10-29T00:00:00Z')
+  })
+  assert.equal(
+    faltaAvisar({ estado: 'pagado', pagado_hasta: fin, avisado_para: null }, Date.parse('2027-10-22T15:00:00Z')),
+    true
+  )
+  assert.equal(
+    faltaAvisar({ estado: 'pagado', pagado_hasta: fin, avisado_para: fin }, Date.parse('2027-10-22T15:00:00Z')),
+    false
+  )
+  assert.equal(
+    faltaAvisar({ estado: 'pagado', pagado_hasta: fin, avisado_para: null }, Date.parse('2027-10-01T15:00:00Z')),
+    false
+  )
 })
 
 test('el precio es el mismo para todos; las 25 primeras personas que apoyan son fundadoras', () => {
   const env = { FUNDADORES: 25, PRECIO_MENSUAL: 5, PRECIO_ANUAL: 50, MONEDA: 'USD' }
-  assert.deepEqual(tarifa({ fundadores: 0, apoyan: 0 }, env), { quedan: 25, mensual: 5, anual: 50, moneda: 'USD', apoyan: 0 })
-  assert.deepEqual(tarifa({ fundadores: 3, apoyan: 2 }, env), { quedan: 22, mensual: 5, anual: 50, moneda: 'USD', apoyan: 2 })
-  assert.deepEqual(tarifa({ fundadores: 25, apoyan: 80 }, env), { quedan: 0, mensual: 5, anual: 50, moneda: 'USD', apoyan: 80 })
+  assert.deepEqual(tarifa({ fundadores: 0, apoyan: 0 }, env), {
+    quedan: 25,
+    mensual: 5,
+    anual: 50,
+    moneda: 'USD',
+    apoyan: 0
+  })
+  assert.deepEqual(tarifa({ fundadores: 3, apoyan: 2 }, env), {
+    quedan: 22,
+    mensual: 5,
+    anual: 50,
+    moneda: 'USD',
+    apoyan: 2
+  })
+  assert.deepEqual(tarifa({ fundadores: 25, apoyan: 80 }, env), {
+    quedan: 0,
+    mensual: 5,
+    anual: 50,
+    moneda: 'USD',
+    apoyan: 80
+  })
   // Con la fecha de fundadores ya pasada, no queda ninguno.
   assert.equal(tarifa({ fundadores: 0, apoyan: 0 }, { ...env, FUNDADORES_HASTA: '2026-01-01T00:00:00Z' }).quedan, 0)
 })
 
 test('un lugar gratis abre siempre; quitado (cancelled, sin nada pagado), ya no', () => {
   const ahora = Date.parse('2026-10-21T12:00:00Z')
-  assert.deepEqual(vigencia({ estado: 'gratis', pagado_hasta: null }, ahora), { activa: true, hasta: ahora + 7 * 24 * 3600_000 })
+  assert.deepEqual(vigencia({ estado: 'gratis', pagado_hasta: null }, ahora), {
+    activa: true,
+    hasta: ahora + 7 * 24 * 3600_000
+  })
   assert.deepEqual(vigencia({ estado: 'cancelled', pagado_hasta: null }, ahora), { activa: false, hasta: ahora })
 })
 
@@ -105,7 +196,10 @@ test('son fundadoras para siempre los primeros apoyos pagados y los lugares grat
     ['cuenta-gratis', 'cuenta', 'gratis', 0, '2026-10-01']
   ]
   for (const f of filas) db.prepare('INSERT INTO licencias VALUES (?, ?, ?, ?, ?)').run(...f)
-  const fundadoras = db.prepare(`SELECT l.id FROM licencias l WHERE ${esFundador('l')} ORDER BY l.id`).all().map((f) => f.id)
+  const fundadoras = db
+    .prepare(`SELECT l.id FROM licencias l WHERE ${esFundador('l')} ORDER BY l.id`)
+    .all()
+    .map((f) => f.id)
   assert.deepEqual(fundadoras, ['gratis-de-por-vida', 'primer-apoyo'])
 })
 
@@ -137,20 +231,39 @@ test('al publicar se borran los instaladores de más, pero no el de la versión 
   const r2 = [de('0.3.31', 28), de('0.3.30', 27), de('0.3.29', 26), de('0.3.28', 25), de('0.3.27', 24)]
   assert.deepEqual(sobran(r2, []), ['Hermit-Setup-0.3.29.exe', 'Hermit-Setup-0.3.28.exe', 'Hermit-Setup-0.3.27.exe'])
   assert.deepEqual(sobran(r2, ['0.3.29']), ['Hermit-Setup-0.3.28.exe', 'Hermit-Setup-0.3.27.exe'])
-  assert.deepEqual(sobran(r2, ['0.3.2']), ['Hermit-Setup-0.3.29.exe', 'Hermit-Setup-0.3.28.exe', 'Hermit-Setup-0.3.27.exe'])
+  assert.deepEqual(sobran(r2, ['0.3.2']), [
+    'Hermit-Setup-0.3.29.exe',
+    'Hermit-Setup-0.3.28.exe',
+    'Hermit-Setup-0.3.27.exe'
+  ])
 })
 
 test('la poda a fondo borra todo binario versionado que no sea la última ni la anterior', () => {
   const conservar = new Set(['0.5.1', '0.4.1'])
   const claves = [
-    'Hermit-Setup-0.5.1.exe', 'Hermit-Setup-0.5.1.exe.blockmap',
-    'Hermit-Setup-0.4.1.exe', 'Hermit-Setup-0.4.1.exe.blockmap',
-    'Hermit-Setup-0.5.0.exe', 'Hermit-Setup-0.5.0.exe.blockmap',
-    'Hermit-0.5.0-mac-arm64.dmg', 'Hermit-0.4.1-mac-arm64.dmg', 'Hermit-0.4.1-mac-arm64.zip',
-    'latest.yml', 'latest-mac.yml', 'otra-cosa.txt', 'comunidad/foto.png'
+    'Hermit-Setup-0.5.1.exe',
+    'Hermit-Setup-0.5.1.exe.blockmap',
+    'Hermit-Setup-0.4.1.exe',
+    'Hermit-Setup-0.4.1.exe.blockmap',
+    'Hermit-Setup-0.5.0.exe',
+    'Hermit-Setup-0.5.0.exe.blockmap',
+    'Hermit-0.5.0-mac-arm64.dmg',
+    'Hermit-0.4.1-mac-arm64.dmg',
+    'Hermit-0.4.1-mac-arm64.zip',
+    'latest.yml',
+    'latest-mac.yml',
+    'otra-cosa.txt',
+    'comunidad/foto.png'
   ]
-  assert.deepEqual(aPodar(claves, conservar).sort(), ['Hermit-0.5.0-mac-arm64.dmg', 'Hermit-Setup-0.5.0.exe', 'Hermit-Setup-0.5.0.exe.blockmap'])
-  assert.deepEqual(aPodar(claves, new Set()), claves.filter((k) => /\d+\.\d+\.\d+/.test(k)))
+  assert.deepEqual(aPodar(claves, conservar).sort(), [
+    'Hermit-0.5.0-mac-arm64.dmg',
+    'Hermit-Setup-0.5.0.exe',
+    'Hermit-Setup-0.5.0.exe.blockmap'
+  ])
+  assert.deepEqual(
+    aPodar(claves, new Set()),
+    claves.filter((k) => /\d+\.\d+\.\d+/.test(k))
+  )
 })
 
 test('el sistema de un instalador, su .zip de Mac o su mapa de bloques', () => {
@@ -187,7 +300,10 @@ test('el cupo del día no deja pasar de su máximo, y cada quien tiene el suyo',
   db.exec(readFileSync(new URL('../migrations/0012_cupos.sql', import.meta.url), 'utf8'))
   const ahora = Date.parse('2026-11-03T19:48:00Z')
   const anotar = (quien: string, max: number, cuando = ahora) =>
-    db.prepare(CUPO).run(quien, 'publicaciones', new Date(cuando).toISOString(), new Date(cuando - 24 * 3600_000).toISOString(), max).changes > 0
+    db
+      .prepare(CUPO)
+      .run(quien, 'publicaciones', new Date(cuando).toISOString(), new Date(cuando - 24 * 3600_000).toISOString(), max)
+      .changes > 0
   const hechas = Array.from({ length: 15 }, () => anotar('probe', 10))
   assert.equal(hechas.filter(Boolean).length, 10)
   // Otro miembro tiene su propio cupo; lo de hace más de un día ya no cuenta.
