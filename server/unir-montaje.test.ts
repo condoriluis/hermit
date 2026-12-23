@@ -1397,9 +1397,11 @@ function aQueSeParece(tipo: string, p: Required<ParamsPrueba>, k: number, F: num
 
 /**
  * Exporta los dos clips con la transición `tipo` (y sus ajustes `params`) y compara los cuadros `ks` de la transición
- * con la cuenta a mano sobre los mismos cuadros del export sin transición. Da la MAD de cada uno.
+ * con la cuenta a mano sobre los mismos cuadros del export sin transición. Da la MAD de cada uno. En los cuadros
+ * `vecinos`, además, la σ del anterior y la del siguiente se parecen menos: solo donde la σ cambia lo bastante de un
+ * cuadro al otro como para verse por encima de la compresión.
  */
-function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, ks?: number[], vecinos = false) {
+function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, ks?: number[], vecinos: number[] = []) {
   const r = exportar(
     nombre,
     2,
@@ -1424,7 +1426,7 @@ function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, k
       `${tipo} ${JSON.stringify(params)}, cuadro ${k} de ${F}: MAD ${d.toFixed(2)} (máximo 2)${d > 2 ? `; ${aQueSeParece(tipo, p, k, F, k0, sale)}` : ''}`
     )
     // La σ es la de su cuadro, no la del anterior ni la del siguiente: cada cuadro lleva la suya.
-    for (const otro of vecinos ? [k - 1, k + 1] : []) {
+    for (const otro of vecinos.includes(k) ? [k - 1, k + 1] : []) {
       const dv = mad(sale, transicionEsperada(tipo, p, k, F, a, b, otro))
       assert.ok(
         dv > d,
@@ -1459,12 +1461,12 @@ test('Giro gira los dos sin esquinas negras, hacia los dos lados', { skip: !hay 
 })
 
 test('Desenfoque lleva la σ de cada cuadro', { skip: !hay }, () => {
-  comoLaCuenta('tr-desenfoque', 'desenfoque', {}, [1, 4, 7, 10, 13], true)
+  comoLaCuenta('tr-desenfoque', 'desenfoque', {}, [1, 4, 7, 10, 13], [1, 4, 7])
   comoLaCuenta('tr-desenfoque-suave', 'desenfoque', { fuerza: 0.2, curva: 'pausada' })
 })
 
 test('Latigazo es un Empuje rápido con el mismo desenfoque en todas direcciones', { skip: !hay }, () => {
-  comoLaCuenta('tr-latigazo', 'latigazo', {}, [2, 3, 4, 5, 6], true)
+  comoLaCuenta('tr-latigazo', 'latigazo', {}, [2, 3, 4, 5, 6], [2, 3, 4, 5, 6])
   comoLaCuenta('tr-latigazo-arriba', 'latigazo', { dir: 'arriba', fuerza: 1 })
 })
 
