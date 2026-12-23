@@ -311,7 +311,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-top         | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
 | video-politica    | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
 | video-reddit      | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
-| video-documental  | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
+| video-documental  | A               | Sí                                                                  | Sí (`terminar.py`)          | Sí                |
 | video-explicativo | B               | Sí (`escribir.mjs` + `hacer.py`)                                    | Sí (propio)                 | Sí                |
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
 | reel-collage      | B               | Sí (`escribir.mjs` + `final.py`)                                    | Sí (propio)                 | Sí                |
