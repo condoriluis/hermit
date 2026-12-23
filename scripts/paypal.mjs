@@ -1,4 +1,4 @@
-// Deja listo el cobro con PayPal (`licencias/src/index.ts`) con dos cosas: el Client ID y el Secret de la app de PayPal
+// Deja listo el cobro con PayPal (`licencias/src/paypal.ts`) con dos cosas: el Client ID y el Secret de la app de PayPal
 // (developer.paypal.com → Apps & Credentials), que se pegan aquí sin que se vean. Crea el webhook del cobro (o reusa el
 // que ya tenga esa dirección) y guarda todo en el Worker (PAYPAL_CLIENT_ID, PAYPAL_SECRET, PAYPAL_WEBHOOK_ID). Con las
 // llaves de Sandbox, el Worker debe tener `PAYPAL_MODO: "prueba"` (licencias/wrangler.jsonc); con las de Live, `produccion`.

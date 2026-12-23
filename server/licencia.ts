@@ -35,7 +35,7 @@ interface Archivo {
   equipo?: string
 }
 
-/** Lo firmado (`firmada` en licencias/src/index.ts). */
+/** Lo firmado (`firmada` en licencias/src/licencias.ts). */
 interface Firmado extends Omit<Licencia, 'error'> {
   clave: string
   equipo: string
