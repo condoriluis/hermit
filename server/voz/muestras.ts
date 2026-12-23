@@ -40,8 +40,13 @@ export function enviarAudio(req: IncomingMessage, res: ServerResponse, datos: Ui
   if (rango && (rango[1] || rango[2])) {
     const desde = rango[1] ? Number(rango[1]) : Math.max(0, datos.length - Number(rango[2]))
     const hasta = rango[1] && rango[2] ? Math.min(Number(rango[2]), datos.length - 1) : datos.length - 1
-    if (desde >= datos.length || desde > hasta) return res.writeHead(416, { 'content-range': `bytes */${datos.length}` }).end()
-    res.writeHead(206, { ...base, 'content-range': `bytes ${desde}-${hasta}/${datos.length}`, 'content-length': hasta - desde + 1 })
+    if (desde >= datos.length || desde > hasta)
+      return res.writeHead(416, { 'content-range': `bytes */${datos.length}` }).end()
+    res.writeHead(206, {
+      ...base,
+      'content-range': `bytes ${desde}-${hasta}/${datos.length}`,
+      'content-length': hasta - desde + 1
+    })
     return res.end(datos.subarray(desde, hasta + 1))
   }
   res.writeHead(200, { ...base, 'content-length': datos.length })
@@ -51,7 +56,12 @@ export function enviarAudio(req: IncomingMessage, res: ServerResponse, datos: Ui
 export function muestras(carpeta: string) {
   const dir = join(carpeta, 'muestras')
   const bajando = new Map<string, Promise<string>>()
-  const archivo = (url: string) => join(dir, createHash('sha1').update(url).digest('hex').slice(0, 20) + (/\.mp3(\?|$)|\/previews\/audio\?/.test(url) ? '.mp3' : /\.wav(\?|$)/.test(url) ? '.wav' : '.audio'))
+  const archivo = (url: string) =>
+    join(
+      dir,
+      createHash('sha1').update(url).digest('hex').slice(0, 20) +
+        (/\.mp3(\?|$)|\/previews\/audio\?/.test(url) ? '.mp3' : /\.wav(\?|$)/.test(url) ? '.wav' : '.audio')
+    )
 
   /** La ruta de la muestra en disco: la baja si aún no está. Varias peticiones de la misma esperan a la misma bajada. */
   function bajar(url: string): Promise<string> {
@@ -101,10 +111,14 @@ export function muestras(carpeta: string) {
       // Una muestra: `GET /api/voz/muestra?u=<su dirección>`.
       if (path === '/api/voz/muestra' && req.method === 'GET') {
         const url = new URL(req.url ?? '', 'http://x').searchParams.get('u') ?? ''
-        if (!muestraPermitida(url)) return res.writeHead(400).end(), true
+        if (!muestraPermitida(url)) return (res.writeHead(400).end(), true)
         try {
           const ruta = await bajar(url)
-          const tipo = ruta.endsWith('.mp3') ? 'audio/mpeg' : ruta.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream'
+          const tipo = ruta.endsWith('.mp3')
+            ? 'audio/mpeg'
+            : ruta.endsWith('.wav')
+              ? 'audio/wav'
+              : 'application/octet-stream'
           enviarAudio(req, res, readFileSync(ruta), tipo, 604800)
         } catch {
           res.writeHead(502).end()
@@ -114,7 +128,9 @@ export function muestras(carpeta: string) {
       // Las que el menú va a necesitar (las que tiene a la vista): se bajan de fondo, de tres en tres.
       if (path === '/api/voz/muestras' && req.method === 'POST') {
         const { urls = [] } = await cuerpo<{ urls?: string[] }>(req)
-        const cola = urls.filter((u) => typeof u === 'string' && muestraPermitida(u) && !existsSync(archivo(u))).slice(0, 120)
+        const cola = urls
+          .filter((u) => typeof u === 'string' && muestraPermitida(u) && !existsSync(archivo(u)))
+          .slice(0, 120)
         const uno = async (): Promise<void> => {
           const u = cola.shift()
           if (!u) return
