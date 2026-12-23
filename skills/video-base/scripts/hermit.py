@@ -425,8 +425,10 @@ def _tasa(br: tuple[str, str, str]) -> list[str]:
 
 
 _ENCODERS = {
-    # NVIDIA (en cualquier sistema): VBR con CQ, como un CRF; con bitrate, VBR a esa tasa.
-    "h264_nvenc": lambda c, br: ["-c:v", "h264_nvenc", "-rc", "vbr", *(_tasa(br) if br else ["-cq", str(min(51, c))]), "-preset", "p4", "-pix_fmt", "yuv420p"],
+    # NVIDIA (en cualquier sistema): VBR con CQ, como un CRF; con bitrate, VBR a esa tasa. Por calidad lleva `-b:v 0`:
+    # NVENC trae una tasa por defecto (2M) que, sin él, topaba a `-cq`. Quick Sync (ICQ), VideoToolbox (`-q:v`) y Media
+    # Foundation (`quality`) no usan tasa si no se les da.
+    "h264_nvenc": lambda c, br: ["-c:v", "h264_nvenc", "-rc", "vbr", *(_tasa(br) if br else ["-cq", str(min(51, c)), "-b:v", "0"]), "-preset", "p4", "-pix_fmt", "yuv420p"],
     # Intel Quick Sync: calidad por ICQ (`global_quality`, 1-51, menor = mejor); con bitrate, VBR. Toma NV12, no
     # yuv420p (los mismos 4:2:0 de 8 bits, en otro orden): con yuv420p FFmpeg avisaba y elegía NV12 por su cuenta.
     "h264_qsv": lambda c, br: ["-c:v", "h264_qsv", "-preset", "medium", *(_tasa(br) if br else ["-global_quality", str(min(51, c + 4))]), "-pix_fmt", "nv12"],
@@ -439,7 +441,7 @@ _ENCODERS = {
 
 # HEVC (H.265) por hardware: los mismos encoders con su variante hevc; sin él, libx265 por software.
 _ENCODERS_HEVC = {
-    "h264_nvenc": lambda c, br: ["-c:v", "hevc_nvenc", "-rc", "vbr", *(_tasa(br) if br else ["-cq", str(min(51, c + 6))]), "-preset", "p4", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+    "h264_nvenc": lambda c, br: ["-c:v", "hevc_nvenc", "-rc", "vbr", *(_tasa(br) if br else ["-cq", str(min(51, c + 6)), "-b:v", "0"]), "-preset", "p4", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
     "h264_qsv": lambda c, br: ["-c:v", "hevc_qsv", "-preset", "medium", *(_tasa(br) if br else ["-global_quality", str(min(51, c + 8))]), "-pix_fmt", "nv12", "-tag:v", "hvc1"],
     "h264_videotoolbox": lambda c, br: ["-c:v", "hevc_videotoolbox", *(_tasa(br) if br else ["-q:v", "55"]), "-tag:v", "hvc1"],
     "h264_mf": lambda c, br: ["-c:v", "hevc_mf", *(["-rate_control", "pc_vbr", *_tasa(br)] if br else ["-rate_control", "quality", "-quality", "75"]), "-tag:v", "hvc1"],
