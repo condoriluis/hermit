@@ -330,7 +330,16 @@ test('la huella del render de El Diff no cambia con src/edicion.json y sí con l
     writeFileSync(join(dir, 'src', 'timeline.json'), JSON.stringify({ fps: 30, duracion: 1, parrafos: [], beats: [] }))
     writeFileSync(join(dir, 'src', 'edicion.json'), '{"a":1}')
     writeFileSync(join(dir, 'src', 'Video.tsx'), 'uno')
-    const codigo = `import sys, json; sys.path.insert(0, ${JSON.stringify(SCRIPTS)}); import final; from pathlib import Path; r = Path("."); print(final.huella_base(r, json.loads((r / "src" / "timeline.json").read_text())).hexdigest())`
+    const codigo = [
+      'import sys, json, types',
+      'from pathlib import Path',
+      // Pillow solo lo usa la hoja del final: sin él (el CI, la app instalada) la huella se calcula igual.
+      'try:\n    import PIL  # noqa: F401\nexcept ImportError:\n    sys.modules["PIL"] = types.SimpleNamespace(Image=None)',
+      `sys.path.insert(0, ${JSON.stringify(SCRIPTS)})`,
+      'import final',
+      'r = Path(".")',
+      'print(final.huella_base(r, json.loads((r / "src" / "timeline.json").read_text())).hexdigest())'
+    ].join('\n')
     const huella = async () => (await correr(rutaPython(), ['-B', '-X', 'utf8', '-c', codigo], dir)).trim()
     const antes = await huella()
     writeFileSync(join(dir, 'src', 'edicion.json'), '{"a":1,"clips":[]}')
