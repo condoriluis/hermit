@@ -1255,16 +1255,19 @@ function curva(nombre: string, u: number): number {
 /** La luma `img` desenfocada con el `gblur` de FFmpeg a una σ fija: la referencia de la σ de cada cuadro. */
 function desenfocar(img: Uint8Array, sigma: number): Uint8Array {
   if (sigma <= 0) return img
+  // En yuv420p, como en el export: un `gray` sin rango dicho, FFmpeg 8 lo puede pasar a rango completo.
+  const yuv = new Uint8Array((ANCHO * ALTO * 3) / 2).fill(128)
+  yuv.set(img)
   const r = spawnSync(
     'ffmpeg',
     [
-      ...['-nostdin', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${ANCHO}x${ALTO}`, '-i', '-'],
-      ...['-vf', `gblur=sigma=${sigma.toFixed(4)}`, '-f', 'rawvideo', '-pix_fmt', 'gray', '-']
+      ...['-nostdin', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', `${ANCHO}x${ALTO}`, '-i', '-'],
+      ...['-vf', `gblur=sigma=${sigma.toFixed(4)}`, '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-']
     ],
-    { input: img, maxBuffer: 64 * 1024 * 1024 }
+    { input: yuv, maxBuffer: 64 * 1024 * 1024 }
   )
   assert.equal(r.status, 0, r.stderr?.toString())
-  return new Uint8Array(r.stdout)
+  return new Uint8Array(r.stdout).slice(0, ANCHO * ALTO)
 }
 
 /** Lo que sale y lo que entra pegados y corridos `s` píxeles hacia `dir` (Empuje y Latigazo). */
@@ -1366,30 +1369,23 @@ function aQueSeParece(tipo: string, p: Required<ParamsPrueba>, k: number, F: num
     ['solo lo que entra', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, 1)]
   ]
   const cuenta = transicionEsperada(tipo, p, k, F, a(k), b(k))
-  // Un corrimiento de un píxel o un cambio en el centro solo dicen que cambió la geometría; uno parejo, el remuestreo.
-  const centro = { x: ANCHO / 4, y: ALTO / 4, w: ANCHO / 2, h: ALTO / 2 }
-  const corridos = [-2, -1, 1, 2].flatMap((d) => [
-    [`x${d}`, { ...centro, x: centro.x + d }],
-    [`y${d}`, { ...centro, y: centro.y + d }]
-  ]) as [string, typeof centro][]
-  const corr = corridos.map(([n, c]) => `${n}: ${madCorrido(sale, cuenta, centro, c).toFixed(2)}`)
+  for (const d of [-0.02, 0.02]) {
+    const q = { ...p, fuerza: p.fuerza + d }
+    prueba.push([`fuerza ${q.fuerza.toFixed(2)}`, () => transicionEsperada(tipo, q, k, F, a(k), b(k))])
+  }
+  // Lo que se aparta en promedio (con signo) dice si cambió el nivel; la rejilla de 4×4, dónde se aparta.
+  let sesgo = 0
+  for (let n = 0; n < sale.length; n++) sesgo += sale[n] - cuenta[n]
+  const rejilla: string[] = []
+  for (let y = 0; y < 4; y++)
+    for (let x = 0; x < 4; x++)
+      rejilla.push(mad(sale, cuenta, { x: (x * ANCHO) / 4, y: (y * ALTO) / 4, w: ANCHO / 4, h: ALTO / 4 }).toFixed(1))
   return [
     ...prueba.map(([n, f]) => `${n}: ${mad(sale, f()).toFixed(2)}`),
-    `centro: ${mad(sale, cuenta, centro).toFixed(2)}`,
-    ...corr
+    `sesgo: ${(sesgo / sale.length).toFixed(2)}`,
+    `rejilla: ${rejilla.join(' ')}`
   ].join(', ')
 }
-
-/** La MAD entre el rectángulo `caja` de `a` y el rectángulo `otra` (del mismo tamaño) de `b`. */
-function madCorrido(a: Uint8Array, b: Uint8Array, caja: Caja, otra: Caja): number {
-  let suma = 0
-  for (let j = 0; j < caja.h; j++)
-    for (let i = 0; i < caja.w; i++)
-      suma += Math.abs(a[(caja.y + j) * ANCHO + caja.x + i] - b[(otra.y + j) * ANCHO + otra.x + i])
-  return suma / (caja.w * caja.h)
-}
-
-type Caja = { x: number; y: number; w: number; h: number }
 
 /**
  * Exporta los dos clips con la transición `tipo` (y sus ajustes `params`) y compara los cuadros `ks` de la transición
