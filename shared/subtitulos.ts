@@ -11,7 +11,11 @@ export interface OpcionesSubtitulos {
 /** Lo que se puede elegir, con su nombre en la interfaz. El primero de cada uno es el de por omisión. */
 export const OPCIONES_SUBTITULOS = {
   estilo: [
-    { value: 'resaltada', label: 'Palabra resaltada', detalle: 'Pocas palabras grandes; la que se dice, en el color de Hermit' },
+    {
+      value: 'resaltada',
+      label: 'Palabra resaltada',
+      detalle: 'Pocas palabras grandes; la que se dice, en el color de Hermit'
+    },
     { value: 'clasicos', label: 'Clásicos', detalle: 'Una o dos líneas blancas, como en una película' }
   ],
   tamano: [
@@ -24,7 +28,9 @@ export const OPCIONES_SUBTITULOS = {
     { value: 'centro', label: 'Al centro' },
     { value: 'arriba', label: 'Arriba' }
   ]
-} as const satisfies { [K in keyof OpcionesSubtitulos]: readonly { value: OpcionesSubtitulos[K]; label: string; detalle?: string }[] }
+} as const satisfies {
+  [K in keyof OpcionesSubtitulos]: readonly { value: OpcionesSubtitulos[K]; label: string; detalle?: string }[]
+}
 
 /** Un renglón de subtítulos: las palabras que se ven juntas, cada una con su tiempo en segundos. */
 export interface Renglon {
