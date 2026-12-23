@@ -36,7 +36,7 @@ test('sin Resend ni Gmail no se manda nada; con Resend, sale por su API', async 
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
   const conResend = { ...env, RESEND_API_KEY: 'llave', CORREO_DE: 'Hermit <avisos@correo.prueba>' } as Env
   assert.equal(await correo(conResend, 'a@correo.prueba', 'Asunto', ['Hola:']), true)
-  const [url, init] = fetch.mock.calls[0]?.arguments as [string, RequestInit]
+  const [url, init] = fetch.mock.calls[0].arguments as [string, RequestInit]
   assert.equal(url, 'https://api.resend.com/emails')
   const enviado = JSON.parse(String(init.body))
   assert.deepEqual(enviado.to, ['a@correo.prueba'])
