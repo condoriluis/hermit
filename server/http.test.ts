@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, request, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { test } from 'node:test'
+import { setTimeout as esperar } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import { bytes, cuerpo, ErrorHttp, guardarCuerpo, responderError } from './http.ts'
+import { bytes, cuerpo, ErrorHttp, guardarCuerpo, json, responderError } from './http.ts'
 
 /** Una petición de prueba: sus trozos y, si se da, su `content-length`. */
 const peticion = (trozos: Buffer[], largo?: number) =>
@@ -97,6 +99,82 @@ test('guardarCuerpo pasado del tope es 413 y no deja el archivo', async (t) => {
   assert.equal(existsSync(destino), false)
   await falla(guardarCuerpo(peticion([Buffer.alloc(6)], 11), destino, { max: 10 }), 413)
   assert.equal(existsSync(destino), false)
+})
+
+test('guardarCuerpo no deja el archivo aunque falle antes de que se abra', async (t) => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'hermit-http-'))
+  t.after(() => rmSync(carpeta, { recursive: true, force: true }))
+  // El 413 de `content-length` llega antes de que el archivo termine de abrirse: si se borrara sin esperar a que se
+  // cierre, aparecería después. Se espera un poco y se mira otra vez, varias veces.
+  for (let i = 0; i < 20; i++) {
+    const destino = join(carpeta, `subida-${i}.bin`)
+    await falla(guardarCuerpo(peticion([Buffer.alloc(6)], 11), destino, { max: 10 }), 413)
+    await esperar(20)
+    assert.deepEqual(readdirSync(carpeta), [], `quedó ${destino}`)
+  }
+})
+
+/** Un servidor local de verdad que lee cada POST con `leer` y contesta sus errores como `server/index.ts`. */
+async function servidor(
+  t: { after: (f: () => Promise<unknown>) => void },
+  leer: (req: IncomingMessage) => Promise<unknown>
+) {
+  const server = createServer(async (req, res) => {
+    try {
+      json(res, 200, { leido: await leer(req) })
+    } catch (error) {
+      responderError(res, error)
+    }
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  t.after(() => new Promise((ok) => server.close(ok).closeAllConnections()))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  /** Manda los trozos; sin `content-length` van por trozos. Falla si la conexión se corta en vez de contestar. */
+  return (trozos: Buffer[], cabeceras: Record<string, string> = {}) =>
+    new Promise<{ status: number; datos: { leido?: unknown; error?: string } }>((ok, mal) => {
+      const pedido = request(url, { method: 'POST', headers: cabeceras }, async (res) => {
+        let texto = ''
+        for await (const trozo of res) texto += trozo
+        ok({ status: res.statusCode ?? 0, datos: JSON.parse(texto) })
+      })
+      pedido.on('error', mal)
+      pedido.setTimeout(10_000, () => pedido.destroy(new Error('el servidor no contestó')))
+      for (const trozo of trozos) pedido.write(trozo)
+      pedido.end()
+    })
+}
+
+/** Mucho más que el tope, en trozos: el cliente sigue mandando después de que el servidor corta. */
+const muchos = () => Array.from({ length: 64 }, () => Buffer.alloc(64 * 1024, 1))
+
+test('por HTTP, lo que pasa del tope se contesta con 413 en vez de cortar la conexión', async (t) => {
+  const subir = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
+  assert.deepEqual(await subir([Buffer.from('hola')]), { status: 200, datos: { leido: 4 } })
+  const esperado = { status: 413, datos: { error: 'Es demasiado grande: el límite es de 10 bytes.' } }
+  assert.deepEqual(await subir(muchos()), esperado)
+  // La misma conexión sigue sirviendo: lo que sobraba se descartó.
+  assert.deepEqual(await subir([Buffer.from('hola')]), { status: 200, datos: { leido: 4 } })
+  assert.deepEqual(await subir([Buffer.alloc(11)], { 'content-length': '11' }), esperado)
+})
+
+test('por HTTP, guardarCuerpo pasado del tope es 413 y no deja el archivo', async (t) => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'hermit-http-'))
+  t.after(() => rmSync(carpeta, { recursive: true, force: true }))
+  const destino = join(carpeta, 'subida.bin')
+  const subir = await servidor(t, (req) => guardarCuerpo(req, destino, { max: 10 }).then(() => 'ok'))
+  assert.deepEqual(await subir([Buffer.from('ho'), Buffer.from('la')]), { status: 200, datos: { leido: 'ok' } })
+  assert.equal(readFileSync(destino, 'utf8'), 'hola')
+  for (const [trozos, cabeceras] of [
+    [muchos(), {}],
+    [[Buffer.alloc(11)], { 'content-length': '11' }]
+  ] as const) {
+    const r = await subir([...trozos], cabeceras)
+    assert.equal(r.status, 413)
+    assert.equal(r.datos.error, 'Es demasiado grande: el límite es de 10 bytes.')
+    await esperar(20)
+    assert.deepEqual(readdirSync(carpeta), [])
+  }
 })
 
 /** Una respuesta de prueba que guarda el estado y el cuerpo que se le escriben. */
