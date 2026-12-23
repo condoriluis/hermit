@@ -620,6 +620,8 @@ export type EstadoRearme = {
   restan?: number
   /** Si lo paró «Cancelar» (va con «interrumpido»; Spec 21.E). */
   cancelado?: boolean
+  /** El archivo que deja un export de solo el audio (Spec 15.L); sin él, el export es el MP4. */
+  salidaAudio?: string
 }
 
 /**
@@ -1865,9 +1867,83 @@ export function conFuentesDeclaradas<T extends { nombre: string }>(
 
 /**
  * Cómo entra un audio de música o del proyecto en la línea: al 35 %, con ducking del 65 % y fundidos cortos de 0,02 s
- * para que el corte no chasquee (los del cajón del Editor, `agregarAudio` en `web/src/Editor.tsx`). Lo usa `addMedia`.
+ * para que el corte no chasquee. Lo usan el panel Medios del Editor y `addMedia`, por `audioAlInsertar`.
  */
 export const AUDIO_INSERTADO = { volumen: 0.35, ducking: 0.65, fundido: 0.02 } as const
+
+/**
+ * Un audio recién puesto en la línea (Spec 15.L, decisión 9): entra entero, sin cortarlo al largo del video —lo que pase
+ * del final no suena y se apaga con él (`gananciaAlFinal`)—, desde `en`, con los fundidos cortos de `AUDIO_INSERTADO`.
+ * La música y lo del proyecto bajan bajo la voz; un `sonido` suena tal cual, sin ducking. `duracion`: lo que dura el
+ * archivo; `carril`, la fila donde se soltó.
+ */
+export function audioAlInsertar(a: {
+  id: string
+  nombre: string
+  src: string
+  duracion: number
+  en: number
+  sonido?: boolean
+  carril?: number
+}): PistaAudio {
+  return {
+    id: a.id,
+    nombre: a.nombre,
+    src: a.src,
+    inicio: 0,
+    fin: Math.round(a.duracion * 100) / 100,
+    en: Math.max(0, Math.round(a.en * 100) / 100),
+    volumen: a.sonido ? 1 : AUDIO_INSERTADO.volumen,
+    silencio: false,
+    fadeIn: AUDIO_INSERTADO.fundido,
+    fadeOut: AUDIO_INSERTADO.fundido,
+    ducking: a.sonido ? 0 : AUDIO_INSERTADO.ducking,
+    ...(a.carril !== undefined ? { carril: a.carril } : {})
+  }
+}
+
+/**
+ * Lo que tarda en apagarse un audio que sigue más allá del final del video: acaba con él (decisión 9), en vez de
+ * cortarse de golpe. Es `FUNDIDO_AL_FINAL` de `unir.py`.
+ */
+export const FUNDIDO_AL_FINAL = 1.5
+
+/**
+ * La ganancia del fundido al final en el segundo `t` de salida (1 si no se apaga): un audio con `fin` que pasa de
+ * `total`, el final del video, baja en línea recta hasta 0 en `total`, en `FUNDIDO_AL_FINAL` o en el 90 % de lo que
+ * suena si entra más tarde. Es el `afade` que `unir.py` pone en esos audios.
+ */
+export function gananciaAlFinal(
+  a: { inicio: number; fin: number; en: number; velocidad?: number },
+  t: number,
+  total: number
+): number {
+  if (!(a.fin > a.inicio) || a.en + durPista(a) <= total + 0.01 || total - a.en <= 0.05) return 1
+  const f = Math.min(FUNDIDO_AL_FINAL, (total - a.en) * 0.9)
+  return clamp((total - t) / f, 0, 1)
+}
+
+/** El export de solo el audio (Spec 15.L): WAV o M4A (AAC). MP3, cuando se haya probado en los tres sistemas. */
+export type FormatoAudio = 'wav' | 'm4a'
+/** El pedido de solo el audio: la mezcla entera, o un audio de la línea (`audioId`). */
+export type PedidoAudio = { soloAudio: FormatoAudio; audioId?: string }
+
+/** `{soloAudio, audioId}` de una petición, o `undefined` si no pide solo el audio (o lo pide mal). */
+export function normalizarSoloAudio(v: unknown): PedidoAudio | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const { soloAudio, audioId } = v as { soloAudio?: unknown; audioId?: unknown }
+  if (soloAudio !== 'wav' && soloAudio !== 'm4a') return undefined
+  const id = typeof audioId === 'string' ? audioId.trim() : ''
+  return id ? { soloAudio, audioId: id } : { soloAudio }
+}
+
+/** Lo que el pedido le pasa a `unir.py`. */
+export const argsSoloAudio = (p: PedidoAudio | undefined): string[] =>
+  p ? ['--solo-audio', p.soloAudio, ...(p.audioId ? ['--audio-id', p.audioId] : [])] : []
+
+/** Dónde deja `unir.py` el audio: junto al MP4 del export, con su nombre, el id del audio si es uno, y su formato. */
+export const salidaDeAudio = (mp4: string, p: PedidoAudio): string =>
+  `${mp4.replace(/\.mp4$/i, '')}${p.audioId ? `-${p.audioId}` : ''}.${p.soloAudio}`
 
 /** Un id para una fuente nueva (`imagen-1`, `video-2`…): nunca de escena ni uno de `usados`. */
 export function idDeFuenteNueva(tipo: TipoFuente, usados: Iterable<string>): string {
