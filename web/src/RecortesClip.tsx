@@ -1552,25 +1552,15 @@ export function MonitorRecortes(props: {
                   <span style={{ width: `${pctProg}%` }} />
                 </span>
               )}
-              {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
+              <span className="rec-estado-txt" title={error || estadoTxt}>
+                {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
+              </span>
             </span>
           )}
           {restaTxt && (
             <span className="small muted mono rec-resta" title="Según la velocidad medida hasta ahora">
               {restaTxt}
             </span>
-          )}
-          {corriendo && (
-            <button
-              type="button"
-              className="ghost small rec-cancelar"
-              disabled={cancelando}
-              title="Parar el export: el MP4 de antes queda como estaba"
-              onClick={() => void cancelarExport()}
-            >
-              {cancelando && <span className="btn-spinner" aria-hidden="true" />}
-              Cancelar
-            </button>
           )}
           {props.estadoGuardado === 'error' ? (
             <button
@@ -1624,6 +1614,19 @@ export function MonitorRecortes(props: {
             {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
             {corriendo ? `Exportando ${pctProg}%` : 'Exportar MP4'}
           </button>
+          {/* «Cancelar», el último: al irse no corre otro botón bajo el puntero (y su tooltip no tapa el reloj). */}
+          {corriendo && (
+            <button
+              type="button"
+              className="ghost small rec-cancelar"
+              disabled={cancelando}
+              title="Parar el export: el MP4 de antes queda como estaba"
+              onClick={() => void cancelarExport()}
+            >
+              {cancelando && <span className="btn-spinner" aria-hidden="true" />}
+              Cancelar
+            </button>
+          )}
         </div>
       </div>
       {props.inspector && (
