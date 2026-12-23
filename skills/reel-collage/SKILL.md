@@ -133,8 +133,11 @@ la vez otros agentes, cada uno en su hilo:
 8. **Final.** `python <skill>/scripts/final.py <nombre>` renderiza, masteriza a −14 LUFS con el pico a −1 dBTP y
    pasa `comprobar.mjs`; si algo sale con ✘, arréglalo antes de entregar. Al terminar, `declarar.py` (lo llama él;
    se corre solo, sin dibujar nada) escribe la línea de tiempo del Editor en `src/edicion.json`: las escenas, la voz y
-   cada entrada de `textos.json`, de solo lectura. Después, una hoja más con `revisar.py --sin-render` sobre el final
-   (copia el MP4 a `out/borrador.mp4`) para confirmar que es la versión nueva. Luego su
+   cada entrada de `textos.json`, editable: en el Editor se cambian los textos de un comentario (usuario, hace
+   cuánto, el comentario y sus likes) o de un letrero y su tramo, y el siguiente render los dibuja
+   (`textosConCapas` de `plantilla/src/edicion.ts`), con la letra achicada si no caben y el aviso si ni así.
+   Después, una hoja más con `revisar.py --sin-render` sobre el final (copia el MP4 a `out/borrador.mp4`) para
+   confirmar que es la versión nueva. Luego su
    portada como primer cuadro ([`PORTADA.md`](../video-base/PORTADA.md) de la base): collage de fotos reales y él,
    recortado de su pose más seria (pásala de referencia con otro `-i`), frente a la situación del gancho. En
    horizontal, eso mismo es la miniatura de YouTube («En horizontal» de `PORTADA.md`), que no entra en el video.

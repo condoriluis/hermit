@@ -132,7 +132,7 @@ ayudante los escribe en singular.
 | `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada)                                            |
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                 |
 
-reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, de solo lectura, desde su lista
+reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
 cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.
 Los demás estilos no declaran capas: video-el-diff y video-stickman declaran escenas, audio y (el stickman)
@@ -233,7 +233,10 @@ aunque haya `capas` en la edición.
 Una sola regla en las cinco plantillas que leen `capas` (Publicidad, Misterio y Crimen, el top, Política y las
 historias narradas): lo común de su `plantilla/src/edicion.ts` es el mismo, letra por letra, entre dos marcas
 (`// ---- Lo común…` y `// ---- Fin de lo común.`), y `server/capas-ajuste.test.ts` lo comprueba. Lo que se repite va
-ahí, en las cinco; lo propio de un estilo (el fantasma del top, `conFantasmas`) va después de la marca del fin.
+ahí, en las cinco; lo propio de un estilo (el fantasma del top, `conFantasmas`) va después de la marca del fin. El reel
+de comedia (S-REE-2) lleva lo mismo en su `edicion.ts`, y `server/capas-reel.test.ts` lo comprueba: sus entradas de
+`textos.json` se vuelven capas del contrato (`capaDelReel`, el mismo HTML que escribe `declarar.py`) y lo fundido vuelve
+a sus componentes (`textosConCapas`).
 
 - **La caja de un texto.** El director escribe en el elemento que lleva cada texto editable dónde lo dejó caber:
   `data-caja="<ancho> <tam> <em> <renglones>"` (`caja()` de `skills/video-base/scripts/declaracion.py`): el ancho en px,

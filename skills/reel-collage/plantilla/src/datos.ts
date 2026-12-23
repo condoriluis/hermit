@@ -67,7 +67,10 @@ const cuadro = (m: Momento) => ("ini" in m ? ini(m.ini) : "fin" in m ? fin(m.fin
 export const TEXTOS: Texto[] = (lista as unknown as Entrada[]).map(({ desde, hasta, ...t }) => {
   const d = desde ? cuadro(desde) : 0;
   const h = hasta ? cuadro(hasta) : DURACION;
-  if (t.tipo !== "tarjeta" && t.tipo !== "texto") throw new Error(`textos.json: "${t.id}" es de tipo "${t.tipo}" (tarjeta o texto)`);
+  // El tipo se lee como llega de la lista (un texto cualquiera), antes de que el tipo de la entrada lo acote: así un
+  // tipo que no es ninguno de los dos se puede nombrar en el error.
+  const { id, tipo }: { id: string; tipo: string } = t;
+  if (tipo !== "tarjeta" && tipo !== "texto") throw new Error(`textos.json: "${id}" es de tipo "${tipo}" (tarjeta o texto)`);
   const falta = CAMPOS[t.tipo].filter((c) => typeof (t as Record<string, unknown>)[c] !== "string");
   if (falta.length) throw new Error(`textos.json: a "${t.id}" (${t.tipo}) le falta ${falta.join(", ")}`);
   if (h <= d) throw new Error(`textos.json: "${t.id}" sale (${h}) antes de entrar (${d})`);

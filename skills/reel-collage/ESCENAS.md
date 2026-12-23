@@ -48,8 +48,9 @@ El clip del gancho va a pantalla completa en los dos (un clip horizontal de YouT
 ## Los textos
 
 Los comentarios y los letreros del reel no se escriben en `Reel.tsx`: van en la lista `src/textos.json`, que dibuja
-`Textos` (encima de todo, cada uno en su tramo) y que `declarar.py` le pasa al Editor, de solo lectura. Uno escrito en
-el JSX se vería en el video pero no en el Editor. Cada entrada:
+`Textos` (encima de todo, cada uno en su tramo) y que `declarar.py` le pasa al Editor, editable: lo que se cambie ahí
+(sus textos y su tramo) lo dibuja `Textos` en el siguiente render. Uno escrito en el JSX se vería en el video pero no en
+el Editor. Cada entrada:
 
 ```json
 { "id": "comentario", "tipo": "tarjeta", "hasta": { "ini": 2 },

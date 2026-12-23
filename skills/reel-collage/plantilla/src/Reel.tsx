@@ -135,7 +135,7 @@ export const Reel: React.FC = () => {
     <AbsoluteFill style={{ background: "black", overflow: "hidden" }}>
       <Sequence durationInFrames={ini(PRIMERA_DEL_SKETCH)}><Gancho /></Sequence>
       {f >= ini(PRIMERA_DEL_SKETCH) && <Escena />}
-      {/* los comentarios y los letreros de textos.json, encima de todo, cada uno en su tramo */}
+      {/* los comentarios y los letreros de textos.json, encima de todo, cada uno en su tramo y con lo que les cambió el Editor */}
       <Textos />
       <Audio src={staticFile("voz.wav")} />
     </AbsoluteFill>
