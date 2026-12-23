@@ -3,7 +3,7 @@
  * Comparte exactamente las mismas reglas de normalización/serialización que la UI (`shared/recortes.ts`).
  */
 import {
-  AUDIO_INSERTADO,
+  audioAlInsertar,
   ajusteBase,
   ajusteDe,
   calcularPosiciones,
@@ -26,6 +26,7 @@ import {
   normalizarFormato,
   normalizarOrden,
   normalizarRecortes,
+  normalizarSoloAudio,
   normalizarTextos,
   piezasDeAudio,
   serializarRecortes,
@@ -38,10 +39,12 @@ import {
   type EstadoPistaAudio,
   type EstiloSubtitulo,
   type ExportPreset,
+  type FormatoAudio,
   type FormatoVideo,
   type FuenteDeclarada,
   type KeyframeTransform,
   type OverlayTexto,
+  type PedidoAudio,
   type PistaAudio,
   type PlantillaTexto,
   type Quita,
@@ -170,6 +173,9 @@ export type AccionTimeline =
       tipo: 'render'
       formato?: FormatoVideo
       exportar?: ExportPreset
+      /** Solo el audio (Spec 15.L), en WAV o M4A: la mezcla entera o, con `audioId`, ese audio de la línea. */
+      soloAudio?: FormatoAudio
+      audioId?: string
     }
   | {
       idempotencyKey?: string
@@ -256,11 +262,14 @@ export type EstadoTimelineMutable = {
   largos?: Record<string, number>
 }
 
+/** Lo que pide un `render`: el MP4 con su formato y su preset, o solo su audio (`PedidoAudio`, Spec 15.L). */
+export type PedidoRender = { formato?: FormatoVideo; exportar?: ExportPreset } & Partial<PedidoAudio>
+
 export type ResultadoAccion = {
   doc: RecortesDoc
   cambiado: boolean
   detalle: string
-  render?: { formato?: FormatoVideo; exportar?: ExportPreset }
+  render?: PedidoRender
   /** `setCover`: la imagen que el servidor escala a la portada (no vive en `recortes.json`). */
   portada?: string
   /** `setVoiceLine`: la voz como queda (el servidor la escribe en `voces/`, fuera de `recortes.json`). */
@@ -1027,7 +1036,22 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         exportar = exp
         cambio = true
       }
-      return emitir(cambio, `Render solicitado (${formato ?? 'actual'})`, { formato, exportar })
+      if (accion.soloAudio === undefined && accion.audioId === undefined)
+        return emitir(cambio, `Render solicitado (${formato ?? 'actual'})`, { formato, exportar })
+      // Solo el audio: la mezcla entera o un audio que esté en la línea.
+      const pedido = normalizarSoloAudio(accion)
+      if (!pedido) {
+        if (accion.soloAudio === undefined)
+          throw new Error('`render` con `audioId` necesita `soloAudio`: «wav» o «m4a».')
+        throw new Error('`render` {soloAudio} es «wav» o «m4a».')
+      }
+      if (pedido.audioId && !audios.some((a) => a.id === pedido.audioId))
+        throw new Error(`No hay un audio «${pedido.audioId}» en la línea de tiempo.`)
+      return emitir(
+        cambio,
+        `Audio solicitado (${pedido.soloAudio}${pedido.audioId ? `, ${pedido.audioId}` : ', la mezcla entera'})`,
+        { formato, exportar, ...pedido }
+      )
     }
 
     case 'addMedia': {
@@ -1040,19 +1064,15 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         const d = num(accion.duracion) > 0 ? Math.min(num(accion.duracion), largo) : largo
         let i = 1
         while (audios.some((a) => a.id === `mus-${i}`)) i++
-        const pista = limpiarAudio({
-          id: `mus-${i}`,
-          nombre: nombre.replace(/\.[^.]+$/, ''),
-          src: ruta,
-          inicio: 0,
-          fin: round2(d),
-          en: Math.max(0, round2(num(accion.en) || 0)),
-          volumen: AUDIO_INSERTADO.volumen,
-          silencio: false,
-          fadeIn: AUDIO_INSERTADO.fundido,
-          fadeOut: AUDIO_INSERTADO.fundido,
-          ducking: AUDIO_INSERTADO.ducking
-        })
+        const pista = limpiarAudio(
+          audioAlInsertar({
+            id: `mus-${i}`,
+            nombre: nombre.replace(/\.[^.]+$/, ''),
+            src: ruta,
+            duracion: d,
+            en: num(accion.en) || 0
+          })
+        )
         if (!pista) throw new Error('Audio inválido.')
         audios = [...audios, pista]
         return { ...emitir(true, `Audio añadido ${pista.id} (${pista.en} s)`), id: pista.id }

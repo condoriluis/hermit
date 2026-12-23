@@ -8,7 +8,9 @@
  *
  *   GET  /api/recortes?sesion=<id> | ?ruta=<video>   → los clips del proyecto, sus duraciones y lo guardado
  *   POST /api/recortes            {sesion|ruta, recortes} → guarda recortes.json
- *   POST /api/recortes/rearmar    {sesion|ruta}             → lanza `unir.py` en segundo plano y devuelve al momento
+ *   POST /api/recortes/rearmar    {sesion|ruta, formato?, exportar?, soloAudio?, audioId?} → lanza `unir.py` en
+ *                                 segundo plano y devuelve al momento; con `soloAudio` ('wav' | 'm4a') exporta solo el
+ *                                 audio (Spec 15.L): la mezcla entera o, con `audioId`, ese audio de la línea
  *   POST /api/recortes/cancelar   {sesion|ruta}             → para el export en curso (todo su árbol de programas)
  *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
  *   POST /api/recortes/nuevo      {cardId, nombre?, formato?} → {id, proyecto}: un proyecto vacío (abajo)
@@ -82,6 +84,10 @@ import {
   normalizarEstadoPista,
   normalizarEstiloSubtitulo,
   normalizarExport,
+  normalizarSoloAudio,
+  argsSoloAudio,
+  salidaDeAudio,
+  type PedidoAudio,
   normalizarFormato,
   normalizarFuentes,
   normalizarOrden,
@@ -131,7 +137,8 @@ import {
   exportNegado,
   fuentesDelDoc,
   pideRender,
-  type AccionTimeline
+  type AccionTimeline,
+  type PedidoRender
 } from '../shared/recortes-acciones.ts'
 import { SEGUNDOS_VIDEO } from '../shared/imagen-video.ts'
 import { esDeVideo } from '../shared/types.ts'
@@ -1583,7 +1590,7 @@ export function recortes(
   async function lanzarRearme(
     proyecto: string,
     cardId: string | undefined,
-    opts?: { formato?: unknown; exportar?: unknown }
+    opts?: { formato?: unknown; exportar?: unknown; audio?: PedidoAudio }
   ): Promise<{ ok: true } | { error: string; status: number }> {
     const info = await fuentesDeProyecto(proyecto)
     // Las fuentes declaradas las lee `unir.py` de `recortes.json`: aquí solo las descubiertas (las copias `maestro-*`).
@@ -1601,6 +1608,11 @@ export function recortes(
     if (!plan.estilo) return { error: 'No sé de qué estilo es este video.', status: 400 }
     const { card, estilo, nombre, formato } = plan
     const exportPreset = normalizarExport(opts?.exportar) ?? plan.exportar
+    // Solo el audio (Spec 15.L): el archivo que deja, junto al MP4, y el audio pedido tiene que estar en la línea.
+    const audio = opts?.audio
+    if (audio?.audioId && !normalizarAudios(recortesCrudos(proyecto)).some((a) => a.id === audio.audioId))
+      return { error: `No hay un audio «${audio.audioId}» en la línea de tiempo.`, status: 400 }
+    const salidaAudio = audio ? salidaDeAudio(plan.salida, audio) : undefined
     // Aquí, tras lo último que espera (`formaDe`) y antes de marcarlo: dos «Exportar» seguidos no lanzan dos rearmes.
     if (corriendo.has(proyecto)) return { error: 'Ya se está exportando este video.', status: 409 }
     if (regenerando.has(proyecto))
@@ -1614,7 +1626,8 @@ export function recortes(
       ...(exportPreset?.fps ? ['--fps', String(exportPreset.fps)] : []),
       ...(exportPreset?.bitrate ? ['--bitrate', exportPreset.bitrate] : []),
       ...(exportPreset?.codec ? ['--codec', exportPreset.codec] : []),
-      ...(exportPreset?.audioBitrate ? ['--audiobitrate', exportPreset.audioBitrate] : [])
+      ...(exportPreset?.audioBitrate ? ['--audiobitrate', exportPreset.audioBitrate] : []),
+      ...argsSoloAudio(audio)
     ]
 
     const exportacion: Exportacion = { cancelado: false, cerrado: false }
@@ -1633,6 +1646,7 @@ export function recortes(
         etapa: ultimaEtapa,
         etapas,
         ...(restan === undefined ? {} : { restan }),
+        ...(salidaAudio ? { salidaAudio } : {}),
         ...patch
       }
       guardar(join(revision, 'rearmar.json'), JSON.stringify(est))
@@ -2068,6 +2082,7 @@ export function recortes(
     let medio: { origen?: unknown; id?: unknown } = {}
     let formatoPeticion: unknown
     let exportarPeticion: unknown
+    let audioPeticion: { soloAudio?: unknown; audioId?: unknown } = {}
     let accionesBody: { accion?: AccionTimeline; acciones?: AccionTimeline[] } | undefined
     if (esGet || esTimelineGet || esAudios || esEstado || esTiras || esHoja || esOnda) {
       sesion = q || undefined
@@ -2084,6 +2099,8 @@ export function recortes(
         id?: unknown
         formato?: unknown
         exportar?: unknown
+        soloAudio?: unknown
+        audioId?: unknown
         accion?: AccionTimeline
         acciones?: AccionTimeline[]
       }>(req)
@@ -2095,6 +2112,7 @@ export function recortes(
       medio = { origen: d.origen, id: d.id }
       formatoPeticion = d.formato
       exportarPeticion = d.exportar
+      audioPeticion = { soloAudio: d.soloAudio, audioId: d.audioId }
       if (esAcciones) accionesBody = { accion: d.accion, acciones: d.acciones }
     }
 
@@ -2476,7 +2494,7 @@ export function recortes(
       let docActual = inicial
       // Los ids de las capas del estilo: un texto propio no toma uno (se vería como la capa y guardar lo dejaría caer).
       const declaradosAcc = textosDeclarados(proyecto)
-      let renderPedido: { formato?: FormatoVideo; exportar?: ExportPreset } | undefined
+      let renderPedido: PedidoRender | undefined
       let portadaPedida: string | undefined
       // La voz generada: `setVoiceLine` la cambia (se escribe en `voces/` al final) y `regenVoiceLine` pide una línea.
       const vocesIniciales = leerVoces(
@@ -2576,7 +2594,7 @@ export function recortes(
 
       let renderResp: { ok?: boolean; error?: string } | undefined
       if (renderPedido) {
-        const rr = await lanzarRearme(proyecto, cardId, renderPedido)
+        const rr = await lanzarRearme(proyecto, cardId, { ...renderPedido, audio: normalizarSoloAudio(renderPedido) })
         if ('error' in rr) return (json(res, rr.status, { error: rr.error, resultados }), true)
         renderResp = { ok: true }
       }
@@ -2684,8 +2702,11 @@ export function recortes(
       return true
     }
 
-    // Rearmar.
-    const rr = await lanzarRearme(proyecto, cardId, { formato: formatoPeticion, exportar: exportarPeticion })
+    // Rearmar: el MP4 o, con `soloAudio`, solo su audio (Spec 15.L).
+    const audio = normalizarSoloAudio(audioPeticion)
+    if (!audio && (audioPeticion.soloAudio !== undefined || audioPeticion.audioId !== undefined))
+      return (json(res, 400, { error: 'Solo el audio sale en WAV o M4A: `soloAudio` es «wav» o «m4a».' }), true)
+    const rr = await lanzarRearme(proyecto, cardId, { formato: formatoPeticion, exportar: exportarPeticion, audio })
     if ('error' in rr) return (json(res, rr.status, { error: rr.error }), true)
     return (json(res, 200, { ok: true }), true)
   }
