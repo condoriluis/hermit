@@ -28,7 +28,10 @@ function respuesta() {
 }
 
 async function pedir(f: ReturnType<typeof flow>, metodo: string, ruta: string, datos?: unknown) {
-  const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), { method: metodo, url: ruta }) as unknown as IncomingMessage
+  const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), {
+    method: metodo,
+    url: ruta
+  }) as unknown as IncomingMessage
   const res = respuesta()
   assert.equal(await f.api(req, res, ruta), true)
   return res
@@ -45,7 +48,11 @@ test('Si ninguna cuenta puede, el pedido espera en vez de fallar: Hermit lo rein
     },
     abrirEnEdge: async () => {}
   })
-  const creado = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'imagen', prompt: 'un perezoso', salida: join(app, 'x.jpg') })
+  const creado = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'imagen',
+    prompt: 'un perezoso',
+    salida: join(app, 'x.jpg')
+  })
   // Antes esto mismo daba `error` con un «Vuelven a probar desde…» que el agente leía como un fallo que reintentar.
   const trabajo = await pedir(f, 'GET', `/api/flow/trabajos/${creado.cuerpo.id}`)
   assert.equal(trabajo.cuerpo.estado, 'esperando')

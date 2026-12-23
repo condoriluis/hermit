@@ -27,7 +27,10 @@ function respuesta() {
 }
 
 async function pedir(f: ReturnType<typeof flow>, metodo: string, ruta: string, datos?: unknown) {
-  const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), { method: metodo, url: ruta }) as unknown as IncomingMessage
+  const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), {
+    method: metodo,
+    url: ruta
+  }) as unknown as IncomingMessage
   const res = respuesta()
   assert.equal(await f.api(req, res, ruta), true)
   return res
@@ -44,7 +47,12 @@ test('Flow no genera un video sin permiso y el rechazo no gasta', async (t) => {
     abrirEnEdge: async () => {}
   })
   const salida = join(app, 'clip.mp4')
-  const creado = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'video', prompt: 'un perezoso', salida, hilo: 'h1' })
+  const creado = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'video',
+    prompt: 'un perezoso',
+    salida,
+    hilo: 'h1'
+  })
   assert.equal(creado.status, 200)
   assert.equal(creado.cuerpo.estado, 'en-fila')
   assert.equal(creado.cuerpo.permiso, 'pendiente')
@@ -71,12 +79,22 @@ test('El permiso de todos los clips del hilo deja pasar el siguiente sin pregunt
     },
     abrirEnEdge: async () => {}
   })
-  const uno = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'video', prompt: 'uno', salida: join(app, 'uno.mp4'), hilo: 'h2' })
+  const uno = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'video',
+    prompt: 'uno',
+    salida: join(app, 'uno.mp4'),
+    hilo: 'h2'
+  })
   assert.equal(uno.cuerpo.permiso, 'pendiente')
   const permiso = await pedir(f, 'POST', `/api/flow/permisos/${uno.cuerpo.id}`, { permitir: true, todos: true })
   assert.equal(permiso.status, 200)
   assert.equal(permiso.cuerpo.pendientes.length, 0)
-  const dos = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'video', prompt: 'dos', salida: join(app, 'dos.mp4'), hilo: 'h2' })
+  const dos = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'video',
+    prompt: 'dos',
+    salida: join(app, 'dos.mp4'),
+    hilo: 'h2'
+  })
   assert.notEqual(dos.cuerpo.permiso, 'pendiente')
   assert.equal((await pedir(f, 'GET', '/api/flow')).cuerpo.pendientes.length, 0)
 })
