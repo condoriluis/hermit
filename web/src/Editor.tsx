@@ -36,6 +36,13 @@ import type {
   SubtituloItem
 } from './RecortesClip'
 import { FUENTES_TEXTO, repartirCarrilesAudio, type EstadoPistaAudio, type PistaAudio } from '../../shared/recortes'
+import {
+  cuadroVideo,
+  entraEnFranjaBotones,
+  letraSubtitulos,
+  MEDIDAS_SUB,
+  tamanoTextoNuevo
+} from '../../shared/subtitulos'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
 import { clamp, mmss } from '../../shared/formato'
@@ -1443,6 +1450,8 @@ export function Editor(props: PropsDeVideo) {
       x: 0.5,
       y: 0.22,
       escala: 1,
+      // Su propia letra (la de omisión del cuadro): ya no cambia con el tamaño de los subtítulos.
+      tamano: tamanoTextoNuevo(cuadroVideo(rec.formato, rec.exportar?.resolucion)),
       color: COLOR_TEXTO_DEFECTO
     }
     rec.mutar((p) => ({ ...p, textos: [...(p.textos ?? []), nuevo] }))
@@ -1587,6 +1596,15 @@ export function Editor(props: PropsDeVideo) {
     setSubsAbierto(false)
   }
 
+  /**
+   * El estilo de los subtítulos al poner los primeros del proyecto: con el máximo de renglones de la tabla. Un proyecto
+   * que ya tenía subtítulos sin `renglones` (los de antes) sigue sin límite, como se exportó siempre.
+   */
+  function estiloDeLosPrimeros(p: { subtitulos?: { ref?: boolean }[]; subEstilo?: EstiloSubtitulo }) {
+    if (p.subEstilo?.renglones || (p.subtitulos ?? []).some((s) => !s.ref)) return p.subEstilo
+    return { ...p.subEstilo, renglones: MEDIDAS_SUB.renglones }
+  }
+
   async function generarAutoSubtitulos() {
     setGenerandoSubs(true)
     setErrorSubs('')
@@ -1595,7 +1613,7 @@ export function Editor(props: PropsDeVideo) {
         sesion: sessionId
       })
       if (r.subtitulos?.length) {
-        rec.mutar((p) => ({ ...p, subtitulos: r.subtitulos }))
+        rec.mutar((p) => ({ ...p, subEstilo: estiloDeLosPrimeros(p), subtitulos: r.subtitulos }))
         rec.seleccionar({ tipo: 'sub', id: r.subtitulos[0].id })
         setSubsAbierto(false)
       }
@@ -2283,6 +2301,13 @@ export function Editor(props: PropsDeVideo) {
               const est = rec.subEstilo ?? {}
               const setEst = (patch: Partial<typeof est>) =>
                 rec.mutar((p) => ({ ...p, subEstilo: { ...p.subEstilo, ...patch } }))
+              const cuadro = cuadroVideo(rec.formato, rec.exportar?.resolucion)
+              const letraSub = letraSubtitulos(cuadro, est.tamano)
+              const enFranja = entraEnFranjaBotones(
+                rec.subtitulos.filter((s) => !s.ref),
+                cuadro,
+                est
+              )
               const setSub = (idSub: string, patch: Partial<NonNullable<typeof subObj>>) =>
                 rec.mutar((p) => ({
                   ...p,
@@ -2365,13 +2390,15 @@ export function Editor(props: PropsDeVideo) {
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Tamaño ({est.tamano ?? 74})</span>
+                        {/* La letra que sale en el MP4 (en px de video, a pasos de 2,5): la de omisión del cuadro
+                            mientras no se elija otra. */}
+                        <span className="muted">Tamaño ({letraSub})</span>
                         <input
                           type="range"
                           min={40}
-                          max={110}
-                          step={2}
-                          value={est.tamano ?? 74}
+                          max={120}
+                          step={MEDIDAS_SUB.paso}
+                          value={letraSub}
                           onChange={(e) => setEst({ tamano: Number(e.target.value) })}
                         />
                       </label>
@@ -2385,6 +2412,27 @@ export function Editor(props: PropsDeVideo) {
                           onChange={(e) => setEst({ posicionY: Number(e.target.value) / 100 })}
                         />
                       </label>
+                    </div>
+                    {enFranja && (
+                      <span className="warn small">
+                        Los subtítulos bajan hasta la franja donde las apps verticales ponen sus botones: súbelos o usa
+                        menos renglones.
+                      </span>
+                    )}
+                    <div className="rec-campo">
+                      <span className="muted">Renglones como máximo</span>
+                      <div className="rec-pills">
+                        {([1, 2, 3, undefined] as const).map((n) => (
+                          <button
+                            key={n ?? 'sin'}
+                            type="button"
+                            className={`rec-pill${est.renglones === n ? ' activa' : ''}`}
+                            onClick={() => setEst({ renglones: n })}
+                          >
+                            {n ?? 'Sin límite'}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
@@ -2436,6 +2484,7 @@ export function Editor(props: PropsDeVideo) {
                           }
                           rec.mutar((p) => ({
                             ...p,
+                            subEstilo: estiloDeLosPrimeros(p),
                             subtitulos: [...(p.subtitulos ?? []), ns].sort((a, b) => a.inicio - b.inicio)
                           }))
                           rec.seleccionar({ tipo: 'sub', id: ns.id })

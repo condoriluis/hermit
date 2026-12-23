@@ -75,6 +75,7 @@ import {
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
 import { animacionTexto, capaPrevia } from './overlay-previa'
+import { cuadroVideo, letraPedida, letraTexto, MEDIDAS_SUB, paginarSubtitulos } from '../../shared/subtitulos'
 import type { Tira } from '../../shared/tiras'
 
 /**
@@ -1305,11 +1306,7 @@ export function MonitorRecortes(props: {
   const restaTxt = corriendo && estado.restan !== undefined ? `quedan ${mmss(estado.restan)}` : ''
   // Subtítulos y textos se maquetan en el lienzo del overlay de Remotion (`capaPrevia`) y una sola escala lo lleva al
   // monitor: la previa es el MP4 en chico a cualquier tamaño de ventana.
-  const resLado = props.exportar?.resolucion === '720p' ? 720 : props.exportar?.resolucion === '1440p' ? 1440 : 1080
-  const fmtVideo = props.formato ?? 'vertical'
-  const anchoVideo = fmtVideo === 'horizontal' ? Math.round((resLado * 16) / 9 / 2) * 2 : resLado
-  const altoVideo =
-    fmtVideo === 'horizontal' ? resLado : fmtVideo === 'cuadrado' ? resLado : Math.round((resLado * 16) / 9 / 2) * 2
+  const { ancho: anchoVideo, alto: altoVideo } = cuadroVideo(props.formato, props.exportar?.resolucion)
   tamExport.current = { w: anchoVideo, h: altoVideo }
   // La máscara de `dissolve` se arma en un rato libre, no en el primer cuadro de la unión.
   const hayDisolver = prog.some((s) => s.tipo === 'dissolve')
@@ -1321,9 +1318,18 @@ export function MonitorRecortes(props: {
     })
     return () => cancelIdleCallback(id)
   }, [hayDisolver, tamMonitor.w, tamMonitor.h, anchoVideo, altoVideo])
-  const letraVideo =
-    props.subEstilo?.tamano ??
-    (fmtVideo === 'vertical' ? Math.round(anchoVideo * 0.075) : Math.round(altoVideo * 0.085))
+  const letraVideo = letraPedida({ ancho: anchoVideo, alto: altoVideo }, props.subEstilo?.tamano)
+  // Con máximo de renglones, los subtítulos largos se parten en páginas con sus renglones: la misma cuenta que hace
+  // unir.py para Remotion y el ASS (`paginarSubtitulos`). Sin él (los proyectos de antes), tal cual.
+  const paginasSub = useMemo(
+    () =>
+      paginarSubtitulos(
+        (props.subtitulos ?? []).filter((s) => !s.ref),
+        { ancho: anchoVideo, alto: altoVideo },
+        props.subEstilo ?? {}
+      ),
+    [props.subtitulos, props.subEstilo, anchoVideo, altoVideo]
+  )
   const capa = capaPrevia(
     { ancho: anchoVideo, alto: altoVideo },
     tamMonitor.h > 0 ? tamMonitor.h : altoVideo * 0.22,
@@ -1414,7 +1420,12 @@ export function MonitorRecortes(props: {
                                   left: `${(ov.x ?? 0.5) * 100}%`,
                                   top: `${(ov.y ?? 0.22) * 100}%`,
                                   transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.transform}`,
-                                  fontSize: `${capa.letraTexto}px`,
+                                  // Con tamaño propio, su letra y hasta el `textosAncho` del cuadro (sin el 50 %
+                                  // que dejaba `left`); los textos de antes, como siempre.
+                                  fontSize: `${ov.tamano ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov) : capa.letraTexto}px`,
+                                  ...(ov.tamano
+                                    ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` }
+                                    : {}),
                                   color: ov.color ?? COLOR_TEXTO_DEFECTO,
                                   ...(ov.fondo ? { background: ov.fondo } : {}),
                                   // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
@@ -1431,8 +1442,12 @@ export function MonitorRecortes(props: {
                         {(() => {
                           // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
                           // no se dibujan: saldrían dobles sobre los del video.
-                          const sub = (props.subtitulos ?? []).find((s) => !s.ref && posV >= s.inicio && posV <= s.fin)
+                          const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
                           if (!sub) return null
+                          const lineas = 'lineas' in sub ? sub.lineas : undefined
+                          const cortes = new Set(
+                            (lineas ?? []).slice(0, -1).map((_, j, ls) => ls.slice(0, j + 1).reduce((a, b) => a + b, 0))
+                          )
                           const est = props.subEstilo ?? {}
                           const tpl = est.plantilla ?? 'clasico'
                           const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
@@ -1444,6 +1459,7 @@ export function MonitorRecortes(props: {
                                 top: `${(est.posicionY ?? 0.76) * 100}%`,
                                 fontSize: `${capa.letraSub}px`,
                                 color,
+                                ...(lineas ? { whiteSpace: 'nowrap' as const } : {}),
                                 ...(est.fuente && est.fuente !== 'inter'
                                   ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` }
                                   : {})
@@ -1469,12 +1485,22 @@ export function MonitorRecortes(props: {
                                           className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
                                           style={palStyle}
                                         >
-                                          {idx > 0 ? ' ' : ''}
+                                          {cortes.has(idx) ? <br /> : idx > 0 ? ' ' : ''}
                                           {w.t}
                                         </span>
                                       )
                                     })
-                                  : sub.texto}
+                                  : lineas
+                                    ? sub.texto
+                                        .split(/\s+/)
+                                        .filter(Boolean)
+                                        .map((t, idx) => (
+                                          <span key={`${sub.id}-${idx}`}>
+                                            {cortes.has(idx) ? <br /> : idx > 0 ? ' ' : ''}
+                                            {t}
+                                          </span>
+                                        ))
+                                    : sub.texto}
                               </span>
                             </div>
                           )
