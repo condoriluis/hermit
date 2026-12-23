@@ -117,11 +117,7 @@ export {
   sumaQuita,
   trocearSubtitulos
 }
-/**
- * El estado del export, como lo guarda `server/recortes.ts`: `restan` son los segundos que faltan según la velocidad que
- * midió `unir.py` (no está hasta que la mide) y `cancelado`, si lo paró «Cancelar».
- */
-type Estado = EstadoRearme & { restan?: number; cancelado?: boolean }
+type Estado = EstadoRearme
 
 /** El estado que llega, sin que el avance del mismo export vuelva atrás (un sondeo viejo que llega tarde, por ejemplo). */
 function siguienteEstado(antes: Estado, ahora: Estado): Estado {
