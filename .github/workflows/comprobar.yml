@@ -5,8 +5,10 @@ name: Comprobar Hermit
 on:
   push:
     branches: [main, desarrollo]
+  # En los PR hacia una rama de spec corre solo Linux (unos 5 minutos): así un error sale en el PR de la fase y no
+  # recién en el PR final hacia desarrollo. Hacia main y desarrollo siguen los cuatro sistemas.
   pull_request:
-    branches: [main, desarrollo]
+    branches: [main, desarrollo, 'spec/**']
   workflow_dispatch:
 
 permissions:
@@ -21,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, macos-15, ubuntu-latest]
+        os: ${{ fromJSON(startsWith(github.base_ref, 'spec/') && '["ubuntu-latest"]' || '["windows-latest", "macos-15-intel", "macos-15", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
