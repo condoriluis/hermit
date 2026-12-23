@@ -30,6 +30,7 @@ sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 from subtitulos import linea  # noqa: E402
+from declaracion import caja  # noqa: E402
 
 # El `look` de escenas.json como filtro CSS del medio de la capa: el equivalente de los filtros ffmpeg del
 # pipeline viejo. `frio` es el de expediente (el de omisión): colores apagados y fríos —saturación y brillo
@@ -110,11 +111,13 @@ def clip(c: Comp, t0: float, t1: float, src: str, desde: float, velocidad: float
     return vid
 
 
-def tarjeta(c: Comp, k: int, e: dict, ancho: int, z: int = 1):
+def tarjeta(c: Comp, k: int, e: dict, ancho: int, alto: int, z: int = 1):
     """
     La escena sin material: fondo negro liso con el texto del expediente centrado — el `titular` en Courier
     Prime Bold ámbar a 0,05 del ancho, a 1,28 de interlínea y con `\\n` partiendo renglones, como la dibujaba
-    `render_tarjeta` con drawtext. Entra y sale en corte seco, como el concat de tramos.
+    `render_tarjeta` con drawtext. Entra y sale en corte seco, como el concat de tramos. Su caja (`caja`) es el ancho
+    del documento sin su margen (el 6 % de cada lado) y, como su `pre-line` parte renglones, los que caben en el 80 %
+    del alto.
     """
     lineas = [l.strip() for l in str(e.get("titular") or "").split("\n") if l.strip()]
     if not lineas:
@@ -122,7 +125,8 @@ def tarjeta(c: Comp, k: int, e: dict, ancho: int, z: int = 1):
     tam = round(TAM_TARJETA * ancho)
     inner = (f'<div class="cri-fill cri-card"><div class="cri-doc">'
              f'<i></i><i></i><i></i><i></i>'
-             f'<div class="cri-quote" id="q{k}" style="font-size:{tam}px">'
+             f'<div class="cri-quote" id="q{k}" style="font-size:{tam}px"'
+             f'{caja(ancho * 0.88, tam, "Courier Prime", alto * 0.8 // (tam * 1.28))}>'
              f'{esc(chr(10).join(lineas))}</div></div></div>')
     cid = c.clip(e["t0"], e["t1"], inner, z, pieza="tarjeta")
     # El sello del expediente: el documento se clava de golpe — entra grande y asienta en 0,3 s.
@@ -164,7 +168,8 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, z: int = 85):
         if not partes:
             continue
         inner = (f'<div class="cri-karaoke" style="font-size:{letra}px;bottom:{margen}px;'
-                 f'--cri-contorno:{contorno}px;--cri-sombra:{sombra}px">{" ".join(partes)}</div>')
+                 f'--cri-contorno:{contorno}px;--cri-sombra:{sombra}px"{caja(W - 120, letra, "Courier Prime")}>'
+                 f'{" ".join(partes)}</div>')
         c.clip(t0, t1, inner, z, pieza="subtitulo")
 
 
@@ -200,7 +205,7 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
         material = e.get("material") or []
         if not suyos:
             # La tarjeta de expediente sobre fondo negro.
-            tarjeta(c, k, e, ancho, z=1)
+            tarjeta(c, k, e, ancho, alto, z=1)
             continue
         look = LOOKS.get(e.get("look") or LOOK_POR_DEFECTO, "")
         slot = (t1 - t0) / len(suyos)

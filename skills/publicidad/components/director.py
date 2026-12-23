@@ -31,6 +31,7 @@ sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 from subtitulos import linea  # noqa: E402
+from declaracion import caja  # noqa: E402
 
 # El paneo de cada foto: alterna sentido (como el k_global % 2 de hacer.py) y origen, para que dos fotos
 # seguidas no se muevan igual. El zoom es el mismo lento de siempre.
@@ -180,7 +181,7 @@ def marca_agua(c: Comp, nombre, t0: float, t1: float, W: int, H: int):
     tam = round(min(W * 0.030, H * 0.016))
     mid = c.uid("mk")
     inner = (f'<div class="pub-marca" style="bottom:{round(H * 0.115)}px;left:{round(W * 0.07)}px;'
-             f'font-size:{tam}px">{esc(str(nombre).upper())}</div>')
+             f'font-size:{tam}px"{caja(W * 0.86, tam, "Inter ancha")}>{esc(str(nombre).upper())}</div>')
     c.clip(t0, t1, inner, 8, pieza="marca")
 
 
@@ -204,7 +205,8 @@ def sticker(c: Comp, e: dict, t0: float, t1: float, W: int, H: int):
         return
     tam = round(W * 0.036)
     sid = c.uid("st")
-    inner = (f'<div id="{sid}" class="pub-sticker"><span class="pub-sticker-in" style="font-size:{tam}px">'
+    inner = (f'<div id="{sid}" class="pub-sticker"><span class="pub-sticker-in" style="font-size:{tam}px"'
+             f'{caja(W * 0.6, tam, "Bebas Neue")}>'
              f'{esc(str(oferta).upper())}</span></div>')
     c.clip(t0, t1, inner, 12, pieza="oferta")
     c.at(f'tl.fromTo("#{sid}",{{opacity:0,scale:0.5,y:20}},'
@@ -224,12 +226,16 @@ def textos_tramo(c: Comp, k: int, j: int, e: dict, tarjeta: bool, escala: float,
     """
     partes = []
     hay_titular = bool(e.get("titular"))
+    # La caja de cada texto (`caja`): el titular va en una línea si el `sub` va debajo (en dos se le encimaría) y el
+    # `sub`, que es el último, puede partirse en dos; los dos en el 92 % del ancho, como el eslogan del cierre.
+    hay_sub = bool(e.get("sub"))
     if hay_titular:
         tam = round(58 * escala)
         y = H * (0.44 if tarjeta else 0.17)
         iid = c.uid("pt")
         titular = (f'<div id="{iid}" class="pub-tit" style="top:{round(y)}px;font-size:{tam}px;'
-                   f'--pub-contorno:{max(3, round(tam * 0.05))}px">{esc(str(e["titular"]).upper())}</div>')
+                   f'--pub-contorno:{max(3, round(tam * 0.05))}px"{caja(W * 0.92, tam, "Anton", 1 if hay_sub else 2)}>'
+                   f'{esc(str(e["titular"]).upper())}</div>')
         if tipo == "gancho" and j == 0:
             slam(c, iid, t0, W)
         else:
@@ -243,8 +249,8 @@ def textos_tramo(c: Comp, k: int, j: int, e: dict, tarjeta: bool, escala: float,
         if hay_titular:
             y += round(64 * escala)
         iid = c.uid("ps")
-        partes.append(f'<div id="{iid}" class="pub-sub" style="top:{round(y)}px;font-size:{tam}px">'
-                      f'{esc(str(e["sub"]).upper())}</div>')
+        partes.append(f'<div id="{iid}" class="pub-sub" style="top:{round(y)}px;font-size:{tam}px"'
+                      f'{caja(W * 0.92, tam, "Inter", 2)}>{esc(str(e["sub"]).upper())}</div>')
         entrada(c, iid, t0 + 0.12, tam)
     return partes
 
@@ -319,11 +325,13 @@ def cierre(c: Comp, e: dict, marca: dict, proyecto: Path, W: int, H: int, t0: fl
         c.at(f'tl.fromTo("#{lid}",{{opacity:0,y:{-slide}}},'
              f'{{opacity:1,y:0,duration:0.6,ease:"power2.out",immediateRender:false}},{fr(t0):.4f});')
     elif marca.get("nombre"):
-        tam = _tam_que_cabe(str(marca["nombre"]), round(W * 0.13), max_txt)
+        tam_estilo = round(W * 0.13)
+        tam = _tam_que_cabe(str(marca["nombre"]), tam_estilo, max_txt)
         y = round(H * (0.36 if vertical else 0.33) - round(W * 0.105) // 3)
         nid = c.uid("nm")
         inner = (f'<div id="{nid}" class="pub-nombre" style="top:{y}px;font-size:{tam}px;'
-                 f'--pub-contorno:{max(3, round(tam * 0.06))}px">{esc(str(marca["nombre"]).upper())}</div>')
+                 f'--pub-contorno:{max(3, round(tam * 0.06))}px"{caja(max_txt, tam_estilo, "Anton")}>'
+                 f'{esc(str(marca["nombre"]).upper())}</div>')
         c.clip(t0, t1, inner, 5, pieza="nombre")
         slide = round(W * 0.04)
         c.at(f'tl.fromTo("#{nid}",{{opacity:0,y:{-slide}}},'
@@ -331,24 +339,28 @@ def cierre(c: Comp, e: dict, marca: dict, proyecto: Path, W: int, H: int, t0: fl
 
     # El eslogan, en grande y ajustado al ancho como hacía `_tam_que_cabe`.
     if eslogan:
-        tam = _tam_que_cabe(str(eslogan), round(W * 0.105), max_txt)
+        tam_estilo = round(W * 0.105)
+        tam = _tam_que_cabe(str(eslogan), tam_estilo, max_txt)
         y = round(H * (0.65 if vertical else 0.70))
         sid = c.uid("es")
         inner = (f'<div id="{sid}" class="pub-eslogan" style="top:{y}px;font-size:{tam}px;'
-                 f'--pub-contorno:{max(3, round(tam * 0.04))}px">{esc(str(eslogan).upper())}</div>')
+                 f'--pub-contorno:{max(3, round(tam * 0.04))}px"{caja(max_txt, tam_estilo, "Anton")}>'
+                 f'{esc(str(eslogan).upper())}</div>')
         c.clip(t0, t1, inner, 10, pieza="eslogan")
         entrada(c, sid, t0 + 0.45, tam, dur=0.5)
 
     # El CTA en su píldora del color de marca, con la tinta que contrasta: entra con un pop elástico y una
     # vez dentro el brillo la cruza de lado a lado — el detalle que hace que el botón «pulse» en pantalla.
     if cta:
-        tam = _tam_que_cabe(str(cta), round(W * 0.058), max_txt, fuente="BebasNeue-Regular.ttf")
+        tam_estilo = round(W * 0.058)
+        tam = _tam_que_cabe(str(cta), tam_estilo, max_txt, fuente="BebasNeue-Regular.ttf")
         y = round(H * (0.79 if vertical else 0.86))
         pad = round(tam * 0.55)
         pid = c.uid("ct")
         bid = c.uid("cb")
         inner = (f'<div id="{pid}" class="pub-pill" style="top:{y - pad}px">'
-                 f'<span style="font-size:{tam}px"><i id="{bid}" class="pub-brillo"></i>'
+                 f'<span style="font-size:{tam}px"{caja(max_txt, tam_estilo, "Bebas Neue")}>'
+                 f'<i id="{bid}" class="pub-brillo"></i>'
                  f'{esc(str(cta).upper())}</span></div>')
         c.clip(t0, t1, inner, 10, pieza="cta")
         c.at(f'tl.fromTo("#{pid}",{{opacity:0,y:{round(tam * 0.9)},scale:0.92}},'
@@ -363,7 +375,8 @@ def cierre(c: Comp, e: dict, marca: dict, proyecto: Path, W: int, H: int, t0: fl
             tam_s = round(W * 0.034)
             y_s = y + pad + round(tam * 1.9)
             sid2 = c.uid("st2")
-            inner = (f'<div id="{sid2}" class="pub-sitio" style="top:{y_s}px;font-size:{tam_s}px">'
+            inner = (f'<div id="{sid2}" class="pub-sitio" style="top:{y_s}px;font-size:{tam_s}px"'
+                     f'{caja(max_txt, tam_s, "Inter minúsculas")}>'
                      f'{esc(sitio.lower())}</div>')
             c.clip(t0, t1, inner, 10, pieza="sitio")
             entrada(c, sid2, t0 + 1.35, tam_s, dur=0.4)
@@ -406,7 +419,7 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, hasta: float | None = None
         if not partes:
             continue
         inner = (f'<div class="pub-karaoke" style="font-size:{letra}px;bottom:{margen}px;'
-                 f'--pub-contorno:{contorno}px">{" ".join(partes)}</div>')
+                 f'--pub-contorno:{contorno}px"{caja(W - 120, letra, "Anton")}>{" ".join(partes)}</div>')
         c.clip(t0, t1, inner, z, pieza="subtitulo")
 
 
