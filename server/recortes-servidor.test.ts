@@ -262,6 +262,95 @@ test('guardar sin tocar los subtítulos no los apaga; quitarlos todos sí', { sk
   }
 })
 
+/** La huella de un clip como la apunta `unir.py` (`_huella`): su SHA-256 si pesa menos de 1 MiB, si no tamaño y fecha. */
+function huellaDeClip(ruta: string): string {
+  const st = statSync(ruta, { bigint: true })
+  return st.size < 1n << 20n
+    ? createHash('sha256').update(readFileSync(ruta)).digest('hex')
+    : `${st.size}:${st.mtimeNs}`
+}
+
+// Spec 15.E: en un video recién hecho (sin la clave `subtitulos`), la pista es lo que quemaría el export: lo que `unir.py`
+// oyó en cada clip (`revision/transcripcion-clips.json`, con la huella del clip) y el guion de las escenas con voz
+// generada, cada línea en su segundo de salida. «Auto» da lo mismo sobre la línea editada, sin volver a transcribir.
+test('un video recién hecho: la pista de subtítulos es la del export, y «Auto» la da en tiempo de salida', {
+  skip: !hayFfmpeg
+}, async () => {
+  const revision = join(proyecto, 'revision')
+  const voces = join(proyecto, 'voces')
+  const archivo = join(proyecto, 'recortes.json')
+  mkdirSync(revision, { recursive: true })
+  mkdirSync(voces, { recursive: true })
+  const lineas = (subs: { texto: string; inicio: number; fin: number }[]) => subs.map((s) => [s.texto, s.inicio, s.fin])
+  const guardarRec = (recortes: object) =>
+    json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })
+  try {
+    const oido: Record<string, { huella: string; segmentos: object[] }> = {}
+    for (const f of readdirSync(join(proyecto, 'clips')).filter((n) => n.endsWith('.mp4'))) {
+      const id = f.replace(/\.mp4$/, '')
+      oido[id] = { huella: huellaDeClip(join(proyecto, 'clips', f)), segmentos: [] }
+    }
+    oido['esc-01'].segmentos = [{ start: 0.5, end: 2, text: 'uno dos tres cuatro' }]
+    oido['esc-02'].segmentos = [{ start: 1, end: 2, text: 'hola mundo' }]
+    // Lo que oyó de un clip que después cambió no vale: el export lo volvería a oír.
+    oido['esc-04'] = { huella: 'otro clip', segmentos: [{ start: 0, end: 1, text: 'ya no suena' }] }
+    // esc-03 tiene voz generada: sus subtítulos son su guion, no lo que se oiga en el clip.
+    oido['esc-03'].segmentos = [{ start: 0, end: 1, text: 'lo que dice el clip' }]
+    writeFileSync(join(voces, 'personajes.json'), JSON.stringify({ Ana: 'voz-a' }))
+    writeFileSync(join(voces, 'esc-03.json'), JSON.stringify([{ quien: 'Ana', texto: 'Hola.' }]))
+    copyFileSync(join(proyecto, 'clips', 'esc-03.mp4'), join(revision, 'esc-03-voz.mp4'))
+    writeFileSync(
+      join(revision, 'esc-03-voz.json'),
+      JSON.stringify({ lineas: [{ quien: 'Ana', voz: 'voz-a', texto: 'Hola.', wav: 'a.wav', dur: 1 }] })
+    )
+    writeFileSync(join(revision, 'transcripcion-clips.json'), JSON.stringify(oido))
+
+    // esc-01 dura 5 s y esc-02 6: esc-03 empieza en 11.
+    const d = await json(`/api/recortes?${q()}`)
+    assert.equal(d.subtitulosAuto, true)
+    assert.deepEqual(lineas(d.subtitulos), [
+      ['uno dos tres', 0.5, 1.5],
+      ['cuatro', 1.5, 2],
+      ['hola mundo', 6, 7],
+      ['Hola.', 11.3, 12.3]
+    ])
+    // El agente ve la misma pista.
+    assert.deepEqual(lineas((await json(`/api/recortes/timeline?${q()}`)).subtitulos), lineas(d.subtitulos))
+
+    // Recortar sin tocar los subtítulos no crea la clave, y la pista sigue al recorte.
+    await guardarRec({ version: 2, clips: { 'esc-01': { desde: 1, hasta: 0 } }, subtitulos: [] })
+    assert.equal('subtitulos' in JSON.parse(readFileSync(archivo, 'utf8')), false)
+    const recortado = [
+      ['tres', 0.1, 0.5],
+      ['cuatro', 0.5, 1],
+      ['hola mundo', 5, 6],
+      ['Hola.', 10.3, 11.3]
+    ]
+    assert.deepEqual(lineas((await json(`/api/recortes?${q()}`)).subtitulos), recortado)
+
+    // «Auto» sobre la línea editada: de lo que ya se oyó (ningún clip falta, nada se transcribe), en tiempo de salida.
+    oido['esc-04'] = { huella: huellaDeClip(join(proyecto, 'clips', 'esc-04.mp4')), segmentos: [] }
+    writeFileSync(join(revision, 'transcripcion-clips.json'), JSON.stringify(oido))
+    const auto = await json('/api/recortes/subtitulos', { method: 'POST', body: JSON.stringify({ proyecto }) })
+    assert.equal(auto.ok, true)
+    assert.deepEqual(lineas(auto.subtitulos), recortado)
+    assert.equal(auto.subtitulos[2].ancla.clip, 'esc-02')
+
+    // Quitar todas las líneas de la pista automática es «sin subtítulos»: queda `[]`.
+    await guardarRec({ version: 2, clips: {}, subtitulos: [], subtitulosAuto: true })
+    assert.deepEqual(JSON.parse(readFileSync(archivo, 'utf8')).subtitulos, [])
+    const sin = await json(`/api/recortes?${q()}`)
+    assert.deepEqual(sin.subtitulos, [])
+    assert.equal(sin.subtitulosAuto, undefined)
+  } finally {
+    // Solo lo de esta prueba: `revision/` ya tiene las tiras que hizo la primera.
+    for (const f of ['transcripcion-clips.json', 'esc-03-voz.mp4', 'esc-03-voz.json', 'subs-fuentes.json'])
+      rmSync(join(revision, f), { force: true })
+    rmSync(voces, { recursive: true, force: true })
+    rmSync(archivo, { force: true })
+  }
+})
+
 // Una escena con voz generada (`voces/esc-NN.json` y su `revision/esc-NN-voz.mp4`, como las deja `voz_tts.py`): el
 // GET lo dice en el clip, y separar su audio (aquí, la acción del agente) da esa voz, no el audio del clip.
 test('una escena con voz generada: el GET la nombra y separar su audio da esa voz', { skip: !hayFfmpeg }, async () => {

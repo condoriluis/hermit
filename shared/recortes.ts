@@ -81,7 +81,16 @@ export type SubtituloItem = {
   lugar?: string
   /** Lo que el servidor midió al abrir: no cabe ni con la letra mínima (`noCabeLaFila`). */
   noCabe?: boolean
+  /** Dónde está en su clip (Spec 15.E): con ella, la línea se mueve con el clip (`proyectarSubtitulos`). */
+  ancla?: AnclaSub
 }
+
+/**
+ * Una línea anclada a su clip: el bloque (`clip`, el id de la línea de tiempo, también el de una copia) y sus palabras en
+ * segundos de la fuente. Lo que dice la línea en la salida (`inicio`, `fin`, `texto`, `palabras`) sale de aquí con el
+ * montaje de ahora; sin ancla (los proyectos de antes, o lo que no cae sobre un clip), la línea va donde diga.
+ */
+export type AnclaSub = { clip: string; palabras: PalabraSub[] }
 
 /**
  * Los 8 estilos de subtítulos del Editor (Spec 22.C1), con su nombre en la interfaz: lo que dibuja cada uno está en
@@ -1517,15 +1526,19 @@ export function subtitulosGuardados(doc: unknown): SubtituloItem[] | undefined {
 
 /**
  * Los subtítulos que se guardan al reemplazar `previos` (los del archivo) por `nuevos`. Una lista vacía solo apaga los
- * automáticos (`[]`) si había clave: es quitar los que había. Sin clave antes, vacía no cambia nada, y así guardar sin
- * tocar los subtítulos (el Editor siempre manda la lista) no los apaga. Sin `nuevos`, queda lo que había.
+ * automáticos (`[]`) si había clave o si el Editor mostraba la pista automática (`auto`): es quitar los que había. Sin
+ * clave antes ni pista, vacía no cambia nada, y así guardar sin tocar los subtítulos (el Editor siempre manda la lista)
+ * no los apaga. Sin `nuevos`, queda lo que había.
  */
 export function subtitulosAGuardar(
   nuevos: SubtituloItem[] | undefined,
-  previos: SubtituloItem[] | undefined
+  previos: SubtituloItem[] | undefined,
+  /** El Editor mostraba la pista automática (`subtitulosAuto` del GET, Spec 15.E): lo que mande, aunque sea `[]`, es
+   *  lo que la persona dejó de ella. */
+  auto = false
 ): SubtituloItem[] | undefined {
   if (!nuevos) return previos
-  return nuevos.length || previos ? nuevos : undefined
+  return nuevos.length || previos || auto ? nuevos : undefined
 }
 
 export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
@@ -1544,7 +1557,7 @@ export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
     const texto = typeof o.texto === 'string' ? o.texto.trim().slice(0, 300) : ''
     if (!texto) continue
     const inicio = Math.max(0, Number.isFinite(num(o.inicio)) ? num(o.inicio) : 0)
-    const fin = Math.max(inicio + 0.1, Number.isFinite(num(o.fin)) ? num(o.fin) : inicio + 1.5)
+    const fin = Math.max(inicio + MIN_LINEA_SUB, Number.isFinite(num(o.fin)) ? num(o.fin) : inicio + 1.5)
     const id = typeof o.id === 'string' && o.id ? o.id : `sub-${out.length + 1}`
     const color = typeof o.color === 'string' && HEX_COLOR.test(o.color) ? o.color : undefined
     let palabras: PalabraSub[] | undefined
@@ -1582,12 +1595,29 @@ export function normalizarSubtitulos(crudo: unknown): SubtituloItem[] {
       ...(fila !== undefined ? { fila } : {}),
       ...(color ? { color } : {}),
       ...(o.ref === true ? { ref: true } : {}),
-      ...(o.ref === true && o.editable === true ? lineaEditable(o) : {})
+      ...(o.ref === true && o.editable === true ? lineaEditable(o) : {}),
+      ...(o.ref !== true && anclaDe(o.ancla) ? { ancla: anclaDe(o.ancla) } : {})
     })
     if (o.ref === true) refs++
     else propios++
   }
   return out.sort((a, b) => a.inicio - b.inicio)
+}
+
+/** El ancla guardada de una línea, limpia: su clip y las palabras con texto y tramo, en milésimas. */
+function anclaDe(v: unknown): AnclaSub | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+  const o = v as Record<string, unknown>
+  if (typeof o.clip !== 'string' || !o.clip || !Array.isArray(o.palabras)) return undefined
+  const palabras = o.palabras.flatMap((w): PalabraSub[] => {
+    if (!w || typeof w !== 'object') return []
+    const k = w as Record<string, unknown>
+    const t = typeof k.t === 'string' ? k.t.trim() : ''
+    const s = num(k.s)
+    const e = num(k.e)
+    return t && s >= 0 && e > s ? [{ t, s: r3(s), e: r3(e) }] : []
+  })
+  return palabras.length ? { clip: o.clip.slice(0, 200), palabras: palabras.slice(0, 300) } : undefined
 }
 
 export function normalizarEstiloSubtitulo(crudo: unknown): EstiloSubtitulo | undefined {
@@ -2277,4 +2307,231 @@ export function interpolarTransform(
     saturacion: mix(a.saturacion, b.saturacion, base.saturacion),
     intensidad: mix(a.intensidad, b.intensidad, base.intensidad)
   }
+}
+
+/* ---------- La pista de subtítulos: una fuente, anclada al clip (Spec 15.E) ---------- */
+
+/** Lo que se dice en un clip, en segundos de su fuente: un segmento de lo que oyó Whisper o una línea del guion. */
+export type SegmentoVoz = { start: number; end: number; text: string }
+
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+/** Lo menos que dura una línea de subtítulos en pantalla, en segundos: menos, parpadea. `MIN_LINEA_SUB` de `unir.py`
+ *  dice lo mismo (lo fija un test de `server/unir-montaje.test.ts`). */
+export const MIN_LINEA_SUB = 0.1
+
+/** El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`) y si cabe entera en él, o nada si su mitad
+ *  cae en lo recortado, en un congelado o en reversa. Es `_en_salida` de `unir.py`. */
+function palabraEnSalida(
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  clip: string,
+  w: PalabraSub
+): [number, number, boolean] | undefined {
+  const medio = (w.s + w.e) / 2
+  for (let i = 0; i < pos.eff.length; i++) {
+    const e = pos.eff[i]
+    if (e.c.nombre !== clip || e.congelarEn !== undefined || e.reversa) continue
+    let off = 0
+    for (const [a, b] of e.segs) {
+      if (medio >= a && medio < b) {
+        const s = r2(pos.S[i] + (off + Math.max(w.s, a) - a) / e.vel)
+        const entera = w.s >= a - 0.001 && w.e <= b + 0.001
+        return [s, r2(Math.max(s + 0.01, pos.S[i] + (off + Math.min(w.e, b) - a) / e.vel)), entera]
+      }
+      off += b - a
+    }
+  }
+  return undefined
+}
+
+/**
+ * Las líneas en el montaje de ahora: cada una anclada va donde caen sus palabras (recortar, quitar, mover o acelerar su
+ * clip la mueve con ellas), y pierde las que quedan fuera. Si no le queda ninguna palabra entera, o lo que queda dura
+ * menos que `MIN_LINEA_SUB`, se va: un trozo no se estira. Ninguna línea pasa del inicio de la siguiente. Las que no
+ * tienen ancla, donde dicen. Sin ninguna anclada, la misma lista. Es `proyectar_subtitulos` de `unir.py`, la misma
+ * regla en el export.
+ */
+export function proyectarSubtitulos(
+  subs: SubtituloItem[],
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>
+): SubtituloItem[] {
+  if (!subs.some((s) => s.ancla)) return subs
+  const out: SubtituloItem[] = []
+  for (const s of subs) {
+    if (!s.ancla) {
+      out.push(s)
+      continue
+    }
+    const quedan: PalabraSub[] = []
+    const vistas: PalabraSub[] = []
+    let enteras = 0
+    for (const w of s.ancla.palabras) {
+      const en = palabraEnSalida(pos, s.ancla.clip, w)
+      if (!en) continue
+      quedan.push(w)
+      vistas.push({ t: w.t, s: en[0], e: en[1] })
+      if (en[2]) enteras++
+    }
+    if (!enteras) continue
+    out.push({
+      ...s,
+      inicio: vistas[0].s,
+      fin: vistas[vistas.length - 1].e,
+      texto: vistas.map((w) => w.t).join(' '),
+      palabras: vistas,
+      ancla: { clip: s.ancla.clip, palabras: quedan }
+    })
+  }
+  out.sort((a, b) => a.inicio - b.inicio)
+  // De atrás adelante: cada línea acaba, como mucho, donde empieza la siguiente que se queda.
+  const lineas: SubtituloItem[] = []
+  for (let i = out.length - 1; i >= 0; i--) {
+    let l = out[i]
+    const sig = lineas[0]
+    if (sig && !l.ref && l.fin > sig.inicio) {
+      const fin = sig.inicio
+      const palabras = l.palabras?.filter((w) => w.s < fin).map((w) => (w.e > fin ? { ...w, e: fin } : w))
+      l = { ...l, fin, ...(palabras ? { palabras } : {}) }
+    }
+    if (l.ancla && l.fin - l.inicio < MIN_LINEA_SUB - 1e-9) continue
+    lineas.unshift(l)
+  }
+  return lineas
+}
+
+/**
+ * La pista de un video sin subtítulos guardados: lo que se dice en cada clip (`transcripciones`, por clip de la fuente,
+ * en sus segundos) en líneas de tres palabras como mucho (`segmentarSubtitulos`), ancladas y en su segundo de salida.
+ * Una copia dice lo de su clip; uno congelado o en reversa no lleva. Es lo que quema el export
+ * (`subtitulos_de_clips` de `unir.py`).
+ */
+export function subtitulosDeClips(
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  transcripciones: Record<string, SegmentoVoz[] | undefined>
+): SubtituloItem[] {
+  const lineas: SubtituloItem[] = []
+  const vistos = new Set<string>()
+  for (const e of pos.eff) {
+    const clip = e.c.nombre
+    if (vistos.has(clip) || e.congelarEn !== undefined || e.reversa) continue
+    vistos.add(clip)
+    segmentarSubtitulos(transcripciones[e.c.fuente ?? clip] ?? [], 3).forEach((s, k) => {
+      const palabras = s.palabras ?? []
+      lineas.push({
+        id: `auto-${clip}-${k + 1}`,
+        inicio: s.inicio,
+        fin: s.fin,
+        texto: s.texto,
+        palabras,
+        ancla: { clip, palabras }
+      })
+    })
+  }
+  return proyectarSubtitulos(lineas, pos)
+}
+
+/** Las líneas de una escena con voz generada, como sus subtítulos: el guion, donde suena cada línea en el clip
+ *  (`tiemposDeVoz`, con lo que dura cada WAV del MP4), como los segmentos que da `voz_tts.py` al export. */
+export function segmentosDeVoz(lineas: LineaVoz[], enMp4: LineaEnMp4[], duracion: number): SegmentoVoz[] {
+  return tiemposDeVoz(
+    lineas.map((_, i) => enMp4[i]?.dur ?? 0),
+    duracion
+  ).flatMap(([start, end], i) => {
+    const text = lineas[i].texto.trim()
+    return end > start && text ? [{ start, end, text }] : []
+  })
+}
+
+/** Las palabras de una línea en la salida: las suyas si dicen su texto, o el texto repartido en su tramo. */
+function palabrasDe(s: SubtituloItem): PalabraSub[] {
+  const texto = s.texto.split(/\s+/).filter(Boolean).join(' ')
+  return s.palabras?.length && s.palabras.map((w) => w.t).join(' ') === texto
+    ? s.palabras
+    : repartirPalabras(s.texto, s.inicio, s.fin)
+}
+
+/**
+ * Ancla una línea (en segundos de salida) al clip que tiene debajo en `pos`: el que se ve en su mitad (en una
+ * transición, el que entra). Cada palabra va al segundo de la fuente que suena en su mitad, con su largo a la velocidad
+ * del clip. Sobre nada, un congelado o un clip en reversa, queda sin ancla, donde está.
+ */
+export function anclarSubtitulo(s: SubtituloItem, pos: Pick<ResultadoPosiciones, 'eff' | 'S'>): SubtituloItem {
+  if (s.ref) return s
+  const { ancla: _vieja, ...sin } = s
+  const enBloque = (t: number, clip?: string) => {
+    let j = -1
+    pos.eff.forEach((e, k) => {
+      if ((clip === undefined || e.c.nombre === clip) && e.congelarEn === undefined && !e.reversa)
+        if (pos.S[k] <= t && t < pos.S[k] + e.d) j = k
+    })
+    return j
+  }
+  const i = enBloque((s.inicio + s.fin) / 2)
+  if (i < 0) return sin
+  const clip = pos.eff[i].c.nombre
+  const palabras = palabrasDe(s).map((w): PalabraSub => {
+    const medio = (w.s + w.e) / 2
+    const j = enBloque(medio, clip)
+    const e = pos.eff[j >= 0 ? j : i]
+    const fuente = fuenteEn(e.segs, (medio - pos.S[j >= 0 ? j : i]) * e.vel)
+    return { t: w.t, s: r3(Math.max(0, fuente - (medio - w.s) * e.vel)), e: r3(fuente + (w.e - medio) * e.vel) }
+  })
+  return { ...sin, ancla: { clip, palabras } }
+}
+
+/** El montaje que decide dónde cae cada línea: los bloques, sus tramos, su segundo de salida y su velocidad. */
+const firmaDeMontaje = (pos: ResultadoPosiciones) =>
+  JSON.stringify(pos.eff.map((e, i) => [e.c.nombre, e.segs, pos.S[i], e.vel, e.reversa, e.congelarEn ?? null]))
+
+/** ¿Dice la línea lo que da su ancla en este montaje? Si no, la persona la cambió y su ancla ya no vale. */
+function anclaVigente(s: SubtituloItem, pos: ResultadoPosiciones): boolean {
+  if (!s.ancla) return false
+  const [p] = proyectarSubtitulos([s], pos)
+  const cerca = (a: number, b: number) => Math.abs(a - b) < 0.011
+  const ps = p?.palabras ?? []
+  const ss = s.palabras ?? []
+  return (
+    !!p &&
+    p.texto === s.texto &&
+    cerca(p.inicio, s.inicio) &&
+    cerca(p.fin, s.fin) &&
+    ps.length === ss.length &&
+    ps.every((w, k) => cerca(w.s, ss[k].s) && cerca(w.e, ss[k].e))
+  )
+}
+
+type ConSubtitulos = {
+  ajustes: Record<string, Partial<AjusteClip> | undefined>
+  orden?: string[]
+  subtitulos?: SubtituloItem[]
+}
+
+/**
+ * Los subtítulos tras una edición del Editor (de `antes` a `despues`). Una línea que la persona cambió se ancla donde
+ * quedó. Si cambió el montaje (recortar, quitar, mover, la velocidad…), las líneas van con sus clips; una de antes, sin
+ * ancla, se ancla primero donde estaba. Si nada de eso cambió, la misma lista.
+ */
+export function subtitulosTrasEdicion(
+  antes: ConSubtitulos,
+  despues: ConSubtitulos,
+  clips: ClipRecorte[]
+): SubtituloItem[] | undefined {
+  const lineas = despues.subtitulos
+  const otroMontaje = despues.ajustes !== antes.ajustes || despues.orden !== antes.orden
+  if (!lineas?.length || (lineas === antes.subtitulos && !otroMontaje)) return lineas
+  const pos = calcularPosiciones(clips, despues.ajustes, despues.orden)
+  let subs = lineas
+  if (lineas !== antes.subtitulos) {
+    const previas = new Set(antes.subtitulos ?? [])
+    subs = subs.map((s) => (previas.has(s) || s.ref || anclaVigente(s, pos) ? s : anclarSubtitulo(s, pos)))
+  }
+  if (otroMontaje) {
+    const posAntes = calcularPosiciones(clips, antes.ajustes, antes.orden)
+    if (firmaDeMontaje(posAntes) !== firmaDeMontaje(pos))
+      subs = proyectarSubtitulos(
+        subs.map((s) => (s.ancla || s.ref ? s : anclarSubtitulo(s, posAntes))),
+        pos
+      )
+  }
+  return subs.length === lineas.length && subs.every((s, k) => s === lineas[k]) ? lineas : subs
 }

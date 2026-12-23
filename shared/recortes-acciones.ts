@@ -3,6 +3,7 @@
  * Comparte exactamente las mismas reglas de normalización/serialización que la UI (`shared/recortes.ts`).
  */
 import {
+  anclarSubtitulo,
   audioAlInsertar,
   ajusteBase,
   ajusteDe,
@@ -22,11 +23,13 @@ import {
   limpiarAjuste,
   limpiarAudio,
   normalizarAudios,
+  normalizarEstiloSubtitulo,
   normalizarExport,
   normalizarFormato,
   normalizarOrden,
   normalizarRecortes,
   normalizarSoloAudio,
+  normalizarSubtitulos,
   normalizarTextos,
   piezasDeAudio,
   serializarRecortes,
@@ -216,6 +219,18 @@ export type AccionTimeline =
       /** Lo que dura: una imagen, `SEGUNDOS_VIDEO.porDefecto` sin ella; un video o un audio, su largo entero. */
       duracion?: number
     }
+  | {
+      idempotencyKey?: string
+      tipo: 'setSubtitles'
+      /** La pista entera, en segundos de salida; cada línea se ancla al clip que tiene debajo. `[]`: sin subtítulos. */
+      subtitulos: { texto: string; inicio: number; fin: number }[]
+    }
+  | {
+      idempotencyKey?: string
+      tipo: 'setSubtitleStyle'
+      /** Lo que cambia del estilo; lo demás queda. */
+      estilo: EstiloSubtitulo
+    }
 
 export const TIPOS_ACCION = new Set<string>([
   'split',
@@ -235,7 +250,9 @@ export const TIPOS_ACCION = new Set<string>([
   'setCover',
   'setVoiceLine',
   'regenVoiceLine',
-  'addMedia'
+  'addMedia',
+  'setSubtitles',
+  'setSubtitleStyle'
 ])
 
 /**
@@ -607,12 +624,14 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
   let formato = estado.doc.formato
   let exportar = estado.doc.exportar
   let fuentes = normalizarFuentes(estado.doc)
+  let subtitulos = estado.doc.subtitulos
+  let subEstilo = estado.doc.subEstilo
 
   const emitir = (cambiado: boolean, detalle: string, render?: ResultadoAccion['render']): ResultadoAccion => ({
     doc: guardarSnapshot(clipsBase, ajustes, orden, audios, {
       textos,
-      subtitulos: estado.doc.subtitulos,
-      subEstilo: estado.doc.subEstilo,
+      subtitulos,
+      subEstilo,
       formato,
       exportar,
       pistaVideo: estado.doc.pistaVideo,
@@ -1016,6 +1035,39 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       }
       textos.push(cand)
       return emitir(true, `Texto añadido ${cand.id}`)
+    }
+
+    case 'setSubtitles': {
+      if (!Array.isArray(accion.subtitulos))
+        throw new Error('Falta `subtitulos`: la lista de líneas ({texto, inicio, fin}).')
+      const pos = calcularPosiciones(clipsBase, ajustes, orden)
+      const lineas = accion.subtitulos.map((l, i) => {
+        const texto = typeof l?.texto === 'string' ? l.texto.trim() : ''
+        if (!texto) throw new Error(`La línea ${i + 1} no tiene \`texto\`.`)
+        const inicio = num(l.inicio)
+        const fin = num(l.fin)
+        if (!Number.isFinite(inicio) || !Number.isFinite(fin) || inicio < 0 || fin <= inicio)
+          throw new Error(`La línea ${i + 1} necesita \`inicio\` y \`fin\` en segundos, con \`fin\` después.`)
+        return { inicio: round2(inicio), fin: round2(fin), texto }
+      })
+      const nuevas = normalizarSubtitulos(
+        lineas.sort((a, b) => a.inicio - b.inicio).map((l, i) => anclarSubtitulo({ id: `sub-${i + 1}`, ...l }, pos))
+      )
+      const igual = JSON.stringify(subtitulos) === JSON.stringify(nuevas)
+      subtitulos = nuevas
+      return emitir(!igual, nuevas.length ? `Subtítulos: ${nuevas.length} líneas` : 'Sin subtítulos')
+    }
+
+    case 'setSubtitleStyle': {
+      const pedido = accion.estilo && typeof accion.estilo === 'object' ? accion.estilo : undefined
+      if (!pedido) throw new Error('Falta `estilo`.')
+      const limpio = normalizarEstiloSubtitulo(pedido) ?? {}
+      const fuera = Object.keys(pedido).filter((k) => !(k in limpio))
+      if (fuera.length) throw new Error(`Valor no válido en el estilo de subtítulos: ${fuera.join(', ')}.`)
+      const nuevo = normalizarEstiloSubtitulo({ ...subEstilo, ...limpio })
+      const igual = JSON.stringify(subEstilo ?? {}) === JSON.stringify(nuevo ?? {})
+      subEstilo = nuevo
+      return emitir(!igual, `Estilo de subtítulos: ${Object.keys(limpio).join(', ')}`)
     }
 
     case 'setKeyframes': {

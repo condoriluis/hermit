@@ -1084,7 +1084,6 @@ if PROYECTO == SKILL.parent or SKILL.parent in PROYECTO.parents:
     sys.exit(f"{PROYECTO} es la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080), "cuadrado": (1080, 1080)}
 FPS = 30
-PALABRAS = 3
 # Lo que queda del clip tras su última palabra, y lo menos que dura un clip cortado.
 MARGEN = 0.35
 MINIMO = 2.0
@@ -2463,23 +2462,6 @@ def tiempo(s: float) -> str:
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def bloques(segmentos: list[dict]) -> list[tuple[float, float, str]]:
-    """Cada segmento, en bloques de hasta PALABRAS palabras; su tiempo se reparte por lo largo de cada bloque."""
-    salida = []
-    for s in segmentos:
-        palabras = s["text"].split()
-        if not palabras:
-            continue
-        grupos = [palabras[i : i + PALABRAS] for i in range(0, len(palabras), PALABRAS)]
-        largo = sum(len(" ".join(g)) for g in grupos)
-        t = s["start"]
-        for g in grupos:
-            fin = t + (s["end"] - s["start"]) * len(" ".join(g)) / largo
-            salida.append((t, fin, " ".join(g)))
-            t = fin
-    return salida
-
-
 def _r2(x: float) -> float:
     """Math.round de JS (mitad hacia arriba) a 2 decimales, como repartirPalabras/segmentarSubtitulos."""
     return math.floor(x * 100 + 0.5) / 100
@@ -2487,8 +2469,7 @@ def _r2(x: float) -> float:
 
 def subs_de_segmentos(segmentos: list[dict]) -> list[dict]:
     """Lo mismo que `segmentarSubtitulos` + `repartirPalabras` de shared/recortes.ts: subtítulos de hasta 3 palabras
-    con sus tiempos y palabras proporcionales. Es lo que la vista previa auto-carga cuando recortes.json no tiene
-    `subtitulos`, así el export dibuja exactamente lo mismo."""
+    con sus tiempos y palabras proporcionales, en el tiempo de los segmentos (`subtitulos_de_clips`)."""
     out: list[dict] = []
     for s in segmentos:
         texto = str(s.get("text") or "").strip()
@@ -2524,6 +2505,112 @@ def subs_de_segmentos(segmentos: list[dict]) -> list[dict]:
             if len(out) >= 200:
                 return out[:200]
     return out[:200]
+
+
+# Lo que se oyó en cada clip (Spec 15.E), por su id: `{"huella", "segmentos"}`, en segundos del clip y con la huella
+# del clip (`_huella`). Lo escriben este export (de la caché de Whisper) y los subtítulos automáticos del Editor
+# (`subtitular.py`), y de aquí saca el servidor la pista de subtítulos de un video sin subtítulos guardados.
+TRANSCRIPCIONES = "transcripcion-clips.json"
+# Lo menos que dura una línea de subtítulos en pantalla: `MIN_LINEA_SUB` de shared/recortes.ts (un test fija las dos).
+MIN_LINEA_SUB = 0.1
+
+
+def leer_transcripciones(revision: Path) -> dict:
+    try:
+        d = json.loads((revision / TRANSCRIPCIONES).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def guardar_transcripciones(revision: Path, nuevas: dict) -> None:
+    """Añade o cambia lo de `nuevas` y deja lo demás: un clip que este export no oyó sigue con lo suyo."""
+    if not nuevas:
+        return
+    tmp = revision / (TRANSCRIPCIONES + ".tmp")
+    tmp.write_text(json.dumps({**leer_transcripciones(revision), **nuevas}, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, revision / TRANSCRIPCIONES)
+
+
+def _en_salida(bloques_: list[dict], clip, w: dict) -> tuple[float, float, bool] | None:
+    """El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`) y si cabe entera en él, o nada si su
+    mitad cae en lo recortado, en un congelado o en reversa. Es `palabraEnSalida` de shared/recortes.ts."""
+    medio = (w["s"] + w["e"]) / 2
+    for b in bloques_:
+        if b["clip"] != clip or not b["normal"]:
+            continue
+        off = 0.0
+        for a, z in b["segs"]:
+            if a <= medio < z:
+                s = _r2(b["S"] + (off + max(w["s"], a) - a) / b["vel"])
+                entera = w["s"] >= a - 0.001 and w["e"] <= z + 0.001
+                return s, _r2(max(s + 0.01, b["S"] + (off + min(w["e"], z) - a) / b["vel"])), entera
+            off += z - a
+    return None
+
+
+def proyectar_subtitulos(subs: list[dict], bloques_: list[dict]) -> list[dict]:
+    """Las líneas en el montaje de este export (`proyectarSubtitulos` de shared/recortes.ts): una con `ancla` (su clip y
+    sus palabras en segundos de la fuente) va donde caen sus palabras y pierde las recortadas; sin ninguna palabra
+    entera, o más corta que `MIN_LINEA_SUB`, se va, y ninguna pasa del inicio de la siguiente. Sin
+    ancla, tal cual: sin ninguna anclada, la misma lista, y un proyecto de antes se exporta igual. `bloques_`: los del
+    montaje, cada uno con su `clip`, sus `segs`, su segundo de salida `S`, su `vel` y si es `normal` (ni congelado ni
+    en reversa)."""
+    if not any(isinstance(s, dict) and isinstance(s.get("ancla"), dict) for s in subs):
+        return subs
+    out = []
+    for s in subs:
+        ancla = s.get("ancla") if isinstance(s, dict) else None
+        if not isinstance(ancla, dict):
+            out.append(s)
+            continue
+        quedan, vistas, enteras = [], [], 0
+        for w in ancla.get("palabras") or []:
+            try:
+                w = {"t": str(w["t"]), "s": float(w["s"]), "e": float(w["e"])}
+            except (TypeError, KeyError, ValueError):
+                continue
+            en = _en_salida(bloques_, ancla.get("clip"), w)
+            if en is not None:
+                quedan.append(w)
+                vistas.append({"t": w["t"], "s": en[0], "e": en[1]})
+                enteras += en[2]
+        if not enteras:
+            continue
+        out.append({**s, "inicio": vistas[0]["s"], "fin": vistas[-1]["e"],
+                    "texto": " ".join(w["t"] for w in vistas), "palabras": vistas,
+                    "ancla": {"clip": ancla.get("clip"), "palabras": quedan}})
+    out.sort(key=lambda x: float(x.get("inicio") or 0) if isinstance(x, dict) else 0.0)
+    # De atrás adelante: cada línea acaba, como mucho, donde empieza la siguiente que se queda.
+    lineas: list = []
+    for x in reversed(out):
+        sig = lineas[0] if lineas else None
+        if isinstance(x, dict) and isinstance(sig, dict) and not x.get("ref") and float(x.get("fin") or 0) > float(sig.get("inicio") or 0):
+            fin = sig["inicio"]
+            x = {**x, "fin": fin}
+            if isinstance(x.get("palabras"), list):
+                x["palabras"] = [{**w, "e": fin} if float(w.get("e") or 0) > fin else w
+                                 for w in x["palabras"] if isinstance(w, dict) and float(w.get("s") or 0) < fin]
+        if isinstance(x, dict) and isinstance(x.get("ancla"), dict) and float(x["fin"]) - float(x["inicio"]) < MIN_LINEA_SUB - 1e-9:
+            continue
+        lineas.insert(0, x)
+    return lineas
+
+
+def subtitulos_de_clips(bloques_: list[dict], transcripciones: dict) -> list[dict]:
+    """La pista de un video sin subtítulos guardados (`subtitulosDeClips` de shared/recortes.ts, la misma que ve el
+    Editor): lo que se dice en cada clip (`transcripciones`, por el `clip` de cada bloque, en sus segundos) en líneas de
+    tres palabras como mucho, ancladas y en su segundo de salida. Uno congelado o en reversa no lleva."""
+    lineas, vistos = [], set()
+    for b in bloques_:
+        clip = b["clip"]
+        if clip in vistos or not b["normal"]:
+            continue
+        vistos.add(clip)
+        for k, s in enumerate(subs_de_segmentos(transcripciones.get(clip) or [])):
+            lineas.append({"id": f"auto-{clip}-{k + 1}", "inicio": s["inicio"], "fin": s["fin"], "texto": s["texto"],
+                           "palabras": s["palabras"], "ancla": {"clip": clip, "palabras": s["palabras"]}})
+    return proyectar_subtitulos(lineas, bloques_)
 
 
 def _hex_to_ass(h: str, default: str = "&H00FFFFFF&") -> str:
@@ -3515,6 +3602,7 @@ def main() -> None:
         # sus modelos y su Python): un clip que no cambió no se vuelve a transcribir.
         voz: list[list[dict]] = [[] for _ in clips]
         oido = Whisper(cache, PROCESOS, MODELOS, python_hermit)
+        oidos: dict = {}
         for i, c in enumerate(clips):
             _emitir_progreso(8 + int(i / max(1, len(clips)) * 6), f"Analizando clip {i + 1}/{len(clips)}")
             if i < descubiertos and c.stem in tts:
@@ -3522,7 +3610,11 @@ def main() -> None:
             elif oir(c, clip_ids_inicial[i]) and con_audio(c):
                 voz[i], guardado = oido.de(c, transcribir)
                 reloj = _etapa("Whisper", reloj, c.stem + (" (de la caché)" if guardado else ""))
+                oidos[clip_ids_inicial[i]] = {"huella": _huella(c), "segmentos": [
+                    {"start": float(s["start"]), "end": float(s["end"]), "text": str(s["text"])} for s in voz[i]]}
         oido.guardar()
+        # Lo que oyó en cada clip, en sus segundos: la pista de subtítulos del Editor sale de lo mismo (Spec 15.E).
+        guardar_transcripciones(revision, oidos)
         _emitir_progreso(14, "Preparando montaje")
         cortes = [duracion(c) if "--sin-recortar" in sys.argv else corte(c, p) for c, p in zip(clips, voz)]
     for i, c in enumerate(clips):
@@ -3756,6 +3848,17 @@ def main() -> None:
                 segmentos.append({**s, "start": S[pi] + dentro(segs, a, o0) / vel, "end": S[pi] + dentro(segs, a, o1) / vel})
     if not es_post:
         (revision / "transcripcion.txt").write_text("\n".join(renglones) + "\n", encoding="utf-8", newline="\n")
+    # La pista de subtítulos (Spec 15.E), la misma que ve el Editor: los bloques del montaje con su clip, sus tramos, su
+    # segundo de salida y su velocidad. Sin subtítulos guardados, lo que se dice en cada clip (el guion en una escena
+    # TTS); guardados, cada línea anclada va con su clip, y sin ancla, donde diga.
+    bloques_sub = []
+    for pi, p in enumerate(piezas):
+        r = recortes.get(p["cid"]) or {}
+        normal = r.get("congelarEn") is None and not r.get("reversa")
+        bloques_sub.append({"clip": p["cid"], "segs": p["segs"], "S": S[pi], "normal": normal,
+                            "vel": max(0.25, min(4.0, float(r.get("velocidad") or 1.0))) if normal else 1.0})
+    subs_auto = subtitulos_de_clips(bloques_sub, {p["cid"]: voz[p["clip"]] for p in piezas})
+    subs_edit = proyectar_subtitulos(subtitulos_edit, bloques_sub) if subtitulos_edit is not None else None
 
     # La puerta del guion: cada clip debe decir lo que su `dialogos/esc-NN.txt` dice (solo en clips de Flow/Veo).
     malas, sin_guion = [], 0
@@ -3898,7 +4001,7 @@ def main() -> None:
     overlays_mov: Path | None = None
     subs_overlay = None
     if not es_post and "--sin-subtitulos" not in sys.argv:
-        subs_overlay = subtitulos_edit if subtitulos_edit is not None else (subs_de_segmentos(segmentos) or None)
+        subs_overlay = subs_edit if subs_edit is not None else (subs_auto or None)
     if subs_overlay or textos_extra:
         props_p = revision / "overlays.json"
         props_p.write_text(json.dumps(
@@ -3919,14 +4022,12 @@ def main() -> None:
     # ancho). Lee el archivo en UTF-8, como se escribe.
     video = ["-vf", f"ass=subtitulos.ass:fontsdir={fuentes_ass}:shaping=complex"] if (con_ass and overlays_mov is None) else []
     if con_ass and overlays_mov is None:
-        subs_p = subtitulos_edit if (subtitulos_edit is not None and not es_post and "--sin-subtitulos" not in sys.argv) else None
+        subs_p = subs_edit if (subs_edit is not None and not es_post and "--sin-subtitulos" not in sys.argv) else None
         if subs_p is None and not es_post and "--sin-subtitulos" not in sys.argv:
-            # Sin clave en recortes.json: la previa auto-carga los subtítulos de la transcripción — el export hace
-            # lo mismo (mismos bloques de 3 palabras y tiempos) para dibujar exactamente lo que se ve.
-            subs_p = subs_de_segmentos(segmentos) or None
-        blqs = [] if ("--sin-subtitulos" in sys.argv or es_post or subs_p is not None) else bloques(segmentos)
+            # Sin clave en recortes.json: la pista que ve el Editor (Spec 15.E).
+            subs_p = subs_auto or None
         (revision / "subtitulos.ass").write_text(
-            ass(blqs, ancho, alto, sub_estilo=sub_estilo, textos=textos_extra,
+            ass([], ancho, alto, sub_estilo=sub_estilo, textos=textos_extra,
                 subs_palabras=paginar_subtitulos(subs_p, ancho, alto, sub_estilo)),
             encoding="utf-8-sig",
             newline="\n",
