@@ -8,14 +8,14 @@
  * Las capas se montan siempre (GSAP las busca por su id), la línea se lleva al cuadro que toca y cada capa se enseña
  * solo en su tramo. Antes de montarlas se les funde lo que el Editor cambió (`public/edicion.json` → `capas`: las
  * palabras y el tramo de un texto del puesto, una tarjeta o una línea del karaoke, `conCapas`); una capa movida corre
- * con ella sus animaciones. Los clips van con `OffthreadVideo` en vivo y como imágenes ya sacadas (`_cuadros/`) en el render
+ * con ella sus animaciones, y el fantasma de una tarjeta toma su tramo y su número (`conFantasmas`). Los clips van con `OffthreadVideo` en vivo y como imágenes ya sacadas (`_cuadros/`) en el render
  * final, que es varias veces más rápido. Las rutas son de `public/`.
  */
 import gsap from "gsap";
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
 import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import json from "./edicion.json";
-import { conCapas, entradaEn, leerEdicion, type Edicion } from "./edicion";
+import { conCapas, conFantasmas, entradaEn, leerEdicion, type Edicion } from "./edicion";
 
 /** El cuadro que toca de un clip, como imagen: su tramo empieza en el cuadro 0 de su `Sequence`. */
 const Cuadros: FC<{ id: string; n: number; alfa: boolean }> = ({ id, n, alfa }) => {
@@ -161,7 +161,11 @@ export const Top: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   useLayoutEffect(() => {
     const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("Top"));
     void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion(staticFile("edicion.json"))]).then(
-      ([, ed]) => setVista({ edicion: ed, ...conCapas(datos.clips, ed, datos.duracion) }),
+      ([, ed]) => {
+        // El fantasma de cada tarjeta va con ella: su tramo y su número, ya con lo cambiado.
+        const { clips, corridas } = conCapas(datos.clips, ed, datos.duracion);
+        setVista({ edicion: ed, clips: conFantasmas(clips, datos.ancho, datos.alto), corridas });
+      },
     );
   }, []);
 
