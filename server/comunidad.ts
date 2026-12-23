@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import { z } from 'zod'
 import { NOMBRE_AGENTE, proveedorDe } from '../shared/providers.ts'
 import type {
   AdjuntoComunidad,
@@ -16,7 +17,7 @@ import type {
   ServerPush,
   VideoHecho
 } from '../shared/types.ts'
-import { bytes, cuerpo, json as enviar } from './http.ts'
+import { bytes, cuerpo, ErrorHttp, json as enviar } from './http.ts'
 import { llaveDePublicar } from './permisos.ts'
 import { COBRO } from './licencia.ts'
 import type { Sessions } from './sessions.ts'
@@ -58,6 +59,25 @@ const IMAGENES: Record<string, string> = {
 /** Lo que sube de un video: sus primeros segundos (lo dice también `web/src/Escribir.tsx`). */
 const SEGUNDOS = 5
 const execFileP = promisify(execFile)
+
+/** `POST /api/comunidad/video`: uno de «Mis videos» (`web/src/Comunidad.tsx` y `Escribir.tsx`). */
+const PedidoVideo = z.object({ ruta: z.string() })
+/** `POST /api/comunidad/redactar` (`web/src/Escribir.tsx`). `origenValido` recorta el hilo de donde se pide. */
+const PedidoRedactar = z.object({
+  texto: z.string().optional(),
+  origen: z.looseObject({ hilo: z.string(), titulo: z.string().optional(), cita: z.string().optional() }).optional()
+})
+/** Un adjunto ya subido (`AdjuntoComunidad`): lo demás que traiga lo mira el Worker. */
+const Adjunto = z.looseObject({ tipo: z.enum(['imagen', 'video']), llave: z.string(), url: z.string() })
+/** `POST /api/mejoras` (`web/src/PedirMejora.tsx`, que manda también `origen`: no se publica y se tira). */
+const PedidoMejora = z.object({
+  titulo: z.string().optional(),
+  texto: z.string().optional(),
+  imagenes: z.array(z.string()).optional(),
+  adjuntos: z.array(Adjunto).optional()
+})
+/** Lo que pasa al Worker tal cual: un objeto JSON, que el Worker comprueba ruta por ruta. */
+const Reenvio = z.record(z.string(), z.unknown())
 
 class Rechazo extends Error {
   status: number
@@ -384,23 +404,23 @@ export function comunidad(app: string, o: Opciones) {
         return enviar(res, 200, await subir(await bytes(req), tipo))
       }
       if (ruta === '/api/comunidad/video' && metodo === 'POST')
-        return enviar(res, 200, await subirVideo(String((await cuerpo<{ ruta?: string }>(req)).ruta ?? '')))
+        return enviar(res, 200, await subirVideo((await cuerpo(req, PedidoVideo)).ruta))
       if (ruta === '/api/comunidad/redactar' && metodo === 'POST') {
-        const { texto, origen } = await cuerpo<{ texto?: string; origen?: unknown }>(req)
+        const { texto, origen } = await cuerpo(req, PedidoRedactar)
         try {
-          return enviar(res, 200, await redactar(String(texto ?? '').trim(), origenValido(origen)))
+          return enviar(res, 200, await redactar((texto ?? '').trim(), origenValido(origen)))
         } catch (e) {
           throw new Rechazo(502, mensaje(e))
         }
       }
       if (ruta === '/api/mejoras' && metodo === 'POST') {
-        const c = await cuerpo<{ titulo?: string; texto?: string; imagenes?: unknown; adjuntos?: unknown }>(req)
+        const c = await cuerpo(req, PedidoMejora)
         const p = await nubeJson<PublicacionComunidad>('/comunidad/publicar', {
           cuerpo: JSON.stringify({
             categoria: 'mejoras',
             titulo: c.titulo ?? '',
             texto: c.texto ?? '',
-            adjuntos: [...(Array.isArray(c.adjuntos) ? c.adjuntos : []), ...(await subirImagenes(c.imagenes))]
+            adjuntos: [...(c.adjuntos ?? []), ...(await subirImagenes(c.imagenes))]
           })
         })
         o.avisar({ type: 'comunidad' })
@@ -409,13 +429,15 @@ export function comunidad(app: string, o: Opciones) {
       // Lo demás va al Worker tal cual.
       const r = await nube(
         `${ruta.replace(/^\/api/, '')}${url.search}`,
-        metodo === 'GET' ? {} : { metodo, cuerpo: (await bytes(req)).toString('utf8') || '{}' }
+        metodo === 'GET' ? {} : { metodo, cuerpo: JSON.stringify(await cuerpo(req, Reenvio)) }
       )
       const texto = await r.text()
       res.writeHead(r.status, { 'content-type': 'application/json' })
       res.end(texto || '{}')
       return true
     } catch (e) {
+      // Un cuerpo mal escrito o demasiado grande lo contesta `server/index.ts` con su 400 o 413.
+      if (e instanceof ErrorHttp) throw e
       return enviar(res, e instanceof Rechazo ? e.status : 500, { error: mensaje(e) })
     }
   }
