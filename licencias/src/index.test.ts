@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import {
   CUPO,
@@ -309,4 +309,15 @@ test('el cupo del día no deja pasar de su máximo, y cada quien tiene el suyo',
   // Otro miembro tiene su propio cupo; lo de hace más de un día ya no cuenta.
   assert.equal(anotar('otro', 10), true)
   assert.equal(anotar('probe', 10, ahora + 25 * 3600_000), true)
+})
+
+test('solo la entrada importa index.ts: ningún otro módulo del Worker la importa de vuelta', () => {
+  const carpeta = new URL('./', import.meta.url)
+  const modulos = readdirSync(carpeta).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && f !== 'index.ts')
+  const deIndex = /(?:from\s*|import\s*\(\s*)['"]\.\/index(?:\.ts)?['"]/
+  assert.ok(modulos.length > 0)
+  assert.deepEqual(
+    modulos.filter((f) => deIndex.test(readFileSync(new URL(f, carpeta), 'utf8'))),
+    []
+  )
 })
