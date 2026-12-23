@@ -117,7 +117,18 @@ export {
   sumaQuita,
   trocearSubtitulos
 }
-type Estado = EstadoRearme
+/**
+ * El estado del export, como lo guarda `server/recortes.ts`: `restan` son los segundos que faltan según la velocidad que
+ * midió `unir.py` (no está hasta que la mide) y `cancelado`, si lo paró «Cancelar».
+ */
+type Estado = EstadoRearme & { restan?: number; cancelado?: boolean }
+
+/** El estado que llega, sin que el avance del mismo export vuelva atrás (un sondeo viejo que llega tarde, por ejemplo). */
+function siguienteEstado(antes: Estado, ahora: Estado): Estado {
+  if (antes.estado !== 'corriendo' || ahora.estado !== 'corriendo' || antes.inicio !== ahora.inicio) return ahora
+  return { ...ahora, progreso: Math.max(antes.progreso ?? 0, ahora.progreso ?? 0) }
+}
+
 export type DatosRecortes = {
   proyecto: string
   modo?: 'clips' | 'post'
@@ -1181,6 +1192,7 @@ export function MonitorRecortes(props: {
   // Las acciones: autoguardado desde `useRecortes` y Rearmar (`unir.py`).
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState<'rearmar' | null>(null)
+  const [cancelando, setCancelando] = useState(false)
   const [exportAbierto, setExportAbierto] = useState(false)
   const [estado, setEstado] = useState<Estado>(datos.estado)
   const [log, setLog] = useState('')
@@ -1194,7 +1206,8 @@ export function MonitorRecortes(props: {
     const onRenderPush = (ev: Event) => {
       const det = (ev as CustomEvent<{ proyecto?: string; evento?: string; estado?: Estado }>).detail
       if (!det || det.proyecto !== datos.proyecto || det.evento !== 'render' || !det.estado) return
-      setEstado(det.estado)
+      const llegado = det.estado
+      setEstado((antes) => siguienteEstado(antes, llegado))
       if (det.estado.estado === 'corriendo') sondear()
       else if (det.estado.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
     }
@@ -1241,7 +1254,7 @@ export function MonitorRecortes(props: {
     sondeo.current = setInterval(async () => {
       try {
         const e = await api<Estado & { log?: string }>(`/api/recortes/estado?${params(props.donde)}`)
-        setEstado(e)
+        setEstado((antes) => siguienteEstado(antes, e))
         if (e.log) setLog(e.log)
         if (e.estado !== 'corriendo') {
           if (sondeo.current) clearInterval(sondeo.current)
@@ -1264,7 +1277,10 @@ export function MonitorRecortes(props: {
       // Lo que se re-arma es lo guardado: si queda algún cambio pendiente, se vacía el autoguardado antes.
       if (props.estadoGuardado !== 'guardado' && !(await props.onGuardarAhora())) return
       await api('/api/recortes/rearmar', { ...props.donde, formato: props.formato, exportar: props.exportar })
-      setEstado({ estado: 'corriendo', progreso: 2, etapa: 'Analizando clips' })
+      // Si el servidor ya avisó de cómo va, eso manda: no se vuelve a «Analizando clips».
+      setEstado((antes) =>
+        antes.estado === 'corriendo' ? antes : { estado: 'corriendo', progreso: 2, etapa: 'Analizando clips' }
+      )
       sondear()
     } catch (e) {
       setError(mensaje(e))
@@ -1273,7 +1289,24 @@ export function MonitorRecortes(props: {
     }
   }
 
+  /** Para el export en curso: el servidor para todos sus programas y el MP4 de antes queda como estaba. */
+  async function cancelarExport() {
+    if (!corriendo || cancelando) return
+    setCancelando(true)
+    setError('')
+    try {
+      await api('/api/recortes/cancelar', { ...props.donde })
+      sondear()
+    } catch (e) {
+      setError(mensaje(e))
+    } finally {
+      setCancelando(false)
+    }
+  }
+
   const pctProg = clamp(estado.progreso ?? 0, 0, 100)
+  // Lo que falta, solo si `unir.py` ya lo midió: sin datos no se inventa.
+  const restaTxt = corriendo && estado.restan !== undefined ? `quedan ${mmss(estado.restan)}` : ''
   // Subtítulos y textos se maquetan en el lienzo del overlay de Remotion (`capaPrevia`) y una sola escala lo lleva al
   // monitor: la previa es el MP4 en chico a cualquier tamaño de ventana.
   const resLado = props.exportar?.resolucion === '720p' ? 720 : props.exportar?.resolucion === '1440p' ? 1440 : 1080
@@ -1306,7 +1339,9 @@ export function MonitorRecortes(props: {
       : estado.estado === 'error'
         ? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`
         : estado.estado === 'interrumpido'
-          ? 'Rearme a medias: relánzalo'
+          ? estado.cancelado
+            ? 'Exportación cancelada: el MP4 de antes sigue igual'
+            : 'Rearme a medias: relánzalo'
           : ''
 
   return (
@@ -1537,8 +1572,25 @@ export function MonitorRecortes(props: {
                   <span style={{ width: `${pctProg}%` }} />
                 </span>
               )}
-              {error || estadoTxt}
+              {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
             </span>
+          )}
+          {restaTxt && (
+            <span className="small muted mono rec-resta" title="Según la velocidad medida hasta ahora">
+              {restaTxt}
+            </span>
+          )}
+          {corriendo && (
+            <button
+              type="button"
+              className="ghost small rec-cancelar"
+              disabled={cancelando}
+              title="Parar el export: el MP4 de antes queda como estaba"
+              onClick={() => void cancelarExport()}
+            >
+              {cancelando && <span className="btn-spinner" aria-hidden="true" />}
+              Cancelar
+            </button>
           )}
           {props.estadoGuardado === 'error' ? (
             <button
