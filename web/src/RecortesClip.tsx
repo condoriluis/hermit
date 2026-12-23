@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -1444,7 +1445,9 @@ export function MonitorRecortes(props: {
                           // no se dibujan: saldrían dobles sobre los del video.
                           const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
                           if (!sub) return null
-                          const lineas = 'lineas' in sub ? sub.lineas : undefined
+                          const pagina = 'fichas' in sub ? sub : undefined
+                          const lineas = pagina?.lineas
+                          // Dónde empieza cada renglón de la página (después de la primera ficha).
                           const cortes = new Set(
                             (lineas ?? []).slice(0, -1).map((_, j, ls) => ls.slice(0, j + 1).reduce((a, b) => a + b, 0))
                           )
@@ -1452,6 +1455,17 @@ export function MonitorRecortes(props: {
                           const tpl = est.plantilla ?? 'clasico'
                           const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
                           const color = est.color ?? COLOR_TEXTO_DEFECTO
+                          const estiloActiva = (activa: boolean) =>
+                            !activa
+                              ? undefined
+                              : tpl === 'karaoke'
+                                ? { background: acento, color: 'var(--media-bg)' }
+                                : tpl === 'neon'
+                                  ? {
+                                      color: acento,
+                                      textShadow: `0 0 25px ${acento}, 0 0 55px ${acento}, 0 5px 15px var(--media-bg)`
+                                    }
+                                  : { color: acento }
                           return (
                             <div
                               className={`monitor-sub ${tpl}`}
@@ -1465,43 +1479,45 @@ export function MonitorRecortes(props: {
                                   : {})
                               }}
                             >
-                              <span>
-                                {sub.palabras?.length
-                                  ? sub.palabras.map((w, idx) => {
-                                      const activa = posV >= w.s && posV <= w.e
-                                      const palStyle = !activa
-                                        ? undefined
-                                        : tpl === 'karaoke'
-                                          ? { background: acento, color: 'var(--media-bg)' }
-                                          : tpl === 'neon'
-                                            ? {
-                                                color: acento,
-                                                textShadow: `0 0 25px ${acento}, 0 0 55px ${acento}, 0 5px 15px var(--media-bg)`
-                                              }
-                                            : { color: acento }
-                                      return (
+                              {pagina ? (
+                                // Una página (con máximo de renglones): sus fichas con un salto en cada renglón, fuera
+                                // de la palabra (la activa del karaoke es inline-block y no partiría la línea).
+                                <span>
+                                  {pagina.fichas.map((f, idx) => {
+                                    const w = f.p !== undefined ? pagina.palabras?.[f.p] : undefined
+                                    const activa = !!w && posV >= w.s && posV <= w.e
+                                    return (
+                                      <Fragment key={`${sub.id}-${idx}`}>
+                                        {cortes.has(idx) ? <br /> : idx > 0 && !f.pegada ? ' ' : null}
                                         <span
-                                          key={`${sub.id}-${idx}`}
                                           className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                                          style={palStyle}
+                                          style={estiloActiva(activa)}
                                         >
-                                          {cortes.has(idx) ? <br /> : idx > 0 ? ' ' : ''}
-                                          {w.t}
+                                          {f.t}
                                         </span>
-                                      )
-                                    })
-                                  : lineas
-                                    ? sub.texto
-                                        .split(/\s+/)
-                                        .filter(Boolean)
-                                        .map((t, idx) => (
-                                          <span key={`${sub.id}-${idx}`}>
-                                            {cortes.has(idx) ? <br /> : idx > 0 ? ' ' : ''}
-                                            {t}
+                                      </Fragment>
+                                    )
+                                  })}
+                                </span>
+                              ) : (
+                                <span>
+                                  {sub.palabras?.length
+                                    ? sub.palabras.map((w, idx) => {
+                                        const activa = posV >= w.s && posV <= w.e
+                                        return (
+                                          <span
+                                            key={`${sub.id}-${idx}`}
+                                            className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
+                                            style={estiloActiva(activa)}
+                                          >
+                                            {idx > 0 ? ' ' : ''}
+                                            {w.t}
                                           </span>
-                                        ))
+                                        )
+                                      })
                                     : sub.texto}
-                              </span>
+                                </span>
+                              )}
                             </div>
                           )
                         })()}

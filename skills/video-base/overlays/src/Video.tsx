@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { Fragment } from 'react'
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import './estilos.css'
 import { estadoDe, MEDIDAS } from './estado.mjs'
@@ -39,9 +39,19 @@ function letraDe(ancho: number, alto: number, tamano: number | undefined, factor
 }
 
 type Palabra = { t: string; s: number; e: number }
-// `lineas`: cuántas palabras lleva cada renglón de una página (`paginar_subtitulos` de unir.py, con máximo de
-// renglones). Sin él, el navegador parte la línea como siempre.
-type Subtitulo = { id: string; inicio: number; fin: number; texto: string; palabras?: Palabra[]; lineas?: number[] }
+// Una página (`paginar_subtitulos` de unir.py, con máximo de renglones) trae `fichas` (sus palabras, o los trozos de
+// una que no cabía, `pegada` al anterior; `p` es su palabra) y `lineas`, cuántas lleva cada renglón. Sin ellas, el
+// navegador parte la línea como siempre.
+type Ficha = { t: string; p?: number; pegada?: true }
+type Subtitulo = {
+  id: string
+  inicio: number
+  fin: number
+  texto: string
+  palabras?: Palabra[]
+  fichas?: Ficha[]
+  lineas?: number[]
+}
 type Texto = {
   id: string
   texto: string
@@ -98,7 +108,15 @@ export const Video: React.FC<OverlaysProps> = (props) => {
   const color = est.color ?? COLOR_TEXTO
 
   const sub = estado.sub && subtitulos ? subtitulos[estado.sub.i] : undefined
-  // Dónde empieza cada renglón de la página (después de la primera palabra).
+  const estiloActiva = (activa: boolean) =>
+    !activa
+      ? undefined
+      : tpl === 'karaoke'
+        ? { background: acento, color: 'var(--media-bg)' }
+        : tpl === 'neon'
+          ? { color: acento, textShadow: `0 0 25px ${acento}, 0 0 55px ${acento}, 0 5px 15px var(--media-bg)` }
+          : { color: acento }
+  // Dónde empieza cada renglón de la página (después de la primera ficha).
   const cortes = new Set((sub?.lineas ?? []).slice(0, -1).map((_, j, ls) => ls.slice(0, j + 1).reduce((a, b) => a + b, 0)))
 
   return (
@@ -143,37 +161,44 @@ export const Video: React.FC<OverlaysProps> = (props) => {
                 : {}),
             }}
           >
+            {sub.fichas ? (
+              // Una página (con máximo de renglones): sus fichas con un salto en cada renglón, fuera de la palabra (la
+              // activa del karaoke es inline-block y no partiría la línea).
+              <span>
+                {sub.fichas.map((f, idx) => {
+                  const activa = f.p !== undefined && (estado.sub?.activas.includes(f.p) ?? false)
+                  return (
+                    <Fragment key={`${sub.id}-${idx}`}>
+                      {cortes.has(idx) ? <br /> : idx > 0 && !f.pegada ? ' ' : null}
+                      <span
+                        className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
+                        style={estiloActiva(activa)}
+                      >
+                        {f.t}
+                      </span>
+                    </Fragment>
+                  )
+                })}
+              </span>
+            ) : (
             <span>
               {sub.palabras?.length
                 ? sub.palabras.map((w, idx) => {
                     const activa = estado.sub?.activas.includes(idx) ?? false
-                    const palStyle = !activa
-                      ? undefined
-                      : tpl === 'karaoke'
-                        ? { background: acento, color: 'var(--media-bg)' }
-                        : tpl === 'neon'
-                          ? { color: acento, textShadow: `0 0 25px ${acento}, 0 0 55px ${acento}, 0 5px 15px var(--media-bg)` }
-                          : { color: acento }
                     return (
                       <span
                         key={`${sub.id}-${idx}`}
                         className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                        style={palStyle}
+                        style={estiloActiva(activa)}
                       >
-                        {cortes.has(idx) ? <br /> : idx > 0 ? ' ' : ''}
+                        {idx > 0 ? ' ' : ''}
                         {w.t}
                       </span>
                     )
                   })
-                : sub.lineas
-                  ? sub.texto.split(/\s+/).filter(Boolean).map((t, idx) => (
-                      <span key={`${sub.id}-${idx}`}>
-                        {cortes.has(idx) ? <br /> : idx > 0 ? ' ' : ''}
-                        {t}
-                      </span>
-                    ))
-                  : sub.texto}
+                : sub.texto}
             </span>
+            )}
           </div>
         )}
       </div>

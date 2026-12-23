@@ -109,9 +109,9 @@ MEDIDAS_SUB = {
     "animacion": "pop",
     "textosAncho": 0.86,
     "renglones": 2,
-    "anchoMayus": 0.74,
-    "anchoMinus": 0.6,
-    "anchoEspacio": 0.3,
+    "reservaRenglon": {"caja": 45, "tiktok": 60, "karaoke": 25},
+    "escalaActiva": {"karaoke": 1.06},
+    "holguraRenglon": 0.98,
     "franjaBotones": 0.84,
     "espaciado": {
         "clasico": 0.01,
@@ -154,45 +154,68 @@ def letra_texto(ancho: int, alto: int, ov: dict, tamano_sub=None) -> float:
 
 
 # --- Páginas y renglones (Spec 22.B2, T7) ---------------------------------------------------------------------------
-# La misma cuenta que `paginarSubtitulos` de `shared/subtitulos.ts`, paso a paso y en el mismo orden (los anchos salen
-# iguales hasta el último bit): la previa, Remotion y el ASS dibujan las mismas páginas con los mismos renglones.
-# `server/subtitulos.test.ts` compara las dos.
+# La misma cuenta que `paginarSubtitulos` de `shared/subtitulos.ts`, paso a paso y en el mismo orden, con la misma tabla
+# de avances de cada fuente (`assets/fonts/anchos.json`, de `anchos_fuentes.py`): los anchos salen iguales hasta el
+# último bit, y la previa, Remotion y el ASS dibujan las mismas páginas con los mismos renglones. Ningún renglón pasa
+# del ancho de la caja: una palabra más ancha que el renglón se parte. `server/subtitulos.test.ts` compara las dos.
+
+_PESO_INTER = {"minimal": 700, "tiktok": 750, "karaoke": 900}
+
+
+@functools.cache
+def _tabla_anchos() -> dict:
+    t = json.loads((SKILL / "assets" / "fonts" / "anchos.json").read_text(encoding="utf-8"))
+    t["indice"] = {c: i for i, c in enumerate(t["caracteres"])}
+    return t
+
 
 def en_caja(texto: str, plantilla) -> str:
     return texto if (plantilla or "clasico") in ("minimal", "tiktok") else texto.upper()
 
 
-def ancho_em(palabra: str, espaciado: float) -> float:
-    mayus = sum(1 for c in palabra if c.lower() != c)
-    otras = len(palabra) - mayus
-    m = MEDIDAS_SUB
-    return mayus * m["anchoMayus"] + otras * m["anchoMinus"] + (mayus + otras) * espaciado
+def fuente_de_anchos(est: dict) -> str:
+    fuente = est.get("fuente")
+    if fuente and fuente != "inter" and fuente in _tabla_anchos()["fuentes"]:
+        return fuente
+    return f"inter-{_PESO_INTER.get(str(est.get('plantilla') or 'clasico'), 850)}"
 
 
-def _ancho_renglon(anchos: list[float], espacio: float, desde: int, hasta: int) -> float:
+def ancho_em(texto: str, espaciado: float, fuente: str) -> float:
+    t = _tabla_anchos()
+    f = t["fuentes"][fuente]
     w = 0.0
-    for i in range(desde, hasta):
-        w = w + espacio + anchos[i] if i > desde else anchos[i]
+    for c in texto:
+        i = t["indice"].get(c)
+        a = None if i is None else f["anchos"][i]
+        w += a if a is not None else f["otro"]
+        w += espaciado
     return w
 
 
-def renglones_voraces(anchos: list[float], espacio: float, util: float) -> list[int]:
+def _ancho_renglon(anchos: list[float], seps: list[float], desde: int, hasta: int) -> float:
+    w = 0.0
+    for i in range(desde, hasta):
+        w = w + seps[i] + anchos[i] if i > desde else anchos[i]
+    return w
+
+
+def renglones_voraces(anchos: list[float], seps: list[float], util: float) -> list[int]:
     out: list[int] = []
     n = 0
     w = 0.0
-    for a in anchos:
-        if n > 0 and w + espacio + a > util:
+    for i, a in enumerate(anchos):
+        if n > 0 and w + seps[i] + a > util:
             out.append(n)
             n, w = 1, a
         else:
-            w = w + espacio + a if n > 0 else a
+            w = w + seps[i] + a if n > 0 else a
             n += 1
     if n > 0:
         out.append(n)
     return out
 
 
-def renglones_parejos(anchos: list[float], espacio: float, k: int) -> list[int]:
+def renglones_parejos(anchos: list[float], seps: list[float], k: int) -> list[int]:
     n = len(anchos)
     if k <= 1 or n <= 1:
         return [n] if n else []
@@ -202,23 +225,23 @@ def renglones_parejos(anchos: list[float], espacio: float, k: int) -> list[int]:
         if max_w >= mejor["w"]:
             return
         if quedan == 1:
-            w = max(max_w, _ancho_renglon(anchos, espacio, desde, n))
+            w = max(max_w, _ancho_renglon(anchos, seps, desde, n))
             if w < mejor["w"]:
                 mejor["w"] = w
                 mejor["cortes"] = [*cortes, n - desde]
             return
         for hasta in range(desde + 1, n - (quedan - 1) + 1):
-            probar(hasta, quedan - 1, [*cortes, hasta - desde], max(max_w, _ancho_renglon(anchos, espacio, desde, hasta)))
+            probar(hasta, quedan - 1, [*cortes, hasta - desde], max(max_w, _ancho_renglon(anchos, seps, desde, hasta)))
 
     probar(0, min(k, n), [], 0.0)
     return mejor["cortes"]
 
 
-def paginas(anchos: list[float], espacio: float, util: float, maximo: int) -> list[tuple[int, int]]:
+def paginas(anchos: list[float], seps: list[float], util: float, maximo: int) -> list[tuple[int, int]]:
     n = len(anchos)
     if not n:
         return []
-    total = len(renglones_voraces(anchos, espacio, util))
+    total = len(renglones_voraces(anchos, seps, util))
     if total <= maximo:
         return [(0, n)]
     objetivo = math.ceil(total / maximo)
@@ -226,17 +249,17 @@ def paginas(anchos: list[float], espacio: float, util: float, maximo: int) -> li
     desde = 0
     while desde < n:
         quedan = max(1, objetivo - len(out))
-        if quedan == 1 and len(renglones_voraces(anchos[desde:], espacio, util)) <= maximo:
+        if quedan == 1 and len(renglones_voraces(anchos[desde:], seps[desde:], util)) <= maximo:
             out.append((desde, n))
             break
-        meta = _ancho_renglon(anchos, espacio, desde, n) / quedan
+        meta = _ancho_renglon(anchos, seps, desde, n) / quedan
         hasta = desde + 1
         w = anchos[desde]
         while hasta < n:
-            mas = espacio + anchos[hasta]
+            mas = seps[hasta] + anchos[hasta]
             if w + mas / 2 > meta:
                 break
-            if len(renglones_voraces(anchos[desde:hasta + 1], espacio, util)) > maximo:
+            if len(renglones_voraces(anchos[desde:hasta + 1], seps[desde:hasta + 1], util)) > maximo:
                 break
             w += mas
             hasta += 1
@@ -245,18 +268,49 @@ def paginas(anchos: list[float], espacio: float, util: float, maximo: int) -> li
     return out
 
 
+def _fichas_de(palabras: list[str], medir, util: float) -> tuple[list[dict], list[float]]:
+    """Cada palabra entera, o en trozos de letras si es más ancha que el renglón (`pegada` al trozo anterior)."""
+    fichas: list[dict] = []
+    anchos: list[float] = []
+    for i, palabra in enumerate(palabras):
+        w = medir(palabra)
+        if w <= util:
+            fichas.append({"t": palabra, "i": i, "pegada": False})
+            anchos.append(w)
+            continue
+        trozo = ""
+        for c in palabra:
+            if trozo and medir(trozo + c) > util:
+                fichas.append({"t": trozo, "i": i, "pegada": bool(fichas) and fichas[-1]["i"] == i})
+                anchos.append(medir(trozo))
+                trozo = ""
+            trozo += c
+        fichas.append({"t": trozo, "i": i, "pegada": bool(fichas) and fichas[-1]["i"] == i})
+        anchos.append(medir(trozo))
+    return fichas, anchos
+
+
+def _medidas(ancho: int, alto: int, est: dict):
+    letra = letra_subtitulos(ancho, alto, est.get("tamano"))
+    plantilla = str(est.get("plantilla") or "clasico")
+    espaciado = MEDIDAS_SUB["espaciado"].get(plantilla, MEDIDAS_SUB["espaciado"]["clasico"])
+    reserva = MEDIDAS_SUB["reservaRenglon"].get(plantilla, 0)
+    escala = MEDIDAS_SUB["escalaActiva"].get(plantilla, 1)
+    caja = ancho * (1 - 2 * MEDIDAS_SUB["margenX"]) * MEDIDAS_SUB["holguraRenglon"]
+    util = (caja / escala - reserva) / letra
+    fuente = fuente_de_anchos(est)
+    return util, ancho_em(" ", espaciado, fuente), lambda t: ancho_em(en_caja(t, plantilla), espaciado, fuente)
+
+
 def paginar_subtitulos(subs: list[dict] | None, ancho: int, alto: int, sub_estilo: dict | None) -> list[dict] | None:
-    """Los subtítulos partidos en páginas de `renglones` renglones como mucho, cada una con `lineas` (cuántas palabras
-    lleva cada renglón). Sin `renglones` (los proyectos de antes) vuelven tal cual."""
+    """Los subtítulos partidos en páginas de `renglones` renglones como mucho, cada una con sus `fichas` (las palabras,
+    o sus trozos) y `lineas` (cuántas fichas lleva cada renglón). Sin `renglones` (los proyectos de antes) vuelven tal
+    cual."""
     est = sub_estilo or {}
     maximo = est.get("renglones")
     if not subs or not isinstance(maximo, int) or isinstance(maximo, bool) or maximo < 1:
         return subs
-    letra = letra_subtitulos(ancho, alto, est.get("tamano"))
-    plantilla = str(est.get("plantilla") or "clasico")
-    espaciado = MEDIDAS_SUB["espaciado"].get(plantilla, MEDIDAS_SUB["espaciado"]["clasico"])
-    util = (ancho * (1 - 2 * MEDIDAS_SUB["margenX"])) / letra
-    espacio = MEDIDAS_SUB["anchoEspacio"] + espaciado
+    util, espacio, medir = _medidas(ancho, alto, est)
     out: list[dict] = []
     for sub in subs:
         pals = sub.get("palabras") or []
@@ -265,27 +319,38 @@ def paginar_subtitulos(subs: list[dict] | None, ancho: int, alto: int, sub_estil
         if not palabras:
             out.append(sub)
             continue
-        anchos = [ancho_em(en_caja(p, plantilla), espaciado) for p in palabras]
-        pags = paginas(anchos, espacio, util, maximo)
-        letras = [len(p) for p in palabras]
+        fichas, anchos = _fichas_de(palabras, medir, util)
+        seps = [0.0 if f["pegada"] else espacio for f in fichas]
+        pags = paginas(anchos, seps, util, maximo)
+        letras = [len(f["t"]) for f in fichas]
         total_letras = sum(letras) or 1
         ini_sub = float(sub.get("inicio", 0) or 0)
         fin_sub = float(sub.get("fin", 0) or 0)
 
-        def inicio_de(i: int) -> float:
+        def inicio_de(k: int) -> float:
             if con_palabras:
-                return float(pals[i].get("s", 0) or 0)
-            return ini_sub + ((fin_sub - ini_sub) * sum(letras[:i])) / total_letras
+                w = pals[fichas[k]["i"]]
+                s0 = float(w.get("s", 0) or 0)
+                antes = sum(letras[j] for j in range(k) if fichas[j]["i"] == fichas[k]["i"])
+                if not antes:
+                    return s0
+                total = sum(letras[j] for j in range(len(fichas)) if fichas[j]["i"] == fichas[k]["i"])
+                return s0 + ((float(w.get("e", 0) or 0) - s0) * antes) / total
+            return ini_sub + ((fin_sub - ini_sub) * sum(letras[:k])) / total_letras
 
         for k, (desde, hasta) in enumerate(pags):
             ini = ini_sub if k == 0 else min(fin_sub, max(ini_sub, inicio_de(desde)))
             fin = fin_sub if k == len(pags) - 1 else min(fin_sub, max(ini_sub, inicio_de(hasta)))
-            trozo = anchos[desde:hasta]
+            trozo = fichas[desde:hasta]
+            primera = trozo[0]["i"]
+            ws, ss = anchos[desde:hasta], seps[desde:hasta]
             pag = {**sub, "id": sub.get("id") if k == 0 else f"{sub.get('id')}-{k + 1}", "inicio": ini, "fin": fin,
-                   "texto": " ".join(palabras[desde:hasta]),
-                   "lineas": renglones_parejos(trozo, espacio, len(renglones_voraces(trozo, espacio, util)))}
+                   "texto": "".join((" " if j > 0 and not f["pegada"] else "") + f["t"] for j, f in enumerate(trozo))}
             if con_palabras:
-                pag["palabras"] = pals[desde:hasta]
+                pag["palabras"] = pals[primera:trozo[-1]["i"] + 1]
+            pag["fichas"] = [{"t": f["t"], **({"p": f["i"] - primera} if con_palabras else {}),
+                              **({"pegada": True} if f["pegada"] and j > 0 else {})} for j, f in enumerate(trozo)]
+            pag["lineas"] = renglones_parejos(ws, ss, len(renglones_voraces(ws, ss, util)))
             out.append(pag)
     return out
 
@@ -1724,24 +1789,39 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
             items = []
             # Con máximo de renglones, la página trae sus renglones (`lineas`, de `paginar_subtitulos`): se dibujan
             # esos, los mismos de la previa y de Remotion. Sin él, el corte se mide como hasta ahora.
-            lineas_pag = sb.get("lineas") if isinstance(sb.get("lineas"), list) else None
-            bordes = {sum(lineas_pag[:j]) for j in range(1, len(lineas_pag))} if lineas_pag else set()
+            # Con máximo de renglones, la página trae sus fichas y sus renglones (`paginar_subtitulos`): se dibujan
+            # esos, los mismos de la previa y de Remotion, con una palabra partida `pegada` a su trozo anterior. Sin
+            # él, el corte se mide como hasta ahora.
+            fichas_pag = sb.get("fichas") if isinstance(sb.get("fichas"), list) and isinstance(sb.get("lineas"), list) else None
             cortes_lin: set[int] = set()
-            for k, w in enumerate(sb.get("palabras") or []):
-                if k in bordes:
-                    cortes_lin.add(len(items))
-                wt = a_caja(re.sub(r"[{}\\]", "", str(w.get("t") or "")))
-                if wt:
-                    items.append((wt, float(w.get("s", 0) or 0), float(w.get("e", 0) or 0)))
+            pegadas: set[int] = set()
+            if fichas_pag:
+                lineas_pag = sb["lineas"]
+                bordes = {sum(lineas_pag[:j]) for j in range(1, len(lineas_pag))}
+                pals_sb = sb.get("palabras") or []
+                if not pals_sb:
+                    txt = ""
+                    for k, f in enumerate(fichas_pag):
+                        sep = "\\N" if k in bordes else ("" if k == 0 or f.get("pegada") else " ")
+                        txt += sep + a_caja(re.sub(r"[{}\\]", "", str(f.get("t") or "")))
+                    lineas.append(f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}{{\\c{color_pri}}}{txt}")
+                    continue
+                for k, f in enumerate(fichas_pag):
+                    wt = a_caja(re.sub(r"[{}\\]", "", str(f.get("t") or "")))
+                    p = f.get("p")
+                    w = pals_sb[p] if isinstance(p, int) and 0 <= p < len(pals_sb) else {}
+                    if k in bordes:
+                        cortes_lin.add(len(items))
+                    if f.get("pegada") and items:
+                        pegadas.add(len(items))
+                    items.append((wt, float(w.get("s", ini) or 0), float(w.get("e", fin) or 0)))
+            else:
+                for w in (sb.get("palabras") or []):
+                    wt = a_caja(re.sub(r"[{}\\]", "", str(w.get("t") or "")))
+                    if wt:
+                        items.append((wt, float(w.get("s", 0) or 0), float(w.get("e", 0) or 0)))
             if not items:
                 txt = a_caja(re.sub(r"[{}\\]", "", str(sb.get("texto") or "")))
-                if txt and lineas_pag:
-                    pals_txt = txt.split()
-                    trozos, i0 = [], 0
-                    for c in lineas_pag:
-                        trozos.append(" ".join(pals_txt[i0:i0 + c]))
-                        i0 += c
-                    txt = "\\N".join(t for t in trozos if t)
                 if txt:
                     lineas.append(f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}{{\\c{color_pri}}}{txt}")
                 continue
@@ -1749,36 +1829,38 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
                 partes = []
                 for k, (wt, s, e) in enumerate(items):
                     dur_cs = max(5, int(round((e - s) * 100)))
-                    partes.append(("\\N" if k in cortes_lin else "") + f"{{\\kf{dur_cs}}}{wt}")
+                    sep = "\\N" if k in cortes_lin else ("" if k == 0 or k in pegadas else " ")
+                    partes.append(sep + f"{{\\kf{dur_cs}}}{wt}")
                 lineas.append(
                     f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}"
-                    f"{{\\1c{color_acc}\\2c{color_pri}}}{' '.join(partes)}".replace(" \\N", "\\N")
+                    f"{{\\1c{color_acc}\\2c{color_pri}}}{''.join(partes)}"
                 )
                 continue
-            vis: list[list[tuple[str, float, float, float]]] = []
-            cur: list[tuple[str, float, float, float]] = []
+            vis: list[list[tuple[str, float, float, float, bool]]] = []
+            cur: list[tuple[str, float, float, float, bool]] = []
             cur_w = 0.0
             for k, (wt, s, e) in enumerate(items):
                 wpx = medidor(wt)
-                if cur and (k in cortes_lin if lineas_pag else cur_w + esp_w + wpx > usable):
+                pg = k in pegadas
+                if cur and (k in cortes_lin if fichas_pag else cur_w + esp_w + wpx > usable):
                     vis.append(cur)
-                    cur, cur_w = [(wt, s, e, wpx)], wpx
+                    cur, cur_w = [(wt, s, e, wpx, pg)], wpx
                 else:
-                    cur.append((wt, s, e, wpx))
-                    cur_w = cur_w + esp_w + wpx if len(cur) > 1 else wpx
+                    cur.append((wt, s, e, wpx, pg))
+                    cur_w = cur_w + (0.0 if pg else esp_w) + wpx if len(cur) > 1 else wpx
             if cur:
                 vis.append(cur)
             n_lin = len(vis)
             esc_x = scale_xy / 100
             for li, lw in enumerate(vis):
-                total = sum(x[3] for x in lw) + esp_w * (len(lw) - 1)
+                total = sum(x[3] for x in lw) + esp_w * sum(1 for x in lw[1:] if not x[4])
                 ly = round(cy + (li - (n_lin - 1) / 2) * line_h)
                 # La previa cambia el ESTILO de la palabra activa, no la pinta encima. La línea se emite por tramos de
                 # tiempo, uno por palabra activa, y libass la maqueta entera: la palabra en acento cae justo donde va
                 # (antes se dibujaba aparte en la posición que medía PIL, que no es la de libass, y quedaba corrida;
                 # T1 de la auditoría 22.A). En Hormozi la palabra va con alfa total (ocupa su sitio pero no se ve) y
                 # la capa 1 dibuja encima su caja y su texto oscuro.
-                tramos_t = [(max(s, ini), min(e, fin)) for _, s, e, _ in lw]
+                tramos_t = [(max(s, ini), min(e, fin)) for _, s, e, _, _ in lw]
                 cortes = sorted({ini, fin} | {t for par in tramos_t for t in par if ini < t < fin})
                 if plantilla == "karaoke":
                     antes_act = "{\\1a&HFF&\\3a&HFF&\\4a&HFF&}"
@@ -1797,17 +1879,18 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
                     else:
                         grupos.append([a, b, act])
                 for a, b, act in grupos:
-                    partes = [antes_act + wt + tras_act if k == act else wt for k, (wt, *_r) in enumerate(lw)]
+                    partes = [("" if k == 0 or pg else " ") + (antes_act + wt + tras_act if k == act else wt)
+                              for k, (wt, _s, _e, _w, pg) in enumerate(lw)]
                     lineas.append(
                         f"Dialogue: 0,{tiempo(a)},{tiempo(b)},Base,,0,0,0,,"
-                        f"{{\\an5\\pos({ancho // 2},{ly})}}{pref_ass}{{\\c{color_pri}}}{' '.join(partes)}"
+                        f"{{\\an5\\pos({ancho // 2},{ly})}}{pref_ass}{{\\c{color_pri}}}{''.join(partes)}"
                     )
                 if plantilla != "karaoke":
                     continue
                 x0 = ancho / 2 - total * esc_x / 2
                 acum = 0.0
-                for k, (wt, s, e, wpx) in enumerate(lw):
-                    paso = wpx + (esp_w if k < len(lw) - 1 else 0.0)
+                for k, (wt, s, e, wpx, _pg) in enumerate(lw):
+                    paso = wpx + (esp_w if k < len(lw) - 1 and not lw[k + 1][4] else 0.0)
                     s2, e2 = max(s, ini), min(e, fin)
                     if e2 > s2:
                         # La previa agranda la palabra un 6% y le pone una caja de acento con esquinas redondeadas: la
