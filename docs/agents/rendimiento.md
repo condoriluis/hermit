@@ -513,6 +513,116 @@ cuántas veces más rápido:
   `--en`, con y sin `exportar.clave`, y tras cambiar una transición: 0 de 6 cada vez, y la transición rehízo solo su
   tramo (`cambió: grafo`).
 
+## El hardware en todo el export, el avance y «Cancelar» (Spec 21.E, diciembre, la misma máquina)
+
+Esta máquina no tiene GPU. Lo de abajo prueba los argumentos, la caché y la vuelta a software; lo que tarda un export con
+un encoder de hardware está **pendiente de medir en hardware** (el comando, al final).
+
+**Cada codificación de «Exportar MP4»** (`unir.py` y lo que lanza):
+
+| Paso                                        | Dónde                             | Encoder                                      | En 21.E                                                          |
+| ------------------------------------------- | --------------------------------- | -------------------------------------------- | ---------------------------------------------------------------- |
+| Montar la imagen de cada tramo              | `hacer_tramo` (el FFmpeg que lee) | Ut Video, sin pérdida, por una tubería       | Se queda: no se guarda ni se ve; razón en `SOFTWARE_A_PROPOSITO` |
+| Poner la capa y codificar cada tramo        | `hacer_tramo` (el que escribe)    | `encoder_video` (hardware si ganó y abre)    | Ya estaba; si falla a mitad, todo el video por software          |
+| La capa de subtítulos y textos              | `overlays/render.mjs`             | QuickTime Animation (ARGB sin pérdida)       | Se queda: hace falta alfa sin pérdida                            |
+| El audio                                    | `hacer_audio`                     | PCM, master y AAC                            | Es audio                                                         |
+| Juntar los tramos y el audio                | `juntar`                          | `-c copy`, nada se codifica                  | Antes de juntar, `un_encoder`: nunca tramos de dos encoders      |
+| La portada, con libx264                     | `portada.mjs`                     | libx264, un cuadro con los ajustes del video | Se queda (razón en la lista); ahora sobre el MP4 nuevo           |
+| La portada, con un encoder de hardware      | `hacer_portada`                   | `encoder_video`, un tramo de un cuadro       | Nuevo: antes `portada.mjs` recodificaba el video entero          |
+| Si el encoder abre                          | `encoder_abre` de `hermit.py`     | El de hardware, un cuadro a ninguna parte    | Ahora en `encoder_para`, que usan `unir.py` y `subtitulos.py`    |
+| Los subtítulos de los estilos sin plantilla | `subtitulos.py`                   | `encoder_para`                               | Antes `encoder_video` sin vuelta a software si no abría          |
+
+- **Nada del export se codificaba por software a mano** salvo lo de la lista, que lleva su razón en
+  `SOFTWARE_A_PROPOSITO` de `unir.py`. `server/unir-cache.test.ts` falla si un script del export escribe otro encoder a
+  mano, y corre `unir.py` con un FFmpeg de hardware de mentira (envuelve `subprocess.Popen`, apunta cada orden y cambia
+  el encoder de hardware por libx264) para ver que cada FFmpeg que codifica video usa el medido.
+- **La portada con hardware.** `portada.mjs` pega la portada sin recodificar solo a un video de libx264 por calidad (busca
+  sus ajustes en el archivo). A cualquier otro (hardware, HEVC, una tasa) lo recodifica entero con `encoderArgs(16)`: una
+  segunda compresión y otra codificación de todo el video. Con hardware, ahora la portada es un tramo de un cuadro del
+  mismo encoder, delante de los demás; el audio se corre un cuadro y el MP4 lleva la marca de `portada.mjs`.
+- **Quick Sync** toma NV12, no yuv420p: con `-pix_fmt yuv420p`, FFmpeg avisaba y elegía NV12 solo. Ahora se pide NV12
+  (los mismos 4:2:0 de 8 bits): el video es el mismo. Lo vio el test que compara los argumentos de cada encoder con lo
+  que dice `ffmpeg -h encoder=…` (opciones, valores y rangos, formatos de píxel); aquí están NVENC y Quick Sync, no
+  VideoToolbox ni Media Foundation (se revisa la forma de sus argumentos).
+- **Las garantías de la caché, con hardware:** el encoder y sus argumentos van en la clave de cada tramo (`codificar`), y
+  la clave del export entero lleva el encoder medido. Si el de hardware falla a mitad del video, lo hecho con él no se
+  junta con lo de software: el video entero va por software (y lo de hardware lo borra `limpiar`). `un_encoder` se
+  niega a juntar tramos con otro `codificar` en el índice. Si el encoder de hardware da los mismos bytes dos veces (para
+  que un export limpio sea igual a uno con caché) está pendiente de medir en hardware.
+
+**Decodificar o filtrar con la GPU: no.** En los 6 clips de la medida de abajo (720×1280, 5 s, CPU de
+FFmpeg): decodificar es el 3 % (2,2 s), escalar, color y formato el 2 % (1,5 s) y codificar con libx264 el 94 % (61,7
+s de 65,4). Decodificar en la GPU y subir los cuadros a la CPU para la capa costaría copias de ida y vuelta por un 5 %
+como mucho, y su video no sería el mismo byte a byte que el de hoy: no se añade. Lo que pesa es codificar, y eso ya va
+por hardware si la computadora lo tiene.
+
+**El avance:**
+
+- El porcentaje solo sube, en `unir.py` (`_emitir_progreso`), en el servidor y en el Editor.
+- Componer y codificar cuenta cuadros: los de los tramos de la caché, hechos desde el principio; los demás, según los
+  codifica FFmpeg (`-progress`, unas dos veces por segundo: solo informa). Antes la barra quedaba en 30 % hasta acabar el
+  primer tramo, aunque 23 de 24 salieran de la caché.
+- **Lo que falta** (`HERMIT_RESTA`, `restan` en `rearmar.json`): los cuadros que faltan a la velocidad medida
+  componiendo y codificando, lo que más tarda. No se dice hasta llevar 2 s y el 5 % de esos cuadros (`resta`), ni antes
+  de esa etapa (Whisper, la capa): ahí no hay velocidad que medir. Al acabarla se quita.
+
+**«Cancelar»** (`POST /api/recortes/cancelar`): el export corre en su propio grupo de procesos (`detached` fuera de
+Windows). Cancelar manda SIGTERM al grupo entero (`final.py` o `unir.py`, sus FFmpeg y Node, y el Chrome de Remotion se
+cierra solo) y SIGKILL a los 3 s si algo sigue (un FFmpeg bloqueado en su tubería no atiende el SIGTERM); en Windows,
+`taskkill /T /F`. Nada espera en el hilo del servidor. El estado queda «interrumpido» con `cancelado` cuando ya no queda
+ningún programa vivo.
+
+- **El MP4 de antes no se toca:** `unir.py` escribe `_<nombre>.mp4`, le pone la portada ahí y solo al final lo pone en
+  su lugar. Lo que deja un export cortado empieza por `_` (las galerías no lo enseñan) y el siguiente lo borra.
+- **La caché sigue valiendo y se aprovecha:** el índice se escribe al guardar cada tramo, así el export siguiente
+  reutiliza lo que ya estaba hecho antes de cancelar. Un archivo a medias nunca entra en el índice.
+- Un efecto de `detached`: si el servidor se cae a mitad de un export, el export sigue hasta acabar (antes también
+  seguían sus FFmpeg).
+
+**Sin encoder de hardware, el MP4 es el mismo.** El mismo proyecto con el `unir.py` de la rama base y el nuevo,
+`--sin-cache` y sin `equipo.json` (6 s en modo post: tres clips con grano, una transición, un recorte, un color y
+portada):
+
+| Variante                       | Base y nueva                         |
+| ------------------------------ | ------------------------------------ |
+| Por calidad (CRF), con portada | El mismo archivo                     |
+| HEVC, con portada y sin ella   | El mismo archivo                     |
+| 24 fps, con portada            | El mismo archivo                     |
+| Tasa media (`--bitrate media`) | Distinto, igual que base contra base |
+
+Con una tasa fija, libx264 con varios hilos no da los mismos bytes dos veces: la base contra sí misma da otro archivo
+en cada export (PSNR mínima por cuadro 47,9 dB base contra base; 47,5 dB base contra nueva). No es de este cambio.
+
+**Tiempos sin hardware** (30 s en modo post: 6 clips con grano, dos transiciones y un color; `--sin-cache` y luego un
+color cambiado; base y nueva alternadas, carga < 5, 4 núcleos; reloj y CPU de todos los procesos del export):
+
+| Export        | Base (CPU)      | Nueva (CPU)     |
+| ------------- | --------------- | --------------- |
+| En frío       | 29,5 s · 83,7 s | 30,1 s · 84,2 s |
+| En frío       | 23,3 s · 83,9 s | 28,7 s · 84,9 s |
+| Tras un color | 12,4 s · 30,8 s | 10,7 s · 31,1 s |
+| Tras un color | 10,6 s · 31,3 s | 11,0 s · 31,8 s |
+
+El CPU queda dentro del ruido (±1 %) y el MP4 es el mismo en las cuatro. `-progress` (lo que lee el avance) no cuesta:
+3 pares de un tramo con y sin él, 10,1–10,7 s de CPU cada uno. Antes, con otros agentes en la máquina (carga 5–19), el
+reloj iba de 101 a 139 s en frío para los dos: esa medida no sirve para comparar.
+
+**Lo que solo puede medir el dueño** (pendiente de medir en hardware). En una computadora con GPU, con la copia de
+desarrollo:
+
+```sh
+node -e "require('./skills/video-base/scripts/equipo.cjs').medirEncoder().then((e) => console.log(e))"
+npm run medir-exportar -- 2m
+```
+
+- El primero mide el encoder y lo deja en `equipo.json` (lo mismo que hace la app sola la primera vez); debe decir
+  `h264_nvenc`, `h264_qsv`, `h264_videotoolbox` o `h264_mf`. Si dice `libx264`, el hardware no ganó por 15 % y el
+  export irá por software.
+- `medir-exportar` dice en su cabecera el encoder que usa y, al final, la fila de 2 min «Tras cambiar un color» (el
+  estilo de los subtítulos) contra la meta: **66 s o menos** (5 veces menos que los 332 s de 21.A). Con la máquina sola,
+  y Whisper y la capa de Remotion de verdad.
+- También vale comparar el MP4 con uno por software: `--cambios --equivalencia` compara cada export con uno limpio.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del
