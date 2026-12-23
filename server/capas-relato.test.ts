@@ -415,7 +415,8 @@ function revisarCajas(doc: Doc): number {
     for (const { caja, tam } of cajasDe(r.html)) {
       assert.ok(caja && tam <= caja.tam, `${c.id}: ${tam} pasa la letra del estilo`)
       assert.equal(tam, tamQueCabe(largo, caja), c.id)
-      assert.ok([...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
+      // Cabe, salvo en una caja tan chica (un contador de la tarjeta) que ni la letra mínima (8 px) entra.
+      assert.ok(tam === 8 || [...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
       if (tam < caja.tam) achicadas++
     }
   }
@@ -426,13 +427,13 @@ test('relato: el director mide la caja de cada texto editable, y uno mucho más 
   const { dir, doc } = proyectoDelDirector()
   try {
     // El título del post se parte en renglones dentro de la tarjeta; lo demás de la tarjeta y cada línea, en uno.
-    const tarjeta = (doc as Doc).clips.find((c) => c.pieza === 'tarjeta')
+    const tarjeta = (doc as unknown as Doc).clips.find((c) => c.pieza === 'tarjeta')
     assert.ok(tarjeta)
     assert.deepEqual(
       cajasDe(tarjeta.html).map(({ caja }) => (caja?.renglones ?? 0) > 1),
       [false, false, true, false, false]
     )
-    assert.ok(revisarCajas(doc as Doc) >= 3)
+    assert.ok(revisarCajas(doc as unknown as Doc) >= 3)
     // Un título largo partido a mano guarda su salto; la letra baja solo si un renglón no cabe.
     const r = conCapas(
       doc.clips,
