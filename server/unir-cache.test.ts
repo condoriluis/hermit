@@ -444,3 +444,321 @@ test('un cambio solo de la capa rehace los tramos que toca y nada más', { skip:
   assert.deepEqual(despues.tramos.slice(1), antes.tramos.slice(1))
   assert.deepEqual(video('otra', true).tramos, despues.tramos, 'lo mismo que de cero')
 })
+
+/*
+ * El encoder de hardware en todo el export (Spec 21.E). Aquí no hay GPU: un «FFmpeg de hardware» de mentira corre
+ * `unir.py` con `subprocess.Popen` envuelto, apunta los argumentos de cada programa que lanza y, donde va un encoder de
+ * hardware, codifica con libx264 en su lugar. Así se ven los argumentos de verdad de cada codificación sin una GPU.
+ */
+
+const DRIVER = [
+  'import json, os, runpy, subprocess, sys',
+  'REGISTRO = os.environ["HERMIT_REGISTRO"]',
+  '# El n-ésimo tramo por hardware falla (0: ninguno), como una GPU que se queda sin sesiones a mitad.',
+  'FALLA = int(os.environ.get("HERMIT_FALLA_EN", "0"))',
+  'PROPIAS = {"-rc", "-cq", "-preset", "-global_quality", "-q:v", "-rate_control", "-quality"}',
+  'HARDWARE = ("_nvenc", "_qsv", "_videotoolbox", "_mf")',
+  'tramos = [0]',
+  'Original = subprocess.Popen',
+  'class Popen(Original):',
+  '    def __init__(self, args, *a, **k):',
+  '        if isinstance(args, (list, tuple)):',
+  '            args = [str(x) for x in args]',
+  '            with open(REGISTRO, "a", encoding="utf-8") as f:',
+  '                f.write(json.dumps(args) + "\\n")',
+  '            if os.path.basename(args[0]).startswith("ffmpeg") and "-c:v" in args:',
+  '                i = args.index("-c:v")',
+  '                enc = args[i + 1]',
+  '                if enc.endswith(HARDWARE):',
+  '                    if "pipe:0" in args:',
+  '                        tramos[0] += 1',
+  '                    if "pipe:0" in args and tramos[0] == FALLA:',
+  '                        args = [*args[:i], "-c:v", "no-existe", *args[i + 2:]]',
+  '                    else:',
+  '                        resto, j, limpio = args[i + 2:], 0, []',
+  '                        while j < len(resto):',
+  '                            if resto[j] in PROPIAS:',
+  '                                j += 2',
+  '                                continue',
+  '                            limpio.append(resto[j])',
+  '                            j += 1',
+  '                        sw = "libx265" if enc.startswith("hevc") else "libx264"',
+  '                        args = [*args[:i], "-c:v", sw, "-preset", "ultrafast", *limpio]',
+  '        super().__init__(args, *a, **k)',
+  'subprocess.Popen = Popen',
+  'sys.argv = sys.argv[1:]',
+  'runpy.run_path(sys.argv[0], run_name="__main__")',
+  ''
+].join('\n')
+
+/** Un APPDATA cuyo `equipo.json` dice que este encoder de hardware ganó la medida (`encoder_medido` de `hermit.py`). */
+function equipoCon(nombre: string): string {
+  const appdata = join(carpeta, `appdata-${nombre}`)
+  mkdirSync(join(appdata, 'youtube'), { recursive: true })
+  writeFileSync(join(appdata, 'youtube', 'equipo.json'), JSON.stringify({ encode: { nombre } }))
+  return appdata
+}
+
+type ConHardware = { stdout: string; llamadas: string[][]; mp4: string; hechos: number[]; motivos: string[] }
+
+/** Exporta `dir` en modo post con el FFmpeg de hardware de mentira y el encoder `nombre` en `equipo.json`. */
+function conHardware(
+  dir: string,
+  clips: Record<string, object>,
+  nombre: string,
+  falla = 0,
+  ...extra: string[]
+): ConHardware {
+  writeFileSync(join(dir, 'recortes.json'), JSON.stringify({ version: 2, clips, formato: 'vertical' }))
+  rmSync(join(dir, 'revision', 'exportar.clave'), { force: true })
+  const driver = join(carpeta, 'hardware.py')
+  writeFileSync(driver, DRIVER)
+  const registro = join(dir, 'llamadas.jsonl')
+  rmSync(registro, { force: true })
+  const mp4 = join(dir, 'out', 'video.mp4')
+  const r = spawnSync(
+    python,
+    [
+      ...['-B', '-X', 'utf8', driver, unir, 'video', '--estilo', 'prueba', '--en', dir, '--formato', 'vertical'],
+      ...['--resolucion', '720p', '--post', '--fuentes', join(dir, 'fuentes.json'), '--salida', mp4, ...extra]
+    ],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        APPDATA: equipoCon(nombre),
+        HERMIT_REGISTRO: registro,
+        HERMIT_FALLA_EN: String(falla)
+      }
+    }
+  )
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+  return {
+    stdout: r.stdout,
+    llamadas: readFileSync(registro, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as string[]),
+    mp4: createHash('md5').update(readFileSync(mp4)).digest('hex'),
+    hechos: [...r.stdout.matchAll(/^Tramo (\d+) de \d+/gm)].map((m) => Number(m[1])),
+    motivos: [...r.stdout.matchAll(/^Tramo \d+ de \d+ \(cuadros \d+-\d+\): se hace; (.+)$/gm)].map((m) => m[1])
+  }
+}
+
+/** Lo que `unir.py` deja por software a propósito, con su razón (`SOFTWARE_A_PROPOSITO`). */
+function softwareAProposito(): Record<string, string> {
+  const r = spawnSync(
+    python,
+    [
+      '-B',
+      '-c',
+      'import json, sys; sys.path.insert(0, sys.argv[1]); import unir; print(json.dumps(unir.SOFTWARE_A_PROPOSITO))',
+      join(unir, '..')
+    ],
+    { encoding: 'utf8', cwd: carpeta }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  return JSON.parse(r.stdout)
+}
+
+/** Si una llamada a FFmpeg solo hace audio: sin `-c:v`, todo lo que entra es WAV o lo que sale es WAV. */
+function soloAudio(args: string[]): boolean {
+  const entradas = args.flatMap((a, i) => (args[i - 1] === '-i' ? [a] : []))
+  return entradas.every((e) => /\.wav$/i.test(e)) || /\.wav$/i.test(args.at(-1) ?? '') || args.includes('-vn')
+}
+
+test('cada codificación del export usa encoder_video o lleva su razón para ir por software', {
+  skip: !hay
+}, () => {
+  const razones = softwareAProposito()
+  for (const [donde, razon] of Object.entries(razones))
+    assert.ok(razon.trim().length > 20, `${donde}: sin una razón escrita`)
+  // En el código: cada encoder escrito a mano en los scripts del export está en la lista, con su razón.
+  const scripts = join(VIDEO_BASE, 'scripts')
+  const archivos = {
+    'unir.py': join(scripts, 'unir.py'),
+    'subtitulos.py': join(scripts, 'subtitulos.py'),
+    'portada.mjs': join(scripts, 'portada.mjs'),
+    'overlays/render.mjs': join(VIDEO_BASE, 'overlays', 'render.mjs')
+  }
+  for (const [nombre, ruta] of Object.entries(archivos))
+    for (const m of readFileSync(ruta, 'utf8').matchAll(/["'](?:-c:v|-vcodec|-codec:v)["'],\s*["']([\w-]+)["']/g))
+      assert.ok(razones[`${nombre}: ${m[1]}`], `${nombre} codifica con ${m[1]} a mano y no dice por qué`)
+  // En lo que corre: con un encoder de hardware medido, cada FFmpeg del export usa ese, copia o va en la lista.
+  const dir = proyectoDe('auditoria', 3)
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=red:s=720x1280', '-frames:v', '1', join(dir, 'portada.png'))
+  const r = conHardware(dir, { 'esc-02': { transicion: 'fade' } }, 'h264_nvenc')
+  const ffmpegs = r.llamadas.filter((a) => /ffmpeg(\.exe)?$/.test(a[0]) && !a.includes('-version'))
+  assert.ok(ffmpegs.length > 0)
+  const codificaciones = new Map<string, number>()
+  for (const args of ffmpegs) {
+    const codecs = args.flatMap((a, i) => (['-c:v', '-vcodec', '-codec:v'].includes(args[i - 1] ?? '') ? [a] : []))
+    if (!codecs.length && args[args.indexOf('-c') + 1] === 'copy') codecs.push('copy')
+    if (!codecs.length) {
+      assert.ok(soloAudio(args), `codifica video sin decir con qué (el de por defecto es software): ${args.join(' ')}`)
+      continue
+    }
+    for (const c of codecs) {
+      codificaciones.set(c, (codificaciones.get(c) ?? 0) + 1)
+      assert.ok(
+        c === 'h264_nvenc' || c === 'copy' || razones[`unir.py: ${c}`],
+        `${c} por software sin razón: ${args.join(' ')}`
+      )
+    }
+  }
+  // Los tres tramos y la portada, con el encoder de hardware (más la prueba de que abre).
+  assert.ok((codificaciones.get('h264_nvenc') ?? 0) >= 5, JSON.stringify([...codificaciones]))
+  // La portada no hace que el video se codifique dos veces: va como un tramo más, sin `portada.mjs`.
+  const nodes = r.llamadas.filter((a) => /node(\.exe)?$/.test(a[0]))
+  assert.ok(!nodes.some((a) => a.some((x) => x.endsWith('portada.mjs'))), 'no se llama a portada.mjs')
+  const sonda = (archivo: string) =>
+    JSON.parse(
+      spawnSync(
+        'ffprobe',
+        [
+          ...['-v', 'error', '-select_streams', 'v:0', '-count_packets'],
+          ...['-show_entries', 'stream=nb_read_packets:format_tags=comment', '-of', 'json', archivo]
+        ],
+        { encoding: 'utf8' }
+      ).stdout
+    ) as { streams: { nb_read_packets: string }[]; format: { tags?: { comment?: string } } }
+  const conHw = sonda(join(dir, 'out', 'video.mp4'))
+  assert.equal(conHw.format.tags?.comment, 'hermit-portada', 'lleva la marca de la portada')
+  // Los mismos cuadros que por software, donde la pone `portada.mjs`: el video y la portada delante.
+  porTramos(dir, { 'esc-02': { transicion: 'fade' } })
+  const sinHw = sonda(join(dir, 'out', 'video.mp4'))
+  assert.equal(sinHw.format.tags?.comment, 'hermit-portada')
+  assert.equal(conHw.streams[0].nb_read_packets, sinHw.streams[0].nb_read_packets)
+})
+
+test('otro encoder cambia la clave de cada tramo, y nunca se juntan tramos de dos encoders', { skip: !hay }, () => {
+  const dir = proyectoDe('encoders', 3)
+  const software = porTramos(dir, {})
+  assert.deepEqual(software.hechos, [1, 2, 3])
+  // Con un encoder de hardware medido, cada tramo es otro: su clave lleva el encoder con sus argumentos.
+  const nvenc = conHardware(dir, {}, 'h264_nvenc')
+  assert.deepEqual(nvenc.hechos, [1, 2, 3])
+  for (const m of nvenc.motivos) assert.match(m, /codificar/)
+  // Otro color en el segundo clip, por software: los tres tramos de software otra vez en la caché.
+  const color = { 'esc-02': { color: { brillo: 0.2 } } }
+  const otro = porTramos(dir, color)
+  // Lo mismo con el de hardware, que falla a mitad (en el segundo tramo que hace): lo hecho con hardware no se junta
+  // con lo de software; el video entero va por software y sale el mismo MP4 que por software.
+  const mitad = conHardware(dir, color, 'h264_nvenc', 2)
+  assert.match(mitad.stdout, /El encoder h264_nvenc falló a mitad del video/)
+  assert.equal(mitad.mp4, otro.mp4)
+  const cache = join(dir, 'revision', 'cache')
+  const indice = JSON.parse(readFileSync(join(cache, 'indice.json'), 'utf8')) as Record<
+    string,
+    { tipo?: string; partes?: Record<string, string> }
+  >
+  const codificar = new Set(
+    Object.values(indice)
+      .filter((d) => d.tipo === 'tramo')
+      .map((d) => d.partes?.codificar)
+  )
+  assert.equal(codificar.size, 1, 'todos los tramos que quedan, del mismo encoder')
+  // Y si aun así la caché diera tramos de dos encoders, no se juntan.
+  const guarda = spawnSync(
+    python,
+    [
+      '-B',
+      '-c',
+      [
+        'import json, sys',
+        'from pathlib import Path',
+        'sys.path.insert(0, sys.argv[1])',
+        'import unir',
+        'c = unir.Cache(Path(sys.argv[2]), False)',
+        'nombres = [n for n, d in c.indice.items() if d.get("tipo") == "tramo"]',
+        'c.indice[nombres[0]]["partes"]["codificar"] = "otro"',
+        'unir.un_encoder(c, [c.ruta(n) for n in nombres])'
+      ].join('\n'),
+      join(unir, '..'),
+      cache
+    ],
+    { encoding: 'utf8', cwd: dir }
+  )
+  assert.notEqual(guarda.status, 0)
+  assert.match(guarda.stderr, /dos encoders/)
+})
+
+test('los argumentos de cada encoder de hardware son los que acepta su FFmpeg', { skip: !hay }, (t) => {
+  const r = spawnSync(
+    python,
+    [
+      '-B',
+      '-c',
+      [
+        'import json, sys',
+        'sys.path.insert(0, sys.argv[1])',
+        'import hermit',
+        'out = []',
+        'for nombre in hermit._ENCODERS:',
+        '    hermit.encoder_medido = lambda n=nombre: n',
+        '    for codec in ("h264", "hevc"):',
+        '        for tasa in (None, ("12M", "15M", "24M"), ("3M", "4M", "6M")):',
+        '            out.append({"medido": nombre, "codec": codec, "tasa": tasa,',
+        '                        "args": hermit.encoder_video(18, codec, tasa)})',
+        'print(json.dumps(out))'
+      ].join('\n'),
+      join(unir, '..')
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  const casos = JSON.parse(r.stdout) as { medido: string; codec: string; tasa: string[] | null; args: string[] }[]
+  assert.equal(casos.length, 4 * 2 * 3)
+  const compilados = spawnSync('ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout
+  // Opciones de cualquier encoder de FFmpeg (no las lista `-h encoder=`).
+  const GENERICAS = new Set(['b:v', 'maxrate', 'bufsize', 'pix_fmt', 'tag:v', 'global_quality', 'q:v'])
+  for (const caso of casos) {
+    const [, enc, ...resto] = caso.args
+    assert.equal(caso.args[0], '-c:v')
+    assert.ok(!enc.startsWith('lib'), `${caso.medido} ${caso.codec}: un encoder de hardware, no ${enc}`)
+    assert.equal(enc.startsWith('hevc'), caso.codec === 'hevc', `${caso.medido} ${caso.codec}: ${enc}`)
+    // Por tasa, la del preset; por calidad, sin tasa.
+    if (caso.tasa)
+      assert.deepEqual(resto.slice(resto.indexOf('-b:v'), resto.indexOf('-b:v') + 6), [
+        '-b:v',
+        caso.tasa[0],
+        '-maxrate',
+        caso.tasa[1],
+        '-bufsize',
+        caso.tasa[2]
+      ])
+    else assert.ok(!resto.includes('-b:v'), `${enc} por calidad no lleva tasa`)
+    if (!new RegExp(`^ V\\S* ${enc} `, 'm').test(compilados)) {
+      t.diagnostic(`${enc} no está en este FFmpeg: solo se revisa la forma de sus argumentos`)
+      continue
+    }
+    const ayuda = spawnSync('ffmpeg', ['-hide_banner', '-h', `encoder=${enc}`], { encoding: 'utf8' }).stdout
+    type Opcion = { min?: number; max?: number; valores: Set<string> }
+    const opciones = new Map<string, Opcion>()
+    let actual: Opcion | undefined
+    for (const linea of ayuda.split('\n')) {
+      const o = /^ {2}-(\S+)\s+<\w+>.*?(?:\(from (\S+) to (\S+)\))?/.exec(linea)
+      if (o) {
+        const num = (x?: string) => (x === undefined || !/^-?[\d.]+$/.test(x) ? undefined : Number(x))
+        actual = { min: num(o[2]), max: num(o[3]), valores: new Set() }
+        opciones.set(o[1], actual)
+        continue
+      }
+      const v = /^ {5}(\S+)\s+/.exec(linea)
+      if (v && actual) actual.valores.add(v[1])
+    }
+    const formatos = (/Supported pixel formats: (.+)/.exec(ayuda)?.[1] ?? '').trim().split(/\s+/)
+    for (let i = 0; i < resto.length; i += 2) {
+      const nombre = resto[i].slice(1)
+      const valor = resto[i + 1]
+      if (nombre === 'pix_fmt') assert.ok(formatos.includes(valor), `${enc} no acepta -pix_fmt ${valor} (${formatos})`)
+      if (GENERICAS.has(nombre)) continue
+      const op = opciones.get(nombre)
+      assert.ok(op, `${enc} no tiene la opción -${nombre}`)
+      if (op.valores.size && !/^-?[\d.]+$/.test(valor))
+        assert.ok(op.valores.has(valor), `${enc} -${nombre} ${valor}: no es uno de ${[...op.valores]}`)
+      else if (op.min !== undefined && op.max !== undefined)
+        assert.ok(Number(valor) >= op.min && Number(valor) <= op.max, `${enc} -${nombre} ${valor} fuera de rango`)
+    }
+  }
+})
