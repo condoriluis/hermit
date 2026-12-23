@@ -180,7 +180,7 @@ campos nuevos son opcionales: un proyecto que ya existe abre y exporta como hoy.
 | **Halo**              | `neon`               | Relleno claro con trazo oscuro fino; solo la palabra activa brilla con el color del acento.                           | Trazo 0,04 em; halo 0,25 em del acento al 70 %; acento `--accent`.                                                    |
 | **Relieve**           | `contorno`           | Letra redonda y gruesa con trazo ancho y una sombra dura desplazada que le da volumen.                                | Lilita One o Archivo Black; trazo 0,10 em; sombra dura 0,06 em abajo a la derecha, `--media-bg`.                      |
 | **Bloque** (nuevo)    | reemplaza la 7.ª     | Frase en minúsculas dentro de una sola tarjeta redondeada que abarca todos los renglones; la palabra activa en color. | Figtree 800; tarjeta `--panel` `#12161b` al 90 %, radio 0,30 em; acento `--accent`.                                   |
-| **Una a una** (nuevo) | —                    | Una sola palabra grande en el centro, la que suena, que entra con «Pop». Para ritmo rápido.                           | Anton o Bebas Neue; tamaño 1,6 × el base; trazo 0,06 em; animación «Pop» por palabra.                                 |
+| **Una a una** (nuevo) | —                    | Una sola palabra grande en el centro, la que suena, que entra con un fundido. Para ritmo rápido.                     | Anton o Bebas Neue; tamaño 1,6 × el base; trazo 0,06 em; animación «Fundido» por palabra.                             |
 
 ### Las 6 animaciones (para subtítulos y textos)
 
@@ -332,6 +332,54 @@ Abre con su estilo y el archivo no cambia. Al exportar:
 - la 7.ª plantilla de antes es la tarjeta de Bloque.
 
 `server/subtitulos.test.ts` («un proyecto de antes…») fija ese ASS.
+
+## 22.C2: las 6 animaciones, hechas (#216)
+
+Fundido (`fade`), Pop (`pop`), Subir (`slide`), Zoom suave (`zoom`), Palabra a palabra (`palabras`) y Máquina de
+escribir (`maquina`), más Ninguna, para los subtítulos y los textos. Cada una entra y sale; su duración (0,1–0,6 s), su
+curva (suave, lineal o pausada) y lo suyo se editan en el Inspector (`ControlesAnimacion` de `Editor.tsx`): el rebote de
+Pop (0–0,15), la dirección y el recorrido de Subir (en `em`), la escala de partida de Zoom suave (1,05–1,30), el tiempo
+entre palabras y el recorrido de Palabra a palabra, y las letras por segundo (15–40) y el cursor de Máquina de escribir.
+
+- **Una tabla:** lo que vale cada una por omisión y sus rangos están en `MEDIDAS_SUB.animaciones` y `rangosAnim`, con su
+  copia en `estado.mjs` y en `unir.py`; `server/subtitulos-renderers.test.ts` las compara.
+- **Una cuenta:** `estadoAnim` (`estado.mjs`) da la pose de cada momento a la previa y a Remotion; `estado_anim` de
+  `unir.py` es la misma, y `server/subtitulos.test.ts` las compara a cada centésima. La curva se parte en 6 tramos rectos
+  a centésimas de segundo (y el pico de Pop): el CSS interpola entre ellos y el ASS pone un evento por tramo con `\t`
+  lineal, `\move` y el alfa de cada color.
+- **En el CSS**, con animación, cada capa de un subtítulo se funde por su cuenta y la sombra va en su propia capa
+  (`capaAnimada`): libass funde letra, trazo y sombra por separado, y la sombra se ve a través de la letra que se funde.
+- **En el ASS**, `\pos` y `\move` van en píxeles enteros, como los subtítulos quietos.
+- **Máquina de escribir** recorre la frase en los textos y la palabra en los subtítulos; lo que aún no se escribió ocupa
+  su sitio, oculto, y el cursor no ocupa nada.
+- **Lo de antes:** un texto con `fade`, `pop` o `slide` y sin `anim` es uno de antes y sigue con sus números. Los
+  subtítulos animan si el proyecto lo pide; si no, toman la de su estilo: Ninguna en todos salvo Una a una, que lleva
+  Fundido en cada palabra. Un proyecto de antes se guarda igual byte a byte y su ASS no cambia (`server/subtitulos.test.ts`).
+
+Medido en Nítido («¿Qué pasó aquí?», de 0,5 a 2,5 s), MAD de zona contra el cuadro suelto de Remotion, en un cuadro de la
+entrada, uno del medio y uno de la salida:
+
+| Animación            | Previa             | ASS                |
+| -------------------- | ------------------ | ------------------ |
+| Fundido              | 0,05 · 0,02 · 0,06 | 2,20 · 2,75 · 2,47 |
+| Pop                  | 0,02 · 0,02 · 0,02 | 4,27 · 2,75 · 4,30 |
+| Subir                | 0,13 · 0,02 · 0,13 | 3,95 · 2,75 · 2,56 |
+| Zoom suave           | 0,12 · 0,02 · 0,12 | 2,69 · 2,75 · 2,77 |
+| Palabra a palabra    | 0,13 · 0,02 · 0,06 | 4,27 · 2,65 · 2,47 |
+| Máquina de escribir  | 0,03 · 0,02 · 0,17 | 2,17 · 2,65 · 1,64 |
+| Una a una (Fundido)  | 0,01 · 0,02 · 0,02 | 1,40 · 2,18 · 3,27 |
+
+Una a una se mide con su animación por omisión, Fundido en cada palabra («PASÓ» entra a 1,115 s y «AQUÍ?» sale a 2,50
+s: cuadros 35, 45 y 73).
+
+**Diferencia conocida del ASS:** Una a una con Pop elegido a mano sale en el ASS algo distinta de Remotion: 5,14 al
+entrar «PASÓ» y 7,68 al salir «AQUÍ?» (2,18 quieta). La pose es la misma en los dos (escala 1,042 en el cuadro 73, la
+caja de la letra a menos de 1 px), pero libass y Chrome dibujan distinto una letra tan grande (Anton a 1,6×) con su trazo
+mientras se escala; ni corriendo el sitio, el trazo, la sombra o la escala (con `\fs` en vez de `\fscx`) baja de 5,39.
+No entra en el barrido.
+
+En los textos, la previa queda entre 0,25 y 0,53 contra Remotion. Su ASS se mide contra el ASS del mismo texto quieto:
+el aspecto de los textos en el ASS es #219, y cuando entre se miden contra Remotion directo.
 
 ## Lo que no se pudo comprobar
 
