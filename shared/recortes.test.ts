@@ -48,7 +48,14 @@ import {
   rutaDeFuente,
   serializarRecortes,
   topeDeFuente,
-  tramosDe
+  tramosDe,
+  bloquesDe,
+  DURACION_POR_TRANSICION,
+  duracionTransicion,
+  limpiarAjuste,
+  normalizarParamsTransicion,
+  TRANSICIONES,
+  TRANSICIONES_MENU
 } from './recortes.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
@@ -749,4 +756,122 @@ test('la música que pasa del final del video se apaga con él; la que acaba ant
   // Entra a medio segundo del final: el fundido es el 90 % de lo que suena, como en `unir.py`.
   const tarde = { ...a, en: 9.5 }
   assert.ok(Math.abs(gananciaAlFinal(tarde, total - 0.45 / 2, total) - 0.5) < 1e-9)
+})
+
+/* ---------- Las transiciones de la Spec 22.D1 ---------- */
+
+test('el menú tiene las 8 de la decisión 2, y las 9 que salen siguen valiendo', () => {
+  assert.deepEqual(TRANSICIONES_MENU, [
+    ['fade', 'Fundido'],
+    ['fadeblack', 'Fundido a negro'],
+    ['fadewhite', 'Destello'],
+    ['empuje', 'Empuje'],
+    ['zoom', 'Zoom'],
+    ['desenfoque', 'Desenfoque'],
+    ['giro', 'Giro'],
+    ['latigazo', 'Latigazo']
+  ])
+  const ocultas = ['dissolve', 'slideleft', 'slideright', 'slideup', 'slidedown', 'circleopen', 'circleclose']
+  for (const id of [...ocultas, 'pixelize', 'radial', ...TRANSICIONES_MENU.map(([id]) => id)])
+    assert.ok(TRANSICIONES.has(id), id)
+  assert.equal(TRANSICIONES.size, 17)
+  for (const id of ['dissolve', 'radial']) assert.equal(limpiarAjuste({ transicion: id })?.transicion, id)
+})
+
+test('cada transición tiene su duración por defecto, y solo se guarda la que es otra', () => {
+  assert.deepEqual(DURACION_POR_TRANSICION, {
+    fadewhite: 0.3,
+    fade: 0.4,
+    fadeblack: 0.6,
+    empuje: 0.35,
+    zoom: 0.4,
+    desenfoque: 0.5,
+    giro: 0.5,
+    latigazo: 0.25
+  })
+  // Las que salen del menú y el corte, la de siempre.
+  for (const id of ['dissolve', 'pixelize', '', undefined]) assert.equal(duracionTransicion(id), 0.4)
+  assert.equal(limpiarAjuste({ transicion: 'fadeblack', transicionDur: 0.6 })?.transicionDur, undefined)
+  assert.equal(limpiarAjuste({ transicion: 'fadeblack', transicionDur: 0.4 })?.transicionDur, 0.4)
+  assert.equal(limpiarAjuste({ transicion: 'latigazo', transicionDur: 0.25 })?.transicionDur, undefined)
+  assert.equal(limpiarAjuste({ transicion: 'empuje', transicionDur: 0.9 })?.transicionDur, 0.9)
+  assert.equal(limpiarAjuste({ transicion: 'dissolve', transicionDur: 0.4 })?.transicionDur, undefined)
+  const cortes = limpiarAjuste(
+    {
+      cortes: [
+        { t: 1, transicion: 'giro', transicionDur: 0.5 },
+        { t: 2, transicion: 'giro', transicionDur: 0.4 }
+      ]
+    },
+    8
+  )?.cortes
+  assert.deepEqual(cortes, [
+    { t: 1, transicion: 'giro' },
+    { t: 2, transicion: 'giro', transicionDur: 0.4 }
+  ])
+  // En la línea de tiempo, sin `transicionDur`, la unión dura lo de su tipo; con él, lo suyo (y su tope, como hoy).
+  const pos = calcularPosiciones([clip('esc-01', 4), clip('esc-02', 4), clip('esc-03', 4), clip('esc-04', 0.6)], {
+    'esc-01': { transicion: 'latigazo' },
+    'esc-02': { transicion: 'fadeblack', transicionDur: 1.1 },
+    'esc-03': { transicion: 'desenfoque' }
+  })
+  // La tercera, 0,5 s, no cabe en el clip de 0,6 s: queda en su tope.
+  assert.deepEqual(
+    pos.trans.map((t) => Math.round(t * 1000) / 1000),
+    [0.25, 1.1, 0.4, 0]
+  )
+  assert.equal(pos.eff[0].transicionDur, 0.25)
+  assert.equal(pos.eff[2].transicionDur, 0.5)
+})
+
+test('`transicionParams` guarda solo lo que admite cada transición y no es su valor por defecto', () => {
+  assert.deepEqual(normalizarParamsTransicion('empuje', { dir: 'arriba', curva: 'lineal', fuerza: 0.7, otro: 1 }), {
+    dir: 'arriba',
+    curva: 'lineal'
+  })
+  assert.equal(normalizarParamsTransicion('empuje', { dir: 'izquierda', curva: 'suave' }), undefined)
+  assert.deepEqual(normalizarParamsTransicion('giro', { dir: 'arriba', fuerza: 1.7 }), { fuerza: 1 })
+  assert.deepEqual(normalizarParamsTransicion('giro', { dir: 'izquierda', fuerza: 0.333 }), {
+    dir: 'izquierda',
+    fuerza: 0.33
+  })
+  assert.deepEqual(normalizarParamsTransicion('zoom', { dir: 'abajo', fuerza: -2, curva: 'rebote' }), { fuerza: 0 })
+  assert.deepEqual(normalizarParamsTransicion('latigazo', { curva: 'suave', fuerza: 0.5 }), { curva: 'suave' })
+  assert.equal(normalizarParamsTransicion('desenfoque', { fuerza: Number.NaN, curva: 'suave' }), undefined)
+  assert.equal(normalizarParamsTransicion('fade', { curva: 'lineal' }), undefined)
+  assert.equal(normalizarParamsTransicion('zoom', 'fuerte'), undefined)
+  assert.equal(normalizarParamsTransicion('zoom', [0.9]), undefined)
+  // En el clip y en cada corte, junto a su transición; una que no los lleva los pierde.
+  const r = limpiarAjuste(
+    {
+      transicion: 'zoom',
+      transicionParams: { fuerza: 0.8 },
+      cortes: [
+        { t: 1, transicion: 'empuje', transicionParams: { dir: 'abajo' } },
+        { t: 2, transicion: 'dissolve', transicionParams: { dir: 'abajo' } }
+      ]
+    },
+    8
+  )
+  assert.ok(r)
+  assert.deepEqual(r.transicionParams, { fuerza: 0.8 })
+  assert.deepEqual(r.cortes, [
+    { t: 1, transicion: 'empuje', transicionParams: { dir: 'abajo' } },
+    { t: 2, transicion: 'dissolve' }
+  ])
+  assert.equal(limpiarAjuste({ transicion: 'fade', transicionParams: { fuerza: 0.8 } })?.transicionParams, undefined)
+  // Se guarda con el resto y llega a los bloques de la línea de tiempo.
+  const doc = serializarRecortes({ 'esc-01': r }, new Set(['esc-01']))
+  assert.deepEqual(doc.clips['esc-01'].transicionParams, { fuerza: 0.8 })
+  const bloques = bloquesDe(clip('esc-01'), r)
+  assert.deepEqual(
+    bloques.map((b) => [b.transicion, b.transicionParams]),
+    [
+      ['empuje', { dir: 'abajo' }],
+      ['dissolve', undefined],
+      ['zoom', { fuerza: 0.8 }]
+    ]
+  )
+  const pos = calcularPosiciones([clip('esc-01'), clip('esc-02')], { 'esc-01': r })
+  assert.deepEqual(pos.eff[2].transicionParams, { fuerza: 0.8 })
 })

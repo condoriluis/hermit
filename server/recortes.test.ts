@@ -34,6 +34,7 @@ import {
   sumaQuita,
   tramosDe,
   TRANSICIONES,
+  TRANSICIONES_MENU,
   TRANSICIONES_UI,
   trocearSubtitulos,
   type ClipRecorte
@@ -314,9 +315,9 @@ test('F3: velocidad, copias virtuales, freeze, formato y keyframes', () => {
 
 test('F4: SRT, reparto de palabras, overlay de texto y duración de transiciones', () => {
   assert.equal(TRANSICIONES_UI.length, 13)
-  assert.equal(TRANSICIONES.size, 12)
+  assert.equal(TRANSICIONES.size, 17)
   for (const t of TRANSICIONES) {
-    assert.ok(TRANSICIONES_UI.some(([id]) => id === t))
+    assert.ok(TRANSICIONES_UI.some(([id]) => id === t) || TRANSICIONES_MENU.some(([id]) => id === t))
   }
 
   const srtText =
