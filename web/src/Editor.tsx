@@ -34,14 +34,24 @@ import type {
   SnapshotEdicion,
   SubtituloItem
 } from './RecortesClip'
-import { FUENTES_TEXTO, repartirCarrilesAudio, type EstadoPistaAudio, type PistaAudio } from '../../shared/recortes'
+import {
+  ANIMACIONES_TEXTO,
+  CURVAS_ANIM,
+  FUENTES_TEXTO,
+  normalizarAnim,
+  repartirCarrilesAudio,
+  type EstadoPistaAudio,
+  type PistaAudio
+} from '../../shared/recortes'
 import {
   cuadroVideo,
   entraEnFranjaBotones,
   estiloSub,
+  type IdAnimacion,
   idEstiloSub,
   letraSubtitulos,
   MEDIDAS_SUB,
+  type ParamsAnim,
   tamanoTextoNuevo
 } from '../../shared/subtitulos'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
@@ -1447,7 +1457,9 @@ export function Editor(props: PropsDeVideo) {
       desde,
       hasta,
       plantilla: 'titulo' as const,
-      animacion: 'pop' as const,
+      animacion: MEDIDAS_SUB.animacion,
+      // Con sus parámetros: la animación de 22.C2, con entrada y salida (sin ellos sería la de antes).
+      anim: { dur: MEDIDAS_SUB.animaciones[MEDIDAS_SUB.animacion].dur },
       x: 0.5,
       y: 0.22,
       escala: 1,
@@ -2172,21 +2184,11 @@ export function Editor(props: PropsDeVideo) {
                         ))}
                       </div>
                     </div>
-                    <div className="rec-campo">
-                      <span className="muted">Animación entrada</span>
-                      <div className="rec-pills">
-                        {(['pop', 'fade', 'slide', 'ninguna'] as const).map((an) => (
-                          <button
-                            key={an}
-                            type="button"
-                            className={`rec-pill${(textoObj.animacion ?? 'pop') === an ? ' activa' : ''}`}
-                            onClick={() => setT({ animacion: an })}
-                          >
-                            {an}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <ControlesAnimacion
+                      animacion={textoObj.animacion ?? MEDIDAS_SUB.animacion}
+                      anim={textoObj.anim}
+                      poner={(animacion, anim) => setT({ animacion, anim })}
+                    />
                     <div className="rec-campo">
                       <span className="muted">Fuente</span>
                       <Picker
@@ -2385,6 +2387,11 @@ export function Editor(props: PropsDeVideo) {
                         ))}
                       </div>
                     </div>
+                    <ControlesAnimacion
+                      animacion={est.animacion ?? base.animacion}
+                      anim={est.anim}
+                      poner={(animacion, anim) => setEst({ animacion, anim })}
+                    />
                     <div className="rec-campo">
                       <span className="muted">Fuente</span>
                       <Picker
@@ -3983,6 +3990,108 @@ function useEdicion(sessionId: string) {
 
 /** El panel de la pieza Subtitulos: tamaño, color, fuente y corrimiento. Cuando el estilo declara `colores` del
  *  karaoke (los tres estados palabra a palabra, como el stickman), se editan esos en vez del color y la caja. */
+/** Un número con coma decimal y `d` decimales, para las etiquetas. */
+const conComa = (n: number, d = 2) => n.toFixed(d).replace('.', ',')
+
+/**
+ * Los controles de la animación de un texto o de los subtítulos (Spec 22.C2): cuál, cuánto dura su entrada (y su
+ * salida), su curva y lo propio de cada una. Lo que no se cambió sale de `MEDIDAS_SUB.animaciones`; al elegir otra, solo
+ * se guarda su duración (los demás parámetros vuelven a los suyos).
+ */
+function ControlesAnimacion({
+  animacion,
+  anim,
+  poner
+}: {
+  animacion: IdAnimacion
+  anim?: ParamsAnim
+  poner: (animacion: IdAnimacion, anim: ParamsAnim | undefined) => void
+}) {
+  const def: Partial<Record<keyof ParamsAnim, unknown>> | undefined =
+    animacion === 'ninguna' ? undefined : MEDIDAS_SUB.animaciones[animacion]
+  const valor = (k: keyof ParamsAnim) => anim?.[k] ?? def?.[k]
+  const num = (k: keyof ParamsAnim) => Number(valor(k))
+  const cambiar = (patch: ParamsAnim) => poner(animacion, normalizarAnim({ dur: num('dur'), ...anim, ...patch }))
+  const r = MEDIDAS_SUB.rangosAnim
+  const deslizador = (k: keyof typeof r, etiqueta: string, paso: number) => (
+    <label className="rec-campo">
+      <span className="muted">{etiqueta}</span>
+      <input
+        type="range"
+        min={r[k][0]}
+        max={r[k][1]}
+        step={paso}
+        value={num(k)}
+        onChange={(ev) => cambiar({ [k]: Number(ev.target.value) })}
+      />
+    </label>
+  )
+  const pills = <T extends string | boolean>(
+    etiqueta: string,
+    opciones: { id: T; nombre: string }[],
+    actual: unknown,
+    elegir: (id: T) => void
+  ) => (
+    <div className="rec-campo">
+      <span className="muted">{etiqueta}</span>
+      <div className="rec-pills">
+        {opciones.map((o) => (
+          <button
+            key={String(o.id)}
+            type="button"
+            className={`rec-pill${actual === o.id ? ' activa' : ''}`}
+            onClick={() => elegir(o.id)}
+          >
+            {o.nombre}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+  return (
+    <>
+      {pills('Animación', ANIMACIONES_TEXTO, animacion, (id) =>
+        poner(id, id === 'ninguna' ? undefined : { dur: MEDIDAS_SUB.animaciones[id].dur })
+      )}
+      {animacion !== 'ninguna' && (
+        <>
+          <div className="rec-grid-2">
+            {deslizador('dur', `Duración (${conComa(num('dur'))} s)`, 0.01)}
+            {animacion === 'pop' && deslizador('rebote', `Rebote (${Math.round(num('rebote') * 100)}%)`, 0.01)}
+            {animacion === 'zoom' && deslizador('escala', `Escala inicial (${Math.round(num('escala') * 100)}%)`, 0.01)}
+            {animacion === 'maquina' && deslizador('letras', `Letras por segundo (${num('letras')})`, 1)}
+            {(animacion === 'slide' || animacion === 'palabras') &&
+              deslizador('recorrido', `Recorrido (${conComa(num('recorrido'))} em)`, 0.05)}
+            {animacion === 'palabras' &&
+              deslizador('porPalabra', `Entre palabras (${conComa(num('porPalabra'))} s)`, 0.01)}
+          </div>
+          {pills('Curva', CURVAS_ANIM, valor('curva'), (curva) => cambiar({ curva }))}
+          {animacion === 'slide' &&
+            pills(
+              'Dirección',
+              [
+                { id: 'arriba' as const, nombre: 'Hacia arriba' },
+                { id: 'abajo' as const, nombre: 'Hacia abajo' }
+              ],
+              valor('direccion'),
+              (direccion) => cambiar({ direccion })
+            )}
+          {animacion === 'maquina' &&
+            pills(
+              'Cursor',
+              [
+                { id: true, nombre: 'Con cursor' },
+                { id: false, nombre: 'Sin cursor' }
+              ],
+              valor('cursor'),
+              (cursor) => cambiar({ cursor })
+            )}
+        </>
+      )}
+    </>
+  )
+}
+
 function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: EstiloSubtitulo }) {
   const { ed, error, cambiar } = useEdicion(sessionId)
   if (!ed) return null
