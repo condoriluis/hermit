@@ -33,7 +33,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 BASE = Path(__file__).resolve().parent
 PROYECTO = Path.cwd()
 sys.path.insert(0, str(BASE))
-from hermit import encoder_video, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
+from hermit import encoder_para, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # Palabras por línea, tipografía propia (`archivo` en assets/fonts, `fuente` es el nombre de familia ASS) y color de la
@@ -284,7 +284,8 @@ def main() -> None:
     subprocess.run(
         ["ffmpeg", "-nostdin", "-y", "-v", "error", *entradas, *maps,
          "-vf", f"subtitles={ass_path.name}:fontsdir={fuentes}:charenc=UTF-8",
-         *encoder_video(18),
+         # El de hardware si ganó la medida y abre hoy; si no, libx264 (Spec 21.E).
+         *encoder_para(ancho, alto, 18),
          "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", salida.name],
         cwd=salida.parent, check=True,
     )

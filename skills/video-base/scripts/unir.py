@@ -94,9 +94,25 @@ CORTE_SUTIL = 0.02
 # La tasa, el tope y el búfer de video de cada preset de exportación («auto» va por calidad, CRF 18).
 TASAS = {"alta": ("12M", "15M", "24M"), "media": ("6M", "8M", "12M"), "ligera": ("3M", "4M", "6M")}
 RECORTES = PROYECTO / "recortes.json"
+# Lo que se codifica por software a propósito en el camino de «Exportar MP4», con su razón (Spec 21.E). Todo lo demás que
+# sale en video va con `encoder_video`/`encoder_para` de hermit.py: el encoder de hardware si ganó la medida y abre, y si
+# no, libx264/libx265. La lista entera, con cada codificación, está en docs/agents/rendimiento.md («Spec 21.E»), y
+# `server/unir-cache.test.ts` falla si un script del export codifica a mano con algo que no está aquí.
+SOFTWARE_A_PROPOSITO = {
+    "unir.py: utvideo": "La imagen montada de cada tramo pasa sin pérdida por una tubería del FFmpeg que monta al que "
+                        "compone y codifica; nunca se guarda. Un encoder de hardware perdería calidad en un paso que no "
+                        "se ve, y codificar dos veces es justo lo que 21.C quitó.",
+    "overlays/render.mjs: qtrle": "La capa de subtítulos y textos necesita canal alfa y sin pérdida (QuickTime "
+                                  "Animation, ARGB) para ponerse encima en cada tramo. Ningún encoder de hardware de "
+                                  "FFmpeg da alfa sin pérdida; además la capa solo guarda lo que cambia y pesa poco.",
+    "portada.mjs: libx264": "Un solo cuadro, la portada, con los mismos ajustes de x264 que el video (su crf y el preset "
+                            "cuyas cabeceras salen idénticas) para pegarlo delante sin recodificar nada. Solo corre si el "
+                            "video ya es de libx264; con un encoder de hardware, unir.py hace la portada como un tramo "
+                            "más con ese encoder (`hacer_portada`) y no llama a portada.mjs.",
+}
 
 
-_SALIDA = threading.Lock()
+_SALIDA = threading.RLock()
 
 
 def _linea(texto: str) -> None:
@@ -108,8 +124,34 @@ def _linea(texto: str) -> None:
         sys.stdout.flush()
 
 
+# El último porcentaje que salió: el avance solo sube (Spec 21.E). Si algo se rehace (el encoder de hardware falla a
+# mitad y el video se hace por software), la barra espera ahí en vez de volver atrás.
+_AVANCE = [0]
+
+
 def _emitir_progreso(pct: int, etapa: str) -> None:
-    _linea(f"HERMIT_PROGRESO: {max(0, min(100, int(pct)))}|{etapa}")
+    with _SALIDA:
+        _AVANCE[0] = max(_AVANCE[0], max(0, min(100, int(pct))))
+        _linea(f"HERMIT_PROGRESO: {_AVANCE[0]}|{etapa}")
+
+
+# Lo que falta del export, en segundos (`HERMIT_RESTA: <s>`, o `-` si ya no se sabe): sale de la velocidad medida
+# componiendo y codificando, lo que más tarda. No se dice hasta llevar `ETA_SEGUNDOS` en eso y `ETA_PARTE` de sus cuadros:
+# antes, la velocidad del arranque (abrir los FFmpeg, el primer cuadro clave) no dice nada del resto.
+ETA_SEGUNDOS = 2.0
+ETA_PARTE = 0.05
+
+
+def resta(hechos: int, falta: int, segundos: float) -> int | None:
+    """Los segundos que faltan para hacer `falta` cuadros si en `segundos` se hicieron `hechos`, o None si aún no hay con
+    qué medirlo."""
+    if segundos < ETA_SEGUNDOS or hechos <= 0 or hechos < ETA_PARTE * falta:
+        return None
+    return round(max(0, falta - hechos) * segundos / hechos)
+
+
+def _emitir_resta(segundos: int | None) -> None:
+    _linea(f"HERMIT_RESTA: {'-' if segundos is None else segundos}")
 
 
 def _etapa(nombre: str, desde: float, detalle: str = "") -> float:
@@ -824,7 +866,7 @@ def version_ffmpeg() -> str:
 
 
 class Cache:
-    """Los archivos de `revision/cache/` que este export ya tiene, los que usa y los que hace."""
+    """Los archivos de `revision/cache/` que este export ya tiene y los que hace."""
 
     def __init__(self, carpeta: Path, sin_cache: bool):
         self.carpeta = carpeta
@@ -834,7 +876,8 @@ class Cache:
             self.indice: dict = json.loads((carpeta / INDICE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.indice = {}
-        self.usados: set[str] = set()
+        # Los tramos se guardan desde varios hilos (y el audio desde otro): el índice se toca de uno en uno.
+        self._candado = threading.RLock()
 
     def ruta(self, nombre: str) -> Path:
         return self.carpeta / nombre
@@ -848,8 +891,9 @@ class Cache:
 
     def apuntar(self, nombre: str, tipo: str, lugar: int, partes: dict[str, str]) -> None:
         """Junto a un archivo de la caché, qué es, dónde va y la huella de cada parte de su clave."""
-        if isinstance(self.indice.get(nombre), dict):
-            self.indice[nombre].update({"tipo": tipo, "lugar": lugar, "partes": partes})
+        with self._candado:
+            if isinstance(self.indice.get(nombre), dict):
+                self.indice[nombre].update({"tipo": tipo, "lugar": lugar, "partes": partes})
 
     def tiene(self, nombre: str) -> bool:
         """Si `nombre` está y es el que se guardó (mismo tamaño y SHA-256). Uno dañado o a medias se rehace."""
@@ -861,34 +905,39 @@ class Cache:
             ok = isinstance(dato, dict) and f.stat().st_size == dato.get("tamano") and _sha256(f) == dato.get("sha256")
         except OSError:
             ok = False
-        if ok:
-            self.usados.add(nombre)
         return ok
 
-    def guardar(self, tmp: Path, nombre: str) -> Path:
-        """Pone `tmp` (ya completo) en la caché como `nombre` y lo apunta."""
+    def guardar(self, tmp: Path, nombre: str, tipo: str, lugar: int, partes: dict[str, str]) -> Path:
+        """Pone `tmp` (ya completo) en la caché como `nombre`, lo apunta y escribe el índice al momento: si el export se
+        cancela o se corta después, el siguiente reutiliza lo que ya quedó hecho (Spec 21.E). Lo que sigue en el índice
+        de antes no se toca hasta `limpiar`."""
         destino = self.carpeta / nombre
         os.replace(tmp, destino)
-        self.indice[nombre] = {"tamano": destino.stat().st_size, "sha256": _sha256(destino)}
-        self.usados.add(nombre)
+        dato = {"tamano": destino.stat().st_size, "sha256": _sha256(destino)}
+        with self._candado:
+            self.indice[nombre] = dato
+            self.apuntar(nombre, tipo, lugar, partes)
+            self.escribir_indice()
         return destino
 
     def escribir_indice(self) -> None:
-        tmp = self.carpeta / (INDICE + ".tmp")
-        tmp.write_text(json.dumps(self.indice, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.carpeta / INDICE)
+        with self._candado:
+            tmp = self.carpeta / (INDICE + ".tmp")
+            tmp.write_text(json.dumps(self.indice, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.carpeta / INDICE)
 
-    def limpiar(self) -> None:
-        """Tras un export que acabó bien: se borra todo lo que este export no usó (tramos y audios de antes, restos de
-        uno cortado) y el índice queda con lo que hay."""
-        conservar = self.usados | {INDICE, WHISPER}
+    def limpiar(self, usados: set[str]) -> None:
+        """Tras un export que acabó bien: se borra todo lo que no está en el MP4 que dejó (`usados`: tramos y audios de
+        antes, restos de uno cortado, lo que hizo el encoder de hardware antes de fallar) y el índice queda con lo que
+        hay."""
+        conservar = set(usados) | {INDICE, WHISPER}
         for f in self.carpeta.iterdir():
             if f.name not in conservar:
                 if f.is_dir():
                     shutil.rmtree(f, ignore_errors=True)
                 else:
                     f.unlink(missing_ok=True)
-        self.indice = {k: v for k, v in self.indice.items() if k in self.usados}
+        self.indice = {k: v for k, v in self.indice.items() if k in usados}
         self.escribir_indice()
 
 
@@ -982,13 +1031,14 @@ def _que_cambio(antes: dict | None, ahora: dict[str, str]) -> str:
 
 
 def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Path | None, filtro: list[str],
-                codificar: list[str], destino: Path, cwd: Path) -> None:
+                codificar: list[str], destino: Path, cwd: Path, al_avanzar=None) -> None:
     """El video de un tramo, codificado solo, en `destino` (sin audio). Un FFmpeg monta su imagen y la pasa sin pérdida
     (Ut Video en Matroska) por una tubería a otro, que pone encima la capa de subtítulos (`capa`, o el `filtro` ASS) y la
     codifica con `codificar`. Los cuadros llevan sus tiempos de la salida entera, como cuando el video se hacía de una
     pasada: así Matroska redondea igual y cada cuadro del video lleva el mismo cuadro de la capa (el desfase T2 de la
     auditoría 22.A se mantiene a propósito). El que codifica empieza el tramo en 0 y sus cuadros, ya a `fps`, se juntan
-    luego con los de los otros tramos sin recodificar."""
+    luego con los de los otros tramos sin recodificar. `al_avanzar(cuadros)` recibe los cuadros ya codificados, unas dos
+    veces por segundo (`-progress` de FFmpeg: solo informa, no cambia lo que sale)."""
     base = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
     montar = subprocess.Popen([*base, *[a for e in entradas for a in ("-i", str(e))], "-filter_complex",
                                f"{grafo};[vt]settb=1/{m.fps},setpts=N+{t.desde}[vs]", "-map", "[vs]", "-pix_fmt",
@@ -1005,19 +1055,31 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
         imagen = ["-filter_complex", f"[0:v]{filtro[-1]},setpts=PTS-STARTPTS[vout]", "-map", "[vout]"]
     else:
         imagen = ["-filter_complex", "[0:v]setpts=PTS-STARTPTS[vout]", "-map", "[vout]"]
+    codifica = None
     try:
-        r = subprocess.run([*base, "-copyts", "-f", "matroska", "-i", "pipe:0", *capa_in, *imagen, *codificar, "-an",
-                            str(destino)], stdin=montar.stdout, cwd=str(cwd))
+        codifica = subprocess.Popen([*base, "-progress", "pipe:1", "-nostats", "-copyts", "-f", "matroska", "-i",
+                                     "pipe:0", *capa_in, *imagen, *codificar, "-an", str(destino)],
+                                    stdin=montar.stdout, stdout=subprocess.PIPE, text=True, cwd=str(cwd))
+        assert codifica.stdout is not None
+        for renglon in codifica.stdout:
+            if renglon.startswith("frame=") and al_avanzar is not None:
+                try:
+                    al_avanzar(int(renglon[6:]))
+                except ValueError:
+                    pass
+        codifica.wait()
     except BaseException:
         montar.kill()
+        if codifica is not None:
+            codifica.kill()
         raise
     finally:
         montar.stdout.close()
         montar.wait()
     if montar.returncode != 0:
         raise subprocess.CalledProcessError(montar.returncode, "ffmpeg (montaje del tramo)")
-    if r.returncode != 0:
-        raise subprocess.CalledProcessError(r.returncode, "ffmpeg (composición del tramo)")
+    if codifica.returncode != 0:
+        raise subprocess.CalledProcessError(codifica.returncode, "ffmpeg (composición del tramo)")
 
 
 def _cuadros(video: Path) -> int:
@@ -1033,12 +1095,17 @@ def hacer_video(m: Montaje, capa: Path | None, filtro: list[str], codificar: lis
                 hilos: int) -> tuple[list[Path], int, int]:
     """El video por tramos (`tramos`): cada uno se reutiliza de la caché si su clave (`clave_tramo`) está, y si no se
     hace (`hacer_tramo`), de `hilos` en `hilos`. Devuelve los archivos de los tramos en orden, cuántos se hicieron y
-    cuántos hay. Un tramo hecho que no tiene los cuadros que debe es un error, no se guarda."""
+    cuántos hay. Un tramo hecho que no tiene los cuadros que debe es un error, no se guarda. Si uno falla, los que aún no
+    empezaron no se empiezan.
+
+    El avance (Spec 21.E) cuenta cuadros: los de los tramos de la caché, hechos desde el principio; los demás, según los
+    va codificando FFmpeg. Lo que falta (`resta`) sale de la velocidad de los que se hacen."""
     paquetes = capa_paquetes(capa) if capa is not None else None
     composicion: dict = {"capa": True} if capa is not None else {"ass": _huella(cwd / "subtitulos.ass"), "fuentes": _huellas(SKILL / "assets" / "fonts")} if filtro else {}
     lista = tramos(m)
     trabajos = []
     archivos: list[Path] = []
+    de_la_cache = 0
     for k, t in enumerate(lista):
         entradas, grafo = grafo_tramo(m, t)
         encima = dict(composicion)
@@ -1050,34 +1117,66 @@ def hacer_video(m: Montaje, capa: Path | None, filtro: list[str], codificar: lis
         archivos.append(cache.ruta(nombre))
         if cache.tiene(nombre):
             cache.apuntar(nombre, "tramo", k, partes)
+            de_la_cache += t.hasta - t.desde
         else:
             motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("tramo", k), partes)
             _linea(f"Tramo {k + 1} de {len(lista)} (cuadros {t.desde}-{t.hasta}): se hace; {motivo}")
             trabajos.append((t, entradas, grafo, nombre, k, partes))
     # Los más largos primero: el último que queda no hace esperar a los demás.
     trabajos.sort(key=lambda tr: tr[0].desde - tr[0].hasta)
-    total = sum(t.hasta - t.desde for t, *_ in trabajos)
-    hechos = 0
-    _emitir_progreso(30, f"Componiendo y codificando {len(trabajos)} de {len(lista)} tramos")
+    todos = max(1, sum(t.hasta - t.desde for t in lista))
+    falta = sum(t.hasta - t.desde for t, *_ in trabajos)
+    _emitir_progreso(30 + int(62 * de_la_cache / todos), f"Componiendo y codificando {len(trabajos)} de {len(lista)} tramos")
+    avance: dict[int, int] = {}
+    medida = {"inicio": 0.0, "resta": None, "dicha": 0.0}
+    candado = threading.Lock()
+
+    def avanzar(k: int, cuadros: int) -> None:
+        with candado:
+            avance[k] = cuadros
+            hechos = sum(avance.values())
+            pct = 30 + int(62 * (de_la_cache + hechos) / todos)
+            if pct > _AVANCE[0]:
+                _emitir_progreso(pct, "Componiendo y codificando video")
+            ahora = time.perf_counter()
+            r = resta(hechos, falta, ahora - medida["inicio"])
+            # Se dice al cambiar al menos un segundo, y no más de una vez por segundo.
+            if r is not None and r != medida["resta"] and ahora - medida["dicha"] >= 1:
+                medida["resta"], medida["dicha"] = r, ahora
+                _emitir_resta(r)
 
     def uno(trabajo) -> None:
-        nonlocal hechos
         t, entradas, grafo, nombre, k, partes = trabajo
         tmp = cache.ruta(f"_{nombre}")
-        hacer_tramo(m, t, entradas, grafo, capa, filtro, codificar, tmp, cwd)
+        hacer_tramo(m, t, entradas, grafo, capa, filtro, codificar, tmp, cwd,
+                    lambda cuadros: avanzar(k, min(cuadros, t.hasta - t.desde)))
         if _cuadros(tmp) != t.hasta - t.desde:
             tmp.unlink(missing_ok=True)
             raise SystemExit(f"El tramo {t.desde}-{t.hasta} no salió con sus {t.hasta - t.desde} cuadros: no se guarda.")
-        cache.guardar(tmp, nombre)
-        cache.apuntar(nombre, "tramo", k, partes)
-        hechos += t.hasta - t.desde
-        _emitir_progreso(30 + int(62 * hechos / max(1, total)), "Componiendo y codificando video")
+        cache.guardar(tmp, nombre, "tramo", k, partes)
+        avanzar(k, t.hasta - t.desde)
 
-    with ThreadPoolExecutor(max_workers=max(1, hilos)) as pool:
+    medida["inicio"] = time.perf_counter()
+    pool = ThreadPoolExecutor(max_workers=max(1, hilos))
+    try:
         for f in [pool.submit(uno, tr) for tr in trabajos]:
             f.result()
+    finally:
+        # Si uno falló, los que esperaban no empiezan; los que corren acaban (o fallan) antes de seguir.
+        pool.shutdown(wait=True, cancel_futures=True)
+    if medida["resta"] is not None:
+        _emitir_resta(None)
     # Lo que pudo quedar de un tramo cortado (un `_<clave>.mp4`) lo borra `limpiar` al acabar.
     return archivos, len(trabajos), len(lista)
+
+
+def un_encoder(cache: Cache, archivos: list[Path]) -> None:
+    """Los tramos que se van a juntar sin recodificar salieron todos del mismo encoder con los mismos argumentos (la parte
+    `codificar` de su clave, en el índice). Uno de otro encoder no se pega a los demás: H.264 de dos encoders lleva otras
+    cabeceras, y el MP4 saldría roto o distinto del de un export limpio (Spec 21.E)."""
+    codificar = {(cache.indice.get(a.name) or {}).get("partes", {}).get("codificar") for a in archivos}
+    if len(codificar) > 1:
+        sys.exit("Hay tramos de dos encoders: no se juntan sin recodificar. Exporta otra vez.")
 
 
 def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) -> tuple[Path, bool]:
@@ -1109,9 +1208,7 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
     ffmpeg("-i", str(audio), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(tmp))
     crudo.unlink(missing_ok=True)
     audio.unlink(missing_ok=True)
-    hecho = cache.guardar(tmp, nombre)
-    cache.apuntar(nombre, "audio", 0, huellas)
-    return hecho, False
+    return cache.guardar(tmp, nombre, "audio", 0, huellas), False
 
 
 def reparto(enc_args: list[str], fps: int) -> tuple[int, list[str]]:
@@ -1127,13 +1224,43 @@ def reparto(enc_args: list[str], fps: int) -> tuple[int, list[str]]:
                    "-colorspace", "bt709"]
 
 
-def juntar(tramos_: list[Path], audio: Path, etiqueta: list[str], destino: Path, cwd: Path) -> None:
-    """El MP4: los tramos uno tras otro y el audio, sin recodificar nada (cada tramo empieza en un cuadro clave)."""
+# La marca que deja `portada.mjs` en el MP4 con portada (su `MARCA`): con ella sabe que ya la tiene y no la duplica.
+MARCA_PORTADA = "hermit-portada"
+
+
+def hacer_portada(imagen: Path, codificar: list[str], ancho: int, alto: int, fps: int, cache: Cache) -> Path:
+    """La portada como un tramo de un cuadro, codificado con lo mismo que los demás (`codificar`), en la caché por su
+    clave: la imagen, el tamaño, el encoder con sus argumentos y el FFmpeg. La imagen cubre el cuadro (lo que sobra se
+    recorta) y pasa a YUV con la matriz BT.709 y el rango limitado del video, como en `portada.mjs`."""
+    partes = {"version": "portada-21E", "ffmpeg": version_ffmpeg(), "imagen": _huella(imagen),
+              "tamano": [ancho, alto, fps], "codificar": codificar}
+    huellas = {k: _clave(v)[:16] for k, v in partes.items()}
+    nombre = f"{_clave(*partes.values())}.mp4"
+    if cache.tiene(nombre):
+        cache.apuntar(nombre, "portada", 0, huellas)
+        return cache.ruta(nombre)
+    tmp = cache.ruta(f"_{nombre}")
+    escala = (f"scale={ancho}:{alto}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
+              f"crop={ancho}:{alto},setsar=1,format=yuv420p")
+    ffmpeg("-framerate", str(fps), "-i", str(imagen), "-vf", escala, "-frames:v", "1", *codificar, "-an", str(tmp))
+    if _cuadros(tmp) != 1:
+        tmp.unlink(missing_ok=True)
+        raise SystemExit("La portada no salió con su cuadro: no se guarda.")
+    return cache.guardar(tmp, nombre, "portada", 0, huellas)
+
+
+def juntar(tramos_: list[Path], audio: Path, etiqueta: list[str], destino: Path, cwd: Path,
+           portada_fps: int | None = None) -> None:
+    """El MP4: los tramos uno tras otro y el audio, sin recodificar nada (cada tramo empieza en un cuadro clave). Con
+    `portada_fps`, el primero es la portada (`hacer_portada`): el audio se corre ese cuadro y el MP4 lleva la marca de
+    `portada.mjs`, como si la hubiera puesto él."""
     lista = cwd / "_tramos.txt"
     lista.write_text("".join(f"file '{t.as_posix()}'\n" for t in tramos_), encoding="utf-8")
+    corrido = ["-itsoffset", f"{1 / portada_fps:.6f}"] if portada_fps else []
+    marca = ["-metadata", f"comment={MARCA_PORTADA}"] if portada_fps else []
     try:
-        ffmpeg("-f", "concat", "-safe", "0", "-i", str(lista), "-i", str(audio), "-map", "0:v", "-map", "1:a",
-               "-c", "copy", *etiqueta, "-movflags", "+faststart", str(destino))
+        ffmpeg("-f", "concat", "-safe", "0", "-i", str(lista), *corrido, "-i", str(audio), "-map", "0:v", "-map", "1:a",
+               "-c", "copy", *etiqueta, *marca, "-movflags", "+faststart", str(destino))
     finally:
         lista.unlink(missing_ok=True)
 
@@ -1654,11 +1781,15 @@ def main() -> None:
     revision.mkdir(exist_ok=True)
     (PROYECTO / "out").mkdir(exist_ok=True)
     # El Python de Hermit y Whisper, y el encoder de video, de video-base.
-    from hermit import (MODELOS, PROCESOS, cobertura, encoder_abre, encoder_medido, encoder_software, encoder_video,
+    from hermit import (MODELOS, PROCESOS, cobertura, encoder_medido, encoder_para, encoder_software, es_hardware,
                         python_hermit, transcribir)
 
     final = Path(salida_arg).resolve() if salida_arg else (PROYECTO / "out" / f"{estilo}-{nombre}.mp4")
     final_tmp = final.with_name(f"_{final.name}")
+    # Lo que dejó un export cancelado a mitad (el MP4 nuevo sin acabar y el de `portada.mjs`): `_` lo esconde de las
+    # galerías, y aquí se borra.
+    for resto in (final_tmp, final_tmp.with_name(f"{final_tmp.stem}.portada-tmp.mp4")):
+        resto.unlink(missing_ok=True)
     registro = revision / REGISTRO
     clave = clave_exportar(sys.argv[1:], PROYECTO, clips, encoder_medido(), PROCESOS)
     if "--sin-cache" not in sys.argv and _sigue(registro, clave, final):
@@ -2125,14 +2256,11 @@ def main() -> None:
         )
     if overlays_mov is not None or con_ass:
         reloj = _etapa("Subtítulos y textos", reloj, "Remotion" if overlays_mov is not None else "ASS")
-    # El encoder de la computadora (`encoder_video`: NVENC/QSV/VideoToolbox/Media Foundation si `equipo.json` dice que
-    # ganó, H.264 o HEVC), con la misma meta que libx264/libx265: CRF 18 en «auto» o la tasa del preset. Si el de
-    # hardware no abre hoy, por software.
+    # El encoder de la computadora (`encoder_para`: NVENC/QSV/VideoToolbox/Media Foundation si `equipo.json` dice que
+    # ganó y abre hoy, H.264 o HEVC), con la misma meta que libx264/libx265: CRF 18 en «auto» o la tasa del preset. Si el
+    # de hardware no abre, por software.
     tasa = TASAS.get(bitrate_modo)
-    enc_args = encoder_video(18, codec_modo, tasa)
-    if not enc_args[1].startswith("lib") and not encoder_abre(enc_args, ancho, alto):
-        print(f"El encoder {enc_args[1]} no abre en esta computadora: se codifica por software.")
-        enc_args = encoder_software(18, codec_modo, tasa)
+    enc_args = encoder_para(ancho, alto, 18, codec_modo, tasa)
     # Spec 21.D: el audio y cada tramo del video salen de la caché del proyecto si no cambió lo que los define, y lo
     # demás se hace; luego se juntan sin recodificar. Desde revision/: la ruta del filtro `subtitles` en Windows (C:\…)
     # rompe su sintaxis.
@@ -2149,27 +2277,46 @@ def main() -> None:
     hilos, codificar = reparto(enc_args, fps_salida)
     with ThreadPoolExecutor(max_workers=1) as aparte:
         en_curso = aparte.submit(solo_audio)
-        video_tramos, rehechos, cuantos = hacer_video(montaje, overlays_mov, video, codificar, cache, revision, hilos)
+        try:
+            video_tramos, rehechos, cuantos = hacer_video(montaje, overlays_mov, video, codificar, cache, revision, hilos)
+        except subprocess.CalledProcessError:
+            if not es_hardware(enc_args):
+                raise
+            # El de hardware abrió pero falló a mitad (la GPU sin sesiones libres, el controlador): lo que hizo no se
+            # junta con lo de software (Spec 21.E). Todo el video, otra vez, por software; lo de hardware lo borra
+            # `limpiar` al acabar.
+            _linea(f"El encoder {enc_args[1]} falló a mitad del video: se hace entero por software, sin mezclar tramos.")
+            enc_args = encoder_software(18, codec_modo, tasa)
+            hilos, codificar = reparto(enc_args, fps_salida)
+            video_tramos, rehechos, cuantos = hacer_video(montaje, overlays_mov, video, codificar, cache, revision, hilos)
         audio = en_curso.result()
     reloj = _etapa("Montaje y codificación", reloj, f"{rehechos} de {cuantos} tramos")
-    _emitir_progreso(96, "Guardando el MP4")
-    etiqueta = ["-tag:v", "hvc1"] if "hvc1" in enc_args else []
-    juntar(video_tramos, audio, etiqueta, final_tmp, revision)
-    _reemplazar_seguro(final_tmp, final)
-    reloj = _etapa("Juntar el MP4", reloj)
     # La portada como primer fotograma (PORTADA.md de video-base): unir.py rearma el video desde los clips y la
-    # perdería; si el proyecto la tiene, se vuelve a poner (`portada.mjs` la marca y no la duplica). En horizontal
-    # no entra: ahí `portada.png` es la miniatura de YouTube.
+    # perdería; si el proyecto la tiene, se vuelve a poner. En horizontal no entra: ahí `portada.png` es la miniatura de
+    # YouTube.
+    portada = None
     if alto > ancho:
         portada = next((PROYECTO / p for p in [f"portada/{final.stem}.png", f"portada/{final.stem}.jpg",
                                               "portada.png", "public/portada.png",
                                               "portada/portada.png", "portada/portada.jpg"]
                         if (PROYECTO / p).is_file()), None)
-        if portada:
-            subprocess.run(["node", str(BASE / "portada.mjs"), str(final), str(portada)], check=False)
-            reloj = _etapa("Portada", reloj)
-    # Solo queda en la caché lo que este export usó.
-    cache.limpiar()
+    # Con un encoder de hardware, la portada es un tramo más, del mismo encoder, delante de los otros: `portada.mjs`
+    # solo la pega sin recodificar a un video de libx264, y a cualquier otro lo volvería a codificar entero.
+    portada_tramo = hacer_portada(portada, codificar, ancho, alto, fps_salida, cache) if portada and es_hardware(enc_args) else None
+    _emitir_progreso(96, "Guardando el MP4")
+    etiqueta = ["-tag:v", "hvc1"] if "hvc1" in enc_args else []
+    juntos = [portada_tramo, *video_tramos] if portada_tramo else video_tramos
+    un_encoder(cache, juntos)
+    juntar(juntos, audio, etiqueta, final_tmp, revision, fps_salida if portada_tramo else None)
+    reloj = _etapa("Juntar el MP4", reloj)
+    # Por software, `portada.mjs` la marca y no la duplica. Se pone al MP4 nuevo antes de que reemplace al de antes: un
+    # export cancelado a mitad nunca deja el de antes a medias ni sin portada.
+    if portada and not portada_tramo:
+        subprocess.run(["node", str(BASE / "portada.mjs"), str(final_tmp), str(portada)], check=False)
+        reloj = _etapa("Portada", reloj)
+    _reemplazar_seguro(final_tmp, final)
+    # Solo queda en la caché lo que lleva este MP4.
+    cache.limpiar({t.name for t in juntos} | {audio.name})
     if overlays_mov is None and (subs_overlay or textos_extra):
         print("Los subtítulos salieron con ASS porque Remotion falló: el próximo export no reutiliza este MP4.")
     else:
