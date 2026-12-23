@@ -13,15 +13,16 @@ import type { Sessions } from './sessions.ts'
 import { readCards } from './skills.ts'
 
 /*
- * «Reel de comedia» declara sus escenas como datos (S-REE-1, issue 190): el comentario del gancho (`Comentario`) y los
- * letreros que dibuja su composición son capas del contrato (`tarjeta` y `texto`, con su texto y sus cuadros), escritas
- * con `declaracion.py` en `src/edicion.json`. El Editor las muestra de solo lectura. Se corre el paso real de la
- * declaración (`scripts/declarar.py`, el mismo que llama `final.py` tras el render) sobre un reel sintético: sin render,
- * sin generar nada y sin instalar nada (los módulos son los de la app, enlazados).
+ * «Reel de comedia» declara sus textos en pantalla como datos (S-REE-1, issue 190, decisión b): los comentarios y los
+ * letreros van en una lista (`src/textos.json`) que la composición dibuja y que `scripts/declarar.py` (el paso que
+ * corre `final.py` tras el render) escribe como capas del contrato (`tarjeta` y `texto`) con `declaracion.py`. El
+ * Editor las muestra de solo lectura. Se corre el paso real de la declaración sobre un reel sintético: sin render, sin
+ * generar nada y sin instalar nada (los módulos son los de la app, enlazados).
  */
 
 const APP = join(import.meta.dirname, '..')
 const SKILL = join(APP, 'skills', 'reel-collage')
+const PLANTILLA = join(SKILL, 'plantilla', 'src')
 
 const hayFfmpeg = !spawnSync('ffprobe', ['-version']).error && !spawnSync('ffmpeg', ['-version']).error
 
@@ -40,13 +41,12 @@ function frase(i: number, texto: string, inicio: number, fin: number) {
   return { i, texto, inicio, fin, palabras }
 }
 
-// 30 fps: el gancho acaba en la frase 2 (cuadro 60), la patada en el cuadro 105 (sale en el 117), la carga en el 150 y
-// el reel dura
-// 6,5 s más la cola (195 + 6 = 201 cuadros).
+// 30 fps: «ahora» en el cuadro 15, el gancho acaba en la frase 2 (cuadro 60), la patada en el cuadro 105 (sale en el
+// 117), la carga en el 150 y el reel dura 6,5 s más la cola (195 + 6 = 201 cuadros).
 const VOZ = {
   duracion: 6.5,
   frases: [
-    frase(0, 'y ahora qué hago', 0, 1),
+    frase(0, 'y ahora', 0, 1),
     frase(1, 'déjenme enseñarles', 1, 2),
     frase(2, 'primero la esperas tranquilo', 2, 3.5),
     frase(3, 'pateas', 3.5, 5),
@@ -54,38 +54,55 @@ const VOZ = {
   ]
 }
 
-/** Cambia `antes` por `despues` en un archivo del proyecto; falla si la plantilla ya no trae `antes`. */
-function cambiar(ruta: string, antes: string, despues: string) {
+/** La lista del reel: el comentario del gancho, un letrero desde «ahora» y otro comentario desde la carga. */
+const LISTA = [
+  {
+    id: 'comentario',
+    tipo: 'tarjeta',
+    hasta: { ini: 2 },
+    usuario: 'fer.garza_',
+    hace: '4 d',
+    texto: 'y aquí qué se supone que haces 💀😭',
+    likes: '2,318'
+  },
+  { id: 'letrero', tipo: 'texto', desde: { palabra: [0, 'ahora'] }, hasta: { fin: 1 }, texto: '¿QUÉ HARÍAS TÚ?' },
+  {
+    id: 'otro',
+    tipo: 'tarjeta',
+    desde: { palabra: [4, 'carga'] },
+    usuario: 'otra.vez',
+    hace: '1 h',
+    texto: 'ya valió & <todo>'
+  }
+]
+
+/**
+ * `src/datos.ts` de un reel de antes de la lista: el de la plantilla sin sus textos (sin el import de `textos.json` ni
+ * lo que va desde «Los textos en pantalla»).
+ */
+function datosDeAntes(ruta: string) {
   const texto = readFileSync(ruta, 'utf8')
-  assert.ok(texto.includes(antes), `la plantilla ya no trae: ${antes}`)
-  writeFileSync(ruta, texto.replace(antes, despues))
+  const corte = texto.indexOf('// ---- Los textos en pantalla')
+  assert.ok(corte > 0, 'la plantilla ya no marca sus textos en datos.ts')
+  writeFileSync(ruta, texto.slice(0, corte).replace(/^import lista from "\.\/textos\.json";\n/m, ''))
 }
 
 /**
- * Un reel sintético con la plantilla de la skill: su voz medida, un letrero sobre el clip del gancho (desde el cuadro
- * 15) y un segundo comentario en el sketch (desde la carga). `node_modules` es el de la app (react, react-dom y
- * esbuild): nada se instala.
+ * Un reel sintético con la plantilla de la skill y su voz medida: con `lista`, esa es su `src/textos.json`; sin ella, es
+ * un reel de antes (sin lista). `node_modules` es el de la app (esbuild): nada se instala.
  */
-async function reel(trabajo: string) {
+async function reel(trabajo: string, lista?: unknown[]) {
   const dir = join(trabajo, 'reel-prueba')
   mkdirSync(join(dir, 'public'), { recursive: true })
   for (const n of ['src', 'package.json', 'tsconfig.json'])
     cpSync(join(SKILL, 'plantilla', n), join(dir, n), { recursive: true })
   symlinkSync(join(APP, 'node_modules'), join(dir, 'node_modules'), 'junction')
   writeFileSync(join(dir, 'public', 'voz.json'), JSON.stringify(VOZ))
-  const reelTsx = join(dir, 'src', 'Reel.tsx')
-  cambiar(
-    reelTsx,
-    '<Comentario {...COMENTARIO} />',
-    '<Comentario {...COMENTARIO} />\n      {f >= 15 && <div style={{ position: "absolute", top: 120 }}>¿QUÉ <b>HARÍAS</b> TÚ?</div>}'
-  )
-  const fondo =
-    '<Img src={staticFile(src)} style={{ position: "absolute", width: W, height: H, objectFit: "cover", objectPosition: encuadre }} />'
-  cambiar(
-    reelTsx,
-    fondo,
-    `${fondo}\n      {f >= CARGA && <Comentario usuario="otra.vez" texto="ya valió & <todo>" hace="1 h" />}`
-  )
+  if (lista) writeFileSync(join(dir, 'src', 'textos.json'), JSON.stringify(lista))
+  else {
+    rmSync(join(dir, 'src', 'textos.json'), { force: true })
+    datosDeAntes(join(dir, 'src', 'datos.ts'))
+  }
   await correr('ffmpeg', [
     '-v',
     'error',
@@ -159,29 +176,30 @@ type Fila = {
   editable?: boolean
 }
 
-test('el reel declara su comentario y sus letreros como capas del contrato, con su texto y sus cuadros', {
+const ESCENAS = [
+  { nombre: 'gancho', f0: 0, f1: 60 },
+  { nombre: 'fondo', f0: 60, f1: 117 },
+  { nombre: 'pared', f0: 117, f1: 201 }
+]
+
+test('la lista del reel se declara como capas del contrato, con sus ids, su texto y sus cuadros', {
   skip: !hayFfmpeg
 }, async () => {
   const trabajo = mkdtempSync(join(tmpdir(), 'hermit-reel-'))
   try {
-    const doc = await declarar(await reel(trabajo))
+    const doc = await declarar(await reel(trabajo, LISTA))
     // Lo de antes sigue igual: el tamaño, la duración, las escenas de datos.ts y la voz.
     assert.deepEqual([doc.fps, doc.ancho, doc.alto, doc.duracion, doc.titulo], [30, 1080, 1920, 201, 'prueba'])
-    assert.deepEqual(doc.escenas, [
-      { nombre: 'gancho', f0: 0, f1: 60 },
-      { nombre: 'fondo', f0: 60, f1: 117 },
-      { nombre: 'pared', f0: 117, f1: 201 }
-    ])
+    assert.deepEqual(doc.escenas, ESCENAS)
     assert.match(doc.sonido.voz.src, /^sonido\/voz.*\.wav$/)
-    // El comentario del gancho dura su Sequence (hasta la primera frase del sketch); el letrero entra en el cuadro 15
-    // y sale con el gancho; el segundo comentario, de la carga al final.
+    // Sin `desde`, desde el principio; sin `hasta`, hasta el final. Los momentos son los de la voz.
     const clips: Capa[] = doc.clips
     assert.deepEqual(
       clips.map((c) => [c.id, c.pieza, c.f0, c.f1, !!c.editable]),
       [
-        ['c1', 'tarjeta', 0, 60, false],
-        ['c2', 'texto', 15, 60, false],
-        ['c3', 'tarjeta', 150, 201, false]
+        ['comentario', 'tarjeta', 0, 60, false],
+        ['letrero', 'texto', 15, 60, false],
+        ['otro', 'tarjeta', 150, 201, false]
       ]
     )
     assert.match(clips[0].html, /fer\.garza_.*4 d.*y aquí qué se supone que haces 💀😭.*2,318/)
@@ -192,61 +210,67 @@ test('el reel declara su comentario y sus letreros como capas del contrato, con 
   }
 })
 
-test('el Editor muestra el comentario y los letreros del reel de solo lectura, y un reel de antes se abre igual', {
-  skip: !hayFfmpeg
-}, async () => {
+test('el Editor muestra el comentario y el letrero del reel de solo lectura', { skip: !hayFfmpeg }, async () => {
   const trabajo = mkdtempSync(join(tmpdir(), 'hermit-reel-'))
   const api = await apiDelReel(trabajo)
   try {
-    const dir = await reel(trabajo)
-    const doc = await declarar(dir)
+    const dir = await reel(trabajo, LISTA)
+    await declarar(dir)
     const d = await api.leer(dir)
     assert.equal(d.modo, 'post')
     assert.deepEqual(
       d.textos.map((t: Fila) => [t.id, t.capa ?? 'texto', t.texto, t.desde, t.hasta, !!t.ref, !!t.editable]),
       [
-        ['c1', 'tarjeta', 'fer.garza_ 4 d y aquí qué se supone que haces 💀😭 2,318', 0, 2, true, false],
-        ['c2', 'texto', '¿QUÉ HARÍAS TÚ?', 0.5, 2, true, false],
-        ['c3', 'tarjeta', 'otra.vez 1 h ya valió & <todo>', 5, 6.7, true, false]
+        ['comentario', 'tarjeta', 'fer.garza_ 4 d y aquí qué se supone que haces 💀😭 2,318', 0, 2, true, false],
+        ['letrero', 'texto', '¿QUÉ HARÍAS TÚ?', 0.5, 2, true, false],
+        ['otro', 'tarjeta', 'otra.vez 1 h ya valió & <todo>', 5, 6.7, true, false]
       ]
     )
-
-    // Un reel de antes: la misma declaración sin capas, como la escribía `final.py`. Se abre como siempre, sin filas de
-    // texto, y todo lo demás (escenas, voz, video) es lo mismo que con las capas.
-    const { clips: _, ...vieja } = doc
-    writeFileSync(join(dir, 'src', 'edicion.json'), JSON.stringify(vieja))
-    const antes = await api.leer(dir)
-    assert.deepEqual(antes.textos, [])
-    assert.deepEqual({ ...d, textos: [] }, antes)
   } finally {
     await api.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
   }
 })
 
-test('si la composición no se deja leer, el reel declara igual sus escenas y su voz, sin textos, y lo avisa', {
-  skip: !hayFfmpeg
-}, async () => {
+test('un reel de antes, sin lista, se declara y se abre como siempre', { skip: !hayFfmpeg }, async () => {
   const trabajo = mkdtempSync(join(tmpdir(), 'hermit-reel-'))
+  const api = await apiDelReel(trabajo)
   try {
     const dir = await reel(trabajo)
-    // Una composición que falla al dibujarse fuera del render (aquí, a propósito, en el cuadro 30).
-    cambiar(
-      join(dir, 'src', 'Reel.tsx'),
-      '<Comentario {...COMENTARIO} />',
-      '{f === 30 && (null as never as () => null)()}'
-    )
-    const salida = await correr(rutaPython(), ['-B', '-X', 'utf8', join(SKILL, 'scripts', 'declarar.py')], dir)
-    assert.match(salida, /sin los textos en pantalla/)
-    const doc = JSON.parse(readFileSync(join(dir, 'src', 'edicion.json'), 'utf8'))
-    assert.equal(doc.clips, undefined)
-    assert.equal(doc.avisoCapas, undefined)
+    const doc = await declarar(dir)
+    // Las mismas claves que escribía `final.py` antes de la lista, sin `clips`.
+    assert.deepEqual(Object.keys(doc).sort(), ['alto', 'ancho', 'duracion', 'escenas', 'fps', 'sonido', 'titulo'])
+    assert.deepEqual(doc.escenas, ESCENAS)
+    const d = await api.leer(dir)
+    assert.deepEqual(d.textos, [])
     assert.deepEqual(
-      doc.escenas.map((e: { nombre: string }) => e.nombre),
-      ['gancho', 'fondo', 'pared']
+      d.audios.map((a: { id: string }) => a.id),
+      ['dec-voz']
     )
-    assert.ok(doc.sonido.voz.src)
   } finally {
+    await api.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
   }
+})
+
+test('la plantilla dibuja los comentarios y los letreros solo desde la lista', () => {
+  const reel = readFileSync(join(PLANTILLA, 'Reel.tsx'), 'utf8')
+  const piezas = readFileSync(join(PLANTILLA, 'piezas.tsx'), 'utf8')
+  // En el sketch no hay ningún comentario ni letrero escrito a mano: los dibuja `Textos`, y nada más.
+  assert.doesNotMatch(reel, /<(Comentario|Letrero)\b/)
+  assert.match(reel, /<Textos \/>/)
+  const dibujos = [...piezas.matchAll(/<(Comentario|Letrero)\b/g)].map((m) => m.index ?? 0)
+  const textos = piezas.indexOf('export const Textos')
+  assert.ok(textos > 0, 'piezas.tsx no trae Textos')
+  assert.equal(dibujos.length, 2)
+  assert.ok(
+    dibujos.every((i) => i > textos),
+    'un Comentario o un Letrero fuera de Textos'
+  )
+  // La lista de ejemplo trae el comentario del gancho del sketch de ejemplo.
+  const lista = JSON.parse(readFileSync(join(PLANTILLA, 'textos.json'), 'utf8'))
+  assert.deepEqual(
+    lista.map((t: { id: string; tipo: string }) => [t.id, t.tipo]),
+    [['comentario', 'tarjeta']]
+  )
 })
