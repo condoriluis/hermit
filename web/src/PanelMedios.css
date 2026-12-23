@@ -177,3 +177,6 @@
   z-index: 2;
 }
 .medios-borde:hover, .medios-borde:active { background: linear-gradient(90deg, transparent 3px, var(--accent) 3px 5px, transparent 5px); }
+
+/* Imágenes: la miniatura de cada foto de «Mis imágenes», recortada al cuadro de la tarjeta. */
+.medios-foto { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; background: var(--media-bg); pointer-events: none; }

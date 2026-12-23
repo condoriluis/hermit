@@ -1,8 +1,9 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { mmss } from '../../shared/formato'
-import type { PlantillaTexto } from '../../shared/recortes'
+import type { MedioImportado, PlantillaTexto } from '../../shared/recortes'
 import { TRANSICIONES_UI } from '../../shared/recortes'
+import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
 import { api } from './api'
 import { sinTildes } from './AppBase'
 import { urlPieza } from './archivos'
@@ -15,7 +16,9 @@ import './PanelMedios.css'
  * tiempo, por pestañas, como en un editor de video. Cada elemento tiene su nombre, su duración y su escucha (una a la
  * vez); «+» lo pone en el cabezal, y también se arrastra a la línea (`MIME_MEDIO`), que marca dónde caerá.
  *
- * - Proyecto: los audios de la carpeta del proyecto y «Importar» (de la computadora, cuerpo crudo).
+ * - Proyecto: los audios de la carpeta del proyecto e «Importar» (de la computadora, cuerpo crudo): un audio queda en la
+ *   lista; un video o una foto entra en la pista principal, en el cabezal (Spec 15.I).
+ * - Imágenes: las de «Mis imágenes» (`GET /api/piezas`, como `ElegirImagen.tsx`); se copian al proyecto al añadirlas.
  * - Música: la biblioteca de `data/musica` (`ListaMusica.tsx`, la misma de Opciones → Música).
  * - Sonidos: los de las skills, de solo lectura (`server/biblioteca-medios.ts`).
  * - Texto: las plantillas de texto y «Subtítulos automáticos».
@@ -33,8 +36,12 @@ export type MedioAudio =
   | { tipo: 'audio'; origen: 'proyecto'; nombre: string; src: string; duracion: number }
   | { tipo: 'audio'; origen: 'musica' | 'sonido'; id: string; nombre: string; duracion: number }
 
+/** Una imagen de «Mis imágenes»: `ruta` es la de la galería (el servidor la copia al proyecto al añadirla). */
+export type MedioImagen = { tipo: 'imagen'; ruta: string; nombre: string }
+
 /** Lo que se suelta en la línea de tiempo. */
-export type Medio = MedioAudio | { tipo: 'texto'; plantilla: PlantillaTexto } | { tipo: 'transicion'; valor: string }
+export type Medio =
+  MedioAudio | MedioImagen | { tipo: 'texto'; plantilla: PlantillaTexto } | { tipo: 'transicion'; valor: string }
 
 /** Empieza a arrastrar `m`: sus datos, y su tipo aparte (`MIME_MEDIO-<tipo>`) para que la línea lo sepa antes de soltar. */
 function arrastrar(e: React.DragEvent, m: Medio) {
@@ -47,7 +54,7 @@ function arrastrar(e: React.DragEvent, m: Medio) {
 export function medioDe(datos: string): Medio | undefined {
   try {
     const m = JSON.parse(datos) as Medio
-    return m && (m.tipo === 'audio' || m.tipo === 'texto' || m.tipo === 'transicion') ? m : undefined
+    return m && ['audio', 'imagen', 'texto', 'transicion'].includes(m.tipo) ? m : undefined
   } catch {
     return undefined
   }
@@ -60,9 +67,10 @@ export const PLANTILLAS_TEXTO: [PlantillaTexto, string][] = [
   ['minimal', 'Mínimo']
 ]
 
-type Pestana = 'proyecto' | 'musica' | 'sonidos' | 'texto' | 'transiciones'
+type Pestana = 'proyecto' | 'imagenes' | 'musica' | 'sonidos' | 'texto' | 'transiciones'
 const PESTANAS: { id: Pestana; texto: string; icono: NombreIcono }[] = [
   { id: 'proyecto', texto: 'Proyecto', icono: 'carpeta' },
+  { id: 'imagenes', texto: 'Imágenes', icono: 'imagen' },
   { id: 'musica', texto: 'Música', icono: 'musica' },
   { id: 'sonidos', texto: 'Sonidos', icono: 'sonido' },
   { id: 'texto', texto: 'Texto', icono: 'texto' },
@@ -97,6 +105,22 @@ function leerRecuerdo(): Recuerdo {
 }
 
 type AudioDelProyecto = { nombre: string; src: string; duracion: number }
+
+/** El tope de lo importado: el mismo de la biblioteca de música (`subirPista`). */
+const MAX_IMPORTAR = 100_000_000
+/** Lo que se importa de la computadora: videos y fotos para la pista principal, audios para las pistas de audio. */
+export const ACEPTA_IMPORTAR =
+  '.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.flac,video/*,image/*,audio/*'
+
+/** Sube un archivo de la computadora al proyecto (`POST /api/recortes/importar`, cuerpo crudo) y dice qué quedó. */
+export async function importarArchivo(sesion: string, archivo: File): Promise<MedioImportado> {
+  if (archivo.size > MAX_IMPORTAR) throw new Error(`«${archivo.name}» pesa más de 100 MB.`)
+  const q = new URLSearchParams({ sesion, nombre: archivo.name || 'archivo' })
+  const res = await fetch(`/api/recortes/importar?${q}`, { method: 'POST', body: archivo })
+  const r = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
+  return r as MedioImportado
+}
 type SonidoCatalogo = { id: string; nombre: string; grupo: string; segundos: number }
 
 export function PanelMedios(props: {
@@ -111,6 +135,12 @@ export function PanelMedios(props: {
   onTransicion(valor: string, todas: boolean): void
   /** Hay una unión elegida en la línea (`⋮`). */
   unionElegida: boolean
+  /** Añade una imagen de «Mis imágenes» en el cabezal. */
+  onImagen(m: MedioImagen): void
+  /** Un video o una foto que se importó de la computadora: va a la pista principal, en el cabezal. */
+  onImportado(m: MedioImportado): void
+  /** Abre el panel en Proyecto (el proyecto vacío: de ahí se importa). */
+  abrirProyecto?: boolean
 }) {
   const [rec, setRec] = useState(leerRecuerdo)
   useEffect(() => {
@@ -118,6 +148,9 @@ export function PanelMedios(props: {
       localStorage.setItem(CLAVE, JSON.stringify(rec))
     } catch {}
   }, [rec])
+  useEffect(() => {
+    if (props.abrirProyecto) setRec((r) => ({ ...r, pestana: 'proyecto', abierto: true }))
+  }, [props.abrirProyecto])
   const elegir = (pestana: Pestana) => setRec((r) => ({ ...r, pestana, abierto: true }))
 
   // La escucha: una sola a la vez; parar al cambiar de pestaña o al plegar.
@@ -203,7 +236,10 @@ export function PanelMedios(props: {
       {rec.abierto && (
         <div className="medios-cuerpo">
           <div className="medios-titulo">{PESTANAS.find((p) => p.id === rec.pestana)?.texto}</div>
-          {rec.pestana === 'proyecto' && <Proyecto sesion={props.sesion} onAudio={props.onAudio} {...fila} />}
+          {rec.pestana === 'proyecto' && (
+            <Proyecto sesion={props.sesion} onAudio={props.onAudio} onImportado={props.onImportado} {...fila} />
+          )}
+          {rec.pestana === 'imagenes' && <Imagenes onImagen={props.onImagen} />}
           {rec.pestana === 'musica' && <Musica onAudio={props.onAudio} {...fila} />}
           {rec.pestana === 'sonidos' && <Sonidos onAudio={props.onAudio} {...fila} />}
           {rec.pestana === 'texto' && (
@@ -275,10 +311,9 @@ function Aviso({ children }: { children: ReactNode }) {
   return <p className="medios-aviso">{children}</p>
 }
 
-/** El tope de un audio importado: el mismo de la biblioteca de música (`subirPista`). */
-const MAX_IMPORTAR = 100_000_000
-
-function Proyecto(props: Escucha & { sesion: string; onAudio(m: MedioAudio): void }) {
+function Proyecto(
+  props: Escucha & { sesion: string; onAudio(m: MedioAudio): void; onImportado(m: MedioImportado): void }
+) {
   const [audios, setAudios] = useState<AudioDelProyecto[] | null>(null)
   const [error, setError] = useState('')
   const [importando, setImportando] = useState(false)
@@ -297,39 +332,41 @@ function Proyecto(props: Escucha & { sesion: string; onAudio(m: MedioAudio): voi
     void cargar()
   }, [cargar])
 
-  async function importar(archivo: File) {
+  /** Uno tras otro, en el orden elegido: un audio queda en la lista; un video o una foto entra en el cabezal. */
+  async function importar(archivos: File[]) {
     setError('')
-    if (archivo.size > MAX_IMPORTAR) return setError(`«${archivo.name}» pesa más de 100 MB.`)
     setImportando(true)
-    try {
-      const q = new URLSearchParams({ sesion: props.sesion, nombre: archivo.name || 'audio.wav' })
-      const res = await fetch(`/api/recortes/importar?${q}`, { method: 'POST', body: archivo })
-      const r = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
-      await cargar()
-    } catch (e) {
-      setError(mensaje(e, 'No pude importar el audio.'))
-    } finally {
-      setImportando(false)
+    let audios = false
+    for (const archivo of archivos) {
+      try {
+        const m = await importarArchivo(props.sesion, archivo)
+        if (m.medio === 'audio') audios = true
+        else props.onImportado(m)
+      } catch (e) {
+        setError(mensaje(e, `No pude importar «${archivo.name}».`))
+      }
     }
+    if (audios) await cargar()
+    setImportando(false)
   }
 
   return (
     <div className="medios-lista">
       <button type="button" className="medios-importar" disabled={importando} onClick={() => entrada.current?.click()}>
         <Icono de="importar" />
-        {importando ? 'Importando…' : 'Importar audio'}
+        {importando ? 'Importando…' : 'Importar'}
       </button>
       <input
         ref={entrada}
         type="file"
-        accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
+        multiple
+        accept={ACEPTA_IMPORTAR}
         hidden
-        aria-label="Importar un audio de la computadora"
+        aria-label="Importar videos, fotos o audios de la computadora"
         onChange={(e) => {
-          const f = e.currentTarget.files?.[0]
+          const f = [...(e.currentTarget.files ?? [])]
           e.currentTarget.value = ''
-          if (f) void importar(f)
+          if (f.length) void importar(f)
         }}
       />
       {error && <p className="bad small">{error}</p>}
@@ -348,7 +385,77 @@ function Proyecto(props: Escucha & { sesion: string; onAudio(m: MedioAudio): voi
           />
         ))
       ) : (
-        <Aviso>El proyecto aún no tiene audios. Importa uno o añádelo desde Música o Sonidos.</Aviso>
+        <Aviso>
+          Importa videos y fotos: entran en el cabezal. Los audios quedan aquí; también los hay en Música y Sonidos.
+        </Aviso>
+      )}
+    </div>
+  )
+}
+
+/** «Mis imágenes»: las fotos terminadas de la galería. «+» o arrastrarla la pone en la pista principal. */
+function Imagenes(props: { onImagen(m: MedioImagen): void }) {
+  const [imagenes, setImagenes] = useState<ImagenHecha[] | null>(null)
+  const [error, setError] = useState('')
+  const [busca, setBusca] = useState('')
+  useEffect(() => {
+    api<PiezasDeTodos>('/api/piezas')
+      .then((d) => setImagenes(deTipo(d.piezas, 'imagen')))
+      .catch((e) => {
+        setImagenes([])
+        setError(mensaje(e))
+      })
+  }, [])
+  const q = sinTildes(busca.trim())
+  const visibles = (imagenes ?? []).filter((i) => !q || sinTildes(i.titulo).includes(q))
+  return (
+    <div className="medios-lista">
+      {(imagenes?.length ?? 0) > 6 && (
+        <BuscaMusica
+          valor={busca}
+          onCambio={setBusca}
+          visibles={visibles.length}
+          total={imagenes?.length ?? 0}
+          placeholder="Buscar imagen"
+        />
+      )}
+      {error && <p className="bad small">{error}</p>}
+      {!imagenes ? (
+        <Aviso>Buscando tus imágenes…</Aviso>
+      ) : !imagenes.length ? (
+        <Aviso>Aún no hay imágenes en «Mis imágenes»: las llena la card «Imágenes con IA».</Aviso>
+      ) : !visibles.length ? (
+        <Aviso>Ninguna imagen coincide con «{busca.trim()}».</Aviso>
+      ) : (
+        <div className="medios-rejilla medios-fotos">
+          {visibles.map((i) => {
+            const m: MedioImagen = { tipo: 'imagen', ruta: i.ruta, nombre: i.titulo }
+            return (
+              // biome-ignore lint/a11y/noStaticElementInteractions: se arrastra a la línea; con el teclado, «+» hace lo mismo
+              <div
+                key={i.ruta}
+                className="medios-tarjeta"
+                draggable
+                onDragStart={(e) => arrastrar(e, m)}
+                title={`${i.titulo}\nArrastra a la pista principal o usa + para ponerla en el cabezal`}
+              >
+                <img className="medios-foto" src={urlPieza(i.ruta, { t: Math.round(i.t) })} alt="" loading="lazy" />
+                <span className="medios-tarjeta-pie">
+                  <span>{i.titulo}</span>
+                  <button
+                    type="button"
+                    className="medios-mas"
+                    aria-label={`Añadir «${i.titulo}» en el cabezal`}
+                    title="Añadir en el cabezal"
+                    onClick={() => props.onImagen(m)}
+                  >
+                    <Icono de="mas" />
+                  </button>
+                </span>
+              </div>
+            )
+          })}
+        </div>
       )}
     </div>
   )

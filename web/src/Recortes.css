@@ -523,3 +523,32 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* La foto de la pista principal (Spec 15.I): encima de su video, que se queda quieto debajo; llena el cuadro como la
+   recorta el export (`RecortesClip.tsx`, `ponerFoto`). */
+.monitor > .monitor-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+
+/* El proyecto vacío (Spec 15.I): toda la línea de tiempo es donde se sueltan los primeros videos, fotos o música. */
+.linea-vacia { position: absolute; inset: 8px; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; border: 1.5px dashed var(--line-fuerte); border-radius: 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); color: var(--muted); text-align: center; font-size: 12px; }
+.linea-vacia > .ico { width: 26px; height: 26px; color: var(--accent); }
+.linea-vacia > b { color: var(--text); font-size: 14px; font-weight: 650; }
+.linea-vacia > .primary { margin-top: 6px; padding: 7px 18px; font-size: 12.5px; }
+.linea-vacia.encima { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); }
+
+/* Empezar un video manual (`AppNuevo.tsx`, Spec 15.I): el nombre y la forma, con su icono, en el diálogo de la card. */
+.manual-dialogo { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.manual-campo { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.manual-campo > span, .manual-campo > legend { padding: 0; font-size: 11.5px; font-weight: 650; color: var(--text-2); }
+.manual-campo > legend { margin-bottom: 6px; }
+.manual-campo input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 13px; }
+.manual-campo input:focus-visible { outline: 1px solid var(--accent); border-color: var(--accent); }
+.manual-formas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.manual-formas button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 12px 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); }
+.manual-formas button .ico { width: 26px; height: 26px; margin-bottom: 2px; }
+.manual-formas button b { font-size: 12.5px; font-weight: 650; color: var(--text); }
+.manual-formas button small { font-size: 11px; }
+.manual-formas button:hover { border-color: var(--line-fuerte); color: var(--text); }
+.manual-formas button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.manual-empezar { display: flex; justify-content: center; padding: 6px 0 14px; }
+.manual-empezar .primary { display: inline-flex; align-items: center; gap: 7px; }
+.manual-empezar .primary .ico { width: 15px; height: 15px; }
