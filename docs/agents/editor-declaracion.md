@@ -130,8 +130,9 @@ ayudante los escribe en singular.
 | `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza: todas las de video-documental)                                                         |
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`) |
 
-reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, de solo lectura: `scripts/escribir.mjs`
-dibuja su composición cuadro a cuadro a HTML, sin navegador, y `scripts/declarar.py` los escribe con este ayudante.
+reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, de solo lectura, desde su lista
+`src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
+cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.
 Los demás estilos no declaran capas: video-el-diff y video-stickman declaran escenas, audio y (el stickman)
 `subtitulos[]`; video-clips y frutinovela no tienen declaración (F6).
 
