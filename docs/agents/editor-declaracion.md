@@ -232,8 +232,8 @@ ahí, en las cinco; lo propio de un estilo (el fantasma del top, `conFantasmas`)
   estilo (`declaracion.EM`) y cuántos renglones parte el estilo solo (1 en un `nowrap` o en un texto de una línea por
   diseño). No se ve, y la huella no la lee. Si el Editor cambia un texto, `conCapas` vuelve a medir la letra de su caja
   (`tamQueCabe`): la del estilo si cabe, y si no la más grande, en px enteros, con que cabe (8 px como mínimo). Cabe si
-  cada renglón entra en el ancho y no hay más renglones que los del estilo; un salto escrito es un renglón más. Se mide
-  por carácter, como el director cuando no tiene la fuente, para que la regla sea pura. Solo cambia el `font-size` de
+  cada renglón entra en el ancho y el bloque no es más alto que los renglones del estilo con su letra: un salto escrito
+  es un renglón más, que achica la letra en vez de bajar sobre la raya o el texto de debajo. Se mide por carácter, como el director cuando no tiene la fuente, para que la regla sea pura. Solo cambia el `font-size` de
   esa caja; un texto sin cambios, o una capa declarada antes de la caja, queda como estaba.
 - **La salida sigue al fin.** `conCapas` dice cuánto se corrió el inicio (`corridas`) y el fin (`finales`) de cada capa,
   y `correr` (en la composición de cada estilo) corre cada animación de la capa lo que diga `corrimiento`: la salida (la
