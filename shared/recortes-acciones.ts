@@ -3,10 +3,20 @@
  * Comparte exactamente las mismas reglas de normalización/serialización que la UI (`shared/recortes.ts`).
  */
 import {
+  AUDIO_INSERTADO,
   ajusteBase,
   ajusteDe,
   calcularPosiciones,
   clipsActivos,
+  conFuentesDeclaradas,
+  duracionesDe,
+  EXT_IMAGEN,
+  EXT_VIDEO,
+  hastaAlInsertar,
+  idDeFuenteNueva,
+  normalizarFuentes,
+  rutaDeFuente,
+  topeDeFuente,
   editarLineaVoz,
   durPista,
   limpiarAjuste,
@@ -29,6 +39,7 @@ import {
   type EstiloSubtitulo,
   type ExportPreset,
   type FormatoVideo,
+  type FuenteDeclarada,
   type KeyframeTransform,
   type OverlayTexto,
   type PistaAudio,
@@ -182,6 +193,20 @@ export type AccionTimeline =
       clip: string
       indice: number
     }
+  | {
+      idempotencyKey?: string
+      tipo: 'addMedia'
+      /** Un video o una imagen de la pista principal (una fuente declarada, Spec 15.H) o un audio. */
+      medio: 'video' | 'imagen' | 'audio'
+      /** El archivo, dentro de la carpeta del proyecto: relativo a ella (el servidor pasa a relativa una absoluta). */
+      ruta: string
+      /** Video o imagen: su lugar en la pista principal (desde 0). Sin él ni `en`, al final. */
+      indice?: number
+      /** Video o imagen: entra en la unión que empieza en ese segundo o después. Audio: dónde suena (0 sin él). */
+      en?: number
+      /** Lo que dura: una imagen, `SEGUNDOS_VIDEO.porDefecto` sin ella; un video o un audio, su largo entero. */
+      duracion?: number
+    }
 
 export const TIPOS_ACCION = new Set<string>([
   'split',
@@ -200,7 +225,8 @@ export const TIPOS_ACCION = new Set<string>([
   'render',
   'setCover',
   'setVoiceLine',
-  'regenVoiceLine'
+  'regenVoiceLine',
+  'addMedia'
 ])
 
 /**
@@ -226,6 +252,8 @@ export type EstadoTimelineMutable = {
   doc: RecortesDoc
   /** La voz generada del proyecto (`voces/*.json`), si tiene: la cambian `setVoiceLine` y `regenVoiceLine`. */
   voces?: VocesProyecto
+  /** Lo que dura cada video y audio que nombra un `addMedia`, por su `ruta`: lo mide el servidor antes del lote. */
+  largos?: Record<string, number>
 }
 
 export type ResultadoAccion = {
@@ -239,6 +267,8 @@ export type ResultadoAccion = {
   voces?: VocesProyecto
   /** `regenVoiceLine`: la línea que el servidor regenera (`voz_tts.py linea`). */
   regenerarVoz?: { clip: string; indice: number }
+  /** `addMedia`: el id de lo que añadió (la fuente o el audio), para las acciones que siguen. */
+  id?: string
 }
 
 /** Las imágenes que pueden ser portada: las que FFmpeg abre y `PORTADA.md` usa. */
@@ -278,10 +308,28 @@ function guardarSnapshot(
     pistaVideo?: EstadoPista
     pistaAudio?: EstadoPista
     audioPistas?: Record<string, EstadoPistaAudio>
+    fuentes?: FuenteDeclarada[]
   }
 ): RecortesDoc {
   const nombres = new Set(clipsBase.map((c) => c.nombre))
   return serializarRecortes(ajustes, nombres, audios, orden, extras)
+}
+
+/**
+ * Las fuentes de la pista principal de un documento: las que da el servidor (`clipsBase`, ya con las declaradas que
+ * tenía el proyecto) y las declaradas que un `addMedia` del mismo lote añadió después. Una imagen dura su `hasta`; un
+ * video, lo que el servidor midió (`largos`). Así el servidor mide con esto la línea de tiempo tras el lote.
+ */
+export function fuentesDelDoc(
+  clipsBase: ClipRecorte[],
+  doc: RecortesDoc,
+  largos: Record<string, number> = {}
+): ClipRecorte[] {
+  return conFuentesDeclaradas(clipsBase, doc.fuentes, (f) => {
+    const hasta = Number(doc.clips[f.id]?.hasta) || 0
+    const duracion = f.tipo === 'imagen' ? hasta : (largos[f.ruta] ?? hasta)
+    return duracion > 0 ? { ...ajusteBase(), nombre: f.id, ruta: f.ruta, duracion, tipo: f.tipo, hasta } : undefined
+  })
 }
 
 /** Lo que tiene un estado del Editor con filas de texto y de subtítulos (la foto del deshacer, un documento). */
@@ -526,12 +574,15 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
     throw new Error(`Acción desconocida: ${String((accion as any)?.tipo ?? '')}`)
   }
 
-  const basePorNombre = new Map(estado.clipsBase.map((c) => [c.nombre, c]))
-  const nombresBase = new Set(estado.clipsBase.map((c) => c.nombre))
-  const duraciones = Object.fromEntries(estado.clipsBase.map((c) => [c.nombre, c.duracion]))
+  const largos = estado.largos ?? {}
+  // Una copia: `addMedia` le añade la fuente nueva.
+  const clipsBase = [...fuentesDelDoc(estado.clipsBase, estado.doc, largos)]
+  const basePorNombre = new Map(clipsBase.map((c) => [c.nombre, c]))
+  const nombresBase = new Set(clipsBase.map((c) => c.nombre))
+  const duraciones = duracionesDe(clipsBase)
 
   const ajustes = normalizarRecortes(estado.doc, nombresBase, duraciones)
-  const activosIniciales = clipsActivos(estado.clipsBase, ajustes, estado.doc.orden)
+  const activosIniciales = clipsActivos(clipsBase, ajustes, estado.doc.orden)
   let orden = normalizarOrden(
     estado.doc.orden?.length ? estado.doc.orden : activosIniciales.map((c) => c.nombre),
     new Set(activosIniciales.map((c) => c.nombre))
@@ -540,9 +591,10 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
   let textos = [...(estado.doc.textos ?? [])]
   let formato = estado.doc.formato
   let exportar = estado.doc.exportar
+  let fuentes = normalizarFuentes(estado.doc)
 
   const emitir = (cambiado: boolean, detalle: string, render?: ResultadoAccion['render']): ResultadoAccion => ({
-    doc: guardarSnapshot(estado.clipsBase, ajustes, orden, audios, {
+    doc: guardarSnapshot(clipsBase, ajustes, orden, audios, {
       textos,
       subtitulos: estado.doc.subtitulos,
       subEstilo: estado.doc.subEstilo,
@@ -550,7 +602,8 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       exportar,
       pistaVideo: estado.doc.pistaVideo,
       pistaAudio: estado.doc.pistaAudio,
-      audioPistas: estado.doc.audioPistas
+      audioPistas: estado.doc.audioPistas,
+      fuentes
     }),
     cambiado,
     detalle,
@@ -565,7 +618,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       const desde = ajuste.desde || 0
       const hasta = ajuste.hasta > 0 ? ajuste.hasta : (clipBase.finAuto ?? clipBase.duracion)
       const tFuente = round2(accion.enSalida ? desde + tVal * (ajuste.velocidad ?? 1) : tVal)
-      if (tFuente <= desde + 0.1 || tFuente >= Math.min(clipBase.duracion, hasta) - 0.1) {
+      if (tFuente <= desde + 0.1 || tFuente >= Math.min(topeDeFuente(clipBase), hasta) - 0.1) {
         throw new Error(
           `El punto de corte ${tFuente} s queda fuera del rango útil (${desde.toFixed(2)}..${hasta.toFixed(2)} s).`
         )
@@ -593,9 +646,11 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
 
     case 'trim': {
       const { clipBase, ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
+      // Una imagen no tiene tope: recortarla o alargarla solo cambia su `hasta`.
+      const tope = topeDeFuente(clipBase)
       let cambio = false
       if (accion.desde !== undefined) {
-        const d = round2(Math.max(0, Math.min(clipBase.duracion - 0.2, num(accion.desde))))
+        const d = round2(Math.max(0, Math.min(tope - 0.2, num(accion.desde))))
         if (!Number.isFinite(d)) throw new Error('`desde` inválido.')
         if (Math.abs((ajuste.desde ?? 0) - d) >= 0.01) {
           ajuste.desde = d
@@ -603,7 +658,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         }
       }
       if (accion.hasta !== undefined) {
-        const h = round2(Math.max(0, Math.min(clipBase.duracion, num(accion.hasta))))
+        const h = round2(Math.max(0, Math.min(tope, num(accion.hasta))))
         if (!Number.isFinite(h)) throw new Error('`hasta` inválido.')
         if (Math.abs((ajuste.hasta ?? 0) - h) >= 0.01) {
           ajuste.hasta = h
@@ -612,7 +667,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       }
       if (Array.isArray(accion.quitar) && accion.quitar.length === 2) {
         const a = round2(Math.max(0, num(accion.quitar[0])))
-        const b = round2(Math.min(clipBase.duracion, num(accion.quitar[1])))
+        const b = round2(Math.min(tope, num(accion.quitar[1])))
         if (!Number.isFinite(a) || !Number.isFinite(b) || b - a < 0.1) throw new Error('Rango `quitar` inválido.')
         const ya = ajuste.quita.some(([qa, qb]) => Math.abs(qa - a) < 0.05 && Math.abs(qb - b) < 0.05)
         if (!ya) {
@@ -711,6 +766,17 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
           orden = orden.filter((n) => n !== accion.clipId)
           return emitir(true, `Eliminada copia ${accion.clipId}`)
         }
+        // Una fuente declarada sale entera, con sus copias, aunque sea la última: un proyecto puede quedar vacío.
+        if (fuentes?.some((f) => f.id === accion.clipId)) {
+          const fuera = new Set([
+            accion.clipId,
+            ...Object.keys(ajustes).filter((k) => ajustes[k].fuente === accion.clipId)
+          ])
+          fuentes = fuentes.filter((f) => f.id !== accion.clipId)
+          for (const k of fuera) delete ajustes[k]
+          orden = orden.filter((n) => !fuera.has(n))
+          return emitir(true, `Eliminada la fuente ${accion.clipId}`)
+        }
         // Para clip base: quitarlo de `orden` explícitamente si está en >1 clips o vaciar tramo si ripple=false.
         if (orden.length <= 1) throw new Error('No se puede eliminar el único clip del proyecto.')
         if (!orden.includes(accion.clipId)) return emitir(false, `Clip ${accion.clipId} ya eliminado del orden`)
@@ -743,7 +809,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
           fuente,
           ...(accion.congelarEn !== undefined
             ? {
-                congelarEn: Math.max(0, Math.min(clipBase.duracion, round2(num(accion.congelarEn)))),
+                congelarEn: Math.max(0, Math.min(topeDeFuente(clipBase), round2(num(accion.congelarEn)))),
                 desde: 0,
                 hasta: 2.5,
                 quita: [],
@@ -751,7 +817,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
               }
             : {})
         },
-        clipBase.duracion
+        topeDeFuente(clipBase)
       )
       if (!copia) throw new Error('No se pudo crear la copia.')
       copia.fuente = fuente
@@ -780,7 +846,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       const propias = (a: PistaAudio) => a.origenClip === accion.clipId || a.id === aid || a.id.startsWith(`${aid}-`)
       if (accion.separar !== false) {
         if (audios.some(propias)) return emitir(false, `El audio de ${accion.clipId} ya está separado`)
-        const sep = separarAudioEnEdicion(estado.clipsBase, { ajustes, audios, orden }, accion.clipId, (k) =>
+        const sep = separarAudioEnEdicion(clipsBase, { ajustes, audios, orden }, accion.clipId, (k) =>
           k ? `${aid}-${k + 1}` : aid
         )
         if (sep.audios === audios) return emitir(false, `${accion.clipId} no suena en la línea de tiempo`)
@@ -938,7 +1004,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
 
     case 'setKeyframes': {
       const { clipBase, ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
-      const temp = limpiarAjuste({ ...ajuste, keyframes: accion.keyframes }, clipBase.duracion)
+      const temp = limpiarAjuste({ ...ajuste, keyframes: accion.keyframes }, topeDeFuente(clipBase))
       const nextKfs = temp?.keyframes ?? []
       const igual = JSON.stringify(ajuste.keyframes ?? []) === JSON.stringify(nextKfs)
       ajuste.keyframes = nextKfs.length ? nextKfs : undefined
@@ -959,6 +1025,73 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         cambio = true
       }
       return emitir(cambio, `Render solicitado (${formato ?? 'actual'})`, { formato, exportar })
+    }
+
+    case 'addMedia': {
+      const ruta = rutaDeFuente(accion.ruta)
+      if (!ruta) throw new Error('`addMedia` requiere `ruta`: un archivo dentro de la carpeta del proyecto.')
+      const largo = largos[ruta]
+      const nombre = ruta.slice(ruta.lastIndexOf('/') + 1)
+      if (accion.medio === 'audio') {
+        if (!(largo > 0)) throw new Error(`No sé cuánto dura «${ruta}»: ¿es un audio del proyecto?`)
+        const d = num(accion.duracion) > 0 ? Math.min(num(accion.duracion), largo) : largo
+        let i = 1
+        while (audios.some((a) => a.id === `mus-${i}`)) i++
+        const pista = limpiarAudio({
+          id: `mus-${i}`,
+          nombre: nombre.replace(/\.[^.]+$/, ''),
+          src: ruta,
+          inicio: 0,
+          fin: round2(d),
+          en: Math.max(0, round2(num(accion.en) || 0)),
+          volumen: AUDIO_INSERTADO.volumen,
+          silencio: false,
+          fadeIn: AUDIO_INSERTADO.fundido,
+          fadeOut: AUDIO_INSERTADO.fundido,
+          ducking: AUDIO_INSERTADO.ducking
+        })
+        if (!pista) throw new Error('Audio inválido.')
+        audios = [...audios, pista]
+        return { ...emitir(true, `Audio añadido ${pista.id} (${pista.en} s)`), id: pista.id }
+      }
+      if (accion.medio !== 'video' && accion.medio !== 'imagen')
+        throw new Error('`addMedia` requiere `medio`: «video», «imagen» o «audio».')
+      const medio = accion.medio
+      const [fuente] = normalizarFuentes([{ id: 'nueva', ruta, tipo: medio }]) ?? []
+      if (!fuente)
+        throw new Error(
+          `«${nombre}» no es ${medio === 'imagen' ? 'una imagen' : 'un video'} (${(medio === 'imagen' ? EXT_IMAGEN : EXT_VIDEO).join(', ')}).`
+        )
+      const hasta = hastaAlInsertar(medio, largo, accion.duracion)
+      if (!hasta) throw new Error(`No sé cuánto dura «${ruta}»: ¿es un video del proyecto?`)
+      const id = idDeFuenteNueva(medio, [...nombresBase, ...Object.keys(ajustes), ...orden])
+      fuentes = [...(fuentes ?? []), { ...fuente, id }]
+      const nueva: ClipRecorte = {
+        ...ajusteBase(),
+        nombre: id,
+        ruta,
+        duracion: medio === 'imagen' ? hasta : largo,
+        tipo: medio,
+        hasta
+      }
+      clipsBase.push(nueva)
+      basePorNombre.set(id, nueva)
+      nombresBase.add(id)
+      ajustes[id] = { ...ajusteBase(), hasta }
+      // Su lugar: el índice pedido, o la unión que empieza en `en` (o la primera después), o el final.
+      let lugar = orden.length
+      if (accion.indice !== undefined && Number.isInteger(accion.indice))
+        lugar = Math.max(0, Math.min(orden.length, accion.indice))
+      else if (Number.isFinite(num(accion.en))) {
+        const pos = calcularPosiciones(clipsBase, ajustes, orden)
+        const k = orden.findIndex((n) => {
+          const b = pos.eff.findIndex((e) => e.c.nombre === n)
+          return b >= 0 && pos.S[b] >= num(accion.en) - 0.01
+        })
+        if (k >= 0) lugar = k
+      }
+      orden = [...orden.slice(0, lugar), id, ...orden.slice(lugar)]
+      return { ...emitir(true, `${medio === 'imagen' ? 'Imagen' : 'Video'} añadido ${id} (${hasta} s)`), id }
     }
 
     case 'setCover': {

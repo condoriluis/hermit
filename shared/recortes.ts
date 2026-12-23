@@ -1863,6 +1863,12 @@ export function conFuentesDeclaradas<T extends { nombre: string }>(
   return [...descubiertas, ...nuevas.filter((c): c is T => !!c)]
 }
 
+/**
+ * Cómo entra un audio de música o del proyecto en la línea: al 35 %, con ducking del 65 % y fundidos cortos de 0,02 s
+ * para que el corte no chasquee (los del cajón del Editor, `agregarAudio` en `web/src/Editor.tsx`). Lo usa `addMedia`.
+ */
+export const AUDIO_INSERTADO = { volumen: 0.35, ducking: 0.65, fundido: 0.02 } as const
+
 /** Un id para una fuente nueva (`imagen-1`, `video-2`…): nunca de escena ni uno de `usados`. */
 export function idDeFuenteNueva(tipo: TipoFuente, usados: Iterable<string>): string {
   const ya = new Set(usados)
