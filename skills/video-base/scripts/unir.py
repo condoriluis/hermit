@@ -1387,8 +1387,10 @@ def _atempo_chain(vel: float) -> list[str]:
     return chain
 
 
-def _kf_expr(kfs: list[dict], key: str, default: float) -> str:
-    """Expresión lineal por tramos en función de `t` de ffmpeg para keyframes de transformación."""
+def _kf_expr(kfs: list[dict], key: str, default: float, tiempo: str = "t") -> str:
+    """Expresión lineal por tramos de un campo de los keyframes, en función de `tiempo`: la `t` de ffmpeg o lo que la
+    da en un filtro que no la tiene (`T` en `blend`, `(in-1)/30` en `perspective`). Con dos o más, lleva comas: va entre
+    comillas en el grafo."""
     pts = sorted([(float(k["t"]), float(k.get(key, default) if k.get(key) is not None else default)) for k in kfs], key=lambda x: x[0])
     if not pts:
         return f"{default:.4f}"
@@ -1399,9 +1401,9 @@ def _kf_expr(kfs: list[dict], key: str, default: float) -> str:
         t0, v0 = pts[i]
         t1, v1 = pts[i + 1]
         dt = max(0.001, t1 - t0)
-        lerp = f"({v0:.4f}+({v1 - v0:.4f})*min(1,max(0,(t-{t0:.3f})/{dt:.3f})))"
-        expr = f"if(lt(t,{t1:.3f}),{lerp},{expr})"
-    return f"if(lt(t,{pts[0][0]:.3f}),{pts[0][1]:.4f},{expr})"
+        lerp = f"({v0:.4f}+({v1 - v0:.4f})*min(1,max(0,({tiempo}-{t0:.3f})/{dt:.3f})))"
+        expr = f"if(lt({tiempo},{t1:.3f}),{lerp},{expr})"
+    return f"if(lt({tiempo},{pts[0][0]:.3f}),{pts[0][1]:.4f},{expr})"
 
 
 def _filtro_visual(filtro: str, inten: float) -> str:
@@ -1633,18 +1635,45 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             else:
                 filtros.append(f"[{cur_v}]null[v_base{i}]")
 
-        kf_tr = any(any(k.get(p) is not None for p in ("escala", "x", "y", "rotacion", "opacidad")) for k in kfs)
-        if kf_tr:
-            es_ex = _kf_expr(kfs, "escala", 1.0)
-            x_ex = _kf_expr(kfs, "x", 0.0)
-            y_ex = _kf_expr(kfs, "y", 0.0)
-            rot_ex = _kf_expr(kfs, "rotacion", 0.0)
-            op_ex = _kf_expr(kfs, "opacidad", 1.0)
-            filtros.append(f"[v_base{i}]format=rgba,scale=w='max(2,trunc(iw*({es_ex})/2)*2)':h='max(2,trunc(ih*({es_ex})/2)*2)':eval=frame,rotate=a='({rot_ex})*PI/180':ow=rotw(iw):oh=roth(ih):c=none,colorchannelmixer=aa={op_ex}[v_ov{i}]")
-            filtros.append(f"color=c=black:s={ancho}x{alto}:d={max(dv, 0.01):.3f}:r={fps_salida},format=rgba[bg{i}]")
-            filtros.append(f"[bg{i}][v_ov{i}]overlay=x='(W-w)/2+({x_ex})*W':y='(H-h)/2+({y_ex})*H':shortest=1,format=yuv420p[v{i}]")
-        else:
-            filtros.append(f"[v_base{i}]format=yuv420p[v{i}]")
+        # La transformación de los keyframes, como la dibuja la vista previa: `translate(x%, y%) scale() rotate()` desde el
+        # centro del cuadro, sobre negro, y la opacidad sobre negro (#262). Todo a tamaño fijo, el del cuadro: `scale` con
+        # `eval=frame` cambiaba el tamaño a media cadena (FFmpeg 6.1 lo torcía) y `rotate` medía mal su lienzo. Aquí
+        # `perspective` lleva las cuatro esquinas a su sitio en una pasada, con movimiento de menos de un píxel; el
+        # borde negro de 2 px de `pad` es lo que repite fuera de la imagen. Un clip sin escala, giro, movimiento ni
+        # opacidad sale con el mismo grafo que sin keyframes.
+        def valores(campo: str, base: float) -> list[float]:
+            return [float(k[campo]) if k.get(campo) is not None else base for k in kfs]
+
+        mueve = any(abs(v - b) > 1e-4 for campo, b in (("escala", 1.0), ("x", 0.0), ("y", 0.0), ("rotacion", 0.0))
+                    for v in valores(campo, b))
+        funde = any(v < 0.9999 for v in valores("opacidad", 1.0))
+        cadena = f"[v_base{i}]format=yuv420p"
+        if mueve:
+            tiempo = f"(in-1)/{fps_salida}"  # `perspective` cuenta los cuadros desde 1
+            es_ex = f"max(0.01,{_kf_expr(kfs, 'escala', 1.0, tiempo)})"
+            x_ex = _kf_expr(kfs, "x", 0.0, tiempo)
+            y_ex = _kf_expr(kfs, "y", 0.0, tiempo)
+            a_ex = f"({_kf_expr(kfs, 'rotacion', 0.0, tiempo)})*PI/180"
+            mx, my = ancho / 2 + 2, alto / 2 + 2  # la mitad del cuadro con su borde
+            esquinas = []
+            for n, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+                px, py = sx * mx, sy * my
+                esquinas.append(f"x{n}='{mx}+({x_ex})*{ancho}+({es_ex})*({px}*cos({a_ex})-({py})*sin({a_ex}))'")
+                esquinas.append(f"y{n}='{my}+({y_ex})*{alto}+({es_ex})*({px}*sin({a_ex})+({py})*cos({a_ex}))'")
+            cadena += (f",pad={ancho + 4}:{alto + 4}:2:2:black,perspective={':'.join(esquinas)}"
+                       f":sense=destination:eval=frame:interpolation=linear,crop={ancho}:{alto}:2:2")
+        if funde:
+            # La opacidad sobre negro: Y = 16 + op × (Y − 16) y U, V ≈ 128 + op × (U − 128), con `eq` por cuadro. Su luma
+            # sale de una tabla de 256 valores, 256 × (c × (Y / 255 − 0,5) + 0,5 + b) truncado, solo si `gamma` no es 1:
+            # con 1 usa enteros y el brillo va en pasos de 2,5 niveles. `gamma_weight=0` deja la tabla lineal. Una
+            # mezcla con `blend` contra negro da lo mismo, pero evalúa la expresión en cada píxel: 0,4 s por cuadro.
+            # Solo en los cuadros donde la opacidad baja de 1, como la mezcla de la intensidad de arriba.
+            op = f"clip({_kf_expr(kfs, 'opacidad', 1.0)},0,1)"
+            c = f"({op})*255/256"
+            cadena += (f",eq=contrast='{c}':saturation='{c}':brightness='(16.5-16*({op}))/256+({op})*255/512-0.5'"
+                       f":gamma=1.0001:gamma_weight=0"
+                       f":eval=frame:enable='lt({op},0.9999)'")
+        filtros.append(f"{cadena}[v{i}]")
         return filtros, cuadros, pedazos
 
     # Los cuadros de cada pieza con los suyos (sin `pide`): los que medía el `concat` de antes, en el audio.
