@@ -17,6 +17,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
+import { z } from 'zod'
 import { dos } from '../../shared/formato.ts'
 import { fechaRitmo, huecos, RITMO_VERTICAL, RITMO_POSTS_FB, tocaElDia, validarRitmo } from '../../shared/ritmo.ts'
 import {
@@ -292,6 +293,9 @@ async function escribir(prompt: string, carpeta: string): Promise<{ texto: strin
   }
   throw error
 }
+
+/** Las redes, como llegan en un cuerpo (`RedId`). */
+const IdDeRed = z.enum(['tiktok', 'instagram', 'facebook', 'youtube'])
 
 export function redes(
   app: string,
@@ -1466,7 +1470,7 @@ export function redes(
 
     // Montar la nube en tu cuenta de Cloudflare, con un token tuyo.
     if (path === '/api/redes/nube' && post) {
-      const { token } = await body<{ token?: string }>(req)
+      const { token } = await body(req, z.object({ token: z.string().optional() }))
       if (!token?.trim()) return json(res, 400, { error: 'Pega el token de Cloudflare.' })
       try {
         return json(res, 200, { url: await montarNube(token) })
@@ -1481,7 +1485,7 @@ export function redes(
       return json(res, 200, { redirect: hayNube() ? redirectOAuthFb() : null, id: leer(FB_APP_ID) || null })
     }
     if (path === '/api/redes/facebook/app' && post) {
-      const { id, secreto } = await body<{ id?: string; secreto?: string }>(req)
+      const { id, secreto } = await body(req, z.object({ id: z.string().optional(), secreto: z.string().optional() }))
       if (!id?.trim() || !secreto?.trim()) return json(res, 400, { error: 'Faltan el App ID o el App Secret.' })
       ponerVariable(FB_APP_ID, id.trim())
       ponerVariable(FB_APP_SECRET, secreto.trim())
@@ -1528,14 +1532,17 @@ export function redes(
       }
     }
     if (path === '/api/redes/facebook/posts' && post) {
-      const { tipo, texto, link, foto, cuando, pagina } = await body<{
-        tipo?: string
-        texto?: string
-        link?: string
-        foto?: string
-        cuando?: string
-        pagina?: string
-      }>(req)
+      const { tipo, texto, link, foto, cuando, pagina } = await body(
+        req,
+        z.object({
+          tipo: z.string().optional(),
+          texto: z.string().optional(),
+          link: z.string().optional(),
+          foto: z.string().optional(),
+          cuando: z.string().optional(),
+          pagina: z.string().optional()
+        })
+      )
       if (tipo !== 'texto' && tipo !== 'foto' && tipo !== 'enlace')
         return json(res, 400, { error: 'Tipo de publicación no válido' })
       if (!texto?.trim() && !link?.trim() && !foto)
@@ -1587,14 +1594,18 @@ export function redes(
     // con el `hilo` (la carpeta) del que viene, el mismo hilo pisa su propio borrador al iterar.
     if (path === '/api/redes/facebook/borradores' && !post) return json(res, 200, datos.facebook.borradores)
     if (path === '/api/redes/facebook/borradores' && post) {
-      const b = await body<{
-        id?: string
-        hilo?: string
-        titulo?: string
-        texto?: string
-        link?: string | null
-        foto?: string | null
-      }>(req)
+      // `link` y `foto` en `null` (la skill, `lista.mjs`) quitan los que tenía.
+      const b = await body(
+        req,
+        z.object({
+          id: z.string().optional(),
+          hilo: z.string().optional(),
+          titulo: z.string().optional(),
+          texto: z.string().optional(),
+          link: z.string().nullish(),
+          foto: z.string().nullish()
+        })
+      )
       if (!b.texto?.trim() && !b.link?.trim() && !b.foto)
         return json(res, 400, { error: 'El borrador no tiene texto, enlace ni foto.' })
       if (b.link?.trim() && !/^https?:\/\//.test(b.link.trim()))
@@ -1627,7 +1638,7 @@ export function redes(
     // restaurar — se quita del todo en vez de ensuciar la papelera con cosas que el usuario no descartó.
     const borradorFb = /^\/api\/redes\/facebook\/borradores\/([\w-]+)$/.exec(path)
     if (borradorFb && post) {
-      const { definitivo } = await body<{ definitivo?: boolean }>(req)
+      const { definitivo } = await body(req, z.object({ definitivo: z.boolean().optional() }))
       const borrador = datos.facebook.borradores.find((b) => b.id === borradorFb[1])
       if (borrador) {
         datos.facebook.borradores = datos.facebook.borradores.filter((b) => b.id !== borradorFb[1])
@@ -1642,7 +1653,7 @@ export function redes(
     if (path === '/api/redes/facebook/papelera' && !post) return json(res, 200, datos.facebook.papelera)
     const papeleraFb = /^\/api\/redes\/facebook\/papelera\/([\w-]+)$/.exec(path)
     if (papeleraFb && post) {
-      const { accion } = await body<{ accion?: 'restaurar' | 'borrar' }>(req)
+      const { accion } = await body(req, z.object({ accion: z.enum(['restaurar', 'borrar']).optional() }))
       const borrador = datos.facebook.papelera.find((b) => b.id === papeleraFb[1])
       if (!borrador) return json(res, 404, { error: 'Ese borrador ya no está en la papelera.' })
       if (accion === 'restaurar') {
@@ -1679,14 +1690,17 @@ export function redes(
     }
     // Programar un post en las páginas elegidas: cada una toma su siguiente hueco libre del ritmo, sin pisar videos ni posts.
     if (path === '/api/redes/facebook/programar' && post) {
-      const { texto, link, foto, paginas, porPagina, hilo } = await body<{
-        texto?: string
-        link?: string
-        foto?: string
-        paginas?: string[]
-        porPagina?: Record<string, string>
-        hilo?: string
-      }>(req)
+      const { texto, link, foto, paginas, porPagina, hilo } = await body(
+        req,
+        z.object({
+          texto: z.string().optional(),
+          link: z.string().optional(),
+          foto: z.string().optional(),
+          paginas: z.array(z.string()).optional(),
+          porPagina: z.record(z.string(), z.string()).optional(),
+          hilo: z.string().optional()
+        })
+      )
       const linkOk = !link?.trim() || /^https?:\/\//.test(link.trim())
       if (!linkOk) return json(res, 400, { error: 'El enlace tiene que empezar por http:// o https://' })
       const ids = [...new Set(paginas ?? [])].filter((id) => datos.facebook.paginas.some((p) => p.id === id))
@@ -1831,8 +1845,11 @@ export function redes(
     }
     // Pedir el sondeo ya, sin esperar al cron: tras publicar o al abrir la bandeja. Devuelve los errores por página.
     if (path === '/api/redes/facebook/comentarios/sondear' && post) {
+      const { pagina, fresco } = await body(
+        req,
+        z.object({ pagina: z.string().optional(), fresco: z.boolean().optional() })
+      )
       try {
-        const { pagina, fresco } = await body<{ pagina?: string; fresco?: boolean }>(req)
         const params = [pagina ? `pagina=${encodeURIComponent(pagina)}` : '', fresco ? 'fresco=1' : '']
           .filter(Boolean)
           .join('&')
@@ -1907,7 +1924,10 @@ export function redes(
     }
     const comentarioFb = /^\/api\/redes\/facebook\/comentarios\/(responder|ocultar|borrar)$/.exec(path)
     if (comentarioFb && post) {
-      const b = await body<{ comentario?: string; mensaje?: string; oculto?: boolean }>(req)
+      const b = await body(
+        req,
+        z.object({ comentario: z.string().optional(), mensaje: z.string().optional(), oculto: z.boolean().optional() })
+      )
       if (!b.comentario || !/^[\w]+$/.test(b.comentario)) return json(res, 400, { error: 'Comentario no válido' })
       try {
         await nube(`/fb/comentarios/${comentarioFb[1]}`, { method: 'POST', body: JSON.stringify(b) })
@@ -1927,7 +1947,7 @@ export function redes(
 
     // Las cuentas de una red que admite varias (TikTok): se añade una para conectarla, y se quita con las suyas.
     if (path === '/api/redes/cuentas' && post) {
-      const { red: rid } = await body<{ red?: RedId }>(req)
+      const { red: rid } = await body(req, z.object({ red: IdDeRed.optional() }))
       const red = REDES.find((x) => x.id === rid)
       if (!red?.login) return json(res, 400, { error: 'Esa red no admite varias cuentas.' })
       const cuenta: Cuenta = { id: `c${datos.tiktok.proxima++}`, nombre: null }
@@ -2005,7 +2025,7 @@ export function redes(
     const red = r && REDES.find((x) => x.id === r[1])
     const que = r?.[2]
     if (red?.token && post && que === 'token') {
-      const { token } = await body<{ token: string | null }>(req)
+      const { token } = await body(req, z.object({ token: z.string().nullish() }))
       try {
         const cuenta = await red.token(token?.trim() || null)
         datos.cuentas[red.id] = cuenta
@@ -2019,8 +2039,8 @@ export function redes(
     }
     // La cuenta de TikTok de la petición (las de una red con varias), o la primera; si no hay ninguna, la principal.
     const cuentaPedida = async () => {
-      const b = await body<{ cuenta?: string }>(req).catch(() => null)
-      let cid = b?.cuenta ?? datos.tiktok.cuentas[0]?.id
+      const b = await body(req, z.object({ cuenta: z.string().optional() }))
+      let cid = b.cuenta ?? datos.tiktok.cuentas[0]?.id
       if (!cid) {
         cid = 'principal'
         if (!datos.tiktok.cuentas.some((c) => c.id === cid)) {
@@ -2075,7 +2095,7 @@ export function redes(
         ...(await marcas(videosDe(card, sessions)))
       } satisfies RedesEstilo)
     if (card && post) {
-      const cambio = await body<Partial<RedesDelEstilo>>(req)
+      const cambio = await body(req, z.object({ tags: z.array(z.string()).optional() }))
       const a = ajustes(card.id)
       datos.estilos[card.id] = { tags: cambio.tags ? unirTags(cambio.tags, []) : a.tags }
       guardar()
@@ -2091,7 +2111,23 @@ export function redes(
     if (path === '/api/redes/ritmo' && !post)
       return json(res, 200, estadoRitmo(destinoDePeticion(url.searchParams.get('d')), esPosts))
     if (path === '/api/redes/ritmo' && post) {
-      const { d: dk, posts: esPostsPost, ...cambio } = await body<Partial<Ritmo> & { d?: string; posts?: boolean }>(req)
+      const {
+        d: dk,
+        posts: esPostsPost,
+        ...cambio
+      } = await body(
+        req,
+        // Lo que manda «Ritmo de publicación» (`web/src/Ritmos.tsx`); `validarRitmo` comprueba cada número.
+        z.object({
+          porDia: z.number().optional(),
+          cadaDias: z.number().optional(),
+          inicio: z.string().optional(),
+          desde: z.string().optional(),
+          cadaMin: z.number().optional(),
+          d: z.string().optional(),
+          posts: z.boolean().optional()
+        })
+      )
       const destino = destinoDePeticion(dk)
       if (dk && !destino) return json(res, 404, { error: 'Ese destino no existe.' })
       if (esPostsPost && !destino?.cuenta)
@@ -2122,7 +2158,7 @@ export function redes(
     }
     // Lo programado que ya está en la red (Instagram) vuelve a la cola con su `ref`: la cola le cambia la hora allí.
     if (path === '/api/redes/reacomodar' && post) {
-      const { d: dk } = await body<{ d?: string }>(req)
+      const { d: dk } = await body(req, z.object({ d: z.string().optional() }))
       const destino = destinoDePeticion(dk)
       if (dk && !destino) return json(res, 404, { error: 'Ese destino no existe.' })
       const { cambios } = reacomodo(destino)
@@ -2134,7 +2170,7 @@ export function redes(
 
     // Los textos que propone el agente, para revisarlos antes de programar.
     if (path === '/api/redes/borradores' && post) {
-      const { cardId, rutas } = await body<{ cardId: string; rutas: string[] }>(req)
+      const { cardId, rutas } = await body(req, z.object({ cardId: z.string(), rutas: z.array(z.string()) }))
       const card = cards().find((c) => c.id === cardId)
       if (!card) return json(res, 404, { error: 'No existe ese estilo' })
       const validas = new Set(videosDe(card, sessions).map((v) => v.ruta))
@@ -2157,7 +2193,21 @@ export function redes(
     }
 
     if (path === '/api/redes/programar' && post) {
-      const { cardId, borradores } = await body<{ cardId: string; borradores: Borrador[] }>(req)
+      const { cardId, borradores } = await body(
+        req,
+        z.object({
+          cardId: z.string(),
+          borradores: z.array(
+            z.object({
+              ruta: z.string(),
+              texto: z.string(),
+              tags: z.array(z.string()),
+              aviso: z.string().optional(),
+              destinos: z.array(z.string()).optional()
+            })
+          )
+        })
+      )
       const card = cards().find((c) => c.id === cardId)
       if (!card) return json(res, 404, { error: 'No existe ese estilo' })
       const todos = destinos()
@@ -2190,7 +2240,7 @@ export function redes(
     // «Eliminar los que ya se programaron», en «Mis videos»: esos archivos van a la Papelera; en las redes no cambia nada.
     // Solo videos terminados de un estilo que ya salieron, y no los de una carpeta donde trabaja un agente.
     if (path === '/api/redes/eliminar' && post) {
-      const { rutas } = await body<{ rutas: string[] }>(req)
+      const { rutas } = await body(req, z.object({ rutas: z.array(z.string()) }))
       const videos = new Set(cards().flatMap((c) => (esDeVideo(c) ? videosDe(c, sessions).map((v) => v.ruta) : [])))
       // `yaSalio` decide por la forma (el cuadrado solo necesita Facebook): se resuelve antes de preguntar.
       await Promise.all(rutas.filter((r) => videos.has(r) && !formasDe.has(r)).map((r) => forma(r, 0)))
@@ -2208,7 +2258,11 @@ export function redes(
     // vuelve a faltar en esa red.
     const q = /^\/api\/redes\/(reintentar|quitar|deshacer)$/.exec(path)
     if (q && post) {
-      const { ruta, red, cuenta, ref } = await body<{ ruta: string; red: RedId; cuenta?: string; ref?: string }>(req)
+      // `npm run redes -- quitar <red> <ref>` (`scripts/redes.ts`) manda `ruta: ''` y la `ref`.
+      const { ruta, red, cuenta, ref } = await body(
+        req,
+        z.object({ ruta: z.string(), red: IdDeRed, cuenta: z.string().optional(), ref: z.string().optional() })
+      )
       // Sin `cuenta` (el CLI, por `ref`) vale cualquiera de la red: el `ref` es único. Con ella, solo la suya.
       const deLaCuenta = (x: Publicacion) => cuenta === undefined || (x.cuenta ?? null) === (cuenta ?? null)
       // Con `ref`, esa publicación aunque su archivo ya no esté; sin ella, la del video que hay ahora en ese destino.
