@@ -14,8 +14,10 @@
  *   sus dependencias y un Chromium: sin ellos esa prueba se salta y dice por qué. El test no instala nada.
  * - Sin Pillow (no está en el CI ni siempre en la app instalada), el ASS mide con la tabla de anchos y dibuja cada estilo
  *   como con Pillow: el ASS se quema también con un `PIL` que no se deja importar primero en `PYTHONPATH`.
- * - Las 6 animaciones de 22.C2, en los subtítulos (y Una a una con su fundido por palabra) y en los textos, en un cuadro de
- *   su entrada, uno del medio y uno de su salida, con la misma tolerancia.
+ * - Las 6 animaciones de 22.C2, en los subtítulos (y Una a una con su fundido por palabra), en un cuadro de su entrada,
+ *   uno del medio y uno de su salida, con la misma tolerancia.
+ * - Los textos encima del video (#219): cada plantilla, quieta y con cada animación, en su entrada, su medio y su
+ *   salida, y los textos de antes, con su fuente, su color y su fondo, con la misma tolerancia, con Pillow y sin él.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -23,9 +25,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { after, before, type TestContext, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { ANIMACIONES_TEXTO, PLANTILLAS_SUB } from '../shared/recortes.ts'
+import { ANIMACIONES_TEXTO, familiaFuenteTexto, PLANTILLAS_SUB } from '../shared/recortes.ts'
 import { estiloSub, letraSubtitulos, letraTexto, MEDIDAS_SUB } from '../shared/subtitulos.ts'
 import {
   activasDe,
@@ -446,8 +448,6 @@ type Caso = {
   subs: typeof SUBS
   textos: Record<string, unknown>[]
   cuadros: number[]
-  /** El texto quieto contra el que se mide el ASS (mientras #219 no iguale los textos del ASS a los de Remotion). */
-  quieto?: Record<string, unknown>
 }
 
 /** El cuadro suelto de Remotion de cada caso y cuadro, con las props que le pasa `unir.py` (el estilo resuelto). */
@@ -539,10 +539,13 @@ async function cuadrosPrevia(dir: string, escala: number, casos: Caso[]) {
               left: `${Number(ov.x ?? 0.5) * 100}%`,
               top: `${Number(ov.y ?? 0.22) * 100}%`,
               transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
-              fontSize: `${letraTexto({ ancho: 1080, alto: 1920 }, ov as { tamano?: number })}px`,
-              width: 'max-content',
-              maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%`,
+              fontSize: `${ov.tamano ? letraTexto({ ancho: 1080, alto: 1920 }, ov as { tamano?: number }) : capa.letraTexto}px`,
+              ...(ov.tamano ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` } : {}),
               color: ov.color ?? '#ffffff',
+              ...(ov.fondo ? { background: ov.fondo } : {}),
+              ...(ov.fuente && ov.fuente !== 'inter'
+                ? { fontFamily: `'${familiaFuenteTexto(String(ov.fuente))}', sans-serif` }
+                : {}),
               opacity: anim.op
             }
             return `<div class="monitor-texto ${ov.plantilla ?? 'titulo'}" style="${enLinea(estilo)}">${cuerpo}</div>`
@@ -589,18 +592,7 @@ function medir(dir: string, caso: Caso, frame: number, pil = true) {
   const [cr, cp, ca] = [caja(remotion), caja(previa), caja(ass)]
   assert.ok(cr && cp && ca, `${caso.nombre} ${frame}: un renderer no dibujó nada`)
   const zona = union([cr, cp, ca])
-  const previaMad = madZona(previa, remotion, zona)
-  if (!caso.quieto) return { remotion, ass, previa: previaMad, madAss: madZona(ass, remotion, zona) }
-  // Un texto: su ASS contra el del mismo texto quieto, en la zona de los dos.
-  const quieto = assDeCaso(
-    { ...caso, nombre: `${caso.nombre}-quieto`, textos: [caso.quieto], quieto: undefined },
-    frame,
-    pil
-  )
-  const cq = caja(quieto)
-  assert.ok(cq, `${caso.nombre} ${frame}: el texto quieto no se dibujó`)
-  const zonaAss = union([ca, cq])
-  return { remotion, ass, previa: previaMad, madAss: madZona(ass, quieto, zonaAss) }
+  return { remotion, ass, previa: madZona(previa, remotion, zona), madAss: madZona(ass, remotion, zona) }
 }
 
 // Lo que aún pasa de la tolerancia en el ASS, con su porqué: se mide y se dice, pero no se exige. Una a una dibuja la
@@ -661,20 +653,12 @@ test('los tres renderers dibujan cada estilo como el cuadro suelto de Remotion',
 
 // --- Las 6 animaciones (Spec 22.C2) ---------------------------------------------------------------------------------
 
-// Cada animación en un subtítulo de Nítido («¿Qué pasó aquí?», de 0,50 a 2,50 s) y en un texto (de 1 a 3 s), en un
-// cuadro de su entrada, uno del medio y uno de su salida. Máquina de escribir, con su cursor. Una a una, con su
-// animación por omisión (Fundido en cada palabra): «PASÓ» entra a 1,115 s y «AQUÍ?» sale a 2,50 s. Una a una con Pop
-// elegido a mano queda fuera: su ASS difiere algo (lo cuenta `docs/agents/estilos-subtitulos.md`).
-//
-// Los textos: la previa se mide contra Remotion en los tres cuadros, como todo. Su ASS, solo en el del medio, contra el
-// ASS del mismo texto quieto (la misma plantilla, sin animación, quemado igual), porque el aspecto de los textos en el
-// ASS aún no es el de Remotion (#219): un cuadro que anima no puede ser igual a uno quieto. La entrada y la salida del
-// ASS las cubren la previa contra Remotion y la prueba de `server/subtitulos.test.ts` que compara el estado de TS y de
-// Python a cada centésima (la opacidad, la escala, lo que baja y lo que se oculta), del que salen las etiquetas del ASS.
-// Cuando #219 entre, estas filas se miden contra Remotion directo, en los tres cuadros.
+// Cada animación en un subtítulo de Nítido («¿Qué pasó aquí?», de 0,50 a 2,50 s), en un cuadro de su entrada, uno del
+// medio y uno de su salida. Máquina de escribir, con su cursor. Una a una, con su animación por omisión (Fundido en cada
+// palabra): «PASÓ» entra a 1,115 s y «AQUÍ?» sale a 2,50 s. Una a una con Pop elegido a mano queda fuera: su ASS difiere
+// algo (lo cuenta `docs/agents/estilos-subtitulos.md`). Las animaciones de los textos van con sus plantillas, abajo.
 const ANIMS = ANIMACIONES_TEXTO.filter((a) => a.id !== 'ninguna').map((a) => a.id)
 const param = (id: string) => (id === 'maquina' ? { cursor: true } : {})
-const TEXTO_ANIM = { id: 't', texto: '¡Nuevo capítulo!', desde: 1, hasta: 3, plantilla: 'titulo', tamano: 72.5 }
 const CASOS_ANIM: Caso[] = [
   ...ANIMS.map((id) => ({
     nombre: `sub-${id}`,
@@ -689,15 +673,7 @@ const CASOS_ANIM: Caso[] = [
     subs: [SUBS[0]],
     textos: [],
     cuadros: [35, 45, 73] // 1,167 · 1,50 · 2,433 s
-  },
-  ...ANIMS.map((id) => ({
-    nombre: `texto-${id}`,
-    est: {},
-    subs: [],
-    textos: [{ ...TEXTO_ANIM, animacion: id, anim: param(id) }],
-    quieto: { ...TEXTO_ANIM, animacion: 'ninguna' },
-    cuadros: [32, 60, 88] // 1,067 · 2,00 · 2,933 s
-  }))
+  }
 ]
 
 test('los tres renderers dibujan cada animación como el cuadro suelto de Remotion', {
@@ -708,22 +684,84 @@ test('los tres renderers dibujan cada animación como el cuadro suelto de Remoti
   mkdirSync(dir, { recursive: true })
   await cuadrosRemotion(dir, CASOS_ANIM)
   await cuadrosPrevia(dir, 0.4, CASOS_ANIM)
-  for (const caso of CASOS_ANIM)
-    for (const frame of caso.cuadros) {
-      const { previa, madAss } = medir(dir, caso, frame)
-      await t.test(`${caso.nombre} ${frame}: previa ↔ Remotion, MAD de zona ${previa.toFixed(2)}`, () => {
-        assert.ok(previa <= 5)
-      })
-      // Un texto: su ASS contra el quieto, solo en el cuadro del medio.
-      if (caso.quieto && frame !== caso.cuadros[1]) continue
-      const contra = caso.quieto ? 'su ASS quieto' : 'Remotion'
-      await t.test(`${caso.nombre} ${frame}: ASS ↔ ${contra}, MAD de zona ${madAss.toFixed(2)}`, () => {
-        assert.ok(madAss <= 5)
-      })
-      // Sin Pillow, el ASS mide con la tabla de anchos: cada palabra y cada letra caen igual.
-      const { madAss: sinPil } = medir(dir, caso, frame, false)
-      await t.test(`${caso.nombre} ${frame}: ASS sin Pillow ↔ ${contra}, MAD de zona ${sinPil.toFixed(2)}`, () => {
-        assert.ok(sinPil <= 5)
-      })
-    }
+  for (const caso of CASOS_ANIM) for (const frame of caso.cuadros) await medirCaso(t, dir, caso, frame)
+})
+
+/** Las tres MAD de un caso en un cuadro, cada una con su tolerancia: previa, ASS y ASS sin Pillow contra Remotion. */
+async function medirCaso(t: TestContext, dir: string, caso: Caso, frame: number) {
+  const { previa, madAss } = medir(dir, caso, frame)
+  await t.test(`${caso.nombre} ${frame}: previa ↔ Remotion, MAD de zona ${previa.toFixed(2)}`, () => {
+    assert.ok(previa <= 5)
+  })
+  await t.test(`${caso.nombre} ${frame}: ASS ↔ Remotion, MAD de zona ${madAss.toFixed(2)}`, () => {
+    assert.ok(madAss <= 5)
+  })
+  // Sin Pillow, el ASS mide con la tabla de anchos: cada palabra y cada letra caen igual.
+  const { madAss: sinPil } = medir(dir, caso, frame, false)
+  await t.test(`${caso.nombre} ${frame}: ASS sin Pillow ↔ Remotion, MAD de zona ${sinPil.toFixed(2)}`, () => {
+    assert.ok(sinPil <= 5)
+  })
+}
+
+// --- Los textos encima del video (#219) -----------------------------------------------------------------------------
+
+// Cada plantilla de texto («¡Nuevo capítulo!», de 1 a 3 s, con la letra propia de un texto nuevo), quieta y con cada
+// animación, en un cuadro de su entrada, uno del medio y uno de su salida. Además: uno con su fuente, su color, su fondo
+// y su escala; uno largo, que parte en dos renglones; y los textos de antes (sin tamaño propio y con `fade`, `pop` o
+// `slide` sin `anim`, que se animan como entonces), en otro sitio del cuadro.
+const PLANTILLAS_TEXTO = ['titulo', 'etiqueta', 'pill', 'minimal']
+const TEXTO = { id: 't', texto: '¡Nuevo capítulo!', desde: 1, hasta: 3, tamano: 72.5 }
+const CUADROS_TEXTO = [32, 60, 88] // 1,067 · 2,00 · 2,933 s
+const texto = (nombre: string, ov: Record<string, unknown>, cuadros = CUADROS_TEXTO): Caso => ({
+  nombre: `texto-${nombre}`,
+  est: {},
+  subs: [],
+  textos: [{ ...TEXTO, ...ov }],
+  cuadros
+})
+const CASOS_TEXTO: Caso[] = [
+  ...PLANTILLAS_TEXTO.flatMap((plantilla) => [
+    texto(plantilla, { plantilla, animacion: 'ninguna' }),
+    ...ANIMS.map((id) => texto(`${plantilla}-${id}`, { plantilla, animacion: id, anim: param(id) }))
+  ]),
+  texto('propio', {
+    plantilla: 'etiqueta',
+    animacion: 'ninguna',
+    fuente: 'anton',
+    color: '#fbbf24',
+    fondo: '#12161b',
+    escala: 1.2,
+    x: 0.45,
+    y: 0.3
+  }),
+  texto(
+    'largo',
+    { plantilla: 'pill', animacion: 'ninguna', texto: 'Un texto largo que no cabe en un solo renglón' },
+    [60]
+  ),
+  ...[
+    ['titulo', 'fade'],
+    ['etiqueta', 'pop'],
+    ['pill', 'slide']
+  ].map(([plantilla, animacion]) =>
+    texto(`viejo-${plantilla}-${animacion}`, {
+      plantilla,
+      animacion,
+      tamano: undefined,
+      texto: 'Título de antes',
+      x: 0.4,
+      y: 0.3
+    })
+  )
+]
+
+test('los tres renderers dibujan cada plantilla de texto como el cuadro suelto de Remotion', {
+  skip: sinRenderers,
+  timeout: 900_000
+}, async (t) => {
+  const dir = join(carpeta, 'textos')
+  mkdirSync(dir, { recursive: true })
+  await cuadrosRemotion(dir, CASOS_TEXTO)
+  await cuadrosPrevia(dir, 0.4, CASOS_TEXTO)
+  for (const caso of CASOS_TEXTO) for (const frame of caso.cuadros) await medirCaso(t, dir, caso, frame)
 })

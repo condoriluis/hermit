@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { familiaFuenteTexto, PLANTILLAS_SUB } from '../../shared/recortes.ts'
 import { estiloSub, letraEstilo, letraSubtitulos, letraTextos, MEDIDAS_SUB } from '../../shared/subtitulos.ts'
-import { cssSub, estadoDe } from '../../skills/video-base/overlays/src/estado.mjs'
+import { cssSub, cssTexto, estadoDe, estiloPiezaTexto } from '../../skills/video-base/overlays/src/estado.mjs'
 import {
   activasDe,
   animSubDe,
   capaPrevia,
   cssSubPrevia,
+  cssTextoPrevia,
   estadoSubAnim,
   estadoTexto,
   partesPieza,
@@ -225,4 +226,38 @@ test('las piezas de la previa son las de Remotion, y Una a una muestra la últim
   assert.notEqual(JSON.stringify(estadoDe(props, 40, 30)), JSON.stringify(estadoDe(props, 66, 30)))
   // Una a una entra con un fundido en cada palabra (22.C2): al empezar «dos», de nada; sin escala ni recorrido.
   assert.deepEqual(estadoDe(props, 30, 30).sub?.an, { op: 0, t: '' })
+})
+
+test('la previa dibuja cada plantilla de texto con el CSS de Remotion, el de la tabla, y funde cada color (issue 219)', () => {
+  for (const [plantilla, t] of Object.entries(MEDIDAS_SUB.plantillasTexto)) {
+    const ov = { plantilla, texto: 'Hola' }
+    const previa = cssTextoPrevia(ov, 72.5)
+    assert.deepEqual(previa, cssTexto(ov, 72.5, "'Inter Sub', sans-serif"))
+    assert.equal(previa.fontWeight, t.peso)
+    assert.equal(previa.fontSize, '72.5px')
+    assert.equal(previa.lineHeight, MEDIDAS_SUB.interlineadoTextos)
+    assert.equal(previa.fontSynthesis, 'none')
+    assert.equal(previa.boxSizing, 'border-box')
+    assert.equal(previa.padding, `${t.rellenoY}px ${t.rellenoX}px`)
+    assert.equal(previa.borderRadius, `${t.radio}px`)
+    assert.equal(previa.border, t.borde ? `${t.borde}px solid ${t.bordeColor}` : 'none')
+    assert.equal(previa.color, MEDIDAS_SUB.color)
+    assert.match(String(previa.textShadow), new RegExp(`^0 ${t.sombraY}px ${t.sombraDifuso}px `))
+    // Sin plantilla de fondo, ninguno; con su fondo propio, el suyo, opaco.
+    if (!t.fondoOpacidad) assert.equal(previa.background, 'none')
+    assert.equal(cssTextoPrevia({ ...ov, fondo: t.bordeColor }, 72.5).background, t.bordeColor)
+    // Medio fundido: la opacidad va en cada color, no en el grupo (como libass, capa por capa).
+    const medio = cssTextoPrevia(ov, 72.5, 0.5)
+    assert.equal(medio.opacity, undefined)
+    assert.equal(medio.color, `color-mix(in srgb, ${MEDIDAS_SUB.color} 50%, transparent)`)
+    assert.match(String(medio.textShadow), new RegExp(`${t.sombraOpacidad * 50}%, transparent\\)$`))
+  }
+  // Otra fuente, con su familia; una plantilla desconocida, Título.
+  assert.equal(cssTextoPrevia({ fuente: 'anton' }, 50).fontFamily, `'${familiaFuenteTexto('anton')}', sans-serif`)
+  assert.deepEqual(cssTextoPrevia({ plantilla: 'otra' }, 50), cssTextoPrevia({ plantilla: 'titulo' }, 50))
+  // Una palabra que se funde sola lleva su opacidad (por la del texto) en sus colores.
+  const pieza = estiloPiezaTexto({ plantilla: 'pill' }, { opacity: 0.5, position: 'relative', top: '0.1em' }, 0.5)
+  assert.equal(pieza?.opacity, undefined)
+  assert.equal(pieza?.color, `color-mix(in srgb, ${MEDIDAS_SUB.color} 25%, transparent)`)
+  assert.equal(pieza?.top, '0.1em')
 })
