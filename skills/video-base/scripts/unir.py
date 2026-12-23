@@ -4,7 +4,7 @@ en el video final. Se corre desde la raíz del proyecto (o con `--en <carpeta>`,
 
     python <base>/scripts/unir.py <nombre> --estilo <estilo> [--en <carpeta>] [--formato vertical|horizontal]
         [--duracion 30|45|1:30|2 min] [--sin-subtitulos] [--sin-recortar] [--hasta NN=s ...] [--forzar]
-        [--sin-cache]
+        [--sin-cache] [--solo-audio wav|m4a [--audio-id <id>]]
 
 Toma `clips/esc-*.mp4` en orden y transcribe cada uno con el Whisper de Hermit. Corta el final muerto de cada clip, el
 segundo o dos en que nadie habla ni se mueve, a 0,35 s de su última palabra, salvo `--sin-recortar`. `--hasta 03=7.6`
@@ -26,6 +26,10 @@ donde acaba el de salida), cada uno codificado solo y guardado en `revision/cach
 bytes (`clave_tramo`); el audio, lo que oyó Whisper y el MP4 final se juntan sin recodificar. Un cambio rehace solo los
 tramos que toca; tras un export bien hecho, la caché guarda solo lo de ese export (`Cache.limpiar`). `--sin-cache` lo
 hace todo de nuevo y da el mismo MP4.
+
+`--solo-audio wav|m4a` deja solo el audio (Spec 15.L), con el mismo grafo del MP4 y sin video, capa ni portada: la mezcla
+entera, masterizada como la del MP4, en `out/<estilo>-<nombre>.<ext>`; con `--audio-id`, ese audio de `recortes.json`
+solo, con su recorte, su volumen y sus fundidos tal como suenan y sin master, en `out/<estilo>-<nombre>-<id>.<ext>`.
 """
 
 import functools
@@ -674,6 +678,11 @@ MIN_PEDAZO = 0.2
 TRANSICIONES = {"fade", "fadeblack", "fadewhite", "dissolve", "slideleft", "slideright", "slideup", "slidedown", "circleopen", "circleclose", "pixelize", "radial"}
 TRANSICION_DUR = 0.4
 CORTE_SUTIL = 0.02
+# Un audio que sigue más allá del final del video se apaga en este rato, y acaba con él (decisión 9 de la Spec 15):
+# `amix duration=first` lo cortaría de golpe. Es `FUNDIDO_AL_FINAL` de shared/recortes.ts, la regla de la vista previa.
+FUNDIDO_AL_FINAL = 1.5
+# Los formatos del export de solo el audio (Spec 15.L).
+FORMATOS_AUDIO = ("wav", "m4a")
 # La tasa, el tope y el búfer de video de cada preset de exportación («auto» va por calidad, CRF 18).
 TASAS = {"alta": ("12M", "15M", "24M"), "media": ("6M", "8M", "12M"), "ligera": ("3M", "4M", "6M")}
 RECORTES = PROYECTO / "recortes.json"
@@ -950,6 +959,8 @@ def cargar_audios() -> list[dict]:
         }
         if origen:
             item["origenClip"] = origen
+        if isinstance(a.get("id"), str):
+            item["id"] = a["id"]
         audios.append(item)
     return audios
 
@@ -1409,6 +1420,10 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
                 cad_ex.append(f"afade=t=in:st=0:d={f_in:.3f}")
             if f_out > 0.01:
                 cad_ex.append(f"afade=t=out:st={max(d_ex - f_out, 0):.3f}:d={f_out:.3f}")
+            if en + d_ex > total + 0.01 and total - en > 0.05:
+                # Sigue más allá del final del video: se apaga hasta acabar con él.
+                f_fin = min(FUNDIDO_AL_FINAL, (total - en) * 0.9)
+                cad_ex.append(f"afade=t=out:st={total - en - f_fin:.3f}:d={f_fin:.3f}")
             delay = int(round(en * 1000))
             if delay > 0:
                 cad_ex.append(f"adelay={delay}|{delay}")
@@ -1858,21 +1873,56 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
         return cache.ruta(nombre), True
     motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("audio", 0), huellas)
     _linea(f"Audio: se hace; {motivo}")
-    crudo = cache.ruta("_crudo.wav")
-    ffmpeg(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", "pcm_s16le", str(crudo))
-    audio = crudo
+    tmp = cache.ruta(f"_{nombre}")
+    mezclar(m.audio, cache.carpeta, masterizar, "m4a", audio_bitrate, tmp)
+    return cache.guardar(tmp, nombre, "audio", 0, huellas), False
+
+
+def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, formato: str, audio_bitrate: str,
+            destino: Path) -> None:
+    """Un grafo de audio (sus entradas, sus filtros y su salida) a `destino`, masterizado (−14 LUFS y −1 dBTP,
+    `masterizar.mjs`) o tal cual, en WAV o en M4A (AAC a `audio_bitrate`). Es el paso del audio del MP4
+    (`hacer_audio`) y el del export de solo el audio (Spec 15.L): el mismo camino, sin otro. Sus restos van en
+    `carpeta`."""
+    entradas, grafo, salida = audio
+    crudo = carpeta / "_crudo.wav"
+    # Lo que no se masteriza ni se comprime sale en 24 bits; lo demás, en 16, como siempre.
+    pcm = "pcm_s24le" if formato == "wav" and not masterizar else "pcm_s16le"
+    ffmpeg(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", pcm, str(crudo))
+    sonido = crudo
     if masterizar:
-        audio = cache.ruta("_audio.wav")
-        # Lo que dice va por `_linea`: el video se está haciendo a la vez.
-        dicho = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(audio)], check=True,
+        sonido = carpeta / "_audio.wav"
+        # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
+        dicho = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)], check=True,
                                stdout=subprocess.PIPE, text=True).stdout
         for renglon in dicho.splitlines():
             _linea(renglon)
-    tmp = cache.ruta(f"_{nombre}")
-    ffmpeg("-i", str(audio), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(tmp))
+    if formato == "wav":
+        os.replace(sonido, destino)
+    else:
+        ffmpeg("-i", str(sonido), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(destino))
     crudo.unlink(missing_ok=True)
-    audio.unlink(missing_ok=True)
-    return cache.guardar(tmp, nombre, "audio", 0, huellas), False
+    sonido.unlink(missing_ok=True)
+
+
+def audio_de_uno(extras: list[dict], voz_rangos: list[tuple[float, float]], largo: float) -> tuple[list[str], str, str]:
+    """El grafo de un solo audio de la línea (Spec 15.L): el de la mezcla (`unir`) restringido a sus piezas (una, o las
+    de un audio separado de un clip), sin la pista principal ni los otros audios, desde que entra hasta que acaba. Su
+    recorte, su volumen, sus fundidos y su ducking salen como se oyen: no hay otra cadena que los repita."""
+    def fin(ex: dict) -> float:
+        en = float(ex.get("en", 0) or 0)
+        ini, f = float(ex.get("inicio", 0) or 0), float(ex.get("fin") or 0)
+        return en + ((f - ini) if f > ini else max(0.01, largo - en))
+    desde = min(float(ex.get("en", 0) or 0) for ex in extras)
+    m = unir([], [], None, 16, 16, audios_extra=extras, voz_rangos=voz_rangos, fondo=max(fin(ex) for ex in extras))
+    entradas, grafo, salida = m.audio
+    return entradas, f"{grafo};{salida}atrim=start={desde:.3f},asetpts=PTS-STARTPTS[uno]", "[uno]"
+
+
+def destino_audio(final: Path, formato: str, audio_id: str | None) -> Path:
+    """Dónde deja el export de solo el audio su archivo: junto al MP4, con su nombre (y el id del audio, si es uno) y
+    la extensión del formato. Es `salidaDeAudio` de shared/recortes.ts."""
+    return final.with_name(f"{final.stem}{f'-{audio_id}' if audio_id else ''}.{formato}")
 
 
 def reparto(enc_args: list[str], fps: int) -> tuple[int, list[str]]:
@@ -2331,6 +2381,8 @@ def _reemplazar_seguro(tmp: Path, destino: Path) -> None:
 # la Spec 21.B, con props vacías: las props salen de lo demás). Va en `revision/exportar.clave` con el tamaño y la fecha
 # del MP4 que dejó: se borra antes de exportar y se escribe solo si el export acabó bien.
 REGISTRO = "exportar.clave"
+# El del export de solo el audio, aparte: exportar el audio no le quita al MP4 el suyo.
+REGISTRO_AUDIO = "exportar-audio.clave"
 # Lo que pesa menos que esto entra por su contenido (un guardado que no cambia nada no cuenta); lo más grande (clips,
 # audios, imágenes), por tamaño y fecha, sin leerlo.
 POR_CONTENIDO = 1 << 20
@@ -2418,6 +2470,27 @@ def _apuntar(registro: Path, clave: str, final: Path) -> None:
     os.replace(tmp, registro)
 
 
+def exportar_audio(montaje: Montaje, formato: str, audio_id: str | None, extras: list[dict],
+                   voz_rangos: list[tuple[float, float]], largo: float, es_post: bool, audio_bitrate: str, cache: Cache,
+                   revision: Path, destino: Path) -> None:
+    """El export de solo el audio (Spec 15.L) a `destino`. La mezcla entera es el audio del MP4: el mismo grafo y el
+    mismo master (no en `--post`, como el MP4); en M4A, el archivo mismo que lleva el MP4, de la caché. Un audio
+    (`audio_id`) es ese grafo restringido a él (`audio_de_uno`), sin master: suena como en el Editor."""
+    tmp = destino.with_name(f"_{destino.name}")
+    _emitir_progreso(40, "Mezclando el audio")
+    if audio_id:
+        propios = [ex for ex in extras if ex.get("id") == audio_id]
+        if not propios:
+            sys.exit(f"No hay un audio «{audio_id}» que suene en la línea de tiempo.")
+        mezclar(audio_de_uno(propios, voz_rangos, largo), revision, False, formato, audio_bitrate, tmp)
+    elif formato == "m4a":
+        hecho, _ = hacer_audio(montaje, cache, not es_post, audio_bitrate)
+        shutil.copyfile(hecho, tmp)
+    else:
+        mezclar(montaje.audio, revision, not es_post, formato, audio_bitrate, tmp)
+    _reemplazar_seguro(tmp, destino)
+
+
 def main() -> None:
     reloj = time.perf_counter()
     # `--hasta NN=s`: dónde acaba ese clip, en vez de su corte (lo que suena o pasa tras la última palabra).
@@ -2426,7 +2499,7 @@ def main() -> None:
         if a == "--hasta" and i + 1 < len(sys.argv):
             n, s = sys.argv[i + 1].split("=")
             hasta[f"esc-{int(n):02d}"] = float(s)
-    banderas_con_valor = {"--hasta", "--estilo", "--en", "--formato", "--duracion", "--resolucion", "--fps", "--bitrate", "--codec", "--audiobitrate", "--fuentes", "--salida"}
+    banderas_con_valor = {"--hasta", "--estilo", "--en", "--formato", "--duracion", "--resolucion", "--fps", "--bitrate", "--codec", "--audiobitrate", "--fuentes", "--salida", "--solo-audio", "--audio-id"}
     ignorar_indices: set[int] = set()
     for i, a in enumerate(sys.argv[1:], start=1):
         if a in banderas_con_valor and i + 1 < len(sys.argv):
@@ -2444,6 +2517,12 @@ def main() -> None:
     formato = sys.argv[sys.argv.index("--formato") + 1] if "--formato" in sys.argv else "vertical"
     if formato not in FORMATOS:
         sys.exit('--formato es "vertical", "horizontal" o "cuadrado".')
+    solo_audio = sys.argv[sys.argv.index("--solo-audio") + 1] if "--solo-audio" in sys.argv[:-1] else None
+    audio_id = sys.argv[sys.argv.index("--audio-id") + 1] if "--audio-id" in sys.argv[:-1] else None
+    if solo_audio is not None and solo_audio not in FORMATOS_AUDIO:
+        sys.exit('--solo-audio es "wav" o "m4a".')
+    if audio_id is not None and solo_audio is None:
+        sys.exit("--audio-id va con --solo-audio wav|m4a.")
     exportar_cfg: dict = {}
     _emitir_progreso(5, "Leyendo clips" if es_post else "Leyendo clips y transcripción")
     ancho, alto = FORMATOS[formato]
@@ -2487,13 +2566,16 @@ def main() -> None:
     # galerías, y aquí se borra.
     for resto in (final_tmp, final_tmp.with_name(f"{final_tmp.stem}.portada-tmp.mp4")):
         resto.unlink(missing_ok=True)
-    registro = revision / REGISTRO
+    # Lo que deja este export: el MP4 o, con `--solo-audio`, su audio (Spec 15.L), con su propio registro.
+    hecho = destino_audio(final, solo_audio, audio_id) if solo_audio else final
+    hecho.with_name(f"_{hecho.name}").unlink(missing_ok=True)
+    registro = revision / (REGISTRO_AUDIO if solo_audio else REGISTRO)
     clave = clave_exportar(sys.argv[1:], PROYECTO, clips, encoder_medido(), PROCESOS)
-    if "--sin-cache" not in sys.argv and _sigue(registro, clave, final):
+    if "--sin-cache" not in sys.argv and _sigue(registro, clave, hecho):
         _etapa("Sin cambios", reloj)
         _emitir_progreso(100, "Completado")
-        print(f"Nada cambió desde el último export: se reutiliza {final}")
-        print(f"Listo: {final}")
+        print(f"Nada cambió desde el último export: se reutiliza {hecho}")
+        print(f"Listo: {hecho}")
         return
     registro.unlink(missing_ok=True)
     cache = Cache(revision / CACHE, "--sin-cache" in sys.argv)
@@ -2552,7 +2634,8 @@ def main() -> None:
         # Whisper solo donde hace falta (Spec 15.H): para el corte automático de un clip sin `hasta` (o de una copia sin
         # el suyo, que se corta donde su clip), para los subtítulos automáticos y para la puerta del guion. Nunca en una
         # imagen.
-        auto_subs = subtitulos_edit is None and "--sin-subtitulos" not in sys.argv
+        # El export de solo el audio no lleva subtítulos: no hay que oír nada para ellos.
+        auto_subs = subtitulos_edit is None and "--sin-subtitulos" not in sys.argv and not solo_audio
         sin_hasta = set() if "--sin-recortar" in sys.argv else {
             cid for cid in clip_ids_inicial if cid not in hasta and not float((recortes.get(cid) or {}).get("hasta") or 0) > 0}
         if "--sin-recortar" not in sys.argv:
@@ -2924,6 +3007,14 @@ def main() -> None:
         audios_extra_final.append({**a, "ruta": a["src"]})
     montaje = unir(clips_final, [list(map(tuple, p["segs"])) for p in piezas], bordes, ancho, alto, audios=audios, audios_extra=audios_extra_final, voz_rangos=voz_rangos, piezas_meta=piezas_meta, fps_salida=fps_salida, limpiar_audio=not es_post, fondo=largo)
     reloj = _etapa("Preparar montaje", reloj)
+    if solo_audio:
+        exportar_audio(montaje, solo_audio, audio_id, audios_extra_final, voz_rangos, largo, es_post, audio_bitrate,
+                       cache, revision, hecho)
+        _apuntar(registro, clave, hecho)
+        _etapa("Audio", reloj)
+        _emitir_progreso(100, "Completado")
+        print(f"Listo: {hecho}")
+        return
 
     if es_post:
         # En --post el video fuente ya trae sus subtítulos quemados: volver a quemarlos los duplica. Solo pasan los
