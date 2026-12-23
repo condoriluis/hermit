@@ -33,8 +33,14 @@ const agente = (req: Request) => req.headers.get('user-agent') ?? ''
 /** La sesión es la conexión y el día, resumidos: cuenta visitantes sin guardar su IP. */
 async function sesion(req: Request): Promise<string> {
   const dia = new Date().toISOString().slice(0, 10)
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`hermit:${req.headers.get('cf-connecting-ip') ?? ''}:${agente(req)}:${dia}`))
-  return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')
+  const h = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`hermit:${req.headers.get('cf-connecting-ip') ?? ''}:${agente(req)}:${dia}`)
+  )
+  return [...new Uint8Array(h)]
+    .slice(0, 12)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
 }
 
 /** El sistema en que navega quien visita, por su User-Agent. */
@@ -77,7 +83,8 @@ const REDES = [
   ['pinterest', 'Pinterest']
 ] as const
 /** Si `host` es ese dominio o cuelga de él (`google.com.mx`, `m.youtube.com`), sin confundir `notgoogle.com`. */
-const esDominio = (host: string, dominio: string) => host === dominio || host.startsWith(`${dominio}.`) || host.endsWith(`.${dominio}`) || host.includes(`.${dominio}.`)
+const esDominio = (host: string, dominio: string) =>
+  host === dominio || host.startsWith(`${dominio}.`) || host.endsWith(`.${dominio}`) || host.includes(`.${dominio}.`)
 
 /**
  * De dónde se vino, como dominio o nombre conocido: el `referer` se queda en su host (nada de la ruta ni del
@@ -99,10 +106,29 @@ export function refDe(cabecera: string | null): string | null {
 }
 
 /** Una fila de `visitas`, con lo que se sabe de la conexión. */
-async function anotar(req: Request, env: Env, ses: string, tipo: 'pagina' | 'descarga', ruta: string | null, so: string | null): Promise<void> {
+async function anotar(
+  req: Request,
+  env: Env,
+  ses: string,
+  tipo: 'pagina' | 'descarga',
+  ruta: string | null,
+  so: string | null
+): Promise<void> {
   const cf = cfDe(req)
-  await env.DB.prepare('INSERT INTO visitas (ts, sesion, tipo, ruta, ref, pais, ciudad, so, disp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(new Date().toISOString(), ses, tipo, ruta, refDe(req.headers.get('referer')), cf.country ?? null, cf.city ?? null, so ?? soDe(agente(req)), dispDe(agente(req)))
+  await env.DB.prepare(
+    'INSERT INTO visitas (ts, sesion, tipo, ruta, ref, pais, ciudad, so, disp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  )
+    .bind(
+      new Date().toISOString(),
+      ses,
+      tipo,
+      ruta,
+      refDe(req.headers.get('referer')),
+      cf.country ?? null,
+      cf.city ?? null,
+      so ?? soDe(agente(req)),
+      dispDe(agente(req))
+    )
     .run()
 }
 
@@ -137,28 +163,53 @@ function delCreador(req: Request, env: Env, url: URL): boolean {
 /** `GET /panel?llave=`: las estadísticas en una página que se actualiza sola cada 30 s. */
 export async function panel(req: Request, env: Env, url: URL): Promise<Response> {
   if (!delCreador(req, env, url)) throw new Rechazo(404, 'No existe')
-  return new Response(pagina(), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
+  return new Response(pagina(), {
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer'
+    }
+  })
 }
 
 /** `GET /estadisticas/datos?llave=`: lo que el panel consulta para dibujarse y refrescarse. */
 export async function datos(req: Request, env: Env, url: URL): Promise<Response> {
   if (!delCreador(req, env, url)) throw new Rechazo(404, 'No existe')
   const hoy = new Date().toISOString().slice(0, 10)
-  const q = <T>(sql: string, ...binds: (string | number)[]) => env.DB.prepare(sql).bind(...binds).all<T>()
+  const q = <T>(sql: string, ...binds: (string | number)[]) =>
+    env.DB.prepare(sql)
+      .bind(...binds)
+      .all<T>()
   const [totales, ultimos, paises, ciudades, horas, sistemas_, dispositivos, referentes, porSo] = await Promise.all([
     q<{ total: number; unicos: number; hoy: number; descargas: number }>(
       `SELECT COUNT(*) AS total, COUNT(DISTINCT sesion) AS unicos,
               SUM(CASE WHEN substr(ts, 1, 10) = ? THEN 1 ELSE 0 END) AS hoy,
               SUM(CASE WHEN tipo = 'descarga' THEN 1 ELSE 0 END) AS descargas
-       FROM visitas`, hoy),
+       FROM visitas`,
+      hoy
+    ),
     q<Vista>(`SELECT ts, tipo, ruta, pais, ciudad, ref, so, disp FROM visitas ORDER BY id DESC LIMIT ${EN_VIVO}`),
-    q<Grupo>(`SELECT COALESCE(pais, '??') AS clave, COUNT(*) AS n, COUNT(DISTINCT sesion) AS u FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC LIMIT ${LISTA}`),
-    q<Ciudad>(`SELECT COALESCE(pais, '??') AS pais, COALESCE(ciudad, '??') AS ciudad, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY pais, ciudad ORDER BY n DESC LIMIT ${LISTA}`),
-    q<{ h: number; n: number }>(`SELECT CAST(strftime('%H', ts) AS INTEGER) AS h, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY h`),
-    q<Grupo>(`SELECT COALESCE(so, '??') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC`),
-    q<Grupo>(`SELECT COALESCE(disp, '??') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC`),
-    q<Grupo>(`SELECT COALESCE(ref, 'directo') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC LIMIT ${LISTA}`),
-    q<Grupo>(`SELECT COALESCE(so, '??') AS clave, COUNT(*) AS n, COUNT(DISTINCT sesion) AS u FROM visitas WHERE tipo = 'descarga' GROUP BY clave ORDER BY n DESC`)
+    q<Grupo>(
+      `SELECT COALESCE(pais, '??') AS clave, COUNT(*) AS n, COUNT(DISTINCT sesion) AS u FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC LIMIT ${LISTA}`
+    ),
+    q<Ciudad>(
+      `SELECT COALESCE(pais, '??') AS pais, COALESCE(ciudad, '??') AS ciudad, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY pais, ciudad ORDER BY n DESC LIMIT ${LISTA}`
+    ),
+    q<{ h: number; n: number }>(
+      `SELECT CAST(strftime('%H', ts) AS INTEGER) AS h, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY h`
+    ),
+    q<Grupo>(
+      `SELECT COALESCE(so, '??') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC`
+    ),
+    q<Grupo>(
+      `SELECT COALESCE(disp, '??') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC`
+    ),
+    q<Grupo>(
+      `SELECT COALESCE(ref, 'directo') AS clave, COUNT(*) AS n FROM visitas WHERE tipo = 'pagina' GROUP BY clave ORDER BY n DESC LIMIT ${LISTA}`
+    ),
+    q<Grupo>(
+      `SELECT COALESCE(so, '??') AS clave, COUNT(*) AS n, COUNT(DISTINCT sesion) AS u FROM visitas WHERE tipo = 'descarga' GROUP BY clave ORDER BY n DESC`
+    )
   ])
   const horas24 = Array.from({ length: 24 }, (_, h) => horas.results.find((r) => r.h === h)?.n ?? 0)
   // Los previews de Vercel guardados antes del cambio se leen como el dominio real, juntos.
@@ -167,7 +218,10 @@ export async function datos(req: Request, env: Env, url: URL): Promise<Response>
     const clave = f.clave.endsWith('.vercel.app') ? 'myhermit.vercel.app' : f.clave
     refMap.set(clave, (refMap.get(clave) ?? 0) + f.n)
   }
-  const referentesLimpios = [...refMap.entries()].map(([clave, n]) => ({ clave, n })).sort((a, b) => b.n - a.n).slice(0, LISTA)
+  const referentesLimpios = [...refMap.entries()]
+    .map(([clave, n]) => ({ clave, n }))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, LISTA)
   return json({
     ahora: new Date().toISOString(),
     total: totales.results[0]?.total ?? 0,
@@ -208,11 +262,39 @@ interface Vista {
 
 /** Nombres de los países que más llegan, para leer el panel sin buscar códigos ISO. */
 const PAISES: Record<string, string> = {
-  BO: 'Bolivia', CO: 'Colombia', AR: 'Argentina', CL: 'Chile', PE: 'Perú', VE: 'Venezuela', EC: 'Ecuador',
-  PY: 'Paraguay', UY: 'Uruguay', CR: 'Costa Rica', PA: 'Panamá', DO: 'Rep. Dominicana', GT: 'Guatemala', HN: 'Honduras',
-  SV: 'El Salvador', NI: 'Nicaragua', CU: 'Cuba', PR: 'Puerto Rico', ES: 'España', US: 'Estados Unidos',
-  BR: 'Brasil', PT: 'Portugal', DE: 'Alemania', FR: 'Francia', IT: 'Italia', GB: 'Reino Unido', NL: 'Países Bajos',
-  CA: 'Canadá', IN: 'India', CN: 'China', JP: 'Japón', KR: 'Corea del Sur', AU: 'Australia'
+  BO: 'Bolivia',
+  CO: 'Colombia',
+  AR: 'Argentina',
+  CL: 'Chile',
+  PE: 'Perú',
+  VE: 'Venezuela',
+  EC: 'Ecuador',
+  PY: 'Paraguay',
+  UY: 'Uruguay',
+  CR: 'Costa Rica',
+  PA: 'Panamá',
+  DO: 'Rep. Dominicana',
+  GT: 'Guatemala',
+  HN: 'Honduras',
+  SV: 'El Salvador',
+  NI: 'Nicaragua',
+  CU: 'Cuba',
+  PR: 'Puerto Rico',
+  ES: 'España',
+  US: 'Estados Unidos',
+  BR: 'Brasil',
+  PT: 'Portugal',
+  DE: 'Alemania',
+  FR: 'Francia',
+  IT: 'Italia',
+  GB: 'Reino Unido',
+  NL: 'Países Bajos',
+  CA: 'Canadá',
+  IN: 'India',
+  CN: 'China',
+  JP: 'Japón',
+  KR: 'Corea del Sur',
+  AU: 'Australia'
 }
 
 /**

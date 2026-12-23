@@ -31,17 +31,25 @@ test('de dónde se vino: el host del referer, con nombre para los conocidos', ()
   assert.equal(refDe('https://t.me/canal'), 'Telegram')
   assert.equal(refDe('https://blog.ejemplo.com/post/1'), 'blog.ejemplo.com')
   // El host se recorta: nada de la ruta ni de parámetros.
-  assert.equal(refDe(`https://sitio-muy-largo-${'x'.repeat(80)}.com/ruta?secreto=1`), `sitio-muy-largo-${'x'.repeat(80)}.com`.slice(0, 60))
+  assert.equal(
+    refDe(`https://sitio-muy-largo-${'x'.repeat(80)}.com/ruta?secreto=1`),
+    `sitio-muy-largo-${'x'.repeat(80)}.com`.slice(0, 60)
+  )
 })
 
 test('la migración de visitas crea su tabla y acepta una fila de cada tipo', () => {
   const db = new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('../migrations/0013_visitas.sql', import.meta.url), 'utf8'))
-  db.prepare("INSERT INTO visitas (ts, sesion, tipo, ruta, ref, pais, ciudad, so, disp) VALUES (?, ?, 'pagina', ?, ?, ?, ?, ?, ?)")
-    .run('2026-11-21T12:00:00.000Z', 'abc123', '/', 'Google', 'BO', 'La Paz', null, 'escritorio')
-  db.prepare("INSERT INTO visitas (ts, sesion, tipo, ruta, ref, pais, ciudad, so, disp) VALUES (?, ?, 'descarga', NULL, NULL, 'CO', 'Bogotá', 'windows', 'escritorio')")
-    .run('2026-11-21T12:05:00.000Z', 'abc123')
-  const filas = db.prepare('SELECT tipo, so, pais FROM visitas ORDER BY id').all().map((f) => ({ ...f }))
+  db.prepare(
+    "INSERT INTO visitas (ts, sesion, tipo, ruta, ref, pais, ciudad, so, disp) VALUES (?, ?, 'pagina', ?, ?, ?, ?, ?, ?)"
+  ).run('2026-11-21T12:00:00.000Z', 'abc123', '/', 'Google', 'BO', 'La Paz', null, 'escritorio')
+  db.prepare(
+    "INSERT INTO visitas (ts, sesion, tipo, ruta, ref, pais, ciudad, so, disp) VALUES (?, ?, 'descarga', NULL, NULL, 'CO', 'Bogotá', 'windows', 'escritorio')"
+  ).run('2026-11-21T12:05:00.000Z', 'abc123')
+  const filas = db
+    .prepare('SELECT tipo, so, pais FROM visitas ORDER BY id')
+    .all()
+    .map((f) => ({ ...f }))
   assert.deepEqual(filas, [
     { tipo: 'pagina', so: null, pais: 'BO' },
     { tipo: 'descarga', so: 'windows', pais: 'CO' }
