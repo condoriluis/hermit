@@ -666,9 +666,12 @@ test('los tres renderers dibujan cada estilo como el cuadro suelto de Remotion',
 // animación por omisión (Fundido en cada palabra): «PASÓ» entra a 1,115 s y «AQUÍ?» sale a 2,50 s. Una a una con Pop
 // elegido a mano queda fuera: su ASS difiere algo (lo cuenta `docs/agents/estilos-subtitulos.md`).
 //
-// Los textos: la previa se mide contra Remotion, como todo; su ASS, contra el ASS del mismo texto quieto (la misma
-// plantilla, sin animación, quemado igual), porque el aspecto de los textos en el ASS aún no es el de Remotion (#219).
-// Cuando #219 entre, estas filas se miden contra Remotion directo.
+// Los textos: la previa se mide contra Remotion en los tres cuadros, como todo. Su ASS, solo en el del medio, contra el
+// ASS del mismo texto quieto (la misma plantilla, sin animación, quemado igual), porque el aspecto de los textos en el
+// ASS aún no es el de Remotion (#219): un cuadro que anima no puede ser igual a uno quieto. La entrada y la salida del
+// ASS las cubren la previa contra Remotion y la prueba de `server/subtitulos.test.ts` que compara el estado de TS y de
+// Python a cada centésima (la opacidad, la escala, lo que baja y lo que se oculta), del que salen las etiquetas del ASS.
+// Cuando #219 entre, estas filas se miden contra Remotion directo, en los tres cuadros.
 const ANIMS = ANIMACIONES_TEXTO.filter((a) => a.id !== 'ninguna').map((a) => a.id)
 const param = (id: string) => (id === 'maquina' ? { cursor: true } : {})
 const TEXTO_ANIM = { id: 't', texto: '¡Nuevo capítulo!', desde: 1, hasta: 3, plantilla: 'titulo', tamano: 72.5 }
@@ -711,6 +714,8 @@ test('los tres renderers dibujan cada animación como el cuadro suelto de Remoti
       await t.test(`${caso.nombre} ${frame}: previa ↔ Remotion, MAD de zona ${previa.toFixed(2)}`, () => {
         assert.ok(previa <= 5)
       })
+      // Un texto: su ASS contra el quieto, solo en el cuadro del medio.
+      if (caso.quieto && frame !== caso.cuadros[1]) continue
       const contra = caso.quieto ? 'su ASS quieto' : 'Remotion'
       await t.test(`${caso.nombre} ${frame}: ASS ↔ ${contra}, MAD de zona ${madAss.toFixed(2)}`, () => {
         assert.ok(madAss <= 5)

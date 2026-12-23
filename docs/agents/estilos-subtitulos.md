@@ -378,8 +378,11 @@ caja de la letra a menos de 1 px), pero libass y Chrome dibujan distinto una let
 mientras se escala; ni corriendo el sitio, el trazo, la sombra o la escala (con `\fs` en vez de `\fscx`) baja de 5,39.
 No entra en el barrido.
 
-En los textos, la previa queda entre 0,25 y 0,53 contra Remotion. Su ASS se mide contra el ASS del mismo texto quieto:
-el aspecto de los textos en el ASS es #219, y cuando entre se miden contra Remotion directo.
+En los textos, la previa queda entre 0,25 y 0,53 contra Remotion en los tres cuadros. Su ASS se mide solo en el del
+medio, contra el ASS del mismo texto quieto (0,00 en las seis): el aspecto de los textos en el ASS es #219, y un cuadro
+que anima no puede ser igual a uno quieto. La entrada y la salida del ASS las cubren la previa contra Remotion y la
+comparación del estado de TS y de Python a cada centésima (opacidad, escala, lo que baja y lo que se oculta), del que
+salen sus etiquetas. Cuando #219 entre, los textos se miden contra Remotion directo en los tres cuadros.
 
 ## Lo que no se pudo comprobar
 
