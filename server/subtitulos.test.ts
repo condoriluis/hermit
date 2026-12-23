@@ -330,6 +330,25 @@ const TABLA = JSON.parse(readFileSync(ANCHOS_JSON, 'utf8')) as {
   caracteres: string
   fuentes: Record<string, { anchos: (number | null)[] }>
 }
+/** El ajuste entre pares de letras (kerning) de las fuentes, aparte: solo lo leen `unir.py` y estos tests (#219). */
+const AJUSTES_JSON = join(VIDEO_BASE, 'assets', 'fonts', 'ajustes.json')
+const AJUSTES = JSON.parse(readFileSync(AJUSTES_JSON, 'utf8')) as {
+  fuentes: Record<string, [string, string, number][]>
+}
+const PARES = new Map(
+  Object.entries(AJUSTES.fuentes).map(([f, grupos]) => [
+    f,
+    new Map(grupos.flatMap(([a, derechas, v]) => Array.from(derechas, (b): [string, number] => [a + b, v])))
+  ])
+)
+/** `anchoEm` más el ajuste entre cada par de letras: lo que mide el ASS sin Pillow. */
+const anchoConAjuste = (texto: string, espaciado: number, fuente: string) => {
+  const letras = Array.from(texto)
+  const pares = PARES.get(fuente)
+  let suma = 0
+  for (let k = 1; k < letras.length; k++) suma += pares?.get(letras[k - 1] + letras[k]) ?? 0
+  return anchoEm(texto, espaciado, fuente) + suma
+}
 /** El ancho medio de las mayúsculas de cada fuente, para elegir la más ancha y la más angosta. */
 const mediaMayus = (k: string) => {
   const ws = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ').map(
@@ -346,12 +365,20 @@ const ANCHA = PORANCHO[PORANCHO.length - 1]
 const ENORME = `${'Electroencefalografista'.repeat(3)}`
 const CON_ENORME = subDe('e', `una palabra ${ENORME} y sigue`, 80)
 
-test('la tabla de anchos sale de los TTF de las fuentes, tal cual está en el repo', sinPython, () => {
-  const r = spawnSync(python, ['-B', '-X', 'utf8', join(VIDEO_BASE, 'scripts', 'anchos_fuentes.py'), '--salida', '-'], {
-    encoding: 'utf8'
-  })
-  assert.equal(r.status, 0, r.stderr)
-  assert.equal(r.stdout, readFileSync(ANCHOS_JSON, 'utf8'))
+test('las tablas de anchos y de ajustes salen de los TTF de las fuentes, tal cual están en el repo', sinPython, () => {
+  for (const [opcion, archivo] of [
+    ['--salida', ANCHOS_JSON],
+    ['--ajustes', AJUSTES_JSON]
+  ]) {
+    const r = spawnSync(python, ['-B', '-X', 'utf8', join(VIDEO_BASE, 'scripts', 'anchos_fuentes.py'), opcion, '-'], {
+      encoding: 'utf8'
+    })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(r.stdout, readFileSync(archivo, 'utf8'), archivo)
+  }
+  // La previa importa anchos.json: lleva solo los avances, y el kerning va en ajustes.json.
+  for (const f of Object.values(TABLA.fuentes)) assert.deepEqual(Object.keys(f), ['archivo', 'otro', 'anchos'])
+  assert.deepEqual(Object.keys(AJUSTES.fuentes), Object.keys(TABLA.fuentes))
   // En Windows la salida de texto de Python cambia cada `\n` por `\r\n`: el script la escribe tal cual el archivo.
   const comoWindows = spawnSync(
     python,
@@ -383,7 +410,7 @@ test('la tabla de anchos sale de los TTF de las fuentes, tal cual está en el re
 test('sin Pillow, el ASS mide cada palabra con el ajuste entre pares de letras de su fuente, como Pillow (#219)', {
   skip: !hayPil && 'sin Python con Pillow: no hay con qué comparar'
 }, () => {
-  // La tabla lleva, además de los avances, el ajuste de cada par de letras (kerning) leído del mismo TTF: sin Pillow,
+  // ajustes.json lleva el ajuste de cada par de letras (kerning) leído del mismo TTF que los avances: sin Pillow,
   // la píldora de Marcador y la caja de un texto miden lo que miden con él. Las páginas siguen con los avances solos.
   const fuentes = ['inter-700', 'inter-800', 'inter-900', 'anton', 'lilita', 'figtree', 'archivo', 'bebas', 'marcador']
   const palabras = ['¿QUÉ', 'PASÓ', 'AQUÍ?', 'AÑO', '2025,', 'SEÑAL', 'ÚNICA!', 'AVATAR', 'Tomás', 'Wave', 'LTA']
@@ -413,10 +440,10 @@ test('sin Pillow, el ASS mide cada palabra con el ajuste entre pares de letras d
   })
   // Sin el ajuste, la tabla no medía igual (con «AVATAR» o «Wave», hasta un 4 % más ancha).
   assert.ok(ajustadas > 10, `${ajustadas} palabras con ajuste`)
-  // La tabla de la previa (TS) mide igual que la de unir.py, con su ajuste y sin él.
+  // Las mismas tablas leídas desde aquí miden igual que en unir.py, con el ajuste y sin él.
   fuentes.forEach((f, i) => {
     palabras.forEach((p, k) => {
-      assert.ok(Math.abs(anchoEm(p, 0, f, true) * 80 - medidas[i][k][1]) < 1e-6, `${f} «${p}» con ajuste`)
+      assert.ok(Math.abs(anchoConAjuste(p, 0, f) * 80 - medidas[i][k][1]) < 1e-6, `${f} «${p}» con ajuste`)
       assert.ok(Math.abs(anchoEm(p, 0, f) * 80 - medidas[i][k][2]) < 1e-6, `${f} «${p}»`)
     })
   })
@@ -510,7 +537,8 @@ function fondosDeTabla(
   const fuente = fuenteDeAnchos(e)
   const margen = e.fondo ? 2 * MEDIDAS_SUB.fondos[e.fondo].x : 0
   const pildora = e.activa === 'pildora' ? 2 * MEDIDAS_SUB.pildora.x : 0
-  const medir = (t: string) => anchoEm(enCaja(t, e), e.espaciado, fuente, !e.espaciado) + pildora
+  const medir = (t: string) =>
+    (e.espaciado ? anchoEm(enCaja(t, e), e.espaciado, fuente) : anchoConAjuste(enCaja(t, e), 0, fuente)) + pildora
   const espacio = anchoEm(' ', e.espaciado, fuente)
   const ancho = (fichas: Ficha[]) => fichas.reduce((w, f, j) => w + (j > 0 && !f.pegada ? espacio : 0) + medir(f.t), 0)
   return paginas.flatMap((p) => {
@@ -650,7 +678,7 @@ test('un proyecto de antes se guarda igual byte a byte y se exporta igual', sinP
   // Su ASS cambia solo en lo que 22.C1 arregla (auditoría 22.A): la placa de cada renglón es un dibujo redondeado de
   // la paleta (antes, la caja cuadrada de libass de 11 px y su color fijo), sin el espaciado de 0,75 px, con la letra
   // centrada en su renglón y el acento de Placa (#fbbf24 en vez de #ffe600). Sin Pillow, los renglones son los mismos
-  // (#219: la tabla lleva el ajuste entre pares de letras). Los textos encima se dibujan como en la previa (#219).
+  // (#219: mide con el ajuste entre pares de letras de ajustes.json). Los textos encima se dibujan como en la previa (#219).
   const doc = JSON.parse(viejo)
   for (const pil of PILS) {
     const [conPaginas, sinPaginas] = conUnir<string[]>(

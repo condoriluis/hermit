@@ -553,23 +553,9 @@ export function cuadroVideo(formato?: string, resolucion?: string): { ancho: num
 // renglones. `unir.py` lleva la misma cuenta (`paginar_subtitulos`) con la misma tabla, y `server/subtitulos.test.ts`
 // compara las dos. Ningún renglón pasa del ancho de la caja: una palabra más larga que el renglón se parte.
 
-/** Una fuente de la tabla: sus avances y sus ajustes, `[izquierda, derechas, ajuste]` (el JSON no tipa la tupla). */
-type TablaFuente = { otro: number; anchos: (number | null)[]; ajustes: (string | number)[][] }
+type TablaFuente = { otro: number; anchos: (number | null)[] }
 const TABLA = ANCHOS as { caracteres: string; fuentes: Record<string, TablaFuente> }
 const INDICE = new Map(Array.from(TABLA.caracteres).map((c, i) => [c, i]))
-const AJUSTES = new Map<string, Map<string, number>>()
-
-/** El ajuste de cada par de letras de `fuente` que lo tiene (`"AV"` → `em`), de la tabla de anchos. */
-function ajustesDe(fuente: string): Map<string, number> {
-  let pares = AJUSTES.get(fuente)
-  if (!pares) {
-    pares = new Map()
-    for (const [a, derechas, v] of TABLA.fuentes[fuente].ajustes)
-      for (const b of Array.from(String(derechas))) pares.set(`${a}${b}`, Number(v))
-    AJUSTES.set(fuente, pares)
-  }
-  return pares
-}
 
 /** El texto como lo dibuja el estilo: en mayúsculas o como está. */
 export function enCaja(texto: string, estilo: { mayusculas: boolean }): string {
@@ -585,25 +571,14 @@ export function fuenteDeAnchos(estilo: { fuente: string; peso: number }): string
   return estilo.peso <= 700 ? 'inter-700' : estilo.peso >= 900 ? 'inter-900' : 'inter-800'
 }
 
-/**
- * El ancho de un texto en `em` con los avances de `fuente`, más el espaciado de letras del estilo. Con `ajuste`, también
- * el ajuste entre pares de letras (kerning), el que suman el navegador y libass: lo que mide el ASS sin Pillow (#219).
- * Las páginas miden solo con los avances, que no se quedan cortos.
- */
-export function anchoEm(texto: string, espaciado: number, fuente: string, ajuste = false): number {
+/** El ancho de un texto en `em` con los avances de `fuente`, más el espaciado de letras del estilo. */
+export function anchoEm(texto: string, espaciado: number, fuente: string): number {
   const f = TABLA.fuentes[fuente]
-  const letras = Array.from(texto)
   let w = 0
-  for (const c of letras) {
+  for (const c of Array.from(texto)) {
     const i = INDICE.get(c)
     w += (i === undefined ? null : f.anchos[i]) ?? f.otro
     w += espaciado
-  }
-  if (ajuste) {
-    const pares = ajustesDe(fuente)
-    let suma = 0
-    for (let k = 1; k < letras.length; k++) suma += pares.get(letras[k - 1] + letras[k]) ?? 0
-    w += suma
   }
   return w
 }
