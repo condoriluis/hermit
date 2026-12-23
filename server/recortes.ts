@@ -9,9 +9,10 @@
  *   GET  /api/recortes?sesion=<id> | ?ruta=<video>   → los clips del proyecto, sus duraciones y lo guardado
  *   POST /api/recortes            {sesion|ruta, recortes} → guarda recortes.json
  *   POST /api/recortes/rearmar    {sesion|ruta}             → lanza `unir.py` en segundo plano y devuelve al momento
+ *   POST /api/recortes/cancelar   {sesion|ruta}             → para el export en curso (todo su árbol de programas)
  *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
  */
-import { spawn } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { dos } from '../shared/formato.ts'
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -61,11 +62,58 @@ import { duracion, duracionDelVideo, rutaPython, tamanoDelVideo } from './medios
 import { indicesDe, servirHoja } from './tiras.ts'
 import { proxiesApi } from './proxies.ts'
 
-type Estado = EstadoRearme
+/**
+ * El estado de un export, con lo que añade la Spec 21.E: `restan`, los segundos que faltan según la velocidad que midió
+ * `unir.py` (`HERMIT_RESTA`; no está hasta que la mide), y `cancelado`, si lo paró «Cancelar» (va con «interrumpido»).
+ */
+export type Estado = EstadoRearme & { restan?: number; cancelado?: boolean }
 type Clip = ClipRecorte
 
-/** El proceso de rearme en curso por proyecto: si el servidor se reinicia, el estado guardado queda «interrumpido». */
-const corriendo = new Map<string, boolean>()
+/** Un export en curso: el programa que corre ahora (`final.py` o `unir.py`) y si se pidió cancelarlo. */
+type Exportacion = { proc?: ChildProcess; cancelado: boolean; cerrado: boolean }
+
+/** El export en curso por proyecto: si el servidor se reinicia, el estado guardado queda «interrumpido». */
+const corriendo = new Map<string, Exportacion>()
+
+/**
+ * Los programas del export corren en su propio grupo (`detached` fuera de Windows): `final.py` o `unir.py` y todo lo que
+ * lanzan (FFmpeg, Node). Así «Cancelar» los para todos a la vez, como `matarArbol` de `rpc-lineas.ts`, que en Mac y
+ * Linux solo para al primero. Sin esperar nada en el hilo del servidor.
+ */
+const APARTE = process.platform !== 'win32'
+
+/**
+ * Para el árbol entero de un export. En Windows, `taskkill /T /F`. En Mac y Linux, SIGTERM al grupo (FFmpeg y Node
+ * acaban limpios, y Remotion cierra su Chrome) y, si a los 3 s algo sigue, SIGKILL.
+ */
+function pararExport(e: Exportacion) {
+  const pid = e.proc?.pid
+  if (!pid) return
+  if (!APARTE) {
+    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () =>
+      e.proc?.kill()
+    )
+    return
+  }
+  const grupo = (senal: NodeJS.Signals) => {
+    try {
+      process.kill(-pid, senal)
+    } catch {
+      // El grupo ya no existe: todo acabó.
+    }
+  }
+  grupo('SIGTERM')
+  setTimeout(() => {
+    if (!e.cerrado) grupo('SIGKILL')
+  }, 3000).unref()
+}
+
+/** Lo que falta del export, de una línea de `unir.py`: `HERMIT_RESTA: <s>`, o `-` (null) cuando ya no lo puede medir. */
+function leerResta(linea: string): number | null | undefined {
+  const m = /^HERMIT_RESTA:\s*(\d+|-)\s*$/.exec(linea.trim())
+  if (!m) return undefined
+  return m[1] === '-' ? null : Number(m[1])
+}
 
 /** La carpeta del proyecto de un video: la de `out/` un nivel arriba, o la del propio video. */
 const proyectoDe = (video: string) => {
@@ -654,13 +702,24 @@ export function recortes(
       ...(exportPreset?.audioBitrate ? ['--audiobitrate', exportPreset.audioBitrate] : [])
     ]
 
-    corriendo.set(proyecto, true)
+    const exportacion: Exportacion = { cancelado: false, cerrado: false }
+    corriendo.set(proyecto, exportacion)
     const inicio = Date.now()
     let ultimaEtapa = 'Iniciando'
+    // El avance solo sube: el de `final.py` y el de `unir.py` van en tramos distintos de la barra, y nada vuelve atrás.
     let ultimoPct = 0
+    let restan: number | undefined
     const etapas: EtapaRearme[] = []
     const guardarEstado = (patch: Partial<Estado>) => {
-      const est: Estado = { estado: 'corriendo', inicio, progreso: ultimoPct, etapa: ultimaEtapa, etapas, ...patch }
+      const est: Estado = {
+        estado: 'corriendo',
+        inicio,
+        progreso: ultimoPct,
+        etapa: ultimaEtapa,
+        etapas,
+        ...(restan === undefined ? {} : { restan }),
+        ...patch
+      }
       guardar(join(revision, 'rearmar.json'), JSON.stringify(est))
       avisar?.({ type: 'recortes', proyecto, evento: 'render', estado: est })
     }
@@ -672,6 +731,15 @@ export function recortes(
     const necesitaRender = !!final && renderViejo(proyecto)
     const pctUnir = (p: number) =>
       necesitaRender ? Math.min(99, 65 + Math.round((p / 100) * 35)) : Math.min(99, Math.max(0, p))
+
+    /** Cómo acaba un export cancelado: el MP4 de antes sigue igual (`unir.py` solo lo reemplaza al acabar). */
+    const acabarCancelado = () => {
+      corriendo.delete(proyecto)
+      exportacion.cerrado = true
+      log.end()
+      restan = undefined
+      guardarEstado({ estado: 'interrumpido', cancelado: true, fin: Date.now(), etapa: 'Cancelado' })
+    }
 
     const continuar = async () => {
       let maestroDoc: MaestroDoc | null = null
@@ -713,14 +781,17 @@ export function recortes(
         extraArgs.push('--post', '--fuentes', fuentesJson, '--salida', salidaPost)
       }
 
+      // Si se canceló mientras se copiaban las fuentes, no se lanza.
+      if (exportacion.cancelado) return acabarCancelado()
       log.write(
         `unir.py ${nombre} --estilo ${estilo} --formato ${formato}${extraArgs.length ? ' ' + extraArgs.join(' ') : ''}\n`
       )
       const proc = spawn(
         python,
         [...BANDERAS, unir, nombre, '--estilo', estilo, '--en', proyecto, '--formato', formato, ...extraArgs],
-        { windowsHide: true }
+        { windowsHide: true, detached: APARTE }
       )
+      exportacion.proc = proc
       if (necesitaRender) guardarEstado({ progreso: 66, etapa: 'Rearmando video' })
       let bufOut = ''
       proc.stdout?.on('data', (t) => {
@@ -730,11 +801,17 @@ export function recortes(
         const lines = bufOut.split(/\r?\n/)
         bufOut = lines.pop() ?? ''
         for (const ln of lines) {
+          const falta = leerResta(ln)
+          if (falta !== undefined) {
+            restan = falta ?? undefined
+            guardarEstado({})
+            continue
+          }
           const l = leerLineaUnir(ln)
           if (!l) continue
           if ('terminada' in l) etapas.push(l.terminada)
           else {
-            ultimoPct = pctUnir(l.progreso)
+            ultimoPct = Math.max(ultimoPct, pctUnir(l.progreso))
             ultimaEtapa = l.etapa
           }
           guardarEstado({})
@@ -742,8 +819,11 @@ export function recortes(
       })
       proc.stderr?.on('data', (t) => log.write(t))
       proc.on('close', (codigo) => {
+        if (exportacion.cancelado) return acabarCancelado()
         corriendo.delete(proyecto)
+        exportacion.cerrado = true
         log.end()
+        restan = undefined
         if (codigo === 0 && maestroDoc && salidaPost) {
           try {
             maestroDoc.exportadoMtime = statSync(salidaPost).mtimeMs
@@ -773,8 +853,10 @@ export function recortes(
       const p1 = spawn(python, ['-B', '-X', 'utf8', final], {
         cwd: proyecto,
         env: { ...process.env, HERMIT_SKILLS: SKILLS },
-        windowsHide: true
+        windowsHide: true,
+        detached: APARTE
       })
+      exportacion.proc = p1
       let buf1 = ''
       p1.stdout?.on('data', (t) => {
         const s = String(t)
@@ -785,13 +867,14 @@ export function recortes(
         for (const ln of lines) {
           const m = /^(\d{1,3}) %/.exec(ln.trim())
           if (m) {
-            ultimoPct = Math.round((Number(m[1]) / 100) * 65)
+            ultimoPct = Math.max(ultimoPct, Math.round((Number(m[1]) / 100) * 65))
             guardarEstado({})
           }
         }
       })
       p1.stderr?.on('data', (t) => log.write(t))
       p1.on('close', (codigo) => {
+        if (exportacion.cancelado) return acabarCancelado()
         if (codigo === 0) {
           ultimaEtapa = 'Rearmando video'
           continuar().catch((err) => {
@@ -843,6 +926,7 @@ export function recortes(
     const esSubirAudio = url.pathname === '/api/recortes/audio' && req.method === 'POST'
     const esAutoSubs = url.pathname === '/api/recortes/subtitulos' && req.method === 'POST'
     const esRearmar = url.pathname === '/api/recortes/rearmar' && req.method === 'POST'
+    const esCancelar = url.pathname === '/api/recortes/cancelar' && req.method === 'POST'
     const esHilo = url.pathname === '/api/recortes/hilo' && req.method === 'POST'
     if (
       !esGet &&
@@ -857,6 +941,7 @@ export function recortes(
       !esSubirAudio &&
       !esAutoSubs &&
       !esRearmar &&
+      !esCancelar &&
       !esHilo
     )
       return false
@@ -1387,6 +1472,21 @@ export function recortes(
       medidas.delete(proyecto) // lo guardado cambia la huella: la próxima lectura lo mide de nuevo
       avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
       return (json(res, 200, { ok: true, orden, audios, formato, exportar, textos, subtitulos }), true)
+    }
+
+    // Cancelar el export en curso: responde al momento; el estado pasa a «interrumpido» cuando ya no queda nada vivo.
+    if (esCancelar) {
+      const e = corriendo.get(proyecto)
+      if (!e) {
+        json(res, 409, { error: 'No se está exportando este video.' })
+        return true
+      }
+      if (!e.cancelado) {
+        e.cancelado = true
+        pararExport(e)
+      }
+      json(res, 200, { ok: true })
+      return true
     }
 
     // Rearmar.
