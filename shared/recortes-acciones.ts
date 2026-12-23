@@ -56,6 +56,7 @@ import {
   type SubtituloItem,
   type VocesProyecto
 } from './recortes.ts'
+import type { ParamsAnim } from './subtitulos.ts'
 
 export type AccionTimeline =
   | {
@@ -159,6 +160,8 @@ export type AccionTimeline =
       hasta: number
       plantilla?: PlantillaTexto
       animacion?: AnimacionTexto
+      /** Lo que cambia de la animación (Spec 22.C2), con el mismo normalizador que el Editor. */
+      anim?: ParamsAnim
       x?: number
       y?: number
       escala?: number
@@ -1015,6 +1018,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
           hasta: accion.hasta,
           plantilla: accion.plantilla,
           animacion: accion.animacion,
+          anim: accion.anim,
           x: accion.x,
           y: accion.y,
           escala: accion.escala,

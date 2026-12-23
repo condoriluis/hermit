@@ -167,6 +167,22 @@ test('una sola regla de ducking: la música baja bajo la voz, la voz nunca bajo 
   )
 })
 
+test('una imagen de la pista principal calla: la música no baja bajo ella, y bajo un clip con voz sí', () => {
+  // 15.H: la imagen es un cuadro quieto con silencio en `unir.py`, así que su bloque no es voz.
+  const imagen: ClipRecorte = { ...clip('imagen-1', 3), ruta: 'img/foto.png', tipo: 'imagen', hasta: 3 }
+  const clips = [clip('esc-01', 4), imagen, clip('esc-02', 4)]
+  const ajustes: Record<string, Partial<AjusteClip>> = { 'imagen-1': { hasta: 3 } }
+  const musica = pista({ id: 'musica', inicio: 0, fin: 30, en: 0, ducking: 0.65 })
+  const rangos = rangosDeVoz(calcularPosiciones(clips, ajustes), ajustes, [musica])
+  assert.deepEqual(rangos, [
+    [0, 4],
+    [7, 11]
+  ])
+  assert.equal(factorDucking(musica, vozEn(5.5, rangos)), 1, 'bajo la imagen la música suena entera')
+  assert.equal(factorDucking(musica, vozEn(2, rangos)), 0.35, 'bajo un clip con voz baja')
+  assert.equal(factorDucking(musica, vozEn(9, rangos)), 0.35)
+})
+
 test('las líneas de voz van donde las pone voz_tts.py: INICIO, ENTRE_LINEAS y lo que dura cada WAV', () => {
   assert.equal(VOZ_INICIO, 0.3)
   assert.equal(VOZ_ENTRE_LINEAS, 0.35)

@@ -56,6 +56,37 @@ test('un campo del estilo cambia la clave', () => {
   assert.equal(vigente(p, mov), false)
 })
 
+test('la animación o uno de sus parámetros cambia la clave (Spec 22.C2)', () => {
+  const mov = renderizado(props())
+  const conAnim = (cambio: (p: ReturnType<typeof props>) => void) => {
+    const p = props()
+    cambio(p)
+    return p
+  }
+  assert.equal(
+    vigente(
+      conAnim((p) => Object.assign(p.subEstilo, { animacion: 'zoom' })),
+      mov
+    ),
+    false
+  )
+  assert.equal(
+    vigente(
+      conAnim((p) => Object.assign(p.textos[0], { anim: { dur: 0.3 } })),
+      mov
+    ),
+    false
+  )
+  const zoom = renderizado(conAnim((p) => Object.assign(p.subEstilo, { animacion: 'zoom', anim: { escala: 1.2 } })))
+  assert.equal(
+    vigente(
+      conAnim((p) => Object.assign(p.subEstilo, { animacion: 'zoom', anim: { escala: 1.25 } })),
+      zoom
+    ),
+    false
+  )
+})
+
 test('una palabra de un subtítulo cambia la clave', () => {
   const mov = renderizado(props())
   const p = props()

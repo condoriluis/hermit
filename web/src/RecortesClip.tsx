@@ -50,7 +50,6 @@ import {
   COLOR_FONDO_PILL_DEFECTO,
   COLOR_TEXTO_DEFECTO,
   exportSrt,
-  familiaFuenteTexto,
   FILTROS_VISUALES,
   gananciaAlFinal,
   fuenteEn,
@@ -88,7 +87,22 @@ import {
   type VocesProyecto
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
-import { activasDe, animacionTexto, capaPrevia, cssSubPrevia, piezasSub } from './overlay-previa'
+import {
+  activasDe,
+  animSubDe,
+  capaPrevia,
+  capaAnimada,
+  cssSubPrevia,
+  cssTextoPrevia,
+  ESTILO_CURSOR,
+  ESTILO_OCULTO,
+  estadoSubAnim,
+  estiloPiezaTexto,
+  estadoTexto,
+  partesPieza,
+  piezasSub,
+  piezasTexto
+} from './overlay-previa'
 import {
   cuadroVideo,
   estiloSub,
@@ -1507,7 +1521,11 @@ export function MonitorRecortes(props: {
     letraVideo,
     estiloSubs.escala
   )
-  const cssSubs = useMemo(() => cssSubPrevia(estiloSubs, capa.letraSub), [estiloSubs, capa.letraSub])
+  const animSubs = useMemo(() => animSubDe(props.subEstilo, estiloSubs), [props.subEstilo, estiloSubs])
+  const cssSubs = useMemo(
+    () => cssSubPrevia(estiloSubs, capa.letraSub, !!animSubs),
+    [estiloSubs, capa.letraSub, animSubs]
+  )
   const estadoTxt =
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
@@ -1589,31 +1607,58 @@ export function MonitorRecortes(props: {
                           {(props.textos ?? [])
                             .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
                             .map((ov) => {
-                              const anim = animacionTexto(ov.animacion, posV - ov.desde, ov.hasta - posV)
+                              // La animación del texto en este cuadro: la misma cuenta que Remotion (`estadoTexto`).
+                              const anim = estadoTexto(ov, posV) ?? { op: 1, extraT: '' }
+                              const trozos = anim.an ? piezasTexto(ov) : null
                               return (
                                 <div
                                   key={ov.id}
-                                  className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                                  className="monitor-texto"
                                   style={{
                                     left: `${(ov.x ?? 0.5) * 100}%`,
                                     top: `${(ov.y ?? 0.22) * 100}%`,
-                                    transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.transform}`,
-                                    // Con tamaño propio, su letra y hasta el `textosAncho` del cuadro (sin el 50 %
-                                    // que dejaba `left`); los textos de antes, como siempre.
-                                    fontSize: `${ov.tamano ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov) : capa.letraTexto}px`,
+                                    transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
+                                    // Su plantilla (issue 219), la de Remotion y del ASS. Con tamaño propio, su letra y hasta
+                                    // el `textosAncho` del cuadro (sin el 50 % que dejaba `left`); los textos de antes,
+                                    // como siempre.
+                                    ...cssTextoPrevia(
+                                      ov,
+                                      ov.tamano
+                                        ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov)
+                                        : capa.letraTexto,
+                                      anim.op
+                                    ),
                                     ...(ov.tamano
                                       ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` }
-                                      : {}),
-                                    color: ov.color ?? COLOR_TEXTO_DEFECTO,
-                                    ...(ov.fondo ? { background: ov.fondo } : {}),
-                                    // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
-                                    ...(ov.fuente && ov.fuente !== 'inter'
-                                      ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` }
-                                      : {}),
-                                    opacity: anim.opacidad
+                                      : {})
                                   }}
                                 >
-                                  {ov.texto}
+                                  {/* Palabra a palabra y Máquina de escribir van por palabra, como en Remotion. */}
+                                  {trozos
+                                    ? [
+                                        ...trozos.piezas.map((p, idx) => {
+                                          const { estilo, partes } = partesPieza(p, anim.an)
+                                          return (
+                                            <Fragment key={idx}>
+                                              {p.antes}
+                                              <span style={estiloPiezaTexto(ov, estilo, anim.op)}>
+                                                {partes.map((pa, j) => (
+                                                  <span
+                                                    key={j}
+                                                    style={
+                                                      pa.cursor ? ESTILO_CURSOR : pa.oculta ? ESTILO_OCULTO : undefined
+                                                    }
+                                                  >
+                                                    {pa.t}
+                                                  </span>
+                                                ))}
+                                              </span>
+                                            </Fragment>
+                                          )
+                                        }),
+                                        trozos.fin
+                                      ]
+                                    : ov.texto}
                                 </div>
                               )
                             })}
@@ -1623,26 +1668,49 @@ export function MonitorRecortes(props: {
                             const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
                             if (!sub) return null
                             const piezas = piezasSub(sub, activasDe(sub, posV, estiloSubs), estiloSubs)
+                            // La animación de este cuadro: la misma cuenta que Remotion (`estadoSubAnim`).
+                            const an = estadoSubAnim(sub, posV, estiloSubs, animSubs)
                             return (
                               <div
                                 className="monitor-sub"
                                 style={{
                                   top: `${(props.subEstilo?.posicionY ?? MEDIDAS_SUB.posicionY) * 100}%`,
                                   ...cssSubs.caja,
-                                  ...('lineas' in sub ? { whiteSpace: 'nowrap' as const } : {})
+                                  ...('lineas' in sub ? { whiteSpace: 'nowrap' as const } : {}),
+                                  ...(an ? { transform: `translateY(-50%)${an.t}` } : {})
                                 }}
                               >
                                 {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un
                                     salto de renglón de la página, o un espacio. */}
                                 {cssSubs.capas.map((c, k) => (
-                                  <div key={k} style={c.capa}>
+                                  <div key={k} style={capaAnimada(c, an)}>
                                     <span style={c.texto}>
-                                      {piezas.map((p, idx) => (
-                                        <Fragment key={`${sub.id}-${idx}`}>
-                                          {p.antes === '\n' ? <br /> : p.antes}
-                                          <span style={c.palabra(p.activa)}>{p.t}</span>
-                                        </Fragment>
-                                      ))}
+                                      {piezas.map((p, idx) => {
+                                        const { estilo, partes } = partesPieza(p, an ?? undefined)
+                                        return (
+                                          <Fragment key={`${sub.id}-${idx}`}>
+                                            {p.antes === '\n' ? <br /> : p.antes}
+                                            <span style={{ ...c.palabra(p.activa), ...estilo }}>
+                                              {partes.length === 1 && !partes[0].oculta
+                                                ? partes[0].t
+                                                : partes.map((pa, j) => (
+                                                    <span
+                                                      key={j}
+                                                      style={
+                                                        pa.cursor
+                                                          ? ESTILO_CURSOR
+                                                          : pa.oculta
+                                                            ? ESTILO_OCULTO
+                                                            : undefined
+                                                      }
+                                                    >
+                                                      {pa.t}
+                                                    </span>
+                                                  ))}
+                                            </span>
+                                          </Fragment>
+                                        )
+                                      })}
                                     </span>
                                   </div>
                                 ))}

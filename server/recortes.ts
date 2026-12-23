@@ -63,6 +63,7 @@ import { copyFile, readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { aLaPapelera, guardar } from './disco.ts'
@@ -163,6 +164,24 @@ import { proxiesApi } from './proxies.ts'
 
 type Estado = EstadoRearme
 type Clip = ClipRecorte
+
+/*
+ * Los cuerpos de las rutas del Editor que trajo la Spec 15 (portada, voz y proyecto vacío), con esquema y tope como
+ * pide la Spec 5 (`cuerpo(req, esquema)`). Lo demás de cada campo lo comprueba su ruta, como antes.
+ */
+const DONDE = { sesion: z.string().optional(), ruta: z.string().optional(), proyecto: z.string().optional() }
+const PedidoPortada = z.object({ ...DONDE, ajustes: z.unknown().optional() })
+const PedidoVoz = z.object({
+  ...DONDE,
+  voces: z.unknown().optional(),
+  clip: z.unknown().optional(),
+  indice: z.unknown().optional()
+})
+const PedidoNuevo = z.object({
+  cardId: z.string().optional(),
+  nombre: z.unknown().optional(),
+  formato: z.unknown().optional()
+})
 
 /** Un export en curso: el programa que corre ahora (`final.py` o `unir.py`) y si se pidió cancelarlo. */
 type Exportacion = { proc?: ChildProcess; cancelado: boolean; cerrado: boolean }
@@ -1961,10 +1980,7 @@ export function recortes(
       const esAplicar = sub === '/aplicar' && req.method === 'POST'
       const esLectura = ['/ajustes', '/cuadro', '/fuente'].includes(sub) && req.method === 'GET'
       if (sub !== '' && !esDeshacer && !esAplicar && !esLectura) return false
-      const d =
-        esDeshacer || esAplicar
-          ? await cuerpo<{ sesion?: string; ruta?: string; proyecto?: string; ajustes?: unknown }>(req)
-          : {}
+      const d: z.output<typeof PedidoPortada> = esDeshacer || esAplicar ? await cuerpo(req, PedidoPortada) : {}
       const donde = { sesion: d.sesion || q, ruta: d.ruta || qr, proyecto: d.proyecto || qp }
       const p = proyectoDePeticion(donde.sesion || undefined, donde.ruta || undefined, donde.proyecto || undefined)
       if (!p) {
@@ -2025,16 +2041,7 @@ export function recortes(
       const esRegenerar = sub === '/regenerar' && req.method === 'POST'
       const esGuardarVoz = sub === '' && req.method === 'POST'
       if (!esEstadoVoz && !esRegenerar && !esGuardarVoz) return false
-      const d = esEstadoVoz
-        ? {}
-        : await cuerpo<{
-            sesion?: string
-            ruta?: string
-            proyecto?: string
-            voces?: unknown
-            clip?: unknown
-            indice?: unknown
-          }>(req)
+      const d: z.output<typeof PedidoVoz> = esEstadoVoz ? {} : await cuerpo(req, PedidoVoz)
       const p = proyectoDePeticion(d.sesion || q || undefined, d.ruta || qr || undefined, d.proyecto || qp || undefined)
       if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
       if (esEstadoVoz) return json(res, 200, { regenerando: regenerando.get(p.proyecto) ?? null })
@@ -2094,7 +2101,7 @@ export function recortes(
     // fuentes (ninguna) y sus subtítulos (ninguno, hasta que los pidan). Sin mandarle nada al agente, como «Abrir su
     // hilo»: el usuario arma el video en el Editor, y el agente entra solo si le escribe.
     if (esNuevo) {
-      const d = await cuerpo<{ cardId?: string; nombre?: unknown; formato?: unknown }>(req)
+      const d = await cuerpo(req, PedidoNuevo)
       const card = cards().find((c) => c.id === d.cardId)
       if (!card || !esDeVideo(card)) return (json(res, 404, { error: 'Esa card no hace videos.' }), true)
       if (card.soloCreador && !permite('privadas'))

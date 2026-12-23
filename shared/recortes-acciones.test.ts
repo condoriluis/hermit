@@ -789,3 +789,21 @@ test('setSubtitles pone la pista entera, anclada a los clips; setSubtitleStyle c
   assert.throws(() => run({ tipo: 'setSubtitleStyle', estilo: { plantilla: 'otra' } as never }), /plantilla/)
   assert.equal(TIPOS_ACCION.has('setSubtitles') && TIPOS_ACCION.has('setSubtitleStyle'), true)
 })
+
+test('22.C2: addText acepta las animaciones nuevas y sus parámetros, con el mismo normalizador', () => {
+  const r = aplicarAccionTimeline(
+    { clipsBase: [clip('esc-01', 8)], doc: { version: 2, clips: {} } },
+    {
+      tipo: 'addText',
+      id: 'txt-maquina',
+      texto: 'Escribiendo',
+      desde: 0,
+      hasta: 2,
+      animacion: 'maquina',
+      anim: { letras: 12, cursor: true, dur: 'larga' as never }
+    }
+  )
+  assert.equal(r.cambiado, true)
+  assert.equal(r.doc.textos?.[0].animacion, 'maquina')
+  assert.deepEqual(r.doc.textos?.[0].anim, { letras: 15, cursor: true })
+})

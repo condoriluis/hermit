@@ -40,6 +40,7 @@ import {
 import { WebSocketServer, type WebSocket } from 'ws'
 import { guardar } from '../server/disco.ts'
 import { crearRelevo, type Relevo } from './relevo.ts'
+import { soloHermit, soloHermitResponde } from './remitente.ts'
 import { actividadNavegador } from './actividad-navegador.ts'
 import { type EnGoogle, vigilarGoogle } from './google.ts'
 import {
@@ -162,15 +163,25 @@ export function iniciarNavegador(appDir: string) {
     prepararPerfil(session.fromPartition(p))
   }
 
-  ipcMain.on('navegador:ver', (_e, hilo: string | null, caja?: Caja, pantalla?: PantallaNavegador | null) =>
-    ver(hilo, caja, pantalla)
+  ipcMain.on(
+    'navegador:ver',
+    soloHermit((_e, hilo: string | null, caja?: Caja, pantalla?: PantallaNavegador | null) => ver(hilo, caja, pantalla))
   )
-  ipcMain.on('navegador:ir', (_e, hilo: string, url: string) => {
-    if (!/^https?:\/\//i.test(url)) return
-    llevar(hojas.get(hilo) ?? abrir(hilo), url)
-  })
-  ipcMain.on('navegador:hacer', (_e, hilo: string, accion: AccionNavegador) => hacer(hilo, accion))
-  ipcMain.handle('navegador:estados', () => [...hojas.values()].map(estado))
+  ipcMain.on(
+    'navegador:ir',
+    soloHermit((_e, hilo: string, url: string) => {
+      if (!/^https?:\/\//i.test(url)) return
+      llevar(hojas.get(hilo) ?? abrir(hilo), url)
+    })
+  )
+  ipcMain.on(
+    'navegador:hacer',
+    soloHermit((_e, hilo: string, accion: AccionNavegador) => hacer(hilo, accion))
+  )
+  ipcMain.handle(
+    'navegador:estados',
+    soloHermitResponde(() => [...hojas.values()].map(estado))
+  )
   setInterval(() => {
     for (const h of hojas.values())
       if (vista?.hilo !== h.hilo && !h.conexiones.size && !h.actividad.ocupada() && Date.now() - h.usada > OCIOSA)

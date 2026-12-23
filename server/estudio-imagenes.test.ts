@@ -12,37 +12,78 @@ import { registroDeImagen } from './flow/hilo-imagen.ts'
 import { Sessions } from './sessions.ts'
 
 const agenteFalso = () => ({
-  send() {}, steer() {}, compact() {}, async interrupt() {}, close() {}
+  send() {},
+  steer() {},
+  compact() {},
+  async interrupt() {},
+  close() {}
 })
 
 test('el estudio lista solo imágenes terminadas y conserva su tipo al descargarlas', async () => {
   const app = await mkdtemp(join(tmpdir(), 'hermit-imagenes-'))
-  const sesiones = new Sessions(join(app, 'hilos'), () => {}, () => {}, () => {}, () => {}, () => agenteFalso())
+  const sesiones = new Sessions(
+    join(app, 'hilos'),
+    () => {},
+    () => {},
+    () => {},
+    () => {},
+    () => agenteFalso()
+  )
   try {
     const servicio = flow(app, {
       cuenta: () => null,
-      enEdge: async () => { throw new Error('No debe abrir Google Flow') },
+      enEdge: async () => {
+        throw new Error('No debe abrir Google Flow')
+      },
       abrirEnEdge: async () => {}
     })
     const base = '/api/flow/estudio'
     const pedir = async (ruta: string, cuerpo?: object, destino = servicio) => {
-      const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), { method: cuerpo ? 'POST' : 'GET', url: ruta })
+      const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), {
+        method: cuerpo ? 'POST' : 'GET',
+        url: ruta,
+        headers: {}
+      })
       const partes: Buffer[] = []
       let status = 0
       let headers: Record<string, string> = {}
-      const res = Object.assign(new Writable({
-        write(trozo: Buffer, _encoding, done) { partes.push(trozo); done() }
-      }), { writeHead(codigo: number, cabeceras: Record<string, string>) { status = codigo; headers = cabeceras } })
-      assert.equal(await destino.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta.split('?')[0]), true)
+      const res = Object.assign(
+        new Writable({
+          write(trozo: Buffer, _encoding, done) {
+            partes.push(trozo)
+            done()
+          }
+        }),
+        {
+          writeHead(codigo: number, cabeceras: Record<string, string>) {
+            status = codigo
+            headers = cabeceras
+          }
+        }
+      )
+      assert.equal(
+        await destino.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta.split('?')[0]),
+        true
+      )
       return { status, headers, cuerpo: Buffer.concat(partes) }
     }
     const ruta = join(app, 'data', 'imagenes')
     await mkdir(ruta, { recursive: true })
     const id = '1795276800000-abc123abc123'
-    const imagen = { id, prompt: 'Un árbol', estilo: 'anime', modelo: 'Nano Banana 2.1', formato: '1:1', creada: 1795276800000 }
+    const imagen = {
+      id,
+      prompt: 'Un árbol',
+      estilo: 'anime',
+      modelo: 'Nano Banana 2.1',
+      formato: '1:1',
+      creada: 1795276800000
+    }
     await writeFile(join(ruta, `${id}.json`), JSON.stringify(imagen))
     assert.deepEqual(JSON.parse((await pedir(base)).cuerpo.toString()).imagenes, [])
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2WQAAAAASUVORK5CYII=', 'base64')
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2WQAAAAASUVORK5CYII=',
+      'base64'
+    )
     await writeFile(join(ruta, `${id}.jpg`), png)
     await writeFile(join(ruta, `${id}.jpg.huella`), 'terminada')
     assert.deepEqual(JSON.parse((await pedir(base)).cuerpo.toString()).imagenes, [imagen])
@@ -58,36 +99,48 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
     assert.equal((await pedir(base, imagen)).status, 409)
 
     let terminar!: () => void
-    const fin = new Promise<void>((ok) => { terminar = ok })
+    const fin = new Promise<void>((ok) => {
+      terminar = ok
+    })
     const prompts: string[] = []
     let referenciaRecibida: Buffer | undefined
     const preparado = 'Un árbol en una colina, ilustración anime al atardecer.'
     const zona = { x: 10, y: 10, ancho: 20, alto: 15 }
-    const contorno = [{ x: 10, y: 10 }, { x: 30, y: 13 }, { x: 16, y: 25 }]
+    const contorno = [
+      { x: 10, y: 10 },
+      { x: 30, y: 13 },
+      { x: 16, y: 25 }
+    ]
     const protegida = { ...zona, herramienta: 'conservar', contorno }
-    const motor = flow(app, {
-      cuenta: () => null,
-      enEdge: async () => { throw new Error('ChatGPT no debe abrir Google Flow') },
-      abrirEnEdge: async () => {}
-    }, {
-      registrar: registroDeImagen(sesiones, ruta),
-      async preparar(modelo, prompt) {
-        assert.equal(modelo, 'claude-sonnet')
-        assert.match(prompt, /Dirección visual: Ilustración anime/)
-        await fin
-        return { texto: preparado }
+    const motor = flow(
+      app,
+      {
+        cuenta: () => null,
+        enEdge: async () => {
+          throw new Error('ChatGPT no debe abrir Google Flow')
+        },
+        abrirEnEdge: async () => {}
       },
-      async chatgpt(prompt, _formato, _carpeta, referencia) {
-        prompts.push(prompt)
-        if (referencia) referenciaRecibida = await readFile(referencia)
-        return png
-      },
-      async quitarFondo(referencia, marcas) {
-        assert.deepEqual(await readFile(referencia), png)
-        assert.deepEqual(marcas, [protegida])
-        return png
+      {
+        registrar: registroDeImagen(sesiones, ruta),
+        async preparar(modelo, prompt) {
+          assert.equal(modelo, 'claude-sonnet')
+          assert.match(prompt, /Dirección visual: Ilustración anime/)
+          await fin
+          return { texto: preparado }
+        },
+        async chatgpt(prompt, _formato, _carpeta, referencia) {
+          prompts.push(prompt)
+          if (referencia) referenciaRecibida = await readFile(referencia)
+          return png
+        },
+        async quitarFondo(referencia, marcas) {
+          assert.deepEqual(await readFile(referencia), png)
+          assert.deepEqual(marcas, [protegida])
+          return png
+        }
       }
-    })
+    )
     // La misma API y galería, con los motores sustituidos para no gastar cuota.
     const crear = await pedir(base, { ...imagen, modelo: 'chatgpt', orquestador: 'claude-sonnet' }, motor)
     assert.equal(crear.status, 200)
@@ -99,7 +152,9 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
     const enCola = JSON.parse(siguiente.cuerpo.toString())
     assert.equal(enCola.estado, 'en-fila')
     assert.equal(enCola.formato, '9:16')
-    const cancelable = JSON.parse((await pedir(base, { ...imagen, prompt: 'Cancelar esta imagen', modelo: 'chatgpt' }, motor)).cuerpo.toString())
+    const cancelable = JSON.parse(
+      (await pedir(base, { ...imagen, prompt: 'Cancelar esta imagen', modelo: 'chatgpt' }, motor)).cuerpo.toString()
+    )
     assert.equal((await pedir(`${base}/${cancelable.id}/borrar`, {}, motor)).status, 200)
     assert.deepEqual(prompts, [])
     terminar()
@@ -121,8 +176,16 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
     const cambio = { ...imagen, modelo: 'chatgpt', origen: pedido.id, prompt: 'Cambia la zona 1 a naranja.' }
     assert.equal((await pedir(base, { ...cambio, marcas: [{ x: 99, y: 10, ancho: 20, alto: 10 }] }, motor)).status, 400)
     assert.equal((await pedir(base, { ...cambio, marcas: [{ ...zona, herramienta: '__proto__' }] }, motor)).status, 400)
-    assert.equal((await pedir(base, { ...cambio, marcas: [{ ...protegida, contorno: [{ x: 0, y: 0 }, ...contorno] }] }, motor)).status, 400)
-    const respuestaEdicion = await pedir(base, { ...cambio, marcas: [zona, protegida, { ...zona, herramienta: 'quitar' }] }, motor)
+    assert.equal(
+      (await pedir(base, { ...cambio, marcas: [{ ...protegida, contorno: [{ x: 0, y: 0 }, ...contorno] }] }, motor))
+        .status,
+      400
+    )
+    const respuestaEdicion = await pedir(
+      base,
+      { ...cambio, marcas: [zona, protegida, { ...zona, herramienta: 'quitar' }] },
+      motor
+    )
     assert.equal(respuestaEdicion.status, 200)
     const idEdicion = JSON.parse(respuestaEdicion.cuerpo.toString()).id
     let version: { origen?: string } | undefined
@@ -158,7 +221,10 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
     assert.equal(hilo.imagenEstudio, pedido.id)
     assert.equal(hilo.title, 'Un árbol')
     const eventos = sesiones.get(hilo.id)?.events ?? []
-    assert.deepEqual(eventos.filter((e) => e.t === 'user').map((e) => e.text), ['Un árbol', cambio.prompt, 'Quitar el fondo'])
+    assert.deepEqual(
+      eventos.filter((e) => e.t === 'user').map((e) => e.text),
+      ['Un árbol', cambio.prompt, 'Quitar el fondo']
+    )
     const respuestas = eventos.filter((e) => e.t === 'text').map((e) => e.delta)
     assert.match(respuestas[0], /El prompt/)
     assert.ok(respuestas[0].includes(preparado))
@@ -170,7 +236,9 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
     await writeFile(join(app, 'data', 'flow', 'ajustes.json'), JSON.stringify({ calmaHasta: Date.now() + 60_000 }))
     const enPausa = flow(app, {
       cuenta: () => 'prueba@example.test',
-      enEdge: async () => { throw new Error('No debe abrir Flow durante la pausa') },
+      enEdge: async () => {
+        throw new Error('No debe abrir Flow durante la pausa')
+      },
       abrirEnEdge: async () => {}
     })
     assert.equal((await pedir(base, imagen, enPausa)).status, 429)
@@ -183,19 +251,45 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
 test('una imagen subida entra a la galería lista para editarla, con su formato y sin salir de data/attachments', async () => {
   const app = await mkdtemp(join(tmpdir(), 'hermit-subida-'))
   try {
-    const servicio = flow(app, { cuenta: () => null, enEdge: async () => { throw new Error('No debe abrir Google Flow') }, abrirEnEdge: async () => {} })
+    const servicio = flow(app, {
+      cuenta: () => null,
+      enEdge: async () => {
+        throw new Error('No debe abrir Google Flow')
+      },
+      abrirEnEdge: async () => {}
+    })
     const pedir = async (ruta: string, cuerpo?: object) => {
-      const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), { method: cuerpo ? 'POST' : 'GET', url: ruta })
+      const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), {
+        method: cuerpo ? 'POST' : 'GET',
+        url: ruta,
+        headers: {}
+      })
       const partes: Buffer[] = []
       let status = 0
-      const res = Object.assign(new Writable({ write(trozo: Buffer, _encoding, done) { partes.push(trozo); done() } }), {
-        writeHead(codigo: number) { status = codigo }
-      })
-      assert.equal(await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta.split('?')[0]), true)
+      const res = Object.assign(
+        new Writable({
+          write(trozo: Buffer, _encoding, done) {
+            partes.push(trozo)
+            done()
+          }
+        }),
+        {
+          writeHead(codigo: number) {
+            status = codigo
+          }
+        }
+      )
+      assert.equal(
+        await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta.split('?')[0]),
+        true
+      )
       return { status, cuerpo: JSON.parse(Buffer.concat(partes).toString() || 'null') }
     }
     // Un PNG de 2×1: formato apaisado 2:1 no existe, así que se queda el más cercano (16:9).
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+7AAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC', 'base64')
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+7AAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC',
+      'base64'
+    )
     const carpeta = join(app, 'data', 'attachments')
     await mkdir(carpeta, { recursive: true })
     await writeFile(join(carpeta, '1795276800000-foto.png'), png)
@@ -204,12 +298,18 @@ test('una imagen subida entra a la galería lista para editarla, con su formato 
     assert.equal(subida.cuerpo.modelo, 'subida')
     assert.equal(subida.cuerpo.formato, '16:9')
     const galeria = await pedir('/api/flow/estudio')
-    assert.deepEqual(galeria.cuerpo.imagenes.map((i: { id: string }) => i.id), [subida.cuerpo.id])
+    assert.deepEqual(
+      galeria.cuerpo.imagenes.map((i: { id: string }) => i.id),
+      [subida.cuerpo.id]
+    )
     assert.deepEqual(await readFile(join(app, 'data', 'imagenes', `${subida.cuerpo.id}.jpg`)), png)
     // Fuera de la carpeta de adjuntos no se sube nada.
     await writeFile(join(app, 'secreto.png'), png)
     assert.equal((await pedir('/api/flow/estudio/subir', { ruta: join(app, 'secreto.png') })).status, 400)
-    assert.equal((await pedir('/api/flow/estudio/subir', { ruta: join(carpeta, '..', '..', '..', 'secreto.png') })).status, 400)
+    assert.equal(
+      (await pedir('/api/flow/estudio/subir', { ruta: join(carpeta, '..', '..', '..', 'secreto.png') })).status,
+      400
+    )
   } finally {
     await rm(app, { recursive: true, force: true })
   }
@@ -220,24 +320,57 @@ test('la cola del estudio acepta hasta LIMITE_ESTUDIO (10) pedidos activos y rec
   const app = await mkdtemp(join(tmpdir(), 'hermit-limite-'))
   try {
     let soltar!: () => void
-    const bloqueo = new Promise<void>((ok) => { soltar = ok })
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2WQAAAAASUVORK5CYII=', 'base64')
-    const servicio = flow(app, {
-      cuenta: () => null,
-      enEdge: async () => { throw new Error('No debe abrir Google Flow') },
-      abrirEnEdge: async () => {}
-    }, {
-      async preparar() { return { texto: 'prompt' } },
-      async chatgpt() { await bloqueo; return png }
+    const bloqueo = new Promise<void>((ok) => {
+      soltar = ok
     })
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2WQAAAAASUVORK5CYII=',
+      'base64'
+    )
+    const servicio = flow(
+      app,
+      {
+        cuenta: () => null,
+        enEdge: async () => {
+          throw new Error('No debe abrir Google Flow')
+        },
+        abrirEnEdge: async () => {}
+      },
+      {
+        async preparar() {
+          return { texto: 'prompt' }
+        },
+        async chatgpt() {
+          await bloqueo
+          return png
+        }
+      }
+    )
     const pedir = async (cuerpo: object) => {
-      const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(cuerpo))]), { method: 'POST', url: '/api/flow/estudio' })
+      const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(cuerpo))]), {
+        method: 'POST',
+        url: '/api/flow/estudio',
+        headers: {}
+      })
       const partes: Buffer[] = []
       let status = 0
-      const res = Object.assign(new Writable({ write(trozo: Buffer, _encoding, done) { partes.push(trozo); done() } }), {
-        writeHead(codigo: number) { status = codigo }
-      })
-      assert.equal(await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, '/api/flow/estudio'), true)
+      const res = Object.assign(
+        new Writable({
+          write(trozo: Buffer, _encoding, done) {
+            partes.push(trozo)
+            done()
+          }
+        }),
+        {
+          writeHead(codigo: number) {
+            status = codigo
+          }
+        }
+      )
+      assert.equal(
+        await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, '/api/flow/estudio'),
+        true
+      )
       return status
     }
     for (let i = 0; i < LIMITE_ESTUDIO; i++) {
@@ -247,9 +380,17 @@ test('la cola del estudio acepta hasta LIMITE_ESTUDIO (10) pedidos activos y rec
     assert.equal(await pedir({ prompt: 'Imagen 11', estilo: 'realista', modelo: 'chatgpt', formato: '9:16' }), 409)
     soltar()
     for (let i = 0; i < 40; i++) {
-      const req = Object.assign(Readable.from([]), { method: 'GET', url: '/api/flow/estudio' })
+      const req = Object.assign(Readable.from([]), { method: 'GET', url: '/api/flow/estudio', headers: {} })
       const partes: Buffer[] = []
-      const res = Object.assign(new Writable({ write(trozo: Buffer, _encoding, done) { partes.push(trozo); done() } }), { writeHead() {} })
+      const res = Object.assign(
+        new Writable({
+          write(trozo: Buffer, _encoding, done) {
+            partes.push(trozo)
+            done()
+          }
+        }),
+        { writeHead() {} }
+      )
       await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, '/api/flow/estudio')
       const estado = JSON.parse(Buffer.concat(partes).toString()) as { pedidos: unknown[] }
       if (!estado.pedidos.length) break

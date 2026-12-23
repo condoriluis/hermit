@@ -7,8 +7,9 @@
  *   su largo en letras.
  * - Ningún estilo de subtítulos lleva el nombre de una marca ni de una persona (Spec 22.C1, #213): los 8 estilos se
  *   llaman con las palabras aprobadas, sus ids son los de la tabla de medidas, y un id de antes que coincide con el de
- *   una red social solo queda como llave de `IDS_VIEJOS` (la que abre los proyectos guardados con él). Las redes salen
- *   de `RedId` (`shared/types.ts`), no de una lista escrita aquí.
+ *   una red social solo queda como llave de `IDS_VIEJOS` (la que abre los proyectos guardados con él). Las 6
+ *   animaciones de 22.C2 (y sus curvas) también: se llaman por lo que hacen, con las palabras aprobadas. Las redes
+ *   salen de `RedId` (`shared/types.ts`), no de una lista escrita aquí.
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -16,7 +17,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { PLANTILLAS_SUB } from '../shared/recortes.ts'
+import { ANIMACIONES_TEXTO, CURVAS_ANIM, PLANTILLAS_SUB } from '../shared/recortes.ts'
 import { IDS_VIEJOS, MEDIDAS_SUB } from '../shared/subtitulos.ts'
 
 interface Prohibida {
@@ -115,6 +116,40 @@ test('ningún estilo nuevo se llama como una red, ni la lleva dentro', () => {
       assert.ok(!sinTildes(p.nombre).replaceAll(' ', '').includes(red), `${p.nombre} lleva «${red}»`)
       assert.ok(!p.id.replaceAll('-', '').includes(red), `${p.id} lleva «${red}»`)
     }
+})
+
+/** Los nombres aprobados de las animaciones (Spec 22.C2), en el orden del Editor. */
+const ANIMACIONES_APROBADAS = [
+  'Fundido',
+  'Pop',
+  'Subir',
+  'Zoom suave',
+  'Palabra a palabra',
+  'Máquina de escribir',
+  'Ninguna'
+]
+
+test('las animaciones se llaman por lo que hacen: los nombres aprobados, sin una red ni un nombre propio', () => {
+  assert.deepEqual(
+    ANIMACIONES_TEXTO.map((a) => a.nombre),
+    ANIMACIONES_APROBADAS
+  )
+  assert.deepEqual(
+    ANIMACIONES_TEXTO.filter((a) => a.id !== 'ninguna').map((a) => a.id),
+    Object.keys(MEDIDAS_SUB.animaciones)
+  )
+  assert.deepEqual(
+    CURVAS_ANIM.map((c) => c.nombre),
+    ['Suave', 'Lineal', 'Pausada']
+  )
+  for (const red of redes())
+    for (const a of [...ANIMACIONES_TEXTO, ...CURVAS_ANIM]) {
+      assert.ok(!sinTildes(a.nombre).replaceAll(' ', '').includes(red), `${a.nombre} lleva «${red}»`)
+      assert.ok(!a.id.includes(red), `${a.id} lleva «${red}»`)
+    }
+  // Un nombre propio empezaría en mayúscula a media frase: cada nombre es una palabra común, solo con su inicial.
+  for (const a of [...ANIMACIONES_TEXTO, ...CURVAS_ANIM])
+    assert.equal(a.nombre.slice(1), a.nombre.slice(1).toLowerCase(), a.nombre)
 })
 
 // Los archivos que dibujan o eligen los estilos de subtítulos, y su documentación. `RecortesClip.tsx` queda fuera: nombra

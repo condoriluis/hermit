@@ -1,17 +1,236 @@
 import assert from 'node:assert/strict'
-import type { IncomingMessage } from 'node:http'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { createServer, type IncomingMessage, request, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { test } from 'node:test'
-import { cuerpo } from './http.ts'
+import { setTimeout as esperar } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { z } from 'zod'
+import { bytes, cuerpo, ErrorHttp, guardarCuerpo, json, responderError } from './http.ts'
 
-const peticion = (...trozos: Buffer[]) => Readable.from(trozos) as unknown as IncomingMessage
+/** Una petición de prueba: sus trozos y, si se da, su `content-length`. */
+const peticion = (trozos: Buffer[], largo?: number) =>
+  Object.assign(Readable.from(trozos), {
+    headers: largo === undefined ? {} : { 'content-length': String(largo) }
+  }) as unknown as IncomingMessage
+
+const de = (texto: string) => peticion([Buffer.from(texto)])
+
+/** Espera que la promesa falle con un `ErrorHttp` de ese estado y devuelve su texto. */
+async function falla(promesa: Promise<unknown>, status: number): Promise<string> {
+  const error = await promesa.then(
+    () => assert.fail('debía fallar'),
+    (e: unknown) => e
+  )
+  assert.ok(error instanceof ErrorHttp, `se esperaba ErrorHttp y llegó ${error}`)
+  assert.equal(error.status, status)
+  return error.message
+}
+
+const Tarea = z.object({ titulo: z.string(), prioridad: z.number().int().optional() })
 
 test('una letra con acento partida entre dos trozos se lee entera', async () => {
   const datos = Buffer.from('{"texto":"ñ"}')
   const corte = datos.indexOf(0xc3) + 1
-  assert.deepEqual(await cuerpo(peticion(datos.subarray(0, corte), datos.subarray(corte))), { texto: 'ñ' })
+  assert.deepEqual(await cuerpo(peticion([datos.subarray(0, corte), datos.subarray(corte)])), { texto: 'ñ' })
+  const esquema = z.object({ texto: z.string() })
+  const partida = peticion([datos.subarray(0, corte), datos.subarray(corte)])
+  assert.deepEqual(await cuerpo(partida, esquema), { texto: 'ñ' })
 })
 
 test('sin cuerpo es un objeto vacío', async () => {
-  assert.deepEqual(await cuerpo(peticion()), {})
+  assert.deepEqual(await cuerpo(peticion([])), {})
+  assert.deepEqual(await cuerpo(peticion([]), z.object({ nota: z.string().optional() })), {})
+})
+
+test('sin cuerpo también se compara con el esquema', async () => {
+  assert.match(await falla(cuerpo(peticion([]), Tarea), 400), /^titulo: /)
+})
+
+test('un cuerpo válido sale con la forma del esquema', async () => {
+  const tarea = await cuerpo(de('{"titulo":"Grabar","prioridad":2}'), Tarea)
+  assert.deepEqual(tarea, { titulo: 'Grabar', prioridad: 2 })
+})
+
+test('un JSON mal escrito es 400', async () => {
+  assert.equal(await falla(cuerpo(de('{"titulo":'), Tarea), 400), 'JSON inválido')
+})
+
+test('una forma equivocada es 400 y nombra el campo', async () => {
+  assert.match(await falla(cuerpo(de('{"titulo":"a","prioridad":"alta"}'), Tarea), 400), /^prioridad: \S/)
+  const anidado = z.object({ video: z.object({ ancho: z.number() }) })
+  assert.match(await falla(cuerpo(de('{"video":{"ancho":"x"}}'), anidado), 400), /^video\.ancho: \S/)
+})
+
+test('demasiado grande con content-length es 413 sin leer nada', async () => {
+  const req = peticion([Buffer.from('{}')], 2_000_000)
+  await falla(cuerpo(req, Tarea), 413)
+  await falla(bytes(peticion([Buffer.from('{}')], 11), { max: 10 }), 413)
+})
+
+test('demasiado grande sin content-length es 413 al pasar el tope', async () => {
+  const trozo = Buffer.alloc(400 * 1024, 0x20)
+  await falla(cuerpo(peticion([trozo, trozo, trozo]), Tarea), 413)
+  await falla(cuerpo(de(`{"titulo":"${'a'.repeat(20)}"}`), Tarea, { max: 10 }), 413)
+  await falla(bytes(peticion([Buffer.alloc(6), Buffer.alloc(6)]), { max: 10 }), 413)
+})
+
+test('bytes junta los trozos que caben', async () => {
+  const datos = await bytes(peticion([Buffer.from('ho'), Buffer.from('la')]), { max: 4 })
+  assert.equal(datos.toString(), 'hola')
+})
+
+test('guardarCuerpo escribe en disco lo que cabe', async (t) => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'hermit-http-'))
+  t.after(() => rmSync(carpeta, { recursive: true, force: true }))
+  const destino = join(carpeta, 'subida.bin')
+  await guardarCuerpo(peticion([Buffer.from('ho'), Buffer.from('la')]), destino, { max: 4 })
+  assert.equal(readFileSync(destino, 'utf8'), 'hola')
+})
+
+test('guardarCuerpo pasado del tope es 413 y no deja el archivo', async (t) => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'hermit-http-'))
+  t.after(() => rmSync(carpeta, { recursive: true, force: true }))
+  const destino = join(carpeta, 'subida.bin')
+  await falla(guardarCuerpo(peticion([Buffer.alloc(6), Buffer.alloc(6)]), destino, { max: 10 }), 413)
+  assert.equal(existsSync(destino), false)
+  await falla(guardarCuerpo(peticion([Buffer.alloc(6)], 11), destino, { max: 10 }), 413)
+  assert.equal(existsSync(destino), false)
+})
+
+test('guardarCuerpo no deja el archivo aunque falle antes de que se abra', async (t) => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'hermit-http-'))
+  t.after(() => rmSync(carpeta, { recursive: true, force: true }))
+  // El 413 de `content-length` llega antes de que el archivo termine de abrirse: si se borrara sin esperar a que se
+  // cierre, aparecería después. Se espera un poco y se mira otra vez, varias veces.
+  for (let i = 0; i < 20; i++) {
+    const destino = join(carpeta, `subida-${i}.bin`)
+    await falla(guardarCuerpo(peticion([Buffer.alloc(6)], 11), destino, { max: 10 }), 413)
+    await esperar(20)
+    assert.deepEqual(readdirSync(carpeta), [], `quedó ${destino}`)
+  }
+})
+
+/** Un servidor local de verdad que lee cada POST con `leer` y contesta sus errores como `server/index.ts`. */
+async function servidor(
+  t: { after: (f: () => Promise<unknown>) => void },
+  leer: (req: IncomingMessage) => Promise<unknown>
+) {
+  const server = createServer(async (req, res) => {
+    try {
+      json(res, 200, { leido: await leer(req) })
+    } catch (error) {
+      responderError(res, error)
+    }
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  t.after(() => new Promise((ok) => server.close(ok).closeAllConnections()))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  /** Manda los trozos; sin `content-length` van por trozos. Falla si la conexión se corta en vez de contestar. */
+  return (trozos: Buffer[], cabeceras: Record<string, string> = {}) =>
+    new Promise<{ status: number; datos: { leido?: unknown; error?: string } }>((ok, mal) => {
+      const pedido = request(url, { method: 'POST', headers: cabeceras }, async (res) => {
+        let texto = ''
+        for await (const trozo of res) texto += trozo
+        ok({ status: res.statusCode ?? 0, datos: JSON.parse(texto) })
+      })
+      pedido.on('error', mal)
+      pedido.setTimeout(10_000, () => pedido.destroy(new Error('el servidor no contestó')))
+      for (const trozo of trozos) pedido.write(trozo)
+      pedido.end()
+    })
+}
+
+/** Mucho más que el tope, en trozos: el cliente sigue mandando después de que el servidor corta. */
+const muchos = () => Array.from({ length: 64 }, () => Buffer.alloc(64 * 1024, 1))
+
+test('por HTTP, lo que pasa del tope se contesta con 413 en vez de cortar la conexión', async (t) => {
+  const subir = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
+  assert.deepEqual(await subir([Buffer.from('hola')]), { status: 200, datos: { leido: 4 } })
+  const esperado = { status: 413, datos: { error: 'Es demasiado grande: el límite es de 10 bytes.' } }
+  assert.deepEqual(await subir(muchos()), esperado)
+  // La misma conexión sigue sirviendo: lo que sobraba se descartó.
+  assert.deepEqual(await subir([Buffer.from('hola')]), { status: 200, datos: { leido: 4 } })
+  assert.deepEqual(await subir([Buffer.alloc(11)], { 'content-length': '11' }), esperado)
+})
+
+test('por HTTP, guardarCuerpo pasado del tope es 413 y no deja el archivo', async (t) => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'hermit-http-'))
+  t.after(() => rmSync(carpeta, { recursive: true, force: true }))
+  const destino = join(carpeta, 'subida.bin')
+  const subir = await servidor(t, (req) => guardarCuerpo(req, destino, { max: 10 }).then(() => 'ok'))
+  assert.deepEqual(await subir([Buffer.from('ho'), Buffer.from('la')]), { status: 200, datos: { leido: 'ok' } })
+  assert.equal(readFileSync(destino, 'utf8'), 'hola')
+  for (const [trozos, cabeceras] of [
+    [muchos(), {}],
+    [[Buffer.alloc(11)], { 'content-length': '11' }]
+  ] as const) {
+    const r = await subir([...trozos], cabeceras)
+    assert.equal(r.status, 413)
+    assert.equal(r.datos.error, 'Es demasiado grande: el límite es de 10 bytes.')
+    await esperar(20)
+    assert.deepEqual(readdirSync(carpeta), [])
+  }
+})
+
+/** Una respuesta de prueba que guarda el estado y el cuerpo que se le escriben. */
+function respuesta() {
+  const r = { status: 0, texto: '' }
+  const res = {
+    writeHead: (status: number) => {
+      r.status = status
+      return res
+    },
+    end: (texto: string) => {
+      r.texto = texto
+      return res
+    }
+  }
+  return { res: res as unknown as ServerResponse, r }
+}
+
+test('responderError contesta ErrorHttp con su estado y lo demás con 500', () => {
+  for (const [error, status, texto] of [
+    [new ErrorHttp(400, 'JSON inválido'), 400, 'JSON inválido'],
+    [new ErrorHttp(413, 'Muy grande'), 413, 'Muy grande'],
+    [new Error('se rompió'), 500, 'se rompió'],
+    [new SyntaxError('Unexpected end of JSON input'), 500, 'Unexpected end of JSON input']
+  ] as const) {
+    const { res, r } = respuesta()
+    responderError(res, error)
+    assert.equal(r.status, status)
+    assert.deepEqual(JSON.parse(r.texto), { error: texto })
+  }
+})
+
+test('server/index.ts contesta sus errores con responderError', () => {
+  const index = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'index.ts'), 'utf8')
+  assert.match(index, /catch \(error\) \{\s*return responderError\(res, error\)/)
+})
+
+/**
+ * Las lecturas sin esquema (`cuerpo<T>(req)`) se van quitando por fases hasta desaparecer en la 5.7. Este número solo
+ * puede bajar: al pasar rutas a `cuerpo(req, esquema)`, bájalo aquí. Quedan las del Editor: `etapas.ts` (3),
+ * `recortes.ts` (2) y `subtitulos.ts` (1).
+ */
+const SIN_ESQUEMA = 6
+
+test(`no hay más de ${SIN_ESQUEMA} lecturas de cuerpo sin esquema`, () => {
+  const servidor = dirname(fileURLToPath(import.meta.url))
+  let llamadas = 0
+  for (const archivo of readdirSync(servidor, { recursive: true, encoding: 'utf8' })) {
+    if (!archivo.endsWith('.ts') || archivo.endsWith('.test.ts')) continue
+    const codigo = readFileSync(join(servidor, archivo), 'utf8')
+    const importa = /import\s*\{([^}]*)\}\s*from\s*'(?:\.\.?\/)+http\.ts'/.exec(codigo)
+    const nombre = importa && /\bcuerpo(?:\s+as\s+(\w+))?\b/.exec(importa[1])
+    if (!nombre) continue
+    // `cuerpo(req)` o `cuerpo<T>(req)`: un solo argumento; la lectura con esquema lleva dos.
+    const sinEsquema = new RegExp(`\\b${nombre[1] ?? 'cuerpo'}(?:<[^()]*?>)?\\(\\s*\\w+\\s*\\)`, 'g')
+    llamadas += codigo.match(sinEsquema)?.length ?? 0
+  }
+  assert.ok(llamadas <= SIN_ESQUEMA, `${llamadas} lecturas sin esquema: usa cuerpo(req, esquema)`)
 })
