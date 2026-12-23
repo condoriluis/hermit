@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Env } from './comun.ts'
-import { apoya, CLAVE, EQUIPO, letras } from './licencias.ts'
+import { apoya, CLAVE, EQUIPO, letras, licencia, suscribir } from './licencias.ts'
 
 test('letras da letras y números que no se confunden, y una clave con ellas cumple CLAVE', () => {
   const l = letras(16)
@@ -38,4 +38,25 @@ test('apoya solo con clave y computadora válidas, y con un apoyo vigente en esa
   assert.deepEqual(consultas[0], [clave, 'equipo-de-prueba'])
   assert.equal(await apoya(conTodo, env({ estado: 'cancelled', pagado_hasta: '2000-01-01T00:00:00Z' })), false)
   assert.equal(await apoya(conTodo, env(null)), false)
+})
+
+test('suscribir y licencia rechazan lo que falta antes de tocar la base o PayPal', async () => {
+  // Sin base: si alguna llegara a consultarla, fallaría con otro error.
+  const env = {} as Env
+  await assert.rejects(suscribir(env, { email: 'no-es-correo' }, 'ip:prueba'), {
+    status: 400,
+    message: 'Escribe un correo válido.'
+  })
+  await assert.rejects(suscribir(env, { email: 'a@correo.prueba', plan: 'anual' }, 'ip:prueba'), {
+    status: 400,
+    message: 'Para suscribirte, acepta el cobro automático y los términos.'
+  })
+  await assert.rejects(
+    suscribir(env, { email: 'a@correo.prueba', plan: 'gratis', equipo: 'equipo-de-prueba' }, 'ip:prueba'),
+    { status: 400, message: 'Para unirte, acepta los términos.' }
+  )
+  await assert.rejects(licencia(env, { clave: 'HERMIT-AAAA-BBBB-CCCC-DDDD' }), {
+    status: 400,
+    message: 'Falta el identificador de esta computadora.'
+  })
 })
