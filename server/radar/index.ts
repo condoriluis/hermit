@@ -83,8 +83,17 @@ export function radar(app: string) {
     })
   }
   // El primero, un minuto después de arrancar: no compite con lo que hace Hermit al abrir.
-  setTimeout(rastrear, 60_000).unref()
-  setInterval(rastrear, 5 * 60_000).unref()
+  const primero = setTimeout(rastrear, 60_000).unref()
+  const cada = setInterval(rastrear, 5 * 60_000).unref()
+
+  /** Para el rastreo y cierra `radar.db`: Windows no deja borrar una carpeta con la base abierta. */
+  function cerrar() {
+    clearTimeout(primero)
+    clearInterval(cada)
+    hijo?.kill()
+    db?.close()
+    db = null
+  }
 
   /** Las fuentes que se leen, con lo que se sabe de cada una. Lo leído de una que se quitó se queda en la base. */
   function fuentes(): FuentesRadar {
@@ -175,7 +184,7 @@ export function radar(app: string) {
     return false
   }
 
-  return { api }
+  return { api, cerrar }
 }
 
 function enviar(res: ServerResponse, datos: unknown, estado = 200) {
