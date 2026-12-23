@@ -2276,6 +2276,7 @@ export function Editor(props: PropsDeVideo) {
                   editar={
                     subObj.editable
                       ? {
+                          unRenglon: true,
                           cambiada: capaCambiada(subObj),
                           cambiar: (c) => rec.mutar((p) => editarCapa(p, id, c)),
                           restaurar: () => rec.mutar((p) => restaurarCapa(p, id))
@@ -3552,6 +3553,8 @@ function soloDelEstilo(subs: SubtituloItem[] | undefined): SubtituloItem[] {
  * El inspector de una capa que declaró el estilo. De solo lectura (Spec 15.O) salvo con `editar`: una capa que el render
  * del estilo vuelve a dibujar con lo cambiado (Spec 15.P), cuyas palabras se editan aquí —un campo por texto en una
  * tarjeta— y cuyo tramo se mueve y recorta en la línea de tiempo. Si ya no es la del estilo, lo dice y la restaura.
+ * Cada campo trae los renglones del texto, y un salto que se escribe es un renglón más (issue 186); en una línea de
+ * subtítulos, que va en uno, es un espacio.
  */
 function CapaDelEstilo({
   tipo,
@@ -3566,6 +3569,8 @@ function CapaDelEstilo({
   hasta: number
   editar?: {
     textos?: string[]
+    /** Una línea de subtítulos va en un renglón: un salto que se escribe ahí es un espacio. */
+    unRenglon?: boolean
     cambiada: boolean
     cambiar: (c: { texto?: string; textos?: string[] }) => void
     restaurar: () => void
@@ -3622,7 +3627,9 @@ function CapaDelEstilo({
               className="rec-input-txt"
               rows={2}
               value={texto}
-              onChange={(e) => editar.cambiar({ texto: e.target.value })}
+              onChange={(e) =>
+                editar.cambiar({ texto: editar.unRenglon ? e.target.value.replace(/\n/g, ' ') : e.target.value })
+              }
             />
           </label>
         ) : (
