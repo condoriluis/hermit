@@ -5,10 +5,12 @@
  * se vino; la IP solo entra en el hash de `sesion`, que cambia cada día y no se puede deshacer). Cada descarga
  * real cuenta `/descargar` con su `?so=`.
  *
- * Leerlas es solo del creador: `GET /panel?llave=` es la página (se actualiza sola cada 30 s) y
- * `GET /estadisticas/datos?llave=` lo que consulta, con la llave `PUBLICAR`. Sin ella o con otra, 404.
+ * Leerlas es solo del creador. `GET /panel` es la página, sin datos ni llave (se actualiza sola cada 30 s); el
+ * marcador es `/panel#llave=…`: el fragmento no llega al servidor ni a sus registros, y la página guarda la llave en
+ * `sessionStorage` y la borra de la barra. `GET /estadisticas/datos` es lo que consulta, con la llave `PUBLICAR` en
+ * `Authorization: Bearer` (`delCreador`, que compara con `iguales`). Sin ella o con otra, 401; `?llave=` no cuenta.
  */
-import { Env, Rechazo, cupo, iguales, json, type Sistema } from './index.ts'
+import { type Env, Rechazo, cupo, delCreador, json, type Sistema } from './index.ts'
 
 /** Lo más que anota una misma sesión al día: una persona navega, no genera cientos de páginas. */
 const VISITAS_AL_DIA = 300
@@ -154,15 +156,11 @@ export async function descarga(req: Request, env: Env, so: Sistema): Promise<voi
   await anotar(req, env, ses, 'descarga', null, so)
 }
 
-/** La llave `PUBLICAR` por `?llave=`: sin ella o con otra, como si la ruta no existiera. */
-function delCreador(req: Request, env: Env, url: URL): boolean {
-  const llave = url.searchParams.get('llave') ?? ''
-  return !!env.PUBLICAR && iguales(llave, env.PUBLICAR)
-}
-
-/** `GET /panel?llave=`: las estadísticas en una página que se actualiza sola cada 30 s. */
-export async function panel(req: Request, env: Env, url: URL): Promise<Response> {
-  if (!delCreador(req, env, url)) throw new Rechazo(404, 'No existe')
+/**
+ * `GET /panel`: la página de las estadísticas, que se actualiza sola cada 30 s. No lleva datos ni llave, así que no la
+ * pide: los datos los trae ella con la llave en la cabecera. La firma es la de las demás rutas de `index.ts`.
+ */
+export async function panel(_req: Request, _env: Env, _url: URL): Promise<Response> {
   return new Response(pagina(), {
     headers: {
       'content-type': 'text/html; charset=utf-8',
@@ -172,9 +170,9 @@ export async function panel(req: Request, env: Env, url: URL): Promise<Response>
   })
 }
 
-/** `GET /estadisticas/datos?llave=`: lo que el panel consulta para dibujarse y refrescarse. */
-export async function datos(req: Request, env: Env, url: URL): Promise<Response> {
-  if (!delCreador(req, env, url)) throw new Rechazo(404, 'No existe')
+/** `GET /estadisticas/datos`: lo que el panel consulta para dibujarse y refrescarse, con la llave en la cabecera. */
+export async function datos(req: Request, env: Env, _url: URL): Promise<Response> {
+  if (!delCreador(req, env)) throw new Rechazo(401, 'No autorizado.')
   const hoy = new Date().toISOString().slice(0, 10)
   const q = <T>(sql: string, ...binds: (string | number)[]) =>
     env.DB.prepare(sql)
@@ -342,11 +340,17 @@ tr:last-child td{border-bottom:0}
 .hora-eje{stroke:var(--borde);stroke-width:1}
 .hora-etiqueta{fill:var(--suave);font-size:11px;font-family:ui-monospace,Consolas,monospace}
 .vacio{color:var(--suave);font-size:14px;padding:12px 0}
+.entrar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--tarjeta);border:1px solid var(--borde);border-radius:12px;padding:16px;margin-bottom:16px}
+.entrar[hidden]{display:none}
+.entrar label{color:var(--suave);font-size:13px}
+.entrar input{flex:1;min-width:200px;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);border-radius:8px;padding:8px 10px;font:inherit}
+.entrar button{background:var(--acento);color:var(--fondo);border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
 #error{display:none;background:#3a1d1d;border:1px solid #7a3535;color:#f3b8b8;border-radius:10px;padding:12px;margin-bottom:16px;font-size:14px}
 @media(max-width:640px){.barra{grid-template-columns:1fr auto}.pista{grid-column:1/-1;order:3}}
 @media(prefers-reduced-motion:reduce){.caja,.tarjeta{animation:none!important}.pista i,.hora-linea,.hora-area{transition:none!important}}
 </style></head><body><main>
 <div id="error">No se pudieron leer las estadísticas. Si es la primera vez, aplica la migración 0013 y despliega el Worker.</div>
+<form class="entrar" id="entrar" hidden><label for="llave">Llave del creador</label><input id="llave" type="password" autocomplete="current-password" required><button>Entrar</button></form>
 <div class="cab"><h1>Hermit · Estadísticas</h1><small id="actualizado"></small></div>
 <div class="tarjetas" id="tarjetas"></div>
 <div class="rejilla">
@@ -364,7 +368,8 @@ tr:last-child td{border-bottom:0}
 const PAISES=${JSON.stringify(PAISES)};
 const $=id=>document.getElementById(id);
 const num=n=>Number(n||0).toLocaleString('es');
-const esc=s=>String(s??'').slice(0,80);
+// Lo que dice quien visita (ruta, ciudad, sistema) entra como texto: se recorta y se escapa antes de ir al HTML.
+const esc=s=>String(s??'').slice(0,80).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 function pais(c){return c==='??'?'—':(PAISES[c]||c)}
 function barras(el,filas,{etiqueta=f=>f.clave}={}){
   if(!filas.length){el.innerHTML='<div class="vacio">Todavía no hay datos.</div>';return}
@@ -384,9 +389,29 @@ function tabla(el,head,filas){
 }
 const hora=t=>new Date(t).toLocaleString('es',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
 const NOMBRES_SO={windows:'Windows',mac:'Mac Intel','mac-arm64':'Mac Apple Silicon',linux:'Linux'};
+// La llave del creador: del fragmento #llave= (no llega al servidor ni a sus registros) o del campo. Vive en
+// sessionStorage, se borra de la barra de direcciones y viaja solo en la cabecera.
+const GUARDA='hermit-panel-llave';
+const frag=/(?:^#|&)llave=([^&]*)/.exec(location.hash);
+if(frag){try{sessionStorage.setItem(GUARDA,decodeURIComponent(frag[1]))}catch(e){}}
+if(frag||location.search)history.replaceState(null,'',location.pathname);
+const llave=()=>sessionStorage.getItem(GUARDA)||'';
+function pedirLlave(){$('entrar').hidden=false;$('llave').focus()}
+$('entrar').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const v=$('llave').value.trim();
+  if(!v)return;
+  sessionStorage.setItem(GUARDA,v);
+  $('llave').value='';$('entrar').hidden=true;
+  cargar();
+});
 async function cargar(){
+  const k=llave();
+  if(!k){pedirLlave();return}
   try{
-    const r=await fetch('/estadisticas/datos?llave='+encodeURIComponent(new URLSearchParams(location.search).get('llave')||''));
+    const r=await fetch('/estadisticas/datos',{headers:{authorization:'Bearer '+k},cache:'no-store'});
+    // Otra llave o ya no vale: se olvida y se vuelve a pedir.
+    if(r.status===401){sessionStorage.removeItem(GUARDA);$('error').style.display='none';pedirLlave();return}
     if(!r.ok)throw 0;
     const d=await r.json();
     $('error').style.display='none';
