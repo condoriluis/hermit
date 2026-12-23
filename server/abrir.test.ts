@@ -109,3 +109,10 @@ test('en Windows y en Mac las mayúsculas no cuentan al comparar con una raíz; 
   assert.equal(dentro('/home/ana/hermit', '/home/ana/hermit-otra/x', 'linux'), false)
   assert.equal(dentro('/home/ana/hermit', '/home/ana/x', 'linux'), false)
 })
+
+test('cada sistema compara con sus propias rutas, corra donde corra', () => {
+  assert.equal(dentro('C:\\Users\\Ana\\Hermit', 'c:\\users\\ana\\hermit\\trabajo\\x.mp4', 'win32'), true)
+  assert.equal(dentro('C:\\Users\\Ana\\Hermit', 'C:\\Users\\Ana\\Otra\\x.mp4', 'win32'), false)
+  assert.equal(dentro('C:\\Users\\Ana\\Hermit', 'D:\\Users\\Ana\\Hermit\\x.mp4', 'win32'), false)
+  assert.equal(dentro('/home/ana/hermit', '/home/ana/hermit/a\\b', 'linux'), true)
+})
