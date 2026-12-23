@@ -11,6 +11,13 @@
  *   POST /api/recortes/rearmar    {sesion|ruta}             → lanza `unir.py` en segundo plano y devuelve al momento
  *   POST /api/recortes/cancelar   {sesion|ruta}             → para el export en curso (todo su árbol de programas)
  *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
+ *   POST /api/recortes/nuevo      {cardId, nombre?, formato?} → {id, proyecto}: un proyecto vacío (abajo)
+ *
+ * Las fuentes declaradas (Spec 15.H): `recortes.json` puede nombrar en `fuentes` videos e imágenes del proyecto que van
+ * en la pista principal, detrás de los que se descubren (`fuentesDeProyecto`). Un proyecto que tiene la clave se abre
+ * aunque no tenga ninguno: es el proyecto vacío que crea `POST /api/recortes/nuevo` para una card de video, con su hilo
+ * y su carpeta, sin mandarle nada al agente. La acción `addMedia` del agente añade videos, imágenes y audios: aquí se
+ * comprueba que el archivo está dentro del proyecto, se guarda su ruta relativa y se mide.
  *
  * El panel Medios (`server/biblioteca-medios.ts`): `GET /api/recortes/sonidos` (el catálogo), `GET
  * /api/recortes/sonido?id=` (uno, para escucharlo), `POST /api/recortes/medio {…, origen, id}` (copia música o un sonido
@@ -54,7 +61,7 @@ import { copyFile, readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { Card, ServerPush } from '../shared/types.ts'
+import type { Card, ServerPush, SessionMeta } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { aLaPapelera, guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf, servir } from './etapas.ts'
@@ -76,10 +83,12 @@ import {
   normalizarEstiloSubtitulo,
   normalizarExport,
   normalizarFormato,
+  normalizarFuentes,
   normalizarOrden,
   normalizarRecortes,
   normalizarSubtitulos,
   normalizarTextos,
+  rutaDeFuente,
   segmentarSubtitulos,
   serializarRecortes,
   subtitulosAGuardar,
@@ -87,6 +96,7 @@ import {
   type AjusteClip,
   type ClipRecorte,
   type CropClip,
+  duracionesDe,
   type EstadoPista,
   type EstadoPistaAudio,
   type EstadoRearme,
@@ -109,13 +119,23 @@ import {
   TIPOS_EDITABLES,
   textoConSaltos,
   type TipoCapa,
+  type TipoFuente,
   tipoDePieza,
   type VocesProyecto,
   vocesDelElenco
 } from '../shared/recortes.ts'
 // @ts-expect-error: un script de la skill, sin tipos (los de abajo, `ModuloPortada`)
 import * as moduloPortada from '../skills/video-base/scripts/portada_html.mjs'
-import { aplicarAccionTimeline, exportNegado, pideRender, type AccionTimeline } from '../shared/recortes-acciones.ts'
+import {
+  aplicarAccionTimeline,
+  exportNegado,
+  fuentesDelDoc,
+  pideRender,
+  type AccionTimeline
+} from '../shared/recortes-acciones.ts'
+import { SEGUNDOS_VIDEO } from '../shared/imagen-video.ts'
+import { esDeVideo } from '../shared/types.ts'
+import { permite } from './permisos.ts'
 import { servirOnda } from './motor.ts'
 import {
   archivoDeSonido,
@@ -236,7 +256,8 @@ async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string
 }
 
 type ModoProyecto = 'clips' | 'post'
-type FuenteVideo = { nombre: string; ruta: string; duracion: number; t: number }
+/** Una fuente de la pista principal. `tipo` solo lo llevan las declaradas en `recortes.json` (Spec 15.H). */
+type FuenteVideo = { nombre: string; ruta: string; duracion: number; t: number; tipo?: TipoFuente }
 type MaestroDoc = {
   modo: 'post'
   salida: string
@@ -279,8 +300,57 @@ function mp4DeOut(proyecto: string): { nombre: string; ruta: string; t: number }
   return []
 }
 
-/** Fuentes editables de un proyecto: `clips/esc-*.mp4` (Frutinovela) o los MP4 finales de `out/` (todos los demás estilos). */
+/** `recortes.json` del proyecto, crudo; `undefined` si no hay o está roto. */
+function recortesCrudos(proyecto: string): unknown {
+  try {
+    return JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Las fuentes que declara `recortes.json` (Spec 15.H), con su archivo y medidas: un video, lo que dura; una imagen, su
+ * `hasta` (o los segundos de «Pasar a video»). Las que ya no están en el disco no entran. `undefined` si el documento
+ * no tiene la clave: un proyecto de antes, que se abre como siempre.
+ */
+async function declaradasDe(proyecto: string, descubiertas: Set<string>): Promise<FuenteVideo[] | undefined> {
+  const crudo = recortesCrudos(proyecto)
+  const fuentes = normalizarFuentes(crudo)
+  if (!fuentes) return undefined
+  const medidas = await Promise.all(
+    fuentes
+      .filter((f) => !descubiertas.has(f.id))
+      .map(async (f): Promise<FuenteVideo | undefined> => {
+        const ruta = join(proyecto, f.ruta)
+        const st = statSync(ruta, { throwIfNoEntry: false })
+        if (!st?.isFile()) return undefined
+        const hasta = Number((crudo as { clips?: Record<string, { hasta?: unknown }> })?.clips?.[f.id]?.hasta) || 0
+        const duracion = f.tipo === 'imagen' ? hasta || SEGUNDOS_VIDEO.porDefecto : await duracionClip(ruta)
+        return { nombre: f.id, ruta, duracion, t: st.mtimeMs, tipo: f.tipo }
+      })
+  )
+  return medidas.filter((f): f is FuenteVideo => !!f)
+}
+
+/**
+ * Fuentes editables de un proyecto: `clips/esc-*.mp4` (Frutinovela) o los MP4 finales de `out/` (todos los demás
+ * estilos) y, detrás, las que declara `recortes.json` (Spec 15.H). `declara`: el documento tiene la clave `fuentes`,
+ * aunque esté vacía (el proyecto vacío).
+ */
 export async function fuentesDeProyecto(proyecto: string): Promise<{
+  modo: ModoProyecto
+  fuentes: FuenteVideo[]
+  salidaPost?: string
+  declara?: boolean
+}> {
+  const info = await descubiertasDe(proyecto)
+  const declaradas = await declaradasDe(proyecto, new Set(info.fuentes.map((f) => f.nombre)))
+  return declaradas ? { ...info, fuentes: [...info.fuentes, ...declaradas], declara: true } : info
+}
+
+/** Las fuentes que se descubren en la carpeta del proyecto, sin las declaradas. */
+async function descubiertasDe(proyecto: string): Promise<{
   modo: ModoProyecto
   fuentes: FuenteVideo[]
   salidaPost?: string
@@ -338,9 +408,9 @@ export async function fuentesDeProyecto(proyecto: string): Promise<{
   return { modo: 'clips', fuentes: [] }
 }
 
-/** Los clips editables de un proyecto (clips de escena o video maestro de post-edición). */
+/** Los videos de la pista principal de un proyecto, los que tienen cuadros que sacar: sin las imágenes declaradas. */
 async function clipsDe(proyecto: string): Promise<FuenteVideo[]> {
-  return (await fuentesDeProyecto(proyecto)).fuentes
+  return (await fuentesDeProyecto(proyecto)).fuentes.filter((f) => f.tipo !== 'imagen')
 }
 
 /**
@@ -410,6 +480,8 @@ function limpiarRestosPost(proyecto: string, doc: MaestroDoc): void {
 }
 
 function tieneFuentesProyecto(proyecto: string): boolean {
+  // Un proyecto que declara sus fuentes se abre aunque no tenga ninguna (el proyecto vacío, Spec 15.H).
+  if (normalizarFuentes(recortesCrudos(proyecto))) return true
   const dirClips = join(proyecto, 'clips')
   if (existsSync(dirClips) && readdirSync(dirClips).some((f) => /^esc-\d+\.mp4$/i.test(f))) return true
   if (mp4DeOut(proyecto).length > 0) return true
@@ -1022,8 +1094,7 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
   if (guardada && guardada.huella === h && guardada.modo === info.modo)
     return { modo: guardada.modo, clips: conVoz(proyecto, guardada.modo, guardada.clips) }
   const nombres = new Set(crudos.map((c) => c.nombre))
-  const duraciones = Object.fromEntries(crudos.map((c) => [c.nombre, c.duracion]))
-  const guardados = leerRecortes(proyecto, nombres, duraciones)
+  const guardados = leerRecortes(proyecto, nombres, duracionesDe(crudos))
   const auto = info.modo === 'clips' ? finAutoDe(proyecto) : { fin: new Map<string, number>(), t: 0 }
   const clips: Clip[] = crudos.map((c) => {
     const { t, ...resto } = c
@@ -1056,6 +1127,51 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
   })
   medidas.set(proyecto, { huella: h, modo: info.modo, clips })
   return { modo: info.modo, clips: conVoz(proyecto, info.modo, clips) }
+}
+
+/**
+ * La carpeta de un proyecto nuevo dentro de `cwd`: unas palabras de su nombre (`mi-video`) o, sin ninguna que sirva,
+ * `video-manual-MMDD-HHMM`. Si ya la usa una carpeta u otro hilo de esa card, va `-2`, `-3`…
+ */
+function carpetaNueva(cwd: string, titulo: string, hilos: SessionMeta[]): string {
+  const palabras = titulo
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+  const d = new Date()
+  const fecha = `${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}`
+  const base = titulo === 'Video manual' || !palabras.length ? `video-manual-${fecha}` : palabras.slice(0, 5).join('-')
+  const usadas = new Set(
+    [...readdirSync(cwd), ...hilos.filter((h) => resolve(h.cwd) === resolve(cwd)).map((h) => h.carpeta ?? '')].map(
+      (u) => u.toLowerCase()
+    )
+  )
+  let nombre = base
+  for (let k = 2; usadas.has(nombre); k++) nombre = `${base}-${k}`
+  return nombre
+}
+
+/**
+ * El archivo que nombra un `addMedia`, comprobado: dentro de la carpeta del proyecto (una ruta absoluta de dentro pasa a
+ * relativa) y en el disco. Mide los videos y los audios en `largos`, por esa ruta relativa, que devuelve. Lo de fuera del
+ * proyecto no entra: copiarlo dentro es cosa del panel Medios (15.I).
+ */
+async function medioDelProyecto(
+  proyecto: string,
+  accion: { medio?: unknown; ruta?: unknown },
+  largos: Record<string, number>
+): Promise<string> {
+  const pedida = typeof accion.ruta === 'string' ? accion.ruta.trim() : ''
+  const abs = resolve(proyecto, pedida)
+  const relativa = relative(resolve(proyecto), abs)
+  const ruta = !pedida || isAbsolute(relativa) ? undefined : rutaDeFuente(relativa)
+  if (!ruta) throw new Error(`«${pedida}» no está dentro de la carpeta del proyecto.`)
+  if (!statSync(abs, { throwIfNoEntry: false })?.isFile()) throw new Error(`«${ruta}» no está en el proyecto.`)
+  if (accion.medio === 'video') largos[ruta] = await duracionClip(abs)
+  else if (accion.medio === 'audio') largos[ruta] = await duracionAudio(abs)
+  return ruta
 }
 
 /** El `nombre` con el que `unir.py` llama al video (`out/<estilo>-<nombre>.mp4`): del mp4 que ya está en `out/`, o la
@@ -1206,7 +1322,7 @@ export function recortes(
   async function leerDocumento(proyecto: string): Promise<{ modo: ModoProyecto; clipsBase: Clip[]; doc: RecortesDoc }> {
     const { modo, clips } = await clipsMedidos(proyecto)
     const nombres = new Set(clips.map((c) => c.nombre))
-    const duraciones = Object.fromEntries(clips.map((c) => [c.nombre, c.duracion]))
+    const duraciones = duracionesDe(clips)
     let audios: PistaAudio[] = []
     let orden: string[] = []
     let ajustes: Record<string, AjusteClip> = {}
@@ -1219,10 +1335,12 @@ export function recortes(
     let pistaVideo: EstadoPista | undefined
     let pistaAudio: EstadoPista | undefined
     let audioPistas: Record<string, EstadoPistaAudio> | undefined
+    let fuentes: RecortesDoc['fuentes']
     let guardado: unknown
     try {
       const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
       guardado = crudo
+      fuentes = normalizarFuentes(crudo)
       audios = normalizarAudios(crudo)
       ajustes = normalizarRecortes(crudo, nombres, duraciones)
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
@@ -1254,7 +1372,8 @@ export function recortes(
       exportar,
       pistaVideo,
       pistaAudio,
-      audioPistas
+      audioPistas,
+      fuentes
     })
     return { modo, clipsBase: declaradas?.clips ?? clips, doc }
   }
@@ -1490,8 +1609,10 @@ export function recortes(
     opts?: { formato?: unknown; exportar?: unknown }
   ): Promise<{ ok: true } | { error: string; status: number }> {
     const info = await fuentesDeProyecto(proyecto)
-    const clips = info.fuentes
-    if (!clips.length) return { error: 'Ese proyecto no tiene clips o video para exportar.', status: 404 }
+    // Las fuentes declaradas las lee `unir.py` de `recortes.json`: aquí solo las descubiertas (las copias `maestro-*`).
+    const clips = info.fuentes.filter((f) => !f.tipo)
+    if (!clips.length && !info.declara)
+      return { error: 'Ese proyecto no tiene clips o video para exportar.', status: 404 }
     // Varios MP4 terminados (los clips de «Clips»): el export los uniría encima del primero. Antes de copiar nada.
     const negado = negadoDe(proyecto, info.modo)
     if (negado) return { error: negado, status: 409 }
@@ -1879,6 +2000,7 @@ export function recortes(
     const esRearmar = url.pathname === '/api/recortes/rearmar' && req.method === 'POST'
     const esCancelar = url.pathname === '/api/recortes/cancelar' && req.method === 'POST'
     const esHilo = url.pathname === '/api/recortes/hilo' && req.method === 'POST'
+    const esNuevo = url.pathname === '/api/recortes/nuevo' && req.method === 'POST'
     if (
       !esGet &&
       !esTimelineGet &&
@@ -1893,9 +2015,36 @@ export function recortes(
       !esAutoSubs &&
       !esRearmar &&
       !esCancelar &&
-      !esHilo
+      !esHilo &&
+      !esNuevo
     )
       return false
+
+    // El proyecto vacío (Spec 15.H): el hilo de una card de video y su carpeta, con un `recortes.json` que declara sus
+    // fuentes (ninguna) y sus subtítulos (ninguno, hasta que los pidan). Sin mandarle nada al agente, como «Abrir su
+    // hilo»: el usuario arma el video en el Editor, y el agente entra solo si le escribe.
+    if (esNuevo) {
+      const d = await cuerpo<{ cardId?: string; nombre?: unknown; formato?: unknown }>(req)
+      const card = cards().find((c) => c.id === d.cardId)
+      if (!card || !esDeVideo(card)) return (json(res, 404, { error: 'Esa card no hace videos.' }), true)
+      if (card.soloCreador && !permite('privadas'))
+        return (json(res, 403, { error: 'Esa card es solo del creador de Hermit.' }), true)
+      const titulo = typeof d.nombre === 'string' && d.nombre.trim() ? d.nombre.trim().slice(0, 80) : 'Video manual'
+      mkdirSync(card.cwd, { recursive: true })
+      const carpeta = carpetaNueva(card.cwd, titulo, sessions.list())
+      const proyecto = join(card.cwd, carpeta)
+      mkdirSync(proyecto)
+      const doc: RecortesDoc = {
+        version: 2,
+        clips: {},
+        fuentes: [],
+        subtitulos: [],
+        formato: normalizarFormato({ formato: d.formato }) ?? 'vertical'
+      }
+      guardar(join(proyecto, 'recortes.json'), JSON.stringify(doc, null, 1))
+      const meta = sessions.create({ cardId: card.id, title: titulo, model: modeloDefecto(), cwd: card.cwd, carpeta })
+      return (json(res, 200, { id: meta.id, proyecto }), true)
+    }
 
     // «Abrir su hilo»: un video de clips hecho desde otro chat (una frutinovela pedida en «Nuevo estilo») no tiene
     // hilo propio; se le crea uno de su card que ya apunta a la carpeta del proyecto —sin mandar mensaje, así que
@@ -2029,6 +2178,8 @@ export function recortes(
       if (trabajaEnPieza(proyecto))
         return (json(res, 409, { error: 'El hilo está editando el vídeo ahora mismo.' }), true)
       const info = await fuentesDeProyecto(proyecto)
+      // Una imagen no tiene voz que transcribir.
+      info.fuentes = info.fuentes.filter((f) => f.tipo !== 'imagen')
       if (!info.fuentes.length) return (json(res, 404, { error: 'No encontré vídeo o clips para transcribir.' }), true)
       const { doc } = await leerDocumento(proyecto)
       const porNombre = new Map(info.fuentes.map((f) => [f.nombre, f]))
@@ -2100,9 +2251,10 @@ export function recortes(
       if (url.searchParams.get('abrir') === '1' && !corriendo.has(proyecto)) await limpiarCopias(proyecto)
       const { modo, clips } = await clipsMedidos(proyecto)
       const nombres = new Set(clips.map((c) => c.nombre))
-      const duraciones = Object.fromEntries(clips.map((c) => [c.nombre, c.duracion]))
+      const duraciones = duracionesDe(clips)
       let audios: PistaAudio[] = []
       let orden: string[] = []
+      let fuentes: RecortesDoc['fuentes']
       let copias: Record<string, AjusteClip> = {}
       let textos: OverlayTexto[] = []
       let subtitulos: SubtituloItem[] = []
@@ -2117,6 +2269,7 @@ export function recortes(
       try {
         const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
         guardado = crudo
+        fuentes = normalizarFuentes(crudo)
         audios = normalizarAudios(crudo)
         clipsGuardados = normalizarRecortes(crudo, nombres, duraciones)
         for (const [k, v] of Object.entries(clipsGuardados)) {
@@ -2225,6 +2378,7 @@ export function recortes(
           proyecto,
           modo,
           clips: clipsRespuesta,
+          ...(fuentes ? { fuentes } : {}),
           ...(voces ? { voces, vozEnMp4: await vozEnMp4(proyecto, voces) } : {}),
           ...(Object.keys(copias).length ? { copias } : {}),
           ...(orden.length ? { orden } : {}),
@@ -2261,7 +2415,13 @@ export function recortes(
           proyecto,
           total: Math.round(pos.total * 100) / 100,
           orden: doc.orden ?? clipsBase.map((c) => c.nombre),
-          clips: clipsBase.map((c) => ({ nombre: c.nombre, duracion: c.duracion, finAuto: c.finAuto })),
+          clips: clipsBase.map((c) => ({
+            nombre: c.nombre,
+            duracion: c.duracion,
+            finAuto: c.finAuto,
+            ...(c.tipo ? { tipo: c.tipo } : {})
+          })),
+          ...(doc.fuentes ? { fuentes: doc.fuentes } : {}),
           bloques: pos.eff.map((e, i) => ({
             id: e.id,
             clip: e.c.nombre,
@@ -2313,7 +2473,8 @@ export function recortes(
       if (!lista.length) return (json(res, 400, { error: 'Envía `accion` o `acciones`.' }), true)
 
       const { modo: modoAcc, clipsBase, doc: inicial } = await leerDocumento(proyecto)
-      if (!clipsBase.length) return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
+      if (!clipsBase.length && !inicial.fuentes)
+        return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
       // Un lote con `render` en un proyecto que no se exporta se niega entero, antes de aplicar nada (issue 165).
       const negadoAcc = pideRender(lista) ? negadoDe(proyecto, modoAcc) : undefined
       if (negadoAcc) {
@@ -2344,6 +2505,8 @@ export function recortes(
         clipsBase.map((c) => c.nombre)
       )
       let vocesActuales = vocesIniciales
+      // Lo que dura cada archivo que añade `addMedia`, por su ruta relativa: lo mide `medioDelProyecto`.
+      const largos: Record<string, number> = {}
       let docCambiado = false
       const regenPedidas: { clip: string; indice: number }[] = []
       const resultados: {
@@ -2352,6 +2515,7 @@ export function recortes(
         cambiado: boolean
         idempotente: boolean
         detalle: string
+        id?: string
       }[] = []
 
       try {
@@ -2367,9 +2531,10 @@ export function recortes(
             })
             continue
           }
+          const accion = a?.tipo === 'addMedia' ? { ...a, ruta: await medioDelProyecto(proyecto, a, largos) } : a
           const r = aplicarAccionTimeline(
-            { clipsBase, doc: docActual, voces: vocesActuales },
-            conIdPropio(a, docActual.textos ?? [], declaradosAcc)
+            { clipsBase, doc: docActual, voces: vocesActuales, largos },
+            conIdPropio(accion, docActual.textos ?? [], declaradosAcc)
           )
           if (r.voces) vocesActuales = r.voces
           else if (r.cambiado) docCambiado = true
@@ -2390,7 +2555,8 @@ export function recortes(
             ...(ik ? { idempotencyKey: ik } : {}),
             cambiado: r.cambiado,
             idempotente: false,
-            detalle: r.detalle
+            detalle: r.detalle,
+            ...(r.id ? { id: r.id } : {})
           })
           appendFileSync(
             logAcc,
@@ -2436,7 +2602,7 @@ export function recortes(
         renderResp = { ok: true }
       }
 
-      const pos = calcularPosiciones(clipsBase, docActual.clips, docActual.orden)
+      const pos = calcularPosiciones(fuentesDelDoc(clipsBase, docActual, largos), docActual.clips, docActual.orden)
       return (
         json(res, 200, {
           ok: true,
@@ -2449,14 +2615,21 @@ export function recortes(
     }
 
     if (esGuardar) {
-      const clips = await clipsDe(proyecto)
-      if (!clips.length) return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
-      const nombres = new Set(clips.map((c) => c.nombre))
-      const duraciones = Object.fromEntries(clips.map((c) => [c.nombre, c.duracion]))
+      const info = await fuentesDeProyecto(proyecto)
+      const clips = info.fuentes
+      if (!clips.length && !info.declara)
+        return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
       const payload =
         recs && typeof recs === 'object' && !Array.isArray(recs) && (recs as any).version === 2
           ? recs
           : { clips: recs, orden: (recs as any)?.orden, audios: (recs as any)?.audios }
+      // Las fuentes declaradas: las que manda el Editor si las manda, o las que ya tenía el proyecto.
+      const fuentes = normalizarFuentes(payload) ?? normalizarFuentes(recortesCrudos(proyecto))
+      const nombres = new Set([...clips.map((c) => c.nombre), ...(fuentes ?? []).map((f) => f.id)])
+      const duraciones = duracionesDe([
+        ...clips,
+        ...(fuentes ?? []).filter((f) => f.tipo === 'imagen').map((f) => ({ nombre: f.id, duracion: 0, tipo: f.tipo }))
+      ])
       const limpio = normalizarRecortes(payload, nombres, duraciones)
       const permitidos = new Set([...nombres, ...Object.keys(limpio)])
       const orden = normalizarOrden(payload, permitidos)
@@ -2502,7 +2675,8 @@ export function recortes(
             audioPistas,
             textos,
             subtitulos,
-            subEstilo
+            subEstilo,
+            fuentes
           }),
           null,
           1

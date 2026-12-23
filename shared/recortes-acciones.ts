@@ -325,7 +325,10 @@ export function fuentesDelDoc(
   doc: RecortesDoc,
   largos: Record<string, number> = {}
 ): ClipRecorte[] {
-  return conFuentesDeclaradas(clipsBase, doc.fuentes, (f) => {
+  // Una declarada que ya no está en `fuentes` (la borró una acción del mismo lote) sale de la base.
+  const declaradas = new Set((doc.fuentes ?? []).map((f) => f.id))
+  const base = clipsBase.filter((c) => !c.tipo || declaradas.has(c.nombre))
+  return conFuentesDeclaradas(base, doc.fuentes, (f) => {
     const hasta = Number(doc.clips[f.id]?.hasta) || 0
     const duracion = f.tipo === 'imagen' ? hasta : (largos[f.ruta] ?? hasta)
     return duracion > 0 ? { ...ajusteBase(), nombre: f.id, ruta: f.ruta, duracion, tipo: f.tipo, hasta } : undefined
