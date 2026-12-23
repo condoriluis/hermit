@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { tiempoSrt } from '../shared/formato.ts'
 import {
+  ANIMACIONES_TEXTO,
   FUENTES_TEXTO,
   normalizarEstiloSubtitulo,
   PLANTILLAS_SUB,
@@ -30,6 +31,14 @@ import {
   paginarSubtitulos,
   tamanoTextoNuevo
 } from '../shared/subtitulos.ts'
+import {
+  animResuelta,
+  estadoAnim,
+  piezasSub,
+  piezasTexto,
+  unidadSub,
+  unidadTexto
+} from '../skills/video-base/overlays/src/estado.mjs'
 import { rutaPython } from './medios.ts'
 import { agrupar, ass, corregir, nombreArchivo, srt, tiempoAss, tiempos, type Palabra } from './subtitulos.ts'
 
@@ -741,3 +750,176 @@ test('cada parámetro nuevo se guarda dentro de su rango', () => {
     for (const malo of ['red', '#fff', 'url(x)', 3]) assert.equal(normalizarEstiloSubtitulo({ [k]: malo }), undefined)
   }
 })
+
+// --- Spec 22.C2: las 6 animaciones ----------------------------------------------------------------------------------
+
+const ASS_VIEJO_FADE =
+  'Dialogue: 1,0:00:01.00,0:00:03.00,Overlay,,0,0,0,,{\\pos(432,576)\\an5\\fscx100\\fscy100\\fnInter ExtraBold\\fs81.67\\c&H00FFFFFF&\\fad(220,220)\\3c&H00110E0B&\\bord21\\shad0}Título'
+const ASS_VIEJO_POP =
+  'Dialogue: 1,0:00:01.00,0:00:03.00,Overlay,,0,0,0,,{\\pos(432,576)\\an5\\fscx100\\fscy100\\fnInter ExtraBold\\fs81.67\\c&H00FFFFFF&\\fscx70\\fscy70\\t(0,160,\\fscx100\\fscy100)\\fad(120,120)\\3c&H00110E0B&\\bord21\\shad0}Título'
+
+test('un proyecto sin los campos de 22.C2 se guarda igual byte a byte y su ASS no cambia', sinPython, () => {
+  const guardar = (crudo: unknown) =>
+    JSON.stringify(
+      serializarRecortes({}, undefined, [], [], {
+        textos: normalizarTextos(crudo),
+        subtitulos: normalizarSubtitulos(crudo),
+        subEstilo: normalizarEstiloSubtitulo(crudo)
+      }),
+      null,
+      1
+    )
+  const texto = (animacion: string) => ({
+    id: `t-${animacion}`,
+    texto: 'Título',
+    desde: 1,
+    hasta: 3,
+    plantilla: 'pill',
+    animacion,
+    x: 0.4,
+    y: 0.3
+  })
+  for (const plantilla of Object.keys(IDS_VIEJOS)) {
+    const viejo = guardar({
+      version: 2,
+      clips: {},
+      textos: ['fade', 'pop', 'slide', 'ninguna'].map(texto),
+      subtitulos: [{ id: 's1', inicio: 0, fin: 2, texto: LARGO }],
+      subEstilo: { plantilla, tamano: 74, posicionY: 0.7 }
+    })
+    assert.equal(guardar(JSON.parse(viejo)), viejo, plantilla)
+    // Nada nuevo en el archivo: ni `anim` en los textos, ni animación en los subtítulos.
+    assert.ok(!viejo.includes('"anim"'), plantilla)
+    assert.equal(JSON.parse(viejo).subEstilo.animacion, undefined)
+  }
+  // Los textos de antes se queman como antes (los de 693c2be), y los subtítulos de un estilo de antes, sin animar.
+  const doc = { subEstilo: { plantilla: 'caja', tamano: 74, posicionY: 0.7 }, textos: ['fade', 'pop'].map(texto) }
+  const quemado = conUnir<string>(
+    'print(json.dumps(unir.ass([], 1080, 1920, sub_estilo=datos["subEstilo"], textos=datos["textos"])))',
+    doc
+  )
+  assert.ok(quemado.includes(ASS_VIEJO_FADE), quemado)
+  assert.ok(quemado.includes(ASS_VIEJO_POP), quemado)
+  const sinAnimar = conUnir<string[][]>(
+    [
+      'r = []',
+      'for p in datos["estilos"]:',
+      '    r.append([unir.ass([], 1080, 1920, sub_estilo=e, textos=[], subs_palabras=datos["subs"])',
+      '              for e in ({"plantilla": p}, {"plantilla": p, "animacion": "ninguna"})])',
+      'print(json.dumps(r))'
+    ].join('\n'),
+    {
+      estilos: [...Object.keys(IDS_VIEJOS), ...PLANTILLAS_SUB.map((p) => p.id).filter((id) => id !== 'una-a-una')],
+      subs: SUBS
+    }
+  )
+  for (const [omision, ninguna] of sinAnimar) assert.equal(omision, ninguna)
+})
+
+test('las animaciones son las 6 de 22.C2 y «Ninguna», con sus nombres', () => {
+  assert.deepEqual(
+    ANIMACIONES_TEXTO.map((a) => [a.id, a.nombre]),
+    [
+      ['fade', 'Fundido'],
+      ['pop', 'Pop'],
+      ['slide', 'Subir'],
+      ['zoom', 'Zoom suave'],
+      ['palabras', 'Palabra a palabra'],
+      ['maquina', 'Máquina de escribir'],
+      ['ninguna', 'Ninguna']
+    ]
+  )
+  assert.deepEqual(Object.keys(MEDIDAS_SUB.animaciones), ['fade', 'pop', 'slide', 'zoom', 'palabras', 'maquina'])
+  assert.deepEqual(MEDIDAS_SUB.rangosAnim, {
+    dur: [0.1, 0.6],
+    rebote: [0, 0.15],
+    recorrido: [0, 1.5],
+    escala: [1.05, 1.3],
+    porPalabra: [0.05, 0.5],
+    letras: [15, 40]
+  })
+  // Cada una entra y sale en lo que dura por omisión, dentro de su rango.
+  for (const a of Object.values(MEDIDAS_SUB.animaciones)) assert.ok(a.dur >= 0.1 && a.dur <= 0.6)
+  // Por omisión los subtítulos no animan, salvo Una a una (su fundido por palabra), y un texto entra con Pop.
+  for (const [id, e] of Object.entries(MEDIDAS_SUB.estilos))
+    assert.equal(e.animacion, id === 'una-a-una' ? 'fade' : 'ninguna', id)
+  assert.equal(MEDIDAS_SUB.animacion, 'pop')
+})
+
+test(
+  'la previa, Remotion y unir.py animan igual: misma animación, mismas piezas, mismo estado a cada centésima',
+  sinPython,
+  () => {
+    const pedidos: [string, Record<string, unknown> | undefined, boolean][] = []
+    for (const { id } of ANIMACIONES_TEXTO)
+      for (const texto of [false, true]) {
+        pedidos.push([id, undefined, texto], [id, {}, texto])
+        pedidos.push([
+          id,
+          { dur: 0.6, curva: 'pausada', rebote: 0.15, escala: 1.3, porPalabra: 0.05, letras: 40 },
+          texto
+        ])
+        pedidos.push([id, { dur: 0.1, curva: 'lineal', direccion: 'abajo', recorrido: 1.5, cursor: true }, texto])
+        pedidos.push([
+          id,
+          { dur: 9, curva: 'otra', direccion: 'izquierda', letras: 1, cursor: 'sí', rebote: '0.1' },
+          texto
+        ])
+      }
+    const enPython = conUnir<unknown[]>('print(json.dumps([unir.anim_resuelta(*p) for p in datos]))', pedidos)
+    pedidos.forEach(([id, anim, texto], i) => {
+      assert.deepEqual(enPython[i], animResuelta(id, anim, texto), JSON.stringify(pedidos[i]))
+    })
+    // El estado de cada animación resuelta, en un subtítulo (con tiempos por palabra y sin ellos) y en un texto.
+    const nitido = estiloSub({ plantilla: 'nitido' })
+    const subs = [
+      subDe('a', '¿Qué pasó aquí? hola', 0.5),
+      { id: 'b', inicio: 0.5, fin: 2.5, texto: 'sin tiempos de palabra' }
+    ]
+    const casos: { a: unknown; u: unknown; ts: number[] }[] = []
+    const ts = Array.from({ length: 321 }, (_, k) => Math.round(k) / 100)
+    const piezasT: { texto: string; a: unknown; js: unknown }[] = []
+    pedidos.forEach(([id, anim, texto]) => {
+      const a = animResuelta(id, anim, texto)
+      if (!a || a.legado) return
+      if (texto) {
+        const ov = { desde: 0.5, hasta: 2.5, texto: 'Hola  a\ntodos ', animacion: id, anim }
+        const pz = piezasTexto(ov, a)
+        piezasT.push({ texto: ov.texto, a, js: pz })
+        casos.push({ a, u: unidadTexto(ov, a, pz.piezas), ts })
+      } else
+        for (const sub of subs) {
+          const pz = piezasSub(sub, [], nitido)
+          casos.push({ a, u: unidadSub(sub, 1, nitido, pz), ts })
+        }
+    })
+    const py = conUnir<{ piezas: unknown[]; estados: Record<string, unknown>[][] }>(
+      [
+        'pz = [unir.piezas_texto(p["texto"], p["a"]) for p in datos["piezas"]]',
+        'es = [[unir.estado_anim(c["a"], c["u"], t) for t in c["ts"]] for c in datos["casos"]]',
+        'print(json.dumps({"piezas": pz, "estados": es}))'
+      ].join('\n'),
+      { piezas: piezasT, casos }
+    )
+    piezasT.forEach((p, i) => {
+      assert.deepEqual(py.piezas[i], p.js)
+    })
+    const cerca = (x: unknown, y: unknown, donde: string) => {
+      if (typeof x === 'number') assert.ok(Math.abs(x - Number(y)) < 1e-4, `${donde}: ${x} ≠ ${y}`)
+      else if (Array.isArray(x)) {
+        assert.equal(x.length, (y as unknown[]).length, donde)
+        x.forEach((v, k) => {
+          cerca(v, (y as unknown[])[k], donde)
+        })
+      } else assert.deepEqual(x, y, donde)
+    }
+    casos.forEach((c, i) => {
+      c.ts.forEach((t, k) => {
+        const js = estadoAnim(c.a as never, c.u as never, t) as Record<string, unknown>
+        const p = py.estados[i][k]
+        assert.deepEqual(Object.keys(p).sort(), Object.keys(js).sort())
+        for (const clave of Object.keys(js)) cerca(js[clave], p[clave], `${JSON.stringify(c.a)} a ${t} s, ${clave}`)
+      })
+    })
+  }
+)

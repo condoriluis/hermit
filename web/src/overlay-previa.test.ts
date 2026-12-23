@@ -3,7 +3,17 @@ import { test } from 'node:test'
 import { familiaFuenteTexto, PLANTILLAS_SUB } from '../../shared/recortes.ts'
 import { estiloSub, letraEstilo, letraSubtitulos, letraTextos, MEDIDAS_SUB } from '../../shared/subtitulos.ts'
 import { cssSub, estadoDe } from '../../skills/video-base/overlays/src/estado.mjs'
-import { activasDe, animacionTexto, capaPrevia, cssSubPrevia, piezasSub } from './overlay-previa.ts'
+import {
+  activasDe,
+  animSubDe,
+  capaPrevia,
+  cssSubPrevia,
+  estadoSubAnim,
+  estadoTexto,
+  partesPieza,
+  piezasSub,
+  piezasTexto
+} from './overlay-previa.ts'
 
 const VERTICAL = { ancho: 1080, alto: 1920 }
 
@@ -46,17 +56,108 @@ test('un proyecto guardado sale con la letra de siempre (el lienzo a 0,4 del vid
   }
 })
 
-test('la previa y Remotion animan los textos igual: `slide` sube los mismos px de video', () => {
-  assert.equal(animacionTexto('slide', 0, 2).transform, ` translateY(${MEDIDAS_SUB.subirSlide.toFixed(1)}px)`)
-  for (const animacion of ['fade', 'pop', 'slide', undefined] as const)
-    for (const cuadro of [30, 31, 33, 36, 40, 45, 88]) {
+test('un texto de antes se anima como antes: `slide` sube los mismos px de video', () => {
+  // Sin `anim` (los textos de antes de 22.C2), `fade`, `pop` y `slide` siguen con sus números de siempre.
+  const en = (animacion: string, t: number) => estadoTexto({ desde: 1, hasta: 3, animacion }, 1 + t)
+  assert.equal(en('slide', 0)?.extraT, ` translateY(${MEDIDAS_SUB.subirSlide.toFixed(1)}px)`)
+  assert.equal(en('pop', 0)?.extraT, ' scale(0.750)')
+  assert.equal(en('pop', 0.08)?.extraT, ' scale(0.875)')
+  assert.ok(Math.abs((en('fade', 0.11)?.op ?? 0) - 0.5) < 1e-9)
+  assert.ok(Math.abs((en('pop', 0.06)?.op ?? 0) - 0.5) < 1e-9)
+})
+
+test('la previa y Remotion animan los textos y los subtítulos igual, cuadro a cuadro', () => {
+  const sub = {
+    inicio: 0.5,
+    fin: 2.5,
+    texto: '¿Qué pasó aquí?',
+    palabras: [
+      { t: '¿Qué', s: 0.5, e: 1.1 },
+      { t: 'pasó', s: 1.1, e: 1.7 },
+      { t: 'aquí?', s: 1.7, e: 2.5 }
+    ]
+  }
+  const nitido = estiloSub({ plantilla: 'nitido' })
+  for (const animacion of ['fade', 'pop', 'slide', 'zoom', 'palabras', 'maquina', 'ninguna', undefined]) {
+    const anim = animacion === 'maquina' ? { cursor: true } : {}
+    const texto = { desde: 1, hasta: 3, texto: 'Hola a todos', animacion, anim }
+    const subEstilo = { plantilla: 'nitido', animacion, anim }
+    for (let cuadro = 0; cuadro <= 95; cuadro++) {
       const t = cuadro / 30
-      const texto = { desde: 1, hasta: 3, animacion }
-      const remotion = estadoDe({ textos: [texto] }, cuadro, 30).textos[0]
-      const previa = animacionTexto(animacion, t - texto.desde, texto.hasta - t)
-      assert.equal(previa.transform, remotion.extraT, `${animacion} en el cuadro ${cuadro}`)
-      assert.ok(Math.abs(previa.opacidad - remotion.op) < 1e-9, `${animacion} en el cuadro ${cuadro}`)
+      const remotion = estadoDe({ textos: [texto], subtitulos: [sub], estilo: nitido, subEstilo }, cuadro, 30)
+      const previa = estadoTexto(texto, t)
+      assert.deepEqual(remotion.textos[0] ?? null, previa ? { i: 0, ...previa } : null, `${animacion} ${cuadro}`)
+      const an = estadoSubAnim(sub, t, nitido, animSubDe(subEstilo, nitido))
+      assert.deepEqual(remotion.sub?.an ?? null, remotion.sub ? an : null, `${animacion} ${cuadro}`)
     }
+  }
+})
+
+test('cada animación entra y sale: de nada (o de su pose) a quieta, y de vuelta', () => {
+  const nitido = estiloSub({ plantilla: 'nitido' })
+  const sub = { inicio: 1, fin: 3, texto: 'hola a todos' }
+  const en = (animacion: string, t: number, anim = {}) =>
+    estadoSubAnim(sub, t, nitido, animSubDe({ animacion, anim }, nitido))
+  // Fundido: de 0 a 1 y de 1 a 0; en el medio, quieto.
+  assert.equal(en('fade', 1)?.op, 0)
+  assert.deepEqual(en('fade', 2), { op: 1, t: '' })
+  assert.equal(en('fade', 3)?.op, 0)
+  // Pop: de 0,80 con un rebote por encima de 1, y se asienta.
+  assert.equal(en('pop', 1)?.t, ' scale(0.8)')
+  const escalas = Array.from({ length: 19 }, (_, k) => en('pop', 1 + k / 100)?.t ?? '').map((x) =>
+    Number(/scale\(([\d.]+)\)/.exec(x)?.[1] ?? 1)
+  )
+  assert.ok(Math.max(...escalas) > 1.05 && Math.max(...escalas) <= 1.06, `${escalas}`)
+  assert.ok(Math.max(...escalas.map((_, k) => en('pop', 1 + k / 100, { rebote: 0 })?.op ?? 0)) <= 1)
+  // Subir: entra desde 0,5 em más abajo; hacia abajo, desde arriba.
+  assert.equal(en('slide', 1)?.t, ' translateY(0.5em)')
+  assert.equal(en('slide', 1, { direccion: 'abajo', recorrido: 1 })?.t, ' translateY(-1em)')
+  // Zoom suave: de su escala de partida a 1.
+  assert.equal(en('zoom', 1, { escala: 1.3 })?.t, ' scale(1.3)')
+  // Palabra a palabra: cada palabra a su tiempo, desde 0,3 em más abajo; las demás, ocultas.
+  assert.deepEqual(en('palabras', 1)?.pal, [
+    [0, 0.3],
+    [0, 0.3],
+    [0, 0.3]
+  ])
+  assert.deepEqual(en('palabras', 2)?.pal?.[0], [1, 0])
+  // Máquina de escribir: 25 letras por segundo, por palabra en los subtítulos; con cursor, tras la última escrita.
+  assert.deepEqual(en('maquina', 1.05, { cursor: true }), { op: 1, t: '', letras: [2, 0, 0], cursor: [0, 2] })
+  assert.deepEqual(en('maquina', 1.05, { letras: 40 })?.letras, [3, 0, 0])
+  // En los textos recorre la frase entera.
+  assert.deepEqual(
+    estadoTexto({ desde: 1, hasta: 3, texto: 'hola a todos', animacion: 'maquina', anim: {} }, 1.2)?.an,
+    {
+      letras: [6]
+    }
+  )
+})
+
+test('las piezas animadas: lo que aún no se escribió ocupa su sitio, y el cursor no ocupa nada', () => {
+  const pieza = { t: 'hola', w: 0, o: 0 }
+  assert.deepEqual(partesPieza(pieza, { letras: [2], cursor: [0, 2] }).partes, [
+    { t: 'ho' },
+    { t: '|', cursor: true },
+    { t: 'la', oculta: true }
+  ])
+  assert.deepEqual(partesPieza(pieza, { letras: [0] }).partes, [{ t: 'hola', oculta: true }])
+  assert.deepEqual(partesPieza(pieza, undefined), { estilo: undefined, partes: [{ t: 'hola' }] })
+  // Una palabra partida en dos piezas: la segunda sabe cuántas letras van antes.
+  assert.deepEqual(partesPieza({ t: 'la', w: 0, o: 2 }, { letras: [3] }).partes, [{ t: 'l' }, { t: 'a', oculta: true }])
+  assert.deepEqual(partesPieza(pieza, { pal: [[0.5, 0.15]] }).estilo, {
+    opacity: 0.5,
+    position: 'relative',
+    top: '0.15em'
+  })
+  // Los textos, palabra por palabra con sus espacios y saltos; en Máquina de escribir, la frase es una tanda.
+  assert.deepEqual(piezasTexto({ desde: 0, hasta: 2, texto: 'Hola  a\ntodos ', animacion: 'maquina', anim: {} }), {
+    piezas: [
+      { t: 'Hola', antes: '', w: 0, o: 0 },
+      { t: 'a', antes: '  ', w: 0, o: 4 },
+      { t: 'todos', antes: '\n', w: 0, o: 5 }
+    ],
+    fin: ' '
+  })
 })
 
 // --- Spec 22.C1: el CSS de los 8 estilos ------------------------------------------------------------------------------
@@ -108,7 +209,7 @@ test('las piezas de la previa son las de Remotion, y Una a una muestra la últim
   // En el hueco entre palabras sigue la que sonó.
   assert.deepEqual(activasDe(sub, 0.9, una), [0])
   assert.deepEqual(activasDe(sub, 2.9, una), [2])
-  assert.deepEqual(piezasSub(sub, [1], una), [{ t: 'dos', antes: '', activa: false }])
+  assert.deepEqual(piezasSub(sub, [1], una), [{ t: 'dos', antes: '', activa: false, w: 0, o: 0 }])
   assert.deepEqual(
     piezasSub(sub, [1], nitido).map((p) => [p.antes, p.t, p.activa]),
     [
@@ -117,8 +218,11 @@ test('las piezas de la previa son las de Remotion, y Una a una muestra la últim
       [' ', 'tres', false]
     ]
   )
-  // Remotion firma el cuadro con la palabra que se ve: dos cuadros de la misma palabra son el mismo.
+  // Remotion firma el cuadro con la palabra que se ve: dos cuadros de la misma palabra, ya entrada su fundido, son el
+  // mismo.
   const props = { subtitulos: [sub], estilo: una }
-  assert.equal(JSON.stringify(estadoDe(props, 33, 30)), JSON.stringify(estadoDe(props, 50, 30)))
-  assert.notEqual(JSON.stringify(estadoDe(props, 33, 30)), JSON.stringify(estadoDe(props, 66, 30)))
+  assert.equal(JSON.stringify(estadoDe(props, 40, 30)), JSON.stringify(estadoDe(props, 50, 30)))
+  assert.notEqual(JSON.stringify(estadoDe(props, 40, 30)), JSON.stringify(estadoDe(props, 66, 30)))
+  // Una a una entra con un fundido en cada palabra (22.C2): al empezar «dos», de nada; sin escala ni recorrido.
+  assert.deepEqual(estadoDe(props, 30, 30).sub?.an, { op: 0, t: '' })
 })
