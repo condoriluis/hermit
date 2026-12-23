@@ -15,8 +15,10 @@ que arreglar de una vez:
 2. Baja y trata todo el material en paralelo (material.py) y, a la vez, recorta a quien habla para la frase estrella
    (`mega`, `mundo`). Lo ya bajado no se baja otra vez. Deja FUENTES.md (de dónde salió cada cosa y qué derechos hay
    que revisar) y revision/material.jpg.
-3. La cama de música, si el proyecto trae una canción en public/assets/music/ (bed-mix.py: se corta bajo `remate`).
-4. El director (components/director.py) arma la edición: src/edicion.json y el sonido.
+3. La cama de música, si el proyecto trae una canción en public/assets/music/ (bed-mix.py: se corta bajo `remate`). Deja
+   la premezcla (voz y cama) y la cama sola, que el Editor muestra en su propia pista.
+4. El director (components/director.py) arma la edición: src/edicion.json (también la declaración del Editor: la voz,
+   la cama y los efectos por separado, los subtítulos palabra a palabra y cada capa con su pieza) y el sonido.
 5. Render, sonido a −14 LUFS, out/final.mp4 y su comprobación (terminar.py); que no se haya tapado ninguna palabra
    (transcribir.py --comparar); la medida (medir.py) y la portada: la generada con IA si el usuario eligió con qué en
    «Imágenes», y si no, el cuadro de la palabra roja.
@@ -120,7 +122,9 @@ def recortes(momentos: list[dict], errores: list[str]) -> None:
 
 
 def cama(m: dict, p: dict, reloj: Reloj) -> None:
-    """La voz con la canción del usuario debajo: suena desde el cuadro 0, baja bajo el negro y se corta bajo el remate."""
+    """La voz con la canción del usuario debajo: suena desde el cuadro 0, baja bajo el negro y se corta bajo el remate.
+    bed-mix.py deja la premezcla y, a su lado, la cama sola (`premix_bed.wav`). Sin canción, no queda ninguna de las dos
+    de un armado anterior: el director no declararía una cama que ya no suena."""
     premezcla = RAIZ / "work" / "premix.wav"
     carpeta = RAIZ / "public" / "assets" / "music"
     cancion = next((f for f in sorted(carpeta.glob("*")) if f.suffix.lower() in MUSICA), None) if carpeta.exists() else None
@@ -130,6 +134,7 @@ def cama(m: dict, p: dict, reloj: Reloj) -> None:
             sys.exit(f"✗ No está la canción public/assets/music/{m['musica']}")
     if not cancion:
         premezcla.unlink(missing_ok=True)
+        premezcla.with_name("premix_bed.wav").unlink(missing_ok=True)
         return
     rampas = []
     for x in p["momentos"]:
