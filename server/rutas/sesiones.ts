@@ -9,6 +9,7 @@
 import { mkdirSync, readdirSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { basename, dirname, join } from 'node:path'
+import { z } from 'zod'
 import { mensaje } from '../../shared/errores.ts'
 import { dos } from '../../shared/formato.ts'
 import { paraMandar, salidaDe, sinSalidasLargas } from '../../shared/historial.ts'
@@ -26,6 +27,21 @@ import type { Sessions } from '../sessions.ts'
 import { skillRef } from '../skills.ts'
 import type { Contexto } from './tabla.ts'
 
+/** `masDeDos`: el usuario ya confirmó el aviso de videos; `api.ts` lo añade al cuerpo y vuelve a pedir. */
+const Confirmar = z.object({ masDeDos: z.boolean().optional() })
+
+/** Un hilo nuevo: `AppNuevo.tsx` y `Clips.tsx`, con el modelo elegido (`Choice`). */
+const Crear = Confirmar.extend({
+  cardId: z.string(),
+  model: z.string(),
+  effort: z.string().optional(),
+  text: z.string(),
+  images: z.array(z.string()).optional()
+})
+
+/** Un lote (`AppNuevo.tsx`): lo mismo, con un enlace por video. */
+const Lote = Crear.extend({ enlaces: z.array(z.string()) })
+
 /** Crear un hilo o un lote, seguir un lote y la confirmación de «otra versión», que va antes que etapas. */
 export function rutasSesionesCrear(c: Contexto): Ruta[] {
   return [
@@ -34,14 +50,7 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
       metodo: 'POST',
       ruta: '/api/sessions',
       manejador: async ({ req, res }) => {
-        const input = await body<{
-          cardId: string
-          model: string
-          effort?: string
-          text: string
-          images?: string[]
-          masDeDos?: boolean
-        }>(req)
+        const input = await body(req, Crear)
         const card = c.cards().find((t) => t.id === input.cardId)
         if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
         if (card.soloCreador && !permite('privadas'))
@@ -85,15 +94,7 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
       metodo: 'POST',
       ruta: '/api/lotes',
       manejador: async ({ req, res }) => {
-        const input = await body<{
-          cardId: string
-          model: string
-          effort?: string
-          text: string
-          enlaces: string[]
-          images?: string[]
-          masDeDos?: boolean
-        }>(req)
+        const input = await body(req, Lote)
         const card = c.cards().find((t) => t.id === input.cardId)
         if (!card?.lote) return (send(res, 404, { error: 'Esa card no hace lotes' }), true)
         if (card.soloCreador && !permite('privadas'))
@@ -145,13 +146,35 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
       ruta: /^\/api\/sessions\/([\w-]+)\/version$/,
       manejador: async ({ req, res, p: otra }) => {
         const meta = c.sessions.meta(otra[0])
-        const { masDeDos } = await body<{ masDeDos?: boolean }>(req)
+        const { masDeDos } = await body(req, Confirmar)
         if (meta && c.sessions.sumaVideo(meta) && pideConfirmar(c.sessions, res, masDeDos)) return true
         return false
       }
     }
   ]
 }
+
+/** Archivar y desarchivar (`AppBarra.tsx`, `App.tsx`). */
+const Archivar = z.object({ archived: z.boolean() })
+
+/** Meter en un proyecto (`Proyectos.tsx`); vacío o `null`, lo saca. */
+const Proyecto = z.object({ proyecto: z.string().nullish() })
+
+/** Renombrar (`Renombrar.tsx`); sin nombre, contesta que escriba uno. */
+const Renombrar = z.object({ title: z.string().optional() })
+
+/**
+ * Un mensaje (`AppSesion.tsx`, `Etapas.tsx`, `Final.tsx`…). `Etapas.tsx` manda también `steer`: nadie lo lee y el
+ * esquema lo deja fuera.
+ */
+const Enviar = Confirmar.extend({
+  text: z.string(),
+  images: z.array(z.string()).optional(),
+  permitirEspera: z.boolean().optional()
+})
+
+/** El modelo del hilo (`AppSesion.tsx`, el `Choice` del compositor). */
+const Modelo = z.object({ model: z.string(), effort: z.string().optional() })
 
 /** Las acciones de un hilo, después de etapas, subtítulos y los demás módulos. */
 export function rutasSesionesAcciones(c: Contexto): Ruta[] {
@@ -197,7 +220,7 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       metodo: '*',
       ruta: /^\/api\/sessions\/([\w-]+)\/archive$/,
       manejador: async ({ req, res, p: [id] }) => {
-        const { archived } = await body<{ archived: boolean }>(req)
+        const { archived } = await body(req, Archivar)
         c.sessions.archive(id, archived)
         send(res, 200, { ok: true })
       }
@@ -208,14 +231,8 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       ruta: /^\/api\/sessions\/([\w-]+)\/proyecto$/,
       manejador: async ({ req, res, p: [id] }) => {
         // Una línea corta: es el nombre de su carpeta en la barra lateral. Vacío, lo saca de la carpeta.
-        const { proyecto } = await body<{ proyecto?: string | null }>(req)
-        c.sessions.aProyecto(
-          id,
-          String(proyecto ?? '')
-            .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, 40)
-        )
+        const { proyecto } = await body(req, Proyecto)
+        c.sessions.aProyecto(id, (proyecto ?? '').replace(/\s+/g, ' ').trim().slice(0, 40))
         send(res, 200, { ok: true })
       }
     },
@@ -225,11 +242,8 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       ruta: /^\/api\/sessions\/([\w-]+)\/rename$/,
       manejador: async ({ req, res, p: [id] }) => {
         // Una línea, del largo de los títulos que salen del primer mensaje.
-        const { title } = await body<{ title?: string }>(req)
-        const limpio = String(title ?? '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 80)
+        const { title } = await body(req, Renombrar)
+        const limpio = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
         if (limpio) c.sessions.rename(id, limpio)
         send(res, limpio ? 200 : 400, limpio ? { ok: true } : { error: 'Escribe un nombre.' })
       }
@@ -265,7 +279,7 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       ruta: /^\/api\/sessions\/([\w-]+)\/send$/,
       manejador: async ({ req, res, p: [id] }) => {
         // Con el agente trabajando, le llega ya, en mitad del turno; si no, abre uno.
-        const input = await body<{ text: string; images?: string[]; masDeDos?: boolean; permitirEspera?: boolean }>(req)
+        const input = await body(req, Enviar)
         const meta = c.sessions.meta(id)
         if (meta && c.sessions.sumaVideo(meta) && pideConfirmar(c.sessions, res, input.masDeDos)) return true
         // Sin el archivo que espera su etapa, no se abre un turno nuevo; «generar la voz» lo pide con `permitirEspera`.
@@ -287,7 +301,7 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       metodo: '*',
       ruta: /^\/api\/sessions\/([\w-]+)\/empezar$/,
       manejador: async ({ req, res, p: [id] }) => {
-        const input = await body<{ masDeDos?: boolean }>(req)
+        const input = await body(req, Confirmar)
         const meta = c.sessions.meta(id)
         if (meta && c.sessions.sumaVideo(meta) && pideConfirmar(c.sessions, res, input.masDeDos)) return true
         c.sessions.empezarYa(id)
@@ -308,7 +322,7 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       metodo: '*',
       ruta: /^\/api\/sessions\/([\w-]+)\/model$/,
       manejador: async ({ req, res, p: [id] }) => {
-        const { model, effort } = await body<{ model: string; effort?: string }>(req)
+        const { model, effort } = await body(req, Modelo)
         try {
           c.sessions.setModel(id, model, effort)
         } catch (error) {
