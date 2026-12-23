@@ -59,7 +59,45 @@ animaciones (antes, 3,0 a 21,0), y los mismos renglones en todos los cuadros (an
 distinto). A una escala que no deja la capa en un px entero de la pantalla, el borde de las letras y de las cajas sale
 con antialias donde Remotion lo ajusta al px: es la diferencia que queda (menos de 1 px de video).
 
-Si 22.B quita `ESCALA_REF` de Remotion, `overlay-previa.ts` cambia con él: su test lee `Video.tsx`.
+22.B1 (#209) quitó `ESCALA_REF`: la previa y Remotion maquetan en px de video (ver abajo).
+
+### T1, T2 y T5, arreglados (#209)
+
+Una sola tabla de medidas en px de video y `em`: `MEDIDAS_SUB` de `shared/subtitulos.ts` (letra por omisión, sus pasos
+de 2,5 px, la de los textos, posición, margen, interlineado, espaciado de cada plantilla y el recorrido de `slide`). La
+previa la lee de ahí; Remotion (`overlays/src/estado.mjs`) y `unir.py` corren lejos de `shared/` y llevan su copia, que
+`server/subtitulos-renderers.test.ts` compara con ella.
+
+- **T5:** Remotion dibuja el cuadro entero en px de video, sin `zoom`, y la previa igual (`capaPrevia` con zoom 1);
+  `estilos.css` y `Recortes.css` tienen las mismas reglas, en px de video (el test las compara). La letra sigue en pasos
+  de 2,5 px, como se exportó siempre: los cuadros sueltos de Remotion de antes y de ahora son iguales píxel a píxel
+  (32 de 32 de subtítulos; en textos, 18 de 20, y los 2 de `slide` difieren en menos de 0,05 px de recorrido).
+- **T1:** el ASS da a libass `letra × (usWinAscent + usWinDescent) / unitsPerEm`, leído del TTF que se quema
+  (`tamano_ass`), y la palabra activa va en acento dentro de su línea (libass la maqueta; antes se dibujaba aparte en la
+  posición que medía PIL). `karaoke` sigue con su caja encima.
+- **T2:** el video y la capa vuelven a la base de 1/fps antes de `overlay`: cada cuadro lleva el suyo (antes, 20 de 60
+  cuadros llevaban el anterior: 1, 4, 7…).
+
+Medido sobre `spec/22-subtitulos` (`a35d103`, ya con #91 y #103) y después, con el proyecto de esta auditoría: cuadros
+sueltos de Remotion, la capa de la previa (`capaPrevia`, las hojas de la web y el DOM de `RecortesClip.tsx`) en un
+monitor a escala 0,4 capturado a 1080×1920, y el ASS quemado con libass. «¿Qué pasó aquí?» en `clasico`, ancho de la
+tinta: 713 / 732 / 630 en la auditoría (previa antes de #91); 733 / 733 / 631 antes de #209; 733 / 733 / 760 después
+(el ASS lleva un trazo de 0,12 × letra, más grueso que el del CSS: es de su estilo). Sin el trazo, el relleno blanco:
+
+| Plantilla | Relleno del ASS, 1,20 s (Remotion) | MAD previa ↔ Remotion (máx.) | MAD ASS ↔ Remotion (media) |
+| --------- | ---------------------------------- | ---------------------------- | -------------------------- |
+| clasico   | 604 → 733 (724)                    | 0,34 → 0,33                  | 69,5 → 54,1                |
+| impacto   | 604 → 733 (724)                    | 0,34 → 0,32                  | 71,4 → 56,9                |
+| caja      | 604 → 733 (724)                    | 0,23 → 0,23                  | 83,8 → 65,6                |
+| minimal   | 534 → 649 (650)                    | 0,30 → 0,30                  | 43,7 → 17,9                |
+| karaoke   | 634 → 781 (745)                    | 0,13 → 0,13                  | 57,7 → 51,2                |
+| neon      | 604 → 732 (725)                    | 0,30 → 0,31                  | 36,5 → 32,9                |
+| tiktok    | 547 → 644 (648)                    | 0,35 → 0,35                  | 111,7 → 101,3              |
+| contorno  | 604 → 739 (732)                    | 0,33 → 0,30                  | 74,1 → 37,5                |
+
+Lo que queda del ASS es de cada estilo (22.B2): el trazo, la caja y la sombra no son los del CSS, `karaoke` escala la
+línea al 104 %, y el CSS dibuja Inter a 850 (variable) donde el ASS quema la ExtraBold (800): la línea larga se parte
+en otro sitio (4 renglones en el ASS, 5 en la previa y en Remotion).
 
 ## Las 8 plantillas
 
@@ -162,8 +200,11 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
 ## Lo que se arregla antes de añadir (para 22.B)
 
 1. Una sola tabla de medidas para los tres renderers, en px de video y `em` (T3, T5); Remotion sin `ESCALA_REF`.
-2. El ASS con el tamaño compensado por fuente y medido igual (T1); la palabra activa en su sitio.
-3. El overlay de Remotion alineado al cuadro del video (T2).
+   **Hecho (#209):** `MEDIDAS_SUB`; la previa y Remotion, en px de video y píxel a píxel como antes (ver «T1, T2 y T5,
+   arreglados»).
+2. El ASS con el tamaño compensado por fuente y medido igual (T1); la palabra activa en su sitio. **Hecho (#209):** el
+   relleno de «¿Qué pasó aquí?» mide 733 px contra 724 en Remotion (antes 604), y la palabra activa va en su línea.
+3. El overlay de Remotion alineado al cuadro del video (T2). **Hecho (#209):** 0 de 60 cuadros corridos (antes 20).
 4. Las 17 fuentes, locales, en los tres (T4): la previa sin el servicio de fuentes en línea, Remotion con las 17.
    **Hecho (#103):** la copia única es `skills/video-base/assets/fonts` (viaja con la skill a la Hermit instalada; la
    interfaz armada la recibe por Vite). La previa y el overlay declaran las 17 con el mismo archivo y peso, y el servicio
@@ -174,7 +215,10 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
    no el de los subtítulos (T8).
 6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real.
 7. Una prueba por estilo y por animación que compare los tres renderers con una tolerancia escrita (la de esta auditoría:
-   MAD de zona ≤ 5 contra el cuadro suelto de Remotion).
+   MAD de zona ≤ 5 contra el cuadro suelto de Remotion). **Hecho para los estilos (#209):**
+   `server/subtitulos-renderers.test.ts` exige la previa ≤ 5 (0,01-0,33) y el ancho del relleno del ASS a ±2 %; la
+   MAD del ASS se mide y queda pendiente, con su motivo, hasta 22.B2. Sin las dependencias de Remotion o sin Chromium
+   se salta y lo dice; no instala nada. Las animaciones, con las suyas (22.C).
 
 ## Lo que no se pudo comprobar
 
