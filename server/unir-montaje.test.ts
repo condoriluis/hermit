@@ -65,21 +65,29 @@ after(() => {
 
 /**
  * Un proyecto de `n` clips de `seg` segundos a `fps` cuadros, cada uno con su tono, y su `recortes.json`; lo exporta en
- * modo post y devuelve los cuadros del MP4 (su MD5, en orden) y lo que dura su audio.
+ * modo post y devuelve los cuadros del MP4 (su MD5, en orden) y lo que dura su audio. Con `gris`, los clips van sin
+ * color: con FFmpeg 8 el MP4 pasa de BT.601 a BT.709, y ahí la luma de lo que sale toma algo del color, que la cuenta de
+ * una transición (hecha sobre la luma) no ve.
  */
 function exportar(
   nombre: string,
   n: number,
   seg: number,
   fps: number,
-  clips: Record<string, object>
+  clips: Record<string, object>,
+  gris = false
 ): { cuadros: string[]; audio: number; mp4: string } {
   const proyecto = join(carpeta, 'trabajo', nombre)
   mkdirSync(join(proyecto, 'clips'), { recursive: true })
   const ids = Array.from({ length: n }, (_, i) => `esc-${String(i + 1).padStart(2, '0')}`)
   for (const [i, id] of ids.entries())
     ffmpeg(
-      ...['-f', 'lavfi', '-i', `testsrc2=size=360x640:rate=${fps}:duration=${seg},hue=h=${i * 50}`],
+      ...[
+        '-f',
+        'lavfi',
+        '-i',
+        `testsrc2=size=360x640:rate=${fps}:duration=${seg},hue=h=${i * 50}${gris ? ':s=0' : ''}`
+      ],
       ...['-f', 'lavfi', '-i', `sine=f=${300 + i * 60}:d=${seg}`],
       ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'],
       join(proyecto, 'clips', `${id}.mp4`)
@@ -1344,7 +1352,7 @@ const DURA: Record<string, number> = { empuje: 0.35, zoom: 0.4, desenfoque: 0.5,
 let corte = ''
 /** Los dos clips de 1 s de las pruebas, unidos sin transición: los cuadros 0-29 son el primero y 30-59 el segundo. */
 function deCorte(): string {
-  if (!corte) corte = exportar('tr-corte', 2, 1, 30, {}).mp4
+  if (!corte) corte = exportar('tr-corte', 2, 1, 30, {}, true).mp4
   return corte
 }
 
@@ -1392,9 +1400,14 @@ function aQueSeParece(tipo: string, p: Required<ParamsPrueba>, k: number, F: num
  * con la cuenta a mano sobre los mismos cuadros del export sin transición. Da la MAD de cada uno.
  */
 function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, ks?: number[], vecinos = false) {
-  const r = exportar(nombre, 2, 1, 30, {
-    'esc-01': { transicion: tipo, ...(Object.keys(params).length ? { transicionParams: params } : {}) }
-  })
+  const r = exportar(
+    nombre,
+    2,
+    1,
+    30,
+    { 'esc-01': { transicion: tipo, ...(Object.keys(params).length ? { transicionParams: params } : {}) } },
+    true
+  )
   // La de la salida empieza `k0` cuadros después del primero y dura `F`: la línea de tiempo dura 2 s menos la unión.
   const F = Math.floor(DURA[tipo] * 30 + 0.5)
   const k0 = Math.floor((1 - DURA[tipo]) * 30 + 0.5)
@@ -1491,114 +1504,4 @@ test('lo que vale cada transición sin sus ajustes es lo mismo en unir.py y en e
     py.curvas,
     CURVAS_ANIM.map((c) => c.id)
   )
-})
-
-// DIAGNÓSTICO TEMPORAL (#278): qué filtro cambia los colores con este FFmpeg. Se quita en el siguiente commit.
-test('diagnóstico temporal: colores tras cada filtro', { skip: !hay }, () => {
-  const dir = mkdtempSync(join(tmpdir(), 'hermit-diag-'))
-  const cadenas: [string, string][] = [
-    ['nada', '[0]null[v]'],
-    ['gblur', '[0]gblur=sigma=0.3[v]'],
-    ['gblur-yuv', '[0]format=yuv420p,gblur=sigma=0.3,format=yuv420p[v]'],
-    ['perspective', '[0]perspective=x0=0:y0=0:x1=W:y1=0:x2=0:y2=H:x3=W:y3=H:eval=frame[v]'],
-    ['hstack', '[0]split[p][q];[p][q]hstack=inputs=2,crop=360:640:0:0:exact=1[v]'],
-    ['xfade', '[0]split[p][q];[p][q]xfade=transition=fade:duration=0.1:offset=0[v]'],
-    [
-      'concat',
-      '[0]split[p][q];[p]trim=end_frame=1[p1];[q]trim=start_frame=1,setpts=PTS-STARTPTS[q1];[p1][q1]concat=n=2:v=1:a=0[v]'
-    ]
-  ]
-  const fuente = join(dir, 'f.mp4')
-  const base: Record<string, Buffer> = {}
-  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=0.3,hue=h=50', '-pix_fmt', 'yuv420p', fuente)
-  for (const [n, g] of cadenas) {
-    const sale = join(dir, `${n}.mp4`)
-    const r = spawnSync('ffmpeg', [
-      '-v',
-      'verbose',
-      '-y',
-      '-i',
-      fuente,
-      '-filter_complex',
-      `${g}`,
-      '-map',
-      '[v]',
-      '-c:v',
-      'libx264',
-      '-crf',
-      '12',
-      '-color_primaries',
-      'bt709',
-      '-color_trc',
-      'bt709',
-      '-colorspace',
-      'bt709',
-      '-frames:v',
-      '3',
-      sale
-    ])
-    const log = (r.stderr?.toString() ?? '')
-      .split('\n')
-      .filter((l) => /auto_scale|scale_|colorspace|color_range|range|matrix/i.test(l))
-      .slice(0, 8)
-    const y = spawnSync(
-      'ffmpeg',
-      ['-v', 'error', '-i', sale, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
-      { maxBuffer: 1 << 24 }
-    ).stdout
-    const yuv = spawnSync('ffmpeg', ['-v', 'error', '-i', sale, '-frames:v', '1', '-f', 'rawvideo', '-'], {
-      maxBuffer: 1 << 24
-    }).stdout
-    base[n] = yuv
-    const ref = base.nada
-    let d = 0
-    let sg = 0
-    for (let q = 0; q < 360 * 640; q++) {
-      d += Math.abs(yuv[q] - ref[q])
-      sg += yuv[q] - ref[q]
-    }
-    const tags = (
-      spawnSync('ffprobe', [
-        '-v',
-        'error',
-        '-show_entries',
-        'stream=pix_fmt,color_range,color_space',
-        '-of',
-        'csv',
-        sale
-      ]).stdout?.toString() ?? ''
-    ).trim()
-    console.log(
-      `DIAG ${n} madY ${(d / (360 * 640)).toFixed(2)} sesgo ${(sg / (360 * 640)).toFixed(2)} gray0 ${y[0]} | ${tags} | ${log.join(' // ').slice(0, 600)}`
-    )
-  }
-  rmSync(dir, { recursive: true, force: true })
-})
-
-// DIAGNÓSTICO TEMPORAL (#278): las conversiones que mete FFmpeg en el export de cada transición. Se quita después.
-test('diagnóstico temporal: conversiones en el export', { skip: !hay || process.platform !== 'linux' }, () => {
-  const dir = mkdtempSync(join(tmpdir(), 'hermit-diag-'))
-  const real = spawnSync('sh', ['-c', 'command -v ffmpeg']).stdout.toString().trim()
-  const log = join(dir, 'log.txt')
-  writeFileSync(
-    join(dir, 'ffmpeg'),
-    `#!/bin/sh\nfor a; do shift; if [ "$a" = error ]; then set -- "$@" verbose; else set -- "$@" "$a"; fi; done\nexec "${real}" "$@" 2>>"${log}"\n`,
-    { mode: 0o755 }
-  )
-  const antes = process.env.PATH
-  process.env.PATH = `${dir}:${antes}`
-  try {
-    for (const tipo of ['empuje', 'latigazo', 'zoom', 'giro']) {
-      writeFileSync(log, '')
-      exportar(`diag-${tipo}`, 2, 1, 30, { 'esc-01': { transicion: tipo } })
-      const lineas = readFileSync(log, 'utf8')
-        .split('\n')
-        .filter((l) => /auto_scale|csp:|range:|utvideo|Stream #/.test(l) && !/aresample|aac|pcm/.test(l))
-        .map((l) => l.replace(/ @ 0x[0-9a-f]+/, ''))
-      console.log(`DIAGX ${tipo} ${[...new Set(lineas)].slice(0, 40).join(' // ')}`)
-    }
-  } finally {
-    process.env.PATH = antes
-    rmSync(dir, { recursive: true, force: true })
-  }
 })
