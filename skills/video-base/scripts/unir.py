@@ -106,6 +106,13 @@ MEDIDAS_SUB = {
     "margenX": 0.06,
     "interlineado": 1.2,
     "subirSlide": 45,
+    "animacion": "pop",
+    "textosAncho": 0.86,
+    "renglones": 2,
+    "anchoMayus": 0.74,
+    "anchoMinus": 0.6,
+    "anchoEspacio": 0.3,
+    "franjaBotones": 0.84,
     "espaciado": {
         "clasico": 0.01,
         "impacto": 0.01,
@@ -135,6 +142,152 @@ def letra_subtitulos(ancho: int, alto: int, tamano=None) -> float:
 
 def letra_textos(ancho: int, alto: int, tamano=None) -> float:
     return _letra(ancho, alto, tamano, MEDIDAS_SUB["textos"], MEDIDAS_SUB["textosMinima"])
+
+
+def letra_texto(ancho: int, alto: int, ov: dict, tamano_sub=None) -> float:
+    """La letra de un texto: con `tamano` propio (los nuevos) no depende de los subtítulos; sin él, el 90 % de la suya,
+    como se exportó siempre. Como `letraTexto` de `shared/subtitulos.ts`."""
+    propio = ov.get("tamano")
+    if isinstance(propio, (int, float)) and not isinstance(propio, bool) and propio > 0:
+        return _letra(ancho, alto, propio, 1, MEDIDAS_SUB["textosMinima"])
+    return letra_textos(ancho, alto, tamano_sub)
+
+
+# --- Páginas y renglones (Spec 22.B2, T7) ---------------------------------------------------------------------------
+# La misma cuenta que `paginarSubtitulos` de `shared/subtitulos.ts`, paso a paso y en el mismo orden (los anchos salen
+# iguales hasta el último bit): la previa, Remotion y el ASS dibujan las mismas páginas con los mismos renglones.
+# `server/subtitulos.test.ts` compara las dos.
+
+def en_caja(texto: str, plantilla) -> str:
+    return texto if (plantilla or "clasico") in ("minimal", "tiktok") else texto.upper()
+
+
+def ancho_em(palabra: str, espaciado: float) -> float:
+    mayus = sum(1 for c in palabra if c.lower() != c)
+    otras = len(palabra) - mayus
+    m = MEDIDAS_SUB
+    return mayus * m["anchoMayus"] + otras * m["anchoMinus"] + (mayus + otras) * espaciado
+
+
+def _ancho_renglon(anchos: list[float], espacio: float, desde: int, hasta: int) -> float:
+    w = 0.0
+    for i in range(desde, hasta):
+        w = w + espacio + anchos[i] if i > desde else anchos[i]
+    return w
+
+
+def renglones_voraces(anchos: list[float], espacio: float, util: float) -> list[int]:
+    out: list[int] = []
+    n = 0
+    w = 0.0
+    for a in anchos:
+        if n > 0 and w + espacio + a > util:
+            out.append(n)
+            n, w = 1, a
+        else:
+            w = w + espacio + a if n > 0 else a
+            n += 1
+    if n > 0:
+        out.append(n)
+    return out
+
+
+def renglones_parejos(anchos: list[float], espacio: float, k: int) -> list[int]:
+    n = len(anchos)
+    if k <= 1 or n <= 1:
+        return [n] if n else []
+    mejor = {"w": math.inf, "cortes": [n]}
+
+    def probar(desde: int, quedan: int, cortes: list[int], max_w: float) -> None:
+        if max_w >= mejor["w"]:
+            return
+        if quedan == 1:
+            w = max(max_w, _ancho_renglon(anchos, espacio, desde, n))
+            if w < mejor["w"]:
+                mejor["w"] = w
+                mejor["cortes"] = [*cortes, n - desde]
+            return
+        for hasta in range(desde + 1, n - (quedan - 1) + 1):
+            probar(hasta, quedan - 1, [*cortes, hasta - desde], max(max_w, _ancho_renglon(anchos, espacio, desde, hasta)))
+
+    probar(0, min(k, n), [], 0.0)
+    return mejor["cortes"]
+
+
+def paginas(anchos: list[float], espacio: float, util: float, maximo: int) -> list[tuple[int, int]]:
+    n = len(anchos)
+    if not n:
+        return []
+    total = len(renglones_voraces(anchos, espacio, util))
+    if total <= maximo:
+        return [(0, n)]
+    objetivo = math.ceil(total / maximo)
+    out: list[tuple[int, int]] = []
+    desde = 0
+    while desde < n:
+        quedan = max(1, objetivo - len(out))
+        if quedan == 1 and len(renglones_voraces(anchos[desde:], espacio, util)) <= maximo:
+            out.append((desde, n))
+            break
+        meta = _ancho_renglon(anchos, espacio, desde, n) / quedan
+        hasta = desde + 1
+        w = anchos[desde]
+        while hasta < n:
+            mas = espacio + anchos[hasta]
+            if w + mas / 2 > meta:
+                break
+            if len(renglones_voraces(anchos[desde:hasta + 1], espacio, util)) > maximo:
+                break
+            w += mas
+            hasta += 1
+        out.append((desde, hasta))
+        desde = hasta
+    return out
+
+
+def paginar_subtitulos(subs: list[dict] | None, ancho: int, alto: int, sub_estilo: dict | None) -> list[dict] | None:
+    """Los subtítulos partidos en páginas de `renglones` renglones como mucho, cada una con `lineas` (cuántas palabras
+    lleva cada renglón). Sin `renglones` (los proyectos de antes) vuelven tal cual."""
+    est = sub_estilo or {}
+    maximo = est.get("renglones")
+    if not subs or not isinstance(maximo, int) or isinstance(maximo, bool) or maximo < 1:
+        return subs
+    letra = letra_subtitulos(ancho, alto, est.get("tamano"))
+    plantilla = str(est.get("plantilla") or "clasico")
+    espaciado = MEDIDAS_SUB["espaciado"].get(plantilla, MEDIDAS_SUB["espaciado"]["clasico"])
+    util = (ancho * (1 - 2 * MEDIDAS_SUB["margenX"])) / letra
+    espacio = MEDIDAS_SUB["anchoEspacio"] + espaciado
+    out: list[dict] = []
+    for sub in subs:
+        pals = sub.get("palabras") or []
+        con_palabras = bool(pals)
+        palabras = [str(p.get("t") or "") for p in pals] if con_palabras else [p for p in re.split(r"\s+", str(sub.get("texto") or "")) if p]
+        if not palabras:
+            out.append(sub)
+            continue
+        anchos = [ancho_em(en_caja(p, plantilla), espaciado) for p in palabras]
+        pags = paginas(anchos, espacio, util, maximo)
+        letras = [len(p) for p in palabras]
+        total_letras = sum(letras) or 1
+        ini_sub = float(sub.get("inicio", 0) or 0)
+        fin_sub = float(sub.get("fin", 0) or 0)
+
+        def inicio_de(i: int) -> float:
+            if con_palabras:
+                return float(pals[i].get("s", 0) or 0)
+            return ini_sub + ((fin_sub - ini_sub) * sum(letras[:i])) / total_letras
+
+        for k, (desde, hasta) in enumerate(pags):
+            ini = ini_sub if k == 0 else min(fin_sub, max(ini_sub, inicio_de(desde)))
+            fin = fin_sub if k == len(pags) - 1 else min(fin_sub, max(ini_sub, inicio_de(hasta)))
+            trozo = anchos[desde:hasta]
+            pag = {**sub, "id": sub.get("id") if k == 0 else f"{sub.get('id')}-{k + 1}", "inicio": ini, "fin": fin,
+                   "texto": " ".join(palabras[desde:hasta]),
+                   "lineas": renglones_parejos(trozo, espacio, len(renglones_voraces(trozo, espacio, util)))}
+            if con_palabras:
+                pag["palabras"] = pals[desde:hasta]
+            out.append(pag)
+    return out
 
 
 @functools.cache
@@ -288,6 +441,19 @@ def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fi
     rc = proc.wait()
     if rc != 0:
         raise subprocess.CalledProcessError(rc, cmd)
+
+
+def props_overlays(ancho: int, alto: int, fps, duracion: float, formato: str, subs: list[dict] | None,
+                   sub_estilo: dict, textos: list[dict]) -> dict:
+    """Lo que recibe el overlay de Remotion: los subtítulos ya en páginas (si el proyecto tiene `renglones`) y los
+    textos con la animación de la tabla si no dicen la suya, como los dibujan la previa y el ASS."""
+    return {
+        "ancho": ancho, "alto": alto, "fps": fps, "duracion": duracion,
+        "formato": formato, "subtitulos": paginar_subtitulos(subs, ancho, alto, sub_estilo) or [],
+        "subEstilo": sub_estilo,
+        "textos": [t if not isinstance(t, dict) or t.get("animacion") else {**t, "animacion": MEDIDAS_SUB["animacion"]}
+                   for t in textos],
+    }
 
 
 def _render_overlay(props_p: Path, destino: Path) -> bool:
@@ -1556,31 +1722,45 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
             if fin <= ini:
                 continue
             items = []
-            for w in (sb.get("palabras") or []):
+            # Con máximo de renglones, la página trae sus renglones (`lineas`, de `paginar_subtitulos`): se dibujan
+            # esos, los mismos de la previa y de Remotion. Sin él, el corte se mide como hasta ahora.
+            lineas_pag = sb.get("lineas") if isinstance(sb.get("lineas"), list) else None
+            bordes = {sum(lineas_pag[:j]) for j in range(1, len(lineas_pag))} if lineas_pag else set()
+            cortes_lin: set[int] = set()
+            for k, w in enumerate(sb.get("palabras") or []):
+                if k in bordes:
+                    cortes_lin.add(len(items))
                 wt = a_caja(re.sub(r"[{}\\]", "", str(w.get("t") or "")))
                 if wt:
                     items.append((wt, float(w.get("s", 0) or 0), float(w.get("e", 0) or 0)))
             if not items:
                 txt = a_caja(re.sub(r"[{}\\]", "", str(sb.get("texto") or "")))
+                if txt and lineas_pag:
+                    pals_txt = txt.split()
+                    trozos, i0 = [], 0
+                    for c in lineas_pag:
+                        trozos.append(" ".join(pals_txt[i0:i0 + c]))
+                        i0 += c
+                    txt = "\\N".join(t for t in trozos if t)
                 if txt:
                     lineas.append(f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}{{\\c{color_pri}}}{txt}")
                 continue
             if medidor is None:
                 partes = []
-                for wt, s, e in items:
+                for k, (wt, s, e) in enumerate(items):
                     dur_cs = max(5, int(round((e - s) * 100)))
-                    partes.append(f"{{\\kf{dur_cs}}}{wt}")
+                    partes.append(("\\N" if k in cortes_lin else "") + f"{{\\kf{dur_cs}}}{wt}")
                 lineas.append(
                     f"Dialogue: 0,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{pref_ass}"
-                    f"{{\\1c{color_acc}\\2c{color_pri}}}{' '.join(partes)}"
+                    f"{{\\1c{color_acc}\\2c{color_pri}}}{' '.join(partes)}".replace(" \\N", "\\N")
                 )
                 continue
             vis: list[list[tuple[str, float, float, float]]] = []
             cur: list[tuple[str, float, float, float]] = []
             cur_w = 0.0
-            for wt, s, e in items:
+            for k, (wt, s, e) in enumerate(items):
                 wpx = medidor(wt)
-                if cur and cur_w + esp_w + wpx > usable:
+                if cur and (k in cortes_lin if lineas_pag else cur_w + esp_w + wpx > usable):
                     vis.append(cur)
                     cur, cur_w = [(wt, s, e, wpx)], wpx
                 else:
@@ -1664,11 +1844,15 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
         py = round(float(ov.get("y", 0.22) or 0.22) * alto)
         esc = round(float(ov.get("escala", 1.0) or 1.0) * 100)
         col = _hex_to_ass(str(ov.get("color") or "#ffffff"), "&H00FFFFFF&")
-        anim = str(ov.get("animacion") or "pop")
+        anim = str(ov.get("animacion") or MEDIDAS_SUB["animacion"])
+        # Un texto con tamaño propio (los nuevos) tiene su letra y llega al `textosAncho` del cuadro, como en la
+        # previa y en Remotion; los de antes siguen con la de los subtítulos y sus márgenes de siempre.
+        letra_ov = letra_texto(ancho, alto, ov, est.get("tamano"))
+        margen_ov = round(ancho * (1 - MEDIDAS_SUB["textosAncho"]) / 2) if ov.get("tamano") else 0
         # Misma lista que FUENTES_TEXTO en shared/recortes.ts: el id viaja en recortes.json y aquí se traduce
         # al nombre de familia con que fontconfig registra cada TTF de assets/fonts.
         familia = FAMILIA_FUENTE.get(str(ov.get("fuente") or ""), "Inter ExtraBold")
-        tags = f"\\pos({px},{py})\\an5\\fscx{esc}\\fscy{esc}\\fn{familia}\\fs{tamano_ass(familia, letra_txt)}\\c{col}"
+        tags = f"\\pos({px},{py})\\an5\\fscx{esc}\\fscy{esc}\\fn{familia}\\fs{tamano_ass(familia, letra_ov)}\\c{col}"
         if anim == "fade":
             tags += "\\fad(220,220)"
         elif anim == "pop":
@@ -1680,7 +1864,7 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
             tags += f"\\3c{bg}\\bord{round(letra * 0.28)}\\shad0"
         elif ov.get("plantilla") == "minimal":
             tags += "\\bord0\\shad0"
-        lineas.append(f"Dialogue: 1,{tiempo(t0)},{tiempo(t1)},Overlay,,0,0,0,,{{{tags}}}{txt}")
+        lineas.append(f"Dialogue: 1,{tiempo(t0)},{tiempo(t1)},Overlay,,{margen_ov},{margen_ov},0,,{{{tags}}}{txt}")
     return cabeza + "\n".join(lineas) + "\n"
 
 
@@ -2289,11 +2473,9 @@ def main() -> None:
         subs_overlay = subtitulos_edit if subtitulos_edit is not None else (subs_de_segmentos(segmentos) or None)
     if subs_overlay or textos_extra:
         props_p = revision / "overlays.json"
-        props_p.write_text(json.dumps({
-            "ancho": ancho, "alto": alto, "fps": fps_salida, "duracion": round(largo + 0.2, 2),
-            "formato": formato, "subtitulos": subs_overlay or [], "subEstilo": sub_estilo,
-            "textos": textos_extra,
-        }, ensure_ascii=False), encoding="utf-8")
+        props_p.write_text(json.dumps(
+            props_overlays(ancho, alto, fps_salida, round(largo + 0.2, 2), formato, subs_overlay, sub_estilo, textos_extra),
+            ensure_ascii=False), encoding="utf-8")
         candidato = revision / "overlays.mov"
         try:
             if _render_overlay(props_p, candidato) and candidato.exists():
@@ -2313,7 +2495,8 @@ def main() -> None:
             subs_p = subs_de_segmentos(segmentos) or None
         blqs = [] if ("--sin-subtitulos" in sys.argv or es_post or subs_p is not None) else bloques(segmentos)
         (revision / "subtitulos.ass").write_text(
-            ass(blqs, ancho, alto, sub_estilo=sub_estilo, textos=textos_extra, subs_palabras=subs_p),
+            ass(blqs, ancho, alto, sub_estilo=sub_estilo, textos=textos_extra,
+                subs_palabras=paginar_subtitulos(subs_p, ancho, alto, sub_estilo)),
             encoding="utf-8-sig",
             newline="\n",
         )
