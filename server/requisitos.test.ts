@@ -3,7 +3,16 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { aguantaCuda, elegirPython, motorDe, moverPython, pasoDePip, sinRueda } from './requisitos.ts'
+import {
+  aguantaCuda,
+  elegirPython,
+  faltaFfmpeg,
+  ffmpegAlcanza,
+  motorDe,
+  moverPython,
+  pasoDePip,
+  sinRueda
+} from './requisitos.ts'
 
 function carpetas() {
   const raiz = mkdtempSync(join(tmpdir(), 'hermit-mover-'))
@@ -99,4 +108,14 @@ test('de varios Python de Hermit se usa el suyo y, entre iguales, el más nuevo'
     elegirPython([], () => 0),
     undefined
   )
+})
+
+test('FFmpeg sirve desde la 6.0: uno más viejo cuenta como que falta y se dice por qué', () => {
+  for (const v of ['6.0', '6.1.1', '7.1', '8.0.1']) assert.ok(ffmpegAlcanza(v), v)
+  for (const v of ['5.1.2', '4.4.2', '4.4']) assert.ok(!ffmpegAlcanza(v), v)
+  // Una compilación de git no dice su número (`ffmpeg version N-112345-g…`): se da por buena.
+  assert.ok(ffmpegAlcanza(''))
+  assert.equal(faltaFfmpeg('5.1.2'), 'Tienes FFmpeg 5.1.2 y hace falta 6.0 o uno más nuevo: Hermit baja el suyo.')
+  assert.equal(faltaFfmpeg('6.1.1'), undefined)
+  assert.equal(faltaFfmpeg(null), undefined)
 })
