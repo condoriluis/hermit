@@ -277,3 +277,19 @@ test('la plantilla dibuja los comentarios y los letreros solo desde la lista', (
     [['comentario', 'tarjeta']]
   )
 })
+
+test('una entrada de la lista sin uno de sus campos no se dibuja ni se declara: falla y dice cuál', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-reel-'))
+  try {
+    // Sin `hace`, el video dibujaría el «5 d» del componente y la fila no lo diría: no puede pasar.
+    const { hace: _, ...sinHace } = LISTA[0]
+    await assert.rejects(declarar(await reel(trabajo, [sinHace])), /"comentario".*hace/)
+    rmSync(join(trabajo, 'reel-prueba'), { recursive: true, force: true })
+    const letrero = { id: 'letrero', tipo: 'texto' }
+    await assert.rejects(declarar(await reel(trabajo, [letrero])), /"letrero".*texto/)
+  } finally {
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
