@@ -1,5 +1,5 @@
 /**
- * La interfaz: lo que el servidor contesta a todo lo que no es de `/api` (ni lo atendió su tabla), con la cabecera de
+ * La interfaz: lo que el servidor contesta a todo lo que no es de `/api` (ni lo atendió su tabla), con sus cabeceras de
  * CSP. En el repo la sirve Vite, que la recarga con cada cambio; en la app que se vende, `estaticos`, ya armada.
  * `server/index.ts` la arma una vez, antes de atender peticiones (`await interfaz(APP, server)`).
  */
@@ -7,27 +7,51 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { VENTA } from '../shared/venta.ts'
 import { estaticos } from './estaticos.ts'
+import { COBRO } from './licencia.ts'
 
 /**
- * Primera pasada de CSP, solo en reporte: nada se bloquea, los avisos salen en la consola del navegador para ver qué
- * rompería una política de verdad. `unsafe-inline` en script y style hace falta hoy (el index trae un módulo en línea y
- * los componentes usan estilos en línea); afinarla es el paso siguiente cuando el reporte salga limpio.
+ * La CSP que se aplica, paso 1: nada en `web/` usa `<object>`, `<embed>` ni `<base>`, y a la interfaz solo la enmarca
+ * ella misma (Novedades). Va solo en la interfaz: las respuestas de `/api` no cambian.
  */
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
-  "font-src 'self'",
-  "connect-src 'self' ws: wss:",
-  "worker-src 'self' blob:",
-  "frame-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self'"
-].join('; ')
+const CSP = "object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+
+/** El Worker del cobro, de donde vienen las imágenes y los videos de la comunidad. Sin uno válido, ninguno. */
+const NUBE = URL.canParse(COBRO) ? new URL(COBRO).origin : ''
+
+/**
+ * El resto, solo en reporte: nada se bloquea, los avisos salen en la consola del navegador para ver qué rompería una
+ * política de verdad. Trae solo lo que la interfaz de verdad carga, para que el reporte enseñe problemas reales:
+ * - la fuente en línea de `web/index.html` (su hoja y sus archivos);
+ * - las miniaturas de los videos de Ideas (`miniatura` de web/src/IdeasBase.tsx);
+ * - las imágenes y los videos de la comunidad, del Worker del cobro;
+ * - los marcos en la otra dirección de esta computadora, en el mismo puerto (Monitor, RecortesClip y Visor3D).
+ * `unsafe-inline` en script y style hace falta hoy (el index trae un módulo en línea y los componentes usan estilos en
+ * línea); afinarla es el paso siguiente cuando el reporte salga limpio. Lo que ya se aplica (`CSP`) no se repite aquí.
+ */
+const reporte = (puerto: number) =>
+  [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    `img-src 'self' data: blob: https://i.ytimg.com ${NUBE}`,
+    `media-src 'self' blob: ${NUBE}`,
+    "font-src 'self' https://fonts.gstatic.com",
+    "connect-src 'self' ws: wss:",
+    "worker-src 'self' blob:",
+    `frame-src 'self' blob: http://127.0.0.1:${puerto} http://localhost:${puerto}`,
+    "form-action 'self'"
+  ].join('; ')
+
+/** `servir` con las dos CSP en lo que es de la interfaz; lo de `/api` que llega hasta aquí sale sin ellas. */
+export function conCsp(servir: (req: IncomingMessage, res: ServerResponse) => void) {
+  return (req: IncomingMessage, res: ServerResponse) => {
+    if (!req.url?.startsWith('/api/')) {
+      res.setHeader('Content-Security-Policy', CSP)
+      res.setHeader('Content-Security-Policy-Report-Only', reporte(req.socket.localPort ?? 0))
+    }
+    servir(req, res)
+  }
+}
 
 /** Lo que sirve la interfaz, con su CSP. `server`: el de Hermit, donde Vite engancha su recarga (HMR). */
 export async function interfaz(app: string, server: Server) {
@@ -36,10 +60,7 @@ export async function interfaz(app: string, server: Server) {
   const servir = VENTA
     ? estaticos(join(app, 'web'))
     : await interfazDelRepo(app, server, await import('vite'), (await import('@vitejs/plugin-react')).default)
-  return (req: IncomingMessage, res: ServerResponse) => {
-    res.setHeader('Content-Security-Policy-Report-Only', CSP)
-    servir(req, res)
-  }
+  return conCsp(servir)
 }
 
 /**
