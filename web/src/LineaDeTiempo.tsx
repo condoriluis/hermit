@@ -73,6 +73,8 @@ export type TextoClip = {
   delEstilo?: boolean
   /** Esa capa ya no es como la hizo el estilo: lleva la marca «cambiada». */
   cambiada?: boolean
+  /** Lo que el Editor avisa de ella (no cabe, se tapa con otra): lleva la marca de aviso (issue 186). */
+  aviso?: string
 }
 
 /** Clip de audio en timeline (audio de clip enlazado, audio separado o música). */
@@ -1436,13 +1438,13 @@ const PistaTextos = memo(function PistaTextos({
           <div
             key={t.id}
             data-id={t.id}
-            className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${t.delEstilo ? ' del-estilo' : ''}${t.cambiada ? ' cambiada' : ''}${elegido === t.id ? ' elegida' : ''}`}
+            className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${t.delEstilo ? ' del-estilo' : ''}${t.cambiada ? ' cambiada' : ''}${t.aviso ? ' con-aviso' : ''}${elegido === t.id ? ' elegida' : ''}`}
             style={{ left: t.desde * porSeg, width: w, top: 4 + (carriles[i] ?? 0) * ALTO_TEXTO }}
             title={
               t.fija
                 ? `${t.texto} · del estilo, aún no se edita`
                 : t.delEstilo
-                  ? `${t.texto} · del estilo${t.cambiada ? ', cambiada' : ''}`
+                  ? `${t.texto} · del estilo${t.cambiada ? ', cambiada' : ''}${t.aviso ? ` · ${t.aviso}` : ''}`
                   : undefined
             }
             onPointerDown={(e) => moverTexto(e, t)}
@@ -1451,6 +1453,7 @@ const PistaTextos = memo(function PistaTextos({
             {t.fija && w >= 40 && (
               <Icono de={t.capa === 'material' ? 'imagen' : 'candado'} className="ico texto-clip-ico" />
             )}
+            {t.aviso && w >= 24 && <Icono de="alerta" className="ico texto-clip-ico aviso" />}
             {t.cambiada && w >= 40 && <Icono de="lapiz" className="ico texto-clip-ico" />}
             <span className="texto-clip-etq">{t.texto}</span>
             {editar?.onTextoBorde && !t.fija && w >= 18 && (
