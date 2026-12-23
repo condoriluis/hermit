@@ -6,8 +6,9 @@
  * - `bytes(req, { max })`: el cuerpo crudo, en memoria.
  * - `guardarCuerpo(req, destino, { max })`: el cuerpo a disco sin cargarlo entero; si pasa el tope, borra lo escrito.
  *
- * Lo que pasa del tope es `ErrorHttp(413)`; un JSON mal escrito o con otra forma, `ErrorHttp(400)`. La ruta no los
- * atrapa: `responderError`, en `server/index.ts`, los contesta con su estado, y cualquier otro error sigue en 500.
+ * Lo que pasa del tope es `ErrorHttp(413)`, con el texto de siempre o el `aviso` que pide la ruta; un JSON mal escrito
+ * o con otra forma, `ErrorHttp(400)`. La ruta no los atrapa: `responderError`, en `server/index.ts`, los contesta con
+ * su estado, y cualquier otro error sigue en 500.
  */
 import { createWriteStream, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -48,31 +49,45 @@ function legible(max: number): string {
   return `${max} bytes`
 }
 
-const demasiadoGrande = (max: number) => new ErrorHttp(413, `Es demasiado grande: el límite es de ${legible(max)}.`)
+/** El tope de una lectura y, si la ruta lo quiere, el texto de su 413 en vez del de siempre. */
+type Tope = { max: number; aviso?: string }
 
-/** Los trozos del cuerpo, contados al llegar. Si pasan de `max`, o lo anuncia `content-length`, corta con 413. */
-async function* contados(req: IncomingMessage, max: number): AsyncGenerator<Buffer> {
-  if (Number(req.headers['content-length'] ?? 0) > max) throw demasiadoGrande(max)
+const demasiadoGrande = ({ max, aviso }: Tope) =>
+  new ErrorHttp(413, aviso ?? `Es demasiado grande: el límite es de ${legible(max)}.`)
+
+/**
+ * Los trozos del cuerpo, contados al llegar. Si pasan del tope, o lo anuncia `content-length`, corta con 413. Al cortar
+ * no destruye la petición: lo que falta se descarta, y el cliente lee el 413 en vez de un corte de la conexión.
+ */
+async function* contados(req: IncomingMessage, tope: Tope): AsyncGenerator<Buffer> {
+  if (Number(req.headers['content-length'] ?? 0) > tope.max) throw demasiadoGrande(tope)
   let recibidos = 0
-  for await (const trozo of req as AsyncIterable<Buffer>) {
-    recibidos += trozo.length
-    if (recibidos > max) throw demasiadoGrande(max)
-    yield trozo
+  try {
+    for await (const trozo of req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
+      recibidos += trozo.length
+      if (recibidos > tope.max) throw demasiadoGrande(tope)
+      yield trozo
+    }
+  } finally {
+    req.resume()
   }
 }
 
-/** El cuerpo crudo. Sin `max` se lee entero como antes, sin tope: la fase 5.3 se lo pone a cada ruta. */
-export async function bytes(req: IncomingMessage, { max }: { max?: number } = {}): Promise<Buffer> {
+/** El cuerpo crudo. Sin tope se lee entero como antes: solo lo hace el `cuerpo<T>` sin esquema, hasta la fase 5.7. */
+export async function bytes(req: IncomingMessage, tope?: Tope): Promise<Buffer> {
   const trozos: Buffer[] = []
-  for await (const trozo of max === undefined ? req : contados(req, max)) trozos.push(trozo as Buffer)
+  for await (const trozo of tope ? contados(req, tope) : req) trozos.push(trozo as Buffer)
   return Buffer.concat(trozos)
 }
 
 /** Escribe el cuerpo en `destino` a medida que llega. Si falla o pasa de `max`, no deja el archivo a medias. */
-export async function guardarCuerpo(req: IncomingMessage, destino: string, { max }: { max: number }): Promise<void> {
+export async function guardarCuerpo(req: IncomingMessage, destino: string, tope: Tope): Promise<void> {
+  const archivo = createWriteStream(destino)
   try {
-    await pipeline(contados(req, max), createWriteStream(destino))
+    await pipeline(contados(req, tope), archivo)
   } catch (error) {
+    // El archivo se abre sin esperar, y puede aparecer después del error: se borra cuando ya está cerrado.
+    if (!archivo.closed) await new Promise((cerrado) => archivo.once('close', cerrado))
     rmSync(destino, { force: true })
     throw error
   }

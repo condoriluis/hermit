@@ -1796,11 +1796,9 @@ export function redes(
     if (path === '/api/redes/facebook/fotos' && post) {
       const contentType = String(req.headers['content-type'] ?? '')
       if (!contentType.startsWith('image/')) return json(res, 400, { error: 'Solo imágenes' })
-      const crudo = await bytes(req).catch(() => null)
-      if (!crudo?.length) return json(res, 400, { error: 'No llegó la imagen' })
       // El límite es el de la nube: si aquí se aceptara más, la subida fallaría después con un error más confuso.
-      if (crudo.length > 8 * 1024 * 1024)
-        return json(res, 400, { error: 'La imagen pasa de 8 MB: Facebook no la acepta.' })
+      const crudo = await bytes(req, { max: 8 * 1024 * 1024, aviso: 'La imagen pasa de 8 MB: Facebook no la acepta.' })
+      if (!crudo.length) return json(res, 400, { error: 'No llegó la imagen' })
       const ref = randomUUID()
       try {
         await nube(`/fb/fotos/${ref}`, {

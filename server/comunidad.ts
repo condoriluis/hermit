@@ -56,6 +56,8 @@ const IMAGENES: Record<string, string> = {
   '.webp': 'image/webp',
   '.gif': 'image/gif'
 }
+/** El tope de una imagen, el mismo del Worker (`PESO` en `licencias/src/comunidad.ts`): lo que pasa no sale de aquí. */
+const IMAGEN = { max: 10 * 1024 * 1024, aviso: 'La imagen pesa más de 10 MB.' }
 /** Lo que sube de un video: sus primeros segundos (lo dice también `web/src/Escribir.tsx`). */
 const SEGUNDOS = 5
 const execFileP = promisify(execFile)
@@ -401,7 +403,7 @@ export function comunidad(app: string, o: Opciones) {
         const tipo = url.searchParams.get('tipo') ?? ''
         if (!tipo.startsWith('image/'))
           throw new Rechazo(415, 'Aquí solo se suben imágenes; un video, elígelo de «Mis videos».')
-        return enviar(res, 200, await subir(await bytes(req), tipo))
+        return enviar(res, 200, await subir(await bytes(req, IMAGEN), tipo))
       }
       if (ruta === '/api/comunidad/video' && metodo === 'POST')
         return enviar(res, 200, await subirVideo((await cuerpo(req, PedidoVideo)).ruta))
