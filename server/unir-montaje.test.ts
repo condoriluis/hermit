@@ -389,3 +389,221 @@ test('un proyecto vacío con un audio: video negro del largo del audio, en el fo
   assert.equal(px.length, 1)
   assert.ok(px[0] <= 20, `el fondo es negro (${px[0]})`)
 })
+
+/* ---------- Solo el audio: la mezcla entera o un audio, en WAV o M4A (Spec 15.L) ---------- */
+
+/**
+ * Lo que daba `unir.py` antes de la Spec 15.L para el MP4 del proyecto de `proyectoConMusica` (un clip de 3 s y una
+ * música que acaba antes que él): el mismo grafo de cada tramo y del audio. Si un cambio a propósito los mueve, se
+ * vuelven a sacar del código de antes, nunca del nuevo.
+ */
+const GRAFOS_CON_MUSICA = ['audio0:96e417056f05c5ad', 'tramo0:f951afbc4fd9ffe2']
+
+/** La sonoridad integrada (LUFS) y el pico verdadero (dBTP) de un archivo, como la mide `ebur128`. */
+function sonoridad(archivo: string): { lufs: number; pico: number } {
+  const r = spawnSync(
+    'ffmpeg',
+    ['-nostdin', '-hide_banner', '-i', archivo, '-map', '0:a:0', '-af', 'ebur128=peak=true', '-f', 'null', '-'],
+    { encoding: 'utf8' }
+  )
+  const resumen = r.stderr.slice(r.stderr.lastIndexOf('Summary:'))
+  const lufs = /I:\s+(-?[\d.]+) LUFS/.exec(resumen)
+  const pico = /Peak:\s+(-?[\d.]+) dBFS/.exec(resumen)
+  assert.ok(lufs && pico, r.stderr)
+  return { lufs: Number(lufs[1]), pico: Number(pico[1]) }
+}
+
+/** Lo que dura un archivo de audio, según ffprobe. */
+const largoDe = (archivo: string): number =>
+  Number(
+    spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', archivo], {
+      encoding: 'utf8'
+    }).stdout.trim()
+  )
+
+/**
+ * Un proyecto con un clip de 3 s (su `hasta`, así Whisper no lo corta) y `audios` en `recortes.json`; los archivos de
+ * audio son tonos en estéreo de `audio/`, uno por nombre, de los segundos que se pidan. En estéreo, como la música: la
+ * mezcla lleva todo a estéreo, y un archivo mono pasaría con 3 dB menos en cada canal.
+ */
+function proyectoConMusica(
+  nombre: string,
+  audios: object[],
+  tonos: Record<string, number>,
+  clip: object = { hasta: 3 }
+): string {
+  const proyecto = join(carpeta, 'trabajo', nombre)
+  mkdirSync(join(proyecto, 'clips'), { recursive: true })
+  mkdirSync(join(proyecto, 'audio'), { recursive: true })
+  clipDePrueba(join(proyecto, 'clips', 'esc-01.mp4'), 3)
+  for (const [i, [archivo, seg]] of Object.entries(tonos).entries())
+    ffmpeg('-f', 'lavfi', '-i', `sine=f=${550 + i * 110}:d=${seg}`, '-ac', '2', join(proyecto, 'audio', archivo))
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({ version: 2, clips: { 'esc-01': clip }, formato: 'vertical', audios })
+  )
+  return proyecto
+}
+
+/** La música como la pone el Editor (`AUDIO_INSERTADO`): al 35 %, ducking de 65 % y fundidos de 0,02 s. */
+const musica = (extra: object) => ({
+  id: 'mus-1',
+  nombre: 'musica',
+  src: 'audio/musica.wav',
+  inicio: 0,
+  en: 0.5,
+  volumen: 0.35,
+  fadeIn: 0.02,
+  fadeOut: 0.02,
+  ducking: 0.65,
+  ...extra
+})
+
+test('el MP4 de un proyecto con música que acaba antes que el video es el de antes de la Spec 15.L', {
+  skip: !hay
+}, () => {
+  const proyecto = proyectoConMusica('mp4-musica', [musica({ fin: 2 })], { 'musica.wav': 5 })
+  unirEditor(proyecto, 'mp4-musica', '--formato', 'vertical')
+  assert.deepEqual(grafos(proyecto), GRAFOS_CON_MUSICA)
+})
+
+test('la mezcla entera sale en WAV y en M4A: dura lo que la línea, a −14 LUFS y con el pico ≤ −1 dBTP', {
+  skip: !hay
+}, () => {
+  // La música entra al segundo 1 y dura 5 s: pasa del final del video (3 s), que es donde acaba la mezcla.
+  const proyecto = proyectoConMusica('mezcla', [musica({ en: 1, fin: 5 })], { 'musica.wav': 5 })
+  for (const ext of ['wav', 'm4a']) {
+    const r = unirEditor(proyecto, 'mezcla', '--formato', 'vertical', '--solo-audio', ext)
+    // El mismo pedido otra vez, sin cambios, no se rehace.
+    const otra = unirEditor(proyecto, 'mezcla', '--formato', 'vertical', '--solo-audio', ext)
+    assert.match(otra.salida, /Nada cambió/)
+    const archivo = join(proyecto, 'out', `prueba-mezcla.${ext}`)
+    assert.match(r.salida, new RegExp(`Listo: .*prueba-mezcla\\.${ext}`))
+    assert.ok(Math.abs(largoDe(archivo) - 3) < 0.05, `${ext}: dura ${largoDe(archivo)} s y la línea 3 s`)
+    const s = sonoridad(archivo)
+    assert.ok(Math.abs(s.lufs + 14) <= 1, `${ext}: ${s.lufs} LUFS, y el MP4 va a −14`)
+    assert.ok(s.pico <= -1, `${ext}: el pico verdadero es ${s.pico} dBTP`)
+  }
+  // Sin grafo de video: la caché solo tiene el audio, y no se escribió ningún MP4.
+  assert.ok(
+    grafos(proyecto).every((g) => g.startsWith('audio')),
+    grafos(proyecto).join(', ')
+  )
+  assert.throws(() => readFileSync(join(proyecto, 'out', 'prueba-mezcla.mp4')))
+  // El formato es parte de la clave: tras el M4A, el WAV se vuelve a hacer y no se toma el de antes por bueno.
+  assert.doesNotMatch(unirEditor(proyecto, 'mezcla', '--solo-audio', 'wav').salida, /Nada cambió/)
+})
+
+test('la mezcla en M4A es el audio mismo del MP4: el mismo grafo y los mismos paquetes', { skip: !hay }, () => {
+  const proyecto = proyectoConMusica('igual', [musica({ fin: 2 })], { 'musica.wav': 5 })
+  unirEditor(proyecto, 'igual', '--formato', 'vertical')
+  const audioMp4 = grafos(proyecto).filter((g) => g.startsWith('audio'))
+  unirEditor(proyecto, 'igual', '--formato', 'vertical', '--solo-audio', 'm4a')
+  assert.deepEqual(
+    grafos(proyecto).filter((g) => g.startsWith('audio')),
+    audioMp4
+  )
+  const paquetes = (archivo: string) =>
+    spawnSync('ffmpeg', ['-v', 'error', '-i', archivo, '-map', '0:a', '-c', 'copy', '-f', 'framemd5', '-'], {
+      encoding: 'utf8'
+    })
+      .stdout.split('\n')
+      .filter((l) => l && !l.startsWith('#'))
+  const mp4 = paquetes(join(proyecto, 'out', 'prueba-igual.mp4'))
+  assert.ok(mp4.length > 10)
+  assert.deepEqual(paquetes(join(proyecto, 'out', 'prueba-igual.m4a')), mp4)
+  // Exportar el audio no le quita al MP4 su registro: el siguiente MP4 sin cambios se reutiliza.
+  assert.match(unirEditor(proyecto, 'igual', '--formato', 'vertical').salida, /Nada cambió/)
+})
+
+test('un audio solo: su recorte, su volumen y sus fundidos, al nivel de su fuente (sin master)', { skip: !hay }, () => {
+  // El tono va de 1 a 3 s de su archivo y entra al 0,5; el otro, al 50 %. El clip suena debajo, pero no sale.
+  const uno = { id: 'tono-1', nombre: 'tono', src: 'audio/tono.wav', inicio: 1, fin: 3, en: 0.5, volumen: 1 }
+  const audios = [
+    { ...uno, fadeIn: 0.3, fadeOut: 0.3 },
+    { ...uno, id: 'tono-2', src: 'audio/otro.wav', volumen: 0.5 },
+    musica({ fin: 2 })
+  ]
+  const proyecto = proyectoConMusica('pieza', audios, { 'tono.wav': 6, 'otro.wav': 6, 'musica.wav': 5 })
+  const fuente = pico(join(proyecto, 'audio', 'tono.wav'), 1.5, 2.5)
+  unirEditor(proyecto, 'pieza', '--formato', 'vertical', '--solo-audio', 'wav', '--audio-id', 'tono-1')
+  const wav = join(proyecto, 'out', 'prueba-pieza-tono-1.wav')
+  assert.ok(Math.abs(largoDe(wav) - 2) < 0.02, `dura ${largoDe(wav)} s: su recorte, de 1 a 3 s`)
+  const medio = pico(wav, 0.5, 1.5)
+  assert.ok(Math.abs(medio - fuente) < 0.3, `suena a ${medio} dBFS y su fuente a ${fuente}: sin master`)
+  assert.ok(pico(wav, 0, 0.05) < medio - 6, 'empieza con su fundido de entrada')
+  assert.ok(pico(wav, 1.95, 2) < medio - 6, 'acaba con su fundido de salida')
+  const sonoro = sonoridad(wav).lufs
+  assert.ok(Math.abs(sonoro + 14) > 2, `no se lleva a −14 LUFS (${sonoro})`)
+  // Al 50 %: 6 dB por debajo de su fuente. Y en M4A, del mismo largo.
+  unirEditor(proyecto, 'pieza', '--formato', 'vertical', '--solo-audio', 'm4a', '--audio-id', 'tono-2')
+  const m4a = join(proyecto, 'out', 'prueba-pieza-tono-2.m4a')
+  assert.ok(Math.abs(largoDe(m4a) - 2) < 0.05, `dura ${largoDe(m4a)} s`)
+  const mitad = pico(m4a, 0.5, 1.5)
+  assert.ok(Math.abs(mitad - (fuente - 6.02)) < 0.5, `al 50 % suena a ${mitad} dBFS: 6 dB bajo ${fuente}`)
+})
+
+test('una línea de tiempo sin pista principal exporta su audio hasta el final del último', { skip: !hay }, () => {
+  const proyecto = join(carpeta, 'trabajo', 'solo-audios')
+  mkdirSync(join(proyecto, 'audio'), { recursive: true })
+  ffmpeg('-f', 'lavfi', '-i', 'sine=f=330:d=2', join(proyecto, 'audio', 'a.wav'))
+  ffmpeg('-f', 'lavfi', '-i', 'sine=f=440:d=3', join(proyecto, 'audio', 'b.wav'))
+  const audios = [
+    { id: 'a', nombre: 'a', src: 'audio/a.wav', inicio: 0, fin: 0, en: 0.5, volumen: 1 },
+    { id: 'b', nombre: 'b', src: 'audio/b.wav', inicio: 0, fin: 0, en: 1, volumen: 1 }
+  ]
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({ version: 2, clips: {}, fuentes: [], subtitulos: [], formato: 'vertical', audios })
+  )
+  unirEditor(proyecto, 'solo-audios', '--solo-audio', 'wav')
+  const wav = join(proyecto, 'out', 'prueba-solo-audios.wav')
+  assert.ok(Math.abs(largoDe(wav) - 4) < 0.05, `dura ${largoDe(wav)} s: el segundo acaba a los 4 s`)
+  assert.ok(pico(wav, 3.2, 3.8) > -30, 'suena hasta el final')
+})
+
+test('la clave de reutilización cambia con el formato y con el audio elegido', { skip: !hay }, () => {
+  // Los mismos archivos fijos que la clave de antes de la Spec 15.H: sin pedir audio, la clave es esa.
+  const proyecto = join(carpeta, 'trabajo', 'clave-audio')
+  mkdirSync(proyecto, { recursive: true })
+  writeFileSync(join(proyecto, 'esc-01.mp4'), 'clip uno')
+  writeFileSync(join(proyecto, 'esc-02.mp4'), 'clip dos')
+  writeFileSync(join(proyecto, 'musica.wav'), 'musica')
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({ version: 2, clips: { 'esc-01': { hasta: 1 } }, audios: [{ src: 'musica.wav' }] })
+  )
+  const codigo = [
+    'import json, sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'clips = [Path("esc-01.mp4"), Path("esc-02.mp4")]',
+    'nada = Path.cwd() / "no-existe"',
+    'pedidos = [[], ["--solo-audio", "wav"], ["--solo-audio", "m4a"], ["--solo-audio", "wav", "--audio-id", "a"],',
+    '           ["--solo-audio", "wav", "--audio-id", "b"], ["--solo-audio", "m4a", "--audio-id", "a"]]',
+    'print(json.dumps([unir.clave_exportar(["v", "--estilo", "prueba", *p], Path("."), clips, "libx264", nada, nada,',
+    '                                      nada) for p in pedidos]))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8', cwd: proyecto })
+  assert.equal(r.status, 0, r.stderr)
+  const claves = JSON.parse(r.stdout) as string[]
+  // La del MP4 es la de siempre; cada formato y cada audio, la suya.
+  assert.equal(claves[0], CLAVE_DE_ANTES)
+  assert.equal(new Set(claves).size, claves.length)
+})
+
+test('la música que pasa del final del video se apaga con él, sin cortarse de golpe', { skip: !hay }, () => {
+  // El clip, mudo; la música entra al segundo 0,5 y dura 5 s: el video acaba a los 3.
+  const proyecto = proyectoConMusica(
+    'al-final',
+    [musica({ fin: 5, volumen: 1, ducking: 0 })],
+    { 'musica.wav': 5 },
+    { hasta: 3, silencio: true }
+  )
+  unirEditor(proyecto, 'al-final', '--formato', 'vertical', '--solo-audio', 'wav')
+  const wav = join(proyecto, 'out', 'prueba-al-final.wav')
+  const lleno = pico(wav, 1, 1.4)
+  assert.ok(pico(wav, 2.9, 2.98) < lleno - 12, 'en la última décima ya casi no suena')
+  assert.ok(pico(wav, 2.2, 2.4) < lleno - 1, 'el fundido empieza antes del final')
+})
