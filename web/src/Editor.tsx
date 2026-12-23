@@ -40,8 +40,10 @@ import {
   durPista,
   FUENTES_TEXTO,
   lineasDeVoz,
+  noCabeLaFila,
   piezasDeAudio,
   repartirCarrilesAudio,
+  seTapan,
   velocidadDe,
   vocesDelElenco,
   type EstadoPistaAudio,
@@ -1389,6 +1391,41 @@ export function Editor(props: PropsDeVideo) {
     })
   }
 
+  // Los avisos de las capas del estilo que se editan (issue 186): un texto que no cabe ni con la letra mínima (la
+  // plantilla lo recorta), y dos del mismo tipo en el mismo lugar a la vez. Se miden al escribir, con la regla del
+  // servidor y la plantilla (`shared/recortes.ts`).
+  const avisosDeCapas = useMemo(() => {
+    const filas = [
+      ...(rec.textos ?? [])
+        .filter((t) => t.ref && t.editable)
+        .map((t) => ({
+          id: t.id,
+          tipo: t.capa ?? 'texto',
+          lugar: t.lugar,
+          desde: t.desde,
+          hasta: t.hasta,
+          noCabe: noCabeLaFila(t)
+        })),
+      ...(rec.subtitulos ?? [])
+        .filter((s) => s.ref && s.editable)
+        .map((s) => ({
+          id: s.id,
+          tipo: 'subtitulo',
+          lugar: s.lugar,
+          desde: s.inicio,
+          hasta: s.fin,
+          noCabe: noCabeLaFila({ ...s, subtitulo: true })
+        }))
+    ]
+    const tapan = seTapan(filas)
+    const avisos = new Map<string, string[]>()
+    for (const f of filas) {
+      const a = [...(f.noCabe ? [AVISO_NO_CABE] : []), ...(tapan.has(f.id) ? [AVISO_SE_TAPA] : [])]
+      if (a.length) avisos.set(f.id, a)
+    }
+    return avisos
+  }, [rec.textos, rec.subtitulos])
+
   const textosMostrados = useMemo<TextoClip[]>(() => {
     if (!rec.datos?.clips.length) return []
     const txs: TextoClip[] = (rec.textos ?? []).map((t) => ({
@@ -1400,7 +1437,8 @@ export function Editor(props: PropsDeVideo) {
       ...(t.fila !== undefined ? { fila: t.fila } : {}),
       ...(t.ref && !t.editable ? { fija: true } : {}),
       ...(t.capa ? { capa: t.capa } : {}),
-      ...(t.ref && t.editable ? { delEstilo: true, cambiada: capaCambiada(t) } : {})
+      ...(t.ref && t.editable ? { delEstilo: true, cambiada: capaCambiada(t) } : {}),
+      ...(avisosDeCapas.has(t.id) ? { aviso: avisosDeCapas.get(t.id)?.join(' · ') } : {})
     }))
     const sbs: TextoClip[] = (rec.subtitulos ?? []).map((s) => ({
       id: s.id,
@@ -1410,10 +1448,11 @@ export function Editor(props: PropsDeVideo) {
       hasta: s.fin,
       ...(s.fila !== undefined ? { fila: s.fila } : {}),
       ...(s.ref && !s.editable ? { fija: true } : {}),
-      ...(s.ref && s.editable ? { delEstilo: true, cambiada: capaCambiada(s) } : {})
+      ...(s.ref && s.editable ? { delEstilo: true, cambiada: capaCambiada(s) } : {}),
+      ...(avisosDeCapas.has(s.id) ? { aviso: avisosDeCapas.get(s.id)?.join(' · ') } : {})
     }))
     return [...txs, ...sbs]
-  }, [rec.datos, rec.textos, rec.subtitulos])
+  }, [rec.datos, rec.textos, rec.subtitulos, avisosDeCapas])
 
   function agregarTexto(plantilla: PlantillaTexto = 'titulo', en?: number) {
     if (!rec.datos) return
@@ -2080,6 +2119,7 @@ export function Editor(props: PropsDeVideo) {
                   texto={textoObj.texto}
                   desde={textoObj.desde}
                   hasta={textoObj.hasta}
+                  avisos={avisosDeCapas.get(textoObj.id)}
                   editar={
                     textoObj.editable
                       ? {
@@ -2273,6 +2313,7 @@ export function Editor(props: PropsDeVideo) {
                   texto={subObj.texto}
                   desde={subObj.inicio}
                   hasta={subObj.fin}
+                  avisos={avisosDeCapas.get(subObj.id)}
                   editar={
                     subObj.editable
                       ? {
@@ -3549,24 +3590,30 @@ function soloDelEstilo(subs: SubtituloItem[] | undefined): SubtituloItem[] {
  * El inspector de una capa que declaró el estilo (Spec 15.O): qué es, qué dice y cuándo sale, sin campos. Guardar no la
  * escribe (el render ya la quemó en el video), así que no se ofrece nada que se perdería; editarla es la 15.P.
  */
+/** Lo que el Editor avisa de una capa del estilo que se edita (issue 186). */
+const AVISO_NO_CABE = 'Este texto no cabe: acórtalo'
+const AVISO_SE_TAPA = 'Se tapa con otra capa'
+
 /**
  * El inspector de una capa que declaró el estilo. De solo lectura (Spec 15.O) salvo con `editar`: una capa que el render
  * del estilo vuelve a dibujar con lo cambiado (Spec 15.P), cuyas palabras se editan aquí —un campo por texto en una
  * tarjeta— y cuyo tramo se mueve y recorta en la línea de tiempo. Si ya no es la del estilo, lo dice y la restaura.
  * Cada campo trae los renglones del texto, y un salto que se escribe es un renglón más (issue 186); en una línea de
- * subtítulos, que va en uno, es un espacio.
+ * subtítulos, que va en uno, es un espacio. Sus `avisos` (no cabe, se tapa con otra) van arriba.
  */
 function CapaDelEstilo({
   tipo,
   texto,
   desde,
   hasta,
+  avisos,
   editar
 }: {
   tipo: string
   texto: string
   desde: number
   hasta: number
+  avisos?: string[]
   editar?: {
     textos?: string[]
     /** Una línea de subtítulos va en un renglón: un salto que se escribe ahí es un espacio. */
@@ -3586,6 +3633,12 @@ function CapaDelEstilo({
         </span>
       </div>
       <div className="rec-inspector-cuerpo">
+        {avisos?.map((a) => (
+          <p key={a} className="rec-aviso">
+            <Icono de="alerta" />
+            <span>{a}</span>
+          </p>
+        ))}
         {!editar ? (
           <p className="rec-solo-lectura">
             <Icono de="candado" />

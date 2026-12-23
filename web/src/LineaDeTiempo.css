@@ -151,6 +151,9 @@
 /* Las capas del estilo que se editan (Spec 15.P): se mueven y recortan; si ya no son las del estilo, el lápiz. */
 .texto-clip.del-estilo { gap: 4px; }
 .texto-clip.cambiada .texto-clip-ico { color: var(--accent); }
+/* Una capa del estilo que no cabe o se tapa con otra (issue 186): su marca de aviso. */
+.texto-clip.con-aviso { border-color: var(--warn); }
+.texto-clip .texto-clip-ico.aviso { color: var(--warn); }
 .pieza { position: absolute; height: 13px; padding: 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--line); font-size: 10px; line-height: 11px; color: var(--muted); cursor: pointer; animation: etapa-entra 0.3s ease-out; }
 .pieza:hover { border-color: var(--muted); color: var(--text); }
 .pieza.elegida { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel-2)); color: var(--accent-hover); }

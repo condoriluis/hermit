@@ -231,10 +231,25 @@ ahí, en las cinco; lo propio de un estilo (el fantasma del top, `conFantasmas`)
   la letra del estilo en px (antes de que el director la achicara), lo que ocupa cada carácter en em con la fuente del
   estilo (`declaracion.EM`) y cuántos renglones parte el estilo solo (1 en un `nowrap` o en un texto de una línea por
   diseño). No se ve, y la huella no la lee. Si el Editor cambia un texto, `conCapas` vuelve a medir la letra de su caja
-  (`tamQueCabe`): la del estilo si cabe, y si no la más grande, en px enteros, con que cabe (8 px como mínimo). Cabe si
-  cada renglón entra en el ancho y el bloque no es más alto que los renglones del estilo con su letra: un salto escrito
-  es un renglón más, que achica la letra en vez de bajar sobre la raya o el texto de debajo. Se mide por carácter, como el director cuando no tiene la fuente, para que la regla sea pura. Solo cambia el `font-size` de
+  (`tamQueCabe`): la del estilo si cabe, y si no la más grande, en px enteros, con que cabe, nunca por debajo de la
+  **letra mínima legible**: el 70 % de la del estilo, redondeado hacia arriba. Cabe si cada renglón entra en el ancho y
+  no hay más renglones que los del estilo; un salto escrito es un renglón como cualquiera (no parte la letra). Se mide
+  por carácter, como el director cuando no tiene la fuente, para que la regla sea pura. Solo cambia el `font-size` de
   esa caja; un texto sin cambios, o una capa declarada antes de la caja, queda como estaba.
+- **Lo que no cabe ni con la mínima** (`cabeEnSuCaja` falso) va en ella, recortado dentro de su caja: el elemento suma
+  `overflow:hidden`, su ancho (`max-width`) y sus renglones (`max-height` en `lh`), centrado (`margin-inline:auto`; un
+  `span`, `inline-block`), y lleva `data-no-cabe`. Así nunca sale del cuadro ni tapa lo de al lado.
+- **Los avisos del Editor.** El GET manda a cada fila editable la caja de cada pieza (`cajas`, de `cajasDePiezas`), su
+  lugar (`lugar`, de `lugarDe`) y `noCabe: true` si lo cambiado no cabe ni con la mínima (`noCabeLaFila`). La regla de
+  `shared/recortes.ts` es la misma de las plantillas, y `server/capas-ajuste.test.ts` y `server/capas-crimen.test.ts`
+  comprueban que dicen lo mismo. El Editor la vuelve a medir al escribir: la fila lleva una marca de aviso en la línea
+  de tiempo y el inspector dice «Este texto no cabe: acórtalo».
+- **Dos capas que se tapan** (`seTapan`): dos filas editables del mismo tipo del contrato (`texto`, `tarjeta` o
+  `subtitulo`, no la misma pieza: un puesto y un titular del top son los dos `texto`), con el mismo lugar y a la vez
+  (sus tramos se pisan, no solo se tocan). El lugar es la posición que declara el elemento de fuera de la capa en su
+  `style` (`top`, `bottom`, `left`, `right` y `transform`, en orden); una capa sin posición declarada no se compara. Así
+  se avisan un subtítulo alargado sobre el siguiente o dos titulares de Política, y no el karaoke del centro con el de
+  abajo de las historias narradas. La fila lleva la marca, y el inspector dice «Se tapa con otra capa».
 - **La salida sigue al fin.** `conCapas` dice cuánto se corrió el inicio (`corridas`) y el fin (`finales`) de cada capa,
   y `correr` (en la composición de cada estilo) corre cada animación de la capa lo que diga `corrimiento`: la salida (la
   que lleva la opacidad a 0, `esSalida`) con el fin, lo demás con el inicio. Hoy solo la tarjeta de las historias

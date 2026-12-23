@@ -469,6 +469,26 @@
   margin-top: 1px;
   color: var(--muted);
 }
+/* Lo que se avisa de una capa del estilo que se edita (issue 186): no cabe, o se tapa con otra. */
+.rec-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radio);
+  background: var(--warn-soft);
+  color: var(--text);
+  line-height: 1.4;
+}
+.rec-aviso .ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
 /* Una capa del estilo que ya no es la suya (Spec 15.P): la marca y el botón para restaurarla. */
 .rec-capa-cambiada {
   display: flex;
