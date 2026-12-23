@@ -393,6 +393,13 @@
   flex: none;
   white-space: nowrap;
 }
+/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer. */
+.transporte:has(.rec-estado) {
+  flex-wrap: wrap;
+}
+.transporte:has(.rec-estado) .rec-estado {
+  max-width: 360px;
+}
 .rec-rearmar-prog {
   width: 56px;
   height: 5px;
