@@ -1,9 +1,14 @@
 """
-Auto-subtítulos palabra a palabra, como los de los videos cortos, para cualquier proyecto de vídeo (clips de escena o MP4 de post-edición).
-Extrae el audio del montaje en `revision/auto-subs.wav`, lo transcribe con Whisper (`hermit.transcribir`)
-y escribe JSON en stdout: `{"segmentos": [{"start", "end", "text"}], "idioma": "..."}`.
-No guarda la transcripción: `revision/transcripcion.json` es la caché de otros estilos y la de unos clips
-pegados uno tras otro la pisaría.
+Lo que se oye en cada fuente de un proyecto de vídeo, para los subtítulos automáticos del Editor (Spec 15.E).
+
+    python subtitular.py --en <carpeta> [--fuentes <json: [{"id", "ruta"}]>]
+
+Transcribe cada fuente por su lado, en sus propios segundos, con el Whisper de Hermit (`hermit.transcribir`), y lo
+guarda en `revision/transcripcion-clips.json` (`guardar_transcripciones` de unir.py, la misma que deja el export) con la
+huella del clip: una fuente que ya está ahí con su huella no se vuelve a transcribir. El servidor pone esas líneas en el
+montaje del Editor. Sin `--fuentes`, los `clips/esc-*.mp4` o, sin ellos, los `out/*.mp4`. Escribe en stdout
+`{"ok", "idioma", "segmentos"}`: lo que se oyó, fuente tras fuente, cada una en sus segundos. No toca
+`revision/transcripcion.json`, que es la caché de otros estilos.
 """
 
 import json
@@ -45,10 +50,11 @@ def main() -> None:
     proyecto = Path(sys.argv[sys.argv.index("--en") + 1]).resolve()
     revision = proyecto / "revision"
     revision.mkdir(parents=True, exist_ok=True)
-    wav = revision / "auto-subs.wav"
+    # unir.py lee `--en` al importarse: aquí ya está en sys.argv.
+    from unir import _huella, guardar_transcripciones, leer_transcripciones
 
-    # Fuentes en orden de salida (lista de MP4) o clips/esc-*.mp4 o out/*.mp4.
-    fuentes: list[Path] = []
+    # Las fuentes, cada una con su id en la línea de tiempo.
+    fuentes: list[tuple[str, Path]] = []
     if "--fuentes" in sys.argv[:-1]:
         raw = json.loads(Path(sys.argv[sys.argv.index("--fuentes") + 1]).read_text(encoding="utf-8"))
         for it in raw:
@@ -56,73 +62,47 @@ def main() -> None:
             if not p.is_absolute():
                 p = (proyecto / p).resolve()
             if p.exists():
-                fuentes.append(p)
+                fuentes.append((str(it.get("id") or p.stem), p))
     elif (proyecto / "clips").exists():
-        fuentes = sorted((proyecto / "clips").glob("esc-*.mp4"))
+        fuentes = [(p.stem, p) for p in sorted((proyecto / "clips").glob("esc-*.mp4"))]
 
     if not fuentes:
         out_dir = proyecto / "out"
         if out_dir.exists():
-            fuentes = sorted(p for p in out_dir.glob("*.mp4") if not p.name.startswith(("_", "borrador", "render-")))
+            fuentes = [
+                (p.stem, p)
+                for p in sorted(out_dir.glob("*.mp4"))
+                if not p.name.startswith(("_", "borrador", "render-"))
+            ]
 
     if not fuentes:
         sys.exit("No encontré vídeo o clips con audio para transcribir.")
 
-    # Extrae y concatena el audio de todas las fuentes en mono 16 kHz para Whisper.
-    entradas: list[str] = []
-    filtros: list[str] = []
-    for idx, f in enumerate(fuentes):
-        entradas.extend(["-i", str(f)])
-        if con_audio(f):
-            filtros.append(f"[{idx}:a]aresample=16000,aformat=channel_layouts=mono[a{idx}]")
+    antes = leer_transcripciones(revision)
+    nuevas: dict = {}
+    idioma = None
+    todo: list[dict] = []
+    for fid, f in fuentes:
+        huella = _huella(f)
+        guardado = antes.get(fid)
+        if (
+            isinstance(guardado, dict)
+            and guardado.get("huella") == huella
+            and isinstance(guardado.get("segmentos"), list)
+        ):
+            segs = guardado["segmentos"]
         else:
-            r = subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)],
-                capture_output=True,
-                text=True,
-            )
-            dur = max(0.2, float((r.stdout or "1").strip() or 1))
-            filtros.append(f"anullsrc=r=16000:cl=mono,atrim=duration={dur:.3f},asetpts=PTS-STARTPTS[a{idx}]")
-
-    if len(fuentes) == 1:
-        cad = ";".join(filtros) + ";[a0]anull[aout]"
-    else:
-        cad = (
-            ";".join(filtros)
-            + ";"
-            + "".join(f"[a{i}]" for i in range(len(fuentes)))
-            + f"concat=n={len(fuentes)}:v=0:a=1[aout]"
-        )
-
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-nostdin",
-            "-y",
-            "-v",
-            "error",
-            *entradas,
-            "-filter_complex",
-            cad,
-            "-map",
-            "[aout]",
-            "-c:a",
-            "pcm_s16le",
-            str(wav),
-        ],
-        check=True,
-    )
-    try:
-        res = transcribir(wav)
-    finally:
-        wav.unlink(missing_ok=True)
-
-    segs = [
-        {"start": float(s["start"]), "end": float(s["end"]), "text": str(s["text"]).strip()}
-        for s in (res.get("segmentos") or [])
-        if str(s.get("text") or "").strip() and float(s.get("end", 0)) > float(s.get("start", 0))
-    ]
-    print(json.dumps({"ok": True, "idioma": res.get("idioma"), "segmentos": segs}, ensure_ascii=False))
+            res = transcribir(f) if con_audio(f) else {}
+            idioma = idioma or res.get("idioma")
+            segs = [
+                {"start": float(s["start"]), "end": float(s["end"]), "text": str(s["text"]).strip()}
+                for s in (res.get("segmentos") or [])
+                if str(s.get("text") or "").strip() and float(s.get("end", 0)) > float(s.get("start", 0))
+            ]
+            nuevas[fid] = {"huella": huella, "segmentos": segs}
+        todo.extend(segs)
+    guardar_transcripciones(revision, nuevas)
+    print(json.dumps({"ok": True, "idioma": idioma, "segmentos": todo}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
