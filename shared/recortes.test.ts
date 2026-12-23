@@ -29,8 +29,21 @@ import {
   VOZ_INICIO,
   type VocesProyecto,
   vocesDelElenco,
-  vozEn
+  vozEn,
+  conFuentesDeclaradas,
+  duracionesDe,
+  type FuenteDeclarada,
+  hastaAlInsertar,
+  idDeFuenteNueva,
+  normalizarFuentes,
+  normalizarOrden,
+  normalizarRecortes,
+  rutaDeFuente,
+  serializarRecortes,
+  topeDeFuente,
+  tramosDe
 } from './recortes.ts'
+import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
 const clip = (nombre: string, duracion = 8): ClipRecorte => ({
   nombre,
@@ -494,4 +507,148 @@ test('normalizar conserva lo de una capa editable (su marca, sus textos y la ver
   ])
   assert.equal(s.editable, true)
   assert.deepEqual(s.estilo, { texto: 'HOLA', inicio: 0, fin: 1 })
+})
+
+/* ---------- Fuentes declaradas e imágenes en la pista principal (Spec 15.H) ---------- */
+
+test('las fuentes declaradas: tipo y extensión de acuerdo, ni un id de escena ni uno repetido', () => {
+  const fuentes = normalizarFuentes({
+    version: 2,
+    clips: {},
+    fuentes: [
+      { id: 'imagen-1', ruta: 'medios/foto.png', tipo: 'imagen' },
+      { id: 'video-1', ruta: './medios\\toma.mov', tipo: 'video' },
+      // Un id de escena: la voz TTS va por el nombre del archivo y lo tomaría por la escena.
+      { id: 'esc-03', ruta: 'medios/otra.mp4', tipo: 'video' },
+      { id: 'ESC-7', ruta: 'medios/otra.mp4', tipo: 'video' },
+      // Repetido: se queda el primero.
+      { id: 'imagen-1', ruta: 'medios/otra.png', tipo: 'imagen' },
+      // Un tipo que no es, o que no casa con su archivo.
+      { id: 'x-1', ruta: 'medios/a.png', tipo: 'efecto' },
+      { id: 'x-2', ruta: 'medios/a.mp4', tipo: 'imagen' },
+      { id: 'x-3', ruta: 'medios/a.png', tipo: 'video' },
+      // Ids que la línea de tiempo usa para otra cosa (`#` de los bloques, `~` de las copias).
+      { id: 'x#1', ruta: 'medios/a.png', tipo: 'imagen' },
+      { id: 'x~dup1', ruta: 'medios/a.png', tipo: 'imagen' }
+    ]
+  })
+  assert.deepEqual(fuentes, [
+    { id: 'imagen-1', ruta: 'medios/foto.png', tipo: 'imagen' },
+    { id: 'video-1', ruta: 'medios/toma.mov', tipo: 'video' }
+  ])
+  // Sin la clave, nada (un proyecto de antes); con una lista vacía, un proyecto vacío.
+  assert.equal(normalizarFuentes({ version: 2, clips: {} }), undefined)
+  assert.deepEqual(normalizarFuentes({ version: 2, clips: {}, fuentes: [] }), [])
+})
+
+test('una fuente fuera del proyecto no entra: se guarda relativa a él y sin subir de carpeta', () => {
+  assert.equal(rutaDeFuente('medios/foto.png'), 'medios/foto.png')
+  assert.equal(rutaDeFuente(' ./medios\\foto.png '), 'medios/foto.png')
+  for (const fuera of [
+    '../foto.png',
+    'medios/../../foto.png',
+    '/home/ana/foto.png',
+    'C:\\Users\\ana\\foto.png',
+    'c:/foto.png',
+    '\\\\servidor\\foto.png',
+    'file:///foto.png',
+    'https://ejemplo.com/foto.png',
+    '',
+    'medios/\u0000.png',
+    42
+  ])
+    assert.equal(rutaDeFuente(fuera), undefined, String(fuera))
+  const [f] =
+    normalizarFuentes([
+      { id: 'a', ruta: '../fuera.png', tipo: 'imagen' },
+      { id: 'b', ruta: 'dentro.png', tipo: 'imagen' }
+    ]) ?? []
+  assert.equal(f.id, 'b')
+})
+
+test('las fuentes declaradas van detrás de las descubiertas, sin pisar un nombre que ya existe', () => {
+  const descubiertas = [clip('esc-01'), clip('esc-02')]
+  const declaradas = [
+    { id: 'imagen-1', ruta: 'medios/foto.png', tipo: 'imagen' as const },
+    { id: 'esc-02', ruta: 'medios/b.mp4', tipo: 'video' as const },
+    { id: 'video-1', ruta: 'medios/c.mp4', tipo: 'video' as const }
+  ]
+  const todas = conFuentesDeclaradas(descubiertas, declaradas, (f) =>
+    f.id === 'video-1' ? undefined : { ...clip(f.id), ruta: f.ruta, tipo: f.tipo }
+  )
+  // `esc-02` ya es de una descubierta y `video-1` no tiene archivo: no entran.
+  assert.deepEqual(
+    todas.map((c) => [c.nombre, c.ruta]),
+    [
+      ['esc-01', 'clips/esc-01.mp4'],
+      ['esc-02', 'clips/esc-02.mp4'],
+      ['imagen-1', 'medios/foto.png']
+    ]
+  )
+  assert.equal(
+    conFuentesDeclaradas(descubiertas, undefined, () => clip('x')),
+    descubiertas
+  )
+})
+
+test('un id nuevo no es de escena ni repite uno que ya existe', () => {
+  assert.equal(idDeFuenteNueva('imagen', []), 'imagen-1')
+  assert.equal(idDeFuenteNueva('imagen', ['imagen-1', 'imagen-2']), 'imagen-3')
+  assert.equal(idDeFuenteNueva('video', ['video-1', 'esc-01']), 'video-2')
+  assert.doesNotMatch(idDeFuenteNueva('video', []), /^esc-\d+$/)
+})
+
+test('al entrar, una imagen dura lo de «Pasar a video» y un video, su largo entero', () => {
+  assert.equal(hastaAlInsertar('imagen', undefined), SEGUNDOS_VIDEO.porDefecto)
+  assert.equal(hastaAlInsertar('imagen', undefined, 2.345), 2.35)
+  assert.equal(hastaAlInsertar('imagen', undefined, 0), SEGUNDOS_VIDEO.porDefecto)
+  assert.equal(hastaAlInsertar('video', 7.5), 7.5)
+  assert.equal(hastaAlInsertar('video', 7.5, 3), 3)
+  assert.equal(hastaAlInsertar('video', 7.5, 30), 7.5)
+  assert.equal(hastaAlInsertar('video', undefined), undefined)
+})
+
+test('una imagen no tiene tope de fuente: alargarla solo cambia su `hasta`', () => {
+  const foto: ClipRecorte = { ...clip('imagen-1', 6), ruta: 'medios/foto.png', tipo: 'imagen' }
+  const video = clip('esc-01', 4)
+  assert.equal(topeDeFuente(foto), Number.POSITIVE_INFINITY)
+  assert.equal(topeDeFuente(video), 4)
+  const duraciones = duracionesDe([foto, video])
+  const ajustes = normalizarRecortes(
+    { version: 2, clips: { 'imagen-1': { hasta: 10 }, 'esc-01': { hasta: 10 } } },
+    new Set(['imagen-1', 'esc-01']),
+    duraciones
+  )
+  assert.equal(ajustes['imagen-1'].hasta, 10)
+  assert.equal(ajustes['esc-01'].hasta, 4)
+  assert.deepEqual(tramosDe(foto, ajustes['imagen-1']), [[0, 10]])
+  assert.equal(calcularPosiciones([video, foto], ajustes).total, 14)
+})
+
+test('un proyecto de antes se guarda igual, byte a byte; uno con `fuentes` las conserva', () => {
+  const viejo = {
+    version: 2,
+    clips: { 'esc-01': { desde: 0.5, hasta: 4 }, 'esc-01~dup1': { fuente: 'esc-01', hasta: 2 } },
+    orden: ['esc-01~dup1', 'esc-01'],
+    subtitulos: [],
+    formato: 'vertical'
+  }
+  const nombres = new Set(['esc-01'])
+  const guardado = (doc: unknown, fuentes?: FuenteDeclarada[]) =>
+    JSON.stringify(
+      serializarRecortes(normalizarRecortes(doc, nombres), nombres, [], normalizarOrden(doc), {
+        subtitulos: [],
+        formato: 'vertical',
+        ...(fuentes ? { fuentes } : {})
+      })
+    )
+  // Lo que guardaba `serializarRecortes` antes de la Spec 15.H (f2412bd) con este mismo documento.
+  const antes =
+    '{"version":2,"clips":{"esc-01":{"desde":0.5,"hasta":4,"transicion":"","quita":[],"cortes":[],"volumen":1,' +
+    '"silencio":false,"audioSeparado":false,"fadeIn":0,"fadeOut":0},"esc-01~dup1":{"desde":0,"hasta":2,' +
+    '"transicion":"","quita":[],"cortes":[],"volumen":1,"silencio":false,"audioSeparado":false,"fadeIn":0,' +
+    '"fadeOut":0,"fuente":"esc-01"}},"orden":["esc-01~dup1","esc-01"],"subtitulos":[],"formato":"vertical"}'
+  assert.equal(guardado(viejo, normalizarFuentes(viejo)), antes)
+  const manual = { version: 2, clips: {}, fuentes: [], subtitulos: [], formato: 'vertical' }
+  assert.deepEqual(JSON.parse(guardado(manual, normalizarFuentes(manual))).fuentes, [])
 })
