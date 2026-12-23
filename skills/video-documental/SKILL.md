@@ -155,10 +155,13 @@ escribe `pistas_de_audio` del director con `pistas.py` de video-base; el render 
 **Música**: si el usuario dio una canción, cópiala a `public/assets/music/` antes de `hacer.py`: va de cama bajo la voz,
 baja en el negro y se corta en los momentos con `remate`.
 
-**En el Editor** el video se abre por partes, de solo lectura por ahora: la voz y la cama en dos pistas, cada efecto,
-las líneas de subtítulos con sus palabras y sus tiempos, y las capas con nombre (las palabras grandes como textos; las
-fotos, los clips, las páginas y tu cámara como material). Lo declara el director en `src/edicion.json`
-(`docs/agents/editor-declaracion.md`); para cambiar algo, cambia `momentos.json` y vuelve a lanzar `hacer.py`.
+**En el Editor** el video se abre por partes: la voz y la cama en dos pistas, cada efecto, las líneas de subtítulos
+con sus palabras y sus tiempos, y las capas con nombre (las palabras grandes como textos; las fotos, los clips, las
+páginas y tu cámara como material). Lo declara el director en `src/edicion.json` (`docs/agents/editor-declaracion.md`).
+La palabra grande y cada línea de subtítulos se editan ahí (sus palabras y su tramo): el Editor las guarda en
+`public/edicion.json` (`capas`), la plantilla las dibuja con ellas y `terminar.py` las renderiza; lo que no cabe baja de
+letra hasta el 70 % y, si ni así, se recorta y se avisa. La cita tecleada, el material y lo demás no: para eso, cambia
+`momentos.json` y vuelve a lanzar `hacer.py`.
 
 Si el video necesita de verdad algo que no cabe en `momentos.json`, dilo al usuario: falta en el director.
 

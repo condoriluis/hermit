@@ -116,6 +116,14 @@ EM = {
     "Inter minúsculas": 0.66,  # el sitio de Publicidad: minúsculas con 0,12 em entre letras
     "Inter mixta": 0.56,  # la tarjeta de las historias narradas: mayúsculas y minúsculas
     "Varela Round": 0.66,  # el karaoke de las historias narradas, en mayúsculas
+    # «Documental»: los anchos con que su director ya hacía caber la palabra grande (`fit_size` de `ev1_devices.py`,
+    # que los lee de aquí), y el de sus subtítulos con el hueco de 0,42 em entre palabras.
+    "Arimo": 0.56,  # la palabra clave, con −0,035 em
+    "Playfair Display": 0.5,  # el título en cursiva y los subtítulos en cursiva
+    "Bodoni Moda": 0.74,  # la palabra de choque, en mayúsculas
+    "Inter Black": 0.68,  # la palabra enorme detrás de quien habla, en mayúsculas con −0,045 em
+    "Inter Black ancha": 0.72,  # las palabras de marcador, en mayúsculas con −0,02 em
+    "Inter SemiBold": 0.58,  # los subtítulos, en minúsculas y mayúsculas
 }
 
 

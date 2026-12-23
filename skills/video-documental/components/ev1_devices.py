@@ -40,8 +40,15 @@ VERTICAL = H > W
 FULL = f'position:absolute;left:0;top:0;width:{W}px;height:{H}px'
 
 # Ancho medio de un carácter, en em, de cada letra grande (con su letter-spacing): para que en vertical una palabra
-# no se salga del cuadro. Medido a ojo sobre Inter 900, Arimo 700, Playfair 700 cursiva y Bodoni 700.
-_EM = {'key': 0.56, 'title': 0.50, 'shock': 0.74, 'mega': 0.68, 'slap': 0.72}
+# no se salga del cuadro. Medido a ojo sobre Inter 900, Arimo 700, Playfair 700 cursiva y Bodoni 700. Los anchos viven
+# en la tabla `EM` de video-base (`declaracion.py`), por el nombre de su fuente: la misma con que la plantilla vuelve a
+# medir una palabra que el Editor cambió (su caja, `declaracion.caja`).
+_FUENTE = {'key': 'Arimo', 'title': 'Playfair Display', 'shock': 'Bodoni Moda', 'mega': 'Inter Black',
+           'slap': 'Inter Black ancha'}
+_EM = {k: declaracion.EM[f] for k, f in _FUENTE.items()}
+# La letra de cada palabra grande y la de los subtítulos (`--ev1-*-size` de tokens.css).
+_TAM = {'key': 132, 'title': 136, 'shock': 176, 'mega': 560}
+_CAP = 62
 
 
 def fit_size(text, kind, size, margin=0.9):
@@ -67,8 +74,13 @@ def esc(s):
 
 
 class Comp:
-    def __init__(self, dur, cid='main', fps=FPS):
+    """`editables=True` lo pasa el director cuando la plantilla lee lo que el Editor cambió de las capas
+    (`public/edicion.json` → `capas`, Spec 15.P): la palabra grande y cada línea de subtítulos salen `editable`, con su
+    caja. Sin él, como antes: el Editor las muestra de solo lectura."""
+
+    def __init__(self, dur, cid='main', fps=FPS, *, editables=False):
         self.dur, self.cid = fr(dur), cid
+        self.editables = editables
         self.els, self.vids, self.js, self.pre, self.css, self.cues, self.escenas = [], [], [], [], [], [], []
         self.n = 0
 
@@ -78,8 +90,12 @@ class Comp:
 
     def clip(self, t0, t1, inner, z, cls='ev1-layer', style='', cid=None):
         cid = cid or self.uid('c')
-        self.els.append({'id': cid, 'f0': round(t0 * FPS), 'f1': round(t1 * FPS), 'z': z, 'cls': f'clip {cls}'.strip(),
-                         'style': style, 'html': inner, 'pieza': _pieza(_ARCHIVO.search(inner))})
+        pieza = _pieza(_ARCHIVO.search(inner))
+        editable = self.editables and declaracion.tipo_de(pieza) in declaracion.EDITABLES
+        if editable and declaracion.tipo_de(pieza) == 'subtitulo':
+            inner = _con_caja_de_linea(inner)
+        self.els.append(declaracion.capa(cid, round(t0 * FPS), round(t1 * FPS), inner, pieza=pieza, z=z,
+                                         cls=f'clip {cls}'.strip(), style=style, editable=editable))
         return cid
 
     def video(self, t0, t1, src, media_start, z, style='', vid=None, cls='clip ev1-fill'):
@@ -138,6 +154,24 @@ PIEZA_DE = {
     'page_card': 'material', 'img_mark': 'material', 'triptych': 'material', 'cutout_world': 'material',
 }
 _ARCHIVO = re.compile(r'<(?:img|video|source)\b[^>]*\bsrc\s*=', re.I)
+
+
+_LINEA = re.compile(r'<div class="ev1-cap[^"]*" style="([^"]*)"')
+
+
+def _con_caja_de_linea(inner):
+    """Una línea de subtítulos (`captions`, `captions_switch`) con su caja (#186): en un renglón, entre los márgenes de
+    90 px que deja el cuadro vertical (los mismos en horizontal), con la letra y la fuente de su modo."""
+    m = _LINEA.match(inner)
+    if not m:
+        return inner
+    if 'var(--ev1-serif)' in m.group(1):
+        tam, fuente = _CAP * 1.25, 'Playfair Display'
+    elif 'var(--ev1-grotesk)' in m.group(1):
+        tam, fuente = _CAP * 2.3, 'Arimo'
+    else:
+        tam, fuente = _CAP, 'Inter SemiBold'
+    return inner[:m.end()] + declaracion.caja(W - 180, tam, fuente) + inner[m.end():]
 
 
 def _pieza(con_archivo):
@@ -267,16 +301,19 @@ def keyword(c, t0, t1, text, z, x=None, y=None, kind='key', blur_in=True, sound=
     kid = c.uid('k')
     x = W // 2 if x is None else x
     y = H // 2 if y is None else y
+    # La caja de la palabra, si es editable (#186): el ancho en que la hace caber `fit_size` y la letra del estilo, la
+    # de su clase o la que pidió el director si es mayor (antes de achicarla para que quepa).
+    caja = declaracion.caja(0.9 * W, max(size or _TAM[kind], _TAM[kind]), _FUENTE[kind]) if c.editables else ''
     if VERTICAL:   # what doesn't fit the width shrinks to it (the token size when it fits)
-        base = size or {'key': 132, 'title': 136, 'shock': 176, 'mega': 560}[kind]
+        base = size or _TAM[kind]
         if fit_size(text, kind, base) < base:
             size = fit_size(text, kind, base)
     cls = {'key': 'ev1-key', 'shock': 'ev1-shock', 'title': 'ev1-title', 'mega': 'ev1-mega'}[kind]   # mega: the huge black-weight red word, set BEHIND the speaker's matte
     fs = f'font-size:{size}px;' if size else ''
     if isinstance(text, (list, tuple)):
-        inner = f'<div id="{kid}">' + ''.join(f'<div class="{cls}" style="{fs}line-height:1.02">{esc(t)}</div>' for t in text) + '</div>'
+        inner = f'<div id="{kid}">' + ''.join(f'<div class="{cls}" style="{fs}line-height:1.02"{caja}>{esc(t)}</div>' for t in text) + '</div>'
     else:
-        inner = f'<div id="{kid}" class="{cls}" style="{fs}">{esc(text)}</div>'
+        inner = f'<div id="{kid}" class="{cls}" style="{fs}"{caja}>{esc(text)}</div>'
     if kind == 'title':
         inner = f'<div class="ev1-title-wrap">{inner}</div>'
     box = (f'<div style="position:absolute;left:0;top:{y}px;width:{W}px;height:0;display:flex;justify-content:center;'
