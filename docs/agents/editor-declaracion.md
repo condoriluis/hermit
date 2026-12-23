@@ -190,6 +190,13 @@ aunque haya `capas` en la edición.
   lleva.
 - `textos`: uno por cada texto de una `tarjeta`, en orden (las piezas de texto de su HTML; los huecos vacíos no
   cuentan). Lo que no es texto deja el del estilo; los de más se ignoran.
+- **Los saltos de línea** de `texto` y de cada `textos` van como `\n`: los espacios juntos son uno, y un salto con sus
+  espacios alrededor, un salto (`textoConSaltos`, `shared/recortes.ts`). Los que dibuja el estilo (un `\n` en un texto
+  con `pre-line`, como la tarjeta del expediente) llegan así al campo del Editor (`piezasConSaltos`), y uno que escribe
+  el usuario se queda en un `texto` o una `tarjeta`. Una línea de subtítulos va en un renglón: ahí un salto es un
+  espacio (el Editor lo cambia al escribirlo, el servidor al guardar y la plantilla al dibujar). La plantilla dibuja
+  cada salto como `<br>`. La huella sigue leyendo los textos en una línea (`piezasDeTexto`): un cambio guardado antes
+  de los saltos cae en su capa igual.
 - `f0`, `f1`: el cuadro de entrada y el de salida, enteros. Valen si `f1 > f0` y `f1` no pasa de la `duracion`.
 - Un id desconocido, una capa sin `editable` o un tipo malo se ignora: nunca rompe el render ni el GET.
 - Las piezas de texto y la huella son las mismas para el servidor (`piezasDeTexto` y `huellaDeCapa`,
@@ -211,6 +218,28 @@ aunque haya `capas` en la edición.
   palabra de karaoke en su parte del tramo. Una capa movida corre con ella sus animaciones de GSAP (su entrada, el subrayado, el
   karaoke), por los cuadros que se corrió su inicio. Recortar el final no las corre. Sin `capas`, las capas son las
   mismas (el mismo objeto): un video de antes da al render lo mismo que antes.
+
+### Lo que cambia al editar: la caja, los saltos y la salida (issue 186)
+
+Una sola regla en las cinco plantillas que leen `capas` (Publicidad, Misterio y Crimen, el top, Política y las
+historias narradas): lo común de su `plantilla/src/edicion.ts` es el mismo, letra por letra, entre dos marcas
+(`// ---- Lo común…` y `// ---- Fin de lo común.`), y `server/capas-ajuste.test.ts` lo comprueba. Lo que se repite va
+ahí, en las cinco; lo propio de un estilo (el fantasma del top, `conFantasmas`) va después de la marca del fin.
+
+- **La caja de un texto.** El director escribe en el elemento que lleva cada texto editable dónde lo dejó caber:
+  `data-caja="<ancho> <tam> <em> <renglones>"` (`caja()` de `skills/video-base/scripts/declaracion.py`): el ancho en px,
+  la letra del estilo en px (antes de que el director la achicara), lo que ocupa cada carácter en em con la fuente del
+  estilo (`declaracion.EM`) y cuántos renglones parte el estilo solo (1 en un `nowrap` o en un texto de una línea por
+  diseño). No se ve, y la huella no la lee. Si el Editor cambia un texto, `conCapas` vuelve a medir la letra de su caja
+  (`tamQueCabe`): la del estilo si cabe, y si no la más grande, en px enteros, con que cabe (8 px como mínimo). Cabe si
+  cada renglón entra en el ancho y no hay más renglones que los del estilo; un salto escrito es un renglón más. Se mide
+  por carácter, como el director cuando no tiene la fuente, para que la regla sea pura. Solo cambia el `font-size` de
+  esa caja; un texto sin cambios, o una capa declarada antes de la caja, queda como estaba.
+- **La salida sigue al fin.** `conCapas` dice cuánto se corrió el inicio (`corridas`) y el fin (`finales`) de cada capa,
+  y `correr` (en la composición de cada estilo) corre cada animación de la capa lo que diga `corrimiento`: la salida (la
+  que lleva la opacidad a 0, `esSalida`) con el fin, lo demás con el inicio. Hoy solo la tarjeta de las historias
+  narradas tiene salida (su fundido); Publicidad, Misterio y Crimen, el top y Política no tienen ninguna en sus capas
+  editables (sus textos se cortan con su tramo), así que alargarlas o acortarlas no corre nada.
 
 Lo que falta para los demás estilos (S-\*-2): leer `capas` en su plantilla con la misma regla y pasar a su director
 `editables=True`. Lo que falta después: cambiar el material (otra fase) y medir de nuevo el tiempo de cada palabra

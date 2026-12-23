@@ -216,20 +216,39 @@ const ENTIDADES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>
  * comprueba que dicen lo mismo.
  */
 export function piezasDeTexto(html: unknown): string[] {
+  return piezasLeidas(html, (t) => t.replace(/\s+/g, ' ').trim())
+}
+
+/**
+ * Las mismas piezas de `piezasDeTexto`, con sus saltos de línea: los que dibuja el estilo (un `\n` en un texto con
+ * `pre-line`, como la tarjeta del expediente) llegan así al campo del Editor, y vuelven igual al guardar. Los espacios
+ * juntos son uno, y un salto con sus espacios alrededor, un salto. Son tantas como las de `piezasDeTexto` (la huella
+ * sigue leyendo aquellas, en una línea: no cambia por un salto).
+ */
+export function piezasConSaltos(html: unknown): string[] {
+  return piezasLeidas(html, textoConSaltos)
+}
+
+/** Un texto con sus saltos de línea, como lo guarda `capas`: los espacios juntos son uno, y un salto, uno. */
+export const textoConSaltos = (t: string) =>
+  t
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n\s*/g, '\n')
+    .trim()
+
+function piezasLeidas(html: unknown, limpiar: (t: string) => string): string[] {
   if (typeof html !== 'string') return []
   return html
     .split(/<[^>]*>/)
     .map((t) =>
-      t
-        .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (e, c: string) =>
-          c[0] === '#'
-            ? String.fromCodePoint(c[1] === 'x' || c[1] === 'X' ? Number.parseInt(c.slice(2), 16) : Number(c.slice(1)))
-            : (ENTIDADES[c.toLowerCase()] ?? e)
-        )
-        .replace(/\s+/g, ' ')
-        .trim()
+      t.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (e, c: string) =>
+        c[0] === '#'
+          ? String.fromCodePoint(c[1] === 'x' || c[1] === 'X' ? Number.parseInt(c.slice(2), 16) : Number(c.slice(1)))
+          : (ENTIDADES[c.toLowerCase()] ?? e)
+      )
     )
-    .filter(Boolean)
+    .filter((t) => t.trim())
+    .map(limpiar)
 }
 
 const cuadro = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined)

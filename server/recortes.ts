@@ -94,11 +94,13 @@ import {
   lineasDeVoz,
   type OverlayTexto,
   type PistaAudio,
+  piezasConSaltos,
   piezasDeTexto,
   type RecortesDoc,
   type ResultadoPosiciones,
   type SubtituloItem,
   TIPOS_EDITABLES,
+  textoConSaltos,
   type TipoCapa,
   tipoDePieza,
   type VocesProyecto,
@@ -509,8 +511,9 @@ export function leerDeclaracion(
   const idDe = (c: { id?: unknown }, i: number) => (typeof c.id === 'string' && c.id ? c.id : `dec-capa-${i + 1}`)
   // Lo que el Editor cambió de las capas editables: solo se lee si alguna lo es (un proyecto de antes no lo toca).
   const cambios = capas.some((c) => esEditable(c)) ? capasDe(proyecto) : {}
+  // Los textos van al Editor con sus saltos de línea (`piezasConSaltos`); una línea de subtítulos, en un renglón.
   const editable = (c: CapaDeclarada, id: string) => {
-    const piezas = piezasDeTexto(c.html)
+    const piezas = tipoDePieza(c.pieza) === 'subtitulo' ? piezasDeTexto(c.html) : piezasConSaltos(c.html)
     const f0 = Math.round(Number(c.f0) || 0)
     const f1 = Math.round(Number(c.f1) || 0)
     const o = vigente(c, cambios[id])
@@ -678,18 +681,21 @@ export function guardarCapasDelEstilo(proyecto: string, textos: unknown, subtitu
     const o = c && vigente(c, v)
     if (o) capas[id] = o
   }
+  // Un texto se guarda con sus saltos de línea (`\n`), como los trae el campo del Editor; en una línea de subtítulos,
+  // que va en un renglón, un salto es un espacio.
   const cambio = (id: string, texto: string, textos: string[] | undefined, desde: number, hasta: number) => {
     const c = declaradas.get(id)
     if (!c) return
-    const piezas = piezasDeTexto(c.html)
+    const linea = tipoDePieza(c.pieza) === 'subtitulo'
+    const piezas = linea ? piezasDeTexto(c.html) : piezasConSaltos(c.html)
     const f0 = Math.round(Number(c.f0) || 0)
     const f1 = Math.round(Number(c.f1) || 0)
     const o: CambioDeCapa = {}
     if (tipoDePieza(c.pieza) === 'tarjeta') {
-      const nuevos = piezas.map((p, k) => (typeof textos?.[k] === 'string' ? textos[k].trim() : p))
+      const nuevos = piezas.map((p, k) => (typeof textos?.[k] === 'string' ? textoConSaltos(textos[k]) : p))
       if (nuevos.some((t, k) => t !== piezas[k])) o.textos = nuevos
     } else {
-      const t = texto.replace(/\s+/g, ' ').trim()
+      const t = linea ? texto.replace(/\s+/g, ' ').trim() : textoConSaltos(texto)
       if (t && t !== piezas.join(' ')) o.texto = t
     }
     const n0 = Math.round(desde * fps)
