@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -250,6 +250,32 @@ test('reel: sin `capas` (un reel de antes), las mismas entradas, una por una', (
     for (const [i, t] of r.entries()) assert.equal(t, LISTA[i])
   }
   assert.deepEqual(textosConCapas([], { capas: {} }, 201, false), [])
+})
+
+test('reel: los tipos de datos.ts y edicion.ts de la plantilla, con el TypeScript de la app y sin instalar nada', () => {
+  // Lo demás de la plantilla pide los módulos de Remotion (`comprobar-skills` lo mira con los de un video); estos dos
+  // no importan nada de ellos, así que se miran siempre, con la configuración de la plantilla.
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-tipos-reel-'))
+  try {
+    mkdirSync(join(dir, 'src'))
+    mkdirSync(join(dir, 'public'))
+    for (const n of ['datos.ts', 'edicion.ts', 'textos.json'])
+      cpSync(join(SKILL, 'plantilla', 'src', n), join(dir, 'src', n))
+    cpSync(join(SKILL, 'plantilla', 'public', 'voz.json'), join(dir, 'public', 'voz.json'))
+    cpSync(join(SKILL, 'plantilla', 'tsconfig.json'), join(dir, 'tsconfig.plantilla.json'))
+    writeFileSync(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({ extends: './tsconfig.plantilla.json', include: ['src/datos.ts', 'src/edicion.ts'] })
+    )
+    const tsc = join(APP, 'node_modules', 'typescript', 'bin', 'tsc')
+    const r = spawnSync(process.execPath, [tsc, '--noEmit', '--pretty', 'false', '-p', 'tsconfig.json'], {
+      cwd: dir,
+      encoding: 'utf8'
+    })
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 /* ---------- El paso real de la declaración y el Editor ---------- */
