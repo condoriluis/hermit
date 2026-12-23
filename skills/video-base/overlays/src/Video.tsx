@@ -1,7 +1,7 @@
 import React, { Fragment } from 'react'
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import './estilos.css'
-import { estadoDe, MEDIDAS } from './estado.mjs'
+import { cssSub, estadoDe, MEDIDAS, piezasSub, type EstiloSubResuelto } from './estado.mjs'
 
 // La misma lista que FUENTES_TEXTO en shared/recortes.ts (el id viaja en recortes.json), las 17: cada familia la
 // declara estilos.css desde la copia única de assets/fonts. `inter` es la letra de la página y no necesita entrada.
@@ -27,7 +27,6 @@ const FAMILIAS: Record<string, string> = {
 }
 
 const COLOR_TEXTO = '#ffffff'
-const COLOR_ACENTO = '#ffe600'
 
 // Todo se maqueta en px de video, sobre el cuadro entero: las medidas de estilos.css están en px de video y la letra
 // sale de la tabla (`MEDIDAS` de estado.mjs, la misma de la previa y del ASS).
@@ -84,6 +83,8 @@ export type OverlaysProps = {
     acento?: string
     fuente?: string
   }
+  /** El estilo de los subtítulos ya resuelto (`estilo_sub` de unir.py): lo que dibuja `cssSub`. Sin él, Nítido. */
+  estilo?: EstiloSubResuelto
   textos?: Texto[]
 }
 
@@ -101,23 +102,21 @@ export const Video: React.FC<OverlaysProps> = (props) => {
   const estado = estadoDe(props, useCurrentFrame(), fps)
 
   const est = subEstilo ?? {}
-  const tpl = est.plantilla ?? 'clasico'
-  const letraSub = letraDe(ancho, alto, est.tamano, 1, MEDIDAS.letraMinima)
+  const e: EstiloSubResuelto = props.estilo ?? {
+    id: 'nitido',
+    ...MEDIDAS.estilos.nitido,
+    color: est.color ?? MEDIDAS.color,
+    trazoColor: MEDIDAS.trazoColor,
+  }
+  // La letra de la tabla, por la escala del estilo (Una a una, más grande), redondeada igual.
+  const letraSub = letraDe(ancho, alto, est.tamano, e.escala, MEDIDAS.letraMinima)
   const letraTexto = letraDe(ancho, alto, est.tamano, MEDIDAS.textos, MEDIDAS.textosMinima)
-  const acento = est.acento ?? COLOR_ACENTO
-  const color = est.color ?? COLOR_TEXTO
+  // Inter va en la cara estática de su peso, la misma que quema el ASS (`Inter Sub` de estilos.css).
+  const familia = e.fuente !== 'inter' && FAMILIAS[e.fuente] ? `'${FAMILIAS[e.fuente]}', sans-serif` : `'Inter Sub', sans-serif`
+  const css = cssSub(e, letraSub, familia)
 
   const sub = estado.sub && subtitulos ? subtitulos[estado.sub.i] : undefined
-  const estiloActiva = (activa: boolean) =>
-    !activa
-      ? undefined
-      : tpl === 'karaoke'
-        ? { background: acento, color: 'var(--media-bg)' }
-        : tpl === 'neon'
-          ? { color: acento, textShadow: `0 0 25px ${acento}, 0 0 55px ${acento}, 0 5px 15px var(--media-bg)` }
-          : { color: acento }
-  // Dónde empieza cada renglón de la página (después de la primera ficha).
-  const cortes = new Set((sub?.lineas ?? []).slice(0, -1).map((_, j, ls) => ls.slice(0, j + 1).reduce((a, b) => a + b, 0)))
+  const piezas = sub ? piezasSub(sub, estado.sub?.activas ?? [], e) : []
 
   return (
     <AbsoluteFill style={{ background: 'transparent' }}>
@@ -150,55 +149,27 @@ export const Video: React.FC<OverlaysProps> = (props) => {
           })}
         {sub && (
           <div
-            className={`monitor-sub ${tpl}`}
+            className="monitor-sub"
             style={{
               top: `${(est.posicionY ?? MEDIDAS.posicionY) * 100}%`,
-              fontSize: `${letraSub}px`,
-              color,
+              ...css.caja,
               ...(sub.lineas ? { whiteSpace: 'nowrap' } : {}),
-              ...(est.fuente && est.fuente !== 'inter' && FAMILIAS[est.fuente]
-                ? { fontFamily: `'${FAMILIAS[est.fuente]}', sans-serif` }
-                : {}),
             }}
           >
-            {sub.fichas ? (
-              // Una página (con máximo de renglones): sus fichas con un salto en cada renglón, fuera de la palabra (la
-              // activa del karaoke es inline-block y no partiría la línea).
-              <span>
-                {sub.fichas.map((f, idx) => {
-                  const activa = f.p !== undefined && (estado.sub?.activas.includes(f.p) ?? false)
-                  return (
+            {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un salto de renglón de la
+                página, o un espacio. */}
+            {css.capas.map((c, k) => (
+              <div key={k} style={c.capa}>
+                <span style={c.texto}>
+                  {piezas.map((p, idx) => (
                     <Fragment key={`${sub.id}-${idx}`}>
-                      {cortes.has(idx) ? <br /> : idx > 0 && !f.pegada ? ' ' : null}
-                      <span
-                        className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                        style={estiloActiva(activa)}
-                      >
-                        {f.t}
-                      </span>
+                      {p.antes === '\n' ? <br /> : p.antes}
+                      <span style={c.palabra(p.activa)}>{p.t}</span>
                     </Fragment>
-                  )
-                })}
-              </span>
-            ) : (
-            <span>
-              {sub.palabras?.length
-                ? sub.palabras.map((w, idx) => {
-                    const activa = estado.sub?.activas.includes(idx) ?? false
-                    return (
-                      <span
-                        key={`${sub.id}-${idx}`}
-                        className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                        style={estiloActiva(activa)}
-                      >
-                        {idx > 0 ? ' ' : ''}
-                        {w.t}
-                      </span>
-                    )
-                  })
-                : sub.texto}
-            </span>
-            )}
+                  ))}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>

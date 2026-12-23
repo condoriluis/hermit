@@ -260,48 +260,27 @@
 .monitor-texto.etiqueta { font-size: 35px; padding: 7.5px 22.5px; border-radius: 10px; background: var(--scrim); }
 .monitor-texto.pill { font-size: 37.5px; padding: 12.5px 30px; border-radius: 999px; border: 2.5px solid var(--line-fuerte); }
 .monitor-texto.minimal { font-size: 40px; font-weight: 650; text-shadow: 0 2.5px 10px var(--shadow); }
+/* Los subtítulos (Spec 22.C1): cada estilo lo pone en línea `cssSub` de overlays/src/estado.mjs (la letra, el trazo,
+   la sombra, el fondo y la palabra que suena), el mismo en la previa y en Remotion; aquí, lo que comparten. Inter va
+   en sus caras estáticas, las que quema el ASS (la variable a 850 no la tiene libass), y nada se engruesa a mano:
+   cada fuente, en su cara. */
+@font-face { font-family: 'Inter Sub'; src: url('../../skills/video-base/assets/fonts/Inter-Bold.ttf') format('truetype'); font-weight: 700; font-display: block; }
+@font-face { font-family: 'Inter Sub'; src: url('../../skills/video-base/assets/fonts/Inter-ExtraBold.ttf') format('truetype'); font-weight: 800; font-display: block; }
+@font-face { font-family: 'Inter Sub'; src: url('../../skills/video-base/assets/fonts/Inter-Black.ttf') format('truetype'); font-weight: 900; font-display: block; }
 .monitor-sub {
   position: absolute;
   left: 6%;
   right: 6%;
+  display: grid;
   transform: translateY(-50%);
   text-align: center;
-  font-weight: 850;
   line-height: 1.2;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  text-shadow: -3.75px -3.75px 0 var(--media-bg), 3.75px -3.75px 0 var(--media-bg), -3.75px 3.75px 0 var(--media-bg), 3.75px 3.75px 0 var(--media-bg), 0 7.5px 20px var(--shadow-fuerte);
+  font-synthesis: none;
 }
-.monitor-sub.minimal { text-shadow: 0 5px 15px var(--shadow-fuerte); font-weight: 700; text-transform: none; }
-.monitor-sub.caja > span { padding: 7.5px 22.5px; border-radius: 15px; background: var(--scrim-fuerte); }
-.monitor-sub.karaoke { font-weight: 900; letter-spacing: 0.02em; }
-.monitor-sub.karaoke .sub-pal-activa {
-  display: inline-block;
-  padding: 0 12.5px;
-  border-radius: 12.5px;
-  transform: scale(1.06);
-  text-shadow: none;
-}
-.monitor-sub.neon {
-  text-shadow: 0 0 20px currentColor, 0 0 45px currentColor, 0 5px 15px var(--media-bg);
-}
-.monitor-sub.tiktok {
-  font-weight: 750;
-  letter-spacing: 0.005em;
-  text-transform: none;
-}
-.monitor-sub.tiktok > span {
-  display: inline-block;
-  padding: 10px 30px;
-  border-radius: 20px;
-  background: var(--scrim-fuerte);
-  text-shadow: none;
-  box-shadow: 0 5px 20px var(--shadow-fuerte);
-}
-.monitor-sub.contorno {
-  font-weight: 900;
-  letter-spacing: 0.015em;
-  text-shadow: -5px -5px 0 var(--media-bg), 5px -5px 0 var(--media-bg), -5px 5px 0 var(--media-bg), 5px 5px 0 var(--media-bg), 7.5px 10px 0 var(--media-bg), 10px 12.5px 0 var(--media-bg);
+.monitor-sub > div { grid-area: 1 / 1; }
+.monitor-sub > div > span {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 /* Modal/cajón compacto para agregar música o audio del proyecto */

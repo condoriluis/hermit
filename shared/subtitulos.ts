@@ -62,8 +62,8 @@ export interface TrabajoSubtitulos {
  * La tabla de medidas de los subtítulos y textos del Editor de clips (Spec 22.B1), en px de video y en `em`: la misma
  * en los tres sitios que los dibujan. La previa (`web/src/overlay-previa.ts`) la lee de aquí; el overlay de Remotion
  * (`skills/video-base/overlays/src/estado.mjs`) y el ASS de `unir.py` corren lejos de `shared/` y llevan su copia,
- * que `server/subtitulos-renderers.test.ts` compara con esta. Lo que pinta cada plantilla (trazo, sombra, caja) va en
- * px de video en `Recortes.css` y en `overlays/src/estilos.css`, con las mismas reglas.
+ * que `server/subtitulos-renderers.test.ts` compara con esta. Lo que pinta cada estilo (trazo, sombra, fondo) sale de
+ * `estilos` y lo vuelve CSS `cssSub` de `overlays/src/estado.mjs`, el mismo para la previa y para Remotion.
  */
 export const MEDIDAS_SUB = {
   /** La letra por omisión: el 7,5 % del ancho en vertical, el 8,5 % del alto en horizontal y cuadrado. */
@@ -91,29 +91,266 @@ export const MEDIDAS_SUB = {
   textosAncho: 0.86,
   /** El máximo de renglones de los subtítulos nuevos (1-3); los proyectos sin `renglones` no tienen límite. */
   renglones: 2,
-  /**
-   * Lo que se reserva de cada renglón, en px de video, por plantilla: el relleno de lado a lado de la caja (`caja`,
-   * `tiktok`) o de la palabra que suena (`karaoke`), que el navegador suma al ancho del texto.
-   */
-  reservaRenglon: { caja: 45, tiktok: 60, karaoke: 25 },
-  /** Cuánto crece la palabra que suena, por plantilla (`transform: scale` de la previa, `\fscx` del ASS). */
-  escalaActiva: { karaoke: 1.06 },
   /** La parte del ancho de la caja que llenan las letras: lo que el navegador redondea al dibujar cada una. */
   holguraRenglon: 0.98,
   /** Desde dónde, en fracción del alto, las apps verticales ponen sus botones y su texto: el Editor avisa. */
   franjaBotones: 0.84,
-  /** El espaciado de letras de cada plantilla, en `em` (`letter-spacing`). */
-  espaciado: {
-    clasico: 0.01,
-    impacto: 0.01,
-    caja: 0.01,
-    minimal: 0.01,
-    karaoke: 0.02,
-    neon: 0.01,
-    tiktok: 0.005,
-    contorno: 0.015
+  /** El color del texto y el del trazo de todos los estilos (`--media-blanco` y `--media-bg` de tokens.css). */
+  color: '#ffffff',
+  trazoColor: '#000000',
+  /**
+   * Los 8 estilos (Spec 22.C1, auditoría 22.A «Los 8 estilos»): lo que cada uno dibuja si el proyecto no dice otra
+   * cosa. Las medidas van en `em` de la letra; los colores son de `web/src/tokens.css`; la fuente es un id de
+   * `FUENTES_TEXTO` y, en Inter, `peso` elige la cara estática (700, 800 o 900) que quema también el ASS. `sombra` es
+   * la opacidad de una sombra dura negra desplazada `sombraDist` abajo a la derecha; `fondo` es la placa de cada
+   * renglón (`renglon`), una banda difusa (`banda`) o una tarjeta para todos (`bloque`); `activa` dice cómo se marca la
+   * palabra que suena: en color, en una píldora, con un halo, o sola en el centro (`sola`, `escala` veces más grande).
+   */
+  estilos: {
+    nitido: {
+      fuente: 'inter',
+      peso: 800,
+      mayusculas: true,
+      espaciado: 0,
+      acento: '#fbbf24',
+      trazo: 0.08,
+      sombra: 0.6,
+      sombraDist: 0.04,
+      fondo: '',
+      fondoColor: '#0b0e11',
+      fondoOpacidad: 0,
+      fondoRadio: 0,
+      activa: 'color',
+      escala: 1
+    },
+    placa: {
+      fuente: 'inter',
+      peso: 800,
+      mayusculas: true,
+      espaciado: 0,
+      acento: '#fbbf24',
+      trazo: 0,
+      sombra: 0,
+      sombraDist: 0,
+      fondo: 'renglon',
+      fondoColor: '#0b0e11',
+      fondoOpacidad: 0.92,
+      fondoRadio: 0.18,
+      activa: 'color',
+      escala: 1
+    },
+    susurro: {
+      fuente: 'inter',
+      peso: 700,
+      mayusculas: false,
+      espaciado: 0,
+      acento: '#fbbf24',
+      trazo: 0,
+      sombra: 0.6,
+      sombraDist: 0.03,
+      fondo: 'banda',
+      fondoColor: '#0b0e11',
+      fondoOpacidad: 0.35,
+      fondoRadio: 0.3,
+      activa: 'color',
+      escala: 1
+    },
+    marcador: {
+      fuente: 'inter',
+      peso: 900,
+      mayusculas: true,
+      espaciado: 0,
+      acento: '#fbbf24',
+      trazo: 0.08,
+      sombra: 0.6,
+      sombraDist: 0.04,
+      fondo: '',
+      fondoColor: '#0b0e11',
+      fondoOpacidad: 0,
+      fondoRadio: 0,
+      activa: 'pildora',
+      escala: 1
+    },
+    halo: {
+      fuente: 'inter',
+      peso: 800,
+      mayusculas: true,
+      espaciado: 0,
+      acento: '#2dd4bf',
+      trazo: 0.04,
+      sombra: 0,
+      sombraDist: 0,
+      fondo: '',
+      fondoColor: '#0b0e11',
+      fondoOpacidad: 0,
+      fondoRadio: 0,
+      activa: 'halo',
+      escala: 1
+    },
+    relieve: {
+      fuente: 'lilita',
+      peso: 400,
+      mayusculas: true,
+      espaciado: 0,
+      acento: '#fbbf24',
+      trazo: 0.1,
+      sombra: 1,
+      sombraDist: 0.06,
+      fondo: '',
+      fondoColor: '#0b0e11',
+      fondoOpacidad: 0,
+      fondoRadio: 0,
+      activa: 'color',
+      escala: 1
+    },
+    bloque: {
+      fuente: 'figtree',
+      peso: 700,
+      mayusculas: false,
+      espaciado: 0,
+      acento: '#2dd4bf',
+      trazo: 0,
+      sombra: 0,
+      sombraDist: 0,
+      fondo: 'bloque',
+      fondoColor: '#12161b',
+      fondoOpacidad: 0.9,
+      fondoRadio: 0.3,
+      activa: 'color',
+      escala: 1
+    },
+    'una-a-una': {
+      fuente: 'anton',
+      peso: 400,
+      mayusculas: true,
+      espaciado: 0,
+      acento: '#fbbf24',
+      trazo: 0.06,
+      sombra: 0.6,
+      sombraDist: 0.04,
+      fondo: '',
+      fondoColor: '#0b0e11',
+      fondoOpacidad: 0,
+      fondoRadio: 0,
+      activa: 'sola',
+      escala: 1.6
+    }
+  },
+  /** El margen de cada fondo alrededor del texto (`x` a los lados, `y` arriba y abajo) y el borde difuso de la banda,
+   *  en `em`. */
+  fondos: { renglon: { x: 0.35, y: 0.12 }, banda: { x: 0.35, y: 0.12, difuso: 0.25 }, bloque: { x: 0.4, y: 0.2 } },
+  /** La píldora de la palabra que suena: su margen a los lados (reservado en todas las palabras, para que la línea no
+   *  se mueva), su radio en `em` y el color de su letra (`--bg`). */
+  pildora: { x: 0.15, radio: 0.2, letra: '#0b0e11' },
+  /** El halo de la palabra que suena: su radio en `em` y su opacidad. */
+  halo: { radio: 0.25, opacidad: 0.7 },
+  /** Lo que se puede editar de cada estilo, con su rango (`em` las medidas, 0-1 las opacidades). */
+  rangos: {
+    trazo: [0, 0.15],
+    sombra: [0, 1],
+    sombraDist: [0, 0.15],
+    fondoOpacidad: [0, 1],
+    fondoRadio: [0, 0.5],
+    espaciado: [-0.02, 0.1]
   }
 } as const
+
+/** El id de cada uno de los 8 estilos de subtítulos. */
+export type IdEstiloSub = keyof typeof MEDIDAS_SUB.estilos
+
+/**
+ * Los ids de las plantillas de antes de Spec 22.C1 y el estilo con que abren hoy (auditoría 22.A, «Propuesta»): un
+ * proyecto guardado conserva su id y se dibuja con el estilo nuevo. `unir.py` lleva la misma tabla (`IDS_VIEJOS`), que
+ * `server/subtitulos.test.ts` compara con esta.
+ */
+export const IDS_VIEJOS = {
+  clasico: 'nitido',
+  impacto: 'nitido',
+  caja: 'placa',
+  minimal: 'susurro',
+  karaoke: 'marcador',
+  neon: 'halo',
+  tiktok: 'bloque',
+  contorno: 'relieve'
+} as const satisfies Record<string, IdEstiloSub>
+export type IdViejoSub = keyof typeof IDS_VIEJOS
+
+/** Lo que un proyecto puede decir de sus subtítulos para dibujarlos (los campos de `EstiloSubtitulo`). */
+export interface PedidoEstiloSub {
+  plantilla?: string
+  fuente?: string
+  color?: string
+  acento?: string
+  mayusculas?: boolean
+  espaciado?: number
+  trazo?: number
+  trazoColor?: string
+  sombra?: number
+  sombraDist?: number
+  fondoColor?: string
+  fondoOpacidad?: number
+  fondoRadio?: number
+}
+
+/** Un estilo ya resuelto: el del estilo con lo que el proyecto cambió encima. Lo mismo dibujan los tres renderers. */
+export interface EstiloSub {
+  id: IdEstiloSub
+  fuente: string
+  peso: number
+  mayusculas: boolean
+  espaciado: number
+  color: string
+  acento: string
+  trazo: number
+  trazoColor: string
+  sombra: number
+  sombraDist: number
+  fondo: '' | 'renglon' | 'banda' | 'bloque'
+  fondoColor: string
+  fondoOpacidad: number
+  fondoRadio: number
+  activa: 'color' | 'pildora' | 'halo' | 'sola'
+  escala: number
+}
+
+/** El estilo de un id: el mismo si es de los 8, el que le toca si es de antes, y Nítido si no se conoce. */
+export function idEstiloSub(plantilla?: string): IdEstiloSub {
+  if (plantilla && Object.hasOwn(MEDIDAS_SUB.estilos, plantilla)) return plantilla as IdEstiloSub
+  if (plantilla && Object.hasOwn(IDS_VIEJOS, plantilla)) return IDS_VIEJOS[plantilla as IdViejoSub]
+  return 'nitido'
+}
+
+/**
+ * El estilo que se dibuja: el de `plantilla` con lo que el proyecto cambió encima (los campos que no dice quedan los
+ * del estilo, así que un proyecto sin ellos no cambia). Un fondo con opacidad en un estilo que no lo tiene es una
+ * placa por renglón. `unir.py` resuelve igual (`estilo_sub`) y se lo pasa a Remotion.
+ */
+export function estiloSub(pedido: PedidoEstiloSub = {}): EstiloSub {
+  const id = idEstiloSub(pedido.plantilla)
+  const base = MEDIDAS_SUB.estilos[id]
+  const propia = !!pedido.fuente && pedido.fuente !== base.fuente
+  const fondoOpacidad = pedido.fondoOpacidad ?? base.fondoOpacidad
+  return {
+    id,
+    fuente: pedido.fuente ?? base.fuente,
+    // Inter, en la cara de su peso; otra fuente elegida, en la suya (con Inter, la ExtraBold).
+    peso: !propia ? base.peso : pedido.fuente === 'inter' ? 800 : 400,
+    mayusculas: pedido.mayusculas ?? base.mayusculas,
+    espaciado: pedido.espaciado ?? base.espaciado,
+    color: pedido.color ?? MEDIDAS_SUB.color,
+    acento: pedido.acento ?? base.acento,
+    trazo: pedido.trazo ?? base.trazo,
+    trazoColor: pedido.trazoColor ?? MEDIDAS_SUB.trazoColor,
+    sombra: pedido.sombra ?? base.sombra,
+    sombraDist: pedido.sombraDist ?? (base.sombraDist || MEDIDAS_SUB.estilos.nitido.sombraDist),
+    fondo: base.fondo || (fondoOpacidad > 0 ? 'renglon' : ''),
+    fondoColor: pedido.fondoColor ?? base.fondoColor,
+    fondoOpacidad,
+    fondoRadio: pedido.fondoRadio ?? (base.fondoRadio || MEDIDAS_SUB.estilos.placa.fondoRadio),
+    activa: base.activa,
+    escala: base.escala
+  }
+}
 
 /** La letra de video de `tamano` px (o la de omisión del cuadro), redondeada como la dibujan los tres. */
 function aPaso(px: number, minima: number): number {
@@ -131,6 +368,17 @@ export function letraPedida(video: { ancho: number; alto: number }, tamano?: num
 /** La letra de los subtítulos en px de video. */
 export function letraSubtitulos(video: { ancho: number; alto: number }, tamano?: number): number {
   return aPaso(letraPedida(video, tamano), MEDIDAS_SUB.letraMinima)
+}
+
+/** La letra con que se dibujan los subtítulos de un estilo: la de la tabla, por su `escala` (Una a una, más grande). */
+export function letraEstilo(
+  video: { ancho: number; alto: number },
+  tamano: number | undefined,
+  estilo: { escala: number }
+): number {
+  return estilo.escala === 1
+    ? letraSubtitulos(video, tamano)
+    : aPaso(letraPedida(video, tamano) * estilo.escala, MEDIDAS_SUB.letraMinima)
 }
 
 /** La letra de los textos encima del video en px de video. */
@@ -176,23 +424,22 @@ type TablaFuente = { otro: number; anchos: (number | null)[] }
 const TABLA = ANCHOS as { caracteres: string; fuentes: Record<string, TablaFuente> }
 const INDICE = new Map(Array.from(TABLA.caracteres).map((c, i) => [c, i]))
 
-/** Las plantillas que dejan el texto como está; las demás lo dibujan en mayúsculas. */
-const SIN_MAYUSCULAS = new Set(['minimal', 'tiktok'])
-/** El peso con que la previa y Remotion dibujan Inter en cada plantilla (`font-weight` de `.monitor-sub`). */
-const PESO_INTER: Record<string, number> = { minimal: 700, tiktok: 750, karaoke: 900 }
-
-/** El texto como lo dibuja la plantilla. */
-export function enCaja(texto: string, plantilla?: string): string {
-  return SIN_MAYUSCULAS.has(plantilla ?? 'clasico') ? texto : texto.toUpperCase()
+/** El texto como lo dibuja el estilo: en mayúsculas o como está. */
+export function enCaja(texto: string, estilo: { mayusculas: boolean }): string {
+  return estilo.mayusculas ? texto.toUpperCase() : texto
 }
 
-/** La clave de la tabla de anchos de la fuente con que se dibujan los subtítulos. */
-export function fuenteDeAnchos(estilo: { plantilla?: string; fuente?: string }): string {
-  if (estilo.fuente && estilo.fuente !== 'inter' && TABLA.fuentes[estilo.fuente]) return estilo.fuente
-  return `inter-${PESO_INTER[estilo.plantilla ?? 'clasico'] ?? 850}`
+/**
+ * La clave de la tabla de anchos de la fuente con que se dibujan los subtítulos. Inter va por la cara de su peso; la
+ * ExtraBold (800) se mide con `inter-850`, el más ancho de ella y la Black letra por letra: el renglón no sale más
+ * ancho de lo medido.
+ */
+export function fuenteDeAnchos(estilo: { fuente: string; peso: number }): string {
+  if (estilo.fuente !== 'inter' && TABLA.fuentes[estilo.fuente]) return estilo.fuente
+  return estilo.peso <= 700 ? 'inter-700' : estilo.peso >= 900 ? 'inter-900' : 'inter-850'
 }
 
-/** El ancho de un texto en `em` con los avances de `fuente`, más el espaciado de letras de la plantilla. */
+/** El ancho de un texto en `em` con los avances de `fuente`, más el espaciado de letras del estilo. */
 export function anchoEm(texto: string, espaciado: number, fuente: string): number {
   const f = TABLA.fuentes[fuente]
   let w = 0
@@ -338,21 +585,20 @@ export type Pagina<S extends SubParaPaginar> = S & { fichas: Ficha[]; lineas: nu
 /** El ancho útil de un renglón en `em`, la tabla de la fuente y la separación entre palabras. */
 function medidasDe(
   video: { ancho: number; alto: number },
-  estilo: { tamano?: number; plantilla?: string; fuente?: string }
+  estilo: { tamano?: number } & PedidoEstiloSub
 ): { util: number; espacio: number; medir: (t: string) => number } {
-  const letra = letraSubtitulos(video, estilo.tamano)
-  const plantilla = estilo.plantilla ?? 'clasico'
-  const espaciado =
-    MEDIDAS_SUB.espaciado[plantilla as keyof typeof MEDIDAS_SUB.espaciado] ?? MEDIDAS_SUB.espaciado.clasico
-  const reserva = MEDIDAS_SUB.reservaRenglon[plantilla as keyof typeof MEDIDAS_SUB.reservaRenglon] ?? 0
-  const escala = MEDIDAS_SUB.escalaActiva[plantilla as keyof typeof MEDIDAS_SUB.escalaActiva] ?? 1
+  const e = estiloSub(estilo)
+  const letra = letraEstilo(video, estilo.tamano, e)
+  // El margen del fondo a los dos lados de cada renglón, y el de la píldora a los dos lados de cada palabra.
+  const fondo = e.fondo ? 2 * MEDIDAS_SUB.fondos[e.fondo].x : 0
+  const palabra = e.activa === 'pildora' ? 2 * MEDIDAS_SUB.pildora.x : 0
   const caja = video.ancho * (1 - 2 * MEDIDAS_SUB.margenX) * MEDIDAS_SUB.holguraRenglon
-  const util = (caja / escala - reserva) / letra
-  const fuente = fuenteDeAnchos(estilo)
+  const util = caja / letra - fondo
+  const fuente = fuenteDeAnchos(e)
   return {
     util,
-    espacio: anchoEm(' ', espaciado, fuente),
-    medir: (t) => anchoEm(enCaja(t, plantilla), espaciado, fuente)
+    espacio: anchoEm(' ', e.espaciado, fuente),
+    medir: (t) => anchoEm(enCaja(t, e), e.espaciado, fuente) + palabra
   }
 }
 
@@ -363,7 +609,7 @@ function medidasDe(
 export function paginarSubtitulos<S extends SubParaPaginar>(
   subs: S[],
   video: { ancho: number; alto: number },
-  estilo: { renglones?: number; tamano?: number; plantilla?: string; fuente?: string }
+  estilo: { renglones?: number; tamano?: number } & PedidoEstiloSub
 ): (S | Pagina<S>)[] {
   const max = estilo.renglones
   if (!max) return subs
@@ -429,7 +675,7 @@ export function paginarSubtitulos<S extends SubParaPaginar>(
 export function anchosDeRenglones(
   pagina: { fichas: Ficha[]; lineas: number[] },
   video: { ancho: number; alto: number },
-  estilo: { tamano?: number; plantilla?: string; fuente?: string }
+  estilo: { tamano?: number } & PedidoEstiloSub
 ): { anchos: number[]; util: number } {
   const { util, espacio, medir } = medidasDe(video, estilo)
   const anchos: number[] = []
@@ -453,7 +699,7 @@ export function anchosDeRenglones(
 export function renglonesDe(
   sub: SubParaPaginar,
   video: { ancho: number; alto: number },
-  estilo: { renglones?: number; tamano?: number; plantilla?: string; fuente?: string }
+  estilo: { renglones?: number; tamano?: number } & PedidoEstiloSub
 ): number {
   const conLimite = paginarSubtitulos([sub], video, { ...estilo, renglones: estilo.renglones ?? 99 })
   return Math.max(1, ...conLimite.map((p) => ('lineas' in p ? p.lineas.length : 1)))
@@ -466,11 +712,11 @@ export function renglonesDe(
 export function entraEnFranjaBotones(
   subs: SubParaPaginar[],
   video: { ancho: number; alto: number },
-  estilo: { renglones?: number; tamano?: number; plantilla?: string; fuente?: string; posicionY?: number }
+  estilo: { renglones?: number; tamano?: number; posicionY?: number } & PedidoEstiloSub
 ): boolean {
   if (video.alto <= video.ancho || !subs.length) return false
   const n = Math.max(...subs.map((s) => renglonesDe(s, video, estilo)))
-  const letra = letraSubtitulos(video, estilo.tamano)
+  const letra = letraEstilo(video, estilo.tamano, estiloSub(estilo))
   const abajo = (estilo.posicionY ?? MEDIDAS_SUB.posicionY) * video.alto + (n * letra * MEDIDAS_SUB.interlineado) / 2
   return abajo > MEDIDAS_SUB.franjaBotones * video.alto
 }

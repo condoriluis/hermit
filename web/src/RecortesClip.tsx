@@ -43,7 +43,6 @@ import {
   calcularPosiciones,
   COLOR_CAJA_DEFECTO,
   COLOR_FONDO_PILL_DEFECTO,
-  COLOR_SUB_ACENTO_DEFECTO,
   COLOR_TEXTO_DEFECTO,
   exportSrt,
   familiaFuenteTexto,
@@ -75,8 +74,15 @@ import {
   type SubtituloItem
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
-import { animacionTexto, capaPrevia } from './overlay-previa'
-import { cuadroVideo, letraPedida, letraTexto, MEDIDAS_SUB, paginarSubtitulos } from '../../shared/subtitulos'
+import { activasDe, animacionTexto, capaPrevia, cssSubPrevia, piezasSub } from './overlay-previa'
+import {
+  cuadroVideo,
+  estiloSub,
+  letraPedida,
+  letraTexto,
+  MEDIDAS_SUB,
+  paginarSubtitulos
+} from '../../shared/subtitulos'
 import type { Tira } from '../../shared/tiras'
 
 /**
@@ -106,7 +112,6 @@ export type {
 export {
   COLOR_CAJA_DEFECTO,
   COLOR_FONDO_PILL_DEFECTO,
-  COLOR_SUB_ACENTO_DEFECTO,
   COLOR_TEXTO_DEFECTO,
   exportSrt,
   FILTROS_VISUALES,
@@ -1331,11 +1336,15 @@ export function MonitorRecortes(props: {
       ),
     [props.subtitulos, props.subEstilo, anchoVideo, altoVideo]
   )
+  // El estilo de los subtítulos resuelto (el de su plantilla con lo que el proyecto cambió) y su CSS: el de Remotion.
+  const estiloSubs = useMemo(() => estiloSub(props.subEstilo ?? {}), [props.subEstilo])
   const capa = capaPrevia(
     { ancho: anchoVideo, alto: altoVideo },
     tamMonitor.h > 0 ? tamMonitor.h : altoVideo * 0.22,
-    letraVideo
+    letraVideo,
+    estiloSubs.escala
   )
+  const cssSubs = useMemo(() => cssSubPrevia(estiloSubs, capa.letraSub), [estiloSubs, capa.letraSub])
   const estadoTxt =
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
@@ -1445,79 +1454,30 @@ export function MonitorRecortes(props: {
                           // no se dibujan: saldrían dobles sobre los del video.
                           const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
                           if (!sub) return null
-                          const pagina = 'fichas' in sub ? sub : undefined
-                          const lineas = pagina?.lineas
-                          // Dónde empieza cada renglón de la página (después de la primera ficha).
-                          const cortes = new Set(
-                            (lineas ?? []).slice(0, -1).map((_, j, ls) => ls.slice(0, j + 1).reduce((a, b) => a + b, 0))
-                          )
-                          const est = props.subEstilo ?? {}
-                          const tpl = est.plantilla ?? 'clasico'
-                          const acento = est.acento ?? COLOR_SUB_ACENTO_DEFECTO
-                          const color = est.color ?? COLOR_TEXTO_DEFECTO
-                          const estiloActiva = (activa: boolean) =>
-                            !activa
-                              ? undefined
-                              : tpl === 'karaoke'
-                                ? { background: acento, color: 'var(--media-bg)' }
-                                : tpl === 'neon'
-                                  ? {
-                                      color: acento,
-                                      textShadow: `0 0 25px ${acento}, 0 0 55px ${acento}, 0 5px 15px var(--media-bg)`
-                                    }
-                                  : { color: acento }
+                          const piezas = piezasSub(sub, activasDe(sub, posV, estiloSubs), estiloSubs)
                           return (
                             <div
-                              className={`monitor-sub ${tpl}`}
+                              className="monitor-sub"
                               style={{
-                                top: `${(est.posicionY ?? 0.76) * 100}%`,
-                                fontSize: `${capa.letraSub}px`,
-                                color,
-                                ...(lineas ? { whiteSpace: 'nowrap' as const } : {}),
-                                ...(est.fuente && est.fuente !== 'inter'
-                                  ? { fontFamily: `'${familiaFuenteTexto(est.fuente)}', sans-serif` }
-                                  : {})
+                                top: `${(props.subEstilo?.posicionY ?? MEDIDAS_SUB.posicionY) * 100}%`,
+                                ...cssSubs.caja,
+                                ...('lineas' in sub ? { whiteSpace: 'nowrap' as const } : {})
                               }}
                             >
-                              {pagina ? (
-                                // Una página (con máximo de renglones): sus fichas con un salto en cada renglón, fuera
-                                // de la palabra (la activa del karaoke es inline-block y no partiría la línea).
-                                <span>
-                                  {pagina.fichas.map((f, idx) => {
-                                    const w = f.p !== undefined ? pagina.palabras?.[f.p] : undefined
-                                    const activa = !!w && posV >= w.s && posV <= w.e
-                                    return (
+                              {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un
+                                  salto de renglón de la página, o un espacio. */}
+                              {cssSubs.capas.map((c, k) => (
+                                <div key={k} style={c.capa}>
+                                  <span style={c.texto}>
+                                    {piezas.map((p, idx) => (
                                       <Fragment key={`${sub.id}-${idx}`}>
-                                        {cortes.has(idx) ? <br /> : idx > 0 && !f.pegada ? ' ' : null}
-                                        <span
-                                          className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                                          style={estiloActiva(activa)}
-                                        >
-                                          {f.t}
-                                        </span>
+                                        {p.antes === '\n' ? <br /> : p.antes}
+                                        <span style={c.palabra(p.activa)}>{p.t}</span>
                                       </Fragment>
-                                    )
-                                  })}
-                                </span>
-                              ) : (
-                                <span>
-                                  {sub.palabras?.length
-                                    ? sub.palabras.map((w, idx) => {
-                                        const activa = posV >= w.s && posV <= w.e
-                                        return (
-                                          <span
-                                            key={`${sub.id}-${idx}`}
-                                            className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
-                                            style={estiloActiva(activa)}
-                                          >
-                                            {idx > 0 ? ' ' : ''}
-                                            {w.t}
-                                          </span>
-                                        )
-                                      })
-                                    : sub.texto}
-                                </span>
-                              )}
+                                    ))}
+                                  </span>
+                                </div>
+                              ))}
                             </div>
                           )
                         })()}

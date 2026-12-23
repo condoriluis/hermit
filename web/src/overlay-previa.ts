@@ -6,8 +6,12 @@
  * saltos de línea son los del MP4 a cualquier tamaño de ventana. La letra y las demás medidas salen de la tabla
  * `MEDIDAS_SUB` (`shared/subtitulos.ts`), la misma de Remotion y del ASS.
  */
-import type { AnimacionTexto } from '../../shared/recortes'
-import { letraSubtitulos, letraTextos, MEDIDAS_SUB } from '../../shared/subtitulos'
+import { type AnimacionTexto, familiaFuenteTexto } from '../../shared/recortes'
+import { type EstiloSub, letraEstilo, letraTextos, MEDIDAS_SUB } from '../../shared/subtitulos'
+import { cssSub } from '../../skills/video-base/overlays/src/estado.mjs'
+
+// Las piezas del subtítulo y la palabra que se marca: las de Remotion (`overlays/src/estado.mjs`), no una copia.
+export { activasDe, piezasSub } from '../../skills/video-base/overlays/src/estado.mjs'
 
 /**
  * La capa: el lienzo donde se maquetan subtítulos y textos, en px de video (`ancho`×`alto`, sin ampliar: `zoom` es 1),
@@ -25,21 +29,32 @@ export type CapaPrevia = {
 
 /**
  * La capa para un video de `video.ancho`×`video.alto` px en un monitor de `altoMonitor` px de alto, con la letra de
- * subtítulos pedida `letraVideo` en px de video, redondeada como en la tabla (la de los textos es el 90 %).
+ * subtítulos pedida `letraVideo` en px de video, redondeada como en la tabla (la de los textos es el 90 %), por la
+ * escala del estilo (`escalaSub`: Una a una va más grande).
  */
 export function capaPrevia(
   video: { ancho: number; alto: number },
   altoMonitor: number,
-  letraVideo: number
+  letraVideo: number,
+  escalaSub = 1
 ): CapaPrevia {
   return {
     ancho: video.ancho,
     alto: video.alto,
     zoom: 1,
     escala: altoMonitor / video.alto,
-    letraSub: letraSubtitulos(video, letraVideo),
+    letraSub: letraEstilo(video, letraVideo, { escala: escalaSub }),
     letraTexto: letraTextos(video, letraVideo)
   }
+}
+
+/**
+ * El CSS en línea de los subtítulos del estilo resuelto `e` a `letra` px de video: el de Remotion (`cssSub`), con la
+ * familia como la declaran las hojas (Inter, en sus caras estáticas `Inter Sub`).
+ */
+export function cssSubPrevia(e: EstiloSub, letra: number) {
+  const familia = e.fuente === 'inter' ? 'Inter Sub' : (familiaFuenteTexto(e.fuente) ?? 'Inter Sub')
+  return cssSub(e, letra, `'${familia}', sans-serif`)
 }
 
 /**
