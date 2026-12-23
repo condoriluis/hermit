@@ -57,7 +57,8 @@ el JSX se vería en el video pero no en el Editor. Cada entrada:
 ```
 
 - `id`: único en la lista. `tipo`: `tarjeta` (un comentario: `usuario`, `hace`, `texto` y `likes`) o `texto` (un
-  letrero: solo `texto`).
+  letrero: solo `texto`). Esos campos son obligatorios, todos de texto: si falta uno, el reel no compila y dice cuál
+  (así la fila del Editor dice justo lo que dibuja el video).
 - `desde` y `hasta`: momentos de la voz, los mismos de `datos.ts`: `{ "ini": i }`, `{ "fin": i }` o
   `{ "palabra": [i, "patea"] }`. Sin `desde`, desde el principio del reel (el comentario se ve desde el primer cuadro,
   antes de que él hable); sin `hasta`, hasta el final. El del gancho sale con la primera frase del sketch:

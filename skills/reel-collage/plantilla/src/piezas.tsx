@@ -214,7 +214,7 @@ export const Textos: React.FC = () => (
     {TEXTOS.map((t) => (
       <Sequence key={t.id} from={t.desde} durationInFrames={t.hasta - t.desde} layout="none">
         {t.tipo === "tarjeta"
-          ? <Comentario usuario={t.usuario ?? ""} texto={t.texto} hace={t.hace} likes={t.likes} y={t.y} />
+          ? <Comentario usuario={t.usuario} texto={t.texto} hace={t.hace} likes={t.likes} y={t.y} />
           : <Letrero texto={t.texto} y={t.y} />}
       </Sequence>
     ))}

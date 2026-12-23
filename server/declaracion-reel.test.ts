@@ -72,7 +72,8 @@ const LISTA = [
     desde: { palabra: [4, 'carga'] },
     usuario: 'otra.vez',
     hace: '1 h',
-    texto: 'ya valió & <todo>'
+    texto: 'ya valió & <todo>',
+    likes: '12'
   }
 ]
 
@@ -223,7 +224,7 @@ test('el Editor muestra el comentario y el letrero del reel de solo lectura', { 
       [
         ['comentario', 'tarjeta', 'fer.garza_ 4 d y aquí qué se supone que haces 💀😭 2,318', 0, 2, true, false],
         ['letrero', 'texto', '¿QUÉ HARÍAS TÚ?', 0.5, 2, true, false],
-        ['otro', 'tarjeta', 'otra.vez 1 h ya valió & <todo>', 5, 6.7, true, false]
+        ['otro', 'tarjeta', 'otra.vez 1 h ya valió & <todo> 12', 5, 6.7, true, false]
       ]
     )
   } finally {
