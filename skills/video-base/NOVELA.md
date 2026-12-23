@@ -234,6 +234,7 @@ referencias.
    `recortes.json` lo que una acción guarda. Si te piden «quitar el ruido del principio del clip 3», es `trim` con
    `desde` y otra vez `unir.py`; nunca regeneres el clip por un ruido de arranque. Mientras trabajas en la carpeta,
    el rearme lo corres tú con `unir.py`: la acción `render` espera a que termines.
+   `addMedia` {medio, ruta} añade un video, una imagen o un audio que ya está en la carpeta del proyecto.
 8. **Portada.** Según [`PORTADA.md`](PORTADA.md): el personaje del conflicto, grande y con la cara del momento más
    fuerte, y de 2 a 5 palabras del drama. Van tres cuadros del video de referencia, para que sea el mismo elenco.
    En vertical va de primer fotograma (`portada.mjs`). En horizontal, `portada.png` es la miniatura de YouTube. Lo
