@@ -180,7 +180,7 @@ campos nuevos son opcionales: un proyecto que ya existe abre y exporta como hoy.
 | **Halo**              | `neon`               | Relleno claro con trazo oscuro fino; solo la palabra activa brilla con el color del acento.                           | Trazo 0,04 em; halo 0,25 em del acento al 70 %; acento `--accent`.                                                    |
 | **Relieve**           | `contorno`           | Letra redonda y gruesa con trazo ancho y una sombra dura desplazada que le da volumen.                                | Lilita One o Archivo Black; trazo 0,10 em; sombra dura 0,06 em abajo a la derecha, `--media-bg`.                      |
 | **Bloque** (nuevo)    | reemplaza la 7.ª     | Frase en minúsculas dentro de una sola tarjeta redondeada que abarca todos los renglones; la palabra activa en color. | Figtree 800; tarjeta `--panel` `#12161b` al 90 %, radio 0,30 em; acento `--accent`.                                   |
-| **Una a una** (nuevo) | —                    | Una sola palabra grande en el centro, la que suena, que entra con un fundido. Para ritmo rápido.                     | Anton o Bebas Neue; tamaño 1,6 × el base; trazo 0,06 em; animación «Fundido» por palabra.                             |
+| **Una a una** (nuevo) | —                    | Una sola palabra grande en el centro, la que suena, que entra con un fundido. Para ritmo rápido.                      | Anton o Bebas Neue; tamaño 1,6 × el base; trazo 0,06 em; animación «Fundido» por palabra.                             |
 
 ### Las 6 animaciones (para subtítulos y textos)
 
@@ -359,15 +359,15 @@ entre palabras y el recorrido de Palabra a palabra, y las letras por segundo (15
 Medido en Nítido («¿Qué pasó aquí?», de 0,5 a 2,5 s), MAD de zona contra el cuadro suelto de Remotion, en un cuadro de la
 entrada, uno del medio y uno de la salida:
 
-| Animación            | Previa             | ASS                |
-| -------------------- | ------------------ | ------------------ |
-| Fundido              | 0,05 · 0,02 · 0,06 | 2,20 · 2,75 · 2,47 |
-| Pop                  | 0,02 · 0,02 · 0,02 | 4,27 · 2,75 · 4,30 |
-| Subir                | 0,13 · 0,02 · 0,13 | 3,95 · 2,75 · 2,56 |
-| Zoom suave           | 0,12 · 0,02 · 0,12 | 2,69 · 2,75 · 2,77 |
-| Palabra a palabra    | 0,13 · 0,02 · 0,06 | 4,27 · 2,65 · 2,47 |
-| Máquina de escribir  | 0,03 · 0,02 · 0,17 | 2,17 · 2,65 · 1,64 |
-| Una a una (Fundido)  | 0,01 · 0,02 · 0,02 | 1,40 · 2,18 · 3,27 |
+| Animación           | Previa             | ASS                |
+| ------------------- | ------------------ | ------------------ |
+| Fundido             | 0,05 · 0,02 · 0,06 | 2,20 · 2,75 · 2,47 |
+| Pop                 | 0,02 · 0,02 · 0,02 | 4,27 · 2,75 · 4,30 |
+| Subir               | 0,13 · 0,02 · 0,13 | 3,95 · 2,75 · 2,56 |
+| Zoom suave          | 0,12 · 0,02 · 0,12 | 2,69 · 2,75 · 2,77 |
+| Palabra a palabra   | 0,13 · 0,02 · 0,06 | 4,27 · 2,65 · 2,47 |
+| Máquina de escribir | 0,03 · 0,02 · 0,17 | 2,17 · 2,65 · 1,64 |
+| Una a una (Fundido) | 0,01 · 0,02 · 0,02 | 1,40 · 2,18 · 3,27 |
 
 Una a una se mide con su animación por omisión, Fundido en cada palabra («PASÓ» entra a 1,115 s y «AQUÍ?» sale a 2,50
 s: cuadros 35, 45 y 73).
