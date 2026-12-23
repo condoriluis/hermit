@@ -1,5 +1,6 @@
 /*
- * Los tres sitios que dibujan los subtítulos del Editor de clips miden igual (Spec 22.B1, #209): la vista previa
+ * Los tres sitios que dibujan los subtítulos del Editor de clips miden igual (Spec 22.B1, #209, y los 8 estilos de 22.C1,
+ * #213): la vista previa
  * (`web/src/overlay-previa.ts` con `Recortes.css`), el overlay de Remotion (`skills/video-base/overlays`) y el ASS de
  * respaldo de `unir.py`, quemado con libass. Todos leen la misma tabla de medidas en px de video (`MEDIDAS_SUB` de
  * `shared/subtitulos.ts`; Remotion y `unir.py` corren lejos de `shared/` y llevan su copia, que aquí se compara).
@@ -8,9 +9,9 @@
  * - T1: libass toma `Fontsize` como el alto ascendente + descendente; el ASS lo compensa por fuente y la letra sale del
  *   tamaño de la tabla, con la palabra activa en su sitio.
  * - T2: la capa de Remotion cae en su cuadro del video (antes, la base de 1/1000 la corría uno en 2 de cada 3).
- * - Los tres renderers en los cuadros de la auditoría 22.A, con su tolerancia (MAD de zona ≤ 5 contra el cuadro suelto
- *   de Remotion). Remotion y la previa necesitan sus dependencias y un Chromium: sin ellos esa prueba se salta y dice
- *   por qué. El test no instala nada.
+ * - Los tres renderers, estilo por estilo, en los cuadros de la auditoría 22.A, con su tolerancia (MAD de zona ≤ 5
+ *   contra el cuadro suelto de Remotion) y el ancho del relleno del ASS dentro del 2 %. Remotion y la previa necesitan
+ *   sus dependencias y un Chromium: sin ellos esa prueba se salta y dice por qué. El test no instala nada.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -20,8 +21,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { letraSubtitulos, MEDIDAS_SUB } from '../shared/subtitulos.ts'
-import { capaPrevia } from '../web/src/overlay-previa.ts'
+import { PLANTILLAS_SUB } from '../shared/recortes.ts'
+import { estiloSub, letraSubtitulos, MEDIDAS_SUB } from '../shared/subtitulos.ts'
+import { activasDe, capaPrevia, cssSubPrevia, piezasSub } from '../web/src/overlay-previa.ts'
 import { rutaPython } from './medios.ts'
 
 const REPO = join(import.meta.dirname, '..')
@@ -83,8 +85,8 @@ function rgb(png: string, w: number, h: number): Imagen {
   const r = spawnSync(
     'ffmpeg',
     [
-      ...['-v', 'error', '-f', 'lavfi', '-i', `color=c=0x9aa0a6:s=${w}x${h}:d=1`, '-i', png],
-      ...['-filter_complex', '[0][1]overlay=0:0:format=auto', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24'],
+      ...['-v', 'error', '-f', 'lavfi', '-i', `color=c=0x9aa0a6:s=${w}x${h}:d=1,format=rgb24`, '-i', png],
+      ...['-filter_complex', '[0][1]overlay=0:0:format=rgb', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24'],
       '-'
     ],
     { maxBuffer: 64 * 1024 * 1024 }
@@ -93,7 +95,8 @@ function rgb(png: string, w: number, h: number): Imagen {
   return { w, h, px: r.stdout }
 }
 
-/** El ASS de `unir.ass()` quemado con libass (filtro `subtitles`, `fontsdir` de video-base) en el cuadro `cuadro`. */
+/** El ASS de `unir.ass()` quemado con libass como lo quema `unir.py` (filtro `ass` con el maquetado completo y el
+ *  `fontsdir` de video-base), sobre el gris en RGB, en el cuadro `cuadro`. */
 function quemarAss(nombre: string, est: Record<string, string>, subs: unknown[], cuadro: number, w = 1080, h = 1920) {
   const ass = join(carpeta, `${nombre}.ass`)
   if (!existsSync(ass)) {
@@ -106,10 +109,10 @@ function quemarAss(nombre: string, est: Record<string, string>, subs: unknown[],
   const fuentes = join(VIDEO_BASE, 'assets', 'fonts').replaceAll('\\', '/').replace(':', '\\:')
   const png = join(carpeta, `${nombre}-${cuadro}.png`)
   const r = spawnSync('ffmpeg', [
-    ...['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=0x9aa0a6:s=${w}x${h}:r=30:d=10`],
+    ...['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=0x9aa0a6:s=${w}x${h}:r=30:d=10,format=rgb24`],
     ...[
       '-vf',
-      `subtitles='${ass.replaceAll('\\', '/').replace(':', '\\:')}':fontsdir='${fuentes}',select=eq(n\\,${cuadro})`
+      `ass='${ass.replaceAll('\\', '/').replace(':', '\\:')}':fontsdir='${fuentes}':shaping=complex,select=eq(n\\,${cuadro})`
     ],
     ...['-frames:v', '1', png]
   ])
@@ -185,7 +188,7 @@ const SUBS = (
   })
   return { id: `s${k}`, inicio, fin, texto, palabras }
 })
-const PLANTILLAS = ['clasico', 'impacto', 'caja', 'minimal', 'karaoke', 'neon', 'tiktok', 'contorno']
+const PLANTILLAS = PLANTILLAS_SUB.map((p) => p.id)
 const CUADROS = [36, 96, 180, 255] // 1,20 · 3,20 · 6,00 · 8,50 s
 
 // --- La tabla y las hojas ---------------------------------------------------------------------------------------
@@ -224,11 +227,22 @@ test('la hoja de la previa y la del overlay dibujan los subtítulos y textos con
   const overlay = reglas(join(OVERLAYS, 'src', 'estilos.css'))
   assert.ok(previa.includes('.monitor-sub'))
   assert.equal(previa, overlay)
-  // El espaciado de letras de cada plantilla es el de la tabla (el ASS lo usa para medir y para dibujar).
-  for (const [tpl, em] of Object.entries(MEDIDAS_SUB.espaciado)) {
-    const propio = new RegExp(`\\.monitor-sub\\.${tpl}\\{[^}]*letter-spacing: ([-\\d.]+)em`).exec(overlay)?.[1]
-    const base = /\.monitor-sub\{[^}]*letter-spacing: ([-\d.]+)em/.exec(overlay)?.[1]
-    assert.equal(Number(propio ?? base), em, `letter-spacing de ${tpl}`)
+  // Cada estilo va en línea (`cssSub`, el mismo en las dos): ninguna hoja lleva reglas propias de un estilo.
+  for (const id of [...PLANTILLAS, 'karaoke', 'neon'])
+    assert.doesNotMatch(overlay, new RegExp(`\\.monitor-sub\\.${id}\\b`), `regla propia de ${id}`)
+  assert.match(overlay, /\.monitor-sub\{[^}]*font-synthesis: none/)
+  // Inter, en las mismas caras estáticas que quema el ASS (`Inter Sub`), en las dos hojas.
+  for (const hoja of [join(REPO, 'web', 'src', 'Recortes.css'), join(OVERLAYS, 'src', 'estilos.css')]) {
+    const caras = [
+      ...readFileSync(hoja, 'utf8').matchAll(
+        /font-family: 'Inter Sub'; src: url\('[^']*\/(Inter-\w+\.ttf)'\)[^}]*font-weight: (\d+)/g
+      )
+    ]
+    assert.deepEqual(
+      caras.map((m) => `${m[2]} ${m[1]}`),
+      ['700 Inter-Bold.ttf', '800 Inter-ExtraBold.ttf', '900 Inter-Black.ttf'],
+      hoja
+    )
   }
 })
 
@@ -240,11 +254,11 @@ test('T1: el ASS dibuja la letra del tamaño de la tabla, en cada fuente', {
   // El relleno blanco (sobre él no cae el contorno) mide lo que la misma fuente mide a la letra de la tabla.
   const sub = [{ ...SUBS[0], palabras: SUBS[0].palabras }]
   for (const fuente of ['', 'anton', 'caveat']) {
-    const est = { plantilla: 'clasico', acento: '#ffffff', ...(fuente ? { fuente } : {}) }
+    const est = { plantilla: 'nitido', acento: '#ffffff', ...(fuente ? { fuente } : {}) }
     const img = quemarAss(`t1-${fuente || 'inter'}`, est, sub, 36)
     const c = caja(img, blanco)
     assert.ok(c, 'el ASS no dibujó nada')
-    // La misma fuente a la letra de la tabla (80 px de video en vertical), con el espaciado de `clasico`.
+    // La misma fuente a la letra de la tabla (80 px de video en vertical), con el espaciado de Nítido.
     const ttf = { '': 'Inter-ExtraBold.ttf', anton: 'Anton-Regular.ttf', caveat: 'Caveat-Bold.ttf' }[fuente]
     const esperado = Number(
       conUnir(
@@ -258,7 +272,7 @@ test('T1: el ASS dibuja la letra del tamaño de la tabla, en cada fuente', {
         {
           ttf: join(VIDEO_BASE, 'assets', 'fonts', ttf ?? ''),
           letra: letraSubtitulos({ ancho: 1080, alto: 1920 }),
-          em: MEDIDAS_SUB.espaciado.clasico
+          em: estiloSub({ plantilla: 'nitido' }).espaciado
         }
       )
     )
@@ -273,7 +287,7 @@ test('T1: el ASS dibuja la letra del tamaño de la tabla, en cada fuente', {
 test('T1: la palabra activa del ASS cae en su sitio', { skip: !hay && 'sin Python o sin FFmpeg' }, () => {
   // Con el acento en blanco, la línea con la 1.ª palabra activa y con la 3.ª son la misma imagen si cada palabra
   // activa cae justo donde la línea la deja.
-  const est = { plantilla: 'clasico', acento: '#ffffff' }
+  const est = { plantilla: 'nitido', acento: '#ffffff' }
   const sub = [SUBS[0]]
   const a = quemarAss('activa', est, sub, 18) // 0,60 s: «¿QUÉ»
   const b = quemarAss('activa', est, sub, 66) // 2,20 s: «AQUÍ?»
@@ -352,16 +366,18 @@ const sinRenderers = !hay
       ? 'sin Chromium (HERMIT_CHROME, o el de Playwright)'
       : false
 
-/** El cuadro suelto de Remotion de cada plantilla y cuadro. */
-async function cuadrosRemotion(dir: string, fuente?: string) {
+/** El cuadro suelto de Remotion de cada estilo y cuadro, con las props que le pasa `unir.py` (el estilo resuelto). */
+async function cuadrosRemotion(dir: string) {
   const { bundle } = requerir('@remotion/bundler')
   const { renderStill, selectComposition } = requerir('@remotion/renderer')
   const serveUrl = await bundle({ entryPoint: join(OVERLAYS, 'src', 'index.tsx') })
   for (const plantilla of PLANTILLAS) {
-    const inputProps = {
-      ...{ ancho: 1080, alto: 1920, fps: 30, duracion: 10, formato: 'vertical', subtitulos: SUBS, textos: [] },
-      subEstilo: { plantilla, ...(fuente ? { fuente } : {}) }
-    }
+    const inputProps = JSON.parse(
+      conUnir('print(json.dumps(unir.props_overlays(1080, 1920, 30, 10, "vertical", datos["subs"], datos["e"], [])))', {
+        subs: SUBS,
+        e: { plantilla }
+      })
+    )
     const composition = await selectComposition({ serveUrl, id: 'Overlays', inputProps, browserExecutable: CHROME })
     for (const frame of CUADROS)
       await renderStill({
@@ -371,12 +387,16 @@ async function cuadrosRemotion(dir: string, fuente?: string) {
   }
 }
 
-/** La previa: la capa de `capaPrevia` con las hojas de la web y el DOM de subtítulos de RecortesClip.tsx. */
+/** El CSS en línea de un objeto de estilos de React. */
+const enLinea = (o: Record<string, unknown> | undefined) =>
+  Object.entries(o ?? {})
+    .map(([k, v]) => `${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${v}`)
+    .join(';')
+
+/** La previa: la capa de `capaPrevia` con las hojas de la web y el DOM de subtítulos de RecortesClip.tsx (sus capas y
+ *  sus piezas, con el CSS de `cssSubPrevia`). */
 async function cuadrosPrevia(dir: string, escala: number) {
   const { chromium: navegadores } = createRequire(import.meta.url)('playwright-core')
-  const clip = readFileSync(join(REPO, 'web', 'src', 'RecortesClip.tsx'), 'utf8')
-  const sombraNeon = /textShadow: `([^`]*\$\{acento\}[^`]*)`/.exec(clip)?.[1] ?? ''
-  const capa = capaPrevia({ ancho: 1080, alto: 1920 }, 1920 * escala, 81)
   const hojas = ['tokens.css', 'styles.css', 'Recortes.css'].map((f) => pathToFileURL(join(REPO, 'web', 'src', f)).href)
   const navegador = await navegadores.launch({ executablePath: CHROME })
   try {
@@ -384,29 +404,29 @@ async function cuadrosPrevia(dir: string, escala: number) {
       viewport: { width: 1080 * escala, height: 1920 * escala },
       deviceScaleFactor: 1 / escala
     })
-    for (const tpl of PLANTILLAS)
+    for (const tpl of PLANTILLAS) {
+      const e = estiloSub({ plantilla: tpl })
+      const capa = capaPrevia({ ancho: 1080, alto: 1920 }, 1920 * escala, 81, e.escala)
+      const css = cssSubPrevia(e, capa.letraSub)
       for (const frame of CUADROS) {
         const t = frame / 30
         const sub = SUBS.find((s) => t >= s.inicio && t <= s.fin)
-        const acento = '#ffe600'
-        const palabras = (sub?.palabras ?? [])
-          .map((w, idx) => {
-            const activa = t >= w.s && t <= w.e
-            const estilo = !activa
-              ? ''
-              : tpl === 'karaoke'
-                ? `background:${acento};color:var(--media-bg)`
-                : tpl === 'neon'
-                  ? `color:${acento};text-shadow:${sombraNeon.replaceAll(`\${acento}`, acento)}`
-                  : `color:${acento}`
-            const cls = activa && tpl === 'karaoke' ? ' class="sub-pal-activa"' : ''
-            return `<span${cls} style="${estilo}">${idx > 0 ? ' ' : ''}${w.t}</span>`
-          })
+        const piezas = sub ? piezasSub(sub, activasDe(sub, t, e), e) : []
+        const capas = css.capas
+          .map(
+            (c) =>
+              `<div style="${enLinea(c.capa)}"><span style="${enLinea(c.texto)}">${piezas
+                .map(
+                  (p) =>
+                    `${p.antes === '\n' ? '<br>' : p.antes}<span style="${enLinea(c.palabra(p.activa))}">${p.t}</span>`
+                )
+                .join('')}</span></div>`
+          )
           .join('')
         const html = `<!doctype html><html><head><meta charset="utf-8">${hojas.map((h) => `<link rel="stylesheet" href="${h}">`).join('')}
 <style>html,body{margin:0;background:#9aa0a6;overflow:hidden}.mon{position:relative;width:${1080 * escala}px;height:${1920 * escala}px}</style></head>
 <body><div class="mon"><div class="monitor-capas"><div class="monitor-capas-video" style="width:${capa.ancho}px;height:${capa.alto}px;zoom:${capa.zoom};transform:scale(${capa.escala})">
-<div class="monitor-sub ${tpl}" style="top:${MEDIDAS_SUB.posicionY * 100}%;font-size:${capa.letraSub}px;color:#ffffff"><span>${palabras}</span></div>
+<div class="monitor-sub" style="top:${MEDIDAS_SUB.posicionY * 100}%;${enLinea(css.caja)}">${capas}</div>
 </div></div></div></body></html>`
         const archivo = join(dir, 'previa.html')
         writeFileSync(archivo, html)
@@ -414,16 +434,20 @@ async function cuadrosPrevia(dir: string, escala: number) {
         await pagina.evaluate(() => document.fonts.ready)
         await pagina.screenshot({ path: join(dir, `previa-${tpl}-${frame}.png`) })
       }
+    }
   } finally {
     await navegador.close()
   }
 }
 
-// Lo que 22.B2 arregla de cada estilo en el ASS (auditoría 22.A, «Las 8 plantillas»): hasta entonces su MAD de zona
-// contra Remotion se mide y se dice, pero no se exige.
-const ASS_PENDIENTE = '22.B2: el trazo, la caja y la sombra de cada estilo en el ASS aún no son los del CSS'
+// Lo que aún pasa de la tolerancia en el ASS, con su porqué: se mide y se dice, pero no se exige. Una a una dibuja la
+// palabra a 1,6 veces la letra: en «CAMPAÑA» (cuadro 180) cada letra cae hasta medio px corrida entre libass (que la
+// pone a 1/8 de px) y Chrome, y el borde de una letra tan grande pesa más en su zona (5,19 medido en 22.C1).
+const ASS_PENDIENTE: Record<string, string> = {
+  'una-a-una 180': '22.C1: el sitio de cada letra de Una a una (a 1,6×) entre libass y Chrome'
+}
 
-test('los tres renderers dibujan cada plantilla como el cuadro suelto de Remotion', {
+test('los tres renderers dibujan cada estilo como el cuadro suelto de Remotion', {
   skip: sinRenderers,
   timeout: 600_000
 }, async (t) => {
@@ -440,28 +464,25 @@ test('los tres renderers dibujan cada plantilla como el cuadro suelto de Remotio
       assert.ok(cr && cp && ca, `${tpl} ${frame}: un renderer no dibujó nada`)
       const zona = union([cr, cp, ca])
       const madPrevia = madZona(previa, remotion, zona)
-      assert.ok(madPrevia <= 5, `${tpl} ${frame}: previa ↔ Remotion, MAD de zona ${madPrevia.toFixed(2)} (> 5)`)
-      // T1: el ancho del relleno blanco de «¿Qué pasó aquí?» (sin el trazo, que es del estilo) en el ASS, dentro del 2 %
-      // del de Remotion. `karaoke` dibuja la línea entera al 104 % en el ASS: es de su estilo (22.B2).
-      if (frame === 36) {
-        const [br, ba] = [caja(remotion, blanco), caja(ass, blanco)]
-        assert.ok(br && ba, `${tpl}: sin relleno blanco`)
-        const [wr, wa] = [br.x1 - br.x0, ba.x1 - ba.x0]
-        await t.test(
-          `${tpl}: «¿Qué pasó aquí?» mide ${wa} px en el ASS y ${wr} en Remotion`,
-          { todo: tpl === 'karaoke' && '22.B2: el ASS de karaoke escala la línea al 104 %' },
-          () => {
-            assert.ok(Math.abs(wa - wr) <= wr * 0.02)
-          }
-        )
-      }
       const madAss = madZona(ass, remotion, zona)
+      await t.test(`${tpl} ${frame}: previa ↔ Remotion, MAD de zona ${madPrevia.toFixed(2)}`, () => {
+        assert.ok(madPrevia <= 5)
+      })
       await t.test(
-        `${tpl} ${frame}: ASS ↔ Remotion, MAD de zona ${madAss.toFixed(1)}`,
-        { todo: madAss > 5 && ASS_PENDIENTE },
+        `${tpl} ${frame}: ASS ↔ Remotion, MAD de zona ${madAss.toFixed(2)}`,
+        { todo: madAss > 5 && ASS_PENDIENTE[`${tpl} ${frame}`] },
         () => {
           assert.ok(madAss <= 5)
         }
       )
+      // T1: el ancho del relleno blanco (sin el trazo, que es del estilo) en el ASS, dentro del 2 % del de Remotion.
+      const [br, ba] = [caja(remotion, blanco), caja(ass, blanco)]
+      if (br) {
+        assert.ok(ba, `${tpl} ${frame}: sin relleno blanco en el ASS`)
+        const [wr, wa] = [br.x1 - br.x0, ba.x1 - ba.x0]
+        await t.test(`${tpl} ${frame}: el relleno mide ${wa} px en el ASS y ${wr} en Remotion`, () => {
+          assert.ok(Math.abs(wa - wr) <= wr * 0.02)
+        })
+      }
     }
 })
