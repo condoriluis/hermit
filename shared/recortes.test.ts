@@ -907,7 +907,8 @@ test('editar una línea la ancla a su clip; las de antes, sin ancla, se anclan a
   assert.deepEqual(lineasDe(movidas), [
     ['tres', 0.1, 0.5],
     ['cuatro', 0.5, 1],
-    ['hola gente', 4, 5],
+    // Se pisaba con «de antes»: acaba donde esa empieza.
+    ['hola gente', 4, 4.2],
     ['de antes', 4.2, 4.8],
     ['tras el final', 20, 21]
   ])

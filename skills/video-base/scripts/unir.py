@@ -2065,6 +2065,8 @@ def subs_de_segmentos(segmentos: list[dict]) -> list[dict]:
 # del clip (`_huella`). Lo escriben este export (de la caché de Whisper) y los subtítulos automáticos del Editor
 # (`subtitular.py`), y de aquí saca el servidor la pista de subtítulos de un video sin subtítulos guardados.
 TRANSCRIPCIONES = "transcripcion-clips.json"
+# Lo menos que dura una línea de subtítulos en pantalla: `MIN_LINEA_SUB` de shared/recortes.ts (un test fija las dos).
+MIN_LINEA_SUB = 0.1
 
 
 def leer_transcripciones(revision: Path) -> dict:
@@ -2084,9 +2086,9 @@ def guardar_transcripciones(revision: Path, nuevas: dict) -> None:
     os.replace(tmp, revision / TRANSCRIPCIONES)
 
 
-def _en_salida(bloques_: list[dict], clip, w: dict) -> tuple[float, float] | None:
-    """El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`), o nada si su mitad cae en lo recortado,
-    en un congelado o en reversa. Es `palabraEnSalida` de shared/recortes.ts."""
+def _en_salida(bloques_: list[dict], clip, w: dict) -> tuple[float, float, bool] | None:
+    """El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`) y si cabe entera en él, o nada si su
+    mitad cae en lo recortado, en un congelado o en reversa. Es `palabraEnSalida` de shared/recortes.ts."""
     medio = (w["s"] + w["e"]) / 2
     for b in bloques_:
         if b["clip"] != clip or not b["normal"]:
@@ -2095,14 +2097,16 @@ def _en_salida(bloques_: list[dict], clip, w: dict) -> tuple[float, float] | Non
         for a, z in b["segs"]:
             if a <= medio < z:
                 s = _r2(b["S"] + (off + max(w["s"], a) - a) / b["vel"])
-                return s, _r2(max(s + 0.01, b["S"] + (off + min(w["e"], z) - a) / b["vel"]))
+                entera = w["s"] >= a - 0.001 and w["e"] <= z + 0.001
+                return s, _r2(max(s + 0.01, b["S"] + (off + min(w["e"], z) - a) / b["vel"])), entera
             off += z - a
     return None
 
 
 def proyectar_subtitulos(subs: list[dict], bloques_: list[dict]) -> list[dict]:
     """Las líneas en el montaje de este export (`proyectarSubtitulos` de shared/recortes.ts): una con `ancla` (su clip y
-    sus palabras en segundos de la fuente) va donde caen sus palabras y pierde las recortadas; sin ninguna, se va. Sin
+    sus palabras en segundos de la fuente) va donde caen sus palabras y pierde las recortadas; sin ninguna palabra
+    entera, o más corta que `MIN_LINEA_SUB`, se va, y ninguna pasa del inicio de la siguiente. Sin
     ancla, tal cual: sin ninguna anclada, la misma lista, y un proyecto de antes se exporta igual. `bloques_`: los del
     montaje, cada uno con su `clip`, sus `segs`, su segundo de salida `S`, su `vel` y si es `normal` (ni congelado ni
     en reversa)."""
@@ -2114,7 +2118,7 @@ def proyectar_subtitulos(subs: list[dict], bloques_: list[dict]) -> list[dict]:
         if not isinstance(ancla, dict):
             out.append(s)
             continue
-        quedan, vistas = [], []
+        quedan, vistas, enteras = [], [], 0
         for w in ancla.get("palabras") or []:
             try:
                 w = {"t": str(w["t"]), "s": float(w["s"]), "e": float(w["e"])}
@@ -2124,13 +2128,27 @@ def proyectar_subtitulos(subs: list[dict], bloques_: list[dict]) -> list[dict]:
             if en is not None:
                 quedan.append(w)
                 vistas.append({"t": w["t"], "s": en[0], "e": en[1]})
-        if not vistas:
+                enteras += en[2]
+        if not enteras:
             continue
-        inicio = vistas[0]["s"]
-        out.append({**s, "inicio": inicio, "fin": _r2(max(vistas[-1]["e"], inicio + 0.1)),
+        out.append({**s, "inicio": vistas[0]["s"], "fin": vistas[-1]["e"],
                     "texto": " ".join(w["t"] for w in vistas), "palabras": vistas,
                     "ancla": {"clip": ancla.get("clip"), "palabras": quedan}})
-    return sorted(out, key=lambda x: float(x.get("inicio") or 0) if isinstance(x, dict) else 0.0)
+    out.sort(key=lambda x: float(x.get("inicio") or 0) if isinstance(x, dict) else 0.0)
+    # De atrás adelante: cada línea acaba, como mucho, donde empieza la siguiente que se queda.
+    lineas: list = []
+    for x in reversed(out):
+        sig = lineas[0] if lineas else None
+        if isinstance(x, dict) and isinstance(sig, dict) and not x.get("ref") and float(x.get("fin") or 0) > float(sig.get("inicio") or 0):
+            fin = sig["inicio"]
+            x = {**x, "fin": fin}
+            if isinstance(x.get("palabras"), list):
+                x["palabras"] = [{**w, "e": fin} if float(w.get("e") or 0) > fin else w
+                                 for w in x["palabras"] if isinstance(w, dict) and float(w.get("s") or 0) < fin]
+        if isinstance(x, dict) and isinstance(x.get("ancla"), dict) and float(x["fin"]) - float(x["inicio"]) < MIN_LINEA_SUB - 1e-9:
+            continue
+        lineas.insert(0, x)
+    return lineas
 
 
 def subtitulos_de_clips(bloques_: list[dict], transcripciones: dict) -> list[dict]:

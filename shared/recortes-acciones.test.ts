@@ -772,10 +772,8 @@ test('setSubtitles pone la pista entera, anclada a los clips; setSubtitleStyle c
   const pos = calcularPosiciones(clipsBase, normalizarRecortes(doc, new Set(['esc-01', 'esc-02'])), doc.orden)
   assert.deepEqual(
     proyectarSubtitulos(doc.subtitulos ?? [], pos).map((s) => [s.texto, s.inicio, s.fin]),
-    [
-      ['principio', 0, 0.5],
-      ['hola mundo', 4, 5]
-    ]
+    // De «al principio» solo queda un trozo de «principio», sin ninguna palabra entera: se va.
+    [['hola mundo', 4, 5]]
   )
   // `[]` es «sin subtítulos»: el export no los saca de la transcripción.
   assert.equal(run({ tipo: 'setSubtitles', subtitulos: [] }).cambiado, true)
