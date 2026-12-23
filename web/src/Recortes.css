@@ -366,6 +366,34 @@
 }
 /* Por qué no se exporta (issue 165): el motivo entero, en dos o tres líneas; cortado con «…» no se entendería. */
 .rec-estado.rec-negado { color: var(--warn); max-width: min(400px, 34vw); white-space: normal; }
+/* Lo que falta del export y su «Cancelar»: nunca se cortan ni se parten (Spec 21.E). */
+.rec-resta,
+.rec-cancelar {
+  flex: none;
+  white-space: nowrap;
+}
+/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer.
+   El motivo de «Exportar» negado no es un estado del export: guarda su ancho de arriba (issue 165). */
+.transporte:has(.rec-estado:not(.rec-negado)) {
+  flex-wrap: wrap;
+}
+/* La etapa usa el ancho libre (el del separador, y más que la barra del monitor) y, si no cabe, termina en «…» con el
+   texto entero en su tooltip; lo de su derecha baja a otra línea solo si no le quedan 16em. */
+.transporte:has(.rec-estado:not(.rec-negado)) > .spacer {
+  display: none;
+}
+.transporte:has(.rec-estado:not(.rec-negado)) .rec-estado:not(.rec-negado) {
+  flex: 3 1 16em;
+  min-width: 8em;
+  max-width: none;
+  justify-content: flex-end;
+}
+.rec-estado-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rec-rearmar-prog {
   width: 56px;
   height: 5px;

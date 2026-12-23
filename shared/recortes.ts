@@ -573,6 +573,32 @@ export type EstadoRearme = {
   codigo?: number
   progreso?: number
   etapa?: string
+  /** Lo que tardó cada paso de `unir.py`, en el orden en que acabaron (Spec 21). */
+  etapas?: EtapaRearme[]
+  /** Los segundos que faltan según la velocidad que midió `unir.py` (`HERMIT_RESTA`); no está hasta que la mide (21.E). */
+  restan?: number
+  /** Si lo paró «Cancelar» (va con «interrumpido»; Spec 21.E). */
+  cancelado?: boolean
+}
+
+/**
+ * Un paso de `unir.py` ya terminado y sus segundos de reloj. `detalle`: el clip en «Whisper» (uno por clip), o con
+ * qué se dibujaron los subtítulos («Remotion» o «ASS»).
+ */
+export type EtapaRearme = { nombre: string; seg: number; detalle?: string }
+
+/**
+ * Una línea de la salida de `unir.py`: su avance (`HERMIT_PROGRESO: <0..100>|<etapa>`), un paso ya terminado
+ * (`HERMIT_ETAPA: <nombre>|<segundos>[|<detalle>]`) o nada, si es otra cosa (lo demás solo va al registro).
+ */
+export function leerLineaUnir(linea: string): { progreso: number; etapa: string } | { terminada: EtapaRearme } | null {
+  const ln = linea.trim()
+  const p = /^HERMIT_PROGRESO:\s*(\d{1,3})\|(.+)$/.exec(ln)
+  if (p) return { progreso: Number(p[1]), etapa: p[2].trim() }
+  const e = /^HERMIT_ETAPA:\s*([^|]+)\|(\d+(?:\.\d+)?)(?:\|(.+))?$/.exec(ln)
+  if (!e) return null
+  const detalle = e[3]?.trim()
+  return { terminada: { nombre: e[1].trim(), seg: Number(e[2]), ...(detalle ? { detalle } : {}) } }
 }
 
 export const FILTROS_VISUALES: [FiltroVisual, string][] = [

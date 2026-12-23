@@ -97,24 +97,46 @@ def leer_json():
     return limpiar_datos(datos)
 
 
-# Firmas de mojibake donde un byte UTF-8 ya se perdió como '?' (no hay decode posible,
-# pero cada firma corresponde a un solo carácter conocido).
+# Firmas de mojibake donde un byte UTF-8 ya se perdió como '?' (no hay decode posible).
+# Salen de leer los bytes UTF-8 de un carácter con un código de un byte y pasarlos por
+# otro que no tiene alguno de esos caracteres. Tres cadenas:
+# A. latin-1 y luego cp1252, y B. cp1252 y luego latin-1: cada byte A0–FF queda igual y
+#    cada 80–9F se vuelve «?», salvo el 9D en B (Windows lo lee en cp1252 como U+009D y
+#    latin-1 lo conserva). Un E2 xx yy queda «â?» + yy y los 32 valores de xx chocan.
+# C. cp1252 y luego solo el «€» (el byte 80) se vuelve «?»: lo demás de cp1252 queda.
+#    Solo pierde algo un E2 80 yy, así que cada firma es de un solo carácter. Un E2 xx yy
+#    con otro xx («â†’», «â„¢», «â‚¬») no pierde nada y lo deshace la lectura cp1252.
+# Choques, y qué se elige:
+# - «â?¢»: «•» (E2 80 A2, las tres) y «™» (E2 84 A2, A y B): gana «•», el de los puntos.
+# - «â?¦», «â?¬», «â?\x9d»: en A y B, 32 caracteres cada una; gana el que usa un texto.
+# - «–», «—», «“», «‘», «’» y «→» dan «â??» en A y B, con otros mil: eso no se toca.
+# Las claves viejas «â?"», «â?T», «â?o» y «â?» no salen de ninguna cadena: se quitaron.
 _MOJIBAKE = {
-    'â?¢': '•', 'â?¬': '–', 'â?"': '“', 'â?"': '”', 'â?˜': '‘', 'â?™': '’',
-    'â?': '→', 'â?¦': '…', 'â?T': '™', 'â?o': '°',
+    'â?¢': '•',  # E2 80 A2 (A, B y C)
+    'â?¦': '…',  # E2 80 A6 (A, B y C)
+    'â?¬': '€',  # E2 82 AC (A y B)
+    'â?\x9d': '”',  # E2 80 9D (B y C)
+    'â?˜': '‘',  # E2 80 98 (C)
+    'â?™': '’',  # E2 80 99 (C)
+    'â?œ': '“',  # E2 80 9C (C)
+    'â?“': '–',  # E2 80 93 (C)
+    'â?”': '—',  # E2 80 94 (C)
 }
 
 
 def arreglar(t):
-    """Deshace el mojibake típico: UTF-8 leído como latin-1 («â?¢», «Ã©», «Â¿»).
-    Si el texto trae esas marcas, se reinterpreta como UTF-8; si no, queda igual."""
+    """Deshace el mojibake típico: UTF-8 leído como latin-1 o cp1252 («â?¢», «Ã©», «â€™»).
+    Si el texto trae esas marcas, se reinterpreta como UTF-8; si no se puede (un byte se
+    perdió como '?'), se cambian las firmas conocidas, de la más larga a la más corta."""
     t = str(t)
     if 'â' in t or 'Ã' in t or 'Â' in t:
-        try:
-            return t.encode('latin-1').decode('utf-8')
-        except (UnicodeEncodeError, UnicodeDecodeError):
-            for malo, bueno in _MOJIBAKE.items():
-                t = t.replace(malo, bueno)
+        for codigo in ('latin-1', 'cp1252'):
+            try:
+                return t.encode(codigo).decode('utf-8')
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                pass
+        for malo in sorted(_MOJIBAKE, key=len, reverse=True):
+            t = t.replace(malo, _MOJIBAKE[malo])
     return t
 
 
