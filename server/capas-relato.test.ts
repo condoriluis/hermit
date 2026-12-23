@@ -9,7 +9,9 @@ import {
   conCapas,
   corrimiento,
   huellaDeCapa as huellaDeLaPlantilla,
-  piezasDeTexto as piezasDeLaPlantilla
+  leerCaja,
+  piezasDeTexto as piezasDeLaPlantilla,
+  tamQueCabe
 } from '../skills/video-reddit/plantilla/src/edicion.ts'
 import { pythonDelSistema } from './medios.ts'
 import { guardarCapasDelEstilo, leerDeclaracion } from './recortes.ts'
@@ -365,6 +367,79 @@ test('relato: la salida de la tarjeta sigue a su fin, alargada, acortada o movid
     const r = conCapas(doc.clips, { capas: { [linea.id]: con(linea, { f1: linea.f1 - 3 }) } }, doc.duracion)
     for (const a of animaciones(doc.js).filter((x) => linea.html.includes(`id="${x.sel.slice(1)}"`)))
       assert.equal(corrimiento(a.vars, linea.id, r), 0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+/* ---------- La caja de cada texto y la salida de cada capa (issue 186) ---------- */
+
+type Doc = { ancho: number; duracion: number; fps: number; js: string; clips: Capa[] }
+
+/** Los textos visibles de un HTML que no van dentro de un elemento con su caja (`data-caja`). */
+function sinCaja(html: string): string[] {
+  const pila: boolean[] = []
+  const fuera: string[] = []
+  for (const t of html.split(/(<[^>]*>)/)) {
+    if (t.startsWith('</')) pila.pop()
+    else if (t.startsWith('<')) {
+      if (!t.endsWith('/>') && !/^<(br|img|hr)\b/i.test(t)) pila.push(/\sdata-caja="/.test(t))
+    } else if (t.trim() && !pila.includes(true)) fuera.push(t.trim())
+  }
+  return fuera
+}
+
+/** Cada caja de un HTML, con la letra que lleva su elemento. */
+const cajasDe = (html: string) =>
+  [...html.matchAll(/<[^>]*\sdata-caja="([^"]*)"[^>]*>/g)].map(([tag, v]) => ({
+    caja: leerCaja(v),
+    tam: Number(/font-size:(\d+(?:\.\d+)?)px/.exec(tag)?.[1])
+  }))
+
+/**
+ * Cada texto de cada capa editable va en su caja, dentro del cuadro; con un texto mucho más largo, la letra de cada
+ * caja baja lo justo para caber (nunca pasa la del estilo). Dice cuántas cajas tuvieron que achicarse.
+ */
+function revisarCajas(doc: Doc): number {
+  const largo = 'ESTE ES UN TEXTO MUCHO MÁS LARGO QUE EL QUE ESCRIBIÓ EL DIRECTOR PARA ESTA CAPA DEL VIDEO'
+  let achicadas = 0
+  for (const c of doc.clips.filter((x) => x.editable)) {
+    assert.deepEqual(sinCaja(c.html), [], `${c.id}: textos sin caja`)
+    const antes = cajasDe(c.html)
+    assert.ok(antes.length, `${c.id}: sin caja`)
+    for (const { caja } of antes) assert.ok(caja && caja.ancho <= doc.ancho, `${c.id}: caja fuera del cuadro`)
+    const n = piezasDeLaPlantilla(c.html).length
+    const cambio = c.pieza === 'tarjeta' ? { textos: Array.from({ length: n }, () => largo) } : { texto: largo }
+    const r = conCapas(doc.clips, { capas: { [c.id]: con(c, cambio) } }, doc.duracion).clips.find((x) => x.id === c.id)
+    assert.ok(r)
+    for (const { caja, tam } of cajasDe(r.html)) {
+      assert.ok(caja && tam <= caja.tam, `${c.id}: ${tam} pasa la letra del estilo`)
+      assert.equal(tam, tamQueCabe(largo, caja), c.id)
+      assert.ok([...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
+      if (tam < caja.tam) achicadas++
+    }
+  }
+  return achicadas
+}
+
+test('relato: el director mide la caja de cada texto editable, y uno mucho más largo cabe en el cuadro', () => {
+  const { dir, doc } = proyectoDelDirector()
+  try {
+    // El título del post se parte en renglones dentro de la tarjeta; lo demás de la tarjeta y cada línea, en uno.
+    const tarjeta = (doc as Doc).clips.find((c) => c.pieza === 'tarjeta')
+    assert.ok(tarjeta)
+    assert.deepEqual(
+      cajasDe(tarjeta.html).map(({ caja }) => (caja?.renglones ?? 0) > 1),
+      [false, false, true, false, false]
+    )
+    assert.ok(revisarCajas(doc as Doc) >= 3)
+    // Un título largo partido a mano guarda su salto; la letra baja solo si un renglón no cabe.
+    const r = conCapas(
+      doc.clips,
+      { capas: { [tarjeta.id]: con(tarjeta, { textos: [undefined, undefined, 'UNO\nDOS'] }) } },
+      300
+    )
+    assert.match(r.clips.find((c) => c.id === tarjeta.id)?.html ?? '', />UNO<br>DOS<\/div>/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

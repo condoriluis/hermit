@@ -10,8 +10,12 @@ import { huellaDeCapa, piezasDeTexto } from '../shared/recortes.ts'
 import {
   conCapas,
   conFantasmas,
+  corrimiento,
+  esSalida,
   huellaDeCapa as huellaDeLaPlantilla,
-  piezasDeTexto as piezasDeLaPlantilla
+  leerCaja,
+  piezasDeTexto as piezasDeLaPlantilla,
+  tamQueCabe
 } from '../skills/video-top/plantilla/src/edicion.ts'
 import { json as responder } from './http.ts'
 import { rutaPython } from './medios.ts'
@@ -426,6 +430,115 @@ test('top: el GET muestra sus filas editables, un guardado vuelve igual, y resta
     assert.equal(leer().capas, undefined)
   } finally {
     await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+/* ---------- La caja de cada texto y la salida de cada capa (issue 186) ---------- */
+
+type Doc = { ancho: number; duracion: number; fps: number; js: string; clips: Capa[] }
+
+/** Los textos visibles de un HTML que no van dentro de un elemento con su caja (`data-caja`). */
+function sinCaja(html: string): string[] {
+  const pila: boolean[] = []
+  const fuera: string[] = []
+  for (const t of html.split(/(<[^>]*>)/)) {
+    if (t.startsWith('</')) pila.pop()
+    else if (t.startsWith('<')) {
+      if (!t.endsWith('/>') && !/^<(br|img|hr)\b/i.test(t)) pila.push(/\sdata-caja="/.test(t))
+    } else if (t.trim() && !pila.includes(true)) fuera.push(t.trim())
+  }
+  return fuera
+}
+
+/** Cada caja de un HTML, con la letra que lleva su elemento. */
+const cajasDe = (html: string) =>
+  [...html.matchAll(/<[^>]*\sdata-caja="([^"]*)"[^>]*>/g)].map(([tag, v]) => ({
+    caja: leerCaja(v),
+    tam: Number(/font-size:(\d+(?:\.\d+)?)px/.exec(tag)?.[1])
+  }))
+
+/**
+ * Cada texto de cada capa editable va en su caja, dentro del cuadro; con un texto mucho más largo, la letra de cada
+ * caja baja lo justo para caber (nunca pasa la del estilo). Dice cuántas cajas tuvieron que achicarse.
+ */
+function revisarCajas(doc: Doc): number {
+  const largo = 'ESTE ES UN TEXTO MUCHO MÁS LARGO QUE EL QUE ESCRIBIÓ EL DIRECTOR PARA ESTA CAPA DEL VIDEO'
+  let achicadas = 0
+  for (const c of doc.clips.filter((x) => x.editable)) {
+    assert.deepEqual(sinCaja(c.html), [], `${c.id}: textos sin caja`)
+    const antes = cajasDe(c.html)
+    assert.ok(antes.length, `${c.id}: sin caja`)
+    for (const { caja } of antes) assert.ok(caja && caja.ancho <= doc.ancho, `${c.id}: caja fuera del cuadro`)
+    const n = piezasDeLaPlantilla(c.html).length
+    const cambio = c.pieza === 'tarjeta' ? { textos: Array.from({ length: n }, () => largo) } : { texto: largo }
+    const r = conCapas(doc.clips, { capas: { [c.id]: con(c, cambio) } }, doc.duracion).clips.find((x) => x.id === c.id)
+    assert.ok(r)
+    for (const { caja, tam } of cajasDe(r.html)) {
+      assert.ok(caja && tam <= caja.tam, `${c.id}: ${tam} pasa la letra del estilo`)
+      assert.equal(tam, tamQueCabe(largo, caja), c.id)
+      assert.ok([...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
+      if (tam < caja.tam) achicadas++
+    }
+  }
+  return achicadas
+}
+
+/** Las animaciones de la línea de GSAP que escribió el director (`js`), sin GSAP: cada `tl.to`, `tl.fromTo` y `tl.set`
+ *  con su selector, lo que pone al final (`vars`, como las guarda GSAP) y su segundo. */
+function animaciones(js: string) {
+  const tws: { sel: string; vars: Record<string, unknown>; t: number }[] = []
+  const tl = {
+    to: (sel: string, vars: Record<string, unknown>, t: number) => tws.push({ sel, vars, t }),
+    set: (sel: string, vars: Record<string, unknown>, t: number) => tws.push({ sel, vars, t }),
+    fromTo: (sel: string, desde: unknown, vars: Record<string, unknown>, t: number) =>
+      tws.push({ sel, vars: { ...vars, startAt: desde }, t })
+  }
+  new Function('gsap', 'tl', js)({}, tl)
+  return tws
+}
+
+/** Las animaciones cuyo objetivo está dentro de la capa `c` (su id o uno de los ids de su HTML). */
+const deLaCapa = (doc: Doc, c: Capa) => {
+  const ids = new Set([c.id, ...[...c.html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])])
+  return animaciones(doc.js).filter((a) => ids.has(a.sel.split(/[\s,.:[]/)[0].slice(1)))
+}
+
+/**
+ * El estilo no tiene salidas en sus capas editables (ninguna animación las apaga): alargar o acortar una capa no corre
+ * nada, y moverla corre todo con su inicio.
+ */
+function sinSalidas(doc: Doc) {
+  for (const c of doc.clips.filter((x) => x.editable)) {
+    const suyas = deLaCapa(doc, c)
+    for (const a of suyas) assert.equal(esSalida(a.vars), false, `${c.id}: ${a.sel} es una salida`)
+    const f1 = c.f1 + 15 <= doc.duracion ? c.f1 + 15 : c.f1 - 1
+    const r = conCapas(doc.clips, { capas: { [c.id]: con(c, { f1 }) } }, doc.duracion)
+    assert.deepEqual(r.finales, { [c.id]: f1 - c.f1 })
+    for (const a of suyas) assert.equal(corrimiento(a.vars, c.id, r), 0, `${c.id}: ${a.sel}`)
+    if (c.f1 - c.f0 <= 3) continue
+    const movida = conCapas(doc.clips, { capas: { [c.id]: con(c, { f0: c.f0 + 3 }) } }, doc.duracion)
+    for (const a of suyas) assert.equal(corrimiento(a.vars, c.id, movida), 3, `${c.id}: ${a.sel}`)
+  }
+}
+
+test('top: el director mide la caja de cada texto editable, uno mucho más largo cabe, y ninguna capa tiene salida', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-capas-top-'))
+  try {
+    const dir = await proyectoDelTop(trabajo)
+    const doc: Doc = JSON.parse(readFileSync(join(dir, 'src', 'edicion.json'), 'utf8'))
+    // El número del puesto va en una línea; el titular puede partirse en dos, como deja su estilo.
+    const puesto = doc.clips.find((c) => c.pieza === 'puesto')
+    const titular = doc.clips.find((c) => c.pieza === 'titular')
+    assert.ok(puesto && titular)
+    assert.equal(cajasDe(puesto.html)[0].caja?.renglones, 1)
+    assert.equal(cajasDe(titular.html)[0].caja?.renglones, 2)
+    assert.ok(revisarCajas(doc) >= 4)
+    // El golpe del número, la subida del titular y el karaoke son entradas: nada apaga una capa antes de su fin.
+    sinSalidas(doc)
+  } finally {
     rmSync(trabajo, { recursive: true, force: true })
   }
 })
