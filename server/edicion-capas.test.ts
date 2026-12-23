@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -7,13 +8,18 @@ import { join } from 'node:path'
 import test from 'node:test'
 import {
   conCapas,
+  corrimiento,
+  esSalida,
   huellaDeCapa as huellaDeLaPlantilla,
-  piezasDeTexto as piezasDeLaPlantilla
+  leerCaja,
+  piezasDeTexto as piezasDeLaPlantilla,
+  tamQueCabe
 } from '../skills/publicidad/plantilla/src/edicion.ts'
 import { huellaDeCapa, piezasDeTexto } from '../shared/recortes.ts'
 import type { Card, SessionMeta } from '../shared/types.ts'
 import { etapasApi } from './etapas.ts'
 import { json as responder } from './http.ts'
+import { rutaPython } from './medios.ts'
 import { guardarCapasDelEstilo, leerDeclaracion } from './recortes.ts'
 import type { Sessions } from './sessions.ts'
 
@@ -23,6 +29,8 @@ import type { Sessions } from './sessions.ts'
  * `plantilla/src/edicion.ts`). La declaración (`src/edicion.json`) no se escribe nunca. Cada cambio lleva la huella de
  * la versión del estilo sobre la que se hizo: si la declaración se rehace y la capa con ese id ya es otra, no se aplica.
  */
+
+const RAIZ = join(import.meta.dirname, '..')
 
 type Capa = { id: string; f0: number; f1: number; html: string; pieza: string; editable?: boolean; z: number }
 const capa = (id: string, f0: number, f1: number, html: string, pieza: string, editable = true): Capa => ({
@@ -311,5 +319,186 @@ test('rehecha la declaración, el servidor no muestra el cambio viejo en otra ca
     assert.equal(leer().capas, undefined)
   } finally {
     await h.cerrar()
+  }
+})
+
+/* ---------- La caja de cada texto y la salida de cada capa (issue 186) ---------- */
+
+type Doc = { ancho: number; duracion: number; fps: number; js: string; clips: Capa[] }
+
+/** Los textos visibles de un HTML que no van dentro de un elemento con su caja (`data-caja`). */
+function sinCaja(html: string): string[] {
+  const pila: boolean[] = []
+  const fuera: string[] = []
+  for (const t of html.split(/(<[^>]*>)/)) {
+    if (t.startsWith('</')) pila.pop()
+    else if (t.startsWith('<')) {
+      if (!t.endsWith('/>') && !/^<(br|img|hr)\b/i.test(t)) pila.push(/\sdata-caja="/.test(t))
+    } else if (t.trim() && !pila.includes(true)) fuera.push(t.trim())
+  }
+  return fuera
+}
+
+/** Cada caja de un HTML, con la letra que lleva su elemento. */
+const cajasDe = (html: string) =>
+  [...html.matchAll(/<[^>]*\sdata-caja="([^"]*)"[^>]*>/g)].map(([tag, v]) => ({
+    caja: leerCaja(v),
+    tam: Number(/font-size:(\d+(?:\.\d+)?)px/.exec(tag)?.[1])
+  }))
+
+/**
+ * Cada texto de cada capa editable va en su caja, dentro del cuadro; con un texto mucho más largo, la letra de cada
+ * caja baja lo justo para caber (nunca pasa la del estilo). Dice cuántas cajas tuvieron que achicarse.
+ */
+function revisarCajas(doc: Doc): number {
+  const largo = 'ESTE ES UN TEXTO MUCHO MÁS LARGO QUE EL QUE ESCRIBIÓ EL DIRECTOR PARA ESTA CAPA DEL VIDEO'
+  let achicadas = 0
+  for (const c of doc.clips.filter((x) => x.editable)) {
+    assert.deepEqual(sinCaja(c.html), [], `${c.id}: textos sin caja`)
+    const antes = cajasDe(c.html)
+    assert.ok(antes.length, `${c.id}: sin caja`)
+    for (const { caja } of antes) assert.ok(caja && caja.ancho <= doc.ancho, `${c.id}: caja fuera del cuadro`)
+    const n = piezasDeLaPlantilla(c.html).length
+    const cambio = c.pieza === 'tarjeta' ? { textos: Array.from({ length: n }, () => largo) } : { texto: largo }
+    const r = conCapas(doc.clips, { capas: { [c.id]: con(c, cambio) } }, doc.duracion).clips.find((x) => x.id === c.id)
+    assert.ok(r)
+    for (const { caja, tam } of cajasDe(r.html)) {
+      assert.ok(caja && tam <= caja.tam, `${c.id}: ${tam} pasa la letra del estilo`)
+      assert.equal(tam, tamQueCabe(largo, caja), c.id)
+      assert.ok([...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
+      if (tam < caja.tam) achicadas++
+    }
+  }
+  return achicadas
+}
+
+/** Las animaciones de la línea de GSAP que escribió el director (`js`), sin GSAP: cada `tl.to`, `tl.fromTo` y `tl.set`
+ *  con su selector, lo que pone al final (`vars`, como las guarda GSAP) y su segundo. */
+function animaciones(js: string) {
+  const tws: { sel: string; vars: Record<string, unknown>; t: number }[] = []
+  const tl = {
+    to: (sel: string, vars: Record<string, unknown>, t: number) => tws.push({ sel, vars, t }),
+    set: (sel: string, vars: Record<string, unknown>, t: number) => tws.push({ sel, vars, t }),
+    fromTo: (sel: string, desde: unknown, vars: Record<string, unknown>, t: number) =>
+      tws.push({ sel, vars: { ...vars, startAt: desde }, t })
+  }
+  new Function('gsap', 'tl', js)({}, tl)
+  return tws
+}
+
+/** Las animaciones cuyo objetivo está dentro de la capa `c` (su id o uno de los ids de su HTML). */
+const deLaCapa = (doc: Doc, c: Capa) => {
+  const ids = new Set([c.id, ...[...c.html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])])
+  return animaciones(doc.js).filter((a) => ids.has(a.sel.split(/[\s,.:[]/)[0].slice(1)))
+}
+
+/**
+ * El estilo no tiene salidas en sus capas editables (ninguna animación las apaga): alargar o acortar una capa no corre
+ * nada, y moverla corre todo con su inicio.
+ */
+function sinSalidas(doc: Doc) {
+  for (const c of doc.clips.filter((x) => x.editable)) {
+    const suyas = deLaCapa(doc, c)
+    for (const a of suyas) assert.equal(esSalida(a.vars), false, `${c.id}: ${a.sel} es una salida`)
+    const f1 = c.f1 + 15 <= doc.duracion ? c.f1 + 15 : c.f1 - 1
+    const r = conCapas(doc.clips, { capas: { [c.id]: con(c, { f1 }) } }, doc.duracion)
+    assert.deepEqual(r.finales, { [c.id]: f1 - c.f1 })
+    for (const a of suyas) assert.equal(corrimiento(a.vars, c.id, r), 0, `${c.id}: ${a.sel}`)
+    if (c.f1 - c.f0 <= 3) continue
+    const movida = conCapas(doc.clips, { capas: { [c.id]: con(c, { f0: c.f0 + 3 }) } }, doc.duracion)
+    for (const a of suyas) assert.equal(corrimiento(a.vars, c.id, movida), 3, `${c.id}: ${a.sel}`)
+  }
+}
+
+/** Un anuncio hecho por el director de Publicidad (`armar`, sin agente ni red): un gancho con foto, una tarjeta de
+ *  oferta, el cierre con la marca, el eslogan, el CTA y el sitio, y dos líneas de karaoke. */
+function anuncioDelDirector() {
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-capas-pub-'))
+  mkdirSync(join(dir, 'fuentes'), { recursive: true })
+  writeFileSync(join(dir, 'fuentes', 'a.jpg'), 'x')
+  const programa = [
+    'import importlib.util, sys',
+    'from pathlib import Path',
+    'spec = importlib.util.spec_from_file_location("director", sys.argv[1])',
+    'd = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)',
+    'escenas = [',
+    '    {"t0": 0.0, "t1": 2.0, "tipo": "gancho", "titular": "¿Café frío otra vez?", "sub": "Cada mañana igual",',
+    '     "material": [{"foto": "a"}]},',
+    '    {"t0": 2.0, "t1": 4.0, "tipo": "oferta", "titular": "Hoy 2x1", "sub": "Solo esta semana", "oferta": "-50%"},',
+    '    {"t0": 4.0, "t1": 6.0, "tipo": "cierre", "titular": "Despierta mejor", "cta": "Pídelo ya"},',
+    ']',
+    'marca = {"nombre": "Acme", "color": "#ff5a1f", "sitio": "https://acme.test"}',
+    'subs = [[(0.2, 0.6, "café"), (0.6, 1.1, "frío")], [(2.1, 2.5, "dos"), (2.5, 3.0, "por"), (3.0, 3.5, "uno")]]',
+    'd.armar(escenas, [["fuentes/a.jpg"], [], []], Path(sys.argv[2]), 1080, 1920, 6.0, marca=marca, audio=None,',
+    '        subs=subs)',
+    ''
+  ].join('\n')
+  const r = spawnSync(
+    rutaPython(),
+    ['-I', '-B', '-X', 'utf8', '-c', programa, join(RAIZ, 'skills', 'publicidad', 'components', 'director.py'), dir],
+    { encoding: 'utf8' }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  return { dir, doc: JSON.parse(readFileSync(join(dir, 'src', 'edicion.json'), 'utf8')) as Doc }
+}
+
+test('Publicidad: el director mide la caja de cada texto editable, uno mucho más largo cabe, y ninguna capa tiene salida', () => {
+  const { dir, doc } = anuncioDelDirector()
+  try {
+    // El eslogan, el nombre y el CTA los ajustaba ya el director al ancho: su caja es la misma (el 92 % del cuadro).
+    const eslogan = doc.clips.find((c) => c.pieza === 'eslogan')
+    assert.ok(eslogan)
+    assert.deepEqual(cajasDe(eslogan.html)[0].caja, { ancho: 994, tam: 113, em: 0.48, renglones: 1 })
+    assert.ok(revisarCajas(doc) >= 8)
+    // Las entradas (el golpe del gancho, la subida, el pop del CTA) van con el inicio; no hay salidas.
+    sinSalidas(doc)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('los saltos de línea: llegan al campo del Editor, vuelven al guardar, y en una línea de subtítulos son un espacio', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-capas-saltos-'))
+  try {
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    const TARJETA2 = capa('c7', 0, 30, '<div class="q" style="white-space:pre-line">11:42 PM\nMARTES</div>', 'tarjeta')
+    const clips = [TITULAR, TARJETA2, LINEA]
+    writeFileSync(
+      join(dir, 'src', 'edicion.json'),
+      JSON.stringify({ fps: 30, duracion: 60, clips, videos: [], escenas: [] })
+    )
+    const filas = leerDeclaracion(dir)
+    assert.ok(filas)
+    const t7 = filas.textos.find((t) => t.id === 'c7')
+    assert.deepEqual([t7?.textos, t7?.estilo?.textos], [['11:42 PM\nMARTES'], ['11:42 PM\nMARTES']])
+    // Sin tocarla no cambia nada: el salto es el del estilo.
+    assert.equal(guardarCapasDelEstilo(dir, filas.textos, filas.subtitulos), false)
+    // Un salto nuevo en un título y en la tarjeta se guarda; en una línea de subtítulos es un espacio.
+    const textos = filas.textos.map((t) =>
+      t.id === 'c2'
+        ? { ...t, texto: 'ÚLTIMA\nHORA' }
+        : t.id === 'c7'
+          ? { ...t, textos: ['3:10 AM\nLUNES'], texto: '3:10 AM LUNES' }
+          : t
+    )
+    const subtitulos = filas.subtitulos.map((s) => (s.id === 'c5' ? { ...s, texto: 'HOLA\nYA MISMO' } : s))
+    assert.equal(guardarCapasDelEstilo(dir, textos, subtitulos), true)
+    const capas = JSON.parse(readFileSync(join(dir, 'public', 'edicion.json'), 'utf8')).capas
+    assert.deepEqual(capas, {
+      c2: con(TITULAR, { texto: 'ÚLTIMA\nHORA' }),
+      c7: con(TARJETA2, { textos: ['3:10 AM\nLUNES'] }),
+      c5: con(LINEA, { texto: 'HOLA YA MISMO' })
+    })
+    // Y vuelven igual al Editor.
+    const otra = leerDeclaracion(dir)
+    assert.equal(otra?.textos.find((t) => t.id === 'c2')?.texto, 'ÚLTIMA\nHORA')
+    assert.deepEqual(otra?.textos.find((t) => t.id === 'c7')?.textos, ['3:10 AM\nLUNES'])
+    assert.equal(otra?.subtitulos.find((s) => s.id === 'c5')?.texto, 'HOLA YA MISMO')
+    // La plantilla dibuja cada salto como un renglón.
+    const fundidas = conCapas(clips, { capas }, 60).clips
+    assert.match(fundidas[0].html, />ÚLTIMA<br>HORA<\/div>/)
+    assert.match(fundidas[1].html, />3:10 AM<br>LUNES<\/div>/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

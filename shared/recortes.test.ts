@@ -16,6 +16,7 @@ import {
   normalizarTextos,
   type PistaAudio,
   piezasDeAudio,
+  piezasConSaltos,
   piezasDeTexto,
   rangosDeVoz,
   tiemposDeVoz,
@@ -327,6 +328,18 @@ test('las piezas de texto de una capa: cada texto visible de su HTML, en orden y
   )
   assert.deepEqual(piezasDeTexto('<div>A</div><div>B &lt;C&gt;</div>'), ['A', 'B <C>'])
   assert.deepEqual(piezasDeTexto(42), [])
+})
+
+test('las piezas con sus saltos (issue 186): las mismas piezas, con los renglones que se ven', () => {
+  // La tarjeta del expediente parte sus renglones con `\n` (su `pre-line`): el campo del Editor los trae.
+  const tarjeta = '<div class="q">11:42 PM\nMARTES</div><div class="s">  CASO   4 </div>'
+  assert.deepEqual(piezasConSaltos(tarjeta), ['11:42 PM\nMARTES', 'CASO 4'])
+  // La huella sigue leyendo las mismas piezas en una línea: los cambios guardados antes siguen cayendo en su capa.
+  assert.deepEqual(piezasDeTexto(tarjeta), ['11:42 PM MARTES', 'CASO 4'])
+  // Los espacios alrededor de un salto y los saltos repetidos son uno; un salto en el borde no cuenta.
+  assert.deepEqual(piezasConSaltos('<b>\n A \n\n  B&nbsp;C \n</b><i>\n</i>'), ['A\nB C'])
+  for (const html of [tarjeta, '<div><span>HOLA</span> <span>YA</span></div>', '<i></i>', '', 7])
+    assert.equal(piezasConSaltos(html).length, piezasDeTexto(html).length)
 })
 
 test('el cambio de una capa: solo lo que tiene su tipo, y lo demás se ignora sin fallar', () => {
