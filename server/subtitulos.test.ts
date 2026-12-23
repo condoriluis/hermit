@@ -15,11 +15,14 @@ import {
   serializarRecortes
 } from '../shared/recortes.ts'
 import {
+  anchoEm,
   anchosDeRenglones,
   cuadroVideo,
+  enCaja,
   entraEnFranjaBotones,
   estiloSub,
   type Ficha,
+  fuenteDeAnchos,
   IDS_VIEJOS,
   idEstiloSub,
   letraEstilo,
@@ -208,11 +211,11 @@ test('la animación por omisión de un texto es la misma en la previa, en Remoti
     [{ id: 't', texto: 'hola', desde: 0, hasta: 2 }]
   )
   assert.equal(props.textos[0].animacion, MEDIDAS_SUB.animacion)
-  // …y el ASS hace la misma.
+  // …y el ASS hace la misma: la de antes de 22.C2, que crece desde 0,75 (como la previa).
   const ass = conUnir<string>('print(json.dumps(unir.ass([], 1080, 1920, textos=datos)))', [
     { id: 't', texto: 'hola', desde: 0, hasta: 2 }
   ])
-  assert.match(ass, /\\t\(0,160,/)
+  assert.match(ass, /\\fscy75\.00\\t\(0,120,\\fscy93\.75\)/)
 })
 
 test('un texto nuevo tiene su propio tamaño y su ancho, sin depender de los subtítulos', sinPython, () => {
@@ -239,20 +242,56 @@ test('un texto nuevo tiene su propio tamaño y su ancho, sin depender de los sub
       /width: 'max-content', maxWidth: `\$\{(MEDIDAS_SUB|MEDIDAS)\.textosAncho \* 100\}%`/
     )
   }
-  const ass = conUnir<string>('print(json.dumps(unir.ass([], 1080, 1920, sub_estilo={"tamano": 110}, textos=datos)))', [
-    { id: 't', texto: 'hola', desde: 0, hasta: 2, animacion: 'ninguna', tamano: 72.5 }
-  ])
-  const margen = Math.round((1080 * (1 - MEDIDAS_SUB.textosAncho)) / 2)
-  assert.match(ass, new RegExp(`Overlay,,${margen},${margen},0,,`))
+  // El ASS parte los renglones donde los parte el navegador (#219): en el `textosAncho` del cuadro, sin el relleno ni
+  // el borde de la plantilla (`box-sizing: border-box`), y la caja llega a lo que miden sus letras.
+  const pill = MEDIDAS_SUB.plantillasTexto.pill
+  for (const pil of PILS) {
+    const [corto, largo] = conUnir<Caja[]>(
+      'print(json.dumps([unir.caja_texto(ov, 1080, 1920, 110) for ov in datos]))',
+      ['hola', LARGO].map((texto) => ({ texto, plantilla: 'pill', tamano: 72.5 })),
+      pil
+    )
+    const util = 1080 * MEDIDAS_SUB.textosAncho - 2 * (pill.rellenoX + pill.borde)
+    assert.equal(corto.letra, 72.5)
+    assert.ok(Math.abs(corto.util - util) < 1e-6, `${corto.util} ≠ ${util}`)
+    assert.equal(corto.renglones.length, 1)
+    assert.ok(Math.abs(corto.ancho - (corto.renglones[0][1] + 2 * (pill.rellenoX + pill.borde))) < 1e-6)
+    assert.ok(largo.renglones.length > 2)
+    for (const [, w] of largo.renglones) assert.ok(w <= util, `un renglón de ${w} px en ${util}`)
+    // Partido, llena el ancho que tiene, como un bloque que se encoge hasta su contenido.
+    assert.ok(Math.abs(largo.ancho - 1080 * MEDIDAS_SUB.textosAncho) < 1e-6)
+    assert.ok(
+      Math.abs(
+        largo.alto - largo.renglones.length * MEDIDAS_SUB.interlineadoTextos * 72.5 - 2 * (pill.rellenoY + pill.borde)
+      ) < 1e-6
+    )
+  }
 })
+
+/** La caja de un texto en el ASS (`caja_texto` de unir.py): su letra, el ancho de sus renglones y el de la caja. */
+type Caja = { letra: number; util: number; renglones: [string, number][]; ancho: number; alto: number }
 
 test('un texto de antes sigue con la letra de los subtítulos y sus márgenes', sinPython, () => {
   assert.equal(letraTexto(VERTICAL, {}, 100), letraTextos(VERTICAL, 100))
   assert.equal(normalizarTextos([{ texto: 'hola' }])[0].tamano, undefined)
-  const ass = conUnir<string>('print(json.dumps(unir.ass([], 1080, 1920, sub_estilo={"tamano": 100}, textos=datos)))', [
-    { id: 't', texto: 'hola', desde: 0, hasta: 2, animacion: 'ninguna' }
-  ])
-  assert.match(ass, /Overlay,,0,0,0,,/)
+  // Sin tamaño propio, la caja llega del sitio del texto al borde derecho del cuadro (lo que le deja `left`), como en
+  // la previa y en Remotion: el mismo texto parte en más renglones que uno nuevo.
+  const pill = MEDIDAS_SUB.plantillasTexto.pill
+  for (const pil of PILS) {
+    const [centro, izquierda, nuevo] = conUnir<Caja[]>(
+      'print(json.dumps([unir.caja_texto(ov, 1080, 1920, 100) for ov in datos]))',
+      [
+        { texto: LARGO, plantilla: 'pill', x: 0.5 },
+        { texto: LARGO, plantilla: 'pill', x: 0.1 },
+        { texto: LARGO, plantilla: 'pill', tamano: 90 }
+      ],
+      pil
+    )
+    assert.equal(centro.letra, letraTextos(VERTICAL, 100))
+    assert.ok(Math.abs(centro.util - (1080 * 0.5 - 2 * (pill.rellenoX + pill.borde))) < 1e-6)
+    assert.ok(Math.abs(izquierda.util - (1080 * MEDIDAS_SUB.textosAncho - 2 * (pill.rellenoX + pill.borde))) < 1e-6)
+    assert.ok(centro.renglones.length > nuevo.renglones.length)
+  }
 })
 
 test('el control de tamaño muestra la letra que sale en el MP4', sinPython, () => {
@@ -341,6 +380,48 @@ test('la tabla de anchos sale de los TTF de las fuentes, tal cual está en el re
   assert.ok(mediaMayus(ANCHA) > 1.8 * mediaMayus(ANGOSTA))
 })
 
+test('sin Pillow, el ASS mide cada palabra con el ajuste entre pares de letras de su fuente, como Pillow (#219)', {
+  skip: !hayPil && 'sin Python con Pillow: no hay con qué comparar'
+}, () => {
+  // La tabla lleva, además de los avances, el ajuste de cada par de letras (kerning) leído del mismo TTF: sin Pillow,
+  // la píldora de Marcador y la caja de un texto miden lo que miden con él. Las páginas siguen con los avances solos.
+  const fuentes = ['inter-700', 'inter-800', 'inter-900', 'anton', 'lilita', 'figtree', 'archivo', 'bebas', 'marcador']
+  const palabras = ['¿QUÉ', 'PASÓ', 'AQUÍ?', 'AÑO', '2025,', 'SEÑAL', 'ÚNICA!', 'AVATAR', 'Tomás', 'Wave', 'LTA']
+  const medidas = conUnir<[number, number, number][][]>(
+    [
+      'from PIL import ImageFont',
+      'out = []',
+      'for f in datos["fuentes"]:',
+      '    ttf = unir.SKILL / "assets" / "fonts" / unir._tabla_anchos()["fuentes"][f]["archivo"]',
+      '    fm = ImageFont.truetype(str(ttf), 80)',
+      '    out.append([[fm.getlength(p), unir.ancho_em(p, 0, f, ajuste=True) * 80, unir.ancho_em(p, 0, f) * 80]',
+      '                for p in datos["palabras"]])',
+      'print(json.dumps(out))'
+    ].join('\n'),
+    { fuentes, palabras }
+  )
+  let ajustadas = 0
+  fuentes.forEach((f, i) => {
+    palabras.forEach((p, k) => {
+      const [pillow, conAjuste, avances] = medidas[i][k]
+      assert.ok(
+        Math.abs(conAjuste - pillow) <= 0.25,
+        `${f} «${p}»: ${conAjuste} px con la tabla y ${pillow} con Pillow`
+      )
+      if (Math.abs(avances - pillow) > 0.25) ajustadas++
+    })
+  })
+  // Sin el ajuste, la tabla no medía igual (con «AVATAR» o «Wave», hasta un 4 % más ancha).
+  assert.ok(ajustadas > 10, `${ajustadas} palabras con ajuste`)
+  // La tabla de la previa (TS) mide igual que la de unir.py, con su ajuste y sin él.
+  fuentes.forEach((f, i) => {
+    palabras.forEach((p, k) => {
+      assert.ok(Math.abs(anchoEm(p, 0, f, true) * 80 - medidas[i][k][1]) < 1e-6, `${f} «${p}» con ajuste`)
+      assert.ok(Math.abs(anchoEm(p, 0, f) * 80 - medidas[i][k][2]) < 1e-6, `${f} «${p}»`)
+    })
+  })
+})
+
 test(
   'con máximo de renglones, la previa y unir.py parten las mismas páginas con los mismos renglones, en cada fuente',
   sinPython,
@@ -416,16 +497,22 @@ function dibujos(ass: string, nombre: string) {
     })
 }
 
-/** Lo que miden con la tabla de anchos de las páginas, en px de video: la placa de cada renglón (`renglon`), la
- *  tarjeta de cada página (`bloque`) o la píldora de cada palabra con su x (`pildora`), en el orden del ASS. */
+/** Lo que miden con la tabla de anchos y su ajuste entre pares de letras (#219), en px de video: la placa de cada
+ *  renglón (`renglon`), la tarjeta de cada página (`bloque`) o la píldora de cada palabra con su x (`pildora`), en el
+ *  orden del ASS. Cada ficha se mide entera (con el ajuste entre sus letras si el estilo no lleva espaciado, como
+ *  libass), y entre dos, un espacio. */
 function fondosDeTabla(
   paginas: { fichas: Ficha[]; lineas: number[] }[],
   estilo: { renglones: number; plantilla?: string }
 ): { ancho: number; x?: number }[] {
   const e = estiloSub(estilo)
   const letra = letraEstilo(VERTICAL, undefined, e)
+  const fuente = fuenteDeAnchos(e)
   const margen = e.fondo ? 2 * MEDIDAS_SUB.fondos[e.fondo].x : 0
-  const ancho = (fichas: Ficha[]) => anchosDeRenglones({ fichas, lineas: [fichas.length] }, VERTICAL, estilo).anchos[0]
+  const pildora = e.activa === 'pildora' ? 2 * MEDIDAS_SUB.pildora.x : 0
+  const medir = (t: string) => anchoEm(enCaja(t, e), e.espaciado, fuente, !e.espaciado) + pildora
+  const espacio = anchoEm(' ', e.espaciado, fuente)
+  const ancho = (fichas: Ficha[]) => fichas.reduce((w, f, j) => w + (j > 0 && !f.pegada ? espacio : 0) + medir(f.t), 0)
   return paginas.flatMap((p) => {
     const renglones: Ficha[][] = []
     let k = 0
@@ -497,8 +584,8 @@ test('el ASS y Remotion dibujan las páginas con sus renglones, con Pillow y sin
       }
       return ass
     })
-    // Sin Pillow, cada fondo y cada píldora miden lo que la tabla de las páginas, y la píldora cae en la x de su
-    // palabra. Con Pillow miden un poco menos: Pillow suma el ajuste entre pares de letras (kerning), como libass.
+    // Sin Pillow, cada fondo y cada píldora miden lo que la tabla con su ajuste entre pares de letras (kerning), como
+    // libass, y la píldora cae en la x de su palabra.
     if (estilo.plantilla) {
       const esperados = fondosDeTabla(paginas, estilo)
       const sinPillow = dibujos(asses[asses.length - 1], estilo.plantilla === 'marcador' ? 'Pildora' : 'Tarjeta')
@@ -562,7 +649,8 @@ test('un proyecto de antes se guarda igual byte a byte y se exporta igual', sinP
   assert.equal(estiloSub(JSON.parse(viejo).subEstilo).id, 'placa')
   // Su ASS cambia solo en lo que 22.C1 arregla (auditoría 22.A): la placa de cada renglón es un dibujo redondeado de
   // la paleta (antes, la caja cuadrada de libass de 11 px y su color fijo), sin el espaciado de 0,75 px, con la letra
-  // centrada en su renglón y el acento de Placa (#fbbf24 en vez de #ffe600). Los textos encima quedan iguales.
+  // centrada en su renglón y el acento de Placa (#fbbf24 en vez de #ffe600). Sin Pillow, los renglones son los mismos
+  // (#219: la tabla lleva el ajuste entre pares de letras). Los textos encima se dibujan como en la previa (#219).
   const doc = JSON.parse(viejo)
   for (const pil of PILS) {
     const [conPaginas, sinPaginas] = conUnir<string[]>(
@@ -577,10 +665,97 @@ test('un proyecto de antes se guarda igual byte a byte y se exporta igual', sinP
     )
     assert.equal(conPaginas, sinPaginas)
     assert.ok(conPaginas.includes(ASS_VIEJO), conPaginas)
-    assert.ok(conPaginas.includes(pil ? ASS_VIEJO_SUBS : ASS_VIEJO_SUBS_SIN_PILLOW), conPaginas)
-    assert.ok(conPaginas.includes(ASS_VIEJO_TEXTO), conPaginas)
+    assert.ok(conPaginas.includes(ASS_VIEJO_SUBS), conPaginas)
+    comoLaPrevia(conPaginas, 'pill', 'Título', 'un proyecto de antes')
   }
 })
+
+/**
+ * Lo que el ASS dibuja de un texto de la plantilla `p` que dice `texto` (#219), como la previa y Remotion: su letra en
+ * la cara estática de Inter de la tabla, sin el contorno grueso de antes; debajo, su sombra difusa; y su caja (fondo o
+ * borde), si la plantilla la tiene.
+ */
+function comoLaPrevia(
+  ass: string,
+  p: keyof typeof MEDIDAS_SUB.plantillasTexto,
+  texto: string,
+  que: string,
+  escala = 1
+) {
+  const t = MEDIDAS_SUB.plantillasTexto[p]
+  const dialogos = ass.split('\n').filter((l) => l.startsWith('Dialogue:') && l.includes(',Overlay,'))
+  // Quieta, la sombra difusa de la plantilla (su radio, a la escala del texto).
+  const difuso = `\\blur${((t.sombraDifuso / 2 / 0.84) * escala).toFixed(2)}`
+  const conTexto = dialogos.filter((l) => l.replace(/\{[^}]*\}/g, '').endsWith(texto))
+  const letra = conTexto.filter((l) => !l.includes('\\blur'))
+  const sombra = conTexto.filter((l) => l.includes(difuso))
+  assert.ok(letra.length, `${que}, ${p}: sin la letra`)
+  assert.ok(sombra.length, `${que}, ${p}: sin su sombra difusa (${difuso})`)
+  const cara = { 700: 'Inter Bold', 800: 'Inter ExtraBold', 900: 'Inter Black' }[t.peso]
+  for (const l of [...letra, ...sombra]) {
+    assert.ok(l.includes(`\\fn${cara}\\`), `${que}, ${p}: no va en ${cara}: ${l}`)
+    assert.doesNotMatch(l, /\\bord[1-9]/, `${que}, ${p}: la letra lleva contorno: ${l}`)
+  }
+  const cajas = dialogos.filter((l) => l.includes('\\p1'))
+  assert.equal(cajas.length > 0, t.fondoOpacidad > 0 || t.borde > 0, `${que}, ${p}: la caja`)
+}
+
+/** Los diálogos del ASS que empiezan de `desde` a `hasta` s (los de un texto), con la cabecera. */
+function entre(ass: string, desde: number, hasta: number) {
+  return ass
+    .split('\n')
+    .filter((l) => {
+      if (!l.startsWith('Dialogue:')) return true
+      const [h, m, seg] = l.split(',')[1].split(':').map(Number)
+      const t = h * 3600 + m * 60 + seg
+      return t >= desde && t < hasta
+    })
+    .join('\n')
+}
+
+test(
+  'un proyecto de antes con textos de cada plantilla se guarda igual byte a byte y su ASS los dibuja como la previa (#219)',
+  sinPython,
+  () => {
+    const guardar = (crudo: unknown) =>
+      JSON.stringify(serializarRecortes({}, undefined, [], [], { textos: normalizarTextos(crudo) }), null, 1)
+    const textos = (['titulo', 'etiqueta', 'pill', 'minimal'] as const).map((plantilla, k) => ({
+      id: `t-${plantilla}`,
+      texto: 'Título',
+      desde: 1 + 3 * k,
+      hasta: 3 + 3 * k,
+      plantilla,
+      animacion: ['fade', 'pop', 'slide', 'ninguna'][k],
+      x: 0.4,
+      y: 0.3,
+      ...(k === 1 ? { color: '#fbbf24', fondo: '#12161b', escala: 1.2 } : {}),
+      ...(k === 2 ? { fuente: 'inter' } : {})
+    }))
+    const viejo = guardar({ version: 2, clips: {}, textos })
+    assert.equal(guardar(JSON.parse(viejo)), viejo)
+    // Nada nuevo en el archivo.
+    assert.deepEqual(
+      JSON.parse(viejo).textos.map((t: Record<string, unknown>) => Object.keys(t).sort()),
+      normalizarTextos(textos).map((t) => Object.keys(t).sort())
+    )
+    for (const t of JSON.parse(viejo).textos) assert.equal(t.tamano, undefined)
+    for (const pil of PILS) {
+      const ass = conUnir<string>(
+        'print(json.dumps(unir.ass([], 1080, 1920, sub_estilo={"tamano": 74}, textos=datos)))',
+        JSON.parse(viejo).textos,
+        pil
+      )
+      for (const t of textos)
+        comoLaPrevia(
+          entre(ass, t.desde, t.hasta),
+          t.plantilla,
+          'Título',
+          pil ? 'con Pillow' : 'sin Pillow',
+          t.escala ?? 1
+        )
+    }
+  }
+)
 
 test('el Editor avisa cuando la caja de subtítulos entra en la franja de botones', () => {
   const corto = [subDe('a', 'hola a todos')]
@@ -604,21 +779,12 @@ test('el Editor avisa cuando la caja de subtítulos entra en la franja de botone
 const ASS_VIEJO = [
   'Style: Base,Inter ExtraBold,90.75,&H00FFFFFF&,&H0024BFFB&,&H00000000&,&HFF000000&,1,0,0,0,100,100,0.0,0,1,0.0,0,5,65,65,576,1',
   'Style: Tarjeta,Inter ExtraBold,90.75,&H14110E0B&,&HFF000000&,&HFF000000&,&HFF000000&,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1',
-  'Style: Overlay,Inter ExtraBold,81.67,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,8,0,5,30,30,30,1'
+  'Style: Overlay,Inter ExtraBold,81.67,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1'
 ].join('\n')
 const ASS_VIEJO_SUBS = [
   'Dialogue: 0,0:00:00.00,0:00:06.30,Tarjeta,,0,0,0,,{\\an7\\pos(70.7,1019.6)\\p1}m 13.5 0.0 l 925.1 0.0 b 932.6 0.0 938.6 6.0 938.6 13.5 l 938.6 95.2 b 938.6 102.7 932.6 108.7 925.1 108.7 l 13.5 108.7 b 6.0 108.7 0.0 102.7 0.0 95.2 l 0.0 13.5 b 0.0 6.0 6.0 0.0 13.5 0.0{\\p0}',
   'Dialogue: 1,0:00:00.00,0:00:00.25,Base,,0,0,0,,{\\an5\\pos(540,1074)}{\\c&H0024BFFB&}¿QUÉ {\\c&H00FFFFFF&}PASÓ AQUÍ? ESTA'
 ].join('\n')
-// Sin Pillow el renglón se mide con la tabla de anchos, sin el ajuste entre pares de letras (kerning) que Pillow y
-// libass suman: «¿QUÉ PASÓ AQUÍ? ESTA» mide 905 px (886 con el ajuste), más que los 897 de su caja, y «ESTA» baja al
-// renglón siguiente.
-const ASS_VIEJO_SUBS_SIN_PILLOW = [
-  'Dialogue: 0,0:00:00.00,0:00:06.30,Tarjeta,,0,0,0,,{\\an7\\pos(171.3,1019.6)\\p1}m 13.5 0.0 l 724.0 0.0 b 731.4 0.0 737.5 6.0 737.5 13.5 l 737.5 95.2 b 737.5 102.7 731.4 108.7 724.0 108.7 l 13.5 108.7 b 6.0 108.7 0.0 102.7 0.0 95.2 l 0.0 13.5 b 0.0 6.0 6.0 0.0 13.5 0.0{\\p0}',
-  'Dialogue: 1,0:00:00.00,0:00:00.25,Base,,0,0,0,,{\\an5\\pos(540,1074)}{\\c&H0024BFFB&}¿QUÉ {\\c&H00FFFFFF&}PASÓ AQUÍ?'
-].join('\n')
-const ASS_VIEJO_TEXTO =
-  'Dialogue: 1,0:00:01.00,0:00:03.00,Overlay,,0,0,0,,{\\pos(432,576)\\an5\\fscx100\\fscy100\\fnInter ExtraBold\\fs81.67\\c&H00FFFFFF&\\move(432,621,432,576,0,220)\\fad(120,120)\\3c&H00110E0B&\\bord21\\shad0}Título'
 
 // --- Spec 22.C1: los 8 estilos --------------------------------------------------------------------------------------
 
@@ -662,6 +828,34 @@ test('los estilos son los 8 de 22.C1, con su fuente de FUENTES_TEXTO y sus color
   assert.equal(de('bloque').fondo, 'bloque')
   assert.equal(de('una-a-una').activa, 'sola')
   assert.ok(de('una-a-una').escala > 1)
+})
+
+test('las 4 plantillas de texto, en caras estáticas de Inter y con los colores de la paleta (#219)', () => {
+  const ids = ['titulo', 'etiqueta', 'pill', 'minimal']
+  assert.deepEqual(Object.keys(MEDIDAS_SUB.plantillasTexto), ids)
+  assert.deepEqual(
+    normalizarTextos([...ids, 'otra'].map((plantilla) => ({ texto: 'a', plantilla }))).map((t) => t.plantilla),
+    [...ids, 'titulo']
+  )
+  // Los colores de tokens.css con su opacidad: los #rrggbb, opacos, y los rgba().
+  const tokens = readFileSync(join(REPO, 'web', 'src', 'tokens.css'), 'utf8')
+  const hex = (n: number) => n.toString(16).padStart(2, '0')
+  const paleta = new Set([
+    ...[...tokens.matchAll(/#([0-9a-f]{6})\b/gi)].map((m) => `#${m[1].toLowerCase()} 1`),
+    ...[...tokens.matchAll(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g)].map(
+      (m) => `#${hex(+m[1])}${hex(+m[2])}${hex(+m[3])} ${+m[4]}`
+    )
+  ])
+  const deLaPaleta = (color: string, opacidad: number, que: string) =>
+    assert.ok(paleta.has(`${color} ${opacidad}`), `${que}: ${color} al ${opacidad * 100} % no está en tokens.css`)
+  for (const [id, t] of Object.entries(MEDIDAS_SUB.plantillasTexto)) {
+    // Inter en una de las caras estáticas que quema el ASS (Bold, ExtraBold, Black).
+    assert.ok([700, 800, 900].includes(t.peso), `${id}: peso ${t.peso}`)
+    deLaPaleta('#000000', t.sombraOpacidad, `${id}, sombra`)
+    if (t.fondoOpacidad > 0) deLaPaleta(t.fondoColor, t.fondoOpacidad, `${id}, fondo`)
+    if (t.borde > 0) deLaPaleta(t.bordeColor, 1, `${id}, borde`)
+  }
+  assert.equal(MEDIDAS_SUB.interlineadoTextos, 1.15)
 })
 
 test('un id de antes abre con el estilo que le toca, y uno que no se conoce, con Nítido', sinPython, () => {
@@ -753,11 +947,6 @@ test('cada parámetro nuevo se guarda dentro de su rango', () => {
 
 // --- Spec 22.C2: las 6 animaciones ----------------------------------------------------------------------------------
 
-const ASS_VIEJO_FADE =
-  'Dialogue: 1,0:00:01.00,0:00:03.00,Overlay,,0,0,0,,{\\pos(432,576)\\an5\\fscx100\\fscy100\\fnInter ExtraBold\\fs81.67\\c&H00FFFFFF&\\fad(220,220)\\3c&H00110E0B&\\bord21\\shad0}Título'
-const ASS_VIEJO_POP =
-  'Dialogue: 1,0:00:01.00,0:00:03.00,Overlay,,0,0,0,,{\\pos(432,576)\\an5\\fscx100\\fscy100\\fnInter ExtraBold\\fs81.67\\c&H00FFFFFF&\\fscx70\\fscy70\\t(0,160,\\fscx100\\fscy100)\\fad(120,120)\\3c&H00110E0B&\\bord21\\shad0}Título'
-
 test('un proyecto sin los campos de 22.C2 se guarda igual byte a byte y su ASS no cambia', sinPython, () => {
   const guardar = (crudo: unknown) =>
     JSON.stringify(
@@ -792,14 +981,30 @@ test('un proyecto sin los campos de 22.C2 se guarda igual byte a byte y su ASS n
     assert.ok(!viejo.includes('"anim"'), plantilla)
     assert.equal(JSON.parse(viejo).subEstilo.animacion, undefined)
   }
-  // Los textos de antes se queman como antes (los de 693c2be), y los subtítulos de un estilo de antes, sin animar.
-  const doc = { subEstilo: { plantilla: 'caja', tamano: 74, posicionY: 0.7 }, textos: ['fade', 'pop'].map(texto) }
+  // Los textos de antes se animan con sus números de antes, los de la previa (#219: con su aspecto): entran desde nada,
+  // Pop desde 0,75 y Subir desde 45 px más abajo. Y los subtítulos de un estilo de antes, sin animar.
+  const doc = {
+    subEstilo: { plantilla: 'caja', tamano: 74, posicionY: 0.7 },
+    textos: ['fade', 'pop', 'slide'].map((a, k) => ({ ...texto(a), desde: 1 + 3 * k, hasta: 3 + 3 * k }))
+  }
   const quemado = conUnir<string>(
     'print(json.dumps(unir.ass([], 1080, 1920, sub_estilo=datos["subEstilo"], textos=datos["textos"])))',
     doc
   )
-  assert.ok(quemado.includes(ASS_VIEJO_FADE), quemado)
-  assert.ok(quemado.includes(ASS_VIEJO_POP), quemado)
+  const entrada = (desde: number) =>
+    quemado
+      .split('\n')
+      .filter((l) => l.includes(`,${tiempoAss(desde)},`) && l.includes(',Overlay,') && !/\\blur|\\p1/.test(l))
+  for (const [desde, pose] of [
+    [1, /\\pos\(432,576(\.\d+)?\).*\\1a&HFF&/],
+    [4, /\\(pos|move)\(432,576(\.\d+)?[,)].*\\fscy75\.00.*\\1a&HFF&/],
+    [7, /\\move\(432,621(\.\d+)?,432,[\d.]+,0,\d+\).*\\1a&HFF&/]
+  ] as const) {
+    const letra = entrada(desde)
+    assert.equal(letra.length, 1, quemado)
+    assert.match(letra[0], pose)
+    comoLaPrevia(entre(quemado, desde, desde + 2), 'pill', 'Título', 'antes')
+  }
   const sinAnimar = conUnir<string[][]>(
     [
       'r = []',
