@@ -10,6 +10,7 @@ import {
   type ClipRecorte,
   calcularPosiciones,
   factorDucking,
+  MIN_LINEA_SUB,
   type PistaAudio,
   proyectarSubtitulos,
   rangosDeVoz,
@@ -1107,6 +1108,47 @@ test('un proyecto con subtítulos ya editados exporta como antes de la Spec 15.E
   const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8', cwd: fijo })
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stdout.trim(), EDITADOS_DE_ANTES.clave)
+})
+
+test('tras un recorte, unir.py tampoco deja trozos ni líneas que se pisen, con el mismo mínimo', { skip: !hay }, () => {
+  const clips = [clipDelEditor('esc-01', 4), clipDelEditor('esc-02', 6)]
+  const base = { volumen: 1, silencio: false, audioSeparado: false, fadeIn: 0, fadeOut: 0, transicion: '' }
+  const ajustes = {
+    'esc-01': { ...base, desde: 1, hasta: 4, quita: [], cortes: [] },
+    'esc-02': { ...base, desde: 0, hasta: 6, quita: [], cortes: [] }
+  } as Record<string, AjusteClip>
+  const antes = calcularPosiciones(clips, {})
+  const pos = calcularPosiciones(clips, ajustes)
+  const oido = {
+    'esc-01': [{ start: 0.4, end: 3.6, text: 'Hoy vamos a ver cómo queda la pista de subtítulos' }],
+    'esc-02': [{ start: 0.5, end: 2.5, text: 'Cada línea va con su clip' }]
+  }
+  const anclados = subtitulosDeClips(antes, oido)
+  const bloques = pos.eff.map((e, i) => ({
+    clip: e.c.nombre,
+    segs: e.segs,
+    S: pos.S[i],
+    vel: e.vel,
+    normal: e.congelarEn === undefined && !e.reversa
+  }))
+  const codigo = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'print(json.dumps([unir.MIN_LINEA_SUB, unir.proyectar_subtitulos(json.loads(sys.argv[3]), json.loads(sys.argv[2]))]))'
+  ].join('\n')
+  const r = spawnSync(
+    python,
+    ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), JSON.stringify(bloques), JSON.stringify(anclados)],
+    { encoding: 'utf8', cwd: carpeta }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  const [minimo, py] = JSON.parse(r.stdout) as [number, SubtituloItem[]]
+  // Las dos copias del mínimo dicen lo mismo.
+  assert.equal(minimo, MIN_LINEA_SUB)
+  assert.deepEqual(py, proyectarSubtitulos(anclados, pos))
+  assert.equal(py[0].texto, 'ver cómo queda')
+  for (let i = 0; i + 1 < py.length; i++) assert.ok(py[i].fin <= py[i + 1].inicio, `${py[i].texto} pisa la siguiente`)
 })
 
 test('la regla de la pista es la del export: `subtitulos_de_clips` y `proyectar_subtitulos` de unir.py', {

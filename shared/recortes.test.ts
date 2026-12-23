@@ -51,6 +51,7 @@ import {
   tramosDe,
   ajusteBase,
   anclarSubtitulo,
+  MIN_LINEA_SUB,
   proyectarSubtitulos,
   repartirPalabras,
   type SubtituloItem,
@@ -823,6 +824,46 @@ test('recortar, quitar o mover un clip mueve sus líneas, y la que se queda sin 
   // Sin anclas, la lista es la misma: un proyecto de antes no cambia.
   const viejos = [{ id: 's1', texto: 'hola', inicio: 1, fin: 2 }]
   assert.equal(proyectarSubtitulos(viejos, calcularPosiciones(clips, {})), viejos)
+})
+
+test('tras un recorte, una línea sin palabras enteras se va, y ninguna pisa a la siguiente', () => {
+  // El proyecto de las capturas: «Hoy vamos a» empieza en 0,4 s y «a» cruza el segundo 1.
+  const clips = [clip('esc-01', 4), clip('esc-02', 6)]
+  const oido = {
+    'esc-01': [{ start: 0.4, end: 3.6, text: 'Hoy vamos a ver cómo queda la pista de subtítulos' }],
+    'esc-02': [{ start: 0.5, end: 2.5, text: 'Cada línea va con su clip' }]
+  }
+  const base = subtitulosDeClips(calcularPosiciones(clips, {}), oido)
+  const recortado = proyectarSubtitulos(base, calcularPosiciones(clips, ajustesCon({ 'esc-01': { desde: 1 } })))
+  // De «Hoy vamos a» solo queda un trozo de «a»: la línea se va entera, no parpadea.
+  assert.equal(recortado[0].texto, 'ver cómo queda')
+  assert.equal(
+    recortado.some((s) => s.texto === 'a'),
+    false
+  )
+  for (let i = 0; i + 1 < recortado.length; i++)
+    assert.ok(recortado[i].fin <= recortado[i + 1].inicio, `${recortado[i].texto} pisa a ${recortado[i + 1].texto}`)
+  for (const s of recortado) assert.ok(s.fin - s.inicio >= MIN_LINEA_SUB, `${s.texto} dura menos del mínimo`)
+
+  // Dos líneas que se pisan: la primera acaba donde empieza la siguiente, sin estirar ninguna.
+  const pos = calcularPosiciones(clips, {})
+  const pisadas = proyectarSubtitulos(
+    [
+      { id: 'a', texto: 'primera', inicio: 0.5, fin: 2 },
+      { id: 'b', texto: 'segunda', inicio: 1.5, fin: 2.5 }
+    ].map((s) => anclarSubtitulo(s, pos)),
+    pos
+  )
+  assert.deepEqual(lineasDe(pisadas), [
+    ['primera', 0.5, 1.5],
+    ['segunda', 1.5, 2.5]
+  ])
+  // Lo que queda de una línea por debajo del mínimo tampoco se estira: se va.
+  const corta = proyectarSubtitulos(
+    [anclarSubtitulo({ id: 'c', texto: 'uy', inicio: 0.9, fin: 1.3 }, pos)],
+    calcularPosiciones(clips, ajustesCon({ 'esc-01': { hasta: 0.95 } }))
+  )
+  assert.deepEqual(corta, [])
 })
 
 test('a 2× las líneas del clip duran la mitad', () => {
