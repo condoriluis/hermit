@@ -271,14 +271,15 @@ function formatoMasCercano({ ancho, alto }: { ancho: number; alto: number }): st
     { f: '1:1', distancia: Infinity }
   ).f
 }
-/** Que la zona (ya con la forma de `Marca`) quepa en la imagen y su contorno, si lo tiene, quepa en la zona. */
-function marcaValida(m: MarcaImagen) {
+/** Que la zona (ya con la forma de `Marca`) quepa en la imagen, con una herramienta que exista y su contorno dentro. */
+function marcaValida(m: z.output<typeof Marca>): m is MarcaImagen {
   return (
     [m.x, m.y, m.ancho, m.alto].every((n) => Number.isFinite(n) && n >= 0 && n <= 100) &&
     m.ancho > 0 &&
     m.alto > 0 &&
     m.x + m.ancho <= 100.001 &&
     m.y + m.alto <= 100.001 &&
+    (m.herramienta === undefined || esClave(HERRAMIENTAS_IMAGEN, m.herramienta)) &&
     (m.contorno === undefined ||
       (m.contorno.length >= 3 &&
         m.contorno.length <= LIMITE_PUNTOS_MARCA &&
@@ -300,9 +301,8 @@ function marcaValida(m: MarcaImagen) {
 // el MCP `flow` (`mcp.mjs`) y `skills/video-base/scripts/portada_ia.py`. Lo que depende del estado (que la imagen exista,
 // que el modelo esté en la lista) lo mira cada ruta, con su mensaje.
 
-/** Una de las claves de `objeto`, como texto. */
-const claveDe = <T extends object>(objeto: T) =>
-  z.custom<Extract<keyof T, string>>((v) => typeof v === 'string' && Object.hasOwn(objeto, v))
+/** Si `v` es una de las claves de `objeto`. */
+const esClave = <T extends object>(objeto: T, v: string): v is Extract<keyof T, string> => Object.hasOwn(objeto, v)
 
 /** Una zona marcada en la imagen (`MarcaImagen`); `marcaValida` mira que quepa. */
 const Marca = z.object({
@@ -310,20 +310,20 @@ const Marca = z.object({
   y: z.number(),
   ancho: z.number(),
   alto: z.number(),
-  herramienta: claveDe(HERRAMIENTAS_IMAGEN).optional(),
+  herramienta: z.string().optional(),
   contorno: z.array(z.object({ x: z.number(), y: z.number() })).optional()
 })
 
 /** `POST /api/flow/estudio`: una imagen nueva, o la edición de una de la galería (`origen`). */
 const PedidoEstudio = z.object({
   prompt: z.string().optional(),
-  estilo: claveDe(ESTILOS_IMAGEN),
+  estilo: z.string(),
   modelo: z.string(),
   formato: z.string(),
   orquestador: z.string().optional(),
   origen: z.string().optional(),
   marcas: z.array(Marca).optional(),
-  ajustesEdicion: z.array(claveDe(AJUSTES_EDICION_IMAGEN)).optional()
+  ajustesEdicion: z.array(z.string()).optional()
 })
 
 /** `POST /api/flow/estudio/video`: «Pasar a video», con su música, su duración y su movimiento. */
@@ -1444,6 +1444,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
       if (!prompt || prompt.length > 4000)
         return json(res, 400, { error: 'Escribe una descripción de hasta 4000 caracteres.' })
       if (
+        !esClave(ESTILOS_IMAGEN, estilo) ||
         !modelo ||
         (!chatgpt && !recorte && !MODELOS_IMAGEN.includes(modelo)) ||
         !Object.hasOwn(FORMATOS_IMAGEN, formato)
@@ -1459,7 +1460,10 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
         return json(res, 400, { error: 'Las zonas marcadas no son válidas.' })
       if (
         ajustesEdicion !== undefined &&
-        (!origen || recorte || ajustesEdicion.length > Object.keys(AJUSTES_EDICION_IMAGEN).length)
+        (!origen ||
+          recorte ||
+          ajustesEdicion.length > Object.keys(AJUSTES_EDICION_IMAGEN).length ||
+          !ajustesEdicion.every((id) => esClave(AJUSTES_EDICION_IMAGEN, id)))
       )
         return json(res, 400, { error: 'Los ajustes de edición no son válidos.' })
       if (recorte && (!origen || orquestador || marcas?.some((m) => m.herramienta !== 'conservar')))
