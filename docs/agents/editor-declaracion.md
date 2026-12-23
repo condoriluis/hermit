@@ -119,19 +119,21 @@ ayudante los escribe en singular.
 
 | Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                                   |
 | --------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`)                        |
+| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`), reel-collage          |
 | `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                    |
 | `titular`                                                             | `texto`     | video-politica (el banner)                                                                                                          |
 | `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua)                                                                       |
-| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas                          |
+| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage            |
 | `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica; historias narradas (`subtitulos`, antes de 15.O)                               |
 | `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`)                                                      |
 | `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`)      |
 | `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza: todas las de video-documental)                                                         |
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`) |
 
-Los demás estilos no declaran capas: video-el-diff, reel-collage y video-stickman declaran escenas, audio y (el
-stickman) `subtitulos[]`; video-clips y frutinovela no tienen declaración (F6).
+reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, de solo lectura: `scripts/escribir.mjs`
+dibuja su composición cuadro a cuadro a HTML, sin navegador, y `scripts/declarar.py` los escribe con este ayudante.
+Los demás estilos no declaran capas: video-el-diff y video-stickman declaran escenas, audio y (el stickman)
+`subtitulos[]`; video-clips y frutinovela no tienen declaración (F6).
 
 ### Escribirla: `declaracion.py`
 
@@ -312,7 +314,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-documental  | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
 | video-explicativo | B               | Sí (`escribir.mjs` + `hacer.py`)                                    | Sí (propio)                 | Sí                |
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
-| reel-collage      | B               | Sí (`escribir.mjs` + `final.py`)                                    | Sí (propio)                 | Sí                |
+| reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | No (usa `terminar.py`)      | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus clips de `out/redes/` ya son fuentes) | No aplica (solo `hacer.py`) | No aplica         |
