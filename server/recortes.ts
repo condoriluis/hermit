@@ -592,28 +592,44 @@ export function leerDeclaracion(
   // `palabras`): los que el render quemó en el MP4. Son de referencia (`ref`, como los textos): se ven y se recorren,
   // pero no se guardan ni se vuelven a dibujar en la previa. Sin ellos, las capas de subtítulo de la composición (el
   // motor), con su texto y su tramo; con ellos no, que saldrían dobles. Si no van declarados, la línea no los inventa.
+  // Una línea de subtítulos editable (la de una capa que el estilo vuelve a dibujar con lo cambiado), con su texto y su
+  // tramo de ahora y los del estilo.
+  const lineaEditable = (c: CapaDeclarada, id: string) => {
+    const e = editable(c, id)
+    return {
+      id,
+      texto: e.texto,
+      inicio: e.desde,
+      fin: e.hasta,
+      ref: true,
+      editable: true,
+      ...e.avisos,
+      estilo: { texto: e.estiloTexto, inicio: seg(e.f0), fin: seg(e.f1) }
+    }
+  }
+  // Una línea medida que es la de una capa editable (su id) sale como esa capa, editable; sus palabras medidas van
+  // mientras su texto y su tramo sean los del estilo (S-DOC-2).
+  const lineasEditables = new Map<string, CapaDeclarada>(
+    capas.flatMap((c, i) => (tipoDePieza(c.pieza) === 'subtitulo' && esEditable(c) ? [[idDe(c, i), c]] : []))
+  )
   const medidos = normalizarSubtitulos(doc.subtitulos ?? [])
   const subtitulos = (
     medidos.length
-      ? medidos
+      ? !lineasEditables.size
+        ? medidos
+        : normalizarSubtitulos(
+            medidos.map((s) => {
+              const c = lineasEditables.get(s.id)
+              if (!c) return s
+              const l = lineaEditable(c, s.id)
+              const igual = l.texto === l.estilo.texto && l.inicio === l.estilo.inicio && l.fin === l.estilo.fin
+              return igual && s.palabras ? { ...l, palabras: s.palabras } : l
+            })
+          )
       : normalizarSubtitulos(
           capas.flatMap((c, i) => {
             if (tipoDePieza(c.pieza) !== 'subtitulo') return []
-            if (esEditable(c)) {
-              const e = editable(c, idDe(c, i))
-              return [
-                {
-                  id: idDe(c, i),
-                  texto: e.texto,
-                  inicio: e.desde,
-                  fin: e.hasta,
-                  ref: true,
-                  editable: true,
-                  ...e.avisos,
-                  estilo: { texto: e.estiloTexto, inicio: seg(e.f0), fin: seg(e.f1) }
-                }
-              ]
-            }
+            if (esEditable(c)) return [lineaEditable(c, idDe(c, i))]
             return [
               { id: idDe(c, i), texto: textoDe(c.html), inicio: seg(Number(c.f0) || 0), fin: seg(Number(c.f1) || 0) }
             ]

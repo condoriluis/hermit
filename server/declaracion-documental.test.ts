@@ -294,7 +294,7 @@ test('el director de «Documental» declara la voz y la cama aparte, los subtít
   }
 })
 
-test('«Documental» en el Editor: dos pistas de audio, las líneas de subtítulos y las capas con nombre, de solo lectura', {
+test('«Documental» en el Editor: dos pistas de audio, la palabra grande y los subtítulos editables, el material no', {
   skip: falta
 }, async () => {
   const trabajo = mkdtempSync(join(tmpdir(), 'hermit-doc-'))
@@ -312,19 +312,23 @@ test('«Documental» en el Editor: dos pistas de audio, las líneas de subtítul
     assert.deepEqual([musica?.nombre, musica?.carril, musica?.origenClip], ['Música', 1, undefined])
     assert.equal(voz?.src, `public/${doc.sonido?.voz?.src}`)
     assert.equal(musica?.src, `public/${doc.sonido?.musica?.src}`)
-    // Las líneas de subtítulos, con su texto y sus tiempos; de referencia.
+    // Las líneas de subtítulos, con su texto y el tramo de su capa (S-DOC-2: el que se ve y se edita); editables.
     const subs = d.subtitulos as Sub[]
+    const seg = (f: number) => Math.round((f / 30) * 100) / 100
     assert.deepEqual(
       subs.map((s) => [s.texto, s.inicio, s.fin]),
-      (doc.subtitulos ?? []).map((l) => [l.texto, l.inicio, l.fin])
+      (doc.subtitulos ?? []).map((l) => {
+        const c = doc.clips.find((x) => x.id === l.id)
+        return [l.texto, seg(c?.f0 ?? -1), seg(c?.f1 ?? -1)]
+      })
     )
-    assert.ok(subs.every((s) => !s.editable))
-    // Los textos y el material como filas, de solo lectura.
+    assert.ok(subs.every((s) => s.editable))
+    // La palabra grande como fila editable; el material, de solo lectura.
     const filas = d.textos as Fila[]
     assert.ok(filas.some((t) => (t.capa ?? 'texto') === 'texto' && t.texto === 'mundo'))
     assert.ok(filas.some((t) => t.capa === 'material' && t.texto === 'a.jpg'))
     assert.ok(filas.some((t) => t.capa === 'material' && t.texto === 'cam_raw.mp4'))
-    assert.ok(filas.every((t) => !t.editable))
+    for (const t of filas) assert.equal(!!t.editable, (t.capa ?? 'texto') === 'texto', `${t.id} ${t.texto}`)
   } finally {
     await api.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
