@@ -397,8 +397,22 @@
 .transporte:has(.rec-estado) {
   flex-wrap: wrap;
 }
+/* La etapa usa el ancho libre (el del separador, y más que la barra del monitor) y, si no cabe, termina en «…» con el
+   texto entero en su tooltip; lo de su derecha baja a otra línea solo si no le quedan 16em. */
+.transporte:has(.rec-estado) > .spacer {
+  display: none;
+}
 .transporte:has(.rec-estado) .rec-estado {
-  max-width: 360px;
+  flex: 3 1 16em;
+  min-width: 8em;
+  max-width: none;
+  justify-content: flex-end;
+}
+.rec-estado-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rec-rearmar-prog {
   width: 56px;
