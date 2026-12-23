@@ -109,6 +109,8 @@ en la tabla de abajo, tampoco.
   `volumen`. La música puede traer `ganancia`: su envolvente (fundidos y ducking bajo la voz) como una lista de
   ganancias, una cada 50 ms desde su `desde` (`ganancia_musica` de `pistas.py`). Aquí solo se documenta: leerla y
   volverla fundidos y ducking del Editor es la 15.N.
+  video-documental declara la voz (la grabación) y la cama (la de `bed-mix.py`, ya con su nivel y sus cortes, sin
+  `ganancia`) en dos pistas.
 
 ### Los nombres de cada pieza
 
@@ -117,18 +119,18 @@ Cada nombre que escribe algún estilo tiene un tipo, y uno solo. Esta tabla es l
 las tres dicen lo mismo. Un nombre nuevo se suma en las tres. Los plurales son nombres viejos: se siguen leyendo y el
 ayudante los escribe en singular.
 
-| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                                   |
-| --------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`), reel-collage          |
-| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                    |
-| `titular`                                                             | `texto`     | video-politica (el banner)                                                                                                          |
-| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua)                                                                       |
-| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage            |
-| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica; historias narradas (`subtitulos`, antes de 15.O)                               |
-| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`)                                                      |
-| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`)      |
-| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza: todas las de video-documental)                                                         |
-| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`) |
+| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                                                                   |
+| --------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`), video-documental (las palabras grandes), reel-collage |
+| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                                                    |
+| `titular`                                                             | `texto`     | video-politica (el banner)                                                                                                                                          |
+| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua)                                                                                                       |
+| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage                                            |
+| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica, video-documental; historias narradas (`subtitulos`, antes de 15.O)                                             |
+| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`), video-documental (fotos, clips, páginas, la cámara y su recorte)                    |
+| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`)                                      |
+| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada)                                            |
+| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                 |
 
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, de solo lectura, desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
@@ -312,7 +314,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-top         | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
 | video-politica    | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
 | video-reddit      | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
-| video-documental  | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
+| video-documental  | A               | Sí                                                                  | Sí (`terminar.py`)          | Sí                |
 | video-explicativo | B               | Sí (`escribir.mjs` + `hacer.py`)                                    | Sí (propio)                 | Sí                |
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |

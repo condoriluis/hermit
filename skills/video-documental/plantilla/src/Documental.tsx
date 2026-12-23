@@ -5,6 +5,9 @@
  * línea se lleva al cuadro que toca y los clips de video van con `OffthreadVideo`, para que el render los tenga cuadro a
  * cuadro; en el render final van como imágenes ya sacadas (`Cuadros`), que es varias veces más rápido.
  *
+ * El mismo archivo es la declaración del Editor (docs/agents/editor-declaracion.md): cada capa lleva su `pieza` del
+ * contrato, y lo que solo lee el Editor (`subtitulos`, las pistas de `sonido`) no cambia el cuadro.
+ *
  * Así lo que se midió en las referencias (la skill venía para HyperFrames) se ve igual en el monitor de Hermit, en vivo,
  * y en el render. Las rutas son de `public/`.
  */
@@ -24,10 +27,12 @@ type Capa = { id: string; f0: number; f1: number; z: number; cls: string; style:
 type Clip = Capa & { html: string };
 type Video = Capa & { src: string; desde: number };
 /** Las pistas del monitor en vivo y de la línea de tiempo (`sonido` de edicion.json, lo escribe el director):
- *  la base (voz y cama) y cada efecto en su golpe. El video final no las usa —su audio es la mezcla
- *  `sonido.wav` de `sonido.py`—: los `<Audio>` solo viven en el Player del monitor. */
+ *  la voz, la cama (si hay canción) y cada efecto en su golpe. El video final no las usa —se renderiza mudo y su
+ *  audio es la mezcla `sonido.wav` de `sonido.py`—: los `<Audio>` solo viven en el Player del monitor. Una edición
+ *  de antes trae en `voz` la voz y la cama juntas, y ninguna `musica`. */
 type Sonido = {
   voz?: { src: string; desde: number; hasta: number; volumen: number };
+  musica?: { src: string; desde: number; hasta: number; volumen: number };
   sfx?: { src: string; desde: number; hasta: number; volumen: number }[];
 };
 type Escena = { nombre: string; f0: number; f1: number };
@@ -86,8 +91,10 @@ function estilo(texto: string, z: number): CSSProperties {
 }
 
 /**
- * Cada capa se dibuja con un componente que se llama como su dispositivo (`tile_reveal`, `broll`…): es lo que el estudio
- * de Hermit dice de lo que se elige en el cuadro.
+ * Cada capa se dibuja con un componente que se llama como su pieza, la del contrato del Editor (`texto`, `subtitulo`,
+ * `material` o `adorno`, docs/agents/editor-declaracion.md): es lo que el estudio de Hermit dice de lo que se elige en
+ * el cuadro. Una edición de antes trae el nombre de su dispositivo (`tile_reveal`, `broll`…). El nombre no cambia el
+ * cuadro: el componente es un `div`.
  */
 type Props = HTMLAttributes<HTMLDivElement> & { "data-f0": number; "data-f1": number };
 const piezas = new Map<string, FC<Props>>();
@@ -208,8 +215,13 @@ export const Documental: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
       {S ? (
         <>
           {S.voz && (
-            <Sequence from={S.voz.desde} durationInFrames={Math.max(1, S.voz.hasta - S.voz.desde)} name="Voz y cama" showInTimeline={false}>
-              <Audio src={ruta(S.voz.src)} name="Voz y cama" volume={S.voz.volumen} />
+            <Sequence from={S.voz.desde} durationInFrames={Math.max(1, S.voz.hasta - S.voz.desde)} name="Voz" showInTimeline={false}>
+              <Audio src={ruta(S.voz.src)} name="Voz" volume={S.voz.volumen} />
+            </Sequence>
+          )}
+          {S.musica && (
+            <Sequence from={S.musica.desde} durationInFrames={Math.max(1, S.musica.hasta - S.musica.desde)} name="Música" showInTimeline={false}>
+              <Audio src={ruta(S.musica.src)} name="Música" volume={S.musica.volumen} />
             </Sequence>
           )}
           {S.sfx?.map((s, i) => (
