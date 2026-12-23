@@ -18,6 +18,10 @@
 // El export es el de la app: la API del Editor (`server/recortes.ts`, como `npm run medir-editor`) en otro proceso,
 // `POST /api/recortes/rearmar` y las `etapas` que deja en `revision/rearmar.json`. Nunca toca los proyectos de nadie.
 //
+// El encoder de video es el de la app (`encoder_para` de `hermit.py`): el de hardware si `equipo.json` dice que ganó la
+// medida y abre aquí; si no, libx264. La cabecera dice cuál, y con 2 min, si la fila «Tras cambiar un color» cumple la
+// meta de la Spec 21 (66 s o menos): en una máquina sin GPU no se alcanza (docs/agents/rendimiento.md, 21.D y 21.E).
+//
 // Whisper: si hay Python de Hermit, transcribe el de verdad. Si no (un contenedor, una copia sin instalar), en Mac y Linux
 // lo reemplaza un transcriptor de mentira que contesta al momento lo que dice el guion de cada clip, y la tabla lo dice:
 // ese paso mide entonces solo sacar el WAV y lanzar el proceso, no a Whisper.
@@ -245,6 +249,14 @@ function whisperDeMentira(
   const bin = join(appdata, 'youtube', 'piezas', 'python', 'medir-exportar', 'python', 'bin')
   mkdirSync(bin, { recursive: true })
   symlinkSync(python, join(bin, 'python3'))
+  // La medida del encoder de esta computadora (`equipo.json`) va con ella: sin eso, codificaría siempre por software.
+  const equipo = spawnSync(
+    rutaPython(),
+    ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(BASE)}); import hermit; print(hermit.MODELOS.parent)`],
+    { encoding: 'utf8' }
+  ).stdout?.trim()
+  if (equipo && existsSync(join(equipo, 'equipo.json')))
+    copyFileSync(join(equipo, 'equipo.json'), join(appdata, 'youtube', 'equipo.json'))
   const procesos = join(carpeta, 'procesos')
   mkdirSync(procesos)
   writeFileSync(
@@ -263,6 +275,23 @@ function whisperDeMentira(
     env: { APPDATA: appdata, HERMIT_PROCESOS: procesos },
     guardar: (guion) => writeFileSync(join(procesos, 'guion.json'), JSON.stringify(guion))
   }
+}
+
+/** La meta de la Spec 21 para 2 min tras cambiar el estilo de los subtítulos: 5 veces menos que los 332 s de 21.A. */
+const META_2M = 66
+
+/** El encoder de video que usaría `unir.py` aquí (`encoder_para` de `hermit.py`, en vertical 1080p), con su tipo. */
+function encoderDeVideo(env: NodeJS.ProcessEnv): string {
+  const r = spawnSync(
+    rutaPython(),
+    [
+      '-c',
+      `import sys; sys.path.insert(0, ${JSON.stringify(BASE)}); import hermit; a = hermit.encoder_para(1080, 1920);` +
+        ' print(a[1], "(hardware)" if hermit.es_hardware(a) else "(software)")'
+    ],
+    { encoding: 'utf8', env: { ...process.env, ...env } }
+  )
+  return r.status === 0 ? (r.stdout.trim().split('\n').at(-1) ?? '?') : '?'
 }
 
 /** El Python de Hermit que usaría `unir.py` (`python_hermit()` de `hermit.py`), o null si no hay. */
@@ -462,7 +491,8 @@ if (process.argv[2] === '--servir') {
       `${process.platform}, ${cpus()[0]?.model ?? '?'} × ${availableParallelism()}, Node ${process.version}\n` +
         `Whisper ${real ? `de verdad (${real})` : 'simulado: no hay Python de Hermit; ese paso no mide a Whisper'}. ` +
         `Voz de prueba: ${conFlite ? 'flite' : 'tono a ritmo de sílabas (este FFmpeg no trae flite)'}. ` +
-        `Imagen: ${process.argv.includes('--ruido') ? 'con grano' : 'patrón de prueba limpio'}.\n`
+        `Imagen: ${process.argv.includes('--ruido') ? 'con grano' : 'patrón de prueba limpio'}. ` +
+        `Encoder de video: ${encoderDeVideo(mentira?.env ?? {})}.\n`
     )
     mkdirSync(join(trabajo, CARD), { recursive: true })
     const api = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), '--servir', trabajo], {
@@ -527,6 +557,15 @@ if (process.argv[2] === '--servir') {
     )
     console.log('')
     for (const r of resultados) console.log(`${tabla(r, whisper)}\n`)
+    // La meta de la Spec 21: 2 min, tras cambiar solo el estilo de los subtítulos.
+    const color = resultados
+      .find((r) => r.etiqueta === '2m')
+      ?.pasos.find((p) => p.nombre === 'Tras cambiar un color' || p.nombre === 'El estilo de los subtítulos')
+    if (color)
+      console.log(
+        `Meta de la Spec 21 (2 min, el estilo de los subtítulos, ${META_2M} s o menos): ${s(color.medida.total)}, ` +
+          `${color.medida.total <= META_2M ? 'cumple' : 'no cumple'}${carga()}.`
+      )
   } finally {
     hijo?.kill()
     if (process.argv.includes('--conservar')) console.log(`\nLos proyectos siguen en ${carpeta}`)
