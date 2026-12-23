@@ -11,7 +11,12 @@ import {
   type ParamsAnim
 } from './subtitulos.ts'
 
-export type CorteClip = { t: number; transicion?: string; transicionDur?: number }
+/** Hacia dónde se va lo que sale en Empuje y Latigazo; en Giro, el sentido («derecha»: el de las agujas del reloj). */
+export type DirTransicion = 'izquierda' | 'derecha' | 'arriba' | 'abajo'
+/** Los ajustes de una transición nueva (decisión 4 de la Spec 22.D), junto a `transicion`; solo lo que no es su valor
+ *  por defecto (`PARAMS_TRANSICION`). `fuerza` va de 0 a 1. */
+export type ParamsTransicion = { dir?: DirTransicion; curva?: NonNullable<ParamsAnim['curva']>; fuerza?: number }
+export type CorteClip = { t: number; transicion?: string; transicionDur?: number; transicionParams?: ParamsTransicion }
 export type Quita = [number, number]
 export type FormatoVideo = 'vertical' | 'horizontal' | 'cuadrado'
 export type CropClip = { x: number; y: number; w: number; h: number }
@@ -517,8 +522,9 @@ export type AjusteClip = {
   desde: number
   hasta: number
   transicion: string
-  /** Duración de la transición saliente (0.15..2.0 s, default 0.4 s). */
+  /** Duración de la transición saliente (0.15..2.0 s; sin ella, la de su tipo: `duracionTransicion`). */
   transicionDur?: number
+  transicionParams?: ParamsTransicion
   quita: Quita[]
   cortes: CorteClip[]
   /** Si este bloque es una copia/instancia virtual (duplicado o freeze), apunta al `esc-NN` original. */
@@ -618,6 +624,7 @@ export type ClipRecorte = {
   hasta: number
   transicion: string
   transicionDur?: number
+  transicionParams?: ParamsTransicion
   finAuto?: number
   quita: Quita[]
   cortes: CorteClip[]
@@ -696,6 +703,21 @@ export const COLOR_TEXTO_DEFECTO = '#ffffff'
 export const COLOR_CAJA_DEFECTO = '#2f80ed'
 export const COLOR_FONDO_PILL_DEFECTO = '#0b0e11'
 
+/** Las 5 de la Spec 22.D, que `unir.py` arma aparte en cada unión (`ventana_transicion`), con sus ajustes y lo que vale
+ *  cada uno sin ellos: las direcciones que admite (la primera, la de por defecto), la curva y la fuerza. Es
+ *  `PARAMS_TRANSICION` de `unir.py`; `server/unir-montaje.test.ts` compara los dos. */
+export const PARAMS_TRANSICION: Record<
+  string,
+  { dirs?: DirTransicion[]; dir?: DirTransicion; curva: NonNullable<ParamsAnim['curva']>; fuerza?: number }
+> = {
+  empuje: { dirs: ['izquierda', 'derecha', 'arriba', 'abajo'], dir: 'izquierda', curva: 'suave' },
+  zoom: { curva: 'suave', fuerza: 0.5 },
+  desenfoque: { curva: 'suave', fuerza: 0.5 },
+  giro: { dirs: ['derecha', 'izquierda'], dir: 'derecha', curva: 'suave', fuerza: 0.5 },
+  latigazo: { dirs: ['izquierda', 'derecha', 'arriba', 'abajo'], dir: 'izquierda', curva: 'pausada', fuerza: 0.5 }
+}
+
+/** Todas las que exportan: las 12 de xfade (las 9 que salen del menú siguen valiendo, decisión 3) y las 5 nuevas. */
 export const TRANSICIONES = new Set([
   'fade',
   'fadeblack',
@@ -708,8 +730,58 @@ export const TRANSICIONES = new Set([
   'circleopen',
   'circleclose',
   'pixelize',
-  'radial'
+  'radial',
+  ...Object.keys(PARAMS_TRANSICION)
 ])
+
+/** Las 8 del menú (decisión 2 de la Spec 22.D), con su nombre en el Editor. */
+export const TRANSICIONES_MENU: [string, string][] = [
+  ['fade', 'Fundido'],
+  ['fadeblack', 'Fundido a negro'],
+  ['fadewhite', 'Destello'],
+  ['empuje', 'Empuje'],
+  ['zoom', 'Zoom'],
+  ['desenfoque', 'Desenfoque'],
+  ['giro', 'Giro'],
+  ['latigazo', 'Latigazo']
+]
+
+/** Lo que dura cada transición si su unión no dice otra cosa (decisión 5); las demás, `DURACION_TRANSICION`. */
+export const DURACION_POR_TRANSICION: Record<string, number> = {
+  fadewhite: 0.3,
+  fade: 0.4,
+  fadeblack: 0.6,
+  empuje: 0.35,
+  zoom: 0.4,
+  desenfoque: 0.5,
+  giro: 0.5,
+  latigazo: 0.25
+}
+
+/** Lo que dura la transición `tipo` sin `transicionDur`: `transicionDur` se guarda solo si es otra. */
+export const duracionTransicion = (tipo: string | undefined): number =>
+  DURACION_POR_TRANSICION[tipo ?? ''] ?? DURACION_TRANSICION
+
+/**
+ * Los ajustes de la transición `tipo` como se guardan: solo los que admite y valen (una dirección de las suyas, una
+ * curva de `CURVAS_ANIM`, la fuerza de 0 a 1 en centésimas) y no son los de por defecto. `undefined` si no queda nada o
+ * si `tipo` no lleva ajustes (las de xfade).
+ */
+export function normalizarParamsTransicion(tipo: string | undefined, crudo: unknown): ParamsTransicion | undefined {
+  const base = PARAMS_TRANSICION[tipo ?? '']
+  if (!base || !crudo || typeof crudo !== 'object' || Array.isArray(crudo)) return undefined
+  const o = crudo as Record<string, unknown>
+  const out: ParamsTransicion = {}
+  if (base.dirs?.includes(o.dir as DirTransicion) && o.dir !== base.dir) out.dir = o.dir as DirTransicion
+  if (CURVAS_ANIM.some((c) => c.id === o.curva) && o.curva !== base.curva)
+    out.curva = o.curva as ParamsTransicion['curva']
+  const f = num(o.fuerza)
+  if (base.fuerza !== undefined && Number.isFinite(f)) {
+    const fuerza = clamp(Math.round(f * 100) / 100, 0, 1)
+    if (fuerza !== base.fuerza) out.fuerza = fuerza
+  }
+  return Object.keys(out).length ? out : undefined
+}
 
 export const TRANSICIONES_UI: [string, string][] = [
   ['', 'Corte'],
@@ -754,9 +826,11 @@ export function limpiarAjuste(v: unknown, duracion = Number.POSITIVE_INFINITY): 
   if (Number.isFinite(hasta) && hasta > 0) r.hasta = Math.min(hasta, duracion)
   if (typeof o.transicion === 'string' && TRANSICIONES.has(o.transicion)) r.transicion = o.transicion
   const trDur = num(o.transicionDur)
-  if (Number.isFinite(trDur) && trDur >= 0.15 && Math.abs(trDur - DURACION_TRANSICION) >= 0.01) {
+  if (Number.isFinite(trDur) && trDur >= 0.15 && Math.abs(trDur - duracionTransicion(r.transicion)) >= 0.01) {
     r.transicionDur = clamp(Math.round(trDur * 100) / 100, 0.15, 2)
   }
+  const trParams = normalizarParamsTransicion(r.transicion, o.transicionParams)
+  if (trParams) r.transicionParams = trParams
   if (Array.isArray(o.quita)) {
     r.quita = o.quita
       .map((q) => (Array.isArray(q) ? ([num(q[0]), num(q[1])] as Quita) : null))
@@ -775,10 +849,16 @@ export function limpiarAjuste(v: unknown, duracion = Number.POSITIVE_INFINITY): 
         const tr = typeof k.transicion === 'string' && TRANSICIONES.has(k.transicion) ? k.transicion : undefined
         const td = num(k.transicionDur)
         const trDur =
-          Number.isFinite(td) && td >= 0.15 && Math.abs(td - DURACION_TRANSICION) >= 0.01
+          Number.isFinite(td) && td >= 0.15 && Math.abs(td - duracionTransicion(tr)) >= 0.01
             ? clamp(Math.round(td * 100) / 100, 0.15, 2)
             : undefined
-        return { t, ...(tr ? { transicion: tr } : {}), ...(trDur ? { transicionDur: trDur } : {}) }
+        const trParams = normalizarParamsTransicion(tr, k.transicionParams)
+        return {
+          t,
+          ...(tr ? { transicion: tr } : {}),
+          ...(trDur ? { transicionDur: trDur } : {}),
+          ...(trParams ? { transicionParams: trParams } : {})
+        }
       })
       .filter((x): x is CorteClip => !!x)
       .sort((a, b) => a.t - b.t)
@@ -2083,16 +2163,31 @@ export function sumaQuita(actual: Quita[] | undefined, nuevos: Quita[]): Quita[]
   return out
 }
 
-export type BloqueClip = { segs: Quita[]; transicion: string; transicionDur?: number; corteA?: number; corteD?: number }
+export type BloqueClip = {
+  segs: Quita[]
+  transicion: string
+  transicionDur?: number
+  transicionParams?: ParamsTransicion
+  corteA?: number
+  corteD?: number
+}
 
 /** Bloques efectivos de un clip tras dividir `tramosDe` por sus `cortes`. */
 export function bloquesDe(
   c: Pick<ClipRecorte, 'duracion' | 'finAuto' | 'quita' | 'cortes' | 'tipo'>,
-  a: Partial<Pick<AjusteClip, 'desde' | 'hasta' | 'quita' | 'cortes' | 'transicion' | 'transicionDur'>>
+  a: Partial<
+    Pick<AjusteClip, 'desde' | 'hasta' | 'quita' | 'cortes' | 'transicion' | 'transicionDur' | 'transicionParams'>
+  >
 ): BloqueClip[] {
   const segs = tramosDe(c, a)
   const cortes = (a.cortes ?? c.cortes ?? [])
-    .map((k, i) => ({ t: k.t, transicion: k.transicion ?? '', transicionDur: k.transicionDur, i }))
+    .map((k, i) => ({
+      t: k.t,
+      transicion: k.transicion ?? '',
+      transicionDur: k.transicionDur,
+      transicionParams: k.transicionParams,
+      i
+    }))
     .filter((k) => Number.isFinite(k.t) && k.t > 0.001 && k.t < topeDeFuente(c) - 0.001)
     .sort((x, y) => x.t - y.t)
   const at: { a: number; b: number; corte?: (typeof cortes)[number] }[] = []
@@ -2124,6 +2219,8 @@ export function bloquesDe(
     const co = b.corteD !== undefined ? cortes.find((x) => x.i === b.corteD) : undefined
     b.transicion = k === bloques.length - 1 ? (a.transicion ?? '') : (co?.transicion ?? '')
     b.transicionDur = k === bloques.length - 1 ? a.transicionDur : co?.transicionDur
+    const params = k === bloques.length - 1 ? a.transicionParams : co?.transicionParams
+    if (params) b.transicionParams = params
   })
   return bloques
 }
@@ -2138,6 +2235,7 @@ export type BloquePosicion = {
   congelarEn?: number
   transicion: string
   transicionDur: number
+  transicionParams?: ParamsTransicion
   id: string
   primero: boolean
   ultimo: boolean
@@ -2178,7 +2276,8 @@ export function calcularPosiciones(
             reversa: false,
             congelarEn,
             transicion: a.transicion ?? '',
-            transicionDur: a.transicionDur ?? DURACION_TRANSICION,
+            transicionDur: a.transicionDur ?? duracionTransicion(a.transicion),
+            ...(a.transicionParams ? { transicionParams: a.transicionParams } : {}),
             id: c.nombre,
             primero: true,
             ultimo: true
@@ -2195,7 +2294,8 @@ export function calcularPosiciones(
           vel,
           reversa,
           transicion: b.transicion,
-          transicionDur: b.transicionDur ?? DURACION_TRANSICION,
+          transicionDur: b.transicionDur ?? duracionTransicion(b.transicion),
+          ...(b.transicionParams ? { transicionParams: b.transicionParams } : {}),
           id: bs.length === 1 ? c.nombre : `${c.nombre}#${k}`,
           primero: k === 0,
           ultimo: k === bs.length - 1,
@@ -2208,7 +2308,7 @@ export function calcularPosiciones(
   const trans = eff.map((e, i) => {
     if (i >= eff.length - 1 || !e.transicion) return 0
     const tope = Math.min(e.d, eff[i + 1].d) - 0.2
-    return tope >= 0.15 ? Math.min(clamp(e.transicionDur || DURACION_TRANSICION, 0.15, 2), tope) : 0
+    return tope >= 0.15 ? Math.min(clamp(e.transicionDur || duracionTransicion(e.transicion), 0.15, 2), tope) : 0
   })
   const hay = trans.some((t) => t > 0)
   const S: number[] = eff.length ? [0] : []
