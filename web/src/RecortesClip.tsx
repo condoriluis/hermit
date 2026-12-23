@@ -52,6 +52,7 @@ import {
   exportSrt,
   familiaFuenteTexto,
   FILTROS_VISUALES,
+  gananciaAlFinal,
   fuenteEn,
   interpolarTransform,
   lineasDeVoz,
@@ -75,6 +76,7 @@ import {
   type EstiloSubtitulo,
   type ExportPreset,
   type FiltroVisual,
+  type FormatoAudio,
   type FormatoVideo,
   type KeyframeTransform,
   type OverlayTexto,
@@ -509,6 +511,18 @@ export type ControlMonitor = {
   ir(t: number): void
   /** El fotograma del segundo mientras se arrastra el cabezal: de los pedidos mientras busca, solo vale el último. */
   recorrer(t: number): void
+  /** Abre «Exportar» con solo ese audio de la línea (Spec 15.L): «Exportar este audio» del inspector. */
+  exportarAudio(audio: { id: string; nombre: string }): void
+}
+
+/** El formato del último export de solo el audio, recordado en este equipo. */
+const CLAVE_FORMATO_AUDIO = 'hermit-export-audio'
+function formatoAudioGuardado(): FormatoAudio {
+  try {
+    return localStorage.getItem(CLAVE_FORMATO_AUDIO) === 'm4a' ? 'm4a' : 'wav'
+  } catch {
+    return 'wav'
+  }
 }
 
 /**
@@ -595,8 +609,9 @@ export function MonitorRecortes(props: {
   motor?: MonitorDeVideo
   /** Selector opcional en el transporte para alternar entre el montaje en vivo y el MP4 ya exportado. */
   vistaSelector?: ReactNode
-  /** Aviso cuando el rearme termina (listo, error o interrumpido): para notificar y saltar a «Exportado». */
-  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido') => void
+  /** Aviso cuando el rearme termina (listo, error o interrumpido): para notificar y saltar a «Exportado». Con
+   *  `salidaAudio`, lo exportado fue solo el audio, en ese archivo. */
+  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido', salidaAudio?: string) => void
   /** Inspector lateral contextual (propiedades de Clip, Audio o Unión). */
   inspector?: ReactNode
   /** El panel Medios (`PanelMedios.tsx`), a la izquierda del monitor. */
@@ -771,7 +786,8 @@ export function MonitorRecortes(props: {
           } catch {}
           void elA.play().catch(() => {})
         }
-        setMediaGain(elA, suena.ganancia)
+        // Lo que pasa del final del video se apaga con él, como en el export (`gananciaAlFinal`).
+        setMediaGain(elA, suena.ganancia * gananciaAlFinal(a, t, totalRef.current))
       } else if (!elA.paused) {
         elA.pause()
       }
@@ -1188,7 +1204,8 @@ export function MonitorRecortes(props: {
         empezar(s)
         onTiempo.current?.(s)
       },
-      recorrer
+      recorrer,
+      exportarAudio: (audio) => abrirExport(audio)
     }
     return () => {
       c.current = null
@@ -1295,6 +1312,21 @@ export function MonitorRecortes(props: {
   const [ocupado, setOcupado] = useState<'rearmar' | null>(null)
   const [cancelando, setCancelando] = useState(false)
   const [exportAbierto, setExportAbierto] = useState(false)
+  // Lo que exporta el diálogo: el MP4 o solo el audio, en WAV o M4A; la mezcla entera o un audio (Spec 15.L).
+  const [soloAudio, setSoloAudio] = useState(false)
+  const [formatoAudio, setFormatoAudio] = useState<FormatoAudio>(formatoAudioGuardado)
+  const [audioElegido, setAudioElegido] = useState<{ id: string; nombre: string } | null>(null)
+  const elegirFormatoAudio = (f: FormatoAudio) => {
+    setFormatoAudio(f)
+    try {
+      localStorage.setItem(CLAVE_FORMATO_AUDIO, f)
+    } catch {}
+  }
+  const abrirExport = (audio: { id: string; nombre: string } | null = null) => {
+    setAudioElegido(audio)
+    if (audio) setSoloAudio(true)
+    setExportAbierto(true)
+  }
   const [estado, setEstado] = useState<Estado>(datos.estado)
   const [log, setLog] = useState('')
   const sondeo = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -1361,7 +1393,7 @@ export function MonitorRecortes(props: {
           if (sondeo.current) clearInterval(sondeo.current)
           sondeo.current = null
           if (e.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
-          props.onRearmeFin?.(e.estado)
+          props.onRearmeFin?.(e.estado, e.salidaAudio)
         }
       } catch {
         // Un fallo de red no corta el sondeo: el siguiente intento lo retoma.
@@ -1377,7 +1409,8 @@ export function MonitorRecortes(props: {
     try {
       // Lo que se re-arma es lo guardado: si queda algún cambio pendiente, se vacía el autoguardado antes.
       if (props.estadoGuardado !== 'guardado' && !(await props.onGuardarAhora())) return
-      await api('/api/recortes/rearmar', { ...props.donde, formato: props.formato, exportar: props.exportar })
+      const audio = soloAudio ? { soloAudio: formatoAudio, ...(audioElegido ? { audioId: audioElegido.id } : {}) } : {}
+      await api('/api/recortes/rearmar', { ...props.donde, formato: props.formato, exportar: props.exportar, ...audio })
       // Si el servidor ya avisó de cómo va, eso manda: no se vuelve a «Analizando clips».
       setEstado((antes) =>
         antes.estado === 'corriendo' ? antes : { estado: 'corriendo', progreso: 2, etapa: 'Analizando clips' }
@@ -1450,9 +1483,11 @@ export function MonitorRecortes(props: {
         ? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`
         : estado.estado === 'interrumpido'
           ? estado.cancelado
-            ? 'Exportación cancelada: el MP4 de antes sigue igual'
+            ? `Exportación cancelada: ${estado.salidaAudio ? 'el audio' : 'el MP4'} de antes sigue igual`
             : 'Rearme a medias: relánzalo'
-          : ''
+          : estado.salidaAudio
+            ? `Audio listo · ${estado.salidaAudio.split(/[\\/]/).pop()}`
+            : ''
 
   return (
     <section
@@ -1677,7 +1712,7 @@ export function MonitorRecortes(props: {
                     <span style={{ width: `${pctProg}%` }} />
                   </span>
                 )}
-                <span className="rec-estado-txt" title={error || estadoTxt}>
+                <span className="rec-estado-txt" title={error || estado.salidaAudio || estadoTxt}>
                   {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
                 </span>
               </span>
@@ -1735,11 +1770,11 @@ export function MonitorRecortes(props: {
             <button
               className="primary small rec-accion"
               disabled={!!ocupado || corriendo || !!datos.exportNegado}
-              title={datos.exportNegado ?? 'Elegir formato, calidad y exportar'}
-              onClick={() => setExportAbierto(true)}
+              title={datos.exportNegado ?? 'Elegir formato, calidad y exportar el video o solo su audio'}
+              onClick={() => abrirExport()}
             >
               {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
-              {corriendo ? `Exportando ${pctProg}%` : 'Exportar MP4'}
+              {corriendo ? `Exportando ${pctProg}%` : 'Exportar'}
             </button>
             {/* «Cancelar», el último: al irse no corre otro botón bajo el puntero (y su tooltip no tapa el reloj). */}
             {corriendo && (
@@ -1747,7 +1782,7 @@ export function MonitorRecortes(props: {
                 type="button"
                 className="ghost small rec-cancelar"
                 disabled={cancelando}
-                title="Parar el export: el MP4 de antes queda como estaba"
+                title="Parar el export: lo exportado antes queda como estaba"
                 onClick={() => void cancelarExport()}
               >
                 {cancelando && <span className="btn-spinner" aria-hidden="true" />}
@@ -1768,160 +1803,221 @@ export function MonitorRecortes(props: {
             className="modal rec-export-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Exportar MP4"
+            aria-label={audioElegido ? 'Exportar audio' : 'Exportar'}
             onClick={(e) => e.stopPropagation()}
           >
-            <h2>Exportar MP4</h2>
+            <h2>{audioElegido ? 'Exportar audio' : 'Exportar'}</h2>
             <div className="rec-export-campos">
-              <div className="rec-campo">
-                <span className="muted">Forma del video</span>
-                <div className="rec-pills rec-pills-formato">
-                  {[
-                    { v: 'vertical' as const, nombre: 'Vertical', uso: 'TikTok · Reels · Shorts', w: 9, h: 16 },
-                    { v: 'horizontal' as const, nombre: 'Horizontal', uso: 'YouTube', w: 16, h: 9 },
-                    { v: 'cuadrado' as const, nombre: 'Cuadrado', uso: 'Posts', w: 1, h: 1 }
-                  ].map((f) => (
+              {audioElegido ? (
+                <p className="small muted">
+                  «{audioElegido.nombre}» solo, como suena en la línea: su recorte, su volumen y sus fundidos, sin
+                  cambiar su nivel.
+                </p>
+              ) : (
+                <div className="rec-campo">
+                  <span className="muted">Qué exportar</span>
+                  <div className="rec-pills">
                     <button
-                      key={f.v}
                       type="button"
-                      className={`rec-pill rec-pill-formato${(props.formato ?? 'vertical') === f.v ? ' activa' : ''}`}
-                      onClick={() => props.onCambiarFormato?.(f.v)}
+                      className={`rec-pill${soloAudio ? '' : ' activa'}`}
+                      onClick={() => setSoloAudio(false)}
+                      title="El video con su audio, en MP4"
                     >
-                      <span className="rec-forma" style={{ aspectRatio: `${f.w} / ${f.h}` }} aria-hidden="true" />
-                      <span className="rec-forma-txt">
-                        <b>{f.nombre}</b>
-                        <i>{f.uso}</i>
-                      </span>
+                      Video MP4
                     </button>
-                  ))}
-                </div>
-              </div>
-              <div className="rec-campo">
-                <span className="muted">Calidad</span>
-                <div className="rec-pills">
-                  {(
-                    [
-                      ['720p', '720p · ligera'],
-                      ['1080p', '1080p · nítida'],
-                      ['1440p', '1440p · muy nítida'],
-                      ['4k', '4K · máxima']
-                    ] as const
-                  ).map(([r, l]) => (
                     <button
-                      key={r}
                       type="button"
-                      className={`rec-pill${(props.exportar?.resolucion ?? '1080p') === r ? ' activa' : ''}`}
-                      onClick={() => props.onCambiarExport?.({ ...props.exportar, resolucion: r })}
-                      title={
-                        r === '720p'
-                          ? 'Para WhatsApp y archivos ligeros'
-                          : r === '1440p'
-                            ? 'Entre Full HD y 4K'
-                            : r === '4k'
-                              ? 'El doble de 1080p: archivos grandes'
-                              : 'El estándar para TikTok, Reels y YouTube'
-                      }
+                      className={`rec-pill${soloAudio ? ' activa' : ''}`}
+                      onClick={() => setSoloAudio(true)}
+                      title="Solo la mezcla de audio, sin video"
                     >
-                      {l}
+                      Solo audio
                     </button>
-                  ))}
+                  </div>
                 </div>
-              </div>
-              <div className="rec-campo">
-                <span className="muted">Suavidad</span>
-                <div className="rec-pills">
-                  {([24, 30, 60] as const).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      className={`rec-pill${(props.exportar?.fps ?? 30) === f ? ' activa' : ''}`}
-                      onClick={() => props.onCambiarExport?.({ ...props.exportar, fps: f })}
-                      title="Fotogramas por segundo: más número = movimiento más suave"
-                    >
-                      {f} fps
-                    </button>
-                  ))}
+              )}
+              {soloAudio ? (
+                <>
+                  <div className="rec-campo">
+                    <span className="muted">Formato</span>
+                    <div className="rec-pills">
+                      {(
+                        [
+                          ['wav', 'WAV · sin pérdida', 'Sin comprimir: para seguir editándolo'],
+                          ['m4a', 'M4A · ligero', 'AAC, el audio del MP4: para enviarlo o publicarlo']
+                        ] as const
+                      ).map(([f, l, t]) => (
+                        <button
+                          key={f}
+                          type="button"
+                          className={`rec-pill${formatoAudio === f ? ' activa' : ''}`}
+                          onClick={() => elegirFormatoAudio(f)}
+                          title={t}
+                        >
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {!audioElegido && (
+                    <p className="small muted">La mezcla entera, a −14 LUFS como el MP4, en la carpeta del video.</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="rec-campo">
+                    <span className="muted">Forma del video</span>
+                    <div className="rec-pills rec-pills-formato">
+                      {[
+                        { v: 'vertical' as const, nombre: 'Vertical', uso: 'TikTok · Reels · Shorts', w: 9, h: 16 },
+                        { v: 'horizontal' as const, nombre: 'Horizontal', uso: 'YouTube', w: 16, h: 9 },
+                        { v: 'cuadrado' as const, nombre: 'Cuadrado', uso: 'Posts', w: 1, h: 1 }
+                      ].map((f) => (
+                        <button
+                          key={f.v}
+                          type="button"
+                          className={`rec-pill rec-pill-formato${(props.formato ?? 'vertical') === f.v ? ' activa' : ''}`}
+                          onClick={() => props.onCambiarFormato?.(f.v)}
+                        >
+                          <span className="rec-forma" style={{ aspectRatio: `${f.w} / ${f.h}` }} aria-hidden="true" />
+                          <span className="rec-forma-txt">
+                            <b>{f.nombre}</b>
+                            <i>{f.uso}</i>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rec-campo">
+                    <span className="muted">Calidad</span>
+                    <div className="rec-pills">
+                      {(
+                        [
+                          ['720p', '720p · ligera'],
+                          ['1080p', '1080p · nítida'],
+                          ['1440p', '1440p · muy nítida'],
+                          ['4k', '4K · máxima']
+                        ] as const
+                      ).map(([r, l]) => (
+                        <button
+                          key={r}
+                          type="button"
+                          className={`rec-pill${(props.exportar?.resolucion ?? '1080p') === r ? ' activa' : ''}`}
+                          onClick={() => props.onCambiarExport?.({ ...props.exportar, resolucion: r })}
+                          title={
+                            r === '720p'
+                              ? 'Para WhatsApp y archivos ligeros'
+                              : r === '1440p'
+                                ? 'Entre Full HD y 4K'
+                                : r === '4k'
+                                  ? 'El doble de 1080p: archivos grandes'
+                                  : 'El estándar para TikTok, Reels y YouTube'
+                          }
+                        >
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rec-campo">
+                    <span className="muted">Suavidad</span>
+                    <div className="rec-pills">
+                      {([24, 30, 60] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          className={`rec-pill${(props.exportar?.fps ?? 30) === f ? ' activa' : ''}`}
+                          onClick={() => props.onCambiarExport?.({ ...props.exportar, fps: f })}
+                          title="Fotogramas por segundo: más número = movimiento más suave"
+                        >
+                          {f} fps
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rec-campo">
+                    <span className="muted">Peso del archivo</span>
+                    <div className="rec-pills">
+                      {(
+                        [
+                          ['auto', 'Automático'],
+                          ['alta', 'Alta'],
+                          ['media', 'Media'],
+                          ['ligera', 'Baja']
+                        ] as const
+                      ).map(([b, l]) => (
+                        <button
+                          key={b}
+                          type="button"
+                          className={`rec-pill${(props.exportar?.bitrate ?? 'auto') === b ? ' activa' : ''}`}
+                          onClick={() => props.onCambiarExport?.({ ...props.exportar, bitrate: b })}
+                          title={
+                            b === 'auto'
+                              ? 'Hermit elige la mejor calidad para tu video'
+                              : b === 'alta'
+                                ? 'Máxima calidad: archivo más pesado'
+                                : b === 'media'
+                                  ? 'Equilibrio entre calidad y peso'
+                                  : 'Archivo pequeño: algo menos de nitidez'
+                          }
+                        >
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rec-campo">
+                    <span className="muted">Compatibilidad</span>
+                    <div className="rec-pills">
+                      {(
+                        [
+                          ['h264', 'Universal'],
+                          ['hevc', 'Liviano']
+                        ] as const
+                      ).map(([c, l]) => (
+                        <button
+                          key={c}
+                          type="button"
+                          className={`rec-pill${(props.exportar?.codec ?? 'h264') === c ? ' activa' : ''}`}
+                          onClick={() => props.onCambiarExport?.({ ...props.exportar, codec: c })}
+                          title={
+                            c === 'hevc'
+                              ? 'HEVC (H.265): ~40% menos peso, ideal para archivar o enviar'
+                              : 'H.264: se abre en cualquier teléfono, TV o editor'
+                          }
+                        >
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+              {(!soloAudio || formatoAudio === 'm4a') && (
+                <div className="rec-campo">
+                  <span className="muted">Calidad de audio</span>
+                  <div className="rec-pills">
+                    {(
+                      [
+                        ['128k', 'Estándar'],
+                        ['192k', 'Buena'],
+                        ['256k', 'Alta'],
+                        ['320k', 'Máxima']
+                      ] as const
+                    ).map(([a, l]) => (
+                      <button
+                        key={a}
+                        type="button"
+                        className={`rec-pill${(props.exportar?.audioBitrate ?? '192k') === a ? ' activa' : ''}`}
+                        onClick={() => props.onCambiarExport?.({ ...props.exportar, audioBitrate: a })}
+                        title={`${a} de bitrate: más número = audio más fiel`}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-              <div className="rec-campo">
-                <span className="muted">Peso del archivo</span>
-                <div className="rec-pills">
-                  {(
-                    [
-                      ['auto', 'Automático'],
-                      ['alta', 'Alta'],
-                      ['media', 'Media'],
-                      ['ligera', 'Baja']
-                    ] as const
-                  ).map(([b, l]) => (
-                    <button
-                      key={b}
-                      type="button"
-                      className={`rec-pill${(props.exportar?.bitrate ?? 'auto') === b ? ' activa' : ''}`}
-                      onClick={() => props.onCambiarExport?.({ ...props.exportar, bitrate: b })}
-                      title={
-                        b === 'auto'
-                          ? 'Hermit elige la mejor calidad para tu video'
-                          : b === 'alta'
-                            ? 'Máxima calidad: archivo más pesado'
-                            : b === 'media'
-                              ? 'Equilibrio entre calidad y peso'
-                              : 'Archivo pequeño: algo menos de nitidez'
-                      }
-                    >
-                      {l}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="rec-campo">
-                <span className="muted">Compatibilidad</span>
-                <div className="rec-pills">
-                  {(
-                    [
-                      ['h264', 'Universal'],
-                      ['hevc', 'Liviano']
-                    ] as const
-                  ).map(([c, l]) => (
-                    <button
-                      key={c}
-                      type="button"
-                      className={`rec-pill${(props.exportar?.codec ?? 'h264') === c ? ' activa' : ''}`}
-                      onClick={() => props.onCambiarExport?.({ ...props.exportar, codec: c })}
-                      title={
-                        c === 'hevc'
-                          ? 'HEVC (H.265): ~40% menos peso, ideal para archivar o enviar'
-                          : 'H.264: se abre en cualquier teléfono, TV o editor'
-                      }
-                    >
-                      {l}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="rec-campo">
-                <span className="muted">Calidad de audio</span>
-                <div className="rec-pills">
-                  {(
-                    [
-                      ['128k', 'Estándar'],
-                      ['192k', 'Buena'],
-                      ['256k', 'Alta'],
-                      ['320k', 'Máxima']
-                    ] as const
-                  ).map(([a, l]) => (
-                    <button
-                      key={a}
-                      type="button"
-                      className={`rec-pill${(props.exportar?.audioBitrate ?? '192k') === a ? ' activa' : ''}`}
-                      onClick={() => props.onCambiarExport?.({ ...props.exportar, audioBitrate: a })}
-                      title={`${a} de bitrate: más número = audio más fiel`}
-                    >
-                      {l}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
             {datos.exportNegado && <p className="small warn">{datos.exportNegado}</p>}
             <div className="modal-actions">
@@ -1939,7 +2035,7 @@ export function MonitorRecortes(props: {
                 }}
               >
                 {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
-                Exportar MP4 ahora
+                {soloAudio ? `Exportar ${formatoAudio.toUpperCase()} ahora` : 'Exportar MP4 ahora'}
               </button>
             </div>
           </div>
