@@ -5,14 +5,20 @@
  *
  * Nada aquí abre un navegador, un agente ni un proveedor de voz o de imágenes: los cuerpos que los arrancarían se
  * prueban por un camino que contesta antes (sin cuenta, sin canal, sin idea).
+ *
+ * Lo que vigila la carpeta temporal se cierra antes de borrarla: Windows no deja borrar una carpeta con un `fs.watch`
+ * abierto. `watch` se espía para contar los que siguen abiertos (en Linux, uno con `recursive` abre otros por dentro, y
+ * cada uno avisa su cierre en el tick siguiente).
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { type FSWatcher, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
+import { setTimeout as esperar } from 'node:timers/promises'
 import { flow } from './flow/index.ts'
 import { responderError } from './http.ts'
 import { ideas } from './ideas/index.ts'
@@ -23,6 +29,17 @@ import { voz } from './voz/index.ts'
 const app = mkdtempSync(join(tmpdir(), 'hermit-esquemas-estudio-'))
 process.env.HERMIT_TRABAJO = join(app, 'trabajo')
 test.after(() => rmSync(app, { recursive: true, force: true }))
+
+/** Los `fs.watch` abiertos y sin cerrar. */
+const vigilando = new Set<FSWatcher>()
+const vigilar = fs.watch
+mock.method(fs, 'watch', (...args: Parameters<typeof fs.watch>) => {
+  const w = vigilar(...args)
+  vigilando.add(w)
+  w.once('close', () => vigilando.delete(w))
+  return w
+})
+syncBuiltinESMExports()
 
 /** Lo que contesta una ruta: `api` atiende la petición, o su error se contesta como lo hace el servidor. */
 type Api = (req: IncomingMessage, res: ServerResponse) => Promise<boolean>
@@ -234,7 +251,9 @@ test('Ideas: los cuerpos de sus clientes pasan; lo grande, lo mal escrito y lo m
   const agente = () => ({ send() {}, steer() {}, compact() {}, async interrupt() {}, close() {} })
   const nada = () => {}
   const sesiones = new Sessions(join(app, 'hilos'), nada, nada, nada, nada, agente)
-  const i = ideas(app, sesiones, nada)
+  let avisos = 0
+  const i = ideas(app, sesiones, () => avisos++)
+  assert.ok(vigilando.size > 0, 'Ideas vigila su carpeta')
   const api: Api = (req, res) => i.api(req, res, new URL(req.url ?? '', 'http://x'))
   const elegir = { model: 'claude-sonnet', effort: 'high' }
 
@@ -280,6 +299,13 @@ test('Ideas: los cuerpos de sus clientes pasan; lo grande, lo mal escrito y lo m
     `${base}/recuperar`,
     `${base}/elegir`
   ])
+
+  // Cerrada, Ideas no deja nada abierto en la carpeta: ni el `watch` ni los avisos que esperaban sus 300 ms.
+  i.cerrar()
+  const antes = avisos
+  await esperar(400)
+  assert.equal(vigilando.size, 0, 'Ideas cerró su watch')
+  assert.equal(avisos, antes, 'ningún aviso después de cerrar')
 })
 
 test('el radar: los cuerpos de sus clientes pasan; lo grande, lo mal escrito y lo mal formado no', async () => {
