@@ -343,7 +343,9 @@ test('un video recién hecho: la pista de subtítulos es la del export, y «Auto
     assert.deepEqual(sin.subtitulos, [])
     assert.equal(sin.subtitulosAuto, undefined)
   } finally {
-    rmSync(revision, { recursive: true, force: true })
+    // Solo lo de esta prueba: `revision/` ya tiene las tiras que hizo la primera.
+    for (const f of ['transcripcion-clips.json', 'esc-03-voz.mp4', 'esc-03-voz.json', 'subs-fuentes.json'])
+      rmSync(join(revision, f), { force: true })
     rmSync(voces, { recursive: true, force: true })
     rmSync(archivo, { force: true })
   }
