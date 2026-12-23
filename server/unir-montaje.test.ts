@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { after, before, test } from 'node:test'
 import {
   type AjusteClip,
@@ -1406,6 +1407,14 @@ function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, k
     const b = luma(deCorte(), 30 + k)
     const sale = luma(r.mp4, k0 + k)
     const d = mad(sale, transicionEsperada(tipo, p, k, F, a, b))
+    // VOLCADO TEMPORAL: los cuadros de la CI, para mirarlos a mano. Se quita en el siguiente commit.
+    if (d > 2 && process.env.CI)
+      for (const [n, img] of [
+        ['sale', sale],
+        ['a', a],
+        ['b', b]
+      ] as const)
+        console.log(`VOLCADO ${tipo} ${k} ${n} ${gzipSync(img).toString('base64')}`)
     assert.ok(
       d <= 2,
       `${tipo} ${JSON.stringify(params)}, cuadro ${k} de ${F}: MAD ${d.toFixed(2)} (máximo 2)${d > 2 ? `; ${aQueSeParece(tipo, p, k, F, k0, sale)}` : ''}`
