@@ -68,6 +68,102 @@ FAMILIA_FUENTE = {
     "caveat": "Caveat",
     "archivo-var": "Archivo",
 }
+# El archivo de `assets/fonts` de cada familia que quema el ASS: con él se mide cada palabra (PIL) y se compensa el
+# tamaño de libass (`tamano_ass`).
+ARCHIVO_FUENTE = {
+    "Inter ExtraBold": "Inter-ExtraBold.ttf",
+    "Inter Bold": "Inter-Bold.ttf",
+    "Inter Black": "Inter-Black.ttf",
+    "Anton": "Anton-Regular.ttf",
+    "Archivo Black": "ArchivoBlack-Regular.ttf",
+    "Bebas Neue": "BebasNeue-Regular.ttf",
+    "Varela Round": "VarelaRound-Regular.ttf",
+    "Courier Prime": "CourierPrime-Bold.ttf",
+    "Figtree": "Figtree-Bold.ttf",
+    "JetBrains Mono": "JetBrainsMono-Bold.ttf",
+    "Permanent Marker": "PermanentMarker-Regular.ttf",
+    "Lilita One": "LilitaOne-Regular.ttf",
+    "Silkscreen": "Silkscreen-Regular.ttf",
+    "Newsreader": "Newsreader-Bold.ttf",
+    "Playfair Display": "PlayfairDisplay-Bold.ttf",
+    "Arimo": "Arimo-Bold.ttf",
+    "Bodoni Moda": "BodoniModa-Bold.ttf",
+    "Caveat": "Caveat-Bold.ttf",
+    "Archivo": "Archivo-Bold.ttf",
+}
+
+# La tabla de medidas de los subtítulos y textos, en px de video y en `em`: copia de `MEDIDAS_SUB` de
+# `shared/subtitulos.ts` (este script corre lejos de `shared/`), la misma que lleva el overlay de Remotion
+# (`overlays/src/estado.mjs`). `server/subtitulos-renderers.test.ts` comprueba que las tres sigan iguales.
+MEDIDAS_SUB = {
+    "letraAncho": 0.075,
+    "letraAlto": 0.085,
+    "paso": 2.5,
+    "letraMinima": 10,
+    "textos": 0.9,
+    "textosMinima": 15,
+    "posicionY": 0.76,
+    "margenX": 0.06,
+    "interlineado": 1.2,
+    "subirSlide": 45,
+    "espaciado": {
+        "clasico": 0.01,
+        "impacto": 0.01,
+        "caja": 0.01,
+        "minimal": 0.01,
+        "karaoke": 0.02,
+        "neon": 0.01,
+        "tiktok": 0.005,
+        "contorno": 0.015,
+    },
+}
+
+
+def _letra(ancho: int, alto: int, tamano, factor: float, minima: float) -> float:
+    """La letra pedida (`tamano` o la de omisión del cuadro) por `factor`, en px de video y redondeada a los pasos de
+    la tabla con su mínimo: como `letraSubtitulos` y `letraTextos` de `shared/subtitulos.ts`."""
+    m = MEDIDAS_SUB
+    pedida = float(tamano) if tamano else (round(ancho * m["letraAncho"]) if alto > ancho else round(alto * m["letraAlto"]))
+    paso = m["paso"]
+    # math.floor(x + 0,5): el Math.round de la previa y de Remotion (round() de Python redondea los medios al par).
+    return max(minima / paso, math.floor(pedida * factor / paso + 0.5)) * paso
+
+
+def letra_subtitulos(ancho: int, alto: int, tamano=None) -> float:
+    return _letra(ancho, alto, tamano, 1, MEDIDAS_SUB["letraMinima"])
+
+
+def letra_textos(ancho: int, alto: int, tamano=None) -> float:
+    return _letra(ancho, alto, tamano, MEDIDAS_SUB["textos"], MEDIDAS_SUB["textosMinima"])
+
+
+@functools.cache
+def _em_libass(ttf: Path) -> float:
+    """Cuánto de su `Fontsize` le da libass al em de la fuente. libass (como el renderer de subtítulos de Windows) toma
+    el tamaño como el alto de `usWinAscent + usWinDescent` de la tabla OS/2, no como el em del CSS: Inter sale al
+    82,6 %, Anton al 66 % (T1 de la auditoría 22.A). Se lee del mismo archivo que se quema; sin OS/2, el alto de hhea."""
+    import struct
+
+    datos = ttf.read_bytes()
+    tablas = {}
+    for k in range(struct.unpack(">H", datos[4:6])[0]):
+        tag, _, desde, _ = struct.unpack(">4sIII", datos[12 + 16 * k : 28 + 16 * k])
+        tablas[tag] = desde
+    em = struct.unpack(">H", datos[tablas[b"head"] + 18 : tablas[b"head"] + 20])[0]
+    if b"OS/2" in tablas:
+        sube, baja = struct.unpack(">HH", datos[tablas[b"OS/2"] + 74 : tablas[b"OS/2"] + 78])
+        if sube + baja:
+            return em / (sube + baja)
+    sube, baja = struct.unpack(">hh", datos[tablas[b"hhea"] + 4 : tablas[b"hhea"] + 8])
+    return em / (sube - baja)
+
+
+def tamano_ass(familia: str, letra: float) -> float:
+    """El `Fontsize` (o `\\fs`) con que libass dibuja `familia` a `letra` px de em, la letra del CSS."""
+    ttf = SKILL / "assets" / "fonts" / ARCHIVO_FUENTE.get(familia, "Inter-ExtraBold.ttf")
+    return round(letra / _em_libass(ttf), 2) if ttf.exists() else round(letra, 2)
+
+
 sys.path.insert(0, str(BASE))
 from sonido import LIMPIAR  # la limpieza del audio de los clips de Veo, de video-base
 
@@ -993,19 +1089,12 @@ def capa_paquetes(capa: Path) -> tuple[dict, list[tuple[bool, str]]]:
     return (datos.get("streams") or [{}])[0], paquetes
 
 
-# La imagen del montaje pasa por Matroska, cuya base de tiempo de 1/1000 decide qué cuadro de la capa cae en cada cuadro
-# del video (el desfase T2 de la auditoría 22.A): el reparto se repite cada tantos cuadros como pide pasar `fps` a
-# milésimas sin resto (3 a 24, 30 y 60 cuadros). Un tramo que se corre esa cantidad de cuadros lleva la capa igual.
-def _periodo(fps: int) -> int:
-    return fps // math.gcd(fps, 1000)
-
-
 def clave_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, composicion: dict, codificar: list[str],
                 capa: tuple[dict, list[tuple[bool, str]]] | None) -> tuple[str, dict[str, str]]:
     """La clave del video de un tramo: todo lo que decide sus bytes. El grafo de su imagen (los filtros de sus piezas, sus
     fundidos y sus cuadros, contados desde el tramo: un tramo igual que solo cambió de lugar es el mismo), cada entrada
     (`_huella`), lo que se le pone encima y cómo se codifica, el FFmpeg y los scripts. De la capa entran los paquetes de
-    sus cuadros (desde el clave anterior) y dónde cae el tramo en el reparto de la base de 1/1000. Devuelve también la
+    sus cuadros (desde el clave anterior). Devuelve también la
     huella de cada parte, por nombre: si el tramo de ese lugar se rehace, se dice qué parte cambió (`hacer_video`)."""
     capa_tramo: dict = {}
     if capa is not None:
@@ -1013,10 +1102,9 @@ def clave_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, composic
         ini = max(0, t.desde - 3)
         k0 = max((k for k in range(min(ini, len(paquetes) - 1) + 1) if paquetes[k][0]), default=0)
         fin = min(len(paquetes), t.hasta + 2)
-        capa_tramo = {"formato": formato, "paquetes": paquetes[k0:fin], "desde_clave": t.desde - k0,
-                      "reparto": t.desde % _periodo(m.fps)}
+        capa_tramo = {"formato": formato, "paquetes": paquetes[k0:fin], "desde_clave": t.desde - k0}
     partes = {
-        "version": "tramo-21D", "ffmpeg": version_ffmpeg(), "scripts": _huellas(BASE), "grafo": grafo,
+        "version": "tramo-22B", "ffmpeg": version_ffmpeg(), "scripts": _huellas(BASE), "grafo": grafo,
         "entradas": [(str(e), _huella(e)) for e in entradas], "cuadros": t.hasta - t.desde, "capa": capa_tramo,
         "composicion": composicion, "codificar": codificar,
     }
@@ -1036,9 +1124,10 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
                 codificar: list[str], destino: Path, cwd: Path, al_avanzar=None) -> None:
     """El video de un tramo, codificado solo, en `destino` (sin audio). Un FFmpeg monta su imagen y la pasa sin pérdida
     (Ut Video en Matroska) por una tubería a otro, que pone encima la capa de subtítulos (`capa`, o el `filtro` ASS) y la
-    codifica con `codificar`. Los cuadros llevan sus tiempos de la salida entera, como cuando el video se hacía de una
-    pasada: así Matroska redondea igual y cada cuadro del video lleva el mismo cuadro de la capa (el desfase T2 de la
-    auditoría 22.A se mantiene a propósito). El que codifica empieza el tramo en 0 y sus cuadros, ya a `fps`, se juntan
+    codifica con `codificar`. Los cuadros llevan sus tiempos de la salida entera. Matroska los guarda en milésimas (31/30
+    s queda en 1,033), así que antes de superponer, el video y la capa vuelven a la base de `1/fps` (`settb` redondea
+    al cuadro más cercano). Sin eso, `overlay` tomaba el cuadro anterior de la capa en 2 de cada 3 cuadros (T2 de la
+    auditoría 22.A). El que codifica empieza el tramo en 0 y sus cuadros, ya a `fps`, se juntan
     luego con los de los otros tramos sin recodificar. `al_avanzar(cuadros)` recibe los cuadros ya codificados, unas dos
     veces por segundo (`-progress` de FFmpeg: solo informa, no cambia lo que sale)."""
     base = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
@@ -1049,10 +1138,12 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     capa_in: list[str] = []
     if capa is not None:
         # La capa desde unos cuadros antes del tramo (FFmpeg decodifica desde el clave anterior): `overlay` toma en cada
-        # cuadro el último de la capa que no pasa de su tiempo, como en la pasada entera.
+        # cuadro el último de la capa que no pasa de su tiempo; con los dos en la base de 1/fps, el de su mismo cuadro.
         ini = max(0, t.desde - 3)
         capa_in = [*(["-ss", f"{ini / m.fps:.6f}"] if ini else []), "-i", str(capa)]
-        imagen = ["-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1,setpts=PTS-STARTPTS[vout]", "-map", "[vout]"]
+        cuadro = f"settb=1/{m.fps}"
+        imagen = ["-filter_complex", f"[0:v]{cuadro}[v];[1:v]{cuadro}[c];[v][c]overlay=0:0:shortest=1,setpts=PTS-STARTPTS[vout]",
+                  "-map", "[vout]"]
     elif filtro:
         imagen = ["-filter_complex", f"[0:v]{filtro[-1]},setpts=PTS-STARTPTS[vout]", "-map", "[vout]"]
     else:
@@ -1365,11 +1456,13 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
     """Blanco con contorno negro y palabra destacada o karaoke palabra-por-palabra, más overlays de texto."""
     est = sub_estilo or {}
     plantilla = str(est.get("plantilla") or "clasico")
-    base_letra = round(ancho * 0.075) if alto > ancho else round(alto * 0.085)
-    letra = int(est.get("tamano") or base_letra)
-    pos_y = float(est.get("posicionY") or 0.76)  # mismo omisión que la previa (.monitor-sub usa 0.76)
+    # La letra, la posición y los márgenes, de la tabla de medidas (la de la previa y Remotion), en px de video. libass
+    # lee `Fontsize` a su manera: cada tamaño que se le da pasa por `tamano_ass`, que lo compensa por fuente (T1).
+    letra = letra_subtitulos(ancho, alto, est.get("tamano"))
+    letra_txt = letra_textos(ancho, alto, est.get("tamano"))
+    pos_y = float(est.get("posicionY") or MEDIDAS_SUB["posicionY"])
     margen = max(24, round(alto * (1.0 - pos_y)))
-    margen_x = max(24, round(ancho * 0.06))  # la previa deja 6% a cada lado (.monitor-sub left/right: 6%)
+    margen_x = max(24, round(ancho * MEDIDAS_SUB["margenX"]))
     color_pri = _hex_to_ass(str(est.get("color") or "#ffffff"), "&H00FFFFFF&")
     color_acc = _hex_to_ass(str(est.get("acento") or "#ffe600"), "&H0000FFFF&")
     # La vista previa usa Inter (la fuente de la app) con peso ~850: el export quema la misma familia y el peso de
@@ -1381,7 +1474,10 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
     }.get(plantilla, "Inter ExtraBold")
     # Si el usuario eligió tipografía para los subtítulos (como en la vista previa), manda sobre el peso del estilo.
     fuente_sub = FAMILIA_FUENTE.get(str(est.get("fuente") or ""), fuente_sub)
-    espaciado = 1 if plantilla == "tiktok" else 0
+    # El `letter-spacing` de la plantilla (el de `.monitor-sub` si no tiene propio), en px: libass lo suma tras cada letra
+    # como el navegador, y el medidor también.
+    espaciado = round(MEDIDAS_SUB["espaciado"].get(plantilla, MEDIDAS_SUB["espaciado"]["clasico"]) * letra, 2)
+    fs = tamano_ass(fuente_sub, letra)
     scale_xy = 104 if plantilla == "karaoke" else 100
     outline_col = color_acc if plantilla == "neon" else ("&HDD111114" if plantilla == "tiktok" else "&H00000000")
     border_style = 3 if plantilla in ("caja", "tiktok") else 1
@@ -1415,31 +1511,11 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
     if subs_palabras is not None:
         try:
             from PIL import ImageFont
-            _ttf = {
-                "Inter ExtraBold": "Inter-ExtraBold.ttf",
-                "Inter Bold": "Inter-Bold.ttf",
-                "Inter Black": "Inter-Black.ttf",
-                "Anton": "Anton-Regular.ttf",
-                "Archivo Black": "ArchivoBlack-Regular.ttf",
-                "Bebas Neue": "BebasNeue-Regular.ttf",
-                "Varela Round": "VarelaRound-Regular.ttf",
-                "Courier Prime": "CourierPrime-Bold.ttf",
-                "Figtree": "Figtree-Bold.ttf",
-                "JetBrains Mono": "JetBrainsMono-Bold.ttf",
-                "Permanent Marker": "PermanentMarker-Regular.ttf",
-                "Lilita One": "LilitaOne-Regular.ttf",
-                "Silkscreen": "Silkscreen-Regular.ttf",
-                "Newsreader": "Newsreader-Bold.ttf",
-                "Playfair Display": "PlayfairDisplay-Bold.ttf",
-                "Arimo": "Arimo-Bold.ttf",
-                "Bodoni Moda": "BodoniModa-Bold.ttf",
-                "Caveat": "Caveat-Bold.ttf",
-                "Archivo": "Archivo-Bold.ttf",
-            }.get(fuente_sub, "Inter-ExtraBold.ttf")
-            _f = SKILL / "assets" / "fonts" / _ttf
+            _f = SKILL / "assets" / "fonts" / ARCHIVO_FUENTE.get(fuente_sub, "Inter-ExtraBold.ttf")
             if _f.exists():
+                # A la letra de la tabla, que es el em que dibuja libass con `fs`.
                 _fm = ImageFont.truetype(str(_f), letra)
-                medidor = lambda t, _fm=_fm: _fm.getlength(t)
+                medidor = lambda t, _fm=_fm: _fm.getlength(t) + espaciado * len(t)
         except Exception:
             medidor = None
     # Hormozi (plantilla "karaoke"): la vista previa pinta la palabra que suena con una caja de color REDONDEADA
@@ -1449,24 +1525,16 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
     style_hormozi = ""
     if plantilla == "karaoke":
         style_hormozi = (
-            f"Style: CajaKaraoke,{fuente_sub},{letra},{color_acc},{color_acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n"
-            f"Style: Hormozi,{fuente_sub},{letra},&H00141414&,&H00141414&,&H00000000,&H00000000,1,0,0,0,{scale_xy},{scale_xy},0,0,1,0,0,5,0,0,0,1\n"
-        )
-    # Palabra: la voz del estilo Base sin caja (BorderStyle=1), centrada en \pos — la palabra activa en color de
-    # acento que la previa muestra durante su tiempo. En caja/tiktok el fondo ya lo pone la línea base.
-    style_palabra = ""
-    if medidor is not None and plantilla != "karaoke":
-        style_palabra = (
-            f"Style: Palabra,{fuente_sub},{letra},{color_acc},{color_acc},{outline_col},{back_col},1,0,0,0,{scale_xy},{scale_xy},{espaciado},0,1,"
-            f"{0 if plantilla in ('caja', 'tiktok') else borde},{0 if plantilla in ('caja', 'tiktok', 'neon') else sombra},5,0,0,0,1\n"
+            f"Style: CajaKaraoke,{fuente_sub},{fs},{color_acc},{color_acc},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n"
+            f"Style: Hormozi,{fuente_sub},{fs},&H00141414&,&H00141414&,&H00000000,&H00000000,1,0,0,0,{scale_xy},{scale_xy},{espaciado},0,1,0,0,5,0,0,0,1\n"
         )
     cabeza = (
         "[Script Info]\nScriptType: v4.00+\n"
         f"PlayResX: {ancho}\nPlayResY: {alto}\nWrapStyle: 0\n\n"
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Base,{fuente_sub},{letra},{pri_ass},{sec_ass},{outline_col},{back_col},1,0,0,0,{scale_xy},{scale_xy},{espaciado},0,{border_style},{borde},{sombra},2,{margen_x},{margen_x},{margen},1\n"
-        f"Style: Overlay,Inter ExtraBold,{round(letra * 0.9)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{round(letra * 0.1)},0,5,30,30,30,1\n"
-        f"{style_hormozi}{style_palabra}"
+        f"Style: Base,{fuente_sub},{fs},{pri_ass},{sec_ass},{outline_col},{back_col},1,0,0,0,{scale_xy},{scale_xy},{espaciado},0,{border_style},{borde},{sombra},2,{margen_x},{margen_x},{margen},1\n"
+        f"Style: Overlay,Inter ExtraBold,{tamano_ass('Inter ExtraBold', letra_txt)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{round(letra * 0.1)},0,5,30,30,30,1\n"
+        f"{style_hormozi}"
         "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     a_caja = (lambda s: s) if plantilla in ("minimal", "tiktok") else str.upper
@@ -1476,11 +1544,11 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
     lineas = []
     if subs_palabras is not None:
         # Con la fuente medida se reparten las líneas como el navegador de la previa (salto por palabras dentro del
-        # 88% útil) y se emite una diálogo por línea visual: la base en color normal y, encima, la palabra activa en
-        # acento (caja en Hormozi). Sin medidor se cae al \kf con secondary=normal/primary=acento.
+        # 88% útil) y se emite un diálogo por línea visual y por palabra activa, con esa palabra en acento dentro de la
+        # misma línea (caja en Hormozi). Sin medidor se cae al \kf con secondary=normal/primary=acento.
         esp_w = medidor(" ") if medidor else letra * 0.3
         usable = max(120.0, ancho - 2 * margen_x)
-        line_h = letra * 1.2  # line-height 1.2 de .monitor-sub
+        line_h = letra * MEDIDAS_SUB["interlineado"]  # el line-height de .monitor-sub
         cy = pos_y * alto
         for sb in subs_palabras:
             ini = float(sb.get("inicio", 0) or 0)
@@ -1525,21 +1593,19 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
             for li, lw in enumerate(vis):
                 total = sum(x[3] for x in lw) + esp_w * (len(lw) - 1)
                 ly = round(cy + (li - (n_lin - 1) / 2) * line_h)
-                # La previa cambia el ESTILO de la palabra activa (acento o caja Hormozi), no la pinta encima:
-                # la base debe esconderla mientras suena o se ve doble texto. Se emite la línea base por tramos
-                # de tiempo — en cada uno, la palabra activa va con alfa total (ocupa su sitio pero no se ve) y
-                # el overlay de la capa 1 dibuja su versión de acento encima.
+                # La previa cambia el ESTILO de la palabra activa, no la pinta encima. La línea se emite por tramos de
+                # tiempo, uno por palabra activa, y libass la maqueta entera: la palabra en acento cae justo donde va
+                # (antes se dibujaba aparte en la posición que medía PIL, que no es la de libass, y quedaba corrida;
+                # T1 de la auditoría 22.A). En Hormozi la palabra va con alfa total (ocupa su sitio pero no se ve) y
+                # la capa 1 dibuja encima su caja y su texto oscuro.
                 tramos_t = [(max(s, ini), min(e, fin)) for _, s, e, _ in lw]
                 cortes = sorted({ini, fin} | {t for par in tramos_t for t in par if ini < t < fin})
-                if plantilla in ("caja", "tiktok"):
-                    # BorderStyle=3: el fondo de la línea ES el outline del estilo — esconderlo con \3a rompería
-                    # la caja. La previa mantiene el fondo y solo pinta la palabra en acento: se esconde solo el
-                    # texto (\1a) y el overlay Palabra dibuja la palabra acentuada encima del fondo intacto.
-                    oculta = "{\\1a&HFF&}"
-                    visible = "{\\1a&H00&}"
+                if plantilla == "karaoke":
+                    antes_act = "{\\1a&HFF&\\3a&HFF&\\4a&HFF&}"
+                    tras_act = "{\\1a&H00&\\3a&H00&\\4a&H00&}"
                 else:
-                    oculta = "{\\1a&HFF&\\3a&HFF&\\4a&HFF&}"
-                    visible = "{\\1a&H00&\\3a&H00&\\4a&H00&}"
+                    antes_act = f"{{\\c{color_acc}}}"
+                    tras_act = f"{{\\c{color_pri}}}"
                 grupos: list[list] = []
                 for a, b in zip(cortes, cortes[1:]):
                     if b - a < 0.001:
@@ -1551,38 +1617,33 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
                     else:
                         grupos.append([a, b, act])
                 for a, b, act in grupos:
-                    partes = [oculta + wt + visible if k == act else wt for k, (wt, *_r) in enumerate(lw)]
+                    partes = [antes_act + wt + tras_act if k == act else wt for k, (wt, *_r) in enumerate(lw)]
                     lineas.append(
                         f"Dialogue: 0,{tiempo(a)},{tiempo(b)},Base,,0,0,0,,"
                         f"{{\\an5\\pos({ancho // 2},{ly})}}{pref_ass}{{\\c{color_pri}}}{' '.join(partes)}"
                     )
+                if plantilla != "karaoke":
+                    continue
                 x0 = ancho / 2 - total * esc_x / 2
                 acum = 0.0
                 for k, (wt, s, e, wpx) in enumerate(lw):
                     paso = wpx + (esp_w if k < len(lw) - 1 else 0.0)
                     s2, e2 = max(s, ini), min(e, fin)
                     if e2 > s2:
+                        # La previa agranda la palabra un 6% y le pone una caja de acento con esquinas redondeadas: la
+                        # caja se dibuja vectorial centrada en la palabra y el texto oscuro va encima, igual que el span
+                        # de la previa.
                         word_cx = x0 + (acum + wpx / 2) * esc_x
-                        if plantilla == "karaoke":
-                            # La previa agranda la palabra un 6% y le pone una caja de acento con esquinas
-                            # redondeadas (padding ~5px de pantalla, radio ~5px): la caja se dibuja vectorial
-                            # centrada en la palabra y el texto oscuro va encima, igual que el span de la previa.
-                            bw = wpx * esc_x * 1.06 + letra * 0.36
-                            bh = letra * esc_x * 1.30
-                            lineas.append(
-                                f"Dialogue: 1,{tiempo(s2)},{tiempo(e2)},CajaKaraoke,,0,0,0,,"
-                                f"{{\\pos({round(word_cx)},{ly})\\p1}}{_rect_redondeado(bw, bh, letra * 0.20)}{{\\p0}}"
-                            )
-                            lineas.append(
-                                f"Dialogue: 1,{tiempo(s2)},{tiempo(e2)},Hormozi,,0,0,0,,"
-                                f"{{\\pos({round(word_cx)},{ly})\\fscx102\\fscy102}}{wt}"
-                            )
-                        else:
-                            blur = "\\blur4" if plantilla == "neon" else ""
-                            lineas.append(
-                                f"Dialogue: 1,{tiempo(s2)},{tiempo(e2)},Palabra,,0,0,0,,"
-                                f"{{\\pos({round(word_cx)},{ly}){blur}}}{wt}"
-                            )
+                        bw = wpx * esc_x * 1.06 + letra * 0.36
+                        bh = letra * esc_x * 1.30
+                        lineas.append(
+                            f"Dialogue: 1,{tiempo(s2)},{tiempo(e2)},CajaKaraoke,,0,0,0,,"
+                            f"{{\\pos({round(word_cx)},{ly})\\p1}}{_rect_redondeado(bw, bh, letra * 0.20)}{{\\p0}}"
+                        )
+                        lineas.append(
+                            f"Dialogue: 1,{tiempo(s2)},{tiempo(e2)},Hormozi,,0,0,0,,"
+                            f"{{\\pos({round(word_cx)},{ly})\\fscx102\\fscy102}}{wt}"
+                        )
                     acum += paso
     else:
         for ini, fin, texto in bloques_:
@@ -1607,13 +1668,13 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
         # Misma lista que FUENTES_TEXTO en shared/recortes.ts: el id viaja en recortes.json y aquí se traduce
         # al nombre de familia con que fontconfig registra cada TTF de assets/fonts.
         familia = FAMILIA_FUENTE.get(str(ov.get("fuente") or ""), "Inter ExtraBold")
-        tags = f"\\pos({px},{py})\\an5\\fscx{esc}\\fscy{esc}\\fn{familia}\\c{col}"
+        tags = f"\\pos({px},{py})\\an5\\fscx{esc}\\fscy{esc}\\fn{familia}\\fs{tamano_ass(familia, letra_txt)}\\c{col}"
         if anim == "fade":
             tags += "\\fad(220,220)"
         elif anim == "pop":
             tags += f"\\fscx{round(esc * 0.7)}\\fscy{round(esc * 0.7)}\\t(0,160,\\fscx{esc}\\fscy{esc})\\fad(120,120)"
         elif anim == "slide":
-            tags += f"\\move({px},{py + 40},{px},{py},0,220)\\fad(120,120)"
+            tags += f"\\move({px},{py + MEDIDAS_SUB['subirSlide']},{px},{py},0,220)\\fad(120,120)"
         if ov.get("plantilla") == "pill" or ov.get("fondo"):
             bg = _hex_to_ass(str(ov.get("fondo") or "#0b0e11"), "&H000B0E11&")
             tags += f"\\3c{bg}\\bord{round(letra * 0.28)}\\shad0"
