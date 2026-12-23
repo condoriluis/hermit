@@ -61,7 +61,7 @@ import { copyFile, readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { Card, ServerPush, SessionMeta } from '../shared/types.ts'
+import type { Card, ServerPush } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { aLaPapelera, guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf, servir } from './etapas.ts'
@@ -136,6 +136,7 @@ import {
 import { SEGUNDOS_VIDEO } from '../shared/imagen-video.ts'
 import { esDeVideo } from '../shared/types.ts'
 import { permite } from './permisos.ts'
+import { carpetaDePieza } from './carpeta-de-pieza.ts'
 import { servirOnda } from './motor.ts'
 import {
   archivoDeSonido,
@@ -1130,30 +1131,6 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
 }
 
 /**
- * La carpeta de un proyecto nuevo dentro de `cwd`: unas palabras de su nombre (`mi-video`) o, sin ninguna que sirva,
- * `video-manual-MMDD-HHMM`. Si ya la usa una carpeta u otro hilo de esa card, va `-2`, `-3`…
- */
-function carpetaNueva(cwd: string, titulo: string, hilos: SessionMeta[]): string {
-  const palabras = titulo
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-  const d = new Date()
-  const fecha = `${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}`
-  const base = titulo === 'Video manual' || !palabras.length ? `video-manual-${fecha}` : palabras.slice(0, 5).join('-')
-  const usadas = new Set(
-    [...readdirSync(cwd), ...hilos.filter((h) => resolve(h.cwd) === resolve(cwd)).map((h) => h.carpeta ?? '')].map(
-      (u) => u.toLowerCase()
-    )
-  )
-  let nombre = base
-  for (let k = 2; usadas.has(nombre); k++) nombre = `${base}-${k}`
-  return nombre
-}
-
-/**
  * El archivo que nombra un `addMedia`, comprobado: dentro de la carpeta del proyecto (una ruta absoluta de dentro pasa a
  * relativa) y en el disco. Mide los videos y los audios en `largos`, por esa ruta relativa, que devuelve. Lo de fuera del
  * proyecto no entra: copiarlo dentro es cosa del panel Medios (15.I).
@@ -2029,9 +2006,11 @@ export function recortes(
       if (!card || !esDeVideo(card)) return (json(res, 404, { error: 'Esa card no hace videos.' }), true)
       if (card.soloCreador && !permite('privadas'))
         return (json(res, 403, { error: 'Esa card es solo del creador de Hermit.' }), true)
-      const titulo = typeof d.nombre === 'string' && d.nombre.trim() ? d.nombre.trim().slice(0, 80) : 'Video manual'
+      const nombre = typeof d.nombre === 'string' ? d.nombre.trim().slice(0, 80) : ''
       mkdirSync(card.cwd, { recursive: true })
-      const carpeta = carpetaNueva(card.cwd, titulo, sessions.list())
+      // La carpeta, como la de cualquier pieza: las palabras de su nombre o, sin nombre, `video-MMDD-HHMM`.
+      const carpeta = carpetaDePieza(sessions, card, nombre)
+      const titulo = nombre || 'Video manual'
       const proyecto = join(card.cwd, carpeta)
       mkdirSync(proyecto)
       const doc: RecortesDoc = {

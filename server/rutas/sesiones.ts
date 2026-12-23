@@ -4,7 +4,8 @@
  * dos tramos, cada uno en su sitio de la tabla (`server/rutas/tabla.ts`): entre ellos quedan etapas, subtítulos y los
  * demás enrutadores de los módulos, que deben probarse antes que las acciones, y el orden no cambia.
  *
- * Las ayudas (`carpetaDePieza`, `carpetasDeLote`, `pideConfirmar`) reciben los hilos en cada llamada (`c.sessions`).
+ * Las ayudas (`carpetaDePieza`, de `server/carpeta-de-pieza.ts`, `carpetasDeLote`, `pideConfirmar`) reciben los hilos en
+ * cada llamada (`c.sessions`).
  */
 import { mkdirSync, readdirSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
@@ -16,6 +17,7 @@ import { avisoDeVideos } from '../../shared/limites.ts'
 import { proveedorDe } from '../../shared/providers.ts'
 import { type Card, esDeVideo } from '../../shared/types.ts'
 import { carpetasDelHilo, dentroDe, moverProyectos, rutaReal } from '../borrar-hilo.ts'
+import { carpetaDePieza } from '../carpeta-de-pieza.ts'
 import { tituloCorto } from '../claude.ts'
 import { mismaCwd } from '../etapas.ts'
 import { estadoRecursos } from '../gobernador.ts'
@@ -394,41 +396,6 @@ function carpetasDeLote(sessions: Sessions, card: Card, n: number): string[] {
   let nombre = base
   for (let k = 2; usadas.some((u) => u.startsWith(`${nombre}-`)); k++) nombre = `${base}-${k}`
   return Array.from({ length: n }, (_, i) => `${nombre}-${String(i + 1).padStart(Math.max(2, String(n).length), '0')}`)
-}
-
-/** Lo que se dice al pedir un video y no dice de qué va: no entra en el nombre de su carpeta. */
-const RELLENO = new Set(
-  'a al ayudame como con crea de del el en es esta este esto haz hazme hacer hola la las lo los me mi oye para por porfavor favor puedas puedes que quiero rapido se sobre su un una unos video videos y ya'.split(
-    ' '
-  )
-)
-
-/**
- * La carpeta de una pieza suelta (un video, un artículo), como las de un lote: unas palabras de su título
- * (`t-rex-naciendo`), sin enlaces ni duración, con el prefijo de la card delante; sin palabras que sirvan,
- * `video-1007-1530` (mes, día, hora y minuto). Si ese nombre ya lo usa una carpeta u otro hilo, aunque su carpeta aún no
- * exista, va `-2`, `-3`…
- */
-function carpetaDePieza(sessions: Sessions, card: Card, title: string): string {
-  const palabras = title
-    .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/\b\d+\s*(segundos?|minutos?)\b/gi, ' ')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((p) => p && !RELLENO.has(p))
-  const d = new Date()
-  const base = `${card.lote?.prefijo ?? ''}${palabras.slice(0, 4).join('-') || `video-${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}`}`
-  const usadas = new Set(
-    [
-      ...readdirSync(card.cwd),
-      ...sessions.list().flatMap((s) => (mismaCwd(s.cwd, card.cwd) ? [s.carpeta ?? '', s.lote?.carpeta ?? ''] : []))
-    ].map((u) => u.toLowerCase())
-  )
-  let nombre = base
-  for (let k = 2; usadas.has(nombre); k++) nombre = `${base}-${k}`
-  return nombre
 }
 
 /** Si arrancar `nuevos` videos pasa de los que van sin aviso y no lo han confirmado: lo contesta, y la interfaz pregunta. */
