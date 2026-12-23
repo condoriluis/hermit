@@ -709,3 +709,37 @@ test('addMedia en un proyecto de clips, y lo que no deja pasar', () => {
   // Las imágenes encima y los efectos son de otras fases: no hay `medio` para ellos todavía.
   falla({ tipo: 'addMedia', medio: 'efecto', ruta: 'medios/foto.png' }, /medio/)
 })
+
+/* ---------- render de solo el audio (Spec 15.L) ---------- */
+
+test('render {soloAudio, audioId} pide el audio, entero o de un audio, sin cambiar la línea', () => {
+  const clipsBase = [clip('esc-01', 8)]
+  const audio: PistaAudio = {
+    id: 'mus-1',
+    nombre: 'musica',
+    src: 'audio/musica.wav',
+    inicio: 0,
+    fin: 12,
+    en: 0,
+    volumen: 0.35,
+    silencio: false,
+    fadeIn: 0.02,
+    fadeOut: 0.02,
+    ducking: 0.65
+  }
+  const doc: RecortesDoc = { version: 2, clips: {}, audios: [audio] }
+  const run = (accion: Parameters<typeof aplicarAccionTimeline>[1]) => aplicarAccionTimeline({ clipsBase, doc }, accion)
+  const entero = run({ tipo: 'render', soloAudio: 'wav' })
+  assert.equal(entero.cambiado, false)
+  assert.deepEqual(entero.render, { formato: undefined, exportar: undefined, soloAudio: 'wav' })
+  const uno = run({ tipo: 'render', soloAudio: 'm4a', audioId: 'mus-1' })
+  assert.deepEqual(uno.render, { formato: undefined, exportar: undefined, soloAudio: 'm4a', audioId: 'mus-1' })
+  assert.equal(uno.cambiado, false)
+  assert.deepEqual(uno.doc.audios, doc.audios)
+  // El MP4 se pide como siempre.
+  assert.deepEqual(run({ tipo: 'render' }).render, { formato: undefined, exportar: undefined })
+  // Lo que no se puede: MP3, un audio que no está o un id sin formato.
+  assert.throws(() => run({ tipo: 'render', soloAudio: 'mp3' as 'wav' }), /wav.*m4a/)
+  assert.throws(() => run({ tipo: 'render', soloAudio: 'wav', audioId: 'mus-9' }), /mus-9/)
+  assert.throws(() => run({ tipo: 'render', audioId: 'mus-1' }), /soloAudio/)
+})
