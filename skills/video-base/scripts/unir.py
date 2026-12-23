@@ -106,9 +106,11 @@ SOFTWARE_A_PROPOSITO = {
                                   "Animation, ARGB) para ponerse encima en cada tramo. Ningún encoder de hardware de "
                                   "FFmpeg da alfa sin pérdida; además la capa solo guarda lo que cambia y pesa poco.",
     "portada.mjs: libx264": "Un solo cuadro, la portada, con los mismos ajustes de x264 que el video (su crf y el preset "
-                            "cuyas cabeceras salen idénticas) para pegarlo delante sin recodificar nada. Solo corre si el "
-                            "video ya es de libx264; con un encoder de hardware, unir.py hace la portada como un tramo "
-                            "más con ese encoder (`hacer_portada`) y no llama a portada.mjs.",
+                            "cuyas cabeceras salen idénticas) para pegarlo delante sin recodificar nada. En el export "
+                            "solo corre si el video es de libx264 por calidad; con hardware, HEVC o una tasa, unir.py "
+                            "hace la portada como un tramo más con su encoder (`hacer_portada`) y no llama a portada.mjs.",
+    "portada.mjs: libx265": "Cuando portada.mjs se usa solo sobre un video HEVC que no puede pegar sin recodificar: lo "
+                            "recodifica en HEVC, como era, y no en H.264. El export no pasa por aquí (`hacer_portada`).",
 }
 
 
@@ -2300,16 +2302,18 @@ def main() -> None:
                                               "portada.png", "public/portada.png",
                                               "portada/portada.png", "portada/portada.jpg"]
                         if (PROYECTO / p).is_file()), None)
-    # Con un encoder de hardware, la portada es un tramo más, del mismo encoder, delante de los otros: `portada.mjs`
-    # solo la pega sin recodificar a un video de libx264, y a cualquier otro lo volvería a codificar entero.
-    portada_tramo = hacer_portada(portada, codificar, ancho, alto, fps_salida, cache) if portada and es_hardware(enc_args) else None
+    # La portada es un tramo más, con el mismo encoder y los mismos ajustes, delante de los otros, salvo con libx264 por
+    # calidad: ahí `portada.mjs` la pega sin recodificar. Con hardware, HEVC o una tasa, `portada.mjs` volvería a
+    # codificar el video entero (Spec 21.E).
+    propia = es_hardware(enc_args) or enc_args[1] != "libx264" or tasa is not None
+    portada_tramo = hacer_portada(portada, codificar, ancho, alto, fps_salida, cache) if portada and propia else None
     _emitir_progreso(96, "Guardando el MP4")
     etiqueta = ["-tag:v", "hvc1"] if "hvc1" in enc_args else []
     juntos = [portada_tramo, *video_tramos] if portada_tramo else video_tramos
     un_encoder(cache, juntos)
     juntar(juntos, audio, etiqueta, final_tmp, revision, fps_salida if portada_tramo else None)
     reloj = _etapa("Juntar el MP4", reloj)
-    # Por software, `portada.mjs` la marca y no la duplica. Se pone al MP4 nuevo antes de que reemplace al de antes: un
+    # Con libx264 por calidad, `portada.mjs` la marca y no la duplica. Se pone al MP4 nuevo antes de que reemplace al de antes: un
     # export cancelado a mitad nunca deja el de antes a medias ni sin portada.
     if portada and not portada_tramo:
         subprocess.run(["node", str(BASE / "portada.mjs"), str(final_tmp), str(portada)], check=False)
