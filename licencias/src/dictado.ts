@@ -22,7 +22,8 @@
  * `DICTADO_MINUTOS` (30 si no se pone) es el tope de cada quien al día (UTC); el creador no tiene. Sin llaves, nadie dicta.
  */
 import type { PanelDictado } from '../../shared/types.ts'
-import { type Env, Rechazo, apoya, delCreador, json, vigencia, CLAVE, EQUIPO, type Fila } from './index.ts'
+import { type Env, Rechazo, delCreador, json, type Fila } from './comun.ts'
+import { apoya, vigencia, CLAVE, EQUIPO } from './licencias.ts'
 
 const PROYECTOS = 'https://api.deepgram.com/v1/projects'
 const VIVO =
