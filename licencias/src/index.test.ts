@@ -14,8 +14,8 @@ import {
   sistemaDelYml,
   sobran
 } from './descargas.ts'
-import { faltaAvisar, leerPagos, leerPaypal, tarifa } from './index.ts'
-import { esFundador, vigencia } from './licencias.ts'
+import { esFundador, faltaAvisar, tarifa, vigencia } from './licencias.ts'
+import { leerPagos, leerPaypal } from './paypal.ts'
 
 test('autorizada abre una semana sin conexión; cancelada, hasta el fin de lo pagado; pendiente, no', () => {
   const ahora = Date.parse('2026-10-21T12:00:00Z')
@@ -316,4 +316,12 @@ test('solo la entrada importa index.ts: ningún otro módulo del Worker la impor
     modulos.filter((f) => deIndex.test(readFileSync(new URL(f, carpeta), 'utf8'))),
     []
   )
+})
+
+test('index.ts es solo la entrada: menos de 80 líneas y nada más que su export default', async () => {
+  const texto = readFileSync(new URL('./index.ts', import.meta.url), 'utf8')
+  const lineas = texto.trimEnd().split('\n').length
+  assert.ok(lineas < 80, `index.ts tiene ${lineas} líneas`)
+  assert.deepEqual(texto.match(/^export\s+\S+/gm), ['export default'])
+  assert.deepEqual(Object.keys(await import('./index.ts')), ['default'])
 })
