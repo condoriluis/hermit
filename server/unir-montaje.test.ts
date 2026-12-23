@@ -1365,8 +1365,31 @@ function aQueSeParece(tipo: string, p: Required<ParamsPrueba>, k: number, F: num
     ['solo lo que sale', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, 0)],
     ['solo lo que entra', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, 1)]
   ]
-  return prueba.map(([n, f]) => `${n}: ${mad(sale, f()).toFixed(2)}`).join(', ')
+  const cuenta = transicionEsperada(tipo, p, k, F, a(k), b(k))
+  // Un corrimiento de un píxel o un cambio en el centro solo dicen que cambió la geometría; uno parejo, el remuestreo.
+  const centro = { x: ANCHO / 4, y: ALTO / 4, w: ANCHO / 2, h: ALTO / 2 }
+  const corridos = [-2, -1, 1, 2].flatMap((d) => [
+    [`x${d}`, { ...centro, x: centro.x + d }],
+    [`y${d}`, { ...centro, y: centro.y + d }]
+  ]) as [string, typeof centro][]
+  const corr = corridos.map(([n, c]) => `${n}: ${madCorrido(sale, cuenta, centro, c).toFixed(2)}`)
+  return [
+    ...prueba.map(([n, f]) => `${n}: ${mad(sale, f()).toFixed(2)}`),
+    `centro: ${mad(sale, cuenta, centro).toFixed(2)}`,
+    ...corr
+  ].join(', ')
 }
+
+/** La MAD entre el rectángulo `caja` de `a` y el rectángulo `otra` (del mismo tamaño) de `b`. */
+function madCorrido(a: Uint8Array, b: Uint8Array, caja: Caja, otra: Caja): number {
+  let suma = 0
+  for (let j = 0; j < caja.h; j++)
+    for (let i = 0; i < caja.w; i++)
+      suma += Math.abs(a[(caja.y + j) * ANCHO + caja.x + i] - b[(otra.y + j) * ANCHO + otra.x + i])
+  return suma / (caja.w * caja.h)
+}
+
+type Caja = { x: number; y: number; w: number; h: number }
 
 /**
  * Exporta los dos clips con la transición `tipo` (y sus ajustes `params`) y compara los cuadros `ks` de la transición
@@ -1391,7 +1414,7 @@ function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, k
       d <= 2,
       `${tipo} ${JSON.stringify(params)}, cuadro ${k} de ${F}: MAD ${d.toFixed(2)} (máximo 2)${d > 2 ? `; ${aQueSeParece(tipo, p, k, F, k0, sale)}` : ''}`
     )
-    // La σ es la de su cuadro, no la del anterior ni la del siguiente: `sendcmd` la cambia a tiempo.
+    // La σ es la de su cuadro, no la del anterior ni la del siguiente: cada cuadro lleva la suya.
     for (const otro of vecinos ? [k - 1, k + 1] : []) {
       const dv = mad(sale, transicionEsperada(tipo, p, k, F, a, b, otro))
       assert.ok(

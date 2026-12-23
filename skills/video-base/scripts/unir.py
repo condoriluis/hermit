@@ -2043,15 +2043,16 @@ def _curva_expr(curva: str, u: str) -> str:
 
 
 def _desenfoque(entra: str, sale: str, nombre: str, sigmas: list[float], fps: int) -> list[str]:
-    """`gblur` con su σ de cada cuadro, de `[entra]` a `[sale]`: `sendcmd` se lo cambia antes de que le llegue el cuadro,
-    al tiempo de ese cuadro (a medio camino del anterior, para que el redondeo no lo cambie de cuadro). El `gblur` va en el
-    grafo antes que su `sendcmd`: FFmpeg, entre dos filtros listos, pasa antes el primero, así que cada cuadro se
-    desenfoca antes de que el siguiente cambie la σ. La vertical (`sigmaV`) va aparte: `gblur` la iguala a la horizontal
-    solo al empezar."""
-    cmds = ";".join(f"{max(0.0, (k - 0.5) / fps):.6f} gblur@{nombre} sigma {s:.4f},gblur@{nombre} sigmaV {s:.4f}"
-                    for k, s in enumerate(sigmas))
-    return [f"[{nombre}g]gblur@{nombre}=sigma={sigmas[0]:.4f}:sigmaV={sigmas[0]:.4f}[{sale}]",
-            f"[{entra}]sendcmd=c='{cmds}'[{nombre}g]"]
+    """`gblur` con su σ de cada cuadro, de `[entra]` a `[sale]`: cada cuadro sale por su lado (`split` y `trim`), con su
+    propio `gblur`, y `concat` los vuelve a juntar. Cambiarle la σ a un solo `gblur` con `sendcmd` daba, con FFmpeg 8 y 9,
+    otro desenfoque que el de un `gblur` con esa σ fija. Sin σ, el cuadro pasa tal cual."""
+    F = len(sigmas)
+    filtros = [f"[{entra}]split={F}{''.join(f'[{nombre}{k}]' for k in range(F))}"]
+    for k, s in enumerate(sigmas):
+        blur = f",gblur=sigma={s:.4f}:sigmaV={s:.4f}" if s > 0 else ""
+        filtros.append(f"[{nombre}{k}]trim=start_frame={k}:end_frame={k + 1},setpts=PTS-STARTPTS{blur}[{nombre}{k}t]")
+    filtros.append(f"{''.join(f'[{nombre}{k}t]' for k in range(F))}concat=n={F}:v=1:a=0,settb=1/{fps},setpts=N[{sale}]")
+    return filtros
 
 
 def ventana_transicion(tipo: str, p: dict, cuadros: int, ancho: int, alto: int, fps: int, a: str, b: str,
