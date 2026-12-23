@@ -727,7 +727,11 @@ test('los argumentos de cada encoder de hardware son los que acepta su FFmpeg', 
         '-bufsize',
         caso.tasa[2]
       ])
-    else assert.ok(!resto.includes('-b:v'), `${enc} por calidad no lleva tasa`)
+    // Por calidad, ninguna tasa la topa: NVENC trae 2M por defecto, así que lleva `-b:v 0` para que mande `-cq`; Quick
+    // Sync (ICQ), VideoToolbox (`-q:v`) y Media Foundation (`quality`) no usan tasa si no se les da.
+    else if (enc.endsWith('_nvenc'))
+      assert.equal(resto[resto.indexOf('-b:v') + 1], '0', `${enc} por calidad lleva -b:v 0 junto a -cq`)
+    else assert.ok(!resto.some((x) => ['-b:v', '-maxrate', '-bufsize'].includes(x)), `${enc} por calidad no lleva tasa`)
     if (!new RegExp(`^ V\\S* ${enc} `, 'm').test(compilados)) {
       t.diagnostic(`${enc} no está en este FFmpeg: solo se revisa la forma de sus argumentos`)
       continue
@@ -760,5 +764,73 @@ test('los argumentos de cada encoder de hardware son los que acepta su FFmpeg', 
       else if (op.min !== undefined && op.max !== undefined)
         assert.ok(Number(valor) >= op.min && Number(valor) <= op.max, `${enc} -${nombre} ${valor} fuera de rango`)
     }
+  }
+})
+
+/** El códec, su etiqueta, los cuadros y la marca de portada de un MP4, y si se decodifica sin errores. */
+function videoDe(archivo: string) {
+  const r = spawnSync(
+    'ffprobe',
+    [
+      ...['-v', 'error', '-select_streams', 'v:0', '-count_packets'],
+      ...['-show_entries', 'stream=codec_name,codec_tag_string,nb_read_packets:format_tags=comment', '-of', 'json'],
+      archivo
+    ],
+    { encoding: 'utf8' }
+  )
+  const j = JSON.parse(r.stdout) as {
+    streams: { codec_name: string; codec_tag_string: string; nb_read_packets: string }[]
+    format: { tags?: { comment?: string } }
+  }
+  const errores = spawnSync('ffmpeg', ['-v', 'error', '-i', archivo, '-f', 'null', '-'], { encoding: 'utf8' }).stderr
+  return {
+    codec: j.streams[0].codec_name,
+    etiqueta: j.streams[0].codec_tag_string,
+    cuadros: Number(j.streams[0].nb_read_packets),
+    marca: j.format.tags?.comment,
+    errores: errores.trim()
+  }
+}
+
+test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los ajustes del video', { skip: !hay }, () => {
+  const portada = join(proyecto, 'portada.png')
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', portada)
+  try {
+    // El export de unir.py en HEVC por software, con portada: sigue en HEVC (hvc1) y la portada es un cuadro más.
+    exportar('--codec', 'hevc', '--sin-cache')
+    const hevc = videoDe(salida())
+    const sinPortada = (() => {
+      rmSync(portada)
+      exportar('--codec', 'hevc', '--sin-cache')
+      return videoDe(salida())
+    })()
+    assert.equal(hevc.codec, 'hevc', 'la portada no pasa el video a H.264')
+    assert.equal(hevc.etiqueta, 'hvc1')
+    assert.equal(hevc.cuadros, sinPortada.cuadros + 1, 'la portada es un cuadro delante')
+    assert.equal(hevc.marca, 'hermit-portada')
+    assert.equal(hevc.errores, '')
+    // Con una tasa: el video no se recodifica entero por calidad (lo de `portada.mjs` con libx264 de crf 16).
+    ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', portada)
+    const conTasa = exportar('--bitrate', 'media', '--sin-cache')
+    assert.ok(!conTasa.salida.includes('HERMIT_ETAPA: Portada|'), 'con una tasa no se llama a portada.mjs')
+    assert.equal(videoDe(salida()).marca, 'hermit-portada')
+
+    // `portada.mjs` solo, sobre un video HEVC de libx265: tampoco lo pasa a H.264.
+    const suelto = join(carpeta, 'suelto-hevc.mp4')
+    ffmpeg(
+      ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1'],
+      ...['-c:v', 'libx265', '-crf', '22', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1'],
+      ...['-x265-params', 'log-level=error', '-c:a', 'aac', '-shortest', suelto]
+    )
+    const antes = videoDe(suelto)
+    const r = spawnSync('node', [join(unir, '..', 'portada.mjs'), suelto, portada], { encoding: 'utf8' })
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+    const despues = videoDe(suelto)
+    assert.equal(despues.codec, 'hevc', `portada.mjs pasó el video HEVC a ${despues.codec}: ${r.stdout}`)
+    assert.equal(despues.etiqueta, 'hvc1')
+    assert.equal(despues.cuadros, antes.cuadros + 1)
+    assert.equal(despues.errores, '')
+  } finally {
+    rmSync(portada, { force: true })
   }
 })
