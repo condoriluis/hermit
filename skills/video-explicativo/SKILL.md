@@ -267,7 +267,6 @@ la bajada bajo la voz que le pone `final.py` (`musica.py --poner`), y todo sin e
 
 **Con el MCP `editor`.** Lo que cambias tú de esa lista va por el MCP `editor`, nunca a mano en `recortes.json`:
 `timeline_leer` y luego `timeline_acciones` con `setVolume` (y su `ducking`), `setFade`, `move` o `delete` sobre el
-`audioId` de la pista, o `setCover` con una imagen de la carpeta del proyecto. Las pistas llegan a `recortes.json` la
-primera vez que el Editor guarda: antes, `timeline_leer` da `audios: []` y una acción sobre `dec-musica` contesta «No
-existe pista de audio»; entonces pídele al usuario que lo cambie en el Editor. El MCP no tiene acción para la entrada de escena
-ni para los subtítulos: eso lo cambia el usuario en el Editor. No escribas `public/edicion.json` a mano: es su edición.
+`audioId` de la pista, o `setCover` con una imagen de la carpeta del proyecto. El MCP no tiene acción para la entrada
+de escena ni para los subtítulos: eso lo cambia el usuario en el Editor. No escribas `public/edicion.json` a mano: es
+su edición.
