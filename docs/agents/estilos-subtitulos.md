@@ -212,8 +212,22 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
    red (iguales píxel a píxel), ya con #91: MAD de zona 3,1-5,2 tal cual y 1,5-3,2 con el texto alineado; queda un
    desfase vertical de medio px de video, igual en las 17 (sitio, no la fuente).
 5. El mismo valor por omisión de la animación en los tres; los textos sin el límite del 50 % del ancho; su tamaño propio,
-   no el de los subtítulos (T8).
-6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real.
+   no el de los subtítulos (T8). **Hecho (#210):** la animación de un texto que no dice la suya es `MEDIDAS_SUB.animacion`
+   (`pop`): la previa la pone al normalizar y `unir.py` se la pasa a Remotion (`props_overlays`; antes no animaba nada)
+   y al ASS. Un texto nuevo lleva su `tamano` en px de video (`tamanoTextoNuevo`, 72,5 en vertical: el de antes con la
+   letra de omisión), que no cambia con el de los subtítulos, y llega al 86 % del ancho (`textosAncho`; antes, el 50 %
+   que dejaba `left: 50%`). Los textos sin `tamano` (los de antes) siguen con el 90 % de la letra de los subtítulos y
+   su ancho de siempre.
+6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real. **Hecho (#210):**
+   `subEstilo.renglones` (1-3; los primeros subtítulos de un proyecto nacen con 2, y un proyecto que ya los tenía sin
+   él sigue sin límite). Un subtítulo más largo se parte en páginas que se suceden en el tiempo, cada una con sus
+   renglones parejos; páginas y renglones salen de los anchos de letra de la tabla (`anchoMayus`, `anchoMinus`,
+   `anchoEspacio`, holgados para Inter), no de la fuente, así que la previa (`paginarSubtitulos`), Remotion y el ASS
+   (`paginar_subtitulos` de `unir.py`) dibujan los mismos, con un salto explícito por renglón. El Editor avisa en
+   vertical si el borde de abajo de la caja pasa del 84 % del alto (`franjaBotones`). El control de tamaño muestra la
+   letra que sale en el MP4 (80 en vertical a 1080, el 7,5 % del ancho a pasos de 2,5), en pasos de 2,5.
+   `server/subtitulos.test.ts` lo compara con `unir.py`, y comprueba que un proyecto de antes se guarda igual byte a
+   byte y da el mismo ASS.
 7. Una prueba por estilo y por animación que compare los tres renderers con una tolerancia escrita (la de esta auditoría:
    MAD de zona ≤ 5 contra el cuadro suelto de Remotion). **Hecho para los estilos (#209):**
    `server/subtitulos-renderers.test.ts` exige la previa ≤ 5 (0,01-0,33) y el ancho del relleno del ASS a ±2 %; la
