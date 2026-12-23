@@ -1574,3 +1574,31 @@ test('diagnóstico temporal: colores tras cada filtro', { skip: !hay }, () => {
   }
   rmSync(dir, { recursive: true, force: true })
 })
+
+// DIAGNÓSTICO TEMPORAL (#278): las conversiones que mete FFmpeg en el export de cada transición. Se quita después.
+test('diagnóstico temporal: conversiones en el export', { skip: !hay || process.platform !== 'linux' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-diag-'))
+  const real = spawnSync('sh', ['-c', 'command -v ffmpeg']).stdout.toString().trim()
+  const log = join(dir, 'log.txt')
+  writeFileSync(
+    join(dir, 'ffmpeg'),
+    `#!/bin/sh\nfor a; do shift; if [ "$a" = error ]; then set -- "$@" verbose; else set -- "$@" "$a"; fi; done\nexec "${real}" "$@" 2>>"${log}"\n`,
+    { mode: 0o755 }
+  )
+  const antes = process.env.PATH
+  process.env.PATH = `${dir}:${antes}`
+  try {
+    for (const tipo of ['empuje', 'latigazo', 'zoom', 'giro']) {
+      writeFileSync(log, '')
+      exportar(`diag-${tipo}`, 2, 1, 30, { 'esc-01': { transicion: tipo } })
+      const lineas = readFileSync(log, 'utf8')
+        .split('\n')
+        .filter((l) => /auto_scale|csp:|range:|utvideo|Stream #/.test(l) && !/aresample|aac|pcm/.test(l))
+        .map((l) => l.replace(/ @ 0x[0-9a-f]+/, ''))
+      console.log(`DIAGX ${tipo} ${[...new Set(lineas)].slice(0, 40).join(' // ')}`)
+    }
+  } finally {
+    process.env.PATH = antes
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
