@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { tiempoSrt } from '../shared/formato.ts'
 import {
@@ -18,8 +18,10 @@ import {
   cuadroVideo,
   entraEnFranjaBotones,
   estiloSub,
+  type Ficha,
   IDS_VIEJOS,
   idEstiloSub,
+  letraEstilo,
   letraSubtitulos,
   letraTexto,
   letraTextos,
@@ -105,13 +107,19 @@ test('el nombre de los archivos sale del video subido', () => {
 // --- Editor de clips: tamaño, textos, renglones y franja de botones (Spec 22.B2, #210) ---------------------------
 // La previa y la tabla (TS) contra `unir.py` (lo que dibujan Remotion y el ASS), con unir.py importado de una copia
 // de video-base como en la app instalada. Sin Python, las pruebas de unir.py se saltan; no se instala nada.
+// Pillow no siempre está (ni en el CI ni en la app instalada): lo que compara el ASS con las páginas corre también con
+// Pillow bloqueado, con un `PIL` que no se deja importar primero en `PYTHONPATH`.
 
 const REPO = join(import.meta.dirname, '..')
 const VIDEO_BASE = join(REPO, 'skills', 'video-base')
 const python = rutaPython()
 const hayPython = !spawnSync(python, ['--version']).error
+const hayPil = hayPython && spawnSync(python, ['-c', 'import PIL']).status === 0
+/** Con Pillow (si está en esta máquina) y sin él. */
+const PILS = hayPil ? [true, false] : [false]
 let carpeta = ''
 let scripts = ''
+let sinPil = ''
 
 before(() => {
   carpeta = mkdtempSync(join(tmpdir(), 'hermit-subtitulos-b2-'))
@@ -122,14 +130,26 @@ before(() => {
   })
   cpSync(join(VIDEO_BASE, 'assets', 'fonts'), join(base, 'assets', 'fonts'), { recursive: true })
   scripts = join(base, 'scripts')
+  // Un `PIL` que no se deja importar, como en una máquina sin Pillow.
+  sinPil = join(carpeta, 'sin-pil')
+  mkdirSync(join(sinPil, 'PIL'), { recursive: true })
+  writeFileSync(join(sinPil, 'PIL', '__init__.py'), 'raise ImportError("sin Pillow")\n')
 })
 
 after(() => {
   if (carpeta) rmSync(carpeta, { recursive: true, force: true })
 })
 
-/** Corre `codigo` con `unir` importado y `datos` (JSON por la entrada); devuelve lo que imprime, leído como JSON. */
-function conUnir<T>(codigo: string, datos: unknown): T {
+/** El entorno de Python con Pillow tal como esté (`pil`) o bloqueado. */
+function entornoPil(pil: boolean): NodeJS.ProcessEnv {
+  if (pil) return process.env
+  const antes = process.env.PYTHONPATH
+  return { ...process.env, PYTHONPATH: antes ? `${sinPil}${delimiter}${antes}` : sinPil }
+}
+
+/** Corre `codigo` con `unir` importado y `datos` (JSON por la entrada); devuelve lo que imprime, leído como JSON. Con
+ *  `pil` en falso, sin Pillow. */
+function conUnir<T>(codigo: string, datos: unknown, pil = true): T {
   const prog = [
     'import json, sys',
     'sys.path.insert(0, sys.argv[1])',
@@ -142,6 +162,7 @@ function conUnir<T>(codigo: string, datos: unknown): T {
   mkdirSync(dir, { recursive: true })
   const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', prog, scripts], {
     cwd: dir,
+    env: entornoPil(pil),
     input: JSON.stringify(datos),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024
@@ -283,6 +304,24 @@ test('la tabla de anchos sale de los TTF de las fuentes, tal cual está en el re
   })
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stdout, readFileSync(ANCHOS_JSON, 'utf8'))
+  // En Windows la salida de texto de Python cambia cada `\n` por `\r\n`: el script la escribe tal cual el archivo.
+  const comoWindows = spawnSync(
+    python,
+    [
+      ...['-B', '-X', 'utf8', '-c'],
+      [
+        'import runpy, sys',
+        'sys.stdout.reconfigure(newline="\\r\\n")',
+        'sys.argv = [sys.argv[1], "--salida", "-"]',
+        'runpy.run_path(sys.argv[0], run_name="__main__")'
+      ].join('\n'),
+      join(VIDEO_BASE, 'scripts', 'anchos_fuentes.py')
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.equal(comoWindows.status, 0, comoWindows.stderr)
+  assert.ok(!comoWindows.stdout.includes('\r'), 'la tabla sale con \\r\\n')
+  assert.equal(comoWindows.stdout, readFileSync(ANCHOS_JSON, 'utf8'))
   // Las 17 de `FUENTES_TEXTO` (Inter, por peso), con su ancho real: Anton o Bebas no miden como Archivo Black.
   assert.deepEqual(
     new Set([...FUENTES_TEXTO.map((f) => f.id).filter((id) => id !== 'inter'), 'inter-700', 'inter-800', 'inter-900']),
@@ -355,8 +394,58 @@ test('ningún renglón pasa del ancho de la caja, ni con la fuente más ancha ni
   }
 })
 
-test('el ASS y Remotion dibujan las páginas con sus renglones', sinPython, () => {
-  for (const estilo of [{ renglones: 2 }, { renglones: 2, fuente: 'anton' }, { renglones: 1, fuente: ANCHA }]) {
+/** Los dibujos (`\\p1`) de los diálogos de la capa 0 de un ASS con el estilo `nombre` (`Tarjeta` o `Pildora`), en
+ *  orden: de cada uno, su x (la de `\\pos`) y su ancho (la x más grande de su trazo). */
+function dibujos(ass: string, nombre: string) {
+  return ass
+    .split('\n')
+    .filter((l) => l.startsWith('Dialogue: 0,') && l.split(',')[3] === nombre)
+    .map((l) => {
+      const trazo = l.slice(l.indexOf('\\p1}') + 4, l.indexOf('{\\p0}'))
+      const xs = trazo.match(/-?\d+(\.\d+)?/g)?.filter((_, i) => i % 2 === 0) ?? []
+      return { x: Number(/\\pos\((-?[\d.]+),/.exec(l)?.[1]), ancho: Math.max(...xs.map(Number)) }
+    })
+}
+
+/** Lo que miden con la tabla de anchos de las páginas, en px de video: la placa de cada renglón (`renglon`), la
+ *  tarjeta de cada página (`bloque`) o la píldora de cada palabra con su x (`pildora`), en el orden del ASS. */
+function fondosDeTabla(
+  paginas: { fichas: Ficha[]; lineas: number[] }[],
+  estilo: { renglones: number; plantilla?: string }
+): { ancho: number; x?: number }[] {
+  const e = estiloSub(estilo)
+  const letra = letraEstilo(VERTICAL, undefined, e)
+  const margen = e.fondo ? 2 * MEDIDAS_SUB.fondos[e.fondo].x : 0
+  const ancho = (fichas: Ficha[]) => anchosDeRenglones({ fichas, lineas: [fichas.length] }, VERTICAL, estilo).anchos[0]
+  return paginas.flatMap((p) => {
+    const renglones: Ficha[][] = []
+    let k = 0
+    for (const n of p.lineas) {
+      renglones.push(p.fichas.slice(k, k + n))
+      k += n
+    }
+    if (e.fondo === 'bloque') return [{ ancho: (Math.max(...renglones.map(ancho)) + margen) * letra }]
+    if (e.fondo) return renglones.map((r) => ({ ancho: (ancho(r) + margen) * letra }))
+    // La píldora de cada palabra: su ancho, y su x desde el borde izquierdo del renglón, centrado en 540.
+    return renglones.flatMap((r) =>
+      r.map((f, j) => ({
+        x: 540 + (ancho(r.slice(0, j + 1)) - ancho([f]) - ancho(r) / 2) * letra,
+        ancho: ancho([f]) * letra
+      }))
+    )
+  })
+}
+
+test('el ASS y Remotion dibujan las páginas con sus renglones, con Pillow y sin él', sinPython, () => {
+  const estilos = [
+    { renglones: 2 },
+    { renglones: 2, fuente: 'anton' },
+    { renglones: 1, fuente: ANCHA },
+    { renglones: 2, plantilla: 'placa' },
+    { renglones: 3, plantilla: 'marcador' },
+    { renglones: 2, plantilla: 'bloque' }
+  ]
+  for (const estilo of estilos) {
     const subs = [SUBS[0], CON_ENORME]
     const paginas = paginarSubtitulos(subs, VERTICAL, estilo) as Pagina<(typeof subs)[number]>[]
     // Remotion recibe las páginas tal cual (con sus fichas y `lineas`).
@@ -365,25 +454,51 @@ test('el ASS y Remotion dibujan las páginas con sus renglones', sinPython, () =
       { subs, e: estilo }
     )
     assert.deepEqual(props.subtitulos, paginas)
-    // El ASS: en cada página, un diálogo por renglón con las fichas de ese renglón (los trozos, pegados).
-    const ass = conUnir<string>(
-      'print(json.dumps(unir.ass([], 1080, 1920, sub_estilo=datos["e"], subs_palabras=unir.paginar_subtitulos(datos["subs"], 1080, 1920, datos["e"]))))',
-      { subs, e: estilo }
-    )
-    const dialogos = ass.split('\n').filter((l) => l.startsWith('Dialogue: 1,'))
-    for (const p of paginas) {
-      let k = 0
-      for (const n of p.lineas) {
-        const renglon = p.fichas
-          .slice(k, k + n)
-          .map((f, j) => (j > 0 && !f.pegada ? ' ' : '') + f.t.toUpperCase())
-          .join('')
-        k += n
-        assert.ok(
-          dialogos.some((d) => d.replace(/\{[^}]*\}/g, '').endsWith(`,,${renglon}`)),
-          `falta el renglón «${renglon}»`
-        )
+    // El ASS: en cada página, un diálogo por renglón con las fichas de ese renglón (los trozos, pegados), con Pillow y
+    // sin él; sin Pillow mide con la tabla de anchos, la misma de las páginas.
+    const asses = PILS.map((pil) => {
+      const ass = conUnir<string>(
+        'print(json.dumps(unir.ass([], 1080, 1920, sub_estilo=datos["e"], subs_palabras=unir.paginar_subtitulos(datos["subs"], 1080, 1920, datos["e"]))))',
+        { subs, e: estilo },
+        pil
+      )
+      const que = `${JSON.stringify(estilo)} ${pil ? 'con' : 'sin'} Pillow`
+      const dialogos = ass.split('\n').filter((l) => l.startsWith('Dialogue: 1,'))
+      // El texto de cada diálogo, tras sus nueve campos y sin etiquetas.
+      const textos = new Set(dialogos.map((d) => d.replace(/\{[^}]*\}/g, '').replace(/^(?:[^,]*,){9}/, '')))
+      const renglones = paginas.flatMap((p) => {
+        let k = 0
+        return p.lineas.map((n) => {
+          const renglon = p.fichas
+            .slice(k, k + n)
+            .map((f, j) => (j > 0 && !f.pegada ? ' ' : '') + (estiloSub(estilo).mayusculas ? f.t.toUpperCase() : f.t))
+            .join('')
+          k += n
+          return renglon
+        })
+      })
+      for (const renglon of renglones) assert.ok(textos.has(renglon), `${que}: falta el renglón «${renglon}»`)
+      assert.equal(textos.size, new Set(renglones).size, `${que}: el ASS dibuja otros renglones: ${[...textos]}`)
+      // El fondo: la placa de cada renglón, la tarjeta de cada página, y la píldora bajo cada palabra que suena.
+      if (estilo.plantilla === 'placa') assert.equal(dibujos(ass, 'Tarjeta').length, renglones.length, que)
+      if (estilo.plantilla === 'bloque') assert.equal(dibujos(ass, 'Tarjeta').length, paginas.length, que)
+      if (estilo.plantilla === 'marcador') {
+        const palabras = paginas.reduce((n, p) => n + p.fichas.length, 0)
+        assert.equal(dibujos(ass, 'Pildora').length, palabras, que)
       }
+      return ass
+    })
+    // Sin Pillow, cada fondo y cada píldora miden lo que la tabla de las páginas, y la píldora cae en la x de su
+    // palabra. Con Pillow miden un poco menos: Pillow suma el ajuste entre pares de letras (kerning), como libass.
+    if (estilo.plantilla) {
+      const esperados = fondosDeTabla(paginas, estilo)
+      const sinPillow = dibujos(asses[asses.length - 1], estilo.plantilla === 'marcador' ? 'Pildora' : 'Tarjeta')
+      assert.equal(sinPillow.length, esperados.length)
+      esperados.forEach((f, i) => {
+        const que = `${JSON.stringify(estilo)} sin Pillow, fondo ${i}`
+        assert.ok(Math.abs(sinPillow[i].ancho - f.ancho) <= 0.1, `${que}: ${sinPillow[i].ancho} y ${f.ancho}`)
+        if (f.x !== undefined) assert.ok(Math.abs(sinPillow[i].x - f.x) <= 0.1, `${que}: x ${sinPillow[i].x} y ${f.x}`)
+      })
     }
   }
   // Remotion y la previa ponen un salto en cada renglón, fuera de la palabra, y no dejan que el navegador parta otro.
@@ -440,19 +555,22 @@ test('un proyecto de antes se guarda igual byte a byte y se exporta igual', sinP
   // la paleta (antes, la caja cuadrada de libass de 11 px y su color fijo), sin el espaciado de 0,75 px, con la letra
   // centrada en su renglón y el acento de Placa (#fbbf24 en vez de #ffe600). Los textos encima quedan iguales.
   const doc = JSON.parse(viejo)
-  const [conPaginas, sinPaginas] = conUnir<string[]>(
-    [
-      'e = datos["subEstilo"]',
-      'subs = datos["subs"]',
-      'print(json.dumps([unir.ass([], 1080, 1920, sub_estilo=e, textos=datos["textos"], subs_palabras=p)',
-      '                  for p in (unir.paginar_subtitulos(subs, 1080, 1920, e), subs)]))'
-    ].join('\n'),
-    { ...doc, subs: [...SUBS, ...doc.subtitulos] }
-  )
-  assert.equal(conPaginas, sinPaginas)
-  assert.ok(conPaginas.includes(ASS_VIEJO), conPaginas)
-  assert.ok(conPaginas.includes(ASS_VIEJO_SUBS), conPaginas)
-  assert.ok(conPaginas.includes(ASS_VIEJO_TEXTO), conPaginas)
+  for (const pil of PILS) {
+    const [conPaginas, sinPaginas] = conUnir<string[]>(
+      [
+        'e = datos["subEstilo"]',
+        'subs = datos["subs"]',
+        'print(json.dumps([unir.ass([], 1080, 1920, sub_estilo=e, textos=datos["textos"], subs_palabras=p)',
+        '                  for p in (unir.paginar_subtitulos(subs, 1080, 1920, e), subs)]))'
+      ].join('\n'),
+      { ...doc, subs: [...SUBS, ...doc.subtitulos] },
+      pil
+    )
+    assert.equal(conPaginas, sinPaginas)
+    assert.ok(conPaginas.includes(ASS_VIEJO), conPaginas)
+    assert.ok(conPaginas.includes(pil ? ASS_VIEJO_SUBS : ASS_VIEJO_SUBS_SIN_PILLOW), conPaginas)
+    assert.ok(conPaginas.includes(ASS_VIEJO_TEXTO), conPaginas)
+  }
 })
 
 test('el Editor avisa cuando la caja de subtítulos entra en la franja de botones', () => {
@@ -482,6 +600,13 @@ const ASS_VIEJO = [
 const ASS_VIEJO_SUBS = [
   'Dialogue: 0,0:00:00.00,0:00:06.30,Tarjeta,,0,0,0,,{\\an7\\pos(70.7,1019.6)\\p1}m 13.5 0.0 l 925.1 0.0 b 932.6 0.0 938.6 6.0 938.6 13.5 l 938.6 95.2 b 938.6 102.7 932.6 108.7 925.1 108.7 l 13.5 108.7 b 6.0 108.7 0.0 102.7 0.0 95.2 l 0.0 13.5 b 0.0 6.0 6.0 0.0 13.5 0.0{\\p0}',
   'Dialogue: 1,0:00:00.00,0:00:00.25,Base,,0,0,0,,{\\an5\\pos(540,1074)}{\\c&H0024BFFB&}¿QUÉ {\\c&H00FFFFFF&}PASÓ AQUÍ? ESTA'
+].join('\n')
+// Sin Pillow el renglón se mide con la tabla de anchos, sin el ajuste entre pares de letras (kerning) que Pillow y
+// libass suman: «¿QUÉ PASÓ AQUÍ? ESTA» mide 905 px (886 con el ajuste), más que los 897 de su caja, y «ESTA» baja al
+// renglón siguiente.
+const ASS_VIEJO_SUBS_SIN_PILLOW = [
+  'Dialogue: 0,0:00:00.00,0:00:06.30,Tarjeta,,0,0,0,,{\\an7\\pos(171.3,1019.6)\\p1}m 13.5 0.0 l 724.0 0.0 b 731.4 0.0 737.5 6.0 737.5 13.5 l 737.5 95.2 b 737.5 102.7 731.4 108.7 724.0 108.7 l 13.5 108.7 b 6.0 108.7 0.0 102.7 0.0 95.2 l 0.0 13.5 b 0.0 6.0 6.0 0.0 13.5 0.0{\\p0}',
+  'Dialogue: 1,0:00:00.00,0:00:00.25,Base,,0,0,0,,{\\an5\\pos(540,1074)}{\\c&H0024BFFB&}¿QUÉ {\\c&H00FFFFFF&}PASÓ AQUÍ?'
 ].join('\n')
 const ASS_VIEJO_TEXTO =
   'Dialogue: 1,0:00:01.00,0:00:03.00,Overlay,,0,0,0,,{\\pos(432,576)\\an5\\fscx100\\fscy100\\fnInter ExtraBold\\fs81.67\\c&H00FFFFFF&\\move(432,621,432,576,0,220)\\fad(120,120)\\3c&H00110E0B&\\bord21\\shad0}Título'

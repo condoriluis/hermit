@@ -12,13 +12,15 @@
  * - Los tres renderers, estilo por estilo, en los cuadros de la auditoría 22.A, con su tolerancia (MAD de zona ≤ 5
  *   contra el cuadro suelto de Remotion) y el ancho del relleno del ASS dentro del 2 %. Remotion y la previa necesitan
  *   sus dependencias y un Chromium: sin ellos esa prueba se salta y dice por qué. El test no instala nada.
+ * - Sin Pillow (no está en el CI ni siempre en la app instalada), el ASS mide con la tabla de anchos y dibuja cada estilo
+ *   como con Pillow: el ASS se quema también con un `PIL` que no se deja importar primero en `PYTHONPATH`.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { PLANTILLAS_SUB } from '../shared/recortes.ts'
@@ -38,6 +40,7 @@ const hayPil = hay && spawnSync(python, ['-c', 'import PIL']).status === 0
 
 let carpeta = ''
 let scripts = ''
+let sinPil = ''
 
 before(() => {
   carpeta = mkdtempSync(join(tmpdir(), 'hermit-subtitulos-renderers-'))
@@ -50,14 +53,19 @@ before(() => {
   // Las fuentes también: el ASS mide cada palabra con el mismo TTF que quema.
   cpSync(join(VIDEO_BASE, 'assets', 'fonts'), join(base, 'assets', 'fonts'), { recursive: true })
   scripts = join(base, 'scripts')
+  // Un `PIL` que no se deja importar, como en una máquina sin Pillow.
+  sinPil = join(carpeta, 'sin-pil')
+  mkdirSync(join(sinPil, 'PIL'), { recursive: true })
+  writeFileSync(join(sinPil, 'PIL', '__init__.py'), 'raise ImportError("sin Pillow")\n')
 })
 
 after(() => {
   if (carpeta) rmSync(carpeta, { recursive: true, force: true })
 })
 
-/** Corre `codigo` con `unir` importado; sus argumentos le llegan en `datos` (JSON por la entrada). */
-function conUnir(codigo: string, datos: unknown): string {
+/** Corre `codigo` con `unir` importado; sus argumentos le llegan en `datos` (JSON por la entrada). Con `pil` en falso,
+ *  sin Pillow. */
+function conUnir(codigo: string, datos: unknown, pil = true): string {
   const prog = [
     'import json, sys',
     'sys.path.insert(0, sys.argv[1])',
@@ -68,8 +76,10 @@ function conUnir(codigo: string, datos: unknown): string {
   ].join('\n')
   const dir = join(carpeta, 'proyecto')
   mkdirSync(dir, { recursive: true })
+  const antes = process.env.PYTHONPATH
   const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', prog, scripts], {
     cwd: dir,
+    env: pil ? process.env : { ...process.env, PYTHONPATH: antes ? `${sinPil}${delimiter}${antes}` : sinPil },
     input: JSON.stringify(datos),
     encoding: 'utf8'
   })
@@ -96,18 +106,25 @@ function rgb(png: string, w: number, h: number): Imagen {
 }
 
 /** El ASS de `unir.ass()` quemado con libass como lo quema `unir.py` (filtro `ass` con el maquetado completo y el
- *  `fontsdir` de video-base), sobre el gris en RGB, en el cuadro `cuadro`. */
-function quemarAss(nombre: string, est: Record<string, string>, subs: unknown[], cuadro: number, w = 1080, h = 1920) {
-  const ass = join(carpeta, `${nombre}.ass`)
+ *  `fontsdir` de video-base), sobre el gris en RGB, en el cuadro `cuadro`. Con `pil` en falso, el ASS sale sin Pillow. */
+function quemarAss(
+  nombre: string,
+  est: Record<string, string>,
+  subs: unknown[],
+  cuadro: number,
+  { w = 1080, h = 1920, pil = true } = {}
+) {
+  const ass = join(carpeta, `${nombre}${pil ? '' : '-sin-pil'}.ass`)
   if (!existsSync(ass)) {
     const texto = conUnir(
       'sys.stdout.write(unir.ass([], datos["w"], datos["h"], sub_estilo=datos["est"], textos=[], subs_palabras=datos["subs"]))',
-      { w, h, est, subs }
+      { w, h, est, subs },
+      pil
     )
     writeFileSync(ass, texto)
   }
   const fuentes = join(VIDEO_BASE, 'assets', 'fonts').replaceAll('\\', '/').replace(':', '\\:')
-  const png = join(carpeta, `${nombre}-${cuadro}.png`)
+  const png = join(carpeta, `${nombre}${pil ? '' : '-sin-pil'}-${cuadro}.png`)
   const r = spawnSync('ffmpeg', [
     ...['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=0x9aa0a6:s=${w}x${h}:r=30:d=10,format=rgb24`],
     ...[
@@ -290,14 +307,43 @@ test('T1: la palabra activa del ASS cae en su sitio', { skip: !hay && 'sin Pytho
   // activa cae justo donde la línea la deja.
   const est = { plantilla: 'nitido', acento: '#ffffff' }
   const sub = [SUBS[0]]
-  const a = quemarAss('activa', est, sub, 18) // 0,60 s: «¿QUÉ»
-  const b = quemarAss('activa', est, sub, 66) // 2,20 s: «AQUÍ?»
-  const zona = union([caja(a), caja(b)])
-  const mad = madZona(a, b, zona)
-  assert.ok(
-    mad <= 5,
-    `la palabra activa no cae en su sitio: MAD de zona ${mad.toFixed(2)} entre la 1.ª y la 3.ª activa`
-  )
+  for (const pil of [true, false]) {
+    if (pil && !hayPil) continue
+    const a = quemarAss('activa', est, sub, 18, { pil }) // 0,60 s: «¿QUÉ»
+    const b = quemarAss('activa', est, sub, 66, { pil }) // 2,20 s: «AQUÍ?»
+    const zona = union([caja(a), caja(b)])
+    const mad = madZona(a, b, zona)
+    assert.ok(
+      mad <= 5,
+      `${pil ? 'con' : 'sin'} Pillow, la palabra activa no cae en su sitio: MAD de zona ${mad.toFixed(2)} entre la 1.ª y la 3.ª activa`
+    )
+  }
+})
+
+// --- Sin Pillow ------------------------------------------------------------------------------------------------
+
+test('sin Pillow, el ASS dibuja cada estilo como con Pillow', {
+  skip: !hayPil && 'sin Python con Pillow o sin FFmpeg: no hay con qué comparar'
+}, async (t) => {
+  // Sin Pillow el ASS mide con la tabla de anchos, sin el ajuste entre pares de letras (kerning) que Pillow suma: los
+  // renglones, los fondos y la píldora caen donde caen con Pillow, con la tolerancia de los renderers.
+  for (const tpl of PLANTILLAS)
+    for (const frame of CUADROS) {
+      const con = quemarAss(`r-${tpl}`, { plantilla: tpl }, SUBS, frame)
+      const sin = quemarAss(`r-${tpl}`, { plantilla: tpl }, SUBS, frame, { pil: false })
+      const [cc, cs] = [caja(con), caja(sin)]
+      assert.ok(cc && cs, `${tpl} ${frame}: el ASS no dibujó nada`)
+      const mad = madZona(sin, con, union([cc, cs]))
+      const [bc, bs] = [caja(con, blanco), caja(sin, blanco)]
+      const [wc, ws] = [bc ? bc.x1 - bc.x0 : 0, bs ? bs.x1 - bs.x0 : 0]
+      await t.test(
+        `${tpl} ${frame}: MAD de zona ${mad.toFixed(2)}, relleno de ${ws} px sin Pillow y ${wc} con él`,
+        () => {
+          assert.ok(mad <= 5)
+          assert.ok(Math.abs(ws - wc) <= wc * 0.02)
+        }
+      )
+    }
 })
 
 // --- T2: el cuadro de la capa ------------------------------------------------------------------------------------
@@ -461,11 +507,13 @@ test('los tres renderers dibujan cada estilo como el cuadro suelto de Remotion',
       const remotion = rgb(join(dir, `remotion-${tpl}-${frame}.png`), 1080, 1920)
       const previa = rgb(join(dir, `previa-${tpl}-${frame}.png`), 1080, 1920)
       const ass = quemarAss(`r-${tpl}`, { plantilla: tpl }, SUBS, frame)
+      const assSinPil = quemarAss(`r-${tpl}`, { plantilla: tpl }, SUBS, frame, { pil: false })
       const [cr, cp, ca] = [caja(remotion), caja(previa), caja(ass)]
       assert.ok(cr && cp && ca, `${tpl} ${frame}: un renderer no dibujó nada`)
       const zona = union([cr, cp, ca])
       const madPrevia = madZona(previa, remotion, zona)
       const madAss = madZona(ass, remotion, zona)
+      const madAssSinPil = madZona(assSinPil, remotion, union([cr, cp, caja(assSinPil)]))
       await t.test(`${tpl} ${frame}: previa ↔ Remotion, MAD de zona ${madPrevia.toFixed(2)}`, () => {
         assert.ok(madPrevia <= 5)
       })
@@ -474,6 +522,13 @@ test('los tres renderers dibujan cada estilo como el cuadro suelto de Remotion',
         { todo: madAss > 5 && ASS_PENDIENTE[`${tpl} ${frame}`] },
         () => {
           assert.ok(madAss <= 5)
+        }
+      )
+      await t.test(
+        `${tpl} ${frame}: ASS sin Pillow ↔ Remotion, MAD de zona ${madAssSinPil.toFixed(2)}`,
+        { todo: madAssSinPil > 5 && ASS_PENDIENTE[`${tpl} ${frame}`] },
+        () => {
+          assert.ok(madAssSinPil <= 5)
         }
       )
       // T1: el ancho del relleno blanco (sin el trazo, que es del estilo) en el ASS, dentro del 2 % del de Remotion.
