@@ -946,6 +946,8 @@ def cargar_audios() -> list[dict]:
         fade_out = max(0.0, min(10.0, float(a.get("fadeOut", 0) or 0)))
         ducking = max(0.0, min(0.95, float(a.get("ducking", 0) or 0)))
         origen = a.get("origenClip") if isinstance(a.get("origenClip"), str) and a.get("origenClip") else None
+        # La velocidad del clip del que se separó (`PistaAudio.velocidad`): dura `(fin - inicio) / velocidad`.
+        vel = float(a["velocidad"]) if isinstance(a.get("velocidad"), (int, float)) else 1.0
         item = {
             "src": ruta,
             "inicio": inicio,
@@ -959,10 +961,28 @@ def cargar_audios() -> list[dict]:
         }
         if origen:
             item["origenClip"] = origen
+        if abs(vel - 1.0) > 0.001:
+            item["velocidad"] = max(0.25, min(4.0, vel))
         if isinstance(a.get("id"), str):
             item["id"] = a["id"]
         audios.append(item)
     return audios
+
+
+def velocidad_de(ex: dict) -> float:
+    """La velocidad de un audio extra (0.25..4; sin ella, 1): `velocidadDe` de shared/recortes.ts."""
+    return max(0.25, min(4.0, float(ex.get("velocidad", 1.0) or 1.0)))
+
+
+def factor_ducking(ex: dict, suena: bool) -> float:
+    """Lo que multiplica el ducking al volumen de un audio extra mientras suena (`suena`) o no voz: `factorDucking` de
+    shared/recortes.ts, la regla de la previa (Spec 15.C), sin su redondeo. `1 - ducking` (tope 0,95) bajo la voz; 1
+    fuera de ella, con un ducking de 0,01 o menos (los sonidos entran con 0) y en la voz misma (`origenClip`: un audio
+    separado de un clip nunca baja, ni bajo su propio tramo). `server/unir-montaje.test.ts` compara las dos."""
+    duck = max(0.0, min(0.95, float(ex.get("ducking", 0) or 0)))
+    if ex.get("origenClip") or duck <= 0.01 or not suena:
+        return 1.0
+    return 1.0 - duck
 
 
 def fuentes_declaradas() -> list[tuple[str, Path]] | None:
@@ -1369,6 +1389,9 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
                     at = ",".join(_atempo_chain(vel))
                     filtros.append(f"{a_chain}{at}[ca{i}]" if at else f"{a_chain}anull[ca{i}]")
                 else:
+                    # Mudo o sin audio (también al separarlo): el silencio de su largo a esa velocidad, y lo del
+                    # `concat` a ningún sitio. FFmpeg no deja una salida sin conectar: antes, el export fallaba.
+                    filtros.append(f"{a_chain}anullsink")
                     filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={max(d, 0.01):.3f},asetpts=PTS-STARTPTS[ca{i}]")
             else:
                 filtros.append(f"{a_chain}anull[ca{i}]")
@@ -1409,13 +1432,20 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             inp = len(unicos) + j
             ini = max(0.0, float(ex.get("inicio", 0) or 0))
             fin = float(ex.get("fin") or 0)
-            d_ex = max(0.01, (fin - ini) if fin > ini else max(0.01, total - float(ex.get("en", 0) or 0)))
+            # Lo que dura en la salida: su tramo de fuente entre su velocidad (la del clip del que se separó).
+            vel_ex = velocidad_de(ex)
+            d_ex = max(0.01, (fin - ini) / vel_ex if fin > ini else max(0.01, total - float(ex.get("en", 0) or 0)))
             en = max(0.0, float(ex.get("en", 0) or 0))
             vol = max(0.0, min(2.0, float(ex.get("volumen", 1.0))))
             f_in = max(0.0, min(float(ex.get("fadeIn", 0) or 0), d_ex * 0.9))
             f_out = max(0.0, min(float(ex.get("fadeOut", 0) or 0), d_ex * 0.9))
-            duck = max(0.0, min(0.95, float(ex.get("ducking", 0) or 0)))
-            cad_ex = [f"[{inp}:a]atrim=start={ini:.3f}:end={ini + d_ex:.3f}", "asetpts=PTS-STARTPTS"]
+            factor = factor_ducking(ex, True)
+            cad_ex = [f"[{inp}:a]atrim=start={ini:.3f}:end={ini + d_ex * vel_ex:.3f}", "asetpts=PTS-STARTPTS"]
+            if abs(vel_ex - 1.0) > 0.01:
+                cad_ex.extend(_atempo_chain(vel_ex))
+            if ex.get("origenClip") and limpiar_audio:
+                # El audio separado de un clip se limpia como cuando sonaba enlazado (Spec 15.C); la música, no.
+                cad_ex.append(LIMPIAR)
             if f_in > 0.01:
                 cad_ex.append(f"afade=t=in:st=0:d={f_in:.3f}")
             if f_out > 0.01:
@@ -1427,9 +1457,9 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             delay = int(round(en * 1000))
             if delay > 0:
                 cad_ex.append(f"adelay={delay}|{delay}")
-            if duck > 0.01 and rangos_duck:
+            if factor < 1.0 and rangos_duck:
                 cond = "+".join(f"between(t,{a0:.3f},{b0:.3f})" for a0, b0 in rangos_duck)
-                vol_duck = vol * (1.0 - duck)
+                vol_duck = vol * factor
                 cad_ex.append(f"volume='if({cond},{vol_duck:.3f},{vol:.3f})':eval=frame")
             elif abs(vol - 1.0) > 0.001:
                 cad_ex.append(f"volume={vol:.3f}")
@@ -1905,16 +1935,19 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
     sonido.unlink(missing_ok=True)
 
 
-def audio_de_uno(extras: list[dict], voz_rangos: list[tuple[float, float]], largo: float) -> tuple[list[str], str, str]:
+def audio_de_uno(extras: list[dict], voz_rangos: list[tuple[float, float]], largo: float,
+                 limpiar: bool = True) -> tuple[list[str], str, str]:
     """El grafo de un solo audio de la línea (Spec 15.L): el de la mezcla (`unir`) restringido a sus piezas (una, o las
     de un audio separado de un clip), sin la pista principal ni los otros audios, desde que entra hasta que acaba. Su
-    recorte, su volumen, sus fundidos y su ducking salen como se oyen: no hay otra cadena que los repita."""
+    recorte, su velocidad, su limpieza (`limpiar`, la de la mezcla), su volumen, sus fundidos y su ducking salen como se
+    oyen: no hay otra cadena que los repita."""
     def fin(ex: dict) -> float:
         en = float(ex.get("en", 0) or 0)
         ini, f = float(ex.get("inicio", 0) or 0), float(ex.get("fin") or 0)
-        return en + ((f - ini) if f > ini else max(0.01, largo - en))
+        return en + ((f - ini) / velocidad_de(ex) if f > ini else max(0.01, largo - en))
     desde = min(float(ex.get("en", 0) or 0) for ex in extras)
-    m = unir([], [], None, 16, 16, audios_extra=extras, voz_rangos=voz_rangos, fondo=max(fin(ex) for ex in extras))
+    m = unir([], [], None, 16, 16, audios_extra=extras, voz_rangos=voz_rangos, limpiar_audio=limpiar,
+             fondo=max(fin(ex) for ex in extras))
     entradas, grafo, salida = m.audio
     return entradas, f"{grafo};{salida}atrim=start={desde:.3f},asetpts=PTS-STARTPTS[uno]", "[uno]"
 
@@ -2482,7 +2515,7 @@ def exportar_audio(montaje: Montaje, formato: str, audio_id: str | None, extras:
         propios = [ex for ex in extras if ex.get("id") == audio_id]
         if not propios:
             sys.exit(f"No hay un audio «{audio_id}» que suene en la línea de tiempo.")
-        mezclar(audio_de_uno(propios, voz_rangos, largo), revision, False, formato, audio_bitrate, tmp)
+        mezclar(audio_de_uno(propios, voz_rangos, largo, not es_post), revision, False, formato, audio_bitrate, tmp)
     elif formato == "m4a":
         hecho, _ = hacer_audio(montaje, cache, not es_post, audio_bitrate)
         shutil.copyfile(hecho, tmp)
@@ -2963,7 +2996,9 @@ def main() -> None:
         clips_final.append(tts[c.stem]["mp4"] if (cid == c.stem and c.stem in tts) else c)
         r = recortes.get(cid) or {}
         vol_c = float(r.get("volumen", 1) if r.get("volumen") is not None else 1)
-        mudo_c = silencio_global or bool(r.get("silencio")) or bool(r.get("audioSeparado") and not tts.get(c.stem)) or vol_c <= 0.001 or es_imagen(c)
+        # Con el audio separado, el clip calla: lo que suena son sus pistas separadas, también en una escena TTS (su
+        # pista es la voz generada, 15.C), como en la previa.
+        mudo_c = silencio_global or bool(r.get("silencio")) or bool(r.get("audioSeparado")) or vol_c <= 0.001 or es_imagen(c)
         audios.append({
             "volumen": 0.0 if mudo_c else vol_c,
             "silencio": mudo_c,
@@ -2981,9 +3016,11 @@ def main() -> None:
             "videoOculto": oculto_global,
             **({"imagen": True} if es_imagen(c) else {}),
         })
+    # Dónde suena voz, para el ducking: `rangosDeVoz` de shared/recortes.ts, la regla de la previa. Cada pieza que suena
+    # (un congelado no suena) y cada pista separada de un clip que suena, lo que dura a su velocidad.
     voz_rangos: list[tuple[float, float]] = []
     for pi, pz in enumerate(piezas):
-        if not audios[pi]["silencio"]:
+        if not audios[pi]["silencio"] and piezas_meta[pi].get("congelarEn") is None:
             voz_rangos.append((S[pi], S[pi] + duras[pi]))
     # Si la pista separada ya tiene inicio/fin explícitos, se respeta su recorte/posición; si fin==0, sigue los tramos.
     audios_extra_final = []
@@ -3003,7 +3040,8 @@ def main() -> None:
                         audios_extra_final.append({**a, "ruta": a["src"], "inicio": a0, "fin": b0, "en": S[pi] + dentro(pz["segs"], pz["segs"][0][0], a0)})
                 continue
         if not a.get("silencio") and oc:
-            voz_rangos.append((a["en"], a["en"] + max(0.0, (a["fin"] - a["inicio"]) if a["fin"] > a["inicio"] else 0.0)))
+            dur_a = (a["fin"] - a["inicio"]) / velocidad_de(a) if a["fin"] > a["inicio"] else 0.0
+            voz_rangos.append((a["en"], a["en"] + max(0.0, dur_a)))
         audios_extra_final.append({**a, "ruta": a["src"]})
     montaje = unir(clips_final, [list(map(tuple, p["segs"])) for p in piezas], bordes, ancho, alto, audios=audios, audios_extra=audios_extra_final, voz_rangos=voz_rangos, piezas_meta=piezas_meta, fps_salida=fps_salida, limpiar_audio=not es_post, fondo=largo)
     reloj = _etapa("Preparar montaje", reloj)
