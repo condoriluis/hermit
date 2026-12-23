@@ -150,3 +150,27 @@ export function conCapas<C extends CapaHtml>(
   });
   return { clips: fuera, corridas };
 }
+
+/**
+ * Los fantasmas de las tarjetas, al día con su tarjeta: el director escribe cada uno en su capa (un adorno, que no se
+ * edita) con el id de su tarjeta (`data-tarjeta`), y aquí toma el tramo de la tarjeta ya fundida (movida o recortada) y
+ * su primer texto (el número, o el titular si no hay número). Si el texto cambió, la letra se vuelve a medir como en el
+ * director (`textos` de `components/director.py`): lo más grande que cabe en el ancho, hasta el 42 % del alto. Un
+ * fantasma cuya tarjeta no cambió es el mismo objeto: un video de antes da a la plantilla lo mismo que antes.
+ */
+export function conFantasmas<C extends CapaHtml>(clips: C[], ancho: number, alto: number): C[] {
+  const porId = new Map(clips.map((c) => [c.id, c]));
+  return clips.map((c) => {
+    const de = /\sdata-tarjeta="([^"]+)"/.exec(c.html)?.[1];
+    const tarjeta = de ? porId.get(de) : undefined;
+    if (!tarjeta) return c;
+    const texto = piezasDeTexto(tarjeta.html)[0];
+    let html = c.html;
+    if (texto && texto !== piezasDeTexto(c.html)[0]) {
+      const tam = Math.round(Math.min(alto * 0.42, (ancho * 0.92) / Math.max(1, [...texto].length * 0.48)));
+      html = conTextos(html, [texto]).replace(/font-size:\d+(\.\d+)?px/, `font-size:${tam}px`);
+    }
+    if (html === c.html && tarjeta.f0 === c.f0 && tarjeta.f1 === c.f1) return c;
+    return { ...c, html, f0: tarjeta.f0, f1: tarjeta.f1 };
+  });
+}
