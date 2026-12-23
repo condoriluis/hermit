@@ -1,6 +1,7 @@
 /** Modelo compartido del editor de clips (frutinovela / cards con `clips`). Lo leen el servidor, la web y el agente. */
 
 import { clamp, tiempoSrt } from './formato.ts'
+import { MEDIDAS_SUB } from './subtitulos.ts'
 
 export type CorteClip = { t: number; transicion?: string; transicionDur?: number }
 export type Quita = [number, number]
@@ -82,6 +83,9 @@ export type EstiloSubtitulo = {
   color?: string
   acento?: string
   posicionY?: number
+  /** El máximo de renglones (1-3): un subtítulo más largo se parte en páginas de renglones parejos. Sin él (los
+   *  proyectos de antes), sin límite. */
+  renglones?: number
   /** Tipografía de los subtítulos (id de `FUENTES_TEXTO`); sin definir = Inter. */
   fuente?: FuenteTexto
   /** Color de la caja de selección de la palabra marcada (`caja`), #rrggbb; sin él no se dibuja caja. */
@@ -131,6 +135,8 @@ export type OverlayTexto = {
   color?: string
   fondo?: string
   animacion?: AnimacionTexto
+  /** Su letra en px de video, sin depender de los subtítulos. Sin él (los textos de antes), el 90 % de la de ellos. */
+  tamano?: number
   /** Fila en la línea de tiempo (0 = superior). */
   fila?: number
   /** Tipografía del texto (id de `FUENTES_TEXTO`); sin definir = Inter. */
@@ -723,7 +729,7 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
     const animacion =
       o.animacion === 'fade' || o.animacion === 'pop' || o.animacion === 'slide' || o.animacion === 'ninguna'
         ? o.animacion
-        : 'pop'
+        : MEDIDAS_SUB.animacion
     const x = Number.isFinite(num(o.x)) ? clamp(Math.round(num(o.x) * 1000) / 1000, 0.05, 0.95) : 0.5
     const y = Number.isFinite(num(o.y)) ? clamp(Math.round(num(o.y) * 1000) / 1000, 0.08, 0.92) : 0.22
     const escala = Number.isFinite(num(o.escala)) ? clamp(Math.round(num(o.escala) * 100) / 100, 0.5, 2.5) : 1
@@ -733,6 +739,7 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
     const fila = Number.isFinite(filaRaw) ? clamp(Math.round(filaRaw), 0, 23) : undefined
     const fuente =
       typeof o.fuente === 'string' && FUENTES_TEXTO_SET.has(o.fuente) ? (o.fuente as FuenteTexto) : undefined
+    const tamano = num(o.tamano)
     out.push({
       id,
       texto,
@@ -745,6 +752,7 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
       escala,
       color,
       ...(fondo ? { fondo } : {}),
+      ...(Number.isFinite(tamano) ? { tamano: clamp(Math.round(tamano * 2) / 2, 20, 200) } : {}),
       ...(fila !== undefined ? { fila } : {}),
       ...(fuente ? { fuente } : {}),
       ...(o.ref === true ? { ref: true } : {})
@@ -851,6 +859,8 @@ export function normalizarEstiloSubtitulo(crudo: unknown): EstiloSubtitulo | und
   if (typeof o.cajaColor === 'string' && HEX_COLOR.test(o.cajaColor)) out.cajaColor = o.cajaColor
   const posY = num(o.posicionY)
   if (Number.isFinite(posY)) out.posicionY = clamp(Math.round(posY * 100) / 100, 0.1, 0.92)
+  const renglones = num(o.renglones)
+  if (Number.isFinite(renglones)) out.renglones = clamp(Math.round(renglones), 1, 3)
   if (typeof o.fuente === 'string' && FUENTES_TEXTO_SET.has(o.fuente)) out.fuente = o.fuente as FuenteTexto
   const colores = o.colores
   if (colores && typeof colores === 'object' && !Array.isArray(colores)) {

@@ -19,6 +19,13 @@ export const MEDIDAS = {
   margenX: 0.06,
   interlineado: 1.2,
   subirSlide: 45,
+  animacion: 'pop',
+  textosAncho: 0.86,
+  renglones: 2,
+  anchoMayus: 0.74,
+  anchoMinus: 0.6,
+  anchoEspacio: 0.3,
+  franjaBotones: 0.84,
   espaciado: {
     clasico: 0.01,
     impacto: 0.01,
