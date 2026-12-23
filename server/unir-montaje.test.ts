@@ -10,6 +10,7 @@ import {
   type ClipRecorte,
   calcularPosiciones,
   DURACION_POR_TRANSICION,
+  duracionTransicion,
   factorDucking,
   PARAMS_TRANSICION,
   type PistaAudio,
@@ -1175,9 +1176,9 @@ test('un clip sin keyframes arma el mismo grafo que antes', { skip: !hay }, () =
 
 /**
  * Lo que daba `unir.py` antes de la Spec 22.D1 (en eb784e0) con las 12 transiciones de xfade, una en cada unión de 13
- * clips de 1 s, y con un proyecto sin ninguna: el mismo grafo de cada tramo y del audio. `fadeblack` y `fadewhite` van
- * con su duración: sin ella, ahora duran lo de su tipo (0,6 y 0,3 s, decisión 5). Si un cambio a propósito los mueve,
- * se vuelven a sacar del código de antes, nunca del nuevo.
+ * clips de 1 s, y con un proyecto sin ninguna: el mismo grafo de cada tramo y del audio. `VIEJAS` lleva `fade`,
+ * `fadeblack` y `fadewhite` sin `transicionDur`, que duran 0,4 s como siempre. Si un cambio a propósito los mueve, se
+ * vuelven a sacar del código de antes, nunca del nuevo.
  */
 const DOCE: Record<string, object> = {
   'esc-01': { transicion: 'fade' },
@@ -1214,6 +1215,18 @@ const GRAFOS_SIN_TRANSICION = [
   'tramo1:7aeffd78bb72a499',
   'tramo2:0b52c93cf8da4881'
 ]
+const VIEJAS: Record<string, object> = {
+  'esc-01': { transicion: 'fadeblack' },
+  'esc-02': { transicion: 'fadewhite' },
+  'esc-03': { transicion: 'fade' }
+}
+const GRAFOS_VIEJAS = [
+  'audio0:4c7e6edb07c82e44',
+  'tramo0:1285fd85577191e7',
+  'tramo1:f1a0106827b98622',
+  'tramo2:fc80bd892923ea02',
+  'tramo3:c685abb4ad013ad6'
+]
 const CLAVE_DOCE = '189dfadfc2d199acea209db39bcd7a14d05b1b15b7b883f948b827c64224a57b'
 
 test('las 12 transiciones de xfade, también las que salen del menú, exportan con el grafo de antes', {
@@ -1224,6 +1237,18 @@ test('las 12 transiciones de xfade, también las que salen del menú, exportan c
   const largo = 13 - [0.4, 0.5, 0.5, 0.4, 0.4, 0.3, 0.4, 0.4, 0.4, 0.4, 0.4, 0.7].reduce((a, b) => a + b, 0)
   sinCongelar(r, largo)
   assert.deepEqual(grafos(proyecto), GRAFOS_DOCE)
+})
+
+test('un fadeblack, un fadewhite y un fade de antes sin su duración duran 0,4 s, con el grafo de antes', {
+  skip: !hay
+}, () => {
+  const proyecto = join(carpeta, 'trabajo', 'viejas')
+  sinCongelar(exportar('viejas', 4, 1, 30, VIEJAS), 4 - 3 * 0.4)
+  assert.deepEqual(grafos(proyecto), GRAFOS_VIEJAS)
+})
+
+test('un Zoom sin su duración dura lo suyo, 0,4 s', { skip: !hay }, () => {
+  sinCongelar(exportar('zoom-sin-dur', 2, 1, 30, { 'esc-01': { transicion: 'zoom' } }), 2 - 0.4)
 })
 
 test('un proyecto sin transiciones exporta con el grafo de antes', { skip: !hay }, () => {
@@ -1494,7 +1519,8 @@ test('lo que vale cada transición sin sus ajustes es lo mismo en unir.py y en e
     'sys.path.insert(0, sys.argv[1])',
     'import unir',
     'print(json.dumps({"params": unir.PARAMS_TRANSICION, "dur": unir.DURACION_POR_TRANSICION,',
-    '    "ids": sorted(unir.TRANSICIONES), "curvas": list(unir.CURVAS)}))'
+    '    "ids": sorted(unir.TRANSICIONES), "curvas": list(unir.CURVAS),',
+    '    "sin_dur": {t: unir.dur_transicion(t, None) for t in sorted(unir.TRANSICIONES)}}))'
   ].join('\n')
   const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stderr)
@@ -1502,6 +1528,9 @@ test('lo que vale cada transición sin sus ajustes es lo mismo en unir.py y en e
   assert.deepEqual(py.params, PARAMS_TRANSICION)
   assert.deepEqual(py.dur, DURACION_POR_TRANSICION)
   assert.deepEqual(py.ids, [...TRANSICIONES].sort())
+  // Sin `transicionDur`, lo mismo que el modelo: 0,4 s las 12 de antes, la suya las 5 nuevas.
+  assert.deepEqual(py.sin_dur, Object.fromEntries([...TRANSICIONES].sort().map((t) => [t, duracionTransicion(t)])))
+  assert.equal(py.sin_dur.fadeblack, 0.4)
   assert.deepEqual(
     py.curvas,
     CURVAS_ANIM.map((c) => c.id)

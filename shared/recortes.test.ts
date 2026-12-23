@@ -51,6 +51,7 @@ import {
   tramosDe,
   bloquesDe,
   DURACION_POR_TRANSICION,
+  duracionAlElegir,
   duracionTransicion,
   limpiarAjuste,
   normalizarParamsTransicion,
@@ -778,7 +779,9 @@ test('el menú tiene las 8 de la decisión 2, y las 9 que salen siguen valiendo'
   for (const id of ['dissolve', 'radial']) assert.equal(limpiarAjuste({ transicion: id })?.transicion, id)
 })
 
-test('cada transición tiene su duración por defecto, y solo se guarda la que es otra', () => {
+test('cada transición tiene su duración al elegirla; sin `transicionDur`, solo las nuevas toman la suya', () => {
+  // Copia sin estrechar: `assert.deepEqual` deja el tipo de la tabla en el de su literal.
+  const tabla: Record<string, number> = { ...DURACION_POR_TRANSICION }
   assert.deepEqual(DURACION_POR_TRANSICION, {
     fadewhite: 0.3,
     fade: 0.4,
@@ -789,10 +792,20 @@ test('cada transición tiene su duración por defecto, y solo se guarda la que e
     giro: 0.5,
     latigazo: 0.25
   })
-  // Las que salen del menú y el corte, la de siempre.
-  for (const id of ['dissolve', 'pixelize', '', undefined]) assert.equal(duracionTransicion(id), 0.4)
-  assert.equal(limpiarAjuste({ transicion: 'fadeblack', transicionDur: 0.6 })?.transicionDur, undefined)
-  assert.equal(limpiarAjuste({ transicion: 'fadeblack', transicionDur: 0.4 })?.transicionDur, 0.4)
+  // Al elegirla en el menú (22.D3 la escribe en el clip), la de su tipo; las que salen del menú y el corte, 0,4 s.
+  for (const [id] of TRANSICIONES_MENU) assert.equal(duracionAlElegir(id), tabla[id])
+  assert.equal(duracionAlElegir('fadeblack'), 0.6)
+  assert.equal(duracionAlElegir('fadewhite'), 0.3)
+  for (const id of ['dissolve', 'pixelize', '', undefined]) assert.equal(duracionAlElegir(id), 0.4)
+  // Sin `transicionDur`, las 12 de antes duran 0,4 s como siempre (un proyecto viejo no cambia); las 5 nuevas, la suya.
+  for (const id of ['fade', 'fadeblack', 'fadewhite', 'dissolve', 'pixelize', '', undefined])
+    assert.equal(duracionTransicion(id), 0.4, String(id))
+  for (const id of ['empuje', 'zoom', 'desenfoque', 'giro', 'latigazo'])
+    assert.equal(duracionTransicion(id), tabla[id], id)
+  // Un Fundido a negro elegido ahora guarda sus 0,6 s; uno de 0,4 s es el de siempre y no se guarda.
+  assert.equal(limpiarAjuste({ transicion: 'fadeblack', transicionDur: 0.6 })?.transicionDur, 0.6)
+  assert.equal(limpiarAjuste({ transicion: 'fadeblack', transicionDur: 0.4 })?.transicionDur, undefined)
+  assert.equal(limpiarAjuste({ transicion: 'fadewhite', transicionDur: 0.3 })?.transicionDur, 0.3)
   assert.equal(limpiarAjuste({ transicion: 'latigazo', transicionDur: 0.25 })?.transicionDur, undefined)
   assert.equal(limpiarAjuste({ transicion: 'empuje', transicionDur: 0.9 })?.transicionDur, 0.9)
   assert.equal(limpiarAjuste({ transicion: 'dissolve', transicionDur: 0.4 })?.transicionDur, undefined)
