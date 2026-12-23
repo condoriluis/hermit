@@ -8,6 +8,7 @@ import { tiempoSrt } from '../shared/formato.ts'
 import {
   FUENTES_TEXTO,
   normalizarEstiloSubtitulo,
+  PLANTILLAS_SUB,
   normalizarSubtitulos,
   normalizarTextos,
   serializarRecortes
@@ -16,6 +17,9 @@ import {
   anchosDeRenglones,
   cuadroVideo,
   entraEnFranjaBotones,
+  estiloSub,
+  IDS_VIEJOS,
+  idEstiloSub,
   letraSubtitulos,
   letraTexto,
   letraTextos,
@@ -81,7 +85,7 @@ test('el .ass resalta en el color de Hermit la palabra que se dice y limpia lo q
   assert.equal(eventos.length, 2)
   assert.match(eventos[0], /\{\\c&HBFD42D&\}HOLA\{\\c&HFFFFFF&\} MUNDO$/)
   assert.match(eventos[1], /HOLA \{\\c&HBFD42D&\}MUNDO\{\\c&HFFFFFF&\}$/)
-  // Abajo en un vertical: por encima de los botones de TikTok.
+  // Abajo en un vertical: por encima de los botones de la app de la red.
   assert.match(texto, /Style: Hermit,Arial Black,86,.*,2,86,86,384,1$/m)
   const clasicos = ass(
     [{ palabras: dichas('hola mundo') }],
@@ -300,7 +304,7 @@ test(
   sinPython,
   () => {
     const estilos = [1, 2, 3].flatMap((renglones) =>
-      ['clasico', 'karaoke', 'minimal', 'tiktok', 'caja'].flatMap((plantilla) =>
+      ['nitido', 'marcador', 'susurro', 'bloque', 'placa', 'una-a-una'].flatMap((plantilla) =>
         [undefined, 'anton', 'bebas', 'archivo', 'caveat', 'silkscreen', 'playfair'].flatMap((fuente) =>
           [undefined, 110].map((tamano) => ({ renglones, plantilla, fuente, tamano }))
         )
@@ -331,7 +335,7 @@ test(
 
 test('ningún renglón pasa del ancho de la caja, ni con la fuente más ancha ni con la más angosta', () => {
   for (const fuente of [ANCHA, ANGOSTA, undefined]) {
-    for (const plantilla of ['clasico', 'karaoke', 'minimal', 'tiktok', 'caja']) {
+    for (const plantilla of ['nitido', 'marcador', 'susurro', 'bloque', 'placa', 'una-a-una']) {
       for (const tamano of [40, undefined, 120]) {
         for (const renglones of [1, 2, 3]) {
           const estilo = { renglones, plantilla, fuente, tamano }
@@ -372,7 +376,7 @@ test('el ASS y Remotion dibujan las páginas con sus renglones', sinPython, () =
       'print(json.dumps(unir.ass([], 1080, 1920, sub_estilo=datos["e"], subs_palabras=unir.paginar_subtitulos(datos["subs"], 1080, 1920, datos["e"]))))',
       { subs, e: estilo }
     )
-    const dialogos = ass.split('\n').filter((l) => l.startsWith('Dialogue: 0,'))
+    const dialogos = ass.split('\n').filter((l) => l.startsWith('Dialogue: 1,'))
     for (const p of paginas) {
       let k = 0
       for (const n of p.lineas) {
@@ -394,7 +398,8 @@ test('el ASS y Remotion dibujan las páginas con sus renglones', sinPython, () =
     join(VIDEO_BASE, 'overlays', 'src', 'Video.tsx')
   ]) {
     const fuente = readFileSync(archivo, 'utf8')
-    assert.match(fuente, /cortes\.has\(idx\) \? <br \/> : idx > 0 && !f\.pegada \? ' ' : null/)
+    assert.match(fuente, /piezasSub\(/)
+    assert.match(fuente, /p\.antes === '\\n' \? <br \/> : p\.antes/)
     assert.match(fuente, /whiteSpace: 'nowrap'/)
   }
 })
@@ -434,8 +439,12 @@ test('un proyecto de antes se guarda igual byte a byte y se exporta igual', sinP
   assert.equal(guardar(JSON.parse(viejo)), viejo)
   assert.equal(JSON.parse(viejo).subEstilo.renglones, undefined)
   assert.equal(JSON.parse(viejo).textos[0].tamano, undefined)
-  // El ASS de ese proyecto es el de antes de 22.B2: los subtítulos, sin páginas (igual que sin pasar por ellas), y los
-  // estilos y el texto, letra a letra los que daba `unir.py` en b196411.
+  // Abre con el estilo que le toca a su plantilla de antes (`caja` → Placa), sin escribir nada nuevo en el archivo.
+  assert.equal(JSON.parse(viejo).subEstilo.plantilla, 'caja')
+  assert.equal(estiloSub(JSON.parse(viejo).subEstilo).id, 'placa')
+  // Su ASS cambia solo en lo que 22.C1 arregla (auditoría 22.A): la placa de cada renglón es un dibujo redondeado de
+  // la paleta (antes, la caja cuadrada de libass de 11 px y su color fijo), sin el espaciado de 0,75 px, con la letra
+  // centrada en su renglón y el acento de Placa (#fbbf24 en vez de #ffe600). Los textos encima quedan iguales.
   const doc = JSON.parse(viejo)
   const [conPaginas, sinPaginas] = conUnir<string[]>(
     [
@@ -448,6 +457,7 @@ test('un proyecto de antes se guarda igual byte a byte y se exporta igual', sinP
   )
   assert.equal(conPaginas, sinPaginas)
   assert.ok(conPaginas.includes(ASS_VIEJO), conPaginas)
+  assert.ok(conPaginas.includes(ASS_VIEJO_SUBS), conPaginas)
   assert.ok(conPaginas.includes(ASS_VIEJO_TEXTO), conPaginas)
 })
 
@@ -469,10 +479,146 @@ test('el Editor avisa cuando la caja de subtítulos entra en la franja de botone
   assert.match(editor, /renglones: MEDIDAS_SUB\.renglones/)
 })
 
-/** Los estilos y el texto del ASS del proyecto de antes, como los daba `unir.py` en b196411 (antes de 22.B2). */
+/** Los estilos y el comienzo de los subtítulos del ASS del proyecto de antes, desde 22.C1. */
 const ASS_VIEJO = [
-  'Style: Base,Inter ExtraBold,90.75,&H00FFFFFF&,&H0000E6FF&,&H00000000,&HAA000000&,1,0,0,0,100,100,0.75,0,3,11,0,2,65,65,576,1',
+  'Style: Base,Inter ExtraBold,90.75,&H00FFFFFF&,&H0024BFFB&,&H00000000&,&HFF000000&,1,0,0,0,100,100,0.0,0,1,0.0,0,5,65,65,576,1',
+  'Style: Tarjeta,Inter ExtraBold,90.75,&H14110E0B&,&HFF000000&,&HFF000000&,&HFF000000&,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1',
   'Style: Overlay,Inter ExtraBold,81.67,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,8,0,5,30,30,30,1'
+].join('\n')
+const ASS_VIEJO_SUBS = [
+  'Dialogue: 0,0:00:00.00,0:00:06.30,Tarjeta,,0,0,0,,{\\an7\\pos(70.7,1019.6)\\p1}m 13.5 0.0 l 925.1 0.0 b 932.6 0.0 938.6 6.0 938.6 13.5 l 938.6 95.2 b 938.6 102.7 932.6 108.7 925.1 108.7 l 13.5 108.7 b 6.0 108.7 0.0 102.7 0.0 95.2 l 0.0 13.5 b 0.0 6.0 6.0 0.0 13.5 0.0{\\p0}',
+  'Dialogue: 1,0:00:00.00,0:00:00.25,Base,,0,0,0,,{\\an5\\pos(540,1074)}{\\c&H0024BFFB&}¿QUÉ {\\c&H00FFFFFF&}PASÓ AQUÍ? ESTA'
 ].join('\n')
 const ASS_VIEJO_TEXTO =
   'Dialogue: 1,0:00:01.00,0:00:03.00,Overlay,,0,0,0,,{\\pos(432,576)\\an5\\fscx100\\fscy100\\fnInter ExtraBold\\fs81.67\\c&H00FFFFFF&\\move(432,621,432,576,0,220)\\fad(120,120)\\3c&H00110E0B&\\bord21\\shad0}Título'
+
+// --- Spec 22.C1: los 8 estilos --------------------------------------------------------------------------------------
+
+test('los estilos son los 8 de 22.C1, con su fuente de FUENTES_TEXTO y sus colores de la paleta', () => {
+  assert.deepEqual(
+    PLANTILLAS_SUB.map((p) => p.id),
+    ['nitido', 'placa', 'susurro', 'marcador', 'halo', 'relieve', 'bloque', 'una-a-una']
+  )
+  assert.deepEqual(
+    Object.keys(MEDIDAS_SUB.estilos),
+    PLANTILLAS_SUB.map((p) => p.id)
+  )
+  const fuentes = new Set(FUENTES_TEXTO.map((f) => f.id))
+  // Los colores de la paleta de Hermit (`web/src/tokens.css`), en #rrggbb.
+  const tokens = readFileSync(join(REPO, 'web', 'src', 'tokens.css'), 'utf8')
+  const largo = (h: string) => (h.length === 4 ? `#${[...h.slice(1)].map((c) => c + c).join('')}` : h).toLowerCase()
+  const paleta = new Set([...tokens.matchAll(/#[0-9a-f]{3,6}\b/gi)].map((m) => largo(m[0])))
+  const deLaPaleta = (c: string, que: string) =>
+    assert.ok(paleta.has(c.toLowerCase()), `${que}: ${c} no está en tokens.css`)
+  deLaPaleta(MEDIDAS_SUB.color, 'color')
+  deLaPaleta(MEDIDAS_SUB.trazoColor, 'trazo')
+  deLaPaleta(MEDIDAS_SUB.pildora.letra, 'letra de la píldora')
+  for (const [id, e] of Object.entries(MEDIDAS_SUB.estilos)) {
+    assert.ok(fuentes.has(e.fuente), `${id}: la fuente ${e.fuente} no es de FUENTES_TEXTO`)
+    deLaPaleta(e.acento, `${id}, acento`)
+    deLaPaleta(e.fondoColor, `${id}, fondo`)
+    // El trazo y la sombra en `em` de la letra, dentro de su rango.
+    for (const k of ['trazo', 'sombra', 'sombraDist', 'fondoOpacidad', 'fondoRadio', 'espaciado'] as const) {
+      const [min, max] = MEDIDAS_SUB.rangos[k]
+      assert.ok(e[k] >= min && e[k] <= max, `${id}: ${k} ${e[k]} fuera de [${min}, ${max}]`)
+    }
+  }
+  // Lo que distingue a cada estilo.
+  const de = (id: string) => estiloSub({ plantilla: id })
+  assert.equal(de('placa').fondo, 'renglon')
+  assert.equal(de('susurro').fondo, 'banda')
+  assert.equal(de('susurro').mayusculas, false)
+  assert.equal(de('marcador').activa, 'pildora')
+  assert.equal(de('halo').activa, 'halo')
+  assert.equal(de('relieve').fuente, 'lilita')
+  assert.equal(de('bloque').fondo, 'bloque')
+  assert.equal(de('una-a-una').activa, 'sola')
+  assert.ok(de('una-a-una').escala > 1)
+})
+
+test('un id de antes abre con el estilo que le toca, y uno que no se conoce, con Nítido', sinPython, () => {
+  assert.deepEqual(IDS_VIEJOS, {
+    clasico: 'nitido',
+    impacto: 'nitido',
+    caja: 'placa',
+    minimal: 'susurro',
+    karaoke: 'marcador',
+    neon: 'halo',
+    // La 7.ª plantilla de antes (su id es una llave de IDS_VIEJOS: `server/sin-marcas.test.ts`).
+    [Object.keys(IDS_VIEJOS)[6]]: 'bloque',
+    contorno: 'relieve'
+  })
+  for (const [viejo, nuevo] of Object.entries(IDS_VIEJOS)) {
+    assert.equal(idEstiloSub(viejo), nuevo)
+    assert.deepEqual(estiloSub({ plantilla: viejo }), estiloSub({ plantilla: nuevo }))
+    // Se guarda tal cual: el archivo del proyecto no cambia al abrirlo.
+    assert.equal(normalizarEstiloSubtitulo({ plantilla: viejo })?.plantilla, viejo)
+  }
+  for (const raro of [undefined, '', 'otra', 'toString', '__proto__']) assert.equal(idEstiloSub(raro), 'nitido')
+  assert.equal(normalizarEstiloSubtitulo({ plantilla: 'otra' }), undefined)
+  // unir.py lleva la misma tabla y resuelve igual.
+  assert.deepEqual(conUnir('print(json.dumps(unir.IDS_VIEJOS))', null), IDS_VIEJOS)
+})
+
+test('la previa, Remotion y unir.py resuelven el mismo estilo de lo que dice el proyecto', sinPython, () => {
+  const pedidos: Record<string, unknown>[] = [
+    {},
+    { plantilla: 'otra' },
+    ...PLANTILLAS_SUB.map((p) => ({ plantilla: p.id })),
+    ...Object.keys(IDS_VIEJOS).map((plantilla) => ({ plantilla })),
+    { plantilla: 'nitido', fuente: 'anton' },
+    { plantilla: 'susurro', fuente: 'inter' },
+    { plantilla: 'relieve', fuente: 'inter' },
+    { plantilla: 'nitido', fondoOpacidad: 0.5, fondoColor: '#12161b' },
+    { plantilla: 'placa', fondoOpacidad: 0, trazo: 0.1, sombra: 0, mayusculas: false, espaciado: 0.05 },
+    { plantilla: 'bloque', color: '#fbbf24', acento: '#ffffff', trazoColor: '#12161b', sombraDist: 0.1 },
+    { plantilla: 'halo', fondoRadio: 0.5, fondoOpacidad: 0.3 }
+  ]
+  const enPython = conUnir<unknown[]>('print(json.dumps([unir.estilo_sub(p) for p in datos]))', pedidos)
+  pedidos.forEach((p, i) => {
+    assert.deepEqual(enPython[i], estiloSub(p), JSON.stringify(p))
+  })
+  // Un proyecto sin los campos nuevos dibuja su estilo tal cual.
+  assert.deepEqual(estiloSub({ plantilla: 'placa', tamano: 74 } as never), estiloSub({ plantilla: 'placa' }))
+  // Un fondo en un estilo sin fondo es una placa por renglón; sin opacidad, nada.
+  assert.equal(estiloSub({ plantilla: 'nitido', fondoOpacidad: 0.5 }).fondo, 'renglon')
+  assert.equal(estiloSub({ plantilla: 'placa', fondoOpacidad: 0 }).fondo, 'renglon')
+  assert.equal(estiloSub({ plantilla: 'nitido' }).fondo, '')
+  // Remotion recibe el estilo resuelto de unir.py.
+  const props = conUnir<{ estilo: unknown }>(
+    'print(json.dumps(unir.props_overlays(1080, 1920, 30, 10, "vertical", [], datos, [])))',
+    { plantilla: 'caja', trazo: 0.12 }
+  )
+  assert.deepEqual(props.estilo, estiloSub({ plantilla: 'caja', trazo: 0.12 }))
+})
+
+test('cada parámetro nuevo se guarda dentro de su rango', () => {
+  const rangos = MEDIDAS_SUB.rangos
+  for (const k of ['trazo', 'sombra', 'sombraDist', 'fondoOpacidad', 'fondoRadio', 'espaciado'] as const) {
+    const [min, max] = rangos[k]
+    assert.equal(normalizarEstiloSubtitulo({ [k]: min - 1 })?.[k], min, `${k} bajo el mínimo`)
+    assert.equal(normalizarEstiloSubtitulo({ [k]: max + 1 })?.[k], max, `${k} sobre el máximo`)
+    const medio = (min + max) / 2
+    assert.equal(normalizarEstiloSubtitulo({ [k]: medio })?.[k], Math.round(medio * 1000) / 1000, `${k} en medio`)
+    for (const malo of [String(medio), 'x', null, {}, Number.NaN, Number.POSITIVE_INFINITY])
+      assert.equal(normalizarEstiloSubtitulo({ [k]: malo }), undefined)
+  }
+  // Las opacidades a centésimas; las medidas en `em`, a milésimas.
+  assert.equal(normalizarEstiloSubtitulo({ sombra: 0.333 })?.sombra, 0.33)
+  assert.equal(normalizarEstiloSubtitulo({ trazo: 0.0444 })?.trazo, 0.044)
+  // Los rangos: el trazo hasta 0,15 em, la sombra y el fondo de 0 a 1, las esquinas hasta media letra.
+  assert.deepEqual(rangos, {
+    trazo: [0, 0.15],
+    sombra: [0, 1],
+    sombraDist: [0, 0.15],
+    fondoOpacidad: [0, 1],
+    fondoRadio: [0, 0.5],
+    espaciado: [-0.02, 0.1]
+  })
+  assert.equal(normalizarEstiloSubtitulo({ mayusculas: false })?.mayusculas, false)
+  assert.equal(normalizarEstiloSubtitulo({ mayusculas: 'no' }), undefined)
+  for (const k of ['trazoColor', 'fondoColor'] as const) {
+    assert.equal(normalizarEstiloSubtitulo({ [k]: '#12161b' })?.[k], '#12161b')
+    for (const malo of ['red', '#fff', 'url(x)', 3]) assert.equal(normalizarEstiloSubtitulo({ [k]: malo }), undefined)
+  }
+})
