@@ -115,15 +115,17 @@ export type CapaHtml = { id: string; f0: number; f1: number; html: string; pieza
  * un título va entero en su pieza; en una línea de karaoke (una pieza por palabra), una palabra por pieza, y las que
  * sobran en copias de la última (`conTextos`). `textos` cambia cada texto de una tarjeta por el suyo. El tramo nuevo vale si queda
  * dentro del video y con el fin después del inicio. Lo desconocido o mal formado se ignora: nunca rompe el render.
- * `corridas` dice cuántos cuadros se corrió el inicio de cada capa movida, para correr con ella sus animaciones.
+ * `corridas` dice cuántos cuadros se corrió el inicio de cada capa movida, para correr con ella sus animaciones, y
+ * `finales` cuántos se corrió su fin, para correr con él su salida (`corrimiento`).
  * Una capa sin cambios es la misma (el mismo objeto): un video de antes da a la plantilla lo mismo que antes.
  */
 export function conCapas<C extends CapaHtml>(
   clips: C[],
   ed: Edicion,
   duracion: number,
-): { clips: C[]; corridas: Record<string, number> } {
+): { clips: C[]; corridas: Record<string, number>; finales: Record<string, number> } {
   const corridas: Record<string, number> = {};
+  const finales: Record<string, number> = {};
   const capas = ed.capas && typeof ed.capas === "object" && !Array.isArray(ed.capas) ? ed.capas : {};
   const fuera = clips.map((c) => {
     const o = Object.hasOwn(capas, c.id) ? capas[c.id] : undefined;
@@ -145,8 +147,23 @@ export function conCapas<C extends CapaHtml>(
     const f1 = cuadro(o.f1) ?? c.f1;
     const tramo = f1 > f0 && f1 <= duracion;
     if (tramo && f0 !== c.f0) corridas[c.id] = f0 - c.f0;
+    if (tramo && f1 !== c.f1) finales[c.id] = f1 - c.f1;
     if (html === c.html && (!tramo || (f0 === c.f0 && f1 === c.f1))) return c;
     return { ...c, html, ...(tramo ? { f0, f1 } : {}) };
   });
-  return { clips: fuera, corridas };
+  return { clips: fuera, corridas, finales };
 }
+
+/** Si una animación es la salida de su capa: la que la apaga (lleva su opacidad a 0, como el `tl.to` con que se va la
+ *  tarjeta). Va pegada al fin de la capa; las demás (la entrada, encender y apagar una palabra del karaoke), al inicio. */
+export const esSalida = (vars: unknown): boolean =>
+  !!vars && typeof vars === "object" && (vars as { opacity?: unknown }).opacity === 0;
+
+/** Cuántos cuadros se corre una animación (sus `vars`, como las guarda GSAP) de la capa `id` con lo que el Editor le
+ *  cambió (`corridas` y `finales` de `conCapas`): la salida, lo que se corrió el fin; lo demás, lo que se corrió el
+ *  inicio. Así una tarjeta alargada o acortada se apaga a la misma distancia de su nuevo fin. Sin cambio, 0. */
+export const corrimiento = (
+  vars: unknown,
+  id: string,
+  c: { corridas: Record<string, number>; finales: Record<string, number> },
+): number => (esSalida(vars) ? c.finales[id] : c.corridas[id]) ?? 0;
