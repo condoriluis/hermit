@@ -138,6 +138,9 @@ const VozQuitada = z.object({ id: z.string() })
 /** `POST /api/voz/:motor/llave`: la llave nueva, o `null` para quitarla. */
 const Llave = z.object({ llave: z.string().nullish() })
 
+/** `POST /api/voz/:motor/clonar`: la grabación, con su tope; lo que pasa se corta mientras llega, con 413. */
+const GRABACION = { max: 25e6, aviso: 'La grabación pesa más de 25 MB: con un minuto basta.' }
+
 /** Lo que el servidor monta: su API, si está generando y la configuración del MCP para los agentes. */
 export function voz(app: string) {
   const carpeta = join(app, 'data', 'voz')
@@ -868,15 +871,13 @@ export function voz(app: string) {
       const motor = m[1] as ProveedorVoz
       // El cuerpo se lee antes: un cuerpo grande o mal escrito se contesta con su 413 o su 400, no con el de abajo.
       const { llave } = m[2] === 'llave' ? await cuerpo(req, Llave) : {}
+      const audio = m[2] === 'clonar' ? await bytes(req, GRABACION) : undefined
       try {
         if (m[2] === 'llave') await apis.guardarLlave(motor, llave || null)
         if (m[2] === 'voces') await apis.actualizar(motor)
-        if (m[2] === 'clonar') {
+        if (audio) {
           const q = new URL(req.url ?? '', 'http://x').searchParams
-          const audio = await bytes(req)
           if (audio.length < 1000) return (enviar(400, { error: 'Elige una grabación de tu voz.' }), true)
-          if (audio.length > 25e6)
-            return (enviar(400, { error: 'La grabación pesa más de 25 MB: con un minuto basta.' }), true)
           await apis.clonar(
             motor,
             q.get('nombre')?.trim() || 'Mi voz',

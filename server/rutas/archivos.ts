@@ -3,12 +3,12 @@
  * tabla (`server/rutas/tabla.ts`).
  */
 import { spawn } from 'node:child_process'
-import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from 'node:fs'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { z } from 'zod'
 import { IMAGE_TYPES, nombreAdjunto } from '../agent.ts'
 import { imagenPieza } from '../etapas.ts'
-import { cuerpo as body, json as send } from '../http.ts'
+import { cuerpo as body, guardarCuerpo, json as send } from '../http.ts'
 import type { Ruta } from '../rutas.ts'
 import type { Contexto } from './tabla.ts'
 
@@ -31,6 +31,9 @@ function aWav(file: string): Promise<string | null> {
     ffmpeg.on('exit', (codigo) => ok(codigo === 0 ? wav : null))
   })
 }
+
+/** El tope de un adjunto (decisión del dueño): un video largo cabe; lo que pasa se corta mientras llega, con 413. */
+const MAX_ADJUNTO = 2 * 1024 ** 3
 
 /** La imagen de la galería que se adjunta (`ElegirImagen.tsx`). */
 const Pieza = z.object({ ruta: z.string().optional() })
@@ -69,7 +72,7 @@ export function rutasArchivos(c: Contexto): Ruta[] {
           c.ATTACHMENTS,
           `${Date.now()}-${nombreAdjunto(basename(url.searchParams.get('name') ?? 'archivo'))}`
         )
-        await new Promise((ok, fail) => req.pipe(createWriteStream(file)).on('finish', ok).on('error', fail))
+        await guardarCuerpo(req, file, { max: MAX_ADJUNTO })
         // `wav`: la voz de una etapa que pide un WAV, como la grabó el celular (m4a, mp3…). Si FFmpeg no puede, va tal cual.
         const wav = url.searchParams.has('wav') && extname(file).toLowerCase() !== '.wav' ? await aWav(file) : null
         send(res, 200, { path: wav ?? file })
