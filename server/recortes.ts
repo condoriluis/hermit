@@ -94,6 +94,9 @@ import {
   lineasDeVoz,
   type OverlayTexto,
   type PistaAudio,
+  cajasDePiezas,
+  lugarDe,
+  noCabeLaFila,
   piezasConSaltos,
   piezasDeTexto,
   type RecortesDoc,
@@ -521,11 +524,24 @@ export function leerDeclaracion(
     const nf1 = o?.f1 ?? f1
     const tramo = nf1 > nf0 && (!totalF || nf1 <= totalF) ? [nf0, nf1] : [f0, f1]
     const textos = tipoDePieza(c.pieza) === 'tarjeta' ? piezas.map((p, k) => o?.textos?.[k] ?? p) : undefined
+    const texto = textos ? juntar(textos) : (o?.texto ?? piezas.join(' '))
+    // Para los avisos del Editor (issue 186): la caja de cada pieza, dónde la dibuja el estilo y si lo cambiado no cabe
+    // ni con la letra mínima (la misma regla con que la plantilla lo recorta).
+    const cajas = cajasDePiezas(c.html)
+    const subtitulo = tipoDePieza(c.pieza) === 'subtitulo'
+    const noCabe = noCabeLaFila({
+      texto,
+      textos,
+      estilo: { texto: piezas.join(' '), textos: textos ? piezas : undefined },
+      cajas,
+      subtitulo
+    })
     return {
-      texto: textos ? juntar(textos) : (o?.texto ?? piezas.join(' ')),
+      texto,
       estiloTexto: piezas.join(' '),
       piezas,
       textos,
+      avisos: { cajas, lugar: lugarDe(c.html), ...(noCabe ? { noCabe: true } : {}) },
       f0,
       f1,
       desde: seg(tramo[0]),
@@ -548,6 +564,7 @@ export function leerDeclaracion(
             ...(tipo === 'texto' ? {} : { capa: tipo }),
             editable: true,
             ...(e.textos ? { textos: e.textos } : {}),
+            ...e.avisos,
             estilo: {
               texto: e.estiloTexto,
               desde: seg(e.f0),
@@ -592,6 +609,7 @@ export function leerDeclaracion(
                   fin: e.hasta,
                   ref: true,
                   editable: true,
+                  ...e.avisos,
                   estilo: { texto: e.estiloTexto, inicio: seg(e.f0), fin: seg(e.f1) }
                 }
               ]

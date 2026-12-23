@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { huellaDeCapa, piezasDeTexto } from '../shared/recortes.ts'
 import {
+  cabeEnSuCaja,
   conCapas,
   corrimiento,
   huellaDeCapa as huellaDeLaPlantilla,
@@ -415,8 +416,12 @@ function revisarCajas(doc: Doc): number {
     for (const { caja, tam } of cajasDe(r.html)) {
       assert.ok(caja && tam <= caja.tam, `${c.id}: ${tam} pasa la letra del estilo`)
       assert.equal(tam, tamQueCabe(largo, caja), c.id)
-      // Cabe, salvo en una caja tan chica (un contador de la tarjeta) que ni la letra mínima (8 px) entra.
-      assert.ok(tam === 8 || [...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
+      // Cabe, o se queda en la letra mínima (el 70 % de la del estilo), recortado en su caja y marcado.
+      if (cabeEnSuCaja(largo, caja)) assert.ok([...largo].length * caja.em * tam <= caja.ancho * caja.renglones, c.id)
+      else {
+        assert.equal(tam, Math.ceil(caja.tam * 0.7), c.id)
+        assert.match(r.html, /data-no-cabe/, c.id)
+      }
       if (tam < caja.tam) achicadas++
     }
   }

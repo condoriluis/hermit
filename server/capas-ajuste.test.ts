@@ -94,7 +94,7 @@ for (const [nombre, m] of Object.entries(ESTILOS)) {
     assert.equal(m.tamQueCabe(largo, caja), 70)
     assert.equal(m.cabeEnSuCaja(largo, caja), false)
     // El mínimo es el 70 % de la letra del estilo, redondeado hacia arriba: nunca por debajo.
-    assert.equal(m.tamQueCabe(largo, { ...caja, tam: 55 }), 39)
+    assert.equal(m.tamQueCabe('X'.repeat(80), { ...caja, tam: 55 }), 39)
     // Donde el estilo parte renglones, parte en palabras antes de achicar.
     const dos = { ...caja, renglones: 2 }
     assert.equal(m.tamQueCabe('AAAAAAAAA BBBBBBBBB CCCCCCCCC', dos), 100)
