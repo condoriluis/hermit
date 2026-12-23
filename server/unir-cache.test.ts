@@ -827,6 +827,7 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
     const despues = videoDe(suelto)
     assert.equal(despues.codec, 'hevc', `portada.mjs pasó el video HEVC a ${despues.codec}: ${r.stdout}`)
+    assert.match(r.stdout, /sin recodificar el vídeo/, 'con los ajustes de libx265 del video, sin recodificarlo')
     assert.equal(despues.etiqueta, 'hvc1')
     assert.equal(despues.cuadros, antes.cuadros + 1)
     assert.equal(despues.errores, '')
