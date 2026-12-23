@@ -231,8 +231,9 @@ test('la hoja de la previa y la del overlay dibujan los subtítulos y textos con
   for (const id of [...PLANTILLAS, 'karaoke', 'neon'])
     assert.doesNotMatch(overlay, new RegExp(`\\.monitor-sub\\.${id}\\b`), `regla propia de ${id}`)
   assert.match(overlay, /\.monitor-sub\{[^}]*font-synthesis: none/)
-  // Inter, en las mismas caras estáticas que quema el ASS (`Inter Sub`), en las dos hojas.
-  for (const hoja of [join(REPO, 'web', 'src', 'Recortes.css'), join(OVERLAYS, 'src', 'estilos.css')]) {
+  // Inter, en las mismas caras estáticas que quema el ASS (`Inter Sub`): en la interfaz, en styles.css, la única hoja
+  // con caras propias; en el overlay, en la suya.
+  for (const hoja of [join(REPO, 'web', 'src', 'styles.css'), join(OVERLAYS, 'src', 'estilos.css')]) {
     const caras = [
       ...readFileSync(hoja, 'utf8').matchAll(
         /font-family: 'Inter Sub'; src: url\('[^']*\/(Inter-\w+\.ttf)'\)[^}]*font-weight: (\d+)/g

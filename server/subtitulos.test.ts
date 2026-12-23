@@ -285,13 +285,7 @@ test('la tabla de anchos sale de los TTF de las fuentes, tal cual está en el re
   assert.equal(r.stdout, readFileSync(ANCHOS_JSON, 'utf8'))
   // Las 17 de `FUENTES_TEXTO` (Inter, por peso), con su ancho real: Anton o Bebas no miden como Archivo Black.
   assert.deepEqual(
-    new Set([
-      ...FUENTES_TEXTO.map((f) => f.id).filter((id) => id !== 'inter'),
-      'inter-700',
-      'inter-750',
-      'inter-850',
-      'inter-900'
-    ]),
+    new Set([...FUENTES_TEXTO.map((f) => f.id).filter((id) => id !== 'inter'), 'inter-700', 'inter-800', 'inter-900']),
     new Set(Object.keys(TABLA.fuentes))
   )
   assert.equal(ANGOSTA, 'bebas')
