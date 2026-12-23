@@ -31,6 +31,7 @@ import {
   type RecortesDoc,
   type SubtituloItem
 } from './recortes.ts'
+import type { ParamsAnim } from './subtitulos.ts'
 
 export type AccionTimeline =
   | {
@@ -134,6 +135,8 @@ export type AccionTimeline =
       hasta: number
       plantilla?: PlantillaTexto
       animacion?: AnimacionTexto
+      /** Lo que cambia de la animación (Spec 22.C2), con el mismo normalizador que el Editor. */
+      anim?: ParamsAnim
       x?: number
       y?: number
       escala?: number
@@ -223,10 +226,7 @@ function guardarSnapshot(
 }
 
 /** Aplica una acción validada e idempotente sobre el documento `RecortesDoc`. */
-export function aplicarAccionTimeline(
-  estado: EstadoTimelineMutable,
-  accion: AccionTimeline
-): ResultadoAccion {
+export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: AccionTimeline): ResultadoAccion {
   if (!accion || typeof accion !== 'object' || !TIPOS_ACCION.has((accion as any).tipo)) {
     throw new Error(`Acción desconocida: ${String((accion as any)?.tipo ?? '')}`)
   }
@@ -271,9 +271,12 @@ export function aplicarAccionTimeline(
       const hasta = ajuste.hasta > 0 ? ajuste.hasta : (clipBase.finAuto ?? clipBase.duracion)
       const tFuente = round2(accion.enSalida ? desde + tVal * (ajuste.velocidad ?? 1) : tVal)
       if (tFuente <= desde + 0.1 || tFuente >= Math.min(clipBase.duracion, hasta) - 0.1) {
-        throw new Error(`El punto de corte ${tFuente} s queda fuera del rango útil (${desde.toFixed(2)}..${hasta.toFixed(2)} s).`)
+        throw new Error(
+          `El punto de corte ${tFuente} s queda fuera del rango útil (${desde.toFixed(2)}..${hasta.toFixed(2)} s).`
+        )
       }
-      const tr = typeof accion.transicion === 'string' && TRANSICIONES.has(accion.transicion) ? accion.transicion : undefined
+      const tr =
+        typeof accion.transicion === 'string' && TRANSICIONES.has(accion.transicion) ? accion.transicion : undefined
       const td = num(accion.transicionDur)
       const trDur = Number.isFinite(td) ? Math.min(2, Math.max(0.15, round2(td))) : undefined
       const previo = ajuste.cortes.find((c) => Math.abs(c.t - tFuente) < 0.05)
@@ -284,9 +287,10 @@ export function aplicarAccionTimeline(
         previo.transicion = tr
         previo.transicionDur = trDur
       } else {
-        ajuste.cortes = [...ajuste.cortes, { t: tFuente, ...(tr ? { transicion: tr } : {}), ...(trDur ? { transicionDur: trDur } : {}) }].sort(
-          (a, b) => a.t - b.t
-        )
+        ajuste.cortes = [
+          ...ajuste.cortes,
+          { t: tFuente, ...(tr ? { transicion: tr } : {}), ...(trDur ? { transicionDur: trDur } : {}) }
+        ].sort((a, b) => a.t - b.t)
       }
       ajustes[accion.clipId] = ajuste
       return emitir(true, `Corte en ${accion.clipId} @ ${tFuente}s`)
@@ -347,7 +351,10 @@ export function aplicarAccionTimeline(
         if (idx < 0) throw new Error(`No existe overlay de texto «${accion.textoId}».`)
         const prev = textos[idx]
         const desde = accion.desde !== undefined ? Math.max(0, round2(num(accion.desde))) : prev.desde
-        const hasta = accion.hasta !== undefined ? Math.max(desde + 0.1, round2(num(accion.hasta))) : Math.max(desde + 0.1, prev.hasta)
+        const hasta =
+          accion.hasta !== undefined
+            ? Math.max(desde + 0.1, round2(num(accion.hasta)))
+            : Math.max(desde + 0.1, prev.hasta)
         const igual = desde === prev.desde && hasta === prev.hasta
         textos[idx] = { ...prev, desde, hasta }
         return emitir(!igual, `Movido texto ${accion.textoId} (${desde}..${hasta}s)`)
@@ -517,7 +524,8 @@ export function aplicarAccionTimeline(
         }
         const limpio = limpiarAudio(next)
         if (!limpio) throw new Error('Volumen inválido.')
-        const igual = limpio.volumen === prev.volumen && limpio.silencio === prev.silencio && limpio.ducking === prev.ducking
+        const igual =
+          limpio.volumen === prev.volumen && limpio.silencio === prev.silencio && limpio.ducking === prev.ducking
         audios[idx] = limpio
         return emitir(!igual, `Volumen de ${accion.audioId}: ${Math.round(limpio.volumen * 100)}%`)
       }
@@ -551,7 +559,8 @@ export function aplicarAccionTimeline(
       if (accion.clipId) {
         const { ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
         const fi = accion.fadeIn !== undefined ? Math.min(10, Math.max(0, round2(num(accion.fadeIn)))) : ajuste.fadeIn
-        const fo = accion.fadeOut !== undefined ? Math.min(10, Math.max(0, round2(num(accion.fadeOut)))) : ajuste.fadeOut
+        const fo =
+          accion.fadeOut !== undefined ? Math.min(10, Math.max(0, round2(num(accion.fadeOut)))) : ajuste.fadeOut
         const igual = fi === ajuste.fadeIn && fo === ajuste.fadeOut
         ajuste.fadeIn = fi
         ajuste.fadeOut = fo
@@ -601,7 +610,10 @@ export function aplicarAccionTimeline(
         cambio = true
       }
       ajustes[accion.clipId] = ajuste
-      return emitir(cambio, `Velocidad en ${accion.clipId}: ${ajuste.velocidad ?? 1}x${ajuste.reversa ? ' (reversa)' : ''}`)
+      return emitir(
+        cambio,
+        `Velocidad en ${accion.clipId}: ${ajuste.velocidad ?? 1}x${ajuste.reversa ? ' (reversa)' : ''}`
+      )
     }
 
     case 'addText': {
@@ -614,6 +626,7 @@ export function aplicarAccionTimeline(
           hasta: accion.hasta,
           plantilla: accion.plantilla,
           animacion: accion.animacion,
+          anim: accion.anim,
           x: accion.x,
           y: accion.y,
           escala: accion.escala,

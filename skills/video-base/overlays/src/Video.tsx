@@ -1,7 +1,23 @@
 import React, { Fragment } from 'react'
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import './estilos.css'
-import { cssSub, estadoDe, MEDIDAS, piezasSub, type EstiloSubResuelto } from './estado.mjs'
+import {
+  animSubDe,
+  capaAnimada,
+  cssSub,
+  cssTexto,
+  ESTILO_CURSOR,
+  estiloPiezaTexto,
+  ESTILO_OCULTO,
+  estadoDe,
+  MEDIDAS,
+  partesPieza,
+  piezasSub,
+  piezasTexto,
+  type EstiloSubResuelto,
+  type ParamsAnim,
+  type ParteAnim,
+} from './estado.mjs'
 
 // La misma lista que FUENTES_TEXTO en shared/recortes.ts (el id viaja en recortes.json), las 17: cada familia la
 // declara estilos.css desde la copia única de assets/fonts. `inter` es la letra de la página y no necesita entrada.
@@ -25,8 +41,6 @@ const FAMILIAS: Record<string, string> = {
   caveat: 'Caveat',
   'archivo-var': 'Archivo',
 }
-
-const COLOR_TEXTO = '#ffffff'
 
 // Todo se maqueta en px de video, sobre el cuadro entero: las medidas de estilos.css están en px de video y la letra
 // sale de la tabla (`MEDIDAS` de estado.mjs, la misma de la previa y del ASS).
@@ -64,6 +78,8 @@ type Texto = {
   fondo?: string
   fuente?: string
   animacion?: string
+  /** Lo que se cambió de su animación (Spec 22.C2). */
+  anim?: ParamsAnim
   tamano?: number
 }
 
@@ -82,11 +98,21 @@ export type OverlaysProps = {
     color?: string
     acento?: string
     fuente?: string
+    /** La animación de los subtítulos (Spec 22.C2); sin ella, la de su estilo. */
+    animacion?: string
+    anim?: ParamsAnim
   }
   /** El estilo de los subtítulos ya resuelto (`estilo_sub` de unir.py): lo que dibuja `cssSub`. Sin él, Nítido. */
   estilo?: EstiloSubResuelto
   textos?: Texto[]
 }
+
+/** Una parte de una pieza animada: lo que se ve, el cursor (sin ocupar sitio) o lo que aún no se escribió. */
+const parte = (pa: ParteAnim, j: number) => (
+  <span key={j} style={pa.cursor ? ESTILO_CURSOR : pa.oculta ? ESTILO_OCULTO : undefined}>
+    {pa.t}
+  </span>
+)
 
 /**
  * Los subtítulos y textos del editor, renderizados con el MISMO CSS y las mismas fuentes de la vista
@@ -113,37 +139,55 @@ export const Video: React.FC<OverlaysProps> = (props) => {
   const letraTexto = letraDe(ancho, alto, est.tamano, MEDIDAS.textos, MEDIDAS.textosMinima)
   // Inter va en la cara estática de su peso, la misma que quema el ASS (`Inter Sub` de estilos.css).
   const familia = e.fuente !== 'inter' && FAMILIAS[e.fuente] ? `'${FAMILIAS[e.fuente]}', sans-serif` : `'Inter Sub', sans-serif`
-  const css = cssSub(e, letraSub, familia)
+  // Con animación, cada capa se funde por su cuenta (`capaAnimada`), como en libass.
+  const css = cssSub(e, letraSub, familia, !!animSubDe(subEstilo, e))
 
   const sub = estado.sub && subtitulos ? subtitulos[estado.sub.i] : undefined
   const piezas = sub ? piezasSub(sub, estado.sub?.activas ?? [], e) : []
+  const an = estado.sub?.an
 
   return (
     <AbsoluteFill style={{ background: 'transparent' }}>
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-        {estado.textos.map(({ i, op, extraT }) => {
+        {estado.textos.map(({ i, op, extraT, an: anTexto }) => {
             const ov = (textos ?? [])[i]
+            // Palabra a palabra y Máquina de escribir van por palabra, como en la previa.
+            const trozos = anTexto ? piezasTexto(ov) : null
             return (
               <div
                 key={ov.id}
-                className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                className="monitor-texto"
                 style={{
                   left: `${(ov.x ?? 0.5) * 100}%`,
                   top: `${(ov.y ?? 0.22) * 100}%`,
                   transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${extraT}`,
-                  // Un texto con tamaño propio no depende de los subtítulos ni del 50 % que deja `left`: llega al
-                  // `textosAncho` del cuadro. Los de antes, como siempre.
-                  fontSize: `${ov.tamano ? letraDe(ancho, alto, ov.tamano, 1, MEDIDAS.textosMinima) : letraTexto}px`,
+                  // Su plantilla (#219), la misma de la previa y del ASS. Un texto con tamaño propio no depende de los
+                  // subtítulos ni del 50 % que deja `left`: llega al `textosAncho` del cuadro. Los de antes, como siempre.
+                  ...cssTexto(
+                    ov,
+                    ov.tamano ? letraDe(ancho, alto, ov.tamano, 1, MEDIDAS.textosMinima) : letraTexto,
+                    ov.fuente && ov.fuente !== 'inter' && FAMILIAS[ov.fuente]
+                      ? `'${FAMILIAS[ov.fuente]}', sans-serif`
+                      : `'Inter Sub', sans-serif`,
+                    op,
+                  ),
                   ...(ov.tamano ? { width: 'max-content', maxWidth: `${MEDIDAS.textosAncho * 100}%` } : {}),
-                  color: ov.color ?? COLOR_TEXTO,
-                  ...(ov.fondo ? { background: ov.fondo } : {}),
-                  ...(ov.fuente && ov.fuente !== 'inter' && FAMILIAS[ov.fuente]
-                    ? { fontFamily: `'${FAMILIAS[ov.fuente]}', sans-serif` }
-                    : {}),
-                  opacity: op,
                 }}
               >
-                {ov.texto}
+                {trozos
+                  ? [
+                      ...trozos.piezas.map((p, idx) => {
+                        const { estilo, partes } = partesPieza(p, anTexto)
+                        return (
+                          <Fragment key={idx}>
+                            {p.antes}
+                            <span style={estiloPiezaTexto(ov, estilo, op)}>{partes.map(parte)}</span>
+                          </Fragment>
+                        )
+                      }),
+                      trozos.fin,
+                    ]
+                  : ov.texto}
               </div>
             )
           })}
@@ -154,19 +198,25 @@ export const Video: React.FC<OverlaysProps> = (props) => {
               top: `${(est.posicionY ?? MEDIDAS.posicionY) * 100}%`,
               ...css.caja,
               ...(sub.lineas ? { whiteSpace: 'nowrap' } : {}),
+              ...(an ? { transform: `translateY(-50%)${an.t}` } : {}),
             }}
           >
             {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un salto de renglón de la
                 página, o un espacio. */}
             {css.capas.map((c, k) => (
-              <div key={k} style={c.capa}>
+              <div key={k} style={capaAnimada(c, an)}>
                 <span style={c.texto}>
-                  {piezas.map((p, idx) => (
-                    <Fragment key={`${sub.id}-${idx}`}>
-                      {p.antes === '\n' ? <br /> : p.antes}
-                      <span style={c.palabra(p.activa)}>{p.t}</span>
-                    </Fragment>
-                  ))}
+                  {piezas.map((p, idx) => {
+                    const { estilo, partes } = partesPieza(p, an)
+                    return (
+                      <Fragment key={`${sub.id}-${idx}`}>
+                        {p.antes === '\n' ? <br /> : p.antes}
+                        <span style={{ ...c.palabra(p.activa), ...estilo }}>
+                          {partes.length === 1 && !partes[0].oculta ? partes[0].t : partes.map(parte)}
+                        </span>
+                      </Fragment>
+                    )
+                  })}
                 </span>
               </div>
             ))}
