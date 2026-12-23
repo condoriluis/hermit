@@ -13,21 +13,38 @@
  *   nunca los clips, lo que deja el agente ni lo que el usuario importa.
  * - **Importar** un audio de la computadora (`importarAudio`): el cuerpo crudo del POST, como «Añadir música», con el
  *   mismo tope y la misma comprobación (`subirPista`), a `audio/` del proyecto.
+ * - **Armar a mano** (Spec 15.I): `importarMedio` también guarda videos en `videos/` y fotos en `imagenes/` (el mismo
+ *   tope, y ffprobe dice si son de verdad y, de un video, su tamaño y sus cuadros por segundo), y una foto de «Mis
+ *   imágenes» se copia por contenido a `imagenes/` (`copiarImagenAlProyecto`). La limpieza guarda la que nombra una
+ *   fuente de `recortes.json`.
  */
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
-import { copyFile, open, readdir, rename, unlink } from 'node:fs/promises'
+import { copyFile, open, readdir, rename, rm, unlink } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
+import type { MedioImportado } from '../shared/recortes.ts'
 import { nombreAdjunto } from './agent.ts'
+import { guardarCuerpo } from './http.ts'
 import { duracion } from './medios.ts'
 import { SKILLS } from './skills.ts'
 import { subirPista } from './video-de-imagen.ts'
 
 /** Las copias del panel en `audio/`: `medio-` y 16 cifras hexadecimales del contenido. */
 const PATRON_COPIA = /^medio-[0-9a-f]{16}\.(mp3|wav|m4a|aac|ogg|flac)$/i
-/** La carpeta del proyecto donde caen las copias y lo importado. */
+/** Las copias de «Mis imágenes» en `imagenes/`, con el mismo nombre de contenido. */
+const PATRON_COPIA_IMAGEN = /^medio-[0-9a-f]{16}\.(png|jpe?g|webp)$/i
+/** Las carpetas del proyecto donde caen las copias y lo importado: los audios, las fotos y los videos. */
 const CARPETA_AUDIO = 'audio'
+const CARPETA_IMAGENES = 'imagenes'
+const CARPETA_VIDEOS = 'videos'
+/** Lo que se importa a la pista principal (lo que el navegador reproduce y FFmpeg abre), por extensión. */
+const EXT_VIDEO_IMPORTAR = new Set(['.mp4', '.mov', '.webm'])
+const EXT_IMAGEN_IMPORTAR = new Set(['.png', '.jpg', '.jpeg', '.webp'])
+/** El tope de lo importado: el mismo de una pista de música (`subirPista`). */
+const MAX_IMPORTAR = 100_000_000
 /** Las carpetas de las skills que guardan sonidos. */
 const CARPETAS_SONIDO = new Set(['sfx', 'sonidos', 'banco'])
 /** Los dos WAV sin licencia documentada (decisión 3 de la Spec 15): fuera, y con ellos cualquier copia suya. */
@@ -257,10 +274,55 @@ export const esCopia = (nombre: string) => PATRON_COPIA.test(nombre)
  * que se muestra en la línea de tiempo. Escribe a un temporal y lo renombra: nunca queda una copia a medias.
  */
 export async function copiarAlProyecto(proyecto: string, origen: string, nombre: string): Promise<AudioProyecto> {
-  const ext = extname(origen).toLowerCase()
-  const archivo = `medio-${(await hashDe(origen)).slice(0, 16)}${ext}`
-  if (!esCopia(archivo)) throw new Error('Formato de audio no admitido.')
-  const dir = join(proyecto, CARPETA_AUDIO)
+  const archivo = await copiaPorContenido(
+    proyecto,
+    CARPETA_AUDIO,
+    origen,
+    PATRON_COPIA,
+    'Formato de audio no admitido.'
+  )
+  const destino = join(proyecto, CARPETA_AUDIO, archivo)
+  const segundos = extname(archivo) === '.wav' ? await segundosWav(destino).catch(() => 0) : 0
+  return {
+    nombre,
+    src: `${CARPETA_AUDIO}/${archivo}`,
+    duracion: segundos || Math.max(0, (await duracion(destino).catch(() => 0)) || 0)
+  }
+}
+
+/**
+ * Copia una foto de «Mis imágenes» a `imagenes/` del proyecto, como la música: con el nombre de su contenido, una sola
+ * vez aunque se añada dos. Así la fuente que la usa es del proyecto y el export no depende de la galería.
+ */
+export async function copiarImagenAlProyecto(
+  proyecto: string,
+  origen: string,
+  nombre: string
+): Promise<{ nombre: string; src: string }> {
+  const archivo = await copiaPorContenido(
+    proyecto,
+    CARPETA_IMAGENES,
+    origen,
+    PATRON_COPIA_IMAGEN,
+    'Formato de imagen no admitido.'
+  )
+  return { nombre, src: `${CARPETA_IMAGENES}/${archivo}` }
+}
+
+/**
+ * Copia `origen` a `carpeta` del proyecto con el nombre de su contenido (`medio-<hash>.ext`), o reusa la copia si ya
+ * está, y devuelve ese nombre. Escribe a un temporal y lo renombra: nunca queda una copia a medias.
+ */
+async function copiaPorContenido(
+  proyecto: string,
+  carpeta: string,
+  origen: string,
+  patron: RegExp,
+  noAdmitido: string
+): Promise<string> {
+  const archivo = `medio-${(await hashDe(origen)).slice(0, 16)}${extname(origen).toLowerCase()}`
+  if (!patron.test(archivo)) throw new Error(noAdmitido)
+  const dir = join(proyecto, carpeta)
   mkdirSync(dir, { recursive: true })
   const destino = join(dir, archivo)
   if (!existsSync(destino)) {
@@ -273,17 +335,12 @@ export async function copiarAlProyecto(proyecto: string, origen: string, nombre:
       throw e
     }
   }
-  const segundos = ext === '.wav' ? await segundosWav(destino).catch(() => 0) : 0
-  return {
-    nombre,
-    src: `${CARPETA_AUDIO}/${archivo}`,
-    duracion: segundos || Math.max(0, (await duracion(destino).catch(() => 0)) || 0)
-  }
+  return archivo
 }
 
 /**
- * Los audios que guarda `recortes.json` del proyecto: su ruta absoluta y su nombre. `undefined` si el archivo existe y
- * no se lee (entonces no se sabe qué se usa).
+ * Lo que usa `recortes.json` del proyecto: cada audio (su ruta absoluta y su nombre) y cada fuente declarada (su ruta,
+ * sin nombre). `undefined` si el archivo existe y no se lee (entonces no se sabe qué se usa).
  */
 function audiosGuardados(proyecto: string): Map<string, string> | undefined {
   try {
@@ -293,6 +350,11 @@ function audiosGuardados(proyecto: string): Map<string, string> | undefined {
       if (typeof a?.src !== 'string' || !a.src) continue
       const ruta = resolve(isAbsolute(a.src) ? a.src : join(proyecto, a.src))
       if (!usados.has(ruta)) usados.set(ruta, typeof a.nombre === 'string' ? a.nombre : '')
+    }
+    for (const f of Array.isArray(crudo?.fuentes) ? crudo.fuentes : []) {
+      if (typeof f?.ruta !== 'string' || !f.ruta || isAbsolute(f.ruta)) continue
+      const ruta = resolve(proyecto, f.ruta)
+      if (!usados.has(ruta)) usados.set(ruta, '')
     }
     return usados
   } catch (e) {
@@ -319,20 +381,24 @@ export function conNombresDeCopias<T extends { nombre: string; src: string }>(pr
  * historial de deshacer que pueda volver a pedirlas). Devuelve los archivos borrados.
  */
 export async function limpiarCopias(proyecto: string): Promise<string[]> {
-  const dir = join(proyecto, CARPETA_AUDIO)
-  if (!existsSync(dir)) return []
+  const carpetas = [
+    { dir: join(proyecto, CARPETA_AUDIO), patron: PATRON_COPIA },
+    { dir: join(proyecto, CARPETA_IMAGENES), patron: PATRON_COPIA_IMAGEN }
+  ].filter((c) => existsSync(c.dir))
+  if (!carpetas.length) return []
   const usadas = audiosGuardados(proyecto)
   if (!usadas) return []
   const borradas: string[] = []
-  for (const f of readdirSync(dir)) {
-    if (!esCopia(f)) continue
-    const ruta = join(dir, f)
-    if (usadas.has(resolve(ruta))) continue
-    try {
-      await unlink(ruta)
-      borradas.push(f)
-    } catch {}
-  }
+  for (const { dir, patron } of carpetas)
+    for (const f of readdirSync(dir)) {
+      if (!patron.test(f)) continue
+      const ruta = join(dir, f)
+      if (usadas.has(resolve(ruta))) continue
+      try {
+        await unlink(ruta)
+        borradas.push(f)
+      } catch {}
+    }
   return borradas
 }
 
@@ -355,5 +421,95 @@ export async function importarAudio(
     nombre: basename(guardado, extname(guardado)),
     src: `${CARPETA_AUDIO}/${guardado}`,
     duracion: Math.max(0, (await duracion(abs).catch(() => 0)) || 0)
+  }
+}
+
+/**
+ * Guarda en el proyecto lo que el usuario importa de la computadora (el cuerpo crudo del POST): un audio, como
+ * `importarAudio`; un video a `videos/` y una foto a `imagenes/`, que la interfaz pone en la pista principal como fuentes
+ * declaradas. El nombre se limpia como el de un adjunto, sin carpetas (nada cae fuera de su carpeta) y sin pisar a otro;
+ * uno que pareciera una copia del panel se cambia, para que la limpieza nunca lo toque. Lo que no es de verdad lo que
+ * dice su extensión (ffprobe), pasa del tope o no se importa, no queda en disco: `undefined`.
+ */
+export async function importarMedio(
+  req: IncomingMessage,
+  proyecto: string,
+  nombre: string
+): Promise<MedioImportado | undefined> {
+  const limpio = nombre.trim().split(/[\\/]/).pop() ?? ''
+  const ext = extname(limpio).toLowerCase()
+  const medio = EXT_VIDEO_IMPORTAR.has(ext) ? 'video' : EXT_IMAGEN_IMPORTAR.has(ext) ? 'imagen' : undefined
+  if (!medio) {
+    const audio = await importarAudio(req, proyecto, limpio)
+    if (!audio) req.resume()
+    return audio && { medio: 'audio', ...audio }
+  }
+  const dir = join(proyecto, medio === 'video' ? CARPETA_VIDEOS : CARPETA_IMAGENES)
+  const adjunto = nombreAdjunto(limpio)
+  const archivo = PATRON_COPIA_IMAGEN.test(adjunto) ? `importado-${adjunto}` : adjunto
+  const base = basename(archivo, extname(archivo))
+  mkdirSync(dir, { recursive: true })
+  let destino = join(dir, base + ext)
+  for (let n = 2; existsSync(destino); n++) destino = join(dir, `${base}-${n}${ext}`)
+  try {
+    await guardarCuerpo(req, destino, { max: MAX_IMPORTAR })
+  } catch {
+    return undefined
+  }
+  const medida = await medirImagen(destino)
+  if (!medida || (medio === 'video' && !(medida.duracion > 0))) {
+    await rm(destino, { force: true })
+    return undefined
+  }
+  const guardado = basename(destino)
+  const comun = {
+    nombre: basename(guardado, ext),
+    src: `${medio === 'video' ? CARPETA_VIDEOS : CARPETA_IMAGENES}/${guardado}`
+  }
+  if (medio === 'imagen') return { medio, ...comun, duracion: 0 }
+  return { medio, ...comun, duracion: medida.duracion, ancho: medida.ancho, alto: medida.alto, fps: medida.fps }
+}
+
+const execFileP = promisify(execFile)
+
+/** `25/1` o `30000/1001` en cuadros por segundo, con dos decimales; `undefined` si no es una fracción sana. */
+const cuadrosPorSegundo = (fraccion: unknown): number | undefined => {
+  const [n, d] = String(fraccion ?? '')
+    .split('/')
+    .map(Number)
+  const fps = d ? n / d : n
+  return Number.isFinite(fps) && fps > 0 && fps < 1000 ? Math.round(fps * 100) / 100 : undefined
+}
+
+/**
+ * La imagen del archivo según ffprobe: el tamaño y los cuadros por segundo de su primera pista de video, y lo que dura.
+ * Una foto también es una pista de video para ffprobe (un cuadro). `undefined` si no tiene imagen: no es video ni foto.
+ */
+async function medirImagen(
+  ruta: string
+): Promise<{ ancho: number; alto: number; fps?: number; duracion: number } | undefined> {
+  try {
+    const { stdout } = await execFileP(
+      'ffprobe',
+      [
+        ...['-v', 'error', '-select_streams', 'v:0'],
+        ...['-show_entries', 'stream=width,height,avg_frame_rate,r_frame_rate:format=duration', '-of', 'json', ruta]
+      ],
+      { timeout: 20_000, windowsHide: true }
+    )
+    const j = JSON.parse(String(stdout)) as {
+      streams?: { width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string }[]
+      format?: { duration?: string }
+    }
+    const v = j.streams?.[0]
+    if (!v?.width || !v.height) return undefined
+    return {
+      ancho: v.width,
+      alto: v.height,
+      fps: cuadrosPorSegundo(v.avg_frame_rate) ?? cuadrosPorSegundo(v.r_frame_rate),
+      duracion: Math.max(0, Number(j.format?.duration) || 0)
+    }
+  } catch {
+    return undefined
   }
 }

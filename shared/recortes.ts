@@ -596,6 +596,20 @@ export type TipoFuente = 'video' | 'imagen'
  * Sus ajustes van en `clips[id]`, como los de cualquier clip; el `hasta` de una imagen es lo que dura.
  */
 export type FuenteDeclarada = { id: string; ruta: string; tipo: TipoFuente }
+/**
+ * Lo que contesta `POST /api/recortes/importar` (un archivo de la computadora, Spec 15.I): qué es, su nombre, dónde quedó
+ * (`src`, relativo al proyecto: `audio/`, `videos/` o `imagenes/`) y lo que dura. Un video trae además su tamaño y sus
+ * cuadros por segundo, de ffprobe: de ahí sale el formato de un proyecto que empieza vacío.
+ */
+export type MedioImportado = {
+  medio: TipoFuente | 'audio'
+  nombre: string
+  src: string
+  duracion: number
+  ancho?: number
+  alto?: number
+  fps?: number
+}
 export type RecortesDoc = {
   version: 2
   clips: Record<string, Partial<AjusteClip>>
