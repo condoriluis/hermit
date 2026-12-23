@@ -387,6 +387,12 @@
   align-items: center;
   gap: 6px;
 }
+/* Lo que falta del export y su «Cancelar»: nunca se cortan ni se parten (Spec 21.E). */
+.rec-resta,
+.rec-cancelar {
+  flex: none;
+  white-space: nowrap;
+}
 .rec-rearmar-prog {
   width: 56px;
   height: 5px;
