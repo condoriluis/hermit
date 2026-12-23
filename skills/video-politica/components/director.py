@@ -29,6 +29,7 @@ sys.path.insert(0, str(AQUI))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from comp import Comp, esc, fr  # noqa: E402
 from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
+from declaracion import caja  # noqa: E402
 
 # El titular de alerta: la medida del ASS viejo (0,52 del cuerpo de los subtítulos), centrado arriba al 4,5 %
 # del alto — el alignment 8 con su MarginV.
@@ -113,7 +114,7 @@ def titular(c: Comp, k: int, e: dict, ancho: int, alto: int, z: int = 5):
         return
     vertical = alto > ancho
     letra = round(ancho * 0.066) if vertical else round(alto * 0.078)
-    tam = round(letra * TITULAR_DE_LETRA)
+    tam = tam_estilo = round(letra * TITULAR_DE_LETRA)
     contorno = max(round(letra * 0.07), 1)
     sombra = max(round(letra * 0.04), 1)
     margen = round(alto * TITULAR_MARGEN)
@@ -128,8 +129,10 @@ def titular(c: Comp, k: int, e: dict, ancho: int, alto: int, z: int = 5):
             tam = max(round(tam * (util - 2 * contorno) / ancho_texto), 14)
     except Exception:
         pass
+    # Su caja (`caja`) es la misma de la medida de arriba: el marco sin sus márgenes ni el contorno, en una línea.
     inner = (f'<div class="pol-titular" style="font-size:{tam}px;top:{margen}px;'
-             f'--pol-titular-contorno:{contorno}px;--pol-titular-sombra:{sombra}px">{esc(texto)}</div>')
+             f'--pol-titular-contorno:{contorno}px;--pol-titular-sombra:{sombra}px"'
+             f'{caja(ancho - 120 - 2 * contorno, tam_estilo, "Archivo Black")}>{esc(texto)}</div>')
     c.clip(e["t0"], e["t1"], inner, z, pieza="titular")
 
 
@@ -171,7 +174,8 @@ def subtitulos(c: Comp, segmentos: list, W: int, H: int, z: int = 85):
         if t1 - t0 < 1.0 / c.fps:
             continue
         inner = (f'<div class="pol-subs" style="font-size:{letra}px;bottom:{margen}px;'
-                 f'--pol-contorno:{contorno}px;--pol-sombra:{sombra}px">{" ".join(partes)}</div>')
+                 f'--pol-contorno:{contorno}px;--pol-sombra:{sombra}px"{caja(W - 120, letra, "Archivo Black")}>'
+                 f'{" ".join(partes)}</div>')
         c.clip(t0, t1, inner, z, pieza="subtitulo")
 
 

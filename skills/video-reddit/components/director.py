@@ -15,6 +15,7 @@ sys.path.insert(0, str(AQUI))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from comp import Comp, esc, fr  # noqa: E402
 from subtitulos import linea  # noqa: E402
+from declaracion import caja  # noqa: E402
 
 # Iconos SVG nativos de la interfaz de Reddit
 SNOO_SVG = (
@@ -91,6 +92,13 @@ def tarjeta_reddit(c: Comp, post: dict, ancho: int, alto: int, t_salida: float =
     claro = str(post.get("tema") or "").lower() == "claro"
     verificado = bool(post.get("verificado"))
     badge = f'<span class="reddit-card-badge">{BADGE_SVG}</span>' if verificado else ""
+    # La caja de cada texto (`caja`), con las medidas de tokens.css: el interior de la tarjeta (su ancho sin el relleno
+    # ni el borde), menos el ícono para la comunidad y el autor, y una cuarta parte para cada contador. Solo el título
+    # parte renglones: los que caben entre el tope de la tarjeta y los subtítulos de abajo (al 20 % del alto).
+    interior = min(ancho * 0.88, 960 * escala) - 76 * escala
+    meta = interior - 64 * escala
+    alto_util = alto * (0.80 - (0.20 if vertical else 0.14)) - 200 * escala
+    renglones = max(2, int(alto_util // (34 * escala * 1.35)))
 
     inner = (
         f'<div id="{cid}" class="reddit-card-wrap" style="top:{pos_top};--rcs:{escala:.4f}">'
@@ -98,20 +106,20 @@ def tarjeta_reddit(c: Comp, post: dict, ancho: int, alto: int, t_salida: float =
         f'    <div class="reddit-card-header">'
         f'      <div class="reddit-card-icon">{SNOO_SVG}</div>'
         f'      <div class="reddit-card-meta">'
-        f'        <div class="reddit-card-sub">{sub}</div>'
-        f'        <div class="reddit-card-author">{autor} • {tiempo}{badge}</div>'
+        f'        <div class="reddit-card-sub"{caja(meta, 26 * escala, "Inter mixta")}>{sub}</div>'
+        f'        <div class="reddit-card-author"{caja(meta, 20 * escala, "Inter mixta")}>{autor} • {tiempo}{badge}</div>'
         f'      </div>'
         f'    </div>'
-        f'    <div class="reddit-card-title">{titulo}</div>'
+        f'    <div class="reddit-card-title"{caja(interior, 34 * escala, "Inter mixta", renglones)}>{titulo}</div>'
         f'    <div class="reddit-card-footer">'
         f'      <div class="reddit-card-pill upvote">'
         f'        {UPVOTE_SVG}'
-        f'        <span>{votos}</span>'
+        f'        <span{caja(interior / 4, 22 * escala, "Inter mixta")}>{votos}</span>'
         f'        {DOWNVOTE_SVG}'
         f'      </div>'
         f'      <div class="reddit-card-pill">'
         f'        {COMMENT_SVG}'
-        f'        <span>{comentarios}</span>'
+        f'        <span{caja(interior / 4, 22 * escala, "Inter mixta")}>{comentarios}</span>'
         f'      </div>'
         f'      <div class="reddit-card-pill icon">{SHARE_SVG}</div>'
         f'      <div class="reddit-card-pill icon">{SAVE_SVG}</div>'
@@ -204,6 +212,8 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, t_tarjeta: float = 3.0, z:
             pos_style = f"bottom:{round(H * 0.20)}px;font-size:{letra_normal}px;"
         else:
             pos_style = f"top:50%;transform:translateY(-50%);font-size:{round(letra_normal * 1.08)}px;"
+        # Su caja (`caja`): el ancho útil del marco (60 px de cada lado), en una línea, con su letra.
+        letra = letra_normal if durante_tarjeta else round(letra_normal * 1.08)
 
         partes = []
         for ini, fin, texto in palabras:
@@ -219,7 +229,8 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, t_tarjeta: float = 3.0, z:
             continue
 
         inner = (
-            f'<div class="reddit-karaoke" style="{pos_style}--reddit-contorno:{contorno}px">'
+            f'<div class="reddit-karaoke" style="{pos_style}--reddit-contorno:{contorno}px"'
+            f'{caja(W - 120, letra, "Varela Round")}>'
             f'{" ".join(partes)}'
             f'</div>'
         )

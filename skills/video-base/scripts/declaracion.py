@@ -103,6 +103,31 @@ def material(id, f0, f1, *, html=None, src=None, desde=0, velocidad=None, filtro
             "filtro": filtro or None, "pieza": p}
 
 
+# Lo que ocupa cada carácter, en em, con la fuente de cada estilo: un poco más que el promedio de una frase en
+# mayúsculas medida con Pillow, con el espaciado entre letras del estilo. Lo usan la caja de cada texto editable
+# (`caja`) y la plantilla al volver a medir un texto cambiado (`tamQueCabe` de `plantilla/src/edicion.ts`).
+EM = {
+    "Anton": 0.48,  # Publicidad y el top (el fantasma del top usa la misma)
+    "Bebas Neue": 0.44,  # la píldora del CTA de Publicidad
+    "Courier Prime": 0.6,  # Misterio y Crimen: monoespaciada, exacta
+    "Archivo Black": 0.74,  # Política, con su espaciado de 0,02 em
+    "Inter": 0.64,  # el `sub` de Publicidad, en mayúsculas
+    "Inter ancha": 0.78,  # la marca de agua de Publicidad: mayúsculas con 0,14 em entre letras
+    "Inter minúsculas": 0.66,  # el sitio de Publicidad: minúsculas con 0,12 em entre letras
+    "Inter mixta": 0.56,  # la tarjeta de las historias narradas: mayúsculas y minúsculas
+    "Varela Round": 0.66,  # el karaoke de las historias narradas, en mayúsculas
+}
+
+
+def caja(ancho, tam, fuente, renglones=1):
+    """El atributo `data-caja` del elemento que lleva un texto editable: dónde lo dejó caber el director. `ancho` es el
+    ancho en px en que cabe, `tam` la letra del estilo en px (la más grande que puede tener, antes de que el director la
+    achicara), `fuente` una de `EM`, y `renglones` cuántos parte el estilo por su cuenta (1 en un `nowrap` o en un
+    texto que va en una línea por diseño). Si el Editor cambia el texto, la plantilla vuelve a medir su letra en esta
+    caja (docs/agents/editor-declaracion.md, «La caja de un texto»). No se ve, y la huella de la capa no la lee."""
+    return f' data-caja="{round(ancho)} {round(tam)} {EM[fuente]:g} {max(1, int(renglones))}"'
+
+
 def subtitulo_medido(id, palabras):
     """Una línea de `subtitulos[]`, medida palabra a palabra: `palabras` son (texto, inicio, fin) en segundos."""
     ps = [{"t": str(t).strip(), "s": round(s, 2), "e": round(e, 2)} for t, s, e in palabras if str(t).strip()]

@@ -31,6 +31,7 @@ sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 from subtitulos import linea  # noqa: E402
+from declaracion import caja  # noqa: E402
 
 # El paneo de cada foto: alterna sentido (como el k_global % 2 de hacer.py) y origen, para que dos fotos seguidas no
 # se muevan igual. El zoom es el mismo lento de siempre (~6 % en el tramo).
@@ -143,7 +144,7 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, z: int = 85):
         if not partes:
             continue
         inner = (f'<div class="top-karaoke" style="font-size:{letra}px;bottom:{margen}px;'
-                 f'--top-contorno:{contorno}px">{" ".join(partes)}</div>')
+                 f'--top-contorno:{contorno}px"{caja(W - 120, letra, "Anton")}>{" ".join(partes)}</div>')
         c.clip(t0, t1, inner, z, pieza="subtitulo")
 
 
@@ -165,7 +166,7 @@ def textos(c: Comp, k: int, e: dict, tarjeta: bool, escala: float, W: int, H: in
         fuerte = numero == 1
         num_tam = round((205 if fuerte else 175) * escala)
         num_y = H * (0.36 if tarjeta else 0.075)
-        items.append((f"pn{k}", f"NÚMERO {numero}", num_y, num_tam, "top-num", "#ffe600", "puesto"))
+        items.append((f"pn{k}", f"NÚMERO {numero}", num_y, num_tam, "top-num", "#ffe600", "puesto", 1))
     if e.get("titular"):
         if tarjeta:
             y = H * (0.50 if numero else 0.46)
@@ -177,15 +178,18 @@ def textos(c: Comp, k: int, e: dict, tarjeta: bool, escala: float, W: int, H: in
         else:
             y = H * 0.19
         tam = round((64 if tarjeta else 58) * escala)
-        items.append((f"pt{k}", str(e["titular"]).upper(), y, tam, "top-tit", "#ffffff", "titular"))
+        items.append((f"pt{k}", str(e["titular"]).upper(), y, tam, "top-tit", "#ffffff", "titular", 2))
     if not items:
         return
     t0, t1 = e["t0"], e["t1"]
     partes = []
-    for iid, texto, y, tam, clase, color, pieza in items:
+    # La caja de cada texto (`caja`), en el 92 % del ancho: el número en una línea, y el titular, que va debajo de todo,
+    # en hasta dos.
+    for iid, texto, y, tam, clase, color, pieza, renglones in items:
         contorno = max(3, round(tam * 0.06))
         partes.append((f'<div id="{iid}" class="{clase}" style="top:{round(y)}px;font-size:{tam}px;'
-                       f'--top-contorno:{contorno}px;color:{color}">{esc(texto)}</div>', pieza))
+                       f'--top-contorno:{contorno}px;color:{color}"{caja(W * 0.92, tam, "Anton", renglones)}>'
+                       f'{esc(texto)}</div>', pieza))
     if tarjeta:
         tid = c.clip(t0, t1, "".join(h for h, _ in partes), z, pieza="tarjeta")
         # El número/texto fantasma de la tarjeta: su primer texto al ~9 % detrás de todo, con tamaño que quepa en el
