@@ -1,6 +1,6 @@
 import React from "react";
-import { Easing, Img, interpolate, random, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { segun } from "./datos";
+import { Easing, Img, Sequence, interpolate, random, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { TEXTOS, segun } from "./datos";
 
 /** Dónde está un recorte en un fotograma: x es su centro, y su piso (los pies); giro en grados. */
 export type Punto = { x: number; y: number; giro?: number; escala?: number };
@@ -194,3 +194,29 @@ export const Comentario: React.FC<{ usuario: string; texto: string; hace?: strin
     </div>
   );
 };
+
+/** Un letrero en pantalla (el "¿qué prefieres?" del gancho), donde va el comentario y con su misma tarjeta oscura. */
+export const Letrero: React.FC<{ texto: string; y?: number }> = ({ texto, y = segun(300, 80) }) => {
+  const k = segun(1, 1.25);
+  return (
+    <div style={{
+      position: "absolute", left: segun(40, 96), right: segun(40, undefined), width: segun(undefined, 1000), top: y,
+      background: "rgba(18,18,18,0.94)", borderRadius: 18 * k, padding: `${22 * k}px ${26 * k}px`, fontFamily: SISTEMA,
+      color: "#f5f5f5", fontSize: 44 * k, fontWeight: 700, lineHeight: 1.2, textAlign: "center",
+    }}>{texto}</div>
+  );
+};
+
+/** Los comentarios y los letreros del reel: los de `textos.json` (TEXTOS de datos.ts), cada uno en su tramo. Son lo
+ * único que dibuja un `Comentario` o un `Letrero`: así el Editor ve lo mismo que el video. */
+export const Textos: React.FC = () => (
+  <>
+    {TEXTOS.map((t) => (
+      <Sequence key={t.id} from={t.desde} durationInFrames={t.hasta - t.desde} layout="none">
+        {t.tipo === "tarjeta"
+          ? <Comentario usuario={t.usuario ?? ""} texto={t.texto} hace={t.hace} likes={t.likes} y={t.y} />
+          : <Letrero texto={t.texto} y={t.y} />}
+      </Sequence>
+    ))}
+  </>
+);

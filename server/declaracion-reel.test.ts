@@ -238,8 +238,11 @@ test('un reel de antes, sin lista, se declara y se abre como siempre', { skip: !
   try {
     const dir = await reel(trabajo)
     const doc = await declarar(dir)
-    // Las mismas claves que escribía `final.py` antes de la lista, sin `clips`.
-    assert.deepEqual(Object.keys(doc).sort(), ['alto', 'ancho', 'duracion', 'escenas', 'fps', 'sonido', 'titulo'])
+    // Las mismas claves, en el mismo orden y el mismo formato que escribía `final.py` antes de la lista, sin `clips`.
+    assert.deepEqual(Object.keys(doc), ['fps', 'ancho', 'alto', 'duracion', 'escenas', 'titulo', 'sonido'])
+    // (`guardar` de momentos.py: indent 1 y el volumen como lo escribe Python, 1.0).
+    const comoAntes = `${JSON.stringify(doc, null, 1)}\n`.replace('"volumen": 1\n', '"volumen": 1.0\n')
+    assert.equal(readFileSync(join(dir, 'src', 'edicion.json'), 'utf8'), comoAntes)
     assert.deepEqual(doc.escenas, ESCENAS)
     const d = await api.leer(dir)
     assert.deepEqual(d.textos, [])

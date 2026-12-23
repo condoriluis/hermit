@@ -1,4 +1,5 @@
 import voz from "../public/voz.json";
+import lista from "./textos.json";
 
 // El formato del reel, el de la línea `Formato:` del mensaje: lo pone `nuevo.py --formato` y lo leen la composición y
 // los scripts (comun.py). Un reel se compone en uno solo desde el principio; cómo va cada plano en cada uno, en
@@ -50,3 +51,23 @@ export const ESCENAS = [
   { nombre: "fondo", f0: ini(PRIMERA_DEL_SKETCH), f1: SALE },
   { nombre: "pared", f0: SALE, f1: DURACION },
 ];
+
+// ---- Los textos en pantalla
+// Los comentarios y los letreros del reel son una lista de datos (`textos.json`), no JSX: los dibuja `Textos`
+// (piezas.tsx) y los declara para el Editor `declarar.py` (con `escribir.mjs`), así que el video y el Editor dicen lo
+// mismo. Cada uno entra y sale en un momento de la voz: `{ "ini": i }`, `{ "fin": i }` o `{ "palabra": [i, "patea"] }`
+// (los de arriba); sin `desde`, desde el principio, y sin `hasta`, hasta el final. Cómo: «Los textos» de ESCENAS.md.
+type Momento = { ini: number } | { fin: number } | { palabra: [number, string] };
+type Entrada = {
+  id: string; tipo: "tarjeta" | "texto"; desde?: Momento; hasta?: Momento;
+  usuario?: string; hace?: string; texto: string; likes?: string; y?: number;
+};
+export type Texto = Omit<Entrada, "desde" | "hasta"> & { desde: number; hasta: number };
+const cuadro = (m: Momento) => ("ini" in m ? ini(m.ini) : "fin" in m ? fin(m.fin) : palabra(m.palabra[0], m.palabra[1]));
+export const TEXTOS: Texto[] = (lista as unknown as Entrada[]).map(({ desde, hasta, ...t }) => {
+  const d = desde ? cuadro(desde) : 0;
+  const h = hasta ? cuadro(hasta) : DURACION;
+  if (t.tipo !== "tarjeta" && t.tipo !== "texto") throw new Error(`textos.json: "${t.id}" es de tipo "${t.tipo}" (tarjeta o texto)`);
+  if (h <= d) throw new Error(`textos.json: "${t.id}" sale (${h}) antes de entrar (${d})`);
+  return { ...t, desde: d, hasta: h };
+});
