@@ -62,11 +62,7 @@ import { duracion, duracionDelVideo, rutaPython, tamanoDelVideo } from './medios
 import { indicesDe, servirHoja } from './tiras.ts'
 import { proxiesApi } from './proxies.ts'
 
-/**
- * El estado de un export, con lo que añade la Spec 21.E: `restan`, los segundos que faltan según la velocidad que midió
- * `unir.py` (`HERMIT_RESTA`; no está hasta que la mide), y `cancelado`, si lo paró «Cancelar» (va con «interrumpido»).
- */
-export type Estado = EstadoRearme & { restan?: number; cancelado?: boolean }
+type Estado = EstadoRearme
 type Clip = ClipRecorte
 
 /** Un export en curso: el programa que corre ahora (`final.py` o `unir.py`) y si se pidió cancelarlo. */

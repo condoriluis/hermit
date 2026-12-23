@@ -184,8 +184,8 @@ test('el servidor guarda un avance que solo sube y lo que falta solo cuando unir
       body: JSON.stringify({ proyecto })
     })
     assert.equal(r.status, 200, await r.text())
-    const vistos: (EstadoRearme & { restan?: number })[] = []
-    let e: EstadoRearme & { restan?: number; log?: string } = { estado: 'corriendo' }
+    const vistos: EstadoRearme[] = []
+    let e: EstadoRearme & { log?: string } = { estado: 'corriendo' }
     for (let i = 0; i < 400 && e.estado === 'corriendo'; i++) {
       await new Promise((listo) => setTimeout(listo, 40))
       e = await (await fetch(`${editor.base}/api/recortes/estado?proyecto=${encodeURIComponent(proyecto)}`)).json()
