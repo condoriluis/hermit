@@ -1,6 +1,7 @@
 /** Modelo compartido del editor de clips (frutinovela / cards con `clips`). Lo leen el servidor, la web y el agente. */
 
 import { clamp, tiempoSrt } from './formato.ts'
+import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 import { IDS_VIEJOS, type IdEstiloSub, type IdViejoSub, MEDIDAS_SUB } from './subtitulos.ts'
 
 export type CorteClip = { t: number; transicion?: string; transicionDur?: number }
@@ -546,9 +547,19 @@ export type RecortesV1 = Record<
 export type EstadoPista = { oculta?: boolean; silenciada?: boolean; bloqueada?: boolean }
 /** Estado de una fila de audio concreta (`voz` o su número): `mudos` son las piezas que la fila silenció al activarse. */
 export type EstadoPistaAudio = EstadoPista & { mudos?: string[] }
+/** Lo que es una fuente declarada de la pista principal (Spec 15.H). */
+export type TipoFuente = 'video' | 'imagen'
+/**
+ * Una fuente declarada en `recortes.json` (`fuentes`): un video o una imagen del proyecto que va en la pista principal,
+ * además de los que se descubren (`clips/esc-NN.mp4`, los MP4 del estilo). `ruta` es relativa a la carpeta del proyecto.
+ * Sus ajustes van en `clips[id]`, como los de cualquier clip; el `hasta` de una imagen es lo que dura.
+ */
+export type FuenteDeclarada = { id: string; ruta: string; tipo: TipoFuente }
 export type RecortesDoc = {
   version: 2
   clips: Record<string, Partial<AjusteClip>>
+  /** Sin la clave, el proyecto es de antes y se arma como siempre; con ella (aunque vacía), sus fuentes declaradas. */
+  fuentes?: FuenteDeclarada[]
   orden?: string[]
   audios?: PistaAudio[]
   textos?: OverlayTexto[]
@@ -565,7 +576,10 @@ export type RecortesDoc = {
 export type ClipRecorte = {
   nombre: string
   ruta: string
+  /** Lo que dura su archivo; en una imagen, lo que dura en la línea (su `hasta`): no tiene tope (`topeDeFuente`). */
   duracion: number
+  /** Si es una fuente declarada (`fuentes`), qué es. Los clips descubiertos no lo llevan. */
+  tipo?: TipoFuente
   /** mtime del archivo en ms: cambia la URL del `<video>` (`&t=`) cuando el render lo reescribe. */
   mtime?: number
   desde: number
@@ -1735,6 +1749,8 @@ export function serializarRecortes(
     textos?: OverlayTexto[]
     subtitulos?: SubtituloItem[]
     subEstilo?: EstiloSubtitulo
+    /** Las fuentes declaradas: sin ellas, el documento no lleva la clave (un proyecto de antes queda igual). */
+    fuentes?: FuenteDeclarada[]
   }
 ): RecortesDoc {
   const clips: Record<string, AjusteClip> = {}
@@ -1763,6 +1779,7 @@ export function serializarRecortes(
   return {
     version: 2,
     clips,
+    ...(meta?.fuentes !== undefined ? { fuentes: normalizarFuentes(meta.fuentes) ?? [] } : {}),
     ...(ord.length ? { orden: ord } : {}),
     ...(aud.length ? { audios: aud } : {}),
     ...(txts.length ? { textos: txts } : {}),
@@ -1778,18 +1795,115 @@ export function serializarRecortes(
   }
 }
 
+/* ---------- Fuentes declaradas (Spec 15.H) ---------- */
+
+/** Las imágenes y los videos que pueden ser fuentes declaradas: los que FFmpeg abre (`IMAGENES` de `unir.py`). */
+export const EXT_IMAGEN = ['.png', '.jpg', '.jpeg', '.webp']
+export const EXT_VIDEO = ['.mp4', '.mov', '.m4v', '.webm', '.mkv']
+const TOPE_FUENTES = 200
+/** El id de una escena: la voz TTS de `unir.py` va por el nombre del archivo, y una fuente con ese id la confundiría. */
+const ID_ESCENA = /^esc-\d+$/i
+/** Un id de fuente: sin `#` (los bloques de un clip partido) ni `~` (sus copias), que la línea de tiempo usa. */
+const ID_FUENTE = /^[\w-]{1,60}$/
+
+const extension = (ruta: string) => {
+  const nombre = ruta.slice(ruta.lastIndexOf('/') + 1)
+  const punto = nombre.lastIndexOf('.')
+  return punto > 0 ? nombre.slice(punto).toLowerCase() : ''
+}
+
+/**
+ * La ruta de una fuente como se guarda: relativa a la carpeta del proyecto, con `/`, sin `./` delante. `undefined` si no
+ * lo es: absoluta, de otra unidad o de la red, una dirección, o que sube de carpeta (`..`). Pasar a relativa una ruta
+ * absoluta que está dentro del proyecto lo hace el servidor, que sabe dónde está.
+ */
+export function rutaDeFuente(ruta: unknown): string | undefined {
+  if (typeof ruta !== 'string') return undefined
+  const r = ruta.trim().replaceAll('\\', '/')
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: una ruta con caracteres de control no es una ruta
+  if (!r || /[\x00-\x1f]/.test(r) || r.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(r)) return undefined
+  const partes = r.split('/').filter((p) => p && p !== '.')
+  if (!partes.length || partes.includes('..')) return undefined
+  return partes.join('/')
+}
+
+/** Las fuentes declaradas de un documento (o una lista): válidas y sin repetir id. `undefined` si no tiene la clave. */
+export function normalizarFuentes(crudo: unknown): FuenteDeclarada[] | undefined {
+  const lista = Array.isArray(crudo)
+    ? crudo
+    : crudo && typeof crudo === 'object' && Array.isArray((crudo as { fuentes?: unknown }).fuentes)
+      ? (crudo as { fuentes: unknown[] }).fuentes
+      : undefined
+  if (!lista) return undefined
+  const out: FuenteDeclarada[] = []
+  for (const f of lista) {
+    if (!f || typeof f !== 'object' || out.length >= TOPE_FUENTES) continue
+    const { id, ruta, tipo } = f as Record<string, unknown>
+    const limpia = rutaDeFuente(ruta)
+    if (typeof id !== 'string' || !ID_FUENTE.test(id) || ID_ESCENA.test(id) || out.some((x) => x.id === id)) continue
+    if (!limpia || (tipo !== 'video' && tipo !== 'imagen')) continue
+    if (!(tipo === 'imagen' ? EXT_IMAGEN : EXT_VIDEO).includes(extension(limpia))) continue
+    out.push({ id, ruta: limpia, tipo })
+  }
+  return out
+}
+
+/**
+ * Las fuentes de la pista principal: las descubiertas y, detrás, las declaradas cuyo id no es ya de una descubierta.
+ * `crear` da la de cada declarada, o nada si no se puede usar (su archivo no está). Sin declaradas, las descubiertas.
+ */
+export function conFuentesDeclaradas<T extends { nombre: string }>(
+  descubiertas: T[],
+  fuentes: FuenteDeclarada[] | undefined,
+  crear: (f: FuenteDeclarada) => T | undefined
+): T[] {
+  if (!fuentes?.length) return descubiertas
+  const nombres = new Set(descubiertas.map((c) => c.nombre))
+  const nuevas = fuentes.filter((f) => !nombres.has(f.id)).map(crear)
+  return [...descubiertas, ...nuevas.filter((c): c is T => !!c)]
+}
+
+/** Un id para una fuente nueva (`imagen-1`, `video-2`…): nunca de escena ni uno de `usados`. */
+export function idDeFuenteNueva(tipo: TipoFuente, usados: Iterable<string>): string {
+  const ya = new Set(usados)
+  let i = 1
+  while (ya.has(`${tipo}-${i}`)) i++
+  return `${tipo}-${i}`
+}
+
+/**
+ * El `hasta` de una fuente al entrar en la pista principal. Una imagen dura `duracion` o, sin ella, lo mismo que «Pasar
+ * a video» (`SEGUNDOS_VIDEO.porDefecto`, decisión 4 del dueño). Un video, su largo entero (`largo`) o `duracion` si es
+ * menos: así el corte automático de `unir.py` nunca lo toca. Sin largo, un video no entra (`undefined`).
+ */
+export function hastaAlInsertar(tipo: TipoFuente, largo: number | undefined, duracion?: number): number | undefined {
+  const pedido = typeof duracion === 'number' && Number.isFinite(duracion) && duracion >= MIN_PEDAZO ? duracion : 0
+  if (tipo === 'imagen') return Math.round((pedido || SEGUNDOS_VIDEO.porDefecto) * 100) / 100
+  if (!largo || !Number.isFinite(largo) || largo < MIN_PEDAZO) return undefined
+  return Math.round(Math.min(pedido || largo, largo) * 100) / 100
+}
+
+/** Hasta dónde llega la fuente de un clip: su duración; una imagen no tiene tope (su largo es su `hasta`). */
+export const topeDeFuente = (c: { duracion: number; tipo?: TipoFuente }): number =>
+  c.tipo === 'imagen' ? Number.POSITIVE_INFINITY : c.duracion
+
+/** El tope de cada fuente por su nombre: lo que `normalizarRecortes` y `limpiarAjuste` no dejan pasar. */
+export const duracionesDe = (clips: { nombre: string; duracion: number; tipo?: TipoFuente }[]) =>
+  Object.fromEntries(clips.map((c) => [c.nombre, topeDeFuente(c)]))
+
 export function ajusteDe(ajustes: Record<string, Partial<AjusteClip> | undefined>, nombre: string): AjusteClip {
   return { ...ajusteBase(), ...(ajustes[nombre] ?? {}) }
 }
 
 /** Tramos sobrevivientes de un clip en segundos de fuente tras `desde`/`hasta` y `quita`, como `unir.py`. */
 export function tramosDe(
-  c: Pick<ClipRecorte, 'duracion' | 'finAuto' | 'quita'>,
+  c: Pick<ClipRecorte, 'duracion' | 'finAuto' | 'quita' | 'tipo'>,
   a: Partial<Pick<AjusteClip, 'desde' | 'hasta' | 'quita'>>
 ): Quita[] {
-  const desde = clamp(a.desde || 0, 0, Math.max(0, c.duracion - 0.5))
+  const tope = topeDeFuente(c)
+  const desde = clamp(a.desde || 0, 0, Math.max(0, tope - 0.5))
   const deseado = (a.hasta ?? 0) > 0 ? (a.hasta as number) : (c.finAuto ?? c.duracion)
-  const fin = clamp(deseado, desde + 0.3, c.duracion)
+  const fin = clamp(deseado, desde + 0.3, tope)
   let segs: Quita[] = fin - desde >= MIN_PEDAZO ? [[desde, fin]] : []
   for (const [qa, qb] of [...(a.quita ?? c.quita ?? [])].sort((x, y) => x[0] - y[0])) {
     segs = segs.flatMap(([s, e]): Quita[] => {
@@ -1828,13 +1942,13 @@ export type BloqueClip = { segs: Quita[]; transicion: string; transicionDur?: nu
 
 /** Bloques efectivos de un clip tras dividir `tramosDe` por sus `cortes`. */
 export function bloquesDe(
-  c: Pick<ClipRecorte, 'duracion' | 'finAuto' | 'quita' | 'cortes'>,
+  c: Pick<ClipRecorte, 'duracion' | 'finAuto' | 'quita' | 'cortes' | 'tipo'>,
   a: Partial<Pick<AjusteClip, 'desde' | 'hasta' | 'quita' | 'cortes' | 'transicion' | 'transicionDur'>>
 ): BloqueClip[] {
   const segs = tramosDe(c, a)
   const cortes = (a.cortes ?? c.cortes ?? [])
     .map((k, i) => ({ t: k.t, transicion: k.transicion ?? '', transicionDur: k.transicionDur, i }))
-    .filter((k) => Number.isFinite(k.t) && k.t > 0.001 && k.t < c.duracion - 0.001)
+    .filter((k) => Number.isFinite(k.t) && k.t > 0.001 && k.t < topeDeFuente(c) - 0.001)
     .sort((x, y) => x.t - y.t)
   const at: { a: number; b: number; corte?: (typeof cortes)[number] }[] = []
   for (const [s, e] of segs) {
