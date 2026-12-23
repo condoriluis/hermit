@@ -6,18 +6,21 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { tiempoSrt } from '../shared/formato.ts'
 import {
+  FUENTES_TEXTO,
   normalizarEstiloSubtitulo,
   normalizarSubtitulos,
   normalizarTextos,
   serializarRecortes
 } from '../shared/recortes.ts'
 import {
+  anchosDeRenglones,
   cuadroVideo,
   entraEnFranjaBotones,
   letraSubtitulos,
   letraTexto,
   letraTextos,
   MEDIDAS_SUB,
+  type Pagina,
   paginarSubtitulos,
   tamanoTextoNuevo
 } from '../shared/subtitulos.ts'
@@ -136,7 +139,8 @@ function conUnir<T>(codigo: string, datos: unknown): T {
   const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', prog, scripts], {
     cwd: dir,
     input: JSON.stringify(datos),
-    encoding: 'utf8'
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
   })
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
   return JSON.parse(r.stdout) as T
@@ -247,26 +251,75 @@ test('el control de tamaño muestra la letra que sale en el MP4', sinPython, () 
   )
 })
 
+/** La tabla de avances de las fuentes, la que leen la previa y `unir.py`. */
+const ANCHOS_JSON = join(VIDEO_BASE, 'assets', 'fonts', 'anchos.json')
+const TABLA = JSON.parse(readFileSync(ANCHOS_JSON, 'utf8')) as {
+  caracteres: string
+  fuentes: Record<string, { anchos: (number | null)[] }>
+}
+/** El ancho medio de las mayúsculas de cada fuente, para elegir la más ancha y la más angosta. */
+const mediaMayus = (k: string) => {
+  const ws = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ').map(
+    (c) => TABLA.fuentes[k].anchos[Array.from(TABLA.caracteres).indexOf(c)] ?? 0
+  )
+  return ws.reduce((a, b) => a + b, 0) / ws.length
+}
+const PORANCHO = Object.keys(TABLA.fuentes)
+  .filter((k) => !k.startsWith('inter-'))
+  .sort((a, b) => mediaMayus(a) - mediaMayus(b))
+const ANGOSTA = PORANCHO[0]
+const ANCHA = PORANCHO[PORANCHO.length - 1]
+/** Una palabra más ancha que cualquier renglón: se parte. */
+const ENORME = `${'Electroencefalografista'.repeat(3)}`
+const CON_ENORME = subDe('e', `una palabra ${ENORME} y sigue`, 80)
+
+test('la tabla de anchos sale de los TTF de las fuentes, tal cual está en el repo', sinPython, () => {
+  const r = spawnSync(python, ['-B', '-X', 'utf8', join(VIDEO_BASE, 'scripts', 'anchos_fuentes.py'), '--salida', '-'], {
+    encoding: 'utf8'
+  })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, readFileSync(ANCHOS_JSON, 'utf8'))
+  // Las 17 de `FUENTES_TEXTO` (Inter, por peso), con su ancho real: Anton o Bebas no miden como Archivo Black.
+  assert.deepEqual(
+    new Set([
+      ...FUENTES_TEXTO.map((f) => f.id).filter((id) => id !== 'inter'),
+      'inter-700',
+      'inter-750',
+      'inter-850',
+      'inter-900'
+    ]),
+    new Set(Object.keys(TABLA.fuentes))
+  )
+  assert.equal(ANGOSTA, 'bebas')
+  assert.equal(ANCHA, 'archivo')
+  assert.ok(mediaMayus(ANCHA) > 1.8 * mediaMayus(ANGOSTA))
+})
+
 test(
-  'con máximo de renglones, la previa y unir.py parten las mismas páginas con los mismos renglones',
+  'con máximo de renglones, la previa y unir.py parten las mismas páginas con los mismos renglones, en cada fuente',
   sinPython,
   () => {
     const estilos = [1, 2, 3].flatMap((renglones) =>
-      ['clasico', 'karaoke', 'minimal', 'tiktok'].flatMap((plantilla) =>
-        [undefined, 110].map((tamano) => ({ renglones, plantilla, tamano }))
+      ['clasico', 'karaoke', 'minimal', 'tiktok', 'caja'].flatMap((plantilla) =>
+        [undefined, 'anton', 'bebas', 'archivo', 'caveat', 'silkscreen', 'playfair'].flatMap((fuente) =>
+          [undefined, 110].map((tamano) => ({ renglones, plantilla, fuente, tamano }))
+        )
       )
     )
+    const subs = [...SUBS, CON_ENORME]
     const enPython = conUnir<unknown[]>(
       'print(json.dumps([unir.paginar_subtitulos(datos["subs"], 1080, 1920, e) for e in datos["estilos"]]))',
-      { subs: SUBS, estilos }
+      { subs, estilos: estilos.map((e) => JSON.parse(JSON.stringify(e))) }
     )
     estilos.forEach((estilo, i) => {
-      const previa = paginarSubtitulos(SUBS, VERTICAL, estilo)
+      const previa = paginarSubtitulos(subs, VERTICAL, estilo)
       assert.deepEqual(enPython[i], previa, JSON.stringify(estilo))
-      // Ninguna página pasa del máximo, y la línea larga sí se partió.
       for (const p of previa) assert.ok('lineas' in p && p.lineas.length <= estilo.renglones)
-      assert.ok(previa.length > SUBS.length)
+      assert.ok(previa.length > subs.length)
     })
+    // La fuente cuenta: la misma frase en Bebas (angosta) ocupa menos páginas que en Archivo Black (ancha).
+    const contar = (fuente: string) => paginarSubtitulos([SUBS[0]], VERTICAL, { renglones: 2, fuente }).length
+    assert.ok(contar('bebas') < contar('archivo'), `${contar('bebas')} contra ${contar('archivo')}`)
     // Los renglones son parejos: «hola mundo» va en uno, y en una página de dos ninguno lleva el doble que el otro.
     const dos = paginarSubtitulos(SUBS, VERTICAL, { renglones: 2 })
     assert.deepEqual((dos.find((p) => p.id === 'b') as { lineas: number[] }).lineas, [2])
@@ -276,44 +329,72 @@ test(
   }
 )
 
-test('el ASS y Remotion dibujan las páginas con sus renglones', sinPython, () => {
-  const estilo = { renglones: 2 }
-  const paginas = paginarSubtitulos([SUBS[0]], VERTICAL, estilo) as {
-    inicio: number
-    texto: string
-    lineas: number[]
-  }[]
-  // Remotion recibe las páginas tal cual (con `lineas`).
-  const props = conUnir<{ subtitulos: unknown[] }>(
-    'print(json.dumps(unir.props_overlays(1080, 1920, 30, 40, "vertical", datos, {"renglones": 2}, [])))',
-    [SUBS[0]]
-  )
-  assert.deepEqual(props.subtitulos, paginas)
-  // El ASS: en cada página, un diálogo por renglón con las palabras de ese renglón.
-  const ass = conUnir<string>(
-    'print(json.dumps(unir.ass([], 1080, 1920, sub_estilo={"renglones": 2}, subs_palabras=unir.paginar_subtitulos(datos, 1080, 1920, {"renglones": 2}))))',
-    [SUBS[0]]
-  )
-  const dialogos = ass.split('\n').filter((l) => l.startsWith('Dialogue: 0,'))
-  for (const p of paginas) {
-    const palabras = p.texto.toUpperCase().split(' ')
-    let k = 0
-    p.lineas.forEach((n) => {
-      const renglon = palabras.slice(k, k + n).join(' ')
-      k += n
-      assert.ok(
-        dialogos.some((d) => d.replace(/\{[^}]*\}/g, '').endsWith(`,,${renglon}`)),
-        `falta el renglón «${renglon}»`
-      )
-    })
+test('ningún renglón pasa del ancho de la caja, ni con la fuente más ancha ni con la más angosta', () => {
+  for (const fuente of [ANCHA, ANGOSTA, undefined]) {
+    for (const plantilla of ['clasico', 'karaoke', 'minimal', 'tiktok', 'caja']) {
+      for (const tamano of [40, undefined, 120]) {
+        for (const renglones of [1, 2, 3]) {
+          const estilo = { renglones, plantilla, fuente, tamano }
+          for (const p of paginarSubtitulos([...SUBS, CON_ENORME], VERTICAL, estilo) as Pagina<
+            (typeof SUBS)[number]
+          >[]) {
+            const { anchos, util } = anchosDeRenglones(p, VERTICAL, estilo)
+            for (const w of anchos) assert.ok(w <= util, `${JSON.stringify(estilo)} «${p.texto}»: ${w} > ${util}`)
+          }
+        }
+      }
+    }
   }
-  // Remotion y la previa ponen un salto en cada renglón y no dejan que el navegador parta otro.
+  // La palabra más ancha que el renglón se parte en trozos pegados, cada uno con su palabra; no se pierde ninguna
+  // letra, y cada página dura algo aunque empiece a media palabra.
+  const pags = paginarSubtitulos([CON_ENORME], VERTICAL, { renglones: 2, fuente: ANCHA }) as Pagina<typeof CON_ENORME>[]
+  const fichas = pags.flatMap((p) => p.fichas)
+  assert.ok(fichas.filter((f) => f.pegada).length >= 2)
+  assert.equal(pags.flatMap((p) => p.fichas.map((f) => `${f.t}`)).join(''), CON_ENORME.texto.replaceAll(' ', ''))
+  for (const p of pags) {
+    assert.ok(p.fin > p.inicio, `${p.id}: ${p.inicio}-${p.fin}`)
+    for (const f of p.fichas) assert.ok(ENORME.includes(f.t) ? p.palabras[f.p ?? -1].t === ENORME : true)
+  }
+})
+
+test('el ASS y Remotion dibujan las páginas con sus renglones', sinPython, () => {
+  for (const estilo of [{ renglones: 2 }, { renglones: 2, fuente: 'anton' }, { renglones: 1, fuente: ANCHA }]) {
+    const subs = [SUBS[0], CON_ENORME]
+    const paginas = paginarSubtitulos(subs, VERTICAL, estilo) as Pagina<(typeof subs)[number]>[]
+    // Remotion recibe las páginas tal cual (con sus fichas y `lineas`).
+    const props = conUnir<{ subtitulos: unknown[] }>(
+      'print(json.dumps(unir.props_overlays(1080, 1920, 30, 90, "vertical", datos["subs"], datos["e"], [])))',
+      { subs, e: estilo }
+    )
+    assert.deepEqual(props.subtitulos, paginas)
+    // El ASS: en cada página, un diálogo por renglón con las fichas de ese renglón (los trozos, pegados).
+    const ass = conUnir<string>(
+      'print(json.dumps(unir.ass([], 1080, 1920, sub_estilo=datos["e"], subs_palabras=unir.paginar_subtitulos(datos["subs"], 1080, 1920, datos["e"]))))',
+      { subs, e: estilo }
+    )
+    const dialogos = ass.split('\n').filter((l) => l.startsWith('Dialogue: 0,'))
+    for (const p of paginas) {
+      let k = 0
+      for (const n of p.lineas) {
+        const renglon = p.fichas
+          .slice(k, k + n)
+          .map((f, j) => (j > 0 && !f.pegada ? ' ' : '') + f.t.toUpperCase())
+          .join('')
+        k += n
+        assert.ok(
+          dialogos.some((d) => d.replace(/\{[^}]*\}/g, '').endsWith(`,,${renglon}`)),
+          `falta el renglón «${renglon}»`
+        )
+      }
+    }
+  }
+  // Remotion y la previa ponen un salto en cada renglón, fuera de la palabra, y no dejan que el navegador parta otro.
   for (const archivo of [
     join(REPO, 'web', 'src', 'RecortesClip.tsx'),
     join(VIDEO_BASE, 'overlays', 'src', 'Video.tsx')
   ]) {
     const fuente = readFileSync(archivo, 'utf8')
-    assert.match(fuente, /cortes\.has\(idx\) \? <br \/>/)
+    assert.match(fuente, /cortes\.has\(idx\) \? <br \/> : idx > 0 && !f\.pegada \? ' ' : null/)
     assert.match(fuente, /whiteSpace: 'nowrap'/)
   }
 })
