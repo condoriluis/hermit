@@ -8,7 +8,8 @@
  *
  * Lo que vigila la carpeta temporal se cierra antes de borrarla: Windows no deja borrar una carpeta con un `fs.watch`
  * abierto. `watch` se espía para contar los que siguen abiertos (en Linux, uno con `recursive` abre otros por dentro, y
- * cada uno avisa su cierre en el tick siguiente).
+ * cada uno avisa su cierre en el tick siguiente). Lo mismo con las bases SQLite que se abren (el radar) y los relojes que
+ * arranca el radar: al terminar, ninguna base sigue abierta ni queda un reloj sin parar.
  */
 import assert from 'node:assert/strict'
 import fs, { type FSWatcher, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -16,6 +17,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { Readable } from 'node:stream'
 import { mock, test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
@@ -40,6 +42,36 @@ mock.method(fs, 'watch', (...args: Parameters<typeof fs.watch>) => {
   return w
 })
 syncBuiltinESMExports()
+
+/** Las bases SQLite abiertas en este archivo: `abrirBase` (`server/radar/base.ts`) arranca cada una con `exec`. */
+const bases = new Set<DatabaseSync>()
+const ejecutar = DatabaseSync.prototype.exec
+mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+  bases.add(this)
+  return ejecutar.call(this, sql)
+})
+
+/** Los relojes que arranca `crear` (`setTimeout` y `setInterval`) y cuántos de ellos siguen sin parar. */
+function relojes<T>(crear: () => T) {
+  const arrancados: unknown[] = []
+  const parados = new Set<unknown>()
+  /** Envuelve una función global y anota su resultado (el reloj) o su argumento (el reloj que para). */
+  const espiar = (nombre: 'setTimeout' | 'setInterval' | 'clearTimeout' | 'clearInterval') => {
+    const f = globalThis[nombre] as (...a: unknown[]) => unknown
+    return mock.method(globalThis, nombre, ((...a: unknown[]) => {
+      if (nombre.startsWith('clear')) parados.add(a[0])
+      const r = f(...a)
+      if (nombre.startsWith('set')) arrancados.push(r)
+      return r
+    }) as never)
+  }
+  const arrancar = [espiar('setTimeout'), espiar('setInterval')]
+  const r = crear()
+  for (const m of arrancar) m.mock.restore()
+  espiar('clearTimeout')
+  espiar('clearInterval')
+  return { r, sinParar: () => arrancados.filter((t) => !parados.has(t)).length }
+}
 
 /** Lo que contesta una ruta: `api` atiende la petición, o su error se contesta como lo hace el servidor. */
 type Api = (req: IncomingMessage, res: ServerResponse) => Promise<boolean>
@@ -309,7 +341,8 @@ test('Ideas: los cuerpos de sus clientes pasan; lo grande, lo mal escrito y lo m
 })
 
 test('el radar: los cuerpos de sus clientes pasan; lo grande, lo mal escrito y lo mal formado no', async () => {
-  const r = radar(app)
+  const { r, sinParar } = relojes(() => radar(app))
+  assert.ok(sinParar() > 0, 'el radar arranca sus relojes')
   const api: Api = (req, res) => r.api(req, res, new URL(req.url ?? '', 'http://x'))
 
   // `skills/video-el-diff/scripts/buscar.mjs`: buscar en lo leído.
@@ -332,4 +365,14 @@ test('el radar: los cuerpos de sus clientes pasan; lo grande, lo mal escrito y l
   await malaForma(api, '/api/radar/buscar', { consultas: 'modelos' }, 'consultas')
 
   await topes(api, ['/api/radar/fuentes', '/api/radar/fuentes/probar', '/api/radar/proponer', '/api/radar/buscar'])
+
+  // Cerrado, el radar no deja nada abierto en la carpeta: ni `radar.db` (con su -wal y su -shm) ni sus relojes.
+  assert.ok(bases.size > 0, 'buscar abrió la base del radar')
+  r.cerrar()
+  assert.deepEqual(
+    [...bases].filter((b) => b.isOpen),
+    [],
+    'ninguna base sigue abierta'
+  )
+  assert.equal(sinParar(), 0, 'el radar paró sus relojes')
 })
