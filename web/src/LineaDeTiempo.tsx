@@ -153,6 +153,8 @@ export type Editar = {
   /** Soltar un elemento del panel Medios en el segundo `t`: sobre una fila de audio (`carril`) o, una transición, en la
    *  unión más cercana (`union`). */
   onSoltarMedio?(m: Medio, t: number, donde: { carril?: number | 'voz'; union?: number }): void
+  /** Soltar archivos de la computadora en el segundo `t` (Spec 15.I): se importan al proyecto y entran ahí. */
+  onSoltarArchivos?(archivos: File[], t: number): void
   onAbrirSubtitulos?(): void
   onTextoMover?(
     t: TextoClip,
@@ -267,6 +269,9 @@ export function LineaDeTiempo(props: {
   portada?: ReactNode
   /** La voz generada (Spec 15.D): sus líneas van en la fila «Voz», bajo Video; un clic elige una. */
   voz?: { lineas: LineaDeVoz[]; elegida?: LineaElegida; onElegir(l: LineaDeVoz): void }
+  /** El proyecto vacío (Spec 15.I): toda la línea es donde se sueltan los primeros videos, fotos o música, con
+   *  «Importar» para elegirlos de la computadora. */
+  vacia?: { onImportar(): void; importando?: boolean }
 }) {
   const { duracion } = props
   const raiz = useRef<HTMLDivElement>(null)
@@ -564,7 +569,19 @@ export function LineaDeTiempo(props: {
     const carril = fila === undefined ? undefined : fila === 'voz' ? ('voz' as const) : Number(fila)
     return { transicion, t, carril }
   }
+  /** Lo que se arrastra son archivos de la computadora (no algo del panel). */
+  const sonArchivos = (e: React.DragEvent) =>
+    !!props.editar?.onSoltarArchivos &&
+    e.dataTransfer.types.includes('Files') &&
+    !e.dataTransfer.types.includes(MIME_MEDIO)
   function sobreLinea(e: React.DragEvent) {
+    if (sonArchivos(e)) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+      const t = snapMarca(tiempoEn(e.clientX), e.shiftKey).t
+      if (soltarMedio?.t !== t || soltarMedio.transicion) setSoltarMedio({ t, transicion: false })
+      return
+    }
     if (!props.editar?.onSoltarMedio || !e.dataTransfer.types.includes(MIME_MEDIO)) return
     const d = dondeSoltar(e)
     if (d.transicion && d.union === undefined) return setSoltarMedio(null)
@@ -575,6 +592,13 @@ export function LineaDeTiempo(props: {
       setSoltarMedio({ t: d.t, transicion: d.transicion })
   }
   function soltar(e: React.DragEvent) {
+    if (sonArchivos(e)) {
+      setSoltarMedio(null)
+      e.preventDefault()
+      const archivos = [...e.dataTransfer.files]
+      if (archivos.length) props.editar?.onSoltarArchivos?.(archivos, snapMarca(tiempoEn(e.clientX), e.shiftKey).t)
+      return
+    }
     const m = medioDe(e.dataTransfer.getData(MIME_MEDIO))
     setSoltarMedio(null)
     if (!m || !props.editar?.onSoltarMedio) return
@@ -720,6 +744,24 @@ export function LineaDeTiempo(props: {
 
   return (
     <div className="linea" ref={raiz} style={tamano}>
+      {props.vacia && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: soltar archivos es arrastre; con teclado, «Importar»
+        <div
+          className={`linea-vacia${soltarMedio ? ' encima' : ''}`}
+          onDragOver={sobreLinea}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSoltarMedio(null)
+          }}
+          onDrop={soltar}
+        >
+          <Icono de="importar" />
+          <b>Arrastra aquí videos, fotos o música</b>
+          <span>El primer video da la forma y los cuadros por segundo; con solo fotos, la que elegiste.</span>
+          <button type="button" className="primary" disabled={props.vacia.importando} onClick={props.vacia.onImportar}>
+            {props.vacia.importando ? 'Importando…' : 'Importar'}
+          </button>
+        </div>
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: un borde que se arrastra, no una línea de separación */}
       <div
         className={`linea-divisor${divisorActivo ? ' activo' : ''}`}

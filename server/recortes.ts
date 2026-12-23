@@ -2248,10 +2248,9 @@ export function recortes(
       const id = typeof medio.id === 'string' ? medio.id : ''
       if (medio.origen === 'imagen') {
         const pieza = imagenPieza(cards(), sessions, id)
-        if (!pieza) return (json(res, 404, { error: 'Esa imagen ya no está en «Mis imágenes».' }), true)
-        return (
-          json(res, 200, { ok: true, imagen: await copiarImagenAlProyecto(proyecto, pieza.ruta, pieza.titulo) }), true
-        )
+        if (!pieza) json(res, 404, { error: 'Esa imagen ya no está en «Mis imágenes».' })
+        else json(res, 200, { ok: true, imagen: await copiarImagenAlProyecto(proyecto, pieza.ruta, pieza.titulo) })
+        return true
       }
       let origen: string | undefined
       let nombre = ''

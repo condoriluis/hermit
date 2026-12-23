@@ -755,6 +755,20 @@
     "muestra": "estilos/video-propio.webp"
   },
   {
+    "id": "video-manual",
+    "title": "Video manual",
+    "description": "Arma tú el video, sin agente: suelta tus videos, fotos y música en la línea de tiempo, recorta, añade textos y exporta. Si quieres, el agente edita el mismo proyecto cuando se lo pidas.",
+    "produce": "video",
+    "icon": "tijera",
+    "etapas": [
+      {
+        "nombre": "Video",
+        "listo": "out/video-manual-*.mp4",
+        "fase": "video"
+      }
+    ]
+  },
+  {
     "id": "frutinovela",
     "title": "Frutinovela",
     "description": "Una telenovela de frutas en 3D que hablan con sus propias voces: los mismos personajes en cada escena, drama de traición o familia y un final que pide la siguiente parte. Se hace en Google Flow con tus cuentas de Google.",
