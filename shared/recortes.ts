@@ -967,7 +967,8 @@ export function vozEn(t: number, rangos: RangoVoz[]): boolean {
 /**
  * Lo que multiplica el ducking al volumen de un audio: `1 - ducking` (hasta `DUCKING_MAX`) mientras suena voz, y 1 si
  * no. La voz (un audio separado de un clip, `origenClip`) nunca baja, ni bajo su propio tramo; un sonido entra con
- * ducking 0 y suena tal cual. Es la regla de la previa (`sonidoExtra`) y la que sigue el export.
+ * ducking 0 y suena tal cual. Es la regla de la previa (`sonidoExtra`) y la del export: `factor_ducking` de `unir.py`
+ * es su port, y `server/unir-montaje.test.ts` compara las dos con las mismas entradas.
  */
 export function factorDucking(a: { ducking?: number; origenClip?: string }, vozSuena: boolean): number {
   const d = clamp(a.ducking ?? 0, 0, DUCKING_MAX)
