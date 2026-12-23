@@ -25,7 +25,9 @@ test('mueve el Python y quita uno a medias que hubiera en el destino', async (t)
   assert.ok(!existsSync(join(a, 'viejo.txt')))
 })
 
-test('con un archivo abierto (el antivirus), lo copia en vez de moverlo', { skip: process.platform !== 'win32' }, async (t) => {
+test('con un archivo abierto (el antivirus), lo copia en vez de moverlo', {
+  skip: process.platform !== 'win32'
+}, async (t) => {
   const { raiz, de, a } = carpetas()
   const abierto = openSync(join(de, 'Lib', 'os.py'), 'r')
   t.after(() => (closeSync(abierto), rmSync(raiz, { recursive: true, force: true })))
@@ -35,17 +37,29 @@ test('con un archivo abierto (el antivirus), lo copia en vez de moverlo', { skip
 })
 
 test('dice en qué va pip: qué baja y cuánto pesa, y los modelos', () => {
-  assert.equal(pasoDePip('Downloading https://download.pytorch.org/whl/cu128/torch-2.8.0%2Bcu128-cp312-cp312-win_amd64.whl (3466.1 MB)'), 'Bajando torch (3,5 GB)')
-  assert.equal(pasoDePip('  Downloading nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_x86_64.whl (706.8 MB)'), 'Bajando nvidia_cudnn_cu12 (706,8 MB)')
+  assert.equal(
+    pasoDePip(
+      'Downloading https://download.pytorch.org/whl/cu128/torch-2.8.0%2Bcu128-cp312-cp312-win_amd64.whl (3466.1 MB)'
+    ),
+    'Bajando torch (3,5 GB)'
+  )
+  assert.equal(
+    pasoDePip('  Downloading nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_x86_64.whl (706.8 MB)'),
+    'Bajando nvidia_cudnn_cu12 (706,8 MB)'
+  )
   assert.equal(pasoDePip('Installing collected packages: torch, whisperx'), 'Instalando los paquetes')
   assert.equal(pasoDePip('Bajando large-v3'), 'Bajando el modelo large-v3')
   assert.equal(pasoDePip('Requirement already satisfied: numpy in c:\python'), undefined)
 })
 
 test('pasa al Python de Hermit si no hay rueda para el tuyo, no por cualquier fallo de pip', () => {
-  assert.ok(sinRueda('ERROR: Could not find a version that satisfies the requirement onnxruntime (from versions: none)'))
+  assert.ok(
+    sinRueda('ERROR: Could not find a version that satisfies the requirement onnxruntime (from versions: none)')
+  )
   assert.ok(sinRueda('ERROR: No matching distribution found for onnxruntime'))
-  assert.ok(sinRueda('ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/en/latest/topics/dependency-resolution/')) // el de Python 3.15
+  assert.ok(
+    sinRueda('ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/en/latest/topics/dependency-resolution/')
+  ) // el de Python 3.15
   assert.ok(!sinRueda('ERROR: Could not install packages due to an OSError: [Errno 28] No space left on device'))
   assert.ok(!sinRueda('WARNING: Retrying after connection broken by NewConnectionError'))
 })
@@ -68,8 +82,21 @@ test('el motor de la voz sale de la carpeta del Python de Hermit', () => {
 })
 
 test('de varios Python de Hermit se usa el suyo y, entre iguales, el más nuevo', () => {
-  const fechas: Record<string, number> = { '3.12.14-cu128-2e23ffa6': 3, '3.12.15-cpu-hermit': 1, '3.12.15-cu128-hermit': 2 }
-  assert.equal(elegirPython(Object.keys(fechas), (id) => fechas[id]), '3.12.15-cu128-hermit')
-  assert.equal(elegirPython(['3.12.14-cu128-2e23ffa6'], () => 0), '3.12.14-cu128-2e23ffa6')
-  assert.equal(elegirPython([], () => 0), undefined)
+  const fechas: Record<string, number> = {
+    '3.12.14-cu128-2e23ffa6': 3,
+    '3.12.15-cpu-hermit': 1,
+    '3.12.15-cu128-hermit': 2
+  }
+  assert.equal(
+    elegirPython(Object.keys(fechas), (id) => fechas[id]),
+    '3.12.15-cu128-hermit'
+  )
+  assert.equal(
+    elegirPython(['3.12.14-cu128-2e23ffa6'], () => 0),
+    '3.12.14-cu128-2e23ffa6'
+  )
+  assert.equal(
+    elegirPython([], () => 0),
+    undefined
+  )
 })
