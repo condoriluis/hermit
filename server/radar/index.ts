@@ -5,8 +5,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
-import type { FuenteRadar, FuentesRadar } from '../../shared/types.ts'
+import { z } from 'zod'
+import type { FuentesRadar } from '../../shared/types.ts'
 import { VENTA } from '../../shared/venta.ts'
+import { cuerpo } from '../http.ts'
 import { abrirBase, buscarEn } from './base.ts'
 import { aTexto, guardarFuentes, leerFuentes, nombreDe } from './fuentes.ts'
 import { interpretar, probar } from './probar.ts'
@@ -26,6 +28,35 @@ import { proponerFuentes } from './proponer.ts'
  * - `POST /api/radar/fuentes/probar` `{texto}`: lo que pegó el usuario como fuente, probada. No la guarda.
  * - `POST /api/radar/proponer` `{tema}`: las fuentes que propone Claude para un tema, probadas. No las guarda.
  */
+// ── Los cuerpos de la API ──────────────────────────────────────────────────────────────────────────────────────────
+// Con la forma que mandan `web/src/RadarOpciones.tsx` y `skills/video-el-diff/scripts/buscar.mjs`.
+
+/** Una fuente (`FuenteRadar`); `guardarFuentes` deja fuera la que no se pueda leer (sin nombre, sin dirección web…). */
+const Fuente = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('x'), cuenta: z.string() }),
+  z.object({ tipo: z.literal('rss'), nombre: z.string(), url: z.string() }),
+  z.object({ tipo: z.literal('pagina'), nombre: z.string(), url: z.string(), enlaces: z.string() }),
+  z.object({ tipo: z.literal('hn') }),
+  z.object({ tipo: z.literal('github') })
+])
+
+/** `POST /api/radar/fuentes`: la lista entera, o `null` para volver a las de siempre. */
+const Fuentes = z.object({ fuentes: z.array(Fuente).nullable() })
+
+/** `POST /api/radar/fuentes/probar`: lo que pegó el usuario como fuente. */
+const ProbarFuente = z.object({ texto: z.string().optional() })
+
+/** `POST /api/radar/proponer`: el tema para el que Claude propone fuentes. */
+const ProponerFuentes = z.object({ tema: z.string().optional() })
+
+/** `POST /api/radar/buscar`: las consultas, cuántos resultados por cada una y de cuántas horas atrás. */
+const Busqueda = z.object({
+  consultas: z.array(z.string()).optional(),
+  n: z.number().optional(),
+  horas: z.number().optional(),
+  textos: z.boolean().optional()
+})
+
 export function radar(app: string) {
   const carpeta = join(app, 'data', 'radar')
   let db: DatabaseSync | null = null
@@ -98,22 +129,16 @@ export function radar(app: string) {
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     if (!url.pathname.startsWith('/api/radar')) return false
-    const cuerpo = async <T>() => {
-      let texto = ''
-      for await (const trozo of req) texto += trozo
-      return JSON.parse(texto || '{}') as T
-    }
     if (url.pathname === '/api/radar/fuentes' && req.method === 'GET') return (enviar(res, fuentes()), true)
     if (url.pathname === '/api/radar/fuentes' && req.method === 'POST') {
-      const { fuentes: lista } = await cuerpo<{ fuentes?: FuenteRadar[] | null }>()
-      if (lista !== null && !Array.isArray(lista)) return (enviar(res, { error: 'Faltan las fuentes.' }, 400), true)
+      const { fuentes: lista } = await cuerpo(req, Fuentes)
       guardarFuentes(app, lista)
       // Las nuevas se leen ya, no en la siguiente pasada.
       rastrear()
       return (enviar(res, fuentes()), true)
     }
     if (url.pathname === '/api/radar/fuentes/probar' && req.method === 'POST') {
-      const { texto = '' } = await cuerpo<{ texto?: string }>()
+      const { texto = '' } = await cuerpo(req, ProbarFuente)
       try {
         return (enviar(res, await probar(await interpretar(texto))), true)
       } catch (e) {
@@ -121,17 +146,12 @@ export function radar(app: string) {
       }
     }
     if (url.pathname === '/api/radar/proponer' && req.method === 'POST') {
-      const { tema = '' } = await cuerpo<{ tema?: string }>()
+      const { tema = '' } = await cuerpo(req, ProponerFuentes)
       if (!tema.trim()) return (enviar(res, { error: 'Escribe un tema.' }, 400), true)
       return (enviar(res, await proponerFuentes(tema.trim())), true)
     }
     if (url.pathname === '/api/radar/buscar' && req.method === 'POST') {
-      const {
-        consultas = [],
-        n = 5,
-        horas,
-        textos = false
-      } = await cuerpo<{ consultas?: string[]; n?: number; horas?: number; textos?: boolean }>()
+      const { consultas = [], n = 5, horas, textos = false } = await cuerpo(req, Busqueda)
       const t0 = Date.now()
       const resultados = consultas.map((consulta) => ({
         consulta,

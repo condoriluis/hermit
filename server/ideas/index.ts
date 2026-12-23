@@ -32,13 +32,14 @@ import { llaveYoutube, tokenMeta } from '../opciones.ts'
 import { carpetaTrabajo } from '../trabajo.ts'
 import type { Sessions } from '../sessions.ts'
 import { skillRef } from '../skills.ts'
-import { cuerpo as body, json } from '../http.ts'
+import { cuerpo as body, ErrorHttp, json } from '../http.ts'
 import { investigar } from './investigar.ts'
 import { investigarVertical } from './investigar-vertical.ts'
 import { medirRendimiento } from './rendimiento.ts'
 import { enLineas, resumir } from './resumen.ts'
 import { abrirInvestigacion, cuentaInvestigacion } from './navegador-investigacion.ts'
 import { Detenido, ytdlp } from './youtube.ts'
+import { z } from 'zod'
 
 /**
  * La sección Ideas: canales de YouTube, o verticales (TikTok e Instagram), la investigación de su nicho
@@ -81,7 +82,57 @@ const RESERVADOS = ['canales', 'entrevista']
 /** El nombre del canal que crea la entrevista cuando aún no tiene uno. La interfaz manda el mismo. */
 const NUEVO = 'Canal nuevo'
 
-type Eleccion = { model: string; effort?: string }
+// ── Los cuerpos de la API ──────────────────────────────────────────────────────────────────────────────────────────
+// Con la forma que mandan `web/src/Ideas.tsx`, `web/src/IdeasCanal.tsx`, `web/src/IdeasPropuestas.tsx` y
+// `web/src/IdeasInvestigacion.tsx`. Lo que depende del canal (que la idea exista, que haya investigación) lo mira cada
+// función, con su mensaje.
+
+/** Con qué modelo, y con qué esfuerzo, trabaja el hilo que se abre (`Choice` de la web). */
+const Eleccion = z.object({ model: z.string(), effort: z.string().optional() })
+type Eleccion = z.output<typeof Eleccion>
+
+/**
+ * `POST /api/ideas/canales`: el canal entero o parte de él; `guardarCanal` limpia cada campo. La web manda el que leyó
+ * de `canal.json`, que también escribe el agente de la entrevista: por eso cada campo admite `null`, como antes.
+ */
+const CanalEscrito = z.object({
+  id: z.string().nullish(),
+  nombre: z.string().nullish(),
+  formato: z.string().nullish(),
+  handle: z.string().nullish(),
+  instagram: z.string().nullish(),
+  publico: z.string().nullish(),
+  meta: z.string().nullish(),
+  semillas: z.array(z.string()).nullish(),
+  vecinos: z.array(z.string()).nullish(),
+  referencias: z.array(z.string()).nullish()
+})
+
+/** `POST /api/ideas/entrevista`: el canal (sin él, uno nuevo) y el campo por el que empezar. */
+const Entrevista = Eleccion.extend({
+  canalId: z.string().optional(),
+  campo: z.string().optional(),
+  formato: z.literal('vertical').optional()
+})
+
+/** `POST /api/ideas/:canal/navegador`: la red cuya ventana se abre. */
+const Navegador = z.object({ red: z.string().optional() })
+
+/** `POST /api/ideas/:canal/proponer`: con una nota para Claude, si la hay. */
+const Propuesta = Eleccion.extend({ nota: z.string().optional() })
+
+/** `POST /api/ideas/:canal/preparar`: la idea que grabas tú. */
+const Preparar = Eleccion.extend({ ideaId: z.string() })
+
+/** `POST /api/ideas/:canal/recuperar`: una idea de una vuelta anterior. */
+const Recuperar = z.object({ vuelta: z.string(), ideaId: z.string() })
+
+/** `POST /api/ideas/:canal/elegir`: elegirla, descartarla o, con `null`, recuperarla; `cardId` es «Hacer con…». */
+const ElegirIdea = z.object({
+  ideaId: z.string(),
+  estado: z.enum(['elegida', 'descartada']).nullable(),
+  cardId: z.string().optional()
+})
 
 /** Una herramienta del agente, dicha como la vería el usuario: «Escribe demanda.md», «Lee investigacion.json». */
 function queHace(nombre: string, input: unknown): string {
@@ -390,7 +441,7 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
     }
   }
 
-  function guardarCanal(entrada: Partial<Canal>): Canal {
+  function guardarCanal(entrada: z.output<typeof CanalEscrito>): Canal {
     const nombre = String(entrada.nombre ?? '').trim()
     if (!nombre) throw new Error('El canal necesita un nombre.')
     const previo = entrada.id ? leer<Canal>(entrada.id, 'canal.json') : null
@@ -706,11 +757,9 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
           canales: canales(),
           trabajando: [...trabajos.values()].filter((t) => t.estado === 'trabajando').map((t) => t.canalId)
         })
-      if (path === '/api/ideas/canales' && post) return json(res, 200, guardarCanal(await body<Partial<Canal>>(req)))
+      if (path === '/api/ideas/canales' && post) return json(res, 200, guardarCanal(await body(req, CanalEscrito)))
       if (path === '/api/ideas/entrevista' && post) {
-        const { canalId, campo, formato, ...eleccion } = await body<
-          Eleccion & { canalId?: string; campo?: string; formato?: Canal['formato'] }
-        >(req)
+        const { canalId, campo, formato, ...eleccion } = await body(req, Entrevista)
         return json(res, 200, entrevistar(canalId, campo, eleccion, formato))
       }
 
@@ -740,7 +789,7 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
 
       // Su ventana, en la red que se pida (`{ red }`; sin ella, TikTok).
       if (accion === 'navegador') {
-        const { red } = await body<{ red?: string }>(req)
+        const { red } = await body(req, Navegador)
         return (
           await abrirInvestigacion(app, red === 'instagram' ? 'instagram' : 'tiktok'), json(res, 200, { ok: true })
         )
@@ -748,26 +797,22 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       if (accion === 'investigar') return (empezarInvestigacion(id), json(res, 200, { ok: true }))
       if (accion === 'detener') return (paradas.get(id)?.abort(), json(res, 200, { ok: true }))
       if (accion === 'proponer') {
-        const { nota, ...eleccion } = await body<Eleccion & { nota?: string }>(req)
+        const { nota, ...eleccion } = await body(req, Propuesta)
         return json(res, 200, proponer(id, eleccion, nota))
       }
       if (accion === 'rendimiento') return (await medir(id), json(res, 200, { ok: true }))
-      if (accion === 'diagnosticar') return json(res, 200, await diagnosticar(id, await body<Eleccion>(req)))
+      if (accion === 'diagnosticar') return json(res, 200, await diagnosticar(id, await body(req, Eleccion)))
       if (accion === 'preparar') {
-        const { ideaId, ...eleccion } = await body<Eleccion & { ideaId: string }>(req)
+        const { ideaId, ...eleccion } = await body(req, Preparar)
         return json(res, 200, preparar(id, ideaId, eleccion))
       }
       if (accion === 'recuperar') {
-        const { vuelta, ideaId } = await body<{ vuelta: string; ideaId: string }>(req)
+        const { vuelta, ideaId } = await body(req, Recuperar)
         recuperar(id, vuelta, ideaId)
         return json(res, 200, { ok: true })
       }
       if (accion === 'elegir') {
-        const {
-          ideaId,
-          estado: nuevo,
-          cardId
-        } = await body<{ ideaId: string; estado: IdeaElegida['estado'] | null; cardId?: string }>(req)
+        const { ideaId, estado: nuevo, cardId } = await body(req, ElegirIdea)
         const e = estado(id)
         const hilos = e.elegidas[ideaId]?.hilos ?? []
         if (nuevo === 'elegida' && cardId) {
@@ -799,6 +844,8 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       }
       return false
     } catch (e) {
+      // Un cuerpo grande o mal escrito lo contesta el servidor con su estado (413 o 400).
+      if (e instanceof ErrorHttp) throw e
       return json(res, 400, { error: primeraLinea(e) })
     }
   }

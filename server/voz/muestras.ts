@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { guardar } from '../disco.ts'
 import { cuerpo } from '../http.ts'
 
@@ -14,6 +15,9 @@ import { cuerpo } from '../http.ts'
 
 const SITIOS =
   /^https:\/\/((www\.gstatic\.com\/aistudio\/voices\/samples\/|platform\.r2\.fish\.audio\/task\/|storage\.googleapis\.com\/eleven-public-prod\/)[\w./%-]+|api(\.us|\.eu)?\.elevenlabs\.io\/v1\/voices\/\w+\/previews\/audio\?payload=[\w%=-]+)$/
+/** `POST /api/voz/muestras`: las muestras que el menú de `web/src/ElegirVoz.tsx` tiene a la vista. */
+const PedidoMuestras = z.object({ urls: z.array(z.string()).optional() })
+
 // La última: la muestra de una voz de ElevenLabs de tu cuenta (`preview_url`), pública y sin llave (vista el 6-nov-2026).
 /** Si se puede bajar esta muestra: solo de esos sitios, sin subir de carpeta (`..`). */
 export function muestraPermitida(url: string): boolean {
@@ -127,10 +131,8 @@ export function muestras(carpeta: string) {
       }
       // Las que el menú va a necesitar (las que tiene a la vista): se bajan de fondo, de tres en tres.
       if (path === '/api/voz/muestras' && req.method === 'POST') {
-        const { urls = [] } = await cuerpo<{ urls?: string[] }>(req)
-        const cola = urls
-          .filter((u) => typeof u === 'string' && muestraPermitida(u) && !existsSync(archivo(u)))
-          .slice(0, 120)
+        const { urls = [] } = await cuerpo(req, PedidoMuestras)
+        const cola = urls.filter((u) => muestraPermitida(u) && !existsSync(archivo(u))).slice(0, 120)
         const uno = async (): Promise<void> => {
           const u = cola.shift()
           if (!u) return
