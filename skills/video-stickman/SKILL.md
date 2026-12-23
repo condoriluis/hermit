@@ -214,3 +214,34 @@ animal con orejas, hocico, nariz y bigotes — los ojos son los de siempre, parp
 mirada). Se anima con `<Animal>` + `PoseAnimal`, no con `<Stickman>` (ver punto 6).
 Después `npm run ficha` y mira las 5 fotos: cada personaje sale con su forma de cabeza y su cara.
 Nunca copies el personaje de otro canal.
+
+## En el Editor
+
+El usuario abre el short en la pestaña Video del hilo. El MP4 de `out/` es un solo clip, y sus pistas salen de
+`src/edicion.json`, que escribe `scripts/declarar.py` (paso 10).
+
+**Se cambia en el Editor:**
+
+- **La entrada de cada plano** (corte, desenfoque, destello o fundido), en el panel de la escena. Va a
+  `public/edicion.json` (`escenas`, con el id `plano-<n>`) y la plantilla la dibuja (`entradaEn` de
+  `plantilla/src/edicion.ts`).
+- **Los subtítulos**: sus palabras y sus tiempos, y su estilo (tamaño, los tres colores del karaoke, fuente y
+  corrimiento), en la pieza «Subtítulos». Van a `public/edicion.json` (`subtitulos`) y el render los vuelve a dibujar.
+- **El audio**: la voz, la música y cada efecto son pistas aparte (`dec-voz`, `dec-musica`, `dec-sfx-<n>`), con su
+  volumen, sus fundidos y dónde suenan.
+- **La portada.**
+
+«Exportar» vuelve a renderizar con `scripts/final.py` si cambió algo de `src/` o `public/`, y luego arma el MP4 con
+las pistas.
+
+**De solo lectura:** las figuras, el mundo pintado, la cámara de cada plano, los carteles del mundo y el aspecto de los
+efectos: van dentro del MP4, y la declaración no tiene capas de texto. Cambiarlos es otra ficha y otro render. Con las
+pistas ya guardadas, «Exportar» las mezcla tal cual, sin el master de −14 LUFS que le pone `tools/volumen.mjs`.
+
+**Con el MCP `editor`.** Lo que cambias tú de esa lista va por el MCP `editor`, nunca a mano en `recortes.json`:
+`timeline_leer` y luego `timeline_acciones` con `setVolume` (y su `ducking`), `setFade`, `move` o `delete` sobre el
+`audioId` de la pista, o `setCover` con una imagen de la carpeta del proyecto. Las pistas llegan a `recortes.json` la
+primera vez que el Editor guarda: antes, `timeline_leer` da `audios: []` y una acción sobre `dec-musica` contesta «No
+existe pista de audio»; entonces pídele al usuario que lo cambie en el Editor. El MCP no tiene acción para la entrada
+de un plano ni para los subtítulos: eso lo cambia el usuario en el Editor. No escribas `public/edicion.json` a mano: es
+su edición.
