@@ -1,7 +1,7 @@
 import React from 'react'
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import './estilos.css'
-import { estadoDe } from './estado.mjs'
+import { estadoDe, MEDIDAS } from './estado.mjs'
 
 // La misma lista que FUENTES_TEXTO en shared/recortes.ts (el id viaja en recortes.json), las 17: cada familia la
 // declara estilos.css desde la copia única de assets/fonts. `inter` es la letra de la página y no necesita entrada.
@@ -29,12 +29,14 @@ const FAMILIAS: Record<string, string> = {
 const COLOR_TEXTO = '#ffffff'
 const COLOR_ACENTO = '#ffe600'
 
-// La previa dibuja a escala de pantalla: `escalaVideo = altoMonitor/altoVideo` (~0.3-0.45 en el editor) y los
-// tamaños fijos del CSS (padding 5px, radio 5px, sombras) quedan en px de pantalla — al exportar a resolución
-// de video hay que llevarlos a px de video. Se renderiza el lienzo a 1/ESCALA_REF y se amplía con `zoom`, así
-// las constantes del CSS pesan lo mismo que en el monitor (fuentes incluidas: se compensa abajo).
-const ESCALA_REF = 0.4
-const K = 1 / ESCALA_REF
+// Todo se maqueta en px de video, sobre el cuadro entero: las medidas de estilos.css están en px de video y la letra
+// sale de la tabla (`MEDIDAS` de estado.mjs, la misma de la previa y del ASS).
+
+/** La letra pedida (o la de omisión del cuadro) por `factor`, redondeada a los pasos de la tabla con su mínimo. */
+function letraDe(ancho: number, alto: number, tamano: number | undefined, factor: number, minima: number): number {
+  const pedida = tamano || (alto > ancho ? Math.round(ancho * MEDIDAS.letraAncho) : Math.round(alto * MEDIDAS.letraAlto))
+  return Math.max(minima / MEDIDAS.paso, Math.round((pedida * factor) / MEDIDAS.paso)) * MEDIDAS.paso
+}
 
 type Palabra = { t: string; s: number; e: number }
 type Subtitulo = { id: string; inicio: number; fin: number; texto: string; palabras?: Palabra[] }
@@ -78,7 +80,7 @@ export type OverlaysProps = {
  * píxeles que el monitor.
  */
 export const Video: React.FC<OverlaysProps> = (props) => {
-  const { ancho, alto, formato, subtitulos, subEstilo, textos } = props
+  const { ancho, alto, subtitulos, subEstilo, textos } = props
   const { fps } = useVideoConfig()
   // Todo lo que cambia con el tiempo sale de `estadoDe`: mismo estado, mismos píxeles. render.mjs se apoya en eso para
   // dibujar cada estado distinto una sola vez.
@@ -86,8 +88,8 @@ export const Video: React.FC<OverlaysProps> = (props) => {
 
   const est = subEstilo ?? {}
   const tpl = est.plantilla ?? 'clasico'
-  // Misma fórmula que la previa (RecortesClip.tsx): escalaVideo = 1 porque se dibuja a resolución de video.
-  const letraVideo = est.tamano ?? (formato === 'vertical' ? Math.round(ancho * 0.075) : Math.round(alto * 0.085))
+  const letraSub = letraDe(ancho, alto, est.tamano, 1, MEDIDAS.letraMinima)
+  const letraTexto = letraDe(ancho, alto, est.tamano, MEDIDAS.textos, MEDIDAS.textosMinima)
   const acento = est.acento ?? COLOR_ACENTO
   const color = est.color ?? COLOR_TEXTO
 
@@ -96,7 +98,6 @@ export const Video: React.FC<OverlaysProps> = (props) => {
   return (
     <AbsoluteFill style={{ background: 'transparent' }}>
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', left: 0, top: 0, width: ancho / K, height: alto / K, zoom: K } as React.CSSProperties}>
         {estado.textos.map(({ i, op, extraT }) => {
             const ov = (textos ?? [])[i]
             return (
@@ -107,7 +108,7 @@ export const Video: React.FC<OverlaysProps> = (props) => {
                   left: `${(ov.x ?? 0.5) * 100}%`,
                   top: `${(ov.y ?? 0.22) * 100}%`,
                   transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${extraT}`,
-                  fontSize: `${Math.max(6, Math.round((letraVideo * 0.9) / K))}px`,
+                  fontSize: `${letraTexto}px`,
                   color: ov.color ?? COLOR_TEXTO,
                   ...(ov.fondo ? { background: ov.fondo } : {}),
                   ...(ov.fuente && ov.fuente !== 'inter' && FAMILIAS[ov.fuente]
@@ -124,8 +125,8 @@ export const Video: React.FC<OverlaysProps> = (props) => {
           <div
             className={`monitor-sub ${tpl}`}
             style={{
-              top: `${(est.posicionY ?? 0.76) * 100}%`,
-              fontSize: `${Math.max(4, Math.round(letraVideo / K))}px`,
+              top: `${(est.posicionY ?? MEDIDAS.posicionY) * 100}%`,
+              fontSize: `${letraSub}px`,
               color,
               ...(est.fuente && est.fuente !== 'inter' && FAMILIAS[est.fuente]
                 ? { fontFamily: `'${FAMILIAS[est.fuente]}', sans-serif` }
@@ -141,7 +142,7 @@ export const Video: React.FC<OverlaysProps> = (props) => {
                       : tpl === 'karaoke'
                         ? { background: acento, color: 'var(--media-bg)' }
                         : tpl === 'neon'
-                          ? { color: acento, textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)` }
+                          ? { color: acento, textShadow: `0 0 25px ${acento}, 0 0 55px ${acento}, 0 5px 15px var(--media-bg)` }
                           : { color: acento }
                     return (
                       <span
@@ -158,7 +159,6 @@ export const Video: React.FC<OverlaysProps> = (props) => {
             </span>
           </div>
         )}
-        </div>
       </div>
     </AbsoluteFill>
   )

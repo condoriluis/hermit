@@ -1460,7 +1460,7 @@ export function MonitorRecortes(props: {
                                           : tpl === 'neon'
                                             ? {
                                                 color: acento,
-                                                textShadow: `0 0 10px ${acento}, 0 0 22px ${acento}, 0 2px 6px var(--media-bg)`
+                                                textShadow: `0 0 25px ${acento}, 0 0 55px ${acento}, 0 5px 15px var(--media-bg)`
                                               }
                                             : { color: acento }
                                       return (

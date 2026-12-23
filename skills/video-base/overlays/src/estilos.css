@@ -38,7 +38,7 @@
 @font-face { font-family: 'Caveat'; src: url('../../assets/fonts/Caveat-Bold.ttf') format('truetype'); font-weight: 700; }
 @font-face { font-family: 'Archivo'; src: url('../../assets/fonts/Archivo-Bold.ttf') format('truetype'); font-weight: 700; }
 
-/* --- Textos de línea de tiempo (copia literal de Recortes.css) --- */
+/* --- Textos de línea de tiempo (copia literal de Recortes.css; las medidas, en px de video) --- */
 .monitor-texto {
   position: absolute;
   max-width: 86%;
@@ -47,18 +47,18 @@
   text-align: center;
   white-space: pre-wrap;
   word-break: break-word;
-  text-shadow: 0 2px 8px var(--shadow-fuerte);
+  text-shadow: 0 5px 20px var(--shadow-fuerte);
 }
-.monitor-texto.titulo { font-size: 20px; letter-spacing: -0.01em; }
-.monitor-texto.etiqueta { font-size: 14px; padding: 3px 9px; border-radius: 4px; background: var(--scrim); }
-.monitor-texto.pill { font-size: 15px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-fuerte); }
-.monitor-texto.minimal { font-size: 16px; font-weight: 650; text-shadow: 0 1px 4px var(--shadow); }
+.monitor-texto.titulo { font-size: 50px; letter-spacing: -0.01em; }
+.monitor-texto.etiqueta { font-size: 35px; padding: 7.5px 22.5px; border-radius: 10px; background: var(--scrim); }
+.monitor-texto.pill { font-size: 37.5px; padding: 12.5px 30px; border-radius: 999px; border: 2.5px solid var(--line-fuerte); }
+.monitor-texto.minimal { font-size: 40px; font-weight: 650; text-shadow: 0 2.5px 10px var(--shadow); }
 
 /* La app hereda Inter del body de styles.css; esta página de Remotion no la tiene, así que se declara
    igual aquí — sin esto los subtítulos salían con la fuente por defecto del navegador. */
 body { margin: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
 
-/* --- Subtítulos (copia literal de Recortes.css) --- */
+/* --- Subtítulos (copia literal de Recortes.css; las medidas, en px de video) --- */
 .monitor-sub {
   position: absolute;
   left: 6%;
@@ -69,20 +69,20 @@ body { margin: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
   line-height: 1.2;
   letter-spacing: 0.01em;
   text-transform: uppercase;
-  text-shadow: -1.5px -1.5px 0 var(--media-bg), 1.5px -1.5px 0 var(--media-bg), -1.5px 1.5px 0 var(--media-bg), 1.5px 1.5px 0 var(--media-bg), 0 3px 8px var(--shadow-fuerte);
+  text-shadow: -3.75px -3.75px 0 var(--media-bg), 3.75px -3.75px 0 var(--media-bg), -3.75px 3.75px 0 var(--media-bg), 3.75px 3.75px 0 var(--media-bg), 0 7.5px 20px var(--shadow-fuerte);
 }
-.monitor-sub.minimal { text-shadow: 0 2px 6px var(--shadow-fuerte); font-weight: 700; text-transform: none; }
-.monitor-sub.caja > span { padding: 3px 9px; border-radius: 6px; background: var(--scrim-fuerte); }
+.monitor-sub.minimal { text-shadow: 0 5px 15px var(--shadow-fuerte); font-weight: 700; text-transform: none; }
+.monitor-sub.caja > span { padding: 7.5px 22.5px; border-radius: 15px; background: var(--scrim-fuerte); }
 .monitor-sub.karaoke { font-weight: 900; letter-spacing: 0.02em; }
 .monitor-sub.karaoke .sub-pal-activa {
   display: inline-block;
-  padding: 0 5px;
-  border-radius: 5px;
+  padding: 0 12.5px;
+  border-radius: 12.5px;
   transform: scale(1.06);
   text-shadow: none;
 }
 .monitor-sub.neon {
-  text-shadow: 0 0 8px currentColor, 0 0 18px currentColor, 0 2px 6px var(--media-bg);
+  text-shadow: 0 0 20px currentColor, 0 0 45px currentColor, 0 5px 15px var(--media-bg);
 }
 .monitor-sub.tiktok {
   font-weight: 750;
@@ -91,14 +91,14 @@ body { margin: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
 }
 .monitor-sub.tiktok > span {
   display: inline-block;
-  padding: 4px 12px;
-  border-radius: 8px;
+  padding: 10px 30px;
+  border-radius: 20px;
   background: var(--scrim-fuerte);
   text-shadow: none;
-  box-shadow: 0 2px 8px var(--shadow-fuerte);
+  box-shadow: 0 5px 20px var(--shadow-fuerte);
 }
 .monitor-sub.contorno {
   font-weight: 900;
   letter-spacing: 0.015em;
-  text-shadow: -2px -2px 0 var(--media-bg), 2px -2px 0 var(--media-bg), -2px 2px 0 var(--media-bg), 2px 2px 0 var(--media-bg), 3px 4px 0 var(--media-bg), 4px 5px 0 var(--media-bg);
+  text-shadow: -5px -5px 0 var(--media-bg), 5px -5px 0 var(--media-bg), -5px 5px 0 var(--media-bg), 5px 5px 0 var(--media-bg), 7.5px 10px 0 var(--media-bg), 10px 12.5px 0 var(--media-bg);
 }
