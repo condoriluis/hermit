@@ -59,7 +59,45 @@ animaciones (antes, 3,0 a 21,0), y los mismos renglones en todos los cuadros (an
 distinto). A una escala que no deja la capa en un px entero de la pantalla, el borde de las letras y de las cajas sale
 con antialias donde Remotion lo ajusta al px: es la diferencia que queda (menos de 1 px de video).
 
-Si 22.B quita `ESCALA_REF` de Remotion, `overlay-previa.ts` cambia con él: su test lee `Video.tsx`.
+22.B1 (#209) quitó `ESCALA_REF`: la previa y Remotion maquetan en px de video (ver abajo).
+
+### T1, T2 y T5, arreglados (#209)
+
+Una sola tabla de medidas en px de video y `em`: `MEDIDAS_SUB` de `shared/subtitulos.ts` (letra por omisión, sus pasos
+de 2,5 px, la de los textos, posición, margen, interlineado, espaciado de cada plantilla y el recorrido de `slide`). La
+previa la lee de ahí; Remotion (`overlays/src/estado.mjs`) y `unir.py` corren lejos de `shared/` y llevan su copia, que
+`server/subtitulos-renderers.test.ts` compara con ella.
+
+- **T5:** Remotion dibuja el cuadro entero en px de video, sin `zoom`, y la previa igual (`capaPrevia` con zoom 1);
+  `estilos.css` y `Recortes.css` tienen las mismas reglas, en px de video (el test las compara). La letra sigue en pasos
+  de 2,5 px, como se exportó siempre: los cuadros sueltos de Remotion de antes y de ahora son iguales píxel a píxel
+  (32 de 32 de subtítulos; en textos, 18 de 20, y los 2 de `slide` difieren en menos de 0,05 px de recorrido).
+- **T1:** el ASS da a libass `letra × (usWinAscent + usWinDescent) / unitsPerEm`, leído del TTF que se quema
+  (`tamano_ass`), y la palabra activa va en acento dentro de su línea (libass la maqueta; antes se dibujaba aparte en la
+  posición que medía PIL). `karaoke` sigue con su caja encima.
+- **T2:** el video y la capa vuelven a la base de 1/fps antes de `overlay`: cada cuadro lleva el suyo (antes, 20 de 60
+  cuadros llevaban el anterior: 1, 4, 7…).
+
+Medido sobre `spec/22-subtitulos` (`a35d103`, ya con #91 y #103) y después, con el proyecto de esta auditoría: cuadros
+sueltos de Remotion, la capa de la previa (`capaPrevia`, las hojas de la web y el DOM de `RecortesClip.tsx`) en un
+monitor a escala 0,4 capturado a 1080×1920, y el ASS quemado con libass. «¿Qué pasó aquí?» en `clasico`, ancho de la
+tinta: 713 / 732 / 630 en la auditoría (previa antes de #91); 733 / 733 / 631 antes de #209; 733 / 733 / 760 después
+(el ASS lleva un trazo de 0,12 × letra, más grueso que el del CSS: es de su estilo). Sin el trazo, el relleno blanco:
+
+| Plantilla | Relleno del ASS, 1,20 s (Remotion) | MAD previa ↔ Remotion (máx.) | MAD ASS ↔ Remotion (media) |
+| --------- | ---------------------------------- | ---------------------------- | -------------------------- |
+| clasico   | 604 → 733 (724)                    | 0,34 → 0,33                  | 69,5 → 54,1                |
+| impacto   | 604 → 733 (724)                    | 0,34 → 0,32                  | 71,4 → 56,9                |
+| caja      | 604 → 733 (724)                    | 0,23 → 0,23                  | 83,8 → 65,6                |
+| minimal   | 534 → 649 (650)                    | 0,30 → 0,30                  | 43,7 → 17,9                |
+| karaoke   | 634 → 781 (745)                    | 0,13 → 0,13                  | 57,7 → 51,2                |
+| neon      | 604 → 732 (725)                    | 0,30 → 0,31                  | 36,5 → 32,9                |
+| la 7.ª    | 547 → 644 (648)                    | 0,35 → 0,35                  | 111,7 → 101,3              |
+| contorno  | 604 → 739 (732)                    | 0,33 → 0,30                  | 74,1 → 37,5                |
+
+Lo que queda del ASS es de cada estilo (22.B2): el trazo, la caja y la sombra no son los del CSS, `karaoke` escala la
+línea al 104 %, y el CSS dibuja Inter a 850 (variable) donde el ASS quema la ExtraBold (800): la línea larga se parte
+en otro sitio (4 renglones en el ASS, 5 en la previa y en Remotion).
 
 ## Las 8 plantillas
 
@@ -162,8 +200,11 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
 ## Lo que se arregla antes de añadir (para 22.B)
 
 1. Una sola tabla de medidas para los tres renderers, en px de video y `em` (T3, T5); Remotion sin `ESCALA_REF`.
-2. El ASS con el tamaño compensado por fuente y medido igual (T1); la palabra activa en su sitio.
-3. El overlay de Remotion alineado al cuadro del video (T2).
+   **Hecho (#209):** `MEDIDAS_SUB`; la previa y Remotion, en px de video y píxel a píxel como antes (ver «T1, T2 y T5,
+   arreglados»).
+2. El ASS con el tamaño compensado por fuente y medido igual (T1); la palabra activa en su sitio. **Hecho (#209):** el
+   relleno de «¿Qué pasó aquí?» mide 733 px contra 724 en Remotion (antes 604), y la palabra activa va en su línea.
+3. El overlay de Remotion alineado al cuadro del video (T2). **Hecho (#209):** 0 de 60 cuadros corridos (antes 20).
 4. Las 17 fuentes, locales, en los tres (T4): la previa sin el servicio de fuentes en línea, Remotion con las 17.
    **Hecho (#103):** la copia única es `skills/video-base/assets/fonts` (viaja con la skill a la Hermit instalada; la
    interfaz armada la recibe por Vite). La previa y el overlay declaran las 17 con el mismo archivo y peso, y el servicio
@@ -171,10 +212,126 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
    red (iguales píxel a píxel), ya con #91: MAD de zona 3,1-5,2 tal cual y 1,5-3,2 con el texto alineado; queda un
    desfase vertical de medio px de video, igual en las 17 (sitio, no la fuente).
 5. El mismo valor por omisión de la animación en los tres; los textos sin el límite del 50 % del ancho; su tamaño propio,
-   no el de los subtítulos (T8).
-6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real.
+   no el de los subtítulos (T8). **Hecho (#210):** la animación de un texto que no dice la suya es `MEDIDAS_SUB.animacion`
+   (`pop`): la previa la pone al normalizar y `unir.py` se la pasa a Remotion (`props_overlays`; antes no animaba nada)
+   y al ASS. Un texto nuevo lleva su `tamano` en px de video (`tamanoTextoNuevo`, 72,5 en vertical: el de antes con la
+   letra de omisión), que no cambia con el de los subtítulos, y llega al 86 % del ancho (`textosAncho`; antes, el 50 %
+   que dejaba `left: 50%`). Los textos sin `tamano` (los de antes) siguen con el 90 % de la letra de los subtítulos y
+   su ancho de siempre.
+6. Máximo de renglones y aviso de la franja de botones (T7); el control de tamaño con el valor real. **Hecho (#210):**
+   `subEstilo.renglones` (1-3; los primeros subtítulos de un proyecto nacen con 2, y un proyecto que ya los tenía sin
+   él sigue sin límite). Un subtítulo más largo se parte en páginas que se suceden en el tiempo, cada una con sus
+   renglones parejos. Páginas y renglones se miden con los avances reales de cada fuente, leídos de sus TTF
+   (`video-base/assets/fonts/anchos.json`, que hace `scripts/anchos_fuentes.py`; Inter por el peso de cada plantilla),
+   menos el relleno de la caja o de la palabra activa (`reservaRenglon`), no con la fuente cargada: la previa
+   (`paginarSubtitulos`), Remotion y el ASS (`paginar_subtitulos` de `unir.py`) dibujan los mismos, con un salto
+   explícito por renglón. Ningún renglón pasa del ancho de la caja: una palabra más ancha se parte en trozos pegados
+   (`fichas`). Si cambias una fuente, corre el script: un test compara la tabla con los TTF. El Editor avisa en
+   vertical si el borde de abajo de la caja pasa del 84 % del alto (`franjaBotones`). El control de tamaño muestra la
+   letra que sale en el MP4 (80 en vertical a 1080, el 7,5 % del ancho a pasos de 2,5), en pasos de 2,5.
+   `server/subtitulos.test.ts` lo compara con `unir.py`, y comprueba que un proyecto de antes se guarda igual byte a
+   byte y da el mismo ASS.
 7. Una prueba por estilo y por animación que compare los tres renderers con una tolerancia escrita (la de esta auditoría:
-   MAD de zona ≤ 5 contra el cuadro suelto de Remotion).
+   MAD de zona ≤ 5 contra el cuadro suelto de Remotion). **Hecho para los estilos (#209):**
+   `server/subtitulos-renderers.test.ts` exige la previa ≤ 5 (0,01-0,33) y el ancho del relleno del ASS a ±2 %; la
+   MAD del ASS se mide y queda pendiente, con su motivo, hasta 22.B2. Sin las dependencias de Remotion o sin Chromium
+   se salta y lo dice; no instala nada. Las animaciones, con las suyas (22.C).
+
+## 22.C1: los 8 estilos, hechos (#213)
+
+Los 8 estilos de la propuesta reemplazan a las plantillas. Cada uno es una fila de `MEDIDAS_SUB.estilos`
+(`shared/subtitulos.ts`, con su copia en `estado.mjs` y en `unir.py`), en `em` de la letra y con los colores de
+`tokens.css`:
+
+| Id          | Nombre    | Fuente y letras             | Trazo · sombra (em) | Fondo                          | Palabra que suena     |
+| ----------- | --------- | --------------------------- | ------------------- | ------------------------------ | --------------------- |
+| `nitido`    | Nítido    | Inter 800, MAYÚSCULAS       | 0,08 · 0,6 a 0,04   | —                              | color `--warn`        |
+| `placa`     | Placa     | Inter 800, MAYÚSCULAS       | — · —               | placa por renglón, `--bg` 92 % | color `--warn`        |
+| `susurro`   | Susurro   | Inter 700, como se escribió | — · 0,6 a 0,03      | banda difusa, `--bg` 35 %      | color `--warn`        |
+| `marcador`  | Marcador  | Inter 900, MAYÚSCULAS       | 0,08 · 0,6 a 0,04   | —                              | píldora `--warn`      |
+| `halo`      | Halo      | Inter 800, MAYÚSCULAS       | 0,04 · 0,6 a 0,04   | —                              | `--accent` con halo   |
+| `relieve`   | Relieve   | Lilita One, MAYÚSCULAS      | 0,10 · 1 a 0,06     | —                              | color `--warn`        |
+| `bloque`    | Bloque    | Figtree, como se escribió   | — · —               | tarjeta, `--panel` 90 %        | color `--accent`      |
+| `una-a-una` | Una a una | Anton, MAYÚSCULAS, 1,6×     | 0,06 · 0,6 a 0,04   | —                              | sola, la última dicha |
+
+- **Se edita:** color, color de la palabra, trazo y su color, sombra y su distancia, fondo y su color, esquinas,
+  espaciado y mayúsculas. Cada medida tiene su rango en `MEDIDAS_SUB.rangos` y `normalizarEstiloSubtitulo` la deja
+  dentro. Sin esos campos, el proyecto dibuja su estilo tal cual. Al cambiar de estilo, el Editor quita lo que se
+  cambió del anterior.
+- **Los ids de antes** (`IDS_VIEJOS`) se guardan tal cual y abren con su estilo: `clasico` e `impacto` → Nítido,
+  `caja` → Placa, `minimal` → Susurro, `karaoke` → Marcador, `neon` → Halo, la 7.ª → Bloque, `contorno` → Relieve. Un
+  id que no se conoce abre con Nítido.
+- **Un solo estilo resuelto:** `estiloSub` en TS y `estilo_sub` en Python, comparados en `server/subtitulos.test.ts`.
+  `unir.py` se lo pasa a Remotion (`props.estilo`), y la previa y Remotion lo dibujan con el mismo `cssSub`
+  (`estado.mjs`).
+
+### Cómo dibuja cada sitio lo mismo
+
+- **Capas:** el CSS pone el fondo y el texto en dos capas, en la misma celda de la rejilla, y el ASS en las capas 0 y 1.
+  El fondo se dibuja con la letra transparente, para que las dos capas partan igual.
+- **El trazo** es un anillo de `text-shadow` (16 copias al radio y 8 a la mitad): es redondo, como el `\bord` de
+  libass. `-webkit-text-stroke` se come media letra y deja picos.
+- **La sombra** es un `drop-shadow` por capa, el `\shad` de libass. Sobre un fondo traslúcido lleva su opacidad, porque
+  el `\4a` de libass no la lleva.
+- **Inter** se dibuja con sus caras estáticas (`Inter Sub`: Bold, ExtraBold y Black), los mismos archivos que quema el
+  ASS. Va con `font-synthesis: none`, y el ASS no engorda las letras salvo en Inter.
+- **El ASS pide cada fuente por su nombre completo** (`nombre_ass`). Por familia, libass pide peso 400. Figtree-Bold
+  se llama «Figtree Light», y libass tomaba otra fuente.
+- **Placa y banda:** su margen lateral no va de `padding` en el renglón, porque el navegador corría de lado los renglones
+  partidos con él. Lo reserva la caja, y lo pintan dos sombras del fondo. En el ASS, la placa, la banda, la tarjeta y la
+  píldora son dibujos (`\p1`) del ancho medido y del alto del fondo de un `span`.
+- **El ajuste entre letras:** `unir.py` quema con el filtro `ass`, con el maquetado completo y `Kerning: yes`. El
+  filtro `subtitles` maquetaba sin kerning, y «PASÓ» salía 8 px más ancho. Un cambio de color corta el ajuste en libass y
+  en el navegador no: la etiqueta que cierra la palabra marcada va tras el espacio que la sigue, porque «, » se ajusta en
+  Inter. Con espaciado, ninguno de los dos ajusta (`font-kerning: none`).
+- **Sin Pillow** (no está en el CI, y la app instalada lo pide solo para las skills que lo usan), el ASS mide con la
+  tabla de anchos de las páginas (`ancho_em`), no con el TTF cargado: dibuja los mismos renglones, la placa, la banda,
+  la tarjeta y la píldora en su sitio. La tabla no lleva el ajuste entre pares de letras, así que cada fondo sale un
+  poco más ancho que su texto (hasta un 2 % en las mayúsculas de Inter, y la píldora de una palabra hasta un 4 %); la
+  MAD de zona contra el ASS con Pillow no pasa de 2,04 (Placa a 1,20 s). Sin máximo de renglones, donde el ASS parte
+  como el navegador, una línea justa puede bajar su última palabra al renglón siguiente («un proyecto de antes…» fija
+  los dos casos). Los tests que comparan el ASS con las páginas corren con Pillow y con un `PIL` que no se deja
+  importar.
+- **La altura:** libass centra el alto de `usWinAscent + usWinDescent`, y el navegador el de la fuente
+  (`metricas_ass`). En Anton, la letra del ASS caía 0,11 em más abajo.
+- **El difuminado:** `\blur b` de libass es una gaussiana de desviación 0,84·b (`BLUR_LIBASS`).
+
+### Las medidas (vertical 1080×1920, Chromium 1243, FFmpeg 6.1 con libass 0.17)
+
+MAD de zona contra el cuadro suelto de Remotion en los cuadros de la auditoría, con el ASS de antes (la plantilla vieja
+de cada estilo) y el de ahora:
+
+| Estilo    | Previa (máx.) | ASS antes (media) | ASS ahora: 1,20 · 3,20 · 6,00 · 8,50 s | Relleno a 1,20 s (ASS / Remotion) |
+| --------- | ------------- | ----------------- | -------------------------------------- | --------------------------------- |
+| Nítido    | 0,02          | 54,1              | 2,94 · 2,36 · 3,60 · 3,31              | 710 / 710                         |
+| Placa     | 0,27          | 65,6              | 1,87 · 1,57 · 1,76 · 1,69              | 710 / 710                         |
+| Susurro   | 0,27          | 17,9              | 2,70 · 2,63 · 2,58 · 2,53              | 638 / 638                         |
+| Marcador  | 0,02          | 51,2              | 3,83 · 2,47 · 2,51 · 4,02              | 764 / 762                         |
+| Halo      | 0,16          | 32,9              | 2,87 · 2,40 · 3,72 · 3,84              | 710 / 710                         |
+| Relieve   | 0,01          | 37,5              | 3,76 · 3,81 · 3,25 · 3,92              | 643 / 643                         |
+| Bloque    | 0,29          | 101,3             | 2,43 · 2,53 · 2,11 · 1,88              | 596 / 597                         |
+| Una a una | 0,03          | —                 | 2,17 · 2,66 · **5,19** · 2,62          | 236 / 236                         |
+
+`server/subtitulos-renderers.test.ts` lo mide en cada corrida. Lo único que pasa de 5 es Una a una a 6,00 s: es
+«CAMPAÑA» a 1,6 veces la letra, y cada letra cae hasta medio px corrida entre libass (que la pone a 1/8 de px) y Chrome.
+Queda medido y dicho (`ASS_PENDIENTE`), sin exigirse.
+
+### Lo que cambia al exportar un proyecto de antes
+
+Abre con su estilo y el archivo no cambia. Al exportar:
+
+- el trazo y la sombra van en `em` de la letra, redondos y del mismo grueso en los tres sitios;
+- Inter sale en su cara estática (800, 700 o 900), no en la variable a 850;
+- el acento por omisión es el del estilo (`--warn` o `--accent`), no #ffe600;
+- Relieve sale en Lilita One, Bloque en Figtree y Una a una en Anton;
+- Susurro lleva su banda;
+- la palabra de Marcador va en una píldora, sin escalar la línea al 104 %;
+- el halo cae solo en la palabra que suena;
+- la placa de Placa es un dibujo redondeado del color de la paleta, sin la caja cuadrada de 11 px;
+- ninguna fuente sale engordada;
+- la 7.ª plantilla de antes es la tarjeta de Bloque.
+
+`server/subtitulos.test.ts` («un proyecto de antes…») fija ese ASS.
 
 ## Lo que no se pudo comprobar
 
