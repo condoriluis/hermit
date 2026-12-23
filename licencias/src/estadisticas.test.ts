@@ -3,7 +3,8 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { dispDe, refDe, soDe } from './estadisticas.ts'
-import worker, { type Env } from './index.ts'
+import type { Env } from './comun.ts'
+import worker from './index.ts'
 
 test('reconoce el sistema y el tipo de aparato por el User-Agent', () => {
   assert.equal(soDe('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130'), 'Windows')
