@@ -160,14 +160,15 @@ const renglonesCon = (texto: string, tam: number, caja: Caja): number => {
 
 /**
  * La letra con que `texto` cabe en su caja: la del estilo si cabe, y si no, la más grande (en px enteros) con que cabe.
- * Cabe si cada renglón entra en el ancho y no hay más renglones que los que parte el estilo; un salto que escribió el
- * usuario es un renglón más, que no cuenta contra ese tope. Se mide por carácter (`em`), como el director cuando no
- * tiene la fuente: sin el navegador, para que la regla sea pura y la misma en todas partes.
+ * Cabe si cada renglón entra en el ancho y el bloque no es más alto que los renglones del estilo con su letra: un salto
+ * que escribió el usuario es un renglón más, así que achica la letra en vez de bajar sobre lo que va debajo (la raya de
+ * un titular, otro texto). Se mide por carácter (`em`), como el director cuando no tiene la fuente: sin el navegador,
+ * para que la regla sea pura y la misma en todas partes.
  */
 export const tamQueCabe = (texto: string, caja: Caja): number => {
-  const tope = Math.max(caja.renglones, texto.split("\n").length);
+  const alto = caja.renglones * caja.tam;
   let tam = Math.floor(caja.tam);
-  while (tam > LETRA_MINIMA && renglonesCon(texto, tam, caja) > tope) tam--;
+  while (tam > LETRA_MINIMA && renglonesCon(texto, tam, caja) * tam > alto) tam--;
   return tam;
 };
 

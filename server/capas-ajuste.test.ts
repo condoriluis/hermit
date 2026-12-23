@@ -94,9 +94,11 @@ for (const [nombre, m] of Object.entries(ESTILOS)) {
     const dos = { ...caja, renglones: 2 }
     assert.equal(m.tamQueCabe('AAAAAAAAA BBBBBBBBB CCCCCCCCC', dos), 100)
     assert.ok(m.tamQueCabe('AAAAAAAAA BBBBBBBBB CCCCCCCCC DDDDDDDDD EEEEE', dos) < 100)
-    // Un salto escrito a mano es un renglón: cada uno tiene que caber, y no cuenta contra el tope.
-    assert.equal(m.tamQueCabe('UNO\nDOS\nTRES', caja), 100)
-    assert.equal(m.tamQueCabe(`${'X'.repeat(25)}\nCORTO`, caja), 80)
+    // Un salto escrito a mano es un renglón más: el bloque no crece más que los renglones del estilo, así que la letra
+    // se achica (tres renglones donde iba uno: un tercio), y cada renglón tiene que caber en el ancho.
+    assert.equal(m.tamQueCabe('UNO\nDOS\nTRES', caja), 33)
+    assert.equal(m.tamQueCabe(`${'X'.repeat(50)}\nCORTO`, caja), 40)
+    assert.equal(m.tamQueCabe('UNO\nDOS', { ...caja, renglones: 6 }), 100)
     // Una palabra sola que no cabe en el ancho achica la letra aunque se puedan partir renglones.
     assert.equal(m.tamQueCabe('X'.repeat(40), dos), 50)
   })
