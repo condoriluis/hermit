@@ -8,7 +8,6 @@ import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type
 import {
   COLOR_FONDO_PILL_DEFECTO,
   COLOR_CAJA_DEFECTO,
-  COLOR_SUB_ACENTO_DEFECTO,
   COLOR_TEXTO_DEFECTO,
   exportSrt,
   FILTROS_VISUALES,
@@ -36,6 +35,15 @@ import type {
   SubtituloItem
 } from './RecortesClip'
 import { FUENTES_TEXTO, repartirCarrilesAudio, type EstadoPistaAudio, type PistaAudio } from '../../shared/recortes'
+import {
+  cuadroVideo,
+  entraEnFranjaBotones,
+  estiloSub,
+  idEstiloSub,
+  letraSubtitulos,
+  MEDIDAS_SUB,
+  tamanoTextoNuevo
+} from '../../shared/subtitulos'
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
 import { clamp, mmss } from '../../shared/formato'
@@ -1443,6 +1451,8 @@ export function Editor(props: PropsDeVideo) {
       x: 0.5,
       y: 0.22,
       escala: 1,
+      // Su propia letra (la de omisión del cuadro): ya no cambia con el tamaño de los subtítulos.
+      tamano: tamanoTextoNuevo(cuadroVideo(rec.formato, rec.exportar?.resolucion)),
       color: COLOR_TEXTO_DEFECTO
     }
     rec.mutar((p) => ({ ...p, textos: [...(p.textos ?? []), nuevo] }))
@@ -1587,6 +1597,15 @@ export function Editor(props: PropsDeVideo) {
     setSubsAbierto(false)
   }
 
+  /**
+   * El estilo de los subtítulos al poner los primeros del proyecto: con el máximo de renglones de la tabla. Un proyecto
+   * que ya tenía subtítulos sin `renglones` (los de antes) sigue sin límite, como se exportó siempre.
+   */
+  function estiloDeLosPrimeros(p: { subtitulos?: { ref?: boolean }[]; subEstilo?: EstiloSubtitulo }) {
+    if (p.subEstilo?.renglones || (p.subtitulos ?? []).some((s) => !s.ref)) return p.subEstilo
+    return { ...p.subEstilo, renglones: MEDIDAS_SUB.renglones }
+  }
+
   async function generarAutoSubtitulos() {
     setGenerandoSubs(true)
     setErrorSubs('')
@@ -1595,7 +1614,7 @@ export function Editor(props: PropsDeVideo) {
         sesion: sessionId
       })
       if (r.subtitulos?.length) {
-        rec.mutar((p) => ({ ...p, subtitulos: r.subtitulos }))
+        rec.mutar((p) => ({ ...p, subEstilo: estiloDeLosPrimeros(p), subtitulos: r.subtitulos }))
         rec.seleccionar({ tipo: 'sub', id: r.subtitulos[0].id })
         setSubsAbierto(false)
       }
@@ -2283,6 +2302,17 @@ export function Editor(props: PropsDeVideo) {
               const est = rec.subEstilo ?? {}
               const setEst = (patch: Partial<typeof est>) =>
                 rec.mutar((p) => ({ ...p, subEstilo: { ...p.subEstilo, ...patch } }))
+              const cuadro = cuadroVideo(rec.formato, rec.exportar?.resolucion)
+              const letraSub = letraSubtitulos(cuadro, est.tamano)
+              // El estilo resuelto: lo que cada control muestra mientras el proyecto no diga otra cosa.
+              const e = estiloSub(est)
+              const base = MEDIDAS_SUB.estilos[e.id]
+              const rango = (k: keyof typeof MEDIDAS_SUB.rangos) => MEDIDAS_SUB.rangos[k]
+              const enFranja = entraEnFranjaBotones(
+                rec.subtitulos.filter((s) => !s.ref),
+                cuadro,
+                est
+              )
               const setSub = (idSub: string, patch: Partial<NonNullable<typeof subObj>>) =>
                 rec.mutar((p) => ({
                   ...p,
@@ -2331,8 +2361,24 @@ export function Editor(props: PropsDeVideo) {
                           <button
                             key={pl.id}
                             type="button"
-                            className={`rec-pill${(est.plantilla ?? 'clasico') === pl.id ? ' activa' : ''}`}
-                            onClick={() => setEst({ plantilla: pl.id })}
+                            className={`rec-pill${idEstiloSub(est.plantilla) === pl.id ? ' activa' : ''}`}
+                            // Elegir un estilo es tomar su aspecto: lo que se había cambiado del anterior se suelta.
+                            onClick={() =>
+                              setEst({
+                                plantilla: pl.id,
+                                fuente: undefined,
+                                acento: undefined,
+                                mayusculas: undefined,
+                                espaciado: undefined,
+                                trazo: undefined,
+                                trazoColor: undefined,
+                                sombra: undefined,
+                                sombraDist: undefined,
+                                fondoColor: undefined,
+                                fondoOpacidad: undefined,
+                                fondoRadio: undefined
+                              })
+                            }
                           >
                             {pl.nombre}
                           </button>
@@ -2345,8 +2391,8 @@ export function Editor(props: PropsDeVideo) {
                         abajo
                         nombre="Fuente de los subtítulos"
                         titulo="Tipografía de los subtítulos"
-                        label={FUENTES_TEXTO.find((f) => f.id === (est.fuente ?? 'inter'))?.nombre ?? 'Inter'}
-                        value={est.fuente ?? 'inter'}
+                        label={FUENTES_TEXTO.find((f) => f.id === e.fuente)?.nombre ?? 'Inter'}
+                        value={e.fuente}
                         groups={[
                           {
                             label: 'Tipografía',
@@ -2360,18 +2406,20 @@ export function Editor(props: PropsDeVideo) {
                             }))
                           }
                         ]}
-                        onChange={(v) => setEst({ fuente: (v === 'inter' ? undefined : v) as typeof est.fuente })}
+                        onChange={(v) => setEst({ fuente: (v === base.fuente ? undefined : v) as typeof est.fuente })}
                       />
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Tamaño ({est.tamano ?? 74})</span>
+                        {/* La letra que sale en el MP4 (en px de video, a pasos de 2,5): la de omisión del cuadro
+                            mientras no se elija otra. */}
+                        <span className="muted">Tamaño ({letraSub})</span>
                         <input
                           type="range"
                           min={40}
-                          max={110}
-                          step={2}
-                          value={est.tamano ?? 74}
+                          max={120}
+                          step={MEDIDAS_SUB.paso}
+                          value={letraSub}
                           onChange={(e) => setEst({ tamano: Number(e.target.value) })}
                         />
                       </label>
@@ -2386,23 +2434,143 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                     </div>
+                    {enFranja && (
+                      <span className="warn small">
+                        Los subtítulos bajan hasta la franja donde las apps verticales ponen sus botones: súbelos o usa
+                        menos renglones.
+                      </span>
+                    )}
+                    <div className="rec-campo">
+                      <span className="muted">Renglones como máximo</span>
+                      <div className="rec-pills">
+                        {([1, 2, 3, undefined] as const).map((n) => (
+                          <button
+                            key={n ?? 'sin'}
+                            type="button"
+                            className={`rec-pill${est.renglones === n ? ' activa' : ''}`}
+                            onClick={() => setEst({ renglones: n })}
+                          >
+                            {n ?? 'Sin límite'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
                         <span className="muted">Color</span>
-                        <input
-                          type="color"
-                          value={est.color ?? COLOR_TEXTO_DEFECTO}
-                          onChange={(e) => setEst({ color: e.target.value })}
-                        />
+                        <input type="color" value={e.color} onChange={(ev) => setEst({ color: ev.target.value })} />
                       </label>
                       <label className="rec-campo">
                         <span className="muted">Palabra activa</span>
+                        <input type="color" value={e.acento} onChange={(ev) => setEst({ acento: ev.target.value })} />
+                      </label>
+                    </div>
+                    {/* Lo que cada estilo trae y se puede cambiar (Spec 22.C1), en `em` de la letra: el MP4 sale igual
+                        a cualquier tamaño. */}
+                    <div className="rec-grid-2">
+                      <label className="rec-campo">
+                        <span className="muted">Trazo ({Math.round(e.trazo * 100)}%)</span>
                         <input
-                          type="color"
-                          value={est.acento ?? COLOR_SUB_ACENTO_DEFECTO}
-                          onChange={(e) => setEst({ acento: e.target.value })}
+                          type="range"
+                          min={rango('trazo')[0]}
+                          max={rango('trazo')[1]}
+                          step={0.005}
+                          value={e.trazo}
+                          onChange={(ev) => setEst({ trazo: Number(ev.target.value) })}
                         />
                       </label>
+                      <label className="rec-campo">
+                        <span className="muted">Color del trazo</span>
+                        <input
+                          type="color"
+                          value={e.trazoColor}
+                          onChange={(ev) => setEst({ trazoColor: ev.target.value })}
+                        />
+                      </label>
+                    </div>
+                    <div className="rec-grid-2">
+                      <label className="rec-campo">
+                        <span className="muted">Sombra ({Math.round(e.sombra * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={rango('sombra')[0]}
+                          max={rango('sombra')[1]}
+                          step={0.05}
+                          value={e.sombra}
+                          onChange={(ev) => setEst({ sombra: Number(ev.target.value) })}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Distancia ({Math.round(e.sombraDist * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={rango('sombraDist')[0]}
+                          max={rango('sombraDist')[1]}
+                          step={0.005}
+                          value={e.sombraDist}
+                          onChange={(ev) => setEst({ sombraDist: Number(ev.target.value) })}
+                        />
+                      </label>
+                    </div>
+                    <div className="rec-grid-2">
+                      <label className="rec-campo">
+                        <span className="muted">Fondo ({Math.round(e.fondoOpacidad * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={rango('fondoOpacidad')[0]}
+                          max={rango('fondoOpacidad')[1]}
+                          step={0.05}
+                          value={e.fondoOpacidad}
+                          onChange={(ev) => setEst({ fondoOpacidad: Number(ev.target.value) })}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Color del fondo</span>
+                        <input
+                          type="color"
+                          value={e.fondoColor}
+                          onChange={(ev) => setEst({ fondoColor: ev.target.value })}
+                        />
+                      </label>
+                    </div>
+                    <div className="rec-grid-2">
+                      <label className="rec-campo">
+                        <span className="muted">Esquinas ({Math.round(e.fondoRadio * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={rango('fondoRadio')[0]}
+                          max={rango('fondoRadio')[1]}
+                          step={0.01}
+                          value={e.fondoRadio}
+                          onChange={(ev) => setEst({ fondoRadio: Number(ev.target.value) })}
+                        />
+                      </label>
+                      <label className="rec-campo">
+                        <span className="muted">Espaciado ({Math.round(e.espaciado * 1000) / 10}%)</span>
+                        <input
+                          type="range"
+                          min={rango('espaciado')[0]}
+                          max={rango('espaciado')[1]}
+                          step={0.005}
+                          value={e.espaciado}
+                          onChange={(ev) => setEst({ espaciado: Number(ev.target.value) })}
+                        />
+                      </label>
+                    </div>
+                    <div className="rec-campo">
+                      <span className="muted">Letras</span>
+                      <div className="rec-pills">
+                        {([true, false] as const).map((mayus) => (
+                          <button
+                            key={String(mayus)}
+                            type="button"
+                            className={`rec-pill${e.mayusculas === mayus ? ' activa' : ''}`}
+                            onClick={() => setEst({ mayusculas: mayus === base.mayusculas ? undefined : mayus })}
+                          >
+                            {mayus ? 'MAYÚSCULAS' : 'Como se escribió'}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <div className="rec-pills">
                       <button
@@ -2436,6 +2604,7 @@ export function Editor(props: PropsDeVideo) {
                           }
                           rec.mutar((p) => ({
                             ...p,
+                            subEstilo: estiloDeLosPrimeros(p),
                             subtitulos: [...(p.subtitulos ?? []), ns].sort((a, b) => a.inicio - b.inicio)
                           }))
                           rec.seleccionar({ tipo: 'sub', id: ns.id })
