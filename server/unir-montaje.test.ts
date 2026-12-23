@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +11,10 @@ import {
   calcularPosiciones,
   factorDucking,
   type PistaAudio,
+  proyectarSubtitulos,
   rangosDeVoz,
+  type SubtituloItem,
+  subtitulosDeClips,
   vozEn
 } from '../shared/recortes.ts'
 import { enlazarAudioEnEdicion, separarAudioEnEdicion } from '../shared/recortes-acciones.ts'
@@ -909,4 +913,264 @@ test('el audio separado de un clip se limpia de ruido como el del clip, y la mú
   unirEditor(proyecto, 'limpio', '--solo-audio', 'wav', '--audio-id', 'bajo')
   const tal = pico(join(proyecto, 'out', 'prueba-limpio-bajo.wav'), 0.5, 2.5)
   assert.ok(Math.abs(tal - pico(join(proyecto, 'audio', 'bajo.wav'), 0.5, 2.5)) < 0.5, `la música, tal cual (${tal})`)
+})
+
+/* ---------- La pista de subtítulos es lo que quema el export (Spec 15.E) ---------- */
+
+/**
+ * `unir.py` como lo lanza el Editor, sin `--sin-subtitulos`: Whisper es de mentira y oye en cada clip lo que diga `oye`
+ * (por nombre de archivo, en segundos del clip). La capa de Remotion no se dibuja (no hay sus dependencias): el export
+ * quema el ASS de respaldo, con las fuentes del sistema. Con `sinPil`, un `PIL` que no se deja importar va primero en `PYTHONPATH`.
+ */
+function unirOyendo(proyecto: string, nombre: string, oye: Record<string, object[]>, sinPil = false) {
+  // La tabla de anchos de las páginas, sin los TTF: el ASS mide con ella, igual con Pillow que sin él.
+  const fuentes = join(unir, '..', '..', 'assets', 'fonts')
+  mkdirSync(fuentes, { recursive: true })
+  cpSync(join(VIDEO_BASE, 'assets', 'fonts', 'anchos.json'), join(fuentes, 'anchos.json'))
+  const codigo = [
+    'import json, sys',
+    'from pathlib import Path',
+    'scripts, oye = sys.argv[1], json.loads(sys.argv[2])',
+    'sys.argv = ["unir.py", *sys.argv[3:]]',
+    'sys.path.insert(0, scripts)',
+    'import hermit',
+    'hermit.transcribir = lambda clip: {"segmentos": oye.get(Path(clip).name, [])}',
+    'hermit.python_hermit = lambda: Path(sys.executable)',
+    'import voz_tts',
+    'voz_tts.preparar = lambda proyecto, clips, revision: {}',
+    'import unir',
+    'unir.main()'
+  ].join('\n')
+  const env = { ...process.env }
+  if (sinPil) {
+    const pil = join(proyecto, '..', `${nombre}-sin-pil`)
+    mkdirSync(join(pil, 'PIL'), { recursive: true })
+    writeFileSync(join(pil, 'PIL', '__init__.py'), 'raise ImportError("sin Pillow")\n')
+    env.PYTHONPATH = [pil, env.PYTHONPATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':')
+  }
+  const r = spawnSync(
+    python,
+    [
+      ...['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), JSON.stringify(oye), nombre, '--estilo', 'prueba'],
+      ...['--en', proyecto, '--resolucion', '720p', '--formato', 'vertical']
+    ],
+    { encoding: 'utf8', cwd: proyecto, env }
+  )
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+  if (sinPil) assert.equal(spawnSync(python, ['-c', 'import PIL'], { env }).status === 0, false, 'Pillow sigue a mano')
+}
+
+/** Los subtítulos que el export le dio a la capa (`revision/overlays.json`): texto, tramo y palabras. */
+const subtitulosDelExport = (proyecto: string) =>
+  (JSON.parse(readFileSync(join(proyecto, 'revision', 'overlays.json'), 'utf8')).subtitulos as SubtituloItem[]).map(
+    (s) => ({ texto: s.texto, inicio: s.inicio, fin: s.fin, palabras: s.palabras })
+  )
+
+const sha = (archivo: string) => createHash('sha256').update(readFileSync(archivo)).digest('hex')
+
+/** El cuadro del MP4 en el segundo `t`, como su MD5. */
+const cuadroEn = (mp4: string, t: number) =>
+  spawnSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', mp4, '-frames:v', '1', '-f', 'md5', '-'], {
+    encoding: 'utf8'
+  }).stdout.trim()
+
+test('un video recién hecho: la pista del Editor es lo que quema el export, de lo que se oyó en cada clip', {
+  skip: !hay
+}, () => {
+  // esc-01 se corta en 2,5 s y esc-02 empieza en 0,5: «hola» (0,2–0,73 de su clip) queda fuera, «mundo» no.
+  const { proyecto, clips } = proyectoConEscenas('recien-hecho', [
+    { seg: 3, tono: 330 },
+    { seg: 3, tono: 660 }
+  ])
+  const ajustes: Record<string, Partial<AjusteClip>> = { 'esc-01': { hasta: 2.5 }, 'esc-02': { desde: 0.5, hasta: 3 } }
+  guardarRecortes(proyecto, ajustes, [])
+  const oye = {
+    'esc-01.mp4': [{ start: 0.4, end: 1.6, text: 'uno dos tres cuatro' }],
+    'esc-02.mp4': [{ start: 0.2, end: 1.4, text: 'hola mundo' }]
+  }
+  unirOyendo(proyecto, 'recien-hecho', oye)
+  // Lo que oyó en cada clip queda en su segundo de fuente, con la huella del clip: lo lee el servidor.
+  const oido = JSON.parse(readFileSync(join(proyecto, 'revision', 'transcripcion-clips.json'), 'utf8'))
+  assert.deepEqual(Object.keys(oido).sort(), ['esc-01', 'esc-02'])
+  assert.deepEqual(oido['esc-02'].segmentos, oye['esc-02.mp4'])
+  assert.equal(oido['esc-01'].huella, sha(join(proyecto, 'clips', 'esc-01.mp4')))
+  // La pista del Editor, de lo mismo y con la misma regla, es lo que dibuja la capa del export.
+  const pos = calcularPosiciones(clips, ajustes as Record<string, AjusteClip>)
+  const pista = subtitulosDeClips(pos, {
+    'esc-01': oido['esc-01'].segmentos,
+    'esc-02': oido['esc-02'].segmentos
+  }).map((s) => ({ texto: s.texto, inicio: s.inicio, fin: s.fin, palabras: s.palabras }))
+  assert.deepEqual(
+    pista.map((s) => s.texto),
+    ['uno dos tres', 'cuatro', 'mundo']
+  )
+  assert.deepEqual(subtitulosDelExport(proyecto), pista)
+})
+
+test('una línea editada es lo que quema el MP4, en el segundo de su clip y sin Pillow', { skip: !hay }, () => {
+  // La línea va anclada a esc-02 (0,5–1,5 de su clip) y guardada en otro segundo: esc-01 dura 1,5, así que sale en 2–3.
+  const { proyecto } = proyectoConEscenas('linea-editada', [
+    { seg: 3, tono: 330 },
+    { seg: 3, tono: 660 }
+  ])
+  const doc = (subtitulos: object[]) =>
+    writeFileSync(
+      join(proyecto, 'recortes.json'),
+      JSON.stringify({
+        version: 2,
+        clips: { 'esc-01': { hasta: 1.5 }, 'esc-02': { hasta: 3 } },
+        formato: 'vertical',
+        subtitulos
+      })
+    )
+  const linea = {
+    id: 'sub-1',
+    texto: 'HOLA',
+    inicio: 7,
+    fin: 8,
+    palabras: [{ t: 'HOLA', s: 7, e: 8 }],
+    ancla: { clip: 'esc-02', palabras: [{ t: 'HOLA', s: 0.5, e: 1.5 }] }
+  }
+  const mp4 = join(proyecto, 'out', 'prueba-linea-editada.mp4')
+  doc([])
+  unirOyendo(proyecto, 'linea-editada', {}, true)
+  const sinLinea = [1, 2.5].map((t) => cuadroEn(mp4, t))
+  doc([linea])
+  unirOyendo(proyecto, 'linea-editada', {}, true)
+  assert.deepEqual(
+    subtitulosDelExport(proyecto).map((s) => [s.texto, s.inicio, s.fin]),
+    [['HOLA', 2, 3]]
+  )
+  const ass = readFileSync(join(proyecto, 'revision', 'subtitulos.ass'), 'utf8')
+  assert.match(ass, /^Dialogue: .*,0:00:02\.00,0:00:03\.00,.*HOLA/m)
+  // Quemada: el cuadro de 2,5 s cambia; el de 1 s, fuera de la línea, es el mismo.
+  assert.equal(cuadroEn(mp4, 1), sinLinea[0])
+  assert.notEqual(cuadroEn(mp4, 2.5), sinLinea[1])
+})
+
+/**
+ * Lo que daba `unir.py` antes de la Spec 15.E (en 100404b) para un proyecto con subtítulos ya editados, sin ancla: la
+ * capa (`overlays.json`), el ASS, los grafos y la clave de reutilización. Si un cambio a propósito los mueve, se vuelven
+ * a sacar del código de antes, nunca del nuevo.
+ */
+const EDITADOS_DE_ANTES = {
+  overlays: 'cc585dfcc120383ef377d9bc7faf29ad263e78b042fe82d97156781ee7d5d95a',
+  ass: '447462f717fcbdb055f873cb64aa769917cc892877eb55b5fe85017d8dc2a9d7',
+  grafos: ['audio0:38b7de53a97e3818', 'tramo0:e763f42b58905966', 'tramo1:94bacf3c1d69d467'],
+  clave: '07240c81834f02dff6febabf739d7d304a3553b337baa417b416b1491e305305'
+}
+const SUBTITULOS_EDITADOS = {
+  subtitulos: [
+    { id: 'sub-1', texto: 'hola mundo', inicio: 0.5, fin: 1.5 },
+    {
+      id: 'sub-2',
+      texto: 'adiós',
+      inicio: 2,
+      fin: 2.8,
+      palabras: [{ t: 'adiós', s: 2, e: 2.8 }]
+    }
+  ],
+  subEstilo: { plantilla: 'placa', renglones: 2 }
+}
+
+test('un proyecto con subtítulos ya editados exporta como antes de la Spec 15.E', { skip: !hay }, () => {
+  const { proyecto } = proyectoConEscenas('editados', [
+    { seg: 2, tono: 330 },
+    { seg: 2, tono: 660 }
+  ])
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({
+      version: 2,
+      clips: { 'esc-01': { hasta: 2 }, 'esc-02': { hasta: 2, transicion: 'dissolve' } },
+      formato: 'vertical',
+      ...SUBTITULOS_EDITADOS
+    })
+  )
+  unirOyendo(proyecto, 'editados', {})
+  assert.equal(sha(join(proyecto, 'revision', 'overlays.json')), EDITADOS_DE_ANTES.overlays)
+  assert.equal(sha(join(proyecto, 'revision', 'subtitulos.ass')), EDITADOS_DE_ANTES.ass)
+  assert.deepEqual(grafos(proyecto), EDITADOS_DE_ANTES.grafos)
+  // La clave, con archivos fijos y sin el código de los scripts ni de la capa, como la de la Spec 15.H.
+  const fijo = join(carpeta, 'trabajo', 'editados-clave')
+  mkdirSync(fijo, { recursive: true })
+  writeFileSync(join(fijo, 'esc-01.mp4'), 'clip uno')
+  writeFileSync(join(fijo, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, ...SUBTITULOS_EDITADOS }))
+  const codigo = [
+    'import sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'nada = Path.cwd() / "no-existe"',
+    'print(unir.clave_exportar(["v", "--estilo", "prueba"], Path("."), [Path("esc-01.mp4")], "libx264", nada, nada, nada))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8', cwd: fijo })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout.trim(), EDITADOS_DE_ANTES.clave)
+})
+
+test('la regla de la pista es la del export: `subtitulos_de_clips` y `proyectar_subtitulos` de unir.py', {
+  skip: !hay
+}, () => {
+  // Un montaje con de todo: un corte con transición, un pedazo quitado, un clip a 2×, su copia y uno en reversa.
+  const clips = [clipDelEditor('esc-01', 8), clipDelEditor('esc-02', 6), clipDelEditor('esc-03', 4)]
+  const base = { volumen: 1, silencio: false, audioSeparado: false, fadeIn: 0, fadeOut: 0, transicion: '' }
+  const ajustes = {
+    'esc-01': { ...base, desde: 0.3, hasta: 7, quita: [[5, 6]], cortes: [{ t: 3, transicion: 'dissolve' }] },
+    'esc-02': { ...base, desde: 0, hasta: 6, quita: [], cortes: [], velocidad: 2 },
+    'esc-02~dup1': { ...base, fuente: 'esc-02', desde: 1, hasta: 5, quita: [], cortes: [] },
+    'esc-03': { ...base, desde: 0, hasta: 4, quita: [], cortes: [], reversa: true }
+  } as Record<string, AjusteClip>
+  const pos = calcularPosiciones(clips, ajustes, ['esc-01', 'esc-02', 'esc-02~dup1', 'esc-03'])
+  const oido = {
+    'esc-01': [
+      { start: 0.2, end: 2.9, text: 'esto se dice antes del corte' },
+      { start: 4.6, end: 6.4, text: 'y esto cruza lo quitado' }
+    ],
+    'esc-02': [{ start: 0.5, end: 4.5, text: 'a doble velocidad todo dura la mitad' }],
+    'esc-03': [{ start: 0, end: 3, text: 'al revés no' }]
+  }
+  // El mismo montaje para unir.py: cada bloque con su clip, sus tramos, su segundo de salida y su velocidad.
+  const bloques = pos.eff.map((e, i) => ({
+    clip: e.c.nombre,
+    segs: e.segs,
+    S: pos.S[i],
+    vel: e.vel,
+    normal: e.congelarEn === undefined && !e.reversa
+  }))
+  const porBloque = Object.fromEntries(pos.eff.map((e) => [e.c.nombre, oido[(e.c.fuente ?? e.c.nombre) as 'esc-01']]))
+  const editadas = [
+    { id: 'vieja', texto: 'sin ancla', inicio: 1, fin: 2 },
+    { id: 'mia', texto: 'mía', inicio: 0, fin: 1, ancla: { clip: 'esc-02', palabras: [{ t: 'mía', s: 2, e: 3 }] } }
+  ]
+  const codigo = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'bloques, oido, editadas = json.loads(sys.argv[2]), json.loads(sys.argv[3]), json.loads(sys.argv[4])',
+    'print(json.dumps([unir.subtitulos_de_clips(bloques, oido), unir.proyectar_subtitulos(editadas, bloques)]))'
+  ].join('\n')
+  const r = spawnSync(
+    python,
+    [
+      '-B',
+      '-X',
+      'utf8',
+      '-c',
+      codigo,
+      join(unir, '..'),
+      ...[bloques, porBloque, editadas].map((x) => JSON.stringify(x))
+    ],
+    { encoding: 'utf8', cwd: carpeta }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  const [auto, proyectadas] = JSON.parse(r.stdout) as SubtituloItem[][]
+  const ts = subtitulosDeClips(pos, oido)
+  assert.ok(ts.length >= 5, `${ts.length} líneas`)
+  assert.equal(
+    ts.some((s) => s.texto.includes('revés')),
+    false
+  )
+  assert.deepEqual(auto, ts)
+  assert.deepEqual(proyectadas, proyectarSubtitulos(editadas, pos))
 })

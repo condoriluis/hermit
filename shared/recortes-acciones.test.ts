@@ -11,7 +11,8 @@ import {
   quitarAudiosEnEdicion,
   recortarAudioEnEdicion,
   restaurarCapa,
-  separarAudioEnEdicion
+  separarAudioEnEdicion,
+  TIPOS_ACCION
 } from './recortes-acciones.ts'
 import { editorClipsReducer, estadoInicialEditor, type SnapshotEdicion } from './editor-clips.ts'
 import {
@@ -26,7 +27,8 @@ import {
   type RecortesDoc,
   serializarRecortes,
   type SubtituloItem,
-  calcularPosiciones
+  calcularPosiciones,
+  proyectarSubtitulos
 } from './recortes.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
@@ -742,4 +744,50 @@ test('render {soloAudio, audioId} pide el audio, entero o de un audio, sin cambi
   assert.throws(() => run({ tipo: 'render', soloAudio: 'mp3' as 'wav' }), /wav.*m4a/)
   assert.throws(() => run({ tipo: 'render', soloAudio: 'wav', audioId: 'mus-9' }), /mus-9/)
   assert.throws(() => run({ tipo: 'render', audioId: 'mus-1' }), /soloAudio/)
+})
+
+test('setSubtitles pone la pista entera, anclada a los clips; setSubtitleStyle cambia su estilo', () => {
+  const clipsBase = [clip('esc-01', 4), clip('esc-02', 6)]
+  let doc: RecortesDoc = { version: 2, clips: {} }
+  const run = (accion: Parameters<typeof aplicarAccionTimeline>[1]) => {
+    const r = aplicarAccionTimeline({ clipsBase, doc }, accion)
+    doc = r.doc
+    return r
+  }
+  const lineas = [
+    { texto: 'hola mundo', inicio: 5, fin: 6 },
+    { texto: 'al principio', inicio: 0.5, fin: 1.5 }
+  ]
+  assert.equal(run({ tipo: 'setSubtitles', subtitulos: lineas }).cambiado, true)
+  assert.equal(run({ tipo: 'setSubtitles', subtitulos: lineas }).cambiado, false)
+  // En segundos de salida, ordenadas, y cada una anclada al clip que tiene debajo: un recorte después la mueve.
+  assert.deepEqual(
+    doc.subtitulos?.map((s) => [s.texto, s.inicio, s.fin, s.ancla?.clip]),
+    [
+      ['al principio', 0.5, 1.5, 'esc-01'],
+      ['hola mundo', 5, 6, 'esc-02']
+    ]
+  )
+  run({ tipo: 'trim', clipId: 'esc-01', desde: 1 })
+  const pos = calcularPosiciones(clipsBase, normalizarRecortes(doc, new Set(['esc-01', 'esc-02'])), doc.orden)
+  assert.deepEqual(
+    proyectarSubtitulos(doc.subtitulos ?? [], pos).map((s) => [s.texto, s.inicio, s.fin]),
+    [
+      ['principio', 0, 0.5],
+      ['hola mundo', 4, 5]
+    ]
+  )
+  // `[]` es «sin subtítulos»: el export no los saca de la transcripción.
+  assert.equal(run({ tipo: 'setSubtitles', subtitulos: [] }).cambiado, true)
+  assert.deepEqual(doc.subtitulos, [])
+  assert.throws(() => run({ tipo: 'setSubtitles' } as never), /subtitulos/)
+  assert.throws(() => run({ tipo: 'setSubtitles', subtitulos: [{ texto: '', inicio: 0, fin: 1 }] }), /texto/)
+
+  // El estilo: lo que se pide cambia y lo demás queda; un valor que no vale se niega.
+  assert.equal(run({ tipo: 'setSubtitleStyle', estilo: { plantilla: 'placa', tamano: 70 } }).cambiado, true)
+  assert.equal(run({ tipo: 'setSubtitleStyle', estilo: { color: '#ffd23f' } }).cambiado, true)
+  assert.deepEqual(doc.subEstilo, { plantilla: 'placa', tamano: 70, color: '#ffd23f' })
+  assert.equal(run({ tipo: 'setSubtitleStyle', estilo: { tamano: 70 } }).cambiado, false)
+  assert.throws(() => run({ tipo: 'setSubtitleStyle', estilo: { plantilla: 'otra' } as never }), /plantilla/)
+  assert.equal(TIPOS_ACCION.has('setSubtitles') && TIPOS_ACCION.has('setSubtitleStyle'), true)
 })
