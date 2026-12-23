@@ -105,9 +105,15 @@ const { iniciarNavegador, ventanaDelNavegador } = await import('./navegador.ts')
 const avanzar = async () => {
   for (let i = 0; i < 4; i++) await setImmediate()
 }
+/** Lo que manda la interfaz: el marco de arriba de Hermit (`remitente.ts` ignora lo demás). */
+const HERMIT = 'http://localhost:4848'
+const marcoDeHermit = { url: `${HERMIT}/`, origin: HERMIT }
+const deHermit = { senderFrame: marcoDeHermit, sender: { mainFrame: marcoDeHermit } }
 
 test('la página a la vista descansa con Hermit minimizada o escondida y despierta al volver', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
+  const ventanaAntes = process.env.HERMIT_VENTANA
+  process.env.HERMIT_VENTANA = HERMIT
   const dir = mkdtempSync(join(tmpdir(), 'hermit-navegador-'))
   const ventana = Object.assign(new EventEmitter(), {
     visible: true,
@@ -126,11 +132,13 @@ test('la página a la vista descansa con Hermit minimizada o escondida y despier
     paginas.forEach((p) => p.close())
     await Promise.all(servidores.map((s) => new Promise<void>((ok) => s.close(() => ok()))))
     rmSync(dir, { recursive: true, force: true })
+    if (ventanaAntes === undefined) delete process.env.HERMIT_VENTANA
+    else process.env.HERMIT_VENTANA = ventanaAntes
   })
   iniciarNavegador(dir)
   ventanaDelNavegador(ventana as any)
   await once(servidores[0], 'listening')
-  ipcMain.emit('navegador:ir', {}, 'hilo', 'https://ejemplo.test/formulario')
+  ipcMain.emit('navegador:ir', deHermit, 'hilo', 'https://ejemplo.test/formulario')
   await avanzar()
   const pagina = paginas[0]
   const ver = async () => {
@@ -138,7 +146,7 @@ test('la página a la vista descansa con Hermit minimizada o escondida y despier
     await avanzar()
     return pagina.limitada
   }
-  ipcMain.emit('navegador:ver', {}, 'hilo', { x: 0, y: 0, width: 800, height: 600 })
+  ipcMain.emit('navegador:ver', deHermit, 'hilo', { x: 0, y: 0, width: 800, height: 600 })
   assert.equal(await ver(), false)
 
   ventana.minimizada = true
