@@ -214,9 +214,10 @@ test('server/index.ts contesta sus errores con responderError', () => {
 
 /**
  * Las lecturas sin esquema (`cuerpo<T>(req)`) se van quitando por fases hasta desaparecer en la 5.7. Este número solo
- * puede bajar: al pasar rutas a `cuerpo(req, esquema)`, bájalo aquí.
+ * puede bajar: al pasar rutas a `cuerpo(req, esquema)`, bájalo aquí. Quedan las del Editor: `etapas.ts` (3),
+ * `recortes.ts` (2) y `subtitulos.ts` (1).
  */
-const SIN_ESQUEMA = 76
+const SIN_ESQUEMA = 6
 
 test(`no hay más de ${SIN_ESQUEMA} lecturas de cuerpo sin esquema`, () => {
   const servidor = dirname(fileURLToPath(import.meta.url))
