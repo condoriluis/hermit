@@ -52,11 +52,12 @@ import { opcionesClicDerecho } from './clic-derecho.ts'
 import { archivos, huella, huellas, nombreCopia, quitarViejos, respaldar } from '../server/originales.ts'
 import { MODELOS_VIEJOS } from './modelos-viejos.ts'
 import { iniciarNavegador, ventanaDelNavegador } from './navegador.ts'
+import { soloHermit, soloHermitResponde, urlDeHermit } from './remitente.ts'
 import type { ActualizacionHermit } from '../shared/types.ts'
 
 /** En el repo: la dirección del servidor que ya levantó `npm start`. */
-const SOLO_VENTANA = process.env.HERMIT_VENTANA ?? process.env.HERMIT_VENTANA
-const URL_HERMIT = SOLO_VENTANA ?? `http://localhost:${process.env.PORT ?? '4848'}`
+const SOLO_VENTANA = process.env.HERMIT_VENTANA
+const URL_HERMIT = urlDeHermit()
 const WINDOWS = process.platform === 'win32'
 const MAC = process.platform === 'darwin'
 /** El sistema ante el cobro (`?so=`): la de Mac con Apple Silicon tiene su propia última versión. */
@@ -67,11 +68,7 @@ const DATOS = MAC
   : join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'hermit')
 /** La carpeta de Hermit.exe. */
 const RAIZ = dirname(process.execPath)
-const APP = SOLO_VENTANA
-  ? (process.env.HERMIT_APP ?? process.env.HERMIT_APP ?? process.cwd())
-  : WINDOWS
-    ? join(RAIZ, 'app')
-    : DATOS
+const APP = SOLO_VENTANA ? (process.env.HERMIT_APP ?? process.cwd()) : WINDOWS ? join(RAIZ, 'app') : DATOS
 /** El cobro de Hermit: de ahí bajan el instalador y las actualizaciones. */
 const COBRO = process.env.HERMIT_COBRO ?? 'https://hermit-licencias.myhermit.workers.dev'
 /**
@@ -150,32 +147,59 @@ else {
     cerrando = true
     detener()
   })
-  ipcMain.on('traer', () => ventana && traer(ventana))
-  ipcMain.handle('actualizacion', async () => {
-    await primera
-    return actualizacion
-  })
-  ipcMain.handle('actualizar', () => {
-    if (A_MANO) fuera(`${COBRO}/descargar?so=${SO}&visto`)
-    else if (actualizacion.nueva && actualizacion.avance === undefined) {
-      actualizacion = { ...actualizacion, avance: 0, error: undefined }
-      fallos = 0
-      bajar()
-    }
-    return actualizacion
-  })
-  ipcMain.handle('anclada', () => anclada())
-  ipcMain.handle('anclar', () => anclar())
+  ipcMain.on(
+    'traer',
+    soloHermit(() => ventana && traer(ventana))
+  )
+  ipcMain.handle(
+    'actualizacion',
+    soloHermitResponde(async () => {
+      await primera
+      return actualizacion
+    })
+  )
+  ipcMain.handle(
+    'actualizar',
+    soloHermitResponde(() => {
+      if (A_MANO) fuera(`${COBRO}/descargar?so=${SO}&visto`)
+      else if (actualizacion.nueva && actualizacion.avance === undefined) {
+        actualizacion = { ...actualizacion, avance: 0, error: undefined }
+        fallos = 0
+        bajar()
+      }
+      return actualizacion
+    })
+  )
+  ipcMain.handle(
+    'anclada',
+    soloHermitResponde(() => anclada())
+  )
+  ipcMain.handle(
+    'anclar',
+    soloHermitResponde(() => anclar())
+  )
   // Los controles de ventana del header (la barra de título va oculta: `titleBarStyle`). En Mac no se usan: quedan los
   // semáforos nativos.
-  ipcMain.on('ventana:minimizar', (e) => BrowserWindow.fromWebContents(e.sender)?.minimize())
-  ipcMain.on('ventana:alternar', (e) => {
-    const w = BrowserWindow.fromWebContents(e.sender)
-    if (w?.isMaximized()) w.unmaximize()
-    else w?.maximize()
-  })
-  ipcMain.on('ventana:cerrar', (e) => BrowserWindow.fromWebContents(e.sender)?.close())
-  ipcMain.handle('ventana:estado', (e) => BrowserWindow.fromWebContents(e.sender)?.isMaximized() ?? false)
+  ipcMain.on(
+    'ventana:minimizar',
+    soloHermit((e) => BrowserWindow.fromWebContents(e.sender)?.minimize())
+  )
+  ipcMain.on(
+    'ventana:alternar',
+    soloHermit((e) => {
+      const w = BrowserWindow.fromWebContents(e.sender)
+      if (w?.isMaximized()) w.unmaximize()
+      else w?.maximize()
+    })
+  )
+  ipcMain.on(
+    'ventana:cerrar',
+    soloHermit((e) => BrowserWindow.fromWebContents(e.sender)?.close())
+  )
+  ipcMain.handle(
+    'ventana:estado',
+    soloHermitResponde((e) => BrowserWindow.fromWebContents(e.sender)?.isMaximized() ?? false)
+  )
   void app.whenReady().then(iniciar)
 }
 
@@ -333,23 +357,26 @@ function preguntarCierre(v: BrowserWindow) {
   }
 }
 
-ipcMain.on('ventana:responder', (e, si: boolean, sinAviso?: boolean) => {
-  const v = BrowserWindow.fromWebContents(e.sender)
-  if (!v || !preguntando.delete(v)) return
-  const t = relojCierre.get(v)
-  if (t) clearTimeout(t)
-  relojCierre.delete(v)
-  if (!si) return
-  if (sinAviso) {
-    try {
-      guardar(SIN_AVISO, '{}')
-    } catch {
-      // Se vuelve a avisar la próxima vez.
+ipcMain.on(
+  'ventana:responder',
+  soloHermit((e, si: boolean, sinAviso?: boolean) => {
+    const v = BrowserWindow.fromWebContents(e.sender)
+    if (!v || !preguntando.delete(v)) return
+    const t = relojCierre.get(v)
+    if (t) clearTimeout(t)
+    relojCierre.delete(v)
+    if (!si) return
+    if (sinAviso) {
+      try {
+        guardar(SIN_AVISO, '{}')
+      } catch {
+        // Se vuelve a avisar la próxima vez.
+      }
     }
-  }
-  cerrando = true
-  v.close()
-})
+    cerrando = true
+    v.close()
+  })
+)
 
 /** Qué pasa al cerrar la ventana, hasta que marques «No volver a mostrar». */
 async function avisarAlCerrar(v: BrowserWindow) {

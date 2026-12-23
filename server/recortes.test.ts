@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fuentesDeProyecto, leerDeclaracion } from './recortes.ts'
+import { MEDIDAS_SUB } from '../shared/subtitulos.ts'
 import {
   ajusteBase,
   bloquesDe,
@@ -13,6 +14,7 @@ import {
   DURACION_TRANSICION,
   fuenteEn,
   interpolarTransform,
+  normalizarAnim,
   normalizarColor,
   exportSrt,
   normalizarEstiloSubtitulo,
@@ -665,4 +667,50 @@ test('leerDeclaracion: sin archivos que existan o sin nada que mostrar devuelve 
   } finally {
     rmSync(sinDoc, { recursive: true, force: true })
   }
+})
+
+test('22.C2: los parámetros de una animación se guardan dentro de su rango, y lo que no es de su tipo se descarta', () => {
+  for (const [k, [min, max]] of Object.entries(MEDIDAS_SUB.rangosAnim) as [
+    keyof typeof MEDIDAS_SUB.rangosAnim,
+    readonly [number, number]
+  ][]) {
+    assert.deepEqual(normalizarAnim({ [k]: min - 1 }), { [k]: min }, `${k} bajo el mínimo`)
+    assert.deepEqual(normalizarAnim({ [k]: max + 1 }), { [k]: max }, `${k} sobre el máximo`)
+    for (const malo of [String(min), 'x', null, {}, [], true, Number.NaN, Number.POSITIVE_INFINITY])
+      assert.equal(normalizarAnim({ [k]: malo }), undefined, `${k}: ${String(malo)}`)
+  }
+  // Las medidas a centésimas; las letras por segundo, enteras.
+  assert.deepEqual(normalizarAnim({ dur: 0.333, recorrido: 0.777, letras: 22.6 }), {
+    dur: 0.33,
+    recorrido: 0.78,
+    letras: 23
+  })
+  // La curva, la dirección y el cursor, de su lista o sí/no.
+  assert.deepEqual(normalizarAnim({ curva: 'pausada', direccion: 'abajo', cursor: false }), {
+    curva: 'pausada',
+    direccion: 'abajo',
+    cursor: false
+  })
+  for (const malo of [{ curva: 'rebote' }, { direccion: 'izquierda' }, { cursor: 'sí' }, { cursor: 1 }, { otra: 1 }])
+    assert.equal(normalizarAnim(malo), undefined, JSON.stringify(malo))
+  for (const malo of [null, 'pop', 3, [0.2]]) assert.equal(normalizarAnim(malo), undefined)
+})
+
+test('22.C2: textos y subtítulos guardan su animación y sus parámetros; una que no existe no entra', () => {
+  const [t] = normalizarTextos([
+    { texto: 'hola', animacion: 'maquina', anim: { letras: 99, cursor: true, curva: 'x' } }
+  ])
+  assert.equal(t.animacion, 'maquina')
+  assert.deepEqual(t.anim, { letras: 40, cursor: true })
+  // Sin `anim`, nada nuevo en el texto; con una animación que no existe, la de omisión.
+  assert.equal('anim' in normalizarTextos([{ texto: 'hola', animacion: 'fade' }])[0], false)
+  assert.equal(normalizarTextos([{ texto: 'hola', animacion: 'rebotar' }])[0].animacion, MEDIDAS_SUB.animacion)
+  for (const id of ['fade', 'pop', 'slide', 'zoom', 'palabras', 'maquina', 'ninguna'])
+    assert.equal(normalizarTextos([{ texto: 'hola', animacion: id }])[0].animacion, id)
+  assert.deepEqual(normalizarEstiloSubtitulo({ animacion: 'zoom', anim: { escala: 1.2, dur: 0.05 } }), {
+    animacion: 'zoom',
+    anim: { escala: 1.2, dur: 0.1 }
+  })
+  assert.equal(normalizarEstiloSubtitulo({ animacion: 'rebotar' }), undefined)
+  assert.equal(normalizarEstiloSubtitulo({ anim: { dur: 'x' } }), undefined)
 })

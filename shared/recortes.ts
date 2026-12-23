@@ -2,7 +2,14 @@
 
 import { clamp, tiempoSrt } from './formato.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
-import { IDS_VIEJOS, type IdEstiloSub, type IdViejoSub, MEDIDAS_SUB } from './subtitulos.ts'
+import {
+  type IdAnimacion,
+  IDS_VIEJOS,
+  type IdEstiloSub,
+  type IdViejoSub,
+  MEDIDAS_SUB,
+  type ParamsAnim
+} from './subtitulos.ts'
 
 export type CorteClip = { t: number; transicion?: string; transicionDur?: number }
 export type Quita = [number, number]
@@ -125,10 +132,33 @@ export type EstiloSubtitulo = {
   fondoColor?: string
   fondoOpacidad?: number
   fondoRadio?: number
+  /** La animación de cada subtítulo (Spec 22.C2) y lo que se cambió de ella; sin ella, la de su estilo. */
+  animacion?: AnimacionTexto
+  anim?: ParamsAnim
 }
 
 export type PlantillaTexto = 'titulo' | 'etiqueta' | 'pill' | 'minimal'
-export type AnimacionTexto = 'ninguna' | 'fade' | 'pop' | 'slide'
+export type AnimacionTexto = IdAnimacion
+/**
+ * Las 6 animaciones de subtítulos y textos (Spec 22.C2), con su nombre en el Editor, y «Ninguna», la de apagado. Lo que
+ * hace cada una está en `MEDIDAS_SUB.animaciones`; `fade`, `pop` y `slide` son los ids de antes.
+ */
+export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
+  { id: 'fade', nombre: 'Fundido' },
+  { id: 'pop', nombre: 'Pop' },
+  { id: 'slide', nombre: 'Subir' },
+  { id: 'zoom', nombre: 'Zoom suave' },
+  { id: 'palabras', nombre: 'Palabra a palabra' },
+  { id: 'maquina', nombre: 'Máquina de escribir' },
+  { id: 'ninguna', nombre: 'Ninguna' }
+]
+const ANIMACIONES_SET = new Set<string>(ANIMACIONES_TEXTO.map((a) => a.id))
+/** Las curvas de una animación, con su nombre en el Editor. */
+export const CURVAS_ANIM: { id: NonNullable<ParamsAnim['curva']>; nombre: string }[] = [
+  { id: 'suave', nombre: 'Suave' },
+  { id: 'lineal', nombre: 'Lineal' },
+  { id: 'pausada', nombre: 'Pausada' }
+]
 /** Fuentes de los textos overlay y subtítulos: las mismas que quema `unir.py` desde `video-base/assets/fonts`
  *  (el registro completo con su soporte por motor está en `shared/fuentes.ts`). */
 export const FUENTES_TEXTO = [
@@ -167,6 +197,8 @@ export type OverlayTexto = {
   color?: string
   fondo?: string
   animacion?: AnimacionTexto
+  /** Lo que se cambió de su animación (Spec 22.C2). Sin él, un `fade`, `pop` o `slide` de antes se anima como antes. */
+  anim?: ParamsAnim
   /** Su letra en px de video, sin depender de los subtítulos. Sin él (los textos de antes), el 90 % de la de ellos. */
   tamano?: number
   /** Fila en la línea de tiempo (0 = superior). */
@@ -1385,6 +1417,33 @@ function lineaEditable(
   }
 }
 
+/** Si `v` es el id de una animación (de las 6, o `ninguna`). */
+export function esAnimacion(v: unknown): v is AnimacionTexto {
+  return typeof v === 'string' && ANIMACIONES_SET.has(v)
+}
+
+/**
+ * Lo que un texto o los subtítulos cambian de su animación (Spec 22.C2): cada medida dentro de su rango de
+ * `MEDIDAS_SUB.rangosAnim` (a centésimas, o letras enteras por segundo), la curva y la dirección de su lista y el
+ * cursor sí o no. Lo que no es de su tipo se descarta; sin nada que valga, `undefined`.
+ */
+export function normalizarAnim(crudo: unknown): ParamsAnim | undefined {
+  if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) return undefined
+  const o = crudo as Record<string, unknown>
+  const out: ParamsAnim = {}
+  for (const k of Object.keys(MEDIDAS_SUB.rangosAnim) as (keyof typeof MEDIDAS_SUB.rangosAnim)[]) {
+    const n = num(o[k])
+    if (!Number.isFinite(n)) continue
+    const [min, max] = MEDIDAS_SUB.rangosAnim[k]
+    out[k] = clamp(k === 'letras' ? Math.round(n) : Math.round(n * 100) / 100, min, max)
+  }
+  if (CURVAS_ANIM.some((c) => c.id === o.curva)) out.curva = o.curva as ParamsAnim['curva']
+  if ((MEDIDAS_SUB.direcciones as readonly unknown[]).includes(o.direccion))
+    out.direccion = o.direccion as ParamsAnim['direccion']
+  if (typeof o.cursor === 'boolean') out.cursor = o.cursor
+  return Object.keys(out).length ? out : undefined
+}
+
 export function normalizarTextos(crudo: unknown): OverlayTexto[] {
   const arr: unknown[] = Array.isArray(crudo)
     ? crudo
@@ -1408,10 +1467,8 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
       o.plantilla === 'titulo' || o.plantilla === 'etiqueta' || o.plantilla === 'pill' || o.plantilla === 'minimal'
         ? o.plantilla
         : 'titulo'
-    const animacion =
-      o.animacion === 'fade' || o.animacion === 'pop' || o.animacion === 'slide' || o.animacion === 'ninguna'
-        ? o.animacion
-        : MEDIDAS_SUB.animacion
+    const animacion = esAnimacion(o.animacion) ? o.animacion : MEDIDAS_SUB.animacion
+    const anim = normalizarAnim(o.anim)
     const x = Number.isFinite(num(o.x)) ? clamp(Math.round(num(o.x) * 1000) / 1000, 0.05, 0.95) : 0.5
     const y = Number.isFinite(num(o.y)) ? clamp(Math.round(num(o.y) * 1000) / 1000, 0.08, 0.92) : 0.22
     const escala = Number.isFinite(num(o.escala)) ? clamp(Math.round(num(o.escala) * 100) / 100, 0.5, 2.5) : 1
@@ -1429,6 +1486,7 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
       hasta: Math.round(hasta * 100) / 100,
       plantilla,
       animacion,
+      ...(anim ? { anim } : {}),
       x,
       y,
       escala,
@@ -1570,6 +1628,9 @@ export function normalizarEstiloSubtitulo(crudo: unknown): EstiloSubtitulo | und
     const c = o[k]
     if (typeof c === 'string' && HEX_COLOR.test(c)) out[k] = c
   }
+  if (esAnimacion(o.animacion)) out.animacion = o.animacion
+  const anim = normalizarAnim(o.anim)
+  if (anim) out.anim = anim
   const colores = o.colores
   if (colores && typeof colores === 'object' && !Array.isArray(colores)) {
     const c = colores as Record<string, unknown>

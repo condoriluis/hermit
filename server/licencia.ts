@@ -13,15 +13,20 @@ import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { z } from 'zod'
 import type { Licencia } from '../shared/types.ts'
-import { cuerpo, json as enviar } from './http.ts'
+import { cuerpo, ErrorHttp, json as enviar } from './http.ts'
 import { guardar } from './disco.ts'
 import { preguntarAlRegistro } from './registro.ts'
 
 /** El servicio de cobro y licencias de Hermit. */
 export const COBRO = process.env.HERMIT_COBRO ?? 'https://hermit-licencias.myhermit.workers.dev'
 /** La llave con la que se comprueba lo que firma el cobro (la privada es su secreto `FIRMA`). */
-const PUBLICA = createPublicKey({ key: Buffer.from('MCowBQYDK2VwAyEAnhJOy/LfHgI2Czf7c7eIwSW+OsfH/0vhKJ4U7pfCwZc=', 'base64'), format: 'der', type: 'spki' })
+const PUBLICA = createPublicKey({
+  key: Buffer.from('MCowBQYDK2VwAyEAnhJOy/LfHgI2Czf7c7eIwSW+OsfH/0vhKJ4U7pfCwZc=', 'base64'),
+  format: 'der',
+  type: 'spki'
+})
 const CADA = 6 * 3600_000
 const SIN_CONEXION = 'No hay conexión con el cobro de Hermit. Revisa tu internet e intenta otra vez.'
 
@@ -43,6 +48,10 @@ interface Firmado extends Omit<Licencia, 'error'> {
 }
 
 const correr = promisify(execFile)
+
+/** Los cuerpos de `web/src/Licencia.tsx`: la clave que se escribe y el correo de la cuenta gratis. */
+const PedidoClave = z.object({ clave: z.string() })
+const PedidoUnirse = z.object({ email: z.string() })
 
 class Rechazo extends Error {
   status: number
@@ -105,7 +114,18 @@ export function licencia(app: string) {
 
   function estado(): Licencia {
     const d = firmado()
-    return { activa: activa(), clave: a.clave, email: d?.email ?? a.email, plan: d?.plan, monto: d?.monto, estado: d?.estado, pagadaHasta: d?.pagadaHasta, folio: d?.folio, fundador: d?.fundador, error: error || undefined }
+    return {
+      activa: activa(),
+      clave: a.clave,
+      email: d?.email ?? a.email,
+      plan: d?.plan,
+      monto: d?.monto,
+      estado: d?.estado,
+      pagadaHasta: d?.pagadaHasta,
+      folio: d?.folio,
+      fundador: d?.fundador,
+      error: error || undefined
+    }
   }
 
   async function cobro<T>(ruta: string, cuerpo: object): Promise<T> {
@@ -145,10 +165,11 @@ export function licencia(app: string) {
     if (ruta.startsWith('/api/licencia')) await listo
     try {
       // `?fresco`: la suscripción en Opciones, recién leída.
-      if (ruta === '/api/licencia' && metodo === 'GET') return enviar(res, 200, url.searchParams.has('fresco') ? await revisar() : estado())
+      if (ruta === '/api/licencia' && metodo === 'GET')
+        return enviar(res, 200, url.searchParams.has('fresco') ? await revisar() : estado())
       // La clave que dio la página al pagar, una de otra computadora o la de antes de reinstalar.
       if (ruta === '/api/licencia/clave' && metodo === 'POST') {
-        const clave = String((await cuerpo<{ clave?: string }>(req)).clave ?? '').replace(/\s+/g, '').toUpperCase()
+        const clave = (await cuerpo(req, PedidoClave)).clave.replace(/\s+/g, '').toUpperCase()
         const { datos, firma } = await cobro<{ datos: string; firma: string }>('/licencia', { clave, equipo })
         a = { clave, datos, firma, equipo: a.equipo }
         error = ''
@@ -158,8 +179,14 @@ export function licencia(app: string) {
       // La cuenta gratis, con su correo: el cobro le manda su clave, que se escribe luego en `/api/licencia/clave`
       // (`enviada`). Solo la da aquí si esta computadora ya tenía una.
       if (ruta === '/api/licencia/unirse' && metodo === 'POST') {
-        const { email } = await cuerpo<{ email?: string }>(req)
-        const { clave } = await cobro<{ clave?: string }>('/suscribir', { email, plan: 'gratis', equipo, acepto: true, porCorreo: true })
+        const { email } = await cuerpo(req, PedidoUnirse)
+        const { clave } = await cobro<{ clave?: string }>('/suscribir', {
+          email,
+          plan: 'gratis',
+          equipo,
+          acepto: true,
+          porCorreo: true
+        })
         if (!clave) return enviar(res, 200, { ...estado(), enviada: true })
         const { datos, firma } = await cobro<{ datos: string; firma: string }>('/licencia', { clave, equipo })
         a = { clave, datos, firma, equipo: a.equipo }
@@ -183,7 +210,11 @@ export function licencia(app: string) {
         return enviar(res, 200, await cobro<{ enlace: string }>('/pago', { clave: a.clave, equipo }))
       }
     } catch (e) {
-      return enviar(res, e instanceof Rechazo && e.status < 500 ? e.status : 502, { error: e instanceof Rechazo ? e.message : SIN_CONEXION })
+      // Un cuerpo mal escrito o demasiado grande lo contesta `server/index.ts` con su 400 o 413.
+      if (e instanceof ErrorHttp) throw e
+      return enviar(res, e instanceof Rechazo && e.status < 500 ? e.status : 502, {
+        error: e instanceof Rechazo ? e.message : SIN_CONEXION
+      })
     }
     return false
   }
@@ -205,13 +236,17 @@ export async function equipoDeEstaComputadora(): Promise<string | undefined> {
   try {
     const id =
       process.platform === 'win32'
-        ? /MachineGuid\s+REG_SZ\s+(\S+)/.exec(await preguntarAlRegistro(['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid']))?.[1]
+        ? /MachineGuid\s+REG_SZ\s+(\S+)/.exec(
+            await preguntarAlRegistro(['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'])
+          )?.[1]
         : process.platform === 'darwin'
-          ? /"IOPlatformUUID" = "([^"]+)"/.exec((await correr('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], { encoding: 'utf8', timeout: 5000 })).stdout)?.[1]
+          ? /"IOPlatformUUID" = "([^"]+)"/.exec(
+              (await correr('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], { encoding: 'utf8', timeout: 5000 }))
+                .stdout
+            )?.[1]
           : (await readFile('/etc/machine-id', 'utf8')).trim()
     return id ? createHash('sha256').update(`hermit:${id}`).digest('hex').slice(0, 32) : undefined
   } catch {
     return
   }
 }
-

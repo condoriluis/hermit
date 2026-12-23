@@ -743,3 +743,21 @@ test('render {soloAudio, audioId} pide el audio, entero o de un audio, sin cambi
   assert.throws(() => run({ tipo: 'render', soloAudio: 'wav', audioId: 'mus-9' }), /mus-9/)
   assert.throws(() => run({ tipo: 'render', audioId: 'mus-1' }), /soloAudio/)
 })
+
+test('22.C2: addText acepta las animaciones nuevas y sus parámetros, con el mismo normalizador', () => {
+  const r = aplicarAccionTimeline(
+    { clipsBase: [clip('esc-01', 8)], doc: { version: 2, clips: {} } },
+    {
+      tipo: 'addText',
+      id: 'txt-maquina',
+      texto: 'Escribiendo',
+      desde: 0,
+      hasta: 2,
+      animacion: 'maquina',
+      anim: { letras: 12, cursor: true, dur: 'larga' as never }
+    }
+  )
+  assert.equal(r.cambiado, true)
+  assert.equal(r.doc.textos?.[0].animacion, 'maquina')
+  assert.deepEqual(r.doc.textos?.[0].anim, { letras: 15, cursor: true })
+})

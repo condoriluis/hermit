@@ -253,17 +253,10 @@
 .monitor-texto {
   position: absolute;
   max-width: 86%;
-  font-weight: 800;
-  line-height: 1.15;
   text-align: center;
   white-space: pre-wrap;
   word-break: break-word;
-  text-shadow: 0 5px 20px var(--shadow-fuerte);
 }
-.monitor-texto.titulo { font-size: 50px; letter-spacing: -0.01em; }
-.monitor-texto.etiqueta { font-size: 35px; padding: 7.5px 22.5px; border-radius: 10px; background: var(--scrim); }
-.monitor-texto.pill { font-size: 37.5px; padding: 12.5px 30px; border-radius: 999px; border: 2.5px solid var(--line-fuerte); }
-.monitor-texto.minimal { font-size: 40px; font-weight: 650; text-shadow: 0 2.5px 10px var(--shadow); }
 /* Los subtítulos (Spec 22.C1): cada estilo lo pone en línea `cssSub` de overlays/src/estado.mjs (la letra, el trazo,
    la sombra, el fondo y la palabra que suena), el mismo en la previa y en Remotion; aquí, lo que comparten. Inter va
    en sus caras estáticas, las que quema el ASS (`Inter Sub`, declarada en styles.css: la variable a 850 no la tiene

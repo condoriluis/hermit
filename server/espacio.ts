@@ -17,8 +17,10 @@ import { lstat, readdir, readFile, rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
+import { z } from 'zod'
 import { esDeVideo, type Card, type Espacio, type GrupoEspacio, type IdEspacio } from '../shared/types.ts'
 import { carpetasDe, folderOf, terminados } from './etapas.ts'
+import { cuerpo, ErrorHttp } from './http.ts'
 import type { Sessions } from './sessions.ts'
 import { TRABAJO_DEV, carpetaTrabajo } from './trabajo.ts'
 
@@ -95,6 +97,13 @@ const GRUPOS: Record<IdEspacio, Omit<GrupoEspacio, 'id' | 'bytes' | 'cuantos'>> 
     seguro: false
   }
 }
+
+/** `POST /api/espacio` (`web/src/Espacio.tsx`): los grupos que se borran; sin `grupos`, los seguros. */
+const PedidoLiberar = z.object({
+  grupos: z
+    .array(z.enum(Object.keys(GRUPOS) as [IdEspacio, ...IdEspacio[]], { error: 'No conozco ese grupo.' }))
+    .optional()
+})
 
 /** Algo que se puede borrar: una carpeta o un archivo, o un cambio (`hacer`) como poner un enlace en lugar de una copia. */
 interface Candidato {
@@ -292,12 +301,11 @@ export function espacio(o: OpcionesEspacio) {
     try {
       if (req.method === 'GET') return (send(200, await revisar()), true)
       if (req.method !== 'POST') return false
-      let texto = ''
-      for await (const parte of req) texto += parte
-      const { grupos } = (texto ? JSON.parse(texto) : {}) as { grupos?: IdEspacio[] }
-      if (grupos?.some((g) => !GRUPOS[g])) return (send(400, { error: 'No conozco ese grupo.' }), true)
+      const { grupos } = await cuerpo(req, PedidoLiberar)
       send(200, await liberar(grupos))
     } catch (e) {
+      // Un cuerpo mal escrito o demasiado grande lo contesta `server/index.ts` con su 400 o 413.
+      if (e instanceof ErrorHttp) throw e
       send(409, { error: mensaje(e) })
     }
     return true
