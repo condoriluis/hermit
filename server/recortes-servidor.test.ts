@@ -1469,7 +1469,7 @@ test('el proyecto vacío: nace su hilo y su carpeta sin mandarle nada al agente,
   try {
     const r = await p.post('/api/recortes/nuevo', {
       cardId: 'video-de-prueba',
-      nombre: 'Mi video',
+      nombre: 'Receta de pan',
       formato: 'horizontal'
     })
     assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
@@ -1480,8 +1480,10 @@ test('el proyecto vacío: nace su hilo y su carpeta sin mandarle nada al agente,
     assert.equal(hilo.cardId, 'video-de-prueba')
     assert.equal(hilo.cwd, trabajo)
     assert.equal(hilo.model, 'modelo-de-prueba')
-    assert.equal(hilo.carpeta, 'mi-video')
-    const proyecto = join(trabajo, 'mi-video')
+    // La carpeta se nombra como la de cualquier pieza (`carpetaDePieza`): las palabras que sirven de su nombre.
+    assert.equal(hilo.title, 'Receta de pan')
+    assert.equal(hilo.carpeta, 'receta-pan')
+    const proyecto = join(trabajo, 'receta-pan')
     assert.equal(r.cuerpo.proyecto, proyecto)
     // Sin subtítulos automáticos hasta que los pidan, y sin clips: un proyecto que declara sus fuentes (ninguna).
     assert.deepEqual(JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')), {
@@ -1504,11 +1506,13 @@ test('el proyecto vacío: nace su hilo y su carpeta sin mandarle nada al agente,
     assert.equal(t.cuerpo.total, 0)
     assert.deepEqual(t.cuerpo.fuentes, [])
 
-    // Otro con el mismo nombre va en su propia carpeta; sin nombre ni formato, uno vertical con nombre de fecha.
-    const r2 = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba', nombre: 'Mi video' })
-    assert.equal(r2.cuerpo.proyecto, join(trabajo, 'mi-video-2'))
+    // Otro con el mismo nombre va en su propia carpeta; sin nombre ni formato, uno vertical con la carpeta de fecha de
+    // `carpetaDePieza` (`video-MMDD-HHMM`) y el hilo «Video manual».
+    const r2 = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba', nombre: 'Receta de pan' })
+    assert.equal(r2.cuerpo.proyecto, join(trabajo, 'receta-pan-2'))
     const r3 = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba' })
-    assert.match(r3.cuerpo.proyecto, /[\\/]video-manual-\d{4}-\d{4}$/)
+    assert.match(r3.cuerpo.proyecto, /[\\/]video-\d{4}-\d{4}$/)
+    assert.equal(p.hilos[2].title, 'Video manual')
     assert.equal(JSON.parse(readFileSync(join(r3.cuerpo.proyecto, 'recortes.json'), 'utf8')).formato, 'vertical')
     assert.deepEqual(p.enviados, [])
 
