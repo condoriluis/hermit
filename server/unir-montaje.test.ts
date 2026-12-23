@@ -4,6 +4,16 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import {
+  type AjusteClip,
+  type ClipRecorte,
+  calcularPosiciones,
+  factorDucking,
+  type PistaAudio,
+  rangosDeVoz,
+  vozEn
+} from '../shared/recortes.ts'
+import { enlazarAudioEnEdicion, separarAudioEnEdicion } from '../shared/recortes-acciones.ts'
 import { rutaPython } from './medios.ts'
 
 /*
@@ -189,7 +199,9 @@ const CLAVE_DE_ANTES = '3d2821e57c14f1922b8826a5f304eb965f641f6c49648e812ca23f96
 /**
  * `unir.py` sin `--post`, como lo lanza el Editor, con un Whisper de mentira: `hermit.transcribir` anota cada archivo
  * que le piden en `oidos.txt` del proyecto y contesta una palabra entre 0,2 y 0,5 s. Así se ve qué se transcribe sin
- * instalar ni cargar nada. Devuelve lo que dijo y la lista de lo transcrito.
+ * instalar ni cargar nada. La voz TTS también es de mentira: una escena con `voces/esc-NN.json` suena con el
+ * `revision/esc-NN-voz.mp4` que ya esté en el proyecto (hecho con FFmpeg), sin pedir ninguna voz. Devuelve lo que dijo
+ * y la lista de lo transcrito.
  */
 function unirEditor(proyecto: string, nombre: string, ...extra: string[]): { salida: string; oidos: string[] } {
   const oidos = join(proyecto, 'oidos.txt')
@@ -206,6 +218,11 @@ function unirEditor(proyecto: string, nombre: string, ...extra: string[]): { sal
     '    return {"segmentos": [{"start": 0.2, "end": 0.5, "text": "hola"}]}',
     'hermit.transcribir = transcribir',
     'hermit.python_hermit = lambda: Path(sys.executable)',
+    'import voz_tts',
+    'def preparar(proyecto, clips, revision):',
+    '    return {c.stem: {"mp4": revision / f"{c.stem}-voz.mp4", "segmentos": []} for c in clips',
+    '            if (proyecto / "voces" / f"{c.stem}.json").exists() and (revision / f"{c.stem}-voz.mp4").exists()}',
+    'voz_tts.preparar = preparar',
     'import unir',
     'unir.main()'
   ].join('\n')
@@ -247,13 +264,17 @@ function medir(mp4: string): { ancho: number; alto: number; cuadros: number; aud
   return { ancho, alto, cuadros, audio }
 }
 
-/** El pico del audio del MP4 entre `desde` y `hasta` segundos, en dBFS (-Infinity si es silencio digital). */
-function pico(mp4: string, desde: number, hasta: number): number {
+/**
+ * El pico del audio del MP4 entre `desde` y `hasta` segundos, en dBFS (-Infinity si es silencio digital). Con `hz`,
+ * solo el de esa frecuencia (un paso de banda estrecho): así se sabe qué tono suena.
+ */
+function pico(mp4: string, desde: number, hasta: number, hz?: number): number {
+  const banda = hz ? `bandpass=f=${hz}:width_type=q:w=8,` : ''
   const r = spawnSync(
     'ffmpeg',
     [
       ...['-nostdin', '-v', 'info', '-ss', String(desde), '-to', String(hasta), '-i', mp4],
-      ...['-vn', '-af', 'volumedetect', '-f', 'null', '-']
+      ...['-vn', '-af', `${banda}volumedetect`, '-f', 'null', '-']
     ],
     { encoding: 'utf8' }
   )
@@ -606,4 +627,286 @@ test('la música que pasa del final del video se apaga con él, sin cortarse de 
   const lleno = pico(wav, 1, 1.4)
   assert.ok(pico(wav, 2.9, 2.98) < lleno - 12, 'en la última décima ya casi no suena')
   assert.ok(pico(wav, 2.2, 2.4) < lleno - 1, 'el fundido empieza antes del final')
+})
+
+/* ---------- El audio separado de un clip: por tramo, con su velocidad, la voz TTS y un ducking (Spec 15.C) ---------- */
+
+/** Un clip como lo ve el Editor, para separar su audio con el mismo código que la interfaz y la acción del agente. */
+const clipDelEditor = (nombre: string, duracion: number, voz?: string): ClipRecorte => ({
+  nombre,
+  ruta: `clips/${nombre}.mp4`,
+  duracion,
+  desde: 0,
+  hasta: 0,
+  transicion: '',
+  quita: [],
+  cortes: [],
+  volumen: 1,
+  silencio: false,
+  audioSeparado: false,
+  fadeIn: 0,
+  fadeOut: 0,
+  ...(voz ? { voz } : {})
+})
+
+type Escena = { seg: number; tono: number; nivel?: number }
+
+/**
+ * Un proyecto con una escena por elemento de `escenas` (`esc-01`, `esc-02`…: `seg` segundos de imagen y un tono de
+ * `tono` Hz, a `nivel` de su volumen) y los tonos de `audio/` que se pidan; devuelve su carpeta y los clips del Editor.
+ * Todo en estéreo, como en `proyectoConMusica`: un archivo mono pasaría con 3 dB menos en cada canal. `recortes.json`
+ * lo escribe `guardarRecortes`.
+ */
+function proyectoConEscenas(
+  nombre: string,
+  escenas: Escena[],
+  tonos: Record<string, Escena> = {}
+): { proyecto: string; clips: ClipRecorte[] } {
+  const proyecto = join(carpeta, 'trabajo', nombre)
+  mkdirSync(join(proyecto, 'clips'), { recursive: true })
+  mkdirSync(join(proyecto, 'audio'), { recursive: true })
+  const tono = ({ seg, tono, nivel = 1 }: Escena) => `sine=f=${tono}:d=${seg},volume=${nivel}`
+  const clips = escenas.map((e, i) => {
+    const id = `esc-${String(i + 1).padStart(2, '0')}`
+    ffmpeg(
+      ...['-f', 'lavfi', '-i', `testsrc2=size=360x640:rate=30:duration=${e.seg}`, '-f', 'lavfi', '-i', tono(e)],
+      ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', '-shortest'],
+      join(proyecto, 'clips', `${id}.mp4`)
+    )
+    return clipDelEditor(id, e.seg)
+  })
+  for (const [archivo, e] of Object.entries(tonos))
+    ffmpeg('-f', 'lavfi', '-i', tono(e), '-ac', '2', join(proyecto, 'audio', archivo))
+  return { proyecto, clips }
+}
+
+const guardarRecortes = (proyecto: string, ajustes: Record<string, Partial<AjusteClip>>, audios: object[]) =>
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({ version: 2, clips: ajustes, formato: 'vertical', audios })
+  )
+
+/** Separa el audio de `nombre` como «Separar audio» del Editor (`separarAudioEnEdicion`): sus pistas se llaman sep-N. */
+function separar(clips: ClipRecorte[], ajustes: Record<string, Partial<AjusteClip>>, nombre: string) {
+  return separarAudioEnEdicion(clips, { ajustes: ajustes as Record<string, AjusteClip>, audios: [] }, nombre, (k) => {
+    return `sep-${k + 1}`
+  })
+}
+
+test('un clip a 2× separado suena en su segundo y lo que dura cada tramo, y sus tramos de origen callan', {
+  skip: !hay
+}, () => {
+  // esc-01 (3 s) y esc-03 (2 s), mudos. esc-02 (4 s) va a 2× y sin su segundo 1-2 (`quita`): dos tramos, de 0,5 s
+  // (en 3) y 1 s (en 3,5). Separado, el segundo tramo se mueve bajo esc-03 (al segundo 5).
+  const { proyecto, clips } = proyectoConEscenas('separado-2x', [
+    { seg: 3, tono: 330 },
+    { seg: 4, tono: 660 },
+    { seg: 2, tono: 990 }
+  ])
+  const ajustes: Record<string, Partial<AjusteClip>> = {
+    'esc-01': { hasta: 3, silencio: true },
+    'esc-02': { hasta: 4, velocidad: 2, quita: [[1, 2]] },
+    'esc-03': { hasta: 2, silencio: true }
+  }
+  const sep = separar(clips, ajustes, 'esc-02')
+  assert.deepEqual(
+    sep.audios.map((a) => [a.id, a.inicio, a.fin, a.en, a.velocidad]),
+    [
+      ['sep-1', 0, 1, 3, 2],
+      ['sep-2', 2, 4, 3.5, 2]
+    ]
+  )
+  const audios = sep.audios.map((a) => (a.id === 'sep-2' ? { ...a, en: 5 } : a))
+  guardarRecortes(proyecto, sep.ajustes, audios)
+  // Cada tramo, solo: a 2× dura la mitad de su fuente.
+  for (const [id, largo] of [
+    ['sep-1', 0.5],
+    ['sep-2', 1]
+  ] as const) {
+    unirEditor(proyecto, 'separado-2x', '--solo-audio', 'wav', '--audio-id', id)
+    const wav = join(proyecto, 'out', `prueba-separado-2x-${id}.wav`)
+    assert.ok(Math.abs(largoDe(wav) - largo) < 0.03, `${id} dura ${largoDe(wav)} s y a 2× son ${largo}`)
+  }
+  // La mezcla: suena cada tramo en su sitio y lo que dura; el clip, en su lugar, calla.
+  unirEditor(proyecto, 'separado-2x', '--solo-audio', 'wav')
+  const wav = join(proyecto, 'out', 'prueba-separado-2x.wav')
+  assert.ok(Math.abs(largoDe(wav) - 6.5) < 0.05, `la mezcla dura ${largoDe(wav)} s y la línea 6,5`)
+  assert.ok(pico(wav, 0.2, 2.8) < -60, 'esc-01 va mudo')
+  assert.ok(pico(wav, 3.1, 3.4) > -30, 'el primer tramo suena en 3–3,5')
+  assert.ok(pico(wav, 3.6, 4.9) < -60, 'el primer tramo acaba en 3,5 y el segundo ya no suena en su sitio de origen')
+  assert.ok(pico(wav, 5.1, 5.9) > -30, 'el segundo tramo suena donde se movió, 5–6')
+  assert.ok(pico(wav, 6.1, 6.4) < -60, 'y acaba en 6: a 2×, un segundo')
+})
+
+test('una escena TTS separada da su voz generada, la escena calla y enlazarla exporta como antes', {
+  skip: !hay
+}, () => {
+  // esc-01 es TTS: su clip suena a 200 Hz y su voz (`revision/esc-01-voz.mp4`, hecha con FFmpeg) a 1000. esc-02, mudo.
+  const { proyecto, clips } = proyectoConEscenas('separado-tts', [
+    { seg: 3, tono: 200 },
+    { seg: 3, tono: 660 }
+  ])
+  mkdirSync(join(proyecto, 'voces'), { recursive: true })
+  mkdirSync(join(proyecto, 'revision'), { recursive: true })
+  writeFileSync(join(proyecto, 'voces', 'personajes.json'), JSON.stringify({ Ana: 'voz-de-prueba' }))
+  writeFileSync(join(proyecto, 'voces', 'esc-01.json'), JSON.stringify([{ quien: 'Ana', texto: 'Hola.' }]))
+  ffmpeg(
+    ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=3', '-f', 'lavfi', '-i', 'sine=f=1000:d=3'],
+    ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'],
+    join(proyecto, 'revision', 'esc-01-voz.mp4')
+  )
+  clips[0] = { ...clips[0], voz: 'revision/esc-01-voz.mp4' }
+  const ajustes: Record<string, Partial<AjusteClip>> = {
+    'esc-01': { hasta: 3 },
+    'esc-02': { hasta: 3, silencio: true }
+  }
+  // Sin separar: la escena suena con su voz. Sus grafos son los de «enlazar» de abajo.
+  guardarRecortes(proyecto, ajustes, [])
+  unirEditor(proyecto, 'separado-tts', '--formato', 'vertical')
+  const enlazada = grafos(proyecto)
+  const sep = separar(clips, ajustes, 'esc-01')
+  assert.deepEqual(
+    sep.audios.map((a) => [a.src, a.inicio, a.fin, a.en]),
+    [['revision/esc-01-voz.mp4', 0, 3, 0]]
+  )
+  // La voz separada se mueve bajo esc-02: en 0–3 no suena nada, en 3–6 la voz (1000 Hz) y no el clip (200).
+  const movida = sep.audios.map((a) => ({ ...a, en: 3 }))
+  const comprobar = (caso: string) => {
+    unirEditor(proyecto, 'separado-tts', '--solo-audio', 'wav')
+    const wav = join(proyecto, 'out', 'prueba-separado-tts.wav')
+    assert.ok(pico(wav, 0.2, 2.8) < -60, `${caso}: la escena separada calla`)
+    const voz = pico(wav, 3.2, 5.8, 1000)
+    assert.ok(voz > -30, `${caso}: suena la voz generada (${voz} dBFS a 1000 Hz)`)
+    assert.ok(pico(wav, 3.2, 5.8, 200) < voz - 20, `${caso}: no el audio del clip`)
+  }
+  // Como la deja el Editor (el clip mudo y a 0)…
+  guardarRecortes(proyecto, sep.ajustes, movida)
+  comprobar('separada')
+  // …y con «Activar audio» en el clip separado: la previa no lo oye (`audioSeparado`), y el export tampoco.
+  guardarRecortes(
+    proyecto,
+    { ...sep.ajustes, 'esc-01': { ...sep.ajustes['esc-01'], silencio: false, volumen: 1 } },
+    movida
+  )
+  comprobar('separada y con su audio activado')
+  // Enlazarla otra vez: los mismos grafos que antes de separarla.
+  const en = enlazarAudioEnEdicion({ ajustes: sep.ajustes, audios: movida }, 'esc-01')
+  assert.deepEqual(en.audios, [])
+  guardarRecortes(proyecto, en.ajustes, en.audios)
+  unirEditor(proyecto, 'separado-tts', '--formato', 'vertical')
+  assert.deepEqual(grafos(proyecto), enlazada)
+})
+
+test('la regla de ducking de la previa es la del export: `factor_ducking` de unir.py es `factorDucking`', {
+  skip: !hay
+}, () => {
+  const casos = [
+    [{}, true],
+    [{ ducking: 0.65 }, true],
+    [{ ducking: 0.65 }, false],
+    [{ ducking: 0.01 }, true],
+    [{ ducking: 0.011 }, true],
+    [{ ducking: 2 }, true],
+    [{ ducking: -1 }, true],
+    [{ ducking: 0.65, origenClip: 'esc-01' }, true],
+    [{ ducking: 0, origenClip: 'esc-01' }, false]
+  ] as const
+  const codigo = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'print(json.dumps([unir.factor_ducking(a, s) for a, s in json.loads(sys.argv[2])]))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), JSON.stringify(casos)], {
+    encoding: 'utf8'
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const export_ = JSON.parse(r.stdout) as number[]
+  casos.forEach(([a, suena], i) => {
+    assert.ok(Math.abs(export_[i] - factorDucking(a, suena)) < 1e-6, `${JSON.stringify(a)}, voz ${suena}`)
+  })
+})
+
+test('el ducking del export da la ganancia de la previa: sin bajar la voz ni los sonidos', { skip: !hay }, (t) => {
+  // esc-01 (3 s) suena enlazado: es voz en 0–3. esc-02 (4 s) va a 2× y separado, y su voz lleva ducking (puesto a mano):
+  // es voz en 3–5 y no baja. esc-03 es un congelado de 1 s (5–6): no suena, no es voz. esc-04 (3 s), mudo: 6–9.
+  // La música (al 50 %, ducking 65 %) baja bajo la voz; el sonido (ducking 0) nunca.
+  const { proyecto, clips } = proyectoConEscenas(
+    'ducking',
+    [
+      { seg: 3, tono: 330 },
+      { seg: 4, tono: 440 },
+      { seg: 3, tono: 550 },
+      { seg: 3, tono: 660 }
+    ],
+    { 'musica.wav': { seg: 10, tono: 770 }, 'golpe.wav': { seg: 9, tono: 880 } }
+  )
+  const ajustes: Record<string, Partial<AjusteClip>> = {
+    'esc-01': { hasta: 3 },
+    'esc-02': { hasta: 4, velocidad: 2 },
+    'esc-03': { congelarEn: 0.5, hasta: 1 },
+    'esc-04': { hasta: 3, silencio: true }
+  }
+  const sep = separar(clips, ajustes, 'esc-02')
+  const voz = { ...sep.audios[0], ducking: 0.65 }
+  const musica: PistaAudio = {
+    ...{ id: 'musica', nombre: 'musica', src: 'audio/musica.wav', inicio: 0, fin: 9, en: 0, volumen: 0.5 },
+    ...{ silencio: false, fadeIn: 0, fadeOut: 0, ducking: 0.65 }
+  }
+  const golpe: PistaAudio = {
+    ...{ id: 'golpe', nombre: 'golpe', src: 'audio/golpe.wav', inicio: 0, fin: 8, en: 0.5, volumen: 1 },
+    ...{ silencio: false, fadeIn: 0, fadeOut: 0, ducking: 0 }
+  }
+  const audios = [voz, musica, golpe]
+  guardarRecortes(proyecto, sep.ajustes, audios)
+  // La previa: dónde suena voz y lo que multiplica a cada audio.
+  const rangos = rangosDeVoz(calcularPosiciones(clips, sep.ajustes), sep.ajustes, audios)
+  assert.deepEqual(rangos, [
+    [0, 3],
+    [3, 5]
+  ])
+  const ventanas: [number, number][] = [
+    [0.7, 2.8],
+    [3.2, 4.8],
+    [5.2, 5.8],
+    [6.2, 8.3]
+  ]
+  // El export: cada audio solo (`--audio-id`, sin master), en esas ventanas de la línea, frente a su fuente.
+  const fuente = { voz: pico(join(proyecto, 'clips', 'esc-02.mp4'), 0.5, 3.5), musica: 0, golpe: 0 }
+  fuente.musica = pico(join(proyecto, 'audio', 'musica.wav'), 1, 2)
+  fuente.golpe = pico(join(proyecto, 'audio', 'golpe.wav'), 1, 2)
+  for (const a of audios) {
+    unirEditor(proyecto, 'ducking', '--solo-audio', 'wav', '--audio-id', a.id)
+    const wav = join(proyecto, 'out', `prueba-ducking-${a.id}.wav`)
+    const fin = a.en + (a.fin - a.inicio) / (a.velocidad ?? 1)
+    for (const [x, y] of ventanas) {
+      if (x < a.en || y > fin) continue
+      const previa = (a.volumen ?? 1) * factorDucking(a, vozEn((x + y) / 2, rangos))
+      const esperado = fuente[a.id === 'sep-1' ? 'voz' : (a.id as 'musica' | 'golpe')] + 20 * Math.log10(previa)
+      const medido = pico(wav, x - a.en, y - a.en)
+      t.diagnostic(`${a.id} ${x}–${y} s: previa ×${previa} (${esperado.toFixed(2)} dBFS), export ${medido} dBFS`)
+      assert.ok(
+        Math.abs(medido - esperado) < (a.id === 'sep-1' ? 1.5 : 0.5),
+        `${a.id} en ${x}–${y} s: el export suena a ${medido} dBFS y la previa a ${esperado.toFixed(2)}`
+      )
+    }
+  }
+})
+
+test('el audio separado de un clip se limpia de ruido como el del clip, y la música no', { skip: !hay }, () => {
+  // Un clip con un tono bajo (−40 dBFS), por debajo de la compuerta de `LIMPIAR`, y una música con el mismo tono.
+  const { proyecto, clips } = proyectoConEscenas('limpio', [{ seg: 3, tono: 440, nivel: 0.08 }], {
+    'bajo.wav': { seg: 3, tono: 440, nivel: 0.08 }
+  })
+  const ajustes: Record<string, Partial<AjusteClip>> = { 'esc-01': { hasta: 3 } }
+  const sep = separar(clips, ajustes, 'esc-01')
+  const musica = { id: 'bajo', nombre: 'bajo', src: 'audio/bajo.wav', inicio: 0, fin: 3, en: 0, volumen: 1 }
+  guardarRecortes(proyecto, sep.ajustes, [...sep.audios, musica])
+  const fuente = pico(join(proyecto, 'clips', 'esc-01.mp4'), 0.5, 2.5)
+  unirEditor(proyecto, 'limpio', '--solo-audio', 'wav', '--audio-id', 'sep-1')
+  const limpio = pico(join(proyecto, 'out', 'prueba-limpio-sep-1.wav'), 0.5, 2.5)
+  assert.ok(limpio < fuente - 12, `la compuerta lo baja: ${limpio} dBFS, y su fuente ${fuente}`)
+  unirEditor(proyecto, 'limpio', '--solo-audio', 'wav', '--audio-id', 'bajo')
+  const tal = pico(join(proyecto, 'out', 'prueba-limpio-bajo.wav'), 0.5, 2.5)
+  assert.ok(Math.abs(tal - pico(join(proyecto, 'audio', 'bajo.wav'), 0.5, 2.5)) < 0.5, `la música, tal cual (${tal})`)
 })
