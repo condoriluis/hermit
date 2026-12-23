@@ -156,7 +156,7 @@ export const Video: React.FC<OverlaysProps> = (props) => {
             return (
               <div
                 key={ov.id}
-                className={`monitor-texto ${ov.plantilla ?? 'titulo'}`}
+                className="monitor-texto"
                 style={{
                   left: `${(ov.x ?? 0.5) * 100}%`,
                   top: `${(ov.y ?? 0.22) * 100}%`,

@@ -548,7 +548,7 @@ async function cuadrosPrevia(dir: string, escala: number, casos: Caso[]) {
               ),
               ...(ov.tamano ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` } : {})
             }
-            return `<div class="monitor-texto ${ov.plantilla ?? 'titulo'}" style="${enLinea(estilo)}">${cuerpo}</div>`
+            return `<div class="monitor-texto" style="${enLinea(estilo)}">${cuerpo}</div>`
           })
           .join('')
         const html = `<!doctype html><html><head><meta charset="utf-8">${hojas.map((h) => `<link rel="stylesheet" href="${h}">`).join('')}
