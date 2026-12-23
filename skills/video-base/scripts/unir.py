@@ -105,6 +105,7 @@ MEDIDAS_SUB = {
     "posicionY": 0.76,
     "margenX": 0.06,
     "interlineado": 1.2,
+    "interlineadoTextos": 1.15,
     "subirSlide": 45,
     "animacion": "pop",
     "textosAncho": 0.86,
@@ -258,6 +259,64 @@ MEDIDAS_SUB = {
     },
     "pildora": {"x": 0.15, "radio": 0.2, "letra": "#0b0e11"},
     "halo": {"radio": 0.25, "opacidad": 0.7},
+    "plantillasTexto": {
+        "titulo": {
+            "peso": 800,
+            "espaciado": -0.01,
+            "sombraY": 5,
+            "sombraDifuso": 20,
+            "sombraOpacidad": 0.6,
+            "rellenoX": 0,
+            "rellenoY": 0,
+            "radio": 0,
+            "fondoColor": "#050910",
+            "fondoOpacidad": 0,
+            "borde": 0,
+            "bordeColor": "#323c49",
+        },
+        "etiqueta": {
+            "peso": 800,
+            "espaciado": 0,
+            "sombraY": 5,
+            "sombraDifuso": 20,
+            "sombraOpacidad": 0.6,
+            "rellenoX": 22.5,
+            "rellenoY": 7.5,
+            "radio": 10,
+            "fondoColor": "#050910",
+            "fondoOpacidad": 0.78,
+            "borde": 0,
+            "bordeColor": "#323c49",
+        },
+        "pill": {
+            "peso": 800,
+            "espaciado": 0,
+            "sombraY": 5,
+            "sombraDifuso": 20,
+            "sombraOpacidad": 0.6,
+            "rellenoX": 30,
+            "rellenoY": 12.5,
+            "radio": 999,
+            "fondoColor": "#050910",
+            "fondoOpacidad": 0,
+            "borde": 2.5,
+            "bordeColor": "#323c49",
+        },
+        "minimal": {
+            "peso": 700,
+            "espaciado": 0,
+            "sombraY": 2.5,
+            "sombraDifuso": 10,
+            "sombraOpacidad": 0.5,
+            "rellenoX": 0,
+            "rellenoY": 0,
+            "radio": 0,
+            "fondoColor": "#050910",
+            "fondoOpacidad": 0,
+            "borde": 0,
+            "bordeColor": "#323c49",
+        },
+    },
     "animaciones": {
         "fade": {"dur": 0.2, "curva": "suave"},
         "pop": {"dur": 0.18, "curva": "suave", "rebote": 0.06, "desde": 0.8, "pico": 0.6},
@@ -637,7 +696,16 @@ def fuente_de_anchos(e: dict) -> str:
     return "inter-700" if e["peso"] <= 700 else ("inter-900" if e["peso"] >= 900 else "inter-800")
 
 
-def ancho_em(texto: str, espaciado: float, fuente: str) -> float:
+@functools.cache
+def _ajustes(fuente: str) -> dict[str, float]:
+    """El ajuste de cada par de letras de `fuente` que lo tiene (`"AV"` → `em`), de la tabla de anchos."""
+    return {a + b: v for a, derechas, v in _tabla_anchos()["fuentes"][fuente].get("ajustes", []) for b in derechas}
+
+
+def ancho_em(texto: str, espaciado: float, fuente: str, ajuste: bool = False) -> float:
+    """El ancho de `texto` en `em` con los avances de `fuente`, más el espaciado de letras, como `anchoEm`. Con `ajuste`,
+    también el ajuste entre pares de letras (kerning), el que suman el navegador y libass: lo que mide el ASS sin Pillow
+    (las páginas, como la previa, miden solo con los avances)."""
     t = _tabla_anchos()
     f = t["fuentes"][fuente]
     w = 0.0
@@ -646,7 +714,60 @@ def ancho_em(texto: str, espaciado: float, fuente: str) -> float:
         a = None if i is None else f["anchos"][i]
         w += a if a is not None else f["otro"]
         w += espaciado
+    if ajuste:
+        pares = _ajustes(fuente)
+        w += sum(pares.get(a + b, 0.0) for a, b in zip(texto, texto[1:]))
     return w
+
+
+@functools.cache
+def _alto_win(fuente: str) -> float:
+    """El alto `usWinAscent + usWinDescent` en `em` de la fuente `fuente` de la tabla de anchos (el de su TTF)."""
+    ttf = SKILL / "assets" / "fonts" / _tabla_anchos()["fuentes"][fuente]["archivo"]
+    if not ttf.exists():
+        return 1.0
+    _, _, win_sube, win_baja = _bases(ttf)
+    return win_sube + win_baja
+
+
+def ancho_libass_em(texto: str, espaciado: float, fuente: str, ajuste: bool = False) -> float:
+    """Lo que mide `texto` en `em` dibujado por libass, como `ancho_em`. libass toma el avance de cada letra de FreeType
+    con la fuente a 256 px de alto (`usWinAscent + usWinDescent`), en px enteros, y lo escala a la letra; el navegador
+    usa el avance exacto. En Anton el renglón del ASS salía ~0,5 % más ancho; en Inter, casi igual. Aquí cada avance se
+    redondea al px a ese tamaño: con «N N» a 300 px da lo que mide libass a 0,05 px en Anton, Lilita One, Bebas Neue,
+    Archivo Black e Inter (FFmpeg 6.1, libass 0.17). Una letra con instrucciones de hinting propias puede quedar a una
+    unidad de esas (en «capítulo», a 120 px, 0,7 px de los 1,7 que suma libass)."""
+    t = _tabla_anchos()
+    f = t["fuentes"][fuente]
+    alto = _alto_win(fuente)
+    w = 0.0
+    for c in texto:
+        i = t["indice"].get(c)
+        a = None if i is None else f["anchos"][i]
+        w += math.floor((a if a is not None else f["otro"]) * 256 / alto + 0.5) * alto / 256
+        w += espaciado
+    if ajuste:
+        pares = _ajustes(fuente)
+        w += sum(pares.get(a + b, 0.0) for a, b in zip(texto, texto[1:]))
+    return w
+
+
+def medidor(fuente: str, archivo: str, letra: float, espaciado: float):
+    """Lo que mide en px un texto de la fuente `fuente` (su clave de la tabla de anchos y su TTF de `assets/fonts`) a
+    `letra` px, con `espaciado` px tras cada letra: con Pillow, el mismo TTF que quema libass; sin él (no siempre está),
+    la tabla de anchos con el ajuste entre pares de letras. Con espaciado, libass no ajusta los pares, y el navegador
+    tampoco (`font-kerning: none`)."""
+    try:
+        from PIL import ImageFont
+
+        ttf = SKILL / "assets" / "fonts" / archivo
+        if ttf.exists():
+            fm = ImageFont.truetype(str(ttf), letra)
+            rasgos = ["-kern"] if espaciado else None
+            return lambda t: fm.getlength(t, features=rasgos) + espaciado * len(t)
+    except Exception:
+        pass
+    return lambda t: ancho_em(t, 0, fuente, ajuste=not espaciado) * letra + espaciado * len(t)
 
 
 def _ancho_renglon(anchos: list[float], seps: list[float], desde: int, hasta: int) -> float:
@@ -893,6 +1014,42 @@ def metricas_ass(familia: str, letra: float) -> tuple[float, float]:
         return 1.2 * letra, 0.0
     alto, bajada = _metricas_linea(ttf)
     return alto * letra, bajada * letra
+
+
+@functools.cache
+def _bases(ttf: Path) -> tuple[float, float, float, float]:
+    """En `em`, el ascendente y el descendente del CSS (`sTypo*` con USE_TYPO_METRICS, si no `hhea`) y los de
+    `usWin*`, los que centra libass; sin OS/2, los de `hhea` los dos."""
+    import struct
+
+    datos = ttf.read_bytes()
+    tablas = {}
+    for k in range(struct.unpack(">H", datos[4:6])[0]):
+        tag, _, desde, _ = struct.unpack(">4sIII", datos[12 + 16 * k : 28 + 16 * k])
+        tablas[tag] = desde
+    em = struct.unpack(">H", datos[tablas[b"head"] + 18 : tablas[b"head"] + 20])[0]
+    sube, baja = struct.unpack(">hh", datos[tablas[b"hhea"] + 4 : tablas[b"hhea"] + 8])
+    if b"OS/2" not in tablas:
+        return sube / em, -baja / em, sube / em, -baja / em
+    os2 = tablas[b"OS/2"]
+    if struct.unpack(">H", datos[os2 + 62 : os2 + 64])[0] & 128:
+        sube, baja = struct.unpack(">hh", datos[os2 + 68 : os2 + 72])
+    win_sube, win_baja = struct.unpack(">HH", datos[os2 + 74 : os2 + 78])
+    return sube / em, -baja / em, win_sube / em, win_baja / em
+
+
+def bases_texto(familia: str, letra: float) -> tuple[float, float]:
+    """En px, a `letra`: cuánto baja la línea de base del centro de su renglón en el navegador y en libass (`\\an5`).
+    El navegador redondea el ascendente y el descendente a px enteros, y sube el descendente si el redondeo lo
+    recortaba (Chrome en Linux, con posición subpíxel); libass centra `usWinAscent + usWinDescent` sin redondear."""
+    ttf = SKILL / "assets" / "fonts" / ARCHIVO_FUENTE.get(familia, "Inter-ExtraBold.ttf")
+    if not ttf.exists():
+        return 0.0, 0.0
+    sube, baja, win_sube, win_baja = _bases(ttf)
+    a, d = math.floor(sube * letra + 0.5), math.floor(baja * letra + 0.5)
+    if d < baja * letra:
+        d += 1
+    return (a - d) / 2, (win_sube - win_baja) / 2 * letra
 
 
 # libass difumina `\\blur b` con una gaussiana de desviación 0,84·b (medido con FFmpeg 6.1 y libass 0.17); el CSS
@@ -2214,6 +2371,113 @@ def _color_ass(h: str, opacidad: float = 1.0) -> str:
     return f"&H{round(255 * (1 - max(0.0, min(1.0, opacidad)))):02X}{s[4:]}"
 
 
+# --- Los textos encima del video (#219) -----------------------------------------------------------------------------
+# Cada plantilla (`MEDIDAS_SUB["plantillasTexto"]`) se dibuja como la dibujan la previa y Remotion con `cssTexto`
+# (`overlays/src/estado.mjs`): la misma cara, la misma caja (fondo, borde y radio), la sombra difusa y los renglones
+# donde los parte el navegador.
+
+def plantilla_texto(ov: dict) -> dict:
+    """La plantilla de un texto (la de `titulo` si no dice una que se conozca)."""
+    tablas = MEDIDAS_SUB["plantillasTexto"]
+    return tablas.get(str(ov.get("plantilla") or ""), tablas["titulo"])
+
+
+def cara_texto(ov: dict) -> tuple[str, int, str]:
+    """La familia con que el ASS pide la fuente de un texto, si la engruesa (`\\b`) y su clave de la tabla de anchos:
+    Inter, en la cara estática del peso de su plantilla (como `Inter Sub` del CSS); otra fuente, en la suya, sin
+    engrosar (el CSS va con `font-synthesis: none`)."""
+    peso = plantilla_texto(ov)["peso"]
+    fuente = str(ov.get("fuente") or "inter")
+    if fuente != "inter" and fuente in FAMILIA_FUENTE:
+        return FAMILIA_FUENTE[fuente], 0, fuente_de_anchos({"fuente": fuente, "peso": peso})
+    familia = {700: "Inter Bold", 900: "Inter Black"}.get(peso, "Inter ExtraBold")
+    return familia, 1, fuente_de_anchos({"fuente": "inter", "peso": peso})
+
+
+def renglones_texto(piezas: list[dict], medir, util: float) -> list[tuple[list[dict], float]]:
+    """Las piezas de un texto (`piezas_texto`) en renglones de `util` px como mucho, como los parte el navegador con
+    `white-space: pre-wrap` y `word-break: break-word`: un salto de línea abre renglón; se parte en los espacios, que
+    quedan colgando al final del renglón; y una palabra más ancha que el renglón se parte por letras. Cada renglón, con
+    lo que mide."""
+    filas: list[list[dict]] = [[]]
+
+    def texto_de(fila: list[dict]) -> str:
+        return "".join(p["antes"] + p["t"] for p in fila)
+
+    for p in piezas:
+        antes = p["antes"]
+        if "\n" in antes:
+            filas += [[] for _ in range(antes.count("\n"))]
+            antes = antes.rsplit("\n", 1)[1]
+        q = {**p, "antes": antes}
+        if filas[-1] and medir(texto_de([*filas[-1], q])) > util:
+            filas.append([])
+            q = {**q, "antes": ""}
+        if medir(q["antes"] + q["t"]) <= util:
+            filas[-1].append(q)
+            continue
+        # Más ancha que un renglón entero: por letras, cada trozo con las letras que van antes en su tanda.
+        trozo, desde = "", 0
+        for k, c in enumerate(q["t"]):
+            if trozo and medir((q["antes"] if not desde else "") + trozo + c) > util:
+                filas[-1].append({**q, "t": trozo, "antes": q["antes"] if not desde else "", "o": q["o"] + desde})
+                filas.append([])
+                trozo, desde = "", k
+            trozo += c
+        filas[-1].append({**q, "t": trozo, "antes": q["antes"] if not desde else "", "o": q["o"] + desde})
+    return [(fila, medir(texto_de(fila)) if fila else 0.0) for fila in filas]
+
+
+def caja_texto(ov: dict, ancho: int, alto: int, tamano_sub=None, piezas: list[dict] | None = None) -> dict:
+    """La caja de un texto como la maqueta el navegador: su letra, el ancho que tienen sus letras (`util`), sus
+    renglones (cada uno con lo que mide) y el ancho y el alto de la caja entera (con su relleno y su borde,
+    `box-sizing: border-box`). Un texto con tamaño propio llega al `textosAncho` del cuadro; uno de antes, del sitio
+    donde empieza (`left`) al borde derecho, y tampoco pasa del `textosAncho` (el `max-width` de `.monitor-texto`)."""
+    t = plantilla_texto(ov)
+    letra = letra_texto(ancho, alto, ov, tamano_sub)
+    _familia, _negrita, clave = cara_texto(ov)
+    medir = medidor(clave, ARCHIVO_FUENTE.get(_familia, "Inter-ExtraBold.ttf"), letra, round(t["espaciado"] * letra, 2))
+    limite = ancho * MEDIDAS_SUB["textosAncho"]
+    if not ov.get("tamano"):
+        limite = min(limite, ancho * (1 - float(ov.get("x", 0.5) or 0.5)))
+    marco_x, marco_y = t["rellenoX"] + t["borde"], t["rellenoY"] + t["borde"]
+    util = max(0.0, limite - 2 * marco_x)
+    if piezas is None:
+        piezas = piezas_texto(re.sub(r"[{}\\]", "", str(ov.get("texto") or "")), None)["piezas"]
+    renglones = renglones_texto(piezas, medir, util)
+    # Se encoge hasta su contenido: lo que mide el renglón más ancho sin partir, o todo el ancho si se partió.
+    sueltos = renglones_texto(piezas, medir, float("inf"))
+    contenido = min(util, max(w for _, w in sueltos))
+    return {
+        "letra": letra,
+        "util": util,
+        "renglones": [["".join(p["antes"] + p["t"] for p in fila), w] for fila, w in renglones],
+        "filas": [fila for fila, _ in renglones],
+        "ancho": contenido + 2 * marco_x,
+        "alto": len(renglones) * MEDIDAS_SUB["interlineadoTextos"] * letra + 2 * marco_y,
+    }
+
+
+def poses_legado(ident: str, dur: float, letra: float) -> list[tuple[float, dict]]:
+    """Los puntos de la animación de un texto de antes de 22.C2 (`fade`, `pop` o `slide` sin `anim`), como
+    `estadoTexto`: cada uno con su tiempo desde el comienzo y su pose (opacidad, escala y lo que baja, en `em`). Entre
+    dos, todo va en línea recta, como en la previa."""
+    rampa = 0.22 if ident == "fade" else 0.12
+
+    def pose(x: float) -> dict:
+        resto = dur - x
+        op = min(1.0, x / rampa, resto / rampa)
+        s = 0.75 + (x / 0.16) * 0.25 if ident == "pop" and x < 0.16 else 1.0
+        baja = (1 - x / 0.22) * MEDIDAS_SUB["subirSlide"] / letra if ident == "slide" and x < 0.22 else 0.0
+        return {"op": max(0.0, op), "s": s, "dy": baja}
+
+    # Donde cambia de recta: al llegar a 1 y al empezar a bajar (o en el medio, si el texto dura menos que las dos), y
+    # donde acaba de crecer (Pop) o de subir (Subir).
+    puntos = {0.0, dur, min(rampa, dur / 2), max(dur - rampa, dur / 2)}
+    puntos.add({"pop": 0.16, "slide": 0.22}.get(ident, 0.0))
+    return [(x, pose(x)) for x in sorted(x for x in puntos if 0 <= x <= dur)]
+
+
 def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_estilo: dict | None = None, textos: list[dict] | None = None, subs_palabras: list[dict] | None = None) -> str:
     """Los subtítulos del estilo del proyecto (`estilo_sub`, el mismo que dibujan la previa y Remotion con `cssSub`),
     más los textos encima del video. Cada renglón es un diálogo en su sitio (`\\an5\\pos`), en dos capas como las del
@@ -2223,7 +2487,6 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
     e = estilo_sub(est)
     # La letra, la posición y los márgenes, de la tabla de medidas (la de la previa y Remotion), en px de video. libass
     # lee `Fontsize` a su manera: cada tamaño que se le da pasa por `tamano_ass`, que lo compensa por fuente (T1).
-    letra_base = letra_subtitulos(ancho, alto, est.get("tamano"))
     letra = letra_estilo(ancho, alto, est.get("tamano"), e)
     letra_txt = letra_textos(ancho, alto, est.get("tamano"))
     pos_y = float(est.get("posicionY") or MEDIDAS_SUB["posicionY"])
@@ -2267,7 +2530,8 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
         f"PlayResX: {ancho}\nPlayResY: {alto}\nWrapStyle: 0\nKerning: yes\n\n"
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         + "\n".join(estilos) + "\n"
-        f"Style: Overlay,Inter ExtraBold,{tamano_ass('Inter ExtraBold', letra_txt)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{round(letra_base * 0.1)},0,5,30,30,30,1\n"
+        # Los textos: cada evento dice su fuente, su letra, su color, su caja y su sombra (`plantillasTexto`).
+        f"Style: Overlay,Inter ExtraBold,{tamano_ass('Inter ExtraBold', letra_txt)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n"
         "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
 
@@ -2340,7 +2604,7 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
         return sorted(w for w in ws if not quieta(w) and not oculta(w)), {w for w in ws if oculta(w)}
 
     def pose_ass(st0, st1, ms, x, y, alfas, bord=None, shad=None, blur=None, palabra=None, centro_xy=None, em=None,
-                 fsc=100.0, mover=1.0):
+                 fsc=100.0, mover=1.0, exacto=False, ancho_k=1.0):
         """Las etiquetas que llevan una capa anclada en (`x`, `y`) de la pose `st0` a la de `st1` en `ms` ms, en
         línea recta: como el CSS, la caja escala desde su centro y baja `dy` `em`, y cada palabra (`palabra`, su
         opacidad y lo que baja) dentro de ella. La opacidad multiplica el alfa de cada color (`\\1a`, `\\3a` y
@@ -2357,8 +2621,12 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
         s0, s1 = st0["s"], st1["s"]
         o0, o1 = st0["op"] * pal0[0], st1["op"] * pal1[0]
         # En píxeles enteros, como el `\\pos` de los subtítulos quietos: libass dibuja la letra algo distinta en
-        # medio píxel, y el navegador la asienta en el entero.
-        p0, p1 = f"{round(x0)},{round(y0)}", f"{round(x1)},{round(y1)}"
+        # medio píxel, y el navegador la asienta en el entero. Los textos (`exacto`) ya llevan la línea de base donde
+        # el navegador la asienta, y van con sus centésimas.
+        def num(v):
+            return f"{v:.2f}".rstrip("0").rstrip(".") if exacto else str(round(v))
+
+        p0, p1 = f"{num(x0)},{num(y0)}", f"{num(x1)},{num(y1)}"
         out = {"lugar": f"\\pos({p0})" if p0 == p1 else f"\\move({p0},{p1},0,{ms})"}
 
         def anima(nombre, v0, v1, fmt="{:.2f}"):
@@ -2366,7 +2634,9 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
             return f"\\{nombre}{a}" + ("" if a == b else f"\\t(0,{ms},\\{nombre}{b})")
 
         escala = s0 != 1 or s1 != 1
-        out["fsc"] = (anima("fscx", fsc * s0, fsc * s1) + anima("fscy", fsc * s0, fsc * s1)) if escala or fsc != 100 else ""
+        # `ancho_k` estrecha o ensancha solo el renglón: lo que libass suma de más o de menos a sus avances.
+        fx = fsc * ancho_k
+        out["fsc"] = (anima("fscx", fx * s0, fx * s1) + anima("fscy", fsc * s0, fsc * s1)) if escala or fx != 100 or fsc != 100 else ""
         out["bord"] = anima("bord", bord * s0, bord * s1) if bord is not None and escala else (f"\\bord{bord}" if bord is not None else "")
         out["shad"] = anima("shad", shad * s0, shad * s1) if shad is not None and escala else ""
         out["blur"] = anima("blur", blur * s0, blur * s1) if blur is not None else ""
@@ -2383,20 +2653,8 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
 
     # Medidor con el MISMO TTF que se quema (assets/fonts de video-base), a la letra de la tabla: con él se parte cada
     # renglón como el navegador de la previa (sin máximo de renglones) y se miden los fondos y la píldora. Sin Pillow
-    # (no siempre está), con la tabla de anchos de las páginas (`ancho_em`), que no ajusta los pares de letras.
-    fuente_anchos = fuente_de_anchos(e)
-    medidor = lambda t: ancho_em(t, 0, fuente_anchos) * letra + espaciado * len(t)  # noqa: E731
-    if subs_palabras is not None:
-        try:
-            from PIL import ImageFont
-            _f = SKILL / "assets" / "fonts" / ARCHIVO_FUENTE.get(fuente_sub, "Inter-ExtraBold.ttf")
-            if _f.exists():
-                _fm = ImageFont.truetype(str(_f), letra)
-                # Con espaciado, libass no ajusta los pares de letras (kerning): el medidor tampoco.
-                _rasgos = ["-kern"] if espaciado else None
-                medidor = lambda t, _fm=_fm: _fm.getlength(t, features=_rasgos) + espaciado * len(t)
-        except Exception:
-            pass
+    # (no siempre está), con la tabla de anchos y su ajuste entre pares de letras.
+    medir = medidor(fuente_de_anchos(e), ARCHIVO_FUENTE.get(fuente_sub, "Inter-ExtraBold.ttf"), letra, espaciado)
     if subs_palabras is not None and e["activa"] == "sola":
         # Una a una: la palabra que suena, sola en el centro, desde que empieza hasta que empieza la siguiente.
         for sb in subs_palabras:
@@ -2435,7 +2693,7 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
                         + renglon_animado(fila, st0, lambda j, t: t, lambda _w: True, g["alfa"])
                     )
     elif subs_palabras is not None:
-        esp_w = medidor(" ")
+        esp_w = medir(" ")
         # El margen de la píldora a los dos lados de cada palabra (en todas, para que la línea no se mueva), y el del
         # fondo a los dos lados de cada renglón: los mismos que reserva el CSS.
         extra = 2 * pild["x"] * letra if e["activa"] == "pildora" else 0.0
@@ -2566,7 +2824,7 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
             cur: list[tuple[str, float, float, float, bool]] = []
             cur_w = 0.0
             for k, (wt, s, e2) in enumerate(items):
-                wpx = medidor(wt) + extra
+                wpx = medir(wt) + extra
                 pg = k in pegadas
                 if cur and (k in cortes_lin if fichas_pag else cur_w + esp_w + wpx > usable):
                     vis.append(cur)
@@ -2669,71 +2927,110 @@ def ass(bloques_: list[tuple[float, float, str]], ancho: int, alto: int, sub_est
             larga = max(range(len(palabras)), key=lambda i: len(re.sub(r"\W", "", palabras[i])))
             palabras[larga] = f"{{\\c{color_acc}}}" + palabras[larga] + f"{{\\c{color_pri}}}"
             lineas.append(f"Dialogue: 1,{tiempo(ini)},{tiempo(fin)},Base,,0,0,0,,{pos_sub}{' '.join(palabras)}")
+    # Los textos encima del video (#219), como los dibujan la previa y Remotion (`cssTexto`): por cada tramo de su
+    # animación (uno solo si no anima), la caja (capa 0), la sombra difusa de cada renglón (capa 0, encima) y su letra
+    # (capa 1). Van antes que los subtítulos: en su capa, un subtítulo queda encima, como en el CSS.
+    textos_ass: list[str] = []
     for ov in (textos or []):
         t0 = max(0.0, float(ov.get("desde", 0) or 0))
         t1 = max(t0 + 0.1, float(ov.get("hasta", t0 + 2) or (t0 + 2)))
-        txt = re.sub(r"[{}\\]", "", str(ov.get("texto") or "")).replace("\n", "\\N")
-        if not txt.strip():
+        texto_ov = re.sub(r"[{}\\]", "", str(ov.get("texto") or ""))
+        if not texto_ov.strip():
             continue
+        tpl = plantilla_texto(ov)
         px = round(float(ov.get("x", 0.5) or 0.5) * ancho)
-        py = round(float(ov.get("y", 0.22) or 0.22) * alto)
+        # El centro de la caja, como el `top` del CSS (sin redondear).
+        py = float(ov.get("y", 0.22) or 0.22) * alto
         esc = round(float(ov.get("escala", 1.0) or 1.0) * 100)
-        col = _hex_to_ass(str(ov.get("color") or "#ffffff"), "&H00FFFFFF&")
-        anim = str(ov.get("animacion") or MEDIDAS_SUB["animacion"])
-        # Un texto con tamaño propio (los nuevos) tiene su letra y llega al `textosAncho` del cuadro, como en la
-        # previa y en Remotion; los de antes siguen con la de los subtítulos y sus márgenes de siempre.
-        letra_ov = letra_texto(ancho, alto, ov, est.get("tamano"))
-        margen_ov = round(ancho * (1 - MEDIDAS_SUB["textosAncho"]) / 2) if ov.get("tamano") else 0
-        # Misma lista que FUENTES_TEXTO en shared/recortes.ts: el id viaja en recortes.json y aquí se traduce
-        # al nombre de familia con que fontconfig registra cada TTF de assets/fonts.
-        familia = FAMILIA_FUENTE.get(str(ov.get("fuente") or ""), "Inter ExtraBold")
-        tags = f"\\pos({px},{py})\\an5\\fscx{esc}\\fscy{esc}\\fn{nombre_ass(familia)}\\fs{tamano_ass(familia, letra_ov)}\\c{col}"
-        a_ov = anim_resuelta(anim, ov.get("anim"), texto=True)
-        if a_ov is not None and not a_ov.get("legado"):
-            # Las animaciones de 22.C2: un evento por tramo, como los subtítulos (los textos de antes, como antes).
-            if ov.get("plantilla") == "pill" or ov.get("fondo"):
-                bg = _hex_to_ass(str(ov.get("fondo") or "#0b0e11"), "&H000B0E11&")
-                propios, borde_ov = f"\\3c{bg}\\shad0", round(letra_base * 0.28)
-            elif ov.get("plantilla") == "minimal":
-                propios, borde_ov = "\\shad0", 0
-            else:
-                propios, borde_ov = "", round(letra_base * 0.1)
-            trozos = piezas_texto(re.sub(r"[{}\\]", "", str(ov.get("texto") or "")), a_ov)
-            fila = [{**p, "antes": p["antes"].replace("\n", "\\N")} for p in trozos["piezas"]]
-            u = unidad_texto({"desde": t0, "hasta": t1}, a_ov, fila)
+        k_esc = esc / 100
+        col = _hex_to_ass(str(ov.get("color") or MEDIDAS_SUB["color"]), "&H00FFFFFF&")
+        a_ov = anim_resuelta(str(ov.get("animacion") or MEDIDAS_SUB["animacion"]), ov.get("anim"), texto=True)
+        trozos = piezas_texto(texto_ov, a_ov if a_ov is not None and not a_ov.get("legado") else None)
+        caja_ov = caja_texto(ov, ancho, alto, est.get("tamano"), trozos["piezas"])
+        letra_ov = caja_ov["letra"]
+        familia, negrita, clave = cara_texto(ov)
+        espaciado_ov = round(tpl["espaciado"] * letra_ov, 2)
+        alto_lin = MEDIDAS_SUB["interlineadoTextos"] * letra_ov
+        base_nav, base_ass = bases_texto(familia, letra_ov)
+        # El navegador asienta la letra en px enteros, y un relleno con fracción de px la baja esa fracción (medido
+        # con Chrome: el `translate(-50%)` cuenta el relleno sin ella).
+        sobra = tpl["rellenoY"] % 1
+        filas = caja_ov["filas"]
+        # El cursor de Máquina de escribir no ocupa sitio, como el `width: 0` del CSS.
+        cursor_ov = f"{{\\fsp{-round(ancho_em('|', 0, clave) * letra_ov, 2)}}}|{{\\fsp{espaciado_ov}}}"
+        # Sin espaciado, sin `\\fsp`: con él, libass no ajusta los pares de letras (el navegador sí).
+        fsp_ov = f"\\fsp{espaciado_ov}" if espaciado_ov else ""
+        fuente_ov = (
+            f"\\an5\\q2\\fn{nombre_ass(familia)}\\fs{tamano_ass(familia, letra_ov)}\\b{negrita}"
+            f"{fsp_ov}\\shad0"
+        )
+        sombra_ov = "\\1c&H000000&\\bord0"
+        alfa_sombra = round(255 * (1 - tpl["sombraOpacidad"]))
+        # La caja: el borde por fuera del relleno, y el fondo del texto (el suyo, opaco) o el de la plantilla.
+        con_fondo = bool(ov.get("fondo")) or tpl["fondoOpacidad"] > 0
+        if con_fondo or tpl["borde"] > 0:
+            ancho_caja = caja_ov["ancho"] - 2 * tpl["borde"]
+            alto_caja = caja_ov["alto"] - 2 * tpl["borde"]
+            radio = max(0.0, min(tpl["radio"], caja_ov["ancho"] / 2, caja_ov["alto"] / 2) - tpl["borde"])
+            fondo_ov = str(ov.get("fondo") or tpl["fondoColor"])
+            alfa_fondo = 0 if ov.get("fondo") else round(255 * (1 - tpl["fondoOpacidad"])) if con_fondo else 255
+            dibujo = _rect_redondeado(ancho_caja, alto_caja, radio)
+        else:
+            dibujo = ""
+        # Los tramos: los de su animación (22.C2), los de antes (`fade`, `pop` y `slide` sin `anim`) o uno quieto.
+        if a_ov is None:
+            quieta = {"op": 1.0, "s": 1.0, "dy": 0.0}
+            poses, u = [(t0, quieta), (t1, quieta)], None
+        elif a_ov.get("legado"):
+            poses, u = [(t0 + x, p) for x, p in poses_legado(a_ov["id"], t1 - t0, letra_ov)], None
+        else:
+            u = unidad_texto({"desde": t0, "hasta": t1}, a_ov, trozos["piezas"])
             ts = sorted({u["ini"], u["fin"]} | set(cortes_anim(a_ov, u)))
-            adv = round(ancho_em("|", 0, fuente_de_anchos({"fuente": str(ov.get("fuente") or "inter"), "peso": 800})) * letra_ov, 2)
-            cursor_ov = f"{{\\fsp{-adv}}}|{{\\fsp0}}"
-            fuente_ov = f"\\an5\\fn{nombre_ass(familia)}\\fs{tamano_ass(familia, letra_ov)}\\c{col}{propios}"
-            for x0, x1 in zip(ts, ts[1:]):
-                if x1 - x0 < 0.001:
-                    continue
-                st0, st1 = estado_anim(a_ov, u, x0), estado_anim(a_ov, u, x1)
-                moviendo, escondidas = por_palabra({p["w"] for p in fila}, st0, st1)
-                for solo in [None, *moviendo]:
-                    pal = (st0["pal"][solo], st1["pal"][solo]) if solo is not None else None
-                    g = pose_ass(st0, st1, max(1, round((x1 - x0) * 1000)), px, py, (0, 0, 0x80), bord=borde_ov,
-                                 palabra=pal, centro_xy=(px, py), em=letra_ov, fsc=esc, mover=esc / 100)
-                    ve = (lambda w, solo=solo: w == solo) if solo is not None else (lambda w: w not in moviendo and w not in escondidas)
-                    lineas.append(
-                        f"Dialogue: 1,{tiempo(x0)},{tiempo(x1)},Overlay,,{margen_ov},{margen_ov},0,,"
-                        f"{{{fuente_ov}\\bord{borde_ov}{g['todo']}}}"
-                        + renglon_animado(fila, st0, lambda j, t: t, ve, g["alfa"], cursor_ov) + trozos["fin"].replace("\n", "\\N")
-                    )
-            continue
-        if anim == "fade":
-            tags += "\\fad(220,220)"
-        elif anim == "pop":
-            tags += f"\\fscx{round(esc * 0.7)}\\fscy{round(esc * 0.7)}\\t(0,160,\\fscx{esc}\\fscy{esc})\\fad(120,120)"
-        elif anim == "slide":
-            tags += f"\\move({px},{py + MEDIDAS_SUB['subirSlide']},{px},{py},0,220)\\fad(120,120)"
-        if ov.get("plantilla") == "pill" or ov.get("fondo"):
-            bg = _hex_to_ass(str(ov.get("fondo") or "#0b0e11"), "&H000B0E11&")
-            tags += f"\\3c{bg}\\bord{round(letra_base * 0.28)}\\shad0"
-        elif ov.get("plantilla") == "minimal":
-            tags += "\\bord0\\shad0"
-        lineas.append(f"Dialogue: 1,{tiempo(t0)},{tiempo(t1)},Overlay,,{margen_ov},{margen_ov},0,,{{{tags}}}{txt}")
-    return cabeza + "\n".join(lineas) + "\n"
+            poses = [(x, estado_anim(a_ov, u, x)) for x in ts]
+        palabras_ov = {p["w"] for p in trozos["piezas"]}
+        for (x0, st0), (x1, st1) in zip(poses, poses[1:]):
+            if x1 - x0 < 0.001:
+                continue
+            ms = max(1, round((x1 - x0) * 1000))
+            t_ab = f"{tiempo(x0)},{tiempo(x1)}"
+            if dibujo:
+                g = pose_ass(st0, st1, ms, px, py, (alfa_fondo, 0, None), bord=round(tpl["borde"] * k_esc, 2),
+                             centro_xy=(px, py), em=letra_ov, fsc=esc, mover=k_esc, exacto=True)
+                textos_ass.append(
+                    f"Dialogue: 0,{t_ab},Overlay,,0,0,0,,{{\\an5\\shad0\\1c{_hex_to_ass(fondo_ov)}"
+                    f"\\3c{_hex_to_ass(tpl['bordeColor'])}\\bord{round(tpl['borde'] * k_esc, 2)}{g['todo']}\\p1}}"
+                    f"{dibujo}{{\\p0}}"
+                )
+            moviendo, escondidas = por_palabra(palabras_ov, st0, st1)
+            for solo in [None, *moviendo]:
+                pal = (st0["pal"][solo], st1["pal"][solo]) if solo is not None else None
+                if solo is None:
+                    ve = lambda w, m=moviendo, e_=escondidas: w not in m and w not in e_  # noqa: E731
+                else:
+                    ve = lambda w, solo=solo: w == solo  # noqa: E731
+                for li, fila in enumerate(filas):
+                    if not fila or (solo is not None and all(p["w"] != solo for p in fila)):
+                        continue
+                    # El renglón de libass, del ancho del del navegador (`ancho_libass_em`).
+                    txt_fila = "".join((p["antes"] if j else "") + p["t"] for j, p in enumerate(fila))
+                    en_libass = ancho_libass_em(txt_fila, tpl["espaciado"], clave, ajuste=not tpl["espaciado"])
+                    k_ancho = ancho_em(txt_fila, tpl["espaciado"], clave, ajuste=not tpl["espaciado"]) / en_libass if en_libass else 1.0
+                    # Donde cae su línea de base en el navegador, y el centro del renglón de libass que la pone ahí.
+                    base_y = math.floor(py + sobra + (li - (len(filas) - 1) / 2) * alto_lin + base_nav + 0.5)
+                    ly = base_y - base_ass
+                    for capa, y_capa, base, propios in (
+                        (0, ly + tpl["sombraY"], alfa_sombra, sombra_ov),
+                        (1, ly, 0, f"\\1c{col}\\bord0"),
+                    ):
+                        g = pose_ass(st0, st1, ms, px, y_capa, (base, None, None),
+                                     blur=round(tpl["sombraDifuso"] / 2 / BLUR_LIBASS * k_esc, 2) if capa == 0 else None,
+                                     palabra=pal, centro_xy=(px, py), em=letra_ov, fsc=esc, mover=k_esc, exacto=True,
+                                     ancho_k=k_ancho)
+                        cuerpo = renglon_animado(fila, st0, lambda j, t: t, ve, g["alfa"], cursor_ov)
+                        textos_ass.append(
+                            f"Dialogue: {capa},{t_ab},Overlay,,0,0,0,,{{{fuente_ov}{propios}{g['todo']}}}{cuerpo}"
+                        )
+    return cabeza + "\n".join(textos_ass + lineas) + "\n"
 
 
 def _reemplazar_seguro(tmp: Path, destino: Path) -> None:

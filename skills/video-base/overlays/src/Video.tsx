@@ -5,7 +5,9 @@ import {
   animSubDe,
   capaAnimada,
   cssSub,
+  cssTexto,
   ESTILO_CURSOR,
+  estiloPiezaTexto,
   ESTILO_OCULTO,
   estadoDe,
   MEDIDAS,
@@ -39,8 +41,6 @@ const FAMILIAS: Record<string, string> = {
   caveat: 'Caveat',
   'archivo-var': 'Archivo',
 }
-
-const COLOR_TEXTO = '#ffffff'
 
 // Todo se maqueta en px de video, sobre el cuadro entero: las medidas de estilos.css están en px de video y la letra
 // sale de la tabla (`MEDIDAS` de estado.mjs, la misma de la previa y del ASS).
@@ -161,16 +161,17 @@ export const Video: React.FC<OverlaysProps> = (props) => {
                   left: `${(ov.x ?? 0.5) * 100}%`,
                   top: `${(ov.y ?? 0.22) * 100}%`,
                   transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${extraT}`,
-                  // Un texto con tamaño propio no depende de los subtítulos ni del 50 % que deja `left`: llega al
-                  // `textosAncho` del cuadro. Los de antes, como siempre.
-                  fontSize: `${ov.tamano ? letraDe(ancho, alto, ov.tamano, 1, MEDIDAS.textosMinima) : letraTexto}px`,
+                  // Su plantilla (#219), la misma de la previa y del ASS. Un texto con tamaño propio no depende de los
+                  // subtítulos ni del 50 % que deja `left`: llega al `textosAncho` del cuadro. Los de antes, como siempre.
+                  ...cssTexto(
+                    ov,
+                    ov.tamano ? letraDe(ancho, alto, ov.tamano, 1, MEDIDAS.textosMinima) : letraTexto,
+                    ov.fuente && ov.fuente !== 'inter' && FAMILIAS[ov.fuente]
+                      ? `'${FAMILIAS[ov.fuente]}', sans-serif`
+                      : `'Inter Sub', sans-serif`,
+                    op,
+                  ),
                   ...(ov.tamano ? { width: 'max-content', maxWidth: `${MEDIDAS.textosAncho * 100}%` } : {}),
-                  color: ov.color ?? COLOR_TEXTO,
-                  ...(ov.fondo ? { background: ov.fondo } : {}),
-                  ...(ov.fuente && ov.fuente !== 'inter' && FAMILIAS[ov.fuente]
-                    ? { fontFamily: `'${FAMILIAS[ov.fuente]}', sans-serif` }
-                    : {}),
-                  opacity: op,
                 }}
               >
                 {trozos
@@ -180,7 +181,7 @@ export const Video: React.FC<OverlaysProps> = (props) => {
                         return (
                           <Fragment key={idx}>
                             {p.antes}
-                            <span style={estilo}>{partes.map(parte)}</span>
+                            <span style={estiloPiezaTexto(ov, estilo, op)}>{partes.map(parte)}</span>
                           </Fragment>
                         )
                       }),

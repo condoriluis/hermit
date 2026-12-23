@@ -45,7 +45,6 @@ import {
   COLOR_FONDO_PILL_DEFECTO,
   COLOR_TEXTO_DEFECTO,
   exportSrt,
-  familiaFuenteTexto,
   FILTROS_VISUALES,
   fuenteEn,
   interpolarTransform,
@@ -80,9 +79,11 @@ import {
   capaPrevia,
   capaAnimada,
   cssSubPrevia,
+  cssTextoPrevia,
   ESTILO_CURSOR,
   ESTILO_OCULTO,
   estadoSubAnim,
+  estiloPiezaTexto,
   estadoTexto,
   partesPieza,
   piezasSub,
@@ -1449,19 +1450,19 @@ export function MonitorRecortes(props: {
                                   left: `${(ov.x ?? 0.5) * 100}%`,
                                   top: `${(ov.y ?? 0.22) * 100}%`,
                                   transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
-                                  // Con tamaño propio, su letra y hasta el `textosAncho` del cuadro (sin el 50 %
-                                  // que dejaba `left`); los textos de antes, como siempre.
-                                  fontSize: `${ov.tamano ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov) : capa.letraTexto}px`,
+                                  // Su plantilla (issue 219), la de Remotion y del ASS. Con tamaño propio, su letra y hasta
+                                  // el `textosAncho` del cuadro (sin el 50 % que dejaba `left`); los textos de antes,
+                                  // como siempre.
+                                  ...cssTextoPrevia(
+                                    ov,
+                                    ov.tamano
+                                      ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov)
+                                      : capa.letraTexto,
+                                    anim.op
+                                  ),
                                   ...(ov.tamano
                                     ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` }
-                                    : {}),
-                                  color: ov.color ?? COLOR_TEXTO_DEFECTO,
-                                  ...(ov.fondo ? { background: ov.fondo } : {}),
-                                  // 'inter' es la fuente por omisión del monitor; el resto usa su propia familia.
-                                  ...(ov.fuente && ov.fuente !== 'inter'
-                                    ? { fontFamily: `'${familiaFuenteTexto(ov.fuente)}', sans-serif` }
-                                    : {}),
-                                  opacity: anim.op
+                                    : {})
                                 }}
                               >
                                 {/* Palabra a palabra y Máquina de escribir van por palabra, como en Remotion. */}
@@ -1472,7 +1473,7 @@ export function MonitorRecortes(props: {
                                         return (
                                           <Fragment key={idx}>
                                             {p.antes}
-                                            <span style={estilo}>
+                                            <span style={estiloPiezaTexto(ov, estilo, anim.op)}>
                                               {partes.map((pa, j) => (
                                                 <span
                                                   key={j}

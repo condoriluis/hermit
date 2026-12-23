@@ -27,7 +27,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { after, before, type TestContext, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { ANIMACIONES_TEXTO, familiaFuenteTexto, PLANTILLAS_SUB } from '../shared/recortes.ts'
+import { ANIMACIONES_TEXTO, PLANTILLAS_SUB } from '../shared/recortes.ts'
 import { estiloSub, letraSubtitulos, letraTexto, MEDIDAS_SUB } from '../shared/subtitulos.ts'
 import {
   activasDe,
@@ -35,9 +35,11 @@ import {
   capaAnimada,
   capaPrevia,
   cssSubPrevia,
+  cssTextoPrevia,
   ESTILO_CURSOR,
   ESTILO_OCULTO,
   estadoSubAnim,
+  estiloPiezaTexto,
   estadoTexto,
   partesPieza,
   piezasSub,
@@ -531,7 +533,7 @@ async function cuadrosPrevia(dir: string, escala: number, casos: Caso[]) {
               ? trozos.piezas
                   .map((p) => {
                     const { estilo, partes } = partesPieza(p, anim.an)
-                    return `${p.antes}<span style="${enLinea(estilo)}">${partesHtml(partes)}</span>`
+                    return `${p.antes}<span style="${enLinea(estiloPiezaTexto(ov, estilo, anim.op))}">${partesHtml(partes)}</span>`
                   })
                   .join('') + trozos.fin
               : String(ov.texto)
@@ -539,14 +541,12 @@ async function cuadrosPrevia(dir: string, escala: number, casos: Caso[]) {
               left: `${Number(ov.x ?? 0.5) * 100}%`,
               top: `${Number(ov.y ?? 0.22) * 100}%`,
               transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
-              fontSize: `${ov.tamano ? letraTexto({ ancho: 1080, alto: 1920 }, ov as { tamano?: number }) : capa.letraTexto}px`,
-              ...(ov.tamano ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` } : {}),
-              color: ov.color ?? '#ffffff',
-              ...(ov.fondo ? { background: ov.fondo } : {}),
-              ...(ov.fuente && ov.fuente !== 'inter'
-                ? { fontFamily: `'${familiaFuenteTexto(String(ov.fuente))}', sans-serif` }
-                : {}),
-              opacity: anim.op
+              ...cssTextoPrevia(
+                ov,
+                ov.tamano ? letraTexto({ ancho: 1080, alto: 1920 }, ov as { tamano?: number }) : capa.letraTexto,
+                anim.op
+              ),
+              ...(ov.tamano ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` } : {})
             }
             return `<div class="monitor-texto ${ov.plantilla ?? 'titulo'}" style="${enLinea(estilo)}">${cuerpo}</div>`
           })
