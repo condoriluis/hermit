@@ -21,7 +21,18 @@ from hermit import transcribir
 
 def con_audio(clip: Path) -> bool:
     r = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(clip)],
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
+            str(clip),
+        ],
         capture_output=True,
         text=True,
     )
@@ -76,10 +87,29 @@ def main() -> None:
     if len(fuentes) == 1:
         cad = ";".join(filtros) + ";[a0]anull[aout]"
     else:
-        cad = ";".join(filtros) + ";" + "".join(f"[a{i}]" for i in range(len(fuentes))) + f"concat=n={len(fuentes)}:v=0:a=1[aout]"
+        cad = (
+            ";".join(filtros)
+            + ";"
+            + "".join(f"[a{i}]" for i in range(len(fuentes)))
+            + f"concat=n={len(fuentes)}:v=0:a=1[aout]"
+        )
 
     subprocess.run(
-        ["ffmpeg", "-nostdin", "-y", "-v", "error", *entradas, "-filter_complex", cad, "-map", "[aout]", "-c:a", "pcm_s16le", str(wav)],
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-y",
+            "-v",
+            "error",
+            *entradas,
+            "-filter_complex",
+            cad,
+            "-map",
+            "[aout]",
+            "-c:a",
+            "pcm_s16le",
+            str(wav),
+        ],
         check=True,
     )
     try:
