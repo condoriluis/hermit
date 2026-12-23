@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -46,6 +46,7 @@ async function pedir(ruta: string, init?: RequestInit) {
   const r = await fetch(`${base()}${ruta}`, init)
   return { status: r.status, tipo: r.headers.get('content-type'), cuerpo: Buffer.from(await r.arrayBuffer()) }
 }
+const pedirCon = (ruta: string, init?: RequestInit) => fetch(`${base()}${ruta}`, init)
 const json = async (ruta: string, init?: RequestInit) => JSON.parse((await pedir(ruta, init)).cuerpo.toString('utf8'))
 
 /**
@@ -201,4 +202,43 @@ test('las tiras: un índice por fuente, hojas con caché larga, y recortar no re
   await json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })
   assert.deepEqual((await json(`/api/recortes/tiras?${q()}`)).fuentes['esc-03'], f)
   rmSync(join(proyecto, 'recortes.json'), { force: true })
+})
+
+test('exportar y cancelar no detienen el servidor con programas síncronos', { skip: !hayFfmpeg }, async () => {
+  // Un proyecto en modo post (un video en `out/`: sin Whisper ni capa), junto al de las demás pruebas.
+  const post = join(carpeta, 'trabajo', 'frutinovela', 'cancelar-servidor')
+  mkdirSync(join(post, 'out'), { recursive: true })
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=720x1280:rate=30:duration=6'],
+      ...['-f', 'lavfi', '-i', 'sine=d=6', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest'],
+      join(post, 'out', 'video.mp4')
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  const qp = `proyecto=${encodeURIComponent(post)}`
+  const programas = vigilarProgramas()
+  try {
+    const pedir = (ruta: string) => pedirCon(ruta, { method: 'POST', body: JSON.stringify({ proyecto: post }) })
+    assert.equal((await pedir('/api/recortes/rearmar')).status, 200)
+    let e = await json(`/api/recortes/estado?${qp}`)
+    for (let i = 0; i < 600 && e.estado === 'corriendo' && (e.progreso ?? 0) < 30; i++) {
+      await new Promise((listo) => setTimeout(listo, 100))
+      e = await json(`/api/recortes/estado?${qp}`)
+    }
+    assert.equal(e.estado, 'corriendo', e.log)
+    assert.equal((await pedir('/api/recortes/cancelar')).status, 200)
+    for (let i = 0; i < 300 && e.estado === 'corriendo'; i++) {
+      await new Promise((listo) => setTimeout(listo, 100))
+      e = await json(`/api/recortes/estado?${qp}`)
+    }
+    assert.equal(e.estado, 'interrumpido', e.log)
+    const cuales = [...new Set(programas.sincronos)].join(', ')
+    assert.equal(programas.sincronos.length, 0, `${programas.sincronos.length} programas síncronos (${cuales})`)
+  } finally {
+    programas.soltar()
+    rmSync(post, { recursive: true, force: true })
+  }
 })
