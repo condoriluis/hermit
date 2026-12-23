@@ -527,8 +527,8 @@ un encoder de hardware está **pendiente de medir en hardware** (el comando, al 
 | La capa de subtítulos y textos              | `overlays/render.mjs`             | QuickTime Animation (ARGB sin pérdida)       | Se queda: hace falta alfa sin pérdida                            |
 | El audio                                    | `hacer_audio`                     | PCM, master y AAC                            | Es audio                                                         |
 | Juntar los tramos y el audio                | `juntar`                          | `-c copy`, nada se codifica                  | Antes de juntar, `un_encoder`: nunca tramos de dos encoders      |
-| La portada, con libx264                     | `portada.mjs`                     | libx264, un cuadro con los ajustes del video | Se queda (razón en la lista); ahora sobre el MP4 nuevo           |
-| La portada, con un encoder de hardware      | `hacer_portada`                   | `encoder_video`, un tramo de un cuadro       | Nuevo: antes `portada.mjs` recodificaba el video entero          |
+| La portada, con libx264 por calidad         | `portada.mjs`                     | libx264, un cuadro con los ajustes del video | Se queda (razón en la lista); ahora sobre el MP4 nuevo           |
+| La portada, con hardware, HEVC o una tasa   | `hacer_portada`                   | `encoder_video`, un tramo de un cuadro       | Nuevo: antes `portada.mjs` recodificaba el video entero          |
 | Si el encoder abre                          | `encoder_abre` de `hermit.py`     | El de hardware, un cuadro a ninguna parte    | Ahora en `encoder_para`, que usan `unir.py` y `subtitulos.py`    |
 | Los subtítulos de los estilos sin plantilla | `subtitulos.py`                   | `encoder_para`                               | Antes `encoder_video` sin vuelta a software si no abría          |
 
@@ -536,10 +536,17 @@ un encoder de hardware está **pendiente de medir en hardware** (el comando, al 
   `SOFTWARE_A_PROPOSITO` de `unir.py`. `server/unir-cache.test.ts` falla si un script del export escribe otro encoder a
   mano, y corre `unir.py` con un FFmpeg de hardware de mentira (envuelve `subprocess.Popen`, apunta cada orden y cambia
   el encoder de hardware por libx264) para ver que cada FFmpeg que codifica video usa el medido.
-- **La portada con hardware.** `portada.mjs` pega la portada sin recodificar solo a un video de libx264 por calidad (busca
-  sus ajustes en el archivo). A cualquier otro (hardware, HEVC, una tasa) lo recodifica entero con `encoderArgs(16)`: una
-  segunda compresión y otra codificación de todo el video. Con hardware, ahora la portada es un tramo de un cuadro del
-  mismo encoder, delante de los demás; el audio se corre un cuadro y el MP4 lleva la marca de `portada.mjs`.
+- **La portada con hardware, HEVC o una tasa.** `portada.mjs` pegaba la portada sin recodificar solo a un video de
+  libx264 por calidad (busca sus ajustes en el archivo). A cualquier otro lo recodificaba entero con `encoderArgs(16)`:
+  una segunda compresión, otra codificación de todo el video y, con HEVC («Liviano»), un MP4 en H.264. Ahora, en el
+  export, la portada es un tramo de un cuadro con el mismo encoder y los mismos ajustes, delante de los demás; el audio
+  se corre un cuadro y el MP4 lleva la marca de `portada.mjs`. `portada.mjs` solo (fuera del export) pega también la
+  portada a un HEVC de libx265 sin recodificarlo (su crf y el preset con las mismas cabeceras; x265 solo escribe dónde
+  va el color si se le dice, así que se prueba sin y con), y si no puede lo recodifica en HEVC, nunca en H.264.
+- **NVENC por calidad** lleva `-b:v 0` junto a `-cq`, en H.264 y en HEVC: NVENC trae una tasa por defecto (2M) que,
+  sin él, topaba la calidad. Arreglado y comprobado en los argumentos; Quick Sync (ICQ, `-global_quality`),
+  VideoToolbox (`-q:v`) y Media Foundation (`quality`) no usan tasa si no se les da. `equipo.cjs` (la medida del
+  encoder, y lo que usa `portada.mjs` al recodificar fuera del export) aún no lo lleva.
 - **Quick Sync** toma NV12, no yuv420p: con `-pix_fmt yuv420p`, FFmpeg avisaba y elegía NV12 solo. Ahora se pide NV12
   (los mismos 4:2:0 de 8 bits): el video es el mismo. Lo vio el test que compara los argumentos de cada encoder con lo
   que dice `ffmpeg -h encoder=…` (opciones, valores y rangos, formatos de píxel); aquí están NVENC y Quick Sync, no
@@ -576,8 +583,9 @@ ningún programa vivo.
   su lugar. Lo que deja un export cortado empieza por `_` (las galerías no lo enseñan) y el siguiente lo borra.
 - **La caché sigue valiendo y se aprovecha:** el índice se escribe al guardar cada tramo, así el export siguiente
   reutiliza lo que ya estaba hecho antes de cancelar. Un archivo a medias nunca entra en el índice.
-- Un efecto de `detached`: si el servidor se cae a mitad de un export, el export sigue hasta acabar (antes también
-  seguían sus FFmpeg).
+- Un export que queda solo: el export corre en su propio grupo de procesos, así que si el servidor se cae a mitad, sigue
+  hasta acabar (antes también seguían sus FFmpeg). Nadie lo vigila: `rearmar.json` queda en «corriendo» hasta que el
+  servidor vuelve y lo da por «interrumpido», aunque el MP4 sí se termine y reemplace al de antes.
 
 **Sin encoder de hardware, el MP4 es el mismo.** El mismo proyecto con el `unir.py` de la rama base y el nuevo,
 `--sin-cache` y sin `equipo.json` (6 s en modo post: tres clips con grano, una transición, un recorte, un color y
@@ -586,9 +594,10 @@ portada):
 | Variante                       | Base y nueva                         |
 | ------------------------------ | ------------------------------------ |
 | Por calidad (CRF), con portada | El mismo archivo                     |
-| HEVC, con portada y sin ella   | El mismo archivo                     |
+| HEVC, sin portada              | El mismo archivo                     |
 | 24 fps, con portada            | El mismo archivo                     |
 | Tasa media (`--bitrate media`) | Distinto, igual que base contra base |
+| HEVC o una tasa, con portada   | Distinto a propósito: ver la portada |
 
 Con una tasa fija, libx264 con varios hilos no da los mismos bytes dos veces: la base contra sí misma da otro archivo
 en cada export (PSNR mínima por cuadro 47,9 dB base contra base; 47,5 dB base contra nueva). No es de este cambio.
