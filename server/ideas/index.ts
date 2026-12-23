@@ -27,7 +27,7 @@ import type {
   Transcripcion,
   VueltaAnterior
 } from '../../shared/types.ts'
-import { guardar } from '../disco.ts'
+import { guardar, largo } from '../disco.ts'
 import { llaveYoutube, tokenMeta } from '../opciones.ts'
 import { carpetaTrabajo } from '../trabajo.ts'
 import type { Sessions } from '../sessions.ts'
@@ -257,9 +257,9 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
   }
 
   // Lo que Claude escribe en la carpeta de un canal se avisa a la interfaz, que lo vuelve a pedir. La investigación avisa
-  // ella misma, paso a paso.
+  // ella misma, paso a paso. `cerrar()` lo detiene.
   const pendientes = new Map<string, ReturnType<typeof setTimeout>>()
-  watch(raiz, { recursive: true }, (_evento, nombre) => {
+  const vigia = watch(largo(raiz), { recursive: true }, (_evento, nombre) => {
     const [id, archivo] = String(nombre ?? '').split(/[\\/]/)
     if (
       !id ||
@@ -858,5 +858,12 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       : null
   }
 
-  return { api, ocupado }
+  /** Deja de vigilar la carpeta y olvida los avisos que esperaban: Windows no deja borrar una carpeta vigilada. */
+  function cerrar() {
+    vigia.close()
+    for (const t of pendientes.values()) clearTimeout(t)
+    pendientes.clear()
+  }
+
+  return { api, ocupado, cerrar }
 }
