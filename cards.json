@@ -166,11 +166,7 @@
       "video": "out/el-diff-final.mp4",
       "cuadros": "revision/{id}_95.jpg",
       "vivo": "vivo/index.html",
-      "entradas": [
-        "guion.json",
-        "src/**",
-        "public/**"
-      ]
+      "entradas": ["guion.json", "src/**", "public/**"]
     },
     "modelos": {
       "principal": {
