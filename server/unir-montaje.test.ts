@@ -1300,10 +1300,11 @@ function transicionEsperada(
   F: number,
   a: Uint8Array,
   b: Uint8Array,
-  kSigma = k
+  kSigma = k,
+  u = k / F,
+  kMovimiento = k
 ) {
-  const u = k / F
-  const e = curva(p.curva, u)
+  const e = curva(p.curva, kMovimiento / F)
   const eSigma = curva(p.curva, kSigma / F)
   const sigma = 0.04 * p.fuerza * Math.min(ANCHO, ALTO)
   if (tipo === 'empuje' || tipo === 'latigazo') {
@@ -1345,6 +1346,29 @@ function deCorte(): string {
 }
 
 /**
+ * Lo que dice un cuadro que no cuadra: su MAD contra la cuenta con lo de un cuadro antes o después (el movimiento o la
+ * σ, el peso del fundido, lo que sale y lo que entra), y contra lo que sale y lo que entra solos. Así se ve qué parte
+ * de la cuenta hace distinto un FFmpeg.
+ */
+function aQueSeParece(tipo: string, p: Required<ParamsPrueba>, k: number, F: number, k0: number, sale: Uint8Array) {
+  const a = (n: number) => luma(deCorte(), Math.max(0, Math.min(29, k0 + n)))
+  const b = (n: number) => luma(deCorte(), 30 + Math.max(0, n))
+  const prueba: [string, () => Uint8Array][] = [
+    ['movimiento k-1', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k - 1, k / F, k - 1)],
+    ['movimiento k+1', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k + 1, k / F, k + 1)],
+    ['peso (k-1)/F', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, (k - 1) / F)],
+    ['peso (k+1)/F', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, (k + 1) / F)],
+    ['sale k-1', () => transicionEsperada(tipo, p, k, F, a(k - 1), b(k))],
+    ['sale k+1', () => transicionEsperada(tipo, p, k, F, a(k + 1), b(k))],
+    ['entra k-1', () => transicionEsperada(tipo, p, k, F, a(k), b(k - 1))],
+    ['entra k+1', () => transicionEsperada(tipo, p, k, F, a(k), b(k + 1))],
+    ['solo lo que sale', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, 0)],
+    ['solo lo que entra', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, 1)]
+  ]
+  return prueba.map(([n, f]) => `${n}: ${mad(sale, f()).toFixed(2)}`).join(', ')
+}
+
+/**
  * Exporta los dos clips con la transición `tipo` (y sus ajustes `params`) y compara los cuadros `ks` de la transición
  * con la cuenta a mano sobre los mismos cuadros del export sin transición. Da la MAD de cada uno.
  */
@@ -1363,7 +1387,10 @@ function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, k
     const b = luma(deCorte(), 30 + k)
     const sale = luma(r.mp4, k0 + k)
     const d = mad(sale, transicionEsperada(tipo, p, k, F, a, b))
-    assert.ok(d <= 2, `${tipo} ${JSON.stringify(params)}, cuadro ${k} de ${F}: MAD ${d.toFixed(2)} (máximo 2)`)
+    assert.ok(
+      d <= 2,
+      `${tipo} ${JSON.stringify(params)}, cuadro ${k} de ${F}: MAD ${d.toFixed(2)} (máximo 2)${d > 2 ? `; ${aQueSeParece(tipo, p, k, F, k0, sale)}` : ''}`
+    )
     // La σ es la de su cuadro, no la del anterior ni la del siguiente: `sendcmd` la cambia a tiempo.
     for (const otro of vecinos ? [k - 1, k + 1] : []) {
       const dv = mad(sale, transicionEsperada(tipo, p, k, F, a, b, otro))
