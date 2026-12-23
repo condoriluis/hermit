@@ -1,7 +1,8 @@
 /**
  * La base común del Worker del cobro (`index.ts` es la entrada): el `Env`, las filas de `licencias`, el día, el rechazo
- * con su estado, la llave del creador, el cupo del día y las respuestas en JSON. La usan todos los módulos de `src/`;
- * ninguno importa `index.ts`, que los importa a ellos.
+ * con su estado, la llave del creador, el cupo del día y las respuestas en JSON. También lo que usan a la vez el cobro,
+ * los correos y las páginas: si una fila es de un año pagado de una vez (`deUnaVez`) y el texto escapado para HTML
+ * (`escapar`). La usan todos los módulos de `src/`; ninguno importa `index.ts`, que los importa a ellos.
  */
 export interface Env {
   DB: D1Database
@@ -139,4 +140,11 @@ export function json(datos: unknown, status = 200, cabeceras: Record<string, str
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', ...cabeceras }
   })
+}
+
+/** Un año pagado de una vez con PayPal: no se renueva solo. */
+export const deUnaVez = (f: Pick<Fila, 'orden'>) => !!f.orden
+
+export function escapar(texto: string): string {
+  return texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
