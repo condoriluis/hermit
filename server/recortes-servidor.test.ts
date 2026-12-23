@@ -302,7 +302,11 @@ test('exportar y cancelar no detienen el servidor con programas síncronos', { s
   )
   assert.equal(r.status, 0, r.stderr)
   const qp = `proyecto=${encodeURIComponent(post)}`
-  const programas = vigilarProgramas()
+  if (!editor) throw new Error('La API del Editor no arrancó')
+  // Se vigila el hilo de la API (`servirEnHilo`), no el del test.
+  const { pedir: alHilo } = editor
+  await alHilo('vigilar')
+  let programas: { sincronos: string[] } | undefined
   try {
     const pedir = (ruta: string) => pedirCon(ruta, { method: 'POST', body: JSON.stringify({ proyecto: post }) })
     assert.equal((await pedir('/api/recortes/rearmar')).status, 200)
@@ -318,10 +322,11 @@ test('exportar y cancelar no detienen el servidor con programas síncronos', { s
       e = await json(`/api/recortes/estado?${qp}`)
     }
     assert.equal(e.estado, 'interrumpido', e.log)
+    programas = await alHilo<{ sincronos: string[] }>('soltar')
     const cuales = [...new Set(programas.sincronos)].join(', ')
     assert.equal(programas.sincronos.length, 0, `${programas.sincronos.length} programas síncronos (${cuales})`)
   } finally {
-    programas.soltar()
+    if (!programas) await alHilo('soltar')
     rmSync(post, { recursive: true, force: true })
   }
 })
