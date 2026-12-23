@@ -198,9 +198,9 @@ test('la lista del reel se declara como capas del contrato, con sus ids, su text
     assert.deepEqual(
       clips.map((c) => [c.id, c.pieza, c.f0, c.f1, !!c.editable]),
       [
-        ['comentario', 'tarjeta', 0, 60, false],
-        ['letrero', 'texto', 15, 60, false],
-        ['otro', 'tarjeta', 150, 201, false]
+        ['comentario', 'tarjeta', 0, 60, true],
+        ['letrero', 'texto', 15, 60, true],
+        ['otro', 'tarjeta', 150, 201, true]
       ]
     )
     assert.match(clips[0].html, /fer\.garza_.*4 d.*y aquí qué se supone que haces 💀😭.*2,318/)
@@ -211,7 +211,7 @@ test('la lista del reel se declara como capas del contrato, con sus ids, su text
   }
 })
 
-test('el Editor muestra el comentario y el letrero del reel de solo lectura', { skip: !hayFfmpeg }, async () => {
+test('el Editor muestra el comentario y el letrero del reel editables', { skip: !hayFfmpeg }, async () => {
   const trabajo = mkdtempSync(join(tmpdir(), 'hermit-reel-'))
   const api = await apiDelReel(trabajo)
   try {
@@ -222,9 +222,9 @@ test('el Editor muestra el comentario y el letrero del reel de solo lectura', { 
     assert.deepEqual(
       d.textos.map((t: Fila) => [t.id, t.capa ?? 'texto', t.texto, t.desde, t.hasta, !!t.ref, !!t.editable]),
       [
-        ['comentario', 'tarjeta', 'fer.garza_ 4 d y aquí qué se supone que haces 💀😭 2,318', 0, 2, true, false],
-        ['letrero', 'texto', '¿QUÉ HARÍAS TÚ?', 0.5, 2, true, false],
-        ['otro', 'tarjeta', 'otra.vez 1 h ya valió & <todo> 12', 5, 6.7, true, false]
+        ['comentario', 'tarjeta', 'fer.garza_ 4 d y aquí qué se supone que haces 💀😭 2,318', 0, 2, true, true],
+        ['letrero', 'texto', '¿QUÉ HARÍAS TÚ?', 0.5, 2, true, true],
+        ['otro', 'tarjeta', 'otra.vez 1 h ya valió & <todo> 12', 5, 6.7, true, true]
       ]
     )
   } finally {
