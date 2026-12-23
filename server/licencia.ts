@@ -13,8 +13,9 @@ import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { z } from 'zod'
 import type { Licencia } from '../shared/types.ts'
-import { cuerpo, json as enviar } from './http.ts'
+import { cuerpo, ErrorHttp, json as enviar } from './http.ts'
 import { guardar } from './disco.ts'
 import { preguntarAlRegistro } from './registro.ts'
 
@@ -47,6 +48,10 @@ interface Firmado extends Omit<Licencia, 'error'> {
 }
 
 const correr = promisify(execFile)
+
+/** Los cuerpos de `web/src/Licencia.tsx`: la clave que se escribe y el correo de la cuenta gratis. */
+const PedidoClave = z.object({ clave: z.string() })
+const PedidoUnirse = z.object({ email: z.string() })
 
 class Rechazo extends Error {
   status: number
@@ -164,9 +169,7 @@ export function licencia(app: string) {
         return enviar(res, 200, url.searchParams.has('fresco') ? await revisar() : estado())
       // La clave que dio la página al pagar, una de otra computadora o la de antes de reinstalar.
       if (ruta === '/api/licencia/clave' && metodo === 'POST') {
-        const clave = String((await cuerpo<{ clave?: string }>(req)).clave ?? '')
-          .replace(/\s+/g, '')
-          .toUpperCase()
+        const clave = (await cuerpo(req, PedidoClave)).clave.replace(/\s+/g, '').toUpperCase()
         const { datos, firma } = await cobro<{ datos: string; firma: string }>('/licencia', { clave, equipo })
         a = { clave, datos, firma, equipo: a.equipo }
         error = ''
@@ -176,7 +179,7 @@ export function licencia(app: string) {
       // La cuenta gratis, con su correo: el cobro le manda su clave, que se escribe luego en `/api/licencia/clave`
       // (`enviada`). Solo la da aquí si esta computadora ya tenía una.
       if (ruta === '/api/licencia/unirse' && metodo === 'POST') {
-        const { email } = await cuerpo<{ email?: string }>(req)
+        const { email } = await cuerpo(req, PedidoUnirse)
         const { clave } = await cobro<{ clave?: string }>('/suscribir', {
           email,
           plan: 'gratis',
@@ -207,6 +210,8 @@ export function licencia(app: string) {
         return enviar(res, 200, await cobro<{ enlace: string }>('/pago', { clave: a.clave, equipo }))
       }
     } catch (e) {
+      // Un cuerpo mal escrito o demasiado grande lo contesta `server/index.ts` con su 400 o 413.
+      if (e instanceof ErrorHttp) throw e
       return enviar(res, e instanceof Rechazo && e.status < 500 ? e.status : 502, {
         error: e instanceof Rechazo ? e.message : SIN_CONEXION
       })

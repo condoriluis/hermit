@@ -13,6 +13,7 @@ import {
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { z } from 'zod'
 import { MODELO3D_CARD } from '../shared/modelos3d.ts'
 import type { SessionMeta } from '../shared/types.ts'
 import type { SkillRef } from './agent.ts'
@@ -32,6 +33,13 @@ import { cuerpo, json } from './http.ts'
 const SKILL = 'modelos-3d'
 const TOPE_GLB = 300 * 1024 * 1024
 const IMAGENES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
+/** `POST /api/modelos3d/nuevo` (`web/src/Modelos3DAcciones.tsx`): `model` y `effort` son la elección del inicio. */
+const PedidoNuevo = z.object({
+  descripcion: z.string(),
+  referencia: z.string().optional(),
+  model: z.string().optional(),
+  effort: z.string().optional()
+})
 
 /** «Caja Fuerte!» → `caja-fuerte`, como `slug` de modelos.py. */
 export const idDe = (texto: string) =>
@@ -177,10 +185,10 @@ export function modelos3dAcciones(d: Dependencias) {
   }
 
   async function nuevo(req: IncomingMessage, res: ServerResponse) {
-    const i = await cuerpo<{ descripcion?: string; referencia?: string; model?: string; effort?: string }>(req)
-    const descripcion = String(i.descripcion ?? '').trim()
+    const i = await cuerpo(req, PedidoNuevo)
+    const descripcion = i.descripcion.trim()
     if (!descripcion) return json(res, 400, { error: 'Describe el objeto que quieres.' })
-    const referencia = i.referencia ? resolve(String(i.referencia)) : undefined
+    const referencia = i.referencia ? resolve(i.referencia) : undefined
     if (
       referencia &&
       (!referencia.startsWith(resolve(d.adjuntos) + sep) ||

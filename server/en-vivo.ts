@@ -19,6 +19,7 @@ import type { ServerPush, VivoClip, VivoEstado, VivoSegmento } from '../shared/t
 import { cuerpo, json } from './http.ts'
 import { chromiumDelSistema, navegadorBajado } from './chromium.ts'
 import type { Browser, Page } from 'playwright-core'
+import { z } from 'zod'
 import { BANDERAS, rutaPythonHermit } from './requisitos.ts'
 import { carpetaSkill } from './skills.ts'
 import { carpetaTrabajo } from './trabajo.ts'
@@ -86,6 +87,21 @@ const SUBTILOS = new Set(['minimal', 'top', 'archivo', 'varela', 'crimen', 'ning
 const ACENTOS = new Set(['amarillo', 'rojo', 'naranja', 'verde', 'cyan', 'azul', 'morado', 'rosa'])
 const PORTADA_FUENTES = new Set(['anton', 'archivo', 'bebas', 'courier', 'varela'])
 const REENCUADRES = new Set(['auto', 'centrado', 'difuminado', 'persona'])
+
+/** `POST /api/en-vivo` (`web/src/ClipsEnVivo.tsx`): la URL que se pegó; si es de un live lo mira la ruta. */
+const CuerpoConectar = z.object({ url: z.string() })
+/** `POST /api/en-vivo/clip` (`web/src/ClipsEnVivo.tsx`). Los valores los comprueba `pedirClip`, con su propio aviso. */
+const CuerpoClip = z.object({
+  segundos: z.number(),
+  formato: z.string().optional(),
+  subtitulos: z.string().optional(),
+  acento: z.string().optional(),
+  portadaTitulo: z.string().optional(),
+  gancho: z.string().optional(),
+  portadaResaltar: z.string().optional(),
+  portadaFuente: z.string().optional(),
+  reencuadre: z.string().optional()
+})
 
 interface FormatoStream {
   url?: string
@@ -1783,8 +1799,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         return json(res, 200, { vivo: vivo ? { ...publico(vivo), texto: vivo.transcript.slice(-500) } : null })
       }
       if (path === '/api/en-vivo' && req.method === 'POST') {
-        const b = await cuerpo<{ url?: string }>(req)
-        const url = String(b.url ?? '').trim()
+        const url = (await cuerpo(req, CuerpoConectar)).url.trim()
         if (!/^https?:\/\//i.test(url)) return json(res, 400, { error: 'Pega la URL del live (https://…).' })
         const r = await conectar(url)
         // Ojo: `publico()` siempre trae la clave `error` (a veces undefined), así que `'error' in r` no
@@ -1804,8 +1819,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         return json(res, 200, r ?? { x: 0.5, y: 0.5 })
       }
       if (path === '/api/en-vivo/clip' && req.method === 'POST') {
-        const b = await cuerpo<Record<string, unknown>>(req)
-        const r = pedirClip(b)
+        const r = pedirClip(await cuerpo(req, CuerpoClip))
         return r.error ? json(res, 400, { error: r.error }) : json(res, 200, { ok: true })
       }
       if (path === '/api/en-vivo/cerrar' && req.method === 'POST') {
