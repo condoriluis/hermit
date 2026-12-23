@@ -1,5 +1,7 @@
 /** Lo que comparten el servidor (`server/subtitulos.ts`) y la card «Subtítulos» (`web/src/Subtitulos.tsx`). */
 
+import ANCHOS from '../skills/video-base/assets/fonts/anchos.json' with { type: 'json' }
+
 export type EstiloSubtitulos = 'resaltada' | 'clasicos'
 
 export interface OpcionesSubtitulos {
@@ -90,13 +92,14 @@ export const MEDIDAS_SUB = {
   /** El máximo de renglones de los subtítulos nuevos (1-3); los proyectos sin `renglones` no tienen límite. */
   renglones: 2,
   /**
-   * El ancho de cada letra con que se parten las páginas y los renglones, en `em`: mayúscula, minúscula (o signo) y
-   * espacio. Es una estimación holgada (Inter ExtraBold mide 0,68 / 0,56 / 0,22): los tres renderers parten con
-   * ella, así que salen las mismas páginas y los mismos renglones aunque cada uno mida la letra a su manera.
+   * Lo que se reserva de cada renglón, en px de video, por plantilla: el relleno de lado a lado de la caja (`caja`,
+   * `tiktok`) o de la palabra que suena (`karaoke`), que el navegador suma al ancho del texto.
    */
-  anchoMayus: 0.74,
-  anchoMinus: 0.6,
-  anchoEspacio: 0.3,
+  reservaRenglon: { caja: 45, tiktok: 60, karaoke: 25 },
+  /** Cuánto crece la palabra que suena, por plantilla (`transform: scale` de la previa, `\fscx` del ASS). */
+  escalaActiva: { karaoke: 1.06 },
+  /** La parte del ancho de la caja que llenan las letras: lo que el navegador redondea al dibujar cada una. */
+  holguraRenglon: 0.98,
   /** Desde dónde, en fracción del alto, las apps verticales ponen sus botones y su texto: el Editor avisa. */
   franjaBotones: 0.84,
   /** El espaciado de letras de cada plantilla, en `em` (`letter-spacing`). */
@@ -163,48 +166,71 @@ export function cuadroVideo(formato?: string, resolucion?: string): { ancho: num
 
 // --- Páginas y renglones (Spec 22.B2, T7) ------------------------------------------------------------------------
 // Con un máximo de renglones, un subtítulo largo se parte en páginas que se suceden en el tiempo, y cada página en
-// renglones parejos. Todo se mide con los anchos de letra de la tabla, no con la fuente: la previa, Remotion y el ASS
-// dibujan las mismas páginas con los mismos saltos de línea. `unir.py` lleva la misma cuenta (`paginar_subtitulos`),
-// y `server/subtitulos.test.ts` compara las dos.
+// renglones parejos, dibujados con un salto explícito y sin que el navegador parta otro. Se mide con los avances reales
+// de cada fuente (`assets/fonts/anchos.json` de video-base, que hace `scripts/anchos_fuentes.py` de los mismos TTF que
+// dibujan los tres), no con la fuente cargada: la previa, Remotion y el ASS dibujan las mismas páginas con los mismos
+// renglones. `unir.py` lleva la misma cuenta (`paginar_subtitulos`) con la misma tabla, y `server/subtitulos.test.ts`
+// compara las dos. Ningún renglón pasa del ancho de la caja: una palabra más larga que el renglón se parte.
+
+type TablaFuente = { otro: number; anchos: (number | null)[] }
+const TABLA = ANCHOS as { caracteres: string; fuentes: Record<string, TablaFuente> }
+const INDICE = new Map(Array.from(TABLA.caracteres).map((c, i) => [c, i]))
 
 /** Las plantillas que dejan el texto como está; las demás lo dibujan en mayúsculas. */
 const SIN_MAYUSCULAS = new Set(['minimal', 'tiktok'])
+/** El peso con que la previa y Remotion dibujan Inter en cada plantilla (`font-weight` de `.monitor-sub`). */
+const PESO_INTER: Record<string, number> = { minimal: 700, tiktok: 750, karaoke: 900 }
 
 /** El texto como lo dibuja la plantilla. */
 export function enCaja(texto: string, plantilla?: string): string {
   return SIN_MAYUSCULAS.has(plantilla ?? 'clasico') ? texto : texto.toUpperCase()
 }
 
-/** El ancho estimado de una palabra, en `em`, con el espaciado de letras de la plantilla. */
-export function anchoEm(palabra: string, espaciado: number): number {
-  let mayus = 0
-  let otras = 0
-  for (const c of Array.from(palabra)) {
-    if (c.toLowerCase() !== c) mayus++
-    else otras++
-  }
-  return mayus * MEDIDAS_SUB.anchoMayus + otras * MEDIDAS_SUB.anchoMinus + (mayus + otras) * espaciado
+/** La clave de la tabla de anchos de la fuente con que se dibujan los subtítulos. */
+export function fuenteDeAnchos(estilo: { plantilla?: string; fuente?: string }): string {
+  if (estilo.fuente && estilo.fuente !== 'inter' && TABLA.fuentes[estilo.fuente]) return estilo.fuente
+  return `inter-${PESO_INTER[estilo.plantilla ?? 'clasico'] ?? 850}`
 }
 
-/** El ancho de las palabras `[desde, hasta)` en un renglón. */
-function anchoRenglon(anchos: number[], espacio: number, desde: number, hasta: number): number {
+/** El ancho de un texto en `em` con los avances de `fuente`, más el espaciado de letras de la plantilla. */
+export function anchoEm(texto: string, espaciado: number, fuente: string): number {
+  const f = TABLA.fuentes[fuente]
   let w = 0
-  for (let i = desde; i < hasta; i++) w = i > desde ? w + espacio + anchos[i] : anchos[i]
+  for (const c of Array.from(texto)) {
+    const i = INDICE.get(c)
+    w += (i === undefined ? null : f.anchos[i]) ?? f.otro
+    w += espaciado
+  }
   return w
 }
 
-/** Los renglones que hace el navegador (corte voraz): cuántas palabras lleva cada uno. */
-export function renglonesVoraces(anchos: number[], espacio: number, util: number): number[] {
+/** Una pieza que se dibuja: una palabra o, si no cabía en un renglón, un trozo de ella (`pegada` al anterior). */
+export interface Ficha {
+  t: string
+  /** La palabra de la página a la que pertenece (su tiempo), si el subtítulo los tiene. */
+  p?: number
+  pegada?: true
+}
+
+/** El ancho de las fichas `[desde, hasta)` en un renglón: sin espacio antes de una pegada. */
+function anchoRenglon(anchos: number[], seps: number[], desde: number, hasta: number): number {
+  let w = 0
+  for (let i = desde; i < hasta; i++) w = i > desde ? w + seps[i] + anchos[i] : anchos[i]
+  return w
+}
+
+/** Los renglones que hace el corte voraz: cuántas fichas lleva cada uno. */
+export function renglonesVoraces(anchos: number[], seps: number[], util: number): number[] {
   const out: number[] = []
   let n = 0
   let w = 0
-  for (const a of anchos) {
-    if (n > 0 && w + espacio + a > util) {
+  for (let i = 0; i < anchos.length; i++) {
+    if (n > 0 && w + seps[i] + anchos[i] > util) {
       out.push(n)
       n = 1
-      w = a
+      w = anchos[i]
     } else {
-      w = n > 0 ? w + espacio + a : a
+      w = n > 0 ? w + seps[i] + anchos[i] : anchos[i]
       n++
     }
   }
@@ -213,7 +239,7 @@ export function renglonesVoraces(anchos: number[], espacio: number, util: number
 }
 
 /** `k` renglones parejos: el corte que deja el renglón más largo lo más corto posible (el primero que lo logra). */
-export function renglonesParejos(anchos: number[], espacio: number, k: number): number[] {
+export function renglonesParejos(anchos: number[], seps: number[], k: number): number[] {
   const n = anchos.length
   if (k <= 1 || n <= 1) return n ? [n] : []
   let mejor: number[] = [n]
@@ -221,7 +247,7 @@ export function renglonesParejos(anchos: number[], espacio: number, k: number): 
   const probar = (desde: number, quedan: number, cortes: number[], maxW: number): void => {
     if (maxW >= mejorW) return
     if (quedan === 1) {
-      const w = Math.max(maxW, anchoRenglon(anchos, espacio, desde, n))
+      const w = Math.max(maxW, anchoRenglon(anchos, seps, desde, n))
       if (w < mejorW) {
         mejorW = w
         mejor = [...cortes, n - desde]
@@ -229,36 +255,35 @@ export function renglonesParejos(anchos: number[], espacio: number, k: number): 
       return
     }
     for (let hasta = desde + 1; hasta <= n - (quedan - 1); hasta++) {
-      probar(hasta, quedan - 1, [...cortes, hasta - desde], Math.max(maxW, anchoRenglon(anchos, espacio, desde, hasta)))
+      probar(hasta, quedan - 1, [...cortes, hasta - desde], Math.max(maxW, anchoRenglon(anchos, seps, desde, hasta)))
     }
   }
   probar(0, Math.min(k, n), [], 0)
   return mejor
 }
 
-/** Las páginas `[desde, hasta)` de un subtítulo con `max` renglones como mucho, de largo parejo. */
-export function paginas(anchos: number[], espacio: number, util: number, max: number): [number, number][] {
+/** Las páginas `[desde, hasta)` de fichas con `max` renglones como mucho, de largo parejo. */
+export function paginas(anchos: number[], seps: number[], util: number, max: number): [number, number][] {
   const n = anchos.length
   if (!n) return []
-  const total = renglonesVoraces(anchos, espacio, util).length
+  const total = renglonesVoraces(anchos, seps, util).length
   if (total <= max) return [[0, n]]
   const objetivo = Math.ceil(total / max)
   const out: [number, number][] = []
   let desde = 0
   while (desde < n) {
     const quedan = Math.max(1, objetivo - out.length)
-    const resto = anchos.slice(desde)
-    if (quedan === 1 && renglonesVoraces(resto, espacio, util).length <= max) {
+    if (quedan === 1 && renglonesVoraces(anchos.slice(desde), seps.slice(desde), util).length <= max) {
       out.push([desde, n])
       break
     }
-    const meta = anchoRenglon(anchos, espacio, desde, n) / quedan
+    const meta = anchoRenglon(anchos, seps, desde, n) / quedan
     let hasta = desde + 1
     let w = anchos[desde]
     while (hasta < n) {
-      const mas = espacio + anchos[hasta]
+      const mas = seps[hasta] + anchos[hasta]
       if (w + mas / 2 > meta) break
-      if (renglonesVoraces(anchos.slice(desde, hasta + 1), espacio, util).length > max) break
+      if (renglonesVoraces(anchos.slice(desde, hasta + 1), seps.slice(desde, hasta + 1), util).length > max) break
       w += mas
       hasta++
     }
@@ -266,6 +291,36 @@ export function paginas(anchos: number[], espacio: number, util: number, max: nu
     desde = hasta
   }
   return out
+}
+
+/** Las fichas de unas palabras: cada una entera, o en trozos de letras si es más ancha que el renglón. */
+function fichasDe(
+  palabras: string[],
+  medir: (t: string) => number,
+  util: number
+): { fichas: { t: string; i: number; pegada: boolean }[]; anchos: number[] } {
+  const fichas: { t: string; i: number; pegada: boolean }[] = []
+  const anchos: number[] = []
+  palabras.forEach((palabra, i) => {
+    const w = medir(palabra)
+    if (w <= util) {
+      fichas.push({ t: palabra, i, pegada: false })
+      anchos.push(w)
+      return
+    }
+    let trozo = ''
+    for (const c of Array.from(palabra)) {
+      if (trozo && medir(trozo + c) > util) {
+        fichas.push({ t: trozo, i, pegada: fichas.length > 0 && fichas[fichas.length - 1].i === i })
+        anchos.push(medir(trozo))
+        trozo = ''
+      }
+      trozo += c
+    }
+    fichas.push({ t: trozo, i, pegada: fichas.length > 0 && fichas[fichas.length - 1].i === i })
+    anchos.push(medir(trozo))
+  })
+  return { fichas, anchos }
 }
 
 /** Un subtítulo como lo guarda el Editor (lo que importa para partirlo). */
@@ -277,69 +332,128 @@ export interface SubParaPaginar {
   palabras?: { t: string; s: number; e: number }[]
 }
 
-/** Una página: un subtítulo más, con cuántas palabras lleva cada renglón. */
-export type Pagina<S extends SubParaPaginar> = S & { lineas: number[] }
+/** Una página: un subtítulo más, con sus fichas y cuántas lleva cada renglón. */
+export type Pagina<S extends SubParaPaginar> = S & { fichas: Ficha[]; lineas: number[] }
 
-/**
- * Los subtítulos partidos en páginas de `estilo.renglones` renglones como mucho, cada una con sus renglones parejos.
- * Sin `renglones` (los proyectos de antes) vuelven tal cual, sin límite y con el corte del navegador.
- */
-export function paginarSubtitulos<S extends SubParaPaginar>(
-  subs: S[],
+/** El ancho útil de un renglón en `em`, la tabla de la fuente y la separación entre palabras. */
+function medidasDe(
   video: { ancho: number; alto: number },
-  estilo: { renglones?: number; tamano?: number; plantilla?: string }
-): (S | Pagina<S>)[] {
-  const max = estilo.renglones
-  if (!max) return subs
+  estilo: { tamano?: number; plantilla?: string; fuente?: string }
+): { util: number; espacio: number; medir: (t: string) => number } {
   const letra = letraSubtitulos(video, estilo.tamano)
   const plantilla = estilo.plantilla ?? 'clasico'
   const espaciado =
     MEDIDAS_SUB.espaciado[plantilla as keyof typeof MEDIDAS_SUB.espaciado] ?? MEDIDAS_SUB.espaciado.clasico
-  const util = (video.ancho * (1 - 2 * MEDIDAS_SUB.margenX)) / letra
-  const espacio = MEDIDAS_SUB.anchoEspacio + espaciado
+  const reserva = MEDIDAS_SUB.reservaRenglon[plantilla as keyof typeof MEDIDAS_SUB.reservaRenglon] ?? 0
+  const escala = MEDIDAS_SUB.escalaActiva[plantilla as keyof typeof MEDIDAS_SUB.escalaActiva] ?? 1
+  const caja = video.ancho * (1 - 2 * MEDIDAS_SUB.margenX) * MEDIDAS_SUB.holguraRenglon
+  const util = (caja / escala - reserva) / letra
+  const fuente = fuenteDeAnchos(estilo)
+  return {
+    util,
+    espacio: anchoEm(' ', espaciado, fuente),
+    medir: (t) => anchoEm(enCaja(t, plantilla), espaciado, fuente)
+  }
+}
+
+/**
+ * Los subtítulos partidos en páginas de `estilo.renglones` renglones como mucho, cada una con sus fichas y sus
+ * renglones parejos. Sin `renglones` (los proyectos de antes) vuelven tal cual, sin límite y con el corte del navegador.
+ */
+export function paginarSubtitulos<S extends SubParaPaginar>(
+  subs: S[],
+  video: { ancho: number; alto: number },
+  estilo: { renglones?: number; tamano?: number; plantilla?: string; fuente?: string }
+): (S | Pagina<S>)[] {
+  const max = estilo.renglones
+  if (!max) return subs
+  const { util, espacio, medir } = medidasDe(video, estilo)
   return subs.flatMap((sub) => {
     const conPalabras = !!sub.palabras?.length
     const palabras = conPalabras
       ? (sub.palabras ?? []).map((p) => p.t)
       : sub.texto.split(/\s+/).filter((p) => p.length > 0)
     if (!palabras.length) return [sub]
-    const anchos = palabras.map((p) => anchoEm(enCaja(p, plantilla), espaciado))
-    const pags = paginas(anchos, espacio, util, max)
-    // Sin tiempos por palabra, cada página dura lo que sus letras.
-    const letras = palabras.map((p) => Array.from(p).length)
+    const { fichas, anchos } = fichasDe(palabras, medir, util)
+    const seps = fichas.map((f) => (f.pegada ? 0 : espacio))
+    const pags = paginas(anchos, seps, util, max)
+    const letras = fichas.map((f) => Array.from(f.t).length)
     const totalLetras = letras.reduce((a, b) => a + b, 0) || 1
-    const inicioDe = (i: number): number => {
-      if (conPalabras) return (sub.palabras ?? [])[i].s
+    // Sin tiempos por palabra, cada página dura lo que sus letras; una palabra partida, lo que sus letras en ella.
+    const inicioDe = (k: number): number => {
+      if (conPalabras) {
+        const w = (sub.palabras ?? [])[fichas[k].i]
+        let antes = 0
+        let total = 0
+        for (let j = 0; j < fichas.length; j++) {
+          if (fichas[j].i !== fichas[k].i) continue
+          if (j < k) antes += letras[j]
+          total += letras[j]
+        }
+        return antes ? w.s + ((w.e - w.s) * antes) / total : w.s
+      }
       let antes = 0
-      for (let j = 0; j < i; j++) antes += letras[j]
+      for (let j = 0; j < k; j++) antes += letras[j]
       return sub.inicio + ((sub.fin - sub.inicio) * antes) / totalLetras
     }
     return pags.map(([desde, hasta], k): Pagina<S> => {
       const inicio = k === 0 ? sub.inicio : Math.min(sub.fin, Math.max(sub.inicio, inicioDe(desde)))
       const fin = k === pags.length - 1 ? sub.fin : Math.min(sub.fin, Math.max(sub.inicio, inicioDe(hasta)))
+      const trozo = fichas.slice(desde, hasta)
+      const primera = trozo[0].i
       const lineas = renglonesParejos(
         anchos.slice(desde, hasta),
-        espacio,
-        renglonesVoraces(anchos.slice(desde, hasta), espacio, util).length
+        seps.slice(desde, hasta),
+        renglonesVoraces(anchos.slice(desde, hasta), seps.slice(desde, hasta), util).length
       )
+      const texto = trozo.map((f, j) => (j > 0 && !f.pegada ? ' ' : '') + f.t).join('')
       return {
         ...sub,
         id: k === 0 ? sub.id : `${sub.id}-${k + 1}`,
         inicio,
         fin,
-        texto: palabras.slice(desde, hasta).join(' '),
-        ...(conPalabras ? { palabras: (sub.palabras ?? []).slice(desde, hasta) } : {}),
+        texto,
+        ...(conPalabras ? { palabras: (sub.palabras ?? []).slice(primera, trozo[trozo.length - 1].i + 1) } : {}),
+        fichas: trozo.map((f, j) => ({
+          t: f.t,
+          ...(conPalabras ? { p: f.i - primera } : {}),
+          ...(f.pegada && j > 0 ? { pegada: true as const } : {})
+        })),
         lineas
       }
     })
   })
 }
 
+/** El ancho de cada renglón de una página en `em`, con la misma cuenta (para comprobar que ninguno se pasa). */
+export function anchosDeRenglones(
+  pagina: { fichas: Ficha[]; lineas: number[] },
+  video: { ancho: number; alto: number },
+  estilo: { tamano?: number; plantilla?: string; fuente?: string }
+): { anchos: number[]; util: number } {
+  const { util, espacio, medir } = medidasDe(video, estilo)
+  const anchos: number[] = []
+  let k = 0
+  for (const n of pagina.lineas) {
+    const fs = pagina.fichas.slice(k, k + n)
+    anchos.push(
+      anchoRenglon(
+        fs.map((f) => medir(f.t)),
+        fs.map((f, j) => (j > 0 && f.pegada ? 0 : espacio)),
+        0,
+        fs.length
+      )
+    )
+    k += n
+  }
+  return { anchos, util }
+}
+
 /** Cuántos renglones ocupa un subtítulo con la cuenta de la tabla (con límite, los de su página más larga). */
 export function renglonesDe(
   sub: SubParaPaginar,
   video: { ancho: number; alto: number },
-  estilo: { renglones?: number; tamano?: number; plantilla?: string }
+  estilo: { renglones?: number; tamano?: number; plantilla?: string; fuente?: string }
 ): number {
   const conLimite = paginarSubtitulos([sub], video, { ...estilo, renglones: estilo.renglones ?? 99 })
   return Math.max(1, ...conLimite.map((p) => ('lineas' in p ? p.lineas.length : 1)))
@@ -352,7 +466,7 @@ export function renglonesDe(
 export function entraEnFranjaBotones(
   subs: SubParaPaginar[],
   video: { ancho: number; alto: number },
-  estilo: { renglones?: number; tamano?: number; plantilla?: string; posicionY?: number }
+  estilo: { renglones?: number; tamano?: number; plantilla?: string; fuente?: string; posicionY?: number }
 ): boolean {
   if (video.alto <= video.ancho || !subs.length) return false
   const n = Math.max(...subs.map((s) => renglonesDe(s, video, estilo)))
