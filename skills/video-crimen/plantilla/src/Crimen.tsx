@@ -17,7 +17,7 @@ import gsap from "gsap";
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
 import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import json from "./edicion.json";
-import { conCapas, entradaEn, leerEdicion, type Edicion } from "./edicion";
+import { conCapas, corrimiento, entradaEn, leerEdicion, type Edicion } from "./edicion";
 
 /** El cuadro que toca de un clip, como imagen: su tramo empieza en el cuadro 0 de su `Sequence`. */
 const Cuadros: FC<{ id: string; n: number; alfa: boolean; filtro?: string | null }> = ({ id, n, alfa, filtro }) => {
@@ -166,7 +166,12 @@ export const Crimen: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   const linea = useRef<gsap.core.Timeline | null>(null);
   const [fuentes] = useState(() => delayRender("Las fuentes del estilo y la edición a mano"));
   // La edición a mano (`public/edicion.json`, V8) con las capas que salen de ella; hasta leerla, nada se monta.
-  const [vista, setVista] = useState<{ edicion: Edicion; clips: Clip[]; corridas: Record<string, number> } | null>(null);
+  const [vista, setVista] = useState<{
+    edicion: Edicion;
+    clips: Clip[];
+    corridas: Record<string, number>;
+    finales: Record<string, number>;
+  } | null>(null);
 
   // Las fuentes y la edición a mano se leen antes de soltar el cuadro: la entrada de escena elegida y las capas
   // cambiadas ya están en el primer fotograma. Si el archivo no está, todo queda por omisión.
@@ -178,14 +183,15 @@ export const Crimen: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   }, []);
 
   // La línea de tiempo, una vez montadas las capas. Con `gsap.context`, los `#id` se buscan solo dentro de este video.
-  // Lo que anima una capa movida (el sello de la tarjeta, el karaoke de una línea) se corre con ella.
+  // Lo que anima una capa movida (el sello de la tarjeta, el karaoke de una línea) se corre con su inicio; una salida
+  // iría con su fin (`corrimiento`), pero el expediente no tiene: sale en corte seco.
   useLayoutEffect(() => {
     if (!vista) return;
     const ctx = gsap.context(() => {
       new Function("gsap", datos.pre)(gsap);
       const tl = gsap.timeline({ paused: true });
       new Function("gsap", "tl", datos.js)(gsap, tl);
-      correr(tl, raiz.current!, vista.corridas, datos.fps);
+      correr(tl, raiz.current!, vista, datos.fps);
       repartir(tl, raiz.current!);
       linea.current = tl;
     }, raiz.current!);
@@ -262,15 +268,24 @@ export const Crimen: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   );
 };
 
-/** Corre `corridas[id]` cuadros cada animación de la línea cuyo objetivo está dentro de la capa `id` (una capa que el
- *  Editor movió): el sello de la tarjeta o el karaoke de sus palabras entran con ella, no en su sitio de antes. */
-function correr(tl: gsap.core.Timeline, raiz: HTMLElement, corridas: Record<string, number>, fps: number) {
-  for (const [id, df] of Object.entries(corridas)) {
+/** Corre cada animación de la línea cuyo objetivo está dentro de una capa que el Editor movió o recortó, lo que diga
+ *  `corrimiento` (`edicion.ts`, igual en los cinco estilos con capas editables): la entrada, el karaoke y lo demás van
+ *  con su inicio; una salida (la que apaga la capa), con su fin. Así no se apaga antes de tiempo si se alarga, ni se
+ *  corta sin apagarse si se acorta. */
+function correr(
+  tl: gsap.core.Timeline,
+  raiz: HTMLElement,
+  cambios: { corridas: Record<string, number>; finales: Record<string, number> },
+  fps: number,
+) {
+  for (const id of new Set([...Object.keys(cambios.corridas), ...Object.keys(cambios.finales)])) {
     const capa = raiz.querySelector(`#${CSS.escape(id)}`);
-    if (!capa || !df) continue;
-    for (const tw of tl.getChildren(false, true, false))
-      if (tw.targets().some((t: unknown) => t instanceof Element && capa.contains(t)))
+    if (!capa) continue;
+    for (const tw of tl.getChildren(false, true, false)) {
+      const df = corrimiento(tw.vars, id, cambios);
+      if (df && tw.targets().some((t: unknown) => t instanceof Element && capa.contains(t)))
         tw.startTime(Math.max(0, tw.startTime() + df / fps));
+    }
   }
 }
 
