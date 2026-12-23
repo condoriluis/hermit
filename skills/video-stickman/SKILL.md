@@ -240,8 +240,6 @@ pistas ya guardadas, «Exportar» las mezcla tal cual, sin el master de −14 LU
 
 **Con el MCP `editor`.** Lo que cambias tú de esa lista va por el MCP `editor`, nunca a mano en `recortes.json`:
 `timeline_leer` y luego `timeline_acciones` con `setVolume` (y su `ducking`), `setFade`, `move` o `delete` sobre el
-`audioId` de la pista, o `setCover` con una imagen de la carpeta del proyecto. Las pistas llegan a `recortes.json` la
-primera vez que el Editor guarda: antes, `timeline_leer` da `audios: []` y una acción sobre `dec-musica` contesta «No
-existe pista de audio»; entonces pídele al usuario que lo cambie en el Editor. El MCP no tiene acción para la entrada
+`audioId` de la pista, o `setCover` con una imagen de la carpeta del proyecto. El MCP no tiene acción para la entrada
 de un plano ni para los subtítulos: eso lo cambia el usuario en el Editor. No escribas `public/edicion.json` a mano: es
 su edición.
