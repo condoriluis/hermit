@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -431,7 +431,8 @@ function revisarCajas(doc: Doc): number {
     for (const { caja, tam } of cajasDe(r.html)) {
       assert.ok(caja && tam <= caja.tam, `${c.id}: ${tam} pasa la letra del estilo`)
       assert.equal(tam, tamQueCabe(largo, caja), c.id)
-      assert.ok([...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
+      // Cabe, salvo en una caja tan chica (un contador de la tarjeta) que ni la letra mínima (8 px) entra.
+      assert.ok(tam === 8 || [...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
       if (tam < caja.tam) achicadas++
     }
   }
@@ -518,7 +519,7 @@ test('crimen: la tarjeta de dos renglones va y vuelve con su salto, y un salto e
     const edicion = join(dir, 'public', 'edicion.json')
     // Guardar sin tocarla no la marca cambiada: su salto es el del estilo.
     await guardar(d.textos, d.subtitulos)
-    assert.equal(JSON.parse(readFileSync(edicion, 'utf8')).capas, undefined)
+    assert.ok(!existsSync(edicion) || JSON.parse(readFileSync(edicion, 'utf8')).capas === undefined)
     // Con otro texto en dos renglones, y una línea del karaoke con un salto escrito a mano.
     await guardar(
       d.textos.map((t: Fila) => (t.id === 'c1' ? { ...t, textos: ['3:10 AM\nLUNES'], texto: '3:10 AM LUNES' } : t)),

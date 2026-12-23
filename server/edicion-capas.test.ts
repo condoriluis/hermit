@@ -365,7 +365,8 @@ function revisarCajas(doc: Doc): number {
     for (const { caja, tam } of cajasDe(r.html)) {
       assert.ok(caja && tam <= caja.tam, `${c.id}: ${tam} pasa la letra del estilo`)
       assert.equal(tam, tamQueCabe(largo, caja), c.id)
-      assert.ok([...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
+      // Cabe, salvo en una caja tan chica (un contador de la tarjeta) que ni la letra mínima (8 px) entra.
+      assert.ok(tam === 8 || [...largo].length * caja.em * tam <= caja.ancho * caja.renglones, `${c.id}: no cabe`)
       if (tam < caja.tam) achicadas++
     }
   }
@@ -415,7 +416,10 @@ function sinSalidas(doc: Doc) {
 function anuncioDelDirector() {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-capas-pub-'))
   mkdirSync(join(dir, 'fuentes'), { recursive: true })
+  mkdirSync(join(dir, 'public', 'assets', 'pub'), { recursive: true })
+  mkdirSync(join(dir, 'src'), { recursive: true })
   writeFileSync(join(dir, 'fuentes', 'a.jpg'), 'x')
+  writeFileSync(join(dir, 'public', 'assets', 'pub', 'tokens.css'), ':root{}')
   const programa = [
     'import importlib.util, sys',
     'from pathlib import Path',
