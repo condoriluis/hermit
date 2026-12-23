@@ -835,3 +835,47 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
     rmSync(portada, { force: true })
   }
 })
+
+test('equipo.cjs codifica con los mismos argumentos que hermit.py (la medida y portada.mjs, como el export)', {
+  skip: !hay
+}, () => {
+  const scripts = join(VIDEO_BASE, 'scripts')
+  const version = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).stdout.split('\n')[0].trim()
+  const nombres = ['libx264', 'h264_nvenc', 'h264_qsv', 'h264_videotoolbox', 'h264_mf']
+  for (const nombre of nombres)
+    for (const calidad of [16, 18]) {
+      // equipo.cjs, con ese encoder ya medido con este FFmpeg (así no mide nada).
+      const appdata = mkdtempSync(join(carpeta, 'equipo-'))
+      mkdirSync(join(appdata, 'youtube'))
+      writeFileSync(join(appdata, 'youtube', 'equipo.json'), JSON.stringify({ encode: { nombre, ffmpeg: version } }))
+      const js = spawnSync(
+        'node',
+        [
+          '-e',
+          `require(${JSON.stringify(join(scripts, 'equipo.cjs'))}).encoderArgs(${calidad}).then((a) => console.log(JSON.stringify(a)))`
+        ],
+        { encoding: 'utf8', env: { ...process.env, APPDATA: appdata } }
+      )
+      assert.equal(js.status, 0, js.stderr)
+      const py = spawnSync(
+        python,
+        [
+          '-B',
+          '-c',
+          [
+            'import json, sys',
+            'sys.path.insert(0, sys.argv[1])',
+            'import hermit',
+            'hermit.encoder_medido = lambda: sys.argv[2]',
+            'print(json.dumps(hermit.encoder_video(int(sys.argv[3]))))'
+          ].join('\n'),
+          scripts,
+          nombre === 'libx264' ? '' : nombre,
+          String(calidad)
+        ],
+        { encoding: 'utf8' }
+      )
+      assert.equal(py.status, 0, py.stderr)
+      assert.deepEqual(JSON.parse(js.stdout), JSON.parse(py.stdout), `${nombre} a calidad ${calidad}`)
+    }
+})
