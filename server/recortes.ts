@@ -67,6 +67,7 @@ import {
   cambioDeCapa,
   huellaDeCapa,
   fuenteEn,
+  limpiarAjuste,
   normalizarAudios,
   normalizarAudioPistas,
   normalizarEstadoPista,
@@ -652,6 +653,30 @@ export function leerDeclaracion(
   return { audios, textos, subtitulos, escenas, ...(estiloSubtitulos ? { estiloSubtitulos } : {}) }
 }
 
+/** La declaración de un proyecto `post`, con la voz en el lugar del audio de su MP4 si es uno solo (`origenClip`). */
+const declaracionPost = (proyecto: string, clips: { nombre: string }[]) =>
+  leerDeclaracion(proyecto, clips.length === 1 ? clips[0].nombre : undefined)
+
+/**
+ * Las pistas que la declaración pone mientras `recortes.json` (`crudo`) no tenga las suyas: el GET del Editor y las
+ * acciones del agente (`leerDocumento`, el MCP `editor`) las sacan de aquí y ven la misma línea (issue 202). El MP4 ya
+ * trae ese audio quemado: al rearmarlo desde las pistas separadas no se suma otra vez, así que cada clip sin ajuste
+ * guardado sale mudo y con el audio separado (`mudos`), como lo guarda el Editor. `null`: la línea se queda como está.
+ */
+function pistasDeclaradas<T extends Clip>(
+  decl: { audios: PistaAudio[] } | null,
+  crudo: unknown,
+  clips: T[],
+  guardados: Record<string, AjusteClip>
+): { audios: PistaAudio[]; clips: T[]; mudos: T[] } | null {
+  const enArchivo = !!crudo && typeof crudo === 'object' && Array.isArray((crudo as { audios?: unknown }).audios)
+  if (!decl?.audios.length || enArchivo) return null
+  const mudos = clips
+    .filter((c) => !guardados[c.nombre])
+    .map((c) => ({ ...c, silencio: true, audioSeparado: true, volumen: 0 }))
+  return { audios: decl.audios, clips: clips.map((c) => mudos.find((m) => m.nombre === c.nombre) ?? c), mudos }
+}
+
 /** Una capa de `clips[]` tal como llega del archivo: cada campo se comprueba al usarlo. */
 type CapaDeclarada = { id?: unknown; f0?: unknown; f1?: unknown; html?: unknown; pieza?: unknown; editable?: unknown }
 
@@ -1148,8 +1173,10 @@ export function recortes(
     let pistaVideo: EstadoPista | undefined
     let pistaAudio: EstadoPista | undefined
     let audioPistas: Record<string, EstadoPistaAudio> | undefined
+    let guardado: unknown
     try {
       const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+      guardado = crudo
       audios = normalizarAudios(crudo)
       ajustes = normalizarRecortes(crudo, nombres, duraciones)
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
@@ -1162,6 +1189,17 @@ export function recortes(
       pistaAudio = normalizarEstadoPista(crudo?.pistaAudio)
       audioPistas = normalizarAudioPistas(crudo?.audioPistas)
     } catch {}
+    // Las pistas que el Editor muestra de la declaración: el agente las ve y las cambia igual, y la primera acción que
+    // guarda las deja en `recortes.json` con sus clips mudos, como el primer guardado del Editor.
+    const declaradas =
+      modo === 'post' ? pistasDeclaradas(declaracionPost(proyecto, clips), guardado, clips, ajustes) : null
+    if (declaradas) {
+      audios = declaradas.audios
+      for (const c of declaradas.mudos) {
+        const ajuste = limpiarAjuste(c, c.duracion)
+        if (ajuste) ajustes[c.nombre] = ajuste
+      }
+    }
     const doc: RecortesDoc = serializarRecortes(ajustes, nombres, audios, orden, {
       textos,
       subtitulos,
@@ -1172,7 +1210,7 @@ export function recortes(
       pistaAudio,
       audioPistas
     })
-    return { modo, clipsBase: clips, doc }
+    return { modo, clipsBase: declaradas?.clips ?? clips, doc }
   }
 
   function estadoConLog(proyecto: string) {
@@ -1988,11 +2026,11 @@ export function recortes(
       let pistaVideo: EstadoPista | undefined
       let pistaAudio: EstadoPista | undefined
       let audioPistas: Record<string, EstadoPistaAudio> | undefined
-      let audiosEnArchivo = false
+      let guardado: unknown
       let clipsGuardados: Record<string, AjusteClip> = {}
       try {
         const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
-        audiosEnArchivo = !!crudo && typeof crudo === 'object' && Array.isArray((crudo as any).audios)
+        guardado = crudo
         audios = normalizarAudios(crudo)
         clipsGuardados = normalizarRecortes(crudo, nombres, duraciones)
         for (const [k, v] of Object.entries(clipsGuardados)) {
@@ -2018,14 +2056,12 @@ export function recortes(
       let escenasDecl: { nombre: string; desde: number; hasta: number }[] = []
       let subtitulosPropios = false
       if (modo === 'post') {
-        const decl = leerDeclaracion(proyecto, clips.length === 1 ? clips[0].nombre : undefined)
+        const decl = declaracionPost(proyecto, clips)
         if (decl) {
-          if (!audiosEnArchivo && decl.audios.length) {
-            audios = decl.audios
-            // El MP4 ya trae ese audio quemado: al rearmarlo desde las pistas separadas no se suma otra vez.
-            clipsRespuesta = clips.map((c) =>
-              clipsGuardados[c.nombre] ? c : { ...c, silencio: true, audioSeparado: true, volumen: 0 }
-            )
+          const declaradas = pistasDeclaradas(decl, guardado, clips, clipsGuardados)
+          if (declaradas) {
+            audios = declaradas.audios
+            clipsRespuesta = declaradas.clips
           }
           // Los textos van quemados en el MP4: sus filas son de referencia (`ref`) —se ven y se recorren, pero ni se
           // guardan ni se vuelven a quemar— así que siempre se rearman de la declaración vigente.
