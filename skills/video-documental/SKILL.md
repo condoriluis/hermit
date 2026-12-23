@@ -147,13 +147,18 @@ servidor: ya sirvieron) y `sfx-cues.txt` (el intermedio del sonido: lo escribe e
 pasada). No escribas scripts ni logs sueltos en la raíz ni en `fuentes/`: lo de un solo uso va a `$TEMP`. Se quedan a
 propósito `fuentes/` (la grabación y su procedencia), `work/` (la transcripción y los datos de la edición),
 `public/assets/m/` (el material ya tratado), `public/sonido.wav` y `public/sonido/` (la mezcla del video y las pistas
-por separado que el monitor en vivo y la línea de tiempo muestran —la base y cada efecto en su golpe—, que escribe
-`pistas_de_audio` del director con `pistas.py` de video-base; el render final sigue saliendo de `sonido.wav`),
+por separado que el monitor en vivo y la línea de tiempo muestran —la voz, la cama y cada efecto en su golpe—, que
+escribe `pistas_de_audio` del director con `pistas.py` de video-base; el render final sigue saliendo de `sonido.wav`),
 `revision/` (la hoja y lo revisado), `FUENTES.md`,
 `momentos.md`, `portada.png` y `out/final.mp4`.
 
 **Música**: si el usuario dio una canción, cópiala a `public/assets/music/` antes de `hacer.py`: va de cama bajo la voz,
 baja en el negro y se corta en los momentos con `remate`.
+
+**En el Editor** el video se abre por partes, de solo lectura por ahora: la voz y la cama en dos pistas, cada efecto,
+las líneas de subtítulos con sus palabras y sus tiempos, y las capas con nombre (las palabras grandes como textos; las
+fotos, los clips, las páginas y tu cámara como material). Lo declara el director en `src/edicion.json`
+(`docs/agents/editor-declaracion.md`); para cambiar algo, cambia `momentos.json` y vuelve a lanzar `hacer.py`.
 
 Si el video necesita de verdad algo que no cabe en `momentos.json`, dilo al usuario: falta en el director.
 
