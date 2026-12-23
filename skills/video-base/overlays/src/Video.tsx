@@ -39,7 +39,9 @@ function letraDe(ancho: number, alto: number, tamano: number | undefined, factor
 }
 
 type Palabra = { t: string; s: number; e: number }
-type Subtitulo = { id: string; inicio: number; fin: number; texto: string; palabras?: Palabra[] }
+// `lineas`: cuántas palabras lleva cada renglón de una página (`paginar_subtitulos` de unir.py, con máximo de
+// renglones). Sin él, el navegador parte la línea como siempre.
+type Subtitulo = { id: string; inicio: number; fin: number; texto: string; palabras?: Palabra[]; lineas?: number[] }
 type Texto = {
   id: string
   texto: string
@@ -53,6 +55,7 @@ type Texto = {
   fondo?: string
   fuente?: string
   animacion?: string
+  tamano?: number
 }
 
 export type OverlaysProps = {
@@ -65,6 +68,7 @@ export type OverlaysProps = {
   subEstilo?: {
     plantilla?: string
     tamano?: number
+    renglones?: number
     posicionY?: number
     color?: string
     acento?: string
@@ -94,6 +98,8 @@ export const Video: React.FC<OverlaysProps> = (props) => {
   const color = est.color ?? COLOR_TEXTO
 
   const sub = estado.sub && subtitulos ? subtitulos[estado.sub.i] : undefined
+  // Dónde empieza cada renglón de la página (después de la primera palabra).
+  const cortes = new Set((sub?.lineas ?? []).slice(0, -1).map((_, j, ls) => ls.slice(0, j + 1).reduce((a, b) => a + b, 0)))
 
   return (
     <AbsoluteFill style={{ background: 'transparent' }}>
@@ -108,7 +114,10 @@ export const Video: React.FC<OverlaysProps> = (props) => {
                   left: `${(ov.x ?? 0.5) * 100}%`,
                   top: `${(ov.y ?? 0.22) * 100}%`,
                   transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${extraT}`,
-                  fontSize: `${letraTexto}px`,
+                  // Un texto con tamaño propio no depende de los subtítulos ni del 50 % que deja `left`: llega al
+                  // `textosAncho` del cuadro. Los de antes, como siempre.
+                  fontSize: `${ov.tamano ? letraDe(ancho, alto, ov.tamano, 1, MEDIDAS.textosMinima) : letraTexto}px`,
+                  ...(ov.tamano ? { width: 'max-content', maxWidth: `${MEDIDAS.textosAncho * 100}%` } : {}),
                   color: ov.color ?? COLOR_TEXTO,
                   ...(ov.fondo ? { background: ov.fondo } : {}),
                   ...(ov.fuente && ov.fuente !== 'inter' && FAMILIAS[ov.fuente]
@@ -128,6 +137,7 @@ export const Video: React.FC<OverlaysProps> = (props) => {
               top: `${(est.posicionY ?? MEDIDAS.posicionY) * 100}%`,
               fontSize: `${letraSub}px`,
               color,
+              ...(sub.lineas ? { whiteSpace: 'nowrap' } : {}),
               ...(est.fuente && est.fuente !== 'inter' && FAMILIAS[est.fuente]
                 ? { fontFamily: `'${FAMILIAS[est.fuente]}', sans-serif` }
                 : {}),
@@ -150,12 +160,19 @@ export const Video: React.FC<OverlaysProps> = (props) => {
                         className={activa && tpl === 'karaoke' ? 'sub-pal-activa' : undefined}
                         style={palStyle}
                       >
-                        {idx > 0 ? ' ' : ''}
+                        {cortes.has(idx) ? <br /> : idx > 0 ? ' ' : ''}
                         {w.t}
                       </span>
                     )
                   })
-                : sub.texto}
+                : sub.lineas
+                  ? sub.texto.split(/\s+/).filter(Boolean).map((t, idx) => (
+                      <span key={`${sub.id}-${idx}`}>
+                        {cortes.has(idx) ? <br /> : idx > 0 ? ' ' : ''}
+                        {t}
+                      </span>
+                    ))
+                  : sub.texto}
             </span>
           </div>
         )}
