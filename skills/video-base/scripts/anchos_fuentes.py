@@ -5,10 +5,9 @@ tres sitios que los dibujan: la previa y la tabla de `shared/subtitulos.ts` (`pa
 (`paginar_subtitulos`), que la lleva a Remotion y al ASS. Por eso salen las mismas páginas en los tres.
 
 Cada fuente lleva el avance de cada carácter de `CARACTERES`, en `em`, leído de su TTF (`cmap` y `hmtx`), y `otro`: el
-más ancho de todos, para lo que no está en la lista. Inter, que la previa dibuja con la variable a 700, 750, 850 y 900
-según la plantilla, se mide con las estáticas de los pesos que la rodean (Bold 700, ExtraBold 800, Black 900), el más
-ancho de los dos letra por letra: la variable interpola entre ellos, así que el renglón nunca sale más ancho de lo
-medido (no todas las letras crecen con el peso: el espacio, la F y la U se angostan). Solo usa la biblioteca estándar.
+más ancho de todos, para lo que no está en la lista. Inter va por peso, cada uno con la cara estática que dibujan la
+previa, Remotion y el ASS (Bold 700, ExtraBold 800, Black 900). Si una entrada lleva varios archivos, se toma el más
+ancho de ellos letra por letra. Solo usa la biblioteca estándar.
 
     python anchos_fuentes.py            escribe assets/fonts/anchos.json
     python anchos_fuentes.py --salida - lo imprime (el test lo compara con el del repo)
@@ -30,11 +29,10 @@ CARACTERES = (
 )
 
 # Cada id de `FUENTES_TEXTO` (shared/recortes.ts) con el archivo que dibujan la previa y Remotion (estilos.css). Inter va
-# por peso (`inter-<peso>`), con las estáticas que rodean ese peso.
+# por peso (`inter-<peso>`), con la estática de ese peso.
 ARCHIVOS: dict[str, str | tuple[str, ...]] = {
     "inter-700": "Inter-Bold.ttf",
-    "inter-750": ("Inter-Bold.ttf", "Inter-ExtraBold.ttf"),
-    "inter-850": ("Inter-ExtraBold.ttf", "Inter-Black.ttf"),
+    "inter-800": "Inter-ExtraBold.ttf",
     "inter-900": "Inter-Black.ttf",
     "anton": "Anton-Regular.ttf",
     "archivo": "ArchivoBlack-Regular.ttf",
