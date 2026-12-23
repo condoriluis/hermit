@@ -427,8 +427,9 @@ def _tasa(br: tuple[str, str, str]) -> list[str]:
 _ENCODERS = {
     # NVIDIA (en cualquier sistema): VBR con CQ, como un CRF; con bitrate, VBR a esa tasa.
     "h264_nvenc": lambda c, br: ["-c:v", "h264_nvenc", "-rc", "vbr", *(_tasa(br) if br else ["-cq", str(min(51, c))]), "-preset", "p4", "-pix_fmt", "yuv420p"],
-    # Intel Quick Sync: calidad por ICQ (`global_quality`, 1-51, menor = mejor); con bitrate, VBR.
-    "h264_qsv": lambda c, br: ["-c:v", "h264_qsv", "-preset", "medium", *(_tasa(br) if br else ["-global_quality", str(min(51, c + 4))]), "-pix_fmt", "yuv420p"],
+    # Intel Quick Sync: calidad por ICQ (`global_quality`, 1-51, menor = mejor); con bitrate, VBR. Toma NV12, no
+    # yuv420p (los mismos 4:2:0 de 8 bits, en otro orden): con yuv420p FFmpeg avisaba y elegía NV12 por su cuenta.
+    "h264_qsv": lambda c, br: ["-c:v", "h264_qsv", "-preset", "medium", *(_tasa(br) if br else ["-global_quality", str(min(51, c + 4))]), "-pix_fmt", "nv12"],
     # Apple (todo Mac): VideoToolbox, `-q:v` de 1 a 100; con bitrate, su tasa media y su tope.
     "h264_videotoolbox": lambda c, br: ["-c:v", "h264_videotoolbox", *(_tasa(br) if br else ["-q:v", "65"])],
     # Windows sin más: Media Foundation, por calidad o VBR con tope.
@@ -439,7 +440,7 @@ _ENCODERS = {
 # HEVC (H.265) por hardware: los mismos encoders con su variante hevc; sin él, libx265 por software.
 _ENCODERS_HEVC = {
     "h264_nvenc": lambda c, br: ["-c:v", "hevc_nvenc", "-rc", "vbr", *(_tasa(br) if br else ["-cq", str(min(51, c + 6))]), "-preset", "p4", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-    "h264_qsv": lambda c, br: ["-c:v", "hevc_qsv", "-preset", "medium", *(_tasa(br) if br else ["-global_quality", str(min(51, c + 8))]), "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+    "h264_qsv": lambda c, br: ["-c:v", "hevc_qsv", "-preset", "medium", *(_tasa(br) if br else ["-global_quality", str(min(51, c + 8))]), "-pix_fmt", "nv12", "-tag:v", "hvc1"],
     "h264_videotoolbox": lambda c, br: ["-c:v", "hevc_videotoolbox", *(_tasa(br) if br else ["-q:v", "55"]), "-tag:v", "hvc1"],
     "h264_mf": lambda c, br: ["-c:v", "hevc_mf", *(["-rate_control", "pc_vbr", *_tasa(br)] if br else ["-rate_control", "quality", "-quality", "75"]), "-tag:v", "hvc1"],
 }
@@ -466,6 +467,22 @@ def encoder_video(calidad: int = 18, codec: str = "h264", bitrate: tuple[str, st
     libx265 (`encoder_software`). `bitrate` (tasa, tope, búfer) pide esa tasa en vez de la calidad `calidad`."""
     hacer = (_ENCODERS_HEVC if codec == "hevc" else _ENCODERS).get(encoder_medido())
     return hacer(calidad, bitrate) if hacer else encoder_software(calidad, codec, bitrate)
+
+
+def es_hardware(args: list[str]) -> bool:
+    """Si estos argumentos (de `encoder_video`) codifican con un encoder de hardware y no con libx264/libx265."""
+    return not args[1].startswith("lib")
+
+
+def encoder_para(ancho: int, alto: int, calidad: int = 18, codec: str = "h264",
+                 bitrate: tuple[str, str, str] | None = None) -> list[str]:
+    """`encoder_video` para un video de `ancho`×`alto`, si abre aquí hoy (`encoder_abre`); si no, por software. Lo usan
+    todos los scripts que codifican video para el usuario (unir.py, subtitulos.py)."""
+    args = encoder_video(calidad, codec, bitrate)
+    if not es_hardware(args) or encoder_abre(args, ancho, alto):
+        return args
+    print(f"El encoder {args[1]} no abre en esta computadora: se codifica por software.", flush=True)
+    return encoder_software(calidad, codec, bitrate)
 
 
 def encoder_abre(args: list[str], ancho: int, alto: int) -> bool:
