@@ -117,6 +117,8 @@ Este es el mapa:
   En la app que se vende solo la abre la copia del creador, por su llave de publicar (`server/permisos.ts`,
   capacidad `ideas`); la página Clips (`clips`, con `/api/en-vivo`) y las cards `soloCreador` (`privadas`) igual.
 - `server/radar/`: buscador propio de noticias tech, cada 5 minutos (`POST /api/radar/buscar`).
+- `licencias/src/`, el Worker del cobro: `index.ts` es la entrada (rutas, PayPal, correos); `comun.ts`, la base (`Env`,
+  `json`, `Rechazo`…); `licencias.ts`, la clave; `descargas.ts`, instaladores y actualizaciones. Nadie importa `index.ts`.
 - La comunidad (`web/src/Comunidad.tsx`, `server/comunidad.ts`): un feed como el de Skool que vive en el Worker del cobro
   (`licencias/src/comunidad.ts`); cada quien entra con su cuenta gratis (o la clave de su apoyo) y tú, como creador, con la llave de `publicar.txt`.
   Publicar una mejora (la ven todos): `POST /api/mejoras {texto}`. Un anuncio a nombre del creador, en su tono:
