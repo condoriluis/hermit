@@ -75,7 +75,8 @@ export function revelar(
   const p = real(ruta)
   if (!p) return { status: 404, body: { error: `No existe: ${ruta}` } }
   const reales = raices.map(real).filter((r): r is string => !!r)
-  if (!reales.some((r) => dentro(r, p, plataforma)))
+  // Las rutas reales son las de este disco: se comparan con sus reglas. `plataforma` solo elige el programa que la señala.
+  if (!reales.some((r) => dentro(r, p)))
     return { status: 403, body: { error: 'Solo se puede abrir lo que está en las carpetas de Hermit.' } }
   if (plataforma === 'win32') lanzar('explorer.exe', [`/select,"${p}"`], true)
   else if (plataforma === 'darwin') lanzar('open', ['-R', p], false)
