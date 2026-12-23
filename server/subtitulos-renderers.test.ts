@@ -441,10 +441,20 @@ test('los tres renderers dibujan cada plantilla como el cuadro suelto de Remotio
       const zona = union([cr, cp, ca])
       const madPrevia = madZona(previa, remotion, zona)
       assert.ok(madPrevia <= 5, `${tpl} ${frame}: previa ↔ Remotion, MAD de zona ${madPrevia.toFixed(2)} (> 5)`)
-      // T1: el ancho y el alto del texto del ASS, dentro del 3 % de los de Remotion.
-      const [wr, wa] = [cr.x1 - cr.x0, ca.x1 - ca.x0]
-      if (frame === 36 && tpl === 'clasico')
-        assert.ok(Math.abs(wa - wr) <= wr * 0.03, `«¿Qué pasó aquí?»: ASS ${wa} px, Remotion ${wr} px`)
+      // T1: el ancho del relleno blanco de «¿Qué pasó aquí?» (sin el trazo, que es del estilo) en el ASS, dentro del 2 %
+      // del de Remotion. `karaoke` dibuja la línea entera al 104 % en el ASS: es de su estilo (22.B2).
+      if (frame === 36) {
+        const [br, ba] = [caja(remotion, blanco), caja(ass, blanco)]
+        assert.ok(br && ba, `${tpl}: sin relleno blanco`)
+        const [wr, wa] = [br.x1 - br.x0, ba.x1 - ba.x0]
+        await t.test(
+          `${tpl}: «¿Qué pasó aquí?» mide ${wa} px en el ASS y ${wr} en Remotion`,
+          { todo: tpl === 'karaoke' && '22.B2: el ASS de karaoke escala la línea al 104 %' },
+          () => {
+            assert.ok(Math.abs(wa - wr) <= wr * 0.02)
+          }
+        )
+      }
       const madAss = madZona(ass, remotion, zona)
       await t.test(
         `${tpl} ${frame}: ASS ↔ Remotion, MAD de zona ${madAss.toFixed(1)}`,
