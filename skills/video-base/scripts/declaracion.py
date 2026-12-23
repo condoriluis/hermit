@@ -116,6 +116,7 @@ EM = {
     "Inter minúsculas": 0.66,  # el sitio de Publicidad: minúsculas con 0,12 em entre letras
     "Inter mixta": 0.56,  # la tarjeta de las historias narradas: mayúsculas y minúsculas
     "Varela Round": 0.66,  # el karaoke de las historias narradas, en mayúsculas
+    "Sistema sans": 0.54,  # el reel de comedia: la sans del sistema en minúsculas, normal y negrita (0,45 a 0,51 con Pillow)
 }
 
 
