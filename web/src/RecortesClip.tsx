@@ -84,6 +84,7 @@ import {
   type EstadoPistaAudio,
   type LineaEnMp4,
   type SubtituloItem,
+  subtitulosTrasEdicion,
   type VocesProyecto
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
@@ -155,6 +156,9 @@ export type DatosRecortes = {
   audios?: PistaAudio[]
   textos?: OverlayTexto[]
   subtitulos?: SubtituloItem[]
+  /** Los subtítulos son la pista automática (Spec 15.E): lo que se dice en cada clip, como lo quema el export, aún sin
+   *  guardar. El primer guardado los hace de la persona, aunque los deje vacíos. */
+  subtitulosAuto?: boolean
   /** Las escenas del montaje de la skill (`escenas[]` de `src/edicion.json`), en segundos: la línea las marca aunque
    *  el motor en vivo ya no las arme (un video terminado). */
   escenas?: { nombre: string; desde: number; hasta: number }[]
@@ -218,6 +222,30 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
   /** Las voces como están en `voces/`: guardar las escribe solo si cambiaron (fuera de `recortes.json`). */
   const vocesGuardadasRef = useRef('null')
   const dirtyRef = useRef(false)
+  const datosRef = useRef(datos)
+  datosRef.current = datos
+
+  /** Tras una edición, los subtítulos van con sus clips (Spec 15.E): recortar, quitar, mover o acelerar un clip mueve
+   *  sus líneas, y la línea que la persona cambia se ancla donde quedó (`subtitulosTrasEdicion`). */
+  const conPista = useCallback(
+    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) =>
+      (prev: SnapshotEdicion): SnapshotEdicion => {
+        const next = fn(prev)
+        const clips = datosRef.current?.clips
+        if (next === prev || !clips || datosRef.current?.modo === 'post') return next
+        // En un arrastre, desde donde empezó: una línea que se queda sin palabras a medio arrastre vuelve si el clip
+        // vuelve a crecer.
+        const base = dragBaseRef.current
+        const desde = base && next.subtitulos === prev.subtitulos ? base : prev
+        const subtitulos = subtitulosTrasEdicion(
+          desde,
+          desde === prev ? next : { ...next, subtitulos: base?.subtitulos },
+          clips
+        )
+        return subtitulos === next.subtitulos ? next : { ...next, subtitulos }
+      },
+    []
+  )
 
   const aplicarDatos = useCallback((d: DatosRecortes, esRefresco = false) => {
     const ajustes: Record<string, Ajuste> = Object.fromEntries(
@@ -330,6 +358,7 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
             audios: snapshot.audios,
             textos: snapshot.textos ?? [],
             subtitulos: snapshot.subtitulos ?? [],
+            ...(datos.subtitulosAuto ? { subtitulosAuto: true } : {}),
             ...(snapshot.subEstilo ? { subEstilo: snapshot.subEstilo } : {}),
             ...(snapshot.formato ? { formato: snapshot.formato } : {}),
             ...(snapshot.exportar ? { exportar: snapshot.exportar } : {}),
@@ -376,27 +405,30 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
 
   const estadoGuardado: EstadoGuardado = saving ? 'guardando' : saveError ? 'error' : dirty ? 'pendiente' : 'guardado'
 
-  const mutar = useCallback((fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'MUTAR', fn }), [])
+  const mutar = useCallback(
+    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'MUTAR', fn: conPista(fn) }),
+    [conPista]
+  )
   const setAjustes = useCallback(
     (fnOrVal: Record<string, Ajuste> | ((m: Record<string, Ajuste>) => Record<string, Ajuste>)) =>
       dispatch({
         type: 'MUTAR',
-        fn: (p) => ({ ...p, ajustes: typeof fnOrVal === 'function' ? fnOrVal(p.ajustes) : fnOrVal })
+        fn: conPista((p) => ({ ...p, ajustes: typeof fnOrVal === 'function' ? fnOrVal(p.ajustes) : fnOrVal }))
       }),
-    []
+    [conPista]
   )
   const setAudios = useCallback(
     (next: PistaAudio[] | ((a: PistaAudio[]) => PistaAudio[])) =>
       dispatch({
         type: 'MUTAR',
-        fn: (p) => ({ ...p, audios: typeof next === 'function' ? next(p.audios) : next })
+        fn: conPista((p) => ({ ...p, audios: typeof next === 'function' ? next(p.audios) : next }))
       }),
-    []
+    [conPista]
   )
   const arrastreInicio = useCallback(() => dispatch({ type: 'ARRASTRE_INICIO' }), [])
   const arrastreMover = useCallback(
-    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'ARRASTRE_MOVER', fn }),
-    []
+    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'ARRASTRE_MOVER', fn: conPista(fn) }),
+    [conPista]
   )
   const arrastreFin = useCallback(() => dispatch({ type: 'ARRASTRE_FIN' }), [])
   const undo = useCallback(() => dispatch({ type: 'UNDO' }), [])

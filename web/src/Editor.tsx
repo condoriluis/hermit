@@ -1636,6 +1636,8 @@ export function Editor(props: PropsDeVideo) {
     setGenerandoSubs(true)
     setErrorSubs('')
     try {
+      // El servidor pone las líneas sobre el montaje guardado (Spec 15.E): lo que falte por guardar va antes.
+      if (rec.dirty && !(await rec.guardarAhora())) throw new Error('No pude guardar la edición antes de subtitular.')
       const r = await api<{ ok: boolean; idioma?: string; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', {
         sesion: sessionId
       })
