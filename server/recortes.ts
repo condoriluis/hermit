@@ -23,7 +23,8 @@
  *
  * El panel Medios (`server/biblioteca-medios.ts`): `GET /api/recortes/sonidos` (el catálogo), `GET
  * /api/recortes/sonido?id=` (uno, para escucharlo), `POST /api/recortes/medio {…, origen, id}` (copia música o un sonido
- * a `audio/` del proyecto) y `POST /api/recortes/importar?…&nombre=` (un audio de la computadora, cuerpo crudo).
+ * a `audio/` del proyecto; con `origen: 'imagen'`, una foto de «Mis imágenes» a `imagenes/`, Spec 15.I) y `POST
+ * /api/recortes/importar?…&nombre=` (un audio, un video o una foto de la computadora, cuerpo crudo → `MedioImportado`).
  * `GET /api/recortes?…&abrir=1`, la primera lectura al abrir el proyecto, borra las copias que ya nadie usa.
  *
  * La portada (Spec 15.B.1, `skills/video-base/PORTADA.md`): el GET trae `portada` (si hay, su dirección con versión, y si
@@ -67,7 +68,7 @@ import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { aLaPapelera, guardar } from './disco.ts'
-import { enPiezas, finalDe, folderOf, servir } from './etapas.ts'
+import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
 import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
@@ -154,7 +155,8 @@ import {
   catalogoSonidos,
   conNombresDeCopias,
   copiarAlProyecto,
-  importarAudio,
+  copiarImagenAlProyecto,
+  importarMedio,
   limpiarCopias
 } from './biblioteca-medios.ts'
 import { archivoDePista, listaPistas } from './video-de-imagen.ts'
@@ -1958,7 +1960,8 @@ export function recortes(
       servir(req, res, ruta, 'no-cache')
       return true
     }
-    // Importar un audio de la computadora: el cuerpo crudo, como «Añadir música», a `audio/` del proyecto.
+    // Importar de la computadora: el cuerpo crudo, como «Añadir música». Un audio a `audio/`; un video a `videos/` y una
+    // foto a `imagenes/`, que la interfaz pone en la pista principal (Spec 15.I).
     if (url.pathname === '/api/recortes/importar' && req.method === 'POST') {
       const p = proyectoDePeticion(q || undefined, qr || undefined, qp || undefined)
       if (!p) {
@@ -1966,10 +1969,13 @@ export function recortes(
         json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' })
         return true
       }
-      const audio = await importarAudio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
-      if (audio) json(res, 200, { ok: true, audio })
+      const medio = await importarMedio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
+      if (medio) json(res, 200, { ok: true, ...medio })
       else
-        json(res, 400, { error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.' })
+        json(res, 400, {
+          error:
+            'Sube un video (.mp4, .mov, .webm), una foto (.png, .jpg, .webp) o un audio (.mp3, .wav, .m4a, .ogg, .aac, .flac) de verdad, de menos de 100 MB.'
+        })
       return true
     }
     // La portada: verla, cambiarla por una imagen de la computadora (cuerpo crudo) y deshacer el último cambio. Y
@@ -2236,9 +2242,17 @@ export function recortes(
       return true
     }
 
-    // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido).
+    // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido). Una foto de «Mis
+    // imágenes», igual, a `imagenes/`: solo la que la galería lista como imagen terminada.
     if (esMedio) {
       const id = typeof medio.id === 'string' ? medio.id : ''
+      if (medio.origen === 'imagen') {
+        const pieza = imagenPieza(cards(), sessions, id)
+        if (!pieza) return (json(res, 404, { error: 'Esa imagen ya no está en «Mis imágenes».' }), true)
+        return (
+          json(res, 200, { ok: true, imagen: await copiarImagenAlProyecto(proyecto, pieza.ruta, pieza.titulo) }), true
+        )
+      }
       let origen: string | undefined
       let nombre = ''
       if (medio.origen === 'musica') {
