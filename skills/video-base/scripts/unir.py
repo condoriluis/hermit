@@ -2044,8 +2044,8 @@ def _curva_expr(curva: str, u: str) -> str:
 
 def _desenfoque(entra: str, sale: str, nombre: str, sigmas: list[float], fps: int) -> list[str]:
     """`gblur` con su σ de cada cuadro, de `[entra]` a `[sale]`: cada cuadro sale por su lado (`split` y `trim`), con su
-    propio `gblur`, y `concat` los vuelve a juntar. Cambiarle la σ a un solo `gblur` con `sendcmd` daba, con FFmpeg 8 y 9,
-    otro desenfoque que el de un `gblur` con esa σ fija. Sin σ, el cuadro pasa tal cual."""
+    propio `gblur`, y `concat` los vuelve a juntar. Así no depende de en qué orden pase FFmpeg los comandos de `sendcmd` y
+    los cuadros, que puede cambiar de una versión a otra. Sin σ, el cuadro pasa tal cual."""
     F = len(sigmas)
     filtros = [f"[{entra}]split={F}{''.join(f'[{nombre}{k}]' for k in range(F))}"]
     for k, s in enumerate(sigmas):
