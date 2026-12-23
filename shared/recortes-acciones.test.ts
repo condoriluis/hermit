@@ -25,8 +25,10 @@ import {
   type PistaAudio,
   type RecortesDoc,
   serializarRecortes,
-  type SubtituloItem
+  type SubtituloItem,
+  calcularPosiciones
 } from './recortes.ts'
+import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
 const clip = (nombre: string, duracion = 8): ClipRecorte => ({
   nombre,
@@ -594,4 +596,116 @@ test('una capa del estilo: cambiar sus palabras, moverla, recortarla, restaurarl
   assert.deepEqual(st.present.subtitulos?.[0], linea)
   st = editorClipsReducer(st, { type: 'UNDO' })
   assert.equal(st.present.subtitulos?.[0].texto, 'HOLA YA MISMO')
+})
+
+/* ---------- addMedia: videos, imágenes y audios del proyecto (Spec 15.H) ---------- */
+
+test('addMedia llena un proyecto vacío; trim, move, duplicate y delete van con los ids nuevos', () => {
+  // Lo que mide el servidor de cada archivo antes de aplicar el lote (las imágenes no se miden).
+  const largos = { 'medios/toma.mp4': 4, 'audio/musica.wav': 30 }
+  let doc: RecortesDoc = { version: 2, clips: {}, fuentes: [], subtitulos: [], formato: 'vertical' }
+  const run = (accion: Parameters<typeof aplicarAccionTimeline>[1]) => {
+    const r = aplicarAccionTimeline({ clipsBase: [], doc, largos }, accion)
+    doc = r.doc
+    return r
+  }
+  const total = () => {
+    const bases = (doc.fuentes ?? []).map((f) => ({
+      ...clip(f.id, f.tipo === 'imagen' ? (doc.clips[f.id]?.hasta ?? 0) : largos['medios/toma.mp4']),
+      ruta: f.ruta,
+      tipo: f.tipo
+    }))
+    return calcularPosiciones(bases, doc.clips, doc.orden).total
+  }
+
+  const video = run({ tipo: 'addMedia', medio: 'video', ruta: 'medios/toma.mp4' })
+  assert.equal(video.id, 'video-1')
+  assert.deepEqual(doc.fuentes, [{ id: 'video-1', ruta: 'medios/toma.mp4', tipo: 'video' }])
+  // Un video entra entero: su `hasta` es su largo, así el corte automático no lo toca.
+  assert.equal(doc.clips['video-1'].hasta, 4)
+  const foto = run({ tipo: 'addMedia', medio: 'imagen', ruta: 'medios/foto.png' })
+  assert.equal(foto.id, 'imagen-1')
+  assert.equal(doc.clips['imagen-1'].hasta, SEGUNDOS_VIDEO.porDefecto)
+  assert.deepEqual(doc.orden, ['video-1', 'imagen-1'])
+  run({ tipo: 'addMedia', medio: 'imagen', ruta: 'medios/foto.png', indice: 0, duracion: 2 })
+  assert.deepEqual(doc.orden, ['imagen-2', 'video-1', 'imagen-1'])
+  assert.equal(total(), 2 + 4 + SEGUNDOS_VIDEO.porDefecto)
+  // Con `en`, entra en la unión que empieza ahí: a los 6 s, entre el video y la última imagen.
+  run({ tipo: 'addMedia', medio: 'imagen', ruta: 'medios/foto.png', en: 6, duracion: 1 })
+  assert.deepEqual(doc.orden, ['imagen-2', 'video-1', 'imagen-3', 'imagen-1'])
+
+  const musica = run({ tipo: 'addMedia', medio: 'audio', ruta: 'audio/musica.wav', en: 1 })
+  assert.equal(musica.id, 'mus-1')
+  assert.deepEqual(doc.audios, [
+    {
+      id: 'mus-1',
+      nombre: 'musica',
+      src: 'audio/musica.wav',
+      inicio: 0,
+      fin: 30,
+      en: 1,
+      volumen: 0.35,
+      silencio: false,
+      fadeIn: 0.02,
+      fadeOut: 0.02,
+      ducking: 0.65
+    }
+  ])
+  run({ tipo: 'addMedia', medio: 'audio', ruta: 'audio/musica.wav', duracion: 5 })
+  assert.equal(doc.audios?.[1].fin, 5)
+  assert.equal(doc.audios?.[1].en, 0)
+
+  // Una imagen no tiene tope: alargarla solo cambia su `hasta`. Un video sí: su largo.
+  assert.equal(run({ tipo: 'trim', clipId: 'imagen-1', hasta: 9 }).cambiado, true)
+  assert.equal(doc.clips['imagen-1'].hasta, 9)
+  run({ tipo: 'trim', clipId: 'video-1', hasta: 9 })
+  assert.equal(doc.clips['video-1'].hasta, 4)
+  run({ tipo: 'trim', clipId: 'video-1', desde: 0.5, hasta: 3 })
+  assert.equal(doc.clips['video-1'].hasta, 3)
+  assert.equal(total(), 2 + 2.5 + 1 + 9)
+
+  assert.equal(run({ tipo: 'move', clipId: 'imagen-1', indice: 0 }).cambiado, true)
+  assert.equal(doc.orden?.[0], 'imagen-1')
+  assert.equal(run({ tipo: 'duplicate', clipId: 'imagen-1' }).cambiado, true)
+  assert.equal(doc.clips['imagen-1~dup1'].fuente, 'imagen-1')
+  assert.equal(doc.clips['imagen-1~dup1'].hasta, 9)
+  assert.equal(run({ tipo: 'move', audioId: 'mus-1', en: 2 }).cambiado, true)
+  assert.equal(doc.audios?.[0].en, 2)
+
+  // Borrar una fuente declarada la quita entera (con sus copias), aunque sea la última: el proyecto puede quedar vacío.
+  assert.equal(run({ tipo: 'delete', clipId: 'imagen-1' }).cambiado, true)
+  assert.equal(doc.clips['imagen-1'], undefined)
+  assert.equal(doc.clips['imagen-1~dup1'], undefined)
+  for (const id of ['video-1', 'imagen-2', 'imagen-3']) run({ tipo: 'delete', clipId: id })
+  assert.deepEqual(doc.fuentes, [])
+  assert.deepEqual(doc.clips, {})
+  assert.equal(doc.orden, undefined)
+  assert.equal(run({ tipo: 'delete', audioId: 'mus-1' }).cambiado, true)
+})
+
+test('addMedia en un proyecto de clips, y lo que no deja pasar', () => {
+  const clipsBase = [clip('esc-01', 8), clip('esc-02', 6)]
+  let doc: RecortesDoc = { version: 2, clips: {} }
+  const largos = { 'medios/toma.mov': 3 }
+  const run = (accion: Parameters<typeof aplicarAccionTimeline>[1]) => {
+    const r = aplicarAccionTimeline({ clipsBase, doc, largos }, accion)
+    doc = r.doc
+    return r
+  }
+  run({ tipo: 'addMedia', medio: 'imagen', ruta: 'medios/foto.jpg', en: 8 })
+  assert.deepEqual(doc.orden, ['esc-01', 'imagen-1', 'esc-02'])
+  assert.deepEqual(doc.fuentes, [{ id: 'imagen-1', ruta: 'medios/foto.jpg', tipo: 'imagen' }])
+  // Los clips descubiertos siguen como estaban: borrar el único sigue sin dejarse, y su id no se repite.
+  run({ tipo: 'addMedia', medio: 'video', ruta: 'medios/toma.mov' })
+  assert.deepEqual(doc.orden, ['esc-01', 'imagen-1', 'esc-02', 'video-1'])
+
+  const falla = (accion: Record<string, unknown>, que: RegExp) =>
+    assert.throws(() => run(accion as Parameters<typeof aplicarAccionTimeline>[1]), que)
+  falla({ tipo: 'addMedia', medio: 'imagen', ruta: '../fuera.png' }, /dentro de la carpeta del proyecto/)
+  falla({ tipo: 'addMedia', medio: 'imagen', ruta: '/home/ana/foto.png' }, /dentro de la carpeta del proyecto/)
+  falla({ tipo: 'addMedia', medio: 'imagen', ruta: 'medios/toma.mov' }, /imagen/)
+  falla({ tipo: 'addMedia', medio: 'video', ruta: 'medios/otro.mp4' }, /cuánto dura/)
+  falla({ tipo: 'addMedia', medio: 'audio', ruta: 'audio/nada.wav' }, /cuánto dura/)
+  // Las imágenes encima y los efectos son de otras fases: no hay `medio` para ellos todavía.
+  falla({ tipo: 'addMedia', medio: 'efecto', ruta: 'medios/foto.png' }, /medio/)
 })
