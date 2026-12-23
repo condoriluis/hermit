@@ -28,6 +28,7 @@ import { rutaPython } from './medios.ts'
 import { recortes as apiRecortes, wavDeLinea } from './recortes.ts'
 import type { Sessions } from './sessions.ts'
 import { readCards } from './skills.ts'
+import type { Card, SessionMeta } from '../shared/types.ts'
 
 /*
  * La API del Editor (`server/recortes.ts`) sobre el proyecto de `npm run medir-editor`: lo que contesta cada ruta,
@@ -1395,5 +1396,235 @@ test('exportar y cancelar no detienen el servidor con programas síncronos', { s
   } finally {
     if (!programas) await alHilo('soltar')
     rmSync(post, { recursive: true, force: true })
+  }
+})
+
+/* ---------- El proyecto vacío y las fuentes declaradas (Spec 15.H) ---------- */
+
+/**
+ * Una API del Editor con una card de prueba que produce video (la card «Video manual» es de 15.I) y unos hilos de
+ * mentira que anotan lo que se les pide: `enviados` son los mensajes que le llegarían a un agente.
+ */
+async function apiVacio(trabajo: string) {
+  const app = mkdtempSync(join(tmpdir(), 'hermit-app-vacio-'))
+  const cards = [
+    { id: 'video-de-prueba', title: 'Video de prueba', produce: 'video', cwd: trabajo },
+    { id: 'herramienta', title: 'Herramienta', cwd: trabajo }
+  ] as Card[]
+  const hilos: SessionMeta[] = []
+  const enviados: unknown[] = []
+  const sessions = {
+    create: (input: Omit<SessionMeta, 'id' | 'createdAt' | 'updatedAt' | 'running'>) => {
+      const meta = { ...input, id: `hilo-${hilos.length + 1}`, createdAt: 0, updatedAt: 0, running: false }
+      hilos.push(meta)
+      return meta
+    },
+    send: (...args: unknown[]) => enviados.push(args),
+    list: () => hilos,
+    meta: (id: string) => hilos.find((h) => h.id === id)
+  } as unknown as Sessions
+  const { api } = apiRecortes(
+    app,
+    () => cards,
+    sessions,
+    () => false,
+    () => 'modelo-de-prueba'
+  )
+  const servidor = createServer(async (req, res) => {
+    try {
+      if (!(await api(req, res, new URL(req.url ?? '/', 'http://localhost')))) responder(res, 404, {})
+    } catch (e) {
+      if (!res.headersSent) responder(res, 500, { error: mensaje(e) })
+    }
+  })
+  const url = await new Promise<string>((listo) =>
+    servidor.listen(0, '127.0.0.1', () => listo(`http://127.0.0.1:${(servidor.address() as AddressInfo).port}`))
+  )
+  const post = async (ruta: string, datos: object) => {
+    const r = await fetch(`${url}${ruta}`, { method: 'POST', body: JSON.stringify(datos) })
+    return { status: r.status, cuerpo: await r.json() }
+  }
+  const get = async (ruta: string) => {
+    const r = await fetch(`${url}${ruta}`)
+    return { status: r.status, cuerpo: await r.json() }
+  }
+  return {
+    post,
+    get,
+    hilos,
+    enviados,
+    cerrar: async () => {
+      await new Promise((listo) => {
+        servidor.close(listo)
+        servidor.closeAllConnections()
+      })
+      rmSync(app, { recursive: true, force: true })
+    }
+  }
+}
+
+test('el proyecto vacío: nace su hilo y su carpeta sin mandarle nada al agente, y el Editor lo abre', async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-vacio-'))
+  const p = await apiVacio(trabajo)
+  try {
+    const r = await p.post('/api/recortes/nuevo', {
+      cardId: 'video-de-prueba',
+      nombre: 'Mi video',
+      formato: 'horizontal'
+    })
+    assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+    assert.deepEqual(p.enviados, [], 'ningún mensaje al agente')
+    assert.equal(p.hilos.length, 1)
+    const [hilo] = p.hilos
+    assert.equal(r.cuerpo.id, hilo.id)
+    assert.equal(hilo.cardId, 'video-de-prueba')
+    assert.equal(hilo.cwd, trabajo)
+    assert.equal(hilo.model, 'modelo-de-prueba')
+    assert.equal(hilo.carpeta, 'mi-video')
+    const proyecto = join(trabajo, 'mi-video')
+    assert.equal(r.cuerpo.proyecto, proyecto)
+    // Sin subtítulos automáticos hasta que los pidan, y sin clips: un proyecto que declara sus fuentes (ninguna).
+    assert.deepEqual(JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')), {
+      version: 2,
+      clips: {},
+      fuentes: [],
+      subtitulos: [],
+      formato: 'horizontal'
+    })
+
+    // El Editor lo abre por su hilo o por su carpeta (antes, 404: no tenía clips).
+    const d = await p.get(`/api/recortes?sesion=${hilo.id}`)
+    assert.equal(d.status, 200, JSON.stringify(d.cuerpo))
+    assert.deepEqual(d.cuerpo.clips, [])
+    assert.deepEqual(d.cuerpo.fuentes, [])
+    assert.deepEqual(d.cuerpo.subtitulos, [])
+    assert.equal(d.cuerpo.formato, 'horizontal')
+    const t = await p.get(`/api/recortes/timeline?proyecto=${encodeURIComponent(proyecto)}`)
+    assert.equal(t.status, 200, JSON.stringify(t.cuerpo))
+    assert.equal(t.cuerpo.total, 0)
+    assert.deepEqual(t.cuerpo.fuentes, [])
+
+    // Otro con el mismo nombre va en su propia carpeta; sin nombre ni formato, uno vertical con nombre de fecha.
+    const r2 = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba', nombre: 'Mi video' })
+    assert.equal(r2.cuerpo.proyecto, join(trabajo, 'mi-video-2'))
+    const r3 = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba' })
+    assert.match(r3.cuerpo.proyecto, /[\\/]video-manual-\d{4}-\d{4}$/)
+    assert.equal(JSON.parse(readFileSync(join(r3.cuerpo.proyecto, 'recortes.json'), 'utf8')).formato, 'vertical')
+    assert.deepEqual(p.enviados, [])
+
+    // Solo de una card que produce video.
+    assert.equal((await p.post('/api/recortes/nuevo', { cardId: 'herramienta' })).status, 404)
+    assert.equal((await p.post('/api/recortes/nuevo', { cardId: 'no-existe' })).status, 404)
+    assert.equal(p.hilos.length, 3)
+
+    // Una carpeta sin clips ni `fuentes` sigue sin abrirse, como antes.
+    mkdirSync(join(trabajo, 'otra'))
+    assert.equal((await p.get(`/api/recortes?proyecto=${encodeURIComponent(join(trabajo, 'otra'))}`)).status, 404)
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+test('addMedia por la API: mide lo que añade, lo guarda relativo al proyecto y niega lo de fuera', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-vacio-'))
+  const p = await apiVacio(trabajo)
+  try {
+    const { cuerpo } = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba', nombre: 'Medios' })
+    const proyecto: string = cuerpo.proyecto
+    mkdirSync(join(proyecto, 'medios'))
+    mkdirSync(join(proyecto, 'audio'))
+    await mp4De(join(proyecto, 'medios', 'toma.mp4'), 'red', 2)
+    await correr('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=blue:s=64x96',
+      '-frames:v',
+      '1',
+      join(proyecto, 'medios', 'foto.png')
+    ])
+    await correr('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=duration=3',
+      join(proyecto, 'audio', 'musica.wav')
+    ])
+    writeFileSync(join(trabajo, 'fuera.png'), 'no es del proyecto')
+
+    const r = await p.post('/api/recortes/acciones', {
+      proyecto,
+      acciones: [
+        { tipo: 'addMedia', medio: 'video', ruta: 'medios/toma.mp4' },
+        // Una ruta absoluta dentro del proyecto se guarda relativa a él.
+        { tipo: 'addMedia', medio: 'imagen', ruta: join(proyecto, 'medios', 'foto.png'), duracion: 1.5 },
+        { tipo: 'addMedia', medio: 'audio', ruta: 'audio/musica.wav', en: 0.5 },
+        { tipo: 'trim', clipId: 'imagen-1', hasta: 2.5 }
+      ]
+    })
+    assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+    assert.deepEqual(
+      r.cuerpo.resultados.map((x: { id?: string }) => x.id),
+      ['video-1', 'imagen-1', 'mus-1', undefined]
+    )
+    assert.ok(Math.abs(r.cuerpo.total - 4.5) < 0.05, String(r.cuerpo.total))
+    const doc = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+    assert.deepEqual(doc.fuentes, [
+      { id: 'video-1', ruta: 'medios/toma.mp4', tipo: 'video' },
+      { id: 'imagen-1', ruta: 'medios/foto.png', tipo: 'imagen' }
+    ])
+    assert.ok(Math.abs(doc.clips['video-1'].hasta - 2) < 0.05)
+    assert.equal(doc.clips['imagen-1'].hasta, 2.5)
+    assert.equal(doc.audios[0].src, 'audio/musica.wav')
+    assert.ok(Math.abs(doc.audios[0].fin - 3) < 0.05)
+
+    // La línea de tiempo y el GET las ven como clips, cada una con su tipo.
+    const t = await p.get(`/api/recortes/timeline?proyecto=${encodeURIComponent(proyecto)}`)
+    assert.deepEqual(t.cuerpo.orden, ['video-1', 'imagen-1'])
+    assert.deepEqual(t.cuerpo.fuentes, doc.fuentes)
+    const d = await p.get(`/api/recortes?proyecto=${encodeURIComponent(proyecto)}`)
+    assert.deepEqual(
+      d.cuerpo.clips.map((c: { nombre: string; ruta: string; tipo?: string }) => [c.nombre, c.ruta, c.tipo]),
+      [
+        ['video-1', join(proyecto, 'medios', 'toma.mp4').replaceAll('\\', '/'), 'video'],
+        ['imagen-1', join(proyecto, 'medios', 'foto.png').replaceAll('\\', '/'), 'imagen']
+      ]
+    )
+
+    // Lo de fuera del proyecto, o lo que no está, no entra y el lote no cambia nada.
+    const antes = readFileSync(join(proyecto, 'recortes.json'), 'utf8')
+    for (const ruta of ['../fuera.png', join(trabajo, 'fuera.png'), 'medios/no-esta.png']) {
+      const mal = await p.post('/api/recortes/acciones', {
+        proyecto,
+        acciones: [{ tipo: 'addMedia', medio: 'imagen', ruta }]
+      })
+      assert.equal(mal.status, 400, ruta)
+    }
+    assert.equal(readFileSync(join(proyecto, 'recortes.json'), 'utf8'), antes)
+
+    // Borrar las dos deja el proyecto vacío, que se sigue abriendo.
+    const v = await p.post('/api/recortes/acciones', {
+      proyecto,
+      acciones: [
+        { tipo: 'delete', clipId: 'video-1' },
+        { tipo: 'delete', clipId: 'imagen-1' }
+      ]
+    })
+    assert.equal(v.status, 200, JSON.stringify(v.cuerpo))
+    assert.deepEqual(JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')).fuentes, [])
+    assert.equal((await p.get(`/api/recortes?proyecto=${encodeURIComponent(proyecto)}`)).status, 200)
+    assert.deepEqual(p.enviados, [])
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
   }
 })
