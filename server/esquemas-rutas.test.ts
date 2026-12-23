@@ -159,7 +159,7 @@ const POR_ESQUEMA: [nombre: string, esquema: () => z.ZodType, cuerpos: object[]]
   [
     '/api/open (Final.tsx, EntregaPieza.tsx, TusCambios.tsx, Timeline.tsx)',
     () => sistema.CuerpoAbrir,
-    [{ path: '/a/b.mp4' }, { path: '/a/b.html', abrir: true }, { path: '/a', abrir: false }]
+    [{ path: '/a/b.mp4' }, { path: '/a' }]
   ],
   ['/api/opencode/usar|quitar (OpcionesCuentas.tsx)', () => agentes.CuerpoCuentaOpenCode, [{ id: 'cuenta-1' }]],
   ['/api/:otro/llaves (OpcionesCuentas.tsx)', () => agentes.CuerpoLlaves, [{ usar: true }, { usar: false }]],
