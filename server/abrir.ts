@@ -7,7 +7,7 @@
 import { execFile } from 'node:child_process'
 import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, posix, resolve, win32 } from 'node:path'
 import type { Card, SessionMeta } from '../shared/types.ts'
 import { folderOf } from './etapas.ts'
 import { SKILLS } from './skills.ts'
@@ -47,11 +47,15 @@ function real(ruta: string): string | undefined {
   }
 }
 
-/** Si `ruta` es `raiz` o está dentro de ella. En Windows y en Mac las mayúsculas no cuentan, como en su disco. */
+/**
+ * Si `ruta` es `raiz` o está dentro de ella, con las rutas de `plataforma` (las de Windows en `win32`), corra donde corra.
+ * En Windows y en Mac las mayúsculas no cuentan, como en su disco.
+ */
 export function dentro(raiz: string, ruta: string, plataforma: NodeJS.Platform = process.platform): boolean {
   const igual = plataforma === 'win32' || plataforma === 'darwin'
-  const rel = igual ? relative(raiz.toLowerCase(), ruta.toLowerCase()) : relative(raiz, ruta)
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+  const rutas = plataforma === 'win32' ? win32 : posix
+  const rel = igual ? rutas.relative(raiz.toLowerCase(), ruta.toLowerCase()) : rutas.relative(raiz, ruta)
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${rutas.sep}`) && !rutas.isAbsolute(rel))
 }
 
 type Respuesta = { status: number; body: { ok: true } | { error: string } }
