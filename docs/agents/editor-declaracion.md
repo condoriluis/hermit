@@ -135,8 +135,13 @@ ayudante los escribe en singular.
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
 cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.
-Los demás estilos no declaran capas: video-el-diff y video-stickman declaran escenas, audio y (el stickman)
-`subtitulos[]`; video-clips y frutinovela no tienen declaración (F6).
+video-el-diff declara, de solo lectura, lo que pega encima de cada escena (S-DIF-1): `declarar()` de `scripts/hacer.py`
+lo lee de `src/timeline.json` (el `encima` de cada beat, lo mismo que dibuja `Encima.tsx`) y escribe cada rótulo y sello
+de goma como `texto`, cada logo como `logo`, cada recorte como `material` y la mano que señala como `adorno`, con el id
+`<beat>-<tipo>-<n>`; en vertical, además, el gancho de arriba (`titular`), el sello del programa (`marca`) y sus páginas
+de subtítulos (`subtitulos[]`, la misma cuenta que `paginasDe`). La plantilla no se toca.
+Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
+no tienen declaración (F6).
 
 ### Escribirla: `declaracion.py`
 
@@ -388,6 +393,9 @@ un JSON que Python pueda leer. No se reescribe el director en Python (sería un 
       vea las escenas.
 - [x] `final.py`: sacar `edicion.json` de la huella del render (como `timeline.json`), que lo lee el Editor y no el render,
       para no re-renderizar los tramos al declarar.
+- [x] S-DIF-1 (issue 199): lo de encima, el gancho, el sello del programa y los subtítulos del vertical, de solo lectura
+      (arriba, en «Los nombres de cada pieza»), escritos con `declaracion.py` de una vez. Un episodio sin nada de eso se
+      declara con las mismas claves de antes. Lo prueba `server/declaracion-el-diff.test.ts`.
 
 ### F3 — reel-collage (hecha)
 
