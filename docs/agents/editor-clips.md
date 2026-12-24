@@ -109,11 +109,12 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 - [x] Export preset (`9:16` / `16:9` / `1:1`, resolución, fps/bitrate/códec) con progreso real.
 - [ ] «Rearmar» repite solo lo guardado: `lanzarRearme` pasa el preset (`server/recortes.ts:617-651`) y `unir.py` lee `recortes.json`. Desde la 15.A el agente guarda ahí lo que antes eran `--hasta` (`hasta` del clip), `--sin-recortar` (`hasta` = su duración) y `--sin-subtitulos` (`subtitulos: []`); y el largo total (`--duracion`) se traduce una vez al `hasta` del último clip, quitando con `delete` los clips que sobran enteros, sin campo aparte (decisión 4a del dueño; `NOVELA.md`, paso 7). Falta `--forzar` (15.F): un proyecto que necesitó `--forzar` se detiene otra vez en el control del guion al rearmar. El corte automático se lee con un decimal (`unir.py:247`, `finAutoDe` en `server/recortes.ts:282-295`).
 - [ ] La portada no está en el Editor: `unir.py:1432-1440` la vuelve a poner como primer cuadro y el export dura un cuadro más que la línea de tiempo.
+- [x] El video de un estilo (`--post`) sale con el master de los clips, −14 LUFS y −1 dBTP (15.N): antes, tocar una pista lo dejaba a otro nivel (la voz al 50 %, a −20). Si solo cambió la imagen, pasa igual por él: sobre una mezcla ya masterizada mueve el nivel unas 0,2 dB y retrasa el audio 1 ms, así que no se salta.
 - [x] Solo el audio (15.L, decisión 8): «Exportar» tiene «Video MP4» y «Solo audio» (WAV sin pérdida o M4A, el AAC del
       MP4, con su calidad), y el inspector de un audio, «Exportar este audio». Pide `POST /api/recortes/rearmar
   {…, soloAudio: 'wav' | 'm4a', audioId?}` y `unir.py --solo-audio <ext> [--audio-id <id>]` deja el archivo junto al MP4
       (`salidaDeAudio`): la mezcla entera en `out/<estilo>-<nombre>.<ext>`, con el grafo y el master del MP4 (−14 LUFS,
-      −1 dBTP; en `--post`, sin master, como el MP4), y en M4A el archivo mismo del audio del MP4, de la caché; un audio en
+      −1 dBTP; también en `--post`), y en M4A el archivo mismo del audio del MP4, de la caché; un audio en
       `out/<estilo>-<nombre>-<id>.<ext>`, el grafo de la mezcla restringido a él (`audio_de_uno`: su recorte, su volumen,
       sus fundidos y su ducking, como suena) y sin master. Sin pista principal, la base es el silencio del proyecto vacío
       (15.H). Ni video, ni capa, ni portada, ni Whisper para subtítulos. El paso del grafo al archivo es uno (`mezclar`),
