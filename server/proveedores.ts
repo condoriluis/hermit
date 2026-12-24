@@ -1,10 +1,34 @@
 import type { Proveedor } from '../shared/providers.ts'
 import type { CuentaClaude, LimitesClaude, Model } from '../shared/types.ts'
 import type { AgentOptions, AgentRun } from './agent.ts'
-import { cancelarAntigravity, conectandoAntigravity, conectarAntigravity, cuentaAntigravity, modelosAntigravity, salirAntigravity, startAntigravity } from './antigravity.ts'
+import {
+  cancelarAntigravity,
+  conectandoAntigravity,
+  conectarAntigravity,
+  cuentaAntigravity,
+  modelosAntigravity,
+  salirAntigravity,
+  startAntigravity
+} from './antigravity.ts'
 import { startClaude } from './claude.ts'
-import { cancelarCursor, conectandoCursor, conectarCursor, cuentaCursor, modelosCursor, salirCursor, startCursor } from './cursor.ts'
-import { cancelarDevin, conectandoDevin, conectarDevin, cuentaDevin, modelosDevin, salirDevin, startDevin } from './devin.ts'
+import {
+  cancelarCursor,
+  conectandoCursor,
+  conectarCursor,
+  cuentaCursor,
+  modelosCursor,
+  salirCursor,
+  startCursor
+} from './cursor.ts'
+import {
+  cancelarDevin,
+  conectandoDevin,
+  conectarDevin,
+  cuentaDevin,
+  modelosDevin,
+  salirDevin,
+  startDevin
+} from './devin.ts'
 import { cuentaDeepSeek, deepseekModels } from './deepseek.ts'
 import { cuentaGemini, modelosGemini, startGemini } from './gemini.ts'
 import { cuentaGrok, modelosGrok, startGrok } from './grok.ts'
@@ -36,16 +60,46 @@ export interface Otro {
 export const OTROS: Partial<Record<Proveedor, Otro>> = {
   deepseek: { como: 'llave', start: startClaude, cuenta: cuentaDeepSeek, modelos: deepseekModels },
   grok: { como: 'ventana', start: startGrok, ...cuentaGrok, modelos: modelosGrok },
-  antigravity: { como: 'navegador', start: startAntigravity, cuenta: cuentaAntigravity, conectar: conectarAntigravity, cancelar: cancelarAntigravity, salir: salirAntigravity, conectando: conectandoAntigravity, modelos: modelosAntigravity },
+  antigravity: {
+    como: 'navegador',
+    start: startAntigravity,
+    cuenta: cuentaAntigravity,
+    conectar: conectarAntigravity,
+    cancelar: cancelarAntigravity,
+    salir: salirAntigravity,
+    conectando: conectandoAntigravity,
+    modelos: modelosAntigravity
+  },
   gemini: { como: 'llave', start: startGemini, cuenta: cuentaGemini, modelos: modelosGemini },
-  cursor: { como: 'navegador', start: startCursor, cuenta: cuentaCursor, conectar: conectarCursor, cancelar: cancelarCursor, salir: salirCursor, conectando: conectandoCursor, modelos: modelosCursor },
+  cursor: {
+    como: 'navegador',
+    start: startCursor,
+    cuenta: cuentaCursor,
+    conectar: conectarCursor,
+    cancelar: cancelarCursor,
+    salir: salirCursor,
+    conectando: conectandoCursor,
+    modelos: modelosCursor
+  },
   muse: { como: 'ventana', start: startMuse, ...cuentaMuse, modelos: modelosMuse },
   pi: { como: 'ventana', start: startPi, ...cuentaPi, llaves: llavesPi, modelos: modelosPi },
-  devin: { como: 'navegador', start: startDevin, cuenta: cuentaDevin, conectar: conectarDevin, cancelar: cancelarDevin, salir: salirDevin, conectando: conectandoDevin, modelos: modelosDevin }
+  devin: {
+    como: 'navegador',
+    start: startDevin,
+    cuenta: cuentaDevin,
+    conectar: conectarDevin,
+    cancelar: cancelarDevin,
+    salir: salirDevin,
+    conectando: conectandoDevin,
+    modelos: modelosDevin
+  }
 }
 
 /** Ninguno de estos informa los límites de un plan a Hermit: se paga por uso o se ve en su página. */
 export const sinLimites = (): LimitesClaude => ({ ventanas: [] })
 
 /** Qué se está conectando: reiniciar el servidor cortaría el inicio de sesión. */
-export const conectandoOtro = () => Object.values(OTROS).map((o) => o!.conectando?.()).find(Boolean) ?? null
+export const conectandoOtro = () =>
+  Object.values(OTROS)
+    .map((o) => o!.conectando?.())
+    .find(Boolean) ?? null
