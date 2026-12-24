@@ -53,6 +53,10 @@ export type KeyframeTransform = {
   contraste?: number
   saturacion?: number
   intensidad?: number
+  /** La curva del tramo que acaba en este keyframe (Spec 22.E1); sin ella, lineal. */
+  curva?: CurvaAnim
+  /** La animación de clip que lo puso (`ANIMACIONES_CLIP`): sus keyframes se cambian, estiran o quitan juntos. */
+  grupo?: GrupoAnimacion
 }
 
 export type PalabraSub = {
@@ -159,11 +163,27 @@ export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
 ]
 const ANIMACIONES_SET = new Set<string>(ANIMACIONES_TEXTO.map((a) => a.id))
 /** Las curvas de una animación, con su nombre en el Editor. */
-export const CURVAS_ANIM: { id: NonNullable<ParamsAnim['curva']>; nombre: string }[] = [
+export type CurvaAnim = NonNullable<ParamsAnim['curva']>
+export const CURVAS_ANIM: { id: CurvaAnim; nombre: string }[] = [
   { id: 'suave', nombre: 'Suave' },
   { id: 'lineal', nombre: 'Lineal' },
   { id: 'pausada', nombre: 'Pausada' }
 ]
+/**
+ * El avance con curva (0-1) a un avance de tiempo `u`: `suave` frena al final, `pausada` arranca y frena. La misma cuenta
+ * que `curvaAnim` de la capa y `curva_anim` de `unir.py`.
+ */
+export function curvaAnim(curva: CurvaAnim, u: number): number {
+  const x = u <= 0 ? 0 : u >= 1 ? 1 : u
+  if (curva === 'lineal') return x
+  if (curva === 'pausada') {
+    if (x < 0.5) return 4 * x * x * x
+    const y = 2 - 2 * x
+    return 1 - (y * y * y) / 2
+  }
+  const y = 1 - x
+  return 1 - y * y * y
+}
 /** Fuentes de los textos overlay y subtítulos: las mismas que quema `unir.py` desde `video-base/assets/fonts`
  *  (el registro completo con su soporte por motor está en `shared/fuentes.ts`). */
 export const FUENTES_TEXTO = [
@@ -942,6 +962,8 @@ export function limpiarAjuste(v: unknown, duracion = Number.POSITIVE_INFINITY): 
         if (Number.isFinite(sat)) outK.saturacion = clamp(Math.round(sat * 100) / 100, 0, 2)
         const int = num(k.intensidad)
         if (Number.isFinite(int)) outK.intensidad = clamp(Math.round(int * 100) / 100, 0, 1)
+        if (k.curva !== 'lineal' && CURVAS_ANIM.some((c) => c.id === k.curva)) outK.curva = k.curva as CurvaAnim
+        if (typeof k.grupo === 'string' && GRUPOS_ANIMACION.has(k.grupo)) outK.grupo = k.grupo as GrupoAnimacion
         return outK
       })
       .filter((x): x is KeyframeTransform => !!x)
@@ -2334,12 +2356,135 @@ export function calcularPosiciones(
   return { eff, trans, S, total: acc }
 }
 
-/** Interpola linealmente transformación, color e intensidad en el segundo `t` dentro de un bloque. */
+/* ---------- Animaciones de clip (Spec 22.E1) ---------- */
+
+export type GrupoAnimacion = 'acercar' | 'alejar' | 'golpe' | 'temblor' | 'aparecer' | 'desvanecer'
+/**
+ * Las animaciones de clip, con su nombre en el Editor y su duración por defecto en segundos. Cada una son keyframes
+ * marcados con su `grupo` (`keyframesDeAnimacion`). Las de `salida` acaban en el final del clip y se quedan ahí cuando
+ * se recorta (`anclarKeyframes`); las demás empiezan en su inicio.
+ */
+export const ANIMACIONES_CLIP: { id: GrupoAnimacion; nombre: string; dur: number; salida?: true }[] = [
+  { id: 'acercar', nombre: 'Acercar', dur: 2 },
+  { id: 'alejar', nombre: 'Alejar', dur: 2 },
+  { id: 'golpe', nombre: 'Golpe', dur: 0.4 },
+  { id: 'temblor', nombre: 'Temblor', dur: 0.5 },
+  { id: 'aparecer', nombre: 'Aparecer', dur: 0.5 },
+  { id: 'desvanecer', nombre: 'Desvanecer', dur: 0.6, salida: true }
+]
+const GRUPOS_ANIMACION = new Set<string>(ANIMACIONES_CLIP.map((a) => a.id))
+const GRUPOS_SALIDA = new Set<string>(ANIMACIONES_CLIP.filter((a) => a.salida).map((a) => a.id))
+/** Lo que se aparta el cuadro en cada paso de Temblor (en partes del cuadro): siempre el mismo, sin azar. */
+const PASOS_TEMBLOR: [number, number][] = [
+  [0, 0],
+  [0.02, -0.012],
+  [-0.016, 0.01],
+  [0.012, 0.014],
+  [-0.008, -0.01],
+  [0.004, 0.006],
+  [0, 0]
+]
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * Los keyframes de la animación `grupo` en un clip de `largo` segundos, con su duración (la de `ANIMACIONES_CLIP` si no
+ * se da, nunca más que el clip). Ya van redondeados como los guarda `limpiarAjuste`.
+ */
+export function keyframesDeAnimacion(grupo: GrupoAnimacion, largo: number, dur?: number): KeyframeTransform[] {
+  const def = ANIMACIONES_CLIP.find((a) => a.id === grupo)?.dur ?? 0.5
+  const d = r2(Math.max(0.01, Math.min(dur ?? def, largo)))
+  const k = (t: number, campos: Omit<KeyframeTransform, 't' | 'grupo'>): KeyframeTransform => ({
+    t: r2(t),
+    ...campos,
+    grupo
+  })
+  switch (grupo) {
+    case 'acercar':
+    case 'alejar': {
+      const [a, b] = grupo === 'acercar' ? [1, 1.15] : [1.15, 1]
+      return [k(0, { escala: a }), k(d, { escala: b, curva: 'pausada' })]
+    }
+    case 'golpe':
+      return [k(0, { escala: 1 }), k(d * 0.3, { escala: 1.12, curva: 'suave' }), k(d, { escala: 1, curva: 'pausada' })]
+    case 'temblor':
+      return PASOS_TEMBLOR.map(([x, y], i) =>
+        k((d * i) / (PASOS_TEMBLOR.length - 1), { x, y, ...(i ? { curva: 'suave' as const } : {}) })
+      )
+    case 'aparecer':
+      return [k(0, { escala: 0.92, opacidad: 0 }), k(d, { escala: 1, opacidad: 1, curva: 'suave' })]
+    case 'desvanecer':
+      return [k(largo - d, { opacidad: 1 }), k(largo, { opacidad: 0, curva: 'pausada' })]
+  }
+}
+
+/** Quita los keyframes de la animación `grupo`; los demás quedan igual. */
+export function quitarAnimacion(kfs: KeyframeTransform[], grupo: GrupoAnimacion): KeyframeTransform[] {
+  return kfs.filter((k) => k.grupo !== grupo)
+}
+
+/** Pone la animación `grupo` en un clip de `largo` segundos: cambia los keyframes que ya tenía de ese grupo. */
+export function aplicarAnimacion(
+  kfs: KeyframeTransform[],
+  grupo: GrupoAnimacion,
+  largo: number,
+  dur?: number
+): KeyframeTransform[] {
+  return [...quitarAnimacion(kfs, grupo), ...keyframesDeAnimacion(grupo, largo, dur)].sort((a, b) => a.t - b.t)
+}
+
+/**
+ * Estira o encoge los keyframes de `grupo` a `dur` segundos: desde su primer keyframe, o desde el último si es de salida.
+ * No pasa del inicio del clip ni, si se da `largo`, de su final.
+ */
+export function retemporizarAnimacion(
+  kfs: KeyframeTransform[],
+  grupo: GrupoAnimacion,
+  dur: number,
+  largo = Number.POSITIVE_INFINITY
+): KeyframeTransform[] {
+  const ts = kfs.filter((k) => k.grupo === grupo).map((k) => k.t)
+  if (!ts.length) return kfs
+  const t0 = Math.min(...ts)
+  const t1 = Math.max(...ts)
+  if (t1 - t0 <= 0) return kfs
+  const salida = GRUPOS_SALIDA.has(grupo)
+  const d = Math.max(0.01, Math.min(dur, salida ? t1 : largo - t0))
+  const f = d / (t1 - t0)
+  return kfs
+    .map((k) => (k.grupo !== grupo ? k : { ...k, t: r2(salida ? t1 - (t1 - k.t) * f : t0 + (k.t - t0) * f) }))
+    .sort((a, b) => a.t - b.t)
+}
+
+/**
+ * Los keyframes tal como suenan en un bloque de `largo` segundos: cada animación de salida corrida para que su último
+ * keyframe caiga en el final del bloque, así sigue ahí si el clip se recorta (en milésimas, como `anclar_keyframes` de
+ * `unir.py`). Los demás quedan donde están. Sin ninguna de salida, la misma lista.
+ */
+export function anclarKeyframes(kfs: KeyframeTransform[], largo: number): KeyframeTransform[] {
+  const fin = new Map<string, number>()
+  for (const k of kfs)
+    if (k.grupo && GRUPOS_SALIDA.has(k.grupo)) fin.set(k.grupo, Math.max(fin.get(k.grupo) ?? k.t, k.t))
+  if (!fin.size) return kfs
+  return kfs
+    .map((k) => {
+      const f = k.grupo ? fin.get(k.grupo) : undefined
+      return f === undefined ? k : { ...k, t: Math.round((k.t + largo - f) * 1000) / 1000 }
+    })
+    .sort((a, b) => a.t - b.t)
+}
+
+/**
+ * Transformación, color e intensidad en el segundo `t` de un bloque. Cada tramo entre dos keyframes va con la curva del
+ * keyframe en que acaba (lineal si no tiene). Un keyframe suelto sin un campo vale lo de por defecto en él, como
+ * siempre; uno de una animación solo cuenta en los campos que lleva, para que las animaciones se sumen sin pisarse.
+ * Con `largo`, el del bloque, las animaciones de salida acaban en su final (`anclarKeyframes`).
+ */
 export function interpolarTransform(
   keyframes: KeyframeTransform[] | undefined,
   t: number,
-  colorBase?: AjusteColor
-): Required<Omit<KeyframeTransform, 't'>> {
+  colorBase?: AjusteColor,
+  largo?: number
+): Required<Omit<KeyframeTransform, 't' | 'curva' | 'grupo'>> {
   const base = {
     escala: 1,
     x: 0,
@@ -2352,42 +2497,30 @@ export function interpolarTransform(
     intensidad: colorBase?.intensidad ?? (colorBase?.filtro && colorBase.filtro !== 'ninguno' ? 0.7 : 0)
   }
   if (!keyframes?.length) return base
-  const sorted = [...keyframes].sort((a, b) => a.t - b.t)
-  const at = (k: KeyframeTransform) => ({
-    escala: k.escala ?? 1,
-    x: k.x ?? 0,
-    y: k.y ?? 0,
-    rotacion: k.rotacion ?? 0,
-    opacidad: k.opacidad ?? 1,
-    brillo: k.brillo ?? base.brillo,
-    contraste: k.contraste ?? base.contraste,
-    saturacion: k.saturacion ?? base.saturacion,
-    intensidad: k.intensidad ?? base.intensidad
-  })
-  const k0 = sorted[0]
-  if (t <= k0.t) return at(k0)
-  const kN = sorted[sorted.length - 1]
-  if (t >= kN.t) return at(kN)
-  let idx = 0
-  while (idx < sorted.length - 1 && sorted[idx + 1].t < t) idx++
-  const a = sorted[idx]
-  const b = sorted[idx + 1]
-  const span = Math.max(0.0001, b.t - a.t)
-  const p = clamp((t - a.t) / span, 0, 1)
-  const mix = (va: number | undefined, vb: number | undefined, def: number) => {
-    const x0 = va ?? def
-    const x1 = vb ?? def
-    return x0 + (x1 - x0) * p
+  const sorted = [...(largo === undefined ? keyframes : anclarKeyframes(keyframes, largo))].sort((a, b) => a.t - b.t)
+  const campo = (f: keyof typeof base): number => {
+    const ks = sorted.filter((k) => !k.grupo || k[f] !== undefined)
+    const val = (k: KeyframeTransform) => k[f] ?? base[f]
+    if (!ks.length) return base[f]
+    if (t < ks[0].t) return val(ks[0])
+    // El último keyframe que ya pasó: con dos en el mismo segundo, cuenta el de después, como en `_kf_expr`.
+    let idx = 0
+    while (idx < ks.length - 1 && ks[idx + 1].t <= t) idx++
+    if (idx === ks.length - 1) return val(ks[idx])
+    const a = ks[idx]
+    const b = ks[idx + 1]
+    const p = clamp((t - a.t) / Math.max(0.0001, b.t - a.t), 0, 1)
+    return val(a) + (val(b) - val(a)) * (b.curva ? curvaAnim(b.curva, p) : p)
   }
   return {
-    escala: mix(a.escala, b.escala, 1),
-    x: mix(a.x, b.x, 0),
-    y: mix(a.y, b.y, 0),
-    rotacion: mix(a.rotacion, b.rotacion, 0),
-    opacidad: mix(a.opacidad, b.opacidad, 1),
-    brillo: mix(a.brillo, b.brillo, base.brillo),
-    contraste: mix(a.contraste, b.contraste, base.contraste),
-    saturacion: mix(a.saturacion, b.saturacion, base.saturacion),
-    intensidad: mix(a.intensidad, b.intensidad, base.intensidad)
+    escala: campo('escala'),
+    x: campo('x'),
+    y: campo('y'),
+    rotacion: campo('rotacion'),
+    opacidad: campo('opacidad'),
+    brillo: campo('brillo'),
+    contraste: campo('contraste'),
+    saturacion: campo('saturacion'),
+    intensidad: campo('intensidad')
   }
 }
