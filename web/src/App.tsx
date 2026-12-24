@@ -13,7 +13,6 @@ import { api } from './api'
 import { eventos } from './eventos'
 import { avisarAnuncio, useAvisos } from './avisos'
 import { useBarraPlegada, vistaDeLote, type Plegado } from './Barra'
-import { Icon } from './Composer'
 import { threadIcons } from './etiquetas'
 import { Cabecera } from './Cabecera' // el marco: cabecera y barra de estado
 import { BarraEstado } from './BarraEstado'
@@ -37,10 +36,11 @@ import { AvisoFlow } from './Flow' // Google Flow
 import { TooltipGlobal } from './Tooltip'
 import { ToastContainer } from './Toast'
 import './Barra.css'
-import { cuando, filled, go, newId, readHash, respuesta, sinTildes, useStored, type Saved, type View } from './AppBase'
+import { cuando, filled, go, newId, readHash, respuesta, sinTildes, useStored, type View } from './AppBase'
 import { FilaHilo, LoteFila, SelectBar, SessionMenu, type AccionesFila } from './AppBarra'
 import { aProyecto, nombresDeProyectos, ProyectoFila, proyectosDe } from './Proyectos' // proyectos
-import { NewSession } from './AppNuevo'
+import { InicioConBorrador, ListaBorradores } from './AppBorradores'
+import { borradores, useCardDeBorrador } from './borradores'
 import { SessionView } from './AppSesion'
 import { emitir, escuchar } from './senales'
 
@@ -85,18 +85,12 @@ export function App() {
   const [anchor, setAnchor] = useState('')
   // La altura donde empezó la selección: el globo de acciones aparece ahí.
   const [pickY, setPickY] = useState(0)
-  const [drafts, setDrafts] = useState<Record<string, Saved>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('drafts') ?? '{}')
-    } catch {
-      return {}
-    }
-  })
-  useEffect(() => localStorage.setItem('drafts', JSON.stringify(drafts)), [drafts])
+  // Los borradores viven en `borradores.ts`: cambian con cada tecla, y aquí solo se mira la card del abierto.
   // El hilo nuevo en blanco también escribe en un borrador, que solo sale en la lista cuando lo dejas a medias.
   const [freshId, setFreshId] = useState(() => sessionStorage.getItem('fresh') ?? newId())
   useEffect(() => sessionStorage.setItem('fresh', freshId), [freshId])
   const draftId = view.kind === 'draft' ? view.id : view.kind === 'new' ? freshId : null
+  const cardDelBorrador = useCardDeBorrador(view.kind === 'draft' ? view.id : null)
 
   useEffect(() => {
     const onHash = () => setView(readHash())
@@ -249,12 +243,9 @@ export function App() {
   // vacíos que no están abiertos se tiran.
   const left = useRef(draftId)
   useEffect(() => {
-    if (left.current === freshId && draftId !== freshId && filled(drafts[freshId])) setFreshId(newId())
+    if (left.current === freshId && draftId !== freshId && filled(borradores.ver(freshId))) setFreshId(newId())
     left.current = draftId
-    setDrafts((all) => {
-      const keep = Object.entries(all).filter(([id, d]) => id === draftId || filled(d))
-      return keep.length === Object.keys(all).length ? all : Object.fromEntries(keep)
-    })
+    borradores.limpiar(draftId)
   }, [draftId])
 
   /**
@@ -267,7 +258,7 @@ export function App() {
   }
 
   function dropDraft(id: string) {
-    setDrafts(({ [id]: _, ...rest }) => rest)
+    borradores.quitar(id)
     if (view.kind === 'draft' && view.id === id) go({ kind: 'new' })
   }
 
@@ -455,11 +446,8 @@ export function App() {
     view.kind === 'new'
       ? (cardOf(view.cardId ?? '') ?? lastCard())
       : view.kind === 'draft'
-        ? (cardOf(drafts[view.id]?.cardId ?? '') ?? lastCard())
+        ? (cardOf(cardDelBorrador ?? '') ?? lastCard())
         : undefined
-  const shownDrafts = Object.entries(drafts)
-    .filter(([id, d]) => filled(d) && !(id === freshId && view.kind === 'new'))
-    .sort(([, a], [, b]) => b.at - a.at)
 
   const trabajando = sessions.filter((s) => !s.archived && (s.running || !!s.background?.length))
   // Lo que terminó o espera sin verse: la campana de la cabecera.
@@ -628,30 +616,14 @@ export function App() {
                 )
               ) : (
                 <>
-                  {shownDrafts.length > 0 && <div className="barra-seccion">Borradores</div>}
-                  {shownDrafts.map(([id, d]) => (
-                    <div
-                      key={id}
-                      role="button"
-                      className={`session-row draft-row ${view.kind === 'draft' && view.id === id ? 'active' : ''}`}
-                      title={plegada ? `Borrador: ${d.text.trim().split('\n')[0] || 'Imagen'}` : undefined}
-                      onClick={() => go({ kind: 'draft', id })}
-                    >
-                      <span className="session-icon">
-                        <Icon icon={cardOf(d.cardId)?.icon ?? '•'} />
-                      </span>
-                      <span className="session-title">{d.text.trim().split('\n')[0] || 'Imagen'}</span>
-                      {/* Mientras lo editas no es un borrador todavía: la etiqueta sale al irte a otro hilo. */}
-                      {!(view.kind === 'draft' && view.id === id) && <span className="draft-tag">Borrador</span>}
-                      <button
-                        className="draft-x"
-                        title="Borrar el borrador"
-                        onClick={(e) => (e.stopPropagation(), dropDraft(id))}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
+                  <ListaBorradores
+                    abierto={view.kind === 'draft' ? view.id : null}
+                    oculto={view.kind === 'new' ? freshId : null}
+                    cardOf={cardOf}
+                    plegada={plegada}
+                    abrir={(id) => go({ kind: 'draft', id })}
+                    borrar={dropDraft}
+                  />
                   {proyectos.length > 0 && <div className="barra-seccion">Proyectos</div>}
                   {proyectos.map((p) => {
                     const abierto = abiertoProyecto(p)
@@ -742,11 +714,7 @@ export function App() {
                 // «Hacer con…»: un borrador de esa card con la idea ya escrita, para revisarla antes de mandarla. Si es vertical
                 // o un video largo para YouTube lo dice la primera línea de la idea.
                 onBorrador={(cardId, texto) => {
-                  const id = newId()
-                  setDrafts((all) => ({
-                    ...all,
-                    [id]: { text: texto, html: textoAHtml(texto), images: [], cardId, at: Date.now() }
-                  }))
+                  const id = borradores.crear({ text: texto, html: textoAHtml(texto), images: [] }, cardId)
                   go({ kind: 'draft', id })
                 }}
               />
@@ -804,29 +772,21 @@ export function App() {
               </div>
             )}
             {newCard && draftId && (
-              <NewSession
+              <InicioConBorrador
                 key={draftId}
+                id={draftId}
                 card={newCard}
                 cards={cards}
                 sessions={sessions}
                 models={models}
-                draft={drafts[draftId]}
-                onDraft={(d) =>
-                  setDrafts((all) => {
-                    const old = all[draftId]
-                    // Abrirlo no lo cambia: así no salta al principio de la lista solo por mirarlo.
-                    if (old ? old.html === d.html && old.images.length === d.images.length : !filled(d)) return all
-                    return { ...all, [draftId]: { ...old, ...d, cardId: newCard.id, at: Date.now() } }
-                  })
-                }
                 onPick={(c) => {
                   localStorage.setItem('card', c.id)
                   // En un borrador la card es suya; en el hilo nuevo va en el hash.
-                  setDrafts((all) => (all[draftId] ? { ...all, [draftId]: { ...all[draftId], cardId: c.id } } : all))
+                  borradores.elegirCard(draftId, c.id)
                   if (view.kind === 'new') go({ kind: 'new', cardId: c.id })
                 }}
                 onCreated={(id, todos) => {
-                  setDrafts(({ [draftId]: _, ...rest }) => rest)
+                  borradores.quitar(draftId)
                   // Nació desde el + de una carpeta: va a ella, también los videos de un lote.
                   if (proyectoNuevo) void aProyecto(todos ?? [id], proyectoNuevo).catch(() => {})
                   go({ kind: 'session', id })
