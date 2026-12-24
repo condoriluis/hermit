@@ -2197,6 +2197,16 @@ for (const ext of ['png', 'jpg'])
       (p) => p.reduce((a, b) => a + b, 0) / p.length
     )
     const cerca = (a: number, b: number) => Math.abs(a - b) <= 2
+    // El MP4 no cambia de parámetros en la foto: la croma de cada cuadro está donde la de los clips.
+    const lugares = spawnSync(
+      'ffprobe',
+      [
+        ...['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=chroma_location'],
+        ...['-of', 'default=nw=1:nk=1', mp4]
+      ],
+      { encoding: 'utf8' }
+    )
+    assert.deepEqual([...new Set(lugares.stdout.split(/\r?\n/).filter(Boolean))], ['left'])
     assert.ok(cerca(y, 173) && cerca(u, 42) && cerca(v, 26), `Y ${y.toFixed(1)}, U ${u.toFixed(1)}, V ${v.toFixed(1)}`)
   })
 

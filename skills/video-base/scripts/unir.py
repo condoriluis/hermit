@@ -2158,10 +2158,18 @@ def union_compuesta(m: Montaje, i: int, acc: str, lado: str, k: int, cabeza: boo
     return filtros
 
 
+# La etiqueta de color de lo que sale montado: cambia lo que dicen los cuadros, no sus valores (#283).
+BT709 = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+
+
 def grafo_tramo(m: Montaje, t: Tramo) -> tuple[list[Path], str]:
     """Las entradas de FFmpeg y el grafo que da la imagen del tramo `t` (a `[vt]`, desde su tiempo 0): las mismas cadenas
     de cada pieza y los mismos fundidos que en la cadena entera, con sus tiempos contados desde la primera pieza del
-    tramo. Un fundido solo mezcla dos cuadros de sus dos piezas y su avance va desde que empieza: da lo mismo aquí."""
+    tramo. Un fundido solo mezcla dos cuadros de sus dos piezas y su avance va desde que empieza: da lo mismo aquí.
+
+    Donde se une una foto o hay una transición nueva, cada pieza entra ya etiquetada BT.709: desde FFmpeg 8, un filtro
+    con dos entradas de etiqueta distinta (un clip sin ella y otro con ella, o una foto) convierte una de las dos, y sus
+    colores cambiaban solo en ese tramo. Las demás uniones de clips llevan el grafo de siempre."""
     ps = t.piezas + ([t.cabeza] if t.cabeza is not None else [])
     entradas: list[Path] = []
     for i in ps:
@@ -2174,12 +2182,17 @@ def grafo_tramo(m: Montaje, t: Tramo) -> tuple[list[Path], str]:
         filtros.extend(f.replace(ENTRADA, str(entradas.index(c)) if c is not None else ENTRADA)
                        for f in (m.cabezas[i] if i == t.cabeza else m.video[i]))
     p0 = t.piezas[0]
-    acc = f"v{p0}"
+    pieza = "v"
+    if m.bordes is not None and len(ps) > 1 and (any(es_imagen(e) for e in entradas)
+                                                 or any(m.bordes[i - 1][0] in PARAMS_TRANSICION for i in ps[1:])):
+        pieza = "vb"
+        filtros.extend(f"[v{i}]{BT709}[vb{i}]" for i in ps)
+    acc = f"{pieza}{p0}"
     for i in ps[1:]:
-        lado = f"v{i}"
+        lado = f"{pieza}{i}"
         if i == t.cabeza:
             # De la siguiente solo hacen falta los cuadros del fundido: FFmpeg deja de leerla al tenerlos.
-            filtros.append(f"[v{i}]trim=end_frame={m.funde[i - 1]}[vc{i}]")
+            filtros.append(f"[{lado}]trim=end_frame={m.funde[i - 1]}[vc{i}]")
             lado = f"vc{i}"
         if m.bordes is not None:
             tipo, dur, ajustes = m.bordes[i - 1]
@@ -2397,11 +2410,14 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     Sin etiqueta, Ut Video guarda BT.601, y desde FFmpeg 8 el que codifica negocia el color y convierte de verdad de
     BT.601 a BT.709: los colores se corrían (#283). La etiqueta va en los cuadros y no como opción del encoder: así el
     FFmpeg que monta no tiene nada que negociar, y el que codifica recibe ya lo que pide. La capa (RGB) pasa a YUV con
-    esa misma matriz, no con la de por defecto."""
+    esa misma matriz, no con la de por defecto.
+
+    Un JPG trae su croma centrada, y el resto, a la izquierda: un tramo con fotos lo dice como los demás, para que el MP4
+    no cambie de parámetros a la mitad (FFmpeg 9 vuelve a armar sus filtros ahí)."""
     base = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
-    bt709 = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+    croma = ["-chroma_sample_location", "left"] if any(es_imagen(e) for e in entradas) else []
     montar = subprocess.Popen([*base, *[a for e in entradas for a in ("-i", str(e))], "-filter_complex",
-                               f"{grafo};[vt]{bt709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", "-map", "[vs]", "-pix_fmt",
+                               f"{grafo};[vt]{BT709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", "-map", "[vs]", "-pix_fmt",
                                "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
     assert montar.stdout is not None
     capa_in: list[str] = []
@@ -2422,7 +2438,7 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     codifica = None
     try:
         codifica = subprocess.Popen([*base, "-progress", "pipe:1", "-nostats", "-copyts", "-f", "matroska", "-i",
-                                     "pipe:0", *capa_in, *imagen, *codificar, "-an", str(destino)],
+                                     "pipe:0", *capa_in, *imagen, *codificar, *croma, "-an", str(destino)],
                                     stdin=montar.stdout, stdout=subprocess.PIPE, text=True, cwd=str(cwd))
         assert codifica.stdout is not None
         for renglon in codifica.stdout:
