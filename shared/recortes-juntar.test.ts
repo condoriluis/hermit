@@ -1,0 +1,377 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { claveSnapshot, crearGuardado, editorClipsReducer, estadoInicialEditor } from './editor-clips.ts'
+import {
+  ajusteBase,
+  type AjusteClip,
+  type ClipRecorte,
+  type ImagenEncima,
+  type OverlayTexto,
+  type PistaAudio,
+  type SubtituloItem
+} from './recortes.ts'
+import { type EdicionConFuentes, juntarEdiciones } from './recortes-juntar.ts'
+
+/*
+ * Juntar lo que la persona tiene en el Editor con lo que otro guardó mientras tanto (issue 361): elemento por elemento,
+ * contra lo último guardado. Lo que cambió uno solo se queda; lo que cambiaron los dos, como lo tiene la persona, y se
+ * dice cuál.
+ */
+
+const clip = (nombre: string, duracion = 5): ClipRecorte => ({
+  ...ajusteBase(),
+  nombre,
+  ruta: `/p/clips/${nombre}.mp4`,
+  duracion
+})
+const CLIPS = [clip('esc-01'), clip('esc-02'), clip('esc-03')]
+const ajuste = (cambio: Partial<AjusteClip> = {}): AjusteClip => ({ ...ajusteBase(), ...cambio })
+const texto = (id: string, cambio: Partial<OverlayTexto> = {}): OverlayTexto => ({
+  id,
+  texto: `Texto ${id}`,
+  desde: 0,
+  hasta: 2,
+  ...cambio
+})
+const audio = (id: string, cambio: Partial<PistaAudio> = {}): PistaAudio => ({
+  id,
+  nombre: `Audio ${id}`,
+  src: `audio/${id}.mp3`,
+  inicio: 0,
+  fin: 3,
+  en: 0,
+  volumen: 1,
+  silencio: false,
+  fadeIn: 0,
+  fadeOut: 0,
+  ...cambio
+})
+const imagen = (id: string, src: string): ImagenEncima => ({ id, src, desde: 0, hasta: 3, x: 0.5, y: 0.5, ancho: 0.5 })
+/** Una línea anclada a su clip: de 1 a 2 s de su fuente, en el segundo `en` de la salida. */
+const linea = (id: string, enClip: string, en: number, dice = id): SubtituloItem => ({
+  id,
+  texto: dice,
+  inicio: en,
+  fin: en + 1,
+  palabras: [{ t: dice, s: en, e: en + 1 }],
+  ancla: { clip: enClip, palabras: [{ t: dice, s: 1, e: 2 }] }
+})
+const BASE: EdicionConFuentes = {
+  ajustes: { 'esc-01': ajuste(), 'esc-02': ajuste(), 'esc-03': ajuste() },
+  orden: [],
+  audios: [audio('a1'), audio('a2')],
+  textos: [texto('t1'), texto('t2')],
+  imagenes: [],
+  subtitulos: [linea('s1', 'esc-01', 1), linea('s2', 'esc-02', 6), linea('s3', 'esc-03', 11)]
+}
+const juntar = (mia: EdicionConFuentes, suya: EdicionConFuentes, base = BASE, clips = CLIPS) => {
+  const r = juntarEdiciones(base, [mia], suya, { clips, conAnclas: true })
+  return { edicion: r.juntas[0], choques: r.choques, clips: r.clips }
+}
+const ids = (l: { id: string }[] | undefined) => l?.map((x) => x.id)
+
+test('lo que cambió uno solo se queda, sea de quien sea', () => {
+  const { edicion, choques } = juntar(
+    {
+      ...BASE,
+      ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ volumen: 0.5 }) },
+      audios: [BASE.audios[0], audio('a2', { en: 4 })],
+      textos: [texto('t1', { texto: 'De la persona' }), texto('t2')],
+      formato: 'cuadrado'
+    },
+    {
+      ...BASE,
+      ajustes: { ...BASE.ajustes, 'esc-02': ajuste({ velocidad: 2 }) },
+      audios: [audio('a1', { volumen: 0.2 }), BASE.audios[1], audio('a3')],
+      textos: [texto('t1'), texto('t2'), texto('t3', { texto: 'Del agente' })],
+      imagenes: [imagen('img-1', 'imagenes/a.png')],
+      subEstilo: { plantilla: 'halo' }
+    }
+  )
+  assert.deepEqual(choques, [])
+  assert.equal(edicion.ajustes['esc-01'].volumen, 0.5)
+  assert.equal(edicion.ajustes['esc-02'].velocidad, 2)
+  assert.deepEqual(
+    edicion.audios.map((a) => [a.id, a.en, a.volumen]),
+    [
+      ['a1', 0, 0.2],
+      ['a2', 4, 1],
+      ['a3', 0, 1]
+    ]
+  )
+  assert.deepEqual(
+    edicion.textos?.map((t) => t.texto),
+    ['De la persona', 'Texto t2', 'Del agente']
+  )
+  assert.deepEqual(ids(edicion.imagenes), ['img-1'])
+  assert.equal(edicion.formato, 'cuadrado')
+  assert.equal(edicion.subEstilo?.plantilla, 'halo')
+})
+
+test('lo que cambiaron los dos se queda como lo tiene la persona, y se dice qué fue', () => {
+  const { edicion, choques } = juntar(
+    {
+      ...BASE,
+      ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ volumen: 0.5 }) },
+      textos: [texto('t1', { texto: 'Mío' }), texto('t2')],
+      formato: 'cuadrado'
+    },
+    {
+      ...BASE,
+      ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ velocidad: 2 }) },
+      textos: [texto('t1', { texto: 'Suyo' }), texto('t2')],
+      formato: 'horizontal'
+    }
+  )
+  assert.deepEqual(edicion.ajustes['esc-01'], ajuste({ volumen: 0.5 }))
+  assert.equal(edicion.textos?.[0].texto, 'Mío')
+  assert.equal(edicion.formato, 'cuadrado')
+  assert.deepEqual(choques, ['el clip «esc-01»', 'el texto «Mío»', 'el formato'])
+})
+
+test('el mismo cambio en los dos no es un choque, aunque uno venga redondeado por el servidor', () => {
+  const mia = { ...BASE, ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ volumen: 0.501234, audioOffset: 0.001 }) } }
+  const suya = { ...BASE, ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ volumen: 0.5 }) } }
+  assert.deepEqual(juntar(mia, suya).choques, [])
+})
+
+test('quitado por uno y cambiado por el otro: vale lo de la persona, y se dice', () => {
+  const sin = { ...BASE, textos: [BASE.textos![1]] }
+  const cambiado = { ...BASE, textos: [texto('t1', { texto: 'Otro' }), BASE.textos![1]] }
+  const quito = juntar(sin, cambiado)
+  assert.deepEqual(ids(quito.edicion.textos), ['t2'])
+  assert.deepEqual(quito.choques, ['el texto «Otro»'])
+  const cambio = juntar(cambiado, sin)
+  assert.deepEqual(ids(cambio.edicion.textos), ['t1', 't2'])
+  assert.deepEqual(cambio.choques, ['el texto «Otro»'])
+  // Quitado sin que el otro lo tocara: se va, lo quite quien lo quite.
+  assert.deepEqual(ids(juntar(sin, { ...BASE, audios: [] }).edicion.textos), ['t2'])
+  assert.deepEqual(ids(juntar({ ...BASE, audios: [] }, sin).edicion.textos), ['t2'])
+})
+
+test('dos cosas nuevas con el mismo id son dos: la del otro toma uno libre', () => {
+  const mia = { ...BASE, imagenes: [imagen('img-1', 'imagenes/mia.png')], textos: [...BASE.textos!, texto('txt-3')] }
+  const suya = {
+    ...BASE,
+    imagenes: [imagen('img-1', 'imagenes/suya.png')],
+    textos: [...BASE.textos!, texto('txt-3', { texto: 'Del agente' })]
+  }
+  const { edicion, choques } = juntar(mia, suya)
+  assert.deepEqual(edicion.imagenes?.map((i) => `${i.id} ${i.src}`).sort(), [
+    'img-1 imagenes/mia.png',
+    'img-1-2 imagenes/suya.png'
+  ])
+  assert.deepEqual(edicion.textos?.map((t) => t.texto).sort(), ['Del agente', 'Texto t1', 'Texto t2', 'Texto txt-3'])
+  assert.deepEqual(choques, [])
+})
+
+test('dos videos importados a la vez con el mismo id: cada uno con su archivo', () => {
+  const base = { ...BASE, fuentes: [] }
+  const con = (ruta: string, hasta: number): EdicionConFuentes => ({
+    ...base,
+    ajustes: { ...BASE.ajustes, 'video-1': ajuste({ hasta }) },
+    orden: ['esc-01', 'esc-02', 'esc-03', 'video-1'],
+    fuentes: [{ id: 'video-1', ruta, tipo: 'video' }]
+  })
+  const suyos = [...CLIPS, { ...clip('video-1', 7), ruta: '/p/videos/suyo.mp4', tipo: 'video' as const }]
+  const { edicion, clips } = juntar(con('videos/mio.mp4', 4), con('videos/suyo.mp4', 7), base, suyos)
+  assert.deepEqual(edicion.fuentes?.map((f) => `${f.id} ${f.ruta}`).sort(), [
+    'video-1 videos/mio.mp4',
+    'video-2 videos/suyo.mp4'
+  ])
+  assert.equal(edicion.ajustes['video-1'].hasta, 4)
+  assert.equal(edicion.ajustes['video-2'].hasta, 7)
+  assert.ok(edicion.orden.includes('video-1') && edicion.orden.includes('video-2'))
+  assert.equal(clips.find((c) => c.nombre === 'video-2')?.ruta, '/p/videos/suyo.mp4')
+})
+
+test('una fuente que quitó el otro sigue si la persona cambió su clip', () => {
+  const base: EdicionConFuentes = {
+    ...BASE,
+    ajustes: { ...BASE.ajustes, 'video-1': ajuste({ hasta: 4 }) },
+    fuentes: [{ id: 'video-1', ruta: 'videos/a.mp4', tipo: 'video' }]
+  }
+  const { edicion, choques } = juntar(
+    { ...base, ajustes: { ...base.ajustes, 'video-1': ajuste({ hasta: 3 }) } },
+    { ...BASE, fuentes: [] },
+    base
+  )
+  assert.equal(edicion.ajustes['video-1'].hasta, 3)
+  assert.deepEqual(ids(edicion.fuentes), ['video-1'])
+  assert.deepEqual(choques, ['el clip «video-1»'])
+})
+
+test('el orden: uno mueve los clips y el otro añade uno, y valen las dos cosas', () => {
+  const mia = { ...BASE, orden: ['esc-03', 'esc-01', 'esc-02'] }
+  const suya = {
+    ...BASE,
+    ajustes: { ...BASE.ajustes, 'esc-01~dup1': ajuste({ fuente: 'esc-01' }) },
+    orden: ['esc-01', 'esc-01~dup1', 'esc-02', 'esc-03']
+  }
+  const { edicion, choques } = juntar(mia, suya)
+  assert.deepEqual(edicion.orden, ['esc-03', 'esc-01', 'esc-01~dup1', 'esc-02'])
+  assert.deepEqual(choques, [])
+  const dos = juntar(mia, { ...BASE, orden: ['esc-02', 'esc-01', 'esc-03'] })
+  assert.deepEqual(dos.edicion.orden, mia.orden)
+  assert.deepEqual(dos.choques, ['el orden de los clips'])
+})
+
+test('mover un clip no es cambiar sus subtítulos: lo que el otro corrigió en una línea se queda, en su segundo nuevo', () => {
+  // La persona recorta el primer clip un segundo: todas las líneas de detrás se adelantan.
+  const mia = {
+    ...BASE,
+    ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ hasta: 4 }) },
+    subtitulos: [linea('s1', 'esc-01', 1), linea('s2', 'esc-02', 5), linea('s3', 'esc-03', 10)]
+  }
+  const suya = {
+    ...BASE,
+    subtitulos: [BASE.subtitulos![0], linea('s2', 'esc-02', 6, 'corregido'), BASE.subtitulos![2]]
+  }
+  const { edicion, choques } = juntar(mia, suya)
+  assert.deepEqual(choques, [])
+  assert.deepEqual(
+    edicion.subtitulos?.map((s) => [s.id, s.texto, s.inicio]),
+    [
+      ['s1', 's1', 1],
+      ['s2', 'corregido', 5],
+      ['s3', 's3', 10]
+    ]
+  )
+})
+
+test('el otro parte un clip que la persona cambió: su mitad se va con ese cambio, y lo que metió en medio se queda', () => {
+  const suya: EdicionConFuentes = {
+    ...BASE,
+    ajustes: {
+      ...BASE.ajustes,
+      'esc-01': ajuste({ hasta: 1 }),
+      'esc-01~p1': ajuste({ desde: 1, fuente: 'esc-01' }),
+      'imagen-1': ajuste({ hasta: 2 })
+    },
+    orden: ['esc-01', 'imagen-1', 'esc-01~p1', 'esc-02', 'esc-03'],
+    fuentes: [{ id: 'imagen-1', ruta: 'imagenes/a.png', tipo: 'imagen' }],
+    subtitulos: [linea('s1', 'esc-01~p1', 3), linea('s2', 'esc-02', 8), linea('s3', 'esc-03', 13)]
+  }
+  const mia = { ...BASE, ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ volumen: 0.5 }) } }
+  const { edicion, choques } = juntar(mia, suya)
+  assert.deepEqual(edicion.ajustes['esc-01'], ajuste({ volumen: 0.5 }))
+  assert.deepEqual(edicion.orden, ['esc-01', 'imagen-1', 'esc-02', 'esc-03'])
+  assert.equal(edicion.ajustes['esc-01~p1'], undefined)
+  assert.deepEqual(
+    edicion.subtitulos?.map((s) => [s.id, s.inicio]),
+    [
+      ['s1', 1],
+      ['s2', 8],
+      ['s3', 13]
+    ],
+    'la línea que quedó en su mitad sigue en el clip entero'
+  )
+  assert.deepEqual(choques, ['el clip «esc-01»'])
+})
+
+test('la voz se junta línea por línea', () => {
+  const voces = (uno: string, dos: string, ana = 'v1') => ({
+    personajes: { ana },
+    escenas: {
+      'esc-01': [
+        { quien: 'ana', texto: uno },
+        { quien: 'ana', texto: dos }
+      ]
+    }
+  })
+  const base = { ...BASE, voces: voces('uno', 'dos') }
+  const a = juntar(
+    { ...base, voces: voces('uno mío', 'dos') },
+    { ...base, voces: voces('uno', 'dos suyo', 'v2') },
+    base
+  )
+  assert.deepEqual(a.edicion.voces, voces('uno mío', 'dos suyo', 'v2'))
+  assert.deepEqual(a.choques, [])
+  const b = juntar({ ...base, voces: voces('mío', 'dos') }, { ...base, voces: voces('suyo', 'dos') }, base)
+  assert.deepEqual(b.edicion.voces, voces('mío', 'dos'))
+  assert.deepEqual(b.choques, ['la línea de voz «mío»'])
+})
+
+test('un id repetido de un proyecto viejo no pierde ninguna fila', () => {
+  const base = { ...BASE, textos: [texto('t1'), texto('t1', { texto: 'El otro t1' })] }
+  const { edicion } = juntar({ ...base, audios: [] }, { ...base, textos: [...base.textos, texto('t9')] }, base)
+  assert.deepEqual(
+    edicion.textos?.map((t) => t.texto),
+    ['Texto t1', 'El otro t1', 'Texto t9']
+  )
+})
+
+/* ---------- En el Editor ---------- */
+
+const abierto = () => editorClipsReducer(estadoInicialEditor(), { type: 'INIT', proyecto: '/p', snapshot: BASE })
+const conTexto = (t: OverlayTexto) => ({
+  type: 'MUTAR' as const,
+  fn: (p: EdicionConFuentes): EdicionConFuentes => ({ ...p, textos: [...(p.textos ?? []), t] })
+})
+const deAgente = (textos: OverlayTexto[]) => ({
+  type: 'JUNTAR' as const,
+  suya: { ...BASE, textos: [...BASE.textos!, ...textos] },
+  clips: CLIPS,
+  conAnclas: true
+})
+
+test('JUNTAR: deshacer quita solo los pasos de la persona, y rehacer los devuelve con lo del agente', () => {
+  let st = editorClipsReducer(abierto(), conTexto(texto('mio')))
+  st = editorClipsReducer(st, { type: 'SELECCIONAR', seleccion: { tipo: 'texto', id: 'mio' } })
+  st = editorClipsReducer(st, deAgente([texto('txt-3')]))
+  assert.deepEqual(ids(st.present.textos)?.sort(), ['mio', 't1', 't2', 'txt-3'])
+  assert.notEqual(claveSnapshot(st.present), st.savedKey, 'lo de la persona sigue sin guardar')
+  assert.deepEqual(st.seleccion, { tipo: 'texto', id: 'mio' })
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(ids(st.present.textos), ['t1', 't2', 'txt-3'])
+  assert.equal(claveSnapshot(st.present), st.savedKey, 'solo queda lo guardado')
+  st = editorClipsReducer(st, { type: 'REDO' })
+  assert.deepEqual(ids(st.present.textos)?.sort(), ['mio', 't1', 't2', 'txt-3'])
+})
+
+test('JUNTAR sin nada pendiente: se ve lo guardado, no hay nada que guardar y lo de antes se puede deshacer', () => {
+  let st = editorClipsReducer(abierto(), conTexto(texto('mio')))
+  st = editorClipsReducer(st, { type: 'MARCAR_GUARDADO' })
+  const suya = { ...st.present, textos: [...st.present.textos!, texto('txt-4')] }
+  st = editorClipsReducer(st, { type: 'JUNTAR', suya, clips: CLIPS, conAnclas: true })
+  assert.equal(claveSnapshot(st.present), st.savedKey)
+  assert.deepEqual(ids(st.present.textos), ['t1', 't2', 'mio', 'txt-4'])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(ids(st.present.textos), ['t1', 't2', 'txt-4'])
+})
+
+test('JUNTAR a mitad de un arrastre: sigue, y es un solo paso de deshacer', () => {
+  let st = editorClipsReducer(abierto(), { type: 'ARRASTRE_INICIO' })
+  const mover = (en: number) => ({
+    type: 'ARRASTRE_MOVER' as const,
+    fn: (p: EdicionConFuentes) => ({ ...p, audios: p.audios.map((a) => (a.id === 'a1' ? { ...a, en } : a)) })
+  })
+  st = editorClipsReducer(st, mover(1))
+  st = editorClipsReducer(st, deAgente([texto('txt-3')]))
+  st = editorClipsReducer(st, mover(2))
+  st = editorClipsReducer(st, { type: 'ARRASTRE_FIN' })
+  assert.equal(st.present.audios[0].en, 2)
+  assert.equal(st.undo.length, 1)
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.equal(st.present.audios[0].en, 0)
+  assert.deepEqual(ids(st.present.textos), ['t1', 't2', 'txt-3'])
+})
+
+test('crearGuardado: tras juntar guarda lo que se ve ahora, una vez', async () => {
+  let st = editorClipsReducer(abierto(), conTexto(texto('mio')))
+  const escrito: (string[] | undefined)[] = []
+  let intentos = 0
+  const bien = await crearGuardado().todo(
+    () => st.present,
+    async (s) => {
+      if (intentos++ === 0) {
+        st = editorClipsReducer(st, deAgente([texto('txt-3')]))
+        return 'juntada'
+      }
+      escrito.push(ids(s.textos)?.sort())
+      return true
+    }
+  )
+  assert.equal(bien, true)
+  assert.deepEqual(escrito, [['mio', 't1', 't2', 'txt-3']])
+})

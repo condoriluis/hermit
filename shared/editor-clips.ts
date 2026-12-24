@@ -12,10 +12,12 @@ import type {
   FormatoVideo,
   ImagenEncima,
   OverlayTexto,
+  ClipRecorte,
   PistaAudio,
   SubtituloItem,
   VocesProyecto
 } from './recortes.ts'
+import { juntarEdiciones } from './recortes-juntar.ts'
 
 export type SnapshotEdicion = {
   ajustes: Record<string, AjusteClip>
@@ -53,6 +55,8 @@ export type EstadoEditorClips = {
   proyecto: string
   present: SnapshotEdicion
   savedKey: string
+  /** Lo último guardado: contra eso se junta lo que guardó otro (issue 361). */
+  saved: SnapshotEdicion
   undo: SnapshotEdicion[]
   redo: SnapshotEdicion[]
   dragBase: SnapshotEdicion | null
@@ -78,6 +82,8 @@ export type AccionEditorClips =
   | { type: 'MARCAR'; t?: number; clipId?: string; pista?: 'video' | 'audio' }
   | { type: 'TOGGLE_SNAP'; valor?: boolean }
   | { type: 'MARCAR_GUARDADO'; snapshot?: SnapshotEdicion }
+  /** Lo que guardó otro (el agente, otra ventana) entra en lo que se ve y en el historial: `juntarEdiciones`. */
+  | { type: 'JUNTAR'; suya: SnapshotEdicion; clips: ClipRecorte[]; conAnclas: boolean }
 
 const MAX_HISTORIAL = 60
 
@@ -111,6 +117,7 @@ export function estadoInicialEditor(snap = true): EstadoEditorClips {
     proyecto: '',
     present: VACIO_SNAPSHOT,
     savedKey,
+    saved: VACIO_SNAPSHOT,
     undo: [],
     redo: [],
     dragBase: null,
@@ -133,6 +140,7 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         proyecto: action.proyecto,
         present: action.snapshot,
         savedKey: claveSnapshot(action.snapshot),
+        saved: action.snapshot,
         undo: action.historial?.undo ?? [],
         redo: action.historial?.redo ?? [],
         dragBase: null,
@@ -211,34 +219,57 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
     }
     case 'MARCAR_GUARDADO': {
       const snap = action.snapshot ?? state.present
-      return { ...state, savedKey: claveSnapshot(snap) }
+      return { ...state, savedKey: claveSnapshot(snap), saved: snap }
+    }
+    case 'JUNTAR': {
+      const { suya, clips, conAnclas } = action
+      if (claveSnapshot(suya) === state.savedKey) return state
+      const { present, undo, redo, dragBase } = state
+      const mias = [present, ...undo, ...redo, ...(dragBase ? [dragBase] : [])]
+      const { juntas } = juntarEdiciones(state.saved, mias, suya, { clips, conAnclas })
+      const pasos = juntas.slice(1)
+      return {
+        ...state,
+        present: juntas[0],
+        savedKey: claveSnapshot(suya),
+        saved: suya,
+        undo: pasos.slice(0, undo.length),
+        redo: pasos.slice(undo.length, undo.length + redo.length),
+        dragBase: dragBase ? pasos[pasos.length - 1] : null
+      }
     }
   }
 }
 
 /**
  * El guardado de un proyecto, sin que nada se quede atrás: uno a la vez, y otro más mientras lo que se ve no sea lo
- * último que se guardó. Quien pide guardar con uno ya en camino espera también a lo editado mientras tanto.
+ * último que se guardó. Quien pide guardar con uno ya en camino espera también a lo editado mientras tanto. `guardar`
+ * contesta `'juntada'` si otro guardó antes: no escribió nada, juntó las dos ediciones, y se guarda la que se ve ahora.
  */
 export function crearGuardado() {
-  let enCamino: Promise<boolean> | null = null
+  let enCamino: Promise<boolean | 'juntada'> | null = null
   let ultima = ''
   return {
     ocupado: () => !!enCamino,
     /** `ver`: la edición de ahora, o `null` si ya se ve otro proyecto. Da `false` si no quedó todo guardado. */
-    async todo(ver: () => SnapshotEdicion | null, guardar: (s: SnapshotEdicion) => Promise<boolean>): Promise<boolean> {
+    async todo(
+      ver: () => SnapshotEdicion | null,
+      guardar: (s: SnapshotEdicion) => Promise<boolean | 'juntada'>
+    ): Promise<boolean> {
       for (;;) {
         const edicion = ver()
         if (!edicion) return false
         enCamino ??= guardar(edicion)
           .then((bien) => {
-            if (bien) ultima = claveSnapshot(edicion)
+            if (bien === true) ultima = claveSnapshot(edicion)
             return bien
           })
           .finally(() => {
             enCamino = null
           })
-        if (!(await enCamino)) return false
+        const bien = await enCamino
+        if (!bien) return false
+        if (bien === 'juntada') continue
         const ahora = ver()
         if (!ahora || claveSnapshot(ahora) === ultima) return true
       }
