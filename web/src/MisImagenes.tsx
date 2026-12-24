@@ -144,8 +144,6 @@ const base = (ruta: string) => ruta.split(/[\\/]/).pop() ?? ruta
 const escribiendo = (e: Event | KeyboardEvent) =>
   e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
 const hayModal = () => !!document.querySelector('[aria-modal="true"]')
-/** Un diálogo abierto que no es el visor: ahí Ctrl+Z no deshace un borrado. */
-const otroModal = () => !!document.querySelector('[aria-modal="true"]:not(.visor-imagen)')
 /** A la papelera ya lo que esperaba un aviso: sin esperar respuesta, y aunque la página se esté cerrando. */
 function soltar(tokens: TokenBorrado[]) {
   for (const { origen, token } of tokens)
@@ -225,7 +223,6 @@ export function BibliotecaImagenes({
   const [menu, setMenu] = useState<string | null>(null)
   const [activo, setActivo] = useState<string | null>(null)
   const [verLocal, setVerLocal] = useState<string | null>(null)
-  const [focoVisor, setFocoVisor] = useState(0)
   const [abriendo, setAbriendo] = useState(false)
   const rejilla = useRef<HTMLUListElement>(null)
   const buscador = useRef<HTMLInputElement>(null)
@@ -665,18 +662,20 @@ export function BibliotecaImagenes({
     soltar(a.tokens)
   }
 
-  // Ctrl+Z deshace el último borrado mientras su aviso se ve, salvo escribiendo (ahí deshace el texto) o en otro diálogo.
-  const atajoDeshacer = useRef(deshacer)
-  atajoDeshacer.current = deshacer
-  const editandoAhora = useRef(editando)
-  editandoAhora.current = editando
+  // Ctrl+Z deshace el último borrado mientras su aviso se ve, salvo escribiendo (ahí deshace el texto) o en un diálogo. En
+  // la página llega por `window`; con el visor abierto, por él (`onTecla`), que es entonces quien atiende las teclas.
+  const teclaDeshacer = (e: globalThis.KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
+    // Con el editor abierto, el aviso no se ve: Ctrl+Z no deshace a ciegas.
+    if (!avisoActual.current || editando || escribiendo(e)) return
+    e.preventDefault()
+    void deshacer()
+  }
+  const teclaAhora = useRef(teclaDeshacer)
+  teclaAhora.current = teclaDeshacer
   useEffect(() => {
     const tecla = (e: globalThis.KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
-      // Con el editor abierto, el aviso no se ve: Ctrl+Z no deshace a ciegas.
-      if (!avisoActual.current || editandoAhora.current || escribiendo(e) || otroModal()) return
-      e.preventDefault()
-      void atajoDeshacer.current()
+      if (!hayModal()) teclaAhora.current(e)
     }
     addEventListener('keydown', tecla)
     return () => removeEventListener('keydown', tecla)
@@ -1012,13 +1011,13 @@ export function BibliotecaImagenes({
             .map((x) => x.src)
             .join('\n')}
           acciones={acciones(enVisor, true)}
-          foco={focoVisor}
           renombrando={renombrandoVisor}
           onRenombrar={(texto) => {
             setRenombrandoVisor(false)
             void renombrar(enVisor, texto)
           }}
           onPaso={paso}
+          onTecla={teclaDeshacer}
           onCerrar={() => cerrarVisor()}
         />
       )}
@@ -1037,10 +1036,7 @@ export function BibliotecaImagenes({
               : undefined
           }
           onConfirm={pasarAVideo}
-          onClose={() => {
-            setVideoDe(null)
-            if (verClave) setFocoVisor((n) => n + 1)
-          }}
+          onClose={() => setVideoDe(null)}
         />
       )}
       {usando && (

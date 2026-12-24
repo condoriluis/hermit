@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { dejarVivo, devolverFoco } from './capas'
 import { Icono } from './Iconos'
 import './AvisoDeshacer.css'
 
@@ -9,8 +10,9 @@ import './AvisoDeshacer.css'
  *
  * Va siempre en la página (sin `aviso`, vacío): su región `role=status` ya existe cuando llega el texto, y así los
  * lectores de pantalla lo anuncian. Se dibuja donde quien lo usa lo pone, para que «Deshacer» sea lo siguiente con Tab
- * (en la biblioteca, justo después de la rejilla); Ctrl+Z en la página lo atiende quien lo usa. Un `aviso.id` nuevo
- * empieza la cuenta de nuevo.
+ * (en la biblioteca, justo después de la rejilla). Con el visor o un diálogo abierto sigue a mano (`dejarVivo` de
+ * `capas.ts`): se ve encima y Tab pasa por él. Ctrl+Z en la página lo atiende quien lo usa. Un `aviso.id` nuevo empieza
+ * la cuenta de nuevo. Si se va con el foco dentro, el foco vuelve a donde estaba antes.
  */
 export function AvisoDeshacer({
   aviso,
@@ -24,9 +26,25 @@ export function AvisoDeshacer({
   onVencer(): void
 }) {
   const [quieto, setQuieto] = useState(false)
+  const conFoco = useRef(false)
   const vencer = useRef(onVencer)
   vencer.current = onVencer
   const id = aviso?.id
+  const hay = !!aviso
+  const caja = useRef<HTMLFieldSetElement>(null)
+  const anuncio = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const el = caja.current
+    if (!hay || !el) return
+    const olvidar = dejarVivo(el)
+    return () => {
+      olvidar()
+      if (conFoco.current) devolverFoco(el)
+      conFoco.current = false
+    }
+  }, [hay])
+  // Lo que se anuncia, también: borrar desde el visor lo dice con el visor abierto.
+  useLayoutEffect(() => (anuncio.current ? dejarVivo(anuncio.current) : undefined), [])
   // Lo que queda de la cuenta, que sigue donde quedó tras una pausa.
   const queda = useRef(segundos * 1000)
   // biome-ignore lint/correctness/useExhaustiveDependencies: un aviso nuevo empieza su cuenta entera.
@@ -46,18 +64,24 @@ export function AvisoDeshacer({
 
   return (
     <>
-      <span className="aviso-deshacer-oculto" role="status">
+      <span ref={anuncio} className="aviso-deshacer-oculto" role="status">
         {aviso ? `${aviso.texto}. Pulsa Control más Z para deshacer.` : ''}
       </span>
       {aviso && (
         <fieldset
+          ref={caja}
           className="aviso-deshacer"
           data-quieto={quieto || undefined}
           onPointerEnter={() => setQuieto(true)}
           onPointerLeave={() => setQuieto(false)}
-          onFocus={() => setQuieto(true)}
+          onFocus={() => {
+            conFoco.current = true
+            setQuieto(true)
+          }}
           onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setQuieto(false)
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+            conFoco.current = false
+            setQuieto(false)
           }}
         >
           <legend className="aviso-deshacer-oculto">Deshacer el borrado</legend>
