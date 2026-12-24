@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { colorDeEfecto, type EfectoEncima, mascaraDeEfecto, normalizarEfectos } from '../shared/efectos.ts'
 import {
   ANIMACIONES_CLIP,
   type AjusteClip,
@@ -78,6 +79,8 @@ before(() => {
   })
   for (const n of ['src', 'render.mjs', 'clave.mjs', 'package.json', 'remotion.config.ts'])
     cpSync(join(VIDEO_BASE, 'overlays', n), join(base, 'overlays', n), { recursive: true })
+  // Lo que dibujan los efectos encima del video (Spec 15.K1).
+  cpSync(join(VIDEO_BASE, 'fx', 'src', 'mascaras.mjs'), join(base, 'fx', 'src', 'mascaras.mjs'))
   unir = join(base, 'scripts', 'unir.py')
   const conTablas = join(carpeta, 'app-con-tablas', 'skills', 'video-base')
   cpSync(base, conTablas, { recursive: true })
@@ -3227,4 +3230,193 @@ test('sin su archivo, o con uno roto, el export para y nombra la imagen; el de s
   const fuera = con('../fuera.png')
   assert.notEqual(fuera.estado, 0)
   assert.match(fuera.salida, /«img-1» está fuera del proyecto/)
+})
+
+/*
+ * Los efectos encima del video (Spec 15.K1): el MP4, píxel a píxel, contra `mascaraDeEfecto`, la función de la vista
+ * previa, sobre un color liso.
+ */
+
+/** Un proyecto sin pista principal, liso de `color` durante `hasta` segundos (una imagen que tapa el cuadro). */
+const proyectoLiso = (nombre: string, color: string, hasta: number, doc: object) =>
+  proyectoConImagenes(
+    nombre,
+    {
+      imagenes: [{ id: 'liso', src: 'imagenes/liso.png', desde: 0, hasta, x: 0.5, y: 0.5, ancho: 1, alto: 1 }],
+      ...doc
+    },
+    { 'liso.png': `color=${color}:s=64x64,format=rgb24` }
+  )
+
+/** La luma BT.709 de un color `#rrggbb`. */
+const lumaDe = (color: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16))
+  return NEGRO + (219 / 255) * (0.2126 * r + 0.7152 * g + 0.0722 * b)
+}
+
+/** Lo que se aleja un cuadro del efecto `ef` en su cuadro `n` de salida, sobre el liso: la media y el 0,1 % peor. */
+function lejosDelEfecto(c: Cuadro, liso: string, ef: EfectoEncima, n: number): { media: number; peor: number } {
+  const mascara = mascaraDeEfecto(ef.tipo, ef.params, n / 30 - ef.desde, ef.hasta - ef.desde, c.ancho, c.alto)
+  const [fondo, color] = [lumaDe(liso), lumaDe(colorDeEfecto(ef.tipo, ef.params))]
+  const cuantos = new Array<number>(256).fill(0)
+  let suma = 0
+  for (let i = 0; i < mascara.length; i++) {
+    const d = Math.abs(c.y[i] - (fondo + ((color - fondo) * mascara[i]) / 255))
+    suma += d
+    cuantos[Math.round(d)]++
+  }
+  let peor = 255
+  for (let quedan = mascara.length / 1000; quedan >= cuantos[peor]; peor--) quedan -= cuantos[peor]
+  return { media: suma / mascara.length, peor }
+}
+
+const LISO = '#5a8c78'
+/** Cada efecto, con los cuadros que se miran: al empezar, por la mitad y al acabar; el que late, también en su segunda
+ *  vuelta. Uno empieza entre dos cuadros. */
+const EFECTOS_DE_LA_CUENTA: [EfectoEncima, number[]][] = [
+  [{ id: 'vineta', tipo: 'vineta', desde: 0, hasta: 0.5, params: { intensidad: 1 } }, [0, 7, 14]],
+  [{ id: 'cine', tipo: 'cine', desde: 0.51, hasta: 1.5, params: { alto: 0.2, color: '#102040' } }, [16, 18, 22, 44]],
+  [{ id: 'estelas', tipo: 'estelas', desde: 1.5, hasta: 1.8, params: { intensidad: 0.6 } }, [46, 49, 52]],
+  [{ id: 'barrido', tipo: 'barrido', desde: 1.81, hasta: 2.14, params: { color: '#ffd23f' } }, [58, 60, 61]],
+  [
+    { id: 'late', tipo: 'vineta', desde: 2.2, hasta: 5.6, params: { intensidad: 0.9, respira: true } },
+    [66, 88, 133, 160]
+  ]
+]
+
+for (const formato of ['vertical', 'horizontal'])
+  for (const resolucion of ['720p', '1080p'])
+    test(`cada efecto sale en el MP4 como dice \`mascaraDeEfecto\`, en ${formato} a ${resolucion}`, {
+      skip: !hay
+    }, (t) => {
+      const efectos = EFECTOS_DE_LA_CUENTA.map(([ef]) => ef)
+      assert.deepEqual(normalizarEfectos(efectos), efectos, 'el modelo los guarda tal cual')
+      const proyecto = proyectoLiso(`efectos-${formato}-${resolucion}`, LISO, 5.6, { efectos, formato })
+      const r = unirConImagenes(proyecto, resolucion)
+      assert.equal(r.estado, 0, r.salida)
+      assert.equal(medir(r.mp4).cuadros, 168)
+      const cuadros = lumas(
+        r.mp4,
+        EFECTOS_DE_LA_CUENTA.flatMap(([, ns]) => ns)
+      )
+      for (const [ef, ns] of EFECTOS_DE_LA_CUENTA)
+        for (const n of ns) {
+          const c = cuadros.get(n) as Cuadro
+          const { media, peor } = lejosDelEfecto(c, LISO, ef, n)
+          t.diagnostic(`${ef.id}, cuadro ${n}: ${media.toFixed(2)} de media, ${peor} el 0,1 % peor`)
+          assert.ok(media <= 0.8 && peor <= 7, `${ef.id}, cuadro ${n}: ${media} de media, ${peor} el 0,1 % peor`)
+          // Lo que se mueve es ese cuadro y no el de al lado (a media entrada o a medio cruzar, donde más cambia).
+          if (![18, 49, 60].includes(n)) continue
+          for (const otro of [n - 1, n + 1].map((k) => lejosDelEfecto(c, LISO, ef, k)))
+            assert.ok(
+              otro.media > 2 * media || otro.peor > 2 * peor,
+              `${ef.id}: el cuadro ${n} se parece al de al lado`
+            )
+        }
+    })
+
+test('los efectos van delante de las imágenes, en su orden y con su color, y solo entre sus segundos', {
+  skip: !hay
+}, () => {
+  const efectos: EfectoEncima[] = [
+    { id: 'delante', tipo: 'cine', desde: 0, hasta: 1.2, params: { alto: 0.1, color: '#00a000' }, fila: 1 },
+    { id: 'detras', tipo: 'cine', desde: 0, hasta: 1, params: { alto: 0.3, color: '#a00000' } },
+    { id: 'fuera', tipo: 'cine', desde: 4, hasta: 9, params: { alto: 0.5 } }
+  ]
+  const proyecto = proyectoLiso('efectos-orden', '#0000a0', 1.5, { efectos })
+  const r = unirConImagenes(proyecto)
+  assert.equal(r.estado, 0, r.salida)
+  assert.equal(medir(r.mp4).cuadros, 45, 'uno que pasa del final no alarga el video')
+  const color = (n: number, y: number) => colorEn(r.mp4, n, [0.5, y])
+  for (const y of [0.05, 0.95]) parecido(color(25, y), [0, 160, 0], 'el de la fila de abajo')
+  for (const y of [0.2, 0.8]) parecido(color(25, y), [160, 0, 0], 'el de detrás')
+  parecido(color(25, 0.5), [0, 0, 160], 'el video')
+  parecido(color(33, 0.2), [0, 0, 160], 'el de detrás ya acabó')
+  parecido(color(33, 0.05), [0, 160, 0], 'el de delante sigue')
+  parecido(color(40, 0.05), [0, 0, 160], 'y ya ninguno')
+  // El export de solo el audio no los dibuja.
+  const audio = unirConImagenes(proyecto, '720p', '--solo-audio', 'wav')
+  assert.equal(audio.estado, 0, audio.salida)
+  assert.match(r.salida, /HERMIT_ETAPA: Efectos/)
+  assert.doesNotMatch(audio.salida, /HERMIT_ETAPA: Efectos/)
+})
+
+test('un efecto que pasa por dos clips y su transición solo rehace los tramos que toca, y su máscara se reutiliza', {
+  skip: !hay
+}, () => {
+  const proyecto = proyectoConImagenes('efectos-tramos', {}, {})
+  mkdirSync(join(proyecto, 'clips'), { recursive: true })
+  for (const n of [1, 2, 3])
+    ffmpeg(
+      ...[
+        '-f',
+        'lavfi',
+        '-i',
+        `color=${LISO}:s=360x640:r=30:d=1,scale=out_color_matrix=bt709,format=yuv420p`,
+        '-f',
+        'lavfi',
+        '-i',
+        `sine=f=${300 * n}:d=1`,
+        '-c:v',
+        'libx264'
+      ],
+      ...['-preset', 'ultrafast', '-c:a', 'aac', '-shortest', join(proyecto, 'clips', `t${n}.mp4`)]
+    )
+  const doc = {
+    version: 2,
+    clips: { t1: { hasta: 1, transicion: 'fade', transicionDur: 0.4 }, t2: { hasta: 1 }, t3: { hasta: 1 } },
+    fuentes: [1, 2, 3].map((n) => ({ id: `t${n}`, ruta: `clips/t${n}.mp4`, tipo: 'video' })),
+    orden: ['t1', 't2', 't3'],
+    subtitulos: [],
+    formato: 'vertical'
+  }
+  const guardar = (d: object) => writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify(d))
+  const exporta = () => {
+    const r = unirConImagenes(proyecto)
+    assert.equal(r.estado, 0, r.salida)
+    return r
+  }
+  const mascaras = () => readdirSync(join(proyecto, 'revision', 'cache')).filter((f) => f.endsWith('.mkv'))
+  guardar(doc)
+  const { cuadros } = medir(exporta().mp4)
+  const sin = grafos(proyecto)
+  assert.deepEqual(mascaras(), [])
+  // Una lista vacía es como ninguna.
+  guardar({ ...doc, efectos: [] })
+  exporta()
+  assert.deepEqual(grafos(proyecto), sin)
+
+  // El barrido cruza el corte entre dos tramos: cada tramo sigue donde iba el otro.
+  const barrido: EfectoEncima = { id: 'b', tipo: 'barrido', desde: 0.7, hasta: 1.3 }
+  guardar({ ...doc, efectos: [barrido] })
+  const r = exporta()
+  assert.deepEqual(
+    grafos(proyecto)
+      .filter((g) => !g.startsWith('efecto'))
+      .map((g, k) => g === sin[k]),
+    [true, false, false, true],
+    'el audio y el último clip, los de antes'
+  )
+  assert.equal(medir(r.mp4).cuadros, cuadros)
+  const ns = [22, 26, 29, 30, 31, 35]
+  const vistos = lumas(r.mp4, [...ns, 45])
+  // El fondo, como lo deja el clip en el MP4.
+  const fondo = vistos.get(45) as Cuadro
+  const suLuma = fondo.y.reduce((s, x) => s + x, 0) / fondo.y.length
+  assert.ok(Math.abs(suLuma - lumaDe(LISO)) < 4, `${suLuma}`)
+  for (const n of ns) {
+    const { media, peor } = lejosDelEfecto(vistos.get(n) as Cuadro, LISO, barrido, n)
+    assert.ok(media <= 3 && peor <= 10, `cuadro ${n}: ${media} de media, ${peor} el 0,1 % peor`)
+  }
+  assert.equal(mascaras().length, 1)
+  assert.match(exporta().salida, /Nada cambió desde el último export/)
+
+  // Otro color: la misma máscara. Sin el efecto, se va de la caché.
+  const antes = mascaras()
+  guardar({ ...doc, efectos: [{ ...barrido, params: { color: '#ff0000' } }] })
+  exporta()
+  assert.deepEqual(mascaras(), antes)
+  guardar(doc)
+  exporta()
+  assert.deepEqual(mascaras(), [])
 })

@@ -1615,6 +1615,8 @@ class Montaje:
     tamano: tuple[int, int] = (0, 0)
     # Las imágenes encima del video, de atrás hacia delante (`imagenes_encima`).
     imagenes: list[dict] = field(default_factory=list)
+    # Los efectos encima de las imágenes, igual, con la receta de su máscara (`efectos_encima`).
+    efectos: list[dict] = field(default_factory=list)
 
     @property
     def total(self) -> int:
@@ -2324,8 +2326,8 @@ def poner_imagenes(m: Montaje, t: Tramo, entradas: list[Path]) -> list[str]:
     capas = []
     for im in m.imagenes:
         # Los cuadros n con desde <= n / fps < hasta, como `cajaDeImagen`.
-        a = max(t.desde, math.ceil(float(im["desde"]) * m.fps - 1e-4))
-        b = min(t.hasta, math.ceil(float(im["hasta"]) * m.fps - 1e-4))
+        a, b = tramo_encima(im, m.fps)
+        a, b = max(t.desde, a), min(t.hasta, b)
         if b <= a:
             continue
         entrada = entradas.index(im["ruta"]) if im["ruta"] in entradas else len(entradas)
@@ -2342,6 +2344,126 @@ def poner_imagenes(m: Montaje, t: Tramo, entradas: list[Path]) -> list[str]:
     for k, (cadenas, x, y) in enumerate(capas):
         sale = "vt" if k == len(capas) - 1 else f"imv{k + 1}"
         filtros += [*cadenas, f"[imv{k}][im{k}]overlay=x={x}:y={y}:eof_action=pass[{sale}]"]
+    return filtros
+
+
+# --- Los efectos encima del video (Spec 15.K1) --------------------------------------------------------------------
+# `efectos` de `recortes.json`: van sobre las imágenes encima y debajo de la capa de textos y subtítulos. Un efecto es un
+# color y, en cada cuadro, cuánto tapa cada píxel. Eso lo dibuja `efectos.mjs` con `mascaraDeEfecto`
+# (`fx/src/mascaras.mjs`), la misma cuenta de la vista previa, en un video gris sin pérdida que FFmpeg pone encima: solo
+# los cuadros distintos, así una viñeta o unas barras de varios minutos son uno o unos pocos. Aquí no hay ninguna fórmula.
+
+EFECTOS_JS = BASE / "efectos.mjs"
+MASCARAS_JS = SKILL / "fx" / "src" / "mascaras.mjs"
+
+
+def efectos_del_doc(lista) -> list[dict]:
+    """Los efectos encima de `recortes.json`, de atrás hacia delante, como `imagenes_del_doc`."""
+    out = [ef for ef in lista if isinstance(ef, dict) and isinstance(ef.get("tipo"), str)
+           and _es_numero(ef.get("desde")) and _es_numero(ef.get("hasta"))] if isinstance(lista, list) else []
+    return sorted(out, key=lambda ef: ef["fila"] if _es_numero(ef.get("fila")) else 0)
+
+
+def tramo_encima(que: dict, fps: int) -> tuple[int, int]:
+    """Los cuadros [a, b) de la salida en que se ve una imagen o un efecto encima: desde <= n / fps < hasta."""
+    a, b = (math.ceil(float(que[k]) * fps - 1e-4) for k in ("desde", "hasta"))
+    return max(0, a), b
+
+
+def efectos_encima(lista: list[dict], m: Montaje, cache: "Cache", hilos: int) -> list[dict]:
+    """`efectos_del_doc` con la `receta` y la `ruta` de su máscara; los que no caen en el video, fuera. Las máscaras que no
+    están en la caché se dibujan, de `hilos` en `hilos`."""
+    vistos = []
+    for ef in lista:
+        a, b = tramo_encima(ef, m.fps)
+        if min(b, m.total) > a:
+            vistos.append({**ef, "cuadro": a, "cuadros": min(b, m.total) - a})
+    if not vistos:
+        return []
+
+    def js(paso: str, pedido: dict, **como) -> subprocess.Popen:
+        p = subprocess.Popen(["node", str(EFECTOS_JS), paso], stdin=subprocess.PIPE, stdout=subprocess.PIPE, **como)
+        assert p.stdin is not None
+        with p.stdin:
+            p.stdin.write(json.dumps(pedido).encode("utf-8"))
+        return p
+
+    plan = js("plan", {"fps": m.fps, "efectos": [
+        {"tipo": ef["tipo"], "params": ef.get("params"), "local": ef["cuadro"] / m.fps - float(ef["desde"]),
+         "dur": float(ef["hasta"]) - float(ef["desde"]), "cuadros": ef["cuadros"]} for ef in vistos]})
+    assert plan.stdout is not None
+    with plan.stdout:
+        dicho = plan.stdout.read()
+    if plan.wait() != 0:
+        raise subprocess.CalledProcessError(plan.returncode, "efectos.mjs plan")
+
+    ancho, alto = m.tamano
+    codigo = [_huella(EFECTOS_JS), _huella(MASCARAS_JS), version_ffmpeg()]
+    out, faltan = [], {}
+    for ef, receta in zip(vistos, json.loads(dicho)):
+        if receta is None:
+            continue
+        # El color no está en la máscara: dos efectos que solo cambian en él la comparten.
+        forma = {k: v for k, v in receta.items() if k != "color"}
+        forma["params"] = {k: v for k, v in receta["params"].items() if k != "color"}
+        nombre = f"{_clave('efecto', forma, ancho, alto, m.fps, codigo)}.mkv"
+        out.append({**ef, "receta": receta, "ruta": cache.ruta(nombre)})
+        if not cache.tiene(nombre):
+            faltan[nombre] = receta
+
+    def pintar(nombre: str) -> None:
+        tmp = cache.ruta(f"_{nombre}")
+        dibuja = js("pintar", {"fps": m.fps, "ancho": ancho, "alto": alto, "receta": faltan[nombre]})
+        # Todos sus cuadros son clave: un tramo puede empezar en cualquiera.
+        graba = subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
+                                "-s", f"{ancho}x{alto}", "-r", str(m.fps), "-i", "pipe:0", "-c:v", "ffv1", "-g", "1",
+                                "-slices", "4", "-fflags", "+bitexact", str(tmp)], stdin=dibuja.stdout)
+        assert dibuja.stdout is not None
+        dibuja.stdout.close()
+        if dibuja.wait() != 0 or graba.returncode != 0:
+            tmp.unlink(missing_ok=True)
+            raise subprocess.CalledProcessError(dibuja.returncode or graba.returncode, "efectos.mjs pintar")
+        cache.guardar(tmp, nombre, "efecto", 0, {})
+
+    with ThreadPoolExecutor(max_workers=max(1, hilos)) as pool:
+        list(pool.map(pintar, faltan))
+    return out
+
+
+def poner_efectos(m: Montaje, t: Tramo, entradas: list[Path]) -> list[str]:
+    """Los filtros que ponen sobre `[vt]` los efectos que se ven en el tramo `t`, y lo dejan otra vez en `[vt]`; añade sus
+    máscaras a `entradas`. Sin ninguno, ninguno, como `poner_imagenes`."""
+    capas = []
+    for ef in m.efectos:
+        a, b = max(t.desde, ef["cuadro"]), min(t.hasta, ef["cuadro"] + ef["cuadros"])
+        if b <= a:
+            continue
+        receta = ef["receta"]
+        # Su primer cuadro aquí: en un ciclo, el de su vuelta (`hacer_tramo` lo lee en bucle); si ya no cambia, el último.
+        pasados = a - ef["cuadro"]
+        primero = pasados % receta["cuadros"] if receta["repite"] else min(pasados, receta["cuadros"] - 1)
+        cuantos = b - a if receta["repite"] else min(b - a, receta["cuadros"] - primero)
+        if ef["ruta"] not in entradas:
+            entradas.append(ef["ruta"])
+        capas.append((entradas.index(ef["ruta"]), receta["color"], primero, cuantos, a - t.desde, b - a))
+    if not capas:
+        return []
+    ancho, alto = m.tamano
+    tiempos = f"settb=1/{m.fps},setpts=N"
+    # Las dos entradas de `overlay`, con la misma etiqueta de color, como en `poner_imagenes`.
+    filtros = [f"[vt]{BT709},{tiempos}[efv0]"]
+    for k, (entrada, color, primero, cuantos, lugar, dura) in enumerate(capas):
+        # El color se hace una vez y se repite; un efecto que ya no cambia repite su último cuadro ya armado.
+        repetir = f",loop=loop={cuantos - 1}:size=1:start=0" if cuantos > 1 else ""
+        quieto = f",tpad=stop={dura - cuantos}:stop_mode=clone" if dura > cuantos else ""
+        sale = "vt" if k == len(capas) - 1 else f"efv{k + 1}"
+        filtros += [
+            f"color=c=0x{color[1:]}:s={ancho}x{alto}:r={m.fps},trim=end_frame=1,format=gbrp,"
+            f"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p{repetir},{tiempos}[efc{k}]",
+            f"[{entrada}:v]trim=start_frame={primero}:end_frame={primero + cuantos},format=gray,{tiempos}[efm{k}]",
+            f"[efc{k}][efm{k}]alphamerge{quieto},{BT709},{tiempos}+{lugar}[ef{k}]",
+            f"[efv{k}][ef{k}]overlay=eof_action=pass[{sale}]",
+        ]
     return filtros
 
 
@@ -2386,11 +2508,12 @@ def grafo_tramo(m: Montaje, t: Tramo) -> tuple[list[Path], str]:
             acc = f"x{i}"
     filtros.append(f"[{acc}]trim=start_frame={t.desde - m.arranque[p0]}:end_frame={t.hasta - m.arranque[p0]},setpts=PTS-STARTPTS[vt]")
     filtros.extend(poner_imagenes(m, t, entradas))
+    filtros.extend(poner_efectos(m, t, entradas))
     return entradas, ";".join(filtros)
 
 
 # La caché del export por tramos (Spec 21.D), en `revision/cache/` del proyecto: el video de cada tramo ya codificado
-# (`<clave>.mp4`), el audio ya masterizado y en AAC (`<clave>.m4a`) y lo que oyó Whisper en cada clip (`whisper.json`).
+# (`<clave>.mp4`), el audio ya masterizado y en AAC (`<clave>.m4a`), las máscaras de los efectos (`<clave>.mkv`) y lo que oyó Whisper en cada clip (`whisper.json`).
 # La clave de cada cosa es un hash de todo lo que la define (`_clave`); `indice.json` guarda el tamaño y el SHA-256 de
 # cada archivo, y uno que no está o no cuadra se rehace. Tras un export que acaba bien solo queda lo que ese export usó:
 # la caché ocupa lo que el video y el audio que deja, y nunca crece. `--sin-cache` no reutiliza nada y la rehace entera.
@@ -2617,7 +2740,9 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     base = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
     croma = ["-chroma_sample_location", "left"] if any(es_imagen(e) for e in entradas) else []
     archivo_grafo = destino.with_name(f"{destino.name}.grafo")
-    montar = subprocess.Popen([*base, *[a for e in entradas for a in ("-i", str(e))],
+    # La máscara de un efecto que se repite es una vuelta: se lee en bucle, sin guardarla en memoria.
+    en_bucle = {ef["ruta"] for ef in m.efectos if ef["receta"]["repite"]}
+    montar = subprocess.Popen([*base, *[a for e in entradas for a in (*(("-stream_loop", "-1") if e in en_bucle else ()), "-i", str(e))],
                                *pasar_grafo(f"{grafo};[vt]{BT709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", archivo_grafo),
                                "-map", "[vs]", "-pix_fmt", "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
     assert montar.stdout is not None
@@ -3903,6 +4028,12 @@ def clave_exportar(argv: list[str], proyecto: Path, clips: list[Path], encoder: 
         imagenes = []
     if imagenes:  # sin ninguna, la clave de antes
         parte("imagenes", [(im["src"], _huella(proyecto / im["src"])) for im in imagenes])
+    try:
+        efectos = efectos_del_doc(json.loads(recortes.read_text(encoding="utf-8")).get("efectos"))
+    except Exception:
+        efectos = []
+    if efectos:  # sin ninguno, la clave de antes
+        parte("efectos", _huella(MASCARAS_JS))
     for carpeta in ("voces", "dialogos", "portada"):
         parte(carpeta, _huellas(proyecto / carpeta))
     parte("portadas", [(p, _huella(proyecto / p)) for p in ("portada.png", "public/portada.png")])
@@ -4089,6 +4220,7 @@ def main() -> None:
     # editor guardó, y una lista vacía significa «sin subtítulos», no «genéralos».
     subtitulos_edit: list[dict] | None = None
     imagenes: list[dict] = []
+    efectos: list[dict] = []
     sub_estilo: dict = {}
     rf = PROYECTO / "recortes.json"
     if rf.exists():
@@ -4100,6 +4232,7 @@ def main() -> None:
                 audios_extra = leido.get("audios") if isinstance(leido.get("audios"), list) else []
                 textos_extra = leido.get("textos") if isinstance(leido.get("textos"), list) else []
                 imagenes = imagenes_del_doc(leido.get("imagenes"))
+                efectos = efectos_del_doc(leido.get("efectos"))
                 if isinstance(leido.get("subtitulos"), list):
                     subtitulos_edit = leido["subtitulos"]
                 sub_estilo = leido.get("subEstilo") if isinstance(leido.get("subEstilo"), dict) else {}
@@ -4622,6 +4755,9 @@ def main() -> None:
         return hecho
 
     hilos, codificar = reparto(enc_args, fps_salida)
+    if efectos:
+        montaje.efectos = efectos_encima(efectos, montaje, cache, hilos)
+        reloj = _etapa("Efectos", reloj)
     with ThreadPoolExecutor(max_workers=1) as aparte:
         en_curso = aparte.submit(solo_audio)
         try:
@@ -4665,7 +4801,7 @@ def main() -> None:
         reloj = _etapa("Portada", reloj)
     _reemplazar_seguro(final_tmp, final)
     # Solo queda en la caché lo que lleva este MP4.
-    cache.limpiar({t.name for t in juntos} | {audio.name})
+    cache.limpiar({t.name for t in juntos} | {audio.name} | {ef["ruta"].name for ef in montaje.efectos})
     if overlays_mov is None and (subs_overlay or textos_extra):
         print("Los subtítulos salieron con ASS porque Remotion falló: el próximo export no reutiliza este MP4.")
     else:
