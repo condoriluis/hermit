@@ -558,3 +558,61 @@
 
 /* La foto de un bloque de la pista principal: su imagen a lo alto del bloque, repetida a lo largo como una tira. */
 .clip-tira.clip-foto { background-size: auto 100%; background-repeat: repeat-x; background-position: left center; }
+
+/* Las imágenes encima del video (`ImagenesEncima.tsx`): su capa, dentro del monitor, y sus mandos, del mismo tamaño y
+   encima de él sin su recorte. Las dos ponen cada una con el transform de `cajaDeImagen`, desde la esquina del cuadro. */
+.monitor-imagen { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; user-select: none; }
+.monitor-imagen.falta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  padding: 4px;
+  border: 1px dashed var(--warn);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--warn);
+  font-size: 11px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.monitor-imagen.falta .ico { flex: none; width: 16px; height: 16px; }
+.estudio-video-clips .monitor-caja > * { grid-area: 1 / 1; }
+.estudio-video-clips .escenario { overflow: clip; }
+.mandos-imagenes { position: relative; z-index: 1; pointer-events: none; }
+.caja-imagen, .mandos-imagen { position: absolute; left: 0; top: 0; }
+.caja-imagen { padding: 0; border: 0; background: none; cursor: move; pointer-events: auto; touch-action: none; }
+.caja-imagen:hover { outline: 1px solid var(--accent-border); }
+.caja-imagen:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
+.mandos-imagen { outline: 1px solid var(--accent); }
+.mando-esquina, .mando-girar { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none; }
+.mando-esquina { width: 10px; height: 10px; border: 1px solid var(--accent); border-radius: 2px; background: var(--text); }
+/* Se agarran también un poco alrededor. */
+.mando-esquina::after { content: ''; position: absolute; inset: -5px; }
+.mando-girar {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent);
+  cursor: grab;
+}
+.mando-girar:active { cursor: grabbing; }
+.mando-girar .ico { width: 12px; height: 12px; }
+.guia-imagen { position: absolute; background: var(--accent-hover); }
+.guia-imagen.vertical { top: 0; bottom: 0; width: 1px; }
+.guia-imagen.horizontal { left: 0; right: 0; height: 1px; }
+.rec-imagen-falta {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn-border);
+  border-radius: 7px;
+  background: var(--warn-soft);
+  line-height: 1.45;
+}
+.rec-imagen-falta .ico { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--warn); }

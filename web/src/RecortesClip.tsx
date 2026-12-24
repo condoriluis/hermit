@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { Clip } from './LineaDeTiempo'
+import { CapaImagenes, MandosImagen, type PropsEncima } from './ImagenesEncima'
 import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
@@ -19,6 +20,7 @@ import {
   ajusteDeClip,
   apilarUnion,
   arrancar,
+  conFondo,
   cuadroEn,
   type EstadoMotor,
   encuadre,
@@ -26,6 +28,7 @@ import {
   estadoInicial,
   type Entorno,
   huellasDe,
+  largoConImagenes,
   type Lienzo,
   localOutDe,
   MascaraDisolver,
@@ -67,6 +70,8 @@ import {
   exportSrt,
   FILTROS_VISUALES,
   gananciaAlFinal,
+  type ImagenEncima,
+  normalizarImagenes,
   fuenteEn,
   interpolarTransform,
   type LadoTransicion,
@@ -189,6 +194,8 @@ export type DatosRecortes = {
   orden?: string[]
   audios?: PistaAudio[]
   textos?: OverlayTexto[]
+  /** Las imágenes encima del video (Spec 15.J). `falta`: su archivo ya no está. */
+  imagenes?: (ImagenEncima & { falta?: boolean })[]
   subtitulos?: SubtituloItem[]
   /** Los subtítulos son la pista automática (Spec 15.E): lo que se dice en cada clip, como lo quema el export, aún sin
    *  guardar. El primer guardado los hace de la persona, aunque los deje vacíos. */
@@ -233,6 +240,27 @@ const fmt = (n: number) => `${n.toFixed(1)} s`
 export type Donde = { sesion?: string; ruta?: string }
 const params = (d: Donde) =>
   new URLSearchParams(Object.entries(d).filter((e): e is [string, string] => !!e[1])).toString()
+
+const SIN_IMAGENES: ImagenEncima[] = []
+
+/** Lo que se guarda de la edición. Las listas van siempre, aunque vacías: sin la clave, el servidor deja las de antes. */
+export const recortesDe = (s: SnapshotConFuentes, subtitulosAuto?: boolean) => ({
+  version: 2,
+  clips: s.ajustes,
+  ...(s.orden.length ? { orden: s.orden } : {}),
+  audios: s.audios,
+  textos: s.textos ?? [],
+  subtitulos: s.subtitulos ?? [],
+  imagenes: s.imagenes ?? [],
+  ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
+  ...(s.subEstilo ? { subEstilo: s.subEstilo } : {}),
+  ...(s.formato ? { formato: s.formato } : {}),
+  ...(s.exportar ? { exportar: s.exportar } : {}),
+  ...(s.pistaVideo ? { pistaVideo: s.pistaVideo } : {}),
+  ...(s.pistaAudio ? { pistaAudio: s.pistaAudio } : {}),
+  ...(s.audioPistas ? { audioPistas: s.audioPistas } : {}),
+  ...(s.fuentes ? { fuentes: s.fuentes } : {})
+})
 
 const leerSnapInicial = () => {
   try {
@@ -314,6 +342,8 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
       audios: d.audios ?? [],
       textos: d.textos ?? [],
       subtitulos: d.subtitulos ?? [],
+      // Sin su `falta`, que dice el servidor y no se guarda.
+      imagenes: normalizarImagenes(d.imagenes ?? []),
       ...(d.subEstilo ? { subEstilo: d.subEstilo } : {}),
       ...(d.formato ? { formato: d.formato } : {}),
       ...(d.exportar ? { exportar: d.exportar } : {}),
@@ -384,22 +414,7 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
       try {
         const r = await api<{ edicion?: boolean }>('/api/recortes', {
           ...donde,
-          recortes: {
-            version: 2,
-            clips: snapshot.ajustes,
-            ...(snapshot.orden.length ? { orden: snapshot.orden } : {}),
-            audios: snapshot.audios,
-            textos: snapshot.textos ?? [],
-            subtitulos: snapshot.subtitulos ?? [],
-            ...(datos.subtitulosAuto ? { subtitulosAuto: true } : {}),
-            ...(snapshot.subEstilo ? { subEstilo: snapshot.subEstilo } : {}),
-            ...(snapshot.formato ? { formato: snapshot.formato } : {}),
-            ...(snapshot.exportar ? { exportar: snapshot.exportar } : {}),
-            ...(snapshot.pistaVideo ? { pistaVideo: snapshot.pistaVideo } : {}),
-            ...(snapshot.pistaAudio ? { pistaAudio: snapshot.pistaAudio } : {}),
-            ...(snapshot.audioPistas ? { audioPistas: snapshot.audioPistas } : {}),
-            ...(snapshot.fuentes ? { fuentes: snapshot.fuentes } : {})
-          }
+          recortes: recortesDe(snapshot, datos.subtitulosAuto)
         })
         // Lo cambiado en las capas del estilo fue a `public/edicion.json` (`capas`): los paneles que guardan su copia de
         // la edición (la entrada de escena, el estilo de los subtítulos) la releen, y no la pisan con una vieja.
@@ -502,6 +517,7 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
     audios: state.present.audios,
     textos: state.present.textos ?? [],
     subtitulos: state.present.subtitulos ?? [],
+    imagenes: state.present.imagenes ?? SIN_IMAGENES,
     subEstilo: state.present.subEstilo,
     formato: state.present.formato,
     exportar: state.present.exportar,
@@ -662,6 +678,8 @@ export function MonitorRecortes(props: {
   audios?: PistaAudio[]
   textos?: OverlayTexto[]
   subtitulos?: SubtituloItem[]
+  /** Las imágenes encima del video y cómo se cambian (Spec 15.J2). */
+  encima: PropsEncima
   subEstilo?: EstiloSubtitulo
   formato?: FormatoVideo
   exportar?: ExportPreset
@@ -887,7 +905,7 @@ export function MonitorRecortes(props: {
 
   const proxies = useProxies(props.donde, !enVivo, datos.clips.map((c) => `${c.ruta}|${c.mtime ?? 0}`).join('\n'))
   /** El programa de la vista previa: cada tramo que queda de cada clip, con velocidad, crop, color, keyframes y transición. */
-  const prog = useMemo<SegProg[]>(
+  const pista = useMemo<SegProg[]>(
     () =>
       programaDe(
         posiciones(datos.clips, ajustes, undefined, props.orden),
@@ -897,10 +915,15 @@ export function MonitorRecortes(props: {
       ),
     [datos.clips, ajustes, props.orden, proxies, props.exportar?.fps]
   )
+  // Con imágenes y sin pista principal, el fondo negro que arma el export da el reloj para verlas.
+  const { imagenes } = props.encima
+  const { audios, textos, subtitulos } = props
+  const largoSinPista = largoConImagenes(0, { audios, textos, subtitulos, imagenes })
+  const prog = useMemo(() => conFondo(pista, largoSinPista), [pista, largoSinPista])
   const progRef = useRef(prog)
   progRef.current = prog
   // Con la línea vacía (el proyecto que se arma a mano, recién creado) no hay nada que exportar.
-  const vacia = lineaVacia(prog, props.audios ?? [], props.textos ?? [])
+  const vacia = lineaVacia(prog, props.audios ?? [], props.textos ?? [], imagenes)
   // Dónde suena voz en el video, para el ducking de la música (`rangosDeVoz`, la regla del export).
   const rangosVoz = useMemo(
     () =>
@@ -1804,6 +1827,7 @@ export function MonitorRecortes(props: {
     })
     return () => cancelIdleCallback(id)
   }, [hayDisolver, tamMonitor.w, tamMonitor.h, anchoVideo, altoVideo])
+  const marco = { ancho: tamMonitor.w, alto: tamMonitor.h }
   const letraVideo = letraPedida({ ancho: anchoVideo, alto: altoVideo }, props.subEstilo?.tamano)
   // Con máximo de renglones, los subtítulos largos se parten en páginas con sus renglones: la misma cuenta que hace
   // unir.py para Remotion y el ASS (`paginarSubtitulos`). Sin él (los proyectos de antes), tal cual.
@@ -1891,6 +1915,9 @@ export function MonitorRecortes(props: {
                     <canvas ref={lb} className="monitor-lienzo" hidden />
                     <canvas ref={lu} className="monitor-lienzo monitor-union" hidden />
                   </>
+                )}
+                {!props.videoOculto && tamMonitor.w > 0 && (
+                  <CapaImagenes {...props.encima} marco={marco} t={reproduciendo ? posReloj : posV} />
                 )}
                 {!props.videoOculto &&
                   (() => {
@@ -2083,6 +2110,9 @@ export function MonitorRecortes(props: {
                   </div>
                 )}
               </div>
+              {!reproduciendo && !props.videoOculto && estado.estado !== 'corriendo' && tamMonitor.w > 0 && (
+                <MandosImagen {...props.encima} marco={marco} video={{ ancho: anchoVideo, alto: altoVideo }} t={posV} />
+              )}
             </div>
           </div>
           <div className="transporte">
