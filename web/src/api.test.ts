@@ -168,10 +168,15 @@ test('un guion o una línea que no llegó no se pinta: se queda el de antes', as
 })
 
 type Ed = { subtitulos?: { tamano?: number; color?: string }; escenas?: object }
-type Edicion = { ed?: Ed; error: string; cambiar(fn: (e: Ed) => Ed): void }
+type Edicion = { ed?: Ed | null; error: string; cambiar(fn: (e: Ed) => Ed): void }
+
+type Contesta = Response | Error | Promise<Response | Error>
+type Servidor = { leer(): Contesta; guardar(cuerpo: string): Contesta }
 
 /** `useEdicion` montado, con un servidor que contesta lo que diga `leer` y `guardar`, y los avisos que salen de él. */
-async function edicion(t: TestContext) {
+async function edicion(t: TestContext, preparar?: (s: Servidor) => void) {
+  t.mock.timers.reset()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const ventana = new EventTarget()
   const avisos: { nombre: string; dato: unknown }[] = []
   const pedidas: { url: string; init?: RequestInit }[] = []
@@ -183,13 +188,14 @@ async function edicion(t: TestContext) {
       return ventana.dispatchEvent(e)
     }
   })
-  const servidor = {
-    leer: (): Response | Error => json({ escenas: { a: { entrada: 'fundido' } } }),
-    guardar: (): Response | Error => json({ ok: true })
+  const servidor: Servidor = {
+    leer: () => json({ escenas: { a: { entrada: 'fundido' } } }),
+    guardar: () => json({ ok: true })
   }
+  preparar?.(servidor)
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     pedidas.push({ url, init })
-    const r = init?.method === 'POST' ? servidor.guardar() : servidor.leer()
+    const r = await (init?.method === 'POST' ? servidor.guardar(String(init.body)) : servidor.leer())
     if (r instanceof Error) throw r
     return r
   }) as typeof fetch
@@ -211,7 +217,7 @@ async function edicion(t: TestContext) {
   await pieza.ver()
   /** Pasa el rato que el guardado espera a que se deje de tocar. */
   const guardar = async () => {
-    await new Promise((r) => setTimeout(r, 320))
+    t.mock.timers.tick(300)
     await pieza.ver()
   }
   const guardadas = () => pedidas.filter((p) => p.init?.method === 'POST')
@@ -270,6 +276,131 @@ test('un guardado que falló no se da por hecho: lo dice, no avisa y no pierde l
   await guardar()
   assert.deepEqual(JSON.parse(String(guardadas().at(-1)?.init?.body)).subtitulos, { tamano: 80, color: '#ffffff' })
   assert.equal(panel.actual.error, '')
+})
+
+/** Un servidor con su archivo: guarda lo que le mandan y lo da al leer, salvo que `falla` diga otra cosa. */
+async function conArchivo(t: TestContext, archivo: Ed, falla?: () => Response | Error) {
+  const disco = { archivo, falla }
+  const e = await edicion(t, (servidor) => {
+    servidor.leer = () => disco.falla?.() ?? json(disco.archivo)
+    servidor.guardar = (cuerpo) => {
+      disco.archivo = JSON.parse(cuerpo)
+      return json({ ok: true })
+    }
+  })
+  return { ...e, disco }
+}
+const GUARDADA: Ed = { escenas: { a: { entrada: 'fundido' } }, subtitulos: { color: '#ffffff' } }
+const SIN_GUARDAR = 'No se pudo leer la edición guardada. El cambio no se guardó: inténtalo otra vez.'
+// Un 404 es que aún no hay archivo: una edición vacía, no un fallo.
+const SIN_LECTURA = FALLOS.filter(([que]) => que !== '404')
+
+test('tras una lectura que falló, un cambio no borra lo que había guardado', async (t) => {
+  for (const [que, fallo] of SIN_LECTURA) {
+    const { panel, pieza, disco, avisos, guardar } = await conArchivo(t, GUARDADA)
+    panel.actual.cambiar(conTamano(80))
+    // Se guarda bien, y falla la lectura que sigue a todo guardado.
+    disco.falla = fallo
+    await guardar()
+    const con80 = { ...GUARDADA, subtitulos: { color: '#ffffff', tamano: 80 } }
+    assert.deepEqual(disco.archivo, con80, que)
+    assert.equal(panel.actual.error, '')
+
+    // Sin poder leer, nada se escribe encima: el cambio se quita y se dice.
+    avisos.length = 0
+    panel.actual.cambiar(conTamano(90))
+    await guardar()
+    assert.deepEqual(disco.archivo, con80, `${que}: el archivo sigue entero`)
+    assert.deepEqual(panel.actual.ed, con80, `${que}: el campo enseña lo que hay`)
+    assert.equal(panel.actual.error, SIN_GUARDAR)
+    assert.equal(avisos.length, 0, 'ni el monitor ni los demás paneles ven un cambio que no fue')
+
+    // Otra ventana lo cambió mientras. Al volver a leer, los cambios van encima de eso, los dos y en orden.
+    disco.archivo = { escenas: { b: { entrada: 'destello' } }, subtitulos: { tamano: 60 } }
+    disco.falla = undefined
+    panel.actual.cambiar(conTamano(100))
+    panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, color: '#000000', tamano: 110 } }))
+    await guardar()
+    assert.deepEqual(disco.archivo, {
+      escenas: { b: { entrada: 'destello' } },
+      subtitulos: { tamano: 110, color: '#000000' }
+    })
+    assert.deepEqual(panel.actual.ed, disco.archivo)
+    assert.equal(panel.actual.error, '')
+    assert.deepEqual(
+      avisos.map((a) => a.dato),
+      [{ sessionId: 's1', edicion: disco.archivo }, 's1']
+    )
+    pieza.quitar()
+  }
+})
+
+test('sin haber podido leer nunca, no se enseña una edición vacía ni se guarda encima', async (t) => {
+  for (const [que, fallo] of SIN_LECTURA) {
+    const { panel, pieza, disco, guardadas, guardar } = await conArchivo(t, GUARDADA, fallo)
+    assert.equal(panel.actual.ed, null, que)
+    panel.actual.cambiar(conTamano(80))
+    await guardar()
+    assert.equal(guardadas().length, 0, que)
+    assert.deepEqual([panel.actual.ed, panel.actual.error], [null, SIN_GUARDAR])
+    // El mensaje se va en cuanto una lectura vale, también si la pidió otro panel.
+    disco.falla = undefined
+    dispatchEvent(new CustomEvent('hermit-edicion', { detail: 's1' }))
+    await pieza.ver()
+    assert.deepEqual([panel.actual.ed, panel.actual.error], [GUARDADA, ''])
+    panel.actual.cambiar(conTamano(80))
+    await guardar()
+    assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { color: '#ffffff', tamano: 80 } })
+    pieza.quitar()
+  }
+})
+
+test('lo cambiado antes de la primera lectura llega también al monitor', async (t) => {
+  const { panel, pieza, disco, avisos, guardar } = await conArchivo(t, GUARDADA, () => new TypeError('sin red'))
+  panel.actual.cambiar(conTamano(80))
+  assert.equal(avisos.length, 0, 'todavía no se sabe qué hay debajo')
+  // La lectura buena llega por otro lado antes de que toque guardar.
+  disco.falla = undefined
+  dispatchEvent(new CustomEvent('hermit-edicion', { detail: 's1' }))
+  await pieza.ver()
+  avisos.length = 0
+  await guardar()
+  const nueva = { ...GUARDADA, subtitulos: { color: '#ffffff', tamano: 80 } }
+  assert.deepEqual(
+    avisos.map((a) => a.dato),
+    [{ sessionId: 's1', edicion: nueva }, 's1']
+  )
+  assert.deepEqual(disco.archivo, nueva)
+})
+
+test('sin archivo todavía, la edición empieza vacía y se guarda', async (t) => {
+  const { panel, disco, guardar } = await conArchivo(t, {}, () => json({ error: 'No existe' }, 404))
+  assert.deepEqual(panel.actual.ed, {})
+  panel.actual.cambiar(conTamano(80))
+  await guardar()
+  assert.deepEqual(disco.archivo, { subtitulos: { tamano: 80 } })
+  assert.equal(panel.actual.error, '')
+})
+
+test('lo que se cambia mientras llega una lectura se queda, en orden', async (t) => {
+  const { panel, pieza, servidor, disco, guardar } = await conArchivo(t, GUARDADA, () => new TypeError('sin red'))
+  const leer = servidor.leer
+  let contestar = () => {}
+  servidor.leer = () =>
+    new Promise((r) => {
+      contestar = () => r(leer())
+    })
+  disco.falla = undefined
+  panel.actual.cambiar(conTamano(80))
+  await guardar()
+  // La lectura de antes de guardar sigue en camino.
+  panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, tamano: (e.subtitulos?.tamano ?? 0) + 5 } }))
+  contestar()
+  await pieza.ver()
+  servidor.leer = leer
+  await guardar()
+  assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { color: '#ffffff', tamano: 85 } })
+  assert.deepEqual(panel.actual.ed, disco.archivo)
 })
 
 test('las subidas del Editor mandan lo de siempre, y un error o la página no cuentan como subidas', async () => {
