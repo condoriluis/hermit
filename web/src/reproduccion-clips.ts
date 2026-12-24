@@ -914,14 +914,16 @@ const EN_UNION = 0.05
 /**
  * La fuente declarada de un video o una foto que entra en la pista principal, y lo que dura en ella (`hasta`): una foto,
  * lo mismo que «Pasar a video» (`SEGUNDOS_VIDEO.porDefecto`, por `hastaAlInsertar`); un video, su largo entero.
- * `usados`: los ids que ya hay, que la nueva no repite. `hasta` falta si un video no tiene largo (no entra).
+ * `usados`: los ids que ya hay, que la nueva no repite; `nombre`: el que se enseña, si no es el de su archivo (una foto
+ * de «Mis imágenes»). `hasta` falta si un video no tiene largo (no entra).
  */
 export function fuenteAlInsertar(
   m: { tipo: TipoFuente; src: string; duracion: number },
-  usados: Iterable<string>
+  usados: Iterable<string>,
+  nombre?: string
 ): { fuente: FuenteDeclarada; hasta: number | undefined } {
   return {
-    fuente: { id: idDeFuenteNueva(m.tipo, usados), ruta: m.src, tipo: m.tipo },
+    fuente: { id: idDeFuenteNueva(m.tipo, usados), ruta: m.src, tipo: m.tipo, ...(nombre ? { nombre } : {}) },
     hasta: hastaAlInsertar(m.tipo, m.tipo === 'video' ? m.duracion : undefined)
   }
 }
@@ -1024,25 +1026,22 @@ export type MedioDeProyecto = { tipo: TipoFuente; src: string; nombre: string; d
 /**
  * Los videos y fotos que el proyecto declara (`fuentes`), uno por archivo y en su orden: borrar su clip de la línea no
  * los quita (la fuente sigue declarada), así que de aquí se vuelven a poner. `clips`: las fuentes medidas de la línea,
- * de donde sale lo que dura un video (0 si no se sabe); `nombres`: el de las fotos copiadas de «Mis imágenes», cuyo
- * archivo se llama por su contenido. Sin nombre, el del archivo sin su extensión.
+ * de donde sale lo que dura un video (0 si no se sabe). Sin un `nombre` declarado, el del archivo sin su extensión.
  */
 export function mediosDelProyecto(
   fuentes: FuenteDeclarada[] | undefined,
-  clips: Pick<ClipRecorte, 'nombre' | 'duracion'>[],
-  nombres: Record<string, string>
+  clips: Pick<ClipRecorte, 'nombre' | 'duracion'>[]
 ): MedioDeProyecto[] {
   const out: MedioDeProyecto[] = []
   for (const f of fuentes ?? []) {
     if (out.some((m) => m.src === f.ruta)) continue
-    const largos = fuentes
-      ?.filter((g) => g.ruta === f.ruta)
-      .map((g) => clips.find((c) => c.nombre === g.id)?.duracion ?? 0)
+    const suyas = (fuentes ?? []).filter((g) => g.ruta === f.ruta)
+    const largos = suyas.map((g) => clips.find((c) => c.nombre === g.id)?.duracion ?? 0)
     out.push({
       tipo: f.tipo,
       src: f.ruta,
-      nombre: nombres[f.ruta] ?? f.ruta.slice(f.ruta.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''),
-      duracion: f.tipo === 'video' ? Math.max(0, ...(largos ?? [])) : 0
+      nombre: suyas.find((g) => g.nombre)?.nombre ?? f.ruta.slice(f.ruta.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''),
+      duracion: f.tipo === 'video' ? Math.max(0, ...largos) : 0
     })
   }
   return out
@@ -1052,8 +1051,26 @@ export function mediosDelProyecto(
 export const lineaVacia = (prog: unknown[], audios: unknown[], textos: unknown[]) =>
   !prog.length && !audios.length && !textos.length
 
-/** Lo que el inspector ofrece para un clip: una foto es siempre la misma, así que no tiene velocidad, reversa ni congelado. */
+/** Lo que el inspector ofrece para un clip: una foto es siempre la misma y no suena, así que no tiene velocidad, reversa,
+ *  congelado ni audio (volumen, fundidos, desfase, silenciar y separar). */
 export function controlesDeClip(tipo: TipoFuente | undefined) {
   const video = tipo !== 'imagen'
-  return { velocidad: video, reversa: video, congelar: video, duplicar: true }
+  return { velocidad: video, reversa: video, congelar: video, audio: video, duplicar: true }
+}
+
+/** El nombre de un clip en la línea: una copia (duplicado, congelado o la segunda mitad de un corte) se llama como su
+ *  fuente, no por su id (`video-1~p1`). */
+export function nombreDeClip(nombre: string, ajustes: Record<string, Pick<AjusteClip, 'fuente'>>): string {
+  const fuente = ajustes[nombre]?.fuente
+  return fuente ? `${fuente} copia` : nombre
+}
+
+/** El nombre de un audio en la línea: el de un clip, enlazado o separado («Audio <clip>»), dice el que lleva su clip en la
+ *  fila Video (`nombreDeClip`); los demás, el suyo. */
+export function nombreDeAudio(
+  a: { nombre: string; origenClip?: string },
+  ajustes: Record<string, Pick<AjusteClip, 'fuente'>>
+): string {
+  const clip = a.origenClip
+  return clip ? a.nombre.replace(clip, () => nombreDeClip(clip, ajustes)) : a.nombre
 }

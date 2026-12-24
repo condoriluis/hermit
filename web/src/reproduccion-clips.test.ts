@@ -18,8 +18,13 @@ import {
   keyframesDeAnimacion,
   PARAMS_TRANSICION,
   type ParamsTransicion,
-  type PistaAudio
+  type PistaAudio,
+  proyectarSubtitulos,
+  type SubtituloItem,
+  subtitulosDeClips,
+  subtitulosTrasEdicion
 } from '../../shared/recortes.ts'
+import { editorClipsReducer, estadoInicialEditor, type SnapshotEdicion } from '../../shared/editor-clips.ts'
 import { SEGUNDOS_VIDEO } from '../../shared/imagen-video.ts'
 import * as motor from './reproduccion-clips.ts'
 import {
@@ -869,6 +874,125 @@ test('insertar en el cabezal parte el clip de debajo y pone la pieza ahí; lo qu
   ])
 })
 
+/* ---------- Los subtítulos al insertar en medio de un clip (Spec 15, issue 313) ---------- */
+
+/** Dos clips con lo que se dice en ellos: la pista automática, como la da el GET antes del primer guardado. */
+const HABLADOS = [clip('esc-01', 10), clip('esc-02', 5)]
+const pistaAuto = (ajustes: Record<string, AjusteClip> = {}) =>
+  subtitulosDeClips(calcularPosiciones(HABLADOS, ajustes, []), {
+    'esc-01': [
+      { start: 1, end: 2, text: 'antes' },
+      { start: 3, end: 6, text: 'uno dos tres' },
+      { start: 7, end: 8, text: 'después' }
+    ],
+    'esc-02': [{ start: 1, end: 2, text: 'final' }]
+  })
+/** Inserta una foto de 6 s en `t` como el Editor (`insertarPieza` y `conPista`): una sola acción del historial. Los
+ *  clips de la línea son los de antes de la foto: el Editor todavía no la conoce cuando mueve los subtítulos. */
+const conFotoEn = (t: number, ajustes: Record<string, AjusteClip> = {}, subtitulos = pistaAuto(ajustes)) => {
+  const snapshot = { ajustes, orden: [], audios: [], textos: [], subtitulos } as SnapshotEdicion
+  const antes = editorClipsReducer(estadoInicialEditor(), { type: 'INIT', proyecto: 'p', snapshot })
+  const fuentes = [{ id: 'imagen-1', ruta: 'imagenes/gato.png', tipo: 'imagen' as const }]
+  const fn = (p: SnapshotEdicion) => {
+    const linea = motor.insertarEnLinea(HABLADOS, p, { id: 'imagen-1', hasta: 6 }, t)
+    const next = { ...p, ...linea, fuentes }
+    return { ...next, subtitulos: subtitulosTrasEdicion(p, next, HABLADOS) } as SnapshotEdicion
+  }
+  return { antes, despues: editorClipsReducer(antes, { type: 'MUTAR', fn }) }
+}
+const lineasDe = (subs: SubtituloItem[] = []) => subs.map((s) => [s.texto, s.inicio, s.fin])
+const palabrasDe = (subs: SubtituloItem[] = []) => subs.flatMap((s) => s.texto.split(' '))
+const TODAS = ['antes', 'uno', 'dos', 'tres', 'después', 'final']
+
+test('una foto entre dos líneas: las de después van a la copia y se corren lo que dura la foto', () => {
+  const { despues } = conFotoEn(6.5)
+  const { subtitulos, ajustes, orden } = despues.present
+  assert.deepEqual(lineasDe(subtitulos), [
+    ['antes', 1, 2],
+    ['uno dos tres', 3, 6],
+    ['después', 13, 14],
+    ['final', 17, 18]
+  ])
+  assert.deepEqual(
+    subtitulos?.map((s) => s.ancla?.clip),
+    ['esc-01', 'esc-01', orden[2], 'esc-02']
+  )
+  assert.equal(ajustes[orden[2]].fuente, 'esc-01')
+  // Lo mismo que quema el export con el montaje ya guardado.
+  const pos = calcularPosiciones([...HABLADOS, foto('imagen-1', 6)], ajustes, orden)
+  assert.deepEqual(proyectarSubtitulos(subtitulos ?? [], pos), subtitulos)
+})
+
+test('una foto antes de una línea la corre entera, y en una unión corre todo el clip siguiente', () => {
+  assert.deepEqual(lineasDe(conFotoEn(0.5).despues.present.subtitulos), [
+    ['antes', 7, 8],
+    ['uno dos tres', 9, 12],
+    ['después', 13, 14],
+    ['final', 17, 18]
+  ])
+  assert.deepEqual(lineasDe(conFotoEn(10).despues.present.subtitulos).at(-1), ['final', 17, 18])
+})
+
+test('una foto dentro de una línea la parte en dos, cada una con sus palabras y sin repetir su id', () => {
+  // «uno» 3–3,9; «dos» 3,9–4,8; «tres» 4,8–6. En 4,2 «dos» suena sobre todo después: va a la copia, desde la foto.
+  const { despues } = conFotoEn(4.2)
+  const subs = despues.present.subtitulos ?? []
+  assert.deepEqual(lineasDe(subs), [
+    ['antes', 1, 2],
+    ['uno', 3, 3.9],
+    ['dos tres', 10.2, 12],
+    ['después', 13, 14],
+    ['final', 17, 18]
+  ])
+  assert.equal(new Set(subs.map((s) => s.id)).size, subs.length)
+})
+
+test('ninguna palabra se pierde ni se repite, se inserte donde se inserte, tampoco con el clip a otra velocidad', () => {
+  for (const velocidad of [1, 2, 4, 0.5]) {
+    const ajustes: Record<string, AjusteClip> =
+      velocidad === 1 ? {} : { 'esc-01': { ...ajusteBase(), hasta: 10, velocidad } }
+    const total = 10 / velocidad + 5
+    for (let i = 0; i <= total * 20; i++) {
+      const t = i / 20
+      const { subtitulos } = conFotoEn(t, ajustes).despues.present
+      assert.deepEqual(palabrasDe(subtitulos), TODAS, `a ${velocidad}×, en el segundo ${t}`)
+      // Ninguna se ve sobre la foto.
+      const { ajustes: aj, orden } = conFotoEn(t, ajustes).despues.present
+      const pos = calcularPosiciones([...HABLADOS, foto('imagen-1', 6)], aj, orden)
+      const k = pos.eff.findIndex((e) => e.c.nombre === 'imagen-1')
+      for (const s of subtitulos ?? [])
+        assert.ok(s.fin <= pos.S[k] + 0.011 || s.inicio >= pos.S[k] + 6 - 0.011, `${s.texto} sobre la foto en ${t}`)
+    }
+  }
+  // A 2× la segunda mitad se corre los 6 s de la foto, no 12.
+  const rapido = { 'esc-01': { ...ajusteBase(), hasta: 10, velocidad: 2 } }
+  assert.deepEqual(lineasDe(conFotoEn(3.25, rapido).despues.present.subtitulos), [
+    ['antes', 0.5, 1],
+    ['uno dos tres', 1.5, 3],
+    ['después', 9.5, 10],
+    ['final', 12, 13]
+  ])
+})
+
+test('una línea junto al final del clip sigue ahí aunque lo que queda detrás de la foto sea demasiado corto para verse', () => {
+  // La segunda mitad (0,1 s) no llega a pedazo: la palabra se queda en la primera.
+  const pos = calcularPosiciones(HABLADOS, {}, [])
+  const subs = subtitulosDeClips(pos, { 'esc-01': [{ start: 9.7, end: 10, text: 'fin' }] })
+  assert.deepEqual(lineasDe(conFotoEn(9.9, {}, subs).despues.present.subtitulos), [['fin', 9.7, 9.9]])
+  assert.deepEqual(palabrasDe(conFotoEn(9.83, {}, subs).despues.present.subtitulos), ['fin'])
+})
+
+test('una línea de antes, sin ancla, también sigue a su mitad; y un deshacer lo devuelve todo', () => {
+  const vieja: SubtituloItem = { id: 'vieja', texto: 'de antes', inicio: 7, fin: 8 }
+  const { antes, despues } = conFotoEn(6.5, {}, [vieja])
+  assert.deepEqual(lineasDe(despues.present.subtitulos), [['de antes', 13, 14]])
+  assert.deepEqual(editorClipsReducer(despues, { type: 'UNDO' }).present, antes.present)
+  const auto = conFotoEn(4.2)
+  const deshecho = editorClipsReducer(auto.despues, { type: 'UNDO' })
+  assert.deepEqual(deshecho.present, auto.antes.present)
+  assert.deepEqual(editorClipsReducer(deshecho, { type: 'REDO' }).present, auto.despues.present)
+})
+
 test('una foto entra con los 6 s de «Pasar a video» (la misma constante), y un video con su largo entero', () => {
   const f = motor.fuenteAlInsertar({ tipo: 'imagen', src: 'imagenes/gato.png', duracion: 0 }, ['imagen-1', 'esc-01'])
   assert.equal(f.hasta, SEGUNDOS_VIDEO.porDefecto)
@@ -876,6 +1000,9 @@ test('una foto entra con los 6 s de «Pasar a video» (la misma constante), y un
   const v = motor.fuenteAlInsertar({ tipo: 'video', src: 'videos/toma.mp4', duracion: 7.456 }, [])
   assert.equal(v.hasta, 7.46)
   assert.deepEqual(v.fuente, { id: 'video-1', ruta: 'videos/toma.mp4', tipo: 'video' })
+  // Una foto de «Mis imágenes» se declara con su nombre: su archivo se llama por su contenido.
+  const g = motor.fuenteAlInsertar({ tipo: 'imagen', src: 'imagenes/medio-01.png', duracion: 0 }, [], 'Gato')
+  assert.deepEqual(g.fuente, { id: 'imagen-1', ruta: 'imagenes/medio-01.png', tipo: 'imagen', nombre: 'Gato' })
 })
 
 test('el formato sale del primer video (su forma, su tamaño y sus cuadros); con solo fotos, el elegido', () => {
@@ -940,7 +1067,7 @@ test('la vista previa pasa por una foto quieta con el reloj, sin tocar el video,
 test('Proyecto lista los videos y fotos que el proyecto declara: uno por archivo, con su nombre y su largo', () => {
   const fuentes = [
     { id: 'video-1', ruta: 'videos/Mi-toma.mp4', tipo: 'video' as const },
-    { id: 'imagen-1', ruta: 'imagenes/medio-0123456789abcdef.png', tipo: 'imagen' as const },
+    { id: 'imagen-1', ruta: 'imagenes/medio-0123456789abcdef.png', tipo: 'imagen' as const, nombre: 'Gato' },
     // El mismo video puesto dos veces: una sola fila.
     { id: 'video-2', ruta: 'videos/Mi-toma.mp4', tipo: 'video' as const }
   ]
@@ -949,14 +1076,18 @@ test('Proyecto lista los videos y fotos que el proyecto declara: uno por archivo
     { ...foto('imagen-1', 6), nombre: 'imagen-1' },
     { ...clip('video-2', 7.5), tipo: 'video' as const }
   ]
-  assert.deepEqual(motor.mediosDelProyecto(fuentes, clips, { 'imagenes/medio-0123456789abcdef.png': 'Gato' }), [
+  assert.deepEqual(motor.mediosDelProyecto(fuentes, clips), [
     { tipo: 'video', src: 'videos/Mi-toma.mp4', nombre: 'Mi-toma', duracion: 7.5 },
     { tipo: 'imagen', src: 'imagenes/medio-0123456789abcdef.png', nombre: 'Gato', duracion: 0 }
   ])
   // Borrar su clip de la línea no lo quita de la lista: la fuente sigue declarada (si no, se perdería el archivo).
-  assert.equal(motor.mediosDelProyecto(fuentes, [], {}).length, 2)
-  assert.equal(motor.mediosDelProyecto(fuentes, [], {})[0].duracion, 0)
-  assert.deepEqual(motor.mediosDelProyecto(undefined, clips, {}), [])
+  assert.equal(motor.mediosDelProyecto(fuentes, []).length, 2)
+  assert.equal(motor.mediosDelProyecto(fuentes, [])[0].duracion, 0)
+  assert.deepEqual(motor.mediosDelProyecto(undefined, clips), [])
+  // El nombre es del archivo: vale aunque lo lleve otra de sus fuentes. Sin ninguno, el del archivo.
+  const foto1 = { id: 'imagen-1', ruta: 'imagenes/medio-01.png', tipo: 'imagen' as const }
+  assert.equal(motor.mediosDelProyecto([foto1, { ...foto1, id: 'imagen-2', nombre: 'Gato' }], [])[0].nombre, 'Gato')
+  assert.equal(motor.mediosDelProyecto([foto1], [])[0].nombre, 'medio-01')
 })
 
 test('con la línea vacía no hay nada que exportar; un audio o un texto solos sí se exportan', () => {
@@ -967,15 +1098,30 @@ test('con la línea vacía no hay nada que exportar; un audio o un texto solos s
   assert.equal(motor.lineaVacia([], [], [{ id: 't1' }]), false)
 })
 
-test('una foto no tiene velocidad, reversa ni congelado; duplicarla sí', () => {
+test('una foto no tiene velocidad, reversa, congelado ni audio; duplicarla sí', () => {
   assert.deepEqual(motor.controlesDeClip('imagen'), {
     velocidad: false,
     reversa: false,
     congelar: false,
+    audio: false,
     duplicar: true
   })
-  assert.deepEqual(motor.controlesDeClip('video'), { velocidad: true, reversa: true, congelar: true, duplicar: true })
-  assert.deepEqual(motor.controlesDeClip(undefined), { velocidad: true, reversa: true, congelar: true, duplicar: true })
+  const todos = { velocidad: true, reversa: true, congelar: true, audio: true, duplicar: true }
+  assert.deepEqual(motor.controlesDeClip('video'), todos)
+  assert.deepEqual(motor.controlesDeClip(undefined), todos)
+})
+
+test('el audio de un clip partido se llama como su clip en la fila Video, no por su id', () => {
+  const ajustes = { 'video-1': {}, 'video-1~p1': { fuente: 'video-1' } }
+  assert.equal(motor.nombreDeClip('video-1', ajustes), 'video-1')
+  assert.equal(motor.nombreDeClip('video-1~p1', ajustes), 'video-1 copia')
+  const nombre = (a: { nombre: string; origenClip?: string }) => motor.nombreDeAudio(a, ajustes)
+  // Enlazado, y separado (se guarda como «Audio <clip>»).
+  assert.equal(nombre({ nombre: 'video-1~p1', origenClip: 'video-1~p1' }), 'video-1 copia')
+  assert.equal(nombre({ nombre: 'Audio video-1~p1', origenClip: 'video-1~p1' }), 'Audio video-1 copia')
+  assert.equal(nombre({ nombre: 'video-1', origenClip: 'video-1' }), 'video-1')
+  // Una música no es de un clip: su nombre, tal cual.
+  assert.equal(nombre({ nombre: 'Lluvia ~p1' }), 'Lluvia ~p1')
 })
 
 /* ---------- Las 5 transiciones nuevas en la previa, con la cuenta del export (Spec 22.D2) ---------- */
