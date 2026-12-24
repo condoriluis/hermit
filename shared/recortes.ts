@@ -2579,6 +2579,10 @@ export function sinExportPropio(doc: RecortesDoc, clips: ClipRecorte[], propios:
     if (fuera.has(e.c.nombre)) return r3(fuenteEn(e.segs, (t - antes.S[i]) * e.vel))
     return r3(ahora.S[ahora.eff.findIndex((x) => x.id === e.id)] + t - antes.S[i])
   }
+  const enSuLugar = <T extends { desde: number; hasta: number }>(x: T): T => {
+    const desde = lugar(x.desde)
+    return { ...x, desde, hasta: r3(x.hasta + desde - x.desde) }
+  }
   const lineas = (doc.subtitulos ?? []).map((s): SubtituloItem => {
     if (!s.ancla) {
       const d = lugar(s.inicio) - s.inicio
@@ -2607,14 +2611,8 @@ export function sinExportPropio(doc: RecortesDoc, clips: ClipRecorte[], propios:
             .map((a) => ({ ...a, en: lugar(a.en) }))
         }
       : {}),
-    ...(doc.textos
-      ? {
-          textos: doc.textos.map((x) => {
-            const desde = lugar(x.desde)
-            return { ...x, desde, hasta: r3(x.hasta + desde - x.desde) }
-          })
-        }
-      : {}),
+    ...(doc.textos ? { textos: doc.textos.map(enSuLugar) } : {}),
+    ...(doc.imagenes ? { imagenes: doc.imagenes.map(enSuLugar) } : {}),
     ...(doc.subtitulos
       ? {
           subtitulos: lineas.filter(

@@ -421,6 +421,7 @@ function documentoDeclarado(proyecto: string): (RecortesDoc & { fuentes: FuenteD
     ...(crudo.orden ? { orden: normalizarOrden(crudo) } : {}),
     ...(crudo.audios ? { audios: normalizarAudios(crudo) } : {}),
     ...(crudo.textos ? { textos: normalizarTextos(crudo) } : {}),
+    ...(crudo.imagenes ? { imagenes: normalizarImagenes(crudo) } : {}),
     ...(subtitulos ? { subtitulos } : {})
   }
 }
