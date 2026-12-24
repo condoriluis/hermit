@@ -62,6 +62,7 @@ import {
 } from 'node:fs'
 import { copyFile, readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { finished } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
@@ -185,11 +186,20 @@ const PedidoNuevo = z.object({
   formato: z.unknown().optional()
 })
 
-/** Un export en curso: el programa que corre ahora (`final.py` o `unir.py`) y si se pidió cancelarlo. */
+/**
+ * Un export en curso: el programa que corre ahora (`final.py` o `unir.py`), si se pidió cancelarlo y si ya acabó
+ * (`cerrado`: solo falta cerrar su registro y guardar su estado final; ya no se puede cancelar).
+ */
 type Exportacion = { proc?: ChildProcess; cancelado: boolean; cerrado: boolean }
 
 /** El export en curso por proyecto: si el servidor se reinicia, el estado guardado queda «interrumpido». */
 const corriendo = new Map<string, Exportacion>()
+
+/**
+ * Lo del último export de cada proyecto que el disco no dejó escribir (lleno, sin permiso): su `estado`, o el final de su
+ * `registro` con el motivo. Así el Editor sabe cómo acabó aunque no esté en `revision/`.
+ */
+const sinEscribir = new Map<string, { estado?: Estado; registro?: string }>()
 
 /**
  * Los programas del export corren en su propio grupo (`detached` fuera de Windows): `final.py` o `unir.py` y todo lo que
@@ -551,6 +561,8 @@ function leerRecortes(
 }
 
 function estadoDe(proyecto: string): Estado {
+  const enMemoria = sinEscribir.get(proyecto)?.estado
+  if (enMemoria) return enMemoria
   try {
     return JSON.parse(readFileSync(join(proyecto, 'revision', 'rearmar.json'), 'utf8')) as Estado
   } catch {
@@ -1465,14 +1477,11 @@ export function recortes(
   function estadoConLog(proyecto: string) {
     const e = estadoDe(proyecto)
     const estado = e.estado === 'corriendo' && !corriendo.get(proyecto) ? { ...e, estado: 'interrumpido' as const } : e
-    let log = ''
+    let log = sinEscribir.get(proyecto)?.registro ?? ''
     try {
-      log = readFileSync(join(proyecto, 'revision', 'rearmar.log'), 'utf8')
-        .split('\n')
-        .slice(-40)
-        .join('\n')
+      log ||= readFileSync(join(proyecto, 'revision', 'rearmar.log'), 'utf8')
     } catch {}
-    return { estado, log }
+    return { estado, log: log.split('\n').slice(-40).join('\n') }
   }
 
   /**
@@ -1720,7 +1729,19 @@ export function recortes(
     const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })
+    sinEscribir.delete(proyecto)
     const log = createWriteStream(join(revision, 'rearmar.log'))
+    // Sin quien lo escuche, un error del stream (un disco lleno) tumbaría el servidor.
+    let falloLog: unknown
+    log.on('error', (e) => {
+      falloLog ??= e
+    })
+    // Lo último que se anotó, por si el archivo no se puede escribir.
+    let cola = ''
+    const anotar = (t: string | Buffer) => {
+      log.write(t)
+      cola = (cola + String(t)).slice(-4000)
+    }
     const extraArgs = [
       ...(exportPreset?.resolucion ? ['--resolucion', exportPreset.resolucion] : []),
       ...(exportPreset?.fps ? ['--fps', String(exportPreset.fps)] : []),
@@ -1739,6 +1760,8 @@ export function recortes(
     let restan: number | undefined
     const etapas: EtapaRearme[] = []
     const guardarEstado = (patch: Partial<Estado>) => {
+      // Un avance que llega cuando ya acabó no vuelve a dejarlo «corriendo».
+      if (exportacion.cerrado && !patch.estado) return
       const est: Estado = {
         estado: 'corriendo',
         inicio,
@@ -1749,7 +1772,13 @@ export function recortes(
         ...(salidaAudio ? { salidaAudio } : {}),
         ...patch
       }
-      guardar(join(revision, 'rearmar.json'), JSON.stringify(est))
+      try {
+        guardar(join(revision, 'rearmar.json'), JSON.stringify(est))
+        const falta = sinEscribir.get(proyecto)
+        if (falta) falta.estado = undefined
+      } catch {
+        sinEscribir.set(proyecto, { ...sinEscribir.get(proyecto), estado: est })
+      }
       avisar?.({ type: 'recortes', proyecto, evento: 'render', estado: est })
     }
 
@@ -1761,13 +1790,35 @@ export function recortes(
     const pctUnir = (p: number) =>
       necesitaRender ? Math.min(99, 65 + Math.round((p / 100) * 35)) : Math.min(99, Math.max(0, p))
 
-    /** Cómo acaba un export cancelado: el MP4 de antes sigue igual (`unir.py` solo lo reemplaza al acabar). */
-    const acabarCancelado = () => {
-      corriendo.delete(proyecto)
+    /**
+     * Cómo acaba un export, siempre: cierra el registro, espera a que esté entero en el disco (o a que no se pueda
+     * escribir) y solo entonces guarda el estado final. Sin `final`, acabó con error. Uno cancelado queda
+     * «interrumpido», con el MP4 de antes igual (`unir.py` solo lo reemplaza al acabar). Un programa que no arranca
+     * avisa dos veces (`error` y `close`): cuenta la primera.
+     */
+    const acabar = async (final: Partial<Estado> = {}) => {
+      if (exportacion.cerrado) return
       exportacion.cerrado = true
+      const como: Partial<Estado> = exportacion.cancelado
+        ? { estado: 'interrumpido', cancelado: true, etapa: 'Cancelado' }
+        : { estado: 'error', codigo: -1, ...final }
       log.end()
+      await finished(log).catch((e) => {
+        falloLog ??= e
+      })
+      if (falloLog)
+        sinEscribir.set(proyecto, {
+          ...sinEscribir.get(proyecto),
+          registro: `${cola.trimEnd()}\nNo se pudo escribir el registro del export: ${mensaje(falloLog)}`
+        })
+      corriendo.delete(proyecto)
       restan = undefined
-      guardarEstado({ estado: 'interrumpido', cancelado: true, fin: Date.now(), etapa: 'Cancelado' })
+      guardarEstado({ ...como, fin: Date.now() })
+    }
+    /** Un export que no pudo arrancar un programa o preparar lo suyo: el motivo va al registro. */
+    const fallar = (err: unknown) => {
+      if (!exportacion.cerrado) anotar(String(err))
+      return acabar()
     }
 
     const continuar = async () => {
@@ -1811,8 +1862,8 @@ export function recortes(
       }
 
       // Si se canceló mientras se copiaban las fuentes, no se lanza.
-      if (exportacion.cancelado) return acabarCancelado()
-      log.write(
+      if (exportacion.cancelado) return acabar()
+      anotar(
         `unir.py ${nombre} --estilo ${estilo} --formato ${formato}${extraArgs.length ? ' ' + extraArgs.join(' ') : ''}\n`
       )
       const proc = spawn(
@@ -1825,7 +1876,7 @@ export function recortes(
       let bufOut = ''
       proc.stdout?.on('data', (t) => {
         const s = String(t)
-        log.write(s)
+        anotar(s)
         bufOut += s
         const lines = bufOut.split(/\r?\n/)
         bufOut = lines.pop() ?? ''
@@ -1846,13 +1897,9 @@ export function recortes(
           guardarEstado({})
         }
       })
-      proc.stderr?.on('data', (t) => log.write(t))
-      proc.on('close', (codigo) => {
-        if (exportacion.cancelado) return acabarCancelado()
-        corriendo.delete(proyecto)
-        exportacion.cerrado = true
-        log.end()
-        restan = undefined
+      proc.stderr?.on('data', anotar)
+      proc.on('close', async (codigo) => {
+        if (exportacion.cerrado || exportacion.cancelado) return acabar()
         if (codigo === 0 && maestroDoc && salidaPost) {
           try {
             maestroDoc.exportadoMtime = statSync(salidaPost).mtimeMs
@@ -1861,24 +1908,18 @@ export function recortes(
             limpiarRestosPost(proyecto, maestroDoc)
           } catch {}
         }
-        guardarEstado({
+        await acabar({
           estado: codigo === 0 ? 'listo' : 'error',
-          fin: Date.now(),
           codigo: codigo ?? -1,
           progreso: codigo === 0 ? 100 : ultimoPct,
           etapa: codigo === 0 ? 'Completado' : ultimaEtapa
         })
         if (codigo === 0) avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
       })
-      proc.on('error', (err) => {
-        corriendo.delete(proyecto)
-        log.write(String(err))
-        log.end()
-        guardarEstado({ estado: 'error', fin: Date.now(), codigo: -1 })
-      })
+      proc.on('error', fallar)
     }
 
-    if (necesitaRender && final) {
+    const dibujar = (final: string) => {
       guardarEstado({ progreso: 1, etapa: 'Renderizando video' })
       // `HERMIT_RENDER=editor`: el render lo pidió la persona desde el Editor, con sus cambios. Un `final.py` que solo
       // rehace un final ya hecho si se lo piden («El Diff», `--otra-vez`) lo toma como ese pedido
@@ -1893,7 +1934,7 @@ export function recortes(
       let buf1 = ''
       p1.stdout?.on('data', (t) => {
         const s = String(t)
-        log.write(s)
+        anotar(s)
         buf1 += s
         const lines = buf1.split(/\r?\n/)
         buf1 = lines.pop() ?? ''
@@ -1905,32 +1946,24 @@ export function recortes(
           }
         }
       })
-      p1.stderr?.on('data', (t) => log.write(t))
+      p1.stderr?.on('data', anotar)
       p1.on('close', (codigo) => {
-        if (exportacion.cancelado) return acabarCancelado()
-        if (codigo === 0) {
-          ultimaEtapa = 'Rearmando video'
-          continuar().catch((err) => {
-            corriendo.delete(proyecto)
-            log.write(String(err))
-            log.end()
-            guardarEstado({ estado: 'error', fin: Date.now(), codigo: -1 })
-          })
-        } else {
-          corriendo.delete(proyecto)
-          log.end()
-          guardarEstado({ estado: 'error', fin: Date.now(), codigo: codigo ?? -1, etapa: ultimaEtapa })
-        }
+        if (exportacion.cerrado || exportacion.cancelado || codigo !== 0) return acabar({ codigo: codigo ?? -1 })
+        ultimaEtapa = 'Rearmando video'
+        continuar().catch(fallar)
       })
-      p1.on('error', (err) => {
-        corriendo.delete(proyecto)
-        log.write(String(err))
-        log.end()
-        guardarEstado({ estado: 'error', fin: Date.now(), codigo: -1 })
-      })
-    } else {
-      guardarEstado({ progreso: 2, etapa: info.modo === 'post' ? 'Preparando exportación' : 'Analizando clips' })
-      await continuar()
+      p1.on('error', fallar)
+    }
+
+    try {
+      if (necesitaRender && final) dibujar(final)
+      else {
+        guardarEstado({ progreso: 2, etapa: info.modo === 'post' ? 'Preparando exportación' : 'Analizando clips' })
+        await continuar()
+      }
+    } catch (err) {
+      await fallar(err)
+      throw err
     }
     return { ok: true }
   }
@@ -2800,7 +2833,7 @@ export function recortes(
     // Cancelar el export en curso: responde al momento; el estado pasa a «interrumpido» cuando ya no queda nada vivo.
     if (esCancelar) {
       const e = corriendo.get(proyecto)
-      if (!e) {
+      if (!e || e.cerrado) {
         json(res, 409, { error: 'No se está exportando este video.' })
         return true
       }
