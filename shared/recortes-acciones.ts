@@ -7,6 +7,9 @@ import {
   audioAlInsertar,
   ajusteBase,
   ajusteDe,
+  ANIMACIONES_CLIP,
+  animacionesQueChocan,
+  aplicarAnimacion,
   calcularPosiciones,
   clipsActivos,
   CURVAS_ANIM,
@@ -16,6 +19,9 @@ import {
   EXT_IMAGEN,
   EXT_VIDEO,
   fuentesDelDoc,
+  largoDeAnimacion,
+  quitarAnimacion,
+  retemporizarAnimacion,
   hastaAlInsertar,
   idDeFuenteNueva,
   normalizarFuentes,
@@ -52,6 +58,7 @@ import {
   type FormatoAudio,
   type FormatoVideo,
   type FuenteDeclarada,
+  type GrupoAnimacion,
   type KeyframeTransform,
   type OverlayTexto,
   type ParamsTransicion,
@@ -190,6 +197,16 @@ export type AccionTimeline =
     }
   | {
       idempotencyKey?: string
+      tipo: 'setAnimation'
+      clipId: string
+      animacion: GrupoAnimacion
+      /** Lo que dura, en segundos: de 0,1 a lo que dura el bloque donde suena. Sin ella, la suya o la que ya tenía. */
+      dur?: number
+      /** Quita la animación en vez de ponerla. */
+      quitar?: boolean
+    }
+  | {
+      idempotencyKey?: string
       tipo: 'render'
       formato?: FormatoVideo
       exportar?: ExportPreset
@@ -260,6 +277,7 @@ export const TIPOS_ACCION = new Set<string>([
   'setSpeed',
   'addText',
   'setKeyframes',
+  'setAnimation',
   'render',
   'setCover',
   'setVoiceLine',
@@ -656,6 +674,56 @@ function transicionPedida(
     if (!bien) throw new Error(`\`${k}\` no vale en «${tipo}»: ${JSON.stringify(v)}. Vale ${vale[k]?.join(', ')}.`)
   }
   return { ...pedida, params: transicionParams }
+}
+
+/** Lo que se pide de una animación de clip además de cuál: lo que dura, o quitarla. */
+export type CambioAnimacion = { dur?: number; quitar?: boolean }
+
+/** Lo menos que dura una animación de clip elegida en el Editor o por el agente, en segundos. */
+export const MIN_ANIMACION = 0.1
+
+/**
+ * El clip con la animación `animacion` puesta, con otra duración o sin ella: lo que escriben el Inspector y el agente
+ * (Spec 22.E2). `largo` es lo que dura el bloque donde suena (`largoDeAnimacion`). Al ponerla salen las que chocan con
+ * ella (`animacionesQueChocan`); la que ya está solo cambia si se pide otra duración. Si nada cambia, es el mismo objeto.
+ */
+export function conAnimacion(
+  ajuste: AjusteClip,
+  animacion: GrupoAnimacion,
+  largo: number,
+  { dur, quitar }: CambioAnimacion = {}
+): AjusteClip {
+  const kfs = ajuste.keyframes ?? []
+  const puesta = kfs.some((k) => k.grupo === animacion)
+  const cabe = dur === undefined ? undefined : Math.min(largo, Math.max(MIN_ANIMACION, dur))
+  let nuevos = kfs
+  if (quitar) nuevos = quitarAnimacion(kfs, animacion)
+  else if (!puesta)
+    nuevos = aplicarAnimacion(animacionesQueChocan(animacion).reduce(quitarAnimacion, kfs), animacion, largo, cabe)
+  else if (cabe !== undefined) nuevos = retemporizarAnimacion(kfs, animacion, cabe, largo)
+  if (JSON.stringify(nuevos) === JSON.stringify(kfs)) return ajuste
+  return { ...ajuste, keyframes: nuevos.length ? nuevos : undefined }
+}
+
+/** Lo que pide el agente para `conAnimacion`; si algo no vale, un error que dice qué vale. */
+function animacionPedida(
+  { clipId, animacion, dur, quitar }: { clipId: string; animacion?: unknown; dur?: unknown; quitar?: unknown },
+  eff: ResultadoPosiciones['eff']
+): { id: GrupoAnimacion; largo: number; cambio: CambioAnimacion } {
+  const id = ANIMACIONES_CLIP.find((a) => a.id === animacion)?.id
+  if (!id)
+    throw new Error(`Animación no válida: «${animacion}». Valen ${ANIMACIONES_CLIP.map((a) => a.id).join(', ')}.`)
+  if (quitar !== undefined && typeof quitar !== 'boolean')
+    throw new Error('`quitar` es `true` (quita la animación) o no va.')
+  if (quitar) return { id, largo: 0, cambio: { quitar } }
+  const largo = largoDeAnimacion(eff, clipId, id)
+  if (largo === undefined) throw new Error(`El clip «${clipId}» no se ve en la línea de tiempo.`)
+  const max = round2(largo)
+  if (dur !== undefined && !(num(dur) >= MIN_ANIMACION && num(dur) <= max))
+    throw new Error(
+      `\`dur\` no vale en «${id}»: ${JSON.stringify(dur)}. Va de ${`${MIN_ANIMACION} a ${max}`.replace(/\./g, ',')} s, lo que dura el clip donde suena.`
+    )
+  return { id, largo, cambio: dur === undefined ? {} : { dur: num(dur) } }
 }
 
 /** Aplica una acción validada e idempotente sobre el documento `RecortesDoc`. */
@@ -1131,6 +1199,20 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       ajuste.keyframes = nextKfs.length ? nextKfs : undefined
       ajustes[accion.clipId] = ajuste
       return emitir(!igual, `Keyframes en ${accion.clipId} (${nextKfs.length})`)
+    }
+
+    case 'setAnimation': {
+      const { ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
+      const { eff } = calcularPosiciones(clipsBase, ajustes, orden)
+      const { id, largo, cambio } = animacionPedida(accion, eff)
+      const nuevo = conAnimacion(ajuste, id, largo, cambio)
+      ajustes[accion.clipId] = nuevo
+      const tiene = (a: AjusteClip, g: GrupoAnimacion) => !!a.keyframes?.some((k) => k.grupo === g)
+      const salen = ANIMACIONES_CLIP.filter((a) => a.id !== id && tiene(ajuste, a.id) && !tiene(nuevo, a.id))
+      return emitir(
+        nuevo !== ajuste,
+        `Animación en ${accion.clipId}: ${id}${cambio.quitar ? ' quitada' : ''}${salen.length ? ` (sale ${salen.map((a) => a.nombre).join(', ')}, que choca con ella)` : ''}`
+      )
     }
 
     case 'render': {

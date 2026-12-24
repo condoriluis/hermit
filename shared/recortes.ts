@@ -2495,7 +2495,7 @@ export type GrupoAnimacion = 'acercar' | 'alejar' | 'golpe' | 'temblor' | 'apare
 /**
  * Las animaciones de clip, con su nombre en el Editor y su duración por defecto en segundos. Cada una son keyframes
  * marcados con su `grupo` (`keyframesDeAnimacion`). Las de `salida` acaban en el final del clip y se quedan ahí cuando
- * se recorta (`anclarKeyframes`); las demás empiezan en su inicio.
+ * se recorta (`anclarKeyframes`); las demás empiezan en su inicio. En un clip partido, `keyframesDeBloque`.
  */
 export const ANIMACIONES_CLIP: { id: GrupoAnimacion; nombre: string; dur: number; salida?: true }[] = [
   { id: 'acercar', nombre: 'Acercar', dur: 2 },
@@ -2518,6 +2518,17 @@ const PASOS_TEMBLOR: [number, number][] = [
   [0, 0]
 ]
 const r2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * Las que no se ven juntas con `grupo`. Acercar, Alejar, Golpe y Aparecer mueven el tamaño, y el tamaño sigue los
+ * keyframes de todas en orden: Golpe, Aparecer y Acercar parten y acaban donde la otra sigue, así que se suman; Alejar
+ * empieza agrandado, y con otra de ellas pierde su recorrido (salta al tamaño normal y ya no se aleja).
+ */
+export function animacionesQueChocan(grupo: GrupoAnimacion): GrupoAnimacion[] {
+  const conAlejar: GrupoAnimacion[] = ['acercar', 'golpe', 'aparecer']
+  if (grupo === 'alejar') return conAlejar
+  return conAlejar.includes(grupo) ? ['alejar'] : []
+}
 
 /**
  * Los keyframes de la animación `grupo` en un clip de `largo` segundos, con su duración (la de `ANIMACIONES_CLIP` si no
@@ -2566,8 +2577,10 @@ export function aplicarAnimacion(
 }
 
 /**
- * Estira o encoge los keyframes de `grupo` a `dur` segundos: desde su primer keyframe, o desde el último si es de salida.
- * No pasa del inicio del clip ni, si se da `largo`, de su final.
+ * Estira o encoge los keyframes de `grupo` a `dur` segundos: desde su primer keyframe, o desde el último si es de salida
+ * (con `largo`, desde el final del clip, que es donde suena). No pasa del inicio del clip ni, si se da `largo`, de su
+ * final. Los de una animación tal como se eligió toman los tiempos exactos de esa duración: estirarla muchas veces no
+ * suma redondeos.
  */
 export function retemporizarAnimacion(
   kfs: KeyframeTransform[],
@@ -2581,27 +2594,70 @@ export function retemporizarAnimacion(
   const t1 = Math.max(...ts)
   if (t1 - t0 <= 0) return kfs
   const salida = GRUPOS_SALIDA.has(grupo)
-  const d = Math.max(0.01, Math.min(dur, salida ? t1 : largo - t0))
+  const fin = Number.isFinite(largo) ? largo : t1
+  const d = Math.max(0.01, Math.min(dur, salida ? fin : largo - t0))
   const f = d / (t1 - t0)
-  return kfs
-    .map((k) => (k.grupo !== grupo ? k : { ...k, t: r2(salida ? t1 - (t1 - k.t) * f : t0 + (k.t - t0) * f) }))
-    .sort((a, b) => a.t - b.t)
+  const molde = keyframesDeAnimacion(grupo, salida ? fin : t0 + d, d)
+  const suyos = kfs.filter((k) => k.grupo === grupo)
+  const intacta =
+    suyos.length === molde.length &&
+    (salida || t0 === 0) &&
+    molde.every((m, i) => JSON.stringify({ ...suyos[i], ...m, t: 0 }) === JSON.stringify({ ...suyos[i], t: 0 }))
+  const tiempo = (k: KeyframeTransform) =>
+    intacta ? molde[suyos.indexOf(k)].t : r2(salida ? fin - (t1 - k.t) * f : t0 + (k.t - t0) * f)
+  return kfs.map((k) => (k.grupo !== grupo ? k : { ...k, t: tiempo(k) })).sort((a, b) => a.t - b.t)
+}
+
+/** El largo del bloque de `clip` donde suena la animación `grupo`: el primero o, si es de salida, el último. `eff`: los
+ *  de `calcularPosiciones`; `undefined` si el clip no se ve en la línea. */
+export function largoDeAnimacion(eff: BloquePosicion[], clip: string, grupo: GrupoAnimacion): number | undefined {
+  const suyos = eff.filter((e) => e.c.nombre === clip)
+  return suyos.at(GRUPOS_SALIDA.has(grupo) ? -1 : 0)?.d
+}
+
+/** Lo que dura la animación `grupo` en un bloque de `largo` segundos: lo guardado o, si no cabe, el bloque entero.
+ *  `undefined` si el clip no la tiene. */
+export function duracionAnimacion(
+  kfs: KeyframeTransform[] | undefined,
+  grupo: GrupoAnimacion,
+  largo: number
+): number | undefined {
+  const ts = (kfs ?? []).filter((k) => k.grupo === grupo).map((k) => k.t)
+  return ts.length ? r2(Math.min(Math.max(...ts) - Math.min(...ts), largo)) : undefined
+}
+
+/**
+ * Los keyframes que suenan en un bloque de su clip: las animaciones de inicio, solo en el primero; las de salida, solo en
+ * el último; los sueltos, en todos. Es `keyframes_de_bloque` de `unir.py`.
+ */
+export function keyframesDeBloque(kfs: KeyframeTransform[], primero: boolean, ultimo: boolean): KeyframeTransform[] {
+  return kfs.filter((k) => !k.grupo || (GRUPOS_SALIDA.has(k.grupo) ? ultimo : primero))
 }
 
 /**
  * Los keyframes tal como suenan en un bloque de `largo` segundos: cada animación de salida corrida para que su último
- * keyframe caiga en el final del bloque, así sigue ahí si el clip se recorta (en milésimas, como `anclar_keyframes` de
- * `unir.py`). Los demás quedan donde están. Sin ninguna de salida, la misma lista.
+ * keyframe caiga en el final del bloque, así sigue ahí si el clip se recorta, y la que dura más que el bloque, encogida
+ * a él (en milésimas, como `anclar_keyframes` de `unir.py`). Los sueltos quedan donde están. Si nada se mueve, la misma
+ * lista.
  */
 export function anclarKeyframes(kfs: KeyframeTransform[], largo: number): KeyframeTransform[] {
-  const fin = new Map<string, number>()
-  for (const k of kfs)
-    if (k.grupo && GRUPOS_SALIDA.has(k.grupo)) fin.set(k.grupo, Math.max(fin.get(k.grupo) ?? k.t, k.t))
-  if (!fin.size) return kfs
+  const tramos = new Map<GrupoAnimacion, [number, number]>()
+  for (const { grupo, t } of kfs) {
+    if (!grupo) continue
+    const [a, b] = tramos.get(grupo) ?? [t, t]
+    tramos.set(grupo, [Math.min(a, t), Math.max(b, t)])
+  }
+  for (const [g, [, b]] of tramos) if (!GRUPOS_SALIDA.has(g) && b <= largo) tramos.delete(g)
+  if (!tramos.size) return kfs
   return kfs
     .map((k) => {
-      const f = k.grupo ? fin.get(k.grupo) : undefined
-      return f === undefined ? k : { ...k, t: Math.round((k.t + largo - f) * 1000) / 1000 }
+      const tramo = k.grupo && tramos.get(k.grupo)
+      if (!tramo) return k
+      const [a, b] = tramo
+      const t = GRUPOS_SALIDA.has(k.grupo as string)
+        ? largo - (b - k.t) * Math.min(1, largo / Math.max(b - a, 0.001))
+        : (k.t * largo) / b
+      return { ...k, t: Math.round(t * 1000) / 1000 }
     })
     .sort((a, b) => a.t - b.t)
 }
@@ -2610,7 +2666,7 @@ export function anclarKeyframes(kfs: KeyframeTransform[], largo: number): Keyfra
  * Transformación, color e intensidad en el segundo `t` de un bloque. Cada tramo entre dos keyframes va con la curva del
  * keyframe en que acaba (lineal si no tiene). Un keyframe suelto sin un campo vale lo de por defecto en él, como
  * siempre; uno de una animación solo cuenta en los campos que lleva, para que las animaciones se sumen sin pisarse.
- * Con `largo`, el del bloque, las animaciones de salida acaban en su final (`anclarKeyframes`).
+ * Con `largo`, el del bloque, las animaciones caben en él y las de salida acaban en su final (`anclarKeyframes`).
  */
 export function interpolarTransform(
   keyframes: KeyframeTransform[] | undefined,
