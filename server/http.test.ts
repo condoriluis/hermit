@@ -35,14 +35,12 @@ const Tarea = z.object({ titulo: z.string(), prioridad: z.number().int().optiona
 test('una letra con acento partida entre dos trozos se lee entera', async () => {
   const datos = Buffer.from('{"texto":"ñ"}')
   const corte = datos.indexOf(0xc3) + 1
-  assert.deepEqual(await cuerpo(peticion([datos.subarray(0, corte), datos.subarray(corte)])), { texto: 'ñ' })
   const esquema = z.object({ texto: z.string() })
   const partida = peticion([datos.subarray(0, corte), datos.subarray(corte)])
   assert.deepEqual(await cuerpo(partida, esquema), { texto: 'ñ' })
 })
 
 test('sin cuerpo es un objeto vacío', async () => {
-  assert.deepEqual(await cuerpo(peticion([])), {})
   assert.deepEqual(await cuerpo(peticion([]), z.object({ nota: z.string().optional() })), {})
 })
 
@@ -256,25 +254,57 @@ test('server/index.ts contesta sus errores con responderError', () => {
   assert.match(index, /catch \(error\) \{\s*return responderError\(res, error\)/)
 })
 
-/**
- * Las lecturas sin esquema (`cuerpo<T>(req)`) se van quitando por fases hasta desaparecer en la 5.7. Este número solo
- * puede bajar: al pasar rutas a `cuerpo(req, esquema)`, bájalo aquí. Quedan las del Editor: `etapas.ts` (3),
- * `recortes.ts` (2) y `subtitulos.ts` (1).
- */
-const SIN_ESQUEMA = 6
+/** Lo que lee un cuerpo sin esquema o sin tope en el código de un archivo del servidor, tal cual está escrito. */
+function lecturasSueltas(codigo: string): string[] {
+  const peticiones = new Set(['req', ...[...codigo.matchAll(/(\w+)\??: (?:http\.)?IncomingMessage/g)].map((m) => m[1])])
+  const req = `(?:${[...peticiones].join('|')})`
+  const importa = /import\s*\{([^}]*)\}\s*from\s*'(?:\.\.?\/)+http\.ts'/.exec(codigo)?.[1] ?? ''
+  const alias = (nombre: string) => new RegExp(`\\b${nombre}\\s+as\\s+(\\w+)`).exec(importa)?.[1] ?? nombre
+  const lectores = `(?:${alias('cuerpo')}|${alias('bytes')})`
+  return [
+    // Con un solo argumento, o con un esquema que lo acepta todo.
+    `\\b${lectores}(?:<[^()]*?>)?\\(\\s*${req}\\s*,?\\s*\\)`,
+    `\\b${lectores}\\(\\s*${req}\\s*,\\s*z\\.(?:any|unknown)\\(`,
+    // A mano, sin `server/http.ts`: por trozos, por eventos o con un flujo.
+    `\\bof\\s+${req}\\b(?!\\.)`,
+    `\\b${req}\\s*\\.(?:on|once|addListener)\\(\\s*['"](?:data|readable)['"]`,
+    `\\b${req}\\s*\\.(?:pipe|read|iterator|toArray|reduce|forEach|map)\\(`,
+    `\\b(?:pipeline|finished|toWeb|text|json|buffer|arrayBuffer|blob)\\(\\s*${req}\\s*[,)]`
+  ].flatMap((patron) => codigo.match(new RegExp(patron, 'g')) ?? [])
+}
 
-test(`no hay más de ${SIN_ESQUEMA} lecturas de cuerpo sin esquema`, () => {
+test('la guarda reconoce cada forma de leer un cuerpo sin esquema o sin tope', () => {
+  const importa = "import { bytes as leer, cuerpo, json } from '../http.ts'\n"
+  for (const suelta of [
+    'await cuerpo(req)',
+    'await cuerpo<{ ruta?: string }>(req)',
+    'await cuerpo<{\n  ruta?: string\n}>(req)',
+    'await cuerpo(req, z.unknown())',
+    'await leer(req)',
+    'for await (const trozo of req) texto += trozo',
+    "req.on('data', (t) => trozos.push(t))",
+    'req.pipe(createWriteStream(destino))',
+    'await pipeline(req, createWriteStream(destino))',
+    'const f = (peticion: IncomingMessage) => peticion.pipe(destino)'
+  ])
+    assert.equal(lecturasSueltas(importa + suelta).length, 1, suelta)
+  for (const buena of [
+    'await cuerpo(req, Pedido)',
+    'await cuerpo(req, Pedido, { max: 5 })',
+    'await cuerpo(req, z.object({ ruta: z.string() }))',
+    'await leer(req, { max: 5 })',
+    'await guardarCuerpo(req, destino, { max: 5 })',
+    'req.resume()',
+    'for (const [k, v] of req.headers) {}',
+    'json(res, 200, {})'
+  ])
+    assert.deepEqual(lecturasSueltas(importa + buena), [], buena)
+})
+
+test('nadie en server/ lee el cuerpo de una petición sin esquema o sin tope', () => {
   const servidor = dirname(fileURLToPath(import.meta.url))
-  let llamadas = 0
-  for (const archivo of readdirSync(servidor, { recursive: true, encoding: 'utf8' })) {
-    if (!archivo.endsWith('.ts') || archivo.endsWith('.test.ts')) continue
-    const codigo = readFileSync(join(servidor, archivo), 'utf8')
-    const importa = /import\s*\{([^}]*)\}\s*from\s*'(?:\.\.?\/)+http\.ts'/.exec(codigo)
-    const nombre = importa && /\bcuerpo(?:\s+as\s+(\w+))?\b/.exec(importa[1])
-    if (!nombre) continue
-    // `cuerpo(req)` o `cuerpo<T>(req)`: un solo argumento; la lectura con esquema lleva dos.
-    const sinEsquema = new RegExp(`\\b${nombre[1] ?? 'cuerpo'}(?:<[^()]*?>)?\\(\\s*\\w+\\s*\\)`, 'g')
-    llamadas += codigo.match(sinEsquema)?.length ?? 0
-  }
-  assert.ok(llamadas <= SIN_ESQUEMA, `${llamadas} lecturas sin esquema: usa cuerpo(req, esquema)`)
+  const sueltas = readdirSync(servidor, { recursive: true, encoding: 'utf8' })
+    .filter((a) => /\.(?:ts|mjs)$/.test(a) && !a.endsWith('.test.ts') && a !== 'http.ts')
+    .flatMap((a) => lecturasSueltas(readFileSync(join(servidor, a), 'utf8')).map((l) => `${a}: ${l}`))
+  assert.deepEqual(sueltas, [], 'usa cuerpo(req, esquema), bytes(req, { max }) o guardarCuerpo(req, destino, { max })')
 })
