@@ -81,7 +81,8 @@ const TIKTOK: Red = {
     return () => hayCaptcha(page, todo)
   }
 }
-const conPestana = <T>(app: string, signal: AbortSignal, fn: (page: Page) => Promise<T>) => enPestana(app, signal, TIKTOK, fn)
+const conPestana = <T>(app: string, signal: AbortSignal, fn: (page: Page) => Promise<T>) =>
+  enPestana(app, signal, TIKTOK, fn)
 
 type Llegada = { url: string; texto: Promise<string> }
 
@@ -113,8 +114,10 @@ async function esperar(page: Page, llegadas: Llegada[], n: number, signal: Abort
   return true
 }
 
-const num = (x: unknown) => (x === undefined || x === null || x === '' || !Number.isFinite(Number(x)) ? undefined : Number(x))
-const dia = (segundos: unknown) => (num(segundos) ? new Date(Number(segundos) * 1000).toISOString().slice(0, 10) : undefined)
+const num = (x: unknown) =>
+  x === undefined || x === null || x === '' || !Number.isFinite(Number(x)) ? undefined : Number(x)
+const dia = (segundos: unknown) =>
+  num(segundos) ? new Date(Number(segundos) * 1000).toISOString().slice(0, 10) : undefined
 
 /** Un video de la búsqueda (`/api/search/item/full/`). Sus cifras vienen en `stats`, o como texto en `statsV2`. */
 function deBusqueda(it: any): Hallado | null {
@@ -162,7 +165,10 @@ export function buscarTikTok(app: string, termino: string, signal: AbortSignal, 
     // TikTok localiza por el país de la cuenta: buscando en inglés, la mitad sale en español. Pedir la página en inglés
     // sube los resultados en inglés (de 5 a 10 de 24, el 2026-10-11).
     const lang = idiomaDe(termino) === 'en' ? '&lang=en' : ''
-    await page.goto(`https://www.tiktok.com/search/video?q=${encodeURIComponent(termino)}${lang}`, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    await page.goto(`https://www.tiktok.com/search/video?q=${encodeURIComponent(termino)}${lang}`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 60_000
+    })
     if (page.url().includes('/login')) throw new SinSesionTikTok()
     if (!(await esperar(page, llegadas, 0, signal))) {
       if (await hayCaptcha(page, true)) throw new Captcha()
@@ -211,11 +217,20 @@ export function buscarTikTok(app: string, termino: string, signal: AbortSignal, 
  * Los comentarios con más likes de un video, de los que TikTok enseña primero: qué le pide la gente a ese video. Al abrir
  * su página, la lista se pide al pulsar el ícono de comentarios (o sola, si la página ya los enseña).
  */
-export function comentariosTikTok(app: string, usuario: string, id: string, signal: AbortSignal, n = 5): Promise<{ texto: string; likes: number }[]> {
+export function comentariosTikTok(
+  app: string,
+  usuario: string,
+  id: string,
+  signal: AbortSignal,
+  n = 5
+): Promise<{ texto: string; likes: number }[]> {
   return conPestana(app, signal, async (page) => {
     const llegadas = escuchar(page, '/api/comment/list/')
     await respiro(signal)
-    await page.goto(`https://www.tiktok.com/@${usuario.replace(/^@/, '')}/video/${id}`, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    await page.goto(`https://www.tiktok.com/@${usuario.replace(/^@/, '')}/video/${id}`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 60_000
+    })
     if (page.url().includes('/login')) throw new SinSesionTikTok()
     await respiro(signal)
     if (!llegadas.length) {
@@ -231,7 +246,8 @@ export function comentariosTikTok(app: string, usuario: string, id: string, sign
       throw new Error('TikTok no devolvió los comentarios del video: ¿cambió su página?')
     }
     const d = await json(llegadas[0])
-    if (!Array.isArray(d?.comments) && d?.status_code !== 0) throw new Error(`TikTok no devolvió los comentarios del video${d ? ` (${d.status_msg || d.status_code})` : ''}.`)
+    if (!Array.isArray(d?.comments) && d?.status_code !== 0)
+      throw new Error(`TikTok no devolvió los comentarios del video${d ? ` (${d.status_msg || d.status_code})` : ''}.`)
     // Sin comentarios, TikTok manda `comments: null`.
     return ((d.comments ?? []) as any[])
       .filter((c) => c?.text)
@@ -246,7 +262,10 @@ export function comentariosTikTok(app: string, usuario: string, id: string, sign
  * falla a ratos al sacar el id de la cuenta («secondary user ID», 2 de 3 veces el 2026-10-11): se reintenta, y con el
  * `secUid` ya sabido se lee directo (`tiktokuser:`), que no falla.
  */
-export async function cuentaTikTok(usuario: string, signal: AbortSignal): Promise<{ nombre: string; usuario: string; videos: Hallado[] }> {
+export async function cuentaTikTok(
+  usuario: string,
+  signal: AbortSignal
+): Promise<{ nombre: string; usuario: string; videos: Hallado[] }> {
   const u = usuario.replace(/^@/, '').toLowerCase()
   const leer = (url: string) => correr(['--flat-playlist', '--playlist-end', '30', url], signal)
   const sec = secUids.get(u)
