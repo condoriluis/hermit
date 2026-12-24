@@ -29,9 +29,24 @@ export class ErrorHttp extends Error {
   }
 }
 
-/** Contesta el error de una ruta: `ErrorHttp` con su estado, lo demás con 500. Siempre `{ error }`. */
+/**
+ * Contesta el error de una ruta: `ErrorHttp` con su estado, lo demás con 500. Siempre `{ error }`.
+ *
+ * Si el cuerpo aún está llegando, la respuesta sale entera ya, pero no se acaba hasta descartar lo que falta (#330): con
+ * `Connection: close`, acabarla cierra la conexión, y quien manda todo antes de leer (`urllib`, el de los scripts de las
+ * skills) recibía un corte en vez del error.
+ */
 export function responderError(res: ServerResponse, error: unknown): true {
-  return json(res, error instanceof ErrorHttp ? error.status : 500, { error: mensaje(error) })
+  const status = error instanceof ErrorHttp ? error.status : 500
+  const datos = { error: mensaje(error) }
+  const { req } = res
+  if (!req || req.complete || req.destroyed) return json(res, status, datos)
+  const texto = JSON.stringify(datos)
+  res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(texto) })
+  res.write(texto)
+  const acabar = () => res.end()
+  req.once('end', acabar).once('close', acabar).resume()
+  return true
 }
 
 /** Los mensajes de zod en español, salvo los que el esquema ya trae escritos. */
