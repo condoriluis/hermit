@@ -150,10 +150,11 @@ export function espacio(o: OpcionesEspacio) {
     const poner = async (grupo: IdEspacio, ruta: string, hacer?: () => Promise<void>, bytes?: number) =>
       lista.push({ grupo, ruta, bytes: bytes ?? (await tamano(ruta)), hacer })
 
-    // Los temporales de Remotion: un render en marcha toca los suyos, y uno de horas no deja pasar tanto sin tocarlos.
+    // Los temporales de Remotion y las máscaras de un export que se cortó con el programa: un render en marcha toca los
+    // suyos, y uno de horas no deja pasar tanto sin tocarlos.
     const limite = ahora - (auto ? 6 : 1) * HORA
     for (const nombre of listar(tmpdir())) {
-      if (!nombre.startsWith('remotion-') && !nombre.startsWith('ed-rev-')) continue
+      if (!['remotion-', 'ed-rev-', 'hermit-efectos-'].some((p) => nombre.startsWith(p))) continue
       const ruta = join(tmpdir(), nombre)
       if (esCarpeta(ruta) && mtime(ruta) < limite) await poner('temporales', ruta)
     }

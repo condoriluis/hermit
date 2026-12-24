@@ -205,9 +205,9 @@ export function CanalForm({
         />
         {vertical ? (
           <small className="muted">
-            Frases como las escribiría tu público en el buscador de TikTok («crear videos con ia», «editar con capcut»),
-            no palabras sueltas: Hermit busca cada una y abre las cuentas que salen. Pon de 5 a 12, en español y en
-            inglés («faceless youtube channel»): lo que funciona en inglés suele llegar después al español. TikTok
+            Frases como las escribiría tu público en el buscador de TikTok («crear videos con ia», «editar videos
+            rápido»), no palabras sueltas: Hermit busca cada una y abre las cuentas que salen. Pon de 5 a 12, en español
+            y en inglés («faceless youtube channel»): lo que funciona en inglés suele llegar después al español. TikTok
             mezcla los resultados por tu país; de una búsqueda en inglés se toman los videos y las cuentas en inglés.
           </small>
         ) : (

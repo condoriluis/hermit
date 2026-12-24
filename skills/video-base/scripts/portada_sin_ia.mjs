@@ -1,6 +1,7 @@
 // La portada sin Codex: un cuadro del propio vídeo de fondo y el título encima, grande y con contorno, dentro de la zona
 // que se ve en la cuadrícula del perfil (o, en horizontal, en la miniatura de YouTube). Es la de respaldo cuando no hay
-// cuenta de ChatGPT (PORTADA.md de video-base).
+// cuenta de ChatGPT (PORTADA.md de video-base). La página sale de `portada_html.mjs`, la misma que dibuja la vista
+// previa del Editor; junto a la portada deja `portada.json` (`portada.png` → `portada.json`) con cómo se hizo.
 const USO = `
 Uso:
   node portada_sin_ia.mjs <video.mp4> <portada.png> --titulo "De dos a cinco palabras" [--t 12.5] [--fuente letra.ttf] [--color "#ffd84a"] [--horizontal]
@@ -13,15 +14,23 @@ Uso:
               (el recurso viral: un solo golpe de color). Sin --color, el golpe es #ffe600.
 --horizontal  la miniatura de YouTube de un vídeo horizontal: 1280x720, el título en la mitad izquierda. Va al final.
 
-Deja un PNG de 1080x1920. Después, como siempre: node portada.mjs <video.mp4> <portada.png>.
+Lo que el usuario cambia en el Editor (sin ellas, como siempre):
+--tamano      el tamaño del título en px (de 40 a 280); sin él, el más grande que cabe.
+--posicion    dónde va el título dentro de la zona: de 0 (arriba) a 1 (abajo); 0.5, centrado.
+--contorno    el grosor del contorno negro en em (de 0 a 0.2; por defecto 0.09).
+--sombra      la opacidad de la sombra del título (de 0 a 1; por defecto 0.6).
+
+Deja un PNG de 1080x1920 y, a su lado, su portada.json. Después, como siempre: node portada.mjs <video.mp4> <portada.png>.
 Con --horizontal, uno de 1280x720 que no entra en el vídeo: no se corre portada.mjs.
 `
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { abrirChrome } from './chrome.mjs'
+import { guardar } from './disco.mjs'
 import { ffmpeg, opciones, probar, uso } from './ffmpeg.mjs'
+import { ajustarTitulo, ajustesDeBanderas, htmlPortada, opcionesDeBanderas, tamanoDe } from './portada_html.mjs'
 
 const o = opciones()
 uso(o, 2, USO)
@@ -32,10 +41,7 @@ if (typeof o.titulo !== 'string' || !o.titulo.trim()) {
 const video = resolve(o._[0])
 const salida = resolve(o._[1])
 const horizontal = !!o.horizontal
-const [W, H] = horizontal ? [1280, 720] : [1080, 1920]
-// La zona que se ve en la cuadrícula y no tapan el texto ni los botones (PORTADA.md): de 300 a 1350 de alto y de 120
-// a 860 de ancho. En horizontal, la mitad izquierda sin el 5 % de los bordes: abajo a la derecha YouTube pone la duración.
-const ZONA = horizontal ? { arriba: 64, abajo: 656, izquierda: 64, derecha: 640 } : { arriba: 300, abajo: 1350, izquierda: 120, derecha: 860 }
+const { w: W, h: H } = tamanoDe(horizontal)
 
 const duracion = Number(probar(video).format.duration) || 0
 const t = o.t !== undefined ? Number(o.t) : duracion * 0.4
@@ -46,30 +52,8 @@ try {
   const imagen = /\.(png|jpe?g|webp)$/i.test(video)
   ffmpeg([...(imagen ? [] : ['-ss', String(t)]), '-i', video,'-frames:v', '1', '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '2', cuadro])
   const fuente = o.fuente && existsSync(resolve(o.fuente)) ? pathToFileURL(resolve(o.fuente)).href : null
-  const escapar = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-  // --resaltar: solo esas palabras van en el color; el resto del título queda blanco.
-  const resaltar = typeof o.resaltar === 'string' ? o.resaltar.trim() : ''
-  const color = typeof o.color === 'string' ? o.color : '#fff'
-  const golpe = resaltar ? (typeof o.color === 'string' ? o.color : '#ffe600') : color
-  let tituloHtml = escapar(o.titulo.trim())
-  const i = resaltar ? o.titulo.toLowerCase().indexOf(resaltar.toLowerCase()) : -1
-  if (i >= 0) {
-    tituloHtml = `${escapar(o.titulo.slice(0, i))}<span class="acento">${escapar(o.titulo.slice(i, i + resaltar.length))}</span>${escapar(o.titulo.slice(i + resaltar.length))}`
-  }
-  const html = `<!doctype html><meta charset="utf-8"><style>
-${fuente ? `@font-face { font-family: Estilo; src: url("${fuente}"); }` : ''}
-html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; background: #000; }
-body { background: url("data:image/jpeg;base64,${readFileSync(cuadro).toString('base64')}") center / cover; }
-.sombra { position: absolute; inset: 0; background: ${horizontal ? 'linear-gradient(90deg, rgba(0,0,0,.6), rgba(0,0,0,.1) 65%)' : 'radial-gradient(ellipse at 45% 42%, rgba(0,0,0,.15), rgba(0,0,0,.55))'}; }
-.titulo {
-  position: absolute; left: ${ZONA.izquierda}px; width: ${ZONA.derecha - ZONA.izquierda}px; top: ${ZONA.arriba}px;
-  height: ${ZONA.abajo - ZONA.arriba}px; display: flex; align-items: center; justify-content: center; text-align: center;
-  font-family: ${fuente ? 'Estilo, ' : ''}'Arial Black', Impact, sans-serif; font-weight: 900; line-height: 1.02;
-  color: ${resaltar ? '#fff' : color}; -webkit-text-stroke: 0.09em #000; paint-order: stroke fill;
-  text-shadow: 0 0.06em 0.12em rgba(0,0,0,.6); overflow-wrap: break-word;
-}
-.acento { color: ${golpe}; }
-</style><div class="sombra"></div><div class="titulo"><span id="t">${tituloHtml}</span></div>`
+  const opcionesHtml = opcionesDeBanderas(o)
+  const html = htmlPortada({ ...opcionesHtml, fondo: `data:image/jpeg;base64,${readFileSync(cuadro).toString('base64')}`, fuente })
   writeFileSync(join(temporal, 'portada.html'), html)
 
   const chrome = await abrirChrome({ ancho: W, alto: H })
@@ -77,20 +61,22 @@ body { background: url("data:image/jpeg;base64,${readFileSync(cuadro).toString('
     const cargada = new Promise((r) => chrome.alEvento('Page.loadEventFired', r))
     await chrome.enviar('Page.navigate', { url: pathToFileURL(join(temporal, 'portada.html')).href })
     await cargada
-    // La letra más grande que cabe: de dos a cuatro renglones que no pasen de la mitad de la zona de alto.
-    await chrome.evaluar(`(async () => {
-      await document.fonts.ready
-      const t = document.getElementById('t'), caja = t.parentElement
-      for (let px = 210; px >= 60; px -= 4) {
-        caja.style.fontSize = px + 'px'
-        if (t.offsetWidth <= caja.clientWidth && t.offsetHeight <= caja.clientHeight * 0.55) break
-      }
-    })()`)
+    // La letra más grande que cabe, si no se pidió un tamaño (la misma cuenta que hace la vista previa del Editor).
+    if (opcionesHtml.tamano === undefined) await chrome.evaluar(`(${ajustarTitulo})(document)`)
     const { imagen } = await chrome.capturar('png')
     writeFileSync(salida, await imagen)
   } finally {
     await chrome.cerrar()
   }
+  // Cómo se hizo, para que el Editor la abra con este título como propuesta. La letra, relativa si está al lado.
+  const json = salida.replace(/\.[^./\\]+$/, '') + '.json'
+  const letra = o.fuente && existsSync(resolve(o.fuente)) ? resolve(o.fuente) : null
+  const cerca = letra && relative(dirname(json), letra)
+  const ajustes = ajustesDeBanderas(o, {
+    t: imagen ? (o.t !== undefined ? Number(o.t) : null) : t,
+    fuente: letra && (cerca.startsWith('..') || isAbsolute(cerca) ? letra : cerca.replaceAll('\\', '/'))
+  })
+  guardar(json, JSON.stringify(ajustes, null, 2) + '\n')
   console.log(salida)
 } finally {
   rmSync(temporal, { recursive: true, force: true })

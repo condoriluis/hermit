@@ -172,7 +172,7 @@ export async function proxiesApi(
   await limpiar(proyecto, new Set(estados.flatMap((e) => (e.clave ? [e.clave] : []))))
   // La URL de cada proxy nombra el proyecto igual que esta petición (hilo, video o carpeta).
   const donde = new URLSearchParams(
-    ['sesion', 'ruta', 'proyecto'].flatMap((k) => {
+    ['sesion', 'ruta', 'proyecto', 'video'].flatMap((k) => {
       const valor = url.searchParams.get(k)
       return valor ? [[k, valor]] : []
     })

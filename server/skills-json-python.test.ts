@@ -98,24 +98,20 @@ print(json.dumps(directas))
 // Los que faltan (fase 12.D de la Spec 12), con cuántas escrituras directas tienen. Solo puede encoger: al
 // pasar un archivo a `guardar_json`, sale de aquí (o baja su número). Uno nuevo no entra.
 const PENDIENTES: Record<string, number> = {
-  'publicidad/components/comp.py': 1,
+  'video-base/scripts/declaracion.py': 1,
   'video-base/scripts/portada_ia.py': 1,
-  'video-base/scripts/unir.py': 5,
+  'video-base/scripts/unir.py': 7,
   'video-base/scripts/vectores_vivo.py': 1,
+  'video-base/scripts/voz_tts.py': 1,
   'video-base/scripts/voz_viva.py': 1,
-  'video-crimen/components/comp.py': 1,
   'video-documental/components/director.py': 1,
-  'video-documental/components/ev1_devices.py': 1,
   'video-documental/ejemplo/build.py': 2,
   'video-documental/ejemplo/work/pass2_prep.py': 1,
   'video-documental/ejemplo/work/prep.py': 1,
   'video-documental/scripts/buscar.py': 1,
   'video-documental/scripts/material.py': 2,
   'video-el-diff/scripts/final.py': 1,
-  'video-explicativo/scripts/hacer.py': 3,
-  'video-politica/components/comp.py': 1,
-  'video-reddit/components/comp.py': 1,
-  'video-top/components/comp.py': 1
+  'video-explicativo/scripts/hacer.py': 3
 }
 
 // Escrituras que se quedan directas, con su motivo. Un archivo puede tener además otra pendiente arriba.

@@ -40,6 +40,7 @@ import {
   type VideoFinal,
   type VideoHecho
 } from '../shared/types.ts'
+import { z } from 'zod'
 import { cuerpo, json } from './http.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
@@ -58,6 +59,7 @@ import {
   previaPista,
   SEGUNDOS_VIDEO,
   segundosVideo,
+  PISTA_NO_VALE,
   subirPista,
   videoListo
 } from './video-de-imagen.ts'
@@ -308,6 +310,22 @@ function otraVersion(meta: SessionMeta, sessions: Sessions): { antes: string; nu
   return { antes, nueva }
 }
 
+/** `POST /api/piezas/borrar`. */
+const PedidoBorrar = z.object({ ruta: z.string().optional() })
+/** `POST /api/musica/categoria`. */
+const PedidoCategoria = z.object({ pista: z.string(), categoria: z.string() })
+/** `POST /api/piezas/video`: «Pasar a video», con su música, su duración y su movimiento. */
+const PedidoVideo = z.object({
+  ruta: z.string().optional(),
+  musica: z.boolean().optional(),
+  pista: z.string().optional(),
+  segundos: z.number().optional(),
+  modo: z.number().optional(),
+  volumen: z.number().optional()
+})
+/** `POST /api/sessions/<id>/carpeta`. */
+const PedidoCarpeta = z.object({ carpeta: z.string().optional() })
+
 /**
  * `GET /api/piezas`: las piezas terminadas de todas las cards, del más nuevo al más viejo, para las galerías («Mis
  * videos», «Mis imágenes», «Mis artículos»). El `tipo` de cada una sale del `produce` de su card. Van con las marcas de
@@ -359,9 +377,7 @@ export async function piezasApi(
   // El ✕ de una pieza terminada: su archivo va a la Papelera; lo demás de su carpeta se queda. No si un agente trabaja en
   // ella, ni, en un video, si espera en la cola de una red (fallaría sin archivo): ahí se descarta antes.
   if (url.pathname === '/api/piezas/borrar' && req.method === 'POST') {
-    let texto = ''
-    for await (const trozo of req) texto += trozo
-    const ruta = String(JSON.parse(texto || '{}').ruta ?? '')
+    const { ruta = '' } = await cuerpo(req, PedidoBorrar)
     const pieza = cards.flatMap((c) => piezasDe(c, sessions)).find((p) => p.ruta === ruta)
     if (!pieza) return json(res, 404, { error: 'Esa pieza ya no está.' })
     if (trabajaEnPieza(cards, sessions, ruta))
@@ -408,19 +424,13 @@ export async function piezasApi(
   // «Añadir música» en Opciones → Música: el archivo (cuerpo crudo, como `/api/upload`) cae en `data/musica/`.
   if (url.pathname === '/api/musica/subir' && req.method === 'POST') {
     const guardada = await subirPista(req, url.searchParams.get('name') ?? '')
-    if (!guardada)
-      return json(res, 400, {
-        error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.'
-      })
+    if (!guardada) return json(res, 400, { error: PISTA_NO_VALE })
     return json(res, 200, { ok: true, pista: guardada })
   }
   // La categoría de una pista en Opciones → Música (`data/musica/categorias.json`).
   if (url.pathname === '/api/musica/categoria' && req.method === 'POST') {
-    let texto = ''
-    for await (const trozo of req) texto += trozo
-    const { pista, categoria } = JSON.parse(texto || '{}') as { pista?: unknown; categoria?: unknown }
-    if (typeof pista !== 'string' || typeof categoria !== 'string' || !ponerCategoria(pista, categoria))
-      return json(res, 404, { error: 'Esa pista no está.' })
+    const { pista, categoria } = await cuerpo(req, PedidoCategoria)
+    if (!ponerCategoria(pista, categoria)) return json(res, 404, { error: 'Esa pista no está.' })
     return json(res, 200, { ok: true })
   }
   // La música que sonaría en el video de esa imagen, para escucharla antes de «Pasar a video».
@@ -436,21 +446,7 @@ export async function piezasApi(
   // acercamiento suave), que entra en «Mis videos» y se programa en las redes como cualquier video. Se rehace si ya
   // había uno. `musica: false` lo saca sin sonido; `segundos` elige la duración.
   if (url.pathname === '/api/piezas/video' && req.method === 'POST') {
-    const {
-      ruta = '',
-      musica,
-      pista,
-      segundos,
-      modo,
-      volumen
-    } = await cuerpo<{
-      ruta?: string
-      musica?: boolean
-      pista?: string
-      segundos?: number
-      modo?: number
-      volumen?: number
-    }>(req)
+    const { ruta = '', musica, pista, segundos, modo, volumen } = await cuerpo(req, PedidoVideo)
     if (!imagenPieza(cards, sessions, ruta)) return json(res, 404, { error: 'Esa imagen ya no está.' })
     if (
       segundos !== undefined &&
@@ -1214,6 +1210,17 @@ function edicionValida(v: unknown): Edicion | null {
   return ed
 }
 
+/**
+ * La edición a mano, como la manda el Editor: su copia entera de `public/edicion.json`. El esquema solo pide la forma;
+ * lo de dentro lo comprueba `edicionValida`, que guarda lo que conoce y deja fuera lo demás. El tope da para los 500
+ * renglones de 60 palabras que acepta, con las capas que la copia trae.
+ */
+const PedidoEdicion = z.looseObject({
+  subtitulos: z.record(z.string(), z.unknown()).optional(),
+  escenas: z.record(z.string(), z.unknown()).optional()
+})
+const MAX_EDICION = 16 * 1024 * 1024
+
 /** Un render final pedido desde el editor (`final.py` de la skill): corre en segundo plano y se sigue por GET. */
 type RenderVivo = { inicio: number; fin?: number; codigo?: number; error?: string; progreso?: number; cola: string[] }
 const rendersVivos = new Map<string, RenderVivo>()
@@ -1234,6 +1241,8 @@ const NO_RENDER = [
   'revision',
   'portada',
   'trabajo',
+  // Lo que el Editor guarda de cada video de una carpeta con varios (`videosSueltos` de `server/recortes.ts`).
+  'editor/*/{recortes.json,revision,portada,audio,imagenes,videos,out}',
   '**/.*',
   '*.log'
 ]
@@ -1383,7 +1392,7 @@ export async function etapasApi(
     if (!card?.etapas?.length) return json(res, 400, { error: 'Este hilo no tiene carpeta de video' })
     if (req.method === 'GET')
       return json(res, 200, { actual: carpetaDe(meta), carpetas: carpetasDeVideo(meta.cwd, sessions) })
-    const pide = String((await cuerpo<{ carpeta?: string }>(req)).carpeta ?? '')
+    const { carpeta: pide = '' } = await cuerpo(req, PedidoCarpeta)
     const carpeta = carpetaValida(meta.cwd, pide)
     if (!carpeta) return json(res, 400, { error: `No hay una carpeta «${pide}» en ${meta.cwd}` })
     sessions.setCarpeta(meta.id, carpeta)
@@ -1415,11 +1424,17 @@ export async function etapasApi(
   if (m[2] === 'edicion') {
     if (!card?.etapas?.length || !carpetaDe(meta))
       return json(res, 400, { error: 'Este hilo no tiene una carpeta de video propia' })
-    const edicion = edicionValida(await cuerpo<unknown>(req))
+    const edicion = edicionValida(await cuerpo(req, PedidoEdicion, { max: MAX_EDICION }))
     if (!edicion) return json(res, 400, { error: 'edicion.json no tiene la forma esperada' })
     const destino = join(folder, 'public', 'edicion.json')
     mkdirSync(join(folder, 'public'), { recursive: true })
-    const texto = `${JSON.stringify(edicion, null, 2)}\n`
+    // Lo cambiado en las capas del estilo (`capas`, Spec 15.P) lo escribe solo el guardado del Editor
+    // (`guardarCapasDelEstilo` de `server/recortes.ts`): aquí se queda el del disco, llegue lo que llegue.
+    let capas: unknown
+    try {
+      capas = JSON.parse(readFileSync(destino, 'utf8'))?.capas
+    } catch {}
+    const texto = `${JSON.stringify(capas === undefined ? edicion : { ...edicion, capas }, null, 2)}\n`
     // La vista previa ya la tiene: el Inspector se la mandó al monitor al cambiarla. El motor no la hace releer.
     edicionEscrita(folder, texto)
     guardar(destino, texto)

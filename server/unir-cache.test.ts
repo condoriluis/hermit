@@ -13,8 +13,9 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { rutaPython } from './medios.ts'
 
 /*
@@ -839,6 +840,18 @@ function videoDe(archivo: string) {
   }
 }
 
+/** La huella de cada imagen del video, ya decodificada: iguales si nadie lo volvió a comprimir. */
+function imagenesDe(archivo: string) {
+  const r = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', archivo, '-map', '0:v', '-f', 'framemd5', '-'], {
+    encoding: 'utf8'
+  })
+  assert.equal(r.status, 0, r.stderr)
+  return r.stdout
+    .split('\n')
+    .filter((l) => l && !l.startsWith('#'))
+    .map((l) => l.split(',').at(-1)?.trim())
+}
+
 test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los ajustes del video', { skip: !hay }, () => {
   const portada = join(proyecto, 'portada.png')
   ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', portada)
@@ -864,23 +877,153 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
 
     // `portada.mjs` solo, sobre un video HEVC de libx265: tampoco lo pasa a H.264.
     const suelto = join(carpeta, 'suelto-hevc.mp4')
-    ffmpeg(
-      ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1'],
-      ...['-c:v', 'libx265', '-crf', '22', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1'],
-      ...['-x265-params', 'log-level=error', '-c:a', 'aac', '-shortest', suelto]
-    )
-    const antes = videoDe(suelto)
-    const r = spawnSync('node', [join(unir, '..', 'portada.mjs'), suelto, portada], { encoding: 'utf8' })
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
-    const despues = videoDe(suelto)
-    assert.equal(despues.codec, 'hevc', `portada.mjs pasó el video HEVC a ${despues.codec}: ${r.stdout}`)
-    assert.match(r.stdout, /sin recodificar el vídeo/, 'con los ajustes de libx265 del video, sin recodificarlo')
-    assert.equal(despues.etiqueta, 'hvc1')
-    assert.equal(despues.cuadros, antes.cuadros + 1)
-    assert.equal(despues.errores, '')
+    const ponerSobre = (codec: 'libx264' | 'libx265', ...ajustes: string[]) => {
+      ffmpeg(
+        ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1'],
+        ...['-c:v', codec, '-preset', 'medium', '-pix_fmt', 'yuv420p', ...ajustes],
+        ...['-c:a', 'aac', '-shortest', suelto]
+      )
+      const antes = { ...videoDe(suelto), imagenes: imagenesDe(suelto) }
+      const r = spawnSync('node', [join(unir, '..', 'portada.mjs'), suelto, portada], { encoding: 'utf8' })
+      assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+      const despues = { ...videoDe(suelto), imagenes: imagenesDe(suelto) }
+      assert.equal(despues.cuadros, antes.cuadros + 1)
+      assert.equal(despues.errores, '')
+      return { r, antes, despues }
+    }
+    // x265 escribe en las cabeceras con cuántos hilos trabajó, y eso cambia de una compu a otra: con otros hilos se pega
+    // igual, y las imágenes del video quedan idénticas.
+    const hevcPorCrf = ['-crf', '22', '-tag:v', 'hvc1', '-x265-params']
+    for (const hilos of ['', ':frame-threads=1', ':frame-threads=3', ':pools=1']) {
+      const { r, antes, despues } = ponerSobre('libx265', ...hevcPorCrf, `log-level=error${hilos}`)
+      assert.equal(despues.codec, 'hevc', `portada.mjs pasó el video HEVC a ${despues.codec}: ${r.stdout}`)
+      assert.match(r.stdout, /sin recodificar el vídeo/, `x265 con «${hilos}», sin recodificarlo: ${r.stderr}`)
+      assert.equal(r.stderr, '')
+      assert.equal(despues.etiqueta, 'hvc1')
+      assert.deepEqual(despues.imagenes.slice(1), antes.imagenes, 'las imágenes del video no cambian')
+    }
+    const h264 = ponerSobre('libx264', '-crf', '20')
+    assert.match(h264.r.stdout, /sin recodificar el vídeo/, h264.r.stderr)
+    assert.deepEqual(h264.despues.imagenes.slice(1), h264.antes.imagenes)
+    // Cuando sí lo recodifica, dice por qué en una línea. Sin wpp cambia la PPS, que el decodificador sí lee: no se pega.
+    const sinWpp = ponerSobre('libx265', ...hevcPorCrf, 'log-level=error:no-wpp=1')
+    assert.match(sinWpp.r.stdout, /, recodificando el vídeo/)
+    assert.equal(sinWpp.r.stderr, 'Recodifico el vídeo entero: ningún preset de libx265 da las cabeceras del vídeo.\n')
+    // Y este se hizo por tasa: no lleva su crf.
+    const porTasa = ponerSobre('libx265', '-b:v', '500k', '-tag:v', 'hvc1', '-x265-params', 'log-level=error')
+    assert.match(porTasa.r.stdout, /, recodificando el vídeo/)
+    assert.match(porTasa.r.stderr, /^Recodifico el vídeo entero: el vídeo no dice con qué crf se hizo[^\n]*\n$/)
+    assert.equal(porTasa.despues.codec, 'hevc')
   } finally {
     rmSync(portada, { force: true })
   }
+})
+
+/**
+ * El entorno con un FFmpeg que pone siempre la basura que x265 pone a veces. x265 solo sabe el retraso de sus cuadros B al
+ * recibir el tercero; con un cuadro, resta al dts lo que hubiera en esa memoria (en un Mac con chip Apple, 1 de cada 1.000
+ * veces). Aquí, detrás de cada libx265 de un solo cuadro va esa basura (la que salió en el Mac) y, después, lo que el
+ * script pida hacer con los tiempos. Si el cuadro no queda en el tiempo 0, se niega con el código 176, como FFmpeg 9.1: los
+ * anteriores lo guardan mal o adivinan otro tiempo, y el fallo no se vería.
+ */
+function conDtsBasura(): NodeJS.ProcessEnv {
+  const falso = mkdtempSync(join(carpeta, 'x265-basura-'))
+  writeFileSync(
+    join(falso, 'ffmpeg'),
+    [
+      `#!${process.execPath}`,
+      "const { spawnSync } = require('node:child_process')",
+      'const args = process.argv.slice(2)',
+      "const uno = args[args.indexOf('-frames:v') + 1] === '1' && args.includes('libx265')",
+      "const basura = 'setts=pts=PTS:dts=PTS-10924747392024576'",
+      "const bsf = args.indexOf('-bsf:v')",
+      "if (uno && bsf >= 0) args[bsf + 1] = basura + ',' + args[bsf + 1]",
+      "else if (uno) args.splice(-1, 0, '-bsf:v', basura)",
+      `const env = { ...process.env, PATH: ${JSON.stringify(process.env.PATH)} }`,
+      'if (uno) {',
+      "  const r = spawnSync('ffmpeg', [...args.slice(0, -1), '-f', 'framecrc', '-'], { encoding: 'utf8', env })",
+      "  const [, dts, pts] = r.stdout.trim().split('\\n').at(-1).split(',').map(Number)",
+      "  if (pts !== 0 || dts !== 0) (console.error('pts/dts pair unsupported'), process.exit(176))",
+      '}',
+      "process.exit(spawnSync('ffmpeg', args, { stdio: 'inherit', env }).status ?? 1)"
+    ].join('\n'),
+    { mode: 0o755 }
+  )
+  return { ...process.env, PATH: `${falso}${delimiter}${process.env.PATH}` }
+}
+const sinShebang = process.platform === 'win32' && 'el FFmpeg que pone la basura es un script con shebang'
+
+/** Los cuadros del video van uno tras otro desde el primero, a 30 por segundo: ninguno salta en el tiempo. */
+function assertSeguidos(archivo: string, cuantos: number) {
+  const r = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', archivo],
+    { encoding: 'utf8' }
+  )
+  const cuadros = r.stdout
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((t) => Math.round(Number(t) * 30))
+    .sort((x, y) => x - y)
+  assert.deepEqual(
+    cuadros,
+    Array.from({ length: cuantos }, (_, i) => i)
+  )
+}
+
+test('la portada en HEVC no depende del dts que x265 deja sin iniciar cuando codifica un solo cuadro', {
+  skip: !hay || sinShebang
+}, () => {
+  const imagen = join(carpeta, 'portada-hevc.png')
+  const video = join(carpeta, 'portada-hevc.mp4')
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', imagen)
+  ffmpeg(
+    ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-c:v', 'libx265', '-crf', '22'],
+    ...['-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', video]
+  )
+  const antes = imagenesDe(video)
+  const r = spawnSync(process.execPath, [join(VIDEO_BASE, 'scripts', 'portada.mjs'), video, imagen], {
+    encoding: 'utf8',
+    env: conDtsBasura()
+  })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /sin recodificar el vídeo/, r.stderr)
+  assert.deepEqual(imagenesDe(video).slice(1), antes)
+  assertSeguidos(video, antes.length + 1)
+})
+
+test('el export en HEVC con portada tampoco depende de ese dts', { skip: !hay || sinShebang }, () => {
+  const portada = join(proyecto, 'portada.png')
+  exportar('--codec', 'hevc', '--sin-cache')
+  const sinPortada = videoDe(salida())
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', portada)
+  try {
+    exportarCon(conDtsBasura(), '--codec', 'hevc', '--sin-cache')
+    const conPortada = videoDe(salida())
+    assert.equal(conPortada.codec, 'hevc')
+    assert.equal(conPortada.errores, '')
+    assert.equal(conPortada.cuadros, sinPortada.cuadros + 1)
+    assertSeguidos(salida(), conPortada.cuadros)
+  } finally {
+    rmSync(portada, { force: true })
+  }
+})
+
+test('ffmpeg.mjs dice con qué señal o código murió FFmpeg, aunque no escriba ningún error', {
+  skip: process.platform === 'win32' && 'el FFmpeg de mentira es un script de sh'
+}, () => {
+  const falso = mkdtempSync(join(carpeta, 'ffmpeg-falso-'))
+  const base = pathToFileURL(join(VIDEO_BASE, 'scripts', 'ffmpeg.mjs')).href
+  const errorCon = (guion: string) => {
+    writeFileSync(join(falso, 'ffmpeg'), `#!/bin/sh\n${guion}\n`, { mode: 0o755 })
+    const codigo = `import { ffmpeg } from ${JSON.stringify(base)}; try { ffmpeg([]) } catch (e) { console.log(e.message) }`
+    return spawnSync(process.execPath, ['--input-type=module', '-e', codigo], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${falso}${delimiter}${process.env.PATH}` }
+    }).stdout.trim()
+  }
+  assert.equal(errorCon('kill -SEGV $$'), 'FFmpeg falló (señal SIGSEGV):\nno escribió ningún error')
+  assert.equal(errorCon('echo roto >&2; exit 3'), 'FFmpeg falló (código 3):\nroto')
 })
 
 test('equipo.cjs codifica con los mismos argumentos que hermit.py (la medida y portada.mjs, como el export)', {

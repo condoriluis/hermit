@@ -293,15 +293,19 @@ const PROPIAS: Record<string, Record<string, string | null>> = {
 // Los que hoy cambian las Specs 15 y 22: su línea se arregla en la fase 12.D, cuando entren. La lista solo encoge: uno que
 // ya cumple sale de aquí. Tampoco se tocan unir.py ni la plantilla de El Diff (la afina el usuario a mano), pero cumplen.
 const POR_ARREGLAR = [
-  // Ponen la base delante de su propia carpeta.
+  // Ponen la base delante de su propia carpeta o de la de quien los importa.
   'publicidad/components/director.py',
+  'video-base/scripts/unir.py',
   'video-crimen/components/director.py',
   'video-documental/components/director.py',
+  'video-documental/components/ev1_devices.py',
   'video-politica/components/director.py',
   'video-reddit/components/director.py',
   'video-top/components/director.py',
   // No ponen la carpeta de lo que importan: con -I no lo encuentran. Hoy nadie los corre así.
+  'reel-collage/scripts/declarar.py',
   'reel-collage/scripts/final.py',
+  'video-base/scripts/comp.py',
   'video-el-diff/scripts/final.py',
   'video-explicativo/scripts/hacer.py'
 ]

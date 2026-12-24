@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   claveSnapshot,
+  crearGuardado,
   editorClipsReducer,
   estadoInicialEditor,
   snapTiempo,
@@ -31,7 +32,21 @@ test('editorClipsReducer unifica undo/redo para clips, orden y audios', () => {
     type: 'MUTAR',
     fn: (p) => ({
       ...p,
-      audios: [{ id: 'a1', nombre: 'Audio 1', src: 'clips/esc-01.mp4', inicio: 0, fin: 3, en: 0, volumen: 1, silencio: false, fadeIn: 0, fadeOut: 0, origenClip: 'esc-01' }]
+      audios: [
+        {
+          id: 'a1',
+          nombre: 'Audio 1',
+          src: 'clips/esc-01.mp4',
+          inicio: 0,
+          fin: 3,
+          en: 0,
+          volumen: 1,
+          silencio: false,
+          fadeIn: 0,
+          fadeOut: 0,
+          origenClip: 'esc-01'
+        }
+      ]
     })
   })
   assert.equal(st.undo.length, 1)
@@ -124,4 +139,108 @@ test('snapTiempo ajusta a playhead/bordes o a rejilla adaptativa según zoom', (
   const r4 = snapTiempo(3.11, { activo: false, puntos: [3.0], porSeg: 40, max: 10 })
   assert.equal(r4.snapped, false)
   assert.equal(r4.t, 3.11)
+})
+
+test('deshacer cubre las líneas de voz en el mismo orden que las ediciones de la línea de tiempo', () => {
+  const voces = (texto: string) => ({
+    personajes: { Ana: 'voz-a' },
+    escenas: { 'esc-01': [{ quien: 'Ana', texto }] }
+  })
+  let st = editorClipsReducer(estadoInicialEditor(), {
+    type: 'INIT',
+    proyecto: '/tmp/p1',
+    snapshot: { ...snapBase(0), voces: voces('Hola.') }
+  })
+  const pasos: ((p: SnapshotEdicion) => SnapshotEdicion)[] = [
+    (p) => ({ ...p, voces: voces('Hola, Beto.') }),
+    (p) => ({ ...p, ajustes: { 'esc-01': { ...p.ajustes['esc-01'], desde: 1 } } }),
+    (p) => ({ ...p, voces: voces('Adiós.') })
+  ]
+  for (const fn of pasos) st = editorClipsReducer(st, { type: 'MUTAR', fn })
+  // La voz cuenta como un cambio: el guardado lo ve.
+  assert.notEqual(claveSnapshot(st.present), claveSnapshot({ ...st.present, voces: voces('Hola.') }))
+  const ver = () => [st.present.voces?.escenas['esc-01'][0].texto, st.present.ajustes['esc-01'].desde]
+  assert.deepEqual(ver(), ['Adiós.', 1])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(ver(), ['Hola, Beto.', 1])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(ver(), ['Hola, Beto.', 0])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(ver(), ['Hola.', 0])
+  st = editorClipsReducer(st, { type: 'REDO' })
+  assert.deepEqual(ver(), ['Hola, Beto.', 0])
+  // Una línea elegida es una selección más.
+  st = editorClipsReducer(st, { type: 'SELECCIONAR', seleccion: { tipo: 'voz', clip: 'esc-01', indice: 0 } })
+  assert.deepEqual(st.seleccion, { tipo: 'voz', clip: 'esc-01', indice: 0 })
+})
+
+test('deshacer cubre las imágenes encima, y sin ninguna la foto es la de antes', () => {
+  const im = { id: 'img-1', src: 'imagenes/logo.png', desde: 0, hasta: 2, x: 0.5, y: 0.5, ancho: 0.5 }
+  assert.equal(claveSnapshot({ ...snapBase(), imagenes: [] }), claveSnapshot(snapBase()))
+  let st = editorClipsReducer(estadoInicialEditor(), { type: 'INIT', proyecto: '/tmp/p1', snapshot: snapBase() })
+  st = editorClipsReducer(st, { type: 'MUTAR', fn: (p) => ({ ...p, imagenes: [im] }) })
+  st = editorClipsReducer(st, { type: 'MUTAR', fn: (p) => ({ ...p, imagenes: [{ ...im, x: 0.2 }] }) })
+  assert.equal(st.undo.length, 2)
+  assert.notEqual(claveSnapshot(st.present), st.savedKey)
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(st.present.imagenes, [im])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.equal(st.present.imagenes, undefined)
+  assert.equal(claveSnapshot(st.present), st.savedKey)
+  st = editorClipsReducer(st, { type: 'REDO' })
+  assert.deepEqual(st.present.imagenes, [im])
+})
+
+/** Un guardado de prueba: cada escritura espera a `acabar`, y `escrito` son los `desde` que llegaron al archivo. */
+function guardadoLento() {
+  const escrito: number[] = []
+  const pendientes: ((bien: boolean) => void)[] = []
+  return {
+    escrito,
+    guardar: (s: SnapshotEdicion) => {
+      escrito.push(s.ajustes['esc-01'].desde)
+      return new Promise<boolean>((listo) => pendientes.push(listo))
+    },
+    acabar: async (bien = true) => {
+      pendientes.shift()?.(bien)
+      await new Promise((listo) => setTimeout(listo))
+    }
+  }
+}
+
+test('crearGuardado: quien espera un guardado en camino espera también a lo editado mientras tanto', async () => {
+  const guardado = crearGuardado()
+  const disco = guardadoLento()
+  let edicion: SnapshotEdicion | null = snapBase(1)
+  const ver = () => edicion
+  const automatico = guardado.todo(ver, disco.guardar)
+  // El cambio de video llega con el autoguardado en camino, y la persona edita antes de que acabe.
+  let listo = false
+  const cambio = guardado.todo(ver, disco.guardar).then((bien) => {
+    listo = true
+    return bien
+  })
+  edicion = snapBase(2)
+  await disco.acabar()
+  assert.equal(listo, false, 'aún falta la segunda edición')
+  assert.deepEqual(disco.escrito, [1, 2], 'cada una se escribe una vez')
+  await disco.acabar()
+  assert.deepEqual(await Promise.all([automatico, cambio]), [true, true])
+  assert.equal(guardado.ocupado(), false)
+})
+
+test('crearGuardado: no escribe lo de otro proyecto, y un fallo se cuenta', async () => {
+  const guardado = crearGuardado()
+  const disco = guardadoLento()
+  let edicion: SnapshotEdicion | null = snapBase(1)
+  const uno = guardado.todo(() => edicion, disco.guardar)
+  edicion = null
+  await disco.acabar()
+  assert.equal(await uno, true)
+  assert.deepEqual(disco.escrito, [1])
+  edicion = snapBase(3)
+  const dos = guardado.todo(() => edicion, disco.guardar)
+  await disco.acabar(false)
+  assert.equal(await dos, false)
+  assert.equal(guardado.ocupado(), false)
 })
