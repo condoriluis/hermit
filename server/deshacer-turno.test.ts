@@ -27,6 +27,7 @@ import { DeshacerTurnos, MOTIVOS } from './deshacer-turno.ts'
 import { etapasApi } from './etapas.ts'
 import { json, responderError } from './http.ts'
 import { recortes } from './recortes.ts'
+import { cerrarMotoresOciosos, motorDe } from './motor.ts'
 import { huellaGuardada } from './recortes/proyecto.ts'
 import { despachar, type Ruta } from './rutas.ts'
 import type { Contexto } from './rutas/contexto.ts'
@@ -620,4 +621,44 @@ test('un cambio de la persona sin guardar sobrevive, se deshaga antes o después
   const suyo = h.leer('recortes.json')
   assert.deepEqual((await h.deshacer(otro.id, otro.turno)).datos, { error: MOTIVOS.cambio })
   assert.equal(h.leer('recortes.json'), suyo)
+})
+
+test('la vista en vivo relee lo deshecho, aunque sea justo lo último que guardó la persona desde ella', {
+  timeout: 60_000
+}, async (t) => {
+  const h = await hermit(t)
+  for (const m of ['@remotion/player', 'remotion', 'esbuild/lib'])
+    mkdirSync(join(h.video, 'node_modules', m), { recursive: true })
+  h.poner('node_modules/esbuild/lib/main.js', 'module.exports = {}')
+  h.poner('src/index.ts', '')
+  h.poner('public/edicion.json', '{}')
+  let avisado = () => {}
+  const vista = () => motorDe(h.video, () => avisado())!
+  /** Espera a que la vista diga que hay otra edición que leer. */
+  const relee = (n: number) =>
+    new Promise<void>((ok) => {
+      const mirar = () => void (vista().edicion >= n && ok())
+      avisado = mirar
+      mirar()
+    })
+  vista()
+  t.after(() => {
+    const luego = Date.now() + 3_600_000
+    t.mock.method(Date, 'now', () => luego)
+    cerrarMotoresOciosos([])
+  })
+  const id = h.hilo()
+  const r = await h.pedir(`/api/sessions/${id}/edicion`, { escenas: { b01: { entrada: 'fundido' } } })
+  assert.equal(r.status, 200)
+  const suya = h.leer('public/edicion.json')
+  const antes = vista().edicion
+
+  await h.empieza(id)
+  writeFileSync(join(h.video, 'public', 'edicion.json'), '{"escenas":{"b01":{"entrada":"corte"}}}')
+  await relee(antes + 1)
+  const { turno, deshacer } = await h.acaba(id)
+  assert.deepEqual(deshacer, { accion: 'deshacer' })
+  assert.equal((await h.deshacer(id, turno)).status, 200)
+  assert.equal(h.leer('public/edicion.json'), suya)
+  await relee(antes + 2)
 })
