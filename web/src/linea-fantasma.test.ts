@@ -5,8 +5,8 @@ import { build } from 'esbuild'
 
 /**
  * La línea fantasma y la guía del snap se pintan solas (issue 457): mover el puntero no renderiza la línea de tiempo.
- * Sin navegador: un React mínimo que sí vuelve a renderizar, por componente, cuando cambia su estado o un almacén al que
- * está suscrito, y que cuenta cuántas veces lo hace cada uno.
+ * Sin navegador: un React mínimo que sí vuelve a renderizar, por componente, cuando cambia su estado, y que cuenta cuántas
+ * veces lo hace cada uno.
  */
 const ARCHIVO = fileURLToPath(new URL('./LineaDeTiempo.tsx', import.meta.url))
 
@@ -33,20 +33,13 @@ export const useState = (v) => {
   })
   return [h.v, h.poner]
 }
-export const useSyncExternalStore = (oir, leer) => {
-  const yo = actual
-  const h = hueco(() => {
-    const c = {}
-    oir(() => Object.is(c.v, c.leer()) || ensuciar(yo)())
-    return c
-  })
-  h.leer = leer
-  return (h.v = leer())
-}
 export const useRef = (v) => hueco(() => ({ current: v }))
 export const useMemo = (f) => f()
 export const useCallback = (f) => f
-export const useEffect = () => {}
+// Solo los de los componentes que se pintan solos: los de la línea de tiempo miden su caja, que aquí no existe.
+export const useEffect = (f) => {
+  if (['LineaFantasma', 'GuiaSnap'].includes(actual.tipo.name)) hueco(() => ({ fin: f() }))
+}
 export const useLayoutEffect = () => {}
 export const Fragment = 'fragmento'
 export const jsx = (type, props, key) => ({ type, props, key })

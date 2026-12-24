@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { mmss } from '../../shared/formato'
 
 /**
@@ -34,9 +34,24 @@ export function crearPuntero(): Puntero {
   }
 }
 
+/**
+ * Un valor del puntero, al día. Con estado y no con `useSyncExternalStore` (`useTiempo`), que pinta en cada aviso: en una
+ * computadora lenta llegan varios movimientos por cuadro, y así React los junta en uno. Pintarlos todos la bajaba de 10 a
+ * 6 cuadros por segundo.
+ */
+function usePuntero(puntero: Puntero, de: 't' | 'snap') {
+  const [v, setV] = useState(puntero[de])
+  useEffect(() => {
+    const mirar = () => setV(puntero[de]())
+    mirar()
+    return puntero.oir(mirar)
+  }, [puntero, de])
+  return v
+}
+
 /** La línea fina que sigue al puntero, con su segundo. */
 export function LineaFantasma({ puntero, porSeg }: { puntero: Puntero; porSeg: number }) {
-  const t = useSyncExternalStore(puntero.oir, puntero.t, puntero.t)
+  const t = usePuntero(puntero, 't')
   if (t === null) return null
   return (
     <div className="linea-fantasma" style={{ left: t * porSeg }}>
@@ -47,7 +62,7 @@ export function LineaFantasma({ puntero, porSeg }: { puntero: Puntero; porSeg: n
 
 /** La guía del snap: la de lo que se recorta o se arrastra (`gesto`) manda sobre la del puntero. */
 export function GuiaSnap({ puntero, porSeg, gesto }: { puntero: Puntero; porSeg: number; gesto?: number | null }) {
-  const delPuntero = useSyncExternalStore(puntero.oir, puntero.snap, puntero.snap)
+  const delPuntero = usePuntero(puntero, 'snap')
   const t = gesto ?? delPuntero
   if (t === null) return null
   return <div className="linea-snap" style={{ left: t * porSeg }} />
