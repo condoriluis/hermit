@@ -11,13 +11,14 @@ Solo la biblioteca estándar y FFmpeg: corre con el `python` del sistema y con e
 
 import atexit
 import json
-import os
 import re
 import subprocess
 import sys
 import time
 import unicodedata
 from pathlib import Path
+
+from disco import guardar_json
 
 
 def normal(s: str) -> str:
@@ -139,11 +140,9 @@ def parar(errores: list[str], de: str = "momentos.json") -> None:
 
 
 def guardar(archivo: Path, datos) -> None:
-    """Un JSON entero o nada: temporal y reemplazo, que el estudio lo relee en cuanto cambia."""
+    """`guardar_json` de disco.py, creando la carpeta si falta: el estudio relee el JSON en cuanto cambia."""
     archivo.parent.mkdir(parents=True, exist_ok=True)
-    tmp = archivo.with_name(archivo.name + ".tmp")
-    tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-    os.replace(tmp, archivo)
+    guardar_json(archivo, datos)
 
 
 def opcion(args: list[str], nombre: str) -> str | None:
