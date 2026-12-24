@@ -1555,7 +1555,8 @@ function ComentarioFila({
         </span>
         {!c.mio && analisis?.clasificacion && (
           <span
-            className={`comentario-ia ${analisis.categoria === 'OPORTUNIDAD' ? ' oportunidad' : analisis.categoria === 'PELGROSO' ? ' peligroso' : ''}`}
+            // «PELGROSO»: así quedaron guardados los análisis de antes.
+            className={`comentario-ia ${analisis.categoria === 'OPORTUNIDAD' ? ' oportunidad' : /^PELI?GROSO$/.test(analisis.categoria ?? '') ? ' peligroso' : ''}`}
             title={analisis.razon ?? 'Análisis de la IA'}
           >
             {analisis.clasificacion}
