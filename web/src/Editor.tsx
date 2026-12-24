@@ -1,7 +1,9 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo } from '../../shared/editor-clips'
+import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
 import { api } from './api'
+import { destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type TextoClip } from './LineaDeTiempo'
@@ -26,23 +28,71 @@ import {
 import type {
   Ajuste,
   AjusteColor,
-  ClipRecorte,
   ControlMonitor,
   EstiloSubtitulo,
   FiltroVisual,
   OverlayTexto,
+  SnapshotConFuentes,
   SnapshotEdicion,
   SubtituloItem
 } from './RecortesClip'
 import {
+  ajusteBase,
+  ANIMACIONES_CLIP,
   ANIMACIONES_TEXTO,
+  animacionesQueChocan,
+  audioAlInsertar,
   CURVAS_ANIM,
+  capaCambiada,
+  duracionAnimacion,
+  duracionTransicion,
+  durPista,
   FUENTES_TEXTO,
+  lineasDeVoz,
   normalizarAnim,
+  noCabeLaFila,
+  PARAMS_TRANSICION,
+  piezasDeAudio,
   repartirCarrilesAudio,
+  seTapan,
+  velocidadDe,
+  vocesDelElenco,
+  type DirTransicion,
   type EstadoPistaAudio,
-  type PistaAudio
+  type MedioImportado,
+  type ParamsTransicion,
+  type GrupoAnimacion,
+  type KeyframeTransform,
+  EXT_IMAGEN,
+  type ImagenEncima,
+  interpolarTransform,
+  largoDeAnimacion,
+  MIN_IMAGEN,
+  RANGOS_IMAGEN,
+  TOPE_IMAGENES,
+  type PistaAudio,
+  type PlantillaTexto,
+  type TipoFuente
 } from '../../shared/recortes'
+import {
+  type CambioAnimacion,
+  type CambioTransicion,
+  conAnimacion,
+  conTransicion,
+  conDuracion,
+  duracionMaxima,
+  MIN_ANIMACION,
+  moverBorde,
+  cortarAudioEnEdicion,
+  editarCapa,
+  enlazarAudioEnEdicion,
+  parchearAudioEnEdicion,
+  quitarAudiosEnEdicion,
+  type RefAudio,
+  recortarAudioEnEdicion,
+  restaurarCapa,
+  separarAudioEnEdicion
+} from '../../shared/recortes-acciones'
 import {
   cuadroVideo,
   entraEnFranjaBotones,
@@ -68,11 +118,53 @@ import {
   useMonitor
 } from './Monitor'
 import { ponerReferencia, useReferencia } from './Referencia'
+import {
+  ACEPTA_IMPORTAR,
+  importarArchivo,
+  type Medio,
+  type MedioAudio,
+  type MedioEncima,
+  type MedioFuente,
+  type MedioImagen,
+  PanelMedios,
+  vaEncima
+} from './PanelMedios'
 import { Segmento } from './Segmento'
+import { SelectorDeVideo } from './SelectorDeVideo'
+import { CampoNumero, useAgarre } from './CamposInspector'
+import { InspectorEfecto, useEfectosEncima } from './EfectosEncima'
+import { conCambioEfecto, moverEfecto } from './efectos-encima'
+import { type ArchivoEncima, useArchivosEncima } from './ImagenesEncima'
+import {
+  cambiarImagen,
+  conCambio,
+  duplicarImagen,
+  filasDeImagenes,
+  type Medida,
+  moverEnLinea,
+  nombreDeImagen,
+  ponerEncima
+} from './imagenes-encima'
+import { usePortada } from './EditorPortada'
+import { fundidosDeTramo } from './onda-clip'
+import { type InfoPortada, PortadaClip } from './PortadaClip'
+import { InspectorVoz, useRegenerarVoz } from './PistaVoz'
+import {
+  ajusteDeClip,
+  controlesDeClip,
+  formatoAlInsertar,
+  fuenteAlInsertar,
+  fuenteDeAudio,
+  insertarEnLinea,
+  largoConImagenes,
+  mediosDelProyecto,
+  nombreDeAudio,
+  nombreDeClip
+} from './reproduccion-clips'
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
-import { urlSesion } from './archivos'
+import { type Donde, nombreDeArchivo, params, urlPieza, urlSesion } from './archivos'
 
 /**
  * La fase Video del estudio, la misma para todos los estilos: el monitor en vivo (`Monitor.tsx`) y la línea de tiempo
@@ -166,7 +258,21 @@ export function Editor(props: PropsDeVideo) {
   const duracion = m.duracion || linea?.duracion || clips.at(-1)?.hasta || 0
 
   // Los videos de cualquier estilo: clips de escena (`clips/esc-*.mp4`) o el MP4 generado en `out/` (`modo: 'post'`).
-  const rec = useRecortes({ sesion: sessionId }, m.render?.t ?? 0)
+  // En una carpeta con varios MP4 (issue 351), el Editor abre el que se ve en «Exportado», y los dos van siempre juntos.
+  const rec = useRecortes(
+    { sesion: sessionId },
+    m.render?.t ?? 0,
+    m.renders.length > 1 && m.render ? nombreDeArchivo(m.render.ruta) : undefined
+  )
+  // La portada del video (Spec 15.B.1): su miniatura va en la pista de video y su diálogo, encima de todo.
+  const portada = usePortada(
+    sessionId,
+    rec.donde,
+    (rec.datos as { portada?: InfoPortada } | null)?.portada,
+    props.trabaja,
+    rec.formato,
+    async () => rec.dirty && (await rec.guardarAhora())
+  )
   const selClip = rec.seleccion?.tipo === 'clip' ? rec.seleccion.id : undefined
   const selExtra = rec.seleccion?.tipo === 'clip' ? (rec.seleccion.extra ?? []) : []
   const selUnion = rec.seleccion?.tipo === 'union' ? rec.seleccion.index : undefined
@@ -175,17 +281,18 @@ export function Editor(props: PropsDeVideo) {
   const audioSelIds = Array.from(new Set([audioSel, ...selExtraAudio].filter((x): x is string => !!x)))
   const textoSel = rec.seleccion?.tipo === 'texto' ? rec.seleccion.id : undefined
   const subSel = rec.seleccion?.tipo === 'sub' ? rec.seleccion.id : undefined
+  const imagenSel = rec.seleccion?.tipo === 'imagen' ? rec.seleccion.id : undefined
+  // Lo elegido es una capa del estilo (`ref`) que el Editor no puede guardar: ni Supr ni Ctrl+D la tocan. Los subtítulos
+  // con editor propio (V8) sí se borran y duplican, por su panel.
+  const selSoloLectura =
+    (!!textoSel && !!rec.textos?.find((x) => x.id === textoSel)?.ref) ||
+    (!!subSel && !rec.datos?.subtitulosPropios && !!rec.subtitulos?.find((x) => x.id === subSel)?.ref)
   const marca = rec.marca
   const marcaPista = rec.marcaPista
   const setMarca = (t?: number) => rec.marcar(t)
   const [snapGuia, setSnapGuia] = useState<number | null>(null)
-  const [kfTiempoSel, setKfTiempoSel] = useState<number | null>(null)
   const [subPalabraIdx, setSubPalabraIdx] = useState<number>(0)
   const [subsAbierto, setSubsAbierto] = useState(false)
-  const [agregarAudioAbierto, setAgregarAudioAbierto] = useState(false)
-  const [audiosProyecto, setAudiosProyecto] = useState<{ nombre: string; src: string; duracion: number }[]>([])
-  const [subiendoAudio, setSubiendoAudio] = useState(false)
-  const [errorAudio, setErrorAudio] = useState('')
   const [generandoSubs, setGenerandoSubs] = useState(false)
   const [errorSubs, setErrorSubs] = useState('')
   const arrastreAudioRef = useRef<{
@@ -197,15 +304,20 @@ export function Editor(props: PropsDeVideo) {
     puntosSnap: number[]
   } | null>(null)
   const arrastreTextoRef = useRef<{ id: string; desde: number; hasta: number; puntosSnap: number[] } | null>(null)
-  /** Los bordes de la pieza que se arrastra por el cuerpo, para que el snap no los use de imán contra sí misma. */
-  const arrastreCuerpoRef = useRef<{ edges: [number, number] } | null>(null)
+  /** Los bordes de la pieza que se arrastra por el cuerpo, para que el snap no los use de imán contra sí misma, y las
+   *  imágenes y los efectos como estaban al empezar: pasar una por encima de otra no las cambia de fila. */
+  const arrastreCuerpoRef = useRef<{
+    edges: [number, number]
+    imagenes?: ImagenEncima[]
+    efectos?: EfectoEncima[]
+  } | null>(null)
   // El segundo que la vista previa de recorte debe mostrar (un clic en la línea o el inicio del tramo marcado).
   const [ver, setVer] = useState(0)
   // Vista activa cuando hay clips/MP4 editables: por defecto el MP4 exportado (el video que generó el agente);
-  // el editor CapCut y el motor quedan a un clic. `null` = automático, lo que el usuario elija manda.
+  // la vista Editor y el motor quedan a un clic. `null` = automático, lo que el usuario elija manda.
   const [vistaClipsElegida, setVistaClips] = useState<'editor' | 'motor' | 'exportado' | null>(null)
   // El MP4 se reescribe varias veces al generar (render, música, portada) y el servidor lo suelta de `renders` mientras
-  // está fresco: sin memoria, la vista automática abría y cerraba el editor CapCut en cada pasada.
+  // está fresco: sin memoria, la vista automática abría y cerraba la vista Editor en cada pasada.
   const renderVisto = useRef(false)
   if (m.render) renderVisto.current = true
   const vistaClips = vistaClipsElegida ?? (renderVisto.current ? 'exportado' : 'editor')
@@ -214,10 +326,12 @@ export function Editor(props: PropsDeVideo) {
   useEffect(() => {
     setVistaClips(null)
     renderVisto.current = false
+  }, [sessionId])
+  useEffect(() => {
     setSnapGuia(null)
-    setAgregarAudioAbierto(false)
     setSubsAbierto(false)
     setErrorSubs('')
+    setVer(0)
   }, [rec.datos?.proyecto])
 
   // La vista se refleja en el monitor: «Exportado» muestra el MP4 y «Motor» la vista en vivo (en «Editor»
@@ -230,93 +344,276 @@ export function Editor(props: PropsDeVideo) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vistaClips, rec.datos?.modo])
 
-  async function cargarAudiosProyecto() {
-    if (!rec.datos) return
+  // El MP4 que enseña el monitor es el del video que se edita.
+  const renderDelVideo = rec.datos?.videos && m.renders.find((v) => nombreDeArchivo(v.ruta) === rec.datos?.video)?.ruta
+  useEffect(() => {
+    if (!renderDelVideo || renderDelVideo === m.render?.ruta) return
+    const { modo } = m
+    m.elegirRender(renderDelVideo)
+    if (modo !== 'render') m.elegirModo('vivo')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renderDelVideo])
+  async function elegirVideo(nombre: string) {
     try {
-      const r = await api<{ audios: { nombre: string; src: string; duracion: number }[] }>(
-        `/api/recortes/audios?sesion=${sessionId}`
-      )
-      setAudiosProyecto(r.audios ?? [])
-    } catch {
-      setAudiosProyecto([])
+      if (!(await rec.elegirVideo(nombre))) toast.error('No cambié de video: no pude guardar la edición de este.')
+    } catch (e) {
+      toast.error(`No pude abrir «${nombre}»`, { descripcion: mensaje(e) })
     }
   }
 
-  function agregarPistaAudio(item: { nombre: string; src: string; duracion: number }) {
-    const dur = item.duracion > 0.2 ? item.duracion : Math.max(3, duracionMostrada || 10)
-    const fin = duracionMostrada > 0 ? Math.min(dur, Math.max(0.5, duracionMostrada)) : dur
-    const en = Math.max(0, Math.round(m.reloj.get() * 100) / 100)
-    const nueva = {
-      id: `mus-${Date.now().toString(36)}`,
+  // Lo que dura cada archivo de audio del proyecto (por su ruta absoluta): el tope de «Duración» y del borde derecho.
+  const [durArchivos, setDurArchivos] = useState<Record<string, number>>({})
+  const rutaAudio = (src: string) => {
+    const r = src.replaceAll('\\', '/')
+    return /^([a-zA-Z]:)?\//.test(r)
+      ? r
+      : `${(rec.datos?.proyecto ?? '').replaceAll('\\', '/').replace(/\/+$/, '')}/${r}`
+  }
+  const durArchivo = (src: string): number | undefined => durArchivos[rutaAudio(src)]
+  useEffect(() => {
+    if (!rec.datos?.proyecto) return
+    let vivo = true
+    api<{ audios: { src: string; duracion: number }[] }>(`/api/recortes/audios?${params(rec.donde)}`)
+      .then((r) => {
+        if (!vivo) return
+        const m2: Record<string, number> = {}
+        for (const a of r.audios ?? []) if (a.duracion > 0) m2[rutaAudio(a.src)] = a.duracion
+        setDurArchivos((d) => ({ ...d, ...m2 }))
+      })
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [rec.datos?.proyecto, rec.donde])
+
+  /**
+   * Pone un audio del panel Medios en la línea: en `en` (el cabezal si no se dice) y en la fila `carril` si se soltó en
+   * una. La música y los sonidos se copian antes al proyecto (una copia por contenido). Entra como dice
+   * `audioAlInsertar` (shared/recortes.ts): entero, sin cortarlo al largo del video —lo que pase del final se apaga con
+   * él, como en el export—, con los fundidos cortos y el ducking de `AUDIO_INSERTADO`; un sonido suena tal cual.
+   */
+  async function agregarAudio(medio: MedioAudio, en?: number, carril?: number) {
+    let item = { nombre: medio.nombre, src: '', duracion: medio.duracion }
+    if (medio.origen === 'proyecto') item.src = medio.src
+    else {
+      try {
+        const r = await api<{ audio: { nombre: string; src: string; duracion: number } }>('/api/recortes/medio', {
+          ...rec.donde,
+          origen: medio.origen,
+          id: medio.id
+        })
+        item = r.audio
+      } catch (e) {
+        toast.error('No pude añadir el audio', { descripcion: mensaje(e) })
+        return
+      }
+    }
+    const dur = item.duracion > 0.05 ? item.duracion : Math.max(3, duracionMostrada || 10)
+    setDurArchivos((d) => (item.duracion > 0 ? { ...d, [rutaAudio(item.src)]: item.duracion } : d))
+    const sonido = medio.origen === 'sonido'
+    const nueva = audioAlInsertar({
+      id: `${sonido ? 'sfx' : 'mus'}-${Date.now().toString(36)}`,
       nombre: item.nombre,
       src: item.src,
-      inicio: 0,
-      fin,
-      en,
-      volumen: 0.35,
-      silencio: false,
-      fadeIn: 0.4,
-      fadeOut: 0.6,
-      ducking: 0.65
-    }
+      duracion: dur,
+      en: en ?? m.reloj.get(),
+      sonido,
+      carril
+    })
     rec.mutar((p) => ({ ...p, audios: [...p.audios, nueva] }))
     rec.seleccionar({ tipo: 'audio', id: nueva.id })
-    setAgregarAudioAbierto(false)
   }
 
-  async function subirArchivoAudio(file: File | undefined) {
-    if (!file) return
-    setSubiendoAudio(true)
-    setErrorAudio('')
+  // Armar a mano (Spec 15.I): lo de `rec` al momento, para insertar varias piezas seguidas (cada una espera su subida).
+  const recRef = useRef(rec)
+  recRef.current = rec
+  /**
+   * Pone un video o una foto del proyecto en la pista principal, en `t` (el cabezal si no se dice): la declara como
+   * fuente, parte el clip de debajo y entra ahí (`insertarEnLinea`), como lo haría `addMedia` del agente pero en el
+   * cabezal. Una foto dura los 6 s de «Pasar a video»; el primer video da el formato del proyecto (`formatoAlInsertar`).
+   * El cabezal pasa al final de la pieza: la siguiente entra detrás. Devuelve ese segundo. `nombre`: el que se enseña y
+   * se guarda con su fuente (una foto de «Mis imágenes»); sin él, el que ya tenga otra fuente del mismo archivo.
+   */
+  function insertarPieza(
+    pieza: Pick<MedioImportado, 'src' | 'duracion' | 'ancho' | 'alto' | 'fps'> & { tipo: TipoFuente },
+    t?: number,
+    nombre?: string
+  ) {
+    const r = recRef.current
+    if (!r.datos) return t
+    const clips = r.datos.clips
+    const usados = [
+      ...clips.map((c) => c.nombre),
+      ...Object.keys(r.ajustes),
+      ...r.orden,
+      ...(r.fuentes ?? []).map((f) => f.id)
+    ]
+    const guardado = r.fuentes?.find((f) => f.ruta === pieza.src && f.nombre)?.nombre
+    const { fuente, hasta } = fuenteAlInsertar(pieza, usados, nombre ?? guardado)
+    if (!hasta) {
+      toast.error('No pude añadir el video', { descripcion: 'No sé cuánto dura.' })
+      return t
+    }
+    if (pieza.tipo === 'video') r.apuntarLargo(pieza.src, pieza.duracion)
+    const en = t ?? m.reloj.get()
+    r.mutar((p) => {
+      const linea = insertarEnLinea(clips, p, { id: fuente.id, hasta }, en)
+      const formato = formatoAlInsertar(clips, pieza.tipo === 'video' ? pieza : undefined, p)
+      return { ...p, ...linea, fuentes: [...((p as SnapshotConFuentes).fuentes ?? []), fuente], ...formato }
+    })
+    r.seleccionar({ tipo: 'clip', id: fuente.id })
+    // Dónde empezó: el inicio de su bloque (en una unión, ahí mismo). El cabezal va a su final.
+    const fin = Math.round((Math.min(en, duracionMostrada || en) + hasta) * 100) / 100
+    m.reloj.set(fin)
+    setVer(fin)
+    return fin
+  }
+
+  /** Los videos y fotos que el proyecto declara, para la pestaña Proyecto: de ahí se vuelven a poner. */
+  const fuentesListadas = useMemo(
+    () =>
+      mediosDelProyecto(rec.fuentes, rec.datos?.clips ?? []).map(({ tipo, ...m }) => ({
+        ...m,
+        medio: tipo,
+        url: urlPieza(rutaAudio(m.src))
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rec.fuentes, rec.datos?.clips]
+  )
+  const ponerFuente = (m: MedioFuente, t?: number) =>
+    insertarPieza({ tipo: m.medio, src: m.src, duracion: m.duracion }, t)
+
+  /** Copia al proyecto (por contenido) una foto de «Mis imágenes». Si no se puede, avisa. */
+  async function copiarImagen(medio: MedioImagen) {
     try {
-      const buf = await file.arrayBuffer()
-      let bin = ''
-      const bytes = new Uint8Array(buf)
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-      const base64 = btoa(bin)
-      const r = await api<{ ok: boolean; audio: { nombre: string; src: string; duracion: number } }>(
-        '/api/recortes/audio',
-        {
-          sesion: sessionId,
-          nombre: file.name,
-          base64
-        }
-      )
-      if (r.audio) {
-        setAudiosProyecto((xs) => [r.audio, ...xs.filter((x) => x.src !== r.audio.src)])
-        agregarPistaAudio(r.audio)
-      }
+      const r = await api<{ imagen: { nombre: string; src: string } }>('/api/recortes/medio', {
+        ...rec.donde,
+        origen: 'imagen',
+        id: medio.ruta
+      })
+      return r.imagen
     } catch (e) {
-      setErrorAudio(mensaje(e))
-    } finally {
-      setSubiendoAudio(false)
+      toast.error('No pude añadir la imagen', { descripcion: mensaje(e) })
     }
   }
 
-  const ajusteVacio = (c?: Partial<Ajuste>) => ({
-    desde: c?.desde ?? 0,
-    hasta: c?.hasta ?? 0,
-    transicion: c?.transicion ?? '',
-    quita: c?.quita ?? [],
-    cortes: c?.cortes ?? [],
-    ...(c?.fuente ? { fuente: c.fuente } : {}),
-    ...(c?.velocidad ? { velocidad: c.velocidad } : {}),
-    ...(c?.reversa ? { reversa: true } : {}),
-    ...(c?.congelarEn !== undefined ? { congelarEn: c.congelarEn } : {}),
-    ...(c?.crop ? { crop: c.crop } : {}),
-    ...(c?.color ? { color: c.color } : {}),
-    ...(c?.keyframes?.length ? { keyframes: c.keyframes } : {}),
-    volumen: c?.volumen ?? 1,
-    silencio: !!c?.silencio,
-    audioSeparado: !!c?.audioSeparado,
-    ...(c?.audioOffset ? { audioOffset: c.audioOffset } : {}),
-    fadeIn: c?.fadeIn ?? 0,
-    fadeOut: c?.fadeOut ?? 0
-  })
+  /** Una foto de «Mis imágenes», en la pista principal. */
+  async function agregarImagen(medio: MedioImagen, t?: number) {
+    const imagen = await copiarImagen(medio)
+    if (imagen) insertarPieza({ tipo: 'imagen', src: imagen.src, duracion: 0 }, t, imagen.nombre)
+  }
+
+  // Las imágenes encima del video (Spec 15.J2): `imagenes-encima.ts` y `ImagenesEncima.tsx`.
+  const urlEncima = useCallback(
+    (src: string) => urlPieza(rutaAudio(src)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rec.datos?.proyecto]
+  )
+  const faltanEncima = useMemo(
+    () => new Set((rec.datos?.imagenes ?? []).filter((im) => im.falta).map((im) => im.src)),
+    [rec.datos?.imagenes]
+  )
+  const archivoEncima = useArchivosEncima(rec.imagenes, faltanEncima, urlEncima)
+
+  /** Elige una imagen encima. El cabezal solo se mueve si desde donde está no se ve. */
+  function elegirImagen({ id, desde, hasta }: Pick<ImagenEncima, 'id' | 'desde' | 'hasta'>) {
+    rec.seleccionar({ tipo: 'imagen', id })
+    const t = m.reloj.get()
+    if (t < desde || t >= hasta) irA(desde, { recorriendo: false })
+  }
+
+  /** Lo que cambia la imagen `id`, en un paso de deshacer o, con `arrastrando`, dentro del arrastre en curso. */
+  const cambiarEncima = (id: string, cambio: Partial<ImagenEncima>, arrastrando = false) =>
+    (arrastrando ? rec.arrastreMover : rec.mutar)((p) => ({
+      ...p,
+      imagenes: cambiarImagen(p.imagenes ?? [], id, (im) => conCambio(im, cambio))
+    }))
+
+  const avisarTope = () =>
+    void toast.error('No caben más imágenes', { descripcion: `Hasta ${TOPE_IMAGENES} encima del video.` })
+
+  /** Pone un archivo del proyecto encima del video en `t` (el cabezal si no se dice) y lo elige. */
+  function encimar(archivo: { src: string; nombre: string }, t?: number) {
+    const puesta = ponerEncima(recRef.current.imagenes, archivo, t ?? m.reloj.get())
+    if (!puesta) return avisarTope()
+    rec.mutar((p) => ({ ...p, imagenes: puesta.lista }))
+    elegirImagen(puesta.pieza)
+  }
+
+  async function agregarEncima(medio: MedioEncima, t?: number) {
+    const archivo = medio.tipo === 'imagen' ? await copiarImagen(medio) : medio
+    if (archivo) encimar({ src: archivo.src, nombre: archivo.nombre }, t)
+  }
+
+  /** Lo importado de la computadora: un video o una foto a la pista principal, un audio a las de audio. */
+  function ponerImportado(mi: MedioImportado, t?: number, carril?: number): number | undefined {
+    if (mi.medio !== 'audio') return insertarPieza({ ...mi, tipo: mi.medio }, t)
+    void agregarAudio(
+      { tipo: 'audio', origen: 'proyecto', nombre: mi.nombre, src: mi.src, duracion: mi.duracion },
+      t,
+      carril
+    )
+    return t
+  }
+
+  /** Archivos de la computadora soltados en la línea (o elegidos con «Importar»): se suben uno tras otro y entran en `t`. */
+  const [importando, setImportando] = useState(false)
+  const entradaArchivos = useRef<HTMLInputElement>(null)
+  async function soltarArchivos(archivos: File[], t?: number, encima = false) {
+    setImportando(true)
+    let en = t
+    for (const archivo of archivos) {
+      try {
+        const mi = await importarArchivo(rec.donde, archivo)
+        if (encima && mi.medio === 'imagen') encimar(mi, t)
+        else en = ponerImportado(mi, en)
+      } catch (e) {
+        toast.error(`No pude importar «${archivo.name}»`, { descripcion: mensaje(e) })
+      }
+    }
+    setImportando(false)
+  }
+
+  // Elegir una imagen de la computadora: para ponerla encima del video o en lugar del archivo de otra.
+  const entradaImagen = useRef<HTMLInputElement>(null)
+  const alElegirImagen = useRef<(archivos: File[]) => void>(() => {})
+  function pedirImagen(alElegir: (archivos: File[]) => void) {
+    alElegirImagen.current = alElegir
+    entradaImagen.current?.click()
+  }
+  async function reemplazarImagen(id: string, archivo: File) {
+    setImportando(true)
+    try {
+      const { src, nombre } = await importarArchivo(rec.donde, archivo)
+      cambiarEncima(id, { src, nombre })
+    } catch (e) {
+      toast.error(`No pude importar «${archivo.name}»`, { descripcion: mensaje(e) })
+    }
+    setImportando(false)
+  }
+
+  /** Lo que se suelta en la línea de tiempo desde el panel Medios. */
+  function soltarMedio(medio: Medio, t: number, donde: { carril?: number | 'voz'; union?: number; encima?: boolean }) {
+    if (donde.encima && vaEncima(medio)) void agregarEncima(medio, t)
+    else if (medio.tipo === 'audio')
+      void agregarAudio(medio, t, typeof donde.carril === 'number' ? donde.carril : undefined)
+    else if (medio.tipo === 'imagen') void agregarImagen(medio, t)
+    else if (medio.tipo === 'fuente') ponerFuente(medio, t)
+    else if (medio.tipo === 'texto') agregarTexto(medio.plantilla, t)
+    else if (medio.tipo === 'efecto') efectos.poner(medio.efecto, t)
+    else if (donde.union !== undefined) ponerTransicion(medio.valor, donde.union)
+  }
+
   // Las miniaturas de cada fuente (`TiraClip.tsx`): se piden de nuevo si cambia un clip (su nombre o su fecha).
+  // Un video recién puesto (Spec 15.I) solo existe para el servidor cuando se guarda su fuente: al guardarla, las tiras
+  // se vuelven a pedir y la suya empieza a armarse (y llega sola, como las demás).
+  const fuentesGuardadas = useRef('')
+  if (rec.estadoGuardado === 'guardado') fuentesGuardadas.current = (rec.fuentes ?? []).map((f) => f.id).join(',')
   const indicesTira = useTiras(
-    `sesion=${sessionId}`,
-    rec.datos?.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|') ?? ''
+    params(rec.donde),
+    rec.datos
+      ? `${rec.datos.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|')}#${fuentesGuardadas.current}`
+      : ''
   )
   const recPos = useMemo(
     () =>
@@ -327,26 +624,44 @@ export function Editor(props: PropsDeVideo) {
             (fuente) => {
               const indice = indicesTira[fuente]
               return indice?.listas.length
-                ? { indice, url: (hoja) => `/api/recortes/tiras/hoja?sesion=${sessionId}&v=${indice.v}&hoja=${hoja}` }
+                ? {
+                    indice,
+                    url: (hoja) =>
+                      `/api/recortes/tiras/hoja?${params({ ...rec.donde, v: indice.v, hoja: String(hoja) })}`
+                  }
                 : undefined
             },
             rec.orden
           )
         : null,
-    [rec.datos, rec.ajustes, rec.orden, sessionId, indicesTira]
+    [rec.datos, rec.ajustes, rec.orden, rec.donde, indicesTira]
   )
-  const tieneEditorClips = !!rec.datos?.clips.length
-  const enEditorCapCut = tieneEditorClips && vistaClips === 'editor'
+  // La voz generada (Spec 15.D): cada línea en su segundo de salida, la elegida y «Regenerar» (guarda antes lo pendiente).
+  const lineasVoz = useMemo(
+    () => (recPos && rec.voces ? lineasDeVoz(recPos, rec.ajustes, rec.voces, rec.datos?.vozEnMp4, rec.audios) : []),
+    [recPos, rec.ajustes, rec.voces, rec.datos?.vozEnMp4, rec.audios]
+  )
+  const vozSel = rec.seleccion?.tipo === 'voz' ? rec.seleccion : undefined
+  const regenVoz = useRegenerarVoz(sessionId, async () => rec.dirty && (await rec.guardarAhora()))
+  // Un proyecto que declara sus fuentes se arma a mano: abre el Editor aunque esté vacío (Spec 15.I).
+  const tieneEditorClips = !!rec.datos?.clips.length || rec.datos?.fuentes !== undefined
+  const proyectoVacio =
+    rec.datos?.fuentes !== undefined &&
+    !rec.datos.clips.length &&
+    !rec.audios.length &&
+    !rec.textos.length &&
+    !rec.imagenes.length
+  const enVistaEditor = tieneEditorClips && vistaClips === 'editor'
 
   // El estudio lo sabe para esconder el chat mientras se edita a mano (y soltarlo al volver a las otras vistas).
   useEffect(() => {
-    props.onEditor?.(enEditorCapCut)
+    props.onEditor?.(enVistaEditor)
     return () => props.onEditor?.(false)
-  }, [enEditorCapCut, props.onEditor])
+  }, [enVistaEditor, props.onEditor])
   // Las piezas del video (el sondeo de la vista en vivo, que monta y recorre otro video entero) solo las muestra la línea
   // de tiempo del motor: en el editor de clips no se sacan.
   const verPiezas = m.verPiezas
-  useEffect(() => verPiezas(rec.listo && !enEditorCapCut), [rec.listo, enEditorCapCut, verPiezas])
+  useEffect(() => verPiezas(rec.listo && !enVistaEditor), [rec.listo, enVistaEditor, verPiezas])
   // Las escenas que declaró la skill (`rec.escenas`, de `src/edicion.json`): mandan cuando el motor en vivo ya no las
   // arma, para que un video terminado siga marcando sus escenas. En el editor de clips manda la línea de los clips.
   const escenasMontaje = useMemo(
@@ -360,8 +675,16 @@ export function Editor(props: PropsDeVideo) {
       })),
     [rec.escenas]
   )
-  const escenasMostradas = enEditorCapCut && recPos ? recPos.escenas : escenasMontaje.length ? escenasMontaje : clips
-  const duracionMostrada = (enEditorCapCut ? recPos?.total : 0) || duracion
+  const escenasMostradas = enVistaEditor && recPos ? recPos.escenas : escenasMontaje.length ? escenasMontaje : clips
+  const largoEditor = enVistaEditor ? largoConImagenes(recPos?.total ?? 0, rec) : 0
+  const duracionMostrada = largoEditor || duracion
+  // Los efectos encima del video (Spec 15.K2): `efectos-encima.ts` y `EfectosEncima.tsx`.
+  const efectos = useEfectosEncima(rec, {
+    ahora: () => m.reloj.get(),
+    largo: largoEditor,
+    irA: (t) => irA(t, { recorriendo: false })
+  })
+  const efectoSel = efectos.elegido?.id
   const arrastreRec = useRef<{
     id: string
     lado: 'ini' | 'fin'
@@ -393,7 +716,7 @@ export function Editor(props: PropsDeVideo) {
     const e = idxEff >= 0 ? recPos.eff[idxEff] : undefined
     if (!e) return
     const c = e.c
-    const aj = rec.ajustes[c.nombre] ?? ajusteVacio(c)
+    const aj = rec.ajustes[c.nombre] ?? ajusteDeClip(c)
     if (fase === 'inicio') {
       const interior = lado === 'ini' ? !e.primero : !e.ultimo
       const iCorte = lado === 'ini' ? e.corteA : e.corteD
@@ -407,8 +730,7 @@ export function Editor(props: PropsDeVideo) {
         if (Math.abs(s + b.d - seamTimeline0) > 0.01) puntosSnap.push(s + b.d)
       })
       rec.audios.forEach((a) => {
-        const dA = a.fin > a.inicio ? a.fin - a.inicio : 0.2
-        puntosSnap.push(a.en, a.en + dA)
+        puntosSnap.push(a.en, a.en + (durPista(a) || 0.2))
       })
       arrastreRec.current = {
         id,
@@ -491,8 +813,8 @@ export function Editor(props: PropsDeVideo) {
     }
   }
 
-  /** El clic en la línea (modo edición): marca el punto de corte en la pista donde cayó (video o audio, como en
-   *  CapCut cada una corta lo suyo) y deja elegido el bloque sobre el que cae; el clic fuera suelta la marca. */
+  /** El clic en la línea (modo edición): marca el punto de corte en la pista donde cayó (video o audio, cada una
+   *  corta lo suyo) y deja elegido el bloque sobre el que cae; el clic fuera suelta la marca. */
   function marcar(t?: number, pista?: 'video' | 'audio') {
     if (t === undefined) {
       rec.marcar(undefined)
@@ -513,86 +835,38 @@ export function Editor(props: PropsDeVideo) {
     return audiosMostrados.find((a) => t >= a.desde && t < a.hasta)
   }
 
-  /** El audio que corta la tijera en `t`: el seleccionado si cubre la marca (como CapCut); si no, el que suena ahí. */
+  /** El audio que corta la tijera en `t`: el seleccionado si cubre la marca; si no, el que suena ahí. */
   function audioParaCorte(t: number) {
     const sel = audioSel ? audiosMostrados.find((a) => a.id === audioSel) : undefined
     if (sel && t >= sel.desde - 0.001 && t < sel.hasta + 0.001) return sel
     return audioBajoMarca(t)
   }
 
-  /** El clip del disco para `nombre`: las copias y los freezes (`~`) no están en `datos.clips`; se resuelven por su `fuente`. */
-  function clipDeAudio(nombre: string | undefined, ajustes: Record<string, Ajuste>): ClipRecorte | undefined {
-    if (!nombre || !rec.datos) return undefined
-    return (
-      rec.datos.clips.find((c) => c.nombre === nombre) ??
-      rec.datos.clips.find((c) => c.nombre === ajustes[nombre]?.fuente)
-    )
-  }
+  /** Los ids de las pistas que deja separar el audio de `nombre`: `aud-<clip>-<sello>-<k>`. */
+  const idsSeparar =
+    (nombre: string, sello = Date.now().toString(36)) =>
+    (k: number) =>
+      `aud-${nombre}-${sello}-${k}`
 
-  /** Dentro de un `mutar`: si el audio de `nombre` aún va enlazado al clip, lo separa (un PistaAudio por tramo que
-   *  suena, con el clip quedando mudo) y devuelve audios y ajustes ya actualizados; si no, los deja igual. */
-  function conAudioSeparado(
-    p: SnapshotEdicion,
-    nombre: string | undefined,
-    enlazado: boolean
-  ): { audios: PistaAudio[]; ajustes: Record<string, Ajuste> } {
-    if (!enlazado || !nombre || p.audios.some((a) => a.origenClip === nombre) || !rec.datos || !recPos)
-      return { audios: p.audios, ajustes: p.ajustes }
-    const clip = clipDeAudio(nombre, p.ajustes)
-    if (!clip) return { audios: p.audios, ajustes: p.ajustes }
-    const aj = p.ajustes[nombre] ?? ajusteVacio(clip)
-    const nuevas: PistaAudio[] = []
-    recPos.eff.forEach((e, i) => {
-      if (e.c.nombre !== nombre) return
-      let off = 0
-      e.segs.forEach((seg, j) => {
-        const dur = seg[1] - seg[0]
-        nuevas.push({
-          id: `aud-${nombre}-${Date.now().toString(36)}-${i}-${j}`,
-          nombre: `Audio ${nombre}`,
-          src: clip.ruta,
-          inicio: seg[0],
-          fin: seg[1],
-          en: Math.max(0, recPos.S[i] + off),
-          volumen: aj.volumen ?? 1,
-          silencio: !!aj.silencio,
-          fadeIn: aj.fadeIn ?? 0,
-          fadeOut: aj.fadeOut ?? 0,
-          origenClip: nombre
-        })
-        off += dur
-      })
-    })
-    if (!nuevas.length) return { audios: p.audios, ajustes: p.ajustes }
-    return {
-      audios: [...p.audios, ...nuevas],
-      ajustes: { ...p.ajustes, [nombre]: { ...aj, audioSeparado: true, silencio: true, volumen: 0 } }
-    }
+  /** La pieza de audio de la línea para los caminos compartidos de `recortes-acciones`: la pista separada por su id, o
+   *  el tramo enlazado de su clip por el segundo en que empieza. */
+  function refDe(a: AudioClip): RefAudio | undefined {
+    if (a.esSeparado) return { id: a.id }
+    return a.origenClip ? { origenClip: a.origenClip, en: a.desde } : undefined
   }
 
   /** «Cortar» en la fila de audio: parte la pista que suena en la marca —separándola antes si aún va enlazada
-   *  al clip— sin tocar el video, como la tijera de CapCut sobre el audio. */
+   *  al clip— sin tocar el video, como la tijera sobre el audio. */
   function dividirAudioEnMarca(tCorte: number) {
     if (!rec.datos || !recPos) return
     const aMost = audioParaCorte(tCorte)
-    if (!aMost || audioPistaBloqueada(aMost)) return
-    const eraEnlazado = !aMost.esSeparado
+    const ref = aMost && refDe(aMost)
+    if (!aMost || !ref || audioPistaBloqueada(aMost)) return
+    const clips = rec.datos.clips
+    const der = `aud-${aMost.origenClip ?? 'x'}-${Date.now().toString(36)}-b`
     rec.mutar((p) => {
-      const { audios, ajustes } = conAudioSeparado(p, aMost.origenClip, eraEnlazado)
-      // La pista exacta: por id si ya era separada; si se acaba de separar, la de ese clip que cubre la marca.
-      let i = audios.findIndex((x) => x.id === aMost.id)
-      if (i < 0)
-        i = audios.findIndex((x) => {
-          if (x.origenClip !== aMost.origenClip) return false
-          const dur = x.fin > x.inicio ? x.fin - x.inicio : 0.2
-          return tCorte > x.en + 0.05 && tCorte < x.en + dur - 0.05
-        })
-      if (i < 0) return audios === p.audios ? p : { ...p, audios, ajustes }
-      const a = audios[i]
-      const delta = tCorte - a.en
-      const izq = { ...a, fin: a.inicio + delta }
-      const der = { ...a, id: `${a.id}-b${Date.now().toString(36)}`, inicio: a.inicio + delta, en: tCorte }
-      return { ...p, audios: audios.flatMap((x, j) => (j === i ? [izq, der] : [x])), ajustes }
+      const r = cortarAudioEnEdicion(clips, p, ref, tCorte, idsSeparar(aMost.origenClip ?? 'x'), der)
+      return r.audios === p.audios ? p : { ...p, ...r }
     })
     setMarca(undefined)
   }
@@ -601,26 +875,12 @@ export function Editor(props: PropsDeVideo) {
   function ladoAudioEnMarca(t: number, lado: 'izq' | 'der') {
     if (!rec.datos || !recPos) return
     const aMost = audioParaCorte(t)
-    if (!aMost || audioPistaBloqueada(aMost)) return
-    const eraEnlazado = !aMost.esSeparado
+    const ref = aMost && refDe(aMost)
+    if (!aMost || !ref || audioPistaBloqueada(aMost)) return
+    const clips = rec.datos.clips
     rec.mutar((p) => {
-      const { audios, ajustes } = conAudioSeparado(p, aMost.origenClip, eraEnlazado)
-      let i = audios.findIndex((x) => x.id === aMost.id)
-      if (i < 0)
-        i = audios.findIndex((x) => {
-          if (x.origenClip !== aMost.origenClip) return false
-          const dur = x.fin > x.inicio ? x.fin - x.inicio : 0.2
-          return t > x.en + 0.02 && t < x.en + dur - 0.02
-        })
-      if (i < 0) return audios === p.audios ? p : { ...p, audios, ajustes }
-      const a = audios[i]
-      const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
-      const ini = a.en
-      const fin = a.en + dur
-      if (t <= ini + 0.02 || t >= fin - 0.02) return audios === p.audios ? p : { ...p, audios, ajustes }
-      const delta = t - ini
-      const next = lado === 'izq' ? { ...a, inicio: a.inicio + delta, en: t } : { ...a, fin: a.inicio + delta }
-      return { ...p, audios: audios.map((x, j) => (j === i ? next : x)), ajustes }
+      const r = recortarAudioEnEdicion(clips, p, ref, t, lado, idsSeparar(aMost.origenClip ?? 'x'))
+      return r.audios === p.audios ? p : { ...p, ...r }
     })
     setMarca(undefined)
   }
@@ -639,12 +899,12 @@ export function Editor(props: PropsDeVideo) {
       return
     }
     if (aMost.esSeparado) {
-      rec.mutar((p) => ({ ...p, audios: p.audios.filter((x) => x.id !== aMost.id) }))
+      rec.mutar((p) => ({ ...p, ...quitarAudiosEnEdicion(p, [aMost.id]) }))
     } else if (aMost.origenClip) {
       const id = aMost.origenClip
       const clip = rec.datos?.clips.find((c) => c.nombre === id)
       rec.mutar((p) => {
-        const aj = p.ajustes[id] ?? ajusteVacio(clip)
+        const aj = p.ajustes[id] ?? (clip ? ajusteDeClip(clip) : ajusteBase())
         return { ...p, ajustes: { ...p.ajustes, [id]: { ...aj, silencio: true } } }
       })
     }
@@ -664,21 +924,18 @@ export function Editor(props: PropsDeVideo) {
       const a = rec.audios.find((x) => x.id === audioSel)
       const aClip = a ? audiosMostrados.find((x) => x.id === a.id) : undefined
       if (a && !(aClip && audioPistaBloqueada(aClip))) {
-        const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
-        const ini = a.en
-        const fin = a.en + dur
-        if (tCorte > ini + 0.05 && tCorte < fin - 0.05) {
-          const delta = tCorte - ini
-          const izq = { ...a, fin: a.inicio + delta }
-          const der = {
-            ...a,
-            id: `aud-${a.origenClip ?? 'x'}-${Date.now().toString(36)}`,
-            nombre: a.nombre,
-            inicio: a.inicio + delta,
-            en: tCorte
-          }
-          rec.setAudios(rec.audios.flatMap((x) => (x.id === a.id ? [izq, der] : [x])))
-          rec.seleccionar({ tipo: 'audio', id: der.id })
+        const der = `aud-${a.origenClip ?? 'x'}-${Date.now().toString(36)}`
+        const r = cortarAudioEnEdicion(
+          rec.datos.clips,
+          { ajustes: rec.ajustes, audios: rec.audios },
+          { id: a.id },
+          tCorte,
+          idsSeparar('x'),
+          der
+        )
+        if (r.audios.some((x) => x.id === der)) {
+          rec.setAudios(r.audios)
+          rec.seleccionar({ tipo: 'audio', id: der })
         }
         return
       }
@@ -689,7 +946,7 @@ export function Editor(props: PropsDeVideo) {
     const s = Math.round(fuenteEn(e.segs, tCorte - recPos.S[i]) * 100) / 100
     if (!e.segs.some(([a, b]) => s > a + 0.05 && s < b - 0.05)) return // en un pedazo ya cortado no parte
     ponAjustes((m2) => {
-      const aj = m2[e.c.nombre] ?? ajusteVacio(e.c)
+      const aj = m2[e.c.nombre] ?? ajusteDeClip(e.c)
       const cortes = [...(aj.cortes ?? [])]
       if (cortes.some((k) => Math.abs(k.t - s) < 0.1)) return m2
       cortes.push({ t: s })
@@ -710,13 +967,17 @@ export function Editor(props: PropsDeVideo) {
       const a = rec.audios.find((x) => x.id === audioSel)
       const aClip = a ? audiosMostrados.find((x) => x.id === a.id) : undefined
       if (a && !(aClip && audioPistaBloqueada(aClip))) {
-        const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
-        const ini = a.en
-        const fin = a.en + dur
-        if (t <= ini + 0.02 || t >= fin - 0.02) return
-        const delta = t - ini
-        const next = lado === 'izq' ? { ...a, inicio: a.inicio + delta, en: t } : { ...a, fin: a.inicio + delta }
-        rec.setAudios(rec.audios.map((x) => (x.id === a.id ? next : x)))
+        if (!rec.datos) return
+        const r = recortarAudioEnEdicion(
+          rec.datos.clips,
+          { ajustes: rec.ajustes, audios: rec.audios },
+          { id: a.id },
+          t,
+          lado,
+          idsSeparar('x')
+        )
+        if (r.audios === rec.audios) return
+        rec.setAudios(r.audios)
         setMarca(undefined)
         return
       }
@@ -730,15 +991,23 @@ export function Editor(props: PropsDeVideo) {
     const rango = lado === 'izq' ? ([ini, s] as [number, number]) : ([s, fin] as [number, number])
     if (rango[1] - rango[0] < 0.02) return
     ponAjustes((m2) => {
-      const aj = m2[e.c.nombre] ?? ajusteVacio(e.c)
+      const aj = m2[e.c.nombre] ?? ajusteDeClip(e.c)
       return { ...m2, [e.c.nombre]: { ...aj, quita: sumaQuita(aj.quita, [rango]) } }
     })
     setMarca(undefined)
   }
 
-  /** Supr: quita el bloque, audio, texto o subtítulo elegido, como la tijera de CapCut. */
+  /** Supr: quita el bloque, audio, texto o subtítulo elegido. */
   function borrarSel() {
     if (!rec.datos || !recPos) return
+    // Las capas del estilo son de solo lectura (Spec 15.O): Supr no las quita, que al guardar volverían.
+    if (selSoloLectura) return
+    if (efectoSel) return efectos.quitar()
+    if (imagenSel) {
+      rec.mutar((p) => ({ ...p, imagenes: (p.imagenes ?? []).filter((x) => x.id !== imagenSel) }))
+      rec.seleccionar(null)
+      return
+    }
     if (textoSel) {
       rec.mutar((p) => ({ ...p, textos: (p.textos ?? []).filter((x) => x.id !== textoSel) }))
       rec.seleccionar(null)
@@ -759,19 +1028,8 @@ export function Editor(props: PropsDeVideo) {
       return
     }
     if (audioSel && rec.audios.some((a) => a.id === audioSel)) {
-      const objetivos = rec.audios.filter((a) => audioSelIds.includes(a.id))
-      const idsObj = new Set(objetivos.map((a) => a.id))
-      rec.mutar((p) => {
-        const ajustes = { ...p.ajustes }
-        for (const a of objetivos) {
-          if (!a.origenClip) continue
-          const id = a.origenClip
-          const clip = rec.datos?.clips.find((c) => c.nombre === id)
-          const aj = ajustes[id] ?? ajusteVacio(clip)
-          ajustes[id] = { ...aj, audioSeparado: false, silencio: false, volumen: aj.volumen > 0.001 ? aj.volumen : 1 }
-        }
-        return { ...p, audios: p.audios.filter((x) => !idsObj.has(x.id)), ajustes }
-      })
+      // Lo separado es independiente: borrarlo no devuelve el sonido al clip (`quitarAudiosEnEdicion`).
+      rec.mutar((p) => ({ ...p, ...quitarAudiosEnEdicion(p, audioSelIds) }))
       rec.seleccionar(null)
       return
     }
@@ -789,7 +1047,7 @@ export function Editor(props: PropsDeVideo) {
       let orden = [...(p.orden.length ? p.orden : rec.datos!.clips.map((c) => c.nombre))]
       for (const blk of bloquesBorrar) {
         const nom = blk.c.nombre
-        const aj = ajustes[nom] ?? ajusteVacio(blk.c)
+        const aj = ajustes[nom] ?? ajusteDeClip(blk.c)
         if (aj.fuente) {
           delete ajustes[nom]
           orden = orden.filter((x) => x !== nom)
@@ -843,7 +1101,8 @@ export function Editor(props: PropsDeVideo) {
       const ajustes = { ...p.ajustes }
       const orden = ordenActual()
       clipsUnicos.forEach((nom, idx) => {
-        const ajOrig = p.ajustes[nom] ?? ajusteVacio(rec.datos!.clips.find((c) => c.nombre === nom))
+        const clip = rec.datos?.clips.find((c) => c.nombre === nom)
+        const ajOrig = p.ajustes[nom] ?? (clip ? ajusteDeClip(clip) : ajusteBase())
         const fuente = ajOrig.fuente ?? nom
         const copiaId = `${fuente}~c${Date.now().toString(36).slice(-3)}${idx}`
         ajustes[copiaId] = { ...ajOrig, fuente, audioSeparado: false }
@@ -863,7 +1122,7 @@ export function Editor(props: PropsDeVideo) {
     if (!a) return
     const aClip = audiosMostrados.find((x) => x.id === a.id)
     if (aClip && audioPistaBloqueada(aClip)) return
-    const dur = Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2)
+    const dur = Math.max(0.2, durPista(a) || 0.2)
     const copia: PistaAudio = {
       ...a,
       id: `aud-dup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -875,6 +1134,7 @@ export function Editor(props: PropsDeVideo) {
 
   /** Ctrl+D con un texto o subtítulo elegido: la copia cae justo después del original, con todo su estilo, lista para cambiarle el texto. */
   function duplicarTextoSel() {
+    if (selSoloLectura) return
     if (textoSel) {
       const t = (rec.textos ?? []).find((x) => x.id === textoSel)
       if (!t) return
@@ -918,6 +1178,15 @@ export function Editor(props: PropsDeVideo) {
     }
   }
 
+  /** Ctrl+D con una imagen encima elegida: la copia cae justo después, con todo lo suyo. */
+  function duplicarImagenSel() {
+    if (!rec.imagenes.some((im) => im.id === imagenSel)) return
+    const copia = duplicarImagen(rec.imagenes, imagenSel as string)
+    if (!copia) return avisarTope()
+    rec.mutar((p) => ({ ...p, imagenes: copia.lista }))
+    rec.seleccionar({ tipo: 'imagen', id: copia.pieza.id })
+  }
+
   function congelarEnCabezal() {
     if (!rec.datos || !recPos) return
     const tObj = marca ?? m.reloj.get()
@@ -942,7 +1211,7 @@ export function Editor(props: PropsDeVideo) {
         orden,
         ajustes: {
           ...p.ajustes,
-          [freezeId]: { ...ajusteVacio(), fuente, congelarEn: tFuente, desde: 0, hasta: 2 }
+          [freezeId]: { ...ajusteBase(), fuente, congelarEn: tFuente, desde: 0, hasta: 2 }
         }
       }
     })
@@ -981,9 +1250,28 @@ export function Editor(props: PropsDeVideo) {
     return { interna, j: eR.corteA ?? eL.corteD, nombre: eL.c.nombre }
   }
 
+  /** Los ajustes con la transición `v` en la unión `i`: dentro de un clip va en su corte; entre dos clips, en el de la
+   *  izquierda. `cambio`: otra duración o parte de sus ajustes (`conTransicion`). */
+  function transicionEnUnion(m2: Record<string, Ajuste>, i: number, v: string, cambio?: CambioTransicion) {
+    const ui = infoUnion(i)
+    const eL = recPos?.eff[i]
+    if (!ui || !eL || (ui.interna && ui.j === undefined)) return m2
+    const antes = m2[ui.nombre] ?? ajusteDeClip(eL.c)
+    const nuevo = conTransicion(antes, ui.interna ? ui.j : undefined, v, cambio)
+    return nuevo === antes ? m2 : { ...m2, [ui.nombre]: nuevo }
+  }
+
+  /** Pone una transición del panel Medios en la unión `i`, o en todas (un solo paso de deshacer). */
+  function ponerTransicion(v: string, i: number | 'todas') {
+    const n = (recPos?.eff.length ?? 0) - 1
+    if (n < 1) return
+    const uniones = i === 'todas' ? Array.from({ length: n }, (_, k) => k) : [i]
+    ponAjustes((m2) => uniones.reduce((acc, k) => transicionEnUnion(acc, k, v), m2))
+  }
+
   // Los atajos de la edición de clips: Ctrl+Z / Ctrl+Y (undo/redo), Ctrl+B (dividir), S (snap), Supr (quitar).
   useEffect(() => {
-    if (!enEditorCapCut) return
+    if (!enVistaEditor) return
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       if (
@@ -1009,7 +1297,9 @@ export function Editor(props: PropsDeVideo) {
       }
       if ((e.ctrlKey || e.metaKey) && k === 'd') {
         e.preventDefault()
-        if (textoSel || subSel) duplicarTextoSel()
+        if (efectoSel) efectos.duplicar()
+        else if (imagenSel) duplicarImagenSel()
+        else if (textoSel || subSel) duplicarTextoSel()
         else if (audioSel && rec.audios.some((a) => a.id === audioSel)) duplicarAudioSel()
         else if (!rec.pistaVideo?.bloqueada) duplicarClipSel()
         return
@@ -1023,7 +1313,7 @@ export function Editor(props: PropsDeVideo) {
         !e.ctrlKey &&
         !e.metaKey &&
         (e.key === 'Delete' || e.key === 'Supr' || e.key === 'Backspace') &&
-        (marca !== undefined || selClip || audioSel || textoSel || subSel)
+        (marca !== undefined || selClip || audioSel || textoSel || subSel || imagenSel || efectoSel)
       ) {
         e.preventDefault()
         borrarSel()
@@ -1035,49 +1325,56 @@ export function Editor(props: PropsDeVideo) {
 
   const audiosMostrados = useMemo<AudioClip[]>(() => {
     if (!rec.datos?.clips.length) return []
-    const base =
-      recPos?.eff.flatMap((e, i) => {
-        if (rec.audios.some((a) => a.origenClip === e.c.nombre)) return []
-        const ini = recPos!.S[i]
-        const aj = rec.ajustes[e.c.nombre]
-        let off = 0
-        return e.segs.map((seg, j) => {
-          const dur = seg[1] - seg[0]
-          const desde = ini + off
-          off += dur
-          return {
-            id: `clipaud:${e.c.nombre}:${i}:${j}`,
-            nombre: e.c.nombre,
-            src: e.c.ruta,
-            desde,
-            hasta: desde + dur,
-            inicioFuente: seg[0],
-            duracionFuente: e.c.duracion,
-            volumen: aj?.volumen ?? 1,
-            silencio: !!aj?.silencio,
-            fadeIn: aj?.fadeIn ?? 0,
-            fadeOut: aj?.fadeOut ?? 0,
-            origenClip: e.c.nombre,
-            esSeparado: false
-          }
-        })
-      }) ?? []
-    const detached = rec.audios.map((a) => ({
-      id: a.id,
-      nombre: a.nombre,
-      src: a.src,
-      desde: a.en,
-      hasta: a.en + Math.max(0.2, a.fin > a.inicio ? a.fin - a.inicio : 0.2),
-      inicioFuente: a.inicio,
-      volumen: a.volumen,
-      silencio: a.silencio,
-      fadeIn: a.fadeIn,
-      fadeOut: a.fadeOut,
-      ducking: a.ducking,
-      origenClip: a.origenClip,
-      carril: a.carril,
-      esSeparado: true
-    }))
+    // El audio enlazado de cada clip: los mismos tramos que daría separarlo (`piezasDeAudio`), a su velocidad. Su onda
+    // es la de lo que suena: en una escena con voz generada, el MP4 de su voz (`fuenteDeAudio`), como separada.
+    const base = recPos
+      ? piezasDeAudio(recPos, rec.ajustes)
+          // Una foto de la pista principal no suena: no lleva fila de audio (Spec 15.I).
+          .filter((pz) => recPos.eff[pz.i].c.tipo !== 'imagen' && !rec.audios.some((a) => a.origenClip === pz.nombre))
+          .map((pz): AudioClip => {
+            const e = recPos.eff[pz.i]
+            const aj = rec.ajustes[pz.nombre]
+            return {
+              id: `clipaud:${pz.nombre}:${pz.i}:${pz.j}`,
+              nombre: nombreDeClip(pz.nombre, rec.ajustes),
+              src: fuenteDeAudio(e.c),
+              desde: pz.en,
+              hasta: pz.en + (pz.fin - pz.inicio) / pz.velocidad,
+              inicioFuente: pz.inicio,
+              finFuente: pz.fin,
+              duracionFuente: e.c.duracion,
+              ...(pz.velocidad !== 1 ? { velocidad: pz.velocidad } : {}),
+              reversa: pz.reversa,
+              volumen: aj?.volumen ?? 1,
+              silencio: !!aj?.silencio,
+              ...fundidosDeTramo(recPos, pz, aj),
+              origenClip: pz.nombre,
+              bloque: e.id,
+              esSeparado: false
+            }
+          })
+      : []
+    const detached = rec.audios.map(
+      (a): AudioClip => ({
+        id: a.id,
+        nombre: nombreDeAudio(a, rec.ajustes),
+        src: a.src,
+        desde: a.en,
+        hasta: a.en + Math.max(0.2, durPista(a) || 0.2),
+        inicioFuente: a.inicio,
+        finFuente: a.fin,
+        ...(a.velocidad ? { velocidad: a.velocidad } : {}),
+        reversa: a.reversa,
+        volumen: a.volumen,
+        silencio: a.silencio,
+        fadeIn: a.fadeIn,
+        fadeOut: a.fadeOut,
+        ducking: a.ducking,
+        origenClip: a.origenClip,
+        carril: a.carril,
+        esSeparado: true
+      })
+    )
     return [...base, ...detached]
   }, [rec.datos, recPos, rec.audios, rec.ajustes])
 
@@ -1103,104 +1400,68 @@ export function Editor(props: PropsDeVideo) {
       pts.push(s, s + b.d)
     })
     rec.audios.forEach((a) => {
-      const d = a.fin > a.inicio ? a.fin - a.inicio : 0.2
-      pts.push(a.en, a.en + d)
+      pts.push(a.en, a.en + (durPista(a) || 0.2))
     })
+    for (const x of [...rec.imagenes, ...rec.efectos]) pts.push(x.desde, x.hasta)
     return pts
-  }, [recPos, rec.audios, m.reloj])
+  }, [recPos, rec.audios, rec.imagenes, rec.efectos, m.reloj])
 
   const clipNombreSel = selClip
     ? (recPos?.eff.find((x) => x.id === selClip)?.c.nombre ?? selClip.split('#')[0])
     : undefined
+  /** Lo que se puede cambiar del clip elegido: una foto no tiene audio que separar ni que subir. */
+  const controlesSel = controlesDeClip(
+    rec.datos?.clips.find((c) => c.nombre === (rec.ajustes[clipNombreSel ?? '']?.fuente ?? clipNombreSel))?.tipo
+  )
   const audioSeparadoSel = audioSel ? rec.audios.find((a) => a.id === audioSel) : undefined
   const audiosMultiSel =
     audioSelIds.length > 1
       ? audioSelIds.map((id) => rec.audios.find((a) => a.id === id)).filter((x): x is NonNullable<typeof x> => !!x)
       : []
+  /** El audio enlazado de los clips elegidos: se ve elegido con ellos, porque va con ellos. */
+  const bloquesSel = new Set([selClip, ...selExtra].filter((x): x is string => !!x))
+  const audiosEnlazadosSel = bloquesSel.size
+    ? audiosMostrados.filter((a) => !a.esSeparado && a.bloque && bloquesSel.has(a.bloque)).map((a) => a.id)
+    : []
   const pistaAudioSilenciada = useMemo(
     () => audiosMostrados.length > 0 && audiosMostrados.every((a) => a.silencio || (a.volumen ?? 1) <= 0.001),
     [audiosMostrados]
   )
 
+  /** «Separar audio» / «Enlazar audio» del clip o de la pista elegida. Enlazar quita todas las pistas separadas del
+   *  clip, no solo la elegida: si quedara alguna, sonaría doble con el clip. */
   function separarOEnlazarAudio() {
+    const nombre = audioSeparadoSel?.origenClip ?? clipNombreSel
+    if (nombre) alternarAudioDe(nombre)
+  }
+
+  /** «Separar audio» / «Enlazar audio» del clip `nombre` (barra, inspector o el menú del clic derecho). Al separar
+   *  queda elegida su primera pista, que ya se edita sola; al enlazar, el clip, que lleva su audio consigo. */
+  function alternarAudioDe(nombre: string) {
     if (!rec.datos) return
-    if (audioSeparadoSel?.origenClip) {
-      const id = audioSeparadoSel.origenClip
-      const clip = clipDeAudio(id, rec.ajustes)
-      rec.mutar((p) => {
-        const aj = p.ajustes[id] ?? ajusteVacio(clip)
-        return {
-          ...p,
-          audios: p.audios.filter((x) => x.id !== audioSeparadoSel.id),
-          ajustes: {
-            ...p.ajustes,
-            [id]: { ...aj, audioSeparado: false, silencio: false, volumen: aj.volumen > 0.001 ? aj.volumen : 1 }
-          }
-        }
-      })
-      rec.seleccionar({ tipo: 'clip', id })
+    if (rec.audios.some((a) => a.origenClip === nombre)) {
+      rec.mutar((p) => ({ ...p, ...enlazarAudioEnEdicion(p, nombre) }))
+      rec.seleccionar({ tipo: 'clip', id: recPos?.eff.find((e) => e.c.nombre === nombre)?.id ?? nombre })
       return
     }
-    const id = clipNombreSel
-    if (!id) return
-    const clip = clipDeAudio(id, rec.ajustes)
-    const bloque = recPos?.eff.find((e) => e.c.nombre === id)
-    if (!clip || !bloque) return
-    const ya = rec.audios.find((a) => a.origenClip === id)
-    if (ya) {
-      rec.mutar((p) => {
-        const a = p.ajustes[id] ?? ajusteVacio(clip)
-        return {
-          ...p,
-          audios: p.audios.filter((x) => x.origenClip !== id),
-          ajustes: {
-            ...p.ajustes,
-            [id]: { ...a, audioSeparado: false, silencio: false, volumen: a.volumen > 0.001 ? a.volumen : 1 }
-          }
-        }
-      })
-      return
-    }
-    const salidaIni = recPos ? recPos.S[recPos.eff.indexOf(bloque)] : 0
-    const segIni = bloque.segs[0]?.[0] ?? (clip.desde || 0)
-    const segFin = bloque.segs[bloque.segs.length - 1]?.[1] ?? (clip.hasta || clip.duracion)
-    const ajActual = rec.ajustes[id]
-    const pista = {
-      id: `aud-${id}-${Date.now().toString(36)}`,
-      nombre: `Audio ${id}`,
-      src: clip.ruta,
-      inicio: segIni,
-      fin: segFin,
-      en: Math.max(0, salidaIni),
-      volumen: ajActual?.volumen ?? 1,
-      silencio: !!ajActual?.silencio,
-      fadeIn: ajActual?.fadeIn ?? 0,
-      fadeOut: ajActual?.fadeOut ?? 0,
-      origenClip: id
-    }
+    if (!recPos?.eff.some((e) => e.c.nombre === nombre)) return
+    const clips = rec.datos.clips
+    const idDe = idsSeparar(nombre)
     rec.mutar((p) => {
-      const a = p.ajustes[id] ?? ajusteVacio(clip)
-      return {
-        ...p,
-        audios: [...p.audios, pista],
-        ajustes: { ...p.ajustes, [id]: { ...a, audioSeparado: true, silencio: true, volumen: 0 } }
-      }
+      const r = separarAudioEnEdicion(clips, p, nombre, idDe)
+      return r.audios === p.audios ? p : { ...p, ...r }
     })
-    rec.seleccionar({ tipo: 'audio', id: pista.id })
+    rec.seleccionar({ tipo: 'audio', id: idDe(0) })
   }
 
   /** El parche de audio sobre la pieza `a`: si es pista separada, por id; si aún va enlazada al clip, primero se
    *  separa el audio del clip (un PistaAudio por tramo) y el parche cae solo en la pieza que se tocó — así cada
-   *  pedazo queda independiente, como en CapCut. */
+   *  pedazo queda independiente. */
   function parcheAudio(p: SnapshotEdicion, a: AudioClip, patch: (x: PistaAudio) => PistaAudio): SnapshotEdicion {
-    if (a.esSeparado) {
-      return { ...p, audios: p.audios.map((x) => (x.id === a.id ? patch(x) : x)) }
-    }
-    if (!a.origenClip) return p
-    const { audios, ajustes } = conAudioSeparado(p, a.origenClip, true)
-    const pista = audios.find((x) => x.origenClip === a.origenClip && Math.abs(x.en - a.desde) < 0.051)
-    if (!pista) return { ...p, audios, ajustes }
-    return { ...p, audios: audios.map((x) => (x.id === pista.id ? patch(x) : x)), ajustes }
+    const ref = refDe(a)
+    if (!ref || !rec.datos) return p
+    // Un arrastre separa una sola vez: en los pasos siguientes el tramo ya es la pista de su clip en ese segundo.
+    return { ...p, ...parchearAudioEnEdicion(rec.datos.clips, p, ref, idsSeparar(a.origenClip ?? 'x'), patch) }
   }
 
   function audioVolumenDirecto(a: AudioClip, volumen: number, fase: 'inicio' | 'mover' | 'fin') {
@@ -1308,15 +1569,18 @@ export function Editor(props: PropsDeVideo) {
     if (!a.esSeparado || audioPistaBloqueada(a)) return
     const item = rec.audios.find((x) => x.id === a.id)
     if (!item) return
+    // `dt` es de la línea; a velocidad `vel`, cada segundo de línea son `vel` de fuente.
+    const vel = velocidadDe(item)
     if (fase === 'inicio') {
-      const durAct = item.fin > item.inicio ? item.fin - item.inicio : 10
+      const durAct = durPista(item) || 10
       const puntos = snapPuntos.filter((pt) => Math.abs(pt - (lado === 'ini' ? item.en : item.en + durAct)) > 0.01)
       arrastreAudioRef.current = {
         id: item.id,
         inicio: item.inicio,
-        fin: item.fin > item.inicio ? item.fin : item.inicio + durAct,
+        fin: item.fin > item.inicio ? item.fin : item.inicio + durAct * vel,
         en: item.en,
-        durFuente: Math.max(item.fin, item.inicio + durAct, 600),
+        // El borde derecho llega hasta el final del archivo, si se sabe cuánto dura.
+        durFuente: Math.max(item.fin, item.inicio + durAct * vel, durArchivo(item.src) ?? 600),
         puntosSnap: puntos
       }
       rec.arrastreInicio()
@@ -1324,28 +1588,21 @@ export function Editor(props: PropsDeVideo) {
     }
     const ini = arrastreAudioRef.current
     if (!ini || ini.id !== a.id) return
+    const finLinea = ini.en + (ini.fin - ini.inicio) / vel
     let dtUse = dt
     if (rec.snap && !opt?.sinSnap) {
-      const obj = (lado === 'ini' ? ini.en : ini.en + (ini.fin - ini.inicio)) + dt
+      const obj = (lado === 'ini' ? ini.en : finLinea) + dt
       const s = snapTiempo(obj, { activo: true, puntos: ini.puntosSnap, porSeg: opt?.porSeg ?? 40 })
-      dtUse = s.t - (lado === 'ini' ? ini.en : ini.en + (ini.fin - ini.inicio))
+      dtUse = s.t - (lado === 'ini' ? ini.en : finLinea)
       setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
     } else {
       setSnapGuia(null)
     }
     rec.arrastreMover((p) => ({
       ...p,
-      audios: p.audios.map((x) => {
-        if (x.id !== item.id) return x
-        if (lado === 'ini') {
-          const maxDt = Math.max(0, ini.fin - ini.inicio - 0.2)
-          const minDt = Math.max(-ini.inicio, -ini.en)
-          const d = clamp(dtUse, minDt, maxDt)
-          return { ...x, inicio: Math.round((ini.inicio + d) * 100) / 100, en: Math.round((ini.en + d) * 100) / 100 }
-        }
-        const nuevoFin = clamp(ini.fin + dtUse, ini.inicio + 0.2, ini.durFuente)
-        return { ...x, fin: Math.round(nuevoFin * 100) / 100 }
-      })
+      audios: p.audios.map((x) =>
+        x.id === item.id ? { ...x, ...moverBorde({ ...item, ...ini }, lado, dtUse, ini.durFuente) } : x
+      )
     }))
     if (fase === 'fin') {
       arrastreAudioRef.current = null
@@ -1354,7 +1611,7 @@ export function Editor(props: PropsDeVideo) {
     }
   }
 
-  /** Silencia/activa una fila de audio concreta (`voz` o número), como el parlante de cada pista en CapCut.
+  /** Silencia/activa una fila de audio concreta (`voz` o número), con el parlante de cada pista.
    *  Al silenciar se anotan en `mudos` solo las piezas que la fila apagó, para no revivir las mudas a mano. */
   function toggleSilencioAudio(carril: number | 'voz') {
     if (!rec.datos) return
@@ -1424,6 +1681,41 @@ export function Editor(props: PropsDeVideo) {
     })
   }
 
+  // Los avisos de las capas del estilo que se editan (issue 186): un texto que no cabe ni con la letra mínima (la
+  // plantilla lo recorta), y dos del mismo tipo en el mismo lugar a la vez. Se miden al escribir, con la regla del
+  // servidor y la plantilla (`shared/recortes.ts`).
+  const avisosDeCapas = useMemo(() => {
+    const filas = [
+      ...(rec.textos ?? [])
+        .filter((t) => t.ref && t.editable)
+        .map((t) => ({
+          id: t.id,
+          tipo: t.capa ?? 'texto',
+          lugar: t.lugar,
+          desde: t.desde,
+          hasta: t.hasta,
+          noCabe: noCabeLaFila(t)
+        })),
+      ...(rec.subtitulos ?? [])
+        .filter((s) => s.ref && s.editable)
+        .map((s) => ({
+          id: s.id,
+          tipo: 'subtitulo',
+          lugar: s.lugar,
+          desde: s.inicio,
+          hasta: s.fin,
+          noCabe: noCabeLaFila({ ...s, subtitulo: true })
+        }))
+    ]
+    const tapan = seTapan(filas)
+    const avisos = new Map<string, string[]>()
+    for (const f of filas) {
+      const a = [...(f.noCabe ? [AVISO_NO_CABE] : []), ...(tapan.has(f.id) ? [AVISO_SE_TAPA] : [])]
+      if (a.length) avisos.set(f.id, a)
+    }
+    return avisos
+  }, [rec.textos, rec.subtitulos])
+
   const textosMostrados = useMemo<TextoClip[]>(() => {
     if (!rec.datos?.clips.length) return []
     const txs: TextoClip[] = (rec.textos ?? []).map((t) => ({
@@ -1432,7 +1724,11 @@ export function Editor(props: PropsDeVideo) {
       texto: t.texto,
       desde: t.desde,
       hasta: t.hasta,
-      ...(t.fila !== undefined ? { fila: t.fila } : {})
+      ...(t.fila !== undefined ? { fila: t.fila } : {}),
+      ...(t.ref && !t.editable ? { fija: true } : {}),
+      ...(t.capa ? { capa: t.capa } : {}),
+      ...(t.ref && t.editable ? { delEstilo: true, cambiada: capaCambiada(t) } : {}),
+      ...(avisosDeCapas.has(t.id) ? { aviso: avisosDeCapas.get(t.id)?.join(' · ') } : {})
     }))
     const sbs: TextoClip[] = (rec.subtitulos ?? []).map((s) => ({
       id: s.id,
@@ -1440,14 +1736,30 @@ export function Editor(props: PropsDeVideo) {
       texto: s.texto,
       desde: s.inicio,
       hasta: s.fin,
-      ...(s.fila !== undefined ? { fila: s.fila } : {})
+      ...(s.fila !== undefined ? { fila: s.fila } : {}),
+      ...(s.ref && !s.editable ? { fija: true } : {}),
+      ...(s.ref && s.editable ? { delEstilo: true, cambiada: capaCambiada(s) } : {}),
+      ...(avisosDeCapas.has(s.id) ? { aviso: avisosDeCapas.get(s.id)?.join(' · ') } : {})
     }))
     return [...txs, ...sbs]
-  }, [rec.datos, rec.textos, rec.subtitulos])
+  }, [rec.datos, rec.textos, rec.subtitulos, avisosDeCapas])
 
-  function agregarTexto() {
+  const imagenesMostradas = useMemo<TextoClip[]>(() => {
+    const filas = filasDeImagenes(rec.imagenes)
+    return rec.imagenes.map((im, i) => ({
+      id: im.id,
+      tipo: 'imagen',
+      texto: nombreDeImagen(im),
+      desde: im.desde,
+      hasta: im.hasta,
+      fila: filas[i],
+      ...(archivoEncima(im.src) === 'falta' ? { aviso: 'Falta su archivo' } : { foto: urlEncima(im.src) })
+    }))
+  }, [rec.imagenes, archivoEncima, urlEncima])
+
+  function agregarTexto(plantilla: PlantillaTexto = 'titulo', en?: number) {
     if (!rec.datos) return
-    const desde = Math.max(0, Math.round((marca ?? m.reloj.get()) * 100) / 100)
+    const desde = Math.max(0, Math.round((en ?? marca ?? m.reloj.get()) * 100) / 100)
     const hasta =
       Math.round(Math.min(Math.max(desde + 2.5, desde + 0.5), Math.max(desde + 2.5, duracionMostrada || 30)) * 100) /
       100
@@ -1456,7 +1768,7 @@ export function Editor(props: PropsDeVideo) {
       texto: 'Nuevo título',
       desde,
       hasta,
-      plantilla: 'titulo' as const,
+      plantilla,
       animacion: MEDIDAS_SUB.animacion,
       // Con sus parámetros: la animación de 22.C2, con entrada y salida (sin ellos sería la de antes).
       anim: { dur: MEDIDAS_SUB.animaciones[MEDIDAS_SUB.animacion].dur },
@@ -1465,7 +1777,8 @@ export function Editor(props: PropsDeVideo) {
       escala: 1,
       // Su propia letra (la de omisión del cuadro): ya no cambia con el tamaño de los subtítulos.
       tamano: tamanoTextoNuevo(cuadroVideo(rec.formato, rec.exportar?.resolucion)),
-      color: COLOR_TEXTO_DEFECTO
+      color: COLOR_TEXTO_DEFECTO,
+      ...(plantilla === 'pill' ? { fondo: COLOR_FONDO_PILL_DEFECTO } : {})
     }
     rec.mutar((p) => ({ ...p, textos: [...(p.textos ?? []), nuevo] }))
     rec.seleccionar({ tipo: 'texto', id: nuevo.id })
@@ -1478,11 +1791,11 @@ export function Editor(props: PropsDeVideo) {
     opt?: { porSeg: number; sinSnap: boolean; fila?: number }
   ) {
     if (fase === 'inicio') {
-      arrastreCuerpoRef.current = { edges: [tc.desde, tc.hasta] }
+      arrastreCuerpoRef.current = { edges: [tc.desde, tc.hasta], imagenes: rec.imagenes, efectos: rec.efectos }
       rec.arrastreInicio()
       return
     }
-    const dur = Math.max(0.2, tc.hasta - tc.desde)
+    const dur = Math.max(MINIMO[tc.tipo], tc.hasta - tc.desde)
     let desdeUse = Math.max(0, nuevoDesde)
     if (rec.snap && !opt?.sinSnap) {
       const propios = arrastreCuerpoRef.current?.edges ?? [tc.desde, tc.hasta]
@@ -1499,8 +1812,13 @@ export function Editor(props: PropsDeVideo) {
     } else setSnapGuia(null)
     const dR = Math.round(desdeUse * 100) / 100
     const fila = Number.isFinite(opt?.fila) ? Math.max(0, Math.min(23, Math.round(opt!.fila as number))) : undefined
+    const { imagenes = [], efectos: deAntes = [] } = arrastreCuerpoRef.current ?? {}
     rec.arrastreMover((p) => {
+      if (tc.tipo === 'efecto') return { ...p, efectos: moverEfecto(deAntes, tc.id, dR, fila ?? tc.fila ?? 0) }
+      if (tc.tipo === 'imagen') return { ...p, imagenes: moverEnLinea(imagenes, tc.id, dR, fila ?? tc.fila ?? 0) }
       if (arrastreCuerpoRef.current) arrastreCuerpoRef.current.edges = [dR, dR + dur]
+      // Una capa del estilo se mueve por su camino (`editarCapa`): sin cambiar de fila, que no se guarda.
+      if (tc.delEstilo) return editarCapa(p, tc.id, { desde: dR, hasta: Math.round((dR + dur) * 100) / 100 })
       if (tc.tipo === 'texto') {
         return {
           ...p,
@@ -1568,19 +1886,28 @@ export function Editor(props: PropsDeVideo) {
       setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
     } else setSnapGuia(null)
 
-    const nIni = lado === 'ini' ? Math.round(clamp(ini.desde + dtUse, 0, ini.hasta - 0.2) * 100) / 100 : ini.desde
-    const nFin = lado === 'fin' ? Math.round(Math.max(ini.desde + 0.2, ini.hasta + dtUse) * 100) / 100 : ini.hasta
-    rec.arrastreMover((p) => {
-      if (tc.tipo === 'texto') {
-        return { ...p, textos: (p.textos ?? []).map((x) => (x.id === tc.id ? { ...x, desde: nIni, hasta: nFin } : x)) }
-      }
-      return {
-        ...p,
-        subtitulos: (p.subtitulos ?? []).map((x) =>
-          x.id === tc.id ? { ...x, inicio: nIni, fin: nFin, palabras: repartirPalabras(x.texto, nIni, nFin) } : x
-        )
-      }
-    })
+    const min = MINIMO[tc.tipo]
+    const nIni = lado === 'ini' ? Math.round(clamp(ini.desde + dtUse, 0, ini.hasta - min) * 100) / 100 : ini.desde
+    const nFin = lado === 'fin' ? Math.round(Math.max(ini.desde + min, ini.hasta + dtUse) * 100) / 100 : ini.hasta
+    if (tc.tipo === 'imagen') cambiarEncima(tc.id, { desde: nIni, hasta: nFin }, true)
+    else if (tc.tipo === 'efecto')
+      efectos.cambiar(tc.id, (ef) => conCambioEfecto(ef, { desde: nIni, hasta: nFin }), true)
+    else
+      rec.arrastreMover((p) => {
+        if (tc.delEstilo) return editarCapa(p, tc.id, { desde: nIni, hasta: nFin })
+        if (tc.tipo === 'texto') {
+          return {
+            ...p,
+            textos: (p.textos ?? []).map((x) => (x.id === tc.id ? { ...x, desde: nIni, hasta: nFin } : x))
+          }
+        }
+        return {
+          ...p,
+          subtitulos: (p.subtitulos ?? []).map((x) =>
+            x.id === tc.id ? { ...x, inicio: nIni, fin: nFin, palabras: repartirPalabras(x.texto, nIni, nFin) } : x
+          )
+        }
+      })
     if (fase === 'fin') {
       arrastreTextoRef.current = null
       setSnapGuia(null)
@@ -1604,7 +1931,7 @@ export function Editor(props: PropsDeVideo) {
     const txt = await file.text()
     const items = parseSrt(txt)
     if (!items.length) return
-    rec.mutar((p) => ({ ...p, subtitulos: items }))
+    rec.mutar((p) => ({ ...p, subtitulos: [...soloDelEstilo(p.subtitulos), ...items] }))
     rec.seleccionar({ tipo: 'sub', id: items[0].id })
     setSubsAbierto(false)
   }
@@ -1618,20 +1945,28 @@ export function Editor(props: PropsDeVideo) {
     return { ...p.subEstilo, renglones: MEDIDAS_SUB.renglones }
   }
 
-  async function generarAutoSubtitulos() {
+  /** «Auto-subtítulos». Desde el panel Medios (`avisar`), el error sale en un aviso: su inspector puede no estar abierto. */
+  async function generarAutoSubtitulos(avisar = false) {
     setGenerandoSubs(true)
     setErrorSubs('')
     try {
+      // El servidor pone las líneas sobre el montaje guardado (Spec 15.E): lo que falte por guardar va antes.
+      if (rec.dirty && !(await rec.guardarAhora())) throw new Error('No pude guardar la edición antes de subtitular.')
       const r = await api<{ ok: boolean; idioma?: string; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', {
-        sesion: sessionId
+        ...rec.donde
       })
       if (r.subtitulos?.length) {
-        rec.mutar((p) => ({ ...p, subEstilo: estiloDeLosPrimeros(p), subtitulos: r.subtitulos }))
+        rec.mutar((p) => ({
+          ...p,
+          subEstilo: estiloDeLosPrimeros(p),
+          subtitulos: [...soloDelEstilo(p.subtitulos), ...r.subtitulos]
+        }))
         rec.seleccionar({ tipo: 'sub', id: r.subtitulos[0].id })
         setSubsAbierto(false)
       }
     } catch (e) {
       setErrorSubs(mensaje(e))
+      if (avisar) toast.error('No pude generar los subtítulos', { descripcion: mensaje(e) })
     } finally {
       setGenerandoSubs(false)
     }
@@ -1653,21 +1988,26 @@ export function Editor(props: PropsDeVideo) {
         puedeDividir: !!recPos?.eff.length,
         alLado: ladoDeMarca,
         onSepararAudio: separarOEnlazarAudio,
-        puedeSepararAudio: !!(clipNombreSel || audioSeparadoSel?.origenClip),
+        onAlternarAudio: alternarAudioDe,
+        puedeSepararAudio: !!((clipNombreSel && controlesSel.audio) || audioSeparadoSel?.origenClip),
         audioYaSeparado: !!(
           audioSeparadoSel?.origenClip ||
           (clipNombreSel && rec.audios.some((a) => a.origenClip === clipNombreSel))
         ),
         onEliminar: borrarSel,
-        puedeEliminar: !!(marca !== undefined || selClip || audioSel || textoSel || subSel),
+        puedeEliminar: !!(marca !== undefined || selClip || audioSel || textoSel || subSel || imagenSel || efectoSel),
         onDuplicar: () => {
-          if (textoSel || subSel) duplicarTextoSel()
+          if (efectoSel) efectos.duplicar()
+          else if (imagenSel) duplicarImagenSel()
+          else if (textoSel || subSel) duplicarTextoSel()
           else if (audioSel && rec.audios.some((a) => a.id === audioSel)) duplicarAudioSel()
           else duplicarClipSel()
         },
         puedeDuplicar:
           !!textoSel ||
           !!subSel ||
+          !!imagenSel ||
+          !!efectoSel ||
           (!!clipNombreSel && !rec.pistaVideo?.bloqueada) ||
           (!!(audioSel && rec.audios.some((a) => a.id === audioSel)) && !rec.pistaAudio?.bloqueada),
         onCongelar: congelarEnCabezal,
@@ -1685,14 +2025,9 @@ export function Editor(props: PropsDeVideo) {
         audioBloqueado: !!rec.pistaAudio?.bloqueada,
         onToggleSilencioPista: toggleSilencioAudio,
         onToggleBloquearAudio: toggleBloquearAudio,
-        onAbrirAgregarAudio: () => {
-          setAgregarAudioAbierto((v) => {
-            const next = !v
-            if (next) void cargarAudiosProyecto()
-            return next
-          })
-        },
-        onAgregarTexto: agregarTexto,
+        onAgregarTexto: () => agregarTexto(),
+        onSoltarMedio: soltarMedio,
+        onSoltarArchivos: (archivos, t, encima) => void soltarArchivos(archivos, t, encima),
         onAbrirSubtitulos: () => {
           setSubsAbierto((v) => !v)
           if (!subSel && rec.subtitulos.length) rec.seleccionar({ tipo: 'sub', id: rec.subtitulos[0].id })
@@ -1729,7 +2064,12 @@ export function Editor(props: PropsDeVideo) {
 
   // Recorrer arrastrando: el cabezal va con el ratón y el video, a cada cuadro de pantalla, al último segundo pedido.
   const pendiente = useRef<number | null>(null)
-  function irA(t: number, o: { recorriendo: boolean; fin?: boolean }) {
+  function irA(pedido: number, o: { recorriendo: boolean; fin?: boolean }) {
+    const destino = destinoCabezal(
+      pedido,
+      enVistaEditor ? { total: duracionMostrada, motorEnVivo: rec.datos?.modo === 'post' } : undefined
+    )
+    const t = destino.t
     if (!m.visible) props.onVer()
     if (rec.datos && m.rango) m.setRango(undefined) // en clips, un clic nuevo suelta el tramo marcado para la tijera
     // En clips, la vista previa muestra el fotograma del segundo pedido: al hacer clic o al soltar el arrastre, y
@@ -1741,6 +2081,7 @@ export function Editor(props: PropsDeVideo) {
       sonar(t)
     }
     m.reloj.set(t)
+    if (!destino.monitor) return
     if (pendiente.current === null)
       requestAnimationFrame(() => {
         if (pendiente.current !== null) m.ir(pendiente.current)
@@ -1832,8 +2173,8 @@ export function Editor(props: PropsDeVideo) {
   // Las teclas, aquí y con el foco en el video: espacio, un cuadro con las flechas (un segundo con Shift), y Escape suelta.
   al.current.tecla = (code, shift) => {
     const paso = shift ? 1 : 1 / (m.info?.fps || 30)
-    // En modo editor CapCut los atajos los lleva la vista previa en vivo.
-    if (enEditorCapCut && recCtl.current) {
+    // En la vista Editor los atajos los lleva la vista previa en vivo.
+    if (enVistaEditor && recCtl.current) {
       if (code === 'Space') recCtl.current.toggle()
       else if (code === 'ArrowLeft') recCtl.current.ir(m.reloj.get() - paso)
       else if (code === 'ArrowRight') recCtl.current.ir(m.reloj.get() + paso)
@@ -1880,6 +2221,19 @@ export function Editor(props: PropsDeVideo) {
         ? 'Este video no marca escenas: recórrelo por su audio.'
         : 'Las escenas aparecen aquí en cuanto el agente las arme.'
 
+  // «Exportado», en una carpeta con varios MP4: elegir otro allí cambia también el que se edita, y mientras el de este se
+  // reescribe no se enseña el de otro en su lugar.
+  const deOtro = !renderDelVideo && rec.datos?.videos?.some((v) => v.nombre === nombreDeArchivo(m.render?.ruta ?? ''))
+  const exportado: typeof m = {
+    ...m,
+    ...(deOtro ? { render: undefined, modo: m.url ? ('vivo' as const) : ('nada' as const) } : {}),
+    elegirRender(ruta) {
+      const nombre = nombreDeArchivo(ruta)
+      if (rec.datos?.videos?.some((v) => v.nombre === nombre)) void elegirVideo(nombre)
+      else m.elegirRender(ruta)
+    }
+  }
+
   const opcionesVista = [
     { id: 'editor' as const, texto: 'Editor', title: 'Editor completo: cortar, audio, texto, color y Exportar MP4' },
     // En los estilos de motor (post) la composición en vivo ya vive dentro del editor: la vista Motor sería la misma.
@@ -1897,8 +2251,8 @@ export function Editor(props: PropsDeVideo) {
           {
             id: 'exportado' as const,
             texto: 'Exportado',
-            title: m.render
-              ? `Ver el MP4 final en disco: ${m.render.ruta}`
+            title: exportado.render
+              ? `Ver el MP4 final en disco: ${exportado.render.ruta}`
               : 'El MP4 final se está reescribiendo: se ve en cuanto quede listo'
           }
         ]
@@ -1920,6 +2274,16 @@ export function Editor(props: PropsDeVideo) {
       />
     ) : undefined
 
+  /** Los videos de la carpeta, si tiene varios. Mientras algo de este se está preparando, no se cambia a otro. */
+  const selectorDeVideo = rec.datos?.videos && rec.datos.videos.length > 1 && (
+    <SelectorDeVideo
+      videos={rec.datos.videos}
+      actual={rec.datos.video}
+      ocupado={generandoSubs || importando}
+      onElegir={elegirVideo}
+    />
+  )
+
   const inspectorMotor = (
     <>
       <div className="rec-inspector-head">
@@ -1937,16 +2301,31 @@ export function Editor(props: PropsDeVideo) {
 
   return (
     <>
-      {/* Workspace CapCut unificado para los 13 estilos: monitor al centro, inspector a la derecha y timeline multipista abajo. */}
-      {enEditorCapCut ? (
+      {enVistaEditor && portada.nodo}
+      {/* La vista Editor, igual para los 13 estilos: monitor al centro, inspector a la derecha y timeline multipista abajo. */}
+      {enVistaEditor ? (
         <MonitorRecortes
-          donde={{ sesion: sessionId }}
+          key={rec.datos!.proyecto}
+          donde={rec.donde}
           datos={rec.datos!}
           ajustes={rec.ajustes}
           orden={rec.orden}
           audios={rec.audios}
           textos={rec.textos}
           subtitulos={rec.subtitulos}
+          encima={{
+            imagenes: rec.imagenes,
+            archivoDe: archivoEncima,
+            url: urlEncima,
+            elegida: imagenSel,
+            iman: rec.snap,
+            onElegir: (id) => rec.seleccionar(id ? { tipo: 'imagen', id } : null),
+            onAgarrar: rec.arrastreInicio,
+            onCambiar: (im) =>
+              rec.arrastreMover((p) => ({ ...p, imagenes: cambiarImagen(p.imagenes ?? [], im.id, () => im) })),
+            onSoltar: rec.arrastreFin
+          }}
+          efectos={rec.efectos}
           subEstilo={rec.subEstilo}
           formato={rec.formato}
           exportar={rec.exportar}
@@ -1957,13 +2336,15 @@ export function Editor(props: PropsDeVideo) {
           estadoGuardado={rec.estadoGuardado}
           errorGuardado={rec.errorGuardado}
           onGuardarAhora={rec.guardarAhora}
-          onRearmeFin={(est) => {
-            if (est === 'listo') {
+          onRearmeFin={(est, salidaAudio, motivo) => {
+            if (est === 'listo' && salidaAudio) {
+              toast.success('Audio exportado', { descripcion: salidaAudio, duracion: 6000 })
+            } else if (est === 'listo') {
               toast.success('MP4 exportado', { descripcion: 'El video con tus recortes y audio ya está listo.' })
               setVistaClips('exportado')
             } else if (est === 'error') {
               toast.error('El export falló', {
-                descripcion: 'Revisa la línea de tiempo: el error quedó en el registro del rearme.'
+                descripcion: motivo ?? 'Revisa la línea de tiempo: el error quedó en el registro del rearme.'
               })
             }
           }}
@@ -1973,89 +2354,62 @@ export function Editor(props: PropsDeVideo) {
           control={recCtl}
           visible={m.visible}
           motor={m}
-          vistaSelector={selectorVistaClips}
+          vistaSelector={
+            <>
+              {selectorDeVideo}
+              {selectorVistaClips}
+            </>
+          }
+          medios={
+            <PanelMedios
+              donde={rec.donde}
+              urlDe={urlEncima}
+              onAudio={(medio) => void agregarAudio(medio)}
+              onTexto={(p) => agregarTexto(p)}
+              onSubtitulosAuto={() => void generarAutoSubtitulos(true)}
+              generandoSubs={generandoSubs}
+              onTransicion={(v, todas) => {
+                if (todas) ponerTransicion(v, 'todas')
+                else if (selUnion !== undefined) ponerTransicion(v, selUnion)
+              }}
+              unionElegida={selUnion !== undefined}
+              onEfecto={(tipo) => efectos.poner(tipo)}
+              onImagen={(medio) => void agregarImagen(medio)}
+              onEncima={(medio) => void agregarEncima(medio)}
+              onImportarEncima={() => pedirImagen((archivos) => void soltarArchivos(archivos, m.reloj.get(), true))}
+              importando={importando}
+              onImportado={(mi) => void ponerImportado(mi)}
+              abrirProyecto={enVistaEditor && proyectoVacio}
+              fuentes={fuentesListadas}
+              onFuente={(medio) => ponerFuente(medio)}
+            />
+          }
+          voces={rec.voces}
           inspector={(() => {
-            const agregarDrawer = agregarAudioAbierto && (
-              <div className="rec-agregar-audio">
-                <div className="rec-campo-fila">
-                  <span className="rec-inspector-tipo">Añadir audio / música</span>
-                  <button type="button" className="ghost small" onClick={() => setAgregarAudioAbierto(false)}>
-                    Cerrar
-                  </button>
-                </div>
-                {audiosProyecto.length > 0 ? (
-                  <div className="rec-agregar-lista">
-                    {audiosProyecto.map((it) => (
-                      <button
-                        key={it.src}
-                        type="button"
-                        className="rec-agregar-item"
-                        onClick={() => agregarPistaAudio(it)}
-                      >
-                        <span>{it.nombre}</span>
-                        <span className="muted mono">{it.duracion > 0 ? mmss(it.duracion) : 'Audio'}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="muted small">No hay audios guardados aún en la carpeta del proyecto.</span>
-                )}
-                <label className="rec-agregar-subir">
-                  <input
-                    type="file"
-                    accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
-                    hidden
-                    disabled={subiendoAudio}
-                    onChange={(e) => {
-                      void subirArchivoAudio(e.target.files?.[0])
-                      e.target.value = ''
-                    }}
-                  />
-                  {subiendoAudio ? 'Importando…' : 'Importar audio desde tu PC'}
-                </label>
-                {errorAudio && <span className="bad small">{errorAudio}</span>}
-              </div>
-            )
-
+            const lineaVoz = vozSel && lineasVoz.find((l) => l.clip === vozSel.clip && l.indice === vozSel.indice)
+            if (lineaVoz && rec.voces) {
+              return (
+                <InspectorVoz
+                  linea={lineaVoz}
+                  voces={rec.voces}
+                  conocidas={vocesDelElenco(rec.voces, rec.datos?.vozEnMp4)}
+                  onCambiar={(voces) => rec.mutar((p) => ({ ...p, voces }))}
+                  regen={regenVoz}
+                  onRegenerar={() => void regenVoz.regenerar(lineaVoz.clip, lineaVoz.indice)}
+                  exportando={rec.datos?.estado?.estado === 'corriendo'}
+                />
+              )
+            }
             if (selUnion !== undefined && recPos?.eff[selUnion] && recPos.eff[selUnion + 1]) {
               const ui = infoUnion(selUnion)!
               const eL = recPos.eff[selUnion]
               const eR = recPos.eff[selUnion + 1]
               const cortes = rec.ajustes[ui.nombre]?.cortes ?? []
-              const val = ui.interna
-                ? ui.j !== undefined
-                  ? (cortes[ui.j]?.transicion ?? '')
-                  : ''
-                : (rec.ajustes[eL.c.nombre]?.transicion ?? '')
-              const durVal = ui.interna
-                ? ui.j !== undefined
-                  ? (cortes[ui.j]?.transicionDur ?? 0.4)
-                  : 0.4
-                : (rec.ajustes[eL.c.nombre]?.transicionDur ?? 0.4)
-              const setUnion = (v: string, dur?: number) => {
-                if (ui.interna && ui.j !== undefined) {
-                  ponAjustes((m2) => {
-                    const aj = m2[ui.nombre] ?? ajusteVacio(recPos?.eff.find((x) => x.c.nombre === ui.nombre)?.c)
-                    const cs = [...(aj.cortes ?? [])]
-                    if (cs[ui.j!]) {
-                      cs[ui.j!] = {
-                        ...cs[ui.j!],
-                        transicion: v || undefined,
-                        ...(dur !== undefined ? { transicionDur: dur } : {})
-                      }
-                    }
-                    return { ...m2, [ui.nombre]: { ...aj, cortes: cs } }
-                  })
-                } else {
-                  ponAjustes((m2) => {
-                    const a = m2[eL.c.nombre] ?? ajusteVacio(eL.c)
-                    return {
-                      ...m2,
-                      [eL.c.nombre]: { ...a, transicion: v, ...(dur !== undefined ? { transicionDur: dur } : {}) }
-                    }
-                  })
-                }
-              }
+              const union = !ui.interna ? rec.ajustes[ui.nombre] : ui.j !== undefined ? cortes[ui.j] : undefined
+              const val = union?.transicion ?? ''
+              const durVal = union?.transicionDur ?? duracionTransicion(val)
+              const previa = !val ? 'corte' : TRANSICIONES.some(([v]) => v === val) ? val : 'otra'
+              const setUnion = (v: string) => ponAjustes((m2) => transicionEnUnion(m2, selUnion, v))
               const puntoCorte = recPos.S[selUnion + 1] ?? 0
               const probarTransicion = () => {
                 const desde = Math.max(0, puntoCorte - Math.max(0.8, val ? durVal : 0.35))
@@ -2078,12 +2432,12 @@ export function Editor(props: PropsDeVideo) {
                   <div className="rec-inspector-cuerpo">
                     <div className="rec-trans-head">
                       <span
-                        className={`entrada-previa trans-previa trans-previa-grande previa-trans-${val || 'corte'}`}
+                        className={`entrada-previa trans-previa trans-previa-grande previa-trans-${previa}`}
                         aria-hidden="true"
                       />
                       <div className="rec-trans-head-info">
                         <b>{nombreUnion(val)}</b>
-                        <span className="muted small">{val ? `${durVal.toFixed(2)} s` : 'Sin transición'}</span>
+                        <span className="muted small">{val ? `${conComa(durVal)} s` : 'Sin transición'}</span>
                       </div>
                       <button
                         type="button"
@@ -2094,22 +2448,6 @@ export function Editor(props: PropsDeVideo) {
                         Probar
                       </button>
                     </div>
-                    {val && (
-                      <label className="rec-campo">
-                        <span className="rec-campo-fila">
-                          <span className="muted">Duración</span>
-                          <b>{durVal.toFixed(2)} s</b>
-                        </span>
-                        <input
-                          type="range"
-                          min={0.15}
-                          max={2}
-                          step={0.05}
-                          value={durVal}
-                          onChange={(e) => setUnion(val, Number(e.target.value))}
-                        />
-                      </label>
-                    )}
                     <div className="rec-trans-previas" role="radiogroup" aria-label="Transición entre bloques">
                       {TRANSICIONES.map(([v, n]) => (
                         <button
@@ -2128,6 +2466,20 @@ export function Editor(props: PropsDeVideo) {
                         </button>
                       ))}
                     </div>
+                    {val && (
+                      <AjustesTransicion
+                        tipo={val}
+                        dur={durVal}
+                        params={union?.transicionParams}
+                        cambiar={(cambio, arrastrando) => {
+                          const con = (m2: Record<string, Ajuste>) => transicionEnUnion(m2, selUnion, val, cambio)
+                          if (arrastrando) rec.arrastreMover((p) => ({ ...p, ajustes: con(p.ajustes) }))
+                          else ponAjustes(con)
+                        }}
+                        alAgarrar={rec.arrastreInicio}
+                        alSoltar={rec.arrastreFin}
+                      />
+                    )}
                     {ui.interna && ui.j !== undefined && (
                       <div className="rec-acciones-col">
                         <button type="button" className="ghost small" onClick={() => quitarCorte(ui.nombre, ui.j!)}>
@@ -2136,12 +2488,70 @@ export function Editor(props: PropsDeVideo) {
                       </div>
                     )}
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
 
+            const imagenObj = imagenSel ? rec.imagenes.find((x) => x.id === imagenSel) : undefined
+            if (imagenObj) {
+              const { id } = imagenObj
+              return (
+                <InspectorImagen
+                  key={id}
+                  imagen={imagenObj}
+                  archivo={archivoEncima(imagenObj.src)}
+                  marco={cuadroVideo(rec.formato, rec.exportar?.resolucion)}
+                  t={m.reloj.get()}
+                  cambiar={(cambio, arrastrando) => cambiarEncima(id, cambio, arrastrando)}
+                  alAgarrar={rec.arrastreInicio}
+                  alSoltar={rec.arrastreFin}
+                  onIr={(t) => irA(t, { recorriendo: false })}
+                  importando={importando}
+                  onOtroArchivo={() => pedirImagen(([archivo]) => void reemplazarImagen(id, archivo))}
+                  onEliminar={borrarSel}
+                />
+              )
+            }
+
+            if (efectos.elegido) {
+              const { id } = efectos.elegido
+              return (
+                <InspectorEfecto
+                  key={id}
+                  efecto={efectos.elegido}
+                  cambiar={(cambio, arrastrando) => efectos.cambiar(id, cambio, arrastrando)}
+                  alAgarrar={rec.arrastreInicio}
+                  alSoltar={rec.arrastreFin}
+                  onEliminar={borrarSel}
+                />
+              )
+            }
+
             const textoObj = textoSel ? rec.textos.find((x) => x.id === textoSel) : undefined
+            if (textoObj?.ref) {
+              const id = textoObj.id
+              return (
+                // Una por capa: al elegir otra, sus campos nacen de nuevo y el deshacer del navegador no pasa de una a otra.
+                <CapaDelEstilo
+                  key={textoObj.id}
+                  tipo={textoObj.capa === 'tarjeta' ? 'Tarjeta' : textoObj.capa === 'material' ? 'Material' : 'Texto'}
+                  texto={textoObj.texto}
+                  desde={textoObj.desde}
+                  hasta={textoObj.hasta}
+                  avisos={avisosDeCapas.get(textoObj.id)}
+                  editar={
+                    textoObj.editable
+                      ? {
+                          textos: textoObj.textos,
+                          cambiada: capaCambiada(textoObj),
+                          cambiar: (c) => rec.mutar((p) => editarCapa(p, id, c)),
+                          restaurar: () => rec.mutar((p) => restaurarCapa(p, id))
+                        }
+                      : undefined
+                  }
+                />
+              )
+            }
             if (textoObj) {
               const setT = (patch: Partial<typeof textoObj>) =>
                 rec.mutar((p) => ({
@@ -2152,9 +2562,12 @@ export function Editor(props: PropsDeVideo) {
                 <>
                   <div className="rec-inspector-head">
                     <span className="rec-inspector-tipo">Texto</span>
-                    <span className="rec-inspector-nombre">{textoObj.texto.slice(0, 22) || 'Título'}</span>
+                    <span className="rec-inspector-nombre" title={textoObj.texto}>
+                      {textoObj.texto || 'Título'}
+                    </span>
                   </div>
-                  <div className="rec-inspector-cuerpo">
+                  {/* Uno por texto: al elegir otro, sus campos nacen de nuevo y el deshacer del navegador no pasa de uno a otro. */}
+                  <div className="rec-inspector-cuerpo" key={textoObj.id}>
                     <label className="rec-campo">
                       <span className="muted">Contenido</span>
                       <textarea
@@ -2294,12 +2707,35 @@ export function Editor(props: PropsDeVideo) {
                       </button>
                     </div>
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
 
             const subObj = subSel ? rec.subtitulos.find((s) => s.id === subSel) : undefined
+            // Un subtítulo del estilo sin editor propio (V8): se ve, pero sus campos no guardarían nada.
+            if (subObj?.ref && !rec.datos?.subtitulosPropios) {
+              const id = subObj.id
+              return (
+                <CapaDelEstilo
+                  key={subObj.id}
+                  tipo="Subtítulo"
+                  texto={subObj.texto}
+                  desde={subObj.inicio}
+                  hasta={subObj.fin}
+                  avisos={avisosDeCapas.get(subObj.id)}
+                  editar={
+                    subObj.editable
+                      ? {
+                          unRenglon: true,
+                          cambiada: capaCambiada(subObj),
+                          cambiar: (c) => rec.mutar((p) => editarCapa(p, id, c)),
+                          restaurar: () => rec.mutar((p) => restaurarCapa(p, id))
+                        }
+                      : undefined
+                  }
+                />
+              )
+            }
             if (subObj || subsAbierto) {
               const est = rec.subEstilo ?? {}
               const setEst = (patch: Partial<typeof est>) =>
@@ -2337,6 +2773,7 @@ export function Editor(props: PropsDeVideo) {
                     <EdicionSubtitulos sessionId={sessionId} estilo={est} />
                     <SubtitulosPropiosEditor
                       sessionId={sessionId}
+                      donde={rec.donde}
                       items={rec.subtitulos}
                       selId={subSel}
                       palabraIdx={subPalabraIdx}
@@ -2345,7 +2782,6 @@ export function Editor(props: PropsDeVideo) {
                       irA={irA}
                       ahora={() => m.reloj.get()}
                     />
-                    {agregarDrawer}
                   </>
                 )
               }
@@ -2624,9 +3060,13 @@ export function Editor(props: PropsDeVideo) {
                           type="button"
                           className="rec-pill"
                           onClick={() => {
-                            const next = trocearSubtitulos(rec.subtitulos, 3)
+                            // Solo los propios: los del estilo ya van quemados en el video y no se rearman.
+                            const next = trocearSubtitulos(
+                              rec.subtitulos.filter((x) => !x.ref),
+                              3
+                            )
                             if (!next.length) return
-                            rec.mutar((p) => ({ ...p, subtitulos: next }))
+                            rec.mutar((p) => ({ ...p, subtitulos: [...soloDelEstilo(p.subtitulos), ...next] }))
                             rec.seleccionar({ tipo: 'sub', id: next[0].id })
                           }}
                         >
@@ -2654,7 +3094,8 @@ export function Editor(props: PropsDeVideo) {
                     {errorSubs && <span className="bad small">{errorSubs}</span>}
 
                     {subObj ? (
-                      <div className="rec-seccion">
+                      // Una por línea, como los textos: el deshacer del navegador no pasa de una a otra.
+                      <div className="rec-seccion" key={subObj.id}>
                         <label className="rec-campo">
                           <span className="muted">Texto de línea</span>
                           <textarea
@@ -2813,7 +3254,6 @@ export function Editor(props: PropsDeVideo) {
                       </div>
                     )}
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
@@ -2859,22 +3299,7 @@ export function Editor(props: PropsDeVideo) {
                         type="button"
                         className="ghost small"
                         onClick={() => {
-                          const idsObj = new Set(audioSelIds)
-                          rec.mutar((p) => {
-                            const ajustes = { ...p.ajustes }
-                            for (const a of audiosMultiSel) {
-                              if (!a.origenClip) continue
-                              const clip = rec.datos?.clips.find((c) => c.nombre === a.origenClip)
-                              const aj = ajustes[a.origenClip] ?? ajusteVacio(clip)
-                              ajustes[a.origenClip] = {
-                                ...aj,
-                                audioSeparado: false,
-                                silencio: false,
-                                volumen: aj.volumen > 0.001 ? aj.volumen : 1
-                              }
-                            }
-                            return { ...p, audios: p.audios.filter((x) => !idsObj.has(x.id)), ajustes }
-                          })
+                          rec.mutar((p) => ({ ...p, ...quitarAudiosEnEdicion(p, audioSelIds) }))
                           rec.seleccionar(null)
                         }}
                       >
@@ -2882,24 +3307,30 @@ export function Editor(props: PropsDeVideo) {
                       </button>
                     </div>
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
 
             if (audioSeparadoSel) {
               const audio = audioSeparadoSel
+              const nombreAudio = nombreDeAudio(audio, rec.ajustes)
               const setA = (patch: Partial<typeof audio>) =>
                 rec.setAudios(rec.audios.map((x) => (x.id === audio.id ? { ...x, ...patch } : x)))
               return (
                 <>
                   <div className="rec-inspector-head">
                     <span className="rec-inspector-tipo">Audio</span>
-                    <span className="rec-inspector-nombre" title={audio.nombre}>
-                      {audio.nombre}
+                    <span className="rec-inspector-nombre" title={nombreAudio}>
+                      {nombreAudio}
                     </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
+                    {audio.origenClip && (
+                      <span className="muted small">
+                        Separado de {nombreDeClip(audio.origenClip, rec.ajustes)}: se edita aparte
+                        {velocidadDe(audio) !== 1 ? `, a ${velocidadDe(audio)}× como su clip` : ''}.
+                      </span>
+                    )}
                     <label className="rec-campo">
                       <span className="rec-campo-fila">
                         <span className="muted">Volumen</span>
@@ -2924,7 +3355,7 @@ export function Editor(props: PropsDeVideo) {
                           type="number"
                           min={0}
                           max={10}
-                          step={0.1}
+                          step={0.01}
                           value={audio.fadeIn ?? 0}
                           onChange={(e) => setA({ fadeIn: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
                         />
@@ -2935,12 +3366,20 @@ export function Editor(props: PropsDeVideo) {
                           type="number"
                           min={0}
                           max={10}
-                          step={0.1}
+                          step={0.01}
                           value={audio.fadeOut ?? 0}
                           onChange={(e) => setA({ fadeOut: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
                         />
                       </label>
                     </div>
+                    <CampoDuracion
+                      segundos={durPista(audio)}
+                      max={(() => {
+                        const d = durArchivo(audio.src)
+                        return d ? Math.max(0.2, duracionMaxima(audio, d)) : undefined
+                      })()}
+                      onCambio={(d) => setA(conDuracion(audio, d))}
+                    />
                     <label className="rec-campo">
                       <span className="rec-campo-fila">
                         <span className="muted">Entrada en línea (s)</span>
@@ -2996,8 +3435,16 @@ export function Editor(props: PropsDeVideo) {
                       <button
                         type="button"
                         className="ghost small"
+                        title="Solo este audio, como suena: WAV o M4A"
+                        onClick={() => recCtl.current?.exportarAudio({ id: audio.id, nombre: nombreAudio })}
+                      >
+                        Exportar este audio
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost small"
                         onClick={() => {
-                          rec.setAudios(rec.audios.filter((x) => x.id !== audio.id))
+                          rec.mutar((p) => ({ ...p, ...quitarAudiosEnEdicion(p, [audio.id]) }))
                           rec.seleccionar(null)
                         }}
                       >
@@ -3005,15 +3452,16 @@ export function Editor(props: PropsDeVideo) {
                       </button>
                     </div>
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
 
             if (clipNombreSel) {
-              const ajSel =
-                rec.ajustes[clipNombreSel] ?? ajusteVacio(rec.datos?.clips.find((c) => c.nombre === clipNombreSel))
+              const clipSel = rec.datos?.clips.find((c) => c.nombre === clipNombreSel)
+              const ajSel = rec.ajustes[clipNombreSel] ?? (clipSel ? ajusteDeClip(clipSel) : ajusteBase())
               const clipDatos = rec.datos?.clips.find((c) => c.nombre === (ajSel.fuente ?? clipNombreSel))
+              // Una foto es siempre la misma y no suena: sin velocidad, reversa, congelado ni audio (Spec 15.I).
+              const controles = controlesSel
               const bloqueSel = recPos?.eff.find((x) => x.c.nombre === clipNombreSel)
               const idxBloque = bloqueSel ? recPos!.eff.indexOf(bloqueSel) : -1
               const salidaIni = idxBloque >= 0 ? (recPos!.S[idxBloque] ?? 0) : 0
@@ -3024,14 +3472,24 @@ export function Editor(props: PropsDeVideo) {
               const setClipAj = (patch: Partial<Ajuste>) =>
                 ponAjustes((m2) => ({
                   ...m2,
-                  [clipNombreSel]: { ...(m2[clipNombreSel] ?? ajusteVacio(clipDatos)), ...patch }
+                  [clipNombreSel]: { ...(m2[clipNombreSel] ?? ajSel), ...patch }
                 }))
-              const kfs = [...(ajSel.keyframes ?? [])].sort((a, b) => a.t - b.t)
-              const kfAct = kfTiempoSel !== null ? kfs.find((k) => Math.abs(k.t - kfTiempoSel) < 0.02) : kfs[0]
-              const upKf = (patch: Record<string, number>) => {
-                if (!kfAct) return
-                const nextKfs = kfs.map((k) => (Math.abs(k.t - kfAct.t) < 0.02 ? { ...k, ...patch } : k))
-                setClipAj({ keyframes: nextKfs })
+              const animar = (id: GrupoAnimacion, cambio: CambioAnimacion, arrastrando = false) => {
+                const largo = largoDeAnimacion(recPos?.eff ?? [], clipNombreSel, id)
+                if (largo === undefined) return
+                const con = (m2: Record<string, Ajuste>) => {
+                  const antes = m2[clipNombreSel] ?? ajSel
+                  const nuevo = conAnimacion(antes, id, largo, cambio)
+                  return nuevo === antes ? m2 : { ...m2, [clipNombreSel]: nuevo }
+                }
+                if (arrastrando) rec.arrastreMover((p) => ({ ...p, ajustes: con(p.ajustes) }))
+                else ponAjustes(con)
+              }
+              // Solo los sueltos: los de una animación se cambian y se quitan juntos, en «Animación».
+              const kfs = (ajSel.keyframes ?? []).filter((k) => !k.grupo).sort((a, b) => a.t - b.t)
+              const ponKfs = (sueltos: KeyframeTransform[]) => {
+                const deAnimacion = (ajSel.keyframes ?? []).filter((k) => k.grupo)
+                setClipAj({ keyframes: [...deAnimacion, ...sueltos].sort((a, b) => a.t - b.t) })
               }
               const fmtAct = rec.formato ?? 'vertical'
               const cropAct = ajSel.crop ?? { x: 0, y: 0, w: 1, h: 1 }
@@ -3041,8 +3499,10 @@ export function Editor(props: PropsDeVideo) {
                     <span className="rec-inspector-tipo">
                       {ajSel.congelarEn !== undefined ? 'Congelado' : ajSel.fuente ? 'Copia' : 'Clip'}
                     </span>
-                    <span className="rec-inspector-nombre" title={clipNombreSel}>
-                      {selExtra.length > 0 ? `${selExtra.length + 1} seleccionados` : clipNombreSel}
+                    <span className="rec-inspector-nombre" title={nombreDeClip(clipNombreSel, rec.ajustes)}>
+                      {selExtra.length > 0
+                        ? `${selExtra.length + 1} seleccionados`
+                        : nombreDeClip(clipNombreSel, rec.ajustes)}
                     </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
@@ -3073,46 +3533,52 @@ export function Editor(props: PropsDeVideo) {
 
                     {ajSel.congelarEn === undefined && (
                       <div className="rec-seccion">
-                        <label className="rec-campo">
-                          <span className="rec-campo-fila">
-                            <span className="muted">Velocidad</span>
-                            <b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b>
-                          </span>
-                          <div className="rec-pills">
-                            {[0.5, 1, 1.5, 2].map((v) => (
-                              <button
-                                key={v}
-                                type="button"
-                                className={`rec-pill${Math.abs((ajSel.velocidad ?? 1) - v) < 0.02 ? ' activa' : ''}`}
-                                onClick={() => setClipAj({ velocidad: v })}
-                              >
-                                {v}×
-                              </button>
-                            ))}
-                          </div>
-                          <input
-                            type="range"
-                            min={0.25}
-                            max={4}
-                            step={0.05}
-                            value={ajSel.velocidad ?? 1}
-                            onChange={(e) => setClipAj({ velocidad: Number(e.target.value) })}
-                          />
-                        </label>
+                        {controles.velocidad && (
+                          <label className="rec-campo">
+                            <span className="rec-campo-fila">
+                              <span className="muted">Velocidad</span>
+                              <b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b>
+                            </span>
+                            <div className="rec-pills">
+                              {[0.5, 1, 1.5, 2].map((v) => (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  className={`rec-pill${Math.abs((ajSel.velocidad ?? 1) - v) < 0.02 ? ' activa' : ''}`}
+                                  onClick={() => setClipAj({ velocidad: v })}
+                                >
+                                  {v}×
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="range"
+                              min={0.25}
+                              max={4}
+                              step={0.05}
+                              value={ajSel.velocidad ?? 1}
+                              onChange={(e) => setClipAj({ velocidad: Number(e.target.value) })}
+                            />
+                          </label>
+                        )}
                         <div className="rec-pills">
-                          <button
-                            type="button"
-                            className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
-                            onClick={() => setClipAj({ reversa: !ajSel.reversa })}
-                          >
-                            ⇄ Reversa
-                          </button>
+                          {controles.reversa && (
+                            <button
+                              type="button"
+                              className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
+                              onClick={() => setClipAj({ reversa: !ajSel.reversa })}
+                            >
+                              <Icono de="reversa" /> Reversa
+                            </button>
+                          )}
                           <button type="button" className="rec-pill" onClick={duplicarClipSel}>
-                            Duplicar
+                            <Icono de="duplicar" /> Duplicar
                           </button>
-                          <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
-                            <Icono de="congelar" /> Congelar
-                          </button>
+                          {controles.congelar && (
+                            <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
+                              <Icono de="congelar" /> Congelar
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -3213,6 +3679,11 @@ export function Editor(props: PropsDeVideo) {
                                 </button>
                               ))}
                             </div>
+                            {filtroAct === 'vigneta' && (
+                              <span className="muted small">
+                                Solo en este clip. Para todo el cuadro, el efecto «Viñeta» de Medios.
+                              </span>
+                            )}
                             {filtroAct !== 'ninguno' && (
                               <label className="rec-campo">
                                 <span className="rec-campo-fila">
@@ -3272,197 +3743,104 @@ export function Editor(props: PropsDeVideo) {
                       })()}
                     </div>
 
-                    <div className="rec-seccion">
-                      <div className="rec-campo-fila">
-                        <span className="muted">Keyframes</span>
-                        <button
-                          type="button"
-                          className="ghost small"
-                          onClick={() => {
-                            const existe = kfs.find((k) => Math.abs(k.t - localEnClip) < 0.05)
-                            if (existe) {
-                              setKfTiempoSel(existe.t)
-                              return
-                            }
-                            const col0 = ajSel.color ?? {}
-                            const nuevo = {
-                              t: localEnClip,
-                              escala: kfAct?.escala ?? 1,
-                              x: kfAct?.x ?? 0,
-                              y: kfAct?.y ?? 0,
-                              rotacion: kfAct?.rotacion ?? 0,
-                              opacidad: kfAct?.opacidad ?? 1,
-                              brillo: kfAct?.brillo ?? col0.brillo ?? 0,
-                              contraste: kfAct?.contraste ?? col0.contraste ?? 1,
-                              saturacion: kfAct?.saturacion ?? col0.saturacion ?? 1,
-                              intensidad:
-                                kfAct?.intensidad ??
-                                col0.intensidad ??
-                                (col0.filtro && col0.filtro !== 'ninguno' ? 0.7 : 0)
-                            }
-                            setClipAj({ keyframes: [...kfs, nuevo].sort((a, b) => a.t - b.t) })
-                            setKfTiempoSel(nuevo.t)
-                          }}
-                        >
-                          ◆ + en {localEnClip.toFixed(1)}s
-                        </button>
-                      </div>
-                      {kfs.length > 0 && (
+                    {bloqueSel && (
+                      <AnimacionesDeClip
+                        key={clipNombreSel}
+                        keyframes={ajSel.keyframes}
+                        largoDe={(id) => largoDeAnimacion(recPos?.eff ?? [], clipNombreSel, id) ?? 0}
+                        cambiar={animar}
+                        alAgarrar={rec.arrastreInicio}
+                        alSoltar={rec.arrastreFin}
+                      />
+                    )}
+
+                    <ControlesKeyframes
+                      key={`kf-${clipNombreSel}`}
+                      keyframes={kfs}
+                      ahora={localEnClip}
+                      nuevo={(k) => {
+                        const col0 = ajSel.color ?? {}
+                        return {
+                          t: localEnClip,
+                          escala: k?.escala ?? 1,
+                          x: k?.x ?? 0,
+                          y: k?.y ?? 0,
+                          rotacion: k?.rotacion ?? 0,
+                          opacidad: k?.opacidad ?? 1,
+                          brillo: k?.brillo ?? col0.brillo ?? 0,
+                          contraste: k?.contraste ?? col0.contraste ?? 1,
+                          saturacion: k?.saturacion ?? col0.saturacion ?? 1,
+                          intensidad:
+                            k?.intensidad ?? col0.intensidad ?? (col0.filtro && col0.filtro !== 'ninguno' ? 0.7 : 0)
+                        }
+                      }}
+                      poner={ponKfs}
+                      onIr={(t) => irA(salidaIni + t, { recorriendo: false })}
+                      color={(kfAct, upKf) => (
                         <>
-                          <div className="rec-kf-lista">
-                            {kfs.map((k) => (
-                              <button
-                                key={k.t}
-                                type="button"
-                                className={`rec-kf-chip${kfAct && Math.abs(kfAct.t - k.t) < 0.02 ? ' activa' : ''}`}
-                                onClick={() => {
-                                  setKfTiempoSel(k.t)
-                                  irA(salidaIni + k.t, { recorriendo: false })
-                                }}
-                              >
-                                ◆ {k.t.toFixed(1)}s
-                              </button>
-                            ))}
+                          <div className="rec-grid-2">
+                            <label className="rec-campo">
+                              <span className="muted">
+                                Brillo ({Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)}%)
+                              </span>
+                              <input
+                                type="range"
+                                min={-50}
+                                max={50}
+                                step={2}
+                                value={Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)}
+                                onChange={(e) => upKf({ brillo: Number(e.target.value) / 100 })}
+                              />
+                            </label>
+                            <label className="rec-campo">
+                              <span className="muted">
+                                Contr ({Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)}%)
+                              </span>
+                              <input
+                                type="range"
+                                min={50}
+                                max={200}
+                                step={5}
+                                value={Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)}
+                                onChange={(e) => upKf({ contraste: Number(e.target.value) / 100 })}
+                              />
+                            </label>
                           </div>
-                          {kfAct && (
-                            <>
+                          <div className="rec-grid-2">
+                            <label className="rec-campo">
+                              <span className="muted">
+                                Sat ({Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)}%)
+                              </span>
+                              <input
+                                type="range"
+                                min={0}
+                                max={200}
+                                step={5}
+                                value={Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)}
+                                onChange={(e) => upKf({ saturacion: Number(e.target.value) / 100 })}
+                              />
+                            </label>
+                            {ajSel.color?.filtro && ajSel.color.filtro !== 'ninguno' && (
                               <label className="rec-campo">
-                                <span className="rec-campo-fila">
-                                  <span className="muted">Escala</span>
-                                  <b>{Math.round((kfAct.escala ?? 1) * 100)}%</b>
+                                <span className="muted">
+                                  Inten ({Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)}%)
                                 </span>
                                 <input
                                   type="range"
-                                  min={20}
-                                  max={250}
+                                  min={0}
+                                  max={100}
                                   step={5}
-                                  value={Math.round((kfAct.escala ?? 1) * 100)}
-                                  onChange={(e) => upKf({ escala: Number(e.target.value) / 100 })}
+                                  value={Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)}
+                                  onChange={(e) => upKf({ intensidad: Number(e.target.value) / 100 })}
                                 />
                               </label>
-                              <div className="rec-grid-2">
-                                <label className="rec-campo">
-                                  <span className="muted">X ({Math.round((kfAct.x ?? 0) * 100)}%)</span>
-                                  <input
-                                    type="range"
-                                    min={-50}
-                                    max={50}
-                                    step={2}
-                                    value={Math.round((kfAct.x ?? 0) * 100)}
-                                    onChange={(e) => upKf({ x: Number(e.target.value) / 100 })}
-                                  />
-                                </label>
-                                <label className="rec-campo">
-                                  <span className="muted">Y ({Math.round((kfAct.y ?? 0) * 100)}%)</span>
-                                  <input
-                                    type="range"
-                                    min={-50}
-                                    max={50}
-                                    step={2}
-                                    value={Math.round((kfAct.y ?? 0) * 100)}
-                                    onChange={(e) => upKf({ y: Number(e.target.value) / 100 })}
-                                  />
-                                </label>
-                              </div>
-                              <div className="rec-grid-2">
-                                <label className="rec-campo">
-                                  <span className="muted">Rot ({Math.round(kfAct.rotacion ?? 0)}°)</span>
-                                  <input
-                                    type="range"
-                                    min={-45}
-                                    max={45}
-                                    step={1}
-                                    value={Math.round(kfAct.rotacion ?? 0)}
-                                    onChange={(e) => upKf({ rotacion: Number(e.target.value) })}
-                                  />
-                                </label>
-                                <label className="rec-campo">
-                                  <span className="muted">Opac ({Math.round((kfAct.opacidad ?? 1) * 100)}%)</span>
-                                  <input
-                                    type="range"
-                                    min={0}
-                                    max={100}
-                                    step={5}
-                                    value={Math.round((kfAct.opacidad ?? 1) * 100)}
-                                    onChange={(e) => upKf({ opacidad: Number(e.target.value) / 100 })}
-                                  />
-                                </label>
-                              </div>
-                              <div className="rec-grid-2">
-                                <label className="rec-campo">
-                                  <span className="muted">
-                                    Brillo ({Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)}%)
-                                  </span>
-                                  <input
-                                    type="range"
-                                    min={-50}
-                                    max={50}
-                                    step={2}
-                                    value={Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)}
-                                    onChange={(e) => upKf({ brillo: Number(e.target.value) / 100 })}
-                                  />
-                                </label>
-                                <label className="rec-campo">
-                                  <span className="muted">
-                                    Contr ({Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)}%)
-                                  </span>
-                                  <input
-                                    type="range"
-                                    min={50}
-                                    max={200}
-                                    step={5}
-                                    value={Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)}
-                                    onChange={(e) => upKf({ contraste: Number(e.target.value) / 100 })}
-                                  />
-                                </label>
-                              </div>
-                              <div className="rec-grid-2">
-                                <label className="rec-campo">
-                                  <span className="muted">
-                                    Sat ({Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)}%)
-                                  </span>
-                                  <input
-                                    type="range"
-                                    min={0}
-                                    max={200}
-                                    step={5}
-                                    value={Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)}
-                                    onChange={(e) => upKf({ saturacion: Number(e.target.value) / 100 })}
-                                  />
-                                </label>
-                                {ajSel.color?.filtro && ajSel.color.filtro !== 'ninguno' && (
-                                  <label className="rec-campo">
-                                    <span className="muted">
-                                      Inten ({Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)}%)
-                                    </span>
-                                    <input
-                                      type="range"
-                                      min={0}
-                                      max={100}
-                                      step={5}
-                                      value={Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)}
-                                      onChange={(e) => upKf({ intensidad: Number(e.target.value) / 100 })}
-                                    />
-                                  </label>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                className="ghost small"
-                                onClick={() => {
-                                  setClipAj({ keyframes: kfs.filter((k) => Math.abs(k.t - kfAct.t) >= 0.02) })
-                                  setKfTiempoSel(null)
-                                }}
-                              >
-                                Quitar keyframe
-                              </button>
-                            </>
-                          )}
+                            )}
+                          </div>
                         </>
                       )}
-                    </div>
+                    />
 
-                    {ajSel.congelarEn === undefined && (
+                    {controles.audio && ajSel.congelarEn === undefined && (
                       <div className="rec-seccion">
                         <label className="rec-campo">
                           <span className="rec-campo-fila">
@@ -3555,7 +3933,6 @@ export function Editor(props: PropsDeVideo) {
                       </span>
                     )}
                   </div>
-                  {agregarDrawer}
                 </>
               )
             }
@@ -3600,25 +3977,14 @@ export function Editor(props: PropsDeVideo) {
                     Arrastra un clip para <b>reordenarlo</b>, usa <b>Ctrl+Clic</b> para seleccionar varios o arrastra la
                     línea en <b>Audio</b> para subir/bajar volumen.
                   </span>
-                  <button
-                    type="button"
-                    className="ghost small"
-                    onClick={() => {
-                      setAgregarAudioAbierto(true)
-                      void cargarAudiosProyecto()
-                    }}
-                  >
-                    + Añadir música o audio
-                  </button>
                 </div>
-                {agregarDrawer}
               </>
             )
           })()}
         />
       ) : (
         <Monitor
-          m={m}
+          m={exportado}
           escena={<EscenaEnCurso reloj={m.reloj} clips={escenasMostradas} />}
           antes={antes}
           despues={despues}
@@ -3634,35 +4000,39 @@ export function Editor(props: PropsDeVideo) {
         sessionId={sessionId}
         duracion={duracionMostrada}
         reloj={m.reloj}
-        playing={enEditorCapCut ? recSonando : m.playing}
+        playing={enVistaEditor ? recSonando : m.playing}
         escenas={escenasMostradas}
-        piezas={enEditorCapCut ? [] : piezas}
-        audios={enEditorCapCut ? audiosMostrados : []}
-        textos={enEditorCapCut ? textosMostrados : []}
-        textoElegido={textoSel ?? subSel}
+        piezas={enVistaEditor ? [] : piezas}
+        audios={enVistaEditor ? audiosMostrados : []}
+        textos={enVistaEditor ? textosMostrados : []}
+        imagenes={enVistaEditor ? imagenesMostradas : []}
+        efectos={enVistaEditor ? efectos.mostrados : []}
+        textoElegido={textoSel ?? subSel ?? imagenSel ?? efectoSel}
         onTexto={(tc) => {
+          if (tc.tipo === 'imagen') return elegirImagen(tc)
+          if (tc.tipo === 'efecto') return efectos.elegir(tc)
           rec.seleccionar({ tipo: tc.tipo, id: tc.id })
           irA(tc.desde, { recorriendo: false })
         }}
-        pistas={enEditorCapCut ? [] : pistas}
+        pistas={enVistaEditor ? [] : pistas}
         rango={m.rango}
-        elegida={enEditorCapCut ? selClip : elegida}
+        elegida={enVistaEditor ? selClip : elegida}
         pieza={pieza}
         audioElegido={audioSel}
-        audioExtras={selExtraAudio}
+        audioExtras={enVistaEditor ? [...selExtraAudio, ...audiosEnlazadosSel] : selExtraAudio}
         audioPistas={rec.audioPistas}
         agente={p.working ? foco : undefined}
-        sinEscenas={enEditorCapCut ? 'Los clips del video, en el tiempo de salida.' : sinEscenas}
+        sinEscenas={enVistaEditor ? 'Los clips del video, en el tiempo de salida.' : sinEscenas}
         onIr={irA}
         onRango={rango}
-        onEscena={(c) => (enEditorCapCut ? rec.seleccionar({ tipo: 'clip', id: c.id }) : elegirEscena(c))}
+        onEscena={(c) => (enVistaEditor ? rec.seleccionar({ tipo: 'clip', id: c.id }) : elegirEscena(c))}
         onPieza={(c) => {
-          if (enEditorCapCut) return
+          if (enVistaEditor) return
           elegirPieza(c as Clip & PiezaMotor)
         }}
         onAudio={(a, multi) => {
           if (rec.audios.some((x) => x.id === a.id)) {
-            // Ctrl+clic sobre una pieza con la selección ya en audio: la agrega o la quita, como en CapCut.
+            // Ctrl+clic sobre una pieza con la selección ya en audio: la agrega o la quita.
             if (multi && rec.seleccion?.tipo === 'audio') {
               const todos = new Set([rec.seleccion.id, ...(rec.seleccion.extra ?? [])])
               if (todos.has(a.id)) todos.delete(a.id)
@@ -3672,18 +4042,62 @@ export function Editor(props: PropsDeVideo) {
             } else {
               rec.seleccionar({ tipo: 'audio', id: a.id })
             }
-          } else if (a.origenClip) rec.seleccionar({ tipo: 'clip', id: a.origenClip })
+          } else if (a.origenClip) {
+            // Enlazado: el clic elige el clip, que lleva su audio consigo (se mueve, recorta y borra con él).
+            rec.seleccionar({ tipo: 'clip', id: a.bloque ?? a.origenClip })
+          }
         }}
-        editar={enEditorCapCut ? editar : undefined}
-        ondaSrc={
-          enEditorCapCut
-            ? (src) => `/api/recortes/onda?${new URLSearchParams({ sesion: sessionId, src }).toString()}`
+        editar={enVistaEditor ? editar : undefined}
+        vacia={
+          enVistaEditor && proyectoVacio
+            ? { onImportar: () => entradaArchivos.current?.click(), importando }
             : undefined
         }
+        portada={
+          enVistaEditor && portada.info ? <PortadaClip portada={portada.info} onAbrir={portada.abrir} /> : undefined
+        }
+        voz={
+          enVistaEditor && lineasVoz.length
+            ? {
+                lineas: lineasVoz,
+                elegida: vozSel,
+                onElegir: (l) => rec.seleccionar({ tipo: 'voz', clip: l.clip, indice: l.indice })
+              }
+            : undefined
+        }
+        ondaSrc={enVistaEditor ? (src) => `/api/recortes/onda?${params({ ...rec.donde, src })}` : undefined}
+      />
+      <input
+        ref={entradaArchivos}
+        type="file"
+        multiple
+        accept={ACEPTA_IMPORTAR}
+        hidden
+        aria-label="Importar videos, fotos o música de la computadora"
+        onChange={(e) => {
+          const f = [...(e.currentTarget.files ?? [])]
+          e.currentTarget.value = ''
+          if (f.length) void soltarArchivos(f)
+        }}
+      />
+      <input
+        ref={entradaImagen}
+        type="file"
+        accept={EXT_IMAGEN.join(',')}
+        hidden
+        aria-label="Elegir una imagen de la computadora"
+        onChange={(e) => {
+          const f = [...(e.currentTarget.files ?? [])]
+          e.currentTarget.value = ''
+          if (f.length) alElegirImagen.current(f)
+        }}
       />
     </>
   )
 }
+
+/** Lo menos que dura una pieza de la línea al recortarla, en segundos. */
+const MINIMO: Record<TextoClip['tipo'], number> = { texto: 0.2, sub: 0.2, imagen: MIN_IMAGEN, efecto: MIN_EFECTO }
 
 const TIPOS: Record<string, string> = {
   texto: 'el texto',
@@ -3706,6 +4120,128 @@ const NOMBRES: Record<string, string> = {
 const citar = (t: string) => (/^[«"“]/.test(t) ? t : `«${t}»`)
 
 /** Dónde está una caja dentro del cuadro, dicho en palabras. */
+/** Los subtítulos que declaró el estilo (`ref`): se quedan cuando se reemplazan los propios (un .srt, los automáticos). */
+function soloDelEstilo(subs: SubtituloItem[] | undefined): SubtituloItem[] {
+  return (subs ?? []).filter((x) => x.ref)
+}
+
+/**
+ * El inspector de una capa que declaró el estilo (Spec 15.O): qué es, qué dice y cuándo sale, sin campos. Guardar no la
+ * escribe (el render ya la quemó en el video), así que no se ofrece nada que se perdería; editarla es la 15.P.
+ */
+/** Lo que el Editor avisa de una capa del estilo que se edita (issue 186). */
+const AVISO_NO_CABE = 'Este texto no cabe: acórtalo'
+const AVISO_SE_TAPA = 'Se tapa con otra capa'
+
+/**
+ * El inspector de una capa que declaró el estilo. De solo lectura (Spec 15.O) salvo con `editar`: una capa que el render
+ * del estilo vuelve a dibujar con lo cambiado (Spec 15.P), cuyas palabras se editan aquí —un campo por texto en una
+ * tarjeta— y cuyo tramo se mueve y recorta en la línea de tiempo. Si ya no es la del estilo, lo dice y la restaura.
+ * Cada campo trae los renglones del texto, y un salto que se escribe es un renglón más (issue 186); en una línea de
+ * subtítulos, que va en uno, es un espacio. Sus `avisos` (no cabe, se tapa con otra) van arriba.
+ */
+function CapaDelEstilo({
+  tipo,
+  texto,
+  desde,
+  hasta,
+  avisos,
+  editar
+}: {
+  tipo: string
+  texto: string
+  desde: number
+  hasta: number
+  avisos?: string[]
+  editar?: {
+    textos?: string[]
+    /** Una línea de subtítulos va en un renglón: un salto que se escribe ahí es un espacio. */
+    unRenglon?: boolean
+    cambiada: boolean
+    cambiar: (c: { texto?: string; textos?: string[] }) => void
+    restaurar: () => void
+  }
+}) {
+  const textos = editar?.textos
+  return (
+    <>
+      <div className="rec-inspector-head">
+        <span className="rec-inspector-tipo">{tipo}</span>
+        <span className="rec-inspector-nombre" title={texto}>
+          {texto}
+        </span>
+      </div>
+      <div className="rec-inspector-cuerpo">
+        {avisos?.map((a) => (
+          <p key={a} className="rec-aviso">
+            <Icono de="alerta" />
+            <span>{a}</span>
+          </p>
+        ))}
+        {!editar ? (
+          <p className="rec-solo-lectura">
+            <Icono de="candado" />
+            <span>Lo dibujó el estilo en el video: aquí se ve, pero todavía no se edita.</span>
+          </p>
+        ) : editar.cambiada ? (
+          <div className="rec-capa-cambiada">
+            <Icono de="lapiz" />
+            <span>Cambiada: ya no es la del estilo.</span>
+            <button type="button" className="ghost small" onClick={editar.restaurar}>
+              <Icono de="deshacer" />
+              Restaurar la del estilo
+            </button>
+          </div>
+        ) : (
+          <p className="rec-solo-lectura">
+            <Icono de="lapiz" />
+            <span>Es del estilo: lo que cambies se dibuja al renderizar.</span>
+          </p>
+        )}
+        {editar && textos ? (
+          textos.map((t, i) => (
+            // Los textos de una tarjeta no tienen id: su lugar en la tarjeta es lo que los nombra.
+            // biome-ignore lint/suspicious/noArrayIndexKey: el orden de los textos de una tarjeta es fijo
+            <label key={i} className="rec-campo">
+              <span className="muted">Texto {i + 1}</span>
+              <textarea
+                className="rec-input-txt"
+                rows={2}
+                value={t}
+                onChange={(e) => editar.cambiar({ textos: textos.map((x, k) => (k === i ? e.target.value : x)) })}
+              />
+            </label>
+          ))
+        ) : editar ? (
+          <label className="rec-campo">
+            <span className="muted">Contenido</span>
+            <textarea
+              className="rec-input-txt"
+              rows={2}
+              value={texto}
+              onChange={(e) =>
+                editar.cambiar({ texto: editar.unRenglon ? e.target.value.replace(/\n/g, ' ') : e.target.value })
+              }
+            />
+          </label>
+        ) : (
+          <div className="rec-campo">
+            <span className="muted">{tipo === 'Material' ? 'Archivo' : 'Contenido'}</span>
+            <p className="rec-capa-texto">{texto}</p>
+          </div>
+        )}
+        <div className="rec-campo">
+          <span className="muted">Aparece</span>
+          <span className="mono">
+            {mmss(desde, true)} – {mmss(hasta, true)}
+          </span>
+          {editar && <span className="muted small">Muévela o recórtala en la línea de tiempo.</span>}
+        </div>
+      </div>
+    </>
+  )
+}
+
 function lugar({ x, y, w, h }: Elemento['caja']) {
   if (w > 0.85 && h > 0.85) return 'ocupa todo el cuadro'
   const cx = x + w / 2
@@ -4092,6 +4628,185 @@ function ControlesAnimacion({
   )
 }
 
+/** Las direcciones de una transición, con su nombre en el Editor; en Giro son su sentido. */
+const DIRECCIONES: Record<DirTransicion, string> = {
+  izquierda: 'Izquierda',
+  derecha: 'Derecha',
+  arriba: 'Arriba',
+  abajo: 'Abajo'
+}
+const SENTIDOS: Partial<Record<DirTransicion, string>> = { derecha: 'Horario', izquierda: 'Antihorario' }
+
+const PASO_ANIMACION = 0.05
+
+/**
+ * «Animación» en el Inspector de un clip (Spec 22.E2): las de `ANIMACIONES_CLIP`, que se ponen y se quitan con un clic, y
+ * lo que dura cada una puesta, hasta el largo del bloque donde suena (`largoDe`). Si alguna choca con otra, lo dice.
+ */
+function AnimacionesDeClip({
+  keyframes,
+  largoDe,
+  cambiar,
+  alAgarrar,
+  alSoltar
+}: {
+  keyframes?: KeyframeTransform[]
+  largoDe: (id: GrupoAnimacion) => number
+  cambiar: (id: GrupoAnimacion, cambio: CambioAnimacion, arrastrando?: boolean) => void
+  alAgarrar: () => void
+  alSoltar: () => void
+}) {
+  const { arrastrando, agarrar } = useAgarre(alAgarrar, alSoltar)
+  const todas = ANIMACIONES_CLIP.map((a) => ({ ...a, puesta: duracionAnimacion(keyframes, a.id, largoDe(a.id)) }))
+  const nombre = (id: GrupoAnimacion) => ANIMACIONES_CLIP.find((a) => a.id === id)?.nombre
+  const choca = todas.filter((a) => a.puesta !== undefined && animacionesQueChocan(a.id).length)
+  return (
+    <div className="rec-seccion">
+      <span className="muted">Animación</span>
+      {/* biome-ignore lint/a11y/useSemanticElements: la rejilla se ve como los demás campos del Inspector */}
+      <div className="anim-opciones" role="group" aria-label="Animación del clip">
+        {todas.map(({ id, nombre: n, puesta }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={puesta !== undefined}
+            className={`entrada-opcion ${puesta !== undefined ? 'activa' : ''}`}
+            onClick={() => cambiar(id, { quitar: puesta !== undefined })}
+          >
+            <span className={`entrada-previa anim-previa previa-anim-${id}`} aria-hidden="true" />
+            <span>{n}</span>
+          </button>
+        ))}
+      </div>
+      {choca.map(({ id, nombre: n }) => (
+        <span key={id} className="muted small">
+          {n} no se suma a{' '}
+          {animacionesQueChocan(id)
+            .map(nombre)
+            .join(', ')
+            .replace(/, ([^,]*)$/, ' ni $1')}
+          : elegir una quita la otra.
+        </span>
+      ))}
+      {todas.map(({ id, nombre: n, puesta }) => {
+        if (puesta === undefined) return null
+        // El último paso pasa del largo del bloque y `conAnimacion` lo deja en él: así se llega justo al final.
+        const pasos = Math.ceil((largoDe(id) - MIN_ANIMACION) / PASO_ANIMACION - 1e-6)
+        return (
+          <label key={id} className="rec-campo">
+            <span className="rec-campo-fila">
+              <span className="muted">Duración de {n}</span>
+              <b>{conComa(puesta)} s</b>
+            </span>
+            <input
+              type="range"
+              min={MIN_ANIMACION}
+              max={Number((MIN_ANIMACION + pasos * PASO_ANIMACION).toFixed(2))}
+              step={PASO_ANIMACION}
+              value={puesta}
+              aria-label={`Duración de ${n}`}
+              aria-valuetext={`${conComa(puesta)} s`}
+              onPointerDown={agarrar}
+              onChange={(e) => cambiar(id, { dur: Number(e.target.value) }, arrastrando.current)}
+            />
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * Los controles de la transición de una unión (Spec 22.D3): lo que dura y solo los ajustes que su tipo lleva
+ * (`PARAMS_TRANSICION`). Arrastrar un deslizador es un solo paso de deshacer; con el teclado, uno por tecla.
+ */
+function AjustesTransicion({
+  tipo,
+  dur,
+  params,
+  cambiar,
+  alAgarrar,
+  alSoltar
+}: {
+  tipo: string
+  dur: number
+  params?: ParamsTransicion
+  cambiar: (cambio: CambioTransicion, arrastrando: boolean) => void
+  alAgarrar: () => void
+  alSoltar: () => void
+}) {
+  const { arrastrando, agarrar } = useAgarre(alAgarrar, alSoltar)
+  const base = PARAMS_TRANSICION[tipo]
+  const deslizador = (
+    nombre: string,
+    dice: string,
+    valor: number,
+    [min, max, step]: [number, number, number],
+    cambio: (v: number) => CambioTransicion
+  ) => (
+    <label className="rec-campo">
+      <span className="rec-campo-fila">
+        <span className="muted">{nombre}</span>
+        <b>{dice}</b>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={valor}
+        aria-label={nombre}
+        aria-valuetext={dice}
+        onPointerDown={agarrar}
+        onChange={(e) => cambiar(cambio(Number(e.target.value)), arrastrando.current)}
+      />
+    </label>
+  )
+  const pastillas = <T extends string>(
+    nombre: string,
+    opciones: { id: T; nombre: string }[],
+    actual: T,
+    cambio: (id: T) => ParamsTransicion
+  ) => (
+    // biome-ignore lint/a11y/useSemanticElements: el grupo de pastillas se ve como los demás campos del Inspector
+    <div className="rec-campo" role="group" aria-label={nombre}>
+      <span className="muted">{nombre}</span>
+      <div className="rec-pills">
+        {opciones.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            className={`rec-pill${actual === o.id ? ' activa' : ''}`}
+            aria-pressed={actual === o.id}
+            onClick={() => cambiar({ params: cambio(o.id) }, false)}
+          >
+            {o.nombre}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+  const nombres = tipo === 'giro' ? SENTIDOS : DIRECCIONES
+  const fuerza = params?.fuerza ?? base?.fuerza
+  return (
+    <>
+      {deslizador('Duración', `${conComa(dur)} s`, dur, [0.15, 2, 0.05], (v) => ({ dur: v }))}
+      {base?.dirs &&
+        pastillas(
+          tipo === 'giro' ? 'Sentido' : 'Dirección',
+          base.dirs.map((id) => ({ id, nombre: nombres[id] ?? id })),
+          params?.dir ?? base.dirs[0],
+          (dir) => ({ dir })
+        )}
+      {base && pastillas('Curva', CURVAS_ANIM, params?.curva ?? base.curva, (curva) => ({ curva }))}
+      {fuerza !== undefined &&
+        deslizador('Fuerza', `${Math.round(fuerza * 100)} %`, fuerza, [0, 1, 0.05], (v) => ({
+          params: { fuerza: v }
+        }))}
+    </>
+  )
+}
+
 function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: EstiloSubtitulo }) {
   const { ed, error, cambiar } = useEdicion(sessionId)
   if (!ed) return null
@@ -4259,6 +4974,7 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
  */
 function SubtitulosPropiosEditor({
   sessionId,
+  donde,
   items,
   selId,
   palabraIdx,
@@ -4268,6 +4984,7 @@ function SubtitulosPropiosEditor({
   ahora
 }: {
   sessionId: string
+  donde: Donde
   items: SubtituloItem[]
   selId: string | undefined
   palabraIdx: number
@@ -4387,7 +5104,7 @@ function SubtitulosPropiosEditor({
     setErrorSubs('')
     try {
       const r = await api<{ ok: boolean; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', {
-        sesion: sessionId
+        ...donde
       })
       if (r.subtitulos?.length) {
         ponerFrases(
@@ -4479,7 +5196,8 @@ function SubtitulosPropiosEditor({
       {(errorSubs || error) && <span className="bad small">{errorSubs || error}</span>}
 
       {frase ? (
-        <div className="rec-seccion">
+        // Una por línea, como los textos: el deshacer del navegador no pasa de una a otra.
+        <div className="rec-seccion" key={idx}>
           <label className="rec-campo">
             <span className="muted">Texto de línea</span>
             <textarea
@@ -4707,4 +5425,346 @@ function useJson<T>(url?: string): T | undefined {
     }
   }, [url])
   return data
+}
+
+/**
+ * «Keyframes» en el Inspector de un clip o de una imagen encima: uno nuevo en el cabezal (`ahora`, desde que empieza la
+ * pieza), los que hay y los valores del elegido. `color`: los ajustes de color del elegido, que solo lleva un clip.
+ */
+function ControlesKeyframes({
+  keyframes: kfs,
+  ahora,
+  nuevo,
+  poner,
+  onIr,
+  color
+}: {
+  /** Los sueltos, en orden. */
+  keyframes: KeyframeTransform[]
+  ahora: number
+  /** El que se añade en `ahora`, con `elegido` a la vista. */
+  nuevo: (elegido?: KeyframeTransform) => KeyframeTransform
+  poner: (kfs: KeyframeTransform[]) => void
+  onIr: (t: number) => void
+  color?: (elegido: KeyframeTransform, cambiar: (cambio: Partial<KeyframeTransform>) => void) => ReactNode
+}) {
+  const [tElegido, setTElegido] = useState<number | null>(null)
+  const es = (k: KeyframeTransform, t: number) => Math.abs(k.t - t) < 0.02
+  const kfAct = tElegido === null ? kfs[0] : kfs.find((k) => es(k, tElegido))
+  const upKf = (cambio: Partial<KeyframeTransform>) =>
+    kfAct && poner(kfs.map((k) => (es(k, kfAct.t) ? { ...k, ...cambio } : k)))
+  return (
+    <div className="rec-seccion">
+      <div className="rec-campo-fila">
+        <span className="muted">Keyframes</span>
+        <button
+          type="button"
+          className="ghost small"
+          onClick={() => {
+            const existe = kfs.find((k) => Math.abs(k.t - ahora) < 0.05)
+            if (!existe) poner([...kfs, nuevo(kfAct)])
+            setTElegido(existe?.t ?? ahora)
+          }}
+        >
+          ◆ + en {ahora.toFixed(1)}s
+        </button>
+      </div>
+      {kfs.length > 0 && (
+        <div className="rec-kf-lista">
+          {kfs.map((k) => (
+            <button
+              key={k.t}
+              type="button"
+              className={`rec-kf-chip${kfAct && es(k, kfAct.t) ? ' activa' : ''}`}
+              onClick={() => {
+                setTElegido(k.t)
+                onIr(k.t)
+              }}
+            >
+              ◆ {k.t.toFixed(1)}s
+            </button>
+          ))}
+        </div>
+      )}
+      {kfAct && (
+        <>
+          <label className="rec-campo">
+            <span className="rec-campo-fila">
+              <span className="muted">Escala</span>
+              <b>{Math.round((kfAct.escala ?? 1) * 100)}%</b>
+            </span>
+            <input
+              type="range"
+              min={20}
+              max={250}
+              step={5}
+              value={Math.round((kfAct.escala ?? 1) * 100)}
+              onChange={(e) => upKf({ escala: Number(e.target.value) / 100 })}
+            />
+          </label>
+          <div className="rec-grid-2">
+            <label className="rec-campo">
+              <span className="muted">X ({Math.round((kfAct.x ?? 0) * 100)}%)</span>
+              <input
+                type="range"
+                min={-50}
+                max={50}
+                step={2}
+                value={Math.round((kfAct.x ?? 0) * 100)}
+                onChange={(e) => upKf({ x: Number(e.target.value) / 100 })}
+              />
+            </label>
+            <label className="rec-campo">
+              <span className="muted">Y ({Math.round((kfAct.y ?? 0) * 100)}%)</span>
+              <input
+                type="range"
+                min={-50}
+                max={50}
+                step={2}
+                value={Math.round((kfAct.y ?? 0) * 100)}
+                onChange={(e) => upKf({ y: Number(e.target.value) / 100 })}
+              />
+            </label>
+          </div>
+          <div className="rec-grid-2">
+            <label className="rec-campo">
+              <span className="muted">Rot ({Math.round(kfAct.rotacion ?? 0)}°)</span>
+              <input
+                type="range"
+                min={-45}
+                max={45}
+                step={1}
+                value={Math.round(kfAct.rotacion ?? 0)}
+                onChange={(e) => upKf({ rotacion: Number(e.target.value) })}
+              />
+            </label>
+            <label className="rec-campo">
+              <span className="muted">Opac ({Math.round((kfAct.opacidad ?? 1) * 100)}%)</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round((kfAct.opacidad ?? 1) * 100)}
+                onChange={(e) => upKf({ opacidad: Number(e.target.value) / 100 })}
+              />
+            </label>
+          </div>
+          {color?.(kfAct, upKf)}
+          <button
+            type="button"
+            className="ghost small"
+            onClick={() => {
+              poner(kfs.filter((k) => !es(k, kfAct.t)))
+              setTElegido(null)
+            }}
+          >
+            Quitar keyframe
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** El Inspector de una imagen encima del video (Spec 15.J2). `marco`: el cuadro del video; `t`: el segundo del cabezal. */
+function InspectorImagen({
+  imagen: im,
+  archivo,
+  marco,
+  t,
+  cambiar,
+  alAgarrar,
+  alSoltar,
+  onIr,
+  importando,
+  onOtroArchivo,
+  onEliminar
+}: {
+  imagen: ImagenEncima
+  archivo?: ArchivoEncima
+  marco: Medida
+  t: number
+  cambiar(cambio: Partial<ImagenEncima>, arrastrando?: boolean): void
+  alAgarrar(): void
+  alSoltar(): void
+  onIr(t: number): void
+  importando: boolean
+  onOtroArchivo(): void
+  onEliminar(): void
+}) {
+  const { arrastrando, agarrar } = useAgarre(alAgarrar, alSoltar)
+  const falta = archivo === 'falta'
+  // Sin alto propio, el del archivo con ese ancho.
+  const alto =
+    im.alto ?? (archivo && !falta ? (im.ancho * marco.ancho * archivo.alto) / archivo.ancho / marco.alto : undefined)
+  const largo = im.hasta - im.desde
+  const ahora = Math.round(clamp(t - im.desde, 0, largo) * 100) / 100
+  const porciento = (k: 'x' | 'y' | 'ancho' | 'alto', nombre: string, valor: number) => (
+    <CampoNumero
+      nombre={`${nombre} (%)`}
+      valor={valor * 100}
+      rango={[RANGOS_IMAGEN[k][0] * 100, RANGOS_IMAGEN[k][1] * 100]}
+      paso={1}
+      onCambio={(n) => cambiar({ [k]: n / 100 })}
+    />
+  )
+  const opacidad = Math.round((im.opacidad ?? 1) * 100)
+  return (
+    <>
+      <div className="rec-inspector-head">
+        <span className="rec-inspector-tipo">Imagen</span>
+        <span className="rec-inspector-nombre" title={nombreDeImagen(im)}>
+          {nombreDeImagen(im)}
+        </span>
+      </div>
+      <div className="rec-inspector-cuerpo">
+        {falta && (
+          <div className="rec-imagen-falta" role="alert">
+            <Icono de="alerta" />
+            <span>
+              Falta el archivo «{im.src.slice(im.src.lastIndexOf('/') + 1)}»: el video no se exporta sin él. Elige otra
+              imagen, que se queda en su sitio, o elimínala.
+            </span>
+          </div>
+        )}
+        <div className="rec-grid-2">
+          {porciento('x', 'X', im.x)}
+          {porciento('y', 'Y', im.y)}
+        </div>
+        <div className="rec-grid-2">
+          {porciento('ancho', 'Ancho', im.ancho)}
+          {alto !== undefined && porciento('alto', 'Alto', alto)}
+        </div>
+        {im.alto !== undefined && (
+          <button type="button" className="ghost small" onClick={() => cambiar({ alto: undefined })}>
+            Proporción original
+          </button>
+        )}
+        <CampoNumero
+          nombre="Rotación (°)"
+          valor={im.rotacion ?? 0}
+          rango={RANGOS_IMAGEN.rotacion}
+          paso={1}
+          onCambio={(rotacion) => cambiar({ rotacion })}
+        />
+        <label className="rec-campo">
+          <span className="rec-campo-fila">
+            <span className="muted">Opacidad</span>
+            <b>{opacidad}%</b>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={opacidad}
+            onPointerDown={agarrar}
+            onChange={(e) => cambiar({ opacidad: Number(e.target.value) / 100 }, arrastrando.current)}
+          />
+        </label>
+        <div className="rec-grid-2">
+          <CampoNumero
+            nombre="Inicio (s)"
+            valor={im.desde}
+            rango={[0, Number.POSITIVE_INFINITY]}
+            paso={0.1}
+            onCambio={(desde) => cambiar({ desde, hasta: desde + largo })}
+          />
+          <CampoNumero
+            nombre="Duración (s)"
+            valor={largo}
+            rango={[MIN_IMAGEN, Number.POSITIVE_INFINITY]}
+            paso={0.1}
+            onCambio={(d) => cambiar({ hasta: im.desde + d })}
+          />
+        </div>
+        <div className="rec-grid-2">
+          <CampoNumero
+            nombre="Entrada gradual (s)"
+            valor={im.fadeIn ?? 0}
+            rango={RANGOS_IMAGEN.fadeIn}
+            paso={0.1}
+            onCambio={(fadeIn) => cambiar({ fadeIn })}
+          />
+          <CampoNumero
+            nombre="Salida gradual (s)"
+            valor={im.fadeOut ?? 0}
+            rango={RANGOS_IMAGEN.fadeOut}
+            paso={0.1}
+            onCambio={(fadeOut) => cambiar({ fadeOut })}
+          />
+        </div>
+        <ControlesKeyframes
+          keyframes={im.keyframes ?? []}
+          ahora={ahora}
+          nuevo={() => {
+            const { x, y, escala, rotacion, opacidad } = interpolarTransform(im.keyframes, ahora)
+            return { t: ahora, x, y, escala, rotacion, opacidad }
+          }}
+          poner={(keyframes) => cambiar({ keyframes })}
+          onIr={(s) => onIr(im.desde + s)}
+        />
+        <div className="rec-acciones-col">
+          <button type="button" className="ghost small" disabled={importando} onClick={onOtroArchivo}>
+            {importando ? 'Importando…' : 'Elegir otra imagen'}
+          </button>
+          <button type="button" className="ghost small" onClick={onEliminar}>
+            Eliminar imagen
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** «1:05», «1:05.5», «65» o «65,5» → segundos; `undefined` si no se entiende. */
+function leerDuracion(texto: string): number | undefined {
+  const t = texto.trim().replace(',', '.')
+  const m = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(t)
+  if (!m) return undefined
+  const s = (m[1] ? Number(m[1]) * 60 : 0) + Number(m[2])
+  return Number.isFinite(s) ? s : undefined
+}
+
+/**
+ * «Duración» de un audio: se escribe (1:00, 45, 12.5) y se aplica con Enter o al salir; Escape lo deja como estaba. No
+ * pasa del final del archivo (`max`) ni baja de 0,2 s, el mínimo de la línea.
+ */
+function CampoDuracion(props: { segundos: number; max?: number; onCambio(s: number): void }) {
+  const [texto, setTexto] = useState<string | null>(null)
+  const actual = mmss(props.segundos, true)
+  const aplicar = () => {
+    const s = texto === null ? undefined : leerDuracion(texto)
+    setTexto(null)
+    if (s === undefined) return
+    const d = Math.round(clamp(s, 0.2, props.max ?? Number.POSITIVE_INFINITY) * 100) / 100
+    if (Math.abs(d - props.segundos) > 0.005) props.onCambio(d)
+  }
+  return (
+    <label className="rec-campo">
+      <span className="rec-campo-fila">
+        <span className="muted">Duración</span>
+        {props.max !== undefined && <span className="muted small">máx. {mmss(props.max, true)}</span>}
+      </span>
+      <input
+        type="text"
+        inputMode="decimal"
+        className="rec-input-txt mono"
+        aria-label="Duración del audio (minutos:segundos)"
+        title="Escribe la duración: 1:00, 45 o 12.5"
+        value={texto ?? actual}
+        onChange={(e) => setTexto(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={aplicar}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            setTexto(null)
+            requestAnimationFrame(() => (e.target as HTMLInputElement).blur())
+          }
+        }}
+      />
+    </label>
+  )
 }

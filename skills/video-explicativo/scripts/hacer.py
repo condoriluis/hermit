@@ -709,6 +709,10 @@ def declarar(m: dict) -> None:
                "ancho": int(doc.get("ancho") or 0), "alto": int(doc.get("alto") or 0), "duracion": total,
                "escenas": escenas, "subtitulos": doc.get("subtitulos") or [], "clips": doc.get("clips") or [],
                "sonido": sonido}
+    # El estilo propio de los subtítulos (el karaoke de Subtitulos.tsx, de escribir.mjs): con él, el Editor los
+    # muestra como capa editable (V8: palabras y estilo) y no como filas de solo lectura.
+    if doc.get("estiloSubtitulos"):
+        edicion["estiloSubtitulos"] = doc["estiloSubtitulos"]
     destino = RAIZ / "src" / "edicion.json"
     tmp = destino.parent / (destino.name + ".tmp")
     tmp.write_text(json.dumps(edicion, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
@@ -850,4 +854,5 @@ def main() -> None:
     paso(f"✓ listo: {video}\n  Mira {hoja(video)} (un cuadro cada 1.5 s) y {portada}.")
 
 
-main()
+if __name__ == "__main__":
+    main()

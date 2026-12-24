@@ -174,7 +174,8 @@ def grupos_de_lineas(palabras: list[tuple[float, float, str]], estilo: dict, anc
 
 
 def ass(palabras: list[tuple[float, float, str]], estilo: dict, ancho: int, alto: int) -> str:
-    """Un Dialogue por grupo de palabras; dentro, `{\\k}` por palabra: el karaoke las pinta en el acento al decirlas."""
+    """Un Dialogue por grupo de palabras. Cada una lleva el acento solo mientras se dice, como en la capa del Editor:
+    `\\t` cambia su color al empezar y al acabar. Con `\\k` lo llevarían las que faltan por decir."""
     vertical = alto > ancho
     letra = round(ancho * (estilo["tam_v"] if vertical else estilo["tam_h"]))
     margen = round(alto * estilo.get("margen_v" if vertical else "margen_h", 0.21 if vertical else 0.10))
@@ -184,19 +185,25 @@ def ass(palabras: list[tuple[float, float, str]], estilo: dict, ancho: int, alto
         "[Script Info]\nScriptType: v4.00+\n"
         f"PlayResX: {ancho}\nPlayResY: {alto}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n"
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Sub,{estilo['fuente']},{letra},{estilo['tinta']},{estilo['acento']},&H00000000,&H96000000,{estilo['negrita']},0,0,0,100,100,{estilo['espaciado']},0,1,{contorno},{sombra},{estilo.get('alineacion', 2)},60,60,{margen},1\n\n"
+        f"Style: Sub,{estilo['fuente']},{letra},{estilo['tinta']},{estilo['tinta']},&H00000000,&H96000000,{estilo['negrita']},0,0,0,100,100,{estilo['espaciado']},0,1,{contorno},{sombra},{estilo.get('alineacion', 2)},60,60,{margen},1\n\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
 
     lineas = []
     for g in grupos_de_lineas(palabras, estilo, ancho, alto):
         partes = []
+        cero = round(g[0][0] * 100)
         for ini, fin, texto in g:
             w = linea(texto)
             if not w:
                 continue
-            # \k va en centésimas de segundo; mínimo 1 para que no quede invisible.
-            partes.append("{\\k" + str(max(round((fin - ini) * 100), 1)) + "}" + w.upper() + " ")
+            # `\t` cuenta en ms desde que sale la línea. Cada cambio dura 1 ms y acaba en el segundo de la palabra; la
+            # que abre la línea ya sale con el acento. `\k1` no pinta nada: hace que libass dibuje cada palabra aparte.
+            # Sin él junta las del mismo color, y la línea tiembla menos de un píxel cada vez que el acento pasa.
+            a = (round(ini * 100) - cero) * 10
+            b = max((round(fin * 100) - cero) * 10, a + 10)
+            entra = f"\\1c{estilo['tinta']}&\\t({a - 1},{a},\\1c{estilo['acento']}&)" if a > 0 else f"\\1c{estilo['acento']}&"
+            partes.append(f"{{\\k1{entra}\\t({b - 1},{b},\\1c{estilo['tinta']}&)}}{w.upper()} ")
         if partes:
             lineas.append(f"Dialogue: 0,{tiempo(g[0][0])},{tiempo(g[-1][1])},Sub,,0,0,0,,{''.join(partes).rstrip()}")
     return cabeza + "\n".join(lineas) + "\n"

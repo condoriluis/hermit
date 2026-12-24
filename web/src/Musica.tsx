@@ -1,62 +1,35 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import { api } from './api'
-import { sinTildes } from './AppBase'
 import { Grupo } from './OpcionesBase'
 import { Icono } from './Iconos'
+import {
+  BuscaMusica,
+  categoriasDe,
+  duracionPista,
+  ListaMusica,
+  type Pista,
+  useFiltradas,
+  usePistasMusica
+} from './ListaMusica'
 import { Reproductor } from './Reproductor'
-import { CATEGORIA_GENERAL, pesoCategoria } from '../../shared/tipos-musica'
-import { mmss } from '../../shared/formato'
-
-type Pista = { nombre: string; titulo: string; categoria?: string; segundos?: number }
-
-const fmt = (s?: number) => (s ? mmss(Math.round(s)) : '—')
+import { CATEGORIA_GENERAL } from '../../shared/tipos-musica'
 
 /**
  * «Biblioteca de música» (Opciones → Música): las pistas de `data/musica/`, sin copyright, agrupadas por categoría,
  * que usa «Pasar a video». «Añadir música» copia el archivo a esa carpeta — también vale arrastrarlo ahí a mano— y la
- * categoría de cada una se cambia escribiendo en su etiqueta (Enter o al salir).
+ * categoría de cada una se cambia escribiendo en su etiqueta (Enter o al salir). La lista, la búsqueda y los grupos son
+ * los de `ListaMusica.tsx`, los mismos del panel Medios del Editor.
  */
 export function Musica() {
-  const [pistas, setPistas] = useState<Pista[] | null>(null)
-  const [error, setError] = useState('')
+  const { pistas, error, setError, cargar } = usePistasMusica()
   const [actual, setActual] = useState<Pista | null>(null)
   // Cada clic vuelve a empezar la pista: el reproductor se remonta con una clave nueva.
   const [vez, setVez] = useState(0)
   const [subiendo, setSubiendo] = useState(false)
   const [busca, setBusca] = useState('')
   const entrada = useRef<HTMLInputElement>(null)
-  const campoBusca = useRef<HTMLInputElement>(null)
-
-  const cargar = () =>
-    api<{ pistas: Pista[] }>('/api/musica')
-      .then((r) => setPistas(r.pistas))
-      .catch((e) => setError(mensaje(e, 'No pude leer la biblioteca.')))
-  useEffect(() => {
-    void cargar()
-  }, [])
-
-  // El buscador filtra por título, archivo y categoría, sin importar mayúsculas ni tildes.
-  const visibles = useMemo(() => {
-    const q = sinTildes(busca.trim())
-    if (!q) return pistas ?? []
-    return (pistas ?? []).filter((p) => sinTildes(`${p.titulo} ${p.nombre} ${p.categoria ?? ''}`).includes(q))
-  }, [pistas, busca])
-  const grupos = useMemo(() => {
-    const por = new Map<string, Pista[]>()
-    for (const p of visibles) {
-      const c = p.categoria?.trim() || CATEGORIA_GENERAL
-      por.set(c, [...(por.get(c) ?? []), p])
-    }
-    return [...por.entries()].sort(([a], [b]) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b, 'es'))
-  }, [visibles])
-  const sugerencias = useMemo(
-    () =>
-      [...new Set((pistas ?? []).map((p) => p.categoria?.trim() || CATEGORIA_GENERAL))].sort(
-        (a, b) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b, 'es')
-      ),
-    [pistas]
-  )
+  const visibles = useFiltradas(pistas, busca)
+  const sugerencias = categoriasDe(pistas)
 
   const añadir = async (archivo: File) => {
     setError('')
@@ -131,106 +104,70 @@ export function Musica() {
         ))}
       </datalist>
       {pistas && pistas.length > 0 && (
-        <label className="musica-busca" title="Buscar por nombre, formato o categoría">
-          <Icono de="buscar" />
-          <input
-            ref={campoBusca}
-            placeholder="Buscar pista"
-            aria-label="Buscar una pista"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setBusca(''), e.currentTarget.blur()
-            }}
-          />
-          {busca ? (
-            <button
-              type="button"
-              className="musica-busca-x"
-              title="Limpiar la búsqueda"
-              aria-label="Limpiar la búsqueda"
-              onClick={() => {
-                setBusca('')
-                campoBusca.current?.focus()
-              }}
-            >
-              <Icono de="cerrar" />
-            </button>
-          ) : (
-            <span className="musica-busca-n">
-              {visibles.length === pistas.length ? '' : `${visibles.length} de ${pistas.length}`}
-            </span>
-          )}
-        </label>
+        <BuscaMusica valor={busca} onCambio={setBusca} visibles={visibles.length} total={pistas.length} />
       )}
       {error && <p className="bad small">{error}</p>}
-      {!pistas ? (
-        <p className="muted small">Buscando la biblioteca…</p>
-      ) : visibles.length ? (
-        grupos.map(([categoria, lista]) => (
-          <div key={categoria} className="musica-seccion">
-            <div className="musica-cat">{categoria}</div>
-            {lista.map((p) => {
-              const sonando = actual?.nombre === p.nombre
-              return (
-                <div key={p.nombre} className={`item musica-item${sonando ? ' on' : ''}`}>
-                  <div className="fila">
-                    <span className="logo" aria-hidden="true">
-                      <Icono de="musica" />
-                    </span>
-                    <div className="fila-nombre">
-                      <strong>{p.titulo}</strong>
-                      <span className="una-linea">
-                        {(p.nombre.split('.').pop() ?? '').toUpperCase()} · {fmt(p.segundos)}
-                      </span>
-                    </div>
-                    <input
-                      className="musica-categoria"
-                      list="musica-categorias"
-                      defaultValue={p.categoria?.trim() || CATEGORIA_GENERAL}
-                      key={`${p.nombre}-${p.categoria ?? ''}`}
-                      aria-label={`Categoría de «${p.titulo}»`}
-                      title="Categoría: escribe una de la lista o una nueva"
-                      onBlur={(e) => void categorizar(p, e.currentTarget.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') e.currentTarget.blur()
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="boton musica-oido"
-                      title={sonando ? 'Detener — el reproductor de abajo pausa y busca' : `Escuchar «${p.titulo}»`}
-                      onClick={() => {
-                        if (sonando) setActual(null)
-                        else {
-                          setActual(p)
-                          setVez((v) => v + 1)
-                        }
-                      }}
-                    >
-                      <Icono de={sonando ? 'pausa' : 'play'} />
-                    </button>
-                  </div>
-                  {sonando && (
-                    <Reproductor
-                      key={`${p.nombre}-${vez}`}
-                      className="musica-fila-sonando"
-                      src={`/api/musica/sonido?pista=${encodeURIComponent(p.nombre)}`}
-                      autoPlay
-                    />
-                  )}
+      <ListaMusica
+        pistas={pistas}
+        busca={busca}
+        vacia={
+          <p className="muted small">
+            La biblioteca está vacía: añade tus pistas con «Añadir música» o copiándolas a data/musica/.
+          </p>
+        }
+        fila={(p) => {
+          const sonando = actual?.nombre === p.nombre
+          return (
+            <div key={p.nombre} className={`item musica-item${sonando ? ' on' : ''}`}>
+              <div className="fila">
+                <span className="logo" aria-hidden="true">
+                  <Icono de="musica" />
+                </span>
+                <div className="fila-nombre">
+                  <strong>{p.titulo}</strong>
+                  <span className="una-linea">
+                    {(p.nombre.split('.').pop() ?? '').toUpperCase()} · {duracionPista(p.segundos)}
+                  </span>
                 </div>
-              )
-            })}
-          </div>
-        ))
-      ) : busca.trim() ? (
-        <p className="muted small">Ninguna pista coincide con «{busca.trim()}».</p>
-      ) : (
-        <p className="muted small">
-          La biblioteca está vacía: añade tus pistas con «Añadir música» o copiándolas a data/musica/.
-        </p>
-      )}
+                <input
+                  className="musica-categoria"
+                  list="musica-categorias"
+                  defaultValue={p.categoria?.trim() || CATEGORIA_GENERAL}
+                  key={`${p.nombre}-${p.categoria ?? ''}`}
+                  aria-label={`Categoría de «${p.titulo}»`}
+                  title="Categoría: escribe una de la lista o una nueva"
+                  onBlur={(e) => void categorizar(p, e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                  }}
+                />
+                <button
+                  type="button"
+                  className="boton musica-oido"
+                  title={sonando ? 'Detener — el reproductor de abajo pausa y busca' : `Escuchar «${p.titulo}»`}
+                  onClick={() => {
+                    if (sonando) setActual(null)
+                    else {
+                      setActual(p)
+                      setVez((v) => v + 1)
+                    }
+                  }}
+                >
+                  <Icono de={sonando ? 'pausa' : 'play'} />
+                </button>
+              </div>
+              {sonando && (
+                <Reproductor
+                  key={`${p.nombre}-${vez}`}
+                  className="musica-fila-sonando"
+                  src={`/api/musica/sonido?pista=${encodeURIComponent(p.nombre)}`}
+                  autoPlay
+                />
+              )}
+            </div>
+          )
+        }}
+      />
     </Grupo>
   )
 }

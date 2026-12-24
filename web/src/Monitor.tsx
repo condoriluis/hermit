@@ -36,7 +36,7 @@ export type PropsDeVideo = {
   trabaja: boolean
   /** Lleva el estudio a la fase Video: tocar la línea de tiempo desde otra fase es querer verlo. */
   onVer(): void
-  /** Avisa cuando el monitor está en el editor CapCut, para que el estudio esconda el chat mientras se edita a mano. */
+  /** Avisa cuando el monitor está en la vista Editor, para que el estudio esconda el chat mientras se edita a mano. */
   onEditor?(editando: boolean): void
 }
 
@@ -249,6 +249,8 @@ export function useMonitor(
         if (d.fps) setInfo({ duracion: d.duracion, fps: d.fps, ancho: d.ancho, alto: d.alto })
         // La vista en vivo de una skill solo dice cuánto dura.
         else if (d.duracion) setInfo((i) => ({ fps: 30, ancho: 0, alto: 0, ...i, duracion: d.duracion }))
+        // Como en el MP4: el cabezal de la vista Editor puede venir de más allá de lo que dura esta vista.
+        if (d.duracion > 0 && reloj.current.get() > d.duracion) reloj.current.set(d.duracion)
         const m = deNuevo ? nuevo! : actual!
         ajustar(m)
         if (!deNuevo) return
@@ -297,6 +299,8 @@ export function useMonitor(
     onPause: () => setPlaying(false),
     onLoadedMetadata: (e: { currentTarget: HTMLVideoElement }) => {
       const v = e.currentTarget
+      // El cabezal de la vista Editor va hasta el final de la línea de tiempo, que puede pasar de este archivo.
+      if (Number.isFinite(v.duration) && reloj.current.get() > v.duration) reloj.current.set(v.duration)
       v.currentTime = reloj.current.get()
       v.playbackRate = ajustes.current.velocidad
       setInfo({ duracion: v.duration, fps: 30, ancho: v.videoWidth, alto: v.videoHeight })
@@ -445,7 +449,7 @@ export function Monitor({
   const armando = modo === 'vivo' && (!!m.marcos.nuevo || !!m.motor?.armando)
   const errorMotor = m.motor?.error
 
-  // La ventana flotante (como la de CapCut): el mismo marco cubriendo la columna del chat, de su misma altura, para
+  // La ventana flotante: el mismo marco cubriendo la columna del chat, de su misma altura, para
   // ver el video grande en pantallas chicas. Es el mismo nodo en el DOM — solo cambia su CSS— así que el video en
   // vivo sigue sonando y en el mismo segundo.
   const [flotante, setFlotante] = useState(false)
@@ -621,7 +625,7 @@ export function Monitor({
                   <span className="spinner" /> Actualizando
                 </span>
               )}
-              {/* El render del estilo en curso: el borde del marco se llena con su %, como en CapCut. */}
+              {/* El render del estilo en curso: el borde del marco se llena con su %. */}
               {m.progresoRender !== undefined && (
                 <div className="monitor-progreso" style={{ '--p': m.progresoRender } as React.CSSProperties}>
                   <span className="monitor-progreso-pct">{m.progresoRender}%</span>

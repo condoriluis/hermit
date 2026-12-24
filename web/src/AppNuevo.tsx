@@ -33,6 +33,81 @@ import {
   useStored
 } from './AppBase'
 import { Carteles, type AccionesCartel } from './AppEstante'
+import { Icono, type NombreIcono } from './Iconos'
+import type { FormatoVideo } from '../../shared/recortes'
+
+/** La card que arma un video a mano (Spec 15.I): no tiene skill; abre un Editor vacío en vez del compositor. */
+const VIDEO_MANUAL = 'video-manual'
+/** Las formas de un video manual, como las nombra el Editor (`FormatoVideo`), con su icono de forma. */
+const FORMAS_MANUAL: { valor: FormatoVideo; nombre: string; detalle: string; icono: NombreIcono }[] = [
+  { valor: 'vertical', nombre: 'Vertical', detalle: '9:16', icono: 'vertical' },
+  { valor: 'horizontal', nombre: 'Horizontal', detalle: '16:9', icono: 'horizontal' },
+  { valor: 'cuadrado', nombre: 'Cuadrado', detalle: '1:1', icono: 'cuadrada' }
+]
+
+/**
+ * Empezar un video manual: solo su nombre y su forma (la última elegida, recordada). Crea el proyecto vacío
+ * (`POST /api/recortes/nuevo`) y su hilo, que abre el Editor; ahí se sueltan los videos, las fotos y la música.
+ */
+function DialogoManual(props: {
+  card: Card
+  formato: FormatoVideo
+  onFormato(f: FormatoVideo): void
+  onCreated(id: string): void
+  onClose(): void
+}) {
+  const [nombre, setNombre] = useState('')
+  return (
+    <Confirm
+      title="Nuevo video manual"
+      action="Crear y abrir el editor"
+      onClose={props.onClose}
+      onConfirm={async () => {
+        const r = await api<{ id: string }>('/api/recortes/nuevo', {
+          cardId: props.card.id,
+          nombre: nombre.trim(),
+          formato: props.formato
+        })
+        props.onCreated(r.id)
+      }}
+    >
+      <div className="manual-dialogo">
+        <label className="manual-campo">
+          <span>Nombre</span>
+          <input
+            value={nombre}
+            maxLength={80}
+            placeholder="Mi video"
+            onChange={(e) => setNombre(e.currentTarget.value)}
+            aria-label="Nombre del video"
+          />
+        </label>
+        <fieldset className="manual-campo">
+          <legend>Formato</legend>
+          <div className="manual-formas">
+            {FORMAS_MANUAL.map((f) => (
+              <button
+                key={f.valor}
+                type="button"
+                aria-pressed={props.formato === f.valor}
+                className={props.formato === f.valor ? 'on' : ''}
+                onClick={() => props.onFormato(f.valor)}
+              >
+                <Icono de={f.icono} />
+                <b>{f.nombre}</b>
+                <small>{f.detalle}</small>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <p className="muted small">
+          Se abre el editor vacío: arrastra ahí tus videos, fotos y música. Si el primero es un video, el formato sigue
+          al video; se puede cambiar después.
+        </p>
+      </div>
+    </Confirm>
+  )
+}
 
 /**
  * Los videos terminados de un estilo, de sus hilos y de las carpetas de fuera que nombra la card. Se vuelven a pedir cuando
@@ -276,12 +351,21 @@ export function NewSession(props: {
 
   // Sin la cuenta del agente conectada, el video no podría empezar: el aviso de encima lo dice y no se manda.
   const [sinCuenta, setSinCuenta] = useState<boolean>()
+  // El video manual: elegir su card abre el diálogo de nombre y forma (la forma se recuerda como la de las demás).
+  const manual = card.id === VIDEO_MANUAL
+  const [nuevoManual, setNuevoManual] = useState(false)
+  const formaManual = FORMAS_MANUAL.find((f) => f.valor === formatos[VIDEO_MANUAL])?.valor ?? 'vertical'
 
   // Lo que hacen los carteles, siempre las mismas funciones (van memorizados) y con lo de ahora.
   const alCartel = useRef<AccionesCartel>(null as never)
   alCartel.current = {
-    // Sin videos terminados (sin previa) solo se elige: su galería saldría vacía.
-    elegir: (c) => (props.onPick(c), setDetalle(true), setEnEstilo(esDeVideo(c) && !!previas[c.id])),
+    // Sin videos terminados (sin previa) solo se elige: su galería saldría vacía. El video manual pide nombre y forma.
+    elegir: (c) => (
+      props.onPick(c),
+      setDetalle(true),
+      setEnEstilo(esDeVideo(c) && !!previas[c.id] && c.id !== VIDEO_MANUAL),
+      setNuevoManual(c.id === VIDEO_MANUAL)
+    ),
     duplicar: (c) => void duplicar(c),
     borrar: setBorrando
   }
@@ -590,9 +674,28 @@ export function NewSession(props: {
         </div>
         {/* Plegada la ficha, el compositor y las tarjetas de enlaces también se guardan: queda solo el
             estante de estilos y la barra del estilo para reabrirlos. */}
-        {detalle && composer}
+        {detalle &&
+          (manual ? (
+            <div className="manual-empezar">
+              <button type="button" className="primary" onClick={() => setNuevoManual(true)}>
+                <Icono de="mas" />
+                Nuevo video manual
+              </button>
+            </div>
+          ) : (
+            composer
+          ))}
         {detalle && <TarjetasEnlaces enlaces={enlaces} />}
       </div>
+      {manual && nuevoManual && (
+        <DialogoManual
+          card={card}
+          formato={formaManual}
+          onFormato={(f) => setFormatos({ ...formatos, [VIDEO_MANUAL]: f })}
+          onCreated={(id) => props.onCreated(id)}
+          onClose={() => setNuevoManual(false)}
+        />
+      )}
       {borrando && (
         <Confirm
           title={`¿Eliminar «${borrando.title}»?`}

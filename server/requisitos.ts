@@ -106,6 +106,22 @@ const version = (comando: string, patron: RegExp) => (app: string) =>
     () => null
   )
 
+/** La versión de FFmpeg más vieja que sirve (decisión 10 de la Spec 22): lo que piden las transiciones del export. */
+export const FFMPEG_MINIMO = 6
+const versionFfmpeg = version('ffmpeg -version', /ffmpeg version n?(\d+(?:\.\d+)+)/)
+
+/** Si la versión que dijo `ffmpeg -version` sirve. Una sin número (una compilación de git, `N-…`) se da por buena. */
+export function ffmpegAlcanza(version: string): boolean {
+  const mayor = /^(\d+)\./.exec(version)
+  return !mayor || Number(mayor[1]) >= FFMPEG_MINIMO
+}
+
+/** Lo que se dice de un FFmpeg que no sirve; nada si no hay ninguno o si sirve. */
+export const faltaFfmpeg = (version: string | null): string | undefined =>
+  version && !ffmpegAlcanza(version)
+    ? `Tienes FFmpeg ${version} y hace falta ${FFMPEG_MINIMO}.0 o uno más nuevo: Hermit baja el suyo.`
+    : undefined
+
 /** Los de `modulos` que faltan, sin importarlos (rembg tarda segundos en cargar). `null` si no hay Python. */
 async function modulosQueFaltan(app: string, modulos: string[]): Promise<string[] | null> {
   // Con comillas simples: las dobles las lee cmd.
@@ -601,7 +617,12 @@ const PIEZAS: Pieza[] = [
     id: 'ffmpeg',
     nombre: 'FFmpeg',
     para: 'Arma, mide y comprime los videos. Lo usan todos los estilos.',
-    mirar: version('ffmpeg -version', /ffmpeg version n?(\d+(?:\.\d+)+)/),
+    // Uno más viejo que `FFMPEG_MINIMO` cuenta como que falta: el que baja Hermit va primero en el PATH.
+    mirar: async (app) => {
+      const v = await versionFfmpeg(app)
+      return v !== null && ffmpegAlcanza(v) ? v : null
+    },
+    falta: async (app) => faltaFfmpeg(await versionFfmpeg(app)),
     instalar: instalarFfmpeg
   },
   {

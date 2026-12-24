@@ -40,5 +40,7 @@ export type ServerPush =
       type: 'recortes'
       proyecto: string
       evento: 'timeline' | 'render'
+      /** La marca de lo guardado, si lo que cambió fue la edición: quien la guardó la reconoce y no vuelve a leer. */
+      huella?: string
       estado?: { estado: string; progreso?: number; etapa?: string; codigo?: number }
     }

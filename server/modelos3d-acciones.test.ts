@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import test from 'node:test'
 import { MODELO3D_CARD } from '../shared/modelos3d.ts'
 import type { SessionMeta } from '../shared/types.ts'
+import { responderError } from './http.ts'
 import { idDe, mensajeNuevo, modelos3dAcciones } from './modelos3d-acciones.ts'
 
 test('el id sale del nombre, sin acentos ni signos', () => {
@@ -53,11 +54,18 @@ async function montar() {
       corridas.push({ args, cwd, glb: readFileSync(glb, 'latin1') })
       // Como modelos.py: arma el proyecto de prueba dentro de la carpeta temporal.
       mkdirSync(join(args[args.indexOf('--proyecto') + 1], 'public'), { recursive: true })
-      return args.includes('falla') ? { codigo: 1, salida: 'uno\nEl .glb pide KHR_x' } : { codigo: 0, salida: `vista\nimportado: ${idDe(args[args.indexOf('--nombre') + 1])}\n` }
+      return args.includes('falla')
+        ? { codigo: 1, salida: 'uno\nEl .glb pide KHR_x' }
+        : { codigo: 0, salida: `vista\nimportado: ${idDe(args[args.indexOf('--nombre') + 1])}\n` }
     }
   })
+  // Los errores se contestan como en `server/index.ts`.
   const server: Server = createServer(async (req, res) => {
-    if (!(await api.api(req, res, new URL(req.url!, 'http://x')))) res.writeHead(404).end('{}')
+    try {
+      if (!(await api.api(req, res, new URL(req.url!, 'http://x')))) res.writeHead(404).end('{}')
+    } catch (error) {
+      responderError(res, error)
+    }
   })
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -68,14 +76,24 @@ async function montar() {
   return { base, hilos, corridas, adjuntos, trabajo, cerrar }
 }
 
-const post = (url: string, cuerpo: unknown) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) })
+const post = (url: string, cuerpo: unknown) =>
+  fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) })
 
 test('POST /nuevo abre un hilo de la card oculta, cada uno en su carpeta', async () => {
   const m = await montar()
   try {
     const imagen = join(m.adjuntos, '1-ref.png')
     writeFileSync(imagen, 'png')
-    assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'Caja fuerte con rueda', referencia: imagen, model: 'claude-y' })).status, 200)
+    assert.equal(
+      (
+        await post(`${m.base}/api/modelos3d/nuevo`, {
+          descripcion: 'Caja fuerte con rueda',
+          referencia: imagen,
+          model: 'claude-y'
+        })
+      ).status,
+      200
+    )
     assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'Caja fuerte con rueda' })).status, 200)
     const [a, b] = m.hilos
     assert.equal(a.meta.cardId, MODELO3D_CARD.id)
@@ -88,8 +106,20 @@ test('POST /nuevo abre un hilo de la card oculta, cada uno en su carpeta', async
     assert.ok(existsSync(a.meta.cwd) && existsSync(b.meta.cwd))
     // Sin descripción, o con una imagen que no se subió desde Hermit, no abre nada.
     assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: '  ' })).status, 400)
-    assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'x', referencia: join(m.adjuntos, '..', 'fuera.png') })).status, 400)
-    assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'x', referencia: join(m.adjuntos, 'no-esta.png') })).status, 400)
+    assert.equal(
+      (
+        await post(`${m.base}/api/modelos3d/nuevo`, {
+          descripcion: 'x',
+          referencia: join(m.adjuntos, '..', 'fuera.png')
+        })
+      ).status,
+      400
+    )
+    assert.equal(
+      (await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'x', referencia: join(m.adjuntos, 'no-esta.png') }))
+        .status,
+      400
+    )
     assert.equal(m.hilos.length, 2)
   } finally {
     await m.cerrar()
@@ -100,7 +130,10 @@ test('POST /importar pasa el .glb a modelos.py y no deja nada temporal, salga bi
   const m = await montar()
   try {
     const glb = Buffer.from('glTF\x02\x00\x00\x00', 'latin1')
-    const r = await fetch(`${m.base}/api/modelos3d/importar?nombre=${encodeURIComponent('Robot Rojo')}&categoria=Objetos&licencia=CC0`, { method: 'POST', body: glb })
+    const r = await fetch(
+      `${m.base}/api/modelos3d/importar?nombre=${encodeURIComponent('Robot Rojo')}&categoria=Objetos&licencia=CC0`,
+      { method: 'POST', body: glb }
+    )
     assert.equal(r.status, 200)
     assert.deepEqual(await r.json(), { id: 'robot-rojo' })
     const { args, glb: recibido } = m.corridas[0]
@@ -114,8 +147,45 @@ test('POST /importar pasa el .glb a modelos.py y no deja nada temporal, salga bi
     assert.deepEqual(readdirSync(m.trabajo), [])
 
     assert.equal((await fetch(`${m.base}/api/modelos3d/importar`, { method: 'POST', body: glb })).status, 400)
-    assert.equal((await fetch(`${m.base}/api/modelos3d/importar?nombre=Moneda`, { method: 'POST', body: glb })).status, 409)
+    assert.equal(
+      (await fetch(`${m.base}/api/modelos3d/importar?nombre=Moneda`, { method: 'POST', body: glb })).status,
+      409
+    )
     assert.equal(m.corridas.length, 2)
+  } finally {
+    await m.cerrar()
+  }
+})
+
+/** Un POST de `trozos` por trozos, o con el `content-length` que se diga. Si le cortan la conexión, falla. */
+function subir(url: string, trozos: Iterable<Buffer>, cabeceras: Record<string, string> = {}) {
+  return new Promise<{ status?: number; datos: unknown }>((ok, mal) => {
+    const pedido = request(url, { method: 'POST', headers: cabeceras, agent: false }, async (res) => {
+      let texto = ''
+      for await (const trozo of res) texto += trozo
+      ok({ status: res.statusCode, datos: JSON.parse(texto) })
+      pedido.destroy()
+    })
+    pedido.on('error', mal)
+    pedido.setTimeout(30_000, () => pedido.destroy(new Error('no contestó')))
+    for (const trozo of trozos) pedido.write(trozo)
+    pedido.end()
+  })
+}
+
+test('POST /importar de más de 300 MB es 413 con su mensaje, no deja nada y se puede importar otro', async () => {
+  const m = await montar()
+  try {
+    const url = `${m.base}/api/modelos3d/importar?nombre=Enorme`
+    const max = 300 * 1024 * 1024
+    const grande = { status: 413, datos: { error: 'El archivo pasa de 300 MB.' } }
+    assert.deepEqual(await subir(url, [Buffer.alloc(1)], { 'content-length': String(max + 1) }), grande)
+    // Los mismos bytes 300 veces, y uno más.
+    const trozo = Buffer.alloc(1024 * 1024)
+    assert.deepEqual(await subir(url, [...Array<Buffer>(300).fill(trozo), Buffer.alloc(1)]), grande)
+    assert.equal(m.corridas.length, 0)
+    assert.deepEqual(existsSync(m.trabajo) ? readdirSync(m.trabajo) : [], [])
+    assert.equal((await subir(url, [Buffer.from('glTF')])).status, 200)
   } finally {
     await m.cerrar()
   }
