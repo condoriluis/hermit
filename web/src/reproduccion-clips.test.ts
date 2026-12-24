@@ -906,3 +906,44 @@ test('la vista previa pasa por una foto quieta con el reloj, sin tocar el video,
   assert.equal(env.a.imagen, null)
   assert.equal(env.a.src, 'esc-02.mp4')
 })
+
+test('Proyecto lista los videos y fotos que el proyecto declara: uno por archivo, con su nombre y su largo', () => {
+  const fuentes = [
+    { id: 'video-1', ruta: 'videos/Mi-toma.mp4', tipo: 'video' as const },
+    { id: 'imagen-1', ruta: 'imagenes/medio-0123456789abcdef.png', tipo: 'imagen' as const },
+    // El mismo video puesto dos veces: una sola fila.
+    { id: 'video-2', ruta: 'videos/Mi-toma.mp4', tipo: 'video' as const }
+  ]
+  const clips = [
+    { ...clip('video-1', 7.5), tipo: 'video' as const },
+    { ...foto('imagen-1', 6), nombre: 'imagen-1' },
+    { ...clip('video-2', 7.5), tipo: 'video' as const }
+  ]
+  assert.deepEqual(motor.mediosDelProyecto(fuentes, clips, { 'imagenes/medio-0123456789abcdef.png': 'Gato' }), [
+    { tipo: 'video', src: 'videos/Mi-toma.mp4', nombre: 'Mi-toma', duracion: 7.5 },
+    { tipo: 'imagen', src: 'imagenes/medio-0123456789abcdef.png', nombre: 'Gato', duracion: 0 }
+  ])
+  // Borrar su clip de la línea no lo quita de la lista: la fuente sigue declarada (si no, se perdería el archivo).
+  assert.equal(motor.mediosDelProyecto(fuentes, [], {}).length, 2)
+  assert.equal(motor.mediosDelProyecto(fuentes, [], {})[0].duracion, 0)
+  assert.deepEqual(motor.mediosDelProyecto(undefined, clips, {}), [])
+})
+
+test('con la línea vacía no hay nada que exportar; un audio o un texto solos sí se exportan', () => {
+  const p = programaDe(calcularPosiciones([clip('esc-01', 2)], {}), {}, (c) => c.ruta)
+  assert.equal(motor.lineaVacia([], [], []), true)
+  assert.equal(motor.lineaVacia(p, [], []), false)
+  assert.equal(motor.lineaVacia([], [{ id: 'mus-1' }], []), false)
+  assert.equal(motor.lineaVacia([], [], [{ id: 't1' }]), false)
+})
+
+test('una foto no tiene velocidad, reversa ni congelado; duplicarla sí', () => {
+  assert.deepEqual(motor.controlesDeClip('imagen'), {
+    velocidad: false,
+    reversa: false,
+    congelar: false,
+    duplicar: true
+  })
+  assert.deepEqual(motor.controlesDeClip('video'), { velocidad: true, reversa: true, congelar: true, duplicar: true })
+  assert.deepEqual(motor.controlesDeClip(undefined), { velocidad: true, reversa: true, congelar: true, duplicar: true })
+})
