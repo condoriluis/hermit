@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { Autor } from '../../shared/types'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { Cara, Icono, type Yo } from './ComunidadBase'
 import './Comunidad.css'
 
@@ -27,10 +27,12 @@ export function Perfil({ yo, onListo, onCerrar }: { yo: Yo; onListo(a: Autor): v
     setSubiendo(true)
     setError('')
     try {
-      const r = await fetch(`/api/comunidad/archivo?tipo=${encodeURIComponent(f.type)}`, { method: 'POST', body: f })
-      const j = (await r.json().catch(() => ({}))) as { llave?: string; url?: string; error?: string }
-      if (!r.ok || !j.llave || !j.url) throw new Error(j.error ?? 'No se pudo subir tu foto.')
-      setFoto({ llave: j.llave, url: j.url })
+      const { ok, datos } = await subirArchivo<{ llave: string; url: string }>(
+        `/api/comunidad/archivo?tipo=${encodeURIComponent(f.type)}`,
+        f
+      )
+      if (!ok || !datos?.llave || !datos.url) throw new Error(datos?.error ?? 'No se pudo subir tu foto.')
+      setFoto({ llave: datos.llave, url: datos.url })
     } catch (e) {
       setError(mensaje(e))
     } finally {

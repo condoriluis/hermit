@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom'
 import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import type { AdjuntoComunidad, AyudaMejora, OrigenMejora, PiezasDeTodos, VideoHecho } from '../../shared/types'
 import { deTipo } from '../../shared/types'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { Icono as IconoBase, type NombreIcono } from './Iconos'
 import { MarcaAgente } from './Logos'
 import './Escribir.css'
@@ -43,10 +43,12 @@ let siguiente = 0
 
 /** Sube una imagen a la comunidad: de una publicación o de un comentario. */
 export async function subirImagen(f: File): Promise<AdjuntoComunidad> {
-  const r = await fetch(`/api/comunidad/archivo?tipo=${encodeURIComponent(f.type)}`, { method: 'POST', body: f })
-  const j = (await r.json().catch(() => ({}))) as { llave?: string; url?: string; error?: string }
-  if (!r.ok || !j.llave || !j.url) throw new Error(j.error ?? `No se pudo subir ${f.name || 'la captura'}.`)
-  return { tipo: 'imagen', llave: j.llave, url: j.url }
+  const { ok, datos } = await subirArchivo<{ llave: string; url: string }>(
+    `/api/comunidad/archivo?tipo=${encodeURIComponent(f.type)}`,
+    f
+  )
+  if (!ok || !datos?.llave || !datos.url) throw new Error(datos?.error ?? `No se pudo subir ${f.name || 'la captura'}.`)
+  return { tipo: 'imagen', llave: datos.llave, url: datos.url }
 }
 
 export function Escribir(props: {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, EstadoVoz, ProveedorVoz, VozApi } from '../../shared/types'
 import { lineaVoz, MOTORES, motorDe } from '../../shared/voz'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { Picker } from './Composer'
 import { ElegirVoz, itemsDeVoz } from './ElegirVoz'
 import { Logo } from './Logos'
@@ -48,13 +48,11 @@ export function useVoz() {
     /** Clona tu voz y devuelve el estado nuevo, con ella entre las tuyas. */
     clonar: async (p: ProveedorVoz, nombre: string, audio: File): Promise<EstadoVoz> => {
       const q = new URLSearchParams({ nombre, archivo: audio.name })
-      const r = await fetch(`/api/voz/${p}/clonar?${q}`, {
-        method: 'POST',
-        headers: { 'content-type': audio.type || 'audio/wav' },
-        body: audio
-      })
-      const datos = await r.json().catch(() => ({ error: `El servidor respondió ${r.status}` }))
-      if (!r.ok) throw new Error(datos.error ?? `El servidor respondió ${r.status}`)
+      const r = await subirArchivo<EstadoVoz>(`/api/voz/${p}/clonar?${q}`, audio, audio.type || 'audio/wav')
+      const error = `El servidor respondió ${r.status}`
+      if (!r.ok) throw new Error(r.datos?.error ?? error)
+      // Lo que no es JSON se enseña como el error de la voz, aunque el estado sea bueno.
+      const datos = (r.datos ?? { error }) as EstadoVoz
       setEstado(datos)
       return datos
     },

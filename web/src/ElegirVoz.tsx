@@ -11,7 +11,7 @@ import {
   type Tono,
   TONOS
 } from '../../shared/voz'
-import { api } from './api'
+import { api, bajarArchivo } from './api'
 import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import type { UsoVoz } from './Voz'
@@ -178,8 +178,7 @@ function useOir(frase: string) {
       const a = new Audio()
       a.preload = 'auto'
       const entrada: { a: HTMLAudioElement; listo: Promise<void>; blob?: string } = { a, listo: Promise.resolve() }
-      entrada.listo = fetch(url)
-        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      entrada.listo = bajarArchivo(url, 'blob')
         .then((b) => void ((entrada.blob = URL.createObjectURL(b)), (a.src = entrada.blob), a.load()))
         .catch(() => void (a.src = url))
       audios.current.set(url, (e = entrada))
