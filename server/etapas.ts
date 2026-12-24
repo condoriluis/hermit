@@ -1241,6 +1241,8 @@ const NO_RENDER = [
   'revision',
   'portada',
   'trabajo',
+  // Lo que el Editor guarda de cada video de una carpeta con varios (`videosSueltos` de `server/recortes.ts`).
+  'editor/*/{recortes.json,revision,portada,audio,imagenes,videos,out}',
   '**/.*',
   '*.log'
 ]

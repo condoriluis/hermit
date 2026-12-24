@@ -60,8 +60,11 @@ export type EstadoEditorClips = {
   snap: boolean
 }
 
+export type HistorialEditor = Pick<EstadoEditorClips, 'undo' | 'redo'>
+
 export type AccionEditorClips =
-  | { type: 'INIT'; proyecto: string; snapshot: SnapshotEdicion; snap?: boolean }
+  /** `historial`: lo que se podía deshacer y rehacer, si se vuelve a un video que ya estaba abierto. */
+  | { type: 'INIT'; proyecto: string; snapshot: SnapshotEdicion; snap?: boolean; historial?: HistorialEditor }
   | { type: 'MUTAR'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
   | { type: 'ARRASTRE_INICIO' }
   | { type: 'ARRASTRE_MOVER'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
@@ -126,8 +129,8 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         proyecto: action.proyecto,
         present: action.snapshot,
         savedKey: claveSnapshot(action.snapshot),
-        undo: [],
-        redo: [],
+        undo: action.historial?.undo ?? [],
+        redo: action.historial?.redo ?? [],
         dragBase: null,
         seleccion: null,
         marca: undefined,

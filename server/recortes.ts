@@ -15,6 +15,11 @@
  *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
  *   POST /api/recortes/nuevo      {cardId, nombre?, formato?} → {id, proyecto}: un proyecto vacío (abajo)
  *
+ * Varios MP4 terminados en una carpeta (los de «Clips», issue 351): cada uno es su propio proyecto, en
+ * `editor/<nombre del MP4>/` (`videosSueltos`), con su edición, su copia sin editar, su portada y su export. Todas las
+ * rutas dicen cuál con `video` (o con su MP4 en `ruta`); sin decirlo, el GET abre el primero y trae `videos`, y las demás
+ * responden 409 con los nombres. Lo editado cuando la carpeta era un solo proyecto se reparte una vez (`repartir`).
+ *
  * Las fuentes declaradas (Spec 15.H): `recortes.json` puede nombrar en `fuentes` videos e imágenes del proyecto que van
  * en la pista principal, detrás de los que se descubren (`fuentesDeProyecto`). Un proyecto que tiene la clave se abre
  * aunque no tenga ninguno: es el proyecto vacío que crea `POST /api/recortes/nuevo` para una card de video, con su hilo
@@ -61,14 +66,14 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { copyFile, readFile } from 'node:fs/promises'
+import { copyFile, readFile, utimes } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { finished } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
-import { bytes, cuerpo, json } from './http.ts'
+import { bytes, cuerpo, ErrorHttp, json } from './http.ts'
 import { aLaPapelera, guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
@@ -104,11 +109,13 @@ import {
   normalizarTextos,
   nombraClip,
   proyectarSubtitulos,
+  renombrarClip,
   rutaDeFuente,
   type SegmentoVoz,
   segmentosDeVoz,
   serializarRecortes,
   sinExportPropio,
+  soloDelClip,
   subtitulosAGuardar,
   subtitulosDeClips,
   subtitulosGuardados,
@@ -150,9 +157,7 @@ import {
 import * as moduloPortada from '../skills/video-base/scripts/portada_html.mjs'
 import {
   aplicarAccionTimeline,
-  exportNegado,
   fuentesDelDoc,
-  pideRender,
   type AccionTimeline,
   type PedidoRender
 } from '../shared/recortes-acciones.ts'
@@ -182,7 +187,14 @@ type Clip = ClipRecorte
  * Los cuerpos de las rutas del Editor, con esquema y tope como pide la Spec 5 (`cuerpo(req, esquema)`). El esquema dice
  * la forma; lo demás de cada campo lo comprueba su ruta, como antes.
  */
-const DONDE = { sesion: z.string().optional(), ruta: z.string().optional(), proyecto: z.string().optional() }
+const DONDE = {
+  sesion: z.string().optional(),
+  ruta: z.string().optional(),
+  proyecto: z.string().optional(),
+  /** Cuál de los videos de una carpeta con varios MP4 terminados (`videosSueltos`). */
+  video: z.string().optional()
+}
+type Donde = z.output<z.ZodObject<typeof DONDE>>
 const PedidoPortada = z.object({ ...DONDE, ajustes: z.unknown().optional() })
 const PedidoVoz = z.object({
   ...DONDE,
@@ -276,8 +288,15 @@ function leerResta(linea: string): number | null | undefined {
 
 /** La carpeta del proyecto de un video: la de `out/` un nivel arriba, o la del propio video. */
 const proyectoDe = (video: string) => {
-  const dir = dirname(video)
+  let dir = dirname(video)
+  if (basename(dir) === 'redes' && basename(dirname(dir)) === 'out') dir = dirname(dir)
   return basename(dir).toLowerCase() === 'out' ? dirname(dir) : dir
+}
+
+/** Copia un archivo, con su carpeta si falta. */
+async function copiarA(origen: string, destino: string): Promise<void> {
+  mkdirSync(dirname(destino), { recursive: true })
+  await copyFile(origen, destino)
 }
 
 /** Solo rutas de archivo locales razonables para audios desprendidos. */
@@ -348,7 +367,12 @@ function leerMaestro(proyecto: string): MaestroDoc | null {
   return null
 }
 
-function mp4DeOut(proyecto: string): { nombre: string; ruta: string; t: number }[] {
+/** Un MP4 terminado del proyecto, con la fecha de su archivo. */
+type VideoTerminado = { nombre: string; ruta: string; t: number }
+
+function mp4DeOut(proyecto: string): VideoTerminado[] {
+  const suyo = videoDeCarpeta(proyecto)
+  if (suyo) return [suyo.video]
   const esValido = (f: string) => /\.mp4$/i.test(f) && !/^(_|borrador|render-)/i.test(f)
   const out = join(proyecto, 'out')
   if (existsSync(out)) {
@@ -373,6 +397,60 @@ function mp4DeOut(proyecto: string): { nombre: string; ruta: string; t: number }
     } catch {}
   }
   return []
+}
+
+/*
+ * Una carpeta con varios MP4 terminados (los de «Clips», issue 351): cada uno es su propio proyecto del Editor, en
+ * `editor/<nombre del MP4>/`. Ahí van su `recortes.json`, su `revision/` y sus medios, y desde ahí todo lo demás de este
+ * archivo trabaja como con cualquier proyecto de un solo MP4: `mp4DeOut` de esa carpeta es solo el suyo.
+ */
+
+/** La carpeta del Editor de un video de `padre`. `nombre` sale siempre de `videosSueltos`, nunca de una petición. */
+const carpetaDelVideo = (padre: string, nombre: string) => join(padre, 'editor', nombre)
+
+/** Los MP4 terminados de una carpeta por el nombre de su archivo (`mp4DeOut` llama `video-01` al que está solo). */
+const terminadosPorNombre = (proyecto: string): VideoTerminado[] =>
+  mp4DeOut(proyecto).map((v) => ({ ...v, nombre: basename(v.ruta, extname(v.ruta)) }))
+
+/** Si `proyecto` es la carpeta del Editor de un video, de quién es; nada si no lo es o si su MP4 ya no está. */
+function videoDeCarpeta(proyecto: string): { padre: string; video: VideoTerminado } | undefined {
+  const editor = dirname(proyecto)
+  if (basename(editor) !== 'editor') return undefined
+  const padre = dirname(editor)
+  const video = terminadosPorNombre(padre).find((v) => v.nombre === basename(proyecto))
+  return video && { padre, video }
+}
+
+/**
+ * Los videos que se editan cada uno por su lado: los de una carpeta con varios MP4 terminados. Uno que se quedó solo
+ * sigue así si ya tiene lo suyo en `editor/`. Vacío en los demás proyectos (un MP4, escenas, armado a mano).
+ */
+function videosSueltos(proyecto: string): VideoTerminado[] {
+  const videos = terminadosPorNombre(proyecto)
+  if (!videos.length || escenasDe(proyecto).length || armadoAMano(proyecto)) return []
+  const conLoSuyo = (nombre: string) =>
+    ['recortes.json', 'revision'].some((f) => existsSync(join(carpetaDelVideo(proyecto, nombre), f)))
+  return videos.length > 1 || conLoSuyo(videos[0].nombre) ? videos : []
+}
+
+/**
+ * Cuál de los `videos` era el que estaba solo cuando se editó: el `origen` de su copia sin editar o, si no se exportó,
+ * el único que ya estaba al guardar. Sin saberlo seguro, ninguno.
+ */
+function nombreDelSolo(padre: string, videos: VideoTerminado[], origen: string | undefined): string | undefined {
+  if (origen) return videos.find((v) => resolve(v.ruta) === resolve(origen))?.nombre
+  const guardado = statSync(join(padre, 'recortes.json'), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  const estaban = videos.filter((v) => v.t <= guardado)
+  return estaban.length === 1 ? estaban[0].nombre : undefined
+}
+
+/** Las escenas de `clips/` (`esc-NN.mp4`), en orden. */
+function escenasDe(proyecto: string): string[] {
+  const dir = join(proyecto, 'clips')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((f) => /^esc-\d+\.mp4$/i.test(f))
+    .sort()
 }
 
 /** `recortes.json` del proyecto, crudo; `undefined` si no hay o está roto. */
@@ -498,21 +576,16 @@ async function descubiertasDe(proyecto: string): Promise<{
   fuentes: FuenteVideo[]
   salidaPost?: string
 }> {
-  const dirClips = join(proyecto, 'clips')
-  if (existsSync(dirClips)) {
-    const escs = readdirSync(dirClips)
-      .filter((f) => /^esc-\d+\.mp4$/i.test(f))
-      .sort()
-    if (escs.length) {
-      return {
-        modo: 'clips',
-        fuentes: await Promise.all(
-          escs.map(async (f) => {
-            const ruta = join(dirClips, f)
-            return { nombre: basename(f, '.mp4'), ruta, duracion: await duracionClip(ruta), t: statSync(ruta).mtimeMs }
-          })
-        )
-      }
+  const escs = escenasDe(proyecto)
+  if (escs.length) {
+    return {
+      modo: 'clips',
+      fuentes: await Promise.all(
+        escs.map(async (f) => {
+          const ruta = join(proyecto, 'clips', f)
+          return { nombre: basename(f, '.mp4'), ruta, duracion: await duracionClip(ruta), t: statSync(ruta).mtimeMs }
+        })
+      )
     }
   }
   const terminados = armadoAMano(proyecto) ? undefined : await terminadosDe(proyecto)
@@ -526,7 +599,8 @@ async function terminadosDe(
   const outMp4 = mp4DeOut(proyecto)
   const maestro = leerMaestro(proyecto)
   if (maestro?.exportadoMtime && maestro.fuentes.length) {
-    const salAbs = isAbsolute(maestro.salida) ? maestro.salida : join(proyecto, maestro.salida)
+    // El export de un video suelto es siempre su MP4, diga lo que diga una copia de la carpeta: nunca encima de otro.
+    const salAbs = videoDeCarpeta(proyecto)?.video.ruta ?? resolve(proyecto, maestro.salida)
     const stSal = statSync(salAbs, { throwIfNoEntry: false })
     if (
       stSal &&
@@ -601,11 +675,6 @@ function renderViejo(proyecto: string): boolean {
   return false
 }
 
-/** Por qué no se exporta el proyecto (`exportNegado`, issue 165): en `post`, por cuántos MP4 terminados hay en `out/`. */
-function negadoDe(proyecto: string, modo: ModoProyecto): string | undefined {
-  return modo === 'post' ? exportNegado(modo, mp4DeOut(proyecto).length) : undefined
-}
-
 /**
  * Lo que un export `post` que salió bien deja y ya no sirve (issue 165): `revision/crudo.mkv`, el montaje sin audio de
  * `unir.py`, y las copias `revision/maestro-NN.mp4` que el `maestro.json` nuevo no nombra (de una vez con más fuentes).
@@ -631,8 +700,7 @@ function limpiarRestosPost(proyecto: string, doc: MaestroDoc): void {
 function tieneFuentesProyecto(proyecto: string): boolean {
   // Un proyecto que declara sus fuentes se abre aunque no tenga ninguna (el proyecto vacío, Spec 15.H).
   if (normalizarFuentes(recortesCrudos(proyecto))) return true
-  const dirClips = join(proyecto, 'clips')
-  if (existsSync(dirClips) && readdirSync(dirClips).some((f) => /^esc-\d+\.mp4$/i.test(f))) return true
+  if (escenasDe(proyecto).length) return true
   if (mp4DeOut(proyecto).length > 0) return true
   return !!leerMaestro(proyecto)?.fuentes.some((f) => existsSync(join(proyecto, f.maestro)))
 }
@@ -1517,20 +1585,16 @@ export function recortes(
     })
   }
 
-  /** La carpeta del proyecto pedida, con su card: por `sesion` (hilo), `ruta` (MP4) o `proyecto` (dentro de una card). */
-  function proyectoDePeticion(
-    sesion: string | undefined,
-    ruta: string | undefined,
-    proyectoDir?: string
-  ): { proyecto: string; cardId?: string } | null {
+  /** La carpeta pedida, con su card: por `sesion` (hilo), `ruta` (MP4) o `proyecto` (dentro de una card). */
+  function carpetaPedida({ sesion, ruta, proyecto }: Donde): { proyecto: string; cardId?: string } | null {
     if (sesion) {
       const meta = sessions.meta(sesion)
       if (!meta) return null
       const proyecto = folderOf(meta)
       return tieneFuentesProyecto(proyecto) ? { proyecto, cardId: meta.cardId } : null
     }
-    if (proyectoDir) {
-      const abs = resolve(proyectoDir)
+    if (proyecto) {
+      const abs = resolve(proyecto)
       const card = cardDeProyecto(abs)
       if (!card || !tieneFuentesProyecto(abs)) return null
       return { proyecto: abs, cardId: card.id }
@@ -1541,7 +1605,127 @@ export function recortes(
     return { proyecto: py, cardId: cardDeProyecto(py)?.id }
   }
 
-  async function leerDocumento(proyecto: string): Promise<{ modo: ModoProyecto; clipsBase: Clip[]; doc: RecortesDoc }> {
+  /**
+   * El proyecto del Editor que pide una petición. En una carpeta con varios videos, la del que diga `video` (o su MP4 en
+   * `ruta`, o su carpeta en `proyecto`): el que se pide se busca entre los que hay, y nunca forma una ruta. Sin decirlo,
+   * con `elPrimero` se abre el primero, y si no, 409 con sus nombres; uno que no está, 404 con los que quedan.
+   */
+  async function proyectoDePeticion(
+    donde: Donde,
+    elPrimero = false
+  ): Promise<{ proyecto: string; cardId?: string; video?: string; videos?: VideoTerminado[] } | null> {
+    const p = carpetaPedida(donde)
+    if (!p) return null
+    const deUno = basename(dirname(p.proyecto)) === 'editor' && !!cardDeProyecto(dirname(dirname(p.proyecto)))
+    const padre = deUno ? dirname(dirname(p.proyecto)) : p.proyecto
+    const videos = videosSueltos(padre)
+    const porRuta = !donde.sesion && !donde.proyecto && donde.ruta ? resolve(donde.ruta) : undefined
+    const pedido =
+      donde.video ||
+      (deUno ? basename(p.proyecto) : undefined) ||
+      videos.find((v) => porRuta && resolve(v.ruta) === porRuta)?.nombre
+    if (!videos.length && !pedido) return p
+    const nombres = videos.map((v) => `«${v.nombre}»`).join(', ')
+    if (!pedido && videos.length > 1 && !elPrimero)
+      throw new ErrorHttp(409, `Este proyecto tiene ${videos.length} videos: di cuál en \`video\`. Son ${nombres}.`)
+    const video = pedido ? videos.find((v) => v.nombre === pedido) : videos[0]
+    if (!video)
+      throw new ErrorHttp(
+        404,
+        videos.length
+          ? `Este proyecto no tiene un video «${pedido}». Tiene ${nombres}.`
+          : `Este proyecto no tiene varios videos: «${pedido}» sobra en \`video\`.`
+      )
+    await repartirEdicion(padre, videos)
+    return { proyecto: carpetaDelVideo(padre, video.nombre), cardId: p.cardId, video: video.nombre, videos }
+  }
+
+  /** Los repartos en marcha, por carpeta: el Editor pide varias cosas a la vez, y todas esperan al mismo. */
+  const repartiendo = new Map<string, Promise<void>>()
+  function repartirEdicion(padre: string, videos: VideoTerminado[]): Promise<void> {
+    const enMarcha = repartiendo.get(padre)
+    if (enMarcha) return enMarcha
+    const reparto = repartir(padre, videos).finally(() => repartiendo.delete(padre))
+    repartiendo.set(padre, reparto)
+    return reparto
+  }
+
+  /**
+   * Lo que se editó cuando la carpeta era un solo proyecto pasa una vez a la carpeta de cada video: su edición
+   * (`soloDelClip`), los medios que usa y su copia sin editar. Lo de antes se queda donde estaba, sin tocar. Primero se
+   * copia todo y después se escriben los `recortes.json` seguidos, sin esperas en medio: con uno escrito ya está hecho,
+   * y nada pisa lo que se edite después.
+   */
+  async function repartir(padre: string, videos: VideoTerminado[]): Promise<void> {
+    const deVideo = (nombre: string) => join(carpetaDelVideo(padre, nombre), 'recortes.json')
+    const hecho = () => videos.some((v) => existsSync(deVideo(v.nombre)))
+    const editado = existsSync(join(padre, 'recortes.json'))
+    const maestro = leerMaestro(padre)
+    if ((!editado && !maestro) || hecho()) return
+    const { modo, clips: enLinea } = await clipsMedidos(padre)
+    if (modo !== 'post') return
+    // Mientras estuvo solo, el video se llamaba `video-01` en lo guardado y en su copia sin editar.
+    const solo = 'video-01'
+    const nuevo = nombreDelSolo(padre, videos, maestro?.fuentes.find((f) => f.nombre === solo)?.origen)
+    const seLlama = enLinea.some((c) => c.nombre === solo)
+    const crudo = recortesCrudos(padre) as RecortesDoc | undefined
+    const linea = await leerDocumento(
+      padre,
+      nuevo && !seLlama && crudo?.clips ? renombrarClip(crudo, solo, nuevo) : crudo
+    )
+    const clips = linea.clipsBase.map((c) => (nuevo && c.nombre === solo ? { ...c, nombre: nuevo } : c))
+    // Sin nada guardado no hay edición que repartir: solo la copia sin editar.
+    const guardada: RecortesDoc = editado ? linea.doc : { version: 2, clips: {} }
+    const doc = nuevo ? renombrarClip(guardada, solo, nuevo) : guardada
+    const suyos = videos.filter((v) => clips.some((c) => c.nombre === v.nombre))
+    const partes = suyos.map((v) => ({
+      v,
+      carpeta: carpetaDelVideo(padre, v.nombre),
+      doc: soloDelClip(doc, clips, v.nombre)
+    }))
+    const copias: { ruta: string; maestro: MaestroDoc }[] = []
+    for (const { v, carpeta, doc: suya } of partes) {
+      const medios = [...(suya.audios ?? []), ...(suya.imagenes ?? [])].map((m) => m.src)
+      for (const src of new Set([...medios, ...(suya.fuentes ?? []).map((f) => f.ruta)])) {
+        const rel = rutaDeFuente(src)
+        if (rel && statSync(join(padre, rel), { throwIfNoEntry: false })?.isFile())
+          await copiarA(join(padre, rel), join(carpeta, rel))
+      }
+      // Solo el MP4 que escribió el export de la carpeta tiene su original en la copia; los demás lo son ellos mismos.
+      const original = clips.find((c) => c.nombre === v.nombre)?.ruta ?? v.ruta
+      if (!maestro || resolve(original) === resolve(v.ruta) || resolve(padre, maestro.salida) !== resolve(v.ruta))
+        continue
+      const nombreCopia = join('revision', 'maestro-01.mp4')
+      await copiarA(original, join(carpeta, nombreCopia))
+      const de = maestro.fuentes.find((f) => resolve(padre, f.maestro) === resolve(original))
+      copias.push({
+        ruta: join(carpeta, 'revision', 'maestro.json'),
+        maestro: {
+          modo: 'post',
+          salida: v.ruta,
+          exportadoMtime: maestro.exportadoMtime,
+          fuentes: [{ nombre: v.nombre, origen: v.ruta, maestro: nombreCopia, origenMtime: de?.origenMtime ?? 0 }]
+        }
+      })
+    }
+    if (hecho()) return
+    try {
+      for (const c of copias) guardar(c.ruta, JSON.stringify(c.maestro, null, 2))
+      for (const { v, carpeta, doc: suya } of partes) {
+        mkdirSync(carpeta, { recursive: true })
+        guardar(deVideo(v.nombre), JSON.stringify(suya, null, 1))
+      }
+    } catch (e) {
+      // A medias (un disco lleno) parecería hecho: se quita lo escrito, y la próxima petición lo intenta entero.
+      for (const { v } of partes) rmSync(deVideo(v.nombre), { force: true })
+      throw e
+    }
+  }
+
+  async function leerDocumento(
+    proyecto: string,
+    guardado: unknown = recortesCrudos(proyecto)
+  ): Promise<{ modo: ModoProyecto; clipsBase: Clip[]; doc: RecortesDoc }> {
     const { modo, clips } = await clipsMedidos(proyecto)
     const nombres = new Set(clips.map((c) => c.nombre))
     const duraciones = duracionesDe(clips)
@@ -1559,10 +1743,8 @@ export function recortes(
     let pistaAudio: EstadoPista | undefined
     let audioPistas: Record<string, EstadoPistaAudio> | undefined
     let fuentes: RecortesDoc['fuentes']
-    let guardado: unknown
     try {
-      const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
-      guardado = crudo
+      const crudo = guardado as { [clave: string]: unknown } | undefined
       fuentes = normalizarFuentes(crudo)
       audios = normalizarAudios(crudo)
       ajustes = normalizarRecortes(crudo, nombres, duraciones)
@@ -1645,11 +1827,19 @@ export function recortes(
   /**
    * La portada como la ve el export: el archivo que `unir.py` pegaría (`actual`), dónde va una nueva (ese mismo o, sin
    * ninguna, `portada.png`) y si el video sale vertical. En horizontal es la miniatura de YouTube y no entra al video.
+   * La de un video suelto es la de su estilo, junto a los demás (`portada/<nombre>`): ahí la buscan también las redes.
+   * Si solo hay una para todos, se ve, pero la nueva es suya y la de todos no se toca.
    */
   async function portadaDelExport(proyecto: string, cardId: string | undefined) {
     const { salida, formato } = await planDelExport(proyecto, cardId, await fuentesDeProyecto(proyecto))
-    const actual = portadaDe(proyecto, basename(salida, extname(salida)))
-    return { actual, destino: actual ?? join(proyecto, 'portada.png'), vertical: formato === 'vertical' }
+    const stem = basename(salida, extname(salida))
+    const padre = videoDeCarpeta(proyecto)?.padre
+    const actual = portadaDe(padre ?? proyecto, stem)
+    const propias = ['png', 'jpg'].map((ext) => join(padre ?? proyecto, 'portada', `${stem}.${ext}`))
+    const destino = padre
+      ? (propias.find((r) => r === actual) ?? propias[0])
+      : (actual ?? join(proyecto, 'portada.png'))
+    return { actual, destino, vertical: formato === 'vertical' }
   }
 
   /** Lo que el Editor sabe de la portada: si hay, su dirección (con su fecha, para que el navegador no la guarde vieja) y
@@ -1695,8 +1885,10 @@ export function recortes(
       const p = await portadaDelExport(proyecto, cardId)
       const nueva = await escalarPortada(imagen, p.vertical, extname(p.destino).toLowerCase() === '.jpg')
       if (!nueva) return { error: 'No pude abrir esa imagen: usa un PNG, un JPG o un WebP.', status: 400 }
-      const previa = p.actual ? await readFile(p.actual) : null
-      if (p.actual && (await papelera([p.actual])).length)
+      // La que se reemplaza, si la hay: la de todos los videos de la carpeta no es la de este.
+      const anterior = p.actual === p.destino ? p.actual : null
+      const previa = anterior ? await readFile(anterior) : null
+      if (anterior && (await papelera([anterior])).length)
         return {
           error: 'No pude mandar la portada de antes a la Papelera: puede que otro programa la tenga abierta.',
           status: 409
@@ -1825,6 +2017,23 @@ export function recortes(
     }
   }
 
+  /**
+   * `unir.py` busca la portada dentro de su carpeta, y la de un video suelto está con las de su estilo: se le deja una
+   * copia de la de ahora, con su fecha (la clave del export la mira), o ninguna si ya no hay.
+   */
+  async function traerPortada(proyecto: string): Promise<void> {
+    const suyo = videoDeCarpeta(proyecto)
+    if (!suyo) return
+    const dir = join(proyecto, 'portada')
+    rmSync(dir, { recursive: true, force: true })
+    const portada = portadaDe(suyo.padre, suyo.video.nombre)
+    if (!portada) return
+    const copia = join(dir, `${suyo.video.nombre}${extname(portada)}`)
+    await copiarA(portada, copia)
+    const { atime, mtime } = statSync(portada)
+    await utimes(copia, atime, mtime)
+  }
+
   async function lanzarRearme(
     proyecto: string,
     cardId: string | undefined,
@@ -1835,9 +2044,6 @@ export function recortes(
     const clips = info.fuentes.filter((f) => !f.tipo)
     if (!clips.length && !info.declara)
       return { error: 'Ese proyecto no tiene clips o video para exportar.', status: 404 }
-    // Varios MP4 terminados (los clips de «Clips»): el export los uniría encima del primero. Antes de copiar nada.
-    const negado = negadoDe(proyecto, info.modo)
-    if (negado) return { error: negado, status: 409 }
     if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4')))
       return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
     if (!existsSync(unir)) return { error: 'No encuentro unir.py en las skills.', status: 500 }
@@ -1918,7 +2124,8 @@ export function recortes(
     // En los estilos del motor (post con `final.py`) la composición lee `public/edicion.json`: si `src/` o `public/`
     // quedaron más nuevos que el MP4 hay que re-dibujarla primero —las copias `maestro-*` y el `--fuentes` se arman
     // después, ya sobre el video nuevo— y luego `unir.py` aplica audio, textos y el preset. Un solo «Exportar MP4».
-    const final = info.modo === 'post' ? finalDelEstilo(card) : undefined
+    // Un video suelto no: el `final.py` rehace la carpeta entera, con los demás.
+    const final = info.modo === 'post' && !videoDeCarpeta(proyecto) ? finalDelEstilo(card) : undefined
     const necesitaRender = !!final && renderViejo(proyecto)
     const pctUnir = (p: number) =>
       necesitaRender ? Math.min(99, 65 + Math.round((p / 100) * 35)) : Math.min(99, Math.max(0, p))
@@ -1960,6 +2167,7 @@ export function recortes(
       if (info.modo === 'post') {
         const previo = leerMaestro(proyecto)
         salidaPost = plan.salida
+        await traerPortada(proyecto)
         // Cuando las fuentes son las copias `maestro-*` de la vez anterior, el origen real está en `previo.fuentes`:
         // tras un `final.py` hay que recopiar desde ahí —la copia quedó con los píxeles del video viejo—.
         const origenDe = new Map((previo?.fuentes ?? []).map((f) => [resolve(join(proyecto, f.maestro)), f.origen]))
@@ -2119,9 +2327,19 @@ export function recortes(
     const q = url.searchParams.get('sesion') ?? ''
     const qr = url.searchParams.get('ruta') ?? ''
     const qp = url.searchParams.get('proyecto') ?? ''
+    const qv = url.searchParams.get('video') ?? ''
+    /** Dónde trabaja la petición: lo que diga su cuerpo y, lo que no, su dirección. */
+    const dondeDe = (d: Donde = {}): Donde => ({
+      sesion: d.sesion || q || undefined,
+      ruta: d.ruta || qr || undefined,
+      proyecto: d.proyecto || qp || undefined,
+      video: d.video || qv || undefined
+    })
+    const comoConsulta = (donde: Donde) =>
+      new URLSearchParams(Object.entries(donde).filter((e): e is [string, string] => !!e[1])).toString()
     // Los proxies de la vista previa (`server/proxies.ts`): el proyecto se nombra igual que en las demás rutas.
     if (url.pathname.startsWith('/api/recortes/prox') && req.method === 'GET') {
-      const p = proyectoDePeticion(q || undefined, qr || undefined, qp || undefined)
+      const p = await proyectoDePeticion(dondeDe())
       if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
       return proxiesApi(req, res, url, p.proyecto, () => clipsDe(p.proyecto))
     }
@@ -2143,7 +2361,7 @@ export function recortes(
     // Importar de la computadora: el cuerpo crudo, como «Añadir música». Un audio a `audio/`; un video a `videos/` y una
     // foto a `imagenes/`, que la interfaz pone en la pista principal (Spec 15.I).
     if (url.pathname === '/api/recortes/importar' && req.method === 'POST') {
-      const p = proyectoDePeticion(q || undefined, qr || undefined, qp || undefined)
+      const p = await proyectoDePeticion(dondeDe())
       if (!p) {
         req.resume()
         json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' })
@@ -2167,13 +2385,13 @@ export function recortes(
       const esLectura = ['/ajustes', '/cuadro', '/fuente'].includes(sub) && req.method === 'GET'
       if (sub !== '' && !esDeshacer && !esAplicar && !esLectura) return false
       const d: z.output<typeof PedidoPortada> = esDeshacer || esAplicar ? await cuerpo(req, PedidoPortada) : {}
-      const donde = { sesion: d.sesion || q, ruta: d.ruta || qr, proyecto: d.proyecto || qp }
-      const p = proyectoDePeticion(donde.sesion || undefined, donde.ruta || undefined, donde.proyecto || undefined)
+      const donde = dondeDe(d)
+      const p = await proyectoDePeticion(donde)
       if (!p) {
         req.resume()
         return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
       }
-      const consulta = new URLSearchParams(Object.entries(donde).filter((e) => !!e[1])).toString()
+      const consulta = comoConsulta(donde)
       if (sub === '/ajustes') return json(res, 200, await ajustesDelDialogo(p.proyecto, p.cardId, consulta))
       if (sub === '/cuadro') {
         const t = Number(url.searchParams.get('t') ?? Number.NaN)
@@ -2228,7 +2446,7 @@ export function recortes(
       const esGuardarVoz = sub === '' && req.method === 'POST'
       if (!esEstadoVoz && !esRegenerar && !esGuardarVoz) return false
       const d: z.output<typeof PedidoVoz> = esEstadoVoz ? {} : await cuerpo(req, PedidoVoz)
-      const p = proyectoDePeticion(d.sesion || q || undefined, d.ruta || qr || undefined, d.proyecto || qp || undefined)
+      const p = await proyectoDePeticion(dondeDe(d))
       if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
       if (esEstadoVoz) return json(res, 200, { regenerando: regenerando.get(p.proyecto) ?? null })
       if (esRegenerar) {
@@ -2346,9 +2564,7 @@ export function recortes(
       return (json(res, 200, { id: meta.id }), true)
     }
 
-    let sesion: string | undefined
-    let ruta: string | undefined
-    let proyectoParam: string | undefined
+    let donde: Donde
     let recs: unknown
     let cardIdPeticion: string | undefined
     let medio: { origen?: unknown; id?: unknown } = {}
@@ -2357,14 +2573,10 @@ export function recortes(
     let audioPeticion: { soloAudio?: unknown; audioId?: unknown } = {}
     let accionesBody: { accion?: AccionTimeline; acciones?: AccionTimeline[] } | undefined
     if (esGet || esTimelineGet || esAudios || esEstado || esTiras || esHoja || esOnda) {
-      sesion = q || undefined
-      ruta = qr || undefined
-      proyectoParam = qp || undefined
+      donde = dondeDe()
     } else {
       const d = await cuerpo(req, esGuardar ? PedidoGuardar : PedidoEditor, { max: MAX_EDITOR })
-      sesion = d.sesion || undefined
-      ruta = d.ruta || undefined
-      proyectoParam = d.proyecto || undefined
+      donde = { sesion: d.sesion, ruta: d.ruta, proyecto: d.proyecto, video: d.video }
       recs = d.recortes
       cardIdPeticion = d.cardId
       medio = { origen: d.origen, id: d.id }
@@ -2375,11 +2587,11 @@ export function recortes(
       if (esAcciones) accionesBody = { accion: d.accion, acciones: d.acciones } as typeof accionesBody
     }
 
-    const p = proyectoDePeticion(sesion, ruta, proyectoParam)
+    const p = await proyectoDePeticion(donde, esGet)
     if (!p)
       return (
         json(res, esGet || esTimelineGet || esAudios || esEstado || esTiras || esHoja || esOnda ? 404 : 403, {
-          error: sesion ? 'Ese hilo no tiene clips para recortar.' : 'Fuera de las carpetas de tus piezas'
+          error: donde.sesion ? 'Ese hilo no tiene clips para recortar.' : 'Fuera de las carpetas de tus piezas'
         }),
         true
       )
@@ -2643,11 +2855,11 @@ export function recortes(
         subtitulos = linea.subtitulos
         subtitulosAuto = linea.auto
       } else subtitulos = proyectarSubtitulos(subtitulos, posSubs)
-      const negado = negadoDe(proyecto, modo)
       return (
         json(res, 200, {
           proyecto,
           modo,
+          ...(p.videos ? { video: p.video, videos: p.videos } : {}),
           clips: clipsRespuesta,
           ...(fuentes ? { fuentes } : {}),
           ...(voces ? { voces, vozEnMp4: await vozEnMp4(proyecto, voces) } : {}),
@@ -2666,13 +2878,7 @@ export function recortes(
           ...(pistaVideo ? { pistaVideo } : {}),
           ...(pistaAudio ? { pistaAudio } : {}),
           ...(audioPistas ? { audioPistas } : {}),
-          portada: infoPortada(
-            await portadaDelExport(proyecto, cardId),
-            new URLSearchParams(
-              Object.entries({ sesion, ruta, proyecto: proyectoParam }).filter((e): e is [string, string] => !!e[1])
-            ).toString()
-          ),
-          ...(negado ? { exportNegado: negado } : {}),
+          portada: infoPortada(await portadaDelExport(proyecto, cardId), comoConsulta({ ...donde, video: p.video })),
           estado: estadoDe(proyecto)
         }),
         true
@@ -2750,15 +2956,9 @@ export function recortes(
           : []
       if (!lista.length) return (json(res, 400, { error: 'Envía `accion` o `acciones`.' }), true)
 
-      const { modo: modoAcc, clipsBase, doc: inicial } = await leerDocumento(proyecto)
+      const { clipsBase, doc: inicial } = await leerDocumento(proyecto)
       if (!clipsBase.length && !inicial.fuentes)
         return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
-      // Un lote con `render` en un proyecto que no se exporta se niega entero, antes de aplicar nada (issue 165).
-      const negadoAcc = pideRender(lista) ? negadoDe(proyecto, modoAcc) : undefined
-      if (negadoAcc) {
-        json(res, 409, { error: negadoAcc })
-        return true
-      }
 
       const revision = join(proyecto, 'revision')
       mkdirSync(revision, { recursive: true })
@@ -2818,10 +3018,12 @@ export function recortes(
           else if (r.cambiado) docCambiado = true
           if (r.regenerarVoz) regenPedidas.push(r.regenerarVoz)
           if (r.portada) {
-            // `setCover`: solo una imagen que ya esté dentro de la carpeta del proyecto.
-            const abs = resolve(proyecto, r.portada)
-            const dentro = abs.startsWith(resolve(proyecto) + sep)
-            if (!dentro || !statSync(abs, { throwIfNoEntry: false })?.isFile())
+            // `setCover`: solo una imagen que ya esté dentro de la carpeta del proyecto (la de todos, si es un video suelto).
+            const carpetas = [proyecto, videoDeCarpeta(proyecto)?.padre ?? proyecto].map((c) => resolve(c))
+            const abs = carpetas
+              .map((c) => resolve(c, r.portada as string))
+              .find((f) => statSync(f, { throwIfNoEntry: false })?.isFile())
+            if (!abs || !carpetas.some((c) => abs.startsWith(c + sep)))
               throw new Error(`La portada tiene que ser una imagen dentro del proyecto: «${r.portada}» no lo es.`)
             portadaPedida = abs
           }
@@ -2946,6 +3148,8 @@ export function recortes(
         const fuente = rutaSegura(a.src)
         if (!fuente) return (json(res, 400, { error: `Ruta de audio no permitida: ${a.src}` }), true)
       }
+      // La carpeta de un video suelto nace con lo primero que se guarda.
+      if (p.videos) mkdirSync(proyecto, { recursive: true })
       guardar(
         join(proyecto, 'recortes.json'),
         JSON.stringify(
