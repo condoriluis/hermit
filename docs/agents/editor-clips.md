@@ -259,10 +259,10 @@ Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; audito
   suelto la ruta es siempre el MP4 de su carpeta. Abrir no reescribe nada; el siguiente export guarda las rutas nuevas.
   - `archivos` lleva también la ruta vieja que nombra una pista separada (`origenClip`), tal como está en
     `recortes.json`. La música y los demás audios guardados con ruta entera no pasan por aquí.
-  - Límite: que el MP4 de `out/` es el del último export se sabe por su fecha. Una copia que no la conserva (`cp -r`,
-    algunos ZIP y memorias USB) se abre como si el estilo hubiera rehecho el video: exportarla edita otra vez lo ya
-    editado y pisa su propia copia sin editar. La carpeta original no se toca, y los de copia `limpia` no dependen de
-    la fecha.
+  - Que el MP4 de `out/` es el del último export, y no uno que el estilo rehízo, lo dice `esElExportado`, al abrir y antes
+    de copiar el original: por su fecha (`exportadoMtime`) o, si la copia no la conservó (`cp -r`, un ZIP, una memoria
+    USB), por su tamaño y su sha256 (`exportado`), que solo se calcula con el mismo tamaño y una vez por archivo y fecha.
+    Un `maestro.json` de antes no los tiene: ahí solo vale la fecha, hasta su siguiente export.
 - **`HERMIT_RENDER=editor`.** Cuando el export corre el `final.py` del estilo, porque `src/` o `public/` son más nuevos
   que el MP4, se lo corre con esa variable. Significa que la persona pidió este render desde el Editor, con sus cambios
   (`recortes.json`, `public/edicion.json`). Un `final.py` que solo rehace un final ya hecho si se lo piden lo toma como

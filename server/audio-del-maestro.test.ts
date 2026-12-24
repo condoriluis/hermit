@@ -240,15 +240,27 @@ async function exportada(t: TestContext, varios: boolean) {
   return { ...app, video, mp4, maestro, copia, guardado, ondaDeAntes: await app.onda(video) }
 }
 
+/** Lo que dura la imagen de un MP4, en segundos. */
+const duraImagen = (archivo: string) =>
+  Number(
+    spawnSync('ffprobe', [
+      ...['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0'],
+      archivo
+    ]).stdout
+  )
+
 for (const varios of [false, true])
-  for (const copiada of [false, true])
-    test(`la carpeta ${copiada ? 'copiada' : 'movida'} con ${varios ? 'varios MP4' : 'un MP4'} se edita y se exporta sola`, {
+  for (const como of ['movida', 'copiada', 'copiada sin sus fechas'])
+    test(`la carpeta ${como} con ${varios ? 'varios MP4' : 'un MP4'} se edita y se exporta sola`, {
       skip: !hay
     }, async (t) => {
       const c = await exportada(t, varios)
       const nueva = join(dirname(c.suyo), 'otra')
-      if (copiada) cpSync(c.suyo, nueva, { recursive: true, preserveTimestamps: true })
+      const copiada = como !== 'movida'
+      const original = readFileSync(join(c.suyo, c.copia))
+      if (copiada) cpSync(c.suyo, nueva, { recursive: true, preserveTimestamps: como === 'copiada' })
       else renameSync(c.suyo, nueva)
+      if (como === 'copiada sin sus fechas') utimesSync(join(nueva, c.mp4), new Date(), new Date(Date.now() - 30_000))
       const antes = copiada ? contenido(c.suyo) : []
       c.pasarA(nueva)
 
@@ -268,6 +280,8 @@ for (const varios of [false, true])
         await c.exportar(conFps(fps), c.video)
         if (copiada) assert.deepEqual(contenido(c.suyo), antes, 'la carpeta original no cambia ni un byte')
         assert.deepEqual(tonosDe(join(nueva, c.mp4)), tramo(TONOS), `a ${fps}`)
+        assert.ok(Math.abs(duraImagen(join(nueva, c.mp4)) - 4) < 0.1, 'la imagen, recortada una sola vez')
+        assert.ok(readFileSync(join(nueva, c.copia)).equals(original), 'la copia sin editar')
         assert.equal(await c.previa(c.video), join(nueva, c.copia))
         assert.equal(await c.onda(c.video), c.ondaDeAntes)
       }
@@ -333,4 +347,31 @@ test('un MP4 editado solo conserva lo suyo si la carpeta se copia y después apa
   await c.exportar(conFps(25), suyo)
   assert.deepEqual(tonosDe(join(nueva, c.mp4)), tramo(TONOS))
   assert.deepEqual(contenido(c.suyo), antes)
+})
+
+test('con otra fecha, el MP4 es el del último export solo si su contenido es el mismo', { skip: !hay }, async (t) => {
+  const c = await exportada(t, false)
+  const [mp4, copia, maestro] = [c.mp4, c.copia, c.maestro].map((f) => join(c.suyo, f))
+  const abre = async () => resolve((await c.datos()).clips[0].ruta)
+  const fechar = (hace: number) => utimesSync(mp4, new Date(), new Date(Date.now() - hace * 1000))
+  const exportado = readFileSync(mp4)
+  fechar(100)
+  assert.equal(await abre(), copia)
+
+  // Otro video que pesa lo mismo es otro video.
+  const otro = Buffer.from(exportado)
+  otro[otro.length - 1] ^= 1
+  writeFileSync(mp4, otro)
+  fechar(200)
+  assert.equal(await abre(), mp4)
+  writeFileSync(mp4, exportado)
+  fechar(300)
+  assert.equal(await abre(), copia)
+
+  // Un `maestro.json` de antes no anotó el contenido: solo vale la fecha, como siempre.
+  const { exportado: _, ...deAntes } = JSON.parse(readFileSync(maestro, 'utf8'))
+  writeFileSync(maestro, JSON.stringify(deAntes))
+  assert.equal(await abre(), mp4)
+  writeFileSync(maestro, JSON.stringify({ ...deAntes, exportadoMtime: statSync(mp4).mtimeMs }))
+  assert.equal(await abre(), copia)
 })
