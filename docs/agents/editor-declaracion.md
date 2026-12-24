@@ -11,8 +11,8 @@ editable** en el Editor: escenas, clip, video, audio, textos, subtítulos, sonid
 agente conozca bien la línea de tiempo.
 
 Hoy eso pasa en **11 de los 13 estilos** por la declaración (`src/edicion.json`). Los **2 estilos de clips** no la
-necesitan: **frutinovela** (modo `clips`: el Editor lee su `recortes.json` y los propios `clips/`) y **video-clips** (modo
-`post`, sin plantilla: sus clips de `out/redes/` ya salen como fuentes de video). Los que no lo hacían eran los 5 estilos
+necesitan: **frutinovela** (modo `clips`: el Editor lee su `recortes.json` y los propios `clips/`) y **video-clips** (sin
+plantilla: `hacer.py` deja en cada `editor/<clip>/` un `recortes.json` con el gancho y los subtítulos, issue 371). Los que no lo hacían eran los 5 estilos
 del grupo B con plantilla —explicativo, el-diff, reel-collage, video-propio y stickman—, que entregaban el MP4 pero el
 Editor no podía mostrar sus pistas porque su pipeline nunca escribía la declaración.
 
@@ -343,7 +343,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
-| video-clips       | clips           | No aplica (sin plantilla; sus clips de `out/redes/` ya son fuentes) | No aplica (solo `hacer.py`) | No aplica         |
+| video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |
 | frutinovela       | clips           | No aplica (el Editor lee su `recortes.json`)                        | No aplica                   | No aplica         |
 
 ## Fases
@@ -468,9 +468,9 @@ Confirmado en código: ninguno necesita la declaración; el Editor ya arma sus p
 - [x] **frutinovela** (modo `clips`, con `clips/esc-*.mp4`): `GET /api/recortes` solo llama `leerDeclaracion` cuando
       `modo === 'post'` (`server/recortes.ts`, aprox. línea 842), así que en modo `clips` la declaración ni se lee; el Editor
       toma las escenas y el audio de `recortes.json` y de los propios `clips/`.
-- [x] **video-clips** (modo `post`, sin plantilla): sus clips van a `out/redes/<n>-<nombre>.mp4` y `mp4DeOut` de
-      `server/recortes.ts` ya los lista como fuentes de video; sin `src/edicion.json`, `leerDeclaracion` devuelve `null` y el
-      Editor muestra cada clip igual.
+- [x] **video-clips** (sin plantilla): sus clips van a `out/redes/<n>-<nombre>.mp4` y cada uno es su propio proyecto.
+      El gancho y los subtítulos son filas del `recortes.json` que deja `hacer.py` junto a la copia sin textos (issue 371;
+      ver «Exportar en modo post» en `editor-clips.md`). Los clips de antes abren en modo `post`, sin esas filas.
 - [x] Ninguno escribe declaración ni publica `__hermitEscenas`: `video-clips` solo tiene `scripts/hacer.py` (todo su
       procesado es ffmpeg sobre `cortes.json`) y `frutinovela` no trae scripts (`SKILL.md` + `ejemplos`).
 - [x] **Conclusión**: F6 **no aplica**; no se toca. El propio servidor ya lo dice: «Frutinovela (modo `clips`) manda con

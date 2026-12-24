@@ -374,6 +374,8 @@ type MaestroDoc = {
   modo: 'post'
   salida: string
   exportadoMtime?: number
+  /** La copia es el video sin sus textos, que son filas de `recortes.json` (los de «Clips», issue 371). */
+  limpia?: true
   fuentes: { nombre: string; origen: string; maestro: string; origenMtime: number }[]
 }
 
@@ -610,23 +612,30 @@ async function descubiertasDe(proyecto: string): Promise<{
   return terminados ?? { modo: 'clips', fuentes: [] }
 }
 
-/** El video terminado que se edita encima (`post`): su copia sin editar o los MP4 de `out/`. Nada si no hay. */
+/**
+ * El video terminado que se edita encima: su copia sin editar o los MP4 de `out/`. Nada si no hay. Es `post`, con los
+ * textos en la imagen, salvo si la copia no los lleva (`limpia`): entonces son filas del Editor, como las de un proyecto
+ * de clips, y la fuente es siempre la copia, tenga el MP4 la fecha que tenga. Sin ella no se abre: las filas irían sobre
+ * el MP4 que ya las lleva.
+ */
 async function terminadosDe(
   proyecto: string
-): Promise<{ modo: 'post'; fuentes: FuenteVideo[]; salidaPost: string } | undefined> {
+): Promise<{ modo: ModoProyecto; fuentes: FuenteVideo[]; salidaPost: string } | undefined> {
   const outMp4 = mp4DeOut(proyecto)
   const maestro = leerMaestro(proyecto)
+  const estanCopias = !!maestro?.fuentes.every((f) => existsSync(join(proyecto, f.maestro)))
+  if (maestro?.limpia && outMp4.length && !estanCopias)
+    throw new ErrorHttp(
+      409,
+      'Falta la copia de este clip sin sus textos, y sobre el MP4 terminado saldrían dos veces. Pídele al agente que lo vuelva a hacer.'
+    )
   if (maestro?.exportadoMtime && maestro.fuentes.length) {
     // El export de un video suelto es siempre su MP4, diga lo que diga una copia de la carpeta: nunca encima de otro.
     const salAbs = videoDeCarpeta(proyecto)?.video.ruta ?? resolve(proyecto, maestro.salida)
     const stSal = statSync(salAbs, { throwIfNoEntry: false })
-    if (
-      stSal &&
-      Math.abs(stSal.mtimeMs - maestro.exportadoMtime) <= 25 &&
-      maestro.fuentes.every((f) => existsSync(join(proyecto, f.maestro)))
-    ) {
+    if (stSal && (maestro.limpia || Math.abs(stSal.mtimeMs - maestro.exportadoMtime) <= 25) && estanCopias) {
       return {
-        modo: 'post',
+        modo: maestro.limpia ? 'clips' : 'post',
         salidaPost: salAbs,
         fuentes: await Promise.all(
           maestro.fuentes.map(async (f) => {
@@ -1683,12 +1692,14 @@ export function recortes(
    */
   async function repartir(padre: string, videos: VideoTerminado[]): Promise<void> {
     const deVideo = (nombre: string) => join(carpetaDelVideo(padre, nombre), 'recortes.json')
-    const hecho = () => videos.some((v) => existsSync(deVideo(v.nombre)))
+    // Un clip que ya salió con su copia limpia (issue 371) nació con lo suyo: ni cuenta como repartido ni se le pisa.
+    const deAntes = videos.filter((v) => !leerMaestro(carpetaDelVideo(padre, v.nombre))?.limpia)
+    const hecho = () => !deAntes.length || deAntes.some((v) => existsSync(deVideo(v.nombre)))
     const editado = existsSync(join(padre, 'recortes.json'))
     const maestro = leerMaestro(padre)
     if ((!editado && !maestro) || hecho()) return
     const { modo, clips: enLinea } = await clipsMedidos(padre)
-    if (modo !== 'post') return
+    if (modo !== 'post' && !maestro?.limpia) return
     // Mientras estuvo solo, el video se llamaba `video-01` en lo guardado y en su copia sin editar.
     const solo = 'video-01'
     const nuevo = nombreDelSolo(padre, videos, maestro?.fuentes.find((f) => f.nombre === solo)?.origen)
@@ -1702,7 +1713,7 @@ export function recortes(
     // Sin nada guardado no hay edición que repartir: solo la copia sin editar.
     const guardada: RecortesDoc = editado ? linea.doc : { version: 2, clips: {} }
     const doc = nuevo ? renombrarClip(guardada, solo, nuevo) : guardada
-    const suyos = videos.filter((v) => clips.some((c) => c.nombre === v.nombre))
+    const suyos = deAntes.filter((v) => clips.some((c) => c.nombre === v.nombre))
     const partes = suyos.map((v) => ({
       v,
       carpeta: carpetaDelVideo(padre, v.nombre),
@@ -1729,6 +1740,7 @@ export function recortes(
           modo: 'post',
           salida: v.ruta,
           exportadoMtime: maestro.exportadoMtime,
+          ...(maestro.limpia ? { limpia: true } : {}),
           fuentes: [{ nombre: v.nombre, origen: v.ruta, maestro: nombreCopia, origenMtime: de?.origenMtime ?? 0 }]
         }
       })
@@ -1842,8 +1854,9 @@ export function recortes(
       exportar = normalizarExport(crudoDoc)
     } catch {}
     const porDefecto = join(proyecto, 'out', `${estilo}-${nombre}.mp4`)
-    const salida = info.modo === 'post' ? (info.salidaPost ?? leerMaestro(proyecto)?.salida ?? porDefecto) : porDefecto
-    const refVideo = info.modo === 'post' ? (info.salidaPost ?? info.fuentes[0]?.ruta) : video
+    // `salidaPost`: se edita un MP4 terminado, y el export va a ese MP4.
+    const salida = info.salidaPost ?? porDefecto
+    const refVideo = info.salidaPost ?? video
     const formato =
       normalizarFormato(formatoPedido) ?? formatoGuardado ?? (refVideo ? await formaDe(refVideo) : 'vertical')
     return { card, estilo, nombre, salida, formato, exportar }
@@ -2189,7 +2202,7 @@ export function recortes(
     const continuar = async () => {
       let maestroDoc: MaestroDoc | null = null
       let salidaPost = ''
-      if (info.modo === 'post') {
+      if (info.salidaPost) {
         const previo = leerMaestro(proyecto)
         salidaPost = plan.salida
         await traerPortada(proyecto)
@@ -2206,7 +2219,9 @@ export function recortes(
           // `c.t` es de cuando llegó la petición: si antes corrió `final.py`, el MP4 ya es otro — se vuelve a mirar.
           const tAhora = statSync(origen, { throwIfNoEntry: false })?.mtimeMs ?? c.t
           // Se copia el video nuevo, nunca el que dejó el export de antes: pisaría el original con lo ya editado.
-          const conocido = [ya?.origenMtime, previo?.exportadoMtime].some((t) => t && Math.abs(tAhora - t) <= 25)
+          // La copia limpia no se toca: el MP4 lleva los textos.
+          const conocido =
+            previo?.limpia || [ya?.origenMtime, previo?.exportadoMtime].some((t) => t && Math.abs(tAhora - t) <= 25)
           if (resolve(origen) !== resolve(destAbs) && !(ya && conocido && existsSync(destAbs)))
             await copyFile(origen, destAbs)
           fuentesMaestro.push({ nombre: c.nombre, origen, maestro: nomRel, origenMtime: tAhora })
@@ -2215,6 +2230,7 @@ export function recortes(
           modo: 'post',
           salida: salidaPost,
           exportadoMtime: previo?.exportadoMtime,
+          ...(previo?.limpia ? { limpia: true } : {}),
           fuentes: fuentesMaestro
         }
         guardar(join(revision, 'maestro.json'), JSON.stringify(maestroDoc, null, 2))
@@ -2224,6 +2240,7 @@ export function recortes(
           JSON.stringify(fuentesMaestro.map((f) => ({ id: f.nombre, ruta: join(proyecto, f.maestro) })))
         )
         extraArgs.push('--post', '--fuentes', fuentesJson, '--salida', salidaPost)
+        if (previo?.limpia) extraArgs.push('--con-subtitulos')
       }
 
       // Si se canceló mientras se copiaban las fuentes, no se lanza.
@@ -2337,7 +2354,7 @@ export function recortes(
     try {
       if (necesitaRender && final) dibujar(final)
       else {
-        guardarEstado({ progreso: 2, etapa: info.modo === 'post' ? 'Preparando exportación' : 'Analizando clips' })
+        guardarEstado({ progreso: 2, etapa: info.salidaPost ? 'Preparando exportación' : 'Analizando clips' })
         await continuar()
       }
     } catch (err) {

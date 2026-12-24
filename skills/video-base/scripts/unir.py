@@ -30,6 +30,8 @@ hace todo de nuevo y da el mismo MP4.
 `--solo-audio wav|m4a` deja solo el audio (Spec 15.L), con el mismo grafo del MP4 y sin video, capa ni portada: la mezcla
 entera, masterizada como la del MP4, en `out/<estilo>-<nombre>.<ext>`; con `--audio-id`, ese audio de `recortes.json`
 solo, con su recorte, su volumen y sus fundidos tal como suenan y sin master, en `out/<estilo>-<nombre>-<id>.<ext>`.
+Con `--post` el Editor edita un MP4 terminado, que ya trae sus subtítulos; `--con-subtitulos` dice que no los trae (es la
+copia sin textos de un clip de «Clips») y pone los de `recortes.json`.
 Si no suena nada, el MP4 lleva su pista de audio en silencio, y `--solo-audio` lo dice y no deja archivo.
 """
 
@@ -4562,13 +4564,15 @@ def main() -> None:
         return
     montaje.imagenes = imagenes_encima(imagenes)
 
+    # En --post el video fuente ya trae sus subtítulos quemados: volver a quemarlos los duplica, y solo pasan los textos
+    # que el usuario agregó encima. Con `--con-subtitulos` la fuente no los trae (los clips de «Clips», issue 371): van los
+    # de `recortes.json`.
+    con_subs = (not es_post or "--con-subtitulos" in sys.argv) and "--sin-subtitulos" not in sys.argv
     if es_post:
-        # En --post el video fuente ya trae sus subtítulos quemados: volver a quemarlos los duplica. Solo pasan los
-        # textos overlay que el usuario agregó encima.
-        con_ass = bool(textos_extra)
+        con_ass = bool(textos_extra) or (con_subs and bool(subs_edit))
     else:
         (revision / "transcripcion.json").write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        con_ass = ("--sin-subtitulos" not in sys.argv) or bool(textos_extra)
+        con_ass = con_subs or bool(textos_extra)
 
     # `fontsdir` quema las mismas fuentes de la vista previa (Inter y cía., en video-base/assets/fonts) en vez de
     # las del sistema: sin esto el estilo se veía con otra tipografía y no se parecía al editor.
@@ -4578,7 +4582,7 @@ def main() -> None:
     # superpone — el MP4 lleva los mismos píxeles que el monitor. Si node/Remotion falla, se cae al ASS.
     overlays_mov: Path | None = None
     subs_overlay = None
-    if not es_post and "--sin-subtitulos" not in sys.argv:
+    if con_subs:
         subs_overlay = subs_edit if subs_edit is not None else (subs_auto or None)
     if subs_overlay or textos_extra:
         props_p = revision / "overlays.json"
@@ -4600,8 +4604,8 @@ def main() -> None:
     # ancho). Lee el archivo en UTF-8, como se escribe.
     video = ["-vf", f"ass=subtitulos.ass:fontsdir={fuentes_ass}:shaping=complex"] if (con_ass and overlays_mov is None) else []
     if con_ass and overlays_mov is None:
-        subs_p = subs_edit if (subs_edit is not None and not es_post and "--sin-subtitulos" not in sys.argv) else None
-        if subs_p is None and not es_post and "--sin-subtitulos" not in sys.argv:
+        subs_p = subs_edit if con_subs else None
+        if subs_p is None and con_subs:
             # Sin clave en recortes.json: la pista que ve el Editor (Spec 15.E).
             subs_p = subs_auto or None
         (revision / "subtitulos.ass").write_text(
