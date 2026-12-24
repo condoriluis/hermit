@@ -671,12 +671,12 @@ de una Hermit de verdad:
 Cada trozo de texto (hasta 20 por segundo) dibujaba `Estudio`, `Editor` y `LineaDeTiempo` una vez. Con 60 clips, 6 audios
 y 120 subtítulos, el hilo principal por trozo (`TaskDuration`, media de 100 trozos), en tres pasadas:
 
-| Vista     | React         | Antes                 | Después             |
-| --------- | ------------- | --------------------- | ------------------- |
-| Editor    | compilado     | 5,2 · 5,5 · 5,9 ms    | 2,1 · 1,9 · 2,0 ms  |
-| Exportado | compilado     | 5,0 · 5,1 · 5,1 ms    | 4,2 · 3,7 · 4,0 ms  |
-| Editor    | de desarrollo | 29,2 · 27,9 · 27,3 ms | 8,4 · 8,3 · 7,6 ms  |
-| Exportado | de desarrollo | 16,8 · 15,1 · 17,9 ms | 9,3 · 10,1 · 9,4 ms |
+| Vista     | React         | Antes                 | Después               |
+| --------- | ------------- | --------------------- | --------------------- |
+| Editor    | compilado     | 5,2 · 5,5 · 5,9 ms    | 2,2 · 2,2 · 2,1 ms    |
+| Exportado | compilado     | 5,0 · 5,1 · 5,1 ms    | 4,4 · 4,3 · 4,0 ms    |
+| Editor    | de desarrollo | 29,2 · 27,9 · 27,3 ms | 9,5 · 9,4 · 9,2 ms    |
+| Exportado | de desarrollo | 16,8 · 15,1 · 17,9 ms | 11,5 · 11,5 · 11,4 ms |
 
 - `Estudio` no lee los eventos: los lee quien los pinta (`BotonDelChat`, `FaseCentro`). De ellos solo necesita el archivo
   que ya entregaste, y para eso está `useDeEventos` (`eventos.ts`), que dibuja cuando cambia lo que se saca de ellos.
