@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { EXT_PORTADA } from '../../shared/recortes-acciones'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { type Donde, params } from './archivos'
 import { Icono } from './Iconos'
 import type { InfoPortada } from './PortadaClip'
@@ -88,10 +88,9 @@ export function usePortada(
   const importar = useCallback(
     async (archivo: File) => {
       const q = params({ ...donde, nombre: archivo.name })
-      const r = await fetch(`/api/recortes/portada?${q}`, { method: 'POST', body: archivo })
-      const d = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(d.error ?? `El servidor respondió ${r.status}`)
-      setInfo(d.portada)
+      const r = await subirArchivo<{ portada: InfoPortada }>(`/api/recortes/portada?${q}`, archivo)
+      if (!r.ok || !r.datos?.portada) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
+      setInfo(r.datos.portada)
       setDeshacer(true)
     },
     [donde]

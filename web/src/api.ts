@@ -76,14 +76,22 @@ export async function subirArchivo<T>(path: string, archivo: Blob, tipo?: string
   return { ok: res.ok, status: res.status, datos: datos ?? undefined }
 }
 
+/** Lo que se le puede pedir a una bajada: saltarse la caché o poder cortarla. */
+type OpcionesBajada = Pick<RequestInit, 'cache' | 'signal'>
+
 /**
- * Baja un archivo entero, como blob o como texto. Tampoco reintenta. Con una respuesta mala lanza `ErrorApi` con su
- * estado; si no hay respuesta, lanza lo que lance `fetch`.
+ * Baja un archivo entero, como blob, texto, bytes (`buffer`) o lo que dice su JSON. Tampoco reintenta. Con una respuesta
+ * mala lanza `ErrorApi` con su estado; si no hay respuesta, o el JSON no lo es (la página en vez del archivo), lanza lo
+ * que lance `fetch`.
  */
-export async function bajarArchivo(url: string, como: 'blob'): Promise<Blob>
-export async function bajarArchivo(url: string, como: 'texto'): Promise<string>
-export async function bajarArchivo(url: string, como: 'blob' | 'texto'): Promise<Blob | string> {
-  const res = await fetch(url)
+export async function bajarArchivo(url: string, como: 'blob', opciones?: OpcionesBajada): Promise<Blob>
+export async function bajarArchivo(url: string, como: 'texto', opciones?: OpcionesBajada): Promise<string>
+export async function bajarArchivo(url: string, como: 'buffer', opciones?: OpcionesBajada): Promise<ArrayBuffer>
+export async function bajarArchivo<T>(url: string, como: 'json', opciones?: OpcionesBajada): Promise<T>
+export async function bajarArchivo(url: string, como: 'blob' | 'texto' | 'buffer' | 'json', opciones?: OpcionesBajada) {
+  const res = await fetch(url, opciones)
   if (!res.ok) throw new ErrorApi(`El servidor respondió ${res.status}`, res.status)
+  if (como === 'json') return res.json()
+  if (como === 'buffer') return res.arrayBuffer()
   return como === 'blob' ? res.blob() : res.text()
 }

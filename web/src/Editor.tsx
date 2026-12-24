@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useS
 import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
-import { api } from './api'
+import { api, bajarArchivo, ErrorApi } from './api'
 import { destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
@@ -4473,11 +4473,12 @@ function useEdicion(sessionId: string) {
   useEffect(() => {
     let vivo = true
     const cargar = () =>
-      fetch(urlSesion(sessionId, 'public/edicion.json'), {
-        cache: 'no-store'
-      })
-        .then((r) => (r.ok ? r.json() : {}))
-        .then((d: Edicion) => {
+      bajarArchivo<Edicion>(urlSesion(sessionId, 'public/edicion.json'), 'json', { cache: 'no-store' })
+        .catch((e) => {
+          if (e instanceof ErrorApi) return {}
+          throw e
+        })
+        .then((d) => {
           if (!vivo) return
           actual.current = d ?? {}
           setEd(actual.current)
@@ -4504,18 +4505,12 @@ function useEdicion(sessionId: string) {
       dispatchEvent(new CustomEvent<EdicionViva>(EDICION_VIVA, { detail: { sessionId, edicion: nuevo } }))
       clearTimeout(guarda.current)
       guarda.current = setTimeout(() => {
-        fetch(`/api/sessions/${sessionId}/edicion`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(nuevo)
-        })
-          .then((r) => {
-            if (r.ok) {
-              setError('')
-              dispatchEvent(new CustomEvent('hermit-edicion', { detail: sessionId }))
-            } else r.json().then((d) => setError(d.error ?? 'No se pudo guardar'))
+        api(`/api/sessions/${sessionId}/edicion`, nuevo)
+          .then(() => {
+            setError('')
+            dispatchEvent(new CustomEvent('hermit-edicion', { detail: sessionId }))
           })
-          .catch(() => setError('No se pudo guardar'))
+          .catch((e) => setError(String((e instanceof ErrorApi && e.datos?.error) || 'No se pudo guardar')))
       }, 300)
     },
     [sessionId]
@@ -5416,8 +5411,7 @@ function useJson<T>(url?: string): T | undefined {
   useEffect(() => {
     if (!url) return setData(undefined)
     let alive = true
-    fetch(url)
-      .then((r) => r.json())
+    bajarArchivo<T>(url, 'json')
       .then((d) => alive && setData(d))
       .catch(() => {})
     return () => {
