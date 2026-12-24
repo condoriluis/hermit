@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { enCurso } from '../../shared/etapas'
 import { textoParaVoz } from '../../shared/voz'
 import type { AgentEvent, Avance, CarpetaDeVideo, FileDraft } from '../../shared/types'
-import { api } from './api'
+import { api, bajarArchivo } from './api'
 import { Picker } from './Composer'
 import { imageUrl } from './Images'
 import { buildTimeline } from './items'
@@ -378,6 +378,16 @@ const kind = (ruta: string) => {
   return 'texto'
 }
 
+/**
+ * El texto de un archivo. Lanza si el servidor contesta un error o una página en HTML: para una ruta que no conoce, Vite
+ * manda la de la app con 200, y ninguna de las dos es el archivo.
+ */
+async function leerTexto(url: string): Promise<string> {
+  const archivo = await bajarArchivo(url, 'blob')
+  if (archivo.type.startsWith('text/html')) throw new Error('El servidor contestó una página, no el archivo')
+  return archivo.text()
+}
+
 /** Lo que dejó una etapa, según el tipo de archivo. Lo nuevo entra con un fundido. `writing` es el texto que se está escribiendo. */
 function Muestra({
   sessionId,
@@ -397,15 +407,20 @@ function Muestra({
   const html = archivos.filter((a) => kind(a.ruta) === 'html').at(-1)
   // El prompt de la imagen (imagen-prompt.md) se muestra como badge debajo de la imagen, no como texto normal.
   const imagenPrompt = archivos.find((a) => a.ruta.endsWith('imagen-prompt.md'))
+  const promptUrl = imagenPrompt && src(imagenPrompt)
   const [promptTexto, setPromptTexto] = useState('')
-  // Leer el contenido del prompt de la imagen
+  // Se lee una vez por versión: la URL lleva la fecha del archivo, así que solo cambia si lo rehacen.
   useEffect(() => {
-    if (!imagenPrompt) return void setPromptTexto('')
-    fetch(src(imagenPrompt))
-      .then((r) => r.text())
-      .then((t) => setPromptTexto(t.trim()))
-      .catch(() => setPromptTexto(''))
-  }, [imagenPrompt, src])
+    if (!promptUrl) return void setPromptTexto('')
+    let alive = true
+    leerTexto(promptUrl).then(
+      (t) => alive && setPromptTexto(t.trim()),
+      () => alive && setPromptTexto('')
+    )
+    return () => {
+      alive = false
+    }
+  }, [promptUrl])
   // Los textos de la etapa: el legible (.md) por defecto; si hay más de uno, arriba sale para cambiar (p. ej. el
   // `articulo.json` del blog, que se ve formateado). Excluimos imagen-prompt.md.
   const [elegido, setElegido] = useState('')
@@ -503,13 +518,15 @@ function Muestra({
  */
 function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?: boolean }) {
   const [text, setText] = useState('')
+  const [fallo, setFallo] = useState(false)
   const [copied, setCopied] = useState(false)
   const body = useMemo(() => markdown(text), [text])
   useEffect(() => {
     let alive = true
-    fetch(url)
-      .then((r) => r.text())
-      .then((text) => alive && setText(text))
+    leerTexto(url).then(
+      (text) => alive && (setText(text), setFallo(false)),
+      () => alive && setFallo(true)
+    )
     return () => {
       alive = false
     }
@@ -520,6 +537,7 @@ function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?
       setTimeout(() => setCopied(false), 1600)
     })
   }
+  if (fallo) return <div className="bad small">No se pudo leer este texto.</div>
   // Un JSON se ve formateado, no como Markdown: es datos para la API, y así se revisa de un vistazo.
   if (esJson) {
     let bonito = text

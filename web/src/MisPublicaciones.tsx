@@ -9,7 +9,7 @@ import {
   type Red,
   type SessionMeta
 } from '../../shared/types'
-import { api } from './api'
+import { api, bajarArchivo, subirArchivo } from './api'
 import { notificar } from './avisos'
 import { Confirm } from './Confirm'
 import { Picker } from './Composer'
@@ -907,7 +907,9 @@ function NuevaPublicacion({
   async function elegirGaleria(i: ImagenHecha) {
     const url = urlPieza(i.ruta, { t: Math.round(i.t) })
     try {
-      const blob = await (await fetch(url)).blob()
+      const blob = await bajarArchivo(url, 'blob')
+      // Una página en HTML con 200 (la de Vite, para una ruta que el servidor no conoce) tampoco es la imagen.
+      if (blob.type && !blob.type.startsWith('image/')) throw new Error(`No es una imagen: ${blob.type}`)
       elegirArchivo(new File([blob], i.archivo || 'imagen', { type: blob.type || 'image/png' }))
       setVerGaleria(false)
     } catch {
@@ -937,14 +939,13 @@ function NuevaPublicacion({
       // La imagen: la subida ahora, la del borrador si no se cambió, o ninguna.
       let foto = borrador?.foto
       if (archivo) {
-        const res = await fetch('/api/redes/facebook/fotos', {
-          method: 'POST',
-          headers: { 'content-type': archivo.type || 'image/jpeg' },
-          body: archivo
-        })
-        const d = (await res.json().catch(() => ({}))) as { ref?: string; error?: string }
-        if (!res.ok || !d.ref) throw new Error(d.error ?? 'No pude subir la imagen')
-        foto = d.ref
+        const { ok, datos } = await subirArchivo<{ ref: string }>(
+          '/api/redes/facebook/fotos',
+          archivo,
+          archivo.type || 'image/jpeg'
+        )
+        if (!ok || !datos?.ref) throw new Error(datos?.error ?? 'No pude subir la imagen')
+        foto = datos.ref
       }
       const r = await api<{ ok: true; posts: { ref: string; pagina: string; cuando: string }[] }>(
         '/api/redes/facebook/programar',

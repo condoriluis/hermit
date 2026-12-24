@@ -32,6 +32,12 @@ export const useEffect = (f, deps) => {
   h.deps = deps
   h.pendiente = f
 }
+export const useLayoutEffect = useEffect
+export const useMemo = (f, deps) => {
+  const h = hook(() => ({}))
+  if (cambio(h.deps, deps)) (h.deps = deps), (h.v = f())
+  return h.v
+}
 export const useCallback = (f, deps) => {
   const h = hook(() => ({}))
   if (cambio(h.deps, deps)) (h.deps = deps), (h.f = f)
