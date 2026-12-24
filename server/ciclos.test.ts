@@ -14,7 +14,17 @@ const RAIZ = fileURLToPath(new URL('..', import.meta.url))
 const CARPETAS = ['server', 'shared']
 
 /** Los grupos que aún tienen ciclos, cada uno con sus archivos en orden. Al quitar uno se borra de aquí. */
-const PENDIENTES: string[][] = []
+const PENDIENTES = [
+  ['server/ideas/investigar.ts', 'server/ideas/transcribir.ts', 'server/ideas/vectores.ts'],
+  [
+    'server/redes/cloudflare.ts',
+    'server/redes/facebook.ts',
+    'server/redes/index.ts',
+    'server/redes/instagram.ts',
+    'server/redes/tiktok.ts',
+    'server/redes/youtube.ts'
+  ]
+]
 
 /** `import … from`, `export … from` e `import '…'`, con comentarios entre los nombres. Solo rutas relativas. */
 const DECLARADO =

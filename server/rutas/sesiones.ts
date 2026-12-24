@@ -25,7 +25,7 @@ import { permite } from '../permisos.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
 import type { Sessions } from '../sessions.ts'
 import { skillRef } from '../skills.ts'
-import type { Contexto } from './tabla.ts'
+import type { Contexto } from './contexto.ts'
 
 /** `masDeDos`: el usuario ya confirmó el aviso de videos; `api.ts` lo añade al cuerpo y vuelve a pedir. */
 const Confirmar = z.object({ masDeDos: z.boolean().optional() })
