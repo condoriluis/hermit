@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import childProcess, { spawnSync } from 'node:child_process'
-import fs, { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
@@ -18,7 +18,8 @@ import type { Sessions } from './sessions.ts'
  * «Exportar MP4» del Editor (`POST /api/recortes/rearmar`) guarda en `revision/rearmar.json` lo que tardó cada paso de
  * `unir.py` (Spec 21). Aquí `unir.py` es uno de mentira, en una app de prueba, que solo escribe lo que escribiría el de
  * verdad: así se prueba lo que hace el servidor con su salida, en un segundo y sin depender de la máquina. Deja en
- * `revision/args.json` lo que recibió, para ver lo que pide el servidor. Sin FFmpeg (hace el clip) o sin Python (corre
+ * `revision/args.json` lo que recibió, para ver lo que pide el servidor, y al editar un MP4 terminado escribe en
+ * `--salida` su fuente con un byte de más. Sin FFmpeg (hace el clip) o sin Python (corre
  * `unir.py`), se salta.
  */
 
@@ -32,6 +33,10 @@ print("HERMIT_ETAPA: Whisper|1.250|esc-01", flush=True)
 print("HERMIT_PROGRESO: 50|Uniendo clips", flush=True)
 print("HERMIT_ETAPA: Montaje|2.500", flush=True)
 print("HERMIT_ETAPA: Subtítulos y textos|0.750|ASS", flush=True)
+if "--salida" in sys.argv:
+    fuentes = json.load(open(sys.argv[sys.argv.index("--fuentes") + 1], encoding="utf-8"))
+    with open(fuentes[0]["ruta"], "rb") as f, open(sys.argv[sys.argv.index("--salida") + 1], "wb") as sale:
+        sale.write(f.read() + b"x")
 `
 
 const python = rutaPython()
@@ -73,7 +78,8 @@ test('leerLineaUnir distingue el avance, los pasos terminados y lo demás', () =
   assert.equal(leerLineaUnir('Uniendo 3 clips a 1080x1920@30fps (auto): 24.0 s…'), null)
 })
 
-test('rearmar.json guarda los pasos de unir.py en orden, con su detalle', { skip: !hay }, async () => {
+/** «Exportar MP4» de `proyecto`, hasta que acaba bien. */
+async function exportarMp4(proyecto: string): Promise<EstadoRearme & { log?: string }> {
   if (!editor) throw new Error('La API del Editor no arrancó')
   const r = await fetch(`${editor.base}/api/recortes/rearmar`, { method: 'POST', body: JSON.stringify({ proyecto }) })
   assert.equal(r.status, 200, await r.text())
@@ -84,6 +90,11 @@ test('rearmar.json guarda los pasos de unir.py en orden, con su detalle', { skip
     estado = await e.json()
   }
   assert.equal(estado.estado, 'listo', estado.log ?? '')
+  return estado
+}
+
+test('rearmar.json guarda los pasos de unir.py en orden, con su detalle', { skip: !hay }, async () => {
+  const estado = await exportarMp4(proyecto)
   const esperadas = [
     { nombre: 'Whisper', seg: 1.25, detalle: 'esc-01' },
     { nombre: 'Montaje', seg: 2.5 },
@@ -686,4 +697,31 @@ test('con dos MP4 terminados, cada uno se edita y se exporta solo, y el otro no 
     await app.cerrar()
     rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
+})
+
+test('exportar otra vez un MP4 terminado no toca su copia sin editar; un video nuevo sí la cambia', {
+  skip: !hay
+}, async () => {
+  const suyo = join(carpeta, 'trabajo', CARD, 'terminado')
+  const mp4 = join(suyo, 'out', 'final.mp4')
+  const maestro = join(suyo, 'revision', 'maestro-01.mp4')
+  mkdirSync(join(suyo, 'out'), { recursive: true })
+  copyFileSync(join(proyecto, 'clips', 'esc-01.mp4'), mp4)
+  // De antes de su export: las fechas de los dos no se confunden.
+  const antes = new Date(Date.now() - 10_000)
+  utimesSync(mp4, antes, antes)
+  const original = readFileSync(mp4)
+  const exportado = Buffer.concat([original, Buffer.from('x')])
+  for (const vez of [1, 2, 3]) {
+    await exportarMp4(suyo)
+    assert.ok(readFileSync(maestro).equals(original), `export ${vez}: la copia es el original`)
+    assert.ok(readFileSync(mp4).equals(exportado), `export ${vez}: el MP4 sale del original`)
+  }
+  // El estilo vuelve a hacer su video: esa es ahora la copia.
+  const nuevo = Buffer.concat([original, Buffer.from('nuevo')])
+  writeFileSync(mp4, nuevo)
+  const despues = new Date(Date.now() + 10_000)
+  utimesSync(mp4, despues, despues)
+  await exportarMp4(suyo)
+  assert.ok(readFileSync(maestro).equals(nuevo))
 })

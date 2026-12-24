@@ -2180,11 +2180,10 @@ export function recortes(
           const origen = origenDe.get(resolve(c.ruta)) ?? c.ruta
           // `c.t` es de cuando llegó la petición: si antes corrió `final.py`, el MP4 ya es otro — se vuelve a mirar.
           const tAhora = statSync(origen, { throwIfNoEntry: false })?.mtimeMs ?? c.t
-          if (resolve(origen) !== resolve(destAbs)) {
-            if (!ya || !existsSync(destAbs) || Math.abs(tAhora - ya.origenMtime) > 25) {
-              await copyFile(origen, destAbs)
-            }
-          }
+          // Se copia el video nuevo, nunca el que dejó el export de antes: pisaría el original con lo ya editado.
+          const conocido = [ya?.origenMtime, previo?.exportadoMtime].some((t) => t && Math.abs(tAhora - t) <= 25)
+          if (resolve(origen) !== resolve(destAbs) && !(ya && conocido && existsSync(destAbs)))
+            await copyFile(origen, destAbs)
           fuentesMaestro.push({ nombre: c.nombre, origen, maestro: nomRel, origenMtime: tAhora })
         }
         maestroDoc = {
