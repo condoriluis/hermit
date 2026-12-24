@@ -33,7 +33,8 @@
  * /api/recortes/sonido?id=` (uno, para escucharlo), `POST /api/recortes/medio {…, origen, id}` (copia música o un sonido
  * a `audio/` del proyecto; con `origen: 'imagen'`, una foto de «Mis imágenes» a `imagenes/`, Spec 15.I) y `POST
  * /api/recortes/importar?…&nombre=` (un audio, un video o una foto de la computadora, cuerpo crudo → `MedioImportado`).
- * `GET /api/recortes?…&abrir=1`, la primera lectura al abrir el proyecto, borra las copias que ya nadie usa.
+ * `GET /api/recortes?…&abrir=1`, la primera lectura al abrir el proyecto, borra las copias que ya nadie usa. Las que manda
+ * «Usar en video» (`/api/recortes/enviadas*`, `server/recortes/usar-en-video.ts`) se quedan hasta que se quitan.
  *
  * La portada (Spec 15.B.1, `skills/video-base/PORTADA.md`): el GET trae `portada` (si hay, su dirección con versión, y si
  * el video es vertical). `GET /api/recortes/portada?…` la sirve; `POST /api/recortes/portada?…` (una imagen, cuerpo

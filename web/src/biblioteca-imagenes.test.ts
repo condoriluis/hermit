@@ -1,30 +1,36 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  alBorrar,
+  alDeshacer,
   CLAVE_FILTROS,
   claveChat,
+  conNombres,
+  detalleDeVideo,
   type Elemento,
-  FILTROS_INICIALES,
+  enlaceAlEditor,
   filtrando,
   filtrar,
+  filtrarVideos,
+  FILTROS_INICIALES,
+  focoTrasBorrar,
   guardarFiltros,
   hayQueCargarTodo,
   leerFiltros,
   moverEnRejilla,
-  pedirOtraPagina,
-  textoCuenta,
-  unir,
-  vecino,
-  alBorrar,
-  alDeshacer,
-  conNombres,
-  focoTrasBorrar,
   NOMBRE_MAXIMO,
+  nombreDeVideo,
   nombreNuevo,
+  pedirOtraPagina,
+  pideImagenes,
   podarOcultas,
   sinOcultas,
   teclaEditor,
-  textoBorradas
+  textoBorradas,
+  textoCuenta,
+  unir,
+  vecino,
+  videoPedido
 } from './biblioteca-imagenes.ts'
 
 const estudio = (n: number, fecha: number, extra: Partial<Elemento> = {}): Elemento => ({
@@ -304,4 +310,32 @@ test('las teclas del editor: Esc cierra después del menú o del campo, y las fl
   assert.equal(teclaEditor({ ...base, modificador: true, tecla: 'ArrowRight' }), null)
   assert.equal(teclaEditor({ ...base, modificador: true, tecla: 'Escape' }), null)
   assert.equal(teclaEditor({ ...base, tecla: 'a' }), null)
+})
+
+test('los videos de «Usar en video»: su nombre, su detalle, la búsqueda y la dirección que los abre en el Editor', () => {
+  const ahora = new Date(2026, 5, 20, 12).getTime()
+  const uno = { sesion: 'h1', titulo: 'Viaje al sur', estilo: 'Video manual', t: ahora, exportando: false }
+  const deVarios = { ...uno, sesion: 'h2', titulo: 'Clips de julio', video: 'día 2', archivo: 'out/día 2.mp4' }
+  assert.equal(nombreDeVideo(uno), 'Viaje al sur')
+  assert.equal(nombreDeVideo(deVarios), 'día 2')
+  assert.equal(detalleDeVideo(uno, ahora), 'Video manual · Hoy')
+  assert.equal(detalleDeVideo({ ...uno, t: ahora - 86_400_000 }, ahora), 'Video manual · Ayer')
+  assert.match(detalleDeVideo({ ...uno, t: new Date(2025, 0, 3).getTime() }, ahora), /^Video manual · 3 .*2025$/)
+  assert.equal(
+    detalleDeVideo({ ...deVarios, exportando: true }, ahora),
+    'Clips de julio · Video manual · Hoy · Exportando'
+  )
+  const lista = [uno, deVarios]
+  assert.deepEqual(filtrarVideos(lista, ''), lista)
+  assert.deepEqual(filtrarVideos(lista, ' DIA julio'), [deVarios])
+  assert.deepEqual(filtrarVideos(lista, 'nada'), [])
+  // El hilo, el MP4 que se ve (si hay varios) y la pestaña Imágenes: `PanelMedios` lee el último.
+  assert.equal(enlaceAlEditor(uno), '/s/h1//imagenes')
+  assert.equal(enlaceAlEditor(deVarios), `/s/h2/${encodeURIComponent('out/día 2.mp4')}/imagenes`)
+  assert.equal(pideImagenes(`#${enlaceAlEditor(uno)}`), true)
+  assert.equal(pideImagenes(`#${enlaceAlEditor(deVarios)}`), true)
+  assert.equal(videoPedido(`#${enlaceAlEditor(deVarios)}`), 'día 2')
+  assert.equal(videoPedido(`#${enlaceAlEditor(uno)}`), undefined)
+  assert.equal(videoPedido('#/s/h1/out%2Fa.mp4'), undefined)
+  for (const otro of ['#/s/h1', '#/s/h1/out%2Fa.mp4', '#/imagenes', '']) assert.equal(pideImagenes(otro), false, otro)
 })
