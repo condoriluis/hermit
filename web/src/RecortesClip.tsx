@@ -1,16 +1,13 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { mensaje } from '../../shared/errores.ts'
 import type { EfectoEncima } from '../../shared/efectos'
 import { CapaEfectos } from './EfectosEncima'
 import { medidaDeLienzo } from './efectos-encima'
 import { CapaImagenes, MandosImagen, type PropsEncima } from './ImagenesEncima'
-import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
 import { clamp, mmss } from '../../shared/formato'
 import { crearReloj, type MonitorDeVideo, type Reloj, useTiempo } from './Monitor'
 import { moverBarra } from './barra-progreso'
 import { api, bajarArchivo } from './api'
-import { emitir, escuchar } from './senales'
 import {
   apilarUnion,
   arrancar,
@@ -49,26 +46,20 @@ import {
   vozAlRecorrer
 } from './reproduccion-clips'
 import { type BloqueReves, bloquesReves, ReproductorReves } from './sonido-reves'
-import { toast } from './Toast'
 import './Recortes.css'
 import type { EstadoGuardado } from '../../shared/editor-clips'
 import {
-  avisoDeEscenas,
   calcularPosiciones,
   gananciaAlFinal,
   type LadoTransicion,
   lineasDeVoz,
-  numeroDeEscena,
   rangosDeVoz,
   SIGMA_TRANSICION,
   velocidadDe,
   videoQueNombra,
   vozEn,
-  type EscenaDistinta,
-  type EstadoRearme,
   type EstiloSubtitulo,
   type ExportPreset,
-  type FormatoAudio,
   type FormatoVideo,
   type OverlayTexto,
   type PistaAudio,
@@ -92,7 +83,6 @@ import {
   piezasSub,
   piezasTexto
 } from './overlay-previa'
-import { recordar } from './recordado'
 import {
   cuadroVideo,
   estiloSub,
@@ -101,7 +91,16 @@ import {
   MEDIDAS_SUB,
   paginarSubtitulos
 } from '../../shared/subtitulos'
-import { guardarTodo, PildoraGuardado } from './PildoraGuardado'
+import {
+  BotonesExport,
+  ConExport,
+  DialogoExport,
+  EstadoExport,
+  GuionExport,
+  SinExportar,
+  VeloExport
+} from './ExportarClips'
+import { PildoraGuardado } from './PildoraGuardado'
 import { type Ajuste, type DatosRecortes, posiciones } from './recortes-datos'
 
 /**
@@ -112,73 +111,6 @@ import { type Ajuste, type DatosRecortes, posiciones } from './recortes-datos'
  * `out/` con subtítulos, TTS y portada rehechos. Los ajustes viven en `recortes.json` del proyecto.
  */
 
-type Estado = EstadoRearme
-
-/** El estado que llega, sin que el avance del mismo export vuelva atrás (un sondeo viejo que llega tarde, por ejemplo). */
-function siguienteEstado(antes: Estado, ahora: Estado): Estado {
-  if (antes.estado !== 'corriendo' || ahora.estado !== 'corriendo' || antes.inicio !== ahora.inicio) return ahora
-  return { ...ahora, progreso: Math.max(antes.progreso ?? 0, ahora.progreso ?? 0) }
-}
-
-/**
- * Las escenas del video exportado que no dicen lo de su guion (Spec 15.F): una línea que las nombra, entre el monitor y
- * el transporte. Abierta, lo que pide el guion y lo que se oye van encima del monitor, sin quitarle sitio y sin pasar de
- * su alto (`altoMonitor`), para comparar con lo que se ve y poder reproducir. Un botón y no `<details>`: con el foco en
- * él, Espacio lo abre en vez de reproducir.
- */
-function AvisoGuion({ escenas, altoMonitor }: { escenas: EscenaDistinta[]; altoMonitor: number }) {
-  const [abierto, setAbierto] = useState(false)
-  const linea = useRef<HTMLButtonElement>(null)
-  // En la ventana y no en la línea: al hacer clic en el texto de la lista, el foco se va de aquí.
-  useEffect(() => {
-    if (!abierto) return
-    const alTeclear = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      setAbierto(false)
-      linea.current?.focus()
-    }
-    window.addEventListener('keydown', alTeclear, true)
-    return () => window.removeEventListener('keydown', alTeclear, true)
-  }, [abierto])
-  return (
-    <div className="rec-guion small">
-      <button
-        ref={linea}
-        type="button"
-        className="rec-guion-linea"
-        aria-expanded={abierto}
-        onClick={() => setAbierto((v) => !v)}
-      >
-        <Icono de="alerta" />
-        <span>{avisoDeEscenas(escenas)}</span>
-        <span className="muted">{abierto ? 'Ocultar' : 'Ver'}</span>
-      </button>
-      {abierto && (
-        <section
-          className="rec-guion-lista"
-          aria-label="Lo que pide el guion y lo que se oye"
-          style={{ maxHeight: Math.min(altoMonitor, Math.max(altoMonitor * 0.6, 160)) }}
-        >
-          <p className="muted">
-            El video se exportó igual. Míralo: si te gusta como quedó, no tienes que hacer nada; si no, pide que repitan
-            esas escenas.
-          </p>
-          <ul>
-            {escenas.map((e) => (
-              <li key={e.clip}>
-                <b>Escena {numeroDeEscena(e.clip)}</b>
-                <span>El guion pide: «{e.guion}»</span>
-                <span>{e.oido ? `Se oye: «${e.oido}»` : 'No se oye a nadie hablar'}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  )
-}
-
 /** Lo que el editor le pide a la vista previa: los atajos y el cabezal de la línea de tiempo. */
 export type ControlMonitor = {
   toggle(): void
@@ -188,16 +120,6 @@ export type ControlMonitor = {
   recorrer(t: number): void
   /** Abre «Exportar» con solo ese audio de la línea (Spec 15.L): «Exportar este audio» del inspector. */
   exportarAudio(audio: { id: string; nombre: string }): void
-}
-
-/** El formato del último export de solo el audio, recordado en este equipo. */
-const CLAVE_FORMATO_AUDIO = 'hermit-export-audio'
-function formatoAudioGuardado(): FormatoAudio {
-  try {
-    return localStorage.getItem(CLAVE_FORMATO_AUDIO) === 'm4a' ? 'm4a' : 'wav'
-  } catch {
-    return 'wav'
-  }
 }
 
 /**
@@ -347,8 +269,6 @@ export function MonitorRecortes(props: {
   const audioCtxRef = useRef<AudioContext | null>(null)
   const gainMapRef = useRef<WeakMap<HTMLMediaElement, GainNode>>(new WeakMap())
   const extraPoolRef = useRef<Map<string, HTMLAudioElement>>(new Map())
-  const refRender = useRef<HTMLDivElement>(null)
-  const [tamRender, setTamRender] = useState({ w: 0, h: 0 })
   // Alto real del marco en px de pantalla: la previa dibuja subtítulos y textos a escala de video (como el MP4),
   // no con tamaños fijos de pantalla — así lo que se ve es lo que sale en el export.
   const refMonitor = useRef<HTMLDivElement>(null)
@@ -1184,6 +1104,8 @@ export function MonitorRecortes(props: {
     raf.current = requestAnimationFrame(cuadro)
   }
 
+  /** Abre «Exportar» (`ConExport`). */
+  const abrirExport = useRef<((audio?: { id: string; nombre: string }) => void) | null>(null)
   /** Los atajos: espacio reproduce o pausa; las flechas van a un segundo (en pausa, su fotograma). */
   useEffect(() => {
     const c = props.control
@@ -1198,7 +1120,7 @@ export function MonitorRecortes(props: {
         onTiempo.current?.(s)
       },
       recorrer,
-      exportarAudio: (audio) => abrirExport(audio)
+      exportarAudio: (audio) => abrirExport.current?.(audio)
     }
     return () => {
       c.current = null
@@ -1337,64 +1259,6 @@ export function MonitorRecortes(props: {
     return relojV.oir(mirar)
   }, [enVivo, mo?.playing, relojV, durV])
 
-  // -------------------------------------------------------------------------------------------------------------
-  // Las acciones: autoguardado desde `useRecortes` y Rearmar (`unir.py`).
-  const [error, setError] = useState('')
-  const [ocupado, setOcupado] = useState<'rearmar' | null>(null)
-  const [cancelando, setCancelando] = useState(false)
-  const [exportAbierto, setExportAbierto] = useState(false)
-  // Lo que exporta el diálogo: el MP4 o solo el audio, en WAV o M4A; la mezcla entera o un audio (Spec 15.L).
-  const [soloAudio, setSoloAudio] = useState(false)
-  const [formatoAudio, setFormatoAudio] = useState<FormatoAudio>(formatoAudioGuardado)
-  const [audioElegido, setAudioElegido] = useState<{ id: string; nombre: string } | null>(null)
-  const elegirFormatoAudio = (f: FormatoAudio) => {
-    setFormatoAudio(f)
-    recordar(CLAVE_FORMATO_AUDIO, f)
-  }
-  const abrirExport = (audio: { id: string; nombre: string } | null = null) => {
-    setAudioElegido(audio)
-    if (audio) setSoloAudio(true)
-    setExportAbierto(true)
-  }
-  const [estado, setEstado] = useState<Estado>(datos.estado)
-  const [log, setLog] = useState('')
-  const sondeo = useRef<ReturnType<typeof setInterval> | null>(null)
-  const corriendo = estado.estado === 'corriendo'
-
-  // Un rearme que ya venía corriendo (o que se lanzó antes de abrir el monitor o por acción del agente) se sigue en vivo.
-  useEffect(() => {
-    setEstado(datos.estado)
-    if (datos.estado.estado === 'corriendo') sondear()
-    return escuchar('recortes', (det) => {
-      if (det.proyecto !== datos.proyecto || det.evento !== 'render' || !det.estado) return
-      const llegado = det.estado as Estado
-      setEstado((antes) => siguienteEstado(antes, llegado))
-      if (det.estado.estado === 'corriendo') sondear()
-      else if (det.estado.estado === 'listo') emitir('videos')
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datos.proyecto])
-  useEffect(
-    () => () => {
-      if (sondeo.current) clearInterval(sondeo.current)
-    },
-    []
-  )
-  // Tamaño del marco para el SVG del barrido de exportación (borde horario).
-  useEffect(() => {
-    const el = refRender.current
-    if (!el || !corriendo) return
-    const medir = () => {
-      const r = el.getBoundingClientRect()
-      setTamRender((t) =>
-        Math.abs(t.w - r.width) > 1 || Math.abs(t.h - r.height) > 1 ? { w: r.width, h: r.height } : t
-      )
-    }
-    medir()
-    const ro = new ResizeObserver(medir)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [corriendo])
   useEffect(() => {
     const el = refMonitor.current
     if (!el) return
@@ -1408,71 +1272,6 @@ export function MonitorRecortes(props: {
     return () => ro.disconnect()
   }, [])
 
-  function sondear() {
-    if (sondeo.current) return
-    sondeo.current = setInterval(async () => {
-      try {
-        const e = await api<Estado & { log?: string }>(`/api/recortes/estado?${params(props.donde)}`)
-        setEstado((antes) => siguienteEstado(antes, e))
-        if (e.log) setLog(e.log)
-        if (e.estado !== 'corriendo') {
-          if (sondeo.current) clearInterval(sondeo.current)
-          sondeo.current = null
-          if (e.estado === 'listo') emitir('videos')
-          props.onRearmeFin?.(e.estado, e.salidaAudio, e.motivo)
-          // Al acabar, el Editor pasa a «Exportado», donde el aviso del transporte no se ve.
-          if (e.estado === 'listo' && e.escenas?.length)
-            toast.info(avisoDeEscenas(e.escenas), {
-              descripcion: 'Mira el video exportado. En la vista Editor ves qué se oye en cada una.',
-              duracion: 9000
-            })
-        }
-      } catch {
-        // Un fallo de red no corta el sondeo: el siguiente intento lo retoma.
-      }
-    }, 850)
-  }
-
-  async function rearmar() {
-    if (corriendo || ocupado) return
-    setExportAbierto(false)
-    setOcupado('rearmar')
-    setError('')
-    try {
-      // Lo que se re-arma es lo guardado: si queda algún cambio pendiente, se vacía el autoguardado antes.
-      if (!(await guardarTodo(props))) return
-      const audio = soloAudio ? { soloAudio: formatoAudio, ...(audioElegido ? { audioId: audioElegido.id } : {}) } : {}
-      await api('/api/recortes/rearmar', { ...props.donde, formato: props.formato, exportar: props.exportar, ...audio })
-      // Si el servidor ya avisó de cómo va, eso manda: no se vuelve a «Analizando clips».
-      setEstado((antes) =>
-        antes.estado === 'corriendo' ? antes : { estado: 'corriendo', progreso: 2, etapa: 'Analizando clips' }
-      )
-      sondear()
-    } catch (e) {
-      setError(mensaje(e))
-    } finally {
-      setOcupado(null)
-    }
-  }
-
-  /** Para el export en curso: el servidor para todos sus programas y el MP4 de antes queda como estaba. */
-  async function cancelarExport() {
-    if (!corriendo || cancelando) return
-    setCancelando(true)
-    setError('')
-    try {
-      await api('/api/recortes/cancelar', { ...props.donde })
-      sondear()
-    } catch (e) {
-      setError(mensaje(e))
-    } finally {
-      setCancelando(false)
-    }
-  }
-
-  const pctProg = clamp(estado.progreso ?? 0, 0, 100)
-  // Lo que falta, solo si `unir.py` ya lo midió: sin datos no se inventa.
-  const restaTxt = corriendo && estado.restan !== undefined ? `quedan ${mmss(estado.restan)}` : ''
   // Subtítulos y textos se maquetan en el lienzo del overlay de Remotion (`capaPrevia`) y una sola escala lo lleva al
   // monitor: la previa es el MP4 en chico a cualquier tamaño de ventana.
   const { ancho: anchoVideo, alto: altoVideo } = cuadroVideo(props.formato, props.exportar?.resolucion)
@@ -1513,203 +1312,135 @@ export function MonitorRecortes(props: {
     () => cssSubPrevia(estiloSubs, capa.letraSub, !!animSubs),
     [estiloSubs, capa.letraSub, animSubs]
   )
-  // Del último export que salió bien (Spec 15.F): mientras corre otro, no se sabe si sigue siendo cierto.
-  const distintas = corriendo ? [] : (estado.escenas ?? [])
-  const estadoTxt =
-    estado.estado === 'corriendo'
-      ? estado.etapa || 'Rearmando…'
-      : estado.estado === 'error'
-        ? (estado.motivo ?? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`)
-        : estado.estado === 'interrumpido'
-          ? estado.cancelado
-            ? `Exportación cancelada: ${estado.salidaAudio ? 'el audio' : 'el MP4'} de antes sigue igual`
-            : 'Rearme a medias: relánzalo'
-          : estado.salidaAudio
-            ? `Audio listo · ${estado.salidaAudio.split(/[\\/]/).pop()}`
-            : ''
-
   return (
-    <section
-      className="estudio-centro estudio-video estudio-video-clips"
-      style={props.visible === false ? { display: 'none' } : undefined}
-      aria-label="El video de los clips"
-    >
-      {props.medios}
-      {/* El monitor y el inspector: en una ventana estrecha se apilan; el panel Medios sigue a la izquierda. */}
-      <div className="rec-centro">
-        <div className="monitor-marco">
-          <div className="escenario">
-            <div className="monitor-caja">
-              {/* Los clips respetan el formato elegido (9:16, 16:9 o 1:1). */}
-              <div
-                ref={refMonitor}
-                className="monitor"
-                style={
-                  {
-                    '--ratio': props.formato === 'horizontal' ? '1.7778' : props.formato === 'cuadrado' ? '1' : '0.5625'
-                  } as React.CSSProperties
-                }
-                onClick={reproduciendo ? parar : () => empezar(termino ? 0 : relojV.get())}
-              >
-                {enVivo && mo ? (
-                  !props.videoOculto &&
-                  mo.montado &&
-                  [mo.marcos.actual, mo.marcos.nuevo].map(
-                    (f) =>
-                      f && (
-                        <iframe
-                          key={f.n}
-                          ref={(el) => void (el ? mo.elems.current.set(f.n, el) : mo.elems.current.delete(f.n))}
-                          src={f.url}
-                          allow="autoplay"
-                          sandbox="allow-scripts allow-same-origin"
-                          title="Video en vivo"
-                          className={f === mo.marcos.actual ? undefined : 'monitor-nuevo'}
-                        />
-                      )
-                  )
-                ) : (
-                  <>
-                    <video ref={va} className="monitor-clip" playsInline preload="auto" />
-                    <img ref={ia} className="monitor-foto" alt="" hidden />
-                    <canvas ref={la} className="monitor-lienzo" hidden />
-                    <video ref={vb} className="monitor-clip" playsInline preload="auto" style={{ opacity: 0 }} />
-                    <img ref={ib} className="monitor-foto" alt="" hidden />
-                    <canvas ref={lb} className="monitor-lienzo" hidden />
-                    <canvas ref={lu} className="monitor-lienzo monitor-union" hidden />
-                  </>
-                )}
-                {!props.videoOculto && tamMonitor.w > 0 && (
-                  <>
-                    <AlTiempo reloj={relojCapas}>
-                      {(t) => <CapaImagenes {...props.encima} marco={marco} t={t} />}
-                    </AlTiempo>
-                    <AlTiempo reloj={relojCapas}>
-                      {(t) => (
-                        <CapaEfectos
-                          efectos={props.efectos}
-                          marco={marco}
-                          video={{ ancho: anchoVideo, alto: altoVideo }}
-                          fps={props.exportar?.fps ?? 30}
-                          t={t}
-                        />
-                      )}
-                    </AlTiempo>
-                  </>
-                )}
-                {!props.videoOculto && (
-                  <AlTiempo reloj={relojV}>
-                    {(posV) => {
-                      const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
-                      const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
-                      const tfAct = segAct ? transformDe(segAct, localAct) : null
-                      const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
-                      return (
-                        <div className="monitor-capas" aria-hidden="true">
-                          {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
-                          <div
-                            className="monitor-capas-video"
-                            style={{
-                              width: capa.ancho,
-                              height: capa.alto,
-                              zoom: capa.zoom,
-                              transform: `scale(${capa.escala})`
-                            }}
-                          >
-                            {(props.textos ?? [])
-                              .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
-                              .map((ov) => {
-                                // La animación del texto en este cuadro: la misma cuenta que Remotion (`estadoTexto`).
-                                const anim = estadoTexto(ov, posV) ?? { op: 1, extraT: '' }
-                                const trozos = anim.an ? piezasTexto(ov) : null
-                                return (
-                                  <div
-                                    key={ov.id}
-                                    className="monitor-texto"
-                                    style={{
-                                      left: `${(ov.x ?? 0.5) * 100}%`,
-                                      top: `${(ov.y ?? 0.22) * 100}%`,
-                                      transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
-                                      // Su plantilla (issue 219), la de Remotion y del ASS. Con tamaño propio, su letra y hasta
-                                      // el `textosAncho` del cuadro (sin el 50 % que dejaba `left`); los textos de antes,
-                                      // como siempre.
-                                      ...cssTextoPrevia(
-                                        ov,
-                                        ov.tamano
-                                          ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov)
-                                          : capa.letraTexto,
-                                        anim.op
-                                      ),
-                                      ...(ov.tamano
-                                        ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` }
-                                        : {})
-                                    }}
-                                  >
-                                    {/* Palabra a palabra y Máquina de escribir van por palabra, como en Remotion. */}
-                                    {trozos
-                                      ? [
-                                          ...trozos.piezas.map((p, idx) => {
-                                            const { estilo, partes } = partesPieza(p, anim.an)
-                                            return (
-                                              <Fragment key={idx}>
-                                                {p.antes}
-                                                <span style={estiloPiezaTexto(ov, estilo, anim.op)}>
-                                                  {partes.map((pa, j) => (
-                                                    <span
-                                                      key={j}
-                                                      style={
-                                                        pa.cursor
-                                                          ? ESTILO_CURSOR
-                                                          : pa.oculta
-                                                            ? ESTILO_OCULTO
-                                                            : undefined
-                                                      }
-                                                    >
-                                                      {pa.t}
-                                                    </span>
-                                                  ))}
-                                                </span>
-                                              </Fragment>
-                                            )
-                                          }),
-                                          trozos.fin
-                                        ]
-                                      : ov.texto}
-                                  </div>
-                                )
-                              })}
-                            {(() => {
-                              // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
-                              // no se dibujan: saldrían dobles sobre los del video.
-                              const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
-                              if (!sub) return null
-                              const piezas = piezasSub(sub, activasDe(sub, posV, estiloSubs), estiloSubs)
-                              // La animación de este cuadro: la misma cuenta que Remotion (`estadoSubAnim`).
-                              const an = estadoSubAnim(sub, posV, estiloSubs, animSubs)
-                              return (
-                                <div
-                                  className="monitor-sub"
-                                  style={{
-                                    top: `${(props.subEstilo?.posicionY ?? MEDIDAS_SUB.posicionY) * 100}%`,
-                                    ...cssSubs.caja,
-                                    ...('lineas' in sub ? { whiteSpace: 'nowrap' as const } : {}),
-                                    ...(an ? { transform: `translateY(-50%)${an.t}` } : {})
-                                  }}
-                                >
-                                  {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un
-                                    salto de renglón de la página, o un espacio. */}
-                                  {cssSubs.capas.map((c, k) => (
-                                    <div key={k} style={capaAnimada(c, an)}>
-                                      <span style={c.texto}>
-                                        {piezas.map((p, idx) => {
-                                          const { estilo, partes } = partesPieza(p, an ?? undefined)
-                                          return (
-                                            <Fragment key={`${sub.id}-${idx}`}>
-                                              {p.antes === '\n' ? <br /> : p.antes}
-                                              <span style={{ ...c.palabra(p.activa), ...estilo }}>
-                                                {partes.length === 1 && !partes[0].oculta
-                                                  ? partes[0].t
-                                                  : partes.map((pa, j) => (
+    <ConExport {...props} abrir={abrirExport}>
+      <section
+        className="estudio-centro estudio-video estudio-video-clips"
+        style={props.visible === false ? { display: 'none' } : undefined}
+        aria-label="El video de los clips"
+      >
+        {props.medios}
+        {/* El monitor y el inspector: en una ventana estrecha se apilan; el panel Medios sigue a la izquierda. */}
+        <div className="rec-centro">
+          <div className="monitor-marco">
+            <div className="escenario">
+              <div className="monitor-caja">
+                {/* Los clips respetan el formato elegido (9:16, 16:9 o 1:1). */}
+                <div
+                  ref={refMonitor}
+                  className="monitor"
+                  style={
+                    {
+                      '--ratio':
+                        props.formato === 'horizontal' ? '1.7778' : props.formato === 'cuadrado' ? '1' : '0.5625'
+                    } as React.CSSProperties
+                  }
+                  onClick={reproduciendo ? parar : () => empezar(termino ? 0 : relojV.get())}
+                >
+                  {enVivo && mo ? (
+                    !props.videoOculto &&
+                    mo.montado &&
+                    [mo.marcos.actual, mo.marcos.nuevo].map(
+                      (f) =>
+                        f && (
+                          <iframe
+                            key={f.n}
+                            ref={(el) => void (el ? mo.elems.current.set(f.n, el) : mo.elems.current.delete(f.n))}
+                            src={f.url}
+                            allow="autoplay"
+                            sandbox="allow-scripts allow-same-origin"
+                            title="Video en vivo"
+                            className={f === mo.marcos.actual ? undefined : 'monitor-nuevo'}
+                          />
+                        )
+                    )
+                  ) : (
+                    <>
+                      <video ref={va} className="monitor-clip" playsInline preload="auto" />
+                      <img ref={ia} className="monitor-foto" alt="" hidden />
+                      <canvas ref={la} className="monitor-lienzo" hidden />
+                      <video ref={vb} className="monitor-clip" playsInline preload="auto" style={{ opacity: 0 }} />
+                      <img ref={ib} className="monitor-foto" alt="" hidden />
+                      <canvas ref={lb} className="monitor-lienzo" hidden />
+                      <canvas ref={lu} className="monitor-lienzo monitor-union" hidden />
+                    </>
+                  )}
+                  {!props.videoOculto && tamMonitor.w > 0 && (
+                    <>
+                      <AlTiempo reloj={relojCapas}>
+                        {(t) => <CapaImagenes {...props.encima} marco={marco} t={t} />}
+                      </AlTiempo>
+                      <AlTiempo reloj={relojCapas}>
+                        {(t) => (
+                          <CapaEfectos
+                            efectos={props.efectos}
+                            marco={marco}
+                            video={{ ancho: anchoVideo, alto: altoVideo }}
+                            fps={props.exportar?.fps ?? 30}
+                            t={t}
+                          />
+                        )}
+                      </AlTiempo>
+                    </>
+                  )}
+                  {!props.videoOculto && (
+                    <AlTiempo reloj={relojV}>
+                      {(posV) => {
+                        const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
+                        const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
+                        const tfAct = segAct ? transformDe(segAct, localAct) : null
+                        const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
+                        return (
+                          <div className="monitor-capas" aria-hidden="true">
+                            {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
+                            <div
+                              className="monitor-capas-video"
+                              style={{
+                                width: capa.ancho,
+                                height: capa.alto,
+                                zoom: capa.zoom,
+                                transform: `scale(${capa.escala})`
+                              }}
+                            >
+                              {(props.textos ?? [])
+                                .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
+                                .map((ov) => {
+                                  // La animación del texto en este cuadro: la misma cuenta que Remotion (`estadoTexto`).
+                                  const anim = estadoTexto(ov, posV) ?? { op: 1, extraT: '' }
+                                  const trozos = anim.an ? piezasTexto(ov) : null
+                                  return (
+                                    <div
+                                      key={ov.id}
+                                      className="monitor-texto"
+                                      style={{
+                                        left: `${(ov.x ?? 0.5) * 100}%`,
+                                        top: `${(ov.y ?? 0.22) * 100}%`,
+                                        transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
+                                        // Su plantilla (issue 219), la de Remotion y del ASS. Con tamaño propio, su letra y hasta
+                                        // el `textosAncho` del cuadro (sin el 50 % que dejaba `left`); los textos de antes,
+                                        // como siempre.
+                                        ...cssTextoPrevia(
+                                          ov,
+                                          ov.tamano
+                                            ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov)
+                                            : capa.letraTexto,
+                                          anim.op
+                                        ),
+                                        ...(ov.tamano
+                                          ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` }
+                                          : {})
+                                      }}
+                                    >
+                                      {/* Palabra a palabra y Máquina de escribir van por palabra, como en Remotion. */}
+                                      {trozos
+                                        ? [
+                                            ...trozos.piezas.map((p, idx) => {
+                                              const { estilo, partes } = partesPieza(p, anim.an)
+                                              return (
+                                                <Fragment key={idx}>
+                                                  {p.antes}
+                                                  <span style={estiloPiezaTexto(ov, estilo, anim.op)}>
+                                                    {partes.map((pa, j) => (
                                                       <span
                                                         key={j}
                                                         style={
@@ -1723,435 +1454,146 @@ export function MonitorRecortes(props: {
                                                         {pa.t}
                                                       </span>
                                                     ))}
-                                              </span>
-                                            </Fragment>
-                                          )
-                                        })}
-                                      </span>
+                                                  </span>
+                                                </Fragment>
+                                              )
+                                            }),
+                                            trozos.fin
+                                          ]
+                                        : ov.texto}
                                     </div>
-                                  ))}
-                                </div>
-                              )
-                            })()}
+                                  )
+                                })}
+                              {(() => {
+                                // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
+                                // no se dibujan: saldrían dobles sobre los del video.
+                                const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
+                                if (!sub) return null
+                                const piezas = piezasSub(sub, activasDe(sub, posV, estiloSubs), estiloSubs)
+                                // La animación de este cuadro: la misma cuenta que Remotion (`estadoSubAnim`).
+                                const an = estadoSubAnim(sub, posV, estiloSubs, animSubs)
+                                return (
+                                  <div
+                                    className="monitor-sub"
+                                    style={{
+                                      top: `${(props.subEstilo?.posicionY ?? MEDIDAS_SUB.posicionY) * 100}%`,
+                                      ...cssSubs.caja,
+                                      ...('lineas' in sub ? { whiteSpace: 'nowrap' as const } : {}),
+                                      ...(an ? { transform: `translateY(-50%)${an.t}` } : {})
+                                    }}
+                                  >
+                                    {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un
+                                    salto de renglón de la página, o un espacio. */}
+                                    {cssSubs.capas.map((c, k) => (
+                                      <div key={k} style={capaAnimada(c, an)}>
+                                        <span style={c.texto}>
+                                          {piezas.map((p, idx) => {
+                                            const { estilo, partes } = partesPieza(p, an ?? undefined)
+                                            return (
+                                              <Fragment key={`${sub.id}-${idx}`}>
+                                                {p.antes === '\n' ? <br /> : p.antes}
+                                                <span style={{ ...c.palabra(p.activa), ...estilo }}>
+                                                  {partes.length === 1 && !partes[0].oculta
+                                                    ? partes[0].t
+                                                    : partes.map((pa, j) => (
+                                                        <span
+                                                          key={j}
+                                                          style={
+                                                            pa.cursor
+                                                              ? ESTILO_CURSOR
+                                                              : pa.oculta
+                                                                ? ESTILO_OCULTO
+                                                                : undefined
+                                                          }
+                                                        >
+                                                          {pa.t}
+                                                        </span>
+                                                      ))}
+                                                </span>
+                                              </Fragment>
+                                            )
+                                          })}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )
+                              })()}
+                            </div>
                           </div>
-                        </div>
-                      )
-                    }}
-                  </AlTiempo>
-                )}
-                {enVivo && mo?.motor?.armando && (
-                  <span className="monitor-aviso">
-                    <span className="spinner" /> Actualizando
-                  </span>
-                )}
-                {props.videoOculto && <div className="monitor-vacio">Pista de video oculta</div>}
-                {!reproduciendo && !termino && !props.videoOculto && prog.length > 0 && (
-                  <span className="monitor-play">
-                    <Icono de="play" />
-                  </span>
-                )}
-                {termino && <div className="monitor-vacio">Fin del video · «Exportar MP4» genera el archivo final</div>}
-                {estado.estado === 'corriendo' && (
-                  <div className="monitor-render" ref={refRender} aria-hidden="true">
-                    {/* Velo: el preview se apaga mientras renderiza y no acepta clics. */}
-                    <div className="monitor-render-vello" />
-                    {tamRender.w > 8 &&
-                      tamRender.h > 8 &&
-                      (() => {
-                        // Borde horario: el % recorre el perímetro del marco en sentido horario desde la
-                        // esquina superior izquierda, con cabeza brillante; el resto queda en un borde tenue. Va pegado
-                        // al filo del monitor (m = 3): más adentro se veía un hueco entre el marco y el recorrido.
-                        const m = 3
-                        const w = tamRender.w - m * 2
-                        const h = tamRender.h - m * 2
-                        const per = 2 * (w + h)
-                        const cabeza = (pctProg / 100) * per
-                        return (
-                          <svg className="monitor-render-svg" width={tamRender.w} height={tamRender.h}>
-                            <rect className="monitor-render-borde-fondo" x={m} y={m} width={w} height={h} rx="5" />
-                            <rect
-                              className="monitor-render-borde-lleno"
-                              x={m}
-                              y={m}
-                              width={w}
-                              height={h}
-                              rx="5"
-                              strokeDasharray={`${Math.max(cabeza, 0.01)} ${per}`}
-                            />
-                            <rect
-                              className="monitor-render-cabeza"
-                              x={m}
-                              y={m}
-                              width={w}
-                              height={h}
-                              rx="5"
-                              strokeDasharray={`1.6 ${per - 1.6}`}
-                              strokeDashoffset={-cabeza}
-                            />
-                          </svg>
                         )
-                      })()}
-                    <span className="monitor-render-pct mono">{pctProg}%</span>
-                  </div>
-                )}
-              </div>
-              {!reproduciendo && !props.videoOculto && estado.estado !== 'corriendo' && tamMonitor.w > 0 && (
-                <AlTiempo reloj={relojV}>
-                  {(t) => (
-                    <MandosImagen
-                      {...props.encima}
-                      marco={marco}
-                      video={{ ancho: anchoVideo, alto: altoVideo }}
-                      t={t}
-                    />
+                      }}
+                    </AlTiempo>
                   )}
-                </AlTiempo>
-              )}
+                  {enVivo && mo?.motor?.armando && (
+                    <span className="monitor-aviso">
+                      <span className="spinner" /> Actualizando
+                    </span>
+                  )}
+                  {props.videoOculto && <div className="monitor-vacio">Pista de video oculta</div>}
+                  {!reproduciendo && !termino && !props.videoOculto && prog.length > 0 && (
+                    <span className="monitor-play">
+                      <Icono de="play" />
+                    </span>
+                  )}
+                  {termino && (
+                    <div className="monitor-vacio">Fin del video · «Exportar MP4» genera el archivo final</div>
+                  )}
+                  <VeloExport />
+                </div>
+                {!reproduciendo && !props.videoOculto && tamMonitor.w > 0 && (
+                  <SinExportar>
+                    <AlTiempo reloj={relojV}>
+                      {(t) => (
+                        <MandosImagen
+                          {...props.encima}
+                          marco={marco}
+                          video={{ ancho: anchoVideo, alto: altoVideo }}
+                          t={t}
+                        />
+                      )}
+                    </AlTiempo>
+                  </SinExportar>
+                )}
+              </div>
+            </div>
+            <GuionExport altoMonitor={tamMonitor.h} />
+            <div className="transporte">
+              <button
+                className="transporte-play"
+                disabled={!prog.length}
+                title="Reproducir o pausar (clic en el video)"
+                onClick={reproduciendo ? parar : () => empezar(termino ? 0 : relojV.get())}
+              >
+                <Icono de={reproduciendo ? 'pausa' : 'play'} />
+              </button>
+              <div className="rec-progreso" title="Ir a este segundo" onClick={irAlProgreso}>
+                <div ref={barra} />
+              </div>
+              <span className="transporte-reloj mono small">
+                <AlTiempo reloj={relojV}>{(t) => mmss(t, true)}</AlTiempo>
+                <span className="rec-reloj-total"> / {mmss(durV, true)}</span>
+              </span>
+              {props.vistaSelector}
+              <span className="spacer" />
+              <EstadoExport />
+              <PildoraGuardado
+                donde={props.donde}
+                estadoGuardado={props.estadoGuardado}
+                errorGuardado={props.errorGuardado}
+                onGuardarAhora={props.onGuardarAhora}
+              />
+              <BotonesExport vacia={vacia} />
             </div>
           </div>
-          {distintas.length > 0 && <AvisoGuion key={estado.fin} escenas={distintas} altoMonitor={tamMonitor.h} />}
-          <div className="transporte">
-            <button
-              className="transporte-play"
-              disabled={!prog.length}
-              title="Reproducir o pausar (clic en el video)"
-              onClick={reproduciendo ? parar : () => empezar(termino ? 0 : relojV.get())}
-            >
-              <Icono de={reproduciendo ? 'pausa' : 'play'} />
-            </button>
-            <div className="rec-progreso" title="Ir a este segundo" onClick={irAlProgreso}>
-              <div ref={barra} />
-            </div>
-            <span className="transporte-reloj mono small">
-              <AlTiempo reloj={relojV}>{(t) => mmss(t, true)}</AlTiempo>
-              <span className="rec-reloj-total"> / {mmss(durV, true)}</span>
-            </span>
-            {props.vistaSelector}
-            <span className="spacer" />
-            {(estadoTxt || error || log) && (
-              <span
-                className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`}
-                title={error || estado.motivo || estado.salidaAudio || estadoTxt || log}
-              >
-                {corriendo && (
-                  <span className="rec-rearmar-prog" aria-hidden="true">
-                    <span style={{ width: `${pctProg}%` }} />
-                  </span>
-                )}
-                {!corriendo && (estado.estado === 'error' || estado.estado === 'interrumpido' || error) && (
-                  <Icono de="alerta" />
-                )}
-                <span className="rec-estado-txt">
-                  {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
-                </span>
-              </span>
-            )}
-            {restaTxt && (
-              <span className="small muted mono rec-resta" title="Según la velocidad medida hasta ahora">
-                {restaTxt}
-              </span>
-            )}
-            <PildoraGuardado
-              donde={props.donde}
-              estadoGuardado={props.estadoGuardado}
-              errorGuardado={props.errorGuardado}
-              onGuardarAhora={props.onGuardarAhora}
-            />
-            <div className="rec-export-wrap">
-              <button
-                type="button"
-                className={`ghost small${exportAbierto ? ' activa' : ''}`}
-                title="Ajustar preset de exportación (formato, resolución, fps, bitrate, codec, audio)"
-                onClick={() => setExportAbierto((v) => !v)}
-              >
-                {props.exportar?.resolucion === '4k' ? '4K' : (props.exportar?.resolucion ?? '1080p')} ·{' '}
-                {props.exportar?.fps ?? 30}fps{props.exportar?.codec === 'hevc' ? ' · HEVC' : ''}
-              </button>
-            </div>
-            <button
-              className="primary small rec-accion"
-              disabled={!!ocupado || corriendo || vacia}
-              title={
-                corriendo
-                  ? [estadoTxt, restaTxt].filter(Boolean).join(' · ')
-                  : vacia
-                    ? 'La línea de tiempo está vacía: añade un video, una foto o música'
-                    : 'Elegir formato, calidad y exportar el video o solo su audio'
-              }
-              onClick={() => abrirExport()}
-            >
-              {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
-              {corriendo ? (
-                <span>
-                  <span className="rec-accion-txt">Exportando </span>
-                  {pctProg}%
-                </span>
-              ) : (
-                'Exportar'
-              )}
-            </button>
-            {/* «Cancelar», el último: al irse no corre otro botón bajo el puntero (y su tooltip no tapa el reloj). */}
-            {corriendo && (
-              <button
-                type="button"
-                className="ghost small rec-cancelar"
-                aria-label="Cancelar el export"
-                disabled={cancelando}
-                title="Parar el export: lo exportado antes queda como estaba"
-                onClick={() => void cancelarExport()}
-              >
-                {cancelando && <span className="btn-spinner" aria-hidden="true" />}
-                <Icono de="cerrar" />
-                <span className="rec-cancelar-txt">Cancelar</span>
-              </button>
-            )}
-          </div>
+          {props.inspector && (
+            <aside className="rec-inspector" aria-label="Inspector de propiedades">
+              {props.inspector}
+            </aside>
+          )}
         </div>
-        {props.inspector && (
-          <aside className="rec-inspector" aria-label="Inspector de propiedades">
-            {props.inspector}
-          </aside>
-        )}
-      </div>
-      {exportAbierto && (
-        <Dialogo
-          titulo={audioElegido ? 'Exportar audio' : 'Exportar'}
-          clase="rec-export-modal"
-          ocupado={corriendo}
-          onCerrar={() => setExportAbierto(false)}
-        >
-          <h2>{audioElegido ? 'Exportar audio' : 'Exportar'}</h2>
-          <div className="rec-export-campos">
-            {audioElegido ? (
-              <p className="small muted">
-                «{audioElegido.nombre}» solo, como suena en la línea: su recorte, su volumen y sus fundidos, sin cambiar
-                su nivel.
-              </p>
-            ) : (
-              <div className="rec-campo">
-                <span className="muted">Qué exportar</span>
-                <div className="rec-pills">
-                  <button
-                    type="button"
-                    className={`rec-pill${soloAudio ? '' : ' activa'}`}
-                    onClick={() => setSoloAudio(false)}
-                    title="El video con su audio, en MP4"
-                  >
-                    Video MP4
-                  </button>
-                  <button
-                    type="button"
-                    className={`rec-pill${soloAudio ? ' activa' : ''}`}
-                    onClick={() => setSoloAudio(true)}
-                    title="Solo la mezcla de audio, sin video"
-                  >
-                    Solo audio
-                  </button>
-                </div>
-              </div>
-            )}
-            {soloAudio ? (
-              <>
-                <div className="rec-campo">
-                  <span className="muted">Formato</span>
-                  <div className="rec-pills">
-                    {(
-                      [
-                        ['wav', 'WAV · sin pérdida', 'Sin comprimir: para seguir editándolo'],
-                        ['m4a', 'M4A · ligero', 'AAC, el audio del MP4: para enviarlo o publicarlo']
-                      ] as const
-                    ).map(([f, l, t]) => (
-                      <button
-                        key={f}
-                        type="button"
-                        className={`rec-pill${formatoAudio === f ? ' activa' : ''}`}
-                        onClick={() => elegirFormatoAudio(f)}
-                        title={t}
-                      >
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {!audioElegido && (
-                  <p className="small muted">La mezcla entera, a −14 LUFS como el MP4, en la carpeta del video.</p>
-                )}
-              </>
-            ) : (
-              <>
-                <div className="rec-campo">
-                  <span className="muted">Forma del video</span>
-                  <div className="rec-pills rec-pills-formato">
-                    {[
-                      { v: 'vertical' as const, nombre: 'Vertical', uso: 'TikTok · Reels · Shorts', w: 9, h: 16 },
-                      { v: 'horizontal' as const, nombre: 'Horizontal', uso: 'YouTube', w: 16, h: 9 },
-                      { v: 'cuadrado' as const, nombre: 'Cuadrado', uso: 'Posts', w: 1, h: 1 }
-                    ].map((f) => (
-                      <button
-                        key={f.v}
-                        type="button"
-                        className={`rec-pill rec-pill-formato${(props.formato ?? 'vertical') === f.v ? ' activa' : ''}`}
-                        onClick={() => props.onCambiarFormato?.(f.v)}
-                      >
-                        <span className="rec-forma" style={{ aspectRatio: `${f.w} / ${f.h}` }} aria-hidden="true" />
-                        <span className="rec-forma-txt">
-                          <b>{f.nombre}</b>
-                          <i>{f.uso}</i>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="rec-campo">
-                  <span className="muted">Calidad</span>
-                  <div className="rec-pills">
-                    {(
-                      [
-                        ['720p', '720p · ligera'],
-                        ['1080p', '1080p · nítida'],
-                        ['1440p', '1440p · muy nítida'],
-                        ['4k', '4K · máxima']
-                      ] as const
-                    ).map(([r, l]) => (
-                      <button
-                        key={r}
-                        type="button"
-                        className={`rec-pill${(props.exportar?.resolucion ?? '1080p') === r ? ' activa' : ''}`}
-                        onClick={() => props.onCambiarExport?.({ ...props.exportar, resolucion: r })}
-                        title={
-                          r === '720p'
-                            ? 'Para WhatsApp y archivos ligeros'
-                            : r === '1440p'
-                              ? 'Entre Full HD y 4K'
-                              : r === '4k'
-                                ? 'El doble de 1080p: archivos grandes'
-                                : 'El estándar para TikTok, Reels y YouTube'
-                        }
-                      >
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="rec-campo">
-                  <span className="muted">Suavidad</span>
-                  <div className="rec-pills">
-                    {([24, 30, 60] as const).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        className={`rec-pill${(props.exportar?.fps ?? 30) === f ? ' activa' : ''}`}
-                        onClick={() => props.onCambiarExport?.({ ...props.exportar, fps: f })}
-                        title="Fotogramas por segundo: más número = movimiento más suave"
-                      >
-                        {f} fps
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="rec-campo">
-                  <span className="muted">Peso del archivo</span>
-                  <div className="rec-pills">
-                    {(
-                      [
-                        ['auto', 'Automático'],
-                        ['alta', 'Alta'],
-                        ['media', 'Media'],
-                        ['ligera', 'Baja']
-                      ] as const
-                    ).map(([b, l]) => (
-                      <button
-                        key={b}
-                        type="button"
-                        className={`rec-pill${(props.exportar?.bitrate ?? 'auto') === b ? ' activa' : ''}`}
-                        onClick={() => props.onCambiarExport?.({ ...props.exportar, bitrate: b })}
-                        title={
-                          b === 'auto'
-                            ? 'Hermit elige la mejor calidad para tu video'
-                            : b === 'alta'
-                              ? 'Máxima calidad: archivo más pesado'
-                              : b === 'media'
-                                ? 'Equilibrio entre calidad y peso'
-                                : 'Archivo pequeño: algo menos de nitidez'
-                        }
-                      >
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="rec-campo">
-                  <span className="muted">Compatibilidad</span>
-                  <div className="rec-pills">
-                    {(
-                      [
-                        ['h264', 'Universal'],
-                        ['hevc', 'Liviano']
-                      ] as const
-                    ).map(([c, l]) => (
-                      <button
-                        key={c}
-                        type="button"
-                        className={`rec-pill${(props.exportar?.codec ?? 'h264') === c ? ' activa' : ''}`}
-                        onClick={() => props.onCambiarExport?.({ ...props.exportar, codec: c })}
-                        title={
-                          c === 'hevc'
-                            ? 'HEVC (H.265): ~40% menos peso, ideal para archivar o enviar'
-                            : 'H.264: se abre en cualquier teléfono, TV o editor'
-                        }
-                      >
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-            {(!soloAudio || formatoAudio === 'm4a') && (
-              <div className="rec-campo">
-                <span className="muted">Calidad de audio</span>
-                <div className="rec-pills">
-                  {(
-                    [
-                      ['128k', 'Estándar'],
-                      ['192k', 'Buena'],
-                      ['256k', 'Alta'],
-                      ['320k', 'Máxima']
-                    ] as const
-                  ).map(([a, l]) => (
-                    <button
-                      key={a}
-                      type="button"
-                      className={`rec-pill${(props.exportar?.audioBitrate ?? '192k') === a ? ' activa' : ''}`}
-                      onClick={() => props.onCambiarExport?.({ ...props.exportar, audioBitrate: a })}
-                      title={`${a} de bitrate: más número = audio más fiel`}
-                    >
-                      {l}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="ghost" disabled={corriendo} onClick={() => setExportAbierto(false)}>
-              Cancelar
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={!!ocupado || corriendo}
-              onClick={() => {
-                setExportAbierto(false)
-                void rearmar()
-              }}
-            >
-              {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
-              {soloAudio ? `Exportar ${formatoAudio.toUpperCase()} ahora` : 'Exportar MP4 ahora'}
-            </button>
-          </div>
-        </Dialogo>
-      )}
-    </section>
+        <DialogoExport />
+      </section>
+    </ConExport>
   )
 }

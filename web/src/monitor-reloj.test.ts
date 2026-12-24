@@ -941,6 +941,20 @@ test('exportando, las imágenes no llevan mandos; al acabar vuelven, en el segun
   assert.equal(v.capa('mandos').at(-1), 1.5)
 })
 
+test('exportando, 10 sondeos no dibujan el monitor ni sus capas: solo lo que dice cómo va', async (t) => {
+  const v = await exportador(t)
+  await v.exportar()
+  const antes = v.raiz()
+  dibujos.length = 0
+  for (let i = 1; i <= 10; i++) {
+    await v.sondeo(corriendo(2 + i * 5, { restan: 60 - i }))
+    assert.equal(v.velo(), `${2 + i * 5}%`)
+  }
+  assert.equal(v.sondeos(), 10)
+  assert.equal(v.resta(), 'quedan 0:50')
+  assert.deepEqual({ monitor: v.raiz() - antes, capas: dibujos.length }, { monitor: 0, capas: 0 })
+})
+
 let rec: ReturnType<typeof useRecortes> | undefined
 /** Lo que dice la píldora, cada vez que cambia. */
 const estados: string[] = []
