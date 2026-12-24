@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page } from 'playwright-core'
 import { idiomaDe } from '../../shared/ideas.ts'
 import type { VideoYT } from '../../shared/types.ts'
+import { guardar } from '../disco.ts'
 import { bajar, conPestana as enPestana, dormir, type Red, sesionTikTok } from './navegador-investigacion.ts'
 import { correr, Detenido } from './youtube.ts'
 
@@ -324,8 +325,7 @@ export async function bajarPortada(url: string, destino: string, signal: AbortSi
     if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) return false
     const datos = Buffer.from(await r.arrayBuffer())
     mkdirSync(dirname(destino), { recursive: true })
-    writeFileSync(`${destino}.tmp`, datos)
-    renameSync(`${destino}.tmp`, destino)
+    guardar(destino, datos)
     return true
   } catch (e) {
     if (signal.aborted) throw new Detenido('Detenida')

@@ -397,7 +397,7 @@ export async function subtitulosYoutube(
   const datos = join(tmp, `${v.id}.info.json`)
   const vtt = join(tmp, `${v.id}.${p.clave}.vtt`)
   try {
-    writeFileSync(datos, JSON.stringify(info))
+    guardar(datos, JSON.stringify(info))
     await conYtdlp(
       [
         '--load-info-json',
