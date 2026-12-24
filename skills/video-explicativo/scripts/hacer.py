@@ -46,6 +46,7 @@ BASE = SKILL.parent / "video-base" / "scripts"
 MODELOS = SKILL.parent / "modelos-3d"
 RAIZ = Path.cwd()
 sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(SKILL / "scripts"))
 from disco import guardar_json  # noqa: E402
 from momentos import errores_mojibake, roto, titulo_portada  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402

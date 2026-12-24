@@ -40,8 +40,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from comun import comprobar_disco, enlazar_modulos, ffmpeg, masterizar, reemplazar, sonoridad, turno_render
-from disco import guardar_json  # de video-base, que comun.py pone en sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import (comprobar_disco, enlazar_modulos, ffmpeg, masterizar, reemplazar, sonoridad,  # noqa: E402
+                   turno_render)
+from disco import guardar_json  # noqa: E402  de video-base, que comun.py pone en sys.path
 
 PEDAZO = 750  # cuadros (25 s): 11,676 cuadros en 16 pedazos para 4 Edge
 BITRATE = 20_000_000  # H.264 a 20 Mbps: VMAF 97 contra el x264 de antes, que pesaba un 25 % más

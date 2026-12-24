@@ -29,9 +29,9 @@ import sys
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-sys.path.insert(0, str(AQUI))
+sys.path.append(str(AQUI.parent.parent / 'video-base' / 'scripts'))  # al final: hacer.py importa este
 sys.path.insert(0, str(AQUI.parent / 'scripts'))
-sys.path.insert(0, str(AQUI.parent.parent / 'video-base' / 'scripts'))
+sys.path.insert(0, str(AQUI))
 from ev1_more import *          # noqa: E402,F401,F403  (los dispositivos: ev1_devices + ev1_more)
 import ev1_treat                # noqa: E402
 from disco import guardar_json  # noqa: E402

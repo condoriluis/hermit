@@ -286,43 +286,14 @@ const PROPIAS: Record<string, Record<string, string | null>> = {
   'video-base/scripts/vectores_vivo.py': { 'str(PROCESOS)': '../python/procesos' }
 }
 
-// Los que hoy cambian las Specs 15 y 22: su línea se arregla en la fase 12.D, cuando entren. La lista solo encoge: uno que
-// ya cumple sale de aquí. Tampoco se toca la plantilla de El Diff (la afina el usuario a mano), pero cumplen.
-const POR_ARREGLAR = [
-  // Ponen la base delante de su propia carpeta o de la de quien los importa.
-  'publicidad/components/director.py',
-  'video-crimen/components/director.py',
-  'video-documental/components/director.py',
-  'video-documental/components/ev1_devices.py',
-  'video-politica/components/director.py',
-  'video-reddit/components/director.py',
-  'video-top/components/director.py',
-  // No ponen la carpeta de lo que importan: con -I no lo encuentran. Hoy nadie los corre así.
-  'reel-collage/scripts/declarar.py',
-  'reel-collage/scripts/final.py',
-  'video-base/scripts/comp.py',
-  'video-el-diff/scripts/final.py',
-  'video-explicativo/scripts/hacer.py'
-]
-
 type Tomas = Record<string, Record<string, Record<'con -I' | 'sin -I', string | null>>>
 const leerRutas = (raiz: string, propias = {}) =>
   python(LECTOR, raiz, JSON.stringify(propias)) as { rutas: string[]; tomas: Tomas }
 
 test('cada import de las skills halla su archivo: primero la carpeta del script y al final la base, también con -I', () => {
   const { rutas, tomas } = leerRutas(SKILLS, PROPIAS)
-  const archivo = (ruta: string) => ruta.slice(0, ruta.indexOf(':'))
   assert.ok(Object.keys(tomas).length > 80, 'el lector dejó de ver los imports')
-  assert.deepEqual(
-    rutas.filter((r) => !POR_ARREGLAR.includes(archivo(r))),
-    [],
-    'la regla de sys.path está en skills/video-base/LEEME.md'
-  )
-  for (const a of POR_ARREGLAR)
-    assert.ok(
-      rutas.some((r) => archivo(r) === a),
-      `skills/${a} ya cumple: sácalo de POR_ARREGLAR`
-    )
+  assert.deepEqual(rutas, [], 'la regla de sys.path está en skills/video-base/LEEME.md')
 })
 
 test('la prueba del documental mezcla con su sonido.py, no con el sonido.py de la base', () => {
