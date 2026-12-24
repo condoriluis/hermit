@@ -163,19 +163,47 @@ for (const t of TAMANOS) {
   })
 }
 
-test('plegar la ficha guarda su texto y sus opciones, y deja el compositor con lo escrito', { skip }, async () => {
+test('plegar la ficha guarda su texto, y deja el compositor con sus opciones y lo escrito', { skip }, async () => {
   const p = await abrir([1280, 800])
   await p.locator(CAMPO).click()
   await p.keyboard.type('Los faros: https://a.test https://b.test')
   await p.waitForSelector('.formato-picker')
   await p.locator('.new-antes-cabeza').click()
   assert.equal(await p.locator('.new-ficha').isVisible(), false)
-  assert.equal(await p.locator('.formato-picker').count(), 0)
-  assert.equal(await p.locator('.segmento[aria-label="Lote"]').isVisible(), true, 'el lote es del mensaje')
+  assert.equal(await p.locator('.formato-picker').isVisible(), true)
   assert.equal(await p.locator(CAMPO).textContent(), 'Los faros: https://a.test https://b.test')
   await aLaVista(p, '.composer .send', 'plegada')
   await p.context().close()
 })
+
+for (const t of [
+  [600, 400],
+  [853, 533],
+  [900, 600]
+] as const)
+  for (const ficha of ['plegada', 'abierta'])
+    test(`a ${t.join('×')}, con la ficha ${ficha}, las opciones salen sin quitar de la vista el campo ni Enviar`, {
+      skip
+    }, async () => {
+      const p = await abrir(t)
+      if (ficha === 'abierta') await elegir(p, 'Estilo 0')
+      const enviar = await p.locator('.composer .send').boundingBox()
+      await p.locator(CAMPO).click()
+      const opciones = p.locator('.composer-extra .picker > .picker-trigger')
+      await opciones.first().waitFor()
+      assert.deepEqual(await p.locator('.composer .send').boundingBox(), enviar, 'Enviar no se mueve')
+      await p.evaluate(() =>
+        document.execCommand('insertText', false, `https://a.test https://b.test${'\nuna línea'.repeat(60)}`)
+      )
+      await p.locator('.segmento[aria-label="Lote"]').waitFor()
+      await aLaVista(p, CAMPO, 'con un texto largo')
+      await aLaVista(p, '.composer .send', 'con un texto largo')
+      assert.ok((await opciones.count()) >= 5)
+      for (const o of await opciones.all()) await o.click({ trial: true })
+      await aLaVista(p, CAMPO, 'tras recorrer las opciones')
+      await aLaVista(p, '.composer .send', 'tras recorrer las opciones')
+      await p.context().close()
+    })
 
 test('el panel de voces se abre entero dentro de la ventana, y Escape lo cierra', { skip }, async () => {
   const t = [600, 400] as const

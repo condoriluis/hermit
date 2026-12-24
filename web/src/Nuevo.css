@@ -53,6 +53,11 @@
   .new-top > * { padding-left: 24px; padding-right: 24px; }
   .new-session-head h1 { font-size: 20px; }
   .new-session-head p { display: none; }
+  /* Las opciones del estilo, en filas propias encima de los botones: Enviar no se mueve al salir. Si no caben, son ellas
+     las que hacen scroll, y el campo se queda con lo que dejan (370px: todo lo demás, con imágenes adjuntas). */
+  .new-bottom .composer-extra.visible { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; order: -1; max-height: max(28px, 100vh - 336px); overflow-y: auto; }
+  .new-bottom .editor .field { max-height: clamp(46px, 100vh - 370px, 40vh); }
+  .new-bottom > .enlaces { flex: 0 1000 auto; min-height: 0; overflow-y: auto; }
 }
 .new-head { text-align: center; }
 .new-head-titulo { display: flex; align-items: center; justify-content: center; gap: 10px; }

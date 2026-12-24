@@ -301,7 +301,7 @@ export function NewSession(props: {
   // (`skills/video-base/DURACION.md`), y el montaje recorta a lo exacto.
   const [duraciones, setDuraciones] = useStored<Record<string, string>>('duracion', {})
   const duracion = duraciones[card.id] ?? ''
-  // La ficha del estilo (qué hace, sus avisos y sus opciones) se pliega a su nombre; el compositor nunca. En ventanas
+  // La ficha del estilo (qué hace y sus avisos) se pliega a su nombre; el compositor, con sus opciones, nunca. En ventanas
   // bajas arranca plegada; al elegir un estilo del estante se abre sola. Se recuerda.
   const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia(BAJA).matches)
   // La voz: mandarla tú o que el agente la genere en AI Studio, Fish Audio o ElevenLabs (`Voz.tsx`). La card recuerda
@@ -401,138 +401,131 @@ export function NewSession(props: {
       }
       extra={
         <>
-          {/* Las opciones del estilo se pliegan con su ficha; el lote no, que sale de los enlaces escritos. */}
-          {detalle && (
-            <>
-              {series.length > 0 && (
-                <Picker
-                  flotante
-                  label={laSerie ? laSerie.nombre : 'Sin serie'}
-                  value={serie}
-                  groups={[
-                    { label: 'Tema libre', options: [{ value: '', label: 'Sin serie' }] },
-                    {
-                      label: 'Serie: elige sola el tema si no escribes uno',
-                      options: series.map((s) => ({ value: s.id, label: s.nombre }))
-                    }
-                  ]}
-                  onChange={setSerie}
-                />
-              )}
-              {conMarcas && (
-                <Picker
-                  flotante
-                  label={`Marca: ${laMarca || (marcas.base !== undefined ? 'la de siempre' : 'sin elegir')}`}
-                  value={laMarca}
-                  groups={[
-                    {
-                      label: 'El tono, el nicho y el cierre del canal',
-                      options: [
-                        {
-                          value: '',
-                          label:
-                            marcas.base === undefined
-                              ? 'Sin elegir'
-                              : marcas.base
-                                ? `La de siempre (${marcas.base})`
-                                : 'La de siempre'
-                        },
-                        ...marcas.otras.map((m) => ({ value: m, label: m }))
-                      ]
-                    }
-                  ]}
-                  onChange={setMarca}
-                />
-              )}
-              {conFormato && (
-                <Picker
-                  flotante
-                  className="formato-picker"
-                  label={
-                    <span className="formato-trigger">
-                      <span className={`formato-ico ${formatoActual.ico}`} />
-                      {formatoActual.nombre}
-                    </span>
-                  }
-                  value={formato}
-                  disabled={!!formatoEscrito}
-                  groups={[
-                    {
-                      label: formatoEscrito
-                        ? 'Lo trae la idea'
-                        : esImagen
-                          ? 'La proporción de cada imagen'
-                          : 'Para TikTok o para YouTube',
-                      options: formatoOpciones.map((o) => ({
-                        value: o.valor,
-                        label: (
-                          <span className="formato-op">
-                            <span className={`formato-ico ${o.ico}`} />
-                            <span className="formato-txt">
-                              <b>{o.nombre}</b>
-                              <small>{o.detalle}</small>
-                            </span>
-                          </span>
-                        )
-                      }))
-                    }
-                  ]}
-                  onChange={(f) => setFormatos({ ...formatos, [card.id]: f })}
-                />
-              )}
-              {conVideo && (
-                <Picker
-                  flotante
-                  label={duracion ? `Duración: ${duracion}` : 'Duración: la que pida el mensaje'}
-                  value={duracion}
-                  groups={[
-                    { label: 'La que pida el mensaje', options: [{ value: '', label: 'La que pida el mensaje' }] },
-                    {
-                      label: 'Video',
-                      options: [
-                        { value: '10 s', label: '10 segundos' },
-                        { value: '15 s', label: '15 segundos' },
-                        { value: '30 s', label: '30 segundos' },
-                        { value: '45 s', label: '45 segundos' },
-                        { value: '1 min', label: '1 minuto' },
-                        { value: '2 min', label: '2 minutos' },
-                        { value: '3 min', label: '3 minutos' }
-                      ]
-                    }
-                  ]}
-                  onChange={(d) => setDuraciones({ ...duraciones, [card.id]: d })}
-                />
-              )}
-              {conVideo && (
-                <SelectorVoz
-                  card={card}
-                  voz={voz}
-                  valor={vozElegida}
-                  onCambio={(v) => setVoces({ ...voces, [card.id]: v })}
-                />
-              )}
-              {conVideo && card.musica && (
-                <SelectorMusica
-                  card={card}
-                  pistas={biblioteca?.pistas}
-                  valor={musica}
-                  onCambio={(v) => setMusicas({ ...musicas, [card.id]: v })}
-                />
-              )}
-              {conImagenes && (
-                <SelectorImagenes
-                  valor={imagenElegida}
-                  hayChatGPT={hayChatGPT}
-                  voz={voz}
-                  flow={flow}
-                  onCambio={setImagenes}
-                />
-              )}
-              {conClips && (
-                <SelectorClips valor={clipsElegidos} onCambio={(c) => setClips({ ...clips, [card.id]: c })} />
-              )}
-            </>
+          {series.length > 0 && (
+            <Picker
+              flotante
+              label={laSerie ? laSerie.nombre : 'Sin serie'}
+              value={serie}
+              groups={[
+                { label: 'Tema libre', options: [{ value: '', label: 'Sin serie' }] },
+                {
+                  label: 'Serie: elige sola el tema si no escribes uno',
+                  options: series.map((s) => ({ value: s.id, label: s.nombre }))
+                }
+              ]}
+              onChange={setSerie}
+            />
           )}
+          {conMarcas && (
+            <Picker
+              flotante
+              label={`Marca: ${laMarca || (marcas.base !== undefined ? 'la de siempre' : 'sin elegir')}`}
+              value={laMarca}
+              groups={[
+                {
+                  label: 'El tono, el nicho y el cierre del canal',
+                  options: [
+                    {
+                      value: '',
+                      label:
+                        marcas.base === undefined
+                          ? 'Sin elegir'
+                          : marcas.base
+                            ? `La de siempre (${marcas.base})`
+                            : 'La de siempre'
+                    },
+                    ...marcas.otras.map((m) => ({ value: m, label: m }))
+                  ]
+                }
+              ]}
+              onChange={setMarca}
+            />
+          )}
+          {conFormato && (
+            <Picker
+              flotante
+              className="formato-picker"
+              label={
+                <span className="formato-trigger">
+                  <span className={`formato-ico ${formatoActual.ico}`} />
+                  {formatoActual.nombre}
+                </span>
+              }
+              value={formato}
+              disabled={!!formatoEscrito}
+              groups={[
+                {
+                  label: formatoEscrito
+                    ? 'Lo trae la idea'
+                    : esImagen
+                      ? 'La proporción de cada imagen'
+                      : 'Para TikTok o para YouTube',
+                  options: formatoOpciones.map((o) => ({
+                    value: o.valor,
+                    label: (
+                      <span className="formato-op">
+                        <span className={`formato-ico ${o.ico}`} />
+                        <span className="formato-txt">
+                          <b>{o.nombre}</b>
+                          <small>{o.detalle}</small>
+                        </span>
+                      </span>
+                    )
+                  }))
+                }
+              ]}
+              onChange={(f) => setFormatos({ ...formatos, [card.id]: f })}
+            />
+          )}
+          {conVideo && (
+            <Picker
+              flotante
+              label={duracion ? `Duración: ${duracion}` : 'Duración: la que pida el mensaje'}
+              value={duracion}
+              groups={[
+                { label: 'La que pida el mensaje', options: [{ value: '', label: 'La que pida el mensaje' }] },
+                {
+                  label: 'Video',
+                  options: [
+                    { value: '10 s', label: '10 segundos' },
+                    { value: '15 s', label: '15 segundos' },
+                    { value: '30 s', label: '30 segundos' },
+                    { value: '45 s', label: '45 segundos' },
+                    { value: '1 min', label: '1 minuto' },
+                    { value: '2 min', label: '2 minutos' },
+                    { value: '3 min', label: '3 minutos' }
+                  ]
+                }
+              ]}
+              onChange={(d) => setDuraciones({ ...duraciones, [card.id]: d })}
+            />
+          )}
+          {conVideo && (
+            <SelectorVoz
+              card={card}
+              voz={voz}
+              valor={vozElegida}
+              onCambio={(v) => setVoces({ ...voces, [card.id]: v })}
+            />
+          )}
+          {conVideo && card.musica && (
+            <SelectorMusica
+              card={card}
+              pistas={biblioteca?.pistas}
+              valor={musica}
+              onCambio={(v) => setMusicas({ ...musicas, [card.id]: v })}
+            />
+          )}
+          {conImagenes && (
+            <SelectorImagenes
+              valor={imagenElegida}
+              hayChatGPT={hayChatGPT}
+              voz={voz}
+              flow={flow}
+              onCambio={setImagenes}
+            />
+          )}
+          {conClips && <SelectorClips valor={clipsElegidos} onCambio={(c) => setClips({ ...clips, [card.id]: c })} />}
           {card.lote && enlaces.length > 1 && (
             <Segmento
               label="Lote"
@@ -654,7 +647,7 @@ export function NewSession(props: {
             className="new-antes-cabeza"
             onClick={() => setDetalle(!detalle)}
             aria-expanded={detalle}
-            title={detalle ? 'Ocultar la ficha del estilo' : 'Ver la ficha del estilo: qué hace y sus opciones'}
+            title={detalle ? 'Ocultar la ficha del estilo' : 'Ver la ficha del estilo'}
           >
             <span className="new-head-titulo">
               <span className="card-icon big">
