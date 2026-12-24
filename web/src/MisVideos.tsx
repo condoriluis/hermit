@@ -231,7 +231,7 @@ export function MisVideos({
  * Un video terminado, en la galería de su estilo y en «Mis videos», con su forma (vertical u horizontal) dibujada y
  * escrita encima: se reproduce al pasar por encima, y un clic abre su hilo con él en el monitor o lo enseña en grande
  * (`onVer`) si no tiene —es de una carpeta de fuera— o si es el video de una imagen (`preview`).
- * Con `estilo`, su icono va delante del título. `insignia`: sus marcas de redes. Su ✕, tras confirmar, lo manda a la
+ * Con `estilo`, su nombre va en el renglón de abajo del título. `insignia`: sus marcas de redes. Su ✕, tras confirmar, lo manda a la
  * Papelera.
  */
 export function VideoDe({
@@ -324,14 +324,12 @@ export function VideoDe({
             <span className="video-forma">{video.vertical ? 'Vertical' : 'Horizontal'}</span>
           )}
         </span>
-        <span className="pieza-titulo">
-          {estilo && (
-            <span className="video-estilo" title={estilo.title}>
-              <Icon icon={estilo.icon ?? '✦'} /> {estilo.title}
-            </span>
-          )}
-          {video.titulo}
-        </span>
+        <span className="pieza-titulo">{video.titulo}</span>
+        {estilo && (
+          <span className="pieza-titulo video-estilo" title={estilo.title}>
+            <Icon icon={estilo.icon ?? '✦'} /> {estilo.title}
+          </span>
+        )}
         <span className="pieza-dato">{video.archivo.split('/').pop()}</span>
         {insignia}
       </button>

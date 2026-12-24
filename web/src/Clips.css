@@ -1,6 +1,6 @@
 /*
  * La sección Clips: scrollea como las demás páginas (`.clips`), `.clips-dentro` centra con el mismo tope de
- * 1560 px que `.galeria-dentro` y `.ideas-dentro`. La cabecera (`.galeria-head`) ocupa todo el ancho; el panel
+ * 1560 px que `.ideas-dentro`: son páginas para escribir, no galerías que llenen una pantalla ancha. La cabecera (`.galeria-head`) ocupa todo el ancho; el panel
  * y la lista de hilos se quedan en 1040 px, como el contenido de Ideas.
  */
 .clips { height: 100%; width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
@@ -611,5 +611,4 @@
   .envivo-clip-tile { width: 76px; }
   .envivo-clip-tile.h { width: 160px; }
   .envivo-clip-tile.v { width: 72px; }
-  .clips-head { flex-direction: column; align-items: flex-start; gap: 12px; }
 }

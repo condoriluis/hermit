@@ -44,8 +44,8 @@
 .fb-hueso-corto { width: 26px; }
 .fb-previa-rotulo { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
 
-/* En una tarjeta de «Mis publicaciones»: la misma previa, más compacta, con el texto recortado a seis líneas como el
-   «Ver más» del feed y la foto con un tope de alto para que las tarjetas no se disparen. El texto de dentro no se
+/* En una tarjeta de «Mis publicaciones»: la misma previa, más compacta, con el texto recortado a dos líneas como el
+   «Ver más» del feed (el aire de abajo es margen: en el relleno se veía media línea de la tercera) y la foto con un tope de alto para que las tarjetas no se disparen. El texto de dentro no se
    toca: sigue siendo el post real, con sus enlaces y hashtags. */
 .fb-previa.compacta { font-size: 12.5px; line-height: 1.45; }
 .fb-previa.compacta .fb-previa-cabeza { gap: 8px; padding: 10px 12px 6px; }
@@ -56,7 +56,7 @@
 .fb-previa.compacta .fb-previa-cabeza > .ico { width: 15px; height: 15px; }
 .fb-previa.compacta .fb-previa-accion { width: 24px; height: 24px; margin: -3px -5px -3px 0; }
 .fb-previa.compacta .fb-previa-accion .ico { width: 15px; height: 15px; }
-.fb-previa.compacta .fb-previa-texto { display: -webkit-box; padding: 0 12px 16px; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fb-previa.compacta .fb-previa-texto { display: -webkit-box; margin: 0 12px 16px; padding: 0; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .fb-previa.compacta .fb-previa-enlace { margin: 0 12px 12px; }
 /* En la tarjeta el enlace es una sola línea con el dominio, como el preview mínimo del feed móvil. */
 .fb-previa.compacta .fb-previa-enlace-host,
@@ -71,5 +71,5 @@
 .fb-previa.compacta .fb-previa-img.grande img { max-height: min(480px, 60vh); }
 .fb-previa.compacta .fb-previa-pie { gap: 12px; padding: 8px 12px 12px; font-size: 11.5px; }
 /* Sin foto ni tarjeta de enlace, el texto queda justo encima del pie: más aire para que no se vea pegado. */
-.fb-previa.compacta:not(:has(> .fb-previa-img)):not(:has(> .fb-previa-enlace)) .fb-previa-texto { padding-bottom: 24px; }
+.fb-previa.compacta:not(:has(> .fb-previa-img)):not(:has(> .fb-previa-enlace)) .fb-previa-texto { margin-bottom: 24px; }
 
