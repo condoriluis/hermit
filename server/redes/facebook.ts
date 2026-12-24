@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { textoAHtml } from '../../shared/html.ts'
 import { fechaRitmo } from '../../shared/ritmo.ts'
 import { huella } from '../disco.ts'
 import { leer } from '../opciones.ts'
@@ -181,11 +182,17 @@ async function graph<T = unknown>(ruta: string, params: Record<string, string>):
   return json
 }
 
-/** La página que se ve al volver de Facebook. */
+/** La página que se ve al volver de Facebook. `detalle` puede venir de la dirección: se escribe como texto, y nada corre. */
 function paginaVuelta(res: ServerResponse, titulo: string, detalle: string) {
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+  res.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy':
+      "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  })
+  const [t, d] = [titulo, detalle].map(textoAHtml)
   res.end(
-    `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${titulo}</h2><p>${detalle}</p><p>Ya puedes cerrar esta pestaña.</p></div></body>`
+    `<!doctype html><meta charset="utf-8"><title>${t}</title><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${t}</h2><p>${d}</p><p>Ya puedes cerrar esta pestaña.</p></div></body>`
   )
 }
 
