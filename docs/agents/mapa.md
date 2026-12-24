@@ -50,8 +50,8 @@ Este es el mapa:
 - `server/cambios-turno.ts`: qué archivos cambiaron en la carpeta del hilo durante un turno, por dos fotos hechas en un
   hilo de Node aparte (5.000 archivos y 200 ms como mucho; si no, no hay lista). Va en el evento `cambios`, detrás de su
   `turn_end`, que no la espera (cómo acabó un hilo se lee del `turn_end`, no del último evento). No dice quién:
-  `compartida` si otro hilo trabajaba ahí, `hermit` si Hermit escribió o pudo escribir (`Sessions.cambios.escribiendo`, que
-  aún nadie conecta, y lo que guarda el Editor) y `fondo` si algo sigue.
+  `compartida` si otro hilo trabajaba ahí, `hermit` si Hermit escribió o pudo escribir (la lista `escribiendo` de
+  `server/index.ts`, y lo que guarda el Editor) y `fondo` si algo sigue.
 - Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
   datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
   ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video

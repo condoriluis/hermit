@@ -20,7 +20,7 @@ import test, { type TestContext } from 'node:test'
 import type { AgentEvent, CambiosTurno, SessionMeta } from '../shared/types.ts'
 import type { AgentOptions } from './agent.ts'
 import { avances } from './avances.ts'
-import { CambiosDeTurnos, seTocan, TOPES } from './cambios-turno.ts'
+import { CambiosDeTurnos, TOPES } from './cambios-turno.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { Sessions } from './sessions.ts'
 import { textosDeEntrega } from './youtube-entrega.ts'
@@ -447,16 +447,6 @@ test('un hilo de antes, sin cambios, se abre igual', (t) => {
   assert.deepEqual(h.eventos(id).at(-1), { t: 'turn_end', at: 3, ok: true })
   assert.equal(readFileSync(registro, 'utf8'), viejos)
   assert.equal(readdirSync(join(h.base, 'hilos')).filter((f) => f.endsWith('.jsonl')).length, 1)
-})
-
-test('dos carpetas se tocan si una contiene a la otra', () => {
-  const r = tmpdir()
-  assert.equal(seTocan(join(r, 'a'), join(r, 'a')), true)
-  assert.equal(seTocan(join(r, 'a'), join(r, 'a', 'b')), true)
-  assert.equal(seTocan(join(r, 'a', 'b'), join(r, 'a')), true)
-  assert.equal(seTocan(join(r, 'a'), join(r, 'a-2')), false)
-  // Windows y Mac no distinguen mayúsculas.
-  assert.equal(seTocan(join(r, 'A'), join(r, 'a')), process.platform === 'win32' || process.platform === 'darwin')
 })
 
 test('2.000 archivos en muchas carpetas: la lista es justo lo que cambió', async (t) => {

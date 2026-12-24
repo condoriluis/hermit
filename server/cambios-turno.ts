@@ -19,11 +19,10 @@
  * Las fotos se hacen en un hilo de Node aparte, que vive lo que tarda: ni miles de archivos ni un disco lento detienen
  * el servidor ni ocupan los hilos de libuv. La foto se guarda como texto, sin leerla aquí.
  */
-import { resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { mensaje } from '../shared/errores.ts'
 import type { CambioArchivo, CambiosTurno } from '../shared/types.ts'
-import { dentroDe } from './borrar-hilo.ts'
+import { seTocan } from './carpetas.ts'
 
 /** `archivos` y `ms`, por foto; `nombrados`, los que van en el evento; `espera`, con el arranque del hilo aparte. */
 export const TOPES = { archivos: 5000, ms: 200, nombrados: 50, espera: 1000 }
@@ -201,15 +200,6 @@ function encargar<T>(carpeta: string, topes: typeof TOPES, antes?: string): Enca
     })
   })
   return { sale, cancelar }
-}
-
-/** La carpeta para compararla con otra: Mac no distingue mayúsculas y `relative` solo lo sabe de Windows. */
-const comparable = (ruta: string) => (process.platform === 'darwin' ? resolve(ruta).toLowerCase() : resolve(ruta))
-
-/** Si lo que se escribe en una puede caer en la otra: son la misma, o una está dentro de la otra. */
-export function seTocan(a: string, b: string): boolean {
-  const [x, y] = [comparable(a), comparable(b)]
-  return dentroDe(x, y) || dentroDe(y, x)
 }
 
 interface Turno {
