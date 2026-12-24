@@ -128,8 +128,8 @@ async function abrir({ laApp = app, trabaja = false } = {}) {
     const r = await fetch(`${base}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto, ...mas }) })
     return { status: r.status, data: await r.json() }
   }
-  const leer = async (ruta: string, proyecto: string) =>
-    (await fetch(`${base}${ruta}?proyecto=${encodeURIComponent(proyecto)}`)).json()
+  const leer = async (ruta: string, proyecto: string, mas = '') =>
+    (await fetch(`${base}${ruta}?proyecto=${encodeURIComponent(proyecto)}${mas}`)).json()
   /** El estado cuando cumple `hasta`; sin decirlo, cuando acaba. */
   const estado = async (proyecto: string, hasta = (e: Estado) => e.estado !== 'corriendo'): Promise<Estado> => {
     for (let i = 0; i < 1200; i++) {
@@ -322,6 +322,28 @@ test('mientras se regenera una línea de voz no se exporta, y al revés tampoco'
     assert.equal((await e.estado(dir)).estado, 'listo')
     assert.equal((await e.mandar('/voz/regenerar', dir, LINEA)).status, 200)
     assert.deepEqual(quienes(dir), ['voz_tts', 'unir', 'voz_tts'])
+  } finally {
+    await e.cerrar()
+    await otra.cerrar()
+  }
+})
+
+test('abrir el proyecto mientras se exporta no borra las copias de audio que ya nadie usa; después, sí', {
+  skip: !hay
+}, async () => {
+  const [e, otra] = [await abrir(), await abrir()]
+  try {
+    const copia = `audio/medio-${'a'.repeat(16)}.wav`
+    const dir = nuevo('abrir', ['clips/esc-01.mp4', copia], { unir: { espera: true } })
+    assert.equal((await e.mandar('/rearmar', dir)).status, 200)
+    const abre = async (x: typeof e) => {
+      await x.leer('', dir, '&abrir=1')
+      return existsSync(join(dir, copia))
+    }
+    assert.deepEqual([await abre(e), await abre(otra)], [true, true])
+    seguir(dir)
+    await e.estado(dir)
+    assert.equal(await abre(e), false)
   } finally {
     await e.cerrar()
     await otra.cerrar()
