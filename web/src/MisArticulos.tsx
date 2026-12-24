@@ -67,7 +67,7 @@ function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: s
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
             await api('/api/piezas/borrar', { ruta: articulo.ruta })
-            emitir('videos')
+            emitir('videos', { borrada: articulo.ruta })
           }}
         >
           Su carpeta entera (el artículo, su portada y lo publicado) va a la Papelera de reciclaje, de donde puedes

@@ -70,7 +70,7 @@ function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHec
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
             await api('/api/piezas/borrar', { ruta: presentacion.ruta })
-            emitir('videos')
+            emitir('videos', { borrada: presentacion.ruta })
           }}
         >
           Su carpeta entera (el guion, las imágenes y los archivos exportados) va a la Papelera de reciclaje, de donde

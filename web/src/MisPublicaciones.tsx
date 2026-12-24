@@ -730,7 +730,7 @@ function PublicacionDe({
       // Si sigue en la cola de la nube, sale de ahí primero; la que ya salió no se puede quitar.
       if (publicacion.ref && post?.estado === 'espera') await api(`/api/redes/facebook/posts/${publicacion.ref}`, {})
       await api('/api/piezas/borrar', { ruta: publicacion.ruta })
-      emitir('videos')
+      emitir('videos', { borrada: publicacion.ruta })
       onCambio()
     } catch (e) {
       setFallo(mensaje(e))
