@@ -138,7 +138,7 @@ button.barra-seccion:hover { color: var(--text); }
  * una raya, y el punto de cada hilo (trabajando, terminó) va sobre su icono.
  */
 .app.plegada .cuerpo { grid-template-columns: 52px 1fr; }
-.plegada .select-bar { left: 64px; }
+.plegada .select-bar { --izquierda: 64px; }
 .plegada .new-chat { justify-content: center; gap: 0; margin: 2px 6px; padding: 0; font-size: 0; }
 .plegada .new-chat.primario { margin-top: 6px; }
 .plegada .nav-grupo { display: none; }
@@ -174,3 +174,21 @@ button.barra-seccion:hover { color: var(--text); }
 /* El estado plegado: solo el punto; los textos y botones de texto se esconden. */
 .plegada .estado-pie { padding: 6px; align-items: center; }
 .plegada .estado-pie :is(.estado-texto, .estado-tareas, .estado-error, .estado-btn) { display: none; }
+
+/*
+ * En una ventana baja, la navegación, los avisos y los hilos se desplazan juntos: fijos, se comían el sitio de los hilos.
+ * «Nuevo chat» sigue arriba y el estado, abajo.
+ */
+@media (height < 760px) {
+  .sidebar { overflow: hidden auto; scroll-padding: 48px 0 36px; }
+  .sidebar > * { flex-shrink: 0; }
+  .sessions { flex: 1 0 auto; overflow: visible; }
+  /* Las dos sombras son el fondo de la barra: tapan lo que pasa por encima y por las esquinas del botón. */
+  .new-chat.primario { position: sticky; top: 8px; z-index: 1; box-shadow: 0 -8px 0 var(--panel), 0 4px 0 var(--panel); }
+  .plegada .new-chat.primario { top: 6px; }
+  .sidebar > .estado-pie { position: sticky; bottom: 0; z-index: 1; }
+  /* Lo encontrado va justo debajo de «Nuevo chat»: tras la navegación quedaría fuera de la vista. */
+  .sidebar:has(> .sessions.buscando) > :is(.nav-grupo, .new-chat:not(.primario)) { display: none; }
+  /* En la columna de iconos, sin la barra de desplazamiento: ocupa sitio y los descentra. */
+  .plegada .sidebar { scrollbar-width: none; }
+}

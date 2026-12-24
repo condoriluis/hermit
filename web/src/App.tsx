@@ -12,7 +12,8 @@ import { Opciones } from './Opciones'
 import { api } from './api'
 import { eventos } from './eventos'
 import { avisarAnuncio, useAvisos } from './avisos'
-import { useBarraPlegada, vistaDeLote, type Plegado } from './Barra'
+import { useBarraPlegada, vistaDeLote } from './Barra'
+import type { Plegado } from './ventana'
 import { Icon } from './Composer'
 import { threadIcons } from './etiquetas'
 import { Cabecera } from './Cabecera' // el marco: cabecera y barra de estado
@@ -64,9 +65,9 @@ export function App() {
   const [menu, setMenu] = useState<{ session: SessionMeta; x: number; y: number } | null>(null)
   // El hilo que se renombra en su fila de la barra lateral.
   const [renombrando, setRenombrando] = useState<string | null>(null)
-  // La barra lateral plegada en una columna de iconos (Ctrl+B, o sola en una ventana estrecha).
+  // La barra lateral plegada en una columna de iconos (Ctrl+B, o sola en una ventana estrecha: `ventana.ts`).
   const [plegado, setPlegado] = useStored<Plegado>('barraPlegada', {})
-  const [plegada, plegar] = useBarraPlegada(plegado, setPlegado)
+  const [plegada, plegar, asomar] = useBarraPlegada(plegado, setPlegado)
   const [showArchived, setShowArchived] = useState(false)
   // Con hilos seleccionados (aunque sea ninguno), un clic en un hilo lo marca en vez de abrirlo.
   const [selected, setSelected] = useState<Set<string> | null>(null)
@@ -312,8 +313,7 @@ export function App() {
   }
 
   // Buscar: entre todos los hilos, también los archivados y los de cada lote, por su título o el de su card, sin
-  // importar tildes. Ctrl+K lleva al campo, y despliega la barra si estaba plegada; Escape lo vacía. Plegada, la lista no
-  // se filtra: no se ve qué se busca.
+  // importar tildes. Ctrl+K lleva al campo; Escape lo vacía.
   const [busca, setBusca] = useState('')
   const campoBusca = useRef<HTMLInputElement>(null)
   // comunidad: tus avisos sin leer, junto a «Comunidad». Se piden cada 2 minutos mientras se ve Hermit, cada 10 con la
@@ -340,18 +340,20 @@ export function App() {
     addEventListener('hermit-comunidad-avisos', pedir)
     return () => (clearInterval(t), removeEventListener('hermit-comunidad-avisos', pedir))
   }, [])
-  const buscar = () => (plegar(false), setTimeout(() => campoBusca.current?.focus()))
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') e.preventDefault(), buscar()
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') e.preventDefault(), campoBusca.current?.focus()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
-  // Buscar está en la cabecera, siempre a la vista: filtra aunque la barra esté plegada, y buscar la despliega.
+  // Buscar está en la cabecera, siempre a la vista. Lo encontrado sale en la barra: plegada, se asoma mientras buscas y
+  // vuelve a como estaba al vaciarlo. En una ventana baja es ella la que se desplaza: se busca desde arriba.
   const q = sinTildes(busca.trim())
+  const barra = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (q && plegada) plegar(false)
+    asomar(!!q)
+    if (q) barra.current?.scrollTo(0, 0)
   }, [q])
   const encontrados = q
     ? sessions.filter((s) => sinTildes(`${s.title} ${cardOf(s.cardId)?.title ?? ''}`).includes(q))
@@ -398,7 +400,7 @@ export function App() {
     // marca o desmarca, y el doble clic no hace nada más. Con la barra plegada no se ve el título: tampoco.
     doble: (s, e) => void (!selected && !plegada && !e.ctrlKey && !e.metaKey && !e.shiftKey && setRenombrando(s.id)),
     menu: (s, e) => setMenu({ session: s, x: e.clientX, y: e.clientY }),
-    renombrado: () => setRenombrando(null)
+    renombrado: () => (setRenombrando(null), asomar(!!q))
   }
   const accionesFila = useMemo<AccionesFila>(
     () => ({
@@ -485,7 +487,7 @@ export function App() {
           campoBusca={campoBusca}
         />
         <div className="cuerpo">
-          <aside className="sidebar">
+          <aside className="sidebar" ref={barra}>
             {/* Plegada, cada botón es su icono y dice qué es al pasar el ratón; los textos se esconden en Barra.css. */}
             <button
               className={`new-chat primario${view.kind === 'new' ? ' active' : ''}`}
@@ -603,7 +605,7 @@ export function App() {
             <div className="avisos-redes">
               <AvisoRedes connected={connected} />
             </div>
-            <div className="sessions">
+            <div className={`sessions${q ? ' buscando' : ''}`}>
               {q ? (
                 encontrados.length ? (
                   <>
@@ -701,7 +703,7 @@ export function App() {
                   setAnchor(menu.session.id)
                 }}
                 onDeleted={(id) => openId === id && go({ kind: 'new' })}
-                onRename={() => (plegar(false), setRenombrando(menu.session.id))}
+                onRename={() => (asomar(true), setRenombrando(menu.session.id))}
               />
             )}
             {/* El estado (En línea, Reiniciar backend) va fijo abajo de la barra lateral, no en un footer. */}
