@@ -282,7 +282,7 @@ a.link-chip:hover { border-color: var(--accent); }
 .bubble .thumbs { display: grid; grid-template-columns: repeat(2, 1fr); max-width: 210px; }
 .bubble .thumbs:not(:last-child) { margin-bottom: 8px; }
 .bubble .thumb { width: auto; height: auto; aspect-ratio: 4 / 3; }
-.bubble { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 10px 14px; max-width: 80%; white-space: pre-wrap; }
+.bubble { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 10px 14px; max-width: 80%; white-space: pre-wrap; overflow-wrap: break-word; }
 /* De qué parte del video hablaba el mensaje, dentro del globo y encima del texto. */
 .user-de-que { display: flex; align-items: center; gap: 5px; margin-bottom: 5px; color: var(--muted); font-size: var(--texto-12); white-space: nowrap; }
 .user-de-que .ico { flex: none; width: 13px; height: 13px; }
@@ -318,6 +318,8 @@ a.link-chip:hover { border-color: var(--accent); }
 .respuestas button { padding: 6px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: var(--texto-13); text-align: left; }
 .respuestas button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-hover); }
 .respuestas button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hover); opacity: 1; }
+/* Una ruta larga sin espacios baja de línea. `break-word` y no `anywhere`, que partiría las palabras de una tabla. */
+.md { overflow-wrap: break-word; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p, .md ul, .md ol { margin: 0.5em 0; }
