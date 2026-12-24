@@ -125,12 +125,12 @@ function leerAvance(linea: string): number | undefined {
 /**
  * El registro como lo ve el Editor: sus 40 últimas líneas y, delante, los avisos (`Aviso:`) de antes. Las que solo mueven
  * la barra no salen ni cuentan: en una computadora lenta son cientos y tapaban lo demás. La barra no las lee de aquí,
- * sino del estado, y el archivo del disco sigue entero.
+ * sino del estado, y el archivo del disco sigue entero. En Windows, Python acaba sus líneas en `\r\n`: salen sin el `\r`.
  */
 function registroAVer(log: string): string {
   const mueveLaBarra = (l: string) =>
     /^HERMIT_PROGRESO:/.test(l) || leerResta(l) !== undefined || leerAvance(l) !== undefined
-  const lineas = log.split('\n').filter((l) => !mueveLaBarra(l))
+  const lineas = log.split(/\r?\n/).filter((l) => !mueveLaBarra(l))
   return lineas.filter((l, i) => i >= lineas.length - 40 || /^\s*aviso:/i.test(l)).join('\n')
 }
 

@@ -36,8 +36,9 @@ const hay = !spawnSync(rutaPython(), ['--version']).error
 /**
  * `guion.json`: por programa, `dice` (sus líneas), `error` (lo que va por stderr), `espera` (se queda hasta que se borra
  * el archivo `espera` del proyecto), `terco` (no hace caso al pedirle que pare, ni un hijo suyo, que mientras vive agranda
- * `latido`) y `codigo`. Cada uno apunta en `llamadas.jsonl` lo que recibió. Al editar un MP4
- * terminado, `unir.py` deja en `--salida` su fuente con un byte de más, si acaba bien.
+ * `latido`), `crlf` (sus líneas acaban como en Windows, y llegan cortadas entre `\r` y `\n`) y `codigo`. Cada uno apunta
+ * en `llamadas.jsonl` lo que recibió. Al editar un MP4 terminado, `unir.py` deja en `--salida` su fuente con un byte de
+ * más, si acaba bien.
  */
 const PROGRAMA = `import json, os, signal, subprocess, sys, time
 from pathlib import Path
@@ -54,7 +55,13 @@ if guion.get("terco"):
     while not (en / "latido").exists():
         time.sleep(0.02)
 for linea in guion.get("dice", []):
-    print(linea, flush=True)
+    if not guion.get("crlf"):
+        print(linea, flush=True)
+        continue
+    for trozo in (linea + "\\r", "\\n"):
+        sys.stdout.buffer.write(trozo.encode())
+        sys.stdout.buffer.flush()
+        time.sleep(0.03)
 print(guion.get("error", ""), end="", file=sys.stderr, flush=True)
 while guion.get("espera") and (en / "espera").exists():
     time.sleep(0.02)
@@ -65,7 +72,7 @@ if codigo == 0 and "--salida" in args:
 sys.exit(codigo)
 `
 
-type Paso = { dice?: string[]; error?: string; espera?: boolean; terco?: boolean; codigo?: number }
+type Paso = { dice?: string[]; crlf?: boolean; error?: string; espera?: boolean; terco?: boolean; codigo?: number }
 type Guion = { unir?: Paso; final?: Paso; voz_tts?: Paso }
 type Estado = EstadoRearme & { log: string; proyecto: string }
 
@@ -154,9 +161,6 @@ async function abrir({ laApp = app, trabaja = false } = {}) {
 
 /* ---------- El registro que ve el Editor ---------- */
 
-/** El registro con los saltos de aquí: en Windows, Python acaba sus líneas en `\r\n`. */
-const conSaltos = (log: string) => log.replaceAll('\r\n', '\n')
-
 const AVISO = 'Aviso: audio no encontrado, se omite: /Users/ana/fondo.wav'
 /** Lo que dice un export en una computadora lenta: cientos de líneas que solo mueven la barra. */
 const AVANCE = Array.from({ length: 300 }, (_, i) => [
@@ -170,7 +174,7 @@ test('un aviso del export no se pierde entre las líneas que solo mueven la barr
     const dice = ['Uniendo 1 clip', AVISO, ...AVANCE, 'HERMIT_ETAPA: Montaje|2.500', 'Listo.']
     const dir = nuevo('aviso', ['clips/esc-01.mp4'], { unir: { dice } })
     const fin = await e.exportar(dir)
-    const lineas = conSaltos(fin.log).trimEnd().split('\n')
+    const lineas = fin.log.trimEnd().split('\n')
     assert.deepEqual(lineas.slice(1), ['Uniendo 1 clip', AVISO, 'HERMIT_ETAPA: Montaje|2.500', 'Listo.'])
     assert.match(lineas[0], /^unir\.py aviso --estilo estilo /)
     // El archivo sigue entero, y la barra se movió con esas líneas.
@@ -196,7 +200,7 @@ test('tampoco lo tapan otras líneas: salen las 40 últimas y, delante, los avis
       unir: { dice: [AVISO, ...otras] }
     })
     // La última de las 40 es la vacía de después del último salto.
-    assert.deepEqual(conSaltos((await e.exportar(dir)).log).split('\n'), [
+    assert.deepEqual((await e.exportar(dir)).log.split('\n'), [
       '  aviso: no salió el logo',
       AVISO,
       ...otras.slice(-39),
@@ -206,7 +210,7 @@ test('tampoco lo tapan otras líneas: salen las 40 últimas y, delante, los avis
     const corto = nuevo('avance-final', ['out/estilo-final.mp4', 'src/a.json'], {
       final: { dice: ['50 % (faltan 1 min)', 'Ya casi: 90 %', '100 %'] }
     })
-    assert.match(conSaltos((await e.exportar(corto)).log), /^Ya casi: 90 %\nunir\.py .*\n$/)
+    assert.match((await e.exportar(corto)).log, /^Ya casi: 90 %\nunir\.py .*\n$/)
   } finally {
     await e.cerrar()
   }
@@ -218,9 +222,31 @@ test('si el registro no se puede escribir, el aviso tampoco se pierde', { skip: 
     const dir = nuevo('sin-registro', ['clips/esc-01.mp4'], { unir: { dice: [AVISO, ...AVANCE, 'Listo.'] } })
     // En su lugar hay una carpeta.
     mkdirSync(join(dir, 'revision', 'rearmar.log'), { recursive: true })
-    const log = conSaltos((await e.exportar(dir)).log)
+    const { log } = await e.exportar(dir)
     assert.match(log, /^Aviso: audio no encontrado.*\nListo\.\nNo se pudo escribir el registro del export: /m)
     assert.doesNotMatch(log, /HERMIT_(PROGRESO|RESTA)/)
+  } finally {
+    await e.cerrar()
+  }
+})
+
+test('las líneas de Windows (`\\r\\n`) salen sin su `\\r`, aunque lleguen cortadas ahí; el archivo no cambia', {
+  skip: !hay
+}, async () => {
+  const e = await abrir()
+  try {
+    const dice = ['Uniendo 1 clip', AVISO, 'HERMIT_PROGRESO: 40|Uniendo', 'HERMIT_RESTA: 9', 'Listo.']
+    const unir = { dice, crlf: true }
+    const dir = nuevo('windows', ['clips/esc-01.mp4'], { unir })
+    const visto = `Uniendo 1 clip\n${AVISO}\nListo.\n`
+    assert.equal((await e.exportar(dir)).log.replace(/^unir\.py .*\n/, ''), visto)
+    const enDisco = readFileSync(join(dir, 'revision', 'rearmar.log'), 'utf8')
+    assert.ok(enDisco.endsWith(dice.map((l) => `${l}\r\n`).join('')))
+    // Lo mismo con la copia en memoria, cuando el archivo no se puede escribir.
+    const sin = nuevo('windows-sin-registro', ['clips/esc-01.mp4'], { unir })
+    mkdirSync(join(sin, 'revision', 'rearmar.log'), { recursive: true })
+    const { log } = await e.exportar(sin)
+    assert.ok(log.includes(`\n${visto}No se pudo escribir el registro`), JSON.stringify(log))
   } finally {
     await e.cerrar()
   }
