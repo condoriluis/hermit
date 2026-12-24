@@ -57,10 +57,9 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { type EfectoEncima, normalizarEfectos } from '../shared/efectos.ts'
 import { dos } from '../shared/formato.ts'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
   appendFileSync,
-  createReadStream,
   createWriteStream,
   existsSync,
   mkdirSync,
@@ -71,9 +70,9 @@ import {
 } from 'node:fs'
 import { copyFile, readFile, rm, utimes } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { finished, pipeline } from 'node:stream/promises'
+import { finished } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { bytes, cuerpo, ErrorHttp, json } from './http.ts'
@@ -83,9 +82,7 @@ import { BANDERAS } from './requisitos.ts'
 import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
 import {
-  ajusteBase,
   calcularPosiciones,
-  limpiarAjuste,
   leerEscenaDistinta,
   leerLineaUnir,
   leerMotivo,
@@ -106,18 +103,15 @@ import {
   normalizarRecortes,
   normalizarSubtitulos,
   normalizarTextos,
-  nombraClip,
   proyectarSubtitulos,
   renombrarClip,
   rutaDeFuente,
   serializarRecortes,
-  sinExportPropio,
   soloDelClip,
   subtitulosAGuardar,
   subtitulosDeClips,
   subtitulosGuardados,
   type AjusteClip,
-  type ClipRecorte,
   duracionesDe,
   type EstadoPista,
   type EstadoPistaAudio,
@@ -127,14 +121,12 @@ import {
   type EtapaRearme,
   type ExportPreset,
   type FormatoVideo,
-  type FuenteDeclarada,
   lineasDeVoz,
   type ImagenEncima,
   type OverlayTexto,
   type PistaAudio,
   type RecortesDoc,
   type SubtituloItem,
-  type TipoFuente,
   videoQueNombra
 } from '../shared/recortes.ts'
 import {
@@ -143,7 +135,6 @@ import {
   type AccionTimeline,
   type PedidoRender
 } from '../shared/recortes-acciones.ts'
-import { SEGUNDOS_VIDEO } from '../shared/imagen-video.ts'
 import { esDeVideo } from '../shared/types.ts'
 import { permite } from './permisos.ts'
 import { carpetaDePieza } from './carpeta-de-pieza.ts'
@@ -154,23 +145,45 @@ import {
   conNombresDeCopias,
   copiarAlProyecto,
   copiarImagenAlProyecto,
-  esCopia,
   importarMedio,
   limpiarCopias
 } from './biblioteca-medios.ts'
 import { archivoDePista, listaPistas } from './video-de-imagen.ts'
-import { duracionAudio, duracionDelVideo, rutaPython, tamanoDelVideo } from './medios.ts'
+import { duracionAudio, duracionClip, rutaPython, tamanoDelVideo } from './medios.ts'
 import { indicesDe, servirHoja } from './tiras.ts'
 import { proxiesApi } from './proxies.ts'
 import { servirReves } from './sonido-reves.ts'
 import {
-  capasDe,
   conIdPropio,
   declaracionPost,
   guardarCapasDelEstilo,
   pistasDeclaradas,
   textosDeclarados
 } from './recortes/declaracion.ts'
+import {
+  archivosDelVideo,
+  armadoAMano,
+  audiosDelDoc,
+  carpetaDelVideo,
+  clipsDe,
+  conBarras,
+  escenasDe,
+  esElExportado,
+  fuentesDeProyecto,
+  leerMaestro,
+  type MaestroDoc,
+  nombreDelSolo,
+  quitarExportPropio,
+  recortesCrudos,
+  rutaDeAhora,
+  sha256De,
+  terminadosSinMedir,
+  tieneFuentesProyecto,
+  traerAudios,
+  videoDeCarpeta,
+  videosSueltos,
+  type VideoTerminado
+} from './recortes/fuentes.ts'
 import {
   cuadroEn,
   ejecutarNode,
@@ -182,24 +195,22 @@ import {
   portadaDelEditor,
   sacarCuadro
 } from './recortes/portada.ts'
+import { cambioEnMedio, clipsMedidos, huellaGuardada, leerDocumento, olvidarMedidas } from './recortes/proyecto.ts'
 import {
   escribirVoces,
-  finAutoDe,
-  leerJson,
   leerVoces,
   subtitulosDeLaLinea,
-  TRANSCRIPCIONES,
   transcripcionesDe,
   vocesAGuardar,
   vozEnMp4
 } from './recortes/voz.ts'
 
 export { guardarCapasDelEstilo, leerDeclaracion } from './recortes/declaracion.ts'
+export { fuentesDeProyecto } from './recortes/fuentes.ts'
 export { cuadroEn, portadaDe, RUTAS_PORTADA } from './recortes/portada.ts'
 export { leerVoces, vocesAGuardar, wavDeLinea } from './recortes/voz.ts'
 
 type Estado = EstadoRearme
-type Clip = ClipRecorte
 
 /*
  * Los cuerpos de las rutas del Editor, con esquema y tope como pide la Spec 5 (`cuerpo(req, esquema)`). El esquema dice
@@ -346,9 +357,6 @@ async function archivoPedido(
 
 const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'])
 
-/** La duración de un clip; `0` si ffprobe no la sabe. */
-const duracionClip = (ruta: string) => duracionDelVideo(ruta).catch(() => 0)
-
 /** Los audios que ya están en el proyecto, con su ruta dentro de él. */
 async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string; duracion: number }[]> {
   const out: { nombre: string; src: string; abs: string }[] = []
@@ -374,501 +382,6 @@ async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string
     }
   }
   return Promise.all(out.map(async ({ abs, ...a }) => ({ ...a, duracion: await duracionAudio(abs) })))
-}
-
-type ModoProyecto = 'clips' | 'post'
-/** Una fuente de la pista principal. `tipo` solo lo llevan las declaradas en `recortes.json` (Spec 15.H). */
-type FuenteVideo = {
-  nombre: string
-  ruta: string
-  duracion: number
-  t: number
-  tipo?: TipoFuente
-  /** En un MP4 terminado, todo lo que lo nombra (`archivosDelVideo`). */
-  archivos?: string[]
-}
-type MaestroDoc = {
-  modo: 'post'
-  salida: string
-  /** El MP4 que dejó el último export: su fecha y, si la carpeta se copia sin ella, su contenido (`esElExportado`). */
-  exportadoMtime?: number
-  exportado?: { bytes: number; sha256: string }
-  /** La copia es el video sin sus textos, que son filas de `recortes.json` (los de «Clips», issue 371). */
-  limpia?: true
-  fuentes: { nombre: string; origen: string; maestro: string; origenMtime: number }[]
-}
-
-/** Una ruta con `/`, venga del sistema que venga. */
-const conBarras = (ruta: string) => ruta.replaceAll('\\', '/')
-
-/**
- * Una ruta de un MP4 terminado o de una copia sin editar, partida en la carpeta del proyecto y su lugar dentro de ella;
- * nada si no es ninguno de los dos.
- */
-function partirRuta(guardada: string): { carpeta: string; lugar: string } | undefined {
-  const m = /^(?:(.*?)\/)?((?:out\/(?:redes\/)?|(?:editor\/[^/]+\/)?revision\/)[^/]+\.mp4)$/i.exec(conBarras(guardada))
-  return m ? { carpeta: m[1] ?? '', lugar: m[2] } : undefined
-}
-
-/**
- * El archivo de `raiz` que nombra una ruta de `maestro.json` (issue 377), que siempre es del proyecto. Guarda la ruta
- * entera, y si la carpeta se mueve o se copia esa ruta es la de antes: vale su lugar dentro del proyecto, nunca lo de
- * delante. Así una copia no lee ni escribe en la carpeta de la que salió.
- */
-function enEstaCarpeta(raiz: string, guardada: string): string | undefined {
-  const partida = partirRuta(guardada)
-  return partida && join(raiz, partida.lugar)
-}
-
-/** Las carpetas donde estuvo un proyecto y los audios que nombran una de ellas (`traerAudios`). */
-const CARPETAS = join('revision', 'carpetas.json')
-
-/**
- * Las carpetas donde estuvo el proyecto antes de moverse o copiarse (issue 378), con `/`. Solo las que él mismo dice, por
- * una ruta entera que seguro es suya: el MP4 de su último export (`exportar.clave`, `maestro.json`), el audio que se
- * separó de uno de sus clips, y las que ya se sabían (`CARPETAS`). Que dos archivos se llamen igual no dice nada.
- */
-function carpetasDeAntes(proyecto: string): string[] {
-  const raiz = videoDeCarpeta(proyecto)?.padre ?? proyecto
-  const carpetas: string[] = []
-  const propia = (ruta: unknown) => {
-    const partida = typeof ruta === 'string' && partirRuta(ruta)
-    if (partida) carpetas.push(partida.carpeta)
-  }
-  for (const dir of new Set([proyecto, raiz])) {
-    const leer = (f: string) => (leerJson(join(dir, f)) ?? {}) as Record<string, unknown>
-    propia(leer(join('revision', 'exportar.clave')).salida)
-    propia(leer(join('revision', 'maestro.json')).salida)
-    const { carpetas: sabidas } = leer(CARPETAS)
-    if (Array.isArray(sabidas)) carpetas.push(...sabidas.filter((c) => typeof c === 'string'))
-  }
-  const crudo = recortesCrudos(proyecto) as RecortesDoc | undefined
-  const fuentes = normalizarFuentes(crudo) ?? []
-  for (const { src, origenClip } of normalizarAudios(crudo)) {
-    if (!origenClip) continue
-    // El archivo de su clip: el de la escena, el de la fuente declarada (los de una copia son los del suyo) o, si no es
-    // ninguna de las dos, uno de los MP4 terminados que hay aquí.
-    const clip = crudo?.clips?.[origenClip]?.fuente ?? origenClip
-    const suyo = /^esc-\d+$/i.test(clip) ? `clips/${clip}.mp4` : fuentes.find((f) => f.id === clip)?.ruta
-    if (suyo) {
-      const fin = `/${conBarras(join(relative(raiz, proyecto), suyo))}`
-      if (conBarras(src).endsWith(fin)) carpetas.push(conBarras(src).slice(0, -fin.length))
-    } else {
-      const aqui = enEstaCarpeta(raiz, src)
-      if (aqui && existsSync(aqui)) propia(src)
-    }
-  }
-  // Una carpeta vacía o una unidad entera (`C:`) no es la de un proyecto. La más larga, antes: una puede estar en otra.
-  return [...new Set(carpetas.map(normal))]
-    .filter((c) => /^([a-z]:)?\/[^/]/i.test(c))
-    .sort((a, b) => b.length - a.length)
-}
-
-/** Una ruta entera, de Windows, Mac o Linux: no se mira con `isAbsolute`, que solo conoce las de este sistema. */
-const esEntera = (ruta: string) => /^([a-z]:)?[\\/]/i.test(ruta)
-
-/** Una ruta con `/` y sin `.`, `..` ni barras de más: así se comparan dos. */
-const normal = (ruta: string) => posix.normalize(conBarras(ruta))
-
-/** El lugar de una ruta entera dentro de `carpeta`, las dos con `/`; en una de Windows dan igual las mayúsculas. */
-function lugarEn(carpeta: string, ruta: string): string | undefined {
-  const delante = ruta.slice(0, carpeta.length + 1)
-  const igual = /^[a-z]:/i.test(carpeta)
-    ? delante.toLowerCase() === `${carpeta}/`.toLowerCase()
-    : delante === `${carpeta}/`
-  return igual ? ruta.slice(carpeta.length + 1) : undefined
-}
-
-/**
- * Dónde está ahora el archivo que nombra el `src` guardado de una pista (issue 378): la única regla, la de la previa, la
- * onda, el export y lo que se guarda. Lo del proyecto, por su ruta dentro de él; también si se guardó con la ruta entera
- * de una carpeta donde estuvo (`carpetasDeAntes`), que no se lee. El MP4 de un video suelto está fuera de su carpeta: ese
- * va con su ruta entera de ahora. Una ruta entera de otro lugar, o de la que no se sabe, se queda como está.
- */
-function rutaDeAhora(proyecto: string, src: string, deAntes?: string[]): string {
-  if (!esEntera(src)) return src
-  const entera = normal(src)
-  const raiz = videoDeCarpeta(proyecto)?.padre ?? proyecto
-  let lugar = lugarEn(normal(raiz), entera)
-  if (lugar === undefined)
-    for (const carpeta of deAntes ?? carpetasDeAntes(proyecto)) lugar ??= lugarEn(carpeta, entera)
-  if (lugar === undefined) {
-    // Una copia de la biblioteca se llama por su contenido: la de aquí con ese nombre es ese audio.
-    const copia = posix.join('audio', posix.basename(entera))
-    return esCopia(basename(copia)) && entera.endsWith(`/${copia}`) && existsSync(join(proyecto, copia)) ? copia : src
-  }
-  const aqui = join(raiz, lugar)
-  return rutaDeFuente(relative(proyecto, aqui)) ?? conBarras(aqui)
-}
-
-/** Las pistas de audio de un documento del proyecto, cada una con su archivo de ahora (`rutaDeAhora`). */
-function audiosDelDoc(proyecto: string, crudo: unknown): PistaAudio[] {
-  const audios = normalizarAudios(crudo)
-  if (!audios.some((a) => esEntera(a.src))) return audios
-  const deAntes = carpetasDeAntes(proyecto)
-  return audios.map((a) => ({ ...a, src: rutaDeAhora(proyecto, a.src, deAntes) }))
-}
-
-/**
- * Los audios guardados con la ruta de una carpeta de antes, para `unir.py`: escribe dónde está cada uno ahora y devuelve
- * ese archivo (`--audios`); nada si no hay ninguno. Con ellos se apuntan esas carpetas, porque el export reescribe lo
- * que las dice (`exportar.clave`, `maestro.json`) y `recortes.json` no se toca.
- */
-function traerAudios(proyecto: string): string | undefined {
-  const guardados = normalizarAudios(recortesCrudos(proyecto))
-  const audios = Object.fromEntries(
-    audiosDelDoc(proyecto, { audios: guardados }).flatMap(({ src }, i) =>
-      resolve(proyecto, src) === resolve(proyecto, guardados[i].src) ? [] : [[guardados[i].src, src]]
-    )
-  )
-  if (!Object.keys(audios).length) return undefined
-  const ruta = join(proyecto, CARPETAS)
-  guardar(ruta, JSON.stringify({ carpetas: carpetasDeAntes(proyecto), audios }, null, 1))
-  return ruta
-}
-
-/** `revision/maestro.json`, con su `salida` y sus `origen` en esta carpeta. El archivo no se reescribe al leerlo. */
-function leerMaestro(proyecto: string): MaestroDoc | null {
-  try {
-    const raw = JSON.parse(readFileSync(join(proyecto, 'revision', 'maestro.json'), 'utf8')) as MaestroDoc
-    if (raw?.modo !== 'post') return null
-    // Un video suelto es siempre el MP4 de su carpeta, diga lo que diga una copia de ella: nunca otro.
-    const suelto = videoDeCarpeta(proyecto)?.video.ruta
-    const deAqui = (guardada: string) => {
-      const ruta = suelto ?? enEstaCarpeta(proyecto, guardada)
-      if (!ruta) throw new Error(`«${guardada}» no es un MP4 terminado`)
-      return ruta
-    }
-    return {
-      ...raw,
-      salida: deAqui(raw.salida),
-      fuentes: raw.fuentes.map((f) => ({ ...f, origen: deAqui(f.origen), maestro: conBarras(f.maestro) }))
-    }
-  } catch {}
-  return null
-}
-
-/** El contenido de cada archivo ya leído, mientras no cambien su tamaño ni su fecha: se lee entero una sola vez. */
-const contenidos = new Map<string, { firma: string; sha256: Promise<string> }>()
-function sha256De(ruta: string): Promise<string> {
-  const { size, mtimeMs } = statSync(ruta)
-  const firma = `${size}:${mtimeMs}`
-  const leido = contenidos.get(ruta)
-  if (leido?.firma === firma) return leido.sha256
-  const hash = createHash('sha256')
-  const sha256 = pipeline(createReadStream(ruta, { highWaterMark: 1 << 20 }), hash).then(() => hash.digest('hex'))
-  contenidos.set(ruta, { firma, sha256 })
-  sha256.catch(() => contenidos.delete(ruta))
-  return sha256
-}
-
-/**
- * ¿Es `ruta` el MP4 que dejó el último export, y no uno que el estilo rehízo después? Lo dice su fecha. Una copia de la
- * carpeta puede no conservarla (`cp -r`, un ZIP, una memoria USB): entonces lo dice su contenido, que solo se lee si el
- * tamaño es el mismo. Tomar el export por un video nuevo editaría otra vez lo ya editado y pisaría la copia sin editar.
- */
-async function esElExportado(maestro: MaestroDoc | null, ruta: string): Promise<boolean> {
-  const st = statSync(ruta, { throwIfNoEntry: false })
-  if (!st || !maestro?.exportadoMtime) return false
-  if (Math.abs(st.mtimeMs - maestro.exportadoMtime) <= 25) return true
-  const { exportado } = maestro
-  return exportado?.bytes === st.size && exportado.sha256 === (await sha256De(ruta))
-}
-
-/** Un MP4 terminado del proyecto, con la fecha de su archivo. */
-type VideoTerminado = { nombre: string; ruta: string; t: number }
-
-function mp4DeOut(proyecto: string): VideoTerminado[] {
-  const suyo = videoDeCarpeta(proyecto)
-  if (suyo) return [suyo.video]
-  const esValido = (f: string) => /\.mp4$/i.test(f) && !/^(_|borrador|render-)/i.test(f)
-  const out = join(proyecto, 'out')
-  if (existsSync(out)) {
-    try {
-      const top = readdirSync(out).filter(esValido).sort()
-      if (top.length) {
-        return top.map((f) => {
-          const ruta = join(out, f)
-          return { nombre: top.length === 1 ? 'video-01' : basename(f, extname(f)), ruta, t: statSync(ruta).mtimeMs }
-        })
-      }
-      const redes = join(out, 'redes')
-      if (existsSync(redes)) {
-        const sub = readdirSync(redes).filter(esValido).sort()
-        if (sub.length) {
-          return sub.map((f) => {
-            const ruta = join(redes, f)
-            return { nombre: basename(f, extname(f)), ruta, t: statSync(ruta).mtimeMs }
-          })
-        }
-      }
-    } catch {}
-  }
-  return []
-}
-
-/*
- * Una carpeta con varios MP4 terminados (los de «Clips», issue 351): cada uno es su propio proyecto del Editor, en
- * `editor/<nombre del MP4>/`. Ahí van su `recortes.json`, su `revision/` y sus medios, y desde ahí todo lo demás de este
- * archivo trabaja como con cualquier proyecto de un solo MP4: `mp4DeOut` de esa carpeta es solo el suyo.
- */
-
-/** La carpeta del Editor de un video de `padre`. `nombre` sale siempre de `videosSueltos`, nunca de una petición. */
-const carpetaDelVideo = (padre: string, nombre: string) => join(padre, 'editor', nombre)
-
-/** Los MP4 terminados de una carpeta por el nombre de su archivo (`mp4DeOut` llama `video-01` al que está solo). */
-const terminadosPorNombre = (proyecto: string): VideoTerminado[] =>
-  mp4DeOut(proyecto).map((v) => ({ ...v, nombre: basename(v.ruta, extname(v.ruta)) }))
-
-/** Si `proyecto` es la carpeta del Editor de un video, de quién es; nada si no lo es o si su MP4 ya no está. */
-function videoDeCarpeta(proyecto: string): { padre: string; video: VideoTerminado } | undefined {
-  const editor = dirname(proyecto)
-  if (basename(editor) !== 'editor') return undefined
-  const padre = dirname(editor)
-  const video = terminadosPorNombre(padre).find((v) => v.nombre === basename(proyecto))
-  return video && { padre, video }
-}
-
-/**
- * Todo lo que nombra al mismo MP4 terminado que `ruta`: él, en `out/`, y sus copias sin editar, la del proyecto y, en un
- * video suelto, la de cuando su carpeta era un solo proyecto. El audio que se separó de él guarda uno de esos nombres, y
- * lee siempre el video que se edita (issue 362): el MP4 de `out/` es el que escribe el export, y una copia es la de
- * antes si el estilo rehízo el video. Una pista de cuando la carpeta estaba en otro lugar llega aquí ya con su ruta de
- * ahora (`rutaDeAhora`). De aquí salen lo que lee el export (`post-fuentes.json`), la previa y la onda.
- */
-function archivosDelVideo(proyecto: string, ruta: string): string[] {
-  const raiz = videoDeCarpeta(proyecto)?.padre ?? proyecto
-  const copias = [...new Set([proyecto, raiz])].flatMap((dir) =>
-    (leerMaestro(dir)?.fuentes ?? []).map((f) => ({ copia: resolve(dir, f.maestro), original: resolve(f.origen) }))
-  )
-  const original = copias.find((c) => c.copia === resolve(ruta))?.original ?? resolve(ruta)
-  const suyos = [original, ...copias.filter((c) => c.original === original).map((c) => c.copia)]
-  return [...new Set(suyos.map(conBarras))]
-}
-
-/**
- * Los videos que se editan cada uno por su lado: los de una carpeta con varios MP4 terminados. Uno que se quedó solo
- * sigue así si ya tiene lo suyo en `editor/`. Vacío en los demás proyectos (un MP4, escenas, armado a mano).
- */
-function videosSueltos(proyecto: string): VideoTerminado[] {
-  const videos = terminadosPorNombre(proyecto)
-  if (!videos.length || escenasDe(proyecto).length || armadoAMano(proyecto)) return []
-  const conLoSuyo = (nombre: string) =>
-    ['recortes.json', 'revision'].some((f) => existsSync(join(carpetaDelVideo(proyecto, nombre), f)))
-  return videos.length > 1 || conLoSuyo(videos[0].nombre) ? videos : []
-}
-
-/**
- * Cuál de los `videos` era el que estaba solo cuando se editó: el `origen` de su copia sin editar o, si no se exportó,
- * el único que ya estaba al guardar. Sin saberlo seguro, ninguno.
- */
-function nombreDelSolo(padre: string, videos: VideoTerminado[], origen: string | undefined): string | undefined {
-  if (origen) return videos.find((v) => resolve(v.ruta) === resolve(origen))?.nombre
-  const guardado = statSync(join(padre, 'recortes.json'), { throwIfNoEntry: false })?.mtimeMs ?? 0
-  const estaban = videos.filter((v) => v.t <= guardado)
-  return estaban.length === 1 ? estaban[0].nombre : undefined
-}
-
-/** Las escenas de `clips/` (`esc-NN.mp4`), en orden. */
-function escenasDe(proyecto: string): string[] {
-  const dir = join(proyecto, 'clips')
-  if (!existsSync(dir)) return []
-  return readdirSync(dir)
-    .filter((f) => /^esc-\d+\.mp4$/i.test(f))
-    .sort()
-}
-
-/** `recortes.json` del proyecto, crudo; `undefined` si no hay o está roto. */
-function recortesCrudos(proyecto: string): unknown {
-  try {
-    return JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
-  } catch {
-    return undefined
-  }
-}
-
-/**
- * Las fuentes que declara `recortes.json` (Spec 15.H), con su archivo y medidas: un video, lo que dura; una imagen, su
- * `hasta` (o los segundos de «Pasar a video»). Las que ya no están en el disco no entran. `undefined` si el documento
- * no tiene la clave: un proyecto de antes, que se abre como siempre.
- */
-async function declaradasDe(proyecto: string, descubiertas: Set<string>): Promise<FuenteVideo[] | undefined> {
-  const crudo = recortesCrudos(proyecto)
-  const fuentes = normalizarFuentes(crudo)
-  if (!fuentes) return undefined
-  const medidas = await Promise.all(
-    fuentes
-      .filter((f) => !descubiertas.has(f.id))
-      .map(async (f): Promise<FuenteVideo | undefined> => {
-        const ruta = join(proyecto, f.ruta)
-        const st = statSync(ruta, { throwIfNoEntry: false })
-        if (!st?.isFile()) return undefined
-        const hasta = Number((crudo as { clips?: Record<string, { hasta?: unknown }> })?.clips?.[f.id]?.hasta) || 0
-        const duracion = f.tipo === 'imagen' ? hasta || SEGUNDOS_VIDEO.porDefecto : await duracionClip(ruta)
-        return { nombre: f.id, ruta, duracion, t: st.mtimeMs, tipo: f.tipo }
-      })
-  )
-  return medidas.filter((f): f is FuenteVideo => !!f)
-}
-
-/** `recortes.json` de un proyecto que declara sus fuentes, con sus listas comprobadas; `undefined` si no las declara. */
-function documentoDeclarado(proyecto: string): (RecortesDoc & { fuentes: FuenteDeclarada[] }) | undefined {
-  const crudo = recortesCrudos(proyecto) as RecortesDoc | undefined
-  const fuentes = normalizarFuentes(crudo)
-  if (!crudo || !fuentes) return undefined
-  const subtitulos = subtitulosGuardados(crudo)
-  return {
-    ...crudo,
-    clips: crudo.clips ?? {},
-    fuentes,
-    ...(crudo.orden ? { orden: normalizarOrden(crudo) } : {}),
-    ...(crudo.audios ? { audios: audiosDelDoc(proyecto, crudo) } : {}),
-    ...(crudo.textos ? { textos: normalizarTextos(crudo) } : {}),
-    ...(crudo.imagenes ? { imagenes: normalizarImagenes(crudo) } : {}),
-    ...(crudo.efectos ? { efectos: normalizarEfectos(crudo) } : {}),
-    ...(subtitulos ? { subtitulos } : {})
-  }
-}
-
-/** Los nombres con que los MP4 de `out/` entran en la línea, los de ahora y los de su última copia sin editar, menos los
- *  que ya son de una fuente declarada. */
-function nombresDeOut(proyecto: string, fuentes: FuenteDeclarada[]): Set<string> {
-  const nombres = [...mp4DeOut(proyecto), ...(leerMaestro(proyecto)?.fuentes ?? [])].map((f) => f.nombre)
-  return new Set(nombres.filter((n) => !fuentes.some((f) => f.id === n)))
-}
-
-/**
- * ¿Se armó el proyecto en el Editor, solo con sus fuentes declaradas? Entonces lo que hay en `out/` es su propio export y
- * no una fuente (issue 344). Lo dice `revision/transcripcion.txt`, la nota que `unir.py` deja de cada montaje, aunque el
- * export se cancele o sea solo el audio, y nunca al editar un MP4 terminado (`--post`). No lo es una novela terminada
- * cuyos `clips/` ya no están (sus notas nombran escenas que no son videos soltados aquí), ni el proyecto donde alguien
- * borró sus fuentes y se quedó con el clip de su export: sin él no le quedaría nada.
- */
-function armadoAMano(proyecto: string): boolean {
-  const doc = documentoDeclarado(proyecto)
-  if (!doc) return false
-  let notas = ''
-  try {
-    notas = readFileSync(join(proyecto, 'revision', 'transcripcion.txt'), 'utf8')
-  } catch {
-    return false
-  }
-  const suya = (escena: string) =>
-    doc.fuentes.some((f) => basename(f.ruta, extname(f.ruta)) === escena) ||
-    existsSync(join(proyecto, 'videos', `${escena}.mp4`))
-  if ([...notas.matchAll(/^(esc-\d+) [[(]/gm)].some((m) => !suya(m[1]))) return false
-  return doc.fuentes.length > 0 || !nombraClip(doc, nombresDeOut(proyecto, doc.fuentes))
-}
-
-/**
- * Un proyecto armado a mano que se guardó con su propio export en la línea, antes de la issue 344: lo quita de
- * `recortes.json`, que también lee `unir.py`, sin perder lo de la persona (`sinExportPropio`). Una sola vez: después ya
- * no lo nombra nada.
- */
-async function quitarExportPropio(proyecto: string): Promise<void> {
-  const afectado = () => {
-    const doc = documentoDeclarado(proyecto)
-    const propios = nombresDeOut(proyecto, doc?.fuentes ?? [])
-    return doc && nombraClip(doc, propios) && armadoAMano(proyecto) ? { doc, propios } : undefined
-  }
-  if (!afectado()) return
-  const suyos = (await terminadosDe(proyecto))?.fuentes ?? []
-  const declaradas = (await declaradasDe(proyecto, new Set())) ?? []
-  const clips = [...suyos, ...declaradas].map((f) => ({ ...ajusteBase(), ...f }))
-  // Se vuelve a leer: medir espera, y mientras se pudo guardar otra cosa.
-  const a = afectado()
-  if (a) guardar(join(proyecto, 'recortes.json'), JSON.stringify(sinExportPropio(a.doc, clips, a.propios), null, 1))
-}
-
-/**
- * Fuentes editables de un proyecto: `clips/esc-*.mp4` (Frutinovela) o los MP4 finales de `out/` (todos los demás
- * estilos, menos lo armado a mano) y, detrás, las que declara `recortes.json` (Spec 15.H). `declara`: el documento
- * tiene la clave `fuentes`, aunque esté vacía (el proyecto vacío).
- */
-export async function fuentesDeProyecto(proyecto: string): Promise<{
-  modo: ModoProyecto
-  fuentes: FuenteVideo[]
-  salidaPost?: string
-  declara?: boolean
-}> {
-  const info = await descubiertasDe(proyecto)
-  const declaradas = await declaradasDe(proyecto, new Set(info.fuentes.map((f) => f.nombre)))
-  return declaradas ? { ...info, fuentes: [...info.fuentes, ...declaradas], declara: true } : info
-}
-
-/** Las fuentes que se descubren en la carpeta del proyecto, sin las declaradas. */
-async function descubiertasDe(proyecto: string): Promise<{
-  modo: ModoProyecto
-  fuentes: FuenteVideo[]
-  salidaPost?: string
-}> {
-  const escs = escenasDe(proyecto)
-  if (escs.length) {
-    return {
-      modo: 'clips',
-      fuentes: await Promise.all(
-        escs.map(async (f) => {
-          const ruta = join(proyecto, 'clips', f)
-          return { nombre: basename(f, '.mp4'), ruta, duracion: await duracionClip(ruta), t: statSync(ruta).mtimeMs }
-        })
-      )
-    }
-  }
-  const terminados = armadoAMano(proyecto) ? undefined : await terminadosDe(proyecto)
-  return terminados ?? { modo: 'clips', fuentes: [] }
-}
-
-/**
- * El video terminado que se edita encima: su copia sin editar o los MP4 de `out/`. Nada si no hay. Es `post`, con los
- * textos en la imagen, salvo si la copia no los lleva (`limpia`): entonces son filas del Editor, como las de un proyecto
- * de clips, y la fuente es siempre la copia, tenga el MP4 la fecha que tenga. Sin ella no se abre: las filas irían sobre
- * el MP4 que ya las lleva.
- */
-async function terminadosDe(
-  proyecto: string
-): Promise<{ modo: ModoProyecto; fuentes: FuenteVideo[]; salidaPost: string } | undefined> {
-  const info = await terminadosSinMedir(proyecto)
-  if (!info) return undefined
-  const fuentes = await Promise.all(info.fuentes.map(async (f) => ({ ...f, duracion: await duracionClip(f.ruta) })))
-  return { ...info, fuentes }
-}
-
-/** Lo de `terminadosDe` sin lo que dura cada uno: no lanza ningún programa. */
-async function terminadosSinMedir(
-  proyecto: string
-): Promise<{ modo: ModoProyecto; fuentes: Omit<FuenteVideo, 'duracion'>[]; salidaPost: string } | undefined> {
-  const outMp4 = mp4DeOut(proyecto)
-  const maestro = leerMaestro(proyecto)
-  const estanCopias = !!maestro?.fuentes.every((f) => existsSync(join(proyecto, f.maestro)))
-  if (maestro?.limpia && outMp4.length && !estanCopias)
-    throw new ErrorHttp(
-      409,
-      'Falta la copia de este clip sin sus textos, y sobre el MP4 terminado saldrían dos veces. Pídele al agente que lo vuelva a hacer.'
-    )
-  if (maestro?.exportadoMtime && maestro.fuentes.length && estanCopias) {
-    if (maestro.limpia ? existsSync(maestro.salida) : await esElExportado(maestro, maestro.salida)) {
-      return {
-        modo: maestro.limpia ? 'clips' : 'post',
-        salidaPost: maestro.salida,
-        fuentes: maestro.fuentes.map((f) => {
-          const ruta = join(proyecto, f.maestro)
-          return { nombre: f.nombre, ruta, t: statSync(ruta).mtimeMs, archivos: archivosDelVideo(proyecto, ruta) }
-        })
-      }
-    }
-  }
-
-  if (!outMp4.length) return undefined
-  return {
-    modo: 'post',
-    salidaPost: outMp4[0].ruta,
-    fuentes: outMp4.map((o) => ({ ...o, archivos: archivosDelVideo(proyecto, o.ruta) }))
-  }
-}
-
-/** Los videos de la pista principal de un proyecto, los que tienen cuadros que sacar: sin las imágenes declaradas. */
-async function clipsDe(proyecto: string): Promise<FuenteVideo[]> {
-  return (await fuentesDeProyecto(proyecto)).fuentes.filter((f) => f.tipo !== 'imagen')
 }
 
 /**
@@ -932,27 +445,6 @@ function limpiarRestosPost(proyecto: string, doc: MaestroDoc): void {
   }
 }
 
-function tieneFuentesProyecto(proyecto: string): boolean {
-  // Un proyecto que declara sus fuentes se abre aunque no tenga ninguna (el proyecto vacío, Spec 15.H).
-  if (normalizarFuentes(recortesCrudos(proyecto))) return true
-  if (escenasDe(proyecto).length) return true
-  if (mp4DeOut(proyecto).length > 0) return true
-  return !!leerMaestro(proyecto)?.fuentes.some((f) => existsSync(join(proyecto, f.maestro)))
-}
-
-/** `recortes.json` del proyecto, crudo; {} si no hay o está roto (un archivo roto no tira el editor). */
-function leerRecortes(
-  proyecto: string,
-  nombres: Set<string>,
-  duraciones: Record<string, number>
-): Record<string, AjusteClip> {
-  try {
-    return normalizarRecortes(JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')), nombres, duraciones)
-  } catch {
-    return {}
-  }
-}
-
 function estadoDe(proyecto: string): Estado {
   const enMemoria = sinEscribir.get(proyecto)?.estado
   if (enMemoria) return enMemoria
@@ -961,110 +453,6 @@ function estadoDe(proyecto: string): Estado {
   } catch {
     return { estado: 'listo' }
   }
-}
-
-/** Las fechas de los clips y de lo que el GET devuelve: si ninguna cambió, se reusa la medición. */
-const huellaDe = (proyecto: string, clips: { t: number }[]): string =>
-  [
-    ...clips.map((c) => c.t),
-    ...['recortes.json', join('revision', 'transcripcion.txt'), TRANSCRIPCIONES].map(
-      (f) => statSync(join(proyecto, f), { throwIfNoEntry: false })?.mtimeMs
-    )
-  ].join()
-
-/**
- * La marca de lo guardado de un proyecto (issue 361): todo lo que el Editor lee y vuelve a escribir. El GET la da, el
- * guardado la devuelve, y si ya no es la misma, alguien escribió en medio. Es del contenido y no de la fecha: también ve
- * lo que se cambió a mano en la carpeta, y escribir lo mismo no es un cambio.
- */
-function huellaGuardada(proyecto: string): string {
-  const h = createHash('sha256')
-  const archivo = (f: string) => {
-    try {
-      h.update(readFileSync(join(proyecto, f)))
-    } catch {}
-    h.update(`\0${f}\0`)
-  }
-  archivo('recortes.json')
-  // Las capas del estilo: lo declarado, y lo cambiado encima (`guardarCapasDelEstilo`).
-  archivo(join('src', 'edicion.json'))
-  h.update(JSON.stringify(capasDe(proyecto)))
-  try {
-    for (const f of readdirSync(join(proyecto, 'voces')).sort()) if (f.endsWith('.json')) archivo(join('voces', f))
-  } catch {}
-  return h.digest('hex').slice(0, 16)
-}
-
-/**
- * Lo que contesta un guardado hecho sobre algo que ya no es lo guardado, sin escribir nada: el Editor lo lee otra vez y
- * junta las dos ediciones (`juntarEdiciones`). Sin `huella` (una página de antes, un script) se guarda como siempre. Se
- * mira justo antes de escribir, sin esperas en medio.
- */
-const cambioEnMedio = (proyecto: string, huella: string | undefined) => {
-  const ahora = huella === undefined ? huella : huellaGuardada(proyecto)
-  return ahora === huella ? undefined : { error: 'La edición cambió mientras tanto.', huella: ahora }
-}
-
-/** El GET medido hace un momento sigue valiendo: los clips no cambiaron ni los ajustes. */
-const medidas = new Map<string, { huella: string; modo: ModoProyecto; clips: Clip[] }>()
-
-/**
- * La voz generada de cada escena, como la usa `unir.py`: con `voces/personajes.json` y `voces/<nombre>.json`,
- * `voz_tts.py` deja `revision/<nombre>-voz.mp4` (la misma imagen, con la voz). Solo cuando ya existe: antes del primer
- * armado no hay voz que separar. Va fuera de la caché de `medidas`: armar la crea sin tocar los clips.
- */
-function conVoz(proyecto: string, modo: ModoProyecto, clips: Clip[]): Clip[] {
-  if (modo !== 'clips' || !existsSync(join(proyecto, 'voces', 'personajes.json'))) return clips
-  return clips.map((c) => {
-    const voz = `revision/${c.nombre}-voz.mp4`
-    return existsSync(join(proyecto, 'voces', `${c.nombre}.json`)) && existsSync(join(proyecto, voz))
-      ? { ...c, voz }
-      : c
-  })
-}
-
-async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; clips: Clip[] }> {
-  const info = await fuentesDeProyecto(proyecto)
-  const crudos = info.fuentes
-  const h = huellaDe(proyecto, crudos)
-  const guardada = medidas.get(proyecto)
-  if (guardada && guardada.huella === h && guardada.modo === info.modo)
-    return { modo: guardada.modo, clips: conVoz(proyecto, guardada.modo, guardada.clips) }
-  const nombres = new Set(crudos.map((c) => c.nombre))
-  const guardados = leerRecortes(proyecto, nombres, duracionesDe(crudos))
-  const finAutoPor = info.modo === 'clips' ? finAutoDe(proyecto) : undefined
-  const clips: Clip[] = crudos.map((c) => {
-    const { t, ...resto } = c
-    const r = guardados[c.nombre] ?? ajusteBase()
-    return {
-      ...resto,
-      mtime: Math.round(t),
-      ruta: conBarras(resto.ruta),
-      src: rutaDeFuente(relative(proyecto, resto.ruta)),
-      desde: r.desde,
-      hasta: r.hasta,
-      transicion: r.transicion,
-      ...(r.transicionDur ? { transicionDur: r.transicionDur } : {}),
-      ...(r.transicionParams ? { transicionParams: r.transicionParams } : {}),
-      finAuto: finAutoPor?.(c),
-      quita: r.quita,
-      cortes: r.cortes,
-      ...(r.velocidad ? { velocidad: r.velocidad } : {}),
-      ...(r.reversa ? { reversa: true } : {}),
-      ...(r.congelarEn !== undefined ? { congelarEn: r.congelarEn } : {}),
-      ...(r.crop ? { crop: r.crop } : {}),
-      ...(r.color ? { color: r.color } : {}),
-      ...(r.keyframes?.length ? { keyframes: r.keyframes } : {}),
-      volumen: r.volumen,
-      silencio: r.silencio,
-      audioSeparado: r.audioSeparado,
-      ...(r.audioOffset ? { audioOffset: r.audioOffset } : {}),
-      fadeIn: r.fadeIn,
-      fadeOut: r.fadeOut
-    }
-  })
-  medidas.set(proyecto, { huella: h, modo: info.modo, clips })
-  return { modo: info.modo, clips: conVoz(proyecto, info.modo, clips) }
 }
 
 /**
@@ -1361,72 +749,6 @@ export function recortes(
       for (const { v } of partes) rmSync(deVideo(v.nombre), { force: true })
       throw e
     }
-  }
-
-  async function leerDocumento(
-    proyecto: string,
-    guardado: unknown = recortesCrudos(proyecto)
-  ): Promise<{ modo: ModoProyecto; clipsBase: Clip[]; doc: RecortesDoc }> {
-    const { modo, clips } = await clipsMedidos(proyecto)
-    const nombres = new Set(clips.map((c) => c.nombre))
-    const duraciones = duracionesDe(clips)
-    let audios: PistaAudio[] = []
-    let orden: string[] = []
-    let ajustes: Record<string, AjusteClip> = {}
-    let textos: OverlayTexto[] = []
-    let imagenes: ImagenEncima[] = []
-    let efectos: EfectoEncima[] = []
-    // Sin la clave en el archivo sigue sin ella: las acciones del agente guardan este documento.
-    let subtitulos: SubtituloItem[] | undefined
-    let subEstilo: EstiloSubtitulo | undefined
-    let formato: FormatoVideo | undefined
-    let exportar: ExportPreset | undefined
-    let pistaVideo: EstadoPista | undefined
-    let pistaAudio: EstadoPista | undefined
-    let audioPistas: Record<string, EstadoPistaAudio> | undefined
-    let fuentes: RecortesDoc['fuentes']
-    try {
-      const crudo = guardado as { [clave: string]: unknown } | undefined
-      fuentes = normalizarFuentes(crudo)
-      audios = audiosDelDoc(proyecto, crudo)
-      ajustes = normalizarRecortes(crudo, nombres, duraciones)
-      orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
-      textos = normalizarTextos(crudo)
-      imagenes = normalizarImagenes(crudo)
-      efectos = normalizarEfectos(crudo)
-      subtitulos = subtitulosGuardados(crudo)
-      subEstilo = normalizarEstiloSubtitulo(crudo)
-      formato = normalizarFormato(crudo)
-      exportar = normalizarExport(crudo)
-      pistaVideo = normalizarEstadoPista(crudo?.pistaVideo)
-      pistaAudio = normalizarEstadoPista(crudo?.pistaAudio)
-      audioPistas = normalizarAudioPistas(crudo?.audioPistas)
-    } catch {}
-    // Las pistas que el Editor muestra de la declaración: el agente las ve y las cambia igual, y la primera acción que
-    // guarda las deja en `recortes.json` con sus clips mudos, como el primer guardado del Editor.
-    const declaradas =
-      modo === 'post' ? pistasDeclaradas(declaracionPost(proyecto, clips), guardado, clips, ajustes) : null
-    if (declaradas) {
-      audios = declaradas.audios
-      for (const c of declaradas.mudos) {
-        const ajuste = limpiarAjuste(c, c.duracion)
-        if (ajuste) ajustes[c.nombre] = ajuste
-      }
-    }
-    const doc: RecortesDoc = serializarRecortes(ajustes, nombres, audios, orden, {
-      textos,
-      imagenes,
-      efectos,
-      subtitulos,
-      subEstilo,
-      formato,
-      exportar,
-      pistaVideo,
-      pistaAudio,
-      audioPistas,
-      fuentes
-    })
-    return { modo, clipsBase: declaradas?.clips ?? clips, doc }
   }
 
   function estadoConLog(proyecto: string) {
@@ -1757,7 +1079,7 @@ export function recortes(
               )
             // La fecha, al momento: si Hermit se cierra mientras se lee el MP4, no pasa por uno nuevo.
             anotado()
-            medidas.delete(proyecto)
+            olvidarMedidas(proyecto)
             limpiarRestosPost(proyecto, maestroDoc)
             anotado({ bytes: size, sha256: await sha256De(salidaPost) })
           } catch {}
@@ -2590,7 +1912,7 @@ export function recortes(
 
       if (docCambiado) {
         guardar(join(proyecto, 'recortes.json'), JSON.stringify(docActual, null, 1))
-        medidas.delete(proyecto)
+        olvidarMedidas(proyecto)
       }
       const vocesCambiadas =
         !!vocesIniciales && !!vocesActuales && escribirVoces(proyecto, vocesIniciales, vocesActuales)
@@ -2708,7 +2030,7 @@ export function recortes(
           1
         )
       )
-      medidas.delete(proyecto) // lo guardado cambia la huella: la próxima lectura lo mide de nuevo
+      olvidarMedidas(proyecto) // lo guardado cambia la huella: la próxima lectura lo mide de nuevo
       const huella = huellaGuardada(proyecto)
       avisar?.({ type: 'recortes', proyecto, evento: 'timeline', huella })
       return (

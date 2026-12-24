@@ -138,6 +138,9 @@ export async function duracionAudio(ruta: string): Promise<number> {
   return Math.max(0, (await duracion(ruta).catch(() => 0)) || 0)
 }
 
+/** La duración de un clip; `0` si ffprobe no la sabe. */
+export const duracionClip = (ruta: string) => duracionDelVideo(ruta).catch(() => 0)
+
 /** El tamaño del primer stream de video. */
 export const tamanoDelVideo = async (ruta: string, opciones?: OpcionesSonda) =>
   leerTamano(await sonda(TAMANO, ruta, opciones))
