@@ -922,8 +922,9 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
 /**
  * El entorno con un FFmpeg que pone siempre la basura que x265 pone a veces. x265 solo sabe el retraso de sus cuadros B al
  * recibir el tercero; con un cuadro, resta al dts lo que hubiera en esa memoria (en un Mac con chip Apple, 1 de cada 1.000
- * veces). Aquí, detrás de cada libx265 de un solo cuadro se corre el dts igual que lo deja x265, y lo que el script pida
- * hacer con él va después.
+ * veces). Aquí, detrás de cada libx265 de un solo cuadro va esa basura (la que salió en el Mac) y, después, lo que el
+ * script pida hacer con los tiempos. Si el cuadro no queda en el tiempo 0, se niega con el código 176, como FFmpeg 9.1: los
+ * anteriores lo guardan mal o adivinan otro tiempo, y el fallo no se vería.
  */
 function conDtsBasura(): NodeJS.ProcessEnv {
   const falso = mkdtempSync(join(carpeta, 'x265-basura-'))
@@ -934,11 +935,16 @@ function conDtsBasura(): NodeJS.ProcessEnv {
       "const { spawnSync } = require('node:child_process')",
       'const args = process.argv.slice(2)',
       "const uno = args[args.indexOf('-frames:v') + 1] === '1' && args.includes('libx265')",
-      "const basura = 'setts=dts=PTS-5000000'",
+      "const basura = 'setts=pts=PTS:dts=PTS-10924747392024576'",
       "const bsf = args.indexOf('-bsf:v')",
       "if (uno && bsf >= 0) args[bsf + 1] = basura + ',' + args[bsf + 1]",
       "else if (uno) args.splice(-1, 0, '-bsf:v', basura)",
       `const env = { ...process.env, PATH: ${JSON.stringify(process.env.PATH)} }`,
+      'if (uno) {',
+      "  const r = spawnSync('ffmpeg', [...args.slice(0, -1), '-f', 'framecrc', '-'], { encoding: 'utf8', env })",
+      "  const [, dts, pts] = r.stdout.trim().split('\\n').at(-1).split(',').map(Number)",
+      "  if (pts !== 0 || dts !== 0) (console.error('pts/dts pair unsupported'), process.exit(176))",
+      '}',
       "process.exit(spawnSync('ffmpeg', args, { stdio: 'inherit', env }).status ?? 1)"
     ].join('\n'),
     { mode: 0o755 }

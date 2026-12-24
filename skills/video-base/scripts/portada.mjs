@@ -130,8 +130,9 @@ function sinRecodificar(salida, dir) {
   const etiqueta = v.codec_tag_string === 'hvc1' ? ['-tag:v', 'hvc1'] : []
   // x265 calcula el tiempo de decodificación (dts) del primer fotograma con un dato que solo conoce al recibir el tercero.
   // Con uno solo queda sin iniciar y a veces trae basura: FFmpeg 9 no deja guardarlo («pts/dts pair unsupported») y uno
-  // anterior lo guarda y descoloca el vídeo entero. En un fotograma suelto, el dts es su propio pts.
-  const tiempos = hevc ? ['-bsf:v', 'setts=dts=PTS'] : []
+  // anterior lo guarda y descoloca el vídeo entero. En un fotograma suelto, el dts es su propio pts. (Van los
+  // dos: si `setts` recibe solo el dts, pone en el pts el dts que entró, o sea, la basura).
+  const tiempos = hevc ? ['-bsf:v', 'setts=pts=PTS:dts=PTS'] : []
   const preset = PRESETS.flatMap((p) => variantes.map((propios) => [p, propios])).find(([p, propios]) => {
     ffmpeg(['-v', 'error', '-framerate', fps, '-i', imagen,
       '-vf', `${escalar},crop=${W}:${H},setsar=${(v.sample_aspect_ratio ?? '1:1').replace(':', '/')},format=${v.pix_fmt}` +

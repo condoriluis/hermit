@@ -3054,7 +3054,7 @@ def hacer_portada(imagen: Path, codificar: list[str], ancho: int, alto: int, fps
     escala = (f"scale={ancho}:{alto}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
               f"crop={ancho}:{alto},setsar=1,format=yuv420p")
     # Con un solo cuadro, x265 deja su dts sin iniciar y a veces trae basura (ver `tiempos` en portada.mjs).
-    tiempos = ["-bsf:v", "setts=dts=PTS"] if "libx265" in codificar else []
+    tiempos = ["-bsf:v", "setts=pts=PTS:dts=PTS"] if "libx265" in codificar else []
     ffmpeg("-framerate", str(fps), "-i", str(imagen), "-vf", escala, "-frames:v", "1", *codificar, *tiempos, "-an", str(tmp))
     if _cuadros(tmp) != 1:
         tmp.unlink(missing_ok=True)
