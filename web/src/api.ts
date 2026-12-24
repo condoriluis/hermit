@@ -1,6 +1,10 @@
 /** El error de `api`, con el estado HTTP: 401 en la comunidad es que falta la cuenta gratis (`Licencia.tsx`). */
 export class ErrorApi extends Error {
-  constructor(mensaje: string, readonly status: number, readonly datos?: Record<string, unknown>) {
+  constructor(
+    mensaje: string,
+    readonly status: number,
+    readonly datos?: Record<string, unknown>
+  ) {
     super(mensaje)
   }
 }
@@ -17,9 +21,17 @@ export const alPreguntar = (f: typeof preguntar) => void (preguntar = f)
 async function pedir(path: string, body?: unknown): Promise<Response> {
   for (let i = 0; ; i++) {
     try {
-      return await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      return await fetch(
+        path,
+        body === undefined
+          ? undefined
+          : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+      )
     } catch {
-      if (body !== undefined || i >= 10) throw new Error('No se pudo hablar con Hermit: puede que se esté reiniciando. Intenta otra vez en unos segundos.')
+      if (body !== undefined || i >= 10)
+        throw new Error(
+          'No se pudo hablar con Hermit: puede que se esté reiniciando. Intenta otra vez en unos segundos.'
+        )
       await new Promise((r) => setTimeout(r, 1500))
     }
   }
@@ -31,7 +43,11 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   // contesta esas rutas con la página (200, HTML) o con un 404.
   const data = await res.json().catch(() => {
     const desconocida = res.status === 404 || res.headers.get('content-type')?.includes('text/html')
-    throw new Error(desconocida ? 'El servidor aún no conoce esta función: pulsa «Reiniciar backend».' : `El servidor respondió ${res.status}`)
+    throw new Error(
+      desconocida
+        ? 'El servidor aún no conoce esta función: pulsa «Reiniciar backend».'
+        : `El servidor respondió ${res.status}`
+    )
   })
   // Con un error vacío, quien llamó no enseña nada y el texto sigue en el campo: decir que no, no es un fallo.
   if (data.confirmar && preguntar) {
@@ -40,4 +56,55 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   }
   if (!res.ok) throw new ErrorApi(data.error ?? res.statusText, res.status, data)
   return data
+}
+
+/**
+ * Manda algo sin esperar lo que conteste, y llega aunque la página se esté cerrando (`pagehide`). Va una sola vez, y nadie
+ * se entera si falla: solo para lo que el servidor acaba haciendo por su cuenta.
+ */
+export function avisarAlSalir(path: string, body: unknown): void {
+  void fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    keepalive: true
+  }).catch(() => {})
+}
+
+/** Cómo contestó el servidor a una subida. Sin `datos` si no mandó JSON: cada quien pone su texto. */
+export type RespuestaSubida<T> = { ok: boolean; status: number; datos?: Partial<T> & { error?: string } }
+
+/**
+ * Sube un archivo tal cual, de cuerpo del pedido, y lee el JSON que contesta. No lanza por una respuesta mala: la
+ * devuelve con su `ok` y su `status`. Va una sola vez, sin los reintentos de `pedir`, porque pudo haber llegado; si no
+ * hay respuesta, lanza lo que lance `fetch`. Sin `tipo`, el navegador manda el del archivo.
+ */
+export async function subirArchivo<T>(path: string, archivo: Blob, tipo?: string): Promise<RespuestaSubida<T>> {
+  const res = await fetch(path, {
+    method: 'POST',
+    ...(tipo ? { headers: { 'content-type': tipo } } : {}),
+    body: archivo
+  })
+  const datos = await res.json().catch(() => undefined)
+  return { ok: res.ok, status: res.status, datos: datos ?? undefined }
+}
+
+/** Lo que se le puede pedir a una bajada: saltarse la caché o poder cortarla. */
+type OpcionesBajada = Pick<RequestInit, 'cache' | 'signal'>
+
+/**
+ * Baja un archivo entero, como blob, texto, bytes (`buffer`) o lo que dice su JSON. Tampoco reintenta. Con una respuesta
+ * mala lanza `ErrorApi` con su estado; si no hay respuesta, o el JSON no lo es (la página en vez del archivo), lanza lo
+ * que lance `fetch`.
+ */
+export async function bajarArchivo(url: string, como: 'blob', opciones?: OpcionesBajada): Promise<Blob>
+export async function bajarArchivo(url: string, como: 'texto', opciones?: OpcionesBajada): Promise<string>
+export async function bajarArchivo(url: string, como: 'buffer', opciones?: OpcionesBajada): Promise<ArrayBuffer>
+export async function bajarArchivo<T>(url: string, como: 'json', opciones?: OpcionesBajada): Promise<T>
+export async function bajarArchivo(url: string, como: 'blob' | 'texto' | 'buffer' | 'json', opciones?: OpcionesBajada) {
+  const res = await fetch(url, opciones)
+  if (!res.ok) throw new ErrorApi(`El servidor respondió ${res.status}`, res.status)
+  if (como === 'json') return res.json()
+  if (como === 'buffer') return res.arrayBuffer()
+  return como === 'blob' ? res.blob() : res.text()
 }

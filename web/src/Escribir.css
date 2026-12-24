@@ -11,17 +11,16 @@
 .esc.compacto::before { display: none; }
 .esc-ico { width: 15px; height: 15px; flex: none; }
 
-.esc-titulo { display: block; width: 100%; margin: 0 0 6px; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
-.esc-titulo::placeholder { color: var(--muted); font-weight: 650; }
-.esc textarea { display: block; width: 100%; min-height: 26px; max-height: 320px; padding: 0; border: 0; outline: none; resize: none; background: none; color: var(--text); font-size: 15px; line-height: 1.55; }
-.esc textarea::placeholder { color: var(--muted); }
+.esc-titulo { display: block; width: 100%; margin: 0 0 6px; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: var(--texto-16); font-weight: 700; letter-spacing: -0.01em; }
+.esc-titulo::placeholder { font-weight: 650; }
+.esc textarea { display: block; width: 100%; min-height: 26px; max-height: 320px; padding: 0; border: 0; outline: none; resize: none; background: none; color: var(--text); font-size: var(--texto-14); line-height: 1.55; }
 
 /* Las capturas y el video, en miniatura con su ×; lo que aún sube, con un brillo que pasa. */
 .esc-fotos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .esc-miniatura { position: relative; width: 72px; height: 72px; border-radius: 10px; border: 1px solid var(--line); overflow: hidden; background: var(--panel-2); }
 .esc-miniatura.video { width: 54px; height: 86px; }
 .esc-miniatura img, .esc-miniatura video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.esc-miniatura button { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--scrim-control); color: var(--text); font-size: 13px; line-height: 1; opacity: 0; transition: opacity 0.15s; }
+.esc-miniatura button { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--scrim-control); color: var(--text); font-size: var(--texto-13); line-height: 1; opacity: 0; transition: opacity 0.15s; }
 .esc-miniatura:hover button, .esc-miniatura button:focus-visible { opacity: 1; }
 .esc-miniatura button:hover { color: var(--bad); }
 .esc-play { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; display: grid; place-items: center; border-radius: 50%; background: var(--scrim); color: var(--text); pointer-events: none; }
@@ -31,16 +30,16 @@
 @keyframes esc-subiendo { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 
 .esc-pie { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.esc-adjuntar { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 9px; border-radius: 999px; color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: color 0.15s, background 0.15s; }
+.esc-adjuntar { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 999px; color: var(--muted); font-size: var(--texto-13); font-weight: 600; white-space: nowrap; transition: color 0.15s, background 0.15s; }
 .esc-adjuntar:hover, .esc-adjuntar.on { background: var(--line); color: var(--text); }
 .esc.soltando .esc-adjuntar { color: var(--accent); }
-.esc-pista, .esc-error { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.esc-pista, .esc-error { flex: 1; min-width: 0; font-size: var(--texto-12); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .esc-pista { opacity: 0; transition: opacity 0.2s; }
 .esc:focus-within .esc-pista { opacity: 1; }
 .esc-error { color: var(--bad); }
-.esc-cancelar { height: 32px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-size: 12.5px; font-weight: 600; transition: color 0.15s, background 0.15s; }
+.esc-cancelar { height: 32px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, background 0.15s; }
 .esc-cancelar:hover { background: var(--panel-2); color: var(--text); }
-.esc-listo { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: 13.5px; font-weight: 700; white-space: nowrap; transition: background 0.15s, transform 0.15s, box-shadow 0.15s; }
+.esc-listo { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: var(--texto-14); font-weight: 700; white-space: nowrap; transition: background 0.15s, transform 0.15s, box-shadow 0.15s; }
 .esc-listo:hover:not(:disabled) { background: var(--accent-hover); box-shadow: 0 6px 20px var(--accent-soft); transform: translateY(-1px); }
 .esc-listo:disabled { background: var(--panel-2); color: var(--muted); opacity: 1; }
 
@@ -48,19 +47,19 @@
 .esc-video { position: relative; }
 /* En `body`, encima de todo (también del velo de una publicación abierta): MisVideosParaElegir le pone su lugar. */
 .esc-elegir { position: fixed; z-index: 80; width: 420px; max-width: calc(100vw - 80px); padding: 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 18px 48px var(--shadow-fuerte); animation: esc-entra 0.16s ease-out; }
-.esc-elegir-titulo { margin: 2px 4px 8px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
-.esc-elegir-nada { margin: 6px 4px 8px; color: var(--muted); font-size: 13px; }
-.esc-elegir-nota { margin: -4px 4px 10px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.esc-elegir-titulo { margin: 2px 4px 8px; color: var(--muted); font-size: var(--texto-11); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.esc-elegir-nada { margin: 6px 4px 8px; color: var(--muted); font-size: var(--texto-13); }
+.esc-elegir-nota { margin: -4px 4px 10px; color: var(--muted); font-size: var(--texto-12); line-height: 1.4; }
 .esc-elegir-lista { display: grid; grid-template-columns: repeat(4, 1fr); align-items: start; gap: 8px; max-height: min(420px, 55vh); overflow-y: auto; }
 .esc-elegir-lista button { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border-radius: 10px; text-align: left; transition: background 0.15s; }
 .esc-elegir-lista button:hover { background: var(--panel-2); }
 .esc-elegir-lista img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 7px; background: var(--panel-2); }
 .esc-elegir-lista button.vertical img { aspect-ratio: 9 / 16; }
-.esc-elegir-lista span { font-size: 11.5px; line-height: 1.3; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.esc-elegir-lista span { font-size: var(--texto-12); line-height: 1.3; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @keyframes esc-entra { from { opacity: 0; transform: translateY(6px); } }
 
 /* «Ayúdame a decirlo»: mientras Claude piensa, su símbolo gira. */
-.esc-ayuda { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: border-color 0.15s, background 0.15s; }
+.esc-ayuda { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: var(--texto-13); font-weight: 600; white-space: nowrap; transition: border-color 0.15s, background 0.15s; }
 .esc-ayuda:hover:not(:disabled) { border-color: var(--line-fuerte); background: var(--panel-2); }
 .esc-ayuda.pensando { opacity: 1; color: var(--muted); }
 .esc-ayuda.pensando .marca-agente { animation: esc-gira 1.4s steps(12) infinite; }
@@ -68,18 +67,18 @@
 
 /* Lo que Claude entendió y lo que propone, con sus preguntas. */
 .esc-claude { margin-top: 12px; padding: 12px 14px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); animation: esc-entra 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.esc-claude-cabeza { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.esc-claude-cabeza { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--texto-11); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
 .esc-claude-cerrar { width: 24px; height: 24px; margin: -4px -6px -4px auto; display: grid; place-items: center; border-radius: 7px; color: var(--muted); transition: background 0.15s, color 0.15s; }
 .esc-claude-cerrar:hover { background: var(--panel-2); color: var(--text); }
 .esc-claude-cerrar .esc-ico { width: 13px; height: 13px; }
-.esc-claude-entendi { margin: 8px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.esc-claude-entendi { margin: 8px 0 0; color: var(--muted); font-size: var(--texto-14); line-height: 1.55; }
 .esc-claude-propuesta { margin-top: 10px; padding: 10px 12px 12px; border-radius: 10px; border-left: 2px solid var(--accent); background: var(--panel-2); }
-.esc-claude-propuesta p { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
-.esc-usar { margin-top: 10px; height: 28px; padding: 0 13px; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: 12.5px; font-weight: 700; transition: background 0.15s; }
+.esc-claude-propuesta p { margin: 0; font-size: var(--texto-14); line-height: 1.55; white-space: pre-wrap; }
+.esc-usar { margin-top: 10px; height: 28px; padding: 0 12px; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: var(--texto-13); font-weight: 700; transition: background 0.15s; }
 .esc-usar:hover { background: var(--accent-hover); }
 .esc-claude-preguntas { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
-.esc-claude-preguntas span { color: var(--muted); font-size: 12px; }
-.esc-claude-preguntas button { padding: 6px 12px; border-radius: 10px; border: 1px dashed var(--line-fuerte); color: var(--text); font-size: 13px; line-height: 1.45; text-align: left; transition: border-color 0.15s, background 0.15s; }
+.esc-claude-preguntas span { color: var(--muted); font-size: var(--texto-12); }
+.esc-claude-preguntas button { padding: 6px 12px; border-radius: 10px; border: 1px dashed var(--line-fuerte); color: var(--text); font-size: var(--texto-13); line-height: 1.45; text-align: left; transition: border-color 0.15s, background 0.15s; }
 .esc-claude-preguntas button:hover { border-color: var(--accent); background: var(--accent-soft); }
 
 @media (max-width: 720px) {

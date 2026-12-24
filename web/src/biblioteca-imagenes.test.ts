@@ -178,27 +178,26 @@ test('las flechas mueven el foco por filas y columnas de la rejilla', () => {
 
 test('los filtros y el orden se recuerdan; lo que no se entiende vuelve a lo de siempre', () => {
   const datos = new Map<string, string>()
-  const almacen = {
-    getItem: (k: string) => datos.get(k) ?? null,
-    setItem: (k: string, v: string) => void datos.set(k, v)
-  }
-  assert.deepEqual(leerFiltros(almacen), FILTROS_INICIALES)
-  guardarFiltros({ origen: 'chat', forma: 'vertical', orden: 'antiguas' }, almacen)
-  assert.deepEqual(leerFiltros(almacen), { origen: 'chat', forma: 'vertical', orden: 'antiguas' })
+  const usar = (localStorage: object) =>
+    Object.defineProperty(globalThis, 'localStorage', { value: localStorage, configurable: true })
+  usar({ getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => void datos.set(k, v) })
+  assert.deepEqual(leerFiltros(), FILTROS_INICIALES)
+  guardarFiltros({ origen: 'chat', forma: 'vertical', orden: 'antiguas' })
+  assert.deepEqual(leerFiltros(), { origen: 'chat', forma: 'vertical', orden: 'antiguas' })
   datos.set(CLAVE_FILTROS, '{"origen":"otro","forma":"vertical","orden":3}')
-  assert.deepEqual(leerFiltros(almacen), { ...FILTROS_INICIALES, forma: 'vertical' })
+  assert.deepEqual(leerFiltros(), { ...FILTROS_INICIALES, forma: 'vertical' })
   datos.set(CLAVE_FILTROS, 'no es json')
-  assert.deepEqual(leerFiltros(almacen), FILTROS_INICIALES)
-  const roto = {
+  assert.deepEqual(leerFiltros(), FILTROS_INICIALES)
+  usar({
     getItem: () => {
       throw new Error('sin almacenamiento')
     },
     setItem: () => {
       throw new Error('sin almacenamiento')
     }
-  }
-  assert.deepEqual(leerFiltros(roto), FILTROS_INICIALES)
-  assert.doesNotThrow(() => guardarFiltros(FILTROS_INICIALES, roto))
+  })
+  assert.deepEqual(leerFiltros(), FILTROS_INICIALES)
+  assert.doesNotThrow(() => guardarFiltros(FILTROS_INICIALES))
 })
 
 // --- Borrar con deshacer y renombrar (issue 156) ---

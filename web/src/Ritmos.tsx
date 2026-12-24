@@ -5,9 +5,15 @@ import { api } from './api'
 import { Confirm } from './Confirm'
 import { Logo } from './Logos'
 import { claveDestino } from './Redes'
+import { emitir, escuchar } from './senales'
 import './Ritmos.css'
 
-const NOMBRE: Record<RedId, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' }
+const NOMBRE: Record<RedId, string> = {
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  youtube: 'YouTube'
+}
 
 /**
  * En «Mis videos»: a qué ritmo salen los videos. Cada destino tiene el suyo: cada cuenta de TikTok el suyo (si no
@@ -21,9 +27,17 @@ export function Ritmos() {
   return (
     <div className="ritmos">
       <RitmosRedes onAlguna={ver('/api/redes')} />
-      <RitmoDe base="/api/youtube" titulo="YouTube" logos={['youtube']} evento="hermit-youtube" onConectada={ver('/api/youtube')} />
+      <RitmoDe
+        base="/api/youtube"
+        titulo="YouTube"
+        logos={['youtube']}
+        evento="youtube"
+        onConectada={ver('/api/youtube')}
+      />
       {Object.keys(hay).length === 2 && !hay['/api/redes'] && !hay['/api/youtube'] && (
-        <p className="muted small">Conecta TikTok, Instagram o YouTube en Opciones → Redes para elegir a qué ritmo salen.</p>
+        <p className="muted small">
+          Conecta TikTok, Instagram o YouTube en Opciones → Redes para elegir a qué ritmo salen.
+        </p>
       )}
     </div>
   )
@@ -35,8 +49,9 @@ function RitmosRedes({ onAlguna }: { onAlguna(si: boolean): void }) {
   const leer = () => api<CalendarioRed[]>('/api/redes/calendario').then(setDestinos, () => setDestinos([]))
   useEffect(() => {
     void leer()
-    addEventListener('hermit-redes', leer)
-    return () => removeEventListener('hermit-redes', leer)
+    const dejarRedes = escuchar('redes', leer)
+    const dejarReleer = escuchar('redes-releer', leer)
+    return () => (dejarRedes(), dejarReleer())
   }, [])
   useEffect(() => {
     if (destinos) onAlguna(destinos.length > 0)
@@ -44,21 +59,46 @@ function RitmosRedes({ onAlguna }: { onAlguna(si: boolean): void }) {
   // La entrada `posts` de Facebook es su segundo calendario (los posts tienen su ritmo): el editor de abajo ya la cubre.
   // El `youtube` del calendario es el de los Shorts; el de los videos largos es el `/api/youtube` de abajo, y se nombra
   // aparte para que no haya dos «YouTube» iguales.
-  return (destinos ?? []).filter((d) => !d.posts).map((d) => (
-    <div key={claveDestino(d)} className="ritmo-grupo">
-      <RitmoDe base="/api/redes" d={claveDestino(d)} titulo={d.red === 'youtube' ? 'YouTube Shorts' : d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]} logos={[d.red]} evento="hermit-redes" onConectada={() => {}} />
-      {/* Facebook mezcla videos y posts: cada tipo tiene su ritmo (los posts viven en la nube y no se reacomodan). */}
-      {d.red === 'facebook' && (
-        <RitmoDe base="/api/redes" d={claveDestino(d)} posts titulo={`${d.nombre ?? 'Facebook'} · posts`} logos={['facebook']} evento="hermit-redes" onConectada={() => {}} />
-      )}
-    </div>
-  ))
+  return (destinos ?? [])
+    .filter((d) => !d.posts)
+    .map((d) => (
+      <div key={claveDestino(d)} className="ritmo-grupo">
+        <RitmoDe
+          base="/api/redes"
+          d={claveDestino(d)}
+          titulo={d.red === 'youtube' ? 'YouTube Shorts' : d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]}
+          logos={[d.red]}
+          evento="redes-releer"
+          onConectada={() => {}}
+        />
+        {/* Facebook mezcla videos y posts: cada tipo tiene su ritmo (los posts viven en la nube y no se reacomodan). */}
+        {d.red === 'facebook' && (
+          <RitmoDe
+            base="/api/redes"
+            d={claveDestino(d)}
+            posts
+            titulo={`${d.nombre ?? 'Facebook'} · posts`}
+            logos={['facebook']}
+            evento="redes-releer"
+            onConectada={() => {}}
+          />
+        )}
+      </div>
+    ))
 }
 
 const hoy = () => new Date().toLocaleDateString('sv')
 
 /** El ritmo de un destino (`d`, la llave de `claveDestino`; sin ella, el de toda la API): los campos, «Guardar» y, si lo programado va con otro ritmo, «Pasar al ritmo nuevo». */
-function RitmoDe(props: { base: string; titulo: string; logos: string[]; evento: string; d?: string; posts?: boolean; onConectada(si: boolean): void }) {
+function RitmoDe(props: {
+  base: string
+  titulo: string
+  logos: string[]
+  evento: 'youtube' | 'redes-releer'
+  d?: string
+  posts?: boolean
+  onConectada(si: boolean): void
+}) {
   const [estado, setEstado] = useState<EstadoRitmo | null>(null)
   const [form, setForm] = useState<Ritmo | null>(null)
   const [error, setError] = useState('')
@@ -86,15 +126,21 @@ function RitmoDe(props: { base: string; titulo: string; logos: string[]; evento:
   }
   function guardar() {
     setGuardando(true)
-    api<EstadoRitmo>(`${props.base}/ritmo`, { ...form, ...(props.d ? { d: props.d } : {}), ...(props.posts ? { posts: true } : {}) })
+    api<EstadoRitmo>(`${props.base}/ritmo`, {
+      ...form,
+      ...(props.d ? { d: props.d } : {}),
+      ...(props.posts ? { posts: true } : {})
+    })
       .then(recibir, (e) => setError(e.message))
       .finally(() => setGuardando(false))
   }
   async function pasar() {
     const r = await api<EstadoRitmo & { movidas: number }>(`${props.base}/reacomodar`, props.d ? { d: props.d } : {})
     recibir(r)
-    setHecho(r.movidas === 1 ? 'Listo: 1 publicación cambió de hora.' : `Listo: ${r.movidas} publicaciones cambiaron de hora.`)
-    dispatchEvent(new Event(props.evento))
+    setHecho(
+      r.movidas === 1 ? 'Listo: 1 publicación cambió de hora.' : `Listo: ${r.movidas} publicaciones cambiaron de hora.`
+    )
+    emitir(props.evento)
   }
   const numero = (v: string) => Math.round(Number(v))
   const horas = horasDelRitmo(form)
@@ -109,22 +155,54 @@ function RitmoDe(props: { base: string; titulo: string; logos: string[]; evento:
         <span className="muted">· ahora {resumenRitmo(estado.ritmo)}</span>
       </div>
       <div className="ritmo-campos">
-        <input type="number" min={1} max={24} aria-label="Por día" value={form.porDia} onChange={(e) => poner({ porDia: numero(e.target.value) })} />
+        <input
+          type="number"
+          min={1}
+          max={24}
+          aria-label="Por día"
+          value={form.porDia}
+          onChange={(e) => poner({ porDia: numero(e.target.value) })}
+        />
         {form.porDia === 1 ? (props.posts ? 'post' : 'video') : props.posts ? 'posts' : 'videos'} cada
-        <input type="number" min={1} max={30} aria-label="Cada cuántos días" value={form.cadaDias} onChange={(e) => poner({ cadaDias: numero(e.target.value) })} />
+        <input
+          type="number"
+          min={1}
+          max={30}
+          aria-label="Cada cuántos días"
+          value={form.cadaDias}
+          onChange={(e) => poner({ cadaDias: numero(e.target.value) })}
+        />
         {form.cadaDias === 1 ? 'día' : 'días'}
         {form.cadaDias > 1 && (
           <>
             , desde el
-            <input type="date" aria-label="Primer día" value={form.inicio} onChange={(e) => poner({ inicio: e.target.value })} />
+            <input
+              type="date"
+              aria-label="Primer día"
+              value={form.inicio}
+              onChange={(e) => poner({ inicio: e.target.value })}
+            />
           </>
         )}
         , {form.porDia === 1 ? 'a las' : 'el primero a las'}
-        <input type="time" aria-label="Hora del primero" value={form.desde} onChange={(e) => poner({ desde: e.target.value })} />
+        <input
+          type="time"
+          aria-label="Hora del primero"
+          value={form.desde}
+          onChange={(e) => poner({ desde: e.target.value })}
+        />
         {form.porDia > 1 && (
           <>
             y uno cada
-            <input type="number" min={5} max={720} step={5} aria-label="Minutos entre uno y otro" value={form.cadaMin} onChange={(e) => poner({ cadaMin: numero(e.target.value) })} />
+            <input
+              type="number"
+              min={5}
+              max={720}
+              step={5}
+              aria-label="Minutos entre uno y otro"
+              value={form.cadaMin}
+              onChange={(e) => poner({ cadaMin: numero(e.target.value) })}
+            />
             min
           </>
         )}
@@ -136,16 +214,18 @@ function RitmoDe(props: { base: string; titulo: string; logos: string[]; evento:
       </div>
       {cambiado && form.porDia > 0 && (
         <p className="muted small">
-          Salen a las {horas.length > 1 ? `${horas.slice(0, -1).join(', ')} y ${horas.at(-1)}` : horas[0]}. Vale para lo que programes después; lo ya programado no
-          cambia hasta que lo decidas.
+          Salen a las {horas.length > 1 ? `${horas.slice(0, -1).join(', ')} y ${horas.at(-1)}` : horas[0]}. Vale para lo
+          que programes después; lo ya programado no cambia hasta que lo decidas.
         </p>
       )}
       {error && <p className="bad small">{error}</p>}
       {!cambiado && estado.cambian > 0 && (
         <div className="ritmo-aviso">
           <span>
-            {estado.cambian === 1 ? '1 publicación que aún no sale va' : `${estado.cambian} publicaciones que aún no salen van`} con otro ritmo, o dejan
-            huecos.
+            {estado.cambian === 1
+              ? '1 publicación que aún no sale va'
+              : `${estado.cambian} publicaciones que aún no salen van`}{' '}
+            con otro ritmo, o dejan huecos.
           </span>
           <button className="primary" onClick={() => setConfirmar(true)}>
             Pasar al ritmo nuevo
@@ -154,20 +234,28 @@ function RitmoDe(props: { base: string; titulo: string; logos: string[]; evento:
       )}
       {!cambiado && estado.fijas > 0 && (
         <p className="muted small">
-          {estado.fijas === 1 ? '1 ya está en TikTok y se queda' : `${estado.fijas} ya están en TikTok y se quedan`} a su hora: TikTok no deja cambiarla desde
-          Hermit. Las que aún esperan en la cola sí se mueven.
+          {estado.fijas === 1 ? '1 ya está en TikTok y se queda' : `${estado.fijas} ya están en TikTok y se quedan`} a
+          su hora: TikTok no deja cambiarla desde Hermit. Las que aún esperan en la cola sí se mueven.
         </p>
       )}
       {hecho && <p className="ritmo-hecho small">{hecho}</p>}
       {confirmar && (
-        <Confirm title={`Pasar ${props.titulo} al ritmo nuevo`} action="Pasar al ritmo nuevo" onConfirm={pasar} onClose={() => setConfirmar(false)}>
+        <Confirm
+          title={`Pasar ${props.titulo} al ritmo nuevo`}
+          action="Pasar al ritmo nuevo"
+          onConfirm={pasar}
+          onClose={() => setConfirmar(false)}
+        >
           <p>
-            {estado.cambian === 1 ? 'La publicación que aún no sale cambia' : `Las ${estado.cambian} publicaciones que aún no salen cambian`} de hora: van, en el
-            mismo orden, a los huecos de «{resumenRitmo(estado.ritmo)}», desde el primero libre.
+            {estado.cambian === 1
+              ? 'La publicación que aún no sale cambia'
+              : `Las ${estado.cambian} publicaciones que aún no salen cambian`}{' '}
+            de hora: van, en el mismo orden, a los huecos de «{resumenRitmo(estado.ritmo)}», desde el primero libre.
           </p>
           <p className="muted">
             Lo que ya está en la red no se vuelve a subir: solo cambia su hora.
-            {estado.fijas > 0 && ` ${estado.fijas === 1 ? 'La que ya está en TikTok se queda' : `Las ${estado.fijas} que ya están en TikTok se quedan`} como están.`}
+            {estado.fijas > 0 &&
+              ` ${estado.fijas === 1 ? 'La que ya está en TikTok se queda' : `Las ${estado.fijas} que ya están en TikTok se quedan`} como están.`}
           </p>
         </Confirm>
       )}

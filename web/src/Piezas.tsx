@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Card, PiezasDeTodos, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { useDesplazando } from './desplazando'
+import { escuchar } from './senales'
 import './Piezas.css'
 
 /**
@@ -25,22 +26,23 @@ export function usePiezas(cards: Card[], sessions: SessionMeta[]) {
   const [vuelta, setVuelta] = useState(0)
   const otraVuelta = () => setVuelta((n) => n + 1)
   useEffect(() => {
-    addEventListener('hermit-redes', otraVuelta)
-    addEventListener('hermit-videos', otraVuelta)
-    addEventListener('hermit-etapas', otraVuelta)
-    return () => {
-      removeEventListener('hermit-redes', otraVuelta)
-      removeEventListener('hermit-videos', otraVuelta)
-      removeEventListener('hermit-etapas', otraVuelta)
-    }
+    const dejar = (['redes', 'redes-releer', 'videos', 'etapas'] as const).map((s) => escuchar(s, otraVuelta))
+    return () => dejar.forEach((d) => d())
   }, [])
   // Lo que cambia lo que hay que mirar: qué cards producen, y cuándo se movió cada hilo de una de ellas.
   const productoras = cards.filter((c) => c.produce).map((c) => c.id)
-  const clave = productoras.join() + '|' + sessions.flatMap((s) => (productoras.includes(s.cardId) ? [s.id + s.updatedAt] : [])).join()
+  const clave =
+    productoras.join() +
+    '|' +
+    sessions.flatMap((s) => (productoras.includes(s.cardId) ? [s.id + s.updatedAt] : [])).join()
   useEffect(() => {
     let vivo = true
     const t = setTimeout(
-      () => api<PiezasDeTodos>('/api/piezas').then((r) => vivo && (setDatos(r), setError('')), (e) => vivo && setError(e.message)),
+      () =>
+        api<PiezasDeTodos>('/api/piezas').then(
+          (r) => vivo && (setDatos(r), setError('')),
+          (e) => vivo && setError(e.message)
+        ),
       datos ? 300 : 0
     )
     return () => {
@@ -55,7 +57,17 @@ export function usePiezas(cards: Card[], sessions: SessionMeta[]) {
  * La página de una galería: su título, su cuenta y sus acciones, sobre la rejilla. `cuenta` es el resumen («12 videos
  * terminados…») y `acciones` van a la derecha del título.
  */
-export function Galeria({ titulo, cuenta, acciones, children }: { titulo: string; cuenta: ReactNode; acciones?: ReactNode; children: ReactNode }) {
+export function Galeria({
+  titulo,
+  cuenta,
+  acciones,
+  children
+}: {
+  titulo: string
+  cuenta: ReactNode
+  acciones?: ReactNode
+  children: ReactNode
+}) {
   return (
     <div className="galeria">
       {/* La página scrollea a todo lo ancho (la barra en el borde); el contenido va centrado con tope. */}
@@ -89,7 +101,10 @@ export function Rejilla<T>({ items, children, clase }: { items: T[]; children(it
     if (!quedan || !fin.current) return
     // root null = el viewport: la tanda entra aunque quien scrollea sea la página (el estilo en «Nuevo chat»)
     // y no la propia rejilla (las galerías).
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setHasta((n) => n + TANDA), { root: null, rootMargin: '0px 0px 600px' })
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setHasta((n) => n + TANDA), {
+      root: null,
+      rootMargin: '0px 0px 600px'
+    })
     io.observe(fin.current)
     return () => io.disconnect()
   }, [quedan, hasta])

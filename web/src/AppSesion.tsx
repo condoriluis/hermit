@@ -9,10 +9,10 @@ import { BotonNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador
 import { conReferencia, ReferenciaVideo } from './Referencia'
 import { Composer, Icon } from './Composer'
 import { pedirMejora } from './etiquetas'
+import { GastoDelHilo } from './GastoDelHilo'
 import { NombreDelHilo } from './Renombrar'
 import { MarcaAgente } from './Logos'
 import { Timeline } from './Timeline'
-import { compact, duration } from './items'
 import { Pedir } from './AppBarra'
 import { elegidoAMano, go, guardarRespuesta, leerRespuesta } from './AppBase'
 import { rutaEditorImagen } from '../../shared/estilos-imagen'
@@ -23,7 +23,17 @@ const SIN_TAREAS: string[] = []
  * Un hilo abierto. No lee sus eventos: los lee el chat (y el estudio), que es lo único que cambia con cada trozo del
  * agente. Aquí solo llega su resumen (`useResumen`), que cambia al acabar un turno o al medir el contexto.
  */
-export const SessionView = memo(function SessionView({ id, session, card, models }: { id: string; session?: SessionMeta; card?: Card; models: Model[] }) {
+export const SessionView = memo(function SessionView({
+  id,
+  session,
+  card,
+  models
+}: {
+  id: string
+  session?: SessionMeta
+  card?: Card
+  models: Model[]
+}) {
   // El subagente abierto en el chat, del hilo donde lo abriste. Mientras se ve, su barra va en el sitio del compositor.
   const [abierto, setAbierto] = useState<{ sesion: string; id: string } | null>(null)
   const onSubagente = useCallback((sub: string | null) => setAbierto(sub ? { sesion: id, id: sub } : null), [id])
@@ -36,31 +46,29 @@ export const SessionView = memo(function SessionView({ id, session, card, models
   const pendiente = !!session?.pendiente
   // El chat de una imagen del estudio no se escribe: se ve y se abre en el editor.
   const deImagen = !!session?.imagenEstudio
-  const onResponder = useMemo(() => (pendiente || deImagen ? undefined : (text: string) => api(`/api/sessions/${id}/send`, { text })), [id, pendiente, deImagen])
+  const onResponder = useMemo(
+    () => (pendiente || deImagen ? undefined : (text: string) => api(`/api/sessions/${id}/send`, { text })),
+    [id, pendiente, deImagen]
+  )
   const navegador = useNavegadorAbierto(id)
   if (!session) return <div className="empty">{fallo ? `No se pudo abrir este hilo: ${fallo}` : 'Cargando…'}</div>
   const subagente = abierto?.sesion === session.id ? abierto.id : undefined
   const trabaja = session.running || !!session.background?.length
   const head = (extra?: ReactNode) => (
     <header className="session-head">
-      <span className="session-icon"><Icon icon={deImagen ? 'imagen' : (card?.icon ?? '•')} /></span>
+      <span className="session-icon">
+        <Icon icon={deImagen ? 'imagen' : (card?.icon ?? '•')} />
+      </span>
       <NombreDelHilo key={session.id} session={session} />
       <span className="spacer" />
-      {totals.ms > 0 && <span className="muted small">{duration(totals.ms)}</span>}
-      {(totals.cost > 0 || totals.sinCosto > 0) && (
-        <span className="muted small" title={totals.sinCosto ? `Sin contar ${totals.sinCosto === 1 ? 'un turno' : `${totals.sinCosto} turnos`} sin costo: se cortaron antes de saberlo, fueron el primero tras retomar el hilo o su modelo de Codex no tenía precio` : undefined}>
-          {totals.sinCosto ? '≥ ' : ''}${totals.cost.toFixed(2)}
-        </span>
-      )}
-      {totals.flowCreditos > 0 && (
-        <span className="muted small" title={`${totals.flowVideos} ${totals.flowVideos === 1 ? 'video' : 'videos'} de Google Flow en este chat`}>
-          {totals.flowCreditos} créditos de Flow
-        </span>
-      )}
-      {totals.read > 0 && <span className="muted small">{compact(totals.read)} tokens leídos</span>}
-      {totals.out > 0 && <span className="muted small">{compact(totals.out)} tokens escritos</span>}
+      <GastoDelHilo totals={totals} />
       {/* El símbolo del agente del hilo: pide una mejora sobre él. Solo el símbolo: el encabezado de un video va justo. */}
-      <button className="pedir-mejora solo" title={`Pedir una mejora: ¿algo no salió como esperabas? ${NOMBRE_AGENTE[proveedorDe(session.model)]} te ayuda a decirlo`} aria-label="Pedir una mejora" onClick={() => pedirMejora({ hilo: session.id })}>
+      <button
+        className="pedir-mejora solo"
+        title={`Pedir una mejora: ¿algo no salió como esperabas? ${NOMBRE_AGENTE[proveedorDe(session.model)]} te ayuda a decirlo`}
+        aria-label="Pedir una mejora"
+        onClick={() => pedirMejora({ hilo: session.id })}
+      >
         <MarcaAgente de={proveedorDe(session.model)} />
       </button>
       {extra}
@@ -83,7 +91,8 @@ export const SessionView = memo(function SessionView({ id, session, card, models
       <div className="session-composer" hidden={!!subagente}>
         {deImagen && session.imagenEstudio && (
           <p className="muted small historial-imagen-aviso">
-            Este chat es de una imagen: <a href={rutaEditorImagen(session.imagenEstudio)}>ábrela en el editor</a> para pedirle otro cambio.
+            Este chat es de una imagen: <a href={rutaEditorImagen(session.imagenEstudio)}>ábrela en el editor</a> para
+            pedirle otro cambio.
           </p>
         )}
         {session.pendiente && (
@@ -91,10 +100,14 @@ export const SessionView = memo(function SessionView({ id, session, card, models
             <div className="queued">
               <span className="muted small">{session.lote?.pausa ? 'Lote en pausa' : 'En espera'}</span>
               <span className="queued-text" title={session.lote?.pausa}>
-                {session.lote?.pausa ?? `Video ${session.lote?.n} de ${session.lote?.de}: empieza solo cuando haya sitio en la máquina.`}
+                {session.lote?.pausa ??
+                  `Video ${session.lote?.n} de ${session.lote?.de}: empieza solo cuando haya sitio en la máquina.`}
               </span>
               {session.lote?.pausa && (
-                <Pedir ruta={`/api/lotes/${session.lote.id}/seguir`} title="Los que esperan vuelven a arrancar cuando haya sitio">
+                <Pedir
+                  ruta={`/api/lotes/${session.lote.id}/seguir`}
+                  title="Los que esperan vuelven a arrancar cuando haya sitio"
+                >
                   Seguir con el lote
                 </Pedir>
               )}
@@ -108,37 +121,46 @@ export const SessionView = memo(function SessionView({ id, session, card, models
           <div className="queue">
             <div className="queued">
               <span className="muted small">Falta un archivo</span>
-              <span className="queued-text" title={bloqueo}>{bloqueo}</span>
+              <span className="queued-text" title={bloqueo}>
+                {bloqueo}
+              </span>
             </div>
           </div>
         )}
         {/* Lo elegido en el video (un elemento, una escena, un tramo): el mensaje lo lleva delante. */}
         {esDeEstudio(card) && <ReferenciaVideo sessionId={session.id} />}
-        {deImagen ? null : <Composer
-          key={`composer:${session.id}`}
-          bloqueo={bloqueo}
-          models={models.filter((m) => proveedorDe(m.id) === proveedorDe(session.model))}
-          initial={{ model: session.model, effort: session.effort }}
-          running={session.running}
-          background={!!session.background?.length}
-          lockModel={!!session.background?.length}
-          context={totals.context}
-          flow={{ videos: totals.flowVideos, creditos: totals.flowCreditos }}
-          onCompactar={() => api(`/api/sessions/${session.id}/compactar`, {})}
-          placeholder="Responde, pide un cambio, pega una imagen o suelta un archivo…"
-          draft={leerRespuesta(session.id)}
-          onDraft={(d) => guardarRespuesta(session.id, d)}
-          onChoice={(c) => api(`/api/sessions/${session.id}/model`, c).then(() => elegidoAMano(c))}
-          onStop={() => api(`/api/sessions/${session.id}/stop`, {})}
-          onSend={(text, _choice, images) => api(`/api/sessions/${session.id}/send`, { text: conReferencia(session.id, text), images })}
-        />}
+        {deImagen ? null : (
+          <Composer
+            key={`composer:${session.id}`}
+            bloqueo={bloqueo}
+            models={models.filter((m) => proveedorDe(m.id) === proveedorDe(session.model))}
+            initial={{ model: session.model, effort: session.effort }}
+            running={session.running}
+            background={!!session.background?.length}
+            lockModel={!!session.background?.length}
+            context={totals.context}
+            flow={{ videos: totals.flowVideos, creditos: totals.flowCreditos }}
+            onCompactar={() => api(`/api/sessions/${session.id}/compactar`, {})}
+            placeholder="Responde, pide un cambio, pega una imagen o suelta un archivo…"
+            draft={leerRespuesta(session.id)}
+            onDraft={(d) => guardarRespuesta(session.id, d)}
+            onChoice={(c) => api(`/api/sessions/${session.id}/model`, c).then(() => elegidoAMano(c))}
+            onStop={() => api(`/api/sessions/${session.id}/stop`, {})}
+            onSend={(text, _choice, images) =>
+              api(`/api/sessions/${session.id}/send`, { text: conReferencia(session.id, text), images })
+            }
+          />
+        )}
       </div>
     </>
   )
   // Un estilo de video se ve en el estudio, siempre con el mismo marco.
   if (esDeEstudio(card)) return <Estudio key={session.id} session={session} card={card!} head={head} chat={chat} /> // panel de etapas
   // Lo que deja un hilo de Ideas se ve en la sección, en la carpeta de su canal (su `cwd`).
-  const canal = card?.id === IDEAS_CARD.id || card?.id === CANAL_CARD.id ? session.cwd.split(/[\\/]/).filter(Boolean).pop() : undefined // ideas
+  const canal =
+    card?.id === IDEAS_CARD.id || card?.id === CANAL_CARD.id
+      ? session.cwd.split(/[\\/]/).filter(Boolean).pop()
+      : undefined // ideas
   return (
     <div className={deImagen ? 'session historial-imagen' : 'session'}>
       {head(

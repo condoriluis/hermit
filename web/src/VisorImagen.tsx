@@ -1,7 +1,8 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IDIOMA } from '../../shared/idioma'
 import { NOMBRE_MAXIMO } from './biblioteca-imagenes'
+import { abrirCapa } from './capas'
 import { textoImagenes } from './estudio-imagenes-cabecera'
 import { NOMBRE_FORMA } from './estudio-imagenes-tamano'
 import { Icono, type NombreIcono } from './Iconos'
@@ -10,9 +11,11 @@ import './VisorImagen.css'
 /**
  * El visor de la biblioteca de Imágenes (`MisImagenes.tsx`): la imagen entera, ajustada a la ventana sobre el fondo
  * oscuro, y a su lado sus datos y sus acciones. ← y → pasan a la anterior y a la siguiente de la lista filtrada y
- * ordenada (la biblioteca pide otra página si hace falta), Esc lo cierra y Tab no sale de él. Lo de las del estudio y
+ * ordenada (la biblioteca pide otra página si hace falta), Esc lo cierra y Tab no sale de él (solo pasa por el aviso de
+ * «Deshacer»). Es una capa más (`capas.ts`): con un diálogo encima, las teclas son del diálogo. Lo de las del estudio y
  * lo de las de los chats se ve igual: quien lo abre le da los datos y la lista de acciones. «Renombrar» cambia el título
- * por un campo (`CampoNombre`, el mismo de la tarjeta): Intro guarda, Esc deja el de antes sin cerrar el visor.
+ * por un campo (`CampoNombre`, el mismo de la tarjeta): Intro guarda, Esc deja el de antes sin cerrar el visor. Al
+ * cerrarse, el foco lo devuelve quien lo abrió: a la tarjeta de la que se veía, que puede ser otra.
  */
 
 /** Una acción de una imagen: la misma lista sirve al menú de la tarjeta y al visor. */
@@ -49,8 +52,6 @@ export interface DatosVisor {
 }
 
 const fecha = new Intl.DateTimeFormat(IDIOMA, { dateStyle: 'long', timeStyle: 'short' })
-const escribiendo = (e: KeyboardEvent) =>
-  e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
 
 /**
  * El campo para renombrar una imagen, en su tarjeta o en el visor: empieza con el nombre de ahora, seleccionado. Intro
@@ -88,7 +89,7 @@ export function CampoNombre({
       aria-label="Nombre de la imagen"
       onChange={(e) => setTexto(e.target.value)}
       onKeyDown={(e) => {
-        // Tab sigue su camino (el visor no deja salir el foco); lo demás es del campo.
+        // Tab sigue su camino (`capas.ts` no lo deja salir del visor); lo demás es del campo.
         if (e.key !== 'Tab') e.stopPropagation()
         if (e.key === 'Enter') {
           e.preventDefault()
@@ -111,10 +112,10 @@ export function VisorImagen({
   siguiente,
   vecinas,
   acciones,
-  foco,
   renombrando,
   onRenombrar,
   onPaso,
+  onTecla,
   onCerrar
 }: {
   imagen: DatosVisor
@@ -126,12 +127,12 @@ export function VisorImagen({
   /** Las enteras de la anterior y la siguiente (una por línea), para pedirlas antes de que hagan falta. */
   vecinas: string
   acciones: AccionImagen[]
-  /** Cambia cuando el foco tiene que volver al visor (al cerrar un diálogo que se abrió encima). */
-  foco?: number
   /** El título es un campo para renombrarla; al terminar, `onRenombrar` con el texto (`null`: se dejó como estaba). */
   renombrando?: boolean
   onRenombrar?(texto: string | null): void
   onPaso(paso: 1 | -1): void
+  /** Lo que no es Esc ni una flecha: los atajos de la biblioteca que también valen en el visor. */
+  onTecla?(e: KeyboardEvent): void
   onCerrar(): void
 }) {
   const dialogo = useRef<HTMLDivElement>(null)
@@ -142,51 +143,39 @@ export function VisorImagen({
   const ancho = imagen.ancho ?? (medida?.clave === imagen.clave ? medida.ancho : undefined)
   const alto = imagen.alto ?? (medida?.clave === imagen.clave ? medida.alto : undefined)
 
-  // Al abrir, al pasar de imagen y al volver de un diálogo, el foco va al visor: las flechas ya no van a la rejilla.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: se vuelve a enfocar a propósito al cambiar de imagen o de foco.
-  useEffect(() => {
-    const cuadro = requestAnimationFrame(() => {
-      if (!dialogo.current?.contains(document.activeElement)) dialogo.current?.focus({ preventScroll: true })
+  /** ← y → pasan de imagen, salvo con un modificador (Alt+← es «atrás»). */
+  const tecla = (e: KeyboardEvent) => {
+    const paso = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!paso || e.ctrlKey || e.metaKey || e.altKey) return onTecla?.(e)
+    if (!(paso > 0 ? siguiente : anterior)) return
+    e.preventDefault()
+    onPaso(paso)
+  }
+  const ultimo = useRef({ tecla, onCerrar })
+  useLayoutEffect(() => {
+    ultimo.current = { tecla, onCerrar }
+  })
+  useLayoutEffect(() => {
+    if (!dialogo.current) return
+    return abrirCapa({
+      fondo: dialogo.current,
+      escape: () => ultimo.current.onCerrar(),
+      tecla: (e) => ultimo.current.tecla(e)
     })
-    return () => cancelAnimationFrame(cuadro)
-  }, [imagen.clave, foco])
+  }, [])
+
+  // Al abrir y al pasar de imagen, el foco está en el visor: en la última, «siguiente» se apaga y lo perdería.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se mira a propósito al cambiar de imagen.
+  useLayoutEffect(() => {
+    const actual = document.activeElement
+    if (!dialogo.current?.contains(actual) || actual?.matches(':disabled'))
+      dialogo.current?.focus({ preventScroll: true })
+  }, [imagen.clave])
 
   // La anterior y la siguiente se piden ya: al pasar, se ven sin esperar.
   useEffect(() => {
     for (const src of vecinas.split('\n').filter(Boolean)) new Image().src = src
   }, [vecinas])
-
-  /** Lo que toma el foco en el visor, en orden. */
-  const enfocables = () =>
-    [...(dialogo.current?.querySelectorAll<HTMLElement>('button:not(:disabled), [href]') ?? [])].filter(
-      (x) => x.offsetParent
-    )
-  function tecla(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      onCerrar()
-      return
-    }
-    if (e.key === 'Tab') {
-      // Tab da la vuelta dentro del visor, sin salir a la página de atrás.
-      const hay = enfocables()
-      if (!hay.length) return
-      const i = hay.indexOf(document.activeElement as HTMLElement)
-      const j = e.shiftKey ? (i <= 0 ? hay.length - 1 : i - 1) : i < 0 || i === hay.length - 1 ? 0 : i + 1
-      e.preventDefault()
-      hay[j].focus()
-      return
-    }
-    if (escribiendo(e) || e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.key === 'ArrowRight' && siguiente) {
-      e.preventDefault()
-      onPaso(1)
-    } else if (e.key === 'ArrowLeft' && anterior) {
-      e.preventDefault()
-      onPaso(-1)
-    }
-  }
 
   const visibles = acciones.filter((a) => !a.soloMenu)
   // Con un nombre puesto, el prompt (o el de su skill) se sigue leyendo debajo.
@@ -212,7 +201,6 @@ export function VisorImagen({
       aria-label={nombre}
       aria-describedby={idTitulo}
       tabIndex={-1}
-      onKeyDown={tecla}
     >
       <div className="visor-escena">
         <span className="visor-contador" aria-hidden="true">

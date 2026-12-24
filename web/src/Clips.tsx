@@ -8,6 +8,7 @@ import { Logo } from './Logos'
 import { gruposModelos, Picker } from './Composer'
 import { Fila } from './Modelos'
 import { ClipsEnVivo } from './ClipsEnVivo'
+import { recordar } from './recordado'
 import './Clips.css'
 
 /**
@@ -284,9 +285,7 @@ export function Clips(props: { sessions: SessionMeta[]; models: Model[]; onHilo(
                                   effort: m.efforts.includes(modelo?.effort ?? '') ? modelo?.effort : m.defaultEffort
                                 }
                                 setElegido(c)
-                                try {
-                                  localStorage.setItem('choice', JSON.stringify(c))
-                                } catch {}
+                                recordar('choice', JSON.stringify(c))
                               }}
                             />
                             <Picker
@@ -307,9 +306,7 @@ export function Clips(props: { sessions: SessionMeta[]; models: Model[]; onHilo(
                                 if (!modelo) return
                                 const c = { ...modelo, effort }
                                 setElegido(c)
-                                try {
-                                  localStorage.setItem('choice', JSON.stringify(c))
-                                } catch {}
+                                recordar('choice', JSON.stringify(c))
                               }}
                             />
                           </Fila>

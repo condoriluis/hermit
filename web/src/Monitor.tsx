@@ -8,6 +8,7 @@ import { Icono } from './Iconos'
 import { Segmento } from './Segmento'
 import { toast } from './Toast'
 import { urlSesion } from './archivos'
+import { escuchar } from './senales'
 
 /**
  * El monitor del estudio, uno solo para todos los estilos en la fase Video (`useMonitor` y `Monitor`). Enseña el video
@@ -17,13 +18,6 @@ import { urlSesion } from './archivos'
  * cuadro elige lo que hay debajo para pedir un cambio. Debajo, la barra de transporte; la línea de tiempo va en
  * `LineaDeTiempo.tsx`, y quien junta las dos es `Editor.tsx`.
  */
-
-/**
- * La edición a mano que acaba de cambiar el Inspector (`useEdicion` de Editor.tsx), antes de guardarla: el monitor de esa
- * sesión se la pasa a la vista en vivo en el acto. Va por evento porque el Inspector no conoce el monitor.
- */
-export const EDICION_VIVA = 'hermit-edicion-viva'
-export type EdicionViva = { sessionId: string; edicion: object }
 
 /** Lo que el estudio le da a su parte de video. */
 export type PropsDeVideo = {
@@ -48,7 +42,7 @@ export type PropsDeVideo = {
  * reloj, el cabezal, la escena en curso), cada uno por su cuenta (`useTiempo`).
  */
 export type Reloj = { get(): number; set(t: number): void; oir(f: () => void): () => void }
-function crearReloj(): Reloj {
+export function crearReloj(): Reloj {
   let t = 0
   const oyentes = new Set<() => void>()
   return {
@@ -186,15 +180,12 @@ export function useMonitor(
 
   // Lo que cambia el Inspector, al marco que se ve y al que carga detrás.
   useEffect(() => {
-    const oir = (e: Event) => {
-      const d = (e as CustomEvent<EdicionViva>).detail
-      if (d?.sessionId !== sessionId) return
+    return escuchar('edicion-viva', (d) => {
+      if (d.sessionId !== sessionId) return
       edicion.current = d.edicion
       const { actual, nuevo } = marcosRef.current
       for (const m of [actual, nuevo]) mandarA(m, { vivo: 'edicion', edicion: d.edicion })
-    }
-    addEventListener(EDICION_VIVA, oir)
-    return () => removeEventListener(EDICION_VIVA, oir)
+    })
   }, [sessionId, mandarA])
   // Lo que cambió otro (el agente): la página relee el archivo.
   const edicionMotor = motor?.edicion ?? 0

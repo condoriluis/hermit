@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { bienvenidaPendiente } from './Bienvenida'
+import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { emitir, escuchar } from './senales'
+import { recordar } from './recordado'
 import './Novedades.css'
 
 /**
@@ -14,9 +16,7 @@ import './Novedades.css'
  */
 const VERSION = '0.7.8'
 const VISTA = 'hermit-novedades-vistas'
-const ABRIR = 'hermit-novedades-abrir'
-export const NOVEDADES_CERRADAS = 'hermit-novedades-cerradas'
-export const abrirNovedades = () => dispatchEvent(new Event(ABRIR))
+export const abrirNovedades = () => emitir('novedades-abrir')
 
 const vista = () => {
   try {
@@ -25,13 +25,7 @@ const vista = () => {
     return true
   }
 }
-const marcar = () => {
-  try {
-    localStorage.setItem(VISTA, VERSION)
-  } catch {
-    // Sin almacenamiento: solo se ve esta vez.
-  }
-}
+const marcar = () => recordar(VISTA, VERSION)
 
 /** Si la guía va a salir al abrir Hermit. */
 export const novedadesPendiente = () => !!window.hermit && !vista() && !bienvenidaPendiente()
@@ -46,9 +40,7 @@ export function Novedades() {
   const marco = useRef<HTMLIFrameElement>(null)
 
   useEffect(() => {
-    const abrir = () => setAbierta(true)
-    addEventListener(ABRIR, abrir)
-    return () => removeEventListener(ABRIR, abrir)
+    return escuchar('novedades-abrir', () => setAbierta(true))
   }, [])
 
   useEffect(() => {
@@ -56,35 +48,33 @@ export function Novedades() {
     const alMensaje = (e: MessageEvent) => {
       if (e.source === marco.current?.contentWindow && e.data === 'hermit-novedades-cerrar') cerrar()
     }
-    const alPulsar = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cerrar()
-    }
     addEventListener('message', alMensaje)
-    addEventListener('keydown', alPulsar)
-    return () => {
-      removeEventListener('message', alMensaje)
-      removeEventListener('keydown', alPulsar)
-    }
+    return () => removeEventListener('message', alMensaje)
   }, [abierta])
 
   function cerrar() {
     marcar()
     setAbierta(false)
-    dispatchEvent(new Event(NOVEDADES_CERRADAS))
   }
 
   if (!abierta) return null
-  return createPortal(
-    <div className="novedades" onClick={(e) => e.target === e.currentTarget && cerrar()}>
+  return (
+    <Dialogo titulo={`Novedades de Hermit ${VERSION}`} clase="novedades" onCerrar={cerrar}>
       <span className="nov-sello">
         <img src="/icon.svg" alt="" />
         Novedades <b>Hermit {VERSION}</b>
       </span>
-      <iframe ref={marco} className="nov-marco" src={`/novedades/${VERSION}.html`} title={`Lo nuevo de la ${VERSION}`} allow="autoplay" onLoad={() => marco.current?.focus()} />
+      <iframe
+        ref={marco}
+        className="nov-marco"
+        src={`/novedades/${VERSION}.html`}
+        title={`Lo nuevo de la ${VERSION}`}
+        allow="autoplay"
+        onLoad={() => marco.current?.focus()}
+      />
       <button className="nov-cerrar" onClick={cerrar} aria-label="Cerrar" title="Cerrar (Esc)">
         <Icono de="cerrar" />
       </button>
-    </div>,
-    document.body
+    </Dialogo>
   )
 }

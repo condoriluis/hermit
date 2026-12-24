@@ -13,7 +13,7 @@ import {
 import { mensaje } from '../../shared/errores.ts'
 import type { ImagenEstudio } from '../../shared/estilos-imagen'
 import { type Card, deTipo, type ImagenHecha, type SessionMeta } from '../../shared/types'
-import { api } from './api'
+import { api, avisarAlSalir, bajarArchivo } from './api'
 import { subirRuta, urlPieza } from './archivos'
 import {
   alBorrar,
@@ -61,6 +61,7 @@ import { Icono } from './Iconos'
 import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
 import { Galeria, usePiezas } from './Piezas'
+import { emitir } from './senales'
 import { toast } from './Toast'
 import { UsarEnVideo } from './UsarEnVideo'
 import { type AccionImagen, CampoNombre, type DatosVisor, VisorImagen } from './VisorImagen'
@@ -143,17 +144,10 @@ const base = (ruta: string) => ruta.split(/[\\/]/).pop() ?? ruta
 const escribiendo = (e: Event | KeyboardEvent) =>
   e.target instanceof HTMLElement && !!e.target.closest('input, textarea, select, [contenteditable="true"]')
 const hayModal = () => !!document.querySelector('[aria-modal="true"]')
-/** Un diálogo abierto que no es el visor: ahí Ctrl+Z no deshace un borrado. */
-const otroModal = () => !!document.querySelector('[aria-modal="true"]:not(.visor-imagen)')
 /** A la papelera ya lo que esperaba un aviso: sin esperar respuesta, y aunque la página se esté cerrando. */
 function soltar(tokens: TokenBorrado[]) {
   for (const { origen, token } of tokens)
-    void fetch(origen === 'estudio' ? '/api/flow/estudio/soltar' : '/api/piezas/soltar', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token }),
-      keepalive: true
-    }).catch(() => {})
+    avisarAlSalir(origen === 'estudio' ? '/api/flow/estudio/soltar' : '/api/piezas/soltar', { token })
 }
 
 /** Cuántas columnas tiene la rejilla ahora mismo, para mover el foco por filas. */
@@ -229,7 +223,6 @@ export function BibliotecaImagenes({
   const [menu, setMenu] = useState<string | null>(null)
   const [activo, setActivo] = useState<string | null>(null)
   const [verLocal, setVerLocal] = useState<string | null>(null)
-  const [focoVisor, setFocoVisor] = useState(0)
   const [abriendo, setAbriendo] = useState(false)
   const rejilla = useRef<HTMLUListElement>(null)
   const buscador = useRef<HTMLInputElement>(null)
@@ -446,7 +439,7 @@ export function BibliotecaImagenes({
       toast.success(hechas === 1 ? 'Imagen pasada a video' : `${hechas} imágenes pasadas a video`, {
         descripcion: 'Ya están en «Mis videos» para programarlas en tus redes.'
       })
-    dispatchEvent(new Event('hermit-videos'))
+    emitir('videos')
   }
 
   const editar = (id: string, desde: string) => {
@@ -466,9 +459,9 @@ export function BibliotecaImagenes({
     }
     setAbriendo(true)
     try {
-      const r = await fetch(e.src)
-      if (!r.ok) throw new Error('No pude leer la imagen.')
-      const blob = await r.blob()
+      const blob = await bajarArchivo(e.src, 'blob').catch(() => {
+        throw new Error('No pude leer la imagen.')
+      })
       const ruta = await subirRuta(new File([blob], e.archivo, { type: blob.type }), e.archivo)
       const subida = await api<ImagenEstudio>('/api/flow/estudio/subir', { ruta, nombre: e.titulo })
       editar(subida.id, e.clave)
@@ -619,7 +612,7 @@ export function BibliotecaImagenes({
       setOcultas((o) => alDeshacer(o, fallidas))
       if (!verClave && !editando && fallidas.length === lote.length) focoPendiente.current = fallidas[0]
     }
-    if (lote.some((e) => e.chat)) dispatchEvent(new Event('hermit-videos'))
+    if (lote.some((e) => e.chat)) emitir('videos')
     if (tokens.length) {
       const nuevo = { id: ++borrados.current, claves: hechas, tokens, texto: textoBorradas(tokens.length) }
       const { soltar: anterior } = alBorrar(avisoActual.current, nuevo)
@@ -657,7 +650,7 @@ export function BibliotecaImagenes({
     }
     // Todas dejan de ocultarse: las que volvieron, y lo que ocupe el sitio de una que no pudo volver.
     setOcultas((o) => alDeshacer(o, a.claves))
-    if (a.tokens.some((t) => t.origen === 'chat')) dispatchEvent(new Event('hermit-videos'))
+    if (a.tokens.some((t) => t.origen === 'chat')) emitir('videos')
     if (!verClave && !editando && vuelven.length) focoPendiente.current = vuelven[0]
     if (error) toast.error(error)
   }
@@ -669,18 +662,20 @@ export function BibliotecaImagenes({
     soltar(a.tokens)
   }
 
-  // Ctrl+Z deshace el último borrado mientras su aviso se ve, salvo escribiendo (ahí deshace el texto) o en otro diálogo.
-  const atajoDeshacer = useRef(deshacer)
-  atajoDeshacer.current = deshacer
-  const editandoAhora = useRef(editando)
-  editandoAhora.current = editando
+  // Ctrl+Z deshace el último borrado mientras su aviso se ve, salvo escribiendo (ahí deshace el texto) o en un diálogo. En
+  // la página llega por `window`; con el visor abierto, por él (`onTecla`), que es entonces quien atiende las teclas.
+  const teclaDeshacer = (e: globalThis.KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
+    // Con el editor abierto, el aviso no se ve: Ctrl+Z no deshace a ciegas.
+    if (!avisoActual.current || editando || escribiendo(e)) return
+    e.preventDefault()
+    void deshacer()
+  }
+  const teclaAhora = useRef(teclaDeshacer)
+  teclaAhora.current = teclaDeshacer
   useEffect(() => {
     const tecla = (e: globalThis.KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
-      // Con el editor abierto, el aviso no se ve: Ctrl+Z no deshace a ciegas.
-      if (!avisoActual.current || editandoAhora.current || escribiendo(e) || otroModal()) return
-      e.preventDefault()
-      void atajoDeshacer.current()
+      if (!hayModal()) teclaAhora.current(e)
     }
     addEventListener('keydown', tecla)
     return () => removeEventListener('keydown', tecla)
@@ -711,7 +706,7 @@ export function BibliotecaImagenes({
         estudio?.devolver(r.imagen)
       } else if (e.chat) {
         await api('/api/piezas/nombre', { ruta: e.chat.ruta, nombre })
-        dispatchEvent(new Event('hermit-videos'))
+        emitir('videos')
       }
     } catch (err) {
       setRenombradas((r) => {
@@ -1016,13 +1011,13 @@ export function BibliotecaImagenes({
             .map((x) => x.src)
             .join('\n')}
           acciones={acciones(enVisor, true)}
-          foco={focoVisor}
           renombrando={renombrandoVisor}
           onRenombrar={(texto) => {
             setRenombrandoVisor(false)
             void renombrar(enVisor, texto)
           }}
           onPaso={paso}
+          onTecla={teclaDeshacer}
           onCerrar={() => cerrarVisor()}
         />
       )}
@@ -1041,10 +1036,7 @@ export function BibliotecaImagenes({
               : undefined
           }
           onConfirm={pasarAVideo}
-          onClose={() => {
-            setVideoDe(null)
-            if (verClave) setFocoVisor((n) => n + 1)
-          }}
+          onClose={() => setVideoDe(null)}
         />
       )}
       {usando && (

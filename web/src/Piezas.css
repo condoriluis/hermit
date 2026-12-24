@@ -5,11 +5,14 @@
  */
 /* Scrollea a todo lo ancho —su barra queda en el borde de la ventana— y `.galeria-dentro` centra el contenido con tope. */
 .galeria { height: 100%; width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
-.galeria-dentro { width: 100%; max-width: 1560px; margin: 0 auto; padding: 32px 48px 24px; display: flex; flex-direction: column; gap: 14px; }
-.galeria-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.galeria-head h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
-.galeria-head p { margin: 0; font-size: 13.5px; }
-.galeria-acciones { display: flex; align-items: center; gap: 10px; }
+.galeria-dentro { width: 100%; max-width: 1920px; margin: 0 auto; padding: 32px 48px 24px; display: flex; flex-direction: column; gap: 14px; }
+/* La cabecera de toda página de piezas, también la de «Modelos 3D»: el título pide 280px y, si las acciones no caben a
+   su lado, bajan a la línea de abajo. Lo que cede es el sitio de las acciones, nunca el título. */
+.galeria-head, .m3d-cabeza { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+.galeria-head > :first-child, .m3d-cabeza > :first-child { flex: 1 1 280px; min-width: 0; }
+.galeria-head h1, .m3d-cabeza h1 { margin: 0 0 4px; font-size: var(--texto-26); font-weight: 700; letter-spacing: -0.02em; }
+.galeria-head p, .m3d-cabeza p { margin: 0; font-size: var(--texto-13); }
+.galeria-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 .galeria .videos, .galeria .presentaciones { flex: none; overflow: visible; }
 /* Al final de lo dibujado: cuando se acerca a la vista, entra otra tanda. */
 .galeria-fin { width: 100%; height: 1px; }
@@ -17,7 +20,7 @@
 /* La tarjeta de una pieza: en columna, para que el botón de YouTube quede bajo el video y el ✕ flote sobre la esquina.
    No se llama `.pieza` porque ese nombre ya es el de la línea de tiempo (`LineaDeTiempo.css`). */
 .pieza-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.pieza-borrar { position: absolute; top: 7px; left: 7px; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--scrim-control); color: var(--text); font-size: 12px; opacity: 0; transition: opacity 0.15s; }
+.pieza-borrar { position: absolute; top: 7px; left: 7px; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--scrim-control); color: var(--text); font-size: var(--texto-12); opacity: 0; transition: opacity 0.15s; }
 .pieza-card:hover .pieza-borrar, .pieza-borrar:focus-visible { opacity: 1; }
 .pieza-borrar:hover { background: var(--panel); color: var(--bad); }
 /* comunidad: compartir la pieza, junto al ✕. */
@@ -33,9 +36,9 @@
 .articulo-marco img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .articulo-marco .ico { width: 28px; height: 28px; color: var(--muted); }
 .articulo-contenido { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.articulo-contenido .pieza-titulo { font-size: 14px; font-weight: 600; line-height: 1.3; }
-.articulo-contenido .pieza-dato { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; font-size: 12.5px; color: var(--muted); }
-.articulo-contenido .muted.small { font-size: 11px; margin-top: 2px; }
+.articulo-contenido .pieza-titulo { font-size: var(--texto-14); font-weight: 600; line-height: 1.3; }
+.articulo-contenido .pieza-dato { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; font-size: var(--texto-13); color: var(--muted); }
+.articulo-contenido .muted.small { font-size: var(--texto-11); margin-top: 2px; }
 
 /*
  * La galería de Imágenes, la del estudio y la de los chats («Mis imágenes»): celdas iguales y cuadradas, del ancho que
@@ -73,11 +76,11 @@
 .imagen-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 /* Debajo: el prompt o el título en dos renglones como mucho y, pegado a él, «Modelo · fecha» apagado. El pie guarda
    siempre el alto de dos renglones y el dato, así todas las celdas miden lo mismo y las filas no se descuadran. */
-.imagen-celda-pie { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: calc(2 * 12.5px * 1.35 + 3px + 11.5px * 1.4); }
-.imagen-celda-titulo { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
-.imagen-celda-pie .imagen-metadatos { display: block; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
+.imagen-celda-pie { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: calc(2 * var(--texto-13) * 1.35 + 3px + var(--texto-12) * 1.4); }
+.imagen-celda-titulo { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--texto-12); line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.imagen-celda-pie .imagen-metadatos { display: block; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: var(--texto-11); }
 /* Mientras se pasa a video: un aviso sobre la imagen. */
-.imagen-celda-estado { position: absolute; top: 7px; left: 7px; z-index: 1; padding: 2px 8px; border-radius: 999px; background: var(--scrim-control); color: var(--text); font-size: 11px; font-weight: 600; }
+.imagen-celda-estado { position: absolute; top: 7px; left: 7px; z-index: 1; padding: 2px 8px; border-radius: 999px; background: var(--scrim-control); color: var(--text); font-size: var(--texto-11); font-weight: 600; }
 /* La rejilla de la biblioteca es una lista: sin viñetas ni márgenes. */
 ul.imagen-galeria { margin: 0; padding: 0; list-style: none; }
 /* Los pedidos en curso, en su propia fila antes de las imágenes. */
@@ -89,7 +92,7 @@ ul.imagen-galeria { margin: 0; padding: 0; list-style: none; }
 .imagen-origen .ico { width: 12px; height: 12px; }
 /* El menú de una tarjeta («.», la tecla de menú, el clic derecho o «Más»): bajo la esquina de sus acciones. */
 .imagen-menu { position: absolute; top: 40px; right: 6px; z-index: 5; display: grid; min-width: 200px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 12px 32px var(--shadow); }
-.imagen-menu > :is(a, button) { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 10px; border-radius: 6px; color: var(--text); font-size: 13px; text-align: left; text-decoration: none; white-space: nowrap; }
+.imagen-menu > :is(a, button) { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; border-radius: 6px; color: var(--text); font-size: var(--texto-13); text-align: left; text-decoration: none; white-space: nowrap; }
 .imagen-menu .ico { width: 15px; height: 15px; flex: none; color: var(--muted); }
 .imagen-menu > :is(a, button):is(:hover, :focus-visible):not(:disabled) { background: var(--panel-2); outline: none; }
 .imagen-menu > :is(a, button):focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -103,14 +106,13 @@ ul.imagen-galeria { margin: 0; padding: 0; list-style: none; }
  */
 .biblioteca-imagenes { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .biblioteca-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.biblioteca-buscar { position: relative; display: flex; align-items: center; flex: 1 1 220px; min-width: 180px; max-width: 420px; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); }
+.biblioteca-buscar { position: relative; display: flex; align-items: center; flex: 1 1 200px; min-width: 180px; max-width: 420px; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); }
 .biblioteca-buscar:focus-within { border-color: var(--accent); }
 .biblioteca-buscar > .ico { width: 15px; height: 15px; flex: none; }
-.biblioteca-buscar input { flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; }
-.biblioteca-buscar input::placeholder { color: var(--placeholder); }
-.biblioteca-atajo { flex: none; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.biblioteca-buscar input { flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--texto-13); }
+.biblioteca-atajo { flex: none; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-family: var(--mono); font-size: var(--texto-11); }
 fieldset.mis-formas { margin: 0; min-width: 0; }
-.biblioteca-orden .picker-trigger { height: 34px; gap: 7px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+.biblioteca-orden .picker-trigger { height: 34px; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text-2); font-size: var(--texto-13); font-weight: 600; }
 .biblioteca-orden .picker-trigger .ico { width: 14px; height: 14px; color: var(--muted); }
 .biblioteca-orden .picker-trigger:hover:not(:disabled), .biblioteca-orden .picker.open > .picker-trigger { border-color: var(--line-fuerte); color: var(--text); }
 .biblioteca-barra :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -118,19 +120,19 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 .imagen-tamanos { margin-inline-start: auto; }
 /* Con marcadas, su barra queda a la vista al bajar: justo bajo el compositor fijo del estudio (su alto lo mide
    `EstudioImagenes.tsx`), o arriba de la página sola. */
-.biblioteca-seleccion { position: sticky; top: max(8px, calc(var(--alto-compositor, 0px) - 24px)); z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--accent-border); border-radius: 12px; background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel); box-shadow: 0 8px 24px var(--shadow); font-size: 13px; font-weight: 600; }
+.biblioteca-seleccion { position: sticky; top: max(8px, calc(var(--alto-compositor, 0px) - 24px)); z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--accent-border); border-radius: 12px; background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel); box-shadow: 0 8px 24px var(--shadow); font-size: var(--texto-13); font-weight: 600; }
 .biblioteca-seleccion > span { margin-inline-end: auto; color: var(--accent); }
-.biblioteca-boton { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12.5px; font-weight: 600; }
+.biblioteca-boton { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: var(--texto-13); font-weight: 600; }
 .biblioteca-boton .ico { width: 14px; height: 14px; }
 .biblioteca-boton:hover:not(:disabled) { border-color: var(--line-fuerte); }
 .biblioteca-boton.principal { border-color: var(--accent); background: var(--accent); color: var(--on-solid); }
 .biblioteca-boton.principal:hover:not(:disabled) { background: var(--accent-hover); }
 .biblioteca-boton:disabled { opacity: 0.5; cursor: default; }
 .biblioteca-boton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.biblioteca-aviso { margin: 0; font-size: 13px; }
+.biblioteca-aviso { margin: 0; font-size: var(--texto-13); }
 .imagen-mostrar-mas { justify-self: center; }
 /* Ninguna coincide: el aviso y «Quitar filtros», centrados donde iría la rejilla. */
-.biblioteca-vacia { display: grid; justify-items: center; gap: 12px; padding: 48px 16px; border: 1px dashed var(--line); border-radius: var(--radio); color: var(--muted); font-size: 14px; }
+.biblioteca-vacia { display: grid; justify-items: center; gap: 12px; padding: 48px 16px; border: 1px dashed var(--line); border-radius: var(--radio); color: var(--muted); font-size: var(--texto-14); }
 .biblioteca-vacia p { margin: 0; }
 /* Solo para quien no ve: se lee, no ocupa sitio. */
 .biblioteca-oculto { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -152,16 +154,18 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 
 /* El filtro por estilo: solo en «Mis videos». */
 .mis-filtros { display: flex; flex-wrap: wrap; gap: 6px; }
-.mis-filtros button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+.mis-filtros button { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .mis-filtros button:hover { color: var(--text); border-color: var(--line-fuerte); }
 .mis-filtros button.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-.mis-filtros .cuantos { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.7; }
-.video-estilo { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.mis-filtros .cuantos { font-size: var(--texto-11); font-variant-numeric: tabular-nums; }
+/* De qué estilo es, en su propio renglón bajo el título: es un `.pieza-titulo` más, con su mismo ancho y su mismo corte. */
+.video-estilo { margin-top: -4px; font-size: var(--texto-12); font-weight: 600; color: var(--muted); }
+.video-estilo svg { margin-right: 4px; vertical-align: -2px; }
 /* «Eliminar los que ya se programaron»: discreto hasta que pasas por encima. */
-.mis-eliminar { flex-shrink: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; transition: color 0.15s, border-color 0.15s; }
+.mis-eliminar { flex-shrink: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, border-color 0.15s; }
 .mis-eliminar:hover { color: var(--bad); border-color: var(--bad); }
 /* «Ritmo de publicación»: abre y cierra el panel de Ritmos.tsx. */
-.mis-ritmo { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; transition: color 0.15s, border-color 0.15s; }
+.mis-ritmo { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, border-color 0.15s; }
 .mis-ritmo .ico { width: 14px; height: 14px; }
 .mis-ritmo:hover, .mis-ritmo.on { color: var(--accent); border-color: var(--accent); }
 .mis-ritmo:disabled { opacity: 0.45; cursor: default; }
@@ -169,9 +173,12 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 
 /* Las marcas de redes («Sin programar», «Falta en…») viven dentro de la tarjeta: en celdas angostas el texto se parte
    en dos renglones antes que salirse y que lo tape la tarjeta de al lado. */
-.pieza-card .insignia { white-space: normal; }
+.pieza-card .insignia { border-radius: var(--radio); white-space: normal; overflow-wrap: anywhere; }
+/* Sus acciones no se parten: en «Falló…» y «Descartado…» bajan enteras a la línea de abajo si no caben. */
+.pieza-card .insignia > [role='button'] { flex: none; }
+.pieza-card .insignia:not(.moviendo, .falta):has(> [role='button']) { flex-wrap: wrap; gap: 0 8px; }
 /* El sello de borrador: estilo limpio y profesional */
-.pieza-card .insignia.falta { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 10px; font-weight: 600; color: var(--muted); }
+.pieza-card .insignia.falta { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: var(--texto-11); font-weight: 600; color: var(--muted); }
 .pieza-card .insignia.falta::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
 
 /* El filtro por forma (vertical/horizontal): un segmento con dos iconos, como las pestañas de tipo de estilo. */
@@ -181,13 +188,13 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 .mis-formas button:hover { color: var(--text); }
 .mis-formas button.on { color: var(--accent); background: var(--accent-soft); }
 /* «Todas» lleva texto, no icono: ancho al contenido. */
-.mis-formas button.todas { width: auto; padding: 0 10px; font-size: 12px; font-weight: 600; }
+.mis-formas button.todas { width: auto; padding: 0 10px; font-size: var(--texto-12); font-weight: 600; }
 
 
 /* «Nueva publicación» en Mis publicaciones: el post a mano a la izquierda y, fija a la derecha, su vista previa en
    Facebook (FacebookPreview.tsx). Las páginas donde cae, cada una en su hueco. */
 .modal.publicacion { width: min(1160px, calc(100vw - 32px)); }
-.modal.publicacion h2 { margin: 0 0 4px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.modal.publicacion h2 { margin: 0 0 4px; font-size: var(--texto-16); font-weight: 700; letter-spacing: -0.01em; }
 /* El formulario va angosto y la vista previa manda: es la columna ancha, y el post se dibuja al ancho de la columna
    del feed de Facebook (~580px), no estirado como en una hoja. */
 .publicacion-cuerpo { display: grid; grid-template-columns: minmax(320px, 460px) minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -204,8 +211,8 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 }
 .publicacion-campo { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .publicacion-campo:first-of-type { margin-top: 0; }
-.publicacion-rotulo { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
-.publicacion-campo textarea, .publicacion-campo input[type='url'] { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); outline: none; font: inherit; font-size: 14px; line-height: 1.5; color: var(--text); }
+.publicacion-rotulo { color: var(--muted); font-size: var(--texto-12); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+.publicacion-campo textarea, .publicacion-campo input[type='url'] { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); outline: none; font: inherit; font-size: var(--texto-14); line-height: 1.5; color: var(--text); }
 .publicacion-campo textarea { resize: vertical; min-height: 120px; }
 .publicacion-campo textarea:focus, .publicacion-campo input[type='url']:focus { border-color: var(--accent); }
 
@@ -216,10 +223,10 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 .publicacion-galeria-item { padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel-2); cursor: pointer; transition: border-color 0.15s; }
 .publicacion-galeria-item:hover { border-color: var(--accent); }
 .publicacion-galeria-item img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
-.publicacion-elegir { padding: 7px 13px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); font-size: 12.5px; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+.publicacion-elegir { padding: 7px 12px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); font-size: var(--texto-13); cursor: pointer; transition: border-color 0.15s, color 0.15s; }
 .publicacion-elegir:hover { border-color: var(--accent); color: var(--accent); }
 .publicacion-paginas { display: grid; gap: 6px; margin-top: 8px; }
-.pagina-elegir { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 13px; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.pagina-elegir { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: var(--texto-13); text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 .pagina-elegir:hover { border-color: var(--accent); }
 .pagina-elegir.on { border-color: var(--accent); background: var(--accent-soft); }
 .pagina-check { flex: none; width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid var(--line); display: grid; place-items: center; color: transparent; transition: background 0.15s, border-color 0.15s, color 0.15s; }
@@ -228,17 +235,17 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 .pagina-elegir img { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; }
 .pagina-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .publicacion-huecos { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
-.publicacion-huecos span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--panel-2); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.publicacion-huecos span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--panel-2); font-size: var(--texto-12); font-weight: 600; color: var(--muted); }
 
 /* Papelera de borradores de Facebook: los eliminados se pueden restaurar o borrar para siempre. */
 .modal.papelera { width: min(560px, calc(100vw - 32px)); }
-.modal.papelera h2 { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
+.modal.papelera h2 { margin: 0 0 8px; font-size: var(--texto-16); font-weight: 700; }
 .papelera-lista { display: grid; gap: 8px; margin: 16px 0; max-height: 400px; overflow-y: auto; }
 .papelera-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
 .papelera-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.papelera-info strong { font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.papelera-info strong { font-size: var(--texto-13); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .papelera-acciones { display: flex; gap: 6px; flex: none; }
-.papelera-acciones .publicacion-accion { padding: 5px 10px; font-size: 12px; }
+.papelera-acciones .publicacion-accion { padding: 5px 10px; font-size: var(--texto-12); }
 
 /* El dialog de la vista previa completa de un post: todo el espacio es para el post. */
 .modal.previa-post { width: min(720px, calc(100vw - 32px)); padding: 16px; }
@@ -261,7 +268,7 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 /* Comentarios de Facebook en «Mis publicaciones»: la bandeja con los posts sondeados y sus comentarios. */
 .modal.comentarios { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 .comentarios-cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.comentarios-cabeza h2 { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+.comentarios-cabeza h2 { margin: 0 0 4px; font-size: var(--texto-16); font-weight: 700; }
 .comentarios-acciones-cabeza { display: flex; gap: 6px; align-items: center; flex: none; }
 /* El filtro por página del diálogo de comentarios: el mismo desplegable del compositor. */
 .comentarios-filtro { margin-top: 12px; }
@@ -269,13 +276,13 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 /* Cada página es un grupo con su cabecera (foto, nombre y cuántas publicaciones sondeadas), como la bandeja de Meta. */
 .comentarios-grupo { display: grid; gap: 12px; }
 .comentarios-grupo + .comentarios-grupo { padding-top: 14px; border-top: 1px solid var(--line); }
-.comentarios-grupo-cabeza { display: flex; align-items: center; gap: 9px; }
+.comentarios-grupo-cabeza { display: flex; align-items: center; gap: 8px; }
 .comentarios-grupo-cabeza img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; }
-.comentarios-grupo-cabeza strong { font-size: 13.5px; font-weight: 700; }
-.comentarios-grupo-cabeza .muted { margin-left: auto; font-size: 11.5px; }
+.comentarios-grupo-cabeza strong { font-size: var(--texto-14); font-weight: 700; }
+.comentarios-grupo-cabeza .muted { margin-left: auto; font-size: var(--texto-12); }
 .comentario-post { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); padding: 12px 14px; display: grid; gap: 10px; }
 .comentario-post-cabeza { display: grid; gap: 4px; }
-.comentario-post-texto { font-size: 13.5px; font-weight: 600; color: var(--text); text-decoration: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+.comentario-post-texto { min-height: 24px; font-size: var(--texto-14); font-weight: 600; color: var(--text); text-decoration: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
 .comentario-post-texto:hover { color: var(--accent); }
 .comentario-post-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .comentario-contadores { display: inline-flex; align-items: center; gap: 4px; }
@@ -285,33 +292,33 @@ fieldset.mis-formas { margin: 0; min-width: 0; }
 .comentario.oculto { opacity: 0.55; }
 /* Recién borrado: queda atenuado con su marca hasta que la recarga lo quita del todo. */
 .comentario.borrado { opacity: 0.45; border-style: dashed; }
-.comentario-borrado-tag { justify-self: start; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--bad); }
+.comentario-borrado-tag { justify-self: start; font-size: var(--texto-11); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--bad); }
 .comentario-info { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.comentario-info strong { font-size: 13px; font-weight: 600; color: var(--text); }
-.comentario-texto { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.comentario-info strong { font-size: var(--texto-13); font-weight: 600; color: var(--text); }
+.comentario-texto { margin: 0; font-size: var(--texto-14); line-height: 1.45; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .comentario-acciones { display: flex; gap: 6px; align-items: center; }
 .comentario-respuestas { display: grid; gap: 6px; margin-top: 4px; padding-left: 14px; border-left: 2px solid var(--line); }
 .comentario.respuesta { background: transparent; }
 .comentario-responder { display: grid; gap: 8px; border-top: 1px dashed var(--line); padding-top: 8px; }
-.comentario-responder textarea { width: 100%; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); outline: none; font: inherit; font-size: 13.5px; line-height: 1.45; color: var(--text); resize: vertical; }
+.comentario-responder textarea { width: 100%; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); outline: none; font: inherit; font-size: var(--texto-14); line-height: 1.45; color: var(--text); resize: vertical; }
 .comentario-responder textarea:focus { border-color: var(--accent); }
 .comentario-responder-acciones { display: flex; gap: 8px; align-items: center; }
 
 /* La clasificación de la IA sobre un comentario: pastilla con su tipo y confianza. */
-.comentario-ia { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: capitalize; }
+.comentario-ia { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-size: var(--texto-11); font-weight: 600; text-transform: capitalize; }
 .comentario-ia.oportunidad { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); }
 .comentario-ia.peligroso { border-color: var(--bad); color: var(--bad); }
 /* La respuesta que la IA propone: se lee, se edita en «Revisar respuesta» y se publica a mano. */
-.comentario-propuesta { margin: 6px 0 2px; padding: 9px 11px; border: 1px dashed var(--accent-border); border-radius: 10px; background: var(--accent-soft); }
-.comentario-propuesta-texto { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); white-space: pre-wrap; }
-.comentario-propuesta-acciones { display: flex; justify-content: flex-end; margin-top: 7px; }
-.comentario-sugerencia { margin: 4px 0 0; font-size: 11.5px; }
+.comentario-propuesta { margin: 6px 0 2px; padding: 9px 12px; border: 1px dashed var(--accent-border); border-radius: 10px; background: var(--accent-soft); }
+.comentario-propuesta-texto { margin: 0; font-size: var(--texto-13); line-height: 1.5; color: var(--text); white-space: pre-wrap; }
+.comentario-propuesta-acciones { display: flex; justify-content: flex-end; margin-top: 8px; }
+.comentario-sugerencia { margin: 4px 0 0; font-size: var(--texto-12); }
 
 /* Borrar y renombrar en la biblioteca de Imágenes (`MisImagenes.tsx`): «Borrar (N)» en la barra de marcadas, en rojo al
    pasar, y el campo que ocupa el sitio del título de la tarjeta al renombrarla. */
 .biblioteca-boton.peligro:hover:not(:disabled) { border-color: var(--bad-border); color: var(--bad); }
 .biblioteca-boton.peligro:hover:not(:disabled) .ico { color: var(--bad); }
-.imagen-celda-nombre { width: 100%; min-width: 0; height: calc(12.5px * 1.35 + 10px); padding: 0 7px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; }
+.imagen-celda-nombre { width: 100%; min-width: 0; height: calc(var(--texto-13) * 1.35 + 10px); padding: 0 7px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--texto-13); }
 .imagen-celda-nombre:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
 /* Con el aviso de «Deshacer» abajo, la última fila puede subir por encima de él, y el foco que va a una tarjeta no la
    deja debajo. */

@@ -1,12 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import { createPortal } from 'react-dom'
+import { Dialogo } from './Dialogo'
 
 /**
- * Un modal que pide confirmación. Escape o un clic fuera lo cierran; Enter pulsa el botón que tiene el foco, que al abrir
- * es el de la acción (con `enfocarCancelar`, el de cancelar: para lo que se abre con una tecla). Si `onConfirm` falla, el error se queda a la vista y el modal sigue abierto. Se pinta en `body`:
- * dentro de otro bloque heredaría sus estilos (en `.pie`, los botones salían grises). `otraAccion` es un segundo botón de
- * acción (eliminar el chat y además sus archivos); mientras una trabaja, no se cierra.
+ * Un diálogo (`Dialogo.tsx`) que pide confirmación. Enter pulsa el botón que tiene el foco, que al abrir es el de la
+ * acción (con `enfocarCancelar`, el de cancelar: para lo que se abre con una tecla). Si `onConfirm` falla, el error se
+ * queda a la vista y sigue abierto. `otraAccion` es un segundo botón de acción (eliminar el chat y además sus archivos);
+ * mientras una trabaja, no se cierra.
  */
 export function Confirm(props: {
   title: string
@@ -43,28 +43,20 @@ export function Confirm(props: {
     }
   }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) props.onClose()
-    }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
-
-  return createPortal(
-    <div className="modal-backdrop" onClick={() => !busy && props.onClose()}>
-      <div
-        className={`modal${props.grande ? ' grande' : ''}`}
-        role="dialog"
-        aria-modal
-        aria-label={props.title}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2>{props.title}</h2>
-        <div className="modal-body">{props.children}</div>
-        {busy && <div className="modal-progreso" />}
-        {error && <p className="bad small">{error}</p>}
-        <div className="modal-actions">
+  return (
+    <Dialogo
+      titulo={props.title}
+      clase={props.grande ? 'grande' : ''}
+      ocupado={busy}
+      onCerrar={props.onClose}
+      aviso={
+        <>
+          {busy && <div className="modal-progreso" />}
+          {error && <p className="bad small">{error}</p>}
+        </>
+      }
+      pie={
+        <>
           <button className="ghost" disabled={busy} onClick={props.onClose} autoFocus={props.enfocarCancelar}>
             Cancelar
           </button>
@@ -92,9 +84,10 @@ export function Confirm(props: {
               {otraAccion.etiqueta}
             </button>
           )}
-        </div>
-      </div>
-    </div>,
-    document.body
+        </>
+      }
+    >
+      {props.children}
+    </Dialogo>
   )
 }

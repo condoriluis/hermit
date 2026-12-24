@@ -4,6 +4,8 @@
  * computadora, y la forma que se escribe en su sello, la misma en las dos secciones.
  */
 
+import { recordado, recordar } from './recordado'
+
 export type TamanoCelda = 'pequeno' | 'mediano' | 'grande'
 export const TAMANOS_CELDA: readonly TamanoCelda[] = ['pequeno', 'mediano', 'grande']
 /** El ancho mínimo de la columna en píxeles: las columnas se reparten lo que sobra. */
@@ -15,29 +17,14 @@ export const NOMBRE_TAMANO: Record<TamanoCelda, string> = {
 }
 export const CLAVE_TAMANO = 'imagenes:tamano'
 
-type Lee = { getItem(clave: string): string | null }
-type Escribe = { setItem(clave: string, valor: string): void }
-
 /** Lo que no es uno de los tres tamaños vuelve al mediano. */
 export const tamanoDe = (v: unknown): TamanoCelda =>
   TAMANOS_CELDA.includes(v as TamanoCelda) ? (v as TamanoCelda) : 'mediano'
 
 /** El tamaño guardado; sin almacenamiento (o si falla), el mediano. */
-export function leerTamano(almacen: Lee | undefined = globalThis.localStorage): TamanoCelda {
-  try {
-    return tamanoDe(almacen?.getItem(CLAVE_TAMANO))
-  } catch {
-    return 'mediano'
-  }
-}
-
-export function guardarTamano(tamano: TamanoCelda, almacen: Escribe | undefined = globalThis.localStorage) {
-  try {
-    almacen?.setItem(CLAVE_TAMANO, tamano)
-  } catch {
-    // Sin almacenamiento, el tamaño dura lo que la página.
-  }
-}
+export const leerTamano = () => tamanoDe(recordado(CLAVE_TAMANO))
+/** Sin almacenamiento, el tamaño dura lo que la página. */
+export const guardarTamano = (tamano: TamanoCelda) => recordar(CLAVE_TAMANO, tamano)
 
 export type Forma = 'vertical' | 'horizontal' | 'cuadrada'
 export const NOMBRE_FORMA: Record<Forma, string> = {

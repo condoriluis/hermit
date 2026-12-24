@@ -2,6 +2,7 @@
  * Archivos del servidor: subirlos (`/api/upload`) y armar la URL con que la web los pide (`…/archivo?ruta=`). Lo hacían
  * a mano 5 y 15 archivos de `web/src/` (Spec 3); aquí queda una sola vez, con las mismas URL de siempre.
  */
+import { subirArchivo } from './api'
 
 /**
  * Cómo contestó el servidor a una subida: `path` es dónde quedó el archivo (sin él, no hay nada que mandarle al agente)
@@ -17,12 +18,11 @@ const texto = (v: unknown) => (typeof v === 'string' ? v : undefined)
  * es JSON cuenta como sin `path` ni `error`. Un `ok` sin `path` es un fallo para quien llama. Si el servidor no responde, `fetch` lanza como siempre.
  */
 export async function subir(archivo: File, nombre: string, opciones: { wav?: boolean } = {}): Promise<ResultadoSubida> {
-  const res = await fetch(`/api/upload?name=${encodeURIComponent(nombre)}${opciones.wav ? '&wav' : ''}`, {
-    method: 'POST',
-    body: archivo
-  })
-  const cuerpo = await res.json().catch(() => ({}))
-  return { ok: res.ok, status: res.status, path: texto(cuerpo?.path), error: texto(cuerpo?.error) }
+  const { ok, status, datos } = await subirArchivo<{ path: unknown }>(
+    `/api/upload?name=${encodeURIComponent(nombre)}${opciones.wav ? '&wav' : ''}`,
+    archivo
+  )
+  return { ok, status, path: texto(datos?.path), error: texto(datos?.error) }
 }
 
 /**

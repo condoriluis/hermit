@@ -73,7 +73,8 @@ test('al vencer, lo apartado va a la papelera del sistema y ya no se puede desha
   const foto = join(raiz, 'foto.png')
   await writeFile(foto, 'x')
   const token = apartadas.apartar(raiz, [foto])
-  await esperar(120)
+  // La carpeta se quita al final, cuando la papelera ya contestó: se espera a eso, no a un tiempo fijo.
+  for (let i = 0; i < 500 && existsSync(join(raiz, CARPETA_APARTADAS, token)); i++) await esperar(20)
   assert.deepEqual(recibidas, [join(raiz, CARPETA_APARTADAS, token, 'foto.png')])
   assert.equal(apartadas.devolver(token), false)
   assert.equal(existsSync(join(raiz, CARPETA_APARTADAS, token)), false)

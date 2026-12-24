@@ -1,7 +1,17 @@
-import { type CSSProperties, type FormEvent, type PointerEvent as EventoPuntero, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type CSSProperties,
+  type FormEvent,
+  type PointerEvent as EventoPuntero,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { type EstadoNavegador, NAVEGADOR_REDES, type PantallaNavegador } from '../../shared/types'
 import { Icono } from './Iconos'
 import { arrastrarBorde, colocarPantalla, type Lugar, limitar, PANTALLAS } from './navegador-medidas'
+import { recordado, recordar } from './recordado'
 import './Navegador.css'
 
 /**
@@ -42,12 +52,16 @@ let hiloRedes: string | null = [...abiertos].find((h) => esHiloRedes(h)) ?? null
 const oyentesRedes = new Set<() => void>()
 const avisarRedes = () => oyentesRedes.forEach((o) => o())
 /** El hilo de redes activo, para `ConNavegadorRedes`: el de la cuenta que sube o la que estás conectando. */
-export const useHiloRedes = () => useSyncExternalStore((o) => (oyentesRedes.add(o), () => void oyentesRedes.delete(o)), () => hiloRedes)
+export const useHiloRedes = () =>
+  useSyncExternalStore(
+    (o) => (oyentesRedes.add(o), () => void oyentesRedes.delete(o)),
+    () => hiloRedes
+  )
 /** El tamaño fijo de cada pestaña que lo tiene. */
-const pantallas = new Map<string, PantallaNavegador>(leerGuardado(localStorage, CLAVE_PANTALLAS))
+const pantallas = new Map<string, PantallaNavegador>(leerGuardado('localStorage', CLAVE_PANTALLAS))
 /** Las pestañas de cada hilo. Duran lo que la ventana: sus páginas no sobreviven a cerrarla. */
-const pestanas = new Map<string, Pestanas>(leerGuardado(sessionStorage, CLAVE_PESTANAS))
-let anchoPanel = Number(localStorage.getItem(CLAVE_ANCHO)) || 0
+const pestanas = new Map<string, Pestanas>(leerGuardado('sessionStorage', CLAVE_PESTANAS))
+let anchoPanel = Number(recordado(CLAVE_ANCHO)) || 0
 const oyentes = new Set<() => void>()
 const avisar = () => oyentes.forEach((o) => o())
 const suscribir = (o: () => void) => (oyentes.add(o), () => void oyentes.delete(o))
@@ -61,9 +75,9 @@ function leerLista(): string[] {
   }
 }
 
-function leerGuardado<T>(donde: Storage, clave: string): [string, T][] {
+function leerGuardado<T>(donde: 'localStorage' | 'sessionStorage', clave: string): [string, T][] {
   try {
-    const l = JSON.parse(donde.getItem(clave) ?? '[]')
+    const l = JSON.parse(recordado(clave, donde) ?? '[]')
     return Array.isArray(l) ? l : []
   } catch {
     return []
@@ -79,7 +93,7 @@ function pestanasDe(hilo: string) {
 
 function ponerPestanas(hilo: string, p: Pestanas) {
   pestanas.set(hilo, p)
-  sessionStorage.setItem(CLAVE_PESTANAS, JSON.stringify([...pestanas].filter(([, v]) => v.ids.length > 1)))
+  recordar(CLAVE_PESTANAS, JSON.stringify([...pestanas].filter(([, v]) => v.ids.length > 1)), 'sessionStorage')
   avisar()
 }
 
@@ -117,7 +131,7 @@ function ponerPantalla(id: string, p: PantallaNavegador | null) {
   if (p) pantallas.set(id, p)
   else pantallas.delete(id)
   // Las últimas 50: las de hilos borrados se van solas.
-  localStorage.setItem(CLAVE_PANTALLAS, JSON.stringify([...pantallas].slice(-50)))
+  recordar(CLAVE_PANTALLAS, JSON.stringify([...pantallas].slice(-50)))
   avisar()
 }
 
@@ -127,7 +141,7 @@ export function abrirNavegador(hilo: string, si: boolean) {
   if (si) abiertos.add(hilo)
   else abiertos.delete(hilo)
   // Los últimos 50: los de hilos borrados se van solos.
-  localStorage.setItem(CLAVE, JSON.stringify([...abiertos].slice(-50)))
+  recordar(CLAVE, JSON.stringify([...abiertos].slice(-50)))
   // El de redes que se mira: el último que se abrió; al cerrarlo, el que quede (la principal, si está).
   if (esHiloRedes(hilo)) {
     if (si) hiloRedes = hilo
@@ -157,7 +171,8 @@ if (puente) {
   })
 }
 
-export const useNavegadorAbierto = (hilo: string) => useSyncExternalStore(suscribir, () => hayNavegador && abiertos.has(hilo))
+export const useNavegadorAbierto = (hilo: string) =>
+  useSyncExternalStore(suscribir, () => hayNavegador && abiertos.has(hilo))
 const useEstado = (hilo: string) => useSyncExternalStore(suscribir, () => estados.get(hilo))
 const usePestanas = (hilo: string) => useSyncExternalStore(suscribir, () => pestanasDe(hilo))
 const usePantalla = (id: string) => useSyncExternalStore(suscribir, () => pantallas.get(id))
@@ -174,7 +189,13 @@ export function BotonNavegador({ hilo, trabajando }: { hilo: string; trabajando:
   return (
     <button
       className={`boton-navegador${abierto ? ' on' : ''}${agente ? ' agente' : ''}`}
-      title={abierto ? 'Esconder el navegador' : agente ? 'El agente está usando el navegador: míralo' : 'Ver el navegador del hilo'}
+      title={
+        abierto
+          ? 'Esconder el navegador'
+          : agente
+            ? 'El agente está usando el navegador: míralo'
+            : 'Ver el navegador del hilo'
+      }
       aria-label="Navegador del hilo"
       aria-pressed={abierto}
       onClick={() => abrirNavegador(hilo, !abierto)}
@@ -250,10 +271,20 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
       const p = actual.current.pantalla
       const lugar = p ? colocarPantalla(p, { ancho: r.width - 2 * RIEL, alto: r.height - 2 * RIEL }) : null
       actual.current.lugar = lugar
-      const dentro = lugar ? { x: lugar.x + RIEL, y: lugar.y + RIEL, width: lugar.ancho, height: lugar.alto } : { x: 0, y: 0, width: r.width, height: r.height }
-      if (marco.current) Object.assign(marco.current.style, { left: `${dentro.x}px`, top: `${dentro.y}px`, width: `${dentro.width}px`, height: `${dentro.height}px` })
+      const dentro = lugar
+        ? { x: lugar.x + RIEL, y: lugar.y + RIEL, width: lugar.ancho, height: lugar.alto }
+        : { x: 0, y: 0, width: r.width, height: r.height }
+      if (marco.current)
+        Object.assign(marco.current.style, {
+          left: `${dentro.x}px`,
+          top: `${dentro.y}px`,
+          width: `${dentro.width}px`,
+          height: `${dentro.height}px`
+        })
       const oculta = tapado(el, r)
-      const ahora = oculta ? '' : `${r.x},${r.y},${dentro.x},${dentro.y},${dentro.width},${dentro.height},${p?.ancho},${p?.alto}`
+      const ahora = oculta
+        ? ''
+        : `${r.x},${r.y},${dentro.x},${dentro.y},${dentro.width},${dentro.height},${p?.ancho},${p?.alto}`
       if (ahora === ultimo) return
       ultimo = ahora
       puente.ver(oculta ? null : activa, { ...dentro, x: r.x + dentro.x, y: r.y + dentro.y }, p)
@@ -303,13 +334,15 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
     tirador.setPointerCapture(ev.pointerId)
     const mover = (m: PointerEvent) => {
       const espacio = panel.parentElement!.clientWidth
-      anchoPanel = Math.round(Math.max(PANEL_MINIMO, Math.min(inicio + desde - m.clientX, espacio * 0.7, espacio - PANEL_MINIMO)))
+      anchoPanel = Math.round(
+        Math.max(PANEL_MINIMO, Math.min(inicio + desde - m.clientX, espacio * 0.7, espacio - PANEL_MINIMO))
+      )
       panel.style.setProperty('--navegador-ancho', `${anchoPanel}px`)
     }
     const soltar = () => {
       tirador.removeEventListener('pointermove', mover)
       tirador.removeEventListener('lostpointercapture', soltar)
-      localStorage.setItem(CLAVE_ANCHO, String(anchoPanel))
+      recordar(CLAVE_ANCHO, String(anchoPanel))
     }
     tirador.addEventListener('pointermove', mover)
     tirador.addEventListener('lostpointercapture', soltar)
@@ -350,7 +383,10 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
     const n = Number(texto)
     if (!texto.trim() || !Number.isFinite(n)) return
     const r = caja.current!.getBoundingClientRect()
-    ponerPantalla(activa, { ...(pantalla ?? { ancho: Math.round(r.width), alto: Math.round(r.height) }), [campo]: limitar(n) })
+    ponerPantalla(activa, {
+      ...(pantalla ?? { ancho: Math.round(r.width), alto: Math.round(r.height) }),
+      [campo]: limitar(n)
+    })
   }
 
   return (
@@ -363,7 +399,13 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
       {ids.length > 1 && (
         <div className="navegador-pestanas" role="tablist">
           {ids.map((id) => (
-            <Pestana key={id} id={id} activa={id === activa} onElegir={() => ponerPestanas(hilo, { ids, activa: id })} onCerrar={id === hilo ? undefined : () => cerrarPestana(hilo, id)} />
+            <Pestana
+              key={id}
+              id={id}
+              activa={id === activa}
+              onElegir={() => ponerPestanas(hilo, { ids, activa: id })}
+              onCerrar={id === hilo ? undefined : () => cerrarPestana(hilo, id)}
+            />
           ))}
         </div>
       )}
@@ -397,7 +439,10 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
           />
         </form>
         {e?.agente && trabajando && (
-          <span className="navegador-agente" title="El agente está usando esta página. Puedes mirarla y usarla a la vez.">
+          <span
+            className="navegador-agente"
+            title="El agente está usando esta página. Puedes mirarla y usarla a la vez."
+          >
             Agente
           </span>
         )}
@@ -416,10 +461,19 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
             </button>
           </>
         )}
-        <button className="navegador-boton" disabled={!e?.url} title="Abrir en tu navegador" onClick={() => hacer('fuera')}>
+        <button
+          className="navegador-boton"
+          disabled={!e?.url}
+          title="Abrir en tu navegador"
+          onClick={() => hacer('fuera')}
+        >
           <Icono de="fuera" />
         </button>
-        <button className={`navegador-boton${lleno ? ' on' : ''}`} title={lleno ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'} onClick={() => setLleno(!lleno)}>
+        <button
+          className={`navegador-boton${lleno ? ' on' : ''}`}
+          title={lleno ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+          onClick={() => setLleno(!lleno)}
+        >
           <Icono de={lleno ? 'restaurar' : 'maximizar'} />
         </button>
         <button className="navegador-boton" title="Esconder el navegador" onClick={() => abrirNavegador(hilo, false)}>
@@ -441,7 +495,12 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
             <CampoTamano nombre="Ancho" valor={pantalla?.ancho} onCambio={(t) => escribirTamano('ancho', t)} />
             <span className="muted">×</span>
             <CampoTamano nombre="Alto" valor={pantalla?.alto} onCambio={(t) => escribirTamano('alto', t)} />
-            <button className="navegador-boton" disabled={!pantalla} title="Girar" onClick={() => pantalla && ponerPantalla(activa, { ancho: pantalla.alto, alto: pantalla.ancho })}>
+            <button
+              className="navegador-boton"
+              disabled={!pantalla}
+              title="Girar"
+              onClick={() => pantalla && ponerPantalla(activa, { ancho: pantalla.alto, alto: pantalla.ancho })}
+            >
               <Icono de="reabrir" />
             </button>
           </span>
@@ -449,7 +508,12 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
             <button className="navegador-boton" disabled={!e?.url} title="Alejar" onClick={() => hacer('alejar')}>
               <Icono de="alejar" />
             </button>
-            <button className="navegador-chip" disabled={!e?.url} title="Volver al 100 %" onClick={() => hacer('zoomNormal')}>
+            <button
+              className="navegador-chip"
+              disabled={!e?.url}
+              title="Volver al 100 %"
+              onClick={() => hacer('zoomNormal')}
+            >
               {Math.round((e?.zoom ?? 1) * 100)} %
             </button>
             <button className="navegador-boton" disabled={!e?.url} title="Acercar" onClick={() => hacer('acercar')}>
@@ -479,7 +543,8 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
           <div className="navegador-vacio">
             <strong>Entra con Google en {e.google}</strong>
             <span className="muted small">
-              Google no deja iniciar sesión dentro de una app. Se abrió una ventana de {e.google}: entra ahí con tu cuenta y esta página sigue sola, ya con la sesión.
+              Google no deja iniciar sesión dentro de una app. Se abrió una ventana de {e.google}: entra ahí con tu
+              cuenta y esta página sigue sola, ya con la sesión.
             </span>
           </div>
         ) : e?.error ? (
@@ -509,14 +574,28 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
 }
 
 /** Una pestaña: su icono y su título; la del hilo no se cierra. */
-function Pestana({ id, activa, onElegir, onCerrar }: { id: string; activa: boolean; onElegir(): void; onCerrar?(): void }) {
+function Pestana({
+  id,
+  activa,
+  onElegir,
+  onCerrar
+}: {
+  id: string
+  activa: boolean
+  onElegir(): void
+  onCerrar?(): void
+}) {
   const e = useEstado(id)
   // Muchos sitios anuncian un icono que no existe.
   const [roto, setRoto] = useState<string>()
   return (
     <div className={`navegador-pestana${activa ? ' on' : ''}`} role="tab" aria-selected={activa}>
       <button className="navegador-pestana-titulo" title={e?.url || undefined} onClick={onElegir}>
-        {e?.icono && e.icono !== roto ? <img src={e.icono} alt="" onError={() => setRoto(e.icono)} /> : <Icono de="globo" />}
+        {e?.icono && e.icono !== roto ? (
+          <img src={e.icono} alt="" onError={() => setRoto(e.icono)} />
+        ) : (
+          <Icono de="globo" />
+        )}
         <span>{e?.titulo || 'Nueva pestaña'}</span>
       </button>
       {onCerrar && (
