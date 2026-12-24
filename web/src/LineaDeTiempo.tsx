@@ -19,7 +19,9 @@ import {
   conAltoDePista,
   leerAlto,
   leerAltosPistas,
+  type Limites,
   limitesLinea,
+  MARCO_MONITOR,
   PASO_BORDE_MS,
   pasoEnBorde
 } from './linea-tiempo-alto'
@@ -37,8 +39,10 @@ import './LineaDeTiempo.css'
  * una escena o una pieza la elige para pedir un cambio. El cabezal solo se mueve con el video o con el usuario.
  *
  * Su alto lo marca el divisor de arriba, entre el monitor y la línea (`linea-tiempo-alto.ts`): sin tocarlo, mide lo que
- * sus filas hasta dejarle al monitor su mínimo. Si las filas no caben, las pistas se desplazan de arriba abajo dentro de
+ * sus filas hasta dejarle a la imagen su mínimo. Si las filas no caben, las pistas se desplazan de arriba abajo dentro de
  * la línea; la regla y las filas Texto y Video se quedan fijas arriba, y los nombres de las pistas acompañan a su fila.
+ * En una ventana tan baja que las fijas taparían a las demás, solo se queda la regla. Con un gesto abierto, ni el alto ni
+ * eso cambian: la imagen no se mueve mientras se arrastra.
  */
 
 /** Una escena en la línea de tiempo, en segundos. `marca`: su número o su id (`b06`); `cuadro`: su miniatura, si la tiene. `escena`: su id si la plantilla lo da (edicion.json, V8). */
@@ -377,33 +381,40 @@ export function LineaDeTiempo(props: {
   const acercarRef = useRef(acercar)
   acercarRef.current = acercar
 
-  // El alto: el espacio es el del monitor más el de la línea (del borde de arriba del monitor al final del estudio). Sin
-  // el monitor al lado, no hay tope.
+  // El alto: el espacio es el del monitor más el de la línea (del borde de arriba del monitor al final del estudio), y el
+  // marco, lo del monitor que no es imagen. Sin el monitor al lado, no hay tope.
   const [espacio, setEspacio] = useState(0)
-  const vigia = useRef<{ ro: ResizeObserver; centro: Element | null } | null>(null)
+  const [marco, setMarco] = useState(MARCO_MONITOR)
+  const vigia = useRef<{ ro: ResizeObserver; centro: Element | null; caja: Element | null } | null>(null)
   const medirEspacio = () => {
     const padre = raiz.current?.parentElement
     const centro = padre?.querySelector<HTMLElement>(':scope > .estudio-centro')
+    const caja = centro?.querySelector('.monitor-marco:not(.flotante) .monitor-caja')
     // Con medidas de maquetación, no de pantalla: la entrada animada del monitor lo desplaza un momento.
     setEspacio(padre && centro?.offsetParent === padre ? padre.clientHeight - centro.offsetTop : 0)
+    // Aplastada a cero no dice cuánto ocupa lo de alrededor.
+    setMarco(centro && caja?.clientHeight ? centro.clientHeight - caja.clientHeight : MARCO_MONITOR)
   }
   const medirRef = useRef(medirEspacio)
   medirRef.current = medirEspacio
-  // El estudio cambia con la ventana; el monitor, cuando cambian las filas de arriba (la cabecera, las fases).
+  // El estudio cambia con la ventana; el monitor, cuando cambian las filas de arriba (la cabecera, las fases); la caja de
+  // la imagen, además, cuando la barra pasa a dos líneas.
   useLayoutEffect(() => {
     const ro = new ResizeObserver(() => medirRef.current())
     if (raiz.current?.parentElement) ro.observe(raiz.current.parentElement)
-    vigia.current = { ro, centro: null }
+    vigia.current = { ro, centro: null, caja: null }
     return () => ro.disconnect()
   }, [])
   // El monitor puede ser otro (Editor o Exportado): se vigila el que haya.
   useLayoutEffect(() => {
     const v = vigia.current
     const centro = raiz.current?.parentElement?.querySelector(':scope > .estudio-centro') ?? null
-    if (!v || centro === v.centro) return
-    if (v.centro) v.ro.unobserve(v.centro)
-    if (centro) v.ro.observe(centro)
+    const caja = centro?.querySelector('.monitor-caja') ?? null
+    if (!v || (centro === v.centro && caja === v.caja)) return
+    for (const e of [v.centro, v.caja]) if (e) v.ro.unobserve(e)
+    for (const e of [centro, caja]) if (e) v.ro.observe(e)
     v.centro = centro
+    v.caja = caja
     medirRef.current()
   })
   // El alto elegido con el divisor, recordado en esta computadora; `null`, automático.
@@ -749,7 +760,15 @@ export function LineaDeTiempo(props: {
     gridTemplateRows: alturas.map((h) => `${h}px`).join(' '),
     '--fila-video': `${22 + altoTexto}px`
   } as React.CSSProperties
-  const limites = limitesLinea({ espacio, minimo: altoMinimo(alturas, fijas) })
+  // Con un gesto abierto (una pieza, un medio que se suelta, el borde de una pista o el divisor), los límites y el alto
+  // son los de antes de empezar: una fila que aparece bajo el puntero no le quita alto a la imagen.
+  const enGesto = !!props.gesto || !!soltarMedio || !!arrAudio || !!pistaActiva || divisorActivo
+  const quieto = useRef<{ limites: Limites; alto?: number } | null>(null)
+  if (!enGesto || !quieto.current)
+    quieto.current = { limites: limitesLinea({ espacio, marco, minimo: altoMinimo(alturas, fijas) }) }
+  // Al empezar, lo que hay en pantalla es todavía lo de antes del gesto.
+  else quieto.current.alto ??= raiz.current?.offsetHeight
+  const { limites } = quieto.current
 
   // El divisor entre el monitor y la línea: arrastrarlo cambia su alto; doble clic vuelve al automático.
   function redimensionar(e: React.PointerEvent<HTMLDivElement>) {
@@ -802,16 +821,18 @@ export function LineaDeTiempo(props: {
     if (!el) return false
     const box = el.getBoundingClientRect()
     const antes = el.scrollTop
-    el.scrollTop += pasoEnBorde(y, { arriba: box.top, abajo: box.bottom, fijo: altoFijo })
+    el.scrollTop += pasoEnBorde(y, { arriba: box.top, abajo: box.bottom, fijo: limites.sueltas ? 22 : altoFijo })
     return el.scrollTop !== antes
   }
   const desplazarEnBorde = useCallback((y: number) => bordeRef.current(y), [])
   const tamano: React.CSSProperties =
-    alto !== null
-      ? { height: altoElegido(alto, limites) }
-      : Number.isFinite(limites.max)
-        ? { maxHeight: limites.max }
-        : {}
+    enGesto && !divisorActivo
+      ? { height: quieto.current.alto }
+      : alto !== null
+        ? { height: altoElegido(alto, limites) }
+        : Number.isFinite(limites.max)
+          ? { maxHeight: limites.max }
+          : {}
 
   // Virtualización ligera cuantizada por bandas de 160 px (con 240 px de margen) para evitar re-renders al hacer scroll.
   const pasoV = 160
@@ -821,7 +842,7 @@ export function LineaDeTiempo(props: {
   const visFin = ancho > 0 ? (izqVentana + ancho + pasoV) / porSeg + overscan : Number.POSITIVE_INFINITY
 
   return (
-    <div className="linea" ref={raiz} style={tamano}>
+    <div className={`linea${limites.sueltas ? ' sueltas' : ''}`} ref={raiz} style={tamano}>
       {props.vacia && (
         // biome-ignore lint/a11y/noStaticElementInteractions: soltar archivos es arrastre; con teclado, «Importar»
         <div
@@ -1115,6 +1136,11 @@ export function LineaDeTiempo(props: {
         className="linea-nombres"
         ref={nombres}
         style={{ ...filas, paddingBottom: 8 + barraAbajo }}
+        // El foco del teclado los desplaza a ellos: las pistas van detrás, para que cada botón siga junto a su fila.
+        onScroll={(e) => {
+          const alto = e.currentTarget.scrollTop
+          if (scroller.current && scroller.current.scrollTop !== alto) scroller.current.scrollTop = alto
+        }}
         onWheel={(e) => {
           if (scroller.current) scroller.current.scrollTop += e.deltaY
         }}
@@ -1247,7 +1273,7 @@ export function LineaDeTiempo(props: {
           const el = e.currentTarget
           setIzq(el.scrollLeft)
           // Los nombres acompañan a su fila, y las marcas de arriba (el cabezal, las etiquetas) se quedan a la vista.
-          if (nombres.current) nombres.current.scrollTop = el.scrollTop
+          if (nombres.current && nombres.current.scrollTop !== el.scrollTop) nombres.current.scrollTop = el.scrollTop
           pistasRef.current?.style.setProperty('--linea-y', `${el.scrollTop}px`)
         }}
         onPointerDownCapture={(e) => {

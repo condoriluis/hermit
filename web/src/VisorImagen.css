@@ -1,11 +1,13 @@
 /*
  * El visor de Imágenes (`VisorImagen.tsx`): toda la ventana. A la izquierda la imagen entera, ajustada, sobre el fondo
  * oscuro, con la anterior y la siguiente a los lados; a la derecha un panel con sus datos y sus acciones, que se
- * desplaza por dentro. En una ventana estrecha se encoge el aire de los lados.
+ * desplaza por dentro. En una ventana estrecha se encoge el aire de los lados. Va a la altura de los diálogos
+ * (`.modal-backdrop`): entre los dos, encima queda el último que se abrió, que es también quien atiende las teclas.
  */
+body:has(.visor-imagen) { --visor-panel: clamp(280px, 26vw, 360px); }
 .visor-imagen {
-  position: fixed; inset: 0; z-index: 70;
-  display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 26vw, 360px); grid-template-rows: minmax(0, 1fr);
+  position: fixed; inset: 0; z-index: 80;
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--visor-panel); grid-template-rows: minmax(0, 1fr);
   background: var(--bg); color: var(--text);
 }
 .visor-imagen:focus { outline: none; }
@@ -26,7 +28,15 @@
 .visor-paso .ico { width: 20px; height: 20px; }
 .visor-paso:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .visor-paso:disabled { opacity: 0.3; cursor: default; }
-.visor-imagen :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* El aviso de «Deshacer» no tapa el panel: donde no cabe al centro de la ventana, se corre hacia la imagen. */
+body:has(.visor-imagen) .aviso-deshacer {
+  left: max((100vw - var(--visor-panel)) / 2, min(50vw, 100vw - var(--visor-panel) - 200px));
+  max-width: calc(100vw - var(--visor-panel) - 32px);
+}
+@media (width < 1200px) {
+  body:has(.visor-imagen) .aviso-deshacer kbd { display: none; }
+}
+.visor-imagen :is(button, a, .visor-titulo, .visor-prompt p):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .visor-panel { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow-y: auto; padding: 16px 20px 20px; border-left: 1px solid var(--line); background: var(--panel); }
 .visor-panel-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -34,8 +44,9 @@
 .visor-cerrar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); }
 .visor-cerrar:hover { background: var(--panel-2); color: var(--text); }
 .visor-cerrar .ico { width: 16px; height: 16px; }
-/* El prompt entero, que puede ser largo: se lee en su propia caja con scroll. */
-.visor-titulo { margin: -8px 0 0; max-height: 30vh; overflow-y: auto; font-size: 14px; font-weight: 500; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* El prompt entero, que puede ser largo: se lee en su propia caja con scroll. En una ventana baja se encoge hasta cuatro
+   líneas (sin tope llegaba a nada); lo que ni así quepa, se desplaza con el panel. */
+.visor-titulo { margin: -8px 0 0; min-height: calc-size(max-content, min(size, 84px)); max-height: 30vh; overflow-y: auto; font-size: 14px; font-weight: 500; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .visor-datos { display: grid; gap: 8px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .visor-datos > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; }
 .visor-datos dt { color: var(--muted); }

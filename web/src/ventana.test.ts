@@ -33,34 +33,7 @@ const PENDIENTES: Record<string, string[]> = {
   'Youtube.css': ['ventana max-width: 1050px', 'ventana max-width: 700px'],
   // Estudio y chat
   'Estudio.css': ['contenedor max-width: 640px', 'contenedor max-width: 720px'],
-  'Final.css': ['contenedor max-width: 680px'],
-  // Imágenes
-  'EstudioImagenes.css': [
-    'contenedor max-width: 495px',
-    'contenedor max-width: 380px',
-    'contenedor max-width: 340px',
-    'contenedor max-width: 650px',
-    'contenedor max-width: 345px',
-    'ventana max-width: 720px'
-  ],
-  // El Editor
-  'EditorPortada.css': ['ventana max-width: 720px'],
-  'PanelMedios.css': ['ventana max-height: 800px'],
-  'PanelMedios.tsx': ['ventana innerWidth >= VENTANA_ESTRECHA'],
-  'Recortes.css': [
-    'contenedor max-width: 680px',
-    'ventana max-width: 980px',
-    'contenedor max-width: 720px',
-    'contenedor max-width: 600px',
-    'contenedor max-width: 520px',
-    'contenedor max-width: 480px',
-    'contenedor max-width: 780px',
-    'contenedor max-width: 680px',
-    'contenedor max-width: 600px',
-    'contenedor max-width: 520px',
-    'contenedor max-width: 480px',
-    'contenedor max-width: 440px'
-  ]
+  'Final.css': ['contenedor max-width: 680px']
 }
 
 const { estrecha, ancha, baja } = VENTANA

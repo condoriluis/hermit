@@ -1,7 +1,8 @@
 /* El diálogo de la portada (`EditorPortada.tsx`): la vista grande a su proporción, con la zona segura encima, y al lado
    sus datos y sus acciones. Abajo, el aviso con «Deshacer» tras importar una. En «Cuadro del video», la vista es la
    página de la portada en un iframe a escala, con la barra para recorrer el video debajo y el título al lado. */
-.modal.portada-dialogo { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 16px 18px 18px; gap: 14px; }
+/* En dos columnas mientras quepan (el corte, al final), según el ancho del diálogo. */
+.modal.portada-dialogo { container-type: inline-size; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 16px 18px 18px; gap: 14px; }
 .modal.portada-dialogo.de-cuadro { width: min(820px, calc(100vw - 32px)); }
 .portada-cabeza { flex: none; align-self: stretch; display: flex; align-items: center; gap: 12px; }
 .portada-cabeza h2 { margin: 0; font-size: 16px; }
@@ -87,7 +88,7 @@
 .portada-aviso > .portada-aviso-cerrar { padding: 5px; color: var(--muted); }
 .portada-aviso > .portada-aviso-cerrar:hover { color: var(--text); background: var(--panel-2); }
 
-@media (max-width: 720px) {
+@container (width < 720px) {
   .portada-cuerpo { grid-template-columns: minmax(0, 1fr); }
-  .portada-vista { height: min(50vh, 420px); justify-self: center; }
+  .portada-vista { height: min(50vh, 420px); align-self: center; }
 }

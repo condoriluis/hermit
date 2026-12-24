@@ -3,7 +3,7 @@ import type { Soltado } from './Composer'
 
 /**
  * Los avisos entre pantallas que no se conocen: quién avisa y quién oye solo comparten el nombre y lo que lleva, que están
- * aquí con su tipo. Viajan como eventos de la ventana, con los nombres de siempre.
+ * aquí con su tipo. Viajan como eventos de la ventana, `hermit-<nombre>`.
  */
 
 type Push<T extends ServerPush['type']> = Extract<ServerPush, { type: T }>
@@ -58,15 +58,7 @@ export interface Senales {
 }
 type Nombre = keyof Senales
 
-/** Los que en la ventana no se llaman `hermit-<nombre>`. */
-const OTROS: Partial<Record<Nombre, string>> = {
-  cita: 'hermit:cita',
-  'pedir-mejora': 'hermit:pedir-mejora',
-  soltar: 'hermit:soltar',
-  'comunidad-compartir': 'comunidad:compartir',
-  'comunidad-abrir': 'comunidad:abrir'
-}
-const enVentana = (nombre: Nombre) => OTROS[nombre] ?? `hermit-${nombre}`
+const enVentana = (nombre: Nombre) => `hermit-${nombre}`
 
 /** Avisa a quien oiga. Lo que lleva el aviso solo se puede omitir si admite no llevar nada. */
 export function emitir<N extends Nombre>(

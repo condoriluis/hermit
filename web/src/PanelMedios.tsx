@@ -15,6 +15,7 @@ import { Icono, type NombreIcono } from './Iconos'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
 import { recordar } from './recordado'
 import { escuchar } from './senales'
+import { ESTRECHA } from './ventana'
 import './PanelMedios.css'
 
 /**
@@ -107,12 +108,10 @@ const PESTANAS: { id: Pestana; texto: string; icono: NombreIcono }[] = [
 type Recuerdo = { abierto: boolean; ancho: number; pestana: Pestana }
 const CLAVE = 'hermit-panel-medios'
 const ANCHO = { min: 220, defecto: 260, max: 460 }
-/** Por debajo de este ancho de ventana el panel empieza plegado: el monitor y la línea de tiempo mandan. */
-const VENTANA_ESTRECHA = 1180
-
 function leerRecuerdo(): Recuerdo {
   const base: Recuerdo = {
-    abierto: typeof window === 'undefined' || window.innerWidth >= VENTANA_ESTRECHA,
+    // En una ventana estrecha empieza plegado: el monitor y la línea de tiempo mandan.
+    abierto: !matchMedia(ESTRECHA).matches,
     ancho: ANCHO.defecto,
     pestana: 'musica'
   }
@@ -120,7 +119,7 @@ function leerRecuerdo(): Recuerdo {
     const r = JSON.parse(localStorage.getItem(CLAVE) ?? 'null') as Partial<Recuerdo> | null
     if (!r || typeof r !== 'object') return base
     return {
-      // En una ventana estrecha empieza plegado aunque la última vez quedara abierto.
+      // En una estrecha, aunque la última vez quedara abierto.
       abierto: typeof r.abierto === 'boolean' ? r.abierto && base.abierto : base.abierto,
       ancho: typeof r.ancho === 'number' ? Math.min(ANCHO.max, Math.max(ANCHO.min, r.ancho)) : base.ancho,
       pestana: PESTANAS.some((p) => p.id === r.pestana) ? (r.pestana as Pestana) : base.pestana
