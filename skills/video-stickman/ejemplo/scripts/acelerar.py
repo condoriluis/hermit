@@ -24,7 +24,6 @@ import numpy as np
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "scripts"))
 from alinear import BASE, nivel_por_cuadro  # noqa: E402
-from disco import guardar_json  # noqa: E402  alinear.py deja video-base en sys.path
 
 SR = 48000
 RESPIRO = 20  # dB bajo la voz: lo que queda debajo (silencio y respiraciones) se puede quitar
@@ -113,7 +112,7 @@ def main() -> None:
     datos["palabras"] = [{"w": p["w"], "s": nuevo(p["s"]), "e": nuevo(p["e"])} for p in datos["palabras"]]
     datos["duracion"] = round(len(y) / SR / tempo, 3)
     datos["boca"] = nivel_por_cuadro(voz)
-    guardar_json(RAIZ / "src" / "datos" / "voz.json", datos, indent=None, salto=False)
+    (RAIZ / "src" / "datos" / "voz.json").write_text(json.dumps(datos, ensure_ascii=False), encoding="utf8")
     n = len(datos["palabras"])
     print(f"{n} palabras en {datos['duracion']} s: {n / datos['duracion'] * 60:.0f} palabras por minuto")
 

@@ -95,7 +95,7 @@ for carpeta, hijas, archivos in os.walk(raiz):
 print(json.dumps(directas))
 `
 
-// Los que faltan (fase 12.D de la Spec 12), con cuántas escrituras directas tienen. Solo puede encoger: al
+// Los que faltan (fases 12.D y 12.F de la Spec 12), con cuántas escrituras directas tienen. Solo puede encoger: al
 // pasar un archivo a `guardar_json`, sale de aquí (o baja su número). Uno nuevo no entra.
 const PENDIENTES: Record<string, number> = {
   'publicidad/components/comp.py': 1,
@@ -115,6 +115,8 @@ const PENDIENTES: Record<string, number> = {
   'video-explicativo/scripts/hacer.py': 3,
   'video-politica/components/comp.py': 1,
   'video-reddit/components/comp.py': 1,
+  'video-stickman/ejemplo/scripts/acelerar.py': 1,
+  'video-stickman/ejemplo/scripts/alinear.py': 3,
   'video-top/components/comp.py': 1
 }
 
