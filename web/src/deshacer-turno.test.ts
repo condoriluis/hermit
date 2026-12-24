@@ -189,9 +189,17 @@ const bien = (accion: 'deshacer' | 'rehacer', aviso?: string): Contesta => ({
 const no = (error: string): Contesta => ({ status: 409, json: { error } })
 
 /** Un hilo abierto. Cada pedido de deshacer espera a que la prueba lo conteste. */
-async function abrir(events: AgentEvent[], ficha: object = {}, tamano?: [number, number]) {
+async function abrir(
+  events: AgentEvent[],
+  ficha: object = {},
+  tamano?: [number, number],
+  /** Lo que contestan las demás lecturas, por el final de su ruta. */
+  lecturas: Record<string, () => object> = {}
+) {
   const pedidos: { cuerpo: { turno: number; accion: string }; contestar(c: Contesta): Promise<void> }[] = []
   const envios: string[] = []
+  /** Lo que mandó a guardar el Editor. */
+  const guardados: string[] = []
   const p = await pagina(
     ficha,
     (r, ruta) => {
@@ -201,6 +209,9 @@ async function abrir(events: AgentEvent[], ficha: object = {}, tamano?: [number,
           contestar: (c) => (c === 'cortar' ? r.abort() : r.fulfill(c))
         })
       if (ruta.endsWith('/send')) envios.push(ruta)
+      if (ruta.startsWith('/api/recortes') && r.request().method() === 'POST') guardados.push(ruta)
+      const lectura = r.request().method() === 'GET' && Object.keys(lecturas).find((x) => ruta.endsWith(x))
+      if (lectura) return r.fulfill({ json: lecturas[lectura]() })
       if (ruta.endsWith('/historial')) return r.fulfill({ json: { events } })
       if (/^\/api\/sessions\/\w+$/.test(ruta)) return r.fulfill({ json: { meta: {}, events } })
       return r.fulfill({ status: 404, json: { error: 'sin servidor' } })
@@ -213,6 +224,7 @@ async function abrir(events: AgentEvent[], ficha: object = {}, tamano?: [number,
   return {
     p,
     envios,
+    guardados,
     pedidos,
     tarjeta,
     async pedido(n: number) {
@@ -545,6 +557,47 @@ test('en las tres ventanas y con el chat al mínimo, nada se sale ni se tapa', {
       assert.deepEqual(mal, { sobra: 0, fuera: [], tapan: [], chicos: 0 }, que)
       await h.cerrar()
     }
+})
+
+test('con el chat encima del Editor, se ve deshacer detrás: el foco sigue en el chat y ninguna tecla es del Editor', {
+  skip
+}, async () => {
+  const etapas = [
+    { nombre: 'Guion', fase: 'guion', listo: 'guion.md', hecha: true, archivos: [] },
+    { nombre: 'Montaje', fase: 'video', listo: 'out/*.mp4', hecha: false, archivos: [] }
+  ]
+  const clip = (i: number) => ({ nombre: `esc-0${i}`, ruta: `/p/${i}.mp4`, duracion: 4, mtime: 1, audio: true })
+  const datos = { proyecto: '/p', modo: 'clips', clips: [1, 2].map(clip), estado: { estado: 'listo' }, huella: 'h1' }
+  const h = await abrir([...turno(), cambios(DESHACER)], {}, [1280, 800], {
+    '/etapas': () => ({ carpeta: '/p', etapas, monitor: { renders: [] } }),
+    '/api/recortes': () => datos
+  })
+  const clips = h.p.locator('.pista-escenas .clip')
+  await clips.nth(1).waitFor()
+  await clips.nth(0).click({ position: { x: 12, y: 12 } })
+  await h.p.locator('.pista-escenas .clip.elegida').waitFor()
+  await h.p.locator('.estudio-toggle-chat[aria-expanded]').click()
+  await h.p.locator('.estudio[data-chat="encima"]').waitFor()
+  await h.boton('Deshacer').focus()
+  await h.p.keyboard.press('Enter')
+  const uno = await h.pedido(1)
+  // Como el servidor: primero avisa al Editor, y luego contesta.
+  Object.assign(datos, { clips: [1, 2, 3].map(clip), huella: 'h2' })
+  await h.p.evaluate(() =>
+    (window as any).emitir('recortes', { type: 'recortes', proyecto: '/p', evento: 'timeline', huella: 'h2' })
+  )
+  await h.llega(cambios(REHACER))
+  await uno.contestar(bien('rehacer'))
+  await h.boton('Rehacer').waitFor()
+  await clips.nth(2).waitFor()
+  assert.equal(await h.p.locator('.estudio').getAttribute('data-chat'), 'encima')
+  assert.equal(await h.p.evaluate(() => document.activeElement?.textContent), 'Rehacer')
+  for (const t of ['Delete', 'Backspace', 's', 'ArrowRight', 'Control+z', 'Control+b', 'Control+d'])
+    await h.p.keyboard.press(t)
+  assert.equal(await clips.count(), 3)
+  assert.equal(await h.p.evaluate(() => document.activeElement?.textContent), 'Rehacer')
+  assert.deepEqual([h.guardados, h.pedidos.length], [[], 1])
+  await h.cerrar()
 })
 
 /* ————— Contra el servidor de verdad, con el Editor abierto ————— */
