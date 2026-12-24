@@ -294,6 +294,9 @@ Su plantilla no monta HTML ni usa GSAP: son componentes de React que leen `src/m
 - **`cambiosDeCapas`** pasa las `capas` del montaje por `conCapas` y lee de vuelta cada texto cambiado y su letra;
   **`lineasConCapas`** hace lo mismo con las líneas de la voz: cada palabra con el tiempo medido de su pieza, las de más
   repartidas en el de la última, y todas corridas con el inicio de la línea. Lo que no cambió se dibuja como siempre.
+- **Lo que no cabe ni con la mínima** (`renglonesQueCaben`): solo se dibujan los renglones que caben, con las palabras
+  repartidas como las cuenta la regla, y cada uno se corta en el ancho de la caja (una palabra más ancha que ella). No se
+  recorta por alto: el marcador de la última palabra y las sombras sobresalen de su renglón y asomaban.
 - **El tramo** (`momentoDe`): un texto movido o recortado se ve en los cuadros que dice el Editor. Dentro de su escena va
   con ella; si sale de su tramo, se dibuja sobre todas las escenas, en su sitio: la tarjeta con su fondo y su fundido, y
   el pie de foto en su tira de papel. Al moverlo o acortarlo, en su escena queda el fondo de la tarjeta o la foto sin él.

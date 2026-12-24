@@ -113,6 +113,8 @@ const Titulo: FC<{ e: Extract<Escena, { tipo: "plano" | "collage" }>; f: number;
   if (encima && ![t, st].some((m) => m.encima && m.visible)) return null;
   const lineas = renglones(texto).map((l) => l.split(/\s+/).filter(Boolean));
   const total = lineas.flat().length;
+  // El marcador es de la última palabra del título: si no cupo, no se dibuja ni en ella ni en otra.
+  const conMarcador = total > 1 && !nuevo?.cortado;
   const salidaDe = ({ local, dur }: { local: number; dur: number }) =>
     interpolate(Math.max(0, local - (dur - 14)), [0, 14], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   // Los dos a la vez se apagan juntos; si el Editor movió uno, cada uno con su fin.
@@ -134,7 +136,7 @@ const Titulo: FC<{ e: Extract<Escena, { tipo: "plano" | "collage" }>; f: number;
                 const s = spring({ frame: t.local - 6 - i * 3, fps: FPS, config: { damping: 200, stiffness: 120 } });
                 const entra = { display: "inline-block", margin: "0 0.28em", opacity: Math.min(1, s * 1.4), transform: `translateY(${(1 - s) * 46}px) rotate(${(1 - s) * -2}deg)`, textShadow: "0 3px 0 rgba(0,0,0,.5), 0 10px 34px rgba(0,0,0,.65), -2px -2px 0 rgba(0,0,0,.6), 2px -2px 0 rgba(0,0,0,.6), -2px 2px 0 rgba(0,0,0,.6), 2px 2px 0 rgba(0,0,0,.6)" } as CSSProperties;
                 // La última palabra lleva el golpe: marcador de acento que barre detrás, como en los recaps.
-                if (total > 1 && i === total - 1) {
+                if (conMarcador && i === total - 1) {
                   const m = spring({ frame: t.local - 6 - i * 3 - 2, fps: FPS, config: { damping: 16, stiffness: 160 } });
                   return (
                     <span key={i} style={entra}>

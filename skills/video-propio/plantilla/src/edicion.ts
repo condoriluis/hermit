@@ -334,27 +334,59 @@ export const lugaresDelCollage = (vertical: boolean): Record<number, [number, nu
         4: [[22, 46, -8], [48, 44, 6], [30, 66, 3], [60, 64, -5]],
       };
 
-/** Lo que el render le pone a un texto cambiado (`conLetraQueCabe`): su letra y, si no cabe ni con la mínima, el recorte
- *  en su caja, en la forma de React (`fontSize`, `maxWidth`…). El lugar (`bottom`…) no: ese lo pone el componente. */
-export type LetraPropio = Record<string, string>;
-const DE_LA_LETRA = /^(font-size|overflow|max-width|max-height|display|margin-inline)$/;
-const letraDe = (tag: string): LetraPropio | undefined => {
-  const estilo = /\sstyle="([^"]*)"/.exec(tag)?.[1] ?? "";
-  if (!/font-size:/.test(estilo)) return undefined;
-  const fuera: LetraPropio = {};
-  for (const d of estilo.split(";")) {
-    const [nombre, ...valor] = d.split(":");
-    const n = nombre.trim();
-    if (DE_LA_LETRA.test(n)) fuera[n.replace(/-([a-z])/g, (_, l: string) => l.toUpperCase())] = valor.join(":").trim();
-  }
-  return fuera;
+/** La letra que el render le midió a un texto cambiado (`conLetraQueCabe`), en px, o undefined si no cambió. */
+const letraDe = (tag: string): number | undefined => {
+  const n = /\sstyle="(?:[^"]*;)?\s*font-size:\s*([\d.]+)px/.exec(tag)?.[1];
+  return n === undefined ? undefined : Number(n);
 };
+const noCabe = (tag: string) => /\sdata-no-cabe/.test(tag);
 const textoDe = (html: string) => conSaltos(entidades(html.replace(/<br>/g, "\n")));
+
+/**
+ * Los renglones que se dibujan de un texto que no cabe en su caja ni con la letra mínima (`tam`): los primeros que
+ * entran, con las palabras repartidas como las cuenta `tamQueCabe`. Lo demás no se dibuja, ni su sombra ni su marcador:
+ * un recorte por alto dejaría asomar lo que sobresale del renglón de abajo. Una palabra más ancha que la caja va sola en
+ * su renglón.
+ */
+export function renglonesQueCaben(texto: string, tam: number, caja: Caja): string[] {
+  const max = caja.ancho / (caja.em * tam);
+  const fuera: string[] = [];
+  for (const linea of texto.split("\n")) {
+    let va = "";
+    for (const palabra of linea.split(" ").filter(Boolean)) {
+      const junto = va ? `${va} ${palabra}` : palabra;
+      if (va && [...junto].length > max) {
+        fuera.push(va);
+        va = palabra;
+      } else va = junto;
+    }
+    fuera.push(va);
+  }
+  return fuera.slice(0, caja.renglones);
+}
+
+/** Un texto cambiado, en la forma en que lo dibuja su componente: sus renglones (`\n`) y su letra, en la forma de React.
+ *  Si no cabe ni con la mínima, solo los renglones que caben, cada uno en una línea que se corta en el ancho de la caja, y
+ *  `cortado` si quedaron palabras fuera. */
+export type TextoPropio = { texto: string; letra: Record<string, string>; cortado?: true };
+const textoPropio = (tag: string, html: string): TextoPropio | undefined => {
+  const tam = letraDe(tag);
+  if (tam === undefined) return undefined;
+  const texto = textoDe(html);
+  const caja = noCabe(tag) ? leerCaja(/\sdata-caja="([^"]*)"/.exec(tag)?.[1]) : undefined;
+  if (!caja) return { texto, letra: { fontSize: `${tam}px` } };
+  const caben = renglonesQueCaben(texto, tam, caja).join("\n");
+  return {
+    texto: caben,
+    letra: { fontSize: `${tam}px`, whiteSpace: "nowrap", overflowX: "clip", maxWidth: `${caja.ancho}px`, marginInline: "auto" },
+    ...(caben.split(/\s+/).length < texto.split(/\s+/).length ? { cortado: true } : {}),
+  };
+};
 
 /** Lo que cambió de una capa: cada texto cambiado por su clase (`titulo`, `subtitulo`, `kicker`, `pie`), con sus saltos
  *  y su letra; su tramo de ahora en cuadros, y si su inicio y su fin ya no son los del estilo. */
 export type CambioDeTexto = {
-  textos: Record<string, { texto: string; letra: LetraPropio }>;
+  textos: Record<string, TextoPropio>;
   f0: number;
   f1: number;
   inicioMovido: boolean;
@@ -371,8 +403,8 @@ export function cambiosDeCapas(capas: CapaHtml[], ed: Edicion, duracion: number)
     const textos: CambioDeTexto["textos"] = {};
     for (const [, tag, html] of c.html.matchAll(/(<div\s[^>]*data-caja="[^>]*>)([^]*?)<\/div>/g)) {
       const clase = /\sclass="([^"]+)"/.exec(tag)?.[1];
-      const letra = letraDe(tag);
-      if (clase && letra) textos[clase] = { texto: textoDe(html), letra };
+      const texto = textoPropio(tag, html);
+      if (clase && texto) textos[clase] = texto;
     }
     fuera[c.id] = { textos, f0: c.f0, f1: c.f1, inicioMovido: c.id in corridas, finMovido: c.id in finales };
   }
@@ -446,14 +478,14 @@ export function lineasConCapas(lineas: LineaPropia[], capas: CapaHtml[], ed: Edi
     }
     const tag = /^<div[^>]*>/.exec(c.html)?.[0] ?? "";
     const caja = leerCaja(/\sdata-caja="([^"]*)"/.exec(tag)?.[1]);
-    const letra = Number.parseFloat(letraDe(tag)?.fontSize ?? "");
+    const letra = letraDe(tag);
     return {
       ...l,
       inicio: c.f0 / fps,
       fin: c.f1 / fps,
       palabras,
-      ...(caja && letra < caja.tam ? { letra } : {}),
-      ...(caja && /\sdata-no-cabe/.test(tag) ? { ancho: caja.ancho } : {}),
+      ...(caja && letra !== undefined && letra < caja.tam ? { letra } : {}),
+      ...(caja && noCabe(tag) ? { ancho: caja.ancho } : {}),
     };
   });
 }

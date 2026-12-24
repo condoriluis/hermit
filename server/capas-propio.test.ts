@@ -16,6 +16,7 @@ import {
   lineasConCapas,
   lugaresDelCollage,
   momentoDe,
+  renglonesQueCaben,
   tamQueCabe
 } from '../skills/video-propio/plantilla/src/edicion.ts'
 import { json as responder } from './http.ts'
@@ -367,14 +368,17 @@ test(
           for (const c of f.cajas ?? []) assert.ok(c && c.ancho <= montaje.ancho, f.id)
         }
         for (const t of d.textos)
-          for (const [i, { letra }] of Object.values(textos[t.id].textos).entries()) {
+          for (const [i, { letra, texto, cortado }] of Object.values(textos[t.id].textos).entries()) {
             const c = t.cajas?.[i]
             assert.ok(c)
             assert.deepEqual(
-              [letra.fontSize, letra.overflow, letra.maxWidth, letra.maxHeight],
-              [`${Math.ceil(c.tam * 0.7)}px`, 'hidden', `${c.ancho}px`, `${c.renglones}lh`],
+              [letra.fontSize, letra.whiteSpace, letra.overflowX, letra.maxWidth],
+              [`${Math.ceil(c.tam * 0.7)}px`, 'nowrap', 'clip', `${c.ancho}px`],
               t.id
             )
+            // Solo están los renglones que caben, así que nada de otro (sombra, marcador) puede asomar.
+            assert.ok(largo.startsWith(texto.replace(/\n/g, ' ')), t.id)
+            assert.deepEqual([texto.split('\n').length, cortado], [c.renglones, true], t.id)
           }
         for (const [i, l] of lineas.entries()) {
           const c = d.subtitulos[i].cajas?.[0]
@@ -390,6 +394,34 @@ test(
       }
     })
 )
+
+test('propio: de un título que no cabe solo se dibujan los renglones que caben, y el marcador de la última palabra no', () => {
+  const caja = { ancho: 885, tam: 78, em: 0.74, renglones: 2 }
+  const capa: CapaHtml = {
+    ...{ id: 'e1-titulo', pieza: 'titulo', f0: 0, f1: 90, editable: true },
+    html: '<div class="titulo" style="bottom:17%" data-caja="885 78 0.74 2">La playa</div>'
+  }
+  const titulo = (texto: string) => {
+    const ed = { capas: { 'e1-titulo': { texto, huella: huellaDeCapa(capa.pieza, capa.html, capa.f0, capa.f1) } } }
+    return cambiosDeCapas([capa], ed, 90)['e1-titulo'].textos.titulo
+  }
+  const largo = titulo('Una semana entera\nen la costa del norte grande')
+  assert.deepEqual([largo.texto, largo.cortado], ['Una semana entera\nen la costa del norte', true])
+  // Una palabra más ancha que la caja se corta a lo ancho: no quedó ninguna fuera.
+  const ancha = titulo('X'.repeat(60))
+  assert.deepEqual([ancha.texto, ancha.letra.overflowX, ancha.cortado], ['X'.repeat(60), 'clip', undefined])
+  // El que cabe va tal cual, sin recorte.
+  assert.deepEqual(titulo('Una semana\nen la costa'), {
+    ...{ texto: 'Una semana\nen la costa', letra: { fontSize: '78px' } }
+  })
+  // El reparto cuenta lo mismo que la regla común: todo texto que cabe conserva todas sus palabras.
+  for (const t of ['Una semana en la costa', 'Uno\ndos', 'La casa de la playa y el sol', 'AL SUR'])
+    for (const renglones of [1, 2, 3]) {
+      const c = { ...caja, renglones }
+      const dibujado = renglonesQueCaben(t, tamQueCabe(t, c), c).join(' ')
+      assert.equal(dibujado === t.replace('\n', ' '), cabeEnSuCaja(t, c), `${t} en ${renglones}`)
+    }
+})
 
 test(
   'propio: `hacer.py` corrido otra vez: el cambio de una capa que ya es otra no cae en ella; los demás, sí',
