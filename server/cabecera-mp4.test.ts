@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { after, before, mock, test } from 'node:test'
 import { promisify } from 'node:util'
 import { tamanoDeCabecera, tamanoRapido } from './cabecera-mp4.ts'
-import { esVertical } from './etapas.ts'
+import { esVertical } from './carpetas.ts'
 import { type Tamano, tamanoDelVideo } from './medios.ts'
 
 const execFileP = promisify(execFile)
