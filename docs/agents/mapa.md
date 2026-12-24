@@ -103,7 +103,10 @@ Este es el mapa:
   archivos de la carpeta: escenas, MP4 terminados, su copia sin editar y las fuentes declaradas (`fuentes.ts`), y el
   documento que se abre con ellos y la marca de lo guardado (`proyecto.ts`). El export: qué se le pide a `unir.py` y los
   restos que se quitan (`plan.ts`), lanzarlo, su avance, su registro y cancelarlo (`exportar.ts`), y regenerar una línea
-  de voz, que no va a la vez (`regenerar.ts`).
+  de voz, que no va a la vez (`regenerar.ts`). `server/recortes.ts` es la puerta: arma las partes y decide en qué orden
+  se miran las rutas, que están por grupos en `rutas-….ts` (`portada`, `voz`, `medios`, `hilo`, `subtitulos`, `lecturas`,
+  `acciones` y `guardar`). De qué proyecto habla una petición, en `peticion.ts`; los medios de su carpeta, en `medios.ts`;
+  y el reparto, una vez, de lo editado antes de que cada MP4 tuviera su proyecto, en `repartir.ts`.
 - `server/redes/` y `web/src/Redes.tsx`: los verticales terminados se programan al ritmo que eliges en «Mis videos» (`web/src/Ritmos.tsx`, las cuentas en `shared/ritmo.ts`; YouTube lleva el suyo).
   Lo que sabe hacer cada red es `ModuloRed` (`modulo.ts`); `index.ts` las reúne.
   Los posts y los comentarios de Facebook tienen su archivo: `publicaciones-facebook.ts` y `comentarios-facebook.ts`.
