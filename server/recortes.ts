@@ -51,7 +51,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { type EfectoEncima, normalizarEfectos } from '../shared/efectos.ts'
 import { dos } from '../shared/formato.ts'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   appendFileSync,
   createWriteStream,
@@ -64,7 +64,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { copyFile, readFile } from 'node:fs/promises'
+import { copyFile, readFile, rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { finished } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
@@ -1915,6 +1915,9 @@ export function recortes(
 
     const exportacion: Exportacion = { cancelado: false, cerrado: false }
     corriendo.set(proyecto, exportacion)
+    // Dónde dibuja `unir.py` las máscaras de los efectos. La borra él al acabar, y aquí `acabar`: a uno cancelado se le
+    // mata y no llega a borrarla.
+    const mascaras = join(tmpdir(), `hermit-efectos-${randomUUID()}`)
     const inicio = Date.now()
     let ultimaEtapa = 'Iniciando'
     // El avance solo sube: el de `final.py` y el de `unir.py` van en tramos distintos de la barra, y nada vuelve atrás.
@@ -1974,6 +1977,7 @@ export function recortes(
           ...sinEscribir.get(proyecto),
           registro: `${cola.trimEnd()}\nNo se pudo escribir el registro del export: ${mensaje(falloLog)}`
         })
+      await rm(mascaras, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {})
       corriendo.delete(proyecto)
       restan = undefined
       guardarEstado({ ...como, fin: Date.now() })
@@ -2033,7 +2037,11 @@ export function recortes(
         python,
         [...BANDERAS, unir, nombre, '--estilo', estilo, '--en', proyecto, '--formato', formato, ...extraArgs],
         // `HERMIT_RENDER=editor`: la puerta del guion no para el export, dice qué escenas no coinciden.
-        { windowsHide: true, detached: APARTE, env: { ...process.env, HERMIT_RENDER: 'editor' } }
+        {
+          windowsHide: true,
+          detached: APARTE,
+          env: { ...process.env, HERMIT_RENDER: 'editor', HERMIT_EFECTOS: mascaras }
+        }
       )
       exportacion.proc = proc
       if (necesitaRender) guardarEstado({ progreso: 66, etapa: 'Rearmando video' })

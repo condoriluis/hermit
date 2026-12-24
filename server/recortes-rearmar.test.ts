@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import childProcess, { spawnSync } from 'node:child_process'
-import fs, { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
@@ -158,6 +158,12 @@ const SEGUN_MODO = `import json, os, sys, time
 from pathlib import Path
 en = Path(sys.argv[sys.argv.index("--en") + 1]) if "--en" in sys.argv else Path.cwd()
 modo = (en / "modo.txt").read_text(encoding="utf-8")
+# Una máscara a medio dibujar, que este no borra nunca, como uno al que matan.
+if "HERMIT_EFECTOS" in os.environ:
+    mascaras = Path(os.environ["HERMIT_EFECTOS"])
+    mascaras.mkdir()
+    (mascaras / "_a.mkv").write_text("a", encoding="utf-8")
+    print("MASCARAS=" + str(mascaras), flush=True)
 print("HERMIT_PROGRESO: 10|Analizando clip 1/1", flush=True)
 if modo.startswith("distinta"):
     print("HERMIT_GUION: " + json.dumps({"clip": "esc-01", "guion": "Mañana iré.", "oido": "Ayer fui."}), flush=True)
@@ -346,6 +352,12 @@ for (const { como, modo, estado, dice, ...mas } of FINALES)
       assert.equal(final.estado.estado, estado)
       assert.equal(final.estado.cancelado, modo === 'espera' ? true : undefined)
       assert.match(final.log, dice)
+      // Las máscaras de los efectos: en una carpeta temporal, fuera del proyecto, y borradas acabe como acabe.
+      const mascaras = /^MASCARAS=(.+)$/m.exec(final.log)?.[1].trim()
+      assert.equal(!mascaras, !!mas.sinPrograma || (modo === 'mal' && !!mas.render), final.log)
+      if (!mascaras) return
+      assert.equal(join(mascaras, '..'), tmpdir())
+      assert.equal(existsSync(mascaras), false, 'se borraron')
     })
   })
 
