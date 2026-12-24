@@ -167,7 +167,7 @@ test('un guion o una línea que no llegó no se pinta: se queda el de antes', as
   }
 })
 
-type Ed = { subtitulos?: { tamano?: number; color?: string }; escenas?: object }
+type Ed = { subtitulos?: { tamano?: number; fuente?: string }; escenas?: object }
 type Edicion = { ed?: Ed | null; error: string; cambiar(fn: (e: Ed) => Ed): void }
 
 type Contesta = Response | Error | Promise<Response | Error>
@@ -272,9 +272,9 @@ test('un guardado que falló no se da por hecho: lo dice, no avisa y no pierde l
   assert.ok(!avisos.some((a) => a.nombre === 'hermit-edicion'), 'nadie relee como si se hubiera guardado')
   // El siguiente cambio lleva también lo que no se pudo guardar, y quita el error.
   servidor.guardar = () => json({ ok: true })
-  panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, color: '#ffffff' } }))
+  panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, fuente: 'inter' } }))
   await guardar()
-  assert.deepEqual(JSON.parse(String(guardadas().at(-1)?.init?.body)).subtitulos, { tamano: 80, color: '#ffffff' })
+  assert.deepEqual(JSON.parse(String(guardadas().at(-1)?.init?.body)).subtitulos, { tamano: 80, fuente: 'inter' })
   assert.equal(panel.actual.error, '')
 })
 
@@ -290,7 +290,7 @@ async function conArchivo(t: TestContext, archivo: Ed, falla?: () => Response | 
   })
   return { ...e, disco }
 }
-const GUARDADA: Ed = { escenas: { a: { entrada: 'fundido' } }, subtitulos: { color: '#ffffff' } }
+const GUARDADA: Ed = { escenas: { a: { entrada: 'fundido' } }, subtitulos: { fuente: 'inter' } }
 const SIN_GUARDAR = 'No se pudo leer la edición guardada. El cambio no se guardó: inténtalo otra vez.'
 // Un 404 es que aún no hay archivo: una edición vacía, no un fallo.
 const SIN_LECTURA = FALLOS.filter(([que]) => que !== '404')
@@ -302,7 +302,7 @@ test('tras una lectura que falló, un cambio no borra lo que había guardado', a
     // Se guarda bien, y falla la lectura que sigue a todo guardado.
     disco.falla = fallo
     await guardar()
-    const con80 = { ...GUARDADA, subtitulos: { color: '#ffffff', tamano: 80 } }
+    const con80 = { ...GUARDADA, subtitulos: { fuente: 'inter', tamano: 80 } }
     assert.deepEqual(disco.archivo, con80, que)
     assert.equal(panel.actual.error, '')
 
@@ -319,11 +319,11 @@ test('tras una lectura que falló, un cambio no borra lo que había guardado', a
     disco.archivo = { escenas: { b: { entrada: 'destello' } }, subtitulos: { tamano: 60 } }
     disco.falla = undefined
     panel.actual.cambiar(conTamano(100))
-    panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, color: '#000000', tamano: 110 } }))
+    panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, fuente: 'anton', tamano: 110 } }))
     await guardar()
     assert.deepEqual(disco.archivo, {
       escenas: { b: { entrada: 'destello' } },
-      subtitulos: { tamano: 110, color: '#000000' }
+      subtitulos: { tamano: 110, fuente: 'anton' }
     })
     assert.deepEqual(panel.actual.ed, disco.archivo)
     assert.equal(panel.actual.error, '')
@@ -350,7 +350,7 @@ test('sin haber podido leer nunca, no se enseña una edición vacía ni se guard
     assert.deepEqual([panel.actual.ed, panel.actual.error], [GUARDADA, ''])
     panel.actual.cambiar(conTamano(80))
     await guardar()
-    assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { color: '#ffffff', tamano: 80 } })
+    assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { fuente: 'inter', tamano: 80 } })
     pieza.quitar()
   }
 })
@@ -365,7 +365,7 @@ test('lo cambiado antes de la primera lectura llega también al monitor', async 
   await pieza.ver()
   avisos.length = 0
   await guardar()
-  const nueva = { ...GUARDADA, subtitulos: { color: '#ffffff', tamano: 80 } }
+  const nueva = { ...GUARDADA, subtitulos: { fuente: 'inter', tamano: 80 } }
   assert.deepEqual(
     avisos.map((a) => a.dato),
     [{ sessionId: 's1', edicion: nueva }, 's1']
@@ -399,7 +399,7 @@ test('lo que se cambia mientras llega una lectura se queda, en orden', async (t)
   await pieza.ver()
   servidor.leer = leer
   await guardar()
-  assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { color: '#ffffff', tamano: 85 } })
+  assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { fuente: 'inter', tamano: 85 } })
   assert.deepEqual(panel.actual.ed, disco.archivo)
 })
 
