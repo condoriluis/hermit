@@ -392,10 +392,36 @@ type MaestroDoc = {
   fuentes: { nombre: string; origen: string; maestro: string; origenMtime: number }[]
 }
 
+/** Una ruta con `/`, venga del sistema que venga. */
+const conBarras = (ruta: string) => ruta.replaceAll('\\', '/')
+
+/**
+ * El archivo de `raiz` que nombra una ruta guardada (issue 377). `maestro.json` y las pistas guardan la ruta entera, y si
+ * la carpeta se mueve o se copia esa ruta es la de antes: vale su lugar dentro del proyecto, nunca lo de delante. Así una
+ * copia no lee ni escribe en la carpeta de la que salió. Nada si no es un MP4 terminado ni una copia sin editar.
+ */
+function enEstaCarpeta(raiz: string, guardada: string): string | undefined {
+  const lugar = /(?:^|\/)((?:out\/(?:redes\/)?|(?:editor\/[^/]+\/)?revision\/)[^/]+\.mp4)$/i.exec(conBarras(guardada))
+  return lugar ? join(raiz, lugar[1]) : undefined
+}
+
+/** `revision/maestro.json`, con su `salida` y sus `origen` en esta carpeta. El archivo no se reescribe al leerlo. */
 function leerMaestro(proyecto: string): MaestroDoc | null {
   try {
-    const raw = JSON.parse(readFileSync(join(proyecto, 'revision', 'maestro.json'), 'utf8'))
-    if (raw?.modo === 'post' && typeof raw.salida === 'string' && Array.isArray(raw.fuentes)) return raw as MaestroDoc
+    const raw = JSON.parse(readFileSync(join(proyecto, 'revision', 'maestro.json'), 'utf8')) as MaestroDoc
+    if (raw?.modo !== 'post') return null
+    // Un video suelto es siempre el MP4 de su carpeta, diga lo que diga una copia de ella: nunca otro.
+    const suelto = videoDeCarpeta(proyecto)?.video.ruta
+    const deAqui = (guardada: string) => {
+      const ruta = suelto ?? enEstaCarpeta(proyecto, guardada)
+      if (!ruta) throw new Error(`«${guardada}» no es un MP4 terminado`)
+      return ruta
+    }
+    return {
+      ...raw,
+      salida: deAqui(raw.salida),
+      fuentes: raw.fuentes.map((f) => ({ ...f, origen: deAqui(f.origen), maestro: conBarras(f.maestro) }))
+    }
   } catch {}
   return null
 }
@@ -458,19 +484,23 @@ function videoDeCarpeta(proyecto: string): { padre: string; video: VideoTerminad
  * Todo lo que nombra al mismo MP4 terminado que `ruta`: él, en `out/`, y sus copias sin editar, la del proyecto y, en un
  * video suelto, la de cuando su carpeta era un solo proyecto. El audio que se separó de él guarda uno de esos nombres, y
  * lee siempre el video que se edita (issue 362): el MP4 de `out/` es el que escribe el export, y una copia es la de
- * antes si el estilo rehízo el video. De aquí salen lo que lee el export (`post-fuentes.json`), la previa y la onda.
+ * antes si el estilo rehízo el video. Si la carpeta se movió o se copió, lo guardado los nombra donde estaban
+ * (`enEstaCarpeta`): esas rutas van también, tal como están en `recortes.json`. De aquí salen lo que lee el export
+ * (`post-fuentes.json`), la previa y la onda.
  */
 function archivosDelVideo(proyecto: string, ruta: string): string[] {
-  const suelto = videoDeCarpeta(proyecto)
-  // Un video suelto se conoce por su nombre: si la carpeta se movió, el `origen` guardado tiene la ruta de antes.
-  const originalDe = (origen: string) =>
-    resolve(suelto && basename(origen) === basename(suelto.video.ruta) ? suelto.video.ruta : origen)
-  const copias = [proyecto, suelto?.padre ?? proyecto].flatMap((dir) =>
-    (leerMaestro(dir)?.fuentes ?? []).map((f) => ({ copia: resolve(dir, f.maestro), original: originalDe(f.origen) }))
+  const raiz = videoDeCarpeta(proyecto)?.padre ?? proyecto
+  const copias = [...new Set([proyecto, raiz])].flatMap((dir) =>
+    (leerMaestro(dir)?.fuentes ?? []).map((f) => ({ copia: resolve(dir, f.maestro), original: resolve(f.origen) }))
   )
   const original = copias.find((c) => c.copia === resolve(ruta))?.original ?? resolve(ruta)
-  const suyas = copias.filter((c) => c.original === original).map((c) => c.copia)
-  return [...new Set([original, ...suyas])].map((f) => f.replaceAll('\\', '/'))
+  const suyos = [original, ...copias.filter((c) => c.original === original).map((c) => c.copia)]
+  const deAntes = normalizarAudios(recortesCrudos(proyecto)).flatMap(({ src, origenClip }) => {
+    const aqui = origenClip && enEstaCarpeta(raiz, resolve(proyecto, src))
+    // La previa la busca como está guardada; el export y la onda, desde la carpeta (`C:/…` en Mac o Linux es relativa).
+    return aqui && suyos.includes(resolve(aqui)) ? [src, resolve(proyecto, src)] : []
+  })
+  return [...new Set([...suyos, ...deAntes].map(conBarras))]
 }
 
 /**
@@ -673,13 +703,11 @@ function terminadosSinMedir(
       'Falta la copia de este clip sin sus textos, y sobre el MP4 terminado saldrían dos veces. Pídele al agente que lo vuelva a hacer.'
     )
   if (maestro?.exportadoMtime && maestro.fuentes.length) {
-    // El export de un video suelto es siempre su MP4, diga lo que diga una copia de la carpeta: nunca encima de otro.
-    const salAbs = videoDeCarpeta(proyecto)?.video.ruta ?? resolve(proyecto, maestro.salida)
-    const stSal = statSync(salAbs, { throwIfNoEntry: false })
+    const stSal = statSync(maestro.salida, { throwIfNoEntry: false })
     if (stSal && (maestro.limpia || Math.abs(stSal.mtimeMs - maestro.exportadoMtime) <= 25) && estanCopias) {
       return {
         modo: maestro.limpia ? 'clips' : 'post',
-        salidaPost: salAbs,
+        salidaPost: maestro.salida,
         fuentes: maestro.fuentes.map((f) => {
           const ruta = join(proyecto, f.maestro)
           return { nombre: f.nombre, ruta, t: statSync(ruta).mtimeMs, archivos: archivosDelVideo(proyecto, ruta) }
@@ -1767,8 +1795,7 @@ export function recortes(
       }
       // Solo el MP4 que escribió el export de la carpeta tiene su original en la copia; los demás lo son ellos mismos.
       const original = clips.find((c) => c.nombre === v.nombre)?.ruta ?? v.ruta
-      if (!maestro || resolve(original) === resolve(v.ruta) || resolve(padre, maestro.salida) !== resolve(v.ruta))
-        continue
+      if (!maestro || resolve(original) === resolve(v.ruta) || resolve(maestro.salida) !== resolve(v.ruta)) continue
       const nombreCopia = join('revision', 'maestro-01.mp4')
       await copiarA(original, join(carpeta, nombreCopia))
       const de = maestro.fuentes.find((f) => resolve(padre, f.maestro) === resolve(original))

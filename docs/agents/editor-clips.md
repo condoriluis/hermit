@@ -251,6 +251,18 @@ Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; audito
   la onda y el sonido al revés; `archivo_de_audio` en `unir.py` para el MP4, el audio solo y la clave del export) y lee
   la `ruta` de ese video: la copia sin editar o, sin exportar o con un MP4 que el estilo acaba de rehacer, el de `out/`.
   `recortes.json` no se reescribe: lo guardado antes suena bien igual.
+- **Una carpeta movida o copiada trabaja solo con lo suyo** (issue 377). `maestro.json` (`salida` y `origen`) y las pistas
+  guardan rutas enteras, que tras mover, renombrar o copiar la carpeta son las de antes. De ellas vale el lugar dentro del
+  proyecto (`out/…`, `out/redes/…`, `revision/…` o `editor/<nombre>/revision/…`), nunca lo de delante: lo dice
+  `enEstaCarpeta` (`server/recortes.ts`), con `/` o con `\`. `leerMaestro` ya entrega las rutas así, con uno o con varios
+  MP4, y nadie lee `maestro.json` por otro lado: el export de una copia nunca escribe en la carpeta original. En un video
+  suelto la ruta es siempre el MP4 de su carpeta. Abrir no reescribe nada; el siguiente export guarda las rutas nuevas.
+  - `archivos` lleva también la ruta vieja que nombra una pista separada (`origenClip`), tal como está en
+    `recortes.json`. La música y los demás audios guardados con ruta entera no pasan por aquí.
+  - Límite: que el MP4 de `out/` es el del último export se sabe por su fecha. Una copia que no la conserva (`cp -r`,
+    algunos ZIP y memorias USB) se abre como si el estilo hubiera rehecho el video: exportarla edita otra vez lo ya
+    editado y pisa su propia copia sin editar. La carpeta original no se toca, y los de copia `limpia` no dependen de
+    la fecha.
 - **`HERMIT_RENDER=editor`.** Cuando el export corre el `final.py` del estilo, porque `src/` o `public/` son más nuevos
   que el MP4, se lo corre con esa variable. Significa que la persona pidió este render desde el Editor, con sus cambios
   (`recortes.json`, `public/edicion.json`). Un `final.py` que solo rehace un final ya hecho si se lo piden lo toma como
