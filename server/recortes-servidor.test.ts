@@ -23,13 +23,14 @@ import { pathToFileURL } from 'node:url'
 import { SHARE_ENV, Worker } from 'node:worker_threads'
 import { type Bloqueo, CLIPS, hacerProyecto, recorrer } from '../scripts/editor-de-prueba.ts'
 import { mensaje } from '../shared/errores.ts'
-import { ajusteBase, huellaDeCapa } from '../shared/recortes.ts'
+import { ajusteBase, type ClipRecorte, huellaDeCapa } from '../shared/recortes.ts'
 import { json as responder } from './http.ts'
 import { rutaPython } from './medios.ts'
 import { recortes as apiRecortes, wavDeLinea } from './recortes.ts'
 import type { Sessions } from './sessions.ts'
 import { readCards } from './skills.ts'
 import type { Card, SessionMeta } from '../shared/types.ts'
+import * as previa from '../web/src/reproduccion-clips.ts'
 
 /*
  * La API del Editor (`server/recortes.ts`) sobre el proyecto de `npm run medir-editor`: lo que contesta cada ruta,
@@ -266,6 +267,53 @@ test('guardar un recorte cambia lo que contestan el GET y la línea de tiempo', 
   assert.equal(t.bloques[0].clip, 'esc-02')
   assert.equal(t.bloques[0].duracion, 3)
   rmSync(join(proyecto, 'recortes.json'), { force: true })
+})
+
+// Los ajustes de una transición (`transicionParams`, Spec 22.D2) llegan al Editor y vuelven iguales al guardar, sin que
+// nadie los toque: en un clip, en una copia y en un corte de dentro. La línea que lee el agente también los trae.
+test('abrir y guardar no pierde los ajustes de las transiciones', { skip: !hayFfmpeg }, async () => {
+  const archivo = join(proyecto, 'recortes.json')
+  const recortes = {
+    version: 2,
+    clips: {
+      'esc-01': {
+        transicion: 'giro',
+        transicionDur: 0.8,
+        transicionParams: { dir: 'izquierda', fuerza: 0.8 },
+        cortes: [{ t: 2, transicion: 'empuje', transicionParams: { dir: 'arriba', curva: 'lineal' } }]
+      },
+      'esc-01~p1': { fuente: 'esc-01', transicion: 'zoom', transicionParams: { fuerza: 0.2 } }
+    },
+    orden: ['esc-01', 'esc-01~p1', 'esc-02']
+  }
+  try {
+    assert.equal(
+      (await json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })).ok,
+      true
+    )
+    const antes = JSON.parse(readFileSync(archivo, 'utf8')).clips
+    assert.deepEqual(antes['esc-01'].transicionParams, recortes.clips['esc-01'].transicionParams)
+    // Lo que hace el Editor: los ajustes de los clips del GET (`aplicarDatos`) y las copias, guardados tal cual.
+    const d = await json(`/api/recortes?${q()}`)
+    const abierto = d.clips.find((c: ClipRecorte) => c.nombre === 'esc-01')
+    assert.deepEqual(abierto.transicionParams, recortes.clips['esc-01'].transicionParams, 'el GET los pierde')
+    const clips = {
+      ...Object.fromEntries(d.clips.map((c: ClipRecorte) => [c.nombre, previa.ajusteDeClip(c)])),
+      ...d.copias
+    }
+    assert.deepEqual(clips['esc-01'].transicionParams, recortes.clips['esc-01'].transicionParams)
+    const otraVez = { version: 2, clips, orden: d.orden }
+    await json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes: otraVez }) })
+    assert.deepEqual(JSON.parse(readFileSync(archivo, 'utf8')).clips, antes)
+    const t = await json(`/api/recortes/timeline?${q()}`)
+    assert.deepEqual(
+      t.bloques.slice(0, 3).map((b: { transicion: string; transicionParams?: unknown }) => b.transicionParams),
+      [{ dir: 'arriba', curva: 'lineal' }, { dir: 'izquierda', fuerza: 0.8 }, { fuerza: 0.2 }]
+    )
+    assert.equal('transicionParams' in t.bloques[3], false)
+  } finally {
+    rmSync(archivo, { force: true })
+  }
 })
 
 // Sin la clave `subtitulos`, el export los saca de la transcripción; con `[]`, va sin ellos (`unir.py`). Guardar desde

@@ -7,7 +7,9 @@
  *
  * Una foto de la pista principal (una fuente declarada con `tipo: 'imagen'`, Spec 15.H) es un tramo quieto: su reloj es
  * el de la pantalla, como el de un congelado, y se ve por la capa de imagen de su video (`Entorno.imagen`), un `<img>`
- * encuadrado como la recorta el export. Abajo, lo puro de armar un video a mano (Spec 15.I): insertar en el cabezal
+ * encuadrado como la recorta el export. Las 5 transiciones nuevas (Spec 22.D2) no salen de estilos sobre los videos: el
+ * motor da los números de cada cuadro (`cuadroTransicion`, los del export) y el monitor pinta la unión entera en un lienzo
+ * (`Entorno.componer`). En pausa o al recorrer, `cuadroEn` da el mismo cuadro que al sonar. Abajo, lo puro de armar un video a mano (Spec 15.I): insertar en el cabezal
  * (`insertarEnLinea`), la fuente nueva con su largo (`fuenteAlInsertar`) y el formato del primer video
  * (`formatoAlInsertar`).
  */
@@ -19,8 +21,11 @@ import {
   CORTE_SUTIL,
   type ClipRecorte,
   type CropClip,
+  type CuadroTransicion,
   calcularPosiciones,
   clipsActivos,
+  cuadrosTransicion,
+  cuadroTransicion,
   durPista,
   type ExportPreset,
   type FormatoVideo,
@@ -30,8 +35,11 @@ import {
   fuenteEn,
   hastaAlInsertar,
   idDeFuenteNueva,
+  interpolarTransform,
   type KeyframeTransform,
   type LineaDeVoz,
+  PARAMS_TRANSICION,
+  type ParamsTransicion,
   piezasDeAudio,
   type ResolucionExport,
   type ResultadoPosiciones,
@@ -53,9 +61,16 @@ export type SegProg = {
   crop?: CropClip
   color?: AjusteColor
   keyframes?: KeyframeTransform[]
-  /** La transición hacia el tramo siguiente (`''`: corte) y cuánto dura. */
+  /** Los segundos de su bloque que van antes de este tramo y lo que dura el bloque entero: los keyframes cuentan desde el
+   *  principio del bloque, y los de salida acaban en su final. Sin ellos, el tramo es el bloque. */
+  enBloque?: number
+  largo?: number
+  /** La transición hacia el tramo siguiente (`''`: corte), cuánto dura y sus ajustes. */
   tipo: string
   tr: number
+  params?: ParamsTransicion
+  /** Lo que se ve la mezcla de una transición nueva: `tr` en cuadros enteros del export. Sin él, `tr`. */
+  union?: number
   /** Una foto quieta (`src` es la imagen): corre con el reloj y se ve por la capa de imagen (`Entorno.imagen`). */
   imagen?: true
 }
@@ -65,12 +80,13 @@ export type SegProg = {
  * imagen y la unión con el siguiente. `fuente` da el archivo de cada clip (la fuente o su proxy). Entre bloques, como
  * en `unir.py`: si alguna unión lleva transición, las que no la llevan pasan con un `fade` de `CORTE_SUTIL` (xfade en
  * toda la cadena), que también se come su parte de la línea; sin ninguna, se pegan (concat). Los tramos de un mismo
- * bloque siempre se pegan.
+ * bloque siempre se pegan. `fps`: los cuadros por segundo del export.
  */
 export function programaDe(
   { eff, trans }: Pick<ResultadoPosiciones, 'eff' | 'trans'>,
   ajustes: Record<string, Partial<AjusteClip> | undefined>,
-  fuente: (c: ClipRecorte) => string
+  fuente: (c: ClipRecorte) => string,
+  fps = 30
 ): SegProg[] {
   const out: SegProg[] = []
   const hay = trans.some((t) => t > 0)
@@ -81,14 +97,17 @@ export function programaDe(
     const src = fuente(e.c)
     const aj = ajustes[e.c.nombre]
     const imagen = e.c.tipo === 'imagen'
+    let enBloque = 0
     e.segs.forEach(([a, b], j) => {
       const ultimo = j === e.segs.length - 1
+      const d = e.congelarEn !== undefined ? e.d : (b - a) / e.vel
+      const nueva = ultimo && tr > 0 && tipo in PARAMS_TRANSICION
       out.push({
         clipNombre: e.c.nombre,
         src,
         desde: a,
         fin: b,
-        d: e.congelarEn !== undefined ? e.d : (b - a) / e.vel,
+        d,
         vel: e.vel,
         // Una foto no tiene reversa ni cuadro que congelar: siempre es la misma.
         reversa: imagen ? false : e.reversa,
@@ -97,12 +116,39 @@ export function programaDe(
         crop: aj?.crop,
         color: aj?.color,
         keyframes: aj?.keyframes,
+        enBloque,
+        largo: e.d,
         tipo: ultimo && tr ? tipo : '',
-        tr: ultimo ? tr : 0
+        tr: ultimo ? tr : 0,
+        ...(nueva ? { union: cuadrosTransicion(tr, fps) / fps } : {}),
+        ...(nueva && e.transicionParams ? { params: e.transicionParams } : {})
       })
+      enBloque += d
     })
   })
   return out
+}
+
+/** La transformación, el color y la opacidad de un tramo en su segundo `localOut`, como en el export: contados en su
+ *  bloque, con las animaciones de salida en su final. */
+export const transformDe = (seg: SegProg, localOut: number) =>
+  interpolarTransform(seg.keyframes, (seg.enBloque ?? 0) + localOut, seg.color, seg.largo ?? seg.d)
+
+/**
+ * El pedazo `[x, y, ancho, alto]` de una imagen de `vw`×`vh` que llena un cuadro de `w`×`h`, como lo encuadra el export:
+ * primero su recorte (`crop`), luego lo que cabe al centro del cuadro lleno.
+ */
+export function encuadre(
+  vw: number,
+  vh: number,
+  w: number,
+  h: number,
+  crop?: CropClip
+): [number, number, number, number] {
+  const c = crop ?? { x: 0, y: 0, w: 1, h: 1 }
+  const [cw, ch] = [c.w * vw, c.h * vh]
+  const k = Math.max(w / cw, h / ch)
+  return [c.x * vw + (cw - w / k) / 2, c.y * vh + (ch - h / k) / 2, w / k, h / k]
 }
 
 /**
@@ -122,7 +168,15 @@ export type Video = {
   getAttribute(nombre: string): string | null
   play(): Promise<void>
   pause(): void
-  style: Pick<CSSStyleDeclaration, 'opacity' | 'transform' | 'clipPath' | 'filter' | 'zIndex' | 'maskImage'>
+  style: Pick<CSSStyleDeclaration, 'opacity' | 'transform' | 'filter' | 'zIndex' | 'maskImage'>
+}
+
+/** Un cuadro de una transición nueva para pintarlo entero: sus números y, de cada lado, su video, su tramo y el segundo
+ *  de ese tramo. */
+export type UnionCompuesta<V extends Video = Video> = {
+  cuadro: CuadroTransicion
+  sale: { v: V; seg?: SegProg; t: number }
+  entra: { v: V; seg?: SegProg; t: number }
 }
 
 export type Cual = 'a' | 'b'
@@ -137,9 +191,10 @@ export type EstadoMotor = {
   t0: number
   dur: number
   tipo: string
-  /** Cuándo empezó el tramo que suena, para los congelados y la reversa (que no avanzan con el video). */
+  /** Cuándo empezó el tramo que suena y, en una transición, el que entra: el reloj de las fotos, los congelados y la
+   *  reversa (que no avanzan con el video). */
   segT0: number
-  revT0: number
+  entraT0: number
   prep: string
   /** La hora del cuadro anterior: de ahí sale cuánto dura un cuadro de pantalla. */
   antes: number
@@ -171,6 +226,10 @@ export type Entorno<V extends Video = Video> = {
    * transformación, recorte, color, orden); `null`, se apaga y se ve el video.
    */
   imagen?(v: V, src: string | null): void
+  /** El tamaño del video exportado, en px. */
+  tamano: { ancho: number; alto: number }
+  /** El lienzo de la unión, encima de los dos videos: pinta el cuadro entero de una transición nueva, o se quita (`null`). */
+  componer(u: UnionCompuesta<V> | null): void
 }
 
 export const otro = (k: Cual): Cual => (k === 'a' ? 'b' : 'a')
@@ -184,7 +243,7 @@ export function estadoInicial(i = 0, ahora = 0): EstadoMotor {
     dur: 0,
     tipo: '',
     segT0: ahora,
-    revT0: ahora,
+    entraT0: ahora,
     prep: '',
     antes: 0,
     deuda: 0
@@ -391,15 +450,57 @@ export function ponerFuente<V extends Video>(env: Entorno<V>, v: V, seg: SegProg
   return cargar(v, seg.src)
 }
 
-/** El segundo del tramo (en tiempo de salida) que pone `v`. */
-export const localOutDe = (e: EstadoMotor, seg: SegProg, v: Video, ahora: number) =>
-  clamp(transcurrido(e, seg, v, ahora), 0, seg.d)
+/** El segundo de la fuente que se ve en el segundo `localOut` de un tramo. */
+export function segundoDe(s: SegProg, localOut: number): number {
+  if (s.imagen) return 0
+  if (s.congelarEn !== undefined) return Math.max(0, s.congelarEn)
+  const t = s.reversa ? s.fin - localOut * s.vel : s.desde + localOut * s.vel
+  return clamp(t, s.desde, s.fin - 0.04)
+}
+
+/** Lo que se ve la mezcla de la unión de salida de un tramo, en segundos. */
+export const duraUnion = (s: SegProg) => s.union ?? s.tr
+
+/** Lo que se ve en un segundo de la salida: el tramo `i` en su segundo `local` y, dentro de una unión, el que entra (el
+ *  siguiente) en el suyo y el avance `pr` de la mezcla. */
+export type CuadroEn = { i: number; local: number; entra?: { local: number; pr: number } }
+
+/**
+ * Qué se ve en el segundo `t` de la salida, para la pausa, el recorrido y arrancar ahí: lo mismo que pinta `paso` al
+ * llegar. `salidas`: dónde empieza cada tramo. En el fundido mínimo de un corte (`CORTE_SUTIL`), lo que entra.
+ */
+export function cuadroEn(p: SegProg[], salidas: number[], t: number): CuadroEn | null {
+  let i = p.findIndex((s, j) => t < salidas[j] + s.d)
+  if (i < 0) i = p.length - 1
+  while (i + 1 < p.length && salidas[i + 1] <= t) i++
+  if (i < 0) return null
+  const local = clamp(t - salidas[i], 0, p[i].d)
+  const sale = p[i - 1]
+  if (!sale || sale.tr <= CORTE_SUTIL || local >= duraUnion(sale)) return { i, local }
+  return {
+    i: i - 1,
+    local: clamp(t - salidas[i - 1], 0, sale.d),
+    entra: { local, pr: local / duraUnion(sale) }
+  }
+}
+
+/** El segundo del tramo (en tiempo de salida) que pone `v`; `t0`, cuándo empezó (el que suena, si no se dice). */
+export const localOutDe = (e: EstadoMotor, seg: SegProg, v: Video, ahora: number, t0 = e.segT0) =>
+  clamp(transcurrido(seg, v, ahora, t0), 0, seg.d)
 
 /** Lo mismo sin el tope del tramo: cuánto se pasó de su final (o le faltó) en el cuadro en que se releva. */
-function transcurrido(e: EstadoMotor, seg: SegProg, v: Video, ahora: number): number {
-  if (seg.congelarEn !== undefined || seg.imagen) return (ahora - e.segT0) / 1000
-  if (seg.reversa) return (ahora - e.revT0) / 1000
-  return (v.currentTime - seg.desde) / seg.vel
+function transcurrido(seg: SegProg, v: Video, ahora: number, t0: number): number {
+  return quieto(seg) ? (ahora - t0) / 1000 : (v.currentTime - seg.desde) / seg.vel
+}
+
+/** Una reversa no la reproduce el navegador: se busca cada cuadro. */
+function seguirReversa(seg: SegProg, v: Video, localOut: number) {
+  if (!seg.reversa || seg.congelarEn !== undefined) return
+  const t = segundoDe(seg, localOut)
+  if (Math.abs(v.currentTime - t) <= 0.05) return
+  try {
+    v.currentTime = t
+  } catch {}
 }
 
 /** Deja `v` listo para poner `seg`: su velocidad, su imagen y su volumen. */
@@ -423,17 +524,24 @@ export function apilar(delante: Video, detras: Video) {
 }
 
 /**
- * El video que acaba de salir, o el que no se usa: en pausa, transparente, sin transformación, recorte ni máscara, y
- * callado.
+ * El video que acaba de salir, o el que no se usa: en pausa, transparente, sin transformación ni máscara, y callado.
+ * Con él se va el lienzo de su unión.
  */
 export function retirar<V extends Video>(env: Entorno<V>, v: V) {
   v.pause()
   env.lienzo(v, null)
+  env.componer(null)
   v.style.opacity = '0'
   v.style.transform = ''
-  v.style.clipPath = ''
   v.style.maskImage = ''
   env.ganancia(v, 0)
+}
+
+/** Quién va delante en una unión, como xfade: lo que entra se desliza o se abre encima de lo que sale; en `circleclose`
+ *  lo que sale se cierra encima de lo que entra. */
+export function apilarUnion(tipo: string, sale: Video, entra: Video) {
+  if (tipo === 'circleclose') apilar(sale, entra)
+  else apilar(entra, sale)
 }
 
 /** Un solo video en pantalla, `v` (al empezar o al ver un fotograma en pausa): el otro se retira detrás. */
@@ -623,8 +731,15 @@ export function mezcla<V extends Video>(
   tB = 0
 ) {
   const { visual } = env
-  // En `slide*` los dos se corren juntos y enteros, pegados: lo que sale se va del todo mientras lo que entra llega.
-  if (tipo === 'slideleft') {
+  // Las nuevas se pintan enteras en el lienzo de la unión, con los números del export.
+  const cuadro = cuadroTransicion(tipo, segA?.params, pr, env.tamano.ancho, env.tamano.alto)
+  env.componer(cuadro ? { cuadro, sale: { v: a, seg: segA, t: tA }, entra: { v: b, seg: segB, t: tB } } : null)
+  if (cuadro) {
+    // Los dos videos, debajo del lienzo, no se ven: nada que dibujar dos veces.
+    visual(a, segA, tA, 0)
+    visual(b, segB, tB, 0)
+    // En `slide*` los dos se corren juntos y enteros, pegados: lo que sale se va del todo mientras lo que entra llega.
+  } else if (tipo === 'slideleft') {
     visual(a, segA, tA, 1, `translateX(${-pr * 100}%)`)
     visual(b, segB, tB, 1, `translateX(${(1 - pr) * 100}%)`)
   } else if (tipo === 'slideright') {
@@ -677,16 +792,8 @@ function pagar(e: EstadoMotor, desvio: number) {
 export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno<V>, ahora: number): 'sigue' | 'fin' {
   const cur = env[e.cur]
   const seg = p[e.i]
-  if (seg.reversa && seg.congelarEn === undefined) {
-    const localRev = clamp((ahora - e.revT0) / 1000, 0, seg.d)
-    const targetSrc = clamp(seg.fin - localRev * seg.vel, seg.desde, seg.fin - 0.04)
-    if (Math.abs(cur.currentTime - targetSrc) > 0.05) {
-      try {
-        cur.currentTime = targetSrc
-      } catch {}
-    }
-  }
   const localCur = localOutDe(e, seg, cur, ahora)
+  seguirReversa(seg, cur, localCur)
   // Medio cuadro de pantalla: cada unión cae en el cuadro más cercano a su hora, ni el anterior ni el siguiente.
   const medio = e.antes ? clamp((ahora - e.antes) / 2000, 0, 0.025) : 0
   e.antes = ahora
@@ -701,28 +808,23 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     const ns = p[e.i + 1]
     const nxt = env[otro(e.cur)]
     if (ns && seg.tr > 0 && (acabo || restan <= seg.tr)) {
-      pagar(e, transcurrido(e, seg, cur, ahora) - (seg.d - seg.tr))
+      pagar(e, transcurrido(seg, cur, ahora, e.segT0) - (seg.d - seg.tr))
       entrar(e, env, nxt, ns)
       reponer(env, nxt, 0, ns, 0)
-      e.segT0 = ahora
-      e.revT0 = ahora
+      e.entraT0 = ahora
       if (!quieto(ns)) void nxt.play().catch(() => {})
-      // Como xfade: lo que entra se desliza o se abre encima de lo que sale; en `circleclose` lo que sale se cierra
-      // encima de lo que entra.
-      if (seg.tipo === 'circleclose') apilar(cur, nxt)
-      else apilar(nxt, cur)
+      apilarUnion(seg.tipo, cur, nxt)
       e.blend = true
       e.t0 = ahora
-      e.dur = seg.tr * 1000
+      e.dur = duraUnion(seg) * 1000
       e.tipo = seg.tipo
       // Y este mismo cuadro ya es el primero de la mezcla (abajo), no uno con lo que entra encima y entero.
     } else if (acabo) {
       if (!ns) return 'fin'
-      pagar(e, transcurrido(e, seg, cur, ahora) - seg.d)
+      pagar(e, transcurrido(seg, cur, ahora, e.segT0) - seg.d)
       entrar(e, env, nxt, ns)
       reponer(env, nxt, env.gananciaClip(ns.clipNombre, 0, ns.d), ns, 0)
       e.segT0 = ahora
-      e.revT0 = ahora
       if (!quieto(ns)) void nxt.play().catch(() => {})
       else nxt.pause()
       retirar(env, cur)
@@ -736,7 +838,8 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
   const nxt = env[otro(e.cur)]
   const ns = p[e.i + 1]
   const gCur = env.gananciaClip(seg.clipNombre, localCur, seg.d)
-  const localNxt = ns ? localOutDe(e, ns, nxt, ahora) : 0
+  const localNxt = ns ? localOutDe(e, ns, nxt, ahora, e.entraT0) : 0
+  if (ns) seguirReversa(ns, nxt, localNxt)
   const gNxt = ns ? env.gananciaClip(ns.clipNombre, localNxt, ns.d) : 0
   mezcla(env, cur, nxt, pr, e.tipo, gCur, gNxt, seg, ns, localCur, localNxt)
   if (pr >= 1) {
@@ -749,9 +852,46 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     env.fondo(false)
     e.cur = nuevo
     e.i++
+    e.segT0 = e.entraT0
     e.blend = false
   }
   return 'sigue'
+}
+
+/**
+ * Empieza a reproducir en el segundo `desde` de la salida, a la hora `ahora`: pone su tramo en `a` y, si cae dentro de una
+ * unión, el que entra en `b`, y la mezcla sigue desde ahí. `salidas`: dónde empieza cada tramo. `null` sin nada que ver.
+ */
+export function arrancar<V extends Video>(
+  env: Entorno<V>,
+  p: SegProg[],
+  salidas: number[],
+  desde: number,
+  ahora: number
+): EstadoMotor | null {
+  const c = cuadroEn(p, salidas, desde)
+  if (!c) return null
+  const seg = p[c.i]
+  const e = estadoInicial(c.i, ahora - c.local * 1000)
+  const poner = (v: V, s: SegProg, local: number, gain: number) => {
+    ponerFuente(env, v, s)
+    if (!s.imagen) v.currentTime = segundoDe(s, local)
+    reponer(env, v, gain, s, local)
+    if (quieto(s)) v.pause()
+    else void v.play().catch(() => {})
+  }
+  solo(env, env.a)
+  poner(env.a, seg, c.local, env.gananciaClip(seg.clipNombre, c.local, seg.d))
+  if (!c.entra) return e
+  const { local, pr } = c.entra
+  poner(env.b, p[c.i + 1], local, 0)
+  apilarUnion(seg.tipo, env.a, env.b)
+  e.entraT0 = ahora - local * 1000
+  e.blend = true
+  e.dur = duraUnion(seg) * 1000
+  e.t0 = ahora - pr * e.dur
+  e.tipo = seg.tipo
+  return e
 }
 
 /* ---------- Armar a mano (Spec 15.I) ---------- */
@@ -777,8 +917,9 @@ export function fuenteAlInsertar(
   }
 }
 
-/** Los ajustes de un clip como los guarda el Editor: los suyos, o los que trae del servidor. */
-function ajusteDeClip(c: ClipRecorte): AjusteClip {
+/** Los ajustes de un clip como los guarda el Editor: todos los que trae del servidor, menos lo que no es un ajuste. Así
+ *  abrir y guardar no pierde ninguno. */
+export function ajusteDeClip(c: ClipRecorte): AjusteClip {
   const { nombre: _n, ruta: _r, duracion: _d, tipo: _t, mtime: _m, finAuto: _f, voz: _v, ...ajuste } = c
   return { ...ajusteBase(), ...ajuste }
 }

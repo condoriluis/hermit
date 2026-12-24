@@ -16,13 +16,19 @@ import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
 import { api } from './api'
 import {
+  ajusteDeClip,
+  apilarUnion,
+  arrancar,
+  cuadroEn,
   type EstadoMotor,
+  encuadre,
   estadoInicial,
   type Entorno,
   type Lienzo,
   localOutDe,
   MascaraDisolver,
   lineaVacia,
+  mezcla,
   paso,
   ponerFuente,
   audiosDeVoz,
@@ -30,9 +36,12 @@ import {
   programaDe,
   reponer,
   type SegProg,
+  segundoDe,
   solo,
   sonidoExtra,
   suenaSuVideo,
+  transformDe,
+  type UnionCompuesta,
   verEnPausa,
   vozAlRecorrer
 } from './reproduccion-clips'
@@ -55,12 +64,14 @@ import {
   gananciaAlFinal,
   fuenteEn,
   interpolarTransform,
+  type LadoTransicion,
   lineasDeVoz,
   parseSrt,
   PLANTILLAS_SUB,
   rangosDeVoz,
   repartirPalabras,
   segmentarSubtitulos,
+  SIGMA_TRANSICION,
   sumaQuita,
   TRANSICIONES_MENU,
   TRANSICIONES_UI,
@@ -288,31 +299,7 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
   )
 
   const aplicarDatos = useCallback((d: DatosRecortes, esRefresco = false) => {
-    const ajustes: Record<string, Ajuste> = Object.fromEntries(
-      d.clips.map((c) => [
-        c.nombre,
-        {
-          desde: c.desde,
-          hasta: c.hasta,
-          transicion: c.transicion,
-          ...(c.transicionDur ? { transicionDur: c.transicionDur } : {}),
-          quita: c.quita ?? [],
-          cortes: c.cortes ?? [],
-          ...(c.velocidad ? { velocidad: c.velocidad } : {}),
-          ...(c.reversa ? { reversa: true } : {}),
-          ...(c.congelarEn !== undefined ? { congelarEn: c.congelarEn } : {}),
-          ...(c.crop ? { crop: c.crop } : {}),
-          ...(c.color ? { color: c.color } : {}),
-          ...(c.keyframes?.length ? { keyframes: c.keyframes } : {}),
-          volumen: c.volumen ?? 1,
-          silencio: !!c.silencio,
-          audioSeparado: !!c.audioSeparado,
-          ...(c.audioOffset ? { audioOffset: c.audioOffset } : {}),
-          fadeIn: c.fadeIn ?? 0,
-          fadeOut: c.fadeOut ?? 0
-        }
-      ])
-    )
+    const ajustes: Record<string, Ajuste> = Object.fromEntries(d.clips.map((c) => [c.nombre, ajusteDeClip(c)]))
     if (d.copias) {
       for (const [k, v] of Object.entries(d.copias)) ajustes[k] = v
     }
@@ -716,16 +703,27 @@ export function MonitorRecortes(props: {
    *  video (que se queda quieto y escondido debajo). Ver `ponerFoto` y `espejo`. */
   const ia = useRef<HTMLImageElement>(null)
   const ib = useRef<HTMLImageElement>(null)
-  /** La máscara de `dissolve` del tamaño del lienzo, armada antes de la primera unión, y el mosaico de `pixelize`. */
-  const lienzos = useRef({ mascara: null as MascaraDisolver | null, mosaico: null as HTMLCanvasElement | null })
+  /** El lienzo de la unión, para las transiciones que `unir.py` arma aparte: ver `pintarUnion`. */
+  const lu = useRef<HTMLCanvasElement>(null)
+  /** La máscara de `dissolve` del tamaño del lienzo, armada antes de la primera unión, el mosaico de `pixelize`, y los
+   *  cuadros de cada lado de una unión y de los dos juntos (`pintarUnion`). */
+  const lienzos = useRef({
+    mascara: null as MascaraDisolver | null,
+    mosaico: null as HTMLCanvasElement | null,
+    lados: [] as HTMLCanvasElement[]
+  })
+  /** El recorte (`crop`) de lo que enseña cada video: los lienzos lo pintan con él. */
+  const recortes = useRef(new WeakMap<HTMLMediaElement, CropClip | undefined>())
   /** El tamaño del video exportado (`unir.py`): la rejilla de los píxeles de xfade. */
   const tamExport = useRef({ w: 1080, h: 1920 })
   /** Dónde va la reproducción (`reproduccion-clips.ts`). */
   const eng = useRef<EstadoMotor>(estadoInicial())
   const raf = useRef(0)
   const barra = useRef<HTMLDivElement>(null)
-  /** El segundo al que va el video del cuadro en pausa: si aún carga su archivo, va al último pedido. */
-  const destino = useRef(0)
+  /** El segundo al que va cada video del cuadro en pausa (si aún carga su archivo, va al último pedido) y qué cuadro se
+   *  pidió el último: el de una unión se pinta cuando sus dos videos llegan, si nadie pidió otro. */
+  const destino = useRef(new WeakMap<HTMLVideoElement, number>())
+  const pedido = useRef(0)
   /** El recorrido del cabezal: el último segundo pedido (`t`), si hay una búsqueda en curso y cuál es (`vez`), y
    *  cuándo se repintó el reloj (`pintado`). */
   const scrub = useRef({ t: null as number | null, buscando: false, vez: 0, pintado: 0 })
@@ -889,9 +887,10 @@ export function MonitorRecortes(props: {
       programaDe(
         posiciones(datos.clips, ajustes, undefined, props.orden),
         ajustes,
-        (c) => proxies[c.ruta] ?? urlPieza(c.ruta, { t: c.mtime ?? 0 })
+        (c) => proxies[c.ruta] ?? urlPieza(c.ruta, { t: c.mtime ?? 0 }),
+        props.exportar?.fps
       ),
-    [datos.clips, ajustes, props.orden, proxies]
+    [datos.clips, ajustes, props.orden, proxies, props.exportar?.fps]
   )
   const progRef = useRef(prog)
   progRef.current = prog
@@ -943,26 +942,32 @@ export function MonitorRecortes(props: {
     if (!seg || ocultoRef.current) {
       v.style.opacity = '0'
       v.style.transform = extraTransform
-      v.style.clipPath = ''
       v.style.filter = ''
       return
     }
-    const tf = interpolarTransform(seg.keyframes, localOut, seg.color)
-    const c = seg.crop
-    if (c) {
-      const top = (c.y * 100).toFixed(2)
-      const right = Math.max(0, (1 - c.x - c.w) * 100).toFixed(2)
-      const bottom = Math.max(0, (1 - c.y - c.h) * 100).toFixed(2)
-      const left = (c.x * 100).toFixed(2)
-      v.style.clipPath = `inset(${top}% ${right}% ${bottom}% ${left}%)`
-    } else {
-      v.style.clipPath = ''
-    }
+    const tf = transformDe(seg, localOut)
+    verRecorte(v, seg.crop)
+    v.style.filter = filtroCss(tf, seg.color?.filtro)
+    const trKf = `translate(${(tf.x * 100).toFixed(2)}%, ${(tf.y * 100).toFixed(2)}%) scale(${tf.escala.toFixed(3)}) rotate(${tf.rotacion.toFixed(1)}deg)`
+    // La transición va por fuera de los keyframes, como en el export: mueve el cuadro ya transformado.
+    v.style.transform = extraTransform ? `${extraTransform} ${trKf}` : trKf
+    v.style.opacity = String(clamp(tf.opacidad * multOpacidad, 0, 1))
+  }
+
+  /** El recorte del clip, como en el export: el pedazo de la fuente que llena el cuadro (`object-fit: cover` sobre él). */
+  function verRecorte(v: HTMLMediaElement, c: CropClip | undefined) {
+    recortes.current.set(v, c)
+    const pct = (n: number) => `${(Math.max(0, n) * 100).toFixed(2)}%`
+    const caja = c ? `inset(${pct(c.y)} ${pct(1 - c.x - c.w)} ${pct(1 - c.y - c.h)} ${pct(c.x)})` : ''
+    v.style.setProperty('object-view-box', caja)
+  }
+
+  /** El color de un clip en un cuadro (sus valores y su filtro) como `filter` de CSS, también el de un lienzo. */
+  function filtroCss(tf: ReturnType<typeof transformDe>, fx: string | undefined): string {
     const filtrosCss: string[] = []
     if (Math.abs(tf.brillo) >= 0.005) filtrosCss.push(`brightness(${(1 + tf.brillo).toFixed(3)})`)
     if (Math.abs(tf.contraste - 1) >= 0.005) filtrosCss.push(`contrast(${tf.contraste.toFixed(3)})`)
     if (Math.abs(tf.saturacion - 1) >= 0.005) filtrosCss.push(`saturate(${tf.saturacion.toFixed(3)})`)
-    const fx = seg.color?.filtro
     const k = clamp(tf.intensidad, 0, 1)
     if (fx && fx !== 'ninguno' && k > 0.005) {
       if (fx === 'calido') filtrosCss.push(`sepia(${(0.28 * k).toFixed(3)}) saturate(${(1 + 0.18 * k).toFixed(3)})`)
@@ -977,27 +982,32 @@ export function MonitorRecortes(props: {
       else if (fx === 'bn') filtrosCss.push(`grayscale(${k.toFixed(3)})`)
       else if (fx === 'sepia') filtrosCss.push(`sepia(${k.toFixed(3)})`)
     }
-    v.style.filter = filtrosCss.join(' ')
-    const trKf = `translate(${(tf.x * 100).toFixed(2)}%, ${(tf.y * 100).toFixed(2)}%) scale(${tf.escala.toFixed(3)}) rotate(${tf.rotacion.toFixed(1)}deg)`
-    v.style.transform = extraTransform ? `${extraTransform} ${trKf}` : trKf
-    v.style.opacity = String(clamp(tf.opacidad * multOpacidad, 0, 1))
+    return filtrosCss.join(' ')
+  }
+
+  /** Lo que se ve de `v` (su foto o su video) y su pedazo que llena un cuadro de `w`×`h`; `null` sin datos aún. */
+  function imagenDe(v: HTMLVideoElement, w: number, h: number) {
+    const foto = fotoDe(v)
+    const [vw, vh] = foto ? [foto.naturalWidth, foto.naturalHeight] : [v.videoWidth, v.videoHeight]
+    if (!vw || !vh) return null
+    const fuente: CanvasImageSource = foto ?? v
+    return { fuente, pedazo: encuadre(vw, vh, w, h, recortes.current.get(v)) }
   }
 
   /**
    * Lo que xfade pinta píxel a píxel y con opacidades no sale: el video se ve por su lienzo, que toma la imagen que le
-   * dio `aplicarVisual` (opacidad, transformación, recorte, color y orden), mientras el video sigue sonando detrás,
+   * dio `aplicarVisual` (opacidad, transformación, encuadre, color y orden), mientras el video sigue sonando detrás,
    * transparente. En `pixelize`, su mosaico: cada cuadro con el color de su centro, como xfade (se reduce sin suavizar
    * y se vuelve a agrandar). En `dissolve`, lo que entra solo en los píxeles que ya pasaron (`MascaraDisolver`).
    */
   function pintarLienzo(v: HTMLVideoElement, efecto: Lienzo | null) {
     const c = v === va.current ? la.current : lb.current
     if (!c) return
-    const foto = fotoDe(v)
     if (!efecto) {
       if (!c.hidden) c.hidden = true
       return
     }
-    for (const k of ['opacity', 'transform', 'clipPath', 'filter', 'zIndex'] as const) c.style[k] = v.style[k]
+    for (const k of ['opacity', 'transform', 'filter', 'zIndex'] as const) c.style[k] = v.style[k]
     v.style.opacity = '0'
     if (c.hidden) {
       const tam = tamLienzo(refMonitor.current, tamExport.current.w, tamExport.current.h)
@@ -1012,13 +1022,8 @@ export function MonitorRecortes(props: {
     const { width: w, height: h } = c
     ctx.globalCompositeOperation = 'source-over'
     ctx.clearRect(0, 0, w, h)
-    // Una foto se pinta como la recorta el export (que llene el cuadro); un video, como lo pone `object-fit: contain`.
-    const fuente: CanvasImageSource = foto ?? v
-    const [vw, vh] = foto ? [foto.naturalWidth, foto.naturalHeight] : [v.videoWidth, v.videoHeight]
-    if (!vw || !vh) return
-    const k = foto ? Math.max(w / vw, h / vh) : Math.min(w / vw, h / vh)
-    const [dw, dh] = [vw * k, vh * k]
-    const [dx, dy] = [(w - dw) / 2, (h - dh) / 2]
+    const im = imagenDe(v, w, h)
+    if (!im) return
     if ('bloque' in efecto) {
       const lado = efecto.bloque * Math.min(w, h)
       const [nx, ny] = [Math.ceil(w / lado), Math.ceil(h / lado)]
@@ -1035,7 +1040,7 @@ export function MonitorRecortes(props: {
       // Sin suavizar, cada píxel del mosaico toma el del video en el centro de su cuadro.
       mc.imageSmoothingEnabled = false
       mc.setTransform(1 / lado, 0, 0, 1 / lado, 0, 0)
-      mc.drawImage(fuente, dx, dy, dw, dh)
+      mc.drawImage(im.fuente, ...im.pedazo, 0, 0, w, h)
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(m, 0, 0, nx, ny, 0, 0, nx * lado, ny * lado)
     } else {
@@ -1044,9 +1049,99 @@ export function MonitorRecortes(props: {
       ctx.putImageData(new ImageData(ms.alfa, w, h), 0, 0)
       ctx.globalCompositeOperation = 'source-in'
       ctx.imageSmoothingEnabled = true
-      ctx.drawImage(fuente, dx, dy, dw, dh)
+      ctx.drawImage(im.fuente, ...im.pedazo, 0, 0, w, h)
       ctx.globalCompositeOperation = 'source-over'
     }
+  }
+
+  /**
+   * El cuadro entero de una transición nueva, como lo arma `ventana_transicion` de `unir.py`: cada lado, su cuadro ya
+   * hecho (su encuadre, su color y sus keyframes, sobre negro) en un lienzo aparte; luego los dos, movidos, desenfocados
+   * y fundidos con los números del export (`cuadroTransicion`). Los lienzos de los lados llevan alrededor un margen que
+   * repite el borde del cuadro: ahí el desenfoque lee lo mismo que `gblur`, no transparente.
+   */
+  function pintarUnion(u: UnionCompuesta<HTMLVideoElement> | null) {
+    const c = lu.current
+    if (!c) return
+    const tam = u && !ocultoRef.current ? tamLienzo(refMonitor.current, tamExport.current.w, tamExport.current.h) : null
+    if (!u || !tam) {
+      if (!c.hidden) c.hidden = true
+      return
+    }
+    const { w, h } = tam
+    if (c.width !== w || c.height !== h) {
+      c.width = w
+      c.height = h
+    }
+    const ctx = c.getContext('2d')
+    if (!ctx) return
+    const lado = Math.min(w, h)
+    const m = Math.ceil(3 * SIGMA_TRANSICION * lado)
+    /** Un lienzo de trabajo del cuadro con su margen, en negro y con el origen en la esquina del cuadro. */
+    const hoja = (n: number) => {
+      lienzos.current.lados[n] ??= document.createElement('canvas')
+      const l = lienzos.current.lados[n]
+      if (l.width !== w + 2 * m || l.height !== h + 2 * m) {
+        l.width = w + 2 * m
+        l.height = h + 2 * m
+      }
+      const g = l.getContext('2d') as CanvasRenderingContext2D
+      g.setTransform(1, 0, 0, 1, m, m)
+      g.globalAlpha = 1
+      g.filter = 'none'
+      g.fillStyle = 'black'
+      g.fillRect(-m, -m, w + 2 * m, h + 2 * m)
+      return { l, g }
+    }
+    /** El borde del cuadro, repetido por todo el margen. */
+    const repetirBorde = ({ l, g }: ReturnType<typeof hoja>) => {
+      g.setTransform(1, 0, 0, 1, 0, 0)
+      g.globalAlpha = 1
+      g.filter = 'none'
+      g.imageSmoothingEnabled = false
+      g.drawImage(l, m, m, 1, h, 0, m, m, h)
+      g.drawImage(l, m + w - 1, m, 1, h, m + w, m, m, h)
+      g.drawImage(l, 0, m, w + 2 * m, 1, 0, 0, w + 2 * m, m)
+      g.drawImage(l, 0, m + h - 1, w + 2 * m, 1, 0, m + h, w + 2 * m, m)
+      g.imageSmoothingEnabled = true
+    }
+    /** `translate() scale() rotate()` desde el centro del cuadro, como en CSS y en `perspectiva_fija`. */
+    const mover = (g: CanvasRenderingContext2D, x: number, y: number, escala: number, grados: number) => {
+      g.translate(w / 2 + x, h / 2 + y)
+      g.scale(escala, escala)
+      g.rotate((grados * Math.PI) / 180)
+      g.translate(-w / 2, -h / 2)
+    }
+    const cuadro = (n: number, { v, seg, t }: UnionCompuesta<HTMLVideoElement>['sale']) => {
+      const p = hoja(n)
+      const im = seg && imagenDe(v, w, h)
+      if (!im) return p
+      const tf = transformDe(seg, t)
+      mover(p.g, tf.x * w, tf.y * h, tf.escala, tf.rotacion)
+      p.g.globalAlpha = clamp(tf.opacidad, 0, 1)
+      p.g.filter = filtroCss(tf, seg.color?.filtro) || 'none'
+      p.g.drawImage(im.fuente, ...im.pedazo, 0, 0, w, h)
+      return p
+    }
+    const poner = (g: CanvasRenderingContext2D, p: ReturnType<typeof hoja>, l: LadoTransicion, peso: number) => {
+      if (l.sigma > 0) repetirBorde(p)
+      g.save()
+      mover(g, Math.round(l.x * w), Math.round(l.y * h), l.escala, l.angulo)
+      g.globalAlpha = peso
+      if (l.sigma > 0) {
+        g.filter = `blur(${l.sigma * lado}px)`
+        g.drawImage(p.l, -m, -m)
+      } else g.drawImage(p.l, m, m, w, h, 0, 0, w, h)
+      g.restore()
+    }
+    const { sale, entra, peso, sigma } = u.cuadro
+    // Latigazo desenfoca los dos ya juntos: se arman en su propia hoja.
+    const junto = sigma > 0 ? hoja(2) : null
+    const g = junto?.g ?? ctx
+    poner(g, cuadro(0, u.sale), sale, 1)
+    poner(g, cuadro(1, u.entra), entra, peso)
+    if (junto) poner(ctx, junto, { x: 0, y: 0, escala: 1, angulo: 0, sigma }, 1)
+    c.hidden = false
   }
 
   /** La capa de imagen de `v` si enseña una foto; `null` si se ve el video. */
@@ -1069,15 +1164,15 @@ export function MonitorRecortes(props: {
     }
   }
 
-  /** La foto se ve como el motor deja a su video: opacidad, transformación, recorte, color, orden y máscara. */
+  /** La foto se ve como el motor deja a su video: opacidad, transformación, encuadre, color, orden y máscara. */
   function espejo() {
     for (const [v, f] of [
       [va.current, ia.current],
       [vb.current, ib.current]
     ] as const) {
       if (!v || !f || f.hidden) continue
-      for (const k of ['opacity', 'transform', 'clipPath', 'filter', 'zIndex', 'maskImage'] as const)
-        f.style[k] = v.style[k]
+      for (const k of ['opacity', 'transform', 'filter', 'zIndex', 'maskImage'] as const) f.style[k] = v.style[k]
+      f.style.setProperty('object-view-box', v.style.getPropertyValue('object-view-box'))
     }
   }
 
@@ -1095,7 +1190,9 @@ export function MonitorRecortes(props: {
       gananciaClip: gananciaClipEn,
       fondo,
       lienzo: pintarLienzo,
-      imagen: ponerFoto
+      imagen: ponerFoto,
+      tamano: { ancho: tamExport.current.w, alto: tamExport.current.h },
+      componer: pintarUnion
     }
   }
 
@@ -1108,58 +1205,79 @@ export function MonitorRecortes(props: {
     return salidas[e.i] + localOutDe(e, seg, v, performance.now())
   }
 
-  /** El segundo de la fuente del clip que suena al segundo `t` de salida (el programa aplanado de los tramos). */
-  function fuenteDeSalida(t: number): { src: string; t: number; seg: SegProg; localOut: number } | null {
-    const p = progRef.current
-    let i = p.findIndex((_, j) => t < salidas[j] + p[j].d)
-    if (i < 0) i = p.length - 1
-    while (i + 1 < p.length && salidas[i + 1] <= t) i++ // en el solape de una transición gana el clip que entra
-    const seg = p[i]
-    if (!seg) return null
-    const localOut = clamp(t - salidas[i], 0, seg.d)
-    if (seg.imagen) return { src: seg.src, t: 0, seg, localOut }
-    if (seg.congelarEn !== undefined) {
-      return { src: seg.src, t: Math.max(0, seg.congelarEn), seg, localOut }
+  /** Pone en `v`, en pausa, el segundo `local` del tramo `seg`. Si hay que cambiar de archivo, busca al tener sus datos.
+   *  `listo` avisa cuando el cuadro ya está. */
+  function colocar(
+    env: Entorno<HTMLVideoElement>,
+    v: HTMLVideoElement,
+    seg: SegProg,
+    local: number,
+    listo?: () => void
+  ) {
+    const cambia = ponerFuente(env, v, seg)
+    if (seg.imagen) {
+      const f = fotoDe(v)
+      if (!listo || !f || f.complete) return listo?.()
+      return void f.decode().then(listo, listo)
     }
-    const srcT = seg.reversa
-      ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
-      : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
-    return { src: seg.src, t: srcT, seg, localOut }
-  }
-
-  /**
-   * El fotograma del segundo `t` de salida, en pausa, en el video de arriba (el otro se oculta). Si hay que cambiar de
-   * archivo, busca al tener sus datos. `listo` avisa cuando el cuadro ya está.
-   */
-  function mostrar(t: number, listo?: () => void) {
-    const f = fuenteDeSalida(t)
-    const env = motor()
-    if (env) solo(env, env.a)
-    espejo()
-    if (!f || !env) return listo?.()
-    const v = env.a
-    eng.current.prep = ''
-    reponer(env, v, 1, f.seg, f.localOut)
-    // Una foto ya está: no hay cuadro que buscar.
-    if (f.seg.imagen) {
-      ponerFuente(env, v, f.seg)
-      espejo()
-      return listo?.()
-    }
-    destino.current = f.t
+    destino.current.set(v, segundoDe(seg, local))
     const ir = () => {
+      const t = destino.current.get(v) ?? 0
       v.pause()
-      if (!v.seeking && Math.abs(v.currentTime - destino.current) < 0.001) return listo?.()
+      if (!v.seeking && Math.abs(v.currentTime - t) < 0.001) return listo?.()
       // Al terminar de buscar, el cuadro se pinta en el siguiente repintado de la página: ahí ya se ve.
       if (listo) v.addEventListener('seeked', () => requestAnimationFrame(() => listo()), { once: true })
-      v.currentTime = destino.current
+      v.currentTime = t
     }
-    if (ponerFuente(env, v, f.seg) || v.readyState < HTMLMediaElement.HAVE_METADATA) {
+    if (cambia || v.readyState < HTMLMediaElement.HAVE_METADATA) {
       v.onloadedmetadata = () => {
         v.onloadedmetadata = null
         ir()
       }
     } else ir()
+  }
+
+  /**
+   * El fotograma del segundo `t` de salida, en pausa (`cuadroEn`, lo mismo que se ve al sonar). Un tramo solo va en un
+   * video y el otro se oculta; dentro de una unión van los dos y su mezcla se pinta cuando ya están. `listo` avisa cuando
+   * el cuadro ya está.
+   */
+  function mostrar(t: number, listo?: () => void) {
+    const p = progRef.current
+    const c = cuadroEn(p, salidas, t)
+    const env = motor()
+    const vez = ++pedido.current
+    if (!c || !env) {
+      if (env) solo(env, env.a)
+      return listo?.()
+    }
+    const seg = p[c.i]
+    // El video que ya tiene el archivo del tramo no lo carga otra vez.
+    const tiene = (v: HTMLVideoElement) => v.getAttribute('src') === seg.src
+    const v = !tiene(env.a) && tiene(env.b) ? env.b : env.a
+    eng.current.prep = ''
+    if (!c.entra) {
+      solo(env, v)
+      reponer(env, v, 1, seg, c.local)
+      colocar(env, v, seg, c.local, listo)
+      espejo()
+      return
+    }
+    const entra = v === env.a ? env.b : env.a
+    const sigue = p[c.i + 1]
+    const { local, pr } = c.entra
+    let faltan = 2
+    const ya = () => {
+      if (--faltan) return
+      if (vez === pedido.current) {
+        apilarUnion(seg.tipo, v, entra)
+        mezcla(env, v, entra, pr, seg.tipo, 0, 0, seg, sigue, c.local, local)
+        espejo()
+      }
+      listo?.()
+    }
+    colocar(env, v, seg, c.local, ya)
+    colocar(env, entra, sigue, local, ya)
   }
 
   /**
@@ -1298,31 +1416,15 @@ export function MonitorRecortes(props: {
     parar()
     const p = progRef.current
     if (!p.length) return
-    let i = p.findIndex((_, j) => desde < salidas[j] + p[j].d)
-    if (i < 0) i = p.length - 1
-    const seg = p[i]
-    const localOut = clamp(Math.max(0, desde - salidas[i]), 0, seg.d)
-    const ahora = performance.now()
-    eng.current = estadoInicial(i, ahora - localOut * 1000)
     const env = motor()
-    if (!env || !seg) return
-    const a = env.a
-    solo(env, a)
-    ponerFuente(env, a, seg)
-    const quieto = seg.imagen || seg.congelarEn !== undefined || seg.reversa
-    a.playbackRate = quieto ? 1 : seg.vel
-    if (!seg.imagen)
-      a.currentTime =
-        seg.congelarEn !== undefined
-          ? seg.congelarEn
-          : seg.reversa
-            ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
-            : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
-    const gIni = gananciaClipEn(seg.clipNombre, localOut, seg.d)
-    reponer(env, a, gIni, seg, localOut)
+    if (!env) return
+    // El cuadro en pausa que aún cargaba ya no hace falta: al llegar pararía el video.
+    pedido.current++
+    env.a.onloadedmetadata = env.b.onloadedmetadata = null
+    const e = arrancar(env, p, salidas, desde, performance.now())
+    if (!e) return
+    eng.current = e
     espejo()
-    if (!quieto) void a.play().catch(() => {})
-    else a.pause()
     sincronizarExtras(desde)
     setTermino(false)
     setSonando(true)
@@ -1672,19 +1774,20 @@ export function MonitorRecortes(props: {
                   )
                 ) : (
                   <>
-                    <video ref={va} playsInline preload="auto" />
+                    <video ref={va} className="monitor-clip" playsInline preload="auto" />
                     <img ref={ia} className="monitor-foto" alt="" hidden />
                     <canvas ref={la} className="monitor-lienzo" hidden />
-                    <video ref={vb} playsInline preload="auto" style={{ opacity: 0 }} />
+                    <video ref={vb} className="monitor-clip" playsInline preload="auto" style={{ opacity: 0 }} />
                     <img ref={ib} className="monitor-foto" alt="" hidden />
                     <canvas ref={lb} className="monitor-lienzo" hidden />
+                    <canvas ref={lu} className="monitor-lienzo monitor-union" hidden />
                   </>
                 )}
                 {!props.videoOculto &&
                   (() => {
                     const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
                     const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
-                    const tfAct = segAct ? interpolarTransform(segAct.keyframes, localAct, segAct.color) : null
+                    const tfAct = segAct ? transformDe(segAct, localAct) : null
                     const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
                     return (
                       <div className="monitor-capas" aria-hidden="true">

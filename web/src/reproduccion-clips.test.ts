@@ -3,13 +3,21 @@
 // —el de mayor `zIndex` y, a igual, el que va después en la página, como `.monitor`— y si es el que suena. Y lo que
 // exporta `unir.py`: dónde empieza cada tramo y el color de cada cuadro de un fundido, como xfade.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { rutaPython } from '../../server/medios.ts'
 import {
   type AjusteClip,
   ajusteBase,
   CORTE_SUTIL,
+  CURVAS_ANIM,
   type ClipRecorte,
   calcularPosiciones,
+  type LadoTransicion,
+  keyframesDeAnimacion,
+  PARAMS_TRANSICION,
+  type ParamsTransicion,
   type PistaAudio
 } from '../../shared/recortes.ts'
 import { SEGUNDOS_VIDEO } from '../../shared/imagen-video.ts'
@@ -25,6 +33,7 @@ import {
   paso,
   programaDe,
   type SegProg,
+  type UnionCompuesta,
   type Video
 } from './reproduccion-clips.ts'
 
@@ -60,9 +69,20 @@ class VideoDePrueba implements Video {
   }
 }
 
-function entorno(): Entorno<VideoDePrueba> & { a: VideoDePrueba; b: VideoDePrueba; blanco: boolean } {
+type EntornoDePrueba = Entorno<VideoDePrueba> & {
+  blanco: boolean
+  /** La unión nueva que se ve en el lienzo de la unión, o `null` (`Entorno.componer`). */
+  union: UnionCompuesta<VideoDePrueba> | null
+}
+
+function entorno(): EntornoDePrueba {
   return {
     blanco: false,
+    union: null,
+    tamano: { ancho: 1080, alto: 1920 },
+    componer(u) {
+      this.union = u
+    },
     fondo(blanco) {
       this.blanco = blanco
     },
@@ -956,4 +976,296 @@ test('una foto no tiene velocidad, reversa ni congelado; duplicarla sí', () => 
   })
   assert.deepEqual(motor.controlesDeClip('video'), { velocidad: true, reversa: true, congelar: true, duplicar: true })
   assert.deepEqual(motor.controlesDeClip(undefined), { velocidad: true, reversa: true, congelar: true, duplicar: true })
+})
+
+/* ---------- Las 5 transiciones nuevas en la previa, con la cuenta del export (Spec 22.D2) ---------- */
+
+/** Un caso para `delExport`: la transición con sus ajustes, sus `F` cuadros y el tamaño del video. */
+type CasoUnion = { tipo: string; params: ParamsTransicion; F: number; W: number; H: number }
+/** Un cuadro de la unión según el grafo de `unir.py`: las 4 esquinas de cada lado (con sus 2 px de borde), las σ en px
+ *  de video y lo que pesa lo que entra. */
+type CuadroDelExport = {
+  sale: [number, number][]
+  entra: [number, number][]
+  sigmas: { sale: number; entra: number; junto: number }
+  peso: number
+}
+
+/**
+ * Lo que pinta el export en cada cuadro de cada caso: no una copia de la cuenta, sino las expresiones del grafo que
+ * devuelve `ventana_transicion` de `unir.py`, evaluadas cuadro a cuadro.
+ */
+const LEER_GRAFO = `
+import json, math, re, sys
+sys.path.insert(0, sys.argv[1])
+import unir
+FN = {"si": lambda c, a, b: a if c else b, "lt": lambda a, b: a < b, "pow": pow, "floor": math.floor, "abs": abs,
+      "cos": math.cos, "sin": math.sin}
+def val(e, **v):
+    e = re.sub(r"\\bin\\b", "_in", re.sub(r"\\bif\\(", "si(", e))
+    return eval(e, {"__builtins__": {}}, {**FN, **v})
+def caso(c):
+    F, W, H = c["F"], c["W"], c["H"]
+    fs = unir.ventana_transicion(c["tipo"], unir.params_transicion(c["tipo"], c["params"]), F, W, H, 30, "a", "b", "s", 1)
+    g = ";".join(fs)
+    def sigma(n, k):
+        m = re.search(r"\\[" + n + str(k) + r"\\]trim=[^\\[]*?gblur=sigma=([\\d.]+)", g)
+        return float(m[1]) if m else 0.0
+    borde = [(-2, -2), (W + 2, -2), (-2, H + 2), (W + 2, H + 2)]
+    out = []
+    for k in range(F):
+        sale = entra = borde
+        pila = re.search(r"\\[(\\w+)\\]\\[(\\w+)\\]([hv])stack=inputs=2,crop=\\d+:\\d+:x='?([^':]+)'?:y='?([^':]+)'?:exact", g)
+        if pila:
+            x, y = val(pila[4], n=k), val(pila[5], n=k)
+            lejos = (W, 0) if pila[3] == "h" else (0, H)
+            sitio = {pila[1]: (-x, -y), pila[2]: (lejos[0] - x, lejos[1] - y)}
+            sale, entra = ([(p + sitio[n][0], q + sitio[n][1]) for p, q in borde] for n in ("t1a", "t1b"))
+        lados = [f for f in fs if "perspective=" in f]
+        if lados:
+            def esquinas(f):
+                e = dict(re.findall(r"([xy]\\d)='([^']+)'", f))
+                # perspective da el sitio en el cuadro con borde: el del video está 2 px antes.
+                return [(val(e[f"x{n}"], _in=k + 1) - 2, val(e[f"y{n}"], _in=k + 1) - 2) for n in range(4)]
+            sale, entra = (esquinas(next(f for f in lados if f.startswith(f"[t1{n}]"))) for n in "ab")
+        dur = re.search(r"xfade=transition=fade:duration=([\\d.]+):offset=0", g)
+        out.append({"sale": sale, "entra": entra, "peso": k / 30 / float(dur[1]) if dur else 1,
+                    "sigmas": {"sale": sigma("t1s", k), "entra": sigma("t1r", k), "junto": sigma("t1l", k)}})
+    return out
+print(json.dumps([caso(c) for c in json.load(sys.stdin)]))
+`
+const python = rutaPython()
+const hayPython = spawnSync(python, ['--version']).status === 0
+
+function delExport(casos: CasoUnion[]): CuadroDelExport[][] {
+  const scripts = join(import.meta.dirname, '..', '..', 'skills', 'video-base', 'scripts')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', LEER_GRAFO, scripts], {
+    encoding: 'utf8',
+    input: JSON.stringify(casos),
+    maxBuffer: 256 * 1024 * 1024
+  })
+  assert.equal(r.status, 0, r.stderr)
+  return JSON.parse(r.stdout)
+}
+
+/** Las 4 esquinas de un lado como lo pinta la previa, con los 2 px de borde del export, en px de un video de `W`×`H`. */
+function esquinasDe(l: LadoTransicion, W: number, H: number): [number, number][] {
+  const a = (l.angulo * Math.PI) / 180
+  return [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1]
+  ].map(([sx, sy]) => {
+    const [px, py] = [sx * (W / 2 + 2), sy * (H / 2 + 2)]
+    return [
+      W / 2 + l.x * W + l.escala * (px * Math.cos(a) - py * Math.sin(a)),
+      H / 2 + l.y * H + l.escala * (px * Math.sin(a) + py * Math.cos(a))
+    ]
+  })
+}
+
+test('22.D2: cada transición nueva pinta cada cuadro con los números del export, en todas sus direcciones', {
+  skip: !hayPython
+}, () => {
+  const casos: CasoUnion[] = []
+  for (const [tipo, base] of Object.entries(PARAMS_TRANSICION))
+    for (const [W, H] of [
+      [1080, 1920],
+      [1920, 1080],
+      [1080, 1080]
+    ])
+      for (const dir of base.dirs ?? [undefined])
+        for (const { id: curva } of CURVAS_ANIM)
+          for (const fuerza of base.fuerza === undefined ? [undefined] : [0, base.fuerza, 1])
+            casos.push({ tipo, params: { dir, curva, fuerza }, F: 11, W, H })
+  const mal: string[] = []
+  const peor = { esquina: 0, sigma: 0, peso: 0 }
+  delExport(casos).forEach((cuadros, n) => {
+    const { tipo, params, F, W, H } = casos[n]
+    const env = entorno()
+    env.tamano = { ancho: W, alto: H }
+    const seg = { ...programa(1)[0], tipo, params }
+    cuadros.forEach((x, k) => {
+      mezcla(env, env.a, env.b, k / F, tipo, 1, 1, seg, seg)
+      const c = env.union?.cuadro
+      assert.ok(c, `${tipo} no se pinta`)
+      assert.equal(env.union?.sale.v, env.a)
+      assert.equal(env.union?.entra.v, env.b)
+      const lejos = (l: LadoTransicion, es: [number, number][]) =>
+        Math.max(...esquinasDe(l, W, H).map(([px, py], j) => Math.hypot(px - es[j][0], py - es[j][1])))
+      const lado = Math.min(W, H)
+      const dif = {
+        esquina: Math.max(lejos(c.sale, x.sale), lejos(c.entra, x.entra)),
+        sigma: Math.max(
+          Math.abs(c.sale.sigma * lado - x.sigmas.sale),
+          Math.abs(c.entra.sigma * lado - x.sigmas.entra),
+          Math.abs(c.sigma * lado - x.sigmas.junto)
+        ),
+        peso: Math.abs(c.peso - x.peso)
+      }
+      for (const q of ['esquina', 'sigma', 'peso'] as const) peor[q] = Math.max(peor[q], dif[q])
+      // Las expresiones del grafo van con 4 a 6 decimales: es todo lo que puede haber entre los dos.
+      if (dif.esquina > 0.1 || dif.sigma > 1e-4 || dif.peso > 1e-4)
+        mal.push(`${tipo} ${JSON.stringify(params)} ${W}×${H}, cuadro ${k} de ${F}: ${JSON.stringify(dif)}`)
+    })
+  })
+  assert.deepEqual(mal.slice(0, 5), [], `lo que más se aparta: ${JSON.stringify(peor)}`)
+})
+
+/** Dónde empieza cada tramo del programa en la salida, como `salidas` del monitor. */
+const salidasDe = (p: SegProg[]) => {
+  const S = [0]
+  for (let i = 1; i < p.length; i++) S.push(S[i - 1] + p[i - 1].d - p[i - 1].tr)
+  return S
+}
+
+test('22.D2: una unión se ve igual sonando, en pausa, al recorrerla y al arrancar en medio, con sus ajustes', () => {
+  const clips = ['esc-01', 'esc-02', 'esc-03'].map((n) => clip(n, 3))
+  for (const tipo of [...Object.keys(PARAMS_TRANSICION), 'fade', 'slideleft']) {
+    const params: ParamsTransicion | undefined =
+      tipo in PARAMS_TRANSICION ? { curva: 'lineal', ...(tipo === 'giro' ? { dir: 'izquierda' } : {}) } : undefined
+    const ajustes = { 'esc-01': { transicion: tipo, transicionDur: 0.35, transicionParams: params } }
+    const p = programaDe(calcularPosiciones(clips, ajustes), ajustes, (c) => c.ruta, 30)
+    assert.deepEqual(p[0].params, params)
+    const S = salidasDe(p)
+    const ver = (env: EntornoDePrueba) => ({
+      cuadro: env.union?.cuadro,
+      a: env.a.style.opacity,
+      b: env.b.style.opacity,
+      ta: env.a.style.transform,
+      tb: env.b.style.transform
+    })
+    const env = entorno()
+    env.a.src = p[0].src
+    void env.a.play()
+    const e = estadoInicial(0, 0)
+    let vistos = 0
+    for (let ms = CUADRO; ms < 3600; ms += CUADRO) {
+      env.a.avanzar(CUADRO)
+      env.b.avanzar(CUADRO)
+      paso(e, p, env, ms)
+      if (!e.blend) {
+        assert.equal(env.union, null, `${tipo}: la unión sigue a la vista fuera de ella`)
+        continue
+      }
+      vistos++
+      // En pausa, el mismo segundo: los mismos tramos, el mismo avance y la misma pintura.
+      const t = S[1] + (ms - e.t0) / 1000
+      const c = motor.cuadroEn(p, S, t)
+      assert.ok(c?.entra, `${tipo}: en pausa no se ve la unión en ${t.toFixed(3)} s`)
+      assert.equal(c.i, 0)
+      const quieto = entorno()
+      mezcla(quieto, quieto.a, quieto.b, c.entra.pr, tipo, 0, 0, p[0], p[1], c.local, c.entra.local)
+      const [x, y] = [ver(env), ver(quieto)]
+      const nums = (v: unknown) => (JSON.stringify(v).match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number)
+      for (const [k, v] of nums(x).entries())
+        assert.ok(Math.abs(v - nums(y)[k]) < 1e-6, `${tipo}: ${v} y en pausa ${nums(y)[k]}`)
+    }
+    // 0,35 s a 30 cuadros: el export hace 11 cuadros en las nuevas (0,3667 s) y deja 0,35 s en las de xfade.
+    const dura = tipo in PARAMS_TRANSICION ? 11 / 30 : 0.35
+    assert.ok(Math.abs(vistos / 60 - dura) <= 1.5 / 60, `${tipo}: la unión se vio ${vistos} cuadros`)
+    // Arrancar en medio de la unión sigue desde ahí, no la empieza otra vez.
+    const otra = entorno()
+    const t = S[1] + 0.2
+    const m = motor.arrancar(otra, p, S, t, 1000)
+    assert.ok(m?.blend, `${tipo}: arrancó fuera de la unión`)
+    assert.ok(Math.abs(otra.a.currentTime - t) < 1e-9 && Math.abs(otra.b.currentTime - 0.2) < 1e-9)
+    assert.ok(!otra.a.paused && !otra.b.paused)
+    paso(m, p, otra, 1000)
+    const c = motor.cuadroEn(p, S, t)
+    assert.ok(c?.entra)
+    assert.ok(Math.abs((1000 - m.t0) / m.dur - c.entra.pr) < 1e-9)
+    paso(m, p, otra, 1000 + dura * 1000)
+    assert.equal(m.i, 1)
+    assert.equal(otra.union, null)
+  }
+})
+
+test('22.D2: en la unión, una foto y una reversa siguen su propio reloj, no empiezan de nuevo', () => {
+  const casos: [ClipRecorte[], Record<string, Partial<AjusteClip>>][] = [
+    [[foto('imagen-1', 2), clip('esc-02', 3)], { 'imagen-1': { hasta: 2, transicion: 'zoom' } }],
+    [
+      [clip('esc-01', 2), clip('esc-02', 3)],
+      { 'esc-01': { reversa: true, transicion: 'zoom' }, 'esc-02': { reversa: true } }
+    ]
+  ]
+  for (const [clips, ajustes] of casos) {
+    const p = programaDe(calcularPosiciones(clips, ajustes), ajustes, (c) => c.ruta, 30)
+    const env = entorno()
+    const e = motor.arrancar(env, p, salidasDe(p), 0, 0)
+    assert.ok(e)
+    let vistos = 0
+    for (let ms = CUADRO; ms < 2200; ms += CUADRO) {
+      if (!p[0].reversa) env.b.avanzar(CUADRO)
+      paso(e, p, env, ms)
+      if (!env.union) continue
+      vistos++
+      // Lo que sale va por el final de su tramo; lo que entra, por su principio.
+      assert.ok(Math.abs(env.union.sale.t - Math.min(2, ms / 1000)) < 1e-6, `sale en ${env.union.sale.t}`)
+      assert.ok(Math.abs(env.union.entra.t - (ms - e.t0) / 1000) < 1e-6)
+      if (p[0].reversa) {
+        assert.ok(
+          Math.abs(env.a.currentTime - Math.max(0, 2 - ms / 1000)) <= 0.07,
+          `a ${ms | 0} ms, ${env.a.currentTime}`
+        )
+        assert.ok(Math.abs(env.b.currentTime - (3 - env.union.entra.t)) <= 0.07)
+      }
+    }
+    assert.ok(vistos > 20)
+  }
+})
+
+test('22.D2: Desvanecer acaba en el final del bloque también recortado, con cortes y con velocidad', () => {
+  const keyframes = keyframesDeAnimacion('desvanecer', 4)
+  const casos: Partial<AjusteClip>[] = [
+    { keyframes },
+    { keyframes, hasta: 2.5 },
+    { keyframes, desde: 1, quita: [[2, 2.5]] },
+    { keyframes, velocidad: 2 },
+    { keyframes, cortes: [{ t: 2 }] }
+  ]
+  for (const a of casos) {
+    const pos = calcularPosiciones([clip('esc-01', 4)], { 'esc-01': a })
+    const p = programaDe(pos, { 'esc-01': a }, (c) => c.ruta)
+    // Por bloque: su último tramo acaba transparente y 0,6 s antes de su final aún se ve entero.
+    for (const e of pos.eff) {
+      const suyos = p.splice(0, e.segs.length)
+      const op = (t: number) => {
+        let s = 0
+        for (const x of suyos) {
+          if (t <= s + x.d + 1e-9) return motor.transformDe(x, t - s).opacidad
+          s += x.d
+        }
+        return Number.NaN
+      }
+      const dice = `${JSON.stringify({ ...a, keyframes: 0 })}, bloque de ${e.d} s`
+      assert.ok(op(e.d) < 0.01, `${dice}: al final se ve ${op(e.d)}`)
+      assert.ok(op(e.d - 0.3) > 0.05 && op(e.d - 0.3) < 0.95, `${dice}: a la mitad se ve ${op(e.d - 0.3)}`)
+      assert.equal(op(e.d - 0.61), 1, dice)
+    }
+  }
+})
+
+test('22.D2: un video llena el cuadro como en el export: su recorte, `scale` hasta cubrirlo y `crop` al centro', () => {
+  const crops = [undefined, { x: 0.075, y: 0.075, w: 0.85, h: 0.85 }, { x: 0.2, y: 0, w: 0.4, h: 1 }]
+  for (const [vw, vh] of [
+    [1920, 1080],
+    [1080, 1920],
+    [640, 480]
+  ])
+    for (const [w, h] of [
+      [1080, 1920],
+      [1920, 1080],
+      [1080, 1080]
+    ])
+      for (const c of crops) {
+        // `crop=iw*w:ih*h:iw*x:ih*y,scale=W:H:force_original_aspect_ratio=increase,crop=W:H` (unir.py).
+        const [cx, cy, cw, ch] = [(c?.x ?? 0) * vw, (c?.y ?? 0) * vh, (c?.w ?? 1) * vw, (c?.h ?? 1) * vh]
+        const k = Math.max(w / cw, h / ch)
+        const esperado = [cx + (cw - w / k) / 2, cy + (ch - h / k) / 2, w / k, h / k]
+        const da = motor.encuadre(vw, vh, w, h, c)
+        for (const [j, v] of esperado.entries())
+          assert.ok(Math.abs(v - da[j]) < 1e-6, `${vw}×${vh} en ${w}×${h}: ${da} ≠ ${esperado}`)
+      }
 })

@@ -839,6 +839,74 @@ export function normalizarParamsTransicion(tipo: string | undefined, crudo: unkn
   return Object.keys(out).length ? out : undefined
 }
 
+/** La σ de un desenfoque de transición con toda su fuerza, en partes del lado corto del cuadro (`sigma_max` de
+ *  `ventana_transicion`), y lo que gira Giro con toda la suya, en grados. */
+export const SIGMA_TRANSICION = 0.04
+const GIRO_TRANSICION = 180
+
+/** Un lado de la unión (lo que sale o lo que entra) en un cuadro: su cuadro entero, ya con su recorte, su color y sus
+ *  keyframes, movido `x`, `y` (en partes del ancho y del alto), con su escala y su ángulo (grados, en el sentido de las
+ *  agujas) desde el centro, y desenfocado con `sigma` (en partes del lado corto). */
+export type LadoTransicion = { x: number; y: number; escala: number; angulo: number; sigma: number }
+/** Un cuadro de una transición nueva: los dos lados, lo que pesa lo que entra encima de lo que sale (0 a 1) y la σ del
+ *  desenfoque de los dos juntos (Latigazo). */
+export type CuadroTransicion = { sale: LadoTransicion; entra: LadoTransicion; peso: number; sigma: number }
+
+/** Cuántos cuadros dura en el export una transición nueva de `dur` segundos (`funde` en `unir.py`). */
+export const cuadrosTransicion = (dur: number, fps: number) =>
+  Math.max(1, Math.round((Math.round(dur * 1000) * fps) / 1000))
+
+/**
+ * Cómo pinta el export la transición nueva `tipo` (con sus ajustes `crudo`) en el avance `u` (0 a 1), en un video de
+ * `ancho`×`alto`: las cuentas de `ventana_transicion` de `unir.py`, que están en la cabecera de esa parte. La vista
+ * previa pinta esto (`web/src/reproduccion-clips.ts`), y su test lo compara con el grafo del export. `undefined` en las
+ * de xfade.
+ */
+export function cuadroTransicion(
+  tipo: string,
+  crudo: ParamsTransicion | undefined,
+  u: number,
+  ancho: number,
+  alto: number
+): CuadroTransicion | undefined {
+  const base = PARAMS_TRANSICION[tipo]
+  if (!base) return undefined
+  const { dir, curva = 'suave', fuerza = 0 } = { ...base, ...normalizarParamsTransicion(tipo, crudo) }
+  const e = curvaAnim(curva, u)
+  const quieto: LadoTransicion = { x: 0, y: 0, escala: 1, angulo: 0, sigma: 0 }
+  const sigma = SIGMA_TRANSICION * fuerza
+  if (tipo === 'empuje' || tipo === 'latigazo') {
+    // Los dos pegados se corren píxeles enteros del video hacia `dir`: lo que entra viene justo detrás.
+    const eje = dir === 'izquierda' || dir === 'derecha' ? 'x' : 'y'
+    const lado = eje === 'x' ? ancho : alto
+    const hacia = dir === 'izquierda' || dir === 'arriba' ? -1 : 1
+    const corre = Math.floor(e * lado + 0.5) / lado
+    return {
+      sale: { ...quieto, [eje]: hacia * corre },
+      entra: { ...quieto, [eje]: hacia * (corre - 1) },
+      peso: 1,
+      sigma: tipo === 'latigazo' ? sigma * 4 * e * (1 - e) : 0
+    }
+  }
+  if (tipo === 'desenfoque')
+    return { sale: { ...quieto, sigma: sigma * e }, entra: { ...quieto, sigma: sigma * (1 - e) }, peso: u, sigma: 0 }
+  if (tipo === 'zoom')
+    return {
+      sale: { ...quieto, escala: 1 + fuerza * e },
+      entra: { ...quieto, escala: 1 + fuerza * (1 - e) },
+      peso: u,
+      sigma: 0
+    }
+  // Giro: cada uno con la escala justa para que no se vean esquinas negras.
+  const theta = GIRO_TRANSICION * fuerza * (dir === 'derecha' ? 1 : -1)
+  const largo = Math.max(ancho, alto) / Math.min(ancho, alto)
+  const girado = (angulo: number): LadoTransicion => {
+    const a = (angulo * Math.PI) / 180
+    return { ...quieto, angulo, escala: Math.abs(Math.cos(a)) + largo * Math.abs(Math.sin(a)) }
+  }
+  return { sale: girado(theta * e), entra: girado(-theta * (1 - e)), peso: u, sigma: 0 }
+}
+
 /** El nombre de todas: el corte, las del menú y las 9 que salieron de él, que una unión de antes conserva. */
 export const TRANSICIONES_UI: [string, string][] = [
   ['', 'Corte'],

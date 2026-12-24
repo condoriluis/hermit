@@ -1216,6 +1216,7 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
       hasta: r.hasta,
       transicion: r.transicion,
       ...(r.transicionDur ? { transicionDur: r.transicionDur } : {}),
+      ...(r.transicionParams ? { transicionParams: r.transicionParams } : {}),
       finAuto,
       quita: r.quita,
       cortes: r.cortes,
@@ -2533,7 +2534,8 @@ export function recortes(
             duracion: Math.round(e.d * 100) / 100,
             segs: e.segs,
             transicion: e.transicion,
-            transicionDur: e.transicionDur
+            transicionDur: e.transicionDur,
+            ...(e.transicionParams ? { transicionParams: e.transicionParams } : {})
           })),
           audios: doc.audios ?? [],
           textos: doc.textos ?? [],
