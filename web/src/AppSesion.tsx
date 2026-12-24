@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useCallback, useMemo, useState } from 'react'
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import type { Card, Model, SessionMeta } from '../../shared/types'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
@@ -9,12 +9,13 @@ import { esDeEstudio, Estudio } from './Estudio' // panel de etapas
 import { BotonNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador' // navegador de cada hilo
 import { ReferenciaVideo } from './Referencia'
 import { Composer, Icon } from './Composer'
-import { ultimoMensaje } from './composer-teclas'
+import { type Escrito, sinCarpeta, ultimoMensaje } from './composer-teclas'
 import { pedirMejora } from './etiquetas'
 import { GastoDelHilo } from './GastoDelHilo'
 import { NombreDelHilo } from './Renombrar'
 import { MarcaAgente } from './Logos'
 import type { IrAlEstudio } from './FinDeTurno'
+import type { AccionesHilo } from './MensajeUsuario'
 import { Timeline } from './Timeline'
 import { Pedir } from './AppBarra'
 import { elegidoAMano, go, guardarRespuesta, leerRespuesta } from './AppBase'
@@ -24,12 +25,12 @@ const SIN_TAREAS: string[] = []
 
 /**
  * El borrador de un mensaje que ya salió. El campo lo vacía él mismo, salvo si cambiaste de hilo mientras se mandaba: sin
- * esto, al volver estaría ahí como si no hubiera salido. Si ya dice otra cosa, se queda.
+ * esto, al volver estaría ahí como si no hubiera salido. Si ya dice otra cosa, se queda; y si había algo aparte, vuelve.
  */
 function olvidarEnviado(id: string, text: string, images: string[]) {
   const d = leerRespuesta(id)
   if (d?.text.trim() === text && d.images.map((i) => i.path).join('\n') === images.join('\n'))
-    guardarRespuesta(id, { html: '', text: '', images: [] })
+    guardarRespuesta(id, d.aparte ?? { html: '', text: '', images: [] })
 }
 
 /**
@@ -62,6 +63,22 @@ export const SessionView = memo(function SessionView({
   const onResponder = useMemo(
     () => (pendiente || deImagen ? undefined : (text: string) => mandar(id, { text }, 'queda')),
     [id, pendiente, deImagen]
+  )
+  // Lo que se hace con un mensaje del chat: vuelve al campo del compositor, o sale otra vez con lo que hay delante ahora.
+  const alCampo = useRef<((m: Escrito) => void) | undefined>(undefined)
+  const acciones = useMemo<AccionesHilo | undefined>(
+    () =>
+      pendiente || deImagen
+        ? undefined
+        : { editar: (m) => alCampo.current?.(m), reenviar: (m) => mandar(id, m, 'queda') },
+    [id, pendiente, deImagen]
+  )
+  const { cwd = '', carpeta: laSuya, lote } = session ?? {}
+  const delLote = lote?.carpeta
+  const limpiar = useCallback(
+    (primero: string) =>
+      sinCarpeta(primero, { cwd, carpeta: laSuya, lote: delLote ? ({ carpeta: delLote } as typeof lote) : undefined }),
+    [cwd, laSuya, delLote]
   )
   const navegador = useNavegadorAbierto(id)
   if (!session) return <div className="empty">{fallo ? `No se pudo abrir este hilo: ${fallo}` : 'Cargando…'}</div>
@@ -105,6 +122,8 @@ export const SessionView = memo(function SessionView({
         subagente={subagente}
         onSubagente={onSubagente}
         onResponder={onResponder}
+        acciones={bloqueo ? undefined : acciones}
+        limpiar={limpiar}
       />
       {/* Oculto y no quitado: guarda lo que escribías, y una cita del subagente le llega. */}
       <div className="session-composer" hidden={!!subagente}>
@@ -164,7 +183,8 @@ export const SessionView = memo(function SessionView({
             draft={leerRespuesta(session.id)}
             onDraft={(d) => guardarRespuesta(session.id, d)}
             onChoice={(c) => api(`/api/sessions/${session.id}/model`, c).then(() => elegidoAMano(c))}
-            onUltimo={() => ultimoMensaje(eventos.lista(session.id))}
+            onUltimo={() => ultimoMensaje(eventos.lista(session.id), limpiar)}
+            alCampo={alCampo}
             onStop={() => api(`/api/sessions/${session.id}/stop`, {})}
             onSend={(text, _choice, images) =>
               mandar(session.id, { text, images }).then(() => olvidarEnviado(session.id, text, images))

@@ -1,4 +1,4 @@
-import type { AgentEvent, Entrega } from '../../shared/types'
+import type { AgentEvent, Entrega, SessionMeta } from '../../shared/types'
 
 /**
  * Las teclas del campo del chat y la marca de un mensaje mandado a mitad del turno. Sin React ni página, probado en
@@ -60,10 +60,29 @@ const CHAT_ENCIMA = '[data-chat="encima"]'
 /** Si el Escape es de otra cosa que está abierta, y no del campo. */
 export const algoEncima = (campo: Element) => !!campo.closest(CHAT_ENCIMA) || !!document.querySelector(ENCIMA)
 
+/** Un mensaje como lo escribió el usuario, para copiarlo, corregirlo o mandarlo otra vez. */
+export type Escrito = { text: string; images: string[] }
+
+/**
+ * El primer mensaje de un hilo, sin la línea que Hermit le puso detrás (`server/rutas/sesiones.ts`): `Carpeta:` con la
+ * del video, y en un lote, `Lote: video 1 de 3. Carpeta:`. Una que escribió el usuario, con otra carpeta, se queda.
+ */
+export function sinCarpeta(text: string, hilo: Pick<SessionMeta, 'cwd' | 'carpeta' | 'lote'>): string {
+  const linea = /(?:^|\n+)(?:Lote: video \d+ de \d+\. )?Carpeta: ([^\n]+?)\s*$/.exec(text)
+  const suyas = [hilo.carpeta, hilo.lote?.carpeta].filter(Boolean)
+  if (!linea || !suyas.length) return text
+  const [, dentroDe, nombre] = /^(?:(.*)[\\/])?([^\\/]*)$/.exec(linea[1])!
+  // El hilo pudo cambiar luego de carpeta: la de entonces también estaba en su `cwd`.
+  return dentroDe === hilo.cwd.replace(/[\\/]$/, '') || suyas.includes(nombre) ? text.slice(0, linea.index) : text
+}
+
 /** El último mensaje del hilo, para volver a mandarlo. Sin lo que había delante en el estudio: irá lo de ahora. */
-export function ultimoMensaje(events: AgentEvent[] = []): { text: string; images: string[] } | undefined {
-  const e = events.findLast((e) => e.t === 'user')
-  return e?.t === 'user' ? { text: e.text, images: e.images ?? [] } : undefined
+export function ultimoMensaje(events: AgentEvent[] = [], limpiar = (primero: string) => primero): Escrito | undefined {
+  const i = events.findLastIndex((e) => e.t === 'user')
+  const e = events[i]
+  if (e?.t !== 'user') return undefined
+  const primero = events.findIndex((e) => e.t === 'user') === i
+  return { text: primero ? limpiar(e.text) : e.text, images: e.images ?? [] }
 }
 
 /** Un archivo adjunto viaja en el texto como su ruta entre comillas. Los grupos: la ruta y su nombre. */

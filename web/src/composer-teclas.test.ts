@@ -9,8 +9,8 @@ import { startAcp } from '../../server/acp.ts'
 import type { Adaptador, AgentOptions, AgentRun } from '../../server/agent.ts'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import { Sessions } from '../../server/sessions.ts'
-import type { AgentEvent, Entrega } from '../../shared/types.ts'
-import { type Campo, marcas, queHace, type Tecla, TEXTO_MARCA, ultimoMensaje } from './composer-teclas.ts'
+import type { AgentEvent, Entrega, SessionMeta } from '../../shared/types.ts'
+import { type Campo, marcas, queHace, sinCarpeta, type Tecla, TEXTO_MARCA, ultimoMensaje } from './composer-teclas.ts'
 import { buildTimeline } from './items.ts'
 
 const tecla = (key: string, mas: Partial<Tecla> = {}): Tecla => ({
@@ -69,6 +69,34 @@ test('el último mensaje vuelve con sus imágenes y sin lo que había delante en
     text: 'dos',
     images: ['/a.png']
   })
+})
+
+test('el primer mensaje vuelve sin la línea de la carpeta que le puso Hermit, y nada más', () => {
+  const hilo = { cwd: '/trabajo/clips', carpeta: 'mango' }
+  const linea = '\n\nCarpeta: /trabajo/clips/mango'
+  assert.equal(sinCarpeta(`Hazlo\n\nFormato: vertical${linea}`, hilo), 'Hazlo\n\nFormato: vertical')
+  assert.equal(sinCarpeta('Carpeta: /trabajo/clips/mango', hilo), '')
+  const windows = { cwd: 'C:\\t\\clips', carpeta: 'mango' }
+  assert.equal(sinCarpeta('Hazlo\n\nCarpeta: C:\\t\\clips\\mango', windows), 'Hazlo')
+  // El hilo cambió luego de carpeta, o es de los que guardaban solo el nombre.
+  assert.equal(sinCarpeta(`Hazlo${linea}`, { ...hilo, carpeta: 'otra' }), 'Hazlo')
+  assert.equal(sinCarpeta('Hazlo\n\nCarpeta: mango', hilo), 'Hazlo')
+  const lote = { cwd: '/trabajo/clips', lote: { carpeta: 'l-1' } as SessionMeta['lote'] }
+  const deLote = 'Enlace: https://x.test\n\nLote: video 1 de 3. Carpeta: /trabajo/clips/l-1'
+  assert.equal(sinCarpeta(deLote, lote), 'Enlace: https://x.test')
+  // Lo que escribió el usuario se queda: otra carpeta, a mitad del texto, o en un hilo sin carpeta propia.
+  for (const [t, h] of [
+    ['Usa esto\n\nCarpeta: /fotos/mango', { ...hilo, carpeta: 'otra' }],
+    ['Carpeta: /trabajo/clips/mango\n\nhazlo', hilo],
+    [`Hazlo${linea}`, { cwd: '/trabajo/clips' }]
+  ] as const)
+    assert.equal(sinCarpeta(t, h), t)
+})
+
+test('solo se limpia el primero del hilo', () => {
+  const limpiar = (t: string) => t.toUpperCase()
+  assert.equal(ultimoMensaje([empieza, de('uno')], limpiar)?.text, 'UNO')
+  assert.equal(ultimoMensaje([de('uno'), de('dos')], limpiar)?.text, 'dos')
 })
 
 const texto = (id: string, parent?: string): AgentEvent => ({ t: 'text', id, delta: 'x', parent })
