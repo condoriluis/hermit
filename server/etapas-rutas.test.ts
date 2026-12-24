@@ -149,6 +149,7 @@ beforeEach(async () => {
 async function pedir(ruta: string, cuerpo?: unknown, method = cuerpo === undefined ? 'GET' : 'POST') {
   const r = await fetch(`${base}/api/sessions/${ruta}`, {
     method,
+    signal: AbortSignal.timeout(20_000),
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
   })
   const texto = await r.text()

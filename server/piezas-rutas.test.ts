@@ -153,7 +153,11 @@ beforeEach(async () => {
 
 /** Lo que contesta una ruta: su estado, su cuerpo y sus cabeceras. */
 async function pedir(ruta: string, cuerpo?: unknown, method = cuerpo === undefined ? 'GET' : 'POST') {
-  const r = await fetch(base + ruta, { method, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) })
+  const r = await fetch(base + ruta, {
+    method,
+    signal: AbortSignal.timeout(20_000),
+    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
+  })
   const texto = await r.text()
   let datos: any
   try {
