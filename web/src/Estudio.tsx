@@ -10,6 +10,7 @@ import {
   type Fase,
   type SessionMeta
 } from '../../shared/types'
+import { chatSinVer, vistoAlAbrir } from './chat-sin-ver'
 import { Editor } from './Editor'
 import { useEscritos, useEventos } from './eventos'
 import { CarpetaDelHilo, EtapaCuerpo, useAvance, usePasos, type Pasos } from './Etapas'
@@ -153,7 +154,8 @@ export function Estudio({
   // El ancho del estudio, medido antes de pintar. Pasado lo que piden los dos a la vez ya no cambia nada: se topa ahí
   // para no redibujar el estudio en cada paso de una ventana ancha.
   const estudio = useRef<HTMLDivElement>(null)
-  const [espacio, setEspacio] = useState(CENTRO_MIN + CHAT_MAX)
+  const [medido, setEspacio] = useState(0)
+  const espacio = medido || CENTRO_MIN + CHAT_MAX
   useLayoutEffect(() => {
     const el = estudio.current
     if (!el) return
@@ -224,6 +226,21 @@ export function Estudio({
   const encima = reparto.encima && !chatFuera
   const columnasGrid = chatFuera || encima ? 'minmax(0, 1fr) 0px' : `minmax(0, 1fr) ${reparto.chat}px`
 
+  // Cerrado, el botón dice si el agente escribió o preguntó algo; al abrirlo, ya está visto.
+  const visto = useRef<number>(undefined)
+  const sinVer = chatFuera ? chatSinVer(events, visto.current ?? vistoAlAbrir(events)) : null
+  useEffect(() => {
+    if (!medido || !events.length) return
+    if (!chatFuera) visto.current = events.length
+    else visto.current ??= vistoAlAbrir(events)
+  }, [events, chatFuera, medido])
+  const avisoChat =
+    sinVer === 'pregunta'
+      ? 'el agente espera tu respuesta'
+      : sinVer === 'mensaje'
+        ? 'el agente escribió algo nuevo'
+        : ''
+
   // Al abrirlo encima, el foco entra al chat; al cerrarlo, vuelve al botón.
   const alternarChat = () => {
     if (!reparto.encima) return toggleColapsar()
@@ -264,13 +281,13 @@ export function Estudio({
             ref={botonChat}
             className={`estudio-toggle-chat ${chatFuera ? 'on' : ''}`}
             disabled={editorOculta}
-            aria-label="Chat del hilo"
+            aria-label={avisoChat ? `Chat del hilo: ${avisoChat}` : 'Chat del hilo'}
             aria-expanded={!chatFuera}
             title={
               editorOculta
                 ? 'El chat se oculta solo en el editor'
                 : chatFuera
-                  ? 'Mostrar chat'
+                  ? `Mostrar chat${avisoChat && `: ${avisoChat}`}`
                   : encima
                     ? 'Ocultar chat (Escape)'
                     : 'Ocultar chat para pantalla completa'
@@ -278,6 +295,7 @@ export function Estudio({
             onClick={alternarChat}
           >
             <Icono de="panelDerecho" />
+            {sinVer && <span className="dot unread" />}
           </button>
         </>
       )}
