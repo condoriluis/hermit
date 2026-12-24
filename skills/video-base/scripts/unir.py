@@ -2533,26 +2533,63 @@ def guardar_transcripciones(revision: Path, nuevas: dict) -> None:
 
 
 def _en_salida(bloques_: list[dict], clip, w: dict) -> tuple[float, float, bool] | None:
-    """El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`) y si cabe entera en él, o nada si su
-    mitad cae en lo recortado, en un congelado o en reversa. Es `palabraEnSalida` de shared/recortes.ts."""
+    """El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`) y si se oye entera, o nada si su mitad
+    cae en lo recortado, en un congelado o en reversa. La que cruza un corte se oye entera entre los dos pedazos y se ve
+    en el de su mitad (#321). Es `palabraEnSalida` de shared/recortes.ts."""
     medio = (w["s"] + w["e"]) / 2
+    tramo, oido = None, 0.0
     for b in bloques_:
         if b["clip"] != clip or not b["normal"]:
             continue
         off = 0.0
         for a, z in b["segs"]:
-            if a <= medio < z:
+            oido += max(0.0, min(w["e"], z) - max(w["s"], a))
+            if tramo is None and a <= medio < z:
                 s = _r2(b["S"] + (off + max(w["s"], a) - a) / b["vel"])
-                entera = w["s"] >= a - 0.001 and w["e"] <= z + 0.001
-                return s, _r2(max(s + 0.01, b["S"] + (off + min(w["e"], z) - a) / b["vel"])), entera
+                tramo = s, _r2(max(s + 0.01, b["S"] + (off + min(w["e"], z) - a) / b["vel"]))
             off += z - a
-    return None
+    return (*tramo, oido >= w["e"] - w["s"] - 0.002 - 1e-9) if tramo else None
+
+
+def _alargar(x: dict, bloques_: list[dict], previa, sig) -> dict | None:
+    """La línea corta `x` con el mínimo, si le cabe en su clip entre la de antes y la siguiente: crece hacia delante y,
+    si no hay sitio, hacia atrás. Es `alargar` de shared/recortes.ts."""
+    propios = [b for b in bloques_ if b["clip"] == x["ancla"]["clip"] and b["normal"]]
+    desde = min(_r2(b["S"]) for b in propios)
+    hasta = max(_r2(b["S"] + sum(z - a for a, z in b["segs"]) / b["vel"]) for b in propios)
+    if isinstance(sig, dict):
+        hasta = min(hasta, float(sig.get("inicio") or 0))
+    if isinstance(previa, dict):
+        desde = max(desde, float(previa.get("fin") or 0))
+    ini = x["inicio"]
+    fin = min(hasta, _r2(ini + MIN_LINEA_SUB))
+    if fin - ini < MIN_LINEA_SUB - 1e-9:
+        fin = hasta
+        ini = math.floor((hasta - MIN_LINEA_SUB) * 100 + 1e-6) / 100
+        if ini < desde - 1e-9:
+            return None
+    ws = x["ancla"]["palabras"]
+    en = [math.floor((ini + ((fin - ini) * k) / len(ws)) * 1000 + 0.5) / 1000 for k in range(len(ws) + 1)]
+    return {**x, "inicio": ini, "fin": fin, "palabras": [{**w, "s": en[k], "e": en[k + 1]} for k, w in enumerate(ws)]}
+
+
+def _juntar(a: dict, b: dict, de: dict) -> dict:
+    """Dos líneas seguidas del mismo clip en una, con el id y lo demás de `de` (`juntarLineas` de shared/recortes.ts)."""
+    return {**de, "inicio": a["inicio"], "fin": b["fin"], "texto": f"{a['texto']} {b['texto']}",
+            "palabras": a["palabras"] + b["palabras"],
+            "ancla": {"clip": de["ancla"]["clip"], "palabras": a["ancla"]["palabras"] + b["ancla"]["palabras"]}}
+
+
+def _clip_de(x) -> str | None:
+    """El clip al que está anclada la línea, o nada."""
+    return x["ancla"].get("clip") if isinstance(x, dict) and isinstance(x.get("ancla"), dict) else None
 
 
 def proyectar_subtitulos(subs: list[dict], bloques_: list[dict]) -> list[dict]:
     """Las líneas en el montaje de este export (`proyectarSubtitulos` de shared/recortes.ts): una con `ancla` (su clip y
     sus palabras en segundos de la fuente) va donde caen sus palabras y pierde las recortadas; sin ninguna palabra
-    entera, o más corta que `MIN_LINEA_SUB`, se va, y ninguna pasa del inicio de la siguiente. Sin
+    entera se va, y ninguna pasa del inicio de la siguiente. La que así dura menos que `MIN_LINEA_SUB` va con la vecina
+    de su clip que tiene al lado; si está suelta se alarga hasta él, y solo se va si tampoco hay sitio. Sin
     ancla, tal cual: sin ninguna anclada, la misma lista, y un proyecto de antes se exporta igual. `bloques_`: los del
     montaje, cada uno con su `clip`, sus `segs`, su segundo de salida `S`, su `vel` y si es `normal` (ni congelado ni
     en reversa)."""
@@ -2581,9 +2618,12 @@ def proyectar_subtitulos(subs: list[dict], bloques_: list[dict]) -> list[dict]:
                     "texto": " ".join(w["t"] for w in vistas), "palabras": vistas,
                     "ancla": {"clip": ancla.get("clip"), "palabras": quedan}})
     out.sort(key=lambda x: float(x.get("inicio") or 0) if isinstance(x, dict) else 0.0)
-    # De atrás adelante: cada línea acaba, como mucho, donde empieza la siguiente que se queda.
+    # De atrás adelante: cada línea acaba, como mucho, donde empieza la siguiente que se queda (`out[i + 1]`).
     lineas: list = []
-    for x in reversed(out):
+    i = len(out)
+    while i > 0:
+        i -= 1
+        x = out[i]
         sig = lineas[0] if lineas else None
         if isinstance(x, dict) and isinstance(sig, dict) and not x.get("ref") and float(x.get("fin") or 0) > float(sig.get("inicio") or 0):
             fin = sig["inicio"]
@@ -2591,8 +2631,26 @@ def proyectar_subtitulos(subs: list[dict], bloques_: list[dict]) -> list[dict]:
             if isinstance(x.get("palabras"), list):
                 x["palabras"] = [{**w, "e": fin} if float(w.get("e") or 0) > fin else w
                                  for w in x["palabras"] if isinstance(w, dict) and float(w.get("s") or 0) < fin]
-        if isinstance(x, dict) and isinstance(x.get("ancla"), dict) and float(x["fin"]) - float(x["inicio"]) < MIN_LINEA_SUB - 1e-9:
-            continue
+        clip = _clip_de(x)
+        if clip is not None and x["fin"] - x["inicio"] < MIN_LINEA_SUB - 1e-9:
+            corta, otra = out[i], out[i + 1] if i + 1 < len(out) else None
+            # La de antes de su clip: en una transición puede haber en medio una del otro.
+            j = next((k for k in range(i - 1, -1, -1) if _clip_de(out[k]) == clip), None)
+            al_previo = corta["inicio"] - out[j]["fin"] if j is not None else math.inf
+            a_la_otra = otra["inicio"] - corta["fin"] if _clip_de(otra) == clip else math.inf
+            x = None if min(al_previo, a_la_otra) < MIN_LINEA_SUB else _alargar(x, bloques_, out[i - 1] if i else None, sig)
+            if x is None:
+                if al_previo < MIN_LINEA_SUB and al_previo <= a_la_otra:
+                    out[j] = _juntar(out[j], corta, out[j])
+                    del out[i]
+                elif a_la_otra < MIN_LINEA_SUB:
+                    # La junta se mira de nuevo, en el lugar de las dos.
+                    out[i : i + 2] = [_juntar(corta, otra, otra)]
+                    lineas.pop(0)
+                    i += 1
+                else:
+                    del out[i]
+                continue
         lineas.insert(0, x)
     return lineas
 
