@@ -105,7 +105,6 @@ test('bajarArchivo lanza con el estado si la respuesta es mala, y no da su cuerp
  * `EditorPortada` y `PanelMedios` llegan con la Spec 22.
  */
 const PENDIENTES = new Set([
-  'ClipsEnVivo.tsx',
   'Etapas.tsx',
   'MisPublicaciones.tsx',
   'archivos.ts',

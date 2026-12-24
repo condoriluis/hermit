@@ -1,4 +1,14 @@
-import { Fragment, type CSSProperties, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  type CSSProperties,
+  memo,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import Hls from 'hls.js'
 import { NAVEGADOR_CLIPS, type VivoClip, type VivoEstado, type VivoSegmento } from '../../shared/types'
@@ -9,6 +19,7 @@ import { ACENTOS_CLIP } from '../../shared/clips'
 import { mmss } from '../../shared/formato'
 import { abrirNavegador, hayNavegador, PanelNavegador, useNavegadorAbierto, verEnNavegador } from './Navegador'
 import { urlPieza } from './archivos'
+import { pedirCara, ponerTexto, sinTexto } from './envivo'
 import { escuchar, type Senales } from './senales'
 
 /**
@@ -219,17 +230,14 @@ function VistaClip({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // La posición del crop «quien habla» (0–1 del recorrido), la que mide el servidor sobre el buffer.
   const posCara = useRef({ x: 0.5, y: 0.5 })
+  // Si hay stream, no cuál: cada aviso de estado trae un objeto nuevo, y con él se preguntaba otra vez.
+  const hayStream = !!stream
   useEffect(() => {
-    if (reencuadre !== 'persona' || directo || !stream) return
+    if (reencuadre !== 'persona' || directo || !hayStream) return
     let vivo = true
     const preguntar = async () => {
-      try {
-        const r = await fetch(`/api/en-vivo/cara?formato=${formato}`)
-        const d = (await r.json()) as { x?: number; y?: number }
-        if (vivo && typeof d?.x === 'number') posCara.current = { x: d.x, y: typeof d.y === 'number' ? d.y : 0.5 }
-      } catch {
-        /* el live puede estar reiniciando el buffer: se vuelve a preguntar en el siguiente turno */
-      }
+      const pos = await pedirCara(formato)
+      if (vivo && pos) posCara.current = pos
     }
     void preguntar()
     const t = setInterval(() => void preguntar(), 2500)
@@ -237,7 +245,7 @@ function VistaClip({
       vivo = false
       clearInterval(t)
     }
-  }, [reencuadre, formato, directo, stream])
+  }, [reencuadre, formato, directo, hayStream])
   useEffect(() => {
     const cv = canvasRef.current
     const v = video.current
@@ -342,6 +350,56 @@ function VistaClip({
 /** El nombre del archivo de un clip listo, para su `<video>` (por `/api/piezas/archivo`, el mismo de las piezas). */
 const srcDe = (clip: VivoClip) => (clip.archivo ? urlPieza(clip.archivo, { t: clip.t }) : undefined)
 
+/** Una frase. Recibe sus datos sueltos: solo se dibuja otra vez si el servidor la corrige. */
+const Frase = memo(function Frase({ start, text }: { start: number; text: string }) {
+  return (
+    <p className="envivo-frase">
+      <span className="envivo-marca muted">{mmss(start)}</span> {text}
+    </p>
+  )
+})
+
+/**
+ * La transcripción, aparte del formulario: un live de horas junta miles de frases, y escribir una letra o recibir un aviso
+ * de estado no debe dibujarlas. Por eso todo lo que recibe es estable (`cargando` y `nota`, lo de `sinTexto`, son valores
+ * sueltos y solo van sin frases).
+ */
+const Transcripcion = memo(function Transcripcion({
+  texto,
+  cargando,
+  nota,
+  caja,
+  onScroll
+}: {
+  texto: VivoSegmento[]
+  cargando?: boolean
+  nota?: string
+  caja: RefObject<HTMLDivElement | null>
+  onScroll(): void
+}) {
+  return (
+    <div className="envivo-texto" ref={caja} onScroll={onScroll} aria-live="polite" aria-label="Transcripción en vivo">
+      {texto.length ? (
+        texto.map((s, i) => <Frase key={i} start={s.start} text={s.text} />)
+      ) : cargando ? (
+        // Mientras el directo se estabiliza o llega la primera frase (~1 min), líneas-hueso como una transcripción de
+        // verdad (marca de tiempo + texto) en vez de un texto que parpadea.
+        <div className="envivo-huesos" aria-label="Cargando la transcripción">
+          {[0, 1].map((i) => (
+            <div key={i} className="envivo-hueso-linea">
+              <i className="envivo-hueso-marca" />
+              <i className="envivo-hueso-texto" style={{ width: `${84 - i * 22}%` }} />
+            </div>
+          ))}
+          <p className="muted small envivo-huesos-nota">{nota}</p>
+        </div>
+      ) : (
+        <p className="muted small envivo-texto-vacio">{nota}</p>
+      )}
+    </div>
+  )
+})
+
 export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
   const [vivo, setVivo] = useState<VivoCompleto | null>(null)
   const [texto, setTexto] = useState<VivoSegmento[]>([])
@@ -407,10 +465,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
       })
     }
     const alTexto = (p: Senales['envivo-texto']) => {
-      setTexto((t) => {
-        if (p.desde > t.length) return t // un hueco: se resincroniza con el próximo GET
-        return [...t.slice(0, p.desde), ...p.segmentos]
-      })
+      setTexto((t) => ponerTexto(t, p)) // con un hueco no cambia: se resincroniza con el próximo GET
     }
     const dejarVivo = escuchar('envivo', alVivo)
     const dejarTexto = escuchar('envivo-texto', alTexto)
@@ -427,10 +482,11 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
     if (el && alFinal.current) el.scrollTop = el.scrollHeight
   }, [texto])
 
-  const alBajar = () => {
+  // Siempre la misma función: con una nueva en cada dibujo, `Transcripcion` se dibujaría también.
+  const alBajar = useCallback(() => {
     const el = textoRef.current
     alFinal.current = !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 40
-  }
+  }, [])
 
   // La vista previa: el m3u8 del live con hls.js (Chromium no reproduce HLS solo); en Safari, nativo.
   useEffect(() => {
@@ -532,6 +588,9 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
   // Las últimas palabras del segmento más reciente de la transcripción: la maqueta subtitula con lo que
   // el live está diciendo ahora mismo, no con un texto de ejemplo.
   const palabrasClip = useMemo(() => (texto.at(-1)?.text ?? '').split(/\s+/).filter(Boolean).slice(-7), [texto])
+
+  // Con frases no se dice nada: así un aviso de estado no vuelve a dibujar la transcripción.
+  const espera = texto.length ? undefined : sinTexto(vivo)
 
   return (
     <div className="envivo">
@@ -739,48 +798,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
 
             {/* La transcripción y los clips, a la derecha. */}
             <section className="envivo-lado">
-              <div
-                className="envivo-texto"
-                ref={textoRef}
-                onScroll={alBajar}
-                aria-live="polite"
-                aria-label="Transcripción en vivo"
-              >
-                {texto.length === 0 ? (
-                  !vivo ? (
-                    <p className="muted small envivo-texto-vacio">La transcripción del directo aparece aquí.</p>
-                  ) : vivo.estado === 'conectando' || (vivo.voz && vivo.estado === 'en-vivo') ? (
-                    // Mientras el directo se estabiliza o llega la primera frase (~1 min), líneas-hueso como una
-                    // transcripción de verdad (marca de tiempo + texto) en vez de un texto que parpadea. Si los
-                    // trozos se amontonan, se dice cuántos van de retraso: la espera se entiende, no parece rota.
-                    <div className="envivo-huesos" aria-label="Cargando la transcripción">
-                      {[0, 1].map((i) => (
-                        <div key={i} className="envivo-hueso-linea">
-                          <i className="envivo-hueso-marca" />
-                          <i className="envivo-hueso-texto" style={{ width: `${84 - i * 22}%` }} />
-                        </div>
-                      ))}
-                      <p className="muted small envivo-huesos-nota">
-                        {vivo.vozPendientes && vivo.vozPendientes > 2
-                          ? `El transcriptor va con ${vivo.vozPendientes} trozos de retraso: la transcripción llega unos minutos detrás del directo.`
-                          : 'La primera frase tarda ~1 min: el audio se escucha en trozos de 20 s.'}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="muted small envivo-texto-vacio">
-                      {vivo.estado === 'terminado'
-                        ? 'El live terminó sin frases transcritas.'
-                        : 'Este live no trae voz transcribible: la grabación sigue.'}
-                    </p>
-                  )
-                ) : (
-                  texto.map((s, i) => (
-                    <p key={i} className="envivo-frase">
-                      <span className="envivo-marca muted">{mmss(s.start)}</span> {s.text}
-                    </p>
-                  ))
-                )}
-              </div>
+              <Transcripcion texto={texto} {...espera} caja={textoRef} onScroll={alBajar} />
 
               <div className="envivo-cuerpo">
                 <VistaClip
