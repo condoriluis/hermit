@@ -820,7 +820,7 @@ export function insertarEnLinea(
   let k = 1
   while (ajustes[`${fuente}~p${k}`] || base.some((c) => c.nombre === `${fuente}~p${k}`)) k++
   const copia = `${fuente}~p${k}`
-  const { transicionDur: _td, ...sinSalida } = aj
+  const { transicionDur: _td, transicionParams: _tp, ...sinSalida } = aj
   ajustes[nombre] = {
     ...sinSalida,
     hasta: s,
