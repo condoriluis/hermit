@@ -69,7 +69,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
-import { cuerpo, json } from './http.ts'
+import { bytes, cuerpo, json } from './http.ts'
 import { aLaPapelera, guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
@@ -172,8 +172,8 @@ type Estado = EstadoRearme
 type Clip = ClipRecorte
 
 /*
- * Los cuerpos de las rutas del Editor que trajo la Spec 15 (portada, voz y proyecto vacío), con esquema y tope como
- * pide la Spec 5 (`cuerpo(req, esquema)`). Lo demás de cada campo lo comprueba su ruta, como antes.
+ * Los cuerpos de las rutas del Editor, con esquema y tope como pide la Spec 5 (`cuerpo(req, esquema)`). El esquema dice
+ * la forma; lo demás de cada campo lo comprueba su ruta, como antes.
  */
 const DONDE = { sesion: z.string().optional(), ruta: z.string().optional(), proyecto: z.string().optional() }
 const PedidoPortada = z.object({ ...DONDE, ajustes: z.unknown().optional() })
@@ -188,6 +188,29 @@ const PedidoNuevo = z.object({
   nombre: z.unknown().optional(),
   formato: z.unknown().optional()
 })
+const PedidoHilo = z.object({ ruta: z.string().optional(), cardId: z.string().optional() })
+const OBJETO = z.record(z.string(), z.unknown())
+/** Guardar, las acciones del agente, un medio de la biblioteca, «Auto», «Rearmar» y «Cancelar». */
+const PedidoEditor = z.object({
+  ...DONDE,
+  cardId: z.string().optional(),
+  recortes: OBJETO.optional(),
+  origen: z.string().optional(),
+  id: z.string().optional(),
+  formato: z.unknown().optional(),
+  exportar: z.unknown().optional(),
+  soloAudio: z.unknown().optional(),
+  audioId: z.unknown().optional(),
+  accion: OBJETO.nullish(),
+  acciones: z.array(OBJETO).nullish()
+})
+/**
+ * Guardar pide `recortes`: sin él se escribiría un proyecto vacío encima del bueno. Dentro cabe cualquier campo, de una
+ * versión vieja o de una que aún no existe: las funciones `normalizar…` guardan lo que conocen y dejan fuera lo demás.
+ */
+const PedidoGuardar = PedidoEditor.extend({ recortes: OBJETO })
+/** El tope de lo que guarda el Editor: un video de horas, con sus subtítulos línea a línea, son pocos MB. */
+const MAX_EDITOR = 16 * 1024 * 1024
 
 /**
  * Un export en curso: el programa que corre ahora (`final.py` o `unir.py`), si se pidió cancelarlo y si ya acabó
@@ -2092,8 +2115,8 @@ export function recortes(
           portada: infoPortada(await portadaDelExport(p.proyecto, p.cardId), consulta)
         })
       }
-      const imagen = await cuerpoCrudo(req, MAX_IMAGEN)
-      if (!imagen?.length) return json(res, 400, { error: 'Sube una imagen de menos de 40 MB.' })
+      const imagen = await bytes(req, { max: MAX_IMAGEN, aviso: 'Sube una imagen de menos de 40 MB.' })
+      if (!imagen.length) return json(res, 400, { error: 'Sube una imagen de menos de 40 MB.' })
       const r = await cambiarPortada(p.proyecto, p.cardId, imagen)
       if ('error' in r) return json(res, r.status, { error: r.error })
       return json(res, 200, { ok: true, portada: infoPortada(r, consulta) })
@@ -2193,7 +2216,7 @@ export function recortes(
     // hilo propio; se le crea uno de su card que ya apunta a la carpeta del proyecto —sin mandar mensaje, así que
     // no gasta agente— y el usuario cae en su pestaña Video con la línea de tiempo y el editor.
     if (esHilo) {
-      const d = await cuerpo<{ ruta?: string; cardId?: string }>(req)
+      const d = await cuerpo(req, PedidoHilo)
       const card = cards().find((c) => c.id === d.cardId)
       const video = resolve(d.ruta ?? '')
       if (!card?.etapas?.length || !enPiezas(cards(), video))
@@ -2239,21 +2262,7 @@ export function recortes(
       ruta = qr || undefined
       proyectoParam = qp || undefined
     } else {
-      const d = await cuerpo<{
-        sesion?: string
-        ruta?: string
-        proyecto?: string
-        recortes?: unknown
-        cardId?: string
-        origen?: unknown
-        id?: unknown
-        formato?: unknown
-        exportar?: unknown
-        soloAudio?: unknown
-        audioId?: unknown
-        accion?: AccionTimeline
-        acciones?: AccionTimeline[]
-      }>(req)
+      const d = await cuerpo(req, esGuardar ? PedidoGuardar : PedidoEditor, { max: MAX_EDITOR })
       sesion = d.sesion || undefined
       ruta = d.ruta || undefined
       proyectoParam = d.proyecto || undefined
@@ -2263,7 +2272,8 @@ export function recortes(
       formatoPeticion = d.formato
       exportarPeticion = d.exportar
       audioPeticion = { soloAudio: d.soloAudio, audioId: d.audioId }
-      if (esAcciones) accionesBody = { accion: d.accion, acciones: d.acciones }
+      // Cada acción la comprueba quien la aplica: aquí solo se sabe que es un objeto.
+      if (esAcciones) accionesBody = { accion: d.accion, acciones: d.acciones } as typeof accionesBody
     }
 
     const p = proyectoDePeticion(sesion, ruta, proyectoParam)
@@ -3053,24 +3063,6 @@ function escalarPortada(imagen: Buffer, vertical: boolean, jpg: boolean): Promis
     proc.on('error', () => listo(null))
     proc.on('close', (codigo) => listo(codigo === 0 && trozos.length ? Buffer.concat(trozos) : null))
     proc.stdin.end(imagen)
-  })
-}
-
-/** El cuerpo crudo de una petición, o `null` si pasa de `max` o se corta. */
-function cuerpoCrudo(req: IncomingMessage, max: number): Promise<Buffer | null> {
-  return new Promise((listo) => {
-    const trozos: Buffer[] = []
-    let bytes = 0
-    req.on('data', (t: Buffer) => {
-      bytes += t.length
-      if (bytes <= max) trozos.push(t)
-      else {
-        req.destroy()
-        listo(null)
-      }
-    })
-    req.on('end', () => listo(Buffer.concat(trozos)))
-    req.on('error', () => listo(null))
   })
 }
 

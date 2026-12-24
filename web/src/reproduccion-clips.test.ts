@@ -1652,6 +1652,28 @@ test('22.D3: los ajustes de un clip que aún no se tocó traen su transición en
   assert.deepEqual(aj, { ...ajusteBase(), hasta: 4, ...union, cortes, fuente: 'esc-01' })
 })
 
+test('la unión se pinta cuando cada video ya lleva la imagen de su tramo, también la primera vez que se ve', () => {
+  const clips = ['esc-01', 'esc-02'].map((n) => clip(n, 3))
+  for (const tipo of Object.keys(PARAMS_TRANSICION)) {
+    const ajustes = { 'esc-01': { transicion: tipo }, 'esc-02': { crop: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 } } }
+    const p = programaDe(calcularPosiciones(clips, ajustes), ajustes, (c) => c.ruta)
+    const env = entorno()
+    // Lo que enseña cada video: el lienzo de la unión pinta su recorte (`verRecorte` e `imagenDe` del monitor).
+    const lleva = new Map<VideoDePrueba, SegProg | undefined>()
+    const pintadas: (SegProg | undefined)[][] = []
+    const { visual } = env
+    env.visual = (v, seg, ...resto) => {
+      lleva.set(v, seg)
+      visual(v, seg, ...resto)
+    }
+    env.componer = (u) => {
+      if (u) pintadas.push([lleva.get(u.sale.v), lleva.get(u.entra.v)])
+    }
+    mezcla(env, env.a, env.b, 0.5, tipo, 0, 0, p[0], p[1], 2.8, 0.2)
+    assert.deepEqual(pintadas, [[p[0], p[1]]], tipo)
+  }
+})
+
 /* ---------- Las animaciones de un clip partido (Spec 22.E2) ---------- */
 
 /** Los keyframes de un clip de 6 s con estas animaciones y uno suelto. */

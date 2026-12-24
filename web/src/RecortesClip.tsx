@@ -1112,6 +1112,60 @@ export function MonitorRecortes(props: {
     }
   }
 
+  /** El lienzo de la unión, del tamaño del monitor y listo para pintar; `null` si no se ve el video. */
+  function lienzoUnion() {
+    const c = lu.current
+    const tam = ocultoRef.current ? null : tamLienzo(refMonitor.current, tamExport.current.w, tamExport.current.h)
+    if (!c || !tam) return null
+    if (c.width !== tam.w || c.height !== tam.h) {
+      c.width = tam.w
+      c.height = tam.h
+    }
+    return c.getContext('2d')
+  }
+
+  /**
+   * Deja lo que se ve ahora en el lienzo de la unión, encima de los dos videos, mientras cargan los de otra: `mezcla` lo
+   * cambia por ella (o lo quita) cuando ya están los dos. Sin esto, al cambiar de archivo se veía el negro o un solo lado.
+   * Dice si quedó puesto.
+   */
+  function retener() {
+    const c = lu.current
+    const [a, b] = [va.current, vb.current]
+    if (!c || !a || !b || !refMonitor.current) return false
+    // Si ya se ve una unión en él, ese es el cuadro.
+    if (!c.hidden) return true
+    // Una máscara (`circle*`, `radial`) no se puede copiar: ahí se espera como antes.
+    if (a.style.maskImage || b.style.maskImage) return false
+    const ctx = lienzoUnion()
+    if (!ctx) return false
+    const { width: w, height: h } = c
+    ctx.fillStyle = getComputedStyle(refMonitor.current).backgroundColor
+    ctx.fillRect(0, 0, w, h)
+    const z = (v: HTMLVideoElement) => Number(v.style.zIndex) || 0
+    for (const v of z(a) > z(b) ? [b, a] : [a, b]) {
+      const l = v === a ? la.current : lb.current
+      // Con su lienzo a la vista (`dissolve`, `pixelize`), el video va transparente: la imagen es la de él.
+      const capa = l && !l.hidden ? l : v
+      const im = capa === v ? imagenDe(v, w, h) : null
+      if (capa === v && !im) continue
+      // La transformación, en px de pantalla y desde el centro del monitor.
+      const m = new DOMMatrix(getComputedStyle(capa).transform)
+      const k = w / refMonitor.current.clientWidth
+      ctx.save()
+      ctx.translate(w / 2 + m.e * k, h / 2 + m.f * k)
+      ctx.transform(m.a, m.b, m.c, m.d, 0, 0)
+      ctx.translate(-w / 2, -h / 2)
+      ctx.globalAlpha = Number(capa.style.opacity || 1)
+      ctx.filter = capa.style.filter || 'none'
+      if (im) ctx.drawImage(im.fuente, ...im.pedazo, 0, 0, w, h)
+      else ctx.drawImage(capa, 0, 0, w, h)
+      ctx.restore()
+    }
+    c.hidden = false
+    return true
+  }
+
   /**
    * El cuadro entero de una transición nueva, como lo arma `ventana_transicion` de `unir.py`: cada lado, su cuadro ya
    * hecho (su encuadre, su color y sus keyframes, sobre negro) en un lienzo aparte; luego los dos, movidos, desenfocados
@@ -1121,18 +1175,12 @@ export function MonitorRecortes(props: {
   function pintarUnion(u: UnionCompuesta<HTMLVideoElement> | null) {
     const c = lu.current
     if (!c) return
-    const tam = u && !ocultoRef.current ? tamLienzo(refMonitor.current, tamExport.current.w, tamExport.current.h) : null
-    if (!u || !tam) {
+    const ctx = u && lienzoUnion()
+    if (!u || !ctx) {
       if (!c.hidden) c.hidden = true
       return
     }
-    const { w, h } = tam
-    if (c.width !== w || c.height !== h) {
-      c.width = w
-      c.height = h
-    }
-    const ctx = c.getContext('2d')
-    if (!ctx) return
+    const { width: w, height: h } = c
     const lado = Math.min(w, h)
     const m = Math.ceil(3 * SIGMA_TRANSICION * lado)
     /** Un lienzo de trabajo del cuadro con su margen, en negro y con el origen en la esquina del cuadro. */
@@ -1308,8 +1356,8 @@ export function MonitorRecortes(props: {
 
   /**
    * El fotograma del segundo `t` de salida, en pausa (`cuadroEn`, lo mismo que se ve al sonar). Un tramo solo va en un
-   * video y el otro se oculta; dentro de una unión van los dos y su mezcla se pinta cuando ya están. `listo` avisa cuando
-   * el cuadro ya está.
+   * video y el otro se oculta; dentro de una unión van los dos y su mezcla se pinta cuando ya están (si hay que cargarlos,
+   * hasta entonces se queda el cuadro de antes: `retener`). `listo` avisa cuando el cuadro ya está.
    */
   function mostrar(t: number, listo?: () => void) {
     const p = progRef.current
@@ -1336,12 +1384,27 @@ export function MonitorRecortes(props: {
     const entra = v === env.a ? env.b : env.a
     const sigue = p[c.i + 1]
     const { local, pr } = c.entra
+    // Si uno de los dos aún no tiene su archivo, se sigue viendo lo de ahora hasta que estén.
+    const cargado = (w: HTMLVideoElement, s: SegProg) =>
+      !s.imagen === !fotoDe(w) && (fotoDe(w) ?? w).getAttribute('src') === s.src
+    const retenido = (!cargado(v, seg) || !cargado(entra, sigue)) && retener()
     let faltan = 2
     const ya = () => {
       if (--faltan) return
       if (vez === pedido.current) {
         apilarUnion(seg.tipo, v, entra)
         mezcla(env, v, entra, pr, seg.tipo, 0, 0, seg, sigue, c.local, local)
+        // Sin lienzo propio, la unión son los dos videos, y al que era transparente el navegador lo enseña un cuadro
+        // después: el de antes los tapa hasta que ese cuadro ya se dibujó.
+        const l = lu.current
+        if (retenido && l?.hidden) {
+          l.hidden = false
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              if (vez === pedido.current) l.hidden = true
+            })
+          )
+        }
         espejo()
       }
       listo?.()

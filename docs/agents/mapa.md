@@ -9,7 +9,7 @@ Este es el mapa:
   comprobado con zod; 1 MB por defecto), `bytes(req, { max })` y `guardarCuerpo(req, destino, { max })` (a disco, sin
   dejar el archivo a medias). Lo que pasa del tope lanza `ErrorHttp(413)`; un JSON mal escrito o con otra forma,
   `ErrorHttp(400)` con el campo. La ruta no los atrapa: `responderError` los contesta con su estado y lo demás sigue en
-  500. `cuerpo<T>(req)`, sin esquema ni tope, queda hasta la fase 5.7 y un test impide sumar llamadas nuevas.
+  500. No hay otra forma de leer un cuerpo: un test (`server/http.test.ts`) para la que va sin esquema, sin tope o a mano.
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
   carga las skills y el CLAUDE.md del usuario. Lo traduce todo a `AgentEvent`, lo único que conoce la interfaz; otro
   proveedor sería otro adaptador que cumpla `AgentRun` (`server/agent.ts`).
