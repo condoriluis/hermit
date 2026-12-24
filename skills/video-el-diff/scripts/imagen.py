@@ -21,6 +21,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+# Al final de la ruta, como en comun.py: los scripts de esta skill ganan a los de igual nombre de la base.
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
+
 AGENTE = "ElDiff/1.0 (Hermit; uso local)"
 API = "https://commons.wikimedia.org/w/api.php"
 
@@ -73,7 +77,7 @@ def main() -> None:
     if not nuevas:
         sys.exit(f"Commons no tiene fotos {'nuevas ' if antes else ''}de «{que}». Prueba en inglés, con otro nombre, "
                  f"{'con más (n), ' if antes else ''}o captura su foto de una fuente.")
-    previos.write_text(json.dumps(creditos + nuevas, ensure_ascii=False, indent=1), encoding="utf8")
+    guardar_json(previos, creditos + nuevas, salto=False)
 
     ims = []
     for c in nuevas:

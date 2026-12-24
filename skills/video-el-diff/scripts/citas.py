@@ -28,6 +28,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verificar import TEXTOS, cifras, clave, claves_de, importantes, nombra, partes, raices  # noqa: E402
 
+# Al final de la ruta, como en comun.py: los scripts de esta skill ganan a los de igual nombre de la base.
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 # Hasta dónde se junta: una cita de dos oraciones, como mucho, y no más larga que esto.
@@ -142,7 +146,7 @@ def main() -> None:
     viejas = [f for f in ya.values() if "pedido" in f]
     fichas += [f for f in ya.values() if "pedido" not in f]
     salida.parent.mkdir(parents=True, exist_ok=True)
-    salida.write_text(json.dumps(fichas, ensure_ascii=False, indent=1), encoding="utf8")
+    guardar_json(salida, fichas, salto=False)
     # citas.md: las mismas fichas en lectura, para la etapa «Datos» del estudio (el JSON lo corre verificar.py).
     lineas = ["# Datos con su cita", ""]
     for f in fichas:

@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(os.environ.get("HERMIT_SKILLS") or Path.home() / ".claude" / "skills") / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
 from hermit import MODELOS, proceso, wav16k  # noqa: E402
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -104,7 +105,7 @@ def main() -> None:
     ws = palabras(video / "public" / "assets" / "media" / "vo.wav", video)
     tx = video / "work" / "tx"
     (tx / "words_raw.json").unlink(missing_ok=True)   # snap-onsets parte de la transcripción nueva
-    (tx / "words.json").write_text(json.dumps(ws, ensure_ascii=False, indent=0), encoding="utf-8")
+    guardar_json(tx / "words.json", ws, indent=0, salto=False)
     frases, linea = [], []
     for p in ws:
         linea.append(p["w"])

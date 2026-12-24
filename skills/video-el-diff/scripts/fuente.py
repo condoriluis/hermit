@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 from comun import MODELOS, proceso, hermit, turno_youtube, wav16k
+from disco import guardar_json  # comun.py deja video-base en sys.path
 
 YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})")
 # Donde dejan sus fuentes los episodios: los vecinos de este (la carpeta de trabajo de la card; se corre en la raíz del
@@ -54,6 +55,17 @@ def copias(vid: str, carpeta: Path) -> list[Path]:
                 if f.read(len(marca)) == marca:
                     halladas.append(d)
     return halladas
+
+
+def entera(transcripcion: Path) -> bool:
+    """Si está y se puede leer: una escritura cortada pudo dejarla a medias."""
+    if not transcripcion.exists():
+        return False
+    try:
+        json.loads(transcripcion.read_text(encoding="utf8"))
+    except ValueError:
+        return False
+    return True
 
 
 def enlazar(origen: Path, carpeta: Path, archivos: tuple[str, ...]) -> None:
@@ -105,6 +117,10 @@ def main() -> None:
     url, carpeta = sys.argv[1], Path(sys.argv[2]).resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
     video, t = carpeta / "video.mp4", carpeta / "transcripcion.json"
+    if t.exists() and not entera(t):
+        print("la transcripción de antes está dañada: se hace otra vez", flush=True)
+        # Se quita, no se pisa: puede ser un enlace duro a la de otro episodio.
+        t.unlink()
     yt = YOUTUBE.search(url)
     # El de menos de 720p se intenta otra vez: es para lo que se vuelve a correr.
     bajo = bool(yt) and video.exists() and altura(carpeta) < MINIMO
@@ -125,14 +141,14 @@ def main() -> None:
 
     voz = carpeta / "voz.wav"
     if not t.exists():
-        hecha = next((d for d in otras if (d / "transcripcion.json").exists() and (d / "voz.wav").exists()), None)
+        hecha = next((d for d in otras if entera(d / "transcripcion.json") and (d / "voz.wav").exists()), None)
         if hecha:
             enlazar(hecha, carpeta, tuple(a for a in ("voz.wav", "transcripcion.json") if not (carpeta / a).exists()))
     if not voz.exists():
         wav16k(video, voz)
     if not t.exists():
         d = proceso("transcribir-ajeno.py", [str(voz)], {"modelos": str(MODELOS)})
-        t.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf8")
+        guardar_json(t, d, salto=False)
     d = json.loads(t.read_text(encoding="utf8"))
     lineas = [f"[{int(s['start'] // 60)}:{s['start'] % 60:04.1f}] {s['text']}" for s in d["segmentos"]]
     (carpeta / "transcripcion.txt").write_text("\n".join(lineas), encoding="utf8")
