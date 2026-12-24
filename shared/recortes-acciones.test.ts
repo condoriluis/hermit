@@ -992,3 +992,90 @@ test('22.D3: un ajuste de transición que no vale se niega y dice qué vale', ()
   negado('zoom', 'fuerte', /objeto/)
   negado('zoomin', { fuerza: 1 }, /zoomin.*fade.*latigazo/)
 })
+
+test('una imagen encima se añade, se mueve, se recorta, se cambia y se quita por su id (15.J1)', () => {
+  const clipsBase = [clip('esc-01')]
+  let doc: RecortesDoc = { version: 2, clips: {} }
+  const run = (accion: Parameters<typeof aplicarAccionTimeline>[1]) => {
+    const r = aplicarAccionTimeline({ clipsBase, doc }, accion)
+    doc = r.doc
+    return r
+  }
+  const addMedia = (ruta: string, mas = {}) =>
+    run({ tipo: 'addMedia', medio: 'imagenSuperpuesta', ruta, ...mas } as Parameters<typeof run>[0])
+  const primera = addMedia('imagenes/logo.png')
+  assert.equal(primera.id, 'img-1')
+  const img1 = { id: 'img-1', src: 'imagenes/logo.png', desde: 0, x: 0.5, y: 0.5, ancho: 0.5, nombre: 'logo' }
+  assert.deepEqual(doc.imagenes, [{ ...img1, hasta: SEGUNDOS_VIDEO.porDefecto }])
+  assert.equal(doc.fuentes, undefined, 'no entra en la pista principal')
+  assert.equal(addMedia('b.webp', { en: 2, duracion: 1.5 }).id, 'img-2')
+  assert.equal(doc.imagenes?.[1].hasta, 3.5)
+
+  // Mover la lleva con lo que dura; recortar cambia sus bordes. Repetir no cambia nada.
+  assert.equal(run({ tipo: 'move', imagenId: 'img-2', desde: 4 }).cambiado, true)
+  assert.equal(run({ tipo: 'move', imagenId: 'img-2', desde: 4 }).cambiado, false)
+  assert.deepEqual([doc.imagenes?.[1].desde, doc.imagenes?.[1].hasta], [4, 5.5])
+  run({ tipo: 'trim', imagenId: 'img-2', hasta: 5 })
+  assert.deepEqual([doc.imagenes?.[1].desde, doc.imagenes?.[1].hasta], [4, 5])
+
+  run({ tipo: 'setImage', imagenId: 'img-1', x: 0.25, ancho: 0.3, alto: 0.2, rotacion: 15, opacidad: 0.5, fadeIn: 1 })
+  run({ tipo: 'setImage', imagenId: 'img-1', alto: null, fila: 2 })
+  run({ tipo: 'setKeyframes', imagenId: 'img-1', keyframes: [{ t: 1, escala: 1.5, curva: 'suave' }, { t: 0 }] })
+  assert.deepEqual(doc.imagenes?.[0], {
+    ...img1,
+    hasta: SEGUNDOS_VIDEO.porDefecto,
+    x: 0.25,
+    ancho: 0.3,
+    rotacion: 15,
+    opacidad: 0.5,
+    fadeIn: 1,
+    keyframes: [{ t: 0 }, { t: 1, escala: 1.5, curva: 'suave' }],
+    fila: 2
+  })
+  // Otra acción cualquiera no las toca.
+  const antes = doc.imagenes
+  run({ tipo: 'setVolume', clipId: 'esc-01', volumen: 0.5 })
+  assert.deepEqual(doc.imagenes, antes)
+  assert.equal(run({ tipo: 'delete', imagenId: 'img-1' }).cambiado, true)
+  assert.equal(run({ tipo: 'delete', imagenId: 'img-1' }).cambiado, false)
+  assert.deepEqual(
+    doc.imagenes?.map((im) => im.id),
+    ['img-2']
+  )
+})
+
+test('lo que no vale en una imagen encima se niega diciendo qué vale (15.J1)', () => {
+  const imagen = { id: 'img-1', src: 'a.png', desde: 0, hasta: 2, x: 0.5, y: 0.5, ancho: 0.5 }
+  const niega = (accion: object, porque: RegExp) =>
+    assert.throws(
+      () =>
+        aplicarAccionTimeline(
+          { clipsBase: [clip('esc-01')], doc: { version: 2, clips: {}, imagenes: [imagen] } },
+          accion as Parameters<typeof aplicarAccionTimeline>[1]
+        ),
+      porque,
+      JSON.stringify(accion)
+    )
+  const de = { imagenId: 'img-1' }
+  niega({ tipo: 'addMedia', medio: 'imagenSuperpuesta', ruta: 'clips/a.mp4' }, /no es una imagen \(\.png, \.jpg/)
+  niega({ tipo: 'addMedia', medio: 'imagenSuperpuesta', ruta: 'a.png', en: -1 }, /empieza en 0 o después/)
+  niega({ tipo: 'addMedia', medio: 'imagenSuperpuesta', ruta: 'a.png', duracion: 0 }, /dura al menos 0\.1 s/)
+  niega({ tipo: 'addMedia', medio: 'gif', ruta: 'a.gif' }, /«imagen», «audio» o «imagenSuperpuesta»/)
+  niega({ tipo: 'setImage', ...de }, /cambia x, y, ancho, alto, rotacion, opacidad, fadeIn, fadeOut, fila/)
+  niega({ tipo: 'setImage', ...de, color: 1 }, /no cambia `color`/)
+  niega({ tipo: 'setImage', ...de, x: 7 }, /`x` no vale 7: va de -1 a 2/)
+  niega({ tipo: 'setImage', ...de, rotacion: '90' }, /`rotacion` no vale "90": va de -180 a 180/)
+  niega({ tipo: 'setImage', ...de, ancho: null }, /`ancho` no vale null: va de 0\.01 a 4/)
+  niega({ tipo: 'setImage', imagenId: 'img-9', x: 0 }, /No existe la imagen encima «img-9»/)
+  niega({ tipo: 'trim', ...de, hasta: 0 }, /dura al menos 0\.1 s/)
+  niega({ tipo: 'trim', ...de }, /Falta `desde` o `hasta`/)
+  niega({ tipo: 'move', ...de, desde: 'x' }, /empieza en 0 o después/)
+  niega({ tipo: 'move', ...de, desde: 1, hasta: 2 }, /`trim`/)
+  niega({ tipo: 'move', ...de }, /necesita `desde`/)
+  niega({ tipo: 'setKeyframes', ...de }, /Falta `keyframes`/)
+  niega({ tipo: 'setKeyframes', ...de, keyframes: [{ x: 0.1 }] }, /necesita `t`/)
+  niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, brillo: 0.2 }] }, /no lleva `brillo`: lleva t, x, y/)
+  niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, escala: 9 }] }, /`escala`.*de 0\.2 a 3/)
+  niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, curva: 'x' }] }, /`curva`.*suave/)
+  niega({ tipo: 'trim' }, /`clipId` o `imagenId`/)
+})

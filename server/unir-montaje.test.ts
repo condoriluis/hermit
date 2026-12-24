@@ -9,16 +9,20 @@ import {
   ANIMACIONES_CLIP,
   type AjusteClip,
   aplicarAnimacion,
+  type CajaDeImagen,
+  cajaDeImagen,
   CURVAS_ANIM,
   type ClipRecorte,
   calcularPosiciones,
   DURACION_POR_TRANSICION,
   duracionTransicion,
   factorDucking,
+  type ImagenEncima,
   interpolarTransform,
   type KeyframeTransform,
   keyframesDeAnimacion,
   MIN_LINEA_SUB,
+  normalizarImagenes,
   PARAMS_TRANSICION,
   type PistaAudio,
   proyectarSubtitulos,
@@ -2359,3 +2363,362 @@ for (const [tipo, params] of [
     )
     assert.equal(color.stdout.trim(), 'bt709,bt709,bt709')
   })
+
+/*
+ * Las imágenes encima del video (Spec 15.J1). Cada caso va en su trozo de un proyecto sin pista principal (fondo negro)
+ * con imágenes blancas de un solo color: sus bordes se miden en los cuadros del MP4, a cada lado de donde los pone
+ * `cajaDeImagen`, y con ellos sus cuatro esquinas. Así se ve que el export dibuja con los números del modelo.
+ */
+
+/** Lanza `unir.py` como el Editor, sin subtítulos. `estado` es lo que devolvió; `salida`, lo que dijo. */
+function unirConImagenes(proyecto: string, resolucion = '720p', ...extra: string[]) {
+  const r = spawnSync(
+    python,
+    [
+      ...['-B', '-X', 'utf8', unir, 'v', '--estilo', 'prueba', '--en', proyecto, '--resolucion', resolucion],
+      ...['--sin-subtitulos', ...extra]
+    ],
+    { encoding: 'utf8', cwd: proyecto }
+  )
+  return { estado: r.status, salida: `${r.stdout}\n${r.stderr}`, mp4: join(proyecto, 'out', 'prueba-v.mp4') }
+}
+
+/** Un proyecto vertical con `doc`, un tono de 1 s y, en `imagenes/`, los archivos que da FFmpeg de cada fuente lavfi. */
+function proyectoConImagenes(nombre: string, doc: object, archivos: Record<string, string>): string {
+  const proyecto = join(carpeta, 'trabajo', nombre)
+  mkdirSync(join(proyecto, 'imagenes'), { recursive: true })
+  for (const [f, fuente] of Object.entries(archivos))
+    ffmpeg('-f', 'lavfi', '-i', fuente, '-frames:v', '1', '-update', '1', join(proyecto, 'imagenes', f))
+  ffmpeg('-f', 'lavfi', '-i', 'sine=f=330:d=1', join(proyecto, 'tono.wav'))
+  const audios = [{ id: 'tono', nombre: 'tono', src: 'tono.wav', inicio: 0, fin: 1, en: 0, volumen: 1 }]
+  const base = { version: 2, clips: {}, fuentes: [], subtitulos: [], formato: 'vertical', audios }
+  writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify({ ...base, ...doc }))
+  return proyecto
+}
+
+type Cuadro = { ancho: number; alto: number; y: Uint8Array }
+
+/** La luma de los cuadros `ns` (desde 0) de un MP4, en una sola pasada. */
+function lumas(mp4: string, ns: number[]): Map<number, Cuadro> {
+  const { ancho, alto } = medir(mp4)
+  const orden = [...new Set(ns)].sort((a, b) => a - b)
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-v', 'error', '-i', mp4, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray'],
+      ...['-vf', `select=${orden.map((n) => `eq(n\\,${n})`).join('+')},extractplanes=y`, '-']
+    ],
+    { maxBuffer: 512 * 1024 * 1024 }
+  )
+  assert.equal(r.status, 0, r.stderr?.toString())
+  assert.equal(r.stdout.length, orden.length * ancho * alto)
+  return new Map(
+    orden.map((n, k) => [
+      n,
+      { ancho, alto, y: new Uint8Array(r.stdout.subarray(k * ancho * alto, (k + 1) * ancho * alto)) }
+    ])
+  )
+}
+
+type Punto = [number, number]
+/** La luma en un punto, mezclada de sus cuatro vecinos; los píxeles se cuentan en su centro. */
+function lumaEn(c: Cuadro, [x, y]: Punto): number {
+  const u = x - 0.5
+  const v = y - 0.5
+  const [i, j] = [Math.floor(u), Math.floor(v)]
+  const px = (a: number, b: number) => (a < 0 || b < 0 || a >= c.ancho || b >= c.alto ? NEGRO : c.y[b * c.ancho + a])
+  const fila = (b: number) => px(i, b) * (1 - (u - i)) + px(i + 1, b) * (u - i)
+  return fila(j) * (1 - (v - j)) + fila(j + 1) * (v - j)
+}
+
+/** Las cuatro esquinas de una caja, en el orden de las agujas del reloj. */
+function esquinasDe(c: CajaDeImagen): Punto[] {
+  const a = (c.rotacion * Math.PI) / 180
+  return (
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1]
+    ] as Punto[]
+  ).map(([i, j]) => {
+    const [px, py] = [(i * c.ancho) / 2, (j * c.alto) / 2]
+    return [c.x + px * Math.cos(a) - py * Math.sin(a), c.y + px * Math.sin(a) + py * Math.cos(a)]
+  })
+}
+
+/**
+ * Las esquinas de la imagen blanca que se ve en el cuadro, buscadas a 6 px de donde las espera el modelo: en dos puntos
+ * de cada lado se mide dónde acaba lo blanco a lo largo de su perpendicular, y cada esquina es el cruce de dos lados.
+ */
+function esquinasMedidas(c: Cuadro, esperadas: Punto[], blanco: number): Punto[] {
+  const LEJOS = 6
+  const PASO = 0.1
+  const lados = esperadas.map((p, k) => {
+    const q = esperadas[(k + 1) % 4]
+    const largo = Math.hypot(q[0] - p[0], q[1] - p[1])
+    const fuera: Punto = [(q[1] - p[1]) / largo, -(q[0] - p[0]) / largo]
+    return [0.25, 0.75].map((f): Punto => {
+      const m: Punto = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]
+      let dentro = 0
+      for (let s = -LEJOS + PASO / 2; s < LEJOS; s += PASO)
+        dentro += ((lumaEn(c, [m[0] + fuera[0] * s, m[1] + fuera[1] * s]) - NEGRO) / (blanco - NEGRO)) * PASO
+      return [m[0] + fuera[0] * (dentro - LEJOS), m[1] + fuera[1] * (dentro - LEJOS)]
+    })
+  })
+  return lados.map(([c1, d1], k) => {
+    const [a1, b1] = lados[(k + 3) % 4]
+    const [dx, dy, ex, ey] = [b1[0] - a1[0], b1[1] - a1[1], d1[0] - c1[0], d1[1] - c1[1]]
+    const u = ((c1[0] - a1[0]) * ey - (c1[1] - a1[1]) * ex) / (dx * ey - dy * ex)
+    return [a1[0] + dx * u, a1[1] + dy * u]
+  })
+}
+
+/** Compara el cuadro `n` con `cajaDeImagen`: la opacidad (en su centro) y sus cuatro esquinas, a 1 px como mucho. */
+function comoLaCaja(c: Cuadro, im: ImagenEncima, n: number, archivo: { ancho: number; alto: number }): number {
+  const caja = cajaDeImagen(im, n / 30, c, archivo)
+  assert.ok(caja, `${im.id}: en el cuadro ${n} se ve`)
+  const blanco = lumaEn(c, [caja.x, caja.y])
+  const esperado = NEGRO + 219 * caja.opacidad
+  assert.ok(Math.abs(blanco - esperado) <= 2.5, `${im.id}, cuadro ${n}: luma ${blanco}, se espera ${esperado}`)
+  const esperadas = esquinasDe(caja)
+  const lejos = esquinasMedidas(c, esperadas, blanco).map((p, k) =>
+    Math.hypot(p[0] - esperadas[k][0], p[1] - esperadas[k][1])
+  )
+  const peor = Math.max(...lejos)
+  assert.ok(peor <= 1, `${im.id}, cuadro ${n}: una esquina a ${peor.toFixed(2)} px (${lejos.map((d) => d.toFixed(2))})`)
+  return peor
+}
+
+/** Cada imagen del test de la cuenta, con los cuadros que se miran. La foto es de 300×200; `alta.png`, de 200×260. */
+const DE_LA_CUENTA: [Partial<ImagenEncima> & { x: number; y: number; ancho: number }, number[]][] = [
+  [{ x: 0.313, y: 0.271, ancho: 0.4 }, [0, 7, 14]],
+  [{ x: 0.52, y: 0.61, ancho: 0.35, rotacion: 33.3 }, [0, 14]],
+  [{ x: 0.5, y: 0.5, ancho: 0.61, alto: 0.123, rotacion: -20 }, [0, 14]],
+  ...(['lineal', 'suave', 'pausada'] as const).map((curva): (typeof DE_LA_CUENTA)[number] => [
+    {
+      x: 0.4,
+      y: 0.4,
+      ancho: 0.3,
+      rotacion: 10,
+      keyframes: [
+        { t: 0, x: -0.1, y: -0.05, escala: 0.7, rotacion: -30 },
+        { t: 0.4, x: 0.15, y: 0.2, escala: 1.4, rotacion: 60, ...(curva === 'lineal' ? {} : { curva }) }
+      ]
+    },
+    [0, 3, 5, 8, 11, 14]
+  ]),
+  [{ x: 0.5, y: 0.45, ancho: 0.5, opacidad: 0.8, fadeIn: 0.2, fadeOut: 0.25 }, [2, 4, 7, 10, 12]]
+]
+
+test('una imagen encima va en el MP4 donde dice `cajaDeImagen`: quieta, girada, estirada, con cada curva y en sus fundidos', {
+  skip: !hay
+}, (t) => {
+  const imagenes = DE_LA_CUENTA.flatMap(([im], k) =>
+    ['foto.png', 'alta.png'].slice(0, k ? 1 : 2).map((f, i) => ({
+      ...im,
+      id: `img-${k}-${f[0]}`,
+      src: `imagenes/${f}`,
+      desde: k ? (k + 1) / 2 : i / 2,
+      hasta: k ? (k + 2) / 2 : (i + 1) / 2
+    }))
+  )
+  assert.deepEqual(normalizarImagenes(imagenes), imagenes, 'el modelo las guarda tal cual')
+  const archivos = { 'foto.png': 'color=white:s=300x200,format=rgba', 'alta.png': 'color=white:s=200x260' }
+  const proyecto = proyectoConImagenes('imagenes-cuenta', { imagenes }, archivos)
+  // En 720p y en 1080p, en el mismo sitio del cuadro.
+  for (const resolucion of ['720p', '1080p']) {
+    const r = unirConImagenes(proyecto, resolucion)
+    assert.equal(r.estado, 0, r.salida)
+    assert.equal(medir(r.mp4).cuadros, 30 * imagenes[imagenes.length - 1].hasta, 'dura hasta la última imagen')
+    const casos = imagenes.flatMap((im) => {
+      const ns = DE_LA_CUENTA[Number(im.id.split('-')[1])][1]
+      return ns.map((n) => ({ im, n: n + im.desde * 30 }))
+    })
+    const cuadros = lumas(
+      r.mp4,
+      casos.map((c) => c.n)
+    )
+    let peor = 0
+    for (const { im, n } of casos) {
+      const archivo = im.src.endsWith('foto.png') ? { ancho: 300, alto: 200 } : { ancho: 200, alto: 260 }
+      peor = Math.max(peor, comoLaCaja(cuadros.get(n) as Cuadro, im, n, archivo))
+    }
+    t.diagnostic(`${resolucion}: la esquina que más se aleja, a ${peor.toFixed(2)} px`)
+  }
+})
+
+/** El color RGB medio de un cuadrado de 8×8 px en el cuadro `n`, con su centro en `[x, y]` (en partes del cuadro). */
+function colorEn(mp4: string, n: number, [x, y]: Punto): number[] {
+  const { ancho, alto } = medir(mp4)
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-v', 'error', '-i', mp4, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-vf'],
+      `select=eq(n\\,${n}),crop=8:8:${Math.round(x * ancho) - 4}:${Math.round(y * alto) - 4}:exact=1,scale=1:1:in_color_matrix=bt709:flags=area`,
+      '-'
+    ],
+    { encoding: 'buffer' }
+  )
+  assert.equal(r.status, 0, r.stderr?.toString())
+  return [...r.stdout]
+}
+
+const parecido = (a: number[], b: number[], que: string) =>
+  assert.ok(
+    a.every((v, k) => Math.abs(v - b[k]) <= 8),
+    `${que}: ${a} y se espera ${b}`
+  )
+
+/** Un JPG con la orientación EXIF `giro` (la 6: la cámara estaba de lado, se ve girado 90° a la derecha). */
+function conExif(ruta: string, giro: number) {
+  const jpg = readFileSync(ruta)
+  const tiff = Buffer.from([
+    0x4d,
+    0x4d,
+    0,
+    42,
+    0,
+    0,
+    0,
+    8,
+    0,
+    1,
+    0x01,
+    0x12,
+    0,
+    3,
+    0,
+    0,
+    0,
+    1,
+    0,
+    giro,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ])
+  const datos = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff])
+  const largo = Buffer.alloc(2)
+  largo.writeUInt16BE(datos.length + 2)
+  writeFileSync(ruta, Buffer.concat([jpg.subarray(0, 2), Buffer.from([0xff, 0xe1]), largo, datos, jpg.subarray(2)]))
+}
+
+test('un PNG y un WebP conservan su transparencia, la foto del móvil sale derecha y la fila de abajo va delante', {
+  skip: !hay
+}, () => {
+  const medioRojo = 'color=red:s=100x100,format=rgba,colorchannelmixer=aa=0.5'
+  const base = { desde: 0, hasta: 1 }
+  const proyecto = proyectoConImagenes(
+    'imagenes-color',
+    {
+      imagenes: [
+        { ...base, id: 'delante', src: 'imagenes/verde.png', x: 0.3, y: 0.7, ancho: 0.2, fila: 2 },
+        { ...base, id: 'fondo', src: 'imagenes/azul.png', x: 0.5, y: 0.7, ancho: 0.8 },
+        { ...base, id: 'png', src: 'imagenes/medio.png', x: 0.7, y: 0.7, ancho: 0.2, fila: 1 },
+        { ...base, id: 'webp', src: 'imagenes/medio.webp', x: 0.25, y: 0.2, ancho: 0.2 },
+        { ...base, id: 'movil', src: 'imagenes/movil.jpg', x: 0.7, y: 0.25, ancho: 0.3 }
+      ]
+    },
+    {
+      'verde.png': 'color=0x00ff00:s=100x100',
+      'azul.png': 'color=blue:s=100x100',
+      'medio.png': medioRojo,
+      'medio.webp': medioRojo,
+      // Rojo a la izquierda y azul a la derecha, en el archivo; girada, el rojo queda arriba.
+      'movil.jpg': 'color=blue:s=300x200,drawbox=w=150:h=200:color=red:t=fill'
+    }
+  )
+  conExif(join(proyecto, 'imagenes', 'movil.jpg'), 6)
+  const r = unirConImagenes(proyecto)
+  assert.equal(r.estado, 0, r.salida)
+  const color = (p: Punto) => colorEn(r.mp4, 10, p)
+  parecido(color([0.3, 0.7]), [0, 255, 0], 'la fila 2, delante de la 0 aunque va antes en la lista')
+  parecido(color([0.7, 0.7]), [128, 0, 127], 'el PNG a medias deja ver lo de detrás')
+  parecido(color([0.25, 0.2]), [128, 0, 0], 'el WebP a medias, sobre negro')
+  // Girada mide 200×300: a 0,3 del ancho (216 px), 324 de alto, 0,25 del alto del cuadro.
+  parecido(color([0.7, 0.15]), [255, 0, 0], 'el lado que la cámara dejó a la izquierda, arriba')
+  parecido(color([0.7, 0.35]), [0, 0, 255], 'y el otro, abajo')
+  parecido(color([0.7, 0.39]), [0, 0, 0], 'debajo de la foto, el fondo')
+})
+
+test('una imagen que pasa por dos clips y su transición se ve en sus cuadros justos, y solo rehace los tramos que toca', {
+  skip: !hay
+}, () => {
+  const proyecto = proyectoConImagenes('imagenes-tramos', {}, { 'roja.png': 'color=red:s=64x64' })
+  mkdirSync(join(proyecto, 'clips'), { recursive: true })
+  for (const n of [1, 2, 3]) clipDePrueba(join(proyecto, 'clips', `t${n}.mp4`), 1)
+  const doc = {
+    version: 2,
+    clips: { t1: { hasta: 1, transicion: 'empuje', transicionDur: 0.4 }, t2: { hasta: 1 }, t3: { hasta: 1 } },
+    fuentes: [1, 2, 3].map((n) => ({ id: `t${n}`, ruta: `clips/t${n}.mp4`, tipo: 'video' })),
+    orden: ['t1', 't2', 't3'],
+    subtitulos: [],
+    formato: 'vertical'
+  }
+  const guardar = (d: object) => writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify(d))
+  const exporta = () => {
+    const r = unirConImagenes(proyecto)
+    assert.equal(r.estado, 0, r.salida)
+    return r
+  }
+  guardar(doc)
+  const { cuadros } = medir(exporta().mp4)
+  const sin = grafos(proyecto)
+  // Una lista vacía es como ninguna.
+  guardar({ ...doc, imagenes: [] })
+  exporta()
+  assert.deepEqual(grafos(proyecto), sin)
+
+  // De 0,5 a 1,2 s: del cuadro 15 al 35, también en el Empuje (del 18 al 29).
+  const imagen = { id: 'roja', src: 'imagenes/roja.png', desde: 0.5, hasta: 1.2, x: 0.5, y: 0.5, ancho: 1, alto: 1 }
+  guardar({ ...doc, imagenes: [imagen] })
+  const r = exporta()
+  const con = grafos(proyecto)
+  assert.deepEqual(
+    con.map((g, k) => g === sin[k]),
+    [true, false, false, true],
+    'el audio y el último clip, los de antes'
+  )
+  assert.equal(medir(r.mp4).cuadros, cuadros, 'la imagen no alarga el video')
+  const rojo = (n: number) => colorEn(r.mp4, n, [0.5, 0.5])
+  for (const n of [15, 18, 24, 29, 30, 35]) parecido(rojo(n), [255, 0, 0], `el cuadro ${n}, tapado`)
+  for (const n of [14, 36]) assert.ok(Math.abs(rojo(n)[0] - 255) + rojo(n)[1] + rojo(n)[2] > 60, `el cuadro ${n}, no`)
+
+  // Otra imagen en el mismo archivo: el export no reutiliza el MP4 de antes.
+  assert.match(exporta().salida, /Nada cambió desde el último export/)
+  ffmpeg('-f', 'lavfi', '-i', 'color=blue:s=64x64', '-frames:v', '1', join(proyecto, 'imagenes', 'roja.png'))
+  parecido(colorEn(exporta().mp4, 24, [0.5, 0.5]), [0, 0, 255], 'la imagen nueva')
+})
+
+test('sin su archivo, o con uno roto, el export para y nombra la imagen; el de solo el audio no la necesita', {
+  skip: !hay
+}, () => {
+  const imagen = { id: 'img-1', desde: 0, hasta: 1, x: 0.5, y: 0.5, ancho: 0.5 }
+  const proyecto = proyectoConImagenes(
+    'imagenes-rotas',
+    { imagenes: [{ ...imagen, nombre: 'Mi logo', src: 'imagenes/no-esta.png' }] },
+    {}
+  )
+  const falta = unirConImagenes(proyecto)
+  assert.notEqual(falta.estado, 0)
+  assert.match(falta.salida, /«Mi logo» no se encuentra: falta imagenes\/no-esta\.png/)
+  const audio = unirConImagenes(proyecto, '720p', '--solo-audio', 'wav')
+  assert.equal(audio.estado, 0, audio.salida)
+
+  writeFileSync(join(proyecto, 'imagenes', 'rota.png'), 'esto no es un PNG')
+  const doc = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+  const con = (src: string) => {
+    writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify({ ...doc, imagenes: [{ ...imagen, src }] }))
+    return unirConImagenes(proyecto)
+  }
+  const rota = con('imagenes/rota.png')
+  assert.notEqual(rota.estado, 0)
+  assert.match(rota.salida, /«img-1» no se puede abrir: imagenes\/rota\.png/)
+  const fuera = con('../fuera.png')
+  assert.notEqual(fuera.estado, 0)
+  assert.match(fuera.salida, /«img-1» está fuera del proyecto/)
+})

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -8,7 +8,13 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { hacerProyecto, servirEditor } from '../scripts/editor-de-prueba.ts'
-import { CURVAS_ANIM, PARAMS_TRANSICION, TRANSICIONES_MENU } from '../shared/recortes.ts'
+import {
+  CURVAS_ANIM,
+  PARAMS_TRANSICION,
+  RANGOS_IMAGEN,
+  RANGOS_KEYFRAME,
+  TRANSICIONES_MENU
+} from '../shared/recortes.ts'
 
 /*
  * El MCP `editor` (`editor/mcp.mjs`) contra la API real del Editor (`server/recortes.ts`, la de `npm run medir-editor`), detrás
@@ -84,6 +90,24 @@ test('las herramientas del MCP editor llegan a la API del Editor', { skip: !hayF
   assert.match(await texto('timeline_acciones', poner({ dir: 'arriba' })), /derecha, izquierda/)
   assert.deepEqual(guardado().transicionParams, { dir: 'izquierda' })
 
+  // Una imagen encima del video (15.J1): entra, cambia, se lee y, sin su archivo, se avisa.
+  writeFileSync(join(proyecto, 'logo.png'), 'la imagen la abre el export')
+  const puesta = await llamar('timeline_acciones', {
+    acciones: [
+      { tipo: 'addMedia', medio: 'imagenSuperpuesta', ruta: 'logo.png', en: 1, duracion: 2 },
+      { tipo: 'setImage', imagenId: 'img-1', x: 0.8, ancho: 0.2 }
+    ]
+  })
+  assert.equal(puesta.resultados[0].id, 'img-1')
+  const imagen = { id: 'img-1', src: 'logo.png', desde: 1, hasta: 3, x: 0.8, y: 0.5, ancho: 0.2, nombre: 'logo' }
+  assert.deepEqual((await llamar('timeline_leer', {})).imagenes, [imagen])
+  assert.match(
+    await texto('timeline_acciones', { accion: { tipo: 'setImage', imagenId: 'img-1', opacidad: 3 } }),
+    /`opacidad` no vale 3: va de 0 a 1/
+  )
+  rmSync(join(proyecto, 'logo.png'))
+  assert.deepEqual((await llamar('timeline_leer', {})).imagenes, [{ ...imagen, falta: true }])
+
   assert.ok('estado' in (await llamar('timeline_estado', {})))
   assert.ok(
     pedidos.every((p) => / \/api\/recortes\//.test(p)),
@@ -104,4 +128,29 @@ test('`timeline_acciones` dice qué transiciones hay y qué ajustes lleva cada u
   for (const [id, nombre] of TRANSICIONES_MENU) assert.ok(dice.includes(`«${id}» (${nombre}`), id)
   for (const { id } of CURVAS_ANIM) assert.ok(dice.includes(`«${id}»`), id)
   for (const dir of PARAMS_TRANSICION.empuje.dirs ?? []) assert.ok(dice.includes(`«${dir}»`), dir)
+})
+
+test('`timeline_acciones` dice cómo se pone una imagen encima y entre qué valores va cada campo', () => {
+  const pedido = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, 'editor', 'mcp.mjs')], {
+    input: `${pedido}\n`,
+    encoding: 'utf8'
+  })
+  const { tools } = JSON.parse(r.stdout.split('\n')[0]).result
+  const de = (nombre: string): string => tools.find((h: { name: string }) => h.name === nombre).description
+  const dice = de('timeline_acciones')
+  assert.ok(dice.includes('«imagenSuperpuesta»'))
+  for (const accion of ['trim', 'move', 'delete', 'setKeyframes', 'setImage'])
+    assert.match(dice, new RegExp(`\`${accion}\` (\\{[^}]*\\} [^\`]*(\`[^\`]*\` [^\`]*)*)?\\{[^}]*imagenId`), accion)
+  const setImage = dice.slice(dice.indexOf('`setImage` {'))
+  for (const [campo, [min, max]] of Object.entries(RANGOS_IMAGEN)) {
+    assert.ok(setImage.includes(`${campo}?`), campo)
+    assert.ok(setImage.includes(`de ${min} a ${max}`), `el rango de ${campo}`)
+  }
+  const kfs = dice.slice(dice.indexOf('`setKeyframes` {'))
+  for (const [campo, [min, max]] of Object.entries(RANGOS_KEYFRAME)) {
+    assert.ok(kfs.includes(`\`${campo}\``), campo)
+    assert.ok(kfs.includes(`de ${min} a ${max}`), `el rango de ${campo}`)
+  }
+  assert.ok(de('timeline_leer').includes('`imagenes`'))
 })

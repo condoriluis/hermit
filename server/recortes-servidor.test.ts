@@ -1898,3 +1898,69 @@ test('armar a mano: importar videos y fotos a sus carpetas, y una foto de «Mis 
     rmSync(raiz, { recursive: true, force: true })
   }
 })
+
+test('una imagen encima: entra por la API, el GET la trae y avisa si falta su archivo, y guardar no la pierde', async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-encima-'))
+  const p = await apiVacio(trabajo)
+  try {
+    const { cuerpo } = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba', nombre: 'Encima' })
+    const proyecto: string = cuerpo.proyecto
+    const q = `proyecto=${encodeURIComponent(proyecto)}`
+    const guardado = () => JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+    mkdirSync(join(proyecto, 'imagenes'), { recursive: true })
+    writeFileSync(join(proyecto, 'imagenes', 'logo.png'), 'la imagen la abre el export')
+    writeFileSync(join(trabajo, 'fuera.png'), 'no es del proyecto')
+
+    const pone = (ruta: string) =>
+      p.post('/api/recortes/acciones', {
+        proyecto,
+        acciones: [{ tipo: 'addMedia', medio: 'imagenSuperpuesta', ruta, en: 1, duracion: 2 }]
+      })
+    // Una ruta absoluta de dentro se guarda relativa; lo de fuera o lo que no está, no entra.
+    const r = await pone(join(proyecto, 'imagenes', 'logo.png'))
+    assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+    assert.equal(r.cuerpo.resultados[0].id, 'img-1')
+    assert.equal(r.cuerpo.total, 3, 'lo último del proyecto es la imagen')
+    const imagen = { id: 'img-1', src: 'imagenes/logo.png', desde: 1, hasta: 3, x: 0.5, y: 0.5, ancho: 0.5 }
+    assert.deepEqual(guardado().imagenes, [{ ...imagen, nombre: 'logo' }])
+    for (const ruta of ['../fuera.png', 'imagenes/no-esta.png']) assert.equal((await pone(ruta)).status, 400, ruta)
+
+    const linea = await p.get(`/api/recortes/timeline?${q}`)
+    assert.equal(linea.cuerpo.total, 3)
+    assert.deepEqual(linea.cuerpo.imagenes, guardado().imagenes)
+    assert.deepEqual((await p.get(`/api/recortes?${q}`)).cuerpo.imagenes, guardado().imagenes)
+
+    // Guardar sin la clave (una ventana que aún no las conoce) deja las que había; con ella, las que manda.
+    const recortes = { version: 2, clips: {}, fuentes: [], subtitulos: [] }
+    assert.equal((await p.post('/api/recortes', { proyecto, recortes })).status, 200)
+    assert.deepEqual(guardado().imagenes, [{ ...imagen, nombre: 'logo' }])
+    const movida = { ...imagen, x: 0.2 }
+    await p.post('/api/recortes', { proyecto, recortes: { ...recortes, imagenes: [{ ...movida, falta: true }] } })
+    assert.deepEqual(guardado().imagenes, [movida])
+
+    // Una copia del panel Medios que solo usa una imagen encima sigue ahí al abrir el proyecto, y al volver a abrirlo.
+    const copia = 'imagenes/medio-0123456789abcdef.png'
+    writeFileSync(join(proyecto, copia), 'una copia del panel')
+    const deCopia = { ...recortes, imagenes: [{ ...movida, src: copia }] }
+    assert.equal((await p.post('/api/recortes', { proyecto, recortes: deCopia })).status, 200)
+    for (const _ of [1, 2]) {
+      const abierto = await p.get(`/api/recortes?${q}&abrir=1`)
+      assert.deepEqual(abierto.cuerpo.imagenes, [{ ...movida, src: copia }])
+      assert.ok(existsSync(join(proyecto, copia)))
+    }
+    await p.post('/api/recortes', { proyecto, recortes: { ...recortes, imagenes: [movida] } })
+    await p.get(`/api/recortes?${q}&abrir=1`)
+    assert.ok(!existsSync(join(proyecto, copia)), 'sin nadie que la use, se limpia')
+
+    // Sin su archivo, el Editor abre igual y dice cuál falta.
+    rmSync(join(proyecto, 'imagenes', 'logo.png'))
+    const d = await p.get(`/api/recortes?${q}`)
+    assert.equal(d.status, 200)
+    assert.deepEqual(d.cuerpo.imagenes, [{ ...movida, falta: true }])
+    await p.post('/api/recortes', { proyecto, recortes: { ...recortes, imagenes: [] } })
+    assert.equal('imagenes' in guardado(), false)
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
