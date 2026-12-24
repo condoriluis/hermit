@@ -19,7 +19,8 @@
  * en la pista principal, detrás de los que se descubren (`fuentesDeProyecto`). Un proyecto que tiene la clave se abre
  * aunque no tenga ninguno: es el proyecto vacío que crea `POST /api/recortes/nuevo` para una card de video, con su hilo
  * y su carpeta, sin mandarle nada al agente. La acción `addMedia` del agente añade videos, imágenes y audios: aquí se
- * comprueba que el archivo está dentro del proyecto, se guarda su ruta relativa y se mide.
+ * comprueba que el archivo está dentro del proyecto, se guarda su ruta relativa y se mide. El MP4 que exporta un
+ * proyecto armado solo con ellas no es una fuente suya (`armadoAMano`, issue 344).
  *
  * El panel Medios (`server/biblioteca-medios.ts`): `GET /api/recortes/sonidos` (el catálogo), `GET
  * /api/recortes/sonido?id=` (uno, para escucharlo), `POST /api/recortes/medio {…, origen, id}` (copia música o un sonido
@@ -101,11 +102,13 @@ import {
   normalizarRecortes,
   normalizarSubtitulos,
   normalizarTextos,
+  nombraClip,
   proyectarSubtitulos,
   rutaDeFuente,
   type SegmentoVoz,
   segmentosDeVoz,
   serializarRecortes,
+  sinExportPropio,
   subtitulosAGuardar,
   subtitulosDeClips,
   subtitulosGuardados,
@@ -121,6 +124,7 @@ import {
   type EtapaRearme,
   type ExportPreset,
   type FormatoVideo,
+  type FuenteDeclarada,
   type LineaEnMp4,
   lineasDeVoz,
   type ImagenEncima,
@@ -404,9 +408,76 @@ async function declaradasDe(proyecto: string, descubiertas: Set<string>): Promis
   return medidas.filter((f): f is FuenteVideo => !!f)
 }
 
+/** `recortes.json` de un proyecto que declara sus fuentes, con sus listas comprobadas; `undefined` si no las declara. */
+function documentoDeclarado(proyecto: string): (RecortesDoc & { fuentes: FuenteDeclarada[] }) | undefined {
+  const crudo = recortesCrudos(proyecto) as RecortesDoc | undefined
+  const fuentes = normalizarFuentes(crudo)
+  if (!crudo || !fuentes) return undefined
+  const subtitulos = subtitulosGuardados(crudo)
+  return {
+    ...crudo,
+    clips: crudo.clips ?? {},
+    fuentes,
+    ...(crudo.orden ? { orden: normalizarOrden(crudo) } : {}),
+    ...(crudo.audios ? { audios: normalizarAudios(crudo) } : {}),
+    ...(crudo.textos ? { textos: normalizarTextos(crudo) } : {}),
+    ...(subtitulos ? { subtitulos } : {})
+  }
+}
+
+/** Los nombres con que los MP4 de `out/` entran en la línea, los de ahora y los de su última copia sin editar, menos los
+ *  que ya son de una fuente declarada. */
+function nombresDeOut(proyecto: string, fuentes: FuenteDeclarada[]): Set<string> {
+  const nombres = [...mp4DeOut(proyecto), ...(leerMaestro(proyecto)?.fuentes ?? [])].map((f) => f.nombre)
+  return new Set(nombres.filter((n) => !fuentes.some((f) => f.id === n)))
+}
+
+/**
+ * ¿Se armó el proyecto en el Editor, solo con sus fuentes declaradas? Entonces lo que hay en `out/` es su propio export y
+ * no una fuente (issue 344). Lo dice `revision/transcripcion.txt`, la nota que `unir.py` deja de cada montaje, aunque el
+ * export se cancele o sea solo el audio, y nunca al editar un MP4 terminado (`--post`). No lo es una novela terminada
+ * cuyos `clips/` ya no están (sus notas nombran escenas que no son videos soltados aquí), ni el proyecto donde alguien
+ * borró sus fuentes y se quedó con el clip de su export: sin él no le quedaría nada.
+ */
+function armadoAMano(proyecto: string): boolean {
+  const doc = documentoDeclarado(proyecto)
+  if (!doc) return false
+  let notas = ''
+  try {
+    notas = readFileSync(join(proyecto, 'revision', 'transcripcion.txt'), 'utf8')
+  } catch {
+    return false
+  }
+  const suya = (escena: string) =>
+    doc.fuentes.some((f) => basename(f.ruta, extname(f.ruta)) === escena) ||
+    existsSync(join(proyecto, 'videos', `${escena}.mp4`))
+  if ([...notas.matchAll(/^(esc-\d+) [[(]/gm)].some((m) => !suya(m[1]))) return false
+  return doc.fuentes.length > 0 || !nombraClip(doc, nombresDeOut(proyecto, doc.fuentes))
+}
+
+/**
+ * Un proyecto armado a mano que se guardó con su propio export en la línea, antes de la issue 344: lo quita de
+ * `recortes.json`, que también lee `unir.py`, sin perder lo de la persona (`sinExportPropio`). Una sola vez: después ya
+ * no lo nombra nada.
+ */
+async function quitarExportPropio(proyecto: string): Promise<void> {
+  const afectado = () => {
+    const doc = documentoDeclarado(proyecto)
+    const propios = nombresDeOut(proyecto, doc?.fuentes ?? [])
+    return doc && nombraClip(doc, propios) && armadoAMano(proyecto) ? { doc, propios } : undefined
+  }
+  if (!afectado()) return
+  const suyos = (await terminadosDe(proyecto))?.fuentes ?? []
+  const declaradas = (await declaradasDe(proyecto, new Set())) ?? []
+  const clips = [...suyos, ...declaradas].map((f) => ({ ...ajusteBase(), ...f }))
+  // Se vuelve a leer: medir espera, y mientras se pudo guardar otra cosa.
+  const a = afectado()
+  if (a) guardar(join(proyecto, 'recortes.json'), JSON.stringify(sinExportPropio(a.doc, clips, a.propios), null, 1))
+}
+
 /**
  * Fuentes editables de un proyecto: `clips/esc-*.mp4` (Frutinovela) o los MP4 finales de `out/` (todos los demás
- * estilos) y, detrás, las que declara `recortes.json` (Spec 15.H). `declara`: el documento tiene la clave `fuentes`,
+ * estilos, menos lo armado a mano) y, detrás, las que declara `recortes.json` (Spec 15.H). `declara`: el documento tiene la clave `fuentes`,
  * aunque esté vacía (el proyecto vacío).
  */
 export async function fuentesDeProyecto(proyecto: string): Promise<{
@@ -443,7 +514,14 @@ async function descubiertasDe(proyecto: string): Promise<{
       }
     }
   }
+  const terminados = armadoAMano(proyecto) ? undefined : await terminadosDe(proyecto)
+  return terminados ?? { modo: 'clips', fuentes: [] }
+}
 
+/** El video terminado que se edita encima (`post`): su copia sin editar o los MP4 de `out/`. Nada si no hay. */
+async function terminadosDe(
+  proyecto: string
+): Promise<{ modo: 'post'; fuentes: FuenteVideo[]; salidaPost: string } | undefined> {
   const outMp4 = mp4DeOut(proyecto)
   const maestro = leerMaestro(proyecto)
   if (maestro?.exportadoMtime && maestro.fuentes.length) {
@@ -476,7 +554,6 @@ async function descubiertasDe(proyecto: string): Promise<{
       )
     }
   }
-  return { modo: 'clips', fuentes: [] }
 }
 
 /** Los videos de la pista principal de un proyecto, los que tienen cuadros que sacar: sin las imágenes declaradas. */
@@ -2307,6 +2384,7 @@ export function recortes(
       )
     const { proyecto } = p
     const cardId = p.cardId ?? cardIdPeticion
+    await quitarExportPropio(proyecto)
 
     // Las tiras de fotogramas de la línea de tiempo (`server/tiras.ts`): el índice de cada fuente y sus hojas.
     if (esTiras) return (json(res, 200, { fuentes: await indicesDe(proyecto, await clipsDe(proyecto)) }), true)

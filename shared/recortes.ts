@@ -2535,6 +2535,98 @@ export function calcularPosiciones(
   return { eff, trans, S, total: acc }
 }
 
+/* ---------- El propio export de un proyecto armado a mano (issue 344) ---------- */
+
+/** Los clips de `propios` y sus copias, como los nombran los ajustes, el orden, los audios y los subtítulos. */
+function conSusCopias(doc: Pick<RecortesDoc, 'clips'>, propios: Set<string>): Set<string> {
+  const copias = Object.entries(doc.clips ?? {}).filter(([, a]) => a?.fuente && propios.has(a.fuente))
+  return new Set([...propios, ...copias.map(([id]) => id)])
+}
+
+/** ¿Guardó el documento algo de los clips `propios`? */
+export function nombraClip(doc: RecortesDoc, propios: Set<string>): boolean {
+  const fuera = conSusCopias(doc, propios)
+  return (
+    Object.keys(doc.clips ?? {}).some((id) => fuera.has(id)) ||
+    !!doc.orden?.some((id) => fuera.has(id)) ||
+    !!doc.audios?.some((a) => a.origenClip && fuera.has(a.origenClip)) ||
+    !!doc.subtitulos?.some((s) => s.ancla && fuera.has(s.ancla.clip))
+  )
+}
+
+/**
+ * El documento de un proyecto armado a mano que se guardó con su propio export en la línea, sin él: se van su clip, sus
+ * copias y el audio que se le separó. Lo demás de la persona se queda sobre lo que se veía: encima de una fuente, va con
+ * ella; encima del export, en el segundo del montaje que ese cuadro es (el MP4 es el montaje). Un subtítulo anclado al
+ * export queda suelto en ese segundo, salvo que otra línea ya lo ocupe («Auto» oyó lo mismo en los dos). `clips`: los
+ * de la línea de entonces, con los `propios`.
+ */
+export function sinExportPropio(doc: RecortesDoc, clips: ClipRecorte[], propios: Set<string>): RecortesDoc {
+  const fuera = conSusCopias(doc, propios)
+  const ajustes = Object.fromEntries(Object.entries(doc.clips ?? {}).filter(([id]) => !fuera.has(id)))
+  const orden = doc.orden?.filter((id) => !fuera.has(id))
+  const antes = calcularPosiciones(clips, doc.clips ?? {}, doc.orden)
+  const ahora = calcularPosiciones(
+    clips.filter((c) => !propios.has(c.nombre)),
+    ajustes,
+    orden
+  )
+  const lugar = (t: number): number => {
+    if (t >= antes.total) return t
+    const i = antes.S.findLastIndex((s) => s <= t)
+    const e = antes.eff[i]
+    if (!e) return t
+    if (fuera.has(e.c.nombre)) return r3(fuenteEn(e.segs, (t - antes.S[i]) * e.vel))
+    return r3(ahora.S[ahora.eff.findIndex((x) => x.id === e.id)] + t - antes.S[i])
+  }
+  const lineas = (doc.subtitulos ?? []).map((s): SubtituloItem => {
+    if (!s.ancla) {
+      const d = lugar(s.inicio) - s.inicio
+      const palabras = s.palabras?.map((w) => ({ ...w, s: r3(w.s + d), e: r3(w.e + d) }))
+      return { ...s, inicio: r3(s.inicio + d), fin: r3(s.fin + d), ...(palabras ? { palabras } : {}) }
+    }
+    if (!fuera.has(s.ancla.clip)) return s
+    const { ancla, ...suelto } = s
+    const { palabras } = ancla
+    return palabras.length
+      ? { ...suelto, inicio: palabras[0].s, fin: palabras[palabras.length - 1].e, palabras }
+      : suelto
+  })
+  const ocupadas = proyectarSubtitulos(
+    lineas.filter((_, i) => !fuera.has(doc.subtitulos?.[i].ancla?.clip ?? '')),
+    ahora
+  )
+  return {
+    ...doc,
+    clips: ajustes,
+    ...(orden ? { orden } : {}),
+    ...(doc.audios
+      ? {
+          audios: doc.audios
+            .filter((a) => !a.origenClip || !fuera.has(a.origenClip))
+            .map((a) => ({ ...a, en: lugar(a.en) }))
+        }
+      : {}),
+    ...(doc.textos
+      ? {
+          textos: doc.textos.map((x) => {
+            const desde = lugar(x.desde)
+            return { ...x, desde, hasta: r3(x.hasta + desde - x.desde) }
+          })
+        }
+      : {}),
+    ...(doc.subtitulos
+      ? {
+          subtitulos: lineas.filter(
+            (s, i) =>
+              !fuera.has(doc.subtitulos?.[i].ancla?.clip ?? '') ||
+              !ocupadas.some((o) => o.inicio < s.fin && s.inicio < o.fin)
+          )
+        }
+      : {})
+  }
+}
+
 /* ---------- Animaciones de clip (Spec 22.E1) ---------- */
 
 export type GrupoAnimacion = 'acercar' | 'alejar' | 'golpe' | 'temblor' | 'aparecer' | 'desvanecer'
