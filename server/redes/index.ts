@@ -349,10 +349,13 @@ export function redes(
   // Si redes.json no se puede leer, no se sigue en blanco: todo saldría como sin programar, y se programaría otra vez lo
   // que ya estaba. Nada se programa ni se guarda (el archivo queda como está) hasta que se arregle y se reinicie.
   let roto = ''
+  // El texto de redes.json al arrancar, para saber si lo leído ya difiere de lo que hay en el disco (`escrito`).
+  let enDisco = ''
   try {
     // Solo lo que se usa: lo de antes (el ritmo de cada red y `sinTexto`, del automático) se queda fuera y desaparece al
     // guardar.
-    const viejo = existsSync(archivo) ? JSON.parse(readFileSync(archivo, 'utf8')) : {}
+    if (existsSync(archivo)) enDisco = readFileSync(archivo, 'utf8')
+    const viejo = existsSync(archivo) ? JSON.parse(enDisco) : {}
     const { ritmo, cuentas, fotos, estilos, publicaciones } = viejo
     datos = {
       ritmo: ritmoGuardado(ritmo),
@@ -415,6 +418,9 @@ export function redes(
   const iniciando = new Set<string>()
   // Los destinos que cerraron la sesión: su cola espera hasta que se vuelvan a conectar.
   const sinSesion = new Set<string>()
+  // Cuándo cerró la sesión la propia red al subir. Si aun así su cuenta se ve conectada (al canal de YouTube le falta un
+  // permiso), se reintenta a lo más una vez por minuto: cada intento avisa, y el aviso vuelve a mirar las redes.
+  const rechazo = new Map<string, number>()
   /** Los destinos a los que se puede programar: cada cuenta de TikTok con sesión, cada página de Facebook y cada red de una sola cuenta con la suya. */
   /** Un post de texto/foto/enlace que espera (o ya salió) en la nube, con su hora en hora local. */
   type PostFB = {
@@ -449,8 +455,9 @@ export function redes(
     try {
       postsFb = aPostsFb(await nube<Parameters<typeof aPostsFb>[0]>('/fb/posts'))
     } catch {
-      /* sin nube o sin Facebook: los posts simplemente no cuentan todavía */
+      return /* sin nube o sin Facebook: los posts simplemente no cuentan todavía */
     }
+    avisarCambio()
   }
 
   /** En la app que se vende, Facebook es solo del creador (`server/permisos.ts`): sin su llave no hay destinos, ni
@@ -537,13 +544,40 @@ export function redes(
   // se avisa una vez de cómo quedó (`acabar`). Lo que la cola sube sola, al entrar en el calendario de su red, no avisa.
   let tanda: Set<string> | null = null
 
-  /** Guarda, y avisa a la interfaz: los videos de un estilo se vuelven a leer y la barra lateral sabe qué falló. */
-  function guardar() {
-    if (!roto) {
+  /**
+   * Lo que se compara para saber si `datos` cambió. Las fotos de `fotos` van sin su firma: la red da otra en cada consulta
+   * para la misma foto. La nueva se usa ya, y llega al disco con el siguiente cambio.
+   */
+  const contenido = () =>
+    JSON.stringify({ ...datos, fotos: Object.entries(datos.fotos).map(([red, url]) => [red, url?.split('?')[0]]) })
+  /** El `contenido` que hay en el disco. Vacío si al leerlo se corrigió algo: el primer `guardar` lo escribe. */
+  let escrito = enDisco === JSON.stringify(datos, null, 1) ? contenido() : ''
+  /** Lo último que sabe la interfaz. `aviso` queda sin definir hasta que alguien lo pide o se manda. */
+  const avisado: { datos: string; posts: string; aviso?: string } = { datos: escrito, posts: JSON.stringify(postsFb) }
+
+  /** Guarda redes.json, si cambió, y avisa a la interfaz (`avisarCambio`). `foto`: la de una cuenta que acaba de llegar. */
+  function guardar(foto?: { red: RedId; cuenta: string; url: string }) {
+    const ahora = contenido()
+    if (!roto && ahora !== escrito) {
       mkdirSync(dirname(archivo), { recursive: true })
       guardarArchivo(archivo, JSON.stringify(datos, null, 1))
+      escrito = ahora
     }
-    avisar({ type: 'redes', aviso: aviso() })
+    avisarCambio(foto)
+  }
+
+  /**
+   * Avisa a la interfaz solo si cambió algo de lo que enseña: `datos`, lo que pide atención (`aviso`, que también mira las
+   * sesiones y los archivos) o los posts de la nube. La interfaz contesta a cada aviso volviendo a pedirlo todo: avisar sin
+   * un cambio la deja pidiendo sin fin.
+   */
+  function avisarCambio(foto?: { red: RedId; cuenta: string; url: string }) {
+    const atencion = aviso()
+    const ahora = { datos: contenido(), posts: JSON.stringify(postsFb), aviso: JSON.stringify(atencion) }
+    avisado.aviso ??= ahora.aviso
+    if (ahora.datos === avisado.datos && ahora.posts === avisado.posts && ahora.aviso === avisado.aviso) return
+    Object.assign(avisado, ahora)
+    avisar({ type: 'redes', aviso: atencion, ...(foto ? { foto } : {}) })
   }
 
   /** Lo que pide atención, para la barra lateral y Opciones → Redes. */
@@ -1057,6 +1091,7 @@ export function redes(
             // No es un fallo del video: vuelve a la cola, y el destino espera a que la cuenta se vuelva a conectar.
             p.estado = 'cola'
             sinSesion.add(k)
+            rechazo.set(k, Date.now())
           } else {
             p.estado = 'error'
             p.error = primeraLinea(e)
@@ -1119,7 +1154,10 @@ export function redes(
   setInterval(() => {
     if (roto) return
     seguir()
-    sincronizar().catch((e) => console.error('redes:', primeraLinea(e)))
+    // `guardar`, por lo que cambia solo con el tiempo: una hora que pasó y tomó otro hueco (`siguiente`).
+    sincronizar()
+      .then(() => guardar())
+      .catch((e) => console.error('redes:', primeraLinea(e)))
   }, 3 * 60000)
 
   /**
@@ -1216,7 +1254,11 @@ export function redes(
       return json(res, 403, { error: 'Facebook es solo del creador de Hermit.' })
 
     // Lo que pide atención, para la barra lateral. También con redes.json dañado: eso es lo primero que hay que ver.
-    if (path === '/api/redes/aviso' && !post) return json(res, 200, aviso())
+    if (path === '/api/redes/aviso' && !post) {
+      const atencion = aviso()
+      avisado.aviso ??= JSON.stringify(atencion)
+      return json(res, 200, atencion)
+    }
     // La captura de un fallo, para verla desde su error. Solo sirve lo de `data/redes/fallos`.
     const f = /^\/api\/redes\/fallos\/([\w-]+\.png)$/.exec(path)
     if (f && !post) {
@@ -1260,8 +1302,7 @@ export function redes(
                   ? (url) => {
                       if (d.cuenta && d.cuenta.foto !== url) {
                         d.cuenta.foto = url
-                        guardar()
-                        avisar({ type: 'redes', aviso: aviso(), foto: { red: d.red.id, cuenta: d.cuenta.id, url } })
+                        guardar({ red: d.red.id, cuenta: d.cuenta.id, url })
                       }
                     }
                   : undefined
@@ -1271,9 +1312,10 @@ export function redes(
             sesiones.set(k, s)
             // Las páginas de Facebook las trae la cuenta: se guardan (con su ritmo) para que sean destinos.
             if (d.red.id === 'facebook' && s.paginas) sincronizarPaginas(s.paginas)
+            if (!s.cuenta) rechazo.delete(k)
             if (s.cuenta) {
               // Volvió la sesión: su cola sigue. El nombre es el último que se vio (con la sesión caída se conserva).
-              sinSesion.delete(k)
+              if (Date.now() - (rechazo.get(k) ?? 0) >= 60000) sinSesion.delete(k)
               // En Facebook el nombre de la cuenta es el del usuario, no el de la página: la página conserva el suyo.
               if (d.cuenta && d.red.id !== 'facebook') {
                 d.cuenta.nombre = s.cuenta
@@ -1303,8 +1345,9 @@ export function redes(
           } catch {}
         })
       )
-      guardar()
+      // Primero las colas, que cambian la hora que ya pasó: así todo va en el mismo guardado.
       seguir()
+      guardar()
       // Si la página de la app de una cuenta ya está en Google (el servidor se reinició mientras conectabas), se lleva a Edge.
       for (const d of todos) {
         if (!d.red.login || !deLaApp(d.cuenta?.id)) continue
@@ -1446,6 +1489,7 @@ export function redes(
       try {
         const lista = await nube<Parameters<typeof aPostsFb>[0]>('/fb/posts')
         postsFb = aPostsFb(lista)
+        avisarCambio()
         return json(res, 200, lista)
       } catch (err) {
         return json(res, 502, { error: primeraLinea(err) })
@@ -1494,6 +1538,7 @@ export function redes(
           pagina: pagina!,
           estado: 'espera'
         })
+        avisarCambio()
       } catch (err) {
         return json(res, 502, { error: primeraLinea(err) })
       }
@@ -1504,6 +1549,7 @@ export function redes(
       try {
         await nube(`/fb/posts/${postFb[1]}`, { method: 'DELETE' })
         postsFb = postsFb.filter((p) => p.ref !== postFb[1])
+        avisarCambio()
         return json(res, 200, { ok: true })
       } catch (err) {
         return json(res, 502, { error: primeraLinea(err) })
@@ -1550,7 +1596,6 @@ export function redes(
         (a, b2) => b2.creado - a.creado
       )
       guardar()
-      avisar({ type: 'redes', aviso: aviso() })
       return json(res, 200, { ok: true, borrador })
     }
     // Los borradores eliminados van a la papelera interna (se pueden restaurar; se borran a los 7 días).
@@ -1565,7 +1610,6 @@ export function redes(
         if (!definitivo)
           datos.facebook.papelera = [...datos.facebook.papelera, { ...borrador, eliminado: Date.now() }].slice(-50)
         guardar()
-        avisar({ type: 'redes', aviso: aviso() })
       }
       return json(res, 200, { ok: true })
     }
@@ -1594,7 +1638,6 @@ export function redes(
         datos.facebook.papelera = datos.facebook.papelera.filter((b) => b.id !== papeleraFb[1])
       }
       guardar()
-      avisar({ type: 'redes', aviso: aviso() })
       return json(res, 200, { ok: true })
     }
     // El siguiente hueco libre del ritmo de cada página elegida, para que la interfaz lo enseñe antes de programar.
@@ -1687,6 +1730,8 @@ export function redes(
         }
       } catch (err) {
         return json(res, 502, { error: primeraLinea(err) })
+      } finally {
+        avisarCambio()
       }
       return json(res, 200, { ok: true, posts: hechos })
     }
@@ -1975,6 +2020,7 @@ export function redes(
     if (red?.login && post && que === 'conectar') {
       const cid = await cuentaPedida()
       const k = `tiktok:${cid}`
+      rechazo.delete(k)
       const login = red.login
       const ctx = await navegador(app, login, cid)
       if (!ctx.pages().some((p) => p.url().startsWith(login)))
