@@ -24,11 +24,13 @@ hay que arreglar de una vez:
 """
 
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+import textwrap
 from html import escape
 from pathlib import Path
 
@@ -427,6 +429,9 @@ def preparar_subtitulos(plan: dict, datos: dict) -> dict | None:
     for grupo in grupos_de_lineas(palabras, estilo, ancho, alto):
         sub = declaracion.subtitulo_medido(f"sub-{len(bloque['lineas']) + 1}",
                                            [(linea(texto).upper(), ini, fin) for ini, fin, texto in grupo])
+        # Suena una línea a la vez: si la voz se midió encimada, la siguiente entra cuando acaba la de antes.
+        if bloque["lineas"]:
+            sub["inicio"] = max(sub["inicio"], bloque["lineas"][-1]["fin"])
         if sub["fin"] > sub["inicio"]:
             bloque["lineas"].append(sub)
     if not bloque["lineas"]:
@@ -435,16 +440,23 @@ def preparar_subtitulos(plan: dict, datos: dict) -> dict | None:
 
 
 def plantilla_al_dia() -> None:
-    """Un proyecto de antes trae una plantilla que no dibuja los subtítulos: se cambia por la de ahora, que con el mismo
-    montaje dibuja lo mismo, y la suya queda en `work/`."""
-    suya = RAIZ / "src" / "Montaje.tsx"
-    if "D.subtitulos" in suya.read_text(encoding="utf-8"):
+    """Un proyecto de antes trae una plantilla que no lee lo que el Editor cambia (o que ni dibuja los subtítulos): se
+    cambia por la de ahora, que con el mismo montaje dibuja lo mismo, y la suya queda en `work/`."""
+    src, nueva = RAIZ / "src", SKILL / "plantilla" / "src"
+    suya = src / "Montaje.tsx"
+    if (src / "edicion.ts").exists() and "D.capas" in suya.read_text(encoding="utf-8"):
         return
-    (RAIZ / "work").mkdir(exist_ok=True)
-    os.replace(suya, RAIZ / "work" / "Montaje-antes.tsx")
-    shutil.copy2(SKILL / "plantilla" / "src" / "Montaje.tsx", suya)
-    print("  la plantilla del proyecto era de antes y no dibujaba subtítulos: ya es la de ahora (la suya quedó en "
-          "work/Montaje-antes.tsx)", flush=True)
+    # Una copia de antes no se pisa: la primera puede ser la que alguien tocó a mano.
+    antes, n = RAIZ / "work" / "Montaje-antes.tsx", 1
+    antes.parent.mkdir(exist_ok=True)
+    while antes.exists():
+        n += 1
+        antes = antes.with_name(f"Montaje-antes-{n}.tsx")
+    shutil.copy2(suya, antes)
+    for nombre in ("edicion.ts", "Montaje.tsx"):
+        shutil.copy2(nueva / nombre, src / nombre)
+    print("  la plantilla del proyecto era de antes y no leía lo que cambias en el Editor: ya es la de ahora (la suya "
+          f"quedó en work/{antes.name})", flush=True)
 
 
 def musica_de_fondo(plan: dict, dur: float) -> Path | None:
@@ -577,28 +589,102 @@ def montaje(plan: dict, preparado: dict, batidos: list[float] | None = None) -> 
     return salida
 
 
-def capas_de_texto(escenas: list[dict]) -> list[dict]:
-    """Los textos que dibuja la plantilla, como capas del contrato (docs/agents/editor-declaracion.md): el título, el
-    subtítulo y los pies de foto de cada escena como `texto`, y la tarjeta de apertura o de cierre como `tarjeta`, con
-    sus textos en el orden en que se ven. Cada una dura lo que su escena y lleva su id (`e2-titulo`, `e2-pie-1`,
-    `intro-tarjeta`). De solo lectura: la plantilla aún no lee lo que el Editor cambie en ellas."""
+# Dónde cae cada foto del collage (left %, top %), por cuántas son: el de `lugaresDelCollage` de la plantilla
+# (src/edicion.ts), que `server/capas-propio.test.ts` compara con este.
+LUGARES = {
+    "v": {2: [(30, 50), (54, 48)], 3: [(28, 44), (52, 42), (38, 60)], 4: [(26, 42), (56, 40), (32, 62), (60, 60)]},
+    "h": {2: [(30, 52), (56, 50)], 3: [(26, 50), (52, 48), (38, 64)], 4: [(22, 46), (48, 44), (30, 66), (60, 64)]},
+}
+
+
+def renglones_del_titulo(datos: dict, e: dict) -> tuple[int, int]:
+    """En cuántos renglones pueden partir el título y el subtítulo de la escena `e` al cambiarlos: dos, si el bloque que
+    forman no llega a la línea de la voz. Crece hacia arriba desde su lugar, y la línea va justo encima: en horizontal, con
+    subtítulo, el título solo tiene uno. El que no se cambia sigue como lo escribió el plan, así que cada uno cuenta con
+    los renglones que ese ya ocupa. Con las medidas de `Titulo` en `Montaje.tsx`."""
+    ancho, alto = datos["ancho"], datos["alto"]
+    vertical = alto > ancho
+    subs = datos.get("subtitulos") or {}
+    if not subs.get("lineas"):
+        return 2, 2
+    # Lo que hay entre el lugar del bloque y la tinta de la línea, con su contorno y su sombra.
+    libre = subs["margen"] - subs["contorno"] - subs["sombra"] - alto * (0.17 if vertical else 0.09)
+    letra = 78 if vertical else 84
+
+    def cabe(titulo: int, subtitulo: int) -> bool:
+        return titulo * letra * 1.04 + (14 + subtitulo * 41 if subtitulo else 0) <= libre
+
+    def del_plan(clave: str, util: float, tam: int, fuente: str) -> int:
+        ancho_en_letras = max(1, int(util / (declaracion.EM[fuente] * tam)))
+        return len(textwrap.wrap(str(e.get(clave) or ""), ancho_en_letras, break_long_words=False, break_on_hyphens=False))
+
+    titulo = del_plan("titulo", ancho * 0.88 - letra * 0.84, letra, "Archivo Black")
+    subtitulo = del_plan("subtitulo", ancho * 0.88, 34, "Varela Round")
+    de_subtitulo = 2 if cabe(titulo, 2) else 1
+    de_titulo = 2 if cabe(2, max(de_subtitulo, subtitulo) if subtitulo else 0) else 1
+    return de_titulo, de_subtitulo
+
+
+def capas_editables(datos: dict) -> list[dict]:
+    """Los textos y las líneas de subtítulos que dibuja la plantilla, como capas editables del contrato
+    (docs/agents/editor-declaracion.md): el título, el subtítulo y los pies de foto de cada escena como `texto`; la
+    tarjeta de apertura o de cierre como `tarjeta`, con sus textos en el orden en que se ven, y cada línea de la voz como
+    `subtitulo`, una pieza por palabra. Un texto dura lo que su escena y lleva su id (`e2-titulo`, `e2-pie-1`,
+    `intro-tarjeta`); una línea, los cuadros en que se ve, con el suyo (`sub-1`). Van en `montaje.json`, donde la
+    plantilla les funde lo que el Editor cambió, y las mismas en la declaración: por eso la huella de un cambio y la caja
+    en que cabe son las mismas en los dos lados."""
+    ancho, alto, fps = datos["ancho"], datos["alto"], datos["fps"]
+    vertical = alto > ancho
     capas: list[dict] = []
 
-    def texto(valor) -> str:
-        return escape(str(valor or "").strip(), quote=False)
+    def parte(clase: str, valor, caja: str, lugar: str = "", salto: str = " ") -> str:
+        t = escape(salto.join(str(valor or "").split()), quote=False)
+        estilo = f' style="{lugar}"' if lugar else ""
+        return t and f'<div class="{clase}"{estilo}{caja}>{t}</div>'
 
-    for e in escenas:
+    # Las cajas, con las medidas de `Montaje.tsx`. Los títulos y las tarjetas dejan 6 % y 8 % a cada lado. Un título
+    # parte en dos renglones, si la línea de la voz le deja lugar (`renglones_del_titulo`); a su ancho se le quita lo que rodea a sus palabras (0,56 em) y el marcador de la última
+    # (0,28 em). El de una tarjeta va con un renglón por palabra: esos saltos se declaran, y se editan.
+    letra = 78 if vertical else 84
+    foto = ancho * 0.92 * (0.38 if vertical else 0.27)
+    de_pie = declaracion.caja(foto - 20, 19 if vertical else 21, "Varela Round")
+    # El subtítulo va debajo del título, que crece hacia arriba: su lugar es otro, y juntos no se tapan.
+    bajo = 17 if vertical else 9
+    lugar = {"titulo": f"bottom:{bajo}%", "subtitulo": f"top:calc({100 - bajo}% - 41px)"}
+    for e in datos["escenas"]:
         ide, f0, f1 = e["id"], e["desde"], e["hasta"]
         if e["tipo"] == "tarjeta":
-            html = "".join(f'<div class="{k}">{t}</div>' for k in ("kicker", "titulo", "subtitulo") if (t := texto(e.get(k))))
-            capas.append(declaracion.tarjeta(f"{ide}-tarjeta", f0, f1, html, z=10, cls="tarjeta"))
+            renglones = max(6, len(e["titulo"].split()))
+            html = (parte("kicker", e.get("kicker"), declaracion.caja(ancho * 0.84, 30, "Varela Round ancha"))
+                    + parte("titulo", e["titulo"], declaracion.caja(ancho * 0.84, 96 if vertical else 88, "Archivo Black",
+                                                                   renglones), salto="\n")
+                    + parte("subtitulo", e.get("subtitulo"), declaracion.caja(ancho * 0.84, 36, "Varela Round", 2)))
+            capas.append(declaracion.tarjeta(f"{ide}-tarjeta", f0, f1, f'<div class="tarjeta" style="left:0;top:0">{html}</div>',
+                                             z=10, cls="tarjeta", editable=True))
             continue
-        for n, foto in enumerate(e.get("fotos", []), 1):
-            if pie := texto(foto.get("pie")):
-                capas.append(declaracion.texto(f"{ide}-pie-{n}", f0, f1, f'<div class="pie">{pie}</div>', z=5, cls="pie"))
-        for k in ("titulo", "subtitulo"):
-            if t := texto(e.get(k)):
-                capas.append(declaracion.texto(f"{ide}-{k}", f0, f1, f'<div class="{k}">{t}</div>', z=10, cls=k))
+        fotos = e.get("fotos", [])
+        for n, fo in enumerate(fotos):
+            x, y = LUGARES["v" if vertical else "h"][len(fotos)][n]
+            if html := parte("pie", fo.get("pie"), de_pie, f"left:{x}%;top:{y}%"):
+                capas.append(declaracion.texto(f"{ide}-pie-{n + 1}", f0, f1, html, z=5, cls="pie", editable=True))
+        en_titulo, en_subtitulo = renglones_del_titulo(datos, e)
+        de_titulo = declaracion.caja(ancho * 0.88 - letra * 0.84, letra, "Archivo Black", en_titulo)
+        de_subtitulo = declaracion.caja(ancho * 0.88, 34, "Varela Round", en_subtitulo)
+        for k, caja in (("titulo", de_titulo), ("subtitulo", de_subtitulo)):
+            if html := parte(k, e.get(k), caja, lugar[k]):
+                capas.append(declaracion.texto(f"{ide}-{k}", f0, f1, html, z=10, cls=k, editable=True))
+    subs = datos.get("subtitulos") or {}
+    for li in subs.get("lineas", []):
+        # Los cuadros en que la plantilla la dibuja: desde el primero que llega a su inicio hasta el primero de su fin.
+        f0, f1 = (math.ceil(round(li[k] * fps, 6)) for k in ("inicio", "fin"))
+        if f1 <= f0:
+            continue
+        palabras = " ".join(f'<span id="{li["id"]}-{n}">{escape(p["t"], quote=False)}</span>'
+                            for n, p in enumerate(li["palabras"], 1))
+        # `letra` es el alto entero de la fuente, que en Varela Round son 1,311 em (`ALTO_VARELA` de la plantilla).
+        caja = declaracion.caja(ancho - 120, subs["letra"] / 1.311, "Varela Round")
+        capas.append(declaracion.subtitulo(li["id"], f0, f1, f'<div style="bottom:{subs["margen"]}px"{caja}>{palabras}</div>',
+                                           z=20, cls="linea", editable=True))
     return capas
 
 
@@ -607,8 +693,8 @@ def declarar(datos: dict) -> None:
     La línea de tiempo del Editor (`src/edicion.json`): las escenas del montaje ya medidas en cuadros, cada tramo de
     video con su archivo propio, los textos y los subtítulos que dibuja la plantilla, y el audio (voz, música y efectos,
     tal como los dejó `preparar_sonido`). El Editor arma con esto sus carriles (`leerDeclaracion` de server/recortes.ts);
-    el MP4 de `out/` es la entrega, no la fuente. El render no la lee (sigue con `montaje.json`): esto es solo para el
-    Editor.
+    el MP4 de `out/` es la entrega, no la fuente. El render no la lee (sigue con `montaje.json`, que lleva las mismas
+    capas): esto es solo para el Editor.
     """
     escenas = datos.get("escenas", [])
     edicion = {
@@ -621,8 +707,8 @@ def declarar(datos: dict) -> None:
         "videos": [declaracion.material(f"v{k + 1}", e["desde"], e["hasta"], src=e["src"])
                    for k, e in enumerate(escenas) if e.get("tipo") == "plano" and e.get("video")],
     }
-    if capas := capas_de_texto(escenas):
-        edicion["clips"] = capas
+    if datos.get("capas"):
+        edicion["clips"] = datos["capas"]
     if lineas := (datos.get("subtitulos") or {}).get("lineas"):
         edicion["subtitulos"] = lineas
     if datos.get("sonido"):
@@ -648,8 +734,8 @@ def armar(plan: dict, total: float) -> dict:
     subs = preparar_subtitulos(plan, datos)
     if subs is not None:
         datos["subtitulos"] = subs
-        if subs["lineas"]:
-            plantilla_al_dia()
+    datos["capas"] = capas_editables(datos)
+    plantilla_al_dia()
     (RAIZ / "src" / "montaje.json").write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
     declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
     return datos

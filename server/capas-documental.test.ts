@@ -658,7 +658,8 @@ test('documental: guardar las filas sin tocarlas no escribe cambios, y la planti
     const r = conCapas(doc.clips, { capas }, doc.duracion)
     for (const [i, c] of r.clips.entries()) assert.equal(c, doc.clips[i])
     assert.deepEqual([r.corridas, r.finales], [{}, {}])
-    assert.deepEqual(await p.get(dir), d)
+    // La `huella` sí es otra: el primer guardado crea `recortes.json`.
+    assert.deepEqual({ ...(await p.get(dir)), huella: d.huella }, d)
   } finally {
     await p.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
