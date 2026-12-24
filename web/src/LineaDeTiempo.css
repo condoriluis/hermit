@@ -136,7 +136,7 @@
 
 /* Las piezas: una barra por cada tramo en que se ve, en carriles. La elegida, en menta. */
 .pista-piezas { border-bottom: 1px solid var(--line); }
-.pista-texto-clips, .pista-imagenes { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
+.pista-texto-clips, .pista-imagenes, .pista-efectos { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
 .texto-clip { position: absolute; height: 20px; display: flex; align-items: center; padding: 0 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 5px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--text); font-size: 10.5px; cursor: grab; }
 .texto-clip:active { cursor: grabbing; }
 .texto-clip.sub { border-color: var(--accent-border); background: color-mix(in srgb, var(--accent) 16%, var(--panel-2)); cursor: pointer; }
@@ -154,13 +154,13 @@
 /* Una capa del estilo que no cabe o se tapa con otra (issue 186): su marca de aviso. */
 .texto-clip.con-aviso { border-color: var(--warn); }
 .texto-clip .texto-clip-ico.aviso { color: var(--warn); }
-/* Las imágenes encima del video (Spec 15.J2): como un texto, con su miniatura. */
-.texto-clip.imagen { gap: 5px; border-color: var(--line-fuerte); background: var(--panel-2); }
+/* Lo que va encima del video, como un texto: las imágenes (Spec 15.J2), con su miniatura, y los efectos (15.K2). */
+.texto-clip.imagen, .texto-clip.efecto { gap: 5px; border-color: var(--line-fuerte); background: var(--panel-2); }
 .texto-clip.imagen.con-aviso { border-color: var(--warn); }
-.texto-clip.imagen.elegida { border-color: var(--accent-hover); }
-.texto-clip.imagen:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: -1px; }
+.texto-clip.imagen.elegida, .texto-clip.efecto.elegida { border-color: var(--accent-hover); }
+.texto-clip.imagen:focus-visible, .texto-clip.efecto:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: -1px; }
 .texto-clip-foto { flex: none; width: 26px; height: 100%; margin-left: -5px; object-fit: cover; border-radius: 3px; pointer-events: none; }
-.pista-imagenes.destino { background: var(--accent-soft); }
+.pista-imagenes.destino, .pista-efectos.destino { background: var(--accent-soft); }
 .pieza { position: absolute; height: 13px; padding: 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--line); font-size: 10px; line-height: 11px; color: var(--muted); cursor: pointer; animation: etapa-entra 0.3s ease-out; }
 .pieza:hover { border-color: var(--muted); color: var(--text); }
 .pieza.elegida { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel-2)); color: var(--accent-hover); }

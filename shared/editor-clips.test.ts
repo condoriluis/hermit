@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   claveSnapshot,
+  crearGuardado,
   editorClipsReducer,
   estadoInicialEditor,
   snapTiempo,
@@ -188,4 +189,58 @@ test('deshacer cubre las imágenes encima, y sin ninguna la foto es la de antes'
   assert.equal(claveSnapshot(st.present), st.savedKey)
   st = editorClipsReducer(st, { type: 'REDO' })
   assert.deepEqual(st.present.imagenes, [im])
+})
+
+/** Un guardado de prueba: cada escritura espera a `acabar`, y `escrito` son los `desde` que llegaron al archivo. */
+function guardadoLento() {
+  const escrito: number[] = []
+  const pendientes: ((bien: boolean) => void)[] = []
+  return {
+    escrito,
+    guardar: (s: SnapshotEdicion) => {
+      escrito.push(s.ajustes['esc-01'].desde)
+      return new Promise<boolean>((listo) => pendientes.push(listo))
+    },
+    acabar: async (bien = true) => {
+      pendientes.shift()?.(bien)
+      await new Promise((listo) => setTimeout(listo))
+    }
+  }
+}
+
+test('crearGuardado: quien espera un guardado en camino espera también a lo editado mientras tanto', async () => {
+  const guardado = crearGuardado()
+  const disco = guardadoLento()
+  let edicion: SnapshotEdicion | null = snapBase(1)
+  const ver = () => edicion
+  const automatico = guardado.todo(ver, disco.guardar)
+  // El cambio de video llega con el autoguardado en camino, y la persona edita antes de que acabe.
+  let listo = false
+  const cambio = guardado.todo(ver, disco.guardar).then((bien) => {
+    listo = true
+    return bien
+  })
+  edicion = snapBase(2)
+  await disco.acabar()
+  assert.equal(listo, false, 'aún falta la segunda edición')
+  assert.deepEqual(disco.escrito, [1, 2], 'cada una se escribe una vez')
+  await disco.acabar()
+  assert.deepEqual(await Promise.all([automatico, cambio]), [true, true])
+  assert.equal(guardado.ocupado(), false)
+})
+
+test('crearGuardado: no escribe lo de otro proyecto, y un fallo se cuenta', async () => {
+  const guardado = crearGuardado()
+  const disco = guardadoLento()
+  let edicion: SnapshotEdicion | null = snapBase(1)
+  const uno = guardado.todo(() => edicion, disco.guardar)
+  edicion = null
+  await disco.acabar()
+  assert.equal(await uno, true)
+  assert.deepEqual(disco.escrito, [1])
+  edicion = snapBase(3)
+  const dos = guardado.todo(() => edicion, disco.guardar)
+  await disco.acabar(false)
+  assert.equal(await dos, false)
+  assert.equal(guardado.ocupado(), false)
 })

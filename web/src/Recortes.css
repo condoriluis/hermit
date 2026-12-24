@@ -326,25 +326,22 @@
   align-items: center;
   gap: 6px;
 }
-/* Por qué no se exporta (issue 165): el motivo entero, en dos o tres líneas; cortado con «…» no se entendería. */
-.rec-estado.rec-negado { color: var(--warn); max-width: min(400px, 34vw); white-space: normal; }
 /* Lo que falta del export y su «Cancelar»: nunca se cortan ni se parten (Spec 21.E). */
 .rec-resta,
 .rec-cancelar {
   flex: none;
   white-space: nowrap;
 }
-/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer.
-   El motivo de «Exportar» negado no es un estado del export: guarda su ancho de arriba (issue 165). */
-.transporte:has(.rec-estado:not(.rec-negado)) {
+/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer. */
+.transporte:has(.rec-estado) {
   flex-wrap: wrap;
 }
 /* La etapa usa el ancho libre (el del separador, y más que la barra del monitor) y, si no cabe, termina en «…» con el
    texto entero en su tooltip; lo de su derecha baja a otra línea solo si no le quedan 16em. */
-.transporte:has(.rec-estado:not(.rec-negado)) > .spacer {
+.transporte:has(.rec-estado) > .spacer {
   display: none;
 }
-.transporte:has(.rec-estado:not(.rec-negado)) .rec-estado:not(.rec-negado) {
+.transporte:has(.rec-estado) .rec-estado {
   flex: 3 1 16em;
   min-width: 8em;
   max-width: none;
@@ -356,6 +353,67 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Qué video se edita, en una carpeta con varios (`SelectorDeVideo.tsx`): su primer cuadro y su nombre. */
+.rec-videos { display: inline-flex; align-items: center; gap: 6px; flex: 1000 1 56px; min-width: 56px; max-width: max-content; }
+.rec-videos > :not(.rec-videos-nombre) { flex: none; }
+.rec-videos img { width: 22px; height: 22px; }
+.rec-videos .ico { width: 12px; height: 12px; rotate: -90deg; }
+.rec-videos img,
+.rec-videos-lista img { flex: none; border-radius: 4px; background: var(--panel-2); object-fit: cover; }
+.rec-videos-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-videos .rec-videos-nombre { max-width: 150px; }
+/*
+ * Con el selector, el transporte ocupa lo mismo en todo estado: guardar, un fallo o un export no mueven «Exportar» ni
+ * cambian el alto del monitor. El guardado es siempre su icono (su texto queda en el título y para los lectores de
+ * pantalla), y el nombre del video solo toma el ancho que sobra. La etapa de un export sale si cabe; si no, está en el
+ * título de su botón.
+ */
+.transporte:has(.rec-videos) { column-gap: 8px; }
+.transporte:has(.rec-videos) > :not(.rec-videos, .rec-progreso, .spacer, .rec-estado) { flex: none; }
+.transporte:has(.rec-videos) .rec-guardado { width: 26px; padding: 0; }
+.transporte:has(.rec-videos) .rec-guardado-txt { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.transporte:has(.rec-videos) .rec-estado { flex: 1 1 0; min-width: 14px; justify-content: flex-start; }
+.rec-estado .ico { width: 14px; height: 14px; flex: none; }
+.rec-cancelar .ico { display: none; }
+@container rec-transporte (max-width: 780px) {
+  .transporte:has(.rec-videos) .rec-estado:has(.rec-rearmar-prog),
+  .transporte:has(.rec-videos) .rec-resta,
+  .rec-videos ~ .rec-export-wrap { display: none; }
+  .transporte:has(.rec-videos):has(.rec-rearmar-prog) > .spacer { display: block; }
+}
+@container rec-transporte (max-width: 680px) {
+  .rec-videos ~ .rec-accion .rec-accion-txt,
+  .rec-videos ~ .rec-cancelar .rec-cancelar-txt { display: none; }
+  .rec-videos ~ .rec-cancelar { padding: 5px; }
+  .rec-videos ~ .rec-cancelar .ico { display: block; width: 14px; height: 14px; }
+}
+@container rec-transporte (max-width: 600px) {
+  .rec-progreso:has(~ .rec-videos),
+  .transporte-reloj:has(~ .rec-videos) .rec-reloj-total { display: none; }
+}
+@container rec-transporte (max-width: 520px) {
+  .rec-videos .rec-videos-nombre { display: none; }
+}
+@container rec-transporte (max-width: 480px) {
+  .rec-videos { margin: 0 -3px; }
+  .rec-videos .ico { display: none; }
+}
+/* Con Medios abierto en una ventana chica no hay ancho para una fila: son dos, las mismas en todo estado. */
+@container rec-transporte (max-width: 440px) {
+  .transporte:has(.rec-videos) > .spacer { display: block; order: 1; flex: 1 0 100%; margin-top: -6px; }
+  .rec-videos ~ .segmento,
+  .rec-videos ~ .rec-accion,
+  .rec-videos ~ .rec-cancelar { order: 2; }
+  .rec-videos ~ .rec-guardado,
+  .rec-videos ~ .rec-accion { margin-left: auto; }
+}
+.rec-videos-lista { position: fixed; inset: auto; margin: 0; width: 280px; overflow-y: auto; color: inherit; }
+.rec-videos-lista:not(:popover-open) { display: none; }
+.rec-videos-lista button { display: flex; align-items: center; gap: 10px; width: 100%; }
+.rec-videos-lista img { width: 30px; height: 40px; }
+.rec-videos-lista .rec-videos-nombre { flex: 1; white-space: normal; overflow-wrap: anywhere; }
+.rec-videos-lista .ico { width: 14px; height: 14px; flex: none; }
+.rec-videos-lista [aria-selected='true'] { background: var(--accent-soft); }
 /* Las escenas que no dicen su guion (Spec 15.F), en una línea entre el monitor y el transporte. La lista se abre hacia
    arriba, encima del monitor y con su propio desplazamiento: no le quita sitio a la imagen (`AvisoGuion`). */
 .rec-guion {
@@ -608,6 +666,8 @@
 /* La foto de un bloque de la pista principal: su imagen a lo alto del bloque, repetida a lo largo como una tira. */
 .clip-tira.clip-foto { background-size: auto 100%; background-repeat: repeat-x; background-position: left center; }
 
+/* Un efecto encima (`EfectosEncima.tsx`): su máscara, del tamaño del cuadro. */
+.monitor-efecto { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* Las imágenes encima del video (`ImagenesEncima.tsx`): su capa, dentro del monitor, y sus mandos, del mismo tamaño y
    encima de él sin su recorte. Las dos ponen cada una con el transform de `cajaDeImagen`, desde la esquina del cuadro. */
 .monitor-imagen { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; user-select: none; }

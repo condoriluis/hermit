@@ -141,7 +141,7 @@ plantilla; los estilos que queman por ASS usan el id directo.
 | publicidad                | Pendiente                                                | Pendiente                      | Sí (`remate.py`)       | Pendiente             |
 | video-el-diff             | Pendiente                                                | Pendiente                      | Sí (propio)            | Pendiente             |
 | reel-collage              | Pendiente                                                | Pendiente                      | Sí (propio)            | Pendiente             |
-| video-propio              | Pendiente                                                | Pendiente                      | Sí (`terminar.py`)     | Pendiente             |
+| video-propio              | Sí (`capas` y entradas)                                  | No (sus líneas, por `capas`)   | Sí (`terminar.py`)     | Pendiente             |
 | video-stickman            | Sí                                                       | Sí                             | Sí (`final.py` propio) | Sí                    |
 | frutinovela / video-clips | No aplica (modo `clips`: subtítulos son capa del Editor) | —                              | —                      | Ya era viva           |
 

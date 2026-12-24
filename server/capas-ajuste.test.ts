@@ -5,6 +5,7 @@ import test from 'node:test'
 import * as publicidad from '../skills/publicidad/plantilla/src/edicion.ts'
 import * as crimen from '../skills/video-crimen/plantilla/src/edicion.ts'
 import * as politica from '../skills/video-politica/plantilla/src/edicion.ts'
+import * as propio from '../skills/video-propio/plantilla/src/edicion.ts'
 import * as relato from '../skills/video-reddit/plantilla/src/edicion.ts'
 import * as top from '../skills/video-top/plantilla/src/edicion.ts'
 import { cabeEnSuCaja, huellaDeCapa, tamQueCabe } from '../shared/recortes.ts'
@@ -13,17 +14,18 @@ import { cabeEnSuCaja, huellaDeCapa, tamQueCabe } from '../shared/recortes.ts'
  * Lo que se edita en las capas de los cinco estilos con capas editables (Spec 15, issue 186), con una sola regla: un
  * texto cambiado cabe en la caja que usó el director (`data-caja`: su ancho, la letra del estilo, lo que ocupa cada
  * carácter y los renglones que el estilo parte solo), sus saltos de línea se quedan, y la salida de una capa sigue a su
- * fin. La regla es pura y está igual en las cinco plantillas (`plantilla/src/edicion.ts`): este test lo comprueba.
+ * fin. La regla es pura y está igual en las cinco plantillas (`plantilla/src/edicion.ts`), y en la de «Video con tu
+ * material» (issue 366): este test lo comprueba.
  */
 
 const RAIZ = join(import.meta.dirname, '..')
-const CARPETAS = ['publicidad', 'video-crimen', 'video-top', 'video-politica', 'video-reddit']
-const ESTILOS = { publicidad, crimen, top, politica, relato }
+const CARPETAS = ['publicidad', 'video-crimen', 'video-top', 'video-politica', 'video-reddit', 'video-propio']
+const ESTILOS = { publicidad, crimen, top, politica, relato, propio }
 
 const INICIO = '// ---- Lo común de las cinco plantillas con capas editables'
 const FIN = '// ---- Fin de lo común'
 
-test('las cinco copias de la regla son la misma, letra por letra', () => {
+test('las copias de la regla son la misma, letra por letra', () => {
   const comunes = CARPETAS.map((s) => {
     const fuente = readFileSync(join(RAIZ, 'skills', s, 'plantilla', 'src', 'edicion.ts'), 'utf8')
     const i = fuente.indexOf(INICIO)

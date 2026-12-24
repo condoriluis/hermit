@@ -1,12 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { mmss } from '../../shared/formato'
+import { NOMBRES_EFECTO, TIPOS_EFECTO, type TipoEfecto } from '../../shared/efectos'
 import type { MedioImportado, PlantillaTexto } from '../../shared/recortes'
 import { TRANSICIONES_MENU } from '../../shared/recortes'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
 import { api } from './api'
 import { sinTildes } from './AppBase'
-import { urlPieza } from './archivos'
+import { type Donde, params, urlPieza } from './archivos'
+import { MuestraEfecto } from './EfectosEncima'
 import { Icono, type NombreIcono } from './Iconos'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
 import './PanelMedios.css'
@@ -24,6 +26,7 @@ import './PanelMedios.css'
  * - Sonidos: los de las skills, de solo lectura (`server/biblioteca-medios.ts`).
  * - Texto: las plantillas de texto y «Subtítulos automáticos».
  * - Transiciones: las de `unir.py`, a la unión elegida o a todas.
+ * - Efectos: los que van encima de todo el video (15.K2).
  *
  * La música y los sonidos se copian al proyecto al añadirlos (el Editor llama a `POST /api/recortes/medio`). Se pliega
  * con un clic y se ensancha arrastrando su borde; el ancho, si está abierto y la pestaña se recuerdan.
@@ -53,6 +56,7 @@ export type Medio =
   | MedioFuente
   | { tipo: 'texto'; plantilla: PlantillaTexto }
   | { tipo: 'transicion'; valor: string }
+  | { tipo: 'efecto'; efecto: TipoEfecto }
 
 /** Una imagen: lo que puede ir encima del video. */
 export type MedioEncima = MedioImagen | (MedioFuente & { medio: 'imagen' })
@@ -71,7 +75,7 @@ function arrastrar(e: React.DragEvent, m: Medio) {
 export function medioDe(datos: string): Medio | undefined {
   try {
     const m = JSON.parse(datos) as Medio
-    return m && ['audio', 'imagen', 'fuente', 'texto', 'transicion'].includes(m.tipo) ? m : undefined
+    return m && ['audio', 'imagen', 'fuente', 'texto', 'transicion', 'efecto'].includes(m.tipo) ? m : undefined
   } catch {
     return undefined
   }
@@ -84,14 +88,15 @@ export const PLANTILLAS_TEXTO: [PlantillaTexto, string][] = [
   ['minimal', 'Mínimo']
 ]
 
-type Pestana = 'proyecto' | 'imagenes' | 'musica' | 'sonidos' | 'texto' | 'transiciones'
+type Pestana = 'proyecto' | 'imagenes' | 'musica' | 'sonidos' | 'texto' | 'transiciones' | 'efectos'
 const PESTANAS: { id: Pestana; texto: string; icono: NombreIcono }[] = [
   { id: 'proyecto', texto: 'Proyecto', icono: 'carpeta' },
   { id: 'imagenes', texto: 'Imágenes', icono: 'imagen' },
   { id: 'musica', texto: 'Música', icono: 'musica' },
   { id: 'sonidos', texto: 'Sonidos', icono: 'sonido' },
   { id: 'texto', texto: 'Texto', icono: 'texto' },
-  { id: 'transiciones', texto: 'Transiciones', icono: 'transicion' }
+  { id: 'transiciones', texto: 'Transiciones', icono: 'transicion' },
+  { id: 'efectos', texto: 'Efectos', icono: 'destello' }
 ]
 
 /** Lo que el panel recuerda en esta computadora. */
@@ -130,9 +135,9 @@ export const ACEPTA_IMPORTAR =
   '.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.flac,video/*,image/*,audio/*'
 
 /** Sube un archivo de la computadora al proyecto (`POST /api/recortes/importar`, cuerpo crudo) y dice qué quedó. */
-export async function importarArchivo(sesion: string, archivo: File): Promise<MedioImportado> {
+export async function importarArchivo(donde: Donde, archivo: File): Promise<MedioImportado> {
   if (archivo.size > MAX_IMPORTAR) throw new Error(`«${archivo.name}» pesa más de 100 MB.`)
-  const q = new URLSearchParams({ sesion, nombre: archivo.name || 'archivo' })
+  const q = params({ ...donde, nombre: archivo.name || 'archivo' })
   const res = await fetch(`/api/recortes/importar?${q}`, { method: 'POST', body: archivo })
   const r = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
@@ -141,7 +146,7 @@ export async function importarArchivo(sesion: string, archivo: File): Promise<Me
 type SonidoCatalogo = { id: string; nombre: string; grupo: string; segundos: number }
 
 export function PanelMedios(props: {
-  sesion: string
+  donde: Donde
   /** Añade un audio en el cabezal. */
   onAudio(m: MedioAudio): void
   /** Añade un texto con esa plantilla en el cabezal. */
@@ -152,6 +157,8 @@ export function PanelMedios(props: {
   onTransicion(valor: string, todas: boolean): void
   /** Hay una unión elegida en la línea (`⋮`). */
   unionElegida: boolean
+  /** Pone un efecto encima del video, en el cabezal. */
+  onEfecto(tipo: TipoEfecto): void
   /** Añade una imagen de «Mis imágenes» en el cabezal. */
   onImagen(m: MedioImagen): void
   /** Pone una imagen encima del video, en el cabezal. */
@@ -264,7 +271,7 @@ export function PanelMedios(props: {
           <div className="medios-titulo">{PESTANAS.find((p) => p.id === rec.pestana)?.texto}</div>
           {rec.pestana === 'proyecto' && (
             <Proyecto
-              sesion={props.sesion}
+              donde={props.donde}
               onAudio={props.onAudio}
               onImportado={props.onImportado}
               fuentes={props.fuentes ?? []}
@@ -289,6 +296,7 @@ export function PanelMedios(props: {
           {rec.pestana === 'transiciones' && (
             <Transiciones onTransicion={props.onTransicion} unionElegida={props.unionElegida} />
           )}
+          {rec.pestana === 'efectos' && <Efectos onEfecto={props.onEfecto} />}
           {/* biome-ignore lint/a11y/useSemanticElements: un borde que se arrastra, no una línea de separación */}
           <div
             className="medios-borde"
@@ -369,7 +377,7 @@ function Aviso({ children }: { children: ReactNode }) {
 
 function Proyecto(
   props: Escucha & {
-    sesion: string
+    donde: Donde
     onAudio(m: MedioAudio): void
     onImportado(m: MedioImportado): void
     fuentes: FuenteListada[]
@@ -383,13 +391,13 @@ function Proyecto(
   const entrada = useRef<HTMLInputElement>(null)
   const cargar = useCallback(
     () =>
-      api<{ audios: AudioDelProyecto[] }>(`/api/recortes/audios?sesion=${props.sesion}`)
+      api<{ audios: AudioDelProyecto[] }>(`/api/recortes/audios?${params(props.donde)}`)
         .then((r) => setAudios(r.audios ?? []))
         .catch((e) => {
           setAudios([])
           setError(mensaje(e))
         }),
-    [props.sesion]
+    [props.donde]
   )
   useEffect(() => {
     void cargar()
@@ -402,7 +410,7 @@ function Proyecto(
     let audios = false
     for (const archivo of archivos) {
       try {
-        const m = await importarArchivo(props.sesion, archivo)
+        const m = await importarArchivo(props.donde, archivo)
         if (m.medio === 'audio') audios = true
         else props.onImportado(m)
       } catch (e) {
@@ -755,6 +763,34 @@ function Transiciones(props: { onTransicion(valor: string, todas: boolean): void
       <button type="button" className="medios-importar" onClick={() => props.onTransicion(elegida, true)}>
         Aplicar «{TRANSICIONES_MENU.find(([v]) => v === elegida)?.[1]}» a todas las uniones
       </button>
+    </div>
+  )
+}
+
+/** Los efectos encima del video: un clic en su muestra lo pone en el cabezal, y arrastrado, donde se suelte. */
+function Efectos({ onEfecto }: { onEfecto(tipo: TipoEfecto): void }) {
+  return (
+    <div className="medios-lista">
+      <div className="medios-rejilla">
+        {TIPOS_EFECTO.map((tipo) => (
+          <button
+            key={tipo}
+            type="button"
+            className="medios-tarjeta medios-efecto"
+            draggable
+            onDragStart={(e) => arrastrar(e, { tipo: 'efecto', efecto: tipo })}
+            onClick={() => onEfecto(tipo)}
+            aria-label={`Poner «${NOMBRES_EFECTO[tipo]}» en el cabezal`}
+            title={`${NOMBRES_EFECTO[tipo]}\nUn clic lo pone en el cabezal, o arrástralo a la línea de tiempo`}
+          >
+            <MuestraEfecto tipo={tipo} />
+            <span className="medios-tarjeta-pie">
+              <span>{NOMBRES_EFECTO[tipo]}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <Aviso>Van encima de todo el cuadro, con sus imágenes, y detrás de los textos.</Aviso>
     </div>
   )
 }

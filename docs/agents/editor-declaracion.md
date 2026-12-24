@@ -11,8 +11,8 @@ editable** en el Editor: escenas, clip, video, audio, textos, subtítulos, sonid
 agente conozca bien la línea de tiempo.
 
 Hoy eso pasa en **11 de los 13 estilos** por la declaración (`src/edicion.json`). Los **2 estilos de clips** no la
-necesitan: **frutinovela** (modo `clips`: el Editor lee su `recortes.json` y los propios `clips/`) y **video-clips** (modo
-`post`, sin plantilla: sus clips de `out/redes/` ya salen como fuentes de video). Los que no lo hacían eran los 5 estilos
+necesitan: **frutinovela** (modo `clips`: el Editor lee su `recortes.json` y los propios `clips/`) y **video-clips** (sin
+plantilla: `hacer.py` deja en cada `editor/<clip>/` un `recortes.json` con el gancho y los subtítulos, issue 371). Los que no lo hacían eran los 5 estilos
 del grupo B con plantilla —explicativo, el-diff, reel-collage, video-propio y stickman—, que entregaban el MP4 pero el
 Editor no podía mostrar sus pistas porque su pipeline nunca escribía la declaración.
 
@@ -147,10 +147,11 @@ cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el 
 video-el-diff declara de solo lectura lo de encima de cada beat y, en vertical, el gancho, el sello del programa y sus
 `subtitulos[]` (S-DIF-1): `declarar()` de `scripts/hacer.py` los lee de `src/timeline.json`, con el id
 `<beat>-<tipo>-<n>`.
-video-propio declara de solo lectura los textos de su montaje y sus `subtitulos[]` (S-PRO-1): `declarar()` de
-`scripts/hacer.py` los lee de `src/montaje.json`, lo mismo que dibuja su plantilla. Los ids salen del de su escena
-(`intro`, `cierre` y `e<n>`, su lugar en el plan): `e2-titulo`, `e2-subtitulo`, `e2-pie-1`, `intro-tarjeta`; cada texto
-dura lo que su escena. Las líneas son `sub-<n>`.
+video-propio declara editables los textos de su montaje y sus líneas de subtítulos (S-PRO-1 y S-PRO-2), y sus
+`subtitulos[]` medidos: `capas_editables()` de `scripts/hacer.py` arma las capas y las deja en `src/montaje.json` (lo que
+dibuja su plantilla) y, las mismas, en la declaración. Los ids salen del de su escena (`intro`, `cierre` y `e<n>`, su
+lugar en el plan): `e2-titulo`, `e2-subtitulo`, `e2-pie-1`, `intro-tarjeta`; cada texto dura lo que su escena. Las líneas
+son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo.
 Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
 no tienen declaración (F6).
 
@@ -284,6 +285,31 @@ a sus componentes (`textosConCapas`).
   narradas tiene salida (su fundido); Publicidad, Misterio y Crimen, el top y Política no tienen ninguna en sus capas
   editables (sus textos se cortan con su tramo), así que alargarlas o acortarlas no corre nada.
 
+### Las capas de «Video con tu material» (S-PRO-2)
+
+Su plantilla no monta HTML ni usa GSAP: son componentes de React que leen `src/montaje.json`. Lleva lo común de
+`edicion.ts`, letra por letra (`server/capas-ajuste.test.ts`), y lo suyo después de la marca del fin
+(`server/capas-propio.test.ts`):
+
+- **`cambiosDeCapas`** pasa las `capas` del montaje por `conCapas` y lee de vuelta cada texto cambiado y su letra;
+  **`lineasConCapas`** hace lo mismo con las líneas de la voz: cada palabra con el tiempo medido de su pieza, las de más
+  repartidas en el de la última, y todas corridas con el inicio de la línea. Lo que no cambió se dibuja como siempre.
+- **Lo que no cabe ni con la mínima** (`renglonesQueCaben`): solo se dibujan los renglones que caben, con las palabras
+  repartidas como las cuenta la regla, y cada uno se corta en el ancho de la caja (una palabra más ancha que ella). No se
+  recorta por alto: el marcador de la última palabra y las sombras sobresalen de su renglón y asomaban.
+- **El tramo** (`momentoDe`): un texto movido o recortado se ve en los cuadros que dice el Editor. Dentro de su escena va
+  con ella; si sale de su tramo, se dibuja sobre todas las escenas, en su sitio: la tarjeta con su fondo y su fundido, y
+  el pie de foto en su tira de papel. Al moverlo o acortarlo, en su escena queda el fondo de la tarjeta o la foto sin él.
+- **El título de una tarjeta** va con un renglón por palabra: se declara con esos saltos, y al editarlo cada renglón es el
+  que escribe el usuario. Los de más texto (título, subtítulo) parten en dos renglones; un pie y una línea, en uno.
+- **El título y la línea de la voz** (`renglones_del_titulo` de `hacer.py`): el bloque del título con su subtítulo crece
+  hacia arriba, y la línea va justo encima. Con voz, la caja de cada uno declara solo los renglones con que el bloque no
+  llega a ella, así que un texto más largo baja de letra y, si ni así, se avisa. En horizontal, un título con subtítulo
+  tiene un renglón; en vertical caben los dos de siempre.
+- **La entrada de cada escena** (`escenas.<nombre>.entrada`), que el Editor ya ofrecía aquí, también se dibuja.
+- Un proyecto de antes sigue de solo lectura hasta que `hacer.py` corra otra vez: cambia su plantilla por la de ahora (la
+  suya queda en `work/`).
+
 Lo que falta para los demás estilos (S-\*-2): leer `capas` en su plantilla con la misma regla y pasar a su director
 `editables=True`. Lo que falta después: cambiar el material (otra fase) y medir de nuevo el tiempo de cada palabra
 de una línea cambiada (hoy se reparte a partes iguales en el tramo de su pieza).
@@ -343,7 +369,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
-| video-clips       | clips           | No aplica (sin plantilla; sus clips de `out/redes/` ya son fuentes) | No aplica (solo `hacer.py`) | No aplica         |
+| video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |
 | frutinovela       | clips           | No aplica (el Editor lee su `recortes.json`)                        | No aplica                   | No aplica         |
 
 ## Fases
@@ -468,9 +494,9 @@ Confirmado en código: ninguno necesita la declaración; el Editor ya arma sus p
 - [x] **frutinovela** (modo `clips`, con `clips/esc-*.mp4`): `GET /api/recortes` solo llama `leerDeclaracion` cuando
       `modo === 'post'` (`server/recortes.ts`, aprox. línea 842), así que en modo `clips` la declaración ni se lee; el Editor
       toma las escenas y el audio de `recortes.json` y de los propios `clips/`.
-- [x] **video-clips** (modo `post`, sin plantilla): sus clips van a `out/redes/<n>-<nombre>.mp4` y `mp4DeOut` de
-      `server/recortes.ts` ya los lista como fuentes de video; sin `src/edicion.json`, `leerDeclaracion` devuelve `null` y el
-      Editor muestra cada clip igual.
+- [x] **video-clips** (sin plantilla): sus clips van a `out/redes/<n>-<nombre>.mp4` y cada uno es su propio proyecto.
+      El gancho y los subtítulos son filas del `recortes.json` que deja `hacer.py` junto a la copia sin textos (issue 371;
+      ver «Exportar en modo post» en `editor-clips.md`). Los clips de antes abren en modo `post`, sin esas filas.
 - [x] Ninguno escribe declaración ni publica `__hermitEscenas`: `video-clips` solo tiene `scripts/hacer.py` (todo su
       procesado es ffmpeg sobre `cortes.json`) y `frutinovela` no trae scripts (`SKILL.md` + `ejemplos`).
 - [x] **Conclusión**: F6 **no aplica**; no se toca. El propio servidor ya lo dice: «Frutinovela (modo `clips`) manda con

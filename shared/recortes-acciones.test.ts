@@ -10,10 +10,8 @@ import {
   duracionMaxima,
   enlazarAudioEnEdicion,
   moverBorde,
-  exportNegado,
   fuentesDelDoc,
   parchearAudioEnEdicion,
-  pideRender,
   quitarAudiosEnEdicion,
   recortarAudioEnEdicion,
   restaurarCapa,
@@ -617,25 +615,6 @@ test('regenVoiceLine pide regenerar una línea que existe, sin tocar recortes.js
   )
 })
 
-// Spec 15.M (issue 165, decisión D3 c): un proyecto `post` con varios MP4 terminados no se exporta; abrirlo, sí.
-test('exportNegado: solo un proyecto post con más de un MP4 terminado, con un mensaje claro', () => {
-  assert.equal(exportNegado('post', 1), undefined)
-  assert.equal(exportNegado('post', 0), undefined)
-  assert.equal(exportNegado('clips', 5), undefined)
-  assert.equal(exportNegado(undefined, 3), undefined)
-  const m = exportNegado('post', 2)
-  assert.ok(m)
-  assert.match(m, /2 videos/)
-  assert.match(m, /Exportar/)
-})
-
-test('pideRender: un lote con la acción render, y nada más la cuenta', () => {
-  assert.equal(pideRender([{ tipo: 'trim', clipId: 'a' }]), false)
-  assert.equal(pideRender([{ tipo: 'trim', clipId: 'a' }, { tipo: 'render' }]), true)
-  assert.equal(pideRender([null, 'render', { tipo: 'Render' }]), false)
-  assert.equal(pideRender([]), false)
-})
-
 // Spec 15.P (issue 173): las capas editables del estilo se editan como los textos propios, con deshacer.
 test('una capa del estilo: cambiar sus palabras, moverla, recortarla, restaurarla y deshacer', () => {
   const titular: OverlayTexto = {
@@ -1195,7 +1174,7 @@ test('lo que no vale en una imagen encima se niega diciendo qué vale (15.J1)', 
   niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, brillo: 0.2 }] }, /no lleva `brillo`: lleva t, x, y/)
   niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, escala: 9 }] }, /`escala`.*de 0\.2 a 3/)
   niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, curva: 'x' }] }, /`curva`.*suave/)
-  niega({ tipo: 'trim' }, /`clipId` o `imagenId`/)
+  niega({ tipo: 'trim' }, /`clipId`, `imagenId` o `efectoId`/)
 })
 
 /* ---------- Elegir una animación de clip (Spec 22.E2) ---------- */

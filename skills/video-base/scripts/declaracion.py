@@ -116,6 +116,7 @@ EM = {
     "Inter minúsculas": 0.66,  # el sitio de Publicidad: minúsculas con 0,12 em entre letras
     "Inter mixta": 0.56,  # la tarjeta de las historias narradas: mayúsculas y minúsculas
     "Varela Round": 0.66,  # el karaoke de las historias narradas, en mayúsculas
+    "Varela Round ancha": 1.1,  # el antetítulo de las tarjetas de «Video con tu material»: con 0,42 em entre letras
     "Sistema sans": 0.54,  # el reel de comedia: la sans del sistema en minúsculas, normal y negrita (0,45 a 0,51 con Pillow)
     # «Documental»: los anchos con que su director ya hacía caber la palabra grande (`fit_size` de `ev1_devices.py`,
     # que los lee de aquí), y el de sus subtítulos con el hueco de 0,42 em entre palabras.

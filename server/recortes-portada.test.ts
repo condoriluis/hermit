@@ -18,12 +18,11 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { calcularPosiciones, type ClipRecorte } from '../shared/recortes.ts'
-import { mensaje } from '../shared/errores.ts'
 // @ts-expect-error: un script de la skill, sin tipos
 import { opciones } from '../skills/video-base/scripts/ffmpeg.mjs'
 // @ts-expect-error: un script de la skill, sin tipos
 import * as portadaHtml from '../skills/video-base/scripts/portada_html.mjs'
-import { json } from './http.ts'
+import { json, responderError } from './http.ts'
 import { cuadroEn, portadaDe, recortes, RUTAS_PORTADA } from './recortes.ts'
 import type { Sessions } from './sessions.ts'
 import { readCards } from './skills.ts'
@@ -159,7 +158,7 @@ before(async () => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       if (!(await api(req, res, url))) json(res, 404, { error: 'No existe' })
     } catch (e) {
-      if (!res.headersSent) json(res, 500, { error: mensaje(e) })
+      if (!res.headersSent) responderError(res, e)
     }
   })
   await new Promise<void>((listo) => servidor.listen(0, '127.0.0.1', listo))
@@ -290,6 +289,59 @@ test('importar una imagen la escala y recorta a 1080×1920, manda la anterior a 
     []
   )
   rmSync(portada)
+})
+
+test('cada video de una carpeta con varios tiene su portada, y la de todos no se toca (#351)', {
+  skip: !hayFfmpeg
+}, async () => {
+  const dir = join(proyecto, '..', 'varios')
+  const redes = join(dir, 'out', 'redes')
+  mkdirSync(redes, { recursive: true })
+  for (const n of ['uno', 'dos', 'tres']) writeFileSync(join(redes, `${n}.mp4`), '')
+  mkdirSync(join(dir, 'portada'))
+  const [verde, roja] = [await imagen('v.png', 1080, 1920, 'green'), await imagen('r.png', 1080, 1920, 'red')]
+  const [deTodos, deUno, deDos] = ['portada.png', 'portada/uno.png', 'portada/dos.png'].map((f) => join(dir, f))
+  writeFileSync(deTodos, readFileSync(verde))
+  writeFileSync(deUno, readFileSync(roja))
+  const pide = async (ruta: string, video: string, body?: string | Uint8Array<ArrayBuffer>) => {
+    const donde = new URLSearchParams({ proyecto: dir, video })
+    const r = await fetch(`${base}/api/recortes${ruta}?${donde}`, body ? { method: 'POST', body } : {})
+    return { status: r.status, cuerpo: await r.json() }
+  }
+  const guardada = await pide(
+    '',
+    'uno',
+    JSON.stringify({ proyecto: dir, video: 'uno', recortes: { version: 2, formato: 'vertical' } })
+  )
+  assert.equal(guardada.status, 200, JSON.stringify(guardada.cuerpo))
+  await pide('', 'dos', JSON.stringify({ proyecto: dir, video: 'dos', recortes: { version: 2, formato: 'vertical' } }))
+
+  const vista = async (video: string) => {
+    const { url } = (await pide('', video)).cuerpo.portada
+    assert.match(url, new RegExp(`video=${video}&`))
+    return Buffer.from(await (await fetch(`${base}${url}`)).arrayBuffer())
+  }
+  assert.deepEqual(await vista('uno'), readFileSync(roja))
+  assert.deepEqual(await vista('dos'), readFileSync(verde), 'sin la suya se ve la de todos')
+
+  // Cambiar la de `dos` escribe la suya: nada va a la Papelera, y deshacer vuelve a la de todos.
+  const tiradas = enPapelera.length
+  const azul = readFileSync(await imagen('a.png', 1080, 1920, 'blue'))
+  const cambiada = await pide('/portada', 'dos', azul)
+  assert.equal(cambiada.status, 200, JSON.stringify(cambiada.cuerpo))
+  assert.equal(await tamano(deDos), '1080x1920')
+  assert.equal(enPapelera.length, tiradas)
+  assert.deepEqual(await vista('uno'), readFileSync(roja))
+  assert.deepEqual(readFileSync(deTodos), readFileSync(verde))
+  const r = await pide('/portada/deshacer', 'dos', JSON.stringify({ proyecto: dir, video: 'dos' }))
+  assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+  assert.equal(existsSync(deDos), false)
+  assert.deepEqual(await vista('dos'), readFileSync(verde))
+
+  // La que ya era suya sí va a la Papelera, como en cualquier proyecto.
+  assert.equal((await pide('/portada', 'uno', azul)).status, 200)
+  assert.deepEqual(readFileSync(enPapelera.at(-1) as string), readFileSync(roja))
+  rmSync(dir, { recursive: true })
 })
 
 test('en horizontal la miniatura sale de 1280×720', { skip: !hayFfmpeg }, async () => {

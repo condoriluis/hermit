@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import childProcess, { spawnSync } from 'node:child_process'
-import fs, { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { createServer } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
@@ -18,7 +27,8 @@ import type { Sessions } from './sessions.ts'
  * «Exportar MP4» del Editor (`POST /api/recortes/rearmar`) guarda en `revision/rearmar.json` lo que tardó cada paso de
  * `unir.py` (Spec 21). Aquí `unir.py` es uno de mentira, en una app de prueba, que solo escribe lo que escribiría el de
  * verdad: así se prueba lo que hace el servidor con su salida, en un segundo y sin depender de la máquina. Deja en
- * `revision/args.json` lo que recibió, para ver lo que pide el servidor. Sin FFmpeg (hace el clip) o sin Python (corre
+ * `revision/args.json` lo que recibió, para ver lo que pide el servidor, y al editar un MP4 terminado escribe en
+ * `--salida` su fuente con un byte de más. Sin FFmpeg (hace el clip) o sin Python (corre
  * `unir.py`), se salta.
  */
 
@@ -32,6 +42,10 @@ print("HERMIT_ETAPA: Whisper|1.250|esc-01", flush=True)
 print("HERMIT_PROGRESO: 50|Uniendo clips", flush=True)
 print("HERMIT_ETAPA: Montaje|2.500", flush=True)
 print("HERMIT_ETAPA: Subtítulos y textos|0.750|ASS", flush=True)
+if "--salida" in sys.argv:
+    fuentes = json.load(open(sys.argv[sys.argv.index("--fuentes") + 1], encoding="utf-8"))
+    with open(fuentes[0]["ruta"], "rb") as f, open(sys.argv[sys.argv.index("--salida") + 1], "wb") as sale:
+        sale.write(f.read() + b"x")
 `
 
 const python = rutaPython()
@@ -73,7 +87,8 @@ test('leerLineaUnir distingue el avance, los pasos terminados y lo demás', () =
   assert.equal(leerLineaUnir('Uniendo 3 clips a 1080x1920@30fps (auto): 24.0 s…'), null)
 })
 
-test('rearmar.json guarda los pasos de unir.py en orden, con su detalle', { skip: !hay }, async () => {
+/** «Exportar MP4» de `proyecto`, hasta que acaba bien. */
+async function exportarMp4(proyecto: string): Promise<EstadoRearme & { log?: string }> {
   if (!editor) throw new Error('La API del Editor no arrancó')
   const r = await fetch(`${editor.base}/api/recortes/rearmar`, { method: 'POST', body: JSON.stringify({ proyecto }) })
   assert.equal(r.status, 200, await r.text())
@@ -84,6 +99,11 @@ test('rearmar.json guarda los pasos de unir.py en orden, con su detalle', { skip
     estado = await e.json()
   }
   assert.equal(estado.estado, 'listo', estado.log ?? '')
+  return estado
+}
+
+test('rearmar.json guarda los pasos de unir.py en orden, con su detalle', { skip: !hay }, async () => {
+  const estado = await exportarMp4(proyecto)
   const esperadas = [
     { nombre: 'Whisper', seg: 1.25, detalle: 'esc-01' },
     { nombre: 'Montaje', seg: 2.5 },
@@ -158,6 +178,12 @@ const SEGUN_MODO = `import json, os, sys, time
 from pathlib import Path
 en = Path(sys.argv[sys.argv.index("--en") + 1]) if "--en" in sys.argv else Path.cwd()
 modo = (en / "modo.txt").read_text(encoding="utf-8")
+# Una máscara a medio dibujar, que este no borra nunca, como uno al que matan.
+if "HERMIT_EFECTOS" in os.environ:
+    mascaras = Path(os.environ["HERMIT_EFECTOS"])
+    mascaras.mkdir()
+    (mascaras / "_a.mkv").write_text("a", encoding="utf-8")
+    print("MASCARAS=" + str(mascaras), flush=True)
 print("HERMIT_PROGRESO: 10|Analizando clip 1/1", flush=True)
 if modo.startswith("distinta"):
     print("HERMIT_GUION: " + json.dumps({"clip": "esc-01", "guion": "Mañana iré.", "oido": "Ayer fui."}), flush=True)
@@ -346,6 +372,12 @@ for (const { como, modo, estado, dice, ...mas } of FINALES)
       assert.equal(final.estado.estado, estado)
       assert.equal(final.estado.cancelado, modo === 'espera' ? true : undefined)
       assert.match(final.log, dice)
+      // Las máscaras de los efectos: en una carpeta temporal, fuera del proyecto, y borradas acabe como acabe.
+      const mascaras = /^MASCARAS=(.+)$/m.exec(final.log)?.[1].trim()
+      assert.equal(!mascaras, !!mas.sinPrograma || (modo === 'mal' && !!mas.render), final.log)
+      if (!mascaras) return
+      assert.equal(join(mascaras, '..'), tmpdir())
+      assert.equal(existsSync(mascaras), false, 'se borraron')
     })
   })
 
@@ -601,4 +633,175 @@ test('un proyecto armado a mano es el mismo tras exportar, y el segundo MP4 dura
     await app.cerrar()
     rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
+})
+
+/** Una carpeta con dos MP4 terminados, cada uno su proyecto del Editor, y lo que hace falta para editarlos y exportarlos
+ *  con el `unir.py` de verdad. Con `alEmpezar`, el export se cancela ahí. */
+async function dosTerminados() {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-por-clip-'))
+  const suyo = join(raiz, 'trabajo', CARD, 'momentos')
+  const redes = join(suyo, 'out', 'redes')
+  mkdirSync(redes, { recursive: true })
+  mkdirSync(join(suyo, 'portada'))
+  const ffmpeg = (...args: string[]) => assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-y', ...args]).status, 0)
+  const UNO = '1-el-remate'
+  const DOS = '2-la-cifra'
+  const mp4 = (video: string) => join(redes, `${video}.mp4`)
+  for (const [video, color, seg] of [
+    [UNO, 'red', 3],
+    [DOS, 'blue', 4]
+  ] as const)
+    ffmpeg(
+      ...['-f', 'lavfi', '-i', `color=c=${color}:s=108x192:r=30:d=${seg}`, '-f', 'lavfi', '-i', `sine=duration=${seg}`],
+      ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', mp4(video)]
+    )
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=green:s=108x192', '-frames:v', '1', join(suyo, 'portada', `${UNO}.png`))
+  const app = await servirEditor(join(raiz, 'trabajo'))
+  const leer = async (ruta: string, video: string) =>
+    (await fetch(`${app.base}${ruta}?${new URLSearchParams({ proyecto: suyo, video })}`)).json()
+  const pedir = async (ruta: string, video: string, datos: object) => {
+    const r = await fetch(`${app.base}${ruta}`, {
+      method: 'POST',
+      body: JSON.stringify({ proyecto: suyo, video, ...datos })
+    })
+    assert.equal(r.status, 200, await r.text())
+  }
+  const recortar = (video: string, hasta: number | null) =>
+    pedir('/api/recortes', video, { recortes: { version: 2, clips: hasta ? { [video]: { hasta } } : {} } })
+  const exportar = async (video: string, alEmpezar?: () => Promise<unknown>) => {
+    await pedir('/api/recortes/rearmar', video, { exportar: { resolucion: '720p' } })
+    await alEmpezar?.()
+    let e: EstadoRearme & { log?: string } = { estado: 'corriendo' }
+    for (let i = 0; i < 1200 && e.estado === 'corriendo'; i++) {
+      await new Promise((listo) => setTimeout(listo, 50))
+      e = await leer('/api/recortes/estado', video)
+    }
+    assert.equal(e.estado, alEmpezar ? 'interrumpido' : 'listo', e.log ?? '')
+    return e
+  }
+  const dura = (video: string) => {
+    const args = ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4(video)]
+    return Number(spawnSync('ffprobe', args, { encoding: 'utf8' }).stdout)
+  }
+  const mide = (video: string, seg: number) =>
+    assert.ok(Math.abs(dura(video) - seg) < 0.15, `${video}: ${dura(video)} s, no ${seg}`)
+  const abierto = async (video: string) => {
+    const d = await leer('/api/recortes', video)
+    return d.clips.map((c: { nombre: string; duracion: number; hasta: number | null }) => [
+      c.nombre,
+      Math.round(c.duracion),
+      c.hasta
+    ])
+  }
+  const cerrar = async () => {
+    await app.cerrar()
+    rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  }
+  return { raiz, UNO, DOS, mp4, leer, pedir, recortar, exportar, mide, abierto, cerrar }
+}
+
+test('con dos MP4 terminados, cada uno se edita y se exporta solo, y el otro no cambia ni un byte (#351)', {
+  skip: !hay
+}, async () => {
+  const { UNO, DOS, mp4, recortar, exportar, mide, abierto, cerrar } = await dosTerminados()
+  try {
+    const original = readFileSync(mp4(DOS))
+    await recortar(UNO, 1)
+    await exportar(UNO)
+    mide(UNO, 1)
+    assert.ok(readFileSync(mp4(DOS)).equals(original), 'el segundo no se toca')
+
+    const primero = readFileSync(mp4(UNO))
+    await recortar(DOS, 2)
+    await exportar(DOS)
+    mide(DOS, 2)
+    assert.ok(readFileSync(mp4(UNO)).equals(primero), 'el primero no se toca')
+
+    // Al volver, cada uno con su edición y sobre su copia sin editar.
+    assert.deepEqual(await abierto(UNO), [[UNO, 3, 1]])
+    assert.deepEqual(await abierto(DOS), [[DOS, 4, 2]])
+
+    // Volver al original también es de cada uno.
+    const segundo = readFileSync(mp4(DOS))
+    await recortar(UNO, null)
+    await exportar(UNO)
+    mide(UNO, 3)
+    assert.ok(readFileSync(mp4(DOS)).equals(segundo), 'el segundo sigue con lo suyo')
+  } finally {
+    await cerrar()
+  }
+})
+
+test('un efecto en uno de dos MP4 terminados es solo suyo, y sus máscaras se borran también al cancelar (#363)', {
+  skip: !hay
+}, async () => {
+  const { raiz, UNO, DOS, mp4, leer, pedir, exportar, mide, cerrar } = await dosTerminados()
+  // La carpeta temporal de esta prueba: la de verdad la usan otras a la vez.
+  const temporal = join(raiz, 'temporal')
+  mkdirSync(temporal)
+  const antes = ['TMPDIR', 'TEMP', 'TMP'].map((k) => [k, process.env[k]] as const)
+  for (const [k] of antes) process.env[k] = temporal
+  const mascaras = () => fs.readdirSync(temporal).filter((f) => f.startsWith('hermit-efectos-'))
+  const conEfecto = (hasta: number) =>
+    pedir('/api/recortes', UNO, {
+      recortes: { version: 2, clips: {}, efectos: [{ id: 'ef-1', tipo: 'estelas', desde: 0, hasta }] }
+    })
+  try {
+    const [uno, dos] = [readFileSync(mp4(UNO)), readFileSync(mp4(DOS))]
+    await conEfecto(1)
+    const e = await exportar(UNO)
+    assert.ok(
+      e.etapas?.some((x) => x.nombre === 'Efectos'),
+      'se dibujaron'
+    )
+    assert.deepEqual(mascaras(), [])
+    mide(UNO, 3)
+    const exportado = readFileSync(mp4(UNO))
+    assert.ok(!exportado.equals(uno))
+    assert.equal((await leer('/api/recortes', UNO)).efectos.length, 1)
+    assert.equal((await leer('/api/recortes', DOS)).efectos, undefined)
+
+    // Cancelado mientras se dibujan.
+    await conEfecto(3)
+    await exportar(UNO, async () => {
+      for (let i = 0; i < 2400 && !mascaras().length; i++) await new Promise((listo) => setTimeout(listo, 25))
+      assert.equal(mascaras().length, 1)
+      await pedir('/api/recortes/cancelar', UNO, {})
+    })
+    assert.deepEqual(mascaras(), [])
+    assert.ok(readFileSync(mp4(UNO)).equals(exportado), 'el MP4 de antes sigue')
+    assert.ok(readFileSync(mp4(DOS)).equals(dos), 'el otro no cambia ni un byte')
+  } finally {
+    for (const [k, v] of antes)
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    await cerrar()
+  }
+})
+
+test('exportar otra vez un MP4 terminado no toca su copia sin editar; un video nuevo sí la cambia', {
+  skip: !hay
+}, async () => {
+  const suyo = join(carpeta, 'trabajo', CARD, 'terminado')
+  const mp4 = join(suyo, 'out', 'final.mp4')
+  const maestro = join(suyo, 'revision', 'maestro-01.mp4')
+  mkdirSync(join(suyo, 'out'), { recursive: true })
+  copyFileSync(join(proyecto, 'clips', 'esc-01.mp4'), mp4)
+  // De antes de su export: las fechas de los dos no se confunden.
+  const antes = new Date(Date.now() - 10_000)
+  utimesSync(mp4, antes, antes)
+  const original = readFileSync(mp4)
+  const exportado = Buffer.concat([original, Buffer.from('x')])
+  for (const vez of [1, 2, 3]) {
+    await exportarMp4(suyo)
+    assert.ok(readFileSync(maestro).equals(original), `export ${vez}: la copia es el original`)
+    assert.ok(readFileSync(mp4).equals(exportado), `export ${vez}: el MP4 sale del original`)
+  }
+  // El estilo vuelve a hacer su video: esa es ahora la copia.
+  const nuevo = Buffer.concat([original, Buffer.from('nuevo')])
+  writeFileSync(mp4, nuevo)
+  const despues = new Date(Date.now() + 10_000)
+  utimesSync(mp4, despues, despues)
+  await exportarMp4(suyo)
+  assert.ok(readFileSync(maestro).equals(nuevo))
 })
