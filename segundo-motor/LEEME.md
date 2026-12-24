@@ -18,15 +18,15 @@ opciones están en la cabecera de `medir.ts`. Con la computadora quieta: cualqui
 
 ## Qué hay
 
-| Archivo | Qué es |
-|---|---|
-| `datos.mjs` | Los videos A, B y C como datos. Los dos motores dibujan de aquí |
-| `remotion/`, `hyperframes/composicion.mjs` | Lo que dibuja esos datos en cada motor |
-| `armar.mjs` | Copia el icono y las fuentes del repo y hace la voz y la música: tonos de FFmpeg |
-| `medir.ts`, `procesos.ts` | `npm run medir-motores`, y la memoria de todo el árbol de procesos en los tres sistemas |
-| `motor.ts` | El campo `motor` y la bandera `VENTA` |
-| `hyperframes/previa.mjs` | La vista previa con los mensajes de `server/motor-pagina.jsx`, y su prueba |
-| `autoria/` | Los cinco encargos y sus diez escenas; `ver.mjs` las dibuja |
+| Archivo                                    | Qué es                                                                                  |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `datos.mjs`                                | Los videos A, B y C como datos. Los dos motores dibujan de aquí                         |
+| `remotion/`, `hyperframes/composicion.mjs` | Lo que dibuja esos datos en cada motor                                                  |
+| `armar.mjs`                                | Copia el icono y las fuentes del repo y hace la voz y la música: tonos de FFmpeg        |
+| `medir.ts`, `procesos.ts`                  | `npm run medir-motores`, y la memoria de todo el árbol de procesos en los tres sistemas |
+| `motor.ts`                                 | El campo `motor` y la bandera `VENTA`                                                   |
+| `hyperframes/previa.mjs`                   | La vista previa con los mensajes de `server/motor-pagina.jsx`, y su prueba              |
+| `autoria/`                                 | Los cinco encargos y sus diez escenas; `ver.mjs` las dibuja                             |
 
 ## Diseño: un motor por estilo
 
@@ -37,11 +37,11 @@ Nada de esto está conectado. Es lo que habría que hacer si se adopta.
   Siempre se lee con `motorDe()` (`motor.ts`), que en la app que se vende responde Remotion.
 - **Un contrato, dos dibujantes.** Lo que un motor tiene que saber hacer son tres cosas:
 
-  | | Remotion (hoy) | HyperFrames |
-  |---|---|---|
-  | `armar(carpeta)` | esbuild del proyecto (`server/motor.ts`) | nada: el HTML ya es la página |
-  | `previa(carpeta)` | `motor-pagina.jsx` | la composición con el puente de `previa.mjs` |
-  | `render(carpeta, salida)` | `video-base/scripts/render.cjs` | su CLI, después de su `check` |
+  |                           | Remotion (hoy)                           | HyperFrames                                  |
+  | ------------------------- | ---------------------------------------- | -------------------------------------------- |
+  | `armar(carpeta)`          | esbuild del proyecto (`server/motor.ts`) | nada: el HTML ya es la página                |
+  | `previa(carpeta)`         | `motor-pagina.jsx`                       | la composición con el puente de `previa.mjs` |
+  | `render(carpeta, salida)` | `video-base/scripts/render.cjs`          | su CLI, después de su `check`                |
 
 - **La vista previa.** El Monitor (`web/src/Monitor.tsx`) solo conoce mensajes (`ir`, `play`, `pausa`, `edicion`… y de
   vuelta `listo`, `tiempo`, `elegido`, `escenas`, `piezas`). `previa.mjs` los habla para `listo`, `ir`, `play`, `pausa`,
