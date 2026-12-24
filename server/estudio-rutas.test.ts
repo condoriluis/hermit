@@ -254,6 +254,25 @@ test('quién contesta cada ruta y método del estudio; lo demás sigue de largo 
   assert.equal((await pedir(s, 'GET', BASE))?.status, 200)
 })
 
+test('una ruta del estudio que nadie contesta deja la petición sin leer y la respuesta sin tocar', async (t) => {
+  const { app } = carpetas(t)
+  const s = flow(app, google())
+  for (const metodo of ['GET', 'POST', 'PUT', 'DELETE'])
+    for (const ruta of [`${BASE}/`, `${BASE}/otra`, `${BASE}/${idDe(1)}/otra`, `${BASE}s`]) {
+      const req = Object.assign(Readable.from([Buffer.from('{"token":"x"}')]), {
+        method: metodo,
+        url: ruta,
+        headers: {}
+      })
+      // Tocar cualquier cosa de la respuesta lanza.
+      const res = new Proxy({} as ServerResponse, {
+        get: (_, que) => assert.fail(`${metodo} ${ruta} toca la respuesta: ${String(que)}`)
+      })
+      assert.equal(await s.api(req as unknown as IncomingMessage, res, ruta), false, `${metodo} ${ruta}`)
+      assert.equal(req.readableDidRead, false, `${metodo} ${ruta} leyó el cuerpo`)
+    }
+})
+
 test('un cuerpo grande, mal escrito o mal formado no llega a ninguna ruta de una imagen', async (t) => {
   const { app, estudio } = carpetas(t)
   const s = flow(app, google())
