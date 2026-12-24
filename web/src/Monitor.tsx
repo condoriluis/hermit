@@ -1,6 +1,8 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Avance, Card } from '../../shared/types'
+import { direccionAparte } from '../../shared/aparte'
 import { mmss } from '../../shared/formato'
+import { avisoVivo } from './avisos-vivo'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { Segmento } from './Segmento'
@@ -91,13 +93,13 @@ export type Elemento = {
 type Marco = { url: string; n: number }
 
 /**
- * La vista en vivo va en la otra dirección de esta computadora (`127.0.0.1` si Hermit es `localhost`, y al revés): para el
- * navegador es otro sitio y la carga en su propio proceso. Armar su primer cuadro (el video, Three.js, sus texturas) tarda
- * segundos, y en el mismo proceso congelaba la interfaz entera cada vez que el agente cambiaba algo. Se habla con ella por
- * `postMessage`, que no necesita el mismo sitio (`server/origen.ts` la deja abrir así).
+ * La vista en vivo va en su propia dirección (`shared/aparte.ts`): su código lo escribió un agente, y ahí no llega ni a esta
+ * ventana ni a la API. Además, para el navegador es otro sitio y la carga en su propio proceso: armar su primer cuadro (el
+ * video, Three.js, sus texturas) tarda segundos, y en el mismo proceso congelaba la interfaz entera cada vez que el agente
+ * cambiaba algo. Se habla con ella por `postMessage`, solo con su dirección.
  */
-const aparte = (ruta: string) =>
-  `${location.protocol}//${location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1'}:${location.port}${ruta}`
+const aparte = (ruta: string) => direccionAparte(ruta, location.port)
+const origenDe = (m: Marco) => new URL(m.url).origin
 
 /**
  * Todo lo que suena en el monitor, sea el motor en vivo, la vista en vivo de la skill o el render: qué se ve, el segundo,
@@ -158,7 +160,10 @@ export function useMonitor(
     })
   }, [url, montado])
   const ventana = useCallback((m?: Marco) => (m ? elems.current.get(m.n)?.contentWindow : undefined), [])
-  const mandarA = useCallback((m: Marco | undefined, msg: object) => ventana(m)?.postMessage(msg, '*'), [ventana])
+  const mandarA = useCallback(
+    (m: Marco | undefined, msg: object) => m && ventana(m)?.postMessage(msg, origenDe(m)),
+    [ventana]
+  )
   const mandar = (msg: object) => mandarA(marcosRef.current.actual, msg)
 
   // La edición a mano que mandó el Inspector y la vista aún no lee del disco: un marco que carga mientras se guarda
@@ -229,15 +234,16 @@ export function useMonitor(
   useEffect(() => {
     if (modo !== 'vivo') return
     const oir = (e: MessageEvent) => {
-      const d = e.data
-      if (!d?.vivo) return
       const { actual, nuevo } = marcosRef.current
-      const deNuevo = !!nuevo && e.source === ventana(nuevo)
-      if (!deNuevo && !(actual && e.source === ventana(actual))) return
+      const es = (m?: Marco) => !!m && e.source === ventana(m) && e.origin === origenDe(m)
+      const deNuevo = es(nuevo)
+      if (!deNuevo && !es(actual)) return
+      const d = avisoVivo(e.data)
+      if (!d) return
       if (d.vivo === 'escenas') {
-        setEscenas(d.escenas ?? [])
-        setAudios(d.audios ?? [])
-      } else if (d.vivo === 'piezas') setPiezas(d.piezas ?? [])
+        setEscenas(d.escenas)
+        setAudios(d.audios)
+      } else if (d.vivo === 'piezas') setPiezas(d.piezas)
       else if (d.vivo === 'error') {
         setError(
           deNuevo
@@ -266,9 +272,9 @@ export function useMonitor(
       } else if (deNuevo) return
       else if (d.vivo === 'tiempo') {
         reloj.current.set(d.t)
-        setPlaying(!!d.playing)
-      } else if (d.vivo === 'elegido') alRef.current.elegido(d.elemento ?? null)
-      else if (d.vivo === 'tecla') alRef.current.tecla(d.code, !!d.shift)
+        setPlaying(d.playing)
+      } else if (d.vivo === 'elegido') alRef.current.elegido(d.elemento)
+      else if (d.vivo === 'tecla') alRef.current.tecla(d.code, d.shift)
     }
     addEventListener('message', oir)
     return () => {
@@ -601,6 +607,7 @@ export function Monitor({
                         ref={(el) => void (el ? m.elems.current.set(f.n, el) : m.elems.current.delete(f.n))}
                         src={f.url}
                         allow="autoplay"
+                        sandbox="allow-scripts allow-same-origin"
                         title="Video en vivo"
                         className={f === m.marcos.actual ? undefined : 'monitor-nuevo'}
                       />

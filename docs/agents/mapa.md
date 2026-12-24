@@ -12,6 +12,10 @@ Este es el mapa:
   dejar el archivo a medias). Lo que pasa del tope lanza `ErrorHttp(413)`; un JSON mal escrito o con otra forma,
   `ErrorHttp(400)` con el campo. La ruta no los atrapa: `responderError` los contesta con su estado y lo demás sigue en
   500. No hay otra forma de leer un cuerpo: un test (`server/http.test.ts`) para la que va sin esquema, sin tope o a mano.
+- El HTML que hizo un agente no corre como Hermit: `server/origen.ts` decide quién pide (`peticionDeConfianza`) y con qué
+  CSP sale (`cspAjena`; `nosniff` va en todo, `puerta`). Una página o un SVG del hilo se ve sin scripts. Lo que necesita
+  correr (el motor, `vivo/`, el visor 3D) va en su propia dirección, `<hilo>.localhost` (`shared/aparte.ts`), que solo lee
+  lo suyo. Los tipos de archivo, en `TYPES` (`server/etapas.ts`). Lo prueba un Chromium en `server/aislado.test.ts`.
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
   carga las skills y el CLAUDE.md del usuario. Lo traduce todo a `AgentEvent`, lo único que conoce la interfaz; otro
   proveedor sería otro adaptador que cumpla `AgentRun` (`server/agent.ts`).

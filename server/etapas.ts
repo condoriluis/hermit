@@ -44,6 +44,7 @@ import { z } from 'zod'
 import { cuerpo, json } from './http.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
+import { cspAjena } from './origen.ts'
 import { edicionEscrita, motorDe, servirMotor, servirOnda } from './motor.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
 import { tamImagen } from './tamano-imagen.ts'
@@ -73,12 +74,17 @@ import { rutaPython } from './medios.ts'
  * «panel de etapas».
  */
 
-const TYPES: Record<string, string> = {
+export const TYPES: Record<string, string> = {
   ...IMAGE_TYPES,
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
   '.md': 'text/markdown; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   // La vista en vivo del editor es una página con su script, que carga además lo que tenga al lado.
@@ -1537,7 +1543,8 @@ export async function etapasApi(
  * Manda un archivo del disco. Los videos se piden por tramos para poder adelantarlos. Va con su fecha y su huella (tamaño
  * y fecha al milisegundo, como nginx): con `no-cache`, el navegador pregunta cada vez si cambió y, si no, se le contesta
  * 304 sin volver a mandarlo. La vista en vivo carga así cientos de MB de `public/` sin bajarlos en cada recarga. Con
- * `descarga`, el navegador lo guarda con ese nombre en vez de abrirlo.
+ * `descarga`, el navegador lo guarda con ese nombre en vez de abrirlo. El HTML y los SVG, que los hace un agente o vienen
+ * de fuera, van aislados (`cspAjena`).
  */
 export function servir(
   req: IncomingMessage,
@@ -1556,7 +1563,8 @@ export function servir(
   const etag = `"${size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`
   const fecha = st.mtime.toUTCString()
   // La ruta lleva `?t=<mtime>`: si el archivo cambia, cambia la URL. La de la vista en vivo no: esa pregunta.
-  const validar = { etag, 'last-modified': fecha, 'cache-control': cache }
+  const tipo = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream'
+  const validar = { etag, 'last-modified': fecha, 'cache-control': cache, ...cspAjena(tipo, req.headers.host) }
   const tiene = req.headers['if-none-match']
   if (
     tiene
@@ -1568,7 +1576,7 @@ export function servir(
     return true
   }
   const head: Record<string, string> = {
-    'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'content-type': tipo,
     'accept-ranges': 'bytes',
     ...validar
   }

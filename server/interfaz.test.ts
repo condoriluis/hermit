@@ -74,15 +74,10 @@ test('la lista en reporte trae cada fuente que la interfaz de verdad carga, leí
   tiene('img-src', origen(COBRO))
   tiene('media-src', origen(COBRO))
 
-  // Los marcos en la otra dirección de esta computadora, en el mismo puerto (Monitor, RecortesClip y Visor3D).
+  // Los marcos con su propia dirección, en el mismo puerto (Monitor, RecortesClip y Visor3D).
   for (const archivo of ['Monitor.tsx', 'Visor3D.tsx'])
-    assert.match(
-      web(`src/${archivo}`),
-      /'127\.0\.0\.1' \? 'localhost' : '127\.0\.0\.1'\}:\$\{location\.port\}/,
-      archivo
-    )
-  tiene('frame-src', `http://127.0.0.1:${port}`)
-  tiene('frame-src', `http://localhost:${port}`)
+    assert.match(web(`src/${archivo}`), /direccionAparte\([^\n]*, location\.port\)/, archivo)
+  tiene('frame-src', `http://*.localhost:${port}`)
 })
 
 test('las respuestas de /api no llevan ninguna de las dos CSP', async () => {

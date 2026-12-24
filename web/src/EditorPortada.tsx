@@ -338,6 +338,8 @@ function VistaPortada(props: { html: string; auto: boolean; horizontal: boolean;
             marcos.current[k] = el
           }}
           title="Vista previa de la portada"
+          // Sin scripts; Hermit sí lee su documento, para medir el título.
+          sandbox="allow-same-origin"
           tabIndex={-1}
           aria-hidden={k !== delante}
           className={k === delante ? 'delante' : ''}
