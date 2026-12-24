@@ -839,6 +839,18 @@ function videoDe(archivo: string) {
   }
 }
 
+/** La huella de cada imagen del video, ya decodificada: iguales si nadie lo volvió a comprimir. */
+function imagenesDe(archivo: string) {
+  const r = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', archivo, '-map', '0:v', '-f', 'framemd5', '-'], {
+    encoding: 'utf8'
+  })
+  assert.equal(r.status, 0, r.stderr)
+  return r.stdout
+    .split('\n')
+    .filter((l) => l && !l.startsWith('#'))
+    .map((l) => l.split(',').at(-1)?.trim())
+}
+
 test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los ajustes del video', { skip: !hay }, () => {
   const portada = join(proyecto, 'portada.png')
   ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', portada)
@@ -864,20 +876,39 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
 
     // `portada.mjs` solo, sobre un video HEVC de libx265: tampoco lo pasa a H.264.
     const suelto = join(carpeta, 'suelto-hevc.mp4')
-    ffmpeg(
-      ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1'],
-      ...['-c:v', 'libx265', '-crf', '22', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1'],
-      ...['-x265-params', 'log-level=error', '-c:a', 'aac', '-shortest', suelto]
-    )
-    const antes = videoDe(suelto)
-    const r = spawnSync('node', [join(unir, '..', 'portada.mjs'), suelto, portada], { encoding: 'utf8' })
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
-    const despues = videoDe(suelto)
-    assert.equal(despues.codec, 'hevc', `portada.mjs pasó el video HEVC a ${despues.codec}: ${r.stdout}`)
-    assert.match(r.stdout, /sin recodificar el vídeo/, 'con los ajustes de libx265 del video, sin recodificarlo')
-    assert.equal(despues.etiqueta, 'hvc1')
-    assert.equal(despues.cuadros, antes.cuadros + 1)
-    assert.equal(despues.errores, '')
+    const ponerSobre = (codec: 'libx264' | 'libx265', ...ajustes: string[]) => {
+      ffmpeg(
+        ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1'],
+        ...['-c:v', codec, '-preset', 'medium', '-pix_fmt', 'yuv420p', ...ajustes],
+        ...['-c:a', 'aac', '-shortest', suelto]
+      )
+      const antes = { ...videoDe(suelto), imagenes: imagenesDe(suelto) }
+      const r = spawnSync('node', [join(unir, '..', 'portada.mjs'), suelto, portada], { encoding: 'utf8' })
+      assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+      const despues = { ...videoDe(suelto), imagenes: imagenesDe(suelto) }
+      assert.equal(despues.cuadros, antes.cuadros + 1)
+      assert.equal(despues.errores, '')
+      return { r, antes, despues }
+    }
+    // x265 escribe en las cabeceras con cuántos hilos trabajó, y eso cambia de una compu a otra: con otros hilos se pega
+    // igual, y las imágenes del video quedan idénticas.
+    const hevcPorCrf = ['-crf', '22', '-tag:v', 'hvc1', '-x265-params']
+    for (const hilos of ['', ':frame-threads=1', ':frame-threads=3', ':pools=1']) {
+      const { r, antes, despues } = ponerSobre('libx265', ...hevcPorCrf, `log-level=error${hilos}`)
+      assert.equal(despues.codec, 'hevc', `portada.mjs pasó el video HEVC a ${despues.codec}: ${r.stdout}`)
+      assert.match(r.stdout, /sin recodificar el vídeo/, `x265 con «${hilos}», sin recodificarlo: ${r.stderr}`)
+      assert.equal(r.stderr, '')
+      assert.equal(despues.etiqueta, 'hvc1')
+      assert.deepEqual(despues.imagenes.slice(1), antes.imagenes, 'las imágenes del video no cambian')
+    }
+    const h264 = ponerSobre('libx264', '-crf', '20')
+    assert.match(h264.r.stdout, /sin recodificar el vídeo/, h264.r.stderr)
+    assert.deepEqual(h264.despues.imagenes.slice(1), h264.antes.imagenes)
+    // Cuando sí lo recodifica, dice por qué en una línea: aquí el video se hizo por tasa y no lleva su crf.
+    const porTasa = ponerSobre('libx265', '-b:v', '500k', '-tag:v', 'hvc1', '-x265-params', 'log-level=error')
+    assert.match(porTasa.r.stdout, /, recodificando el vídeo/)
+    assert.match(porTasa.r.stderr, /^Recodifico el vídeo entero: el vídeo no dice con qué crf se hizo[^\n]*\n$/)
+    assert.equal(porTasa.despues.codec, 'hevc')
   } finally {
     rmSync(portada, { force: true })
   }

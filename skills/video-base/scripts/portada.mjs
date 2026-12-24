@@ -21,6 +21,8 @@ const equipo = createRequire(import.meta.url)('./equipo.cjs')
 const MARCA = 'hermit-portada'
 // Los presets de x264 y x265, del más usado al menos: el que da las mismas cabeceras que el vídeo es el suyo.
 const PRESETS = ['medium', 'slow', 'slower', 'fast', 'veryslow', 'faster', 'veryfast', 'superfast', 'ultrafast']
+// El tipo de NAL de un SEI (prefijo) en HEVC: información que el decodificador no necesita.
+const SEI = 39
 
 const o = opciones()
 uso(o, 2, USO)
@@ -42,9 +44,32 @@ const img = probar(imagen).streams[0]
 const escala = Math.max(W / img.width, H / img.height)
 const sobra = [Math.round(img.width * escala) - W, Math.round(img.height * escala) - H]
 
-const extradata = (archivo) =>
-  JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_streams', '-show_data', '-of', 'json', archivo], { encoding: 'utf8' }).stdout)
-    .streams[0]?.extradata
+/**
+ * Las cabeceras del vídeo (`extradata`) que deciden si dos trozos se pueden pegar: las que lee el decodificador (en HEVC,
+ * VPS, SPS y PPS). x265 mete ahí además un SEI con sus ajustes en texto, y entre ellos los hilos que usó
+ * (`frame-threads`, `numa-pools`). Eso no cambia cómo se decodifica, pero sí de una compu a otra: comparado con lo demás,
+ * ningún preset salía igual y el vídeo se recodificaba entero.
+ */
+function cabeceras(archivo) {
+  const volcado = probar(archivo, ['-select_streams', 'v', '-show_data']).streams[0]?.extradata ?? ''
+  // Cada línea del volcado: la posición, 16 bytes en hexadecimal y los mismos en texto.
+  const hex = volcado.split('\n').map((l) => l.slice(10, 50).replaceAll(' ', '')).join('')
+  if (v.codec_name !== 'hevc') return hex
+  // hvcC: 22 bytes con el perfil, cuántas listas hay y, en cada una, el tipo, cuántas cabeceras y cada una con su largo.
+  const datos = Buffer.from(hex, 'hex')
+  const partes = [datos.toString('hex', 0, 22)]
+  for (let i = 23; i < datos.length; ) {
+    const tipo = datos[i] & 0x3f
+    const cuantas = datos.readUInt16BE(i + 1)
+    i += 3
+    for (let k = 0; k < cuantas; k++) {
+      const fin = i + 2 + datos.readUInt16BE(i)
+      if (tipo !== SEI) partes.push(`${tipo}:${datos.toString('hex', i + 2, fin)}`)
+      i = fin
+    }
+  }
+  return partes.join(' ')
+}
 
 /** Los ajustes que libx264 o libx265 dejaron escritos al principio del vídeo (`options: …`), o '' si no hay. */
 function ajustesDelEncoder() {
@@ -64,18 +89,18 @@ const crfDe = (ajustes) => (/\brc=crf\b/.test(ajustes) && /\bcrf=([\d.]+)/.exec(
  * libx265 para HEVC) y los mismos ajustes que el vídeo (su crf, que el encoder deja escrito en el archivo, y el preset
  * cuyas cabeceras salen idénticas), y se pega delante; el audio se copia corrido un fotograma. Así el vídeo no pasa por
  * una segunda compresión y tarda un segundo en vez de recodificarlo entero. En un vídeo del explicativo, los 2451
- * fotogramas y el audio salieron idénticos. Devuelve false si no se puede (otro códec, otros ajustes, una portada de
- * antes que sí recodificó): entonces se recodifica.
+ * fotogramas y el audio salieron idénticos. Devuelve '' si salió y, si no se puede (otro códec, otros ajustes, una
+ * portada de antes que sí recodificó), por qué: entonces se recodifica.
  */
 function sinRecodificar(salida, dir) {
   const hevc = v.codec_name === 'hevc'
-  if (v.codec_name !== 'h264' && !hevc) return false
+  if (v.codec_name !== 'h264' && !hevc) return `el vídeo es ${v.codec_name}, no H.264 ni HEVC`
   const crf = crfDe(ajustesDelEncoder())
-  if (!crf) return false
+  if (!crf) return 'el vídeo no dice con qué crf se hizo (otro encoder, o una tasa)'
   const llaves = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=flags', '-of', 'csv=p=0', '-read_intervals', '%+#2', video], { encoding: 'utf8' })
     .stdout.trim().split(/\s+/)
   // Una portada puesta así es su propio fotograma clave y el vídeo sigue con otro: se quita sin recodificar.
-  if (yaTenia && !llaves[1]?.startsWith('K')) return false
+  if (yaTenia && !llaves[1]?.startsWith('K')) return 'la portada que ya tenía no se puede quitar aparte'
 
   const portada = join(dir, 'portada.mp4')
   // El color, como el del vídeo: la imagen se pasa a YUV con su matriz y su rango, y lleva sus mismas etiquetas (un PNG
@@ -88,7 +113,7 @@ function sinRecodificar(salida, dir) {
     .filter(([, x]) => sabido(x)).map(([k, x]) => `${k}=${x}`).join(':')
   const color = [['-color_range', v.color_range], ['-colorspace', v.color_space], ['-color_primaries', v.color_primaries],
     ['-color_trc', v.color_transfer], ['-chroma_sample_location', hevc ? '' : v.chroma_location]].filter(([, x]) => sabido(x)).flat()
-  const objetivo = extradata(video)
+  const objetivo = cabeceras(video)
   // Dónde va el color en el vídeo (`chroma_location`): el PNG trae el suyo y gana a -chroma_sample_location, así que se
   // le dice a x264 directo. Sin esto las cabeceras no salían iguales con ningún preset (el render de Remotion lo marca
   // `center`) y el vídeo se recodificaba entero.
@@ -110,9 +135,9 @@ function sinRecodificar(salida, dir) {
       '-frames:v', '1', '-c:v', hevc ? 'libx265' : 'libx264', '-preset', p, '-crf', crf, ...propios, ...etiqueta,
       '-pix_fmt', v.pix_fmt, ...color, '-r', fps,
       '-video_track_timescale', v.time_base.split('/')[1], portada])
-    return extradata(portada) === objetivo
+    return cabeceras(portada) === objetivo
   })
-  if (!preset) return false
+  if (!preset) return `ningún preset de ${hevc ? 'libx265' : 'libx264'} da las cabeceras del vídeo`
 
   const resto = join(dir, 'resto.mp4')
   ffmpeg(['-v', 'error', '-i', video, '-map', '0:v', '-c', 'copy', ...(yaTenia ? ['-bsf:v', 'noise=drop=eq(n\\,0)'] : []), resto])
@@ -124,7 +149,8 @@ function sinRecodificar(salida, dir) {
   ffmpeg(['-v', 'error', '-i', unido, ...(a && !yaTenia ? ['-itsoffset', (fd / fn).toFixed(6)] : []), '-i', video,
     '-map', '0:v', ...(a ? ['-map', '1:a'] : []), '-c', 'copy', '-metadata', `comment=${MARCA}`, '-movflags', '+faststart', salida])
   const hecho = probar(salida).streams.find((s) => s.codec_type === 'video')
-  return Number(hecho.nb_frames) === Number(v.nb_frames) + (yaTenia ? 0 : 1)
+  const cuadros = Number(v.nb_frames) + (yaTenia ? 0 : 1)
+  return Number(hecho.nb_frames) === cuadros ? '' : `al pegarla salieron ${hecho.nb_frames} fotogramas y no ${cuadros}`
 }
 
 /**
@@ -164,13 +190,14 @@ const tmp = video.replace(/\.mp4$/i, '') + '.portada-tmp.mp4'
 const dir = mkdtempSync(join(tmpdir(), 'portada-'))
 let como = 'sin recodificar el vídeo'
 try {
-  let ok = false
+  let motivo
   try {
-    ok = sinRecodificar(tmp, dir)
+    motivo = sinRecodificar(tmp, dir)
   } catch (e) {
-    console.error(`Sin recodificar no salió (${String(e.message).split('\n')[0]}): recodifico.`)
+    motivo = String(e.message).trim().split(/\s*\n\s*/).join(' ')
   }
-  if (!ok) {
+  if (motivo) {
+    console.error(`Recodifico el vídeo entero: ${motivo}.`)
     como = 'recodificando el vídeo'
     await recodificar(tmp)
   }
