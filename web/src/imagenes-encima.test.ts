@@ -338,7 +338,7 @@ async function editor() {
         import { createElement } from 'react'
         import { renderToStaticMarkup } from 'react-dom/server'
         import { LineaDeTiempo } from './LineaDeTiempo'
-        export { recortesDe } from './RecortesClip'
+        export { recortesDe } from './recortes-datos'
         const reloj = { get: () => 0, set() {}, oir: () => () => {} }
         const base = { sessionId: 's', duracion: 0, reloj, escenas: [], piezas: [], pistas: [], sinEscenas: '', editar: {} }
         export const linea = (props) => renderToStaticMarkup(createElement(LineaDeTiempo, { ...base, ...props }))`,

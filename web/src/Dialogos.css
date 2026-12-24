@@ -17,14 +17,14 @@
 .modal:focus { outline: none; }
 .modal > h2, .modal > .modal-actions, .modal > p.bad { flex: none; }
 .modal > h2 { overflow-wrap: anywhere; }
-.modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; color: var(--muted); font-size: 13.5px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; color: var(--muted); font-size: var(--texto-14); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .modal-body::-webkit-scrollbar { width: 8px; }
 .modal-body::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }
 .modal-body::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 .modal-body::-webkit-scrollbar-track { background: transparent; }
 .modal-body a { color: var(--accent); }
-.modal h2 { margin: 0 0 8px; font-size: 17px; font-weight: 650; }
-.modal-body code { font-family: var(--mono); font-size: 12.5px; color: var(--accent); }
+.modal h2 { margin: 0 0 8px; font-size: var(--texto-16); font-weight: 650; }
+.modal-body code { font-family: var(--mono); font-size: var(--texto-13); color: var(--accent); }
 .modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 16px; margin-top: 20px; }
 .modal-body:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .modal .ghost:focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
@@ -35,11 +35,11 @@
 @keyframes modal-carga { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
 .btn-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; animation: btn-giro 0.7s linear infinite; }
 @keyframes btn-giro { to { transform: rotate(360deg); } }
-.modal-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.modal-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--muted); font-size: var(--texto-13); cursor: pointer; }
 .modal-check input { accent-color: var(--accent); }
 /* «Pasar a video»: la elección con o sin música, y la muestra para escucharla antes. */
 .musica-video-opciones { display: inline-flex; gap: 2px; margin-top: 12px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
-.musica-video-opciones button { padding: 5px 14px; border-radius: 999px; color: var(--muted); font-size: 12.5px; font-weight: 600; transition: color 0.15s, background 0.15s; }
+.musica-video-opciones button { padding: 5px 14px; border-radius: 999px; color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, background 0.15s; }
 .musica-video-opciones button:hover { color: var(--text); }
 .musica-video-opciones button.on { color: var(--accent); background: var(--accent-soft); }
 .musica-video-audio { display: block; width: 100%; height: 34px; margin-top: 10px; }
@@ -57,8 +57,8 @@
 .video-previa-lote { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: center; align-items: start; gap: 12px; margin: 4px auto 0; max-width: 100%; }
 .video-previa-lote .previa-pieza { width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .video-previa-lote .video-previa-caja { margin: 0; border-radius: 8px; }
-.previa-modo { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; color: var(--muted); font-size: 11px; }
-.previa-modo button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13px; line-height: 1; }
+.previa-modo { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; color: var(--muted); font-size: var(--texto-11); }
+.previa-modo button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: var(--texto-13); line-height: 1; }
 .previa-modo button:hover { background: var(--bg); color: var(--text); }
 .previa-modo span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* La pista de música de cada imagen del lote: escuchar y elegir, debajo de su animación. La píldora es el select disfrazado, como `.com-elegir`. */
@@ -68,18 +68,18 @@
 .previa-oido:hover { color: var(--accent); background: var(--bg); }
 .previa-oido svg { width: 11px; height: 11px; }
 .previa-pista .picker { flex: 1; min-width: 0; }
-.previa-pista .picker-trigger { width: 100%; height: 28px; padding: 0 4px; justify-content: space-between; gap: 4px; color: var(--text); font-size: 11.5px; font-weight: 600; }
+.previa-pista .picker-trigger { width: 100%; height: 28px; padding: 0 4px; justify-content: space-between; gap: 4px; color: var(--text); font-size: var(--texto-12); font-weight: 600; }
 .previa-pista-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .musica-repartir { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
 .musica-repartir svg { width: 13px; height: 13px; }
 /* El selector de movimiento del diálogo: «Automático» y los ocho, como pildoras. */
 .mov-pick { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-.mov-pick-t { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.mov-pick-t { font-size: var(--texto-11); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .mov-opciones { display: flex; flex-wrap: wrap; gap: 6px; }
-.mov-opciones button { padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
+.mov-opciones button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: var(--texto-12); font-weight: 600; }
 .mov-opciones button:hover { border-color: var(--accent); color: var(--text); }
 .mov-opciones button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.video-seg { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+.video-seg { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--muted); font-size: var(--texto-13); }
 /* El selector de rango del diálogo (duración y volumen): pista fina y perilla del acento, como los de las apps de vídeo. */
 .video-seg input[type='range'] { -webkit-appearance: none; appearance: none; flex: 1; height: 18px; margin: 0; background: transparent; cursor: pointer; }
 .video-seg input[type='range']::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--relleno, 100%), var(--line) var(--relleno, 100%)); }
@@ -94,18 +94,18 @@
 /* La biblioteca de música: cada pista con su escuchar, elegible con un clic. */
 .pista-lista { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .pista-scroll { max-height: 230px; overflow-y: auto; }
-.pista-cat { margin: 10px 12px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.pista-cat { margin: 10px 12px 2px; font-size: var(--texto-11); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .pista-grupo:first-child .pista-cat { margin-top: 8px; }
 .pista-fila { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 2px; }
 .pista-fila + .pista-fila { border-top: 1px solid var(--line); }
 .pista-fila.on { background: var(--accent-soft); }
 .pista-fila.sonando .pista-elegir { color: var(--accent); }
-.pista-oido { flex: none; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); font-size: 10px; }
+.pista-oido { flex: none; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); font-size: var(--texto-11); }
 .pista-oido svg { width: 12px; height: 12px; }
 .pista-oido:hover:not(:disabled) { color: var(--accent); background: var(--bg); }
 .pista-oido:disabled { opacity: 0.4; cursor: default; }
 .pista-fila.sonando .pista-oido { color: var(--accent); }
-.pista-elegir { flex: 1; padding: 7px 8px; border-radius: 8px; color: var(--text); font-size: 13px; text-align: left; }
+.pista-elegir { flex: 1; padding: 7px 8px; border-radius: 8px; color: var(--text); font-size: var(--texto-13); text-align: left; }
 .pista-elegir:hover { background: var(--bg); }
 .pista-fila.on .pista-elegir { color: var(--accent); font-weight: 600; }
 /* El reproductor de la previa queda fijo abajo de la lista mientras se recorre. */
@@ -116,27 +116,26 @@
 .reproductor-boton:hover { background: var(--line); transform: scale(1.05); }
 .reproductor-boton svg { width: 14px; height: 14px; }
 .reproductor-cuerpo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
-.reproductor-titulo { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12.5px; font-weight: 600; }
+.reproductor-titulo { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: var(--texto-13); font-weight: 600; }
 .reproductor-barra { position: relative; flex: 1; height: 5px; border-radius: 999px; background: var(--line); cursor: pointer; }
 .reproductor-barra::before { content: ''; position: absolute; inset: -6px 0; }
 .reproductor-lleno { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.15s linear; }
-.reproductor-tiempo { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.reproductor-tiempo { flex: none; color: var(--muted); font-size: var(--texto-12); font-variant-numeric: tabular-nums; }
 /* La biblioteca de música en Opciones → Música: la pista sonando arriba y, debajo, las filas del panel de Opciones
    (las mismas de Redes: logo, nombre con su línea y las acciones a la derecha), agrupadas por categoría. */
-.musica-conteo { color: var(--muted); font-size: 12px; font-weight: 600; }
+.musica-conteo { color: var(--muted); font-size: var(--texto-12); font-weight: 600; }
 /* El buscador de la biblioteca: filtra en vivo y se limpia con su equis. */
 .musica-busca { display: flex; align-items: center; gap: 8px; margin: 10px 16px 0; height: 36px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--muted); cursor: text; transition: border-color 0.15s, color 0.15s; }
 .musica-busca:hover { border-color: var(--line-fuerte); }
 .musica-busca:focus-within { border-color: var(--accent); color: var(--text); }
 .musica-busca .ico { width: 15px; height: 15px; flex: none; }
-.musica-busca input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: 13px; }
-.musica-busca input::placeholder { color: var(--placeholder); }
+.musica-busca input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: var(--texto-13); }
 .musica-busca-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); }
 .musica-busca-x:hover { color: var(--text); background: var(--bg); }
 .musica-busca-x svg { width: 12px; height: 12px; }
-.musica-busca-n { flex: none; color: var(--muted); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.musica-busca-n { flex: none; color: var(--muted); font-size: var(--texto-12); font-weight: 600; font-variant-numeric: tabular-nums; }
 .musica-seccion + .musica-seccion > .musica-cat { border-top: 1px solid var(--line); }
-.musica-cat { padding: 10px 16px 4px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.musica-cat { padding: 10px 16px 4px; color: var(--muted); font-size: var(--texto-11); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .musica-item.on .fila { background: var(--accent-soft); }
 .musica-oido { flex: none; width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .musica-oido:hover { color: var(--accent); }
@@ -145,7 +144,7 @@
 .musica-fila-sonando .reproductor-boton { width: 26px; height: 26px; }
 .musica-fila-sonando .reproductor-boton svg { width: 11px; height: 11px; }
 .musica-fila-sonando .reproductor-cuerpo { gap: 8px; }
-.musica-categoria { flex: none; width: 118px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); font-size: 11.5px; text-align: center; }
+.musica-categoria { flex: none; width: 118px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); font-size: var(--texto-12); text-align: center; }
 .musica-categoria:hover, .musica-categoria:focus { border-color: var(--accent); color: var(--text); outline: none; }
 @media (max-width: 640px) {
   .musica-categoria { width: 92px; }
@@ -163,7 +162,7 @@
   border: 1px solid var(--line);
   padding: 5px 9px;
   border-radius: 6px;
-  font-size: 11.5px;
+  font-size: var(--texto-12);
   line-height: 1.4;
   /* El texto envuelve: los \n de los `title` hacen salto de línea y lo largo baja, nunca se corta. */
   white-space: pre-line;
@@ -277,13 +276,13 @@
   min-width: 0;
 }
 .hermit-toast-titulo {
-  font-size: 13px;
+  font-size: var(--texto-13);
   font-weight: 600;
   color: var(--text);
   line-height: 1.35;
 }
 .hermit-toast-desc {
-  font-size: 12px;
+  font-size: var(--texto-12);
   color: var(--muted);
   line-height: 1.35;
   word-break: break-word;

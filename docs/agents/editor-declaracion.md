@@ -509,7 +509,7 @@ solo lectura (15.O). Decidida en tres partes:
 
 - [ ] **F7.1 — fila de video desde `videos[]`**: **No se hace** (decidido). `videos[]` se escribe en las declaraciones
       (`comp.py`, `director.py`, `video-propio/hacer.py`), pero el Editor **no tiene pista de video declarativa**:
-      `DatosRecortes` (`web/src/RecortesClip.tsx`), `RecortesClip` y `LineaDeTiempo.tsx` no leen `videos`. Implementarlo
+      `DatosRecortes` (`web/src/recortes-datos.ts`), `RecortesClip` y `LineaDeTiempo.tsx` no leen `videos`. Implementarlo
       sería una **función nueva del Editor** (una pista de video por tramos con archivo propio), no un ajuste del servidor;
       queda fuera de este plan hasta que se pida esa función.
 - [x] **F7.2 — textos `ref`**: **Ya funciona** (desde la 15.O, para toda capa del contrato). `leerDeclaracion` mapea

@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import { snapTiempo } from '../../shared/editor-clips'
+import { snapTiempo, type SnapshotEdicion } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
 import { api, bajarArchivo } from './api'
 import { pideImagenes } from './biblioteca-imagenes'
@@ -9,35 +9,15 @@ import { deshaceElCampo, destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type TextoClip } from './LineaDeTiempo'
+import { type ControlMonitor, MonitorRecortes } from './RecortesClip' // videos de clips: recorte manual
 import {
-  COLOR_FONDO_PILL_DEFECTO,
-  COLOR_CAJA_DEFECTO,
-  COLOR_TEXTO_DEFECTO,
-  exportSrt,
-  FILTROS_VISUALES,
-  fuenteEn,
-  MonitorRecortes,
+  type Ajuste,
   nombreUnion,
-  parseSrt,
-  PLANTILLAS_SUB,
   posiciones,
-  repartirPalabras,
-  sumaQuita,
+  type SnapshotConFuentes,
   TRANSICIONES,
-  trocearSubtitulos,
   useRecortes
-} from './RecortesClip' // videos de clips: recorte manual
-import type {
-  Ajuste,
-  AjusteColor,
-  ControlMonitor,
-  EstiloSubtitulo,
-  FiltroVisual,
-  OverlayTexto,
-  SnapshotConFuentes,
-  SnapshotEdicion,
-  SubtituloItem
-} from './RecortesClip'
+} from './recortes-datos'
 import {
   ajusteBase,
   ANIMACIONES_CLIP,
@@ -76,7 +56,23 @@ import {
   TOPE_IMAGENES,
   type PistaAudio,
   type PlantillaTexto,
-  type TipoFuente
+  type TipoFuente,
+  type AjusteColor,
+  COLOR_CAJA_DEFECTO,
+  COLOR_FONDO_PILL_DEFECTO,
+  COLOR_TEXTO_DEFECTO,
+  type EstiloSubtitulo,
+  exportSrt,
+  FILTROS_VISUALES,
+  type FiltroVisual,
+  fuenteEn,
+  type OverlayTexto,
+  parseSrt,
+  PLANTILLAS_SUB,
+  repartirPalabras,
+  type SubtituloItem,
+  sumaQuita,
+  trocearSubtitulos
 } from '../../shared/recortes'
 import {
   type CambioAnimacion,

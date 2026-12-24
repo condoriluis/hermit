@@ -29,14 +29,14 @@
   border-bottom: 1px solid var(--line);
 }
 .rec-inspector-tipo {
-  font-size: 10.5px;
+  font-size: var(--texto-11);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
 }
 .rec-inspector-nombre {
-  font-size: 12px;
+  font-size: var(--texto-12);
   font-weight: 600;
   color: var(--text);
   overflow: hidden;
@@ -48,7 +48,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 12px 14px;
-  font-size: 12px;
+  font-size: var(--texto-12);
 }
 .rec-campo {
   display: flex;
@@ -96,7 +96,7 @@
   gap: 10px;
   padding: 14px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--texto-12);
   line-height: 1.45;
 }
 .rec-inspector-trans {
@@ -127,7 +127,7 @@
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--texto-11);
   font-variant-numeric: tabular-nums;
 }
 /* Un icono dentro de una pastilla («Reversa», «Duplicar», «Congelar»): sin tamaño, el SVG tomaba el ancho del botón. */
@@ -163,7 +163,7 @@
   background: var(--panel-2);
   color: var(--text-2);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--texto-11);
 }
 .rec-kf-chip.activa {
   border-color: var(--accent);
@@ -173,7 +173,7 @@
 .rec-trans-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
 .trans-previa-grande { width: 72px; height: 42px; border-radius: 7px; flex: none; }
 .rec-trans-head-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.rec-trans-head-info b { font-size: 12.5px; color: var(--text); }
+.rec-trans-head-info b { font-size: var(--texto-13); color: var(--text); }
 .rec-sub-palabras {
   display: flex;
   flex-wrap: wrap;
@@ -185,7 +185,7 @@
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text);
-  font-size: 11px;
+  font-size: var(--texto-11);
 }
 .rec-palabra-chip.activa {
   border-color: var(--accent);
@@ -291,9 +291,9 @@
 .rec-progreso > div { position: absolute; top: 9.5px; width: 100%; height: 5px; border-radius: 3px; transform: scaleX(0); transform-origin: left; background: var(--accent); }
 .rec-estado { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Los botones del transporte nunca se parten en dos líneas: si falta sitio, la barra se desplaza. */
-.primary.rec-accion { flex: none; white-space: nowrap; padding: 6px 14px; font-size: 12px; }
+.primary.rec-accion { flex: none; white-space: nowrap; padding: 6px 14px; font-size: var(--texto-12); }
 /* Mide lo mismo diga lo que diga (cabe «Error · Reintentar»): guardar no mueve la barra ni cambia el alto del monitor. */
-.rec-guardado { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; box-sizing: border-box; width: 134px; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.rec-guardado { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; box-sizing: border-box; width: 134px; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: var(--texto-11); color: var(--muted); white-space: nowrap; }
 .rec-guardado .ico { width: 12px; height: 12px; }
 .rec-guardado.guardado { color: var(--ok); border-color: var(--ok-border); background: var(--ok-soft); }
 .rec-guardado.pendiente { color: var(--warn); border-color: var(--warn-border); background: var(--warn-soft); }
@@ -524,8 +524,8 @@
   opacity: 0.85;
 }
 .rec-forma-txt { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.15; }
-.rec-forma-txt b { font-size: 11px; font-weight: 650; color: inherit; }
-.rec-forma-txt i { font-style: normal; font-size: 9px; color: var(--muted); white-space: nowrap; }
+.rec-forma-txt b { font-size: var(--texto-11); font-weight: 650; color: inherit; }
+.rec-forma-txt i { font-style: normal; font-size: var(--texto-11); color: var(--muted); white-space: nowrap; }
 .rec-pill-formato.activa .rec-forma-txt i { color: var(--accent); opacity: 0.85; }
 
 /* El barrido del render sobre la vista previa: un borde luminoso recorre el perímetro del marco en
@@ -562,7 +562,7 @@
   position: absolute; top: 8px; right: 10px;
   padding: 2px 8px; border-radius: 999px;
   background: color-mix(in srgb, var(--bg) 72%, transparent);
-  color: var(--text); font-size: 11px; font-weight: 600;
+  color: var(--text); font-size: var(--texto-11); font-weight: 600;
   border: 1px solid var(--line);
 }
 /* El inspector de una capa que declaró el estilo (Spec 15.O): de solo lectura. */
@@ -649,31 +649,31 @@
 
 /* El proyecto vacío (Spec 15.I): toda la línea de tiempo es donde se sueltan los primeros videos, fotos o música. */
 /* Opaca y sobre toda la línea: las filas vacías de debajo no se asoman. El borde punteado va por dentro. */
-.linea-vacia { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; background: var(--panel); outline: 1.5px dashed var(--line-fuerte); outline-offset: -10px; border-radius: 0; color: var(--muted); text-align: center; font-size: 12px; }
+.linea-vacia { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; background: var(--panel); outline: 1.5px dashed var(--line-fuerte); outline-offset: -10px; border-radius: 0; color: var(--muted); text-align: center; font-size: var(--texto-12); }
 /* En una línea baja se juntan, y lo que falte de alto lo cede el icono. */
 .linea.sueltas > .linea-vacia { gap: 2px; }
 .linea-vacia > :not(.ico) { flex: none; }
 .linea-vacia > .ico { flex: 0 1 26px; width: 26px; min-height: 0; color: var(--accent); }
-.linea-vacia > b { color: var(--text); font-size: 14px; font-weight: 650; }
-.linea-vacia > .primary { margin-top: 6px; padding: 7px 18px; font-size: 12.5px; }
+.linea-vacia > b { color: var(--text); font-size: var(--texto-14); font-weight: 650; }
+.linea-vacia > .primary { margin-top: 6px; padding: 7px 18px; font-size: var(--texto-13); }
 .linea-vacia.encima { outline-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); }
 
 /* Empezar un video manual (`AppNuevo.tsx`, Spec 15.I): el nombre y la forma, con su icono, en el diálogo de la card. */
 .manual-dialogo { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
 .manual-campo { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.manual-campo > span, .manual-campo > legend { padding: 0; font-size: 11.5px; font-weight: 650; color: var(--text-2); }
+.manual-campo > span, .manual-campo > legend { padding: 0; font-size: var(--texto-12); font-weight: 650; color: var(--text-2); }
 .manual-campo > legend { margin-bottom: 6px; }
-.manual-campo input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 13px; }
+.manual-campo input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: var(--texto-13); }
 .manual-campo input:focus-visible { outline: 1px solid var(--accent); border-color: var(--accent); }
 .manual-formas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .manual-formas button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 12px 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); }
 .manual-formas button .ico { width: 26px; height: 26px; margin-bottom: 2px; }
-.manual-formas button b { font-size: 12.5px; font-weight: 650; color: var(--text); }
-.manual-formas button small { font-size: 11px; }
+.manual-formas button b { font-size: var(--texto-13); font-weight: 650; color: var(--text); }
+.manual-formas button small { font-size: var(--texto-11); }
 .manual-formas button:hover { border-color: var(--line-fuerte); color: var(--text); }
 .manual-formas button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .manual-empezar { display: flex; justify-content: center; padding: 6px 0 14px; }
-.manual-empezar .primary { display: inline-flex; align-items: center; gap: 7px; }
+.manual-empezar .primary { display: inline-flex; align-items: center; gap: 8px; }
 .manual-empezar .primary .ico { width: 15px; height: 15px; }
 
 /* La foto de un bloque de la pista principal: su imagen a lo alto del bloque, repetida a lo largo como una tira. */
@@ -695,7 +695,7 @@
   border: 1px dashed var(--warn);
   background: color-mix(in srgb, var(--bg) 78%, transparent);
   color: var(--warn);
-  font-size: 11px;
+  font-size: var(--texto-11);
   text-align: center;
   overflow-wrap: anywhere;
 }

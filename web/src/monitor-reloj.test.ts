@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import type { EfectoEncima } from '../../shared/efectos.ts'
 import type { SnapshotEdicion } from '../../shared/editor-clips.ts'
-import type { DatosRecortes, MonitorRecortes, useRecortes } from './RecortesClip.tsx'
+import type { DatosRecortes, useRecortes } from './recortes-datos.ts'
+import type { MonitorRecortes } from './RecortesClip.tsx'
 
 /**
  * Sonando, `MonitorRecortes` no se vuelve a dibujar: el segundo lo oyen sus capas, sus textos y su reloj, cada uno por su
@@ -100,6 +101,14 @@ class Nodo {
     if (tipo === 'seeked' && o?.once) this.alBuscar.push(f)
   }
   removeEventListener() {}
+  // Lo que un diálogo mira de la página al abrirse (`capas.ts`).
+  get children() {
+    return this.childNodes.filter((h) => h.nodeType === 1)
+  }
+  contains(n: Nodo | null): boolean {
+    return n === this || (!!n?.parentNode && this.contains(n.parentNode))
+  }
+  focus() {}
   getBoundingClientRect() {
     return { left: 0, top: 0, width: 100, height: 10 }
   }
@@ -156,13 +165,26 @@ const documento = {
   },
   addEventListener() {},
   removeEventListener() {},
+  getElementById: () => null,
   activeElement: null,
+  body: null as unknown as Nodo,
   defaultView: null as unknown
 }
+documento.body = new Nodo('body')
 
 /** Lo que suena de los bloques al revés, y lo que se le pide al servidor. */
 const pedidos: string[] = []
 let edicion: object = {}
+/** Lo que contesta el servidor del export: cómo va, y a exportar y a cancelar. */
+const servidor = {
+  guardar: undefined as ((cuerpo: string) => Response | undefined) | undefined,
+  estado: {} as object,
+  rearmar: () => Response.json({}),
+  cancelar: () => Response.json({})
+}
+/** Los avisos entre pantallas (`senales.ts`), y lo que se recuerda en este equipo. */
+const ventana = new EventTarget()
+const almacen = new Map<string, string>()
 class Audio extends Nodo {
   dataset = {}
   constructor() {
@@ -178,9 +200,13 @@ Object.assign(globalThis, {
   HTMLMediaElement: Video,
   HTMLVideoElement: Video,
   location: { port: '4848', hash: '' },
-  localStorage: { getItem: () => null, setItem() {} },
-  addEventListener() {},
-  removeEventListener() {},
+  localStorage: {
+    getItem: (k: string) => almacen.get(k) ?? null,
+    setItem: (k: string, v: string) => void almacen.set(k, v)
+  },
+  addEventListener: ventana.addEventListener.bind(ventana),
+  removeEventListener: ventana.removeEventListener.bind(ventana),
+  dispatchEvent: ventana.dispatchEvent.bind(ventana),
   requestAnimationFrame: (f: () => void) => cuadros.push(f),
   cancelAnimationFrame() {
     cuadros = []
@@ -213,6 +239,11 @@ Object.assign(globalThis, {
       for (let i = 0; i < 3; i++) await new Promise((r) => espera(r))
     }
     if (url.includes('/reves')) return new Response(new Uint8Array(4))
+    if (url.includes('/recortes/estado')) return Response.json(servidor.estado)
+    if (url.endsWith('/rearmar')) return servidor.rearmar()
+    if (url.endsWith('/cancelar')) return servidor.cancelar()
+    const guardado = url === '/api/recortes' && o?.body ? servidor.guardar?.(o.body) : undefined
+    if (guardado) return guardado
     if (url.includes('/proxies')) return Response.json({ proxies: {}, faltan: 0 })
     return Response.json(o?.body ? { huella: 'otra' } : edicion)
   }
@@ -226,11 +257,14 @@ type Modulo = {
   useRecortes: typeof useRecortes
   createElement(tipo: unknown, props?: object | null): unknown
   createRoot(n: Nodo): { render(e: unknown): void; unmount(): void }
+  toast: { info(titulo: string, o: { descripcion: string }): void }
 }
 async function modulo(): Promise<Modulo> {
   const salida = await build({
     stdin: {
-      contents: `export { MonitorRecortes, useRecortes } from './RecortesClip'
+      contents: `export { MonitorRecortes } from './RecortesClip'
+        export { useRecortes } from './recortes-datos'
+        export { toast } from './Toast'
         export { createElement } from 'react'
         export { createRoot } from 'react-dom/client'`,
       resolveDir: fileURLToPath(new URL('.', import.meta.url))
@@ -387,10 +421,11 @@ async function monitor(t: TestContext, otras: Partial<PropsMonitor> = {}, motor:
     await asentar()
   }
   await pintar()
-  t.after(async () => {
+  const quitar = async () => {
     app.unmount()
     await asentar()
-  })
+  }
+  t.after(quitar)
   const uno = (c: string) => clases(caja, c)[0]
   const pasar = async (ms: number) => {
     await asentar()
@@ -403,7 +438,9 @@ async function monitor(t: TestContext, otras: Partial<PropsMonitor> = {}, motor:
     reloj,
     ordenes,
     pintar,
+    quitar,
     pasar,
+    uno,
     control: () => {
       assert.ok(control.current)
       return control.current
@@ -627,6 +664,297 @@ test('modo motor: el fin se dice al pararse en el final, se quita al volver atr�
   assert.deepEqual(v.ordenes, ['ir 3', 'play'])
 })
 
+/** El monitor con un servidor que exporta: lo que se le pide, en orden, y lo que se ve de cómo va. */
+async function exportador(t: TestContext, otras: Partial<PropsMonitor> = {}) {
+  servidor.estado = { estado: 'corriendo', inicio: 1, progreso: 2 }
+  servidor.rearmar = servidor.cancelar = () => Response.json({})
+  const fines: unknown[][] = []
+  const avisos: string[] = []
+  m.toast.info = (titulo) => void avisos.push(titulo)
+  let videosNuevos = 0
+  const alHaber = () => void videosNuevos++
+  addEventListener('hermit-videos', alHaber)
+  t.after(() => {
+    removeEventListener('hermit-videos', alHaber)
+    almacen.clear()
+  })
+  const v = await monitor(t, {
+    formato: 'vertical',
+    exportar: { fps: 24 },
+    onRearmeFin: (...a: unknown[]) => void fines.push(a),
+    ...otras
+  } as unknown as Partial<PropsMonitor>)
+  const dialogo = () => clases(documento.body, 'rec-export-modal')[0]
+  const botones = (n?: Nodo): Nodo[] =>
+    n ? [...(n.tagName === 'BUTTON' ? [n] : []), ...n.childNodes.flatMap(botones)] : []
+  /** Pulsa el botón del diálogo que dice `texto`. */
+  const elegir = async (texto: string) => {
+    const b = botones(dialogo()).find((x) => x.textContent === texto)
+    assert.ok(b, `no hay «${texto}» en ${dialogo()?.textContent}`)
+    propsDe(b).onClick()
+    await asentar()
+  }
+  return {
+    ...v,
+    fines,
+    avisos,
+    videosNuevos: () => videosNuevos,
+    dialogo: () => dialogo()?.textContent,
+    elegir,
+    exportar: async (boton = 'Exportar MP4 ahora') => {
+      await v.pulsar('rec-accion')
+      await elegir(boton)
+      await asentar()
+    },
+    /** Lo que se mandó a exportar o a cancelar. */
+    mandados: () =>
+      pedidos.flatMap((p, i) => (/\/(rearmar|cancelar)$/.test(p) ? [[p, JSON.parse(pedidos[i + 1])]] : [])),
+    sondeos: () => pedidos.filter((p) => p.includes('/recortes/estado')).length,
+    /** El siguiente sondeo, con lo que el servidor contesta. */
+    sondeo: async (estado: object) => {
+      servidor.estado = estado
+      await v.pasar(850)
+    },
+    estado: () => v.uno('rec-estado')?.textContent,
+    resta: () => v.uno('rec-resta')?.textContent,
+    boton: () => v.uno('rec-accion').textContent,
+    velo: () => v.uno('monitor-render')?.textContent,
+    cancelable: () => !!v.uno('rec-cancelar')
+  }
+}
+const corriendo = (progreso: number, mas: object = {}) => ({ estado: 'corriendo', inicio: 1, progreso, ...mas })
+
+test('exportar: guarda lo pendiente, lo manda, y cuenta cómo va hasta que acaba', async (t) => {
+  const orden: string[] = []
+  const v = await exportador(t, {
+    estadoGuardado: 'pendiente',
+    onGuardarAhora: async () => {
+      orden.push(`guardar, con ${pedidos.filter((p) => p.endsWith('/rearmar')).length} mandados`)
+      return true
+    }
+  })
+  assert.equal(v.boton(), 'Exportar')
+  assert.equal(v.estado(), undefined)
+  await v.exportar()
+  assert.deepEqual(orden, ['guardar, con 0 mandados'])
+  assert.deepEqual(v.mandados(), [
+    ['/api/recortes/rearmar', { sesion: 's', formato: 'vertical', exportar: { fps: 24 } }]
+  ])
+  assert.equal(v.dialogo(), undefined)
+  // Aún no contestó ningún sondeo.
+  assert.equal(v.sondeos(), 0)
+  assert.equal(v.estado(), '2 % · Analizando clips')
+  assert.equal(v.boton(), 'Exportando 2%')
+  assert.equal(v.velo(), '2%')
+  assert.equal(propsDe(v.uno('rec-accion')).disabled, true)
+  await v.sondeo(corriendo(40, { etapa: 'Uniendo', restan: 65 }))
+  assert.equal(v.estado(), '40 % · Uniendo')
+  assert.equal(v.resta(), 'quedan 1:05')
+  // Un sondeo viejo que llega tarde no devuelve el avance.
+  await v.sondeo(corriendo(30, { etapa: 'Uniendo' }))
+  assert.equal(v.boton(), 'Exportando 40%')
+  assert.equal(v.resta(), undefined)
+  assert.deepEqual([v.fines, v.videosNuevos()], [[], 0])
+  await v.sondeo({ estado: 'listo', inicio: 1, fin: 2 })
+  assert.deepEqual(v.fines, [['listo', undefined, undefined]])
+  assert.equal(v.videosNuevos(), 1)
+  assert.equal(v.boton(), 'Exportar')
+  assert.equal(v.velo(), undefined)
+  assert.equal(v.estado(), undefined)
+  const antes = v.sondeos()
+  await v.pasar(5000)
+  assert.equal(v.sondeos(), antes, 'al acabar no se pregunta más')
+})
+
+test('si no se pudo guardar no se exporta, y si el servidor dice que no, se ve por qué', async (t) => {
+  let bien = false
+  const v = await exportador(t, { estadoGuardado: 'error', onGuardarAhora: async () => bien })
+  await v.exportar()
+  assert.deepEqual(v.mandados(), [])
+  assert.equal(v.boton(), 'Exportar')
+  bien = true
+  servidor.rearmar = () => Response.json({ error: 'Ya hay un export en marcha' }, { status: 409 })
+  await v.exportar()
+  assert.equal(v.mandados().length, 1)
+  assert.equal(v.estado(), 'Ya hay un export en marcha')
+  assert.equal(propsDe(v.uno('rec-accion')).disabled, false)
+  await v.pasar(2000)
+  assert.equal(v.sondeos(), 0)
+  // El siguiente intento quita el aviso.
+  servidor.rearmar = () => Response.json({})
+  await v.exportar()
+  assert.equal(v.estado(), '2 % · Analizando clips')
+})
+
+test('un export que falla dice su motivo, y un fallo del sondeo no lo corta', async (t) => {
+  const v = await exportador(t)
+  await v.exportar()
+  const { fetch } = globalThis
+  globalThis.fetch = async () => Response.json({ error: 'reiniciando' }, { status: 503 })
+  await v.pasar(850)
+  globalThis.fetch = fetch
+  assert.equal(v.boton(), 'Exportando 2%')
+  await v.sondeo({ estado: 'error', inicio: 1, motivo: 'Falta un clip' })
+  assert.equal(v.estado(), 'Falta un clip')
+  assert.deepEqual(v.fines, [['error', undefined, 'Falta un clip']])
+  assert.equal(v.videosNuevos(), 0)
+  await v.pintar()
+  assert.equal(v.estado(), 'Falta un clip')
+})
+
+test('cancelar: si no se deja, se dice; y al parar dice que lo de antes sigue igual', async (t) => {
+  const v = await exportador(t)
+  assert.equal(v.cancelable(), false)
+  await v.exportar()
+  assert.equal(v.cancelable(), true)
+  servidor.cancelar = () => Response.json({ error: 'no se dejó' }, { status: 500 })
+  await v.pulsar('rec-cancelar')
+  assert.equal(v.estado(), 'no se dejó')
+  servidor.cancelar = () => Response.json({})
+  await v.pulsar('rec-cancelar')
+  assert.deepEqual(v.mandados().slice(1), Array(2).fill(['/api/recortes/cancelar', { sesion: 's' }]))
+  assert.equal(v.estado(), '2 % · Analizando clips')
+  assert.equal(v.boton(), 'Exportando 2%', 'sigue hasta que el servidor lo para')
+  await v.sondeo({ estado: 'interrumpido', cancelado: true, inicio: 1 })
+  assert.equal(v.estado(), 'Exportación cancelada: el MP4 de antes sigue igual')
+  assert.deepEqual(v.fines, [['interrumpido', undefined, undefined]])
+  assert.equal(v.cancelable(), false)
+})
+
+test('un export que ya corría al abrir se sigue, y al salir a media exportación no se pregunta más', async (t) => {
+  const datos = { ...DATOS, estado: corriendo(55, { etapa: 'Subtítulos' }) } as unknown as DatosRecortes
+  const v = await exportador(t, { datos })
+  assert.equal(v.estado(), '55 % · Subtítulos')
+  assert.equal(v.boton(), 'Exportando 55%')
+  assert.deepEqual(v.mandados(), [])
+  await v.sondeo(corriendo(70))
+  assert.equal(v.sondeos(), 1)
+  assert.equal(v.boton(), 'Exportando 70%')
+  // Cambiar de video desmonta el monitor (su `key`), igual que salir.
+  await v.quitar()
+  await v.pasar(5000)
+  assert.equal(v.sondeos(), 1)
+  dispatchEvent(
+    new CustomEvent('hermit-recortes', { detail: { proyecto: '/p', evento: 'render', estado: corriendo(80) } })
+  )
+  await v.pasar(5000)
+  assert.equal(v.sondeos(), 1, 'tampoco oye al servidor')
+  assert.deepEqual(v.fines, [])
+})
+
+test('un export que lanza el agente llega por el aviso del servidor; el de otro proyecto, no', async (t) => {
+  const v = await exportador(t)
+  const avisar = async (proyecto: string, estado: object, evento = 'render') => {
+    dispatchEvent(new CustomEvent('hermit-recortes', { detail: { proyecto, evento, estado } }))
+    await asentar()
+  }
+  await avisar('/otro', corriendo(10))
+  await avisar('/p', corriendo(10), 'timeline')
+  assert.equal(v.boton(), 'Exportar')
+  await avisar('/p', corriendo(10))
+  await avisar('/p', corriendo(8))
+  assert.equal(v.boton(), 'Exportando 10%')
+  await v.sondeo(corriendo(20))
+  assert.equal(v.sondeos(), 1, 'un solo sondeo, aunque avise dos veces')
+  assert.equal(v.boton(), 'Exportando 20%')
+  await avisar('/p', { estado: 'listo', inicio: 1 })
+  assert.equal(v.videosNuevos(), 1)
+  assert.equal(v.boton(), 'Exportar')
+  assert.deepEqual(v.fines, [], 'quien lo dice es el sondeo')
+  await v.sondeo({ estado: 'listo', inicio: 1 })
+  assert.equal(v.fines.length, 1)
+})
+
+test('las escenas que no dicen su guion se avisan al acabar y quedan bajo el monitor hasta el siguiente export', async (t) => {
+  const v = await exportador(t)
+  await v.exportar()
+  await v.sondeo({ estado: 'listo', inicio: 1, fin: 2, escenas: [{ clip: 'esc-02', guion: 'hola', oido: 'ola' }] })
+  assert.equal(v.avisos.length, 1)
+  assert.ok(v.uno('rec-guion').textContent.startsWith(v.avisos[0]))
+  await v.pulsar('rec-guion-linea')
+  assert.match(v.uno('rec-guion-lista').textContent, /Escena 2El guion pide: «hola»Se oye: «ola»/)
+  await v.exportar()
+  assert.equal(v.uno('rec-guion'), undefined)
+})
+
+test('solo el audio: con su formato, que se recuerda, y uno de la línea desde el inspector', async (t) => {
+  const v = await exportador(t)
+  await v.pulsar('rec-accion')
+  await v.elegir('Solo audio')
+  assert.doesNotMatch(v.dialogo() ?? '', /Calidad de audio/, 'el WAV no la lleva')
+  await v.elegir('M4A · ligero')
+  assert.match(v.dialogo() ?? '', /Calidad de audio/)
+  assert.equal(almacen.get('hermit-export-audio'), 'm4a')
+  await v.elegir('Exportar M4A ahora')
+  const comun = { sesion: 's', formato: 'vertical', exportar: { fps: 24 } }
+  assert.deepEqual(v.mandados().at(-1), ['/api/recortes/rearmar', { ...comun, soloAudio: 'm4a' }])
+  await v.sondeo({ estado: 'listo', inicio: 1, salidaAudio: '/p/out/mezcla.m4a' })
+  assert.deepEqual(v.fines, [['listo', '/p/out/mezcla.m4a', undefined]])
+  assert.equal(v.estado(), 'Audio listo · mezcla.m4a')
+  v.control().exportarAudio({ id: 'a1', nombre: 'Música' })
+  await asentar()
+  assert.match(v.dialogo() ?? '', /^Exportar audio«Música» solo/)
+  await v.elegir('Exportar M4A ahora')
+  assert.deepEqual(v.mandados().at(-1), ['/api/recortes/rearmar', { ...comun, soloAudio: 'm4a', audioId: 'a1' }])
+  // El monitor que se abre después empieza con el formato recordado.
+  await v.quitar()
+  t.mock.timers.reset()
+  const otro = await exportador(t)
+  otro.control().exportarAudio({ id: 'a1', nombre: 'Música' })
+  await asentar()
+  assert.match(otro.dialogo() ?? '', /Exportar M4A ahora$/)
+  await otro.elegir('Cancelar')
+  assert.equal(otro.dialogo(), undefined)
+})
+
+test('los ajustes del export van a la edición, y con la línea vacía no se exporta', async (t) => {
+  const cambios: unknown[] = []
+  const v = await exportador(t, {
+    onCambiarFormato: (f) => cambios.push(f),
+    onCambiarExport: (e) => cambios.push(e)
+  })
+  await v.pulsar('ghost')
+  for (const b of ['HorizontalYouTube', '720p · ligera', '60 fps', 'Media', 'Liviano', 'Máxima']) await v.elegir(b)
+  assert.deepEqual(cambios, [
+    'horizontal',
+    { fps: 24, resolucion: '720p' },
+    { fps: 60 },
+    { fps: 24, bitrate: 'media' },
+    { fps: 24, codec: 'hevc' },
+    { fps: 24, audioBitrate: '320k' }
+  ])
+  await v.pulsar('ghost')
+  assert.equal(v.dialogo(), undefined)
+  await v.pintar({ datos: { ...DATOS, clips: [] } as unknown as DatosRecortes, textos: [] })
+  assert.equal(propsDe(v.uno('rec-accion')).disabled, true)
+})
+
+test('exportando, las imágenes no llevan mandos; al acabar vuelven, en el segundo del cabezal', async (t) => {
+  const v = await exportador(t)
+  v.control().ir(1.5)
+  await asentar()
+  await v.exportar()
+  dibujos.length = 0
+  await v.sondeo(corriendo(40))
+  assert.deepEqual(v.capa('mandos'), [])
+  await v.sondeo({ estado: 'listo', inicio: 1 })
+  assert.equal(v.capa('mandos').at(-1), 1.5)
+})
+
+test('exportando, 10 sondeos no dibujan el monitor ni sus capas: solo lo que dice cómo va', async (t) => {
+  const v = await exportador(t)
+  await v.exportar()
+  const antes = v.raiz()
+  dibujos.length = 0
+  for (let i = 1; i <= 10; i++) {
+    await v.sondeo(corriendo(2 + i * 5, { restan: 60 - i }))
+    assert.equal(v.velo(), `${2 + i * 5}%`)
+  }
+  assert.equal(v.sondeos(), 10)
+  assert.equal(v.resta(), 'quedan 0:50')
+  assert.deepEqual({ monitor: v.raiz() - antes, capas: dibujos.length }, { monitor: 0, capas: 0 })
+})
+
 let rec: ReturnType<typeof useRecortes> | undefined
 /** Lo que dice la píldora, cada vez que cambia. */
 const estados: string[] = []
@@ -637,9 +965,12 @@ function Lector() {
   return null
 }
 /** El historial del Editor sobre una edición ya leída. `cuentas`: las veces que se vuelve a escribir para compararla. */
-async function recortes(t: TestContext) {
+async function recortes(t: TestContext, video?: string) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
   edicion = { ...DATOS, huella: 'una' }
+  const videos = ['uno.mp4', 'dos.mp4'].map((nombre) => ({ nombre, ruta: `/p/${nombre}`, t: 1 }))
+  if (video) edicion = { ...edicion, proyecto: `/p/${video}`, video, videos }
+  servidor.guardar = undefined
   rec = undefined
   estados.length = 0
   const app = m.createRoot(new Nodo('div'))
@@ -754,4 +1085,78 @@ test('guardar con un arrastre abierto (cambiar de video, exportar) guarda lo que
   await asentar()
   assert.deepEqual(r.guardados(), [5])
   assert.equal(r.rec().estadoGuardado, 'guardado', 'lo que se ve es lo guardado, aunque siga el arrastre')
+})
+
+test('si otro guardó antes (409), se lee lo suyo, se junta y se guardan las dos cosas con su huella', async (t) => {
+  const r = await recortes(t)
+  t.after(r.quitar)
+  const huellas: unknown[] = []
+  servidor.guardar = (cuerpo) => {
+    huellas.push(JSON.parse(cuerpo).huella)
+    if (huellas.length > 1) return
+    edicion = { ...edicion, huella: 'dos', textos: [{ id: 't', texto: 'del agente', desde: 0, hasta: 1 }] }
+    return Response.json({ error: 'cambió', huella: 'dos' }, { status: 409 })
+  }
+  r.rec().mutar(r.poner(3))
+  await asentar()
+  await r.pasar(750)
+  await asentar()
+  assert.deepEqual(huellas, ['una', 'dos'])
+  assert.equal(r.rec().audios[0].en, 3)
+  assert.equal(r.rec().textos[0].texto, 'del agente')
+  assert.equal(r.rec().estadoGuardado, 'guardado')
+  r.rec().undo()
+  await asentar()
+  assert.deepEqual([r.rec().audios, r.rec().textos.length], [[], 1], 'deshacer quita lo suyo, no lo del agente')
+  r.rec().redo()
+  await asentar()
+  assert.equal(r.rec().audios[0].en, 3)
+})
+
+test('un guardado que falla lo dice, no pierde el cambio y se puede repetir', async (t) => {
+  const r = await recortes(t)
+  t.after(r.quitar)
+  servidor.guardar = () => Response.json({ error: 'sin disco' }, { status: 500 })
+  r.rec().mutar(r.poner(4))
+  await asentar()
+  assert.equal(await r.rec().guardarAhora(), false)
+  await asentar()
+  assert.deepEqual([r.rec().estadoGuardado, r.rec().errorGuardado], ['error', 'sin disco'])
+  assert.equal(r.rec().audios[0].en, 4)
+  servidor.guardar = undefined
+  assert.equal(await r.rec().guardarAhora(), true)
+  await asentar()
+  assert.deepEqual([r.rec().estadoGuardado, r.rec().errorGuardado], ['guardado', ''])
+})
+
+test('cambiar de video guarda antes lo pendiente del que se ve; si no se puede, no cambia; al volver se deshace', async (t) => {
+  const r = await recortes(t, 'uno.mp4')
+  t.after(r.quitar)
+  r.rec().mutar(r.poner(7))
+  await asentar()
+  servidor.guardar = () => Response.json({ error: 'sin disco' }, { status: 500 })
+  const uno = edicion
+  const dos = { ...edicion, proyecto: '/p/dos.mp4', video: 'dos.mp4', huella: 'h2' }
+  edicion = dos
+  assert.equal(await r.rec().elegirVideo('dos.mp4'), false)
+  await asentar()
+  assert.deepEqual([r.rec().datos?.video, r.rec().audios[0].en], ['uno.mp4', 7])
+  servidor.guardar = undefined
+  pedidos.length = 0
+  assert.equal(await r.rec().elegirVideo('dos.mp4'), true)
+  await asentar()
+  assert.deepEqual([r.rec().datos?.video, r.rec().audios, r.rec().canUndo], ['dos.mp4', [], false])
+  const enviado = pedidos.filter((p) => p.startsWith('{')).map((p) => JSON.parse(p))
+  assert.deepEqual(
+    enviado.map((e) => [e.video, e.recortes.audios[0].en]),
+    [['uno.mp4', 7]]
+  )
+  // Al volver, el archivo sigue como se dejó.
+  edicion = { ...uno, huella: 'otra', audios: enviado[0].recortes.audios }
+  assert.equal(await r.rec().elegirVideo('uno.mp4'), true)
+  await asentar()
+  assert.equal(r.rec().audios[0].en, 7)
+  r.rec().undo()
+  await asentar()
+  assert.deepEqual(r.rec().audios, [])
 })
