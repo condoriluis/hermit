@@ -2,7 +2,7 @@
    (`PanelMedios.css`), el monitor en vivo al centro y el Inspector contextual a la derecha; abajo la línea de tiempo
    con control directo de volumen y fades. */
 
-.estudio-video-clips { flex-direction: row !important; min-width: 0; min-height: 0; }
+.estudio-video-clips { flex-direction: row !important; min-width: 0; min-height: 0; container: rec-estudio / inline-size; }
 .rec-centro { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .estudio-video-clips .monitor-marco { flex: 1; min-width: 0; min-height: 0; }
 
@@ -268,19 +268,27 @@
   box-decoration-break: clone;
 }
 
-@container (max-width: 680px) {
-  .rec-centro { flex-direction: column; }
-  .rec-inspector { width: 100%; max-width: none; max-height: min(46vh, 340px); border-left: 0; border-top: 1px solid var(--line); }
+/* El inspector va siempre al lado del monitor, con su propio desplazamiento: nunca encima de la barra ni de «Exportar».
+   Con poco ancho se angosta; con muy poco, el panel Medios abierto ocupa su sitio y al plegarlo vuelve. */
+@container rec-estudio (width < 960px) {
+  .rec-inspector { width: clamp(240px, 34%, 300px); max-width: none; }
+  .estudio-video-clips .transporte { padding-inline: 10px; }
 }
-
-@media (max-width: 980px) {
-  .rec-centro { flex-direction: column; }
-  .rec-inspector { width: 100%; max-width: none; max-height: min(46vh, 340px); border-left: 0; border-top: 1px solid var(--line); }
+@container rec-estudio (width < 720px) {
+  .rec-inspector { width: 200px; }
+  .medios:not(.plegado) + .rec-centro > .rec-inspector { display: none; }
+}
+/* En una ventana baja, menos aire alrededor de la imagen: ese alto es para la línea de tiempo. */
+@media (height < 760px) {
+  .estudio-video-clips .escenario { padding: 8px 12px 6px; }
+  .estudio-video-clips .transporte { padding-bottom: 6px; }
 }
 
 /* La barra de progreso del monitor de recorte: clic para ir a ese segundo, en pausa. */
-.rec-progreso { flex: 1 1 24px; min-width: 24px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; cursor: pointer; }
-.rec-progreso > div { height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: var(--accent); }
+/* Se ve fina y se agarra en 24 px de alto; si falta ancho, es lo primero que se encoge. */
+.rec-progreso { position: relative; flex: 1 1 24px; min-width: 0; height: 24px; cursor: pointer; }
+.rec-progreso::before { content: ''; position: absolute; inset: 9.5px 0; border-radius: 3px; background: var(--line); }
+.rec-progreso > div { position: absolute; top: 9.5px; width: 100%; height: 5px; border-radius: 3px; transform: scaleX(0); transform-origin: left; background: var(--accent); }
 .rec-estado { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Los botones del transporte nunca se parten en dos líneas: si falta sitio, la barra se desplaza. */
 .primary.rec-accion { flex: none; white-space: nowrap; padding: 6px 14px; font-size: 12px; }
@@ -299,19 +307,25 @@
  * segundo) y la duración total del reloj (la regla la muestra). Reproducir, el segundo actual y «Exportar MP4» quedan
  * siempre enteros; si aun así no cabe, la barra pasa a dos líneas en vez de recortarse.
  */
-.estudio-video-clips .transporte { flex-wrap: wrap; container-name: rec-transporte; }
-@container rec-transporte (max-width: 720px) {
-  .rec-export-wrap { display: none; }
-}
-@container rec-transporte (max-width: 600px) {
+/* Nunca se aplasta: lo que falte de alto lo cede la línea de tiempo (`linea-tiempo-alto.ts`). */
+.estudio-video-clips .transporte { flex: none; flex-wrap: wrap; container-name: rec-transporte; }
+.estudio-video-clips .transporte > .segmento button { min-height: 24px; }
+@container rec-transporte (width < 720px) {
+  .rec-export-wrap,
   .rec-guardado-txt { display: none; }
   .rec-guardado { width: 26px; padding: 0; }
 }
-@container rec-transporte (max-width: 520px) {
-  .rec-progreso { display: none; }
-}
-@container rec-transporte (max-width: 480px) {
+/* `.transporte` es el contenedor y no puede medirse a sí misma: por debajo de 480 son sus partes las que se juntan. */
+@container rec-transporte (width < 480px) {
+  .rec-progreso,
   .rec-reloj-total { display: none; }
+  .transporte > * { margin-inline: 0 -4px; }
+  .transporte > .transporte-reloj { margin-left: 0; }
+  .transporte > .rec-accion { margin-right: 0; padding-inline: 12px; }
+  .transporte > .segmento button { padding-inline: 8px; }
+  .transporte:not(:has(.rec-videos, .rec-estado)) > .spacer { display: none; }
+  .transporte:not(:has(.rec-videos, .rec-estado)) > .rec-guardado { margin-left: auto; }
+  .transporte:has(.rec-videos, .rec-estado) > .rec-guardado { margin-right: 0; }
 }
 
 /* F5: viñeta en vivo, barra de progreso real de exportación y popover de presets MP4 */
@@ -375,31 +389,25 @@
 .transporte:has(.rec-videos) .rec-estado { flex: 1 1 0; min-width: 14px; justify-content: flex-start; }
 .rec-estado .ico { width: 14px; height: 14px; flex: none; }
 .rec-cancelar .ico { display: none; }
-@container rec-transporte (max-width: 780px) {
+@container rec-transporte (width < 960px) {
   .transporte:has(.rec-videos) .rec-estado:has(.rec-rearmar-prog),
   .transporte:has(.rec-videos) .rec-resta,
   .rec-videos ~ .rec-export-wrap { display: none; }
   .transporte:has(.rec-videos):has(.rec-rearmar-prog) > .spacer { display: block; }
 }
-@container rec-transporte (max-width: 680px) {
+@container rec-transporte (width < 720px) {
   .rec-videos ~ .rec-accion .rec-accion-txt,
   .rec-videos ~ .rec-cancelar .rec-cancelar-txt { display: none; }
   .rec-videos ~ .rec-cancelar { padding: 5px; }
   .rec-videos ~ .rec-cancelar .ico { display: block; width: 14px; height: 14px; }
-}
-@container rec-transporte (max-width: 600px) {
   .rec-progreso:has(~ .rec-videos),
   .transporte-reloj:has(~ .rec-videos) .rec-reloj-total { display: none; }
 }
-@container rec-transporte (max-width: 520px) {
-  .rec-videos .rec-videos-nombre { display: none; }
-}
-@container rec-transporte (max-width: 480px) {
-  .rec-videos { margin: 0 -3px; }
-  .rec-videos .ico { display: none; }
-}
 /* Con Medios abierto en una ventana chica no hay ancho para una fila: son dos, las mismas en todo estado. */
-@container rec-transporte (max-width: 440px) {
+@container rec-transporte (width < 480px) {
+  .rec-videos { margin: 0 -3px 0 2px; }
+  .rec-videos .ico,
+  .rec-videos .rec-videos-nombre { display: none; }
   .transporte:has(.rec-videos) > .spacer { display: block; order: 1; flex: 1 0 100%; margin-top: -6px; }
   .rec-videos ~ .segmento,
   .rec-videos ~ .rec-accion,
@@ -642,7 +650,10 @@
 /* El proyecto vacío (Spec 15.I): toda la línea de tiempo es donde se sueltan los primeros videos, fotos o música. */
 /* Opaca y sobre toda la línea: las filas vacías de debajo no se asoman. El borde punteado va por dentro. */
 .linea-vacia { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; background: var(--panel); outline: 1.5px dashed var(--line-fuerte); outline-offset: -10px; border-radius: 0; color: var(--muted); text-align: center; font-size: 12px; }
-.linea-vacia > .ico { width: 26px; height: 26px; color: var(--accent); }
+/* En una línea baja se juntan, y lo que falte de alto lo cede el icono. */
+.linea.sueltas > .linea-vacia { gap: 2px; }
+.linea-vacia > :not(.ico) { flex: none; }
+.linea-vacia > .ico { flex: 0 1 26px; width: 26px; min-height: 0; color: var(--accent); }
 .linea-vacia > b { color: var(--text); font-size: 14px; font-weight: 650; }
 .linea-vacia > .primary { margin-top: 6px; padding: 7px 18px; font-size: 12.5px; }
 .linea-vacia.encima { outline-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); }
@@ -700,7 +711,8 @@
 .mando-esquina, .mando-girar { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none; }
 .mando-esquina { width: 10px; height: 10px; border: 1px solid var(--accent); border-radius: 2px; background: var(--text); }
 /* Se agarran también un poco alrededor. */
-.mando-esquina::after { content: ''; position: absolute; inset: -5px; }
+.mando-esquina::after { content: ''; position: absolute; inset: -8px; }
+.mando-girar::after { content: ''; position: absolute; inset: -3px; }
 .mando-girar {
   display: grid;
   place-items: center;

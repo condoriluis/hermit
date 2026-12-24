@@ -27,8 +27,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 3px;
-  padding: 7px 2px 6px;
+  padding: 0 2px;
   border-radius: 7px;
   color: var(--muted);
   font-size: 9.5px;
@@ -40,23 +41,19 @@
 .medios-pestanas > button.activa { color: var(--accent); background: var(--accent-soft); }
 .medios-pestanas > button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .medios-pestanas .spacer { flex: 1; }
-.medios-pestanas > .medios-plegar { position: sticky; bottom: 0; padding: 6px 2px; background: var(--panel); }
-.medios-pestanas > button { flex: none; }
-/* En una ventana baja, más juntas: caben las siete. */
-@media (max-height: 800px) {
-  .medios-pestanas { gap: 1px; padding: 3px 4px; }
-  .medios-pestanas > button { gap: 2px; padding: 3px 2px; }
-  .medios-pestanas > button .ico { width: 15px; height: 15px; }
-  .medios-pestanas > .medios-plegar { padding: 3px 2px; }
-}
+.medios-pestanas > .medios-plegar { position: sticky; bottom: 0; background: var(--panel); }
+/* Con menos alto, cada pestaña se encoge hasta 32 px, y así caben las siete; después se desplazan. */
+.medios-pestanas > button { flex: 0 1 44px; min-height: 32px; }
+.medios-pestanas > .medios-plegar { flex: 0 1 30px; min-height: 24px; }
 
 .medios-cuerpo {
   position: relative;
   display: flex;
   flex-direction: column;
   width: var(--medios-ancho, 260px);
-  /* El monitor manda: el panel nunca se come más de un tercio del centro. */
-  max-width: 32vw;
+  /* El monitor manda: le quedan al menos los 380 px que pide su barra en una línea, junto a las pestañas (78) y al
+     inspector (300). Así ensanchar el panel no la parte a mitad del gesto. */
+  max-width: max(220px, 100cqw - 758px);
   min-width: 0;
   min-height: 0;
 }
@@ -200,7 +197,7 @@
 .medios-largo { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 3px; background: var(--scrim); color: var(--media-blanco); font-size: 9.5px; line-height: 14px; }
 
 /* «De este video»: quitar una, sobre su miniatura. */
-.medios-mas.medios-quitar { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; background: var(--scrim); color: var(--media-blanco); }
+.medios-mas.medios-quitar { position: absolute; top: 4px; right: 4px; background: var(--scrim); color: var(--media-blanco); }
 
 /* Efectos: su máscara, quieta, sobre un cuadro de muestra. */
 .medios-efecto { text-align: left; }

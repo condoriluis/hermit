@@ -8,10 +8,12 @@ import {
   altoElegido,
   altoMinimo,
   conAltoDePista,
+  IMAGEN_MIN,
+  LINEA_MIN,
   leerAlto,
   leerAltosPistas,
   limitesLinea,
-  MONITOR_MIN,
+  MARCO_MONITOR,
   pasoEnBorde
 } from './linea-tiempo-alto.ts'
 
@@ -22,16 +24,57 @@ test('el alto mínimo: la barra, las filas fijas y una fila más', () => {
   assert.equal(altoMinimo([22, 88], 2), 29 + 22 + 88 + 8)
 })
 
-test('los límites: el monitor conserva su mínimo y la línea el suyo', () => {
-  assert.deepEqual(limitesLinea({ espacio: 600, minimo: 221 }), { min: 221, max: 600 - MONITOR_MIN })
-  // Una ventana tan baja que no caben los dos: la línea no baja de su mínimo.
-  assert.deepEqual(limitesLinea({ espacio: 400, minimo: 221 }), { min: 221, max: 221 })
+/** Lo que mide la imagen con la línea en su tope. */
+const imagenCon = (espacio: number, marco: number, minimo = 233) =>
+  espacio - marco - limitesLinea({ espacio, marco, minimo }).max
+
+test('la imagen, sin su barra, conserva 240 px o el 40 % del alto libre, lo que sea más', () => {
+  // Los altos libres medidos en la app a 900×600, 1024×640, 1280×800, 1440×1080 y 853×533, con la barra en una y dos líneas.
+  for (const espacio of [477, 517, 677, 957, 410])
+    for (const marco of [58, MARCO_MONITOR, 111]) {
+      const imagen = imagenCon(espacio, marco)
+      const pide = Math.max(IMAGEN_MIN, espacio * 0.4)
+      const cabe = espacio - marco - pide >= LINEA_MIN
+      assert.ok(
+        cabe ? imagen >= pide && imagen < pide + 1 : imagen === espacio - marco - LINEA_MIN,
+        `${espacio}: ${imagen}`
+      )
+    }
+  assert.equal(imagenCon(477, 58), IMAGEN_MIN)
+  assert.ok(imagenCon(957, 74) >= 382)
+})
+
+test('si no caben los dos, la línea se queda en su barra, la regla y un trozo de fila, sin saltos al cambiar la ventana', () => {
+  assert.equal(limitesLinea({ espacio: 277, marco: 58, minimo: 233 }).max, LINEA_MIN)
+  let antes = limitesLinea({ espacio: 200, marco: 74, minimo: 233 }).max
+  for (let espacio = 201; espacio < 1400; espacio++) {
+    const { max } = limitesLinea({ espacio, marco: 74, minimo: 233 })
+    assert.ok(max >= antes && max - antes <= 1, `a ${espacio} pasa de ${antes} a ${max}`)
+    antes = max
+  }
+})
+
+test('con sitio, la línea no baja de sus filas fijas y una más; sin él, solo la regla se queda fija', () => {
+  assert.deepEqual(limitesLinea({ espacio: 677, marco: 74, minimo: 233 }), { min: 233, max: 332, sueltas: false })
+  assert.deepEqual(limitesLinea({ espacio: 477, marco: 58, minimo: 233 }), { min: LINEA_MIN, max: 179, sueltas: true })
   // Sin medir aún el espacio, sin tope.
-  assert.equal(limitesLinea({ espacio: 0, minimo: 221 }).max, Number.POSITIVE_INFINITY)
+  assert.deepEqual(limitesLinea({ espacio: 0, marco: 74, minimo: 221 }), {
+    min: 221,
+    max: Number.POSITIVE_INFINITY,
+    sueltas: false
+  })
+})
+
+test('mover el divisor no suelta ni fija las filas: lo decide la ventana, no el alto elegido', () => {
+  for (const espacio of [477, 577, 578, 580, 677]) {
+    const l = limitesLinea({ espacio, marco: 74, minimo: 233 })
+    // Todo lo que deja elegir enseña las filas fijas y una más, o va con ellas sueltas.
+    for (let y = 0; y < 900; y += 7) assert.ok(l.sueltas || altoElegido(y, l) >= 233)
+  }
 })
 
 test('el alto elegido con el divisor queda entre los límites', () => {
-  const l = { min: 221, max: 300 }
+  const l = { min: 221, max: 300, sueltas: false }
   assert.equal(altoElegido(250.4, l), 250)
   assert.equal(altoElegido(900, l), 300)
   assert.equal(altoElegido(10, l), 221)
@@ -87,13 +130,4 @@ test('los altos recordados: solo números razonables, cada uno entre los límite
   assert.deepEqual(leerAltosPistas(JSON.stringify([90])), {})
   assert.deepEqual(leerAltosPistas('roto{'), {})
   assert.deepEqual(leerAltosPistas(null), {})
-})
-
-test('con las pistas a su alto por defecto, o al máximo, el monitor de una ventana de 1100×700 conserva su mínimo', () => {
-  // A 1100×700, el monitor y la línea tienen 577 px (medido en la app: la ventana menos la cabecera y las fases).
-  const espacio = 577
-  for (const pista of [ALTO_PISTA_DEFECTO, ALTO_PISTA_MAX]) {
-    const minimo = altoMinimo([22, 30, 88, pista, pista, pista], 3)
-    assert.ok(minimo <= espacio - MONITOR_MIN, `pista de ${pista} px: la línea pide ${minimo}`)
-  }
 })
