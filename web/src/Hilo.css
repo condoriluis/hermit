@@ -26,8 +26,8 @@
 .uso > .picker-trigger { gap: 6px; padding: 0 10px; background: var(--panel); color: var(--text); }
 .uso > .picker-trigger:hover, .uso.open > .picker-trigger { background: var(--line); }
 .uso .punto { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-/* La tarjeta sale hacia arriba, alineada a la derecha («Uso» vive en el borde del compositor). */
-.context-card { position: absolute; bottom: calc(100% + 10px); right: -6px; z-index: 30; display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100vw - 32px)); max-height: min(520px, 70vh); overflow-y: auto; padding: 4px 14px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px var(--shadow); }
+/* La tarjeta: un menú en la capa superior. Dónde sale, `lugarDeMenu` (capas.ts). */
+.picker-menu.context-card { display: flex; flex-direction: column; gap: 8px; padding: 4px 14px 14px; animation: none; }
 .context-card > * { flex-shrink: 0; }
 .context-card .picker-label { padding: 6px 0 0; }
 .context-figure { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
@@ -205,9 +205,9 @@ a.link-chip:hover { border-color: var(--accent); }
 .attach .ico { width: 15px; height: 15px; }
 
 /* «De Mis imágenes»: el selector del compositor. Rejilla de miniaturas sobre el velo de siempre. */
-.elegir-img { width: min(720px, 100%); max-height: min(560px, calc(100vh - 48px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 30px 80px var(--shadow-fuerte); }
-.elegir-img-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px 12px; }
-.elegir-img-head h2 { margin: 0 0 3px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.modal.elegir-img { width: min(720px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 48px)); padding: 0; overflow: hidden; box-shadow: 0 30px 80px var(--shadow-fuerte); }
+.elegir-img-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px 12px; }
+.modal .elegir-img-head h2 { margin: 0 0 3px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .elegir-img-head p { margin: 0; }
 .elegir-cerrar { flex-shrink: 0; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); transition: border-color 0.15s, color 0.15s; }
 .elegir-cerrar:hover { border-color: var(--accent); color: var(--accent); }
