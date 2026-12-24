@@ -228,8 +228,8 @@ function rutasEn(texto: string, carpeta: string): string[] {
     .map(escapar)
     .join('[\\\\/]')
   const propias = new RegExp(`${base}[\\\\/][^\\n"'\`<>|*?]*?\\.(?:${EXT})(?![\\p{L}\\d])`, 'giu')
-  const sueltas = new RegExp(`(?<![\\p{L}\\d:/\\\\._-])[\\p{L}\\d./\\\\_-]+\\.(?:${EXT})(?![\\p{L}\\d])`, 'giu')
-  return [...(t.match(propias) ?? []), ...(t.replace(propias, ' ').match(sueltas) ?? [])]
+  const sueltas = new RegExp(`(?:^|[^\\p{L}\\d:/\\\\._-])([\\p{L}\\d./\\\\_-]+\\.(?:${EXT}))(?![\\p{L}\\d])`, 'giu')
+  return [...(t.match(propias) ?? []), ...[...t.replace(propias, ' ').matchAll(sueltas)].map((m) => m[1])]
 }
 
 /** Las herramientas de Hermit que dejan un archivo: dicen «Lista: <archivo> (…)» cuando está. */
