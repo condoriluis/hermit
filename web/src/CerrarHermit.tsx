@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { Dialogo } from './Dialogo'
 
 /**
  * El diálogo de cierre de Hermit: el proceso principal lo pide al pulsar la X del header o la del sistema
@@ -25,46 +25,30 @@ export function CerrarHermit() {
     []
   )
 
-  useEffect(() => {
-    if (!pregunta) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') responder(false)
-    }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
-
   if (!pregunta) return null
-  return createPortal(
-    <div className="modal-backdrop" onClick={() => responder(false)}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="¿Cerrar Hermit?"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2>¿Cerrar Hermit?</h2>
-        <div className="modal-body">
-          <p>
-            Se cierra por completo, sin quedarse de fondo: se detiene todo lo que esté haciendo, también los videos a
-            medias.
-          </p>
-          <label className="modal-check">
-            <input type="checkbox" checked={sinAviso} onChange={(e) => setSinAviso(e.target.checked)} />
-            No volver a mostrar
-          </label>
-        </div>
-        <div className="modal-actions">
+  return (
+    <Dialogo
+      titulo="¿Cerrar Hermit?"
+      onCerrar={() => responder(false)}
+      pie={
+        <>
           <button className="ghost" onClick={() => responder(false)} autoFocus>
             Cancelar
           </button>
           <button className="primary" onClick={() => responder(true)}>
             Cerrar Hermit
           </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+        </>
+      }
+    >
+      <p>
+        Se cierra por completo, sin quedarse de fondo: se detiene todo lo que esté haciendo, también los videos a
+        medias.
+      </p>
+      <label className="modal-check">
+        <input type="checkbox" checked={sinAviso} onChange={(e) => setSinAviso(e.target.checked)} />
+        No volver a mostrar
+      </label>
+    </Dialogo>
   )
 }

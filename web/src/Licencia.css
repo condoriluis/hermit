@@ -14,6 +14,11 @@
 .licencia-caja input { padding: 9px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); outline: none; }
 .licencia-caja input:focus { border-color: var(--accent); }
 .licencia-caja p { margin: 0; }
+.licencia-campos { display: flex; flex-direction: column; gap: 12px; }
+/* En el diálogo solo se desplazan los campos: la cabeza y las acciones no se mueven. */
+.modal.licencia-caja > header, .modal.licencia-caja .licencia-pie, .modal.licencia-caja .licencia-privacidad { flex: none; }
+.modal.licencia-caja form { flex: 0 1 auto; min-height: 0; }
+.modal.licencia-caja .licencia-campos { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .licencia-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .licencia-caja a { color: var(--accent); }
 .licencia-privacidad { font-size: 11.5px; line-height: 1.5; }

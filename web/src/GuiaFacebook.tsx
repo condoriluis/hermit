@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.ts'
+import { Dialogo } from './Dialogo'
 import { Icono, type NombreIcono } from './Iconos.tsx'
 
 /**
@@ -182,110 +183,95 @@ export function GuiaFacebook({ open, onClose }: { open: boolean; onClose: () => 
       .catch(() => setCfg({ redirect: '', id: null }))
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [open, onClose])
-
   if (!open) return null
   const lista = pasos(cfg ?? { redirect: '', id: null })
   const paso = lista[Math.min(actual, lista.length - 1)]
   const ultimo = actual >= lista.length - 1
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal guia-fb"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Conectar Facebook, paso a paso"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <aside className="guia-fb-rail">
-          <div className="guia-fb-rail-titulo">
-            <strong>Conectar Facebook</strong>
-            <span className="muted small">Paso a paso · {lista.length} pasos</span>
-          </div>
-          <ol className="guia-fb-pasos">
-            {lista.map((p, i) => (
-              <li key={p.titulo}>
-                <button
-                  className={`guia-fb-paso${i === actual ? ' on' : ''}${i < actual ? ' hecho' : ''}`}
-                  onClick={() => setActual(i)}
-                >
-                  <span className="guia-fb-paso-n">{i < actual ? <Icono de="palomita" /> : i + 1}</span>
-                  <span className="guia-fb-paso-t">
-                    <strong>{p.titulo}</strong>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          <div className="guia-fb-rail-pie">
-            <span className="muted small">
-              Paso {actual + 1} de {lista.length}
-            </span>
-          </div>
-        </aside>
-        <div className="guia-fb-pagina">
-          <div className="guia-fb-cabeza">
-            <div className="guia-fb-paso-tit">
-              <span className="guia-fb-icono">
-                <Icono de={paso.icono} />
-              </span>
-              <div>
-                <h2>{paso.titulo}</h2>
-                <p className="muted small">
-                  Paso {actual + 1} de {lista.length}
-                </p>
-              </div>
-            </div>
-            <button className="boton-ayuda" onClick={onClose} aria-label="Cerrar guía">
-              <Icono de="cerrar" />
-            </button>
-          </div>
-          <div className="guia-fb-cuerpo">
-            <ul className="guia">
-              {paso.lineas.map((l, i) => (
-                <li key={i}>{l}</li>
-              ))}
-            </ul>
-            {paso.codigo && <code className="guia-fb-codigo">{paso.codigo}</code>}
-            {paso.tabla && (
-              <table className="guia-fb-tabla">
-                <tbody>
-                  {paso.tabla.map((p) => (
-                    <tr key={p.permiso}>
-                      <td>
-                        <code>{p.permiso}</code>
-                      </td>
-                      <td>{p.hace}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {paso.nota && <p className="guia-fb-nota small">{paso.nota}</p>}
-          </div>
-          <div className="guia-fb-pie">
-            <button className="ghost" disabled={actual === 0} onClick={() => setActual(Math.max(0, actual - 1))}>
-              <Icono de="atras" /> Anterior
-            </button>
-            <div className="guia-fb-pie-acciones">
-              {paso.url && (
-                <a className="ghost" href={paso.url} target="_blank" rel="noreferrer">
-                  {paso.urlTexto ?? 'Abrir'} <Icono de="fuera" />
-                </a>
-              )}
-              <button className="primary" onClick={() => (ultimo ? onClose() : setActual(actual + 1))}>
-                {ultimo ? 'Listo' : 'Siguiente'} <Icono de={ultimo ? 'palomita' : 'siguiente'} />
+    <Dialogo titulo="Conectar Facebook, paso a paso" clase="guia-fb" onCerrar={onClose}>
+      <aside className="guia-fb-rail">
+        <div className="guia-fb-rail-titulo">
+          <strong>Conectar Facebook</strong>
+          <span className="muted small">Paso a paso · {lista.length} pasos</span>
+        </div>
+        <ol className="guia-fb-pasos">
+          {lista.map((p, i) => (
+            <li key={p.titulo}>
+              <button
+                className={`guia-fb-paso${i === actual ? ' on' : ''}${i < actual ? ' hecho' : ''}`}
+                onClick={() => setActual(i)}
+              >
+                <span className="guia-fb-paso-n">{i < actual ? <Icono de="palomita" /> : i + 1}</span>
+                <span className="guia-fb-paso-t">
+                  <strong>{p.titulo}</strong>
+                </span>
               </button>
+            </li>
+          ))}
+        </ol>
+        <div className="guia-fb-rail-pie">
+          <span className="muted small">
+            Paso {actual + 1} de {lista.length}
+          </span>
+        </div>
+      </aside>
+      <div className="guia-fb-pagina">
+        <div className="guia-fb-cabeza">
+          <div className="guia-fb-paso-tit">
+            <span className="guia-fb-icono">
+              <Icono de={paso.icono} />
+            </span>
+            <div>
+              <h2>{paso.titulo}</h2>
+              <p className="muted small">
+                Paso {actual + 1} de {lista.length}
+              </p>
             </div>
+          </div>
+          <button className="boton-ayuda" onClick={onClose} aria-label="Cerrar guía">
+            <Icono de="cerrar" />
+          </button>
+        </div>
+        <div className="guia-fb-cuerpo">
+          <ul className="guia">
+            {paso.lineas.map((l, i) => (
+              <li key={i}>{l}</li>
+            ))}
+          </ul>
+          {paso.codigo && <code className="guia-fb-codigo">{paso.codigo}</code>}
+          {paso.tabla && (
+            <table className="guia-fb-tabla">
+              <tbody>
+                {paso.tabla.map((p) => (
+                  <tr key={p.permiso}>
+                    <td>
+                      <code>{p.permiso}</code>
+                    </td>
+                    <td>{p.hace}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {paso.nota && <p className="guia-fb-nota small">{paso.nota}</p>}
+        </div>
+        <div className="guia-fb-pie">
+          <button className="ghost" disabled={actual === 0} onClick={() => setActual(Math.max(0, actual - 1))}>
+            <Icono de="atras" /> Anterior
+          </button>
+          <div className="guia-fb-pie-acciones">
+            {paso.url && (
+              <a className="ghost" href={paso.url} target="_blank" rel="noreferrer">
+                {paso.urlTexto ?? 'Abrir'} <Icono de="fuera" />
+              </a>
+            )}
+            <button className="primary" onClick={() => (ultimo ? onClose() : setActual(actual + 1))}>
+              {ultimo ? 'Listo' : 'Siguiente'} <Icono de={ultimo ? 'palomita' : 'siguiente'} />
+            </button>
           </div>
         </div>
       </div>
-    </div>
+    </Dialogo>
   )
 }

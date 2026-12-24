@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import { createPortal } from 'react-dom'
 import type { Licencia } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
+import { Dialogo } from './Dialogo'
 import './Licencia.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -48,43 +48,34 @@ export function Recordatorio() {
   }
 
   if (!abierto || !licencia) return null
-  return createPortal(
-    <div className="modal-backdrop" onClick={luego}>
-      <div
-        className="modal licencia-caja"
-        role="dialog"
-        aria-modal
-        aria-label="Apoya a Hermit"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {clave ? (
-          <Clave
-            licencia={licencia}
-            onCambio={(l) => (setLicencia(l), apoya(l) && setAbierto(false))}
-            onVolver={() => setClave(false)}
-          />
-        ) : (
-          <>
-            <Cabeza titulo="Hermit es gratis">
-              La hace una sola persona. Si te sirve, <b>apóyala al mes</b>: quien apoya recibe lo nuevo antes y decide
-              qué sale primero. Mira lo que viene en myhermit.vercel.app.
-            </Cabeza>
-            <div className="licencia-pie">
-              <button className="primary" autoFocus onClick={() => (apoyar(), luego())}>
-                Apoyar
-              </button>
-              <button className="ghost" onClick={() => setClave(true)}>
-                Ya apoyo
-              </button>
-              <button className="ghost" onClick={luego}>
-                Recordarme más tarde
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>,
-    document.body
+  return (
+    <Dialogo titulo="Apoya a Hermit" clase="licencia-caja" onCerrar={luego}>
+      {clave ? (
+        <Clave
+          licencia={licencia}
+          onCambio={(l) => (setLicencia(l), apoya(l) && setAbierto(false))}
+          onVolver={() => setClave(false)}
+        />
+      ) : (
+        <>
+          <Cabeza titulo="Hermit es gratis">
+            La hace una sola persona. Si te sirve, <b>apóyala al mes</b>: quien apoya recibe lo nuevo antes y decide qué
+            sale primero. Mira lo que viene en myhermit.vercel.app.
+          </Cabeza>
+          <div className="licencia-pie">
+            <button className="primary" autoFocus onClick={() => (apoyar(), luego())}>
+              Apoyar
+            </button>
+            <button className="ghost" onClick={() => setClave(true)}>
+              Ya apoyo
+            </button>
+            <button className="ghost" onClick={luego}>
+              Recordarme más tarde
+            </button>
+          </div>
+        </>
+      )}
+    </Dialogo>
   )
 }
 
@@ -137,22 +128,24 @@ function Clave({
         )}
       </Cabeza>
       <form onSubmit={usarClave}>
-        <label>
-          Tu clave
-          <input
-            className="mono"
-            autoFocus
-            placeholder="HERMIT-XXXX-XXXX-XXXX-XXXX"
-            value={clave}
-            onChange={(e) => setClave(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <span className="muted small">
-          Sirve en dos computadoras a la vez. Si ya la usas en otra, también está en sus Opciones.
-        </span>
-        {error && <p className="bad small">{error}</p>}
+        <div className="licencia-campos">
+          <label>
+            Tu clave
+            <input
+              className="mono"
+              autoFocus
+              placeholder="HERMIT-XXXX-XXXX-XXXX-XXXX"
+              value={clave}
+              onChange={(e) => setClave(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <span className="muted small">
+            Sirve en dos computadoras a la vez. Si ya la usas en otra, también está en sus Opciones.
+          </span>
+          {error && <p className="bad small">{error}</p>}
+        </div>
         <div className="licencia-pie">
           <button className="primary" disabled={ocupado || !clave.trim()}>
             {ocupado ? 'Revisando…' : 'Usar clave'}
@@ -370,25 +363,15 @@ export function SuscripcionOpciones() {
           {(error || l.error) && <p className="bad small">{error || l.error}</p>}
         </div>
       )}
-      {clave &&
-        createPortal(
-          <div className="modal-backdrop" onClick={() => setClave(false)}>
-            <div
-              className="modal licencia-caja"
-              role="dialog"
-              aria-modal
-              aria-label="Tu clave"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Clave
-                licencia={l}
-                onCambio={(n) => (setL(n), apoya(n) && setClave(false))}
-                onVolver={() => setClave(false)}
-              />
-            </div>
-          </div>,
-          document.body
-        )}
+      {clave && (
+        <Dialogo titulo="Tu clave" clase="licencia-caja" onCerrar={() => setClave(false)}>
+          <Clave
+            licencia={l}
+            onCambio={(n) => (setL(n), apoya(n) && setClave(false))}
+            onVolver={() => setClave(false)}
+          />
+        </Dialogo>
+      )}
       {cancelando && (
         <Confirm
           title="¿Cancelar tu apoyo?"

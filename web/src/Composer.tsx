@@ -18,6 +18,7 @@ import { esIcono, Icono } from './Iconos'
 import { Logo } from './Logos'
 import { VistaAyuda } from './Ayuda'
 import { Dictado } from './Dictado'
+import { lugarDeMenu } from './capas'
 import { FlowEnUso, LimitesContexto } from './LimitesContexto'
 import {
   invocacion,
@@ -334,66 +335,93 @@ function Uso({
 }) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
-  const root = useRef<HTMLSpanElement>(null)
+  const id = useId()
+  const boton = useRef<HTMLButtonElement>(null)
+  const tarjeta = useRef<HTMLSpanElement>(null)
   const queda = Math.max(0, 1 - used / max)
   const pct = Math.round(queda * 100)
   const full = queda < 0.15
 
+  /** Encima del compositor y a su ancho, para no tapar lo escrito, «Adjuntar» ni la línea de tiempo de al lado. */
+  const colocar = () => {
+    const [b, t] = [boton.current?.getBoundingClientRect(), tarjeta.current]
+    if (!b || !t) return
+    const c = boton.current?.closest('.composer')?.getBoundingClientRect() ?? b
+    const l = lugarDeMenu(
+      { left: c.left, top: c.top, right: b.right + 6, bottom: c.bottom },
+      { ancho: 320, comodo: Math.min(520, innerHeight * 0.7) },
+      { ancho: innerWidth, alto: innerHeight }
+    )
+    t.style.left = `${l.izquierda}px`
+    t.style.width = `${l.ancho}px`
+    t.style.maxHeight = `${l.max}px`
+    t.style.top = l.arriba === undefined ? 'auto' : `${l.arriba}px`
+    t.style.bottom = l.abajo === undefined ? 'auto' : `${l.abajo}px`
+  }
   useEffect(() => {
     if (!open) return
-    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setOpen(false)
-      root.current?.querySelector('button')?.focus()
-    }
-    addEventListener('pointerdown', away)
-    addEventListener('keydown', esc)
-    return () => {
-      removeEventListener('pointerdown', away)
-      removeEventListener('keydown', esc)
-    }
+    addEventListener('resize', colocar)
+    return () => removeEventListener('resize', colocar)
   }, [open])
 
   return (
-    <span ref={root} className={`uso ${full ? 'full' : ''} ${open ? 'open' : ''}`}>
+    <span className={`uso ${full ? 'full' : ''} ${open ? 'open' : ''}`}>
       <button
+        ref={boton}
+        type="button"
         className="picker-trigger"
         aria-expanded={open}
         title="Memoria de este chat y tu plan"
-        onClick={() => (setError(''), setOpen(!open))}
+        popoverTarget={id}
       >
         {full && <span className="punto" aria-label="Chat casi lleno" />}
         Uso
       </button>
-      {open && (
-        <span className="context-card" role="dialog" aria-label="Uso">
-          <span className="picker-label">Memoria de este chat</span>
-          <span className="context-figure">{full ? 'Casi llena' : `Queda ${pct} %`}</span>
-          <span className="context-bar">
-            <span style={{ width: `${queda * 100}%` }} />
-          </span>
-          <span className="context-nota">
-            Es lo que el agente recuerda de esta conversación. Si se llena, resume lo antiguo solo y sigue trabajando.
-          </span>
-          {full && onCompactar && (
-            <button
-              className="context-resumir"
-              onClick={() =>
-                onCompactar().then(
-                  () => setOpen(false),
-                  (e) => setError(mensaje(e))
-                )
-              }
-            >
-              Resumir ahora
-            </button>
-          )}
-          {error && <span className="bad small">{error}</span>}
-          <LimitesContexto proveedor={proveedor} />
-          <FlowEnUso delChat={flow} />
-        </span>
-      )}
+      {/* La cierran el navegador (Escape o un clic fuera, y le devuelve el foco al botón) o «Resumir ahora». `picker-menu`
+          solo abierta: por esa clase el navegador de Hermit sabe que un menú lo tapa. */}
+      <span
+        ref={tarjeta}
+        id={id}
+        popover="auto"
+        className={`context-card ${open ? 'picker-menu picker-flotante' : ''}`}
+        role="dialog"
+        aria-label="Uso"
+        onBeforeToggle={(e) => {
+          const abre = e.newState === 'open'
+          if (abre) colocar()
+          setError('')
+          setOpen(abre)
+        }}
+      >
+        {open && (
+          <>
+            <span className="picker-label">Memoria de este chat</span>
+            <span className="context-figure">{full ? 'Casi llena' : `Queda ${pct} %`}</span>
+            <span className="context-bar">
+              <span style={{ width: `${queda * 100}%` }} />
+            </span>
+            <span className="context-nota">
+              Es lo que el agente recuerda de esta conversación. Si se llena, resume lo antiguo solo y sigue trabajando.
+            </span>
+            {full && onCompactar && (
+              <button
+                className="context-resumir"
+                onClick={() =>
+                  onCompactar().then(
+                    () => tarjeta.current?.hidePopover(),
+                    (e) => setError(mensaje(e))
+                  )
+                }
+              >
+                Resumir ahora
+              </button>
+            )}
+            {error && <span className="bad small">{error}</span>}
+            <LimitesContexto proveedor={proveedor} />
+            <FlowEnUso delChat={flow} />
+          </>
+        )}
+      </span>
     </span>
   )
 }
