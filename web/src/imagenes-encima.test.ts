@@ -272,7 +272,7 @@ test('cambiar de fila cambia quién va delante, y pasar por encima de otra no la
 test('la que se pone entra delante de las de su hora, y su copia, justo después', () => {
   const detras = [imagen({ id: 'img-2', desde: 0, hasta: 9, fila: 3 })]
   const r = ponerEncima(detras, { src: 'imagenes/logo.png', nombre: 'Logo' }, 1.234)
-  assert.deepEqual(r?.imagenes[1], {
+  assert.deepEqual(r?.lista[1], {
     id: 'img-1',
     src: 'imagenes/logo.png',
     desde: 1.23,
@@ -283,10 +283,10 @@ test('la que se pone entra delante de las de su hora, y su copia, justo después
     fila: 3,
     nombre: 'Logo'
   })
-  assert.deepEqual(alaVista(r?.imagenes ?? [], 2), ['img-2', 'img-1'])
+  assert.deepEqual(alaVista(r?.lista ?? [], 2), ['img-2', 'img-1'])
   const con = imagen({ rotacion: 12, keyframes: [{ t: 1, x: 0.1 }], fadeIn: 0.5 })
   const copia = duplicarImagen([con], 'img-1')
-  assert.deepEqual(copia?.imagenes, [con, { ...con, id: 'img-2', desde: 5, hasta: 9 }])
+  assert.deepEqual(copia?.lista, [con, { ...con, id: 'img-2', desde: 5, hasta: 9 }])
   assert.equal(duplicarImagen([con], 'otra'), undefined)
   const llena = Array.from({ length: TOPE_IMAGENES }, (_, i) => imagen({ id: `x${i}` }))
   assert.equal(ponerEncima(llena, { src: 'imagenes/logo.png', nombre: '' }, 0), undefined, 'no caben más')

@@ -12,6 +12,9 @@ import {
 import { flushSync } from 'react-dom'
 import { mensaje } from '../../shared/errores.ts'
 import type { Clip } from './LineaDeTiempo'
+import type { EfectoEncima } from '../../shared/efectos'
+import { CapaEfectos } from './EfectosEncima'
+import { medidaDeLienzo } from './efectos-encima'
 import { CapaImagenes, MandosImagen, type PropsEncima } from './ImagenesEncima'
 import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
@@ -271,6 +274,8 @@ export type DatosRecortes = {
   /** Las imágenes encima del video (Spec 15.J). `falta`: su archivo ya no está. */
   imagenes?: (ImagenEncima & { falta?: boolean })[]
   subtitulos?: SubtituloItem[]
+  /** Los efectos encima del video (Spec 15.K). */
+  efectos?: EfectoEncima[]
   /** Los subtítulos son la pista automática (Spec 15.E): lo que se dice en cada clip, como lo quema el export, aún sin
    *  guardar. El primer guardado los hace de la persona, aunque los deje vacíos. */
   subtitulosAuto?: boolean
@@ -315,6 +320,7 @@ const ultimoVideo = new Map<string, string>()
 type HistorialDeVideo = HistorialEditor & { present: SnapshotEdicion }
 
 const SIN_IMAGENES: ImagenEncima[] = []
+const SIN_EFECTOS: EfectoEncima[] = []
 
 /** Lo que se guarda de la edición. Las listas van siempre, aunque vacías: sin la clave, el servidor deja las de antes. */
 export const recortesDe = (s: SnapshotConFuentes, subtitulosAuto?: boolean) => ({
@@ -325,6 +331,7 @@ export const recortesDe = (s: SnapshotConFuentes, subtitulosAuto?: boolean) => (
   textos: s.textos ?? [],
   subtitulos: s.subtitulos ?? [],
   imagenes: s.imagenes ?? [],
+  efectos: s.efectos ?? [],
   ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
   ...(s.subEstilo ? { subEstilo: s.subEstilo } : {}),
   ...(s.formato ? { formato: s.formato } : {}),
@@ -426,6 +433,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
       subtitulos: d.subtitulos ?? [],
       // Sin su `falta`, que dice el servidor y no se guarda.
       imagenes: normalizarImagenes(d.imagenes ?? []),
+      efectos: d.efectos ?? [],
       ...(d.subEstilo ? { subEstilo: d.subEstilo } : {}),
       ...(d.formato ? { formato: d.formato } : {}),
       ...(d.exportar ? { exportar: d.exportar } : {}),
@@ -689,6 +697,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     textos: state.present.textos ?? [],
     subtitulos: state.present.subtitulos ?? [],
     imagenes: state.present.imagenes ?? SIN_IMAGENES,
+    efectos: state.present.efectos ?? SIN_EFECTOS,
     subEstilo: state.present.subEstilo,
     formato: state.present.formato,
     exportar: state.present.exportar,
@@ -820,9 +829,10 @@ function useProxies(donde: Donde, activo: boolean, fuentes: string): Record<stri
 
 /** El tamaño de los lienzos del monitor: el suyo en px de pantalla, sin pasar del video exportado `W`×`H` (más no se vería). */
 function tamLienzo(monitor: HTMLElement | null, W: number, H: number) {
-  const r = window.devicePixelRatio || 1
   if (!monitor?.clientWidth || !monitor.clientHeight) return null
-  return { w: Math.min(W, Math.round(monitor.clientWidth * r)), h: Math.min(H, Math.round(monitor.clientHeight * r)) }
+  const marco = { ancho: monitor.clientWidth, alto: monitor.clientHeight }
+  const { ancho: w, alto: h } = medidaDeLienzo(marco, { ancho: W, alto: H }, window.devicePixelRatio || 1)
+  return { w, h }
 }
 
 /** La máscara de `dissolve` de un lienzo de `w`×`h`: armarla tarda (decenas de ms), así que se guarda en `l` y se rehace
@@ -851,6 +861,7 @@ export function MonitorRecortes(props: {
   subtitulos?: SubtituloItem[]
   /** Las imágenes encima del video y cómo se cambian (Spec 15.J2). */
   encima: PropsEncima
+  efectos: EfectoEncima[]
   subEstilo?: EstiloSubtitulo
   formato?: FormatoVideo
   exportar?: ExportPreset
@@ -2146,7 +2157,16 @@ export function MonitorRecortes(props: {
                   </>
                 )}
                 {!props.videoOculto && tamMonitor.w > 0 && (
-                  <CapaImagenes {...props.encima} marco={marco} t={reproduciendo ? posReloj : posV} />
+                  <>
+                    <CapaImagenes {...props.encima} marco={marco} t={reproduciendo ? posReloj : posV} />
+                    <CapaEfectos
+                      efectos={props.efectos}
+                      marco={marco}
+                      video={{ ancho: anchoVideo, alto: altoVideo }}
+                      fps={props.exportar?.fps ?? 30}
+                      t={reproduciendo ? posReloj : posV}
+                    />
+                  </>
                 )}
                 {!props.videoOculto &&
                   (() => {

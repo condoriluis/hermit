@@ -45,6 +45,7 @@ export type SeleccionEditor =
   | { tipo: 'audio'; id: string; extra?: string[] }
   | { tipo: 'texto'; id: string }
   | { tipo: 'imagen'; id: string }
+  | { tipo: 'efecto'; id: string }
   | { tipo: 'sub'; id: string }
   | { tipo: 'voz'; clip: string; indice: number }
   | null

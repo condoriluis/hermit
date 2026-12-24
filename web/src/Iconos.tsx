@@ -322,6 +322,8 @@ const TRAZOS = {
   reversa: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5'],
   // Dos tomas que se cruzan: la pestaña Transiciones del panel Medios.
   transicion: ['M4 5l8 7-8 7z', 'M20 5l-8 7 8 7z'],
+  // Un destello: los efectos encima del video.
+  destello: ['M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8z', 'M19 3v4', 'M17 5h4', 'M19 17v4', 'M17 19h4'],
   rombo: ['M12 3 21 12 12 21 3 12Z'],
   texto: ['M4 7V4h16v3', 'M9 20h6', 'M12 4v16']
 }

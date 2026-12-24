@@ -18,6 +18,9 @@
   width: 78px;
   padding: 6px 4px;
   border-right: 1px solid var(--line);
+  /* Con poco alto, las pestañas se desplazan y el botón de plegar se queda a la vista. */
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 .medios.plegado .medios-pestanas { border-right: 0; }
 .medios-pestanas > button {
@@ -37,7 +40,15 @@
 .medios-pestanas > button.activa { color: var(--accent); background: var(--accent-soft); }
 .medios-pestanas > button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .medios-pestanas .spacer { flex: 1; }
-.medios-pestanas > .medios-plegar { padding: 6px 2px; }
+.medios-pestanas > .medios-plegar { position: sticky; bottom: 0; padding: 6px 2px; background: var(--panel); }
+.medios-pestanas > button { flex: none; }
+/* En una ventana baja, más juntas: caben las siete. */
+@media (max-height: 800px) {
+  .medios-pestanas { gap: 1px; padding: 3px 4px; }
+  .medios-pestanas > button { gap: 2px; padding: 3px 2px; }
+  .medios-pestanas > button .ico { width: 15px; height: 15px; }
+  .medios-pestanas > .medios-plegar { padding: 3px 2px; }
+}
 
 .medios-cuerpo {
   position: relative;
@@ -187,3 +198,7 @@
 /* Proyecto: la miniatura de un video o una foto de la pista principal, con lo que dura un video encima. */
 .medios-miniatura { position: relative; display: block; }
 .medios-largo { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 3px; background: var(--scrim); color: var(--media-blanco); font-size: 9.5px; line-height: 14px; }
+
+/* Efectos: su máscara, quieta, sobre un cuadro de muestra. */
+.medios-efecto { text-align: left; }
+.medios-efecto-muestra { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 5px; background: var(--accent); pointer-events: none; }
