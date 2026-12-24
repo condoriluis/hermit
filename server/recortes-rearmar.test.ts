@@ -161,6 +161,8 @@ modo = (en / "modo.txt").read_text(encoding="utf-8")
 print("HERMIT_PROGRESO: 10|Analizando clip 1/1", flush=True)
 if modo.startswith("distinta"):
     print("HERMIT_GUION: " + json.dumps({"clip": "esc-01", "guion": "Mañana iré.", "oido": "Ayer fui."}), flush=True)
+if modo.startswith("motivo"):
+    print("HERMIT_MOTIVO: " + json.dumps("No suena nada: añade música."), flush=True)
 if modo.endswith("espera"):
     time.sleep(120)
 if modo.endswith("mal"):
@@ -443,6 +445,26 @@ test('la acción `render` del agente avisa igual', { skip: !hay }, async () => {
     const fin = await e.acabar()
     assert.equal(fin.estado, 'listo')
     assert.deepEqual(fin.escenas, DISTINTA)
+  })
+})
+
+test('el motivo de un export que falla va en el estado, hasta que empieza otro', { skip: !hay }, async () => {
+  await conExport({ modo: 'motivo mal' }, async (e) => {
+    const exportar = async (modo: string) => {
+      writeFileSync(join(e.proyecto, 'modo.txt'), modo)
+      assert.equal((await e.pedir('/api/recortes/rearmar')).status, 200)
+      assert.equal((await e.estado()).motivo, undefined, 'al empezar no queda el de antes')
+      if (modo.endsWith('espera')) assert.equal((await e.pedir('/api/recortes/cancelar')).status, 200)
+      return e.acabar()
+    }
+    const fallo = await exportar('motivo mal')
+    assert.equal(fallo.estado, 'error')
+    assert.equal(fallo.motivo, 'No suena nada: añade música.')
+    // Uno que falla sin decirlo, uno cancelado y uno que sale bien no llevan ninguno.
+    assert.equal((await exportar('mal')).motivo, undefined)
+    assert.equal((await exportar('motivo mal')).motivo, fallo.motivo)
+    assert.equal((await exportar('motivo espera')).motivo, undefined)
+    assert.equal((await exportar('motivo bien')).motivo, undefined)
   })
 })
 

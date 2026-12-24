@@ -673,11 +673,10 @@ const ajustarFotos = (proyecto: string, ids: string[], extra: object) =>
   )
 
 /** Un tono en estéreo de `seg` segundos con su pico a `db` dBFS. */
-const tonoA = (ruta: string, seg: number, db: number) =>
-  ffmpeg(
-    ...['-f', 'lavfi', '-i', `aevalsrc=${10 ** (db / 20)}*sin(2*PI*1000*t):s=48000:d=${seg}`],
-    ...['-ac', '2', '-c:a', 'pcm_s24le', ruta]
-  )
+const tonoA = (ruta: string, seg: number, db: number) => {
+  const onda = `${(10 ** (db / 20)).toFixed(6)}*sin(2*PI*1000*t)`
+  ffmpeg(...['-f', 'lavfi', '-i', `aevalsrc=${onda}|${onda}:s=48000:d=${seg}`], ...['-c:a', 'pcm_s24le', ruta])
+}
 
 /** Un audio de la línea que suena entero, tal cual, desde el principio. */
 const sonido = (src: string, extra: object = {}) => ({
@@ -704,6 +703,7 @@ test('una foto sola se exporta, con su pista de audio en silencio, y con una can
   const r = unirEditor(proyecto, 'una-foto')
   const mp4 = join(proyecto, 'out', 'prueba-una-foto.mp4')
   callado(mp4, 1)
+  assert.match(r.salida, /^Audio sin masterizar: .*silencio/m)
   assert.doesNotMatch(r.salida, /LUFS/)
   // Sin cambios, el MP4 en silencio se reutiliza como cualquiera.
   assert.match(unirEditor(proyecto, 'una-foto').salida, /Nada cambió/)
@@ -758,13 +758,18 @@ test('un golpe tan corto que no se puede medir sale como suena', { skip: !hay },
 })
 
 test('exportar solo el audio de un proyecto en silencio dice que no hay nada que oír', { skip: !hay }, () => {
-  const proyecto = proyectoDeFotos('audio-mudo', 1)
+  const mudo = sonido('audio/mudo.wav', { silencio: true })
+  const proyecto = proyectoDeFotos('audio-mudo', 1, { audios: [mudo] })
+  tonoA(join(proyecto, 'audio', 'mudo.wav'), 1, -12)
   // El MP4 primero: deja en la caché su audio en silencio, que el M4A no puede dar por bueno.
   unirEditor(proyecto, 'audio-mudo')
-  for (const ext of ['wav', 'm4a', 'm4a']) {
-    const r = correrOyendo(proyecto, 'audio-mudo', {}, { editor: true, extra: ['--solo-audio', ext] })
-    assert.notEqual(r.status, 0, `${ext}: ${r.stdout}`)
-    assert.match(r.stderr, /no suena nada/i)
+  for (const pedido of [['wav'], ['m4a'], ['m4a'], ['wav', '--audio-id', 'son-1']]) {
+    const r = correrOyendo(proyecto, 'audio-mudo', {}, { editor: true, extra: ['--solo-audio', ...pedido] })
+    assert.notEqual(r.status, 0, `${pedido}: ${r.stdout}`)
+    // El motivo, para el Editor (`leerMotivo`) y para quien lo corre a mano.
+    const motivo = JSON.parse(/^HERMIT_MOTIVO: (.+)$/m.exec(r.stdout)?.[1] ?? '""')
+    assert.match(motivo, pedido.length > 1 ? /^Ese audio no suena/ : /^No suena nada/)
+    assert.ok(r.stderr.includes(motivo), r.stderr)
     assert.doesNotMatch(r.stdout + r.stderr, /LUFS|Traceback/)
     const out = join(proyecto, 'out')
     assert.deepEqual(
