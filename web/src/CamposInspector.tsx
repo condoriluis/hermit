@@ -155,53 +155,20 @@ export function CampoNumero({
   )
 }
 
-/** Un color. Pasear por el selector es un solo paso de deshacer: empieza con el primer cambio y acaba al cerrarlo. */
+/** Un color. */
 export function CampoColor({
   nombre,
   valor,
-  onCambio,
-  alAgarrar,
-  alSoltar
+  onCambio
 }: {
   nombre: string
   valor: string
   onCambio(color: string): void
-  alAgarrar(): void
-  alSoltar(): void
 }) {
-  const campo = useRef<HTMLInputElement>(null)
-  const eligiendo = useRef(false)
-  const soltar = useRef(() => {})
-  soltar.current = () => {
-    if (!eligiendo.current) return
-    eligiendo.current = false
-    alSoltar()
-  }
-  // El `change` del navegador llega al cerrar el selector; el `onChange` de React es su `input`, con cada color.
-  useEffect(() => {
-    const el = campo.current
-    const cerrar = () => soltar.current()
-    el?.addEventListener('change', cerrar)
-    return () => {
-      el?.removeEventListener('change', cerrar)
-      cerrar()
-    }
-  }, [])
   return (
     <label className="rec-campo">
       <span className="muted">{nombre}</span>
-      <input
-        ref={campo}
-        type="color"
-        value={valor}
-        onChange={(e) => {
-          if (!eligiendo.current) {
-            eligiendo.current = true
-            alAgarrar()
-          }
-          onCambio(e.target.value)
-        }}
-      />
+      <input type="color" value={valor} onChange={(e) => onCambio(e.target.value)} />
     </label>
   )
 }

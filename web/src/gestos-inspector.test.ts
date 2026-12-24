@@ -252,3 +252,24 @@ test('pasear por el selector de color es un paso, aunque se tarde, hasta cerrarl
   i.cambiar(campo, 'negro')
   assert.equal(i.estado().undo.length, 2)
 })
+
+test('con el selector de color de un efecto abierto no queda ningún arrastre: se guarda mientras se pasea', async (t) => {
+  const { montar, jsx, InspectorEfecto } = await componentes<{ InspectorEfecto: unknown }>(
+    `export { InspectorEfecto } from './EfectosEncima'`,
+    /^\.\/(RecortesClip|Toast|Iconos)$/
+  )
+  const cambios: unknown[] = []
+  const app = montar(
+    jsx(InspectorEfecto, {
+      efecto: { id: 'e1', tipo: 'barrido', desde: 0, hasta: 2 },
+      cambiar: (_: unknown, arrastrando?: boolean) => cambios.push(arrastrando ?? false),
+      alAgarrar: () => cambios.push('agarrar'),
+      alSoltar: () => cambios.push('soltar'),
+      onEliminar() {}
+    })
+  )
+  t.after(app.quitar)
+  const color = (await app.ver()).nodos.find((n) => n.props.type === 'color')
+  for (const value of ['#102030', '#112131']) color?.props.onChange?.({ target: { value } })
+  assert.deepEqual(cambios, [false, false])
+})
