@@ -75,10 +75,12 @@ export function ToastContainer() {
         <div
           key={t.id}
           className={`hermit-toast hermit-toast-${t.tipo}`}
-          style={{
-            '--idx': idx,
-            zIndex: 1000 - idx
-          } as React.CSSProperties}
+          style={
+            {
+              '--idx': idx,
+              zIndex: 1000 - idx
+            } as React.CSSProperties
+          }
           onClick={() => toast.quitar(t.id)}
         >
           <span className="hermit-toast-icono">
@@ -90,7 +92,11 @@ export function ToastContainer() {
             <strong className="hermit-toast-titulo">{t.titulo}</strong>
             {t.descripcion && <span className="hermit-toast-desc">{t.descripcion}</span>}
           </div>
-          <button className="hermit-toast-cerrar" onClick={(e) => (e.stopPropagation(), toast.quitar(t.id))} aria-label="Cerrar">
+          <button
+            className="hermit-toast-cerrar"
+            onClick={(e) => (e.stopPropagation(), toast.quitar(t.id))}
+            aria-label="Cerrar"
+          >
             <Icono de="cerrar" />
           </button>
         </div>
@@ -98,4 +104,3 @@ export function ToastContainer() {
     </div>
   )
 }
-
