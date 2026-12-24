@@ -9,10 +9,10 @@ Documentos relacionados: la declaración del motor (`src/edicion.json`) está en
 
 ## Los dos `edicion.json` (no confundir)
 
-| Ruta | Qué es | Quién escribe | Quién lee |
-|---|---|---|---|
-| `<proyecto>/src/edicion.json` | Declaración del motor: escenas, pistas de sonido, textos, subtítulos medidos | `declarar.py`/`escribir.mjs`/`hacer.py` de la skill | `leerDeclaracion()` en `server/recortes.ts` → carriles del Editor |
-| `<proyecto>/public/edicion.json` | **Edición a mano del usuario** (V8): estilo y contenido de subtítulos, entrada de escenas | El Editor (`POST /api/sessions/<id>/edicion`) | La plantilla Remotion durante el render y la previa en vivo |
+| Ruta                             | Qué es                                                                                    | Quién escribe                                       | Quién lee                                                         |
+| -------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------- |
+| `<proyecto>/src/edicion.json`    | Declaración del motor: escenas, pistas de sonido, textos, subtítulos medidos              | `declarar.py`/`escribir.mjs`/`hacer.py` de la skill | `leerDeclaracion()` en `server/recortes.ts` → carriles del Editor |
+| `<proyecto>/public/edicion.json` | **Edición a mano del usuario** (V8): estilo y contenido de subtítulos, entrada de escenas | El Editor (`POST /api/sessions/<id>/edicion`)       | La plantilla Remotion durante el render y la previa en vivo       |
 
 `public/` entra en el bundle del render (`staticFile`), así que la plantilla la lee igual al
 renderizar que en la previa — el MP4 sale con la edición sin pasos extra.
@@ -130,20 +130,20 @@ plantilla; los estilos que queman por ASS usan el id directo.
 
 ## Estado por estilo
 
-| Estilo | `vigilarEdicion` + provider | Editor subtítulos propios | `final.py` | Previa viva en Editor |
-|---|---|---|---|---|
-| video-explicativo | Sí | Sí (frases + estilo + escenas) | Sí | Sí (verificado) |
-| video-documental | Pendiente | Pendiente | Sí (`terminar.py`) | Pendiente |
-| video-crimen | Pendiente | Pendiente | Sí (`remate.py`) | Pendiente |
-| video-top | Pendiente | Pendiente | Sí (`remate.py`) | Pendiente |
-| video-politica | Pendiente | Pendiente | Sí (`remate.py`) | Pendiente |
-| video-reddit | Pendiente | Pendiente | Sí (`remate.py`) | Pendiente |
-| publicidad | Pendiente | Pendiente | Sí (`remate.py`) | Pendiente |
-| video-el-diff | Pendiente | Pendiente | Sí (propio) | Pendiente |
-| reel-collage | Pendiente | Pendiente | Sí (propio) | Pendiente |
-| video-propio | Pendiente | Pendiente | No (usa `terminar.py`) | Pendiente |
-| video-stickman | Sí | Sí | Sí (`final.py` propio) | Sí |
-| frutinovela / video-clips | No aplica (modo `clips`: subtítulos son capa del Editor) | — | — | Ya era viva |
+| Estilo                    | `vigilarEdicion` + provider                              | Editor subtítulos propios      | `final.py`             | Previa viva en Editor |
+| ------------------------- | -------------------------------------------------------- | ------------------------------ | ---------------------- | --------------------- |
+| video-explicativo         | Sí                                                       | Sí (frases + estilo + escenas) | Sí                     | Sí (verificado)       |
+| video-documental          | Pendiente                                                | Pendiente                      | Sí (`terminar.py`)     | Pendiente             |
+| video-crimen              | Pendiente                                                | Pendiente                      | Sí (`remate.py`)       | Pendiente             |
+| video-top                 | Pendiente                                                | Pendiente                      | Sí (`remate.py`)       | Pendiente             |
+| video-politica            | Pendiente                                                | Pendiente                      | Sí (`remate.py`)       | Pendiente             |
+| video-reddit              | Pendiente                                                | Pendiente                      | Sí (`remate.py`)       | Pendiente             |
+| publicidad                | Pendiente                                                | Pendiente                      | Sí (`remate.py`)       | Pendiente             |
+| video-el-diff             | Pendiente                                                | Pendiente                      | Sí (propio)            | Pendiente             |
+| reel-collage              | Pendiente                                                | Pendiente                      | Sí (propio)            | Pendiente             |
+| video-propio              | Pendiente                                                | Pendiente                      | Sí (`terminar.py`)     | Pendiente             |
+| video-stickman            | Sí                                                       | Sí                             | Sí (`final.py` propio) | Sí                    |
+| frutinovela / video-clips | No aplica (modo `clips`: subtítulos son capa del Editor) | —                              | —                      | Ya era viva           |
 
 «Pendiente» = la infraestructura del Editor ya aplica (un solo botón, previa viva si hay motor);
 lo que falta es que cada plantilla lea `public/edicion.json` y su `final.py` exista, estilo por

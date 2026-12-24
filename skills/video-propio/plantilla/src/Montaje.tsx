@@ -2,13 +2,13 @@
  * El montaje de «Video con tu material». No se edita a mano: `hacer.py` escribe `montaje.json` con las escenas ya
  * medidas en cuadros (cada foto o video del usuario, sus títulos y el orden). Aquí cada escena se dibuja en su tramo,
  * con fundido con la vecina, paneo lento en las fotos, tarjetas de apertura y cierre, y títulos que entran palabra a
- * palabra en Archivo Black. El sonido va dentro de la composición como pistas propias — la música en
+ * palabra en Archivo Black. Con voz narrada, sus subtítulos van encima de todo. El sonido va dentro de la composición como pistas propias — la música en
  * loop con sus fundidos y el ducking bajo la voz (ventana a ventana, la calcula `hacer.py`), la voz en
  * su `voz_desde` y los efectos del kit en los cortes — así el motor en vivo lo oye y la línea de tiempo
  * las muestra por separado. `terminar.py` solo masteriza el audio del render.
  */
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, Easing, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, continueRender, delayRender } from "remotion";
-import { useEffect, useState, type CSSProperties, type FC, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type CSSProperties, type FC, type ReactNode } from "react";
 import datos from "./montaje.json";
 
 type Foto = { src: string; pie?: string };
@@ -17,7 +17,14 @@ type Escena =
   | { tipo: "collage"; nombre: string; fotos: Foto[]; titulo?: string; subtitulo?: string; desde: number; hasta: number }
   | { tipo: "tarjeta"; nombre: string; variante: "intro" | "cierre"; titulo: string; subtitulo?: string; kicker?: string; desde: number; hasta: number };
 
-const D = datos as { ancho: number; alto: number; fps: number; duracion: number; acento: string; escenas: Escena[] };
+/** Los subtítulos de la voz, medidos palabra a palabra por `hacer.py` (segundos del video), y las medidas de su letra en
+ *  px. Un montaje de antes, o uno sin voz, no los trae. */
+type Subs = {
+  letra: number; margen: number; espaciado: number; contorno: number; sombra: number;
+  lineas: { id: string; inicio: number; fin: number; palabras: { t: string; s: number; e: number }[] }[];
+};
+
+const D = datos as { ancho: number; alto: number; fps: number; duracion: number; acento: string; escenas: Escena[]; subtitulos?: Subs };
 type Sonido = {
   musica?: { src: string; volumen: number; ganancia: number[] };
   voz?: { src: string; desde: number; hasta: number; volumen: number };
@@ -190,6 +197,42 @@ const Tarjeta: FC<{ e: Extract<Escena, { tipo: "tarjeta" }>; local: number; dur:
   );
 };
 
+/** La letra de los subtítulos se ve como la quemaba `subtitulos.py` (ASS, con libass). `letra` es el alto entero de la
+ *  fuente, que en Varela Round son 1,311 em: 1,025 sobre la línea base y 0,286 debajo. El navegador cuenta 0,918 y 0,286,
+ *  y reparte lo que le sobra al renglón a los dos lados: la línea baja esa mitad para quedar a la misma altura. */
+const ALTO_VARELA = 1.311;
+const BAJA_VARELA = (ALTO_VARELA - (0.918 + 0.286)) / 2;
+
+/** La línea de subtítulos que suena, por encima de la zona de los títulos: entra en el `acento` del plan y cada palabra
+ *  pasa a blanco cuando la voz llega a ella. */
+const Subtitulos: FC<{ subs: Subs }> = ({ subs }) => {
+  const t = useCurrentFrame() / FPS;
+  const linea = subs.lineas.find((l) => t >= l.inicio && t < l.fin);
+  if (!linea) return null;
+  const em = subs.letra / ALTO_VARELA;
+  // El contorno, redondo: la letra repetida alrededor. El trazo de CSS termina en picos en las esquinas (la A, la N).
+  const contorno = Array.from({ length: 24 }, (_, i) => {
+    const a = (i / 24) * 2 * Math.PI;
+    return `${(Math.cos(a) * subs.contorno).toFixed(2)}px ${(Math.sin(a) * subs.contorno).toFixed(2)}px 0 #000`;
+  }).join(", ");
+  return (
+    <div style={{
+      position: "absolute", left: 60, right: 60, bottom: subs.margen - BAJA_VARELA * em, textAlign: "center", textWrap: "balance",
+      fontFamily: '"Varela Round", sans-serif', fontSize: em, lineHeight: `${subs.letra}px`, letterSpacing: subs.espaciado, fontKerning: "none",
+      // La negrita de libass engorda la letra 1/64 de em; la del navegador, bastante más.
+      WebkitTextStroke: `${em / 64}px`,
+      textShadow: contorno, filter: `drop-shadow(${subs.sombra}px ${subs.sombra}px 0 rgba(0,0,0,.41))`,
+    }}>
+      {linea.palabras.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && " "}
+          <span style={{ color: t >= p.s ? "#fff" : D.acento }}>{p.t}</span>
+        </Fragment>
+      ))}
+    </div>
+  );
+};
+
 const Escena: FC<{ e: Escena; i: number }> = ({ e, i }) => {
   const local = useCurrentFrame();
   const dur = e.hasta - e.desde + F;
@@ -260,6 +303,7 @@ export const Montaje: FC = () => {
       <div className="grano" />
       {/* Viñeta suave: cinemático y ayuda a que el texto se lea sobre cualquier foto. */}
       <AbsoluteFill style={{ background: "radial-gradient(115% 100% at 50% 45%, transparent 55%, rgba(0,0,0,.42) 100%)", pointerEvents: "none" }} />
+      {D.subtitulos && <Subtitulos subs={D.subtitulos} />}
     </AbsoluteFill>
   );
 };
