@@ -919,12 +919,13 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
   }
 })
 
-test('la portada en HEVC no depende del dts que x265 deja sin iniciar cuando codifica un solo cuadro', {
-  skip: !hay || (process.platform === 'win32' && 'el FFmpeg que pone la basura es un script con shebang')
-}, () => {
-  // x265 solo sabe el retraso de sus cuadros B al recibir el tercero; con uno, resta al dts lo que hubiera en esa
-  // memoria. En un Mac con chip Apple pasaba 1 de cada 1.000 veces; aquí pasa siempre: detrás de cada libx265 de un solo
-  // cuadro se corre el dts igual que lo deja x265, y lo que portada.mjs pida hacer con él va después.
+/**
+ * El entorno con un FFmpeg que pone siempre la basura que x265 pone a veces. x265 solo sabe el retraso de sus cuadros B al
+ * recibir el tercero; con un cuadro, resta al dts lo que hubiera en esa memoria (en un Mac con chip Apple, 1 de cada 1.000
+ * veces). Aquí, detrás de cada libx265 de un solo cuadro se corre el dts igual que lo deja x265, y lo que el script pida
+ * hacer con él va después.
+ */
+function conDtsBasura(): NodeJS.ProcessEnv {
   const falso = mkdtempSync(join(carpeta, 'x265-basura-'))
   writeFileSync(
     join(falso, 'ffmpeg'),
@@ -942,8 +943,33 @@ test('la portada en HEVC no depende del dts que x265 deja sin iniciar cuando cod
     ].join('\n'),
     { mode: 0o755 }
   )
-  const imagen = join(falso, 'portada.png')
-  const video = join(falso, 'video.mp4')
+  return { ...process.env, PATH: `${falso}${delimiter}${process.env.PATH}` }
+}
+const sinShebang = process.platform === 'win32' && 'el FFmpeg que pone la basura es un script con shebang'
+
+/** Los cuadros del video van uno tras otro desde el primero, a 30 por segundo: ninguno salta en el tiempo. */
+function assertSeguidos(archivo: string, cuantos: number) {
+  const r = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', archivo],
+    { encoding: 'utf8' }
+  )
+  const cuadros = r.stdout
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((t) => Math.round(Number(t) * 30))
+    .sort((x, y) => x - y)
+  assert.deepEqual(
+    cuadros,
+    Array.from({ length: cuantos }, (_, i) => i)
+  )
+}
+
+test('la portada en HEVC no depende del dts que x265 deja sin iniciar cuando codifica un solo cuadro', {
+  skip: !hay || sinShebang
+}, () => {
+  const imagen = join(carpeta, 'portada-hevc.png')
+  const video = join(carpeta, 'portada-hevc.mp4')
   ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', imagen)
   ffmpeg(
     ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-c:v', 'libx265', '-crf', '22'],
@@ -952,25 +978,29 @@ test('la portada en HEVC no depende del dts que x265 deja sin iniciar cuando cod
   const antes = imagenesDe(video)
   const r = spawnSync(process.execPath, [join(VIDEO_BASE, 'scripts', 'portada.mjs'), video, imagen], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${falso}${delimiter}${process.env.PATH}` }
+    env: conDtsBasura()
   })
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /sin recodificar el vídeo/, r.stderr)
   assert.deepEqual(imagenesDe(video).slice(1), antes)
-  const tiempos = spawnSync(
-    'ffprobe',
-    ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', video],
-    { encoding: 'utf8' }
-  )
-    .stdout.split(/[\s,]+/)
-    .filter(Boolean)
-    .map(Number)
-    .sort((x, y) => x - y)
-  assert.deepEqual(
-    tiempos.map((t) => Math.round(t * 30)),
-    Array.from({ length: antes.length + 1 }, (_, i) => i),
-    'los cuadros siguen a la portada uno tras otro'
-  )
+  assertSeguidos(video, antes.length + 1)
+})
+
+test('el export en HEVC con portada tampoco depende de ese dts', { skip: !hay || sinShebang }, () => {
+  const portada = join(proyecto, 'portada.png')
+  exportar('--codec', 'hevc', '--sin-cache')
+  const sinPortada = videoDe(salida())
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', portada)
+  try {
+    exportarCon(conDtsBasura(), '--codec', 'hevc', '--sin-cache')
+    const conPortada = videoDe(salida())
+    assert.equal(conPortada.codec, 'hevc')
+    assert.equal(conPortada.errores, '')
+    assert.equal(conPortada.cuadros, sinPortada.cuadros + 1)
+    assertSeguidos(salida(), conPortada.cuadros)
+  } finally {
+    rmSync(portada, { force: true })
+  }
 })
 
 test('ffmpeg.mjs dice con qué señal o código murió FFmpeg, aunque no escriba ningún error', {
