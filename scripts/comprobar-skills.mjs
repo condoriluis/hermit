@@ -1,9 +1,10 @@
 // Comprueba las skills, que `npm run typecheck` y `npm test` no miran: la sintaxis de cada .mjs (`node --check`) y de
-// cada .py (`ast.parse`, sin dejar __pycache__), que la hoja de cada kit (KIT.md) sea la de su código, que cada estilo de
-// video haga los dos formatos y los tipos de cada plantilla de Remotion. La plantilla se copia a una
-// carpeta temporal con un enlace a los node_modules de un video de ese estilo; el enlace se quita con `rmdirSync`, que en
-// un enlace solo quita el enlace y en una carpeta llena falla: nunca borra los node_modules de nadie. Sin video de ese
-// estilo no hay node_modules y la plantilla se salta (lo dice). Sale con 1 si algo falla.
+// cada .py (`ast.parse`, sin dejar __pycache__), que la hoja de cada kit (KIT.md) sea la de su código, que cada estilo
+// de video haga los dos formatos, que enlace video-base/CONVERSAR.md y los tipos de cada plantilla de Remotion. La
+// plantilla se copia a una carpeta temporal con un enlace a los node_modules de un video de ese estilo; el enlace se
+// quita con `rmdirSync`, que en un enlace solo quita el enlace y en una carpeta llena falla: nunca borra los
+// node_modules de nadie. Sin video de ese estilo no hay node_modules y la plantilla se salta (lo dice). Sale con 1 si
+// algo falla.
 //   npm run comprobar-skills [-- <skill>...]
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
@@ -86,6 +87,16 @@ for (const c of cards) {
     )
 }
 console.log(`· ${cards.length} estilos de video, con los dos formatos`)
+
+// Todo estilo de video dice cómo atender un cambio que piden desde el estudio (skills/video-base/CONVERSAR.md). La base
+// no es una skill: no tiene SKILL.md.
+const deVideo = skills.filter((s) => s.startsWith('video-') && existsSync(join(SKILLS, s, 'SKILL.md')))
+const conversar = existsSync(join(SKILLS, 'video-base', 'CONVERSAR.md'))
+for (const s of deVideo) {
+  if (!conversar || !readFileSync(join(SKILLS, s, 'SKILL.md'), 'utf8').includes('](../video-base/CONVERSAR.md)'))
+    fallo(`skills/${s}/SKILL.md`, 'No enlaza video-base/CONVERSAR.md: cómo atender un cambio desde el estudio.')
+}
+console.log(`· ${deVideo.length} estilos de video, con su enlace a CONVERSAR.md`)
 
 /**
  * Los node_modules con Remotion de un video de ese estilo: primero los de un video de verdad (de la Hermit instalada o de

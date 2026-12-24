@@ -8,6 +8,8 @@ description: Saca clips verticales u horizontales de un video largo (propio o co
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
 errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de empezar.
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## La esencia
 
 El mejor momento del video largo, vestido como clip: un corte exacto en borde de palabra, la tarjeta del gancho

@@ -8,6 +8,8 @@ description: Hace un video de top o ranking (Top 3, 5 o 10 curiosidades, lugares
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
 errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de empezar.
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## La esencia
 
 La cuenta regresiva crea anticipación: el espectador quiere llegar al número 1.

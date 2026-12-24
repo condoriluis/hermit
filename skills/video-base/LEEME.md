@@ -24,6 +24,7 @@ Lo que comparten los estilos de vídeo: el lote, los errores ya vistos y los scr
 | [SERIES.md](SERIES.md) | Las series (`series/`), formatos fijos del canal para todo estilo: Hermit las ofrece al crear un vídeo; solo se lee si el mensaje trae `Serie:` |
 | [DURACION.md](DURACION.md) | La línea `Duración:`: en los estilos con `clips` se reparte entre clips de 8 s; en los demás es la del video terminado |
 | [MOTOR.md](MOTOR.md) | El motor: un vídeo desde `momentos.json` (qué se ve en cada palabra) y un `hacer.py` que hace lo demás. El contrato que siguen el explicativo, el documental y El Diff, y con el que nace un estilo nuevo |
+| [CONVERSAR.md](CONVERSAR.md) | Cómo atender un cambio que piden desde el estudio: el bloque `<estudio>`, cuándo preguntar, cómo contestar y qué no cambia el MCP `editor` en cada estilo |
 | [MATERIAL.md](MATERIAL.md) | El material con licencia: los bancos (Mixkit, Commons, archive.org, NASA), las referencias, `buscar.py` y la regla de anotar fuente y licencia en todo estilo que use archivo |
 | `scripts/` | Las herramientas (abajo) |
 
