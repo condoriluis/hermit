@@ -2304,14 +2304,17 @@ export function MonitorRecortes(props: {
             {(estadoTxt || error || log) && (
               <span
                 className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`}
-                title={log || error}
+                title={error || estado.motivo || estado.salidaAudio || estadoTxt || log}
               >
                 {corriendo && (
                   <span className="rec-rearmar-prog" aria-hidden="true">
                     <span style={{ width: `${pctProg}%` }} />
                   </span>
                 )}
-                <span className="rec-estado-txt" title={error || estado.motivo || estado.salidaAudio || estadoTxt}>
+                {!corriendo && (estado.estado === 'error' || estado.estado === 'interrumpido' || error) && (
+                  <Icono de="alerta" />
+                )}
+                <span className="rec-estado-txt">
                   {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
                 </span>
               </span>
@@ -2372,26 +2375,37 @@ export function MonitorRecortes(props: {
               className="primary small rec-accion"
               disabled={!!ocupado || corriendo || vacia}
               title={
-                vacia
-                  ? 'La línea de tiempo está vacía: añade un video, una foto o música'
-                  : 'Elegir formato, calidad y exportar el video o solo su audio'
+                corriendo
+                  ? [estadoTxt, restaTxt].filter(Boolean).join(' · ')
+                  : vacia
+                    ? 'La línea de tiempo está vacía: añade un video, una foto o música'
+                    : 'Elegir formato, calidad y exportar el video o solo su audio'
               }
               onClick={() => abrirExport()}
             >
               {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
-              {corriendo ? `Exportando ${pctProg}%` : 'Exportar'}
+              {corriendo ? (
+                <span>
+                  <span className="rec-accion-txt">Exportando </span>
+                  {pctProg}%
+                </span>
+              ) : (
+                'Exportar'
+              )}
             </button>
             {/* «Cancelar», el último: al irse no corre otro botón bajo el puntero (y su tooltip no tapa el reloj). */}
             {corriendo && (
               <button
                 type="button"
                 className="ghost small rec-cancelar"
+                aria-label="Cancelar el export"
                 disabled={cancelando}
                 title="Parar el export: lo exportado antes queda como estaba"
                 onClick={() => void cancelarExport()}
               >
                 {cancelando && <span className="btn-spinner" aria-hidden="true" />}
-                Cancelar
+                <Icono de="cerrar" />
+                <span className="rec-cancelar-txt">Cancelar</span>
               </button>
             )}
           </div>
