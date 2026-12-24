@@ -154,16 +154,19 @@ test('el agente pide lo mismo con la acción `render {soloAudio, audioId}`', { s
 /* ---------- El final del export y su registro (issue 315) ---------- */
 
 /** Un `unir.py` (o `final.py`) de mentira que acaba como diga `modo.txt`: bien, mal o quedándose hasta que lo paren. */
-const SEGUN_MODO = `import sys, time
+const SEGUN_MODO = `import json, os, sys, time
 from pathlib import Path
 en = Path(sys.argv[sys.argv.index("--en") + 1]) if "--en" in sys.argv else Path.cwd()
 modo = (en / "modo.txt").read_text(encoding="utf-8")
 print("HERMIT_PROGRESO: 10|Analizando clip 1/1", flush=True)
-if modo == "espera":
+if modo.startswith("distinta"):
+    print("HERMIT_GUION: " + json.dumps({"clip": "esc-01", "guion": "Mañana iré.", "oido": "Ayer fui."}), flush=True)
+if modo.endswith("espera"):
     time.sleep(120)
-if modo == "mal":
+if modo.endswith("mal"):
     print("Se acabó: este es el motivo.", file=sys.stderr, flush=True)
     sys.exit(3)
+print("HERMIT_RENDER=" + os.environ.get("HERMIT_RENDER", ""), flush=True)
 print("Se acabó: todo bien.", flush=True)
 `
 
@@ -181,7 +184,7 @@ async function conExport(
   prueba: (e: {
     proyecto: string
     avisos: Final[]
-    pedir: (ruta: string) => Promise<Response>
+    pedir: (ruta: string, mas?: object) => Promise<Response>
     estado: () => Promise<EstadoRearme & { log?: string }>
     acabar: () => Promise<EstadoRearme & { log?: string }>
     cerrando: Promise<void>
@@ -279,8 +282,8 @@ async function conExport(
   })
   await new Promise<void>((listo) => servidor.listen(0, '127.0.0.1', listo))
   const base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`
-  const pedir = (ruta: string) =>
-    fetch(`${base}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto: suyo, cardId: CARD }) })
+  const pedir = (ruta: string, mas: object = {}) =>
+    fetch(`${base}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto: suyo, cardId: CARD, ...mas }) })
   const estado = async () =>
     (await (await fetch(`${base}/api/recortes/estado?proyecto=${encodeURIComponent(suyo)}`)).json()) as EstadoRearme
   const acabar = async () => {
@@ -395,4 +398,101 @@ test('si falla antes de lanzar el programa, el export no se queda «corriendo»'
     assert.equal((await e.estado()).estado, 'error')
     assert.match(unFinal(e.avisos).log, /maestro-01/)
   })
+})
+
+/* ---------- Las escenas que no dicen lo de su guion (Spec 15.F) ---------- */
+
+const DISTINTA = [{ clip: 'esc-01', guion: 'Mañana iré.', oido: 'Ayer fui.' }]
+
+test('las escenas que no dicen su guion van en el estado guardado, hasta un export que salga sin ellas', {
+  skip: !hay
+}, async () => {
+  await conExport({ modo: 'distinta' }, async (e) => {
+    const exportar = async (modo: string) => {
+      writeFileSync(join(e.proyecto, 'modo.txt'), modo)
+      assert.equal((await e.pedir('/api/recortes/rearmar')).status, 200)
+      if (modo.endsWith('espera')) assert.equal((await e.pedir('/api/recortes/cancelar')).status, 200)
+      const fin = await e.acabar()
+      const enDisco = JSON.parse(readFileSync(join(e.proyecto, 'revision', 'rearmar.json'), 'utf8')) as EstadoRearme
+      assert.deepEqual(enDisco.escenas, fin.escenas)
+      return fin
+    }
+    const primero = await exportar('distinta')
+    assert.equal(primero.estado, 'listo')
+    assert.deepEqual(primero.escenas, DISTINTA)
+    // `unir.py` sabe que el export es del Editor: por eso no se detiene.
+    assert.match(primero.log ?? '', /^HERMIT_RENDER=editor/m)
+    // El que falla o se cancela deja el MP4 de antes, con esa escena.
+    const fallo = await exportar('mal')
+    assert.equal(fallo.estado, 'error')
+    assert.deepEqual(fallo.escenas, DISTINTA)
+    const cancelado = await exportar('espera')
+    assert.equal(cancelado.estado, 'interrumpido')
+    assert.deepEqual(cancelado.escenas, DISTINTA)
+    const limpio = await exportar('bien')
+    assert.equal(limpio.estado, 'listo')
+    assert.equal(limpio.escenas, undefined)
+    // Y lo que dijo uno que no acabó no es de ningún video.
+    assert.equal((await exportar('distinta mal')).escenas, undefined)
+  })
+})
+
+test('la acción `render` del agente avisa igual', { skip: !hay }, async () => {
+  await conExport({ modo: 'distinta' }, async (e) => {
+    assert.equal((await e.pedir('/api/recortes/acciones', { acciones: [{ tipo: 'render' }] })).status, 200)
+    const fin = await e.acabar()
+    assert.equal(fin.estado, 'listo')
+    assert.deepEqual(fin.escenas, DISTINTA)
+  })
+})
+
+test('con el `unir.py` de verdad, exportar una escena que no dice su guion deja el MP4 y el aviso', {
+  skip: !hay
+}, async () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-guion-'))
+  const scripts = join(raiz, 'app', 'skills', 'video-base', 'scripts')
+  fs.cpSync(join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts'), scripts, {
+    recursive: true,
+    filter: (f) => !f.includes('__pycache__')
+  })
+  // Whisper, de mentira: oye lo mismo en todos los clips y no carga ningún modelo.
+  fs.appendFileSync(
+    join(scripts, 'hermit.py'),
+    '\n\ntranscribir = lambda clip: {"segmentos": [{"start": 0.2, "end": 1.92, "text": "ayer fui al río"}]}\npython_hermit = lambda: Path(sys.executable)\n'
+  )
+  const suyo = await hacerProyecto(join(raiz, 'trabajo'), 1)
+  mkdirSync(join(suyo, 'dialogos'))
+  writeFileSync(join(suyo, 'dialogos', 'esc-01.txt'), 'Mañana iré.')
+  writeFileSync(join(suyo, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, subtitulos: [] }))
+  const app = await servirEditor(join(raiz, 'trabajo'), join(raiz, 'app'))
+  const q = `proyecto=${encodeURIComponent(suyo)}`
+  try {
+    const cuerpo = JSON.stringify({ proyecto: suyo, exportar: { resolucion: '720p' } })
+    const r = await fetch(`${app.base}/api/recortes/rearmar`, { method: 'POST', body: cuerpo })
+    assert.equal(r.status, 200, await r.text())
+    let e: EstadoRearme & { log?: string } = { estado: 'corriendo' }
+    for (let i = 0; i < 1200 && e.estado === 'corriendo'; i++) {
+      await new Promise((listo) => setTimeout(listo, 100))
+      e = await (await fetch(`${app.base}/api/recortes/estado?${q}`)).json()
+    }
+    assert.equal(e.estado, 'listo', e.log)
+    assert.deepEqual(e.escenas, [{ clip: 'esc-01', guion: 'Mañana iré.', oido: 'ayer fui al río' }])
+    const { clips } = await (await fetch(`${app.base}/api/recortes?${q}`)).json()
+    // El corte automático que enseña el Editor es el del MP4: el cuadro 68.
+    assert.equal(clips[0].finAuto, 68 / 30)
+    const mp4 = fs.readdirSync(join(suyo, 'out')).filter((f) => f.endsWith('.mp4'))
+    assert.equal(mp4.length, 1)
+    const cuadros = spawnSync(
+      'ffprobe',
+      [
+        ...['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames'],
+        ...['-of', 'csv=p=0', join(suyo, 'out', mp4[0])]
+      ],
+      { encoding: 'utf8' }
+    ).stdout
+    assert.equal(Number.parseInt(cuadros, 10), 68)
+  } finally {
+    await app.cerrar()
+    rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  }
 })
