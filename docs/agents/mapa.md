@@ -96,6 +96,7 @@ Este es el mapa:
   documento que se abre con ellos y la marca de lo guardado (`proyecto.ts`).
 - `server/redes/` y `web/src/Redes.tsx`: los verticales terminados se programan al ritmo que eliges en «Mis videos» (`web/src/Ritmos.tsx`, las cuentas en `shared/ritmo.ts`; YouTube lleva el suyo).
   Lo que sabe hacer cada red es `ModuloRed` (`modulo.ts`); `index.ts` las reúne.
+  Los posts y los comentarios de Facebook tienen su archivo: `publicaciones-facebook.ts` y `comentarios-facebook.ts`.
   TikTok va por su página (ADR 0002), en la página `redes` del navegador integrado, con su propio perfil (sin la ventana
   de Hermit, en un Edge con `data/redes/perfil`);
   Instagram, por la nube (`nube/`, un Worker de Cloudflare con R2 y un cron, ADR 0003), que publica con la computadora

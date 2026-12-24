@@ -27,6 +27,8 @@ en `/api/redes/programar`. Sin Facebook conectado, un cuadrado ni se ofrece.
 
 ## Publicaciones de Facebook (sin video)
 
+En `server/redes/publicaciones-facebook.ts`; los comentarios de las páginas, en `comentarios-facebook.ts`.
+
 - La card `facebook-posts` («Publicación para Facebook») convierte un tema en post de texto, foto o enlace y lo programa
   en una página: la skill escribe `publicacion.md`/`.json`, genera `portada.png` y corre
   `scripts/programar.mjs`, que sube la imagen y llama a la API. Queda en «Mis publicaciones» con su estado real.
