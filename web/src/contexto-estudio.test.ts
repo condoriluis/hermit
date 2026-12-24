@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
 import { type ContextoEstudio, leerEstudio, textoEstudio } from '../../shared/contexto-estudio.ts'
 import type * as Contexto from './contexto-estudio.ts'
+import type * as Mandar from './mandar.ts'
 import { componentes, type Nodo } from './react-de-prueba'
 
 /**
@@ -11,6 +12,9 @@ import { componentes, type Nodo } from './react-de-prueba'
  */
 const ventana = new EventTarget()
 let edicion: object = {}
+/** Lo que la app le manda al servidor, en orden, y si el guardado de la edición sale bien. */
+const escrito: { url: string; cuerpo: any }[] = []
+let guardaBien = true
 Object.assign(globalThis, {
   window: globalThis,
   addEventListener: ventana.addEventListener.bind(ventana),
@@ -18,7 +22,12 @@ Object.assign(globalThis, {
   requestAnimationFrame: (f: () => void) => f(),
   location: { hash: '', search: '', pathname: '/', port: '4848', origin: 'http://localhost:4848' },
   localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-  fetch: async (url: string) => {
+  fetch: async (url: string, o?: { body?: string }) => {
+    if (o?.body) {
+      escrito.push({ url: `${url}`, cuerpo: JSON.parse(o.body) })
+      if (`${url}` === '/api/recortes' && !guardaBien) return Response.json({ error: 'disco lleno' }, { status: 500 })
+      return Response.json({ ok: true, huella: 'h2' })
+    }
     if (`${url}`.startsWith('/api/recortes/audios?')) return Response.json({ audios: [] })
     return Response.json(`${url}`.startsWith('/api/recortes?') ? edicion : { fuentes: {} })
   },
@@ -43,24 +52,27 @@ type Linea = {
   audios: { id: string }[]
   imagenes: { id: string }[]
   efectos: { id: string }[]
-  editar?: { onUnion(i: number): void }
+  editar?: {
+    onUnion(i: number): void
+    onBorde(id: string, lado: 'fin', dt: number, fase: 'inicio' | 'mover' | 'fin'): void
+  }
   voz?: { lineas: { clip: string }[]; onElegir(l: object): void }
 }
 type Elemento = { type: unknown; props: { children?: unknown } }
 const m = await componentes<
-  typeof Contexto & {
-    Editor(p: object): Elemento
-    LineaDeTiempo: unknown
-    Etiqueta: unknown
-    Timeline: unknown
-    eventos: { poner?: unknown }
-  }
+  typeof Contexto &
+    typeof Mandar & {
+      Editor(p: object): Elemento
+      LineaDeTiempo: unknown
+      Etiqueta: unknown
+    }
 >(
   `import { memo } from 'react'
    import { ReferenciaVideo } from './Referencia'
    export { Editor } from './Editor'
    export { LineaDeTiempo } from './LineaDeTiempo'
    export * from './contexto-estudio'
+   export * from './mandar'
    export const Etiqueta = memo(ReferenciaVideo)`,
   /^\.\/(Iconos)$/
 )
@@ -263,6 +275,42 @@ test('mover el cabezal no dibuja nada en el chat, ni lee nada hasta mandar', asy
   assert.equal(e.leer().t, 13)
 })
 
+for (const bien of [true, false])
+  test(`una edición sin guardar ${bien ? 'se guarda antes de mandar, y el mensaje va con lo que se ve' : 'que no se puede guardar para el mensaje: no sale nada'}`, async (t) => {
+    const e = await editor(t, NOVELA)
+    await e.elegir((l) => l.onEscena(l.escenas[2]))
+    escrito.length = 0
+    guardaBien = bien
+    t.after(() => (guardaBien = true))
+    await e.elegir((l) => l.editar!.onBorde('esc-03', 'fin', 0, 'inicio'))
+    await e.elegir((l) => l.editar!.onBorde('esc-03', 'fin', -2, 'mover'))
+    await e.elegir((l) => l.editar!.onBorde('esc-03', 'fin', -2, 'fin'))
+    assert.equal(escrito.length, 0, 'aún no se guardó sola')
+    const envio = m.mandar('s', { text: 'hazlo más corto' })
+    if (bien) await envio
+    else await assert.rejects(envio, /No pude guardar lo que editaste/)
+    const urls = escrito.map((x) => x.url)
+    assert.deepEqual(urls, bien ? ['/api/recortes', '/api/sessions/s/send'] : ['/api/recortes'])
+    if (bien)
+      assert.equal(
+        elegido(escrito[1].cuerpo.estudio),
+        'Elegido: clip · clipId=esc-03 · archivo=/p/clips/esc-03.mp4 · 10.00–13.00 s · fuente 0.80–3.80 s'
+      )
+  })
+
+test('Escape con el foco fuera del chat quita la referencia', async (t) => {
+  const e = await editor(t, NOVELA)
+  m.ponerReferencia('s', { nombre: 'Tramo', elegido: { tipo: 'tramo', desde: 1, hasta: 4, escenas: [] } })
+  await e.ver()
+  const target = { isContentEditable: false, closest: () => null }
+  const tecla = new Event('keydown', { cancelable: true })
+  Object.defineProperties(tecla, { code: { value: 'Escape' }, key: { value: 'Escape' }, target: { value: target } })
+  ventana.dispatchEvent(tecla)
+  await e.ver()
+  assert.equal(m.referenciaDe('s'), undefined)
+  assert.equal(e.etiqueta(), undefined)
+})
+
 test('al salir del hilo no queda nada suyo: ni la etiqueta ni qué leer', async (t) => {
   const e = await editor(t, NOVELA)
   await e.elegir((l) => l.onEscena(l.escenas[2]))
@@ -350,4 +398,27 @@ test('el globo: lo elegido con su segundo; sin nada elegido, la escena que se ve
     [{ elegido: { tipo: 'elemento', que: 'tarjeta', texto: '42 %', t: 22.4 } }, 'Tarjeta «42 %» · 0:22']
   ]
   for (const [ctx, texto] of casos) assert.equal(m.etiquetaDe(ctx)?.texto, texto)
+})
+
+test('las sugerencias siguen el bloqueo del chat, y la escena y el tramo tienen las suyas', async (t) => {
+  t.after(() => m.ponerReferencia('b'))
+  const ver = async (elegido: Contexto.Referencia['elegido'], bloqueo?: string) => {
+    m.ponerReferencia('b', { nombre: 'x', elegido })
+    const app = m.montar(m.jsx(m.Etiqueta, { sessionId: 'b', bloqueo }))
+    const { nodos } = await app.ver()
+    app.quitar()
+    return nodos.filter((n) => n.props.className === 'referencia-sugerencia').map((n) => n.props)
+  }
+  const escena = await ver({ tipo: 'escena', n: 1, desde: 0, hasta: 2 })
+  const tramo = await ver({ tipo: 'tramo', desde: 0, hasta: 2, escenas: [] })
+  for (const suyas of [escena, tramo]) {
+    assert.ok(suyas.length >= 2 && suyas.length <= 3)
+    assert.ok(suyas.every((b) => !b.disabled))
+  }
+  assert.notDeepEqual(
+    escena.map((b) => b.children),
+    tramo.map((b) => b.children)
+  )
+  const bloqueadas = await ver({ tipo: 'tramo', desde: 0, hasta: 2, escenas: [] }, 'Falta «Voz»')
+  assert.ok(bloqueadas.length && bloqueadas.every((b) => b.disabled && b.title === 'Falta «Voz»'))
 })

@@ -222,6 +222,18 @@ test('Timeline: leer el hilo por partes da lo mismo que armarlo de cero', () => 
   }
 })
 
+test('Timeline: el mensaje lleva lo que se tenía delante, y uno de antes sale igual que siempre', () => {
+  const estudio = { t: 12.4, elegido: { tipo: 'clip', clipId: 'esc-03', desde: 10, hasta: 15 } } as const
+  const [nuevo, viejo] = buildTimeline([
+    { t: 'user', at: 1, text: 'hazlo más corto', estudio },
+    { t: 'user', at: 2, text: 'Sobre el video: la escena 3 (0:10 – 0:15)\n\nhazlo más corto' }
+  ] as AgentEvent[])
+  assert.deepEqual(plano([nuevo]), [{ kind: 'user', key: 'u0', text: 'hazlo más corto', images: [], estudio }])
+  assert.deepEqual(plano([viejo]), [
+    { kind: 'user', key: 'u1', text: 'Sobre el video: la escena 3 (0:10 – 0:15)\n\nhazlo más corto', images: [] }
+  ])
+})
+
 test('Timeline: la barra del arranque se ve hasta que arranca o acaba el turno', () => {
   const inicio: AgentEvent = { t: 'arranque', nombre: 'Antigravity', desde: 1, dura: 1000 }
   const barras = (events: AgentEvent[]) => buildTimeline(events).filter((i) => i.kind === 'arranque').length
