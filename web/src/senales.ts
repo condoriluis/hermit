@@ -43,7 +43,7 @@ export interface Senales {
   /** El hilo cuya edición a mano (`public/edicion.json`) se acaba de guardar: quien tiene una copia la vuelve a leer. */
   edicion: string
   /**
-   * La edición a mano que acaba de cambiar el Inspector (`useEdicion` de Editor.tsx), entera y antes de guardarla: el
+   * La edición a mano que acaba de cambiar el Inspector (`edicion.ts`), entera y antes de guardarla: el
    * monitor de ese hilo se la pasa a la vista en vivo en el acto.
    */
   'edicion-viva': { sessionId: string; edicion: object }
