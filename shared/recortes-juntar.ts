@@ -2,7 +2,8 @@
  * Junta dos ediciones de la misma línea (issue 361): lo que la persona tiene en el Editor y lo que otro guardó mientras
  * tanto (el agente, u otra ventana), contra lo último que las dos tenían en común. Va elemento por elemento (un clip, un
  * audio, un texto, una imagen, una línea de subtítulo o de voz, un ajuste del proyecto): lo que cambió uno solo se queda
- * como lo dejó, y si lo cambiaron los dos, vale lo de la persona y se dice cuál (`choques`). Sin React ni disco.
+ * como lo dejó, y si lo cambiaron los dos, vale lo de la persona y se dice cuál (`choques`). En las fotos del deshacer
+ * vale lo del otro: volver atrás no se lleva lo que él cambió. Sin React ni disco.
  */
 import type { SnapshotEdicion } from './editor-clips.ts'
 import {
@@ -63,21 +64,21 @@ const deAnclada = comparador((x: SubtituloItem) => {
   return s?.ancla ? { id: s.id, ancla: s.ancla, color: s.color, fila: s.fila } : s
 })
 
-type Choque = (que: string) => void
+/** Los dos cambiaron `que`: `true` si vale lo del otro (en una foto del deshacer) y no lo de la persona. */
+type Choque = (que: string) => boolean
 
-/** De un elemento, el que queda: el de quien lo cambió o, si lo cambiaron los dos, el de la persona (`mio`). */
+/** De un elemento, el que queda: el de quien lo cambió o, si lo cambiaron los dos, el que diga `choca`. */
 function deTres<T>(
   base: T | undefined,
   mio: T | undefined,
   suyo: T | undefined,
   clave: (x: T) => string,
-  choca: () => void
+  choca: () => boolean
 ): T | undefined {
   if (mio === base) return suyo
   const [b, m, s] = [base, mio, suyo].map((x) => (x === undefined ? undefined : clave(x)))
   if (m === b) return suyo
-  if (s !== b && s !== m) choca()
-  return mio
+  return s !== b && s !== m && choca() ? suyo : mio
 }
 
 /** Lo mismo, clave por clave. */
@@ -86,7 +87,7 @@ function porClave<T>(
   mio: Record<string, T> = {},
   suyo: Record<string, T> = {},
   clave: (x: T) => string,
-  choca: (id: string) => void
+  choca: (id: string) => boolean
 ): Record<string, T> {
   const out: Record<string, T> = {}
   for (const id of new Set([...Object.keys(suyo), ...Object.keys(mio)])) {
@@ -132,7 +133,7 @@ function juntarLista<T extends { id: string; ref?: boolean }>(
   mio: T[] | undefined,
   suyo: T[] | undefined,
   clave: (x: T) => string,
-  choca: (x: T) => void
+  choca: (x: T) => boolean
 ): T[] {
   if (mio === base) return suyo ?? []
   const [b, m, s] = [porId(base), porId(mio), porId(suyo)]
@@ -182,7 +183,7 @@ function juntarUna(
   choca: Choque
 ): EdicionConFuentes {
   const suyos = { ...suyo.ajustes }
-  /** Una copia que él hizo al partir un clip que la persona también cambió: es parte de ese cambio, y se va con él. */
+  /** Una copia de partir un clip que cambiaron los dos, hecha por aquel cuyo cambio no queda: se va con ese cambio. */
   const sinCopia = new Map<string, string>()
   const nombreDe = (id: string) => {
     const f = [...(mio.fuentes ?? []), ...(suyo.fuentes ?? [])].find((x) => x.id === id)
@@ -190,15 +191,16 @@ function juntarUna(
     return `el clip ${citar(f?.nombre ?? (fuente ? `${fuente} copia` : id))}`
   }
   const ajustes = porClave(base.ajustes, mio.ajustes, suyos, deClip, (id) => {
-    choca(nombreDe(id))
-    for (const [k, x] of Object.entries(suyos))
-      if (x.fuente === id && !base.ajustes[k] && !mio.ajustes[k]) sinCopia.set(k, id)
+    const valeSuyo = choca(nombreDe(id))
+    const [queda, seVa] = valeSuyo ? [suyos, mio.ajustes] : [mio.ajustes, suyos]
+    for (const [k, x] of Object.entries(seVa)) if (x.fuente === id && !base.ajustes[k] && !queda[k]) sinCopia.set(k, id)
+    return valeSuyo
   })
   for (const k of sinCopia.keys()) delete ajustes[k]
 
   let fuentes = suyo.fuentes ?? mio.fuentes
   if (mio.fuentes && suyo.fuentes) {
-    fuentes = juntarLista(base.fuentes, mio.fuentes, suyo.fuentes, estable, () => {})
+    fuentes = juntarLista(base.fuentes, mio.fuentes, suyo.fuentes, estable, () => false)
     // Un clip que se queda por ser de la persona necesita su archivo, aunque el otro lo quitara.
     for (const [id, x] of Object.entries(ajustes)) {
       const real = x.fuente ?? id
@@ -216,21 +218,25 @@ function juntarUna(
     // Sin orden guardado, los clips van como están.
     const [b, m, s] = [base, mio, suyo].map((x) => (x.orden.length ? x.orden : Object.keys(x.ajustes)))
     const junto = juntarOrden(b, m, s)
-    if (junto.choca) choca('el orden de los clips')
-    orden = junto.orden
+    orden = junto.choca && choca('el orden de los clips') ? juntarOrden(b, s, m).orden : junto.orden
   }
   // Lo que alguno quitó de la línea sale; el clip que sigue, no: sin su lugar, iría al final.
   orden = orden.filter((id) => ajustes[id] || !(base.ajustes[id] || mio.ajustes[id] || suyos[id]))
 
   // Las palabras ancladas a una copia que se fue van en los mismos segundos de su fuente.
-  const susSubtitulos = sinCopia.size
-    ? suyo.subtitulos?.map((s) => {
-        const clip = s.ancla && sinCopia.get(s.ancla.clip)
-        return s.ancla && clip ? { ...s, ancla: { ...s.ancla, clip } } : s
-      })
-    : suyo.subtitulos
-  let subtitulos = juntarLista(base.subtitulos, mio.subtitulos, susSubtitulos, clips ? deAnclada : deSubtitulo, (x) =>
-    choca(`el subtítulo ${citar(x.texto)}`)
+  const enSuFuente = (lista: SubtituloItem[] | undefined) =>
+    sinCopia.size
+      ? lista?.map((s) => {
+          const clip = s.ancla && sinCopia.get(s.ancla.clip)
+          return s.ancla && clip ? { ...s, ancla: { ...s.ancla, clip } } : s
+        })
+      : lista
+  let subtitulos = juntarLista(
+    base.subtitulos,
+    enSuFuente(mio.subtitulos),
+    enSuFuente(suyo.subtitulos),
+    clips ? deAnclada : deSubtitulo,
+    (x) => choca(`el subtítulo ${citar(x.texto)}`)
   )
   if (clips) {
     const enLinea = fuentes ? fuentesDelDoc(clips, { clips: ajustes, fuentes }) : clips
@@ -338,7 +344,7 @@ function conIdsLibres(
 
 /**
  * Junta la edición guardada por otro (`suya`) con cada una de las `mias`: la primera es la que se ve, y las demás, las
- * fotos del deshacer, para que deshacer quite solo pasos de la persona. `base`: lo último que las dos tenían en común.
+ * fotos del deshacer, donde lo que cambiaron los dos queda como lo dejó el otro: deshacer quita solo pasos de la persona. `base`: lo último que las dos tenían en común.
  * `clips`: las fuentes de la línea que leyó `suya`; `conAnclas`, si sus subtítulos van con su clip (un proyecto de clips).
  * Devuelve las mismas ediciones juntadas, los `clips` (con el id nuevo del que tomó otro) y lo que cambiaron los dos en
  * la que se ve.
@@ -354,7 +360,10 @@ export function juntarEdiciones(
   const juntas = mias.map((mia, i) =>
     mia === base
       ? libre.suya
-      : juntarUna(base, mia, libre.suya, conAnclas ? libre.clips : undefined, (que) => i || choques.add(que))
+      : juntarUna(base, mia, libre.suya, conAnclas ? libre.clips : undefined, (que) => {
+          if (i === 0) choques.add(que)
+          return i > 0
+        })
   )
   return { juntas, clips: libre.clips, choques: [...choques] }
 }
