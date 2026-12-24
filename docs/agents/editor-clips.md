@@ -224,6 +224,13 @@ Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; audito
     redes, ni la limpieza de disco la toman por un video, y no deja viejo el render (`NO_RENDER`, `server/etapas.ts`).
   - Límites: el nombre del MP4 es su identidad. Uno renombrado empieza limpio, y uno borrado sale del selector (404); en
     los dos casos la carpeta de antes se queda, y vuelve a valer si vuelve el nombre.
+- **Una pista que sale de un MP4 terminado lee su original** (issue 362). El audio separado guarda en `src` el MP4 de
+  `out/`, que es el que el export escribe, o su copia de `revision/`. Una sola regla dice qué rutas nombran a cada video:
+  `archivosDelVideo` (`server/recortes.ts`), que va en `archivos` de cada clip del GET y de cada fuente de
+  `revision/post-fuentes.json`. Quien lee una pista la busca ahí (`videoQueNombra` en `shared/recortes.ts` para la previa,
+  la onda y el sonido al revés; `archivo_de_audio` en `unir.py` para el MP4, el audio solo y la clave del export) y lee
+  la `ruta` de ese video: la copia sin editar o, sin exportar o con un MP4 que el estilo acaba de rehacer, el de `out/`.
+  `recortes.json` no se reescribe: lo guardado antes suena bien igual.
 - **`HERMIT_RENDER=editor`.** Cuando el export corre el `final.py` del estilo, porque `src/` o `public/` son más nuevos
   que el MP4, se lo corre con esa variable. Significa que la persona pidió este render desde el Editor, con sus cambios
   (`recortes.json`, `public/edicion.json`). Un `final.py` que solo rehace un final ya hecho si se lo piden lo toma como

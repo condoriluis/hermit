@@ -1353,7 +1353,14 @@ def quita(segs: list[list[float]], a: float, b: float) -> list[list[float]]:
     return out
 
 
-def cargar_audios() -> list[dict]:
+def archivo_de_audio(src: str, proyecto: Path, originales: dict[Path, Path]) -> Path:
+    """El archivo que lee una pista. La que nombra un MP4 terminado (el de `out/`, que este export escribe, o su copia)
+    lee su original sin editar: `originales` lo dice, y sale de los `archivos` de cada fuente de `--fuentes`."""
+    ruta = (proyecto / src).resolve()
+    return originales.get(ruta, ruta)
+
+
+def cargar_audios(originales: dict[Path, Path]) -> list[dict]:
     """Lee pistas de audio desprendidas/música desde recortes.json v2."""
     crudo = json.loads(RECORTES.read_text(encoding="utf-8")) if RECORTES.exists() else {}
     arr = crudo.get("audios") if isinstance(crudo, dict) else None
@@ -1366,11 +1373,7 @@ def cargar_audios() -> list[dict]:
         src = a.get("src")
         if not isinstance(src, str) or not src.strip():
             continue
-        ruta = Path(src)
-        if not ruta.is_absolute():
-            ruta = (PROYECTO / ruta).resolve()
-        else:
-            ruta = ruta.resolve()
+        ruta = archivo_de_audio(src, PROYECTO, originales)
         if not ruta.exists():
             print(f"Aviso: audio no encontrado, se omite: {src}")
             continue
@@ -3887,8 +3890,10 @@ def _clave_capa(overlays: Path) -> str:
 
 
 def clave_exportar(argv: list[str], proyecto: Path, clips: list[Path], encoder: str, procesos: Path,
-                   overlays: Path = SKILL / "overlays", scripts: Path = BASE) -> str:
-    """La clave de todo lo que define el MP4 de este export (ver REGISTRO). `argv` sin el programa."""
+                   overlays: Path = SKILL / "overlays", scripts: Path = BASE,
+                   originales: dict[Path, Path] | None = None) -> str:
+    """La clave de todo lo que define el MP4 de este export (ver REGISTRO). `argv` sin el programa. Cada audio entra por
+    el archivo que se lee de verdad (`archivo_de_audio`)."""
     h = hashlib.sha256()
 
     def parte(nombre: str, valor) -> None:
@@ -3905,7 +3910,7 @@ def clave_exportar(argv: list[str], proyecto: Path, clips: list[Path], encoder: 
     except Exception:
         audios = []
     srcs = [a["src"] for a in audios if isinstance(a, dict) and isinstance(a.get("src"), str)]
-    parte("audios", [(s, _huella(proyecto / s)) for s in srcs])
+    parte("audios", [(s, _huella(archivo_de_audio(s, proyecto, originales or {}))) for s in srcs])
     try:
         imagenes = imagenes_del_doc(json.loads(recortes.read_text(encoding="utf-8")).get("imagenes"))
     except Exception:
@@ -4025,6 +4030,7 @@ def main() -> None:
     _emitir_progreso(5, "Leyendo clips" if es_post else "Leyendo clips y transcripción")
     ancho, alto = FORMATOS[formato]
     clip_ids_inicial: list[str] = []
+    originales: dict[Path, Path] = {}
     if fuentes_arg:
         lista_f = json.loads(Path(fuentes_arg).read_text(encoding="utf-8"))
         clips = []
@@ -4036,6 +4042,7 @@ def main() -> None:
                 sys.exit(f"No existe la fuente de video: {ruta_f}")
             clips.append(ruta_f)
             clip_ids_inicial.append(str(item["id"]))
+            originales.update({Path(a).resolve(): ruta_f for a in item.get("archivos") or []})
         if not clips:
             sys.exit("Lista de fuentes vacía.")
     else:
@@ -4068,7 +4075,7 @@ def main() -> None:
     hecho = destino_audio(final, solo_audio, audio_id) if solo_audio else final
     hecho.with_name(f"_{hecho.name}").unlink(missing_ok=True)
     registro = revision / (REGISTRO_AUDIO if solo_audio else REGISTRO)
-    clave = clave_exportar(sys.argv[1:], PROYECTO, clips, encoder_medido(), PROCESOS)
+    clave = clave_exportar(sys.argv[1:], PROYECTO, clips, encoder_medido(), PROCESOS, originales=originales)
     # El «Exportar» del Editor corre con HERMIT_RENDER=editor (`server/recortes.ts`): la persona ve el video y decide, así
     # que la puerta del guion le avisa y no lo para (Spec 15.F). Va en el entorno y no en una bandera para no cambiar la
     # clave. Un MP4 con escenas que no dicen lo suyo solo lo reutiliza el Editor: a mano, la puerta vuelve a mirar.
@@ -4484,7 +4491,7 @@ def main() -> None:
     if audio_bitrate not in ("128k", "192k", "256k", "320k"):
         audio_bitrate = "192k"
 
-    audios_extra = cargar_audios()
+    audios_extra = cargar_audios(originales)
     largo = S[-1] + duras[-1] if duras else fin_de_lo_demas(audios_extra, textos_extra + imagenes, subtitulos_edit)
     if not piezas and largo < MIN_PEDAZO:
         sys.exit("El proyecto está vacío: añade un video, una imagen o un audio.")
