@@ -82,7 +82,9 @@ import {
   huellaDeCapa,
   fuenteEn,
   limpiarAjuste,
+  leerEscenaDistinta,
   leerLineaUnir,
+  leerMotivo,
   normalizarAudios,
   normalizarAudioPistas,
   normalizarEstadoPista,
@@ -93,7 +95,9 @@ import {
   salidaDeAudio,
   type PedidoAudio,
   normalizarFormato,
+  largoDelProyecto,
   normalizarFuentes,
+  normalizarImagenes,
   normalizarOrden,
   normalizarRecortes,
   normalizarSubtitulos,
@@ -113,6 +117,7 @@ import {
   duracionesDe,
   type EstadoPista,
   type EstadoPistaAudio,
+  type EscenaDistinta,
   type EstadoRearme,
   type EstiloSubtitulo,
   type EtapaRearme,
@@ -120,6 +125,7 @@ import {
   type FormatoVideo,
   type LineaEnMp4,
   lineasDeVoz,
+  type ImagenEncima,
   type OverlayTexto,
   type PistaAudio,
   cajasDePiezas,
@@ -555,20 +561,28 @@ function tieneFuentesProyecto(proyecto: string): boolean {
   return !!leerMaestro(proyecto)?.fuentes.some((f) => existsSync(join(proyecto, f.maestro)))
 }
 
-/** El fin que usó el último montaje por clip, de `revision/transcripcion.txt` (`…, recorte 0.0-6.2): …`), con la fecha
- *  del archivo: solo vale para los clips que no se regeneraron después. */
-function finAutoDe(proyecto: string): { fin: Map<string, number>; t: number } {
+/**
+ * El corte automático de un clip (su `finAuto`), como lo guardó el último export: exacto, en
+ * `revision/transcripcion-clips.json`, si es del clip de ahora (su huella). Un proyecto exportado antes de la Spec 15.F
+ * no lo tiene ahí: se lee de `revision/transcripcion.txt` (`…, recorte 0.0-6.2): …`), con un decimal, si el clip no se
+ * regeneró después. Devuelve quien lo busca, por clip.
+ */
+function finAutoDe(proyecto: string): (c: { nombre: string; ruta: string; t: number }) => number | undefined {
+  const exactos = transcripcionesGuardadas(proyecto)
   const fin = new Map<string, number>()
+  let del = 0
   try {
     const f = join(proyecto, 'revision', 'transcripcion.txt')
-    const t = statSync(f).mtimeMs
+    del = statSync(f).mtimeMs
     for (const linea of readFileSync(f, 'utf8').split('\n')) {
       const m = /^(esc-\d+)\b.*?recorte [\d.]+-([\d.]+)/.exec(linea)
       if (m) fin.set(m[1], Number(m[2]))
     }
-    return { fin, t }
-  } catch {
-    return { fin, t: 0 }
+  } catch {}
+  return (c) => {
+    const e = exactos[c.nombre]
+    if (typeof e?.fin === 'number') return e.huella === huellaDeClip(resolve(proyecto, c.ruta)) ? e.fin : undefined
+    return c.t <= del ? fin.get(c.nombre) : undefined
   }
 }
 
@@ -1001,19 +1015,17 @@ function conIdPropio(a: AccionTimeline, textos: OverlayTexto[], declarados: Set<
   return { ...a, id: `txt-${n}` }
 }
 
-/** La fecha del cambio más reciente entre los clips y lo que el GET devuelve: si no cambió, se reusa la medición. */
-function huellaDe(proyecto: string, clips: { t: number }[]): number {
-  let h = 0
-  for (const c of clips) h = Math.max(h, c.t)
-  for (const f of ['recortes.json', join('revision', 'transcripcion.txt')]) {
-    const t = statSync(join(proyecto, f), { throwIfNoEntry: false })?.mtimeMs
-    if (t) h = Math.max(h, t)
-  }
-  return h
-}
+/** Las fechas de los clips y de lo que el GET devuelve: si ninguna cambió, se reusa la medición. */
+const huellaDe = (proyecto: string, clips: { t: number }[]): string =>
+  [
+    ...clips.map((c) => c.t),
+    ...['recortes.json', join('revision', 'transcripcion.txt'), TRANSCRIPCIONES].map(
+      (f) => statSync(join(proyecto, f), { throwIfNoEntry: false })?.mtimeMs
+    )
+  ].join()
 
 /** El GET medido hace un momento sigue valiendo: los clips no cambiaron ni los ajustes. */
-const medidas = new Map<string, { huella: number; modo: ModoProyecto; clips: Clip[] }>()
+const medidas = new Map<string, { huella: string; modo: ModoProyecto; clips: Clip[] }>()
 
 /**
  * La voz generada de cada escena, como la usa `unir.py`: con `voces/personajes.json` y `voces/<nombre>.json`,
@@ -1065,6 +1077,15 @@ export function leerVoces(proyecto: string, nombres: string[]): VocesProyecto | 
 
 /* ---------- La pista de subtítulos (Spec 15.E) ---------- */
 
+/** Lo que guardan `unir.py` y «Auto» de cada clip, relativo al proyecto (`TRANSCRIPCIONES` de `unir.py`). */
+const TRANSCRIPCIONES = join('revision', 'transcripcion-clips.json')
+type Transcripcion = { huella?: unknown; segmentos?: unknown; fin?: unknown }
+
+function transcripcionesGuardadas(proyecto: string): Record<string, Transcripcion | undefined> {
+  const d = leerJson(join(proyecto, TRANSCRIPCIONES))
+  return d && typeof d === 'object' ? (d as Record<string, Transcripcion | undefined>) : {}
+}
+
 /** Las huellas de los clips chicos ya leídos, por su ruta, con el tamaño y la fecha de cuando se leyeron. */
 const huellasDeClips = new Map<string, { clave: string; huella: string }>()
 
@@ -1091,9 +1112,7 @@ async function transcripcionesDe(
   clips: Clip[],
   voces: VocesProyecto | undefined
 ): Promise<{ trans: Record<string, SegmentoVoz[]>; faltan: Clip[] }> {
-  const oido = leerJson(join(proyecto, 'revision', 'transcripcion-clips.json')) as
-    | Record<string, { huella?: unknown; segmentos?: unknown } | undefined>
-    | undefined
+  const oido = transcripcionesGuardadas(proyecto)
   const enMp4 = voces ? await vozEnMp4(proyecto, voces) : {}
   const trans: Record<string, SegmentoVoz[]> = {}
   const faltan: Clip[] = []
@@ -1104,7 +1123,7 @@ async function transcripcionesDe(
       trans[c.nombre] = segmentosDeVoz(lineas, enMp4[c.nombre] ?? [], c.duracion)
       continue
     }
-    const e = oido && typeof oido === 'object' ? oido[c.nombre] : undefined
+    const e = oido[c.nombre]
     if (e && Array.isArray(e.segmentos) && e.huella === huellaDeClip(resolve(proyecto, c.ruta)))
       trans[c.nombre] = e.segmentos.flatMap((x): SegmentoVoz[] => {
         const start = Number(x?.start)
@@ -1247,11 +1266,10 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
     return { modo: guardada.modo, clips: conVoz(proyecto, guardada.modo, guardada.clips) }
   const nombres = new Set(crudos.map((c) => c.nombre))
   const guardados = leerRecortes(proyecto, nombres, duracionesDe(crudos))
-  const auto = info.modo === 'clips' ? finAutoDe(proyecto) : { fin: new Map<string, number>(), t: 0 }
+  const finAutoPor = info.modo === 'clips' ? finAutoDe(proyecto) : undefined
   const clips: Clip[] = crudos.map((c) => {
     const { t, ...resto } = c
     const r = guardados[c.nombre] ?? ajusteBase()
-    const finAuto = auto.t && t <= auto.t ? auto.fin.get(c.nombre) : undefined
     return {
       ...resto,
       mtime: Math.round(t),
@@ -1261,7 +1279,7 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
       transicion: r.transicion,
       ...(r.transicionDur ? { transicionDur: r.transicionDur } : {}),
       ...(r.transicionParams ? { transicionParams: r.transicionParams } : {}),
-      finAuto,
+      finAuto: finAutoPor?.(c),
       quita: r.quita,
       cortes: r.cortes,
       ...(r.velocidad ? { velocidad: r.velocidad } : {}),
@@ -1302,6 +1320,12 @@ async function medioDelProyecto(
   else if (accion.medio === 'audio') largos[ruta] = await duracionAudio(abs)
   return ruta
 }
+
+/** Las imágenes encima, con `falta` la que ya no tiene su archivo: el Editor la avisa y el export no sale sin ella. */
+const conFalta = (proyecto: string, imagenes: ImagenEncima[]): (ImagenEncima & { falta?: true })[] =>
+  imagenes.map((im) =>
+    statSync(join(proyecto, im.src), { throwIfNoEntry: false })?.isFile() ? im : { ...im, falta: true }
+  )
 
 /** El `nombre` con el que `unir.py` llama al video (`out/<estilo>-<nombre>.mp4`): del mp4 que ya está en `out/`, o la
  *  carpeta del proyecto. */
@@ -1456,6 +1480,7 @@ export function recortes(
     let orden: string[] = []
     let ajustes: Record<string, AjusteClip> = {}
     let textos: OverlayTexto[] = []
+    let imagenes: ImagenEncima[] = []
     // Sin la clave en el archivo sigue sin ella: las acciones del agente guardan este documento.
     let subtitulos: SubtituloItem[] | undefined
     let subEstilo: EstiloSubtitulo | undefined
@@ -1474,6 +1499,7 @@ export function recortes(
       ajustes = normalizarRecortes(crudo, nombres, duraciones)
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
       textos = normalizarTextos(crudo)
+      imagenes = normalizarImagenes(crudo)
       subtitulos = subtitulosGuardados(crudo)
       subEstilo = normalizarEstiloSubtitulo(crudo)
       formato = normalizarFormato(crudo)
@@ -1495,6 +1521,7 @@ export function recortes(
     }
     const doc: RecortesDoc = serializarRecortes(ajustes, nombres, audios, orden, {
       textos,
+      imagenes,
       subtitulos,
       subEstilo,
       formato,
@@ -1762,6 +1789,9 @@ export function recortes(
     const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })
+    // Las escenas que no dicen su guion (Spec 15.F): las del MP4 que hay, hasta que este export acabe bien con las suyas.
+    let escenas = estadoDe(proyecto).escenas
+    const distintas: EscenaDistinta[] = []
     sinEscribir.delete(proyecto)
     const log = createWriteStream(join(revision, 'rearmar.log'))
     // Sin quien lo escuche, un error del stream (un disco lleno) tumbaría el servidor.
@@ -1803,6 +1833,7 @@ export function recortes(
         etapas,
         ...(restan === undefined ? {} : { restan }),
         ...(salidaAudio ? { salidaAudio } : {}),
+        ...(escenas?.length ? { escenas } : {}),
         ...patch
       }
       try {
@@ -1902,11 +1933,13 @@ export function recortes(
       const proc = spawn(
         python,
         [...BANDERAS, unir, nombre, '--estilo', estilo, '--en', proyecto, '--formato', formato, ...extraArgs],
-        { windowsHide: true, detached: APARTE }
+        // `HERMIT_RENDER=editor`: la puerta del guion no para el export, dice qué escenas no coinciden.
+        { windowsHide: true, detached: APARTE, env: { ...process.env, HERMIT_RENDER: 'editor' } }
       )
       exportacion.proc = proc
       if (necesitaRender) guardarEstado({ progreso: 66, etapa: 'Rearmando video' })
       let bufOut = ''
+      let motivo = ''
       proc.stdout?.on('data', (t) => {
         const s = String(t)
         anotar(s)
@@ -1918,6 +1951,16 @@ export function recortes(
           if (falta !== undefined) {
             restan = falta ?? undefined
             guardarEstado({})
+            continue
+          }
+          const dicho = leerMotivo(ln)
+          if (dicho) {
+            motivo = dicho
+            continue
+          }
+          const distinta = leerEscenaDistinta(ln)
+          if (distinta) {
+            distintas.push(distinta)
             continue
           }
           const l = leerLineaUnir(ln)
@@ -1941,9 +1984,11 @@ export function recortes(
             limpiarRestosPost(proyecto, maestroDoc)
           } catch {}
         }
+        if (codigo === 0) escenas = distintas
         await acabar({
           estado: codigo === 0 ? 'listo' : 'error',
           codigo: codigo ?? -1,
+          ...(codigo !== 0 && motivo ? { motivo } : {}),
           progreso: codigo === 0 ? 100 : ultimoPct,
           etapa: codigo === 0 ? 'Completado' : ultimaEtapa
         })
@@ -2402,6 +2447,7 @@ export function recortes(
       let fuentes: RecortesDoc['fuentes']
       let copias: Record<string, AjusteClip> = {}
       let textos: OverlayTexto[] = []
+      let imagenes: ImagenEncima[] = []
       let subtitulos: SubtituloItem[] = []
       let subEstilo: EstiloSubtitulo | undefined
       let formato: FormatoVideo | undefined
@@ -2422,6 +2468,7 @@ export function recortes(
         }
         orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(copias)]))
         textos = normalizarTextos(crudo)
+        imagenes = normalizarImagenes(crudo)
         subtitulos = normalizarSubtitulos(crudo)
         subEstilo = normalizarEstiloSubtitulo(crudo)
         formato = normalizarFormato(crudo)
@@ -2538,6 +2585,7 @@ export function recortes(
           ...(orden.length ? { orden } : {}),
           audios,
           textos,
+          ...(imagenes.length ? { imagenes: conFalta(proyecto, imagenes) } : {}),
           subtitulos,
           ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
           ...(escenasDecl.length ? { escenas: escenasDecl } : {}),
@@ -2569,7 +2617,7 @@ export function recortes(
       return (
         json(res, 200, {
           proyecto,
-          total: Math.round(pos.total * 100) / 100,
+          total: Math.round(largoDelProyecto(pos.total, doc) * 100) / 100,
           orden: doc.orden ?? clipsBase.map((c) => c.nombre),
           clips: clipsBase.map((c) => ({
             nombre: c.nombre,
@@ -2591,6 +2639,7 @@ export function recortes(
           })),
           audios: doc.audios ?? [],
           textos: doc.textos ?? [],
+          ...(doc.imagenes ? { imagenes: conFalta(proyecto, doc.imagenes) } : {}),
           // Los que quema el export, en segundos de salida: sin guardar, los automáticos (`subtitulosAuto`).
           subtitulos: linea.subtitulos,
           ...(linea.auto ? { subtitulosAuto: true } : {}),
@@ -2766,7 +2815,7 @@ export function recortes(
         json(res, 200, {
           ok: true,
           resultados,
-          total: Math.round(pos.total * 100) / 100,
+          total: Math.round(largoDelProyecto(pos.total, docActual) * 100) / 100,
           ...(renderResp ? { render: renderResp } : {})
         }),
         true
@@ -2798,6 +2847,8 @@ export function recortes(
       // lectura: una que llegue cambiada, o sin su marca `ref` pero con el id de una capa declarada, tampoco se guarda.
       const declarados = textosDeclarados(proyecto)
       const textos = normalizarTextos(payload).filter((t) => !t.ref && !declarados.has(t.id))
+      // Las imágenes encima: las que manda el Editor si las manda, o las que ya tenía el proyecto (como las fuentes).
+      const imagenes = normalizarImagenes('imagenes' in payload ? payload : recortesCrudos(proyecto))
       // Lo cambiado en las capas editables del estilo va a la edición del video (`public/edicion.json`), que su render
       // lee: no a `recortes.json`, que quemaría la capa otra vez encima.
       const { textos: filas, subtitulos: lineas } = payload as { textos?: unknown; subtitulos?: unknown }
@@ -2835,6 +2886,7 @@ export function recortes(
             pistaAudio,
             audioPistas,
             textos,
+            imagenes,
             subtitulos,
             subEstilo,
             fuentes
