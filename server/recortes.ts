@@ -156,7 +156,8 @@ import {
   type TipoFuente,
   tipoDePieza,
   type VocesProyecto,
-  vocesDelElenco
+  vocesDelElenco,
+  videoQueNombra
 } from '../shared/recortes.ts'
 // @ts-expect-error: un script de la skill, sin tipos (los de abajo, `ModuloPortada`)
 import * as moduloPortada from '../skills/video-base/scripts/portada_html.mjs'
@@ -322,7 +323,10 @@ async function archivoPedido(
 ): Promise<{ ruta: string } | { error: string; status: 400 | 403 }> {
   const segura = rutaSegura(url.searchParams.get('src') ?? '')
   if (!segura) return { error: 'Ruta inválida', status: 400 }
-  const ruta = resolve(proyecto, segura)
+  const pedida = resolve(proyecto, segura)
+  const videos =
+    escenasDe(proyecto).length || armadoAMano(proyecto) ? [] : (terminadosSinMedir(proyecto)?.fuentes ?? [])
+  const ruta = resolve(videoQueNombra(pedida, videos)?.ruta ?? pedida)
   if (ruta.startsWith(resolve(proyecto) + sep) || (await clipsDe(proyecto)).some((c) => resolve(c.ruta) === ruta))
     return { ruta }
   return { error: 'Fuera del proyecto', status: 403 }
@@ -370,7 +374,15 @@ async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string
 
 type ModoProyecto = 'clips' | 'post'
 /** Una fuente de la pista principal. `tipo` solo lo llevan las declaradas en `recortes.json` (Spec 15.H). */
-type FuenteVideo = { nombre: string; ruta: string; duracion: number; t: number; tipo?: TipoFuente }
+type FuenteVideo = {
+  nombre: string
+  ruta: string
+  duracion: number
+  t: number
+  tipo?: TipoFuente
+  /** En un MP4 terminado, todo lo que lo nombra (`archivosDelVideo`). */
+  archivos?: string[]
+}
 type MaestroDoc = {
   modo: 'post'
   salida: string
@@ -438,6 +450,21 @@ function videoDeCarpeta(proyecto: string): { padre: string; video: VideoTerminad
   const padre = dirname(editor)
   const video = terminadosPorNombre(padre).find((v) => v.nombre === basename(proyecto))
   return video && { padre, video }
+}
+
+/**
+ * Todo lo que nombra al mismo MP4 terminado que `ruta`: él, en `out/`, y sus copias sin editar, la del proyecto y, en un
+ * video suelto, la de cuando su carpeta era un solo proyecto. El audio que se separó de él guarda uno de esos nombres, y
+ * lee siempre el video que se edita (issue 362): el MP4 de `out/` es el que escribe el export, y una copia es la de
+ * antes si el estilo rehízo el video. De aquí salen lo que lee el export (`post-fuentes.json`), la previa y la onda.
+ */
+function archivosDelVideo(proyecto: string, ruta: string): string[] {
+  const copias = [proyecto, videoDeCarpeta(proyecto)?.padre ?? proyecto].flatMap((dir) =>
+    (leerMaestro(dir)?.fuentes ?? []).map((f) => ({ copia: resolve(dir, f.maestro), original: resolve(f.origen) }))
+  )
+  const original = copias.find((c) => c.copia === resolve(ruta))?.original ?? resolve(ruta)
+  const suyas = copias.filter((c) => c.original === original).map((c) => c.copia)
+  return [...new Set([original, ...suyas])].map((f) => f.replaceAll('\\', '/'))
 }
 
 /**
@@ -616,6 +643,16 @@ async function descubiertasDe(proyecto: string): Promise<{
 async function terminadosDe(
   proyecto: string
 ): Promise<{ modo: 'post'; fuentes: FuenteVideo[]; salidaPost: string } | undefined> {
+  const info = terminadosSinMedir(proyecto)
+  if (!info) return undefined
+  const fuentes = await Promise.all(info.fuentes.map(async (f) => ({ ...f, duracion: await duracionClip(f.ruta) })))
+  return { modo: 'post', salidaPost: info.salidaPost, fuentes }
+}
+
+/** Lo de `terminadosDe` sin lo que dura cada uno: no lanza ningún programa. */
+function terminadosSinMedir(
+  proyecto: string
+): { fuentes: Omit<FuenteVideo, 'duracion'>[]; salidaPost: string } | undefined {
   const outMp4 = mp4DeOut(proyecto)
   const maestro = leerMaestro(proyecto)
   if (maestro?.exportadoMtime && maestro.fuentes.length) {
@@ -628,26 +665,19 @@ async function terminadosDe(
       maestro.fuentes.every((f) => existsSync(join(proyecto, f.maestro)))
     ) {
       return {
-        modo: 'post',
         salidaPost: salAbs,
-        fuentes: await Promise.all(
-          maestro.fuentes.map(async (f) => {
-            const abs = join(proyecto, f.maestro)
-            return { nombre: f.nombre, ruta: abs, duracion: await duracionClip(abs), t: statSync(abs).mtimeMs }
-          })
-        )
+        fuentes: maestro.fuentes.map((f) => {
+          const ruta = join(proyecto, f.maestro)
+          return { nombre: f.nombre, ruta, t: statSync(ruta).mtimeMs, archivos: archivosDelVideo(proyecto, ruta) }
+        })
       }
     }
   }
 
-  if (outMp4.length) {
-    return {
-      modo: 'post',
-      salidaPost: outMp4[0].ruta,
-      fuentes: await Promise.all(
-        outMp4.map(async (o) => ({ nombre: o.nombre, ruta: o.ruta, duracion: await duracionClip(o.ruta), t: o.t }))
-      )
-    }
+  if (!outMp4.length) return undefined
+  return {
+    salidaPost: outMp4[0].ruta,
+    fuentes: outMp4.map((o) => ({ ...o, archivos: archivosDelVideo(proyecto, o.ruta) }))
   }
 }
 
@@ -2230,7 +2260,12 @@ export function recortes(
         const fuentesJson = join(revision, 'post-fuentes.json')
         guardar(
           fuentesJson,
-          JSON.stringify(fuentesMaestro.map((f) => ({ id: f.nombre, ruta: join(proyecto, f.maestro) })))
+          JSON.stringify(
+            fuentesMaestro.map((f) => {
+              const ruta = join(proyecto, f.maestro)
+              return { id: f.nombre, ruta, archivos: archivosDelVideo(proyecto, ruta) }
+            })
+          )
         )
         extraArgs.push('--post', '--fuentes', fuentesJson, '--salida', salidaPost)
       }

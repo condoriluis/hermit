@@ -95,6 +95,7 @@ import {
   TRANSICIONES_UI,
   trocearSubtitulos,
   velocidadDe,
+  videoQueNombra,
   vozEn,
   type AjusteClip,
   type AjusteColor,
@@ -924,6 +925,13 @@ export function MonitorRecortes(props: {
     return `${datos.proyecto.replace(/[\\/]+$/, '')}/${src.replace(/^[\\/]+/, '')}`
   }
 
+  /** De dónde suena una pista: el archivo que lee el export (`videoQueNombra`), con su fecha si es el de un video. */
+  function urlDeAudio(src: string): string {
+    const ruta = rutaAbs(src)
+    const video = videoQueNombra(ruta, clipsRef.current)
+    return video ? urlPieza(video.ruta, { t: video.mtime ?? 0 }) : urlPieza(ruta)
+  }
+
   /** El `AudioContext` del monitor, en marcha; `null` donde no lo hay. */
   function contexto(): AudioContext | null {
     const AC =
@@ -1010,7 +1018,7 @@ export function MonitorRecortes(props: {
 
     for (const a of lista) {
       let elA = extraPoolRef.current.get(a.id)
-      const url = urlPieza(rutaAbs(a.src))
+      const url = urlDeAudio(a.src)
       if (!elA) {
         elA = new Audio()
         elA.preload = 'auto'
@@ -1582,7 +1590,7 @@ export function MonitorRecortes(props: {
     r.ultimo = ahora
     if (!r.audio) r.audio = new Audio()
     const a = r.audio
-    const url = urlPieza(rutaAbs(s.src))
+    const url = urlDeAudio(s.src)
     if (a.dataset.src !== url) {
       a.src = url
       a.dataset.src = url

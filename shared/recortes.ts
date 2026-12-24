@@ -671,6 +671,8 @@ export type ClipRecorte = {
   tipo?: TipoFuente
   /** mtime del archivo en ms: cambia la URL del `<video>` (`&t=`) cuando el render lo reescribe. */
   mtime?: number
+  /** En un MP4 terminado, las rutas que lo nombran (él y sus copias sin editar), con `/`: ver `videoQueNombra`. */
+  archivos?: string[]
   desde: number
   hasta: number
   transicion: string
@@ -1204,6 +1206,16 @@ export function limpiarAudio(v: unknown): PistaAudio | null {
     ...(o.reversa === true && origenClip && fin > inicio ? { reversa: true } : {}),
     ...(carril !== undefined ? { carril } : {})
   }
+}
+
+/**
+ * El video terminado que nombra la ruta absoluta de una pista, si nombra uno: la pista lee la `ruta` de ese video (su
+ * original), no el archivo que nombra, que puede ser el MP4 que el export escribe (issue 362). `archivos` lo dice el
+ * servidor (`archivosDelVideo`), y lo usan él, la previa y `unir.py`.
+ */
+export function videoQueNombra<C extends { archivos?: string[] }>(ruta: string, clips: C[]): C | undefined {
+  const barras = ruta.replaceAll('\\', '/')
+  return clips.find((c) => c.archivos?.includes(barras))
 }
 
 /** La velocidad de una pista (0.25..4; sin ella, 1). */
