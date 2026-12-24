@@ -681,7 +681,7 @@ test('lo que Facebook rechazó no se manda otra vez solo: se dice, y las demás 
   const { cola, nube } = colaDeNube()
   const f = await preparar(t, { datos: tresPaginas(), nube })
   await f.mandar('facebook/programar', { ...EN_TRES, paginas: ['p1'] })
-  Object.assign(cola.posts[0], { estado: 'error', error: 'Permiso denegado' })
+  Object.assign(cola.posts[0], { estado: 'error', error: 'Permiso denegado.' })
   cola.puts = []
   const [status, r] = await f.mandar('facebook/programar', EN_TRES)
   assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p2', 'p3'], ['p1']])

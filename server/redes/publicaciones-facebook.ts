@@ -29,6 +29,8 @@ function refDe(...partes: unknown[]): string {
 }
 
 const enLista = new Intl.ListFormat('es', { type: 'conjunction' })
+/** El motivo de un fallo, para ir dentro de otra frase: sin su punto final. */
+const motivo = (err: unknown) => `(${primeraLinea(err).replace(/\.$/, '')})`
 
 const EXT_FOTO: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -181,7 +183,7 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       enNube = await traerPostsFb()
     } catch (err) {
       // Sin saber qué hay ya, mandar podría repetir un post o pisar la hora de otro.
-      const error = `No programé nada, porque no pude leer lo que ya espera en la nube (${primeraLinea(err)}): inténtalo otra vez.`
+      const error = `No programé nada, porque no pude leer lo que ya espera en la nube ${motivo(err)}: inténtalo otra vez.`
       return { posts, pendientes: pendientes(), error }
     }
     for (const { id, ref, contenido } of paginas) {
@@ -253,9 +255,9 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       dudosas.length ? `no sé si llegó a ${nombres(dudosas)}` : '',
       faltan.length ? `falta en ${nombres(faltan)}` : ''
     ].filter(Boolean)
-    if (causa) partes[partes.length - 1] += ` (${causa})`
+    if (causa) partes[partes.length - 1] += ` ${motivo(causa)}`
     for (const r of rechazadas)
-      partes.push(`Facebook la rechazó en ${nombres([r.id])}${r.error ? ` (${primeraLinea(r.error)})` : ''}`)
+      partes.push(`Facebook la rechazó en ${nombres([r.id])}${r.error ? ` ${motivo(r.error)}` : ''}`)
     const consejos = [
       dudosas.length
         ? 'si la programas otra vez, lo compruebo y solo va a las que falten'
