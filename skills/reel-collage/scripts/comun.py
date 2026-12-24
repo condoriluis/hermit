@@ -12,7 +12,9 @@ SKILL = Path(__file__).resolve().parent.parent
 # Lo que comparten los estilos de video (bajar, transcribir, masterizar, comprobar) vive en video-base, junto a esta
 # skill. El Diff es un estilo aparte: el reel no usa sus scripts.
 BASE = SKILL.parent / "video-base" / "scripts"
-sys.path.insert(0, str(BASE))
+sys.path.append(str(BASE))  # al final: los demás scripts importan este
+from hermit import ffmpeg  # noqa: E402,F401  lo importan de aquí final.py y voz.py
+
 PROYECTO = Path.cwd()
 # Las pestañas de Chrome que dibujan a la vez. Remotion no arranca si pides más que los hilos del procesador: con 6
 # fijos, una computadora de 4 hilos no podía renderizar.
@@ -35,10 +37,6 @@ def tamano() -> str:
     """El tamaño del reel como lo piden `comprobar.mjs --tamano` y ffmpeg: "1080x1920" o "1920x1080"."""
     w, h = FORMATOS[formato()]
     return f"{w}x{h}"
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def base(script: str, *args: str) -> None:

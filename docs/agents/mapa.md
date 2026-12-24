@@ -12,6 +12,12 @@ Este es el mapa:
   dejar el archivo a medias). Lo que pasa del tope lanza `ErrorHttp(413)`; un JSON mal escrito o con otra forma,
   `ErrorHttp(400)` con el campo. La ruta no los atrapa: `responderError` los contesta con su estado y lo demás sigue en
   500. No hay otra forma de leer un cuerpo: un test (`server/http.test.ts`) para la que va sin esquema, sin tope o a mano.
+- El HTML que hizo un agente no corre como Hermit: `server/origen.ts` decide quién pide (`peticionDeConfianza`) y con qué
+  CSP sale (`cspAjena`; `nosniff` va en todo, `puerta`). Una página o un SVG del hilo se ve sin scripts. Lo que necesita
+  correr (el motor, `vivo/`, el visor 3D) va en su propia dirección, `<hilo>.localhost` (`shared/aparte.ts`), que solo lee
+  lo suyo. Los tipos de archivo, en `TYPES` (`server/servir.ts`). Lo prueba un Chromium en `server/aislado.test.ts`.
+- `server/servir.ts`: manda un archivo del disco, por tramos, con su tipo, su huella y su 304. Todo lo que manda archivos pasa
+  por ahí (`etapas.ts` lo vuelve a exportar).
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
   carga las skills y el CLAUDE.md del usuario. Lo traduce todo a `AgentEvent`, lo único que conoce la interfaz; otro
   proveedor sería otro adaptador que cumpla `AgentRun` (`server/agent.ts`).
@@ -86,12 +92,15 @@ Este es el mapa:
   Al elegir un estilo, sus videos terminados ocupan el sitio de las cards (`/api/cards/<id>/videos` en `etapas.ts`).
   Cada card de video enseña de fondo su video más nuevo, la de imágenes su última imagen y la de artículos y la de
   presentaciones y publicaciones la portada del último (`server/previas.ts`).
+- «Usar en video» (la biblioteca de Imágenes, `UsarEnVideo.tsx`): copia una imagen del estudio o de un chat a un video del
+  Editor (`/api/recortes/enviadas*`, `server/recortes/usar-en-video.ts`); sale en Medios › Imágenes, «De este video».
 - Los videos de clips (los estilos con `clips`, como las novelas): en la pestaña Video del hilo, la línea de tiempo
   muestra cada `clips/esc-NN.mp4` en el tiempo de salida y se recorta a mano (`web/src/RecortesClip.tsx` + el modo
   `editar` de `LineaDeTiempo.tsx`): bordes arrastrables (`desde`/`hasta`) y transición por unión en `recortes.json`;
   «Rearmar» corre `unir.py` en segundo plano (`server/recortes.ts`, `/api/recortes*`, por `?sesion=` o `?ruta=`), que
   rehace subtítulos, TTS y portada con los tiempos nuevos.
 - `server/redes/` y `web/src/Redes.tsx`: los verticales terminados se programan al ritmo que eliges en «Mis videos» (`web/src/Ritmos.tsx`, las cuentas en `shared/ritmo.ts`; YouTube lleva el suyo).
+  Lo que sabe hacer cada red es `ModuloRed` (`modulo.ts`); `index.ts` las reúne.
   TikTok va por su página (ADR 0002), en la página `redes` del navegador integrado, con su propio perfil (sin la ventana
   de Hermit, en un Edge con `data/redes/perfil`);
   Instagram, por la nube (`nube/`, un Worker de Cloudflare con R2 y un cron, ADR 0003), que publica con la computadora
@@ -117,8 +126,8 @@ Este es el mapa:
   Google no deja iniciar sesión dentro de la app: ese paso se da en Edge (Chrome en Mac) y la sesión pasa a sus páginas (`electron/google.ts`).
 - `server/ideas/` y `web/src/Ideas.tsx`: Ideas, qué video hacer: largo en YouTube o vertical en TikTok e Instagram
   (`formato: 'vertical'`), en `trabajo/ideas/<id>/`. Investigar mide cada video contra su canal (outlier: 3× o más),
-  transcribe lo dicho (`transcribir.ts`) y agrupa temas con vectores locales (`vectores.ts`); en vertical busca con
-  cuentas desechables (`data/investigacion/perfil`, nunca las que publican) y mide Instagram con la API de Meta.
+  transcribe lo dicho (`transcribir.ts`) y agrupa temas con vectores locales (`vectores.ts`), con lo común en
+  `contexto.ts`; en vertical busca con cuentas desechables (`data/investigacion/perfil`, nunca las que publican) y mide Instagram con la API de Meta.
   «Proponer» abre `ideas-youtube` o `ideas-vertical` (con
   `mcp.ts`); «Hacer con…», un borrador de un estilo con la línea `Idea: <canal>/<idea>`.
   En la app que se vende solo la abre la copia del creador, por su llave de publicar (`server/permisos.ts`,

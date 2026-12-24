@@ -13,7 +13,9 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from comun import hermit
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import hermit  # noqa: E402
+from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -35,7 +37,7 @@ def main() -> None:
     carpeta.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(f"https://api.fxtwitter.com/{usuario}/status/{ident}", headers={"User-Agent": "Mozilla/5.0"})
     d = json.loads(urllib.request.urlopen(req, timeout=60).read())
-    (carpeta / f"{nombre}.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf8")
+    guardar_json(carpeta / f"{nombre}.json", d, salto=False)
     t = d["tweet"]
     autor = t["author"]
     print(f"@{autor['screen_name']} · {t.get('created_at')}\n{t.get('text')}")

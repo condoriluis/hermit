@@ -24,7 +24,9 @@ import sys
 import time
 from pathlib import Path
 
-from hermit import BANDERAS, MODELOS, PROCESOS, python_hermit, proceso, turno_youtube, wav16k
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from disco import entera, guardar_json  # noqa: E402
+from hermit import BANDERAS, MODELOS, PROCESOS, python_hermit, proceso, turno_youtube, wav16k  # noqa: E402
 
 YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})")
 # Donde dejan sus fuentes los vídeos: los de las cards de Hermit (`<app>/trabajo/<card>/<vídeo>`, la app de PROCESOS).
@@ -77,7 +79,7 @@ def _progreso(carpeta: Path, datos: dict | None) -> None:
     if datos is None:
         f.unlink(missing_ok=True)
     else:
-        f.write_text(json.dumps(datos, ensure_ascii=False), encoding="utf8")
+        guardar_json(f, datos, indent=None, salto=False)
 
 
 def ytdlp(carpeta: Path, *args: str) -> int:
@@ -129,6 +131,10 @@ def main() -> None:
     url, carpeta = sys.argv[1], Path(sys.argv[2]).resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
     video, t = carpeta / "video.mp4", carpeta / "transcripcion.json"
+    if t.exists() and not entera(t):
+        print("la transcripción de antes está dañada: se hace otra vez", flush=True)
+        # Se quita, no se pisa: puede ser un enlace duro a la de otro vídeo.
+        t.unlink()
     yt = YOUTUBE.search(url)
     otras = copias(yt.group(1), carpeta) if yt and not (video.exists() and t.exists()) else []
     if not video.exists():
@@ -146,7 +152,7 @@ def main() -> None:
 
     voz = carpeta / "voz.wav"
     if not t.exists():
-        hecha = next((d for d in otras if (d / "transcripcion.json").exists() and (d / "voz.wav").exists()), None)
+        hecha = next((d for d in otras if entera(d / "transcripcion.json") and (d / "voz.wav").exists()), None)
         if hecha:
             enlazar(hecha, carpeta, tuple(a for a in ("voz.wav", "transcripcion.json") if not (carpeta / a).exists()))
     if not voz.exists():
@@ -157,7 +163,7 @@ def main() -> None:
             d = proceso("transcribir-ajeno.py", [str(voz)], {"modelos": str(MODELOS)})
         finally:
             _progreso(carpeta, None)
-        t.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf8")
+        guardar_json(t, d, salto=False)
     d = json.loads(t.read_text(encoding="utf8"))
     lineas = [f"[{int(s['start'] // 60)}:{s['start'] % 60:04.1f}] {s['text']}" for s in d["segmentos"]]
     (carpeta / "transcripcion.txt").write_text("\n".join(lineas), encoding="utf8")

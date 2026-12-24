@@ -28,6 +28,7 @@ import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { abrirChrome } from './chrome.mjs'
+import { guardar } from './disco.mjs'
 import { ffmpeg, opciones, probar, uso } from './ffmpeg.mjs'
 import { ajustarTitulo, ajustesDeBanderas, htmlPortada, opcionesDeBanderas, tamanoDe } from './portada_html.mjs'
 
@@ -75,7 +76,7 @@ try {
     t: imagen ? (o.t !== undefined ? Number(o.t) : null) : t,
     fuente: letra && (cerca.startsWith('..') || isAbsolute(cerca) ? letra : cerca.replaceAll('\\', '/'))
   })
-  writeFileSync(json, JSON.stringify(ajustes, null, 2) + '\n')
+  guardar(json, JSON.stringify(ajustes, null, 2) + '\n')
   console.log(salida)
 } finally {
   rmSync(temporal, { recursive: true, force: true })

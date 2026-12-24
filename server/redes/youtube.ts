@@ -7,7 +7,7 @@ import type { LecturaYoutube } from '../youtube.ts'
 import { errorYoutube, subirYoutube, type SubidaYoutube } from '../youtube-subida.ts'
 import { programarShort } from '../youtube-publicacion.ts'
 import { SinSesion } from './navegador.ts'
-import type { ModuloRed, Navegador, Sesion } from './index.ts'
+import type { ModuloRed, Navegador, Sesion } from './modulo.ts'
 
 /**
  * YouTube Shorts: los videos verticales de «Mis videos» suben por la API de YouTube con la misma conexión del canal de

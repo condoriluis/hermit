@@ -17,6 +17,10 @@ import unicodedata
 import urllib.request
 from pathlib import Path
 
+# Al final de la ruta, como en comun.py: los scripts de esta skill ganan a los de igual nombre de la base.
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
+
 API = "https://api.imgflip.com/get_memes"
 AGENTE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0 Safari/537.36"
 
@@ -34,7 +38,7 @@ def lista(carpeta: Path) -> list[dict]:
     with urllib.request.urlopen(urllib.request.Request(API, headers={"User-Agent": AGENTE}), timeout=20) as r:
         memes = [{"nombre": m["name"], "url": m["url"]} for m in json.load(r)["data"]["memes"]]
     carpeta.mkdir(parents=True, exist_ok=True)
-    guardada.write_text(json.dumps(memes, ensure_ascii=False, indent=1) + "\n", encoding="utf8", newline="\n")
+    guardar_json(guardada, memes)
     return memes
 
 

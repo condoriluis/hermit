@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import { mensaje } from '../../shared/errores.ts'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright-core'
 import { paginaNueva } from '../chromium.ts'
+import { guardar } from '../disco.ts'
 import {
   AVISO_FRENADA,
   creditosDe,
@@ -657,7 +658,7 @@ async function evidencia(page: Page, tarjeta: Locator, carpeta: string | undefin
         html: d.outerHTML.slice(0, 20000)
       }))
       .catch(() => null)
-    if (datos) writeFileSync(`${base}.txt`, JSON.stringify(datos, null, 1))
+    if (datos) guardar(`${base}.txt`, JSON.stringify(datos, null, 1))
   } catch {
     // La evidencia nunca puede tumbar el flujo.
   }

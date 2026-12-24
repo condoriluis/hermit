@@ -4,7 +4,7 @@ import { join, resolve, sep } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { fechaRitmo } from '../shared/ritmo.ts'
 import type { LecturaYoutube } from './youtube.ts'
-import type { Navegador } from './redes/index.ts'
+import type { Navegador } from './redes/modulo.ts'
 import { youtubeShorts } from './redes/youtube.ts'
 
 const nav: Navegador = async () => {
@@ -32,7 +32,15 @@ function preparar(t: TestContext, yt = canal()) {
 
 /** Una publicación como la arma la cola: `cuando` en hora local (`'2026-10-12 16:00'`). */
 function publicacion(ruta: string, ref = 'ref-1') {
-  return { ruta, huella: 'huella', texto: 'La primera línea es el título\n\nEl texto completo del Short.', tags: ['IA', 'Shorts'], cuando: fechaRitmo(new Date(Date.now() + 86_400_000)), ref, reintento: false }
+  return {
+    ruta,
+    huella: 'huella',
+    texto: 'La primera línea es el título\n\nEl texto completo del Short.',
+    tags: ['IA', 'Shorts'],
+    cuando: fechaRitmo(new Date(Date.now() + 86_400_000)),
+    ref,
+    reintento: false
+  }
 }
 const isoDe = (local: string) => new Date(local.replace(' ', 'T')).toISOString()
 
@@ -53,13 +61,22 @@ test('sin permiso de programación no se sube nada', async (t) => {
   const m = youtubeShorts(app, canal(false))
   const video = join(app, 'short.mp4')
   writeFileSync(video, 'video')
-  await assert.rejects(m.programar(nav, { ...publicacion(video), cuando: fechaRitmo(new Date(Date.now() + 86_400_000)) }), /Autorizar programación/)
+  await assert.rejects(
+    m.programar(nav, { ...publicacion(video), cuando: fechaRitmo(new Date(Date.now() + 86_400_000)) }),
+    /Autorizar programación/
+  )
 })
 
 test('un video que ya no está en el disco no se sube', async (t) => {
   const { app, yt } = preparar(t)
   const m = youtubeShorts(app, yt)
-  await assert.rejects(m.programar(nav, { ...publicacion(join(app, 'ya-no-esta.mp4')), cuando: fechaRitmo(new Date(Date.now() + 86_400_000)) }), /ya no está en el disco/)
+  await assert.rejects(
+    m.programar(nav, {
+      ...publicacion(join(app, 'ya-no-esta.mp4')),
+      cuando: fechaRitmo(new Date(Date.now() + 86_400_000))
+    }),
+    /ya no está en el disco/
+  )
 })
 
 test('sube, programa con publishAt y confirma; el estado sale de la API', async (t) => {
@@ -72,9 +89,23 @@ test('sube, programa con publishAt y confirma; el estado sale de la API', async 
   let programado = false
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
     const u = String(url)
-    if (u.includes('uploadType=resumable')) return new Response(null, { status: 200, headers: { location: 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=prueba&upload_protocol=resumable' } })
+    if (u.includes('uploadType=resumable'))
+      return new Response(null, {
+        status: 200,
+        headers: {
+          location: 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=prueba&upload_protocol=resumable'
+        }
+      })
     if (u.includes('/upload/youtube/v3/videos')) return Response.json({ id: 'vid-1' })
-    if (u.includes('part=status') && !init?.method) return Response.json({ items: [{ id: 'vid-1', status: { privacyStatus: programado ? 'public' : 'private', publishAt: programado ? iso : undefined } }] })
+    if (u.includes('part=status') && !init?.method)
+      return Response.json({
+        items: [
+          {
+            id: 'vid-1',
+            status: { privacyStatus: programado ? 'public' : 'private', publishAt: programado ? iso : undefined }
+          }
+        ]
+      })
     if (u.includes('videos?part=snippet,status')) {
       const j = JSON.parse(String(init?.body))
       assert.equal(j.snippet.title, 'La primera línea es el título')
@@ -105,9 +136,16 @@ test('quitar borra el video del canal y olvida la subida', async (t) => {
   let borrado = ''
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
     const u = String(url)
-    if (u.includes('uploadType=resumable')) return new Response(null, { status: 200, headers: { location: 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=x&upload_protocol=resumable' } })
+    if (u.includes('uploadType=resumable'))
+      return new Response(null, {
+        status: 200,
+        headers: {
+          location: 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=x&upload_protocol=resumable'
+        }
+      })
     if (u.includes('/upload/youtube/v3/videos')) return Response.json({ id: 'vid-2' })
-    if (u.includes('part=status') && !init?.method) return Response.json({ items: [{ status: { privacyStatus: 'private' } }] })
+    if (u.includes('part=status') && !init?.method)
+      return Response.json({ items: [{ status: { privacyStatus: 'private' } }] })
     if (u.includes('videos?part=snippet,status')) return Response.json(JSON.parse(String(init?.body)))
     if (init?.method === 'DELETE') {
       borrado = u

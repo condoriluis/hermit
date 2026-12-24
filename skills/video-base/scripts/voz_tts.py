@@ -35,6 +35,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+from disco import guardar_json  # noqa: E402
+
 URL = __import__("os").environ.get("HERMIT_URL", "http://127.0.0.1:4848")
 INICIO = 0.3      # lo que tarda en empezar a hablar tras empezar el clip
 ENTRE_LINEAS = 0.35
@@ -132,9 +135,7 @@ def _montar(clip: Path, revision: Path, total: float, lineas: list[dict]) -> Non
                     "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "pcm_s16le", "-t", f"{total:.3f}", str(mp4)],
                    check=True)
     manifiesto = revision / f"{clip.stem}-voz.json"
-    temporal = manifiesto.with_name(manifiesto.name + ".tmp")
-    temporal.write_text(json.dumps({"lineas": lineas}, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(temporal, manifiesto)
+    guardar_json(manifiesto, {"lineas": lineas}, salto=False)
 
 
 def _manifiesto(revision: Path, stem: str) -> list[dict]:

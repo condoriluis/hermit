@@ -17,7 +17,7 @@ import { esCreador } from '../permisos.ts'
 import { instalar, requisitos } from '../requisitos.ts'
 import type { Ruta } from '../rutas.ts'
 import { abrirCarpetaTrabajo, cambiarTrabajo, estadoTrabajo } from '../trabajo.ts'
-import type { Contexto } from './tabla.ts'
+import type { Contexto } from './contexto.ts'
 
 /** El estado de la app, que la interfaz pide al abrir: cards, hilos, modelos, versión y avance. */
 export function rutasSistemaEstado(c: Contexto): Ruta[] {

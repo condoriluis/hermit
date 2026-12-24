@@ -1,0 +1,15 @@
+/* «Usar en video» (`UsarEnVideo.tsx`): la lista de videos dentro del modal de siempre. */
+.modal.usar-video { width: min(480px, calc(100vw - 32px)); outline: none; }
+.usar-video .modal-body > p { margin: 0 0 12px; }
+.usar-video .modal-body > p:last-child { margin-bottom: 0; }
+.usar-video-busca { width: 100%; margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; }
+.usar-video-lista { display: grid; gap: 4px; max-height: min(320px, 45vh); margin-bottom: 12px; padding: 2px; overflow-y: auto; scrollbar-width: thin; }
+.usar-video-lista label { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.usar-video-lista label:hover { border-color: var(--line-fuerte); }
+.usar-video-lista label.on { border-color: var(--accent); background: var(--accent-soft); }
+.usar-video-lista label:focus-within { outline: 2px solid var(--accent-border); }
+.usar-video-lista input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.usar-video-lista span { display: grid; flex: 1; min-width: 0; }
+.usar-video-lista b, .usar-video-lista small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usar-video-lista b { color: var(--text); font-weight: 600; }
+.usar-video-lista .ico { flex: none; width: 15px; height: 15px; color: var(--accent); }

@@ -22,7 +22,7 @@ import { rutasArchivos } from './rutas/archivos.ts'
 import { rutasCards } from './rutas/cards.ts'
 import { rutasSesionesAcciones, rutasSesionesCrear } from './rutas/sesiones.ts'
 import * as sistema from './rutas/sistema.ts'
-import type { Contexto } from './rutas/tabla.ts'
+import type { Contexto } from './rutas/contexto.ts'
 import type { Sessions } from './sessions.ts'
 
 const APP = mkdtempSync(join(tmpdir(), 'hermit-esquemas-'))

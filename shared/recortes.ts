@@ -640,6 +640,23 @@ export type MedioImportado = {
   alto?: number
   fps?: number
 }
+
+/** Una imagen que «Usar en video» dejó en el proyecto (`imagenes/`): la pestaña Imágenes de Medios la enseña. */
+export type ImagenEnviada = { nombre: string; src: string }
+
+/** Un video al que se le puede mandar una imagen: su hilo y, si su carpeta tiene varios, cuál es. */
+export type VideoParaImagen = {
+  sesion: string
+  titulo: string
+  /** El título de su card. */
+  estilo: string
+  video?: string
+  /** El MP4 de ese video, relativo a la carpeta del hilo: con él se abre en el Editor. */
+  archivo?: string
+  /** Cuándo se usó por última vez, en ms. */
+  t: number
+  exportando: boolean
+}
 export type RecortesDoc = {
   version: 2
   clips: Record<string, Partial<AjusteClip>>
@@ -660,6 +677,27 @@ export type RecortesDoc = {
   pistaAudio?: EstadoPista
   /** Estado por fila de audio: `voz` (la del sonido de los clips) o el número de la fila añadida. */
   audioPistas?: Record<string, EstadoPistaAudio>
+}
+
+/** La edición que se ve en el Editor de clips: lo que se guarda, se deshace y se junta con la de otro. */
+export type SnapshotEdicion = {
+  ajustes: Record<string, AjusteClip>
+  orden: string[]
+  audios: PistaAudio[]
+  textos?: OverlayTexto[]
+  /** Las imágenes encima del video (Spec 15.J1). */
+  imagenes?: ImagenEncima[]
+  /** Los efectos encima del video (Spec 15.K1). */
+  efectos?: EfectoEncima[]
+  subtitulos?: SubtituloItem[]
+  subEstilo?: EstiloSubtitulo
+  formato?: FormatoVideo
+  exportar?: ExportPreset
+  pistaVideo?: EstadoPista
+  pistaAudio?: EstadoPista
+  audioPistas?: Record<string, EstadoPistaAudio>
+  /** La voz generada (`voces/*.json`, Spec 15.D): fuera de `recortes.json`, pero se deshace con lo demás. */
+  voces?: VocesProyecto
 }
 
 export type ClipRecorte = {

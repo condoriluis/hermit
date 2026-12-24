@@ -7,6 +7,7 @@ import { basename, extname, join, matchesGlob, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { largo } from './disco.ts'
 import { picosAudioNativo } from './native.ts'
+import { cspAjena } from './origen.ts'
 
 /**
  * El motor en vivo: el video de un hilo reproducido en el navegador tal cual saldrá, sin renderizarlo, sea cual sea su
@@ -389,7 +390,11 @@ export function servirMotor(res: ServerResponse, folder: string, sub: string | u
     } catch {}
     const s = m?.salidas.get(nombre) ?? m?.anteriores.get(nombre)
     if (!s) return texto(res, 404, 'text/plain', 'Aún no está armado')
-    res.writeHead(200, { 'content-type': s.tipo, 'cache-control': 'public, max-age=31536000, immutable' })
+    res.writeHead(200, {
+      'content-type': s.tipo,
+      'cache-control': 'public, max-age=31536000, immutable',
+      ...cspAjena(s.tipo, res.req?.headers.host)
+    })
     res.end(s.datos)
     return true
   }
@@ -404,9 +409,11 @@ export function servirMotor(res: ServerResponse, folder: string, sub: string | u
   // Quien apunte aquí una función recibe la edición a mano (\`public/edicion.json\`) en cuanto cambia, sin preguntar
   // (\`motor-pagina.jsx\`).
   window.__hermitEdicion = new Set()
+  // La dirección de la ventana de Hermit que la enmarca: solo a ella se le habla y se le oye.
+  window.__hermitVentana = document.referrer ? new URL(document.referrer).origin : '*'
   // Antes que nada: si el video falla al cargar (el código del proyecto corre antes que el de la página), el monitor se
   // entera y se queda con la versión anterior.
-  const fallo = (e) => { const m = String(e?.message ?? e ?? 'Error'); if (!/ResizeObserver/.test(m)) parent.postMessage({ vivo: 'error', mensaje: m.slice(0, 400) }, '*') }
+  const fallo = (e) => { const m = String(e?.message ?? e ?? 'Error'); if (!/ResizeObserver/.test(m)) parent.postMessage({ vivo: 'error', mensaje: m.slice(0, 400) }, window.__hermitVentana) }
   addEventListener('error', (e) => fallo(e.error ?? e.message))
   addEventListener('unhandledrejection', (e) => fallo(e.reason))
 </script>
@@ -416,7 +423,11 @@ ${m?.js ? `<script src="motor/${m.js}"></script>` : ''}
 }
 
 function texto(res: ServerResponse, status: number, tipo: string, cuerpo: string): true {
-  res.writeHead(status, { 'content-type': tipo, 'cache-control': 'no-store' })
+  res.writeHead(status, {
+    'content-type': tipo,
+    'cache-control': 'no-store',
+    ...cspAjena(tipo, res.req?.headers.host)
+  })
   res.end(cuerpo)
   return true
 }
