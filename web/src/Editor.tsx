@@ -72,7 +72,10 @@ import {
   type CambioTransicion,
   conAnimacion,
   conTransicion,
+  conDuracion,
+  duracionMaxima,
   MIN_ANIMACION,
+  moverBorde,
   cortarAudioEnEdicion,
   editarCapa,
   enlazarAudioEnEdicion,
@@ -1430,21 +1433,9 @@ export function Editor(props: PropsDeVideo) {
     }
     rec.arrastreMover((p) => ({
       ...p,
-      audios: p.audios.map((x) => {
-        if (x.id !== item.id) return x
-        if (lado === 'ini') {
-          const maxDt = Math.max(0, (ini.fin - ini.inicio - 0.2) / vel)
-          const minDt = Math.max(-ini.inicio / vel, -ini.en)
-          const d = clamp(dtUse, minDt, maxDt)
-          return {
-            ...x,
-            inicio: Math.round((ini.inicio + d * vel) * 100) / 100,
-            en: Math.round((ini.en + d) * 100) / 100
-          }
-        }
-        const nuevoFin = clamp(ini.fin + dtUse * vel, ini.inicio + 0.2, ini.durFuente)
-        return { ...x, fin: Math.round(nuevoFin * 100) / 100 }
-      })
+      audios: p.audios.map((x) =>
+        x.id === item.id ? { ...x, ...moverBorde({ ...item, ...ini }, lado, dtUse, ini.durFuente) } : x
+      )
     }))
     if (fase === 'fin') {
       arrastreAudioRef.current = null
@@ -3107,9 +3098,9 @@ export function Editor(props: PropsDeVideo) {
                       segundos={durPista(audio)}
                       max={(() => {
                         const d = durArchivo(audio.src)
-                        return d ? Math.max(0.2, (d - audio.inicio) / velocidadDe(audio)) : undefined
+                        return d ? Math.max(0.2, duracionMaxima(audio, d)) : undefined
                       })()}
-                      onCambio={(d) => setA({ fin: Math.round((audio.inicio + d * velocidadDe(audio)) * 100) / 100 })}
+                      onCambio={(d) => setA(conDuracion(audio, d))}
                     />
                     <label className="rec-campo">
                       <span className="rec-campo-fila">

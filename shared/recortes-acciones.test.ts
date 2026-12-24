@@ -6,7 +6,10 @@ import {
   conTransicion,
   cortarAudioEnEdicion,
   editarCapa,
+  conDuracion,
+  duracionMaxima,
   enlazarAudioEnEdicion,
+  moverBorde,
   exportNegado,
   fuentesDelDoc,
   parchearAudioEnEdicion,
@@ -492,6 +495,30 @@ test('el audio separado de un clip al revés sigue al revés: cortarlo o quitar 
     () => aplicarAccionTimeline({ clipsBase, doc: agente.doc }, { tipo: 'move', audioId: 'sep-esc-02', fin: 0 }),
     /al revés/
   )
+})
+
+test('arrastrar un borde de una pista, o cambiar su duración, quita o devuelve lo que suena por ese lado', () => {
+  // De una fuente de 10 s, el tramo [2, 8] a 2× desde el segundo 5: 3 s de línea.
+  const delante = { inicio: 2, fin: 8, en: 5, velocidad: 2 }
+  const reves = { ...delante, reversa: true }
+  const borde = (a: typeof delante, lado: 'ini' | 'fin', dt: number) => moverBorde(a, lado, dt, 10)
+  assert.deepEqual(borde(delante, 'ini', 1), { inicio: 4, en: 6 })
+  assert.deepEqual(borde(reves, 'ini', 1), { fin: 6, en: 6 })
+  assert.deepEqual(borde(delante, 'fin', -1), { fin: 6 })
+  assert.deepEqual(borde(reves, 'fin', -1), { inicio: 4 })
+  // Por los dos lados: queda el medio, [4, 6].
+  assert.deepEqual(borde({ ...reves, fin: 6, en: 6 }, 'fin', -1), { inicio: 4 })
+  // Hacia fuera, hasta donde llega el archivo por ese lado.
+  assert.deepEqual(borde(delante, 'ini', -4), { inicio: 0, en: 4 })
+  assert.deepEqual(borde(reves, 'ini', -4), { fin: 10, en: 4 })
+  assert.deepEqual(borde(delante, 'fin', 9), { fin: 10 })
+  assert.deepEqual(borde(reves, 'fin', 9), { inicio: 0 })
+  // Quedan 0,2 s de fuente como poco.
+  assert.deepEqual(borde(reves, 'ini', 9), { fin: 2.2, en: 7.9 })
+  assert.deepEqual(borde(reves, 'fin', -9), { inicio: 7.8 })
+  // El campo «Duración», y lo que admite.
+  assert.deepEqual([conDuracion(delante, 1), conDuracion(reves, 1)], [{ fin: 4 }, { inicio: 6 }])
+  assert.deepEqual([duracionMaxima(delante, 10), duracionMaxima(reves, 10)], [4, 4])
 })
 
 test('al separar, los fundidos del clip van en las puntas de cada bloque, no en sus cortes de dentro', () => {

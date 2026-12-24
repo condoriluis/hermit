@@ -603,6 +603,8 @@ export type PistaAudio = {
   origenClip?: string
   /** Velocidad del tramo (0.25..4; sin ella, 1): la del clip del que se separó. Dura `(fin - inicio) / velocidad`. */
   velocidad?: number
+  /** Suena al revés, de `fin` a `inicio`: la de un clip en reversa. Solo con `origenClip` y con su `fin`. */
+  reversa?: boolean
   /** Fila de audio elegida a mano al arrastrarla entre pistas; sin ella se reparte sola por solape. */
   carril?: number
 }
@@ -1196,6 +1198,7 @@ export function limpiarAudio(v: unknown): PistaAudio | null {
     ...(ducking > 0 ? { ducking } : {}),
     ...(origenClip ? { origenClip } : {}),
     ...(velocidad !== undefined ? { velocidad } : {}),
+    ...(o.reversa === true && origenClip && fin > inicio ? { reversa: true } : {}),
     ...(carril !== undefined ? { carril } : {})
   }
 }
@@ -1208,6 +1211,15 @@ export function velocidadDe(a: { velocidad?: number }): number {
 /** Lo que dura una pista en la línea: su tramo de fuente entre su velocidad (0 sin `fin`: sigue hasta el final). */
 export function durPista(a: { inicio: number; fin: number; velocidad?: number }): number {
   return a.fin > a.inicio ? (a.fin - a.inicio) / velocidadDe(a) : 0
+}
+
+/** El segundo de la línea donde empieza a sonar el pedazo `a`–`b` de la fuente de una pieza; al revés, por su `b`. */
+export function enLinea(
+  p: { inicio: number; fin: number; en: number; velocidad?: number; reversa?: boolean },
+  a: number,
+  b: number
+): number {
+  return p.en + (p.reversa ? p.fin - b : a - p.inicio) / velocidadDe(p)
 }
 
 /** El tope de ducking de `unir.py` (y de `limpiarAudio`). */
@@ -1331,7 +1343,8 @@ export function ajustesDeGanancia(
   return { fadeIn, fadeOut, ...(ducking > 0.01 ? { ducking } : {}) }
 }
 
-/** Un tramo del audio enlazado de un clip: de su bloque `i`, en su segundo de salida `en` y a su velocidad. */
+/** Un tramo del audio enlazado de un clip: de su bloque `i`, el `j`-ésimo en sonar, en su segundo de salida `en` y a su
+ *  velocidad; con `reversa`, de `fin` a `inicio`. */
 export type PiezaAudio = {
   nombre: string
   i: number
@@ -1340,12 +1353,14 @@ export type PiezaAudio = {
   fin: number
   en: number
   velocidad: number
+  reversa?: boolean
 }
 
 /**
  * Los tramos del audio enlazado de cada clip, como suenan en la línea: uno por tramo de cada bloque (respeta `quita` y
  * `cortes`), cada uno en su segundo de salida y con la duración que le da su velocidad. Un fotograma congelado no
- * suena. Con `audioOffset` (de `ajustes`), como `unir.py`: el tramo [a, b] del video suena [a - off, b - off] de la
+ * suena. Al revés, como `unir.py`, el bloque entero se da la vuelta: su último tramo suena primero, de su final a su
+ * principio. Con `audioOffset` (de `ajustes`), como `unir.py`: el tramo [a, b] del video suena [a - off, b - off] de la
  * fuente, dentro del archivo; lo que cae fuera es silencio, así que el tramo empieza más tarde (o acaba antes). Lo
  * dibuja el Editor como audio enlazado y lo da `separarAudioDeClip` al separar: son los mismos.
  */
@@ -1358,13 +1373,16 @@ export function piezasDeAudio(
   pos.eff.forEach((e, i) => {
     if (e.congelarEn !== undefined) return
     const corrido = ajustes[e.c.nombre]?.audioOffset ?? 0
+    const alReves = e.reversa ? { reversa: true } : {}
     let off = 0
-    e.segs.forEach(([a, b], j) => {
-      const inicio = clamp(a - corrido, 0, e.c.duracion)
-      const fin = clamp(b - corrido, 0, e.c.duracion)
+    const segs = e.reversa ? [...e.segs].reverse() : e.segs
+    segs.forEach(([a, b], j) => {
+      const tramo = { inicio: a - corrido, fin: b - corrido, en: pos.S[i] + off, velocidad: e.vel, ...alReves }
+      const inicio = clamp(tramo.inicio, 0, e.c.duracion)
+      const fin = clamp(tramo.fin, 0, e.c.duracion)
       if (fin - inicio >= 0.05) {
-        const en = Math.max(0, pos.S[i] + off + (inicio - (a - corrido)) / e.vel)
-        out.push({ nombre: e.c.nombre, i, j, inicio: r3(inicio), fin: r3(fin), en: r3(en), velocidad: e.vel })
+        const en = Math.max(0, enLinea(tramo, inicio, fin))
+        out.push({ nombre: e.c.nombre, i, j, ...tramo, inicio: r3(inicio), fin: r3(fin), en: r3(en) })
       }
       off += (b - a) / e.vel
     })
@@ -1434,7 +1452,7 @@ export function lineasDeVoz(
   ajustes: Record<string, Partial<AjusteClip> | undefined>,
   voces: VocesProyecto | undefined,
   enMp4: Record<string, LineaEnMp4[]> = {},
-  audios: Pick<PistaAudio, 'origenClip' | 'inicio' | 'fin' | 'en' | 'velocidad'>[] = []
+  audios: Pick<PistaAudio, 'origenClip' | 'inicio' | 'fin' | 'en' | 'velocidad' | 'reversa'>[] = []
 ): LineaDeVoz[] {
   if (!voces) return []
   const piezas = piezasDeAudio(pos, ajustes)
@@ -1453,12 +1471,7 @@ export function lineasDeVoz(
     const suyas = ajustes[nombre]?.audioSeparado
       ? audios
           .filter((a) => a.origenClip === nombre)
-          .map((a) => ({
-            inicio: a.inicio,
-            fin: a.fin > a.inicio ? a.fin : e.c.duracion,
-            en: a.en,
-            velocidad: velocidadDe(a)
-          }))
+          .map((a) => ({ ...a, fin: a.fin > a.inicio ? a.fin : e.c.duracion }))
       : piezas.filter((p) => p.nombre === nombre)
     lineas.forEach((l, indice) => {
       const [inicio, fin] = fuente[indice]
@@ -1467,7 +1480,8 @@ export function lineasDeVoz(
         const a = Math.max(inicio, p.inicio)
         const b = Math.min(fin, p.fin)
         if (b - a < 0.01) continue
-        tramos.push({ en: r3(p.en + (a - p.inicio) / p.velocidad), fin: r3(p.en + (b - p.inicio) / p.velocidad) })
+        const en = enLinea(p, a, b)
+        tramos.push({ en: r3(en), fin: r3(en + (b - a) / velocidadDe(p)) })
       }
       out.push({
         clip: nombre,
