@@ -36,6 +36,7 @@ import type {
   SubtituloItem
 } from './RecortesClip'
 import {
+  ajusteBase,
   ANIMACIONES_TEXTO,
   audioAlInsertar,
   CURVAS_ANIM,
@@ -112,6 +113,7 @@ import { usePortada } from './EditorPortada'
 import { type InfoPortada, PortadaClip } from './PortadaClip'
 import { InspectorVoz, useRegenerarVoz } from './PistaVoz'
 import {
+  ajusteDeClip,
   controlesDeClip,
   formatoAlInsertar,
   fuenteAlInsertar,
@@ -460,26 +462,6 @@ export function Editor(props: PropsDeVideo) {
     else if (donde.union !== undefined) ponerTransicion(medio.valor, donde.union)
   }
 
-  const ajusteVacio = (c?: Partial<Ajuste>) => ({
-    desde: c?.desde ?? 0,
-    hasta: c?.hasta ?? 0,
-    transicion: c?.transicion ?? '',
-    quita: c?.quita ?? [],
-    cortes: c?.cortes ?? [],
-    ...(c?.fuente ? { fuente: c.fuente } : {}),
-    ...(c?.velocidad ? { velocidad: c.velocidad } : {}),
-    ...(c?.reversa ? { reversa: true } : {}),
-    ...(c?.congelarEn !== undefined ? { congelarEn: c.congelarEn } : {}),
-    ...(c?.crop ? { crop: c.crop } : {}),
-    ...(c?.color ? { color: c.color } : {}),
-    ...(c?.keyframes?.length ? { keyframes: c.keyframes } : {}),
-    volumen: c?.volumen ?? 1,
-    silencio: !!c?.silencio,
-    audioSeparado: !!c?.audioSeparado,
-    ...(c?.audioOffset ? { audioOffset: c.audioOffset } : {}),
-    fadeIn: c?.fadeIn ?? 0,
-    fadeOut: c?.fadeOut ?? 0
-  })
   // Las miniaturas de cada fuente (`TiraClip.tsx`): se piden de nuevo si cambia un clip (su nombre o su fecha).
   // Un video recién puesto (Spec 15.I) solo existe para el servidor cuando se guarda su fuente: al guardarla, las tiras
   // se vuelven a pedir y la suya empieza a armarse (y llega sola, como las demás).
@@ -574,7 +556,7 @@ export function Editor(props: PropsDeVideo) {
     const e = idxEff >= 0 ? recPos.eff[idxEff] : undefined
     if (!e) return
     const c = e.c
-    const aj = rec.ajustes[c.nombre] ?? ajusteVacio(c)
+    const aj = rec.ajustes[c.nombre] ?? ajusteDeClip(c)
     if (fase === 'inicio') {
       const interior = lado === 'ini' ? !e.primero : !e.ultimo
       const iCorte = lado === 'ini' ? e.corteA : e.corteD
@@ -762,7 +744,7 @@ export function Editor(props: PropsDeVideo) {
       const id = aMost.origenClip
       const clip = rec.datos?.clips.find((c) => c.nombre === id)
       rec.mutar((p) => {
-        const aj = p.ajustes[id] ?? ajusteVacio(clip)
+        const aj = p.ajustes[id] ?? (clip ? ajusteDeClip(clip) : ajusteBase())
         return { ...p, ajustes: { ...p.ajustes, [id]: { ...aj, silencio: true } } }
       })
     }
@@ -804,7 +786,7 @@ export function Editor(props: PropsDeVideo) {
     const s = Math.round(fuenteEn(e.segs, tCorte - recPos.S[i]) * 100) / 100
     if (!e.segs.some(([a, b]) => s > a + 0.05 && s < b - 0.05)) return // en un pedazo ya cortado no parte
     ponAjustes((m2) => {
-      const aj = m2[e.c.nombre] ?? ajusteVacio(e.c)
+      const aj = m2[e.c.nombre] ?? ajusteDeClip(e.c)
       const cortes = [...(aj.cortes ?? [])]
       if (cortes.some((k) => Math.abs(k.t - s) < 0.1)) return m2
       cortes.push({ t: s })
@@ -849,7 +831,7 @@ export function Editor(props: PropsDeVideo) {
     const rango = lado === 'izq' ? ([ini, s] as [number, number]) : ([s, fin] as [number, number])
     if (rango[1] - rango[0] < 0.02) return
     ponAjustes((m2) => {
-      const aj = m2[e.c.nombre] ?? ajusteVacio(e.c)
+      const aj = m2[e.c.nombre] ?? ajusteDeClip(e.c)
       return { ...m2, [e.c.nombre]: { ...aj, quita: sumaQuita(aj.quita, [rango]) } }
     })
     setMarca(undefined)
@@ -899,7 +881,7 @@ export function Editor(props: PropsDeVideo) {
       let orden = [...(p.orden.length ? p.orden : rec.datos!.clips.map((c) => c.nombre))]
       for (const blk of bloquesBorrar) {
         const nom = blk.c.nombre
-        const aj = ajustes[nom] ?? ajusteVacio(blk.c)
+        const aj = ajustes[nom] ?? ajusteDeClip(blk.c)
         if (aj.fuente) {
           delete ajustes[nom]
           orden = orden.filter((x) => x !== nom)
@@ -953,7 +935,8 @@ export function Editor(props: PropsDeVideo) {
       const ajustes = { ...p.ajustes }
       const orden = ordenActual()
       clipsUnicos.forEach((nom, idx) => {
-        const ajOrig = p.ajustes[nom] ?? ajusteVacio(rec.datos!.clips.find((c) => c.nombre === nom))
+        const clip = rec.datos?.clips.find((c) => c.nombre === nom)
+        const ajOrig = p.ajustes[nom] ?? (clip ? ajusteDeClip(clip) : ajusteBase())
         const fuente = ajOrig.fuente ?? nom
         const copiaId = `${fuente}~c${Date.now().toString(36).slice(-3)}${idx}`
         ajustes[copiaId] = { ...ajOrig, fuente, audioSeparado: false }
@@ -1053,7 +1036,7 @@ export function Editor(props: PropsDeVideo) {
         orden,
         ajustes: {
           ...p.ajustes,
-          [freezeId]: { ...ajusteVacio(), fuente, congelarEn: tFuente, desde: 0, hasta: 2 }
+          [freezeId]: { ...ajusteBase(), fuente, congelarEn: tFuente, desde: 0, hasta: 2 }
         }
       }
     })
@@ -1098,7 +1081,7 @@ export function Editor(props: PropsDeVideo) {
     const ui = infoUnion(i)
     const eL = recPos?.eff[i]
     if (!ui || !eL || (ui.interna && ui.j === undefined)) return m2
-    const antes = m2[ui.nombre] ?? ajusteVacio(eL.c)
+    const antes = m2[ui.nombre] ?? ajusteDeClip(eL.c)
     const nuevo = conTransicion(antes, ui.interna ? ui.j : undefined, v, cambio)
     return nuevo === antes ? m2 : { ...m2, [ui.nombre]: nuevo }
   }
@@ -3190,8 +3173,8 @@ export function Editor(props: PropsDeVideo) {
             }
 
             if (clipNombreSel) {
-              const ajSel =
-                rec.ajustes[clipNombreSel] ?? ajusteVacio(rec.datos?.clips.find((c) => c.nombre === clipNombreSel))
+              const clipSel = rec.datos?.clips.find((c) => c.nombre === clipNombreSel)
+              const ajSel = rec.ajustes[clipNombreSel] ?? (clipSel ? ajusteDeClip(clipSel) : ajusteBase())
               const clipDatos = rec.datos?.clips.find((c) => c.nombre === (ajSel.fuente ?? clipNombreSel))
               // Una foto es siempre la misma: sin velocidad, reversa ni congelado (Spec 15.I).
               const controles = controlesDeClip(clipDatos?.tipo)
@@ -3205,7 +3188,7 @@ export function Editor(props: PropsDeVideo) {
               const setClipAj = (patch: Partial<Ajuste>) =>
                 ponAjustes((m2) => ({
                   ...m2,
-                  [clipNombreSel]: { ...(m2[clipNombreSel] ?? ajusteVacio(clipDatos)), ...patch }
+                  [clipNombreSel]: { ...(m2[clipNombreSel] ?? ajSel), ...patch }
                 }))
               const kfs = [...(ajSel.keyframes ?? [])].sort((a, b) => a.t - b.t)
               const kfAct = kfTiempoSel !== null ? kfs.find((k) => Math.abs(k.t - kfTiempoSel) < 0.02) : kfs[0]

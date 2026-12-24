@@ -461,6 +461,15 @@ export function segundoDe(s: SegProg, localOut: number): number {
 /** Lo que se ve la mezcla de la unión de salida de un tramo, en segundos. */
 export const duraUnion = (s: SegProg) => s.union ?? s.tr
 
+/**
+ * Lo que cambia en un programa, para el monitor: `tramos`, lo que suena de cada clip, y `uniones`, cómo se juntan. Con
+ * los mismos tramos y otra unión (su tipo, su duración o sus ajustes), el cabezal se queda y se repinta su cuadro.
+ */
+export const huellasDe = (p: SegProg[]) => ({
+  tramos: p.map((s) => `${s.desde}-${s.fin}`).join('|'),
+  uniones: p.map((s) => JSON.stringify([s.tipo, s.tr, s.union, s.params])).join('|')
+})
+
 /** Lo que se ve en un segundo de la salida: el tramo `i` en su segundo `local` y, dentro de una unión, el que entra (el
  *  siguiente) en el suyo y el avance `pr` de la mezcla. */
 export type CuadroEn = { i: number; local: number; entra?: { local: number; pr: number } }

@@ -24,6 +24,7 @@ import {
   encuadre,
   estadoInicial,
   type Entorno,
+  huellasDe,
   type Lienzo,
   localOutDe,
   MascaraDisolver,
@@ -915,6 +916,8 @@ export function MonitorRecortes(props: {
     for (let i = 1; i < prog.length; i++) S.push(S[i - 1] + prog[i - 1].d - prog[i - 1].tr)
     return S
   }, [prog])
+  const salidasRef = useRef(salidas)
+  salidasRef.current = salidas
   const durV = enVivo ? mo?.duracion || total : total
   // El audio del iframe es el audio del clip (la mezcla de la composición es lo que el MP4 lleva quemado): solo
   // suena cuando algún clip lo trae; si no, el sonido lo dan las pistas —voz, música, efectos— como en el export.
@@ -1244,7 +1247,8 @@ export function MonitorRecortes(props: {
    */
   function mostrar(t: number, listo?: () => void) {
     const p = progRef.current
-    const c = cuadroEn(p, salidas, t)
+    // Las del programa de ahora: un recorrido que ya buscaba sigue con ellas si la unión cambió entre tanto.
+    const c = cuadroEn(p, salidasRef.current, t)
     const env = motor()
     const vez = ++pedido.current
     if (!c || !env) {
@@ -1338,6 +1342,10 @@ export function MonitorRecortes(props: {
     if (enVivo) return // La composición en vivo ya sigue al cabezal (`m.ir`).
     if (sonando) parar()
     sonarVozAl(t)
+    pedirCuadro(t)
+  }
+  /** El fotograma de `t`, en pausa, cuando el que se busca ahora termine. */
+  function pedirCuadro(t: number) {
     const s = scrub.current
     s.t = clamp(t, 0, total)
     if (barra.current && total > 0) barra.current.style.width = `${(s.t / total) * 100}%`
@@ -1471,14 +1479,25 @@ export function MonitorRecortes(props: {
     verFrame(f * durV)
   }
 
-  // Si cambian los ajustes, la vista previa se para: lo que sonaba ya no es lo que se ve.
-  const clave = prog.map((p) => `${p.desde}-${p.fin}-${p.tipo}-${p.tr}`).join('|')
+  // Si cambian los ajustes, la vista previa se para: lo que sonaba ya no es lo que se ve. Si solo cambió una unión, se
+  // queda en su segundo (o en el final, si el video quedó más corto) y repinta su cuadro.
+  const { tramos, uniones } = useMemo(() => huellasDe(prog), [prog])
+  const tramosVistos = useRef<string>(undefined)
   useEffect(() => {
-    parar()
-    setPos(0)
-    if (barra.current) barra.current.style.width = '0%'
+    const soloUnion = tramosVistos.current === tramos
+    tramosVistos.current = tramos
+    // Sonando, el segundo del cabezal: `pos` se repinta solo unas veces por segundo.
+    const t = sonando ? (mo?.reloj.get() ?? pos) : pos
+    if (!soloUnion || sonando || enVivo) parar()
+    if (!soloUnion || enVivo) {
+      setPos(0)
+      if (barra.current) barra.current.style.width = '0%'
+      return
+    }
+    if (t > total) onTiempo.current?.(total)
+    pedirCuadro(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clave])
+  }, [tramos, uniones])
   useEffect(
     () => () => {
       cancelAnimationFrame(raf.current)
