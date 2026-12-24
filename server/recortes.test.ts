@@ -671,7 +671,7 @@ test('la envolvente que mide ganancia_musica abre como los fundidos y el ducking
   // Una voz inventada de 19 s, con sus sílabas y sus pausas, y los fundidos que pide el `hacer.py` de cada estilo.
   const estilos: [string, number, number][] = [
     ['Crimen y Política', 2.5, 3],
-    ['Reddit', 1, 1.5],
+    ['Historia narrada', 1, 1.5],
     ['Video propio', 0.6, 1.6]
   ]
   const carpeta = mkdtempSync(join(tmpdir(), 'hermit-ganancia-'))

@@ -116,7 +116,7 @@ en la tabla de abajo, tampoco.
   - El ducking del estilo sigue cada palabra y el del Editor es uno mientras suena la pista de voz: queda en su mediana,
     con el tope del Editor (0,95, −26 dB). Medido con voces inventadas: a −14 LUFS, el estilo baja la música unos 28 dB
     (de 24 a 31) y el Editor 26; a −20 LUFS, 23 y 23; a −26 LUFS, 17 y 17. Es igual en todos los estilos que la declaran
-    (Crimen, Política, Reddit y Video propio): solo cambian sus fundidos. En una pausa larga de la voz el estilo suelta
+    (Crimen, Política, Historia narrada y Video propio): solo cambian sus fundidos. En una pausa larga de la voz el estilo suelta
     la música y el Editor no.
   - Una envolvente rota, vacía, callada o más corta que la música se ignora: la pista abre sin fundidos ni ducking.
   - Solo cuenta mientras `recortes.json` no tiene sus `audios`: lo que la persona guardó manda, como en las demás pistas.
