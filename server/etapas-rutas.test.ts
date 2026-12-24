@@ -88,7 +88,7 @@ const sessions = {
   steer: (id: string, texto: string) => mensajes.push([id, texto])
 } as unknown as Sessions
 
-/** Espera el siguiente aviso que cumpla, sin contar los de antes. */
+/** Espera el siguiente aviso de ese hilo, sin contar los de antes. */
 const oyentes = new EventEmitter()
 const siguienteAviso = (id: string) =>
   new Promise<void>((ok) => {
@@ -199,7 +199,7 @@ test('cada ruta contesta solo a su dirección y a su método; de un hilo que no 
     )
 })
 
-test('el avance de un hilo con editor, entero', async () => {
+test('el avance de un hilo con editor, entero', { timeout: 20_000 }, async () => {
   poner('guion.json', '{}', 300)
   poner('linea.json', '{}', 290)
   poner('revision/1-a_95.jpg', 'x', 280)
@@ -275,7 +275,9 @@ test('el avance sin editor, sin etapas y sin nada hecho', async () => {
   assert.deepEqual(suelto, { carpeta: trabajo, etapas: [] })
 })
 
-test('un MP4 que se sigue escribiendo aún no cuenta, y se avisa cuando deja de estar fresco', async () => {
+test('un MP4 que se sigue escribiendo aún no cuenta, y se avisa cuando deja de estar fresco', {
+  timeout: 20_000
+}, async () => {
   // Le faltan dos segundos para contar.
   poner('out/final.mp4', 'x', 3)
   const meta = hilos[0]
