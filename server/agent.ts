@@ -1,4 +1,4 @@
-import type { AgentEvent, FileDraft } from '../shared/types.ts'
+import type { AgentEvent, Entrega, FileDraft } from '../shared/types.ts'
 
 /** Una sesión viva con el agente: Claude o Codex, con los mismos eventos para la interfaz. */
 export interface AgentRun {
@@ -7,7 +7,7 @@ export interface AgentRun {
    * lo que escribió el usuario, para el agente que enseña los mensajes por su lado (Muse).
    */
   send(text: string, skill?: SkillRef, images?: string[], visto?: string): void
-  /** Mete un mensaje en el turno que está en curso, sin abrir otro: el agente lo lee entre una herramienta y la siguiente. */
+  /** Le pasa un mensaje al agente con su turno en curso, sin abrir otro. Cuándo lo lee depende de cada uno: `entrega`. */
   steer(text: string, images?: string[], visto?: string): void
   /** Compacta el historial del proveedor, sin mandar un mensaje al modelo. */
   compact?(): void
@@ -15,7 +15,12 @@ export interface AgentRun {
   interrupt(): Promise<void>
   /** Cierra el proceso del agente. */
   close(): void
+  /** Cuándo leerá lo que se le mande ahora con `steer`. Sin él, el chat no dice nada. */
+  readonly entrega?: Entrega
 }
+
+/** Lo que abre cada adaptador: tiene que decir cuándo lee el agente un mensaje que llega a mitad del turno. */
+export type Adaptador = AgentRun & { readonly entrega: Entrega }
 
 /** La skill que invoca el mensaje (`/<name>`), por el nombre de su carpeta en `SKILLS` (`skills.ts`). */
 export interface SkillRef {
@@ -54,8 +59,9 @@ export interface AgentOptions {
  * Un agente que no puede arrancar (falta la cuenta o la llave): cada mensaje acaba su turno con `error`, sin mandar nada,
  * y el siguiente vuelve a intentarlo con un agente nuevo.
  */
-export function sinArrancar(opts: AgentOptions, error: string): AgentRun {
+export function sinArrancar(opts: AgentOptions, error: string): Adaptador {
   return {
+    entrega: 'enviado',
     send() {
       opts.onEvent({ t: 'turn_end', at: Date.now(), ok: false, error })
       opts.onExit?.()

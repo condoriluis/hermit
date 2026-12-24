@@ -1,13 +1,22 @@
 import type { ContextoEstudio } from '../contexto-estudio.ts'
 
+/**
+ * Cuándo lee el agente un mensaje que le llega a mitad del turno. Lo dice cada adaptador (`Adaptador`, server/agent.ts):
+ * `entre-pasos`, antes de su siguiente llamada al modelo; `al-acabar`, cuando cierre lo que hace; `enviado`, no se sabe.
+ */
+export type Entrega = 'entre-pasos' | 'al-acabar' | 'enviado'
+
 /** Lo que pasa en una sesión, venga del proveedor que venga. La interfaz dibuja esta lista. */
 export type AgentEvent =
   /**
    * `images` son las rutas de las imágenes adjuntas, en `data/attachments`. `text` es lo que escribió el usuario, tal
-   * cual; `estudio`, lo que tenía delante al mandarlo desde el estudio, que el agente lee en un bloque aparte.
+   * cual; `estudio`, lo que tenía delante al mandarlo desde el estudio, que el agente lee en un bloque aparte. `entrega`,
+   * solo en uno mandado a mitad del turno.
    */
-  | { t: 'user'; text: string; at: number; images?: string[]; estudio?: ContextoEstudio }
+  | { t: 'user'; text: string; at: number; images?: string[]; estudio?: ContextoEstudio; entrega?: Entrega }
   | { t: 'turn_start'; at: number }
+  /** El agente leyó el primer mensaje que tenía en cola (`entrega: 'al-acabar'`), sin acabar el turno. */
+  | { t: 'leido' }
   | { t: 'text'; id: string; delta: string; parent?: string }
   /** `at`: cuándo lo guardó el servidor. */
   | { t: 'thinking'; id: string; delta: string; parent?: string; at?: number }

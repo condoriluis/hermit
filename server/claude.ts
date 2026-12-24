@@ -11,7 +11,15 @@ import {
   type SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
-import { IMAGE_TYPES, Inbox, sinArrancar, stringify, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import {
+  IMAGE_TYPES,
+  Inbox,
+  sinArrancar,
+  stringify,
+  type Adaptador,
+  type AgentOptions,
+  type SkillRef
+} from './agent.ts'
 import { herramientasIdeas } from './ideas/mcp.ts' // ideas
 import { conEstudio, OPCIONES } from './instrucciones.ts'
 import { navegadorAgente } from './navegador-agente.ts'
@@ -130,7 +138,7 @@ async function apagarServidores(run: Query, quitar: string[] | undefined) {
  * Claude con el Agent SDK, como lo usa T3 Code: el mismo Claude Code, con tus skills, tu CLAUDE.md y sin pedir
  * permisos. Los mensajes del usuario entran por una cola, así la sesión sigue viva entre turnos.
  */
-export function startClaude(opts: AgentOptions): AgentRun {
+export function startClaude(opts: AgentOptions): Adaptador {
   const inbox = new Inbox<SDKUserMessage>()
   // DeepSeek es el mismo Claude Code contra la API de DeepSeek (`server/deepseek.ts`), que piensa a su manera.
   const deepseek = proveedorDe(opts.model) === 'deepseek'
@@ -308,6 +316,7 @@ export function startClaude(opts: AgentOptions): AgentRun {
       state.idle = false
       push(skill ? `/${skill.name} ${text}` : text, images)
     },
+    entrega: 'entre-pasos',
     // `next`: Claude Code lo mete en el turno entre una herramienta y la siguiente. Si el turno ya acababa, abre otro.
     steer(text: string, images: string[] = []) {
       push(text, images, 'next')

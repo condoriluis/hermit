@@ -3,7 +3,7 @@ import { mensaje } from '../shared/errores.ts'
 import { tmpdir } from 'node:os'
 import { extname } from 'node:path'
 import type { AgentEvent, Tokens } from '../shared/types.ts'
-import { IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
 import { RpcLineas } from './rpc-lineas.ts'
 
@@ -223,7 +223,7 @@ function salida(u: { content?: any[]; rawOutput?: unknown }): string {
   return u.rawOutput ? JSON.stringify(u.rawOutput, null, 2) : ''
 }
 
-export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
+export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
   const emit = (e: AgentEvent) => opts.onEvent(e)
   const modelo = opts.model.slice(sabor.prefijo.length + 1)
   let con: Conexion | undefined
@@ -382,7 +382,10 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
     clearTimeout(reloj)
     if (cerrarConError()) return
     const siguiente = pendiente.shift()
-    if (siguiente && !detenido) return void mandar(siguiente.text, siguiente.images)
+    if (siguiente && !detenido) {
+      emit({ t: 'leido' })
+      return void mandar(siguiente.text, siguiente.images)
+    }
     const fallo = fin === 'error'
     terminar(
       !detenido && !fallo && fin !== 'cancelled',
@@ -544,7 +547,10 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
       // Antes que lo pendiente: mandárselo a una sesión que acaba de fallar es lo que la deja colgada.
       if (cerrarConError()) return
       const siguiente = pendiente.shift()
-      if (siguiente && !detenido) return void (await mandar(siguiente.text, siguiente.images))
+      if (siguiente && !detenido) {
+        emit({ t: 'leido' })
+        return void (await mandar(siguiente.text, siguiente.images))
+      }
       const fin = res?.stopReason
       terminar(
         fin !== 'refusal' && fin !== 'cancelled' && fin !== 'error',
@@ -579,6 +585,10 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
         return terminar(false, mensaje(e))
       }
       void mandar(texto, images)
+    },
+    // Sin turno en el agente (aún arranca) no hay cola: `steer` lo manda ya.
+    get entrega() {
+      return busy ? 'al-acabar' : 'enviado'
     },
     // ACP no mete mensajes en un turno en curso: va en cuanto acabe, dentro del mismo turno de Hermit.
     steer(text, images = []) {

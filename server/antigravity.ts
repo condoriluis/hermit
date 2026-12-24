@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { CuentaClaude, Model } from '../shared/types.ts'
-import type { AgentOptions, AgentRun } from './agent.ts'
+import type { Adaptador, AgentOptions } from './agent.ts'
 import {
   cerrarCompartida,
   conectar,
@@ -203,7 +203,7 @@ const SABOR: SaborAcp = {
 
 const SIN_CUENTA = SABOR.sinCuenta
 
-export const startAntigravity = (opts: AgentOptions): AgentRun => startAcp(SABOR, opts)
+export const startAntigravity = (opts: AgentOptions): Adaptador => startAcp(SABOR, opts)
 
 /** Los modelos que vio la última sesión (o la de conectar la cuenta). */
 export async function modelosAntigravity(): Promise<Model[]> {

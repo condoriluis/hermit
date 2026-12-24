@@ -2,12 +2,13 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { ContextoEstudio } from '../../shared/contexto-estudio'
 import { mensaje } from '../../shared/errores.ts'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
-import type { AgentEvent } from '../../shared/types'
+import type { AgentEvent, Entrega } from '../../shared/types'
 import { api } from './api'
 import { Arranque } from './Arranque'
 import { toast } from './Toast'
 import { useEventos } from './eventos'
 import { Icon } from './Composer'
+import { marcas } from './composer-teclas'
 import { etiquetaDe } from './contexto-estudio'
 import { Icono } from './Iconos'
 import {
@@ -28,6 +29,7 @@ import { buildTimeline, delHilo, duration, errorLlano, REINTENTAR, type Item, ty
 import { Tool } from './FilaHerramienta'
 import { FinDeTurno, type IrAlEstudio } from './FinDeTurno'
 import { bloquesDeMarkdown } from './markdown'
+import { MarcaMensaje } from './MensajeUsuario'
 import { PasoActual } from './PasoActual'
 import { pasoActual } from './paso-actual'
 import { BarraSubagente, FilaSubagente, GrupoSubagentes } from './Subagentes'
@@ -212,6 +214,7 @@ export const Timeline = memo(function Timeline({
 }) {
   const events = useEventos(sessionId) ?? SIN_EVENTOS
   const items = buildTimeline(events)
+  const sinLeer = useMemo(() => (running ? marcas(events) : undefined), [events, running])
   const lanzador = subagente
     ? items.find((i): i is Extract<Item, { kind: 'tool' }> => i.kind === 'tool' && i.id === subagente && !!i.subagente)
     : undefined
@@ -347,6 +350,7 @@ export const Timeline = memo(function Timeline({
       <Row
         key={fila.key}
         item={fila.item}
+        marca={sinLeer?.get(fila.key)}
         sessionId={sessionId}
         carpeta={carpeta}
         estudio={fila.item.kind === 'turn_end' && fila.item.cambios ? estudio : undefined}
@@ -609,6 +613,7 @@ function WithLinks({ text }: { text: string }) {
  */
 const Row = memo(function Row({
   item,
+  marca,
   sessionId,
   carpeta,
   estudio,
@@ -618,6 +623,7 @@ const Row = memo(function Row({
   onResponder
 }: {
   item: Item
+  marca?: Entrega
   sessionId?: string
   carpeta?: string
   estudio?: IrAlEstudio
@@ -636,6 +642,7 @@ const Row = memo(function Row({
             <Thumbs images={item.images.map((path) => ({ path, src: imageUrl(path) }))} />
             <WithQuotes text={item.text} />
           </div>
+          {marca && <MarcaMensaje entrega={marca} />}
         </div>
       )
     case 'text':

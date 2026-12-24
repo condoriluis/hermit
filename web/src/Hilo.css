@@ -282,6 +282,9 @@ a.link-chip:hover { border-color: var(--accent); }
 .user-de-que { display: flex; align-items: center; gap: 5px; margin-bottom: 5px; color: var(--muted); font-size: var(--texto-12); white-space: nowrap; }
 .user-de-que .ico { flex: none; width: 13px; height: 13px; }
 .user-de-que > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Debajo de un mensaje mandado a mitad del turno: cuándo lo leerá el agente (MensajeUsuario.tsx). */
+.user-marca { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--texto-12); }
+.user-marca .ico { flex: none; width: 13px; height: 13px; }
 
 .assistant { margin: 4px 0; }
 /* Las respuestas que el agente propone a su pregunta (`<opciones>`): un botón por cada una. */

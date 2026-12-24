@@ -4,11 +4,12 @@ import type { Card, Model, SessionMeta } from '../../shared/types'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
 import { api } from './api'
 import { mandar } from './mandar'
-import { useFallo, useResumen } from './eventos'
+import { eventos, useFallo, useResumen } from './eventos'
 import { esDeEstudio, Estudio } from './Estudio' // panel de etapas
 import { BotonNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador' // navegador de cada hilo
 import { ReferenciaVideo } from './Referencia'
 import { Composer, Icon } from './Composer'
+import { ultimoMensaje } from './composer-teclas'
 import { pedirMejora } from './etiquetas'
 import { GastoDelHilo } from './GastoDelHilo'
 import { NombreDelHilo } from './Renombrar'
@@ -163,6 +164,7 @@ export const SessionView = memo(function SessionView({
             draft={leerRespuesta(session.id)}
             onDraft={(d) => guardarRespuesta(session.id, d)}
             onChoice={(c) => api(`/api/sessions/${session.id}/model`, c).then(() => elegidoAMano(c))}
+            onUltimo={() => ultimoMensaje(eventos.lista(session.id))}
             onStop={() => api(`/api/sessions/${session.id}/stop`, {})}
             onSend={(text, _choice, images) =>
               mandar(session.id, { text, images }).then(() => olvidarEnviado(session.id, text, images))

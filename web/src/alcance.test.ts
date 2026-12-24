@@ -133,6 +133,10 @@ const TEXTOS: Record<string, string> = {
   'el título de una publicación': '<input class="esc-titulo" placeholder="Título" data-c>',
   'el compositor':
     '<div class="composer"><div class="editor"><span class="placeholder" data-c>Pide un video</span></div></div>',
+  'el aviso de parar con Escape':
+    '<div class="composer"><div class="composer-bar"><span class="muted small" data-c>Esc otra vez para parar</span></div></div>',
+  'cuándo leerá el agente un mensaje':
+    '<div class="user-msg"><span class="user-marca" data-c>En cola: lo leerá al acabar el turno</span></div>',
   'el contador de un filtro':
     '<div class="mis-filtros"><button>Todos <span class="cuantos" data-c>7</span></button></div>',
   'el contador del filtro elegido':
