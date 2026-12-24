@@ -45,7 +45,8 @@ import {
   type ResolucionExport,
   type ResultadoPosiciones,
   type TipoFuente,
-  velocidadDe
+  velocidadDe,
+  largoDelProyecto
 } from '../../shared/recortes'
 
 /** Un tramo del programa: lo que suena de un clip entre dos cortes, con su velocidad, su imagen y su unión de salida. */
@@ -1105,9 +1106,38 @@ export function mediosDelProyecto(
   return out
 }
 
-/** Si no hay nada que exportar: ningún tramo en la pista principal, ningún audio y ningún texto. */
-export const lineaVacia = (prog: unknown[], audios: unknown[], textos: unknown[]) =>
-  !prog.length && !audios.length && !textos.length
+/** Si no hay nada que exportar: ningún tramo en la pista principal, audio, texto ni imagen encima. */
+export const lineaVacia = (prog: unknown[], audios: unknown[], textos: unknown[], imagenes: unknown[] = []) =>
+  !prog.length && !audios.length && !textos.length && !imagenes.length
+
+/** Un píxel negro. */
+const NEGRO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAAAAACwAAAAAAQABAAACAkQBADs='
+
+/** Lo que dura el Editor: la pista principal (`total`) o, si no hay y sí imágenes encima, lo que dura el export. */
+export const largoConImagenes = (total: number, doc: Parameters<typeof largoDelProyecto>[1]) =>
+  doc.imagenes?.length ? largoDelProyecto(total, doc) : total
+
+/**
+ * El programa de un proyecto sin pista principal: un fondo negro de `largo` segundos, como el que arma `unir.py`, para
+ * que haya un reloj con el que ver las imágenes encima (Spec 15.J2). Con algún tramo, el mismo programa.
+ */
+export const conFondo = (prog: SegProg[], largo: number): SegProg[] =>
+  prog.length || largo <= 0
+    ? prog
+    : [
+        {
+          clipNombre: '',
+          src: NEGRO,
+          desde: 0,
+          fin: largo,
+          d: largo,
+          vel: 1,
+          reversa: false,
+          tipo: '',
+          tr: 0,
+          imagen: true
+        }
+      ]
 
 /** Lo que el inspector ofrece para un clip: una foto es siempre la misma y no suena, así que no tiene velocidad, reversa,
  *  congelado ni audio (volumen, fundidos, desfase, silenciar y separar). */
