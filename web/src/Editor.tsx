@@ -44,6 +44,7 @@ import {
   ANIMACIONES_TEXTO,
   animacionesQueChocan,
   audioAlInsertar,
+  calcularPosiciones,
   CURVAS_ANIM,
   capaCambiada,
   duracionAnimacion,
@@ -744,62 +745,64 @@ export function Editor(props: PropsDeVideo) {
     }
     const ini = arrastreRec.current
     if (!ini || ini.id !== id) return
-    let dtUse = dt
-    if (rec.snap && !opt?.sinSnap) {
-      const objetivo = ini.corte || lado === 'fin' ? ini.seamTimeline0 + dt : ini.finTimeline0 - dt
-      const s = snapTiempo(objetivo, {
-        activo: true,
-        puntos: ini.puntosSnap,
-        porSeg: opt?.porSeg ?? 40,
-        max: duracionMostrada
-      })
-      dtUse = ini.corte || lado === 'fin' ? s.t - ini.seamTimeline0 : ini.finTimeline0 - s.t
-      setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
-    } else {
-      setSnapGuia(null)
-    }
+    // Lo que el borde mueve de su clip, en segundos de su archivo: de dónde parte (`v0`) y entre qué topes va. Un cuadro
+    // congelado no gasta archivo: es lo que dura, y su inicio no se recorta.
+    const cortes = ini.corte ? [...(rec.ajustes[c.nombre]?.cortes ?? aj.cortes ?? [])] : []
+    const fin0 = ini.hasta > 0 ? ini.hasta : ini.finAuto
+    let v0: number, lo: number, hi: number
     if (ini.corte) {
       // El punto de corte se mueve dentro del tramo que lo contiene, sin pisar a sus vecinos (0,3 s de margen).
-      const cortes = [...(rec.ajustes[c.nombre]?.cortes ?? aj.cortes ?? [])]
       const j = ini.corte.i
-      const t0 = ini.corte.t0
-      if (cortes[j]) {
-        const izq = recPos.eff.findIndex((x) => x.c === c && x.corteD === j)
-        const der = izq >= 0 ? recPos.eff[izq + 1] : undefined
-        const x0 = izq >= 0 ? (recPos.eff[izq].segs.at(-1)?.[0] ?? 0) : 0
-        const y1 = der && der.c === c ? (der.segs[0]?.[1] ?? c.duracion) : c.duracion
-        let lo = x0 + 0.3
-        let hi = y1 - 0.3
-        if (cortes[j - 1]) lo = Math.max(lo, cortes[j - 1].t + 0.3)
-        if (cortes[j + 1]) hi = Math.min(hi, cortes[j + 1].t - 0.3)
-        const nt = Math.round(clamp(t0 + dtUse, lo, hi) * 100) / 100
-        if (Math.abs(nt - t0) > 0.005) {
-          cortes[j] = { ...cortes[j], t: nt }
-          rec.arrastreMover((p) => ({
-            ...p,
-            ajustes: { ...p.ajustes, [c.nombre]: { ...(p.ajustes[c.nombre] ?? aj), cortes } }
-          }))
-        }
-      }
+      const izq = recPos.eff.findIndex((x) => x.c === c && x.corteD === j)
+      const der = izq >= 0 ? recPos.eff[izq + 1] : undefined
+      const x0 = izq >= 0 ? (recPos.eff[izq].segs.at(-1)?.[0] ?? 0) : 0
+      const y1 = der && der.c === c ? (der.segs[0]?.[1] ?? c.duracion) : c.duracion
+      v0 = ini.corte.t0
+      lo = Math.max(x0, cortes[j - 1]?.t ?? 0) + 0.3
+      hi = Math.min(y1, cortes[j + 1]?.t ?? y1) - 0.3
     } else if (aj.congelarEn !== undefined) {
-      let next = { ...aj }
-      if (lado === 'fin') {
-        const curDur = (ini.hasta > 0 ? ini.hasta : 2) - (ini.desde || 0)
-        next.hasta = Math.round(clamp(curDur + dtUse, 0.2, 30) * 100) / 100
+      v0 = (ini.hasta > 0 ? ini.hasta : 2) - (ini.desde || 0)
+      ;[lo, hi] = lado === 'fin' ? [0.2, 30] : [v0, v0]
+    } else if (lado === 'ini') [v0, lo, hi] = [ini.desde, 0, Math.max(0, fin0 - 0.5)]
+    else [v0, lo, hi] = [fin0, ini.desde + 0.5, ini.dur]
+
+    // En la línea se mueve el borde agarrado o, al recortar el inicio, el final del bloque (su principio no se mueve). El
+    // imán solo lleva a donde el borde llega: el tope es el del clip, no lo que dura el video (issue 482).
+    const [enLinea0, signo] = ini.corte || lado === 'fin' ? [ini.seamTimeline0, 1] : [ini.finTimeline0, -1]
+    const topes = [lo, hi].map((v) => enLinea0 + (signo * (v - v0)) / e.vel)
+    const alcanza = (t: number) => t > Math.min(...topes) - 0.005 && t < Math.max(...topes) + 0.005
+    const objetivo = enLinea0 + signo * dt
+    let dtUse = dt
+    let guia: number | null = null
+    // Sin haberse movido (un clic en el borde), se queda como estaba.
+    if (rec.snap && !opt?.sinSnap && dt && alcanza(objetivo)) {
+      const s = snapTiempo(objetivo, {
+        activo: true,
+        puntos: ini.puntosSnap.filter(alcanza),
+        porSeg: opt?.porSeg ?? 40
+      })
+      if (s.snapped && alcanza(s.t)) {
+        dtUse = signo * (s.t - enLinea0)
+        guia = s.t
       }
-      rec.arrastreMover((p) => ({ ...p, ajustes: { ...p.ajustes, [c.nombre]: next } }))
-    } else {
-      let next = { ...aj }
-      const dtSrc = dtUse * e.vel
-      if (lado === 'ini') {
-        const fin = ini.hasta > 0 ? ini.hasta : ini.finAuto
-        next.desde = Math.round(clamp(ini.desde + dtSrc, 0, Math.max(0, fin - 0.5)) * 100) / 100
-      } else {
-        const actual = ini.hasta > 0 ? ini.hasta : ini.finAuto
-        next.hasta = Math.round(clamp(actual + dtSrc, ini.desde + 0.5, ini.dur) * 100) / 100
-      }
-      rec.arrastreMover((p) => ({ ...p, ajustes: { ...p.ajustes, [c.nombre]: next } }))
     }
+    const v = Math.round(clamp(v0 + dtUse * e.vel, lo, hi) * 100) / 100
+    let next = { ...aj }
+    if (ini.corte) {
+      const j = ini.corte.i
+      if (cortes[j]) cortes[j] = { ...cortes[j], t: v }
+      next = { ...aj, cortes }
+    } else if (lado === 'fin') next.hasta = v
+    else if (aj.congelarEn === undefined) next.desde = v
+    if (guia !== null) {
+      // La guía, solo si el borde quedó ahí: dentro de un tramo quitado, por ejemplo, no se mueve.
+      const queda = calcularPosiciones(rec.datos.clips, { ...rec.ajustes, [c.nombre]: next }, rec.orden)
+      const k = queda.eff.findIndex((x) => x.id === id)
+      const borde = k < 0 ? Number.NaN : queda.S[k] + (ini.corte && lado === 'ini' ? 0 : queda.eff[k].d)
+      if (!(Math.abs(borde - guia) < 0.03)) guia = null
+    }
+    setSnapGuia(fase === 'mover' ? guia : null)
+    rec.arrastreMover((p) => ({ ...p, ajustes: { ...p.ajustes, [c.nombre]: next } }))
     if (fase === 'fin') {
       arrastreRec.current = null
       setSnapGuia(null)
