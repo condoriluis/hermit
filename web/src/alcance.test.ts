@@ -258,3 +258,30 @@ test('«Añadir portada» y «Añadir miniatura» se leen enteros en su cuadro',
     assert.ok(ancho <= cabe, `${texto}: ${ancho} px en ${cabe}`)
   }
 })
+
+test('una ruta larga sin espacios no se sale del chat más angosto, ni tuya ni del agente', { skip }, async () => {
+  const ruta = `/Users/alguien/${'carpeta_muy_larga/'.repeat(6)}video.mp4`
+  await pagina.evaluate((ruta) => {
+    document.body.innerHTML = `<div class="estudio-chat" style="width: 320px; height: 500px"><div class="timeline"><div class="timeline-inner">
+      <div class="user-msg"><div class="bubble">Carpeta: ${ruta}</div></div>
+      <div class="assistant"><div class="md"><p>Está en ${ruta}</p><ul><li><code>${ruta}</code></li></ul>
+        <table><tr><th>Palabra</th><th>Otra</th></tr></table><pre><code>${ruta}</code></pre></div></div>
+    </div></div></div>`
+  }, ruta)
+  const m = await pagina.evaluate(() => {
+    const sobra = (sel: string) => {
+      const e = document.querySelector(sel)!
+      return e.scrollWidth - e.clientWidth
+    }
+    return {
+      chat: sobra('.timeline'),
+      globo: sobra('.bubble'),
+      parrafo: sobra('.md p'),
+      lista: sobra('.md ul'),
+      codigo: sobra('.md pre') > 0,
+      // Las palabras de una tabla siguen enteras: la que no cabe se desplaza.
+      tabla: document.querySelector('.md th')!.getBoundingClientRect().height < 40
+    }
+  })
+  assert.deepEqual(m, { chat: 0, globo: 0, parrafo: 0, lista: 0, codigo: true, tabla: true })
+})
