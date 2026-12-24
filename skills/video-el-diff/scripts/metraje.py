@@ -28,7 +28,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from comun import ffmpeg_h264, hermit, turno_youtube
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import ffmpeg_h264, hermit, turno_youtube  # noqa: E402
 
 FONDO = "0x0d0d10"  # COLOR.fondo de la plantilla
 

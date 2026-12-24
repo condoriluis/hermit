@@ -112,6 +112,30 @@ vertical) y su card tiene la etapa «Portada» (fase `entrega`).
 
 Todos dicen cómo se usan si los corres sin argumentos. Node sin dependencias y FFmpeg en el PATH.
 
+### Cómo halla un script lo que importa
+
+Primero su propia carpeta y al final `video-base/scripts`: si un estilo tiene un script con el nombre de uno de la base,
+gana el suyo. Un `import` que toma el otro archivo no avisa: la prueba del documental tomaba el `sonido.py` de la base.
+
+- **Un script que se corre** pone la base y después, si importa algo de su carpeta, la suya: la última que se pone es la
+  primera que se mira. La suya hace falta porque con `python -I` no está.
+
+  ```python
+  sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+  sys.path.insert(0, str(Path(__file__).resolve().parent))
+  ```
+
+- **Un archivo que otros importan** (los de la base, un `comun.py`) la pone con `sys.path.append(…)`: con `insert` la
+  dejaría delante de la carpeta de quien lo importa.
+- **Dónde está la base:** desde la ruta del propio script si vive en `skills/`. Solo lo que se copia a un proyecto
+  (`plantilla/`) va por `HERMIT_SKILLS`:
+  `Path(os.environ.get("HERMIT_SKILLS") or Path.home() / ".claude" / "skills") / "video-base" / "scripts"`.
+
+`server/skills-base.test.ts` sigue cada `import` y falla si no llega a su archivo, también con `-I`. Ahí están, con su
+motivo, los scripts con una forma propia.
+
+### Cuáles hay
+
 | Script | Qué hace |
 |---|---|
 | `masterizar.mjs crudo.wav audio.wav` | −14 LUFS y true peak ≤ −1 dBTP, 48 kHz 24 bits; falla si no lo clava |
@@ -123,6 +147,7 @@ Todos dicen cómo se usan si los corres sin argumentos. Node sin dependencias y 
 | `portada_ia.py <con> <salida.png> --titulo … --estilo … --que … [--ref …] [--horizontal]` | La portada generada con IA (Flow o ChatGPT, lo que eligió el usuario en `Imágenes:`), pensada para correr de fondo mientras se hace la voz y el render; deja `<salida>.json` con su estado y lo que gastó |
 | `musica.py --poner <video.mp4> [--pista <audio>] [--bajo 10]` | Le pone música bajo la voz a un video terminado, sin tocar la imagen (`-c:v copy`): la `--pista` que se le dé o, sin ella, una sintetizada del largo del video. La línea `Música:` del primer mensaje manda: `de fondo` a secas = elige una pista de la biblioteca de Hermit (su carpeta va en la línea) o quédate con la sintetizada; una pista concreta = su ruta va entre paréntesis en la línea; `ninguna` = el video va sin música. La biblioteca es `data/musica/` de la app, también en `$HERMIT_MUSICA`: si el usuario pide una pista por nombre en el chat, ahí está |
 | `chrome.mjs` (librería) | Busca Chrome o Edge (o el de `CHROME`) y lo abre sin ventana: `abrirChrome({ ancho, alto })` |
+| `disco.py`, `disco.mjs` (librerías) | Escribir un JSON entero o nada, en un temporal que luego toma el nombre bueno: `guardar_json(archivo, datos, indent=1, salto=True, ascii=False)` en Python (conserva los permisos del archivo que reemplaza) y `guardar(archivo, texto)` en Node. Todo script que escriba un JSON usa estas. `entera(archivo)`, en Python, dice si el que hay se puede leer |
 | `hermit.py`, `fuente.py` | El Python de Hermit (el transcriptor, yt-dlp) y bajar y transcribir un vídeo. `proceso()` dice antes cuánto tardará la voz en este equipo y luego cuánto falta, cada 10 %. WhisperX va de uno en uno en toda la máquina (`turno_gpu`) y, con una NVIDIA, ya cargado (`voz_viva.py`, que se va tras 10 min sin uso): 6 min de voz salen en ~40 s en vez de cargar Whisper cada vez (de 36 s a 10 min con la máquina ocupada), y las descargas de YouTube también (`turno_youtube`): los vídeos de un lote esperan ahí su turno. `vectorizar` usa el modelo de vectores ya cargado (`vectores_vivo.py`, que se va tras 10 min sin uso): un texto nuevo tarda menos de un segundo en vez de ~18. Un video de YouTube que otro vídeo ya bajó se enlaza de su carpeta en vez de bajarlo. `cobertura(dicho, esperado)` compara lo transcrito de un clip con las líneas del guion (cuánto del guion se oyó y cuánto de lo oído era del guion): el `unir.py` de las novelas frena el montaje si una escena dijo otra cosa. `encoder_video(calidad)` da los argumentos del encoder de video medido en este equipo (equipo.json): el de hardware si ganó, o libx264 |
 | `huellas.py buscar\|revisar\|cerrar <skill>` | Que ningún vídeo de un estilo salga igual a otro ya hecho: la huella de cada uno (lo que cuenta y cómo se ve, y su hoja de ocho cuadros) en `<skill>/huellas/`, comparada contra todas por el script, que solo dice lo que choca. Python del sistema con numpy y Pillow; los textos, con los vectores de Hermit |
 | `banco.py ver\|tomar\|guardar <skill> <serie>` | El banco de historias de una serie, en `<skill>/series/banco/`: las candidatas ya leídas y comprobadas que no se usaron ([SERIES.md](SERIES.md)) |
@@ -142,7 +167,7 @@ Todos dicen cómo se usan si los corres sin argumentos. Node sin dependencias y 
 | `assets/fonts/` | Las tipografías de los estilos y de los subtítulos y textos del Editor, en su copia única (licencias OFL y una Apache 2.0, en `assets/licenses/`). Las 17 de `FUENTES_TEXTO` (Inter, Anton, Archivo Black, Bebas Neue, Varela Round, Courier Prime, Figtree, JetBrains Mono, Permanent Marker, Lilita One, Silkscreen, Newsreader, Playfair Display, Arimo, Bodoni Moda, Caveat y Archivo) las dibujan de aquí los tres: la previa del Editor (`web/src/styles.css`, que Vite mete en la interfaz armada), el overlay de Remotion (`overlays/src/estilos.css`, por ruta dentro de la skill, así la Hermit instalada también las halla) y el ASS (`fontsdir` de ffmpeg). Un solo peso por fuente, el del archivo (Bold en Courier Prime, Figtree, JetBrains Mono, Newsreader, Playfair Display, Arimo, Bodoni Moda, Caveat y Archivo; Regular en las de un solo peso; Inter en SemiBold, Bold, ExtraBold y Black para el ASS); `variable/inter-latin.woff2` es la Inter variable de la previa y del overlay, en subcarpeta para que libass no la cargue. Las portadas usan las mismas vía `--fuente` de `portada_sin_ia.mjs`. Bebas Neue (minimal y clips), Courier Prime (crimen), Anton (top y El Diff), Varela Round (reddit), Archivo Black (política); el documental trae las suyas en `video-documental/assets/fonts`. `assets/sfx/golpe.wav` es el golpe seco de la cuenta regresiva del top (0,3 s, 48 kHz, sintetizado por `scripts/synth-golpe.py` con los helpers de `synth-sfx.py` del documental: sin regalías) |
 | `comp.py` (librería) | El `Comp` del motor declarativo, uno para los cinco estilos cuyo director escribe la composición entera en `src/edicion.json` (`video-crimen`, `video-top`, `publicidad`, `video-politica` y el de historias narradas): capas de HTML (`clip`), clips de video (`video`, con `filtro` para el `look` del crimen), escenas, la línea de GSAP (`at`) y `write`, atómico. Lo de cada estilo va en los argumentos: `cid` (el prefijo de sus clases, `<cid>-layer`) y los `tokens`, el `audio`, el `title` y el `sonido` al escribir. El director lo importa como a los demás scripts de aquí (`from comp import Comp`, con `video-base/scripts` en `sys.path`); un cambio aquí llega a los cinco, y `server/comp-motor.test.ts` fija lo que escribe. Cada capa sale por `declaracion.py`: su `pieza` es del contrato o falla |
 | `declaracion.py` (librería) | El contrato de las capas de `src/edicion.json`, lo que el Editor muestra de cada estilo (`docs/agents/editor-declaracion.md`, «El contrato de las capas»): los tipos (`texto`, `tarjeta`, `subtitulo`, `material`, `adorno`), la tabla de nombres de `pieza` de los 13 estilos (`PIEZAS`), una función por tipo que arma la capa, `subtitulo_medido` para `subtitulos[]` y `escribir`, atómico. Todo estilo que declare capas las escribe con él |
-| `momentos.py` (librería) | Lo común de los `hacer.py` del motor ([MOTOR.md](MOTOR.md)): anclar cada momento a su palabra, decir todos los ✗ de una vez, los pasos con su segundo (`revision/tiempos.json`, `✓ listo`) y lo que mira quien juzga (`hoja`, `tiras`, `pares`) |
+| `momentos.py` (librería) | Lo común de los `hacer.py` del motor ([MOTOR.md](MOTOR.md)): anclar cada momento a su palabra, decir todos los ✗ de una vez, la transcripción de la voz con su caché (`segmentos_de`), los pasos con su segundo (`revision/tiempos.json`, `✓ listo`) y lo que mira quien juzga (`hoja`, `tiras`, `pares`) |
 | `bancos.py` (librería) | Los bancos de material con licencia ([MATERIAL.md](MATERIAL.md)): `resolver` pasa de una referencia (`mixkit:`, `archive:`, `commons:`, `nasa:`, `yt:`, URL) a su descarga con `licencia` y `revisar`; `bajar_a` y `pedir` bajan sin repetir ni ahogarse en los 429. La usan el `material.py`/`buscar.py` del documental y cualquier estilo que junte archivo |
 | `render.cjs <salida.mp4> --id=<composición>` | El render de un proyecto de Remotion con un solo Chrome, diciendo cuánto falta, y puesto en su sitio aunque el estudio tenga abierto el de antes. `--antes=<módulo>` prepara algo en el paquete antes de dibujar (el documental saca ahí los cuadros de sus clips: 6 veces más rápido) |
 | `remate.py` (librería) | El video ya hecho, otra vez, con la edición a mano del Editor: lo llama el `final.py` de cada estilo, que es lo que corre el «Renderizar» de Hermit sin agente. Re-renderiza la composición (que lee `public/edicion.json` en vivo), le pega el `public/sonido.wav` que dejó `hacer.py`, lo comprueba y le devuelve la portada en vertical; la voz, el material y los tiempos no se rehacen. Un render por carpeta (`candado`), y el MP4 se pone en su sitio al final: el estudio suele tener abierto el de antes |

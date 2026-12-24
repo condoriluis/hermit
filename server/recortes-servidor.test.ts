@@ -775,8 +775,9 @@ test('regenerar una línea: solo esa, y nunca mientras se exporta (409)', { skip
   const app = mkdtempSync(join(tmpdir(), 'hermit-app-voz-'))
   const scripts = join(app, 'skills', 'video-base', 'scripts')
   mkdirSync(scripts, { recursive: true })
-  const real = join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts', 'voz_tts.py')
-  copyFileSync(real, join(scripts, 'voz_tts.py'))
+  const reales = join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts')
+  // Con disco.py, que escribe el JSON de la voz.
+  for (const f of ['voz_tts.py', 'disco.py']) copyFileSync(join(reales, f), join(scripts, f))
   writeFileSync(join(scripts, 'unir.py'), 'import time\ntime.sleep(4)\n')
   const APP = join(import.meta.dirname, '..')
   const card = readCards(join(APP, 'cards.json'), APP).find((c) => c.id === 'frutinovela')

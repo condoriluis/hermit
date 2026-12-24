@@ -17,11 +17,13 @@ El master y la comprobación son los de video-base (`masterizar.mjs`, `comprobar
 
 import subprocess
 import sys
+from pathlib import Path
 
-from comun import CONCURRENCIA, PROYECTO, base, ffmpeg, formato, tamano
-from espacio import comprobar_disco  # de video-base, que comun.py pone en sys.path
-import candado  # de video-base: un solo render por episodio a la vez
-from declarar import declarar  # la línea de tiempo del Editor
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import CONCURRENCIA, PROYECTO, base, ffmpeg, formato, tamano  # noqa: E402
+from espacio import comprobar_disco  # noqa: E402  de video-base, que comun.py pone en sys.path
+import candado  # noqa: E402  de video-base: un solo render por episodio a la vez
+from declarar import declarar  # noqa: E402  la línea de tiempo del Editor
 
 
 def main() -> None:

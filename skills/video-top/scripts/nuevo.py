@@ -30,6 +30,7 @@ SKILL = Path(__file__).resolve().parent.parent
 import os
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 
 
@@ -46,7 +47,7 @@ def crear(destino: Path, vertical: bool = False) -> None:
         e = destino / "src" / "edicion.json"
         d = json.loads(e.read_text(encoding="utf-8"))
         d["ancho"], d["alto"] = 1080, 1920
-        e.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        guardar_json(e, d, indent=None, salto=False)
     top = destino / "public" / "assets" / "top"
     shutil.copytree(SKILL / "assets" / "fonts", top / "fonts")
     shutil.copy(SKILL / "assets" / "tokens.css", top)

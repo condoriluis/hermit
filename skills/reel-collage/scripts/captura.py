@@ -15,10 +15,12 @@ como The Star. Ojo con los selectores: `[class*="ad"]` también atrapa "headline
 """
 
 import sys
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from comun import navegador
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import navegador  # noqa: E402
 
 LIMPIAR = """() => {
   for (const el of document.querySelectorAll('body *')) {

@@ -15,10 +15,12 @@ del reel); dentro de otro proyecto, junto a él.
 import argparse
 import re
 import shutil
+import sys
 from pathlib import Path
 
-from comun import FORMATOS, SKILL
-from espacio import enlazar_modulos  # de video-base, que comun.py pone en sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import FORMATOS, SKILL  # noqa: E402
+from espacio import enlazar_modulos  # noqa: E402  de video-base, que comun.py pone en sys.path
 
 PERSONAJE = SKILL / "personaje"
 

@@ -42,8 +42,8 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 from bancos import Falla, es_local, fuentes_md, traer_items  # noqa: E402
-from hermit import duracion, transcribir  # noqa: E402
-from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, texto_guion, tiempos_de_escenas  # noqa: E402
+from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
 import director  # noqa: E402
@@ -61,10 +61,6 @@ PROYECTO = Path(_en).resolve() if _en else Path.cwd()
 if PROYECTO == SKILL.parent or SKILL.parent in PROYECTO.parents:
     sys.exit(f"{PROYECTO} es la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def leer_montaje() -> tuple[dict, list[str]]:
@@ -303,13 +299,7 @@ def main() -> None:
 
     # 2. La transcripción, solo si la voz cambió desde la última vez
     reloj.paso("transcripción…")
-    cache = revision / "transcripcion.json"
-    if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
-        segmentos = json.loads(cache.read_text(encoding="utf-8"))
-        reloj.nota("transcripcion", "la de antes, la voz no cambió")
-    else:
-        segmentos = transcribir(voz).get("segmentos", [])
-        cache.write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
 
     # 3. Las imágenes: las rutas del proyecto tal cual; las referencias de banco o URL se bajan
     #    una vez a fuentes/material/ y su licencia queda en FUENTES.md (MATERIAL.md de video-base).

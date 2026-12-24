@@ -32,7 +32,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 BASE = Path(__file__).resolve().parent
 PROYECTO = Path.cwd()
-sys.path.insert(0, str(BASE))
+sys.path.append(str(BASE))  # al final: esto lo importan los estilos
 from hermit import encoder_para, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
@@ -52,11 +52,6 @@ ESTILOS = {
     # borde inferior en vertical y 9 % en horizontal; el `minimal` a 21 %/10 % se les montaba encima).
     "propio": {"palabras": 4, "fuente": "Varela Round", "archivo": "VarelaRound-Regular.ttf", "negrita": -1, "acento": "&H00C8F08E", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.12, "sombra": 0.05, "tam_v": 0.054, "tam_h": 0.033, "margen_v": 0.32, "margen_h": 0.30},
 }
-
-
-def ffmpeg(*args: str) -> None:
-    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def tiene_audio(video: Path) -> bool:

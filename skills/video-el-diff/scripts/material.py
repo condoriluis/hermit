@@ -20,7 +20,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from comun import ffmpeg_h264
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import ffmpeg_h264  # noqa: E402
 
 # Lo que pide public/; el codificador lo pone ffmpeg_h264 (la NVIDIA si hay, o x264 a crf 18).
 RECODIFICAR = ["-bf", "0", "-g", "15", "-r", "30", "-pix_fmt", "yuv420p", "-an"]

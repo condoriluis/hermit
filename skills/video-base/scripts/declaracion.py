@@ -13,8 +13,11 @@ de una vez (temporal y reemplazo), porque el motor en vivo relee el archivo en c
     d.material("v2", 30, 96, src="clips/a.mp4", desde=15)
     d.escribir("src/edicion.json", doc)
 """
-import json
-import os
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+from disco import guardar_json  # noqa: E402
 
 TIPOS = ("texto", "tarjeta", "subtitulo", "material", "adorno")
 
@@ -148,14 +151,5 @@ def subtitulo_medido(id, palabras):
 
 
 def escribir(ruta, doc):
-    """El JSON de una vez: se escribe en `<ruta>.tmp` y reemplaza al de antes. Si algo falla a medias, el de antes queda
-    entero y el temporal no."""
-    tmp = f"{ruta}.tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(doc, f, ensure_ascii=False)
-        os.replace(tmp, ruta)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
+    """El JSON de una vez, como todos (`guardar_json` de disco.py): si algo falla a medias, el de antes queda entero."""
+    guardar_json(ruta, doc, indent=None, salto=False)
