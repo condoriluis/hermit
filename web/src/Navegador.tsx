@@ -11,6 +11,7 @@ import {
 import { type EstadoNavegador, NAVEGADOR_REDES, type PantallaNavegador } from '../../shared/types'
 import { Icono } from './Iconos'
 import { arrastrarBorde, colocarPantalla, type Lugar, limitar, PANTALLAS } from './navegador-medidas'
+import { recordado, recordar } from './recordado'
 import './Navegador.css'
 
 /**
@@ -57,10 +58,10 @@ export const useHiloRedes = () =>
     () => hiloRedes
   )
 /** El tamaño fijo de cada pestaña que lo tiene. */
-const pantallas = new Map<string, PantallaNavegador>(leerGuardado(localStorage, CLAVE_PANTALLAS))
+const pantallas = new Map<string, PantallaNavegador>(leerGuardado('localStorage', CLAVE_PANTALLAS))
 /** Las pestañas de cada hilo. Duran lo que la ventana: sus páginas no sobreviven a cerrarla. */
-const pestanas = new Map<string, Pestanas>(leerGuardado(sessionStorage, CLAVE_PESTANAS))
-let anchoPanel = Number(localStorage.getItem(CLAVE_ANCHO)) || 0
+const pestanas = new Map<string, Pestanas>(leerGuardado('sessionStorage', CLAVE_PESTANAS))
+let anchoPanel = Number(recordado(CLAVE_ANCHO)) || 0
 const oyentes = new Set<() => void>()
 const avisar = () => oyentes.forEach((o) => o())
 const suscribir = (o: () => void) => (oyentes.add(o), () => void oyentes.delete(o))
@@ -74,9 +75,9 @@ function leerLista(): string[] {
   }
 }
 
-function leerGuardado<T>(donde: Storage, clave: string): [string, T][] {
+function leerGuardado<T>(donde: 'localStorage' | 'sessionStorage', clave: string): [string, T][] {
   try {
-    const l = JSON.parse(donde.getItem(clave) ?? '[]')
+    const l = JSON.parse(recordado(clave, donde) ?? '[]')
     return Array.isArray(l) ? l : []
   } catch {
     return []
@@ -92,7 +93,7 @@ function pestanasDe(hilo: string) {
 
 function ponerPestanas(hilo: string, p: Pestanas) {
   pestanas.set(hilo, p)
-  sessionStorage.setItem(CLAVE_PESTANAS, JSON.stringify([...pestanas].filter(([, v]) => v.ids.length > 1)))
+  recordar(CLAVE_PESTANAS, JSON.stringify([...pestanas].filter(([, v]) => v.ids.length > 1)), 'sessionStorage')
   avisar()
 }
 
@@ -130,7 +131,7 @@ function ponerPantalla(id: string, p: PantallaNavegador | null) {
   if (p) pantallas.set(id, p)
   else pantallas.delete(id)
   // Las últimas 50: las de hilos borrados se van solas.
-  localStorage.setItem(CLAVE_PANTALLAS, JSON.stringify([...pantallas].slice(-50)))
+  recordar(CLAVE_PANTALLAS, JSON.stringify([...pantallas].slice(-50)))
   avisar()
 }
 
@@ -140,7 +141,7 @@ export function abrirNavegador(hilo: string, si: boolean) {
   if (si) abiertos.add(hilo)
   else abiertos.delete(hilo)
   // Los últimos 50: los de hilos borrados se van solos.
-  localStorage.setItem(CLAVE, JSON.stringify([...abiertos].slice(-50)))
+  recordar(CLAVE, JSON.stringify([...abiertos].slice(-50)))
   // El de redes que se mira: el último que se abrió; al cerrarlo, el que quede (la principal, si está).
   if (esHiloRedes(hilo)) {
     if (si) hiloRedes = hilo
@@ -341,7 +342,7 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
     const soltar = () => {
       tirador.removeEventListener('pointermove', mover)
       tirador.removeEventListener('lostpointercapture', soltar)
-      localStorage.setItem(CLAVE_ANCHO, String(anchoPanel))
+      recordar(CLAVE_ANCHO, String(anchoPanel))
     }
     tirador.addEventListener('pointermove', mover)
     tirador.addEventListener('lostpointercapture', soltar)

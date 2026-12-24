@@ -145,6 +145,7 @@ import {
   piezasSub,
   piezasTexto
 } from './overlay-previa'
+import { recordar } from './recordado'
 import {
   cuadroVideo,
   estiloSub,
@@ -668,11 +669,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
   }, [])
 
   useEffect(() => {
-    try {
-      localStorage.setItem('linea-snap', state.snap ? '1' : '0')
-    } catch {
-      // sin localStorage disponible
-    }
+    recordar('linea-snap', state.snap ? '1' : '0')
   }, [state.snap])
 
   /** Apunta lo que dura un video recién importado, para medir la línea antes de que el servidor lo relea. */
@@ -1991,9 +1988,7 @@ export function MonitorRecortes(props: {
   const [audioElegido, setAudioElegido] = useState<{ id: string; nombre: string } | null>(null)
   const elegirFormatoAudio = (f: FormatoAudio) => {
     setFormatoAudio(f)
-    try {
-      localStorage.setItem(CLAVE_FORMATO_AUDIO, f)
-    } catch {}
+    recordar(CLAVE_FORMATO_AUDIO, f)
   }
   const abrirExport = (audio: { id: string; nombre: string } | null = null) => {
     setAudioElegido(audio)

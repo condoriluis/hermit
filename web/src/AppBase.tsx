@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { Choice, Draft } from './Composer'
 import type { Model, TipoPieza } from '../../shared/types'
 import { LINK } from './etiquetas'
+import { olvidar, recordar } from './recordado'
+import { toast } from './Toast'
 
 /** El inicio es siempre un hilo nuevo; sin card en el hash, toma la última que se usó. Un borrador es un inicio a medias. */
 export type View =
@@ -98,7 +100,11 @@ export function go(view: View) {
 
 /** Lo escrito en un hilo sin mandar: sobrevive a cambiar de hilo y a recargar. Se borra al mandarlo o al borrar el hilo. */
 export const respuesta = (id: string) => `respuesta:${id}`
+/** Las que no se pudieron guardar (almacén lleno): duran mientras Hermit siga abierta, y así cambiar de hilo no las pierde. */
+const sinGuardar = new Map<string, Draft>()
+let avisado = false
 export function leerRespuesta(id: string): Draft | undefined {
+  if (sinGuardar.has(id)) return sinGuardar.get(id)
   try {
     return JSON.parse(localStorage.getItem(respuesta(id)) ?? 'null') ?? undefined
   } catch {
@@ -106,8 +112,17 @@ export function leerRespuesta(id: string): Draft | undefined {
   }
 }
 export function guardarRespuesta(id: string, d: Draft) {
-  if (d.text.trim() || d.images.length) localStorage.setItem(respuesta(id), JSON.stringify(d))
-  else localStorage.removeItem(respuesta(id))
+  sinGuardar.delete(id)
+  if (!filled(d)) return olvidar(respuesta(id))
+  if (recordar(respuesta(id), JSON.stringify(d))) return
+  sinGuardar.set(id, d)
+  // Como los borradores (`borradores.ts`): se dice una vez, y se queda hasta cerrarlo.
+  if (avisado) return
+  avisado = true
+  toast.error('Lo que escribes en este hilo no se está guardando', {
+    descripcion: 'No queda espacio para guardarlo. Mándalo o cópialo antes de cerrar Hermit.',
+    duracion: 0
+  })
 }
 export const newId = () => Math.random().toString(36).slice(2, 10)
 
@@ -124,7 +139,7 @@ export function lastChoice(models: Model[]): Choice | undefined {
   } catch {}
   return undefined
 }
-export const elegidoAMano = (c: Choice) => localStorage.setItem('choice', JSON.stringify(c))
+export const elegidoAMano = (c: Choice) => recordar('choice', JSON.stringify(c))
 
 /** Un estado que sobrevive a las recargas en localStorage. */
 export function useStored<T>(key: string, initial: T): [T, (value: T) => void] {
@@ -135,7 +150,7 @@ export function useStored<T>(key: string, initial: T): [T, (value: T) => void] {
       return initial
     }
   })
-  return [value, (next) => (localStorage.setItem(key, JSON.stringify(next)), setValue(next))]
+  return [value, (next) => (recordar(key, JSON.stringify(next)), setValue(next))]
 }
 
 /** Los enlaces de un texto, sin repetir, en su orden. */

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { filled, newId, type Saved } from './AppBase'
 import type { Draft } from './Composer'
 import { textoAHtml } from './markdown'
+import { recordado, recordar } from './recordado'
 import { toast } from './Toast'
 
 /**
@@ -39,13 +40,7 @@ function descifrar(crudo: string | null): Borradores | undefined {
   }
 }
 
-function leerCrudo(): string | null {
-  try {
-    return localStorage.getItem(CLAVE)
-  } catch {
-    return null
-  }
-}
+const leerCrudo = () => recordado(CLAVE)
 
 /** Los que tienen algo escrito, del último que cambió al más viejo: así salen en la barra lateral. */
 const ordenar = (b: Borradores) =>
@@ -79,18 +74,17 @@ const mismo = (a: Draft, b: Draft) =>
 let avisado = false
 function guardar() {
   const json = JSON.stringify(todos)
-  try {
-    localStorage.setItem(CLAVE, json)
+  if (recordar(CLAVE, json)) {
     crudo = json
     sinGuardar.clear()
-  } catch {
-    if (avisado) return
-    avisado = true
-    toast.error('Tus borradores no se están guardando', {
-      descripcion: 'No queda espacio para guardarlos. Manda o copia lo que escribiste antes de cerrar Hermit.',
-      duracion: 0
-    })
+    return
   }
+  if (avisado) return
+  avisado = true
+  toast.error('Tus borradores no se están guardando', {
+    descripcion: 'No queda espacio para guardarlos. Manda o copia lo que escribiste antes de cerrar Hermit.',
+    duracion: 0
+  })
 }
 
 /** Cambia lo que hay, lo guarda y avisa: a quien mira cada borrador que cambió, y a la lista solo si cambió cuáles hay o su orden. */

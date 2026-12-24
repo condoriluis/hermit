@@ -21,6 +21,7 @@ import { abrirNavegador, hayNavegador, PanelNavegador, useNavegadorAbierto, verE
 import { urlPieza } from './archivos'
 import { pedirCara, seguirVivo, sinTexto } from './envivo'
 import { escuchar } from './senales'
+import { recordar } from './recordado'
 
 /**
  * La sección «En vivo» de Clips: pegas la URL de una emisión y Hermit la graba en un buffer circular de ~10
@@ -509,7 +510,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
       // la señal la retoma la fila de Facebook al montar. En Edge la ventana ya se abrió sola.
       const datos = e instanceof ErrorApi ? e.datos : undefined
       if (datos?.navegador === 'redes' && datos.enLaApp) {
-        sessionStorage.setItem('hermit-fb-login', '1')
+        recordar('hermit-fb-login', '1', 'sessionStorage')
         location.hash = '/opciones/redes'
       }
       setError(mensaje(e))

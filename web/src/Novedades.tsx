@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { bienvenidaPendiente } from './Bienvenida'
 import { Icono } from './Iconos'
 import { emitir, escuchar } from './senales'
+import { recordar } from './recordado'
 import './Novedades.css'
 
 /**
@@ -24,13 +25,7 @@ const vista = () => {
     return true
   }
 }
-const marcar = () => {
-  try {
-    localStorage.setItem(VISTA, VERSION)
-  } catch {
-    // Sin almacenamiento: solo se ve esta vez.
-  }
-}
+const marcar = () => recordar(VISTA, VERSION)
 
 /** Si la guía va a salir al abrir Hermit. */
 export const novedadesPendiente = () => !!window.hermit && !vista() && !bienvenidaPendiente()

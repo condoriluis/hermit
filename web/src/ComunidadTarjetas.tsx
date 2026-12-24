@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { CategoriaComunidad, PublicacionComunidad } from '../../shared/types'
 import { Cara, fechaLarga, hace, Icono, Nombre, SECCIONES, seccionDe, type Yo } from './ComunidadBase'
+import { recordado, recordar } from './recordado'
 import './Comunidad.css'
 
 /** La sección donde va una publicación: Anuncios, solo para el creador. */
@@ -52,7 +53,7 @@ export function Bienvenida({
   onPresentarse(): void
   onComentar(): void
 }) {
-  const [oculta, setOculta] = useState(() => localStorage.getItem('comunidad:bienvenida') === 'no')
+  const [oculta, setOculta] = useState(() => recordado('comunidad:bienvenida') === 'no')
   const pasos = [
     { hecho: !!yo.nombre, texto: 'Ponte tu nombre y tu foto', accion: onNombre },
     {
@@ -83,7 +84,7 @@ export function Bienvenida({
         <button
           className="com-icono"
           title="Ocultar"
-          onClick={() => (localStorage.setItem('comunidad:bienvenida', 'no'), setOculta(true))}
+          onClick={() => (recordar('comunidad:bienvenida', 'no'), setOculta(true))}
         >
           <Icono de="cerrar" />
         </button>

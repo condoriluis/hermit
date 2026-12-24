@@ -26,6 +26,7 @@ import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
 import { type FundidosDeTramo, nivelEn, type Onda, picoEntre, sonidoDeTramo, type TramoDeOnda } from './onda-clip'
 import { altoDePico, BANDA_NORMAL, bandaDeNivel, cajaDeOnda, FRANJA_NOMBRE } from './onda-color'
 import { TiraClip } from './TiraClip'
+import { recordar } from './recordado'
 import './LineaDeTiempo.css'
 
 /**
@@ -393,9 +394,7 @@ export function LineaDeTiempo(props: {
     }
   })
   useEffect(() => {
-    try {
-      localStorage.setItem(CLAVE_ALTO, JSON.stringify({ alto }))
-    } catch {}
+    recordar(CLAVE_ALTO, JSON.stringify({ alto }))
   }, [alto])
   const [divisorActivo, setDivisorActivo] = useState(false)
   // El alto de cada pista de audio, recordado aparte en esta computadora (`linea-tiempo-alto.ts`).
@@ -407,9 +406,7 @@ export function LineaDeTiempo(props: {
     }
   })
   useEffect(() => {
-    try {
-      localStorage.setItem(CLAVE_ALTOS_PISTAS, JSON.stringify(altosPistas))
-    } catch {}
+    recordar(CLAVE_ALTOS_PISTAS, JSON.stringify(altosPistas))
   }, [altosPistas])
   const [pistaActiva, setPistaActiva] = useState<string | null>(null)
 

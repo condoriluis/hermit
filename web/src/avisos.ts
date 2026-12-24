@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AvisoComunidad, Card, SessionMeta } from '../../shared/types'
+import { recordado, recordar } from './recordado'
 
 /**
  * Los avisos: cuando un hilo termina, te espera o se detiene con un error mientras miras otra cosa, una notificación de
@@ -19,8 +20,8 @@ type Aviso = 'notificaciones' | 'sonido'
  * Los interruptores de Opciones, encendidos de entrada. Las notificaciones, además, necesitan el permiso del navegador;
  * en la ventana de Hermit (electron/main.ts) se da solo, y salen como avisos de Windows a nombre de Hermit.
  */
-export const encendido = (a: Aviso) => localStorage.getItem(`avisos:${a}`) !== '0'
-export const encender = (a: Aviso, si: boolean) => localStorage.setItem(`avisos:${a}`, si ? '1' : '0')
+export const encendido = (a: Aviso) => recordado(`avisos:${a}`) !== '0'
+export const encender = (a: Aviso, si: boolean) => recordar(`avisos:${a}`, si ? '1' : '0')
 
 /** Si un hilo trabaja o está por trabajar: un turno, algo en segundo plano, o su turno en la cola (también tras una caída). */
 const trabaja = (s: SessionMeta) => s.running || !!s.background?.length || !!s.pendiente
@@ -160,9 +161,9 @@ export const anuncioPorAvisar = (avisos: AvisoComunidad[], ultimo: string) =>
 
 /** Notificación y tono del anuncio nuevo, si lo hay. Esta computadora recuerda hasta cuál avisó; pulsarla abre el anuncio. */
 export function avisarAnuncio(avisos: AvisoComunidad[], abrir: (publicacion: string) => void) {
-  const a = anuncioPorAvisar(avisos, localStorage.getItem('avisos:anuncio') ?? '')
+  const a = anuncioPorAvisar(avisos, recordado('avisos:anuncio') ?? '')
   if (!a) return
-  localStorage.setItem('avisos:anuncio', a.creado)
+  recordar('avisos:anuncio', a.creado)
   if (encendido('sonido')) sonar()
   void notificar(
     { titulo: `${a.de.nombre || 'Hermit'} publicó un anuncio`, cuerpo: a.sobre, abre: a.publicacion, ids: [] },
