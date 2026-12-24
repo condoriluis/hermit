@@ -22,12 +22,14 @@ import {
   cuadroEn,
   type EstadoMotor,
   encuadre,
+  esEntera,
   estadoInicial,
   type Entorno,
   huellasDe,
   type Lienzo,
   localOutDe,
   MascaraDisolver,
+  type MedidaFuente,
   lineaVacia,
   mezcla,
   paso,
@@ -36,6 +38,7 @@ import {
   audiosSinLineasMudas,
   nombreDeClip,
   programaDe,
+  recorteDelExport,
   reponer,
   type SegProg,
   segundoDe,
@@ -714,8 +717,8 @@ export function MonitorRecortes(props: {
     mosaico: null as HTMLCanvasElement | null,
     lados: [] as HTMLCanvasElement[]
   })
-  /** El recorte (`crop`) de lo que enseña cada video: los lienzos lo pintan con él. */
-  const recortes = useRef(new WeakMap<HTMLMediaElement, CropClip | undefined>())
+  /** El tramo que enseña cada video: los lienzos pintan su recorte (`crop`). */
+  const recortes = useRef(new WeakMap<HTMLMediaElement, SegProg>())
   /** El tamaño del video exportado (`unir.py`): la rejilla de los píxeles de xfade. */
   const tamExport = useRef({ w: 1080, h: 1920 })
   /** Dónde va la reproducción (`reproduccion-clips.ts`). */
@@ -937,7 +940,7 @@ export function MonitorRecortes(props: {
   onTiempo.current = props.onTiempo
 
   function aplicarVisual(
-    v: HTMLMediaElement,
+    v: HTMLVideoElement,
     seg: SegProg | undefined,
     localOut: number,
     multOpacidad = 1,
@@ -950,7 +953,7 @@ export function MonitorRecortes(props: {
       return
     }
     const tf = transformDe(seg, localOut)
-    verRecorte(v, seg.crop)
+    verRecorte(v, seg)
     v.style.filter = filtroCss(tf, seg.color?.filtro)
     const trKf = `translate(${(tf.x * 100).toFixed(2)}%, ${(tf.y * 100).toFixed(2)}%) scale(${tf.escala.toFixed(3)}) rotate(${tf.rotacion.toFixed(1)}deg)`
     // La transición va por fuera de los keyframes, como en el export: mueve el cuadro ya transformado.
@@ -958,10 +961,21 @@ export function MonitorRecortes(props: {
     v.style.opacity = String(clamp(tf.opacidad * multOpacidad, 0, 1))
   }
 
-  /** El recorte del clip, como en el export: el pedazo de la fuente que llena el cuadro (`object-fit: cover` sobre él). */
-  function verRecorte(v: HTMLMediaElement, c: CropClip | undefined) {
-    recortes.current.set(v, c)
-    const pct = (n: number) => `${(Math.max(0, n) * 100).toFixed(2)}%`
+  /** Lo que mide la fuente del tramo `seg`, si `v` ya la enseña. Con un proxy, nada: redondear en sus píxeles se aparta más
+   *  que la fracción exacta, que se queda a menos de 2 px de la fuente (en el proxy, casi siempre menos de uno). */
+  function medidaDe(v: HTMLVideoElement, seg: SegProg): MedidaFuente | undefined {
+    const m = seg.imagen ? fotoDe(v) : v
+    if (!m || m.getAttribute('src') !== seg.src || seg.src.includes('/api/recortes/proxy?')) return undefined
+    const [w, h] = m instanceof HTMLVideoElement ? [m.videoWidth, m.videoHeight] : [m.naturalWidth, m.naturalHeight]
+    return w && h ? { w, h, entera: !!seg.imagen && esEntera(seg.src) } : undefined
+  }
+
+  /** El recorte del clip, como en el export: el pedazo de la fuente que llena el cuadro (`object-fit: cover` sobre él),
+   *  en los píxeles que toma FFmpeg. */
+  function verRecorte(v: HTMLVideoElement, seg: SegProg) {
+    recortes.current.set(v, seg)
+    const c = recorteDelExport(seg.crop, medidaDe(v, seg))
+    const pct = (n: number) => `${(Math.max(0, n) * 100).toFixed(4)}%`
     const caja = c ? `inset(${pct(c.y)} ${pct(1 - c.x - c.w)} ${pct(1 - c.y - c.h)} ${pct(c.x)})` : ''
     v.style.setProperty('object-view-box', caja)
   }
@@ -995,7 +1009,8 @@ export function MonitorRecortes(props: {
     const [vw, vh] = foto ? [foto.naturalWidth, foto.naturalHeight] : [v.videoWidth, v.videoHeight]
     if (!vw || !vh) return null
     const fuente: CanvasImageSource = foto ?? v
-    return { fuente, pedazo: encuadre(vw, vh, w, h, recortes.current.get(v)) }
+    const seg = recortes.current.get(v)
+    return { fuente, pedazo: encuadre(vw, vh, w, h, seg?.crop, seg && medidaDe(v, seg)) }
   }
 
   /**
@@ -1219,13 +1234,24 @@ export function MonitorRecortes(props: {
     listo?: () => void
   ) {
     const cambia = ponerFuente(env, v, seg)
+    // Con la fuente ya cargada, su recorte va en sus píxeles.
+    const encuadrar = () => {
+      if (recortes.current.get(v) !== seg) return
+      verRecorte(v, seg)
+      espejo()
+    }
     if (seg.imagen) {
       const f = fotoDe(v)
-      if (!listo || !f || f.complete) return listo?.()
-      return void f.decode().then(listo, listo)
+      const ya = () => {
+        encuadrar()
+        listo?.()
+      }
+      if (!f || f.complete) return ya()
+      return void f.decode().then(ya, ya)
     }
     destino.current.set(v, segundoDe(seg, local))
     const ir = () => {
+      encuadrar()
       const t = destino.current.get(v) ?? 0
       v.pause()
       if (!v.seeking && Math.abs(v.currentTime - t) < 0.001) return listo?.()
