@@ -576,11 +576,11 @@ test('un proyecto armado a mano es el mismo tras exportar, y el segundo MP4 dura
     assert.equal(antes.total, 2)
     // Solo el audio: no deja ningún MP4 y no cambia nada.
     const solo = await exportar({ soloAudio: 'wav' })
-    assert.equal(solo.estado, 'listo', solo.log)
+    assert.equal(solo.estado, 'listo', solo.log ?? '')
     assert.deepEqual(await linea(), antes)
 
     const uno = await exportar()
-    assert.equal(uno.estado, 'listo', uno.log)
+    assert.equal(uno.estado, 'listo', uno.log ?? '')
     assert.deepEqual(await linea(), antes)
     const primero = dura()
     assert.ok(Math.abs(primero - 2) < 0.1, String(primero))
@@ -589,11 +589,11 @@ test('un proyecto armado a mano es el mismo tras exportar, y el segundo MP4 dura
     const cancelado = await exportar({ exportar: { resolucion: '1080p' } }, () =>
       fetch(`${app.base}/api/recortes/cancelar`, { method: 'POST', body: JSON.stringify({ proyecto: suyo }) })
     )
-    assert.equal(cancelado.estado, 'interrumpido', cancelado.log)
+    assert.equal(cancelado.estado, 'interrumpido', cancelado.log ?? '')
     assert.deepEqual(await linea(), antes)
 
     const dos = await exportar({ exportar: { resolucion: '720p', fps: 24 } })
-    assert.equal(dos.estado, 'listo', dos.log)
+    assert.equal(dos.estado, 'listo', dos.log ?? '')
     assert.deepEqual(await linea(), antes)
     assert.ok(Math.abs(dura() - primero) < 0.1, `${dura()} s tras ${primero} s`)
     assert.ok(!fs.existsSync(join(suyo, 'revision', 'maestro.json')), 'nunca pasa por el export de `post`')
