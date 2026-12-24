@@ -1164,7 +1164,7 @@ test('tras un recorte, unir.py tampoco deja trozos ni líneas que se pisen, con 
   // Las dos copias del mínimo dicen lo mismo.
   assert.equal(minimo, MIN_LINEA_SUB)
   assert.deepEqual(py, proyectarSubtitulos(anclados, pos))
-  assert.equal(py[0].texto, 'ver cómo queda')
+  assert.equal(py[0].texto, 'a ver cómo queda')
   for (let i = 0; i + 1 < py.length; i++) assert.ok(py[i].fin <= py[i + 1].inicio, `${py[i].texto} pisa la siguiente`)
 })
 
@@ -1232,6 +1232,80 @@ test('la regla de la pista es la del export: `subtitulos_de_clips` y `proyectar_
   )
   assert.deepEqual(auto, ts)
   assert.deepEqual(proyectadas, proyectarSubtitulos(editadas, pos))
+})
+
+test('con líneas demasiado cortas y con cortes sin guardar, unir.py da la misma pista que el Editor (#321)', {
+  skip: !hay
+}, () => {
+  // mulberry32: siempre los mismos casos.
+  let semilla = 321
+  const azar = () => {
+    semilla = (semilla + 0x6d2b79f5) | 0
+    let x = Math.imul(semilla ^ (semilla >>> 15), 1 | semilla)
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+  }
+  const cent = (n: number) => Math.round(n * 100) / 100
+  const base = { volumen: 1, silencio: false, audioSeparado: false, fadeIn: 0, fadeOut: 0, transicion: '', quita: [] }
+  const clips = [clipDelEditor('esc-01', 12), clipDelEditor('esc-02', 4)]
+  const casos = [0.5, 1, 2, 4].flatMap((velocidad) =>
+    Array.from({ length: 60 }, (_, vuelta) => {
+      const oido: { start: number; end: number; text: string }[] = []
+      for (let t = azar(), n = 0; t < 11; ) {
+        const fin = cent(Math.min(12, t + 0.1 + azar() * 2.4))
+        const cuantas = 1 + Math.floor(azar() * 5)
+        oido.push({ start: cent(t), end: fin, text: Array.from({ length: cuantas }, () => `p${++n}`).join(' ') })
+        t = fin + (azar() < 0.5 ? 0 : azar() * 0.8)
+      }
+      // Uno de cada tres cortes, con transición: los bloques se solapan.
+      const corte = { t: cent(1 + azar() * 10), ...(vuelta % 3 ? {} : { transicion: 'dissolve' }) }
+      const pos = calcularPosiciones(clips, {
+        'esc-01': { ...base, desde: 0, hasta: 12, velocidad, cortes: [corte] },
+        'esc-02': { ...base, desde: 0, hasta: 4, cortes: [] }
+      } as Record<string, AjusteClip>)
+      const trans = { 'esc-01': oido, 'esc-02': [{ start: 0, end: 1, text: 'final' }] }
+      const bloques = pos.eff.map((e, i) => ({
+        clip: e.c.nombre,
+        segs: e.segs,
+        S: pos.S[i],
+        vel: e.vel,
+        normal: e.congelarEn === undefined && !e.reversa
+      }))
+      // La guardada es la del montaje sin el corte, a la velocidad normal: cambia todo lo que puede cambiar.
+      const guardada = subtitulosDeClips(calcularPosiciones(clips, {}), trans)
+      return { pos, bloques, trans, guardada }
+    })
+  )
+  const entrada = join(carpeta, 'paridad-321.json')
+  writeFileSync(
+    entrada,
+    JSON.stringify(casos.map(({ bloques, trans, guardada }) => ({ bloques, trans, guardada }))),
+    'utf8'
+  )
+  const codigo = [
+    'import json, sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'casos = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))',
+    'print(json.dumps([[unir.subtitulos_de_clips(c["bloques"], c["trans"]),',
+    '                   unir.proyectar_subtitulos(c["guardada"], c["bloques"])] for c in casos]))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), entrada], {
+    encoding: 'utf8',
+    cwd: carpeta,
+    maxBuffer: 64 * 1024 * 1024
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const py = JSON.parse(r.stdout) as [SubtituloItem[], SubtituloItem[]][]
+  casos.forEach(({ pos, trans, guardada }, i) => {
+    assert.deepEqual(py[i][0], subtitulosDeClips(pos, trans), `la automática, caso ${i}`)
+    assert.deepEqual(py[i][1], proyectarSubtitulos(guardada, pos), `la guardada, caso ${i}`)
+    // Y no falta ni se repite nada de lo que se oye (en una transición, dos líneas pueden sonar a la vez).
+    const palabras = (textos: string[]) => textos.join(' ').split(' ').sort()
+    const dicho = palabras([...trans['esc-01'], ...trans['esc-02']].map((s) => s.text))
+    assert.deepEqual(palabras(py[i][0].map((s) => s.texto)), dicho, `las palabras, caso ${i}`)
+  })
 })
 
 /*
