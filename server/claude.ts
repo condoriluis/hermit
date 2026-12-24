@@ -13,7 +13,7 @@ import {
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, Inbox, sinArrancar, stringify, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
 import { herramientasIdeas } from './ideas/mcp.ts' // ideas
-import { OPCIONES } from './instrucciones.ts'
+import { conEstudio, OPCIONES } from './instrucciones.ts'
 import { navegadorAgente } from './navegador-agente.ts'
 import { mcpVoz } from './voz/index.ts'
 import { mcpFlow } from './flow/index.ts'
@@ -152,7 +152,7 @@ export function startClaude(opts: AgentOptions): AgentRun {
       settingSources: ['user', 'project', 'local'],
       // Lo que su card nunca usó, fuera del contexto: un servidor entero (`mcp__openseo`) o una herramienta.
       disallowedTools: opts.sinHerramientas,
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: OPCIONES },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: conEstudio(OPCIONES, opts.estudio) },
       // El guionista: Opus que escribe un solo archivo de un resumen, sin más herramientas que Write. Con todas, el que
       // escribía el guion de un video arrancaba con 38 mil tokens y costaba $0,26 por 100 palabras (6-nov).
       ...(deepseek ? {} : { agents: { guionista: GUIONISTA } }),

@@ -8,7 +8,7 @@ import { OpenCode, type OpenCodeClient, type OpenCodeEvent } from '@opencode/cli
 import type { Model, Tokens } from '../shared/types.ts'
 import type { AgentOptions, AgentRun, SkillRef } from './agent.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
-import { INSTRUCCIONES } from './instrucciones.ts'
+import { conEstudio, INSTRUCCIONES } from './instrucciones.ts'
 import { navegadorAgente } from './navegador-agente.ts'
 import { mcpVoz } from './voz/index.ts'
 import { mcpFlow } from './flow/index.ts'
@@ -474,7 +474,11 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     sesion = viva
     if (cerrado) return
     s.oyentes.set(sesion, oir)
-    await c.session.instructions.entry.put({ sessionID: sesion, key: 'hermit', value: INSTRUCCIONES })
+    await c.session.instructions.entry.put({
+      sessionID: sesion,
+      key: 'hermit',
+      value: conEstudio(INSTRUCCIONES, opts.estudio)
+    })
     // Si el navegador no arranca, el hilo sigue sin él.
     await Promise.all(
       Object.entries(servidoresMcp).map(([nombre, srv]) =>

@@ -957,6 +957,7 @@ export class Sessions {
       hilo: meta.id,
       conLlave,
       sinHerramientas: this.sinHerramientas(meta),
+      estudio: this.esVideo(meta),
       onEvent: (event) => this.emit(meta.id, event),
       onDraft: (draft) => this.pushDraft(meta.id, draft),
       // Un proceso muerto no recibe nada: se olvida, y el siguiente mensaje abre otro que retoma la sesión. Si se cayó,

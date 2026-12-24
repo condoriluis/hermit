@@ -8,7 +8,7 @@ import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
 import { comandoAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
-import { conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
 import { matarArbol } from './rpc-lineas.ts'
 
 /**
@@ -300,7 +300,7 @@ export function startPi(opts: AgentOptions): AgentRun {
     '--extension',
     extension(),
     '--append-system-prompt',
-    INSTRUCCIONES,
+    conEstudio(INSTRUCCIONES, opts.estudio),
     ...(opts.resume ? ['--session', opts.resume] : [])
   ]
   const env = { ...entornoAgente('pi'), HERMIT_MCP: JSON.stringify(mcpHermit(opts.lote, opts.hilo)) }
