@@ -2526,7 +2526,8 @@ test('una imagen encima va en el MP4 donde dice `cajaDeImagen`: quieta, girada, 
     }))
   )
   assert.deepEqual(normalizarImagenes(imagenes), imagenes, 'el modelo las guarda tal cual')
-  const archivos = { 'foto.png': 'color=white:s=300x200,format=rgba', 'alta.png': 'color=white:s=200x260' }
+  // En RGB desde el principio: en un Mac con Apple Silicon, FFmpeg pasa el blanco de YUV a RGB algo más oscuro.
+  const archivos = { 'foto.png': 'color=white:s=300x200,format=rgba', 'alta.png': 'color=white:s=200x260,format=rgb24' }
   const proyecto = proyectoConImagenes('imagenes-cuenta', { imagenes }, archivos)
   // En 720p y en 1080p, en el mismo sitio del cuadro.
   for (const resolucion of ['720p', '1080p']) {
@@ -2571,7 +2572,7 @@ test('muchos keyframes no caben en la línea de comandos: el grafo va en un arch
   const proyecto = proyectoConImagenes(
     'imagenes-largo',
     { imagenes: [detras, delante] },
-    { 'foto.png': 'color=white:s=300x200' }
+    { 'foto.png': 'color=white:s=300x200,format=rgb24' }
   )
   const r = unirConImagenes(proyecto)
   assert.equal(r.estado, 0, r.salida)
