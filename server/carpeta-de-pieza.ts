@@ -5,7 +5,7 @@
 import { readdirSync } from 'node:fs'
 import { dos } from '../shared/formato.ts'
 import type { Card } from '../shared/types.ts'
-import { mismaCwd } from './etapas.ts'
+import { mismaCwd } from './carpetas.ts'
 import type { Sessions } from './sessions.ts'
 
 /** Lo que se dice al pedir un video y no dice de qué va: no entra en el nombre de su carpeta. */

@@ -9,7 +9,7 @@ import {
   type Red,
   type SessionMeta
 } from '../../shared/types'
-import { api, bajarArchivo, subirArchivo } from './api'
+import { api, bajarArchivo, ErrorApi, subirArchivo } from './api'
 import { notificar } from './avisos'
 import { Confirm } from './Confirm'
 import { Picker } from './Composer'
@@ -869,6 +869,11 @@ function NuevaPublicacion({
   const [error, setError] = useState('')
   // Cuántas veces se eligió o se quitó la foto: si cambia mientras baja la de la galería, esa ya no se quiere.
   const eleccion = useRef(0)
+  // De qué post se trata: con él, el servidor sabe que reintentar es el mismo y no lo repite donde ya quedó.
+  const [idPost] = useState(() => borrador?.id ?? crypto.randomUUID())
+  // Las páginas donde ya quedó, si otra falló, con su hora.
+  const [hechas, setHechas] = useState<Record<string, string>>({})
+  const faltan = [...sel].filter((id) => !hechas[id]).length
   const texto = textos[paginaTexto] ?? ''
 
   // El siguiente hueco de cada página elegida, para enseñarlo antes de programar.
@@ -947,7 +952,15 @@ function NuevaPublicacion({
       }
       const r = await api<{ ok: true; posts: { ref: string; pagina: string; cuando: string }[] }>(
         '/api/redes/facebook/programar',
-        { texto, link: link.trim() || undefined, foto, paginas: [...sel], porPagina: textos, hilo: borrador?.hilo }
+        {
+          texto,
+          link: link.trim() || undefined,
+          foto,
+          paginas: [...sel],
+          porPagina: textos,
+          hilo: borrador?.hilo,
+          borrador: idPost
+        }
       )
       // Notificación suave de que se programó
       const nombres = paginas.filter((p) => sel.has(p.id)).map((p) => p.nombre)
@@ -965,6 +978,12 @@ function NuevaPublicacion({
     } catch (e) {
       setError(mensaje(e))
       setEnviando(false)
+      // Lo que sí quedó se ve ya en el diálogo y, detrás, en la lista.
+      const posts = e instanceof ErrorApi ? (e.datos?.posts as { pagina: string; cuando: string }[] | undefined) : []
+      if (posts?.length) {
+        setHechas((h) => ({ ...h, ...Object.fromEntries(posts.map((p) => [p.pagina, p.cuando])) }))
+        emitir('redes-releer')
+      }
     }
   }
 
@@ -986,7 +1005,7 @@ function NuevaPublicacion({
             Cancelar
           </button>
           <button className="primary" disabled={enviando || !listos} onClick={programar}>
-            {enviando ? 'Programando…' : `Programar en ${sel.size || ''} ${sel.size === 1 ? 'página' : 'páginas'}`}
+            {enviando ? 'Programando…' : `Programar en ${faltan || ''} ${faltan === 1 ? 'página' : 'páginas'}`}
           </button>
         </>
       }
@@ -1107,7 +1126,11 @@ function NuevaPublicacion({
               <div className="publicacion-huecos">
                 {[...sel].map((id) => {
                   const p = paginas.find((x) => x.id === id)!
-                  return huecos[id] ? (
+                  return hechas[id] ? (
+                    <span key={id} className="muted small">
+                      {p.nombre} → ya programada, {cuandoLocal(hechas[id])}
+                    </span>
+                  ) : huecos[id] ? (
                     <span key={id} className="muted small">
                       {p.nombre} → {cuandoLocal(huecos[id])}
                     </span>
@@ -1550,7 +1573,8 @@ function ComentarioFila({
         </span>
         {!c.mio && analisis?.clasificacion && (
           <span
-            className={`comentario-ia ${analisis.categoria === 'OPORTUNIDAD' ? ' oportunidad' : analisis.categoria === 'PELGROSO' ? ' peligroso' : ''}`}
+            // «PELGROSO»: así quedaron guardados los análisis de antes.
+            className={`comentario-ia ${analisis.categoria === 'OPORTUNIDAD' ? ' oportunidad' : /^PELI?GROSO$/.test(analisis.categoria ?? '') ? ' peligroso' : ''}`}
             title={analisis.razon ?? 'Análisis de la IA'}
           >
             {analisis.clasificacion}

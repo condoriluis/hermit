@@ -20,7 +20,7 @@ import { type Card, esDeVideo } from '../../shared/types.ts'
 import { carpetasDelHilo, dentroDe, moverProyectos, rutaReal } from '../borrar-hilo.ts'
 import { carpetaDePieza } from '../carpeta-de-pieza.ts'
 import { tituloCorto } from '../claude.ts'
-import { mismaCwd } from '../etapas.ts'
+import { mismaCwd, NO_SE_BORRO, seEscribe } from '../carpetas.ts'
 import { estadoRecursos } from '../gobernador.ts'
 import { cuerpo as body, json as send } from '../http.ts'
 import { permite } from '../permisos.ts'
@@ -361,6 +361,7 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       c.sessions.remove(id, () => {
         if (!conArchivos) return
         if (videos.length) {
+          if (videos.some((carpeta) => seEscribe(carpeta, c.escribiendo()))) throw new Error(NO_SE_BORRO)
           // Un video que espera subirse a Redes o a YouTube no se borra: la subida se quedaría sin archivo.
           const enCola = [...c.publicar.rutasEnCola(), ...(c.subirLargos?.rutasEnCola() ?? [])]
           if (

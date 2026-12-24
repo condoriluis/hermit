@@ -71,6 +71,8 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
     () => {}
   )
   let trabajandoRuta = ''
+  /** Dónde escribe Hermit sin agente. */
+  let escribiendo: string[] = []
   t.mock.method(sessions, 'list', () =>
     trabajandoRuta
       ? [
@@ -191,7 +193,8 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
         }
       },
       undefined,
-      papelera
+      papelera,
+      () => escribiendo
     )
   servicio = crear()
   t.after(async () => {
@@ -392,9 +395,26 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
   )
   assert.equal(subidos.filter((v: { eliminable: boolean }) => v.eliminable).length, 2)
   trabajandoRuta = subidos[0].ruta
-  assert.deepEqual(JSON.parse((await pedir('/eliminar', { videos: [subidos[0]] })).texto), { borrados: 0, quedan: 1 })
+  assert.deepEqual(JSON.parse((await pedir('/eliminar', { videos: [subidos[0]] })).texto), {
+    borrados: 0,
+    quedan: 1,
+    motivo: 'un agente trabaja en su carpeta'
+  })
   assert.equal(enviadosPapelera.length, 0)
   trabajandoRuta = ''
+  // Tampoco mientras se renderiza, se exporta o se subtitula sin agente. Los de otras carpetas no cuentan: abajo, con
+  // la vecina escribiéndose, los dos van a la Papelera.
+  const suya = resolve(subidos[0].ruta, '..')
+  for (const donde of [suya, join(suya, 'editor', 'video'), subidos[0].ruta]) {
+    escribiendo = [donde]
+    assert.deepEqual(JSON.parse((await pedir('/eliminar', { videos: [subidos[0]] })).texto), {
+      borrados: 0,
+      quedan: 1,
+      motivo: 'se está renderizando, exportando o subtitulando un video de su carpeta'
+    })
+  }
+  assert.equal(enviadosPapelera.length, 0)
+  escribiendo = [`${suya}-2`]
   const obsoleto = await pedir('/eliminar', { videos: [{ ...subidos[0], huella: 'f'.repeat(64) }] })
   assert.deepEqual(JSON.parse(obsoleto.texto), { borrados: 0, quedan: 1 })
   const ajeno = await pedir('/eliminar', {

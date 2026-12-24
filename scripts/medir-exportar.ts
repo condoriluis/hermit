@@ -317,7 +317,7 @@ async function exportar(base: string, proyecto: string): Promise<Medida> {
     e = await (await fetch(`${base}/api/recortes/estado?proyecto=${encodeURIComponent(proyecto)}`)).json()
   }
   if (e.estado !== 'listo') throw new Error(`El export acabó en «${e.estado}»:\n${e.log}`)
-  // Sin MP4 anterior, `unir.py` lo nombra por la carpeta del proyecto (`nombreDelVideo` de `server/recortes.ts`).
+  // Sin MP4 anterior, `unir.py` lo nombra por la carpeta del proyecto (`nombreDelVideo` de `server/recortes/plan.ts`).
   const mp4 = join(proyecto, 'out', `${CARD}-${basename(proyecto)}.mp4`)
   return { ...(await revisar(mp4)), etapas: e.etapas ?? [], total: ((e.fin ?? 0) - (e.inicio ?? 0)) / 1000 }
 }

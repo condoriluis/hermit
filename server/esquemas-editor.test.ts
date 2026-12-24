@@ -1,9 +1,9 @@
 /**
- * Los cuerpos del Editor y de las galerías (fase 5.7 de la Spec 5): `server/etapas.ts`, `server/recortes.ts`,
- * `server/subtitulos.ts` y la pista que se sube (`server/video-de-imagen.ts`). El que manda cada cliente de hoy (la web
- * y el MCP del Editor) llega a la ruta; una forma equivocada es 400 con el nombre del campo, y uno que pasa del tope es
- * 413 y el cliente lo lee. Lo que guarda el Editor no se rechaza nunca: tampoco el de una versión vieja, ni uno con
- * campos que esta no conoce, y lo escrito es lo mismo que antes de tener esquema.
+ * Los cuerpos del Editor y de las galerías (fase 5.7 de la Spec 5): `server/etapas.ts`, `server/piezas.ts`,
+ * `server/recortes.ts`, `server/subtitulos.ts` y la pista que se sube (`server/video-de-imagen.ts`). El que manda cada
+ * cliente de hoy (la web y el MCP del Editor) llega a la ruta; una forma equivocada es 400 con el nombre del campo, y uno
+ * que pasa del tope es 413 y el cliente lo lee. Lo que guarda el Editor no se rechaza nunca: tampoco el de una versión
+ * vieja, ni uno con campos que esta no conoce, y lo escrito es lo mismo que antes de tener esquema.
  *
  * Todo va por HTTP de verdad, con los errores contestados como en `server/index.ts`. Nada lanza un agente, un export ni
  * FFmpeg: los cuerpos que lo harían se prueban por un camino que contesta antes.
@@ -16,7 +16,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
 import type { Card, SessionMeta } from '../shared/types.ts'
-import { etapasApi, piezasApi } from './etapas.ts'
+import { etapasApi } from './etapas.ts'
+import { piezasApi } from './piezas.ts'
 import { json, responderError } from './http.ts'
 import { recortes } from './recortes.ts'
 import type { Sessions } from './sessions.ts'
