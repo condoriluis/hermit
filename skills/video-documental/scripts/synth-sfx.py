@@ -21,8 +21,13 @@ Every file peaks at -1 dBFS, 48 kHz, 16-bit stereo, like the originals it stands
 
 Needs python3 + numpy only.
 """
-import json, os, wave
+import os, sys, wave
+from pathlib import Path
+
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'video-base' / 'scripts'))
+from disco import guardar_json  # noqa: E402
 
 SR = 48000
 OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'sfx'))
@@ -498,8 +503,7 @@ def main():
                                         'peak_ms': round(int(np.argmax(np.abs(m))) / SR * 1000, 1),
                                         'rms20_peak_dbfs': round(rms20_peak_db(m), 2)}
             print(f'wrote sfx/{group}/{name}.wav  {peaks[f"{group}/{name}"]["len_ms"]:.0f} ms')
-    with open(os.path.join(OUT, 'peaks.json'), 'w') as f:
-        json.dump(peaks, f, indent=1)
+    guardar_json(os.path.join(OUT, 'peaks.json'), peaks, salto=False)
     print('wrote sfx/peaks.json')
 
 

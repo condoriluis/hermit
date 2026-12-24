@@ -56,6 +56,17 @@ def copias(vid: str, carpeta: Path) -> list[Path]:
     return halladas
 
 
+def entera(transcripcion: Path) -> bool:
+    """Si está y se puede leer: una escritura cortada pudo dejarla a medias."""
+    if not transcripcion.exists():
+        return False
+    try:
+        json.loads(transcripcion.read_text(encoding="utf8"))
+    except ValueError:
+        return False
+    return True
+
+
 def enlazar(origen: Path, carpeta: Path, archivos: tuple[str, ...]) -> None:
     """Un enlace duro no vuelve a ocupar los GB del video; si no se puede (otra unidad), una copia."""
     for a in archivos:
@@ -130,6 +141,10 @@ def main() -> None:
     url, carpeta = sys.argv[1], Path(sys.argv[2]).resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
     video, t = carpeta / "video.mp4", carpeta / "transcripcion.json"
+    if t.exists() and not entera(t):
+        print("la transcripción de antes está dañada: se hace otra vez", flush=True)
+        # Se quita, no se pisa: puede ser un enlace duro a la de otro vídeo.
+        t.unlink()
     yt = YOUTUBE.search(url)
     otras = copias(yt.group(1), carpeta) if yt and not (video.exists() and t.exists()) else []
     if not video.exists():
@@ -147,7 +162,7 @@ def main() -> None:
 
     voz = carpeta / "voz.wav"
     if not t.exists():
-        hecha = next((d for d in otras if (d / "transcripcion.json").exists() and (d / "voz.wav").exists()), None)
+        hecha = next((d for d in otras if entera(d / "transcripcion.json") and (d / "voz.wav").exists()), None)
         if hecha:
             enlazar(hecha, carpeta, tuple(a for a in ("voz.wav", "transcripcion.json") if not (carpeta / a).exists()))
     if not voz.exists():
