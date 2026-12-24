@@ -1,5 +1,5 @@
 // Temporal (#368): repite la portada sobre videos HEVC y dice en qué paso se rinde. No llega al PR.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { availableParallelism, tmpdir } from 'node:os'
@@ -12,16 +12,18 @@ const correr = (c, a) => new Promise((ok) => {
   p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d))
   p.on('close', (status, senal) => ok({ status, senal, out, err }))
 })
-// La copia instrumentada: el mismo portada.mjs, que además cuenta cada intento.
-let fuente = readFileSync(join(scripts, 'portada.mjs'), 'utf8')
+// El de antes (el de la rama base), que además cuenta cada intento, y el de ahora, tal cual.
+let fuente = execFileSync('git', ['show', 'e93ab40:skills/video-base/scripts/portada.mjs'], { encoding: 'utf8' })
 const poner = (a, b) => { if (!fuente.includes(a)) throw new Error(`no está: ${a}`); fuente = fuente.replace(a, () => b) }
-if (process.argv[3] !== 'final') {
-  poner('  if (!crf) return false', `  console.error('SONDEO ' + JSON.stringify({ paso: 'crf', crf, ajustes: ajustesDelEncoder().slice(0, 300) }))\n  if (!crf) return false`)
-  poner('    return extradata(portada) === objetivo', `    const suyo = extradata(portada)\n    console.error('SONDEO ' + JSON.stringify({ paso: 'cabeceras', p, propios, igual: suyo === objetivo, suyo, objetivo }))\n    return suyo === objetivo`)
-  poner('  return Number(hecho.nb_frames)', `  console.error('SONDEO ' + JSON.stringify({ paso: 'cuadros', hecho: hecho.nb_frames, antes: v.nb_frames }))\n  return Number(hecho.nb_frames)`)
-}
+poner('  if (!crf) return false', `  console.error('SONDEO ' + JSON.stringify({ paso: 'crf', crf, ajustes: ajustesDelEncoder().slice(0, 300) }))\n  if (!crf) return false`)
+poner('    return extradata(portada) === objetivo', `    const suyo = extradata(portada)\n    console.error('SONDEO ' + JSON.stringify({ paso: 'cabeceras', p, propios, igual: suyo === objetivo, suyo, objetivo }))\n    return suyo === objetivo`)
+poner('  return Number(hecho.nb_frames)', `  console.error('SONDEO ' + JSON.stringify({ paso: 'cuadros', hecho: hecho.nb_frames, antes: v.nb_frames }))\n  return Number(hecho.nb_frames)`)
 const copia = join(scripts, 'portada-sondeo.mjs')
 writeFileSync(copia, fuente)
+const imagenes = async (f) => {
+  const r = await correr('ffmpeg', ['-nostdin', '-v', 'error', '-i', f, '-map', '0:v', '-f', 'framemd5', '-'])
+  return { err: r.err.trim(), md5: r.out.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').at(-1).trim()) }
+}
 const bytes = (x) => Buffer.from((x ?? '').split('\n').map((l) => l.slice(10, 49).replace(/ /g, '')).join(''), 'hex')
 /** Las cabeceras de un hvcC por tipo: VPS 32, SPS 33, PPS 34 y SEI 39. */
 function partes(b) {
@@ -48,9 +50,9 @@ const contar = (quien, b) => {
   const t = texto(b), k = `${quien} ${createHash('md5').update(b).digest('hex').slice(0, 8)} ${/frame-threads=\S+/.exec(t)?.[0]} ${/numa-pools=\S+/.exec(t)?.[0]} ${/(no-)?wpp/.exec(t)?.[0]}`
   vistos.set(k, (vistos.get(k) ?? 0) + 1)
 }
-let n = 0, malos = 0
+let n = 0, malos = 0, malosAhora = 0
 for (const [juntos, segundos] of fases) {
-  const fin = Date.now() + segundos * 1000, antes = [n, malos]
+  const fin = Date.now() + segundos * 1000, antes = [n, malos, malosAhora]
   await Promise.all(Array.from({ length: juntos }, async () => {
     while (Date.now() < fin) {
       const yo = ++n, d = join(base, String(yo)); mkdirSync(d)
@@ -59,13 +61,18 @@ for (const [juntos, segundos] of fases) {
         '-c:v', 'libx265', '-crf', '22', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', '-c:a', 'aac', '-shortest', video])
       if (h.status !== 0) { console.log(`#${yo} el video no salió`, h.status, h.senal, h.err.slice(-500)); continue }
       copyFileSync(video, original)
+      const nuevo = join(d, 'n.mp4'); copyFileSync(video, nuevo)
       const r = await correr('node', [copia, video, imagen])
+      const ahora = await correr('node', [join(scripts, 'portada.mjs'), nuevo, imagen])
+      if (!ahora.out.includes('sin recodificar')) { malosAhora++; console.log(`#${yo} AHORA RECODIFICÓ: ${ahora.status} ${ahora.err.slice(0, 800)}`) }
       const pasos = r.err.split('\n').filter((l) => l.startsWith('SONDEO ')).map((l) => JSON.parse(l.slice(7)))
       const cab = pasos.filter((p) => p.paso === 'cabeceras')
       if (cab[0]) { contar('video', bytes(cab[0].objetivo)); contar('portada', bytes(cab[0].suyo)) }
       if (!r.out.includes('sin recodificar')) {
         malos++
         console.log(`#${yo} (${juntos} a la vez) RECODIFICÓ. Salida: ${r.status} ${r.out.trim()} | ${r.err.split('\n').filter((l) => l && !l.startsWith('SONDEO ')).join(' / ').slice(0, 800)}`)
+        const [x, y] = [await imagenes(original), await imagenes(nuevo)]
+        console.log(`   el de ahora: ${ahora.out.trim().split(', ').at(-1)}; ${y.md5.length} imágenes, las del video idénticas: ${x.md5.join() === y.md5.slice(1).join()}, errores: [${x.err}${y.err}]`)
         if (malos <= 6) {
           for (const p of pasos) {
             if (p.paso !== 'cabeceras') console.log('  ', JSON.stringify(p))
@@ -79,8 +86,8 @@ for (const [juntos, segundos] of fases) {
       rmSync(d, { recursive: true, force: true })
     }
   }))
-  console.log(`${juntos} a la vez: ${n - antes[0]} repeticiones, ${malos - antes[1]} recodificadas`)
+  console.log(`${juntos} a la vez: ${n - antes[0]} repeticiones, ${malos - antes[1]} recodificadas antes y ${malosAhora - antes[2]} ahora`)
 }
-console.log(`TOTAL: ${n} repeticiones, ${malos} recodificadas`)
+console.log(`TOTAL: ${n} repeticiones, ${malos} recodificadas antes y ${malosAhora} ahora`)
 for (const [k, c] of [...vistos].sort((a, b) => b[1] - a[1])) console.log(`  ${c} × ${k}`)
 rmSync(base, { recursive: true, force: true }); rmSync(copia)

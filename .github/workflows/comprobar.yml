@@ -21,9 +21,11 @@ concurrency:
 jobs:
   sondeo:
     runs-on: macos-15
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 24.18.0
@@ -45,4 +47,4 @@ jobs:
           chmod +x "$dir/ffmpeg" "$dir/ffprobe"
           echo "$dir" >> "$GITHUB_PATH"
       - run: ffmpeg -version && sysctl hw.ncpu hw.availcpu hw.activecpu hw.logicalcpu hw.physicalcpu machdep.cpu.brand_string
-      - run: node .github/sondeo-hevc.mjs
+      - run: node .github/sondeo-hevc.mjs 1:20,6:100,12:80
