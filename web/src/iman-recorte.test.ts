@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
-import type { AjusteClip } from '../../shared/recortes.ts'
+import {
+  type AjusteClip,
+  calcularPosiciones,
+  duracionesDe,
+  normalizarFuentes,
+  normalizarRecortes
+} from '../../shared/recortes.ts'
 import { componentes, type Nodo } from './react-de-prueba'
 
 /**
- * El imán al recortar un clip y el arrastre que se cancela (issue 482). Sin navegador: el Editor y la línea de tiempo de
- * verdad, con la edición que contestaría el servidor; el puntero se repite como lo despachan React y la ventana.
+ * El imán al recortar un clip y el arrastre que se cancela (issue 482), la foto que se alarga por su borde y los topes de
+ * los bordes de audios y textos (issue 488). Sin navegador: el Editor y la línea de tiempo de verdad, con la edición que
+ * contestaría el servidor; el puntero se repite como lo despachan React y la ventana.
  */
 const ventana = new EventTarget()
 let edicion: object = {}
+/** Lo que dura cada archivo de audio, y lo último que el Editor guardó. */
+let archivos: { src: string; duracion: number }[] = []
+let guardado: Record<string, unknown> | undefined
 Object.assign(globalThis, {
   window: globalThis,
   addEventListener: ventana.addEventListener.bind(ventana),
@@ -16,8 +26,13 @@ Object.assign(globalThis, {
   requestAnimationFrame: (f: () => void) => f(),
   location: { hash: '', search: '', pathname: '/' },
   localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-  fetch: async (url: string) => Response.json(`${url}`.startsWith('/api/recortes?') ? edicion : { fuentes: {} }),
+  fetch: async (url: string, o?: { body?: unknown }) => {
+    if (`${url}` === '/api/recortes' && o?.body) guardado = JSON.parse(`${o.body}`).recortes
+    if (`${url}`.startsWith('/api/recortes/audios?')) return Response.json({ audios: archivos })
+    return Response.json(`${url}`.startsWith('/api/recortes?') ? edicion : { fuentes: {} })
+  },
   document: { elementsFromPoint: () => [] },
+  Image: class {},
   ResizeObserver: class {
     observe() {}
     unobserve() {}
@@ -32,8 +47,10 @@ type PropsLinea = {
   escenas: Escena[]
   textos: Escena[]
   audios: Escena[]
+  imagenes: Escena[]
+  efectos: Escena[]
   reloj: { set(t: number): void }
-  editar?: { snapGuia: number | null }
+  editar?: { snapGuia: number | null; undo(): void }
 }
 type Elemento = { type: unknown; props: { className?: string; ref?: { current: unknown }; children?: unknown } }
 const { montar, jsx, Editor, LineaDeTiempo } = await componentes<{
@@ -134,14 +151,22 @@ async function editor(t: TestContext, clips: ClipDePrueba[], resto: object = {})
       assert.ok(e, id)
       return red(e.desde)
     },
+    /** Dónde empieza y acaba el texto, el audio, la imagen o el efecto `id`. */
+    async tramo(id: string) {
+      await ver()
+      const e = [...props.textos, ...props.audios, ...props.imagenes, ...props.efectos].find((x) => x.id === id)
+      assert.ok(e, id)
+      return [red(e.desde), red(e.hasta)]
+    },
+    deshacer: () => props.editar?.undo(),
     /** Aprieta el borde `lado` del bloque `id`, o la pieza `id` entera, y devuelve cómo mover ese puntero, en segundos
      *  desde donde se apretó. */
     async apretar(id: string, lado: 'ini' | 'fin' | 'pieza' = 'fin') {
       await ver()
       porSeg = ANCHO / props.duracion
       const suyo = nodos.find((n) => n.props['data-id'] === id)
-      const i = nodos.filter((n) => clase(n, 'clip')).indexOf(suyo as Nodo)
-      const nodo = lado === 'pieza' ? suyo : nodos.filter((n) => clase(n, 'clip-borde') && clase(n, lado))[i]
+      const esBorde = (n: Nodo) => (clase(n, 'clip-borde') || clase(n, 'audio-borde')) && clase(n, lado)
+      const nodo = lado === 'pieza' ? suyo : nodos.find((n) => esBorde(n) && n.sitio.startsWith(`${suyo?.sitio}/`))
       const el = {
         ...caja,
         classList: { add() {}, remove() {} },
@@ -152,7 +177,9 @@ async function editor(t: TestContext, clips: ClipDePrueba[], resto: object = {})
       assert.ok(nodo, id)
       ;(nodo.props.onPointerDown as (e: object) => void)({ ...e, target: el, currentTarget: el })
       // La vista ve el puntero sobre el borde que se apretó.
-      const suyo0 = props.escenas.find((x) => x.id === id)
+      const suyo0 = [...props.escenas, ...props.textos, ...props.audios, ...props.imagenes, ...props.efectos].find(
+        (x) => x.id === id
+      )
       const puntero0 = (lado === 'ini' ? suyo0?.desde : suyo0?.hasta) ?? 0
       const enVentana = (tipo: string, datos: object) =>
         ventana.dispatchEvent(Object.assign(new Event(tipo), { pointerId: 1, buttons: 1, clientY: 50, ...datos }))
@@ -339,4 +366,196 @@ test('al soltar cuenta la posición de soltar, no la del último movimiento', as
   await p.mover(-2.4)
   p.soltar(-3.4)
   assert.deepEqual(await ed.bloque('a'), [0, 6.6])
+})
+
+/** Un video de 10 s y, al final, una foto de 6: un proyecto armado a mano. */
+const FOTO = { nombre: 'imagen-1', ruta: 'imagenes/f.png', tipo: 'imagen' as const, duracion: 6, hasta: 6 }
+const FUENTES = { fuentes: [{ id: 'imagen-1', ruta: 'imagenes/f.png', tipo: 'imagen' }] }
+
+test('una foto de la pista principal crece por su borde final, con el imán y sin tope, y se deshace de una vez', async (t) => {
+  const musica = { id: 'm', nombre: 'm', src: '/p/m.mp3', inicio: 0, fin: 8.6, en: 10, volumen: 1, silencio: false }
+  const ed = await editor(t, [DOS[0], FOTO], { ...FUENTES, audios: [musica] })
+  assert.deepEqual(await ed.bloque('imagen-1'), [10, 16])
+  const p = await ed.apretar('imagen-1')
+  await p.mover(1.4)
+  assert.deepEqual([await ed.bloque('imagen-1'), await ed.guia()], [[10, 17.4], null])
+  await p.mover(2.5)
+  assert.deepEqual([await ed.bloque('imagen-1'), await ed.guia()], [[10, 18.6], 18.6], 'pega al final de la música')
+  await p.mover(-20)
+  assert.deepEqual([await ed.bloque('imagen-1'), await ed.guia()], [[10, 10.5], null], 'lo mínimo de un clip')
+  await p.mover(45.4)
+  p.soltar(45.4)
+  assert.deepEqual(await ed.bloque('imagen-1'), [10, 61.4], 'no tiene los 30 s de un cuadro congelado')
+  ed.deshacer()
+  assert.deepEqual(await ed.bloque('imagen-1'), [10, 16])
+})
+
+test('una foto en medio empuja lo que sigue, y vuelve a crecer desde lo que ya creció', async (t) => {
+  const ed = await editor(t, [FOTO, DOS[0]], FUENTES)
+  for (const [mover, hasta] of [
+    [3.4, 9.4],
+    [4.1, 13.5]
+  ]) {
+    const p = await ed.apretar('imagen-1')
+    await p.mover(mover, { shiftKey: true })
+    p.cancelar()
+    assert.deepEqual(await ed.bloque('imagen-1'), [0, hasta])
+    assert.deepEqual(await ed.bloque('a'), [hasta, hasta + 10])
+  }
+})
+
+test('por su inicio, una foto se acorta y vuelve, y no pasa de donde empieza', async (t) => {
+  const ed = await editor(t, [DOS[0], FOTO], FUENTES)
+  const p = await ed.apretar('imagen-1', 'ini')
+  await p.mover(2.4)
+  assert.deepEqual(await ed.bloque('imagen-1'), [10, 13.6])
+  await p.mover(-3)
+  assert.deepEqual([await ed.bloque('imagen-1'), await ed.guia()], [[10, 16], null])
+})
+
+test('una foto cortada crece por el borde de su última mitad', async (t) => {
+  const ed = await editor(t, [DOS[0], { ...FOTO, cortes: [{ t: 2 }] }], FUENTES)
+  const p = await ed.apretar('imagen-1#1')
+  await p.mover(5.4)
+  assert.deepEqual(await ed.bloque('imagen-1#0'), [10, 12])
+  assert.deepEqual(await ed.bloque('imagen-1#1'), [12, 21.4])
+})
+
+test('lo que se guarda de una foto alargada dura en el servidor lo mismo que en la línea', async (t) => {
+  const ed = await editor(t, [DOS[0], FOTO], FUENTES)
+  const p = await ed.apretar('imagen-1')
+  await p.mover(3.4)
+  p.soltar(3.4)
+  assert.deepEqual(await ed.bloque('imagen-1'), [10, 19.4])
+  guardado = undefined
+  for (let i = 0; i < 100 && !guardado; i++) {
+    await new Promise((r) => setTimeout(r, 50))
+    await ed.abierto()
+  }
+  assert.ok(guardado, 'se guarda solo')
+  // Lo que hace `POST /api/recortes`: la foto no tiene tope aunque el servidor la midiera antes con 6 s.
+  const clips = [DOS[0], FOTO].map((c) => ({ ruta: '', desde: 0, transicion: '', ...c }))
+  const limpio = normalizarRecortes(guardado, new Set(['a', 'imagen-1']), duracionesDe(clips))
+  assert.equal(limpio['imagen-1']?.hasta, 9.4)
+  assert.equal(normalizarFuentes(guardado)?.[0].tipo, 'imagen')
+  const pos = calcularPosiciones(clips as never, limpio, ['a', 'imagen-1'])
+  assert.deepEqual([pos.S, pos.total], [[0, 10], 19.4])
+})
+
+/** Un audio de un archivo de 9,3 s: del 2 al 6, y entra en el segundo 5. */
+const PISTA = {
+  id: 'm',
+  nombre: 'm',
+  src: '/p/m.mp3',
+  inicio: 2,
+  fin: 6,
+  en: 5,
+  volumen: 1,
+  silencio: false,
+  carril: 1
+}
+
+for (const [que, cambio, lado, pasos] of [
+  [
+    'el final de un audio llega al final de su archivo y a 0,2 s',
+    {},
+    'fin',
+    [
+      [2.4, [5, 11.4], null],
+      [2.1, [5, 11], 11],
+      // El final del archivo cae en 12,3: el cabezal, en 12,4, está cerca pero no se alcanza.
+      [3.25, [5, 12.25], null],
+      [4, [5, 12.3], null],
+      [-3.75, [5, 5.25], null],
+      [-9, [5, 5.2], null]
+    ]
+  ],
+  [
+    'el inicio de un audio llega al principio de su archivo y a 0,2 s del final',
+    {},
+    'ini',
+    [
+      [-0.6, [4.4, 9], null],
+      [-1.05, [4, 9], 4],
+      [-2.1, [3, 9], null],
+      [-3, [3, 9], null],
+      [3.75, [8.75, 9], null],
+      [6, [8.8, 9], null]
+    ]
+  ],
+  ['el inicio de un audio no pasa del segundo 0', { en: 0.6 }, 'ini', [[-1.6, [0, 4.6], null]]],
+  [
+    'a 2×, el final de un audio llega a la mitad de su archivo',
+    { velocidad: 2 },
+    'fin',
+    [
+      [1.1, [5, 8], 8],
+      [1.6, [5, 8.6], null],
+      [2, [5, 8.65], null]
+    ]
+  ],
+  [
+    'al revés, el final de un audio llega al principio de su archivo',
+    { reversa: true },
+    'fin',
+    [
+      [1.1, [5, 10], 10],
+      [3, [5, 11], null]
+    ]
+  ]
+] as const)
+  test(`${que}, y la guía solo sale donde llega`, async (t) => {
+    archivos = [{ src: '/p/m.mp3', duracion: 9.3 }]
+    const ed = await editor(t, DOS, { audios: [{ ...PISTA, ...cambio }] })
+    ed.cabezal(12.4)
+    const p = await ed.apretar('m', lado)
+    for (const [mover, cae, guia] of pasos) {
+      await p.mover(mover)
+      assert.deepEqual([await ed.tramo('m'), await ed.guia()], [cae, guia], `${mover}`)
+    }
+    archivos = []
+  })
+
+const EFECTO = { id: 'x', tipo: 'vineta', desde: 5, hasta: 8 }
+for (const [tipo, resto, min] of [
+  ['un texto', { textos: [{ id: 'x', texto: 'Hola', desde: 5, hasta: 8 }] }, 0.2],
+  ['un subtítulo', { subtitulos: [{ id: 'x', texto: 'Hola', inicio: 5, fin: 8 }] }, 0.2],
+  ['una imagen encima', { imagenes: [{ id: 'x', src: 'imagenes/f.png', desde: 5, hasta: 8 }] }, 0.1],
+  ['un efecto', { efectos: [EFECTO] }, 0.1]
+] as const)
+  test(`los bordes de ${tipo} van del segundo 0 a su mínimo, crecen sin tope y la guía solo sale donde llegan`, async (t) => {
+    const ed = await editor(t, DOS, resto)
+    const pasa = async (lado: 'ini' | 'fin', pasos: [number, number[], number | null][]) => {
+      const p = await ed.apretar('x', lado)
+      for (const [mover, cae, guia] of pasos) {
+        await p.mover(mover)
+        assert.deepEqual([await ed.tramo('x'), await ed.guia()], [cae, guia], `${lado} ${mover}`)
+      }
+      p.cancelar()
+      ed.deshacer()
+      assert.deepEqual(await ed.tramo('x'), [5, 8])
+    }
+    await pasa('fin', [
+      [2.1, [5, 10], 10],
+      [30.4, [5, 38.4], null],
+      [-2.95, [5, 5 + min], null],
+      [-6, [5, 5 + min], null]
+    ])
+    await pasa('ini', [
+      [-1.1, [4, 8], 4],
+      [-5.1, [0, 8], null],
+      [-7, [0, 8], null],
+      [2.95, [8 - min, 8], null],
+      [6, [8 - min, 8], null]
+    ])
+  })
+
+test('un clic en el borde de un audio o de un texto no lo lleva a la rejilla', async (t) => {
+  const textos = [{ id: 'x', texto: 'Hola', desde: 5.1, hasta: 7.9 }]
+  const ed = await editor(t, DOS, { textos, audios: [{ ...PISTA, en: 5.1, fin: 4.8 }] })
+  for (const id of ['x', 'm'])
+    for (const lado of ['ini', 'fin'] as const) {
+      ;(await ed.apretar(id, lado)).soltar(0)
+      assert.deepEqual(await ed.tramo(id), [5.1, 7.9], `${id} ${lado}`)
+    }
 })
