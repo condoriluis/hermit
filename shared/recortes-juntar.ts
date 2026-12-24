@@ -5,7 +5,6 @@
  * solo se queda como lo dejó, y si lo cambiaron los dos, vale lo de la persona y se dice cuál (`choques`). En las fotos
  * del deshacer vale lo del otro: volver atrás no se lleva lo que él cambió. Sin React ni disco.
  */
-import type { SnapshotEdicion } from './editor-clips.ts'
 import { NOMBRES_EFECTO, normalizarEfectos } from './efectos.ts'
 import {
   type AjusteClip,
@@ -25,6 +24,7 @@ import {
   normalizarTextos,
   proyectarSubtitulos,
   renombrarClip,
+  type SnapshotEdicion,
   type SubtituloItem
 } from './recortes.ts'
 

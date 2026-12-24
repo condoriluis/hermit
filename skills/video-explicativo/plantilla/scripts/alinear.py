@@ -35,7 +35,8 @@ from pathlib import Path
 import numpy as np
 
 BASE = Path(os.environ.get("HERMIT_SKILLS") or Path.home() / ".claude" / "skills") / "video-base" / "scripts"
-sys.path.insert(0, str(BASE))
+sys.path.append(str(BASE))  # al final: acelerar.py importa este
+from disco import guardar_json  # noqa: E402
 from hermit import MODELOS, duracion, proceso, wav16k  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -260,7 +261,7 @@ def solo_frases() -> None:
     emparejar(frases, palabras)
     salida["frases"] = [{"palabras": [{k: f[k] for k in ("t", "i", "clave", "caja", "icono")} for f in fr]} for fr in frases]
     for ruta in (lenta, RAIZ / "src" / "datos" / "voz.json"):
-        ruta.write_text(json.dumps(salida, ensure_ascii=False), encoding="utf8")
+        guardar_json(ruta, salida, indent=None, salto=False)
     print(f"{len(frases)} frases emparejadas otra vez. Ahora acelerar.py, con las mismas opciones que la primera vez.")
 
 
@@ -285,7 +286,7 @@ def main() -> None:
             palabras = remendadas
     # La copia de 16 kHz era para transcribir y medir los huecos: cumplió, no se queda en el proyecto.
     v16.unlink(missing_ok=True)
-    (RAIZ / "fuentes" / "palabras.json").write_text(json.dumps(palabras, ensure_ascii=False, indent=1), encoding="utf8")
+    guardar_json(RAIZ / "fuentes" / "palabras.json", palabras, salto=False)
     emparejar(frases, palabras)
     # Lo que sigue faltando después de remendar casi siempre no se grabó: en nuevo-10 la voz generada se saltó una frase
     # y el agente gastó minutos buscándola en el audio.
@@ -302,10 +303,10 @@ def main() -> None:
         "frases": [{"palabras": [{k: f[k] for k in ("t", "i", "clave", "caja", "icono")} for f in fr]} for fr in frases],
         "boca": nivel_por_cuadro(voz),
     }
-    (RAIZ / "src" / "datos" / "voz.json").write_text(json.dumps(salida, ensure_ascii=False), encoding="utf8")
+    guardar_json(RAIZ / "src" / "datos" / "voz.json", salida, indent=None, salto=False)
     # Los tiempos de la voz tal como se grabó: acelerar.py parte de ellos.
     (RAIZ / "fuentes" / "voz" / "voz-lenta.json").parent.mkdir(parents=True, exist_ok=True)
-    (RAIZ / "fuentes" / "voz" / "voz-lenta.json").write_text(json.dumps(salida, ensure_ascii=False), encoding="utf8")
+    guardar_json(RAIZ / "fuentes" / "voz" / "voz-lenta.json", salida, indent=None, salto=False)
     print(f"{len(palabras)} palabras, {len(frases)} frases, {duracion_voz:.1f} s")
     print(" ".join(p["w"] for p in palabras))
 

@@ -43,9 +43,10 @@ os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
 import declaracion  # noqa: E402
+from disco import guardar_json  # noqa: E402
 from formato import formato, tamano  # noqa: E402
 from hermit import transcribir  # noqa: E402
-from momentos import guardar  # noqa: E402
+from momentos import segmentos_de  # noqa: E402
 from pistas import a_public, duracion_wav, firma, ganancia_musica  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
 
@@ -390,18 +391,15 @@ def preparar_sonido(plan: dict, datos: dict, musica: Path | None) -> dict | None
     return sonido or None
 
 
-def segmentos_de(voz: Path) -> list[dict]:
+def oir(voz: Path) -> list[dict]:
     """Lo que dice la voz y cuándo (el Whisper de Hermit), una vez por archivo de voz: queda en `work/`."""
     cache = RAIZ / "work" / f"transcripcion-{firma(voz.resolve(), voz.stat().st_mtime_ns)}.json"
-    if cache.exists():
-        return json.loads(cache.read_text(encoding="utf-8"))
+    cache.parent.mkdir(parents=True, exist_ok=True)
     try:
-        segmentos = transcribir(voz).get("segmentos", [])
+        return segmentos_de(voz, cache, transcribir)
     except SystemExit as e:
         sys.exit(f"✗ no se pudo medir la voz para los subtítulos (con `\"subtitulos\": false` en plan.json, el video va "
                  f"sin ellos):\n{e}")
-    guardar(cache, segmentos)
-    return segmentos
 
 
 def preparar_subtitulos(plan: dict, datos: dict) -> dict | None:
@@ -425,7 +423,7 @@ def preparar_subtitulos(plan: dict, datos: dict) -> dict | None:
     cierre = next((e["desde"] for e in datos["escenas"] if e.get("variante") == "cierre"), datos["duracion"])
     hasta = cierre / fps
     palabras = [(ini, min(fin, hasta), texto)
-                for ini, fin, texto in palabras_tiempo(segmentos_de(voz), float(plan.get("voz_desde", 0))) if ini < hasta]
+                for ini, fin, texto in palabras_tiempo(oir(voz), float(plan.get("voz_desde", 0))) if ini < hasta]
     for grupo in grupos_de_lineas(palabras, estilo, ancho, alto):
         sub = declaracion.subtitulo_medido(f"sub-{len(bloque['lineas']) + 1}",
                                            [(linea(texto).upper(), ini, fin) for ini, fin, texto in grupo])
@@ -736,7 +734,7 @@ def armar(plan: dict, total: float) -> dict:
         datos["subtitulos"] = subs
     datos["capas"] = capas_editables(datos)
     plantilla_al_dia()
-    (RAIZ / "src" / "montaje.json").write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+    guardar_json(RAIZ / "src" / "montaje.json", datos, indent=None, salto=False)
     declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
     return datos
 

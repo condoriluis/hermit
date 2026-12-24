@@ -17,8 +17,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from comun import PROYECTO, SKILL
-from recorte import alfa  # de video-base: el mismo recorte que usa El Diff
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import PROYECTO, SKILL  # noqa: E402
+from recorte import alfa  # noqa: E402  de video-base: el mismo recorte que usa El Diff
 
 
 def cabeza(rgba: Image.Image) -> Image.Image:

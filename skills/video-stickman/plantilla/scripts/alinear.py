@@ -12,7 +12,6 @@ Deja src/datos/voz.json y una copia en fuentes/voz/voz-lenta.json, de la que par
 Si un término del guion no se reconoce, ponlo en terminos.txt (uno por renglón).
 """
 
-import json
 import os
 import subprocess
 import sys
@@ -36,7 +35,8 @@ def _base() -> Path:
 
 
 BASE = _base()
-sys.path.insert(0, str(BASE))
+sys.path.append(str(BASE))  # al final: acelerar.py importa este
+from disco import guardar_json  # noqa: E402
 from hermit import MODELOS, duracion, proceso, wav16k  # noqa: E402
 
 FPS = 30
@@ -84,16 +84,16 @@ def main() -> None:
         palabras = transcribir(v16)
     finally:
         v16.unlink(missing_ok=True)
-    (RAIZ / "fuentes" / "palabras.json").write_text(json.dumps(palabras, ensure_ascii=False, indent=1), encoding="utf8")
+    guardar_json(RAIZ / "fuentes" / "palabras.json", palabras, salto=False)
     duracion_voz = duracion(voz)
     salida = {
         "duracion": round(duracion_voz, 3),
         "palabras": palabras,
         "boca": nivel_por_cuadro(voz),
     }
-    (RAIZ / "src" / "datos" / "voz.json").write_text(json.dumps(salida, ensure_ascii=False), encoding="utf8")
+    guardar_json(RAIZ / "src" / "datos" / "voz.json", salida, indent=None, salto=False)
     (RAIZ / "fuentes" / "voz" / "voz-lenta.json").parent.mkdir(parents=True, exist_ok=True)
-    (RAIZ / "fuentes" / "voz" / "voz-lenta.json").write_text(json.dumps(salida, ensure_ascii=False), encoding="utf8")
+    guardar_json(RAIZ / "fuentes" / "voz" / "voz-lenta.json", salida, indent=None, salto=False)
     print(f"{len(palabras)} palabras, {duracion_voz:.1f} s")
     print(" ".join(p["w"] for p in palabras))
 

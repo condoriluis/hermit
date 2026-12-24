@@ -2,7 +2,7 @@
  * Quién puede hablarle a la ventana por IPC: solo la interfaz de Hermit. Cada `ipcMain.on` va con `soloHermit` y cada
  * `ipcMain.handle` con `soloHermitResponde` (main.ts y navegador.ts; lo exige remitente.test.ts). Lo demás que pueda
  * llevar el preload (un marco hijo, la ventana oculta de `about:blank` que abre `enlaces`, los marcos aislados en
- * 127.0.0.1) se ignora, o se le rechaza si espera respuesta.
+ * su propia dirección) se ignora, o se le rechaza si espera respuesta.
  */
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 

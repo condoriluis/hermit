@@ -1,10 +1,30 @@
-import { esLargo, esOutlier, LARGO, MIN_MUESTRA, origenes, porMil, sospechoso, TU_CANAL, veces } from '../../shared/ideas.ts'
-import type { Canal, CanalYT, Investigacion, PasoYT, TerminoYT, VideoYT } from '../../shared/types.ts'
+import {
+  esLargo,
+  esOutlier,
+  LARGO,
+  MIN_MUESTRA,
+  origenes,
+  porMil,
+  sospechoso,
+  TU_CANAL,
+  veces
+} from '../../shared/ideas.ts'
+import type { Canal, CanalYT, Investigacion, TerminoYT, VideoYT } from '../../shared/types.ts'
+import type { Ctx } from './contexto.ts'
 import { dormir } from './navegador-investigacion.ts'
 import { mediana, medir, mil } from './resumen.ts'
 import { transcribirVideos } from './transcribir.ts'
 import { vectorizar } from './vectores.ts'
-import { correr, datosPorApi, datosPorPagina, type DatosVideo, Detenido, Pausa, subsPorApi, urlDeCanal } from './youtube.ts'
+import {
+  correr,
+  datosPorApi,
+  datosPorPagina,
+  type DatosVideo,
+  Detenido,
+  Pausa,
+  subsPorApi,
+  urlDeCanal
+} from './youtube.ts'
 
 /**
  * La búsqueda en profundidad, en pequeño: el canal del usuario y sus referencias, y luego cada término
@@ -29,16 +49,6 @@ const RECIENTE = 3 * 864e5
 /** Sin llave de la API, las fechas se leen de una en una: solo las de los mejores outliers. */
 const FECHAS_SIN_LLAVE = 30
 
-export interface Ctx {
-  paso(tipo: PasoYT['tipo'], texto: string, detalle?: string): void
-  avance(hecho: number, total: number, fase: string): void
-  guardar(inv: Investigacion): void
-  signal: AbortSignal
-  llave: string
-  /** La carpeta del canal (`trabajo/ideas/<id>`): ahí van las transcripciones, y en uno vertical las portadas. */
-  carpeta: string
-}
-
 /** Lo que dice yt-dlp de un video que ya no está: no hay fecha que leer, y no se vuelve a intentar. */
 const NO_ESTA = /unavailable|private video|has been removed|no longer available|not available/i
 
@@ -46,7 +56,12 @@ const NO_ESTA = /unavailable|private video|has been removed|no longer available|
  * Con `solo`, investiga únicamente esos orígenes del perfil (términos, referencias o tu canal): lo que le falta a la
  * investigación antes de proponer ideas.
  */
-export async function investigar(canal: Canal, previa: Investigacion | null, ctx: Ctx, solo?: string[]): Promise<Investigacion> {
+export async function investigar(
+  canal: Canal,
+  previa: Investigacion | null,
+  ctx: Ctx,
+  solo?: string[]
+): Promise<Investigacion> {
   // La investigación se acumula de una vuelta a otra.
   const inv: Investigacion = previa ? structuredClone(previa) : { terminos: [], canales: [], videos: [] }
   const videos = new Map(inv.videos.map((v) => [v.id, v]))
@@ -91,7 +106,10 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
       try {
         return await fn()
       } catch (e2) {
-        if (e2 instanceof Pausa) throw new Error('YouTube sigue frenando las peticiones. Lo leído ya está guardado: vuelve a intentarlo en un rato.')
+        if (e2 instanceof Pausa)
+          throw new Error(
+            'YouTube sigue frenando las peticiones. Lo leído ya está guardado: vuelve a intentarlo en un rato.'
+          )
         throw e2
       }
     }
@@ -148,14 +166,36 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
     const largos = entradas.filter((e) => esLargo({ segundos: e.duration ?? undefined }))
     const med = mediana(largos.map((e) => e.view_count))
     const medible = largos.length >= MIN_MUESTRA || c.propio
-    const yt: CanalYT = { id, nombre, url: `https://www.youtube.com/channel/${id}`, mediana: med, videos: largos.length, subs: d.channel_follower_count ?? undefined, de: c.de, propio: c.propio || undefined, visto: Date.now() }
+    const yt: CanalYT = {
+      id,
+      nombre,
+      url: `https://www.youtube.com/channel/${id}`,
+      mediana: med,
+      videos: largos.length,
+      subs: d.channel_follower_count ?? undefined,
+      de: c.de,
+      propio: c.propio || undefined,
+      visto: Date.now()
+    }
     inv.canales = [...inv.canales.filter((x) => x.id !== id), yt]
     for (const e of entradas) {
       const x = medible && med && largos.includes(e) ? e.view_count / med : undefined
-      anotar({ id: e.id, titulo: e.title ?? '', canal: nombre, canalId: id, vistas: e.view_count, segundos: e.duration ?? undefined, x, de: [c.de], visto: Date.now() })
+      anotar({
+        id: e.id,
+        titulo: e.title ?? '',
+        canal: nombre,
+        canalId: id,
+        vistas: e.view_count,
+        segundos: e.duration ?? undefined,
+        x,
+        de: [c.de],
+        visto: Date.now()
+      })
     }
     guardar()
-    const outliers = largos.filter((e) => medible && med && esOutlier({ x: e.view_count / med, vistas: e.view_count })).sort((a, b) => b.view_count - a.view_count)
+    const outliers = largos
+      .filter((e) => medible && med && esOutlier({ x: e.view_count / med, vistas: e.view_count }))
+      .sort((a, b) => b.view_count - a.view_count)
     const mejor = outliers[0]
     ctx.paso(
       'canal',
@@ -188,7 +228,11 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
     ctx.avance(hecho, total(), `Buscando «${termino}»${vecino ? ' (nicho vecino)' : ''}`)
     // Se busca con la frase del problema («lose visceral fat»), no con una palabra: «Tiktok» trae mashups de música.
     if (!/\s/.test(termino.trim()))
-      ctx.paso('info', `«${termino}» es una sola palabra: trae de todo, también otros públicos.`, 'Mejor una frase como la escribiría tu público: «crecer en tiktok», «editar videos con claude».')
+      ctx.paso(
+        'info',
+        `«${termino}» es una sola palabra: trae de todo, también otros públicos.`,
+        'Mejor una frase como la escribiría tu público: «crecer en tiktok», «editar videos con claude».'
+      )
     let d: any
     try {
       d = await llamar(() => correr(['--flat-playlist', `ytsearch${RESULTADOS}:${termino}`], ctx.signal))
@@ -198,19 +242,44 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
       continue
     }
     hecho++
-    const largos = ((d.entries ?? []) as any[]).filter((e) => e?.id && typeof e.view_count === 'number' && (e.duration ?? 0) >= LARGO)
+    const largos = ((d.entries ?? []) as any[]).filter(
+      (e) => e?.id && typeof e.view_count === 'number' && (e.duration ?? 0) >= LARGO
+    )
     // Queda `cortado` hasta abrir sus canales: si algo lo corta antes, la vuelta siguiente la repite.
-    const t: TerminoYT = { termino, ...(vecino ? { vecino } : {}), largos: largos.length, mediana: mediana(largos.map((e) => e.view_count)), ids: largos.slice(0, 12).map((e) => e.id), visto: Date.now(), cortado: true }
+    const t: TerminoYT = {
+      termino,
+      ...(vecino ? { vecino } : {}),
+      largos: largos.length,
+      mediana: mediana(largos.map((e) => e.view_count)),
+      ids: largos.slice(0, 12).map((e) => e.id),
+      visto: Date.now(),
+      cortado: true
+    }
     inv.terminos = [...inv.terminos.filter((x) => x.termino !== termino), t]
     for (const e of largos) {
-      anotar({ id: e.id, titulo: e.title ?? '', canal: e.channel ?? '', canalId: e.channel_id ?? '', vistas: e.view_count, segundos: e.duration ?? undefined, de: [termino], visto: Date.now() })
+      anotar({
+        id: e.id,
+        titulo: e.title ?? '',
+        canal: e.channel ?? '',
+        canalId: e.channel_id ?? '',
+        vistas: e.view_count,
+        segundos: e.duration ?? undefined,
+        de: [termino],
+        visto: Date.now()
+      })
       buscados.add(e.id)
     }
     guardar()
     const porVistas = [...largos].sort((a, b) => b.view_count - a.view_count)
-    ctx.paso('buscar', `«${termino}»${vecino ? ' (vecino)' : ''} · ${largos.length} videos largos · mediana ${mil(t.mediana)}`, porVistas[0] ? `El más visto: «${porVistas[0].title}» (${mil(porVistas[0].view_count)})` : undefined)
+    ctx.paso(
+      'buscar',
+      `«${termino}»${vecino ? ' (vecino)' : ''} · ${largos.length} videos largos · mediana ${mil(t.mediana)}`,
+      porVistas[0] ? `El más visto: «${porVistas[0].title}» (${mil(porVistas[0].view_count)})` : undefined
+    )
 
-    const canales = [...new Map(porVistas.map((e) => [e.channel_id as string, e])).values()].filter((e) => e.channel_id && !vistos.has(e.channel_id))
+    const canales = [...new Map(porVistas.map((e) => [e.channel_id as string, e])).values()].filter(
+      (e) => e.channel_id && !vistos.has(e.channel_id)
+    )
     let cortado = false
     for (const e of canales.slice(0, POR_TERMINO)) {
       vistos.add(e.channel_id)
@@ -218,7 +287,8 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
       if (antes && ahora - antes.visto < RECIENTE) {
         // No se relee, pero también lo trajo esta búsqueda: sus videos lo dicen, para que cuenten mientras siga en tu
         // perfil. Si lo había traído algo que ya quitaste, ahora viene de aquí.
-        for (const v of videos.values()) if (v.canalId === antes.id && !v.de.includes(termino)) v.de = [...v.de, termino]
+        for (const v of videos.values())
+          if (v.canalId === antes.id && !v.de.includes(termino)) v.de = [...v.de, termino]
         if (!actuales.has(antes.de)) antes.de = termino
         ctx.paso('info', `${antes.nombre}: ya lo leí hace poco, no lo repito.`)
         continue
@@ -228,7 +298,8 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
         break
       }
       leidos++
-      if (!(await leerCanal({ url: `https://www.youtube.com/channel/${e.channel_id}/videos`, de: termino }))) cortado = true
+      if (!(await leerCanal({ url: `https://www.youtube.com/channel/${e.channel_id}/videos`, de: termino })))
+        cortado = true
     }
     if (!cortado) delete t.cortado
     guardar()
@@ -239,7 +310,11 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
   const sinSubs = inv.canales.filter((c) => c.subs === undefined)
   if (ctx.llave && sinSubs.length) {
     try {
-      const subs = await subsPorApi(sinSubs.map((c) => c.id), ctx.llave, ctx.signal)
+      const subs = await subsPorApi(
+        sinSubs.map((c) => c.id),
+        ctx.llave,
+        ctx.signal
+      )
       for (const c of inv.canales) if (subs.has(c.id)) c.subs = subs.get(c.id)
       guardar()
     } catch (e) {
@@ -258,7 +333,11 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
   if (candidatos.length && ctx.llave) {
     ctx.avance(hecho, hecho + 1, 'Fechas y comentarios (API de YouTube)')
     try {
-      const datos = await datosPorApi(candidatos.map((v) => v.id), ctx.llave, ctx.signal)
+      const datos = await datosPorApi(
+        candidatos.map((v) => v.id),
+        ctx.llave,
+        ctx.signal
+      )
       // La API responde por todos los que existen: el que no viene se borró o es privado.
       for (const v of candidatos) leido(v, datos.get(v.id))
       guardar()
@@ -268,11 +347,20 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
       ctx.paso(
         'fecha',
         `Fechas y comentarios de ${datos.size} outliers con la API de YouTube.`,
-        [raros && `${raros} con comentarios inusualmente bajos para sus vistas: míralos antes de contarlos.`, fuera && `${fuera} ya no están en YouTube.`].filter(Boolean).join(' ') || undefined
+        [
+          raros && `${raros} con comentarios inusualmente bajos para sus vistas: míralos antes de contarlos.`,
+          fuera && `${fuera} ya no están en YouTube.`
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined
       )
     } catch (e) {
       if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
-      ctx.paso('error', `La API de YouTube falló: leo las fechas sin ella, de los ${FECHAS_SIN_LLAVE} mejores outliers.`, (e as Error).message)
+      ctx.paso(
+        'error',
+        `La API de YouTube falló: leo las fechas sin ella, de los ${FECHAS_SIN_LLAVE} mejores outliers.`,
+        (e as Error).message
+      )
     }
     hecho++
   }
@@ -288,7 +376,9 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
       ctx.paso(
         'fecha',
         `«${v.titulo}» · ${nuevo.fecha ?? 'sin fecha'}${pm !== undefined ? ` · ${nuevo.comentarios} comentarios (${pm.toFixed(pm < 1 ? 2 : 1)} por mil)` : ''}`,
-        sospechoso(nuevo) ? 'Comentarios inusualmente bajos para sus vistas: puede ser publicidad pagada. Míralo antes de contarlo como demanda.' : `${veces(nuevo.x ?? 0)} en ${v.canal}`
+        sospechoso(nuevo)
+          ? 'Comentarios inusualmente bajos para sus vistas: puede ser publicidad pagada. Míralo antes de contarlo como demanda.'
+          : `${veces(nuevo.x ?? 0)} en ${v.canal}`
       )
     } catch (e) {
       if (e instanceof Detenido) throw e
@@ -308,12 +398,21 @@ export async function investigar(canal: Canal, previa: Investigacion | null, ctx
   const carpeta = ctx.carpeta
   const deHoy = [...videos.values()].filter((v) => v.de.some((d) => actuales.has(d)))
   const fase = { paso: ctx.paso, avance: ctx.avance, signal: ctx.signal, guardar }
-  await transcribirVideos(carpeta, deHoy.filter((v) => esLargo(v) && v.de.some(toca)), fase, undefined, buscados)
+  await transcribirVideos(
+    carpeta,
+    deHoy.filter((v) => esLargo(v) && v.de.some(toca)),
+    fase,
+    undefined,
+    buscados
+  )
   await vectorizar(carpeta, deHoy, fase)
   guardar()
 
   const outliers = [...videos.values()].filter(esOutlier)
-  ctx.paso('info', `Listo: ${inv.terminos.length} términos, ${inv.canales.length} canales y ${outliers.length} outliers en total.`)
+  ctx.paso(
+    'info',
+    `Listo: ${inv.terminos.length} términos, ${inv.canales.length} canales y ${outliers.length} outliers en total.`
+  )
   ctx.avance(hecho, hecho, 'Lista')
   return inv
 }

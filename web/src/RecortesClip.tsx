@@ -126,6 +126,7 @@ import {
   type VocesProyecto
 } from '../../shared/recortes'
 import { type Donde, params, urlPieza } from './archivos'
+import { videoPedido } from './biblioteca-imagenes'
 import { fuentesDelDoc } from '../../shared/recortes-acciones'
 import { type EdicionConFuentes, juntarEdiciones } from '../../shared/recortes-juntar'
 import {
@@ -478,8 +479,8 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     historiales.current.clear()
     dispatch({ type: 'INIT', proyecto: '', snapshot: { ajustes: {}, orden: [], audios: [] } })
     // La primera lectura del proyecto lleva `abrir`: el servidor borra entonces las copias del panel Medios que ya no
-    // usa nadie (aún no hay historial de deshacer que pueda volver a pedirlas).
-    const elegido = ultimoVideo.get(clave) ?? preferido
+    // usa nadie (aún no hay historial de deshacer que pueda volver a pedirlas). `videoPedido`: el de «Usar en video».
+    const elegido = videoPedido() ?? ultimoVideo.get(clave) ?? preferido
     const leer = (video?: string) => api<DatosRecortes>(`/api/recortes?${params({ ...base, video, abrir: '1' })}`)
     leer(elegido)
       // El que se veía la última vez ya no está: se abre el primero.

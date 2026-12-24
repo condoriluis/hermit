@@ -6,7 +6,7 @@ import { esOutlier, idiomaDe, urlVertical } from '../../shared/ideas.ts'
 import type { Transcripcion, VideoYT } from '../../shared/types.ts'
 import { guardar } from '../disco.ts'
 import { rutaPythonHermit } from '../requisitos.ts'
-import type { Ctx } from './investigar.ts'
+import type { Ctx } from './contexto.ts'
 import { dormir } from './navegador-investigacion.ts'
 import { enLineas } from './resumen.ts'
 import { correr, Detenido, Pausa, ytdlp } from './youtube.ts'
@@ -397,7 +397,7 @@ export async function subtitulosYoutube(
   const datos = join(tmp, `${v.id}.info.json`)
   const vtt = join(tmp, `${v.id}.${p.clave}.vtt`)
   try {
-    writeFileSync(datos, JSON.stringify(info))
+    guardar(datos, JSON.stringify(info))
     await conYtdlp(
       [
         '--load-info-json',

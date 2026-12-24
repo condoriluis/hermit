@@ -78,7 +78,6 @@
   --cristal-fondo: var(--panel);
   --cristal-borde: var(--line);
   --cristal-reflejo: none;
-  --cristal-fondo-flotante: var(--panel);
   --cristal-sombra-flotante: 0 16px 36px color-mix(in srgb, var(--bg) 65%, transparent);
   --acento-imagen: var(--accent);
   --acento-modelo: var(--accent);

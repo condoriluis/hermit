@@ -8,7 +8,7 @@ import { brotliDecompressSync } from 'node:zlib'
 import { programaDe, type Programa, type Proveedor } from '../shared/providers.ts'
 import type { AgentesAlDia, EstadoAgente } from '../shared/types.ts'
 import type { AgentOptions, AgentRun } from './agent.ts'
-import { correr } from './version.ts'
+import { correr } from './comando.ts'
 
 /**
  * El programa de cada agente (Claude Code, Codex, OpenCode, Grok…) pesa entre 40 y 460 MB, y casi nadie usa todos: no

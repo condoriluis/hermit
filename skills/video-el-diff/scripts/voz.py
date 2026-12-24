@@ -19,17 +19,18 @@ Prepara la narración que grabó el usuario. Se corre en la raíz del proyecto d
 Después: `python voz/adaptar.py` empareja las palabras con guion.json y escribe src/timeline.json (lo hace hacer.py).
 """
 
-import json
 import os
 import shutil
 import sys
 import wave
 from pathlib import Path
 
-from cifras import revisar, silencios
-from comun import MODELOS, enlazar_modulos, ffmpeg, marca, proceso, sonoridad, wav16k
-from comprobar_voz import comprobar
-from quitar_titulos import avisar, parrafos
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cifras import revisar, silencios  # noqa: E402
+from comun import MODELOS, enlazar_modulos, ffmpeg, marca, proceso, sonoridad, wav16k  # noqa: E402
+from comprobar_voz import comprobar  # noqa: E402
+from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
+from quitar_titulos import avisar, parrafos  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 OBJETIVO = -19.4
@@ -120,7 +121,7 @@ def main() -> None:
         for t in (nueva, nueva16k):
             if t != original:
                 t.unlink(missing_ok=True)
-    (dv / "palabras.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf8")
+    guardar_json(dv / "palabras.json", d, indent=None, salto=False)
 
     medida = sonoridad(original)["lufs"]
     ganancia = OBJETIVO - medida
