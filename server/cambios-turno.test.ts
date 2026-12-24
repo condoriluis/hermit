@@ -254,7 +254,7 @@ test('lo que rehace una máquina no se cuenta: dependencias, cachés, proxies, c
   )
   assert.deepEqual(
     r?.lista.map((c) => c.ruta),
-    ['cuadros/esc-001.jpg', 'out/final.mp4', 'out/redes/tiktok.mp4']
+    ['out/final.mp4', 'out/redes/tiktok.mp4', 'cuadros/esc-001.jpg']
   )
 })
 
@@ -270,6 +270,35 @@ test('más de los que caben: los de arriba primero, y cuántos faltan', async (t
   assert.equal(r?.lista.length, 50)
   assert.equal(r?.lista[0].ruta, 'recortes.json')
   assert.equal(r?.mas, 11)
+})
+
+test('lo que más importa se nombra primero: la edición, el guion, la voz, los subtítulos, la portada y los videos', async (t) => {
+  // En el orden en que tienen que salir, aunque estén más hondo que lo demás.
+  const importan = [
+    'recortes.json',
+    'src/edicion.json',
+    'guion.md',
+    'voces/uno.json',
+    'fuentes/voz/original.wav',
+    'subtitulos/uno.json',
+    'portada.png',
+    'portada/uno.png',
+    'out/final.mp4'
+  ]
+  const r = await entre(
+    t,
+    () => {},
+    (p) => {
+      for (let i = 10; i < 70; i++) viejo(join(p, `${i}.png`), 'x')
+      // Un borrador no es un video terminado, y `guiones` no es el guion.
+      for (const ruta of [...importan, 'out/_borrador.mp4', 'guiones.txt']) viejo(join(p, ruta), 'x')
+    }
+  )
+  assert.deepEqual(
+    r?.lista.map((c) => c.ruta),
+    [...importan, ...Array.from({ length: 41 }, (_, i) => `${i + 10}.png`)]
+  )
+  assert.equal(r?.mas, 21)
 })
 
 test('una carpeta por encima del tope de archivos o de tiempo, o que tarda de más: ni lista ni error', async (t) => {

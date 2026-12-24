@@ -34,6 +34,17 @@ const MIRAR = 1000
 /** Con esto sin contestar (un disco de red caído), no se abren más: cada uno está parado en su lectura. */
 const ATASCADOS = 2
 
+/** Lo que se nombra primero cuando no caben todos, en este orden: lo que la persona busca en la lista. */
+const PRIMERO = [
+  /(^|\/)(recortes|edicion)\.json$/i,
+  /(^|\/)guion\.\w+$/i,
+  /(^|\/)(voces\/.+|voz\/.+\.(wav|mp3|m4a|ogg|flac)|voz\.\w+)$/i,
+  /(^|\/)(subtitulos\/.+|subtitulos\.\w+|[^/]+\.(srt|vtt|ass))$/i,
+  /(^|\/)(portada\/.+|portada\.\w+)$/i,
+  // `out/` ya viene solo con videos; estos son los que el estilo da por terminados.
+  /(^|\/)out\/(?!([^/]+\/)*(_|render|borrador)).+$/i
+]
+
 /** Lo más que se copia de un archivo de la edición: el tope de lo que guarda el Editor (`MAX_EDITOR`, `recortes.ts`). */
 const MAX_EDICION = 16 * 1024 * 1024
 
@@ -54,7 +65,7 @@ const CODIGO = String.raw`const { parentPort, workerData } = require('node:worke
 const fs = require('node:fs')
 const { dirname, join } = require('node:path')
 const { createHash } = require('node:crypto')
-const { carpeta, antes, archivos: TOPE, ms, nombrados, no, delEditor, edicion, maxEdicion } = workerData
+const { carpeta, antes, archivos: TOPE, ms, nombrados, no, delEditor, primero, edicion, maxEdicion } = workerData
 const fin = performance.now() + ms
 const tarde = () => performance.now() > fin
 const CHICO = 64 * 1024
@@ -180,11 +191,15 @@ function cambios() {
   }
   for (const ruta of viejos.keys()) lista.push({ ruta, que: 'borrado' })
   const buenos = lista.filter((c) => cierto(c.ruta))
-  // Lo más cerca de la raíz primero: si no caben todos, se nombra el documento y no los cuadros de una subcarpeta.
-  const hondo = (c) => c.ruta.split('/').length
-  buenos.sort((x, y) => hondo(x) - hondo(y) || (x.ruta < y.ruta ? -1 : 1))
+  // Lo que más importa primero, y lo demás de lo más cerca de la raíz a lo más hondo: si no caben todos, se nombran la
+  // voz y el documento y no los cuadros de una subcarpeta.
+  for (const c of buenos) {
+    const i = primero.findIndex((r) => r.test(c.ruta))
+    c.orden = [i < 0 ? primero.length : i, c.ruta.split('/').length]
+  }
+  buenos.sort((x, y) => x.orden[0] - y.orden[0] || x.orden[1] - y.orden[1] || (x.ruta < y.ruta ? -1 : 1))
   return {
-    lista: buenos.slice(0, nombrados),
+    lista: buenos.slice(0, nombrados).map(({ ruta, que }) => ({ ruta, que })),
     mas: Math.max(0, buenos.length - nombrados),
     editor: buenos.some((c) => delEditor.test(c.ruta)),
     // También lo que no se nombra por no saberse.
@@ -216,7 +231,7 @@ function encargar<T>(carpeta: string, topes: typeof TOPES, antes?: string): Enca
         eval: true,
         execArgv: [],
         workerData: {
-          ...{ ...topes, carpeta, antes, no: NO_CARPETAS, delEditor: DEL_EDITOR },
+          ...{ ...topes, carpeta, antes, no: NO_CARPETAS, delEditor: DEL_EDITOR, primero: PRIMERO },
           ...{ edicion: EDICION, maxEdicion: MAX_EDICION }
         }
       })
