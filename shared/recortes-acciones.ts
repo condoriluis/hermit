@@ -10,7 +10,10 @@ import {
   calcularPosiciones,
   clipsActivos,
   conFuentesDeclaradas,
+  CURVAS_ANIM,
+  duracionAlElegir,
   duracionesDe,
+  duracionTransicion,
   EXT_IMAGEN,
   EXT_VIDEO,
   hastaAlInsertar,
@@ -27,13 +30,16 @@ import {
   normalizarExport,
   normalizarFormato,
   normalizarOrden,
+  normalizarParamsTransicion,
   normalizarRecortes,
   normalizarSoloAudio,
   normalizarSubtitulos,
   normalizarTextos,
+  PARAMS_TRANSICION,
   piezasDeAudio,
   serializarRecortes,
   TRANSICIONES,
+  TRANSICIONES_MENU,
   velocidadDe,
   type AjusteClip,
   type AnimacionTexto,
@@ -47,6 +53,7 @@ import {
   type FuenteDeclarada,
   type KeyframeTransform,
   type OverlayTexto,
+  type ParamsTransicion,
   type PedidoAudio,
   type PistaAudio,
   type PlantillaTexto,
@@ -68,6 +75,8 @@ export type AccionTimeline =
       enSalida?: boolean
       transicion?: string
       transicionDur?: number
+      /** Los ajustes de la transición que cambian; lo demás queda. */
+      transicionParams?: ParamsTransicion
     }
   | {
       idempotencyKey?: string
@@ -142,6 +151,8 @@ export type AccionTimeline =
       clipId: string
       transicion: string
       transicionDur?: number
+      /** Los ajustes de la transición que cambian; lo demás queda. */
+      transicionParams?: ParamsTransicion
       corteEn?: number
     }
   | {
@@ -600,6 +611,70 @@ export function quitarAudiosEnEdicion(ed: EdicionAudio, ids: string[]): Resultad
   return { audios, ajustes }
 }
 
+/** Lo que se pide de una transición además de su tipo: lo que dura, o los ajustes suyos que cambian. */
+export type CambioTransicion = { dur?: number; params?: ParamsTransicion }
+
+/**
+ * El clip con la transición `tipo` («» es «Corte») en su unión con el siguiente o, con `corte`, en ese corte suyo: lo
+ * que escriben el Inspector, el panel Medios y el agente (Spec 22.D3). Un tipo nuevo toma lo que dura al elegirlo
+ * (`duracionAlElegir`) y suelta los ajustes del de antes; el que ya tenía conserva los dos. `cambio` pone otra duración
+ * o parte de los ajustes. Queda como se guarda, sin lo que ya vale por defecto; si nada cambia, es el mismo objeto.
+ */
+export function conTransicion(
+  ajuste: AjusteClip,
+  corte: number | undefined,
+  tipo: string,
+  cambio: CambioTransicion = {}
+): AjusteClip {
+  const union = corte === undefined ? ajuste : ajuste.cortes[corte]
+  if (!union) return ajuste
+  const mismo = (union.transicion ?? '') === tipo
+  const pedida = cambio.dur ?? (mismo ? union.transicionDur : duracionAlElegir(tipo))
+  const dur = pedida === undefined ? undefined : Math.min(2, Math.max(0.15, round2(pedida)))
+  const transicionDur = tipo && dur !== duracionTransicion(tipo) ? dur : undefined
+  const transicionParams = normalizarParamsTransicion(tipo, {
+    ...(mismo ? union.transicionParams : {}),
+    ...cambio.params
+  })
+  if (
+    mismo &&
+    transicionDur === union.transicionDur &&
+    JSON.stringify(transicionParams) === JSON.stringify(union.transicionParams)
+  )
+    return ajuste
+  if (corte === undefined) return { ...ajuste, transicion: tipo, transicionDur, transicionParams }
+  const nuevo = { ...ajuste.cortes[corte], transicion: tipo || undefined, transicionDur, transicionParams }
+  return { ...ajuste, cortes: ajuste.cortes.map((c, i) => (i === corte ? nuevo : c)) }
+}
+
+/** La transición que pide el agente para `conTransicion`; si algo no vale, un error que dice qué vale. */
+function transicionPedida(
+  tipo: string,
+  { transicionDur, transicionParams }: { transicionDur?: unknown; transicionParams?: unknown }
+): CambioTransicion {
+  if (tipo !== '' && !TRANSICIONES.has(tipo))
+    throw new Error(`Transición no válida: «${tipo}». Valen ${TRANSICIONES_MENU.map(([id]) => id).join(', ')}.`)
+  const dur = num(transicionDur)
+  const pedida = Number.isFinite(dur) ? { dur } : {}
+  if (transicionParams === undefined) return pedida
+  if (!transicionParams || typeof transicionParams !== 'object' || Array.isArray(transicionParams))
+    throw new Error('`transicionParams` es un objeto: {dir?, curva?, fuerza?}.')
+  const base = PARAMS_TRANSICION[tipo]
+  const vale: Record<string, string[] | undefined> = {
+    dir: base?.dirs,
+    curva: base && CURVAS_ANIM.map((c) => c.id),
+    fuerza: base?.fuerza === undefined ? undefined : ['un número de 0 a 1']
+  }
+  const lleva = Object.keys(vale).filter((k) => vale[k])
+  for (const [k, v] of Object.entries(transicionParams)) {
+    if (!base) throw new Error(`${tipo ? `La transición «${tipo}»` : 'Un corte'} no lleva ajustes.`)
+    if (!lleva.includes(k)) throw new Error(`«${tipo}» no lleva el ajuste \`${k}\`; lleva ${lleva.join(', ')}.`)
+    const bien = k === 'fuerza' ? num(v) >= 0 && num(v) <= 1 : vale[k]?.includes(v as string)
+    if (!bien) throw new Error(`\`${k}\` no vale en «${tipo}»: ${JSON.stringify(v)}. Vale ${vale[k]?.join(', ')}.`)
+  }
+  return { ...pedida, params: transicionParams }
+}
+
 /** Aplica una acción validada e idempotente sobre el documento `RecortesDoc`. */
 export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: AccionTimeline): ResultadoAccion {
   if (!accion || typeof accion !== 'object' || !TIPOS_ACCION.has((accion as any).tipo)) {
@@ -657,24 +732,22 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
           `El punto de corte ${tFuente} s queda fuera del rango útil (${desde.toFixed(2)}..${hasta.toFixed(2)} s).`
         )
       }
-      const tr =
-        typeof accion.transicion === 'string' && TRANSICIONES.has(accion.transicion) ? accion.transicion : undefined
-      const td = num(accion.transicionDur)
-      const trDur = Number.isFinite(td) ? Math.min(2, Math.max(0.15, round2(td))) : undefined
+      // Un corte que ya está conserva su transición si no se pide otra.
       const previo = ajuste.cortes.find((c) => Math.abs(c.t - tFuente) < 0.05)
-      if (previo) {
-        if ((tr === undefined || previo.transicion === tr) && (trDur === undefined || previo.transicionDur === trDur)) {
-          return emitir(false, `Corte ya presente en ${accion.clipId} @ ${previo.t}s`)
-        }
-        previo.transicion = tr
-        previo.transicionDur = trDur
-      } else {
-        ajuste.cortes = [
-          ...ajuste.cortes,
-          { t: tFuente, ...(tr ? { transicion: tr } : {}), ...(trDur ? { transicionDur: trDur } : {}) }
-        ].sort((a, b) => a.t - b.t)
-      }
-      ajustes[accion.clipId] = ajuste
+      const tr = accion.transicion ?? previo?.transicion ?? ''
+      const pedida = transicionPedida(tr, accion)
+      const partido = previo
+        ? ajuste
+        : { ...ajuste, cortes: [...ajuste.cortes, { t: tFuente }].sort((x, y) => x.t - y.t) }
+      const t = previo?.t ?? tFuente
+      const nuevo = conTransicion(
+        partido,
+        partido.cortes.findIndex((c) => c.t === t),
+        tr,
+        pedida
+      )
+      if (nuevo === ajuste) return emitir(false, `Corte ya presente en ${accion.clipId} @ ${t}s`)
+      ajustes[accion.clipId] = nuevo
       return emitir(true, `Corte en ${accion.clipId} @ ${tFuente}s`)
     }
 
@@ -964,26 +1037,18 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
 
     case 'setTransition': {
       const { ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
-      const tr = accion.transicion === '' ? '' : TRANSICIONES.has(accion.transicion) ? accion.transicion : null
-      if (tr === null) throw new Error(`Transición no válida: «${accion.transicion}».`)
-      const tdRaw = accion.transicionDur !== undefined ? num(accion.transicionDur) : undefined
-      const td = tdRaw !== undefined && Number.isFinite(tdRaw) ? Math.min(2, Math.max(0.15, round2(tdRaw))) : undefined
+      const tr = accion.transicion
+      const pedida = transicionPedida(tr, accion)
+      let corte: number | undefined
       if (accion.corteEn !== undefined) {
         const ct = num(accion.corteEn)
-        const c = ajuste.cortes.find((x) => Math.abs(x.t - ct) < 0.05)
-        if (!c) throw new Error(`No hay corte en ${ct}s dentro de ${accion.clipId}.`)
-        const igual = (c.transicion ?? '') === tr && (td === undefined || c.transicionDur === td)
-        if (tr) c.transicion = tr
-        else delete c.transicion
-        if (td !== undefined) c.transicionDur = td
-        ajustes[accion.clipId] = ajuste
-        return emitir(!igual, `Transición en corte ${accion.clipId}@${c.t}s: ${tr || 'corte'}`)
+        corte = ajuste.cortes.findIndex((x) => Math.abs(x.t - ct) < 0.05)
+        if (corte < 0) throw new Error(`No hay corte en ${ct}s dentro de ${accion.clipId}.`)
       }
-      const igual = ajuste.transicion === tr && (td === undefined || ajuste.transicionDur === td)
-      ajuste.transicion = tr
-      if (td !== undefined) ajuste.transicionDur = td
-      ajustes[accion.clipId] = ajuste
-      return emitir(!igual, `Transición en ${accion.clipId}: ${tr || 'corte'}`)
+      const nuevo = conTransicion(ajuste, corte, tr, pedida)
+      ajustes[accion.clipId] = nuevo
+      const donde = corte === undefined ? `en ${accion.clipId}` : `en corte ${accion.clipId}@${ajuste.cortes[corte].t}s`
+      return emitir(nuevo !== ajuste, `Transición ${donde}: ${tr || 'corte'}`)
     }
 
     case 'setSpeed': {

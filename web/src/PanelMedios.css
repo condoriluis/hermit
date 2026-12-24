@@ -145,11 +145,14 @@
 .medios-tarjeta .entrada-previa { display: block; width: 100%; height: 40px; }
 .medios-elegir { display: block; width: 100%; padding: 0; border-radius: 5px; }
 /*
- * Las muestras de transición se mueven solo bajo el puntero: doce animaciones sin fin gastarían CPU siempre. Quietas,
+ * Las muestras de transición se mueven solo bajo el puntero: tantas animaciones sin fin gastarían CPU siempre. Quietas,
  * muestran el efecto a medio camino (el retraso negativo), no su primer cuadro, que en casi todas es solo el clip A.
  */
 .medios-trans .entrada-previa::after { animation-play-state: paused; animation-delay: -0.7s; }
 .medios-trans:hover .entrada-previa::after { animation-play-state: running; }
+/* Un nombre largo («Fundido a negro») va en dos líneas; arriba, para que quede a la altura del de al lado. */
+.medios-trans .medios-tarjeta-pie { align-items: flex-start; }
+.medios-trans .medios-tarjeta-pie > span { white-space: normal; padding-top: 4px; line-height: 1.3; }
 
 .medios-texto-muestra {
   display: grid;

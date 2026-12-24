@@ -74,7 +74,8 @@ import {
   subtitulosDeClips,
   subtitulosTrasEdicion,
   TRANSICIONES,
-  TRANSICIONES_MENU
+  TRANSICIONES_MENU,
+  TRANSICIONES_UI
 } from './recortes.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
@@ -795,6 +796,33 @@ test('el menú tiene las 8 de la decisión 2, y las 9 que salen siguen valiendo'
     assert.ok(TRANSICIONES.has(id), id)
   assert.equal(TRANSICIONES.size, 17)
   for (const id of ['dissolve', 'radial']) assert.equal(limpiarAjuste({ transicion: id })?.transicion, id)
+})
+
+test('cada transición tiene un solo nombre, y un proyecto con una que salió del menú abre y guarda igual', () => {
+  const nombres = new Map(TRANSICIONES_UI)
+  assert.equal(nombres.size, TRANSICIONES_UI.length, 'una transición está dos veces')
+  assert.deepEqual(new Set(nombres.keys()), new Set(['', ...TRANSICIONES]))
+  assert.equal(new Set(nombres.values()).size, nombres.size, 'dos transiciones se llaman igual')
+  for (const [id, nombre] of TRANSICIONES_MENU) assert.equal(nombres.get(id), nombre)
+  assert.equal(nombres.get('dissolve'), 'Disolver')
+
+  const viejo = {
+    version: 2,
+    clips: {
+      'esc-01': {
+        transicion: 'circleopen',
+        cortes: [
+          { t: 2, transicion: 'slideleft', transicionDur: 0.8 },
+          { t: 4, transicion: 'fadeblack' }
+        ]
+      }
+    }
+  }
+  const abierto = normalizarRecortes(viejo, new Set(['esc-01', 'esc-02']))
+  const guardado = serializarRecortes(abierto, new Set(['esc-01', 'esc-02']))
+  assert.equal(guardado.clips['esc-01'].transicion, 'circleopen')
+  assert.equal(guardado.clips['esc-01'].transicionDur, undefined)
+  assert.deepEqual(guardado.clips['esc-01'].cortes, viejo.clips['esc-01'].cortes)
 })
 
 test('cada transición tiene su duración al elegirla; sin `transicionDur`, solo las nuevas toman la suya', () => {

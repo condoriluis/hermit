@@ -907,11 +907,10 @@ export function cuadroTransicion(
   return { sale: girado(theta * e), entra: girado(-theta * (1 - e)), peso: u, sigma: 0 }
 }
 
+/** El nombre de todas: el corte, las del menú y las 9 que salieron de él, que una unión de antes conserva. */
 export const TRANSICIONES_UI: [string, string][] = [
   ['', 'Corte'],
-  ['fade', 'Fundido'],
-  ['fadeblack', 'A negro'],
-  ['fadewhite', 'A blanco'],
+  ...TRANSICIONES_MENU,
   ['dissolve', 'Disolver'],
   ['slideleft', 'Deslizar ←'],
   ['slideright', 'Deslizar →'],

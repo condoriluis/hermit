@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { hacerProyecto, servirEditor } from '../scripts/editor-de-prueba.ts'
+import { CURVAS_ANIM, PARAMS_TRANSICION, TRANSICIONES_MENU } from '../shared/recortes.ts'
 
 /*
  * El MCP `editor` (`editor/mcp.mjs`) contra la API real del Editor (`server/recortes.ts`, la de `npm run medir-editor`), detrás
@@ -51,13 +52,14 @@ test('las herramientas del MCP editor llegan a la API del Editor', { skip: !hayF
   t.after(() => mcp.kill())
   const respuestas = createInterface({ input: mcp.stdout })[Symbol.asyncIterator]()
   let n = 0
-  const llamar = async (name: string, args: Record<string, unknown>) => {
+  const texto = async (name: string, args: Record<string, unknown>): Promise<string> => {
     mcp.stdin.write(
       `${JSON.stringify({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: { proyecto, ...args } } })}\n`
     )
     const r = JSON.parse(String((await respuestas.next()).value))
-    return JSON.parse(r.result.content[0].text)
+    return r.result.content[0].text
   }
+  const llamar = async (name: string, args: Record<string, unknown>) => JSON.parse(await texto(name, args))
 
   const linea = await llamar('timeline_leer', {})
   assert.ok(Array.isArray(linea.clips), `timeline_leer devolvió ${JSON.stringify(linea)}`)
@@ -72,9 +74,34 @@ test('las herramientas del MCP editor llegan a la API del Editor', { skip: !hayF
   assert.equal(hecho.resultados[0].cambiado, true)
   assert.equal(JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')).clips['esc-01'].hasta, 3)
 
+  // Los ajustes de una transición llegan a `recortes.json`, y uno que no vale vuelve con lo que vale (22.D3).
+  const poner = (transicionParams: unknown) => ({
+    accion: { tipo: 'setTransition', clipId: 'esc-01', transicion: 'giro', transicionParams }
+  })
+  assert.equal((await llamar('timeline_acciones', poner({ dir: 'izquierda' }))).resultados[0].cambiado, true)
+  const guardado = () => JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')).clips['esc-01']
+  assert.deepEqual(guardado().transicionParams, { dir: 'izquierda' })
+  assert.match(await texto('timeline_acciones', poner({ dir: 'arriba' })), /derecha, izquierda/)
+  assert.deepEqual(guardado().transicionParams, { dir: 'izquierda' })
+
   assert.ok('estado' in (await llamar('timeline_estado', {})))
   assert.ok(
     pedidos.every((p) => / \/api\/recortes\//.test(p)),
     pedidos.join('\n')
   )
+})
+
+test('`timeline_acciones` dice qué transiciones hay y qué ajustes lleva cada una', () => {
+  const pedido = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, 'editor', 'mcp.mjs')], {
+    input: `${pedido}\n`,
+    encoding: 'utf8'
+  })
+  const { tools } = JSON.parse(r.stdout.split('\n')[0]).result
+  const dice: string = tools.find((h: { name: string }) => h.name === 'timeline_acciones').description
+  for (const accion of ['split', 'setTransition'])
+    assert.match(dice, new RegExp(`\`${accion}\` \\{[^}]*transicionParams\\?`), accion)
+  for (const [id, nombre] of TRANSICIONES_MENU) assert.ok(dice.includes(`«${id}» (${nombre}`), id)
+  for (const { id } of CURVAS_ANIM) assert.ok(dice.includes(`«${id}»`), id)
+  for (const dir of PARAMS_TRANSICION.empuje.dirs ?? []) assert.ok(dice.includes(`«${dir}»`), dir)
 })

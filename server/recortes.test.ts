@@ -314,7 +314,10 @@ test('F3: velocidad, copias virtuales, freeze, formato y keyframes', () => {
 })
 
 test('F4: SRT, reparto de palabras, overlay de texto y duración de transiciones', () => {
-  assert.equal(TRANSICIONES_UI.length, 13)
+  // Un nombre para cada transición, y ninguna falta ni se repite (sin contar el corte, «»).
+  const conNombre = TRANSICIONES_UI.filter(([id]) => id)
+  assert.deepEqual(conNombre.map(([id]) => id).sort(), [...TRANSICIONES].sort())
+  assert.ok(TRANSICIONES_UI.every(([, nombre]) => nombre.trim()))
   assert.equal(TRANSICIONES.size, 17)
   for (const t of TRANSICIONES) {
     assert.ok(TRANSICIONES_UI.some(([id]) => id === t) || TRANSICIONES_MENU.some(([id]) => id === t))
