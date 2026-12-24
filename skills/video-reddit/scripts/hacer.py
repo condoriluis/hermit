@@ -31,7 +31,7 @@ sys.path.insert(0, str(SKILL / "scripts"))
 from bancos import Falla, bajar_a, resolver  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from hermit import duracion, transcribir  # noqa: E402
-from momentos import Reloj, hoja, roto  # noqa: E402
+from momentos import Reloj, hoja, roto, segmentos_de  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
@@ -320,16 +320,7 @@ def main() -> None:
 
     # 3. Transcripción
     reloj.paso("transcripción…")
-    cache = revision / "transcripcion.json"
-    segmentos = None
-    if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
-        try:
-            segmentos = json.loads(cache.read_text(encoding="utf-8"))
-        except ValueError:
-            print("  la transcripción de antes está dañada: se hace otra vez", flush=True)
-    if segmentos is None:
-        segmentos = transcribir(voz).get("segmentos", [])
-        guardar_json(cache, segmentos, salto=False)
+    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir)
 
     # 4. Audio profesional con cues y masterización
     reloj.paso("audio…")

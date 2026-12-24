@@ -2,7 +2,7 @@
 Escribir en disco sin dejar nada a medias, para los scripts de Python de cualquier estilo. El par de `server/disco.ts`.
 
     import sys; sys.path.insert(0, "<base>/scripts")
-    from disco import guardar_json
+    from disco import entera, guardar_json
 
 Solo la biblioteca estándar: corre con el `python` del sistema y con el de Hermit.
 """
@@ -35,6 +35,17 @@ def guardar_json(archivo: str | Path, datos, indent: int | None = 1, *, salto: b
             archivo.write_text(texto, encoding="utf-8", newline="\n")
         finally:
             _quitar(tmp)
+
+
+def entera(archivo: Path) -> bool:
+    """Si el JSON está y se puede leer: una escritura cortada pudo dejarlo a medias."""
+    if not archivo.exists():
+        return False
+    try:
+        json.loads(archivo.read_text(encoding="utf8"))
+    except ValueError:
+        return False
+    return True
 
 
 def _quitar(tmp: Path) -> None:

@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from disco import guardar_json  # noqa: E402
+from disco import entera, guardar_json  # noqa: E402
 from hermit import BANDERAS, MODELOS, PROCESOS, python_hermit, proceso, turno_youtube, wav16k  # noqa: E402
 
 YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})")
@@ -55,17 +55,6 @@ def copias(vid: str, carpeta: Path) -> list[Path]:
                 if f.read(len(marca)) == marca:
                     halladas.append(d)
     return halladas
-
-
-def entera(transcripcion: Path) -> bool:
-    """Si está y se puede leer: una escritura cortada pudo dejarla a medias."""
-    if not transcripcion.exists():
-        return False
-    try:
-        json.loads(transcripcion.read_text(encoding="utf8"))
-    except ValueError:
-        return False
-    return True
 
 
 def enlazar(origen: Path, carpeta: Path, archivos: tuple[str, ...]) -> None:
