@@ -14,7 +14,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
-import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { monitorEventLoopDelay, PerformanceObserver, performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { mensaje } from '../shared/errores.ts'
@@ -37,10 +37,23 @@ export const CARD = 'frutinovela'
  * soltarse, en CPU del hilo (`cpu`; sin `process.threadCpuUsage`, el `max`). La CPU de lanzar programas no está en
  * `cpu` si el lazo la descuenta: va aparte, en `lanzar` (lo más que gastó en eso sin soltarse).
  */
-export type Bloqueo = { p50: number; p99: number; max: number; cpu: number; lanzar: number }
+export type Bloqueo = { p50: number; p99: number; max: number; cpu: number; lanzar: number; pico?: Pico }
+/**
+ * Lo que pasó en el rato de más CPU, para saber de qué era: cuánto duró en el reloj, su CPU en el código (`usuario`) y
+ * en el sistema, las vueltas del hilo y los avisos de disco, red y programas que atendió (muchos en una vuelta: trabajos
+ * cortos juntados, no uno largo), y los ms de reloj que se llevó la recolección de basura.
+ */
+export type Pico = {
+  reloj: number
+  usuario: number
+  sistema: number
+  vueltas: number
+  avisos: number
+  basura: number
+}
 /** Cómo pedirle al servidor lo que se detuvo: desde la última vez (`paso`) y desde que empezó la medida (`total`). */
 export type Lazo = { paso: () => Promise<Bloqueo> | Bloqueo; total: () => Promise<Bloqueo> | Bloqueo }
-export type Paso = { nombre: string; ms: number; bloqueo: number; cpu?: number; lanzar?: number }
+export type Paso = { nombre: string; ms: number; bloqueo: number; cpu?: number; lanzar?: number; pico?: Pico }
 
 const nombre = (i: number) => `esc-${String(i + 1).padStart(2, '0')}`
 
@@ -79,11 +92,13 @@ export async function hacerProyecto(trabajo: string, clips = CLIPS): Promise<str
 /**
  * La API del Editor sobre `trabajo` (donde `hacerProyecto` dejó el proyecto), en un puerto libre de esta computadora.
  * Sin hilos ni agentes: el proyecto se pide por `?proyecto=`, como un video abierto desde su galería. `scripts` es la
- * carpeta de la app de donde salen las skills que corre (`unir.py`): la de esta copia, salvo en un test.
+ * carpeta de la app de donde salen las skills que corre (`unir.py`): la de esta copia, salvo en un test. `antes` corre
+ * al llegar cada petición, dentro de su ruta: con él un test mete un cálculo que detiene el hilo.
  */
 export async function servirEditor(
   trabajo: string,
-  scripts = APP
+  scripts = APP,
+  antes?: (ruta: string) => void
 ): Promise<{ base: string; cerrar: () => Promise<void> }> {
   const card = readCards(join(APP, 'cards.json'), APP).find((c) => c.id === CARD)
   if (!card) throw new Error(`cards.json no tiene la card ${CARD}`)
@@ -98,6 +113,7 @@ export async function servirEditor(
   const servidor = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
+      antes?.(url.pathname)
       if (!(await api(req, res, url))) json(res, 404, { error: 'No existe' })
     } catch (e) {
       if (!res.headersSent) json(res, 500, { error: mensaje(e) })
@@ -122,6 +138,12 @@ function cpuDelHilo(): number | undefined {
   return (user + system) / 1000
 }
 
+/** Trabaja `ms` de CPU de este hilo sin soltarlo: lo que hace una ruta con un cálculo largo. */
+export function trabajarSinSoltar(ms: number) {
+  const ahora = () => cpuDelHilo() ?? performance.now()
+  for (const desde = ahora(); ahora() - desde < ms; );
+}
+
 /**
  * Un `Lazo` para medir el hilo de este mismo proceso. `descontar` da la CPU del hilo que no cuenta como trabajo propio
  * (la de lanzar programas, de `vigilarProgramas`), en ms acumulados.
@@ -133,11 +155,24 @@ export function crearLazo(descontar: () => number = () => 0): Lazo {
   paso.enable()
   // Lo mismo en CPU del hilo: la que gastó entre dos vueltas de un reloj de 5 ms. Con la máquina ocupada, el sistema
   // le quita el núcleo al hilo y el reloj llega tarde aunque el código no haga nada; la CPU que gastó no crece.
-  const cero = { cpu: 0, lanzar: 0 }
+  type Medida = { cpu: number; lanzar: number; pico?: Pico & { desde: number; hasta: number } }
+  const cero: Medida = { cpu: 0, lanzar: 0 }
   let enPaso = { ...cero }
   const enTotal = { ...cero }
   let antes = cpuDelHilo()
   let lanzadoAntes = descontar()
+  const foto = () => {
+    const { loopCount, events } = performance.nodeTiming.uvMetricsInfo
+    return { t: performance.now(), usuario: process.threadCpuUsage().user / 1000, vueltas: loopCount, avisos: events }
+  }
+  let fotoAntes = antes === undefined ? undefined : foto()
+  // Las pausas de la basura llegan al observador después de ocurrir: se cruzan con el pico al leerlo.
+  const basura: { desde: number; ms: number }[] = []
+  const anotar = (l: { startTime: number; duration: number }[]) => {
+    for (const g of l) basura.push({ desde: g.startTime, ms: g.duration })
+  }
+  const observador = new PerformanceObserver((l) => anotar(l.getEntries()))
+  observador.observe({ entryTypes: ['gc'] })
   const reloj =
     antes === undefined
       ? undefined
@@ -146,20 +181,43 @@ export function crearLazo(descontar: () => number = () => 0): Lazo {
           const lanzado = descontar()
           const lanzar = lanzado - lanzadoAntes
           const cpu = ahora - (antes ?? 0) - lanzar
+          const f = foto()
+          const a = fotoAntes ?? f
           antes = ahora
           lanzadoAntes = lanzado
+          fotoAntes = f
           for (const m of [enPaso, enTotal]) {
-            m.cpu = Math.max(m.cpu, cpu)
             m.lanzar = Math.max(m.lanzar, lanzar)
+            if (cpu <= m.cpu) continue
+            m.cpu = cpu
+            const usuario = f.usuario - a.usuario
+            m.pico = {
+              desde: a.t,
+              hasta: f.t,
+              reloj: f.t - a.t,
+              usuario,
+              sistema: cpu + lanzar - usuario,
+              vueltas: f.vueltas - a.vueltas,
+              avisos: f.avisos - a.avisos,
+              basura: 0
+            }
           }
         }, 5)
   reloj?.unref()
-  const leer = (h: ReturnType<typeof monitorEventLoopDelay>, m: typeof cero): Bloqueo => ({
+  const picoDe = (m: Medida): Pico | undefined => {
+    if (!m.pico) return undefined
+    anotar(observador.takeRecords())
+    const { desde, hasta, ...pico } = m.pico
+    for (const g of basura) if (g.desde >= desde && g.desde < hasta) pico.basura += g.ms
+    return pico
+  }
+  const leer = (h: ReturnType<typeof monitorEventLoopDelay>, m: Medida): Bloqueo => ({
     p50: h.percentile(50) / 1e6,
     p99: h.percentile(99) / 1e6,
     max: h.max / 1e6,
     cpu: reloj ? m.cpu : h.max / 1e6,
-    lanzar: m.lanzar
+    lanzar: m.lanzar,
+    pico: picoDe(m)
   })
   return {
     paso: () => {
@@ -287,7 +345,7 @@ export async function recorrer(base: string, proyecto: string, lazo: Lazo): Prom
     const r = await hacer()
     const ms = typeof r === 'number' ? r : performance.now() - t0
     const b = await lazo.paso()
-    pasos.push({ nombre, ms, bloqueo: b.max, cpu: b.cpu, lanzar: b.lanzar })
+    pasos.push({ nombre, ms, bloqueo: b.max, cpu: b.cpu, lanzar: b.lanzar, pico: b.pico })
   }
   await lazo.paso()
 
@@ -330,6 +388,18 @@ export async function recorrer(base: string, proyecto: string, lazo: Lazo): Prom
   })
   pasos.push({ nombre: 'La tira tras recortar', ms: tiraNueva, bloqueo: Number.NaN })
   return { pasos, total: await lazo.total() }
+}
+
+/**
+ * La CPU sin soltarse de cada paso en varias pasadas iguales, y su mediana. Lo que trabaja una ruta se repite en todas
+ * las pasadas, así que sube la mediana; un pico suelto sale en una y no la mueve (sí se ve en `veces`).
+ */
+export function cpuSostenida(pasadas: Paso[][]): { nombre: string; veces: number[]; mediana: number }[] {
+  return pasadas[0].flatMap(({ nombre, cpu }, i) => {
+    if (cpu === undefined) return []
+    const veces = pasadas.map((p) => p[i].cpu ?? Number.NaN)
+    return [{ nombre, veces, mediana: mediana(veces) }]
+  })
 }
 
 /** La tabla en Markdown, para pegarla en el PR. */
