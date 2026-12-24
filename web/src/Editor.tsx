@@ -3996,6 +3996,7 @@ export function Editor(props: PropsDeVideo) {
       <LineaDeTiempo
         sessionId={sessionId}
         duracion={duracionMostrada}
+        gesto={rec.arrastrando}
         reloj={m.reloj}
         playing={enVistaEditor ? recSonando : m.playing}
         escenas={escenasMostradas}

@@ -270,6 +270,8 @@ export function LineaDeTiempo(props: {
   audioPistas?: Record<string, { silenciada?: boolean; bloqueada?: boolean; mudos?: string[] }>
   /** Lo que dice la pista de escenas mientras no hay ninguna. */
   sinEscenas: string
+  /** Hay un gesto abierto que cambia la edición (`arrastreInicio` / `arrastreFin` de `useRecortes`). */
+  gesto: boolean
   /** Ir a un segundo (clic) o recorrer el video arrastrando (`fin` al soltar). */
   onIr(t: number, o: { recorriendo: boolean; fin?: boolean }): void
   /** Un tramo marcado con Shift+arrastrar (`fin` al soltar), o ninguno. */
@@ -302,7 +304,13 @@ export function LineaDeTiempo(props: {
   // Ajustada, el video entero cabe a lo ancho; acercar la suelta. El zoom es de cada video: al cambiar de hilo se reinicia.
   const [zoom, setZoom] = useState<number | null>(null)
   useEffect(() => setZoom(null), [props.sessionId])
-  const ajustado = duracion > 0 && ancho > 0 ? ancho / duracion : 20
+  // Mientras dura un gesto (`gesto`: un recorte, un deslizador), la escala ajustada es la de antes de empezarlo, aunque
+  // cambie la duración: el borde que se recorta sigue bajo el puntero y no se vuelve a dibujar todo en cada paso. Al
+  // terminar, como sea, se ajusta una vez. Lo que se escribe o se cambia con el teclado no es un gesto: ajusta en cada paso.
+  const escalaAjustada = useRef<number | null>(null)
+  if (!props.gesto || escalaAjustada.current === null)
+    escalaAjustada.current = duracion > 0 && ancho > 0 ? ancho / duracion : null
+  const ajustado = escalaAjustada.current ?? 20
   const porSeg = Math.max(ajustado, Math.min(MAX_POR_SEGUNDO, zoom ?? 0))
   // Un audio o una imagen puede seguir después del video (no se corta al añadirlo): la línea llega hasta su final, y lo que pasa del
   // video se ve sombreado, porque no se exporta.
@@ -323,6 +331,18 @@ export function LineaDeTiempo(props: {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+
+  // Con la vista ajustada, el borde final de un clip que crece más allá de la vista se sigue viendo: la vista va con él, y
+  // al terminar vuelve a donde estaba. Con el zoom a mano no se mueve sola.
+  const estirado = useRef<{ id: string; izq: number; va: number } | null>(null)
+  useLayoutEffect(() => {
+    const b = estirado.current
+    if (!b) return
+    const hasta = props.escenas.find((c) => c.id === b.id)?.hasta
+    const va = props.gesto && !zoom && hasta !== undefined ? Math.max(b.izq, hasta * porSeg - ancho) : b.izq
+    if (va !== b.va) scroller.current!.scrollLeft = b.va = va
+    if (!props.gesto) estirado.current = null
+  }, [props.gesto, props.escenas, zoom, porSeg, ancho])
 
   /** Acerca o aleja dejando quieto el segundo bajo `x` (en píxeles desde el borde de la vista). */
   function acercar(factor: number, x = ancho / 2) {
@@ -428,6 +448,12 @@ export function LineaDeTiempo(props: {
   const [soltarEn, setSoltarEn] = useState<{ id: string; xDrop: number } | null>(null)
   // El segundo bajo el puntero: no es estado, para que mover el ratón no renderice la línea entera.
   const [puntero] = useState(crearPuntero)
+  // Al ajustarse la escala tras un gesto, bajo el puntero queda otro segundo: la línea fantasma se va hasta que se mueva.
+  const alAgarrar = useRef(porSeg)
+  useLayoutEffect(() => {
+    if (props.gesto) alAgarrar.current = porSeg
+    else if (alAgarrar.current !== porSeg) puntero.poner(null, null)
+  }, [props.gesto])
   const [infoAbierta, setInfoAbierta] = useState(false)
   const infoWrap = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -1222,6 +1248,11 @@ export function LineaDeTiempo(props: {
           if (nombres.current) nombres.current.scrollTop = el.scrollTop
           pistasRef.current?.style.setProperty('--linea-y', `${el.scrollTop}px`)
         }}
+        onPointerDownCapture={(e) => {
+          const id = (e.target as HTMLElement).closest('.clip-borde.fin') && clipEn(e.target)?.id
+          const izq = e.currentTarget.scrollLeft
+          estirado.current = id ? { id, izq, va: izq } : null
+        }}
         onPointerDown={abajo}
         onPointerMove={mover}
         onPointerUp={arriba}
@@ -1441,6 +1472,8 @@ export function iniciarArrastrePuntero(
   }
   const mover = (ev: PointerEvent) => {
     if (ev.pointerId !== pointerId) return
+    // Vuelve sin el botón: se soltó donde no se oye. Sin esto, el gesto seguiría abierto.
+    if (ev.buttons === 0) return cerrar(ev)
     cbs.onMover(ev)
   }
   const up = (ev: PointerEvent) => {

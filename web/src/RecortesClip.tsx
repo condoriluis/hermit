@@ -711,6 +711,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     snap: state.snap,
     canUndo: state.undo.length > 0 && !state.dragBase,
     canRedo: state.redo.length > 0 && !state.dragBase,
+    arrastrando,
     dirty,
     estadoGuardado,
     errorGuardado: saveError,
