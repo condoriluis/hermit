@@ -101,6 +101,11 @@ test('la misma carpeta por un enlace (o un nombre corto de Windows) es la misma'
   assert.equal(seEscribe(join(raiz, 'de-verdad', 'uno'), [join(raiz, 'enlace', 'uno')]), true)
   assert.equal(seEscribe(join(raiz, 'enlace', 'uno'), [join(raiz, 'de-verdad', 'uno')]), true)
   assert.equal(seEscribe(join(raiz, 'de-verdad', 'dos'), [join(raiz, 'enlace', 'uno')]), false)
+  // También lo que aún no existe: el proyecto de una exportación que acaba de empezar.
+  const nuevo = join('uno', 'editor', 'final')
+  assert.equal(seEscribe(join(raiz, 'de-verdad', 'uno'), [join(raiz, 'enlace', nuevo)]), true)
+  assert.equal(seEscribe(join(raiz, 'enlace', nuevo), [join(raiz, 'de-verdad', 'uno')]), true)
+  assert.equal(seEscribe(join(raiz, 'de-verdad', 'dos'), [join(raiz, 'enlace', nuevo)]), false)
 })
 
 test('la carpeta de un video es la de antes de su `out/`, aunque más arriba haya otra que se llame igual', () => {
