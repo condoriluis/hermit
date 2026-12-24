@@ -21,6 +21,7 @@ import { SelectorClips, SelectorImagenes, useChatGPT, useFlow } from './Flow' //
 import { useRecordado } from './recordado' // lo último sabido mientras llega el servidor
 import { imagenPosible, lineaClips, lineaImagenes, OPCIONES_CLIPS } from '../../shared/flow'
 import { useSoltar } from './Soltar'
+import { BAJA } from './ventana'
 import { usePublicar } from './Redes' // redes
 import { CON_CHATGPT, conOpenCode, conPrimero, elegirModelos, lineaSubagentes, Modelos, type Avanzado } from './Modelos'
 import {
@@ -300,9 +301,9 @@ export function NewSession(props: {
   // (`skills/video-base/DURACION.md`), y el montaje recorta a lo exacto.
   const [duraciones, setDuraciones] = useStored<Record<string, string>>('duracion', {})
   const duracion = duraciones[card.id] ?? ''
-  // La ficha del estilo (nombre, descripción, avisos) se pliega a una línea: en una laptop ocupaba media
-  // pantalla. En ventanas bajas arranca plegada; al elegir un estilo del estante se abre sola. Se recuerda.
-  const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia('(max-height: 860px)').matches)
+  // La ficha del estilo (qué hace, sus avisos y sus opciones) se pliega a su nombre; el compositor nunca. En ventanas
+  // bajas arranca plegada; al elegir un estilo del estante se abre sola. Se recuerda.
+  const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia(BAJA).matches)
   // La voz: mandarla tú o que el agente la genere en AI Studio, Fish Audio o ElevenLabs (`Voz.tsx`). La card recuerda
   // la última; sin la cuenta o la llave de esa voz, la mandas tú.
   const voz = useVoz()
@@ -400,131 +401,138 @@ export function NewSession(props: {
       }
       extra={
         <>
-          {series.length > 0 && (
-            <Picker
-              flotante
-              label={laSerie ? laSerie.nombre : 'Sin serie'}
-              value={serie}
-              groups={[
-                { label: 'Tema libre', options: [{ value: '', label: 'Sin serie' }] },
-                {
-                  label: 'Serie: elige sola el tema si no escribes uno',
-                  options: series.map((s) => ({ value: s.id, label: s.nombre }))
-                }
-              ]}
-              onChange={setSerie}
-            />
-          )}
-          {conMarcas && (
-            <Picker
-              flotante
-              label={`Marca: ${laMarca || (marcas.base !== undefined ? 'la de siempre' : 'sin elegir')}`}
-              value={laMarca}
-              groups={[
-                {
-                  label: 'El tono, el nicho y el cierre del canal',
-                  options: [
+          {/* Las opciones del estilo se pliegan con su ficha; el lote no, que sale de los enlaces escritos. */}
+          {detalle && (
+            <>
+              {series.length > 0 && (
+                <Picker
+                  flotante
+                  label={laSerie ? laSerie.nombre : 'Sin serie'}
+                  value={serie}
+                  groups={[
+                    { label: 'Tema libre', options: [{ value: '', label: 'Sin serie' }] },
                     {
-                      value: '',
-                      label:
-                        marcas.base === undefined
-                          ? 'Sin elegir'
-                          : marcas.base
-                            ? `La de siempre (${marcas.base})`
-                            : 'La de siempre'
-                    },
-                    ...marcas.otras.map((m) => ({ value: m, label: m }))
-                  ]
-                }
-              ]}
-              onChange={setMarca}
-            />
+                      label: 'Serie: elige sola el tema si no escribes uno',
+                      options: series.map((s) => ({ value: s.id, label: s.nombre }))
+                    }
+                  ]}
+                  onChange={setSerie}
+                />
+              )}
+              {conMarcas && (
+                <Picker
+                  flotante
+                  label={`Marca: ${laMarca || (marcas.base !== undefined ? 'la de siempre' : 'sin elegir')}`}
+                  value={laMarca}
+                  groups={[
+                    {
+                      label: 'El tono, el nicho y el cierre del canal',
+                      options: [
+                        {
+                          value: '',
+                          label:
+                            marcas.base === undefined
+                              ? 'Sin elegir'
+                              : marcas.base
+                                ? `La de siempre (${marcas.base})`
+                                : 'La de siempre'
+                        },
+                        ...marcas.otras.map((m) => ({ value: m, label: m }))
+                      ]
+                    }
+                  ]}
+                  onChange={setMarca}
+                />
+              )}
+              {conFormato && (
+                <Picker
+                  flotante
+                  className="formato-picker"
+                  label={
+                    <span className="formato-trigger">
+                      <span className={`formato-ico ${formatoActual.ico}`} />
+                      {formatoActual.nombre}
+                    </span>
+                  }
+                  value={formato}
+                  disabled={!!formatoEscrito}
+                  groups={[
+                    {
+                      label: formatoEscrito
+                        ? 'Lo trae la idea'
+                        : esImagen
+                          ? 'La proporción de cada imagen'
+                          : 'Para TikTok o para YouTube',
+                      options: formatoOpciones.map((o) => ({
+                        value: o.valor,
+                        label: (
+                          <span className="formato-op">
+                            <span className={`formato-ico ${o.ico}`} />
+                            <span className="formato-txt">
+                              <b>{o.nombre}</b>
+                              <small>{o.detalle}</small>
+                            </span>
+                          </span>
+                        )
+                      }))
+                    }
+                  ]}
+                  onChange={(f) => setFormatos({ ...formatos, [card.id]: f })}
+                />
+              )}
+              {conVideo && (
+                <Picker
+                  flotante
+                  label={duracion ? `Duración: ${duracion}` : 'Duración: la que pida el mensaje'}
+                  value={duracion}
+                  groups={[
+                    { label: 'La que pida el mensaje', options: [{ value: '', label: 'La que pida el mensaje' }] },
+                    {
+                      label: 'Video',
+                      options: [
+                        { value: '10 s', label: '10 segundos' },
+                        { value: '15 s', label: '15 segundos' },
+                        { value: '30 s', label: '30 segundos' },
+                        { value: '45 s', label: '45 segundos' },
+                        { value: '1 min', label: '1 minuto' },
+                        { value: '2 min', label: '2 minutos' },
+                        { value: '3 min', label: '3 minutos' }
+                      ]
+                    }
+                  ]}
+                  onChange={(d) => setDuraciones({ ...duraciones, [card.id]: d })}
+                />
+              )}
+              {conVideo && (
+                <SelectorVoz
+                  card={card}
+                  voz={voz}
+                  valor={vozElegida}
+                  onCambio={(v) => setVoces({ ...voces, [card.id]: v })}
+                />
+              )}
+              {conVideo && card.musica && (
+                <SelectorMusica
+                  card={card}
+                  pistas={biblioteca?.pistas}
+                  valor={musica}
+                  onCambio={(v) => setMusicas({ ...musicas, [card.id]: v })}
+                />
+              )}
+              {conImagenes && (
+                <SelectorImagenes
+                  valor={imagenElegida}
+                  hayChatGPT={hayChatGPT}
+                  voz={voz}
+                  flow={flow}
+                  onCambio={setImagenes}
+                />
+              )}
+              {conClips && (
+                <SelectorClips valor={clipsElegidos} onCambio={(c) => setClips({ ...clips, [card.id]: c })} />
+              )}
+            </>
           )}
-          {conFormato && (
-            <Picker
-              flotante
-              className="formato-picker"
-              label={
-                <span className="formato-trigger">
-                  <span className={`formato-ico ${formatoActual.ico}`} />
-                  {formatoActual.nombre}
-                </span>
-              }
-              value={formato}
-              disabled={!!formatoEscrito}
-              groups={[
-                {
-                  label: formatoEscrito
-                    ? 'Lo trae la idea'
-                    : esImagen
-                      ? 'La proporción de cada imagen'
-                      : 'Para TikTok o para YouTube',
-                  options: formatoOpciones.map((o) => ({
-                    value: o.valor,
-                    label: (
-                      <span className="formato-op">
-                        <span className={`formato-ico ${o.ico}`} />
-                        <span className="formato-txt">
-                          <b>{o.nombre}</b>
-                          <small>{o.detalle}</small>
-                        </span>
-                      </span>
-                    )
-                  }))
-                }
-              ]}
-              onChange={(f) => setFormatos({ ...formatos, [card.id]: f })}
-            />
-          )}
-          {conVideo && (
-            <Picker
-              flotante
-              label={duracion ? `Duración: ${duracion}` : 'Duración: la que pida el mensaje'}
-              value={duracion}
-              groups={[
-                { label: 'La que pida el mensaje', options: [{ value: '', label: 'La que pida el mensaje' }] },
-                {
-                  label: 'Video',
-                  options: [
-                    { value: '10 s', label: '10 segundos' },
-                    { value: '15 s', label: '15 segundos' },
-                    { value: '30 s', label: '30 segundos' },
-                    { value: '45 s', label: '45 segundos' },
-                    { value: '1 min', label: '1 minuto' },
-                    { value: '2 min', label: '2 minutos' },
-                    { value: '3 min', label: '3 minutos' }
-                  ]
-                }
-              ]}
-              onChange={(d) => setDuraciones({ ...duraciones, [card.id]: d })}
-            />
-          )}
-          {conVideo && (
-            <SelectorVoz
-              card={card}
-              voz={voz}
-              valor={vozElegida}
-              onCambio={(v) => setVoces({ ...voces, [card.id]: v })}
-            />
-          )}
-          {conVideo && card.musica && (
-            <SelectorMusica
-              card={card}
-              pistas={biblioteca?.pistas}
-              valor={musica}
-              onCambio={(v) => setMusicas({ ...musicas, [card.id]: v })}
-            />
-          )}
-          {conImagenes && (
-            <SelectorImagenes
-              valor={imagenElegida}
-              hayChatGPT={hayChatGPT}
-              voz={voz}
-              flow={flow}
-              onCambio={setImagenes}
-            />
-          )}
-          {conClips && <SelectorClips valor={clipsElegidos} onCambio={(c) => setClips({ ...clips, [card.id]: c })} />}
           {card.lote && enlaces.length > 1 && (
             <Segmento
               label="Lote"
@@ -590,7 +598,7 @@ export function NewSession(props: {
     <div className="new-session" {...soltar.props}>
       {soltar.aviso}
       {/* Arriba las skills (o, con un estilo elegido, sus videos), que hacen scroll solas con la cabecera;
-          abajo la skill elegida y el compositor, que no se mueven de su sitio. */}
+          abajo la skill elegida y el compositor, que siempre está. */}
       <div className="new-top">
         <header className="new-session-head">
           <div>
@@ -638,54 +646,51 @@ export function NewSession(props: {
           </section>
         )}
       </div>
+      {/* El estante, la ficha y el compositor se reparten el alto (Nuevo.css): cede la ficha, nunca el compositor. */}
       <div className="new-bottom">
-        {/* En ventanas bajas (una laptop pequeña) esto hace scroll interno: el compositor nunca se va con él. */}
-        <div className="new-antes">
-          <div className="new-head">
-            <button
-              type="button"
-              className="new-antes-cabeza"
-              onClick={() => setDetalle(!detalle)}
-              aria-expanded={detalle}
-              title={detalle ? 'Ocultar la ficha del estilo' : 'Ver la ficha del estilo'}
-            >
-              <span className="new-head-titulo">
-                <span className="card-icon big">
-                  <Icon icon={card.icon ?? '✦'} />
-                </span>
-                <h1>{card.title}</h1>
-                <span className="new-antes-flecha">{detalle ? '▾' : '▴'}</span>
+        <div className="new-head">
+          <button
+            type="button"
+            className="new-antes-cabeza"
+            onClick={() => setDetalle(!detalle)}
+            aria-expanded={detalle}
+            title={detalle ? 'Ocultar la ficha del estilo' : 'Ver la ficha del estilo: qué hace y sus opciones'}
+          >
+            <span className="new-head-titulo">
+              <span className="card-icon big">
+                <Icon icon={card.icon ?? '✦'} />
               </span>
-            </button>
-            {detalle && (
-              <>
-                <p>{card.description}</p>
-                {card.clips && (
-                  <p className="small warn">Se hace con clips de Google Flow: gasta créditos de tus cuentas.</p>
-                )}
-                <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
-                {/* Hasta saber qué cuentas hay no sale: el aviso de Claude no se asoma a quien solo tiene ChatGPT u OpenCode. */}
-                {sinClaude !== undefined && <CuentaClaude model={choice?.model} onFalta={setSinCuenta} />}
-                {/* Las herramientas de video (FFmpeg, Python, yt-dlp) solo hacen falta en los estilos de video, y de los paquetes, los de su skill. */}
-                {esDeVideo(card) && <Requisitos skill={card.skill} />}
-              </>
-            )}
-          </div>
+              <h1>{card.title}</h1>
+              <span className="new-antes-flecha">{detalle ? '▾' : '▴'}</span>
+            </span>
+          </button>
+          {/* Lo que gasta se dice siempre: con la ficha plegada también se puede mandar. */}
+          {card.clips && <p className="small warn">Se hace con clips de Google Flow: gasta créditos de tus cuentas.</p>}
         </div>
-        {/* Plegada la ficha, el compositor y las tarjetas de enlaces también se guardan: queda solo el
-            estante de estilos y la barra del estilo para reabrirlos. */}
-        {detalle &&
-          (manual ? (
-            <div className="manual-empezar">
-              <button type="button" className="primary" onClick={() => setNuevoManual(true)}>
-                <Icono de="mas" />
-                Nuevo video manual
-              </button>
-            </div>
-          ) : (
-            composer
-          ))}
-        {detalle && <TarjetasEnlaces enlaces={enlaces} />}
+        <div className="new-head new-ficha">
+          {detalle && (
+            <>
+              <p>{card.description}</p>
+              <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
+            </>
+          )}
+          {/* La cuenta no se pliega: sin ella no se puede mandar, y es quien lo sabe (`setSinCuenta`). Hasta saber qué
+              cuentas hay no sale: el aviso de Claude no se asoma a quien solo tiene ChatGPT u OpenCode. */}
+          {sinClaude !== undefined && <CuentaClaude model={choice?.model} onFalta={setSinCuenta} />}
+          {/* Las herramientas de video (FFmpeg, Python, yt-dlp) solo hacen falta en los estilos de video, y de los paquetes, los de su skill. */}
+          {detalle && esDeVideo(card) && <Requisitos skill={card.skill} />}
+        </div>
+        {manual ? (
+          <div className="manual-empezar">
+            <button type="button" className="primary" onClick={() => setNuevoManual(true)}>
+              <Icono de="mas" />
+              Nuevo video manual
+            </button>
+          </div>
+        ) : (
+          composer
+        )}
+        <TarjetasEnlaces enlaces={enlaces} />
       </div>
       {manual && nuevoManual && (
         <DialogoManual

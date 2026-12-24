@@ -10,6 +10,8 @@ export const CONTENEDOR = [480, 720, 960] as const
 
 /** Una ventana estrecha, para `matchMedia`. Cuenta en píxeles de la interfaz: con más zoom, la misma ventana mide menos. */
 export const ESTRECHA = `(width < ${VENTANA.estrecha}px)`
+/** Una ventana baja, para `matchMedia`. */
+export const BAJA = `(height < ${VENTANA.baja}px)`
 
 /**
  * Lo que eligió el usuario a mano (en localStorage), por separado en una ventana estrecha y en una que no lo es: abrir la
