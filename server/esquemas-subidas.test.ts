@@ -5,11 +5,11 @@
  * lo lee en vez de un corte de la conexión, y no queda nada escrito.
  *
  * Todo va por HTTP de verdad, contra un servidor local que contesta los errores como `server/index.ts`. Nada sale a
- * internet: `fetch` es de mentira (la comunidad recibe la imagen; el proveedor de voz y la nube de las redes fallan).
+ * internet: `fetch` es de mentira (la comunidad recibe la imagen y el proveedor de voz falla).
  * El tope de 2 GB se prueba con su `content-length`, sin mandar 2 GB.
  */
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -150,16 +150,22 @@ test('la grabación de la voz: hasta 25 MB llega al proveedor; más es 413 con e
   assert.equal(pedidos.length, 0, 'lo grande no llega al proveedor')
 })
 
-test('la foto de una publicación: hasta 8 MB pasa a la nube; más es 413 con el mensaje de hoy', async () => {
+test('la foto de una publicación: hasta 8 MB queda en el disco; más es 413 con el mensaje de hoy', async () => {
   const ruta = '/api/redes/facebook/fotos'
   const imagen = { 'content-type': 'image/jpeg' }
-  // Sin nube montada, o sin red, la foto que cabe llega hasta ahí: 502, como hoy.
-  assert.equal((await subir(ruta, trozosDe(8 * MB), imagen)).status, 502)
+  // Sube al programar: aquí da igual que haya nube o no.
+  pedidos.length = 0
+  const cabe = await subir(ruta, trozosDe(8 * MB), imagen)
+  assert.equal(cabe.status, 200)
+  const fotos = join(app, 'data', 'redes', 'fotos')
+  assert.deepEqual(readdirSync(fotos), [`${cabe.datos.ref}.jpg`])
+  assert.equal(readFileSync(join(fotos, `${cabe.datos.ref}.jpg`)).length, 8 * MB)
   assert.equal((await subir(ruta, [], imagen)).datos.error, 'No llegó la imagen')
   assert.equal((await subir(ruta, [Buffer.alloc(4)], { 'content-type': 'text/plain' })).datos.error, 'Solo imágenes')
 
   await pasaDelTope(ruta, 8 * MB, 'La imagen pasa de 8 MB: Facebook no la acepta.', imagen)
-  assert.equal(existsSync(join(app, 'data', 'redes', 'fotos')), false, 'ninguna foto guardada')
+  assert.equal(readdirSync(fotos).length, 1, 'la rechazada no se guarda')
+  assert.equal(pedidos.length, 0, 'ninguna va a la nube')
 })
 
 test('la imagen de la comunidad: hasta 10 MB sube al Worker; más es 413 con su mensaje', async () => {
