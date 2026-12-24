@@ -4,7 +4,7 @@ import { nombreAparte } from '../shared/aparte.ts'
 type Peticion = Pick<IncomingMessage, 'headers' | 'method' | 'url'>
 
 /** `<nombre>.localhost`: la dirección propia del código que Hermit no escribió (`shared/aparte.ts`). */
-const APARTE = /^([\w-]+)\.localhost(?::\d+)?$/
+const APARTE = /^([a-z0-9.-]+)\.localhost(?::\d+)?$/
 
 /**
  * Solo admite la ventana de Hermit y los scripts locales. Host corta el DNS rebinding; Sec-Fetch-Site y Origin impiden
@@ -20,7 +20,7 @@ export function peticionDeConfianza(req: Peticion, puerto: number | string): boo
     // misma página, o la abre como marco la ventana de Hermit: lo dice su `Referer`.
     const nombre = host.endsWith(`:${puerto}`) ? APARTE.exec(host)?.[1] : undefined
     const ruta = URL.parse(req.url ?? '', 'http://x')?.pathname ?? ''
-    if (!nombre || req.method !== 'GET' || nombreAparte(ruta) !== nombre) return false
+    if (!nombre || !['GET', 'HEAD'].includes(req.method ?? '') || nombreAparte(ruta) !== nombre) return false
     const marcoDeHermit =
       req.headers['sec-fetch-dest'] === 'iframe' &&
       propios.some((p) => (req.headers.referer ?? '').startsWith(`http://${p}/`))
