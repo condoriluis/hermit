@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo, type SnapshotEdicion } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
@@ -116,6 +117,7 @@ import {
   escenasDeClips,
   etiquetar,
   nombreElegido,
+  ponerEditor,
   ponerReferencia,
   seg,
   useParteDelEstudio,
@@ -2158,6 +2160,24 @@ export function Editor(props: PropsDeVideo) {
     })
   }, [sessionId, tipoElegido, nombreDeElegido])
   useEffect(() => () => etiquetar(sessionId), [sessionId])
+
+  // Lo que cambió en un turno se abre desde el chat (`FinDeTurno.tsx`): la vista Editor y, si se dice, una escena.
+  const abrir = useRef((_?: string) => {})
+  abrir.current = (escena) => {
+    m.pausa()
+    // El cabezal se mueve con la vista ya puesta: fuera de ella, los segundos son los de otro video.
+    flushSync(() => setVistaClips('editor'))
+    const i = escena === undefined ? -1 : (recPos?.eff.findIndex((e) => e.c.nombre === escena) ?? -1)
+    if (i >= 0) irAhora.current(recPos!.S[i], { recorriendo: false })
+  }
+  const irAhora = useRef(irA)
+  irAhora.current = irA
+  const escenasAbribles = tieneEditorClips ? (recPos?.eff ?? []).map((e) => e.c.nombre).join('\n') : undefined
+  useEffect(() => {
+    if (escenasAbribles === undefined) return
+    const escenas = [...new Set(escenasAbribles.split('\n').filter(Boolean))]
+    return ponerEditor(sessionId, { escenas, abrir: (escena) => abrir.current(escena) })
+  }, [sessionId, escenasAbribles])
 
   function elegirEscena(c: Clip) {
     setElegida(c.id)

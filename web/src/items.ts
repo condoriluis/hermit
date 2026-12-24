@@ -1,7 +1,7 @@
 import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import { partirOpciones } from '../../shared/opciones'
 import type { ContextoEstudio } from '../../shared/contexto-estudio'
-import type { AgentEvent } from '../../shared/types'
+import type { AgentEvent, CambiosTurno } from '../../shared/types'
 import { IDIOMA } from '../../shared/idioma'
 import type { AccionTimeline } from '../../shared/recortes-acciones'
 
@@ -25,7 +25,18 @@ export type Item =
       /** Cuándo empezó. Los hilos de antes no lo guardaban. */
       at?: number
     }
-  | { kind: 'turn_end'; key: string; ok: boolean; error?: string; caida?: boolean; costUsd?: number; ms: number }
+  | {
+      kind: 'turn_end'
+      key: string
+      ok: boolean
+      error?: string
+      caida?: boolean
+      costUsd?: number
+      ms: number
+      /** Lo que cambió en la carpeta durante el turno, si se sabe, y las escenas que tocó su montaje (`timeline_acciones`). */
+      cambios?: CambiosTurno
+      escenas?: string[]
+    }
   | { kind: 'info'; key: string; text: string }
   | { kind: 'arranque'; key: string; nombre: string; desde: number; dura: number; acabado?: boolean }
 
@@ -76,6 +87,8 @@ type Armado = {
   avisos: Map<string, Aviso>
   fondo: string[]
   turnStart: number
+  /** Dónde está el fin de cada turno, por su hora: su lista de cambios llega después, a veces con el siguiente en marcha. */
+  fines: Map<number, number>
   /** Dónde está la barra del arranque que sigue en curso. */
   arranque?: number
   /** El subagente de cada lanzador la vez anterior: si nada suyo cambió, va el mismo. */
@@ -107,6 +120,7 @@ export function buildTimeline(events: AgentEvent[]): Item[] {
       avisos: new Map(),
       fondo: [],
       turnStart: 0,
+      fines: new Map(),
       previos: new Map()
     }
     armados.set(events[0], a)
@@ -220,6 +234,7 @@ function leer(a: Armado, e: AgentEvent, i: number) {
     }
     case 'turn_end':
       acabarArranque(a)
+      a.fines.set(e.at, bloques.length)
       poner({
         kind: 'turn_end',
         key: `end${i}`,
@@ -238,6 +253,12 @@ function leer(a: Armado, e: AgentEvent, i: number) {
         a.abiertas.delete(k)
       }
       break
+    case 'cambios': {
+      const k = a.fines.get(e.turno)
+      const fin = k === undefined ? undefined : bloques[k]
+      if (fin?.kind === 'turn_end') bloques[k!] = { ...fin, cambios: e, escenas: escenasTocadas(bloques, k!) }
+      break
+    }
     case 'info':
       poner({ kind: 'info', key: `i${i}`, text: e.text })
       break
@@ -260,6 +281,18 @@ function leer(a: Armado, e: AgentEvent, i: number) {
           if (aviso.status === 'running') a.avisos.set(id, { ...aviso, cortado: true })
       break
   }
+}
+
+/** Las escenas que nombró el montaje del turno que acaba en `fin`, sin lo que falló. */
+function escenasTocadas(bloques: Item[], fin: number): string[] {
+  const escenas = new Set<string>()
+  for (let k = fin - 1; k >= 0 && bloques[k].kind !== 'turn_end'; k--) {
+    const b = bloques[k]
+    // Sin salida, el turno se cortó antes de que contestara: no se sabe si se hizo.
+    if (b.kind !== 'tool' || b.error || !(b.output || b.largo) || sinMcp(b.name) !== 'timeline_acciones') continue
+    for (const { clipId } of accionesDe(b.input)) if (typeof clipId === 'string') escenas.add(clipId)
+  }
+  return [...escenas].sort()
 }
 
 /** El texto llega a trozos: el bloque de opciones se separa ya entero, o hasta donde llegó. */
