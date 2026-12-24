@@ -10,6 +10,7 @@
   flex-direction: column;
   overflow: hidden;
   padding: 0;
+  container-type: inline-size;
 }
 .bien-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
 
@@ -71,7 +72,7 @@
 /* Pie fijo: la acción principal a la derecha, como en el resto de modales. */
 .bienvenida .modal-actions { flex: none; justify-content: flex-end; border-top: 1px solid var(--line); padding: 14px 26px; margin: 0; background: var(--panel); }
 
-@media (max-width: 720px) {
+@container (width < 720px) {
   .bien-grid { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .bien-marca { flex-direction: row; align-items: center; gap: 14px; padding: 18px 20px; border-right: 0; border-bottom: 1px solid var(--line); }
   .bien-marca img { width: 40px; height: 40px; }

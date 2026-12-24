@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { abrirCapa, devolverFoco } from './capas'
 
@@ -19,6 +19,8 @@ export function Dialogo(props: {
   aviso?: ReactNode
   /** Mientras trabaja no se cierra. */
   ocupado?: boolean
+  /** Las teclas propias de lo que lleva dentro. Las de la app no corren con un diálogo abierto (`capas.ts`). */
+  onTecla?(e: KeyboardEvent): void
   onCerrar(): void
   children: ReactNode
 }) {
@@ -83,6 +85,7 @@ export function Dialogo(props: {
         aria-modal
         aria-label={titulo}
         tabIndex={-1}
+        onKeyDown={props.onTecla}
       >
         {pie ? (
           <>

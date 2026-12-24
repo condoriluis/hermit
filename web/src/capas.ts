@@ -45,9 +45,9 @@ const enfocable = (el: HTMLElement) => el.isConnected && !el.matches(':disabled'
 
 /** Del último al primero y al revés: sin esto, Tab pasa por la página entera (nada a la vista) antes de dar la vuelta. */
 function darLaVuelta(e: KeyboardEvent, fondo: HTMLElement) {
-  const todos = [...fondo.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')].filter(
-    (el) => el.tabIndex >= 0 && enfocable(el) && el.getClientRects().length > 0
-  )
+  const todos = [
+    ...fondo.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, iframe, [tabindex]')
+  ].filter((el) => el.tabIndex >= 0 && enfocable(el) && el.getClientRects().length > 0)
   const [de, a] = e.shiftKey ? [todos[0], todos.at(-1)] : [todos.at(-1), todos[0]]
   const actual = document.activeElement
   const suelto = !fondo.contains(actual) || (e.shiftKey && actual?.getAttribute('role') === 'dialog')
@@ -59,11 +59,13 @@ function darLaVuelta(e: KeyboardEvent, fondo: HTMLElement) {
 /** En `document`, después de lo de dentro del diálogo (que puede quedarse la tecla) y antes de los atajos en `window`. */
 function alTeclear(e: KeyboardEvent) {
   const arriba = pila.at(-1)
-  if (!arriba || e.defaultPrevented) return
-  if (e.key === 'Tab') return darLaVuelta(e, arriba.fondo)
-  if (e.key !== 'Escape' || arriba.fondo.querySelector(MENU_ABIERTO)) return
-  e.preventDefault()
+  if (!arriba || (e.key === 'Escape' && arriba.fondo.querySelector(MENU_ABIERTO))) return
+  // Ni una sigue hasta los atajos: Supr en un diálogo del Editor borraría el clip elegido detrás.
   e.stopPropagation()
+  if (e.defaultPrevented) return
+  if (e.key === 'Tab') return darLaVuelta(e, arriba.fondo)
+  if (e.key !== 'Escape') return
+  e.preventDefault()
   arriba.escape()
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { bienvenidaPendiente } from './Bienvenida'
+import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
 import './Novedades.css'
 
@@ -56,15 +56,8 @@ export function Novedades() {
     const alMensaje = (e: MessageEvent) => {
       if (e.source === marco.current?.contentWindow && e.data === 'hermit-novedades-cerrar') cerrar()
     }
-    const alPulsar = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cerrar()
-    }
     addEventListener('message', alMensaje)
-    addEventListener('keydown', alPulsar)
-    return () => {
-      removeEventListener('message', alMensaje)
-      removeEventListener('keydown', alPulsar)
-    }
+    return () => removeEventListener('message', alMensaje)
   }, [abierta])
 
   function cerrar() {
@@ -74,8 +67,8 @@ export function Novedades() {
   }
 
   if (!abierta) return null
-  return createPortal(
-    <div className="novedades" onClick={(e) => e.target === e.currentTarget && cerrar()}>
+  return (
+    <Dialogo titulo={`Novedades de Hermit ${VERSION}`} clase="novedades" onCerrar={cerrar}>
       <span className="nov-sello">
         <img src="/icon.svg" alt="" />
         Novedades <b>Hermit {VERSION}</b>
@@ -91,7 +84,6 @@ export function Novedades() {
       <button className="nov-cerrar" onClick={cerrar} aria-label="Cerrar" title="Cerrar (Esc)">
         <Icono de="cerrar" />
       </button>
-    </div>,
-    document.body
+    </Dialogo>
   )
 }

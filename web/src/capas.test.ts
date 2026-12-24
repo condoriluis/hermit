@@ -131,6 +131,16 @@ test('Escape es del diálogo y no llega a los atajos de la app; con un menú abi
   d.quitar()
 })
 
+test('con un diálogo abierto no corren los atajos de la app: Supr no borra el clip de detrás', () => {
+  const d = dialogo('d')
+  for (const k of ['Delete', 's', 'k']) {
+    const e = tecla(k)
+    assert.deepEqual([k, e.parada, e.defaultPrevented], [k, true, false])
+  }
+  d.quitar()
+  assert.equal(tecla('Delete').parada, false)
+})
+
 test('Tab da la vuelta dentro del diálogo', () => {
   const d = dialogo('d')
   d.dos.focus()
