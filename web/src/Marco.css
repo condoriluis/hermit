@@ -5,7 +5,9 @@
 
 .topbar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  /* Los lados no se encogen: si no cabe todo, cede el buscador. */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 286px) minmax(max-content, 1fr);
+  container-type: inline-size;
   align-items: center;
   gap: 8px;
   height: 34px;
@@ -18,8 +20,7 @@
 /* En Mac los semáforos nativos tapan la esquina: la columna izquierda empieza después de ellos. */
 .topbar.maca { padding-left: 84px; }
 .topbar-izq, .topbar-der { display: flex; align-items: center; gap: 2px; min-width: 0; }
-/* Siempre en la última columna: sin Buscar (ventana estrecha), pasaría a la del centro. */
-.topbar-der { grid-column: 3; justify-content: flex-end; }
+.topbar-der { justify-content: flex-end; }
 .topbar button, .topbar input, .topbar label, .topbar .creditos-pill { -webkit-app-region: no-drag; }
 .topbar input { user-select: text; }
 /* Un modal o un menú abierto desde la cabecera no es zona de arrastre. */
@@ -41,7 +42,7 @@
 .topbar-cuenta { position: absolute; top: -2px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: 9.5px; font-weight: 750; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--panel); }
 
 /* Buscar, en el centro: una caja compacta con su atajo. */
-.topbar-buscar { justify-self: center; display: flex; align-items: center; gap: 8px; width: min(460px, 100%); height: 26px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); cursor: text; transition: border-color 0.15s, color 0.15s; }
+.topbar-buscar { justify-self: center; display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); cursor: text; transition: border-color 0.15s, color 0.15s; }
 .topbar-buscar:hover { border-color: var(--line-fuerte); }
 .topbar-buscar:focus-within { border-color: var(--accent-border); color: var(--text); }
 .topbar-buscar .ico { width: 15px; height: 15px; flex: none; }
@@ -99,9 +100,30 @@
 .notif-mas { margin: 4px 9px 6px; font-size: 11px; color: var(--muted); }
 .notif-vacio { margin: 14px 10px; font-size: 12px; color: var(--muted); text-align: center; }
 
-@media (max-width: 900px) {
-  .topbar-buscar { display: none; }
-  .creditos-pill { display: none; }
+/* Lo que se escribe de una bajada o de un fallo se corta antes que echar fuera a los demás. */
+.topbar-der > .small { max-width: 330px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Con poco sitio, el buscador es un icono junto a los de la derecha. Al enfocarlo (clic, Tab o Ctrl+K), y mientras tenga
+   algo escrito, vuelve a ser la caja, en el hueco del centro. */
+@container (width < 960px) {
+  .topbar-buscar { justify-self: end; }
+  .topbar-buscar:not(:focus-within, :has(input:not(:placeholder-shown))) { gap: 0; width: 28px; height: 28px; padding: 0 5.5px; border-color: transparent; border-radius: 7px; background: none; cursor: pointer; transition: none; }
+  .topbar-buscar:not(:focus-within, :has(input:not(:placeholder-shown))):hover { background: var(--panel-2); color: var(--text); }
+  .topbar-buscar:not(:focus-within, :has(input:not(:placeholder-shown))) kbd { display: none; }
+  .creditos-palabra { display: none; }
+  .topbar-der > .small { max-width: 240px; }
+}
+/* Y con menos aún (mucho zoom), también los textos de los lados. */
+@container (width < 720px) {
+  .topbar-brand span { display: none; }
+  .topbar-brand { padding-right: 4px; }
+  .topbar .topbar-update { gap: 0; padding: 0 6px; font-size: 0; }
+  .topbar-der > .small { max-width: 90px; }
+  /* Mientras baja una versión, su avance importa más que el saldo, que sigue en Opciones. */
+  .topbar-der:has(> .small) .creditos-pill { display: none; }
+}
+@container (width < 480px) {
+  .topbar .creditos-pill, .topbar-der > .small { display: none; }
 }
 
 /* La actualización de Hermit en la cabecera: una píldora con el color de la app, como los créditos de Flow. */
