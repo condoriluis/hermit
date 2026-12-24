@@ -319,7 +319,14 @@ test('las lecturas de un proyecto: lo que dan y lo que niegan', async () => {
     datos: { proyecto: FOTO, imagenes: [] }
   })
   assert.deepEqual(await pedir('GET', `${CAMINO}/sonido?id=no-hay`), con(404, 'Ese sonido no está.'))
-  assert.equal((await pedir('GET', `${CAMINO}/sonidos`)).status, 200)
+  const { sonidos } = (await pedir('GET', `${CAMINO}/sonidos`)).datos as { sonidos: { id: string; nombre: string }[] }
+  assert.ok(sonidos.length)
+  assert.ok(!sonidos.some((s) => 'ruta' in s), 'la ruta del disco no sale')
+  const { audio } = (await pedir('POST', `${CAMINO}/medio`, { proyecto: CLIPS, origen: 'sonido', id: sonidos[0].id }))
+    .datos as { audio: { nombre: string; src: string } }
+  assert.equal(audio.nombre, sonidos[0].nombre)
+  assert.ok(existsSync(join(CLIPS, audio.src)))
+  assert.deepEqual(await pedir('POST', `${CAMINO}/portada${q}`), con(400, 'Sube una imagen de menos de 40 MB.'))
   // El archivo de `src`: uno que no es una ruta, uno de fuera y uno que no está.
   for (const ruta of ['/reves', '/onda']) {
     for (const src of ['', '%20', 'https://otra.parte/a.wav', 'a%0Ab'])
@@ -382,6 +389,10 @@ test('abrir el proyecto, leerlo como el agente y su estado', async () => {
   const primero = (await pedir('GET', CAMINO + en(DOS))).datos as Record<string, unknown>
   assert.deepEqual(Object.keys(primero), ['proyecto', 'huella', 'modo', 'video', 'videos', ...ABIERTO_VACIO])
   assert.deepEqual([primero.video, primero.proyecto], ['1-uno', join(DOS, 'editor', '1-uno')])
+  // La dirección de su portada dice de cuál es, aunque no se pidiera.
+  escribir(DOS, 'portada/1-uno.png', 'x')
+  const { portada } = (await pedir('GET', CAMINO + en(DOS))).datos as { portada: { url: string } }
+  assert.match(portada.url, /[?&]video=1-uno(&|$)/)
 })
 const ABIERTO_VACIO = ['clips', 'audios', 'textos', 'subtitulos', 'portada', 'estado']
 const ABIERTO = [
@@ -422,8 +433,15 @@ test('guardar: escribe, avisa y dice lo guardado; se niega sin clips, con un aud
   const { huella } = datos as { huella: string }
   assert.deepEqual(Object.keys(datos as object), GUARDADO)
   assert.deepEqual(avisos, [{ type: 'recortes', proyecto: FOTO, evento: 'timeline', huella }])
-  const doc = JSON.parse(readFileSync(join(FOTO, 'recortes.json'), 'utf8'))
+  const leerDoc = () => JSON.parse(readFileSync(join(FOTO, 'recortes.json'), 'utf8'))
+  const doc = leerDoc()
   assert.deepEqual([doc.formato, doc.audios[0].src, doc.fuentes], ['horizontal', 'audio/a.wav', FUENTES])
+
+  // Las imágenes que el Editor no manda se quedan.
+  const imagenes = [{ id: 'i1', src: 'imagenes/foto.png', desde: 0, hasta: 1 }]
+  assert.equal((await guardar(recs({ imagenes }))).status, 200)
+  assert.equal((await guardar(recs())).status, 200)
+  assert.equal(leerDoc().imagenes[0].src, 'imagenes/foto.png')
 
   // Una carpeta que ya solo tiene la copia sin editar de un video que no está se abre, pero no tiene qué guardar.
   escribir(join(trabajo, 'solo-copia'), 'revision/maestro-01.mp4', 'copia')
@@ -447,6 +465,9 @@ test('guardar: escribe, avisa y dice lo guardado; se niega sin clips, con un aud
   assert.equal(existsSync(join(DOS, 'editor')), false)
   assert.equal((await pedir('POST', CAMINO, { proyecto: DOS, video: '2-dos', recortes: recs() })).status, 200)
   assert.deepEqual(readdirSync(join(DOS, 'editor', '2-dos')), ['recortes.json'])
+  // Y también se abre por ella.
+  const suyo = (await pedir('GET', CAMINO + en(join(DOS, 'editor', '2-dos')))).datos as { video: string }
+  assert.equal(suyo.video, '2-dos')
 })
 const GUARDADO = ['ok', 'huella', 'orden', 'audios', 'formato', 'textos', 'subtitulos', 'edicion']
 
@@ -463,7 +484,8 @@ test('las acciones: sin ninguna, un medio de fuera, una que falla a medias y la 
 
   // La primera se apunta y la segunda falla: no se guarda ninguna.
   const texto = { tipo: 'addText', texto: 'Hola', desde: 0, hasta: 1, idempotencyKey: 'k1' }
-  const portada = '../fuera/a.png'
+  escribir(FUERA, 'a.png', 'x')
+  const portada = '../../fuera/a.png'
   assert.deepEqual(
     await mandar({ acciones: [texto, { tipo: 'setCover', archivo: portada }] }),
     con(400, `La portada tiene que ser una imagen dentro del proyecto: «${portada}» no lo es.`)
@@ -489,6 +511,11 @@ test('las acciones: sin ninguna, un medio de fuera, una que falla a medias y la 
   assert.equal(avisos.length, 1)
   assert.equal(apuntadas(), 2)
 
+  // Ni dos veces en el mismo lote.
+  const doble = { tipo: 'addText', texto: 'Dos', desde: 0, hasta: 1, idempotencyKey: 'k0' }
+  await mandar({ acciones: [doble, doble] })
+  assert.equal(JSON.parse(readFileSync(join(FOTO, 'recortes.json'), 'utf8')).textos.length, 2)
+
   // Lo que se niega después de aplicar lleva lo aplicado: el cambio queda hecho.
   trabaja = true
   const render = await mandar({ acciones: [{ ...texto, idempotencyKey: 'k3' }, { tipo: 'render' }] })
@@ -496,7 +523,7 @@ test('las acciones: sin ninguna, un medio de fuera, una que falla a medias y la 
   const negado = render.datos as { error: string; resultados: unknown[] }
   assert.match(negado.error, /agente/)
   assert.equal(negado.resultados.length, 2)
-  assert.equal(JSON.parse(readFileSync(join(FOTO, 'recortes.json'), 'utf8')).textos.length, 2)
+  assert.equal(JSON.parse(readFileSync(join(FOTO, 'recortes.json'), 'utf8')).textos.length, 3)
 })
 
 test('un medio de la biblioteca que no está, exportar, cancelar y solo el audio', async () => {
@@ -546,6 +573,13 @@ test('la voz: sin líneas no se guarda, y regenerar dice por qué no', async () 
   // Guardar lo mismo no escribe ni avisa.
   assert.equal((await voz('', { voces: voces('Adiós.') })).status, 200)
   assert.equal(avisos.length, 1)
+  // El agente la cambia con su acción, que también avisa y no crea `recortes.json`.
+  const accion = { tipo: 'setVoiceLine', clip: 'esc-01', indice: 0, texto: 'Otra vez.' }
+  const a = await pedir('POST', `${CAMINO}/acciones`, { proyecto: CLIPS, accion })
+  assert.equal(a.status, 200, JSON.stringify(a.datos))
+  assert.match(readFileSync(join(CLIPS, 'voces', 'esc-01.json'), 'utf8'), /Otra vez/)
+  assert.equal(avisos.length, 2)
+  assert.equal(existsSync(join(CLIPS, 'recortes.json')), false)
 })
 
 /* ---------- «Auto» ---------- */
