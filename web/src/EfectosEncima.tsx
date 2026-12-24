@@ -27,7 +27,7 @@ import {
 import { filasEncima } from './filas-encima'
 import type { Medida } from './imagenes-encima'
 import type { TextoClip } from './LineaDeTiempo'
-import type { useRecortes } from './RecortesClip'
+import type { useRecortes } from './recortes-datos'
 import { toast } from './Toast'
 
 /**

@@ -3,7 +3,8 @@
  * que quepa. Encima de cualquier otro aviso de arranque, que espera a que se cierre. El sello y la X flotan sobre el
  * fondo, sin comerse el marco.
  */
-.novedades { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 16px; background: var(--scrim); backdrop-filter: blur(14px); }
+.modal-backdrop:has(> .novedades) { z-index: 95; background: var(--scrim); backdrop-filter: blur(14px); }
+.modal.novedades { display: block; width: auto; max-height: none; padding: 0; border: 0; background: none; box-shadow: none; }
 .nov-marco { display: block; width: min(calc(100vw - 32px), calc(100vh - 32px), 1080px); aspect-ratio: 1; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); box-shadow: 0 24px 64px var(--shadow), 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent); }
 .nov-sello {
   position: absolute; top: 20px; left: 24px; z-index: 1;

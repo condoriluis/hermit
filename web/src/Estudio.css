@@ -6,7 +6,8 @@
   grid-template-areas: 'head head' 'fases chat' 'centro chat' 'linea chat';
   position: relative;
 }
-.session.estudio.chat-colapsado {
+/* Escondido, o abierto encima del centro cuando no caben los dos (`estudio-reparto.ts`): el centro toma todo el ancho. */
+.session.estudio:not([data-chat='al-lado']) {
   grid-template-areas: 'head head' 'fases fases' 'centro centro' 'linea linea';
 }
 /* Lo que no es video (imagen, artículo, presentación) no tiene línea de tiempo: su grid son tres filas. */
@@ -14,7 +15,7 @@
   grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas: 'head head' 'fases chat' 'centro chat';
 }
-.session.estudio.sin-linea.chat-colapsado {
+.session.estudio.sin-linea:not([data-chat='al-lado']) {
   grid-template-areas: 'head head' 'fases fases' 'centro centro';
 }
 .estudio > .session-head { grid-area: head; }
@@ -23,6 +24,17 @@
 .estudio-centro { grid-area: centro; min-width: 0; min-height: 0; }
 .estudio > .linea { grid-area: linea; }
 .estudio-chat { grid-area: chat; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); --fondo-chat: var(--panel); position: relative; }
+/* Encima del centro, a su derecha y de todo su alto. Sin `z-index` propio, para que sus menús y sus imágenes ampliadas
+   sigan por delante de todo: lo del centro (el monitor flotante, la línea de tiempo) se apila aparte y queda debajo. */
+.estudio[data-chat^='encima'] > .estudio-chat { grid-area: 2 / 1 / -1 / -1; position: absolute; top: 0; right: 0; bottom: 0; box-shadow: 0 16px 48px var(--shadow); }
+.estudio[data-chat='encima'] > :is(.estudio-centro, .linea, .navegador:not(.navegador-lleno)):not(:has(.lightbox, .modal-backdrop)) { isolation: isolate; }
+/* La ventana flotante del video sigue por delante de la línea de tiempo. */
+.estudio.video-flotando[data-chat='encima'] { isolation: isolate; }
+.estudio.video-flotando[data-chat='encima'] > .linea { z-index: -1; }
+/* Cerrado conserva su sitio, sin verse ni recibir el foco: el historial sigue al final y se abre donde iba. */
+.estudio[data-chat='encima-cerrado'] > .estudio-chat { visibility: hidden; }
+.estudio-velo { grid-area: 2 / 1 / -1 / -1; position: absolute; inset: 0; background: var(--shadow); }
+.estudio-chat:focus { outline: none; }
 .estudio-chat .timeline-inner { padding: 20px 18px 24px; }
 .estudio-chat .session-composer { padding: 0 16px 16px; max-width: none; }
 
@@ -51,6 +63,8 @@ body.arrastrando-panel * {
 
 /* Botón toggle de colapsar chat en la cabecera */
 .estudio-toggle-chat {
+  flex: none;
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 28px;
@@ -67,14 +81,34 @@ body.arrastrando-panel * {
   color: var(--accent-hover);
   background: var(--accent-soft);
 }
+/* El agente escribió o preguntó algo con el chat cerrado (`chat-sin-ver.ts`): el punto de los hilos sin ver. */
+.estudio-toggle-chat .dot { position: absolute; top: -2px; right: -2px; outline: 2px solid var(--bg); }
 .estudio-toggle-chat .ico {
   width: 15px;
   height: 15px;
 }
 
 /* Las cinco fases, con su punto de estado. Una sin etapas en este estilo se ve apagada, pero está. */
-.estudio-fases { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.estudio-fases { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; container-type: inline-size; }
 .estudio-fases::-webkit-scrollbar { display: none; }
+/* Si aun así no caben, el borde por donde siguen se desvanece. Lo mueve el propio scroll: sin nada que desplazar, no hay
+   animación ni máscara. */
+@property --velo-izq { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --velo-der { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes velo-lados {
+  0% { --velo-izq: 0px; --velo-der: 28px; }
+  10%, 90% { --velo-izq: 28px; --velo-der: 28px; }
+  100% { --velo-izq: 28px; --velo-der: 0px; }
+}
+.estudio-fases {
+  mask-image: linear-gradient(to right, transparent, #000 var(--velo-izq), #000 calc(100% - var(--velo-der)), transparent);
+  animation: velo-lados linear; animation-timeline: scroll(self inline);
+}
+/* En un centro angosto cede primero lo secundario: las rayas entre fases y el nombre de la etapa, que está en el título. */
+@container (width < 480px) {
+  .fase-sep { display: none; }
+  .fase > .muted { max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+}
 .fase { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; transition: background 0.15s, color 0.15s; }
 .fase:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
 /* La elegida, como en el resto de Hermit: fondo y texto del azul de acento, no un gris más. */
@@ -163,14 +197,14 @@ body.arrastrando-panel * {
 .monitor-marco.flotante .render-viejo,
 .monitor-marco.flotante .segmento,
 .monitor-marco.flotante .transporte-escena { display: none; }
-/* Con el video flotando, el chat colapsa del todo (como `chat-colapsado`, pero temporal): el centro y la línea toman
+/* Con el video flotando, el chat colapsa del todo (como con `data-chat='fuera'`, pero temporal): el centro y la línea toman
    el ancho completo y la ventana abre a su derecha con su propio ancho real, sin dejar rastro de la columna.
-   `!important` en las columnas: React las pone en línea. Las áreas replican las de `chat-colapsado` (y las de
-   `sin-linea` para lo que no es video). */
+   `!important` en las columnas: React las pone en línea. Las áreas replican las de `data-chat='fuera'` (y las de
+   `sin-linea` para lo que no es video). El chat que se abre encima sí se ve, por delante de la ventana. */
 .session.estudio.video-flotando { grid-template-columns: minmax(0, 1fr) 0px !important; }
 .session.estudio.video-flotando:not(.sin-linea) { grid-template-areas: 'head head' 'fases fases' 'centro centro' 'linea linea'; }
 .session.estudio.video-flotando.sin-linea { grid-template-areas: 'head head' 'fases fases' 'centro centro'; }
-.session.estudio.video-flotando .estudio-chat,
+.session.estudio.video-flotando:not([data-chat^='encima']) .estudio-chat,
 .session.estudio.video-flotando .estudio-separador-resizer { display: none; }
 
 /* El hueco que queda en el centro mientras el video flota. */
@@ -180,6 +214,9 @@ body.arrastrando-panel * {
 /* La barra de transporte: saltar de escena, reproducir, el reloj, la escena en curso, y a la derecha sonido, bucle y velocidad. */
 .transporte { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 10px; padding: 4px 16px 10px; overflow-x: auto; scrollbar-width: none; container-type: inline-size; }
 .transporte::-webkit-scrollbar { display: none; }
+/* Lo que no cabe pasa a otra línea, a la derecha, en vez de quedar escondido. Con el inspector al lado o en la vista
+   Editor manda Recortes.css; flotando, la barra se desplaza. */
+.estudio-video:not(.estudio-video-clips) > .monitor-marco:not(.flotante) > .transporte { flex-wrap: wrap; justify-content: flex-end; }
 .transporte-play { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-solid); display: grid; place-items: center; }
 .transporte-play .ico { width: 15px; height: 15px; }
 .transporte-play:hover:not(:disabled) { background: var(--accent-hover); }

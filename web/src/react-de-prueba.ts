@@ -118,6 +118,15 @@ export function montar(elemento, alDibujar) {
 }
 `
 
+/** Lo que mira del navegador un diálogo (`Dialogo.tsx`, `capas.ts`) al abrirse. Lo que ya puso la prueba se queda. */
+function navegadorMinimo() {
+  const g = globalThis as unknown as Record<string, any>
+  g.HTMLElement ??= class {}
+  g.document ??= {}
+  g.document.addEventListener ??= () => {}
+  g.document.removeEventListener ??= () => {}
+}
+
 type Evento = { target: { value?: string; checked?: boolean; files?: File[] } }
 export type Nodo = {
   type: string
@@ -144,6 +153,7 @@ type Montar = {
  * módulos que cumplen `sinDibujar` no se cargan: de sus componentes solo se ve lo que llevan dentro.
  */
 export async function componentes<T>(codigo: string, sinDibujar: RegExp): Promise<T & Montar> {
+  navegadorMinimo()
   const salida = await build({
     stdin: {
       contents: `export { montar, jsx } from 'react'\n${codigo}`,

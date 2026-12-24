@@ -1,14 +1,4 @@
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState
-} from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { GastoFlow, Model } from '../../shared/types'
 import { proveedorDe, type Proveedor } from '../../shared/providers'
@@ -19,6 +9,7 @@ import { Logo } from './Logos'
 import { VistaAyuda } from './Ayuda'
 import { Dictado } from './Dictado'
 import { FlowEnUso, LimitesContexto } from './LimitesContexto'
+import { useMenuFlotante } from './menu-flotante'
 import {
   invocacion,
   LINK,
@@ -333,30 +324,33 @@ function Uso({
 }) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
-  const root = useRef<HTMLSpanElement>(null)
+  const boton = useRef<HTMLButtonElement>(null)
+  const tarjeta = useRef<HTMLSpanElement>(null)
   const queda = Math.max(0, 1 - used / max)
   const pct = Math.round(queda * 100)
   const full = queda < 0.15
 
-  useEffect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setOpen(false)
-      root.current?.querySelector('button')?.focus()
+  const { estilo } = useMenuFlotante({
+    abierto: open,
+    ancla: boton,
+    menu: tarjeta,
+    cerrar: () => setOpen(false),
+    ancho: 320,
+    alto: 520,
+    derecha: true,
+    // Encima del compositor y a su ancho, para no tapar lo escrito, «Adjuntar» ni la línea de tiempo de al lado.
+    junto: () => {
+      const b = boton.current?.getBoundingClientRect()
+      const c = boton.current?.closest('.composer')?.getBoundingClientRect()
+      return b && c && { left: c.left, top: c.top, right: b.right + 6, bottom: c.bottom }
     }
-    addEventListener('pointerdown', away)
-    addEventListener('keydown', esc)
-    return () => {
-      removeEventListener('pointerdown', away)
-      removeEventListener('keydown', esc)
-    }
-  }, [open])
+  })
 
   return (
-    <span ref={root} className={`uso ${full ? 'full' : ''} ${open ? 'open' : ''}`}>
+    <span className={`uso ${full ? 'full' : ''} ${open ? 'open' : ''}`}>
       <button
+        ref={boton}
+        type="button"
         className="picker-trigger"
         aria-expanded={open}
         title="Memoria de este chat y tu plan"
@@ -366,7 +360,14 @@ function Uso({
         Uso
       </button>
       {open && (
-        <span className="context-card" role="dialog" aria-label="Uso">
+        <span
+          ref={tarjeta}
+          popover="manual"
+          className="picker-menu picker-flotante context-card"
+          style={estilo}
+          role="dialog"
+          aria-label="Uso"
+        >
           <span className="picker-label">Memoria de este chat</span>
           <span className="context-figure">{full ? 'Casi llena' : `Queda ${pct} %`}</span>
           <span className="context-bar">
@@ -456,8 +457,6 @@ export function Picker(props: {
     if (!open) setVista(undefined)
     return () => clearTimeout(esperaVista.current)
   }, [open])
-  // Hacia dónde se abre y cuánto alto le cabe; se mide al abrir.
-  const [place, setPlace] = useState({ down: false, max: 360, left: 0, edge: 0, width: 280 })
   const root = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const avisar = useContext(MenusContexto)
@@ -483,37 +482,21 @@ export function Picker(props: {
 
   const toggle = () => {
     if (!open) setBusca('')
-    if (!open && root.current) {
-      const r = root.current.getBoundingClientRect()
-      const above = r.top - 16
-      const below = innerHeight - r.bottom - 16
-      const down = props.abajo ? below >= 220 || below > above : above < 360 && below > above
-      const width = Math.min(props.menuWidth ?? (props.abajo ? Math.max(220, r.width) : 280), innerWidth - 24)
-      setPlace({
-        down,
-        max: Math.max(0, Math.min(360, down ? below : above)),
-        left: Math.max(12, Math.min(r.left, innerWidth - width - 12)),
-        edge: down ? r.bottom + 8 : innerHeight - r.top + 8,
-        width
-      })
-    }
     setOpen(!open)
   }
 
-  useLayoutEffect(() => {
-    if (open && props.flotante) menu.current?.showPopover()
-  }, [open, props.flotante])
+  const { estilo, abajo } = useMenuFlotante({
+    abierto: open,
+    ancla: root,
+    menu,
+    cerrar: () => setOpen(false),
+    enCapa: !!props.flotante,
+    abajo: props.abajo,
+    ancho: props.menuWidth ?? (open && props.abajo ? Math.max(220, root.current?.offsetWidth ?? 0) : 280)
+  })
 
   useEffect(() => {
     if (!open) return
-    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setOpen(false)
-      root.current?.querySelector<HTMLButtonElement>('.picker-trigger')?.focus()
-    }
-    addEventListener('pointerdown', away)
-    addEventListener('keydown', esc)
     // Que se vea la opción elegida aunque la lista sea larga.
     const elegido = menu.current?.querySelector<HTMLButtonElement>('.picker-option.on')
     elegido?.scrollIntoView({ block: 'nearest' })
@@ -521,18 +504,10 @@ export function Picker(props: {
     if (largo) menu.current?.querySelector<HTMLInputElement>('.picker-buscar')?.focus({ preventScroll: true })
     else if (props.flotante)
       (elegido ?? menu.current?.querySelector<HTMLButtonElement>('.picker-option'))?.focus({ preventScroll: true })
-    const mover = (e: Event) => {
-      if (menu.current?.contains(e.target as Node)) return setVista(undefined)
-      if (props.flotante) setOpen(false)
-    }
-    addEventListener('resize', mover)
+    // La ayuda de una opción no la sigue al desplazar la lista.
+    const mover = () => setVista(undefined)
     addEventListener('scroll', mover, true)
-    return () => {
-      removeEventListener('pointerdown', away)
-      removeEventListener('keydown', esc)
-      removeEventListener('resize', mover)
-      removeEventListener('scroll', mover, true)
-    }
+    return () => removeEventListener('scroll', mover, true)
   }, [open, props.flotante])
 
   return (
@@ -571,27 +546,10 @@ export function Picker(props: {
         <div
           ref={menu}
           popover={props.flotante ? 'manual' : undefined}
-          className={`picker-menu ${props.menuClassName ?? ''} ${props.flotante ? 'picker-flotante' : ''} ${place.down ? 'down' : ''}`}
-          style={{
-            maxHeight: place.max,
-            ...(props.flotante
-              ? {
-                  left: place.left,
-                  width: place.width,
-                  top: place.down ? place.edge : 'auto',
-                  bottom: place.down ? 'auto' : place.edge
-                }
-              : {})
-          }}
+          className={`picker-menu ${props.menuClassName ?? ''} ${props.flotante ? 'picker-flotante' : ''} ${abajo ? 'down' : ''}`}
+          style={estilo}
           role="listbox"
           onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              e.stopPropagation()
-              setOpen(false)
-              root.current?.querySelector<HTMLButtonElement>('.picker-trigger')?.focus()
-              return
-            }
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
             // En el buscador, Inicio y Fin mueven el cursor por lo escrito.
             if (e.target instanceof HTMLInputElement && (e.key === 'Home' || e.key === 'End')) return

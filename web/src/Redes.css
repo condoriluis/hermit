@@ -20,6 +20,9 @@
 /* Listo en todas las redes: una palomita en la esquina del video, para verlo de lejos. */
 .video-tile { position: relative; }
 .video-listo { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ok); color: var(--on-solid); font-size: 12px; font-weight: 800; box-shadow: 0 1px 6px var(--shadow); pointer-events: none; }
+/* Sobre su esquina también cuando el marco es más angosto que la celda (una ventana baja). */
+.video-tile:has(> .video-marco.vertical) .video-listo { right: auto; left: calc(min(100%, var(--pieza-alto) * 9 / 16) - 29px); }
+.video-tile:has(> .video-marco.horizontal) .video-listo { right: auto; left: calc(min(100%, var(--pieza-alto) * 16 / 9) - 29px); }
 
 /* «Mis videos»: cómo van en redes. Si no falta nada, en verde; si no, cuántos hay en cada estado, y cada uno filtra. */
 .resumen-redes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
@@ -69,6 +72,8 @@
 .calendario-redes { display: flex; flex-direction: column; gap: 8px; }
 .calendario-red { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; }
 .calendario-dias { display: flex; flex-wrap: wrap; gap: 4px; }
+/* Los días que no caben bajan dentro de su sitio: el logo no se queda solo arriba. */
+.logo + .calendario-dias { max-width: calc(100% - 42px); }
 .calendario-dia { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 44px; padding: 3px 5px 6px; border-radius: 7px; border: 1px solid var(--line); color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
 .calendario-dia.lleno { border-color: var(--ok-border); }
 .calendario-dia .puntos { display: flex; gap: 2px; }
@@ -81,12 +86,14 @@
 
 /* Opciones → Redes: lo primero y lo que más se ve, porque es por donde salen los videos. Un título grande con lo que
    hacen, un borde menta tenue, logos grandes y, bajo cada red, su calendario (el mismo de «Mis videos»). */
-.redes-cabeza { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 0 4px 4px; }
+.redes-cabeza { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; padding: 0 4px 4px; }
+.redes-cabeza > :first-child { flex: 1 1 280px; min-width: 0; }
 .redes-cabeza h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .redes-cabeza p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .redes-cabeza .boton { text-decoration: none; }
 .redes-grupo > .panel { border-color: color-mix(in srgb, var(--accent) 32%, var(--line)); background: linear-gradient(180deg, var(--accent-soft), transparent 140px), var(--panel-2); }
 .redes-grupo .fila { min-height: 66px; padding: 12px 18px; gap: 14px; }
+.redes-grupo :is(.panel > p, .cuentas-red > :is(p, .fila-extra)) { padding: 14px 18px; }
 .redes-grupo .fila .logo { width: 42px; height: 42px; border-radius: 11px; }
 .redes-grupo .fila .logo svg { width: 23px; height: 23px; }
 .redes-grupo .fila-nombre strong { font-size: 15px; }
@@ -160,7 +167,7 @@
 .guia-fb-paso-t strong { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.3; }
 .guia-fb-paso.on .guia-fb-paso-t strong { color: var(--accent); }
 .guia-fb-rail-pie { flex: none; padding: 10px 8px 0; border-top: 1px solid var(--line); }
-.guia-fb-pagina { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 22px 26px 18px; }
+.guia-fb-pagina { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 22px 26px 18px; }
 .guia-fb-cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: none; }
 .guia-fb-paso-tit { display: flex; align-items: center; gap: 12px; }
 .guia-fb-paso-tit h2 { margin: 0; font-size: 19px; }

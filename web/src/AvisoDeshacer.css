@@ -1,11 +1,12 @@
 /*
- * El aviso de «Deshacer» (`AvisoDeshacer.tsx`): una pastilla abajo al centro, encima también del visor de Imágenes
- * (z-index 70), para deshacer lo que se borró desde él. Su fondo es opaco (`--panel-2`, el panel elevado), también al
- * aparecer. Abajo, una línea que se acorta mientras corre la cuenta y se detiene con ella.
+ * El aviso de «Deshacer» (`AvisoDeshacer.tsx`): una pastilla abajo al centro, encima también del visor de Imágenes y de
+ * los diálogos (z-index 80), para deshacer lo que se borró antes de abrirlos o desde el visor. Su fondo es opaco
+ * (`--panel-2`, el panel elevado), también al aparecer. Abajo, una línea que se acorta mientras corre la cuenta y se
+ * detiene con ella.
  */
 .aviso-deshacer-oculto { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .aviso-deshacer {
-  position: fixed; left: 50%; bottom: 24px; z-index: 80; translate: -50% 0; margin: 0; min-width: 0;
+  position: fixed; left: 50%; bottom: 24px; z-index: 90; translate: -50% 0; margin: 0; min-width: 0;
   display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 8px 8px 8px 14px;
   overflow: hidden; border: 1px solid var(--line-fuerte); border-radius: 12px;
   background-color: var(--panel-2); color: var(--text); box-shadow: 0 16px 36px var(--shadow-fuerte); isolation: isolate;
@@ -31,6 +32,9 @@
 .aviso-deshacer-cuenta { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--accent); transform-origin: left; }
 .aviso-deshacer[data-quieto] .aviso-deshacer-cuenta { animation-play-state: paused; }
 
+/* Un diálogo alto deja libre el sitio del aviso: si no, taparía sus botones. */
+body:has(.aviso-deshacer) .modal { max-height: calc(100vh - 176px); }
+
 @media (prefers-reduced-motion: no-preference) {
   .aviso-deshacer { animation: aviso-deshacer-aparece 160ms ease-out; }
   .aviso-deshacer-cuenta { animation-name: aviso-deshacer-cuenta; animation-timing-function: linear; animation-fill-mode: forwards; }
@@ -41,7 +45,3 @@
 /* Entra deslizándose, sin transparencia: desde el primer cuadro tapa lo de atrás. */
 @keyframes aviso-deshacer-aparece { from { translate: -50% 12px; } }
 @keyframes aviso-deshacer-cuenta { to { transform: scaleX(0); } }
-
-@media (max-width: 560px) {
-  .aviso-deshacer-boton kbd { display: none; }
-}

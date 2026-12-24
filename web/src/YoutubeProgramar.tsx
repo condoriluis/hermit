@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import { createPortal } from 'react-dom'
 import type { Model, VideoHecho } from '../../shared/types'
 import { proveedorDe } from '../../shared/providers'
 import { mmss } from '../../shared/formato'
@@ -9,6 +8,7 @@ import { resumenRitmo } from '../../shared/ritmo'
 import { fechaLocalYoutube, fechasYoutube, type RitmoYoutube } from '../../shared/youtube-fechas'
 import { api } from './api'
 import './Youtube.css'
+import { Dialogo } from './Dialogo'
 import { YoutubeRecomendaciones } from './YoutubeRecomendaciones'
 import { YoutubeEliminar } from './YoutubeEliminar'
 import { IDIOMA } from '../../shared/idioma'
@@ -108,18 +108,16 @@ export function YoutubeLote({ videos, cardId }: { videos: VideoHecho[]; cardId?:
           {aviso}
         </p>
       )}
-      {abierto &&
-        createPortal(
-          <RevisionYoutube
-            cardId={cardId}
-            cerrar={() => {
-              setAbierto(false)
-              void leer()
-            }}
-            onCambio={leer}
-          />,
-          document.body
-        )}
+      {abierto && (
+        <RevisionYoutube
+          cardId={cardId}
+          cerrar={() => {
+            setAbierto(false)
+            void leer()
+          }}
+          onCambio={leer}
+        />
+      )}
     </>
   )
 }
@@ -322,17 +320,6 @@ export function RevisionYoutube({
       setOcupado(false)
     }
   }
-  useEffect(() => {
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (document.querySelector('.modal-backdrop > .modal[role="dialog"]')) return
-        if (previa) setPrevia(null)
-        else void cerrarGuardando()
-      }
-    }
-    addEventListener('keydown', tecla)
-    return () => removeEventListener('keydown', tecla)
-  })
   async function programar() {
     if (guardando.current || seleccionados.length !== listos.length || !listos.length) return
     guardando.current = true
@@ -430,239 +417,236 @@ export function RevisionYoutube({
     [releer]
   )
   return (
-    <div className="modal-backdrop" onClick={() => void cerrarGuardando()}>
-      <section
-        className="youtube-revision"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Revisar y programar YouTube"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="youtube-revision-head">
-          <div>
-            <h2>Revisar y programar YouTube</h2>
-            <p className="muted">
-              {catalogo?.conexion.cuenta?.nombre ?? 'Prepara tus publicaciones'} · Revisa el título junto a su miniatura
-              antes de programar.
-            </p>
-          </div>
-          <button
-            className="ghost"
-            aria-label="Cerrar revisión"
-            disabled={ocupado}
-            onClick={() => void cerrarGuardando()}
-          >
-            ✕
-          </button>
-        </header>
-        <div className="youtube-revision-controles">
-          <div className="youtube-herramientas">
+    <Dialogo
+      titulo="Revisar y programar YouTube"
+      clase="youtube-revision"
+      ocupado={ocupado}
+      onCerrar={() => (previa ? setPrevia(null) : void cerrarGuardando())}
+    >
+      <header className="youtube-revision-head">
+        <div>
+          <h2>Revisar y programar YouTube</h2>
+          <p className="muted">
+            {catalogo?.conexion.cuenta?.nombre ?? 'Prepara tus publicaciones'} · Revisa el título junto a su miniatura
+            antes de programar.
+          </p>
+        </div>
+        <button
+          className="ghost"
+          aria-label="Cerrar revisión"
+          disabled={ocupado}
+          onClick={() => void cerrarGuardando()}
+        >
+          ✕
+        </button>
+      </header>
+      <div className="youtube-revision-controles">
+        <div className="youtube-herramientas">
+          <label>
+            Agente y modelo para las recomendaciones
+            <select
+              aria-label="Agente y modelo para YouTube"
+              value={agente.model}
+              disabled={!modelos.length}
+              onChange={(e) =>
+                elegirAgente(e.target.value, modelos.find((m) => m.id === e.target.value)?.defaultEffort)
+              }
+            >
+              <option value="">Elegir agente y modelo…</option>
+              {(['claude', 'codex'] as const).map((p) => (
+                <optgroup label={p === 'claude' ? 'Claude' : 'Codex'} key={p}>
+                  {modelos
+                    .filter((m) => proveedorDe(m.id) === p)
+                    .map((m) => (
+                      <option value={m.id} key={m.id}>
+                        {p === 'claude' ? 'Claude' : 'Codex'} ·{' '}
+                        {m.label.replace(/^(?:Codex|Claude)(?:\s*·\s*|\s+)/, '')}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          {!!modelo?.efforts.length && (
             <label>
-              Agente y modelo para las recomendaciones
+              Esfuerzo
               <select
-                aria-label="Agente y modelo para YouTube"
-                value={agente.model}
-                disabled={!modelos.length}
-                onChange={(e) =>
-                  elegirAgente(e.target.value, modelos.find((m) => m.id === e.target.value)?.defaultEffort)
-                }
+                aria-label="Esfuerzo para YouTube"
+                value={agente.effort ?? ''}
+                onChange={(e) => elegirAgente(agente.model, e.target.value)}
               >
-                <option value="">Elegir agente y modelo…</option>
-                {(['claude', 'codex'] as const).map((p) => (
-                  <optgroup label={p === 'claude' ? 'Claude' : 'Codex'} key={p}>
-                    {modelos
-                      .filter((m) => proveedorDe(m.id) === p)
-                      .map((m) => (
-                        <option value={m.id} key={m.id}>
-                          {p === 'claude' ? 'Claude' : 'Codex'} ·{' '}
-                          {m.label.replace(/^(?:Codex|Claude)(?:\s*·\s*|\s+)/, '')}
-                        </option>
-                      ))}
-                  </optgroup>
+                {modelo.efforts.map((e) => (
+                  <option key={e} value={e}>
+                    {ESFUERZOS[e] ?? e}
+                  </option>
                 ))}
               </select>
             </label>
-            {!!modelo?.efforts.length && (
-              <label>
-                Esfuerzo
-                <select
-                  aria-label="Esfuerzo para YouTube"
-                  value={agente.effort ?? ''}
-                  onChange={(e) => elegirAgente(agente.model, e.target.value)}
-                >
-                  {modelo.efforts.map((e) => (
-                    <option key={e} value={e}>
-                      {ESFUERZOS[e] ?? e}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <span className="muted small">
-              Tu elección se usa para título, miniatura y descripción, y se recuerda para la próxima vez.
-            </span>
-            {errorModelos && <p className="bad small">{errorModelos}</p>}
-          </div>
-          {!catalogo?.conexion.programar && catalogo && (
-            <p className="youtube-nota">
-              Puedes guardar la revisión. Para programar,{' '}
-              <a
-                href="#/opciones"
-                onClick={(e) => {
-                  e.preventDefault()
-                  void cerrarGuardando(true)
-                }}
-              >
-                vuelve a conectar YouTube en Opciones → Redes
-              </a>{' '}
-              y concede el permiso de editar las publicaciones.
-            </p>
           )}
-          <div className="youtube-herramientas">
+          <span className="muted small">
+            Tu elección se usa para título, miniatura y descripción, y se recuerda para la próxima vez.
+          </span>
+          {errorModelos && <p className="bad small">{errorModelos}</p>}
+        </div>
+        {!catalogo?.conexion.programar && catalogo && (
+          <p className="youtube-nota">
+            Puedes guardar la revisión. Para programar,{' '}
+            <a
+              href="#/opciones"
+              onClick={(e) => {
+                e.preventDefault()
+                void cerrarGuardando(true)
+              }}
+            >
+              vuelve a conectar YouTube en Opciones → Redes
+            </a>{' '}
+            y concede el permiso de editar las publicaciones.
+          </p>
+        )}
+        <div className="youtube-herramientas">
+          <label>
+            Buscar
+            <input
+              aria-label="Buscar videos para YouTube"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Título o estilo…"
+            />
+          </label>
+          <label>
+            Ver
+            <select aria-label="Filtrar publicaciones" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+              <option value="todos">Todos</option>
+              <option value="pendientes">Pendientes</option>
+              <option value="revisados">Revisados</option>
+              <option value="programados">Programados</option>
+              <option value="errores">Fallaron</option>
+            </select>
+          </label>
+          <button
+            className="boton"
+            disabled={ocupado}
+            onClick={() => setElegidos(new Set(pendientes.map((v) => v.huella)))}
+          >
+            Seleccionar pendientes ({pendientes.length})
+          </button>
+          <button className="ghost" onClick={() => setElegidos(new Set())}>
+            Quitar selección
+          </button>
+        </div>
+        <div className="youtube-herramientas">
+          {ritmo === 'semana' && (
             <label>
-              Buscar
+              Primera publicación
               <input
-                aria-label="Buscar videos para YouTube"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Título o estilo…"
+                aria-label="Primera publicación"
+                type="datetime-local"
+                value={inicio}
+                onChange={(e) => setInicio(e.target.value)}
               />
             </label>
-            <label>
-              Ver
-              <select aria-label="Filtrar publicaciones" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-                <option value="todos">Todos</option>
-                <option value="pendientes">Pendientes</option>
-                <option value="revisados">Revisados</option>
-                <option value="programados">Programados</option>
-                <option value="errores">Fallaron</option>
-              </select>
-            </label>
-            <button
-              className="boton"
-              disabled={ocupado}
-              onClick={() => setElegidos(new Set(pendientes.map((v) => v.huella)))}
+          )}
+          <label>
+            Ritmo
+            <select
+              aria-label="Ritmo de publicación"
+              value={ritmo}
+              onChange={(e) => setRitmo(e.target.value as RitmoYoutube)}
             >
-              Seleccionar pendientes ({pendientes.length})
-            </button>
-            <button className="ghost" onClick={() => setElegidos(new Set())}>
-              Quitar selección
-            </button>
-          </div>
-          <div className="youtube-herramientas">
-            {ritmo === 'semana' && (
-              <label>
-                Primera publicación
-                <input
-                  aria-label="Primera publicación"
-                  type="datetime-local"
-                  value={inicio}
-                  onChange={(e) => setInicio(e.target.value)}
-                />
-              </label>
-            )}
-            <label>
-              Ritmo
-              <select
-                aria-label="Ritmo de publicación"
-                value={ritmo}
-                onChange={(e) => setRitmo(e.target.value as RitmoYoutube)}
-              >
-                <option value="tuyo">Tu ritmo{catalogo ? `: ${resumenRitmo(catalogo.ritmo)}` : ''}</option>
-                <option value="semana">Lunes, miércoles y viernes</option>
-                <option value="manual">Fechas a mano</option>
-              </select>
-            </label>
-            <button
-              className="boton"
-              disabled={ritmo === 'manual' || !seleccionados.length || ocupado || (ritmo === 'semana' && !inicio)}
-              onClick={distribuir}
-            >
-              Asignar fechas a la selección
-            </button>
-            <span className="muted small">Hora local · {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
-          </div>
+              <option value="tuyo">Tu ritmo{catalogo ? `: ${resumenRitmo(catalogo.ritmo)}` : ''}</option>
+              <option value="semana">Lunes, miércoles y viernes</option>
+              <option value="manual">Fechas a mano</option>
+            </select>
+          </label>
+          <button
+            className="boton"
+            disabled={ritmo === 'manual' || !seleccionados.length || ocupado || (ritmo === 'semana' && !inicio)}
+            onClick={distribuir}
+          >
+            Asignar fechas a la selección
+          </button>
+          <span className="muted small">Hora local · {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
         </div>
-        <div className="youtube-revision-lista">
-          {!catalogo && <p className="muted">{error || 'Leyendo los videos y sus propuestas…'}</p>}
-          {catalogo && !visibles.length && (
-            <p className="muted">
-              {catalogo.videos.length
-                ? 'No hay videos con este filtro.'
-                : 'No hay videos largos terminados en esta selección.'}
+      </div>
+      <div className="youtube-revision-lista">
+        {!catalogo && <p className="muted">{error || 'Leyendo los videos y sus propuestas…'}</p>}
+        {catalogo && !visibles.length && (
+          <p className="muted">
+            {catalogo.videos.length
+              ? 'No hay videos con este filtro.'
+              : 'No hay videos largos terminados en esta selección.'}
+          </p>
+        )}
+        {visibles.map((v) => (
+          <FilaYoutube
+            key={v.huella}
+            video={v}
+            borrador={borradores[v.huella] ?? v.borrador}
+            elegido={elegidos.has(v.huella)}
+            falta={elegidos.has(v.huella) && !bloqueado(v) && !ocupado ? problema(v) : ''}
+            ocupado={ocupado}
+            importando={importando === v.huella}
+            hayImportacion={!!importando}
+            agente={modelo ? agente : undefined}
+            cambiar={cambiar}
+            seleccionar={seleccionar}
+            importar={importar}
+            quitar={quitar}
+            eliminado={eliminado}
+            ver={setPrevia}
+          />
+        ))}
+      </div>
+      <footer className="youtube-revision-pie">
+        <div>
+          <strong>
+            {listos.length} de {seleccionados.length} seleccionados listos
+          </strong>
+          <span className="muted small">
+            {sucio ? 'Cambios sin guardar.' : 'Puedes cerrar y continuar la revisión después.'} Los videos se suben
+            privados y se publican en las fechas elegidas.
+          </span>
+          {error && (
+            <p className="bad small" role="alert">
+              {error}
             </p>
           )}
-          {visibles.map((v) => (
-            <FilaYoutube
-              key={v.huella}
-              video={v}
-              borrador={borradores[v.huella] ?? v.borrador}
-              elegido={elegidos.has(v.huella)}
-              falta={elegidos.has(v.huella) && !bloqueado(v) && !ocupado ? problema(v) : ''}
-              ocupado={ocupado}
-              importando={importando === v.huella}
-              hayImportacion={!!importando}
-              agente={modelo ? agente : undefined}
-              cambiar={cambiar}
-              seleccionar={seleccionar}
-              importar={importar}
-              quitar={quitar}
-              eliminado={eliminado}
-              ver={setPrevia}
-            />
-          ))}
+          {aviso && (
+            <p className="youtube-terminado small" role="status">
+              {aviso}
+            </p>
+          )}
         </div>
-        <footer className="youtube-revision-pie">
-          <div>
-            <strong>
-              {listos.length} de {seleccionados.length} seleccionados listos
-            </strong>
-            <span className="muted small">
-              {sucio ? 'Cambios sin guardar.' : 'Puedes cerrar y continuar la revisión después.'} Los videos se suben
-              privados y se publican en las fechas elegidas.
-            </span>
-            {error && (
-              <p className="bad small" role="alert">
-                {error}
-              </p>
-            )}
-            {aviso && (
-              <p className="youtube-terminado small" role="status">
-                {aviso}
-              </p>
-            )}
-          </div>
-          <button className="ghost" disabled={ocupado || !!importando} onClick={() => void cerrarGuardando()}>
-            Guardar y cerrar
+        <button className="ghost" disabled={ocupado || !!importando} onClick={() => void cerrarGuardando()}>
+          Guardar y cerrar
+        </button>
+        <button
+          className="primary"
+          disabled={
+            ocupado ||
+            !!importando ||
+            !catalogo?.conexion.programar ||
+            !listos.length ||
+            listos.length !== seleccionados.length
+          }
+          onClick={() => void programar()}
+        >
+          {ocupado ? 'Guardando…' : `Programar ${listos.length} ${listos.length === 1 ? 'video' : 'videos'}`}
+        </button>
+      </footer>
+      {previa && (
+        <div className="youtube-previa" onClick={() => setPrevia(null)}>
+          <button className="primary" onClick={() => setPrevia(null)}>
+            Cerrar vista
           </button>
-          <button
-            className="primary"
-            disabled={
-              ocupado ||
-              !!importando ||
-              !catalogo?.conexion.programar ||
-              !listos.length ||
-              listos.length !== seleccionados.length
-            }
-            onClick={() => void programar()}
-          >
-            {ocupado ? 'Guardando…' : `Programar ${listos.length} ${listos.length === 1 ? 'video' : 'videos'}`}
-          </button>
-        </footer>
-        {previa && (
-          <div className="youtube-previa" onClick={() => setPrevia(null)}>
-            <button className="primary" onClick={() => setPrevia(null)}>
-              Cerrar vista
-            </button>
-            {previa.video ? (
-              <video src={previa.src} controls autoPlay onClick={(e) => e.stopPropagation()} />
-            ) : (
-              <img src={previa.src} alt="Miniatura completa" />
-            )}
-          </div>
-        )}
-      </section>
-    </div>
+          {previa.video ? (
+            <video src={previa.src} controls autoPlay onClick={(e) => e.stopPropagation()} />
+          ) : (
+            <img src={previa.src} alt="Miniatura completa" />
+          )}
+        </div>
+      )}
+    </Dialogo>
   )
 }
 

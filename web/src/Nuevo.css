@@ -1,0 +1,175 @@
+/* El chat nuevo: su cabecera, el estante de estilos y las rejillas de piezas, que comparten las galerías. Va después de
+   styles.css (main.tsx). */
+
+/* Los avisos del chat nuevo (nacer en una carpeta de Proyectos), arriba a la derecha. */
+.avisos-nuevo { position: absolute; top: 14px; right: 18px; z-index: 2; display: flex; gap: 8px; align-items: center; }
+/* Acciones y avisos del encabezado del nuevo chat */
+.new-session-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; width: 100%; max-width: 1920px; margin: 0 auto; flex: none; }
+.new-session-head h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.new-session-head p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.new-session-acciones { display: flex; align-items: center; gap: 10px; }
+.aviso-version { padding: 6px 12px; border-radius: 999px; background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); font-size: 12.5px; font-weight: 600; }
+.aviso-version:hover { background: var(--warn); color: var(--on-solid); }
+.aviso-version.quieto, .aviso-version.quieto:hover { background: var(--warn-soft); color: var(--warn); font-weight: 500; }
+
+/* Inicio: arriba las skills, a lo ancho; abajo, centrados, el nombre de la elegida, su ficha y el compositor. */
+/* El aire de los lados lo ponen .new-top > * y .new-bottom > *, no esta caja: así la barra de scroll de .new-top
+   queda pegada al borde derecho, como en las galerías.
+   El alto se reparte así: lo que sobra es del estante; si falta, cede la ficha, que hace scroll por dentro; después, el
+   estante; el compositor, nunca. Si ni así cabe (mucho zoom con imágenes y un texto largo), hace scroll la página. */
+.new-session { height: 100%; display: flex; flex-direction: column; padding: 24px 0 10px; overflow: hidden auto; }
+/* La zona de arriba scrollea la página entera —cabecera «Nuevo chat», pestañas y cards, o la página del
+   estilo— como las galerías: un solo scroll, y el compositor abajo no se mueve. overflow-x:hidden recibe
+   el margen negativo de .cards (sangrado de 6px), que si no saldría como barra horizontal. */
+/* Scrollea a todo lo ancho —su barra queda en el borde de la ventana, como en las demás páginas— y `> *` lleva el
+   tope y el aire lateral que antes tenía la caja: el contenido se ve igual.
+   Con la ficha abierta se queda con una fila de carteles (380px) o, en una ventana baja, con la mitad, y siempre deja
+   270px: el compositor, el nombre del estilo y un trozo legible de su ficha. Nunca más de lo que tiene dentro: un
+   estilo sin videos le deja su hueco a la ficha. */
+.new-top { flex: 1 1 min(380px, 50%, 100% - 270px); min-height: 0; max-height: max-content; width: 100%; display: flex; flex-direction: column; justify-content: flex-start; overflow-y: auto; overflow-x: hidden; }
+.new-top > * { width: 100%; max-width: 1920px; margin-left: auto; margin-right: auto; padding-left: 32px; padding-right: 32px; }
+/* Sin caja propia: sus partes se reparten el alto con el estante. El compositor del inicio mide lo mismo que el del chat
+   de los hilos (.session-composer: 868 por fuera, 820 la caja) y va centrado; el bloque flota sobre el fondo, sin marco. */
+.new-bottom { display: contents; }
+.new-bottom > * { flex: none; width: calc(100% - 48px); max-width: 820px; margin: 12px auto 0; }
+.new-bottom > .new-head:first-child { margin-top: auto; padding-top: 6px; }
+/* La ficha es la primera que cede: su encogido pesa mucho más que el del estante. */
+.new-bottom > .new-ficha { flex: 0 1000 auto; min-height: 0; margin-top: 0; overflow-y: auto; animation: ficha-sigue linear both; animation-timeline: scroll(self); }
+/* Si la ficha no cabe entera, se desvanece por abajo mientras quede algo por ver. La mueve su scroll, no el reloj; sin
+   scroll no hay animación y se ve entera. */
+@keyframes ficha-sigue {
+  0%, 85% { mask-image: linear-gradient(#000 calc(100% - min(28px, 35%)), transparent); }
+  100% { mask-image: none; }
+}
+.new-ficha:empty { display: none; }
+/* Abierta, al menos una línea: con ella a la vista se sabe que sigue y se puede desplazar. */
+.new-bottom > .new-ficha:has(> p) { min-height: 20px; }
+/* Un texto largo hace scroll dentro del campo antes de quitarle el sitio al estante. */
+.new-bottom .editor .field { max-height: min(320px, 40vh); }
+/* Ventana baja (una laptop pequeña): menos aire alrededor y la cabecera más chica y sin su frase, para que
+   quepan el estante y el compositor. */
+@media (height < 760px) {
+  .new-session { padding-top: 14px; }
+  .new-top > * { padding-left: 24px; padding-right: 24px; }
+  .new-session-head h1 { font-size: 20px; }
+  .new-session-head p { display: none; }
+  /* Las opciones del estilo, en filas propias encima de los botones: Enviar no se mueve al salir. Si no caben, son ellas
+     las que hacen scroll, y el campo se queda con lo que dejan (370px: todo lo demás, con imágenes adjuntas). */
+  .new-bottom .composer-extra.visible { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; order: -1; max-height: max(28px, 100vh - 336px); overflow-y: auto; }
+  .new-bottom .editor .field { max-height: clamp(46px, 100vh - 370px, 40vh); }
+  .new-bottom > .enlaces { flex: 0 1000 auto; min-height: 0; overflow-y: auto; }
+}
+.new-head { text-align: center; }
+.new-head-titulo { display: flex; align-items: center; justify-content: center; gap: 10px; }
+/* La ficha del estilo se pliega: el título es el botón que la abre o cierra (queda una sola línea arriba del
+   compositor). Sin fondo ni borde, como el resto de la cabecera. */
+.new-antes-cabeza { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.new-antes-cabeza:hover h1 { color: var(--accent-hover); }
+.new-antes-flecha { color: var(--accent); font-size: 17px; line-height: 1; }
+.new-head .card-icon.big { font-size: 24px; }
+.new-head h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.new-head p { margin: 0; font-size: 12.5px; color: var(--muted); }
+/* «Con tus cambios (N)» (TusCambios.tsx): menta, que avisa sin alarmar. */
+.tus-cambios { margin-top: 8px; padding: 3px 11px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); font-size: 12.5px; font-weight: 600; transition: background 0.15s; }
+.tus-cambios:hover { background: var(--warn-soft); }
+.new-head .tus-cambios-listo { margin-top: 8px; font-size: 12.5px; }
+.tus-cambios-listo button, .tus-cambios-copia { color: var(--warn); font-size: inherit; }
+.tus-cambios-listo button:hover, .tus-cambios-copia:hover { text-decoration: underline; }
+.tus-cambios-lista { max-height: 240px; overflow-y: auto; margin: 12px 0 8px; padding: 0; list-style: none; }
+.tus-cambios-lista li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.tus-cambios-lista code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tus-cambios-lista button { flex: none; padding: 2px 9px; border-radius: 999px; color: var(--muted); font-size: 12px; transition: background 0.15s, color 0.15s; }
+.tus-cambios-lista button:hover { background: var(--panel-2); color: var(--text); }
+.new-bottom .cuenta-aviso, .new-bottom .requisitos-aviso { border-color: var(--warn); }
+
+/* El estante: cada skill es un cartel, agrupado por lo que produce. Con previa, su último video (quieto hasta pasar el
+   ratón) o su última imagen; sin ella, su icono y qué hace. Abajo, sobre una sombra, el nombre y cuánto se usa. */
+/* Crece con sus cards: quien scrollea es .new-top. */
+.estante { flex: none; display: flex; flex-direction: column; gap: 10px; }
+/* El filtro del estante: botones píldora centrados; el activo se rellena en menta suave. Debajo, solo su grupo. */
+.estantes { display: flex; flex-direction: column; gap: 14px; }
+.estantes-filtro { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.estante-filtro { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: color 0.15s, background 0.15s, border-color 0.15s; }
+.estante-filtro .ico { width: 13px; height: 13px; }
+.estante-filtro .cuenta { color: var(--muted); font-size: 11px; font-weight: 500; }
+.estante-filtro:hover { color: var(--text); border-color: var(--line-fuerte); }
+.estante-filtro.on { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.estante-filtro.on .cuenta { color: var(--accent); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-rows: max-content; gap: 14px; }
+.card { position: relative; aspect-ratio: 3 / 4; overflow: hidden; isolation: isolate; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-2); text-align: left; transition: border-color 0.15s, transform 0.15s; }
+.card:hover { border-color: var(--line-fuerte); transform: translateY(-2px); }
+.card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.card-previa { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.card-fondo { position: absolute; inset: 0; z-index: -2; display: flex; flex-direction: column; gap: 12px; padding: 16px; background: radial-gradient(circle at 20% 0%, var(--accent-soft), transparent 65%), var(--panel-2); }
+.card-icon { font-size: 34px; line-height: 1; }
+.card-icon.big { font-size: 40px; }
+.card-desc { font-size: 12.5px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.card::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, var(--scrim-fuerte), var(--scrim-suave) 32%, transparent 55%); }
+.card-pie { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 1px; padding: 12px 14px; }
+.card-title { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.active .card-title { color: var(--accent-hover); }
+.card-uso { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-uso.vivo { color: var(--accent); }
+/* Cinta de esquina para las cards que gastan créditos de Flow: diagonal ámbar sobre la esquina superior derecha. */
+.card-cinta { position: absolute; top: 0; right: 0; z-index: 1; width: 78px; height: 78px; overflow: hidden; pointer-events: none; }
+.card-cinta > span {
+  position: absolute; top: 18px; left: -20px; width: 142px; height: 18px;
+  display: flex; align-items: center; justify-content: center;
+  transform: rotate(45deg);
+  background: var(--warn); color: var(--on-solid);
+  font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+  box-shadow: 0 1px 4px var(--shadow);
+}
+.card-actions { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+.card:hover .card-actions, .card:focus-visible .card-actions { opacity: 1; }
+.card-actions span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--scrim-control); color: var(--text); font-size: 12px; }
+.card-actions span:hover { background: var(--panel); }
+.card-actions span.danger:hover { color: var(--bad); }
+/* Un estilo elegido: sus videos en el sitio de las cards. */
+/* La página del estilo crece con su contenido: quien scrollea es .new-top (arriba, con la cabecera).
+   La rejilla de videos no scrollea por dentro; carga por tandas según se acerca al viewport. */
+.estilo { flex: none; display: flex; flex-direction: column; gap: 10px; }
+.estilo .videos { flex: none; overflow: visible; }
+.estilo-volver { align-self: flex-start; color: var(--muted); font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); transition: color 0.15s, border-color 0.15s; }
+.estilo-volver:hover { color: var(--accent); border-color: var(--accent); }
+.estilo-vacio { color: var(--muted); text-align: center; margin: 24px 0; }
+/* Mientras se desplaza una rejilla (`useDesplazando`), lo de dentro no responde al ratón. */
+.desplazando > * { pointer-events: none; }
+/* La rejilla la comparten las tres galerías: columnas que se reparten el ancho (auto-fill, mínimo 170px) y todas las
+   piezas a la misma altura (`--pieza-alto`), centradas en su celda. En pantallas grandes caben más columnas; en el
+   celular, una o dos. */
+.videos { --pieza-alto: clamp(240px, 36vh, 380px); display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 14px; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 6px; }
+.video-tile { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; }
+/* Todas a la misma altura y al ancho de la celda: el video se ajusta dentro sin deformarse (letterbox si sobra). */
+/* El marco abraza al video con su forma (9:16 u 16:9): nada de desborde. El borde y el fondo (--bg, como la página) van
+   en el marco, no en el video: si el archivo no es exacto, el object-fit contain deja bandas del color de fondo, no un
+   marco azul. La marca «Vertical/Horizontal» queda sobre la esquina del video de verdad. */
+.video-marco { position: relative; display: block; align-self: flex-start; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radio); background: var(--bg); }
+.video-marco.vertical { width: min(100%, calc(var(--pieza-alto) * 9 / 16)); aspect-ratio: 9 / 16; }
+.video-marco.horizontal { width: min(100%, calc(var(--pieza-alto) * 16 / 9)); aspect-ratio: 16 / 9; }
+.video-marco video { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* La portada del episodio (la miniatura de YouTube en horizontal) tapa el video hasta el ratón: es la carátula de la
+   tarjeta, no solo el poster de arranque, así nunca se ve el fotograma crudo del render. */
+.video-portada { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.15s; }
+.video-tile:hover .video-portada, .video-tile:focus-visible .video-portada { opacity: 0; }
+.video-tile:hover .video-marco { border-color: var(--accent); }
+.video-forma { position: absolute; left: 7px; bottom: 7px; padding: 2px 7px; border-radius: 999px; background: var(--scrim-control); color: var(--text); font-size: 11px; font-weight: 600; pointer-events: none; }
+/* El título y el dato de una pieza, con un ancho que no estira la tarjeta de al lado. */
+.pieza-titulo, .pieza-dato { width: 0; min-width: 100%; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* En un vertical el texto no pasa del ancho del video: todo cae en el mismo eje, como la tarjeta. */
+.video-tile:has(> .video-marco.vertical) :is(.pieza-titulo, .pieza-dato, .insignia) { width: auto; min-width: 0; max-width: min(100%, calc(var(--pieza-alto) * 9 / 16)); }
+.pieza-dato { margin-top: -6px; font-size: 11.5px; font-family: var(--mono); color: var(--muted); }
+/* Lo apaisado (un video horizontal, y el artículo, que siempre lo es) ocupa dos columnas cuando la galería
+   tiene ancho de sobra: en una celda angosta se veía en pequeño al lado de los verticales, que llenan su alto. La
+   medida es del contenedor, no del navegador: en una ventana angosta no hay dos columnas que ocupar y la pieza queda
+   como siempre. */
+.videos { container-type: inline-size; }
+@container (width >= 480px) {
+  .videos > .pieza-card:has(> .video-tile.ancha),
+  .videos > .pieza-card:has(> .articulo-tile) { grid-column: span 2; }
+}
+/* «Mis publicaciones»: cada post ocupa una celda y no dos como un artículo apaisado, para que en pantalla grande
+   entren cuatro por fila. `auto-fit` llena la fila cuando hay menos (no deja la columna vacía a la derecha) y el tope
+   de ancho evita que una sola publicación se estire a lo ancho de la página. */
+.videos.publicaciones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); align-items: start; }
+.videos.publicaciones > .pieza-card { width: 100%; max-width: 520px; justify-self: center; }

@@ -503,7 +503,7 @@ async function conPildora(t: TestContext) {
     useEdicion(id: string): Edicion
     PildoraGuardado(p: object): unknown
     toast: { error?(titulo: string, o: { descripcion: string }): void }
-  }>('RecortesClip.tsx', ['PildoraGuardado', 'toast'], "export { useEdicion } from './edicion'")
+  }>('PildoraGuardado.tsx', ['toast'], "export { useEdicion } from './edicion'")
   const e = await conArchivo(t, GUARDADA, undefined, async () => modulo)
   const avisosVistos: string[] = []
   modulo.toast.error = (_titulo, o) => void avisosVistos.push(o.descripcion)

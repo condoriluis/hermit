@@ -61,6 +61,11 @@
   --fb-fondo: #0f1419;
   --fb-texto: #ffffff;
 
+  /* Los cortes de la interfaz, los únicos (ventana.ts los da a TypeScript, y su test para cualquier otro). `@media` no lee
+     variables: se escriben a mano, siempre con `<` y `>=`.
+     Ventana (`@media`, solo para el marco): estrecha `width < 1200px`, ancha `width >= 1920px`, baja `height < 760px`.
+     Lo de dentro de una página (`@container`), por el ancho de su sitio: 480, 720 y 960. */
+
   --radio: 10px;
   --mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 
