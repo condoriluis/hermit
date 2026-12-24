@@ -23,8 +23,7 @@ const DEUDA: Record<string, string> = {
   'Ideas.tsx': '💬',
   'IdeasInvestigacion.tsx': '⚙🔎📺📅💬🎙🧭⏸⚠',
   'IdeasPropuestas.tsx': '🎙🎬⚠',
-  'Redes.tsx': '⚙',
-  'Timeline.tsx': '⚙'
+  'Redes.tsx': '⚙'
 }
 
 test('la interfaz no suma emojis', () => {

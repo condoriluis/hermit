@@ -4,6 +4,7 @@ import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow
 import { api } from './api'
 import { urlSesion } from './archivos'
 import { archivosProducidos, camposDe, lineaDeError, textoDeSalida, type Producido } from './fila-herramienta'
+import { Icono } from './Iconos'
 import { compact, finDeRuta, toolSummary, type Item } from './items'
 
 /** Las herramientas que de verdad llegan (14.959 llamadas en los hilos de Hermit). Las demás llevan el engranaje. */
@@ -86,7 +87,7 @@ export function Tool({
   return (
     <div className={`tool ${state} ${nested}`} ref={fila}>
       <button className="tool-row" onClick={() => setOpen(!open)}>
-        <span className="tool-icon">{ICONS[item.name] ?? '⚙'}</span>
+        <span className="tool-icon">{ICONS[item.name] ?? <Icono de="ajustes" />}</span>
         <span className="tool-verb">{verb}</span>
         <span className="tool-detail" title={detail}>
           {corto || detail}
