@@ -192,3 +192,22 @@ test('el nombre de una fila de audio cabe en una línea junto a sus botones, tam
   )
   for (const f of filas) assert.deepEqual(f, { alto: filas[0].alto, tapa: false, fuera: false })
 })
+
+test('«Añadir portada» y «Añadir miniatura» se leen enteros en su cuadro', { skip }, async () => {
+  for (const [clase, texto] of [
+    ['', 'Añadir portada'],
+    [' horizontal', 'Añadir miniatura']
+  ]) {
+    await dibujar(
+      `<div class="linea"><div class="linea-nombres"><div class="linea-nombre-pista fila-video con-portada" style="height: 88px"><span>Video</span>
+        <button class="portada-clip${clase} vacia"><span class="portada-clip-vacia"><svg class="ico"></svg><span>${texto}</span></span></button>
+      </div></div></div>`
+    )
+    const [ancho, cabe] = await pagina.evaluate(() => {
+      const letra = document.createRange()
+      letra.selectNodeContents(document.querySelector('.portada-clip-vacia > span')!)
+      return [letra.getBoundingClientRect().width, document.querySelector('.portada-clip')!.clientWidth]
+    })
+    assert.ok(ancho <= cabe, `${texto}: ${ancho} px en ${cabe}`)
+  }
+})
