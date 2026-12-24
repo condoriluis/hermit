@@ -197,6 +197,41 @@ test('«Espacio en disco» no toca lo suelto de la raíz del estilo mientras se 
   assert.ok(!existsSync(suelto))
 })
 
+test('«Espacio en disco» deja los temporales mientras se renderiza o trabaja un agente: no se sabe de quién son', async (t) => {
+  const e = escena(t)
+  // Una carpeta temporal solo de esta prueba: `tmpdir()` la lee del entorno en cada llamada.
+  const temporal = join(e.app, 'temporal')
+  const antes = ['TMPDIR', 'TEMP', 'TMP'].map((n) => [n, process.env[n]] as const)
+  t.after(() => {
+    for (const [n, v] of antes)
+      if (v === undefined) delete process.env[n]
+      else process.env[n] = v
+  })
+  for (const [n] of antes) process.env[n] = temporal
+  const viejo = dirname(poner(join(temporal, 'remotion-webpack-bundle-1', 'bundle.js')))
+  const ayer = new Date(Date.now() - 86_400_000)
+  utimesSync(viejo, ayer, ayer)
+  let escribiendo = [e.uno]
+  let hilos: SessionMeta[] = []
+  const d = espacio({
+    app: e.app,
+    sessions: { list: () => hilos } as unknown as Sessions,
+    cards: () => [e.card],
+    ocupado: () => null,
+    python: async () => null,
+    escribiendo: () => escribiendo
+  })
+  await d.liberar(['temporales'])
+  assert.ok(existsSync(viejo), 'con un render')
+  escribiendo = []
+  hilos = [{ ...e.hilos[0], running: true }]
+  await d.liberar(['temporales'])
+  assert.ok(existsSync(viejo), 'con un agente')
+  hilos = []
+  await d.liberar(['temporales'])
+  assert.ok(!existsSync(viejo), 'sin nada en marcha')
+})
+
 // ——— Las rutas, por la tabla de verdad ———
 
 /** Pide a la tabla de rutas del servidor, con un contexto que solo tiene lo de borrar. */

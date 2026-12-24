@@ -151,10 +151,11 @@ export function espacio(o: OpcionesEspacio) {
     const poner = async (grupo: IdEspacio, ruta: string, de?: string, bytes?: number) =>
       lista.push({ grupo, ruta, bytes: bytes ?? (await tamano(ruta)), de })
 
-    // Los temporales de Remotion y las máscaras de un export que se cortó con el programa: un render en marcha toca los
-    // suyos, y uno de horas no deja pasar tanto sin tocarlos.
+    // Los temporales de Remotion y las máscaras de un export que se cortó con el programa. Su nombre no dice de qué render
+    // son: mientras algo trabaja se quedan todos.
+    const trabaja = o.escribiendo().length > 0 || o.sessions.list().some((s) => s.running || !!s.background?.length)
     const limite = ahora - (auto ? 6 : 1) * HORA
-    for (const nombre of listar(tmpdir())) {
+    for (const nombre of trabaja ? [] : listar(tmpdir())) {
       if (!['remotion-', 'ed-rev-', 'hermit-efectos-'].some((p) => nombre.startsWith(p))) continue
       const ruta = join(tmpdir(), nombre)
       if (esCarpeta(ruta) && mtime(ruta) < limite) await poner('temporales', ruta)
