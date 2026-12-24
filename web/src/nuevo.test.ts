@@ -80,7 +80,15 @@ const RESPUESTAS: Record<string, unknown> = {
     listo: false,
     instalable: true
   })),
-  '/api/previas': {}
+  '/api/previas': {},
+  '/api/voz': {
+    cuenta: null,
+    conectando: false,
+    navegador: 'Chrome',
+    voces: [],
+    enFila: 0,
+    motores: { fish: { llave: null, voces: [] }, elevenlabs: { llave: null, voces: [] } }
+  }
 }
 
 async function abrir([width, height]: readonly [number, number], cuenta = true): Promise<Page> {
@@ -166,6 +174,28 @@ test('plegar la ficha guarda su texto y sus opciones, y deja el compositor con l
   assert.equal(await p.locator('.segmento[aria-label="Lote"]').isVisible(), true, 'el lote es del mensaje')
   assert.equal(await p.locator(CAMPO).textContent(), 'Los faros: https://a.test https://b.test')
   await aLaVista(p, '.composer .send', 'plegada')
+  await p.context().close()
+})
+
+test('el panel de voces se abre entero dentro de la ventana, y Escape lo cierra', { skip }, async () => {
+  const t = [600, 400] as const
+  const p = await abrir(t)
+  await p.locator(CAMPO).click()
+  const voz = p.locator('.elegir-voz > .picker-trigger')
+  await voz.click()
+  const m = (await p.locator('.voz-panel').boundingBox())!
+  assert.ok(m.x >= 0 && m.y >= 0 && m.x + m.width <= t[0] - 52 && m.y + m.height <= t[1] - 34, JSON.stringify(m))
+  assert.equal(
+    await p
+      .locator('.voz-panel input')
+      .first()
+      .evaluate((e) => e === document.activeElement),
+    true
+  )
+  await p.keyboard.press('Escape')
+  assert.equal(await p.locator('.voz-panel').isVisible(), false)
+  await voz.click()
+  assert.equal(await p.locator('.voz-panel').isVisible(), true, 'se vuelve a abrir')
   await p.context().close()
 })
 

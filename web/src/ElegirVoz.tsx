@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMenuFlotante } from './menu-flotante'
 import { mensaje } from '../../shared/errores.ts'
 import type { EstadoVoz, ProveedorVoz, VozApi } from '../../shared/types'
 import {
@@ -277,67 +278,45 @@ export function ElegirVoz(props: {
   onCambio(v: string): void
 }) {
   const [abierto, setAbierto] = useState(false)
-  const [lugar, setLugar] = useState({ abajo: false, alto: 520, izquierda: 0 })
   const raiz = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const disparador = useRef<HTMLButtonElement>(null)
   const porPuntero = useRef(false)
-  /** Hacia dónde se abre, cuánto alto le cabe y cuánto se corre a la izquierda para no salirse de la ventana. */
-  const medir = () => {
-    if (!raiz.current) return
-    const r = raiz.current.getBoundingClientRect()
-    const arriba = r.top - 16
-    const debajo = innerHeight - r.bottom - 16
-    const abajo = arriba < 420 && debajo > arriba
-    const ancho = Math.min(props.ancho ?? 520, innerWidth - 24)
-    const caja = raiz.current.closest('.composer, .generar-voz')?.getBoundingClientRect() ?? r
-    const centrado = caja.left + (caja.width - ancho) / 2 - r.left
-    setLugar({
-      abajo,
-      alto: Math.max(260, Math.min(560, abajo ? debajo : arriba)),
-      izquierda: Math.max(12 - r.left, Math.min(centrado, innerWidth - 12 - ancho - r.left))
-    })
-  }
+  const ancho = props.ancho ?? 520
+  const { estilo, abajo } = useMenuFlotante({
+    abierto,
+    ancla: raiz,
+    menu,
+    cerrar: () => setAbierto(false),
+    ancho,
+    alto: 560,
+    // A la altura de «Voz», pero centrado en el compositor (o en la etapa de la voz).
+    junto: () => {
+      const r = raiz.current?.getBoundingClientRect()
+      if (!r) return
+      const caja = raiz.current?.closest('.composer, .generar-voz')?.getBoundingClientRect() ?? r
+      const left = caja.left + (caja.width - Math.min(ancho, innerWidth - 24)) / 2
+      return { left, right: left + ancho, top: r.top, bottom: r.bottom }
+    }
+  })
+  // El panel sigue armado al cerrarlo: aquí sale de la capa superior.
+  useLayoutEffect(() => {
+    if (!abierto) menu.current?.hidePopover()
+  }, [abierto])
   // El menú se arma oculto antes de abrirlo (1,5 s después de salir el compositor, o antes si pasas el puntero o el
   // foco por «Voz»), y abrir es solo enseñarlo: sin eso, la primera vez se armaban sus cien filas en el clic y pintaba a
-  // la par de AI Studio (26 ms contra 25, medido hasta el cuadro pintado). Oculto también va en su sitio, dentro de la
-  // ventana: si no, la página se podía mover de lado.
+  // la par de AI Studio (26 ms contra 25, medido hasta el cuadro pintado).
   const [preparado, setPreparado] = useState(false)
-  const preparar = () => {
-    if (preparado) return
-    medir()
-    setPreparado(true)
-  }
+  const preparar = () => setPreparado(true)
   useEffect(() => {
     const id = setTimeout(preparar, 1500)
     return () => clearTimeout(id)
-    // Solo al salir el compositor.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  useEffect(() => {
-    if (!preparado) return
-    // En el cuadro siguiente: durante el `resize` el ancho y el sitio de «Voz» aún no van a la par (medido: salía 0).
-    let cuadro = 0
-    const alCambiar = () => (cancelAnimationFrame(cuadro), (cuadro = requestAnimationFrame(medir)))
-    addEventListener('resize', alCambiar)
-    return () => (removeEventListener('resize', alCambiar), cancelAnimationFrame(cuadro))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preparado])
-
-  const abrir = () => {
-    if (!abierto) medir()
-    setAbierto(!abierto)
-  }
+  const abrir = () => setAbierto(!abierto)
   const cerrar = () => {
     setAbierto(false)
     disparador.current?.focus()
   }
-
-  useEffect(() => {
-    if (!abierto) return
-    const fuera = (ev: PointerEvent) => !raiz.current?.contains(ev.target as Node) && setAbierto(false)
-    addEventListener('pointerdown', fuera)
-    return () => removeEventListener('pointerdown', fuera)
-  }, [abierto])
 
   return (
     <div ref={raiz} className={`picker elegir-voz ${abierto ? 'open' : ''}`}>
@@ -382,9 +361,9 @@ export function ElegirVoz(props: {
         <Panel
           {...props}
           abierto={abierto}
-          alto={lugar.alto}
-          abajo={lugar.abajo}
-          izquierda={lugar.izquierda}
+          menu={menu}
+          abajo={abajo}
+          estilo={{ width: ancho, ...estilo }}
           onCerrar={cerrar}
           onQuitada={(v) => v === props.valor && props.onCambio('')}
           onElegir={(v) => {
@@ -403,11 +382,10 @@ function Panel(props: {
   voz: UsoVoz
   valor: string
   propia?: string
-  ancho?: number
   abierto: boolean
-  alto: number
+  menu: RefObject<HTMLDivElement | null>
   abajo: boolean
-  izquierda: number
+  estilo: CSSProperties
   onCerrar(): void
   onElegir(v: string): void
   onQuitada(v: string): void
@@ -633,10 +611,12 @@ function Panel(props: {
   if (clonando)
     return (
       <div
-        className={`picker-menu voz-panel ${props.abajo ? 'down' : ''} ${props.abierto ? '' : 'voz-oculto'}`}
+        ref={props.menu}
+        popover="manual"
+        className={`picker-menu voz-panel ${props.abajo ? 'down' : ''} ${props.abierto ? 'picker-flotante' : 'voz-oculto'}`}
         inert={!props.abierto}
         aria-hidden={!props.abierto}
-        style={{ maxHeight: props.alto, width: props.ancho ?? 520, left: props.izquierda }}
+        style={props.estilo}
         role="dialog"
         aria-label="Clonar tu voz"
       >
@@ -655,10 +635,12 @@ function Panel(props: {
 
   return (
     <div
-      className={`picker-menu voz-panel ${props.abajo ? 'down' : ''} ${props.abierto ? '' : 'voz-oculto'}`}
+      ref={props.menu}
+      popover="manual"
+      className={`picker-menu voz-panel ${props.abajo ? 'down' : ''} ${props.abierto ? 'picker-flotante' : 'voz-oculto'}`}
       inert={!props.abierto}
       aria-hidden={!props.abierto}
-      style={{ maxHeight: props.alto, width: props.ancho ?? 520, left: props.izquierda }}
+      style={props.estilo}
       role="dialog"
       aria-label="Elegir la voz"
     >

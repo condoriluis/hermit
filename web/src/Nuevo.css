@@ -46,8 +46,6 @@
 .new-bottom > .new-ficha:has(> p) { min-height: 20px; }
 /* Un texto largo hace scroll dentro del campo antes de quitarle el sitio al estante. */
 .new-bottom .editor .field { max-height: min(320px, 40vh); }
-/* El panel de voces cerrado se mide oculto (ElegirVoz.tsx): hacia arriba, que hacia abajo alargaría la página. */
-.new-bottom .picker-menu.voz-oculto { top: auto; bottom: calc(100% + 8px); }
 /* Ventana baja (una laptop pequeña): menos aire alrededor y la cabecera más chica y sin su frase, para que
    quepan el estante y el compositor. */
 @media (height < 760px) {
