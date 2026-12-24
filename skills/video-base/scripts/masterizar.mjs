@@ -6,6 +6,8 @@ Uso:
 La entrada puede ser cualquier archivo con audio (WAV crudo, MP3, un MP4). Ajusta la ganancia y limita el pico con
 sobremuestreo (el true peak es entre muestras), mide y repite hasta clavar las dos cifras. Si no las clava, falla.
 Quita lo de debajo de 30 Hz: retumbe que el móvil no reproduce y que se come el margen.
+Lo que no se puede medir (el silencio, o un golpe de menos de 0,4 s) no se masteriza: deja la salida con el volumen
+de la entrada y sale con el código 3.
 `
 import { copyFileSync, renameSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -43,9 +45,18 @@ const objetivo = Number(o.lufs ?? -14)
 const techo = Number(o.pico ?? -1)
 
 const antes = sonoridad(entrada)
-if (!Number.isFinite(antes.lufs)) {
-  console.error('La entrada está en silencio: no hay nada que masterizar.')
-  process.exit(1)
+// El medidor (ebur128) no baja de −70 LUFS: es lo que da el silencio digital, y también lo que no llega a su puerta o
+// dura menos que su ventana de 0,4 s. Con esa cifra no hay ganancia que calcular. La salida se deja igual, en el formato
+// del master, para quien siga con ella (`unir.py`, `video-clips`).
+const PISO = -70
+if (!(antes.lufs > PISO)) {
+  const tal = salida + '.tmp.wav'
+  ffmpeg(['-v', 'error', '-i', entrada, '-vn', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s24le', tal])
+  reemplazar(tal, salida)
+  console.error(antes.pico > PISO
+    ? 'Lo que suena no se puede medir: dura menos de 0,4 s o es demasiado bajo. Queda sin masterizar.'
+    : 'La entrada está en silencio: no hay nada que masterizar.')
+  process.exit(3)
 }
 
 // El limitador va a 192 kHz para ver los picos entre muestras; deja 0,3 dB de margen a la vuelta a 48 kHz.

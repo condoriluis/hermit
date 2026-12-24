@@ -30,6 +30,7 @@ hace todo de nuevo y da el mismo MP4.
 `--solo-audio wav|m4a` deja solo el audio (Spec 15.L), con el mismo grafo del MP4 y sin video, capa ni portada: la mezcla
 entera, masterizada como la del MP4, en `out/<estilo>-<nombre>.<ext>`; con `--audio-id`, ese audio de `recortes.json`
 solo, con su recorte, su volumen y sus fundidos tal como suenan y sin master, en `out/<estilo>-<nombre>-<id>.<ext>`.
+Si no suena nada, el MP4 lleva su pista de audio en silencio, y `--solo-audio` lo dice y no deja archivo.
 """
 
 import functools
@@ -47,6 +48,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
+from typing import NoReturn
 
 sys.stdout.reconfigure(encoding="utf-8")
 SKILL = Path(__file__).resolve().parent.parent
@@ -2354,12 +2356,27 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
     return cache.guardar(tmp, nombre, "audio", 0, huellas), False
 
 
+# El código de `masterizar.mjs` cuando la mezcla no se puede medir (el silencio, sobre todo): deja el WAV sin masterizar.
+SIN_MEDIDA = 3
+# El pico (dBFS) del que no pasa lo que está en silencio: el piso del medidor de `masterizar.mjs`.
+PISO_SILENCIO = -70.0
+
+
+def en_silencio(ruta: Path) -> bool:
+    """Si en ese archivo no suena nada, por lo que mide FFmpeg y no por lo que lleva la línea de tiempo."""
+    dicho = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(ruta), "-map", "0:a:0", "-af",
+                            "volumedetect", "-f", "null", "-"], check=True, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace").stderr
+    m = re.search(r"max_volume:\s*(-?[\d.]+|-inf) dB", dicho)
+    return m is not None and float(m[1]) <= PISO_SILENCIO
+
+
 def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, formato: str, audio_bitrate: str,
             destino: Path) -> None:
     """Un grafo de audio (sus entradas, sus filtros y su salida) a `destino`, masterizado (−14 LUFS y −1 dBTP,
-    `masterizar.mjs`) o tal cual, en WAV o en M4A (AAC a `audio_bitrate`). Es el paso del audio del MP4
-    (`hacer_audio`) y el del export de solo el audio (Spec 15.L): el mismo camino, sin otro. Sus restos van en
-    `carpeta`."""
+    `masterizar.mjs`; lo que no se puede medir, como el silencio, queda sin masterizar) o tal cual, en WAV o en M4A
+    (AAC a `audio_bitrate`). Es el paso del audio del MP4 (`hacer_audio`) y el del export de solo el audio (Spec 15.L):
+    el mismo camino, sin otro. Sus restos van en `carpeta`."""
     entradas, grafo, salida = audio
     crudo = carpeta / "_crudo.wav"
     # Lo que no se masteriza ni se comprime sale en 24 bits; lo demás, en 16, como siempre.
@@ -2369,10 +2386,16 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
     if masterizar:
         sonido = carpeta / "_audio.wav"
         # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
-        dicho = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)], check=True,
-                               stdout=subprocess.PIPE, text=True).stdout
-        for renglon in dicho.splitlines():
-            _linea(renglon)
+        r = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        if r.returncode == SIN_MEDIDA:
+            # Una foto sola, la fila en silencio: el MP4 lleva su pista de audio igual, sin masterizar.
+            _linea(f"Audio sin masterizar: {r.stderr.strip()}")
+        else:
+            sys.stderr.write(r.stderr)
+            r.check_returncode()
+            for renglon in r.stdout.splitlines():
+                _linea(renglon)
     if formato == "wav":
         os.replace(sonido, destino)
     else:
@@ -3485,6 +3508,13 @@ def _emitir_escenas(escenas: list[dict]) -> None:
         _linea("HERMIT_GUION: " + json.dumps(e))
 
 
+def _parar(motivo: str) -> NoReturn:
+    """Acaba sin exportar por algo que la persona puede arreglar: `motivo` es una frase corta para ella, que el Editor
+    enseña (`leerMotivo` de shared/recortes.ts; solo ASCII, como `HERMIT_GUION`). Nunca un error crudo ni una ruta."""
+    _linea("HERMIT_MOTIVO: " + json.dumps(motivo))
+    sys.exit(motivo)
+
+
 def _apuntar(registro: Path, clave: str, final: Path, escenas: list[dict]) -> None:
     st = final.stat()
     tmp = registro.with_name(registro.name + ".tmp")
@@ -3498,7 +3528,8 @@ def exportar_audio(montaje: Montaje, formato: str, audio_id: str | None, extras:
                    revision: Path, destino: Path) -> None:
     """El export de solo el audio (Spec 15.L) a `destino`. La mezcla entera es el audio del MP4: el mismo grafo y el
     mismo master (no en `--post`, como el MP4); en M4A, el archivo mismo que lleva el MP4, de la caché. Un audio
-    (`audio_id`) es ese grafo restringido a él (`audio_de_uno`), sin master: suena como en el Editor."""
+    (`audio_id`) es ese grafo restringido a él (`audio_de_uno`), sin master: suena como en el Editor. Si no suena nada,
+    lo dice y no deja archivo."""
     tmp = destino.with_name(f"_{destino.name}")
     _emitir_progreso(40, "Mezclando el audio")
     if audio_id:
@@ -3511,6 +3542,10 @@ def exportar_audio(montaje: Montaje, formato: str, audio_id: str | None, extras:
         shutil.copyfile(hecho, tmp)
     else:
         mezclar(montaje.audio, revision, not es_post, formato, audio_bitrate, tmp)
+    if en_silencio(tmp):
+        tmp.unlink()
+        _parar("Ese audio no suena: quítale el silencio o súbele el volumen." if audio_id else
+               "No suena nada: añade música o una voz, o sube el volumen.")
     _reemplazar_seguro(tmp, destino)
 
 
