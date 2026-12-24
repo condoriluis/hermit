@@ -15,10 +15,12 @@ nueva, la primera vez se instala (unos minutos).
 import argparse
 import json
 import shutil
+import sys
 from pathlib import Path
 
-from comun import PLANTILLA, enlazar_modulos
-from disco import guardar_json  # comun.py deja video-base en sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import PLANTILLA, enlazar_modulos  # noqa: E402
+from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
 
 CARPETAS = [
     "fuentes/tema", "fuentes/estilo", "fuentes/voz", "fuentes/scripts",

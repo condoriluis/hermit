@@ -22,8 +22,9 @@ import shutil
 import sys
 from pathlib import Path
 
-from comun import MODELOS, proceso, hermit, turno_youtube, wav16k
-from disco import guardar_json  # comun.py deja video-base en sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import MODELOS, proceso, hermit, turno_youtube, wav16k  # noqa: E402
+from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
 
 YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})")
 # Donde dejan sus fuentes los episodios: los vecinos de este (la carpeta de trabajo de la card; se corre en la raíz del

@@ -18,7 +18,8 @@ import time
 import unicodedata
 from pathlib import Path
 
-from disco import guardar_json
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+from disco import guardar_json  # noqa: E402
 
 
 def normal(s: str) -> str:

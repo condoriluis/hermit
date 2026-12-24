@@ -34,8 +34,8 @@ import numpy as np
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev1_clip  # noqa: E402
 import ev1_treat  # noqa: E402
 from formato import tamano  # noqa: E402

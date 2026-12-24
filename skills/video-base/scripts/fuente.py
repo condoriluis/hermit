@@ -24,8 +24,9 @@ import sys
 import time
 from pathlib import Path
 
-from disco import guardar_json
-from hermit import BANDERAS, MODELOS, PROCESOS, python_hermit, proceso, turno_youtube, wav16k
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from disco import guardar_json  # noqa: E402
+from hermit import BANDERAS, MODELOS, PROCESOS, python_hermit, proceso, turno_youtube, wav16k  # noqa: E402
 
 YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})")
 # Donde dejan sus fuentes los vídeos: los de las cards de Hermit (`<app>/trabajo/<card>/<vídeo>`, la app de PROCESOS).

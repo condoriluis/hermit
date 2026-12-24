@@ -27,6 +27,7 @@ PUERTO = Path(tempfile.gettempdir()) / "hermit-vectores.json"
 INACTIVO = 10 * 60
 
 sys.path.insert(0, str(PROCESOS))
+sys.path.append(str(Path(__file__).resolve().parent))  # hermit.py, al final: sus nombres no tapan los de PROCESOS
 os.chdir(PROCESOS)
 
 import torch  # noqa: E402

@@ -12,7 +12,7 @@ SKILL = Path(__file__).resolve().parent.parent
 # Lo que comparten los estilos de video (bajar, transcribir, masterizar, comprobar) vive en video-base, junto a esta
 # skill. El Diff es un estilo aparte: el reel no usa sus scripts.
 BASE = SKILL.parent / "video-base" / "scripts"
-sys.path.insert(0, str(BASE))
+sys.path.append(str(BASE))  # al final: los demás scripts importan este
 from hermit import ffmpeg  # noqa: E402,F401  lo importan de aquí final.py y voz.py
 
 PROYECTO = Path.cwd()

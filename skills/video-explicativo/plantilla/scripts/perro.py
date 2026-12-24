@@ -14,12 +14,14 @@ Va con el Python del sistema (el que tiene rembg). Solo rehace las poses cuya fo
 """
 
 import json
+import sys
 from pathlib import Path
 
 from PIL import Image
 
-from sticker import contorno
-from disco import guardar_json  # sticker.py deja video-base en sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sticker import contorno  # noqa: E402
+from disco import guardar_json  # noqa: E402  sticker.py deja video-base en sys.path
 
 RAIZ = Path(__file__).resolve().parent.parent
 ORIGEN = RAIZ / "perro"

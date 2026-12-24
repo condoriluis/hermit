@@ -32,7 +32,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 BASE = Path(__file__).resolve().parent
 PROYECTO = Path.cwd()
-sys.path.insert(0, str(BASE))
+sys.path.append(str(BASE))  # al final: esto lo importan los estilos
 from hermit import encoder_para, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}

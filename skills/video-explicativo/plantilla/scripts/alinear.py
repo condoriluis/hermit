@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 
 BASE = Path(os.environ.get("HERMIT_SKILLS") or Path.home() / ".claude" / "skills") / "video-base" / "scripts"
-sys.path.insert(0, str(BASE))
+sys.path.append(str(BASE))  # al final: acelerar.py importa este
 from disco import guardar_json  # noqa: E402
 from hermit import MODELOS, duracion, proceso, wav16k  # noqa: E402
 

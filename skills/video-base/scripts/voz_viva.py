@@ -32,6 +32,7 @@ INACTIVO = 10 * 60
 PROCESOS_VIVOS = ("transcribir.py", "transcribir-ajeno.py")
 
 sys.path.insert(0, str(PROCESOS))
+sys.path.append(str(Path(__file__).resolve().parent))  # hermit.py, al final: sus nombres no tapan los de PROCESOS
 os.chdir(PROCESOS)
 # Lo que las bibliotecas impriman no tiene adónde ir.
 sys.stdout = sys.stderr
