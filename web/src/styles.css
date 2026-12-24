@@ -61,10 +61,10 @@ input, textarea, select { font: inherit; color: inherit; }
 
 /* Barra lateral: en Barra.css. Aquí, la selección de varios hilos y el menú de cada uno. */
 /* La selección: un globo fuera de la barra lateral, a media altura, con su pico señalando a los hilos. */
-.select-bar { position: fixed; left: 254px; z-index: 40; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; transform: translateY(-50%); animation: slide 0.16s ease-out; }
-.select-pill { position: relative; display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px var(--shadow-fuerte); }
+.select-bar { --izquierda: 254px; position: fixed; left: var(--izquierda); max-width: calc(100vw - var(--izquierda) - 12px); z-index: 40; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; transform: translateY(-50%); animation: slide 0.16s ease-out; }
+.select-pill { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 5px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px var(--shadow-fuerte); }
 .select-pill::before { content: ''; position: absolute; left: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; background: var(--panel-2); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
-.select-pill button { padding: 5px 10px; border-radius: 9px; font-size: 12.5px; color: var(--muted); }
+.select-pill button { padding: 5px 10px; border-radius: 9px; font-size: 12.5px; white-space: nowrap; color: var(--muted); }
 .select-pill button:hover:not(:disabled) { background: var(--line); color: var(--text); }
 .select-pill button.danger { color: var(--bad); }
 .select-pill button.danger:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad); }
