@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
@@ -16,7 +16,19 @@ import { nube, nubeRespuesta } from './nube.ts'
  * Los posts de Facebook sin video (texto, foto o enlace): su cola en la nube, sus borradores con su papelera y sus fotos.
  * `index.ts` pone lo que es de todas las redes (los datos, los destinos y sus huecos) y mira antes el permiso del creador
  * y si `redes.json` se pudo leer.
+ *
+ * Un post nunca sale dos veces. Su `ref` no se sortea: sale del borrador y de la página, así que reintentar (tras un
+ * fallo, un reinicio u otro clic) vuelve a la misma `ref`, y la nube no guarda ni publica dos con la misma. Antes de
+ * mandar se lee lo que ya tiene, y lo que está ahí no se toca. Si una respuesta se pierde, también se lee para saber.
  */
+
+/** La `ref` de lo que se manda, con la forma que pide la nube (la de un UUID): las mismas partes dan la misma. */
+function refDe(...partes: unknown[]): string {
+  const h = createHash('sha256').update(JSON.stringify(partes)).digest('hex')
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join('-')
+}
+
+const enLista = new Intl.ListFormat('es', { type: 'conjunction' })
 
 const EXT_FOTO: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -52,6 +64,32 @@ const aPostsFb = (
     error?: string
   }[]
 ): PostFB[] => lista.map((p) => ({ ...p, cuando: fechaRitmo(new Date(p.cuando)) }))
+
+/** Un post que ya está en la nube, en una de las páginas elegidas. */
+type Hecho = { ref: string; pagina: string; cuando: string }
+
+/**
+ * Apunta un post en el `publicacion.json` de su hilo. `ref`, `pagina` y `cuando` son los del último, que es lo que lee la
+ * galería y lo único que tenían los archivos de antes; con más de una página, `posts` lleva el de cada una.
+ */
+function apuntar(hilo: string, hecho: Hecho) {
+  const archivo = join(process.cwd(), 'facebook-posts', hilo, 'publicacion.json')
+  if (!existsSync(archivo)) return
+  try {
+    const datos = JSON.parse(readFileSync(archivo, 'utf8'))
+    const antes: Partial<Hecho>[] = Array.isArray(datos.posts) ? datos.posts : []
+    if (datos.ref && !antes.some((p) => p.ref === datos.ref))
+      antes.push({ ref: datos.ref, pagina: datos.pagina, cuando: datos.cuando })
+    const posts = [...antes.filter((p) => p.pagina !== hecho.pagina), hecho]
+    Object.assign(datos, hecho)
+    if (posts.length > 1) datos.posts = posts
+    else delete datos.posts
+    guardarArchivo(archivo, JSON.stringify(datos, null, 2))
+  } catch (err) {
+    // El post ya está en la cola de la nube: se dice aquí, y la respuesta sigue siendo que se programó.
+    console.error(`redes: no pude apuntar el post en ${archivo}:`, primeraLinea(err))
+  }
+}
 
 /** Lo que pone `index.ts`. */
 interface Redes<D> {
@@ -95,14 +133,139 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
     if (!r.ok || !r.body) return undefined
     return guardarFoto(ref, r.headers.get('content-type') ?? 'image/jpeg', new Uint8Array(await r.arrayBuffer()))
   }
+  /** La foto por lo que tiene, no por su `ref`: la skill la sube otra vez en cada intento. */
+  function huellaFoto(foto?: string): string | undefined {
+    const local = foto && /^[\w-]+$/.test(foto) ? fotoLocal(foto) : undefined
+    return local ? createHash('sha256').update(readFileSync(local)).digest('hex') : foto
+  }
   let postsFb: PostFB[] = []
+  const traerPostsFb = async () => (postsFb = aPostsFb(await nube<Parameters<typeof aPostsFb>[0]>('/fb/posts')))
   /** Lee la cola de publicaciones de Facebook de la nube; la usan `sincronizar` y los endpoints que la necesitan fresca. */
   async function leerPostsFb() {
     try {
-      postsFb = aPostsFb(await nube<Parameters<typeof aPostsFb>[0]>('/fb/posts'))
+      await traerPostsFb()
     } catch {
       /* sin nube o sin Facebook: los posts simplemente no cuentan todavía */
     }
+  }
+
+  // Programar va de uno en uno: el segundo de dos clics seguidos ya encuentra lo que dejó el primero.
+  let turno: Promise<unknown> = Promise.resolve()
+  function enTurno<T>(f: () => Promise<T>): Promise<T> {
+    const mio = turno.then(f)
+    turno = mio.catch(() => {})
+    return mio
+  }
+
+  type Contenido = Pick<PostFB, 'tipo' | 'texto' | 'link' | 'foto'>
+  interface Envio {
+    paginas: { id: string; ref: string; contenido: Contenido }[]
+    /** Cuándo se escribió el borrador, si viene de uno. */
+    creado?: number
+    hilo?: string
+  }
+  /**
+   * Deja el post en cada página, en su siguiente hueco. Lo que ya está en la nube se queda como está y cuenta como hecho.
+   * Al primer fallo no se manda nada más. `error` lo cuenta todo en una frase, y `pendientes` son las que no quedaron.
+   */
+  async function programar({ paginas, creado, hilo }: Envio) {
+    const posts: Hecho[] = []
+    const faltan: string[] = []
+    const dudosas: string[] = []
+    const rechazadas: { id: string; error?: string }[] = []
+    let causa = ''
+    const pendientes = () => paginas.map((p) => p.id).filter((id) => !posts.some((h) => h.pagina === id))
+
+    let enNube: PostFB[]
+    try {
+      enNube = await traerPostsFb()
+    } catch (err) {
+      // Sin saber qué hay ya, mandar podría repetir un post o pisar la hora de otro.
+      const error = `No programé nada, porque no pude leer lo que ya espera en la nube (${primeraLinea(err)}): inténtalo otra vez.`
+      return { posts, pendientes: pendientes(), error }
+    }
+    for (const { id, ref, contenido } of paginas) {
+      // Antes las `ref` eran al azar: un post igual en la misma página, dejado después de escribir el borrador, es el suyo.
+      const buscar = () =>
+        enNube.find((p) => p.ref === ref) ??
+        enNube.find(
+          (p) =>
+            creado !== undefined &&
+            (p.creado ?? 0) >= creado &&
+            p.pagina === id &&
+            p.tipo === contenido.tipo &&
+            p.texto === contenido.texto &&
+            (p.link || undefined) === contenido.link &&
+            p.foto === contenido.foto
+        )
+      const anotar = (p: Hecho) => {
+        const hecho = { ref: p.ref, pagina: id, cuando: p.cuando }
+        posts.push(hecho)
+        if (hilo) apuntar(hilo, hecho)
+      }
+      const previo = buscar()
+      if (previo?.estado === 'error') {
+        rechazadas.push({ id, error: previo.error })
+        continue
+      }
+      if (previo) {
+        anotar(previo)
+        continue
+      }
+      const d = destinos().find((x) => x.red.id === 'facebook' && x.cuenta?.id === id)
+      if (!d) causa ||= 'la página ya no está conectada'
+      if (causa || !d) {
+        faltan.push(id)
+        continue
+      }
+      const cuando = hueco(d, undefined, true)
+      try {
+        const { publicado } = await nube<{ publicado?: boolean }>(`/fb/posts/${ref}`, {
+          method: 'PUT',
+          body: JSON.stringify({ ...contenido, cuando: enFecha(cuando), pagina: id })
+        })
+        postsFb.push({ ref, ...contenido, cuando, pagina: id, estado: publicado ? 'publicado' : 'espera' })
+        anotar({ ref, pagina: id, cuando })
+      } catch (err) {
+        // Un fallo no dice si la nube lo guardó: pudo perderse solo la respuesta.
+        try {
+          enNube = await traerPostsFb()
+        } catch {
+          causa = primeraLinea(err)
+          dudosas.push(id)
+          continue
+        }
+        const quedo = buscar()
+        if (quedo) anotar(quedo)
+        else {
+          causa = primeraLinea(err)
+          faltan.push(id)
+        }
+      }
+    }
+    if (posts.length === paginas.length) return { posts, pendientes: [], error: '' }
+    if (paginas.length === 1 && faltan.length) return { posts, pendientes: faltan, error: causa }
+
+    const nombres = (ids: string[]) =>
+      enLista.format(ids.map((id) => `«${datos.facebook.paginas.find((p) => p.id === id)?.nombre ?? id}»`))
+    const partes = [
+      posts.length ? `quedó programada en ${nombres(posts.map((p) => p.pagina))}` : '',
+      dudosas.length ? `no sé si llegó a ${nombres(dudosas)}` : '',
+      faltan.length ? `falta en ${nombres(faltan)}` : ''
+    ].filter(Boolean)
+    if (causa) partes[partes.length - 1] += ` (${causa})`
+    for (const r of rechazadas)
+      partes.push(`Facebook la rechazó en ${nombres([r.id])}${r.error ? ` (${primeraLinea(r.error)})` : ''}`)
+    const consejos = [
+      dudosas.length
+        ? 'si la programas otra vez, lo compruebo y solo va a las que falten'
+        : faltan.length
+          ? 'si la programas otra vez, solo va a las que faltan'
+          : '',
+      rechazadas.length ? 'para repetirla ahí, mira que no haya salido y quita antes la que falló' : ''
+    ].filter(Boolean)
+    const frase = `${enLista.format(partes)}: ${consejos.join('; ')}.`
+    return { posts, pendientes: pendientes(), error: frase[0].toUpperCase() + frase.slice(1) }
   }
 
   /** Las rutas `/api/redes/facebook/…` de los posts. Devuelve si atendió la petición. */
@@ -141,7 +304,12 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       const cuandoMs = Date.parse(cuando ?? '')
       if (!Number.isFinite(cuandoMs) || cuandoMs < Date.now() - 60_000)
         return json(res, 400, { error: 'La fecha de publicación no es válida' })
-      const ref = randomUUID()
+      // El mismo post, en la misma página y a la misma hora, es el mismo pedido otra vez.
+      const que = [tipo, texto?.trim() ?? '', link?.trim() ?? '', huellaFoto(foto) ?? '']
+      const ref = refDe('suelto', pagina, cuandoMs, ...que)
+      const esta = () => postsFb.some((p) => p.ref === ref)
+      await leerPostsFb()
+      if (esta()) return json(res, 200, { ok: true, ref })
       try {
         await nube(`/fb/posts/${ref}`, {
           method: 'PUT',
@@ -165,7 +333,9 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
           estado: 'espera'
         })
       } catch (err) {
-        return json(res, 502, { error: primeraLinea(err) })
+        // Pudo perderse solo la respuesta: si la nube lo tiene, quedó.
+        await leerPostsFb()
+        if (!esta()) return json(res, 502, { error: primeraLinea(err) })
       }
       return json(res, 200, { ok: true, ref })
     }
@@ -279,8 +449,11 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       return json(res, 200, { paginas: salida })
     }
     // Programar un post en las páginas elegidas: cada una toma su siguiente hueco libre del ritmo, sin pisar videos ni posts.
+    // `borrador` es su id (el de «Mis publicaciones», o uno del diálogo si se escribe a mano): con él, reintentar es el
+    // mismo post aunque se retoque. Sin él vale el del borrador del `hilo`, y si no hay, lo que lleva el post. Si alguna
+    // página no quedó, contesta 502 con lo que sí (`posts`), las que no (`pendientes`) y la frase para la pantalla.
     if (path === '/api/redes/facebook/programar' && post) {
-      const { texto, link, foto, paginas, porPagina, hilo } = await body(
+      const { texto, link, foto, paginas, porPagina, hilo, borrador } = await body(
         req,
         z.object({
           texto: z.string().optional(),
@@ -288,7 +461,8 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
           foto: z.string().optional(),
           paginas: z.array(z.string()).optional(),
           porPagina: z.record(z.string(), z.string()).optional(),
-          hilo: z.string().optional()
+          hilo: z.string().optional(),
+          borrador: z.string().optional()
         })
       )
       const linkOk = !link?.trim() || /^https?:\/\//.test(link.trim())
@@ -306,59 +480,26 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
             error: `Falta el texto de «${datos.facebook.paginas.find((p) => p.id === vacia)?.nombre ?? vacia}»`
           })
       }
-      await leerPostsFb()
-      const hechos: { ref: string; pagina: string; cuando: string }[] = []
-      try {
-        for (const id of ids) {
-          const d = destinos().find((x) => x.red.id === 'facebook' && x.cuenta?.id === id)
-          if (!d) continue
-          const cuando = hueco(d, undefined, true)
-          const ref = randomUUID()
-          const suyo = textos.get(id)!
-          await nube(`/fb/posts/${ref}`, {
-            method: 'PUT',
-            body: JSON.stringify({
-              tipo,
-              texto: suyo,
-              ...(link?.trim() ? { link: link.trim() } : {}),
-              ...(foto ? { foto } : {}),
-              cuando: enFecha(cuando),
-              pagina: id
-            })
-          })
-          postsFb.push({
-            ref,
-            tipo,
-            texto: suyo,
-            ...(link?.trim() ? { link: link.trim() } : {}),
-            ...(foto ? { foto } : {}),
-            cuando,
-            pagina: id,
-            estado: 'espera'
-          })
-          hechos.push({ ref, pagina: id, cuando })
-          // Si viene de un borrador con hilo, guarda el ref en publicacion.json para que se cree la pieza programada.
-          if (hilo) {
-            const carpeta = join(process.cwd(), 'facebook-posts', hilo)
-            const jsonFile = join(carpeta, 'publicacion.json')
-            if (existsSync(jsonFile)) {
-              try {
-                const datosJson = JSON.parse(readFileSync(jsonFile, 'utf8'))
-                datosJson.ref = ref
-                datosJson.pagina = id
-                datosJson.cuando = cuando
-                guardarArchivo(jsonFile, JSON.stringify(datosJson, null, 2))
-              } catch (err) {
-                // El post ya está en la cola de la nube: se dice aquí, y la respuesta sigue siendo que se programó.
-                console.error(`redes: no pude apuntar el post en ${jsonFile}:`, primeraLinea(err))
-              }
-            }
-          }
-        }
-      } catch (err) {
-        return json(res, 502, { error: primeraLinea(err) })
+      const suyo = datos.facebook.borradores.find((b) => (borrador ? b.id === borrador : hilo && b.hilo === hilo))
+      const clave = borrador ?? suyo?.id
+      const contenido = (id: string): Contenido => ({
+        tipo,
+        texto: textos.get(id) ?? '',
+        ...(link?.trim() ? { link: link.trim() } : {}),
+        ...(foto ? { foto } : {})
+      })
+      const refEn = (id: string) => {
+        if (clave) return refDe('borrador', clave, id)
+        const { texto, link } = contenido(id)
+        return refDe('sin borrador', hilo ?? '', id, tipo, texto, link ?? '', huellaFoto(foto) ?? '')
       }
-      return json(res, 200, { ok: true, posts: hechos })
+      const envio = {
+        paginas: ids.map((id) => ({ id, ref: refEn(id), contenido: contenido(id) })),
+        creado: suyo?.creado,
+        hilo
+      }
+      const { posts, pendientes, error } = await enTurno(() => programar(envio))
+      return error ? json(res, 502, { error, posts, pendientes }) : json(res, 200, { ok: true, posts })
     }
     // El agente escribe el texto de una publicación a partir del tema, una por página (cada una tiene su nicho).
     // La hora la pone el ritmo, no el texto.

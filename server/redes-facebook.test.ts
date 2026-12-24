@@ -75,6 +75,8 @@ interface Pedido {
 type Nube = (p: Pedido) => Response | undefined
 
 interface Opciones {
+  /** La carpeta de otra vez, para probar un reinicio. Sin ella, una nueva. */
+  de?: string
   /** El texto de `redes.json`. Sin él, dos páginas de Facebook conectadas. */
   datos?: string
   /** Lo que contesta la nube. Sin respuesta propia: `[]` al leer y `{}` a lo demás. */
@@ -91,13 +93,19 @@ const conPaginas = (facebook: object = {}) =>
   JSON.stringify({ cuentas: { facebook: 'Persona' }, facebook: { paginas: PAGINAS, ...facebook }, publicaciones: [] })
 
 /** Las redes detrás de un servidor local. Lo que `api` no atiende contesta 404 con `nadie`. */
-async function preparar(t: TestContext, { datos = conPaginas(), nube, miniatura, previa }: Opciones = {}) {
-  const app = mkdtempSync(join(tmpdir(), 'hermit-redes-facebook-'))
-  t.after(() => rmSync(app, { recursive: true, force: true }))
+async function preparar(t: TestContext, { de, datos = conPaginas(), nube, miniatura, previa }: Opciones = {}) {
+  const app = de ?? mkdtempSync(join(tmpdir(), 'hermit-redes-facebook-'))
   const carpeta = join(app, 'data', 'redes')
-  mkdirSync(carpeta, { recursive: true })
-  writeFileSync(join(carpeta, 'redes.json'), datos)
+  if (!de) {
+    t.after(() => rmSync(app, { recursive: true, force: true }))
+    mkdirSync(carpeta, { recursive: true })
+    writeFileSync(join(carpeta, 'redes.json'), datos)
+  }
 
+  if (de) {
+    t.mock.restoreAll()
+    t.mock.timers.reset()
+  }
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: new Date(`${HOY}T08:00:00`) })
   t.mock.method(process, 'cwd', () => app)
   const errores = t.mock.method(console, 'error', () => {})
@@ -468,26 +476,290 @@ test('programar: cada página toma su hueco libre, con su texto, y el orden de l
       cuerpo: { ...comun, texto: 'Suyo', cuando: new Date(`${HOY}T10:00:00`).getTime(), pagina: 'p2' }
     }
   ])
-  // Con varias páginas, el archivo del hilo se queda con la última.
+  // El archivo del hilo guarda el de cada página; el de siempre, arriba, es el último.
   const { ref, pagina, cuando } = posts[1]
   assert.deepEqual(JSON.parse(readFileSync(join(hilo, 'publicacion.json'), 'utf8')), {
     texto: 'Hola',
     ref,
     pagina,
-    cuando
+    cuando,
+    posts
   })
 
   // Una foto va sin texto. Si la nube falla en la segunda página, la primera ya quedó y se contesta 502.
   f.pedidos.length = 0
   falla = 'p2'
-  assert.deepEqual(await programar({ foto: 'f1', paginas: ['p1', 'p2'] }), NUBE_NO)
+  const [mal, a] = await programar({ foto: 'f1', paginas: ['p1', 'p2'] })
+  assert.deepEqual([mal, a.posts.map((p: Post) => p.pagina), a.pendientes], [502, ['p1'], ['p2']])
   assert.deepEqual(
-    f.pedidos.slice(1).map((p: Pedido) => p.cuerpo),
+    f.pedidos.filter((p: Pedido) => p.metodo === 'PUT').map((p: Pedido) => p.cuerpo),
     [
       { tipo: 'foto', texto: '', foto: 'f1', cuando: new Date(`${HOY}T16:00:00`).getTime(), pagina: 'p1' },
       { tipo: 'foto', texto: '', foto: 'f1', cuando: new Date(`${HOY}T10:00:00`).getTime(), pagina: 'p2' }
     ]
   )
+})
+
+interface Post {
+  ref: string
+  tipo?: string
+  texto?: string
+  link?: string
+  foto?: string
+  cuando: number
+  creado?: number
+  pagina: string
+  estado: string
+  error?: string
+}
+
+/**
+ * La cola de la nube como la lleva `nube/src/index.ts`: cada `ref` es un post, repetir su PUT lo cambia, y si ya salió no
+ * lo toca (`{ publicado: true }`). `pasa` dice qué ocurre con el PUT de una página: `falla` no lo guarda; `perdida` lo
+ * guarda, pero la respuesta no llega. Con `muda`, tampoco contesta al leer.
+ */
+function colaDeNube(posts: Post[] = []) {
+  const cola = { posts, pasa: {} as Record<string, 'falla' | 'perdida'>, muda: false, puts: [] as string[] }
+  const sinRed = (): never => {
+    throw new TypeError('fetch failed')
+  }
+  const nube: Nube = ({ metodo, ruta, cuerpo }) => {
+    if (metodo === 'GET') return cola.muda ? sinRed() : Response.json(cola.posts)
+    if (metodo !== 'PUT') return undefined
+    const post = cuerpo as Post
+    cola.puts.push(post.pagina)
+    if (cola.pasa[post.pagina] === 'falla') return caida()
+    const ref = ruta.split('/').at(-1) ?? ''
+    const previo = cola.posts.find((p) => p.ref === ref)
+    if (previo?.estado === 'publicado') return Response.json({ publicado: true })
+    cola.posts = [...cola.posts.filter((p) => p !== previo), { ...post, ref, creado: Date.now(), estado: 'espera' }]
+    return cola.pasa[post.pagina] === 'perdida' ? sinRed() : Response.json({ ok: true })
+  }
+  return { cola, nube, enPaginas: () => cola.posts.map((p) => p.pagina).sort() }
+}
+
+const BORRADOR = { id: 'b1', hilo: 'h1', titulo: 'Uno', texto: 'Hola', creado: new Date(`${HOY}T07:00:00`).getTime() }
+const tresPaginas = (borradores: object[] = [BORRADOR]) =>
+  conPaginas({ borradores, paginas: [...PAGINAS, { id: 'p3', nombre: 'Página tres', ritmoPosts: RITMO_POSTS_FB }] })
+const EN_TRES = { texto: 'Hola', paginas: ['p1', 'p2', 'p3'], hilo: 'h1', borrador: 'b1' }
+const paginasDe = (posts: Post[]) => posts.map((p) => p.pagina)
+const SIN_RED = 'No llegué a la nube de Hermit: fetch failed'
+
+test('programar en tres páginas y falla la segunda: dice cuáles van y cuáles faltan, y al reintentar solo van esas', async (t) => {
+  const { cola, nube, enPaginas } = colaDeNube()
+  const f = await preparar(t, { datos: tresPaginas(), nube })
+  cola.pasa = { p2: 'falla' }
+  const [status, r] = await f.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p1'], ['p2', 'p3']])
+  assert.equal(
+    r.error,
+    'Quedó programada en «Página uno» y falta en «Página dos» y «Página tres» (la nube no quiso): si la programas otra vez, solo va a las que faltan.'
+  )
+  assert.deepEqual(enPaginas(), ['p1'])
+
+  // El texto se retoca antes de reintentar: la que ya estaba se queda como estaba.
+  cola.pasa = {}
+  cola.puts = []
+  const [bien, todo] = await f.mandar('facebook/programar', { ...EN_TRES, texto: 'Hola, retocado' })
+  assert.deepEqual([bien, paginasDe(todo.posts)], [200, ['p1', 'p2', 'p3']])
+  assert.deepEqual(todo.posts[0], r.posts[0])
+  assert.deepEqual(cola.puts, ['p2', 'p3'])
+  assert.deepEqual(enPaginas(), ['p1', 'p2', 'p3'])
+  assert.equal(cola.posts.find((p) => p.pagina === 'p1')?.texto, 'Hola')
+})
+
+test('una respuesta perdida se comprueba leyendo la nube, y las demás páginas siguen', async (t) => {
+  const { cola, nube, enPaginas } = colaDeNube()
+  const f = await preparar(t, { datos: tresPaginas(), nube })
+  cola.pasa = { p2: 'perdida' }
+  const [status, r] = await f.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual([status, paginasDe(r.posts)], [200, ['p1', 'p2', 'p3']])
+  assert.deepEqual(cola.puts, ['p1', 'p2', 'p3'])
+  assert.deepEqual(enPaginas(), ['p1', 'p2', 'p3'])
+})
+
+test('si tampoco se puede leer, lo dice; tras un reinicio, reintentar no repite ninguna', async (t) => {
+  const { cola, nube, enPaginas } = colaDeNube()
+  const f = await preparar(t, {
+    datos: tresPaginas(),
+    // La red se cae justo al programar la segunda.
+    nube: (p) => {
+      if ((p.cuerpo as Post | undefined)?.pagina === 'p2') cola.muda = true
+      return nube(p)
+    }
+  })
+  cola.pasa = { p2: 'perdida' }
+  const [status, r] = await f.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p1'], ['p2', 'p3']])
+  assert.equal(
+    r.error,
+    `Quedó programada en «Página uno», no sé si llegó a «Página dos» y falta en «Página tres» (${SIN_RED}): si la programas otra vez, lo compruebo y solo va a las que falten.`
+  )
+  assert.deepEqual(enPaginas(), ['p1', 'p2'])
+
+  // Sin poder leer lo que ya espera, no se manda nada.
+  cola.puts = []
+  const [mal, nada] = await f.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual([mal, nada.posts, nada.pendientes], [502, [], ['p1', 'p2', 'p3']])
+  assert.equal(
+    nada.error,
+    `No programé nada, porque no pude leer lo que ya espera en la nube (${SIN_RED}): inténtalo otra vez.`
+  )
+  assert.deepEqual(cola.puts, [])
+
+  // Hermit se reinicia, y mientras una ya salió.
+  Object.assign(cola, { muda: false, pasa: {} })
+  cola.posts[0].estado = 'publicado'
+  const otra = await preparar(t, { de: f.app, nube })
+  const [bien, todo] = await otra.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual([bien, paginasDe(todo.posts)], [200, ['p1', 'p2', 'p3']])
+  assert.deepEqual(cola.puts, ['p3'])
+  assert.deepEqual(enPaginas(), ['p1', 'p2', 'p3'])
+})
+
+test('un corte entre dos páginas, y una lista de la nube incompleta, no repiten el post', async (t) => {
+  const { cola, nube, enPaginas } = colaDeNube()
+  const f = await preparar(t, { datos: tresPaginas(), nube })
+  // Hermit se apagó tras la primera: no contestó ni apuntó nada.
+  assert.equal((await f.mandar('facebook/programar', { ...EN_TRES, paginas: ['p1'] }))[0], 200)
+  cola.posts[0].estado = 'publicado'
+  // R2 da mil objetos por lista: aunque no venga, la nube reconoce su `ref`.
+  const corta = await preparar(t, { de: f.app, nube: (p) => (p.metodo === 'GET' ? Response.json([]) : nube(p)) })
+  const [status, r] = await corta.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual([status, paginasDe(r.posts)], [200, ['p1', 'p2', 'p3']])
+  assert.deepEqual(enPaginas(), ['p1', 'p2', 'p3'])
+  assert.equal(cola.posts.find((p) => p.pagina === 'p1')?.estado, 'publicado')
+})
+
+test('dos clics seguidos programan una vez, también sin el id del borrador y con uno escrito a mano', async (t) => {
+  for (const [nombre, cuerpo] of [
+    ['con su borrador', EN_TRES],
+    ['solo con el hilo', { ...EN_TRES, borrador: undefined }],
+    ['a mano, con su id', { ...EN_TRES, hilo: undefined, borrador: 'a-mano' }],
+    ['sin nada', { ...EN_TRES, hilo: undefined, borrador: undefined }]
+  ] as const)
+    await t.test(nombre, async (t) => {
+      const { cola, nube, enPaginas } = colaDeNube()
+      const f = await preparar(t, { datos: tresPaginas(), nube })
+      const [uno, dos] = await Promise.all([
+        f.mandar('facebook/programar', cuerpo),
+        f.mandar('facebook/programar', cuerpo)
+      ])
+      assert.deepEqual([uno[0], dos[0]], [200, 200])
+      assert.deepEqual(uno[1].posts, dos[1].posts)
+      assert.deepEqual(cola.puts, ['p1', 'p2', 'p3'])
+      assert.deepEqual(enPaginas(), ['p1', 'p2', 'p3'])
+    })
+})
+
+test('otro borrador con el mismo texto sí se programa', async (t) => {
+  const { nube, enPaginas } = colaDeNube()
+  const f = await preparar(t, { nube })
+  const cuerpo = { texto: 'Hola', paginas: ['p1'] }
+  for (const borrador of ['a', 'b'])
+    assert.equal((await f.mandar('facebook/programar', { ...cuerpo, borrador }))[0], 200)
+  assert.deepEqual(enPaginas(), ['p1', 'p1'])
+})
+
+test('lo que quedó a medias antes de este arreglo, con otra ref, tampoco se repite', async (t) => {
+  const cuando = new Date(`${HOY}T10:00:00`).getTime()
+  const comun = { tipo: 'texto', texto: 'Hola', cuando, estado: 'espera' }
+  const { cola, nube, enPaginas } = colaDeNube([
+    { ...comun, ref: 'vieja-1', pagina: 'p1', creado: BORRADOR.creado + 60_000 },
+    // El mismo texto, de antes de escribir este borrador: es otro post.
+    { ...comun, ref: 'vieja-2', pagina: 'p2', creado: BORRADOR.creado - DIA }
+  ])
+  const f = await preparar(t, { datos: tresPaginas(), nube })
+  const [status, r] = await f.mandar('facebook/programar', EN_TRES)
+  assert.equal(status, 200)
+  assert.deepEqual(r.posts[0], { ref: 'vieja-1', pagina: 'p1', cuando: `${HOY} 10:00` })
+  assert.deepEqual(cola.puts, ['p2', 'p3'])
+  assert.deepEqual(enPaginas(), ['p1', 'p2', 'p2', 'p3'])
+})
+
+test('lo que Facebook rechazó no se manda otra vez solo: se dice, y las demás siguen', async (t) => {
+  const { cola, nube } = colaDeNube()
+  const f = await preparar(t, { datos: tresPaginas(), nube })
+  await f.mandar('facebook/programar', { ...EN_TRES, paginas: ['p1'] })
+  Object.assign(cola.posts[0], { estado: 'error', error: 'Permiso denegado' })
+  cola.puts = []
+  const [status, r] = await f.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p2', 'p3'], ['p1']])
+  assert.equal(
+    r.error,
+    'Quedó programada en «Página dos» y «Página tres» y Facebook la rechazó en «Página uno» (Permiso denegado): para repetirla ahí, mira que no haya salido y quita antes la que falló.'
+  )
+  assert.deepEqual(cola.puts, ['p2', 'p3'])
+})
+
+test('en una sola página, un fallo de la nube se dice como siempre, y uno de la red avisa de la duda', async (t) => {
+  const { cola, nube } = colaDeNube()
+  const f = await preparar(t, { datos: tresPaginas(), nube })
+  cola.pasa = { p1: 'falla' }
+  assert.deepEqual(await f.mandar('facebook/programar', { ...EN_TRES, paginas: ['p1'] }), [
+    502,
+    { error: 'la nube no quiso', posts: [], pendientes: ['p1'] }
+  ])
+
+  // Se corta la red: si llegó o no, no se sabe.
+  const g = await preparar(t, {
+    de: f.app,
+    nube: (p) => {
+      if (p.metodo === 'PUT') cola.muda = true
+      return nube(p)
+    }
+  })
+  cola.pasa = { p1: 'perdida' }
+  const [, r] = await g.mandar('facebook/programar', { ...EN_TRES, paginas: ['p1'] })
+  assert.equal(
+    r.error,
+    `No sé si llegó a «Página uno» (${SIN_RED}): si la programas otra vez, lo compruebo y solo va a las que falten.`
+  )
+})
+
+test('publicacion.json guarda el post de cada página, y uno viejo con un solo post se conserva', async (t) => {
+  const { cola, nube } = colaDeNube()
+  const f = await preparar(t, { datos: tresPaginas(), nube })
+  const archivo = join(f.app, 'facebook-posts', 'h1', 'publicacion.json')
+  mkdirSync(join(f.app, 'facebook-posts', 'h1'), { recursive: true })
+  const viejo = { ref: 'vieja', pagina: 'p0', cuando: '2026-12-01T10:00:00.000Z' }
+  writeFileSync(archivo, JSON.stringify({ texto: 'Hola', ...viejo }))
+  const leer = () => JSON.parse(readFileSync(archivo, 'utf8'))
+
+  cola.pasa = { p2: 'falla' }
+  const [, a] = await f.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual(leer(), { texto: 'Hola', ...a.posts[0], posts: [viejo, a.posts[0]] })
+  cola.pasa = { p2: 'perdida' }
+  const [, b] = await f.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual(leer(), { texto: 'Hola', ...b.posts[2], posts: [viejo, ...b.posts] })
+  // Repetirlo no añade otra vez los mismos.
+  await f.mandar('facebook/programar', EN_TRES)
+  assert.deepEqual(leer(), { texto: 'Hola', ...b.posts[2], posts: [viejo, ...b.posts] })
+})
+
+test('el post suelto de la skill: repetir el mismo pedido no crea otro, y una respuesta perdida se comprueba', async (t) => {
+  const { cola, nube } = colaDeNube()
+  const f = await preparar(t, { nube })
+  const post = { tipo: 'texto', texto: 'Hola', cuando: `${HOY}T16:00:00`, pagina: 'p1' }
+  cola.pasa = { p1: 'perdida' }
+  const [status, uno] = await f.mandar('facebook/posts', post)
+  assert.deepEqual([status, uno.ok], [200, true])
+  cola.pasa = {}
+  const otra = await preparar(t, { de: f.app, nube })
+  assert.deepEqual(await otra.mandar('facebook/posts', post), [200, uno])
+  assert.equal(cola.posts.length, 1)
+  assert.equal(cola.puts.length, 1)
+
+  // La skill sube la foto cada vez: la misma imagen es el mismo post, y otra es otro.
+  const subir = async (imagen: string) =>
+    JSON.parse((await otra.pedir('POST', '/api/redes/facebook/fotos', imagen, { 'content-type': 'image/png' })).texto)
+      .ref
+  const conFoto = async (imagen: string) =>
+    (await otra.mandar('facebook/posts', { ...post, tipo: 'foto', foto: await subir(imagen) }))[1].ref
+  assert.equal(await conFoto('una'), await conFoto('una'))
+  assert.notEqual(await conFoto('una'), await conFoto('otra'))
+  // A otra hora es otro post.
+  assert.notEqual((await otra.mandar('facebook/posts', { ...post, cuando: `${HOY}T17:00:00` }))[1].ref, uno.ref)
 })
 
 test('la ruta apagada contesta 501', async (t) => {
