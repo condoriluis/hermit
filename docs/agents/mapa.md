@@ -127,6 +127,9 @@ Este es el mapa:
   Lee el costo antes de generar y no pasa del tope. Antes del primer video de un hilo el pedido queda `pendiente` hasta
   que el usuario autorice el gasto en Hermit (`AvisoFlow`); puede autorizar todos los clips del video por 30 min o 200
   créditos. «Ayudar a mejorar Flow» se apaga para todos y se cambia en Opciones → Google Flow. El menú «Imágenes» del compositor manda la línea `Imágenes:` (ChatGPT o un modelo de Flow). ADR 0014 y 0015.
+  El estudio de Imágenes (`/api/flow/estudio…`) está en `server/flow/estudio.ts` (sus archivos, su cola y las imágenes de
+  un chat), `rutas-estudio.ts` (la galería y los pedidos) y `rutas-imagen.ts` (música, video, subir, borrar y deshacer,
+  renombrar y ver); `index.ts` lo arma y le presta su fila (`pedir`).
 - El navegador de cada hilo (`electron/navegador.ts`, el globo de `web/src/Navegador.tsx`): el Playwright MCP del agente
   (`server/navegador-agente.ts`, lanzado a demanda por `server/navegador-mcp.mjs`) entra en él por CDP. Sin ventana, un Chrome con `data/navegador`; en lotes, uno limpio.
   Sus capturas y los logs de consola quedan en `data/navegador-capturas/`. Copia lo mejor del de T3 Code (`C:\dev\t3code`):
