@@ -101,8 +101,8 @@ function DialogoManual(props: {
           </div>
         </fieldset>
         <p className="muted small">
-          Se abre el editor vacío: arrastra ahí tus videos, fotos y música. Si el primero es un video, el formato sigue al
-          video; se puede cambiar después.
+          Se abre el editor vacío: arrastra ahí tus videos, fotos y música. Si el primero es un video, el formato sigue
+          al video; se puede cambiar después.
         </p>
       </div>
     </Confirm>
