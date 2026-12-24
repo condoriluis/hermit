@@ -47,6 +47,10 @@ Este es el mapa:
   agentes lo conservan hasta comprobar que retoman. `npm run hilo -- <id>` (`scripts/hilo.mjs`) resume un hilo desde esos archivos.
   Una sesión de Antigravity que se desborda o se calla no se recupera, ni retomándola: el turno acaba con `relevo` y el hilo
   sigue en otra, con el resumen que Hermit saca de su historial (`relevar`, `server/relevo.ts`). `/compact` hace lo mismo.
+- `server/cambios-turno.ts`: qué archivos cambiaron en la carpeta del hilo durante un turno, por dos fotos hechas en un
+  hilo de Node aparte (5.000 archivos y 200 ms como mucho; si no, no hay lista). Va en el evento `cambios`, detrás de su
+  `turn_end`, que no la espera. No dice quién: `compartida` si otro hilo trabajaba ahí, `hermit` si Hermit escribía por su
+  cuenta (`Sessions.cambios.escribiendo`, que aún nadie conecta) y `fondo` si algo sigue.
 - Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
   datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
   ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video
