@@ -27,6 +27,8 @@ en `/api/redes/programar`. Sin Facebook conectado, un cuadrado ni se ofrece.
 
 ## Publicaciones de Facebook (sin video)
 
+En `server/redes/publicaciones-facebook.ts`; los comentarios de las páginas, en `comentarios-facebook.ts`.
+
 - La card `facebook-posts` («Publicación para Facebook») convierte un tema en post de texto, foto o enlace y lo programa
   en una página: la skill escribe `publicacion.md`/`.json`, genera `portada.png` y corre
   `scripts/programar.mjs`, que sube la imagen y llama a la API. Queda en «Mis publicaciones» con su estado real.
@@ -34,6 +36,14 @@ en `/api/redes/programar`. Sin Facebook conectado, un cuadrado ni se ofrece.
   cruda, hasta 8 MB). El cron la suelta a su hora: `/{page}/feed` para texto y enlace, `/{page}/photos` para foto.
   `GET /fb/posts` arma la lista con los metadatos de R2, sin bajar un objeto por publicación; lo de antes de ese cambio,
   que solo tenía `cuando`/`estado`, se lee una vez.
+- Un post nunca sale dos veces. Su `ref` sale del borrador y de la página (`refDe`), no del azar, y la nube no guarda ni
+  publica dos con la misma: reintentar, tras un fallo o un reinicio, solo programa en las páginas que faltan. Antes de
+  mandar se lee la nube (si no contesta, no se manda nada), y si se pierde una respuesta, también, para saber si quedó.
+  `POST /api/redes/facebook/programar` lleva en `borrador` el id del post; si alguna página no quedó, contesta 502 con
+  `posts` (las que sí), `pendientes` y la frase de la pantalla en `error`. Lo que Facebook rechazó no se reenvía solo:
+  hay que quitarlo antes. Un post suelto (`/api/redes/facebook/posts`) es el mismo si coinciden página, hora y contenido.
+- El `publicacion.json` del hilo lleva arriba el último post (`ref`, `pagina`, `cuando`) y, con más de una página, el de
+  cada una en `posts`. Los de antes, con uno solo, valen igual.
 - Hermit las proxya en `/api/redes/facebook/posts` (GET/POST/borrar, este último con POST {}) y
   `/api/redes/facebook/fotos` (POST con el archivo crudo). Al subir la foto guarda una copia en `data/redes/fotos`, así la
   tarjeta no espera a la nube y la imagen sigue viéndose después de publicarse; `?mini` sirve su recorte 4:3 en WebP
