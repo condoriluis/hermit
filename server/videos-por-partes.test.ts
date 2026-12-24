@@ -1,5 +1,5 @@
 /**
- * Los videos terminados de un estilo, sin detener el servidor (`videosPorPartes`, `server/etapas.ts`): los mismos que
+ * Los videos terminados de un estilo, sin detener el servidor (`videosPorPartes`, `server/piezas.ts`): los mismos que
  * `videosDe`, dejando pasar lo demás entre uno y otro.
  */
 import assert from 'node:assert/strict'
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Card, PiezasDeTodos, VideoHecho } from '../shared/types.ts'
-import { piezasApi, videosDe, videosPorPartes } from './etapas.ts'
+import { piezasApi, videosDe, videosPorPartes } from './piezas.ts'
 import type { Sessions } from './sessions.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'hermit-por-partes-'))

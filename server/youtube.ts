@@ -18,7 +18,7 @@ import type {
 } from '../shared/youtube.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
 import { cuerpo, ErrorHttp } from './http.ts'
-import { videosDe } from './etapas.ts'
+import { videosDe } from './piezas.ts'
 import { folderOf } from './carpetas.ts'
 import { servir } from './servir.ts'
 import { leer, escribir } from './opciones.ts'

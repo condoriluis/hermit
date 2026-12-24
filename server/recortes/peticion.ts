@@ -1,7 +1,7 @@
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { Card } from '../../shared/types.ts'
-import { enPiezas } from '../etapas.ts'
+import { enPiezas } from '../piezas.ts'
 import { folderOf } from '../carpetas.ts'
 import { ErrorHttp } from '../http.ts'
 import type { Sessions } from '../sessions.ts'

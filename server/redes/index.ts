@@ -34,7 +34,7 @@ import {
 import { aLaPapelera, guardar as guardarArchivo, huella } from '../disco.ts'
 import { escribir as ponerVariable, leer } from '../opciones.ts'
 import { permite } from '../permisos.ts'
-import { videosDe, videosPorPartes } from '../etapas.ts'
+import { videosDe, videosPorPartes } from '../piezas.ts'
 import { folderOf } from '../carpetas.ts'
 import { servir } from '../servir.ts'
 import type { Sessions } from '../sessions.ts'

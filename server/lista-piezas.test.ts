@@ -1,5 +1,5 @@
 /**
- * La lista de las galerías (`GET /api/piezas`, `server/etapas.ts`): lo que recuerda de cada archivo, cuándo se salta el
+ * La lista de las galerías (`GET /api/piezas`, `server/piezas.ts`): lo que recuerda de cada archivo, cuándo se salta el
  * glob y las paradas que deja para lo demás. La lista es la misma que mirándolo todo cada vez.
  */
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, type TestContext, test } from 'node:test'
 import type { Card, Pieza, PiezasDeTodos, SessionMeta } from '../shared/types.ts'
-import { articulosDe, imagenesDe, piezasApi, piezasDe } from './etapas.ts'
+import { articulosDe, imagenesDe, piezasApi, piezasDe } from './piezas.ts'
 import { esVertical, terminados } from './carpetas.ts'
 import { deChats } from './papelera-imagenes.ts'
 import type { Sessions } from './sessions.ts'

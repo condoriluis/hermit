@@ -61,7 +61,7 @@ registerHooks({
     return { url: `data:text/javascript,${encodeURIComponent(codigo)}`, shortCircuit: true }
   }
 })
-const { enPiezas, imagenPieza, piezasApi, trabajaEnPieza } = await import('./etapas.ts')
+const { enPiezas, imagenPieza, piezasApi, trabajaEnPieza } = await import('./piezas.ts')
 const { responderError } = await import('./http.ts')
 
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-piezas-rutas-'))
