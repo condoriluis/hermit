@@ -593,9 +593,10 @@ export type TipoFuente = 'video' | 'imagen'
 /**
  * Una fuente declarada en `recortes.json` (`fuentes`): un video o una imagen del proyecto que va en la pista principal,
  * además de los que se descubren (`clips/esc-NN.mp4`, los MP4 del estilo). `ruta` es relativa a la carpeta del proyecto.
- * Sus ajustes van en `clips[id]`, como los de cualquier clip; el `hasta` de una imagen es lo que dura.
+ * Sus ajustes van en `clips[id]`, como los de cualquier clip; el `hasta` de una imagen es lo que dura. `nombre`, si lo
+ * trae, es el que se enseña (el de «Mis imágenes»: su copia se llama por su contenido); el export no lo lee.
  */
-export type FuenteDeclarada = { id: string; ruta: string; tipo: TipoFuente }
+export type FuenteDeclarada = { id: string; ruta: string; tipo: TipoFuente; nombre?: string }
 /**
  * Lo que contesta `POST /api/recortes/importar` (un archivo de la computadora, Spec 15.I): qué es, su nombre, dónde quedó
  * (`src`, relativo al proyecto: `audio/`, `videos/` o `imagenes/`) y lo que dura. Un video trae además su tamaño y sus
@@ -1947,12 +1948,13 @@ export function normalizarFuentes(crudo: unknown): FuenteDeclarada[] | undefined
   const out: FuenteDeclarada[] = []
   for (const f of lista) {
     if (!f || typeof f !== 'object' || out.length >= TOPE_FUENTES) continue
-    const { id, ruta, tipo } = f as Record<string, unknown>
+    const { id, ruta, tipo, nombre } = f as Record<string, unknown>
     const limpia = rutaDeFuente(ruta)
     if (typeof id !== 'string' || !ID_FUENTE.test(id) || ID_ESCENA.test(id) || out.some((x) => x.id === id)) continue
     if (!limpia || (tipo !== 'video' && tipo !== 'imagen')) continue
     if (!(tipo === 'imagen' ? EXT_IMAGEN : EXT_VIDEO).includes(extension(limpia))) continue
-    out.push({ id, ruta: limpia, tipo })
+    const visible = typeof nombre === 'string' ? nombre.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+    out.push({ id, ruta: limpia, tipo, ...(visible ? { nombre: visible } : {}) })
   }
   return out
 }

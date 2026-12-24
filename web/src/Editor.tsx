@@ -111,7 +111,9 @@ import {
   fuenteAlInsertar,
   fuenteDeAudio,
   insertarEnLinea,
-  mediosDelProyecto
+  mediosDelProyecto,
+  nombreDeAudio,
+  nombreDeClip
 } from './reproduccion-clips'
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
@@ -352,11 +354,13 @@ export function Editor(props: PropsDeVideo) {
    * Pone un video o una foto del proyecto en la pista principal, en `t` (el cabezal si no se dice): la declara como
    * fuente, parte el clip de debajo y entra ahí (`insertarEnLinea`), como lo haría `addMedia` del agente pero en el
    * cabezal. Una foto dura los 6 s de «Pasar a video»; el primer video da el formato del proyecto (`formatoAlInsertar`).
-   * El cabezal pasa al final de la pieza: la siguiente entra detrás. Devuelve ese segundo.
+   * El cabezal pasa al final de la pieza: la siguiente entra detrás. Devuelve ese segundo. `nombre`: el que se enseña y
+   * se guarda con su fuente (una foto de «Mis imágenes»); sin él, el que ya tenga otra fuente del mismo archivo.
    */
   function insertarPieza(
     pieza: Pick<MedioImportado, 'src' | 'duracion' | 'ancho' | 'alto' | 'fps'> & { tipo: TipoFuente },
-    t?: number
+    t?: number,
+    nombre?: string
   ) {
     const r = recRef.current
     if (!r.datos) return t
@@ -367,7 +371,8 @@ export function Editor(props: PropsDeVideo) {
       ...r.orden,
       ...(r.fuentes ?? []).map((f) => f.id)
     ]
-    const { fuente, hasta } = fuenteAlInsertar(pieza, usados)
+    const guardado = r.fuentes?.find((f) => f.ruta === pieza.src && f.nombre)?.nombre
+    const { fuente, hasta } = fuenteAlInsertar(pieza, usados, nombre ?? guardado)
     if (!hasta) {
       toast.error('No pude añadir el video', { descripcion: 'No sé cuánto dura.' })
       return t
@@ -387,18 +392,16 @@ export function Editor(props: PropsDeVideo) {
     return fin
   }
 
-  /** El nombre de las fotos copiadas de «Mis imágenes» en esta sesión (su archivo se llama por su contenido). */
-  const [nombresMedios, setNombresMedios] = useState<Record<string, string>>({})
   /** Los videos y fotos que el proyecto declara, para la pestaña Proyecto: de ahí se vuelven a poner. */
   const fuentesListadas = useMemo(
     () =>
-      mediosDelProyecto(rec.fuentes, rec.datos?.clips ?? [], nombresMedios).map(({ tipo, ...m }) => ({
+      mediosDelProyecto(rec.fuentes, rec.datos?.clips ?? []).map(({ tipo, ...m }) => ({
         ...m,
         medio: tipo,
         url: urlPieza(rutaAudio(m.src))
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rec.fuentes, rec.datos?.clips, nombresMedios]
+    [rec.fuentes, rec.datos?.clips]
   )
   const ponerFuente = (m: MedioFuente, t?: number) =>
     insertarPieza({ tipo: m.medio, src: m.src, duracion: m.duracion }, t)
@@ -411,8 +414,7 @@ export function Editor(props: PropsDeVideo) {
         origen: 'imagen',
         id: medio.ruta
       })
-      setNombresMedios((n) => ({ ...n, [r.imagen.src]: r.imagen.nombre }))
-      insertarPieza({ tipo: 'imagen', src: r.imagen.src, duracion: 0 }, t)
+      insertarPieza({ tipo: 'imagen', src: r.imagen.src, duracion: 0 }, t, r.imagen.nombre)
     } catch (e) {
       toast.error('No pude añadir la imagen', { descripcion: mensaje(e) })
     }
@@ -1177,7 +1179,7 @@ export function Editor(props: PropsDeVideo) {
             const aj = rec.ajustes[pz.nombre]
             return {
               id: `clipaud:${pz.nombre}:${pz.i}:${pz.j}`,
-              nombre: pz.nombre,
+              nombre: nombreDeClip(pz.nombre, rec.ajustes),
               src: fuenteDeAudio(e.c),
               desde: pz.en,
               hasta: pz.en + (pz.fin - pz.inicio) / pz.velocidad,
@@ -1197,7 +1199,7 @@ export function Editor(props: PropsDeVideo) {
     const detached = rec.audios.map(
       (a): AudioClip => ({
         id: a.id,
-        nombre: a.nombre,
+        nombre: nombreDeAudio(a, rec.ajustes),
         src: a.src,
         desde: a.en,
         hasta: a.en + Math.max(0.2, durPista(a) || 0.2),
@@ -1246,6 +1248,10 @@ export function Editor(props: PropsDeVideo) {
   const clipNombreSel = selClip
     ? (recPos?.eff.find((x) => x.id === selClip)?.c.nombre ?? selClip.split('#')[0])
     : undefined
+  /** Lo que se puede cambiar del clip elegido: una foto no tiene audio que separar ni que subir. */
+  const controlesSel = controlesDeClip(
+    rec.datos?.clips.find((c) => c.nombre === (rec.ajustes[clipNombreSel ?? '']?.fuente ?? clipNombreSel))?.tipo
+  )
   const audioSeparadoSel = audioSel ? rec.audios.find((a) => a.id === audioSel) : undefined
   const audiosMultiSel =
     audioSelIds.length > 1
@@ -1810,7 +1816,7 @@ export function Editor(props: PropsDeVideo) {
         alLado: ladoDeMarca,
         onSepararAudio: separarOEnlazarAudio,
         onAlternarAudio: alternarAudioDe,
-        puedeSepararAudio: !!(clipNombreSel || audioSeparadoSel?.origenClip),
+        puedeSepararAudio: !!((clipNombreSel && controlesSel.audio) || audioSeparadoSel?.origenClip),
         audioYaSeparado: !!(
           audioSeparadoSel?.origenClip ||
           (clipNombreSel && rec.audios.some((a) => a.origenClip === clipNombreSel))
@@ -3055,20 +3061,21 @@ export function Editor(props: PropsDeVideo) {
 
             if (audioSeparadoSel) {
               const audio = audioSeparadoSel
+              const nombreAudio = nombreDeAudio(audio, rec.ajustes)
               const setA = (patch: Partial<typeof audio>) =>
                 rec.setAudios(rec.audios.map((x) => (x.id === audio.id ? { ...x, ...patch } : x)))
               return (
                 <>
                   <div className="rec-inspector-head">
                     <span className="rec-inspector-tipo">Audio</span>
-                    <span className="rec-inspector-nombre" title={audio.nombre}>
-                      {audio.nombre}
+                    <span className="rec-inspector-nombre" title={nombreAudio}>
+                      {nombreAudio}
                     </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
                     {audio.origenClip && (
                       <span className="muted small">
-                        Separado de {audio.origenClip}: se edita aparte
+                        Separado de {nombreDeClip(audio.origenClip, rec.ajustes)}: se edita aparte
                         {velocidadDe(audio) !== 1 ? `, a ${velocidadDe(audio)}× como su clip` : ''}.
                       </span>
                     )}
@@ -3178,7 +3185,7 @@ export function Editor(props: PropsDeVideo) {
                         className="ghost small"
                         disabled={!!rec.datos?.exportNegado}
                         title={rec.datos?.exportNegado ?? 'Solo este audio, como suena: WAV o M4A'}
-                        onClick={() => recCtl.current?.exportarAudio({ id: audio.id, nombre: audio.nombre })}
+                        onClick={() => recCtl.current?.exportarAudio({ id: audio.id, nombre: nombreAudio })}
                       >
                         Exportar este audio
                       </button>
@@ -3202,8 +3209,8 @@ export function Editor(props: PropsDeVideo) {
               const ajSel =
                 rec.ajustes[clipNombreSel] ?? ajusteVacio(rec.datos?.clips.find((c) => c.nombre === clipNombreSel))
               const clipDatos = rec.datos?.clips.find((c) => c.nombre === (ajSel.fuente ?? clipNombreSel))
-              // Una foto es siempre la misma: sin velocidad, reversa ni congelado (Spec 15.I).
-              const controles = controlesDeClip(clipDatos?.tipo)
+              // Una foto es siempre la misma y no suena: sin velocidad, reversa, congelado ni audio (Spec 15.I).
+              const controles = controlesSel
               const bloqueSel = recPos?.eff.find((x) => x.c.nombre === clipNombreSel)
               const idxBloque = bloqueSel ? recPos!.eff.indexOf(bloqueSel) : -1
               const salidaIni = idxBloque >= 0 ? (recPos!.S[idxBloque] ?? 0) : 0
@@ -3231,8 +3238,10 @@ export function Editor(props: PropsDeVideo) {
                     <span className="rec-inspector-tipo">
                       {ajSel.congelarEn !== undefined ? 'Congelado' : ajSel.fuente ? 'Copia' : 'Clip'}
                     </span>
-                    <span className="rec-inspector-nombre" title={clipNombreSel}>
-                      {selExtra.length > 0 ? `${selExtra.length + 1} seleccionados` : clipNombreSel}
+                    <span className="rec-inspector-nombre" title={nombreDeClip(clipNombreSel, rec.ajustes)}>
+                      {selExtra.length > 0
+                        ? `${selExtra.length + 1} seleccionados`
+                        : nombreDeClip(clipNombreSel, rec.ajustes)}
                     </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
@@ -3658,7 +3667,7 @@ export function Editor(props: PropsDeVideo) {
                       )}
                     </div>
 
-                    {ajSel.congelarEn === undefined && (
+                    {controles.audio && ajSel.congelarEn === undefined && (
                       <div className="rec-seccion">
                         <label className="rec-campo">
                           <span className="rec-campo-fila">
