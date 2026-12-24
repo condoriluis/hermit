@@ -477,8 +477,8 @@ async function quitarExportPropio(proyecto: string): Promise<void> {
 
 /**
  * Fuentes editables de un proyecto: `clips/esc-*.mp4` (Frutinovela) o los MP4 finales de `out/` (todos los demás
- * estilos, menos lo armado a mano) y, detrás, las que declara `recortes.json` (Spec 15.H). `declara`: el documento tiene la clave `fuentes`,
- * aunque esté vacía (el proyecto vacío).
+ * estilos, menos lo armado a mano) y, detrás, las que declara `recortes.json` (Spec 15.H). `declara`: el documento
+ * tiene la clave `fuentes`, aunque esté vacía (el proyecto vacío).
  */
 export async function fuentesDeProyecto(proyecto: string): Promise<{
   modo: ModoProyecto
