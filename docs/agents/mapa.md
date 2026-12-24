@@ -90,6 +90,7 @@ Este es el mapa:
   «Rearmar» corre `unir.py` en segundo plano (`server/recortes.ts`, `/api/recortes*`, por `?sesion=` o `?ruta=`), que
   rehace subtítulos, TTS y portada con los tiempos nuevos.
 - `server/redes/` y `web/src/Redes.tsx`: los verticales terminados se programan al ritmo que eliges en «Mis videos» (`web/src/Ritmos.tsx`, las cuentas en `shared/ritmo.ts`; YouTube lleva el suyo).
+  Lo que sabe hacer cada red es `ModuloRed` (`modulo.ts`); `index.ts` las reúne.
   TikTok va por su página (ADR 0002), en la página `redes` del navegador integrado, con su propio perfil (sin la ventana
   de Hermit, en un Edge con `data/redes/perfil`);
   Instagram, por la nube (`nube/`, un Worker de Cloudflare con R2 y un cron, ADR 0003), que publica con la computadora
@@ -115,8 +116,8 @@ Este es el mapa:
   Google no deja iniciar sesión dentro de la app: ese paso se da en Edge (Chrome en Mac) y la sesión pasa a sus páginas (`electron/google.ts`).
 - `server/ideas/` y `web/src/Ideas.tsx`: Ideas, qué video hacer: largo en YouTube o vertical en TikTok e Instagram
   (`formato: 'vertical'`), en `trabajo/ideas/<id>/`. Investigar mide cada video contra su canal (outlier: 3× o más),
-  transcribe lo dicho (`transcribir.ts`) y agrupa temas con vectores locales (`vectores.ts`); en vertical busca con
-  cuentas desechables (`data/investigacion/perfil`, nunca las que publican) y mide Instagram con la API de Meta.
+  transcribe lo dicho (`transcribir.ts`) y agrupa temas con vectores locales (`vectores.ts`), con lo común en
+  `contexto.ts`; en vertical busca con cuentas desechables (`data/investigacion/perfil`, nunca las que publican) y mide Instagram con la API de Meta.
   «Proponer» abre `ideas-youtube` o `ideas-vertical` (con
   `mcp.ts`); «Hacer con…», un borrador de un estilo con la línea `Idea: <canal>/<idea>`.
   En la app que se vende solo la abre la copia del creador, por su llave de publicar (`server/permisos.ts`,

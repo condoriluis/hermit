@@ -7,7 +7,7 @@ import { esOutlier, idiomaDe } from '../../shared/ideas.ts'
 import type { Temas, Transcripcion, VideoYT } from '../../shared/types.ts'
 import { guardar } from '../disco.ts'
 import { rutaPythonHermit } from '../requisitos.ts'
-import type { Ctx } from './investigar.ts'
+import type { Ctx } from './contexto.ts'
 import { enLineas } from './resumen.ts'
 import { Detenido } from './youtube.ts'
 
