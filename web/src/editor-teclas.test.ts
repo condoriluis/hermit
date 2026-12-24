@@ -5,6 +5,7 @@
 // `m.ir` pone el reloj al pedir.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { destinoCabezal, type LineaEditor } from './editor-teclas.ts'
 import { verEnPausa } from './reproduccion-clips.ts'
 
 const FPS = 30
@@ -94,4 +95,63 @@ test('una orden del Editor (tramo o marca) pinta su fotograma sin tocar el reloj
   verEnPausa(1.5, DURA, (s) => pintados.push(s))
   assert.deepEqual(pintados, [1.5])
   assert.equal(reloj.get(), 2)
+})
+
+// El cabezal de la regla (issue 136): `irA` de `Editor.tsx` pone el reloj y, si `destinoCabezal` lo dice, se lo pasa al
+// monitor, cuyo `ir` lo topa en el largo de lo que carga (`Monitor.tsx`). Aquí el monitor carga el MP4 exportado.
+const LINEA = 12
+
+function editor(exportado: number, vista?: LineaEditor) {
+  const reloj = crearReloj()
+  const monitor = (t: number) => reloj.set(Math.max(0, exportado ? Math.min(t, exportado) : t))
+  const irA = (pedido: number) => {
+    const d = destinoCabezal(pedido, vista)
+    reloj.set(d.t)
+    if (d.monitor) monitor(d.t)
+  }
+  return { reloj, irA }
+}
+
+const clips: LineaEditor = { total: LINEA, motorEnVivo: false }
+
+for (const [caso, exportado] of [
+  ['sin exportar aún', 0],
+  ['con un MP4 exportado más corto que la línea', 8],
+  ['con un MP4 exportado más largo que la línea', 20]
+] as const) {
+  test(`vista Editor ${caso}: el cabezal llega al final de la línea y no pasa de él`, () => {
+    const e = editor(exportado, clips)
+    for (let t = 0; t <= LINEA + 3; t += 0.5) e.irA(t) // arrastrar por la regla, hasta pasarse
+    assert.equal(e.reloj.get(), LINEA)
+    e.irA(10) // un clic más allá de los 8 s
+    assert.equal(e.reloj.get(), 10)
+    e.irA(-2)
+    assert.equal(e.reloj.get(), 0)
+  })
+}
+
+test('vista Editor: después del clic, las flechas siguen desde ahí hasta el final de la línea', () => {
+  const e = editor(8, clips)
+  e.irA(10)
+  // En la vista Editor las flechas van a la vista previa de los clips, que topa en su propio largo: el de la línea.
+  const pintados: number[] = []
+  const ir = (t: number) => verEnPausa(t, LINEA, (s) => pintados.push(s), e.reloj.set)
+  flecha(e.reloj, ir, true, true)
+  assert.equal(e.reloj.get(), 11)
+  for (let i = 0; i < 3; i++) flecha(e.reloj, ir, true, true)
+  assert.equal(e.reloj.get(), LINEA)
+  assert.equal(ultimo(pintados), LINEA)
+})
+
+test('las vistas del monitor («Exportado») siguen topando en su propio archivo', () => {
+  const e = editor(8)
+  e.irA(10)
+  assert.equal(e.reloj.get(), 8)
+  e.irA(-1)
+  assert.equal(e.reloj.get(), 0)
+})
+
+test('vista Editor de un estilo de motor: la composición en vivo del monitor sigue al cabezal', () => {
+  assert.deepEqual(destinoCabezal(5, { total: LINEA, motorEnVivo: true }), { t: 5, monitor: true })
+  assert.deepEqual(destinoCabezal(5, clips), { t: 5, monitor: false })
 })

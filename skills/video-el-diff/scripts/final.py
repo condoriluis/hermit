@@ -7,7 +7,8 @@ comun.py).
     python <skill>/scripts/final.py --otra-vez     un segundo render, solo si el usuario pidió un cambio
 
 Se renderiza una sola vez, al final: no arranca si falta la portada (en vertical) o si queda inglés resaltado sin
-traducir, y no rehace un final ya hecho sin --otra-vez.
+traducir, y no rehace un final ya hecho sin --otra-vez. El «Exportar» del Editor lo corre con HERMIT_RENDER=editor: lo
+pidió el usuario con sus cambios, y vale como --otra-vez (docs/agents/editor-clips.md del repo de Hermit).
 1. Lo renderiza por tramos en out/partes/, con el renderizador web de Remotion en Edge sin ventana (render_web.mjs): el
    propio Edge pinta cada cuadro y la tarjeta lo codifica, con varios Edge a la vez. Un tramo es un párrafo de
    guion.json, partido en pedazos de hasta PEDAZO cuadros para que los Edge se repartan parejo. Cada tramo lleva en el
@@ -16,13 +17,14 @@ traducir, y no rehace un final ya hecho sin --otra-vez.
    renderizar. Los 6.5 minutos del episodio de Photon tardaron 72 s (el render de siempre, con fotos de Chrome y FFmpeg,
    6.8 min); corregir una escena es renderizar sus pedazos.
    En vertical, portada.png va delante como un tramo más de un cuadro (PORTADA.md de video-base): cambiarla es
-   renderizar ese cuadro y volver a unir.
+   renderizar ese cuadro y volver a unir. El final lleva la marca de portada.mjs (MARCA_PORTADA): así el export del
+   Editor cambia ese cuadro en vez de pegar otra portada delante.
 2. Une los tramos sin recodificar: el video H.264 y el audio en PCM, que pegado sale idéntico, muestra por muestra.
 3. out/el-diff-final.mp4: el audio a -14 LUFS con el pico real por debajo de -1.5 dBTP medidos en el AAC 256k
    (`masterizar` de comun.py: limitador y ganancia lineal), el video copiado, faststart. Se escribe aparte y se renombra
    al terminar: uno cortado no queda como bueno.
 4. revision/final_hoja.png: seis cuadros del final para revisarlo.
-5. Abre el Explorador con el archivo seleccionado.
+5. Abre el Explorador con el archivo seleccionado (no si lo pidió el Editor).
 """
 
 import hashlib
@@ -43,6 +45,31 @@ from comun import comprobar_disco, enlazar_modulos, ffmpeg, masterizar, reemplaz
 PEDAZO = 750  # cuadros (25 s): 11,676 cuadros en 16 pedazos para 4 Edge
 BITRATE = 20_000_000  # H.264 a 20 Mbps: VMAF 97 contra el x264 de antes, que pesaba un 25 % más
 MOTOR = f"render web, h264 {BITRATE}, pcm"  # va en la huella: otro motor u otro bitrate no se pega sin recodificar
+MARCA_PORTADA = "hermit-portada"  # la de portada.mjs de video-base: el primer cuadro es la portada
+
+
+def pedido_por_editor() -> bool:
+    """El «Exportar» del Editor de Hermit pide este render con los cambios del usuario (HERMIT_RENDER=editor)."""
+    return os.environ.get("HERMIT_RENDER") == "editor"
+
+
+def marcada(video: Path) -> bool:
+    """¿Lleva el video la marca de portada? Un final de antes de la marca la pierde y el export le pegaría otra."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment", "-of", "default=nw=1:nk=1",
+                        str(video)], capture_output=True, text=True)
+    return r.stdout.strip() == MARCA_PORTADA
+
+
+def unir_tramos(lista: Path, master: Path, salida: Path, con_portada: bool) -> None:
+    """
+    Los tramos de `lista` sin recodificar y el audio masterizado, en `salida`. El color se etiqueta BT.709 de rango
+    limitado, como lo dejaba portada.mjs al recodificar: Edge marca la transferencia como sRGB y deja el resto sin decir en
+    el H.264. Solo cambia la cabecera, no los cuadros. Con la portada delante (`con_portada`) lleva su marca.
+    """
+    ffmpeg("-f", "concat", "-safe", "0", "-i", str(lista), "-i", str(master), "-map", "0:v", "-map", "1:a", "-c", "copy",
+           "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+           "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+           *(["-metadata", f"comment={MARCA_PORTADA}"] if con_portada else []), "-movflags", "+faststart", str(salida))
 
 
 def estado(f: Path, public: Path) -> str:
@@ -66,7 +93,7 @@ def huella_base(raiz: Path, linea: dict):
     """Lo que cambia todo lo renderizado: el código, la voz y la música. La usa final.py."""
     public = (raiz / "public").resolve()
     comun = hashlib.sha1()
-    for f in sorted(p for p in (raiz / "src").rglob("*") if p.is_file() and p.name != "timeline.json"):
+    for f in sorted(p for p in (raiz / "src").rglob("*") if p.is_file() and p.name not in ("timeline.json", "edicion.json")):
         comun.update(f.read_bytes())
     comun.update((raiz / "package-lock.json").read_bytes() if (raiz / "package-lock.json").exists() else b"")
     comun.update(json.dumps(linea["parrafos"]).encode())
@@ -193,7 +220,7 @@ def main() -> None:
     videos = [dir_partes / f"{nombre}-{huella}.mov" for nombre, a, b, huella in plan]
     faltan = [(nombre, a, b, v) for (nombre, a, b, _), v in zip(plan, videos) if not v.exists()]
     final = out / "el-diff-final.mp4"
-    if faltan and final.exists() and "--otra-vez" not in sys.argv:
+    if faltan and final.exists() and "--otra-vez" not in sys.argv and not pedido_por_editor():
         # El usuario ve cada render terminado: en un episodio de Haiku (3 nov 2026) le salió cuatro veces, por la portada
         # que llegó después y por arreglos vistos en la hoja del final.
         raise SystemExit(f"{final} ya está renderizado, y el final se renderiza una sola vez. Lo que viste después en la "
@@ -216,7 +243,9 @@ def main() -> None:
     for viejo in set(dir_partes.iterdir()) - set(videos):
         viejo.unlink()  # tramos de versiones anteriores
     print(f"tramos: {len(faltan)} renderizados, {len(plan) - len(faltan)} ya estaban")
-    al_dia = final.exists() and all(v.stat().st_mtime < final.stat().st_mtime for v in videos)
+    # Un final vertical sin la marca (de antes de ella) se vuelve a unir: solo copia, y el export no pega otra portada.
+    al_dia = (final.exists() and all(v.stat().st_mtime < final.stat().st_mtime for v in videos)
+              and (not vertical or marcada(final)))
     if al_dia:
         print(f"{final} ya estaba al día: no cambió ningún tramo.")
     else:
@@ -234,19 +263,16 @@ def main() -> None:
                 masterizar(mezcla, master)
             mezcla.unlink()
             f = sonoridad(master)
-            # El color se etiqueta BT.709 de rango limitado, como lo dejaba portada.mjs al recodificar: Edge marca la
-            # transferencia como sRGB y deja el resto sin decir en el H.264. Solo cambia la cabecera, no los cuadros.
             temporal = out / "el-diff-final.parcial.mp4"
-            ffmpeg("-f", "concat", "-safe", "0", "-i", str(lista), "-i", str(master), "-map", "0:v", "-map", "1:a", "-c", "copy",
-                   "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
-                   "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
-                   "-movflags", "+faststart", str(temporal))
+            unir_tramos(lista, master, temporal, vertical)
             reemplazar(temporal, final)
         finally:
             lista.unlink(missing_ok=True)
         print(f"final: {f['lufs']:.1f} LUFS, pico {f['pico']:.1f} dBTP, medidos en el AAC")
         hoja(final, rev, vertical)
     print(f"{final} (en {(time.time() - t0) / 60:.1f} min)  ·  revisa revision/final_hoja.png")
+    if pedido_por_editor():
+        return  # el Editor sigue con el export: no se abre otra ventana
     if os.name == "nt":
         subprocess.run(f'explorer.exe /select,"{final}"', shell=True)
     elif sys.platform == "darwin":

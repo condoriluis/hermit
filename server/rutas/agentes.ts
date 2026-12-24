@@ -4,6 +4,7 @@
  * en su sitio de la tabla (`server/rutas/tabla.ts`): entre ellos quedan rutas de Opciones y de requisitos, y el orden no
  * cambia. Lo que cambia la cuenta vuelve a pedir los modelos (`c.pedirModelos()`, `server/catalogo-modelos.ts`).
  */
+import { z } from 'zod'
 import { mensaje } from '../../shared/errores.ts'
 import { PROVEEDORES, type Proveedor } from '../../shared/providers.ts'
 import { cambiarAcceso } from '../acceso.ts'
@@ -23,6 +24,12 @@ import { OTROS, sinLimites } from '../proveedores.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
 import { type Agente, version } from '../version.ts'
 import type { Contexto } from './tabla.ts'
+
+/** La cuenta de OpenCode que se usa o se quita (`OpcionesCuentas.tsx`). */
+export const CuerpoCuentaOpenCode = z.object({ id: z.string() })
+
+/** Si un agente usa las llaves de Hermit (`OpcionesCuentas.tsx`). */
+export const CuerpoLlaves = z.object({ usar: z.boolean().optional() })
 
 /** La cuenta de Codex, de OpenCode y de los demás agentes. Solo arma cierres: no toca el contexto hasta una petición. */
 export function rutasAgentesCuentas(c: Contexto): Ruta[] {
@@ -82,8 +89,8 @@ export function rutasAgentesCuentas(c: Contexto): Ruta[] {
 
   /** `/api/opencode/:accion`: `cuenta` con GET, las demás con POST (las dos entradas de arriba). */
   async function cuentaDeOpenCode({ req, res, p: oc }: Peticion) {
+    const id = oc[0] === 'usar' || oc[0] === 'quitar' ? (await body(req, CuerpoCuentaOpenCode)).id : ''
     try {
-      const id = oc[0] === 'usar' || oc[0] === 'quitar' ? (await body<{ id: string }>(req)).id : ''
       const { cambio, ...cuenta } = await {
         cuenta: cuentaOpenCode,
         conectar: conectarOpenCode,
@@ -102,8 +109,8 @@ export function rutasAgentesCuentas(c: Contexto): Ruta[] {
   /** `/api/:otro/:accion`, con `:otro` en `OTROS`: `cuenta` con GET, las demás con POST (las dos entradas de arriba). */
   async function cuentaDeOtro({ req, res, url, p: otro }: Peticion) {
     const o = OTROS[otro[0] as Proveedor]!
+    const usar = otro[1] === 'llaves' && !!(await body(req, CuerpoLlaves)).usar
     try {
-      const usar = otro[1] === 'llaves' && !!(await body<{ usar?: boolean }>(req)).usar
       const llaves = o.llaves
       const hacer = {
         cuenta: () => o.cuenta(url.searchParams.has('fresco')),
@@ -121,6 +128,9 @@ export function rutasAgentesCuentas(c: Contexto): Ruta[] {
     return true
   }
 }
+
+/** Pagar con la cuenta o con una llave (`OpcionesCuentas.tsx`). Sin `llave`, la guardada; `null`, quitarla. */
+export const CuerpoAcceso = z.object({ api: z.boolean(), llave: z.string().nullish() })
 
 /** La cuenta de Claude, pagar con la cuenta o con una llave, y los límites de cada plan. */
 export function rutasAgentesAcceso(c: Contexto): Ruta[] {
@@ -152,10 +162,10 @@ export function rutasAgentesAcceso(c: Contexto): Ruta[] {
       metodo: 'POST',
       ruta: /^\/api\/(claude|codex|deepseek|gemini)\/acceso$/,
       manejador: async ({ req, res, p: acceso }) => {
-        const { api, llave } = await body<{ api: boolean; llave?: string | null }>(req)
+        const { api, llave } = await body(req, CuerpoAcceso)
         const p = acceso[0] as Proveedor
         try {
-          await cambiarAcceso(p, !!api, llave)
+          await cambiarAcceso(p, api, llave)
           const soloLlave = p === 'deepseek' || p === 'gemini'
           send(
             res,

@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fuentesDeProyecto, leerDeclaracion } from './recortes.ts'
+import { rutaPython } from './medios.ts'
+import { MEDIDAS_SUB } from '../shared/subtitulos.ts'
 import {
   ajusteBase,
   bloquesDe,
@@ -13,8 +16,10 @@ import {
   DURACION_TRANSICION,
   fuenteEn,
   interpolarTransform,
+  normalizarAnim,
   normalizarColor,
   exportSrt,
+  factorDucking,
   normalizarEstiloSubtitulo,
   normalizarExport,
   normalizarOrden,
@@ -32,6 +37,7 @@ import {
   sumaQuita,
   tramosDe,
   TRANSICIONES,
+  TRANSICIONES_MENU,
   TRANSICIONES_UI,
   trocearSubtitulos,
   type ClipRecorte
@@ -311,10 +317,13 @@ test('F3: velocidad, copias virtuales, freeze, formato y keyframes', () => {
 })
 
 test('F4: SRT, reparto de palabras, overlay de texto y duración de transiciones', () => {
-  assert.equal(TRANSICIONES_UI.length, 13)
-  assert.equal(TRANSICIONES.size, 12)
+  // Un nombre para cada transición, y ninguna falta ni se repite (sin contar el corte, «»).
+  const conNombre = TRANSICIONES_UI.filter(([id]) => id)
+  assert.deepEqual(conNombre.map(([id]) => id).sort(), [...TRANSICIONES].sort())
+  assert.ok(TRANSICIONES_UI.every(([, nombre]) => nombre.trim()))
+  assert.equal(TRANSICIONES.size, 17)
   for (const t of TRANSICIONES) {
-    assert.ok(TRANSICIONES_UI.some(([id]) => id === t))
+    assert.ok(TRANSICIONES_UI.some(([id]) => id === t) || TRANSICIONES_MENU.some(([id]) => id === t))
   }
 
   const srtText =
@@ -628,6 +637,96 @@ test('leerDeclaracion arma voz, música, efectos, textos, subtítulos y escenas 
   }
 })
 
+/** La música de una declaración de `dura` segundos con esa `ganancia`, como la abre el Editor. */
+function musicaDeclarada(ganancia: unknown, dura: number, desde = 0) {
+  const fps = 30
+  const dir = proyectoConDeclaracion(
+    {
+      fps,
+      duracion: dura * fps,
+      sonido: {
+        voz: { src: 'sonido/voz.wav', desde: 0, hasta: (dura - 1) * fps },
+        musica: { src: 'sonido/musica.wav', desde: desde * fps, hasta: dura * fps, volumen: 0.08, ganancia }
+      }
+    },
+    ['sonido/voz.wav', 'sonido/musica.wav']
+  )
+  try {
+    const musica = leerDeclaracion(dir, 'video-01')?.audios.find((a) => a.id === 'dec-musica')
+    assert.ok(musica)
+    return musica
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const python = rutaPython()
+const sinNumpy =
+  (spawnSync('ffmpeg', ['-version']).error && 'sin FFmpeg') ||
+  (spawnSync(python, ['-c', 'import numpy']).status !== 0 && 'sin Python con numpy')
+
+test('la envolvente que mide ganancia_musica abre como los fundidos y el ducking de cada estilo', {
+  skip: sinNumpy
+}, (t) => {
+  // Una voz inventada de 19 s, con sus sílabas y sus pausas, y los fundidos que pide el `hacer.py` de cada estilo.
+  const estilos: [string, number, number][] = [
+    ['Crimen y Política', 2.5, 3],
+    ['Historia narrada', 1, 1.5],
+    ['Video propio', 0.6, 1.6]
+  ]
+  const carpeta = mkdtempSync(join(tmpdir(), 'hermit-ganancia-'))
+  try {
+    const voz = join(carpeta, 'voz.wav')
+    const habla = '0.4*sin(2*PI*160*t)*gt(abs(sin(2*PI*2.1*t)),0.35)*(0.5+0.5*abs(sin(2*PI*0.37*t)))*lt(mod(t,2.7),2.2)'
+    const hecha = spawnSync(
+      'ffmpeg',
+      ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `aevalsrc='${habla}':d=19:s=48000`, voz],
+      { encoding: 'utf8' }
+    )
+    assert.equal(hecha.status, 0, hecha.stderr)
+    const codigo = [
+      'import json, sys',
+      'sys.path.insert(0, sys.argv[1])',
+      'from pistas import ganancia_musica',
+      'print(json.dumps([ganancia_musica(sys.argv[2], 0.0, 20, a, b) for _, a, b in json.loads(sys.argv[3])]))'
+    ].join('\n')
+    const scripts = join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts')
+    const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, scripts, voz, JSON.stringify(estilos)], {
+      encoding: 'utf8'
+    })
+    assert.equal(r.status, 0, r.stderr)
+    const envolventes = JSON.parse(r.stdout) as number[][]
+    for (const [i, [estilo, entra, sale]] of estilos.entries()) {
+      const m = musicaDeclarada(envolventes[i], 20)
+      const bajo = envolventes[i].slice(80, 320).sort((a, b) => a - b)[120]
+      const dif = 20 * Math.log10(factorDucking(m, true) / bajo)
+      t.diagnostic(`${estilo}: ${m.fadeIn} s, ${m.fadeOut} s, ducking ${m.ducking} (${dif.toFixed(1)} dB del estilo)`)
+      // Los fundidos se deducen de una curva que también sigue a la voz: salen cerca, no exactos.
+      assert.ok(Math.abs(m.fadeIn - entra) <= 0.35 * entra, `${estilo}: entra en ${m.fadeIn} s y no en ${entra}`)
+      assert.ok(Math.abs(m.fadeOut - sale) <= 0.35 * sale, `${estilo}: sale en ${m.fadeOut} s y no en ${sale}`)
+      // El ducking del Editor llega a −26 dB (`DUCKING_MAX`); una voz fuerte la baja en el estilo algo más.
+      assert.ok(Math.abs(dif) <= 5, `${estilo}: bajo la voz queda a ${dif.toFixed(1)} dB del estilo`)
+    }
+  } finally {
+    rmSync(carpeta, { recursive: true, force: true })
+  }
+})
+
+test('la envolvente se cuenta desde que entra la música, y una rota la deja como sin ella', () => {
+  // La música entra al segundo 2 y la voz acaba en el 19: baja 12 dB en sus primeros 17 s, y sale en 1 s.
+  const desdeDos = Array.from({ length: 361 }, (_, i) => Math.min(1, (18 - i * 0.05) / 1) * (i * 0.05 < 17 ? 0.25 : 1))
+  const m = musicaDeclarada(
+    desdeDos.map((g) => Math.max(0, g)),
+    20,
+    2
+  )
+  assert.deepEqual([m.en, m.fin, m.fadeIn, m.fadeOut, m.ducking], [2, 18, 0, 1, 0.75])
+  const plana = musicaDeclarada(undefined, 20)
+  assert.deepEqual([plana.fadeIn, plana.fadeOut, plana.ducking], [0, 0, undefined])
+  for (const rota of [[], [1, 0.5], 'x', { a: 1 }, [[0, 0.3]], Array(401).fill(null)])
+    assert.deepEqual(musicaDeclarada(rota, 20), plana, JSON.stringify(rota).slice(0, 40))
+})
+
 test('leerDeclaracion: sin archivos que existan o sin nada que mostrar devuelve null', () => {
   // Declaración vacía: ni audio, ni textos, ni subtítulos, ni escenas.
   const vacia = proyectoConDeclaracion({ fps: 30, duracion: 90, sonido: {}, clips: [], escenas: [], subtitulos: [] })
@@ -665,4 +764,50 @@ test('leerDeclaracion: sin archivos que existan o sin nada que mostrar devuelve 
   } finally {
     rmSync(sinDoc, { recursive: true, force: true })
   }
+})
+
+test('22.C2: los parámetros de una animación se guardan dentro de su rango, y lo que no es de su tipo se descarta', () => {
+  for (const [k, [min, max]] of Object.entries(MEDIDAS_SUB.rangosAnim) as [
+    keyof typeof MEDIDAS_SUB.rangosAnim,
+    readonly [number, number]
+  ][]) {
+    assert.deepEqual(normalizarAnim({ [k]: min - 1 }), { [k]: min }, `${k} bajo el mínimo`)
+    assert.deepEqual(normalizarAnim({ [k]: max + 1 }), { [k]: max }, `${k} sobre el máximo`)
+    for (const malo of [String(min), 'x', null, {}, [], true, Number.NaN, Number.POSITIVE_INFINITY])
+      assert.equal(normalizarAnim({ [k]: malo }), undefined, `${k}: ${String(malo)}`)
+  }
+  // Las medidas a centésimas; las letras por segundo, enteras.
+  assert.deepEqual(normalizarAnim({ dur: 0.333, recorrido: 0.777, letras: 22.6 }), {
+    dur: 0.33,
+    recorrido: 0.78,
+    letras: 23
+  })
+  // La curva, la dirección y el cursor, de su lista o sí/no.
+  assert.deepEqual(normalizarAnim({ curva: 'pausada', direccion: 'abajo', cursor: false }), {
+    curva: 'pausada',
+    direccion: 'abajo',
+    cursor: false
+  })
+  for (const malo of [{ curva: 'rebote' }, { direccion: 'izquierda' }, { cursor: 'sí' }, { cursor: 1 }, { otra: 1 }])
+    assert.equal(normalizarAnim(malo), undefined, JSON.stringify(malo))
+  for (const malo of [null, 'pop', 3, [0.2]]) assert.equal(normalizarAnim(malo), undefined)
+})
+
+test('22.C2: textos y subtítulos guardan su animación y sus parámetros; una que no existe no entra', () => {
+  const [t] = normalizarTextos([
+    { texto: 'hola', animacion: 'maquina', anim: { letras: 99, cursor: true, curva: 'x' } }
+  ])
+  assert.equal(t.animacion, 'maquina')
+  assert.deepEqual(t.anim, { letras: 40, cursor: true })
+  // Sin `anim`, nada nuevo en el texto; con una animación que no existe, la de omisión.
+  assert.equal('anim' in normalizarTextos([{ texto: 'hola', animacion: 'fade' }])[0], false)
+  assert.equal(normalizarTextos([{ texto: 'hola', animacion: 'rebotar' }])[0].animacion, MEDIDAS_SUB.animacion)
+  for (const id of ['fade', 'pop', 'slide', 'zoom', 'palabras', 'maquina', 'ninguna'])
+    assert.equal(normalizarTextos([{ texto: 'hola', animacion: id }])[0].animacion, id)
+  assert.deepEqual(normalizarEstiloSubtitulo({ animacion: 'zoom', anim: { escala: 1.2, dur: 0.05 } }), {
+    animacion: 'zoom',
+    anim: { escala: 1.2, dur: 0.1 }
+  })
+  assert.equal(normalizarEstiloSubtitulo({ animacion: 'rebotar' }), undefined)
+  assert.equal(normalizarEstiloSubtitulo({ anim: { dur: 'x' } }), undefined)
 })

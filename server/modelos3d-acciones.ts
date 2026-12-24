@@ -1,22 +1,13 @@
 import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
-import {
-  createWriteStream,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  rmdirSync,
-  rmSync,
-  unlinkSync
-} from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmdirSync, rmSync, unlinkSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, extname, join, resolve, sep } from 'node:path'
-import { pipeline } from 'node:stream/promises'
+import { z } from 'zod'
 import { MODELO3D_CARD } from '../shared/modelos3d.ts'
 import type { SessionMeta } from '../shared/types.ts'
 import type { SkillRef } from './agent.ts'
-import { cuerpo, json } from './http.ts'
+import { cuerpo, ErrorHttp, guardarCuerpo, json } from './http.ts'
 
 /**
  * Lo que se hace desde «Modelos 3D» además de mirar (`web/src/Modelos3DAcciones.tsx`):
@@ -32,6 +23,13 @@ import { cuerpo, json } from './http.ts'
 const SKILL = 'modelos-3d'
 const TOPE_GLB = 300 * 1024 * 1024
 const IMAGENES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
+/** `POST /api/modelos3d/nuevo` (`web/src/Modelos3DAcciones.tsx`): `model` y `effort` son la elección del inicio. */
+const PedidoNuevo = z.object({
+  descripcion: z.string(),
+  referencia: z.string().optional(),
+  model: z.string().optional(),
+  effort: z.string().optional()
+})
 
 /** «Caja Fuerte!» → `caja-fuerte`, como `slug` de modelos.py. */
 export const idDe = (texto: string) =>
@@ -127,8 +125,6 @@ export function modelos3dAcciones(d: Dependencias) {
     const categoria = (pedido.searchParams.get('categoria') ?? 'Objetos').trim()
     const licencia = (pedido.searchParams.get('licencia') ?? '').trim()
     if (!nombre) return json(res, 400, { error: 'Ponle nombre al modelo.' })
-    if (Number(req.headers['content-length'] ?? 0) > TOPE_GLB)
-      return json(res, 413, { error: 'El archivo pasa de 300 MB.' })
     if (importando) return json(res, 409, { error: 'Ya se está importando un modelo. Espera a que termine.' })
     if (existe(idDe(nombre)))
       return json(res, 409, { error: `Ya hay un modelo «${idDe(nombre)}» en la biblioteca: ponle otro nombre.` })
@@ -137,18 +133,7 @@ export function modelos3dAcciones(d: Dependencias) {
     const tmp = mkdtempSync(join(d.trabajo, '.importar-'))
     try {
       const archivo = join(tmp, 'modelo.glb')
-      let recibidos = 0
-      await pipeline(
-        req,
-        async function* (trozos: AsyncIterable<Buffer>) {
-          for await (const t of trozos) {
-            recibidos += t.length
-            if (recibidos > TOPE_GLB) throw new Error('El archivo pasa de 300 MB.')
-            yield t
-          }
-        },
-        createWriteStream(archivo)
-      )
+      await guardarCuerpo(req, archivo, { max: TOPE_GLB, aviso: 'El archivo pasa de 300 MB.' })
       const args = [
         '-B',
         '-X',
@@ -169,6 +154,7 @@ export function modelos3dAcciones(d: Dependencias) {
       if (r.codigo !== 0 || !id) return json(res, 500, { error: cola(r.salida) || 'No se pudo importar el modelo.' })
       return json(res, 200, { id })
     } catch (error) {
+      if (error instanceof ErrorHttp) throw error
       return json(res, 500, { error: mensaje(error) })
     } finally {
       borrar(tmp)
@@ -177,10 +163,10 @@ export function modelos3dAcciones(d: Dependencias) {
   }
 
   async function nuevo(req: IncomingMessage, res: ServerResponse) {
-    const i = await cuerpo<{ descripcion?: string; referencia?: string; model?: string; effort?: string }>(req)
-    const descripcion = String(i.descripcion ?? '').trim()
+    const i = await cuerpo(req, PedidoNuevo)
+    const descripcion = i.descripcion.trim()
     if (!descripcion) return json(res, 400, { error: 'Describe el objeto que quieres.' })
-    const referencia = i.referencia ? resolve(String(i.referencia)) : undefined
+    const referencia = i.referencia ? resolve(i.referencia) : undefined
     if (
       referencia &&
       (!referencia.startsWith(resolve(d.adjuntos) + sep) ||

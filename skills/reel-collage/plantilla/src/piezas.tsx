@@ -1,6 +1,7 @@
-import React from "react";
-import { Easing, Img, interpolate, random, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { segun } from "./datos";
+import React, { useLayoutEffect, useState } from "react";
+import { Easing, Img, Sequence, continueRender, delayRender, interpolate, random, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { DURACION, HORIZONTAL, TEXTOS, segun, type Texto } from "./datos";
+import { leerEdicion, textosConCapas, type CampoReel, type EntradaConCapas, type LetraReel } from "./edicion";
 
 /** Dónde está un recorte en un fotograma: x es su centro, y su piso (los pies); giro en grados. */
 export type Punto = { x: number; y: number; giro?: number; escala?: number };
@@ -159,11 +160,18 @@ export const usePop = (desde: number, rigidez = 220) => {
 
 const SISTEMA = "'Segoe UI', Roboto, Arial, sans-serif";
 
+/** La letra de un texto que el Editor cambió (`letras` de `textosConCapas`): sin cambio, nada. */
+type Letras = Partial<Record<CampoReel, LetraReel>>;
+const letra = (l?: LetraReel) => l as React.CSSProperties | undefined;
+/** Un texto que el Editor cambió, con sus saltos de línea como renglones; uno del estilo, tal cual. */
+const conSaltos = (t: string, l?: LetraReel) =>
+  !l || !t.includes("\n") ? t : t.split("\n").flatMap((r, i) => (i ? [<br key={i} />, r] : [r]));
+
 /** El comentario de Instagram en modo oscuro, arriba del clip del gancho, como en los reels de referencia: avatar,
  * usuario con palomita, hace cuánto, el texto como lo escribe la gente, "Responder" y el corazón con sus likes. En
  * vertical va a todo el ancho; en horizontal, arriba a la izquierda (él está en el tercio derecho) y con la letra un
  * poco mayor, para que se lea a 480x270. */
-export const Comentario: React.FC<{ usuario: string; texto: string; hace?: string; likes?: string; y?: number }> = ({ usuario, texto, hace = "5 d", likes, y = segun(300, 80) }) => {
+export const Comentario: React.FC<{ usuario: string; texto: string; hace?: string; likes?: string; y?: number; letras?: Letras }> = ({ usuario, texto, hace = "5 d", likes, y = segun(300, 80), letras = {} }) => {
   const k = segun(1, 1.25); // la letra y lo demás de la tarjeta
   return (
     <div style={{
@@ -177,20 +185,61 @@ export const Comentario: React.FC<{ usuario: string; texto: string; hace?: strin
       }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 27 * k, lineHeight: 1.2 }}>
-          <b>{usuario}</b>
+          <b style={letra(letras.usuario)}>{conSaltos(usuario, letras.usuario)}</b>
           <span style={{
             display: "inline-block", width: 24 * k, height: 24 * k, borderRadius: "50%", background: "#3897f0", color: "white",
             fontSize: 17 * k, textAlign: "center", lineHeight: `${24 * k}px`, margin: `0 ${8 * k}px`, verticalAlign: "1px",
           }}>✓</span>
-          <span style={{ color: "#a8a8a8" }}>{hace}</span>
+          <span style={{ color: "#a8a8a8", ...letra(letras.hace) }}>{conSaltos(hace, letras.hace)}</span>
         </div>
-        <div style={{ fontSize: 31 * k, lineHeight: 1.25, marginTop: 4 * k }}>{texto}</div>
+        <div style={{ fontSize: 31 * k, lineHeight: 1.25, marginTop: 4 * k, ...letra(letras.texto) }}>{conSaltos(texto, letras.texto)}</div>
         <div style={{ fontSize: 24 * k, color: "#a8a8a8", marginTop: 10 * k, fontWeight: 600 }}>Responder</div>
       </div>
       <div style={{ textAlign: "center", color: "#a8a8a8", fontSize: 22 * k, flexShrink: 0, paddingTop: 6 * k }}>
         <div style={{ fontSize: 34 * k, lineHeight: 1 }}>♡</div>
-        {likes && <div style={{ marginTop: 4 * k }}>{likes}</div>}
+        {likes && <div style={{ marginTop: 4 * k, ...letra(letras.likes) }}>{conSaltos(likes, letras.likes)}</div>}
       </div>
     </div>
+  );
+};
+
+/** Un letrero en pantalla (el "¿qué prefieres?" del gancho), donde va el comentario y con su misma tarjeta oscura. */
+export const Letrero: React.FC<{ texto: string; y?: number; letras?: Letras }> = ({ texto, y = segun(300, 80), letras = {} }) => {
+  const k = segun(1, 1.25);
+  return (
+    <div style={{
+      position: "absolute", left: segun(40, 96), right: segun(40, undefined), width: segun(undefined, 1000), top: y,
+      background: "rgba(18,18,18,0.94)", borderRadius: 18 * k, padding: `${22 * k}px ${26 * k}px`, fontFamily: SISTEMA,
+      color: "#f5f5f5", fontSize: 44 * k, fontWeight: 700, lineHeight: 1.2, textAlign: "center",
+    }}>
+      {/* un texto cambiado va en su caja, dentro del relleno de la tarjeta: ahí se recorta si no cabe */}
+      {letras.texto ? <div style={letra(letras.texto)}>{conSaltos(texto, letras.texto)}</div> : texto}
+    </div>
+  );
+};
+
+/** Los comentarios y los letreros del reel: los de `textos.json` (TEXTOS de datos.ts), cada uno en su tramo, con lo
+ * que el Editor les cambió (`public/edicion.json` → `capas`: sus textos y su tramo, `textosConCapas` de edicion.ts),
+ * leído antes del primer cuadro. Son lo único que dibuja un `Comentario` o un `Letrero`: así el Editor ve lo mismo que
+ * el video. Sin `capas`, son las mismas entradas: un reel de antes se dibuja igual. */
+export const Textos: React.FC = () => {
+  const [espera] = useState(() => delayRender("La edición a mano de los textos"));
+  const [textos, setTextos] = useState<EntradaConCapas<Texto>[] | null>(null);
+  useLayoutEffect(() => {
+    void leerEdicion(staticFile("edicion.json")).then((ed) => setTextos(textosConCapas(TEXTOS, ed, DURACION, HORIZONTAL)));
+  }, []);
+  useLayoutEffect(() => {
+    if (textos) continueRender(espera);
+  }, [textos, espera]);
+  return (
+    <>
+      {(textos ?? []).map((t) => (
+        <Sequence key={t.id} from={t.desde} durationInFrames={t.hasta - t.desde} layout="none">
+          {t.tipo === "tarjeta"
+            ? <Comentario usuario={t.usuario} texto={t.texto} hace={t.hace} likes={t.likes} y={t.y} letras={t.letras} />
+            : <Letrero texto={t.texto} y={t.y} letras={t.letras} />}
+        </Sequence>
+      ))}
+    </>
   );
 };

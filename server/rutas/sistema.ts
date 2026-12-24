@@ -1,14 +1,13 @@
 /**
  * Las rutas del sistema: el estado de la app, la carpeta de trabajo, el dictado, Opciones y sus llaves, los requisitos,
- * abrir un archivo y reiniciar. Van en seis tramos, cada uno en su sitio de la tabla (`server/rutas/tabla.ts`): entre
- * ellos quedan los enrutadores de los módulos, las de los agentes (`server/rutas/agentes.ts`), las cards, los hilos y
- * los adjuntos, y el orden no cambia.
+ * señalar un archivo en su carpeta y reiniciar. Van en seis tramos, cada uno en su sitio de la tabla
+ * (`server/rutas/tabla.ts`): entre ellos quedan los enrutadores de los módulos, las de los agentes
+ * (`server/rutas/agentes.ts`), las cards, los hilos y los adjuntos, y el orden no cambia.
  */
-import { spawn } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { z } from 'zod'
 import { mensaje } from '../../shared/errores.ts'
 import { proveedorDe } from '../../shared/providers.ts'
+import { raicesAbrir, revelar } from '../abrir.ts'
 import { rutaAgente } from '../agentes.ts'
 import { llaveDelCreador } from '../comunidad.ts'
 import { dictado, dictadoAdmin } from '../dictado.ts'
@@ -50,6 +49,9 @@ export function rutasSistemaEstado(c: Contexto): Ruta[] {
   ]
 }
 
+/** La carpeta de trabajo nueva (`Espacio.tsx`); `null`, la de siempre. */
+export const CuerpoTrabajo = z.object({ ruta: z.string().nullish() })
+
 /** La carpeta de trabajo: verla, cambiarla y abrirla. */
 export function rutasSistemaTrabajo(c: Contexto): Ruta[] {
   return [
@@ -67,9 +69,9 @@ export function rutasSistemaTrabajo(c: Contexto): Ruta[] {
       metodo: 'POST',
       ruta: '/api/trabajo',
       manejador: async ({ req, res }) => {
+        const { ruta } = await body(req, CuerpoTrabajo)
         try {
-          const b = (await body(req)) as { ruta?: string | null }
-          const estado = cambiarTrabajo(c.APP, b.ruta ?? null)
+          const estado = cambiarTrabajo(c.APP, ruta ?? null)
           // El cwd de cada card sale de `carpetaTrabajo`: sin esto, seguiría apuntando a la carpeta vieja.
           c.olvidarCards()
           send(res, 200, estado)
@@ -121,6 +123,9 @@ export function rutasSistemaOpciones(c: Contexto): Ruta[] {
   ]
 }
 
+/** La llave nueva (`Opciones.tsx`); `null`, quitarla. */
+export const CuerpoLlave = z.object({ llave: z.string().nullish() })
+
 /** Las llaves de Opciones (YouTube y Meta). No lee nada del `Contexto`. */
 export function rutasSistemaLlaves(): Ruta[] {
   return [
@@ -130,7 +135,7 @@ export function rutasSistemaLlaves(): Ruta[] {
       metodo: 'POST',
       ruta: /^\/api\/opciones\/(youtube|meta)$/,
       manejador: async ({ req, res, p: op }) => {
-        const { llave } = await body<{ llave: string | null }>(req)
+        const { llave } = await body(req, CuerpoLlave)
         try {
           send(
             res,
@@ -145,6 +150,9 @@ export function rutasSistemaLlaves(): Ruta[] {
     }
   ]
 }
+
+/** Qué instalar (`OpcionesRequisitos.tsx`). */
+export const CuerpoInstalar = z.object({ ids: z.array(z.string()).optional(), skill: z.string().optional() })
 
 /** Los requisitos: qué falta e instalarlo. */
 export function rutasSistemaRequisitos(c: Contexto): Ruta[] {
@@ -169,7 +177,7 @@ export function rutasSistemaRequisitos(c: Contexto): Ruta[] {
       metodo: 'POST',
       ruta: '/api/requisitos/instalar',
       manejador: async ({ req, res }) => {
-        const { ids, skill } = await body<{ ids?: string[]; skill?: string }>(req)
+        const { ids, skill } = await body(req, CuerpoInstalar)
         send(res, 200, await instalar(c.APP, ids, skill))
         return true
       }
@@ -177,7 +185,10 @@ export function rutasSistemaRequisitos(c: Contexto): Ruta[] {
   ]
 }
 
-/** Abrir un archivo con el sistema y reiniciar el servidor. Van al final de la tabla. */
+/** Lo que se señala (`Final.tsx`, `EntregaPieza.tsx`, `TusCambios.tsx`, `Timeline.tsx`): solo la ruta. */
+export const CuerpoAbrir = z.object({ path: z.string() })
+
+/** Señalar un archivo en su carpeta y reiniciar el servidor. Van al final de la tabla. */
 export function rutasSistemaAbrirReiniciar(c: Contexto): Ruta[] {
   return [
     {
@@ -185,26 +196,10 @@ export function rutasSistemaAbrirReiniciar(c: Contexto): Ruta[] {
       metodo: 'POST',
       ruta: '/api/open',
       manejador: async ({ req, res }) => {
-        const { path: target, abrir } = await body<{ path: string; abrir?: boolean }>(req)
-        // El frontend une con `/`, que en Linux y Mac es el separador; en Windows el Explorador y `start` piden `\`.
-        const p = process.platform === 'win32' ? target.replaceAll('/', '\\') : target
-        // `abrir` lo abre con su app (el navegador, para un `.html`); si no, solo se señala en su carpeta: el Explorador
-        // y el Finder saben; en Linux se abre la carpeta que lo tiene.
-        const [programa, args] = abrir
-          ? process.platform === 'win32'
-            ? ['cmd.exe', ['/c', 'start', '""', `"${p}"`]]
-            : process.platform === 'darwin'
-              ? ['open', [p]]
-              : ['xdg-open', [p]]
-          : process.platform === 'win32'
-            ? ['explorer.exe', [`/select,${p}`]]
-            : process.platform === 'darwin'
-              ? ['open', ['-R', p]]
-              : ['xdg-open', [existsSync(p) && statSync(p).isDirectory() ? p : dirname(p)]]
-        spawn(programa, args, { detached: true, stdio: 'ignore' })
-          .on('error', () => {})
-          .unref()
-        send(res, 200, { ok: true })
+        // Solo señala, y solo dentro de las carpetas de Hermit (`server/abrir.ts`).
+        const { path } = await body(req, CuerpoAbrir)
+        const r = revelar(path, raicesAbrir(c))
+        send(res, r.status, r.body)
         return true
       }
     },

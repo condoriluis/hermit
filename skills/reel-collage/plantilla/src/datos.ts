@@ -1,4 +1,5 @@
 import voz from "../public/voz.json";
+import lista from "./textos.json";
 
 // El formato del reel, el de la línea `Formato:` del mensaje: lo pone `nuevo.py --formato` y lo leen la composición y
 // los scripts (comun.py). Un reel se compone en uno solo desde el principio; cómo va cada plano en cada uno, en
@@ -50,3 +51,28 @@ export const ESCENAS = [
   { nombre: "fondo", f0: ini(PRIMERA_DEL_SKETCH), f1: SALE },
   { nombre: "pared", f0: SALE, f1: DURACION },
 ];
+
+// ---- Los textos en pantalla
+// Los comentarios y los letreros del reel son una lista de datos (`textos.json`), no JSX: los dibuja `Textos`
+// (piezas.tsx) y los declara para el Editor `declarar.py` (con `escribir.mjs`), así que el video y el Editor dicen lo
+// mismo. Cada uno entra y sale en un momento de la voz: `{ "ini": i }`, `{ "fin": i }` o `{ "palabra": [i, "patea"] }`
+// (los de arriba); sin `desde`, desde el principio, y sin `hasta`, hasta el final. Cómo: «Los textos» de ESCENAS.md.
+type Momento = { ini: number } | { fin: number } | { palabra: [number, string] };
+// Los campos de cada tipo, todos obligatorios: lo que la fila del Editor dice es justo lo que el video dibuja.
+const CAMPOS = { tarjeta: ["usuario", "hace", "texto", "likes"], texto: ["texto"] } as const;
+type Campos = { tipo: "tarjeta"; usuario: string; hace: string; texto: string; likes: string } | { tipo: "texto"; texto: string };
+type Entrada = Campos & { id: string; desde?: Momento; hasta?: Momento; y?: number };
+export type Texto = Campos & { id: string; desde: number; hasta: number; y?: number };
+const cuadro = (m: Momento) => ("ini" in m ? ini(m.ini) : "fin" in m ? fin(m.fin) : palabra(m.palabra[0], m.palabra[1]));
+export const TEXTOS: Texto[] = (lista as unknown as Entrada[]).map(({ desde, hasta, ...t }) => {
+  const d = desde ? cuadro(desde) : 0;
+  const h = hasta ? cuadro(hasta) : DURACION;
+  // El tipo se lee como llega de la lista (un texto cualquiera), antes de que el tipo de la entrada lo acote: así un
+  // tipo que no es ninguno de los dos se puede nombrar en el error.
+  const { id, tipo }: { id: string; tipo: string } = t;
+  if (tipo !== "tarjeta" && tipo !== "texto") throw new Error(`textos.json: "${id}" es de tipo "${tipo}" (tarjeta o texto)`);
+  const falta = CAMPOS[t.tipo].filter((c) => typeof (t as Record<string, unknown>)[c] !== "string");
+  if (falta.length) throw new Error(`textos.json: a "${t.id}" (${t.tipo}) le falta ${falta.join(", ")}`);
+  if (h <= d) throw new Error(`textos.json: "${t.id}" sale (${h}) antes de entrar (${d})`);
+  return { ...t, desde: d, hasta: h };
+});
