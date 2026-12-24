@@ -27,7 +27,9 @@ export const instagram: ModuloRed = {
   },
 
   async token(nuevo) {
-    const r = nuevo ? await nube<{ cuenta: string }>('/token', { method: 'PUT', body: JSON.stringify({ token: nuevo }) }) : await nube<{ cuenta: null }>('/token', { method: 'DELETE' })
+    const r = nuevo
+      ? await nube<{ cuenta: string }>('/token', { method: 'PUT', body: JSON.stringify({ token: nuevo }) })
+      : await nube<{ cuenta: null }>('/token', { method: 'DELETE' })
     return r.cuenta
   },
 
@@ -38,23 +40,35 @@ export const instagram: ModuloRed = {
     // salió, aunque diga que falló (lo de después de publicar).
     const caption = [p.texto, p.tags.map((x) => `#${x}`).join(' ')].filter(Boolean).join('\n\n')
     if (p.reintento) {
-      const ya = (await nube<{ ref: string; estado: string; media?: string; cuando: number }[]>('/publicaciones')).find((i) => i.ref === p.ref)
+      const ya = (await nube<{ ref: string; estado: string; media?: string; cuando: number }[]>('/publicaciones')).find(
+        (i) => i.ref === p.ref
+      )
       if (ya && (ya.estado !== 'error' || ya.media)) {
         // Cambió de hora («Pasar al ritmo nuevo», `mueve`) y aún no sale: se deja otra vez con la nueva, sin subirlo. A
         // pocos minutos de su hora se queda la que tenía: podría estar saliendo.
         const cuando = enFecha(p.cuando)
         if (ya.cuando === cuando) return
-        if (ya.media || ya.estado === 'publicado' || ya.cuando - Date.now() < 5 * 60000) return { cuando: fechaRitmo(new Date(ya.cuando)) }
+        if (ya.media || ya.estado === 'publicado' || ya.cuando - Date.now() < 5 * 60000)
+          return { cuando: fechaRitmo(new Date(ya.cuando)) }
         await nube(`/publicaciones/${p.ref}`, { method: 'PUT', body: JSON.stringify({ caption, cuando }) })
         return
       }
     }
     // En un reintento el video puede estar ya arriba: no se sube otra vez. Si no, se sube el del disco, que tiene que ser
     // el mismo que se puso en la cola: el texto es de ese.
-    const arriba = p.reintento && (await nube(`/videos/${p.ref}`, { method: 'HEAD' }).then(() => true, () => false))
-    if (!arriba && huella(p.ruta) !== p.huella) throw new Error('La nube no tiene el video, y en el disco ya no está (o cambió): no se puede reintentar.')
+    const arriba =
+      p.reintento &&
+      (await nube(`/videos/${p.ref}`, { method: 'HEAD' }).then(
+        () => true,
+        () => false
+      ))
+    if (!arriba && huella(p.ruta) !== p.huella)
+      throw new Error('La nube no tiene el video, y en el disco ya no está (o cambió): no se puede reintentar.')
     if (!arriba) await subir(p.ref, p.ruta)
-    await nube(`/publicaciones/${p.ref}`, { method: 'PUT', body: JSON.stringify({ caption, cuando: enFecha(p.cuando) }) })
+    await nube(`/publicaciones/${p.ref}`, {
+      method: 'PUT',
+      body: JSON.stringify({ caption, cuando: enFecha(p.cuando) })
+    })
   },
 
   // Se borra de la nube con su video: si aún no salió, ya no sale.
