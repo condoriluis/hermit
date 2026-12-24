@@ -20,7 +20,7 @@ export type Medida = { ancho: number; alto: number }
 export type Punto = { x: number; y: number }
 /** Una esquina de la caja: el lado de su eje horizontal (-1, izquierda) y del vertical (-1, arriba). */
 export type Esquina = { sx: 1 | -1; sy: 1 | -1 }
-/** Dónde van las guías del imán, en píxeles del cuadro: líneas verticales (`x`) y horizontales (`y`). */
+/** Dónde van las guías del imán en el cuadro: líneas verticales (`x`) y horizontales (`y`). */
 export type Guias = { x: number[]; y: number[] }
 export type Gesto = { caja: CajaDeImagen; guias: Guias }
 
@@ -28,6 +28,25 @@ export type Gesto = { caja: CajaDeImagen; guias: Guias }
 export const IMAN = 6
 /** Los grados de cada paso al girar con Shift. */
 export const PASO_GIRO = 15
+
+/**
+ * Un punto de la pantalla en píxeles de un cuadro de `marco`, mida lo que mida ahora en la pantalla (`cuadro`). Un gesto
+ * cuenta siempre con el marco en que empezó: si el monitor cambia de tamaño a medias, sigue bajo el puntero.
+ */
+export const enMarco = (
+  { x, y }: Punto,
+  cuadro: { left: number; top: number; width: number; height: number },
+  marco: Medida
+): Punto => ({
+  x: ((x - cuadro.left) / cuadro.width) * marco.ancho,
+  y: ((y - cuadro.top) / cuadro.height) * marco.alto
+})
+
+/** Las guías en porcentajes del cuadro, para dibujarlas en su sitio aunque cambie de tamaño. */
+export const enPorcentajes = ({ x, y }: Guias, marco: Medida): Guias => ({
+  x: x.map((n) => (n / marco.ancho) * 100),
+  y: y.map((n) => (n / marco.alto) * 100)
+})
 
 const SIN_GUIAS: Guias = { x: [], y: [] }
 

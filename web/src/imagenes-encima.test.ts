@@ -22,6 +22,8 @@ import {
   duplicarImagen,
   empujar,
   enElCuadro,
+  enMarco,
+  enPorcentajes,
   escalar,
   type Esquina,
   filasDeImagenes,
@@ -78,6 +80,28 @@ test('el imán lleva los bordes y el centro a los del cuadro, con su guía, y se
   assert.deepEqual(mover(cajaDe(imagen({ ancho: 1 })), { x: 3, y: 90 }, MARCO, true).guias.x, [180, 0, 360])
   // Girada 90°, sus bordes son los de lo que ocupa: 120 de ancho.
   assert.equal(mover(cajaDe(imagen({ rotacion: 90 })), { x: 118, y: 90 }, MARCO, true).caja.x, 300)
+})
+
+test('si el monitor cambia de tamaño a medio arrastre, la imagen sigue bajo el puntero y la guía en el centro', () => {
+  const im = imagen({ x: 0.4, y: 0.4, rotacion: 20 })
+  // El cuadro donde empieza el gesto y el mismo, más chico y en otro sitio, cuando acaba.
+  const antes = { left: 500, top: 100, width: MARCO.ancho, height: MARCO.alto }
+  const ahora = { left: 512, top: 100, width: 324, height: 576 }
+  const en = (cuadro: typeof antes, x: number, y: number) => ({
+    x: cuadro.left + x * cuadro.width,
+    y: cuadro.top + y * cuadro.height
+  })
+  const mueve = (x: number, y: number, iman: boolean) => {
+    const p = enMarco(en(antes, 0.45, 0.42), antes, MARCO)
+    const q = enMarco(en(ahora, x, y), ahora, MARCO)
+    return mover(cajaDe(im), { x: q.x - p.x, y: q.y - p.y }, MARCO, iman)
+  }
+  // Agarrada a un 5 % y un 2 % de su centro, ahí sigue.
+  const nueva = conCaja(im, cajaDe(im), mueve(0.65, 0.32, false).caja, MARCO, FOTO)
+  assert.deepEqual([nueva.x, nueva.y], [0.6, 0.3])
+  const alCentro = mueve(0.555, 0.523, true)
+  assert.deepEqual([alCentro.caja.x, alCentro.caja.y], [180, 320])
+  assert.deepEqual(enPorcentajes(alCentro.guias, MARCO), { x: [50], y: [50] })
 })
 
 test('cambiar de tamaño: la esquina de enfrente no se mueve y la proporción queda, también girada', () => {

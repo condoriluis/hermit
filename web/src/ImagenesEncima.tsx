@@ -4,6 +4,8 @@ import { Icono } from './Iconos'
 import {
   conCaja,
   empujar,
+  enMarco,
+  enPorcentajes,
   escalar,
   type Esquina,
   type Gesto,
@@ -162,29 +164,36 @@ export function MandosImagen({
   type Vista = (typeof cajas)[number]
   const suya = cajas.find((v) => v.im.id === elegida)
 
-  /** Un arrastre desde `e`: `gesto` da la caja nueva con lo que se movió el puntero desde que se apretó. */
+  /**
+   * Un arrastre desde `e`: `gesto` da la caja nueva con lo que se movió el puntero (`d`) desde donde se apretó (`p`), en
+   * píxeles del marco con el que empezó.
+   */
   function arrastrar(
     e: React.PointerEvent<HTMLElement>,
     { im, medida, caja }: Vista,
-    gesto: (d: Punto, o: { mayus: boolean; iman: boolean }) => Gesto
+    gesto: (d: Punto, o: { mayus: boolean; iman: boolean; p: Punto }) => Gesto
   ) {
-    if (e.button !== 0) return
+    const cuadro = capa.current
+    if (e.button !== 0 || !cuadro) return
     e.preventDefault()
     e.stopPropagation()
-    capa.current?.querySelector<HTMLElement>(`[data-id="${im.id}"]`)?.focus({ preventScroll: true })
+    cuadro.querySelector<HTMLElement>(`[data-id="${im.id}"]`)?.focus({ preventScroll: true })
     onElegir(im.id)
-    const inicio = { x: e.clientX, y: e.clientY }
+    const aqui = (ev: { clientX: number; clientY: number }) =>
+      enMarco({ x: ev.clientX, y: ev.clientY }, cuadro.getBoundingClientRect(), marco)
+    const p = aqui(e)
     let movido = false
     iniciarArrastrePuntero(e.currentTarget, e.pointerId, {
       onMover: (ev) => {
-        const d = { x: ev.clientX - inicio.x, y: ev.clientY - inicio.y }
+        const q = aqui(ev)
+        const d = { x: q.x - p.x, y: q.y - p.y }
         if (!movido) {
           if (Math.hypot(d.x, d.y) <= UMBRAL_ARRASTRE) return
           movido = true
           onAgarrar()
         }
-        const g = gesto(d, { mayus: ev.shiftKey, iman: iman && !ev.ctrlKey && !ev.metaKey })
-        setGuias(g.guias)
+        const g = gesto(d, { mayus: ev.shiftKey, iman: iman && !ev.ctrlKey && !ev.metaKey, p })
+        setGuias(enPorcentajes(g.guias, marco))
         onCambiar(conCaja(im, caja, g.caja, marco, medida))
       },
       onFin: () => {
@@ -266,19 +275,17 @@ export function MandosImagen({
           ))}
           <MandoGirar
             lugar={lugarDeGirar(suya.caja, marco, LEJOS_DE_GIRAR)}
-            onPointerDown={(e) => {
-              const r = capa.current?.getBoundingClientRect()
-              const p = { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) }
-              arrastrar(e, suya, (d, o) => girar(suya.caja, p, { x: p.x + d.x, y: p.y + d.y }, o.mayus))
-            }}
+            onPointerDown={(e) =>
+              arrastrar(e, suya, (d, { p, mayus }) => girar(suya.caja, p, { x: p.x + d.x, y: p.y + d.y }, mayus))
+            }
           />
         </div>
       )}
       {guias?.x.map((x) => (
-        <span key={`x${x}`} className="guia-imagen vertical" style={{ left: x }} />
+        <span key={`x${x}`} className="guia-imagen vertical" style={{ left: `${x}%` }} />
       ))}
       {guias?.y.map((y) => (
-        <span key={`y${y}`} className="guia-imagen horizontal" style={{ top: y }} />
+        <span key={`y${y}`} className="guia-imagen horizontal" style={{ top: `${y}%` }} />
       ))}
     </div>
   )
