@@ -7,7 +7,7 @@
  * de siempre. Rutas:
  *
  *   GET  /api/recortes?sesion=<id> | ?ruta=<video>   → los clips del proyecto, sus duraciones y lo guardado
- *   POST /api/recortes            {sesion|ruta, recortes} → guarda recortes.json
+ *   POST /api/recortes            {sesion|ruta, recortes, huella?} → guarda recortes.json (409 si cambió desde `huella`)
  *   POST /api/recortes/rearmar    {sesion|ruta, formato?, exportar?, soloAudio?, audioId?} → lanza `unir.py` en
  *                                 segundo plano y devuelve al momento; con `soloAudio` ('wav' | 'm4a') exporta solo el
  *                                 audio (Spec 15.L): la mezcla entera o, con `audioId`, ese audio de la línea
@@ -207,7 +207,8 @@ const PedidoVoz = z.object({
   ...DONDE,
   voces: z.unknown().optional(),
   clip: z.unknown().optional(),
-  indice: z.unknown().optional()
+  indice: z.unknown().optional(),
+  huella: z.string().optional()
 })
 const PedidoNuevo = z.object({
   cardId: z.string().optional(),
@@ -234,7 +235,7 @@ const PedidoEditor = z.object({
  * Guardar pide `recortes`: sin él se escribiría un proyecto vacío encima del bueno. Dentro cabe cualquier campo, de una
  * versión vieja o de una que aún no existe: las funciones `normalizar…` guardan lo que conocen y dejan fuera lo demás.
  */
-const PedidoGuardar = PedidoEditor.extend({ recortes: OBJETO })
+const PedidoGuardar = PedidoEditor.extend({ recortes: OBJETO, huella: z.string().optional() })
 /** El tope de lo que guarda el Editor: un video de horas, con sus subtítulos línea a línea, son pocos MB. */
 const MAX_EDITOR = 16 * 1024 * 1024
 
@@ -1232,6 +1233,39 @@ const huellaDe = (proyecto: string, clips: { t: number }[]): string =>
       (f) => statSync(join(proyecto, f), { throwIfNoEntry: false })?.mtimeMs
     )
   ].join()
+
+/**
+ * La marca de lo guardado de un proyecto (issue 361): todo lo que el Editor lee y vuelve a escribir. El GET la da, el
+ * guardado la devuelve, y si ya no es la misma, alguien escribió en medio. Es del contenido y no de la fecha: también ve
+ * lo que se cambió a mano en la carpeta, y escribir lo mismo no es un cambio.
+ */
+function huellaGuardada(proyecto: string): string {
+  const h = createHash('sha256')
+  const archivo = (f: string) => {
+    try {
+      h.update(readFileSync(join(proyecto, f)))
+    } catch {}
+    h.update(`\0${f}\0`)
+  }
+  archivo('recortes.json')
+  // Las capas del estilo: lo declarado, y lo cambiado encima (`guardarCapasDelEstilo`).
+  archivo(join('src', 'edicion.json'))
+  h.update(JSON.stringify(capasDe(proyecto)))
+  try {
+    for (const f of readdirSync(join(proyecto, 'voces')).sort()) if (f.endsWith('.json')) archivo(join('voces', f))
+  } catch {}
+  return h.digest('hex').slice(0, 16)
+}
+
+/**
+ * Lo que contesta un guardado hecho sobre algo que ya no es lo guardado, sin escribir nada: el Editor lo lee otra vez y
+ * junta las dos ediciones (`juntarEdiciones`). Sin `huella` (una página de antes, un script) se guarda como siempre. Se
+ * mira justo antes de escribir, sin esperas en medio.
+ */
+const cambioEnMedio = (proyecto: string, huella: string | undefined) => {
+  const ahora = huella === undefined ? huella : huellaGuardada(proyecto)
+  return ahora === huella ? undefined : { error: 'La edición cambió mientras tanto.', huella: ahora }
+}
 
 /** El GET medido hace un momento sigue valiendo: los clips no cambiaron ni los ajustes. */
 const medidas = new Map<string, { huella: string; modo: ModoProyecto; clips: Clip[] }>()
@@ -2563,10 +2597,13 @@ export function recortes(
       )
       if (!actual) return json(res, 404, { error: 'Este video no tiene voz generada.' })
       const nuevas = vocesAGuardar(actual, d.voces, await vozEnMp4(p.proyecto, actual))
+      const cambio = cambioEnMedio(p.proyecto, d.huella)
+      if (cambio) return json(res, 409, cambio)
       if ('error' in nuevas) return json(res, 400, { error: nuevas.error })
-      if (escribirVoces(p.proyecto, actual, nuevas))
-        avisar?.({ type: 'recortes', proyecto: p.proyecto, evento: 'timeline' })
-      return json(res, 200, { ok: true, voces: nuevas })
+      const escrito = escribirVoces(p.proyecto, actual, nuevas)
+      const huella = huellaGuardada(p.proyecto)
+      if (escrito) avisar?.({ type: 'recortes', proyecto: p.proyecto, evento: 'timeline', huella })
+      return json(res, 200, { ok: true, voces: nuevas, huella })
     }
     const esGet = url.pathname === '/api/recortes' && req.method === 'GET'
     const esTimelineGet =
@@ -2669,6 +2706,7 @@ export function recortes(
 
     let donde: Donde
     let recs: unknown
+    let huellaPedida: string | undefined
     let cardIdPeticion: string | undefined
     let medio: { origen?: unknown; id?: unknown } = {}
     let formatoPeticion: unknown
@@ -2678,9 +2716,14 @@ export function recortes(
     if (esGet || esTimelineGet || esAudios || esEstado || esTiras || esHoja || esOnda) {
       donde = dondeDe()
     } else {
-      const d = await cuerpo(req, esGuardar ? PedidoGuardar : PedidoEditor, { max: MAX_EDITOR })
+      const d: z.output<typeof PedidoEditor> & { huella?: string } = await cuerpo(
+        req,
+        esGuardar ? PedidoGuardar : PedidoEditor,
+        { max: MAX_EDITOR }
+      )
       donde = { sesion: d.sesion, ruta: d.ruta, proyecto: d.proyecto, video: d.video }
       recs = d.recortes
+      huellaPedida = d.huella
       cardIdPeticion = d.cardId
       medio = { origen: d.origen, id: d.id }
       formatoPeticion = d.formato
@@ -2819,6 +2862,8 @@ export function recortes(
       // Al abrir el proyecto (la primera lectura del Editor, aún sin historial de deshacer) se borran las copias del
       // panel Medios que ya no usa ningún audio guardado. Nunca mientras se exporta: el export las está leyendo.
       if (url.searchParams.get('abrir') === '1' && !corriendo.has(proyecto)) await limpiarCopias(proyecto)
+      // Antes de leer: si algo cambia a mitad de la lectura, la marca es la vieja y el siguiente guardado vuelve a leer.
+      const huella = huellaGuardada(proyecto)
       const { modo, clips } = await clipsMedidos(proyecto)
       const nombres = new Set(clips.map((c) => c.nombre))
       const duraciones = duracionesDe(clips)
@@ -2958,6 +3003,7 @@ export function recortes(
       return (
         json(res, 200, {
           proyecto,
+          huella,
           modo,
           ...(p.videos ? { video: p.video, videos: p.videos } : {}),
           clips: clipsRespuesta,
@@ -3058,12 +3104,7 @@ export function recortes(
           : []
       if (!lista.length) return (json(res, 400, { error: 'Envía `accion` o `acciones`.' }), true)
 
-      const { clipsBase, doc: inicial } = await leerDocumento(proyecto)
-      if (!clipsBase.length && !inicial.fuentes)
-        return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
-
       const revision = join(proyecto, 'revision')
-      mkdirSync(revision, { recursive: true })
       const logAcc = join(revision, 'acciones.jsonl')
       const llavesPrevias = new Set<string>()
       try {
@@ -3073,6 +3114,26 @@ export function recortes(
           if (typeof obj.idempotencyKey === 'string' && obj.idempotencyKey) llavesPrevias.add(obj.idempotencyKey)
         }
       } catch {}
+
+      // Lo que espera va antes de leer el documento: lo que dura cada archivo que añade `addMedia`, por su ruta relativa
+      // (`medioDelProyecto`). Leído el documento, nada espera hasta escribirlo, y lo que la persona guarde mientras no se
+      // pisa (issue 361).
+      const largos: Record<string, number> = {}
+      const rutas = new Map<AccionTimeline, string>()
+      try {
+        for (const a of lista)
+          if (a?.tipo === 'addMedia' && !llavesPrevias.has(String(a.idempotencyKey ?? '').trim()))
+            rutas.set(a, await medioDelProyecto(proyecto, a, largos))
+      } catch (e) {
+        return (json(res, 400, { error: mensaje(e) }), true)
+      }
+      let leido: { huella: string; documento: Awaited<ReturnType<typeof leerDocumento>> }
+      do leido = { huella: huellaGuardada(proyecto), documento: await leerDocumento(proyecto) }
+      while (leido.huella !== huellaGuardada(proyecto))
+      const { clipsBase, doc: inicial } = leido.documento
+      if (!clipsBase.length && !inicial.fuentes)
+        return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
+      mkdirSync(revision, { recursive: true })
 
       let docActual = inicial
       // Los ids de las capas del estilo: un texto propio no toma uno (se vería como la capa y guardar lo dejaría caer).
@@ -3085,8 +3146,6 @@ export function recortes(
         clipsBase.map((c) => c.nombre)
       )
       let vocesActuales = vocesIniciales
-      // Lo que dura cada archivo que añade `addMedia`, por su ruta relativa: lo mide `medioDelProyecto`.
-      const largos: Record<string, number> = {}
       let docCambiado = false
       const regenPedidas: { clip: string; indice: number }[] = []
       const resultados: {
@@ -3111,7 +3170,7 @@ export function recortes(
             })
             continue
           }
-          const accion = a?.tipo === 'addMedia' ? { ...a, ruta: await medioDelProyecto(proyecto, a, largos) } : a
+          const accion = a?.tipo === 'addMedia' ? { ...a, ruta: rutas.get(a) ?? a.ruta } : a
           const r = aplicarAccionTimeline(
             { clipsBase, doc: docActual, voces: vocesActuales, largos },
             conIdPropio(accion, docActual.textos ?? [], declaradosAcc)
@@ -3163,7 +3222,8 @@ export function recortes(
       }
       const vocesCambiadas =
         !!vocesIniciales && !!vocesActuales && escribirVoces(proyecto, vocesIniciales, vocesActuales)
-      if (docCambiado || vocesCambiadas) avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
+      if (docCambiado || vocesCambiadas)
+        avisar?.({ type: 'recortes', proyecto, evento: 'timeline', huella: huellaGuardada(proyecto) })
 
       // Las líneas que pidió regenerar, de una en una y con lo de arriba ya escrito (la línea nueva es la que suena).
       for (const rv of regenPedidas) {
@@ -3228,6 +3288,8 @@ export function recortes(
       // Lo cambiado en las capas editables del estilo va a la edición del video (`public/edicion.json`), que su render
       // lee: no a `recortes.json`, que quemaría la capa otra vez encima.
       const { textos: filas, subtitulos: lineas } = payload as { textos?: unknown; subtitulos?: unknown }
+      const cambio = cambioEnMedio(proyecto, huellaPedida)
+      if (cambio) return (json(res, 409, cambio), true)
       const edicion = guardarCapasDelEstilo(proyecto, filas, lineas)
       // Las filas de referencia (los subtítulos que la skill ya quemó en el video) tampoco se guardan: vuelven a
       // armarse de la declaración en cada GET, con sus marcas y tiempos de la voz medida. Una lista vacía solo guarda
@@ -3275,9 +3337,20 @@ export function recortes(
         )
       )
       medidas.delete(proyecto) // lo guardado cambia la huella: la próxima lectura lo mide de nuevo
-      avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
+      const huella = huellaGuardada(proyecto)
+      avisar?.({ type: 'recortes', proyecto, evento: 'timeline', huella })
       return (
-        json(res, 200, { ok: true, orden, audios, formato, exportar, textos, subtitulos: subtitulos ?? [], edicion }),
+        json(res, 200, {
+          ok: true,
+          huella,
+          orden,
+          audios,
+          formato,
+          exportar,
+          textos,
+          subtitulos: subtitulos ?? [],
+          edicion
+        }),
         true
       )
     }

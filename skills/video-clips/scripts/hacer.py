@@ -416,6 +416,19 @@ def editado(carpeta: Path) -> bool:
     return recortes.is_file() and sha(recortes) != leer_json(carpeta / "revision" / "clip.json").get("recortes")
 
 
+def portada_de(nombre: str) -> Path | None:
+    """La portada de un clip: la suya en `portada/<archivo>.png` o la compartida del proyecto."""
+    return next((PROYECTO / p for p in [f"portada/{nombre}.png", f"portada/{nombre}.jpg", "portada.png",
+                                        "public/portada.png", "portada/portada.png", "portada/portada.jpg"]
+                 if (PROYECTO / p).is_file()), None)
+
+
+def poner_portada(final: Path, portada: Path) -> str | None:
+    """La pega de primer cuadro. Devuelve su huella, la `portada` de `clip.json`; nada si no se pudo."""
+    r = subprocess.run(["node", str(BASE / "portada.mjs"), str(final), str(portada)], check=False)
+    return None if r.returncode else sha(portada)
+
+
 def main() -> None:
     formato = formato_arg or "vertical"
     if formato not in FORMATOS:
@@ -477,17 +490,20 @@ def main() -> None:
         # De qué sale este clip. Si es lo mismo que la última vez no se rehace, aunque otro corte haya cambiado.
         hecho_de = {"corte": c, "formato": formato, "fuente": str(datos["fuente"]).strip()}
         antes = leer_json(carpeta / "revision" / "clip.json")
-        suyas = [p for ext in ("png", "jpg") if (p := PROYECTO / "portada" / f"{final.stem}.{ext}").is_file()]
         if final.exists() and k + 1 not in otra_vez:
             t = final.stat().st_mtime
-            portada_nueva = any(p.stat().st_mtime > t for p in suyas)
             if antes and all(antes.get(x) == v for x, v in hecho_de.items()) \
                     and (carpeta / "revision" / "maestro-01.mp4").is_file():
-                if portada_nueva and alto > ancho:
-                    subprocess.run(["node", str(BASE / "portada.mjs"), str(final), str(suyas[0])], check=False)
+                # La portada se compara por lo que es y no por su fecha, que cambia al copiar la carpeta. Si se quitó su
+                # archivo, el clip se queda con la que lleva.
+                propia = portada_de(final.stem) if alto > ancho else None
+                if propia and sha(propia) != antes.get("portada") and (puesta := poner_portada(final, propia)):
+                    guardar(carpeta / "revision" / "clip.json", {**antes, "portada": puesta})
                     print(f"  {slug}: con su portada nueva")
                 continue
             # Uno de antes de la issue 371 no dice de qué salió: se rehace si `cortes.json` o su portada son más nuevos.
+            suyas = [PROYECTO / "portada" / f"{final.stem}.{ext}" for ext in ("png", "jpg")]
+            portada_nueva = any(p.is_file() and p.stat().st_mtime > t for p in suyas)
             if not antes and not portada_nueva and t >= (PROYECTO / "cortes.json").stat().st_mtime:
                 continue
         if editado(carpeta) and k + 1 not in otra_vez:
@@ -532,11 +548,9 @@ def main() -> None:
         # La portada del clip en vertical (PORTADA.md de video-base): la suya en `portada/<archivo>.png`, la
         # compartida del proyecto (`portada.png`, `public/portada.png`, `portada/portada.*`), o una generada del
         # propio clip con su gancho de título. En horizontal no entra: la suya es la miniatura de YouTube.
+        puesta = None
         if alto > ancho:
-            propia = next((PROYECTO / p for p in [f"portada/{final.stem}.png", f"portada/{final.stem}.jpg",
-                                                  "portada.png", "public/portada.png",
-                                                  "portada/portada.png", "portada/portada.jpg"]
-                           if (PROYECTO / p).is_file()), None)
+            propia = portada_de(final.stem)
             if propia is None:
                 # El título de la portada: `portada_titulo` (2 a 5 palabras) o el gancho limpio; la letra es la
                 # del propio clip (Archivo Black, la de la tarjeta de gancho), no la Arial Black por defecto.
@@ -562,10 +576,10 @@ def main() -> None:
                     detalle = (e.stderr or b"").decode("utf-8", "replace").strip().splitlines()
                     print(f"  {slug}: la portada automática no salió ({detalle[-1] if detalle else e}) — el clip va sin ella")
             if propia:
-                subprocess.run(["node", str(BASE / "portada.mjs"), str(final), str(propia)], check=False)
+                puesta = poner_portada(final, propia)
 
         doc = filas(final.stem, gancho, palabras, estilo, ancho, alto, float(c["hasta"]) - float(c["desde"]), formato)
-        dejar_en_editor(carpeta, final, limpio, doc, hecho_de)
+        dejar_en_editor(carpeta, final, limpio, doc, {**hecho_de, "portada": puesta})
 
         # La hoja de ese clip para mirarlo de un vistazo
         hoja_png = hoja(final, revision / f"hoja-{k + 1:02d}-{slug}.png")

@@ -15,6 +15,7 @@ import {
   RANGOS_IMAGEN,
   TOPE_IMAGENES
 } from '../../shared/recortes'
+import { filasEncima, listaEncima } from './filas-encima'
 
 export type Medida = { ancho: number; alto: number }
 export type Punto = { x: number; y: number }
@@ -191,9 +192,8 @@ export function girar(caja: CajaDeImagen, desde: Punto, hasta: Punto, aPasos: bo
 /** Los mismos grados entre -180 y 180, como se guardan. */
 export const grados = (g: number) => ((((g + 180) % 360) + 360) % 360) - 180
 
-/** La imagen cambiada, con lo que se guarda: cada campo en su rango y redondeado, sin lo de por defecto. */
-export const conCambio = (im: ImagenEncima, cambio: Partial<ImagenEncima>): ImagenEncima =>
-  normalizarImagenes([{ ...im, ...cambio }])[0] ?? im
+const lista = listaEncima<ImagenEncima>({ prefijo: 'img', tope: TOPE_IMAGENES, normalizar: normalizarImagenes })
+export const conCambio = lista.conCambio
 
 /** La imagen con sus valores cambiados para que su caja pase de `antes` a `despues`. */
 export function conCaja(
@@ -236,77 +236,18 @@ export const empujar = (im: ImagenEncima, d: Punto, video: Medida): ImagenEncima
     ...(d.y && { y: (Math.round(im.y * video.alto) + d.y) / video.alto })
   })
 
-/* ---------- La línea de tiempo ---------- */
+/* ---------- La línea de tiempo (`filas-encima.ts`) ---------- */
 
-const seSolapan = (a: ImagenEncima, b: ImagenEncima) => a.desde < b.hasta - 1e-6 && b.desde < a.hasta - 1e-6
-
-/**
- * La fila de cada imagen en la línea de tiempo, sin huecos: la suya o, si a esa hora hay otra detrás (`enOrdenDeDibujo`),
- * una más abajo que ella. Así dos que se ven a la vez nunca comparten fila, y la de más abajo es la que va delante.
- */
-export function filasDeImagenes(imagenes: ImagenEncima[]): number[] {
-  const filas: number[] = []
-  const puestas: number[] = []
-  const orden = imagenes.map((_, i) => i).sort((a, b) => (imagenes[a].fila ?? 0) - (imagenes[b].fila ?? 0))
-  for (const i of orden) {
-    const debajo = puestas.filter((j) => seSolapan(imagenes[i], imagenes[j])).map((j) => filas[j] + 1)
-    filas[i] = Math.max(imagenes[i].fila ?? 0, ...debajo)
-    puestas.push(i)
-  }
-  const usadas = [...new Set(filas)].sort((a, b) => a - b)
-  return filas.map((f) => usadas.indexOf(f))
-}
-
-/**
- * La lista con la imagen `id` movida a `desde` y a la fila `fila` de las que se ven. En una fila ocupada a esa hora,
- * subir la pone detrás de la que estaba, y bajar, delante. `imagenes` es la lista como estaba al empezar a arrastrar:
- * pasar por encima de otra no la cambia.
- */
-export function moverEnLinea(imagenes: ImagenEncima[], id: string, desde: number, fila: number): ImagenEncima[] {
-  const i = imagenes.findIndex((im) => im.id === id)
-  if (i < 0) return imagenes
-  const filas = filasDeImagenes(imagenes)
-  const im = imagenes[i]
-  const movida = conCambio(im, { desde, hasta: Math.max(0, desde) + im.hasta - im.desde, fila })
-  const conFilas = imagenes.map((x, j) => (j === i ? movida : conCambio(x, { fila: filas[j] })))
-  if (fila === filas[i]) return conFilas
-  const otras = conFilas.filter((x) => x !== movida)
-  return fila < filas[i] ? [movida, ...otras] : [...otras, movida]
-}
-
-/** La lista con la imagen `id` cambiada. */
-export const cambiarImagen = (imagenes: ImagenEncima[], id: string, cambio: (im: ImagenEncima) => ImagenEncima) =>
-  imagenes.map((im) => (im.id === id ? cambio(im) : im))
+export const filasDeImagenes = filasEncima
+export const moverEnLinea = lista.mover
+export const cambiarImagen = lista.cambiar
 
 /** Cómo se llama una imagen en el Editor: su nombre o, sin él, el de su archivo. */
 export const nombreDeImagen = (im: Pick<ImagenEncima, 'nombre' | 'src'>) =>
   im.nombre || im.src.slice(im.src.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
 
-/** El primer id libre, como el que pone `addMedia` del agente. */
-function idNuevo(imagenes: ImagenEncima[]): string {
-  let n = 1
-  while (imagenes.some((im) => im.id === `img-${n}`)) n++
-  return `img-${n}`
-}
-
-/** Añade una imagen delante de las que se ven a su hora. `undefined` si ya no caben más. */
-function anadir(
-  imagenes: ImagenEncima[],
-  nueva: Omit<Partial<ImagenEncima>, 'id'>
-): { imagenes: ImagenEncima[]; imagen: ImagenEncima } | undefined {
-  const [im] = normalizarImagenes([{ ...nueva, id: idNuevo(imagenes) }])
-  if (!im || imagenes.length >= TOPE_IMAGENES) return undefined
-  const fila = Math.max(im.fila ?? 0, ...imagenes.filter((x) => seSolapan(x, im)).map((x) => x.fila ?? 0))
-  const imagen = conCambio(im, { fila })
-  return { imagenes: [...imagenes, imagen], imagen }
-}
-
 /** Pone una imagen nueva desde el segundo `en`, con lo de por defecto (`normalizarImagenes`), como `addMedia`. */
 export const ponerEncima = (imagenes: ImagenEncima[], archivo: { src: string; nombre: string }, en: number) =>
-  anadir(imagenes, { ...archivo, desde: en })
+  lista.anadir(imagenes, { ...archivo, desde: en })
 
-/** Duplica la imagen `id`: la copia entra justo después, con todo lo suyo. */
-export function duplicarImagen(imagenes: ImagenEncima[], id: string) {
-  const im = imagenes.find((x) => x.id === id)
-  return im && anadir(imagenes, { ...im, desde: im.hasta, hasta: im.hasta + im.hasta - im.desde })
-}
+export const duplicarImagen = lista.duplicar
