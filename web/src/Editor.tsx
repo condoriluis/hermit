@@ -58,6 +58,7 @@ import {
   piezasDeAudio,
   repartirCarrilesAudio,
   seTapan,
+  topeDeFuente,
   velocidadDe,
   vocesDelElenco,
   type DirTransicion,
@@ -697,6 +698,26 @@ export function Editor(props: PropsDeVideo) {
     rec.setAjustes(fn)
   }
 
+  /**
+   * El imán de un borde que está en el segundo `en` de la línea y se arrastra `dt` segundos: lo que se mueve de verdad y
+   * dónde va su guía. Solo lleva a donde el borde llega, entre sus `topes`: más allá no pega ni hay guía. Sin haberse
+   * movido (un clic en el borde), se queda como estaba.
+   */
+  function imanDeBorde(
+    en: number,
+    dt: number,
+    topes: number[],
+    puntos: number[],
+    opt?: { porSeg: number; sinSnap: boolean }
+  ): { dt: number; guia: number | null } {
+    const alcanza = (t: number) => t > Math.min(...topes) - 0.005 && t < Math.max(...topes) + 0.005
+    if (rec.snap && !opt?.sinSnap && dt && alcanza(en + dt)) {
+      const s = snapTiempo(en + dt, { activo: true, puntos: puntos.filter(alcanza), porSeg: opt?.porSeg ?? 40 })
+      if (s.snapped && alcanza(s.t)) return { dt: s.t - en, guia: s.t }
+    }
+    return { dt, guia: null }
+  }
+
   /** Arrastre de un borde de bloque: `dt` en segundos de la línea (1:1 con los del clip). El borde exterior mueve
    *  `desde`/`hasta`; el interior, el punto de corte que separa dos bloques del mismo clip. */
   function bordeRecorte(
@@ -733,7 +754,7 @@ export function Editor(props: PropsDeVideo) {
         desde: aj.desde,
         hasta: aj.hasta,
         finAuto: c.finAuto ?? c.duracion,
-        dur: c.duracion,
+        dur: topeDeFuente(c),
         finTimeline0,
         seamTimeline0,
         puntosSnap,
@@ -770,23 +791,9 @@ export function Editor(props: PropsDeVideo) {
     // imán solo lleva a donde el borde llega: el tope es el del clip, no lo que dura el video (issue 482).
     const [enLinea0, signo] = ini.corte || lado === 'fin' ? [ini.seamTimeline0, 1] : [ini.finTimeline0, -1]
     const topes = [lo, hi].map((v) => enLinea0 + (signo * (v - v0)) / e.vel)
-    const alcanza = (t: number) => t > Math.min(...topes) - 0.005 && t < Math.max(...topes) + 0.005
-    const objetivo = enLinea0 + signo * dt
-    let dtUse = dt
-    let guia: number | null = null
-    // Sin haberse movido (un clic en el borde), se queda como estaba.
-    if (rec.snap && !opt?.sinSnap && dt && alcanza(objetivo)) {
-      const s = snapTiempo(objetivo, {
-        activo: true,
-        puntos: ini.puntosSnap.filter(alcanza),
-        porSeg: opt?.porSeg ?? 40
-      })
-      if (s.snapped && alcanza(s.t)) {
-        dtUse = signo * (s.t - enLinea0)
-        guia = s.t
-      }
-    }
-    const v = Math.round(clamp(v0 + dtUse * e.vel, lo, hi) * 100) / 100
+    const iman = imanDeBorde(enLinea0, signo * dt, topes, ini.puntosSnap, opt)
+    let guia = iman.guia
+    const v = Math.round(clamp(v0 + signo * iman.dt * e.vel, lo, hi) * 100) / 100
     let next = { ...aj }
     if (ini.corte) {
       const j = ini.corte.i
@@ -1588,21 +1595,19 @@ export function Editor(props: PropsDeVideo) {
     }
     const ini = arrastreAudioRef.current
     if (!ini || ini.id !== a.id) return
-    const finLinea = ini.en + (ini.fin - ini.inicio) / vel
-    let dtUse = dt
-    if (rec.snap && !opt?.sinSnap) {
-      const obj = (lado === 'ini' ? ini.en : finLinea) + dt
-      const s = snapTiempo(obj, { activo: true, puntos: ini.puntosSnap, porSeg: opt?.porSeg ?? 40 })
-      dtUse = s.t - (lado === 'ini' ? ini.en : finLinea)
-      setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
-    } else {
-      setSnapGuia(null)
+    const recorte = (d: number) => moverBorde({ ...item, ...ini }, lado, d, ini.durFuente)
+    // Dónde queda en la línea el borde agarrado; sus topes, los de `moverBorde`, son donde queda si se lleva muy lejos.
+    const queda = (d: number) => {
+      const x = { ...item, ...ini, ...recorte(d) }
+      return lado === 'ini' ? x.en : x.en + Math.max(0.2, durPista(x))
     }
+    const topes = [queda(Number.NEGATIVE_INFINITY), queda(Number.POSITIVE_INFINITY)]
+    const iman = imanDeBorde(queda(0), dt, topes, ini.puntosSnap, opt)
+    setSnapGuia(fase === 'mover' ? iman.guia : null)
+    const cambio = recorte(iman.dt)
     rec.arrastreMover((p) => ({
       ...p,
-      audios: p.audios.map((x) =>
-        x.id === item.id ? { ...x, ...moverBorde({ ...item, ...ini }, lado, dtUse, ini.durFuente) } : x
-      )
+      audios: p.audios.map((x) => (x.id === item.id ? { ...x, ...cambio } : x))
     }))
     if (fase === 'fin') {
       arrastreAudioRef.current = null
@@ -1878,17 +1883,13 @@ export function Editor(props: PropsDeVideo) {
     }
     const ini = arrastreTextoRef.current
     if (!ini || ini.id !== tc.id) return
-    let dtUse = dt
-    if (rec.snap && !opt?.sinSnap) {
-      const obj = (lado === 'ini' ? ini.desde : ini.hasta) + dt
-      const s = snapTiempo(obj, { activo: true, puntos: ini.puntosSnap, porSeg: opt?.porSeg ?? 40 })
-      dtUse = s.t - (lado === 'ini' ? ini.desde : ini.hasta)
-      setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
-    } else setSnapGuia(null)
-
+    // El inicio va del segundo 0 a su mínimo antes del final; el final crece sin tope, también el de una imagen encima.
     const min = MINIMO[tc.tipo]
-    const nIni = lado === 'ini' ? Math.round(clamp(ini.desde + dtUse, 0, ini.hasta - min) * 100) / 100 : ini.desde
-    const nFin = lado === 'fin' ? Math.round(Math.max(ini.desde + min, ini.hasta + dtUse) * 100) / 100 : ini.hasta
+    const [lo, hi] = lado === 'ini' ? [0, ini.hasta - min] : [ini.desde + min, Number.POSITIVE_INFINITY]
+    const iman = imanDeBorde(ini[lado === 'ini' ? 'desde' : 'hasta'], dt, [lo, hi], ini.puntosSnap, opt)
+    setSnapGuia(fase === 'mover' ? iman.guia : null)
+    const v = Math.round(clamp(ini[lado === 'ini' ? 'desde' : 'hasta'] + iman.dt, lo, hi) * 100) / 100
+    const [nIni, nFin] = lado === 'ini' ? [v, ini.hasta] : [ini.desde, v]
     if (tc.tipo === 'imagen') cambiarEncima(tc.id, { desde: nIni, hasta: nFin }, true)
     else if (tc.tipo === 'efecto')
       efectos.cambiar(tc.id, (ef) => conCambioEfecto(ef, { desde: nIni, hasta: nFin }), true)
@@ -3929,7 +3930,9 @@ export function Editor(props: PropsDeVideo) {
                     )}
                     {bloqueSel && (
                       <span className="muted small">
-                        En video: {bloqueSel.d.toFixed(1)} s{clipDatos ? ` de ${clipDatos.duracion.toFixed(1)} s` : ''}
+                        En video: {bloqueSel.d.toFixed(1)} s
+                        {/* Una foto no tiene un largo propio del que usar una parte. */}
+                        {clipDatos && clipDatos.tipo !== 'imagen' ? ` de ${clipDatos.duracion.toFixed(1)} s` : ''}
                       </span>
                     )}
                   </div>
