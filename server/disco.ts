@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import {
   closeSync,
   existsSync,
+  mkdirSync,
   openSync,
   readSync,
   realpathSync,
@@ -12,6 +13,8 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
+import { copyFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { promisify } from 'node:util'
 
 /**
@@ -38,6 +41,12 @@ export function guardar(archivo: string, texto: string | Uint8Array) {
     writeFileSync(archivo, texto)
     rmSync(tmp, { force: true })
   }
+}
+
+/** Copia un archivo, con su carpeta si falta. */
+export async function copiarA(origen: string, destino: string): Promise<void> {
+  mkdirSync(dirname(destino), { recursive: true })
+  await copyFile(origen, destino)
 }
 
 const execFileP = promisify(execFile)
