@@ -207,8 +207,8 @@ siendo la opción de apagado y no cuenta entre las seis. En el ASS cada una tien
 3. El overlay de Remotion alineado al cuadro del video (T2). **Hecho (#209):** 0 de 60 cuadros corridos (antes 20).
 4. Las 17 fuentes, locales, en los tres (T4): la previa sin el servicio de fuentes en línea, Remotion con las 17.
    **Hecho (#103):** la copia única es `skills/video-base/assets/fonts` (viaja con la skill a la Hermit instalada; la
-   interfaz armada la recibe por Vite). La previa y el overlay declaran las 17 con el mismo archivo y peso, y el servicio
-   en línea solo sirve JetBrains Mono fina a la interfaz. Medido con «¿Qué pasó aquí?» clásico a escala 0,4, con y sin
+   interfaz armada la recibe por Vite). La previa y el overlay declaran las 17 con el mismo archivo y peso, y la
+   JetBrains Mono fina, que solo usa la interfaz, va con ella (`web/src/fuentes`, #447). Medido con «¿Qué pasó aquí?» clásico a escala 0,4, con y sin
    red (iguales píxel a píxel), ya con #91: MAD de zona 3,1-5,2 tal cual y 1,5-3,2 con el texto alineado; queda un
    desfase vertical de medio px de video, igual en las 17 (sitio, no la fuente).
 5. El mismo valor por omisión de la animación en los tres; los textos sin el límite del 50 % del ancho; su tamaño propio,

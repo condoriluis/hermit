@@ -10,17 +10,32 @@ import type { Card, ServerPush, SessionMeta } from '../shared/types.ts'
 import type { Sessions } from './sessions.ts'
 
 const vigilantes: { cerrado: boolean; cambio(evento: string, ruta: string): void }[] = []
-;(globalThis as any).__hermitVigilarPrueba = (_ruta: string, _opciones: unknown, cambio: (evento: string, ruta: string) => void) => {
-  const w = Object.assign(new EventEmitter(), { cerrado: false, cambio, close() { w.cerrado = true } })
+;(globalThis as any).__hermitVigilarPrueba = (
+  _ruta: string,
+  _opciones: unknown,
+  cambio: (evento: string, ruta: string) => void
+) => {
+  const w = Object.assign(new EventEmitter(), {
+    cerrado: false,
+    cambio,
+    close() {
+      w.cerrado = true
+    }
+  })
   vigilantes.push(w)
   return w
 }
-registerHooks({ resolve(specifier, context, next) {
-  if (specifier === 'node:fs' && /\/etapas\.ts$/.test(context.parentURL ?? '')) {
-    return { url: 'data:text/javascript,export * from "node:fs";export const watch=(...args)=>globalThis.__hermitVigilarPrueba(...args)', shortCircuit: true }
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'node:fs' && /\/etapas\.ts$/.test(context.parentURL ?? '')) {
+      return {
+        url: 'data:text/javascript,export * from "node:fs";export const watch=(...args)=>globalThis.__hermitVigilarPrueba(...args)',
+        shortCircuit: true
+      }
+    }
+    return next(specifier, context)
   }
-  return next(specifier, context)
-} })
+})
 const { cerrarVigilantesOciosos, etapasApi } = await import('./etapas.ts')
 
 test('los vigilantes activos se conservan; los ociosos se cierran y se reabren al volver al hilo', async (t) => {
@@ -32,11 +47,35 @@ test('los vigilantes activos se conservan; los ociosos se cierran y se reabren a
     assert.equal(dirname(resolve(dir)), resolve(tmpdir()))
     rmSync(dir, { recursive: true, force: true })
   })
-  const meta: SessionMeta = { id: 'hilo', cardId: 'prueba', title: 'Prueba', model: 'claude-prueba', cwd: dir, createdAt: 0, updatedAt: 0, running: false }
-  const card: Card = { id: 'prueba', title: 'Prueba', description: '', cwd: dir, etapas: [{ nombre: 'Guion', listo: '*.md', muestra: '*.md' }] }
+  const meta: SessionMeta = {
+    id: 'hilo',
+    cardId: 'prueba',
+    title: 'Prueba',
+    model: 'claude-prueba',
+    cwd: dir,
+    createdAt: 0,
+    updatedAt: 0,
+    running: false
+  }
+  const card: Card = {
+    id: 'prueba',
+    title: 'Prueba',
+    description: '',
+    cwd: dir,
+    etapas: [{ nombre: 'Guion', listo: '*.md', muestra: '*.md' }]
+  }
   const sessions = { meta: () => meta, list: () => [meta] } as unknown as Sessions
   const avisos: ServerPush[] = []
-  const abrir = () => etapasApi({ method: 'GET' } as IncomingMessage, { writeHead() {}, end() {} } as unknown as ServerResponse, new URL('http://localhost/api/sessions/hilo/etapas'), sessions, [card], (a) => avisos.push(a), async (f) => f)
+  const abrir = () =>
+    etapasApi(
+      { method: 'GET' } as IncomingMessage,
+      { writeHead() {}, end() {} } as unknown as ServerResponse,
+      new URL('http://localhost/api/sessions/hilo/etapas'),
+      sessions,
+      [card],
+      (a) => avisos.push(a),
+      async (f) => f
+    )
   await abrir()
   const primero = vigilantes.at(-1)!
   await abrir()
