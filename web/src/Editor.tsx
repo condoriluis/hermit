@@ -4,7 +4,7 @@ import { snapTiempo } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
 import { api, bajarArchivo } from './api'
 import { type Edicion, type EntradaEdicion, type FraseEdicion, SIN_LEER, type SubEdicion, useEdicion } from './edicion'
-import { destinoCabezal } from './editor-teclas'
+import { deshaceElCampo, destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type TextoClip } from './LineaDeTiempo'
@@ -124,7 +124,7 @@ import {
 import { Segmento } from './Segmento'
 import { emitir, escuchar } from './senales'
 import { SelectorDeVideo } from './SelectorDeVideo'
-import { CampoNumero, useAgarre } from './CamposInspector'
+import { CampoNumero, conGestos, useAgarre } from './CamposInspector'
 import { InspectorEfecto, useEfectosEncima } from './EfectosEncima'
 import { conCambioEfecto, moverEfecto } from './efectos-encima'
 import { type ArchivoEncima, useArchivosEncima } from './ImagenesEncima'
@@ -1267,12 +1267,15 @@ export function Editor(props: PropsDeVideo) {
     if (!enVistaEditor) return
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
+      const k = e.key.toLowerCase()
+      const deshacer = (e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')
       if (
         el &&
-        (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+        (deshacer
+          ? deshaceElCampo(el)
+          : el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
       )
         return
-      const k = e.key.toLowerCase()
       if ((e.ctrlKey || e.metaKey) && k === 'z') {
         e.preventDefault()
         e.shiftKey ? rec.redo() : rec.undo()
@@ -2378,7 +2381,7 @@ export function Editor(props: PropsDeVideo) {
             />
           }
           voces={rec.voces}
-          inspector={(() => {
+          inspector={conGestos(rec, () => {
             const lineaVoz = vozSel && lineasVoz.find((l) => l.clip === vozSel.clip && l.indice === vozSel.indice)
             if (lineaVoz && rec.voces) {
               return (
@@ -3973,7 +3976,7 @@ export function Editor(props: PropsDeVideo) {
                 </div>
               </>
             )
-          })()}
+          })}
         />
       ) : (
         <Monitor

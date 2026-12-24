@@ -15,6 +15,7 @@ import { api, bajarArchivo } from './api'
 import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import type { UsoVoz } from './Voz'
+import { recordar } from './recordado'
 import './ElegirVoz.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -85,13 +86,7 @@ const leerLista = (k: string): string[] => {
     return []
   }
 }
-const guardarLista = (k: string, v: string[]) => {
-  try {
-    localStorage.setItem(k, JSON.stringify(v))
-  } catch {
-    // Sin almacenamiento, solo dura esta vez.
-  }
-}
+const guardarLista = (k: string, v: string[]) => recordar(k, JSON.stringify(v))
 
 /** «2.3 M usos», como las cuenta Fish Audio. */
 const usos = new Intl.NumberFormat(IDIOMA, { notation: 'compact', maximumFractionDigits: 1 })
@@ -948,11 +943,7 @@ function Panel(props: {
             placeholder="Escribe algo y oye cualquier voz diciéndolo"
             onChange={(ev) => {
               setFrase(ev.target.value)
-              try {
-                localStorage.setItem(FRASE, ev.target.value)
-              } catch {
-                // Solo dura esta vez.
-              }
+              recordar(FRASE, ev.target.value)
             }}
             onKeyDown={(ev) => {
               // Como en el buscador: Esc primero para lo que suena, y luego cierra.

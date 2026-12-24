@@ -14,6 +14,7 @@ import { YoutubeEliminar } from './YoutubeEliminar'
 import { IDIOMA } from '../../shared/idioma'
 import { subir } from './archivos'
 import { emitir } from './senales'
+import { recordar } from './recordado'
 
 /** La revisión por lote de YouTube: guarda borradores, exige revisar título y miniatura y confirma las fechas juntas. */
 const enCurso = (v: VideoParaYoutube) => !!v.subida && ['cola', 'subiendo', 'preparando'].includes(v.subida.estado)
@@ -170,7 +171,7 @@ export function RevisionYoutube({
   function elegirAgente(model: string, effort?: string) {
     const elegido = { model, effort }
     setAgente(elegido)
-    localStorage.setItem(ELECCION_YOUTUBE, JSON.stringify(elegido))
+    recordar(ELECCION_YOUTUBE, JSON.stringify(elegido))
   }
   const modelo = modelos.find((m) => m.id === agente.model)
   const [catalogo, setCatalogo] = useState<CatalogoYoutube | null>(null)

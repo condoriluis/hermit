@@ -244,16 +244,7 @@ export function InspectorEfecto({
           </div>
         </div>
       )
-    return (
-      <CampoColor
-        key={k}
-        nombre={nombre}
-        valor={valor as string}
-        onCambio={(color) => poner({ [k]: color }, true)}
-        alAgarrar={alAgarrar}
-        alSoltar={alSoltar}
-      />
-    )
+    return <CampoColor key={k} nombre={nombre} valor={valor as string} onCambio={(color) => poner({ [k]: color })} />
   }
 
   return (

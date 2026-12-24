@@ -11,6 +11,7 @@ import { type Donde, params, urlPieza } from './archivos'
 import { MuestraEfecto } from './EfectosEncima'
 import { Icono, type NombreIcono } from './Iconos'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
+import { recordar } from './recordado'
 import './PanelMedios.css'
 
 /**
@@ -178,9 +179,7 @@ export function PanelMedios(props: {
 }) {
   const [rec, setRec] = useState(leerRecuerdo)
   useEffect(() => {
-    try {
-      localStorage.setItem(CLAVE, JSON.stringify(rec))
-    } catch {}
+    recordar(CLAVE, JSON.stringify(rec))
   }, [rec])
   useEffect(() => {
     if (props.abrirProyecto) setRec((r) => ({ ...r, pestana: 'proyecto', abierto: true }))

@@ -22,6 +22,7 @@ import { IDIOMA } from '../../shared/idioma'
 import { dos, fechaCorta, MESES_CORTOS } from '../../shared/formato'
 import { urlPieza } from './archivos'
 import { emitir, escuchar } from './senales'
+import { recordado, recordar } from './recordado'
 
 /**
  * «Mis publicaciones»: los posts de Facebook, del más nuevo al más viejo — los que programan las cards (cada uno es su
@@ -206,9 +207,9 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
     const tienen = new Set(comentarios.map((c) => c.post))
     const faltan = [...posts.values()].filter((p) => p.estado === 'publicado' && p.media && !tienen.has(p.media))
     if (!faltan.length) return
-    const ultimo = Number(sessionStorage.getItem('hermit-fb-sondeo-auto') ?? 0)
+    const ultimo = Number(recordado('hermit-fb-sondeo-auto', 'sessionStorage') ?? 0)
     if (Date.now() - ultimo < 5 * 60_000) return
-    sessionStorage.setItem('hermit-fb-sondeo-auto', String(Date.now()))
+    recordar('hermit-fb-sondeo-auto', String(Date.now()), 'sessionStorage')
     const deQuien = [...new Set(faltan.map((p) => p.pagina).filter((x): x is string => !!x))]
     setCargandoC(true)
     const sondas = deQuien.length

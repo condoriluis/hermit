@@ -20,3 +20,15 @@ export function destinoCabezal(t: number, editor?: LineaEditor): Cabezal {
   if (!editor) return { t: Math.max(0, t), monitor: true }
   return { t: Math.min(Math.max(0, t), Math.max(0, editor.total)), monitor: editor.motorEnVivo }
 }
+
+/**
+ * Si Ctrl+Z y Ctrl+Y son del campo que tiene el foco (`el`) y no de la edición: donde se escribe, el navegador deshace lo
+ * escrito, y la edición lo sigue como a cualquier letra. Un deslizador, un color, una casilla o una lista se quedan con
+ * el foco al soltarlos y no tienen nada suyo que deshacer.
+ */
+export function deshaceElCampo(el: { tagName: string; type?: string; isContentEditable?: boolean } | null): boolean {
+  if (!el) return false
+  if (el.tagName === 'INPUT') return !SIN_ESCRIBIR.includes(el.type ?? 'text')
+  return el.tagName === 'TEXTAREA' || !!el.isContentEditable
+}
+const SIN_ESCRIBIR = ['range', 'color', 'checkbox', 'radio']

@@ -28,6 +28,7 @@ import { Picker } from './Composer'
 import { Logo } from './Logos'
 import { abrirNavegador, PanelNavegador, useHiloRedes, useNavegadorAbierto } from './Navegador'
 import { escuchar } from './senales'
+import { olvidar, recordado } from './recordado'
 import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -573,8 +574,8 @@ function FacebookVivo({ onIniciando }: { onIniciando?(si: boolean, hilo?: string
 
   // «Clips en vivo» falló pidiendo sesión: llega aquí con la señal y el login se abre solo.
   useEffect(() => {
-    if (!sessionStorage.getItem('hermit-fb-login')) return
-    sessionStorage.removeItem('hermit-fb-login')
+    if (!recordado('hermit-fb-login', 'sessionStorage')) return
+    olvidar('hermit-fb-login', 'sessionStorage')
     setAviso(
       'Para leer lives de Facebook, entra una vez con tu cuenta: se queda guardada y los siguientes entran solos.'
     )

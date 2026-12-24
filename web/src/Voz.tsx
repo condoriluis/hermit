@@ -5,6 +5,7 @@ import { api, subirArchivo } from './api'
 import { Picker } from './Composer'
 import { ElegirVoz, itemsDeVoz } from './ElegirVoz'
 import { Logo } from './Logos'
+import { recordado, recordar } from './recordado'
 import { IDIOMA } from '../../shared/idioma'
 
 /**
@@ -139,7 +140,7 @@ const ULTIMA = 'voz-hilo'
 export function GenerarVoz({ onGenerar }: { onGenerar(texto: string): Promise<void> }) {
   const voz = useVoz()
   const e = voz.estado
-  const [elegida, setElegida] = useState(() => localStorage.getItem(ULTIMA) ?? '')
+  const [elegida, setElegida] = useState(() => recordado(ULTIMA) ?? '')
   const [mandando, setMandando] = useState(false)
   if (!e) return null
   const conApi = PROVEEDORES.some((p) => e.motores?.[p]?.llave && e.motores[p].voces.length)
@@ -166,7 +167,7 @@ export function GenerarVoz({ onGenerar }: { onGenerar(texto: string): Promise<vo
         voz={voz}
         etiqueta={valor ? `Voz: ${etiqueta(e, valor)}` : 'Voz'}
         valor={valor}
-        onCambio={(x) => (localStorage.setItem(ULTIMA, x), setElegida(x))}
+        onCambio={(x) => (recordar(ULTIMA, x), setElegida(x))}
       />
       <button
         className="primary small"
