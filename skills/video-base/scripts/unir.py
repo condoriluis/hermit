@@ -1487,21 +1487,43 @@ def _atempo_chain(vel: float) -> list[str]:
     return chain
 
 
+# Las animaciones de clip que acaban en el final del clip (`salida` en `ANIMACIONES_CLIP` de shared/recortes.ts).
+GRUPOS_SALIDA = ("desvanecer",)
+
+
+def anclar_keyframes(kfs: list[dict], largo: float) -> list[dict]:
+    """Los keyframes tal como suenan en una pieza de `largo` segundos, como `anclarKeyframes`: cada animación de salida
+    corrida para que su último keyframe caiga en el final de la pieza (sigue ahí si el clip se recorta), en milésimas.
+    Los demás quedan donde están; sin ninguna de salida, la misma lista."""
+    fin: dict = {}
+    for k in kfs:
+        g = k.get("grupo")
+        if g in GRUPOS_SALIDA:
+            fin[g] = max(fin.get(g, float(k["t"])), float(k["t"]))
+    if not fin:
+        return kfs
+    return [{**k, "t": round(float(k["t"]) + largo - fin[k["grupo"]], 3)} if k.get("grupo") in fin else k for k in kfs]
+
+
 def _kf_expr(kfs: list[dict], key: str, default: float, tiempo: str = "t") -> str:
-    """Expresión lineal por tramos de un campo de los keyframes, en función de `tiempo`: la `t` de ffmpeg o lo que la
-    da en un filtro que no la tiene (`T` en `blend`, `(in-1)/30` en `perspective`). Con dos o más, lleva comas: va entre
-    comillas en el grafo."""
-    pts = sorted([(float(k["t"]), float(k.get(key, default) if k.get(key) is not None else default)) for k in kfs], key=lambda x: x[0])
+    """Expresión por tramos de un campo de los keyframes, en función de `tiempo`: la `t` de ffmpeg o lo que la da en un
+    filtro que no la tiene (`T` en `blend`, `(in-1)/30` en `perspective`). Con dos o más, lleva comas: va entre comillas
+    en el grafo. Cada tramo va con la `curva` del keyframe en que acaba (`_curva_expr`); sin ella, lineal, con la misma
+    expresión de antes. Un keyframe de una animación (`grupo`) solo cuenta en los campos que lleva, como en
+    `interpolarTransform`; uno suelto sin el campo vale `default`, como siempre."""
+    pts = sorted([(float(k["t"]), float(k.get(key, default) if k.get(key) is not None else default), k.get("curva"))
+                  for k in kfs if not k.get("grupo") or k.get(key) is not None], key=lambda x: x[0])
     if not pts:
         return f"{default:.4f}"
     if len(pts) == 1:
         return f"{pts[0][1]:.4f}"
     expr = f"{pts[-1][1]:.4f}"
     for i in range(len(pts) - 2, -1, -1):
-        t0, v0 = pts[i]
-        t1, v1 = pts[i + 1]
+        t0, v0, _ = pts[i]
+        t1, v1, curva = pts[i + 1]
         dt = max(0.001, t1 - t0)
-        lerp = f"({v0:.4f}+({v1 - v0:.4f})*min(1,max(0,({tiempo}-{t0:.3f})/{dt:.3f})))"
+        u = f"min(1,max(0,({tiempo}-{t0:.3f})/{dt:.3f}))"
+        lerp = f"({v0:.4f}+({v1 - v0:.4f})*{_curva_expr(curva, u) if curva in ('suave', 'pausada') else u})"
         expr = f"if(lt({tiempo},{t1:.3f}),{lerp},{expr})"
     return f"if(lt({tiempo},{pts[0][0]:.3f}),{pts[0][1]:.4f},{expr})"
 
@@ -1661,10 +1683,10 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         cong = 0.0 if meta.get("imagen") else meta.get("congelarEn")
         crop_cfg = meta.get("crop")
         color_cfg = meta.get("color") or {}
-        kfs = meta.get("keyframes") or []
         oculto = bool(meta.get("videoOculto"))
         clip_dur = duracion(c)
         d = duras[i]
+        kfs = anclar_keyframes(meta.get("keyframes") or [], d)
         filtros: list[str] = []
         pedazos: list[int] = []
         # Lo que dura la imagen de una pieza que se hace de un cuadro fijo (congelada, oculta): al menos `d`, y al menos
