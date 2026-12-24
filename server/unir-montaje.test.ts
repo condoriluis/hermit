@@ -602,6 +602,13 @@ test('un audio solo: su recorte, su volumen y sus fundidos, al nivel de su fuent
   assert.ok(Math.abs(mitad - (fuente - 6.02)) < 0.5, `al 50 % suena a ${mitad} dBFS: 6 dB bajo ${fuente}`)
 })
 
+/** Lo que pone el Editor para exportar el video de un estilo: su MP4 (aquí, el clip) como fuente, en modo `--post`. */
+function enPost(proyecto: string): string[] {
+  const fuentes = join(proyecto, 'fuentes.json')
+  writeFileSync(fuentes, JSON.stringify([{ id: 'esc-01', ruta: join(proyecto, 'clips', 'esc-01.mp4') }]))
+  return ['--post', '--fuentes', fuentes]
+}
+
 test('el video de un estilo (`--post`) editado sale a −14 LUFS y con su pico, y un audio solo tal cual', {
   skip: !hay
 }, (t) => {
@@ -613,12 +620,7 @@ test('el video de un estilo (`--post`) editado sale a −14 LUFS y con su pico, 
     { 'voz.wav': 3, 'musica.wav': 3 },
     { hasta: 3, silencio: true, audioSeparado: true, volumen: 0 }
   )
-  writeFileSync(
-    join(proyecto, 'fuentes.json'),
-    JSON.stringify([{ id: 'esc-01', ruta: join(proyecto, 'clips', 'esc-01.mp4') }])
-  )
-  const post = (...extra: string[]) =>
-    unirEditor(proyecto, 'post', '--post', '--fuentes', join(proyecto, 'fuentes.json'), ...extra)
+  const post = (...extra: string[]) => unirEditor(proyecto, 'post', ...enPost(proyecto), ...extra)
   post()
   for (const ext of ['wav', 'm4a']) post('--solo-audio', ext)
   for (const ext of ['mp4', 'wav', 'm4a']) {
@@ -658,12 +660,7 @@ test('la música con los fundidos y el ducking de su envolvente suena igual en l
   }
   const mudo = { hasta: 6, silencio: true, audioSeparado: true, volumen: 0 }
   guardarRecortes(proyecto, { 'esc-01': mudo }, [voz, cama])
-  writeFileSync(
-    join(proyecto, 'fuentes.json'),
-    JSON.stringify([{ id: 'esc-01', ruta: join(proyecto, 'clips', 'esc-01.mp4') }])
-  )
-  const fuentes = ['--post', '--fuentes', join(proyecto, 'fuentes.json')]
-  unirEditor(proyecto, 'envolvente', ...fuentes, '--solo-audio', 'wav', '--audio-id', 'dec-musica')
+  unirEditor(proyecto, 'envolvente', ...enPost(proyecto), '--solo-audio', 'wav', '--audio-id', 'dec-musica')
   const wav = join(proyecto, 'out', 'prueba-envolvente-dec-musica.wav')
   const fuente = pico(join(proyecto, 'audio', 'musica.wav'), 1, 2)
   const rangos = rangosDeVoz({ eff: [], S: [] }, {}, [voz, cama])
@@ -884,6 +881,87 @@ test('exportar solo el audio de un proyecto en silencio dice que no hay nada que
       'no deja un archivo que no suena'
     )
   }
+})
+
+test('el video de un estilo (`--post`) sin nada que suene se exporta callado', { skip: !hay }, () => {
+  const mudo = { hasta: 3, silencio: true, audioSeparado: true, volumen: 0 }
+  const proyecto = proyectoConMusica('post-mudo', [], {}, mudo)
+  const r = unirEditor(proyecto, 'post-mudo', ...enPost(proyecto))
+  assert.match(r.salida, /^Audio sin masterizar: .*silencio/m)
+  const mp4 = join(proyecto, 'out', 'prueba-post-mudo.mp4')
+  assert.ok(pico(mp4, 0, 3) < -80, `la pista va en silencio (${pico(mp4, 0, 3)} dBFS)`)
+})
+
+/** `seg` segundos con un golpe de ruido de 20 ms, muy fuerte, cada `cada`: a −14 LUFS su pico pasaría de −1 dBTP. */
+function golpes(archivo: string, seg: number, cada: number, fondo = 0) {
+  const ruido = `(${fondo}+0.9*lt(mod(t+${cada / 2},${cada}),0.02))*(2*random(1)-1)`
+  ffmpeg('-f', 'lavfi', '-i', `aevalsrc='${ruido}':d=${seg}:s=48000`, archivo)
+}
+
+test('una mezcla que no puede llegar a −14 LUFS sale en lo más cercano, con su pico, y el registro lo dice', {
+  skip: !hay
+}, (t) => {
+  for (const modo of ['clips', 'post']) {
+    const nombre = `golpes-${modo}`
+    const pista = { id: 'g', nombre: 'golpes', src: 'audio/golpes.wav', inicio: 0, fin: 3, en: 0, volumen: 1 }
+    const proyecto = proyectoConMusica(nombre, [pista], {}, { hasta: 3, silencio: true })
+    golpes(join(proyecto, 'audio', 'golpes.wav'), 3, 1)
+    const extra = modo === 'post' ? enPost(proyecto) : []
+    const { salida } = unirEditor(proyecto, nombre, ...extra)
+    const mp4 = sonoridad(join(proyecto, 'out', `prueba-${nombre}.mp4`))
+    // El pico, en el WAV del mismo master: el AAC del MP4 lo mueve unas décimas.
+    unirEditor(proyecto, nombre, ...extra, '--solo-audio', 'wav')
+    const s = sonoridad(join(proyecto, 'out', `prueba-${nombre}.wav`))
+    t.diagnostic(`${modo}: MP4 ${mp4.lufs} LUFS, ${mp4.pico} dBTP; WAV ${s.lufs} LUFS, ${s.pico} dBTP`)
+    const dicho = /^Audio por debajo del nivel: No llegó a -14 LUFS .*: queda en (-[\d.]+)\./m.exec(salida)
+    assert.ok(dicho, salida)
+    assert.ok(Math.abs(Number(dicho[1]) - mp4.lufs) <= 1, `dice ${dicho[1]} LUFS y el MP4 está a ${mp4.lufs}`)
+    assert.ok(s.lufs < -14.5 && s.pico <= -1, `${s.lufs} LUFS, pico ${s.pico} dBTP`)
+  }
+})
+
+test('masterizar.mjs deja la vuelta más cercana a −14 LUFS, no la última, y sale con el código 4', {
+  skip: !hay
+}, (t) => {
+  // Con un fondo muy bajo, subir de más lo mete en la cuenta y la última vuelta queda más lejos que las de antes.
+  const dir = mkdtempSync(join(carpeta, 'cercana-'))
+  const master = (nombre: string) =>
+    spawnSync('node', [join(unir, '..', 'masterizar.mjs'), join(dir, nombre), join(dir, `master-${nombre}`)], {
+      encoding: 'utf8'
+    })
+  golpes(join(dir, 'solos.wav'), 10, 5)
+  golpes(join(dir, 'fondo.wav'), 10, 5, 0.0009)
+  const niveles = ['solos.wav', 'fondo.wav'].map((nombre) => {
+    const r = master(nombre)
+    assert.equal(r.status, 4, r.stderr)
+    const s = sonoridad(join(dir, `master-${nombre}`))
+    t.diagnostic(`${nombre}: ${s.lufs} LUFS, ${s.pico} dBTP`)
+    assert.ok(s.pico <= -1, `${nombre}: ${s.pico} dBTP`)
+    return s.lufs
+  })
+  assert.ok(niveles[1] > niveles[0] - 1.5, `con fondo queda a ${niveles[1]} y sin él a ${niveles[0]}`)
+  assert.deepEqual(readdirSync(dir).sort(), ['fondo.wav', 'master-fondo.wav', 'master-solos.wav', 'solos.wav'])
+  // Un fallo de verdad sigue siendo el 1.
+  assert.equal(master('no-existe.wav').status, 1)
+})
+
+test('si el master falla de verdad, el export se para', { skip: !hay }, () => {
+  // Una app de prueba cuyo `masterizar.mjs` falla con el código de los errores.
+  const base = join(carpeta, 'app-rota', 'video-base')
+  cpSync(join(unir, '..', '..'), base, { recursive: true })
+  writeFileSync(join(base, 'scripts', 'masterizar.mjs'), "console.error('se rompió'); process.exit(1)\n")
+  const proyecto = proyectoConMusica('master-roto', [], {})
+  const r = spawnSync(
+    python,
+    [
+      ...['-B', '-X', 'utf8', join(base, 'scripts', 'unir.py'), 'master-roto', '--estilo', 'prueba', '--en', proyecto],
+      ...['--resolucion', '720p', '--solo-audio', 'wav', ...enPost(proyecto)]
+    ],
+    { encoding: 'utf8', cwd: proyecto }
+  )
+  assert.notEqual(r.status, 0, r.stdout)
+  assert.match(r.stderr, /se rompió/)
+  assert.throws(() => readFileSync(join(proyecto, 'out', 'prueba-master-roto.wav')))
 })
 
 test('masterizar.mjs a mano no masteriza el silencio y dice por qué', { skip: !hay }, () => {
