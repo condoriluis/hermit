@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { build } from 'esbuild'
 import type { BorradorYoutube, CatalogoYoutube, VideoParaYoutube } from '../../shared/youtube'
+import { componentes, type Nodo } from './react-de-prueba'
+
+/*
+ * La revisión de YouTube, montada de verdad. Una fila que no se vuelve a dibujar conserva sus manejadores de antes, y
+ * aquí se pulsan esos: lo que se publica en el canal tiene que ser lo que se ve, aunque la fila lleve rato sin dibujarse.
+ */
 
 // La ventana del navegador, para `Escape` y los avisos de senales.ts.
 const ventana = new EventTarget()
@@ -12,141 +16,6 @@ Object.assign(globalThis, {
   dispatchEvent: ventana.dispatchEvent.bind(ventana)
 })
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null } })
-
-/**
- * La revisión de YouTube, montada de verdad con un React mínimo que respeta `memo` y `useCallback`: una fila que no se
- * vuelve a dibujar conserva sus manejadores de antes, y aquí se pulsan esos. Lo que se publica en el canal tiene que ser
- * lo que se ve, aunque la fila lleve rato sin dibujarse.
- */
-const REACT_MINIMO = `
-let actual
-const hook = (crear) => {
-  const i = actual.n++
-  return (actual.hooks[i] ??= crear())
-}
-const cambio = (a, b) => !a || !b || a.length !== b.length || a.some((x, i) => !Object.is(x, b[i]))
-export const useState = (v) =>
-  hook(() => {
-    const sitio = actual
-    const h = [typeof v === 'function' ? v() : v, (x) => {
-      const nuevo = typeof x === 'function' ? x(h[0]) : x
-      if (!Object.is(nuevo, h[0])) (h[0] = nuevo), (sitio.sucio = true)
-    }]
-    return h
-  })
-export const useRef = (v) => hook(() => ({ current: v }))
-export const useEffect = (f, deps) => {
-  const h = hook(() => ({}))
-  if (!cambio(h.deps, deps)) return
-  h.deps = deps
-  h.pendiente = f
-}
-export const useCallback = (f, deps) => {
-  const h = hook(() => ({}))
-  if (cambio(h.deps, deps)) (h.deps = deps), (h.f = f)
-  return h.f
-}
-export const memo = (tipo) => ({ tipo })
-export const createPortal = (hijo) => hijo
-export const Fragment = 'fragmento'
-export const jsx = (type, props, key) => ({ type, props, key })
-export const jsxs = jsx
-
-export function montar(elemento, alDibujar) {
-  const sitios = new Map()
-  const limpiar = (s) => s.hooks.forEach((h) => h.limpiar?.())
-  const pintar = () => {
-    const vistos = new Set()
-    const nodos = []
-    // «video»: en cuál está cada nodo, por la clave de su fila.
-    const andar = (e, sitio, fila) => {
-      if (Array.isArray(e)) return e.forEach((x, i) => andar(x, sitio + '/' + (x?.key ?? i), fila))
-      if (e === null || typeof e !== 'object') return
-      const video = /^h\\d+$/.test(e.key) ? e.key : fila
-      const conMemo = e.type.tipo
-      const tipo = conMemo ?? e.type
-      if (typeof tipo !== 'function') {
-        nodos.push({ type: tipo, props: e.props, video })
-        return andar(e.props.children, sitio + '/' + String(tipo), video)
-      }
-      const id = sitio + '/' + tipo.name
-      vistos.add(id)
-      if (!sitios.has(id)) sitios.set(id, { hooks: [] })
-      const s = sitios.get(id)
-      const claves = Object.keys(e.props)
-      const mismas = s.props && claves.length === Object.keys(s.props).length &&
-        claves.every((k) => Object.is(e.props[k], s.props[k]))
-      if (!conMemo || s.sucio || !mismas) {
-        s.sucio = false
-        s.props = e.props
-        s.n = 0
-        actual = s
-        s.salida = tipo(e.props)
-        alDibujar(tipo.name, e.key)
-      }
-      andar(s.salida, id, video)
-    }
-    andar(elemento, '')
-    for (const [id, s] of sitios) if (!vistos.has(id)) limpiar(s), sitios.delete(id)
-    for (const s of sitios.values())
-      for (const h of s.hooks) {
-        if (!h.pendiente) continue
-        h.limpiar?.()
-        const f = h.pendiente
-        h.pendiente = undefined
-        h.limpiar = f() || undefined
-      }
-    return nodos
-  }
-  return { pintar, quitar: () => (sitios.forEach(limpiar), sitios.clear()) }
-}
-`
-
-type Evento = { target: { value?: string; checked?: boolean; files?: File[] } }
-type Nodo = {
-  type: string
-  video?: string
-  props: Record<string, unknown> & {
-    value?: string
-    checked?: boolean
-    children?: unknown
-    onClick?(): void
-    onChange?(e: Evento): void
-  }
-}
-type Modulo = {
-  montar(e: unknown, alDibujar: (nombre: string, clave?: string) => void): { pintar(): Nodo[]; quitar(): void }
-  jsx(tipo: unknown, props: object): unknown
-  RevisionYoutube: unknown
-}
-
-async function modulo(): Promise<Modulo> {
-  const salida = await build({
-    stdin: {
-      contents: `export { montar, jsx } from 'react'\nexport { RevisionYoutube } from './YoutubeProgramar'`,
-      resolveDir: fileURLToPath(new URL('.', import.meta.url))
-    },
-    bundle: true,
-    write: false,
-    format: 'esm',
-    platform: 'neutral',
-    jsx: 'automatic',
-    keepNames: true,
-    logLevel: 'silent',
-    plugins: [
-      {
-        name: 'aislar',
-        setup(b) {
-          b.onResolve({ filter: /^react(-dom|\/jsx-runtime)?$/ }, () => ({ path: 'react', namespace: 'minimo' }))
-          b.onResolve({ filter: /\.css$|^\.\/Confirm$/ }, () => ({ path: 'nada', namespace: 'vacio' }))
-          b.onLoad({ filter: /.*/, namespace: 'minimo' }, () => ({ contents: REACT_MINIMO, loader: 'js' }))
-          b.onLoad({ filter: /.*/, namespace: 'vacio' }, () => ({ contents: 'export const Confirm = () => null' }))
-        }
-      }
-    ]
-  })
-  return import(`data:text/javascript;base64,${Buffer.from(salida.outputFiles[0].text).toString('base64')}`)
-}
 
 function videoDe(i: number): VideoParaYoutube {
   const base = { cardId: 'c', ruta: `/v/${i}.mp4`, huella: `h${i}` }
@@ -201,45 +70,41 @@ async function abrir(t: TestContext, n: number) {
       ocupadas: []
     } satisfies CatalogoYoutube)
   })
-  const { montar, jsx, RevisionYoutube } = await modulo()
+  const { montar, jsx, RevisionYoutube } = await componentes<{ RevisionYoutube: unknown }>(
+    `export { RevisionYoutube } from './YoutubeProgramar'`,
+    /^\.\/Confirm$/
+  )
   let dibujadas: string[] = []
   const pantalla = montar(jsx(RevisionYoutube, { cerrar() {} }), (nombre, clave) => {
     if (nombre === 'FilaYoutube') dibujadas.push(clave!)
   })
   t.after(() => pantalla.quitar())
-  const ver = async () => {
-    for (let i = 0; i < 12; i++) {
-      pantalla.pintar()
-      await new Promise((r) => setImmediate(r))
-    }
-    return pantalla.pintar()
-  }
   const buscar = async (que: string, cumple: (n: Nodo) => boolean) => {
-    const nodo = (await ver()).find(cumple)
+    const nodo = (await pantalla.ver()).nodos.find(cumple)
     assert.ok(nodo, `está ${que}`)
     return nodo
   }
   const campo = (nombre: string) => buscar(nombre, (n) => n.props['aria-label'] === nombre)
   const enFila = (i: number, que: string, cumple: (n: Nodo) => boolean) =>
-    buscar(`${que} del video ${i}`, (n) => n.video === `h${i}` && cumple(n))
+    buscar(`${que} del video ${i}`, (n) => n.sitio.includes(`/h${i}/`) && cumple(n))
   // La etiqueta «Título y miniatura revisados» lleva dentro la casilla.
   const revisado = async (i: number) => {
     const etiqueta = await enFila(i, 'revisado', (n) => String(n.props.className).startsWith('youtube-revisado'))
     return (etiqueta.props.children as Nodo[])[0]
   }
-  await ver()
+  await pantalla.ver()
   return {
     servidor,
-    ver,
+    ver: pantalla.ver,
     campo,
     enFila,
     revisado,
     /** Las filas que dibuja `hacer`, con repetición. */
     async dibuja(hacer: () => unknown) {
-      await ver()
+      await pantalla.ver()
       dibujadas = []
       await hacer()
-      await ver()
+      await pantalla.ver()
       return dibujadas
     },
     leerCatalogo: () => {
@@ -249,7 +114,7 @@ async function abrir(t: TestContext, n: number) {
       const boton = await buscar('Programar', (n) => n.type === 'button' && /^Programar/.test(String(n.props.children)))
       assert.equal(boton.props.disabled, false, 'se puede programar')
       boton.props.onClick?.()
-      await ver()
+      await pantalla.ver()
       return servidor.posts.find((p) => p.ruta === '/api/youtube/programar')!.cuerpo.borradores
     }
   }
