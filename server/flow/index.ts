@@ -14,8 +14,6 @@ import {
   AVISO_FRENADA,
   CALMA,
   type Descanso,
-  descansoNuevo,
-  descansoVids,
   elegirCuenta,
   esFalloDeNavegador,
   esFalloTecnico,
@@ -24,8 +22,6 @@ import {
   esRechazoDeContenido,
   espacioEntrePedidos,
   esVids,
-  esperaDeLectura,
-  type FalloLectura,
   FORMATOS_IMAGEN,
   FORMATOS_VIDEO,
   INGREDIENTES_VIDS,
@@ -41,16 +37,14 @@ import {
   PERMISO_MS,
   puede,
   RECHAZOS_PARA_BLOQUEAR,
-  RECUERDA_RECHAZO,
   RESOLUCIONES_OMNI,
   type Saldo,
-  saldoVigente as vigente,
   SEGUNDOS_VIDS,
   tipoDeArchivo,
   TOPE_CREDITOS,
   VIDEO_MAS_BARATO
 } from '../../shared/flow.ts'
-import type { EstadoFlow, GastoFlow, SaldoFlow, TrabajoFlow } from '../../shared/types.ts'
+import type { EstadoFlow, TrabajoFlow } from '../../shared/types.ts'
 import { VENTA } from '../../shared/venta.ts'
 import {
   AJUSTES_EDICION_IMAGEN,
@@ -71,6 +65,7 @@ import {
 import { z } from 'zod'
 import { guardar } from '../disco.ts'
 import { cuerpo, json } from '../http.ts'
+import { almacenFlow, dia, NADA, sumar } from './almacen.ts'
 import { type CuentaFlow, cuentasFlow, nombreNavegador } from './cuentas.ts'
 import {
   FalloNavegador,
@@ -159,25 +154,6 @@ type Trabajo = TrabajoFlow & {
   /** Cuándo se pidió: un permiso que nadie contesta vence. */
   creado: number
 }
-interface Ajustes {
-  calmaHasta?: number
-  aportar?: boolean
-  derechos?: string
-  proyectos?: Record<string, string>
-  descansos?: Record<string, Descanso>
-  /** El descanso de Google Vids, aparte del de Flow: gasta su propio cupo de video (`vids.ts`), no créditos. */
-  descansosVids?: Record<string, Descanso>
-  /** El archivo de Vids de cada cuenta (el que solo abre el panel «Vídeo de IA»). */
-  proyectosVids?: Record<string, string>
-  saldos?: Record<string, SaldoFlow>
-  /** Por día (AAAA-MM-DD, del equipo) y por cuenta, los videos hechos y sus créditos. */
-  uso?: Record<string, Record<string, GastoFlow>>
-  /** Por escena (su `escena`, o su `salida` si no la mandan), los rechazos de Flow por su contenido: cuándo y cuántos. */
-  rechazos?: Record<string, { veces: number; ultimo: number }>
-  prioritaria?: string
-  /** Por cuenta, por qué falló la última lectura de su saldo y cuándo se reintenta (`leerSaldos`). */
-  erroresLeer?: Record<string, { motivo: FalloLectura; veces: number; ultimo: number; proximo: number; dicho?: string }>
-}
 /** Lo que Flow toma de la voz (`voz()`): su cuenta de Google y su Edge. */
 export interface Google {
   cuenta(): string | null
@@ -199,7 +175,6 @@ const POR_QUE: Record<Motivo, string> = {
   navegador: 'fallo del navegador (reintentando)',
   limite: 'límite de imágenes de Gemini'
 }
-const dia = (ms: number) => new Date(ms).toLocaleDateString('sv')
 const hora = (ms: number) => new Date(ms).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })
 /** El nombre de carpeta de un video del estudio, de su prompt: minúsculas, sin acentos ni signos, corto. */
 const slugDeImagen = (texto: string) =>
@@ -210,15 +185,6 @@ const slugDeImagen = (texto: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 48)
-/** Los días de `uso` que se guardan. */
-const DIAS_DE_USO = 62
-const sumar = (a: GastoFlow, b: GastoFlow): GastoFlow => ({
-  videos: a.videos + b.videos,
-  creditos: a.creditos + b.creditos,
-  imagenes: (a.imagenes ?? 0) + (b.imagenes ?? 0),
-  gemini: (a.gemini ?? 0) + (b.gemini ?? 0)
-})
-const NADA: GastoFlow = { videos: 0, creditos: 0, imagenes: 0, gemini: 0 }
 
 interface MotoresEstudio {
   preparar(modelo: string, prompt: string, formato: string, carpeta: string): Promise<PromptPreparado>
@@ -422,16 +388,20 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
   let procesandoEstudio = false
   const estudioOcupado = () => procesandoEstudio || [...encargos.values()].some((p) => p.estado === 'en-fila')
   const descargas = join(carpeta, 'descargas')
-  const archivoAjustes = join(carpeta, 'ajustes.json')
-  let ajustes: Ajustes = {}
-  try {
-    ajustes = JSON.parse(readFileSync(archivoAjustes, 'utf8'))
-  } catch {
-    // Aún no se usó.
-  }
-  const guardarAjustes = () => (
-    mkdirSync(carpeta, { recursive: true }), guardar(archivoAjustes, JSON.stringify(ajustes, null, 1))
-  )
+  const {
+    ajustes,
+    guardarAjustes,
+    descansar,
+    descansarVids,
+    apuntarSaldo,
+    apuntarUso,
+    claveDe,
+    rechazosDe,
+    apuntarRechazo,
+    saldoVigente,
+    fallarLectura,
+    olvidarFallo
+  } = almacenFlow(carpeta)
   const otras = cuentasFlow(carpeta)
 
   /** Todas las cuentas con que genera: primero la de la voz. */
@@ -454,9 +424,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
   const acabo = new Map<string, number>()
   /** Las cuentas donde ya se puso `aportar` desde que arrancó el servidor, con su valor. */
   const aplicado = new Map<string, boolean>()
-  /** Cuándo puede empezar el siguiente pedido, y hasta cuándo se va con calma tras una frenada. */
+  /** Cuándo puede empezar el siguiente pedido. */
   let siguiente = 0
-  let calmaHasta = ajustes.calmaHasta ?? 0
 
   // Una cuenta que acaba de generar cuenta como ocupada durante su pausa. Para Vids cuenta su propio descanso, y de los
   // de Flow, el de la sesión y el de una frenada (Google ve las dos páginas juntas), no el de sus créditos ni el del saldo:
@@ -479,82 +448,6 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
       return { correo: c.correo, ocupada, usada: usada.get(c.correo) ?? 0, descansa: descansaEfectivo }
     })
 
-  /** Sin créditos, descansa hasta que se renueven, si se sabe cuándo. Una frenada (de Google) calma a todas: Google las ve juntas. */
-  function descansar(correo: string, motivo: Motivo, dicho?: string) {
-    const ahora = Date.now()
-    ajustes.descansos = {
-      ...ajustes.descansos,
-      [correo]: descansoNuevo(motivo, ahora, ajustes.descansos?.[correo], ajustes.saldos?.[correo]?.renueva, dicho)
-    }
-    // Solo las frenadas reales de Google activan la calma global (frenar todas 60 min).
-    // Los fallos de navegador ('navegador') son internos de Playwright: no es que Google esté viendo "actividad inusual".
-    if (motivo === 'frenada') ajustes.calmaHasta = calmaHasta = ahora + CALMA
-    guardarAjustes()
-  }
-
-  /** Descansa solo de Vids. Su frenada no calma a Flow: es un límite de un minuto, no «actividad inusual». */
-  function descansarVids(correo: string, motivo: Motivo) {
-    if (motivo === 'sesion') return descansar(correo, motivo)
-    ajustes.descansosVids = { ...ajustes.descansosVids, [correo]: descansoVids(motivo, Date.now()) }
-    guardarAjustes()
-  }
-
-  /** Lo que se leyó que le queda: sin para un video, descansa; con, deja de descansar por créditos. */
-  function apuntarSaldo(correo: string, s: Saldo | null) {
-    if (!s) return
-    const maximo = Math.max(ajustes.saldos?.[correo]?.maximo ?? 0, s.creditos)
-    ajustes.saldos = { ...ajustes.saldos, [correo]: { ...s, leido: Date.now(), maximo } }
-    if (s.creditos < VIDEO_MAS_BARATO) return descansar(correo, 'creditos')
-    if (ajustes.descansos?.[correo]?.motivo === 'creditos') {
-      const { [correo]: _, ...resto } = ajustes.descansos
-      ajustes.descansos = resto
-    }
-    guardarAjustes()
-  }
-
-  /** Lo que la cuenta produjo: videos con sus créditos, e imágenes por motor (`imagenes` de Flow, `gemini` de Gemini). */
-  function apuntarUso(
-    correo: string,
-    gasto: { creditos: number; videos?: number; imagenes?: number; gemini?: number }
-  ) {
-    const hoy = dia(Date.now())
-    const desde = dia(Date.now() - DIAS_DE_USO * 86_400_000)
-    const uso = Object.fromEntries(Object.entries(ajustes.uso ?? {}).filter(([d]) => d >= desde))
-    uso[hoy] = {
-      ...uso[hoy],
-      [correo]: sumar(uso[hoy]?.[correo] ?? NADA, {
-        videos: gasto.videos ?? 1,
-        creditos: gasto.creditos,
-        imagenes: gasto.imagenes ?? 0,
-        gemini: gasto.gemini ?? 0
-      })
-    }
-    ajustes.uso = uso
-    guardarAjustes()
-  }
-
-  /** La clave de la escena para contar sus rechazos: la `escena` que mandó el agente, o su `salida` si no la mandó. */
-  const claveDe = (t: { escena?: string; salida: string }) => t.escena?.trim() || t.salida
-
-  /** Las veces que Flow rechazó por contenido esta escena, de los rechazos que aún se recuerdan. */
-  const rechazosDe = (clave: string, ahora: number) => {
-    const r = ajustes.rechazos?.[clave]
-    return r && ahora - r.ultimo < RECUERDA_RECHAZO ? r.veces : 0
-  }
-
-  /** Apunta un rechazo por contenido de esa escena y dice cuántos van. Los viejos se olvidan: esto no crece sin fin. */
-  function apuntarRechazo(clave: string, ahora: number): number {
-    const deAntes = Object.fromEntries(
-      Object.entries(ajustes.rechazos ?? {}).filter(([, r]) => ahora - r.ultimo < RECUERDA_RECHAZO)
-    )
-    const veces = (deAntes[clave]?.veces ?? 0) + 1
-    ajustes.rechazos = { ...deAntes, [clave]: { veces, ultimo: ahora } }
-    guardarAjustes()
-    return veces
-  }
-
-  /** Lo que la cuenta tiene ahora, de lo último que se leyó (`saldoVigente`, en `shared/flow.ts`). */
-  const saldoVigente = (correo: string, ahora: number) => vigente(ajustes.saldos?.[correo], ahora)
   /** Lo que queda entre las cuentas, con lo que se sabe de cada una: las reiniciadas cuentan su piso. */
   const quedan = (ahora: number) => cuentas().reduce((n, c) => n + (saldoVigente(c.correo, ahora)?.creditos ?? 0), 0)
 
@@ -907,33 +800,6 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
       const v = saldoVigente(c.correo, ahora)
       return !v || v.piso
     })
-  /**
-   * Apunta por qué falló la lectura del saldo de una cuenta y hasta cuándo no reintentarlo (`esperaDeLectura`):
-   * reintentarla en cada apertura de Opciones solo martilla Flow sin arreglar nada. Lo que leyó bien la olvida.
-   */
-  function fallarLectura(correo: string, motivo: FalloLectura, dicho?: string) {
-    const antes = ajustes.erroresLeer?.[correo]
-    const veces = (antes?.veces ?? 0) + 1
-    const ahora = Date.now()
-    ajustes.erroresLeer = {
-      ...ajustes.erroresLeer,
-      [correo]: {
-        motivo,
-        veces,
-        ultimo: ahora,
-        proximo: ahora + esperaDeLectura(veces),
-        ...(dicho ? { dicho: dicho.slice(0, 300) } : {})
-      }
-    }
-    guardarAjustes()
-  }
-
-  const olvidarFallo = (correo: string) => {
-    if (!ajustes.erroresLeer?.[correo]) return
-    const { [correo]: _, ...resto } = ajustes.erroresLeer
-    ajustes.erroresLeer = resto
-  }
-
   /** Las cuentas que toca leer ahora (`faltan`: solo las que hay que leer): sin las que esperan su reintento. */
   const porLeerAhora = (faltan: boolean, ahora: number) =>
     // La espera de reintento (`proximo`) solo frena la lectura automática: «Actualizar créditos» es una orden del
@@ -1042,7 +908,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
    */
   function repartir() {
     const ahora = Date.now()
-    const calma = calmaHasta > ahora
+    const calma = (ajustes.calmaHasta ?? 0) > ahora
     for (const t of [...fila]) {
       if (ocupadas.size >= (calma ? 1 : A_LA_VEZ)) return
       const preferida = t.cuentaPreferida ?? ajustes.prioritaria
@@ -1231,6 +1097,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
   const imagenMala = (rutas: string[]) => rutas.find((r) => !isAbsolute(r) || !IMAGEN.test(r) || !existsSync(r))
 
   function pausaEstudio() {
+    const calmaHasta = ajustes.calmaHasta ?? 0
     if (!calmaHasta || calmaHasta <= Date.now()) return undefined
     return `Google Flow limitó temporalmente la generación. Prueba después de las ${hora(calmaHasta)} o elige ChatGPT.`
   }
@@ -1661,11 +1528,9 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
           // Limpiar también la calma global: si esa cuenta fue la que la activó,
           // quitar su pausa implica que el usuario quiere reanudar ya.
           ajustes.calmaHasta = undefined
-          calmaHasta = 0
         } else {
           ajustes.descansos = {}
           ajustes.calmaHasta = undefined
-          calmaHasta = 0
         }
         // Reactivar los pedidos que estaban esperando
         for (const t of fila) {
