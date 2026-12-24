@@ -93,6 +93,7 @@
 .redes-cabeza .boton { text-decoration: none; }
 .redes-grupo > .panel { border-color: color-mix(in srgb, var(--accent) 32%, var(--line)); background: linear-gradient(180deg, var(--accent-soft), transparent 140px), var(--panel-2); }
 .redes-grupo .fila { min-height: 66px; padding: 12px 18px; gap: 14px; }
+.redes-grupo :is(.panel > p, .cuentas-red > :is(p, .fila-extra)) { padding: 14px 18px; }
 .redes-grupo .fila .logo { width: 42px; height: 42px; border-radius: 11px; }
 .redes-grupo .fila .logo svg { width: 23px; height: 23px; }
 .redes-grupo .fila-nombre strong { font-size: 15px; }

@@ -43,6 +43,14 @@ test('una fila de Opciones le guarda 200 px al nombre y lo que no cabe baja', ()
   assert.match(regla(redes, '.redes-cabeza'), /flex-wrap: wrap/)
 })
 
+test('lo que va suelto en un panel, sin fila, no toca su borde', () => {
+  assert.match(regla(opciones, '.panel > p, .cuentas-red > :is(p, .fila-extra)'), /padding: 14px 16px/)
+  assert.match(regla(opciones, '.item.fila'), /justify-content: flex-start/)
+  const tsx = readFileSync(join(import.meta.dirname, 'Redes.tsx'), 'utf8')
+  assert.match(tsx, /<form className="item fila-extra"/)
+  assert.doesNotMatch(tsx, /<form className="item red"/)
+})
+
 test('Opciones y Modelos 3D miran su ancho, no el de la ventana, y solo con los pasos comunes', () => {
   assert.doesNotMatch(opciones, /@media/)
   // En Modelos 3D, `@media` es solo para la ficha, que es una ventana sobre la app.

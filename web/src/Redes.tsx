@@ -406,9 +406,11 @@ function CuentasRed(props: {
         (verNube ? (
           <MontarNube onLista={() => (setVerNube(false), props.onActualizar())} onCancelar={() => setVerNube(false)} />
         ) : (
-          <button className="ghost small" onClick={() => setVerNube(true)}>
-            Mostrar cómo montar la nube
-          </button>
+          <div className="item fila">
+            <button className="ghost small" onClick={() => setVerNube(true)}>
+              Mostrar cómo montar la nube
+            </button>
+          </div>
         ))}
       {n > 0 && (
         <div className="item">
@@ -484,7 +486,7 @@ function AppMeta(props: { onLista(): void }) {
       .finally(() => setOcupado(false))
   }
   return (
-    <form className="item red" onSubmit={(e) => (e.preventDefault(), id.trim() && secreto.trim() && guardar())}>
+    <form className="item fila-extra" onSubmit={(e) => (e.preventDefault(), id.trim() && secreto.trim() && guardar())}>
       <p className="small">
         <strong>Tu app de Meta.</strong> Publicas con tu propia app de Facebook: sin revisión de Meta. Se crea una vez
         en{' '}

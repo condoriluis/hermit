@@ -150,11 +150,11 @@
 
 /* La página, por su propio ancho: primero el título se queda con su línea y el buscador llena la de abajo; después, menos
    margen a los lados. */
-@container m3d (max-width: 960px) {
+@container m3d (width < 960px) {
   .m3d-cabeza > :first-child { flex-basis: 100%; }
   .m3d-busca { max-width: none; }
 }
-@container m3d (max-width: 720px) {
+@container m3d (width < 720px) {
   .m3d > :not(.m3d-velo):not(.m3d-visor):not(.m3d-visor-borde) { padding-left: 20px; padding-right: 20px; }
   .m3d-teclas { display: none; }
 }

@@ -20,7 +20,7 @@
 .opciones-nav-item.on { color: var(--text); background: var(--panel-2); box-shadow: inset 2px 0 0 var(--accent); }
 .opciones-nav-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .opciones-pantalla { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
-@container opciones (max-width: 720px) {
+@container opciones (width < 720px) {
   .opciones-dentro { padding: 20px 16px 48px; }
   .opciones-cuerpo { grid-template-columns: 1fr; gap: 20px; }
   /* Las secciones, en una tira que se desplaza: el borde se desvanece del lado donde hay más. */
@@ -70,6 +70,9 @@
 .fila-extra { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0 16px 14px; }
 .item:has(> .fila > .logo) > .fila-extra { padding-left: 60px; }
 .fila-extra p { margin: 0; }
+/* Lo que va suelto en el panel, sin una fila encima (los pasos para conectar, un aviso, «Mirando…»), con su mismo aire. */
+.panel > p, .cuentas-red > :is(p, .fila-extra) { margin: 0; padding: 14px 16px; }
+.item.fila { justify-content: flex-start; }
 /* Con qué paga cada agente: la suscripción o la llave de API. */
 .fila-extra.pago { flex-direction: row; flex-wrap: wrap; align-items: center; }
 /* Un campo con sus botones en línea (la carpeta de trabajo): el input toma todo el ancho que deja. */
