@@ -22,7 +22,7 @@ import type { MotorVoz as Motor, Requisito } from '../shared/types.ts'
 import { llaveEnUso } from './acceso.ts'
 import { rutas } from './almacenamiento.ts'
 import { CFT_VERSION, chromiumDelSistema, cft, nombreDe, navegadorBajado } from './chromium.ts'
-import { correr } from './version.ts'
+import { correr } from './comando.ts'
 
 /**
  * Lo que las skills necesitan fuera de Hermit: FFmpeg, Python y sus paquetes, el Python de Hermit y, opcional, la cuenta de
