@@ -55,7 +55,7 @@ test('la galería, y con ella las redes, solo ve los MP4 terminados', (t) => {
 })
 
 test('editar un video no deja viejo el render del estilo; cambiar el estilo sí', async (t) => {
-  const { card, dir, trabajo, poner } = carpeta(t, 'video-el-diff')
+  const { card, trabajo, poner } = carpeta(t, 'video-el-diff')
   assert.ok(finalDe(card), 'la card de la prueba tiene `final.py`')
   for (const f of ['src/Video.tsx', 'out/uno.mp4', 'out/dos.mp4']) poner(f, 60)
   for (const f of DEL_EDITOR) poner(`editor/uno/${f}`)

@@ -1077,6 +1077,15 @@ test('varios MP4 terminados: se abre el primero, y lo demás pide decir cuál (#
     assert.equal(suyo.video, '2-la-cifra')
     assert.equal((await c.pedir('/api/recortes', { proyecto: c.editor('2-la-cifra') })).cuerpo.video, '2-la-cifra')
 
+    // La copia ligera de la vista previa se pide con una URL que también dice cuál.
+    let proxy = ''
+    for (let i = 0; i < 100 && !proxy; i++) {
+      proxy = (await c.pedir('/api/recortes/proxies', { video: '2-la-cifra' })).cuerpo.proxies[c.dos] ?? ''
+      if (!proxy) await new Promise((listo) => setTimeout(listo, 100))
+    }
+    assert.equal((await fetch(`${c.base}${proxy}`)).status, 200, proxy)
+    rmSync(join(c.dir, 'editor'), { recursive: true })
+
     // Sin decir cuál, nada de lo que cambia o exporta, y el error los nombra.
     for (const r of [
       await c.post('/api/recortes', { recortes: { version: 2, clips: {} } }),
