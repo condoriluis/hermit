@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  anchoConTecla,
   anchoRecordado,
   CENTRO_MIN,
   CHAT_DEFECTO,
@@ -8,6 +9,7 @@ import {
   CHAT_MIN,
   chatRecordado,
   CLAVE_CHAT,
+  limitesDelChat,
   modoDelChat,
   repartirEstudio
 } from './estudio-reparto.ts'
@@ -48,6 +50,19 @@ test('un ancho guardado fuera de sus límites se acota, y lo que no es un ancho 
   assert.equal(anchoRecordado(String(CHAT_MAX)), CHAT_MAX)
   assert.equal(anchoRecordado('260'), 260)
   for (const roto of [null, '', 'ancho', '-4', '0']) assert.equal(anchoRecordado(roto), CHAT_DEFECTO)
+})
+
+test('con el teclado, el separador va hacia donde apunta la flecha y no pasa de sus límites', () => {
+  const tecla = (key: string, chat: number, lado: 'izquierda' | 'derecha' = 'derecha', shiftKey = false) =>
+    anchoConTecla({ key, shiftKey }, chat, 1100, lado)
+  assert.deepEqual(limitesDelChat(1100), { min: CHAT_MIN, max: 1100 - CENTRO_MIN })
+  assert.deepEqual(limitesDelChat(2000), { min: CHAT_MIN, max: CHAT_MAX })
+  assert.ok(tecla('ArrowLeft', 400)! > 400 && tecla('ArrowRight', 400)! < 400)
+  assert.ok(tecla('ArrowLeft', 400, 'izquierda')! < 400 && tecla('ArrowRight', 400, 'izquierda')! > 400)
+  assert.ok(tecla('ArrowLeft', 400, 'derecha', true)! > tecla('ArrowLeft', 400)!)
+  assert.deepEqual([tecla('Home', 400), tecla('End', 400)], [CHAT_MIN, 620])
+  assert.deepEqual([tecla('ArrowRight', CHAT_MIN), tecla('ArrowLeft', 620)], [CHAT_MIN, 620])
+  for (const k of ['ArrowUp', 'ArrowDown', ' ', 'Delete', 'Tab']) assert.equal(tecla(k, 400), undefined)
 })
 
 test('en el Editor el chat va siempre encima, quepa o no al lado', () => {
