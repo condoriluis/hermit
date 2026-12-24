@@ -21,7 +21,6 @@ const NUBE = URL.canParse(COBRO) ? new URL(COBRO).origin : ''
 /**
  * El resto, solo en reporte: nada se bloquea, los avisos salen en la consola del navegador para ver qué rompería una
  * política de verdad. Trae solo lo que la interfaz de verdad carga, para que el reporte enseñe problemas reales:
- * - la fuente en línea de `web/index.html` (su hoja y sus archivos);
  * - las miniaturas de los videos de Ideas (`miniatura` de web/src/IdeasBase.tsx);
  * - las imágenes y los videos de la comunidad, del Worker del cobro;
  * - los marcos en la otra dirección de esta computadora, en el mismo puerto (Monitor, RecortesClip y Visor3D).
@@ -32,10 +31,10 @@ const reporte = (puerto: number) =>
   [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: https://i.ytimg.com ${NUBE}`,
     `media-src 'self' blob: ${NUBE}`,
-    "font-src 'self' https://fonts.gstatic.com",
+    "font-src 'self'",
     "connect-src 'self' ws: wss:",
     "worker-src 'self' blob:",
     `frame-src 'self' blob: http://127.0.0.1:${puerto} http://localhost:${puerto}`,
