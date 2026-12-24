@@ -4,7 +4,7 @@ en el video final. Se corre desde la raíz del proyecto (o con `--en <carpeta>`,
 
     python <base>/scripts/unir.py <nombre> --estilo <estilo> [--en <carpeta>] [--formato vertical|horizontal]
         [--duracion 30|45|1:30|2 min] [--sin-subtitulos] [--sin-recortar] [--hasta NN=s ...] [--forzar]
-        [--sin-cache]
+        [--sin-cache] [--solo-audio wav|m4a [--audio-id <id>]]
 
 Toma `clips/esc-*.mp4` en orden y transcribe cada uno con el Whisper de Hermit. Corta el final muerto de cada clip, el
 segundo o dos en que nadie habla ni se mueve, a 0,35 s de su última palabra, salvo `--sin-recortar`. `--hasta 03=7.6`
@@ -26,6 +26,13 @@ donde acaba el de salida), cada uno codificado solo y guardado en `revision/cach
 bytes (`clave_tramo`); el audio, lo que oyó Whisper y el MP4 final se juntan sin recodificar. Un cambio rehace solo los
 tramos que toca; tras un export bien hecho, la caché guarda solo lo de ese export (`Cache.limpiar`). `--sin-cache` lo
 hace todo de nuevo y da el mismo MP4.
+
+`--solo-audio wav|m4a` deja solo el audio (Spec 15.L), con el mismo grafo del MP4 y sin video, capa ni portada: la mezcla
+entera, masterizada como la del MP4, en `out/<estilo>-<nombre>.<ext>`; con `--audio-id`, ese audio de `recortes.json`
+solo, con su recorte, su volumen y sus fundidos tal como suenan y sin master, en `out/<estilo>-<nombre>-<id>.<ext>`.
+Con `--post` el Editor edita un MP4 terminado, que ya trae sus subtítulos; `--con-subtitulos` dice que no los trae (es la
+copia sin textos de un clip de «Clips») y pone los de `recortes.json`.
+Si no suena nada, el MP4 lleva su pista de audio en silencio, y `--solo-audio` lo dice y no deja archivo.
 """
 
 import functools
@@ -37,12 +44,17 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import uuid
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
+from typing import NoReturn
 
 sys.stdout.reconfigure(encoding="utf-8")
 SKILL = Path(__file__).resolve().parent.parent
@@ -1068,8 +1080,10 @@ def tamano_ass(familia: str, letra: float) -> float:
     return round(letra / _em_libass(ttf), 2) if ttf.exists() else round(letra, 2)
 
 
-sys.path.insert(0, str(BASE))
-from sonido import LIMPIAR  # la limpieza del audio de los clips de Veo, de video-base
+sys.path.append(str(BASE))  # al final: esto lo importan los estilos
+from disco import guardar_json  # noqa: E402
+from hermit import ffmpeg  # noqa: E402
+from sonido import LIMPIAR  # noqa: E402  la limpieza del audio de los clips de Veo
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -1080,7 +1094,6 @@ if PROYECTO == SKILL.parent or SKILL.parent in PROYECTO.parents:
     sys.exit(f"{PROYECTO} es la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080), "cuadrado": (1080, 1080)}
 FPS = 30
-PALABRAS = 3
 # Lo que queda del clip tras su última palabra, y lo menos que dura un clip cortado.
 MARGEN = 0.35
 MINIMO = 2.0
@@ -1088,17 +1101,46 @@ MINIMO = 2.0
 MIN_PEDAZO = 0.2
 # Transiciones de `recortes.json` (las de xfade de ffmpeg) y su duración; un borde sin transición elegida pasa con
 # un fundido de 20 ms — indistinguible de un corte, pero deja usar xfade en toda la cadena.
-TRANSICIONES = {"fade", "fadeblack", "fadewhite", "dissolve", "slideleft", "slideright", "slideup", "slidedown", "circleopen", "circleclose", "pixelize", "radial"}
+TRANSICIONES_XFADE = {"fade", "fadeblack", "fadewhite", "dissolve", "slideleft", "slideright", "slideup", "slidedown", "circleopen", "circleclose", "pixelize", "radial"}
+# Las de la Spec 22.D, que xfade no tiene: cada unión con una de ellas se arma aparte, solo en sus cuadros
+# (`ventana_transicion`). Sus ajustes (`transicionParams`) y lo que vale cada uno sin ellos: `dir`, hacia dónde se va lo
+# que sale (en Giro, el sentido: «derecha» es el de las agujas del reloj); `curva`, una de `CURVAS_ANIM`; `fuerza`, de 0
+# a 1. Son `PARAMS_TRANSICION` de shared/recortes.ts; `server/unir-montaje.test.ts` compara los dos.
+PARAMS_TRANSICION: dict[str, dict] = {
+    "empuje": {"dirs": ["izquierda", "derecha", "arriba", "abajo"], "dir": "izquierda", "curva": "suave"},
+    "zoom": {"curva": "suave", "fuerza": 0.5},
+    "desenfoque": {"curva": "suave", "fuerza": 0.5},
+    "giro": {"dirs": ["derecha", "izquierda"], "dir": "derecha", "curva": "suave", "fuerza": 0.5},
+    "latigazo": {"dirs": ["izquierda", "derecha", "arriba", "abajo"], "dir": "izquierda", "curva": "pausada", "fuerza": 0.5},
+}
+TRANSICIONES = TRANSICIONES_XFADE | set(PARAMS_TRANSICION)
 TRANSICION_DUR = 0.4
+# Lo que dura cada transición del menú al elegirla (decisión 5 de la Spec 22.D; `DURACION_POR_TRANSICION` de
+# shared/recortes.ts). Sin `transicionDur`, solo las 5 nuevas toman la suya; las de antes, TRANSICION_DUR.
+DURACION_POR_TRANSICION = {"fadewhite": 0.3, "fade": 0.4, "fadeblack": 0.6, "empuje": 0.35, "zoom": 0.4,
+                           "desenfoque": 0.5, "giro": 0.5, "latigazo": 0.25}
+CURVAS = ("suave", "lineal", "pausada")
 CORTE_SUTIL = 0.02
+# Un audio que sigue más allá del final del video se apaga en este rato, y acaba con él (decisión 9 de la Spec 15):
+# `amix duration=first` lo cortaría de golpe. Es `FUNDIDO_AL_FINAL` de shared/recortes.ts, la regla de la vista previa.
+FUNDIDO_AL_FINAL = 1.5
+# Los formatos del export de solo el audio (Spec 15.L).
+FORMATOS_AUDIO = ("wav", "m4a")
 # La tasa, el tope y el búfer de video de cada preset de exportación («auto» va por calidad, CRF 18).
 TASAS = {"alta": ("12M", "15M", "24M"), "media": ("6M", "8M", "12M"), "ligera": ("3M", "4M", "6M")}
 RECORTES = PROYECTO / "recortes.json"
+# Las imágenes que pueden ir en la pista principal como fuentes declaradas (Spec 15.H; `EXT_IMAGEN` de
+# shared/recortes.ts): no tienen fin ni sonido, y duran lo que diga su `hasta`. Ninguna fuente declarada se llama como
+# una escena (`esc-NN`): las voces TTS van por el nombre del archivo.
+IMAGENES = {".png", ".jpg", ".jpeg", ".webp"}
+ID_ESCENA = re.compile(r"^esc-\d+$", re.IGNORECASE)
 # Lo que se codifica por software a propósito en el camino de «Exportar MP4», con su razón (Spec 21.E). Todo lo demás que
 # sale en video va con `encoder_video`/`encoder_para` de hermit.py: el encoder de hardware si ganó la medida y abre, y si
 # no, libx264/libx265. La lista entera, con cada codificación, está en docs/agents/rendimiento.md («Spec 21.E»), y
 # `server/unir-cache.test.ts` falla si un script del export codifica a mano con algo que no está aquí.
 SOFTWARE_A_PROPOSITO = {
+    "unir.py: pgm": "Un solo cuadro sin comprimir de cada imagen encima, por una tubería, para comprobar que se abre y "
+                    "saber su tamaño. No es video ni se guarda.",
     "unir.py: utvideo": "La imagen montada de cada tramo pasa sin pérdida por una tubería del FFmpeg que monta al que "
                         "compone y codifica; nunca se guarda. Un encoder de hardware perdería calidad en un paso que no "
                         "se ve, y codificar dos veces es justo lo que 21.C quitó.",
@@ -1111,6 +1153,8 @@ SOFTWARE_A_PROPOSITO = {
                             "hace la portada como un tramo más con su encoder (`hacer_portada`) y no llama a portada.mjs.",
     "portada.mjs: libx265": "Cuando portada.mjs se usa solo sobre un video HEVC que no puede pegar sin recodificar: lo "
                             "recodifica en HEVC, como era, y no en H.264. El export no pasa por aquí (`hacer_portada`).",
+    "unir.py: ffv1": "La máscara de un efecto encima: gris, sin pérdida y solo de sus cuadros distintos, que se lee "
+                     "para componer. Un encoder de hardware cambiaría cuánto tapa cada píxel.",
 }
 
 
@@ -1164,11 +1208,6 @@ def _etapa(nombre: str, desde: float, detalle: str = "") -> float:
     ahora = time.perf_counter()
     _linea(f"HERMIT_ETAPA: {nombre}|{ahora - desde:.3f}" + (f"|{detalle}" if detalle else ""))
     return ahora
-
-
-def ffmpeg(*args: str) -> None:
-    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fin: int = 100, etapa: str = "Procesando", cwd: Path | None = None, stdin=None) -> None:
@@ -1236,7 +1275,13 @@ def _render_overlay(props_p: Path, destino: Path) -> bool:
 # Cada clip se mide con ffprobe una vez por export: el montaje pregunta su duración y si tiene audio muchas veces, y cada
 # pregunta era un ffprobe (unos 50 ms: segundos en un proyecto de 60 clips).
 @functools.cache
+def es_imagen(ruta: Path) -> bool:
+    return ruta.suffix.lower() in IMAGENES
+
+
 def con_audio(clip: Path) -> bool:
+    if es_imagen(clip):
+        return False
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(clip)], capture_output=True, text=True)
     return bool(r.stdout.strip())
 
@@ -1244,7 +1289,10 @@ def con_audio(clip: Path) -> bool:
 @functools.cache
 def duracion(clip: Path) -> float:
     """La de su imagen: el audio de Flow dura 8,04 s y la imagen 8,0, y cortar en la del archivo adelantaba el audio un
-    cuadro por clip (y el video salía con menos fotogramas de los que dice su duración)."""
+    cuadro por clip (y el video salía con menos fotogramas de los que dice su duración). Una imagen no tiene fin (ffprobe
+    no da su duración): su largo es su `hasta`."""
+    if es_imagen(clip):
+        return math.inf
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration:format=duration", "-of", "default=nw=1:nk=1", str(clip)], capture_output=True, text=True, check=True)
     valores = [float(v) for v in r.stdout.split() if v.replace(".", "", 1).isdigit()]
     return valores[0]
@@ -1268,9 +1316,10 @@ def _redondo(x: Fraction) -> int:
 
 
 def _cuadro(t: float, fps: int) -> int:
-    """El primer cuadro de la rejilla de `fps` en o después de `t`, escrito como va en el grafo (milésimas): el que un
-    `trim` que empieza o acaba en `t` deja o quita."""
-    return math.ceil(Fraction(f"{t:.3f}") * fps)
+    """El primer cuadro de la rejilla de `fps` en o después de `t`: el que un `trim` que empieza o acaba en `t` deja o
+    quita. Un `t` que ya es de un cuadro (el corte automático, 68/30 s) es ese: escrito en milésimas (2,267) era el
+    siguiente, y el MP4 duraba un cuadro más que la línea por cada clip (Spec 15.F)."""
+    return math.ceil(Fraction(f"{t:.6f}") * fps - Fraction(1, 1000))
 
 
 def segundos(texto: str) -> float:
@@ -1309,7 +1358,15 @@ def quita(segs: list[list[float]], a: float, b: float) -> list[list[float]]:
     return out
 
 
-def cargar_audios() -> list[dict]:
+def archivo_de_audio(src: str, proyecto: Path, originales: dict[Path, Path]) -> Path:
+    """El archivo que lee una pista. La que nombra un MP4 terminado (el de `out/`, que este export escribe, o su copia)
+    lee su original sin editar: `originales` lo dice, y sale de los `archivos` de cada fuente de `--fuentes` y de los
+    `--audios` que ahora están en otro lugar."""
+    ruta = (proyecto / src).resolve()
+    return originales.get(ruta, ruta)
+
+
+def cargar_audios(originales: dict[Path, Path]) -> list[dict]:
     """Lee pistas de audio desprendidas/música desde recortes.json v2."""
     crudo = json.loads(RECORTES.read_text(encoding="utf-8")) if RECORTES.exists() else {}
     arr = crudo.get("audios") if isinstance(crudo, dict) else None
@@ -1322,11 +1379,7 @@ def cargar_audios() -> list[dict]:
         src = a.get("src")
         if not isinstance(src, str) or not src.strip():
             continue
-        ruta = Path(src)
-        if not ruta.is_absolute():
-            ruta = (PROYECTO / ruta).resolve()
-        else:
-            ruta = ruta.resolve()
+        ruta = archivo_de_audio(src, PROYECTO, originales)
         if not ruta.exists():
             print(f"Aviso: audio no encontrado, se omite: {src}")
             continue
@@ -1340,6 +1393,8 @@ def cargar_audios() -> list[dict]:
         fade_out = max(0.0, min(10.0, float(a.get("fadeOut", 0) or 0)))
         ducking = max(0.0, min(0.95, float(a.get("ducking", 0) or 0)))
         origen = a.get("origenClip") if isinstance(a.get("origenClip"), str) and a.get("origenClip") else None
+        # La velocidad del clip del que se separó (`PistaAudio.velocidad`): dura `(fin - inicio) / velocidad`.
+        vel = float(a["velocidad"]) if isinstance(a.get("velocidad"), (int, float)) else 1.0
         item = {
             "src": ruta,
             "inicio": inicio,
@@ -1353,8 +1408,74 @@ def cargar_audios() -> list[dict]:
         }
         if origen:
             item["origenClip"] = origen
+        if abs(vel - 1.0) > 0.001:
+            item["velocidad"] = max(0.25, min(4.0, vel))
+        # Suena de `fin` a `inicio` (`PistaAudio.reversa`), con la regla de `limpiarAudio`.
+        if a.get("reversa") is True and origen and fin:
+            item["reversa"] = True
+        if isinstance(a.get("id"), str):
+            item["id"] = a["id"]
         audios.append(item)
     return audios
+
+
+# Al revés, un clip o el audio separado de él. `areverse` deja marcas de tiempo con las que el `concat` de las piezas pone
+# tarde la que sigue: se cuentan de nuevo.
+AL_REVES = "areverse,asetpts=N/SR/TB"
+
+
+def velocidad_de(ex: dict) -> float:
+    """La velocidad de un audio extra (0.25..4; sin ella, 1): `velocidadDe` de shared/recortes.ts."""
+    return max(0.25, min(4.0, float(ex.get("velocidad", 1.0) or 1.0)))
+
+
+def factor_ducking(ex: dict, suena: bool) -> float:
+    """Lo que multiplica el ducking al volumen de un audio extra mientras suena (`suena`) o no voz: `factorDucking` de
+    shared/recortes.ts, la regla de la previa (Spec 15.C), sin su redondeo. `1 - ducking` (tope 0,95) bajo la voz; 1
+    fuera de ella, con un ducking de 0,01 o menos (los sonidos entran con 0) y en la voz misma (`origenClip`: un audio
+    separado de un clip nunca baja, ni bajo su propio tramo). `server/unir-montaje.test.ts` compara las dos."""
+    duck = max(0.0, min(0.95, float(ex.get("ducking", 0) or 0)))
+    if ex.get("origenClip") or duck <= 0.01 or not suena:
+        return 1.0
+    return 1.0 - duck
+
+
+def fuentes_declaradas() -> list[tuple[str, Path]] | None:
+    """Las fuentes que `recortes.json` declara en `fuentes` (Spec 15.H: videos e imágenes del proyecto, además de los
+    clips que se descubren), como (id, ruta). None si no tiene la clave: un proyecto de antes, que se arma igual que
+    siempre. Una que se llama como una escena o repite un id se descarta, como en shared/recortes.ts."""
+    try:
+        crudo = json.loads(RECORTES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    lista = crudo.get("fuentes") if isinstance(crudo, dict) and crudo.get("version") == 2 else None
+    if not isinstance(lista, list):
+        return None
+    out: list[tuple[str, Path]] = []
+    for f in lista:
+        fid, ruta = (f.get("id"), f.get("ruta")) if isinstance(f, dict) else (None, None)
+        if not isinstance(fid, str) or not isinstance(ruta, str) or ID_ESCENA.match(fid) or fid in dict(out):
+            continue
+        abs_ = (PROYECTO / ruta).resolve()
+        if not abs_.is_relative_to(PROYECTO):
+            sys.exit(f"La fuente «{fid}» está fuera del proyecto: {ruta}")
+        if not abs_.is_file():
+            sys.exit(f"No existe la fuente de video: {abs_}")
+        out.append((fid, abs_))
+    return out
+
+
+def fin_de_lo_demas(audios: list[dict], textos: list[dict], subtitulos: list[dict] | None) -> float:
+    """Dónde acaba lo último que no es de la pista principal (audios, textos, imágenes encima y subtítulos): el largo de un proyecto sin
+    clips ni imágenes (Spec 15.H). Un audio sin `fin` suena hasta que acaba su archivo."""
+    fines = [0.0]
+    for a in audios:
+        largo = (a["fin"] - a["inicio"]) if a["fin"] > a["inicio"] else max(0.0, duracion(a["src"]) - a["inicio"])
+        fines.append(a["en"] + largo)
+    for x, campo in [(t, "hasta") for t in textos] + [(t, "fin") for t in subtitulos or []]:
+        if isinstance(x, dict) and isinstance(x.get(campo), (int, float)):
+            fines.append(float(x[campo]))
+    return max(fines)
 
 
 def dentro(segs: list[list[float]], a: float, t: float) -> float:
@@ -1363,8 +1484,8 @@ def dentro(segs: list[list[float]], a: float, t: float) -> float:
 
 
 def recorte_txt(segs: list[list[float]], total: float) -> str:
-    """La nota del renglón de `transcripcion.txt`: el primer y último segundo que quedan (el `finAuto` del editor
-    lee el último) y cuántos pedazos se cortaron del medio."""
+    """La nota del renglón de `transcripcion.txt`: el primer y último segundo que quedan y cuántos pedazos se cortaron
+    del medio. Con un decimal, para leerla: el corte exacto está en `transcripcion-clips.json`."""
     a0, b1 = segs[0][0], segs[-1][1]
     if len(segs) == 1 and a0 <= 0.01 and b1 >= total - 0.01:
         return ""
@@ -1387,23 +1508,76 @@ def _atempo_chain(vel: float) -> list[str]:
     return chain
 
 
+# Las animaciones de clip que acaban en el final del clip (`salida` en `ANIMACIONES_CLIP` de shared/recortes.ts).
+GRUPOS_SALIDA = ("desvanecer",)
+
+
+def keyframes_de_bloque(kfs: list[dict], primero: bool, ultimo: bool) -> list[dict]:
+    """Los keyframes que suenan en una pieza de su clip, como `keyframesDeBloque`: las animaciones de inicio, solo en la
+    primera; las de salida, solo en la última; los sueltos, en todas."""
+    return [k for k in kfs if not k.get("grupo") or (ultimo if k["grupo"] in GRUPOS_SALIDA else primero)]
+
+
+def anclar_keyframes(kfs: list[dict], largo: float) -> list[dict]:
+    """Los keyframes tal como suenan en una pieza de `largo` segundos, como `anclarKeyframes`: cada animación de salida
+    corrida para que su último keyframe caiga en el final de la pieza (sigue ahí si el clip se recorta), y la que dura más
+    que la pieza, encogida a ella, en milésimas. Los sueltos quedan donde están; si nada se mueve, la misma lista."""
+    tramos: dict = {}
+    for k in kfs:
+        g, t = k.get("grupo"), float(k["t"])
+        if g:
+            a, b = tramos.get(g, (t, t))
+            tramos[g] = (min(a, t), max(b, t))
+    tramos = {g: (a, b) for g, (a, b) in tramos.items() if g in GRUPOS_SALIDA or b > largo}
+    if not tramos:
+        return kfs
+
+    def en(k: dict) -> float:
+        a, b = tramos[k["grupo"]]
+        t = float(k["t"])
+        if k["grupo"] in GRUPOS_SALIDA:
+            return largo - (b - t) * min(1.0, largo / max(b - a, 0.001))
+        return t * largo / b
+
+    return [{**k, "t": round(en(k), 3)} if k.get("grupo") in tramos else k for k in kfs]
+
+
 def _kf_expr(kfs: list[dict], key: str, default: float, tiempo: str = "t") -> str:
-    """Expresión lineal por tramos de un campo de los keyframes, en función de `tiempo`: la `t` de ffmpeg o lo que la
-    da en un filtro que no la tiene (`T` en `blend`, `(in-1)/30` en `perspective`). Con dos o más, lleva comas: va entre
-    comillas en el grafo."""
-    pts = sorted([(float(k["t"]), float(k.get(key, default) if k.get(key) is not None else default)) for k in kfs], key=lambda x: x[0])
+    """Expresión por tramos de un campo de los keyframes, en función de `tiempo`: la `t` de ffmpeg o lo que la da en un
+    filtro que no la tiene (`T` en `blend`, `(in-1)/30` en `perspective`). Con dos o más, lleva comas: va entre comillas
+    en el grafo. Cada tramo va con la `curva` del keyframe en que acaba (`_curva_expr`); sin ella, lineal, con la misma
+    expresión de antes. Un keyframe de una animación (`grupo`) solo cuenta en los campos que lleva, como en
+    `interpolarTransform`; uno suelto sin el campo vale `default`, como siempre."""
+    pts = sorted([(float(k["t"]), float(k.get(key, default) if k.get(key) is not None else default), k.get("curva"))
+                  for k in kfs if not k.get("grupo") or k.get(key) is not None], key=lambda x: x[0])
     if not pts:
         return f"{default:.4f}"
     if len(pts) == 1:
         return f"{pts[0][1]:.4f}"
     expr = f"{pts[-1][1]:.4f}"
     for i in range(len(pts) - 2, -1, -1):
-        t0, v0 = pts[i]
-        t1, v1 = pts[i + 1]
+        t0, v0, _ = pts[i]
+        t1, v1, curva = pts[i + 1]
         dt = max(0.001, t1 - t0)
-        lerp = f"({v0:.4f}+({v1 - v0:.4f})*min(1,max(0,({tiempo}-{t0:.3f})/{dt:.3f})))"
+        u = f"min(1,max(0,({tiempo}-{t0:.3f})/{dt:.3f}))"
+        lerp = f"({v0:.4f}+({v1 - v0:.4f})*{_curva_expr(curva, u) if curva in ('suave', 'pausada') else u})"
         expr = f"if(lt({tiempo},{t1:.3f}),{lerp},{expr})"
     return f"if(lt({tiempo},{pts[0][0]:.3f}),{pts[0][1]:.4f},{expr})"
+
+
+def perspectiva_fija(ancho: int, alto: int, escala: str, x: str, y: str, angulo: str) -> str:
+    """El cuadro movido a tamaño fijo, el suyo (#262): `translate(x, y) scale(escala) rotate(angulo)` desde su centro,
+    sobre negro. `perspective` lleva las cuatro esquinas a su sitio en una pasada, con movimiento de menos de un píxel;
+    el borde negro de 2 px de `pad` es lo que repite fuera de la imagen. Las cuatro son expresiones de FFmpeg por cuadro
+    (`in` cuenta desde 1): `x` e `y` en partes del cuadro y `angulo` en radianes."""
+    mx, my = ancho / 2 + 2, alto / 2 + 2  # la mitad del cuadro con su borde
+    esquinas = []
+    for n, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+        px, py = sx * mx, sy * my
+        esquinas.append(f"x{n}='{mx}+({x})*{ancho}+({escala})*({px}*cos({angulo})-({py})*sin({angulo}))'")
+        esquinas.append(f"y{n}='{my}+({y})*{alto}+({escala})*({px}*sin({angulo})+({py})*cos({angulo}))'")
+    return (f"pad={ancho + 4}:{alto + 4}:2:2:black,perspective={':'.join(esquinas)}"
+            f":sense=destination:eval=frame:interpolation=linear,crop={ancho}:{alto}:2:2")
 
 
 def _filtro_visual(filtro: str, inten: float) -> str:
@@ -1436,8 +1610,9 @@ def _filtro_visual(filtro: str, inten: float) -> str:
 class Montaje:
     """El montaje de un export, por partes (Spec 21.D): la imagen de cada pieza por separado, para hacer el video por
     tramos (`tramos`, `hacer_video`), y el audio entero en un grafo aparte (`hacer_audio`). Lo arma `unir`."""
-    # La fuente de cada pieza (un clip, o el MP4 con su voz TTS).
-    clips: list[Path]
+    # La fuente de cada pieza (un clip, una imagen o el MP4 con su voz TTS). None: el fondo negro de un proyecto sin pista
+    # principal, que no lee ningún archivo.
+    clips: list[Path | None]
     # Los filtros de la imagen de cada pieza, de `[@E@:v]` (su clip; `@E@` es el número de entrada de FFmpeg) a `[v{i}]`.
     video: list[list[str]]
     # Los filtros de cada pieza cuando solo hacen falta sus primeros cuadros (los del fundido con la anterior): con lo que
@@ -1447,10 +1622,18 @@ class Montaje:
     cuadros: list[int]
     arranque: list[int]
     funde: list[int]
-    bordes: list[tuple[str, float]] | None
+    # Cada unión: su transición, lo que dura y sus ajustes ya resueltos (`params_transicion`; vacíos en las de xfade).
+    bordes: list[tuple[str, float, dict]] | None
     fps: int
     # El audio: las entradas de FFmpeg, el grafo y su salida.
     audio: tuple[list[str], str, str]
+    # El tamaño de la salida: el de los cuadros de las transiciones que se arman aparte (`ventana_transicion`) y el de
+    # las imágenes encima.
+    tamano: tuple[int, int] = (0, 0)
+    # Las imágenes encima del video, de atrás hacia delante (`imagenes_encima`).
+    imagenes: list[dict] = field(default_factory=list)
+    # Los efectos encima de las imágenes, igual, con la receta de su máscara (`efectos_encima`).
+    efectos: list[dict] = field(default_factory=list)
 
     @property
     def total(self) -> int:
@@ -1462,7 +1645,7 @@ class Montaje:
 ENTRADA = "@E@"
 
 
-def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: list[tuple[str, float]] | None, ancho: int, alto: int, audios: list[dict] | None = None, audios_extra: list[dict] | None = None, voz_rangos: list[tuple[float, float]] | None = None, piezas_meta: list[dict] | None = None, fps_salida: int = FPS, limpiar_audio: bool = True) -> Montaje:
+def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: list[tuple[str, float, dict]] | None, ancho: int, alto: int, audios: list[dict] | None = None, audios_extra: list[dict] | None = None, voz_rangos: list[tuple[float, float]] | None = None, piezas_meta: list[dict] | None = None, fps_salida: int = FPS, limpiar_audio: bool = True, fondo: float = 0.0) -> Montaje:
     """El montaje: todos al mismo tamaño, fps y audio. `partes[i]` son los tramos del clip i que quedan, en segundos de su
     fuente (los pedazos que dejó el editor tras recortar): se sueldan en orden y luego los clips van uno tras otro.
     Un clip sin audio va con silencio. Con `bordes`, la unión es una cadena xfade/acrossfade; sin ella, concat.
@@ -1472,13 +1655,17 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
     Hasta la Spec 21.C era un solo grafo con imagen y audio. Ahora la imagen se hace por tramos y el audio aparte, con
     los mismos filtros: donde un `concat` juntaba imagen y audio (los pedazos de una pieza tras la tijera y, sin
     transiciones, las piezas), cada lado lleva al otro como estaba para que el `concat` mida igual. La imagen lleva el
-    audio de verdad de sus pedazos (es barato) y el audio, una imagen vacía con los mismos cuadros (`_vacio`)."""
-    # Las piezas del mismo clip repiten su archivo: una sola entrada de ffmpeg por ruta (en el grafo del audio).
+    audio de verdad de sus pedazos (es barato) y el audio, una imagen vacía con los mismos cuadros (`_vacio`).
+
+    Una pieza de imagen (`imagen` en su meta, Spec 15.H) es su cuadro quieto el tiempo de sus tramos, con silencio. Sin
+    piezas, el montaje es un fondo negro y mudo de `fondo` segundos (`ancho`×`alto`), y los audios extra suenan encima."""
+    # Las piezas del mismo clip repiten su archivo: una sola entrada de ffmpeg por ruta (en el grafo del audio). Las
+    # imágenes no suenan y no entran.
     unicos = []
     for c in clips:
-        if c not in unicos:
+        if c not in unicos and not es_imagen(c):
             unicos.append(c)
-    entrada = [unicos.index(c) for c in clips]
+    entrada = [unicos.index(c) if c in unicos else -1 for c in clips]
     extras = []
     for ex in (audios_extra or []):
         if ex.get("silencio"):
@@ -1510,7 +1697,7 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         meta = (piezas_meta[i] if piezas_meta and i < len(piezas_meta) else {}) or {}
         vel = max(0.25, min(4.0, float(meta.get("velocidad", 1.0) or 1.0)))
         vol = max(0.0, min(2.0, float(cfg.get("volumen", 1))))
-        mudo = bool(cfg.get("silencio")) or vol <= 0.001 or meta.get("congelarEn") is not None
+        mudo = bool(cfg.get("silencio")) or vol <= 0.001 or meta.get("congelarEn") is not None or bool(meta.get("imagen"))
         return cfg, meta, vel, mudo
 
     def audio_pedazo(i: int, j: int, a: float, b: float, inp: str) -> str:
@@ -1534,13 +1721,14 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         k = len(segs)
         _, meta, vel, mudo = ajustes(i)
         reversa = bool(meta.get("reversa"))
-        cong = meta.get("congelarEn")
+        # Una imagen es su único cuadro quieto: la misma cadena que congelar un clip, desde el tiempo 0.
+        cong = 0.0 if meta.get("imagen") else meta.get("congelarEn")
         crop_cfg = meta.get("crop")
         color_cfg = meta.get("color") or {}
-        kfs = meta.get("keyframes") or []
         oculto = bool(meta.get("videoOculto"))
         clip_dur = duracion(c)
         d = duras[i]
+        kfs = anclar_keyframes(meta.get("keyframes") or [], d)
         filtros: list[str] = []
         pedazos: list[int] = []
         # Lo que dura la imagen de una pieza que se hace de un cuadro fijo (congelada, oculta): al menos `d`, y al menos
@@ -1598,7 +1786,10 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             if cx > 0.005 or cy > 0.005 or cw < 0.995 or ch < 0.995:
                 crop_f = f"crop=iw*{cw:.4f}:ih*{ch:.4f}:iw*{cx:.4f}:ih*{cy:.4f},"
         queda = f",tpad=stop_mode=clone:stop={pide - cuadros}" if pide > cuadros else ""
-        filtros.append(f"[cv{i}]{crop_f}scale={ancho}:{alto}:force_original_aspect_ratio=increase,crop={ancho}:{alto},setsar=1,fps={fps_salida}{queda}[v_pre{i}]")
+        # Una foto (RGB, o un JPG en BT.601 y rango completo) pasa a YUV con la matriz BT.709 y el rango del video, como la
+        # portada: `hacer_tramo` etiqueta BT.709 sin convertir, y con la matriz de por defecto sus colores se corrían.
+        a_709, yuv = (":out_color_matrix=bt709:out_range=tv", ",format=yuv420p") if meta.get("imagen") else ("", "")
+        filtros.append(f"[cv{i}]{crop_f}scale={ancho}:{alto}:force_original_aspect_ratio=increase{a_709},crop={ancho}:{alto},setsar=1{yuv},fps={fps_salida}{queda}[v_pre{i}]")
         # Color y filtros con soporte de keyframes por fotograma.
         br0 = max(-0.5, min(0.5, float(color_cfg.get("brillo", 0) or 0)))
         ct0 = max(0.5, min(2.0, float(color_cfg.get("contraste", 1) or 1)))
@@ -1654,14 +1845,7 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             x_ex = _kf_expr(kfs, "x", 0.0, tiempo)
             y_ex = _kf_expr(kfs, "y", 0.0, tiempo)
             a_ex = f"({_kf_expr(kfs, 'rotacion', 0.0, tiempo)})*PI/180"
-            mx, my = ancho / 2 + 2, alto / 2 + 2  # la mitad del cuadro con su borde
-            esquinas = []
-            for n, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
-                px, py = sx * mx, sy * my
-                esquinas.append(f"x{n}='{mx}+({x_ex})*{ancho}+({es_ex})*({px}*cos({a_ex})-({py})*sin({a_ex}))'")
-                esquinas.append(f"y{n}='{my}+({y_ex})*{alto}+({es_ex})*({px}*sin({a_ex})+({py})*cos({a_ex}))'")
-            cadena += (f",pad={ancho + 4}:{alto + 4}:2:2:black,perspective={':'.join(esquinas)}"
-                       f":sense=destination:eval=frame:interpolation=linear,crop={ancho}:{alto}:2:2")
+            cadena += f",{perspectiva_fija(ancho, alto, es_ex, x_ex, y_ex, a_ex)}"
         if funde:
             # La opacidad sobre negro: Y = 16 + op × (Y − 16) y U, V ≈ 128 + op × (U − 128), con `eq` por cuadro. Su luma
             # sale de una tabla de 256 valores, 256 × (c × (Y / 255 − 0,5) + 0,5 + b) truncado, solo si `gamma` no es 1:
@@ -1729,7 +1913,7 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         fade_in = max(0.0, min(float(cfg.get("fadeIn", 0) or 0), max(d - 0.05, 0.0)))
         fade_out = max(0.0, min(float(cfg.get("fadeOut", 0) or 0), max(d - 0.05, 0.0)))
         vol = max(0.0, min(2.0, float(cfg.get("volumen", 1))))
-        if meta.get("congelarEn") is not None:
+        if meta.get("congelarEn") is not None or meta.get("imagen"):
             filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={max(d, 0.01):.3f},asetpts=PTS-STARTPTS[ca{i}]")
         else:
             k = len(segs)
@@ -1739,13 +1923,16 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             filtros.append(f"[dv_tira{i}]nullsink")
             a_chain = f"[ca_raw{i}]"
             if reversa and hay_audio(c) and not mudo:
-                filtros.append(f"{a_chain}areverse[ca_rev{i}]")
+                filtros.append(f"{a_chain}{AL_REVES}[ca_rev{i}]")
                 a_chain = f"[ca_rev{i}]"
             if abs(vel - 1.0) > 0.01:
                 if hay_audio(c) and not mudo:
                     at = ",".join(_atempo_chain(vel))
                     filtros.append(f"{a_chain}{at}[ca{i}]" if at else f"{a_chain}anull[ca{i}]")
                 else:
+                    # Mudo o sin audio (también al separarlo): el silencio de su largo a esa velocidad, y lo del
+                    # `concat` a ningún sitio. FFmpeg no deja una salida sin conectar: antes, el export fallaba.
+                    filtros.append(f"{a_chain}anullsink")
                     filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={max(d, 0.01):.3f},asetpts=PTS-STARTPTS[ca{i}]")
             else:
                 filtros.append(f"{a_chain}anull[ca{i}]")
@@ -1761,7 +1948,11 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             filtros.append(",".join(cad) + f"[a{i}]")
         else:
             filtros.append(f"[ca{i}]aresample=48000,aformat=channel_layouts=stereo[a{i}]")
-    if bordes is None:
+    if n == 0:
+        # Sin pista principal, el audio de debajo es silencio del largo del proyecto: los extras se mezclan sobre él.
+        filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={max(fondo, 0.01):.3f},asetpts=PTS-STARTPTS[a]")
+        salida = "[a]"
+    elif bordes is None:
         # Cada pieza con una imagen vacía de sus cuadros: el `concat` rellena con silencio el audio que dura menos.
         filtros.extend(_vacio(f"dp{i}", propias[i][1], fps_salida) for i in range(n))
         filtros.append("".join(f"[dp{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[dp_tira][a]")
@@ -1775,30 +1966,44 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             ca, acc = f"xa{i}", acc - t + duras[i]
         salida = f"[{ca}]"
     if extras:
-        total = acc if bordes is not None else sum(duras)
+        total = fondo if n == 0 else acc if bordes is not None else sum(duras)
         mezcla = [salida]
         rangos_duck = [r for r in (voz_rangos or []) if r[1] > r[0] + 0.05]
         for j, ex in enumerate(extras):
             inp = len(unicos) + j
             ini = max(0.0, float(ex.get("inicio", 0) or 0))
             fin = float(ex.get("fin") or 0)
-            d_ex = max(0.01, (fin - ini) if fin > ini else max(0.01, total - float(ex.get("en", 0) or 0)))
+            # Lo que dura en la salida: su tramo de fuente entre su velocidad (la del clip del que se separó).
+            vel_ex = velocidad_de(ex)
+            d_ex = max(0.01, (fin - ini) / vel_ex if fin > ini else max(0.01, total - float(ex.get("en", 0) or 0)))
             en = max(0.0, float(ex.get("en", 0) or 0))
             vol = max(0.0, min(2.0, float(ex.get("volumen", 1.0))))
             f_in = max(0.0, min(float(ex.get("fadeIn", 0) or 0), d_ex * 0.9))
             f_out = max(0.0, min(float(ex.get("fadeOut", 0) or 0), d_ex * 0.9))
-            duck = max(0.0, min(0.95, float(ex.get("ducking", 0) or 0)))
-            cad_ex = [f"[{inp}:a]atrim=start={ini:.3f}:end={ini + d_ex:.3f}", "asetpts=PTS-STARTPTS"]
+            factor = factor_ducking(ex, True)
+            cad_ex = [f"[{inp}:a]atrim=start={ini:.3f}:end={ini + d_ex * vel_ex:.3f}", "asetpts=PTS-STARTPTS"]
+            if ex.get("reversa"):
+                # Si el archivo acaba antes que el tramo, su silencio va delante, como en el clip.
+                cad_ex.append(f"apad=whole_dur={d_ex * vel_ex:.3f},{AL_REVES}")
+            if abs(vel_ex - 1.0) > 0.01:
+                cad_ex.extend(_atempo_chain(vel_ex))
+            if ex.get("origenClip") and limpiar_audio:
+                # El audio separado de un clip se limpia como cuando sonaba enlazado (Spec 15.C); la música, no.
+                cad_ex.append(LIMPIAR)
             if f_in > 0.01:
                 cad_ex.append(f"afade=t=in:st=0:d={f_in:.3f}")
             if f_out > 0.01:
                 cad_ex.append(f"afade=t=out:st={max(d_ex - f_out, 0):.3f}:d={f_out:.3f}")
+            if en + d_ex > total + 0.01 and total - en > 0.05:
+                # Sigue más allá del final del video: se apaga hasta acabar con él.
+                f_fin = min(FUNDIDO_AL_FINAL, (total - en) * 0.9)
+                cad_ex.append(f"afade=t=out:st={total - en - f_fin:.3f}:d={f_fin:.3f}")
             delay = int(round(en * 1000))
             if delay > 0:
                 cad_ex.append(f"adelay={delay}|{delay}")
-            if duck > 0.01 and rangos_duck:
+            if factor < 1.0 and rangos_duck:
                 cond = "+".join(f"between(t,{a0:.3f},{b0:.3f})" for a0, b0 in rangos_duck)
-                vol_duck = vol * (1.0 - duck)
+                vol_duck = vol * factor
                 cad_ex.append(f"volume='if({cond},{vol_duck:.3f},{vol:.3f})':eval=frame")
             elif abs(vol - 1.0) > 0.001:
                 cad_ex.append(f"volume={vol:.3f}")
@@ -1808,7 +2013,13 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         filtros.append("".join(mezcla) + f"amix=inputs={len(mezcla)}:duration=first:dropout_transition=0:normalize=0,aresample=48000,aformat=channel_layouts=stereo[am]")
         salida = "[am]"
     entradas_audio = [a for c in unicos for a in ("-i", str(c))] + [a for ex in extras for a in ("-i", str(ex["ruta"]))]
-    return Montaje(list(clips), video, cabezas, cuadros, arranque, funde, bordes, fps_salida, (entradas_audio, ";".join(filtros), salida))
+    audio = (entradas_audio, ";".join(filtros), salida)
+    if n == 0:
+        # El fondo negro de un proyecto vacío, como el de un clip oculto: una pieza sin archivo.
+        negro = [f"color=c=black:s={ancho}x{alto}:d={max(fondo, 0.01):.3f}:r={fps_salida},format=yuv420p[v0]"]
+        cuadros_fondo = math.ceil(Fraction(f"{max(fondo, 0.01):.3f}") * fps_salida)
+        return Montaje([None], [negro], [negro], [cuadros_fondo], [0], [0], None, fps_salida, audio, (ancho, alto))
+    return Montaje(list(clips), video, cabezas, cuadros, arranque, funde, bordes, fps_salida, audio, (ancho, alto))
 
 
 def _vacio(etiqueta: str, cuadros: int, fps: int) -> str:
@@ -1848,32 +2059,496 @@ def tramos(m: Montaje) -> list[Tramo]:
     return out
 
 
+# --- Las transiciones nuevas (Spec 22.D1) -------------------------------------------------------------------------
+# xfade no tiene Empuje, Zoom, Desenfoque, Giro ni Latigazo, y sus expresiones a mano tardan de 0,5 a 3,5 s por cuadro.
+# Una unión con una de ellas se arma aparte (decisión 1 de la Spec 22.D): lo que sale y lo que entra se parten donde
+# empieza y acaba la transición, sus cuadros se hacen con filtros de FFmpeg de siempre (`ventana_transicion`) y las tres
+# partes se vuelven a juntar (`union_compuesta`). Da los mismos cuadros que xfade en su lugar: la transición va del
+# cuadro `arranque` de la que entra y dura `funde` cuadros. En el cuadro k de los F de la transición, el avance es
+# u = k / F (el de xfade) y e = curva(u) con la curva elegida (`curva_anim`, las de `CURVAS_ANIM`). Con W × H el cuadro
+# y m = min(W, H):
+# - Empuje: lo que sale y lo que entra, pegados, se corren round(e × W) píxeles (o × H) hacia `dir`.
+# - Latigazo: un Empuje (con curva Pausada si no se elige otra) y desenfoque gaussiano igual en todas direcciones
+#   (decisión 9) de σ = 0,04 × fuerza × m × 4e(1 − e): nada al empezar y al acabar, el máximo a la mitad.
+# - Zoom: lo que sale crece de 1 a Z = 1 + fuerza, lo que entra baja de Z a 1, y se funden (lo que entra pesa u).
+# - Giro: lo que sale gira θ × e y lo que entra viene de −θ × (1 − e), con θ = 180° × fuerza hacia `dir`, cada uno con
+#   la escala justa para que no se vean esquinas negras, |cos a| + (lado largo / lado corto) × |sin a|, y se funden.
+# - Desenfoque: lo que sale se desenfoca hasta σ = 0,04 × fuerza × m × e, lo que entra viene de σ × (1 − e), y se funden.
+# El audio de la unión es el `acrossfade` de siempre.
+
+
+def dur_transicion(tipo: str, valor) -> float:
+    """Lo que dura una transición: su `transicionDur`, o sin él lo de su tipo si es de las 5 nuevas
+    (`DURACION_POR_TRANSICION`) y TRANSICION_DUR si es de las de antes: un proyecto viejo exporta igual
+    (`duracionTransicion` de shared/recortes.ts)."""
+    try:
+        v = float(valor or 0)
+    except (TypeError, ValueError):
+        v = 0.0
+    if v > 0:
+        return v
+    return DURACION_POR_TRANSICION[tipo] if tipo in PARAMS_TRANSICION else TRANSICION_DUR
+
+
+def params_transicion(tipo: str, crudo) -> dict:
+    """Los ajustes de una transición nueva, validados como `normalizarParamsTransicion` y con lo que falte por defecto
+    (`PARAMS_TRANSICION`). Las de xfade no llevan ninguno."""
+    base = PARAMS_TRANSICION.get(tipo)
+    if base is None:
+        return {}
+    c = crudo if isinstance(crudo, dict) else {}
+    out = {k: v for k, v in base.items() if k != "dirs"}
+    if c.get("dir") in base.get("dirs", []):
+        out["dir"] = c["dir"]
+    if c.get("curva") in CURVAS:
+        out["curva"] = c["curva"]
+    if "fuerza" in base and _es_numero(c.get("fuerza")):
+        out["fuerza"] = round(max(0.0, min(1.0, float(c["fuerza"]))), 2)
+    return out
+
+
+def _curva_expr(curva: str, u: str) -> str:
+    """`curva_anim` como expresión de FFmpeg de `u`, que va de 0 a menos de 1 en los cuadros de una transición."""
+    if curva == "lineal":
+        return f"({u})"
+    if curva == "pausada":
+        return f"if(lt({u},0.5),4*pow({u},3),1-pow(2-2*({u}),3)/2)"
+    return f"(1-pow(1-({u}),3))"
+
+
+def _desenfoque(entra: str, sale: str, nombre: str, sigmas: list[float], fps: int) -> list[str]:
+    """`gblur` con su σ de cada cuadro, de `[entra]` a `[sale]`: cada cuadro sale por su lado (`split` y `trim`), con su
+    propio `gblur`, y `concat` los vuelve a juntar. Así no depende de en qué orden pase FFmpeg los comandos de `sendcmd` y
+    los cuadros, que puede cambiar de una versión a otra. Sin σ, el cuadro pasa tal cual."""
+    F = len(sigmas)
+    filtros = [f"[{entra}]split={F}{''.join(f'[{nombre}{k}]' for k in range(F))}"]
+    for k, s in enumerate(sigmas):
+        blur = f",gblur=sigma={s:.4f}:sigmaV={s:.4f}" if s > 0 else ""
+        filtros.append(f"[{nombre}{k}]trim=start_frame={k}:end_frame={k + 1},setpts=PTS-STARTPTS{blur}[{nombre}{k}t]")
+    filtros.append(f"{''.join(f'[{nombre}{k}t]' for k in range(F))}concat=n={F}:v=1:a=0,settb=1/{fps},setpts=N[{sale}]")
+    return filtros
+
+
+def ventana_transicion(tipo: str, p: dict, cuadros: int, ancho: int, alto: int, fps: int, a: str, b: str,
+                       sale: str, j: int) -> list[str]:
+    """Los cuadros de la transición `tipo` (con sus ajustes `p` ya resueltos), de los `cuadros` de lo que sale (`[a]`) y
+    los de lo que entra (`[b]`) a `[sale]`. Las cuentas están arriba; `j` hace únicos los nombres de la unión."""
+    F = cuadros
+    curva = p["curva"]
+    sigma_max = 0.04 * float(p.get("fuerza", 0.0)) * min(ancho, alto)
+    filtros = [f"[{a}]format=yuv420p[t{j}a]", f"[{b}]format=yuv420p[t{j}b]"]
+    if tipo in ("empuje", "latigazo"):
+        d = p["dir"]
+        horizontal = d in ("izquierda", "derecha")
+        lado = ancho if horizontal else alto
+        desp = f"floor({_curva_expr(curva, f'n/{F}')}*{lado}+0.5)"
+        # Hacia la izquierda (o arriba) lo que entra va detrás de lo que sale; hacia el otro lado, delante.
+        primero, segundo, pos = (f"t{j}a", f"t{j}b", desp) if d in ("izquierda", "arriba") else (f"t{j}b", f"t{j}a", f"{lado}-{desp}")
+        lugar = f"x='{pos}':y=0" if horizontal else f"x=0:y='{pos}'"
+        pila = f"[{primero}][{segundo}]{'hstack' if horizontal else 'vstack'}=inputs=2,crop={ancho}:{alto}:{lugar}:exact=1"
+        if tipo == "empuje":
+            filtros.append(f"{pila},format=yuv420p[{sale}]")
+            return filtros
+        sigmas = [sigma_max * 4 * e * (1 - e) for e in (curva_anim(curva, k / F) for k in range(F))]
+        filtros.append(f"{pila}[t{j}p]")
+        filtros.extend(_desenfoque(f"t{j}p", f"t{j}d", f"t{j}l", sigmas, fps))
+        filtros.append(f"[t{j}d]format=yuv420p[{sale}]")
+        return filtros
+    if tipo == "desenfoque":
+        es = [curva_anim(curva, k / F) for k in range(F)]
+        filtros.extend(_desenfoque(f"t{j}a", f"t{j}c", f"t{j}s", [sigma_max * e for e in es], fps))
+        filtros.extend(_desenfoque(f"t{j}b", f"t{j}e", f"t{j}r", [sigma_max * (1 - e) for e in es], fps))
+    else:
+        e = _curva_expr(curva, f"(in-1)/{F}")  # `perspective` cuenta los cuadros desde 1
+        if tipo == "zoom":
+            z = 1 + float(p["fuerza"])
+            lados = [(f"(1+{z - 1:.4f}*{e})", "0"), (f"({z:.4f}-{z - 1:.4f}*{e})", "0")]
+        else:  # giro
+            theta = math.pi * float(p["fuerza"]) * (1 if p["dir"] == "derecha" else -1)
+            largo = max(ancho, alto) / min(ancho, alto)
+            angulos = [f"({theta:.6f}*{e})", f"({-theta:.6f}*(1-{e}))"]
+            lados = [(f"(abs(cos({g}))+{largo:.6f}*abs(sin({g})))", g) for g in angulos]
+        for (escala, angulo), de, a_ in zip(lados, (f"t{j}a", f"t{j}b"), (f"t{j}c", f"t{j}e")):
+            filtros.append(f"[{de}]{perspectiva_fija(ancho, alto, escala, '0', '0', angulo)}[{a_}]")
+    # Los dos se funden con el `fade` de xfade: lo que entra pesa u en el cuadro k.
+    filtros.append(f"[t{j}c][t{j}e]xfade=transition=fade:duration={F / fps:.6f}:offset=0,format=yuv420p[{sale}]")
+    return filtros
+
+
+def union_compuesta(m: Montaje, i: int, acc: str, lado: str, k: int, cabeza: bool, tipo: str, p: dict) -> list[str]:
+    """La unión con la pieza i, en el lugar de un xfade y a `[x{i}]`: lo de antes de la transición (`k` cuadros de
+    `[acc]`), sus `funde` cuadros (`ventana_transicion`) y lo que sigue de `[lado]`; si `lado` es la cabeza del tramo, ya
+    trae solo los cuadros de la transición. El `concat` cuenta el tiempo en microsegundos: vuelve a la base de 1/fps, la
+    de un xfade que venga detrás."""
+    F = m.funde[i - 1]
+    ancho, alto = m.tamano
+    filtros, partes = [], []
+    if k > 0:
+        filtros.append(f"[{acc}]split[x{i}p][x{i}q]")
+        filtros.append(f"[x{i}p]trim=end_frame={k}[x{i}a]")
+        partes.append(f"[x{i}a]")
+        filtros.append(f"[x{i}q]trim=start_frame={k}:end_frame={k + F},setpts=PTS-STARTPTS[x{i}s]")
+    else:
+        filtros.append(f"[{acc}]trim=end_frame={F},setpts=PTS-STARTPTS[x{i}s]")
+    entra = lado
+    if not cabeza:
+        filtros.append(f"[{lado}]split[x{i}r][x{i}t]")
+        filtros.append(f"[x{i}r]trim=end_frame={F}[x{i}e]")
+        filtros.append(f"[x{i}t]trim=start_frame={F},setpts=PTS-STARTPTS[x{i}d]")
+        entra = f"x{i}e"
+    filtros.extend(ventana_transicion(tipo, p, F, ancho, alto, m.fps, f"x{i}s", entra, f"x{i}v", i))
+    partes.append(f"[x{i}v]")
+    if not cabeza:
+        partes.append(f"[x{i}d]")
+    filtros.append(f"{''.join(partes)}concat=n={len(partes)}:v=1:a=0,settb=1/{m.fps}[x{i}]")
+    return filtros
+
+
+# La etiqueta de color de lo que sale montado: cambia lo que dicen los cuadros, no sus valores (#283).
+BT709 = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+
+
+# --- Las imágenes encima del video (Spec 15.J1) -------------------------------------------------------------------
+# `imagenes` de `recortes.json`: van sobre el video ya montado de cada tramo (también sobre sus transiciones) y debajo de
+# la capa de textos y subtítulos, que se pone después. Los números son los de `cajaDeImagen` de shared/recortes.ts, con la
+# que dibuja la vista previa; `server/unir-montaje.test.ts` compara las dos en el MP4.
+
+ANCHO_IMAGEN = 0.5  # `ANCHO_IMAGEN` de shared/recortes.ts
+RASTER_MAX = 4096  # el lado más largo al que se escala una imagen antes de moverla
+
+
+def imagenes_del_doc(lista) -> list[dict]:
+    """Las imágenes encima de `recortes.json`, de atrás hacia delante: por `fila` (la de más abajo, delante) y, en la
+    misma, como están en la lista (`enOrdenDeDibujo`)."""
+    out = [im for im in lista if isinstance(im, dict) and isinstance(im.get("src"), str)
+           and _es_numero(im.get("desde")) and _es_numero(im.get("hasta"))] if isinstance(lista, list) else []
+    return sorted(out, key=lambda im: im["fila"] if _es_numero(im.get("fila")) else 0)
+
+
+def medir_imagen(ruta: Path) -> tuple[int, int] | None:
+    """El tamaño de una imagen como la ve FFmpeg (una foto girada por su EXIF, ya girada, como en el navegador), o None si
+    no se puede abrir. Se decodifica de verdad: un archivo roto se ve aquí y no a mitad del video."""
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(ruta), "-map", "0:v:0", "-frames:v", "1",
+                        "-pix_fmt", "gray", "-c:v", "pgm", "-f", "image2pipe", "pipe:1"], capture_output=True)
+    cabecera = re.match(rb"P5\s+(\d+)\s+(\d+)\s", r.stdout)
+    return (int(cabecera[1]), int(cabecera[2])) if r.returncode == 0 and cabecera else None
+
+
+def imagenes_encima(lista: list[dict]) -> list[dict]:
+    """`imagenes_del_doc` con la `ruta` y el `tamano` de cada archivo. Uno que falta, que no se abre o que está fuera del
+    proyecto para el export, con el nombre de su imagen."""
+    out = []
+    for im in lista:
+        quien = f"La imagen «{im.get('nombre') or im.get('id') or im['src']}»"
+        ruta = (PROYECTO / im["src"]).resolve()
+        if not ruta.is_relative_to(PROYECTO):
+            sys.exit(f"{quien} está fuera del proyecto: {im['src']}")
+        if not ruta.is_file():
+            sys.exit(f"{quien} no se encuentra: falta {im['src']}. Vuelve a ponerla en el proyecto o quítala del video.")
+        tamano = medir_imagen(ruta) if es_imagen(ruta) else None
+        if tamano is None:
+            sys.exit(f"{quien} no se puede abrir: {im['src']} está dañada o no es una imagen. Cámbiala o quítala del video.")
+        out.append({**im, "ruta": ruta, "tamano": tamano})
+    return out
+
+
+def _limites(kfs: list[dict], campo: str, defecto: float) -> tuple[float, float]:
+    """Entre qué valores se mueve un campo de los keyframes: cada curva va de un keyframe al otro sin pasarse."""
+    vals = [float(k[campo]) if k.get(campo) is not None else defecto
+            for k in kfs if not k.get("grupo") or k.get(campo) is not None]
+    return (min(vals), max(vals)) if vals else (defecto, defecto)
+
+
+def filtro_imagen(im: dict, k: int, entrada: int, marco: tuple[int, int], fps: int, desde: int, cuadros: int,
+                  local: float) -> tuple[list[str], int, int] | None:
+    """Los filtros de una imagen encima, de su archivo (`[{entrada}:v]`) a `[im{k}]`: `cuadros` cuadros con transparencia,
+    del `desde` del tramo en adelante, y dónde va su esquina en el cuadro. `local` es el segundo de la imagen en el primero
+    de ellos. None si en todos cae fuera del cuadro.
+
+    La imagen se escala una vez y `perspective` lleva sus cuatro esquinas a su sitio, con menos de un píxel de error. Solo
+    trabaja en la parte del cuadro por la que pasa la imagen. Va con el color ya multiplicado por la transparencia, con
+    un borde transparente: así los bordes salen limpios, como en el navegador."""
+    def campo(c: str, defecto: float) -> float:
+        return float(im[c]) if _es_numero(im.get(c)) else defecto
+
+    marco_w, marco_h = marco
+    dur = float(im["hasta"]) - float(im["desde"])
+    kfs = anclar_keyframes([q for q in im.get("keyframes") or [] if isinstance(q, dict) and _es_numero(q.get("t"))], dur)
+    ancho = campo("ancho", ANCHO_IMAGEN) * marco_w
+    alto = campo("alto", 0) * marco_h or ancho * im["tamano"][1] / im["tamano"][0]
+    x, y, giro, opacidad = campo("x", 0.5), campo("y", 0.5), campo("rotacion", 0), campo("opacidad", 1)
+    lx, ly, le, lr, lo = (_limites(kfs, c, d) for c, d in (("x", 0), ("y", 0), ("escala", 1), ("rotacion", 0), ("opacidad", 1)))
+
+    # Cuánto ocupa a cada lado de su centro, con su escala mayor: la caja del giro, o su diagonal si gira en el tiempo.
+    if lr[0] == lr[1]:
+        c, s = abs(math.cos(math.radians(giro + lr[0]))), abs(math.sin(math.radians(giro + lr[0])))
+        medio_x, medio_y = (ancho * c + alto * s) / 2 * le[1], (ancho * s + alto * c) / 2 * le[1]
+    else:
+        medio_x = medio_y = math.hypot(ancho, alto) / 2 * le[1]
+
+    def tramo(centro: float, lim: tuple[float, float], medio: float, lado: int) -> tuple[int, int]:
+        """La parte del cuadro por la que pasa, en píxeles pares (`overlay` pone el color de dos en dos)."""
+        a = math.floor((centro + lim[0]) * lado - medio) - 2
+        b = math.ceil((centro + lim[1]) * lado + medio) + 2
+        return max(0, a // 2 * 2), min(lado, (b + 1) // 2 * 2)
+
+    (x0, x1), (y0, y1) = tramo(x, lx, medio_x, marco_w), tramo(y, ly, medio_y, marco_h)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    rw, rh = (max(1, min(RASTER_MAX, round(v * le[1]))) for v in (ancho, alto))
+    lienzo_w, lienzo_h = max(x1 - x0, rw + 4), max(y1 - y0, rh + 4)
+
+    quieta = all(a == b for a, b in (lx, ly, le, lr))
+    seg = f"((in-1)/{fps}+{local:.6f})"  # `perspective` cuenta los cuadros desde 1
+    # Sin comas en las expresiones de un valor fijo: `_kf_expr` da un número si los keyframes no cambian ese campo.
+    mx, my, esc, rot = (f"{lim[0]:.6f}" if lim[0] == lim[1] else f"({_kf_expr(kfs, c, d, seg)})"
+                        for lim, c, d in ((lx, "x", 0), (ly, "y", 0), (le, "escala", 1), (lr, "rotacion", 0)))
+    ang = f"(({giro:.4f}+{rot})*PI/180)"
+    esquinas = []
+    for n, (u, v) in enumerate(((0, 0), (lienzo_w, 0), (0, lienzo_h), (lienzo_w, lienzo_h))):
+        # La esquina del lienzo, desde el centro de la imagen y a su tamaño. `perspective` cuenta en el centro de cada
+        # píxel: de ahí los medios.
+        px, py = (u + 0.5 - 2 - rw / 2) * ancho / rw, (v + 0.5 - 2 - rh / 2) * alto / rh
+        esquinas.append(f"x{n}='({x:.6f}+{mx})*{marco_w}-{x0 + 0.5}+{esc}*({px:.4f}*cos({ang})-({py:.4f})*sin({ang}))'")
+        esquinas.append(f"y{n}='({y:.6f}+{my})*{marco_h}-{y0 + 0.5}+{esc}*({px:.4f}*sin({ang})+({py:.4f})*cos({ang}))'")
+    repetir = f",loop=loop={cuadros - 1}:size=1:start=0"
+    cadena = (f"[{entrada}:v]trim=end_frame=1,format=gbrap,premultiply=inplace=1,scale={rw}:{rh},setsar=1,"
+              f"pad={lienzo_w}:{lienzo_h}:2:2:color=black@0{'' if quieta else repetir},"
+              f"perspective={':'.join(esquinas)}:sense=destination:eval={'init' if quieta else 'frame'}"
+              f":interpolation=linear,crop={x1 - x0}:{y1 - y0}:0:0:exact=1,unpremultiply=inplace=1,"
+              f"scale=out_color_matrix=bt709:out_range=tv,format=yuva420p{repetir if quieta else ''}")
+    tiempos = f"{BT709},settb=1/{fps},setpts=N+{desde}"
+
+    # La opacidad de cada cuadro: la suya, la de sus keyframes y sus fundidos.
+    seg = f"(n/{fps}+{local:.6f})"
+    partes = [f"{opacidad:.4f}"] if opacidad != 1 else []
+    if lo != (1, 1):
+        partes.append(f"({_kf_expr(kfs, 'opacidad', 1.0, seg)})")
+    for largo, pasado in ((campo("fadeIn", 0), seg), (campo("fadeOut", 0), f"({dur:.4f}-{seg})")):
+        if largo > 0:
+            partes.append(f"min(1,max(0,{pasado}/{min(largo, dur):.4f}))")
+    if not partes:
+        return [f"{cadena},{tiempos}[im{k}]"], x0, y0
+    op = "*".join(partes)
+    # `eq` con `gamma=1.0001` y `gamma_weight=0`: su tabla exacta, como en la opacidad de un clip (`unir`).
+    return [f"{cadena}[im{k}a]", f"[im{k}a]split[im{k}c][im{k}d]",
+            f"[im{k}d]alphaextract,format=gray,eq=contrast='{op}':brightness='({op}-1)/2':gamma=1.0001:gamma_weight=0"
+            f":eval=frame[im{k}e]",
+            f"[im{k}c][im{k}e]alphamerge,{tiempos}[im{k}]"], x0, y0
+
+
+def poner_imagenes(m: Montaje, t: Tramo, entradas: list[Path]) -> list[str]:
+    """Los filtros que ponen sobre `[vt]` las imágenes que se ven en el tramo `t`, y lo dejan otra vez en `[vt]`; añade sus
+    archivos a `entradas`. Sin ninguna, ninguno: el tramo queda como estaba. Los tiempos van contados desde el tramo, para
+    que uno que solo cambió de lugar junto con sus imágenes siga siendo el mismo."""
+    capas = []
+    for im in m.imagenes:
+        # Los cuadros n con desde <= n / fps < hasta, como `cajaDeImagen`.
+        a, b = tramo_encima(im, m.fps)
+        a, b = max(t.desde, a), min(t.hasta, b)
+        if b <= a:
+            continue
+        entrada = entradas.index(im["ruta"]) if im["ruta"] in entradas else len(entradas)
+        capa = filtro_imagen(im, len(capas), entrada, m.tamano, m.fps, a - t.desde, b - a, a / m.fps - float(im["desde"]))
+        if capa is None:
+            continue
+        if entrada == len(entradas):
+            entradas.append(im["ruta"])
+        capas.append(capa)
+    if not capas:
+        return []
+    # Las dos entradas de `overlay`, con la misma etiqueta de color: desde FFmpeg 8 convertiría una de las dos (#283).
+    filtros = [f"[vt]{BT709},settb=1/{m.fps},setpts=N[imv0]"]
+    for k, (cadenas, x, y) in enumerate(capas):
+        sale = "vt" if k == len(capas) - 1 else f"imv{k + 1}"
+        filtros += [*cadenas, f"[imv{k}][im{k}]overlay=x={x}:y={y}:eof_action=pass[{sale}]"]
+    return filtros
+
+
+# --- Los efectos encima del video (Spec 15.K1) --------------------------------------------------------------------
+# `efectos` de `recortes.json`: van sobre las imágenes encima y debajo de la capa de textos y subtítulos. Un efecto es un
+# color y, en cada cuadro, cuánto tapa cada píxel. Eso lo dibuja `efectos.mjs` con `mascaraDeEfecto`
+# (`fx/src/mascaras.mjs`), la misma cuenta de la vista previa, en un video gris sin pérdida que FFmpeg pone encima: solo
+# los cuadros distintos, así una viñeta o unas barras de varios minutos son uno o unos pocos. Aquí no hay ninguna fórmula.
+
+EFECTOS_JS = BASE / "efectos.mjs"
+MASCARAS_JS = SKILL / "fx" / "src" / "mascaras.mjs"
+
+
+def efectos_del_doc(lista) -> list[dict]:
+    """Los efectos encima de `recortes.json`, de atrás hacia delante, como `imagenes_del_doc`."""
+    out = [ef for ef in lista if isinstance(ef, dict) and isinstance(ef.get("tipo"), str)
+           and _es_numero(ef.get("desde")) and _es_numero(ef.get("hasta"))] if isinstance(lista, list) else []
+    return sorted(out, key=lambda ef: ef["fila"] if _es_numero(ef.get("fila")) else 0)
+
+
+def tramo_encima(que: dict, fps: int) -> tuple[int, int]:
+    """Los cuadros [a, b) de la salida en que se ve una imagen o un efecto encima: desde <= n / fps < hasta."""
+    a, b = (math.ceil(float(que[k]) * fps - 1e-4) for k in ("desde", "hasta"))
+    return max(0, a), b
+
+
+@contextmanager
+def carpeta_de_mascaras() -> Iterator[Path]:
+    """Dónde van las máscaras de este export: una carpeta temporal, nunca el proyecto, que se borra al acabar, también con
+    un error. Se crea con la primera (`pintar_mascaras`). El Editor dice cuál en `HERMIT_EFECTOS` y la borra también él: a
+    uno cancelado se le mata y no llega a borrar nada (`server/recortes.ts`)."""
+    carpeta = Path(os.environ.get("HERMIT_EFECTOS") or Path(tempfile.gettempdir()) / f"hermit-efectos-{uuid.uuid4()}")
+    try:
+        yield carpeta
+    finally:
+        shutil.rmtree(carpeta, ignore_errors=True)
+
+
+def _efectos_js(paso: str, pedido: dict) -> subprocess.Popen:
+    p = subprocess.Popen(["node", str(EFECTOS_JS), paso], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert p.stdin is not None
+    with p.stdin:
+        p.stdin.write(json.dumps(pedido).encode("utf-8"))
+    return p
+
+
+def efectos_encima(lista: list[dict], m: Montaje, carpeta: Path) -> list[dict]:
+    """`efectos_del_doc` con la `receta` de su máscara y la `ruta` que tendrá en `carpeta` (la dibuja `pintar_mascaras`);
+    los que no caen en el video, fuera. Su nombre es la clave de lo que la decide: entra en la de cada tramo sin dibujarla."""
+    vistos = []
+    for ef in lista:
+        a, b = tramo_encima(ef, m.fps)
+        if min(b, m.total) > a:
+            vistos.append({**ef, "cuadro": a, "cuadros": min(b, m.total) - a})
+    if not vistos:
+        return []
+
+    plan = _efectos_js("plan", {"fps": m.fps, "efectos": [
+        {"tipo": ef["tipo"], "params": ef.get("params"), "local": ef["cuadro"] / m.fps - float(ef["desde"]),
+         "dur": float(ef["hasta"]) - float(ef["desde"]), "cuadros": ef["cuadros"]} for ef in vistos]})
+    assert plan.stdout is not None
+    with plan.stdout:
+        dicho = plan.stdout.read()
+    if plan.wait() != 0:
+        raise subprocess.CalledProcessError(plan.returncode, "efectos.mjs plan")
+
+    ancho, alto = m.tamano
+    codigo = _huella(MASCARAS_JS)
+    out = []
+    for ef, receta in zip(vistos, json.loads(dicho)):
+        if receta is None:
+            continue
+        # El color no está en la máscara: dos efectos que solo cambian en él la comparten.
+        forma = {k: v for k, v in receta.items() if k != "color"}
+        forma["params"] = {k: v for k, v in receta["params"].items() if k != "color"}
+        out.append({**ef, "receta": receta, "ruta": carpeta / f"{_clave('efecto', forma, ancho, alto, m.fps, codigo)}.mkv"})
+    return out
+
+
+def pintar_mascaras(m: Montaje, entradas: set[Path], hilos: int) -> None:
+    """Dibuja las máscaras de `m.efectos` que están en `entradas` (las de los tramos que se van a hacer) y aún no existen,
+    de `hilos` en `hilos`, al tamaño y los fps de la salida."""
+    faltan = {ef["ruta"]: ef["receta"] for ef in m.efectos if ef["ruta"] in entradas and not ef["ruta"].exists()}
+    if not faltan:
+        return
+    desde = time.perf_counter()
+    ancho, alto = m.tamano
+
+    def pintar(ruta: Path) -> None:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        tmp = ruta.with_name(f"_{ruta.name}")
+        dibuja = _efectos_js("pintar", {"fps": m.fps, "ancho": ancho, "alto": alto, "receta": faltan[ruta]})
+        # Todos sus cuadros son clave: un tramo puede empezar en cualquiera.
+        graba = subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
+                                "-s", f"{ancho}x{alto}", "-r", str(m.fps), "-i", "pipe:0", "-c:v", "ffv1", "-g", "1",
+                                "-slices", "4", str(tmp)], stdin=dibuja.stdout)
+        assert dibuja.stdout is not None
+        dibuja.stdout.close()
+        if dibuja.wait() != 0 or graba.returncode != 0:
+            # No es un fallo del encoder: con otro volvería a pasar.
+            raise SystemExit(f"No se pudo dibujar el efecto «{faltan[ruta]['tipo']}».")
+        os.replace(tmp, ruta)
+
+    with ThreadPoolExecutor(max_workers=max(1, hilos)) as pool:
+        list(pool.map(pintar, faltan))
+    _etapa("Efectos", desde)
+
+
+def poner_efectos(m: Montaje, t: Tramo, entradas: list[Path]) -> list[str]:
+    """Los filtros que ponen sobre `[vt]` los efectos que se ven en el tramo `t`, y lo dejan otra vez en `[vt]`; añade sus
+    máscaras a `entradas`. Sin ninguno, ninguno, como `poner_imagenes`."""
+    capas = []
+    for ef in m.efectos:
+        a, b = max(t.desde, ef["cuadro"]), min(t.hasta, ef["cuadro"] + ef["cuadros"])
+        if b <= a:
+            continue
+        receta = ef["receta"]
+        # Su primer cuadro aquí: en un ciclo, el de su vuelta (`hacer_tramo` lo lee en bucle); si ya no cambia, el último.
+        pasados = a - ef["cuadro"]
+        primero = pasados % receta["cuadros"] if receta["repite"] else min(pasados, receta["cuadros"] - 1)
+        cuantos = b - a if receta["repite"] else min(b - a, receta["cuadros"] - primero)
+        if ef["ruta"] not in entradas:
+            entradas.append(ef["ruta"])
+        capas.append((entradas.index(ef["ruta"]), receta["color"], primero, cuantos, a - t.desde, b - a))
+    if not capas:
+        return []
+    ancho, alto = m.tamano
+    tiempos = f"settb=1/{m.fps},setpts=N"
+    # Las dos entradas de `overlay`, con la misma etiqueta de color, como en `poner_imagenes`.
+    filtros = [f"[vt]{BT709},{tiempos}[efv0]"]
+    for k, (entrada, color, primero, cuantos, lugar, dura) in enumerate(capas):
+        # El color se hace una vez y se repite; un efecto que ya no cambia repite su último cuadro ya armado.
+        repetir = f",loop=loop={cuantos - 1}:size=1:start=0" if cuantos > 1 else ""
+        quieto = f",tpad=stop={dura - cuantos}:stop_mode=clone" if dura > cuantos else ""
+        sale = "vt" if k == len(capas) - 1 else f"efv{k + 1}"
+        filtros += [
+            f"color=c=0x{color[1:]}:s={ancho}x{alto}:r={m.fps},trim=end_frame=1,format=gbrp,"
+            f"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p{repetir},{tiempos}[efc{k}]",
+            f"[{entrada}:v]trim=start_frame={primero}:end_frame={primero + cuantos},format=gray,{tiempos}[efm{k}]",
+            f"[efc{k}][efm{k}]alphamerge{quieto},{BT709},{tiempos}+{lugar}[ef{k}]",
+            f"[efv{k}][ef{k}]overlay=eof_action=pass[{sale}]",
+        ]
+    return filtros
+
+
 def grafo_tramo(m: Montaje, t: Tramo) -> tuple[list[Path], str]:
     """Las entradas de FFmpeg y el grafo que da la imagen del tramo `t` (a `[vt]`, desde su tiempo 0): las mismas cadenas
     de cada pieza y los mismos fundidos que en la cadena entera, con sus tiempos contados desde la primera pieza del
-    tramo. Un fundido solo mezcla dos cuadros de sus dos piezas y su avance va desde que empieza: da lo mismo aquí."""
+    tramo. Un fundido solo mezcla dos cuadros de sus dos piezas y su avance va desde que empieza: da lo mismo aquí.
+
+    Donde se une una foto o hay una transición nueva, cada pieza entra ya etiquetada BT.709: desde FFmpeg 8, un filtro
+    con dos entradas de etiqueta distinta (un clip sin ella y otro con ella, o una foto) convierte una de las dos, y sus
+    colores cambiaban solo en ese tramo. Las demás uniones de clips llevan el grafo de siempre."""
     ps = t.piezas + ([t.cabeza] if t.cabeza is not None else [])
     entradas: list[Path] = []
     for i in ps:
-        if m.clips[i] not in entradas:
-            entradas.append(m.clips[i])
+        c = m.clips[i]
+        if c is not None and c not in entradas:
+            entradas.append(c)
     filtros = []
     for i in ps:
-        filtros.extend(f.replace(ENTRADA, str(entradas.index(m.clips[i])))
+        c = m.clips[i]
+        filtros.extend(f.replace(ENTRADA, str(entradas.index(c)) if c is not None else ENTRADA)
                        for f in (m.cabezas[i] if i == t.cabeza else m.video[i]))
     p0 = t.piezas[0]
-    acc = f"v{p0}"
+    pieza = "v"
+    if m.bordes is not None and len(ps) > 1 and (any(es_imagen(e) for e in entradas)
+                                                 or any(m.bordes[i - 1][0] in PARAMS_TRANSICION for i in ps[1:])):
+        pieza = "vb"
+        filtros.extend(f"[v{i}]{BT709}[vb{i}]" for i in ps)
+    acc = f"{pieza}{p0}"
     for i in ps[1:]:
-        lado = f"v{i}"
+        lado = f"{pieza}{i}"
         if i == t.cabeza:
             # De la siguiente solo hacen falta los cuadros del fundido: FFmpeg deja de leerla al tenerlos.
-            filtros.append(f"[v{i}]trim=end_frame={m.funde[i - 1]}[vc{i}]")
+            filtros.append(f"[{lado}]trim=end_frame={m.funde[i - 1]}[vc{i}]")
             lado = f"vc{i}"
         if m.bordes is not None:
-            tipo, dur = m.bordes[i - 1]
-            filtros.append(f"[{acc}][{lado}]xfade=transition={tipo}:duration={dur:.3f}:offset={(m.arranque[i] - m.arranque[p0]) / m.fps:.6f}[x{i}]")
+            tipo, dur, ajustes = m.bordes[i - 1]
+            if tipo in PARAMS_TRANSICION:
+                filtros.extend(union_compuesta(m, i, acc, lado, m.arranque[i] - m.arranque[p0], i == t.cabeza, tipo, ajustes))
+            else:
+                filtros.append(f"[{acc}][{lado}]xfade=transition={tipo}:duration={dur:.3f}:offset={(m.arranque[i] - m.arranque[p0]) / m.fps:.6f}[x{i}]")
             acc = f"x{i}"
     filtros.append(f"[{acc}]trim=start_frame={t.desde - m.arranque[p0]}:end_frame={t.hasta - m.arranque[p0]},setpts=PTS-STARTPTS[vt]")
+    filtros.extend(poner_imagenes(m, t, entradas))
+    filtros.extend(poner_efectos(m, t, entradas))
     return entradas, ";".join(filtros)
 
 
@@ -1967,9 +2642,7 @@ class Cache:
 
     def escribir_indice(self) -> None:
         with self._candado:
-            tmp = self.carpeta / (INDICE + ".tmp")
-            tmp.write_text(json.dumps(self.indice, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.carpeta / INDICE)
+            guardar_json(self.carpeta / INDICE, self.indice, indent=None, salto=False)
 
     def limpiar(self, usados: set[str]) -> None:
         """Tras un export que acabó bien: se borra todo lo que no está en el MP4 que dejó (`usados`: tramos y audios de
@@ -2019,9 +2692,7 @@ class Whisper:
         return self.ahora[clave], False
 
     def guardar(self) -> None:
-        tmp = self.cache.ruta(WHISPER + ".tmp")
-        tmp.write_text(json.dumps(self.ahora, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.cache.ruta(WHISPER))
+        guardar_json(self.cache.ruta(WHISPER), self.ahora, indent=None, salto=False)
 
 
 def capa_paquetes(capa: Path) -> tuple[dict, list[tuple[bool, str]]]:
@@ -2040,8 +2711,8 @@ def clave_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, composic
                 capa: tuple[dict, list[tuple[bool, str]]] | None) -> tuple[str, dict[str, str]]:
     """La clave del video de un tramo: todo lo que decide sus bytes. El grafo de su imagen (los filtros de sus piezas, sus
     fundidos y sus cuadros, contados desde el tramo: un tramo igual que solo cambió de lugar es el mismo), cada entrada
-    (`_huella`), lo que se le pone encima y cómo se codifica, el FFmpeg y los scripts. De la capa entran los paquetes de
-    sus cuadros (desde el clave anterior). Devuelve también la
+    (`_huella`; una máscara, su nombre, que ya es su clave), lo que se le pone encima y cómo se codifica, el FFmpeg y los
+    scripts. De la capa entran los paquetes de sus cuadros (desde el clave anterior). Devuelve también la
     huella de cada parte, por nombre: si el tramo de ese lugar se rehace, se dice qué parte cambió (`hacer_video`)."""
     capa_tramo: dict = {}
     if capa is not None:
@@ -2050,9 +2721,10 @@ def clave_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, composic
         k0 = max((k for k in range(min(ini, len(paquetes) - 1) + 1) if paquetes[k][0]), default=0)
         fin = min(len(paquetes), t.hasta + 2)
         capa_tramo = {"formato": formato, "paquetes": paquetes[k0:fin], "desde_clave": t.desde - k0}
+    mascaras = {ef["ruta"] for ef in m.efectos}
     partes = {
         "version": "tramo-22B", "ffmpeg": version_ffmpeg(), "scripts": _huellas(BASE), "grafo": grafo,
-        "entradas": [(str(e), _huella(e)) for e in entradas], "cuadros": t.hasta - t.desde, "capa": capa_tramo,
+        "entradas": [e.name if e in mascaras else (str(e), _huella(e)) for e in entradas], "cuadros": t.hasta - t.desde, "capa": capa_tramo,
         "composicion": composicion, "codificar": codificar,
     }
     huellas = {k: _clave(v)[:16] for k, v in partes.items()}
@@ -2065,6 +2737,22 @@ def _que_cambio(antes: dict | None, ahora: dict[str, str]) -> str:
         return "nuevo"
     cambio = [k for k, v in ahora.items() if antes.get(k) != v]
     return f"cambió: {', '.join(cambio)}" if cambio else "el de la caché estaba dañado o faltaba"
+
+
+# Lo más largo que va un grafo en la línea de comandos: Windows no admite más de 32.767 caracteres en total (Linux, 128 KB
+# por argumento), y unas pocas imágenes o clips con keyframes los pasan. Uno más largo va en un archivo.
+GRAFO_EN_LINEA = 16_000
+
+
+def pasar_grafo(grafo: str, archivo: Path) -> list[str]:
+    """Los argumentos con los que FFmpeg recibe un grafo: en la línea de comandos, como siempre, o escrito en `archivo` si
+    es largo. Desde FFmpeg 7 eso es `-/filter_complex`; antes, `-filter_complex_script`."""
+    if len(grafo) <= GRAFO_EN_LINEA:
+        return ["-filter_complex", grafo]
+    archivo.write_text(grafo, encoding="utf-8", newline="\n")
+    dice = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout
+    version = re.match(r"ffmpeg version n?(\d+)\.", dice)
+    return ["-filter_complex_script" if version and int(version[1]) < 7 else "-/filter_complex", str(archivo)]
 
 
 def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Path | None, filtro: list[str],
@@ -2082,12 +2770,18 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     Sin etiqueta, Ut Video guarda BT.601, y desde FFmpeg 8 el que codifica negocia el color y convierte de verdad de
     BT.601 a BT.709: los colores se corrían (#283). La etiqueta va en los cuadros y no como opción del encoder: así el
     FFmpeg que monta no tiene nada que negociar, y el que codifica recibe ya lo que pide. La capa (RGB) pasa a YUV con
-    esa misma matriz, no con la de por defecto."""
+    esa misma matriz, no con la de por defecto.
+
+    Un JPG trae su croma centrada, y el resto, a la izquierda: un tramo con fotos lo dice como los demás, para que el MP4
+    no cambie de parámetros a la mitad (FFmpeg 9 vuelve a armar sus filtros ahí)."""
     base = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
-    bt709 = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709"
-    montar = subprocess.Popen([*base, *[a for e in entradas for a in ("-i", str(e))], "-filter_complex",
-                               f"{grafo};[vt]{bt709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", "-map", "[vs]", "-pix_fmt",
-                               "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
+    croma = ["-chroma_sample_location", "left"] if any(es_imagen(e) for e in entradas) else []
+    archivo_grafo = destino.with_name(f"{destino.name}.grafo")
+    # La máscara de un efecto que se repite es una vuelta: se lee en bucle, sin guardarla en memoria.
+    en_bucle = {ef["ruta"] for ef in m.efectos if ef["receta"]["repite"]}
+    montar = subprocess.Popen([*base, *[a for e in entradas for a in (*(("-stream_loop", "-1") if e in en_bucle else ()), "-i", str(e))],
+                               *pasar_grafo(f"{grafo};[vt]{BT709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", archivo_grafo),
+                               "-map", "[vs]", "-pix_fmt", "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
     assert montar.stdout is not None
     capa_in: list[str] = []
     if capa is not None:
@@ -2107,7 +2801,7 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     codifica = None
     try:
         codifica = subprocess.Popen([*base, "-progress", "pipe:1", "-nostats", "-copyts", "-f", "matroska", "-i",
-                                     "pipe:0", *capa_in, *imagen, *codificar, "-an", str(destino)],
+                                     "pipe:0", *capa_in, *imagen, *codificar, *croma, "-an", str(destino)],
                                     stdin=montar.stdout, stdout=subprocess.PIPE, text=True, cwd=str(cwd))
         assert codifica.stdout is not None
         for renglon in codifica.stdout:
@@ -2125,6 +2819,7 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     finally:
         montar.stdout.close()
         montar.wait()
+        archivo_grafo.unlink(missing_ok=True)
     if montar.returncode != 0:
         raise subprocess.CalledProcessError(montar.returncode, "ffmpeg (montaje del tramo)")
     if codifica.returncode != 0:
@@ -2171,6 +2866,7 @@ def hacer_video(m: Montaje, capa: Path | None, filtro: list[str], codificar: lis
             motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("tramo", k), partes)
             _linea(f"Tramo {k + 1} de {len(lista)} (cuadros {t.desde}-{t.hasta}): se hace; {motivo}")
             trabajos.append((t, entradas, grafo, nombre, k, partes))
+    pintar_mascaras(m, {e for _, entradas, *_ in trabajos for e in entradas}, hilos)
     # Los más largos primero: el último que queda no hace esperar a los demás.
     trabajos.sort(key=lambda tr: tr[0].desde - tr[0].hasta)
     todos = max(1, sum(t.hasta - t.desde for t in lista))
@@ -2228,14 +2924,14 @@ def un_encoder(cache: Cache, archivos: list[Path]) -> None:
         sys.exit("Hay tramos de dos encoders: no se juntan sin recodificar. Exporta otra vez.")
 
 
-def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) -> tuple[Path, bool]:
-    """El audio del video, ya masterizado (salvo `--post`) y en AAC, de la caché si su clave está: el grafo del audio,
-    sus entradas, el FFmpeg, los scripts y la tasa. Así cambiar la capa o la imagen no lo rehace, y cambiar la música no
+def hacer_audio(m: Montaje, cache: Cache, audio_bitrate: str) -> tuple[Path, bool]:
+    """El audio del video, ya masterizado y en AAC, de la caché si su clave está: el grafo del audio, sus entradas, el
+    FFmpeg, los scripts y la tasa. Así cambiar la capa o la imagen no lo rehace, y cambiar la música no
     rehace el video. Devuelve el archivo y si ya estaba."""
     entradas, grafo, salida = m.audio
     archivos = [Path(entradas[k + 1]) for k in range(0, len(entradas), 2)]
     partes = {"version": "audio-21D", "ffmpeg": version_ffmpeg(), "scripts": _huellas(BASE), "grafo": grafo,
-              "entradas": [(str(e), _huella(e)) for e in archivos], "master": masterizar, "tasa": audio_bitrate}
+              "entradas": [(str(e), _huella(e)) for e in archivos], "tasa": audio_bitrate}
     huellas = {k: _clave(v)[:16] for k, v in partes.items()}
     nombre = f"{_clave(*partes.values())}.m4a"
     if cache.tiene(nombre):
@@ -2243,21 +2939,81 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
         return cache.ruta(nombre), True
     motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("audio", 0), huellas)
     _linea(f"Audio: se hace; {motivo}")
-    crudo = cache.ruta("_crudo.wav")
-    ffmpeg(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", "pcm_s16le", str(crudo))
-    audio = crudo
-    if masterizar:
-        audio = cache.ruta("_audio.wav")
-        # Lo que dice va por `_linea`: el video se está haciendo a la vez.
-        dicho = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(audio)], check=True,
-                               stdout=subprocess.PIPE, text=True).stdout
-        for renglon in dicho.splitlines():
-            _linea(renglon)
     tmp = cache.ruta(f"_{nombre}")
-    ffmpeg("-i", str(audio), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(tmp))
-    crudo.unlink(missing_ok=True)
-    audio.unlink(missing_ok=True)
+    mezclar(m.audio, cache.carpeta, True, "m4a", audio_bitrate, tmp)
     return cache.guardar(tmp, nombre, "audio", 0, huellas), False
+
+
+# Los códigos con que `masterizar.mjs` deja un audio que sirve sin clavar el nivel, y cómo lo dice el registro: el 3, lo
+# que no se puede medir (una foto sola, la fila en silencio), con su volumen; el 4, lo muy dinámico, en lo más cercano a
+# −14 LUFS sin pasar del pico. El export sigue con él; con cualquier otro código, se para.
+AVISOS_MASTER = {3: "Audio sin masterizar", 4: "Audio por debajo del nivel"}
+# El pico (dBFS) del que no pasa lo que está en silencio: el piso del medidor de `masterizar.mjs`.
+PISO_SILENCIO = -70.0
+
+
+def en_silencio(ruta: Path) -> bool:
+    """Si en ese archivo no suena nada, por lo que mide FFmpeg y no por lo que lleva la línea de tiempo."""
+    dicho = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(ruta), "-map", "0:a:0", "-af",
+                            "volumedetect", "-f", "null", "-"], check=True, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace").stderr
+    m = re.search(r"max_volume:\s*(-?[\d.]+|-inf) dB", dicho)
+    return m is not None and float(m[1]) <= PISO_SILENCIO
+
+
+def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, formato: str, audio_bitrate: str,
+            destino: Path) -> None:
+    """Un grafo de audio (sus entradas, sus filtros y su salida) a `destino`, masterizado (−14 LUFS y −1 dBTP,
+    `masterizar.mjs`; lo que no llega sale igual, `AVISOS_MASTER`) o tal cual, en WAV o en M4A
+    (AAC a `audio_bitrate`). Es el paso del audio del MP4 (`hacer_audio`) y el del export de solo el audio (Spec 15.L):
+    el mismo camino, sin otro. Sus restos van en `carpeta`."""
+    entradas, grafo, salida = audio
+    crudo = carpeta / "_crudo.wav"
+    # Lo que no se masteriza ni se comprime sale en 24 bits; lo demás, en 16, como siempre.
+    pcm = "pcm_s24le" if formato == "wav" and not masterizar else "pcm_s16le"
+    ffmpeg(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", pcm, str(crudo))
+    sonido = crudo
+    if masterizar:
+        sonido = carpeta / "_audio.wav"
+        # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
+        r = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        if r.returncode in AVISOS_MASTER:
+            _linea(f"{AVISOS_MASTER[r.returncode]}: {r.stderr.strip()}")
+        else:
+            sys.stderr.write(r.stderr)
+            r.check_returncode()
+            for renglon in r.stdout.splitlines():
+                _linea(renglon)
+    if formato == "wav":
+        os.replace(sonido, destino)
+    else:
+        ffmpeg("-i", str(sonido), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(destino))
+    crudo.unlink(missing_ok=True)
+    sonido.unlink(missing_ok=True)
+
+
+def audio_de_uno(extras: list[dict], voz_rangos: list[tuple[float, float]], largo: float,
+                 limpiar: bool = True) -> tuple[list[str], str, str]:
+    """El grafo de un solo audio de la línea (Spec 15.L): el de la mezcla (`unir`) restringido a sus piezas (una, o las
+    de un audio separado de un clip), sin la pista principal ni los otros audios, desde que entra hasta que acaba. Su
+    recorte, su velocidad, su limpieza (`limpiar`, la de la mezcla), su volumen, sus fundidos y su ducking salen como se
+    oyen: no hay otra cadena que los repita."""
+    def fin(ex: dict) -> float:
+        en = float(ex.get("en", 0) or 0)
+        ini, f = float(ex.get("inicio", 0) or 0), float(ex.get("fin") or 0)
+        return en + ((f - ini) / velocidad_de(ex) if f > ini else max(0.01, largo - en))
+    desde = min(float(ex.get("en", 0) or 0) for ex in extras)
+    m = unir([], [], None, 16, 16, audios_extra=extras, voz_rangos=voz_rangos, limpiar_audio=limpiar,
+             fondo=max(fin(ex) for ex in extras))
+    entradas, grafo, salida = m.audio
+    return entradas, f"{grafo};{salida}atrim=start={desde:.3f},asetpts=PTS-STARTPTS[uno]", "[uno]"
+
+
+def destino_audio(final: Path, formato: str, audio_id: str | None) -> Path:
+    """Dónde deja el export de solo el audio su archivo: junto al MP4, con su nombre (y el id del audio, si es uno) y
+    la extensión del formato. Es `salidaDeAudio` de shared/recortes.ts."""
+    return final.with_name(f"{final.stem}{f'-{audio_id}' if audio_id else ''}.{formato}")
 
 
 def reparto(enc_args: list[str], fps: int) -> tuple[int, list[str]]:
@@ -2281,7 +3037,7 @@ def hacer_portada(imagen: Path, codificar: list[str], ancho: int, alto: int, fps
     """La portada como un tramo de un cuadro, codificado con lo mismo que los demás (`codificar`), en la caché por su
     clave: la imagen, el tamaño, el encoder con sus argumentos y el FFmpeg. La imagen cubre el cuadro (lo que sobra se
     recorta) y pasa a YUV con la matriz BT.709 y el rango limitado del video, como en `portada.mjs`."""
-    partes = {"version": "portada-21E", "ffmpeg": version_ffmpeg(), "imagen": _huella(imagen),
+    partes = {"version": "portada-368", "ffmpeg": version_ffmpeg(), "imagen": _huella(imagen),
               "tamano": [ancho, alto, fps], "codificar": codificar}
     huellas = {k: _clave(v)[:16] for k, v in partes.items()}
     nombre = f"{_clave(*partes.values())}.mp4"
@@ -2291,7 +3047,9 @@ def hacer_portada(imagen: Path, codificar: list[str], ancho: int, alto: int, fps
     tmp = cache.ruta(f"_{nombre}")
     escala = (f"scale={ancho}:{alto}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
               f"crop={ancho}:{alto},setsar=1,format=yuv420p")
-    ffmpeg("-framerate", str(fps), "-i", str(imagen), "-vf", escala, "-frames:v", "1", *codificar, "-an", str(tmp))
+    # Con un solo cuadro, x265 deja su dts sin iniciar y a veces trae basura (ver `tiempos` en portada.mjs).
+    tiempos = ["-bsf:v", "setts=pts=PTS:dts=PTS"] if "libx265" in codificar else []
+    ffmpeg("-framerate", str(fps), "-i", str(imagen), "-vf", escala, "-frames:v", "1", *codificar, *tiempos, "-an", str(tmp))
     if _cuadros(tmp) != 1:
         tmp.unlink(missing_ok=True)
         raise SystemExit("La portada no salió con su cuadro: no se guarda.")
@@ -2319,23 +3077,6 @@ def tiempo(s: float) -> str:
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def bloques(segmentos: list[dict]) -> list[tuple[float, float, str]]:
-    """Cada segmento, en bloques de hasta PALABRAS palabras; su tiempo se reparte por lo largo de cada bloque."""
-    salida = []
-    for s in segmentos:
-        palabras = s["text"].split()
-        if not palabras:
-            continue
-        grupos = [palabras[i : i + PALABRAS] for i in range(0, len(palabras), PALABRAS)]
-        largo = sum(len(" ".join(g)) for g in grupos)
-        t = s["start"]
-        for g in grupos:
-            fin = t + (s["end"] - s["start"]) * len(" ".join(g)) / largo
-            salida.append((t, fin, " ".join(g)))
-            t = fin
-    return salida
-
-
 def _r2(x: float) -> float:
     """Math.round de JS (mitad hacia arriba) a 2 decimales, como repartirPalabras/segmentarSubtitulos."""
     return math.floor(x * 100 + 0.5) / 100
@@ -2343,8 +3084,7 @@ def _r2(x: float) -> float:
 
 def subs_de_segmentos(segmentos: list[dict]) -> list[dict]:
     """Lo mismo que `segmentarSubtitulos` + `repartirPalabras` de shared/recortes.ts: subtítulos de hasta 3 palabras
-    con sus tiempos y palabras proporcionales. Es lo que la vista previa auto-carga cuando recortes.json no tiene
-    `subtitulos`, así el export dibuja exactamente lo mismo."""
+    con sus tiempos y palabras proporcionales, en el tiempo de los segmentos (`subtitulos_de_clips`)."""
     out: list[dict] = []
     for s in segmentos:
         texto = str(s.get("text") or "").strip()
@@ -2380,6 +3120,170 @@ def subs_de_segmentos(segmentos: list[dict]) -> list[dict]:
             if len(out) >= 200:
                 return out[:200]
     return out[:200]
+
+
+# Lo que se oyó en cada clip (Spec 15.E), por su id: `{"huella", "segmentos", "fin"}`, en segundos del clip y con la
+# huella del clip (`_huella`). `fin` es su corte automático (`corte`, Spec 15.F): solo lo escribe este export, y una
+# escena TTS lleva solo la huella y su `fin` (nada se transcribió). Lo demás lo escriben este export (de la caché de
+# Whisper) y los subtítulos automáticos del Editor (`subtitular.py`), y de aquí saca el servidor la pista de subtítulos
+# de un video sin subtítulos guardados.
+TRANSCRIPCIONES = "transcripcion-clips.json"
+# Lo menos que dura una línea de subtítulos en pantalla: `MIN_LINEA_SUB` de shared/recortes.ts (un test fija las dos).
+MIN_LINEA_SUB = 0.1
+
+
+def leer_transcripciones(revision: Path) -> dict:
+    try:
+        d = json.loads((revision / TRANSCRIPCIONES).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def guardar_transcripciones(revision: Path, nuevas: dict) -> None:
+    """Añade o cambia lo de `nuevas` y deja lo demás: un clip que este export no oyó sigue con lo suyo."""
+    if not nuevas:
+        return
+    guardar_json(revision / TRANSCRIPCIONES, {**leer_transcripciones(revision), **nuevas}, indent=None, salto=False)
+
+
+def _en_salida(bloques_: list[dict], clip, w: dict) -> tuple[float, float, bool] | None:
+    """El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`) y si se oye entera, o nada si su mitad
+    cae en lo recortado, en un congelado o en reversa. La que cruza un corte se oye entera entre los dos pedazos y se ve
+    en el de su mitad (#321). Es `palabraEnSalida` de shared/recortes.ts."""
+    medio = (w["s"] + w["e"]) / 2
+    tramo, oido = None, 0.0
+    for b in bloques_:
+        if b["clip"] != clip or not b["normal"]:
+            continue
+        off = 0.0
+        for a, z in b["segs"]:
+            oido += max(0.0, min(w["e"], z) - max(w["s"], a))
+            if tramo is None and a <= medio < z:
+                s = _r2(b["S"] + (off + max(w["s"], a) - a) / b["vel"])
+                tramo = s, _r2(max(s + 0.01, b["S"] + (off + min(w["e"], z) - a) / b["vel"]))
+            off += z - a
+    return (*tramo, oido >= w["e"] - w["s"] - 0.002 - 1e-9) if tramo else None
+
+
+def _alargar(x: dict, bloques_: list[dict], previa, sig) -> dict | None:
+    """La línea corta `x` con el mínimo, si le cabe en su clip entre la de antes y la siguiente: crece hacia delante y,
+    si no hay sitio, hacia atrás. Es `alargar` de shared/recortes.ts."""
+    propios = [b for b in bloques_ if b["clip"] == x["ancla"]["clip"] and b["normal"]]
+    desde = min(_r2(b["S"]) for b in propios)
+    hasta = max(_r2(b["S"] + sum(z - a for a, z in b["segs"]) / b["vel"]) for b in propios)
+    if isinstance(sig, dict):
+        hasta = min(hasta, float(sig.get("inicio") or 0))
+    if isinstance(previa, dict):
+        desde = max(desde, float(previa.get("fin") or 0))
+    ini = x["inicio"]
+    fin = min(hasta, _r2(ini + MIN_LINEA_SUB))
+    if fin - ini < MIN_LINEA_SUB - 1e-9:
+        fin = hasta
+        ini = math.floor((hasta - MIN_LINEA_SUB) * 100 + 1e-6) / 100
+        if ini < desde - 1e-9:
+            return None
+    ws = x["ancla"]["palabras"]
+    en = [math.floor((ini + ((fin - ini) * k) / len(ws)) * 1000 + 0.5) / 1000 for k in range(len(ws) + 1)]
+    return {**x, "inicio": ini, "fin": fin, "palabras": [{**w, "s": en[k], "e": en[k + 1]} for k, w in enumerate(ws)]}
+
+
+def _juntar(a: dict, b: dict, de: dict) -> dict:
+    """Dos líneas seguidas del mismo clip en una, con el id y lo demás de `de` (`juntarLineas` de shared/recortes.ts)."""
+    return {**de, "inicio": a["inicio"], "fin": b["fin"], "texto": f"{a['texto']} {b['texto']}",
+            "palabras": a["palabras"] + b["palabras"],
+            "ancla": {"clip": de["ancla"]["clip"], "palabras": a["ancla"]["palabras"] + b["ancla"]["palabras"]}}
+
+
+def _clip_de(x) -> str | None:
+    """El clip al que está anclada la línea, o nada."""
+    return x["ancla"].get("clip") if isinstance(x, dict) and isinstance(x.get("ancla"), dict) else None
+
+
+def proyectar_subtitulos(subs: list[dict], bloques_: list[dict]) -> list[dict]:
+    """Las líneas en el montaje de este export (`proyectarSubtitulos` de shared/recortes.ts): una con `ancla` (su clip y
+    sus palabras en segundos de la fuente) va donde caen sus palabras y pierde las recortadas; sin ninguna palabra
+    entera se va, y ninguna pasa del inicio de la siguiente. La que así dura menos que `MIN_LINEA_SUB` va con la vecina
+    de su clip que tiene al lado; si está suelta se alarga hasta él, y solo se va si tampoco hay sitio. Sin
+    ancla, tal cual: sin ninguna anclada, la misma lista, y un proyecto de antes se exporta igual. `bloques_`: los del
+    montaje, cada uno con su `clip`, sus `segs`, su segundo de salida `S`, su `vel` y si es `normal` (ni congelado ni
+    en reversa)."""
+    if not any(isinstance(s, dict) and isinstance(s.get("ancla"), dict) for s in subs):
+        return subs
+    out = []
+    for s in subs:
+        ancla = s.get("ancla") if isinstance(s, dict) else None
+        if not isinstance(ancla, dict):
+            out.append(s)
+            continue
+        quedan, vistas, enteras = [], [], 0
+        for w in ancla.get("palabras") or []:
+            try:
+                w = {"t": str(w["t"]), "s": float(w["s"]), "e": float(w["e"])}
+            except (TypeError, KeyError, ValueError):
+                continue
+            en = _en_salida(bloques_, ancla.get("clip"), w)
+            if en is not None:
+                quedan.append(w)
+                vistas.append({"t": w["t"], "s": en[0], "e": en[1]})
+                enteras += en[2]
+        if not enteras:
+            continue
+        out.append({**s, "inicio": vistas[0]["s"], "fin": vistas[-1]["e"],
+                    "texto": " ".join(w["t"] for w in vistas), "palabras": vistas,
+                    "ancla": {"clip": ancla.get("clip"), "palabras": quedan}})
+    out.sort(key=lambda x: float(x.get("inicio") or 0) if isinstance(x, dict) else 0.0)
+    # De atrás adelante: cada línea acaba, como mucho, donde empieza la siguiente que se queda (`out[i + 1]`).
+    lineas: list = []
+    i = len(out)
+    while i > 0:
+        i -= 1
+        x = out[i]
+        sig = lineas[0] if lineas else None
+        if isinstance(x, dict) and isinstance(sig, dict) and not x.get("ref") and float(x.get("fin") or 0) > float(sig.get("inicio") or 0):
+            fin = sig["inicio"]
+            x = {**x, "fin": fin}
+            if isinstance(x.get("palabras"), list):
+                x["palabras"] = [{**w, "e": fin} if float(w.get("e") or 0) > fin else w
+                                 for w in x["palabras"] if isinstance(w, dict) and float(w.get("s") or 0) < fin]
+        clip = _clip_de(x)
+        if clip is not None and x["fin"] - x["inicio"] < MIN_LINEA_SUB - 1e-9:
+            corta, otra = out[i], out[i + 1] if i + 1 < len(out) else None
+            # La de antes de su clip: en una transición puede haber en medio una del otro.
+            j = next((k for k in range(i - 1, -1, -1) if _clip_de(out[k]) == clip), None)
+            al_previo = corta["inicio"] - out[j]["fin"] if j is not None else math.inf
+            a_la_otra = otra["inicio"] - corta["fin"] if _clip_de(otra) == clip else math.inf
+            x = None if min(al_previo, a_la_otra) < MIN_LINEA_SUB else _alargar(x, bloques_, out[i - 1] if i else None, sig)
+            if x is None:
+                if al_previo < MIN_LINEA_SUB and al_previo <= a_la_otra:
+                    out[j] = _juntar(out[j], corta, out[j])
+                    del out[i]
+                elif a_la_otra < MIN_LINEA_SUB:
+                    # La junta se mira de nuevo, en el lugar de las dos.
+                    out[i : i + 2] = [_juntar(corta, otra, otra)]
+                    lineas.pop(0)
+                    i += 1
+                else:
+                    del out[i]
+                continue
+        lineas.insert(0, x)
+    return lineas
+
+
+def subtitulos_de_clips(bloques_: list[dict], transcripciones: dict) -> list[dict]:
+    """La pista de un video sin subtítulos guardados (`subtitulosDeClips` de shared/recortes.ts, la misma que ve el
+    Editor): lo que se dice en cada clip (`transcripciones`, por el `clip` de cada bloque, en sus segundos) en líneas de
+    tres palabras como mucho, ancladas y en su segundo de salida. Uno congelado o en reversa no lleva."""
+    lineas, vistos = [], set()
+    for b in bloques_:
+        clip = b["clip"]
+        if clip in vistos or not b["normal"]:
+            continue
+        vistos.add(clip)
+        for k, s in enumerate(subs_de_segmentos(transcripciones.get(clip) or [])):
+            lineas.append({"id": f"auto-{clip}-{k + 1}", "inicio": s["inicio"], "fin": s["fin"], "texto": s["texto"],
+                           "palabras": s["palabras"], "ancla": {"clip": clip, "palabras": s["palabras"]}})
+    return proyectar_subtitulos(lineas, bloques_)
 
 
 def _hex_to_ass(h: str, default: str = "&H00FFFFFF&") -> str:
@@ -3097,6 +4001,8 @@ def _reemplazar_seguro(tmp: Path, destino: Path) -> None:
 # la Spec 21.B, con props vacías: las props salen de lo demás). Va en `revision/exportar.clave` con el tamaño y la fecha
 # del MP4 que dejó: se borra antes de exportar y se escribe solo si el export acabó bien.
 REGISTRO = "exportar.clave"
+# El del export de solo el audio, aparte: exportar el audio no le quita al MP4 el suyo.
+REGISTRO_AUDIO = "exportar-audio.clave"
 # Lo que pesa menos que esto entra por su contenido (un guardado que no cambia nada no cuenta); lo más grande (clips,
 # audios, imágenes), por tamaño y fecha, sin leerlo.
 POR_CONTENIDO = 1 << 20
@@ -3135,8 +4041,10 @@ def _clave_capa(overlays: Path) -> str:
 
 
 def clave_exportar(argv: list[str], proyecto: Path, clips: list[Path], encoder: str, procesos: Path,
-                   overlays: Path = SKILL / "overlays", scripts: Path = BASE) -> str:
-    """La clave de todo lo que define el MP4 de este export (ver REGISTRO). `argv` sin el programa."""
+                   overlays: Path = SKILL / "overlays", scripts: Path = BASE,
+                   originales: dict[Path, Path] | None = None) -> str:
+    """La clave de todo lo que define el MP4 de este export (ver REGISTRO). `argv` sin el programa. Cada audio entra por
+    el archivo que se lee de verdad (`archivo_de_audio`)."""
     h = hashlib.sha256()
 
     def parte(nombre: str, valor) -> None:
@@ -3153,7 +4061,19 @@ def clave_exportar(argv: list[str], proyecto: Path, clips: list[Path], encoder: 
     except Exception:
         audios = []
     srcs = [a["src"] for a in audios if isinstance(a, dict) and isinstance(a.get("src"), str)]
-    parte("audios", [(s, _huella(proyecto / s)) for s in srcs])
+    parte("audios", [(s, _huella(archivo_de_audio(s, proyecto, originales or {}))) for s in srcs])
+    try:
+        imagenes = imagenes_del_doc(json.loads(recortes.read_text(encoding="utf-8")).get("imagenes"))
+    except Exception:
+        imagenes = []
+    if imagenes:  # sin ninguna, la clave de antes
+        parte("imagenes", [(im["src"], _huella(proyecto / im["src"])) for im in imagenes])
+    try:
+        efectos = efectos_del_doc(json.loads(recortes.read_text(encoding="utf-8")).get("efectos"))
+    except Exception:
+        efectos = []
+    if efectos:  # sin ninguno, la clave de antes
+        parte("efectos", _huella(MASCARAS_JS))
     for carpeta in ("voces", "dialogos", "portada"):
         parte(carpeta, _huellas(proyecto / carpeta))
     parte("portadas", [(p, _huella(proyecto / p)) for p in ("portada.png", "public/portada.png")])
@@ -3176,12 +4096,58 @@ def _sigue(registro: Path, clave: str, final: Path) -> bool:
             and r.get("tamano") == st.st_size and r.get("mtime_ns") == st.st_mtime_ns)
 
 
-def _apuntar(registro: Path, clave: str, final: Path) -> None:
+def _escenas(registro: Path) -> list[dict]:
+    """Las escenas de ese MP4 que no dicen lo de su guion: solo las tiene uno que exportó el Editor."""
+    try:
+        return json.loads(registro.read_text(encoding="utf-8")).get("escenas") or []
+    except (OSError, ValueError):
+        return []
+
+
+def _emitir_escenas(escenas: list[dict]) -> None:
+    """Una línea por escena que no dice lo de su guion, para el aviso del Editor (`leerEscenaDistinta` de
+    shared/recortes.ts). Solo ASCII: el servidor lee la salida a trozos, y uno podría partir una tilde."""
+    for e in escenas:
+        _linea("HERMIT_GUION: " + json.dumps(e))
+
+
+def _parar(motivo: str) -> NoReturn:
+    """Acaba sin exportar por algo que la persona puede arreglar: `motivo` es una frase corta para ella, que el Editor
+    enseña (`leerMotivo` de shared/recortes.ts; solo ASCII, como `HERMIT_GUION`). Nunca un error crudo ni una ruta."""
+    _linea("HERMIT_MOTIVO: " + json.dumps(motivo))
+    sys.exit(motivo)
+
+
+def _apuntar(registro: Path, clave: str, final: Path, escenas: list[dict]) -> None:
     st = final.stat()
-    tmp = registro.with_name(registro.name + ".tmp")
-    tmp.write_text(json.dumps({"clave": clave, "salida": str(final), "tamano": st.st_size, "mtime_ns": st.st_mtime_ns}),
-                   encoding="utf-8")
-    os.replace(tmp, registro)
+    # `ascii`: la ruta del MP4 puede llevar bytes que no son UTF-8.
+    guardar_json(registro, {"clave": clave, "salida": str(final), "tamano": st.st_size, "mtime_ns": st.st_mtime_ns,
+                            **({"escenas": escenas} if escenas else {})}, indent=None, salto=False, ascii=True)
+
+
+def exportar_audio(montaje: Montaje, formato: str, audio_id: str | None, extras: list[dict],
+                   voz_rangos: list[tuple[float, float]], largo: float, es_post: bool, audio_bitrate: str, cache: Cache,
+                   revision: Path, destino: Path) -> None:
+    """El export de solo el audio (Spec 15.L) a `destino`. La mezcla entera es el audio del MP4: el mismo grafo y el
+    mismo master; en M4A, el archivo mismo que lleva el MP4, de la caché. Un audio (`audio_id`) es ese grafo restringido
+    a él (`audio_de_uno`), sin master: suena como en el Editor. Si no suena nada, lo dice y no deja archivo."""
+    tmp = destino.with_name(f"_{destino.name}")
+    _emitir_progreso(40, "Mezclando el audio")
+    if audio_id:
+        propios = [ex for ex in extras if ex.get("id") == audio_id]
+        if not propios:
+            sys.exit(f"No hay un audio «{audio_id}» que suene en la línea de tiempo.")
+        mezclar(audio_de_uno(propios, voz_rangos, largo, not es_post), revision, False, formato, audio_bitrate, tmp)
+    elif formato == "m4a":
+        hecho, _ = hacer_audio(montaje, cache, audio_bitrate)
+        shutil.copyfile(hecho, tmp)
+    else:
+        mezclar(montaje.audio, revision, True, formato, audio_bitrate, tmp)
+    if en_silencio(tmp):
+        tmp.unlink()
+        _parar("Ese audio no suena: quítale el silencio o súbele el volumen." if audio_id else
+               "No suena nada: añade música o una voz, o sube el volumen.")
+    _reemplazar_seguro(tmp, destino)
 
 
 def main() -> None:
@@ -3192,7 +4158,7 @@ def main() -> None:
         if a == "--hasta" and i + 1 < len(sys.argv):
             n, s = sys.argv[i + 1].split("=")
             hasta[f"esc-{int(n):02d}"] = float(s)
-    banderas_con_valor = {"--hasta", "--estilo", "--en", "--formato", "--duracion", "--resolucion", "--fps", "--bitrate", "--codec", "--audiobitrate", "--fuentes", "--salida"}
+    banderas_con_valor = {"--hasta", "--estilo", "--en", "--formato", "--duracion", "--resolucion", "--fps", "--bitrate", "--codec", "--audiobitrate", "--fuentes", "--salida", "--solo-audio", "--audio-id", "--audios"}
     ignorar_indices: set[int] = set()
     for i, a in enumerate(sys.argv[1:], start=1):
         if a in banderas_con_valor and i + 1 < len(sys.argv):
@@ -3210,10 +4176,17 @@ def main() -> None:
     formato = sys.argv[sys.argv.index("--formato") + 1] if "--formato" in sys.argv else "vertical"
     if formato not in FORMATOS:
         sys.exit('--formato es "vertical", "horizontal" o "cuadrado".')
+    solo_audio = sys.argv[sys.argv.index("--solo-audio") + 1] if "--solo-audio" in sys.argv[:-1] else None
+    audio_id = sys.argv[sys.argv.index("--audio-id") + 1] if "--audio-id" in sys.argv[:-1] else None
+    if solo_audio is not None and solo_audio not in FORMATOS_AUDIO:
+        sys.exit('--solo-audio es "wav" o "m4a".')
+    if audio_id is not None and solo_audio is None:
+        sys.exit("--audio-id va con --solo-audio wav|m4a.")
     exportar_cfg: dict = {}
     _emitir_progreso(5, "Leyendo clips" if es_post else "Leyendo clips y transcripción")
     ancho, alto = FORMATOS[formato]
     clip_ids_inicial: list[str] = []
+    originales: dict[Path, Path] = {}
     if fuentes_arg:
         lista_f = json.loads(Path(fuentes_arg).read_text(encoding="utf-8"))
         clips = []
@@ -3225,13 +4198,28 @@ def main() -> None:
                 sys.exit(f"No existe la fuente de video: {ruta_f}")
             clips.append(ruta_f)
             clip_ids_inicial.append(str(item["id"]))
+            originales.update({Path(a).resolve(): ruta_f for a in item.get("archivos") or []})
         if not clips:
             sys.exit("Lista de fuentes vacía.")
     else:
         clips = sorted((PROYECTO / "clips").glob("esc-*.mp4"))
-        if not clips:
-            sys.exit("No hay clips en clips/esc-*.mp4.")
         clip_ids_inicial = [c.stem for c in clips]
+    # Los audios que se guardaron con la ruta de una carpeta donde el proyecto ya no está, y dónde está cada uno ahora: lo
+    # dice el servidor (`rutaDeAhora` de server/recortes.ts), y aquí no se repite su regla.
+    if "--audios" in sys.argv[:-1]:
+        traidos = json.loads(Path(sys.argv[sys.argv.index("--audios") + 1]).read_text(encoding="utf-8"))["audios"]
+        for guardada, ahora in traidos.items():
+            originales[(PROYECTO / guardada).resolve()] = archivo_de_audio(ahora, PROYECTO, originales)
+    # Las fuentes que declara `recortes.json` (Spec 15.H) van tras las descubiertas; su orden lo da `orden`. Un proyecto
+    # que las declara puede no tener ninguna: es un proyecto vacío, y su video es un fondo negro.
+    declaradas = fuentes_declaradas()
+    descubiertos = len(clips)
+    for fid, ruta in declaradas or []:
+        if fid not in clip_ids_inicial:
+            clips.append(ruta)
+            clip_ids_inicial.append(fid)
+    if not clips and declaradas is None:
+        sys.exit("No hay clips en clips/esc-*.mp4.")
     revision = PROYECTO / "revision"
     revision.mkdir(exist_ok=True)
     (PROYECTO / "out").mkdir(exist_ok=True)
@@ -3245,54 +4233,26 @@ def main() -> None:
     # galerías, y aquí se borra.
     for resto in (final_tmp, final_tmp.with_name(f"{final_tmp.stem}.portada-tmp.mp4")):
         resto.unlink(missing_ok=True)
-    registro = revision / REGISTRO
-    clave = clave_exportar(sys.argv[1:], PROYECTO, clips, encoder_medido(), PROCESOS)
-    if "--sin-cache" not in sys.argv and _sigue(registro, clave, final):
+    # Lo que deja este export: el MP4 o, con `--solo-audio`, su audio (Spec 15.L), con su propio registro.
+    hecho = destino_audio(final, solo_audio, audio_id) if solo_audio else final
+    hecho.with_name(f"_{hecho.name}").unlink(missing_ok=True)
+    registro = revision / (REGISTRO_AUDIO if solo_audio else REGISTRO)
+    clave = clave_exportar(sys.argv[1:], PROYECTO, clips, encoder_medido(), PROCESOS, originales=originales)
+    # El «Exportar» del Editor corre con HERMIT_RENDER=editor (`server/recortes.ts`): la persona ve el video y decide, así
+    # que la puerta del guion le avisa y no lo para (Spec 15.F). Va en el entorno y no en una bandera para no cambiar la
+    # clave. Un MP4 con escenas que no dicen lo suyo solo lo reutiliza el Editor: a mano, la puerta vuelve a mirar.
+    del_editor = os.environ.get("HERMIT_RENDER") == "editor"
+    distintas = _escenas(registro)
+    if "--sin-cache" not in sys.argv and _sigue(registro, clave, hecho) and (del_editor or not distintas):
+        _emitir_escenas(distintas)
         _etapa("Sin cambios", reloj)
         _emitir_progreso(100, "Completado")
-        print(f"Nada cambió desde el último export: se reutiliza {final}")
-        print(f"Listo: {final}")
+        print(f"Nada cambió desde el último export: se reutiliza {hecho}")
+        print(f"Listo: {hecho}")
         return
     registro.unlink(missing_ok=True)
     cache = Cache(revision / CACHE, "--sin-cache" in sys.argv)
     reloj = _etapa("Leer clips", reloj)
-    if es_post:
-        tts = {}
-        voz = [[] for _ in clips]
-        cortes = []
-        for i, c in enumerate(clips):
-            _emitir_progreso(5 + int(i / max(1, len(clips)) * 9), f"Midiendo clips {i + 1}/{len(clips)}")
-            cortes.append(duracion(c))
-        reloj = _etapa("Medir clips", reloj)
-    else:
-        # Las escenas con `voces/esc-NN.json` suenan con TTS por personaje (voz_tts.py, de video-base): su audio y sus
-        # subtítulos salen del guion, no de lo que oiga Whisper en el clip. Se preparan antes de transcribir para no
-        # gastar Whisper en ellas.
-        from voz_tts import preparar as preparar_tts
-        tts = preparar_tts(PROYECTO, clips, revision)
-        reloj = _etapa("Voces TTS", reloj)
-
-        # Clip por clip: de todo junto, Whisper puede dar un solo segmento largo y los subtítulos caerían donde no se habla.
-        # Con lo que oye en cada uno se corta su final muerto (`corte`), salvo `--sin-recortar`.
-        # Lo que oyó Whisper en cada clip se guarda en la caché (`whisper.json`), por el clip y por Whisper (su código,
-        # sus modelos y su Python): un clip que no cambió no se vuelve a transcribir.
-        voz: list[list[dict]] = [[] for _ in clips]
-        oido = Whisper(cache, PROCESOS, MODELOS, python_hermit)
-        for i, c in enumerate(clips):
-            _emitir_progreso(8 + int(i / max(1, len(clips)) * 6), f"Analizando clip {i + 1}/{len(clips)}")
-            if c.stem in tts:
-                voz[i] = tts[c.stem]["segmentos"]
-            elif con_audio(c):
-                voz[i], guardado = oido.de(c, transcribir)
-                reloj = _etapa("Whisper", reloj, c.stem + (" (de la caché)" if guardado else ""))
-        oido.guardar()
-        _emitir_progreso(14, "Preparando montaje")
-        cortes = [duracion(c) if "--sin-recortar" in sys.argv else corte(c, p) for c, p in zip(clips, voz)]
-    for i, c in enumerate(clips):
-        cid = clip_ids_inicial[i]
-        if cid in hasta:
-            cortes[i] = min(duracion(c), round(hasta[cid] * FPS) / FPS)
-
     # `recortes.json` (lo escribe el editor de la app, en la carpeta del proyecto): por clip, `desde` (segundos del
     # inicio a quitar — los ruidos y murmullos de arranque) y `hasta` (fin absoluto, en vez del corte automático),
     # `transicion` para el borde con el siguiente clip, y ajustes de audio (volumen/silencio/audioSeparado).
@@ -3306,6 +4266,8 @@ def main() -> None:
     # None = la clave no está en recortes.json (auto desde la transcripción); lista (aunque vacía) = lo que el
     # editor guardó, y una lista vacía significa «sin subtítulos», no «genéralos».
     subtitulos_edit: list[dict] | None = None
+    imagenes: list[dict] = []
+    efectos: list[dict] = []
     sub_estilo: dict = {}
     rf = PROYECTO / "recortes.json"
     if rf.exists():
@@ -3316,6 +4278,8 @@ def main() -> None:
                 orden_manual = [str(x) for x in (leido.get("orden") or []) if isinstance(x, str)]
                 audios_extra = leido.get("audios") if isinstance(leido.get("audios"), list) else []
                 textos_extra = leido.get("textos") if isinstance(leido.get("textos"), list) else []
+                imagenes = imagenes_del_doc(leido.get("imagenes"))
+                efectos = efectos_del_doc(leido.get("efectos"))
                 if isinstance(leido.get("subtitulos"), list):
                     subtitulos_edit = leido["subtitulos"]
                 sub_estilo = leido.get("subEstilo") if isinstance(leido.get("subEstilo"), dict) else {}
@@ -3329,6 +4293,72 @@ def main() -> None:
                 recortes = leido
         except Exception:
             recortes = {}
+    if es_post:
+        tts = {}
+        voz = [[] for _ in clips]
+        cortes = []
+        for i, c in enumerate(clips):
+            _emitir_progreso(5 + int(i / max(1, len(clips)) * 9), f"Midiendo clips {i + 1}/{len(clips)}")
+            cortes.append(duracion(c))
+        reloj = _etapa("Medir clips", reloj)
+    else:
+        # Las escenas con `voces/esc-NN.json` suenan con TTS por personaje (voz_tts.py, de video-base): su audio y sus
+        # subtítulos salen del guion, no de lo que oiga Whisper en el clip. Se preparan antes de transcribir para no
+        # gastar Whisper en ellas.
+        from voz_tts import preparar as preparar_tts
+        tts = preparar_tts(PROYECTO, clips[:descubiertos], revision)
+        reloj = _etapa("Voces TTS", reloj)
+        # Whisper solo donde hace falta (Spec 15.H): para el corte automático de un clip sin `hasta` (o de una copia sin
+        # el suyo, que se corta donde su clip), para los subtítulos automáticos y para la puerta del guion. Nunca en una
+        # imagen.
+        # El export de solo el audio no lleva subtítulos: no hay que oír nada para ellos.
+        auto_subs = subtitulos_edit is None and "--sin-subtitulos" not in sys.argv and not solo_audio
+        sin_hasta = set() if "--sin-recortar" in sys.argv else {
+            cid for cid in clip_ids_inicial if cid not in hasta and not float((recortes.get(cid) or {}).get("hasta") or 0) > 0}
+        if "--sin-recortar" not in sys.argv:
+            for aj in recortes.values():
+                if isinstance(aj, dict) and aj.get("fuente") in clip_ids_inicial and aj["fuente"] not in hasta \
+                        and aj.get("congelarEn") is None and not float(aj.get("hasta") or 0) > 0:
+                    sin_hasta.add(aj["fuente"])
+
+        def oir(c: Path, cid: str) -> bool:
+            if es_imagen(c):
+                return False
+            return auto_subs or cid in sin_hasta or (PROYECTO / "dialogos" / f"{c.stem}.txt").exists()
+
+        # Clip por clip: de todo junto, Whisper puede dar un solo segmento largo y los subtítulos caerían donde no se habla.
+        # Con lo que oye en cada uno se corta su final muerto (`corte`), salvo `--sin-recortar`.
+        # Lo que oyó Whisper en cada clip se guarda en la caché (`whisper.json`), por el clip y por Whisper (su código,
+        # sus modelos y su Python): un clip que no cambió no se vuelve a transcribir.
+        voz: list[list[dict]] = [[] for _ in clips]
+        oido = Whisper(cache, PROCESOS, MODELOS, python_hermit)
+        oidos: dict = {}
+        for i, c in enumerate(clips):
+            _emitir_progreso(8 + int(i / max(1, len(clips)) * 6), f"Analizando clip {i + 1}/{len(clips)}")
+            if i < descubiertos and c.stem in tts:
+                voz[i] = tts[c.stem]["segmentos"]
+                oidos[clip_ids_inicial[i]] = {"huella": _huella(c)}
+            elif oir(c, clip_ids_inicial[i]) and con_audio(c):
+                voz[i], guardado = oido.de(c, transcribir)
+                reloj = _etapa("Whisper", reloj, c.stem + (" (de la caché)" if guardado else ""))
+                oidos[clip_ids_inicial[i]] = {"huella": _huella(c), "segmentos": [
+                    {"start": float(s["start"]), "end": float(s["end"]), "text": str(s["text"])} for s in voz[i]]}
+        oido.guardar()
+        # Lo que oyó en cada clip, en sus segundos: la pista de subtítulos del Editor sale de lo mismo (Spec 15.E). Y su
+        # corte automático tal cual, sin redondear: es el que enseña el Editor (Spec 15.F).
+        cortes = [corte(c, p) for c, p in zip(clips, voz)]
+        for cid, fin in zip(clip_ids_inicial, cortes):
+            if cid in oidos:
+                oidos[cid]["fin"] = fin
+        guardar_transcripciones(revision, oidos)
+        _emitir_progreso(14, "Preparando montaje")
+        if "--sin-recortar" in sys.argv:
+            cortes = [duracion(c) for c in clips]
+    for i, c in enumerate(clips):
+        cid = clip_ids_inicial[i]
+        if cid in hasta:
+            cortes[i] = min(duracion(c), round(hasta[cid] * FPS) / FPS)
+
     clip_ids = list(clip_ids_inicial)
     clip_por_stem = {cid: (c, v, co) for cid, c, v, co in zip(clip_ids_inicial, clips, voz, cortes)}
     for cid, aj in recortes.items():
@@ -3360,6 +4390,8 @@ def main() -> None:
     for i, (c, cid) in enumerate(zip(clips, clip_ids)):
         r = recortes.get(cid) or {}
         h = float(r.get("hasta") or 0)
+        if es_imagen(c) and r.get("congelarEn") is None and not h > 0:
+            sys.exit(f"La imagen «{cid}» no dice cuánto dura: falta su `hasta` en recortes.json.")
         if r.get("congelarEn") is not None:
             cortes[i] = max(MIN_PEDAZO, min(30.0, h or 2.0))
         elif h > 0:
@@ -3400,7 +4432,9 @@ def main() -> None:
     for i, (c, cid) in enumerate(zip(clips, clip_ids)):
         r = recortes.get(cid) or {}
         if r.get("congelarEn") is not None:
-            piezas.append({"clip": i, "cid": cid, "segs": partes[i], "transicion": str(r.get("transicion") or ""), "transicionDur": float(r.get("transicionDur") or TRANSICION_DUR)})
+            tr = str(r.get("transicion") or "")
+            piezas.append({"clip": i, "cid": cid, "segs": partes[i], "transicion": tr, "transicionDur": dur_transicion(tr, r.get("transicionDur")),
+                           "transicionParams": r.get("transicionParams")})
             continue
         puntos = []
         for x in r.get("cortes") or []:
@@ -3410,8 +4444,9 @@ def main() -> None:
                 continue
             if 0.001 < t < duracion(c) - 0.001:
                 tr = str((x or {}).get("transicion") or "")
-                td = float((x or {}).get("transicionDur") or TRANSICION_DUR)
-                puntos.append({"t": t, "transicion": tr if tr in TRANSICIONES else "", "transicionDur": max(0.15, min(2.0, td))})
+                td = dur_transicion(tr, (x or {}).get("transicionDur"))
+                puntos.append({"t": t, "transicion": tr if tr in TRANSICIONES else "", "transicionDur": max(0.15, min(2.0, td)),
+                               "transicionParams": (x or {}).get("transicionParams")})
         puntos.sort(key=lambda x: x["t"])
         # Los tramos partidos en los cortes que caen dentro: el pedazo que acaba en un corte cierra su bloque.
         atomos = []
@@ -3421,28 +4456,31 @@ def main() -> None:
             for k, p in enumerate(pts + [None]):
                 b = p["t"] if p else e
                 if b - prev >= MIN_PEDAZO:
-                    atomos.append([prev, b, p["transicion"] if p else None, p["transicionDur"] if p else None])
+                    atomos.append([prev, b, p])
                 prev = b
         bloques_clip = []
         nuevo = True
-        for a, b, tr, td in atomos:
+        for a, b, p in atomos:
             if nuevo:
-                bloques_clip.append({"segs": [], "tr": None, "td": TRANSICION_DUR})
+                bloques_clip.append({"segs": [], "corte": None})
                 nuevo = False
             bloques_clip[-1]["segs"].append([a, b])
-            if tr is not None:
-                bloques_clip[-1]["tr"] = tr
-                bloques_clip[-1]["td"] = td or TRANSICION_DUR
+            if p is not None:
+                bloques_clip[-1]["corte"] = p
                 nuevo = True
         trans_clip = str(r.get("transicion") or "")
-        td_clip = max(0.15, min(2.0, float(r.get("transicionDur") or TRANSICION_DUR)))
+        # El borde tras el último bloque es el del clip; el de cada uno de los otros, el de su corte.
+        del_clip = {"transicion": trans_clip, "transicionDur": max(0.15, min(2.0, dur_transicion(trans_clip, r.get("transicionDur")))),
+                    "transicionParams": r.get("transicionParams")}
         for k, bq in enumerate(bloques_clip):
+            borde = bq["corte"] if k < len(bloques_clip) - 1 and bq["corte"] is not None else del_clip
             piezas.append({
                 "clip": i,
                 "cid": cid,
                 "segs": bq["segs"],
-                "transicion": bq["tr"] if k < len(bloques_clip) - 1 else trans_clip,
-                "transicionDur": bq["td"] if k < len(bloques_clip) - 1 else td_clip,
+                "transicion": borde["transicion"],
+                "transicionDur": borde["transicionDur"],
+                "transicionParams": borde["transicionParams"],
             })
 
     duras = []
@@ -3501,7 +4539,7 @@ def main() -> None:
     for i, p in enumerate(piezas[:-1]):
         t = p["transicion"]
         if t in TRANSICIONES:
-            tipos[i], trans[i] = t, max(0.15, min(2.0, float(p.get("transicionDur") or TRANSICION_DUR)))
+            tipos[i], trans[i] = t, max(0.15, min(2.0, dur_transicion(t, p.get("transicionDur"))))
     hay_trans = False
     for i in range(len(piezas) - 1):
         tope = min(duras[i], duras[i + 1]) - 0.2
@@ -3524,7 +4562,8 @@ def main() -> None:
         S.append(acc - t)
         acc = acc - t + duras[i]
     # Los bordes para `unir`: solo si alguna transición quedó; los que no la tienen pasan con el fundido mínimo.
-    bordes = [(tipos[i] or "fade", trans[i] or CORTE_SUTIL) for i in range(len(piezas) - 1)] if hay_trans else None
+    bordes = [(tipos[i] or "fade", trans[i] or CORTE_SUTIL, params_transicion(tipos[i] or "", piezas[i].get("transicionParams")))
+              for i in range(len(piezas) - 1)] if hay_trans else None
 
     segmentos, renglones = [], []
     # Las notas por clip: dónde empieza y cuánto dura en la salida, y sus tramos para `recorte_txt`.
@@ -3535,8 +4574,9 @@ def main() -> None:
         ini = S[ps[0]]
         d = sum(duras[pi] for pi in ps)
         marca = " [voz TTS]" if c.stem in tts else ""
-        rec = recorte_txt(partes[ci], duracion(c))
-        renglones.append(f"{c.stem}{marca} ({ini:.1f}-{ini + d:.1f} s, de {duracion(c):.1f}{rec}): {' '.join(s['text'].strip() for s in propios) or '(sin voz)'}")
+        fuente_d = partes[ci][-1][1] if es_imagen(c) else duracion(c)
+        rec = recorte_txt(partes[ci], fuente_d)
+        renglones.append(f"{c.stem}{marca} ({ini:.1f}-{ini + d:.1f} s, de {fuente_d:.1f}{rec}): {' '.join(s['text'].strip() for s in propios) or '(sin voz)'}")
     # Cada tramo de cada bloque se mapea a su sitio en la salida; lo que cayó en un pedazo quitado no sale.
     for pi, p in enumerate(piezas):
         r = recortes.get(p["cid"]) or {}
@@ -3552,6 +4592,17 @@ def main() -> None:
                 segmentos.append({**s, "start": S[pi] + dentro(segs, a, o0) / vel, "end": S[pi] + dentro(segs, a, o1) / vel})
     if not es_post:
         (revision / "transcripcion.txt").write_text("\n".join(renglones) + "\n", encoding="utf-8", newline="\n")
+    # La pista de subtítulos (Spec 15.E), la misma que ve el Editor: los bloques del montaje con su clip, sus tramos, su
+    # segundo de salida y su velocidad. Sin subtítulos guardados, lo que se dice en cada clip (el guion en una escena
+    # TTS); guardados, cada línea anclada va con su clip, y sin ancla, donde diga.
+    bloques_sub = []
+    for pi, p in enumerate(piezas):
+        r = recortes.get(p["cid"]) or {}
+        normal = r.get("congelarEn") is None and not r.get("reversa")
+        bloques_sub.append({"clip": p["cid"], "segs": p["segs"], "S": S[pi], "normal": normal,
+                            "vel": max(0.25, min(4.0, float(r.get("velocidad") or 1.0))) if normal else 1.0})
+    subs_auto = subtitulos_de_clips(bloques_sub, {p["cid"]: voz[p["clip"]] for p in piezas})
+    subs_edit = proyectar_subtitulos(subtitulos_edit, bloques_sub) if subtitulos_edit is not None else None
 
     # La puerta del guion: cada clip debe decir lo que su `dialogos/esc-NN.txt` dice (solo en clips de Flow/Veo).
     malas, sin_guion = [], 0
@@ -3574,14 +4625,17 @@ def main() -> None:
         (revision / "sospechosas.txt").write_text(
             "\n\n".join(f"{n}: esperaba «{e}»\n   oyó «{d or '(nada)'}»\n   acuerdo {r:.0%} del guion, {p:.0%} limpio" for n, e, d, r, p in malas) + "\n",
             encoding="utf-8", newline="\n")
-        if "--forzar" not in sys.argv:
+        if "--forzar" not in sys.argv and not del_editor:
             print("Escenas que no dicen lo del guion:")
             for n, e, d, r, p in malas:
                 print(f"  {n}: «{e}» → se oyó «{d or '(nada)'}»")
             sys.exit("Regenera esos clips y vuelve a unir (o pasa --forzar si están bien de verdad).")
-        print("Se siguen con --forzar: las escenas listadas saldrán con lo que se oyó.")
+        print("Se sigue: las escenas de revision/sospechosas.txt saldrán con lo que se oyó.")
     elif not es_post and (revision / "sospechosas.txt").exists():
         (revision / "sospechosas.txt").unlink()  # montaje limpio: no queda una lista vieja de un intento anterior
+    # Una vez por escena, aunque esté dos veces en la línea (una copia).
+    distintas = list({n: {"clip": n, "guion": e, "oido": d} for n, e, d, _, _ in malas}.values()) if del_editor else []
+    _emitir_escenas(distintas)
 
     res_str = sys.argv[sys.argv.index("--resolucion") + 1] if "--resolucion" in sys.argv else str(exportar_cfg.get("resolucion") or "1080p")
     lado = {"720p": 720, "1080p": 1080, "1440p": 1440, "4k": 2160}.get(res_str, 1080)
@@ -3601,23 +4655,27 @@ def main() -> None:
     if audio_bitrate not in ("128k", "192k", "256k", "320k"):
         audio_bitrate = "192k"
 
-    largo = S[-1] + duras[-1] if duras else 0.0
+    audios_extra = cargar_audios(originales)
+    largo = S[-1] + duras[-1] if duras else fin_de_lo_demas(audios_extra, textos_extra + imagenes, subtitulos_edit)
+    if not piezas and largo < MIN_PEDAZO:
+        sys.exit("El proyecto está vacío: añade un video, una imagen o un audio.")
     print(f"Uniendo {len(clips)} clips a {ancho}x{alto}@{fps_salida}fps ({bitrate_modo}): {largo:.1f} s…")
     # Las escenas TTS entran con su audio cambiado (`revision/esc-NN-voz.mp4`); las demás, el clip de Veo tal cual.
     # Cada bloque (los `cortes` del editor) es una pieza más en la cadena.
     clips_final = []
     audios = []
     piezas_meta = []
-    audios_extra = cargar_audios()
     silencio_global = bool(pista_audio.get("silenciada"))
     oculto_global = bool(pista_video.get("oculta"))
-    for p in piezas:
+    for pi, p in enumerate(piezas):
         c = clips[p["clip"]]
         cid = p["cid"]
         clips_final.append(tts[c.stem]["mp4"] if (cid == c.stem and c.stem in tts) else c)
         r = recortes.get(cid) or {}
         vol_c = float(r.get("volumen", 1) if r.get("volumen") is not None else 1)
-        mudo_c = silencio_global or bool(r.get("silencio")) or bool(r.get("audioSeparado") and not tts.get(c.stem)) or vol_c <= 0.001
+        # Con el audio separado, el clip calla: lo que suena son sus pistas separadas, también en una escena TTS (su
+        # pista es la voz generada, 15.C), como en la previa.
+        mudo_c = silencio_global or bool(r.get("silencio")) or bool(r.get("audioSeparado")) or vol_c <= 0.001 or es_imagen(c)
         audios.append({
             "volumen": 0.0 if mudo_c else vol_c,
             "silencio": mudo_c,
@@ -3631,12 +4689,16 @@ def main() -> None:
             "congelarEn": r.get("congelarEn"),
             "crop": r.get("crop"),
             "color": r.get("color"),
-            "keyframes": r.get("keyframes"),
+            "keyframes": keyframes_de_bloque(r.get("keyframes") or [], pi == 0 or piezas[pi - 1]["cid"] != cid,
+                                             pi == len(piezas) - 1 or piezas[pi + 1]["cid"] != cid),
             "videoOculto": oculto_global,
+            **({"imagen": True} if es_imagen(c) else {}),
         })
+    # Dónde suena voz, para el ducking: `rangosDeVoz` de shared/recortes.ts, la regla de la previa. Cada pieza que suena
+    # (un congelado no suena) y cada pista separada de un clip que suena, lo que dura a su velocidad.
     voz_rangos: list[tuple[float, float]] = []
     for pi, pz in enumerate(piezas):
-        if not audios[pi]["silencio"]:
+        if not audios[pi]["silencio"] and piezas_meta[pi].get("congelarEn") is None:
             voz_rangos.append((S[pi], S[pi] + duras[pi]))
     # Si la pista separada ya tiene inicio/fin explícitos, se respeta su recorte/posición; si fin==0, sigue los tramos.
     audios_extra_final = []
@@ -3656,18 +4718,30 @@ def main() -> None:
                         audios_extra_final.append({**a, "ruta": a["src"], "inicio": a0, "fin": b0, "en": S[pi] + dentro(pz["segs"], pz["segs"][0][0], a0)})
                 continue
         if not a.get("silencio") and oc:
-            voz_rangos.append((a["en"], a["en"] + max(0.0, (a["fin"] - a["inicio"]) if a["fin"] > a["inicio"] else 0.0)))
+            dur_a = (a["fin"] - a["inicio"]) / velocidad_de(a) if a["fin"] > a["inicio"] else 0.0
+            voz_rangos.append((a["en"], a["en"] + max(0.0, dur_a)))
         audios_extra_final.append({**a, "ruta": a["src"]})
-    montaje = unir(clips_final, [list(map(tuple, p["segs"])) for p in piezas], bordes, ancho, alto, audios=audios, audios_extra=audios_extra_final, voz_rangos=voz_rangos, piezas_meta=piezas_meta, fps_salida=fps_salida, limpiar_audio=not es_post)
+    montaje = unir(clips_final, [list(map(tuple, p["segs"])) for p in piezas], bordes, ancho, alto, audios=audios, audios_extra=audios_extra_final, voz_rangos=voz_rangos, piezas_meta=piezas_meta, fps_salida=fps_salida, limpiar_audio=not es_post, fondo=largo)
     reloj = _etapa("Preparar montaje", reloj)
+    if solo_audio:
+        exportar_audio(montaje, solo_audio, audio_id, audios_extra_final, voz_rangos, largo, es_post, audio_bitrate,
+                       cache, revision, hecho)
+        _apuntar(registro, clave, hecho, distintas)
+        _etapa("Audio", reloj)
+        _emitir_progreso(100, "Completado")
+        print(f"Listo: {hecho}")
+        return
+    montaje.imagenes = imagenes_encima(imagenes)
 
+    # En --post el video fuente ya trae sus subtítulos quemados: volver a quemarlos los duplica, y solo pasan los textos
+    # que el usuario agregó encima. Con `--con-subtitulos` la fuente no los trae (los clips de «Clips», issue 371): van los
+    # de `recortes.json`.
+    con_subs = (not es_post or "--con-subtitulos" in sys.argv) and "--sin-subtitulos" not in sys.argv
     if es_post:
-        # En --post el video fuente ya trae sus subtítulos quemados: volver a quemarlos los duplica. Solo pasan los
-        # textos overlay que el usuario agregó encima.
-        con_ass = bool(textos_extra)
+        con_ass = bool(textos_extra) or (con_subs and bool(subs_edit))
     else:
-        (revision / "transcripcion.json").write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        con_ass = ("--sin-subtitulos" not in sys.argv) or bool(textos_extra)
+        guardar_json(revision / "transcripcion.json", segmentos, salto=False)
+        con_ass = con_subs or bool(textos_extra)
 
     # `fontsdir` quema las mismas fuentes de la vista previa (Inter y cía., en video-base/assets/fonts) en vez de
     # las del sistema: sin esto el estilo se veía con otra tipografía y no se parecía al editor.
@@ -3677,13 +4751,14 @@ def main() -> None:
     # superpone — el MP4 lleva los mismos píxeles que el monitor. Si node/Remotion falla, se cae al ASS.
     overlays_mov: Path | None = None
     subs_overlay = None
-    if not es_post and "--sin-subtitulos" not in sys.argv:
-        subs_overlay = subtitulos_edit if subtitulos_edit is not None else (subs_de_segmentos(segmentos) or None)
+    if con_subs:
+        subs_overlay = subs_edit if subs_edit is not None else (subs_auto or None)
     if subs_overlay or textos_extra:
         props_p = revision / "overlays.json"
-        props_p.write_text(json.dumps(
+        guardar_json(
+            props_p,
             props_overlays(ancho, alto, fps_salida, round(largo + 0.2, 2), formato, subs_overlay, sub_estilo, textos_extra),
-            ensure_ascii=False), encoding="utf-8")
+            indent=None, salto=False)
         candidato = revision / "overlays.mov"
         try:
             if _render_overlay(props_p, candidato) and candidato.exists():
@@ -3699,14 +4774,12 @@ def main() -> None:
     # ancho). Lee el archivo en UTF-8, como se escribe.
     video = ["-vf", f"ass=subtitulos.ass:fontsdir={fuentes_ass}:shaping=complex"] if (con_ass and overlays_mov is None) else []
     if con_ass and overlays_mov is None:
-        subs_p = subtitulos_edit if (subtitulos_edit is not None and not es_post and "--sin-subtitulos" not in sys.argv) else None
-        if subs_p is None and not es_post and "--sin-subtitulos" not in sys.argv:
-            # Sin clave en recortes.json: la previa auto-carga los subtítulos de la transcripción — el export hace
-            # lo mismo (mismos bloques de 3 palabras y tiempos) para dibujar exactamente lo que se ve.
-            subs_p = subs_de_segmentos(segmentos) or None
-        blqs = [] if ("--sin-subtitulos" in sys.argv or es_post or subs_p is not None) else bloques(segmentos)
+        subs_p = subs_edit if con_subs else None
+        if subs_p is None and con_subs:
+            # Sin clave en recortes.json: la pista que ve el Editor (Spec 15.E).
+            subs_p = subs_auto or None
         (revision / "subtitulos.ass").write_text(
-            ass(blqs, ancho, alto, sub_estilo=sub_estilo, textos=textos_extra,
+            ass([], ancho, alto, sub_estilo=sub_estilo, textos=textos_extra,
                 subs_palabras=paginar_subtitulos(subs_p, ancho, alto, sub_estilo)),
             encoding="utf-8-sig",
             newline="\n",
@@ -3727,12 +4800,13 @@ def main() -> None:
     # lo que tardó él; la del video cuenta desde aquí.
     def solo_audio() -> Path:
         desde = time.perf_counter()
-        hecho, guardado = hacer_audio(montaje, cache, not es_post, audio_bitrate)
+        hecho, guardado = hacer_audio(montaje, cache, audio_bitrate)
         _etapa("Audio", desde, "de la caché" if guardado else "")
         return hecho
 
     hilos, codificar = reparto(enc_args, fps_salida)
-    with ThreadPoolExecutor(max_workers=1) as aparte:
+    with carpeta_de_mascaras() as mascaras, ThreadPoolExecutor(max_workers=1) as aparte:
+        montaje.efectos = efectos_encima(efectos, montaje, mascaras)
         en_curso = aparte.submit(solo_audio)
         try:
             video_tramos, rehechos, cuantos = hacer_video(montaje, overlays_mov, video, codificar, cache, revision, hilos)
@@ -3779,7 +4853,7 @@ def main() -> None:
     if overlays_mov is None and (subs_overlay or textos_extra):
         print("Los subtítulos salieron con ASS porque Remotion falló: el próximo export no reutiliza este MP4.")
     else:
-        _apuntar(registro, clave, final)
+        _apuntar(registro, clave, final, distintas)
     _emitir_progreso(100, "Completado")
     print(f"Listo: {final}")
     if not es_post:

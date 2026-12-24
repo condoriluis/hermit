@@ -152,7 +152,7 @@ body.arrastrando-panel * {
 /* Esquinas rectas también en la pantalla del video: la ventana es un panel, no una tarjeta. */
 .monitor-marco.flotante .monitor { border-radius: 0; }
 /* En la ventana angosta solo van los controles de vista (escena, play, tiempo, sonido, bucle y volver): velocidad,
-   renderizar y el nombre de escena se ajustan en el centro, como el preview de CapCut que lleva lo mínimo. */
+   renderizar y el nombre de escena se ajustan en el centro, como una vista previa que lleva lo mínimo. */
 .monitor-marco.flotante .transporte { gap: 4px 8px; padding: 0 12px 4px; }
 /* El asa para arrastrar la ventana: cursor de mano y sin scroll táctil mientras se arrastra. */
 .monitor-marco.flotante .transporte-mover { cursor: grab; touch-action: none; user-select: none; }

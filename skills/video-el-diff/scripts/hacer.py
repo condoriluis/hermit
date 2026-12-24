@@ -20,9 +20,9 @@ Desde la raíz del episodio. En orden, y para diciendo todo lo que hay que arreg
    está en la carpeta del noticiero no se baja otra vez), y la voz, que solo se pide si el guion cambió.
 3. El director escribe guion.json; la línea de tiempo (adaptar.py), la música y la vista en vivo del estudio.
 4. Lo que se mide sin renderizar (reglas.mjs): lo dice, y lo que es de acomodo lo arregla el director.
-5. La portada, la declaración de la línea de tiempo para el Editor (src/edicion.json: escenas y audio) y el render
-   (final.py), una sola vez. La portada es la generada con IA si el usuario eligió con qué en
-   «Imágenes», y si no, la del gancho sobre un cuadro del episodio.
+5. La portada, la declaración de la línea de tiempo para el Editor (src/edicion.json: escenas, audio y, de solo
+   lectura, lo de encima y los subtítulos) y el render (final.py), una sola vez. La portada es la generada con IA si
+   el usuario eligió con qué en «Imágenes», y si no, la del gancho sobre un cuadro del episodio.
 """
 
 import hashlib
@@ -34,15 +34,18 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from html import escape
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
+import declaracion  # noqa: E402  (de video-base: las capas en la forma del contrato, escritas de una vez)
 import director  # noqa: E402
 import memes  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, guardar, hoja, palabras_de, parar, pedir_portada, titulo_portada  # noqa: E402
@@ -502,12 +505,166 @@ def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> 
     return None if destino.exists() else "la portada: " + cola(r, 400)
 
 
+def _jsround(x: float) -> int:
+    """El `Math.round` de la plantilla (la mitad sube), que no es el `round` de Python (la mitad al par)."""
+    return math.floor(x + 0.5)
+
+
+def _norm(s: str) -> str:
+    """Como `norm` de `useBeat` (plantilla/src/piezas.tsx): sin tildes ni mayúsculas, solo letras a-z y cifras."""
+    s = "".join(c for c in unicodedata.normalize("NFD", str(s)) if not 0x300 <= ord(c) <= 0x36F).lower()
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def encima(beats: list[dict], fps: int) -> list[dict]:
+    """
+    Lo que la plantilla pega encima de cada escena (`v.encima` de cada beat, `Encima` de plantilla/src/escenas/
+    Encima.tsx), como capas del contrato, en los cuadros en que se ve: cada `rotulo` (la cifra, el apodo, la placa, la
+    traducción y el sello de goma) es un `texto` con lo que dice al final; cada `logo`, un `logo`, y cada `pegado` (el
+    recorte de una persona), un `material`, con su imagen; la mano que señala (`senal`), un `adorno`. Los cuadros salen
+    como en `useTramo`: entra en la palabra de `en` o en `t` del beat, y sale en la de `hasta` o al acabar el beat (con el
+    papel que cae encima del siguiente, que lo deja ver unos cuadros más). Lo que no llega a verse no es capa.
+    """
+    capas = []
+    for i, b in enumerate(beats):
+        v = b.get("v") or {}
+        palabras = b.get("palabras") or []
+        inicio, fin = float(b["inicio"]), float(b["fin"])
+        desde = _jsround(inicio * fps)
+        # El cuadro en que acaba su `<Sequence>` (Video.tsx), contado desde el beat, y lo que dura para `useBeat`.
+        papel = i + 1 < len(beats) and (beats[i + 1].get("v") or {}).get("entra") == "papel"
+        tope = max(1, _jsround(fin * fps) - desde) + (9 if papel else 0)
+        duracion = max(1, _jsround((fin - inicio) * fps))
+
+        def en(texto: str) -> int:
+            k = next((k for k, p in enumerate(palabras) if _norm(p["t"]).startswith(_norm(texto))), -1)
+            return max(0, _jsround((palabras[k]["s"] - inicio) * fps)) if k >= 0 else _jsround(duracion / 2)
+
+        for k, e in enumerate(v.get("encima") or []):
+            tipo = e.get("tipo")
+            if tipo not in ("rotulo", "logo", "pegado", "senal"):
+                continue
+            f0 = en(e["en"]) if e.get("en") else _jsround((e.get("t") or 0) * duracion)
+            f1 = min(en(e["hasta"]) if e.get("hasta") else duracion + 1, tope)
+            if f1 <= f0:
+                continue
+            id, f0, f1 = f"{b['id']}-{tipo}-{k + 1}", desde + f0, desde + f1
+            if tipo == "rotulo":
+                estilo = e.get("estilo") or "crema"
+                texto = str(e.get("texto") or "")
+                # Se ve en mayúsculas, salvo la traducción y lo que pide `minusculas`.
+                if estilo != "traduccion" and not e.get("minusculas"):
+                    texto = texto.upper()
+                if texto.strip():
+                    html = f'<div class="rotulo {escape(estilo)}">{escape(texto, quote=False).replace(chr(10), "<br>")}</div>'
+                    capas.append(declaracion.texto(id, f0, f1, html, z=10, cls=f"rotulo {estilo}"))
+            elif tipo == "senal":
+                capas.append(declaracion.adorno(id, f0, f1, '<div class="senal"></div>', z=10, cls="senal"))
+            elif e.get("img"):
+                html = f'<img src="{escape(str(e["img"]))}">'
+                capas.append(declaracion.material(id, f0, f1, html=html, pieza="logo" if tipo == "logo" else "material",
+                                                  z=10, cls=tipo))
+    return capas
+
+
+def _ancho_subs(t: str) -> float:
+    """`ancho` de plantilla/src/subtitulos.tsx: lo que mide una página en Inter 900 a 70 px."""
+    def em(c: str) -> float:
+        if c == " ":
+            return 0.42
+        if c in "IÍ1.,:;!¡'|":
+            return 0.34
+        if c in "MWÑ%@":
+            return 0.92
+        return 0.68 if "0" <= c <= "9" else 0.72
+    return sum(em(c) for c in t) * 70
+
+
+def _limpia(t: str) -> str:
+    """`limpia` de plantilla/src/subtitulos.tsx: sin comillas ni puntuación en las orillas, en mayúsculas."""
+    return re.sub(r"^[\"“”«»'(\[]+|[\"“”«»')\].,;:…]+$", "", t).upper()
+
+
+def paginas(palabras: list[dict]) -> list[list[dict]]:
+    """
+    Las páginas de subtítulos que dibuja el vertical (`paginasDe` de plantilla/src/subtitulos.tsx, la misma cuenta):
+    las palabras de toda la voz, las rachas apretadas repartidas por letras (`repartir`), limpias, partidas en frases y
+    cada frase en partes parejas de hasta 4 palabras que caben en dos renglones (`paginar`).
+    """
+    ws = [dict(w) for w in sorted(palabras, key=lambda w: w["s"])]
+    i = 0
+    while i < len(ws):
+        j = i
+        while j + 1 < len(ws) and ws[j + 1]["s"] - ws[j]["s"] < 0.07:
+            j += 1
+        if j - i >= 2:
+            racha = ws[i:j + 1]
+            letras = [max(1, sum(1 for c in str(w["t"]) if c.isalnum())) for w in racha]
+            total = sum(letras)
+            fin = min(ws[j + 1]["s"] - 0.08 if j + 1 < len(ws) else math.inf, racha[0]["s"] + total * 0.07)
+            dura = max(fin, racha[-1]["e"]) - racha[0]["s"]
+            t = racha[0]["s"]
+            for w, n in zip(racha, letras):
+                w["s"] = t
+                t += (dura * n) / total
+                w["e"] = t
+        i = j + 1
+    voz = [w for w in ws if _limpia(str(w["t"]))]
+    frases, cur = [], []
+    for k, w in enumerate(voz):
+        cur.append({"t": _limpia(str(w["t"])), "s": w["s"], "e": w["e"]})
+        sig = voz[k + 1] if k + 1 < len(voz) else None
+        if not sig or re.search(r"[.,;:?!…][\"”»]?$", str(w["t"])) or sig["s"] - w["e"] > 0.45:
+            frases.append(cur)
+            cur = []
+
+    def cabe(p: list[dict]) -> bool:
+        return len(p) <= 4 and _ancho_subs(" ".join(x["t"] for x in p)) <= 2 * 820 * 0.92
+
+    salida = []
+    for f in frases:
+        n = math.ceil(len(f) / 4)
+        while True:
+            partes, k = [], 0
+            for m in range(n):
+                largo = len(f) // n + (1 if m < len(f) % n else 0)
+                partes.append(f[k:k + largo])
+                k += largo
+            if all(len(p) <= 1 or cabe(p) for p in partes):
+                salida += [p for p in partes if p]
+                break
+            n += 1
+    return salida
+
+
+def subtitulos(beats: list[dict], hasta: float) -> list[dict]:
+    """
+    Los subtítulos del vertical como `subtitulos[]` del contrato: una línea por página, con sus palabras medidas y el
+    tramo en que la dibuja `Subtitulos` (desde 0,06 s antes de su primera palabra hasta la página siguiente, 0,6 s después
+    de su última palabra o el final del video, lo que llegue antes).
+    """
+    pags = paginas([w for b in beats for w in (b.get("palabras") or [])])
+    lineas = []
+    for k, pag in enumerate(pags):
+        sub = declaracion.subtitulo_medido(f"sub-{k + 1}", [(w["t"], w["s"], w["e"]) for w in pag])
+        sig = pags[k + 1][0]["s"] - 0.06 if k + 1 < len(pags) else math.inf
+        sub["inicio"] = round(max(0, pag[0]["s"] - 0.06), 2)
+        sub["fin"] = round(min(sig, pag[-1]["e"] + 0.6, hasta), 2)
+        lineas.append(sub)
+    return lineas
+
+
 def declarar(guion: dict) -> None:
     """
     La línea de tiempo para el Editor (`src/edicion.json`): las escenas (los beats de `src/timeline.json`) y las pistas
     de audio de verdad —la voz y la música—, como en los demás estilos (`pistas.py`). El Editor arma con esto sus
     carriles; el MP4 de `out/` es la entrega, no la fuente. El render de este estilo no la lee (sigue con `timeline.json`):
     esto es solo para el Editor.
+
+    También lo que se dibuja encima, de solo lectura, en las capas del contrato (docs/agents/editor-declaracion.md):
+    lo de encima de cada escena (`encima`) y, en vertical, el gancho de arriba (`titular`), el sello del programa
+    (`marca`, de `src/marca.json`) y las páginas de subtítulos (`subtitulos[]`). Todo sale de `timeline.json`, lo mismo
+    que lee la plantilla, que no se toca. Un episodio sin nada de eso se declara como antes, sin `clips` ni `subtitulos`.
     """
     linea = json.loads((RAIZ / "src" / "timeline.json").read_text(encoding="utf8"))
     fps = int(linea["fps"])
@@ -528,7 +685,24 @@ def declarar(guion: dict) -> None:
     edicion = {"titulo": str(guion.get("gancho") or "").strip() or RAIZ.name, "fps": fps,
                "ancho": 1080 if vertical else 1920, "alto": 1920 if vertical else 1080,
                "duracion": total, "escenas": escenas, "sonido": sonido}
-    guardar(RAIZ / "src" / "edicion.json", edicion)
+    clips = []
+    if vertical:
+        # Arriba, todo el video: el gancho (dos renglones) y el sello del programa (`Gancho` de subtitulos.tsx).
+        renglones = [r for r in str(linea.get("gancho") or "").split("\n") if r][:2]
+        if renglones:
+            html = '<div class="gancho">' + "<br>".join(escape(r, quote=False) for r in renglones) + "</div>"
+            clips.append(declaracion.texto("gancho", 0, total, html, pieza="titular", z=20, cls="gancho"))
+        marca = RAIZ / "src" / "marca.json"
+        sello = str(json.loads(marca.read_text(encoding="utf8")).get("sello") or "") if marca.exists() else ""
+        if sello.strip():
+            html = f'<div class="sello">{escape(sello, quote=False)}</div>'
+            clips.append(declaracion.texto("sello", 0, total, html, pieza="marca", z=20, cls="sello"))
+    clips += encima(linea["beats"], fps)
+    if clips:
+        edicion["clips"] = clips
+    if vertical and (subs := subtitulos(linea["beats"], total / fps)):
+        edicion["subtitulos"] = subs
+    declaracion.escribir(RAIZ / "src" / "edicion.json", edicion)
 
 
 def main() -> None:

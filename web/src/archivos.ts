@@ -56,3 +56,12 @@ export const urlPieza = (ruta: string, opciones: OpcionesArchivo = {}) => url('/
 /** Un archivo de la carpeta de un hilo: `/api/sessions/<id>/archivo`. */
 export const urlSesion = (sessionId: string, ruta: string, opciones: OpcionesArchivo = {}) =>
   url(`/api/sessions/${sessionId}`, ruta, opciones)
+
+/** El nombre de un archivo sin su carpeta ni su extensión: `out/redes/1-uno.mp4` → `1-uno`. */
+export const nombreDeArchivo = (ruta: string) => ruta.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '')
+
+/** Cómo se nombra el proyecto en la API: por el hilo (`sesion`) o por el video terminado (`ruta`, desde «Mis videos»), y
+ *  cuál de sus videos (`video`) si tiene varios. */
+export type Donde = { sesion?: string; ruta?: string; video?: string }
+export const params = (d: Donde & Record<string, string | undefined>) =>
+  new URLSearchParams(Object.entries(d).filter((e): e is [string, string] => !!e[1])).toString()

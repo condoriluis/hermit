@@ -23,11 +23,14 @@ Rules baked in (every one of them broke an earlier build):
   carries immediateRender:false
 - nothing tweens visibility/autoAlpha on a .clip; inner nodes carry opacity
 """
-import json, math, os, random, sys, html as _html
+import math, os, random, re, sys, html as _html
 
 FPS = 30
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts'))
+_SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(_SKILL, 'scripts'))
+sys.path.append(os.path.join(os.path.dirname(_SKILL), 'video-base', 'scripts'))  # al final: esto lo importan los demás
 from formato import tamano  # noqa: E402
+import declaracion  # noqa: E402
 
 # El cuadro: 1920x1080 o, con formato.txt = vertical en la carpeta del video, 1080x1920. Las medidas de las
 # referencias van a 1080 de alto en horizontal; en vertical las letras guardan su tamaño (1080 es el lado corto en los
@@ -37,8 +40,15 @@ VERTICAL = H > W
 FULL = f'position:absolute;left:0;top:0;width:{W}px;height:{H}px'
 
 # Ancho medio de un carácter, en em, de cada letra grande (con su letter-spacing): para que en vertical una palabra
-# no se salga del cuadro. Medido a ojo sobre Inter 900, Arimo 700, Playfair 700 cursiva y Bodoni 700.
-_EM = {'key': 0.56, 'title': 0.50, 'shock': 0.74, 'mega': 0.68, 'slap': 0.72}
+# no se salga del cuadro. Medido a ojo sobre Inter 900, Arimo 700, Playfair 700 cursiva y Bodoni 700. Los anchos viven
+# en la tabla `EM` de video-base (`declaracion.py`), por el nombre de su fuente: la misma con que la plantilla vuelve a
+# medir una palabra que el Editor cambió (su caja, `declaracion.caja`).
+_FUENTE = {'key': 'Arimo', 'title': 'Playfair Display', 'shock': 'Bodoni Moda', 'mega': 'Inter Black',
+           'slap': 'Inter Black ancha'}
+_EM = {k: declaracion.EM[f] for k, f in _FUENTE.items()}
+# La letra de cada palabra grande y la de los subtítulos (`--ev1-*-size` de tokens.css).
+_TAM = {'key': 132, 'title': 136, 'shock': 176, 'mega': 560}
+_CAP = 62
 
 
 def fit_size(text, kind, size, margin=0.9):
@@ -64,8 +74,13 @@ def esc(s):
 
 
 class Comp:
-    def __init__(self, dur, cid='main', fps=FPS):
+    """`editables=True` lo pasa el director cuando la plantilla lee lo que el Editor cambió de las capas
+    (`public/edicion.json` → `capas`, Spec 15.P): la palabra grande y cada línea de subtítulos salen `editable`, con su
+    caja. Sin él, como antes: el Editor las muestra de solo lectura."""
+
+    def __init__(self, dur, cid='main', fps=FPS, *, editables=False):
         self.dur, self.cid = fr(dur), cid
+        self.editables = editables
         self.els, self.vids, self.js, self.pre, self.css, self.cues, self.escenas = [], [], [], [], [], [], []
         self.n = 0
 
@@ -75,14 +90,18 @@ class Comp:
 
     def clip(self, t0, t1, inner, z, cls='ev1-layer', style='', cid=None):
         cid = cid or self.uid('c')
-        self.els.append({'id': cid, 'f0': round(t0 * FPS), 'f1': round(t1 * FPS), 'z': z, 'cls': f'clip {cls}'.strip(),
-                         'style': style, 'html': inner, 'pieza': _pieza()})
+        pieza = _pieza(_ARCHIVO.search(inner))
+        editable = self.editables and declaracion.tipo_de(pieza) in declaracion.EDITABLES
+        if editable and declaracion.tipo_de(pieza) == 'subtitulo':
+            inner = _con_caja_de_linea(inner)
+        self.els.append(declaracion.capa(cid, round(t0 * FPS), round(t1 * FPS), inner, pieza=pieza, z=z,
+                                         cls=f'clip {cls}'.strip(), style=style, editable=editable))
         return cid
 
     def video(self, t0, t1, src, media_start, z, style='', vid=None, cls='clip ev1-fill'):
         vid = vid or self.uid('v')
         self.vids.append({'id': vid, 'f0': round(t0 * FPS), 'f1': round(t1 * FPS), 'z': z, 'cls': cls, 'style': style,
-                          'src': src, 'desde': round(media_start * FPS), 'pieza': _pieza()})
+                          'src': src, 'desde': round(media_start * FPS), 'pieza': _pieza(True)})
         return vid
 
     def escena(self, nombre, t0, t1):
@@ -97,10 +116,13 @@ class Comp:
         self.cues.append((round(t, 3), sound, gain))
 
     def write(self, path='src/edicion.json', tokens='public/assets/ev1/tokens.css', audio=None, title='Editor V1',
-              sonido=None):
-        """La edición para Remotion (`src/Documental.tsx`). `audio`: el sonido entero (voz, cama y efectos), relativo a
-        public/; lleva su hora para que el monitor de Hermit vuelva a pedirlo cuando cambia. `sonido`: las pistas
-        por separado para el monitor en vivo y la línea de tiempo (la base y cada efecto en su golpe)."""
+              sonido=None, subtitulos=None):
+        """La edición para Remotion (`src/Documental.tsx`) y la declaración del Editor, en un archivo y de una vez
+        (`declaracion.escribir` de video-base: temporal y reemplazo, que el motor en vivo lo relee en cuanto cambia).
+        `audio`: el sonido entero (voz, cama y efectos), relativo a public/; lleva su hora para que el monitor de Hermit
+        vuelva a pedirlo cuando cambia. `sonido`: las pistas por separado para el monitor en vivo y la línea de tiempo
+        (la voz, la cama y cada efecto en su golpe). `subtitulos`: las líneas medidas palabra a palabra
+        (`declaracion.subtitulo_medido`)."""
         archivo = os.path.join('public', audio) if audio else None
         audio = f'{audio}?v={int(os.path.getmtime(archivo))}' if archivo and os.path.exists(archivo) else None
         doc = {'titulo': title, 'fps': FPS, 'ancho': W, 'alto': H, 'duracion': round(self.dur * FPS),
@@ -109,10 +131,9 @@ class Comp:
                'escenas': sorted(self.escenas, key=lambda e: e['f0']), 'audio': audio}
         if sonido:
             doc['sonido'] = sonido
-        # Temporal y reemplazo: el motor en vivo relee el archivo en cuanto cambia y no debe verlo a medias.
-        with open(path + '.tmp', 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(doc, f, ensure_ascii=False)
-        os.replace(path + '.tmp', path)
+        if subtitulos:
+            doc['subtitulos'] = subtitulos
+        declaracion.escribir(path, doc)
 
     def write_cues(self, path):
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
@@ -121,20 +142,43 @@ class Comp:
                 f.write(f'{max(0, t):.3f}  {s}  {g}\n')
 
 
-def _pieza():
-    """El dispositivo que dibuja esto, el de más afuera (cutout_world, no el tile_reveal al que llama), para que el
-    estudio diga qué es lo que se elige en el cuadro. Si lo pone el director a mano, su función o «capa»."""
-    f, nombre = sys._getframe(2), None
-    while f:
-        if f.f_code.co_filename.lower().endswith(('ev1_devices.py', 'ev1_more.py')):
-            nombre = f.f_code.co_name
-        elif nombre:
-            break
-        f = f.f_back
-    if nombre:
-        return nombre
-    llamador = sys._getframe(2).f_code.co_name
-    return llamador if llamador != '<module>' else 'capa'
+# Lo que es cada capa para el Editor (el contrato de `docs/agents/editor-declaracion.md`), por el dispositivo que la
+# pone: el que llama a `Comp.clip` o `Comp.video`. Lo que no está aquí (los destellos, el mosaico de la entrada, los
+# cuadros del glitch, la rejilla, los fondos negros del director) es un `adorno`: no es fila. La cita tecleada
+# (`typewriter`) también, por ahora: lleva cada letra en su pieza, y su fila diría «U n a c i t a».
+PIEZA_DE = {
+    'captions': 'subtitulo', 'captions_switch': 'subtitulo',
+    'keyword': 'texto',
+    'still': 'material', 'broll': 'material', 'seq': 'material', 'strobe': 'material', 'pop_collage': 'material',
+    'pop_shatter': 'material', 'wall3d': 'material', 'paper_card': 'material', 'focus_card': 'material',
+    'page_card': 'material', 'img_mark': 'material', 'triptych': 'material', 'cutout_world': 'material',
+}
+_ARCHIVO = re.compile(r'<(?:img|video|source)\b[^>]*\bsrc\s*=', re.I)
+
+
+_LINEA = re.compile(r'<div class="ev1-cap[^"]*" style="([^"]*)"')
+
+
+def _con_caja_de_linea(inner):
+    """Una línea de subtítulos (`captions`, `captions_switch`) con su caja (#186): en un renglón, entre los márgenes de
+    90 px que deja el cuadro vertical (los mismos en horizontal), con la letra y la fuente de su modo."""
+    m = _LINEA.match(inner)
+    if not m:
+        return inner
+    if 'var(--ev1-serif)' in m.group(1):
+        tam, fuente = _CAP * 1.25, 'Playfair Display'
+    elif 'var(--ev1-grotesk)' in m.group(1):
+        tam, fuente = _CAP * 2.3, 'Arimo'
+    else:
+        tam, fuente = _CAP, 'Inter SemiBold'
+    return inner[:m.end()] + declaracion.caja(W - 180, tam, fuente) + inner[m.end():]
+
+
+def _pieza(con_archivo):
+    """La pieza de la capa que se está poniendo, por el dispositivo que la pone (`PIEZA_DE`). Un material sin archivo
+    (el fondo negro de un tríptico) es un adorno: no hay nada que enseñar en su fila."""
+    pieza = PIEZA_DE.get(sys._getframe(2).f_code.co_name, 'adorno')
+    return declaracion.nombre_de_pieza('adorno' if pieza == 'material' and not con_archivo else pieza)
 
 
 # ------------------------------------------------------------------ sound roles
@@ -257,16 +301,19 @@ def keyword(c, t0, t1, text, z, x=None, y=None, kind='key', blur_in=True, sound=
     kid = c.uid('k')
     x = W // 2 if x is None else x
     y = H // 2 if y is None else y
+    # La caja de la palabra, si es editable (#186): el ancho en que la hace caber `fit_size` y la letra del estilo, la
+    # de su clase o la que pidió el director si es mayor (antes de achicarla para que quepa).
+    caja = declaracion.caja(0.9 * W, max(size or _TAM[kind], _TAM[kind]), _FUENTE[kind]) if c.editables else ''
     if VERTICAL:   # what doesn't fit the width shrinks to it (the token size when it fits)
-        base = size or {'key': 132, 'title': 136, 'shock': 176, 'mega': 560}[kind]
+        base = size or _TAM[kind]
         if fit_size(text, kind, base) < base:
             size = fit_size(text, kind, base)
     cls = {'key': 'ev1-key', 'shock': 'ev1-shock', 'title': 'ev1-title', 'mega': 'ev1-mega'}[kind]   # mega: the huge black-weight red word, set BEHIND the speaker's matte
     fs = f'font-size:{size}px;' if size else ''
     if isinstance(text, (list, tuple)):
-        inner = f'<div id="{kid}">' + ''.join(f'<div class="{cls}" style="{fs}line-height:1.02">{esc(t)}</div>' for t in text) + '</div>'
+        inner = f'<div id="{kid}">' + ''.join(f'<div class="{cls}" style="{fs}line-height:1.02"{caja}>{esc(t)}</div>' for t in text) + '</div>'
     else:
-        inner = f'<div id="{kid}" class="{cls}" style="{fs}">{esc(text)}</div>'
+        inner = f'<div id="{kid}" class="{cls}" style="{fs}"{caja}>{esc(text)}</div>'
     if kind == 'title':
         inner = f'<div class="ev1-title-wrap">{inner}</div>'
     box = (f'<div style="position:absolute;left:0;top:{y}px;width:{W}px;height:0;display:flex;justify-content:center;'

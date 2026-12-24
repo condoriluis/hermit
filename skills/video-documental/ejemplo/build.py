@@ -14,6 +14,7 @@ and the timeline use pass-1 frames, the render log is pass 1's real log).
 import json, os, sys
 sys.path.insert(0, os.path.join(json.load(open('kit.json'))['skill'], 'components'))
 from ev1_more import *          # noqa  (and everything from ev1_devices)
+from disco import guardar_json  # noqa: E402  (video-base, que ev1_devices pone en sys.path)
 
 PASS = int(os.environ.get('PASS', '1'))
 VO_END = 44.967
@@ -84,7 +85,7 @@ for key, w, after in [('three', 'three', 0), ('are', 'are', 0), ('claude', 'Clau
     T[key] = find(w, after)
 _p = [s for s in SIL if s[0] < T['claude2'] <= s[1] + 0.05][0]
 T['drop'] = fr(_p[0] + 0.09)                 # 3 frames into the pause before "Claude" (40.46-40.81): the slam hits the gap
-json.dump({k: round(v, 3) for k, v in T.items()}, open('work/beats.json', 'w'), indent=1)
+guardar_json('work/beats.json', {k: round(v, 3) for k, v in T.items()}, salto=False, ascii=True)
 
 SHOTS = []          # (t0, t1, name) — the edit's own shot list, for the timeline / filmstrip / "every picture"
 
@@ -266,7 +267,7 @@ finish(c, b, e, z=80, grid=True, vignette=False)   # no darkening on his face
 # ============================================================ THE AI EDITORS
 # 18.32 "And yes, we've seen AI editors." — platform hop across the real sites, a click per site
 b, e = e, fr(T['cut'])
-hop = [('site_descript', T['and2']), ('site_capcut', T['weve']), ('site_opus', T['seen']), ('site_captions', T['ai2']),
+hop = [('site_descript', T['and2']), ('site_editor_web', T['weve']), ('site_opus', T['seen']), ('site_captions', T['ai2']),
        ('site_submagic', T['editors']), ('site_veed_silence', T['editors'] + 0.36)]
 seq(c, [(A[k], t_) for k, t_ in hop if k in A], z=1, t_end=e, push=0.015, seed=2)
 # Captions' own headline, "a professional editor would." — marked inside the page (multiply needs the page as backdrop)
@@ -274,7 +275,7 @@ page_card(c, T['ai2'], T['editors'], A['site_captions'], z=2, marks=A['site_capt
           mark_t=fr(T['ai2']) + 2 * F1)
 for k, t_ in hop:
     shot(t_, t_ + 0.3, k)
-modes = {'site_descript': 'white', 'site_capcut': 'ink', 'site_opus': 'white', 'site_captions': 'ink', 'site_submagic': 'ink', 'site_veed_silence': 'ink'}
+modes = {'site_descript': 'white', 'site_editor_web': 'ink', 'site_opus': 'white', 'site_captions': 'ink', 'site_submagic': 'ink', 'site_veed_silence': 'ink'}
 cuts_ = [t_ for _, t_ in hop] + [e]
 captions_switch(c, span('And', 'editors.', 18), [(cuts_[k], min(cuts_[k + 1], fr(T['editors']) + 0.36), modes[k_]) for k, (k_, _) in enumerate(hop[:-1])] +
                 [(hop[-1][1], fr(T['editors']) + 0.36 if hop[-1][1] < fr(T['editors']) + 0.36 else hop[-1][1], 'ink')], y='88%')
@@ -565,5 +566,5 @@ rotate_clicks()
 c.write('index.html', 'assets/ev1/tokens.css', title='AI Editor Showdown')
 c.write_cues('sfx-cues.txt')
 _h = open('index.html').read().replace('__NCUES__', str(len(c.cues))); open('index.html', 'w').write(_h)
-json.dump(SH, open('work/shots.json', 'w'))
+guardar_json('work/shots.json', SH, indent=None, salto=False, ascii=True)
 print('PASS', PASS, 'cues', len(c.cues), 'shots', len(SH), 'missing', sorted(set(MISSING)))

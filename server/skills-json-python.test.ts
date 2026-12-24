@@ -95,30 +95,7 @@ for carpeta, hijas, archivos in os.walk(raiz):
 print(json.dumps(directas))
 `
 
-// Los que faltan (fase 12.D de la Spec 12), con cuántas escrituras directas tienen. Solo puede encoger: al
-// pasar un archivo a `guardar_json`, sale de aquí (o baja su número). Uno nuevo no entra.
-const PENDIENTES: Record<string, number> = {
-  'publicidad/components/comp.py': 1,
-  'video-base/scripts/portada_ia.py': 1,
-  'video-base/scripts/unir.py': 5,
-  'video-base/scripts/vectores_vivo.py': 1,
-  'video-base/scripts/voz_viva.py': 1,
-  'video-crimen/components/comp.py': 1,
-  'video-documental/components/director.py': 1,
-  'video-documental/components/ev1_devices.py': 1,
-  'video-documental/ejemplo/build.py': 2,
-  'video-documental/ejemplo/work/pass2_prep.py': 1,
-  'video-documental/ejemplo/work/prep.py': 1,
-  'video-documental/scripts/buscar.py': 1,
-  'video-documental/scripts/material.py': 2,
-  'video-el-diff/scripts/final.py': 1,
-  'video-explicativo/scripts/hacer.py': 3,
-  'video-politica/components/comp.py': 1,
-  'video-reddit/components/comp.py': 1,
-  'video-top/components/comp.py': 1
-}
-
-// Escrituras que se quedan directas, con su motivo. Un archivo puede tener además otra pendiente arriba.
+// Las escrituras que se quedan directas, cuántas tiene cada archivo y su motivo. Un JSON nuevo va con `guardar_json`.
 const EXCEPCIONES: Record<string, number> = {
   // La propia guardar_json.
   'video-base/scripts/disco.py': 2,
@@ -126,6 +103,8 @@ const EXCEPCIONES: Record<string, number> = {
   'video-base/scripts/hermit.py': 2,
   'video-base/scripts/vectores_vivo.py': 1,
   'video-base/scripts/voz_viva.py': 1,
+  // Lo que se le pide a `efectos.mjs`, por una tubería.
+  'video-base/scripts/unir.py': 1,
   // El candado se crea en exclusiva (`O_EXCL`): escribirlo aparte y reemplazarlo dejaría pasar a dos.
   'video-base/scripts/candado.py': 1,
   // JSON por líneas, no un JSON.
@@ -137,17 +116,14 @@ const EXCEPCIONES: Record<string, number> = {
   'video-el-diff/scripts/nuevo.py': 1
 }
 
-test('las skills de Python no escriben JSON directo: los pendientes solo bajan', () => {
+test('las skills de Python no escriben JSON directo', () => {
   const directas = python(LECTOR, SKILLS) as Record<string, number[]>
-  const permitidas = { ...PENDIENTES }
-  for (const [archivo, cuantas] of Object.entries(EXCEPCIONES))
-    permitidas[archivo] = (permitidas[archivo] ?? 0) + cuantas
   for (const [archivo, lineas] of Object.entries(directas))
     assert.ok(
-      lineas.length <= (permitidas[archivo] ?? 0),
+      lineas.length <= (EXCEPCIONES[archivo] ?? 0),
       `skills/${archivo} escribe JSON directo (líneas ${lineas.join(', ')}): usa guardar_json, de video-base/scripts/disco.py`
     )
-  for (const [archivo, cuantas] of Object.entries(permitidas))
+  for (const [archivo, cuantas] of Object.entries(EXCEPCIONES))
     assert.equal(
       directas[archivo]?.length ?? 0,
       cuantas,

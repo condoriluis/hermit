@@ -46,6 +46,8 @@ BASE = SKILL.parent / "video-base" / "scripts"
 MODELOS = SKILL.parent / "modelos-3d"
 RAIZ = Path.cwd()
 sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(SKILL / "scripts"))
+from disco import guardar_json  # noqa: E402
 from momentos import errores_mojibake, roto, titulo_portada  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 PY = [sys.executable, "-B", "-X", "utf8"]
@@ -648,7 +650,7 @@ def huella(m: dict) -> None:
     datos = {"serie": None, "tema": titulo(), "paleta": [m.get("paleta", {}).get("oscuro"), m.get("paleta", {}).get("claro")],
              "objetos": sorted({c["modelo"] for c in cosas.values() if c.get("modelo")})}
     archivo.parent.mkdir(parents=True, exist_ok=True)
-    archivo.write_text(json.dumps(datos, ensure_ascii=False) + "\n", encoding="utf-8")
+    guardar_json(archivo, datos, indent=None)
 
 
 def declarar(m: dict) -> None:
@@ -709,10 +711,11 @@ def declarar(m: dict) -> None:
                "ancho": int(doc.get("ancho") or 0), "alto": int(doc.get("alto") or 0), "duracion": total,
                "escenas": escenas, "subtitulos": doc.get("subtitulos") or [], "clips": doc.get("clips") or [],
                "sonido": sonido}
-    destino = RAIZ / "src" / "edicion.json"
-    tmp = destino.parent / (destino.name + ".tmp")
-    tmp.write_text(json.dumps(edicion, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-    tmp.replace(destino)
+    # El estilo propio de los subtítulos (el karaoke de Subtitulos.tsx, de escribir.mjs): con él, el Editor los
+    # muestra como capa editable (V8: palabras y estilo) y no como filas de solo lectura.
+    if doc.get("estiloSubtitulos"):
+        edicion["estiloSubtitulos"] = doc["estiloSubtitulos"]
+    guardar_json(RAIZ / "src" / "edicion.json", edicion)
 
 
 def hoja(video: Path) -> Path:
@@ -790,7 +793,7 @@ def main() -> None:
         texto = " ".join(dichas)
         sys.exit("✗ La voz lo dijo distinto (cambia la palabra en momentos.json y vuelve a correr hacer.py, sin --studio):\n  "
                  + "\n  ".join(errores) + f"\n  La voz dijo: {texto}")
-    (RAIZ / "src" / "datos" / "momentos.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    guardar_json(RAIZ / "src" / "datos" / "momentos.json", m)
     huella(m)
     declarar(m)
     paso("tipos…")
@@ -850,4 +853,5 @@ def main() -> None:
     paso(f"✓ listo: {video}\n  Mira {hoja(video)} (un cuadro cada 1.5 s) y {portada}.")
 
 
-main()
+if __name__ == "__main__":
+    main()
