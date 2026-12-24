@@ -232,6 +232,12 @@ export function guardarEdicion(sessionId: string | undefined): Promise<boolean> 
   return c.guardado ?? Promise.resolve(true)
 }
 
+/** Hermit se va a cerrar: guarda ya lo de todos los hilos. `false` si algo no quedó guardado. */
+export async function guardarEdiciones(): Promise<boolean> {
+  const bien = await Promise.all([...copias.keys()].map(guardarEdicion))
+  return bien.every(Boolean)
+}
+
 /** Un cambio de la persona: se ve en el acto y se guarda cuando deja de tocar. Da la edición ya cambiada. */
 function cambiarEdicion(sessionId: string, fn: CambioEdicion, autor?: () => void): Edicion {
   const c = copiaDe(sessionId)
