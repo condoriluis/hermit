@@ -1053,6 +1053,8 @@ async function dosVideos() {
   }
 }
 const leer = (ruta: string) => JSON.parse(readFileSync(ruta, 'utf8'))
+/** Como da la API la ruta de un clip, también en Windows. */
+const conBarras = (ruta: string) => ruta.replaceAll('\\', '/')
 
 test('varios MP4 terminados: se abre el primero, y lo demás pide decir cuál (#351)', { skip: !hayFfmpeg }, async () => {
   const c = await dosVideos()
@@ -1080,10 +1082,13 @@ test('varios MP4 terminados: se abre el primero, y lo demás pide decir cuál (#
     // La copia ligera de la vista previa se pide con una URL que también dice cuál.
     let proxy = ''
     for (let i = 0; i < 100 && !proxy; i++) {
-      proxy = (await c.pedir('/api/recortes/proxies', { video: '2-la-cifra' })).cuerpo.proxies[c.dos] ?? ''
+      proxy = (await c.pedir('/api/recortes/proxies', { video: '2-la-cifra' })).cuerpo.proxies[conBarras(c.dos)] ?? ''
       if (!proxy) await new Promise((listo) => setTimeout(listo, 100))
     }
-    assert.equal((await fetch(`${c.base}${proxy}`)).status, 200, proxy)
+    const ligera = await fetch(`${c.base}${proxy}`)
+    assert.equal(ligera.status, 200, proxy)
+    // Leída entera: Windows no deja borrar un archivo abierto.
+    await ligera.arrayBuffer()
     // Y el sonido al revés también.
     const alReves = { src: c.dos, desde: '0', hasta: '1', velocidad: '1' }
     assert.equal((await c.pedir('/api/recortes/reves', alReves)).status, 409)
@@ -1091,7 +1096,7 @@ test('varios MP4 terminados: se abre el primero, y lo demás pide decir cuál (#
       `${c.base}/api/recortes/reves?${new URLSearchParams({ proyecto: c.dir, video: '2-la-cifra', ...alReves })}`
     )
     assert.equal(reves.status, 200)
-    rmSync(join(c.dir, 'editor'), { recursive: true })
+    rmSync(join(c.dir, 'editor'), { recursive: true, maxRetries: 5, retryDelay: 200 })
 
     // Sin decir cuál, nada de lo que cambia o exporta, y el error los nombra.
     for (const r of [
@@ -1228,7 +1233,7 @@ test('la copia sin editar de un export de la carpeta entera pasa al video que es
     )
     const { cuerpo: d } = await c.pedir('/api/recortes')
     assert.equal(huella(d.clips[0].ruta), original, 'el Editor vuelve a partir del original')
-    assert.equal((await c.pedir('/api/recortes', { video: '2-la-cifra' })).cuerpo.clips[0].ruta, c.dos)
+    assert.equal((await c.pedir('/api/recortes', { video: '2-la-cifra' })).cuerpo.clips[0].ruta, conBarras(c.dos))
     await c.exportar('1-el-remate')
     assert.equal(huella(c.uno), original)
   } finally {
