@@ -23,7 +23,8 @@ import 'hermit:raiz'
 // en vivo oiga y muestre todas las pistas. 50 cubre cualquier edición real; cada etiqueta es un <audio> quieto.
 const MAX_AUDIOS = 50
 
-const avisar = (m) => parent.postMessage(m, '*')
+const VENTANA = globalThis.__hermitVentana ?? '*'
+const avisar = (m) => parent.postMessage(m, VENTANA)
 // Los errores sueltos ya los avisa la página (server/motor.ts), desde antes de que cargue el proyecto; aquí, los de React.
 const fallo = (e) => avisar({ vivo: 'error', mensaje: String(e?.message ?? e ?? 'Error').slice(0, 400) })
 
@@ -616,7 +617,7 @@ function Motor({ c }) {
       setVuelta((v) => v + 1)
     }
     const oir = (ev) => {
-      if (ev.source !== parent) return
+      if (ev.source !== parent || (VENTANA !== '*' && ev.origin !== VENTANA)) return
       const m = ev.data ?? {}
       const p = ref.current
       if (m.vivo === 'ir') p.seekTo(Math.max(0, Math.min(c.duracion - 1, Math.round(m.t * c.fps))))

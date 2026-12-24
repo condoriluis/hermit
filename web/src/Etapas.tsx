@@ -447,7 +447,13 @@ function Muestra({
           <div className="etapa-html-barra">
             <span className="etapa-html-titulo">Vista previa</span>
           </div>
-          <iframe className="etapa-html-iframe" src={src(html)} title="Vista previa" />
+          {/* Lo hizo un agente: sin scripts ni el origen de Hermit (como su CSP, `cspAjena`); sus enlaces abren otra pestaña. */}
+          <iframe
+            className="etapa-html-iframe"
+            src={src(html)}
+            title="Vista previa"
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
+          />
         </div>
       )}
       {videos.length > 0 && (
