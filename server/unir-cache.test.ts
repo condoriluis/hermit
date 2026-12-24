@@ -904,7 +904,11 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
     const h264 = ponerSobre('libx264', '-crf', '20')
     assert.match(h264.r.stdout, /sin recodificar el vídeo/, h264.r.stderr)
     assert.deepEqual(h264.despues.imagenes.slice(1), h264.antes.imagenes)
-    // Cuando sí lo recodifica, dice por qué en una línea: aquí el video se hizo por tasa y no lleva su crf.
+    // Cuando sí lo recodifica, dice por qué en una línea. Sin wpp cambia la PPS, que el decodificador sí lee: no se pega.
+    const sinWpp = ponerSobre('libx265', ...hevcPorCrf, 'log-level=error:no-wpp=1')
+    assert.match(sinWpp.r.stdout, /, recodificando el vídeo/)
+    assert.equal(sinWpp.r.stderr, 'Recodifico el vídeo entero: ningún preset de libx265 da las cabeceras del vídeo.\n')
+    // Y este se hizo por tasa: no lleva su crf.
     const porTasa = ponerSobre('libx265', '-b:v', '500k', '-tag:v', 'hvc1', '-x265-params', 'log-level=error')
     assert.match(porTasa.r.stdout, /, recodificando el vídeo/)
     assert.match(porTasa.r.stderr, /^Recodifico el vídeo entero: el vídeo no dice con qué crf se hizo[^\n]*\n$/)
