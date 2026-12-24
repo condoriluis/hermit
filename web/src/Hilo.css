@@ -118,6 +118,24 @@ a.link-chip:hover { border-color: var(--accent); }
 .boton-ayuda svg { width: 15px; height: 15px; }
 .boton-ayuda:is(:hover, :focus-visible) { color: var(--text); background: var(--panel-2); }
 .boton-ayuda:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
+/* En un chat angosto (380 px en el estudio) «Uso» y Enviar siguen en la fila: lo que cede es el nombre del modelo y del
+   esfuerzo, que se corta. Los avisos («Subiendo…», un error) van en su propia línea. */
+.session-composer { container-type: inline-size; }
+@container (width < 480px) {
+  .composer-bar { gap: 6px; flex-wrap: nowrap; }
+  .composer-bar:has(> .small, > .dictado > span) { flex-wrap: wrap; }
+  .composer-bar > .small { order: 1; flex-basis: 100%; }
+  .composer-bar > .picker { flex: 0 1 auto; min-width: 0; }
+  .composer-bar > .picker > .picker-trigger { display: block; position: relative; max-width: 100%; padding: 0 20px 0 8px; overflow: hidden; text-overflow: ellipsis; }
+  .composer-bar > .picker > .picker-trigger svg { position: absolute; top: 8px; right: 5px; }
+  .composer-bar > :is(.adjuntos, .send, .dictado:not(:has(> span))) { flex: none; }
+}
+/* Con el botón del dictado los nombres se quedarían en una letra: van en su fila, y lo demás debajo. */
+@container (width < 480px) {
+  .composer-bar:has(> .dictado) { flex-wrap: wrap; }
+  .composer-bar:has(> .dictado) > .picker { order: -1; max-width: calc(50% - 3px); }
+  .composer-bar:has(> .dictado)::before { content: ''; flex: 0 0 100%; margin-bottom: -6px; }
+}
 /* El dictado del compositor (Dictado.tsx): solo sale a quien puede usarlo (`/api/dictado`). */
 .dictado { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .dictado > span { max-width: 230px; font-size: 12px; overflow-wrap: anywhere; }
@@ -222,6 +240,29 @@ a.link-chip:hover { border-color: var(--accent); }
 .session-name { font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 40%; }
 .session-head .mono { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .session-head > .muted.small { white-space: nowrap; font-size: 11px; }
+/* El gasto (GastoDelHilo.tsx): suelto si cabe; si no, en su botón, con un menú (menu-flotante.ts). */
+.session-head { container-type: inline-size; }
+.session-head > :is(.session-icon, .lapiz, .gasto-junto, .pedir-mejora) { flex: none; }
+.gasto-junto { display: none; }
+.gasto-junto > .picker-trigger { font-variant-numeric: tabular-nums; }
+.picker-menu.gasto-menu { display: grid; gap: 8px; padding: 12px 14px; font-size: 12.5px; }
+.gasto-dato { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.gasto-dato > .context-nota { flex-basis: 100%; }
+@container (width < 960px) {
+  .session-head > .gasto-suelto { display: none; }
+  .gasto-junto { display: block; }
+  .session-name { max-width: none; }
+}
+/* Muy angosta (con zoom, o con la barra lateral abierta a mano): la carpeta cede antes que el título, y luego el icono. */
+@container (width < 720px) {
+  .session-head > .etapas-carpeta { flex: 0 4 auto; min-width: 48px; }
+  .session-head > .etapas-carpeta > .muted { display: none; }
+  .session-head > .etapas-carpeta > .picker { min-width: 48px; }
+}
+@container (width < 480px) {
+  .session-head > .session-icon { display: none; }
+  .session-head > * { margin-inline: -2px; }
+}
 .session-composer { padding: 0 24px 20px; max-width: 868px; width: 100%; margin: 0 auto; }
 /* Con fondo propio, el chat se desplaza en su propia capa: sin él, Chromium lo repinta entero cada vez que baja (con cada
    trozo del agente) a escala 100–125 %. */
@@ -262,6 +303,17 @@ a.link-chip:hover { border-color: var(--accent); }
 /* Una tabla ancha (el informe de un subagente) se desplaza dentro del chat en vez de salirse de él. */
 .md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .md td, .md th { border: 1px solid var(--line); padding: 4px 8px; }
+/* En un chat angosto las columnas no se estrechan hasta una palabra por línea: la tabla se desplaza, y se desvanece por
+   donde sigue (`velo-lados`, de Estudio.css). «Copiar» va en su línea, encima del código. */
+.timeline-inner { container-type: inline-size; }
+@container (width < 480px) {
+  .md :is(td, th):not(:first-child) { min-width: 120px; }
+  .md table {
+    mask-image: linear-gradient(to right, transparent, #000 var(--velo-izq), #000 calc(100% - var(--velo-der)), transparent);
+    animation: velo-lados linear; animation-timeline: scroll(self inline);
+  }
+  .md .code-block pre { padding: 40px 12px 12px; }
+}
 .md blockquote { margin: 0.5em 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
 
 .thinking { color: var(--muted); font-size: 13px; }
