@@ -30,8 +30,7 @@ const DISCO = join(SKILLS, 'video-base', 'scripts', 'disco.mjs')
 const EXCEPCIONES: Record<string, string> = {
   'modelos-3d/scripts/visor.mjs': 'escribe en una carpeta aparte, que después reemplaza entera a la de antes',
   'video-base/scripts/equipo.cjs': 'temporal y reemplazo propios; es .cjs, y si no puede escribir lo deja pasar',
-  'video-el-diff/scripts/leer.mjs': 'temporal y reemplazo propios',
-  'video-stickman/ejemplo/tools/revisar.mjs': 'un ejemplo que se lee y no se copia a ningún proyecto'
+  'video-el-diff/scripts/leer.mjs': 'temporal y reemplazo propios'
 }
 
 /** Los argumentos de la llamada que abre su paréntesis en `desde`, separados por sus comas. */

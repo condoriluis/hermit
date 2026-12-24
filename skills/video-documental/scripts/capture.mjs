@@ -29,7 +29,9 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { buscarChrome } = await import(pathToFileURL(join(process.env.HERMIT_SKILLS || join(homedir(), '.claude', 'skills'), 'video-base', 'scripts', 'chrome.mjs')).href);
+const deBase = (script) => import(pathToFileURL(join(process.env.HERMIT_SKILLS || join(homedir(), '.claude', 'skills'), 'video-base', 'scripts', script)).href);
+const { buscarChrome } = await deBase('chrome.mjs');
+const { guardar } = await deBase('disco.mjs');
 
 const [jobsPath, outDir] = process.argv.slice(2);
 if (!jobsPath || !outDir) { console.error('usage: node capture.mjs <jobs.json> <outdir>'); process.exit(1); }
@@ -126,7 +128,7 @@ for (const j of jobs) {
   const data = shot.result?.data;
   if (!data) { console.log('FAIL', j.name); continue; }
   const buf = Buffer.from(data, 'base64'); writeFileSync(join(outDir, `${j.name}.png`), buf);
-  if (j.marca) writeFileSync(join(outDir, `${j.name}.marcas.json`), JSON.stringify(marcas));
+  if (j.marca) guardar(join(outDir, `${j.name}.marcas.json`), JSON.stringify(marcas));
   console.log('OK', j.name, buf.length, 'bytes', clip ? `${Math.round(clip.width)}x${Math.round(clip.height)}@${dsf}x` : `${w}x${h}@${dsf}x`);
 }
 ws.close(); chrome.kill('SIGKILL');
