@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   aplicarAccionTimeline,
+  conTransicion,
   cortarAudioEnEdicion,
   editarCapa,
   enlazarAudioEnEdicion,
@@ -18,7 +19,10 @@ import { editorClipsReducer, estadoInicialEditor, type SnapshotEdicion } from '.
 import {
   type AjusteClip,
   type ClipRecorte,
+  ajusteBase,
   capaCambiada,
+  duracionAlElegir,
+  duracionTransicion,
   durPista,
   normalizarAudios,
   normalizarRecortes,
@@ -27,6 +31,7 @@ import {
   type RecortesDoc,
   serializarRecortes,
   type SubtituloItem,
+  TRANSICIONES_MENU,
   calcularPosiciones,
   proyectarSubtitulos
 } from './recortes.ts'
@@ -806,4 +811,149 @@ test('22.C2: addText acepta las animaciones nuevas y sus parámetros, con el mis
   assert.equal(r.cambiado, true)
   assert.equal(r.doc.textos?.[0].animacion, 'maquina')
   assert.deepEqual(r.doc.textos?.[0].anim, { letras: 15, cursor: true })
+})
+
+/* ---------- Elegir una transición (Spec 22.D3) ---------- */
+
+/** Un documento con `esc-01` partido en 3 s y lo que se le haga con acciones. */
+function conAcciones(clips: RecortesDoc['clips'] = { 'esc-01': { cortes: [{ t: 3 }] } } as never) {
+  const estado = { doc: { version: 2, clips } as RecortesDoc }
+  const run = (accion: Parameters<typeof aplicarAccionTimeline>[1]) => {
+    const r = aplicarAccionTimeline({ clipsBase: [clip('esc-01', 8), clip('esc-02', 6)], doc: estado.doc }, accion)
+    estado.doc = r.doc
+    return r
+  }
+  return { run, clip: () => estado.doc.clips['esc-01'], corte: (i = 0) => estado.doc.clips['esc-01'].cortes[i] }
+}
+
+test('22.D3: elegir un tipo en el Editor escribe lo que dura; el que ya tenía queda como estaba', () => {
+  const base = { ...ajusteBase(), cortes: [{ t: 3 }, { t: 5 }] }
+  for (const [tipo] of TRANSICIONES_MENU) {
+    const enClip = conTransicion(base, undefined, tipo)
+    const enCorte = conTransicion(base, 1, tipo)
+    assert.equal(enClip.transicion, tipo)
+    assert.equal(enCorte.cortes[1].transicion, tipo)
+    // Lo que se ve y se exporta es lo de su tipo; se guarda solo si no es lo que duraría sin `transicionDur`.
+    const guardada = duracionAlElegir(tipo) === duracionTransicion(tipo) ? undefined : duracionAlElegir(tipo)
+    assert.equal(enClip.transicionDur, guardada, tipo)
+    assert.equal(enCorte.cortes[1].transicionDur, guardada, tipo)
+    assert.equal(enClip.transicionDur ?? duracionTransicion(tipo), duracionAlElegir(tipo), tipo)
+    assert.deepEqual([enCorte.transicion, enCorte.cortes[0]], ['', { t: 3 }])
+  }
+  assert.equal(conTransicion(base, undefined, 'fadeblack').transicionDur, 0.6)
+
+  // El tipo que ya tiene conserva lo suyo (también un «A negro» de antes, sin duración): ni siquiera es un cambio.
+  const viejo = { ...base, transicion: 'fadeblack' }
+  assert.equal(conTransicion(viejo, undefined, 'fadeblack'), viejo)
+  const largo = conTransicion(base, 0, 'giro', { dur: 1.2, params: { fuerza: 0.9 } })
+  assert.equal(conTransicion(largo, 0, 'giro'), largo)
+  // Otro tipo toma la suya, y pierde los ajustes del de antes.
+  assert.deepEqual(JSON.parse(JSON.stringify(conTransicion(largo, 0, 'fadewhite').cortes[0])), {
+    t: 3,
+    transicion: 'fadewhite',
+    transicionDur: 0.3
+  })
+  assert.equal(conTransicion(largo, 0, 'zoom').cortes[0].transicionParams, undefined)
+  // «Corte» quita la duración y los ajustes; en un corte que no está no pasa nada.
+  assert.deepEqual(JSON.parse(JSON.stringify(conTransicion(largo, 0, '').cortes[0])), { t: 3 })
+  const clipCorte = conTransicion(
+    conTransicion(base, undefined, 'zoom', { dur: 1, params: { fuerza: 1 } }),
+    undefined,
+    ''
+  )
+  assert.deepEqual(
+    [clipCorte.transicion, clipCorte.transicionDur, clipCorte.transicionParams],
+    ['', undefined, undefined]
+  )
+  assert.equal(conTransicion(base, 7, 'zoom'), base)
+})
+
+test('22.D3: los ajustes de una unión cambian de uno en uno, y los de por defecto no se guardan', () => {
+  const base = { ...ajusteBase(), cortes: [{ t: 3 }] }
+  for (const j of [undefined, 0]) {
+    const de = (a: typeof base) => (j === undefined ? a : a.cortes[j]) as AjusteClip
+    let a = conTransicion(base, j, 'latigazo') as typeof base
+    a = conTransicion(a, j, 'latigazo', { params: { dir: 'arriba' } }) as typeof base
+    a = conTransicion(a, j, 'latigazo', { params: { fuerza: 0.8 } }) as typeof base
+    a = conTransicion(a, j, 'latigazo', { dur: 0.7 }) as typeof base
+    assert.deepEqual(de(a).transicionParams, { dir: 'arriba', fuerza: 0.8 })
+    assert.equal(de(a).transicionDur, 0.7)
+    a = conTransicion(a, j, 'latigazo', { params: { dir: 'izquierda' } }) as typeof base
+    assert.deepEqual(de(a).transicionParams, { fuerza: 0.8 })
+  }
+})
+
+test('22.D3: el agente escribe la duración del tipo al elegirlo, con `setTransition` y con `split`', () => {
+  const { run, clip: c, corte } = conAcciones()
+  assert.equal(run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'fadeblack' }).cambiado, true)
+  assert.equal(c().transicionDur, 0.6)
+  assert.equal(run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'fadeblack' }).cambiado, false)
+  run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'fadeblack', transicionDur: 0.9 })
+  run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'fadeblack' })
+  assert.equal(c().transicionDur, 0.9)
+  // Al cambiar de tipo, la de antes no se queda.
+  run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'fadewhite' })
+  assert.equal(c().transicionDur, 0.3)
+  run({ tipo: 'setTransition', clipId: 'esc-01', transicion: '' })
+  assert.deepEqual([c().transicion, c().transicionDur], ['', undefined])
+
+  run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'fadeblack', corteEn: 3 })
+  assert.deepEqual(corte(), { t: 3, transicion: 'fadeblack', transicionDur: 0.6 })
+  run({ tipo: 'split', clipId: 'esc-01', t: 5, transicion: 'fadewhite' })
+  assert.deepEqual(corte(1), { t: 5, transicion: 'fadewhite', transicionDur: 0.3 })
+  // Un corte que ya está cambia de tipo con lo del nuevo, y pedirlo otra vez no cambia nada.
+  run({ tipo: 'split', clipId: 'esc-01', t: 5, transicion: 'fadeblack' })
+  assert.deepEqual(corte(1), { t: 5, transicion: 'fadeblack', transicionDur: 0.6 })
+  assert.equal(run({ tipo: 'split', clipId: 'esc-01', t: 5, transicion: 'fadeblack' }).cambiado, false)
+  assert.equal(run({ tipo: 'split', clipId: 'esc-01', t: 5 }).cambiado, false)
+})
+
+test('22.D3: `setTransition` y `split` guardan los ajustes de la transición y los sueltan al cambiar de tipo', () => {
+  const { run, clip: c, corte } = conAcciones()
+  const giro = { tipo: 'setTransition', clipId: 'esc-01', transicion: 'giro' } as const
+  assert.equal(run({ ...giro, transicionParams: { dir: 'izquierda', fuerza: 0.9 } }).cambiado, true)
+  assert.deepEqual(c().transicionParams, { dir: 'izquierda', fuerza: 0.9 })
+  // Solo cambia lo pedido, y repetirlo no cambia nada.
+  assert.equal(run({ ...giro, transicionParams: { curva: 'lineal' } }).cambiado, true)
+  assert.deepEqual(c().transicionParams, { dir: 'izquierda', curva: 'lineal', fuerza: 0.9 })
+  assert.equal(run({ ...giro, transicionParams: { fuerza: 0.9 } }).cambiado, false)
+  run({ tipo: 'setTransition', clipId: 'esc-01', transicion: 'zoom' })
+  assert.equal(c().transicionParams, undefined)
+
+  const empuje = { tipo: 'setTransition', clipId: 'esc-01', transicion: 'empuje', corteEn: 3 } as const
+  run({ ...empuje, transicionParams: { dir: 'abajo' } })
+  assert.deepEqual(corte(), { t: 3, transicion: 'empuje', transicionParams: { dir: 'abajo' } })
+  run({ ...empuje, transicion: '' })
+  assert.deepEqual(corte(), { t: 3 })
+  run({ tipo: 'split', clipId: 'esc-01', t: 5, transicion: 'latigazo', transicionParams: { dir: 'arriba' } })
+  assert.deepEqual(corte(1), { t: 5, transicion: 'latigazo', transicionParams: { dir: 'arriba' } })
+})
+
+test('22.D3: un ajuste de transición que no vale se niega y dice qué vale', () => {
+  const { run } = conAcciones()
+  const negado = (transicion: string, transicionParams: unknown, dice: RegExp) => {
+    const params = transicionParams as never
+    assert.throws(
+      () => run({ tipo: 'setTransition', clipId: 'esc-01', transicion, transicionParams: params }),
+      dice,
+      `setTransition ${transicion} ${JSON.stringify(transicionParams)}`
+    )
+    assert.throws(
+      () => run({ tipo: 'split', clipId: 'esc-01', t: 5, transicion, transicionParams: params }),
+      dice,
+      `split ${transicion} ${JSON.stringify(transicionParams)}`
+    )
+  }
+  negado('giro', { dir: 'arriba' }, /dir.*derecha, izquierda/)
+  negado('empuje', { curva: 'rebote' }, /curva.*suave, lineal, pausada/)
+  negado('zoom', { fuerza: 1.5 }, /fuerza.*0 a 1/)
+  negado('zoom', { fuerza: '0.5' }, /fuerza.*0 a 1/)
+  // Uno que ese tipo no lleva, o que no existe: dice cuáles lleva.
+  negado('empuje', { fuerza: 0.5 }, /fuerza.*dir, curva/)
+  negado('zoom', { dir: 'arriba' }, /dir.*curva, fuerza/)
+  negado('zoom', { velocidad: 2 }, /velocidad.*curva, fuerza/)
+  negado('fade', { curva: 'lineal' }, /no lleva ajustes/)
+  negado('', { curva: 'lineal' }, /no lleva ajustes/)
+  negado('zoom', 'fuerte', /objeto/)
+  negado('zoomin', { fuerza: 1 }, /zoomin.*fade.*latigazo/)
 })
