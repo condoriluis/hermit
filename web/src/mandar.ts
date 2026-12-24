@@ -16,10 +16,21 @@ type Mensaje = { text: string; images?: string[]; steer?: boolean; permitirEsper
 /**
  * Qué pasa con lo elegido:
  * - `va`: lo que escribe el usuario habla de ello; al salir, la referencia se quita.
- * - `queda`: un botón que contesta al agente lo lleva, pero la referencia era para lo que se está escribiendo, y sigue.
+ * - `queda`: un botón que contesta al agente o manda otra vez un mensaje lo lleva, pero la referencia era para lo que se está escribiendo, y sigue.
  * - `fuera`: lo que se pide es del video entero («Hazlo más corto»), no de lo elegido.
  */
 type ConLoElegido = 'va' | 'queda' | 'fuera'
+
+/** Quien quiere saber que salió un mensaje de un hilo desde esta ventana: el chat baja al final (`Timeline.tsx`). */
+const oyentes = new Map<string, Set<() => void>>()
+export function oirEnvios(sessionId: string, f: () => void) {
+  const suyos = oyentes.get(sessionId) ?? new Set()
+  oyentes.set(sessionId, suyos.add(f))
+  return () => {
+    suyos.delete(f)
+    if (!suyos.size && oyentes.get(sessionId) === suyos) oyentes.delete(sessionId)
+  }
+}
 
 /** Los que van en camino de cada hilo, por lo que dicen. */
 const enCamino = new Map<string, Map<string, Promise<unknown>>>()
@@ -45,6 +56,7 @@ export function mandar(sessionId: string, mensaje: Mensaje, conLoElegido: ConLoE
       throw new Error('No pude guardar lo que editaste en el video, así que no mandé el mensaje. Inténtalo otra vez.')
     const respuesta = await api(`/api/sessions/${sessionId}/send`, { ...mensaje, estudio })
     if (conLoElegido === 'va' && referencia && referenciaDe(sessionId) === referencia) ponerReferencia(sessionId)
+    for (const f of [...(oyentes.get(sessionId) ?? [])]) f()
     return respuesta
   })()
     .catch((e) => {

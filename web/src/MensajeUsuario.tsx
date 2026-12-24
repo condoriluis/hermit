@@ -1,6 +1,9 @@
+import { type ReactNode, useEffect, useState } from 'react'
+import { mensaje as porQue } from '../../shared/errores.ts'
 import type { Entrega } from '../../shared/types'
-import { TEXTO_MARCA } from './composer-teclas'
-import { Icono } from './Iconos'
+import { type Escrito, TEXTO_MARCA } from './composer-teclas'
+import { Icono, type NombreIcono } from './Iconos'
+import { toast } from './Toast'
 
 /** Debajo de un mensaje mandado a mitad del turno: cuándo lo leerá el agente, mientras no lo haya leído (`marcas`). */
 export function MarcaMensaje({ entrega }: { entrega: Entrega }) {
@@ -8,6 +11,109 @@ export function MarcaMensaje({ entrega }: { entrega: Entrega }) {
     <span className="user-marca">
       <Icono de={entrega === 'enviado' ? 'palomita' : 'hilo'} />
       {TEXTO_MARCA[entrega]}
+    </span>
+  )
+}
+
+/**
+ * Lo que se puede hacer con un mensaje tuyo, además de copiarlo. `editar` lo vuelve a poner en el campo (`Composer.tsx`) y
+ * `reenviar` lo manda como uno nuevo (`mandar.ts`). Un hilo que no se puede contestar no las tiene.
+ */
+export interface AccionesHilo {
+  editar(m: Escrito): void
+  reenviar(m: Escrito): Promise<unknown>
+}
+
+/** Un botón de los que salen al pasar el ratón o con el teclado, sobre el hueco del mensaje: no mueven el texto. */
+function Boton(props: { icono: NombreIcono; nombre: string; titulo?: string; onClick(): void; children?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={props.nombre}
+      title={props.titulo ?? props.nombre}
+      // Un doble clic, o Enter apretado, es una sola vez: reenviar no manda dos.
+      onKeyDown={(e) => e.repeat && e.preventDefault()}
+      onClick={(e) => e.detail < 2 && props.onClick()}
+    >
+      <Icono de={props.icono} />
+      {props.children}
+    </button>
+  )
+}
+
+function Copiar({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false)
+  useEffect(() => {
+    if (!copiado) return
+    const reloj = setTimeout(() => setCopiado(false), 1500)
+    return () => clearTimeout(reloj)
+  }, [copiado])
+  async function copiar() {
+    try {
+      // Sin permiso, o fuera de una página segura, no hay portapapeles.
+      await navigator.clipboard.writeText(texto)
+      setCopiado(true)
+    } catch {
+      toast.error('No se pudo copiar', { descripcion: 'Selecciona el texto y cópialo a mano.' })
+    }
+  }
+  return (
+    <Boton
+      icono={copiado ? 'palomita' : 'copiar'}
+      nombre="Copiar"
+      titulo={copiado ? 'Copiado' : 'Copiar'}
+      onClick={copiar}
+    >
+      <span className="solo-lector" role="status">
+        {copiado && 'Copiado'}
+      </span>
+    </Boton>
+  )
+}
+
+/** Copiar, editar y mandar otra vez un mensaje tuyo. Sin `acciones`, solo copiar. */
+export function AccionesMensaje({ mensaje, acciones }: { mensaje: Escrito; acciones?: AccionesHilo }) {
+  const [fallo, setFallo] = useState('')
+  const hayTexto = !!mensaje.text.trim()
+  if (!hayTexto && !(acciones && mensaje.images.length)) return null
+  return (
+    <>
+      <span className="msg-acciones">
+        {hayTexto && <Copiar texto={mensaje.text} />}
+        {acciones && (
+          <>
+            <Boton
+              icono="lapiz"
+              nombre="Editar"
+              titulo="Editar: vuelve al campo y sale como un mensaje nuevo"
+              onClick={() => acciones.editar(mensaje)}
+            />
+            <Boton
+              icono="recargar"
+              nombre="Mandar otra vez"
+              onClick={() => {
+                setFallo('')
+                acciones.reenviar(mensaje).catch((e) => setFallo(porQue(e)))
+              }}
+            />
+          </>
+        )}
+      </span>
+      {fallo && (
+        <span className="bad small" role="alert">
+          {fallo}
+        </span>
+      )}
+    </>
+  )
+}
+
+/** Copiar una respuesta del agente, en su Markdown, con las opciones que propuso como lista. */
+export function CopiarRespuesta({ texto, opciones }: { texto: string; opciones?: string[] }) {
+  const lista = opciones?.map((o) => `- ${o}`).join('\n')
+  return (
+    <span className="msg-copiar">
+      <Copiar texto={[texto, lista].filter(Boolean).join('\n\n')} />
     </span>
   )
 }

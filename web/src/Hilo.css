@@ -49,6 +49,11 @@
 .context-limit.agotandose .context-limit-bar > span { background: var(--bad); }
 .context-limit.agotandose b { color: var(--bad); }
 .context-limit-reset, .context-limit-note { font-size: var(--texto-11); color: var(--muted); }
+/* Lo que se escribía al traer un mensaje del chat para editarlo: en una línea, con cómo volver a ponerlo. */
+.composer-aparte { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--texto-12); color: var(--muted); }
+.composer-aparte > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-aparte button { flex: none; color: var(--accent-hover); }
+.composer-aparte button:hover { text-decoration: underline; }
 .editor { position: relative; font-size: var(--texto-14); line-height: 1.5; }
 .editor .field { min-height: 46px; max-height: 320px; overflow-y: auto; outline: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .editor .placeholder { position: absolute; inset: 0 auto auto 0; color: var(--muted); pointer-events: none; }
@@ -285,6 +290,27 @@ a.link-chip:hover { border-color: var(--accent); }
 /* Debajo de un mensaje mandado a mitad del turno: cuándo lo leerá el agente (MensajeUsuario.tsx). */
 .user-marca { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--texto-12); }
 .user-marca .ico { flex: none; width: 13px; height: 13px; }
+
+/* Copiar, editar y mandar otra vez (MensajeUsuario.tsx): salen al pasar el ratón o con el teclado, encima del borde del
+   globo o en el margen de la respuesta. No ocupan sitio ni tapan texto. */
+.user-msg, .assistant { position: relative; }
+:is(.msg-acciones, .msg-copiar) { opacity: 0; pointer-events: none; user-select: none; }
+:is(.user-msg, .assistant):hover > :is(.msg-acciones, .msg-copiar), :is(.msg-acciones, .msg-copiar):has(:focus-visible) { opacity: 1; pointer-events: auto; }
+.msg-acciones { position: absolute; top: -15px; right: 10px; display: flex; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.msg-copiar { position: absolute; top: 0; bottom: 0; right: -18px; width: 24px; }
+.msg-copiar button { position: sticky; top: 8px; padding-right: 2px; }
+:is(.msg-acciones, .msg-copiar) button { display: grid; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; color: var(--muted); }
+.msg-copiar button { justify-content: end; }
+:is(.msg-acciones, .msg-copiar) button:is(:hover, :focus-visible) { color: var(--text); }
+:is(.msg-acciones, .msg-copiar) button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+:is(.msg-acciones, .msg-copiar) .ico { width: 14px; height: 14px; }
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* «Ir al final», al subir a leer: flota sobre el final de lo que se ve, sin alto propio, y no mueve nada. */
+.ir-al-final { position: sticky; bottom: 12px; z-index: 2; height: 0; display: flex; justify-content: center; align-items: flex-end; }
+.ir-al-final button { flex: none; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 1px solid var(--line-fuerte); border-radius: 999px; background: var(--panel-2); box-shadow: 0 6px 18px var(--shadow); font-size: var(--texto-13); white-space: nowrap; }
+.ir-al-final button:hover { border-color: var(--accent); }
+.ir-al-final button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.ir-al-final .ico { width: 14px; height: 14px; }
 
 .assistant { margin: 4px 0; }
 /* Las respuestas que el agente propone a su pregunta (`<opciones>`): un botón por cada una. */

@@ -60,7 +60,7 @@ input, textarea, select { font: inherit; color: inherit; }
   .radar-chip button, .fichas .tag button, .tag button, a.insignia, .insignia [role='button'], .interruptor,
   .m3d-ficha-tipo, .m3d-enlace, .segmento button, .transporte-velocidad button, .etapas-carpeta .picker-trigger, .gasto-junto .picker-trigger,
   .publicacion-accion, .publicacion-quitar, .pedir-mejora, .rec-palabra-chip, .imagen-estado a, .thumb-x, .esc-miniatura button,
-  .tool-todo
+  .tool-todo, .composer-aparte button
 ) {
   position: relative;
   &::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 24px); height: max(100%, 24px); translate: -50% -50%; }

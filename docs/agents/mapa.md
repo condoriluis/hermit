@@ -61,6 +61,10 @@ Este es el mapa:
   `server/agent.ts`), `sessions.ts` lo guarda en el evento `user` y el chat lo enseña debajo (`MensajeUsuario.tsx`) hasta que
   lo lee o acaba el turno (`marcas`). Si no se sabe, `enviado`. Lo que Hermit guarda en cola (ACP) avisa con `leido` al salir
   de ella. Las teclas del campo (Enter, Escape dos veces, ↑) se deciden en `web/src/composer-teclas.ts`.
+- Copiar, editar y mandar otra vez un mensaje (`MensajeUsuario.tsx`). Editar y ↑ usan la misma función (`traer`, en
+  `Composer.tsx`): el mensaje vuelve al campo y sale como uno nuevo, y lo que se escribía queda en `Draft.aparte`, con
+  «Recuperarlo». Mandar otra vez es `mandar.ts` con `queda`. `sinCarpeta` quita del primer mensaje la línea que le puso
+  Hermit. `ir-al-final.ts`: con el chat subido, nada mueve la vista; solo baja lo que se manda desde esa ventana (`oirEnvios`).
 - Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
   datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
   ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video

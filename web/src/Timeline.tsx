@@ -28,8 +28,10 @@ import { imageUrl, Thumbs } from './Images'
 import { buildTimeline, delHilo, duration, errorLlano, REINTENTAR, type Item, type Subagente } from './items'
 import { Tool } from './FilaHerramienta'
 import { FinDeTurno, type IrAlEstudio } from './FinDeTurno'
+import { type Arriba, alFinal, cuantosNuevos, textoIrAlFinal, ultimoVisto } from './ir-al-final'
+import { oirEnvios } from './mandar'
 import { bloquesDeMarkdown } from './markdown'
-import { MarcaMensaje } from './MensajeUsuario'
+import { type AccionesHilo, AccionesMensaje, CopiarRespuesta, MarcaMensaje } from './MensajeUsuario'
 import { PasoActual } from './PasoActual'
 import { pasoActual } from './paso-actual'
 import { BarraSubagente, FilaSubagente, GrupoSubagentes } from './Subagentes'
@@ -188,6 +190,8 @@ function plegarTrabajo(lista: Item[], acabado: boolean): (Item | Trabajo)[] {
  * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió). `etapa`: en cuál va el video,
  * para la línea del paso actual; memorizado, no se dibuja cuando el estudio lo hace por otra cosa. `carpeta`: donde deja
  * sus archivos el hilo, los únicos que se enseñan. `estudio`: a dónde llevan las cosas que cambiaron en un turno.
+ * `acciones`: editar un mensaje y mandarlo otra vez; sin ellas, solo se copia. `limpiar` deja el primer mensaje como se
+ * escribió, sin lo que Hermit le puso detrás.
  */
 export const Timeline = memo(function Timeline({
   running,
@@ -199,7 +203,9 @@ export const Timeline = memo(function Timeline({
   estudio,
   subagente,
   onSubagente,
-  onResponder
+  onResponder,
+  acciones,
+  limpiar
 }: {
   running: boolean
   background: string[]
@@ -211,6 +217,8 @@ export const Timeline = memo(function Timeline({
   subagente?: string
   onSubagente?(id: string | null): void
   onResponder?(text: string): Promise<unknown>
+  acciones?: AccionesHilo
+  limpiar?(primero: string): string
 }) {
   const events = useEventos(sessionId) ?? SIN_EVENTOS
   const items = buildTimeline(events)
@@ -249,14 +257,42 @@ export const Timeline = memo(function Timeline({
   const [visibles, setVisibles] = useState(60)
   const ancla = useRef<{ alto: number; top: number } | null>(null)
   // Dónde estabas en el hilo al abrir un subagente, para volver ahí.
-  const vuelta = useRef<{ top: number; visibles: number } | null>(null)
+  const vuelta = useRef<{ top: number; visibles: number; arriba: Arriba | null } | null>(null)
   // Los grupos de subagentes que abriste: siguen abiertos al volver de uno.
   const [desplegados, setDesplegados] = useState<ReadonlySet<string>>(new Set())
-  const desde = Math.max(0, filas.length - visibles)
+  /** Se subió a leer: `null`, el chat está al final. Mientras, las primeras filas no se quitan aunque lleguen más. */
+  const [arriba, setArriba] = useState<Arriba | null>(null)
+  const desde = Math.max(0, Math.min(filas.length - visibles, arriba?.desde ?? Infinity))
+  const vista = { lista, enSub: !!sub, desde, filas: filas.length }
+  const ahora = useRef(vista)
+  ahora.current = vista
+  const primero = items.find((i) => i.kind === 'user')?.key
+
+  /** Dónde está el chat, tras moverse. Al volver al final, las filas que se veían siguen puestas. */
+  function medir() {
+    const el = scroller.current
+    if (!el) return
+    const { lista, enSub, desde, filas } = ahora.current
+    stick.current = alFinal(el)
+    if (stick.current && arriba) setVisibles((n) => Math.max(n, filas - desde))
+    setArriba(stick.current ? null : (antes) => antes ?? { visto: ultimoVisto(lista, enSub), desde })
+  }
+
+  function bajar() {
+    const el = scroller.current
+    if (el) el.scrollTop = el.scrollHeight
+    medir()
+  }
+  // Lo que se manda desde aquí se ve: el chat baja, aunque se estuviera leyendo arriba. Con un subagente abierto, el que
+  // baja es el hilo, al volver a él.
+  const alMandar = useRef(bajar)
+  alMandar.current = () => (sub ? void (vuelta.current = null) : bajar())
+  useEffect(() => oirEnvios(sessionId, () => alMandar.current()), [sessionId])
 
   useEffect(() => {
     setVisibles(60)
     stick.current = true
+    setArriba(null)
     setCita(null)
   }, [sessionId])
   // Si el subagente abierto ya no está en el hilo, vuelve el hilo (y con él, el compositor).
@@ -266,10 +302,11 @@ export const Timeline = memo(function Timeline({
 
   function abrir(id: string | null) {
     const el = scroller.current
-    if (id && !sub && el) vuelta.current = { top: el.scrollTop, visibles }
+    if (id && !sub && el) vuelta.current = { top: el.scrollTop, visibles, arriba }
     // Un subagente se abre por el final, donde va; el hilo vuelve a donde estabas.
     stick.current = !!id || !vuelta.current
     setVisibles(id ? 60 : (vuelta.current?.visibles ?? 60))
+    setArriba(id ? null : (vuelta.current?.arriba ?? null))
     setCita(null)
     onSubagente?.(id)
   }
@@ -310,6 +347,7 @@ export const Timeline = memo(function Timeline({
     if (!sub && vuelta.current) {
       el.scrollTop = vuelta.current.top
       vuelta.current = null
+      medir()
     } else if (ancla.current) {
       el.scrollTop = ancla.current.top + el.scrollHeight - ancla.current.alto
       ancla.current = null
@@ -351,6 +389,8 @@ export const Timeline = memo(function Timeline({
         key={fila.key}
         item={fila.item}
         marca={sinLeer?.get(fila.key)}
+        escrito={fila.key === primero && fila.item.kind === 'user' ? limpiar?.(fila.item.text) : undefined}
+        acciones={fila.item.kind === 'user' ? acciones : undefined}
         sessionId={sessionId}
         carpeta={carpeta}
         estudio={fila.item.kind === 'turn_end' && fila.item.cambios ? estudio : undefined}
@@ -367,9 +407,8 @@ export const Timeline = memo(function Timeline({
       <div
         className="timeline"
         ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        onScroll={() => {
+          medir()
           setCita(null)
         }}
         // Tras un doble o triple clic la selección se asienta un instante después de soltar.
@@ -385,7 +424,7 @@ export const Timeline = memo(function Timeline({
                 const el = scroller.current
                 if (el) ancla.current = { alto: el.scrollHeight, top: el.scrollTop }
                 stick.current = false
-                setVisibles((n) => n + 60)
+                setVisibles(filas.length - desde + 60)
               }}
             >
               Ver mensajes anteriores
@@ -419,6 +458,22 @@ export const Timeline = memo(function Timeline({
             </div>
           )}
         </div>
+        {arriba && (
+          <div className="ir-al-final">
+            <button
+              type="button"
+              onClick={(e) => {
+                // El botón se va: con el teclado, el foco se queda en el chat y no se pierde.
+                const el = scroller.current
+                if (el && e.detail === 0) (el.tabIndex = -1), el.focus({ preventScroll: true })
+                bajar()
+              }}
+            >
+              <Icono de="flechaAbajo" />
+              {textoIrAlFinal(cuantosNuevos(lista, arriba.visto, !!sub))}
+            </button>
+          </div>
+        )}
         {cita && (
           // Que el clic no se lleve la selección antes de leerla.
           <div className="cite-bar" style={{ left: cita.x, top: cita.y }} onPointerDown={(e) => e.preventDefault()}>
@@ -614,6 +669,8 @@ function WithLinks({ text }: { text: string }) {
 const Row = memo(function Row({
   item,
   marca,
+  escrito,
+  acciones,
   sessionId,
   carpeta,
   estudio,
@@ -624,6 +681,9 @@ const Row = memo(function Row({
 }: {
   item: Item
   marca?: Entrega
+  /** El primer mensaje, como se escribió (`limpiar`). */
+  escrito?: string
+  acciones?: AccionesHilo
   sessionId?: string
   carpeta?: string
   estudio?: IrAlEstudio
@@ -642,6 +702,7 @@ const Row = memo(function Row({
             <Thumbs images={item.images.map((path) => ({ path, src: imageUrl(path) }))} />
             <WithQuotes text={item.text} />
           </div>
+          <AccionesMensaje mensaje={{ text: escrito ?? item.text, images: item.images }} acciones={acciones} />
           {marca && <MarcaMensaje entrega={marca} />}
         </div>
       )
@@ -650,6 +711,7 @@ const Row = memo(function Row({
         <div className={`assistant ${nested}`}>
           <Markdown text={item.text} sessionId={sessionId} />
           {item.opciones && <Respuestas opciones={item.opciones} onElegir={onResponder} />}
+          {!anidado && !!item.text.trim() && <CopiarRespuesta texto={item.text} opciones={item.opciones} />}
         </div>
       )
     case 'thinking':
