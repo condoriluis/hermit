@@ -18,7 +18,7 @@ import { after, mock, test } from 'node:test'
 import type { Card } from '../shared/types.ts'
 import { responderError } from './http.ts'
 import { despachar, type Ruta } from './rutas.ts'
-import type { Contexto } from './rutas/tabla.ts'
+import type { Contexto } from './rutas/contexto.ts'
 import type { Sessions } from './sessions.ts'
 
 const MB = 1024 * 1024
