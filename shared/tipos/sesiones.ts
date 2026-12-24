@@ -30,6 +30,7 @@ export type AgentEvent =
       relevo?: 'sigue' | 'espera'
       model?: string
     }
+  | CambiosTurno
   | { t: 'info'; text: string }
   /** El agente tarda en arrancar: `dura`, lo que se espera en ms, desde `desde`. `listo`: ya arrancó. El fin del turno también lo acaba. */
   | { t: 'arranque'; nombre: string; desde: number; dura: number; listo?: boolean }
@@ -42,6 +43,36 @@ export type AgentEvent =
    * cae el proceso no llega el fin: el subagente se cortó con él.
    */
   | { t: 'subagent'; id: string; status: 'running' | 'completed' | 'failed' | 'stopped'; at: number }
+
+/** Un archivo que cambió durante un turno: `ruta` desde la carpeta del hilo, siempre con `/`. */
+export interface CambioArchivo {
+  ruta: string
+  que: 'creado' | 'cambiado' | 'borrado'
+}
+
+/**
+ * Lo que cambió en la carpeta del hilo durante un turno (`server/cambios-turno.ts`), sin decir quién lo hizo. Llega
+ * detrás del `turn_end` de `turno` (su `at`). Es un evento aparte, y no un campo de `turn_end`, para que el fin del turno
+ * no espere al disco: el último evento de un hilo puede ser este, y cómo acabó lo dice siempre el `turn_end`. Al agente no
+ * se le manda. Sin él, no cambió nada o no se pudo saber: los hilos de antes, una carpeta enorme, un turno que cortó el
+ * cierre de Hermit u otro turno que empezó enseguida.
+ */
+export interface CambiosTurno {
+  t: 'cambios'
+  turno: number
+  lista: CambioArchivo[]
+  /** Cuántos más cambiaron y no están en `lista`. */
+  mas?: number
+  /** Otro hilo trabajó en la misma carpeta durante el turno. */
+  compartida?: boolean
+  /**
+   * Hermit escribió en ella durante el turno (un render, un export) o pudo hacerlo: cambió algo que también guarda el
+   * Editor, como `recortes.json`.
+   */
+  hermit?: boolean
+  /** El hilo dejó algo trabajando en segundo plano: la carpeta puede seguir cambiando. */
+  fondo?: boolean
+}
 
 export interface Tokens {
   input: number

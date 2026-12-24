@@ -28,6 +28,7 @@ import { startClaude } from './claude.ts'
 import { startCodex } from './codex.ts'
 import { startOpenCode } from './opencode.ts'
 import { OTROS } from './proveedores.ts'
+import { CambiosDeTurnos, seTocan } from './cambios-turno.ts'
 import { guardar } from './disco.ts'
 import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
@@ -179,7 +180,10 @@ function sinLeer(events: AgentEvent[]): Mensaje[] {
   return mensajes
 }
 
-/** Si el historial tiene la aguja fuera de lo que el usuario tenía delante (`estudio`), que no es algo que se dijera. */
+/**
+ * Si el historial tiene la aguja fuera de lo que el usuario tenía delante (`estudio`) y de los archivos que cambiaron
+ * (`cambios`), que no son algo que se dijera.
+ */
 function menciona(historial: Buffer, aguja: Buffer): boolean {
   let i = historial.indexOf(aguja)
   while (i !== -1) {
@@ -192,7 +196,10 @@ function menciona(historial: Buffer, aguja: Buffer): boolean {
 }
 
 const DE_USUARIO = Buffer.from('{"t":"user"')
+const DE_CAMBIOS = Buffer.from('{"t":"cambios"')
 function soloEnEstudio(linea: Buffer, aguja: Buffer): boolean {
+  // Los archivos que cambiaron en la carpeta tampoco los dijo nadie: pueden ser del video de otro hilo.
+  if (linea.subarray(0, DE_CAMBIOS.length).equals(DE_CAMBIOS)) return true
   if (!linea.subarray(0, DE_USUARIO.length).equals(DE_USUARIO) || !linea.includes('"estudio":')) return false
   try {
     const { estudio, ...resto } = JSON.parse(linea.toString())
@@ -235,6 +242,9 @@ export class Sessions {
   esVideo: (meta: SessionMeta) => boolean = () => false
   /** Lo que su card no le ofrece al agente (`Card.sinHerramientas`). */
   sinHerramientas: (meta: SessionMeta) => string[] | undefined = () => undefined
+
+  /** Qué cambió en la carpeta de cada hilo durante su turno. */
+  readonly cambios = new CambiosDeTurnos()
 
   constructor(
     private dir: string,
@@ -748,6 +758,7 @@ export class Sessions {
     if (meta.running || meta.background?.length)
       throw new Error('El agente sigue trabajando en este hilo. Detenlo antes de eliminarlo.')
     this.cerrar(id)
+    this.cambios.olvida(id)
     this.cerrarRegistro(id)
     borrarArchivos?.()
     this.metas.delete(id)
@@ -932,6 +943,7 @@ export class Sessions {
     for (const reloj of this.relojes.values()) clearTimeout(reloj)
     this.relojes.clear()
     this.despertadores.clear()
+    this.cambios.olvidaTodo()
     this.cerrarRegistros(true)
     for (const id of [...this.runs.keys()]) this.cerrar(id)
     // Si Hermit no se reinicia después (una actualización que falló), el siguiente mensaje retoma la sesión.
@@ -1024,6 +1036,7 @@ export class Sessions {
         }
       })
     }
+    this.mirarCambios(id, meta, event)
     // Una caída es de este hilo y se retoma sola; un error del proveedor (un límite de uso) le pasaría a todos.
     if (event.t === 'turn_end' && !event.ok && !event.caida && meta.lote)
       this.pausar(meta.lote.id, `«${meta.title}»: ${event.error ?? 'se detuvo'}`)
@@ -1034,6 +1047,35 @@ export class Sessions {
     if (event.t === 'turn_end' && event.relevo) this.relevar(meta, event.relevo === 'sigue')
     // Un agente que deja de trabajar libera sitio.
     if (event.t === 'turn_end' || event.t === 'background') setTimeout(() => this.repartir())
+  }
+
+  /** La lista de lo que cambió en el turno va en su propio evento, detrás del `turn_end`: ni el mensaje ni el fin la esperan. */
+  private mirarCambios(id: string, meta: SessionMeta, event: AgentEvent) {
+    // Resumir lo hablado no toca archivos, y no debe cancelar la lista del turno que acaba de terminar.
+    if (meta.imagenEstudio || this.compactando.has(id)) return
+    const carpetaDe = (m: SessionMeta) => rutaCarpeta(m) ?? m.cwd
+    const carpeta = carpetaDe(meta)
+    if (event.t === 'turn_start' || (event.t === 'background' && event.tasks.length)) this.cambios.trabaja(id, carpeta)
+    if (event.t === 'turn_start') {
+      const otros = [...this.metas.values()].filter((m) => m.id !== id && (m.running || m.background?.length))
+      this.cambios.empieza(
+        id,
+        carpeta,
+        otros.some((m) => seTocan(carpeta, carpetaDe(m)))
+      )
+    }
+    if (event.t !== 'turn_end') return
+    const fondo = !!meta.background?.length
+    void this.cambios.acaba(id, carpeta).then((c) => {
+      // Claude avisa a veces de lo que dejó de fondo justo después de cerrar el turno.
+      if (c)
+        this.emit(id, {
+          t: 'cambios',
+          turno: event.at,
+          ...c,
+          ...(fondo || meta.background?.length ? { fondo: true } : {})
+        })
+    })
   }
 
   /**
@@ -1086,15 +1128,20 @@ export class Sessions {
 
   /**
    * Suelta los historiales que llevan más tiempo sin leerse, hasta dejar `EN_MEMORIA`, salvo el que se acaba de leer. Los
-   * de los hilos que trabajan o esperan no: les llegan eventos a cada rato. Lo que se suelta ya está en el disco, y se
-   * vuelve a leer de ahí.
+   * de los hilos que trabajan o esperan no: les llegan eventos a cada rato; y al que acaba de terminar le falta el de sus
+   * cambios, que volvería a leer entero el historial. Lo que se suelta ya está en el disco, y se vuelve a leer de ahí.
    */
   private soltar(leido: string) {
     let sobran = this.events.size - EN_MEMORIA
     for (const id of this.events.keys()) {
       if (sobran <= 0) return
       const meta = this.metas.get(id)
-      if (id === leido || (meta && (meta.running || meta.background?.length || meta.pendiente))) continue
+      if (
+        id === leido ||
+        this.cambios.mirando(id) ||
+        (meta && (meta.running || meta.background?.length || meta.pendiente))
+      )
+        continue
       this.events.delete(id)
       sobran--
     }
