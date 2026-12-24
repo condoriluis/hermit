@@ -55,6 +55,7 @@ import { toast } from './Toast'
 import './Recortes.css'
 import {
   claveSnapshot,
+  crearGuardado,
   editorClipsReducer,
   estadoInicialEditor,
   type EstadoGuardado,
@@ -324,7 +325,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
   dragBaseRef.current = state.dragBase
   const savingRef = useRef(saving)
   savingRef.current = saving
-  const inFlightRef = useRef<Promise<boolean> | null>(null)
+  const guardadoRef = useRef(crearGuardado())
   const clave = params(base)
   const ultimaClaveRef = useRef('')
   /** Las voces como están en `voces/`: guardar las escribe solo si cambiaron (fuera de `recortes.json`). */
@@ -411,7 +412,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
       setListo(false)
       setDatos(null)
       setSaveError('')
-      inFlightRef.current = null
+      guardadoRef.current = crearGuardado()
       historiales.current.clear()
       dispatch({ type: 'INIT', proyecto: '', snapshot: { ajustes: {}, orden: [], audios: [] } })
     }
@@ -447,7 +448,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     const onPush = (ev: Event) => {
       const d = (ev as CustomEvent<{ proyecto?: string; evento?: string }>).detail
       if (!d || d.proyecto !== proy || d.evento !== 'timeline') return
-      if (dragBaseRef.current || savingRef.current || inFlightRef.current || dirtyRef.current) return
+      if (dragBaseRef.current || savingRef.current || guardadoRef.current.ocupado() || dirtyRef.current) return
       void api<DatosRecortes>(`/api/recortes?${params(donde)}`)
         .then((remoto) => {
           if (datosRef.current?.proyecto !== proy) return
@@ -461,9 +462,8 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
 
   const guardarAhora = useCallback(async (): Promise<boolean> => {
     if (!datos) return false
-    if (inFlightRef.current) return inFlightRef.current
-    const snapshot: SnapshotConFuentes = presentRef.current
-    const p = (async () => {
+    const esEste = () => datosRef.current?.proyecto === datos.proyecto
+    const guardar = async (snapshot: SnapshotConFuentes) => {
       setSaving(true)
       setSaveError('')
       try {
@@ -496,22 +496,16 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
           await api('/api/recortes/voz', { ...donde, voces: snapshot.voces })
           vocesGuardadasRef.current = voces
         }
-        dispatch({ type: 'MARCAR_GUARDADO', snapshot })
+        if (esEste()) dispatch({ type: 'MARCAR_GUARDADO', snapshot })
         return true
       } catch (e) {
         setSaveError(mensaje(e))
         return false
       } finally {
         setSaving(false)
-        inFlightRef.current = null
       }
-    })()
-    inFlightRef.current = p
-    const ok = await p
-    if (ok && claveSnapshot(presentRef.current) !== claveSnapshot(snapshot)) {
-      return guardarAhora()
     }
-    return ok
+    return guardadoRef.current.todo(() => (esEste() ? presentRef.current : null), guardar)
   }, [datos, clave]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const guardarRef = useRef(guardarAhora)
@@ -541,7 +535,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
       // Con historial, sus medios se quedan aunque ahora no se usen: deshacer puede volver a pedirlos.
       const abrir = historiales.current.has(suyo) ? undefined : '1'
       const d = await api<DatosRecortes>(`/api/recortes?${params({ ...base, video: nombre, abrir })}`)
-      if ((dirtyRef.current || inFlightRef.current) && !(await guardarRef.current())) return false
+      if ((dirtyRef.current || guardadoRef.current.ocupado()) && !(await guardarRef.current())) return false
       if (datosRef.current?.proyecto !== antes.proyecto) return false
       const { present, undo, redo } = stateRef.current
       historiales.current.set(antes.proyecto, { present, undo, redo })

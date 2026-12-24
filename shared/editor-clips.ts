@@ -212,6 +212,36 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
   }
 }
 
+/**
+ * El guardado de un proyecto, sin que nada se quede atrás: uno a la vez, y otro más mientras lo que se ve no sea lo
+ * último que se guardó. Quien pide guardar con uno ya en camino espera también a lo editado mientras tanto.
+ */
+export function crearGuardado() {
+  let enCamino: Promise<boolean> | null = null
+  let ultima = ''
+  return {
+    ocupado: () => !!enCamino,
+    /** `ver`: la edición de ahora, o `null` si ya se ve otro proyecto. Da `false` si no quedó todo guardado. */
+    async todo(ver: () => SnapshotEdicion | null, guardar: (s: SnapshotEdicion) => Promise<boolean>): Promise<boolean> {
+      for (;;) {
+        const edicion = ver()
+        if (!edicion) return false
+        enCamino ??= guardar(edicion)
+          .then((bien) => {
+            if (bien) ultima = claveSnapshot(edicion)
+            return bien
+          })
+          .finally(() => {
+            enCamino = null
+          })
+        if (!(await enCamino)) return false
+        const ahora = ver()
+        if (!ahora || claveSnapshot(ahora) === ultima) return true
+      }
+    }
+  }
+}
+
 export type ResultadoSnap = {
   t: number
   snapped: boolean
