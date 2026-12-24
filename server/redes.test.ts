@@ -26,7 +26,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { after, before, mock, type TestContext, test } from 'node:test'
 import { fechaRitmo, RITMO_YOUTUBE } from '../shared/ritmo.ts'
-import type { Card, Publicacion, ServerPush } from '../shared/types.ts'
+import type { Card, Publicacion, ServerPush, SessionMeta, VideoHecho } from '../shared/types.ts'
 import { huella } from './disco.ts'
 import type { Sessions } from './sessions.ts'
 
@@ -94,10 +94,11 @@ interface Opciones {
   datos?: Record<string, unknown>
   app?: string
   cards?: Card[]
+  hilos?: SessionMeta[]
 }
 
 /** Las redes recién arrancadas sobre una carpeta temporal, con lo que avisan y las veces que se escribió redes.json. */
-async function arrancar(t: TestContext, { m = mundo(), datos, app, cards = [] }: Opciones = {}) {
+async function arrancar(t: TestContext, { m = mundo(), datos, app, cards = [], hilos = [] }: Opciones = {}) {
   const dir = app ?? mkdtempSync(join(tmpdir(), 'hermit-redes-'))
   if (!app) t.after(() => rmSync(dir, { recursive: true, force: true }))
   const archivo = join(dir, 'data', 'redes', 'redes.json')
@@ -109,9 +110,9 @@ async function arrancar(t: TestContext, { m = mundo(), datos, app, cards = [] }:
   const vueltas: (() => void)[] = []
   const intervalo = t.mock.method(globalThis, 'setInterval', (fn: () => void) => vueltas.push(fn))
   const avisos: Aviso[] = []
-  const { api } = redes(
+  const { api, marcas } = redes(
     dir,
-    { list: () => [] } as unknown as Sessions,
+    { list: () => hilos } as unknown as Sessions,
     () => cards,
     (msg) => msg.type === 'redes' && avisos.push(msg),
     undefined,
@@ -169,7 +170,7 @@ async function arrancar(t: TestContext, { m = mundo(), datos, app, cards = [] }:
   const vuelta = () => {
     for (const fn of vueltas) fn()
   }
-  return { dir, m, archivo, avisos, pedir, reposo, tras, leer, vuelta }
+  return { dir, m, archivo, avisos, pedir, marcas, reposo, tras, leer, vuelta }
 }
 
 const dentroDe = (ms: number) => fechaRitmo(new Date(Date.now() + ms))
@@ -371,24 +372,36 @@ test('un video fallido que se borra del disco cambia lo que pide atención, y se
   assert.deepEqual(await r.tras(() => r.pedir('/api/redes')), NADA)
 })
 
-test('cuando todo lo de una carpeta ya salió se borra lo que se rehace solo, y queda guardado', async (t) => {
+/** Un estilo con un video terminado ayer y, en su carpeta, lo que se rehace solo (`partes`). */
+function estiloConVideo(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-redes-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const cwd = join(dir, 'videos')
-  const partes = join(cwd, 'uno', 'out', 'partes')
+  const out = join(cwd, 'uno', 'out')
+  const partes = join(out, 'partes')
   mkdirSync(partes, { recursive: true })
   writeFileSync(join(partes, 'a.mp4'), 'tramo')
-  const video = join(cwd, 'uno', 'out', 'final.mp4')
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=90x160:d=0.1:r=10', '-y', video])
-  const viejo = new Date(Date.now() - DIA)
-  utimesSync(video, viejo, viejo)
+  // Cada uno, terminado un segundo después que el anterior: la huella se recuerda por tamaño y fecha.
+  let viejo = Date.now() - DIA
+  const hacer = (nombre: string, medida: string) => {
+    const video = join(out, nombre)
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=s=${medida}:d=0.1:r=10`, '-y', video])
+    viejo += 1000
+    utimesSync(video, viejo / 1000, viejo / 1000)
+    return video
+  }
   const card = {
     id: 'estilo',
     title: 'Estilo',
     produce: 'video',
     cwd,
-    etapas: [{ nombre: 'Video', listo: ['out/final.mp4'], muestra: ['out/final.mp4'] }]
+    etapas: [{ nombre: 'Video', listo: 'out/final*.mp4', muestra: 'out/final*.mp4' }]
   } as unknown as Card
+  return { dir, cwd, partes, video: hacer('final.mp4', '90x160'), hacer, card }
+}
+
+test('cuando todo lo de una carpeta ya salió se borra lo que se rehace solo, y queda guardado', async (t) => {
+  const { dir, partes, video, card } = estiloConVideo(t)
   const pub = publicacion({ ruta: video, huella: huella(video), estado: 'error', error: 'Falló' })
   const r = await arrancar(t, { app: dir, cards: [card], datos: { publicaciones: [pub] } })
   // Solo Instagram conectada: con Facebook también tendría que salir ahí.
@@ -399,4 +412,87 @@ test('cuando todo lo de una carpeta ya salió se borra lo que se rehace solo, y 
   assert.ok(!existsSync(partes), 'no se liberó el espacio')
   assert.ok(existsSync(video))
   assert.equal(r.leer().publicaciones[0].estado, 'programado')
+})
+
+/** Guarda lo que las redes dejan para después de arrancar: la prueba dice cuándo pasa el minuto. */
+function minuto(t: TestContext) {
+  const esperan: { fn: () => void; suelto: boolean }[] = []
+  const deVerdad = globalThis.setTimeout
+  t.mock.method(globalThis, 'setTimeout', ((fn: () => void, ms?: number, ...args: unknown[]) => {
+    if (ms !== 60_000) return deVerdad(fn, ms, ...args)
+    const uno = { fn, suelto: false }
+    esperan.push(uno)
+    return { unref: () => (uno.suelto = true) }
+  }) as unknown as typeof setTimeout)
+  t.mock.method(console, 'log', () => {})
+  return { esperan, pasa: () => esperan.at(-1)?.fn() }
+}
+const existe = async (ruta: string, ms = 1500) => {
+  for (const hasta = Date.now() + ms; existsSync(ruta) && Date.now() < hasta; )
+    await new Promise((ok) => setImmediate(ok))
+  return existsSync(ruta)
+}
+
+test('lo que ya había salido se limpia pasado el arranque, no al abrir', async (t) => {
+  const { dir, partes, video, card } = estiloConVideo(t)
+  const { esperan, pasa } = minuto(t)
+  const pub = publicacion({ ruta: video, huella: huella(video) })
+  await arrancar(t, { app: dir, cards: [card], datos: { publicaciones: [pub] } })
+  assert.ok(await existe(partes, 300), 'limpió al arrancar')
+  assert.equal(esperan.length, 1)
+  assert.ok(esperan[0].suelto, 'la espera no deja cerrar el servidor')
+  pasa()
+  assert.ok(!(await existe(partes)), 'no limpió pasado el arranque')
+  assert.ok(existsSync(video))
+})
+
+test('si Hermit se cierra antes de limpiar, limpia la vez siguiente', async (t) => {
+  const { dir, partes, video, card } = estiloConVideo(t)
+  const { pasa } = minuto(t)
+  const pub = publicacion({ ruta: video, huella: huella(video) })
+  const antes = await arrancar(t, { app: dir, cards: [card], datos: { publicaciones: [pub] } })
+  await arrancar(t, { app: dir, cards: [card], m: antes.m })
+  assert.ok(existsSync(partes))
+  pasa()
+  assert.ok(!(await existe(partes)))
+})
+
+/** Lo que puede pasar entre el arranque y la limpieza, y que deja la carpeta como está. */
+const ENTRETANTO: Record<string, (e: ReturnType<typeof estiloConVideo>, hilos: SessionMeta[]) => void> = {
+  'el video se borró': ({ video }) => rmSync(video),
+  'el video se volvió a exportar': ({ hacer }) => void hacer('final.mp4', '92x160'),
+  'hay otro video sin publicar': ({ hacer }) => void hacer('final-2.mp4', '94x160'),
+  'un agente trabaja en el estilo': ({ cwd }, hilos) =>
+    void hilos.push({ id: 'h', cardId: 'estilo', cwd, running: true } as SessionMeta)
+}
+for (const [que, hacer] of Object.entries(ENTRETANTO))
+  test(`la limpieza mira lo que hay cuando le toca: si ${que}, no borra nada`, async (t) => {
+    const estilo = estiloConVideo(t)
+    const { pasa } = minuto(t)
+    const hilos: SessionMeta[] = []
+    const pub = publicacion({ ruta: estilo.video, huella: huella(estilo.video) })
+    await arrancar(t, { app: estilo.dir, cards: [estilo.card], hilos, datos: { publicaciones: [pub] } })
+    hacer(estilo, hilos)
+    pasa()
+    assert.ok(await existe(estilo.partes, 500), 'borró lo que no tocaba')
+  })
+
+test('la forma sale de la cabecera, sin lanzar ffprobe: cada video, a las redes que lo aceptan', async (t) => {
+  const { dir, video, hacer, card } = estiloConVideo(t)
+  const cuadrado = hacer('final-c.mp4', '96x96')
+  const horizontal = hacer('final-h.mp4', '160x90')
+  const paginas = [{ id: 'p1', nombre: 'Página uno' }]
+  const r = await arrancar(t, {
+    app: dir,
+    cards: [card],
+    datos: { cuentas: { facebook: 'Persona' }, facebook: { paginas } }
+  })
+  const camino = process.env.PATH
+  process.env.PATH = dir
+  t.after(() => {
+    process.env.PATH = camino
+  })
+  const m = await r.marcas([video, cuadrado, horizontal].map((ruta) => ({ ruta, t: 1 }) as VideoHecho))
+  assert.deepEqual(m?.verticales, [video, cuadrado])
+  assert.deepEqual(m?.cuadradas, [cuadrado])
 })

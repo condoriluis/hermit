@@ -45,7 +45,7 @@ import {
 import { aLaPapelera, guardar as guardarArchivo, huella } from '../disco.ts'
 import { escribir as ponerVariable, leer } from '../opciones.ts'
 import { permite } from '../permisos.ts'
-import { folderOf, servir, videosDe } from '../etapas.ts'
+import { folderOf, servir, videosDe, videosPorPartes } from '../etapas.ts'
 import type { Sessions } from '../sessions.ts'
 import { bytes, cuerpo as body, json } from '../http.ts'
 import { montarNube, nubeAlDia } from './cloudflare.ts'
@@ -87,7 +87,7 @@ import { redactarOpenCode } from '../opencode.ts'
 import { redactarCodexYoutube } from '../youtube-redactor.ts'
 import { redactar } from '../redactar.ts'
 import { NOMBRE_AGENTE } from '../../shared/providers.ts'
-import { tamanoDelVideo } from '../medios.ts'
+import { tamanoRapido } from '../cabecera-mp4.ts'
 
 /**
  * Publicar en redes: los videos verticales terminados de cada estilo se programan en las redes, uno por hueco del
@@ -102,6 +102,8 @@ import { tamanoDelVideo } from '../medios.ts'
 /** Lo más pronto que se programa: las redes piden un margen. */
 const MARGEN = 20 * 60000
 const DIA = 24 * 3600000
+/** Lo que espera la limpieza de lo que ya salió: lee un trozo de cada video, y al abrir Hermit estorba a las galerías. */
+const TRAS_ARRANCAR = 60000
 /** Del mismo episodio, de preferencia no más de 2 videos cada 3 días (ver `enOrden`). */
 const MISMO = { cuantos: 2, dias: 3 }
 /** La carpeta de un video, la de su hilo: lo de antes de su `out/`. */
@@ -781,7 +783,7 @@ export function redes(
     if (!formas.has(clave))
       formas.set(
         clave,
-        tamanoDelVideo(ruta).then(
+        tamanoRapido(ruta).then(
           ({ w, h }) => {
             const f: FormaVideo | null =
               !w || !h ? null : h > w ? 'vertical' : w / h <= 1.02 ? 'cuadrado' : 'horizontal'
@@ -1163,8 +1165,8 @@ export function redes(
   /**
    * Libera espacio en las carpetas de video que ya salieron: cuando todos los videos verticales de una carpeta (de primer
    * nivel dentro del `cwd` de su estilo) están programados o publicados en todas las redes conectadas, borra de ella lo
-   * que se rehace solo (`regenerables`). Nunca con un agente trabajando en ese estilo. Corre al programar y al arrancar,
-   * una vuelta detrás de otra.
+   * que se rehace solo (`regenerables`). Nunca con un agente trabajando en ese estilo. Corre al programar y pasado el
+   * arranque (`TRAS_ARRANCAR`), una vuelta detrás de otra.
    */
   let limpieza = Promise.resolve()
   function limpiar(card: Card) {
@@ -1195,6 +1197,8 @@ export function redes(
   async function liberar(card: Card) {
     const ds = destinos()
     if (roto || !ds.length || !esDeVideo(card) || trabajaEn(card)) return
+    // Deja leídos los videos sin detener el servidor; la lista que vale se saca después, de una vez.
+    await videosPorPartes(card, sessions)
     const cwd = resolve(card.cwd)
     const carpetas = new Map<string, string[]>()
     for (const v of await verticalesDe(card)) {
@@ -1224,8 +1228,8 @@ export function redes(
   }
 
   seguir()
-  // Lo que ya estaba programado de antes.
-  for (const card of cards()) limpiar(card)
+  // Lo que ya estaba programado de antes, con lo que haya en ese momento. Si Hermit se cierra antes, le toca al siguiente.
+  setTimeout(() => cards().forEach(limpiar), TRAS_ARRANCAR).unref()
 
   /** Si hay algo de redes a medias que un reinicio cortaría, por qué: «Reiniciar backend» espera a que termine. */
   function ocupado(): string | null {
