@@ -1,6 +1,6 @@
 ---
 name: video-propio
-description: Hace un video profesional con las fotos y los videos del usuario (viajes, eventos, familia, producto, cualquier tema), vertical (TikTok, Reels, Shorts) u horizontal (YouTube). El agente revisa el material adjunto, elige qué va y en qué orden, y lo monta como un recap animado — collage de fotos en marcos, paneos en las imágenes, clips recortados, títulos cinéticos palabra a palabra y música de fondo. Si el usuario pide narración, la voz se genera y se queman subtítulos. Úsala cuando alguien sube sus fotos o videos y pide un video con ellos.
+description: Hace un video profesional con las fotos y los videos del usuario (viajes, eventos, familia, producto, cualquier tema), vertical (TikTok, Reels, Shorts) u horizontal (YouTube). El agente revisa el material adjunto, elige qué va y en qué orden, y lo monta como un recap animado — collage de fotos en marcos, paneos en las imágenes, clips recortados, títulos cinéticos palabra a palabra y música de fondo. Si el usuario pide narración, la voz se genera y el video lleva sus subtítulos. Úsala cuando alguien sube sus fotos o videos y pide un video con ellos.
 ---
 
 # Video con tu material
@@ -99,6 +99,7 @@ tú, se rehace solo en cada corrida (y con `--revisa`).
   cálido). Por omisión suenan **suaves** — si el usuario dice que se oyen ruidos o efectos, baja no es opción:
   pon `false` o pídele al usuario que elija; nunca subas las ganancias a mano en `hacer.py`.
 - **`voz`/`voz_desde`**: solo si el mensaje trae `Voz:` y ya está la narración (ver «La voz», abajo).
+- **`subtitulos`**: con voz, el video lleva sus subtítulos. `false` los quita: úsalo solo si el usuario lo pide.
 
 ## La voz
 
@@ -107,16 +108,13 @@ usuario eligió mandar su voz o una de AI Studio/Fish/ElevenLabs) sigue [`VOZ.md
 `guion.md` (lo que se narra, en el orden del video), genera o recibe la voz en `fuentes/voz.wav` y ponla en `plan.json`
 con `voz_desde` (segundos donde arranca, 0 por omisión; la intro viene antes, así que suele ser lo que dura la
 intro). Si la voz es más larga que el video, recorta el guion; si el video es más largo, el último tramo queda con
-música sola. Con voz se pueden quemar subtítulos después con `subtitulos.py` de la base, estilo `propio`
-(Varela Round —la de las tarjetas del estilo—, palabra activa en el `acento` del plan, puesta **por encima**
-de la zona de títulos de escena para que no se monten):
-`subtitulos.py out/final.mp4 out/final-subs.mp4 --voz <ruta absoluta de fuentes/voz.wav> --offset <voz_desde> --estilo propio --acento <acento del plan>`.
-Ojo: `--voz` y la salida van con **ruta absoluta** (el proceso de Whisper resuelve las relativas desde otra
-carpeta y falla con `voz.16k.wav` no encontrado), y la salida no puede ser el mismo archivo que la entrada
-(ffmpeg no escribe sobre sí mismo); después se renombra `final-subs.mp4` a `final.mp4`. **Nunca** corras
-`subtitulos.py` sobre un `final.mp4` que ya tenga subtítulos quemados: se queman en los píxeles y quedan
-dos capas — parte siempre del video sin subtítulos (el que deja `hacer.py`). Si la narración sigue
-sonando sobre la tarjeta de cierre (título centrado), corta los subtítulos con `--hasta <segundo de inicio del cierre>`.
+música sola.
+
+**Los subtítulos los pone `hacer.py`**: mide las palabras de la voz (el Whisper de Hermit, una vez por archivo de voz) y
+la plantilla los dibuja dentro del video, palabra a palabra, en Varela Round y con el `acento` del plan, por encima de la
+zona de los títulos. Callan donde empieza la tarjeta de cierre. **No corras `subtitulos.py` sobre `final.mp4`**: los
+quemaría en los píxeles y quedarían dos capas de texto. En un video de antes, que los lleva quemados, vuelve a correr
+`hacer.py`: sale con los suyos dentro y sin los viejos.
 
 El sonido va **dentro de la composición** — `hacer.py` lo deja en `public/sonido/` como pistas separadas y el
 motor en vivo lo oye mientras armas el video (la línea de tiempo las muestra: música, voz y efectos por

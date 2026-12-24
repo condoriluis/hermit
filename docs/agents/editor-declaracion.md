@@ -128,18 +128,18 @@ Cada nombre que escribe algún estilo tiene un tipo, y uno solo. Esta tabla es l
 las tres dicen lo mismo. Un nombre nuevo se suma en las tres. Los plurales son nombres viejos: se siguen leyendo y el
 ayudante los escribe en singular.
 
-| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                                                                                                             |
-| --------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`), video-documental (las palabras grandes), reel-collage, video-el-diff (rótulos y sellos de goma) |
-| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                                                                                              |
-| `titular`                                                             | `texto`     | video-politica (el banner), video-el-diff (el gancho del vertical)                                                                                                                                            |
-| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua), video-el-diff (`marca`, el sello del programa)                                                                                                 |
-| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage                                                                                      |
-| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica, video-documental; historias narradas (`subtitulos`, antes de 15.O)                                                                                       |
-| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`), video-documental (fotos, clips, páginas, la cámara y su recorte), video-el-diff (los recortes)                                |
-| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`), video-el-diff (`logo`)                                                        |
-| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada), video-el-diff (la mano que señala)                                                  |
-| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                           |
+| Nombres de `pieza`                                                    | Tipo        | Quién los escribe                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-propio (el título, el subtítulo y los pies de foto de cada escena), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`), video-documental (las palabras grandes), reel-collage, video-el-diff (rótulos y sellos de goma) |
+| `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                                                                                                                                                                        |
+| `titular`                                                             | `texto`     | video-politica (el banner), video-el-diff (el gancho del vertical)                                                                                                                                                                                                                      |
+| `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua), video-el-diff (`marca`, el sello del programa)                                                                                                                                                                           |
+| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage, video-propio (la apertura y el cierre)                                                                                                                        |
+| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica, video-documental; historias narradas (`subtitulos`, antes de 15.O)                                                                                                                                                                 |
+| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`), video-documental (fotos, clips, páginas, la cámara y su recorte), video-el-diff (los recortes)                                                                                                          |
+| `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`), video-el-diff (`logo`)                                                                                                                                  |
+| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada), video-el-diff (la mano que señala)                                                                                                                            |
+| `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                                                                                                     |
 
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
@@ -147,6 +147,10 @@ cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el 
 video-el-diff declara de solo lectura lo de encima de cada beat y, en vertical, el gancho, el sello del programa y sus
 `subtitulos[]` (S-DIF-1): `declarar()` de `scripts/hacer.py` los lee de `src/timeline.json`, con el id
 `<beat>-<tipo>-<n>`.
+video-propio declara de solo lectura los textos de su montaje y sus `subtitulos[]` (S-PRO-1): `declarar()` de
+`scripts/hacer.py` los lee de `src/montaje.json`, lo mismo que dibuja su plantilla. Los ids salen del de su escena
+(`intro`, `cierre` y `e<n>`, su lugar en el plan): `e2-titulo`, `e2-subtitulo`, `e2-pie-1`, `intro-tarjeta`; cada texto
+dura lo que su escena. Las líneas son `sub-<n>`.
 Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
 no tienen declaración (F6).
 
@@ -337,7 +341,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-explicativo | B               | Sí (`escribir.mjs` + `hacer.py`)                                    | Sí (propio)                 | Sí                |
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
-| video-propio      | B               | Sí (`hacer.py`)                                                     | No (usa `terminar.py`)      | Sí                |
+| video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus clips de `out/redes/` ya son fuentes) | No aplica (solo `hacer.py`) | No aplica         |
 | frutinovela       | clips           | No aplica (el Editor lee su `recortes.json`)                        | No aplica                   | No aplica         |
@@ -419,14 +423,20 @@ un JSON que Python pueda leer. No se reescribe el director en Python (sería un 
 **Por qué es fácil**: su línea de tiempo ya es JSON.
 
 - [x] **Reconocido**: la fuente ya es `src/montaje.json` (lo escribe `hacer.py` al medir el plan, con las escenas en
-      cuadros y el `sonido` completo: `voz`, `musica` con su `ganancia` y `sfx[]`). **No** hay `final.py` propio: el render
-      lo hace `terminar.py` y el sonido va dentro de la composición, no como `public/sonido.wav`. Así, en el Editor la fila
-      de video sale del MP4 de `out/` (modo `post`), como en el el-diff y el reel-collage; su «Renderizar» no está
-      disponible hasta que tenga `final.py`.
+      cuadros y el `sonido` completo: `voz`, `musica` con su `ganancia` y `sfx[]`). El render lo hace `terminar.py` y el
+      sonido va dentro de la composición, no como `public/sonido.wav`. Así, en el Editor la fila de video sale del MP4 de
+      `out/` (modo `post`), como en el el-diff y el reel-collage.
 - [x] `hacer.py` declara `src/edicion.json` desde `montaje.json` (`declarar()`): `escenas[]` (cada escena con su
       `nombre`, que el propio `hacer.py` escribe en el montaje), `videos[]` (cada tramo de video del usuario, con su archivo
       propio en `public/media/` — la fila de video de la declaración, para F7) y el `sonido` tal cual.
 - [x] Publicar `window.__hermitEscenas` en `plantilla/src/Montaje.tsx` desde las escenas del montaje.
+- [x] S-PRO-1 (issue 359): los subtítulos de la voz van dentro de la composición. `hacer.py` los mide con las funciones de
+      `subtitulos.py` (su estilo `propio`) y los deja en `montaje.json` (`subtitulos`: sus medidas en px y sus `lineas`);
+      la plantilla los dibuja como antes se quemaban y callan en la tarjeta de cierre. Con los textos, van declarados de
+      solo lectura (arriba, en «Los nombres de cada pieza»). `final.py` es `terminar.py` otra vez. Con voz, el bloque
+      `subtitulos` va siempre, aunque el plan los quite: un montaje con voz y sin él es de antes, su MP4 puede llevarlos
+      quemados, y `final.py` no lo toca. `hacer.py` le pone a ese proyecto la plantilla de ahora. Lo prueba
+      `server/declaracion-propio.test.ts`.
 
 ### F5 — video-stickman (hecha)
 

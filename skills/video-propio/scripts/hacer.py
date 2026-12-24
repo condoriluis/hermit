@@ -17,15 +17,19 @@ hay que arreglar de una vez:
    la música en `public/sonido/` a su volumen con fundidos y el ducking bajo la voz (su envolvente se
    mide aquí y la aplica el `volume` de Remotion, cuadro a cuadro), la voz en su `voz_desde`, y el kit
    sfx/ del estilo en los cortes del montaje.
-4. Escribe src/montaje.json con las escenas medidas en cuadros y corre terminar.py: render con sonido,
+4. Con voz, los subtítulos dentro de la composición: las palabras de la voz medidas (el Whisper de Hermit, una vez
+   por archivo) y partidas en líneas, hasta la tarjeta de cierre. Con `subtitulos: false` en el plan, sin ellos.
+5. Escribe src/montaje.json con las escenas medidas en cuadros y corre terminar.py: render con sonido,
    masterizado a −14 LUFS, out/final.mp4 y su comprobación. Después la hoja de contacto en revision/hoja.png.
 """
 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+from html import escape
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -36,9 +40,12 @@ PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
+import declaracion  # noqa: E402
 from formato import formato, tamano  # noqa: E402
+from hermit import transcribir  # noqa: E402
 from momentos import guardar  # noqa: E402
 from pistas import a_public, duracion_wav, firma, ganancia_musica  # noqa: E402
+from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
 
 MOVIMIENTOS = {"acercar", "alejar", "izquierda", "derecha", "arriba", "abajo"}
 TIPOS_FOTO = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif", ".avif"}
@@ -89,6 +96,8 @@ def resumen(plan: dict) -> None:
         lineas.append(f"**Voz:** `{plan['voz']}`")
     if plan.get("voz_volumen") is not None:
         lineas.append(f"**Volumen de la voz:** {float(plan['voz_volumen']):.2f}")
+    if plan.get("voz") and plan.get("subtitulos") is False:
+        lineas.append("**Subtítulos:** sin ellos")
     lineas += ["", "## Escenas", ""]
     n = 0
 
@@ -228,6 +237,8 @@ def leer_plan() -> tuple[dict, list[str]]:
             errores.append(f"plan.json: `{clave}` debe ser un número entre 0 y 1")
     if plan.get("sfx") is not None and not isinstance(plan["sfx"], bool):
         errores.append("plan.json: `sfx` debe ser `false` para quitar los efectos o no ponerse")
+    if plan.get("subtitulos") is not None and not isinstance(plan["subtitulos"], bool):
+        errores.append("plan.json: `subtitulos` debe ser `false` para quitar los de la voz o no ponerse")
     return plan, errores
 
 
@@ -377,6 +388,65 @@ def preparar_sonido(plan: dict, datos: dict, musica: Path | None) -> dict | None
     return sonido or None
 
 
+def segmentos_de(voz: Path) -> list[dict]:
+    """Lo que dice la voz y cuándo (el Whisper de Hermit), una vez por archivo de voz: queda en `work/`."""
+    cache = RAIZ / "work" / f"transcripcion-{firma(voz.resolve(), voz.stat().st_mtime_ns)}.json"
+    if cache.exists():
+        return json.loads(cache.read_text(encoding="utf-8"))
+    try:
+        segmentos = transcribir(voz).get("segmentos", [])
+    except SystemExit as e:
+        sys.exit(f"✗ no se pudo medir la voz para los subtítulos (con `\"subtitulos\": false` en plan.json, el video va "
+                 f"sin ellos):\n{e}")
+    guardar(cache, segmentos)
+    return segmentos
+
+
+def preparar_subtitulos(plan: dict, datos: dict) -> dict | None:
+    """El bloque `subtitulos` de montaje.json, lo que dibuja la plantilla: las líneas de la voz medidas palabra a palabra
+    como las mide `subtitulos.py` de video-base (su estilo `propio`: la misma letra, los mismos cortes de línea) y las
+    medidas de ese estilo en px. Callan donde empieza la tarjeta de cierre, que tiene sus propios textos en el centro, o
+    donde acaba el video. None sin voz; con voz el bloque va siempre, sin líneas si el plan las quita
+    (`subtitulos: false`): así `final.py` distingue estos videos de los de antes, que los llevan quemados."""
+    voz = resolver(str(plan["voz"])) if plan.get("voz") else None
+    if voz is None or not voz.exists():
+        return None
+    ancho, alto, fps = datos["ancho"], datos["alto"], datos["fps"]
+    lado = "v" if alto > ancho else "h"
+    estilo = ESTILOS_SUB["propio"]
+    letra = round(ancho * estilo[f"tam_{lado}"])
+    bloque = {"letra": letra, "margen": round(alto * estilo[f"margen_{lado}"]), "espaciado": estilo["espaciado"],
+              "contorno": max(round(letra * estilo["contorno"]), 1), "sombra": max(round(letra * estilo["sombra"]), 1),
+              "lineas": []}
+    if plan.get("subtitulos") is False:
+        return bloque
+    cierre = next((e["desde"] for e in datos["escenas"] if e.get("variante") == "cierre"), datos["duracion"])
+    hasta = cierre / fps
+    palabras = [(ini, min(fin, hasta), texto)
+                for ini, fin, texto in palabras_tiempo(segmentos_de(voz), float(plan.get("voz_desde", 0))) if ini < hasta]
+    for grupo in grupos_de_lineas(palabras, estilo, ancho, alto):
+        sub = declaracion.subtitulo_medido(f"sub-{len(bloque['lineas']) + 1}",
+                                           [(linea(texto).upper(), ini, fin) for ini, fin, texto in grupo])
+        if sub["fin"] > sub["inicio"]:
+            bloque["lineas"].append(sub)
+    if not bloque["lineas"]:
+        print("  ⚠ no se oyó ninguna palabra en la voz: el video sale sin subtítulos", flush=True)
+    return bloque
+
+
+def plantilla_al_dia() -> None:
+    """Un proyecto de antes trae una plantilla que no dibuja los subtítulos: se cambia por la de ahora, que con el mismo
+    montaje dibuja lo mismo, y la suya queda en `work/`."""
+    suya = RAIZ / "src" / "Montaje.tsx"
+    if "D.subtitulos" in suya.read_text(encoding="utf-8"):
+        return
+    (RAIZ / "work").mkdir(exist_ok=True)
+    os.replace(suya, RAIZ / "work" / "Montaje-antes.tsx")
+    shutil.copy2(SKILL / "plantilla" / "src" / "Montaje.tsx", suya)
+    print("  la plantilla del proyecto era de antes y no dibujaba subtítulos: ya es la de ahora (la suya quedó en "
+          "work/Montaje-antes.tsx)", flush=True)
+
+
 def musica_de_fondo(plan: dict, dur: float) -> Path | None:
     """La cama: la canción del usuario o, sin ella, una sintetizada del largo pedido
     (musica.py de video-base, 92 BPM con batería marcada). `musica: false` en el plan es
@@ -459,10 +529,12 @@ def montaje(plan: dict, preparado: dict, batidos: list[float] | None = None) -> 
     salida = {"ancho": ancho, "alto": alto, "fps": fps, "duracion": 0, "acento": acento, "escenas": []}
     batidos = batidos or []
     partes: list[tuple[dict, int, str, int]] = []  # (escena sin tiempos, n cuadros, tipo, tope propio)
+    # El `id` de cada escena, del que salen los de sus textos en la declaración: `intro`, `cierre` y `e<n>` por su lugar
+    # en el plan, así que poner o quitar la intro no se los cambia a las demás.
 
     def tarjeta(t: dict) -> None:
         n = max(1, round(float(t.get("segundos", 2.2)) * fps))
-        e = {"tipo": "tarjeta", "variante": t.get("variante", "intro"), "titulo": t["titulo"],
+        e = {"id": t.get("variante", "intro"), "tipo": "tarjeta", "variante": t.get("variante", "intro"), "titulo": t["titulo"],
              "subtitulo": t.get("subtitulo", "")}
         if t.get("kicker"):
             e["kicker"] = t["kicker"]
@@ -476,17 +548,17 @@ def montaje(plan: dict, preparado: dict, batidos: list[float] | None = None) -> 
         mov = e.get("mov") or movs[i % len(movs)]
         if e.get("tipo") == "collage":
             n = max(1, round(float(e["segundos"]) * fps))
-            partes.append(({"tipo": "collage", "fotos": [{"src": f["src"], "pie": f.get("pie", "")} for f in e["fotos"]],
+            partes.append(({"id": f"e{i + 1}", "tipo": "collage", "fotos": [{"src": f["src"], "pie": f.get("pie", "")} for f in e["fotos"]],
                             "titulo": e.get("titulo", ""), "subtitulo": e.get("subtitulo", "")}, n, "collage", 360))
         elif e.get("tipo") == "foto":
             n = max(1, round(float(e["segundos"]) * fps))
-            partes.append(({"tipo": "plano", "src": e["src"], "video": False, "mov": mov,
+            partes.append(({"id": f"e{i + 1}", "tipo": "plano", "src": e["src"], "video": False, "mov": mov,
                             "titulo": e.get("titulo", ""), "subtitulo": e.get("subtitulo", "")}, n, "foto", 450))
         elif e.get("tipo") == "video":
             # La duración real del tramo preparado manda (redondeos de fps), no la pedida.
             real = duracion_video(RAIZ / "public" / e["src"])
             n = max(1, round((real or (float(e["hasta"]) - float(e["desde"]))) * fps))
-            partes.append(({"tipo": "plano", "src": e["src"], "video": True, "mov": mov,
+            partes.append(({"id": f"e{i + 1}", "tipo": "plano", "src": e["src"], "video": True, "mov": mov,
                             "titulo": e.get("titulo", ""), "subtitulo": e.get("subtitulo", "")}, n, "video", n))
     if plan.get("cierre"):
         plan["cierre"]["variante"] = "cierre"
@@ -505,12 +577,38 @@ def montaje(plan: dict, preparado: dict, batidos: list[float] | None = None) -> 
     return salida
 
 
+def capas_de_texto(escenas: list[dict]) -> list[dict]:
+    """Los textos que dibuja la plantilla, como capas del contrato (docs/agents/editor-declaracion.md): el título, el
+    subtítulo y los pies de foto de cada escena como `texto`, y la tarjeta de apertura o de cierre como `tarjeta`, con
+    sus textos en el orden en que se ven. Cada una dura lo que su escena y lleva su id (`e2-titulo`, `e2-pie-1`,
+    `intro-tarjeta`). De solo lectura: la plantilla aún no lee lo que el Editor cambie en ellas."""
+    capas: list[dict] = []
+
+    def texto(valor) -> str:
+        return escape(str(valor or "").strip(), quote=False)
+
+    for e in escenas:
+        ide, f0, f1 = e["id"], e["desde"], e["hasta"]
+        if e["tipo"] == "tarjeta":
+            html = "".join(f'<div class="{k}">{t}</div>' for k in ("kicker", "titulo", "subtitulo") if (t := texto(e.get(k))))
+            capas.append(declaracion.tarjeta(f"{ide}-tarjeta", f0, f1, html, z=10, cls="tarjeta"))
+            continue
+        for n, foto in enumerate(e.get("fotos", []), 1):
+            if pie := texto(foto.get("pie")):
+                capas.append(declaracion.texto(f"{ide}-pie-{n}", f0, f1, f'<div class="pie">{pie}</div>', z=5, cls="pie"))
+        for k in ("titulo", "subtitulo"):
+            if t := texto(e.get(k)):
+                capas.append(declaracion.texto(f"{ide}-{k}", f0, f1, f'<div class="{k}">{t}</div>', z=10, cls=k))
+    return capas
+
+
 def declarar(datos: dict) -> None:
     """
     La línea de tiempo del Editor (`src/edicion.json`): las escenas del montaje ya medidas en cuadros, cada tramo de
-    video con su archivo propio, y el audio (voz, música y efectos, tal como los dejó `preparar_sonido`). El Editor
-    arma con esto sus carriles (`leerDeclaracion` de server/recortes.ts); el MP4 de `out/` es la entrega, no la fuente.
-    El render no la lee (sigue con `montaje.json`): esto es solo para el Editor.
+    video con su archivo propio, los textos y los subtítulos que dibuja la plantilla, y el audio (voz, música y efectos,
+    tal como los dejó `preparar_sonido`). El Editor arma con esto sus carriles (`leerDeclaracion` de server/recortes.ts);
+    el MP4 de `out/` es la entrega, no la fuente. El render no la lee (sigue con `montaje.json`): esto es solo para el
+    Editor.
     """
     escenas = datos.get("escenas", [])
     edicion = {
@@ -520,13 +618,41 @@ def declarar(datos: dict) -> None:
                     for e in escenas],
         # La fila de video sale de la declaración (los tramos de video del usuario, cada uno con su archivo en
         # public/media/); el resto del montaje son fotos, tarjetas y collages, que van en las escenas.
-        "videos": [{"id": f"v{k + 1}", "f0": int(e["desde"]), "f1": int(e["hasta"]), "z": 1, "cls": "", "style": "",
-                    "src": e["src"], "desde": 0, "velocidad": None, "pieza": "material"}
+        "videos": [declaracion.material(f"v{k + 1}", e["desde"], e["hasta"], src=e["src"])
                    for k, e in enumerate(escenas) if e.get("tipo") == "plano" and e.get("video")],
     }
+    if capas := capas_de_texto(escenas):
+        edicion["clips"] = capas
+    if lineas := (datos.get("subtitulos") or {}).get("lineas"):
+        edicion["subtitulos"] = lineas
     if datos.get("sonido"):
         edicion["sonido"] = datos["sonido"]
-    guardar(RAIZ / "src" / "edicion.json", edicion)
+    declaracion.escribir(RAIZ / "src" / "edicion.json", edicion)
+
+
+def armar(plan: dict, total: float) -> dict:
+    """Todo lo de antes del render: el material preparado, el montaje medido con su sonido (`src/montaje.json`, lo que
+    dibuja la plantilla) y su declaración para el Editor. `total`, los segundos que suma el plan. Devuelve el montaje."""
+    preparado = preparar(plan)
+    # La cama se resuelve una vez: de ella salen los golpes para cortar a ritmo y el audio final.
+    # El largo estimado del plan basta para sintetizarla; el -stream_loop de la mezcla la repite si falta.
+    musica = musica_de_fondo(plan, total)
+    datos = montaje(plan, preparado, batidos_de(musica, total + 1))
+    # El sonido va dentro de la composición (pistas de música, voz y efectos): el motor en vivo lo oye
+    # y la línea de tiempo lo muestra. Se prepara antes de escribir montaje.json para que la primera
+    # versión en vivo ya salga con sonido.
+    sonido_datos = preparar_sonido(plan, datos, musica)
+    if sonido_datos:
+        datos["sonido"] = sonido_datos
+    # Los subtítulos de la voz también van dentro de la composición: nadie los quema después sobre el MP4.
+    subs = preparar_subtitulos(plan, datos)
+    if subs is not None:
+        datos["subtitulos"] = subs
+        if subs["lineas"]:
+            plantilla_al_dia()
+    (RAIZ / "src" / "montaje.json").write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+    declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
+    return datos
 
 
 def main() -> None:
@@ -552,19 +678,7 @@ def main() -> None:
         print(" Ya puedes lanzar hacer.py de fondo")
         return
     print(" Preparando…", flush=True)
-    preparado = preparar(plan)
-    # La cama se resuelve una vez: de ella salen los golpes para cortar a ritmo y el audio final.
-    # El largo estimado del plan basta para sintetizarla; el -stream_loop de la mezcla la repite si falta.
-    musica = musica_de_fondo(plan, total)
-    datos = montaje(plan, preparado, batidos_de(musica, total + 1))
-    # El sonido va dentro de la composición (pistas de música, voz y efectos): el motor en vivo lo oye
-    # y la línea de tiempo lo muestra. Se prepara antes de escribir montaje.json para que la primera
-    # versión en vivo ya salga con sonido.
-    sonido_datos = preparar_sonido(plan, datos, musica)
-    if sonido_datos:
-        datos["sonido"] = sonido_datos
-    (RAIZ / "src" / "montaje.json").write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
-    declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
+    datos = armar(plan, total)
     dur = datos["duracion"] / datos["fps"]
     print(f"  render ({datos['duracion']} cuadros)…", flush=True)
     correr(PY + [str(SKILL / "scripts" / "terminar.py"), ".", "--sin-portada"], "el render")
@@ -588,8 +702,11 @@ def main() -> None:
             correr(["node", str(BASE / "portada.mjs"), "out/final.mp4", str(portada)], "la portada")
     print("  la hoja de contacto…", flush=True)
     correr(["node", str(BASE / "hoja.mjs"), "out/final.mp4", "revision/hoja.png", "--cada", "1.5"], "la hoja")
+    if (datos.get("subtitulos") or {}).get("lineas"):
+        print("  los subtítulos ya van dentro del video: no corras subtitulos.py sobre él, saldrían dobles")
     print(f"✓ listo: out/final.mp4 ({dur:.0f} s). Mira revision/hoja.png: cada foto o video debe verse en su momento y "
           "los títulos leerse. El audio se comprobó por cifras (masterizar y comprobar), no se oyó.")
 
 
-main()
+if __name__ == "__main__":
+    main()
