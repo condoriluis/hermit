@@ -19,6 +19,7 @@ import { CapaImagenes, MandosImagen, type PropsEncima } from './ImagenesEncima'
 import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
+import { moverBarra } from './barra-progreso'
 import { api, bajarArchivo, ErrorApi } from './api'
 import { guardarEdicion, rechazoVisto, useEstadoEdicion } from './edicion'
 import { emitir, escuchar } from './senales'
@@ -1701,7 +1702,7 @@ export function MonitorRecortes(props: {
         }
         parar()
         setPos(s)
-        if (barra.current && total > 0) barra.current.style.width = `${(s / total) * 100}%`
+        moverBarra(barra.current, s, total)
         mostrar(s)
       },
       avisar ? onTiempo.current : undefined
@@ -1747,7 +1748,7 @@ export function MonitorRecortes(props: {
   function pedirCuadro(t: number) {
     const s = scrub.current
     s.t = clamp(t, 0, total)
-    if (barra.current && total > 0) barra.current.style.width = `${(s.t / total) * 100}%`
+    moverBarra(barra.current, s.t, total)
     if (!s.buscando) siguienteCuadro()
   }
   function siguienteCuadro() {
@@ -1790,7 +1791,7 @@ export function MonitorRecortes(props: {
     const t = posicion()
     sincronizarExtras(t)
     conReves((r, ctx, bloques) => r.seguir(ctx, bloques, t))
-    if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
+    moverBarra(barra.current, t, total)
     onTiempo.current?.(t)
     // El reloj se repinta unas veces por segundo, no a cada cuadro.
     if (cuadros.current++ % 3 === 0) setPos(t)
@@ -1869,7 +1870,7 @@ export function MonitorRecortes(props: {
     parar()
     setTermino(true)
     setPos(total)
-    if (barra.current) barra.current.style.width = '100%'
+    moverBarra(barra.current, total, total)
   }
 
   /** Un clic en la barra de progreso: ir a ese segundo de salida, en pausa. */
@@ -1891,7 +1892,7 @@ export function MonitorRecortes(props: {
     if (!mismosTramos || sonando || enVivo) parar()
     if (!mismosTramos || enVivo) {
       setPos(0)
-      if (barra.current) barra.current.style.width = '0%'
+      moverBarra(barra.current, 0, total)
       return
     }
     if (t > total) onTiempo.current?.(total)
@@ -1935,8 +1936,7 @@ export function MonitorRecortes(props: {
   // En vivo: el segundo lo reporta la composición (ya cae en `m.reloj`, el mismo de la línea de tiempo); la barra
   // de progreso y las pistas de audio extra siguen ese reloj.
   useEffect(() => {
-    if (!enVivo || !barra.current || durV <= 0) return
-    barra.current.style.width = `${clamp(posV / durV, 0, 1) * 100}%`
+    if (enVivo) moverBarra(barra.current, posV, durV)
   }, [enVivo, posV, durV])
 
   useEffect(() => {
