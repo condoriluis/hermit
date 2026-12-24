@@ -177,6 +177,14 @@ for (const [que, donde] of Object.entries(SIN_AGENTE))
     assert.ok(existsSync(join(e.uno, 'out', 'final.mp4')))
   })
 
+test('una carpeta con fecha por delante del reloj (Windows por milésimas, o copiada de otro equipo) también se libera', async (t) => {
+  const e = escena(t)
+  const luego = new Date(Date.now() + 3_600_000)
+  utimesSync(e.uno, luego, luego)
+  await abrirEspacio(e, () => []).liberar(['renders'])
+  assert.deepEqual([e.partes(e.uno), e.partes(e.vecina)], [false, false])
+})
+
 test('si un render empieza cuando «Espacio en disco» ya hizo su lista, su carpeta se queda', async (t) => {
   const e = escena(t)
   // En cuanto se borra la primera, empieza el render de la otra.

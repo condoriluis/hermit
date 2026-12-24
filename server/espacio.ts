@@ -178,7 +178,8 @@ export function espacio(o: OpcionesEspacio) {
         if (destino) enlazadas.add(clave(destino))
         if (enUso(carpeta)) continue
         for (const r of cachesPython(carpeta)) await poner('agentes', r, carpeta)
-        const edad = ahora - ultimoCambio(carpeta)
+        // Nunca negativa: la fecha de un archivo puede ir por delante del reloj.
+        const edad = Math.max(0, ahora - ultimoCambio(carpeta))
         const hecho = terminados(card, carpeta).length > 0
         // Los de un video terminado, o de uno que nadie toca hace días (a medias o abandonado: sus pedazos sin final).
         const viejo = edad >= (hecho ? (auto ? 3 : 0) : auto ? 14 : 3) * DIA
