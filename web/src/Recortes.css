@@ -495,7 +495,9 @@
 }
 /* Exportar MP4: diálogo modal. Vive fuera de `.transporte`, que recorta lo que sobresale. */
 .rec-export-modal { width: min(400px, calc(100vw - 32px)); }
-.rec-export-campos { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+/* En una ventana baja, los campos se desplazan entre el título y los botones, que quedan siempre a la vista. El margen
+   deja sitio al anillo del foco, que el desplazamiento cortaría. */
+.rec-export-campos { display: flex; flex-direction: column; gap: 12px; margin: 0 -4px -4px; padding: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 /* «Forma del video»: cada opción lleva su silueta dibujada — se entiende sin saber qué es 9:16. */
 .rec-pills-formato { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }

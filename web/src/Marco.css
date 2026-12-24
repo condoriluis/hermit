@@ -18,7 +18,8 @@
 /* En Mac los semáforos nativos tapan la esquina: la columna izquierda empieza después de ellos. */
 .topbar.maca { padding-left: 84px; }
 .topbar-izq, .topbar-der { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.topbar-der { justify-content: flex-end; }
+/* Siempre en la última columna: sin Buscar (ventana estrecha), pasaría a la del centro. */
+.topbar-der { grid-column: 3; justify-content: flex-end; }
 .topbar button, .topbar input, .topbar label, .topbar .creditos-pill { -webkit-app-region: no-drag; }
 .topbar input { user-select: text; }
 /* Un modal o un menú abierto desde la cabecera no es zona de arrastre. */
