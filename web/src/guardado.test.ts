@@ -296,9 +296,15 @@ test('lo que no se pudo guardar al irse va solo cuando vuelve el servidor, y el 
   assert.deepEqual(a.enviados, [])
 })
 
-test('si su hilo o su carpeta ya no existen, se dice una vez, sin prometer nada, y se olvida', async (t) => {
-  const noEsta = () => Response.json({ error: 'Ese proyecto no tiene clips para recortar.' }, { status: 404 })
-  for (const antes of [noEsta, sinRed]) {
+test('si su hilo, su carpeta o ese video ya no existen, se dice una vez, sin prometer nada, y se olvida', async (t) => {
+  // Lo que contesta el servidor al guardar (`server/recortes.ts`): sin el hilo o su carpeta, 403; sin ese video, 404.
+  const sinHilo = () => Response.json({ error: 'Ese hilo no tiene clips para recortar.' }, { status: 403 })
+  const sinVideo = () => Response.json({ error: 'Este proyecto no tiene un video «uno».' }, { status: 404 })
+  for (const [antes, noEsta] of [
+    [sinHilo, sinHilo],
+    [sinVideo, sinVideo],
+    [sinRed, sinHilo]
+  ]) {
     t.mock.timers.reset()
     const a = await app(t)
     await a.abrir('uno')

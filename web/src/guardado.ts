@@ -50,7 +50,7 @@ export type CopiaLinea = {
   readonly cola: ReturnType<typeof crearGuardado>
   /** El Editor que la enseña. Sin él, está cerrada: ya no se edita, solo se acaba de guardar. */
   panel?: (v: VistaEdicion) => void
-  /** El último guardado contestó 404: su hilo o su carpeta ya no están, y otro intento no serviría. */
+  /** El último guardado contestó 403 (ya no está su hilo o su carpeta) o 404 (ese video): otro intento no serviría. */
   sinSitio?: boolean
   /** El aviso de que no se pudo guardar, mientras se ve. */
   toast?: string
@@ -222,7 +222,7 @@ async function escribir(c: CopiaLinea, snapshot: SnapshotEdicion): Promise<boole
       else throw e
       return 'juntada'
     } catch (otro) {
-      c.sinSitio = otro instanceof ErrorApi && otro.status === 404
+      c.sinSitio = otro instanceof ErrorApi && (otro.status === 403 || otro.status === 404)
       const { dudosas } = c.v
       const duda = !(e instanceof ErrorApi) && dudosas.at(-1) !== snapshot
       cambiar(c, { error: mensaje(otro), ...(duda ? { dudosas: [...dudosas, snapshot] } : {}) })
@@ -264,7 +264,7 @@ async function acabar(c: CopiaLinea) {
     if (!copias.delete(c)) return
     quitarAviso(c)
     toast.error(`Se perdió lo último de «${nombreDe(c)}»`, {
-      descripcion: 'Su hilo o su carpeta ya no existe, y no hay dónde guardarlo.',
+      descripcion: 'Su hilo, su carpeta o ese video ya no existe, y no hay dónde guardarlo.',
       duracion: 0
     })
   } else
