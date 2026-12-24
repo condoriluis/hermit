@@ -27,7 +27,7 @@ const VENTANAS = [
   [1440, 1080]
 ]
 
-const css = ['tokens.css', 'styles.css', 'Marco.css', 'Recortes.css']
+const css = ['tokens.css', 'styles.css', 'Dialogos.css', 'Marco.css', 'Recortes.css']
   .map((hoja) => readFileSync(join(import.meta.dirname, hoja), 'utf8'))
   .join('\n')
 
