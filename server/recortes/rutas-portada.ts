@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
-import { servir } from '../etapas.ts'
+import { servir } from '../servir.ts'
 import { bytes, cuerpo, json } from '../http.ts'
 import { comoConsulta, DONDE, dondeDeUrl, type proyectosDelEditor } from './peticion.ts'
 import type { planDelEditor } from './plan.ts'

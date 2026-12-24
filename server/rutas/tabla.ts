@@ -8,7 +8,8 @@
  * cambian mientras el servidor corre, y las cards se vuelven a leer con `olvidarCards()`.
  */
 import { enlacesApi } from '../enlaces.ts'
-import { etapasApi, piezasApi } from '../etapas.ts'
+import { etapasApi } from '../etapas.ts'
+import { piezasApi } from '../piezas.ts'
 import { permite } from '../permisos.ts'
 import type { Ruta } from '../rutas.ts'
 import { rutasAgentesAcceso, rutasAgentesCuentas, rutasAgentesProgramas } from './agentes.ts'

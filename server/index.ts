@@ -17,7 +17,9 @@ import { conectando } from './cuenta.ts'
 import { conectandoOpenCode } from './cuenta-opencode.ts'
 import { articulos } from './articulos.ts' // dónde publica la card de artículos
 import { recortes } from './recortes.ts' // recortar los clips de un video y rearmarlo
-import { cerrarVigilantesOciosos, esperaDe, folderOf, queFalta, trabajaEnPieza, videosDe } from './etapas.ts' // panel de etapas; `videosDe`/`trabajaEnPieza`, de comunidad y recortes
+import { cerrarVigilantesOciosos, esperaDe, queFalta } from './etapas.ts' // panel de etapas
+import { trabajaEnPieza, videosDe } from './piezas.ts' // de comunidad y recortes
+import { folderOf } from './carpetas.ts'
 import { CARPETA_MUSICA } from './video-de-imagen.ts'
 import { cerrarMotoresOciosos } from './motor.ts'
 import { modelos3d } from './modelos3d.ts' // modelos 3D

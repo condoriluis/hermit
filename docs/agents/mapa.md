@@ -17,7 +17,7 @@ Este es el mapa:
   correr (el motor, `vivo/`, el visor 3D) va en su propia dirección, `<hilo>.localhost` (`shared/aparte.ts`), que solo lee
   lo suyo. Los tipos de archivo, en `TYPES` (`server/servir.ts`). Lo prueba un Chromium en `server/aislado.test.ts`.
 - `server/servir.ts`: manda un archivo del disco, por tramos, con su tipo, su huella y su 304. Todo lo que manda archivos pasa
-  por ahí (`etapas.ts` lo vuelve a exportar).
+  por ahí.
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
   carga las skills y el CLAUDE.md del usuario. Lo traduce todo a `AgentEvent`, lo único que conoce la interfaz; otro
   proveedor sería otro adaptador que cumpla `AgentRun` (`server/agent.ts`).
@@ -76,9 +76,13 @@ Este es el mapa:
   los que trabajan, sus vigilantes. Las ondas de audio se calculan de una en una y se guardan en bytes, 32 archivos como máximo.
   Una etapa con `espera` bloquea los turnos nuevos hasta que su archivo está (`esperaDe`/`traeArchivo` en
   `server/etapas.ts`); el compositor lo dice y la zona de la etapa o «generar la voz» son las salidas.
+  `server/etapas.ts` lee el avance, vigila las carpetas, arma el monitor y lanza el render sin agente (`etapasApi`). Lo que
+  vale de una edición a mano lo decide `server/edicion-manual.ts`.
 - La carpeta del video: un hilo de video nace con su carpeta nombrada por Hermit, y el mensaje lleva la línea
   `Carpeta: <nombre>`, que leen las skills. Con `lote`, varios enlaces pueden ser un video cada uno
   (`lote-MMDD-HHMM-NN`, ver `skills/video-base/LOTE.md`). Cambiar la carpeta desde el estudio usa una que ya existe.
+  Cuál es la de un hilo (`folderOf`) y qué archivos suyos ya cuentan, en `server/carpetas.ts`: lo comparten el avance y las
+  galerías.
   Todo estilo de video hace vertical y horizontal: el compositor manda la línea `Formato:` (`skills/video-base/FORMATO.md`).
 - `modelos` (`web/src/Modelos.tsx`): en «Optimizado», el modelo y el esfuerzo medidos para el hilo y sus subagentes
   (los de los subagentes van en la línea `Subagentes:`). La excepción es el `guionista` del explicativo
@@ -89,7 +93,8 @@ Este es el mapa:
   y «Mis presentaciones» (`MisPresentaciones.tsx`), «Mis publicaciones» (`MisPublicaciones.tsx`, los posts de Facebook de la card `facebook-posts`), una por cada `produce`. El estante de inicio (`Carteles` en
   `App.tsx`) enseña un grupo a la vez en una fila de pestañas por su `produce` (`GRUPOS`: Videos, Artículos, Imágenes,
   Presentaciones, Publicaciones y, sin `produce`, Herramientas; los grupos vacíos no se dibujan y el último elegido se recuerda).
-  Al elegir un estilo, sus videos terminados ocupan el sitio de las cards (`/api/cards/<id>/videos` en `etapas.ts`).
+  Al elegir un estilo, sus videos terminados ocupan el sitio de las cards (`/api/cards/<id>/videos`). En el servidor,
+  `server/piezas.ts` lista cada tipo (`piezasDe`) y contesta esas rutas (`piezasApi`).
   Cada card de video enseña de fondo su video más nuevo, la de imágenes su última imagen y la de artículos y la de
   presentaciones y publicaciones la portada del último (`server/previas.ts`).
 - «Usar en video» (la biblioteca de Imágenes, `UsarEnVideo.tsx`): copia una imagen del estudio o de un chat a un video del

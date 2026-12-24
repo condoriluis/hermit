@@ -8,7 +8,7 @@ import { Readable, Writable } from 'node:stream'
 import { test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
 import type { Card, PiezasDeTodos, SessionMeta } from '../shared/types.ts'
-import { imagenPieza, piezasApi } from './etapas.ts'
+import { imagenPieza, piezasApi } from './piezas.ts'
 import {
   apartadero,
   barrerApartadas,
