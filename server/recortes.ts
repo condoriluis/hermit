@@ -12,7 +12,7 @@
  *                                 segundo plano y devuelve al momento; con `soloAudio` ('wav' | 'm4a') exporta solo el
  *                                 audio (Spec 15.L): la mezcla entera o, con `audioId`, ese audio de la línea
  *   POST /api/recortes/cancelar   {sesion|ruta}             → para el export en curso (todo su árbol de programas)
- *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
+ *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro, con sus avisos)
  *   GET  /api/recortes/reves?…&src=&desde=&hasta=&velocidad=  → un bloque del sonido de un clip al revés, para la vista
  *                                 previa (`server/sonido-reves.ts`)
  *   POST /api/recortes/nuevo      {cardId, nombre?, formato?} → {id, proyecto}: un proyecto vacío (abajo)
@@ -52,49 +52,31 @@
  * /api/recortes/voz {…, voces}` guarda `voces/*.json`; `POST /api/recortes/voz/regenerar {…, clip, indice}` regenera
  * esa línea sola (`voz_tts.py linea`) y vuelve a armar el MP4 de su escena, nunca mientras se exporta (409), y `GET
  * /api/recortes/voz/estado?…` dice cómo va. El agente usa `setVoiceLine` y `regenVoiceLine`.
+ *
+ * El export: `server/recortes/exportar.ts` lo lanza, sigue cómo va y lo cancela; qué se le pide a `unir.py` lo dice
+ * `plan.ts`, y regenerar una línea de voz, que no va a la vez, está en `regenerar.ts`. Aquí, sus rutas.
  */
-import { type ChildProcess, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { type EfectoEncima, normalizarEfectos } from '../shared/efectos.ts'
-import { dos } from '../shared/formato.ts'
-import { randomUUID } from 'node:crypto'
-import {
-  appendFileSync,
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync
-} from 'node:fs'
-import { copyFile, readFile, rm, utimes } from 'node:fs/promises'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { finished } from 'node:stream/promises'
-import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { bytes, cuerpo, ErrorHttp, json } from './http.ts'
-import { aLaPapelera, guardar } from './disco.ts'
+import { aLaPapelera, copiarA, guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
-import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
 import {
   calcularPosiciones,
-  leerEscenaDistinta,
-  leerLineaUnir,
-  leerMotivo,
-  normalizarAudios,
   normalizarAudioPistas,
   normalizarEstadoPista,
   normalizarEstiloSubtitulo,
   normalizarExport,
   normalizarSoloAudio,
-  argsSoloAudio,
-  salidaDeAudio,
-  type PedidoAudio,
   normalizarFormato,
   largoDelProyecto,
   normalizarFuentes,
@@ -115,10 +97,7 @@ import {
   duracionesDe,
   type EstadoPista,
   type EstadoPistaAudio,
-  type EscenaDistinta,
-  type EstadoRearme,
   type EstiloSubtitulo,
-  type EtapaRearme,
   type ExportPreset,
   type FormatoVideo,
   lineasDeVoz,
@@ -149,7 +128,7 @@ import {
   limpiarCopias
 } from './biblioteca-medios.ts'
 import { archivoDePista, listaPistas } from './video-de-imagen.ts'
-import { duracionAudio, duracionClip, rutaPython, tamanoDelVideo } from './medios.ts'
+import { duracionAudio, duracionClip, rutaPython } from './medios.ts'
 import { indicesDe, servirHoja } from './tiras.ts'
 import { proxiesApi } from './proxies.ts'
 import { servirReves } from './sonido-reves.ts'
@@ -160,15 +139,14 @@ import {
   pistasDeclaradas,
   textosDeclarados
 } from './recortes/declaracion.ts'
+import { cancelar, estadoConLog, estadoDe, exportando, exportDelEditor } from './recortes/exportar.ts'
 import {
-  archivosDelVideo,
   armadoAMano,
   audiosDelDoc,
   carpetaDelVideo,
   clipsDe,
   conBarras,
   escenasDe,
-  esElExportado,
   fuentesDeProyecto,
   leerMaestro,
   type MaestroDoc,
@@ -176,10 +154,8 @@ import {
   quitarExportPropio,
   recortesCrudos,
   rutaDeAhora,
-  sha256De,
   terminadosSinMedir,
   tieneFuentesProyecto,
-  traerAudios,
   videoDeCarpeta,
   videosSueltos,
   type VideoTerminado
@@ -191,11 +167,12 @@ import {
   leerAjustes,
   letraDe,
   MAX_IMAGEN,
-  portadaDe,
   portadaDelEditor,
   sacarCuadro
 } from './recortes/portada.ts'
+import { planDelEditor } from './recortes/plan.ts'
 import { cambioEnMedio, clipsMedidos, huellaGuardada, leerDocumento, olvidarMedidas } from './recortes/proyecto.ts'
+import { vozDelEditor } from './recortes/regenerar.ts'
 import {
   escribirVoces,
   leerVoces,
@@ -209,8 +186,6 @@ export { guardarCapasDelEstilo, leerDeclaracion } from './recortes/declaracion.t
 export { fuentesDeProyecto } from './recortes/fuentes.ts'
 export { cuadroEn, portadaDe, RUTAS_PORTADA } from './recortes/portada.ts'
 export { leerVoces, vocesAGuardar, wavDeLinea } from './recortes/voz.ts'
-
-type Estado = EstadoRearme
 
 /*
  * Los cuerpos de las rutas del Editor, con esquema y tope como pide la Spec 5 (`cuerpo(req, esquema)`). El esquema dice
@@ -261,72 +236,11 @@ const PedidoGuardar = PedidoEditor.extend({ recortes: OBJETO, huella: z.string()
 /** El tope de lo que guarda el Editor: un video de horas, con sus subtítulos línea a línea, son pocos MB. */
 const MAX_EDITOR = 16 * 1024 * 1024
 
-/**
- * Un export en curso: el programa que corre ahora (`final.py` o `unir.py`), si se pidió cancelarlo y si ya acabó
- * (`cerrado`: solo falta cerrar su registro y guardar su estado final; ya no se puede cancelar).
- */
-type Exportacion = { proc?: ChildProcess; cancelado: boolean; cerrado: boolean }
-
-/** El export en curso por proyecto: si el servidor se reinicia, el estado guardado queda «interrumpido». */
-const corriendo = new Map<string, Exportacion>()
-
-/**
- * Lo del último export de cada proyecto que el disco no dejó escribir (lleno, sin permiso): su `estado`, o el final de su
- * `registro` con el motivo. Así el Editor sabe cómo acabó aunque no esté en `revision/`.
- */
-const sinEscribir = new Map<string, { estado?: Estado; registro?: string }>()
-
-/**
- * Los programas del export corren en su propio grupo (`detached` fuera de Windows): `final.py` o `unir.py` y todo lo que
- * lanzan (FFmpeg, Node). Así «Cancelar» los para todos a la vez, como `matarArbol` de `rpc-lineas.ts`, que en Mac y
- * Linux solo para al primero. Sin esperar nada en el hilo del servidor.
- */
-const APARTE = process.platform !== 'win32'
-
-/**
- * Para el árbol entero de un export. En Windows, `taskkill /T /F`. En Mac y Linux, SIGTERM al grupo (FFmpeg y Node
- * acaban limpios, y Remotion cierra su Chrome) y, si a los 3 s algo sigue, SIGKILL.
- */
-function pararExport(e: Exportacion) {
-  const pid = e.proc?.pid
-  if (!pid) return
-  if (!APARTE) {
-    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () =>
-      e.proc?.kill()
-    )
-    return
-  }
-  const grupo = (senal: NodeJS.Signals) => {
-    try {
-      process.kill(-pid, senal)
-    } catch {
-      // El grupo ya no existe: todo acabó.
-    }
-  }
-  grupo('SIGTERM')
-  setTimeout(() => {
-    if (!e.cerrado) grupo('SIGKILL')
-  }, 3000).unref()
-}
-
-/** Lo que falta del export, de una línea de `unir.py`: `HERMIT_RESTA: <s>`, o `-` (null) cuando ya no lo puede medir. */
-function leerResta(linea: string): number | null | undefined {
-  const m = /^HERMIT_RESTA:\s*(\d+|-)\s*$/.exec(linea.trim())
-  if (!m) return undefined
-  return m[1] === '-' ? null : Number(m[1])
-}
-
 /** La carpeta del proyecto de un video: la de `out/` un nivel arriba, o la del propio video. */
 const proyectoDe = (video: string) => {
   let dir = dirname(video)
   if (basename(dir) === 'redes' && basename(dirname(dir)) === 'out') dir = dirname(dir)
   return basename(dir).toLowerCase() === 'out' ? dirname(dir) : dir
-}
-
-/** Copia un archivo, con su carpeta si falta. */
-async function copiarA(origen: string, destino: string): Promise<void> {
-  mkdirSync(dirname(destino), { recursive: true })
-  await copyFile(origen, destino)
 }
 
 /** Solo rutas de archivo locales razonables para audios desprendidos. */
@@ -385,77 +299,6 @@ async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string
 }
 
 /**
- * ¿Quedó vieja la composición del estilo? La lee el render (`final.py`/`remate.py`): `src/` y `public/` —edicion.json,
- * modelos, imágenes, la voz—; `recortes.json` no entra porque lo aplica `unir.py`, no el render. El MP4 más nuevo de
- * `out/` es la referencia: si no hay, o algo de esas carpetas es más nuevo, hay que re-dibujar antes de rearmar.
- */
-function renderViejo(proyecto: string): boolean {
-  const out = join(proyecto, 'out')
-  let videoT = 0
-  try {
-    for (const f of readdirSync(out)) {
-      if (/\.(mp4|webm)$/i.test(f) && !/^(_|borrador|render-)/i.test(f)) {
-        videoT = Math.max(videoT, statSync(join(out, f)).mtimeMs)
-      }
-    }
-  } catch {}
-  if (!videoT) return true
-  const pila = ['src', 'public'].map((s) => join(proyecto, s))
-  while (pila.length) {
-    const d = pila.pop()!
-    let ents
-    try {
-      ents = readdirSync(d, { withFileTypes: true })
-    } catch {
-      continue
-    }
-    for (const e of ents) {
-      const p = join(d, e.name)
-      if (e.isDirectory()) {
-        if (e.name !== 'node_modules') pila.push(p)
-      } else {
-        try {
-          if (statSync(p).mtimeMs > videoT) return true
-        } catch {}
-      }
-    }
-  }
-  return false
-}
-
-/**
- * Lo que un export `post` que salió bien deja y ya no sirve (issue 165): `revision/crudo.mkv`, el montaje sin audio de
- * `unir.py`, y las copias `revision/maestro-NN.mp4` que el `maestro.json` nuevo no nombra (de una vez con más fuentes).
- * Las que nombra se quedan: son el video sin editar del que el Editor vuelve a partir (`fuentesDeProyecto`), y sin ellas
- * el siguiente export aplicaría los recortes y la portada otra vez sobre el MP4 ya exportado. Nada más, y nada fuera de
- * `revision/`.
- */
-function limpiarRestosPost(proyecto: string, doc: MaestroDoc): void {
-  const revision = join(proyecto, 'revision')
-  const usadas = new Set(doc.fuentes.map((f) => resolve(proyecto, f.maestro)))
-  let nombres: string[] = []
-  try {
-    nombres = readdirSync(revision)
-  } catch {
-    return
-  }
-  for (const f of nombres) {
-    const ruta = join(revision, f)
-    if (f === 'crudo.mkv' || (/^maestro-\d+\.mp4$/.test(f) && !usadas.has(resolve(ruta)))) rmSync(ruta, { force: true })
-  }
-}
-
-function estadoDe(proyecto: string): Estado {
-  const enMemoria = sinEscribir.get(proyecto)?.estado
-  if (enMemoria) return enMemoria
-  try {
-    return JSON.parse(readFileSync(join(proyecto, 'revision', 'rearmar.json'), 'utf8')) as Estado
-  } catch {
-    return { estado: 'listo' }
-  }
-}
-
-/**
  * El archivo que nombra un `addMedia`, comprobado: dentro de la carpeta del proyecto (una ruta absoluta de dentro pasa a
  * relativa) y en el disco. Mide los videos y los audios en `largos`, por esa ruta relativa, que devuelve. Lo de fuera del
  * proyecto no entra: copiarlo dentro es cosa del panel Medios (15.I).
@@ -482,28 +325,6 @@ const conFalta = (proyecto: string, imagenes: ImagenEncima[]): (ImagenEncima & {
     statSync(join(proyecto, im.src), { throwIfNoEntry: false })?.isFile() ? im : { ...im, falta: true }
   )
 
-/** El `nombre` con el que `unir.py` llama al video (`out/<estilo>-<nombre>.mp4`): del mp4 que ya está en `out/`, o la
- *  carpeta del proyecto. */
-function nombreDelVideo(proyecto: string, estilo: string): { nombre: string; video?: string } {
-  const out = join(proyecto, 'out')
-  const pref = estilo ? `${estilo}-` : ''
-  let mejor: { f: string; t: number } | undefined
-  try {
-    for (const f of readdirSync(out).filter((x) => /^.+\.mp4$/i.test(x))) {
-      if (pref && !f.startsWith(pref)) continue
-      const t = statSync(join(out, f)).mtimeMs
-      if (!mejor || t > mejor.t) mejor = { f, t }
-    }
-  } catch {
-    // sin out/: se usará el nombre de la carpeta
-  }
-  if (mejor) {
-    const plano = mejor.f.replace(/\.mp4$/i, '')
-    return { nombre: pref && plano.startsWith(pref) ? plano.slice(pref.length) : plano, video: join(out, mejor.f) }
-  }
-  return { nombre: basename(proyecto) }
-}
-
 export function recortes(
   app: string,
   cards: () => Card[],
@@ -529,69 +350,6 @@ export function recortes(
   const unir = join(app, 'skills', 'video-base', 'scripts', 'unir.py')
   const subtitular = join(app, 'skills', 'video-base', 'scripts', 'subtitular.py')
   const vozTts = join(app, 'skills', 'video-base', 'scripts', 'voz_tts.py')
-
-  /** La línea de voz que se está regenerando, por proyecto, y cómo va. Una a la vez por proyecto. */
-  const regenerando = new Map<string, { clip: string; indice: number; progreso: number; etapa: string }>()
-
-  /**
-   * Regenera la línea `indice` de la escena `clip` con `voz_tts.py linea`: solo su WAV, y el MP4 de la voz de esa
-   * escena. Nunca mientras se exporta (el export lee esos archivos), con otra línea en curso o con un agente en la
-   * carpeta: 409. Espera a que termine.
-   */
-  async function regenerarLinea(
-    proyecto: string,
-    clip: unknown,
-    indice: unknown
-  ): Promise<{ ok: true } | { error: string; status: number }> {
-    if (corriendo.has(proyecto))
-      return { error: 'Se está exportando el video: regenera la línea cuando termine.', status: 409 }
-    if (regenerando.has(proyecto)) return { error: 'Ya se está regenerando una línea de este video.', status: 409 }
-    if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4')))
-      return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
-    const nombre = typeof clip === 'string' ? clip : ''
-    const lineas = leerVoces(proyecto, [nombre])?.escenas[nombre]
-    if (!lineas) return { error: `La escena «${nombre}» no tiene voz generada.`, status: 404 }
-    if (typeof indice !== 'number' || !Number.isInteger(indice) || !lineas[indice])
-      return { error: `«${nombre}» no tiene la línea ${String(indice)}.`, status: 400 }
-    if (!existsSync(vozTts)) return { error: 'No encuentro voz_tts.py en las skills.', status: 500 }
-    const estado = { clip: nombre, indice, progreso: 0, etapa: 'Empezando' }
-    regenerando.set(proyecto, estado)
-    try {
-      return await new Promise((listo) => {
-        const proc = spawn(rutaPython(), [...BANDERAS, vozTts, 'linea', proyecto, nombre, String(indice)], {
-          windowsHide: true
-        })
-        let cola = ''
-        let buf = ''
-        const leer = (t: unknown) => {
-          const s = String(t)
-          cola = (cola + s).slice(-2000)
-          buf += s
-          const lineasSalida = buf.split(/\r?\n/)
-          buf = lineasSalida.pop() ?? ''
-          for (const ln of lineasSalida) {
-            const m = /^HERMIT_PROGRESO:\s*(\d{1,3})\|(.+)$/.exec(ln.trim())
-            if (m) Object.assign(estado, { progreso: Math.min(100, Number(m[1])), etapa: m[2].trim() })
-          }
-        }
-        proc.stdout?.on('data', leer)
-        proc.stderr?.on('data', leer)
-        proc.on('error', (e) => listo({ error: `No pude regenerar la línea: ${mensaje(e)}`, status: 500 }))
-        proc.on('close', (codigo) => {
-          if (codigo === 0) return listo({ ok: true })
-          const ultima = cola
-            .trim()
-            .split(/\r?\n/)
-            .filter((l) => !l.startsWith('HERMIT_PROGRESO'))
-            .pop()
-          listo({ error: ultima || `No pude regenerar la línea (código ${codigo ?? -1}).`, status: 500 })
-        })
-      })
-    } finally {
-      regenerando.delete(proyecto)
-      avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
-    }
-  }
 
   function cardDeProyecto(proyecto: string): Card | undefined {
     const pAbs = resolve(proyecto)
@@ -751,400 +509,18 @@ export function recortes(
     }
   }
 
-  function estadoConLog(proyecto: string) {
-    const e = estadoDe(proyecto)
-    const estado = e.estado === 'corriendo' && !corriendo.get(proyecto) ? { ...e, estado: 'interrumpido' as const } : e
-    let log = sinEscribir.get(proyecto)?.registro ?? ''
-    try {
-      log ||= readFileSync(join(proyecto, 'revision', 'rearmar.log'), 'utf8')
-    } catch {}
-    return { estado, log: log.split('\n').slice(-40).join('\n') }
-  }
-
-  /**
-   * Lo que el export le pasa a `unir.py`: la card y su estilo, el `nombre` del video, el MP4 que deja (`salida`, su
-   * `final`), el formato (el pedido, el guardado o la forma del video) y el preset guardado. La portada sale de lo
-   * mismo, y así el Editor la busca y la escribe donde `unir.py` la va a leer.
-   */
-  async function planDelExport(
-    proyecto: string,
-    cardId: string | undefined,
-    info: Awaited<ReturnType<typeof fuentesDeProyecto>>,
-    formatoPedido?: unknown
-  ) {
-    const card = (cardId ? cards().find((c) => c.id === cardId) : undefined) ?? cardDeProyecto(proyecto)
-    const estilo = card?.skill ?? card?.id ?? ''
-    const { nombre, video } = nombreDelVideo(proyecto, estilo)
-    let formatoGuardado: FormatoVideo | undefined
-    let exportar: ExportPreset | undefined
-    try {
-      const crudoDoc = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
-      formatoGuardado = normalizarFormato(crudoDoc)
-      exportar = normalizarExport(crudoDoc)
-    } catch {}
-    const porDefecto = join(proyecto, 'out', `${estilo}-${nombre}.mp4`)
-    // `salidaPost`: se edita un MP4 terminado, y el export va a ese MP4.
-    const salida = info.salidaPost ?? porDefecto
-    const refVideo = info.salidaPost ?? video
-    const formato =
-      normalizarFormato(formatoPedido) ?? formatoGuardado ?? (refVideo ? await formaDe(refVideo) : 'vertical')
-    return { card, estilo, nombre, salida, formato, exportar }
-  }
-
-  /**
-   * La portada como la ve el export: el archivo que `unir.py` pegaría (`actual`), dónde va una nueva (ese mismo o, sin
-   * ninguna, `portada.png`) y si el video sale vertical. En horizontal es la miniatura de YouTube y no entra al video.
-   * La de un video suelto es la de su estilo, junto a los demás (`portada/<nombre>`): ahí la buscan también las redes.
-   * Si solo hay una para todos, se ve, pero la nueva es suya y la de todos no se toca.
-   */
-  async function portadaDelExport(proyecto: string, cardId: string | undefined) {
-    const { salida, formato } = await planDelExport(proyecto, cardId, await fuentesDeProyecto(proyecto))
-    const stem = basename(salida, extname(salida))
-    const padre = videoDeCarpeta(proyecto)?.padre
-    const actual = portadaDe(padre ?? proyecto, stem)
-    const propias = ['png', 'jpg'].map((ext) => join(padre ?? proyecto, 'portada', `${stem}.${ext}`))
-    const destino = padre
-      ? (propias.find((r) => r === actual) ?? propias[0])
-      : (actual ?? join(proyecto, 'portada.png'))
-    return { actual, destino, vertical: formato === 'vertical' }
-  }
-
+  const { planDelExport, portadaDelExport } = planDelEditor({ cards, cardDeProyecto })
+  const { regenerando, regenerarLinea } = vozDelEditor({ vozTts, corriendo: exportando, trabajaEnPieza, avisar })
+  const { lanzarRearme } = exportDelEditor({
+    unir,
+    planDelExport,
+    regenerando,
+    trabajaEnPieza,
+    finalDelEstilo,
+    avisar
+  })
   const { infoPortada, cambiarPortada, deshacerPortada, lineaDelProyecto, ajustesDelDialogo, aplicarPortada } =
-    portadaDelEditor({ app, corriendo, leerDocumento, portadaDelExport, papelera, ejecutarPortada, avisar })
-
-  /**
-   * `unir.py` busca la portada dentro de su carpeta, y la de un video suelto está con las de su estilo: se le deja una
-   * copia de la de ahora, con su fecha (la clave del export la mira), o ninguna si ya no hay.
-   */
-  async function traerPortada(proyecto: string): Promise<void> {
-    const suyo = videoDeCarpeta(proyecto)
-    if (!suyo) return
-    const dir = join(proyecto, 'portada')
-    rmSync(dir, { recursive: true, force: true })
-    const portada = portadaDe(suyo.padre, suyo.video.nombre)
-    if (!portada) return
-    const copia = join(dir, `${suyo.video.nombre}${extname(portada)}`)
-    await copiarA(portada, copia)
-    const { atime, mtime } = statSync(portada)
-    await utimes(copia, atime, mtime)
-  }
-
-  async function lanzarRearme(
-    proyecto: string,
-    cardId: string | undefined,
-    opts?: { formato?: unknown; exportar?: unknown; audio?: PedidoAudio }
-  ): Promise<{ ok: true } | { error: string; status: number }> {
-    const info = await fuentesDeProyecto(proyecto)
-    // Las fuentes declaradas las lee `unir.py` de `recortes.json`: aquí solo las descubiertas (las copias `maestro-*`).
-    const clips = info.fuentes.filter((f) => !f.tipo)
-    if (!clips.length && !info.declara)
-      return { error: 'Ese proyecto no tiene clips o video para exportar.', status: 404 }
-    if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4')))
-      return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
-    if (!existsSync(unir)) return { error: 'No encuentro unir.py en las skills.', status: 500 }
-
-    const plan = await planDelExport(proyecto, cardId, info, opts?.formato)
-    if (!plan.estilo) return { error: 'No sé de qué estilo es este video.', status: 400 }
-    const { card, estilo, nombre, formato } = plan
-    const exportPreset = normalizarExport(opts?.exportar) ?? plan.exportar
-    // Solo el audio (Spec 15.L): el archivo que deja, junto al MP4, y el audio pedido tiene que estar en la línea.
-    const audio = opts?.audio
-    if (audio?.audioId && !normalizarAudios(recortesCrudos(proyecto)).some((a) => a.id === audio.audioId))
-      return { error: `No hay un audio «${audio.audioId}» en la línea de tiempo.`, status: 400 }
-    const salidaAudio = audio ? salidaDeAudio(plan.salida, audio) : undefined
-    // Aquí, tras lo último que espera (`formaDe`) y antes de marcarlo: dos «Exportar» seguidos no lanzan dos rearmes.
-    if (corriendo.has(proyecto)) return { error: 'Ya se está exportando este video.', status: 409 }
-    if (regenerando.has(proyecto))
-      return { error: 'Se está regenerando una línea de voz: exporta cuando termine.', status: 409 }
-    const python = rutaPython()
-    const revision = join(proyecto, 'revision')
-    mkdirSync(revision, { recursive: true })
-    const audiosTraidos = traerAudios(proyecto)
-    // Las escenas que no dicen su guion (Spec 15.F): las del MP4 que hay, hasta que este export acabe bien con las suyas.
-    let escenas = estadoDe(proyecto).escenas
-    const distintas: EscenaDistinta[] = []
-    sinEscribir.delete(proyecto)
-    const log = createWriteStream(join(revision, 'rearmar.log'))
-    // Sin quien lo escuche, un error del stream (un disco lleno) tumbaría el servidor.
-    let falloLog: unknown
-    log.on('error', (e) => {
-      falloLog ??= e
-    })
-    // Lo último que se anotó, por si el archivo no se puede escribir.
-    let cola = ''
-    const anotar = (t: string | Buffer) => {
-      log.write(t)
-      cola = (cola + String(t)).slice(-4000)
-    }
-    const extraArgs = [
-      ...(exportPreset?.resolucion ? ['--resolucion', exportPreset.resolucion] : []),
-      ...(exportPreset?.fps ? ['--fps', String(exportPreset.fps)] : []),
-      ...(exportPreset?.bitrate ? ['--bitrate', exportPreset.bitrate] : []),
-      ...(exportPreset?.codec ? ['--codec', exportPreset.codec] : []),
-      ...(exportPreset?.audioBitrate ? ['--audiobitrate', exportPreset.audioBitrate] : []),
-      ...argsSoloAudio(audio),
-      ...(audiosTraidos ? ['--audios', audiosTraidos] : [])
-    ]
-
-    const exportacion: Exportacion = { cancelado: false, cerrado: false }
-    corriendo.set(proyecto, exportacion)
-    // Dónde dibuja `unir.py` las máscaras de los efectos. La borra él al acabar, y aquí `acabar`: a uno cancelado se le
-    // mata y no llega a borrarla.
-    const mascaras = join(tmpdir(), `hermit-efectos-${randomUUID()}`)
-    const inicio = Date.now()
-    let ultimaEtapa = 'Iniciando'
-    // El avance solo sube: el de `final.py` y el de `unir.py` van en tramos distintos de la barra, y nada vuelve atrás.
-    let ultimoPct = 0
-    let restan: number | undefined
-    const etapas: EtapaRearme[] = []
-    const guardarEstado = (patch: Partial<Estado>) => {
-      // Un avance que llega cuando ya acabó no vuelve a dejarlo «corriendo».
-      if (exportacion.cerrado && !patch.estado) return
-      const est: Estado = {
-        estado: 'corriendo',
-        inicio,
-        progreso: ultimoPct,
-        etapa: ultimaEtapa,
-        etapas,
-        ...(restan === undefined ? {} : { restan }),
-        ...(salidaAudio ? { salidaAudio } : {}),
-        ...(escenas?.length ? { escenas } : {}),
-        ...patch
-      }
-      try {
-        guardar(join(revision, 'rearmar.json'), JSON.stringify(est))
-        const falta = sinEscribir.get(proyecto)
-        if (falta) falta.estado = undefined
-      } catch {
-        sinEscribir.set(proyecto, { ...sinEscribir.get(proyecto), estado: est })
-      }
-      avisar?.({ type: 'recortes', proyecto, evento: 'render', estado: est })
-    }
-
-    // En los estilos del motor (post con `final.py`) la composición lee `public/edicion.json`: si `src/` o `public/`
-    // quedaron más nuevos que el MP4 hay que re-dibujarla primero —las copias `maestro-*` y el `--fuentes` se arman
-    // después, ya sobre el video nuevo— y luego `unir.py` aplica audio, textos y el preset. Un solo «Exportar MP4».
-    // Un video suelto no: el `final.py` rehace la carpeta entera, con los demás.
-    const final = info.modo === 'post' && !videoDeCarpeta(proyecto) ? finalDelEstilo(card) : undefined
-    const necesitaRender = !!final && renderViejo(proyecto)
-    const pctUnir = (p: number) =>
-      necesitaRender ? Math.min(99, 65 + Math.round((p / 100) * 35)) : Math.min(99, Math.max(0, p))
-
-    /**
-     * Cómo acaba un export, siempre: cierra el registro, espera a que esté entero en el disco (o a que no se pueda
-     * escribir) y solo entonces guarda el estado final. Sin `final`, acabó con error. Uno cancelado queda
-     * «interrumpido», con el MP4 de antes igual (`unir.py` solo lo reemplaza al acabar). Un programa que no arranca
-     * avisa dos veces (`error` y `close`): cuenta la primera.
-     */
-    const acabar = async (final: Partial<Estado> = {}) => {
-      if (exportacion.cerrado) return
-      exportacion.cerrado = true
-      const como: Partial<Estado> = exportacion.cancelado
-        ? { estado: 'interrumpido', cancelado: true, etapa: 'Cancelado' }
-        : { estado: 'error', codigo: -1, ...final }
-      log.end()
-      await finished(log).catch((e) => {
-        falloLog ??= e
-      })
-      if (falloLog)
-        sinEscribir.set(proyecto, {
-          ...sinEscribir.get(proyecto),
-          registro: `${cola.trimEnd()}\nNo se pudo escribir el registro del export: ${mensaje(falloLog)}`
-        })
-      await rm(mascaras, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {})
-      corriendo.delete(proyecto)
-      restan = undefined
-      guardarEstado({ ...como, fin: Date.now() })
-    }
-    /** Un export que no pudo arrancar un programa o preparar lo suyo: el motivo va al registro. */
-    const fallar = (err: unknown) => {
-      if (!exportacion.cerrado) anotar(String(err))
-      return acabar()
-    }
-
-    const continuar = async () => {
-      let maestroDoc: MaestroDoc | null = null
-      let salidaPost = ''
-      if (info.salidaPost) {
-        const previo = leerMaestro(proyecto)
-        salidaPost = plan.salida
-        await traerPortada(proyecto)
-        // Cuando las fuentes son las copias `maestro-*` de la vez anterior, el origen real está en `previo.fuentes`:
-        // tras un `final.py` hay que recopiar desde ahí —la copia quedó con los píxeles del video viejo—.
-        const origenDe = new Map((previo?.fuentes ?? []).map((f) => [resolve(join(proyecto, f.maestro)), f.origen]))
-        // Copiar un MP4 entero lleva su rato: se copia sin detener el servidor, de uno en uno como antes.
-        const fuentesMaestro: MaestroDoc['fuentes'] = []
-        for (const [idx, c] of clips.entries()) {
-          const nomRel = join('revision', `maestro-${dos(idx + 1)}.mp4`)
-          const destAbs = join(proyecto, nomRel)
-          const ya = previo?.fuentes.find((f) => f.nombre === c.nombre)
-          const origen = origenDe.get(resolve(c.ruta)) ?? c.ruta
-          // `c.t` es de cuando llegó la petición: si antes corrió `final.py`, el MP4 ya es otro — se vuelve a mirar.
-          const tAhora = statSync(origen, { throwIfNoEntry: false })?.mtimeMs ?? c.t
-          // Se copia el video nuevo, nunca el que dejó el export de antes: pisaría el original con lo ya editado.
-          // La copia limpia no se toca: el MP4 lleva los textos.
-          const conocido =
-            previo?.limpia ||
-            (ya?.origenMtime && Math.abs(tAhora - ya.origenMtime) <= 25) ||
-            (await esElExportado(previo, origen))
-          if (resolve(origen) !== resolve(destAbs) && !(ya && conocido && existsSync(destAbs)))
-            await copyFile(origen, destAbs)
-          fuentesMaestro.push({ nombre: c.nombre, origen, maestro: nomRel, origenMtime: tAhora })
-        }
-        maestroDoc = {
-          modo: 'post',
-          salida: salidaPost,
-          exportadoMtime: previo?.exportadoMtime,
-          exportado: previo?.exportado,
-          ...(previo?.limpia ? { limpia: true } : {}),
-          fuentes: fuentesMaestro
-        }
-        guardar(join(revision, 'maestro.json'), JSON.stringify(maestroDoc, null, 2))
-        const fuentesJson = join(revision, 'post-fuentes.json')
-        guardar(
-          fuentesJson,
-          JSON.stringify(
-            fuentesMaestro.map((f) => {
-              const ruta = join(proyecto, f.maestro)
-              return { id: f.nombre, ruta, archivos: archivosDelVideo(proyecto, ruta) }
-            })
-          )
-        )
-        extraArgs.push('--post', '--fuentes', fuentesJson, '--salida', salidaPost)
-        if (previo?.limpia) extraArgs.push('--con-subtitulos')
-      }
-
-      // Si se canceló mientras se copiaban las fuentes, no se lanza.
-      if (exportacion.cancelado) return acabar()
-      anotar(
-        `unir.py ${nombre} --estilo ${estilo} --formato ${formato}${extraArgs.length ? ' ' + extraArgs.join(' ') : ''}\n`
-      )
-      const proc = spawn(
-        python,
-        [...BANDERAS, unir, nombre, '--estilo', estilo, '--en', proyecto, '--formato', formato, ...extraArgs],
-        // `HERMIT_RENDER=editor`: la puerta del guion no para el export, dice qué escenas no coinciden.
-        {
-          windowsHide: true,
-          detached: APARTE,
-          env: { ...process.env, HERMIT_RENDER: 'editor', HERMIT_EFECTOS: mascaras }
-        }
-      )
-      exportacion.proc = proc
-      if (necesitaRender) guardarEstado({ progreso: 66, etapa: 'Rearmando video' })
-      let bufOut = ''
-      let motivo = ''
-      proc.stdout?.on('data', (t) => {
-        const s = String(t)
-        anotar(s)
-        bufOut += s
-        const lines = bufOut.split(/\r?\n/)
-        bufOut = lines.pop() ?? ''
-        for (const ln of lines) {
-          const falta = leerResta(ln)
-          if (falta !== undefined) {
-            restan = falta ?? undefined
-            guardarEstado({})
-            continue
-          }
-          const dicho = leerMotivo(ln)
-          if (dicho) {
-            motivo = dicho
-            continue
-          }
-          const distinta = leerEscenaDistinta(ln)
-          if (distinta) {
-            distintas.push(distinta)
-            continue
-          }
-          const l = leerLineaUnir(ln)
-          if (!l) continue
-          if ('terminada' in l) etapas.push(l.terminada)
-          else {
-            ultimoPct = Math.max(ultimoPct, pctUnir(l.progreso))
-            ultimaEtapa = l.etapa
-          }
-          guardarEstado({})
-        }
-      })
-      proc.stderr?.on('data', anotar)
-      proc.on('close', async (codigo) => {
-        if (exportacion.cerrado || exportacion.cancelado) return acabar()
-        if (codigo === 0 && maestroDoc && salidaPost) {
-          try {
-            const { mtimeMs, size } = statSync(salidaPost)
-            const anotado = (exportado?: MaestroDoc['exportado']) =>
-              guardar(
-                join(revision, 'maestro.json'),
-                JSON.stringify({ ...maestroDoc, exportadoMtime: mtimeMs, exportado }, null, 2)
-              )
-            // La fecha, al momento: si Hermit se cierra mientras se lee el MP4, no pasa por uno nuevo.
-            anotado()
-            olvidarMedidas(proyecto)
-            limpiarRestosPost(proyecto, maestroDoc)
-            anotado({ bytes: size, sha256: await sha256De(salidaPost) })
-          } catch {}
-        }
-        if (codigo === 0) escenas = distintas
-        await acabar({
-          estado: codigo === 0 ? 'listo' : 'error',
-          codigo: codigo ?? -1,
-          ...(codigo !== 0 && motivo ? { motivo } : {}),
-          progreso: codigo === 0 ? 100 : ultimoPct,
-          etapa: codigo === 0 ? 'Completado' : ultimaEtapa
-        })
-        if (codigo === 0) avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
-      })
-      proc.on('error', fallar)
-    }
-
-    const dibujar = (final: string) => {
-      guardarEstado({ progreso: 1, etapa: 'Renderizando video' })
-      // `HERMIT_RENDER=editor`: el render lo pidió la persona desde el Editor, con sus cambios. Un `final.py` que solo
-      // rehace un final ya hecho si se lo piden («El Diff», `--otra-vez`) lo toma como ese pedido
-      // (`docs/agents/editor-clips.md`, «Exportar en modo post»).
-      const p1 = spawn(python, ['-B', '-X', 'utf8', final], {
-        cwd: proyecto,
-        env: { ...process.env, HERMIT_SKILLS: SKILLS, HERMIT_RENDER: 'editor' },
-        windowsHide: true,
-        detached: APARTE
-      })
-      exportacion.proc = p1
-      let buf1 = ''
-      p1.stdout?.on('data', (t) => {
-        const s = String(t)
-        anotar(s)
-        buf1 += s
-        const lines = buf1.split(/\r?\n/)
-        buf1 = lines.pop() ?? ''
-        for (const ln of lines) {
-          const m = /^(\d{1,3}) %/.exec(ln.trim())
-          if (m) {
-            ultimoPct = Math.max(ultimoPct, Math.round((Number(m[1]) / 100) * 65))
-            guardarEstado({})
-          }
-        }
-      })
-      p1.stderr?.on('data', anotar)
-      p1.on('close', (codigo) => {
-        if (exportacion.cerrado || exportacion.cancelado || codigo !== 0) return acabar({ codigo: codigo ?? -1 })
-        ultimaEtapa = 'Rearmando video'
-        continuar().catch(fallar)
-      })
-      p1.on('error', fallar)
-    }
-
-    try {
-      if (necesitaRender && final) dibujar(final)
-      else {
-        guardarEstado({ progreso: 2, etapa: info.salidaPost ? 'Preparando exportación' : 'Analizando clips' })
-        await continuar()
-      }
-    } catch (err) {
-      await fallar(err)
-      throw err
-    }
-    return { ok: true }
-  }
+    portadaDelEditor({ app, corriendo: exportando, leerDocumento, portadaDelExport, papelera, ejecutarPortada, avisar })
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const q = url.searchParams.get('sesion') ?? ''
@@ -1555,7 +931,7 @@ export function recortes(
     if (esGet) {
       // Al abrir el proyecto (la primera lectura del Editor, aún sin historial de deshacer) se borran las copias del
       // panel Medios que ya no usa ningún audio guardado. Nunca mientras se exporta: el export las está leyendo.
-      if (url.searchParams.get('abrir') === '1' && !corriendo.has(proyecto)) await limpiarCopias(proyecto)
+      if (url.searchParams.get('abrir') === '1' && !exportando.has(proyecto)) await limpiarCopias(proyecto)
       // Antes de leer: si algo cambia a mitad de la lectura, la marca es la vieja y el siguiente guardado vuelve a leer.
       const huella = huellaGuardada(proyecto)
       const { modo, clips } = await clipsMedidos(proyecto)
@@ -2051,16 +1427,8 @@ export function recortes(
 
     // Cancelar el export en curso: responde al momento; el estado pasa a «interrumpido» cuando ya no queda nada vivo.
     if (esCancelar) {
-      const e = corriendo.get(proyecto)
-      if (!e || e.cerrado) {
-        json(res, 409, { error: 'No se está exportando este video.' })
-        return true
-      }
-      if (!e.cancelado) {
-        e.cancelado = true
-        pararExport(e)
-      }
-      json(res, 200, { ok: true })
+      if (cancelar(proyecto)) json(res, 200, { ok: true })
+      else json(res, 409, { error: 'No se está exportando este video.' })
       return true
     }
 
@@ -2073,10 +1441,4 @@ export function recortes(
     return (json(res, 200, { ok: true }), true)
   }
   return { api }
-}
-
-/** El ancho y alto del video, para saber si es vertical u horizontal; horizontal si ffprobe no lo sabe. */
-async function formaDe(video: string): Promise<'vertical' | 'horizontal'> {
-  const { w, h } = await tamanoDelVideo(video).catch(() => ({ w: 0, h: 0 }))
-  return h > w ? 'vertical' : 'horizontal'
 }
