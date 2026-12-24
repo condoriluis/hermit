@@ -1,14 +1,16 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { mensaje } from '../../shared/errores.ts'
+import type { AgentEvent } from '../../shared/types'
 import { snapTiempo, type SnapshotEdicion } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
 import { api, bajarArchivo } from './api'
 import { pideImagenes } from './biblioteca-imagenes'
 import { type Edicion, type EntradaEdicion, type FraseEdicion, SIN_LEER, type SubEdicion, useEdicion } from './edicion'
 import { deshaceElCampo, destinoCabezal } from './editor-teclas'
-import type { Pasos } from './Etapas'
+import { eventos, useDeEventos } from './eventos'
 import { Icono } from './Iconos'
+import { buildTimeline } from './items'
 import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type TextoClip } from './LineaDeTiempo'
 import { type ControlMonitor, MonitorRecortes } from './RecortesClip' // videos de clips: recorte manual
 import {
@@ -2299,7 +2301,7 @@ export function Editor(props: PropsDeVideo) {
   const escenaEdicion = elegida ? clips.find((c) => c.id === elegida)?.escena : undefined
 
   // Donde trabaja el agente (El Diff): se marca su escena, sin mover el cabezal.
-  const foco = useFoco(guion, tomas, p.items)
+  const foco = useFoco(sessionId, guion, tomas, !!card.editor)
   const sinEscenas =
     m.motor?.armando && !m.info
       ? 'Preparando el video en vivo…'
@@ -4392,12 +4394,14 @@ function useSonido(sessionId: string, pistas: Pista[], silencio: boolean) {
   )
 }
 
+const ultimaHerramienta = (events: AgentEvent[]) => buildTimeline(events).findLast((i) => i.kind === 'tool')
+
 /**
  * La escena en la que trabaja el agente: la que acaba de cambiar en el guion (al volver a correrlo, una tanda nueva o un
  * arreglo), o la que nombra su última herramienta (`b21`, su cuadro de revisión, o una imagen que solo usa ella). Gana
  * la que pasó después.
  */
-function useFoco(guion: Guion | undefined, clips: Toma[], items: Pasos['items']): string | undefined {
+function useFoco(sessionId: string, guion: Guion | undefined, clips: Toma[], conGuion: boolean): string | undefined {
   const [foco, setFoco] = useState<string>()
   const antes = useRef<Map<string, string> | undefined>(undefined)
   useEffect(() => {
@@ -4410,19 +4414,21 @@ function useFoco(guion: Guion | undefined, clips: Toma[], items: Pasos['items'])
     antes.current = ahora
   }, [guion])
 
-  const ultima = items.findLast((i) => i.kind === 'tool')
+  // Solo cambia con otra herramienta, no con lo que esa va contestando. Sin guion no hay escenas que nombrar.
+  const ultima = useDeEventos(sessionId, (events) => (conGuion ? ultimaHerramienta(events)?.key : undefined))
   const textos = useMemo(() => clips.map((c) => [c.id, JSON.stringify(c.v)] as const), [clips])
   useEffect(() => {
-    if (ultima?.kind !== 'tool') return
-    const dicho = JSON.stringify(ultima.input ?? '')
+    const h = ultima && ultimaHerramienta(eventos.lista(sessionId) ?? [])
+    if (!h) return
+    const dicho = JSON.stringify(h.input ?? '')
     const ids = new Set(textos.map(([id]) => id))
     const nombrado = [...dicho.matchAll(/\b(b\d{2,3})\b/g)].map((m) => m[1]).find((id) => ids.has(id))
     // Una imagen de public/ que solo usa una escena: la está preparando.
-    const imagen = /[\w.-]+\.(png|jpe?g|webp|mp4)/i.exec(String(ultima.input?.file_path ?? ''))?.[0]
+    const imagen = /[\w.-]+\.(png|jpe?g|webp|mp4)/i.exec(String(h.input?.file_path ?? ''))?.[0]
     const usan = imagen ? textos.filter(([, v]) => v.includes(imagen)) : []
     const id = nombrado ?? (usan.length === 1 ? usan[0][0] : undefined)
     if (id) setFoco(id)
-  }, [ultima?.key])
+  }, [ultima])
   return foco
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import type { Avance } from '../../shared/types'
+import type { AgentEvent, Avance } from '../../shared/types'
 import type { Pasos } from './Etapas'
 import { componentes } from './react-de-prueba'
 
@@ -9,8 +9,13 @@ import { componentes } from './react-de-prueba'
  * cuando no puede dar el archivo no es su texto, y no se enseña ni se copia.
  */
 
-const { montar, jsx, EtapaCuerpo } = await componentes<{ EtapaCuerpo: unknown }>(
-  `export { EtapaCuerpo } from './Etapas'`,
+type Eventos = typeof import('./eventos').eventos
+const { montar, jsx, EtapaCuerpo, usePasos, eventos } = await componentes<{
+  EtapaCuerpo: unknown
+  usePasos: (sessionId: string, avance: Avance | null, working: boolean) => Pasos
+  eventos: Eventos
+}>(
+  `export { EtapaCuerpo, usePasos } from './Etapas'\nexport { eventos } from './eventos'`,
   /^\.\/(Composer|Images|Voz|items)$/
 )
 
@@ -37,7 +42,7 @@ function etapa(t: TestContext, archivos: Archivos, servidor: Record<string, () =
     return servidor[ruta]()
   })
   const e = { nombre: 'Guion', hecha: true, copiar: true, archivos }
-  const p = { etapas: [e], writing: [], recibido: [], state: () => 'hecha', espera: () => false }
+  const p = { etapas: [e], recibido: [], state: () => 'hecha', espera: () => false }
   const pantalla = montar(jsx(EtapaCuerpo, { sessionId: 's', p: p as unknown as Pasos, i: 0 }))
   t.after(pantalla.quitar)
   const ver = async () => {
@@ -115,4 +120,45 @@ test('el prompt de la imagen se pide una vez por versión del archivo', async (t
   poner([{ ruta: 'imagen-prompt.md', t: 2 }])
   assert.match((await ver()).texto, /un perro$/)
   assert.equal(pedidos.length, 2)
+})
+
+test('los pasos son el mismo objeto hasta que cambia algo suyo: un archivo entregado, el avance o si trabaja', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ events: [{ t: 'turn_start', at: 1 }] }))
+  const voz = { nombre: 'Voz', listo: 'voz.wav', espera: 'Graba tu voz', hecha: false, archivos: [] }
+  const guion = { nombre: 'Guion', listo: 'guion.md', hecha: true, hechaEn: 5, archivos: [] }
+  const caso = { avance: { carpeta: '/p', etapas: [guion, voz] } as Avance, trabaja: false }
+  let p!: Pasos
+  function Prueba() {
+    p = usePasos('uno', caso.avance, caso.trabaja)
+    return null
+  }
+  eventos.conexion(true)
+  eventos.abrir('uno', () => true)
+  const pantalla = montar(jsx(Prueba, {}))
+  t.after(pantalla.quitar)
+  /** Si al llegar esto los pasos son los de antes. */
+  const siguen = async (...events: AgentEvent[]) => {
+    const antes = p
+    eventos.llegan('uno', { from: eventos.lista('uno')?.length ?? 0, events })
+    await pantalla.ver()
+    return p === antes
+  }
+  await pantalla.ver()
+  assert.equal(p.state(1), 'espera')
+  assert.equal(
+    await siguen({ t: 'text', id: 'a', delta: 'Hola' }, { t: 'tool', id: 'h', name: 'Bash', input: {} }),
+    true
+  )
+  // Uno de antes de esa etapa no es para ella.
+  assert.equal(await siguen({ t: 'user', text: '"/home/ana/vieja.wav"', at: 3 }), true)
+  assert.equal(await siguen({ t: 'user', text: 'Va: "/home/ana/mi voz.wav"', at: 9 }), false)
+  assert.equal(p.recibido[1], '/home/ana/mi voz.wav')
+  assert.equal(p.state(1), 'recibido')
+  assert.equal(await siguen({ t: 'text', id: 'a', delta: ' otra vez' }), true)
+  caso.trabaja = true
+  assert.equal(await siguen(), false)
+  assert.equal(p.state(1), 'en curso')
+  caso.avance = { ...caso.avance, etapas: [guion, { ...voz, hecha: true }] }
+  assert.equal(await siguen(), false)
+  assert.equal(p.current, -1)
 })

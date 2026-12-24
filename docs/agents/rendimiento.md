@@ -666,6 +666,24 @@ de una Hermit de verdad:
 - El `fsync` de esta máquina virtual no dice lo que cuesta en un disco de verdad: ese número sale de correrlo en la
   computadora del usuario.
 
+## Lo que escribe el agente no dibuja el Editor (Spec 20.K, diciembre, Linux, 4 núcleos, sin GPU)
+
+Cada trozo de texto (hasta 20 por segundo) dibujaba `Estudio`, `Editor` y `LineaDeTiempo` una vez. Con 60 clips, 6 audios
+y 120 subtítulos, el hilo principal por trozo (`TaskDuration`, media de 100 trozos), en tres pasadas:
+
+| Vista     | React         | Antes                 | Después               |
+| --------- | ------------- | --------------------- | --------------------- |
+| Editor    | compilado     | 5,2 · 5,5 · 5,9 ms    | 2,2 · 2,2 · 2,1 ms    |
+| Exportado | compilado     | 5,0 · 5,1 · 5,1 ms    | 4,4 · 4,3 · 4,0 ms    |
+| Editor    | de desarrollo | 29,2 · 27,9 · 27,3 ms | 9,5 · 9,4 · 9,2 ms    |
+| Exportado | de desarrollo | 16,8 · 15,1 · 17,9 ms | 11,5 · 11,5 · 11,4 ms |
+
+- `Estudio` no lee los eventos: los lee quien los pinta (`BotonDelChat`, `FaseCentro`). De ellos solo necesita el archivo
+  que ya entregaste, y para eso está `useDeEventos` (`eventos.ts`), que dibuja cuando cambia lo que se saca de ellos.
+- El Editor va en `memo` (`EditorDelVideo`), y sirve mientras todo lo que recibe sea lo mismo de antes: medir el contexto, que llega varias
+  veces por turno, tampoco lo dibuja. Una prop nueva que se cree en cada dibujo lo deshace.
+- Lo que queda es el chat, que es lo que cambia. `web/src/estudio-renders.test.ts` lo guarda contando dibujos.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del

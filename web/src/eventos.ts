@@ -7,8 +7,8 @@ import { api } from './api'
 
 /**
  * Los eventos de cada hilo, fuera del estado de React. Mientras el agente escribe llegan por el WebSocket hasta veinte
- * veces por segundo, y solo los pintan el chat y el estudio del hilo abierto (`useEventos`): la barra lateral, el
- * compositor y el resto de la app no se vuelven a dibujar con cada trozo. Guarda el abierto y los cuatro últimos que se
+ * veces por segundo, y solo los pintan el chat del hilo abierto y lo poco del estudio que los enseña (`useEventos`): la
+ * barra lateral, el compositor, el Editor y el resto de la app no se vuelven a dibujar con cada trozo. Guarda el abierto y los cuatro últimos que se
  * miraron, ya sin salidas repetidas: volver a uno no descarga su registro otra vez. Lo de un hilo que trabajó sin
  * mirarlo se tira y se pide al abrirlo.
  */
@@ -184,6 +184,18 @@ export function useEventos(id: string): AgentEvent[] | undefined {
   return useSyncExternalStore(
     (f) => oir(id, f),
     () => listas.get(id)
+  )
+}
+
+const SIN_EVENTOS: AgentEvent[] = []
+/**
+ * Lo que `leer` saca de los eventos de un hilo, para quien no los pinta: solo lo vuelve a dibujar cuando eso cambia.
+ * `leer` da un valor simple (un texto, un número) o siempre el mismo objeto: con uno nuevo cada vez, React no pararía.
+ */
+export function useDeEventos<T>(id: string, leer: (events: AgentEvent[]) => T): T {
+  return useSyncExternalStore(
+    (f) => oir(id, f),
+    () => leer(listas.get(id) ?? SIN_EVENTOS)
   )
 }
 
