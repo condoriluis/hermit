@@ -279,7 +279,8 @@ const PROPIAS: Record<string, Record<string, string | null>> = {
   'video-documental/ejemplo/build.py': {
     "os.path.join(json.load(open('kit.json'))['skill'], 'components')": 'video-documental/components'
   },
-  'video-documental/ejemplo/work/prep.py': { SK: 'video-documental/scripts' },
+  'video-documental/ejemplo/work/prep.py': { SK: 'video-documental/scripts', BASE: 'video-base/scripts' },
+  'video-documental/ejemplo/work/pass2_prep.py': { BASE: 'video-base/scripts' },
   // Los procesos de Python de Hermit, que están fuera de las skills.
   'video-base/scripts/voz_viva.py': { 'str(PROCESOS)': '../python/procesos' },
   'video-base/scripts/vectores_vivo.py': { 'str(PROCESOS)': '../python/procesos' }

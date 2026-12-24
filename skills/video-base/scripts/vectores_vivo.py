@@ -27,7 +27,7 @@ PUERTO = Path(tempfile.gettempdir()) / "hermit-vectores.json"
 INACTIVO = 10 * 60
 
 sys.path.insert(0, str(PROCESOS))
-sys.path.append(str(Path(__file__).resolve().parent))  # hermit.py, al final: sus nombres no tapan los de PROCESOS
+sys.path.append(str(Path(__file__).resolve().parent))  # hermit.py y disco.py, al final: sus nombres no tapan los de PROCESOS
 os.chdir(PROCESOS)
 
 import torch  # noqa: E402
@@ -57,12 +57,11 @@ def main() -> None:
     servidor.listen(8)
     servidor.settimeout(60)
     # Carga el modelo antes de anunciarse: el primer pedido ya no espera.
+    from disco import guardar_json
     from hermit import MODELOS as modelos
     if vectores.E5.installed(modelos):
         vectores.encode(["query: hola"], vectores.E5.folder(modelos), "cpu")
-    temporal = PUERTO.with_suffix(".tmp")
-    temporal.write_text(json.dumps({"puerto": servidor.getsockname()[1], "pid": os.getpid()}), encoding="utf-8")
-    temporal.replace(PUERTO)
+    guardar_json(PUERTO, {"puerto": servidor.getsockname()[1], "pid": os.getpid()}, indent=None, salto=False)
     ultimo = time.time()
     while time.time() - ultimo < INACTIVO:
         try:

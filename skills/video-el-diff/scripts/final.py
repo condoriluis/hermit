@@ -41,6 +41,7 @@ from pathlib import Path
 from PIL import Image
 
 from comun import comprobar_disco, enlazar_modulos, ffmpeg, masterizar, reemplazar, sonoridad, turno_render
+from disco import guardar_json  # de video-base, que comun.py pone en sys.path
 
 PEDAZO = 750  # cuadros (25 s): 11,676 cuadros en 16 pedazos para 4 Edge
 BITRATE = 20_000_000  # H.264 a 20 Mbps: VMAF 97 contra el x264 de antes, que pesaba un 25 % más
@@ -230,9 +231,9 @@ def main() -> None:
         with turno_render():
             comprobar_disco(raiz)
             encargo = out / "encargo.json"
-            encargo.write_text(json.dumps({"bitrate": BITRATE, "tramos": [
+            guardar_json(encargo, {"bitrate": BITRATE, "tramos": [
                 {"nombre": n, "desde": a, "hasta": b, "salida": str(v), "tipo": "portada" if n == "00-portada" else "video"}
-                for n, a, b, v in faltan]}), encoding="utf8")
+                for n, a, b, v in faltan]}, indent=None, salto=False, ascii=True)
             try:
                 r = subprocess.run(["node", str(Path(__file__).parent / "render_web.mjs"), str(encargo)], cwd=raiz)
             finally:

@@ -30,6 +30,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from disco import guardar_json  # noqa: E402
+
 CHATGPT = "chatgpt"
 URL = os.environ.get("HERMIT_URL", "http://127.0.0.1:4848").rstrip("/")
 # Lo más que se espera al proveedor: después, quien la pidió ya usó su respaldo.
@@ -65,9 +68,7 @@ def opcion(args: list[str], nombre: str, varias: bool = False):
 
 
 def escribir(estado: Path, datos: dict) -> None:
-    tmp = estado.with_suffix(".tmp")
-    tmp.write_text(json.dumps(datos, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, estado)
+    guardar_json(estado, datos, indent=None)
 
 
 def ffmpeg_o_falla(*args: str) -> None:
