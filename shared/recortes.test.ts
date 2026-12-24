@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   AUDIO_INSERTADO,
+  ajustesDeGanancia,
   argsSoloAudio,
   audioAlInsertar,
   FUNDIDO_AL_FINAL,
+  PASO_GANANCIA,
   gananciaAlFinal,
   normalizarSoloAudio,
   salidaDeAudio,
@@ -1648,6 +1650,84 @@ test('las escenas con voz generada se subtitulan con su guion, donde suena cada 
     { start: VOZ_INICIO, end: 1.3, text: 'Hola.' },
     { start: 1.65, end: 3.65, text: '¿Qué tal?' }
   ])
+})
+
+/**
+ * Lo que devolvió `ganancia_musica` (`pistas.py`), en diezmilésimas, con una voz de 11 s masterizada a −14 LUFS y con sus
+ * pausas, en una música de 12 s con los fundidos de 2,5 y 3 s de Crimen y Política.
+ */
+const GANANCIA_REAL = [
+  '0 200 400 27 24 32 40 50 60 72 85 99 114 124 141 160 109 123 137 154 171 190 211 134 148 163 180 182 180',
+  '198 217 237 184 190 208 226 246 268 292 317 344 374 406 440 440 459 497 538 324 335 362 373 283 299 317',
+  '336 356 376 399 305 294 311 329 349 369 391 414 438 464 492 521 551 584 618 655 693 734 778 823 872 903',
+  '318 336 356 377 399 423 448 474 397 421 446 472 500 529 435 461 488 379 354 375 397 420 445 471 499 528',
+  '311 299 317 335 355 376 398 422 447 473 501 382 360 381 403 427 452 479 293 310 329 348 368 390 413 438',
+  '395 418 435 317 336 356 273 289 306 324 344 364 385 408 315 277 292 309 328 347 368 389 412 436 275 292',
+  '309 327 346 367 288 286 303 320 339 359 381 403 375 397 420 445 472 499 529 560 593 628 654 681 708 737',
+  '767 797 828 269 279 290 300 312 323 335 347 272 249 257 266 275 284 293 302 311 240 193 198 203 209 153',
+  '157 160 164 167 170 173 116 101 102 103 104 104 104 104 103 102 100 98 95 92 87 82 76 69 61 52 41 29 15',
+  '0'
+]
+  .join(' ')
+  .split(' ')
+  .map((n) => Number(n) / 1e4)
+
+const enDb = (g: number) => 20 * Math.log10(g)
+
+test('la envolvente de la música de un estilo se vuelve sus fundidos y su ducking', () => {
+  const r = ajustesDeGanancia(GANANCIA_REAL, 12, [0, 11])
+  assert.ok(r)
+  assert.ok(Math.abs(r.fadeIn - 2.5) <= 0.3, `entra en ${r.fadeIn} s, y el estilo en 2,5`)
+  assert.ok(Math.abs(r.fadeOut - 3) <= 0.3, `sale en ${r.fadeOut} s, y el estilo en 3`)
+  // Con la voz a −14 LUFS el estilo baja la música unos 28 dB, y el Editor hasta 26 (`DUCKING_MAX`).
+  const bajo = GANANCIA_REAL.slice(60, 170).sort((a, b) => a - b)[55]
+  const editor = enDb(factorDucking(r, true))
+  assert.ok(Math.abs(editor - enDb(bajo)) <= 3, `el Editor la baja ${editor} dB y el estilo ${enDb(bajo)}`)
+  // Sin saber dónde suena la voz, lo que baja sigue siendo ducking y no un fundido larguísimo.
+  const sinVoz = ajustesDeGanancia(GANANCIA_REAL, 12)
+  assert.equal(sinVoz?.ducking, r.ducking)
+  assert.ok(Math.abs((sinVoz?.fadeIn ?? 0) - 2.5) <= 0.3 && Math.abs((sinVoz?.fadeOut ?? 0) - 3) <= 0.5)
+})
+
+/** Una envolvente de `dura` segundos con sus fundidos, y `baja` dB menos entre los segundos de `voz`. */
+const envolvente = (dura: number, entra: number, sale: number, baja = 0, voz: [number, number] = [0, 0]) =>
+  Array.from({ length: Math.ceil(dura / PASO_GANANCIA) + 1 }, (_, i) => {
+    const t = i * PASO_GANANCIA
+    const fundido = Math.min(1, entra ? t / entra : 1, sale ? Math.max(0, (dura - t) / sale) : 1)
+    return Math.round(fundido * (t >= voz[0] && t < voz[1] ? 10 ** (baja / 20) : 1) * 1e4) / 1e4
+  })
+
+test('de una envolvente sin voz salen solo los fundidos; con una voz a mitad, también lo que baja en ella', () => {
+  assert.deepEqual(ajustesDeGanancia(envolvente(20, 0.6, 1.6), 20), { fadeIn: 0.6, fadeOut: 1.6 })
+  assert.deepEqual(ajustesDeGanancia(envolvente(20, 0, 0), 20), { fadeIn: 0, fadeOut: 0 })
+  assert.deepEqual(ajustesDeGanancia(envolvente(20, 1, 1.5, -12, [4, 15]), 20, [4, 15]), {
+    fadeIn: 1,
+    fadeOut: 1.5,
+    ducking: 0.75
+  })
+})
+
+test('una envolvente rota, vacía, callada o más corta que la música no da ajustes', () => {
+  const sana = envolvente(10, 1, 1)
+  const rotas: [string, unknown][] = [
+    ['sin ella', undefined],
+    ['null', null],
+    ['un número', 0.5],
+    ['un objeto', { 0: 1 }],
+    ['vacía', []],
+    ['un valor', [1]],
+    ['corta', sana.slice(0, 150)],
+    ['callada', sana.map(() => 0)],
+    ['con un hueco', sana.with(20, null as unknown as number)],
+    ['con un texto', sana.with(20, '0.5' as unknown as number)],
+    ['con NaN', sana.with(20, Number.NaN)],
+    ['negativa', sana.with(20, -0.1)],
+    ['de más de 1', sana.with(20, 1.5)],
+    ['en pares', sana.map((g, i) => [i, g])]
+  ]
+  for (const [que, g] of rotas) assert.equal(ajustesDeGanancia(g, 10, [0, 10]), null, que)
+  assert.equal(ajustesDeGanancia(sana, 0), null)
+  assert.ok(ajustesDeGanancia(sana, 10))
 })
 
 test('leerEscenaDistinta lee la línea de `unir.py`, y nada que no lo sea', () => {

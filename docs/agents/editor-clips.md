@@ -119,11 +119,12 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 - [x] Un proyecto donde no suena nada se exporta (issue 338): una foto sola, la fila de audio en silencio. Lo decide la medida y no la lista de clips: `masterizar.mjs` no toca lo que su medidor no puede medir (no pasa de −70 LUFS, o dura menos de 0,4 s), deja el WAV con su volumen y sale con el código 3; `unir.py` sigue con ese audio y lo dice en el registro («Audio sin masterizar: …»). El MP4 lleva su pista de audio en silencio. Al añadir una canción, el audio de la caché ya no vale y se masteriza.
 - [x] Por qué falló un export (issue 338): si es algo que la persona puede arreglar, `unir.py` lo dice con `_parar`, en una frase corta (`HERMIT_MOTIVO`); el servidor la guarda en `motivo` de `revision/rearmar.json` y el transporte la enseña en lugar de «El rearme falló (1)». Hoy solo la usa «Solo audio» cuando no suena nada, que no deja archivo.
 - [ ] La portada no está en el Editor: `unir.py:1432-1440` la vuelve a poner como primer cuadro y el export dura un cuadro más que la línea de tiempo.
+- [x] El video de un estilo (`--post`) sale con el master de los clips, −14 LUFS y −1 dBTP (15.N): antes, tocar una pista lo dejaba a otro nivel (la voz al 50 %, a −20). Si solo cambió la imagen, pasa igual por él: sobre una mezcla ya masterizada mueve el nivel unas 0,2 dB y retrasa el audio 1 ms, así que no se salta. Una mezcla de golpes cortos y fuertes puede no llegar a −14 sin pasar del pico: en los dos modos sale en lo más cercano (código 4 de `masterizar.mjs`) y el registro lo dice; antes, el export de clips se paraba.
 - [x] Solo el audio (15.L, decisión 8): «Exportar» tiene «Video MP4» y «Solo audio» (WAV sin pérdida o M4A, el AAC del
       MP4, con su calidad), y el inspector de un audio, «Exportar este audio». Pide `POST /api/recortes/rearmar
   {…, soloAudio: 'wav' | 'm4a', audioId?}` y `unir.py --solo-audio <ext> [--audio-id <id>]` deja el archivo junto al MP4
       (`salidaDeAudio`): la mezcla entera en `out/<estilo>-<nombre>.<ext>`, con el grafo y el master del MP4 (−14 LUFS,
-      −1 dBTP; en `--post`, sin master, como el MP4), y en M4A el archivo mismo del audio del MP4, de la caché; un audio en
+      −1 dBTP; también en `--post`), y en M4A el archivo mismo del audio del MP4, de la caché; un audio en
       `out/<estilo>-<nombre>-<id>.<ext>`, el grafo de la mezcla restringido a él (`audio_de_uno`: su recorte, su volumen,
       sus fundidos y su ducking, como suena) y sin master. Sin pista principal, la base es el silencio del proyecto vacío
       (15.H). Ni video, ni capa, ni portada, ni Whisper para subtítulos. El paso del grafo al archivo es uno (`mezclar`),

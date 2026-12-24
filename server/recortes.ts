@@ -81,6 +81,7 @@ import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
 import {
   ajusteBase,
+  ajustesDeGanancia,
   type CambioDeCapa,
   calcularPosiciones,
   cambioDeCapa,
@@ -109,6 +110,7 @@ import {
   normalizarTextos,
   nombraClip,
   proyectarSubtitulos,
+  type RangoVoz,
   renombrarClip,
   rutaDeFuente,
   type SegmentoVoz,
@@ -852,6 +854,13 @@ export function leerDeclaracion(
   const sonido = doc.sonido && typeof doc.sonido === 'object' ? doc.sonido : {}
   pista('dec-voz', 'Voz', sonido.voz, 0, true)
   pista('dec-musica', 'Música', sonido.musica, 1)
+  // La envolvente de la música (`ganancia`), como los fundidos y el ducking de su pista (15.N).
+  const voz = audios.find((a) => a.id === 'dec-voz')
+  const musica = audios.find((a) => a.id === 'dec-musica')
+  if (musica) {
+    const rango: RangoVoz | undefined = voz && [voz.en - musica.en, voz.en + voz.fin - musica.en]
+    Object.assign(musica, ajustesDeGanancia(sonido.musica.ganancia, musica.fin, rango))
+  }
   if (Array.isArray(sonido.sfx)) sonido.sfx.forEach((e: any, i: number) => pista(`dec-sfx-${i}`, 'Efecto', e, 2))
   const capas: any[] = [
     ...(Array.isArray(doc.clips) ? doc.clips : []),

@@ -2759,14 +2759,14 @@ def un_encoder(cache: Cache, archivos: list[Path]) -> None:
         sys.exit("Hay tramos de dos encoders: no se juntan sin recodificar. Exporta otra vez.")
 
 
-def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) -> tuple[Path, bool]:
-    """El audio del video, ya masterizado (salvo `--post`) y en AAC, de la caché si su clave está: el grafo del audio,
-    sus entradas, el FFmpeg, los scripts y la tasa. Así cambiar la capa o la imagen no lo rehace, y cambiar la música no
+def hacer_audio(m: Montaje, cache: Cache, audio_bitrate: str) -> tuple[Path, bool]:
+    """El audio del video, ya masterizado y en AAC, de la caché si su clave está: el grafo del audio, sus entradas, el
+    FFmpeg, los scripts y la tasa. Así cambiar la capa o la imagen no lo rehace, y cambiar la música no
     rehace el video. Devuelve el archivo y si ya estaba."""
     entradas, grafo, salida = m.audio
     archivos = [Path(entradas[k + 1]) for k in range(0, len(entradas), 2)]
     partes = {"version": "audio-21D", "ffmpeg": version_ffmpeg(), "scripts": _huellas(BASE), "grafo": grafo,
-              "entradas": [(str(e), _huella(e)) for e in archivos], "master": masterizar, "tasa": audio_bitrate}
+              "entradas": [(str(e), _huella(e)) for e in archivos], "tasa": audio_bitrate}
     huellas = {k: _clave(v)[:16] for k, v in partes.items()}
     nombre = f"{_clave(*partes.values())}.m4a"
     if cache.tiene(nombre):
@@ -2775,12 +2775,14 @@ def hacer_audio(m: Montaje, cache: Cache, masterizar: bool, audio_bitrate: str) 
     motivo = "nuevo" if cache.sin_cache else _que_cambio(cache.anterior("audio", 0), huellas)
     _linea(f"Audio: se hace; {motivo}")
     tmp = cache.ruta(f"_{nombre}")
-    mezclar(m.audio, cache.carpeta, masterizar, "m4a", audio_bitrate, tmp)
+    mezclar(m.audio, cache.carpeta, True, "m4a", audio_bitrate, tmp)
     return cache.guardar(tmp, nombre, "audio", 0, huellas), False
 
 
-# El código de `masterizar.mjs` cuando la mezcla no se puede medir (el silencio, sobre todo): deja el WAV sin masterizar.
-SIN_MEDIDA = 3
+# Los códigos con que `masterizar.mjs` deja un audio que sirve sin clavar el nivel, y cómo lo dice el registro: el 3, lo
+# que no se puede medir (una foto sola, la fila en silencio), con su volumen; el 4, lo muy dinámico, en lo más cercano a
+# −14 LUFS sin pasar del pico. El export sigue con él; con cualquier otro código, se para.
+AVISOS_MASTER = {3: "Audio sin masterizar", 4: "Audio por debajo del nivel"}
 # El pico (dBFS) del que no pasa lo que está en silencio: el piso del medidor de `masterizar.mjs`.
 PISO_SILENCIO = -70.0
 
@@ -2797,7 +2799,7 @@ def en_silencio(ruta: Path) -> bool:
 def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, formato: str, audio_bitrate: str,
             destino: Path) -> None:
     """Un grafo de audio (sus entradas, sus filtros y su salida) a `destino`, masterizado (−14 LUFS y −1 dBTP,
-    `masterizar.mjs`; lo que no se puede medir, como el silencio, queda sin masterizar) o tal cual, en WAV o en M4A
+    `masterizar.mjs`; lo que no llega sale igual, `AVISOS_MASTER`) o tal cual, en WAV o en M4A
     (AAC a `audio_bitrate`). Es el paso del audio del MP4 (`hacer_audio`) y el del export de solo el audio (Spec 15.L):
     el mismo camino, sin otro. Sus restos van en `carpeta`."""
     entradas, grafo, salida = audio
@@ -2811,9 +2813,8 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
         # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
         r = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
-        if r.returncode == SIN_MEDIDA:
-            # Una foto sola, la fila en silencio: el MP4 lleva su pista de audio igual, sin masterizar.
-            _linea(f"Audio sin masterizar: {r.stderr.strip()}")
+        if r.returncode in AVISOS_MASTER:
+            _linea(f"{AVISOS_MASTER[r.returncode]}: {r.stderr.strip()}")
         else:
             sys.stderr.write(r.stderr)
             r.check_returncode()
@@ -3956,9 +3957,8 @@ def exportar_audio(montaje: Montaje, formato: str, audio_id: str | None, extras:
                    voz_rangos: list[tuple[float, float]], largo: float, es_post: bool, audio_bitrate: str, cache: Cache,
                    revision: Path, destino: Path) -> None:
     """El export de solo el audio (Spec 15.L) a `destino`. La mezcla entera es el audio del MP4: el mismo grafo y el
-    mismo master (no en `--post`, como el MP4); en M4A, el archivo mismo que lleva el MP4, de la caché. Un audio
-    (`audio_id`) es ese grafo restringido a él (`audio_de_uno`), sin master: suena como en el Editor. Si no suena nada,
-    lo dice y no deja archivo."""
+    mismo master; en M4A, el archivo mismo que lleva el MP4, de la caché. Un audio (`audio_id`) es ese grafo restringido
+    a él (`audio_de_uno`), sin master: suena como en el Editor. Si no suena nada, lo dice y no deja archivo."""
     tmp = destino.with_name(f"_{destino.name}")
     _emitir_progreso(40, "Mezclando el audio")
     if audio_id:
@@ -3967,10 +3967,10 @@ def exportar_audio(montaje: Montaje, formato: str, audio_id: str | None, extras:
             sys.exit(f"No hay un audio «{audio_id}» que suene en la línea de tiempo.")
         mezclar(audio_de_uno(propios, voz_rangos, largo, not es_post), revision, False, formato, audio_bitrate, tmp)
     elif formato == "m4a":
-        hecho, _ = hacer_audio(montaje, cache, not es_post, audio_bitrate)
+        hecho, _ = hacer_audio(montaje, cache, audio_bitrate)
         shutil.copyfile(hecho, tmp)
     else:
-        mezclar(montaje.audio, revision, not es_post, formato, audio_bitrate, tmp)
+        mezclar(montaje.audio, revision, True, formato, audio_bitrate, tmp)
     if en_silencio(tmp):
         tmp.unlink()
         _parar("Ese audio no suena: quítale el silencio o súbele el volumen." if audio_id else
@@ -4615,7 +4615,7 @@ def main() -> None:
     # lo que tardó él; la del video cuenta desde aquí.
     def solo_audio() -> Path:
         desde = time.perf_counter()
-        hecho, guardado = hacer_audio(montaje, cache, not es_post, audio_bitrate)
+        hecho, guardado = hacer_audio(montaje, cache, audio_bitrate)
         _etapa("Audio", desde, "de la caché" if guardado else "")
         return hecho
 
