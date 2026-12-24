@@ -1290,9 +1290,10 @@ def _redondo(x: Fraction) -> int:
 
 
 def _cuadro(t: float, fps: int) -> int:
-    """El primer cuadro de la rejilla de `fps` en o después de `t`, escrito como va en el grafo (milésimas): el que un
-    `trim` que empieza o acaba en `t` deja o quita."""
-    return math.ceil(Fraction(f"{t:.3f}") * fps)
+    """El primer cuadro de la rejilla de `fps` en o después de `t`: el que un `trim` que empieza o acaba en `t` deja o
+    quita. Un `t` que ya es de un cuadro (el corte automático, 68/30 s) es ese: escrito en milésimas (2,267) era el
+    siguiente, y el MP4 duraba un cuadro más que la línea por cada clip (Spec 15.F)."""
+    return math.ceil(Fraction(f"{t:.6f}") * fps - Fraction(1, 1000))
 
 
 def segundos(texto: str) -> float:
@@ -1445,8 +1446,8 @@ def dentro(segs: list[list[float]], a: float, t: float) -> float:
 
 
 def recorte_txt(segs: list[list[float]], total: float) -> str:
-    """La nota del renglón de `transcripcion.txt`: el primer y último segundo que quedan (el `finAuto` del editor
-    lee el último) y cuántos pedazos se cortaron del medio."""
+    """La nota del renglón de `transcripcion.txt`: el primer y último segundo que quedan y cuántos pedazos se cortaron
+    del medio. Con un decimal, para leerla: el corte exacto está en `transcripcion-clips.json`."""
     a0, b1 = segs[0][0], segs[-1][1]
     if len(segs) == 1 and a0 <= 0.01 and b1 >= total - 0.01:
         return ""
@@ -2507,9 +2508,11 @@ def subs_de_segmentos(segmentos: list[dict]) -> list[dict]:
     return out[:200]
 
 
-# Lo que se oyó en cada clip (Spec 15.E), por su id: `{"huella", "segmentos"}`, en segundos del clip y con la huella
-# del clip (`_huella`). Lo escriben este export (de la caché de Whisper) y los subtítulos automáticos del Editor
-# (`subtitular.py`), y de aquí saca el servidor la pista de subtítulos de un video sin subtítulos guardados.
+# Lo que se oyó en cada clip (Spec 15.E), por su id: `{"huella", "segmentos", "fin"}`, en segundos del clip y con la
+# huella del clip (`_huella`). `fin` es su corte automático (`corte`, Spec 15.F): solo lo escribe este export, y una
+# escena TTS lleva solo la huella y su `fin` (nada se transcribió). Lo demás lo escriben este export (de la caché de
+# Whisper) y los subtítulos automáticos del Editor (`subtitular.py`), y de aquí saca el servidor la pista de subtítulos
+# de un video sin subtítulos guardados.
 TRANSCRIPCIONES = "transcripcion-clips.json"
 # Lo menos que dura una línea de subtítulos en pantalla: `MIN_LINEA_SUB` de shared/recortes.ts (un test fija las dos).
 MIN_LINEA_SUB = 0.1
@@ -3467,11 +3470,26 @@ def _sigue(registro: Path, clave: str, final: Path) -> bool:
             and r.get("tamano") == st.st_size and r.get("mtime_ns") == st.st_mtime_ns)
 
 
-def _apuntar(registro: Path, clave: str, final: Path) -> None:
+def _escenas(registro: Path) -> list[dict]:
+    """Las escenas de ese MP4 que no dicen lo de su guion: solo las tiene uno que exportó el Editor."""
+    try:
+        return json.loads(registro.read_text(encoding="utf-8")).get("escenas") or []
+    except (OSError, ValueError):
+        return []
+
+
+def _emitir_escenas(escenas: list[dict]) -> None:
+    """Una línea por escena que no dice lo de su guion, para el aviso del Editor (`leerEscenaDistinta` de
+    shared/recortes.ts). Solo ASCII: el servidor lee la salida a trozos, y uno podría partir una tilde."""
+    for e in escenas:
+        _linea("HERMIT_GUION: " + json.dumps(e))
+
+
+def _apuntar(registro: Path, clave: str, final: Path, escenas: list[dict]) -> None:
     st = final.stat()
     tmp = registro.with_name(registro.name + ".tmp")
-    tmp.write_text(json.dumps({"clave": clave, "salida": str(final), "tamano": st.st_size, "mtime_ns": st.st_mtime_ns}),
-                   encoding="utf-8")
+    tmp.write_text(json.dumps({"clave": clave, "salida": str(final), "tamano": st.st_size, "mtime_ns": st.st_mtime_ns,
+                               **({"escenas": escenas} if escenas else {})}), encoding="utf-8")
     os.replace(tmp, registro)
 
 
@@ -3576,7 +3594,13 @@ def main() -> None:
     hecho.with_name(f"_{hecho.name}").unlink(missing_ok=True)
     registro = revision / (REGISTRO_AUDIO if solo_audio else REGISTRO)
     clave = clave_exportar(sys.argv[1:], PROYECTO, clips, encoder_medido(), PROCESOS)
-    if "--sin-cache" not in sys.argv and _sigue(registro, clave, hecho):
+    # El «Exportar» del Editor corre con HERMIT_RENDER=editor (`server/recortes.ts`): la persona ve el video y decide, así
+    # que la puerta del guion le avisa y no lo para (Spec 15.F). Va en el entorno y no en una bandera para no cambiar la
+    # clave. Un MP4 con escenas que no dicen lo suyo solo lo reutiliza el Editor: a mano, la puerta vuelve a mirar.
+    del_editor = os.environ.get("HERMIT_RENDER") == "editor"
+    distintas = _escenas(registro)
+    if "--sin-cache" not in sys.argv and _sigue(registro, clave, hecho) and (del_editor or not distintas):
+        _emitir_escenas(distintas)
         _etapa("Sin cambios", reloj)
         _emitir_progreso(100, "Completado")
         print(f"Nada cambió desde el último export: se reutiliza {hecho}")
@@ -3665,16 +3689,23 @@ def main() -> None:
             _emitir_progreso(8 + int(i / max(1, len(clips)) * 6), f"Analizando clip {i + 1}/{len(clips)}")
             if i < descubiertos and c.stem in tts:
                 voz[i] = tts[c.stem]["segmentos"]
+                oidos[clip_ids_inicial[i]] = {"huella": _huella(c)}
             elif oir(c, clip_ids_inicial[i]) and con_audio(c):
                 voz[i], guardado = oido.de(c, transcribir)
                 reloj = _etapa("Whisper", reloj, c.stem + (" (de la caché)" if guardado else ""))
                 oidos[clip_ids_inicial[i]] = {"huella": _huella(c), "segmentos": [
                     {"start": float(s["start"]), "end": float(s["end"]), "text": str(s["text"])} for s in voz[i]]}
         oido.guardar()
-        # Lo que oyó en cada clip, en sus segundos: la pista de subtítulos del Editor sale de lo mismo (Spec 15.E).
+        # Lo que oyó en cada clip, en sus segundos: la pista de subtítulos del Editor sale de lo mismo (Spec 15.E). Y su
+        # corte automático tal cual, sin redondear: es el que enseña el Editor (Spec 15.F).
+        cortes = [corte(c, p) for c, p in zip(clips, voz)]
+        for cid, fin in zip(clip_ids_inicial, cortes):
+            if cid in oidos:
+                oidos[cid]["fin"] = fin
         guardar_transcripciones(revision, oidos)
         _emitir_progreso(14, "Preparando montaje")
-        cortes = [duracion(c) if "--sin-recortar" in sys.argv else corte(c, p) for c, p in zip(clips, voz)]
+        if "--sin-recortar" in sys.argv:
+            cortes = [duracion(c) for c in clips]
     for i, c in enumerate(clips):
         cid = clip_ids_inicial[i]
         if cid in hasta:
@@ -3939,14 +3970,17 @@ def main() -> None:
         (revision / "sospechosas.txt").write_text(
             "\n\n".join(f"{n}: esperaba «{e}»\n   oyó «{d or '(nada)'}»\n   acuerdo {r:.0%} del guion, {p:.0%} limpio" for n, e, d, r, p in malas) + "\n",
             encoding="utf-8", newline="\n")
-        if "--forzar" not in sys.argv:
+        if "--forzar" not in sys.argv and not del_editor:
             print("Escenas que no dicen lo del guion:")
             for n, e, d, r, p in malas:
                 print(f"  {n}: «{e}» → se oyó «{d or '(nada)'}»")
             sys.exit("Regenera esos clips y vuelve a unir (o pasa --forzar si están bien de verdad).")
-        print("Se siguen con --forzar: las escenas listadas saldrán con lo que se oyó.")
+        print("Se sigue: las escenas de revision/sospechosas.txt saldrán con lo que se oyó.")
     elif not es_post and (revision / "sospechosas.txt").exists():
         (revision / "sospechosas.txt").unlink()  # montaje limpio: no queda una lista vieja de un intento anterior
+    # Una vez por escena, aunque esté dos veces en la línea (una copia).
+    distintas = list({n: {"clip": n, "guion": e, "oido": d} for n, e, d, _, _ in malas}.values()) if del_editor else []
+    _emitir_escenas(distintas)
 
     res_str = sys.argv[sys.argv.index("--resolucion") + 1] if "--resolucion" in sys.argv else str(exportar_cfg.get("resolucion") or "1080p")
     lado = {"720p": 720, "1080p": 1080, "1440p": 1440, "4k": 2160}.get(res_str, 1080)
@@ -4036,7 +4070,7 @@ def main() -> None:
     if solo_audio:
         exportar_audio(montaje, solo_audio, audio_id, audios_extra_final, voz_rangos, largo, es_post, audio_bitrate,
                        cache, revision, hecho)
-        _apuntar(registro, clave, hecho)
+        _apuntar(registro, clave, hecho, distintas)
         _etapa("Audio", reloj)
         _emitir_progreso(100, "Completado")
         print(f"Listo: {hecho}")
@@ -4158,7 +4192,7 @@ def main() -> None:
     if overlays_mov is None and (subs_overlay or textos_extra):
         print("Los subtítulos salieron con ASS porque Remotion falló: el próximo export no reutiliza este MP4.")
     else:
-        _apuntar(registro, clave, final)
+        _apuntar(registro, clave, final, distintas)
     _emitir_progreso(100, "Completado")
     print(f"Listo: {final}")
     if not es_post:
