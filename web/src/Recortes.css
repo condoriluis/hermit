@@ -364,50 +364,60 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Las escenas que no dicen su guion (Spec 15.F), en su propia línea del transporte: los nombres siempre, y al abrirlo,
-   lo que pide el guion y lo que se oye en cada una. */
+/* Las escenas que no dicen su guion (Spec 15.F), en una línea entre el monitor y el transporte. La lista se abre hacia
+   arriba, encima del monitor y con su propio desplazamiento: no le quita sitio a la imagen (`AvisoGuion`). */
 .rec-guion {
-  flex: 1 1 100%;
-  min-width: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--warn-border);
-  border-radius: var(--radio);
-  background: var(--warn-soft);
+  position: relative;
+  flex: none;
+  margin: 0 16px 8px;
   line-height: 1.4;
 }
-.rec-guion summary {
+.rec-guion-linea,
+.rec-guion-lista {
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radio);
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)) var(--panel);
+}
+.rec-guion-linea {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
+  width: 100%;
+  padding: 6px 10px;
+  color: var(--text);
+  text-align: left;
 }
-.rec-guion summary::after {
-  content: 'Ver';
+.rec-guion-linea > .muted {
   margin-left: auto;
-  color: var(--muted);
 }
-.rec-guion[open] summary::after {
-  content: 'Ocultar';
-}
-.rec-guion .ico {
+.rec-guion-linea .ico {
   width: 14px;
   height: 14px;
   flex: none;
   color: var(--warn);
 }
-.rec-guion p {
-  margin: 6px 0;
+.rec-guion-lista {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.rec-guion ul {
+.rec-guion-lista p {
+  margin: 0 0 6px;
+}
+.rec-guion-lista ul {
   display: grid;
   gap: 6px;
-  max-height: 22vh;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
-.rec-guion li {
+.rec-guion-lista li {
   display: grid;
   overflow-wrap: anywhere;
 }
