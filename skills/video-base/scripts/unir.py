@@ -1145,6 +1145,8 @@ SOFTWARE_A_PROPOSITO = {
                             "hace la portada como un tramo más con su encoder (`hacer_portada`) y no llama a portada.mjs.",
     "portada.mjs: libx265": "Cuando portada.mjs se usa solo sobre un video HEVC que no puede pegar sin recodificar: lo "
                             "recodifica en HEVC, como era, y no en H.264. El export no pasa por aquí (`hacer_portada`).",
+    "unir.py: ffv1": "La máscara de un efecto encima: gris, sin pérdida y solo de sus cuadros distintos, que se lee "
+                     "para componer. Un encoder de hardware cambiaría cuánto tapa cada píxel.",
 }
 
 
