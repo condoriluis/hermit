@@ -2556,6 +2556,22 @@ def _que_cambio(antes: dict | None, ahora: dict[str, str]) -> str:
     return f"cambió: {', '.join(cambio)}" if cambio else "el de la caché estaba dañado o faltaba"
 
 
+# Lo más largo que va un grafo en la línea de comandos: Windows no admite más de 32.767 caracteres en total (Linux, 128 KB
+# por argumento), y unas pocas imágenes o clips con keyframes los pasan. Uno más largo va en un archivo.
+GRAFO_EN_LINEA = 16_000
+
+
+def pasar_grafo(grafo: str, archivo: Path) -> list[str]:
+    """Los argumentos con los que FFmpeg recibe un grafo: en la línea de comandos, como siempre, o escrito en `archivo` si
+    es largo. Desde FFmpeg 7 eso es `-/filter_complex`; antes, `-filter_complex_script`."""
+    if len(grafo) <= GRAFO_EN_LINEA:
+        return ["-filter_complex", grafo]
+    archivo.write_text(grafo, encoding="utf-8", newline="\n")
+    dice = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout
+    version = re.match(r"ffmpeg version n?(\d+)\.", dice)
+    return ["-filter_complex_script" if version and int(version[1]) < 7 else "-/filter_complex", str(archivo)]
+
+
 def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Path | None, filtro: list[str],
                 codificar: list[str], destino: Path, cwd: Path, al_avanzar=None) -> None:
     """El video de un tramo, codificado solo, en `destino` (sin audio). Un FFmpeg monta su imagen y la pasa sin pérdida
@@ -2577,9 +2593,10 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     no cambie de parámetros a la mitad (FFmpeg 9 vuelve a armar sus filtros ahí)."""
     base = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
     croma = ["-chroma_sample_location", "left"] if any(es_imagen(e) for e in entradas) else []
-    montar = subprocess.Popen([*base, *[a for e in entradas for a in ("-i", str(e))], "-filter_complex",
-                               f"{grafo};[vt]{BT709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", "-map", "[vs]", "-pix_fmt",
-                               "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
+    archivo_grafo = destino.with_name(f"{destino.name}.grafo")
+    montar = subprocess.Popen([*base, *[a for e in entradas for a in ("-i", str(e))],
+                               *pasar_grafo(f"{grafo};[vt]{BT709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", archivo_grafo),
+                               "-map", "[vs]", "-pix_fmt", "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
     assert montar.stdout is not None
     capa_in: list[str] = []
     if capa is not None:
@@ -2617,6 +2634,7 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     finally:
         montar.stdout.close()
         montar.wait()
+        archivo_grafo.unlink(missing_ok=True)
     if montar.returncode != 0:
         raise subprocess.CalledProcessError(montar.returncode, "ffmpeg (montaje del tramo)")
     if codifica.returncode != 0:
