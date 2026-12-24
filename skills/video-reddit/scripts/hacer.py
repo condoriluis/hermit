@@ -29,6 +29,7 @@ sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 
 from bancos import Falla, bajar_a, resolver  # noqa: E402
+from disco import guardar_json  # noqa: E402
 from hermit import duracion, transcribir  # noqa: E402
 from momentos import Reloj, hoja, roto  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
@@ -140,7 +141,7 @@ def traer_fondo(material: dict, reloj: Reloj) -> Path:
         except Falla as e:
             sys.exit(f"✗ fondo: {e}")
         sello.parent.mkdir(parents=True, exist_ok=True)
-        sello.write_text(json.dumps({"ref": ref, "url": origen["url"]}, ensure_ascii=False), encoding="utf-8")
+        guardar_json(sello, {"ref": ref, "url": origen["url"]}, indent=None, salto=False)
 
     fuentes = ["# Fuentes", "", "| Archivo | Fuente | Licencia | Revisar derechos |", "|---|---|---|---|"]
     fuentes.append(f"| `public/fondo.mp4` | {origen.get('pagina', ref)} | {origen.get('licencia', '')} | {origen.get('revisar') or '—'} |")
@@ -320,11 +321,15 @@ def main() -> None:
     # 3. Transcripción
     reloj.paso("transcripción…")
     cache = revision / "transcripcion.json"
+    segmentos = None
     if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
-        segmentos = json.loads(cache.read_text(encoding="utf-8"))
-    else:
+        try:
+            segmentos = json.loads(cache.read_text(encoding="utf-8"))
+        except ValueError:
+            print("  la transcripción de antes está dañada: se hace otra vez", flush=True)
+    if segmentos is None:
         segmentos = transcribir(voz).get("segmentos", [])
-        cache.write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        guardar_json(cache, segmentos, salto=False)
 
     # 4. Audio profesional con cues y masterización
     reloj.paso("audio…")

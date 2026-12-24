@@ -14,11 +14,14 @@ Si la autocorrelación no destaca sobre el ruido de la propia envolvente, no hay
 
 Necesita numpy y ffmpeg; cualquier fallo devuelve la lista vacía — el video sale igual que antes.
 """
-import json
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
 
 SR = 22050
 N = 2048          # ventana del análisis (~93 ms)
@@ -102,8 +105,7 @@ def main() -> None:
             salida_json = {"batidos": tiempos, "bpm": bpm}
     except Exception:
         pass  # sin ritmo confiable o sin audio: el montaje queda como siempre
-    with open(salida, "w", encoding="utf-8") as f:
-        json.dump(salida_json, f)
+    guardar_json(salida, salida_json, indent=None, salto=False)
 
 
 if __name__ == "__main__":

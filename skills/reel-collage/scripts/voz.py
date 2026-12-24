@@ -31,6 +31,7 @@ import edge_tts
 import numpy as np
 
 from comun import PROYECTO, ffmpeg
+from disco import guardar_json  # comun.py deja video-base en sys.path
 
 SR = 48000
 HUECO = 0.07  # entre frases: el reel corta casi pegado
@@ -177,8 +178,7 @@ def main() -> None:
     dur = len(audio) / SR
     if voz_studio:
         voz, rate = f"AI Studio {voz_studio}", ""
-    (PROYECTO / "public" / "voz.json").write_text(json.dumps({"voz": voz, "rate": rate, "duracion": round(dur, 3), "frases": salida},
-                                                             ensure_ascii=False, indent=1), encoding="utf8")
+    guardar_json(PROYECTO / "public" / "voz.json", {"voz": voz, "rate": rate, "duracion": round(dur, 3), "frases": salida}, salto=False)
     palabras = sum(len(f["texto"].split()) for f in salida)
     print(f"{voz} {rate}: {dur:.2f} s, {palabras / dur:.2f} palabras/s")
     for f in salida:

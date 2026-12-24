@@ -42,6 +42,7 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 from bancos import Falla, es_local, fuentes_md, traer_items  # noqa: E402
+from disco import guardar_json  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, texto_guion, tiempos_de_escenas  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
@@ -300,12 +301,16 @@ def main() -> None:
     # 2. La transcripción, solo si la voz cambió desde la última vez
     reloj.paso("transcripción…")
     cache = revision / "transcripcion.json"
+    segmentos = None
     if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
-        segmentos = json.loads(cache.read_text(encoding="utf-8"))
-        reloj.nota("transcripcion", "la de antes, la voz no cambió")
-    else:
+        try:
+            segmentos = json.loads(cache.read_text(encoding="utf-8"))
+            reloj.nota("transcripcion", "la de antes, la voz no cambió")
+        except ValueError:
+            print("  la transcripción de antes está dañada: se hace otra vez", flush=True)
+    if segmentos is None:
         segmentos = transcribir(voz).get("segmentos", [])
-        cache.write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        guardar_json(cache, segmentos, salto=False)
 
     # 3. Las imágenes: las rutas del proyecto tal cual; las referencias de banco o URL se bajan
     #    una vez a fuentes/material/ y su licencia queda en FUENTES.md (MATERIAL.md de video-base).

@@ -9,10 +9,10 @@ Escribe `[{"text", "start", "end"}, ...]`, en segundos. Lo que va diciendo («Tr
 por la salida, y el servidor lo enseña tal cual.
 """
 
-import json
 import sys
 from pathlib import Path
 
+from disco import guardar_json
 from hermit import MODELOS, proceso, wav16k
 
 
@@ -27,7 +27,7 @@ def main(video: Path, salida: Path) -> None:
         palabras = proceso("transcribir.py", [str(voz)], {"modelos": str(MODELOS), "alineador": "voxpopuli-es"})["words"]
     finally:
         voz.unlink(missing_ok=True)
-    salida.write_text(json.dumps(palabras, ensure_ascii=False), encoding="utf-8")
+    guardar_json(salida, palabras, indent=None, salto=False)
 
 
 if __name__ == "__main__":

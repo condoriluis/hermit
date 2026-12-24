@@ -28,6 +28,7 @@ SKILL = Path(__file__).resolve().parent.parent
 import os
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
@@ -47,7 +48,7 @@ def crear(destino: Path, horizontal: bool) -> None:
     d = json.loads(m.read_text(encoding="utf-8"))
     if horizontal:
         d["ancho"], d["alto"] = 1920, 1080
-    m.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    guardar_json(m, d, indent=None, salto=False)
     fonts = destino / "public" / "assets" / "fonts"
     fonts.mkdir(parents=True, exist_ok=True)
     for f in TIPOGRAFIAS:
