@@ -210,31 +210,19 @@ function leerForma(file: string): boolean | undefined {
     return undefined
   }
   try {
-    const size = fstatSync(fd).size
-    const cab = Buffer.alloc(16)
-    // Las cajas de arriba, hasta el `moov` (al principio o al final, según quién escribió el MP4).
-    for (let pos = 0; pos + 8 <= size; ) {
-      readSync(fd, cab, 0, 16, pos)
-      let largo = cab.readUInt32BE(0)
-      let salto = 8
-      if (largo === 1) (largo = Number(cab.readBigUInt64BE(8))), (salto = 16)
-      else if (largo === 0) largo = size - pos
-      if (largo < salto) return undefined
-      if (cab.toString('latin1', 4, 8) === 'moov') {
-        const moov = Buffer.alloc(largo - salto)
-        readSync(fd, moov, 0, moov.length, pos + salto)
-        for (const [tipo, trak] of cajas(moov)) {
-          if (tipo !== 'trak') continue
-          const tkhd = [...cajas(trak)].find(([t]) => t === 'tkhd')?.[1]
-          if (!tkhd || tkhd.length < 8) continue
-          // El ancho y el alto (16.16) son lo último del `tkhd`; una pista de audio los tiene en cero.
-          const ancho = tkhd.readUInt32BE(tkhd.length - 8)
-          const alto = tkhd.readUInt32BE(tkhd.length - 4)
-          if (ancho && alto) return alto > ancho
-        }
-        return undefined
-      }
-      pos += largo
+    // El `moov` va al principio o al final, según quién escribió el MP4.
+    const moov = [...cajas(fd, 0, fstatSync(fd).size, true)].find((c) => c.tipo === 'moov')
+    if (!moov) return undefined
+    const medidas = Buffer.alloc(8)
+    for (const trak of cajas(fd, moov.ini, moov.fin)) {
+      if (trak.tipo !== 'trak') continue
+      const tkhd = [...cajas(fd, trak.ini, trak.fin)].find((c) => c.tipo === 'tkhd')
+      if (!tkhd || tkhd.fin - tkhd.ini < 8) continue
+      // El ancho y el alto (16.16) son lo último del `tkhd`; una pista de audio los tiene en cero.
+      if (readSync(fd, medidas, 0, 8, tkhd.fin - 8) < 8) continue
+      const ancho = medidas.readUInt32BE(0)
+      const alto = medidas.readUInt32BE(4)
+      if (ancho && alto) return alto > ancho
     }
   } catch {
   } finally {
@@ -243,13 +231,26 @@ function leerForma(file: string): boolean | undefined {
   return undefined
 }
 
-/** Las cajas de un trozo de MP4: su tipo y su contenido. */
-function* cajas(b: Buffer): Generator<[string, Buffer]> {
-  for (let p = 0; p + 8 <= b.length; ) {
-    const largo = b.readUInt32BE(p)
-    if (largo < 8 || p + largo > b.length) return
-    yield [b.toString('latin1', p + 4, p + 8), b.subarray(p + 8, p + largo)]
-    p += largo
+/** Las cajas que se miran de un tramo: un MP4 trae unas pocas, y uno dañado podría fingir millones. */
+const MAX_CAJAS = 1000
+
+/**
+ * Las cajas de un tramo de un MP4: su tipo y dónde está su contenido. Solo se leen sus cabeceras, así que el largo que
+ * diga una caja dañada no reserva memoria. `arriba`: las del archivo, que pueden medir más de 4 GiB o llegar al final.
+ */
+function* cajas(fd: number, ini: number, fin: number, arriba = false) {
+  const cab = Buffer.alloc(16)
+  for (let pos = ini, n = 0; pos + 8 <= fin && n < MAX_CAJAS; n++) {
+    if (readSync(fd, cab, 0, 16, pos) < 8) return
+    let largo = cab.readUInt32BE(0)
+    let salto = 8
+    if (arriba && largo === 1) {
+      largo = Number(cab.readBigUInt64BE(8))
+      salto = 16
+    } else if (arriba && largo === 0) largo = fin - pos
+    if (largo < salto || (!arriba && pos + largo > fin)) return
+    yield { tipo: cab.toString('latin1', 4, 8), ini: pos + salto, fin: pos + largo }
+    pos += largo
   }
 }
 
@@ -344,10 +345,12 @@ export async function piezasApi(
   if (url.pathname === '/api/piezas' && req.method === 'GET') {
     const porRuta = new Map<string, Pieza>()
     const nombres = imagenes.nombres.todos()
-    for (const c of cards)
-      for (const p of piezasDe(c, sessions))
+    for (const c of cards) {
+      const videos = await videosPorPartes(c, sessions)
+      for (const p of piezasDe(c, sessions, () => videos))
         if (!porRuta.has(p.ruta))
           porRuta.set(p.ruta, p.tipo === 'imagen' && nombres[p.ruta] ? { ...p, titulo: nombres[p.ruta] } : p)
+    }
     const piezas = [...porRuta.values()].sort((a, b) => b.t - a.t)
     return json(res, 200, { piezas, redes: await marcas?.(deTipo(piezas, 'video')) } satisfies PiezasDeTodos)
   }
@@ -512,28 +515,31 @@ export async function piezasApi(
   if (!m || req.method !== 'GET') return false
   const card = cards.find((c) => c.id === m[1])
   if (!card) return json(res, 404, { error: 'No existe' })
-  return json(res, 200, videosDe(card, sessions))
+  return json(res, 200, await videosPorPartes(card, sessions))
 }
 
 /**
  * Cómo se listan las piezas terminadas de una card, según lo que produzca (`produce`). Añadir un tipo es añadir su línea;
  * un `produce` que todavía no tiene lista no aporta piezas.
  */
-const LISTAS: Partial<Record<Produce, (card: Card, sessions: Sessions) => Pieza[]>> = {
-  video: (card, sessions) => videosDe(card, sessions).map((v) => ({ ...v, tipo: 'video' })),
+const LISTAS: Partial<Record<Produce, (card: Card, sessions: Sessions, videos: () => VideoHecho[]) => Pieza[]>> = {
+  video: (_card, _sessions, videos) => videos().map((v) => ({ ...v, tipo: 'video' })),
   articulo: (card, sessions) => articulosDe(card, sessions).map((a) => ({ ...a, tipo: 'articulo' })),
-  imagen: (card, sessions) => [
+  imagen: (card, sessions, videos) => [
     ...imagenesDe(card, sessions).map((i) => ({ ...i, tipo: 'imagen' as const })),
     // Sus videos para las redes (`<nombre>-video.mp4`): piezas de video, para «Mis videos» y sus marcas.
-    ...videosDe(card, sessions).map((v) => ({ ...v, tipo: 'video' as const }))
+    ...videos().map((v) => ({ ...v, tipo: 'video' as const }))
   ],
   presentacion: (card, sessions) => presentacionesDe(card, sessions).map((p) => ({ ...p, tipo: 'presentacion' })),
   publicacion: (card, sessions) => publicacionesDe(card, sessions).map((p) => ({ ...p, tipo: 'publicacion' }))
 }
 
-/** Las piezas terminadas de una card, sea del tipo que sea. Una card sin `produce` es una herramienta: no enseña nada. */
-export function piezasDe(card: Card, sessions: Sessions): Pieza[] {
-  return (card.produce && LISTAS[card.produce]?.(card, sessions)) || []
+/**
+ * Las piezas terminadas de una card, sea del tipo que sea. Una card sin `produce` es una herramienta: no enseña nada.
+ * `videos`: los suyos, si ya se sacaron por partes.
+ */
+export function piezasDe(card: Card, sessions: Sessions, videos = () => videosDe(card, sessions)): Pieza[] {
+  return (card.produce && LISTAS[card.produce]?.(card, sessions, videos)) || []
 }
 
 /**
@@ -573,6 +579,35 @@ export function trabajaEnPieza(cards: Card[], sessions: Sessions, ruta: string):
 
 /** Los videos terminados de un estilo, del más nuevo al más viejo. También los usan las redes (`server/redes/`). */
 export function videosDe(card: Card, sessions: Sessions): VideoHecho[] {
+  const pasos = recorrerVideos(card, sessions)
+  for (;;) {
+    const paso = pasos.next()
+    if (paso.done) return paso.value
+  }
+}
+
+/** Lo que se trabaja seguido, en ms, antes de dejar que el servidor atienda lo demás. */
+const SEGUIDO = 10
+
+/**
+ * Los mismos videos, sin detener el servidor: la primera vez se lee un trozo de cada uno para su huella, y con cientos
+ * eso es más de un segundo. Lo que queda leído lo aprovecha `videosDe`.
+ */
+export async function videosPorPartes(card: Card, sessions: Sessions): Promise<VideoHecho[]> {
+  if (card.produce !== 'video' && card.produce !== 'imagen') return videosDe(card, sessions)
+  const pasos = recorrerVideos(card, sessions)
+  for (;;) {
+    await new Promise((sigue) => setImmediate(sigue))
+    const desde = performance.now()
+    do {
+      const paso = pasos.next()
+      if (paso.done) return paso.value
+    } while (performance.now() - desde < SEGUIDO)
+  }
+}
+
+/** El recorrido de `videosDe`, con una parada por carpeta y por video. */
+function* recorrerVideos(card: Card, sessions: Sessions): Generator<void, VideoHecho[]> {
   // La carpeta de cada hilo sale de su meta. Si dos hilos tienen la misma (uno siguió el episodio de otro), sus videos
   // son del que la hizo, el primero.
   const hilos = new Map<string, SessionMeta>()
@@ -585,10 +620,12 @@ export function videosDe(card: Card, sessions: Sessions): VideoHecho[] {
   const vistos = new Set<string>()
   const videos: VideoHecho[] = []
   for (const folder of carpetasDe(card)) {
+    yield
     const hilo = hilos.get(folder)
     // Los videos de clips (`clips/esc-*.mp4`) se recortan a mano desde «Mis videos» (`/api/recortes`).
     const recortable = !!card.clips && existsSync(join(folder, 'clips'))
     for (const a of terminados(card, folder)) {
+      yield
       const file = join(folder, a.ruta)
       const h = huella(file)
       if (!h || vistos.has(h)) continue
@@ -626,8 +663,10 @@ export function videosDe(card: Card, sessions: Sessions): VideoHecho[] {
       ...(card.videosExtra ? [{ dir: card.videosExtra, patron: '**/*-video.mp4' }] : [])
     ]
     for (const { dir: folder, patron } of donde) {
+      yield
       const hilo = hilos.get(folder)
       for (const a of files(folder, patron)) {
+        yield
         const file = join(folder, a.ruta)
         const imagen = imagenDe(file)
         if (imagen && (statSync(imagen, { throwIfNoEntry: false })?.mtimeMs ?? 0) > a.t) continue
