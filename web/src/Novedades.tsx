@@ -80,7 +80,14 @@ export function Novedades() {
         <img src="/icon.svg" alt="" />
         Novedades <b>Hermit {VERSION}</b>
       </span>
-      <iframe ref={marco} className="nov-marco" src={`/novedades/${VERSION}.html`} title={`Lo nuevo de la ${VERSION}`} allow="autoplay" onLoad={() => marco.current?.focus()} />
+      <iframe
+        ref={marco}
+        className="nov-marco"
+        src={`/novedades/${VERSION}.html`}
+        title={`Lo nuevo de la ${VERSION}`}
+        allow="autoplay"
+        onLoad={() => marco.current?.focus()}
+      />
       <button className="nov-cerrar" onClick={cerrar} aria-label="Cerrar" title="Cerrar (Esc)">
         <Icono de="cerrar" />
       </button>

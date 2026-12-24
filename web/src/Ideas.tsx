@@ -53,7 +53,10 @@ export function Ideas(props: {
   useEffect(() => {
     const on = (e: Event) => {
       const t = (e as CustomEvent<Push>).detail.trabajo
-      if (t) setTrabajando((ids) => (t.estado === 'trabajando' ? [...new Set([...ids, t.canalId])] : ids.filter((i) => i !== t.canalId)))
+      if (t)
+        setTrabajando((ids) =>
+          t.estado === 'trabajando' ? [...new Set([...ids, t.canalId])] : ids.filter((i) => i !== t.canalId)
+        )
       else leerLista()
     }
     addEventListener('hermit-ideas', on)
@@ -68,7 +71,11 @@ export function Ideas(props: {
     if (!elegido) return setError('No hay ningún modelo de Claude disponible.')
     setError('')
     try {
-      const r = await api<{ canalId: string; sesion: SessionMeta }>('/api/ideas/entrevista', { canalId, campo, ...elegido })
+      const r = await api<{ canalId: string; sesion: SessionMeta }>('/api/ideas/entrevista', {
+        canalId,
+        campo,
+        ...elegido
+      })
       setNuevo(false)
       leerLista()
       props.onCanal(r.canalId)
@@ -84,18 +91,20 @@ export function Ideas(props: {
     <div className="ideas">
       {/* La página scrollea a todo lo ancho (la barra en el borde); el contenido va centrado con tope. */}
       <div className="ideas-dentro">
-          <header className="galeria-head ideas-head">
+        <header className="galeria-head ideas-head">
           <div>
             <h1>Ideas</h1>
             {!nuevo && esVertical(actual) ? (
               <p className="muted">
-                Qué video vertical hacer, con evidencia. Hermit busca tu nicho en TikTok y en Instagram, mide cada video contra su cuenta y lee qué piden sus comentarios, y Claude
-                propone ideas con señales de demanda, empaque de nichos vecinos, gancho de 4 P en 3 segundos y el riesgo dicho claro.
+                Qué video vertical hacer, con evidencia. Hermit busca tu nicho en TikTok y en Instagram, mide cada video
+                contra su cuenta y lee qué piden sus comentarios, y Claude propone ideas con señales de demanda, empaque
+                de nichos vecinos, gancho de 4 P en 3 segundos y el riesgo dicho claro.
               </p>
             ) : (
               <p className="muted">
-                Qué video largo hacer, con evidencia. Hermit lee tu nicho en YouTube, mide cada video contra su canal y Claude propone ideas con
-                señales de demanda, empaque de nichos vecinos, gancho de 4 P y el riesgo dicho claro.
+                Qué video largo hacer, con evidencia. Hermit lee tu nicho en YouTube, mide cada video contra su canal y
+                Claude propone ideas con señales de demanda, empaque de nichos vecinos, gancho de 4 P y el riesgo dicho
+                claro.
               </p>
             )}
           </div>
@@ -103,7 +112,11 @@ export function Ideas(props: {
         {canales && (
           <nav className="ideas-canales">
             {canales.map((c) => (
-              <button key={c.id} className={`ideas-canal ${!nuevo && actual?.id === c.id ? 'on' : ''}`} onClick={() => (setNuevo(false), props.onCanal(c.id))}>
+              <button
+                key={c.id}
+                className={`ideas-canal ${!nuevo && actual?.id === c.id ? 'on' : ''}`}
+                onClick={() => (setNuevo(false), props.onCanal(c.id))}
+              >
                 {c.nombre}
                 {esVertical(c) && (
                   <span className="logos" title="TikTok e Instagram">
@@ -114,7 +127,10 @@ export function Ideas(props: {
                 {trabajando.includes(c.id) && <span className="dot running" title="Investigando" />}
               </button>
             ))}
-            <button className={`ideas-canal mas ${nuevo || !canales.length ? 'on' : ''}`} onClick={() => setNuevo(true)}>
+            <button
+              className={`ideas-canal mas ${nuevo || !canales.length ? 'on' : ''}`}
+              onClick={() => setNuevo(true)}
+            >
               + Canal
             </button>
           </nav>
@@ -133,7 +149,14 @@ export function Ideas(props: {
             onEntrevista={entrevistar}
           />
         ) : actual ? (
-          <CanalVista key={actual.id} id={actual.id} {...props} onCambio={leerLista} onBorrado={() => (leerLista(), props.onCanal(undefined))} onEntrevista={entrevistar} />
+          <CanalVista
+            key={actual.id}
+            id={actual.id}
+            {...props}
+            onCambio={leerLista}
+            onBorrado={() => (leerLista(), props.onCanal(undefined))}
+            onEntrevista={entrevistar}
+          />
         ) : (
           canales && <p className="muted">No existe ese canal.</p>
         )}
@@ -176,7 +199,10 @@ function CanalVista(props: {
       setD((x) => x && { ...x, trabajo: p.trabajo! })
       const falta = 3000 - (Date.now() - ultima.current)
       clearTimeout(espera.current)
-      espera.current = setTimeout(() => ((ultima.current = Date.now()), leer()), p.trabajo.estado === 'trabajando' ? Math.max(0, falta) : 0)
+      espera.current = setTimeout(
+        () => ((ultima.current = Date.now()), leer()),
+        p.trabajo.estado === 'trabajando' ? Math.max(0, falta) : 0
+      )
     }
     addEventListener('hermit-ideas', on)
     return () => (removeEventListener('hermit-ideas', on), clearTimeout(espera.current))
@@ -231,9 +257,19 @@ function CanalVista(props: {
           onEntrevista={(canalId, campo) => (setEditando(false), props.onEntrevista(canalId, campo))}
         />
       ) : (
-        <Perfil d={d} vista={vista} filtro={filtro} onFiltro={setFiltro} onEditar={() => setEditando(true)} onBorrar={() => setBorrar(true)} onPreguntar={(campo) => props.onEntrevista(id, campo)} />
+        <Perfil
+          d={d}
+          vista={vista}
+          filtro={filtro}
+          onFiltro={setFiltro}
+          onEditar={() => setEditando(true)}
+          onBorrar={() => setBorrar(true)}
+          onPreguntar={(campo) => props.onEntrevista(id, campo)}
+        />
       )}
-      {d.rendimiento !== undefined && <TusVideos d={d} elegir={elegir} sessions={props.sessions} onHilo={props.onHilo} onCambio={leer} />}
+      {d.rendimiento !== undefined && (
+        <TusVideos d={d} elegir={elegir} sessions={props.sessions} onHilo={props.onHilo} onCambio={leer} />
+      )}
       <Pasos d={d} corriendo={corriendo} />
       <Investigacion d={d} vista={vista} onCambio={leer} filtro={filtro} onFiltro={setFiltro} />
       {d.investigacion?.videos.length ? (

@@ -91,7 +91,13 @@ export function Bienvenida({ version = '' }: { version?: string }) {
   if (!abierta) return null
   return (
     <div className="modal-backdrop" onClick={cerrar}>
-      <div className="modal bienvenida" role="dialog" aria-modal aria-label="Bienvenida" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal bienvenida"
+        role="dialog"
+        aria-modal
+        aria-label="Bienvenida"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="bien-grid">
           <aside className="bien-marca">
             <img src="/icon.svg" alt="" />
@@ -112,60 +118,63 @@ export function Bienvenida({ version = '' }: { version?: string }) {
           </aside>
 
           <div className="bien-pasos">
-        {/* Con uno basta. Con ChatGPT, además, hace las imágenes de los videos. */}
-        <Paso n={1} titulo="Elige con qué trabaja" hecho={claude || chatgpt || opencode}>
-          Conecta al menos un agente; Hermit no te cobra aparte. Todos se conectan en Opciones → Agentes.
-          {OPCIONES.map(({ titulo, nota, agentes }) => (
-            <div className="opcion" key={titulo}>
-              <b>{titulo}</b>
-              <div>
-                <ul>
-                  {agentes.map(([id, nombre]) => (
-                    <li key={id}>
-                      <Logo de={id} nombre={nombre} chico />
-                      {nombre}
-                    </li>
-                  ))}
-                </ul>
-                {nota && <p>{nota}</p>}
-              </div>
-            </div>
-          ))}
-          <CuentaClaude onFalta={(falta) => setClaude(falta === undefined ? undefined : !falta)} />
-          <CuentaChatGPT onFalta={(falta) => setChatgpt(falta === undefined ? undefined : !falta)} />
-          <CuentaOpenCode aviso onFalta={(falta) => setOpencode(falta === undefined ? undefined : !falta)} />
-        </Paso>
-        <Paso n={2} titulo="Prepara tu computadora" hecho={listo}>
-          Los estilos usan unas herramientas (FFmpeg, Python…). Si falta alguna, descárgala aquí; se hace una sola vez.
-          <Requisitos onListo={setListo} />
-        </Paso>
-        {anclada !== null && (
-          <Paso n={3} titulo="Ten Hermit a mano (opcional)" hecho={anclada}>
-            {anclada ? 'Hermit está anclada a la barra de tareas.' : 'Ánclala a la barra de tareas para abrirla con un clic.'}
-            {!anclada && (
-              <div className="anclar">
-                <button className="boton" disabled={anclando} onClick={() => void anclar()}>
-                  {anclando ? 'Windows te pregunta…' : 'Anclar a la barra de tareas'}
-                </button>
-                {sinPermiso && (
-                  <p className="small">
-                    Windows no dejó anclarla desde aquí. Haz clic derecho en el icono de Hermit en la barra de tareas y elige
-                    «Anclar a la barra de tareas».
-                  </p>
+            {/* Con uno basta. Con ChatGPT, además, hace las imágenes de los videos. */}
+            <Paso n={1} titulo="Elige con qué trabaja" hecho={claude || chatgpt || opencode}>
+              Conecta al menos un agente; Hermit no te cobra aparte. Todos se conectan en Opciones → Agentes.
+              {OPCIONES.map(({ titulo, nota, agentes }) => (
+                <div className="opcion" key={titulo}>
+                  <b>{titulo}</b>
+                  <div>
+                    <ul>
+                      {agentes.map(([id, nombre]) => (
+                        <li key={id}>
+                          <Logo de={id} nombre={nombre} chico />
+                          {nombre}
+                        </li>
+                      ))}
+                    </ul>
+                    {nota && <p>{nota}</p>}
+                  </div>
+                </div>
+              ))}
+              <CuentaClaude onFalta={(falta) => setClaude(falta === undefined ? undefined : !falta)} />
+              <CuentaChatGPT onFalta={(falta) => setChatgpt(falta === undefined ? undefined : !falta)} />
+              <CuentaOpenCode aviso onFalta={(falta) => setOpencode(falta === undefined ? undefined : !falta)} />
+            </Paso>
+            <Paso n={2} titulo="Prepara tu computadora" hecho={listo}>
+              Los estilos usan unas herramientas (FFmpeg, Python…). Si falta alguna, descárgala aquí; se hace una sola
+              vez.
+              <Requisitos onListo={setListo} />
+            </Paso>
+            {anclada !== null && (
+              <Paso n={3} titulo="Ten Hermit a mano (opcional)" hecho={anclada}>
+                {anclada
+                  ? 'Hermit está anclada a la barra de tareas.'
+                  : 'Ánclala a la barra de tareas para abrirla con un clic.'}
+                {!anclada && (
+                  <div className="anclar">
+                    <button className="boton" disabled={anclando} onClick={() => void anclar()}>
+                      {anclando ? 'Windows te pregunta…' : 'Anclar a la barra de tareas'}
+                    </button>
+                    {sinPermiso && (
+                      <p className="small">
+                        Windows no dejó anclarla desde aquí. Haz clic derecho en el icono de Hermit en la barra de
+                        tareas y elige «Anclar a la barra de tareas».
+                      </p>
+                    )}
+                  </div>
                 )}
-              </div>
+              </Paso>
             )}
-          </Paso>
-        )}
-        <Paso n={anclada === null ? 3 : 4} titulo="Haz tu primer video">
-          Elige un estilo, escribe el tema o pega un enlace y pulsa <b>↑</b>. Cuando el guion está listo, te pide tu voz: grábala
-          con el celular y súbela en «Tu voz». Al acabar, el video queda en «Mis videos».
-        </Paso>
-        <Paso n={anclada === null ? 4 : 5} titulo="Lo que gasta">
-          Cada video usa parte de los límites de tu plan, que ves en Opciones. Las cifras en dólares son lo que costaría pagado
-          aparte, no lo que se te cobra. Con una llave de API no hay límites: ahí esas cifras son lo que pagas. Los modelos gratis
-          de OpenCode tienen tope, y vuelven solos en unas horas.
-        </Paso>
+            <Paso n={anclada === null ? 3 : 4} titulo="Haz tu primer video">
+              Elige un estilo, escribe el tema o pega un enlace y pulsa <b>↑</b>. Cuando el guion está listo, te pide tu
+              voz: grábala con el celular y súbela en «Tu voz». Al acabar, el video queda en «Mis videos».
+            </Paso>
+            <Paso n={anclada === null ? 4 : 5} titulo="Lo que gasta">
+              Cada video usa parte de los límites de tu plan, que ves en Opciones. Las cifras en dólares son lo que
+              costaría pagado aparte, no lo que se te cobra. Con una llave de API no hay límites: ahí esas cifras son lo
+              que pagas. Los modelos gratis de OpenCode tienen tope, y vuelven solos en unas horas.
+            </Paso>
           </div>
         </div>
 

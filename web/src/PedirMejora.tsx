@@ -23,7 +23,11 @@ export function PedirMejora({ sessions }: { sessions: SessionMeta[] }) {
   useEffect(() => {
     const abrir = (e: Event) => {
       const { hilo, cita } = (e as CustomEvent<{ hilo: string; cita?: string }>).detail
-      setOrigen({ hilo, titulo: sessions.find((s) => s.id === hilo)?.title ?? '', ...(cita?.trim() ? { cita: cita.trim() } : {}) })
+      setOrigen({
+        hilo,
+        titulo: sessions.find((s) => s.id === hilo)?.title ?? '',
+        ...(cita?.trim() ? { cita: cita.trim() } : {})
+      })
     }
     addEventListener(MEJORA_EVENT, abrir)
     return () => removeEventListener(MEJORA_EVENT, abrir)
@@ -53,7 +57,10 @@ export function PedirMejora({ sessions }: { sessions: SessionMeta[] }) {
               </span>
               <div>
                 <h2 id="pm-titulo">Pedir una mejora</h2>
-                <p>Dilo como te salga: se publica en Mejoras de la comunidad, sin este hilo. Si no sabes cómo decirlo, {NOMBRE_AGENTE[agente]} te ayuda con lo que pasó aquí.</p>
+                <p>
+                  Dilo como te salga: se publica en Mejoras de la comunidad, sin este hilo. Si no sabes cómo decirlo,{' '}
+                  {NOMBRE_AGENTE[agente]} te ayuda con lo que pasó aquí.
+                </p>
               </div>
               <button className="pm-cerrar" title="Cerrar (Esc)" onClick={() => setOrigen(null)}>
                 <Icono de="cerrar" />
