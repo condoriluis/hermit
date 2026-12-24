@@ -11,7 +11,8 @@ export type AgentEvent =
   | { t: 'text'; id: string; delta: string; parent?: string }
   /** `at`: cuándo lo guardó el servidor. */
   | { t: 'thinking'; id: string; delta: string; parent?: string; at?: number }
-  | { t: 'tool'; id: string; name: string; input: unknown; parent?: string }
+  /** `at`: cuándo empezó, según el servidor. Los hilos de antes no lo guardaban. */
+  | { t: 'tool'; id: string; name: string; input: unknown; parent?: string; at?: number }
   | { t: 'tool_update'; id: string; output?: string; delta?: string; done?: boolean; error?: boolean; largo?: number }
   /**
    * `caida`: no lo cerró el modelo, se cayó el proceso del agente o el servidor. `costUsd` y `tokens` son lo que gastó el
