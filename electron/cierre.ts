@@ -200,25 +200,25 @@ export function crearCierre(v: VentanaCierre) {
     let hay = await trabajos()
     if (ido) return
     if (sola && hay?.length !== 0) return 'trabaja'
-    for (;;) {
-      const p = !hay
-        ? PREGUNTAS.sinRespuesta(poner)
-        : hay.length
-          ? PREGUNTAS.trabajando(hay, poner)
-          : !poner && !v.sinAviso()
-            ? PREGUNTAS.general()
-            : undefined
-      if (!p) break
-      const r = await preguntar(p)
+    /** Ya se dijo qué se corta, o que no se sabe. */
+    let dicho = false
+    const decir = async () => {
+      if (dicho || hay?.length === 0) return true
+      dicho = true
+      return (await preguntar(hay ? PREGUNTAS.trabajando(hay, poner) : PREGUNTAS.sinRespuesta(poner))).si
+    }
+    if (hay?.length === 0 && !poner && !v.sinAviso()) {
+      const r = await preguntar(PREGUNTAS.general())
       if (ido) return
       if (!r.si) return 'no'
-      if (!p.casilla) break
       if (r.sinAviso) v.callar()
-      // Mientras se lo pensaba pudo empezar algo: eso no se le ha dicho.
+      // Mientras se lo pensaba pudo empezar algo.
       hay = await trabajos()
       if (ido) return
-      if (hay && !hay.length) break
     }
+    const sigue = await decir()
+    if (ido) return
+    if (!sigue) return 'no'
     // Con la página muda ya se dijo que puede perderse lo último.
     if (!muda && v.conPagina()) {
       const faltan = await guardar()
@@ -229,6 +229,12 @@ export function crearCierre(v: VentanaCierre) {
         const r = await (faltan ? preguntar(p) : alSistema(p, false))
         if (ido) return
         if (!r.si) return 'sin-guardar'
+        // Lo mismo aquí: se pudo tardar en contestar.
+        if (!dicho) hay = await trabajos()
+        if (ido) return
+        const sigue = await decir()
+        if (ido) return
+        if (!sigue) return 'no'
       }
     }
     ido = true

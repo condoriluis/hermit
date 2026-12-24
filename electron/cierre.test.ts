@@ -146,7 +146,7 @@ test('trabajando: dice qué se corta, también con «No volver a mostrar»; «Es
   }
 })
 
-test('si algo empieza mientras se piensa la pregunta general, se dice antes de cortarlo', async (t) => {
+test('si algo empieza mientras se piensa una pregunta, se dice antes de cortarlo', async (t) => {
   const v = ventana(t)
   await v.pedir()
   v.trabajos = async () => [AGENTE]
@@ -154,6 +154,19 @@ test('si algo empieza mientras se piensa la pregunta general, se dice antes de c
   assert.deepEqual([v.enPagina?.lista, v.pasos], [[AGENTE], []])
   await v.contestar({ si: true })
   assert.deepEqual(v.pasos, CERRADA)
+
+  // Igual con la de lo que falta guardar.
+  t.mock.timers.reset()
+  const otra = ventana(t)
+  otra.sinAviso = true
+  otra.faltan = ['Lo último de «mi video»']
+  await otra.pedir()
+  assert.equal(otra.enPagina?.titulo, 'Falta guardar un cambio')
+  otra.trabajos = async () => [AGENTE]
+  await otra.contestar({ si: true })
+  assert.deepEqual([otra.enPagina?.lista, otra.pasos], [[AGENTE], ['guarda']])
+  await otra.contestar({ si: true })
+  assert.deepEqual(otra.pasos, CERRADA)
 })
 
 test('el servidor no contesta: se dice, y se puede cerrar igual aunque tampoco conteste al cerrarlo', async (t) => {
