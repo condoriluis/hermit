@@ -1077,6 +1077,24 @@ test('si la foto compartida no vuelve a subir, esa página cuenta como pendiente
   assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p1'], ['p2', 'p3']])
 })
 
+test('lo que se rechazó por perder la foto compartida: se quita, se reintenta y sale con la suya', async (t) => {
+  const todo = await conFoto(t)
+  const { f, estado, cron, sinSueltas, fotos } = todo
+  await compartida(todo, ['p1', 'p2'], alAzar)
+  await cron('11:00')
+  assert.deepEqual(estado.salieron, ['p1: imagen'])
+  const cuerpo = { ...todo.pedido, foto: COMPARTIDA }
+  const [status, r] = await f.mandar('facebook/programar', cuerpo)
+  assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p1', 'p3'], ['p2']])
+  assert.match(r.error, /Facebook la rechazó en «Página dos» \(La foto ya no está en la nube/)
+  await f.mandar(`facebook/posts/${alAzar('p2')}`)
+  assert.equal((await f.mandar('facebook/programar', cuerpo))[0], 200)
+  sinSueltas()
+  await cron('12:00')
+  assert.deepEqual(estado.salieron.sort(), ['p1: imagen', 'p2: imagen', 'p3: imagen'])
+  assert.deepEqual(fotos(), [])
+})
+
 test('la copia de otro borrador igual no es la de este: los dos salen', async (t) => {
   const { f, enCola, sinSueltas, pedido } = await conFoto(t)
   for (const borrador of ['b1', 'a-mano'])
