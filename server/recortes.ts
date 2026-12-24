@@ -74,7 +74,7 @@ import { copyFile, readFile, rm, utimes } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { finished, pipeline } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { bytes, cuerpo, ErrorHttp, json } from './http.ts'
@@ -179,6 +179,7 @@ import {
   conNombresDeCopias,
   copiarAlProyecto,
   copiarImagenAlProyecto,
+  esCopia,
   importarMedio,
   limpiarCopias
 } from './biblioteca-medios.ts'
@@ -325,7 +326,7 @@ async function archivoPedido(
 ): Promise<{ ruta: string } | { error: string; status: 400 | 403 }> {
   const segura = rutaSegura(url.searchParams.get('src') ?? '')
   if (!segura) return { error: 'Ruta inválida', status: 400 }
-  const pedida = resolve(proyecto, segura)
+  const pedida = resolve(proyecto, rutaDeAhora(proyecto, segura))
   const videos =
     escenasDe(proyecto).length || armadoAMano(proyecto) ? [] : ((await terminadosSinMedir(proyecto))?.fuentes ?? [])
   const ruta = resolve(videoQueNombra(pedida, videos)?.ruta ?? pedida)
@@ -344,9 +345,9 @@ async function duracionAudio(ruta: string): Promise<number> {
 /** La duración de un clip; `0` si ffprobe no la sabe. */
 const duracionClip = (ruta: string) => duracionDelVideo(ruta).catch(() => 0)
 
+/** Los audios que ya están en el proyecto, con su ruta dentro de él. */
 async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string; duracion: number }[]> {
   const out: { nombre: string; src: string; abs: string }[] = []
-  const vistos = new Set<string>()
   for (const sub of ['audio', 'musica', 'voz', 'voces', '']) {
     const dir = sub ? join(proyecto, sub) : proyecto
     if (!existsSync(dir)) continue
@@ -365,10 +366,7 @@ async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string
       } catch {
         continue
       }
-      const norm = abs.replaceAll('\\', '/')
-      if (vistos.has(norm)) continue
-      vistos.add(norm)
-      out.push({ nombre: basename(f, ext), src: norm, abs })
+      out.push({ nombre: basename(f, ext), src: sub ? `${sub}/${f}` : f, abs })
     }
   }
   return Promise.all(out.map(async ({ abs, ...a }) => ({ ...a, duracion: await duracionAudio(abs) })))
@@ -400,13 +398,129 @@ type MaestroDoc = {
 const conBarras = (ruta: string) => ruta.replaceAll('\\', '/')
 
 /**
- * El archivo de `raiz` que nombra una ruta guardada (issue 377). `maestro.json` y las pistas guardan la ruta entera, y si
- * la carpeta se mueve o se copia esa ruta es la de antes: vale su lugar dentro del proyecto, nunca lo de delante. Así una
- * copia no lee ni escribe en la carpeta de la que salió. Nada si no es un MP4 terminado ni una copia sin editar.
+ * Una ruta de un MP4 terminado o de una copia sin editar, partida en la carpeta del proyecto y su lugar dentro de ella;
+ * nada si no es ninguno de los dos.
+ */
+function partirRuta(guardada: string): { carpeta: string; lugar: string } | undefined {
+  const m = /^(?:(.*?)\/)?((?:out\/(?:redes\/)?|(?:editor\/[^/]+\/)?revision\/)[^/]+\.mp4)$/i.exec(conBarras(guardada))
+  return m ? { carpeta: m[1] ?? '', lugar: m[2] } : undefined
+}
+
+/**
+ * El archivo de `raiz` que nombra una ruta de `maestro.json` (issue 377), que siempre es del proyecto. Guarda la ruta
+ * entera, y si la carpeta se mueve o se copia esa ruta es la de antes: vale su lugar dentro del proyecto, nunca lo de
+ * delante. Así una copia no lee ni escribe en la carpeta de la que salió.
  */
 function enEstaCarpeta(raiz: string, guardada: string): string | undefined {
-  const lugar = /(?:^|\/)((?:out\/(?:redes\/)?|(?:editor\/[^/]+\/)?revision\/)[^/]+\.mp4)$/i.exec(conBarras(guardada))
-  return lugar ? join(raiz, lugar[1]) : undefined
+  const partida = partirRuta(guardada)
+  return partida && join(raiz, partida.lugar)
+}
+
+/** Las carpetas donde estuvo un proyecto y los audios que nombran una de ellas (`traerAudios`). */
+const CARPETAS = join('revision', 'carpetas.json')
+
+/**
+ * Las carpetas donde estuvo el proyecto antes de moverse o copiarse (issue 378), con `/`. Solo las que él mismo dice, por
+ * una ruta entera que seguro es suya: el MP4 de su último export (`exportar.clave`, `maestro.json`), el audio que se
+ * separó de uno de sus clips, y las que ya se sabían (`CARPETAS`). Que dos archivos se llamen igual no dice nada.
+ */
+function carpetasDeAntes(proyecto: string): string[] {
+  const raiz = videoDeCarpeta(proyecto)?.padre ?? proyecto
+  const carpetas: string[] = []
+  const propia = (ruta: unknown) => {
+    const partida = typeof ruta === 'string' && partirRuta(ruta)
+    if (partida) carpetas.push(partida.carpeta)
+  }
+  for (const dir of new Set([proyecto, raiz])) {
+    const leer = (f: string) => (leerJson(join(dir, f)) ?? {}) as Record<string, unknown>
+    propia(leer(join('revision', 'exportar.clave')).salida)
+    propia(leer(join('revision', 'maestro.json')).salida)
+    const { carpetas: sabidas } = leer(CARPETAS)
+    if (Array.isArray(sabidas)) carpetas.push(...sabidas.filter((c) => typeof c === 'string'))
+  }
+  const crudo = recortesCrudos(proyecto) as RecortesDoc | undefined
+  const fuentes = normalizarFuentes(crudo) ?? []
+  for (const { src, origenClip } of normalizarAudios(crudo)) {
+    if (!origenClip) continue
+    // El archivo de su clip: el de la escena, el de la fuente declarada (los de una copia son los del suyo) o, si no es
+    // ninguna de las dos, uno de los MP4 terminados que hay aquí.
+    const clip = crudo?.clips?.[origenClip]?.fuente ?? origenClip
+    const suyo = /^esc-\d+$/i.test(clip) ? `clips/${clip}.mp4` : fuentes.find((f) => f.id === clip)?.ruta
+    if (suyo) {
+      const fin = `/${conBarras(join(relative(raiz, proyecto), suyo))}`
+      if (conBarras(src).endsWith(fin)) carpetas.push(conBarras(src).slice(0, -fin.length))
+    } else {
+      const aqui = enEstaCarpeta(raiz, src)
+      if (aqui && existsSync(aqui)) propia(src)
+    }
+  }
+  // Una carpeta vacía o una unidad entera (`C:`) no es la de un proyecto. La más larga, antes: una puede estar en otra.
+  return [...new Set(carpetas.map(normal))]
+    .filter((c) => /^([a-z]:)?\/[^/]/i.test(c))
+    .sort((a, b) => b.length - a.length)
+}
+
+/** Una ruta entera, de Windows, Mac o Linux: no se mira con `isAbsolute`, que solo conoce las de este sistema. */
+const esEntera = (ruta: string) => /^([a-z]:)?[\\/]/i.test(ruta)
+
+/** Una ruta con `/` y sin `.`, `..` ni barras de más: así se comparan dos. */
+const normal = (ruta: string) => posix.normalize(conBarras(ruta))
+
+/** El lugar de una ruta entera dentro de `carpeta`, las dos con `/`; en una de Windows dan igual las mayúsculas. */
+function lugarEn(carpeta: string, ruta: string): string | undefined {
+  const delante = ruta.slice(0, carpeta.length + 1)
+  const igual = /^[a-z]:/i.test(carpeta)
+    ? delante.toLowerCase() === `${carpeta}/`.toLowerCase()
+    : delante === `${carpeta}/`
+  return igual ? ruta.slice(carpeta.length + 1) : undefined
+}
+
+/**
+ * Dónde está ahora el archivo que nombra el `src` guardado de una pista (issue 378): la única regla, la de la previa, la
+ * onda, el export y lo que se guarda. Lo del proyecto, por su ruta dentro de él; también si se guardó con la ruta entera
+ * de una carpeta donde estuvo (`carpetasDeAntes`), que no se lee. El MP4 de un video suelto está fuera de su carpeta: ese
+ * va con su ruta entera de ahora. Una ruta entera de otro lugar, o de la que no se sabe, se queda como está.
+ */
+function rutaDeAhora(proyecto: string, src: string, deAntes?: string[]): string {
+  if (!esEntera(src)) return src
+  const entera = normal(src)
+  const raiz = videoDeCarpeta(proyecto)?.padre ?? proyecto
+  let lugar = lugarEn(normal(raiz), entera)
+  if (lugar === undefined)
+    for (const carpeta of deAntes ?? carpetasDeAntes(proyecto)) lugar ??= lugarEn(carpeta, entera)
+  if (lugar === undefined) {
+    // Una copia de la biblioteca se llama por su contenido: la de aquí con ese nombre es ese audio.
+    const copia = posix.join('audio', posix.basename(entera))
+    return esCopia(basename(copia)) && entera.endsWith(`/${copia}`) && existsSync(join(proyecto, copia)) ? copia : src
+  }
+  const aqui = join(raiz, lugar)
+  return rutaDeFuente(relative(proyecto, aqui)) ?? conBarras(aqui)
+}
+
+/** Las pistas de audio de un documento del proyecto, cada una con su archivo de ahora (`rutaDeAhora`). */
+function audiosDelDoc(proyecto: string, crudo: unknown): PistaAudio[] {
+  const audios = normalizarAudios(crudo)
+  if (!audios.some((a) => esEntera(a.src))) return audios
+  const deAntes = carpetasDeAntes(proyecto)
+  return audios.map((a) => ({ ...a, src: rutaDeAhora(proyecto, a.src, deAntes) }))
+}
+
+/**
+ * Los audios guardados con la ruta de una carpeta de antes, para `unir.py`: escribe dónde está cada uno ahora y devuelve
+ * ese archivo (`--audios`); nada si no hay ninguno. Con ellos se apuntan esas carpetas, porque el export reescribe lo
+ * que las dice (`exportar.clave`, `maestro.json`) y `recortes.json` no se toca.
+ */
+function traerAudios(proyecto: string): string | undefined {
+  const guardados = normalizarAudios(recortesCrudos(proyecto))
+  const audios = Object.fromEntries(
+    audiosDelDoc(proyecto, { audios: guardados }).flatMap(({ src }, i) =>
+      resolve(proyecto, src) === resolve(proyecto, guardados[i].src) ? [] : [[guardados[i].src, src]]
+    )
+  )
+  if (!Object.keys(audios).length) return undefined
+  const ruta = join(proyecto, CARPETAS)
+  guardar(ruta, JSON.stringify({ carpetas: carpetasDeAntes(proyecto), audios }, null, 1))
+  return ruta
 }
 
 /** `revision/maestro.json`, con su `salida` y sus `origen` en esta carpeta. El archivo no se reescribe al leerlo. */
@@ -515,9 +629,8 @@ function videoDeCarpeta(proyecto: string): { padre: string; video: VideoTerminad
  * Todo lo que nombra al mismo MP4 terminado que `ruta`: él, en `out/`, y sus copias sin editar, la del proyecto y, en un
  * video suelto, la de cuando su carpeta era un solo proyecto. El audio que se separó de él guarda uno de esos nombres, y
  * lee siempre el video que se edita (issue 362): el MP4 de `out/` es el que escribe el export, y una copia es la de
- * antes si el estilo rehízo el video. Si la carpeta se movió o se copió, lo guardado los nombra donde estaban
- * (`enEstaCarpeta`): esas rutas van también, tal como están en `recortes.json`. De aquí salen lo que lee el export
- * (`post-fuentes.json`), la previa y la onda.
+ * antes si el estilo rehízo el video. Una pista de cuando la carpeta estaba en otro lugar llega aquí ya con su ruta de
+ * ahora (`rutaDeAhora`). De aquí salen lo que lee el export (`post-fuentes.json`), la previa y la onda.
  */
 function archivosDelVideo(proyecto: string, ruta: string): string[] {
   const raiz = videoDeCarpeta(proyecto)?.padre ?? proyecto
@@ -526,12 +639,7 @@ function archivosDelVideo(proyecto: string, ruta: string): string[] {
   )
   const original = copias.find((c) => c.copia === resolve(ruta))?.original ?? resolve(ruta)
   const suyos = [original, ...copias.filter((c) => c.original === original).map((c) => c.copia)]
-  const deAntes = normalizarAudios(recortesCrudos(proyecto)).flatMap(({ src, origenClip }) => {
-    const aqui = origenClip && enEstaCarpeta(raiz, resolve(proyecto, src))
-    // La previa la busca como está guardada; el export y la onda, desde la carpeta (`C:/…` en Mac o Linux es relativa).
-    return aqui && suyos.includes(resolve(aqui)) ? [src, resolve(proyecto, src)] : []
-  })
-  return [...new Set([...suyos, ...deAntes].map(conBarras))]
+  return [...new Set(suyos.map(conBarras))]
 }
 
 /**
@@ -610,7 +718,7 @@ function documentoDeclarado(proyecto: string): (RecortesDoc & { fuentes: FuenteD
     clips: crudo.clips ?? {},
     fuentes,
     ...(crudo.orden ? { orden: normalizarOrden(crudo) } : {}),
-    ...(crudo.audios ? { audios: normalizarAudios(crudo) } : {}),
+    ...(crudo.audios ? { audios: audiosDelDoc(proyecto, crudo) } : {}),
     ...(crudo.textos ? { textos: normalizarTextos(crudo) } : {}),
     ...(crudo.imagenes ? { imagenes: normalizarImagenes(crudo) } : {}),
     ...(crudo.efectos ? { efectos: normalizarEfectos(crudo) } : {}),
@@ -1573,7 +1681,8 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
     return {
       ...resto,
       mtime: Math.round(t),
-      ruta: resto.ruta.replaceAll('\\', '/'),
+      ruta: conBarras(resto.ruta),
+      src: rutaDeFuente(relative(proyecto, resto.ruta)),
       desde: r.desde,
       hasta: r.hasta,
       transicion: r.transicion,
@@ -1843,10 +1952,19 @@ export function recortes(
     const guardada: RecortesDoc = editado ? linea.doc : { version: 2, clips: {} }
     const doc = nuevo ? renombrarClip(guardada, solo, nuevo) : guardada
     const suyos = deAntes.filter((v) => clips.some((c) => c.nombre === v.nombre))
+    // El audio separado de un MP4 sigue saliendo de él, que se queda en `out/`: no es un medio que copiar.
+    const conSuVideo = (d: RecortesDoc): RecortesDoc => {
+      const audios = d.audios?.map((a) => {
+        const clip = videoQueNombra(resolve(padre, a.src), clips)
+        const suyo = videos.find((v) => v.nombre === clip?.nombre)
+        return suyo ? { ...a, src: conBarras(suyo.ruta) } : a
+      })
+      return audios ? { ...d, audios } : d
+    }
     const partes = suyos.map((v) => ({
       v,
       carpeta: carpetaDelVideo(padre, v.nombre),
-      doc: soloDelClip(doc, clips, v.nombre)
+      doc: conSuVideo(soloDelClip(doc, clips, v.nombre))
     }))
     const copias: { ruta: string; maestro: MaestroDoc }[] = []
     for (const { v, carpeta, doc: suya } of partes) {
@@ -1913,7 +2031,7 @@ export function recortes(
     try {
       const crudo = guardado as { [clave: string]: unknown } | undefined
       fuentes = normalizarFuentes(crudo)
-      audios = normalizarAudios(crudo)
+      audios = audiosDelDoc(proyecto, crudo)
       ajustes = normalizarRecortes(crudo, nombres, duraciones)
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
       textos = normalizarTextos(crudo)
@@ -2234,6 +2352,7 @@ export function recortes(
     const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })
+    const audiosTraidos = traerAudios(proyecto)
     // Las escenas que no dicen su guion (Spec 15.F): las del MP4 que hay, hasta que este export acabe bien con las suyas.
     let escenas = estadoDe(proyecto).escenas
     const distintas: EscenaDistinta[] = []
@@ -2256,7 +2375,8 @@ export function recortes(
       ...(exportPreset?.bitrate ? ['--bitrate', exportPreset.bitrate] : []),
       ...(exportPreset?.codec ? ['--codec', exportPreset.codec] : []),
       ...(exportPreset?.audioBitrate ? ['--audiobitrate', exportPreset.audioBitrate] : []),
-      ...argsSoloAudio(audio)
+      ...argsSoloAudio(audio),
+      ...(audiosTraidos ? ['--audios', audiosTraidos] : [])
     ]
 
     const exportacion: Exportacion = { cancelado: false, cerrado: false }
@@ -2954,7 +3074,7 @@ export function recortes(
         const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
         guardado = crudo
         fuentes = normalizarFuentes(crudo)
-        audios = normalizarAudios(crudo)
+        audios = audiosDelDoc(proyecto, crudo)
         clipsGuardados = normalizarRecortes(crudo, nombres, duraciones)
         for (const [k, v] of Object.entries(clipsGuardados)) {
           if (!nombres.has(k)) copias[k] = v
@@ -3342,7 +3462,7 @@ export function recortes(
       const limpio = normalizarRecortes(payload, nombres, duraciones)
       const permitidos = new Set([...nombres, ...Object.keys(limpio)])
       const orden = normalizarOrden(payload, permitidos)
-      const audios = normalizarAudios(payload)
+      const audios = audiosDelDoc(proyecto, payload)
       // Las filas de referencia (los textos que la skill ya quemó en el video) se ven en la línea, pero no se guardan:
       // quemarlas otra vez en el export las duplicaría. Vuelven a armarse del `edicion.json` en cada GET. Son de solo
       // lectura: una que llegue cambiada, o sin su marca `ref` pero con el id de una capa declarada, tampoco se guarda.

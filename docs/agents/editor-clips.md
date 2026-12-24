@@ -270,8 +270,21 @@ Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; audito
   `enEstaCarpeta` (`server/recortes.ts`), con `/` o con `\`. `leerMaestro` ya entrega las rutas así, con uno o con varios
   MP4, y nadie lee `maestro.json` por otro lado: el export de una copia nunca escribe en la carpeta original. En un video
   suelto la ruta es siempre el MP4 de su carpeta. Abrir no reescribe nada; el siguiente export guarda las rutas nuevas.
-  - `archivos` lleva también la ruta vieja que nombra una pista separada (`origenClip`), tal como está en
-    `recortes.json`. La música y los demás audios guardados con ruta entera no pasan por aquí.
+  - Una pista guarda en `src` la ruta de su archivo dentro del proyecto (issue 378): la música de la pestaña Proyecto, el
+    audio separado de una escena o de un video declarado y lo que llega entero en un guardado. Solo va entera la del MP4
+    de un video suelto, que está fuera de su carpeta, y la de un archivo de otro lugar.
+  - Lo guardado antes con ruta entera lo pone en su sitio `rutaDeAhora` (`server/recortes.ts`), la única regla: el GET, la
+    onda, el sonido al revés y las acciones del agente ya lo dan así, y el export se lo pasa hecho a `unir.py`
+    (`--audios`, `revision/carpetas.json`). Abrir y exportar no tocan `recortes.json`; el siguiente guardado, sí.
+  - Una ruta entera es del proyecto si está en su carpeta de ahora o en una donde estuvo. Cuáles fueron lo dicen solo
+    rutas que seguro son suyas (`carpetasDeAntes`): el MP4 de su último export (`exportar.clave`, `maestro.json`), el
+    audio separado de un clip suyo y `carpetas.json`, que las recuerda porque el export reescribe las otras. Lo que
+    estaba ahí se busca aquí, y si falta el export avisa: la carpeta de antes no se lee.
+  - Sin ninguna de esas pruebas (solo música, nunca exportado y sin audios separados) no se puede saber si una ruta entera
+    es de fuera o de antes: no se adivina por el nombre y se lee donde dice, como siempre. Un `unir.py` corrido a mano,
+    sin el servidor, también lee lo guardado tal cual.
+  - Una copia de la biblioteca (`medio-<hash>.*`) se llama por su contenido: la de aquí con ese nombre es la misma, y la
+    limpieza al abrir (`limpiarCopias`) no borra ninguna cuyo nombre salga en una ruta guardada, diga lo que diga.
   - Que el MP4 de `out/` es el del último export, y no uno que el estilo rehízo, lo dice `esElExportado`, al abrir y antes
     de copiar el original: por su fecha (`exportadoMtime`) o, si la copia no la conservó (`cp -r`, un ZIP, una memoria
     USB), por su tamaño y su sha256 (`exportado`), que solo se calcula con el mismo tamaño y una vez por archivo y fecha.

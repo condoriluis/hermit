@@ -147,6 +147,8 @@ type SonidoCatalogo = { id: string; nombre: string; grupo: string; segundos: num
 
 export function PanelMedios(props: {
   donde: Donde
+  /** La dirección de un archivo del proyecto, por su ruta dentro de él. */
+  urlDe(src: string): string
   /** Añade un audio en el cabezal. */
   onAudio(m: MedioAudio): void
   /** Añade un texto con esa plantilla en el cabezal. */
@@ -272,6 +274,7 @@ export function PanelMedios(props: {
           {rec.pestana === 'proyecto' && (
             <Proyecto
               donde={props.donde}
+              urlDe={props.urlDe}
               onAudio={props.onAudio}
               onImportado={props.onImportado}
               fuentes={props.fuentes ?? []}
@@ -378,6 +381,7 @@ function Aviso({ children }: { children: ReactNode }) {
 function Proyecto(
   props: Escucha & {
     donde: Donde
+    urlDe(src: string): string
     onAudio(m: MedioAudio): void
     onImportado(m: MedioImportado): void
     fuentes: FuenteListada[]
@@ -494,7 +498,7 @@ function Proyecto(
             <FilaAudio
               key={a.src}
               clave={`p:${a.src}`}
-              url={urlPieza(a.src)}
+              url={props.urlDe(a.src)}
               medio={{ tipo: 'audio', origen: 'proyecto', ...a }}
               onAudio={props.onAudio}
               sonando={props.sonando}

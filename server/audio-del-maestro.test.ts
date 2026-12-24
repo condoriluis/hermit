@@ -20,6 +20,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CARD, servirEditor } from '../scripts/editor-de-prueba.ts'
 import { type ClipRecorte, type EstadoRearme, videoQueNombra } from '../shared/recortes.ts'
+import { largo } from './disco.ts'
 import { rutaPython } from './medios.ts'
 
 /*
@@ -75,11 +76,12 @@ function tonosDe(archivo: string): number[] {
   })
 }
 
-type Datos = { proyecto: string; clips: ClipRecorte[]; audios: { src: string }[] }
+type Datos = { proyecto: string; clips: ClipRecorte[]; audios: { id: string; src: string }[] }
 
 /** El Editor sobre una carpeta de MP4 terminados; `video`, cuál, si hay varios. */
 async function abrir(t: TestContext) {
-  const raiz = mkdtempSync(join(tmpdir(), 'hermit-maestro-'))
+  // Con su nombre de verdad: `unir.py` escribe así la carpeta, y la temporal de Mac es un enlace y la de Windows, corta.
+  const raiz = largo(mkdtempSync(join(tmpdir(), 'hermit-maestro-')))
   const suyo = join(raiz, 'trabajo', CARD, 'terminado')
   mkdirSync(suyo, { recursive: true })
   const app = await servirEditor(join(raiz, 'trabajo'))
@@ -92,18 +94,28 @@ async function abrir(t: TestContext) {
   const pedir = (ruta: string, video?: string, mas: Record<string, string> = {}) =>
     fetch(`${app.base}${ruta}?${new URLSearchParams({ proyecto: suya, ...(video ? { video } : {}), ...mas })}`)
   const datos = async (video?: string): Promise<Datos> => (await pedir('/api/recortes', video)).json()
-  /** El archivo que pide la previa para la pista, con la cuenta de `MonitorRecortes`. */
-  const previa = async (video?: string) => {
+  /** El archivo que pide la previa para la pista `i`, con la cuenta de `MonitorRecortes`. */
+  const previa = async (video?: string, i = 0) => {
     const d = await datos(video)
-    const guardada = d.audios[0].src
+    const guardada = d.audios[i].src
     const src = /^[a-z]:\//i.test(guardada) ? guardada : resolve(d.proyecto, guardada)
     return resolve(videoQueNombra(src, d.clips)?.ruta ?? src)
   }
-  /** La onda de la pista, que el servidor saca del archivo que nombra. */
-  const onda = async (video?: string) => {
-    const r = await pedir('/api/recortes/onda', video, { src: (await datos(video)).audios[0].src })
+  /** La onda de un archivo, como la pide el Editor. */
+  const ondaDe = async (src: string, video?: string) => {
+    const r = await pedir('/api/recortes/onda', video, { src })
     assert.equal(r.status, 200)
     return r.text()
+  }
+  /** La onda de la pista, que el servidor saca del archivo que nombra. */
+  const onda = async (video?: string) => ondaDe((await datos(video)).audios[0].src, video)
+  /** Lo que el Editor manda por POST (guardar, las acciones del agente). */
+  const mandar = async (ruta: string, cuerpo: object) => {
+    const r = await fetch(`${app.base}${ruta}`, {
+      method: 'POST',
+      body: JSON.stringify({ proyecto: suya, ...cuerpo })
+    })
+    assert.equal(r.status, 200, await r.clone().text())
   }
   const exportar = async (pedido: object, video?: string) => {
     const r = await fetch(`${app.base}/api/recortes/rearmar`, {
@@ -122,7 +134,7 @@ async function abrir(t: TestContext) {
   const pasarA = (carpeta: string) => {
     suya = carpeta
   }
-  return { suyo, datos, previa, onda, exportar, pasarA }
+  return { suyo, pedir, datos, previa, onda, ondaDe, mandar, exportar, pasarA }
 }
 
 /** La edición de la issue: el clip desde el segundo 2 y su audio separado, con los segundos 1 a 5 de `src`. */
@@ -374,4 +386,211 @@ test('con otra fecha, el MP4 es el del último export solo si su contenido es el
   assert.equal(await abre(), mp4)
   writeFileSync(maestro, JSON.stringify({ ...deAntes, exportadoMtime: statSync(mp4).mtimeMs }))
   assert.equal(await abre(), copia)
+})
+
+/*
+ * Los demás audios (issue 378): la música de la pestaña Proyecto y el audio separado de una escena o de un video
+ * declarado, que antes se guardaban con la ruta entera. Un proyecto de clips, con cada audio en su propio tono.
+ */
+
+/** Un tono fijo de 6 s, en WAV. */
+function wavDe(ruta: string, hz: number) {
+  mkdirSync(dirname(ruta), { recursive: true })
+  ffmpeg('-f', 'lavfi', '-i', `aevalsrc='0.4*sin(2*PI*${hz}*t)':s=48000:d=6`, ruta)
+}
+
+/** Los lugares de los tres audios de `deClips`, y lo que suena de ellos: dos segundos de cada uno, seguidos. */
+const LUGARES = ['clips/esc-01.mp4', 'videos/toma.mp4', 'audio/fondo.wav']
+const SUENA = [600, 800, 700, 900, 2000, 2000]
+
+/** `recortes.json` de `deClips`, con los audios guardados con la ruta entera de cuando la carpeta era `raiz`. */
+const edicionDeClips = (raiz: string, solo = LUGARES) =>
+  JSON.stringify({
+    version: 2,
+    clips: Object.fromEntries(
+      ['esc-01', 'video-1'].map((c) => [c, { hasta: 6, silencio: true, audioSeparado: true, volumen: 0 }])
+    ),
+    fuentes: [{ id: 'video-1', ruta: 'videos/toma.mp4', tipo: 'video' }],
+    audios: [
+      { id: 'sep-1', origenClip: 'esc-01', inicio: 1, fin: 3, en: 0 },
+      { id: 'sep-2', origenClip: 'video-1', inicio: 1, fin: 3, en: 2 },
+      { id: 'mus-1', inicio: 0, fin: 2, en: 4 }
+    ]
+      .map((a, i) => ({ nombre: 'Audio', volumen: 1, ...a, src: `${raiz.replaceAll('\\', '/')}/${LUGARES[i]}` }))
+      .filter((_, i) => solo.includes(LUGARES[i])),
+    subtitulos: []
+  })
+
+/** Un proyecto de clips en `dir`; con `otros`, sus mismos archivos suenan distinto. */
+function deClips(dir: string, otros = false) {
+  const mudo = TONOS.map(() => 300)
+  mp4DeTonos(join(dir, LUGARES[0]), otros ? mudo : TONOS, 60)
+  mp4DeTonos(join(dir, LUGARES[1]), otros ? mudo : TONOS_NUEVOS, 60)
+  wavDe(join(dir, LUGARES[2]), otros ? 300 : 2000)
+}
+
+const leido = (dir: string) => JSON.parse(readFileSync(join(dir, 'recortes.json'), 'utf8'))
+const srcs = (audios: { src: string }[]) => audios.map((a) => a.src)
+/** Los tonos de los 6 s del MP4 que dejó el export de un proyecto de clips. */
+const suenaEn = (dir: string) => {
+  const [mp4] = readdirSync(join(dir, 'out')).filter((f) => f.endsWith('.mp4'))
+  return tonosDe(join(dir, 'out', mp4)).slice(0, 6)
+}
+
+for (const como of ['movida', 'copiada'])
+  test(`la carpeta ${como} suena con su música y con el audio de sus escenas`, { skip: !hay }, async (t) => {
+    const c = await abrir(t)
+    const nueva = join(dirname(c.suyo), 'otra')
+    deClips(c.suyo)
+    writeFileSync(join(c.suyo, 'recortes.json'), edicionDeClips(c.suyo))
+    if (como === 'copiada') {
+      cpSync(c.suyo, nueva, { recursive: true })
+      deClips(c.suyo, true)
+    } else renameSync(c.suyo, nueva)
+    const antes = como === 'copiada' ? contenido(c.suyo) : []
+    const guardado = readFileSync(join(nueva, 'recortes.json'), 'utf8')
+    c.pasarA(nueva)
+
+    // El segundo export no depende de lo que el primero reescribe.
+    for (const fps of [24, 25]) {
+      await c.exportar(conFps(fps))
+      assert.deepEqual(suenaEn(nueva), SUENA, `el MP4 a ${fps}`)
+    }
+    for (const [i, lugar] of LUGARES.entries()) {
+      assert.equal(await c.previa(undefined, i), join(nueva, lugar))
+      // Da igual que se pida la onda con la ruta de ahora o con la guardada.
+      const suya = await c.ondaDe(lugar)
+      assert.equal(await c.ondaDe((await c.datos()).audios[i].src), suya)
+      assert.equal(await c.ondaDe(JSON.parse(guardado).audios[i].src), suya)
+    }
+    const solo = await c.exportar({ ...conFps(25), soloAudio: 'wav' })
+    assert.deepEqual(tonosDe(solo.salidaAudio ?? '').slice(0, 6), SUENA, 'solo el audio')
+    const musica = await c.exportar({ ...conFps(25), soloAudio: 'wav', audioId: 'mus-1' })
+    assert.ok(tonosDe(musica.salidaAudio ?? '').includes(2000), 'solo la música')
+
+    assert.equal(readFileSync(join(nueva, 'recortes.json'), 'utf8'), guardado, 'abrir y exportar no lo reescriben')
+    if (como === 'copiada') assert.deepEqual(contenido(c.suyo), antes, 'la carpeta original no cambia')
+    else assert.ok(!existsSync(c.suyo), 'la carpeta de antes no vuelve')
+  })
+
+test('un proyecto de clips que viene de Windows o de Mac suena con lo suyo', { skip: !hay }, async (t) => {
+  const c = await abrir(t)
+  deClips(c.suyo)
+  for (const [fps, raiz, barra] of [
+    [24, 'C:/Users/ana/hermit/novela', '\\'],
+    [25, 'C:/Users/ana/hermit/novela', '/'],
+    [30, '/Users/ana/hermit/novela', '/']
+  ] as const) {
+    const doc = JSON.parse(edicionDeClips(raiz))
+    for (const a of doc.audios) a.src = a.src.replaceAll('/', barra)
+    writeFileSync(join(c.suyo, 'recortes.json'), JSON.stringify(doc))
+    await c.exportar(conFps(fps))
+    assert.deepEqual(suenaEn(c.suyo), SUENA, `${raiz} con ${barra}`)
+    for (const [i, lugar] of LUGARES.entries()) assert.equal(await c.previa(undefined, i), join(c.suyo, lugar))
+  }
+})
+
+test('con solo música, la carpeta de antes la dice su último export, también tras exportar en la nueva', {
+  skip: !hay
+}, async (t) => {
+  const c = await abrir(t)
+  const nueva = join(dirname(c.suyo), 'otra')
+  deClips(c.suyo)
+  writeFileSync(join(c.suyo, 'recortes.json'), edicionDeClips(c.suyo, [LUGARES[2]]))
+  await c.exportar(conFps(24))
+  cpSync(c.suyo, nueva, { recursive: true })
+  deClips(c.suyo, true)
+  c.pasarA(nueva)
+  for (const fps of [25, 30]) {
+    await c.exportar(conFps(fps))
+    assert.deepEqual(suenaEn(nueva).slice(4), [2000, 2000], `a ${fps}`)
+    assert.equal(await c.previa(), join(nueva, LUGARES[2]))
+  }
+})
+
+test('un audio de fuera del proyecto se lee de donde está, aunque aquí haya otro con su nombre', {
+  skip: !hay
+}, async (t) => {
+  const c = await abrir(t)
+  deClips(c.suyo)
+  const ajeno = resolve(c.suyo, '..', '..', '..', 'biblioteca', 'audio', 'fondo.wav')
+  wavDe(ajeno, 1600)
+  // La carpeta viene de otro lugar: se sabe cuál, y el audio de fuera no estaba ahí.
+  const doc = JSON.parse(edicionDeClips('/Users/ana/novela'))
+  doc.audios[2].src = ajeno.replaceAll('\\', '/')
+  writeFileSync(join(c.suyo, 'recortes.json'), JSON.stringify(doc))
+  assert.equal(await c.previa(undefined, 2), ajeno)
+  await c.exportar(conFps(24))
+  assert.deepEqual(suenaEn(c.suyo), [...SUENA.slice(0, 4), 1600, 1600])
+  // Guardar tampoco lo cambia. Lo de la carpeta de antes pasa a su lugar en esta.
+  await c.mandar('/api/recortes', { recortes: { ...doc, audios: (await c.datos()).audios } })
+  assert.deepEqual(srcs(leido(c.suyo).audios), [LUGARES[0], LUGARES[1], doc.audios[2].src])
+})
+
+test('sin nada que diga dónde estuvo la carpeta, no se adivina: el export avisa y sigue', { skip: !hay }, async (t) => {
+  const c = await abrir(t)
+  deClips(c.suyo)
+  writeFileSync(join(c.suyo, 'recortes.json'), edicionDeClips('/Users/ana/novela', [LUGARES[2]]))
+  assert.deepEqual(srcs((await c.datos()).audios), ['/Users/ana/novela/audio/fondo.wav'])
+  assert.match((await c.exportar(conFps(25))).log ?? '', /audio no encontrado, se omite: \/Users\/ana/)
+})
+
+test('lo que se guarda de un archivo del proyecto es su ruta dentro de él', { skip: !hay }, async (t) => {
+  const c = await abrir(t)
+  deClips(c.suyo)
+  const doc = JSON.parse(edicionDeClips(c.suyo))
+  writeFileSync(join(c.suyo, 'recortes.json'), JSON.stringify({ ...doc, clips: {}, audios: [] }))
+  // La pestaña Proyecto.
+  assert.deepEqual(srcs((await (await c.pedir('/api/recortes/audios')).json()).audios), [LUGARES[2]])
+  // Separar el audio de una escena y de un video declarado.
+  await c.mandar('/api/recortes/acciones', {
+    acciones: ['esc-01', 'video-1'].map((clipId) => ({ tipo: 'detachAudio', clipId }))
+  })
+  assert.deepEqual(srcs(leido(c.suyo).audios), LUGARES.slice(0, 2))
+  // Un guardado con rutas enteras (una página abierta antes de actualizar).
+  await c.mandar('/api/recortes', { recortes: doc })
+  assert.deepEqual(srcs(leido(c.suyo).audios), LUGARES)
+})
+
+for (const como of ['movida', 'copiada'])
+  test(`abrir una carpeta ${como} no borra las copias de la biblioteca que usa`, { skip: !hay }, async (t) => {
+    const c = await abrir(t)
+    deClips(c.suyo)
+    const [musica, sobra] = ['audio/medio-0123456789abcdef.wav', 'audio/medio-fedcba9876543210.wav']
+    const fotos = ['imagenes/medio-0123456789abcdef.png', 'imagenes/medio-aaaaaaaaaaaaaaaa.png']
+    wavDe(join(c.suyo, musica), 1600)
+    wavDe(join(c.suyo, sobra), 300)
+    mkdirSync(join(c.suyo, 'imagenes'))
+    for (const f of fotos) ffmpeg('-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', join(c.suyo, f))
+    // Nada más dice dónde estuvo la carpeta: el nombre de una copia es el de su contenido.
+    const doc = JSON.parse(edicionDeClips(c.suyo, [LUGARES[2]]))
+    const entera = (f: string) => join(c.suyo, f).replaceAll('\\', '/')
+    doc.audios[0].src = entera(musica)
+    doc.imagenes = [{ id: 'img-1', src: entera(fotos[0]), desde: 0, hasta: 2, x: 0.5, y: 0.5, ancho: 0.5 }]
+    doc.fuentes.push({ id: 'imagen-1', ruta: entera(fotos[1]), tipo: 'imagen' })
+    writeFileSync(join(c.suyo, 'recortes.json'), JSON.stringify(doc))
+    const nueva = join(dirname(c.suyo), 'otra')
+    if (como === 'copiada') cpSync(c.suyo, nueva, { recursive: true })
+    else renameSync(c.suyo, nueva)
+    const antes = como === 'copiada' ? contenido(c.suyo) : []
+    c.pasarA(nueva)
+    assert.equal((await c.pedir('/api/recortes', undefined, { abrir: '1' })).status, 200)
+    for (const f of [musica, ...fotos]) assert.ok(existsSync(join(nueva, f)), f)
+    assert.ok(!existsSync(join(nueva, sobra)), 'la que no nombra nadie se limpia, como siempre')
+    if (como === 'copiada') assert.deepEqual(contenido(c.suyo), antes, 'en la original no se borra nada')
+    assert.equal(await c.previa(), join(nueva, musica))
+    const { audios } = await (await c.pedir('/api/recortes/audios')).json()
+    assert.ok(srcs(audios).includes(musica), 'sale en la pestaña Proyecto')
+  })
+
+test('al aparecer otro MP4, el audio separado sigue saliendo del video sin editar', { skip: !hay }, async (t) => {
+  const c = await exportada(t, false)
+  // Guardado desde el Editor: ya con la ruta de dentro del proyecto.
+  await c.mandar('/api/recortes', { recortes: { ...leido(c.suyo), audios: (await c.datos()).audios } })
+  assert.equal(leido(c.suyo).audios[0].src, 'out/final.mp4')
+  mp4DeTonos(join(c.suyo, 'out', 'segundo.mp4'), TONOS_NUEVOS, -60)
+  assert.equal(await c.previa('final'), join(c.suyo, 'editor', 'final', 'revision', 'maestro-01.mp4'))
+  await c.exportar(conFps(25), 'final')
+  assert.deepEqual(tonosDe(join(c.suyo, c.mp4)), tramo(TONOS))
+  assert.ok(!existsSync(join(c.suyo, 'editor', 'final', 'out', 'final.mp4')), 'el MP4 exportado no se copia')
 })
