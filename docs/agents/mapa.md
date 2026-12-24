@@ -52,6 +52,11 @@ Este es el mapa:
   `turn_end`, que no la espera (cómo acabó un hilo se lee del `turn_end`, no del último evento). No dice quién:
   `compartida` si otro hilo trabajaba ahí, `hermit` si Hermit escribió o pudo escribir (la lista `escribiendo` de
   `server/index.ts`, y lo que guarda el Editor) y `fondo` si algo sigue.
+- `server/deshacer-turno.ts`: «Deshacer» el último turno de un hilo, y «Rehacer»
+  (`POST /api/sessions/:id/deshacer-turno`). Solo si el turno cambió nada más que la edición del video (`recortes.json`,
+  `public/edicion.json`, `src/edicion.json`) y sigue como la dejó; si no, se niega y dice por qué (`MOTIVOS`). Vive en
+  memoria. Lo que guarda la persona en esos archivos se apunta con `guardoPersona`: una ruta nueva que los escriba por
+  ella tiene que llamarlo.
 - Un mensaje a mitad del turno: cada adaptador dice cuándo lo lee su agente (`entrega`, obligatorio en `Adaptador`,
   `server/agent.ts`), `sessions.ts` lo guarda en el evento `user` y el chat lo enseña debajo (`MensajeUsuario.tsx`) hasta que
   lo lee o acaba el turno (`marcas`). Si no se sabe, `enviado`. Lo que Hermit guarda en cola (ACP) avisa con `leido` al salir

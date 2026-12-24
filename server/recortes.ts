@@ -69,6 +69,7 @@ import { normalizarSoloAudio } from '../shared/recortes.ts'
 import type { AccionTimeline } from '../shared/recortes-acciones.ts'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { conNombresDeCopias } from './biblioteca-medios.ts'
+import { guardoPersona } from './deshacer-turno.ts'
 import { aLaPapelera } from './disco.ts'
 import { finalDe } from './etapas.ts'
 import { cuerpo, json } from './http.ts'
@@ -336,7 +337,8 @@ export function recortes(
     }
 
     if (esAcciones) return aplicarAcciones(res, proyecto, cardId, accionesBody)
-    if (esGuardar) return guardarProyecto(res, p, recs, huellaPedida)
+    // Al acabar, también si se niega a medias: pudo escribir algo. «Deshacer» un turno no se lleva lo de la persona.
+    if (esGuardar) return guardarProyecto(res, p, recs, huellaPedida).finally(() => guardoPersona(proyecto))
 
     // Cancelar el export en curso: responde al momento; el estado pasa a «interrumpido» cuando ya no queda nada vivo.
     if (esCancelar) {
