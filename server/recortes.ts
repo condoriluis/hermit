@@ -81,6 +81,7 @@ import {
   huellaDeCapa,
   fuenteEn,
   limpiarAjuste,
+  leerEscenaDistinta,
   leerLineaUnir,
   normalizarAudios,
   normalizarAudioPistas,
@@ -111,6 +112,7 @@ import {
   duracionesDe,
   type EstadoPista,
   type EstadoPistaAudio,
+  type EscenaDistinta,
   type EstadoRearme,
   type EstiloSubtitulo,
   type EtapaRearme,
@@ -530,20 +532,28 @@ function tieneFuentesProyecto(proyecto: string): boolean {
   return !!leerMaestro(proyecto)?.fuentes.some((f) => existsSync(join(proyecto, f.maestro)))
 }
 
-/** El fin que usó el último montaje por clip, de `revision/transcripcion.txt` (`…, recorte 0.0-6.2): …`), con la fecha
- *  del archivo: solo vale para los clips que no se regeneraron después. */
-function finAutoDe(proyecto: string): { fin: Map<string, number>; t: number } {
+/**
+ * El corte automático de un clip (su `finAuto`), como lo guardó el último export: exacto, en
+ * `revision/transcripcion-clips.json`, si es del clip de ahora (su huella). Un proyecto exportado antes de la Spec 15.F
+ * no lo tiene ahí: se lee de `revision/transcripcion.txt` (`…, recorte 0.0-6.2): …`), con un decimal, si el clip no se
+ * regeneró después. Devuelve quien lo busca, por clip.
+ */
+function finAutoDe(proyecto: string): (c: { nombre: string; ruta: string; t: number }) => number | undefined {
+  const exactos = transcripcionesGuardadas(proyecto)
   const fin = new Map<string, number>()
+  let del = 0
   try {
     const f = join(proyecto, 'revision', 'transcripcion.txt')
-    const t = statSync(f).mtimeMs
+    del = statSync(f).mtimeMs
     for (const linea of readFileSync(f, 'utf8').split('\n')) {
       const m = /^(esc-\d+)\b.*?recorte [\d.]+-([\d.]+)/.exec(linea)
       if (m) fin.set(m[1], Number(m[2]))
     }
-    return { fin, t }
-  } catch {
-    return { fin, t: 0 }
+  } catch {}
+  return (c) => {
+    const e = exactos[c.nombre]
+    if (typeof e?.fin === 'number') return e.huella === huellaDeClip(resolve(proyecto, c.ruta)) ? e.fin : undefined
+    return c.t <= del ? fin.get(c.nombre) : undefined
   }
 }
 
@@ -973,7 +983,7 @@ function conIdPropio(a: AccionTimeline, textos: OverlayTexto[], declarados: Set<
 function huellaDe(proyecto: string, clips: { t: number }[]): number {
   let h = 0
   for (const c of clips) h = Math.max(h, c.t)
-  for (const f of ['recortes.json', join('revision', 'transcripcion.txt')]) {
+  for (const f of ['recortes.json', join('revision', 'transcripcion.txt'), TRANSCRIPCIONES]) {
     const t = statSync(join(proyecto, f), { throwIfNoEntry: false })?.mtimeMs
     if (t) h = Math.max(h, t)
   }
@@ -1033,6 +1043,15 @@ export function leerVoces(proyecto: string, nombres: string[]): VocesProyecto | 
 
 /* ---------- La pista de subtítulos (Spec 15.E) ---------- */
 
+/** Lo que guardan `unir.py` y «Auto» de cada clip, relativo al proyecto (`TRANSCRIPCIONES` de `unir.py`). */
+const TRANSCRIPCIONES = join('revision', 'transcripcion-clips.json')
+type Transcripcion = { huella?: unknown; segmentos?: unknown; fin?: unknown }
+
+function transcripcionesGuardadas(proyecto: string): Record<string, Transcripcion | undefined> {
+  const d = leerJson(join(proyecto, TRANSCRIPCIONES))
+  return d && typeof d === 'object' ? (d as Record<string, Transcripcion | undefined>) : {}
+}
+
 /** Las huellas de los clips chicos ya leídos, por su ruta, con el tamaño y la fecha de cuando se leyeron. */
 const huellasDeClips = new Map<string, { clave: string; huella: string }>()
 
@@ -1059,9 +1078,7 @@ async function transcripcionesDe(
   clips: Clip[],
   voces: VocesProyecto | undefined
 ): Promise<{ trans: Record<string, SegmentoVoz[]>; faltan: Clip[] }> {
-  const oido = leerJson(join(proyecto, 'revision', 'transcripcion-clips.json')) as
-    | Record<string, { huella?: unknown; segmentos?: unknown } | undefined>
-    | undefined
+  const oido = transcripcionesGuardadas(proyecto)
   const enMp4 = voces ? await vozEnMp4(proyecto, voces) : {}
   const trans: Record<string, SegmentoVoz[]> = {}
   const faltan: Clip[] = []
@@ -1072,7 +1089,7 @@ async function transcripcionesDe(
       trans[c.nombre] = segmentosDeVoz(lineas, enMp4[c.nombre] ?? [], c.duracion)
       continue
     }
-    const e = oido && typeof oido === 'object' ? oido[c.nombre] : undefined
+    const e = oido[c.nombre]
     if (e && Array.isArray(e.segmentos) && e.huella === huellaDeClip(resolve(proyecto, c.ruta)))
       trans[c.nombre] = e.segmentos.flatMap((x): SegmentoVoz[] => {
         const start = Number(x?.start)
@@ -1215,11 +1232,10 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
     return { modo: guardada.modo, clips: conVoz(proyecto, guardada.modo, guardada.clips) }
   const nombres = new Set(crudos.map((c) => c.nombre))
   const guardados = leerRecortes(proyecto, nombres, duracionesDe(crudos))
-  const auto = info.modo === 'clips' ? finAutoDe(proyecto) : { fin: new Map<string, number>(), t: 0 }
+  const finAutoPor = info.modo === 'clips' ? finAutoDe(proyecto) : undefined
   const clips: Clip[] = crudos.map((c) => {
     const { t, ...resto } = c
     const r = guardados[c.nombre] ?? ajusteBase()
-    const finAuto = auto.t && t <= auto.t ? auto.fin.get(c.nombre) : undefined
     return {
       ...resto,
       mtime: Math.round(t),
@@ -1228,7 +1244,7 @@ async function clipsMedidos(proyecto: string): Promise<{ modo: ModoProyecto; cli
       hasta: r.hasta,
       transicion: r.transicion,
       ...(r.transicionDur ? { transicionDur: r.transicionDur } : {}),
-      finAuto,
+      finAuto: finAutoPor?.(c),
       quita: r.quita,
       cortes: r.cortes,
       ...(r.velocidad ? { velocidad: r.velocidad } : {}),
@@ -1729,6 +1745,9 @@ export function recortes(
     const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })
+    // Las escenas que no dicen su guion (Spec 15.F): las del MP4 que hay, hasta que este export acabe bien con las suyas.
+    let escenas = estadoDe(proyecto).escenas
+    const distintas: EscenaDistinta[] = []
     sinEscribir.delete(proyecto)
     const log = createWriteStream(join(revision, 'rearmar.log'))
     // Sin quien lo escuche, un error del stream (un disco lleno) tumbaría el servidor.
@@ -1770,6 +1789,7 @@ export function recortes(
         etapas,
         ...(restan === undefined ? {} : { restan }),
         ...(salidaAudio ? { salidaAudio } : {}),
+        ...(escenas?.length ? { escenas } : {}),
         ...patch
       }
       try {
@@ -1869,7 +1889,8 @@ export function recortes(
       const proc = spawn(
         python,
         [...BANDERAS, unir, nombre, '--estilo', estilo, '--en', proyecto, '--formato', formato, ...extraArgs],
-        { windowsHide: true, detached: APARTE }
+        // `HERMIT_RENDER=editor`: la puerta del guion no para el export, dice qué escenas no coinciden.
+        { windowsHide: true, detached: APARTE, env: { ...process.env, HERMIT_RENDER: 'editor' } }
       )
       exportacion.proc = proc
       if (necesitaRender) guardarEstado({ progreso: 66, etapa: 'Rearmando video' })
@@ -1885,6 +1906,11 @@ export function recortes(
           if (falta !== undefined) {
             restan = falta ?? undefined
             guardarEstado({})
+            continue
+          }
+          const distinta = leerEscenaDistinta(ln)
+          if (distinta) {
+            distintas.push(distinta)
             continue
           }
           const l = leerLineaUnir(ln)
@@ -1908,6 +1934,7 @@ export function recortes(
             limpiarRestosPost(proyecto, maestroDoc)
           } catch {}
         }
+        if (codigo === 0) escenas = distintas
         await acabar({
           estado: codigo === 0 ? 'listo' : 'error',
           codigo: codigo ?? -1,

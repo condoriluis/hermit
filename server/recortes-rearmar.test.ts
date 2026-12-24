@@ -455,6 +455,11 @@ test('con el `unir.py` de verdad, exportar una escena que no dice su guion deja 
     recursive: true,
     filter: (f) => !f.includes('__pycache__')
   })
+  // Las tablas de las fuentes, con las que mide el ASS: sin los TTF ni la capa de Remotion.
+  for (const f of ['anchos.json', 'ajustes.json']) {
+    const de = join('skills', 'video-base', 'assets', 'fonts', f)
+    fs.cpSync(join(import.meta.dirname, '..', de), join(raiz, 'app', de))
+  }
   // Whisper, de mentira: oye lo mismo en todos los clips y no carga ningún modelo.
   fs.appendFileSync(
     join(scripts, 'hermit.py'),
@@ -475,7 +480,7 @@ test('con el `unir.py` de verdad, exportar una escena que no dice su guion deja 
       await new Promise((listo) => setTimeout(listo, 100))
       e = await (await fetch(`${app.base}/api/recortes/estado?${q}`)).json()
     }
-    assert.equal(e.estado, 'listo', e.log)
+    assert.equal(e.estado, 'listo', e.log ?? '')
     assert.deepEqual(e.escenas, [{ clip: 'esc-01', guion: 'Mañana iré.', oido: 'ayer fui al río' }])
     const { clips } = await (await fetch(`${app.base}/api/recortes?${q}`)).json()
     // El corte automático que enseña el Editor es el del MP4: el cuadro 68.
