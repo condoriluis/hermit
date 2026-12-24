@@ -1,6 +1,6 @@
-/* El mismo aire vertical que `.galeria-dentro` (Mis videos): 32 arriba, 24 abajo, 48 a los lados. */
+/* El mismo aire que `.galeria-dentro` (Mis videos): 32 arriba, 24 abajo, 48 a los lados, que se encogen con mucho zoom. */
 .estudio-imagenes[hidden] { display: none; }
-.estudio-imagenes { --pieza-alto: clamp(240px, 36vh, 380px); flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 24px; padding: 32px 48px 24px; }
+.estudio-imagenes { --pieza-alto: clamp(240px, 36vh, 380px); flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 24px; padding: 32px clamp(16px, 5.5vw, 48px) 24px; }
 /* El mismo ancho que las demás páginas (`.galeria-dentro`: 1560 con 48 de margen → 1464 de contenido). */
 .estudio-imagenes > :not(.campo-ascii) { width: 100%; max-width: 1464px; margin-inline: auto; min-width: 0; }
 /* El foco nunca queda bajo el compositor fijo: se reserva su alto (lo mide `EstudioImagenes.tsx`) y el aire del anillo. */
@@ -9,6 +9,8 @@
    debe mover la página para «sacarlo» de su propio hueco. */
 .estudio-imagenes:has(.creacion-flotante:focus-within) { scroll-padding-top: 0; }
 /* La cabecera con imágenes: una fila con el título, el total y «Subir imagen». */
+/* Vacía no enseña nada, salvo el aviso de «Deshacer»: la última que se borró también se puede devolver. */
+.estudio-imagenes > [data-vacia] > .biblioteca-imagenes > :not(.aviso-deshacer, .aviso-deshacer-oculto) { display: none; }
 .imagenes-cabecera { display: flex; align-items: center; gap: 10px; min-height: 48px; }
 .imagenes-cabecera > svg { width: 20px; height: 20px; flex: none; color: var(--acento-imagen); }
 .imagenes-cabecera h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
@@ -194,7 +196,7 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
 }
 .editor-imagen-visual, .editor-imagen-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .editor-imagen-herramientas {
-  display: flex; align-items: center; gap: 0; padding: 7px 4px; container: editor-barra / inline-size;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; padding: 7px 4px;
 }
 .editor-imagen-grupo { display: flex; align-items: center; flex: none; gap: 3px; }
 .editor-imagen-grupo + .editor-imagen-grupo { padding-inline-start: 7px; margin-inline-start: 5px; }
@@ -229,20 +231,15 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
 .editor-imagen-menu-herramientas .picker-label { white-space: normal; }
 .editor-imagen-control { display: grid; place-items: center; width: 32px; flex: none; }
 .editor-imagen-control:disabled { opacity: .35; }
-/* Angosta: primero se van las flechas de Retocar, Composición y Vista, y el rótulo de Vista (su lupa ya lo dice); los
-   rótulos cortos de Retocar y Composición se quedan, porque sus iconos solos no bastan. Solo muy angosta quedan en
-   icono, con su nombre de ayuda. */
-@container editor-barra (max-width: 495px) {
+/* Angosta: se van las flechas de Retocar, Composición y Vista, y el rótulo de Vista (su lupa ya lo dice); los de Retocar
+   y Composición se quedan, porque sus iconos solos no bastan. Lo que ni así quepa baja a otra fila, a la derecha. */
+@container editor-imagen (width < 960px) {
   .editor-imagen-grupo .picker-trigger { padding-inline: 6px; }
-  .editor-imagen-grupo + .editor-imagen-grupo { padding-inline-start: 4px; margin-inline-start: 3px; }
+  .editor-imagen-grupo { gap: 2px; }
+  .editor-imagen-grupo + .editor-imagen-grupo { padding-inline-start: 4px; }
+  .editor-imagen-grupo + .editor-imagen-grupo-ajustes { margin-inline-start: 3px; }
   .editor-imagen-grupo-ajustes .picker-trigger > svg, .editor-imagen-selector-vista .picker-trigger > svg,
   .editor-imagen-selector-vista .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
-}
-@container editor-barra (max-width: 380px) {
-  .editor-imagen-grupo-ajustes .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
-}
-@container editor-barra (max-width: 340px) {
-  .editor-imagen-herramientas .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .editor-imagen-menu-herramientas:popover-open { animation: editor-herramientas-entrada 140ms ease-out; }
@@ -366,14 +363,14 @@ body .editor-imagen .imagen-selector .picker-trigger { --tinte-control: var(--ac
 @media (prefers-reduced-motion: reduce) { .editor-imagen-paso .spinner { animation: none; } }
 @keyframes editor-mensaje-entrada { from { opacity: .45; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes editor-respuesta-entrada { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-@container editor-imagen (max-width: 650px) {
+@container editor-imagen (width < 720px) {
   .editor-imagen-paneles { display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; }
   .editor-imagen-lienzo { --editor-alto: 48dvh; container-type: inline-size; max-height: calc(48dvh + 24px); }
   .editor-imagen-chat.estudio-chat { border-inline-start: 0; border-block-start: 1px solid var(--line); }
   .editor-imagen-historial { min-height: 200px; max-height: 48dvh; }
 }
 
-@container editor-imagen (max-width: 345px) {
+@container editor-imagen (width < 480px) {
   .editor-imagen-cabecera { gap: 8px; }
   .editor-imagen-titulo { gap: 8px; }
   .editor-imagen-cabecera-acciones a > span { display: none; }
@@ -387,8 +384,3 @@ body .editor-imagen .imagen-selector .picker-trigger { --tinte-control: var(--ac
 .editor-imagen-menu-herramientas .picker-info:hover { background: var(--panel-2); color: var(--text); }
 .editor-imagen-menu-herramientas .picker-info:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
 .editor-imagen-menu-herramientas .picker-info svg { width: 15px; height: 15px; }
-
-/* Pantallas angostas: el margen lateral de la página se achica (el de arriba/abajo ya era fluido). */
-@media (max-width: 720px) {
-  .estudio-imagenes { padding-inline: 16px; }
-}
