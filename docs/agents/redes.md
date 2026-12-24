@@ -44,10 +44,17 @@ En `server/redes/publicaciones-facebook.ts`; los comentarios de las páginas, en
   hay que quitarlo antes. Un post suelto (`/api/redes/facebook/posts`) es el mismo si coinciden página, hora y contenido.
 - El `publicacion.json` del hilo lleva arriba el último post (`ref`, `pagina`, `cuando`) y, con más de una página, el de
   cada una en `posts`. Los de antes, con uno solo, valen igual.
+- La foto se queda en el disco (`data/redes/fotos`) hasta programar, y cada post sube su propia copia, con una `ref` que
+  sale de la suya (`copiaDe`): reintentar pisa la misma. El Worker la borra cuando ese post sale o se quita (lo que
+  Facebook rechazó la conserva hasta quitarlo), y no sabe borrar una foto sin su post. Por eso, si la foto subió y su
+  post no, y nadie reintenta, queda esa copia: como mucho una por borrador y página. Lo programado antes compartía una
+  foto entre sus páginas, y la primera que sale o se quita la borra para todas: al reintentar, si otra ya salió, Hermit
+  la vuelve a subir. La foto de un borrador de antes, que ya estaba en la nube, se la queda su primer post. Si la foto
+  no está ni en el disco ni en la nube, hay que elegirla otra vez.
 - Hermit las proxya en `/api/redes/facebook/posts` (GET/POST/borrar, este último con POST {}) y
-  `/api/redes/facebook/fotos` (POST con el archivo crudo). Al subir la foto guarda una copia en `data/redes/fotos`, así la
-  tarjeta no espera a la nube y la imagen sigue viéndose después de publicarse; `?mini` sirve su recorte 4:3 en WebP
-  (`&mini` en `/api/piezas/archivo` para una portada), no la foto entera en un cuadro de 300 px.
+  `/api/redes/facebook/fotos` (POST con el archivo crudo, que solo la guarda en el disco). La copia de cada post también
+  se guarda ahí, así la tarjeta no espera a la nube y la imagen sigue viéndose después de publicarse; `?mini` sirve su
+  recorte 4:3 en WebP (`&mini` en `/api/piezas/archivo` para una portada), no la foto entera en un cuadro de 300 px.
 
 ## YouTube Shorts (`server/redes/youtube.ts`)
 

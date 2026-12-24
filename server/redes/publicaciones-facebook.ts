@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { primeraLinea } from '../../shared/errores.ts'
 import { fechaRitmo } from '../../shared/ritmo.ts'
@@ -20,6 +20,11 @@ import { nube, nubeRespuesta } from './nube.ts'
  * Un post nunca sale dos veces. Su `ref` no se sortea: sale del borrador y de la página, así que reintentar (tras un
  * fallo, un reinicio u otro clic) vuelve a la misma `ref`, y la nube no guarda ni publica dos con la misma. Antes de
  * mandar se lee lo que ya tiene, y lo que está ahí no se toca. Si una respuesta se pierde, también se lee para saber.
+ *
+ * La foto se queda en el disco hasta programar, y cada post lleva a la nube su propia copia: la nube la borra cuando ese
+ * post sale o se quita, y no hay otra forma de borrarla. Su nombre sale de la `ref` del post (`copiaDe`), así que
+ * reintentar pisa la misma en vez de dejar otra suelta. Antes todas las páginas compartían una, y la perdían con la
+ * primera que salía.
  */
 
 /** La `ref` de lo que se manda, con la forma que pide la nube (la de un UUID): las mismas partes dan la misma. */
@@ -27,6 +32,11 @@ function refDe(...partes: unknown[]): string {
   const h = createHash('sha256').update(JSON.stringify(partes)).digest('hex')
   return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join('-')
 }
+
+/** La copia de la foto que lleva en la nube el post `ref`. */
+const copiaDe = (ref: string) => refDe('foto', ref)
+/** Una foto que subió a la nube al elegirla, como hacía Hermit antes. Las de ahora empiezan por `local-`. */
+const subidaAntes = (foto: string) => /^[0-9a-f-]{36}$/.test(foto)
 
 const enLista = new Intl.ListFormat('es', { type: 'conjunction' })
 /** El motivo de un fallo, para ir dentro de otra frase: sin su punto final. */
@@ -38,6 +48,8 @@ const EXT_FOTO: Record<string, string> = {
   'image/webp': 'webp',
   'image/gif': 'gif'
 }
+const TIPO_FOTO = Object.fromEntries(Object.entries(EXT_FOTO).map(([tipo, ext]) => [`.${ext}`, tipo]))
+const SIN_FOTO = 'La foto ya no está en Hermit ni en la nube'
 
 /** Un post de texto/foto/enlace que espera (o ya salió) en la nube, con su hora en hora local. */
 type PostFB = {
@@ -112,10 +124,11 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
   app: string,
   { datos, guardar, avisar, aviso, destinos, hueco, enFecha, miniatura, previa }: Redes<D>
 ) {
-  // La copia local de las fotos de Facebook: la tarjeta de «Mis publicaciones» no espera a bajarlas de la nube, y siguen
-  // viéndose después de publicarse (la nube borra la foto al salir). La llave es la `ref`, que no se repite.
+  // Las fotos de Facebook, por su `ref`: la que se eligió (`local-…`), que sube a la nube al programar, y la copia de cada post, para
+  // que su tarjeta no espere a la nube y siga viéndose después de publicarse.
   const fotosFb = join(app, 'data', 'redes', 'fotos')
   function fotoLocal(ref: string): string | undefined {
+    if (!/^[\w-]+$/.test(ref)) return undefined
     for (const ext of ['jpg', 'png', 'webp', 'gif']) {
       const f = join(fotosFb, `${ref}.${ext}`)
       if (existsSync(f)) return f
@@ -127,17 +140,45 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
     const f = join(fotosFb, `${ref}.${ext}`)
     mkdirSync(fotosFb, { recursive: true })
     guardarArchivo(f, crudo)
+    // La copia de un post cambia de tipo si se eligió otra foto antes de reintentar.
+    for (const otra of Object.values(EXT_FOTO))
+      if (otra !== ext) rmSync(join(fotosFb, `${ref}.${otra}`), { force: true })
     return f
   }
+  const guardarRespuesta = async (ref: string, r: Response) =>
+    guardarFoto(ref, r.headers.get('content-type') ?? 'image/jpeg', new Uint8Array(await r.arrayBuffer()))
   /** La foto de la nube, bajada una sola vez: las siguientes veces sale del disco aunque la nube ya la haya borrado. */
   async function bajarFoto(ref: string): Promise<string | undefined> {
     const r = await nubeRespuesta(`/fb/fotos/${ref}`)
     if (!r.ok || !r.body) return undefined
-    return guardarFoto(ref, r.headers.get('content-type') ?? 'image/jpeg', new Uint8Array(await r.arrayBuffer()))
+    return guardarRespuesta(ref, r)
+  }
+  /** La foto en el disco, bajada si solo está en la nube; `undefined` si no está en ninguno, y falla si no se sabe. */
+  async function buscarFoto(ref: string): Promise<string | undefined> {
+    if (!/^[\w-]+$/.test(ref)) return undefined
+    const local = fotoLocal(ref)
+    if (local) return local
+    const r = await nubeRespuesta(`/fb/fotos/${ref}`)
+    if (r.status === 404) return undefined
+    if (!r.ok) throw new Error(`La nube de Hermit respondió ${r.status}`)
+    return guardarRespuesta(ref, r)
+  }
+  /** Deja en la nube, como `ref`, la foto de `archivo`. Repetirlo la pisa. */
+  async function subirFoto(ref: string, archivo: string) {
+    const crudo = new Uint8Array(readFileSync(archivo))
+    const tipo = TIPO_FOTO[extname(archivo)]
+    await nube(`/fb/fotos/${ref}`, { method: 'PUT', body: new Blob([crudo], { type: tipo }) })
+    try {
+      guardarFoto(ref, tipo, crudo)
+    } catch (err) {
+      // Es solo para la tarjeta: si el disco no deja, la baja de la nube la primera vez que se mire.
+      console.error('redes: no pude guardar la foto de Facebook en disco:', primeraLinea(err))
+    }
+    return ref
   }
   /** La foto por lo que tiene, no por su `ref`: la skill la sube otra vez en cada intento. */
   function huellaFoto(foto?: string): string | undefined {
-    const local = foto && /^[\w-]+$/.test(foto) ? fotoLocal(foto) : undefined
+    const local = foto ? fotoLocal(foto) : undefined
     return local ? createHash('sha256').update(readFileSync(local)).digest('hex') : foto
   }
   let postsFb: PostFB[] = []
@@ -176,6 +217,21 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
     const dudosas: string[] = []
     const rechazadas: { id: string; error?: string }[] = []
     let causa = ''
+    let sinFoto = false
+    /** Deja en la nube, como `ref`, la foto del disco. Si no se puede, apunta la causa y no devuelve nada. */
+    const llevarFoto = async (ref: string, foto: string) => {
+      const archivo = fotoLocal(foto)
+      try {
+        if (!archivo) throw new Error(SIN_FOTO)
+        return await subirFoto(ref, archivo)
+      } catch (err) {
+        if (!causa) {
+          causa = primeraLinea(err)
+          sinFoto = !archivo
+        }
+        return undefined
+      }
+    }
     const pendientes = () => paginas.map((p) => p.id).filter((id) => !posts.some((h) => h.pagina === id))
 
     let enNube: PostFB[]
@@ -198,7 +254,9 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
             p.tipo === contenido.tipo &&
             p.texto === contenido.texto &&
             (p.link || undefined) === contenido.link &&
-            p.foto === contenido.foto
+            // La foto compartida de antes. La copia propia de un post dice que es de otro borrador, aunque sea igual.
+            (p.foto === contenido.foto ||
+              (p.foto !== copiaDe(p.ref) && huellaFoto(p.foto) === huellaFoto(contenido.foto)))
         )
       const anotar = (p: Hecho) => {
         const hecho = { ref: p.ref, pagina: id, cuando: p.cuando }
@@ -211,6 +269,14 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
         continue
       }
       if (previo) {
+        // Si comparte la foto de antes con otro que ya salió, la nube la borró con él: sin ella, este fallaría a su hora.
+        const suya = previo.estado === 'espera' && previo.foto !== copiaDe(previo.ref) ? previo.foto : undefined
+        if (suya && enNube.some((p) => p.foto === suya && p.estado === 'publicado')) {
+          if (!(await llevarFoto(suya, suya))) {
+            faltan.push(id)
+            continue
+          }
+        }
         anotar(previo)
         continue
       }
@@ -221,12 +287,26 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
         continue
       }
       const cuando = hueco(d, undefined, true)
+      const enviado = { ...contenido }
+      if (contenido.foto) {
+        // La que ya estaba en la nube va con el primer post: si no, no se borraría nunca.
+        const { foto } = contenido
+        const libre = subidaAntes(foto) && !enNube.some((p) => p.foto === foto)
+        enviado.foto = await llevarFoto(libre ? foto : copiaDe(ref), foto)
+        if (!enviado.foto) {
+          faltan.push(id)
+          continue
+        }
+      }
       try {
         const { publicado } = await nube<{ publicado?: boolean }>(`/fb/posts/${ref}`, {
           method: 'PUT',
-          body: JSON.stringify({ ...contenido, cuando: enFecha(cuando), pagina: id })
+          body: JSON.stringify({ ...enviado, cuando: enFecha(cuando), pagina: id })
         })
-        postsFb.push({ ref, ...contenido, cuando, pagina: id, estado: publicado ? 'publicado' : 'espera' })
+        const nuevo: PostFB = { ref, ...enviado, cuando, pagina: id, estado: publicado ? 'publicado' : 'espera' }
+        postsFb.push(nuevo)
+        // Son la misma lista, si nadie leyó la nube mientras tanto.
+        if (enNube !== postsFb) enNube.push(nuevo)
         anotar({ ref, pagina: id, cuando })
       } catch (err) {
         // Un fallo no dice si la nube lo guardó: pudo perderse solo la respuesta.
@@ -246,7 +326,7 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       }
     }
     if (posts.length === paginas.length) return { posts, pendientes: [], error: '' }
-    if (paginas.length === 1 && faltan.length) return { posts, pendientes: faltan, error: causa }
+    if (paginas.length === 1 && faltan.length && !sinFoto) return { posts, pendientes: faltan, error: causa }
 
     const nombres = (ids: string[]) =>
       enLista.format(ids.map((id) => `«${datos.facebook.paginas.find((p) => p.id === id)?.nombre ?? id}»`))
@@ -255,15 +335,17 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       dudosas.length ? `no sé si llegó a ${nombres(dudosas)}` : '',
       faltan.length ? `falta en ${nombres(faltan)}` : ''
     ].filter(Boolean)
-    if (causa) partes[partes.length - 1] += ` ${motivo(causa)}`
+    if (causa) partes[partes.length - 1] += ` ${motivo(sinFoto ? causa[0].toLowerCase() + causa.slice(1) : causa)}`
     for (const r of rechazadas)
       partes.push(`Facebook la rechazó en ${nombres([r.id])}${r.error ? ` ${motivo(r.error)}` : ''}`)
     const consejos = [
       dudosas.length
         ? 'si la programas otra vez, lo compruebo y solo va a las que falten'
-        : faltan.length
-          ? 'si la programas otra vez, solo va a las que faltan'
-          : '',
+        : sinFoto
+          ? 'elígela otra vez y prográmala'
+          : faltan.length
+            ? 'si la programas otra vez, solo va a las que faltan'
+            : '',
       rechazadas.length ? 'para repetirla ahí, mira que no haya salido y quita antes la que falló' : ''
     ].filter(Boolean)
     const frase = `${enLista.format(partes)}: ${consejos.join('; ')}.`
@@ -276,7 +358,7 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
     const post = req.method === 'POST'
 
     // Publicaciones de Facebook (texto, foto, enlace): la cola vive en la nube con los tokens, así que
-    // salen a su hora aunque este PC esté apagado. La foto viaja cruda al bucket `videos` como `fb/fotos/…`.
+    // salen a su hora aunque este PC esté apagado. La foto viaja cruda al bucket `videos` como `fb/fotos/…`, justo antes.
     if (path === '/api/redes/facebook/posts' && req.method === 'GET') {
       try {
         const lista = await nube<Parameters<typeof aPostsFb>[0]>('/fb/posts')
@@ -306,40 +388,50 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       const cuandoMs = Date.parse(cuando ?? '')
       if (!Number.isFinite(cuandoMs) || cuandoMs < Date.now() - 60_000)
         return json(res, 400, { error: 'La fecha de publicación no es válida' })
+      // Antes de la `ref`, que sale de lo que tiene la foto.
+      let archivo: string | undefined
+      try {
+        archivo = tipo === 'foto' && foto ? await buscarFoto(foto) : undefined
+      } catch (err) {
+        return json(res, 502, { error: primeraLinea(err) })
+      }
       // El mismo post, en la misma página y a la misma hora, es el mismo pedido otra vez.
       const que = [tipo, texto?.trim() ?? '', link?.trim() ?? '', huellaFoto(foto) ?? '']
       const ref = refDe('suelto', pagina, cuandoMs, ...que)
       const esta = () => postsFb.some((p) => p.ref === ref)
-      await leerPostsFb()
-      if (esta()) return json(res, 200, { ok: true, ref })
-      try {
-        await nube(`/fb/posts/${ref}`, {
-          method: 'PUT',
-          body: JSON.stringify({
+      const error = await enTurno(async () => {
+        await leerPostsFb()
+        if (esta()) return ''
+        if (tipo === 'foto' && foto && !archivo) return `${SIN_FOTO}: elígela otra vez y prográmala.`
+        try {
+          const enviado = {
             tipo,
             texto: texto?.trim() || undefined,
             link: link?.trim() || undefined,
-            foto,
-            cuando: cuandoMs,
-            pagina
+            foto: archivo ? await subirFoto(copiaDe(ref), archivo) : foto
+          }
+          await nube(`/fb/posts/${ref}`, {
+            method: 'PUT',
+            body: JSON.stringify({ ...enviado, cuando: cuandoMs, pagina })
           })
-        })
-        postsFb.push({
-          ref,
-          tipo,
-          texto: texto?.trim() ?? '',
-          ...(link?.trim() ? { link: link.trim() } : {}),
-          ...(foto ? { foto } : {}),
-          cuando: fechaRitmo(new Date(cuandoMs)),
-          pagina: pagina!,
-          estado: 'espera'
-        })
-      } catch (err) {
-        // Pudo perderse solo la respuesta: si la nube lo tiene, quedó.
-        await leerPostsFb()
-        if (!esta()) return json(res, 502, { error: primeraLinea(err) })
-      }
-      return json(res, 200, { ok: true, ref })
+          postsFb.push({
+            ref,
+            tipo,
+            texto: enviado.texto ?? '',
+            ...(enviado.link ? { link: enviado.link } : {}),
+            ...(enviado.foto ? { foto: enviado.foto } : {}),
+            cuando: fechaRitmo(new Date(cuandoMs)),
+            pagina: pagina!,
+            estado: 'espera'
+          })
+        } catch (err) {
+          // Pudo perderse solo la respuesta: si la nube lo tiene, quedó.
+          await leerPostsFb()
+          if (!esta()) return primeraLinea(err)
+        }
+        return ''
+      })
+      return error ? json(res, 502, { error }) : json(res, 200, { ok: true, ref })
     }
     const postFb = /^\/api\/redes\/facebook\/posts\/([\w-]+)$/.exec(path)
     if (postFb && post) {
@@ -482,6 +574,12 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
             error: `Falta el texto de «${datos.facebook.paginas.find((p) => p.id === vacia)?.nombre ?? vacia}»`
           })
       }
+      // La foto, en el disco antes de nada: sin borrador, la `ref` sale de lo que tiene.
+      try {
+        if (foto) await buscarFoto(foto)
+      } catch (err) {
+        return json(res, 502, { error: primeraLinea(err), posts: [], pendientes: ids })
+      }
       const suyo = datos.facebook.borradores.find((b) => (borrador ? b.id === borrador : hilo && b.hilo === hilo))
       const clave = borrador ?? suyo?.id
       const contenido = (id: string): Contenido => ({
@@ -535,21 +633,12 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       // El límite es el de la nube: si aquí se aceptara más, la subida fallaría después con un error más confuso.
       const crudo = await bytes(req, { max: 8 * 1024 * 1024, aviso: 'La imagen pasa de 8 MB: Facebook no la acepta.' })
       if (!crudo.length) return json(res, 400, { error: 'No llegó la imagen' })
-      const ref = randomUUID()
-      try {
-        await nube(`/fb/fotos/${ref}`, {
-          method: 'PUT',
-          body: new Blob([new Uint8Array(crudo)], { type: contentType })
-        })
-      } catch (err) {
-        return json(res, 502, { error: primeraLinea(err) })
-      }
-      // La copia local es solo para que la tarjeta abra rápido: si el disco no deja, la publicación sigue igual y la
-      // foto se baja de la nube la primera vez que se mire.
+      // No sube todavía: en la nube, la foto de un borrador que nadie programa no se borraría nunca.
+      const ref = `local-${randomUUID()}`
       try {
         guardarFoto(ref, contentType, crudo)
       } catch (err) {
-        console.error('redes: no pude guardar la foto de Facebook en disco:', primeraLinea(err))
+        return json(res, 500, { error: `No pude guardar la foto en el disco: ${primeraLinea(err)}` })
       }
       return json(res, 200, { ref })
     }

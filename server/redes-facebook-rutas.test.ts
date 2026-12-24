@@ -5,6 +5,9 @@
  *
  * Corre como la app que se vende con la llave del creador, para poder quitar el permiso. Nada sale a la red: la nube es
  * `fetch` simulado y el agente que analiza, también. Los datos viven en una carpeta temporal y el reloj está parado.
+ *
+ * Las fotos se prueban con el código de verdad de la nube (`nube/src/index.ts`) sobre un R2 en memoria y con un Facebook
+ * simulado: así cada foto se borra justo cuando la borra el Worker que la gente tiene desplegado.
  */
 import assert from 'node:assert/strict'
 import proceso from 'node:child_process'
@@ -72,7 +75,7 @@ interface Pedido {
   ruta: string
   cuerpo?: unknown
 }
-type Nube = (p: Pedido) => Response | undefined
+type Nube = (p: Pedido, init: RequestInit) => Response | undefined | Promise<Response>
 
 interface Opciones {
   /** La carpeta de otra vez, para probar un reinicio. Sin ella, una nueva. */
@@ -121,7 +124,7 @@ async function preparar(t: TestContext, { de, datos = conPaginas(), nube, miniat
           : undefined
     const p = { metodo: init.method ?? 'GET', ruta: String(url).slice(NUBE.length), ...(cuerpo ? { cuerpo } : {}) }
     pedidos.push(p)
-    return nube?.(p) ?? Response.json(p.metodo === 'GET' ? [] : {})
+    return (await nube?.(p, init)) ?? Response.json(p.metodo === 'GET' ? [] : {})
   })
 
   const avisos: ServerPush[] = []
@@ -489,13 +492,21 @@ test('programar: cada página toma su hueco libre, con su texto, y el orden de l
   // Una foto va sin texto. Si la nube falla en la segunda página, la primera ya quedó y se contesta 502.
   f.pedidos.length = 0
   falla = 'p2'
+  mkdirSync(join(f.carpeta, 'fotos'))
+  writeFileSync(join(f.carpeta, 'fotos', 'f1.png'), 'imagen')
   const [mal, a] = await programar({ foto: 'f1', paginas: ['p1', 'p2'] })
   assert.deepEqual([mal, a.posts.map((p: Post) => p.pagina), a.pendientes], [502, ['p1'], ['p2']])
+  const puts = f.pedidos.filter((p: Pedido) => p.metodo === 'PUT')
+  const [una, , otra] = puts.map((p: Pedido) => p.ruta.split('/').at(-1))
+  assert.notEqual(una, otra)
+  const copia = { tipo: 'image/png', texto: 'imagen' }
   assert.deepEqual(
-    f.pedidos.filter((p: Pedido) => p.metodo === 'PUT').map((p: Pedido) => p.cuerpo),
+    puts.map((p: Pedido) => p.cuerpo),
     [
-      { tipo: 'foto', texto: '', foto: 'f1', cuando: new Date(`${HOY}T16:00:00`).getTime(), pagina: 'p1' },
-      { tipo: 'foto', texto: '', foto: 'f1', cuando: new Date(`${HOY}T10:00:00`).getTime(), pagina: 'p2' }
+      copia,
+      { tipo: 'foto', texto: '', foto: una, cuando: new Date(`${HOY}T16:00:00`).getTime(), pagina: 'p1' },
+      copia,
+      { tipo: 'foto', texto: '', foto: otra, cuando: new Date(`${HOY}T10:00:00`).getTime(), pagina: 'p2' }
     ]
   )
 })
@@ -523,9 +534,9 @@ function colaDeNube(posts: Post[] = []) {
   const sinRed = (): never => {
     throw new TypeError('fetch failed')
   }
-  const nube: Nube = ({ metodo, ruta, cuerpo }) => {
+  const nube = ({ metodo, ruta, cuerpo }: Pedido): Response | undefined => {
     if (metodo === 'GET') return cola.muda ? sinRed() : Response.json(cola.posts)
-    if (metodo !== 'PUT') return undefined
+    if (metodo !== 'PUT' || ruta.startsWith('/fb/fotos/')) return undefined
     const post = cuerpo as Post
     cola.puts.push(post.pagina)
     if (cola.pasa[post.pagina] === 'falla') return caida()
@@ -762,6 +773,452 @@ test('el post suelto de la skill: repetir el mismo pedido no crea otro, y una re
   assert.notEqual((await otra.mandar('facebook/posts', { ...post, cuando: `${HOY}T17:00:00` }))[1].ref, uno.ref)
 })
 
+/** El Worker de `nube/`, visto desde aquí: sus tipos son los de Cloudflare, que este proyecto no carga. */
+interface Worker {
+  fetch(req: Request, env: object): Promise<Response>
+  scheduled(evento: unknown, env: object): Promise<void>
+}
+interface Objeto {
+  crudo: ArrayBuffer
+  httpMetadata?: { contentType?: string }
+  customMetadata?: Record<string, string>
+}
+
+/**
+ * La nube de verdad en memoria: el código de `nube/src/index.ts`, su R2 y un Facebook que apunta lo que sale. `corte`
+ * decide qué pasa con cada pedido: `antes` no llega, y `despues` llega, pero su respuesta se pierde.
+ */
+async function nubeDeVerdad(t: TestContext) {
+  const { escribir } = await import('./opciones.ts')
+  escribir('HERMIT_NUBE_SECRETO', 'secreto-de-prueba')
+  // Node no trae la comparación de Cloudflare.
+  Object.assign(crypto.subtle, {
+    timingSafeEqual: (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b))
+  })
+  const ruta = '../nube/src/index.ts'
+  const worker = ((await import(ruta)) as { default: Worker }).default
+
+  const objetos = new Map<string, Objeto>()
+  const leer = (key: string) => {
+    const o = objetos.get(key)
+    return (
+      o && {
+        key,
+        httpMetadata: o.httpMetadata,
+        customMetadata: o.customMetadata,
+        body: new Response(o.crudo).body,
+        json: async () => JSON.parse(Buffer.from(o.crudo).toString()),
+        blob: async () => new Blob([o.crudo], { type: o.httpMetadata?.contentType })
+      }
+    )
+  }
+  const VIDEOS = {
+    get: async (key: string) => leer(key) ?? null,
+    head: async (key: string) => leer(key) ?? null,
+    put: async (key: string, valor: string | ArrayBuffer, extra: Omit<Objeto, 'crudo'> = {}) => {
+      objetos.set(key, { crudo: await new Response(valor).arrayBuffer(), ...extra })
+    },
+    delete: async (keys: string | string[]) => {
+      for (const key of [keys].flat()) objetos.delete(key)
+    },
+    list: async ({ prefix }: { prefix: string }) => ({
+      objects: [...objetos.keys()]
+        .filter((k) => k.startsWith(prefix))
+        .sort()
+        .map(leer)
+    })
+  }
+  const env = { VIDEOS, SECRETO: 'secreto-de-prueba', ORIGEN: NUBE }
+  await VIDEOS.put(
+    'privado/facebook.json',
+    JSON.stringify({
+      user: { id: 'u', nombre: 'Persona' },
+      paginas: ['p1', 'p2', 'p3'].map((id) => ({ id, nombre: id, token: `token-${id}` })),
+      renovado: HACE_POCO
+    })
+  )
+
+  const estado = { corte: (_: Pedido): 'antes' | 'despues' | undefined => undefined, salieron: [] as string[] }
+  const nube: Nube = async (p, init) => {
+    const corte = estado.corte(p)
+    if (corte === 'antes') throw new TypeError('fetch failed')
+    const r = await worker.fetch(new Request(`${NUBE}${p.ruta}`, init), env)
+    if (corte === 'despues') throw new TypeError('fetch failed')
+    return r
+  }
+  /** El cron del Worker a una hora de hoy: publica lo que toca. En `salieron`, la página y la foto de cada post. */
+  const cron = async (hora: string) => {
+    const deHermit = globalThis.fetch
+    const reloj = Date.now()
+    t.mock.timers.setTime(new Date(`${HOY}T${hora}:00`).getTime())
+    globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+      const [, pagina, que] = /^https:\/\/graph\.facebook\.com\/v[\d.]+\/(\w+)\/(\w+)/.exec(String(url)) ?? []
+      if (que === 'photos') {
+        const source = (init.body as FormData).get('source') as File
+        estado.salieron.push(`${pagina}: ${await source.text()}`)
+        return Response.json({ id: '1', post_id: `${pagina}_1` })
+      }
+      assert.equal(que, 'feed', `pedido inesperado a Facebook: ${url}`)
+      return Response.json({ data: [] })
+    }) as typeof fetch
+    try {
+      await worker.scheduled(undefined, env)
+    } finally {
+      globalThis.fetch = deHermit
+      t.mock.timers.setTime(reloj)
+    }
+  }
+  const con = (prefijo: string) =>
+    [...objetos.keys()].filter((k) => k.startsWith(prefijo)).map((k) => k.slice(prefijo.length))
+  const post = (key: string): Post => JSON.parse(Buffer.from(objetos.get(key)?.crudo ?? new ArrayBuffer(0)).toString())
+  const enCola = () => con('fb/posts/cola/').map((k) => post(`fb/posts/cola/${k}`))
+  /** Cada foto de la nube es de un post que espera, y cada post que espera tiene la suya. */
+  const sinSueltas = () =>
+    assert.deepEqual(
+      con('fb/fotos/').sort(),
+      enCola()
+        .map((p) => p.foto)
+        .sort()
+    )
+  return { estado, nube, cron, VIDEOS, enCola, sinSueltas, fotos: () => con('fb/fotos/') }
+}
+const HACE_POCO = new Date(`${HOY}T07:00:00`).getTime()
+
+/**
+ * Un borrador, tres páginas que publican a las 10:00, a las 11:00 y a las 12:00, y `pedido`: programarlo en las tres con
+ * una foto recién subida, como el diálogo.
+ */
+async function conFoto(t: TestContext) {
+  const n = await nubeDeVerdad(t)
+  const f = await preparar(t, {
+    datos: conPaginas({
+      borradores: [BORRADOR],
+      paginas: ['uno', 'dos', 'tres'].map((nombre, i) => ({
+        id: `p${i + 1}`,
+        nombre: `Página ${nombre}`,
+        ritmoPosts: { ...RITMO_POSTS_FB, porDia: 1, desde: `1${i}:00` }
+      }))
+    }),
+    nube: n.nube
+  })
+  const subir = async (imagen: string, tipo = 'image/png'): Promise<string> =>
+    JSON.parse((await f.pedir('POST', '/api/redes/facebook/fotos', imagen, { 'content-type': tipo })).texto).ref
+  return { ...n, f, subir, pedido: { ...EN_TRES, foto: await subir('imagen') } }
+}
+
+test('una foto en tres páginas: sale la primera y las otras dos conservan la suya', async (t) => {
+  const { f, estado, cron, enCola, sinSueltas, fotos, pedido } = await conFoto(t)
+  const [status, r] = await f.mandar('facebook/programar', pedido)
+  assert.deepEqual([status, paginasDe(r.posts)], [200, ['p1', 'p2', 'p3']])
+  assert.equal(fotos().length, 3)
+  sinSueltas()
+
+  await cron('10:00')
+  assert.deepEqual([estado.salieron, paginasDe(enCola()).sort()], [['p1: imagen'], ['p2', 'p3']])
+  sinSueltas()
+  await cron('12:00')
+  assert.deepEqual(estado.salieron.sort(), ['p1: imagen', 'p2: imagen', 'p3: imagen'])
+  assert.deepEqual([enCola(), fotos()], [[], []])
+
+  // La tarjeta de lo publicado sigue enseñando su foto, que ya no está en la nube.
+  const [, posts] = await f.leer('facebook/posts')
+  f.pedidos.length = 0
+  for (const p of posts) {
+    const vista = await f.pedir('GET', `/api/redes/facebook/fotos/${p.foto}`)
+    assert.deepEqual([vista.status, vista.texto, vista.cabeceras['content-type']], [200, 'imagen', 'image/png'])
+  }
+  assert.deepEqual(f.pedidos, [])
+})
+
+test('quitar uno que espera deja la foto de los demás, y se puede volver a programar', async (t) => {
+  const { f, estado, cron, enCola, sinSueltas, pedido } = await conFoto(t)
+  const [, r] = await f.mandar('facebook/programar', pedido)
+  assert.equal((await f.mandar(`facebook/posts/${r.posts[0].ref}`))[0], 200)
+  assert.deepEqual(paginasDe(enCola()).sort(), ['p2', 'p3'])
+  sinSueltas()
+  assert.equal((await f.mandar('facebook/programar', pedido))[0], 200)
+  sinSueltas()
+  await cron('12:00')
+  assert.deepEqual(estado.salieron.sort(), ['p1: imagen', 'p2: imagen', 'p3: imagen'])
+})
+
+test('falla la tercera, sale la primera y se reintenta: va con su foto, también con otra elegida', async (t) => {
+  for (const [nombre, suya] of [
+    ['la misma', 'imagen'],
+    ['otra, de otro tipo', 'otra']
+  ])
+    await t.test(nombre, async (t) => {
+      const { f, estado, cron, sinSueltas, fotos, subir, pedido } = await conFoto(t)
+      const foto = suya === 'otra' ? await subir('otra', 'image/jpeg') : pedido.foto
+      estado.corte = (p) => ((p.cuerpo as Post | undefined)?.pagina === 'p3' ? 'antes' : undefined)
+      const [status, r] = await f.mandar('facebook/programar', pedido)
+      assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p1', 'p2'], ['p3']])
+      await cron('10:00')
+      estado.corte = () => undefined
+      // La copia de la tercera ya estaba en la nube: el reintento pisa esa misma.
+      const antes = fotos().sort()
+      const [bien, todo] = await f.mandar('facebook/programar', { ...pedido, foto })
+      assert.deepEqual([bien, paginasDe(todo.posts)], [200, ['p1', 'p2', 'p3']])
+      assert.deepEqual(fotos().sort(), antes)
+      sinSueltas()
+      const [, posts] = await f.leer('facebook/posts')
+      const vista = await f.pedir('GET', `/api/redes/facebook/fotos/${posts.find((p: Post) => p.pagina === 'p3').foto}`)
+      assert.equal(vista.texto, suya)
+      await cron('12:00')
+      assert.deepEqual(estado.salieron.sort(), ['p1: imagen', 'p2: imagen', `p3: ${suya}`])
+      assert.deepEqual(fotos(), [])
+    })
+})
+
+test('un corte en cualquier pedido, y un reinicio: al reintentar no hay post repetido ni foto suelta', async (t) => {
+  // Con tres páginas: leer, y por cada una su foto y su post.
+  for (const corte of ['antes', 'despues'] as const)
+    for (let n = 0; n < 7; n++)
+      await t.test(`pedido ${n + 1}, ${corte}`, async (t) => {
+        const { f, estado, nube, cron, enCola, sinSueltas, fotos, pedido } = await conFoto(t)
+        // Desde ese pedido no hay red.
+        let van = 0
+        estado.corte = () => (van++ < n ? undefined : van === n + 1 ? corte : 'antes')
+        const [status, r] = await f.mandar('facebook/programar', pedido)
+        assert.equal(status, 502)
+        assert.equal(r.posts.length + r.pendientes.length, 3)
+        // Como mucho queda la copia de la página que se cortó.
+        assert.ok(fotos().length - enCola().length <= 1)
+        estado.corte = () => undefined
+        await cron('10:00')
+        const otra = await preparar(t, { de: f.app, nube })
+        const [bien, todo] = await otra.mandar('facebook/programar', pedido)
+        assert.deepEqual([bien, paginasDe(todo.posts)], [200, ['p1', 'p2', 'p3']])
+        sinSueltas()
+        await cron('23:59')
+        assert.deepEqual(estado.salieron.sort(), ['p1: imagen', 'p2: imagen', 'p3: imagen'])
+        assert.deepEqual(fotos(), [])
+      })
+})
+
+test('si no pasa la foto, el post no se manda, y se sabe que falta', async (t) => {
+  const { f, estado, enCola, pedido } = await conFoto(t)
+  estado.corte = (p) => (p.ruta.startsWith('/fb/fotos/') ? 'antes' : undefined)
+  const [status, r] = await f.mandar('facebook/programar', pedido)
+  assert.deepEqual([status, r.posts, r.pendientes, enCola()], [502, [], ['p1', 'p2', 'p3'], []])
+  assert.equal(
+    r.error,
+    `Falta en «Página uno», «Página dos» y «Página tres» (${SIN_RED}): si la programas otra vez, solo va a las que faltan.`
+  )
+})
+
+test('una sola página: los mismos pedidos que antes, contando la subida', async (t) => {
+  const { f, sinSueltas, subir } = await conFoto(t)
+  f.pedidos.length = 0
+  const foto = await subir('nueva')
+  const [, r] = await f.mandar('facebook/programar', { ...EN_TRES, paginas: ['p1'], foto })
+  assert.deepEqual(
+    f.pedidos.map((p) => `${p.metodo} ${p.ruta.replace(/[\w-]{36}/, '…')}`),
+    ['GET /fb/posts', 'PUT /fb/fotos/…', 'PUT /fb/posts/…']
+  )
+  assert.equal(r.posts.length, 1)
+  sinSueltas()
+})
+
+/** Lo que dejaba Hermit antes: una foto en la nube, `f0`, para todas las páginas. */
+async function compartida(
+  { f, nube, VIDEOS }: Awaited<ReturnType<typeof conFoto>>,
+  paginas: string[],
+  refs: (pagina: string) => string
+) {
+  await VIDEOS.put(`fb/fotos/${COMPARTIDA}`, new TextEncoder().encode('imagen').buffer)
+  writeFileSync(join(f.carpeta, 'fotos', `${COMPARTIDA}.png`), 'imagen')
+  for (const pagina of paginas) {
+    const cuando = new Date(`${HOY}T1${Number(pagina[1]) - 1}:00:00`).getTime()
+    const cuerpo = { tipo: 'foto', texto: 'Hola', foto: COMPARTIDA, cuando, pagina }
+    const init = {
+      method: 'PUT',
+      body: JSON.stringify(cuerpo),
+      headers: { authorization: 'Bearer secreto-de-prueba' }
+    }
+    const r = await nube({ metodo: 'PUT', ruta: `/fb/posts/${refs(pagina)}`, cuerpo }, init)
+    assert.deepEqual(await r?.json(), { ok: true })
+  }
+}
+const COMPARTIDA = '00000000-0000-4000-8000-00000000000f'
+const alAzar = (pagina: string) => `0000000${pagina[1]}-0000-4000-8000-000000000000`
+
+test('lo que ya esperaba con la foto compartida es el mismo post al reintentar, y no se queda sin ella', async (t) => {
+  for (const [nombre, foto] of [
+    ['con la foto del borrador', COMPARTIDA],
+    ['con la misma imagen subida otra vez', undefined]
+  ])
+    await t.test(nombre, async (t) => {
+      const todo = await conFoto(t)
+      const { f, estado, cron, enCola, fotos, pedido } = todo
+      await compartida(todo, ['p1', 'p2'], alAzar)
+      // Sale la primera y el Worker borra la foto de las dos: el reintento la vuelve a subir.
+      await cron('10:00')
+      assert.deepEqual(fotos(), [])
+      const [status, r] = await f.mandar('facebook/programar', { ...pedido, foto: foto ?? pedido.foto })
+      assert.deepEqual([status, paginasDe(r.posts)], [200, ['p1', 'p2', 'p3']])
+      assert.deepEqual(
+        r.posts.slice(0, 2).map((p: Post) => p.ref),
+        [alAzar('p1'), alAzar('p2')]
+      )
+      assert.deepEqual(paginasDe(enCola()).sort(), ['p2', 'p3'])
+      await cron('12:00')
+      assert.deepEqual(estado.salieron.sort(), ['p1: imagen', 'p2: imagen', 'p3: imagen'])
+      assert.deepEqual(fotos(), [])
+    })
+})
+
+test('si la foto compartida no vuelve a subir, esa página cuenta como pendiente', async (t) => {
+  const todo = await conFoto(t)
+  await compartida(todo, ['p1', 'p2'], alAzar)
+  await todo.cron('10:00')
+  todo.estado.corte = (p) => (p.ruta.startsWith('/fb/fotos/') ? 'antes' : undefined)
+  const [status, r] = await todo.f.mandar('facebook/programar', { ...todo.pedido, foto: COMPARTIDA })
+  assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p1'], ['p2', 'p3']])
+})
+
+test('lo que se rechazó por perder la foto compartida: se quita, se reintenta y sale con la suya', async (t) => {
+  const todo = await conFoto(t)
+  const { f, estado, cron, sinSueltas, fotos } = todo
+  await compartida(todo, ['p1', 'p2'], alAzar)
+  await cron('11:00')
+  assert.deepEqual(estado.salieron, ['p1: imagen'])
+  const cuerpo = { ...todo.pedido, foto: COMPARTIDA }
+  const [status, r] = await f.mandar('facebook/programar', cuerpo)
+  assert.deepEqual([status, paginasDe(r.posts), r.pendientes], [502, ['p1', 'p3'], ['p2']])
+  assert.match(r.error, /Facebook la rechazó en «Página dos» \(La foto ya no está en la nube/)
+  await f.mandar(`facebook/posts/${alAzar('p2')}`)
+  assert.equal((await f.mandar('facebook/programar', cuerpo))[0], 200)
+  sinSueltas()
+  await cron('12:00')
+  assert.deepEqual(estado.salieron.sort(), ['p1: imagen', 'p2: imagen', 'p3: imagen'])
+  assert.deepEqual(fotos(), [])
+})
+
+test('la copia de otro borrador igual no es la de este: los dos salen', async (t) => {
+  const { f, enCola, sinSueltas, pedido } = await conFoto(t)
+  for (const borrador of ['b1', 'a-mano'])
+    assert.equal((await f.mandar('facebook/programar', { ...pedido, paginas: ['p1'], borrador }))[0], 200)
+  assert.deepEqual(paginasDe(enCola()), ['p1', 'p1'])
+  sinSueltas()
+  // Al revés: el del borrador, con otro igual ya en la nube y creado después que él.
+  assert.equal((await f.mandar(`facebook/posts/${enCola()[0].ref}`))[0], 200)
+  assert.equal((await f.mandar('facebook/programar', { ...pedido, paginas: ['p1'] }))[0], 200)
+  assert.deepEqual(paginasDe(enCola()), ['p1', 'p1'])
+  sinSueltas()
+})
+
+test('sin la foto en el disco se baja de la nube; si tampoco está ahí, lo dice en una frase', async (t) => {
+  const { f, estado, VIDEOS, enCola, pedido } = await conFoto(t)
+  const cuerpo = { ...pedido, foto: COMPARTIDA }
+  const falta = '(la foto ya no está en Hermit ni en la nube): elígela otra vez y prográmala.'
+  const una = { ...cuerpo, paginas: ['p1'] }
+  assert.deepEqual(await f.mandar('facebook/programar', una), [
+    502,
+    { error: `Falta en «Página uno» ${falta}`, posts: [], pendientes: ['p1'] }
+  ])
+  assert.equal(
+    (await f.mandar('facebook/programar', cuerpo))[1].error,
+    `Falta en «Página uno», «Página dos» y «Página tres» ${falta}`
+  )
+  const suelto = { tipo: 'foto', texto: 'Hola', foto: COMPARTIDA, cuando: `${HOY}T16:00:00`, pagina: 'p1' }
+  assert.deepEqual(await f.mandar('facebook/posts', suelto), [
+    502,
+    { error: 'La foto ya no está en Hermit ni en la nube: elígela otra vez y prográmala.' }
+  ])
+
+  // Una `ref` que sale de su carpeta no es una foto, aunque ahí haya una imagen.
+  writeFileSync(join(f.carpeta, 'fuera.png'), 'secreto')
+  for (const foto of ['../fuera', '..\\fuera'])
+    assert.equal((await f.mandar('facebook/programar', { ...una, foto }))[1].error, `Falta en «Página uno» ${falta}`)
+
+  // Sin red no se sabe si está: no se dice que se perdió.
+  estado.corte = () => 'antes'
+  assert.deepEqual(await f.mandar('facebook/programar', una), [502, { error: SIN_RED, posts: [], pendientes: ['p1'] }])
+  assert.deepEqual(await f.mandar('facebook/posts', suelto), [502, { error: SIN_RED }])
+  estado.corte = () => undefined
+  assert.deepEqual(enCola(), [])
+
+  await VIDEOS.put(`fb/fotos/${COMPARTIDA}`, new TextEncoder().encode('de antes').buffer)
+  assert.equal((await f.mandar('facebook/programar', cuerpo))[0], 200)
+  assert.deepEqual(paginasDe(enCola()).sort(), ['p1', 'p2', 'p3'])
+})
+
+test('un borrador de antes, con su foto ya en la nube: un post se queda con ella y no sobra', async (t) => {
+  for (const enDisco of [true, false])
+    for (const corte of [undefined, 'antes', 'despues'] as const)
+      await t.test(`${enDisco ? 'con' : 'sin'} copia en el disco, corte: ${corte ?? 'no'}`, async (t) => {
+        const { f, estado, cron, VIDEOS, sinSueltas, fotos, pedido } = await conFoto(t)
+        await VIDEOS.put(`fb/fotos/${COMPARTIDA}`, new TextEncoder().encode('de antes').buffer)
+        if (enDisco) writeFileSync(join(f.carpeta, 'fotos', `${COMPARTIDA}.png`), 'de antes')
+        const cuerpo = { ...pedido, foto: COMPARTIDA }
+        if (corte) {
+          estado.corte = (p) => ((p.cuerpo as Post | undefined)?.pagina === 'p1' ? corte : undefined)
+          await f.mandar('facebook/programar', cuerpo)
+          estado.corte = () => undefined
+        }
+        const [status, r] = await f.mandar('facebook/programar', cuerpo)
+        assert.deepEqual([status, paginasDe(r.posts), fotos().length], [200, ['p1', 'p2', 'p3'], 3])
+        assert.ok(fotos().includes(COMPARTIDA))
+        sinSueltas()
+        await cron('10:00')
+        sinSueltas()
+        await cron('12:00')
+        assert.deepEqual(estado.salieron.sort(), ['p1: de antes', 'p2: de antes', 'p3: de antes'])
+        assert.deepEqual(fotos(), [])
+      })
+})
+
+test('subir una foto y no programarla no deja nada en la nube, venga de donde venga', async (t) => {
+  const { f, subir, cron, estado, sinSueltas, fotos } = await conFoto(t)
+  // La skill (`lista.mjs`) la sube en cada vuelta y pisa su borrador; luego se elimina, se restaura y se programa.
+  let id = ''
+  for (const imagen of ['primera', 'segunda']) {
+    const [status, r] = await f.mandar('facebook/borradores', { hilo: 'h7', texto: 'Hola', foto: await subir(imagen) })
+    assert.equal(status, 200)
+    id = r.borrador.id
+  }
+  await f.mandar(`facebook/borradores/${id}`)
+  await f.mandar(`facebook/papelera/${id}`, { accion: 'restaurar' })
+  assert.deepEqual(fotos(), [])
+  const [, borradores] = await f.leer('facebook/borradores')
+  const { foto, hilo } = borradores.find((b: { id: string }) => b.id === id)
+  assert.equal((await f.mandar('facebook/programar', { texto: 'Hola', foto, hilo, paginas: ['p1', 'p2'] }))[0], 200)
+  sinSueltas()
+  // El script que programa suelto (`programar.mjs`) la sube y crea su post.
+  const suelto = { tipo: 'foto', texto: 'Suelto', foto: await subir('suelta'), pagina: 'p3' }
+  assert.equal((await f.mandar('facebook/posts', { ...suelto, cuando: `${HOY}T09:00:00` }))[0], 200)
+  sinSueltas()
+  await cron('12:00')
+  assert.deepEqual(estado.salieron.sort(), ['p1: segunda', 'p2: segunda', 'p3: suelta'])
+  assert.deepEqual(fotos(), [])
+})
+
+test('el post suelto con foto: una copia por post, también al repetirlo tras un corte', async (t) => {
+  for (const corte of ['antes', 'despues'] as const)
+    for (const cual of ['/fb/fotos/', '/fb/posts/'])
+      await t.test(`${cual} ${corte}`, async (t) => {
+        const { f, estado, cron, enCola, sinSueltas, fotos, subir, pedido } = await conFoto(t)
+        const post = { tipo: 'foto', texto: 'Hola', foto: pedido.foto, cuando: `${HOY}T16:00:00`, pagina: 'p1' }
+        let roto = false
+        estado.corte = (p) => {
+          if (roto) return 'antes'
+          roto = p.ruta.startsWith(cual)
+          return roto ? corte : undefined
+        }
+        assert.equal((await f.mandar('facebook/posts', post))[0], 502)
+        estado.corte = () => undefined
+        // La skill sube la imagen otra vez, con otra ref.
+        const foto = await subir('imagen')
+        const dos = await Promise.all([1, 2].map(() => f.mandar('facebook/posts', { ...post, foto })))
+        assert.deepEqual([dos[0][0], dos[0]], [200, dos[1]])
+        assert.equal(enCola().length, 1)
+        sinSueltas()
+        await cron('16:00')
+        assert.deepEqual([estado.salieron, fotos()], [['p1: imagen'], []])
+      })
+})
+
 test('la ruta apagada contesta 501', async (t) => {
   const f = await preparar(t)
   assert.deepEqual(await f.mandar('facebook/borrador'), [
@@ -770,9 +1227,8 @@ test('la ruta apagada contesta 501', async (t) => {
   ])
 })
 
-test('la foto de un post: sube a la nube, queda en el disco con su tipo y desde ahí se enseña', async (t) => {
-  let mal = false
-  const f = await preparar(t, { nube: () => (mal ? caida() : undefined) })
+test('la foto de un post: queda en el disco con su tipo, desde ahí se enseña, y a la nube no va hasta programar', async (t) => {
+  const f = await preparar(t)
   const fotos = join(f.carpeta, 'fotos')
   const subir = async (tipo: string) => {
     const r = await f.pedir('POST', '/api/redes/facebook/fotos', 'imagen', { 'content-type': tipo })
@@ -784,27 +1240,20 @@ test('la foto de un post: sube a la nube, queda en el disco con su tipo y desde 
     ['image/gif', 'gif'],
     ['image/avif', 'jpg']
   ]) {
-    f.pedidos.length = 0
     const { status, datos } = await subir(tipo)
     assert.equal(status, 200)
-    assert.deepEqual(f.pedidos, [{ metodo: 'PUT', ruta: `/fb/fotos/${datos.ref}`, cuerpo: { tipo, texto: 'imagen' } }])
     assert.equal(readFileSync(join(fotos, `${datos.ref}.${ext}`), 'utf8'), 'imagen')
     const vista = await f.pedir('GET', `/api/redes/facebook/fotos/${datos.ref}`)
     assert.deepEqual([vista.status, vista.texto], [200, 'imagen'])
-    assert.equal(f.pedidos.length, 1, 'sale del disco, sin ir a la nube')
   }
+  assert.deepEqual(f.pedidos, [])
 
-  const cuantas = readdirSync(fotos).length
-  mal = true
-  assert.deepEqual(await subir('image/png'), { status: 502, datos: NUBE_NO[1] })
-  assert.equal(readdirSync(fotos).length, cuantas, 'la que la nube rechaza no se guarda')
-  mal = false
-
-  // Si el disco no deja, la foto ya está en la nube: se dice, y se contesta igual.
+  // Si el disco no deja, no hay foto que programar: se dice.
   rmSync(fotos, { recursive: true })
   writeFileSync(fotos, '')
-  assert.equal((await subir('image/png')).status, 200)
-  assert.equal(f.errores().filter((e) => e.startsWith('redes: no pude guardar la foto de Facebook')).length, 1)
+  const { status, datos } = await subir('image/png')
+  assert.equal(status, 500)
+  assert.match(datos.error, /^No pude guardar la foto en el disco: /)
 })
 
 test('una foto que no está en el disco se baja una vez, y la ruta no sale de su carpeta', async (t) => {
