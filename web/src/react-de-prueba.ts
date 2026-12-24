@@ -25,6 +25,16 @@ export const useState = (v) =>
     }]
     return h
   })
+export const useReducer = (f, v, crear) => {
+  const [estado, poner] = useState(() => (crear ? crear(v) : v))
+  return [estado, (accion) => poner((e) => f(e, accion))]
+}
+export const useSyncExternalStore = (oir, leer) => {
+  const [, poner] = useState(leer)
+  useEffect(() => (poner(leer()), oir(() => poner(leer()))), [oir])
+  return leer()
+}
+export const flushSync = (f) => f()
 export const useRef = (v) => hook(() => ({ current: v }))
 export const useEffect = (f, deps) => {
   const h = hook(() => ({}))

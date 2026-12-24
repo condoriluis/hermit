@@ -2,7 +2,8 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useS
 import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
-import { api, bajarArchivo, ErrorApi } from './api'
+import { api, bajarArchivo } from './api'
+import { type Edicion, type EntradaEdicion, type FraseEdicion, SIN_LEER, type SubEdicion, useEdicion } from './edicion'
 import { destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
@@ -4427,22 +4428,6 @@ function Recorte({ v, pub }: { v: Record<string, any>; pub: (ruta: string) => st
   )
 }
 
-/** Lo que el usuario puede retocar a mano (`edicion.json`, V8); lo que no se dice, el estilo. */
-type PalabraEdicion = { t: string; s: number; e: number; clave?: boolean; caja?: boolean; icono?: string | null }
-type FraseEdicion = { palabras: PalabraEdicion[] }
-type SubEdicion = {
-  tamano?: number
-  color?: string
-  fuente?: string
-  desplazaX?: number
-  desplazaY?: number
-  cajaColor?: string
-  colores?: { activa?: string; resto?: string; inactiva?: string }
-  frases?: FraseEdicion[]
-}
-type EntradaEdicion = 'desenfoque' | 'destello' | 'fundido'
-type Edicion = { subtitulos?: SubEdicion; escenas?: Record<string, { entrada?: EntradaEdicion }> }
-
 /** Las entradas de escena editables, con la clase de su vista previa (`.entrada-previa` en Editor.css). */
 const ENTRADAS: { v: EntradaEdicion | ''; nombre: string }[] = [
   { v: '', nombre: 'Corte' },
@@ -4450,118 +4435,6 @@ const ENTRADAS: { v: EntradaEdicion | ''; nombre: string }[] = [
   { v: 'destello', nombre: 'Destello' },
   { v: 'fundido', nombre: 'Fundido' }
 ]
-
-type CambioEdicion = (e: Edicion) => Edicion
-/** Lo que un panel sabe de la edición de un hilo. */
-type CopiaEdicion = {
-  /** Lo último que se sabe que hay en el archivo; sin ello, aún no se ha podido leer. */
-  leida?: Edicion
-  /** Lo que se ve: lo leído, con lo cambiado encima. */
-  actual: Edicion
-  /** Lo cambiado que aún no consta como guardado, en orden. */
-  pendientes: CambioEdicion[]
-  /** Si la última lectura valió. Si no, otro pudo cambiar el archivo: se lee antes de escribir encima. */
-  alDia: boolean
-  /** Hay algo cambiado que el monitor aún no ha recibido: esperaba a una lectura. */
-  sinVer?: boolean
-  guarda?: ReturnType<typeof setTimeout>
-}
-const SIN_LEER = 'No se pudo leer la edición guardada.'
-const SIN_GUARDAR = `${SIN_LEER} El cambio no se guardó: inténtalo otra vez.`
-
-/** Lee el archivo y le pone encima lo que está sin guardar. Que no exista es una edición vacía; otro fallo, no saberlo. */
-async function leerEdicion(sessionId: string, c: CopiaEdicion): Promise<boolean> {
-  try {
-    const d = await bajarArchivo<Edicion>(urlSesion(sessionId, 'public/edicion.json'), 'json', { cache: 'no-store' })
-    c.leida = d ?? {}
-    c.alDia = true
-  } catch (e) {
-    c.alDia = e instanceof ErrorApi && e.status === 404
-    if (!c.alDia) return false
-    c.leida = {}
-  }
-  c.actual = c.pendientes.reduce((ed, fn) => fn(ed), c.leida)
-  return true
-}
-
-/**
- * La edición a mano del video (`public/edicion.json`): la lee una vez y la guarda con debounce en cada cambio
- * (POST …/edicion, que la valida y la escribe atómica). Cada cambio va antes al monitor (`edicion-viva`), que se lo pasa a
- * la vista en vivo sin esperar a que se guarde ni recargarla. Se guarda la copia entera, así que nunca sobre una lectura
- * que falló: se lee otra vez y, si tampoco se puede, el cambio se quita y se dice. `ed` es `null` si no se pudo leer.
- */
-function useEdicion(sessionId: string) {
-  const [ed, setEd] = useState<Edicion | null>()
-  const [error, setError] = useState('')
-  const copia = useRef<CopiaEdicion>(undefined)
-
-  /** Enseña lo que hay tras leer. */
-  const enseñar = useCallback((c: CopiaEdicion) => {
-    if (copia.current !== c) return
-    setEd(c.actual)
-    setError((e) => (e === SIN_GUARDAR ? '' : e))
-  }, [])
-
-  useEffect(() => {
-    const c: CopiaEdicion = { actual: {}, pendientes: [], alDia: false }
-    copia.current = c
-    const cargar = async () => {
-      if (await leerEdicion(sessionId, c)) enseñar(c)
-      else if (copia.current === c && !c.leida) setEd((e) => e ?? null)
-    }
-    void cargar()
-    // La misma edición la pueden tocar dos paneles (la pieza y el inspector de subtítulos): al guardar uno, los
-    // demás se releen para no divergir —la previa del monitor sale de esta copia.
-    return escuchar('edicion', (id) => {
-      if (id === sessionId) void cargar()
-    })
-  }, [sessionId, enseñar])
-
-  const cambiar = useCallback(
-    (fn: CambioEdicion) => {
-      const c = copia.current!
-      const alMonitor = () => {
-        c.sinVer = false
-        emitir('edicion-viva', { sessionId, edicion: c.actual })
-      }
-      c.pendientes.push(fn)
-      c.actual = fn(c.actual)
-      setEd(c.actual)
-      c.sinVer = true
-      if (c.alDia) alMonitor()
-      clearTimeout(c.guarda)
-      c.guarda = setTimeout(async () => {
-        // Ya lo guardó, o lo quitó, el de antes.
-        if (!c.pendientes.length) return
-        if (!c.alDia) {
-          if (!(await leerEdicion(sessionId, c))) {
-            c.pendientes = []
-            c.sinVer = false
-            c.actual = c.leida ?? {}
-            if (copia.current !== c) return
-            setEd(c.leida ?? null)
-            return setError(SIN_GUARDAR)
-          }
-          enseñar(c)
-        }
-        if (c.sinVer) alMonitor()
-        const nuevo = c.actual
-        const enviados = [...c.pendientes]
-        api(`/api/sessions/${sessionId}/edicion`, nuevo)
-          .then(() => {
-            c.leida = nuevo
-            c.pendientes = c.pendientes.filter((p) => !enviados.includes(p))
-            setError('')
-            emitir('edicion', sessionId)
-          })
-          .catch((e) => setError(String((e instanceof ErrorApi && e.datos?.error) || 'No se pudo guardar')))
-      }, 300)
-    },
-    [sessionId, enseñar]
-  )
-
-  return { ed, error, cambiar }
-}
 
 /** El panel que no pudo leer la edición: sus controles enseñarían lo de omisión como si fuera lo guardado. */
 const EdicionSinLeer = () => (
@@ -4863,9 +4736,9 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
   const num = (v: number | undefined) => v ?? 0
   // El color por omisión es el del tema (el texto del video); el selector lo muestra para no confundir.
   const colorOmision = getComputedStyle(document.documentElement).getPropertyValue('--text').trim()
-  const pon = (cambio: SubEdicion) =>
+  const pon = (cambio: SubEdicion | ((s: SubEdicion) => SubEdicion)) =>
     cambiar((e) => {
-      const subtitulos = { ...e.subtitulos, ...cambio }
+      const subtitulos = { ...e.subtitulos, ...(typeof cambio === 'function' ? cambio(e.subtitulos ?? {}) : cambio) }
       for (const k of Object.keys(subtitulos) as (keyof SubEdicion)[])
         if (subtitulos[k] === undefined) delete subtitulos[k]
       return { ...e, subtitulos: Object.keys(subtitulos).length ? subtitulos : undefined }
@@ -4882,17 +4755,22 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
           <input
             type="color"
             value={valor ?? colorOmision}
-            onChange={(e) => pon({ colores: { ...sub.colores, [k]: e.target.value } })}
+            onChange={(e) => {
+              const color = e.target.value
+              pon((s) => ({ colores: { ...s.colores, [k]: color } }))
+            }}
           />
           {sub.colores?.[k] && (
             <button
               type="button"
               className="ghost small"
-              onClick={() => {
-                const colores = { ...sub.colores }
-                delete colores[k]
-                pon({ colores: Object.keys(colores).length ? colores : undefined })
-              }}
+              onClick={() =>
+                pon((s) => {
+                  const colores = { ...s.colores }
+                  delete colores[k]
+                  return { colores: Object.keys(colores).length ? colores : undefined }
+                })
+              }
             >
               Restablecer
             </button>
@@ -5074,13 +4952,27 @@ function SubtitulosPropiosEditor({
   const ini = palabras.length ? palabras[0].s : 0
   const fin = palabras.length ? palabras[palabras.length - 1].e : 0
 
-  const ponerFrases = (next: FraseEdicion[]) =>
+  const cambiarFrases = (fn: (frases: FraseEdicion[]) => FraseEdicion[]) =>
     cambiar((e) => {
+      const next = fn(frasesDe(e))
       const subtitulos = { ...e.subtitulos, frases: next.length ? next : undefined }
       if (subtitulos.frases === undefined) delete subtitulos.frases
       return { ...e, subtitulos: Object.keys(subtitulos).length ? subtitulos : undefined }
     })
-  const parchear = (i: number, fr: FraseEdicion) => ponerFrases(frases.map((x, k) => (k === i ? fr : x)))
+  const ponerFrases = (next: FraseEdicion[]) => cambiarFrases(() => next)
+  /**
+   * Cambia una sola línea por otras (`con`), también si las demás cambiaron desde que se vio: se busca por lo que decía,
+   * y si no, por su lugar mientras haya las mismas líneas. Si ya no está, `con` recibe `undefined` y nada se pisa.
+   */
+  const cambiarLinea = (i: number, con: (actual?: FraseEdicion) => FraseEdicion[]) => {
+    const vista = JSON.stringify(frases[i])
+    cambiarFrases((lista) => {
+      let j = JSON.stringify(lista[i]) === vista ? i : lista.findIndex((x) => JSON.stringify(x) === vista)
+      if (j < 0 && lista.length === frases.length) j = i
+      return j < 0 ? lista.toSpliced(i, 0, ...con()) : lista.toSpliced(j, 1, ...con(lista[j]))
+    })
+  }
+  const parchear = (i: number, fr: FraseEdicion) => cambiarLinea(i, () => [fr])
   const textoDe = (fr: FraseEdicion) => fr.palabras.map((p) => p.t).join(' ')
 
   // Borrar y duplicar desde el teclado (Supr / Ctrl+D) llegan por evento: el padre no conoce `edicion.json`.
@@ -5088,12 +4980,12 @@ function SubtitulosPropiosEditor({
     const eliminar = (id: string) => {
       const i = idxDe(id)
       if (i < 0) return
-      ponerFrases(frasesDe(ed ?? {}).filter((_, k) => k !== i))
+      cambiarLinea(i, () => [])
       seleccionar(null)
     }
     const duplicar = (id: string) => {
       const i = idxDe(id)
-      const fr = i >= 0 ? frasesDe(ed ?? {})[i] : undefined
+      const fr = i >= 0 ? frases[i] : undefined
       if (!fr) return
       const dur = Math.max(0.2, fin - ini || 0.2)
       const copia: FraseEdicion = {
@@ -5103,9 +4995,7 @@ function SubtitulosPropiosEditor({
           e: Math.round((p.e + dur) * 100) / 100
         }))
       }
-      const next = [...frasesDe(ed ?? {})]
-      next.splice(i + 1, 0, copia)
-      ponerFrases(next)
+      cambiarLinea(i, (actual) => (actual ? [actual, copia] : [copia]))
       // La copia se selecciona por su lugar: las líneas del servidor se numeran por orden (`sub-N`, 1-based).
       seleccionar({ tipo: 'sub', id: `sub-${i + 2}` })
     }
@@ -5193,7 +5083,7 @@ function SubtitulosPropiosEditor({
             const nueva: FraseEdicion = {
               palabras: repartirPalabras('Nuevo subtítulo', ini, fin2).map((w) => ({ t: w.t, s: w.s, e: w.e }))
             }
-            ponerFrases([...frases, nueva])
+            cambiarFrases((lista) => [...lista, nueva])
           }}
         >
           + Añadir línea
@@ -5376,7 +5266,7 @@ function SubtitulosPropiosEditor({
             type="button"
             className="ghost small"
             onClick={() => {
-              ponerFrases(frases.filter((_, k) => k !== idx))
+              cambiarLinea(idx, () => [])
               seleccionar(null)
             }}
           >

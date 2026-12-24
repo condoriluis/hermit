@@ -20,6 +20,7 @@ import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
 import { api, bajarArchivo, ErrorApi } from './api'
+import { guardarEdicion, rechazoVisto, useEstadoEdicion } from './edicion'
 import { emitir, escuchar } from './senales'
 import {
   ajusteDeClip,
@@ -842,6 +843,78 @@ function mascaraDe(l: { mascara: MascaraDisolver | null }, w: number, h: number,
     l.mascara = m
   }
   return m
+}
+
+/** Lo guardado de la línea de tiempo (`recortes.json`) y de quién es. La edición a mano la lleva `edicion.ts`. */
+type GuardadoLinea = {
+  donde: Donde
+  estadoGuardado: EstadoGuardado
+  errorGuardado?: string
+  onGuardarAhora: () => Promise<boolean>
+}
+
+/** Guarda ya lo que falte de las dos: la línea de tiempo y la edición a mano. `false` si algo no quedó guardado. */
+async function guardarTodo({ donde, estadoGuardado, onGuardarAhora }: GuardadoLinea): Promise<boolean> {
+  const linea = estadoGuardado === 'guardado' || (await onGuardarAhora())
+  return (await guardarEdicion(donde.sesion)) && linea
+}
+
+/** De peor a mejor. */
+const ESTADOS: EstadoGuardado[] = ['error', 'pendiente', 'guardando', 'guardado']
+
+/** La píldora del autoguardado: lo peor de la línea de tiempo y la edición a mano. Esta la oye ella, sin el monitor. */
+function PildoraGuardado(linea: GuardadoLinea) {
+  const edicion = useEstadoEdicion(linea.donde.sesion)
+  const estado = ESTADOS.find((e) => e === linea.estadoGuardado || e === edicion.estado)
+  const motivo = linea.errorGuardado || edicion.fallo
+  // Un cambio que el servidor no aceptó ya se quitó: no hay qué reintentar, solo el motivo, hasta que se vea.
+  if (estado !== 'error' && edicion.rechazo)
+    return (
+      <button
+        type="button"
+        className="rec-guardado error"
+        title={edicion.rechazo}
+        onClick={() => {
+          toast.error('Un cambio no se guardó', { descripcion: edicion.rechazo, duracion: 8000 })
+          rechazoVisto(linea.donde.sesion)
+        }}
+      >
+        <Icono de="alerta" />
+        <span className="rec-guardado-txt">No se guardó · Ver</span>
+      </button>
+    )
+  return estado === 'error' ? (
+    <button
+      type="button"
+      className="rec-guardado error"
+      title={motivo || 'Error al autoguardar · clic para reintentar'}
+      onClick={() => void guardarTodo(linea)}
+    >
+      <Icono de="alerta" />
+      <span className="rec-guardado-txt">Error · Reintentar</span>
+    </button>
+  ) : (
+    <span
+      className={`rec-guardado ${estado}`}
+      title={
+        estado === 'guardando'
+          ? 'Guardando recortes.json automáticamente…'
+          : estado === 'pendiente'
+            ? 'Cambios pendientes de autoguardado (clic para guardar ya)'
+            : 'Todos los cambios guardados en recortes.json'
+      }
+      role={estado === 'pendiente' ? 'button' : undefined}
+      onClick={estado === 'pendiente' ? () => void guardarTodo(linea) : undefined}
+      style={estado === 'pendiente' ? { cursor: 'pointer' } : undefined}
+    >
+      {estado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
+      {estado === 'guardado' && <Icono de="palomita" />}
+      {estado === 'pendiente' && <Icono de="lapiz" />}
+      <span className="rec-guardado-txt">
+        {estado === 'guardando' ? 'Guardando…' : estado === 'pendiente' ? 'Sin guardar' : 'Guardado'}
+      </span>
+    </span>
+  )
 }
 
 /** El monitor de recorte: ocupa el lugar del video en la pestaña Video y muestra el montaje en vivo —los clips
@@ -2011,7 +2084,7 @@ export function MonitorRecortes(props: {
     setError('')
     try {
       // Lo que se re-arma es lo guardado: si queda algún cambio pendiente, se vacía el autoguardado antes.
-      if (props.estadoGuardado !== 'guardado' && !(await props.onGuardarAhora())) return
+      if (!(await guardarTodo(props))) return
       const audio = soloAudio ? { soloAudio: formatoAudio, ...(audioElegido ? { audioId: audioElegido.id } : {}) } : {}
       await api('/api/recortes/rearmar', { ...props.donde, formato: props.formato, exportar: props.exportar, ...audio })
       // Si el servidor ya avisó de cómo va, eso manda: no se vuelve a «Analizando clips».
@@ -2399,42 +2472,12 @@ export function MonitorRecortes(props: {
                 {restaTxt}
               </span>
             )}
-            {props.estadoGuardado === 'error' ? (
-              <button
-                type="button"
-                className="rec-guardado error"
-                title={props.errorGuardado || 'Error al autoguardar · clic para reintentar'}
-                onClick={() => void props.onGuardarAhora()}
-              >
-                <Icono de="alerta" />
-                <span className="rec-guardado-txt">Error · Reintentar</span>
-              </button>
-            ) : (
-              <span
-                className={`rec-guardado ${props.estadoGuardado}`}
-                title={
-                  props.estadoGuardado === 'guardando'
-                    ? 'Guardando recortes.json automáticamente…'
-                    : props.estadoGuardado === 'pendiente'
-                      ? 'Cambios pendientes de autoguardado (clic para guardar ya)'
-                      : 'Todos los cambios guardados en recortes.json'
-                }
-                role={props.estadoGuardado === 'pendiente' ? 'button' : undefined}
-                onClick={props.estadoGuardado === 'pendiente' ? () => void props.onGuardarAhora() : undefined}
-                style={props.estadoGuardado === 'pendiente' ? { cursor: 'pointer' } : undefined}
-              >
-                {props.estadoGuardado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
-                {props.estadoGuardado === 'guardado' && <Icono de="palomita" />}
-                {props.estadoGuardado === 'pendiente' && <Icono de="lapiz" />}
-                <span className="rec-guardado-txt">
-                  {props.estadoGuardado === 'guardando'
-                    ? 'Guardando…'
-                    : props.estadoGuardado === 'pendiente'
-                      ? 'Sin guardar'
-                      : 'Guardado'}
-                </span>
-              </span>
-            )}
+            <PildoraGuardado
+              donde={props.donde}
+              estadoGuardado={props.estadoGuardado}
+              errorGuardado={props.errorGuardado}
+              onGuardarAhora={props.onGuardarAhora}
+            />
             <div className="rec-export-wrap">
               <button
                 type="button"

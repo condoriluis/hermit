@@ -133,14 +133,14 @@ const FALLOS: [string, () => Response | Error][] = [
   ['sin respuesta', () => new TypeError('Failed to fetch')]
 ]
 
-/** Lo que un archivo de `web/src/` tiene dentro sin exportar. Los demás componentes no se cargan. */
-async function deDentro<T>(archivo: string, nombres: string[]) {
+/** Lo que un archivo de `web/src/` tiene dentro sin exportar, y lo que exporte `mas`. Los demás componentes no se cargan, salvo los avisos (`Toast`). */
+async function deDentro<T>(archivo: string, nombres: string[], mas = '') {
   const fuente = readFileSync(join(import.meta.dirname, archivo), 'utf8').replaceAll(', useSyncExternalStore', '')
   const { code } = transformSync(fuente, { loader: 'tsx', jsx: 'automatic' })
   const vacios = [...code.matchAll(/ from "\.\/([\w-]+)"/g)]
     .map((m) => m[1])
-    .filter((m) => existsSync(join(import.meta.dirname, `${m}.tsx`)))
-  return componentes<T>(`${code}\nexport { ${nombres.join(', ')} }`, new RegExp(`^\\./(${vacios.join('|')})$`))
+    .filter((m) => m !== 'Toast' && existsSync(join(import.meta.dirname, `${m}.tsx`)))
+  return componentes<T>(`${code}\nexport { ${nombres.join(', ')} }\n${mas}`, new RegExp(`^\\./(${vacios.join('|')})$`))
 }
 
 test('un guion o una línea que no llegó no se pinta: se queda el de antes', async () => {
@@ -174,7 +174,11 @@ type Contesta = Response | Error | Promise<Response | Error>
 type Servidor = { leer(): Contesta; guardar(cuerpo: string): Contesta }
 
 /** `useEdicion` montado, con un servidor que contesta lo que diga `leer` y `guardar`, y los avisos que salen de él. */
-async function edicion(t: TestContext, preparar?: (s: Servidor) => void) {
+async function edicion(
+  t: TestContext,
+  preparar?: (s: Servidor) => void,
+  modulo = () => deDentro<{ useEdicion(id: string): Edicion }>('Editor.tsx', ['useEdicion'])
+) {
   t.mock.timers.reset()
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const ventana = new EventTarget()
@@ -199,29 +203,39 @@ async function edicion(t: TestContext, preparar?: (s: Servidor) => void) {
     if (r instanceof Error) throw r
     return r
   }) as typeof fetch
-  const { montar, jsx, useEdicion } = await deDentro<{ useEdicion(id: string): Edicion }>('Editor.tsx', ['useEdicion'])
+  const { montar, jsx, useEdicion } = await modulo()
   const panel = { actual: undefined as unknown as Edicion, dibujos: 0 }
-  const pieza = montar(
-    // Con `memo`: solo se dibuja si cambió su estado.
-    jsx(
-      {
-        tipo: () => {
-          panel.dibujos++
-          panel.actual = useEdicion('s1')
-        }
-      },
-      {}
+  const abrir = async () => {
+    const pieza = montar(
+      // Con `memo`: solo se dibuja si cambió su estado.
+      jsx(
+        {
+          tipo: () => {
+            panel.dibujos++
+            panel.actual = useEdicion('s1')
+          }
+        },
+        {}
+      )
     )
-  )
-  t.after(() => pieza.quitar())
-  await pieza.ver()
+    t.after(() => pieza.quitar())
+    await pieza.ver()
+    return pieza
+  }
+  const pieza = await abrir()
+  let abierta = true
+  const cerrar = () => {
+    abierta = false
+    pieza.quitar()
+  }
   /** Pasa el rato que el guardado espera a que se deje de tocar. */
   const guardar = async () => {
     t.mock.timers.tick(300)
-    await pieza.ver()
+    if (abierta) await pieza.ver()
+    else for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r))
   }
   const guardadas = () => pedidas.filter((p) => p.init?.method === 'POST')
-  return { panel, pieza, servidor, avisos, pedidas, guardadas, guardar }
+  return { panel, pieza, abrir, cerrar, servidor, avisos, pedidas, guardadas, guardar }
 }
 const conTamano =
   (tamano: number) =>
@@ -279,15 +293,24 @@ test('un guardado que falló no se da por hecho: lo dice, no avisa y no pierde l
 })
 
 /** Un servidor con su archivo: guarda lo que le mandan y lo da al leer, salvo que `falla` diga otra cosa. */
-async function conArchivo(t: TestContext, archivo: Ed, falla?: () => Response | Error) {
+async function conArchivo(
+  t: TestContext,
+  archivo: Ed,
+  falla?: () => Response | Error,
+  modulo?: Parameters<typeof edicion>[2]
+) {
   const disco = { archivo, falla }
-  const e = await edicion(t, (servidor) => {
-    servidor.leer = () => disco.falla?.() ?? json(disco.archivo)
-    servidor.guardar = (cuerpo) => {
-      disco.archivo = JSON.parse(cuerpo)
-      return json({ ok: true })
-    }
-  })
+  const e = await edicion(
+    t,
+    (servidor) => {
+      servidor.leer = () => disco.falla?.() ?? json(disco.archivo)
+      servidor.guardar = (cuerpo) => {
+        disco.archivo = JSON.parse(cuerpo)
+        return json({ ok: true })
+      }
+    },
+    modulo
+  )
   return { ...e, disco }
 }
 const GUARDADA: Ed = { escenas: { a: { entrada: 'fundido' } }, subtitulos: { fuente: 'inter' } }
@@ -401,6 +424,323 @@ test('lo que se cambia mientras llega una lectura se queda, en orden', async (t)
   await guardar()
   assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { fuente: 'inter', tamano: 85 } })
   assert.deepEqual(panel.actual.ed, disco.archivo)
+})
+
+test('una lectura que llega tarde no tapa la que se pidió después', async (t) => {
+  const { panel, pieza, servidor, disco, guardar } = await conArchivo(t, GUARDADA)
+  const leer = servidor.leer
+  const vieja = structuredClone(GUARDADA)
+  let contestar = () => {}
+  servidor.leer = () =>
+    new Promise((r) => {
+      contestar = () => r(json(vieja))
+    })
+  const releer = () => dispatchEvent(new CustomEvent('hermit-edicion', { detail: 's1' }))
+  releer()
+  // Otra ventana guarda, se vuelve a leer, y esa lectura contesta antes que la primera.
+  servidor.leer = leer
+  disco.archivo = { escenas: { b: { entrada: 'destello' } }, subtitulos: { tamano: 60 } }
+  releer()
+  await pieza.ver()
+  contestar()
+  await pieza.ver()
+  assert.deepEqual(panel.actual.ed, disco.archivo)
+  panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, fuente: 'anton' } }))
+  await guardar()
+  assert.deepEqual(disco.archivo, {
+    escenas: { b: { entrada: 'destello' } },
+    subtitulos: { tamano: 60, fuente: 'anton' }
+  })
+})
+
+test('lo que falló con el panel cerrado se ve al abrirlo, y no se pierde', async (t) => {
+  const { panel, abrir, cerrar, servidor, disco, guardadas, guardar } = await conArchivo(t, GUARDADA)
+  const bien = servidor.guardar
+  servidor.guardar = () => json({ error: 'se rompió' }, 500)
+  panel.actual.cambiar(conTamano(80))
+  cerrar()
+  await guardar()
+  assert.equal(guardadas().length, 1)
+  const otra = await abrir()
+  assert.equal(panel.actual.ed?.subtitulos?.tamano, 80)
+  assert.equal(panel.actual.error, 'se rompió')
+  // Con otro panel abierto a la vez, lo dice uno solo: ahora, el primero que se abrió.
+  const primero = panel.actual
+  const segunda = await abrir()
+  assert.deepEqual([primero.error, panel.actual.error], ['se rompió', ''])
+  segunda.quitar()
+  panel.actual = primero
+  // El agente cambia otra cosa después de que el panel leyera: el siguiente guardado va encima.
+  disco.archivo = { ...GUARDADA, escenas: { b: { entrada: 'destello' } } }
+  servidor.guardar = bien
+  panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, fuente: 'anton' } }))
+  await guardar()
+  assert.deepEqual(disco.archivo, {
+    escenas: { b: { entrada: 'destello' } },
+    subtitulos: { tamano: 80, fuente: 'anton' }
+  })
+  await otra.ver()
+  assert.equal(panel.actual.error, '')
+})
+
+type Pildora = { estadoGuardado: string; errorGuardado?: string; onGuardarAhora(): Promise<boolean> }
+/** La píldora del autoguardado junto a un panel abierto, con el mismo servidor. */
+async function conPildora(t: TestContext) {
+  const modulo = await deDentro<{
+    useEdicion(id: string): Edicion
+    PildoraGuardado(p: object): unknown
+    toast: { error?(titulo: string, o: { descripcion: string }): void }
+  }>('RecortesClip.tsx', ['PildoraGuardado', 'toast'], "export { useEdicion } from './edicion'")
+  const e = await conArchivo(t, GUARDADA, undefined, async () => modulo)
+  const avisosVistos: string[] = []
+  modulo.toast.error = (_titulo, o) => void avisosVistos.push(o.descripcion)
+  const linea: Pildora = { estadoGuardado: 'guardado', onGuardarAhora: async () => true }
+  let dibujos = 0
+  const montada = modulo.montar(
+    modulo.jsx(() => modulo.jsx({ tipo: modulo.PildoraGuardado }, { donde: DONDE, ...linea }), {}),
+    (nombre) => {
+      if (nombre === 'PildoraGuardado') dibujos++
+    }
+  )
+  t.after(() => montada.quitar())
+  const pildora = async () => {
+    const { texto, nodos } = await montada.ver()
+    const nodo = nodos.find((n) => n.props.className?.startsWith('rec-guardado '))
+    assert.ok(nodo)
+    return { texto, titulo: nodo.props.title, pulsar: nodo.props.onClick }
+  }
+  await pildora()
+  return { ...e, avisosVistos, linea, pildora, dibujos: () => dibujos }
+}
+const DONDE = { sesion: 's1' }
+
+test('la píldora dice la verdad de la edición a mano: pendiente, guardando y guardada', async (t) => {
+  const { panel, servidor, guardar, pildora, dibujos, pedidas } = await conPildora(t)
+  assert.equal((await pildora()).texto, 'Guardado')
+  const antes = dibujos()
+  panel.actual.cambiar(conTamano(80))
+  panel.actual.cambiar(conTamano(90))
+  assert.equal((await pildora()).texto, 'Sin guardar')
+  let contestar = () => {}
+  const bien = servidor.guardar
+  servidor.guardar = (cuerpo) =>
+    new Promise((r) => {
+      contestar = () => r(bien(cuerpo))
+    })
+  await guardar()
+  assert.equal((await pildora()).texto, 'Guardando…')
+  contestar()
+  assert.equal((await pildora()).texto, 'Guardado')
+  assert.equal(dibujos() - antes, 3, 'uno por estado, no por cambio')
+  assert.equal(pedidas.length, 3, 'leer, guardar y leer')
+})
+
+test('si la edición no se guardó, la píldora lo dice con el panel cerrado, y reintenta sobre lo de ahora', async (t) => {
+  for (const [que, fallo] of FALLOS) {
+    const { panel, cerrar, servidor, disco, guardar, pildora, pedidas } = await conPildora(t)
+    const bien = servidor.guardar
+    servidor.guardar = fallo
+    panel.actual.cambiar(conTamano(80))
+    cerrar()
+    await guardar()
+    assert.equal(pedidas.length, 2, 'leer y guardar')
+    let p = await pildora()
+    assert.equal(p.texto, 'Error · Reintentar', que)
+    assert.equal(p.titulo, { '404': 'No existe', '500': 'se rompió' }[que] ?? 'No se pudo guardar')
+    // Otro intento que tampoco puede: sin poder leer, no se escribe encima.
+    servidor.guardar = bien
+    disco.falla = () => new TypeError('sin red')
+    p.pulsar?.()
+    p = await pildora()
+    assert.equal(p.texto, 'Error · Reintentar', que)
+    assert.deepEqual(disco.archivo, GUARDADA, que)
+    // Vuelve el servidor, y mientras el agente cambió lo suyo: quedan las dos cosas.
+    disco.falla = undefined
+    disco.archivo = { escenas: { b: { entrada: 'destello' } }, subtitulos: { fuente: 'anton' } }
+    p.pulsar?.()
+    assert.equal((await pildora()).texto, 'Guardado', que)
+    assert.deepEqual(disco.archivo, {
+      escenas: { b: { entrada: 'destello' } },
+      subtitulos: { fuente: 'anton', tamano: 80 }
+    })
+  }
+})
+
+test('la píldora enseña lo peor de la línea y la edición, y guarda solo lo que falta', async (t) => {
+  const { panel, linea, servidor, guardadas, guardar, pildora } = await conPildora(t)
+  let lineas = 0
+  linea.onGuardarAhora = async () => {
+    lineas++
+    return true
+  }
+  linea.estadoGuardado = 'guardando'
+  assert.equal((await pildora()).texto, 'Guardando…')
+  panel.actual.cambiar(conTamano(80))
+  assert.equal((await pildora()).texto, 'Sin guardar')
+  linea.estadoGuardado = 'error'
+  linea.errorGuardado = 'el disco'
+  let p = await pildora()
+  assert.deepEqual([p.texto, p.titulo], ['Error · Reintentar', 'el disco'])
+  linea.estadoGuardado = 'guardado'
+  linea.errorGuardado = ''
+  p = await pildora()
+  p.pulsar?.()
+  assert.equal((await pildora()).texto, 'Guardado')
+  assert.deepEqual([lineas, guardadas().length], [0, 1], 'la línea ya estaba guardada')
+  await guardar()
+  assert.equal(guardadas().length, 1, 'lo ya guardado no se manda otra vez')
+  // Con la línea al día, un fallo de la edición también es un fallo.
+  const bien = servidor.guardar
+  servidor.guardar = () => new TypeError('sin red')
+  panel.actual.cambiar(conTamano(90))
+  await guardar()
+  linea.estadoGuardado = 'pendiente'
+  p = await pildora()
+  assert.equal(p.texto, 'Error · Reintentar')
+  servidor.guardar = bien
+  p.pulsar?.()
+  await pildora()
+  linea.estadoGuardado = 'guardado'
+  assert.equal((await pildora()).texto, 'Guardado')
+  assert.equal(lineas, 1)
+})
+
+test('lo cambiado mientras se guarda va después, también si ese guardado falló', async (t) => {
+  for (const falla of [false, true]) {
+    const { panel, pieza, servidor, disco, guardadas, guardar } = await conArchivo(t, GUARDADA)
+    const bien = servidor.guardar
+    let contestar = () => {}
+    servidor.guardar = (cuerpo) =>
+      new Promise((r) => {
+        contestar = () => r(falla ? new TypeError('sin red') : bien(cuerpo))
+      })
+    panel.actual.cambiar(conTamano(80))
+    await guardar()
+    servidor.guardar = bien
+    panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, fuente: 'anton' } }))
+    await guardar()
+    assert.equal(guardadas().length, 1, 'uno a la vez')
+    contestar()
+    await pieza.ver()
+    assert.equal(guardadas().length, 2)
+    assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { fuente: 'anton', tamano: 80 } })
+    assert.deepEqual([panel.actual.ed, panel.actual.error], [disco.archivo, ''])
+    pieza.quitar()
+  }
+})
+
+/** El servidor de verdad no acepta más de 500 líneas: dice 400, y el archivo sigue como estaba. */
+function conTope(servidor: Servidor) {
+  const bien = servidor.guardar
+  servidor.guardar = (cuerpo) =>
+    (JSON.parse(cuerpo).subtitulos?.frases?.length ?? 0) > 500
+      ? json({ error: 'edicion.json no tiene la forma esperada' }, 400)
+      : bien(cuerpo)
+}
+const LARGA = Array.from({ length: 501 }, (_, i) => ({ palabras: [{ t: 'a', s: i, e: i + 1 }] }))
+const conFrases = (e: Ed): Ed => ({ ...e, subtitulos: { ...e.subtitulos, frases: LARGA } as Ed['subtitulos'] })
+const SOBRAN = 'Son 501 líneas y caben 500: junta algunas o importa menos.'
+
+test('un cambio que el servidor no acepta se quita y se dice, y lo siguiente se guarda', async (t) => {
+  const { panel, servidor, disco, avisos, guardadas, guardar, pildora } = await conPildora(t)
+  conTope(servidor)
+  panel.actual.cambiar(conFrases)
+  await guardar()
+  assert.deepEqual([panel.actual.ed, panel.actual.error], [GUARDADA, SOBRAN])
+  assert.equal(guardadas().length, 1)
+  assert.deepEqual(avisos.at(-1)?.dato, { sessionId: 's1', edicion: GUARDADA }, 'el monitor vuelve a lo guardado')
+  assert.equal((await pildora()).texto, 'No se guardó · Ver', 'reintentar lo mismo no serviría')
+  panel.actual.cambiar(conTamano(80))
+  await guardar()
+  assert.equal(guardadas().length, 2, 'el rechazado ya no va')
+  assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { fuente: 'inter', tamano: 80 } })
+  assert.equal(panel.actual.error, '')
+  assert.equal((await pildora()).texto, 'Guardado')
+})
+
+test('de varios cambios a la vez, solo se quita el que el servidor no acepta', async (t) => {
+  const { panel, pieza, servidor, disco, guardar, guardadas, pildora } = await conPildora(t)
+  conTope(servidor)
+  panel.actual.cambiar(conTamano(80))
+  panel.actual.cambiar(conFrases)
+  panel.actual.cambiar((e) => ({ ...e, escenas: { b: { entrada: 'destello' } } }))
+  await guardar()
+  const quedan = { escenas: { b: { entrada: 'destello' } }, subtitulos: { fuente: 'inter', tamano: 80 } }
+  assert.deepEqual(disco.archivo, quedan)
+  assert.deepEqual([panel.actual.ed, panel.actual.error], [quedan, SOBRAN])
+
+  // Si a medias se cae la red, lo bueno que falta espera, y el motivo no se pierde.
+  const bien = servidor.guardar
+  let van = guardadas().length
+  servidor.guardar = (cuerpo) => (guardadas().length - van > 2 ? new TypeError('sin red') : bien(cuerpo))
+  panel.actual.cambiar(conFrases)
+  panel.actual.cambiar(conTamano(90))
+  await guardar()
+  let p = await pildora()
+  assert.deepEqual([p.texto, disco.archivo], ['Error · Reintentar', quedan])
+  van = Infinity
+  p.pulsar?.()
+  p = await pildora()
+  await pieza.ver()
+  assert.equal(p.texto, 'No se guardó · Ver')
+  assert.equal(panel.actual.error, SOBRAN)
+  assert.deepEqual(disco.archivo, { ...quedan, subtitulos: { fuente: 'inter', tamano: 90 } })
+})
+
+test('con el panel cerrado, la píldora guarda el motivo hasta que se ve', async (t) => {
+  for (const [error, status, motivo] of [
+    ['edicion.json no tiene la forma esperada', 400, 'Ese valor no se puede guardar en este video. Prueba con otro.'],
+    ['Este hilo no tiene una carpeta de video propia', 400, 'Este hilo no tiene una carpeta de video propia'],
+    ['Es demasiado grande: el límite es de 16 MB.', 413, 'Es demasiado grande: el límite es de 16 MB.']
+  ] as const) {
+    const { panel, cerrar, servidor, disco, guardar, pildora, avisosVistos } = await conPildora(t)
+    const bien = servidor.guardar
+    servidor.guardar = () => json({ error }, status)
+    panel.actual.cambiar(conTamano(80))
+    cerrar()
+    await guardar()
+    let p = await pildora()
+    assert.deepEqual([p.texto, p.titulo], ['No se guardó · Ver', motivo])
+    assert.deepEqual(disco.archivo, GUARDADA)
+    p.pulsar?.()
+    p = await pildora()
+    assert.equal(p.texto, 'Guardado')
+    assert.deepEqual(avisosVistos, [motivo], 'se enseña al pulsarla')
+    servidor.guardar = bien
+  }
+})
+
+test('reintentar una línea de subtítulo no pisa las que cambió el agente mientras', async (t) => {
+  const frase = (texto: string, s: number) => ({ palabras: [{ t: texto, s, e: s + 1 }] })
+  type Frases = { subtitulos?: { frases?: object[] } }
+  const modulo = await deDentro<{ useEdicion(id: string): Edicion; SubtitulosPropiosEditor: unknown }>('Editor.tsx', [
+    'useEdicion',
+    'SubtitulosPropiosEditor'
+  ])
+  const inicial = { subtitulos: { frases: [frase('uno', 0), frase('dos', 1), frase('tres', 2)] } }
+  const { servidor, disco, guardar } = await conArchivo(t, inicial as Ed, undefined, async () => modulo)
+  const props = { sessionId: 's1', donde: DONDE, items: [], selId: 'sub-2', palabraIdx: 0, seleccionar() {}, irA() {} }
+  const editor = modulo.montar(modulo.jsx(modulo.SubtitulosPropiosEditor, props))
+  t.after(() => editor.quitar())
+  const bien = servidor.guardar
+  const escribir = async (texto: string) => {
+    const campo = (await editor.ver()).nodos.find((n) => n.type === 'input' && n.props.type === 'text')
+    campo?.props.onChange?.({ target: { value: texto } })
+    await editor.ver()
+  }
+  servidor.guardar = () => new TypeError('sin red')
+  await escribir('DOS')
+  await guardar()
+  // El agente quita la primera y reescribe la última.
+  disco.archivo = { subtitulos: { frases: [frase('dos', 1), frase('TRES', 2)] } } as Ed
+  servidor.guardar = bien
+  await escribir('DOS!')
+  await guardar()
+  const dichas = (disco.archivo as Frases).subtitulos?.frases as ReturnType<typeof frase>[]
+  assert.deepEqual(
+    dichas.map((f) => f.palabras.map((p) => p.t).join(' ')),
+    ['DOS!', 'TRES']
+  )
 })
 
 test('las subidas del Editor mandan lo de siempre, y un error o la página no cuentan como subidas', async () => {
