@@ -51,7 +51,8 @@ const huella = (ruta: string) => createHash('sha256').update(readFileSync(ruta))
 const OIDO = { '01': [{ start: 0.3, end: 1.8, text: 'Nadie esperaba esto, amigos' }] }
 
 /** `hacer.py` de verdad. */
-const hacer = (dir: string, ...args: string[]) =>
+const hacer = (dir: string, ...args: string[]) => hacerOyendo(OIDO, dir, ...args)
+const hacerOyendo = (oido: object, dir: string, ...args: string[]) =>
   correr(python, [
     ...['-I', '-B', '-X', 'utf8', '-c'],
     [
@@ -63,7 +64,7 @@ const hacer = (dir: string, ...args: string[]) =>
       'sys.argv = [programa, *sys.argv[4:]]',
       'runpy.run_path(programa, run_name="__main__")'
     ].join('\n'),
-    ...[HACER, SCRIPTS, JSON.stringify(OIDO), '--en', dir, ...args]
+    ...[HACER, SCRIPTS, JSON.stringify(oido), '--en', dir, ...args]
   ])
 
 const CORTES = [
@@ -108,6 +109,31 @@ function tonosDe(archivo: string) {
 }
 /** La mayor diferencia de un píxel entre dos cuadros. */
 const distancia = (a: Buffer, b: Buffer) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0)
+/** Por cuadro, dónde está el acento verde y dónde la letra blanca en la mitad de abajo: de qué parte del ancho a cuál. */
+function karaoke(video: string) {
+  const [W, H] = [480, 200]
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-v', 'error', '-i', video, '-an', '-vf', `crop=iw:ih/2:0:ih/2,scale=${W}:${H}`],
+      ...['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
+    ],
+    { maxBuffer: 1 << 28 }
+  )
+  assert.equal(r.status, 0, String(r.stderr))
+  const donde = (c: Buffer, es: (r: number, g: number, b: number) => boolean) => {
+    const xs: number[] = []
+    for (let i = 0; i < c.length; i += 3) if (es(c[i], c[i + 1], c[i + 2])) xs.push((i / 3) % W)
+    return xs.length < 8 ? null : [xs.reduce((a, b) => Math.min(a, b)) / W, xs.reduce((a, b) => Math.max(a, b)) / W]
+  }
+  return Array.from({ length: r.stdout.length / (W * H * 3) }, (_, k) => {
+    const c = r.stdout.subarray(k * W * H * 3, (k + 1) * W * H * 3)
+    return {
+      acento: donde(c, (r, g) => g - r > 90),
+      tinta: donde(c, (r, g, b) => Math.min(r, g, b) > 215)
+    }
+  })
+}
 const esPortada = (c: Buffer) => c[0] > 200 && c[1] < 60 && c[2] > 200
 
 let base = ''
@@ -147,10 +173,10 @@ after(() => {
 })
 
 /** Una copia del proyecto hecho (con otras fechas y otra ruta) y la API del Editor sobre ella. */
-async function abrir(t: TestContext) {
+async function abrir(t: TestContext, hecho = 'hecho') {
   const trabajo = mkdtempSync(join(base, 'trabajo-'))
   const dir = join(trabajo, 'clips')
-  cpSync(join(base, 'hecho'), dir, { recursive: true })
+  cpSync(join(base, hecho), dir, { recursive: true })
   const card = readCards(join(APP, 'cards.json'), APP).find((c) => c.id === 'video-clips')
   assert.ok(card)
   const { api } = apiRecortes(
@@ -243,6 +269,50 @@ test('el clip sale terminado, y su copia va sin textos ni portada', { skip }, as
   assert.ok(!esPortada(await cuadro(limpia, 0)))
   assert.deepEqual(readdirSync(join(c.dir, 'out', 'redes')).sort(), ['1-uno.mp4', '2-dos.mp4', '3-tres.mp4'])
 })
+
+for (const formato of ['vertical', 'horizontal'])
+  test(`el acento va solo en la palabra que suena, igual en el clip terminado que exportado (${formato})`, {
+    skip
+  }, async (t) => {
+    const dir = join(base, `karaoke-${formato}`)
+    mkdirSync(dir)
+    cpSync(join(base, 'hecho', 'video.mp4'), join(dir, 'video.mp4'))
+    cpSync(join(base, 'hecho', 'portada', '1-uno.png'), join(dir, 'portada', '1-uno.png'))
+    escribirCortes(dir, [{ desde: 0, hasta: 3, nombre: 'uno', subtitulos: 'top', acento: 'verde' }], formato)
+    // Una línea con un silencio dentro: «Nadie sabe» y, tras él, «esto».
+    const oido = [
+      { start: 0.31, end: 1.21, text: 'Nadie sabe' },
+      { start: 1.61, end: 2.41, text: 'esto' }
+    ]
+    await hacerOyendo({ '01': oido }, dir)
+    const c = await abrir(t, `karaoke-${formato}`)
+    const { subtitulos, textos, subEstilo } = (await c.pedir('1-uno')).cuerpo
+    assert.equal(subtitulos.length, 1)
+    const terminado = karaoke(c.final('1-uno'))
+    await c.guardar('1-uno', { textos, subtitulos, subEstilo })
+    await c.exportar('1-uno')
+    const exportado = karaoke(c.final('1-uno'))
+    assert.equal(terminado.length, exportado.length)
+
+    const [nadie, sabe, esto] = subtitulos[0].palabras as { s: number; e: number }[]
+    const en = (s: number) => terminado[Math.round(s * 30)]
+    const [uno, dos, silencio, tres] = [nadie, sabe, { s: sabe.e, e: esto.s }, esto].map((w) => en((w.s + w.e) / 2))
+    assert.ok(uno.acento && uno.tinta && uno.acento[1] < uno.tinta[0], 'las que faltan, en blanco')
+    assert.ok(dos.acento && dos.tinta && dos.tinta[0] < dos.acento[0] && dos.acento[1] < dos.tinta[1], 'la del medio')
+    assert.ok(tres.acento && tres.tinta && tres.tinta[1] < tres.acento[0], 'las ya dichas, en blanco')
+    assert.equal(silencio.acento, null, 'en el silencio no suena ninguna')
+    // La línea entera no se mueve: lo que empieza una palabra lo acaba la otra.
+    assert.ok(Math.abs(uno.acento[0] - dos.tinta[0]) < 0.005 && Math.abs(tres.acento[1] - dos.tinta[1]) < 0.005)
+
+    terminado.forEach((a, k) => {
+      const b = exportado[k]
+      const igual =
+        a.acento && b.acento
+          ? a.acento.every((x, i) => Math.abs(x - (b.acento?.[i] ?? 9)) < 0.02)
+          : a.acento === b.acento
+      assert.ok(igual, `cuadro ${k}: ${JSON.stringify([a.acento, b.acento])}`)
+    })
+  })
 
 test('un gancho y una palabra cambiados salen en su MP4, sin doblar nada ni tocar los demás', { skip }, async (t) => {
   const c = await abrir(t)
