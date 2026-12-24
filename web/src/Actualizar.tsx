@@ -33,20 +33,40 @@ export function ActualizarHermit() {
   if (bajando)
     return (
       <span className="muted small pie-nota">
-        {a.avance === 1 ? 'Poniendo la versión nueva…' : a.sinRed ? `Sin internet: Hermit ${a.nueva} sigue bajando cuando vuelva` : `Bajando Hermit ${a.nueva}… ${Math.round(a.avance! * 100)} %`}
+        {a.avance === 1
+          ? 'Poniendo la versión nueva…'
+          : a.sinRed
+            ? `Sin internet: Hermit ${a.nueva} sigue bajando cuando vuelva`
+            : `Bajando Hermit ${a.nueva}… ${Math.round(a.avance! * 100)} %`}
       </span>
     )
   return (
     <>
-      <button className="topbar-update" title={a.novedad ? `Hermit ${a.nueva}\n${a.novedad}` : `Actualizar a Hermit ${a.nueva}`} onClick={() => setPreguntar(true)}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <button
+        className="topbar-update"
+        title={a.novedad ? `Hermit ${a.nueva}\n${a.novedad}` : `Actualizar a Hermit ${a.nueva}`}
+        onClick={() => setPreguntar(true)}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M12 19V5M6 11l6-6 6 6" />
         </svg>
         Nueva versión · {a.nueva}
       </button>
       {a.error && <span className="bad small">{a.error}</span>}
       {preguntar && (
-        <Confirm title={`¿Actualizar a Hermit ${a.nueva}?`} action={a.aMano ? 'Descargar' : 'Actualizar'} onConfirm={() => hermit.actualizar().then(setA)} onClose={() => setPreguntar(false)}>
+        <Confirm
+          title={`¿Actualizar a Hermit ${a.nueva}?`}
+          action={a.aMano ? 'Descargar' : 'Actualizar'}
+          onConfirm={() => hermit.actualizar().then(setA)}
+          onClose={() => setPreguntar(false)}
+        >
           {a.aMano
             ? 'Se baja en tu navegador. Cierra Hermit y arrastra la nueva a Aplicaciones, encima de esta: tus videos y tus hilos se quedan.'
             : 'Se baja solo lo que cambió desde tu versión. Después Hermit se cierra y se vuelve a abrir ya actualizada: se detiene lo que esté haciendo, y tus videos y tus hilos se quedan.'}
@@ -93,14 +113,25 @@ export function AvisoAgentes() {
   const versiones = a.nuevos.map((n) => `${n.nombre}: ${n.de} → ${n.a}`).join('\n')
   return (
     <>
-      <button className="topbar-btn aviso" title={`${titulo}\n${versiones}`} aria-label={titulo} onClick={() => setPreguntar(true)}>
+      <button
+        className="topbar-btn aviso"
+        title={`${titulo}\n${versiones}`}
+        aria-label={titulo}
+        onClick={() => setPreguntar(true)}
+      >
         <Icono de="descargar" />
         <span className="punto-aviso" />
       </button>
       {preguntar && (
-        <Confirm title={`¿${titulo}?`} action="Actualizar" onConfirm={() => api<AgentesAlDia>('/api/agentes/actualizar', {}).then(setA)} onClose={() => setPreguntar(false)}>
-          Se baja la versión nueva de {juntar(a.nuevos.map((n) => `${n.nombre} (${n.de} → ${n.a}, unos ${n.pesa})`))}, con sus modelos nuevos. Puedes seguir
-          trabajando: los chats abiertos siguen con la de antes, y los nuevos ya van con la nueva.
+        <Confirm
+          title={`¿${titulo}?`}
+          action="Actualizar"
+          onConfirm={() => api<AgentesAlDia>('/api/agentes/actualizar', {}).then(setA)}
+          onClose={() => setPreguntar(false)}
+        >
+          Se baja la versión nueva de {juntar(a.nuevos.map((n) => `${n.nombre} (${n.de} → ${n.a}, unos ${n.pesa})`))},
+          con sus modelos nuevos. Puedes seguir trabajando: los chats abiertos siguen con la de antes, y los nuevos ya
+          van con la nueva.
           {a.error && <span className="bad small fila-extra">La última vez falló: {a.error}</span>}
         </Confirm>
       )}
