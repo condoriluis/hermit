@@ -4,7 +4,7 @@ import { join, resolve, sep } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { fechaRitmo } from '../shared/ritmo.ts'
 import type { LecturaYoutube } from './youtube.ts'
-import type { Navegador } from './redes/index.ts'
+import type { Navegador } from './redes/modulo.ts'
 import { youtubeShorts } from './redes/youtube.ts'
 
 const nav: Navegador = async () => {

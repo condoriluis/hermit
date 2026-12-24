@@ -1,6 +1,6 @@
 import { fechaRitmo } from '../../shared/ritmo.ts'
 import { huella } from '../disco.ts'
-import type { ModuloRed } from './index.ts'
+import type { ModuloRed } from './modulo.ts'
 import { hayNube, NUBE, nube, SECRETO, subir } from './nube.ts'
 
 export { hayNube, NUBE, SECRETO }
