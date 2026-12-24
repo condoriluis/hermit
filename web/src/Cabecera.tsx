@@ -192,7 +192,10 @@ function CreditosFlow({ onOpciones }: { onOpciones(seccion?: string): void }) {
       data-tooltip={`${quedan} créditos en ${nCuentas} ${nCuentas === 1 ? 'cuenta' : 'cuentas'} de Google Flow · Rinde aprox. ${rinde.largo} con Veo Lite. Las imágenes con Nano Banana son gratis.`}
     >
       <span className={`flow-dot ${punto}`} />
-      {quedan} créditos
+      <span>
+        {quedan}
+        <span className="creditos-palabra"> créditos</span>
+      </span>
     </button>
   )
 }
