@@ -4,6 +4,7 @@ import type { Licencia } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
 import { Dialogo } from './Dialogo'
+import { recordado, recordar } from './recordado'
 import './Licencia.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -30,10 +31,10 @@ export function Recordatorio() {
   const [clave, setClave] = useState(false)
 
   useEffect(() => {
-    if (sessionStorage.getItem(INICIOS)) return
-    sessionStorage.setItem(INICIOS, '1')
-    const inicios = Number(localStorage.getItem(INICIOS) ?? 0) + 1
-    localStorage.setItem(INICIOS, String(inicios))
+    if (recordado(INICIOS, 'sessionStorage')) return
+    recordar(INICIOS, '1', 'sessionStorage')
+    const inicios = Number(recordado(INICIOS) ?? 0) + 1
+    recordar(INICIOS, String(inicios))
     if (inicios < CADA) return
     // Sin conexión con el cobro, no se sabe si apoya: no se le molesta.
     api<Licencia>('/api/licencia').then(
@@ -43,7 +44,7 @@ export function Recordatorio() {
   }, [])
 
   function luego() {
-    localStorage.setItem(INICIOS, '0')
+    recordar(INICIOS, '0')
     setAbierto(false)
   }
 

@@ -4,9 +4,9 @@ import type { OrigenMejora, PublicacionComunidad, SessionMeta } from '../../shar
 import { api } from './api'
 import { abrirPublicacion } from './Comunidad'
 import { Escribir } from './Escribir'
-import { MEJORA_EVENT } from './etiquetas'
 import { Icono } from './Iconos'
 import { MarcaAgente } from './Logos'
+import { escuchar, type Senales } from './senales'
 import './PedirMejora.css'
 
 /**
@@ -21,12 +21,14 @@ export function PedirMejora({ sessions }: { sessions: SessionMeta[] }) {
   const [anotada, setAnotada] = useState<PublicacionComunidad | null>(null)
 
   useEffect(() => {
-    const abrir = (e: Event) => {
-      const { hilo, cita } = (e as CustomEvent<{ hilo: string; cita?: string }>).detail
-      setOrigen({ hilo, titulo: sessions.find((s) => s.id === hilo)?.title ?? '', ...(cita?.trim() ? { cita: cita.trim() } : {}) })
+    const abrir = ({ hilo, cita }: Senales['pedir-mejora']) => {
+      setOrigen({
+        hilo,
+        titulo: sessions.find((s) => s.id === hilo)?.title ?? '',
+        ...(cita?.trim() ? { cita: cita.trim() } : {})
+      })
     }
-    addEventListener(MEJORA_EVENT, abrir)
-    return () => removeEventListener(MEJORA_EVENT, abrir)
+    return escuchar('pedir-mejora', abrir)
   }, [sessions])
   useEffect(() => {
     if (!origen) return
@@ -53,7 +55,10 @@ export function PedirMejora({ sessions }: { sessions: SessionMeta[] }) {
               </span>
               <div>
                 <h2 id="pm-titulo">Pedir una mejora</h2>
-                <p>Dilo como te salga: se publica en Mejoras de la comunidad, sin este hilo. Si no sabes cómo decirlo, {NOMBRE_AGENTE[agente]} te ayuda con lo que pasó aquí.</p>
+                <p>
+                  Dilo como te salga: se publica en Mejoras de la comunidad, sin este hilo. Si no sabes cómo decirlo,{' '}
+                  {NOMBRE_AGENTE[agente]} te ayuda con lo que pasó aquí.
+                </p>
               </div>
               <button className="pm-cerrar" title="Cerrar (Esc)" onClick={() => setOrigen(null)}>
                 <Icono de="cerrar" />

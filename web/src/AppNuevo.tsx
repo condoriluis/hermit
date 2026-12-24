@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
+import { escuchar } from './senales'
 import { CuentaClaude, Requisitos, sinClaudeDe, useCuentasConectadas } from './Opciones'
 import { AvisoEquipo } from './Equipo' // tu equipo
 import { VideoDe } from './MisVideos'
@@ -18,7 +19,7 @@ import { nombreDeVoz, SelectorVoz, useVoz, vozPosible } from './Voz' // voz de A
 import { lineaMusica, lineaVoz } from '../../shared/voz'
 import { SelectorMusica } from './MusicaSelector'
 import { SelectorClips, SelectorImagenes, useChatGPT, useFlow } from './Flow' // Google Flow
-import { useRecordado } from './recordado' // lo último sabido mientras llega el servidor
+import { recordar, useRecordado } from './recordado' // lo último sabido mientras llega el servidor
 import { imagenPosible, lineaClips, lineaImagenes, OPCIONES_CLIPS } from '../../shared/flow'
 import { useSoltar } from './Soltar'
 import { BAJA } from './ventana'
@@ -117,11 +118,7 @@ function DialogoManual(props: {
 function useTerminados(card: Card | null, hilos: SessionMeta[]) {
   const [videos, setVideos] = useState<VideoHecho[] | null>(null)
   const [vuelta, setVuelta] = useState(0)
-  useEffect(() => {
-    const refrescar = () => setVuelta((n) => n + 1)
-    addEventListener('hermit-videos', refrescar)
-    return () => removeEventListener('hermit-videos', refrescar)
-  }, [])
+  useEffect(() => escuchar('videos', () => setVuelta((n) => n + 1)), [])
   // Al cambiar de estilo se vacía; si solo avanzó un hilo, se ve lo de antes mientras se vuelve a mirar.
   useEffect(() => setVideos(null), [card?.id])
   const clave = hilos.map((s) => s.id + s.updatedAt).join()
@@ -547,7 +544,7 @@ export function NewSession(props: {
       onSend={async (text, choice, images) => {
         const enlaces = enlacesDe(text)
         const porEnlace = lote && enlaces.length > 1
-        localStorage.setItem('card', card.id)
+        recordar('card', card.id)
         // Cada video lleva lo que escribiste sin los enlaces: el suyo se lo pone el servidor, con su carpeta.
         if (porEnlace)
           text = enlaces

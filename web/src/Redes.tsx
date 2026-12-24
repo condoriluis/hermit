@@ -28,6 +28,8 @@ import { GuiaFacebook } from './GuiaFacebook'
 import { Picker } from './Composer'
 import { Logo } from './Logos'
 import { abrirNavegador, PanelNavegador, useHiloRedes, useNavegadorAbierto } from './Navegador'
+import { escuchar } from './senales'
+import { olvidar, recordado } from './recordado'
 import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -131,10 +133,9 @@ export function RedesOpciones({
   const leerAviso = () => api<Aviso>('/api/redes/aviso').then(setAviso, () => {})
   useEffect(() => {
     leerAviso()
-    const oir = (e: Event) => setAviso((e as CustomEvent<Aviso>).detail)
+    const dejarRedes = escuchar('redes', setAviso)
     // La foto de una cuenta llega en segundo plano: se pone en su fila sin esperar otra consulta.
-    const foto = (e: Event) => {
-      const f = (e as CustomEvent<{ red: RedId; cuenta: string; url: string }>).detail
+    const dejarFoto = escuchar('red-foto', (f) => {
       setRedes(
         (rs) =>
           rs?.map((x) =>
@@ -143,13 +144,8 @@ export function RedesOpciones({
               : x
           ) ?? null
       )
-    }
-    addEventListener('hermit-redes', oir)
-    addEventListener('hermit-red-foto', foto)
-    return () => {
-      removeEventListener('hermit-redes', oir)
-      removeEventListener('hermit-red-foto', foto)
-    }
+    })
+    return () => (dejarRedes(), dejarFoto())
   }, [])
 
   // Mientras inicias sesión (en el navegador de la app, o en la ventana de Edge), se mira cada pocos segundos si ya entraste.
@@ -581,8 +577,8 @@ function FacebookVivo({ onIniciando }: { onIniciando?(si: boolean, hilo?: string
 
   // «Clips en vivo» falló pidiendo sesión: llega aquí con la señal y el login se abre solo.
   useEffect(() => {
-    if (!sessionStorage.getItem('hermit-fb-login')) return
-    sessionStorage.removeItem('hermit-fb-login')
+    if (!recordado('hermit-fb-login', 'sessionStorage')) return
+    olvidar('hermit-fb-login', 'sessionStorage')
     setAviso(
       'Para leer lives de Facebook, entra una vez con tu cuenta: se queda guardada y los siguientes entran solos.'
     )
@@ -1028,8 +1024,9 @@ export function usePublicar(
   // Cada cambio en lo programado (subir, programar, fallar) llega por el WebSocket: entonces se vuelve a mirar.
   useEffect(() => {
     if (!card) return
-    addEventListener('hermit-redes', leer)
-    return () => removeEventListener('hermit-redes', leer)
+    const dejarRedes = escuchar('redes', leer)
+    const dejarReleer = escuchar('redes-releer', leer)
+    return () => (dejarRedes(), dejarReleer())
   }, [card?.id])
 
   if (!card || !videos) return { barra: null, insignia: () => null }
@@ -1489,7 +1486,7 @@ function Insignia({
 
 /**
  * En la barra lateral, junto a Opciones: lo que falló en redes y las redes que cerraron la sesión, cada cosa con un enlace
- * a donde se arregla. Se entera por el WebSocket (`hermit-redes`), y lo vuelve a pedir al reconectar.
+ * a donde se arregla. Se entera por el WebSocket (`redes`), y lo vuelve a pedir al reconectar.
  */
 export function AvisoRedes({ connected }: { connected: boolean }) {
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -1497,11 +1494,8 @@ export function AvisoRedes({ connected }: { connected: boolean }) {
     if (connected) api<Aviso>('/api/redes/aviso').then(setAviso, () => {})
   }, [connected])
   useEffect(() => {
-    const oir = (e: Event) => setAviso((e as CustomEvent<Aviso>).detail)
-    addEventListener('hermit-redes', oir)
-    return () => {
-      removeEventListener('hermit-redes', oir)
-    }
+    // Solo `redes`, que trae el aviso: `redes-releer` no lo trae.
+    return escuchar('redes', setAviso)
   }, [])
   if (!aviso) return null
   const opciones = () => (location.hash = '/opciones')

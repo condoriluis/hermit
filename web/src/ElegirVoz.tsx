@@ -12,10 +12,11 @@ import {
   type Tono,
   TONOS
 } from '../../shared/voz'
-import { api } from './api'
+import { api, bajarArchivo } from './api'
 import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import type { UsoVoz } from './Voz'
+import { recordar } from './recordado'
 import './ElegirVoz.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -86,13 +87,7 @@ const leerLista = (k: string): string[] => {
     return []
   }
 }
-const guardarLista = (k: string, v: string[]) => {
-  try {
-    localStorage.setItem(k, JSON.stringify(v))
-  } catch {
-    // Sin almacenamiento, solo dura esta vez.
-  }
-}
+const guardarLista = (k: string, v: string[]) => recordar(k, JSON.stringify(v))
 
 /** «2.3 M usos», como las cuenta Fish Audio. */
 const usos = new Intl.NumberFormat(IDIOMA, { notation: 'compact', maximumFractionDigits: 1 })
@@ -179,8 +174,7 @@ function useOir(frase: string) {
       const a = new Audio()
       a.preload = 'auto'
       const entrada: { a: HTMLAudioElement; listo: Promise<void>; blob?: string } = { a, listo: Promise.resolve() }
-      entrada.listo = fetch(url)
-        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      entrada.listo = bajarArchivo(url, 'blob')
         .then((b) => void ((entrada.blob = URL.createObjectURL(b)), (a.src = entrada.blob), a.load()))
         .catch(() => void (a.src = url))
       audios.current.set(url, (e = entrada))
@@ -931,11 +925,7 @@ function Panel(props: {
             placeholder="Escribe algo y oye cualquier voz diciéndolo"
             onChange={(ev) => {
               setFrase(ev.target.value)
-              try {
-                localStorage.setItem(FRASE, ev.target.value)
-              } catch {
-                // Solo dura esta vez.
-              }
+              recordar(FRASE, ev.target.value)
             }}
             onKeyDown={(ev) => {
               // Como en el buscador: Esc primero para lo que suena, y luego cierra.

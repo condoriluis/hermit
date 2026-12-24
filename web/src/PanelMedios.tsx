@@ -5,7 +5,7 @@ import { NOMBRES_EFECTO, TIPOS_EFECTO, type TipoEfecto } from '../../shared/efec
 import type { ImagenEnviada, MedioImportado, PlantillaTexto } from '../../shared/recortes'
 import { TRANSICIONES_MENU } from '../../shared/recortes'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { sinTildes } from './AppBase'
 import { type Donde, params, urlPieza } from './archivos'
 import { pideImagenes } from './biblioteca-imagenes'
@@ -13,6 +13,8 @@ import { Confirm } from './Confirm'
 import { MuestraEfecto } from './EfectosEncima'
 import { Icono, type NombreIcono } from './Iconos'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
+import { recordar } from './recordado'
+import { escuchar } from './senales'
 import './PanelMedios.css'
 
 /**
@@ -140,10 +142,9 @@ export const ACEPTA_IMPORTAR =
 export async function importarArchivo(donde: Donde, archivo: File): Promise<MedioImportado> {
   if (archivo.size > MAX_IMPORTAR) throw new Error(`«${archivo.name}» pesa más de 100 MB.`)
   const q = params({ ...donde, nombre: archivo.name || 'archivo' })
-  const res = await fetch(`/api/recortes/importar?${q}`, { method: 'POST', body: archivo })
-  const r = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
-  return r as MedioImportado
+  const r = await subirArchivo<MedioImportado>(`/api/recortes/importar?${q}`, archivo)
+  if (!r.ok || !r.datos?.src) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
+  return r.datos as MedioImportado
 }
 type SonidoCatalogo = { id: string; nombre: string; grupo: string; segundos: number }
 
@@ -190,9 +191,7 @@ export function PanelMedios(props: {
     if (enImagenes) history.replaceState(history.state, '', location.hash.replace(/\/+imagenes$/, ''))
   }, [enImagenes])
   useEffect(() => {
-    try {
-      localStorage.setItem(CLAVE, JSON.stringify(rec))
-    } catch {}
+    recordar(CLAVE, JSON.stringify(rec))
   }, [rec])
   useEffect(() => {
     if (props.abrirProyecto && !enImagenes) setRec((r) => ({ ...r, pestana: 'proyecto', abierto: true }))
@@ -554,14 +553,14 @@ function Enviadas(props: {
         },
         () => {}
       )
-    const alCambiar = (e: Event) =>
-      (e as CustomEvent<{ proyecto?: string }>).detail?.proyecto === proyecto && void leer()
     setLista([])
     void leer()
-    addEventListener('hermit-recortes', alCambiar)
+    const dejar = escuchar('recortes', (aviso) => {
+      if (aviso.proyecto === proyecto) void leer()
+    })
     return () => {
       vivo = false
-      removeEventListener('hermit-recortes', alCambiar)
+      dejar()
     }
   }, [consulta])
   if (!lista.length) return null

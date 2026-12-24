@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
+import { api, subirArchivo } from './api'
 import { Grupo } from './OpcionesBase'
 import { Icono } from './Iconos'
 import {
@@ -39,12 +40,11 @@ export function Musica() {
     }
     setSubiendo(true)
     try {
-      const res = await fetch(`/api/musica/subir?name=${encodeURIComponent(archivo.name || 'pista.mp3')}`, {
-        method: 'POST',
-        body: archivo
-      })
-      const r = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
+      const r = await subirArchivo<{ pista: string }>(
+        `/api/musica/subir?name=${encodeURIComponent(archivo.name || 'pista.mp3')}`,
+        archivo
+      )
+      if (!r.ok || !r.datos?.pista) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
       await cargar()
     } catch (e) {
       setError(mensaje(e, 'No pude subir la pista.'))
@@ -58,13 +58,7 @@ export function Musica() {
     if (limpia === (pista.categoria?.trim() || CATEGORIA_GENERAL)) return
     setError('')
     try {
-      const res = await fetch('/api/musica/categoria', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ pista: pista.nombre, categoria: limpia })
-      })
-      const r = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
+      await api('/api/musica/categoria', { pista: pista.nombre, categoria: limpia })
       await cargar()
     } catch (e) {
       setError(mensaje(e, 'No pude cambiar la categoría.'))

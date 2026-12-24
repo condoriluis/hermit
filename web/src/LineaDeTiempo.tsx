@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom'
 import { snapTiempo } from '../../shared/editor-clips'
 import { type LineaDeVoz, repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
+import { bajarArchivo } from './api'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
+import { crearPuntero, GuiaSnap, LineaFantasma } from './LineaFantasma'
 import { type Medio, medioDe, MIME_ENCIMA, MIME_MEDIO } from './PanelMedios'
 import { type LineaElegida, PistaVoz } from './PistaVoz'
 import {
@@ -25,6 +27,7 @@ import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
 import { type FundidosDeTramo, nivelEn, type Onda, picoEntre, sonidoDeTramo, type TramoDeOnda } from './onda-clip'
 import { altoDePico, BANDA_NORMAL, bandaDeNivel, cajaDeOnda, FRANJA_NOMBRE } from './onda-color'
 import { TiraClip } from './TiraClip'
+import { recordar } from './recordado'
 import './LineaDeTiempo.css'
 
 /**
@@ -267,6 +270,8 @@ export function LineaDeTiempo(props: {
   audioPistas?: Record<string, { silenciada?: boolean; bloqueada?: boolean; mudos?: string[] }>
   /** Lo que dice la pista de escenas mientras no hay ninguna. */
   sinEscenas: string
+  /** Hay un gesto abierto que cambia la edición (`arrastreInicio` / `arrastreFin` de `useRecortes`). */
+  gesto: boolean
   /** Ir a un segundo (clic) o recorrer el video arrastrando (`fin` al soltar). */
   onIr(t: number, o: { recorriendo: boolean; fin?: boolean }): void
   /** Un tramo marcado con Shift+arrastrar (`fin` al soltar), o ninguno. */
@@ -299,7 +304,13 @@ export function LineaDeTiempo(props: {
   // Ajustada, el video entero cabe a lo ancho; acercar la suelta. El zoom es de cada video: al cambiar de hilo se reinicia.
   const [zoom, setZoom] = useState<number | null>(null)
   useEffect(() => setZoom(null), [props.sessionId])
-  const ajustado = duracion > 0 && ancho > 0 ? ancho / duracion : 20
+  // Mientras dura un gesto (`gesto`: un recorte, un deslizador), la escala ajustada es la de antes de empezarlo, aunque
+  // cambie la duración: el borde que se recorta sigue bajo el puntero y no se vuelve a dibujar todo en cada paso. Al
+  // terminar, como sea, se ajusta una vez. Lo que se escribe o se cambia con el teclado no es un gesto: ajusta en cada paso.
+  const escalaAjustada = useRef<number | null>(null)
+  if (!props.gesto || escalaAjustada.current === null)
+    escalaAjustada.current = duracion > 0 && ancho > 0 ? ancho / duracion : null
+  const ajustado = escalaAjustada.current ?? 20
   const porSeg = Math.max(ajustado, Math.min(MAX_POR_SEGUNDO, zoom ?? 0))
   // Un audio o una imagen puede seguir después del video (no se corta al añadirlo): la línea llega hasta su final, y lo que pasa del
   // video se ve sombreado, porque no se exporta.
@@ -320,6 +331,18 @@ export function LineaDeTiempo(props: {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+
+  // Con la vista ajustada, el borde final de un clip que crece más allá de la vista se sigue viendo: la vista va con él, y
+  // al terminar vuelve a donde estaba. Con el zoom a mano no se mueve sola.
+  const estirado = useRef<{ id: string; izq: number; va: number } | null>(null)
+  useLayoutEffect(() => {
+    const b = estirado.current
+    if (!b) return
+    const hasta = props.escenas.find((c) => c.id === b.id)?.hasta
+    const va = props.gesto && !zoom && hasta !== undefined ? Math.max(b.izq, hasta * porSeg - ancho) : b.izq
+    if (va !== b.va) scroller.current!.scrollLeft = b.va = va
+    if (!props.gesto) estirado.current = null
+  }, [props.gesto, props.escenas, zoom, porSeg, ancho])
 
   /** Acerca o aleja dejando quieto el segundo bajo `x` (en píxeles desde el borde de la vista). */
   function acercar(factor: number, x = ancho / 2) {
@@ -392,9 +415,7 @@ export function LineaDeTiempo(props: {
     }
   })
   useEffect(() => {
-    try {
-      localStorage.setItem(CLAVE_ALTO, JSON.stringify({ alto }))
-    } catch {}
+    recordar(CLAVE_ALTO, JSON.stringify({ alto }))
   }, [alto])
   const [divisorActivo, setDivisorActivo] = useState(false)
   // El alto de cada pista de audio, recordado aparte en esta computadora (`linea-tiempo-alto.ts`).
@@ -406,9 +427,7 @@ export function LineaDeTiempo(props: {
     }
   })
   useEffect(() => {
-    try {
-      localStorage.setItem(CLAVE_ALTOS_PISTAS, JSON.stringify(altosPistas))
-    } catch {}
+    recordar(CLAVE_ALTOS_PISTAS, JSON.stringify(altosPistas))
   }, [altosPistas])
   const [pistaActiva, setPistaActiva] = useState<string | null>(null)
 
@@ -427,8 +446,14 @@ export function LineaDeTiempo(props: {
     tecla?: (e: KeyboardEvent) => void
   } | null>(null)
   const [soltarEn, setSoltarEn] = useState<{ id: string; xDrop: number } | null>(null)
-  const [fantasma, setFantasma] = useState<number | null>(null)
-  const [snapLocal, setSnapLocal] = useState<number | null>(null)
+  // El segundo bajo el puntero: no es estado, para que mover el ratón no renderice la línea entera.
+  const [puntero] = useState(crearPuntero)
+  // Al ajustarse la escala tras un gesto, bajo el puntero queda otro segundo: la línea fantasma se va hasta que se mueva.
+  const alAgarrar = useRef(porSeg)
+  useLayoutEffect(() => {
+    if (props.gesto) alAgarrar.current = porSeg
+    else if (alAgarrar.current !== porSeg) puntero.poner(null, null)
+  }, [props.gesto])
   const [infoAbierta, setInfoAbierta] = useState(false)
   const infoWrap = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -472,7 +497,7 @@ export function LineaDeTiempo(props: {
   function cancelar() {
     const a = arrastre.current
     arrastre.current = null
-    setSnapLocal(null)
+    puntero.poner(puntero.t(), null)
     setSoltarEn(null)
     if (a?.tecla) removeEventListener('keydown', a.tecla)
     if (a && (a.modo === 'clip' || a.modo === 'reordenar')) props.onIr(a.desde, { recorriendo: true, fin: true })
@@ -508,9 +533,10 @@ export function LineaDeTiempo(props: {
   function mover(e: React.PointerEvent) {
     if (!duracion) return
     const tRaw = tiempoEn(e.clientX)
-    const s = props.editar && !arrastre.current ? snapMarca(tRaw, e.shiftKey) : { t: tRaw, snapped: false }
-    setFantasma(s.t)
-    setSnapLocal(s.snapped ? s.t : null)
+    // Con un gesto abierto, la única guía es la de lo que se arrastra: la del puntero diría un segundo donde no está.
+    const s =
+      props.editar && !arrastre.current && !props.gesto ? snapMarca(tRaw, e.shiftKey) : { t: tRaw, snapped: false }
+    puntero.poner(s.t, s.snapped ? s.t : null)
     const a = arrastre.current
     if (!a) return
     if (a.clip && (a.modo === 'clip' || a.modo === 'reordenar')) {
@@ -542,7 +568,7 @@ export function LineaDeTiempo(props: {
       return
     }
     arrastre.current = null
-    setSnapLocal(null)
+    puntero.poner(puntero.t(), null)
     if (a.tecla) removeEventListener('keydown', a.tecla)
     if (a.modo === 'tramo') {
       const [x, y] = [Math.min(a.desde, t), Math.max(a.desde, t)]
@@ -793,7 +819,6 @@ export function LineaDeTiempo(props: {
   const overscan = porSeg > 0 ? 240 / porSeg : 10
   const visIni = Math.max(0, izqVentana / porSeg - overscan)
   const visFin = ancho > 0 ? (izqVentana + ancho + pasoV) / porSeg + overscan : Number.POSITIVE_INFINITY
-  const guiaSnap = props.editar?.snapGuia ?? snapLocal
 
   return (
     <div className="linea" ref={raiz} style={tamano}>
@@ -1225,14 +1250,16 @@ export function LineaDeTiempo(props: {
           if (nombres.current) nombres.current.scrollTop = el.scrollTop
           pistasRef.current?.style.setProperty('--linea-y', `${el.scrollTop}px`)
         }}
+        onPointerDownCapture={(e) => {
+          const id = (e.target as HTMLElement).closest('.clip-borde.fin') && clipEn(e.target)?.id
+          const izq = e.currentTarget.scrollLeft
+          estirado.current = id ? { id, izq, va: izq } : null
+        }}
         onPointerDown={abajo}
         onPointerMove={mover}
         onPointerUp={arriba}
         onPointerCancel={cancelar}
-        onPointerLeave={() => {
-          setFantasma(null)
-          setSnapLocal(null)
-        }}
+        onPointerLeave={() => puntero.poner(null, null)}
         onDragOver={sobreLinea}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSoltarMedio(null)
@@ -1380,20 +1407,14 @@ export function LineaDeTiempo(props: {
               <span className="mono">{mmss(soltarMedio.t, true)}</span>
             </div>
           )}
-          {guiaSnap !== null && guiaSnap !== undefined && (
-            <div className="linea-snap" style={{ left: guiaSnap * porSeg }} />
-          )}
+          <GuiaSnap puntero={puntero} porSeg={porSeg} gesto={props.editar?.snapGuia} />
           {props.editar?.marca !== undefined && props.editar.onMarca && (
             <div
               className={`marca-corte${props.editar.marcaPista === 'audio' ? ' audio' : ''}`}
               style={{ left: props.editar.marca * porSeg }}
             />
           )}
-          {fantasma !== null && (
-            <div className="linea-fantasma" style={{ left: fantasma * porSeg }}>
-              <span className="mono">{mmss(fantasma, true)}</span>
-            </div>
-          )}
+          <LineaFantasma puntero={puntero} porSeg={porSeg} />
           {duracion > 0 && <Cabezal reloj={props.reloj} porSeg={porSeg} playing={props.playing} scroller={scroller} />}
         </div>
       </div>
@@ -1422,7 +1443,9 @@ function Cabezal({
   return <div className="cabezal" style={{ transform: `translateX(${x}px)` }} />
 }
 
-/** Captura el puntero con limpieza garantizada al soltar, cancelar o perder foco (evita `e.currentTarget === null` tras React). */
+/** Captura el puntero con limpieza garantizada al soltar, cancelar o perder foco (evita `e.currentTarget === null` tras
+ *  React). `onFin` recibe dónde acaba: al soltar, ese evento; si se cancela o la ventana pierde el foco, el último
+ *  movimiento, porque un `pointercancel` puede venir en 0,0 (issue 482). Sin haberse movido, nada. */
 export function iniciarArrastrePuntero(
   el: HTMLElement,
   pointerId: number,
@@ -1437,6 +1460,7 @@ export function iniciarArrastrePuntero(
     // Algunos entornos sintéticos no soportan pointer capture
   }
   let terminado = false
+  let ultimo: PointerEvent | undefined
   const cerrar = (ev?: PointerEvent) => {
     if (terminado) return
     terminado = true
@@ -1453,6 +1477,9 @@ export function iniciarArrastrePuntero(
   }
   const mover = (ev: PointerEvent) => {
     if (ev.pointerId !== pointerId) return
+    // Vuelve sin el botón: se soltó donde no se oye. Sin esto, el gesto seguiría abierto.
+    if (ev.buttons === 0) return cerrar(ev)
+    ultimo = ev
     cbs.onMover(ev)
   }
   const up = (ev: PointerEvent) => {
@@ -1461,9 +1488,9 @@ export function iniciarArrastrePuntero(
   }
   const cancel = (ev: PointerEvent) => {
     if (ev.pointerId !== pointerId) return
-    cerrar(ev)
+    cerrar(ultimo)
   }
-  const blur = () => cerrar()
+  const blur = () => cerrar(ultimo)
   addEventListener('pointermove', mover)
   addEventListener('pointerup', up)
   addEventListener('pointercancel', cancel)
@@ -2289,8 +2316,7 @@ const OndaClip = memo(function OndaClip({
   }, [])
   useEffect(() => {
     let vivo = true
-    fetch(src)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+    bajarArchivo<Onda>(src, 'json')
       .then((o) => {
         if (vivo) setOnda(o)
       })
@@ -2378,8 +2404,7 @@ function Ondas({
     setDatos((d) => Object.fromEntries(rutas.filter((r) => d[r]).map((r) => [r, d[r]])))
     for (const ruta of rutas) {
       const url = `/api/sessions/${sessionId}/onda?ruta=${encodeURIComponent(ruta)}`
-      fetch(url, { signal: corte.signal })
-        .then((r) => (r.ok ? (r.json() as Promise<Onda>) : Promise.reject(new Error(String(r.status)))))
+      bajarArchivo<Onda>(url, 'json', { signal: corte.signal })
         .then((o) => {
           if (!corte.signal.aborted) setDatos((d) => ({ ...d, [ruta]: o }))
         })

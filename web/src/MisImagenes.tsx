@@ -13,7 +13,7 @@ import {
 import { mensaje } from '../../shared/errores.ts'
 import type { ImagenEstudio } from '../../shared/estilos-imagen'
 import { type Card, deTipo, type ImagenHecha, type SessionMeta } from '../../shared/types'
-import { api } from './api'
+import { api, avisarAlSalir, bajarArchivo } from './api'
 import { subirRuta, urlPieza } from './archivos'
 import {
   alBorrar,
@@ -61,6 +61,7 @@ import { Icono } from './Iconos'
 import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
 import { Galeria, usePiezas } from './Piezas'
+import { emitir } from './senales'
 import { toast } from './Toast'
 import { UsarEnVideo } from './UsarEnVideo'
 import { type AccionImagen, CampoNombre, type DatosVisor, VisorImagen } from './VisorImagen'
@@ -148,12 +149,7 @@ const otroModal = () => !!document.querySelector('[aria-modal="true"]:not(.visor
 /** A la papelera ya lo que esperaba un aviso: sin esperar respuesta, y aunque la página se esté cerrando. */
 function soltar(tokens: TokenBorrado[]) {
   for (const { origen, token } of tokens)
-    void fetch(origen === 'estudio' ? '/api/flow/estudio/soltar' : '/api/piezas/soltar', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token }),
-      keepalive: true
-    }).catch(() => {})
+    avisarAlSalir(origen === 'estudio' ? '/api/flow/estudio/soltar' : '/api/piezas/soltar', { token })
 }
 
 /** Cuántas columnas tiene la rejilla ahora mismo, para mover el foco por filas. */
@@ -446,7 +442,7 @@ export function BibliotecaImagenes({
       toast.success(hechas === 1 ? 'Imagen pasada a video' : `${hechas} imágenes pasadas a video`, {
         descripcion: 'Ya están en «Mis videos» para programarlas en tus redes.'
       })
-    dispatchEvent(new Event('hermit-videos'))
+    emitir('videos')
   }
 
   const editar = (id: string, desde: string) => {
@@ -466,9 +462,9 @@ export function BibliotecaImagenes({
     }
     setAbriendo(true)
     try {
-      const r = await fetch(e.src)
-      if (!r.ok) throw new Error('No pude leer la imagen.')
-      const blob = await r.blob()
+      const blob = await bajarArchivo(e.src, 'blob').catch(() => {
+        throw new Error('No pude leer la imagen.')
+      })
       const ruta = await subirRuta(new File([blob], e.archivo, { type: blob.type }), e.archivo)
       const subida = await api<ImagenEstudio>('/api/flow/estudio/subir', { ruta, nombre: e.titulo })
       editar(subida.id, e.clave)
@@ -619,7 +615,7 @@ export function BibliotecaImagenes({
       setOcultas((o) => alDeshacer(o, fallidas))
       if (!verClave && !editando && fallidas.length === lote.length) focoPendiente.current = fallidas[0]
     }
-    if (lote.some((e) => e.chat)) dispatchEvent(new Event('hermit-videos'))
+    if (lote.some((e) => e.chat)) emitir('videos')
     if (tokens.length) {
       const nuevo = { id: ++borrados.current, claves: hechas, tokens, texto: textoBorradas(tokens.length) }
       const { soltar: anterior } = alBorrar(avisoActual.current, nuevo)
@@ -657,7 +653,7 @@ export function BibliotecaImagenes({
     }
     // Todas dejan de ocultarse: las que volvieron, y lo que ocupe el sitio de una que no pudo volver.
     setOcultas((o) => alDeshacer(o, a.claves))
-    if (a.tokens.some((t) => t.origen === 'chat')) dispatchEvent(new Event('hermit-videos'))
+    if (a.tokens.some((t) => t.origen === 'chat')) emitir('videos')
     if (!verClave && !editando && vuelven.length) focoPendiente.current = vuelven[0]
     if (error) toast.error(error)
   }
@@ -711,7 +707,7 @@ export function BibliotecaImagenes({
         estudio?.devolver(r.imagen)
       } else if (e.chat) {
         await api('/api/piezas/nombre', { ruta: e.chat.ruta, nombre })
-        dispatchEvent(new Event('hermit-videos'))
+        emitir('videos')
       }
     } catch (err) {
       setRenombradas((r) => {

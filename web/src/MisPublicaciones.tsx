@@ -9,7 +9,7 @@ import {
   type Red,
   type SessionMeta
 } from '../../shared/types'
-import { api } from './api'
+import { api, bajarArchivo, subirArchivo } from './api'
 import { notificar } from './avisos'
 import { Confirm } from './Confirm'
 import { Picker } from './Composer'
@@ -22,6 +22,8 @@ import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
 import { dos, fechaCorta, MESES_CORTOS } from '../../shared/formato'
 import { urlPieza } from './archivos'
+import { emitir, escuchar } from './senales'
+import { recordado, recordar } from './recordado'
 
 /**
  * «Mis publicaciones»: los posts de Facebook, del más nuevo al más viejo — los que programan las cards (cada uno es su
@@ -170,10 +172,12 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
         .finally(terminar)
     }
     leer()
-    addEventListener('hermit-redes', leer)
+    const dejarRedes = escuchar('redes', leer)
+    const dejarReleer = escuchar('redes-releer', leer)
     return () => {
       vivo = false
-      removeEventListener('hermit-redes', leer)
+      dejarRedes()
+      dejarReleer()
     }
   }, [])
 
@@ -204,9 +208,9 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
     const tienen = new Set(comentarios.map((c) => c.post))
     const faltan = [...posts.values()].filter((p) => p.estado === 'publicado' && p.media && !tienen.has(p.media))
     if (!faltan.length) return
-    const ultimo = Number(sessionStorage.getItem('hermit-fb-sondeo-auto') ?? 0)
+    const ultimo = Number(recordado('hermit-fb-sondeo-auto', 'sessionStorage') ?? 0)
     if (Date.now() - ultimo < 5 * 60_000) return
-    sessionStorage.setItem('hermit-fb-sondeo-auto', String(Date.now()))
+    recordar('hermit-fb-sondeo-auto', String(Date.now()), 'sessionStorage')
     const deQuien = [...new Set(faltan.map((p) => p.pagina).filter((x): x is string => !!x))]
     setCargandoC(true)
     const sondas = deQuien.length
@@ -330,7 +334,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   borrador={item.borrador}
                   pagina={primeraPagina}
                   onProgramar={() => setBorradorAbierto(item.borrador!)}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -347,7 +351,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   cargando={cargandoC}
                   onVerComentarios={abrirComentarios}
                   onVer={setVistaPrevia}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -361,7 +365,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   cargando={cargandoC}
                   onVerComentarios={abrirComentarios}
                   onVer={setVistaPrevia}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -384,7 +388,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
               await api(`/api/redes/facebook/borradores/${borradorAbierto.id}`, { definitivo: true }).catch(() => {})
             setBorradorAbierto(null)
             setNuevaAbierta(false)
-            dispatchEvent(new Event('hermit-redes'))
+            emitir('redes-releer')
           }}
         />
       )}
@@ -397,7 +401,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
           onClose={() => setVerComentarios(null)}
           onCambio={(cs) => {
             setComentarios(cs)
-            dispatchEvent(new Event('hermit-redes'))
+            emitir('redes-releer')
           }}
           onAnalisis={setAnalisis}
         />
@@ -438,7 +442,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                     onClick={async () => {
                       await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'restaurar' })
                       setVerPapelera(false)
-                      dispatchEvent(new Event('hermit-redes'))
+                      emitir('redes-releer')
                     }}
                   >
                     Restaurar
@@ -447,7 +451,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                     className="publicacion-quitar"
                     onClick={async () => {
                       await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'borrar' })
-                      dispatchEvent(new Event('hermit-redes'))
+                      emitir('redes-releer')
                     }}
                   >
                     <Icono de="basura" />
@@ -726,7 +730,7 @@ function PublicacionDe({
       // Si sigue en la cola de la nube, sale de ahí primero; la que ya salió no se puede quitar.
       if (publicacion.ref && post?.estado === 'espera') await api(`/api/redes/facebook/posts/${publicacion.ref}`, {})
       await api('/api/piezas/borrar', { ruta: publicacion.ruta })
-      dispatchEvent(new Event('hermit-videos'))
+      emitir('videos')
       onCambio()
     } catch (e) {
       setFallo(mensaje(e))
@@ -828,6 +832,8 @@ function PublicacionDe({
 /** `2026-12-12 16:00` (la hora del servidor) → `12 dic, 16:00`. */
 const cuandoLocal = (s: string) => fecha(new Date(s.replace(' ', 'T')).getTime())
 
+const ERROR_GALERIA = 'No pude leer esa imagen de la galería'
+
 /**
  * Escribir una publicación de Facebook a mano: el texto, un enlace y una
  * imagen opcionales, y las páginas a las que va. Cada página toma su siguiente hueco libre del ritmo —el mismo de los
@@ -861,6 +867,8 @@ function NuevaPublicacion({
   const [huecos, setHuecos] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
+  // Cuántas veces se eligió o se quitó la foto: si cambia mientras baja la de la galería, esa ya no se quiere.
+  const eleccion = useRef(0)
   const texto = textos[paginaTexto] ?? ''
 
   // El siguiente hueco de cada página elegida, para enseñarlo antes de programar.
@@ -876,6 +884,8 @@ function NuevaPublicacion({
   // Las versiones para Facebook se generan ya en 1:1 (card «Publicación para Facebook» o skill imagenes,
   // `Formato: 1:1`), no se adaptan aquí.
   function elegirArchivo(f: File | null) {
+    eleccion.current++
+    setError((e) => (e === ERROR_GALERIA ? '' : e))
     setArchivo(f)
     setVista((v) => {
       if (v) URL.revokeObjectURL(v)
@@ -892,12 +902,16 @@ function NuevaPublicacion({
   // nube al programar). Si no se puede leer, se queda como error visible.
   async function elegirGaleria(i: ImagenHecha) {
     const url = urlPieza(i.ruta, { t: Math.round(i.t) })
+    const esta = ++eleccion.current
     try {
-      const blob = await (await fetch(url)).blob()
+      const blob = await bajarArchivo(url, 'blob')
+      // Una página en HTML con 200 (la de Vite, para una ruta que el servidor no conoce) tampoco es la imagen.
+      if (blob.type && !blob.type.startsWith('image/')) throw new Error(`No es una imagen: ${blob.type}`)
+      if (esta !== eleccion.current) return
       elegirArchivo(new File([blob], i.archivo || 'imagen', { type: blob.type || 'image/png' }))
       setVerGaleria(false)
     } catch {
-      setError('No pude leer esa imagen de la galería')
+      if (esta === eleccion.current) setError(ERROR_GALERIA)
     }
   }
 
@@ -923,14 +937,13 @@ function NuevaPublicacion({
       // La imagen: la subida ahora, la del borrador si no se cambió, o ninguna.
       let foto = borrador?.foto
       if (archivo) {
-        const res = await fetch('/api/redes/facebook/fotos', {
-          method: 'POST',
-          headers: { 'content-type': archivo.type || 'image/jpeg' },
-          body: archivo
-        })
-        const d = (await res.json().catch(() => ({}))) as { ref?: string; error?: string }
-        if (!res.ok || !d.ref) throw new Error(d.error ?? 'No pude subir la imagen')
-        foto = d.ref
+        const { ok, datos } = await subirArchivo<{ ref: string }>(
+          '/api/redes/facebook/fotos',
+          archivo,
+          archivo.type || 'image/jpeg'
+        )
+        if (!ok || !datos?.ref) throw new Error(datos?.error ?? 'No pude subir la imagen')
+        foto = datos.ref
       }
       const r = await api<{ ok: true; posts: { ref: string; pagina: string; cuando: string }[] }>(
         '/api/redes/facebook/programar',

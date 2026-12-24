@@ -6,6 +6,7 @@ import { Icono } from './Iconos'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { fechaCorta } from '../../shared/formato'
 import { urlPieza } from './archivos'
+import { emitir } from './senales'
 
 /**
  * «Mis presentaciones»: las terminadas de las cards que las hacen, de la más nueva a la más vieja. Cada tarjeta es su
@@ -69,7 +70,7 @@ function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHec
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
             await api('/api/piezas/borrar', { ruta: presentacion.ruta })
-            dispatchEvent(new Event('hermit-videos'))
+            emitir('videos')
           }}
         >
           Su carpeta entera (el guion, las imágenes y los archivos exportados) va a la Papelera de reciclaje, de donde

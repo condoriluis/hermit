@@ -2,9 +2,10 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useS
 import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
-import { api } from './api'
+import { api, bajarArchivo } from './api'
 import { pideImagenes } from './biblioteca-imagenes'
-import { destinoCabezal } from './editor-teclas'
+import { type Edicion, type EntradaEdicion, type FraseEdicion, SIN_LEER, type SubEdicion, useEdicion } from './edicion'
+import { deshaceElCampo, destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type TextoClip } from './LineaDeTiempo'
@@ -43,6 +44,7 @@ import {
   ANIMACIONES_TEXTO,
   animacionesQueChocan,
   audioAlInsertar,
+  calcularPosiciones,
   CURVAS_ANIM,
   capaCambiada,
   duracionAnimacion,
@@ -108,16 +110,7 @@ import {
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
 import { clamp, mmss } from '../../shared/formato'
-import {
-  EDICION_VIVA,
-  type EdicionViva,
-  type Elemento,
-  Monitor,
-  type PiezaMotor,
-  type PropsDeVideo,
-  type Reloj,
-  useMonitor
-} from './Monitor'
+import { type Elemento, Monitor, type PiezaMotor, type PropsDeVideo, type Reloj, useMonitor } from './Monitor'
 import { ponerReferencia, useReferencia } from './Referencia'
 import {
   ACEPTA_IMPORTAR,
@@ -131,8 +124,9 @@ import {
   vaEncima
 } from './PanelMedios'
 import { Segmento } from './Segmento'
+import { emitir, escuchar } from './senales'
 import { SelectorDeVideo } from './SelectorDeVideo'
-import { CampoNumero, useAgarre } from './CamposInspector'
+import { CampoNumero, conGestos, useAgarre } from './CamposInspector'
 import { InspectorEfecto, useEfectosEncima } from './EfectosEncima'
 import { conCambioEfecto, moverEfecto } from './efectos-encima'
 import { type ArchivoEncima, useArchivosEncima } from './ImagenesEncima'
@@ -751,62 +745,64 @@ export function Editor(props: PropsDeVideo) {
     }
     const ini = arrastreRec.current
     if (!ini || ini.id !== id) return
-    let dtUse = dt
-    if (rec.snap && !opt?.sinSnap) {
-      const objetivo = ini.corte || lado === 'fin' ? ini.seamTimeline0 + dt : ini.finTimeline0 - dt
-      const s = snapTiempo(objetivo, {
-        activo: true,
-        puntos: ini.puntosSnap,
-        porSeg: opt?.porSeg ?? 40,
-        max: duracionMostrada
-      })
-      dtUse = ini.corte || lado === 'fin' ? s.t - ini.seamTimeline0 : ini.finTimeline0 - s.t
-      setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
-    } else {
-      setSnapGuia(null)
-    }
+    // Lo que el borde mueve de su clip, en segundos de su archivo: de dónde parte (`v0`) y entre qué topes va. Un cuadro
+    // congelado no gasta archivo: es lo que dura, y su inicio no se recorta.
+    const cortes = ini.corte ? [...(rec.ajustes[c.nombre]?.cortes ?? aj.cortes ?? [])] : []
+    const fin0 = ini.hasta > 0 ? ini.hasta : ini.finAuto
+    let v0: number, lo: number, hi: number
     if (ini.corte) {
       // El punto de corte se mueve dentro del tramo que lo contiene, sin pisar a sus vecinos (0,3 s de margen).
-      const cortes = [...(rec.ajustes[c.nombre]?.cortes ?? aj.cortes ?? [])]
       const j = ini.corte.i
-      const t0 = ini.corte.t0
-      if (cortes[j]) {
-        const izq = recPos.eff.findIndex((x) => x.c === c && x.corteD === j)
-        const der = izq >= 0 ? recPos.eff[izq + 1] : undefined
-        const x0 = izq >= 0 ? (recPos.eff[izq].segs.at(-1)?.[0] ?? 0) : 0
-        const y1 = der && der.c === c ? (der.segs[0]?.[1] ?? c.duracion) : c.duracion
-        let lo = x0 + 0.3
-        let hi = y1 - 0.3
-        if (cortes[j - 1]) lo = Math.max(lo, cortes[j - 1].t + 0.3)
-        if (cortes[j + 1]) hi = Math.min(hi, cortes[j + 1].t - 0.3)
-        const nt = Math.round(clamp(t0 + dtUse, lo, hi) * 100) / 100
-        if (Math.abs(nt - t0) > 0.005) {
-          cortes[j] = { ...cortes[j], t: nt }
-          rec.arrastreMover((p) => ({
-            ...p,
-            ajustes: { ...p.ajustes, [c.nombre]: { ...(p.ajustes[c.nombre] ?? aj), cortes } }
-          }))
-        }
-      }
+      const izq = recPos.eff.findIndex((x) => x.c === c && x.corteD === j)
+      const der = izq >= 0 ? recPos.eff[izq + 1] : undefined
+      const x0 = izq >= 0 ? (recPos.eff[izq].segs.at(-1)?.[0] ?? 0) : 0
+      const y1 = der && der.c === c ? (der.segs[0]?.[1] ?? c.duracion) : c.duracion
+      v0 = ini.corte.t0
+      lo = Math.max(x0, cortes[j - 1]?.t ?? 0) + 0.3
+      hi = Math.min(y1, cortes[j + 1]?.t ?? y1) - 0.3
     } else if (aj.congelarEn !== undefined) {
-      let next = { ...aj }
-      if (lado === 'fin') {
-        const curDur = (ini.hasta > 0 ? ini.hasta : 2) - (ini.desde || 0)
-        next.hasta = Math.round(clamp(curDur + dtUse, 0.2, 30) * 100) / 100
+      v0 = (ini.hasta > 0 ? ini.hasta : 2) - (ini.desde || 0)
+      ;[lo, hi] = lado === 'fin' ? [0.2, 30] : [v0, v0]
+    } else if (lado === 'ini') [v0, lo, hi] = [ini.desde, 0, Math.max(0, fin0 - 0.5)]
+    else [v0, lo, hi] = [fin0, ini.desde + 0.5, ini.dur]
+
+    // En la línea se mueve el borde agarrado o, al recortar el inicio, el final del bloque (su principio no se mueve). El
+    // imán solo lleva a donde el borde llega: el tope es el del clip, no lo que dura el video (issue 482).
+    const [enLinea0, signo] = ini.corte || lado === 'fin' ? [ini.seamTimeline0, 1] : [ini.finTimeline0, -1]
+    const topes = [lo, hi].map((v) => enLinea0 + (signo * (v - v0)) / e.vel)
+    const alcanza = (t: number) => t > Math.min(...topes) - 0.005 && t < Math.max(...topes) + 0.005
+    const objetivo = enLinea0 + signo * dt
+    let dtUse = dt
+    let guia: number | null = null
+    // Sin haberse movido (un clic en el borde), se queda como estaba.
+    if (rec.snap && !opt?.sinSnap && dt && alcanza(objetivo)) {
+      const s = snapTiempo(objetivo, {
+        activo: true,
+        puntos: ini.puntosSnap.filter(alcanza),
+        porSeg: opt?.porSeg ?? 40
+      })
+      if (s.snapped && alcanza(s.t)) {
+        dtUse = signo * (s.t - enLinea0)
+        guia = s.t
       }
-      rec.arrastreMover((p) => ({ ...p, ajustes: { ...p.ajustes, [c.nombre]: next } }))
-    } else {
-      let next = { ...aj }
-      const dtSrc = dtUse * e.vel
-      if (lado === 'ini') {
-        const fin = ini.hasta > 0 ? ini.hasta : ini.finAuto
-        next.desde = Math.round(clamp(ini.desde + dtSrc, 0, Math.max(0, fin - 0.5)) * 100) / 100
-      } else {
-        const actual = ini.hasta > 0 ? ini.hasta : ini.finAuto
-        next.hasta = Math.round(clamp(actual + dtSrc, ini.desde + 0.5, ini.dur) * 100) / 100
-      }
-      rec.arrastreMover((p) => ({ ...p, ajustes: { ...p.ajustes, [c.nombre]: next } }))
     }
+    const v = Math.round(clamp(v0 + dtUse * e.vel, lo, hi) * 100) / 100
+    let next = { ...aj }
+    if (ini.corte) {
+      const j = ini.corte.i
+      if (cortes[j]) cortes[j] = { ...cortes[j], t: v }
+      next = { ...aj, cortes }
+    } else if (lado === 'fin') next.hasta = v
+    else if (aj.congelarEn === undefined) next.desde = v
+    if (guia !== null) {
+      // La guía, solo si el borde quedó ahí: dentro de un tramo quitado, por ejemplo, no se mueve.
+      const queda = calcularPosiciones(rec.datos.clips, { ...rec.ajustes, [c.nombre]: next }, rec.orden)
+      const k = queda.eff.findIndex((x) => x.id === id)
+      const borde = k < 0 ? Number.NaN : queda.S[k] + (ini.corte && lado === 'ini' ? 0 : queda.eff[k].d)
+      if (!(Math.abs(borde - guia) < 0.03)) guia = null
+    }
+    setSnapGuia(fase === 'mover' ? guia : null)
+    rec.arrastreMover((p) => ({ ...p, ajustes: { ...p.ajustes, [c.nombre]: next } }))
     if (fase === 'fin') {
       arrastreRec.current = null
       setSnapGuia(null)
@@ -1017,7 +1013,7 @@ export function Editor(props: PropsDeVideo) {
     if (subSel) {
       // Con subtítulos propios el contenido vive en `edicion.json`: lo borra el panel de subtítulos, que sí lo conoce.
       if (rec.datos?.subtitulosPropios) {
-        dispatchEvent(new CustomEvent('hermit-sub-eliminar', { detail: subSel }))
+        emitir('sub-eliminar', subSel)
       } else {
         rec.mutar((p) => ({ ...p, subtitulos: (p.subtitulos ?? []).filter((x) => x.id !== subSel) }))
       }
@@ -1153,7 +1149,7 @@ export function Editor(props: PropsDeVideo) {
     if (subSel) {
       // Con subtítulos propios la copia la hace el panel de subtítulos sobre `edicion.json`.
       if (rec.datos?.subtitulosPropios) {
-        dispatchEvent(new CustomEvent('hermit-sub-duplicar', { detail: subSel }))
+        emitir('sub-duplicar', subSel)
         return
       }
       const s = (rec.subtitulos ?? []).find((x) => x.id === subSel)
@@ -1275,12 +1271,15 @@ export function Editor(props: PropsDeVideo) {
     if (!enVistaEditor) return
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
+      const k = e.key.toLowerCase()
+      const deshacer = (e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')
       if (
         el &&
-        (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+        (deshacer
+          ? deshaceElCampo(el)
+          : el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
       )
         return
-      const k = e.key.toLowerCase()
       if ((e.ctrlKey || e.metaKey) && k === 'z') {
         e.preventDefault()
         e.shiftKey ? rec.redo() : rec.undo()
@@ -2386,7 +2385,7 @@ export function Editor(props: PropsDeVideo) {
             />
           }
           voces={rec.voces}
-          inspector={(() => {
+          inspector={conGestos(rec, () => {
             const lineaVoz = vozSel && lineasVoz.find((l) => l.clip === vozSel.clip && l.indice === vozSel.indice)
             if (lineaVoz && rec.voces) {
               return (
@@ -3981,7 +3980,7 @@ export function Editor(props: PropsDeVideo) {
                 </div>
               </>
             )
-          })()}
+          })}
         />
       ) : (
         <Monitor
@@ -4000,6 +3999,7 @@ export function Editor(props: PropsDeVideo) {
       <LineaDeTiempo
         sessionId={sessionId}
         duracion={duracionMostrada}
+        gesto={rec.arrastrando}
         reloj={m.reloj}
         playing={enVistaEditor ? recSonando : m.playing}
         escenas={escenasMostradas}
@@ -4436,22 +4436,6 @@ function Recorte({ v, pub }: { v: Record<string, any>; pub: (ruta: string) => st
   )
 }
 
-/** Lo que el usuario puede retocar a mano (`edicion.json`, V8); lo que no se dice, el estilo. */
-type PalabraEdicion = { t: string; s: number; e: number; clave?: boolean; caja?: boolean; icono?: string | null }
-type FraseEdicion = { palabras: PalabraEdicion[] }
-type SubEdicion = {
-  tamano?: number
-  color?: string
-  fuente?: string
-  desplazaX?: number
-  desplazaY?: number
-  cajaColor?: string
-  colores?: { activa?: string; resto?: string; inactiva?: string }
-  frases?: FraseEdicion[]
-}
-type EntradaEdicion = 'desenfoque' | 'destello' | 'fundido'
-type Edicion = { subtitulos?: SubEdicion; escenas?: Record<string, { entrada?: EntradaEdicion }> }
-
 /** Las entradas de escena editables, con la clase de su vista previa (`.entrada-previa` en Editor.css). */
 const ENTRADAS: { v: EntradaEdicion | ''; nombre: string }[] = [
   { v: '', nombre: 'Corte' },
@@ -4460,70 +4444,12 @@ const ENTRADAS: { v: EntradaEdicion | ''; nombre: string }[] = [
   { v: 'fundido', nombre: 'Fundido' }
 ]
 
-/**
- * La edición a mano del video (`public/edicion.json`): la lee una vez y la guarda con debounce en cada cambio
- * (POST …/edicion, que la valida y la escribe atómica). Cada cambio va antes al monitor (`EDICION_VIVA`), que se lo pasa a
- * la vista en vivo sin esperar a que se guarde ni recargarla.
- */
-function useEdicion(sessionId: string) {
-  const [ed, setEd] = useState<Edicion>()
-  const [error, setError] = useState('')
-  const actual = useRef<Edicion>({})
-  const guarda = useRef<ReturnType<typeof setTimeout>>(undefined)
-
-  useEffect(() => {
-    let vivo = true
-    const cargar = () =>
-      fetch(urlSesion(sessionId, 'public/edicion.json'), {
-        cache: 'no-store'
-      })
-        .then((r) => (r.ok ? r.json() : {}))
-        .then((d: Edicion) => {
-          if (!vivo) return
-          actual.current = d ?? {}
-          setEd(actual.current)
-        })
-        .catch(() => vivo && setEd({}))
-    void cargar()
-    // La misma edición la pueden tocar dos paneles (la pieza y el inspector de subtítulos): al guardar uno, los
-    // demás se releen para no divergir —la previa del monitor sale de esta copia.
-    const alCambio = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === sessionId) void cargar()
-    }
-    addEventListener('hermit-edicion', alCambio)
-    return () => {
-      vivo = false
-      removeEventListener('hermit-edicion', alCambio)
-    }
-  }, [sessionId])
-
-  const cambiar = useCallback(
-    (fn: (e: Edicion) => Edicion) => {
-      const nuevo = fn(actual.current)
-      actual.current = nuevo
-      setEd(nuevo)
-      dispatchEvent(new CustomEvent<EdicionViva>(EDICION_VIVA, { detail: { sessionId, edicion: nuevo } }))
-      clearTimeout(guarda.current)
-      guarda.current = setTimeout(() => {
-        fetch(`/api/sessions/${sessionId}/edicion`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(nuevo)
-        })
-          .then((r) => {
-            if (r.ok) {
-              setError('')
-              dispatchEvent(new CustomEvent('hermit-edicion', { detail: sessionId }))
-            } else r.json().then((d) => setError(d.error ?? 'No se pudo guardar'))
-          })
-          .catch(() => setError('No se pudo guardar'))
-      }, 300)
-    },
-    [sessionId]
-  )
-
-  return { ed, error, cambiar }
-}
+/** El panel que no pudo leer la edición: sus controles enseñarían lo de omisión como si fuera lo guardado. */
+const EdicionSinLeer = () => (
+  <div className="rec-inspector-cuerpo">
+    <span className="bad small">{SIN_LEER} Vuelve a abrir este panel.</span>
+  </div>
+)
 
 /** El panel de la pieza Subtitulos: tamaño, color, fuente y corrimiento. Cuando el estilo declara `colores` del
  *  karaoke (los tres estados palabra a palabra, como el stickman), se editan esos en vez del color y la caja. */
@@ -4810,6 +4736,7 @@ function AjustesTransicion({
 
 function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: EstiloSubtitulo }) {
   const { ed, error, cambiar } = useEdicion(sessionId)
+  if (ed === null) return <EdicionSinLeer />
   if (!ed) return null
   const sub = ed.subtitulos ?? {}
   const tam = sub.tamano ?? estilo?.tamano ?? 74
@@ -4817,9 +4744,9 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
   const num = (v: number | undefined) => v ?? 0
   // El color por omisión es el del tema (el texto del video); el selector lo muestra para no confundir.
   const colorOmision = getComputedStyle(document.documentElement).getPropertyValue('--text').trim()
-  const pon = (cambio: SubEdicion) =>
+  const pon = (cambio: SubEdicion | ((s: SubEdicion) => SubEdicion)) =>
     cambiar((e) => {
-      const subtitulos = { ...e.subtitulos, ...cambio }
+      const subtitulos = { ...e.subtitulos, ...(typeof cambio === 'function' ? cambio(e.subtitulos ?? {}) : cambio) }
       for (const k of Object.keys(subtitulos) as (keyof SubEdicion)[])
         if (subtitulos[k] === undefined) delete subtitulos[k]
       return { ...e, subtitulos: Object.keys(subtitulos).length ? subtitulos : undefined }
@@ -4836,17 +4763,22 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
           <input
             type="color"
             value={valor ?? colorOmision}
-            onChange={(e) => pon({ colores: { ...sub.colores, [k]: e.target.value } })}
+            onChange={(e) => {
+              const color = e.target.value
+              pon((s) => ({ colores: { ...s.colores, [k]: color } }))
+            }}
           />
           {sub.colores?.[k] && (
             <button
               type="button"
               className="ghost small"
-              onClick={() => {
-                const colores = { ...sub.colores }
-                delete colores[k]
-                pon({ colores: Object.keys(colores).length ? colores : undefined })
-              }}
+              onClick={() =>
+                pon((s) => {
+                  const colores = { ...s.colores }
+                  delete colores[k]
+                  return { colores: Object.keys(colores).length ? colores : undefined }
+                })
+              }
             >
               Restablecer
             </button>
@@ -5028,26 +4960,40 @@ function SubtitulosPropiosEditor({
   const ini = palabras.length ? palabras[0].s : 0
   const fin = palabras.length ? palabras[palabras.length - 1].e : 0
 
-  const ponerFrases = (next: FraseEdicion[]) =>
+  const cambiarFrases = (fn: (frases: FraseEdicion[]) => FraseEdicion[]) =>
     cambiar((e) => {
+      const next = fn(frasesDe(e))
       const subtitulos = { ...e.subtitulos, frases: next.length ? next : undefined }
       if (subtitulos.frases === undefined) delete subtitulos.frases
       return { ...e, subtitulos: Object.keys(subtitulos).length ? subtitulos : undefined }
     })
-  const parchear = (i: number, fr: FraseEdicion) => ponerFrases(frases.map((x, k) => (k === i ? fr : x)))
+  const ponerFrases = (next: FraseEdicion[]) => cambiarFrases(() => next)
+  /**
+   * Cambia una sola línea por otras (`con`), también si las demás cambiaron desde que se vio: se busca por lo que decía,
+   * y si no, por su lugar mientras haya las mismas líneas. Si ya no está, `con` recibe `undefined` y nada se pisa.
+   */
+  const cambiarLinea = (i: number, con: (actual?: FraseEdicion) => FraseEdicion[]) => {
+    const vista = JSON.stringify(frases[i])
+    cambiarFrases((lista) => {
+      let j = JSON.stringify(lista[i]) === vista ? i : lista.findIndex((x) => JSON.stringify(x) === vista)
+      if (j < 0 && lista.length === frases.length) j = i
+      return j < 0 ? lista.toSpliced(i, 0, ...con()) : lista.toSpliced(j, 1, ...con(lista[j]))
+    })
+  }
+  const parchear = (i: number, fr: FraseEdicion) => cambiarLinea(i, () => [fr])
   const textoDe = (fr: FraseEdicion) => fr.palabras.map((p) => p.t).join(' ')
 
   // Borrar y duplicar desde el teclado (Supr / Ctrl+D) llegan por evento: el padre no conoce `edicion.json`.
   useEffect(() => {
-    const eliminar = (ev: Event) => {
-      const i = idxDe((ev as CustomEvent<string>).detail)
+    const eliminar = (id: string) => {
+      const i = idxDe(id)
       if (i < 0) return
-      ponerFrases(frasesDe(ed ?? {}).filter((_, k) => k !== i))
+      cambiarLinea(i, () => [])
       seleccionar(null)
     }
-    const duplicar = (ev: Event) => {
-      const i = idxDe((ev as CustomEvent<string>).detail)
-      const fr = i >= 0 ? frasesDe(ed ?? {})[i] : undefined
+    const duplicar = (id: string) => {
+      const i = idxDe(id)
+      const fr = i >= 0 ? frases[i] : undefined
       if (!fr) return
       const dur = Math.max(0.2, fin - ini || 0.2)
       const copia: FraseEdicion = {
@@ -5057,17 +5003,15 @@ function SubtitulosPropiosEditor({
           e: Math.round((p.e + dur) * 100) / 100
         }))
       }
-      const next = [...frasesDe(ed ?? {})]
-      next.splice(i + 1, 0, copia)
-      ponerFrases(next)
+      cambiarLinea(i, (actual) => (actual ? [actual, copia] : [copia]))
       // La copia se selecciona por su lugar: las líneas del servidor se numeran por orden (`sub-N`, 1-based).
       seleccionar({ tipo: 'sub', id: `sub-${i + 2}` })
     }
-    addEventListener('hermit-sub-eliminar', eliminar)
-    addEventListener('hermit-sub-duplicar', duplicar)
+    const dejarEliminar = escuchar('sub-eliminar', eliminar)
+    const dejarDuplicar = escuchar('sub-duplicar', duplicar)
     return () => {
-      removeEventListener('hermit-sub-eliminar', eliminar)
-      removeEventListener('hermit-sub-duplicar', duplicar)
+      dejarEliminar()
+      dejarDuplicar()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ed, items, sessionId])
@@ -5147,7 +5091,7 @@ function SubtitulosPropiosEditor({
             const nueva: FraseEdicion = {
               palabras: repartirPalabras('Nuevo subtítulo', ini, fin2).map((w) => ({ t: w.t, s: w.s, e: w.e }))
             }
-            ponerFrases([...frases, nueva])
+            cambiarFrases((lista) => [...lista, nueva])
           }}
         >
           + Añadir línea
@@ -5330,7 +5274,7 @@ function SubtitulosPropiosEditor({
             type="button"
             className="ghost small"
             onClick={() => {
-              ponerFrases(frases.filter((_, k) => k !== idx))
+              cambiarLinea(idx, () => [])
               seleccionar(null)
             }}
           >
@@ -5364,6 +5308,7 @@ function SubtitulosPropiosEditor({
 /** El panel de una escena del motor: cómo se entra a ella (corte, desenfoque, destello o fundido). */
 function EdicionEscena({ sessionId, escena }: { sessionId: string; escena: string }) {
   const { ed, error, cambiar } = useEdicion(sessionId)
+  if (ed === null) return <EdicionSinLeer />
   if (!ed) return null
   const entrada = ed.escenas?.[escena]?.entrada ?? ''
   const elegir = (v: EntradaEdicion | '') =>
@@ -5417,8 +5362,7 @@ function useJson<T>(url?: string): T | undefined {
   useEffect(() => {
     if (!url) return setData(undefined)
     let alive = true
-    fetch(url)
-      .then((r) => r.json())
+    bajarArchivo<T>(url, 'json')
       .then((d) => alive && setData(d))
       .catch(() => {})
     return () => {

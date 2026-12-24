@@ -1,14 +1,4 @@
-import {
-  Fragment,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  useSyncExternalStore
-} from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { mensaje } from '../../shared/errores.ts'
 import type { Clip } from './LineaDeTiempo'
@@ -19,8 +9,11 @@ import { CapaImagenes, MandosImagen, type PropsEncima } from './ImagenesEncima'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
-import type { MonitorDeVideo } from './Monitor'
-import { api, ErrorApi } from './api'
+import { crearReloj, type MonitorDeVideo, type Reloj, useTiempo } from './Monitor'
+import { moverBarra } from './barra-progreso'
+import { api, bajarArchivo, ErrorApi } from './api'
+import { guardarEdicion, rechazoVisto, useEstadoEdicion } from './edicion'
+import { emitir, escuchar } from './senales'
 import {
   ajusteDeClip,
   apilarUnion,
@@ -145,6 +138,7 @@ import {
   piezasSub,
   piezasTexto
 } from './overlay-previa'
+import { recordar } from './recordado'
 import {
   cuadroVideo,
   estiloSub,
@@ -374,6 +368,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
   /** Las voces como están en `voces/`: guardar las escribe solo si cambiaron (fuera de `recortes.json`). */
   const vocesGuardadasRef = useRef('null')
   const dirtyRef = useRef(false)
+  const yaDistinta = useRef<string>(undefined)
   /** La marca de lo último que se leyó o se guardó de este video: si el archivo ya no es ese, el guardado contesta 409. */
   const huellaRef = useRef<string | undefined>(undefined)
   /** Otro cambió este video (con su `huella`, si fue la edición) y falta leerlo: entra cuando no haya nada a medias. */
@@ -508,20 +503,22 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     if (visto.clave === clave && visto.recargarClave !== recargarClave) setAviso({})
   }, [clave, recargarClave])
 
-  const dirty = !!datos && claveSnapshot(state.present) !== state.savedKey
+  // Comparar escribe la edición entera. En un arrastre abierto basta con el primer cambio: al soltar se compara otra vez,
+  // y también si entre tanto acaba un guardado (`yaDistinta`: lo guardado contra lo que ya se vio distinta).
+  const dirty =
+    !!datos &&
+    ((!!state.dragBase && yaDistinta.current === state.savedKey) || claveSnapshot(state.present) !== state.savedKey)
   dirtyRef.current = dirty
+  yaDistinta.current = dirty ? state.savedKey : undefined
 
   useEffect(() => {
     if (!datos?.proyecto) return
     const proy = datos.proyecto
-    const onPush = (ev: Event) => {
-      const d = (ev as CustomEvent<{ proyecto?: string; evento?: string; huella?: string }>).detail
-      if (!d || d.proyecto !== proy || d.evento !== 'timeline') return
+    return escuchar('recortes', (d) => {
+      if (d.proyecto !== proy || d.evento !== 'timeline') return
       // Uno sin huella (cambió otra cosa: un render, una voz) no lo tapa el del propio guardado.
       setAviso((antes) => ({ huella: antes && !antes.huella ? undefined : d.huella }))
-    }
-    addEventListener('hermit-recortes', onPush)
-    return () => removeEventListener('hermit-recortes', onPush)
+    })
   }, [datos?.proyecto])
 
   // Lo que cambió otro se lee con todo guardado y nada a medias. Si la persona edita antes de que llegue, esa lectura no
@@ -563,7 +560,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
         // Lo cambiado en las capas del estilo fue a `public/edicion.json` (`capas`): los paneles que guardan su copia de
         // la edición (la entrada de escena, el estilo de los subtítulos) la releen, y no la pisan con una vieja.
         const { sesion } = donde
-        if (r?.edicion && sesion) dispatchEvent(new CustomEvent('hermit-edicion', { detail: sesion }))
+        if (r?.edicion && sesion) emitir('edicion', sesion)
         // La voz va a `voces/*.json`, aparte: solo si cambió (una edición, o deshacerla).
         const voces = JSON.stringify(snapshot.voces ?? null)
         const conVoz = !!snapshot.voces && voces !== vocesGuardadasRef.current
@@ -659,6 +656,8 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     [conPista]
   )
   const arrastreFin = useCallback(() => dispatch({ type: 'ARRASTRE_FIN' }), [])
+  /** Los cambios que llegan con la misma `racha` (lo que se escribe seguido en un campo) son un paso de deshacer. */
+  const seguirRacha = useCallback((racha?: string) => dispatch({ type: 'RACHA', racha }), [])
   const undo = useCallback(() => dispatch({ type: 'UNDO' }), [])
   const redo = useCallback(() => dispatch({ type: 'REDO' }), [])
   const seleccionar = useCallback((seleccion: SeleccionEditor) => dispatch({ type: 'SELECCIONAR', seleccion }), [])
@@ -671,11 +670,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
   }, [])
 
   useEffect(() => {
-    try {
-      localStorage.setItem('linea-snap', state.snap ? '1' : '0')
-    } catch {
-      // sin localStorage disponible
-    }
+    recordar('linea-snap', state.snap ? '1' : '0')
   }, [state.snap])
 
   /** Apunta lo que dura un video recién importado, para medir la línea antes de que el servidor lo relea. */
@@ -713,6 +708,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     snap: state.snap,
     canUndo: state.undo.length > 0 && !state.dragBase,
     canRedo: state.redo.length > 0 && !state.dragBase,
+    arrastrando,
     dirty,
     estadoGuardado,
     errorGuardado: saveError,
@@ -723,6 +719,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     arrastreInicio,
     arrastreMover,
     arrastreFin,
+    seguirRacha,
     undo,
     redo,
     seleccionar,
@@ -848,6 +845,86 @@ function mascaraDe(l: { mascara: MascaraDisolver | null }, w: number, h: number,
   return m
 }
 
+/** Lo guardado de la línea de tiempo (`recortes.json`) y de quién es. La edición a mano la lleva `edicion.ts`. */
+type GuardadoLinea = {
+  donde: Donde
+  estadoGuardado: EstadoGuardado
+  errorGuardado?: string
+  onGuardarAhora: () => Promise<boolean>
+}
+
+/** Guarda ya lo que falte de las dos: la línea de tiempo y la edición a mano. `false` si algo no quedó guardado. */
+async function guardarTodo({ donde, estadoGuardado, onGuardarAhora }: GuardadoLinea): Promise<boolean> {
+  const linea = estadoGuardado === 'guardado' || (await onGuardarAhora())
+  return (await guardarEdicion(donde.sesion)) && linea
+}
+
+/** De peor a mejor. */
+const ESTADOS: EstadoGuardado[] = ['error', 'pendiente', 'guardando', 'guardado']
+
+/** La píldora del autoguardado: lo peor de la línea de tiempo y la edición a mano. Esta la oye ella, sin el monitor. */
+function PildoraGuardado(linea: GuardadoLinea) {
+  const edicion = useEstadoEdicion(linea.donde.sesion)
+  const estado = ESTADOS.find((e) => e === linea.estadoGuardado || e === edicion.estado)
+  const motivo = linea.errorGuardado || edicion.fallo
+  // Un cambio que el servidor no aceptó ya se quitó: no hay qué reintentar, solo el motivo, hasta que se vea.
+  if (estado !== 'error' && edicion.rechazo)
+    return (
+      <button
+        type="button"
+        className="rec-guardado error"
+        title={edicion.rechazo}
+        onClick={() => {
+          toast.error('Un cambio no se guardó', { descripcion: edicion.rechazo, duracion: 8000 })
+          rechazoVisto(linea.donde.sesion)
+        }}
+      >
+        <Icono de="alerta" />
+        <span className="rec-guardado-txt">No se guardó · Ver</span>
+      </button>
+    )
+  return estado === 'error' ? (
+    <button
+      type="button"
+      className="rec-guardado error"
+      title={motivo || 'Error al autoguardar · clic para reintentar'}
+      onClick={() => void guardarTodo(linea)}
+    >
+      <Icono de="alerta" />
+      <span className="rec-guardado-txt">Error · Reintentar</span>
+    </button>
+  ) : (
+    <span
+      className={`rec-guardado ${estado}`}
+      title={
+        estado === 'guardando'
+          ? 'Guardando recortes.json automáticamente…'
+          : estado === 'pendiente'
+            ? 'Cambios pendientes de autoguardado (clic para guardar ya)'
+            : 'Todos los cambios guardados en recortes.json'
+      }
+      role={estado === 'pendiente' ? 'button' : undefined}
+      onClick={estado === 'pendiente' ? () => void guardarTodo(linea) : undefined}
+      style={estado === 'pendiente' ? { cursor: 'pointer' } : undefined}
+    >
+      {estado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
+      {estado === 'guardado' && <Icono de="palomita" />}
+      {estado === 'pendiente' && <Icono de="lapiz" />}
+      <span className="rec-guardado-txt">
+        {estado === 'guardando' ? 'Guardando…' : estado === 'pendiente' ? 'Sin guardar' : 'Guardado'}
+      </span>
+    </span>
+  )
+}
+
+/**
+ * Lo que se ve en el segundo de `reloj`: es lo único que se vuelve a dibujar cuando cambia. Con `useTiempo`, y no con
+ * estado como la línea fantasma: el segundo ya cambia una vez por cuadro, y así las capas salen en el mismo que el video.
+ */
+function AlTiempo({ reloj, children }: { reloj: Reloj; children: (t: number) => ReactNode }) {
+  return children(useTiempo(reloj))
+}
+
 /** El monitor de recorte: ocupa el lugar del video en la pestaña Video y muestra el montaje en vivo —los clips
  *  seguidos con sus cortes (`quita`, `desde`/`hasta`) y sus transiciones viéndose—, con su transporte y las acciones
  *  (Guardar y Rearmar). `ver` es el segundo de salida que pide ver el usuario (un clic en la línea o el inicio del
@@ -900,7 +977,8 @@ export function MonitorRecortes(props: {
   const { datos, ajustes } = props
   const [sonando, setSonando] = useState(false)
   const [termino, setTermino] = useState(false)
-  const [pos, setPos] = useState(0)
+  /** El segundo de la vista previa de clips, fuera del estado: sonando, el monitor no se vuelve a dibujar. */
+  const [pos] = useState(crearReloj)
   const va = useRef<HTMLVideoElement>(null)
   const vb = useRef<HTMLVideoElement>(null)
   /** El lienzo de cada video, para lo que xfade pinta píxel a píxel (`dissolve`, `pixelize`): ver `pintarLienzo`. */
@@ -984,13 +1062,14 @@ export function MonitorRecortes(props: {
   const silencioGlobalRef = useRef(!!props.audioSilenciadoGlobal)
   silencioGlobalRef.current = !!props.audioSilenciadoGlobal
   // Estilos de motor (proyectos `post`): el monitor es la composición de Remotion en vivo — la misma página que la
-  // vista Motor, conducida por el mismo reloj y el mismo postMessage. `posV`/`reproduciendo`/`durV` son su estado;
+  // vista Motor, conducida por el mismo reloj y el mismo postMessage. `relojV`/`reproduciendo`/`durV` son su estado;
   // en el resto de proyectos (clips) la previa es el montaje de videos de siempre.
   const mo = props.motor
   const enVivo = !!mo && !!mo.motor && datos.modo === 'post' && mo.modo === 'vivo' && !!mo.url
-  const posReloj = useSyncExternalStore(mo?.reloj.oir ?? (() => () => {}), () => mo?.reloj.get() ?? 0)
-  const posV = enVivo ? posReloj : pos
+  const relojV = enVivo ? mo.reloj : pos
   const reproduciendo = enVivo ? !!mo?.playing : sonando
+  // Sonando, las imágenes y los efectos van a cada cuadro con el cabezal; `pos` cambia en uno de cada tres.
+  const relojCapas = reproduciendo && mo ? mo.reloj : relojV
   const silencioPrevio = useRef<boolean | null>(null)
 
   function rutaAbs(src: string): string {
@@ -1027,9 +1106,7 @@ export function MonitorRecortes(props: {
         hasta: String(b.hasta),
         velocidad: String(b.velocidad)
       })
-      const r = await fetch(`/api/recortes/reves?${params(dondeRef.current)}&${q}`, { signal })
-      if (!r.ok) throw new Error(`Sin el sonido al revés: ${r.status}`)
-      return r.arrayBuffer()
+      return bajarArchivo(`/api/recortes/reves?${params(dondeRef.current)}&${q}`, 'buffer', { signal })
     })
     hacer(reves.current, ctx, bloques)
   }
@@ -1636,8 +1713,8 @@ export function MonitorRecortes(props: {
           return
         }
         parar()
-        setPos(s)
-        if (barra.current && total > 0) barra.current.style.width = `${(s / total) * 100}%`
+        pos.set(s)
+        moverBarra(barra.current, s, total)
         mostrar(s)
       },
       avisar ? onTiempo.current : undefined
@@ -1683,7 +1760,7 @@ export function MonitorRecortes(props: {
   function pedirCuadro(t: number) {
     const s = scrub.current
     s.t = clamp(t, 0, total)
-    if (barra.current && total > 0) barra.current.style.width = `${(s.t / total) * 100}%`
+    moverBarra(barra.current, s.t, total)
     if (!s.buscando) siguienteCuadro()
   }
   function siguienteCuadro() {
@@ -1702,7 +1779,7 @@ export function MonitorRecortes(props: {
       const ahora = performance.now()
       if (s.t === null || ahora - s.pintado > 50) {
         s.pintado = ahora
-        setPos(t)
+        pos.set(t)
       }
       siguienteCuadro()
     }
@@ -1726,10 +1803,10 @@ export function MonitorRecortes(props: {
     const t = posicion()
     sincronizarExtras(t)
     conReves((r, ctx, bloques) => r.seguir(ctx, bloques, t))
-    if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
+    moverBarra(barra.current, t, total)
     onTiempo.current?.(t)
     // El reloj se repinta unas veces por segundo, no a cada cuadro.
-    if (cuadros.current++ % 3 === 0) setPos(t)
+    if (cuadros.current++ % 3 === 0) pos.set(t)
     raf.current = requestAnimationFrame(cuadro)
   }
   const cuadros = useRef(0)
@@ -1746,7 +1823,7 @@ export function MonitorRecortes(props: {
     vb.current?.pause()
     pararExtras()
     setSonando(false)
-    setPos(t)
+    pos.set(t)
   }
 
   /** Reproduce el montaje desde `desde` (0 al empezar, el segundo pedido al resumir o saltar). */
@@ -1780,7 +1857,7 @@ export function MonitorRecortes(props: {
     const c = props.control
     if (!c) return
     c.current = {
-      toggle: () => (reproduciendo ? parar() : empezar(termino ? 0 : posV)),
+      toggle: () => (reproduciendo ? parar() : empezar(termino ? 0 : relojV.get())),
       ir: (t) => {
         if (!reproduciendo) return verFrame(t)
         // Sonando, `cuadro` le da el segundo al reloj en el próximo repintado: dos flechas en el mismo saldrían del mismo.
@@ -1804,8 +1881,8 @@ export function MonitorRecortes(props: {
   function terminar() {
     parar()
     setTermino(true)
-    setPos(total)
-    if (barra.current) barra.current.style.width = '100%'
+    pos.set(total)
+    moverBarra(barra.current, total, total)
   }
 
   /** Un clic en la barra de progreso: ir a ese segundo de salida, en pausa. */
@@ -1822,12 +1899,12 @@ export function MonitorRecortes(props: {
   useEffect(() => {
     const mismosTramos = tramosVistos.current === tramos
     tramosVistos.current = tramos
-    // Sonando, el segundo del cabezal: `pos` se repinta solo unas veces por segundo.
-    const t = sonando ? (mo?.reloj.get() ?? pos) : pos
+    // Sonando, el segundo del cabezal: `pos` cambia solo unas veces por segundo.
+    const t = (sonando && mo ? mo.reloj : pos).get()
     if (!mismosTramos || sonando || enVivo) parar()
     if (!mismosTramos || enVivo) {
-      setPos(0)
-      if (barra.current) barra.current.style.width = '0%'
+      pos.set(0)
+      moverBarra(barra.current, 0, total)
       return
     }
     if (t > total) onTiempo.current?.(total)
@@ -1844,13 +1921,23 @@ export function MonitorRecortes(props: {
     []
   )
 
-  // En pausa ya se pide el sonido al revés que sigue al cabezal: al reproducir, suena desde el primer instante.
+  // En pausa ya se pide el sonido al revés que sigue al cabezal (a los 150 ms de quedarse quieto): al reproducir, suena
+  // desde el primer instante.
   useEffect(() => {
     if (sonando || enVivo) return
-    const id = setTimeout(() => conReves((r, ctx, bloques) => r.preparar(ctx, bloques, termino ? 0 : pos)), 150)
-    return () => clearTimeout(id)
+    let id: ReturnType<typeof setTimeout> | undefined
+    const pedir = () => {
+      clearTimeout(id)
+      id = setTimeout(() => conReves((r, ctx, bloques) => r.preparar(ctx, bloques, termino ? 0 : pos.get())), 150)
+    }
+    pedir()
+    const dejar = pos.oir(pedir)
+    return () => {
+      dejar()
+      clearTimeout(id)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pos, termino, sonando, enVivo, bloquesAlReves])
+  }, [termino, sonando, enVivo, bloquesAlReves])
   // Una voz regenerada deja otro sonido en el mismo archivo.
   useEffect(() => () => reves.current?.soltar(), [datos.vozEnMp4])
 
@@ -1871,9 +1958,11 @@ export function MonitorRecortes(props: {
   // En vivo: el segundo lo reporta la composición (ya cae en `m.reloj`, el mismo de la línea de tiempo); la barra
   // de progreso y las pistas de audio extra siguen ese reloj.
   useEffect(() => {
-    if (!enVivo || !barra.current || durV <= 0) return
-    barra.current.style.width = `${clamp(posV / durV, 0, 1) * 100}%`
-  }, [enVivo, posV, durV])
+    if (!enVivo) return
+    const mover = () => moverBarra(barra.current, relojV.get(), durV)
+    mover()
+    return relojV.oir(mover)
+  }, [enVivo, relojV, durV])
 
   useEffect(() => {
     if (!enVivo || !mo?.playing) return
@@ -1907,10 +1996,14 @@ export function MonitorRecortes(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enVivo, hayAudioClip])
 
-  // Fin del video en vivo: la composición avisa `playing:false` al llegar al final.
+  // Fin del video en vivo: la composición avisa `playing:false` al llegar al final. En pausa, el cabezal lo quita o lo pone.
   useEffect(() => {
-    if (enVivo) setTermino(!mo?.playing && durV > 0 && posV >= durV - 0.15)
-  }, [enVivo, mo?.playing, posV, durV])
+    if (!enVivo) return
+    if (mo?.playing) return setTermino(false)
+    const mirar = () => setTermino(durV > 0 && relojV.get() >= durV - 0.15)
+    mirar()
+    return relojV.oir(mirar)
+  }, [enVivo, mo?.playing, relojV, durV])
 
   // -------------------------------------------------------------------------------------------------------------
   // Las acciones: autoguardado desde `useRecortes` y Rearmar (`unir.py`).
@@ -1924,9 +2017,7 @@ export function MonitorRecortes(props: {
   const [audioElegido, setAudioElegido] = useState<{ id: string; nombre: string } | null>(null)
   const elegirFormatoAudio = (f: FormatoAudio) => {
     setFormatoAudio(f)
-    try {
-      localStorage.setItem(CLAVE_FORMATO_AUDIO, f)
-    } catch {}
+    recordar(CLAVE_FORMATO_AUDIO, f)
   }
   const abrirExport = (audio: { id: string; nombre: string } | null = null) => {
     setAudioElegido(audio)
@@ -1942,16 +2033,13 @@ export function MonitorRecortes(props: {
   useEffect(() => {
     setEstado(datos.estado)
     if (datos.estado.estado === 'corriendo') sondear()
-    const onRenderPush = (ev: Event) => {
-      const det = (ev as CustomEvent<{ proyecto?: string; evento?: string; estado?: Estado }>).detail
-      if (!det || det.proyecto !== datos.proyecto || det.evento !== 'render' || !det.estado) return
-      const llegado = det.estado
+    return escuchar('recortes', (det) => {
+      if (det.proyecto !== datos.proyecto || det.evento !== 'render' || !det.estado) return
+      const llegado = det.estado as Estado
       setEstado((antes) => siguienteEstado(antes, llegado))
       if (det.estado.estado === 'corriendo') sondear()
-      else if (det.estado.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
-    }
-    addEventListener('hermit-recortes', onRenderPush)
-    return () => removeEventListener('hermit-recortes', onRenderPush)
+      else if (det.estado.estado === 'listo') emitir('videos')
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datos.proyecto])
   useEffect(
@@ -1998,7 +2086,7 @@ export function MonitorRecortes(props: {
         if (e.estado !== 'corriendo') {
           if (sondeo.current) clearInterval(sondeo.current)
           sondeo.current = null
-          if (e.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
+          if (e.estado === 'listo') emitir('videos')
           props.onRearmeFin?.(e.estado, e.salidaAudio, e.motivo)
           // Al acabar, el Editor pasa a «Exportado», donde el aviso del transporte no se ve.
           if (e.estado === 'listo' && e.escenas?.length)
@@ -2020,7 +2108,7 @@ export function MonitorRecortes(props: {
     setError('')
     try {
       // Lo que se re-arma es lo guardado: si queda algún cambio pendiente, se vacía el autoguardado antes.
-      if (props.estadoGuardado !== 'guardado' && !(await props.onGuardarAhora())) return
+      if (!(await guardarTodo(props))) return
       const audio = soloAudio ? { soloAudio: formatoAudio, ...(audioElegido ? { audioId: audioElegido.id } : {}) } : {}
       await api('/api/recortes/rearmar', { ...props.donde, formato: props.formato, exportar: props.exportar, ...audio })
       // Si el servidor ya avisó de cómo va, eso manda: no se vuelve a «Analizando clips».
@@ -2129,7 +2217,7 @@ export function MonitorRecortes(props: {
                     '--ratio': props.formato === 'horizontal' ? '1.7778' : props.formato === 'cuadrado' ? '1' : '0.5625'
                   } as React.CSSProperties
                 }
-                onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
+                onClick={reproduciendo ? parar : () => empezar(termino ? 0 : relojV.get())}
               >
                 {enVivo && mo ? (
                   !props.videoOculto &&
@@ -2142,6 +2230,7 @@ export function MonitorRecortes(props: {
                           ref={(el) => void (el ? mo.elems.current.set(f.n, el) : mo.elems.current.delete(f.n))}
                           src={f.url}
                           allow="autoplay"
+                          sandbox="allow-scripts allow-same-origin"
                           title="Video en vivo"
                           className={f === mo.marcos.actual ? undefined : 'monitor-nuevo'}
                         />
@@ -2160,124 +2249,80 @@ export function MonitorRecortes(props: {
                 )}
                 {!props.videoOculto && tamMonitor.w > 0 && (
                   <>
-                    <CapaImagenes {...props.encima} marco={marco} t={reproduciendo ? posReloj : posV} />
-                    <CapaEfectos
-                      efectos={props.efectos}
-                      marco={marco}
-                      video={{ ancho: anchoVideo, alto: altoVideo }}
-                      fps={props.exportar?.fps ?? 30}
-                      t={reproduciendo ? posReloj : posV}
-                    />
+                    <AlTiempo reloj={relojCapas}>
+                      {(t) => <CapaImagenes {...props.encima} marco={marco} t={t} />}
+                    </AlTiempo>
+                    <AlTiempo reloj={relojCapas}>
+                      {(t) => (
+                        <CapaEfectos
+                          efectos={props.efectos}
+                          marco={marco}
+                          video={{ ancho: anchoVideo, alto: altoVideo }}
+                          fps={props.exportar?.fps ?? 30}
+                          t={t}
+                        />
+                      )}
+                    </AlTiempo>
                   </>
                 )}
-                {!props.videoOculto &&
-                  (() => {
-                    const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
-                    const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
-                    const tfAct = segAct ? transformDe(segAct, localAct) : null
-                    const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
-                    return (
-                      <div className="monitor-capas" aria-hidden="true">
-                        {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
-                        <div
-                          className="monitor-capas-video"
-                          style={{
-                            width: capa.ancho,
-                            height: capa.alto,
-                            zoom: capa.zoom,
-                            transform: `scale(${capa.escala})`
-                          }}
-                        >
-                          {(props.textos ?? [])
-                            .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
-                            .map((ov) => {
-                              // La animación del texto en este cuadro: la misma cuenta que Remotion (`estadoTexto`).
-                              const anim = estadoTexto(ov, posV) ?? { op: 1, extraT: '' }
-                              const trozos = anim.an ? piezasTexto(ov) : null
-                              return (
-                                <div
-                                  key={ov.id}
-                                  className="monitor-texto"
-                                  style={{
-                                    left: `${(ov.x ?? 0.5) * 100}%`,
-                                    top: `${(ov.y ?? 0.22) * 100}%`,
-                                    transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
-                                    // Su plantilla (issue 219), la de Remotion y del ASS. Con tamaño propio, su letra y hasta
-                                    // el `textosAncho` del cuadro (sin el 50 % que dejaba `left`); los textos de antes,
-                                    // como siempre.
-                                    ...cssTextoPrevia(
-                                      ov,
-                                      ov.tamano
-                                        ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov)
-                                        : capa.letraTexto,
-                                      anim.op
-                                    ),
-                                    ...(ov.tamano
-                                      ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` }
-                                      : {})
-                                  }}
-                                >
-                                  {/* Palabra a palabra y Máquina de escribir van por palabra, como en Remotion. */}
-                                  {trozos
-                                    ? [
-                                        ...trozos.piezas.map((p, idx) => {
-                                          const { estilo, partes } = partesPieza(p, anim.an)
-                                          return (
-                                            <Fragment key={idx}>
-                                              {p.antes}
-                                              <span style={estiloPiezaTexto(ov, estilo, anim.op)}>
-                                                {partes.map((pa, j) => (
-                                                  <span
-                                                    key={j}
-                                                    style={
-                                                      pa.cursor ? ESTILO_CURSOR : pa.oculta ? ESTILO_OCULTO : undefined
-                                                    }
-                                                  >
-                                                    {pa.t}
-                                                  </span>
-                                                ))}
-                                              </span>
-                                            </Fragment>
-                                          )
-                                        }),
-                                        trozos.fin
-                                      ]
-                                    : ov.texto}
-                                </div>
-                              )
-                            })}
-                          {(() => {
-                            // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
-                            // no se dibujan: saldrían dobles sobre los del video.
-                            const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
-                            if (!sub) return null
-                            const piezas = piezasSub(sub, activasDe(sub, posV, estiloSubs), estiloSubs)
-                            // La animación de este cuadro: la misma cuenta que Remotion (`estadoSubAnim`).
-                            const an = estadoSubAnim(sub, posV, estiloSubs, animSubs)
-                            return (
-                              <div
-                                className="monitor-sub"
-                                style={{
-                                  top: `${(props.subEstilo?.posicionY ?? MEDIDAS_SUB.posicionY) * 100}%`,
-                                  ...cssSubs.caja,
-                                  ...('lineas' in sub ? { whiteSpace: 'nowrap' as const } : {}),
-                                  ...(an ? { transform: `translateY(-50%)${an.t}` } : {})
-                                }}
-                              >
-                                {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un
-                                    salto de renglón de la página, o un espacio. */}
-                                {cssSubs.capas.map((c, k) => (
-                                  <div key={k} style={capaAnimada(c, an)}>
-                                    <span style={c.texto}>
-                                      {piezas.map((p, idx) => {
-                                        const { estilo, partes } = partesPieza(p, an ?? undefined)
-                                        return (
-                                          <Fragment key={`${sub.id}-${idx}`}>
-                                            {p.antes === '\n' ? <br /> : p.antes}
-                                            <span style={{ ...c.palabra(p.activa), ...estilo }}>
-                                              {partes.length === 1 && !partes[0].oculta
-                                                ? partes[0].t
-                                                : partes.map((pa, j) => (
+                {!props.videoOculto && (
+                  <AlTiempo reloj={relojV}>
+                    {(posV) => {
+                      const segAct = prog.find((s, i) => posV >= salidas[i] && posV <= salidas[i] + s.d)
+                      const localAct = segAct ? Math.max(0, posV - salidas[prog.indexOf(segAct)]) : 0
+                      const tfAct = segAct ? transformDe(segAct, localAct) : null
+                      const vignetaInt = segAct?.color?.filtro === 'vigneta' ? clamp(tfAct?.intensidad ?? 0, 0, 1) : 0
+                      return (
+                        <div className="monitor-capas" aria-hidden="true">
+                          {vignetaInt > 0.01 && <div className="monitor-vigneta" style={{ opacity: vignetaInt }} />}
+                          <div
+                            className="monitor-capas-video"
+                            style={{
+                              width: capa.ancho,
+                              height: capa.alto,
+                              zoom: capa.zoom,
+                              transform: `scale(${capa.escala})`
+                            }}
+                          >
+                            {(props.textos ?? [])
+                              .filter((ov) => !ov.ref && posV >= ov.desde && posV <= ov.hasta)
+                              .map((ov) => {
+                                // La animación del texto en este cuadro: la misma cuenta que Remotion (`estadoTexto`).
+                                const anim = estadoTexto(ov, posV) ?? { op: 1, extraT: '' }
+                                const trozos = anim.an ? piezasTexto(ov) : null
+                                return (
+                                  <div
+                                    key={ov.id}
+                                    className="monitor-texto"
+                                    style={{
+                                      left: `${(ov.x ?? 0.5) * 100}%`,
+                                      top: `${(ov.y ?? 0.22) * 100}%`,
+                                      transform: `translate(-50%, -50%) scale(${ov.escala ?? 1})${anim.extraT}`,
+                                      // Su plantilla (issue 219), la de Remotion y del ASS. Con tamaño propio, su letra y hasta
+                                      // el `textosAncho` del cuadro (sin el 50 % que dejaba `left`); los textos de antes,
+                                      // como siempre.
+                                      ...cssTextoPrevia(
+                                        ov,
+                                        ov.tamano
+                                          ? letraTexto({ ancho: anchoVideo, alto: altoVideo }, ov)
+                                          : capa.letraTexto,
+                                        anim.op
+                                      ),
+                                      ...(ov.tamano
+                                        ? { width: 'max-content', maxWidth: `${MEDIDAS_SUB.textosAncho * 100}%` }
+                                        : {})
+                                    }}
+                                  >
+                                    {/* Palabra a palabra y Máquina de escribir van por palabra, como en Remotion. */}
+                                    {trozos
+                                      ? [
+                                          ...trozos.piezas.map((p, idx) => {
+                                            const { estilo, partes } = partesPieza(p, anim.an)
+                                            return (
+                                              <Fragment key={idx}>
+                                                {p.antes}
+                                                <span style={estiloPiezaTexto(ov, estilo, anim.op)}>
+                                                  {partes.map((pa, j) => (
                                                     <span
                                                       key={j}
                                                       style={
@@ -2291,20 +2336,77 @@ export function MonitorRecortes(props: {
                                                       {pa.t}
                                                     </span>
                                                   ))}
-                                            </span>
-                                          </Fragment>
-                                        )
-                                      })}
-                                    </span>
+                                                </span>
+                                              </Fragment>
+                                            )
+                                          }),
+                                          trozos.fin
+                                        ]
+                                      : ov.texto}
                                   </div>
-                                ))}
-                              </div>
-                            )
-                          })()}
+                                )
+                              })}
+                            {(() => {
+                              // Los subtítulos de referencia (`ref`, los que la skill ya quemó en el MP4, como los textos)
+                              // no se dibujan: saldrían dobles sobre los del video.
+                              const sub = paginasSub.find((s) => posV >= s.inicio && posV <= s.fin)
+                              if (!sub) return null
+                              const piezas = piezasSub(sub, activasDe(sub, posV, estiloSubs), estiloSubs)
+                              // La animación de este cuadro: la misma cuenta que Remotion (`estadoSubAnim`).
+                              const an = estadoSubAnim(sub, posV, estiloSubs, animSubs)
+                              return (
+                                <div
+                                  className="monitor-sub"
+                                  style={{
+                                    top: `${(props.subEstilo?.posicionY ?? MEDIDAS_SUB.posicionY) * 100}%`,
+                                    ...cssSubs.caja,
+                                    ...('lineas' in sub ? { whiteSpace: 'nowrap' as const } : {}),
+                                    ...(an ? { transform: `translateY(-50%)${an.t}` } : {})
+                                  }}
+                                >
+                                  {/* Cada capa con las mismas piezas, cada una con lo que va antes, fuera de ella: un
+                                    salto de renglón de la página, o un espacio. */}
+                                  {cssSubs.capas.map((c, k) => (
+                                    <div key={k} style={capaAnimada(c, an)}>
+                                      <span style={c.texto}>
+                                        {piezas.map((p, idx) => {
+                                          const { estilo, partes } = partesPieza(p, an ?? undefined)
+                                          return (
+                                            <Fragment key={`${sub.id}-${idx}`}>
+                                              {p.antes === '\n' ? <br /> : p.antes}
+                                              <span style={{ ...c.palabra(p.activa), ...estilo }}>
+                                                {partes.length === 1 && !partes[0].oculta
+                                                  ? partes[0].t
+                                                  : partes.map((pa, j) => (
+                                                      <span
+                                                        key={j}
+                                                        style={
+                                                          pa.cursor
+                                                            ? ESTILO_CURSOR
+                                                            : pa.oculta
+                                                              ? ESTILO_OCULTO
+                                                              : undefined
+                                                        }
+                                                      >
+                                                        {pa.t}
+                                                      </span>
+                                                    ))}
+                                              </span>
+                                            </Fragment>
+                                          )
+                                        })}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )
+                            })()}
+                          </div>
                         </div>
-                      </div>
-                    )
-                  })()}
+                      )
+                    }}
+                  </AlTiempo>
+                )}
                 {enVivo && mo?.motor?.armando && (
                   <span className="monitor-aviso">
                     <span className="spinner" /> Actualizando
@@ -2362,7 +2464,16 @@ export function MonitorRecortes(props: {
                 )}
               </div>
               {!reproduciendo && !props.videoOculto && estado.estado !== 'corriendo' && tamMonitor.w > 0 && (
-                <MandosImagen {...props.encima} marco={marco} video={{ ancho: anchoVideo, alto: altoVideo }} t={posV} />
+                <AlTiempo reloj={relojV}>
+                  {(t) => (
+                    <MandosImagen
+                      {...props.encima}
+                      marco={marco}
+                      video={{ ancho: anchoVideo, alto: altoVideo }}
+                      t={t}
+                    />
+                  )}
+                </AlTiempo>
               )}
             </div>
           </div>
@@ -2372,7 +2483,7 @@ export function MonitorRecortes(props: {
               className="transporte-play"
               disabled={!prog.length}
               title="Reproducir o pausar (clic en el video)"
-              onClick={reproduciendo ? parar : () => empezar(termino ? 0 : posV)}
+              onClick={reproduciendo ? parar : () => empezar(termino ? 0 : relojV.get())}
             >
               <Icono de={reproduciendo ? 'pausa' : 'play'} />
             </button>
@@ -2380,7 +2491,7 @@ export function MonitorRecortes(props: {
               <div ref={barra} />
             </div>
             <span className="transporte-reloj mono small">
-              {mmss(posV, true)}
+              <AlTiempo reloj={relojV}>{(t) => mmss(t, true)}</AlTiempo>
               <span className="rec-reloj-total"> / {mmss(durV, true)}</span>
             </span>
             {props.vistaSelector}
@@ -2408,42 +2519,12 @@ export function MonitorRecortes(props: {
                 {restaTxt}
               </span>
             )}
-            {props.estadoGuardado === 'error' ? (
-              <button
-                type="button"
-                className="rec-guardado error"
-                title={props.errorGuardado || 'Error al autoguardar · clic para reintentar'}
-                onClick={() => void props.onGuardarAhora()}
-              >
-                <Icono de="alerta" />
-                <span className="rec-guardado-txt">Error · Reintentar</span>
-              </button>
-            ) : (
-              <span
-                className={`rec-guardado ${props.estadoGuardado}`}
-                title={
-                  props.estadoGuardado === 'guardando'
-                    ? 'Guardando recortes.json automáticamente…'
-                    : props.estadoGuardado === 'pendiente'
-                      ? 'Cambios pendientes de autoguardado (clic para guardar ya)'
-                      : 'Todos los cambios guardados en recortes.json'
-                }
-                role={props.estadoGuardado === 'pendiente' ? 'button' : undefined}
-                onClick={props.estadoGuardado === 'pendiente' ? () => void props.onGuardarAhora() : undefined}
-                style={props.estadoGuardado === 'pendiente' ? { cursor: 'pointer' } : undefined}
-              >
-                {props.estadoGuardado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
-                {props.estadoGuardado === 'guardado' && <Icono de="palomita" />}
-                {props.estadoGuardado === 'pendiente' && <Icono de="lapiz" />}
-                <span className="rec-guardado-txt">
-                  {props.estadoGuardado === 'guardando'
-                    ? 'Guardando…'
-                    : props.estadoGuardado === 'pendiente'
-                      ? 'Sin guardar'
-                      : 'Guardado'}
-                </span>
-              </span>
-            )}
+            <PildoraGuardado
+              donde={props.donde}
+              estadoGuardado={props.estadoGuardado}
+              errorGuardado={props.errorGuardado}
+              onGuardarAhora={props.onGuardarAhora}
+            />
             <div className="rec-export-wrap">
               <button
                 type="button"

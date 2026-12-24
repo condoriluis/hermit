@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { bienvenidaPendiente } from './Bienvenida'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { emitir, escuchar } from './senales'
+import { recordar } from './recordado'
 import './Novedades.css'
 
 /**
@@ -14,9 +16,7 @@ import './Novedades.css'
  */
 const VERSION = '0.7.8'
 const VISTA = 'hermit-novedades-vistas'
-const ABRIR = 'hermit-novedades-abrir'
-export const NOVEDADES_CERRADAS = 'hermit-novedades-cerradas'
-export const abrirNovedades = () => dispatchEvent(new Event(ABRIR))
+export const abrirNovedades = () => emitir('novedades-abrir')
 
 const vista = () => {
   try {
@@ -25,13 +25,7 @@ const vista = () => {
     return true
   }
 }
-const marcar = () => {
-  try {
-    localStorage.setItem(VISTA, VERSION)
-  } catch {
-    // Sin almacenamiento: solo se ve esta vez.
-  }
-}
+const marcar = () => recordar(VISTA, VERSION)
 
 /** Si la guía va a salir al abrir Hermit. */
 export const novedadesPendiente = () => !!window.hermit && !vista() && !bienvenidaPendiente()
@@ -46,9 +40,7 @@ export function Novedades() {
   const marco = useRef<HTMLIFrameElement>(null)
 
   useEffect(() => {
-    const abrir = () => setAbierta(true)
-    addEventListener(ABRIR, abrir)
-    return () => removeEventListener(ABRIR, abrir)
+    return escuchar('novedades-abrir', () => setAbierta(true))
   }, [])
 
   useEffect(() => {
@@ -63,7 +55,6 @@ export function Novedades() {
   function cerrar() {
     marcar()
     setAbierta(false)
-    dispatchEvent(new Event(NOVEDADES_CERRADAS))
   }
 
   if (!abierta) return null
