@@ -355,6 +355,63 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Las escenas que no dicen su guion (Spec 15.F), en una línea entre el monitor y el transporte. La lista se abre hacia
+   arriba, encima del monitor y con su propio desplazamiento: no le quita sitio a la imagen (`AvisoGuion`). */
+.rec-guion {
+  position: relative;
+  flex: none;
+  margin: 0 16px 8px;
+  line-height: 1.4;
+}
+.rec-guion-linea,
+.rec-guion-lista {
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radio);
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)) var(--panel);
+}
+.rec-guion-linea {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  color: var(--text);
+  text-align: left;
+}
+.rec-guion-linea > .muted {
+  margin-left: auto;
+}
+.rec-guion-linea .ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--warn);
+}
+.rec-guion-lista {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rec-guion-lista p {
+  margin: 0 0 6px;
+}
+.rec-guion-lista ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rec-guion-lista li {
+  display: grid;
+  overflow-wrap: anywhere;
+}
 .rec-rearmar-prog {
   width: 56px;
   height: 5px;
