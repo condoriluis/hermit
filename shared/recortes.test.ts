@@ -85,7 +85,10 @@ import {
   subtitulosTrasEdicion,
   TRANSICIONES,
   TRANSICIONES_MENU,
-  TRANSICIONES_UI
+  TRANSICIONES_UI,
+  avisoDeEscenas,
+  leerEscenaDistinta,
+  leerMotivo
 } from './recortes.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
@@ -1641,6 +1644,35 @@ test('las escenas con voz generada se subtitulan con su guion, donde suena cada 
     { start: VOZ_INICIO, end: 1.3, text: 'Hola.' },
     { start: 1.65, end: 3.65, text: '¿Qué tal?' }
   ])
+})
+
+test('leerEscenaDistinta lee la línea de `unir.py`, y nada que no lo sea', () => {
+  const escena = { clip: 'esc-02', guion: 'Mañana iré al «río».', oido: '' }
+  // Como la escribe Python: las tildes escapadas, para que ningún trozo de la salida las parta.
+  const linea =
+    'HERMIT_GUION: {"clip": "esc-02", "guion": "Ma\\u00f1ana ir\\u00e9 al \\u00abr\\u00edo\\u00bb.", "oido": ""}\r'
+  assert.deepEqual(leerEscenaDistinta(linea), escena)
+  for (const otra of ['HERMIT_ETAPA: Montaje|2.5', 'HERMIT_GUION: {"clip": "esc-02"', 'HERMIT_GUION: {"clip": 2}', ''])
+    assert.equal(leerEscenaDistinta(otra), null, otra)
+})
+
+test('leerMotivo lee por qué no salió el export, en una línea y sin pasar de su largo', () => {
+  assert.equal(
+    leerMotivo('HERMIT_MOTIVO: "No suena nada: a\\u00f1ade m\\u00fasica."\r'),
+    'No suena nada: añade música.'
+  )
+  assert.equal(leerMotivo('HERMIT_MOTIVO: "uno\\n  dos"'), 'uno dos')
+  const largo = leerMotivo(`HERMIT_MOTIVO: "${'palabra '.repeat(80)}"`) ?? ''
+  assert.ok(largo.length <= 160 && largo.endsWith('…'), largo)
+  for (const otra of ['No suena nada', 'HERMIT_MOTIVO: sin comillas', 'HERMIT_MOTIVO: 3', 'HERMIT_MOTIVO: " "', ''])
+    assert.equal(leerMotivo(otra), null, otra)
+})
+
+test('el aviso nombra cada escena que no dice lo de su guion', () => {
+  const con = (...clips: string[]) => avisoDeEscenas(clips.map((clip) => ({ clip, guion: 'a', oido: 'b' })))
+  assert.equal(con('esc-02'), 'La escena 2 no dice lo que pide su guion')
+  assert.equal(con('esc-02', 'esc-11'), 'Las escenas 2 y 11 no dicen lo que pide su guion')
+  assert.equal(con('esc-01', 'esc-02', 'esc-11'), 'Las escenas 1, 2 y 11 no dicen lo que pide su guion')
 })
 
 /* ---------- Imágenes encima del video (Spec 15.J1) ---------- */

@@ -50,6 +50,7 @@ import {
   verEnPausa,
   vozAlRecorrer
 } from './reproduccion-clips'
+import { toast } from './Toast'
 import './Recortes.css'
 import {
   claveSnapshot,
@@ -60,6 +61,7 @@ import {
   type SnapshotEdicion
 } from '../../shared/editor-clips'
 import {
+  avisoDeEscenas,
   calcularPosiciones,
   COLOR_CAJA_DEFECTO,
   COLOR_FONDO_PILL_DEFECTO,
@@ -71,6 +73,7 @@ import {
   interpolarTransform,
   type LadoTransicion,
   lineasDeVoz,
+  numeroDeEscena,
   parseSrt,
   PLANTILLAS_SUB,
   rangosDeVoz,
@@ -88,6 +91,7 @@ import {
   type ClipRecorte,
   type CorteClip,
   type CropClip,
+  type EscenaDistinta,
   type EstadoPista,
   type EstadoRearme,
   type EstiloSubtitulo,
@@ -178,6 +182,65 @@ type Estado = EstadoRearme
 function siguienteEstado(antes: Estado, ahora: Estado): Estado {
   if (antes.estado !== 'corriendo' || ahora.estado !== 'corriendo' || antes.inicio !== ahora.inicio) return ahora
   return { ...ahora, progreso: Math.max(antes.progreso ?? 0, ahora.progreso ?? 0) }
+}
+
+/**
+ * Las escenas del video exportado que no dicen lo de su guion (Spec 15.F): una línea que las nombra, entre el monitor y
+ * el transporte. Abierta, lo que pide el guion y lo que se oye van encima del monitor, sin quitarle sitio y sin pasar de
+ * su alto (`altoMonitor`), para comparar con lo que se ve y poder reproducir. Un botón y no `<details>`: con el foco en
+ * él, Espacio lo abre en vez de reproducir.
+ */
+function AvisoGuion({ escenas, altoMonitor }: { escenas: EscenaDistinta[]; altoMonitor: number }) {
+  const [abierto, setAbierto] = useState(false)
+  const linea = useRef<HTMLButtonElement>(null)
+  // En la ventana y no en la línea: al hacer clic en el texto de la lista, el foco se va de aquí.
+  useEffect(() => {
+    if (!abierto) return
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setAbierto(false)
+      linea.current?.focus()
+    }
+    window.addEventListener('keydown', alTeclear, true)
+    return () => window.removeEventListener('keydown', alTeclear, true)
+  }, [abierto])
+  return (
+    <div className="rec-guion small">
+      <button
+        ref={linea}
+        type="button"
+        className="rec-guion-linea"
+        aria-expanded={abierto}
+        onClick={() => setAbierto((v) => !v)}
+      >
+        <Icono de="alerta" />
+        <span>{avisoDeEscenas(escenas)}</span>
+        <span className="muted">{abierto ? 'Ocultar' : 'Ver'}</span>
+      </button>
+      {abierto && (
+        <section
+          className="rec-guion-lista"
+          aria-label="Lo que pide el guion y lo que se oye"
+          style={{ maxHeight: Math.min(altoMonitor, Math.max(altoMonitor * 0.6, 160)) }}
+        >
+          <p className="muted">
+            El video se exportó igual. Míralo: si te gusta como quedó, no tienes que hacer nada; si no, pide que repitan
+            esas escenas.
+          </p>
+          <ul>
+            {escenas.map((e) => (
+              <li key={e.clip}>
+                <b>Escena {numeroDeEscena(e.clip)}</b>
+                <span>El guion pide: «{e.guion}»</span>
+                <span>{e.oido ? `Se oye: «${e.oido}»` : 'No se oye a nadie hablar'}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
 }
 
 export type DatosRecortes = {
@@ -687,7 +750,7 @@ export function MonitorRecortes(props: {
   vistaSelector?: ReactNode
   /** Aviso cuando el rearme termina (listo, error o interrumpido): para notificar y saltar a «Exportado». Con
    *  `salidaAudio`, lo exportado fue solo el audio, en ese archivo. */
-  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido', salidaAudio?: string) => void
+  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido', salidaAudio?: string, motivo?: string) => void
   /** Inspector lateral contextual (propiedades de Clip, Audio o Unión). */
   inspector?: ReactNode
   /** El panel Medios (`PanelMedios.tsx`), a la izquierda del monitor. */
@@ -1742,7 +1805,13 @@ export function MonitorRecortes(props: {
           if (sondeo.current) clearInterval(sondeo.current)
           sondeo.current = null
           if (e.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
-          props.onRearmeFin?.(e.estado, e.salidaAudio)
+          props.onRearmeFin?.(e.estado, e.salidaAudio, e.motivo)
+          // Al acabar, el Editor pasa a «Exportado», donde el aviso del transporte no se ve.
+          if (e.estado === 'listo' && e.escenas?.length)
+            toast.info(avisoDeEscenas(e.escenas), {
+              descripcion: 'Mira el video exportado. En la vista Editor ves qué se oye en cada una.',
+              duracion: 9000
+            })
         }
       } catch {
         // Un fallo de red no corta el sondeo: el siguiente intento lo retoma.
@@ -1829,11 +1898,13 @@ export function MonitorRecortes(props: {
     () => cssSubPrevia(estiloSubs, capa.letraSub, !!animSubs),
     [estiloSubs, capa.letraSub, animSubs]
   )
+  // Del último export que salió bien (Spec 15.F): mientras corre otro, no se sabe si sigue siendo cierto.
+  const distintas = corriendo ? [] : (estado.escenas ?? [])
   const estadoTxt =
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
       : estado.estado === 'error'
-        ? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`
+        ? (estado.motivo ?? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`)
         : estado.estado === 'interrumpido'
           ? estado.cancelado
             ? `Exportación cancelada: ${estado.salidaAudio ? 'el audio' : 'el MP4'} de antes sigue igual`
@@ -2085,6 +2156,7 @@ export function MonitorRecortes(props: {
               </div>
             </div>
           </div>
+          {distintas.length > 0 && <AvisoGuion key={estado.fin} escenas={distintas} altoMonitor={tamMonitor.h} />}
           <div className="transporte">
             <button
               className="transporte-play"
@@ -2118,7 +2190,7 @@ export function MonitorRecortes(props: {
                     <span style={{ width: `${pctProg}%` }} />
                   </span>
                 )}
-                <span className="rec-estado-txt" title={error || estado.salidaAudio || estadoTxt}>
+                <span className="rec-estado-txt" title={error || estado.motivo || estado.salidaAudio || estadoTxt}>
                   {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
                 </span>
               </span>

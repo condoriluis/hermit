@@ -439,6 +439,40 @@ test('un video recién hecho: la pista de subtítulos es la del export, y «Auto
   }
 })
 
+// Spec 15.F: dónde se corta solo cada clip lo guarda `unir.py` sin redondear, con la huella del clip. Un proyecto
+// exportado antes no lo tiene: su corte sigue saliendo de `revision/transcripcion.txt`, con un decimal.
+test('el corte automático sale exacto de `transcripcion-clips.json`, y de `transcripcion.txt` en un proyecto de antes', {
+  skip: !hayFfmpeg
+}, async () => {
+  const revision = join(proyecto, 'revision')
+  mkdirSync(revision, { recursive: true })
+  const finales = async () => {
+    const { clips } = await json(`/api/recortes?${q()}`)
+    return clips.slice(0, 4).map((c: { finAuto?: number }) => c.finAuto)
+  }
+  const huella = (id: string) => huellaDeClip(join(proyecto, 'clips', `${id}.mp4`))
+  try {
+    writeFileSync(
+      join(revision, 'transcripcion.txt'),
+      ['01', '02', '03', '04'].map((n) => `esc-${n} (0.0-2.3 s, de 5.0, recorte 0.0-2.3): hola\n`).join('')
+    )
+    assert.deepEqual(await finales(), [2.3, 2.3, 2.3, 2.3])
+    writeFileSync(
+      join(revision, 'transcripcion-clips.json'),
+      JSON.stringify({
+        'esc-01': { huella: huella('esc-01'), segmentos: [], fin: 68 / 30 },
+        // De otro clip: ese corte ya no vale, y el del `.txt` es del mismo export.
+        'esc-02': { huella: 'otro clip', segmentos: [], fin: 68 / 30 },
+        // Lo oyó «Auto» o un `unir.py` de antes: sin su corte.
+        'esc-03': { huella: huella('esc-03'), segmentos: [] }
+      })
+    )
+    assert.deepEqual(await finales(), [68 / 30, undefined, 2.3, 2.3])
+  } finally {
+    for (const f of ['transcripcion.txt', 'transcripcion-clips.json']) rmSync(join(revision, f), { force: true })
+  }
+})
+
 // Una escena con voz generada (`voces/esc-NN.json` y su `revision/esc-NN-voz.mp4`, como las deja `voz_tts.py`): el
 // GET lo dice en el clip, y separar su audio (aquí, la acción del agente) da esa voz, no el audio del clip.
 test('una escena con voz generada: el GET la nombra y separar su audio da esa voz', { skip: !hayFfmpeg }, async () => {
