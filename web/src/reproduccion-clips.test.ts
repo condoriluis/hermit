@@ -919,7 +919,8 @@ test('una foto dentro de una línea la parte en dos, cada una con sus palabras y
 
 test('ninguna palabra se pierde ni se repite, se inserte donde se inserte, tampoco con el clip a otra velocidad', () => {
   for (const velocidad of [1, 2, 4, 0.5]) {
-    const ajustes = velocidad === 1 ? {} : { 'esc-01': { ...ajusteBase(), hasta: 10, velocidad } }
+    const ajustes: Record<string, AjusteClip> =
+      velocidad === 1 ? {} : { 'esc-01': { ...ajusteBase(), hasta: 10, velocidad } }
     const total = 10 / velocidad + 5
     for (let i = 0; i <= total * 20; i++) {
       const t = i / 20
