@@ -215,9 +215,10 @@ referencias.
      para el largo: queda en esos `hasta`, y `--duracion` no se usa para armar el video.
    Si `unir.py` para con «Escenas que no dicen lo del guion», una escena dijo otra cosa: regenera ese clip con el
    prompt corregido (o con la línea más corta) y vuelve a unir; `revision/sospechosas.txt` dice qué se esperaba y
-   qué se oyó. Si están bien de verdad, `--forzar`. Esa decisión aún no se guarda en el proyecto (Spec 15.F): un
-   «Rearmar» vuelve a parar en esa escena. Por eso, antes de forzar, regenera lo que se pueda, y en la entrega dile
-   al usuario qué escenas forzaste y que el rearme se detendrá en ellas. Mira `revision/transcripcion.txt` contra el
+   qué se oyó. Si están bien de verdad, `--forzar`. Solo para cuando tú corres `unir.py`: el «Exportar» del Editor y
+   tu acción `render` no se detienen, y al acabar avisan de esas escenas (en `escenas` de `timeline_estado`: qué pide
+   el guion y qué se oyó). Si ves ese aviso, trátalo igual: regenera lo que se pueda. En la entrega dile al usuario
+   qué escenas quedaron distintas y que el Editor se lo avisará al exportar. Mira `revision/transcripcion.txt` contra el
    guion y una hoja del video (`node <base>/scripts/hoja.mjs out/<estilo>-<nombre>.mp4 revision/hoja.png --cada
    2`). Si un clip dice otra cosa, habla con la voz de otro, cambia a un personaje o trae texto, repítelo una vez
    con el prompt corregido. Repetirlo gasta otra vez: si sigue mal, déjalo y díselo al usuario. Al final,
