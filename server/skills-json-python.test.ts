@@ -95,7 +95,7 @@ for carpeta, hijas, archivos in os.walk(raiz):
 print(json.dumps(directas))
 `
 
-// Los que faltan (fases 12.C2 y 12.D de la Spec 12), con cuántas escrituras directas tienen. Solo puede encoger: al
+// Los que faltan (fase 12.D de la Spec 12), con cuántas escrituras directas tienen. Solo puede encoger: al
 // pasar un archivo a `guardar_json`, sale de aquí (o baja su número). Uno nuevo no entra.
 const PENDIENTES: Record<string, number> = {
   'publicidad/components/comp.py': 1,
@@ -111,32 +111,10 @@ const PENDIENTES: Record<string, number> = {
   'video-documental/ejemplo/work/prep.py': 1,
   'video-documental/scripts/buscar.py': 1,
   'video-documental/scripts/material.py': 2,
-  'video-documental/scripts/medir.py': 1,
-  'video-documental/scripts/nuevo.py': 1,
-  'video-documental/scripts/snap-onsets.py': 1,
-  'video-documental/scripts/synth-sfx.py': 1,
-  'video-documental/scripts/transcribir.py': 1,
-  'video-el-diff/scripts/citas.py': 1,
   'video-el-diff/scripts/final.py': 1,
-  'video-el-diff/scripts/fuente.py': 1,
-  'video-el-diff/scripts/imagen.py': 1,
-  'video-el-diff/scripts/memes.py': 1,
-  'video-el-diff/scripts/nuevo.py': 2,
-  'video-el-diff/scripts/short.py': 1,
-  'video-el-diff/scripts/tuit.py': 1,
-  'video-el-diff/scripts/voz.py': 1,
-  'video-explicativo/plantilla/scripts/acelerar.py': 1,
-  'video-explicativo/plantilla/scripts/alinear.py': 4,
-  'video-explicativo/plantilla/scripts/perro.py': 1,
   'video-explicativo/scripts/hacer.py': 3,
-  'video-explicativo/scripts/marca.py': 2,
-  'video-explicativo/scripts/nuevo.py': 2,
   'video-politica/components/comp.py': 1,
   'video-reddit/components/comp.py': 1,
-  'video-stickman/ejemplo/scripts/acelerar.py': 1,
-  'video-stickman/ejemplo/scripts/alinear.py': 3,
-  'video-stickman/plantilla/scripts/acelerar.py': 1,
-  'video-stickman/plantilla/scripts/alinear.py': 3,
   'video-top/components/comp.py': 1
 }
 
@@ -315,6 +293,96 @@ for (const estilo of ['publicidad', 'video-crimen', 'video-politica', 'video-top
     assert.deepEqual([buena.veces, buena.texto], [0, '[]'])
     const nueva = transcripcion(estilo, null)
     assert.deepEqual([nueva.veces, nueva.dicho, nueva.texto, nueva.temporal], [1, '', BYTES, false])
+  })
+}
+
+/**
+ * Corre un `fuente.py` con un video que ya está bajado. Lo que baja no se puede llamar, y `proceso` cuenta las veces que
+ * transcribe y devuelve siempre `HABLADO`.
+ */
+const FUENTE = `
+import contextlib, io, json, os, runpy, sys, types
+from pathlib import Path
+
+script, base, raiz, url = sys.argv[1:5]
+veces, dicho = [], io.StringIO()
+
+
+def proceso(nombre, args, opciones):
+    veces.append(nombre)
+    return json.loads(${JSON.stringify(JSON.stringify({ idioma: 'es', segmentos: [{ start: 0, end: 1.5, text: 'El año que cambió todo' }] }))})
+
+
+def nunca(*_, **__):
+    raise AssertionError("no tiene que bajar ni convertir nada")
+
+
+falso = types.ModuleType("hermit")
+falso.BANDERAS, falso.MODELOS, falso.PROCESOS = [], Path(raiz), Path(raiz) / "python" / "procesos"
+falso.proceso = proceso
+falso.hermit = falso.python_hermit = falso.turno_youtube = falso.wav16k = nunca
+sys.modules["hermit"] = sys.modules["comun"] = falso
+sys.path.insert(0, base)
+os.chdir(Path(raiz) / "trabajo" / "card" / "mio")
+sys.argv = [script, url, "fuentes/tema"]
+with contextlib.redirect_stdout(dicho):
+    runpy.run_path(script, run_name="fuente")
+print(json.dumps({"veces": len(veces), "dicho": dicho.getvalue()}))
+`
+const HABLADO = { idioma: 'es', segmentos: SEGMENTOS }
+const BYTES_HABLADO = JSON.stringify(HABLADO, null, 1)
+
+/** La transcripción que ya había en la carpeta y, si se pide, la de otro vídeo que bajó el mismo video. */
+function fuente(script: string, antes: string | null, otra?: string) {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-fuente-'))
+  const carpeta = (video: string, transcripcion: string | null) => {
+    const c = join(raiz, 'trabajo', 'card', video, 'fuentes', 'tema')
+    mkdirSync(c, { recursive: true })
+    writeFileSync(join(c, 'video.mp4'), '')
+    writeFileSync(join(c, 'voz.wav'), '')
+    // Con el `id` primero y un espacio, como lo escribe yt-dlp.
+    writeFileSync(join(c, 'video.info.json'), '{"id": "abcdefghijk", "title": "Un video", "height": 1080}')
+    if (transcripcion !== null) writeFileSync(join(c, 'transcripcion.json'), transcripcion)
+    return join(c, 'transcripcion.json')
+  }
+  try {
+    const mia = carpeta('mio', antes)
+    const ajena = otra === undefined ? null : carpeta('otro', otra)
+    const url = 'https://www.youtube.com/watch?v=abcdefghijk'
+    const salida = python(FUENTE, join(SKILLS, script), join(SKILLS, 'video-base', 'scripts'), raiz, url)
+    return {
+      ...salida,
+      texto: readFileSync(mia, 'utf8'),
+      ajena: ajena && readFileSync(ajena, 'utf8'),
+      temporal: existsSync(`${mia}.tmp`)
+    } as { veces: number; dicho: string; texto: string; ajena: string | null; temporal: boolean }
+  } finally {
+    rmSync(raiz, { recursive: true, force: true })
+  }
+}
+
+for (const script of ['video-base/scripts/fuente.py', 'video-el-diff/scripts/fuente.py']) {
+  test(`${script}: una transcripción dañada se hace otra vez, y una buena se aprovecha`, () => {
+    for (const rota of [BYTES_HABLADO.slice(0, -9), '']) {
+      const r = fuente(script, rota)
+      assert.equal(r.veces, 1)
+      assert.match(r.dicho, /dañada/)
+      assert.equal(r.texto, BYTES_HABLADO)
+    }
+    const corta = JSON.stringify({ idioma: 'es', segmentos: [] })
+    const buena = fuente(script, corta)
+    assert.deepEqual([buena.veces, buena.texto], [0, corta])
+    const nueva = fuente(script, null)
+    assert.deepEqual([nueva.veces, nueva.texto, nueva.temporal], [1, BYTES_HABLADO, false])
+    assert.doesNotMatch(nueva.dicho, /dañada/)
+  })
+
+  test(`${script}: de otro vídeo solo se enlaza una transcripción entera`, () => {
+    const rota = BYTES_HABLADO.slice(0, -9)
+    const sana = fuente(script, rota, BYTES_HABLADO)
+    assert.deepEqual([sana.veces, sana.texto, sana.ajena], [0, BYTES_HABLADO, BYTES_HABLADO])
+    const danada = fuente(script, null, rota)
+    assert.deepEqual([danada.veces, danada.texto, danada.ajena], [1, BYTES_HABLADO, rota])
   })
 }
 
