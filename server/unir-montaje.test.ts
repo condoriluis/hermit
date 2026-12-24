@@ -1152,7 +1152,7 @@ test('tras un recorte, unir.py tampoco deja trozos ni líneas que se pisen, con 
   // Las dos copias del mínimo dicen lo mismo.
   assert.equal(minimo, MIN_LINEA_SUB)
   assert.deepEqual(py, proyectarSubtitulos(anclados, pos))
-  assert.equal(py[0].texto, 'ver cómo queda')
+  assert.equal(py[0].texto, 'a ver cómo queda')
   for (let i = 0; i + 1 < py.length; i++) assert.ok(py[i].fin <= py[i + 1].inicio, `${py[i].texto} pisa la siguiente`)
 })
 
@@ -1225,10 +1225,13 @@ test('la regla de la pista es la del export: `subtitulos_de_clips` y `proyectar_
 test('con líneas demasiado cortas y con cortes sin guardar, unir.py da la misma pista que el Editor (#321)', {
   skip: !hay
 }, () => {
+  // mulberry32: siempre los mismos casos.
   let semilla = 321
   const azar = () => {
-    semilla = (semilla * 1103515245 + 12345) % 2147483648
-    return semilla / 2147483648
+    semilla = (semilla + 0x6d2b79f5) | 0
+    let x = Math.imul(semilla ^ (semilla >>> 15), 1 | semilla)
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296
   }
   const cent = (n: number) => Math.round(n * 100) / 100
   const base = { volumen: 1, silencio: false, audioSeparado: false, fadeIn: 0, fadeOut: 0, transicion: '', quita: [] }
@@ -1286,9 +1289,10 @@ test('con líneas demasiado cortas y con cortes sin guardar, unir.py da la misma
   casos.forEach(({ pos, trans, guardada }, i) => {
     assert.deepEqual(py[i][0], subtitulosDeClips(pos, trans), `la automática, caso ${i}`)
     assert.deepEqual(py[i][1], proyectarSubtitulos(guardada, pos), `la guardada, caso ${i}`)
-    // Y no falta nada de lo que se oye.
-    const dicho = [...trans['esc-01'], ...trans['esc-02']].map((s) => s.text).join(' ')
-    assert.equal(py[i][0].map((s) => s.texto).join(' '), dicho, `las palabras, caso ${i}`)
+    // Y no falta ni se repite nada de lo que se oye (en una transición, dos líneas pueden sonar a la vez).
+    const palabras = (textos: string[]) => textos.join(' ').split(' ').sort()
+    const dicho = palabras([...trans['esc-01'], ...trans['esc-02']].map((s) => s.text))
+    assert.deepEqual(palabras(py[i][0].map((s) => s.texto)), dicho, `las palabras, caso ${i}`)
   })
 })
 

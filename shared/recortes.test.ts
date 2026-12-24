@@ -864,7 +864,7 @@ test('recortar, quitar o mover un clip mueve sus líneas, y la que se queda sin 
   assert.equal(proyectarSubtitulos(viejos, calcularPosiciones(clips, {})), viejos)
 })
 
-test('tras un recorte, una línea sin palabras enteras se va, y ninguna pisa a la siguiente', () => {
+test('tras un recorte, una línea sin palabras enteras se va, la corta va con su vecina y ninguna pisa a la siguiente', () => {
   // El proyecto de las capturas: «Hoy vamos a» empieza en 0,4 s y «a» cruza el segundo 1.
   const clips = [clip('esc-01', 4), clip('esc-02', 6)]
   const oido = {
@@ -873,8 +873,8 @@ test('tras un recorte, una línea sin palabras enteras se va, y ninguna pisa a l
   }
   const base = subtitulosDeClips(calcularPosiciones(clips, {}), oido)
   const recortado = proyectarSubtitulos(base, calcularPosiciones(clips, ajustesCon({ 'esc-01': { desde: 1 } })))
-  // De «Hoy vamos a» solo queda un trozo de «a»: la línea se va entera, no parpadea.
-  assert.equal(recortado[0].texto, 'ver cómo queda')
+  // De «Hoy vamos a» solo queda «a», entera pero con 0,09 s: sola parpadearía, y va con la línea que sigue (#321).
+  assert.deepEqual(lineasDe(recortado)[0], ['a ver cómo queda', 0.08, 1.14])
   assert.equal(
     recortado.some((s) => s.texto === 'a'),
     false
@@ -896,7 +896,7 @@ test('tras un recorte, una línea sin palabras enteras se va, y ninguna pisa a l
     ['primera', 0.5, 1.5],
     ['segunda', 1.5, 2.5]
   ])
-  // Lo que queda de una línea por debajo del mínimo tampoco se estira: se va.
+  // Un trozo de palabra por debajo del mínimo no se estira: se va.
   const corta = proyectarSubtitulos(
     [anclarSubtitulo({ id: 'c', texto: 'uy', inicio: 0.9, fin: 1.3 }, pos)],
     calcularPosiciones(clips, ajustesCon({ 'esc-01': { hasta: 0.95 } }))
@@ -998,7 +998,7 @@ test('a 4× una línea que no llega al mínimo se alarga si hay sitio, y si no, 
   // Al final del clip crece hacia atrás: no se ve sobre lo que sigue.
   const final = pista([{ start: 7.8, end: 8, text: 'sí' }])
   assert.deepEqual(lineasDe(final), [['sí', 1.9, 2]])
-  // «cuatro» (0,08 s) toca a las dos líneas de su lado: va con la suya, la de antes.
+  // «cuatro» (0,08 s) toca a las dos de sus lados: va con la de antes.
   const juntas = pista([
     { start: 0, end: 2, text: 'uno dos tres' },
     { start: 2, end: 2.32, text: 'cuatro' },
@@ -1031,10 +1031,13 @@ test('dividir antes de guardar los subtítulos no se lleva la línea de una pala
 })
 
 test('barrido: insertar o dividir donde sea no pierde ninguna palabra, a 0,5×, 1×, 2× y 4×', () => {
+  // mulberry32: siempre los mismos casos.
   let semilla = 321
   const azar = () => {
-    semilla = (semilla * 1103515245 + 12345) % 2147483648
-    return semilla / 2147483648
+    semilla = (semilla + 0x6d2b79f5) | 0
+    let x = Math.imul(semilla ^ (semilla >>> 15), 1 | semilla)
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296
   }
   const cent = (n: number) => Math.round(n * 100) / 100
   const clips = [clip('esc-01', 12), clip('esc-02', 4)]
