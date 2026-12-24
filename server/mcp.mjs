@@ -8,6 +8,17 @@ import { createInterface } from 'node:readline'
 
 const URL_HERMIT = process.env.HERMIT_URL ?? 'http://127.0.0.1:4848'
 
+/** De un lote que se niega a medias (`server/recortes/rutas-acciones.ts`): qué acciones faltan, y el aviso si lo trae. */
+function loQueQuedo({ resultados, aviso }) {
+  const faltan = (Array.isArray(resultados) ? resultados : []).flatMap((r, i) =>
+    r?.pendiente ? [`${r.tipo} (${r.idempotencyKey ? `llave «${r.idempotencyKey}»` : `acción ${i + 1} del lote`})`] : []
+  )
+  return [
+    ...(faltan.length ? [`Lo demás ya está hecho. Pendiente: ${[...new Set(faltan)].join(', ')}.`] : []),
+    ...(typeof aviso === 'string' ? [aviso] : [])
+  ]
+}
+
 /** La API del servidor de Hermit. Los MCP no tocan el disco ni las sesiones de Google: todo pasa por aquí. */
 export async function pedir(ruta, datos) {
   const r = await fetch(
@@ -15,7 +26,7 @@ export async function pedir(ruta, datos) {
     datos ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(datos) } : {}
   )
   const json = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(json.error ?? `Hermit respondió ${r.status}`)
+  if (!r.ok) throw new Error([json.error ?? `Hermit respondió ${r.status}`, ...loQueQuedo(json)].join(' '))
   return json
 }
 
