@@ -105,8 +105,12 @@ function motivoDe(d: Durante, fondo?: boolean): string | undefined {
 
 export class DeshacerTurnos {
   private ultimos = new Map<string, Ultimo>()
+  private papelera: typeof aLaPapelera
 
-  constructor(private papelera = aLaPapelera) {}
+  // Sin `private` en el parámetro: `recortes.ts` carga esto, y Node también lo abre sin tsx, que no lo admite.
+  constructor(papelera = aLaPapelera) {
+    this.papelera = papelera
+  }
 
   /** El hilo empieza otro turno, o se borra: el de antes ya no se deshace. */
   olvida(id: string) {
