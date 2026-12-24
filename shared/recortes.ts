@@ -640,6 +640,23 @@ export type MedioImportado = {
   alto?: number
   fps?: number
 }
+
+/** Una imagen que «Usar en video» dejó en el proyecto (`imagenes/`): la pestaña Imágenes de Medios la enseña. */
+export type ImagenEnviada = { nombre: string; src: string }
+
+/** Un video al que se le puede mandar una imagen: su hilo y, si su carpeta tiene varios, cuál es. */
+export type VideoParaImagen = {
+  sesion: string
+  titulo: string
+  /** El título de su card. */
+  estilo: string
+  video?: string
+  /** El MP4 de ese video, relativo a la carpeta del hilo: con él se abre en el Editor. */
+  archivo?: string
+  /** Cuándo se usó por última vez, en ms. */
+  t: number
+  exportando: boolean
+}
 export type RecortesDoc = {
   version: 2
   clips: Record<string, Partial<AjusteClip>>

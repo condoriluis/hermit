@@ -83,6 +83,7 @@ import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
 import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
+import { usarEnVideoApi } from './recortes/usar-en-video.ts'
 import {
   ajusteBase,
   ajustesDeGanancia,
@@ -2682,6 +2683,20 @@ export function recortes(
       servir(req, res, ruta, 'no-cache')
       return true
     }
+    // «Usar en video»: las imágenes de la biblioteca que la persona manda a un video.
+    if (url.pathname.startsWith('/api/recortes/enviadas'))
+      return usarEnVideoApi(req, res, url, {
+        app,
+        cards: cards(),
+        sessions,
+        proyectoDe: proyectoDePeticion,
+        seAbre: tieneFuentesProyecto,
+        videosDe: videosSueltos,
+        carpetaDelVideo,
+        exportando: (proyecto) => corriendo.has(proyecto),
+        avisar: (proyecto) =>
+          avisar?.({ type: 'recortes', proyecto, evento: 'timeline', huella: huellaGuardada(proyecto) })
+      })
     // Importar de la computadora: el cuerpo crudo, como «Añadir música». Un audio a `audio/`; un video a `videos/` y una
     // foto a `imagenes/`, que la interfaz pone en la pista principal (Spec 15.I).
     if (url.pathname === '/api/recortes/importar' && req.method === 'POST') {
