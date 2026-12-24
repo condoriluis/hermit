@@ -24,6 +24,7 @@ import {
   encuadre,
   esEntera,
   estadoInicial,
+  gananciaPropia,
   type Entorno,
   huellasDe,
   type Lienzo,
@@ -34,6 +35,7 @@ import {
   mezcla,
   paso,
   ponerFuente,
+  type AudioDeLinea,
   audiosDeVoz,
   audiosSinLineasMudas,
   nombreDeClip,
@@ -813,7 +815,7 @@ export function MonitorRecortes(props: {
   // su pista calla lo mismo (`audiosSinLineasMudas`): las líneas sin regenerar no suenan.
   // Lo de un clip al revés, suyo o de su voz, va aparte (`sonido-reves.ts`).
   const { audiosPrevia, bloquesAlReves } = useMemo((): {
-    audiosPrevia: PistaAudio[]
+    audiosPrevia: AudioDeLinea[]
     bloquesAlReves: BloqueReves[]
   } => {
     const audios = props.audios ?? []
@@ -821,12 +823,10 @@ export function MonitorRecortes(props: {
     const lineas = lineasDeVoz(p, ajustes, props.voces, datos.vozEnMp4, audios)
     const bloquesAlReves = bloquesReves(p, ajustes, lineas)
     if (!props.voces) return { audiosPrevia: audios, bloquesAlReves }
-    const enlazada = audiosDeVoz(p, ajustes, datos.clips, lineas).map(
-      (a): PistaAudio => ({ nombre: 'Voz', silencio: false, fadeIn: 0, fadeOut: 0, volumen: 1, ...a })
-    )
+    const enlazada = audiosDeVoz(p, ajustes, datos.clips, lineas)
     return { audiosPrevia: [...audiosSinLineasMudas(audios, datos.clips, lineas), ...enlazada], bloquesAlReves }
   }, [datos.clips, datos.vozEnMp4, ajustes, props.orden, props.voces, props.audios])
-  const audiosRef = useRef<PistaAudio[]>([])
+  const audiosRef = useRef<AudioDeLinea[]>([])
   audiosRef.current = audiosPrevia
   const bloquesRevesRef = useRef<BloqueReves[]>([])
   bloquesRevesRef.current = props.audioSilenciadoGlobal ? [] : bloquesAlReves
@@ -914,17 +914,11 @@ export function MonitorRecortes(props: {
     media.volume = clamp(g, 0, 1)
   }
 
-  function gananciaClipEn(clipNombre: string, localT: number, dur: number): number {
+  function gananciaClipEn(seg: SegProg, localT: number): number {
     if (silencioGlobalRef.current) return 0
-    const aj = ajustesRef.current[clipNombre]
-    if (!aj || aj.silencio || aj.audioSeparado || aj.congelarEn !== undefined) return 0
     // Una escena con voz generada suena por su MP4 de voz (`audiosDeVoz`), no por su video.
-    if (!suenaSuVideo(clipsRef.current.find((c) => c.nombre === clipNombre))) return 0
-    const base = clamp(aj.volumen ?? 1, 0, 2)
-    if (base <= 0.001) return 0
-    const fIn = (aj.fadeIn ?? 0) > 0.01 ? clamp(localT / aj.fadeIn, 0, 1) : 1
-    const fOut = (aj.fadeOut ?? 0) > 0.01 ? clamp((dur - localT) / aj.fadeOut, 0, 1) : 1
-    return base * fIn * fOut
+    if (!suenaSuVideo(clipsRef.current.find((c) => c.nombre === seg.clipNombre))) return 0
+    return gananciaPropia(seg, ajustesRef.current[seg.clipNombre], localT)
   }
 
   /** Todo lo que suena por fuera de los dos videos. */

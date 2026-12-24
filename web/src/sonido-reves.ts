@@ -4,14 +4,13 @@
  * voz generada, la del MP4 de la voz. El navegador no reproduce hacia atrás: el servidor da bloques de pocos segundos ya
  * al revés (`server/sonido-reves.ts`), y aquí se decide cuáles y cuándo suenan.
  *
- * `bloquesReves` y `gananciaReves` son las cuentas; `ReproductorReves` los pide y los empalma en el reloj del
- * `AudioContext`. Solo guarda lo que suena y lo que viene en `ADELANTO` segundos (dos o tres bloques, unos 6 MB, dure lo
+ * `bloquesReves` es la cuenta (el volumen es el de `gananciaDe`, como todo lo que suena); `ReproductorReves` los pide
+ * y los empalma en el reloj del `AudioContext`. Solo guarda lo que suena y lo que viene en `ADELANTO` segundos (dos o tres bloques, unos 6 MB, dure lo
  * que dure el clip). La reproducción nunca lo espera: un bloque que tarda entra donde vaya el cabezal, y uno que falla
  * calla.
  */
-import { clamp } from '../../shared/formato'
 import { type AjusteClip, type LineaDeVoz, piezasDeAudio, type ResultadoPosiciones } from '../../shared/recortes'
-import { fuenteDeAudio, mudosDe, sinMudos } from './reproduccion-clips'
+import { fuenteDeAudio, gananciaDe, mudosDe, type PiezaSonido, piezaEnMontaje, sinMudos } from './reproduccion-clips'
 
 /** Lo que dura un bloque, en segundos de salida: lo que se guarda en memoria y lo que tarda en llegar. */
 export const BLOQUE = 5
@@ -23,20 +22,6 @@ const CRUCE = 0.02
 const ADELANTO = 5
 /** Lo que el sonido se puede apartar de la imagen antes de volver a ponerlo en su sitio. */
 const DESVIO = 0.08
-/** El fundido con que `unir.py` acaba todo clip que no lleva el suyo. */
-const FUNDIDO_FINAL = 0.06
-
-/** El bloque del montaje al que pertenece un sonido: dónde suena, su volumen, sus fundidos y lo que se cruza con los de
- *  al lado (`entra`, `sale`), en segundos de salida. */
-export type PiezaReves = {
-  en: number
-  d: number
-  volumen: number
-  fadeIn: number
-  fadeOut: number
-  entra: number
-  sale: number
-}
 
 /** Un pedazo de sonido al revés: los segundos `desde`–`hasta` de `src` a `velocidad`, desde el segundo `en` de salida. */
 export type BloqueReves = {
@@ -51,7 +36,8 @@ export type BloqueReves = {
   /** Si se empalma con el bloque de antes o con el de después (`desde` ya cuenta la cola). */
   sigue: boolean
   continua: boolean
-  pieza: PiezaReves
+  /** El bloque del montaje al que pertenece: su volumen, sus fundidos y sus cruces. */
+  pieza: PiezaSonido
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000
@@ -66,18 +52,8 @@ export function bloquesReves(
   for (const p of piezasDeAudio({ eff, S }, ajustes)) {
     const e = eff[p.i]
     const a = ajustes[p.nombre]
-    const volumen = clamp(a?.volumen ?? 1, 0, 2)
-    if (!e.reversa || e.c.tipo === 'imagen' || a?.silencio || a?.audioSeparado || volumen <= 0.001) continue
-    const [antes, despues] = [eff[p.i - 1], S[p.i + 1]]
-    const pieza: PiezaReves = {
-      en: S[p.i],
-      d: e.d,
-      volumen,
-      fadeIn: a?.fadeIn ?? 0,
-      fadeOut: a?.fadeOut ?? 0,
-      entra: antes ? S[p.i - 1] + antes.d - S[p.i] : 0,
-      sale: despues === undefined ? 0 : S[p.i] + e.d - despues
-    }
+    if (!e.reversa || e.c.tipo === 'imagen' || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) continue
+    const pieza = piezaEnMontaje({ eff, S }, p.i, a)
     const vel = p.velocidad
     for (const t of sinMudos(p.inicio, p.fin, p.en, vel, e.c.voz ? mudosDe(p.nombre, lineas) : [])) {
       const largo = (t.fin - t.inicio) / vel
@@ -102,22 +78,6 @@ export function bloquesReves(
     }
   }
   return out.sort((x, y) => x.en - y.en)
-}
-
-/** El volumen de una pieza en el segundo `t` de salida, como en `unir.py`: sus `afade` y el `acrossfade` de sus uniones. */
-export function gananciaReves(p: PiezaReves, t: number): number {
-  const x = clamp(t - p.en, 0, p.d)
-  const tope = Math.max(p.d - 0.05, 0)
-  const rampa = (va: number, dura: number) => (dura > 0.001 ? clamp(va / dura, 0, 1) : 1)
-  const entrada = Math.min(p.fadeIn, tope)
-  const salida = Math.min(p.fadeOut, tope)
-  return (
-    p.volumen *
-    rampa(x, entrada > 0.01 ? entrada : 0) *
-    rampa(p.d - x, salida > 0.01 ? salida : FUNDIDO_FINAL) *
-    rampa(x, p.entra) *
-    rampa(p.d - x, p.sale)
-  )
 }
 
 /** Los bordes de un bloque que se empalma con otro, en rampa: la suma de los dos suena como uno solo. */
@@ -185,7 +145,7 @@ export class ReproductorReves {
       const sonido = this.cargas.get(b.id)?.sonido
       if (!sonido) continue
       const suena = this.suenan.get(b.id) ?? this.poner(ctx, b, sonido)
-      suena.volumen.gain.value = gananciaReves(b.pieza, t)
+      suena.volumen.gain.value = gananciaDe(b.pieza, t)
     }
   }
 

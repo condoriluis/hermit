@@ -16,8 +16,8 @@ import {
   calcularPosiciones,
   CORTE_SUTIL
 } from '../../shared/recortes.ts'
-import { cuadroEn, programaDe, segundoDe } from './reproduccion-clips.ts'
-import { BLOQUE, type BloqueReves, bloquesReves, gananciaReves, ReproductorReves } from './sonido-reves.ts'
+import { cuadroEn, gananciaDe, programaDe, segundoDe } from './reproduccion-clips.ts'
+import { BLOQUE, type BloqueReves, bloquesReves, ReproductorReves } from './sonido-reves.ts'
 
 type Ajustes = Record<string, Partial<AjusteClip>>
 
@@ -121,7 +121,7 @@ test('el volumen es el del export: el del clip, sus fundidos en el bloque entero
   }
   const pos = montaje(clips, ajustes)
   const [{ pieza }] = bloquesReves(pos, ajustes)
-  const en = (t: number) => Math.round(gananciaReves(pieza, pos.S[1] + t) * 1000) / 1000
+  const en = (t: number) => Math.round(gananciaDe(pieza, pos.S[1] + t) * 1000) / 1000
   assert.equal(en(-1), 0)
   assert.equal(en(0.25), 0.1, 'el fundido de entrada por el cruce de la unión')
   assert.equal(en(0.5), 0.4)
@@ -309,7 +309,7 @@ async function mezclaPrevia(bloques: BloqueReves[], total: number, carpeta: stri
     assert.ok(nodo, `el bloque de ${b.en} s no suena`)
     const n = Math.min(izquierda.length, Math.round(nodo.dura * 48000))
     const en = Math.round(b.en * 48000)
-    for (let i = 0; i < n; i++) mezcla[en + i] += izquierda[i] * gananciaReves(b.pieza, b.en + i / 48000)
+    for (let i = 0; i < n; i++) mezcla[en + i] += izquierda[i] * gananciaDe(b.pieza, b.en + i / 48000)
   }
   return mezcla
 }
