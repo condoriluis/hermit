@@ -559,7 +559,8 @@ test('el panel Medios: catálogo, copia única, limpieza al abrir e importar cru
     })
     assert.match(otro.error, /no está/)
 
-    // Importar: el cuerpo crudo, a `audio/` del proyecto; lo que no es audio o pasa del tope no queda.
+    // Importar: el cuerpo crudo, a `audio/` del proyecto; lo que no es audio no queda. El que pasa del tope
+    // (413, sin dejar archivo) está en `esquemas-editor.test.ts`, con los errores contestados como en el servidor.
     const wav = readFileSync(join(audio, 'musica.wav'))
     const imp = await json(`/api/recortes/importar?${q()}&nombre=${encodeURIComponent('Mi voz.wav')}`, {
       method: 'POST',
@@ -571,12 +572,6 @@ test('el panel Medios: catálogo, copia única, limpieza al abrir e importar cru
     assert.ok(imp.duracion > 29)
     const falso = await pedir(`/api/recortes/importar?${q()}&nombre=x.mp3`, { method: 'POST', body: 'no es audio' })
     assert.equal(falso.status, 400)
-    const grande = await pedir(`/api/recortes/importar?${q()}&nombre=x.wav`, {
-      method: 'POST',
-      body: wav,
-      headers: { 'content-length': String(100_000_001) }
-    }).catch(() => ({ status: 400 }))
-    assert.equal(grande.status, 400)
     // La ruta vieja en base64 ya no existe.
     const vieja = await pedir('/api/recortes/audio', {
       method: 'POST',
