@@ -4,10 +4,12 @@ Uso:
   node masterizar.mjs <entrada> <salida.wav> [--lufs -14] [--pico -1]
 
 La entrada puede ser cualquier archivo con audio (WAV crudo, MP3, un MP4). Ajusta la ganancia y limita el pico con
-sobremuestreo (el true peak es entre muestras), mide y repite hasta clavar las dos cifras. Si no las clava, falla.
+sobremuestreo (el true peak es entre muestras), mide y repite hasta clavar las dos cifras.
 Quita lo de debajo de 30 Hz: retumbe que el móvil no reproduce y que se come el margen.
 Lo que no se puede medir (el silencio, o un golpe de menos de 0,4 s) no se masteriza: deja la salida con el volumen
 de la entrada y sale con el código 3.
+Lo muy dinámico (golpes cortos y fuertes) puede no llegar al volumen sin pasar del pico: deja lo más cercano que
+lo respeta y sale con el código 4. Con cualquier otro fallo, el 1.
 `
 import { copyFileSync, renameSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -64,6 +66,9 @@ let ganancia = objetivo - antes.lufs
 let limite = techo - 0.3
 let medida
 const tmp = salida + '.tmp.wav'
+// La vuelta más cercana al objetivo que respeta el pico: subir más puede alejarla, al meter el fondo en la cuenta.
+const cercana = salida + '.cercana.wav'
+let mejor
 for (let i = 0; i < 6; i++) {
   const lin = Math.min(1, Math.max(0.0625, 10 ** (limite / 20)))
   ffmpeg(['-v', 'error', '-i', entrada, '-vn', '-af',
@@ -73,15 +78,24 @@ for (let i = 0; i < 6; i++) {
   const faltan = objetivo - medida.lufs
   const sobra = medida.pico - techo
   if (Math.abs(faltan) <= 0.3 && sobra <= 0) break
+  if (sobra <= 0 && (!mejor || Math.abs(faltan) < Math.abs(objetivo - mejor.lufs))) {
+    copyFileSync(tmp, cercana)
+    mejor = medida
+  }
   // El limitador se come volumen: se sube la ganancia lo que falte; si el pico se pasa, se baja el techo.
   ganancia += faltan
   if (sobra > 0) limite -= sobra + 0.1
 }
+const cumple = (m) => Math.abs(objetivo - m.lufs) <= 0.5 && m.pico <= techo + 0.05
+if (!cumple(medida) && mejor) {
+  medida = mejor
+  copyFileSync(cercana, tmp)
+}
+rmSync(cercana, { force: true })
 reemplazar(tmp, salida)
-const ok = Math.abs(objetivo - medida.lufs) <= 0.5 && medida.pico <= techo + 0.05
 console.log(`${salida}`)
 console.log(`antes ${antes.lufs.toFixed(1)} LUFS, pico ${antes.pico.toFixed(1)} dBTP → ahora ${medida.lufs.toFixed(1)} LUFS, pico ${medida.pico.toFixed(1)} dBTP`)
-if (!ok) {
-  console.error(`No llegó a ${objetivo} LUFS con el pico ≤ ${techo} dBTP. Si la mezcla es muy dinámica, comprímela antes.`)
-  process.exit(1)
+if (!cumple(medida)) {
+  console.error(`No llegó a ${objetivo} LUFS con el pico ≤ ${techo} dBTP: queda en ${medida.lufs.toFixed(1)}. Si la mezcla es muy dinámica, comprímela antes.`)
+  process.exit(mejor ? 4 : 1)
 }
