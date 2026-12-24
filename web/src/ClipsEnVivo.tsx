@@ -19,8 +19,8 @@ import { ACENTOS_CLIP } from '../../shared/clips'
 import { mmss } from '../../shared/formato'
 import { abrirNavegador, hayNavegador, PanelNavegador, useNavegadorAbierto, verEnNavegador } from './Navegador'
 import { urlPieza } from './archivos'
-import { pedirCara, ponerTexto, sinTexto } from './envivo'
-import { escuchar, type Senales } from './senales'
+import { pedirCara, seguirVivo, sinTexto } from './envivo'
+import { escuchar } from './senales'
 
 /**
  * La sección «En vivo» de Clips: pegas la URL de una emisión y Hermit la graba en un buffer circular de ~10
@@ -29,9 +29,6 @@ import { escuchar, type Senales } from './senales'
  * portada y -14 LUFS, todo local. El estado llega por `/api/en-vivo` y los avisos `envivo` y `envivo-texto` del
  * WebSocket; los clips caen en `out/redes/` del proyecto y entran a «Mis videos».
  */
-
-/** Lo que devuelve `GET /api/en-vivo`: el estado público más la transcripción entera. */
-type VivoCompleto = VivoEstado & { texto: VivoSegmento[] }
 
 const FORMATOS = [
   { v: 'vertical', ico: 'vertical', nombre: 'Vertical', detalle: 'TikTok · Reels · Shorts' },
@@ -401,7 +398,7 @@ const Transcripcion = memo(function Transcripcion({
 })
 
 export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
-  const [vivo, setVivo] = useState<VivoCompleto | null>(null)
+  const [vivo, setVivo] = useState<VivoEstado | null>(null)
   const [texto, setTexto] = useState<VivoSegmento[]>([])
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
@@ -443,37 +440,28 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
     setSonado(!v.muted)
   }
 
-  // El estado al abrir la página (si ya había un live del servidor) y los avisos del WebSocket.
+  // El live y su transcripción: el estado al abrir la página y al reconectar, y los avisos del WebSocket.
+  const live = useRef<ReturnType<typeof seguirVivo>>(null)
   useEffect(() => {
-    api<{ vivo: VivoCompleto | null }>('/api/en-vivo')
-      .then((r) => {
-        setVivo(r.vivo)
-        setTexto(r.vivo?.texto ?? [])
-      })
-      .catch(() => {})
-    const alVivo = (v: Senales['envivo']) => {
-      // Live cerrado: la mesa vuelve a su estado vacío — la transcripción y la proporción no quedan de antes.
-      if (!v) {
-        setVivo(null)
-        setTexto([])
-        setRatio(0)
-        return
-      }
-      setVivo((antes) => {
-        // El estado no trae la transcripción: se conserva la que ya se tiene.
-        return { ...v, texto: antes?.texto ?? texto }
-      })
-    }
-    const alTexto = (p: Senales['envivo-texto']) => {
-      setTexto((t) => ponerTexto(t, p)) // con un hueco no cambia: se resincroniza con el próximo GET
-    }
-    const dejarVivo = escuchar('envivo', alVivo)
-    const dejarTexto = escuchar('envivo-texto', alTexto)
+    const seguir = seguirVivo((v) => {
+      setVivo(v)
+      // Live cerrado: la mesa vuelve a su estado vacío, sin la proporción de antes.
+      if (!v) setRatio(0)
+    }, setTexto)
+    live.current = seguir
+    void seguir.leer()
+    const dejar = [
+      escuchar('envivo', seguir.vivo),
+      escuchar('envivo-texto', seguir.texto),
+      // Sin hilo es que se reconectó: mientras no hubo conexión se pudieron perder avisos.
+      escuchar('etapas', (hilo) => {
+        if (!hilo) void seguir.leer()
+      }),
+      seguir.dejar
+    ]
     return () => {
-      dejarVivo()
-      dejarTexto()
+      for (const fn of dejar) fn()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // La transcripción hace scroll sola mientras se mira el final; si subes a leer, deja de arrastrar.
@@ -514,8 +502,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
     setAviso('')
     try {
       const v = await api<VivoEstado>('/api/en-vivo', { url: u })
-      setVivo({ ...v, texto: [] })
-      setTexto([])
+      live.current?.vivo(v)
       setUrl('')
     } catch (e) {
       // El live pide sesión (Facebook): se fue a Opciones → Redes, donde está el navegador para entrar;

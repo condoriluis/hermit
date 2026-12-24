@@ -1796,7 +1796,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         return json(res, 200, { enLaApp })
       }
       if (path === '/api/en-vivo' && req.method === 'GET') {
-        return json(res, 200, { vivo: vivo ? { ...publico(vivo), texto: vivo.transcript.slice(-500) } : null })
+        return json(res, 200, { vivo: vivo ? { ...publico(vivo), texto: vivo.transcript } : null })
       }
       if (path === '/api/en-vivo' && req.method === 'POST') {
         const url = (await cuerpo(req, CuerpoConectar)).url.trim()
