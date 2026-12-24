@@ -10,7 +10,8 @@
  * `sessionStorage` y la borra de la barra. `GET /estadisticas/datos` es lo que consulta, con la llave `PUBLICAR` en
  * `Authorization: Bearer` (`delCreador`, que compara con `iguales`). Sin ella o con otra, 401; `?llave=` no cuenta.
  */
-import { type Env, Rechazo, cupo, delCreador, json, type Sistema } from './index.ts'
+import { type Env, Rechazo, cupo, delCreador, json } from './comun.ts'
+import type { Sistema } from './descargas.ts'
 
 /** Lo más que anota una misma sesión al día: una persona navega, no genera cientos de páginas. */
 const VISITAS_AL_DIA = 300

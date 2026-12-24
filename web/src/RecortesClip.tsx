@@ -16,14 +16,15 @@ import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
 import { api } from './api'
 import {
-  cargar,
   type EstadoMotor,
   estadoInicial,
   type Entorno,
   type Lienzo,
   localOutDe,
   MascaraDisolver,
+  lineaVacia,
   paso,
+  ponerFuente,
   audiosDeVoz,
   audiosSinLineasMudas,
   programaDe,
@@ -77,15 +78,18 @@ import {
   type FiltroVisual,
   type FormatoAudio,
   type FormatoVideo,
+  type FuenteDeclarada,
   type KeyframeTransform,
   type OverlayTexto,
   type PistaAudio,
   type EstadoPistaAudio,
   type LineaEnMp4,
   type SubtituloItem,
+  subtitulosTrasEdicion,
   type VocesProyecto
 } from '../../shared/recortes'
 import { urlPieza } from './archivos'
+import { fuentesDelDoc } from '../../shared/recortes-acciones'
 import {
   activasDe,
   animSubDe,
@@ -169,6 +173,9 @@ export type DatosRecortes = {
   audios?: PistaAudio[]
   textos?: OverlayTexto[]
   subtitulos?: SubtituloItem[]
+  /** Los subtítulos son la pista automática (Spec 15.E): lo que se dice en cada clip, como lo quema el export, aún sin
+   *  guardar. El primer guardado los hace de la persona, aunque los deje vacíos. */
+  subtitulosAuto?: boolean
   /** Las escenas del montaje de la skill (`escenas[]` de `src/edicion.json`), en segundos: la línea las marca aunque
    *  el motor en vivo ya no las arme (un video terminado). */
   escenas?: { nombre: string; desde: number; hasta: number }[]
@@ -188,8 +195,16 @@ export type DatosRecortes = {
   /** Por qué este proyecto no se exporta (`exportNegado` de `shared/recortes-acciones.ts`, issue 165): una carpeta con
    *  varios MP4 terminados. Se abre y se edita, pero «Exportar MP4» queda apagado con este mensaje. */
   exportNegado?: string
+  /** Los videos y fotos que el proyecto declara en su pista principal (Spec 15.H), con la ruta relativa al proyecto.
+   *  Con la clave (aunque vacía), el proyecto se arma a mano: abre aunque no tenga ningún clip (Spec 15.I). */
+  fuentes?: FuenteDeclarada[]
 }
 export type Ajuste = AjusteClip
+/** La foto del deshacer con las fuentes declaradas: añadir un video o una foto, y deshacerlo, las cambia con la línea. */
+export type SnapshotConFuentes = SnapshotEdicion & { fuentes?: FuenteDeclarada[] }
+
+/** Una ruta absoluta (de Linux, de Mac o de Windows). */
+const esAbsoluta = (r: string) => /^([a-zA-Z]:)?[\\/]/.test(r)
 
 /** Las transiciones que el editor ofrece (las más usadas de xfade de ffmpeg); `unir.py` acepta más si se escriben a mano. */
 export const TRANSICIONES = TRANSICIONES_UI
@@ -232,6 +247,44 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
   /** Las voces como están en `voces/`: guardar las escribe solo si cambiaron (fuera de `recortes.json`). */
   const vocesGuardadasRef = useRef('null')
   const dirtyRef = useRef(false)
+  /** Lo que dura cada video importado en esta sesión (su ruta en el proyecto): la línea lo mide antes de releer. */
+  const [largos, setLargos] = useState<Record<string, number>>({})
+  const fuentes = (state.present as SnapshotConFuentes).fuentes
+  /**
+   * Los datos con las fuentes de la línea de ahora: las que dio el servidor que siguen declaradas y las declaradas
+   * después (`fuentesDelDoc`, como las mide una acción del agente), con su ruta absoluta para la vista previa.
+   */
+  const vista = useMemo(() => {
+    if (!datos || !fuentes) return datos
+    const clips = fuentesDelDoc(datos.clips, { version: 2, clips: state.present.ajustes, fuentes }, largos).map((c) =>
+      c.tipo && !esAbsoluta(c.ruta) ? { ...c, ruta: `${datos.proyecto}/${c.ruta}` } : c
+    )
+    return { ...datos, clips, fuentes }
+  }, [datos, fuentes, state.present.ajustes, largos])
+  const datosRef = useRef(vista)
+  datosRef.current = vista
+
+  /** Tras una edición, los subtítulos van con sus clips (Spec 15.E): recortar, quitar, mover o acelerar un clip mueve
+   *  sus líneas, y la línea que la persona cambia se ancla donde quedó (`subtitulosTrasEdicion`). */
+  const conPista = useCallback(
+    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) =>
+      (prev: SnapshotEdicion): SnapshotEdicion => {
+        const next = fn(prev)
+        const clips = datosRef.current?.clips
+        if (next === prev || !clips || datosRef.current?.modo === 'post') return next
+        // En un arrastre, desde donde empezó: una línea que se queda sin palabras a medio arrastre vuelve si el clip
+        // vuelve a crecer.
+        const base = dragBaseRef.current
+        const desde = base && next.subtitulos === prev.subtitulos ? base : prev
+        const subtitulos = subtitulosTrasEdicion(
+          desde,
+          desde === prev ? next : { ...next, subtitulos: base?.subtitulos },
+          clips
+        )
+        return subtitulos === next.subtitulos ? next : { ...next, subtitulos }
+      },
+    []
+  )
 
   const aplicarDatos = useCallback((d: DatosRecortes, esRefresco = false) => {
     const ajustes: Record<string, Ajuste> = Object.fromEntries(
@@ -274,8 +327,9 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
       ...(d.pistaVideo ? { pistaVideo: d.pistaVideo } : {}),
       ...(d.pistaAudio ? { pistaAudio: d.pistaAudio } : {}),
       ...(d.audioPistas ? { audioPistas: d.audioPistas } : {}),
-      ...(d.voces ? { voces: d.voces } : {})
-    }
+      ...(d.voces ? { voces: d.voces } : {}),
+      ...(d.fuentes ? { fuentes: d.fuentes } : {})
+    } as SnapshotConFuentes
     setDatos(d)
     if (!esRefresco || !dirtyRef.current) vocesGuardadasRef.current = JSON.stringify(d.voces ?? null)
     if (esRefresco && claveSnapshot(snapshot) === claveSnapshot(presentRef.current)) return
@@ -330,7 +384,7 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
   const guardarAhora = useCallback(async (): Promise<boolean> => {
     if (!datos) return false
     if (inFlightRef.current) return inFlightRef.current
-    const snapshot = presentRef.current
+    const snapshot: SnapshotConFuentes = presentRef.current
     const p = (async () => {
       setSaving(true)
       setSaveError('')
@@ -344,12 +398,14 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
             audios: snapshot.audios,
             textos: snapshot.textos ?? [],
             subtitulos: snapshot.subtitulos ?? [],
+            ...(datos.subtitulosAuto ? { subtitulosAuto: true } : {}),
             ...(snapshot.subEstilo ? { subEstilo: snapshot.subEstilo } : {}),
             ...(snapshot.formato ? { formato: snapshot.formato } : {}),
             ...(snapshot.exportar ? { exportar: snapshot.exportar } : {}),
             ...(snapshot.pistaVideo ? { pistaVideo: snapshot.pistaVideo } : {}),
             ...(snapshot.pistaAudio ? { pistaAudio: snapshot.pistaAudio } : {}),
-            ...(snapshot.audioPistas ? { audioPistas: snapshot.audioPistas } : {})
+            ...(snapshot.audioPistas ? { audioPistas: snapshot.audioPistas } : {}),
+            ...(snapshot.fuentes ? { fuentes: snapshot.fuentes } : {})
           }
         })
         // Lo cambiado en las capas del estilo fue a `public/edicion.json` (`capas`): los paneles que guardan su copia de
@@ -390,27 +446,30 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
 
   const estadoGuardado: EstadoGuardado = saving ? 'guardando' : saveError ? 'error' : dirty ? 'pendiente' : 'guardado'
 
-  const mutar = useCallback((fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'MUTAR', fn }), [])
+  const mutar = useCallback(
+    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'MUTAR', fn: conPista(fn) }),
+    [conPista]
+  )
   const setAjustes = useCallback(
     (fnOrVal: Record<string, Ajuste> | ((m: Record<string, Ajuste>) => Record<string, Ajuste>)) =>
       dispatch({
         type: 'MUTAR',
-        fn: (p) => ({ ...p, ajustes: typeof fnOrVal === 'function' ? fnOrVal(p.ajustes) : fnOrVal })
+        fn: conPista((p) => ({ ...p, ajustes: typeof fnOrVal === 'function' ? fnOrVal(p.ajustes) : fnOrVal }))
       }),
-    []
+    [conPista]
   )
   const setAudios = useCallback(
     (next: PistaAudio[] | ((a: PistaAudio[]) => PistaAudio[])) =>
       dispatch({
         type: 'MUTAR',
-        fn: (p) => ({ ...p, audios: typeof next === 'function' ? next(p.audios) : next })
+        fn: conPista((p) => ({ ...p, audios: typeof next === 'function' ? next(p.audios) : next }))
       }),
-    []
+    [conPista]
   )
   const arrastreInicio = useCallback(() => dispatch({ type: 'ARRASTRE_INICIO' }), [])
   const arrastreMover = useCallback(
-    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'ARRASTRE_MOVER', fn }),
-    []
+    (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'ARRASTRE_MOVER', fn: conPista(fn) }),
+    [conPista]
   )
   const arrastreFin = useCallback(() => dispatch({ type: 'ARRASTRE_FIN' }), [])
   const undo = useCallback(() => dispatch({ type: 'UNDO' }), [])
@@ -432,8 +491,16 @@ export function useRecortes(donde: Donde, recargarClave = 0) {
     }
   }, [state.snap])
 
+  /** Apunta lo que dura un video recién importado, para medir la línea antes de que el servidor lo relea. */
+  const apuntarLargo = useCallback(
+    (ruta: string, segundos: number) => setLargos((l) => (l[ruta] === segundos ? l : { ...l, [ruta]: segundos })),
+    []
+  )
+
   return {
-    datos,
+    datos: vista,
+    fuentes,
+    apuntarLargo,
     // Las escenas del montaje (de la declaración): la línea las marca aunque el motor en vivo ya no corra.
     escenas: datos?.escenas,
     listo,
@@ -505,8 +572,10 @@ export function posiciones(
       title: `${e.c.nombre} · ${fmt(e.c.duracion)} de clip, ${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,
       ...(fuente ? { tira: { ...fuente, segs: e.segs, reversa: e.reversa, congelarEn: e.congelarEn } } : {}),
       ...(badges ? { badge: badges } : {}),
-      // Su audio: enlazado (va con él) o separado (sus pistas se editan solas). Congelado no suena.
-      ...(e.congelarEn === undefined
+      // Una foto se ve en su bloque, repetida a lo largo, como la tira de un video (Spec 15.I).
+      ...(e.c.tipo === 'imagen' ? { foto: urlPieza(e.c.ruta, { t: e.c.mtime ?? 0 }) } : {}),
+      // Su audio: enlazado (va con él) o separado (sus pistas se editan solas). Congelado no suena, ni una foto.
+      ...(e.congelarEn === undefined && e.c.tipo !== 'imagen'
         ? { audio: { clip: e.c.nombre, estado: a?.audioSeparado ? ('separado' as const) : ('enlazado' as const) } }
         : {})
     }
@@ -642,6 +711,10 @@ export function MonitorRecortes(props: {
   /** El lienzo de cada video, para lo que xfade pinta píxel a píxel (`dissolve`, `pixelize`): ver `pintarLienzo`. */
   const la = useRef<HTMLCanvasElement>(null)
   const lb = useRef<HTMLCanvasElement>(null)
+  /** La capa de imagen de cada video: una foto de la pista principal se ve aquí, con la imagen que el motor le da a su
+   *  video (que se queda quieto y escondido debajo). Ver `ponerFoto` y `espejo`. */
+  const ia = useRef<HTMLImageElement>(null)
+  const ib = useRef<HTMLImageElement>(null)
   /** La máscara de `dissolve` del tamaño del lienzo, armada antes de la primera unión, y el mosaico de `pixelize`. */
   const lienzos = useRef({ mascara: null as MascaraDisolver | null, mosaico: null as HTMLCanvasElement | null })
   /** El tamaño del video exportado (`unir.py`): la rejilla de los píxeles de xfade. */
@@ -821,6 +894,8 @@ export function MonitorRecortes(props: {
   )
   const progRef = useRef(prog)
   progRef.current = prog
+  // Con la línea vacía (el proyecto que se arma a mano, recién creado) no hay nada que exportar.
+  const vacia = lineaVacia(prog, props.audios ?? [], props.textos ?? [])
   // Dónde suena voz en el video, para el ducking de la música (`rangosDeVoz`, la regla del export).
   const rangosVoz = useMemo(
     () =>
@@ -916,6 +991,7 @@ export function MonitorRecortes(props: {
   function pintarLienzo(v: HTMLVideoElement, efecto: Lienzo | null) {
     const c = v === va.current ? la.current : lb.current
     if (!c) return
+    const foto = fotoDe(v)
     if (!efecto) {
       if (!c.hidden) c.hidden = true
       return
@@ -935,10 +1011,11 @@ export function MonitorRecortes(props: {
     const { width: w, height: h } = c
     ctx.globalCompositeOperation = 'source-over'
     ctx.clearRect(0, 0, w, h)
-    const { videoWidth: vw, videoHeight: vh } = v
+    // Una foto se pinta como la recorta el export (que llene el cuadro); un video, como lo pone `object-fit: contain`.
+    const fuente: CanvasImageSource = foto ?? v
+    const [vw, vh] = foto ? [foto.naturalWidth, foto.naturalHeight] : [v.videoWidth, v.videoHeight]
     if (!vw || !vh) return
-    // Donde lo pone `object-fit: contain`.
-    const k = Math.min(w / vw, h / vh)
+    const k = foto ? Math.max(w / vw, h / vh) : Math.min(w / vw, h / vh)
     const [dw, dh] = [vw * k, vh * k]
     const [dx, dy] = [(w - dw) / 2, (h - dh) / 2]
     if ('bloque' in efecto) {
@@ -957,7 +1034,7 @@ export function MonitorRecortes(props: {
       // Sin suavizar, cada píxel del mosaico toma el del video en el centro de su cuadro.
       mc.imageSmoothingEnabled = false
       mc.setTransform(1 / lado, 0, 0, 1 / lado, 0, 0)
-      mc.drawImage(v, dx, dy, dw, dh)
+      mc.drawImage(fuente, dx, dy, dw, dh)
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(m, 0, 0, nx, ny, 0, 0, nx * lado, ny * lado)
     } else {
@@ -966,8 +1043,40 @@ export function MonitorRecortes(props: {
       ctx.putImageData(new ImageData(ms.alfa, w, h), 0, 0)
       ctx.globalCompositeOperation = 'source-in'
       ctx.imageSmoothingEnabled = true
-      ctx.drawImage(v, dx, dy, dw, dh)
+      ctx.drawImage(fuente, dx, dy, dw, dh)
       ctx.globalCompositeOperation = 'source-over'
+    }
+  }
+
+  /** La capa de imagen de `v` si enseña una foto; `null` si se ve el video. */
+  function fotoDe(v: HTMLMediaElement): HTMLImageElement | null {
+    const f = v === va.current ? ia.current : v === vb.current ? ib.current : null
+    return f && !f.hidden ? f : null
+  }
+
+  /** Pone una foto en la capa de imagen de `v` (y esconde el video), o la quita (`null`). */
+  function ponerFoto(v: HTMLVideoElement, src: string | null) {
+    const f = v === va.current ? ia.current : vb.current === v ? ib.current : null
+    if (!f) return
+    if (src) {
+      if (f.getAttribute('src') !== src) f.src = src
+      f.hidden = false
+      v.style.visibility = 'hidden'
+    } else {
+      f.hidden = true
+      v.style.visibility = ''
+    }
+  }
+
+  /** La foto se ve como el motor deja a su video: opacidad, transformación, recorte, color, orden y máscara. */
+  function espejo() {
+    for (const [v, f] of [
+      [va.current, ia.current],
+      [vb.current, ib.current]
+    ] as const) {
+      if (!v || !f || f.hidden) continue
+      for (const k of ['opacity', 'transform', 'clipPath', 'filter', 'zIndex', 'maskImage'] as const)
+        f.style[k] = v.style[k]
     }
   }
 
@@ -984,7 +1093,8 @@ export function MonitorRecortes(props: {
       ganancia: setMediaGain,
       gananciaClip: gananciaClipEn,
       fondo,
-      lienzo: pintarLienzo
+      lienzo: pintarLienzo,
+      imagen: ponerFoto
     }
   }
 
@@ -1006,6 +1116,7 @@ export function MonitorRecortes(props: {
     const seg = p[i]
     if (!seg) return null
     const localOut = clamp(t - salidas[i], 0, seg.d)
+    if (seg.imagen) return { src: seg.src, t: 0, seg, localOut }
     if (seg.congelarEn !== undefined) {
       return { src: seg.src, t: Math.max(0, seg.congelarEn), seg, localOut }
     }
@@ -1023,10 +1134,17 @@ export function MonitorRecortes(props: {
     const f = fuenteDeSalida(t)
     const env = motor()
     if (env) solo(env, env.a)
+    espejo()
     if (!f || !env) return listo?.()
     const v = env.a
     eng.current.prep = ''
     reponer(env, v, 1, f.seg, f.localOut)
+    // Una foto ya está: no hay cuadro que buscar.
+    if (f.seg.imagen) {
+      ponerFuente(env, v, f.seg)
+      espejo()
+      return listo?.()
+    }
     destino.current = f.t
     const ir = () => {
       v.pause()
@@ -1035,7 +1153,7 @@ export function MonitorRecortes(props: {
       if (listo) v.addEventListener('seeked', () => requestAnimationFrame(() => listo()), { once: true })
       v.currentTime = destino.current
     }
-    if (cargar(v, f.src) || v.readyState < HTMLMediaElement.HAVE_METADATA) {
+    if (ponerFuente(env, v, f.seg) || v.readyState < HTMLMediaElement.HAVE_METADATA) {
       v.onloadedmetadata = () => {
         v.onloadedmetadata = null
         ir()
@@ -1137,7 +1255,9 @@ export function MonitorRecortes(props: {
     const env = motor()
     if (!env || !p.length) return
     const ahora = performance.now()
-    if (paso(e, p, env, ahora) === 'fin') {
+    const fin = paso(e, p, env, ahora) === 'fin'
+    espejo()
+    if (fin) {
       terminar()
       return
     }
@@ -1187,17 +1307,20 @@ export function MonitorRecortes(props: {
     if (!env || !seg) return
     const a = env.a
     solo(env, a)
-    cargar(a, seg.src)
-    a.playbackRate = seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
-    a.currentTime =
-      seg.congelarEn !== undefined
-        ? seg.congelarEn
-        : seg.reversa
-          ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
-          : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
+    ponerFuente(env, a, seg)
+    const quieto = seg.imagen || seg.congelarEn !== undefined || seg.reversa
+    a.playbackRate = quieto ? 1 : seg.vel
+    if (!seg.imagen)
+      a.currentTime =
+        seg.congelarEn !== undefined
+          ? seg.congelarEn
+          : seg.reversa
+            ? clamp(seg.fin - localOut * seg.vel, seg.desde, seg.fin - 0.04)
+            : clamp(seg.desde + localOut * seg.vel, seg.desde, seg.fin - 0.04)
     const gIni = gananciaClipEn(seg.clipNombre, localOut, seg.d)
     reponer(env, a, gIni, seg, localOut)
-    if (seg.congelarEn === undefined && !seg.reversa) void a.play().catch(() => {})
+    espejo()
+    if (!quieto) void a.play().catch(() => {})
     else a.pause()
     sincronizarExtras(desde)
     setTermino(false)
@@ -1549,8 +1672,10 @@ export function MonitorRecortes(props: {
                 ) : (
                   <>
                     <video ref={va} playsInline preload="auto" />
+                    <img ref={ia} className="monitor-foto" alt="" hidden />
                     <canvas ref={la} className="monitor-lienzo" hidden />
                     <video ref={vb} playsInline preload="auto" style={{ opacity: 0 }} />
+                    <img ref={ib} className="monitor-foto" alt="" hidden />
                     <canvas ref={lb} className="monitor-lienzo" hidden />
                   </>
                 )}
@@ -1837,8 +1962,13 @@ export function MonitorRecortes(props: {
             </div>
             <button
               className="primary small rec-accion"
-              disabled={!!ocupado || corriendo || !!datos.exportNegado}
-              title={datos.exportNegado ?? 'Elegir formato, calidad y exportar el video o solo su audio'}
+              disabled={!!ocupado || corriendo || !!datos.exportNegado || vacia}
+              title={
+                datos.exportNegado ??
+                (vacia
+                  ? 'La línea de tiempo está vacía: añade un video, una foto o música'
+                  : 'Elegir formato, calidad y exportar el video o solo su audio')
+              }
               onClick={() => abrirExport()}
             >
               {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}

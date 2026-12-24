@@ -12,6 +12,7 @@ import {
   calcularPosiciones,
   type PistaAudio
 } from '../../shared/recortes.ts'
+import { SEGUNDOS_VIDEO } from '../../shared/imagen-video.ts'
 import * as motor from './reproduccion-clips.ts'
 import {
   type Entorno,
@@ -38,6 +39,8 @@ class VideoDePrueba implements Video {
   style = { opacity: '', transform: '', clipPath: '', filter: '', zIndex: '', maskImage: '' }
   /** Lo que xfade pinta píxel a píxel y este video enseña por su lienzo (`Entorno.lienzo`). */
   lienzo: Lienzo | null = null
+  /** La foto quieta que enseña su capa de imagen en vez del video (`Entorno.imagen`), o `null`. */
+  imagen: string | null = null
   constructor(readonly orden: number) {}
   get ended() {
     return this.currentTime >= DUR
@@ -75,6 +78,9 @@ function entorno(): Entorno<VideoDePrueba> & { a: VideoDePrueba; b: VideoDePrueb
     gananciaClip: () => 1,
     lienzo(v, efecto) {
       v.lienzo = efecto
+    },
+    imagen(v, src) {
+      v.imagen = src
     }
   }
 }
@@ -771,4 +777,183 @@ test('la onda y el sonido al recorrer una escena con voz generada son los de su 
   assert.equal(motor.vozAlRecorrer(voz, 6, 20), null)
   assert.deepEqual(motor.vozAlRecorrer(voz, 8.65, 20), { src: 'revision/esc-02-voz.mp4', srcT: 4.65 })
   assert.equal(motor.vozAlRecorrer(voz, 2, 20), null)
+})
+
+/* ---------- Armar a mano (Spec 15.I) ---------- */
+
+const r2 = (n: number) => Math.round(n * 100) / 100
+/** Lo que se ve en la línea: la fuente de cada bloque y su tramo de salida. */
+const linea = (clips: ClipRecorte[], ed: { ajustes: Record<string, Partial<AjusteClip>>; orden: string[] }) => {
+  const pos = calcularPosiciones(clips, ed.ajustes, ed.orden)
+  return pos.eff.map((e, i) => [e.c.fuente ?? e.c.nombre, r2(pos.S[i]), r2(pos.S[i] + e.d)])
+}
+const foto = (nombre: string, s: number): ClipRecorte => ({ ...clip(nombre, s), ruta: `${nombre}.png`, tipo: 'imagen' })
+
+test('insertar en el cabezal parte el clip de debajo y pone la pieza ahí; lo que sigue se corre lo que ella dura', () => {
+  const clips = [clip('esc-01', 10), clip('esc-02', 5)]
+  const vacia = { ajustes: {}, orden: [] }
+  const pieza = { id: 'imagen-1', hasta: 6 }
+  const con = [...clips, foto('imagen-1', 6)]
+
+  // Dentro de un clip: se parte en el cabezal, la foto entra en medio y el resto del clip y el siguiente van después.
+  const r = motor.insertarEnLinea(clips, vacia, pieza, 4)
+  assert.deepEqual(linea(con, r), [
+    ['esc-01', 0, 4],
+    ['imagen-1', 4, 10],
+    ['esc-01', 10, 16],
+    ['esc-02', 16, 21]
+  ])
+  assert.equal(r.ajustes['imagen-1'].hasta, 6)
+  // La mitad que sigue es una copia del clip (`fuente`), con lo que le quedaba de su fuente.
+  const copia = r.orden[2]
+  assert.equal(r.ajustes[copia].fuente, 'esc-01')
+  assert.equal(r.ajustes[copia].desde, 4)
+  assert.equal(r.ajustes['esc-01'].hasta, 4)
+
+  // La transición de salida, con su duración y sus ajustes, se va con la segunda mitad.
+  const salida = { transicion: 'empuje', transicionDur: 0.8, transicionParams: { dir: 'arriba' as const } }
+  const t = motor.insertarEnLinea(clips, { ajustes: { 'esc-01': { ...ajusteBase(), ...salida } }, orden: [] }, pieza, 4)
+  const { transicion, transicionDur, transicionParams } = t.ajustes[t.orden[2]]
+  assert.deepEqual({ transicion, transicionDur, transicionParams }, salida)
+  assert.deepEqual(
+    [t.ajustes['esc-01'].transicion, t.ajustes['esc-01'].transicionDur, t.ajustes['esc-01'].transicionParams],
+    ['', undefined, undefined]
+  )
+
+  // En una unión (o a un pelo de ella) no parte nada: entra entre los dos.
+  const u = motor.insertarEnLinea(clips, vacia, pieza, 10.03)
+  assert.deepEqual(u.orden, ['esc-01', 'imagen-1', 'esc-02'])
+  assert.deepEqual(Object.keys(u.ajustes), ['imagen-1'])
+  // Al principio, al final o más allá del final.
+  assert.deepEqual(motor.insertarEnLinea(clips, vacia, pieza, 0).orden, ['imagen-1', 'esc-01', 'esc-02'])
+  assert.deepEqual(motor.insertarEnLinea(clips, vacia, pieza, 15).orden, ['esc-01', 'esc-02', 'imagen-1'])
+  assert.deepEqual(motor.insertarEnLinea(clips, vacia, pieza, 40).orden, ['esc-01', 'esc-02', 'imagen-1'])
+  // En una línea vacía (el proyecto vacío), la primera pieza es la pista.
+  assert.deepEqual(linea([foto('imagen-1', 6)], motor.insertarEnLinea([], vacia, pieza, 3)), [['imagen-1', 0, 6]])
+
+  // Un clip a 2× (dura 5 s en la línea): el cabezal en el segundo 2 es el 4 de su fuente.
+  const rapido = { ajustes: { 'esc-01': { ...ajusteBase(), hasta: 10, velocidad: 2 } }, orden: [] }
+  assert.deepEqual(linea(con, motor.insertarEnLinea(clips, rapido, pieza, 2)), [
+    ['esc-01', 0, 2],
+    ['imagen-1', 2, 8],
+    ['esc-01', 8, 11],
+    ['esc-02', 11, 16]
+  ])
+  // Partir una foto ya puesta deja sus dos mitades, y la pieza nueva en medio.
+  const conFoto = motor.insertarEnLinea([foto('imagen-1', 6)], vacia, pieza, 0)
+  const dos = motor.insertarEnLinea([foto('imagen-1', 6)], conFoto, { id: 'video-1', hasta: 3 }, 2)
+  assert.deepEqual(linea([foto('imagen-1', 6), clip('video-1', 3)], dos), [
+    ['imagen-1', 0, 2],
+    ['video-1', 2, 5],
+    ['imagen-1', 5, 9]
+  ])
+})
+
+test('una foto entra con los 6 s de «Pasar a video» (la misma constante), y un video con su largo entero', () => {
+  const f = motor.fuenteAlInsertar({ tipo: 'imagen', src: 'imagenes/gato.png', duracion: 0 }, ['imagen-1', 'esc-01'])
+  assert.equal(f.hasta, SEGUNDOS_VIDEO.porDefecto)
+  assert.deepEqual(f.fuente, { id: 'imagen-2', ruta: 'imagenes/gato.png', tipo: 'imagen' })
+  const v = motor.fuenteAlInsertar({ tipo: 'video', src: 'videos/toma.mp4', duracion: 7.456 }, [])
+  assert.equal(v.hasta, 7.46)
+  assert.deepEqual(v.fuente, { id: 'video-1', ruta: 'videos/toma.mp4', tipo: 'video' })
+})
+
+test('el formato sale del primer video (su forma, su tamaño y sus cuadros); con solo fotos, el elegido', () => {
+  const fotos = [foto('imagen-1', 6)]
+  assert.deepEqual(motor.formatoAlInsertar(fotos, { ancho: 1920, alto: 1080, fps: 25 }, { formato: 'vertical' }), {
+    formato: 'horizontal',
+    exportar: { resolucion: '1080p', fps: 24 }
+  })
+  // Lo demás del export se queda; un video cuadrado y pequeño, a 30.
+  assert.deepEqual(
+    motor.formatoAlInsertar([], { ancho: 720, alto: 720, fps: 29.97 }, { exportar: { bitrate: 'alta' } }),
+    { formato: 'cuadrado', exportar: { bitrate: 'alta', resolucion: '720p', fps: 30 } }
+  )
+  assert.deepEqual(motor.formatoAlInsertar([], { ancho: 2160, alto: 3840, fps: 59.94 }, {}), {
+    formato: 'vertical',
+    exportar: { resolucion: '4k', fps: 60 }
+  })
+  // Solo fotos (sin medida de video): manda el formato elegido al crear el proyecto.
+  assert.equal(motor.formatoAlInsertar(fotos, undefined, { formato: 'cuadrado' }), undefined)
+  // Ya hay un video: el segundo no cambia nada.
+  assert.equal(
+    motor.formatoAlInsertar([clip('video-1', 3)], { ancho: 1920, alto: 1080, fps: 30 }, { formato: 'vertical' }),
+    undefined
+  )
+})
+
+test('la vista previa pasa por una foto quieta con el reloj, sin tocar el video, y el clip que sigue entra a su hora', () => {
+  const clips = [foto('imagen-1', 2), clip('esc-02', 3)]
+  const p = programaDe(calcularPosiciones(clips, {}), {}, (c) => c.ruta)
+  assert.equal(p[0].imagen, true)
+  assert.equal(p[0].d, 2)
+  assert.equal(p[1].imagen, undefined)
+  const env = entorno()
+  const e: EstadoMotor = estadoInicial(0, 0)
+  // Como `empezar`: la foto va a la capa de imagen de `a`; su video no carga nada ni suena.
+  assert.equal(motor.ponerFuente(env, env.a, p[0]), false)
+  assert.equal(env.a.imagen, 'imagen-1.png')
+  assert.equal(env.a.src, '')
+  let ms = 0
+  for (; ms < 1990; ms += CUADRO) {
+    assert.equal(paso(e, p, env, ms), 'sigue')
+    env.a.avanzar(CUADRO)
+    env.b.avanzar(CUADRO)
+    assert.equal(e.i, 0, `a ${ms.toFixed(0)} ms ya no está la foto`)
+    assert.ok(Math.abs(localOutDe(e, p[0], env.a, ms) - ms / 1000) < 1e-9)
+    assert.ok(env.a.paused, 'la foto no reproduce su video')
+  }
+  // El clip que sigue ya espera en `b`, sin la foto encima; entra al llegar a los 2 s.
+  assert.equal(env.b.src, 'esc-02.mp4')
+  assert.equal(env.b.imagen, null)
+  for (; ms < 2100; ms += CUADRO) paso(e, p, env, ms)
+  assert.equal(e.i, 1)
+  assert.equal(e.cur, 'b')
+  assert.ok(!env.b.paused, 'el clip suena')
+  assert.equal(visible(env), env.b)
+  // Un video que vuelve a usar la capa de la foto la apaga.
+  assert.equal(motor.ponerFuente(env, env.a, p[1]), true)
+  assert.equal(env.a.imagen, null)
+  assert.equal(env.a.src, 'esc-02.mp4')
+})
+
+test('Proyecto lista los videos y fotos que el proyecto declara: uno por archivo, con su nombre y su largo', () => {
+  const fuentes = [
+    { id: 'video-1', ruta: 'videos/Mi-toma.mp4', tipo: 'video' as const },
+    { id: 'imagen-1', ruta: 'imagenes/medio-0123456789abcdef.png', tipo: 'imagen' as const },
+    // El mismo video puesto dos veces: una sola fila.
+    { id: 'video-2', ruta: 'videos/Mi-toma.mp4', tipo: 'video' as const }
+  ]
+  const clips = [
+    { ...clip('video-1', 7.5), tipo: 'video' as const },
+    { ...foto('imagen-1', 6), nombre: 'imagen-1' },
+    { ...clip('video-2', 7.5), tipo: 'video' as const }
+  ]
+  assert.deepEqual(motor.mediosDelProyecto(fuentes, clips, { 'imagenes/medio-0123456789abcdef.png': 'Gato' }), [
+    { tipo: 'video', src: 'videos/Mi-toma.mp4', nombre: 'Mi-toma', duracion: 7.5 },
+    { tipo: 'imagen', src: 'imagenes/medio-0123456789abcdef.png', nombre: 'Gato', duracion: 0 }
+  ])
+  // Borrar su clip de la línea no lo quita de la lista: la fuente sigue declarada (si no, se perdería el archivo).
+  assert.equal(motor.mediosDelProyecto(fuentes, [], {}).length, 2)
+  assert.equal(motor.mediosDelProyecto(fuentes, [], {})[0].duracion, 0)
+  assert.deepEqual(motor.mediosDelProyecto(undefined, clips, {}), [])
+})
+
+test('con la línea vacía no hay nada que exportar; un audio o un texto solos sí se exportan', () => {
+  const p = programaDe(calcularPosiciones([clip('esc-01', 2)], {}), {}, (c) => c.ruta)
+  assert.equal(motor.lineaVacia([], [], []), true)
+  assert.equal(motor.lineaVacia(p, [], []), false)
+  assert.equal(motor.lineaVacia([], [{ id: 'mus-1' }], []), false)
+  assert.equal(motor.lineaVacia([], [], [{ id: 't1' }]), false)
+})
+
+test('una foto no tiene velocidad, reversa ni congelado; duplicarla sí', () => {
+  assert.deepEqual(motor.controlesDeClip('imagen'), {
+    velocidad: false,
+    reversa: false,
+    congelar: false,
+    duplicar: true
+  })
+  assert.deepEqual(motor.controlesDeClip('video'), { velocidad: true, reversa: true, congelar: true, duplicar: true })
+  assert.deepEqual(motor.controlesDeClip(undefined), { velocidad: true, reversa: true, congelar: true, duplicar: true })
 })

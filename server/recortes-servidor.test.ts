@@ -3,6 +3,7 @@ import { execFile, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -139,7 +140,45 @@ const duracionDelVideo = async (ruta: string) =>
 const duracion = async (ruta: string) =>
   Math.max(0, Number((await ffprobe(ruta, ['-show_entries', 'format=duration', '-of', 'csv=p=0'])).trim()) || 0)
 
-// Va primero, con todo en frío: lo que el servidor ya midió no cuenta.
+/**
+ * Pasa una vez por las rutas del recorrido (`recorrer`) sobre otro proyecto, de un clip, que luego se borra: el hilo
+ * compila su código, carga lo que carga la primera vez y lanza su primer programa. Eso lo paga una sola vez la app al
+ * abrir el Editor, y en el Mac Intel del CI llegó a 66 ms de CPU de una vez (#279). Lo que el servidor guarda de cada
+ * proyecto (duraciones, tiras, lo medido) va por su ruta: el proyecto de la medida sigue en frío.
+ */
+async function calentar() {
+  const otro = join(dirname(proyecto), 'calentar')
+  for (const n of ['clips/esc-01.mp4', 'audio/musica.wav']) cpSync(join(proyecto, n), join(otro, n))
+  const qo = `proyecto=${encodeURIComponent(otro)}`
+  const bien = async (ruta: string, init?: RequestInit) => {
+    const r = await pedir(ruta, init)
+    assert.equal(r.status, 200, `${ruta}: ${r.cuerpo.toString('utf8').slice(0, 200)}`)
+    return r.cuerpo
+  }
+  try {
+    await bien(`/api/recortes?${qo}`)
+    for (let i = 0; ; i++) {
+      const { fuentes } = JSON.parse((await bien(`/api/recortes/tiras?${qo}`)).toString('utf8'))
+      const f = fuentes['esc-01'] as { v: string; listas: number[]; pendientes: number }
+      if (!f.pendientes) {
+        await bien(`/api/recortes/tiras/hoja?${qo}&v=${f.v}&hoja=${f.listas[0]}`)
+        break
+      }
+      assert.ok(i < 600, 'la tira del proyecto de calentar no termina')
+      await new Promise((listo) => setTimeout(listo, 100))
+    }
+    await bien(`/api/recortes/audios?${qo}`)
+    await bien(`/api/recortes/onda?${qo}&src=audio/musica.wav`)
+    const recortes = { version: 2, clips: { 'esc-01': { desde: 1 } } }
+    await bien('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto: otro, recortes }) })
+  } finally {
+    rmSync(otro, { recursive: true, force: true })
+  }
+}
+
+// Va primero, con los datos en frío: lo que el servidor ya midió de este proyecto no cuenta. El código sí va caliente
+// (`calentar`): lo que se mide es lo que cada petición detiene al servidor, no lo que cuesta su primera vez en el hilo.
+// Un paso síncrono o un cálculo largo en una ruta se paga en cada petición, y sigue fallando.
 //
 // Lo que detiene al servidor se cuenta en unidades que no cambian con la máquina: con la CPU ocupada por otros (los
 // demás tests de `npm test` corren a la vez), el sistema le quita el núcleo al hilo y el reloj pasaba de 50 ms aunque el
@@ -148,6 +187,7 @@ const duracion = async (ruta: string) =>
 test('atender las peticiones del Editor no detiene el servidor más de 50 ms', { skip: !hayFfmpeg }, async (t) => {
   if (!editor) throw new Error('La API del Editor no arrancó')
   const { pedir } = editor
+  await calentar()
   await pedir('vigilar')
   try {
     const { pasos, total } = await recorrer(base(), proyecto, {
@@ -259,6 +299,95 @@ test('guardar sin tocar los subtítulos no los apaga; quitarlos todos sí', { sk
   } finally {
     rmSync(archivo, { force: true })
     rmSync(join(proyecto, 'revision', 'acciones.jsonl'), { force: true })
+  }
+})
+
+/** La huella de un clip como la apunta `unir.py` (`_huella`): su SHA-256 si pesa menos de 1 MiB, si no tamaño y fecha. */
+function huellaDeClip(ruta: string): string {
+  const st = statSync(ruta, { bigint: true })
+  return st.size < 1n << 20n
+    ? createHash('sha256').update(readFileSync(ruta)).digest('hex')
+    : `${st.size}:${st.mtimeNs}`
+}
+
+// Spec 15.E: en un video recién hecho (sin la clave `subtitulos`), la pista es lo que quemaría el export: lo que `unir.py`
+// oyó en cada clip (`revision/transcripcion-clips.json`, con la huella del clip) y el guion de las escenas con voz
+// generada, cada línea en su segundo de salida. «Auto» da lo mismo sobre la línea editada, sin volver a transcribir.
+test('un video recién hecho: la pista de subtítulos es la del export, y «Auto» la da en tiempo de salida', {
+  skip: !hayFfmpeg
+}, async () => {
+  const revision = join(proyecto, 'revision')
+  const voces = join(proyecto, 'voces')
+  const archivo = join(proyecto, 'recortes.json')
+  mkdirSync(revision, { recursive: true })
+  mkdirSync(voces, { recursive: true })
+  const lineas = (subs: { texto: string; inicio: number; fin: number }[]) => subs.map((s) => [s.texto, s.inicio, s.fin])
+  const guardarRec = (recortes: object) =>
+    json('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto, recortes }) })
+  try {
+    const oido: Record<string, { huella: string; segmentos: object[] }> = {}
+    for (const f of readdirSync(join(proyecto, 'clips')).filter((n) => n.endsWith('.mp4'))) {
+      const id = f.replace(/\.mp4$/, '')
+      oido[id] = { huella: huellaDeClip(join(proyecto, 'clips', f)), segmentos: [] }
+    }
+    oido['esc-01'].segmentos = [{ start: 0.5, end: 2, text: 'uno dos tres cuatro' }]
+    oido['esc-02'].segmentos = [{ start: 1, end: 2, text: 'hola mundo' }]
+    // Lo que oyó de un clip que después cambió no vale: el export lo volvería a oír.
+    oido['esc-04'] = { huella: 'otro clip', segmentos: [{ start: 0, end: 1, text: 'ya no suena' }] }
+    // esc-03 tiene voz generada: sus subtítulos son su guion, no lo que se oiga en el clip.
+    oido['esc-03'].segmentos = [{ start: 0, end: 1, text: 'lo que dice el clip' }]
+    writeFileSync(join(voces, 'personajes.json'), JSON.stringify({ Ana: 'voz-a' }))
+    writeFileSync(join(voces, 'esc-03.json'), JSON.stringify([{ quien: 'Ana', texto: 'Hola.' }]))
+    copyFileSync(join(proyecto, 'clips', 'esc-03.mp4'), join(revision, 'esc-03-voz.mp4'))
+    writeFileSync(
+      join(revision, 'esc-03-voz.json'),
+      JSON.stringify({ lineas: [{ quien: 'Ana', voz: 'voz-a', texto: 'Hola.', wav: 'a.wav', dur: 1 }] })
+    )
+    writeFileSync(join(revision, 'transcripcion-clips.json'), JSON.stringify(oido))
+
+    // esc-01 dura 5 s y esc-02 6: esc-03 empieza en 11.
+    const d = await json(`/api/recortes?${q()}`)
+    assert.equal(d.subtitulosAuto, true)
+    assert.deepEqual(lineas(d.subtitulos), [
+      ['uno dos tres', 0.5, 1.5],
+      ['cuatro', 1.5, 2],
+      ['hola mundo', 6, 7],
+      ['Hola.', 11.3, 12.3]
+    ])
+    // El agente ve la misma pista.
+    assert.deepEqual(lineas((await json(`/api/recortes/timeline?${q()}`)).subtitulos), lineas(d.subtitulos))
+
+    // Recortar sin tocar los subtítulos no crea la clave, y la pista sigue al recorte.
+    await guardarRec({ version: 2, clips: { 'esc-01': { desde: 1, hasta: 0 } }, subtitulos: [] })
+    assert.equal('subtitulos' in JSON.parse(readFileSync(archivo, 'utf8')), false)
+    const recortado = [
+      ['tres', 0.1, 0.5],
+      ['cuatro', 0.5, 1],
+      ['hola mundo', 5, 6],
+      ['Hola.', 10.3, 11.3]
+    ]
+    assert.deepEqual(lineas((await json(`/api/recortes?${q()}`)).subtitulos), recortado)
+
+    // «Auto» sobre la línea editada: de lo que ya se oyó (ningún clip falta, nada se transcribe), en tiempo de salida.
+    oido['esc-04'] = { huella: huellaDeClip(join(proyecto, 'clips', 'esc-04.mp4')), segmentos: [] }
+    writeFileSync(join(revision, 'transcripcion-clips.json'), JSON.stringify(oido))
+    const auto = await json('/api/recortes/subtitulos', { method: 'POST', body: JSON.stringify({ proyecto }) })
+    assert.equal(auto.ok, true)
+    assert.deepEqual(lineas(auto.subtitulos), recortado)
+    assert.equal(auto.subtitulos[2].ancla.clip, 'esc-02')
+
+    // Quitar todas las líneas de la pista automática es «sin subtítulos»: queda `[]`.
+    await guardarRec({ version: 2, clips: {}, subtitulos: [], subtitulosAuto: true })
+    assert.deepEqual(JSON.parse(readFileSync(archivo, 'utf8')).subtitulos, [])
+    const sin = await json(`/api/recortes?${q()}`)
+    assert.deepEqual(sin.subtitulos, [])
+    assert.equal(sin.subtitulosAuto, undefined)
+  } finally {
+    // Solo lo de esta prueba: `revision/` ya tiene las tiras que hizo la primera.
+    for (const f of ['transcripcion-clips.json', 'esc-03-voz.mp4', 'esc-03-voz.json', 'subs-fuentes.json'])
+      rmSync(join(revision, f), { force: true })
+    rmSync(voces, { recursive: true, force: true })
+    rmSync(archivo, { force: true })
   }
 })
 
@@ -389,8 +518,9 @@ test('el panel Medios: catálogo, copia única, limpieza al abrir e importar cru
       body: wav
     })
     assert.equal(imp.ok, true)
-    assert.equal(imp.audio.src, 'audio/Mi-voz.wav')
-    assert.ok(imp.audio.duracion > 29)
+    assert.equal(imp.medio, 'audio')
+    assert.equal(imp.src, 'audio/Mi-voz.wav')
+    assert.ok(imp.duracion > 29)
     const falso = await pedir(`/api/recortes/importar?${q()}&nombre=x.mp3`, { method: 'POST', body: 'no es audio' })
     assert.equal(falso.status, 400)
     const grande = await pedir(`/api/recortes/importar?${q()}&nombre=x.wav`, {
@@ -1405,11 +1535,12 @@ test('exportar y cancelar no detienen el servidor con programas síncronos', { s
  * Una API del Editor con una card de prueba que produce video (la card «Video manual» es de 15.I) y unos hilos de
  * mentira que anotan lo que se les pide: `enviados` son los mensajes que le llegarían a un agente.
  */
-async function apiVacio(trabajo: string) {
+async function apiVacio(trabajo: string, otras: Card[] = []) {
   const app = mkdtempSync(join(tmpdir(), 'hermit-app-vacio-'))
   const cards = [
     { id: 'video-de-prueba', title: 'Video de prueba', produce: 'video', cwd: trabajo },
-    { id: 'herramienta', title: 'Herramienta', cwd: trabajo }
+    { id: 'herramienta', title: 'Herramienta', cwd: trabajo },
+    ...otras
   ] as Card[]
   const hilos: SessionMeta[] = []
   const enviados: unknown[] = []
@@ -1444,12 +1575,18 @@ async function apiVacio(trabajo: string) {
     const r = await fetch(`${url}${ruta}`, { method: 'POST', body: JSON.stringify(datos) })
     return { status: r.status, cuerpo: await r.json() }
   }
+  /** Un archivo de la computadora, como lo sube el panel Medios: el cuerpo crudo. */
+  const subir = async (ruta: string, cuerpo: Buffer) => {
+    const r = await fetch(`${url}${ruta}`, { method: 'POST', body: new Uint8Array(cuerpo) })
+    return { status: r.status, cuerpo: await r.json() }
+  }
   const get = async (ruta: string) => {
     const r = await fetch(`${url}${ruta}`)
     return { status: r.status, cuerpo: await r.json() }
   }
   return {
     post,
+    subir,
     get,
     hilos,
     enviados,
@@ -1630,5 +1767,86 @@ test('addMedia por la API: mide lo que añade, lo guarda relativo al proyecto y 
   } finally {
     await p.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+test('armar a mano: importar videos y fotos a sus carpetas, y una foto de «Mis imágenes» copiada por contenido', {
+  skip: !hayFfmpeg
+}, async () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-manual-'))
+  const trabajo = join(raiz, 'video')
+  const galeria = join(raiz, 'imagenes')
+  mkdirSync(trabajo)
+  mkdirSync(join(galeria, 'lote'), { recursive: true })
+  const p = await apiVacio(trabajo, [
+    { id: 'imagenes-de-prueba', title: 'Imágenes', produce: 'imagen', cwd: galeria } as Card
+  ])
+  try {
+    const { cuerpo } = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba', nombre: 'A mano' })
+    const proyecto: string = cuerpo.proyecto
+    const q = `proyecto=${encodeURIComponent(proyecto)}`
+    const hechos = join(raiz, 'hechos')
+    mkdirSync(hechos)
+    await mp4De(join(hechos, 'toma.mp4'), 'red', 2)
+    await correr('ffmpeg', [
+      ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=64x96', '-frames:v', '1'],
+      join(galeria, 'lote', 'foto.png')
+    ])
+    const mp4 = readFileSync(join(hechos, 'toma.mp4'))
+    const png = readFileSync(join(galeria, 'lote', 'foto.png'))
+
+    // Un video: a `videos/`, medido con ffprobe (su tamaño y sus cuadros por segundo).
+    const v = await p.subir(`/api/recortes/importar?${q}&nombre=${encodeURIComponent('Mi toma.mp4')}`, mp4)
+    assert.equal(v.status, 200, JSON.stringify(v.cuerpo))
+    assert.deepEqual(
+      [v.cuerpo.medio, v.cuerpo.src, v.cuerpo.ancho, v.cuerpo.alto, v.cuerpo.fps],
+      ['video', 'videos/Mi-toma.mp4', 108, 192, 30]
+    )
+    assert.ok(Math.abs(v.cuerpo.duracion - 2) < 0.1, String(v.cuerpo.duracion))
+    // Una foto: a `imagenes/`.
+    const f = await p.subir(`/api/recortes/importar?${q}&nombre=foto.png`, png)
+    assert.equal(f.status, 200, JSON.stringify(f.cuerpo))
+    assert.deepEqual([f.cuerpo.medio, f.cuerpo.src], ['imagen', 'imagenes/foto.png'])
+    // Lo que no es video, foto ni audio: 400 y nada en disco. Un nombre que sube de carpeta cae dentro.
+    assert.equal((await p.subir(`/api/recortes/importar?${q}&nombre=x.gif`, png)).status, 400)
+    assert.equal((await p.subir(`/api/recortes/importar?${q}&nombre=x.mp4`, Buffer.from('texto'))).status, 400)
+    const subeCarpeta = await p.subir(`/api/recortes/importar?${q}&nombre=${encodeURIComponent('../../x.png')}`, png)
+    assert.equal(subeCarpeta.cuerpo.src, 'imagenes/x.png')
+    assert.deepEqual(readdirSync(raiz).sort(), ['hechos', 'imagenes', 'video'])
+    // Un proyecto de fuera de las carpetas de las piezas no recibe nada.
+    const ajeno = await p.subir(`/api/recortes/importar?proyecto=${encodeURIComponent(hechos)}&nombre=y.png`, png)
+    assert.equal(ajeno.status, 404)
+    assert.deepEqual(readdirSync(hechos), ['toma.mp4'])
+
+    // «Mis imágenes»: la foto de la galería se copia al proyecto por su contenido, una vez aunque se añada dos.
+    const pieza = join(galeria, 'lote', 'foto.png')
+    const a = await p.post('/api/recortes/medio', { proyecto, origen: 'imagen', id: pieza })
+    const b = await p.post('/api/recortes/medio', { proyecto, origen: 'imagen', id: pieza })
+    assert.equal(a.status, 200, JSON.stringify(a.cuerpo))
+    assert.match(a.cuerpo.imagen.src, /^imagenes\/medio-[0-9a-f]{16}\.png$/)
+    assert.equal(a.cuerpo.imagen.src, b.cuerpo.imagen.src)
+    assert.deepEqual(readFileSync(join(proyecto, a.cuerpo.imagen.src)), png)
+    // Solo lo que la galería lista como imagen terminada: una ruta de fuera, o una que no es pieza, no.
+    for (const id of [join(hechos, 'toma.mp4'), join(proyecto, 'imagenes', 'foto.png'), '../../etc/passwd']) {
+      const mal = await p.post('/api/recortes/medio', { proyecto, origen: 'imagen', id })
+      assert.equal(mal.status, 404, id)
+    }
+
+    // Lo importado y la copia entran como fuentes con `addMedia`, igual que lo hace la interfaz al soltarlos.
+    const r = await p.post('/api/recortes/acciones', {
+      proyecto,
+      acciones: [
+        { tipo: 'addMedia', medio: 'video', ruta: v.cuerpo.src },
+        { tipo: 'addMedia', medio: 'imagen', ruta: a.cuerpo.imagen.src }
+      ]
+    })
+    assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+    // Al abrir, la copia que usa una fuente se queda.
+    await p.get(`/api/recortes?${q}&abrir=1`)
+    assert.ok(existsSync(join(proyecto, a.cuerpo.imagen.src)))
+    assert.deepEqual(p.enviados, [])
+  } finally {
+    await p.cerrar()
+    rmSync(raiz, { recursive: true, force: true })
   }
 })

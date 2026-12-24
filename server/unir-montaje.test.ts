@@ -18,9 +18,13 @@ import {
   interpolarTransform,
   type KeyframeTransform,
   keyframesDeAnimacion,
+  MIN_LINEA_SUB,
   PARAMS_TRANSICION,
   type PistaAudio,
+  proyectarSubtitulos,
   rangosDeVoz,
+  type SubtituloItem,
+  subtitulosDeClips,
   TRANSICIONES,
   vozEn
 } from '../shared/recortes.ts'
@@ -46,6 +50,9 @@ const hay =
   !spawnSync(python, ['--version']).error
 let carpeta = ''
 let unir = ''
+/** Otra app de prueba, con las tablas de las fuentes (`unirOyendo`): entran en la clave de reutilización, y la de los
+ *  proyectos que la fijan se midió sin ellas. */
+let unirConTablas = ''
 
 const ffmpeg = (...args: string[]) => {
   const r = spawnSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', ...args], { encoding: 'utf8' })
@@ -64,6 +71,13 @@ before(() => {
   for (const n of ['src', 'render.mjs', 'clave.mjs', 'package.json', 'remotion.config.ts'])
     cpSync(join(VIDEO_BASE, 'overlays', n), join(base, 'overlays', n), { recursive: true })
   unir = join(base, 'scripts', 'unir.py')
+  const conTablas = join(carpeta, 'app-con-tablas', 'skills', 'video-base')
+  cpSync(base, conTablas, { recursive: true })
+  // Los anchos y los ajustes de cada fuente, sin los TTF: el ASS mide con ellas, igual con Pillow que sin él.
+  mkdirSync(join(conTablas, 'assets', 'fonts'), { recursive: true })
+  for (const f of ['anchos.json', 'ajustes.json'])
+    cpSync(join(VIDEO_BASE, 'assets', 'fonts', f), join(conTablas, 'assets', 'fonts', f))
+  unirConTablas = join(conTablas, 'scripts', 'unir.py')
 })
 
 after(() => {
@@ -73,8 +87,8 @@ after(() => {
 /**
  * Un proyecto de `n` clips de `seg` segundos a `fps` cuadros, cada uno con su tono, y su `recortes.json`; lo exporta en
  * modo post y devuelve los cuadros del MP4 (su MD5, en orden) y lo que dura su audio. Con `gris`, los clips van sin
- * color: con FFmpeg 8 el MP4 pasa de BT.601 a BT.709, y ahí la luma de lo que sale toma algo del color, que la cuenta de
- * una transición (hecha sobre la luma) no ve.
+ * color: la cuenta de una transición se hace sobre la luma y no depende de cómo trate el color cada FFmpeg (#283).
+ * `imagen` da otra fuente lavfi para la imagen del clip `i`.
  */
 function exportar(
   nombre: string,
@@ -82,19 +96,15 @@ function exportar(
   seg: number,
   fps: number,
   clips: Record<string, object>,
-  gris = false
+  gris = false,
+  imagen = (i: number) => `testsrc2=size=360x640:rate=${fps}:duration=${seg},hue=h=${i * 50}${gris ? ':s=0' : ''}`
 ): { cuadros: string[]; audio: number; mp4: string } {
   const proyecto = join(carpeta, 'trabajo', nombre)
   mkdirSync(join(proyecto, 'clips'), { recursive: true })
   const ids = Array.from({ length: n }, (_, i) => `esc-${String(i + 1).padStart(2, '0')}`)
   for (const [i, id] of ids.entries())
     ffmpeg(
-      ...[
-        '-f',
-        'lavfi',
-        '-i',
-        `testsrc2=size=360x640:rate=${fps}:duration=${seg},hue=h=${i * 50}${gris ? ':s=0' : ''}`
-      ],
+      ...['-f', 'lavfi', '-i', imagen(i)],
       ...['-f', 'lavfi', '-i', `sine=f=${300 + i * 60}:d=${seg}`],
       ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'],
       join(proyecto, 'clips', `${id}.mp4`)
@@ -931,6 +941,320 @@ test('el audio separado de un clip se limpia de ruido como el del clip, y la mú
   assert.ok(Math.abs(tal - pico(join(proyecto, 'audio', 'bajo.wav'), 0.5, 2.5)) < 0.5, `la música, tal cual (${tal})`)
 })
 
+/* ---------- La pista de subtítulos es lo que quema el export (Spec 15.E) ---------- */
+
+/**
+ * `unir.py` como lo lanza el Editor, sin `--sin-subtitulos`: Whisper es de mentira y oye en cada clip lo que diga `oye`
+ * (por nombre de archivo, en segundos del clip). La capa de Remotion no se dibuja (no hay sus dependencias): el export
+ * quema el ASS de respaldo, con las fuentes del sistema. Con `sinPil`, un `PIL` que no se deja importar va primero en `PYTHONPATH`.
+ */
+function unirOyendo(proyecto: string, nombre: string, oye: Record<string, object[]>, sinPil = false) {
+  const codigo = [
+    'import json, sys',
+    'from pathlib import Path',
+    'scripts, oye = sys.argv[1], json.loads(sys.argv[2])',
+    'sys.argv = ["unir.py", *sys.argv[3:]]',
+    'sys.path.insert(0, scripts)',
+    'import hermit',
+    'hermit.transcribir = lambda clip: {"segmentos": oye.get(Path(clip).name, [])}',
+    'hermit.python_hermit = lambda: Path(sys.executable)',
+    'import voz_tts',
+    'voz_tts.preparar = lambda proyecto, clips, revision: {}',
+    'import unir',
+    'unir.main()'
+  ].join('\n')
+  const env = { ...process.env }
+  if (sinPil) {
+    const pil = join(proyecto, '..', `${nombre}-sin-pil`)
+    mkdirSync(join(pil, 'PIL'), { recursive: true })
+    writeFileSync(join(pil, 'PIL', '__init__.py'), 'raise ImportError("sin Pillow")\n')
+    env.PYTHONPATH = [pil, env.PYTHONPATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':')
+  }
+  const r = spawnSync(
+    python,
+    [
+      ...[
+        '-B',
+        '-X',
+        'utf8',
+        '-c',
+        codigo,
+        join(unirConTablas, '..'),
+        JSON.stringify(oye),
+        nombre,
+        '--estilo',
+        'prueba'
+      ],
+      ...['--en', proyecto, '--resolucion', '720p', '--formato', 'vertical']
+    ],
+    { encoding: 'utf8', cwd: proyecto, env }
+  )
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+  if (sinPil) assert.equal(spawnSync(python, ['-c', 'import PIL'], { env }).status === 0, false, 'Pillow sigue a mano')
+}
+
+/** Los subtítulos que el export le dio a la capa (`revision/overlays.json`): texto, tramo y palabras. */
+const subtitulosDelExport = (proyecto: string) =>
+  (JSON.parse(readFileSync(join(proyecto, 'revision', 'overlays.json'), 'utf8')).subtitulos as SubtituloItem[]).map(
+    (s) => ({ texto: s.texto, inicio: s.inicio, fin: s.fin, palabras: s.palabras })
+  )
+
+const sha = (archivo: string) => createHash('sha256').update(readFileSync(archivo)).digest('hex')
+
+/** El cuadro del MP4 en el segundo `t`, como su MD5. */
+const cuadroEn = (mp4: string, t: number) =>
+  spawnSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', mp4, '-frames:v', '1', '-f', 'md5', '-'], {
+    encoding: 'utf8'
+  }).stdout.trim()
+
+test('un video recién hecho: la pista del Editor es lo que quema el export, de lo que se oyó en cada clip', {
+  skip: !hay
+}, () => {
+  // esc-01 se corta en 2,5 s y esc-02 empieza en 0,5: «hola» (0,2–0,73 de su clip) queda fuera, «mundo» no.
+  const { proyecto, clips } = proyectoConEscenas('recien-hecho', [
+    { seg: 3, tono: 330 },
+    { seg: 3, tono: 660 }
+  ])
+  const ajustes: Record<string, Partial<AjusteClip>> = { 'esc-01': { hasta: 2.5 }, 'esc-02': { desde: 0.5, hasta: 3 } }
+  guardarRecortes(proyecto, ajustes, [])
+  const oye = {
+    'esc-01.mp4': [{ start: 0.4, end: 1.6, text: 'uno dos tres cuatro' }],
+    'esc-02.mp4': [{ start: 0.2, end: 1.4, text: 'hola mundo' }]
+  }
+  unirOyendo(proyecto, 'recien-hecho', oye)
+  // Lo que oyó en cada clip queda en su segundo de fuente, con la huella del clip: lo lee el servidor.
+  const oido = JSON.parse(readFileSync(join(proyecto, 'revision', 'transcripcion-clips.json'), 'utf8'))
+  assert.deepEqual(Object.keys(oido).sort(), ['esc-01', 'esc-02'])
+  assert.deepEqual(oido['esc-02'].segmentos, oye['esc-02.mp4'])
+  assert.equal(oido['esc-01'].huella, sha(join(proyecto, 'clips', 'esc-01.mp4')))
+  // La pista del Editor, de lo mismo y con la misma regla, es lo que dibuja la capa del export.
+  const pos = calcularPosiciones(clips, ajustes as Record<string, AjusteClip>)
+  const pista = subtitulosDeClips(pos, {
+    'esc-01': oido['esc-01'].segmentos,
+    'esc-02': oido['esc-02'].segmentos
+  }).map((s) => ({ texto: s.texto, inicio: s.inicio, fin: s.fin, palabras: s.palabras }))
+  assert.deepEqual(
+    pista.map((s) => s.texto),
+    ['uno dos tres', 'cuatro', 'mundo']
+  )
+  assert.deepEqual(subtitulosDelExport(proyecto), pista)
+})
+
+test('una línea editada es lo que quema el MP4, en el segundo de su clip y sin Pillow', { skip: !hay }, () => {
+  // La línea va anclada a esc-02 (0,5–1,5 de su clip) y guardada en otro segundo: esc-01 dura 1,5, así que sale en 2–3.
+  const { proyecto } = proyectoConEscenas('linea-editada', [
+    { seg: 3, tono: 330 },
+    { seg: 3, tono: 660 }
+  ])
+  const doc = (subtitulos: object[]) =>
+    writeFileSync(
+      join(proyecto, 'recortes.json'),
+      JSON.stringify({
+        version: 2,
+        clips: { 'esc-01': { hasta: 1.5 }, 'esc-02': { hasta: 3 } },
+        formato: 'vertical',
+        subtitulos
+      })
+    )
+  const linea = {
+    id: 'sub-1',
+    texto: 'HOLA',
+    inicio: 7,
+    fin: 8,
+    palabras: [{ t: 'HOLA', s: 7, e: 8 }],
+    ancla: { clip: 'esc-02', palabras: [{ t: 'HOLA', s: 0.5, e: 1.5 }] }
+  }
+  const mp4 = join(proyecto, 'out', 'prueba-linea-editada.mp4')
+  doc([])
+  unirOyendo(proyecto, 'linea-editada', {}, true)
+  const sinLinea = [1, 2.5].map((t) => cuadroEn(mp4, t))
+  doc([linea])
+  unirOyendo(proyecto, 'linea-editada', {}, true)
+  assert.deepEqual(
+    subtitulosDelExport(proyecto).map((s) => [s.texto, s.inicio, s.fin]),
+    [['HOLA', 2, 3]]
+  )
+  const ass = readFileSync(join(proyecto, 'revision', 'subtitulos.ass'), 'utf8')
+  assert.match(ass, /^Dialogue: .*,0:00:02\.00,0:00:03\.00,.*HOLA/m)
+  // Quemada: el cuadro de 2,5 s cambia; el de 1 s, fuera de la línea, es el mismo.
+  assert.equal(cuadroEn(mp4, 1), sinLinea[0])
+  assert.notEqual(cuadroEn(mp4, 2.5), sinLinea[1])
+})
+
+/**
+ * Lo que daba `unir.py` antes de la Spec 15.E (en 100404b) para un proyecto con subtítulos ya editados, sin ancla: la
+ * capa (`overlays.json`), el ASS, los grafos y la clave de reutilización. Si un cambio a propósito los mueve, se vuelven
+ * a sacar del código de antes, nunca del nuevo.
+ */
+const EDITADOS_DE_ANTES = {
+  overlays: 'cc585dfcc120383ef377d9bc7faf29ad263e78b042fe82d97156781ee7d5d95a',
+  // Medido con el `unir.py` de `spec/15-editable` tras la Spec 22, sin la 15.E, igual que la clave: la Spec 22 cambió la línea del estilo
+  // `Overlay` de los textos (sin sombra ni márgenes); las líneas de los subtítulos son las de antes.
+  ass: '5cb5cb1825d692b9b1843ece4516afeffd82feb38e0a09767db44fa289e6640e',
+  grafos: ['audio0:38b7de53a97e3818', 'tramo0:e763f42b58905966', 'tramo1:94bacf3c1d69d467'],
+  // La clave lleva las huellas de `assets/fonts`, donde la Spec 22 añadió `ajustes.json`: cambia con ella, no con la 15.E.
+  clave: 'b6cc97a68c44f9bc8fb561545e9ac5b31c1def92920c980d811408b24e96d527'
+}
+const SUBTITULOS_EDITADOS = {
+  subtitulos: [
+    { id: 'sub-1', texto: 'hola mundo', inicio: 0.5, fin: 1.5 },
+    {
+      id: 'sub-2',
+      texto: 'adiós',
+      inicio: 2,
+      fin: 2.8,
+      palabras: [{ t: 'adiós', s: 2, e: 2.8 }]
+    }
+  ],
+  subEstilo: { plantilla: 'placa', renglones: 2 }
+}
+
+test('un proyecto con subtítulos ya editados exporta como antes de la Spec 15.E', { skip: !hay }, () => {
+  const { proyecto } = proyectoConEscenas('editados', [
+    { seg: 2, tono: 330 },
+    { seg: 2, tono: 660 }
+  ])
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({
+      version: 2,
+      clips: { 'esc-01': { hasta: 2 }, 'esc-02': { hasta: 2, transicion: 'dissolve' } },
+      formato: 'vertical',
+      ...SUBTITULOS_EDITADOS
+    })
+  )
+  unirOyendo(proyecto, 'editados', {})
+  assert.equal(sha(join(proyecto, 'revision', 'overlays.json')), EDITADOS_DE_ANTES.overlays)
+  assert.equal(sha(join(proyecto, 'revision', 'subtitulos.ass')), EDITADOS_DE_ANTES.ass)
+  assert.deepEqual(grafos(proyecto), EDITADOS_DE_ANTES.grafos)
+  // La clave, con archivos fijos y sin el código de los scripts ni de la capa, como la de la Spec 15.H.
+  const fijo = join(carpeta, 'trabajo', 'editados-clave')
+  mkdirSync(fijo, { recursive: true })
+  writeFileSync(join(fijo, 'esc-01.mp4'), 'clip uno')
+  writeFileSync(join(fijo, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, ...SUBTITULOS_EDITADOS }))
+  const codigo = [
+    'import sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'nada = Path.cwd() / "no-existe"',
+    'print(unir.clave_exportar(["v", "--estilo", "prueba"], Path("."), [Path("esc-01.mp4")], "libx264", nada, nada, nada))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unirConTablas, '..')], {
+    encoding: 'utf8',
+    cwd: fijo
+  })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout.trim(), EDITADOS_DE_ANTES.clave)
+})
+
+test('tras un recorte, unir.py tampoco deja trozos ni líneas que se pisen, con el mismo mínimo', { skip: !hay }, () => {
+  const clips = [clipDelEditor('esc-01', 4), clipDelEditor('esc-02', 6)]
+  const base = { volumen: 1, silencio: false, audioSeparado: false, fadeIn: 0, fadeOut: 0, transicion: '' }
+  const ajustes = {
+    'esc-01': { ...base, desde: 1, hasta: 4, quita: [], cortes: [] },
+    'esc-02': { ...base, desde: 0, hasta: 6, quita: [], cortes: [] }
+  } as Record<string, AjusteClip>
+  const antes = calcularPosiciones(clips, {})
+  const pos = calcularPosiciones(clips, ajustes)
+  const oido = {
+    'esc-01': [{ start: 0.4, end: 3.6, text: 'Hoy vamos a ver cómo queda la pista de subtítulos' }],
+    'esc-02': [{ start: 0.5, end: 2.5, text: 'Cada línea va con su clip' }]
+  }
+  const anclados = subtitulosDeClips(antes, oido)
+  const bloques = pos.eff.map((e, i) => ({
+    clip: e.c.nombre,
+    segs: e.segs,
+    S: pos.S[i],
+    vel: e.vel,
+    normal: e.congelarEn === undefined && !e.reversa
+  }))
+  const codigo = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'print(json.dumps([unir.MIN_LINEA_SUB, unir.proyectar_subtitulos(json.loads(sys.argv[3]), json.loads(sys.argv[2]))]))'
+  ].join('\n')
+  const r = spawnSync(
+    python,
+    ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), JSON.stringify(bloques), JSON.stringify(anclados)],
+    { encoding: 'utf8', cwd: carpeta }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  const [minimo, py] = JSON.parse(r.stdout) as [number, SubtituloItem[]]
+  // Las dos copias del mínimo dicen lo mismo.
+  assert.equal(minimo, MIN_LINEA_SUB)
+  assert.deepEqual(py, proyectarSubtitulos(anclados, pos))
+  assert.equal(py[0].texto, 'ver cómo queda')
+  for (let i = 0; i + 1 < py.length; i++) assert.ok(py[i].fin <= py[i + 1].inicio, `${py[i].texto} pisa la siguiente`)
+})
+
+test('la regla de la pista es la del export: `subtitulos_de_clips` y `proyectar_subtitulos` de unir.py', {
+  skip: !hay
+}, () => {
+  // Un montaje con de todo: un corte con transición, un pedazo quitado, un clip a 2×, su copia y uno en reversa.
+  const clips = [clipDelEditor('esc-01', 8), clipDelEditor('esc-02', 6), clipDelEditor('esc-03', 4)]
+  const base = { volumen: 1, silencio: false, audioSeparado: false, fadeIn: 0, fadeOut: 0, transicion: '' }
+  const ajustes = {
+    'esc-01': { ...base, desde: 0.3, hasta: 7, quita: [[5, 6]], cortes: [{ t: 3, transicion: 'dissolve' }] },
+    'esc-02': { ...base, desde: 0, hasta: 6, quita: [], cortes: [], velocidad: 2 },
+    'esc-02~dup1': { ...base, fuente: 'esc-02', desde: 1, hasta: 5, quita: [], cortes: [] },
+    'esc-03': { ...base, desde: 0, hasta: 4, quita: [], cortes: [], reversa: true }
+  } as Record<string, AjusteClip>
+  const pos = calcularPosiciones(clips, ajustes, ['esc-01', 'esc-02', 'esc-02~dup1', 'esc-03'])
+  const oido = {
+    'esc-01': [
+      { start: 0.2, end: 2.9, text: 'esto se dice antes del corte' },
+      { start: 4.6, end: 6.4, text: 'y esto cruza lo quitado' }
+    ],
+    'esc-02': [{ start: 0.5, end: 4.5, text: 'a doble velocidad todo dura la mitad' }],
+    'esc-03': [{ start: 0, end: 3, text: 'al revés no' }]
+  }
+  // El mismo montaje para unir.py: cada bloque con su clip, sus tramos, su segundo de salida y su velocidad.
+  const bloques = pos.eff.map((e, i) => ({
+    clip: e.c.nombre,
+    segs: e.segs,
+    S: pos.S[i],
+    vel: e.vel,
+    normal: e.congelarEn === undefined && !e.reversa
+  }))
+  const porBloque = Object.fromEntries(pos.eff.map((e) => [e.c.nombre, oido[(e.c.fuente ?? e.c.nombre) as 'esc-01']]))
+  const editadas = [
+    { id: 'vieja', texto: 'sin ancla', inicio: 1, fin: 2 },
+    { id: 'mia', texto: 'mía', inicio: 0, fin: 1, ancla: { clip: 'esc-02', palabras: [{ t: 'mía', s: 2, e: 3 }] } }
+  ]
+  const codigo = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'bloques, oido, editadas = json.loads(sys.argv[2]), json.loads(sys.argv[3]), json.loads(sys.argv[4])',
+    'print(json.dumps([unir.subtitulos_de_clips(bloques, oido), unir.proyectar_subtitulos(editadas, bloques)]))'
+  ].join('\n')
+  const r = spawnSync(
+    python,
+    [
+      '-B',
+      '-X',
+      'utf8',
+      '-c',
+      codigo,
+      join(unir, '..'),
+      ...[bloques, porBloque, editadas].map((x) => JSON.stringify(x))
+    ],
+    { encoding: 'utf8', cwd: carpeta }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  const [auto, proyectadas] = JSON.parse(r.stdout) as SubtituloItem[][]
+  const ts = subtitulosDeClips(pos, oido)
+  assert.ok(ts.length >= 5, `${ts.length} líneas`)
+  assert.equal(
+    ts.some((s) => s.texto.includes('revés')),
+    false
+  )
+  assert.deepEqual(auto, ts)
+  assert.deepEqual(proyectadas, proyectarSubtitulos(editadas, pos))
+})
+
 /*
  * Los keyframes de transformación (#262). Con dos o más, `_kf_expr` daba un `if(…)` con comas que entraba sin comillas
  * en `colorchannelmixer=aa=` y partía el grafo: todo el export fallaba. La escala animada cambiaba el tamaño del cuadro
@@ -1754,3 +2078,210 @@ test('Desvanecer acaba en el final del clip recortado', { skip: !hay }, () => {
   const kfs = keyframesDeAnimacion('desvanecer', 1)
   comoElModelo('anim-desvanecer', kfs, [5, 10, 15, 20, 23], 0.8, { hasta: 0.8 })
 })
+
+/*
+ * El color del export (#283). Cada tramo pasa por Ut Video entre los dos FFmpeg de `hacer_tramo`; Ut Video guarda la
+ * matriz BT.601 si nadie le dice otra, y el que codifica pide BT.709. FFmpeg 6.1 solo cambia la etiqueta; desde el 8
+ * negocia el color y convierte de BT.601 a BT.709 de verdad: los colores saturados se corrían unos niveles de croma.
+ * Aquí se exportan barras de color al mismo tamaño de la salida (la escala no toca nada) y se compara la croma de un
+ * cuadro con la del clip. Con 6.1 la diferencia media es la de la compresión (0,02 niveles); con la conversión, 3,4.
+ */
+
+/** Los planos U y V del cuadro `n` (desde 0) de un MP4 de `ANCHO`×`ALTO` en yuv420p, tal como los guarda el archivo. */
+function croma(mp4: string, n: number): Uint8Array {
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-v', 'error', '-i', mp4, '-vf', `select=eq(n\\,${n})`],
+      ...['-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-']
+    ],
+    { maxBuffer: 64 * 1024 * 1024 }
+  )
+  assert.equal(r.status, 0, r.stderr?.toString())
+  assert.equal(r.stdout.length, (ANCHO * ALTO * 3) / 2, `el cuadro ${n} no tiene ${ANCHO}×${ALTO}`)
+  return new Uint8Array(r.stdout).subarray(ANCHO * ALTO)
+}
+
+for (const [caso, etiqueta] of [
+  ['sin etiqueta de color', ''],
+  ['etiquetado BT.709', ',setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709']
+] as const)
+  test(`el export no corre los colores de un clip ${caso}`, { skip: !hay }, () => {
+    const nombre = `color-${etiqueta ? 'bt709' : 'sin'}`
+    const r = exportar(
+      nombre,
+      1,
+      1,
+      30,
+      {},
+      false,
+      () => `smptebars=size=${ANCHO}x${ALTO}:rate=30:duration=1${etiqueta}`
+    )
+    const clip = join(carpeta, 'trabajo', nombre, 'clips', 'esc-01.mp4')
+    const a = croma(clip, 15)
+    const b = croma(r.mp4, 15)
+    let suma = 0
+    for (let i = 0; i < a.length; i++) suma += Math.abs(a[i] - b[i])
+    const d = suma / a.length
+    assert.ok(d <= 1, `la croma del export se aleja ${d.toFixed(2)} niveles de la del clip (máximo 1)`)
+  })
+
+/*
+ * Donde se cruzan las fases (Spec 22 con la 15.E, la 15.I y #285): una foto entre dos transiciones nuevas y con su
+ * animación, las líneas ancladas tras una transición con su propia duración, y el color de una unión que se arma aparte.
+ */
+
+/** Un proyecto con `esc-01`, la foto `imagen-1` (de `foto`, una fuente lavfi) y `esc-02`, de 1 s cada uno, exportado
+ *  como lo lanza el Editor. */
+function conFoto(nombre: string, clips: Record<string, object>, foto = `testsrc2=size=${ANCHO}x${ALTO}`, ext = 'png') {
+  const { proyecto } = proyectoConEscenas(nombre, [
+    { seg: 1, tono: 330 },
+    { seg: 1, tono: 660 }
+  ])
+  mkdirSync(join(proyecto, 'imagenes'), { recursive: true })
+  ffmpeg('-f', 'lavfi', '-i', foto, '-frames:v', '1', join(proyecto, 'imagenes', `foto.${ext}`))
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({
+      version: 2,
+      clips: Object.fromEntries(['esc-01', 'imagen-1', 'esc-02'].map((id) => [id, { hasta: 1, ...clips[id] }])),
+      fuentes: [{ id: 'imagen-1', ruta: `imagenes/foto.${ext}`, tipo: 'imagen' }],
+      orden: ['esc-01', 'imagen-1', 'esc-02'],
+      formato: 'vertical'
+    })
+  )
+  unirEditor(proyecto, nombre, '--formato', 'vertical')
+  return join(proyecto, 'out', `prueba-${nombre}.mp4`)
+}
+
+test('una foto entre dos transiciones nuevas: dura lo suyo y cada unión es la de la cuenta', { skip: !hay }, () => {
+  const corte = conFoto('foto-corte', {})
+  assert.equal(medir(corte).cuadros, 90)
+  const mp4 = conFoto('foto-uniones', { 'esc-01': { transicion: 'empuje' }, 'imagen-1': { transicion: 'zoom' } })
+  const m = medir(mp4)
+  // 3 s menos 0,35 de Empuje y 0,4 de Zoom, el largo de cada una sin `transicionDur`.
+  assert.ok(Math.abs(m.cuadros - 2.25 * 30) <= 1, `${m.cuadros} cuadros; la línea dura 2,25 s`)
+  assert.ok(Math.abs(m.audio - 2.25) < 0.05, `el audio dura ${m.audio} s`)
+  const foto = luma(corte, 45)
+  const cerca = (n: number, cuenta: Uint8Array, que: string) => {
+    const d = mad(luma(mp4, n), cuenta)
+    assert.ok(d <= 2, `${que}: MAD ${d.toFixed(2)} (máximo 2)`)
+  }
+  // Empuje: del cuadro 20 (0,65 s) en adelante, 11 cuadros. Entre las dos uniones, la foto quieta.
+  for (const k of [1, 5, 9])
+    cerca(20 + k, transicionEsperada('empuje', POR_DEFECTO.empuje, k, 11, luma(corte, 20 + k), foto), `empuje ${k}`)
+  cerca(34, foto, 'la foto')
+  // Zoom: del cuadro 38 (1,25 s) en adelante, 12 cuadros; sale la foto y entra `esc-02`.
+  for (const k of [1, 6, 11])
+    cerca(38 + k, transicionEsperada('zoom', POR_DEFECTO.zoom, k, 12, foto, luma(corte, 60 + k)), `zoom ${k}`)
+})
+
+test('una foto con su animación de clip se mueve como el modelo', { skip: !hay }, () => {
+  const foto = luma(join(carpeta, 'trabajo', 'foto-corte', 'out', 'prueba-foto-corte.mp4'), 45)
+  const kfs = [...keyframesDeAnimacion('acercar', 1), ...keyframesDeAnimacion('desvanecer', 1)]
+  const mp4 = conFoto('foto-animada', { 'imagen-1': { keyframes: kfs } })
+  assert.equal(medir(mp4).cuadros, 90)
+  for (const n of [0, 10, 20, 25]) {
+    const d = mad(luma(mp4, 30 + n), afin(foto, interpolarTransform(kfs, n / 30, undefined, 1)))
+    assert.ok(d <= 2, `cuadro ${n}: MAD ${d.toFixed(2)} contra el modelo (máximo 2)`)
+  }
+})
+
+for (const ext of ['png', 'jpg'])
+  test(`una foto ${ext} sale con sus colores, en BT.709 como el resto del video`, { skip: !hay }, () => {
+    // Verde: el color que más cambia entre BT.601 (Y 145, U 54, V 34) y BT.709 (Y 173, U 42, V 26).
+    const mp4 = conFoto(`foto-color-${ext}`, {}, 'color=c=0x00ff00:s=360x640', ext)
+    const y = media(luma(mp4, 45), { x: 0, y: 0, w: ANCHO, h: ALTO })
+    const uv = croma(mp4, 45)
+    const [u, v] = [uv.subarray(0, uv.length / 2), uv.subarray(uv.length / 2)].map(
+      (p) => p.reduce((a, b) => a + b, 0) / p.length
+    )
+    const cerca = (a: number, b: number) => Math.abs(a - b) <= 2
+    // El MP4 no cambia de parámetros en la foto: la croma de cada cuadro está donde la de los clips.
+    const lugares = spawnSync(
+      'ffprobe',
+      [
+        ...['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=chroma_location'],
+        ...['-of', 'default=nw=1:nk=1', mp4]
+      ],
+      { encoding: 'utf8' }
+    )
+    assert.deepEqual([...new Set(lugares.stdout.split(/\r?\n/).filter(Boolean))], ['left'])
+    assert.ok(cerca(y, 173) && cerca(u, 42) && cerca(v, 26), `Y ${y.toFixed(1)}, U ${u.toFixed(1)}, V ${v.toFixed(1)}`)
+  })
+
+test('las líneas ancladas van con su clip tras una transición nueva, con su duración o con otra', {
+  skip: !hay
+}, () => {
+  const { proyecto, clips } = proyectoConEscenas('ancladas-transicion', [
+    { seg: 3, tono: 330 },
+    { seg: 3, tono: 660 }
+  ])
+  const oye = {
+    'esc-01': [{ start: 0.4, end: 1.6, text: 'uno dos tres' }],
+    'esc-02': [{ start: 0.8, end: 2, text: 'hola mundo' }]
+  }
+  const sinUnion: Record<string, Partial<AjusteClip>> = { 'esc-01': { hasta: 3 }, 'esc-02': { hasta: 3 } }
+  const anclados = subtitulosDeClips(calcularPosiciones(clips, sinUnion as Record<string, AjusteClip>), oye)
+  for (const [union, dur] of [
+    [{ transicion: 'giro' }, 0.5],
+    [{ transicion: 'latigazo' }, 0.25],
+    [{ transicion: 'desenfoque', transicionDur: 0.9 }, 0.9]
+  ] as const) {
+    const ajustes: Record<string, Partial<AjusteClip>> = { ...sinUnion, 'esc-01': { hasta: 3, ...union } }
+    const linea = proyectarSubtitulos(anclados, calcularPosiciones(clips, ajustes as Record<string, AjusteClip>))
+    assert.deepEqual(
+      linea.map((s) => [s.texto, s.inicio]),
+      [
+        ['uno dos tres', 0.4],
+        ['hola mundo', Math.round((3 - dur + 0.8) * 100) / 100]
+      ]
+    )
+    // Las guardadas dicen dónde estaban sin la transición; el export las pone donde el Editor.
+    writeFileSync(
+      join(proyecto, 'recortes.json'),
+      JSON.stringify({ version: 2, clips: ajustes, formato: 'vertical', subtitulos: anclados })
+    )
+    unirOyendo(proyecto, 'ancladas-transicion', {})
+    assert.deepEqual(
+      subtitulosDelExport(proyecto),
+      linea.map((s) => ({ texto: s.texto, inicio: s.inicio, fin: s.fin, palabras: s.palabras }))
+    )
+  }
+})
+
+for (const [tipo, params] of [
+  ['zoom', { fuerza: 0 }],
+  ['desenfoque', { fuerza: 0 }],
+  ['giro', { fuerza: 0 }]
+] as const)
+  test(`una unión con ${tipo} no corre los colores y su tramo sale en BT.709`, { skip: !hay }, () => {
+    // Las mismas barras a los dos lados y sin fuerza: cada cuadro de la unión es el del clip. Uno va etiquetado y otro no.
+    const nombre = `color-union-${tipo}`
+    const etiqueta = ',setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709'
+    const r = exportar(
+      nombre,
+      2,
+      1,
+      30,
+      { 'esc-01': { transicion: tipo, transicionParams: params } },
+      false,
+      (i) => `smptebars=size=${ANCHO}x${ALTO}:rate=30:duration=1${i ? etiqueta : ''}`
+    )
+    const clip = croma(join(carpeta, 'trabajo', nombre, 'clips', 'esc-01.mp4'), 15)
+    const k0 = Math.floor((1 - DURA[tipo]) * 30 + 0.5)
+    for (const n of [k0 + 1, k0 + 6, k0 + 11]) {
+      const b = croma(r.mp4, n)
+      const d = clip.reduce((suma, v, i) => suma + Math.abs(v - b[i]), 0) / clip.length
+      assert.ok(d <= 1, `cuadro ${n}: la croma se aleja ${d.toFixed(2)} niveles de la del clip (máximo 1)`)
+    }
+    const color = spawnSync(
+      'ffprobe',
+      [
+        ...['-v', 'error', '-select_streams', 'v:0', '-show_entries'],
+        ...['stream=color_space,color_transfer,color_primaries', '-of', 'csv=p=0', r.mp4]
+      ],
+      { encoding: 'utf8' }
+    )
+    assert.equal(color.stdout.trim(), 'bt709,bt709,bt709')
+  })

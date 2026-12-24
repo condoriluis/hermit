@@ -22,10 +22,12 @@
  * `DICTADO_MINUTOS` (30 si no se pone) es el tope de cada quien al día (UTC); el creador no tiene. Sin llaves, nadie dicta.
  */
 import type { PanelDictado } from '../../shared/types.ts'
-import { type Env, Rechazo, apoya, delCreador, json, vigencia, CLAVE, EQUIPO, type Fila } from './index.ts'
+import { type Env, Rechazo, delCreador, json, type Fila } from './comun.ts'
+import { apoya, vigencia, CLAVE, EQUIPO } from './licencias.ts'
 
 const PROYECTOS = 'https://api.deepgram.com/v1/projects'
-const VIVO = 'https://api.deepgram.com/v1/listen?model=nova-3&language=multi&language_hint=es&smart_format=true&interim_results=true&endpointing=300'
+const VIVO =
+  'https://api.deepgram.com/v1/listen?model=nova-3&language=multi&language_hint=es&smart_format=true&interim_results=true&endpointing=300'
 export const MAX_SEGUNDOS = 80
 export const MAX_BYTES = 12 * 1024 * 1024
 /** Un dictado marcado abierto hace más que esto se da por perdido (se cayó el Worker que lo llevaba). */
@@ -74,7 +76,10 @@ export function enOrden(llaves: Llave[], agotadas: Map<string, number>): Llave[]
 }
 
 async function agotadasDe(env: Env): Promise<Map<string, number>> {
-  const { results } = await env.DB.prepare('SELECT id, agotada FROM dictado_llaves').all<{ id: string; agotada: number }>()
+  const { results } = await env.DB.prepare('SELECT id, agotada FROM dictado_llaves').all<{
+    id: string
+    agotada: number
+  }>()
   return new Map(results.map((r) => [r.id, r.agotada]))
 }
 
@@ -87,7 +92,8 @@ export interface Uso {
 /** Por qué no puede dictar ahora, o nada si puede. */
 export function impedimento(uso: Uso, tope: number, creador: boolean, ahora: number): string | undefined {
   if (uso.abierto && ahora - uso.abierto < ABIERTO_MS) return 'Ya tienes un dictado en curso.'
-  if (!creador && uso.segundos >= tope) return `Ya dictaste los ${Math.round(tope / 60)} minutos de hoy. Mañana tienes otros ${Math.round(tope / 60)}.`
+  if (!creador && uso.segundos >= tope)
+    return `Ya dictaste los ${Math.round(tope / 60)} minutos de hoy. Mañana tienes otros ${Math.round(tope / 60)}.`
 }
 
 /** El proyecto de Deepgram de cada llave (por su id): no cambia, así que se pregunta una vez por Worker. */
@@ -99,7 +105,8 @@ const proyectos = new Map<string, string>()
  * que contesta no se reenvía.
  */
 export async function saldoDe(l: Llave, pedir: typeof fetch = fetch): Promise<number | undefined> {
-  const balances = (await delProyecto<{ balances?: { amount?: unknown }[] }>(l, 'balances', 'el saldo', pedir))?.balances
+  const balances = (await delProyecto<{ balances?: { amount?: unknown }[] }>(l, 'balances', 'el saldo', pedir))
+    ?.balances
   return Array.isArray(balances) ? balances.reduce((n, b) => n + (Number(b.amount) || 0), 0) : undefined
 }
 
@@ -108,11 +115,26 @@ export async function saldoDe(l: Llave, pedir: typeof fetch = fetch): Promise<nu
  * las peticiones (`/v1/projects/{id}/usage/breakdown`, solo `listen`), o nada si no se pudo saber. Es lo que cobra, y
  * cuenta también lo que se haga con la llave fuera de Hermit.
  */
-export async function usoDe(l: Llave, desde: string, hasta: string, pedir: typeof fetch = fetch): Promise<{ segundos: number; peticiones: number } | undefined> {
+export async function usoDe(
+  l: Llave,
+  desde: string,
+  hasta: string,
+  pedir: typeof fetch = fetch
+): Promise<{ segundos: number; peticiones: number } | undefined> {
   const q = new URLSearchParams({ start: desde, end: hasta, endpoint: 'listen' })
-  const results = (await delProyecto<{ results?: { hours?: unknown; requests?: unknown }[] }>(l, `usage/breakdown?${q}`, 'el uso', pedir))?.results
+  const results = (
+    await delProyecto<{ results?: { hours?: unknown; requests?: unknown }[] }>(
+      l,
+      `usage/breakdown?${q}`,
+      'el uso',
+      pedir
+    )
+  )?.results
   if (!Array.isArray(results)) return undefined
-  return { segundos: Math.round(results.reduce((n, x) => n + (Number(x.hours) || 0), 0) * 3600), peticiones: results.reduce((n, x) => n + (Number(x.requests) || 0), 0) }
+  return {
+    segundos: Math.round(results.reduce((n, x) => n + (Number(x.hours) || 0), 0) * 3600),
+    peticiones: results.reduce((n, x) => n + (Number(x.requests) || 0), 0)
+  }
 }
 
 /** Lo que contesta Deepgram en `/v1/projects/{id}/<ruta>` del proyecto de la llave, o nada si no se pudo leer (`que`, para el registro). */
@@ -122,7 +144,7 @@ async function delProyecto<T>(l: Llave, ruta: string, que: string, pedir: typeof
     let proyecto = proyectos.get(l.id)
     if (!proyecto) {
       const r = await pedir(PROYECTOS, init)
-      if (!r.ok) return console.error(`Dictado: no se leyó el proyecto de ${l.nombre} (${r.status})`), undefined
+      if (!r.ok) return (console.error(`Dictado: no se leyó el proyecto de ${l.nombre} (${r.status})`), undefined)
       proyecto = ((await r.json()) as { projects?: { project_id?: string }[] }).projects?.[0]?.project_id
       if (!proyecto) return undefined
       proyectos.set(l.id, proyecto)
@@ -130,7 +152,7 @@ async function delProyecto<T>(l: Llave, ruta: string, que: string, pedir: typeof
     const r = await pedir(`${PROYECTOS}/${encodeURIComponent(proyecto)}/${ruta}`, init)
     if (!r.ok) {
       if (r.status === 404) proyectos.delete(l.id)
-      return console.error(`Dictado: no se leyó ${que} de ${l.nombre} (${r.status})`), undefined
+      return (console.error(`Dictado: no se leyó ${que} de ${l.nombre} (${r.status})`), undefined)
     }
     return (await r.json()) as T
   } catch {
@@ -153,12 +175,17 @@ export async function abrirDeepgram(
   agotadas: Map<string, number>,
   o: { abrir?: (valor: string) => Promise<Response>; saldo?: (l: Llave) => Promise<number | undefined> } = {}
 ) {
-  const abrir = o.abrir ?? ((valor: string) => fetch(VIVO, { headers: { Upgrade: 'websocket', Authorization: `Token ${valor}` } }))
+  const abrir =
+    o.abrir ?? ((valor: string) => fetch(VIVO, { headers: { Upgrade: 'websocket', Authorization: `Token ${valor}` } }))
   const saldo = o.saldo ?? ((l: Llave) => saldoDe(l))
   const minimo = saldoMinimoDe(env)
   const marcar = async (l: Llave) => {
     if (agotadas.has(l.id)) return
-    await env.DB.prepare('INSERT INTO dictado_llaves (id, agotada) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET agotada = excluded.agotada').bind(l.id, Date.now()).run()
+    await env.DB.prepare(
+      'INSERT INTO dictado_llaves (id, agotada) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET agotada = excluded.agotada'
+    )
+      .bind(l.id, Date.now())
+      .run()
     agotadas.set(l.id, Date.now())
   }
   let lleno = false
@@ -188,7 +215,12 @@ export async function abrirDeepgram(
     const ws = await intentar(l)
     if (ws) return ws
   }
-  throw new Rechazo(503, lleno ? 'El dictado está lleno ahora mismo. Intenta en un momento.' : 'El dictado no está disponible ahora. Intenta más tarde.')
+  throw new Rechazo(
+    503,
+    lleno
+      ? 'El dictado está lleno ahora mismo. Intenta en un momento.'
+      : 'El dictado no está disponible ahora. Intenta más tarde.'
+  )
 }
 
 /** Una fila de `dictado_uso` con el correo de quien dictó (ninguno para el creador). */
@@ -201,7 +233,11 @@ export interface FilaUso {
 }
 
 /** Lo dictado, por día y por persona (`PanelDictado`), de las filas de `dictado_uso`; un dictado abierto aún no suma. */
-export function resumenDictado(filas: FilaUso[], hoy: string, ahora: number): Pick<PanelDictado, 'dias' | 'personas' | 'enCurso'> {
+export function resumenDictado(
+  filas: FilaUso[],
+  hoy: string,
+  ahora: number
+): Pick<PanelDictado, 'dias' | 'personas' | 'enCurso'> {
   const dias = new Map<string, PanelDictado['dias'][number]>()
   const personas = new Map<string, PanelDictado['personas'][number]>()
   let enCurso = 0
@@ -212,7 +248,14 @@ export function resumenDictado(filas: FilaUso[], hoy: string, ahora: number): Pi
     d.segundos += f.segundos
     d.personas++
     dias.set(f.dia, d)
-    const p = personas.get(f.externo) ?? { externo: f.externo, email: f.email ?? null, segundos: 0, hoy: 0, dias: 0, ultimo: f.dia }
+    const p = personas.get(f.externo) ?? {
+      externo: f.externo,
+      email: f.email ?? null,
+      segundos: 0,
+      hoy: 0,
+      dias: 0,
+      ultimo: f.dia
+    }
     p.segundos += f.segundos
     p.dias++
     if (f.dia === hoy) p.hoy = f.segundos
@@ -227,14 +270,25 @@ export function resumenDictado(filas: FilaUso[], hoy: string, ahora: number): Pi
 }
 
 /** Opciones → Dictado: lo dictado en los últimos `DIAS_PANEL` días y cómo va cada llave. */
-export async function panelDictado(env: Env, llaves: Llave[], ahora = Date.now(), pedir: typeof fetch = fetch): Promise<PanelDictado> {
+export async function panelDictado(
+  env: Env,
+  llaves: Llave[],
+  ahora = Date.now(),
+  pedir: typeof fetch = fetch
+): Promise<PanelDictado> {
   const hoy = dia(ahora)
   const desde = dia(ahora - (DIAS_PANEL - 1) * 24 * 3600_000)
   const [{ results }, agotadas, deLlaves] = await Promise.all([
-    env.DB.prepare('SELECT u.externo, l.email, u.dia, u.segundos, u.abierto FROM dictado_uso u LEFT JOIN licencias l ON l.id = u.externo WHERE u.dia >= ?').bind(desde).all<FilaUso>(),
+    env.DB.prepare(
+      'SELECT u.externo, l.email, u.dia, u.segundos, u.abierto FROM dictado_uso u LEFT JOIN licencias l ON l.id = u.externo WHERE u.dia >= ?'
+    )
+      .bind(desde)
+      .all<FilaUso>(),
     agotadasDe(env),
     // El saldo antes que el uso: el primero deja sabido el proyecto de la llave.
-    Promise.all(llaves.map(async (l) => ({ l, saldo: await saldoDe(l, pedir), uso: await usoDe(l, desde, hoy, pedir) })))
+    Promise.all(
+      llaves.map(async (l) => ({ l, saldo: await saldoDe(l, pedir), uso: await usoDe(l, desde, hoy, pedir) }))
+    )
   ])
   return {
     tope: topeDe(env) / 60,
@@ -253,7 +307,8 @@ export async function panelDictado(env: Env, llaves: Llave[], ahora = Date.now()
 }
 
 export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
-  if (url.pathname !== '/dictado' && url.pathname !== '/dictado/vivo' && url.pathname !== '/dictado/admin') return json({ error: 'No existe' }, 404)
+  if (url.pathname !== '/dictado' && url.pathname !== '/dictado/vivo' && url.pathname !== '/dictado/admin')
+    return json({ error: 'No existe' }, 404)
   // Sin cuenta es lo mismo que sin apoyo: no dicta.
   const q = await quien(req, env).catch((e) => {
     if (e instanceof Rechazo && e.status === 401) return undefined
@@ -275,7 +330,9 @@ export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url
   }
   const ahora = Date.now()
   const hoy = dia(ahora)
-  const uso = (await env.DB.prepare('SELECT segundos, abierto FROM dictado_uso WHERE externo = ? AND dia = ?').bind(q.externo, hoy).first<Uso>()) ?? { segundos: 0, abierto: 0 }
+  const uso = (await env.DB.prepare('SELECT segundos, abierto FROM dictado_uso WHERE externo = ? AND dia = ?')
+    .bind(q.externo, hoy)
+    .first<Uso>()) ?? { segundos: 0, abierto: 0 }
   const tope = topeDe(env)
   const agotadas = await agotadasDe(env)
   if (url.pathname === '/dictado')
@@ -285,7 +342,12 @@ export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url
       ...(q.creador
         ? {
             llaves: await Promise.all(
-              llaves.map(async (l) => ({ nombre: l.nombre, fin: l.fin, saldo: (await saldoDe(l)) ?? null, agotada: agotadas.has(l.id) ? new Date(agotadas.get(l.id)!).toISOString() : null }))
+              llaves.map(async (l) => ({
+                nombre: l.nombre,
+                fin: l.fin,
+                saldo: (await saldoDe(l)) ?? null,
+                agotada: agotadas.has(l.id) ? new Date(agotadas.get(l.id)!).toISOString() : null
+              }))
             )
           }
         : {})
@@ -294,7 +356,9 @@ export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url
   const no = impedimento(uso, tope, q.creador, ahora)
   if (no) throw new Rechazo(429, no)
   const remoto = await abrirDeepgram(env, llaves, agotadas)
-  await env.DB.prepare('INSERT INTO dictado_uso (externo, dia, segundos, abierto) VALUES (?, ?, 0, ?) ON CONFLICT (externo, dia) DO UPDATE SET abierto = excluded.abierto')
+  await env.DB.prepare(
+    'INSERT INTO dictado_uso (externo, dia, segundos, abierto) VALUES (?, ?, 0, ?) ON CONFLICT (externo, dia) DO UPDATE SET abierto = excluded.abierto'
+  )
     .bind(q.externo, hoy, ahora)
     .run()
   const [cliente, servidor] = Object.values(new WebSocketPair())
@@ -375,7 +439,9 @@ export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number)
 
 /** Lo del cron: el uso de más de `GUARDAR_DIAS` días ya no sirve para nada. */
 export async function olvidarDictado(env: Env, ahora = Date.now()): Promise<void> {
-  await env.DB.prepare('DELETE FROM dictado_uso WHERE dia < ?').bind(dia(ahora - GUARDAR_DIAS * 24 * 3600_000)).run()
+  await env.DB.prepare('DELETE FROM dictado_uso WHERE dia < ?')
+    .bind(dia(ahora - GUARDAR_DIAS * 24 * 3600_000))
+    .run()
 }
 
 // ── Quién pide ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -411,11 +477,12 @@ export async function quien(req: Request, env: Env): Promise<Quien> {
   const fila =
     CLAVE.test(clave) && EQUIPO.test(equipo)
       ? await env.DB.prepare(
-          "SELECT l.estado, l.pagado_hasta, l.email, (SELECT v.id FROM licencias v WHERE v.email = l.email ORDER BY v.creada, v.id LIMIT 1) AS externo FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE l.clave = ? AND e.equipo = ?"
+          'SELECT l.estado, l.pagado_hasta, l.email, (SELECT v.id FROM licencias v WHERE v.email = l.email ORDER BY v.creada, v.id LIMIT 1) AS externo FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE l.clave = ? AND e.equipo = ?'
         )
           .bind(clave, equipo)
           .first<Pick<Fila, 'estado' | 'pagado_hasta' | 'email'> & { externo: string }>()
       : null
-  if (!fila || !vigencia(fila, Date.now()).activa) throw new Rechazo(401, 'Para dictar, abre Hermit con tu cuenta o tu apoyo.')
+  if (!fila || !vigencia(fila, Date.now()).activa)
+    throw new Rechazo(401, 'Para dictar, abre Hermit con tu cuenta o tu apoyo.')
   return { externo: fila.externo, creador: false, email: fila.email }
 }

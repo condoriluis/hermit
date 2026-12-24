@@ -4,20 +4,38 @@
  * entra con un corte o con la mezcla de su transición, como las une `unir.py` (xfade): a su hora, ni un cuadro antes,
  * y con los pesos de xfade. `paso` es un cuadro de pantalla de la reproducción: no sabe de React ni del navegador, y
  * así se prueba sin él (`reproduccion-clips.test.ts`).
+ *
+ * Una foto de la pista principal (una fuente declarada con `tipo: 'imagen'`, Spec 15.H) es un tramo quieto: su reloj es
+ * el de la pantalla, como el de un congelado, y se ve por la capa de imagen de su video (`Entorno.imagen`), un `<img>`
+ * encuadrado como la recorta el export. Abajo, lo puro de armar un video a mano (Spec 15.I): insertar en el cabezal
+ * (`insertarEnLinea`), la fuente nueva con su largo (`fuenteAlInsertar`) y el formato del primer video
+ * (`formatoAlInsertar`).
  */
 import { clamp } from '../../shared/formato'
 import {
   type AjusteClip,
   type AjusteColor,
+  ajusteBase,
   CORTE_SUTIL,
   type ClipRecorte,
   type CropClip,
+  calcularPosiciones,
+  clipsActivos,
   durPista,
+  type ExportPreset,
+  type FormatoVideo,
+  type FpsExport,
+  type FuenteDeclarada,
   factorDucking,
+  fuenteEn,
+  hastaAlInsertar,
+  idDeFuenteNueva,
   type KeyframeTransform,
   type LineaDeVoz,
   piezasDeAudio,
+  type ResolucionExport,
   type ResultadoPosiciones,
+  type TipoFuente,
   velocidadDe
 } from '../../shared/recortes'
 
@@ -38,6 +56,8 @@ export type SegProg = {
   /** La transición hacia el tramo siguiente (`''`: corte) y cuánto dura. */
   tipo: string
   tr: number
+  /** Una foto quieta (`src` es la imagen): corre con el reloj y se ve por la capa de imagen (`Entorno.imagen`). */
+  imagen?: true
 }
 
 /**
@@ -60,6 +80,7 @@ export function programaDe(
     const tipo = sutil ? 'fade' : e.transicion
     const src = fuente(e.c)
     const aj = ajustes[e.c.nombre]
+    const imagen = e.c.tipo === 'imagen'
     e.segs.forEach(([a, b], j) => {
       const ultimo = j === e.segs.length - 1
       out.push({
@@ -69,8 +90,10 @@ export function programaDe(
         fin: b,
         d: e.congelarEn !== undefined ? e.d : (b - a) / e.vel,
         vel: e.vel,
-        reversa: e.reversa,
-        congelarEn: e.congelarEn,
+        // Una foto no tiene reversa ni cuadro que congelar: siempre es la misma.
+        reversa: imagen ? false : e.reversa,
+        congelarEn: imagen ? undefined : e.congelarEn,
+        ...(imagen ? { imagen: true as const } : {}),
         crop: aj?.crop,
         color: aj?.color,
         keyframes: aj?.keyframes,
@@ -143,6 +166,11 @@ export type Entorno<V extends Video = Video> = {
   lienzo(v: V, efecto: Lienzo | null): void
   /** El volumen del audio de un clip en su segundo `localT` (volumen, mudo, fundidos). */
   gananciaClip(clipNombre: string, localT: number, dur: number): number
+  /**
+   * La capa de imagen de `v`: con `src`, una foto quieta que tapa a su video, con su misma imagen (opacidad,
+   * transformación, recorte, color, orden); `null`, se apaga y se ve el video.
+   */
+  imagen?(v: V, src: string | null): void
 }
 
 export const otro = (k: Cual): Cual => (k === 'a' ? 'b' : 'a')
@@ -335,8 +363,12 @@ export function sonidoExtra(
   return { srcT: a.inicio + local * vel, ganancia: vol * entrada * salida * factorDucking(a, !!o.vozActiva) }
 }
 
-/** El primer segundo de la fuente que suena en un tramo. */
-export const inicioDe = (s: SegProg) => (s.congelarEn !== undefined ? s.congelarEn : s.reversa ? s.fin - 0.04 : s.desde)
+/** El primer segundo de la fuente que suena en un tramo (una foto no tiene más que uno). */
+export const inicioDe = (s: SegProg) =>
+  s.imagen ? 0 : s.congelarEn !== undefined ? s.congelarEn : s.reversa ? s.fin - 0.04 : s.desde
+
+/** Si el tramo corre con el reloj de la pantalla, no con su video: un congelado, una reversa o una foto. */
+const quieto = (s: SegProg) => s.congelarEn !== undefined || s.reversa || !!s.imagen
 
 /** Cambia el archivo de `v` solo si es otro: volver a poner el mismo `src` lo descarga y lo decodifica de nuevo. */
 export function cargar(v: Video, src: string): boolean {
@@ -345,20 +377,34 @@ export function cargar(v: Video, src: string): boolean {
   return true
 }
 
+/**
+ * Pone en `v` lo que muestra el tramo `seg`: una foto va a su capa de imagen (`Entorno.imagen`), con el video quieto
+ * debajo; un video, a `v`, y la capa se apaga. `true` si `v` cambió de archivo (hay que esperar sus datos).
+ */
+export function ponerFuente<V extends Video>(env: Entorno<V>, v: V, seg: SegProg): boolean {
+  if (seg.imagen) {
+    env.imagen?.(v, seg.src)
+    v.pause()
+    return false
+  }
+  env.imagen?.(v, null)
+  return cargar(v, seg.src)
+}
+
 /** El segundo del tramo (en tiempo de salida) que pone `v`. */
 export const localOutDe = (e: EstadoMotor, seg: SegProg, v: Video, ahora: number) =>
   clamp(transcurrido(e, seg, v, ahora), 0, seg.d)
 
 /** Lo mismo sin el tope del tramo: cuánto se pasó de su final (o le faltó) en el cuadro en que se releva. */
 function transcurrido(e: EstadoMotor, seg: SegProg, v: Video, ahora: number): number {
-  if (seg.congelarEn !== undefined) return (ahora - e.segT0) / 1000
+  if (seg.congelarEn !== undefined || seg.imagen) return (ahora - e.segT0) / 1000
   if (seg.reversa) return (ahora - e.revT0) / 1000
   return (v.currentTime - seg.desde) / seg.vel
 }
 
 /** Deja `v` listo para poner `seg`: su velocidad, su imagen y su volumen. */
 export function reponer<V extends Video>(env: Entorno<V>, v: V, gain = 1, seg?: SegProg, localOut = 0) {
-  v.playbackRate = seg && seg.congelarEn === undefined && !seg.reversa ? seg.vel : 1
+  v.playbackRate = seg && !quieto(seg) ? seg.vel : 1
   env.lienzo(v, null)
   v.style.maskImage = ''
   env.visual(v, seg, localOut, 1)
@@ -411,18 +457,18 @@ export function precargar<V extends Video>(e: EstadoMotor, p: SegProg[], env: En
   e.prep = prep
   nxt.pause()
   nxt.style.opacity = '0'
-  cargar(nxt, ns.src)
-  nxt.currentTime = inicioDe(ns)
+  ponerFuente(env, nxt, ns)
+  if (!ns.imagen) nxt.currentTime = inicioDe(ns)
 }
 
 /** Pone en `nxt` el tramo `ns`, que entra ahora: si `precargar` ya lo dejó listo, no se toca. */
-export function entrar(e: EstadoMotor, nxt: Video, ns: SegProg) {
+export function entrar<V extends Video>(e: EstadoMotor, env: Entorno<V>, nxt: V, ns: SegProg) {
   if (e.prep !== `${e.i + 1}|${ns.src}|${inicioDe(ns)}`) {
-    cargar(nxt, ns.src)
-    nxt.currentTime = inicioDe(ns)
+    ponerFuente(env, nxt, ns)
+    if (!ns.imagen) nxt.currentTime = inicioDe(ns)
   }
   e.prep = ''
-  nxt.playbackRate = ns.congelarEn === undefined && !ns.reversa ? ns.vel : 1
+  nxt.playbackRate = quieto(ns) ? 1 : ns.vel
 }
 
 const suave = (a: number, b: number, x: number) => {
@@ -651,16 +697,16 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     // El tramo acaba en su segundo `d` de salida (o al acabarse su video), y su unión empieza `tr` antes, como en
     // `unir.py`: si el relevo se adelanta, cada unión se come un trozo y la vista previa se adelanta al MP4.
     const restan = seg.d - localCur - medio - e.deuda
-    const acabo = restan <= 0 || (seg.congelarEn === undefined && !seg.reversa && cur.ended)
+    const acabo = restan <= 0 || (!quieto(seg) && cur.ended)
     const ns = p[e.i + 1]
     const nxt = env[otro(e.cur)]
     if (ns && seg.tr > 0 && (acabo || restan <= seg.tr)) {
       pagar(e, transcurrido(e, seg, cur, ahora) - (seg.d - seg.tr))
-      entrar(e, nxt, ns)
+      entrar(e, env, nxt, ns)
       reponer(env, nxt, 0, ns, 0)
       e.segT0 = ahora
       e.revT0 = ahora
-      if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
+      if (!quieto(ns)) void nxt.play().catch(() => {})
       // Como xfade: lo que entra se desliza o se abre encima de lo que sale; en `circleclose` lo que sale se cierra
       // encima de lo que entra.
       if (seg.tipo === 'circleclose') apilar(cur, nxt)
@@ -673,11 +719,11 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     } else if (acabo) {
       if (!ns) return 'fin'
       pagar(e, transcurrido(e, seg, cur, ahora) - seg.d)
-      entrar(e, nxt, ns)
+      entrar(e, env, nxt, ns)
       reponer(env, nxt, env.gananciaClip(ns.clipNombre, 0, ns.d), ns, 0)
       e.segT0 = ahora
       e.revT0 = ahora
-      if (ns.congelarEn === undefined && !ns.reversa) void nxt.play().catch(() => {})
+      if (!quieto(ns)) void nxt.play().catch(() => {})
       else nxt.pause()
       retirar(env, cur)
       apilar(nxt, cur)
@@ -706,4 +752,158 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
     e.blend = false
   }
   return 'sigue'
+}
+
+/* ---------- Armar a mano (Spec 15.I) ---------- */
+
+/** Lo que mide el servidor de un video importado (`MedioImportado`): su tamaño y sus cuadros por segundo. */
+export type MedidaVideo = { ancho?: number; alto?: number; fps?: number }
+
+/** Un cabezal a menos de esto de una unión entra en ella: no parte un clip para dejar un pedazo que no se ve. */
+const EN_UNION = 0.05
+
+/**
+ * La fuente declarada de un video o una foto que entra en la pista principal, y lo que dura en ella (`hasta`): una foto,
+ * lo mismo que «Pasar a video» (`SEGUNDOS_VIDEO.porDefecto`, por `hastaAlInsertar`); un video, su largo entero.
+ * `usados`: los ids que ya hay, que la nueva no repite. `hasta` falta si un video no tiene largo (no entra).
+ */
+export function fuenteAlInsertar(
+  m: { tipo: TipoFuente; src: string; duracion: number },
+  usados: Iterable<string>
+): { fuente: FuenteDeclarada; hasta: number | undefined } {
+  return {
+    fuente: { id: idDeFuenteNueva(m.tipo, usados), ruta: m.src, tipo: m.tipo },
+    hasta: hastaAlInsertar(m.tipo, m.tipo === 'video' ? m.duracion : undefined)
+  }
+}
+
+/** Los ajustes de un clip como los guarda el Editor: los suyos, o los que trae del servidor. */
+function ajusteDeClip(c: ClipRecorte): AjusteClip {
+  const { nombre: _n, ruta: _r, duracion: _d, tipo: _t, mtime: _m, finAuto: _f, voz: _v, ...ajuste } = c
+  return { ...ajusteBase(), ...ajuste }
+}
+
+/**
+ * Inserta en el segundo `t` de la línea la pieza `pieza` (una fuente nueva de la pista principal, con lo que dura),
+ * como «insertar en el cabezal» de un editor de video: el clip que está debajo se parte ahí y la pieza entra en medio;
+ * lo que sigue se corre lo que ella dura. Su segunda mitad es una copia del clip (`fuente`) desde ese segundo de su
+ * fuente, con lo que le quedaba (sus cortes, su transición de salida, su fundido de salida). En una unión, o a un pelo de
+ * ella, no parte nada; después del final, va al final. Un congelado o una reversa no se parten: la pieza va detrás.
+ * `clips` son las fuentes de la línea sin la pieza. Devuelve los ajustes y el orden nuevos.
+ */
+export function insertarEnLinea(
+  clips: ClipRecorte[],
+  ed: { ajustes: Record<string, AjusteClip>; orden: string[] },
+  pieza: { id: string; hasta: number },
+  t: number
+): { ajustes: Record<string, AjusteClip>; orden: string[] } {
+  const base = clips.filter((c) => c.nombre !== pieza.id)
+  const pos = calcularPosiciones(base, ed.ajustes, ed.orden)
+  const orden = clipsActivos(base, ed.ajustes, ed.orden).map((c) => c.nombre)
+  const ajustes: Record<string, AjusteClip> = { ...ed.ajustes, [pieza.id]: { ...ajusteBase(), hasta: pieza.hasta } }
+  const poner = (lugar: number, siguen: string[] = []) => ({
+    ajustes,
+    orden: [...orden.slice(0, lugar), pieza.id, ...siguen, ...orden.slice(lugar)]
+  })
+  const i = pos.eff.findIndex((e, j) => t < pos.S[j] + e.d - EN_UNION)
+  if (i < 0) return poner(orden.length)
+  const e = pos.eff[i]
+  const nombre = e.c.nombre
+  const lugar = orden.indexOf(nombre)
+  const alEmpezar = t <= pos.S[i] + EN_UNION
+  if (alEmpezar && e.primero) return poner(lugar)
+  if (e.reversa || e.congelarEn !== undefined) return poner(lugar + 1)
+  // El segundo de su fuente donde se parte: el del cabezal, o el de su corte si el cabezal cae en él.
+  const s = Math.round((alEmpezar ? e.segs[0][0] : fuenteEn(e.segs, (t - pos.S[i]) * e.vel)) * 100) / 100
+  const aj = ed.ajustes[nombre] ?? ajusteDeClip(e.c)
+  const fuente = aj.fuente ?? nombre
+  let k = 1
+  while (ajustes[`${fuente}~p${k}`] || base.some((c) => c.nombre === `${fuente}~p${k}`)) k++
+  const copia = `${fuente}~p${k}`
+  const { transicionDur: _td, transicionParams: _tp, ...sinSalida } = aj
+  ajustes[nombre] = {
+    ...sinSalida,
+    hasta: s,
+    cortes: (aj.cortes ?? []).filter((c) => c.t < s - 0.01),
+    transicion: '',
+    fadeOut: 0
+  }
+  // La segunda mitad: su audio ya suena en la pista separada (que no se corre), así que la copia va muda.
+  ajustes[copia] = {
+    ...aj,
+    fuente,
+    desde: s,
+    cortes: (aj.cortes ?? []).filter((c) => c.t > s + 0.01),
+    fadeIn: 0,
+    audioSeparado: false,
+    silencio: aj.silencio || aj.audioSeparado
+  }
+  return poner(lugar + 1, [copia])
+}
+
+/** Los cuadros por segundo del export (`FpsExport`) más cercanos a los de un video. */
+const FPS_EXPORT: FpsExport[] = [24, 30, 60]
+
+/**
+ * El formato de un proyecto que se arma a mano al entrar su primer video: su forma (vertical, horizontal o cuadrado),
+ * la resolución de su lado corto y sus cuadros por segundo, los del export más cercanos. Lo demás del export se queda.
+ * `undefined` si no cambia: sin medida (una foto: manda el formato elegido al crear el proyecto) o si ya hay un video en
+ * la línea (`clips`: las fuentes sin la nueva). Se puede cambiar después, en «Exportar».
+ */
+export function formatoAlInsertar(
+  clips: Pick<ClipRecorte, 'tipo'>[],
+  medida: MedidaVideo | undefined,
+  actual: { formato?: FormatoVideo; exportar?: ExportPreset }
+): { formato: FormatoVideo; exportar: ExportPreset } | undefined {
+  const { ancho = 0, alto = 0, fps } = medida ?? {}
+  if (!(ancho > 0 && alto > 0) || clips.some((c) => c.tipo !== 'imagen')) return undefined
+  const forma = ancho / alto
+  const formato: FormatoVideo = Math.abs(forma - 1) < 0.05 ? 'cuadrado' : forma > 1 ? 'horizontal' : 'vertical'
+  const corto = Math.min(ancho, alto)
+  const resolucion: ResolucionExport = corto <= 720 ? '720p' : corto <= 1080 ? '1080p' : corto <= 1440 ? '1440p' : '4k'
+  const cuadros =
+    fps && fps > 0
+      ? FPS_EXPORT.reduce((mejor, f) => (Math.abs(f - fps) < Math.abs(mejor - fps) ? f : mejor))
+      : undefined
+  return { formato, exportar: { ...actual.exportar, resolucion, ...(cuadros ? { fps: cuadros } : {}) } }
+}
+
+/** Un video o una foto del proyecto, como lo lista la pestaña Proyecto del panel Medios: se vuelve a poner con «+». */
+export type MedioDeProyecto = { tipo: TipoFuente; src: string; nombre: string; duracion: number }
+
+/**
+ * Los videos y fotos que el proyecto declara (`fuentes`), uno por archivo y en su orden: borrar su clip de la línea no
+ * los quita (la fuente sigue declarada), así que de aquí se vuelven a poner. `clips`: las fuentes medidas de la línea,
+ * de donde sale lo que dura un video (0 si no se sabe); `nombres`: el de las fotos copiadas de «Mis imágenes», cuyo
+ * archivo se llama por su contenido. Sin nombre, el del archivo sin su extensión.
+ */
+export function mediosDelProyecto(
+  fuentes: FuenteDeclarada[] | undefined,
+  clips: Pick<ClipRecorte, 'nombre' | 'duracion'>[],
+  nombres: Record<string, string>
+): MedioDeProyecto[] {
+  const out: MedioDeProyecto[] = []
+  for (const f of fuentes ?? []) {
+    if (out.some((m) => m.src === f.ruta)) continue
+    const largos = fuentes
+      ?.filter((g) => g.ruta === f.ruta)
+      .map((g) => clips.find((c) => c.nombre === g.id)?.duracion ?? 0)
+    out.push({
+      tipo: f.tipo,
+      src: f.ruta,
+      nombre: nombres[f.ruta] ?? f.ruta.slice(f.ruta.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''),
+      duracion: f.tipo === 'video' ? Math.max(0, ...(largos ?? [])) : 0
+    })
+  }
+  return out
+}
+
+/** Si no hay nada que exportar: ningún tramo en la pista principal, ningún audio y ningún texto. */
+export const lineaVacia = (prog: unknown[], audios: unknown[], textos: unknown[]) =>
+  !prog.length && !audios.length && !textos.length
+
+/** Lo que el inspector ofrece para un clip: una foto es siempre la misma, así que no tiene velocidad, reversa ni congelado. */
+export function controlesDeClip(tipo: TipoFuente | undefined) {
+  const video = tipo !== 'imagen'
+  return { velocidad: video, reversa: video, congelar: video, duplicar: true }
 }

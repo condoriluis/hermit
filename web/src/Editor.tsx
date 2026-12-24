@@ -31,6 +31,7 @@ import type {
   EstiloSubtitulo,
   FiltroVisual,
   OverlayTexto,
+  SnapshotConFuentes,
   SnapshotEdicion,
   SubtituloItem
 } from './RecortesClip'
@@ -50,8 +51,10 @@ import {
   velocidadDe,
   vocesDelElenco,
   type EstadoPistaAudio,
+  type MedioImportado,
   type PistaAudio,
-  type PlantillaTexto
+  type PlantillaTexto,
+  type TipoFuente
 } from '../../shared/recortes'
 import {
   cortarAudioEnEdicion,
@@ -89,16 +92,31 @@ import {
   useMonitor
 } from './Monitor'
 import { ponerReferencia, useReferencia } from './Referencia'
-import { type Medio, type MedioAudio, PanelMedios } from './PanelMedios'
+import {
+  ACEPTA_IMPORTAR,
+  importarArchivo,
+  type Medio,
+  type MedioAudio,
+  type MedioFuente,
+  type MedioImagen,
+  PanelMedios
+} from './PanelMedios'
 import { Segmento } from './Segmento'
 import { usePortada } from './EditorPortada'
 import { type InfoPortada, PortadaClip } from './PortadaClip'
 import { InspectorVoz, useRegenerarVoz } from './PistaVoz'
-import { fuenteDeAudio } from './reproduccion-clips'
+import {
+  controlesDeClip,
+  formatoAlInsertar,
+  fuenteAlInsertar,
+  fuenteDeAudio,
+  insertarEnLinea,
+  mediosDelProyecto
+} from './reproduccion-clips'
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
-import { urlSesion } from './archivos'
+import { urlPieza, urlSesion } from './archivos'
 
 /**
  * La fase Video del estudio, la misma para todos los estilos: el monitor en vivo (`Monitor.tsx`) y la línea de tiempo
@@ -327,9 +345,111 @@ export function Editor(props: PropsDeVideo) {
     rec.seleccionar({ tipo: 'audio', id: nueva.id })
   }
 
+  // Armar a mano (Spec 15.I): lo de `rec` al momento, para insertar varias piezas seguidas (cada una espera su subida).
+  const recRef = useRef(rec)
+  recRef.current = rec
+  /**
+   * Pone un video o una foto del proyecto en la pista principal, en `t` (el cabezal si no se dice): la declara como
+   * fuente, parte el clip de debajo y entra ahí (`insertarEnLinea`), como lo haría `addMedia` del agente pero en el
+   * cabezal. Una foto dura los 6 s de «Pasar a video»; el primer video da el formato del proyecto (`formatoAlInsertar`).
+   * El cabezal pasa al final de la pieza: la siguiente entra detrás. Devuelve ese segundo.
+   */
+  function insertarPieza(
+    pieza: Pick<MedioImportado, 'src' | 'duracion' | 'ancho' | 'alto' | 'fps'> & { tipo: TipoFuente },
+    t?: number
+  ) {
+    const r = recRef.current
+    if (!r.datos) return t
+    const clips = r.datos.clips
+    const usados = [
+      ...clips.map((c) => c.nombre),
+      ...Object.keys(r.ajustes),
+      ...r.orden,
+      ...(r.fuentes ?? []).map((f) => f.id)
+    ]
+    const { fuente, hasta } = fuenteAlInsertar(pieza, usados)
+    if (!hasta) {
+      toast.error('No pude añadir el video', { descripcion: 'No sé cuánto dura.' })
+      return t
+    }
+    if (pieza.tipo === 'video') r.apuntarLargo(pieza.src, pieza.duracion)
+    const en = t ?? m.reloj.get()
+    r.mutar((p) => {
+      const linea = insertarEnLinea(clips, p, { id: fuente.id, hasta }, en)
+      const formato = formatoAlInsertar(clips, pieza.tipo === 'video' ? pieza : undefined, p)
+      return { ...p, ...linea, fuentes: [...((p as SnapshotConFuentes).fuentes ?? []), fuente], ...formato }
+    })
+    r.seleccionar({ tipo: 'clip', id: fuente.id })
+    // Dónde empezó: el inicio de su bloque (en una unión, ahí mismo). El cabezal va a su final.
+    const fin = Math.round((Math.min(en, duracionMostrada || en) + hasta) * 100) / 100
+    m.reloj.set(fin)
+    setVer(fin)
+    return fin
+  }
+
+  /** El nombre de las fotos copiadas de «Mis imágenes» en esta sesión (su archivo se llama por su contenido). */
+  const [nombresMedios, setNombresMedios] = useState<Record<string, string>>({})
+  /** Los videos y fotos que el proyecto declara, para la pestaña Proyecto: de ahí se vuelven a poner. */
+  const fuentesListadas = useMemo(
+    () =>
+      mediosDelProyecto(rec.fuentes, rec.datos?.clips ?? [], nombresMedios).map(({ tipo, ...m }) => ({
+        ...m,
+        medio: tipo,
+        url: urlPieza(rutaAudio(m.src))
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rec.fuentes, rec.datos?.clips, nombresMedios]
+  )
+  const ponerFuente = (m: MedioFuente, t?: number) =>
+    insertarPieza({ tipo: m.medio, src: m.src, duracion: m.duracion }, t)
+
+  /** Una foto de «Mis imágenes»: se copia al proyecto (por contenido) y entra en la pista principal. */
+  async function agregarImagen(medio: MedioImagen, t?: number) {
+    try {
+      const r = await api<{ imagen: { nombre: string; src: string } }>('/api/recortes/medio', {
+        sesion: sessionId,
+        origen: 'imagen',
+        id: medio.ruta
+      })
+      setNombresMedios((n) => ({ ...n, [r.imagen.src]: r.imagen.nombre }))
+      insertarPieza({ tipo: 'imagen', src: r.imagen.src, duracion: 0 }, t)
+    } catch (e) {
+      toast.error('No pude añadir la imagen', { descripcion: mensaje(e) })
+    }
+  }
+
+  /** Lo importado de la computadora: un video o una foto a la pista principal, un audio a las de audio. */
+  function ponerImportado(mi: MedioImportado, t?: number, carril?: number): number | undefined {
+    if (mi.medio !== 'audio') return insertarPieza({ ...mi, tipo: mi.medio }, t)
+    void agregarAudio(
+      { tipo: 'audio', origen: 'proyecto', nombre: mi.nombre, src: mi.src, duracion: mi.duracion },
+      t,
+      carril
+    )
+    return t
+  }
+
+  /** Archivos de la computadora soltados en la línea (o elegidos con «Importar»): se suben uno tras otro y entran en `t`. */
+  const [importando, setImportando] = useState(false)
+  const entradaArchivos = useRef<HTMLInputElement>(null)
+  async function soltarArchivos(archivos: File[], t?: number) {
+    setImportando(true)
+    let en = t
+    for (const archivo of archivos) {
+      try {
+        en = ponerImportado(await importarArchivo(sessionId, archivo), en)
+      } catch (e) {
+        toast.error(`No pude importar «${archivo.name}»`, { descripcion: mensaje(e) })
+      }
+    }
+    setImportando(false)
+  }
+
   /** Lo que se suelta en la línea de tiempo desde el panel Medios. */
   function soltarMedio(medio: Medio, t: number, donde: { carril?: number | 'voz'; union?: number }) {
     if (medio.tipo === 'audio') void agregarAudio(medio, t, typeof donde.carril === 'number' ? donde.carril : undefined)
+    else if (medio.tipo === 'imagen') void agregarImagen(medio, t)
+    else if (medio.tipo === 'fuente') ponerFuente(medio, t)
     else if (medio.tipo === 'texto') agregarTexto(medio.plantilla, t)
     else if (donde.union !== undefined) ponerTransicion(medio.valor, donde.union)
   }
@@ -355,9 +475,13 @@ export function Editor(props: PropsDeVideo) {
     fadeOut: c?.fadeOut ?? 0
   })
   // Las miniaturas de cada fuente (`TiraClip.tsx`): se piden de nuevo si cambia un clip (su nombre o su fecha).
+  // Un video recién puesto (Spec 15.I) solo existe para el servidor cuando se guarda su fuente: al guardarla, las tiras
+  // se vuelven a pedir y la suya empieza a armarse (y llega sola, como las demás).
+  const fuentesGuardadas = useRef('')
+  if (rec.estadoGuardado === 'guardado') fuentesGuardadas.current = (rec.fuentes ?? []).map((f) => f.id).join(',')
   const indicesTira = useTiras(
     `sesion=${sessionId}`,
-    rec.datos?.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|') ?? ''
+    `${rec.datos?.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|') ?? ''}#${fuentesGuardadas.current}`
   )
   const recPos = useMemo(
     () =>
@@ -383,7 +507,10 @@ export function Editor(props: PropsDeVideo) {
   )
   const vozSel = rec.seleccion?.tipo === 'voz' ? rec.seleccion : undefined
   const regenVoz = useRegenerarVoz(sessionId, async () => rec.dirty && (await rec.guardarAhora()))
-  const tieneEditorClips = !!rec.datos?.clips.length
+  // Un proyecto que declara sus fuentes se arma a mano: abre el Editor aunque esté vacío (Spec 15.I).
+  const tieneEditorClips = !!rec.datos?.clips.length || rec.datos?.fuentes !== undefined
+  const proyectoVacio =
+    rec.datos?.fuentes !== undefined && !rec.datos.clips.length && !rec.audios.length && !rec.textos.length
   const enVistaEditor = tieneEditorClips && vistaClips === 'editor'
 
   // El estudio lo sabe para esconder el chat mientras se edita a mano (y soltarlo al volver a las otras vistas).
@@ -1043,7 +1170,8 @@ export function Editor(props: PropsDeVideo) {
     // es la de lo que suena: en una escena con voz generada, el MP4 de su voz (`fuenteDeAudio`), como separada.
     const base = recPos
       ? piezasDeAudio(recPos, rec.ajustes)
-          .filter((pz) => !rec.audios.some((a) => a.origenClip === pz.nombre))
+          // Una foto de la pista principal no suena: no lleva fila de audio (Spec 15.I).
+          .filter((pz) => recPos.eff[pz.i].c.tipo !== 'imagen' && !rec.audios.some((a) => a.origenClip === pz.nombre))
           .map((pz): AudioClip => {
             const e = recPos.eff[pz.i]
             const aj = rec.ajustes[pz.nombre]
@@ -1643,6 +1771,8 @@ export function Editor(props: PropsDeVideo) {
     setGenerandoSubs(true)
     setErrorSubs('')
     try {
+      // El servidor pone las líneas sobre el montaje guardado (Spec 15.E): lo que falte por guardar va antes.
+      if (rec.dirty && !(await rec.guardarAhora())) throw new Error('No pude guardar la edición antes de subtitular.')
       const r = await api<{ ok: boolean; idioma?: string; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', {
         sesion: sessionId
       })
@@ -1714,6 +1844,7 @@ export function Editor(props: PropsDeVideo) {
         onToggleBloquearAudio: toggleBloquearAudio,
         onAgregarTexto: () => agregarTexto(),
         onSoltarMedio: soltarMedio,
+        onSoltarArchivos: (archivos, t) => void soltarArchivos(archivos, t),
         onAbrirSubtitulos: () => {
           setSubsAbierto((v) => !v)
           if (!subSel && rec.subtitulos.length) rec.seleccionar({ tipo: 'sub', id: rec.subtitulos[0].id })
@@ -2016,6 +2147,11 @@ export function Editor(props: PropsDeVideo) {
                 else if (selUnion !== undefined) ponerTransicion(v, selUnion)
               }}
               unionElegida={selUnion !== undefined}
+              onImagen={(medio) => void agregarImagen(medio)}
+              onImportado={(mi) => void ponerImportado(mi)}
+              abrirProyecto={enVistaEditor && proyectoVacio}
+              fuentes={fuentesListadas}
+              onFuente={(medio) => ponerFuente(medio)}
             />
           }
           voces={rec.voces}
@@ -3066,6 +3202,8 @@ export function Editor(props: PropsDeVideo) {
               const ajSel =
                 rec.ajustes[clipNombreSel] ?? ajusteVacio(rec.datos?.clips.find((c) => c.nombre === clipNombreSel))
               const clipDatos = rec.datos?.clips.find((c) => c.nombre === (ajSel.fuente ?? clipNombreSel))
+              // Una foto es siempre la misma: sin velocidad, reversa ni congelado (Spec 15.I).
+              const controles = controlesDeClip(clipDatos?.tipo)
               const bloqueSel = recPos?.eff.find((x) => x.c.nombre === clipNombreSel)
               const idxBloque = bloqueSel ? recPos!.eff.indexOf(bloqueSel) : -1
               const salidaIni = idxBloque >= 0 ? (recPos!.S[idxBloque] ?? 0) : 0
@@ -3125,46 +3263,52 @@ export function Editor(props: PropsDeVideo) {
 
                     {ajSel.congelarEn === undefined && (
                       <div className="rec-seccion">
-                        <label className="rec-campo">
-                          <span className="rec-campo-fila">
-                            <span className="muted">Velocidad</span>
-                            <b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b>
-                          </span>
-                          <div className="rec-pills">
-                            {[0.5, 1, 1.5, 2].map((v) => (
-                              <button
-                                key={v}
-                                type="button"
-                                className={`rec-pill${Math.abs((ajSel.velocidad ?? 1) - v) < 0.02 ? ' activa' : ''}`}
-                                onClick={() => setClipAj({ velocidad: v })}
-                              >
-                                {v}×
-                              </button>
-                            ))}
-                          </div>
-                          <input
-                            type="range"
-                            min={0.25}
-                            max={4}
-                            step={0.05}
-                            value={ajSel.velocidad ?? 1}
-                            onChange={(e) => setClipAj({ velocidad: Number(e.target.value) })}
-                          />
-                        </label>
+                        {controles.velocidad && (
+                          <label className="rec-campo">
+                            <span className="rec-campo-fila">
+                              <span className="muted">Velocidad</span>
+                              <b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b>
+                            </span>
+                            <div className="rec-pills">
+                              {[0.5, 1, 1.5, 2].map((v) => (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  className={`rec-pill${Math.abs((ajSel.velocidad ?? 1) - v) < 0.02 ? ' activa' : ''}`}
+                                  onClick={() => setClipAj({ velocidad: v })}
+                                >
+                                  {v}×
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="range"
+                              min={0.25}
+                              max={4}
+                              step={0.05}
+                              value={ajSel.velocidad ?? 1}
+                              onChange={(e) => setClipAj({ velocidad: Number(e.target.value) })}
+                            />
+                          </label>
+                        )}
                         <div className="rec-pills">
-                          <button
-                            type="button"
-                            className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
-                            onClick={() => setClipAj({ reversa: !ajSel.reversa })}
-                          >
-                            <Icono de="reversa" /> Reversa
-                          </button>
+                          {controles.reversa && (
+                            <button
+                              type="button"
+                              className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
+                              onClick={() => setClipAj({ reversa: !ajSel.reversa })}
+                            >
+                              <Icono de="reversa" /> Reversa
+                            </button>
+                          )}
                           <button type="button" className="rec-pill" onClick={duplicarClipSel}>
                             <Icono de="duplicar" /> Duplicar
                           </button>
-                          <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
-                            <Icono de="congelar" /> Congelar
-                          </button>
+                          {controles.congelar && (
+                            <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
+                              <Icono de="congelar" /> Congelar
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -3718,6 +3862,11 @@ export function Editor(props: PropsDeVideo) {
           }
         }}
         editar={enVistaEditor ? editar : undefined}
+        vacia={
+          enVistaEditor && proyectoVacio
+            ? { onImportar: () => entradaArchivos.current?.click(), importando }
+            : undefined
+        }
         portada={
           enVistaEditor && portada.info ? <PortadaClip portada={portada.info} onAbrir={portada.abrir} /> : undefined
         }
@@ -3735,6 +3884,19 @@ export function Editor(props: PropsDeVideo) {
             ? (src) => `/api/recortes/onda?${new URLSearchParams({ sesion: sessionId, src }).toString()}`
             : undefined
         }
+      />
+      <input
+        ref={entradaArchivos}
+        type="file"
+        multiple
+        accept={ACEPTA_IMPORTAR}
+        hidden
+        aria-label="Importar videos, fotos o música de la computadora"
+        onChange={(e) => {
+          const f = [...(e.currentTarget.files ?? [])]
+          e.currentTarget.value = ''
+          if (f.length) void soltarArchivos(f)
+        }}
       />
     </>
   )
