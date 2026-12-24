@@ -37,7 +37,7 @@ async function pedir(path: string, body?: unknown): Promise<Response> {
   }
 }
 
-export async function api<T = any>(path: string, body?: unknown): Promise<T> {
+export async function api<T = unknown>(path: string, body?: unknown): Promise<T> {
   const res = await pedir(path, body)
   // Sin JSON es que el servidor no conoce la ruta: casi siempre, un cambio en server/ que aún no se ha reiniciado. Vite
   // contesta esas rutas con la página (200, HTML) o con un 404.
@@ -58,17 +58,31 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   return data
 }
 
+/** Lo que el navegador deja mandar con la página cerrándose, en total (64 KiB), con un margen. */
+const TOPE_AL_SALIR = 60_000
+let alSalir = 0
+
 /**
  * Manda algo sin esperar lo que conteste, y llega aunque la página se esté cerrando (`pagehide`). Va una sola vez, y nadie
- * se entera si falla: solo para lo que el servidor acaba haciendo por su cuenta.
+ * se entera si falla: solo para lo que el servidor acaba haciendo por su cuenta, o lo que se puede perder diciéndolo. Da
+ * `false` si no cabe: va como un pedido normal, que la página puede cortar al cerrarse.
  */
-export function avisarAlSalir(path: string, body: unknown): void {
+export function avisarAlSalir(path: string, body: unknown): boolean {
+  const cuerpo = JSON.stringify(body)
+  const bytes = new TextEncoder().encode(cuerpo).length
+  const cabe = alSalir + bytes <= TOPE_AL_SALIR
+  if (cabe) alSalir += bytes
   void fetch(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    keepalive: true
-  }).catch(() => {})
+    body: cuerpo,
+    ...(cabe ? { keepalive: true } : {})
+  })
+    .catch(() => {})
+    .finally(() => {
+      if (cabe) alSalir -= bytes
+    })
+  return cabe
 }
 
 /** Cómo contestó el servidor a una subida. Sin `datos` si no mandó JSON: cada quien pone su texto. */

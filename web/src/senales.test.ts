@@ -43,7 +43,7 @@ test('se entiende con los eventos de la ventana de siempre, en los dos sentidos'
 
   const llegan: unknown[] = []
   const oir = (e: Event) => llegan.push((e as CustomEvent).detail)
-  const nombres = ['hermit-recortes', 'hermit:cita', 'comunidad:abrir', 'hermit-envivo']
+  const nombres = ['hermit-recortes', 'hermit-cita', 'hermit-comunidad-abrir', 'hermit-envivo']
   for (const n of nombres) addEventListener(n, oir)
   const push = { type: 'recortes', proyecto: 'p', evento: 'timeline' } as const
   emitir('recortes', push)
@@ -95,12 +95,9 @@ test('un nombre o un dato equivocado no pasa el typecheck', () => {
 })
 
 test('en web/src, los avisos propios de la ventana pasan por senales.ts', () => {
-  // Los que aún van a mano, que está cambiando la Spec 23. Al pasarlos, salen de aquí.
-  const A_MANO = ['EstudioImagenes', 'MisImagenes']
   const carpeta = new URL('./', import.meta.url)
   const sueltos = readdirSync(carpeta, { recursive: true, encoding: 'utf8' })
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && f !== 'senales.ts')
-    .filter((f) => !A_MANO.includes(f.replace(/\.tsx$/, '')))
     .flatMap((f) => {
       const texto = readFileSync(new URL(f.replaceAll('\\', '/'), carpeta), 'utf8')
       // Un evento del navegador es una palabra en minúsculas («keydown»); un nombre con guion o dos puntos, o guardado en
