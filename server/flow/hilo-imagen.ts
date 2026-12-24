@@ -19,7 +19,10 @@ export function registroDeImagen(sessions: Pick<Sessions, 'list' | 'create' | 'r
     return {
       promptListo(preparado: PromptPreparado) {
         uso = preparado.uso
-        const literal = preparado.texto.split(/\r?\n/).map((linea) => `    ${linea}`).join('\n')
+        const literal = preparado.texto
+          .split(/\r?\n/)
+          .map((linea) => `    ${linea}`)
+          .join('\n')
         sessions.registrarImagen(id, { t: 'text', id: `prompt-${pedido.id}`, delta: `**El prompt**\n\n${literal}` })
       },
       terminar(error?: string, fin = Date.now()) {
@@ -27,7 +30,9 @@ export function registroDeImagen(sessions: Pick<Sessions, 'list' | 'create' | 'r
           sessions.registrarImagen(id, {
             t: 'text',
             id: `imagen-${pedido.id}`,
-            delta: pedido.origen ? `Imagen editada. [Abrir esta versión en el editor](${rutaEditorImagen(pedido.id)})` : `Imagen lista. [Abrirla en el editor](${rutaEditorImagen(pedido.id)})`
+            delta: pedido.origen
+              ? `Imagen editada. [Abrir esta versión en el editor](${rutaEditorImagen(pedido.id)})`
+              : `Imagen lista. [Abrirla en el editor](${rutaEditorImagen(pedido.id)})`
           })
         sessions.registrarImagen(id, { t: 'turn_end', at: fin, ok: !error, error, ...uso })
       }
@@ -37,7 +42,14 @@ export function registroDeImagen(sessions: Pick<Sessions, 'list' | 'create' | 'r
   return (base: ImagenEstudio, pedido: ImagenEstudio) => {
     let hilo = sessions.list().find((s) => s.imagenEstudio === base.id)
     const modelo = pedido.orquestador ?? base.orquestador
-    if (!hilo && modelo) hilo = sessions.create({ cardId: CARD_HISTORIAL_IMAGEN, imagenEstudio: base.id, title: tituloInicial(base.prompt, 'Imagen'), cwd, model: modelo })
+    if (!hilo && modelo)
+      hilo = sessions.create({
+        cardId: CARD_HISTORIAL_IMAGEN,
+        imagenEstudio: base.id,
+        title: tituloInicial(base.prompt, 'Imagen'),
+        cwd,
+        model: modelo
+      })
     return hilo ? turno(hilo.id, pedido) : undefined
   }
 }
