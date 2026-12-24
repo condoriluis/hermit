@@ -239,8 +239,10 @@ test('GET /api/recortes contesta los clips con la duración y la fecha de su arc
     })
   )
   const d = await json(`/api/recortes?${q()}`)
+  assert.match(d.huella, /^[0-9a-f]{16}$/)
   assert.deepEqual(d, {
     proyecto,
+    huella: d.huella,
     modo: 'clips',
     clips,
     audios: [],

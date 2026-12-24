@@ -224,13 +224,18 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
       const mias = [present, ...undo, ...redo, ...(dragBase ? [dragBase] : [])]
       const { juntas } = juntarEdiciones(state.saved, mias, suya, { clips, conAnclas })
       const pasos = juntas.slice(1)
+      // Un paso sobre algo que luego cambió el otro ya no deshace nada: se quita, y Ctrl+Z nunca se queda sin efecto.
+      const queCambian = (lista: SnapshotEdicion[]) => {
+        const claves = [...lista, juntas[0]].map(claveSnapshot)
+        return lista.filter((_, i) => claves[i] !== claves[i + 1])
+      }
       return {
         ...state,
         present: juntas[0],
         savedKey: claveSnapshot(suya),
         saved: suya,
-        undo: pasos.slice(0, undo.length),
-        redo: pasos.slice(undo.length, undo.length + redo.length),
+        undo: queCambian(pasos.slice(0, undo.length)),
+        redo: queCambian(pasos.slice(undo.length, undo.length + redo.length)),
         dragBase: dragBase ? pasos[pasos.length - 1] : null
       }
     }

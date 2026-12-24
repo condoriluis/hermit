@@ -340,6 +340,56 @@ test('JUNTAR sin nada pendiente: se ve lo guardado, no hay nada que guardar y lo
   assert.deepEqual(ids(st.present.textos), ['t1', 't2', 'txt-4'])
 })
 
+test('JUNTAR: deshacer nunca devuelve algo que el agente cambió a como estaba antes', () => {
+  const cambia = (dice: string) => ({
+    type: 'MUTAR' as const,
+    fn: (p: EdicionConFuentes) => ({
+      ...p,
+      textos: p.textos?.map((t) => (t.id === 't1' ? { ...t, texto: dice } : t))
+    })
+  })
+  const t1 = (st: ReturnType<typeof abierto>) => st.present.textos?.find((t) => t.id === 't1')?.texto
+  // Ya guardado lo de la persona, el agente cambia lo mismo: su paso sobre ese texto ya no deshace nada, y se va.
+  let st = editorClipsReducer(abierto(), conTexto(texto('mio')))
+  st = editorClipsReducer(st, cambia('Mío'))
+  st = editorClipsReducer(st, { type: 'MARCAR_GUARDADO' })
+  const suya = cambia('Del agente').fn(st.present)
+  st = editorClipsReducer(st, { type: 'JUNTAR', suya, clips: CLIPS, conAnclas: true })
+  assert.equal(st.undo.length, 1)
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual([t1(st), ids(st.present.textos)], ['Del agente', ['t1', 't2']])
+
+  // Sin guardar, a la vista queda lo de la persona, y deshacer da lo del agente y no lo de antes de los dos.
+  st = editorClipsReducer(editorClipsReducer(abierto(), cambia('Mío 1')), cambia('Mío 2'))
+  st = editorClipsReducer(st, {
+    type: 'JUNTAR',
+    suya: cambia('Del agente').fn(BASE),
+    clips: CLIPS,
+    conAnclas: true
+  })
+  assert.equal(t1(st), 'Mío 2')
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.equal(t1(st), 'Del agente')
+  assert.equal(st.undo.length, 0)
+  assert.equal(t1(editorClipsReducer(st, { type: 'REDO' })), 'Mío 2')
+})
+
+test('JUNTAR: si la persona había partido el clip que cambió el agente, deshacer no lo repite', () => {
+  const partido: EdicionConFuentes = {
+    ...BASE,
+    ajustes: {
+      ...BASE.ajustes,
+      'esc-01': ajuste({ hasta: 2 }),
+      'esc-01~p1': ajuste({ desde: 2, fuente: 'esc-01' })
+    },
+    orden: ['esc-01', 'esc-01~p1', 'esc-02', 'esc-03']
+  }
+  const suya = { ...BASE, ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ volumen: 0.3 }) } }
+  const { juntas } = juntarEdiciones(BASE, [BASE, partido], suya, { clips: CLIPS, conAnclas: true })
+  assert.deepEqual(juntas[1].ajustes, suya.ajustes)
+  assert.deepEqual(juntas[1].orden, ['esc-01', 'esc-02', 'esc-03'])
+})
+
 test('JUNTAR a mitad de un arrastre: sigue, y es un solo paso de deshacer', () => {
   let st = editorClipsReducer(abierto(), { type: 'ARRASTRE_INICIO' })
   const mover = (en: number) => ({
