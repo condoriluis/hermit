@@ -35,7 +35,11 @@ export const startGrok = (opts: AgentOptions): AgentRun => startAcp(SABOR, opts)
 function salidaModels(): Promise<string> {
   const exe = rutaAgente('grok')
   if (!exe) return Promise.resolve('')
-  return new Promise((ok) => execFile(exe, ['models'], { timeout: 30_000, windowsHide: true, env: entorno() }, (_e, salida) => ok(String(salida ?? ''))))
+  return new Promise((ok) =>
+    execFile(exe, ['models'], { timeout: 30_000, windowsHide: true, env: entorno() }, (_e, salida) =>
+      ok(String(salida ?? ''))
+    )
+  )
 }
 
 export const cuentaGrok = cuentaConVentana('grok', {
@@ -56,11 +60,34 @@ export const cuentaGrok = cuentaConVentana('grok', {
 export async function modelosGrok(): Promise<Model[]> {
   const exe = rutaAgente('grok')
   if (!exe || !(await cuentaGrok.cuenta()).conectada) return []
-  const r = new RpcLineas('Grok', exe, ['agent', 'stdio'], { cwd: process.cwd(), env: entorno() }, { alAvisar() {}, alPedir() {}, alCerrar() {} })
+  const r = new RpcLineas(
+    'Grok',
+    exe,
+    ['agent', 'stdio'],
+    { cwd: process.cwd(), env: entorno() },
+    { alAvisar() {}, alPedir() {}, alCerrar() {} }
+  )
   try {
-    const ini = await r.request('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'hermit', version: '1' } }, 60_000)
-    const modelos: { modelId: string; name?: string; _meta?: { reasoningEffort?: string; reasoningEfforts?: { value: string }[] } }[] = ini?._meta?.modelState?.availableModels ?? []
-    return modelos.map((m) => ({ id: `grok:${m.modelId}`, label: `Grok · ${m.name ?? m.modelId}`, efforts: (m._meta?.reasoningEfforts ?? []).map((e) => e.value), defaultEffort: m._meta?.reasoningEffort }))
+    const ini = await r.request(
+      'initialize',
+      {
+        protocolVersion: 1,
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientInfo: { name: 'hermit', version: '1' }
+      },
+      60_000
+    )
+    const modelos: {
+      modelId: string
+      name?: string
+      _meta?: { reasoningEffort?: string; reasoningEfforts?: { value: string }[] }
+    }[] = ini?._meta?.modelState?.availableModels ?? []
+    return modelos.map((m) => ({
+      id: `grok:${m.modelId}`,
+      label: `Grok · ${m.name ?? m.modelId}`,
+      efforts: (m._meta?.reasoningEfforts ?? []).map((e) => e.value),
+      defaultEffort: m._meta?.reasoningEffort
+    }))
   } catch {
     return []
   } finally {
