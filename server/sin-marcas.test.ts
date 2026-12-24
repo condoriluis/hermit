@@ -9,7 +9,7 @@
  *   llaman con las palabras aprobadas, sus ids son los de la tabla de medidas, y un id de antes que coincide con el de
  *   una red social solo queda como llave de `IDS_VIEJOS` (la que abre los proyectos guardados con él). Las 6
  *   animaciones de 22.C2 (y sus curvas) también: se llaman por lo que hacen, con las palabras aprobadas. Las redes
- *   salen de `RedId` (`shared/types.ts`), no de una lista escrita aquí.
+ *   salen de `RedId` (`shared/tipos/redes.ts`), no de una lista escrita aquí.
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -88,7 +88,7 @@ const APROBADOS = ['Nítido', 'Placa', 'Susurro', 'Marcador', 'Halo', 'Relieve',
 
 /** Los ids de las redes de Hermit, leídos del tipo `RedId`. */
 function redes(): string[] {
-  const tipos = readFileSync(join(RAIZ, 'shared', 'types.ts'), 'utf8')
+  const tipos = readFileSync(join(RAIZ, 'shared', 'tipos', 'redes.ts'), 'utf8')
   const linea = /export type RedId = ([^\n]+)/.exec(tipos)?.[1] ?? ''
   const ids = [...linea.matchAll(/'([a-z]+)'/g)].map((m) => m[1])
   assert.ok(ids.length >= 2, 'no encontré los ids de las redes en RedId')
