@@ -73,6 +73,12 @@ const APARTE = process.platform !== 'win32'
 export const exportando = { has: (proyecto: string) => corriendo.has(proyecto) }
 
 /**
+ * Las carpetas de los que se exportan ahora, para lo que borra archivos de los videos. La de uno de varios videos es
+ * `editor/<nombre>/`, dentro de la suya: quien pregunta por una carpeta mira también lo de dentro.
+ */
+export const proyectosExportando = (): string[] => [...corriendo.keys()]
+
+/**
  * Para el árbol entero de un export. En Windows, `taskkill /T /F`. En Mac y Linux, SIGTERM al grupo (FFmpeg y Node
  * acaban limpios, y Remotion cierra su Chrome) y, si a los 3 s algo sigue, SIGKILL.
  */

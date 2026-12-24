@@ -10,6 +10,7 @@
  * de verdad (ffmpeg), en una carpeta temporal.
  */
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import proceso from 'node:child_process'
 import {
   existsSync,
@@ -414,6 +415,74 @@ for (const [que, donde] of Object.entries(SIN_AGENTE)) {
     assert.ok(existsSync(e.video))
   })
 }
+
+test('la carpeta de un export del Editor se está escribiendo hasta que acaba, bien, mal o sin poder arrancar', async (t) => {
+  const e = escena(t)
+  const { exportDelEditor, proyectosExportando } = await import('./recortes/exportar.ts')
+  const unir = join(e.app, 'unir.py')
+  poner(unir)
+  poner(join(e.carpeta, 'clips', 'esc-01.mp4'))
+  const { lanzarRearme } = exportDelEditor({
+    unir,
+    planDelExport: async () =>
+      ({ card: e.card, estilo: 'estilo', nombre: 'uno', formato: 'vertical', salida: e.video }) as never,
+    regenerando: { has: () => false },
+    trabajaEnPieza: () => false,
+    finalDelEstilo: () => undefined
+  })
+  // `unir.py` no se lanza: acaba cuando lo dice la prueba.
+  const { spawn } = proceso
+  let hijo = new EventEmitter()
+  proceso.spawn = (() => (hijo = new EventEmitter())) as unknown as typeof proceso.spawn
+  syncBuiltinESMExports()
+  try {
+    for (const acaba of [
+      () => hijo.emit('close', 0),
+      () => hijo.emit('close', 1),
+      () => hijo.emit('error', new Error('no está'))
+    ]) {
+      assert.deepEqual(proyectosExportando(), [])
+      assert.deepEqual(await lanzarRearme(e.carpeta, 'estilo'), { ok: true })
+      assert.deepEqual(proyectosExportando(), [e.carpeta])
+      acaba()
+      await hasta('el final del export', () => !proyectosExportando().length)
+    }
+  } finally {
+    proceso.spawn = spawn
+    syncBuiltinESMExports()
+  }
+})
+
+test('el video al que se le ponen subtítulos se dice cuál es, y al fallar ya no', async (t) => {
+  const e = escena(t)
+  const { subtitulos } = await import('./subtitulos.ts')
+  // Sin Python no hay transcriptor: falla sin lanzar nada.
+  const s = subtitulos({ carpeta: () => e.carpeta, scripts: e.app, python: () => null, banderas: [] })
+  const req = Object.assign(Readable.from([Buffer.from('{"ruta":"out/final.mp4"}')]), { method: 'POST', headers: {} })
+  let alContestar: string[] = []
+  const res = {
+    writeHead: () => {
+      alContestar = s.subtitulando()
+      return res
+    },
+    end: () => {}
+  }
+  const url = new URL('/api/sessions/h/subtitulos', 'http://127.0.0.1')
+  assert.deepEqual(s.subtitulando(), [])
+  await s.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, url)
+  assert.deepEqual(alContestar, [e.video])
+  await hasta('el final de los subtítulos', () => !s.ocupado())
+  assert.deepEqual(s.subtitulando(), [])
+})
+
+test('el servidor le dice a la limpieza todo lo que escribe sin agente', () => {
+  // `server/index.ts` arranca la app: aquí solo se lee. Sin esto, quitar una fuente no haría fallar nada.
+  const codigo = readFileSync(new URL('./index.ts', import.meta.url), 'utf8')
+  const escribiendo = /const escribiendo = \(\) => \[([^\]]*)\]/.exec(codigo)?.[1] ?? ''
+  for (const fuente of ['carpetasRenderizando()', 'proyectosExportando()', 'subtitular.subtitulando()'])
+    assert.ok(escribiendo.includes(`...${fuente}`), fuente)
+  assert.match(codigo, /const publicar = redes\([^=]*\bescribiendo\b/)
+})
 
 test('un render sin agente en la carpeta de otro estilo no para la limpieza', async (t) => {
   const e = escena(t)

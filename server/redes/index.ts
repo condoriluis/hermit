@@ -140,7 +140,7 @@ export function redes(
   miniatura?: (imagen: string) => Promise<string>,
   previa?: (imagen: string) => Promise<string>,
   yt?: LecturaYoutube,
-  /** Dónde escribe Hermit ahora mismo sin agente (un render): de ahí no se borra nada. */
+  /** Dónde escribe Hermit ahora mismo sin agente (`server/index.ts`): de ahí no se borra nada. */
   escribiendo: () => string[] = () => []
 ) {
   // YouTube Shorts va con la conexión del canal de los videos largos (`server/youtube.ts`): sin ella no hay destino.

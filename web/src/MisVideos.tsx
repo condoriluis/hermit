@@ -208,12 +208,12 @@ export function MisVideos({
           onClose={() => setEliminar(false)}
           onConfirm={async () => {
             setFallo('')
-            const r = await api<{ borrados: number; quedan: number }>('/api/redes/eliminar', {
+            const r = await api<{ borrados: number; quedan: number; motivo?: string }>('/api/redes/eliminar', {
               rutas: programados.map((v) => v.ruta)
             })
             if (r.quedan)
               setFallo(
-                `${r.quedan === 1 ? 'Uno no se borró' : `${r.quedan} no se borraron`}: un agente trabaja en su carpeta, o Windows no lo dejó mover.`
+                `${r.quedan === 1 ? 'Uno no se borró' : `${r.quedan} no se borraron`}: ${r.motivo ?? 'un agente trabaja en su carpeta, o Windows no lo dejó mover'}.`
               )
             otraVuelta()
           }}

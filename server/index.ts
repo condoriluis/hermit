@@ -17,6 +17,7 @@ import { conectando } from './cuenta.ts'
 import { conectandoOpenCode } from './cuenta-opencode.ts'
 import { articulos } from './articulos.ts' // dónde publica la card de artículos
 import { recortes } from './recortes.ts' // recortar los clips de un video y rearmarlo
+import { proyectosExportando } from './recortes/exportar.ts'
 import { carpetasRenderizando, cerrarVigilantesOciosos, esperaDe, queFalta } from './etapas.ts' // panel de etapas
 import { trabajaEnPieza, videosDe } from './piezas.ts' // de comunidad y recortes
 import { folderOf } from './carpetas.ts'
@@ -150,16 +151,9 @@ const { miniatura, cuadro, previa: fotoPrevia } = miniaturas(join(APP, 'data', '
 const subirLargos = youtube(APP, sessions, cards, `http://127.0.0.1:${PORT}/api/youtube/oauth`, undefined, () =>
   catalogo.modelos()
 )
-const publicar = redes(
-  APP,
-  sessions,
-  cards,
-  broadcast,
-  miniatura,
-  fotoPrevia,
-  subirLargos?.lectura,
-  carpetasRenderizando
-) // redes
+// Dónde escribe Hermit ahora mismo sin agente: de ahí las redes no borran nada.
+const escribiendo = () => [...carpetasRenderizando(), ...proyectosExportando(), ...subtitular.subtitulando()]
+const publicar = redes(APP, sessions, cards, broadcast, miniatura, fotoPrevia, subirLargos?.lectura, escribiendo) // redes
 
 // Cada card de estilo enseña su último video terminado o su última imagen, en pequeño.
 const previa = previas(join(APP, 'data', 'previas'), cards, sessions) // previas de las cards
