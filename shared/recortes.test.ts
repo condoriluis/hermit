@@ -51,6 +51,7 @@ import {
   tramosDe,
   ajusteBase,
   anclarKeyframes,
+  animacionesQueChocan,
   anclarSubtitulo,
   ANIMACIONES_CLIP,
   aplicarAnimacion,
@@ -60,7 +61,11 @@ import {
   duracionAlElegir,
   duracionTransicion,
   interpolarTransform,
+  type GrupoAnimacion,
+  duracionAnimacion,
   keyframesDeAnimacion,
+  keyframesDeBloque,
+  largoDeAnimacion,
   type KeyframeTransform,
   limpiarAjuste,
   MIN_LINEA_SUB,
@@ -1175,6 +1180,101 @@ test('Desvanecer sigue al final del clip cuando se recorta; los keyframes suelto
   ]
   assert.deepEqual(anclarKeyframes(sueltos, 2), sueltos)
   cerca(interpolarTransform(sueltos, 1.5, undefined, 2).opacidad, 0.5)
+})
+
+test('22.E2: una animación más larga que su bloque suena entera en lo que queda, sin cambiar lo guardado', () => {
+  const kfs = [
+    { t: 1.5, rotacion: 20 },
+    ...keyframesDeAnimacion('acercar', 3),
+    ...keyframesDeAnimacion('golpe', 3),
+    ...keyframesDeAnimacion('desvanecer', 3)
+  ]
+  const guardado = structuredClone(kfs)
+  const tiempos = (largo: number, grupo?: string) =>
+    anclarKeyframes(kfs, largo)
+      .filter((k) => k.grupo === grupo)
+      .map((k) => k.t)
+  // En 1 s, Acercar (2 s) cabe en 1; Golpe (0,4) y Desvanecer (0,6) ya cabían.
+  assert.deepEqual(tiempos(1, 'acercar'), [0, 1])
+  assert.deepEqual(tiempos(1, 'golpe'), [0, 0.12, 0.4])
+  assert.deepEqual(tiempos(1, 'desvanecer'), [0.4, 1])
+  // En 0,3 s ya no cabe ninguna, y las tres acaban con el bloque.
+  assert.deepEqual(tiempos(0.3, 'acercar'), [0, 0.3])
+  assert.deepEqual(tiempos(0.3, 'golpe'), [0, 0.09, 0.3])
+  assert.deepEqual(tiempos(0.3, 'desvanecer'), [0, 0.3])
+  // Un keyframe suelto se queda donde estaba, como siempre.
+  assert.deepEqual(tiempos(0.3), [1.5])
+  assert.deepEqual(kfs, guardado)
+  cerca(interpolarTransform(keyframesDeAnimacion('acercar', 3), 1, undefined, 1).escala, 1.15)
+  cerca(interpolarTransform(keyframesDeAnimacion('desvanecer', 3), 0, undefined, 0.3).opacidad, 1)
+})
+
+test('22.E2: las de inicio suenan en el primer bloque del clip y las de salida en el último; las sueltas, en todos', () => {
+  const suelto: KeyframeTransform = { t: 0.5, rotacion: 20 }
+  let kfs: KeyframeTransform[] = [suelto]
+  for (const { id } of ANIMACIONES_CLIP) kfs = aplicarAnimacion(kfs, id, 3)
+  const grupos = (primero: boolean, ultimo: boolean) => [
+    ...new Set(keyframesDeBloque(kfs, primero, ultimo).map((k) => k.grupo ?? 'suelto'))
+  ]
+  const inicio = ANIMACIONES_CLIP.filter((a) => !a.salida).map((a) => a.id)
+  assert.deepEqual(grupos(true, false).sort(), ['suelto', ...inicio].sort())
+  assert.deepEqual(grupos(false, true).sort(), ['desvanecer', 'suelto'])
+  assert.deepEqual(keyframesDeBloque(kfs, false, false), [suelto])
+  assert.deepEqual(keyframesDeBloque(kfs, true, true), kfs)
+  // El largo que cuenta para cada una es el de su bloque; un clip que no se ve no tiene.
+  const c = { nombre: 'esc-01', duracion: 6 } as ClipRecorte
+  const { eff } = calcularPosiciones([c], { 'esc-01': { cortes: [{ t: 1 }, { t: 4 }], velocidad: 2 } })
+  assert.equal(largoDeAnimacion(eff, 'esc-01', 'golpe'), 0.5)
+  assert.equal(largoDeAnimacion(eff, 'esc-01', 'desvanecer'), 1)
+  assert.equal(largoDeAnimacion(eff, 'esc-02', 'golpe'), undefined)
+})
+
+test('22.E2: lo que dura una animación puesta es lo que cabe de lo guardado', () => {
+  const kfs = [...keyframesDeAnimacion('acercar', 3), ...keyframesDeAnimacion('desvanecer', 3)]
+  assert.equal(duracionAnimacion(kfs, 'acercar', 3), 2)
+  assert.equal(duracionAnimacion(kfs, 'acercar', 1.234), 1.23)
+  assert.equal(duracionAnimacion(kfs, 'desvanecer', 5), 0.6)
+  assert.equal(duracionAnimacion(kfs, 'golpe', 3), undefined)
+  assert.equal(duracionAnimacion(undefined, 'golpe', 3), undefined)
+})
+
+test('22.E2: Alejar choca con las otras que mueven el tamaño; las demás se suman', () => {
+  const choca = (a: GrupoAnimacion) => animacionesQueChocan(a).sort()
+  assert.deepEqual(choca('alejar'), ['acercar', 'aparecer', 'golpe'])
+  for (const a of ['acercar', 'golpe', 'aparecer'] as const) assert.deepEqual(choca(a), ['alejar'])
+  for (const a of ['temblor', 'desvanecer'] as const) assert.deepEqual(choca(a), [])
+  // Lo que se vería juntas: al acabar la otra, el tamaño ya es el normal y Alejar no se aleja de nada.
+  const escala = (ids: GrupoAnimacion[], t: number) =>
+    interpolarTransform(
+      ids.reduce<KeyframeTransform[]>((k, id) => aplicarAnimacion(k, id, 3), []),
+      t,
+      undefined,
+      3
+    ).escala
+  assert.ok(escala(['alejar'], 0.6) > 1.1)
+  for (const a of ['golpe', 'aparecer'] as const)
+    for (const orden of [
+      ['alejar', a],
+      [a, 'alejar']
+    ] as GrupoAnimacion[][])
+      cerca(escala(orden, 0.6), 1)
+  // Con Acercar, según el orden, salta de tamaño al empezar y al acabar: nunca hace las dos.
+  cerca(escala(['acercar', 'alejar'], 1), 1.15)
+  // Las que se suman hacen lo suyo: el golpe y, después, el acercamiento entero.
+  cerca(escala(['acercar', 'golpe'], 0.12), 1.12)
+  cerca(escala(['acercar', 'golpe'], 2), 1.15)
+})
+
+test('22.E2: cambiar la duración muchas veces no deforma la animación, y Desvanecer cabe en un clip que creció', () => {
+  let kfs = keyframesDeAnimacion('temblor', 3)
+  for (const d of [0.1, 0.35, 2, 0.1, 0.5]) kfs = retemporizarAnimacion(kfs, 'temblor', d, 3)
+  assert.deepEqual(kfs, keyframesDeAnimacion('temblor', 3))
+  // Puesto en un clip de 1 s que luego mide 4 s: 2 s de fundido, hasta su final de ahora.
+  const fuera = retemporizarAnimacion(keyframesDeAnimacion('desvanecer', 1), 'desvanecer', 2, 4)
+  assert.deepEqual(
+    fuera.map((k) => k.t),
+    [2, 4]
+  )
 })
 
 test('los keyframes de una animación solo mueven sus campos: las demás siguen su curso', () => {

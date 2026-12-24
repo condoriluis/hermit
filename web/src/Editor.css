@@ -54,8 +54,27 @@
 @keyframes trans-desenfoque { 0%, 10% { clip-path: inset(0 0 0 100%); filter: none; } 39% { clip-path: inset(0 0 0 50%); filter: blur(6px); } 70%, 100% { clip-path: inset(0); filter: none; } }
 .previa-trans-giro::after { animation: trans-giro 1.8s steps(6) infinite; }
 @keyframes trans-giro { 0%, 10% { transform: rotate(-120deg) scale(0); } 70%, 100% { transform: none; } }
+/* Las animaciones de un clip: su imagen (el cuadro en acento) hace lo suyo, exagerado para que se note en pequeño, y a
+   los 0,7 s va a medio efecto, como las transiciones. */
+.anim-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 5px; }
+.anim-opciones .entrada-opcion { flex-direction: column; gap: 4px; padding: 4px 4px 5px; font-size: 11px; }
+.anim-opciones .anim-previa { width: 100%; height: 32px; }
+.anim-previa::before { background: var(--panel-2); }
+.anim-previa::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--accent), var(--accent)) center / 26px 14px no-repeat; }
+.previa-anim-acercar::after { animation: anim-acercar 1.8s steps(8) infinite; }
+@keyframes anim-acercar { 0%, 10% { transform: none; } 70%, 100% { transform: scale(1.7); } }
+.previa-anim-alejar::after { animation: anim-alejar 1.8s steps(8) infinite; }
+@keyframes anim-alejar { 0%, 10% { transform: scale(1.7); } 70%, 100% { transform: none; } }
+.previa-anim-golpe::after { animation: anim-golpe 1.8s steps(3) infinite; }
+@keyframes anim-golpe { 0%, 28% { transform: none; } 38% { transform: scale(1.7); } 60%, 100% { transform: none; } }
+.previa-anim-temblor::after { animation: anim-temblor 1.8s steps(1) infinite; }
+@keyframes anim-temblor { 0%, 62%, 100% { transform: none; } 20% { transform: translate(9%, -9%); } 27% { transform: translate(-8%, 7%); } 34% { transform: translate(7%, 9%); } 41% { transform: translate(-6%, -7%); } 48% { transform: translate(4%, 5%); } }
+.previa-anim-aparecer::after { animation: anim-aparecer 1.8s steps(6) infinite; }
+@keyframes anim-aparecer { 0%, 10% { opacity: 0; transform: scale(0.7); } 70%, 100% { opacity: 1; transform: none; } }
+.previa-anim-desvanecer::after { animation: anim-desvanecer 1.8s steps(6) infinite; }
+@keyframes anim-desvanecer { 0%, 10% { opacity: 1; } 70%, 100% { opacity: 0; } }
 /* `!important`: gana al `running` de la muestra bajo el puntero en el panel Medios. */
-@media (prefers-reduced-motion: reduce) { .trans-previa::after { animation-play-state: paused !important; animation-delay: -0.7s; } }
+@media (prefers-reduced-motion: reduce) { .trans-previa::after, .anim-previa::after { animation-play-state: paused !important; animation-delay: -0.7s; } }
 
 /* La miniatura de una escena sin su cuadro renderizado: su primer cuadro, dibujado aquí. Su texto crece con él (cqw). */
 .cuadro { position: relative; container-type: inline-size; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }

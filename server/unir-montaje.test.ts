@@ -2031,14 +2031,16 @@ test('las animaciones valen lo mismo en el modelo y en unir.py, también Desvane
   // El mismo clip recortado a 1,8 s y alargado a 2,9 s: el fundido acaba en su nuevo final.
   for (const largo of [1.8, 2.9])
     for (const campo of ['opacidad', 'rotacion']) casos.push({ kfs, campo, def: def[campo], largo })
+  // En 0,3 s no caben: cada una se encoge a lo que queda, igual en los dos (22.E2).
+  for (const campo of ['escala', 'x', 'y', 'opacidad']) casos.push({ kfs, campo, def: def[campo], largo: 0.3 })
   mismaCuenta(casos)
-  // Sin Desvanecer, `anclar_keyframes` no mueve nada.
+  // Sin Desvanecer y con sitio de sobra, `anclar_keyframes` no mueve nada.
   const codigo = [
     'import json, sys',
     'sys.path.insert(0, sys.argv[1])',
     'import unir',
     'kfs = [{"t": 0, "opacidad": 1}, {"t": 2, "opacidad": 0, "grupo": "aparecer"}]',
-    'print(json.dumps([unir.anclar_keyframes(kfs, 1) is kfs, list(unir.GRUPOS_SALIDA)]))'
+    'print(json.dumps([unir.anclar_keyframes(kfs, 2) is kfs, list(unir.GRUPOS_SALIDA)]))'
   ].join('\n')
   const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stderr)

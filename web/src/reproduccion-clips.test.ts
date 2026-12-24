@@ -4,18 +4,24 @@
 // exporta `unir.py`: dónde empieza cada tramo y el color de cada cuadro de un fundido, como xfade.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { rutaPython } from '../../server/medios.ts'
 import {
   type AjusteClip,
   ajusteBase,
+  ANIMACIONES_CLIP,
+  aplicarAnimacion,
   CORTE_SUTIL,
   CURVAS_ANIM,
   type ClipRecorte,
   calcularPosiciones,
   type LadoTransicion,
+  type GrupoAnimacion,
   keyframesDeAnimacion,
+  type KeyframeTransform,
   PARAMS_TRANSICION,
   type ParamsTransicion,
   type PistaAudio,
@@ -1362,14 +1368,13 @@ test('22.D2: en la unión, una foto y una reversa siguen su propio reloj, no emp
   }
 })
 
-test('22.D2: Desvanecer acaba en el final del bloque también recortado, con cortes y con velocidad', () => {
+test('22.D2: Desvanecer acaba en el final del bloque también recortado y con velocidad', () => {
   const keyframes = keyframesDeAnimacion('desvanecer', 4)
   const casos: Partial<AjusteClip>[] = [
     { keyframes },
     { keyframes, hasta: 2.5 },
     { keyframes, desde: 1, quita: [[2, 2.5]] },
-    { keyframes, velocidad: 2 },
-    { keyframes, cortes: [{ t: 2 }] }
+    { keyframes, velocidad: 2 }
   ]
   for (const a of casos) {
     const pos = calcularPosiciones([clip('esc-01', 4)], { 'esc-01': a })
@@ -1661,4 +1666,125 @@ test('la unión se pinta cuando cada video ya lleva la imagen de su tramo, tambi
     mezcla(env, env.a, env.b, 0.5, tipo, 0, 0, p[0], p[1], 2.8, 0.2)
     assert.deepEqual(pintadas, [[p[0], p[1]]], tipo)
   }
+})
+
+/* ---------- Las animaciones de un clip partido (Spec 22.E2) ---------- */
+
+/** Los keyframes de un clip de 6 s con estas animaciones y uno suelto. */
+const animado = (ids: GrupoAnimacion[], largo = 6): KeyframeTransform[] =>
+  ids.reduce<KeyframeTransform[]>((k, id) => aplicarAnimacion(k, id, largo), [{ t: 0.5, rotacion: 12 }])
+
+/**
+ * Lo que de verdad anima `unir.py` en cada bloque de un proyecto: corre su `main` con el `recortes.json` y se queda con
+ * el grafo que arma, antes de exportar. De cada pieza, la escala, la posición y la opacidad en cada cuadro de `ts`.
+ */
+const ANIMA_EL_EXPORT = `
+import contextlib, os
+dir = Path(ENTRA["dir"])
+(dir / "clips").mkdir()
+subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=gray:s=64x64:r=30:d=6",
+                "-c:v", "libx264", "-preset", "ultrafast", str(dir / "clips" / "esc-01.mp4")], check=True)
+(dir / "recortes.json").write_text(json.dumps({"version": 2, "clips": {"esc-01": ENTRA["ajuste"]}}), encoding="utf-8")
+(dir / "fuentes.json").write_text(json.dumps([{"id": "esc-01", "ruta": str(dir / "clips" / "esc-01.mp4")}]), encoding="utf-8")
+class Listo(Exception):
+    pass
+armado = []
+def armar(*a, **k):
+    armado.append(de_verdad(*a, **k))
+    raise Listo
+de_verdad, unir.unir = unir.unir, armar
+unir.PROYECTO = dir
+sys.argv = ["unir.py", "v", "--estilo", "p", "--en", str(dir), "--post", "--resolucion", "720p",
+            "--fuentes", str(dir / "fuentes.json")]
+with contextlib.redirect_stdout(sys.stderr), contextlib.suppress(Listo):
+    unir.main()
+def valores(expr, d):
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", f"aevalsrc=exprs='{expr}':s=20:d={d}",
+                        "-f", "f64le", "-c:a", "pcm_f64le", "-"], capture_output=True, check=True)
+    import struct
+    return [x[0] for x in struct.iter_unpack("d", r.stdout)]
+def pieza(p, d):
+    f = ";".join(p)
+    def de(patron, base):
+        m = re.search(patron, f)
+        return valores(m[1].replace("(in-1)/30", "t"), d) if m else [base] * round(d * 20)
+    return {"escala": de(r"x0='362\\.0\\+\\(.*?\\)\\*720\\+\\(max\\(0\\.01,(.*?)\\)\\)\\*\\(-362", 1),
+            "x": de(r"x0='362\\.0\\+\\((.*?)\\)\\*720\\+", 0),
+            "opacidad": de(r"brightness='\\(16\\.5-16\\*\\((clip\\(.*?,0,1\\))\\)\\)/256", 1)}
+print(json.dumps([pieza(p, d) for p, d in zip(armado[0].video, ENTRA["duras"])]))
+`
+
+test('22.E2: en un clip partido, las de inicio suenan en su primer bloque y Desvanecer en el último, como en el MP4', {
+  skip: !hayPython || !hayFfmpeg
+}, () => {
+  const casos: Partial<AjusteClip>[] = [
+    { keyframes: animado(['acercar', 'golpe', 'temblor', 'aparecer', 'desvanecer']), cortes: [{ t: 2 }, { t: 4 }] },
+    // Los bloques de los lados miden menos que sus animaciones, y el clip va a 2×.
+    { keyframes: animado(['alejar', 'temblor', 'desvanecer']), cortes: [{ t: 1 }, { t: 5.2 }], velocidad: 2 },
+    // Recortado, con un pedazo quitado y un solo bloque: todas, en lo que queda.
+    { keyframes: animado(['acercar', 'desvanecer']), desde: 1, hasta: 2.4, quita: [[1.5, 1.8]] }
+  ]
+  for (const a of casos) {
+    // Sin el keyframe suelto en lo que se compara: los sueltos valen lo de por defecto y siguen como siempre.
+    const ajuste = { ...a, keyframes: a.keyframes?.filter((k) => k.grupo) }
+    const { eff, trans } = calcularPosiciones([{ ...clip('esc-01', 6), hasta: 0 }], { 'esc-01': ajuste })
+    const p = programaDe({ eff, trans }, { 'esc-01': ajuste }, (c) => c.ruta)
+    const dir = mkdtempSync(join(tmpdir(), 'hermit-animado-'))
+    try {
+      const duras = eff.map((e) => r2(e.d))
+      const mp4 = conUnir<Record<'escala' | 'x' | 'opacidad', number[]>[]>(ANIMA_EL_EXPORT, { dir, ajuste, duras })
+      assert.equal(mp4.length, eff.length)
+      for (const [i, e] of eff.entries()) {
+        const suyos = p.splice(0, e.segs.length)
+        let se = 0
+        for (const campo of ['escala', 'x', 'opacidad'] as const)
+          for (const [k, v] of mp4[i][campo].entries()) {
+            const t = k / 20
+            const s = suyos.findLast((x) => (x.enBloque ?? 0) <= t + 1e-9) as SegProg
+            const previa = motor.transformDe(s, t - (s.enBloque ?? 0))[campo]
+            assert.ok(Math.abs(previa - v) < 2e-3, `bloque ${i}, ${campo} en ${t} s: la previa ${previa}, el MP4 ${v}`)
+            if (Math.abs(v - (campo === 'x' ? 0 : 1)) > 1e-3) se++
+          }
+        // En los de en medio no se mueve nada; en los de los lados, sí.
+        const lado = i === 0 || i === eff.length - 1
+        assert.equal(se > 0, lado, `bloque ${i} de ${eff.length}`)
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+test('22.E2: al insertar en medio, la primera mitad se queda con las de inicio y la copia con las de salida', () => {
+  const clips = [clip('esc-01', 6)]
+  const keyframes = animado(ANIMACIONES_CLIP.map((a) => a.id))
+  const grupos = (k?: KeyframeTransform[]) => [...new Set((k ?? []).map((x) => x.grupo ?? 'suelto'))].sort()
+  const de = (kfs: KeyframeTransform[]) => {
+    const ed = { ajustes: { 'esc-01': { ...ajusteBase(), keyframes: kfs } }, orden: [] }
+    const r = motor.insertarEnLinea(clips, ed, { id: 'imagen-1', hasta: 2 }, 3)
+    return [r.ajustes['esc-01'].keyframes, r.ajustes[r.orden[2]].keyframes]
+  }
+  const [antes, copia] = de(keyframes)
+  assert.deepEqual(grupos(antes), ['acercar', 'alejar', 'aparecer', 'golpe', 'suelto', 'temblor'])
+  assert.deepEqual(grupos(copia), ['desvanecer', 'suelto'])
+  // Los sueltos, como siempre: los mismos en las dos.
+  const sueltos: KeyframeTransform[] = [{ t: 0.5, rotacion: 12 }]
+  assert.deepEqual(de(sueltos), [sueltos, sueltos])
+})
+
+test('22.E2: poner, cambiar o quitar una animación repinta el cuadro del cabezal sin moverlo', () => {
+  const de = (keyframes?: KeyframeTransform[], a: Partial<AjusteClip> = {}) => {
+    const ajustes = { 'esc-01': { ...a, keyframes } }
+    return motor.huellasDe(programaDe(calcularPosiciones([clip('esc-01', 4)], ajustes), ajustes, (c) => c.ruta))
+  }
+  const huellas = [
+    de(),
+    de(keyframesDeAnimacion('golpe', 4)),
+    de(keyframesDeAnimacion('golpe', 4, 0.8)),
+    de(keyframesDeAnimacion('temblor', 4))
+  ]
+  assert.equal(new Set(huellas.map((h) => h.movimiento)).size, huellas.length)
+  for (const h of huellas) assert.deepEqual([h.tramos, h.uniones], [huellas[0].tramos, huellas[0].uniones])
+  assert.deepEqual(de(keyframesDeAnimacion('golpe', 4)), huellas[1])
+  assert.notEqual(de(undefined, { desde: 1 }).tramos, huellas[0].tramos)
 })

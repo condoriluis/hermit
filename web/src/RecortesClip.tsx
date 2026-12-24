@@ -1569,17 +1569,17 @@ export function MonitorRecortes(props: {
     verFrame(f * durV)
   }
 
-  // Si cambian los ajustes, la vista previa se para: lo que sonaba ya no es lo que se ve. Si solo cambió una unión, se
-  // queda en su segundo (o en el final, si el video quedó más corto) y repinta su cuadro.
-  const { tramos, uniones } = useMemo(() => huellasDe(prog), [prog])
+  // Si cambian los ajustes, la vista previa se para: lo que sonaba ya no es lo que se ve. Si solo cambió una unión
+  // o un keyframe, se queda en su segundo (o en el final, si el video quedó más corto) y repinta su cuadro.
+  const { tramos, uniones, movimiento } = useMemo(() => huellasDe(prog), [prog])
   const tramosVistos = useRef<string>(undefined)
   useEffect(() => {
-    const soloUnion = tramosVistos.current === tramos
+    const mismosTramos = tramosVistos.current === tramos
     tramosVistos.current = tramos
     // Sonando, el segundo del cabezal: `pos` se repinta solo unas veces por segundo.
     const t = sonando ? (mo?.reloj.get() ?? pos) : pos
-    if (!soloUnion || sonando || enVivo) parar()
-    if (!soloUnion || enVivo) {
+    if (!mismosTramos || sonando || enVivo) parar()
+    if (!mismosTramos || enVivo) {
       setPos(0)
       if (barra.current) barra.current.style.width = '0%'
       return
@@ -1587,7 +1587,7 @@ export function MonitorRecortes(props: {
     if (t > total) onTiempo.current?.(total)
     pedirCuadro(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tramos, uniones])
+  }, [tramos, uniones, movimiento])
   useEffect(
     () => () => {
       cancelAnimationFrame(raf.current)
