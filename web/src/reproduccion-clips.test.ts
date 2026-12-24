@@ -741,12 +741,12 @@ test('la voz generada en la previa: el MP4 de la voz por tramos, y nada donde un
     ['revision/esc-02-voz.mp4', 0, 5, 4, 0.8, 'esc-02'],
     ['revision/esc-02-voz.mp4', 6, 8, 9, 0.8, 'esc-02']
   ])
-  // La línea 1 sin regenerar: su tramo (5,65–7,65 de salida) calla.
-  assert.deepEqual(ver(lineas([false, true])), [
-    ['revision/esc-02-voz.mp4', 0, 1.65, 4, 0.8, 'esc-02'],
-    ['revision/esc-02-voz.mp4', 3.65, 5, 7.65, 0.8, 'esc-02'],
-    ['revision/esc-02-voz.mp4', 6, 8, 9, 0.8, 'esc-02']
-  ])
+  // La línea 1 sin regenerar: su tramo (5,65–7,65 de salida) calla, y lo demás suena en su sitio.
+  const conMuda = motor.audiosDeVoz(pos, ajustes, clips, lineas([false, true]))
+  assert.deepEqual(
+    [4.5, 5.6, 5.7, 7.6, 7.7, 9.5].map((t) => motor.vozAlRecorrer(conMuda, t, pos.total)?.srcT ?? null),
+    [0.5, 1.6, null, null, 3.7, 6.5]
+  )
   // Separada o muda, la escena no suena por aquí (su pista separada ya es la voz).
   assert.deepEqual(ver(lineas([false, false]), { 'esc-02': { audioSeparado: true, silencio: true, volumen: 0 } }), [])
   assert.deepEqual(ver(lineas([false, false]), { 'esc-02': { silencio: true } }), [])
@@ -785,17 +785,84 @@ test('separada o enlazada, la voz calla igual sus líneas sin regenerar, aunque 
     pista('musica', { src: 'musica.mp3', origenClip: undefined, inicio: 0, fin: 30 }),
     pista('esc-01', { src: 'clips/esc-01.mp4', origenClip: 'esc-01', fin: 4 })
   ]
-  const ver = (ls: typeof lineas) =>
-    motor.audiosSinLineasMudas(audios, clips, ls).map((a) => [a.id, a.inicio, a.fin, a.en, a.fadeIn, a.fadeOut])
+  /** Lo que suena de la pista `id` en el segundo `t`: el de su fuente y su ganancia. */
+  const suena = (id: string, t: number) => {
+    const a = motor.audiosSinLineasMudas(audios, clips, lineas).find((x) => x.id === id)
+    return a ? redondo(motor.sonidoExtra(a, t, { total: 60 })) : null
+  }
   // La pista `a` (movida al segundo 10) pierde 1,65–2 de su fuente; la `b` (a 2×), 2–3,65, que en salida es 20–20,825.
-  assert.deepEqual(ver(lineas), [
-    ['a:0', 0, 1.65, 10, 0.2, 0],
-    ['b:0', 3.65, 8, 20.825, 0, 0.3],
-    ['musica', 0, 30, 0, 0.2, 0.3],
-    ['esc-01', 0, 4, 0, 0.2, 0.3]
-  ])
+  assert.deepEqual(suena('a', 11.6), { srcT: 1.6, ganancia: 1 })
+  assert.equal(suena('a', 11.7), null)
+  assert.equal(suena('b', 20.8), null)
+  assert.deepEqual(suena('b', 20.85), { srcT: 3.7, ganancia: 1 })
+  assert.deepEqual(suena('b', 22.85), { srcT: 7.7, ganancia: 0.5 })
+  // Las que no son esa voz, enteras.
+  assert.deepEqual(suena('musica', 2), { srcT: 2, ganancia: 1 })
+  assert.deepEqual(suena('esc-01', 2), { srcT: 2, ganancia: 1 })
   // Todo regenerado: las pistas quedan tal cual, con su id.
   assert.deepEqual(motor.audiosSinLineasMudas(audios, clips, [{ ...lineas[1], sinRegenerar: false }]), audios)
+})
+
+// Los fundidos de un clip (issue 346) son los de su bloque entero, como los `afade` de `unir.py`: un corte de dentro
+// (`quita`) no los empieza ni los acaba. `server/unir-montaje.test.ts` compara la misma ganancia con el MP4.
+test('un clip con cortes dentro entra y sale una sola vez, se reproduzca desde donde se reproduzca', () => {
+  for (const velocidad of [1, 2]) {
+    // De 4 s quedan 3: 0–0,5 y 1,5–4. El fundido de entrada pasa del primer tramo.
+    const aj = { hasta: 4, volumen: 0.8, fadeIn: 1, fadeOut: 0.8, velocidad, quita: [[0.5, 1.5]] as [number, number][] }
+    const pos = calcularPosiciones([clip('esc-01', 4)], { 'esc-01': aj })
+    const p = programaDe(pos, { 'esc-01': aj }, (c) => c.ruta)
+    const salidas = [0, p[0].d]
+    for (const desde of [0, 0.2, 0.7, 1.2]) {
+      const env = entorno()
+      const ganancias = new Map<VideoDePrueba, number>()
+      env.ganancia = (v, g) => ganancias.set(v, g)
+      env.gananciaClip = (seg, local) => motor.gananciaPropia(seg, aj, local)
+      const e = motor.arrancar(env, p, salidas, desde, 0)
+      assert.ok(e)
+      let cuadros = 0
+      for (let ahora = 0; ; ahora += CUADRO) {
+        // Al arrancar y en el cuadro de un corte, la ganancia es la de lo que ya entró.
+        const i: number = e.i
+        const t: number = salidas[i] + localOutDe(e, p[i], env[e.cur], ahora)
+        if (paso(e, p, env, ahora) === 'fin') break
+        if (e.i === i) {
+          const debe: number = 0.8 * Math.min(1, t) * Math.min(1, (pos.total - t) / 0.8)
+          const da: number = ganancias.get(env[e.cur]) ?? -1
+          assert.ok(
+            Math.abs(da - debe) < 1e-6,
+            `a ${velocidad}×, desde ${desde}, en ${t.toFixed(2)}: ${da} y no ${debe}`
+          )
+        }
+        cuadros++
+        env.a.avanzar(CUADRO)
+        env.b.avanzar(CUADRO)
+      }
+      assert.ok(Math.abs(cuadros / 60 - (pos.total - desde)) < 0.1, `sonó ${cuadros} cuadros`)
+    }
+  }
+})
+
+test('una línea de voz que calla no mueve los fundidos de la escena, enlazada o separada', () => {
+  // La línea calla en 0,5–1,5, dentro del fundido de entrada de 2 s, y otra hasta el final, dentro del de salida.
+  const clips: ClipRecorte[] = [{ ...clip('esc-01', 8), voz: 'revision/esc-01-voz.mp4' }]
+  const ajustes = { 'esc-01': { hasta: 8, fadeIn: 2, fadeOut: 2 } }
+  const lineas = [
+    { clip: 'esc-01', sinRegenerar: true, inicio: 0.5, fin: 1.5 },
+    { clip: 'esc-01', sinRegenerar: true, inicio: 7, fin: 8 }
+  ]
+  const pista: PistaAudio = {
+    ...{ id: 'sep-1', nombre: 'Audio esc-01', src: 'revision/esc-01-voz.mp4', inicio: 0, fin: 8, en: 0 },
+    ...{ volumen: 1, silencio: false, fadeIn: 2, fadeOut: 2, origenClip: 'esc-01' }
+  }
+  const pos = calcularPosiciones(clips, ajustes)
+  for (const [caso, audios] of [
+    ['enlazada', motor.audiosDeVoz(pos, ajustes, clips, lineas)],
+    ['separada', motor.audiosSinLineasMudas([pista], clips, lineas)]
+  ] as const) {
+    const en = (t: number) =>
+      audios.reduce((g, a) => g + (redondo(motor.sonidoExtra(a, t, { total: 8 }))?.ganancia ?? 0), 0)
+    assert.deepEqual([0.4, 1, 1.6, 4, 6.5, 7.5].map(en), [0.2, 0, 0.8, 1, 0.75, 0], caso)
+  }
 })
 
 test('la onda y el sonido al recorrer una escena con voz generada son los de su voz, enlazada o separada', () => {
