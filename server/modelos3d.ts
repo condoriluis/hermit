@@ -26,7 +26,10 @@ export function modelos3d(raiz: string, opciones: { python?: () => string } = {}
   function enElVisor() {
     try {
       const ruta = join(visor, 'lista.json')
-      return { ids: new Set((JSON.parse(readFileSync(ruta, 'utf8')) as { ids: string[] }).ids), v: Math.floor(statSync(ruta).mtimeMs) }
+      return {
+        ids: new Set((JSON.parse(readFileSync(ruta, 'utf8')) as { ids: string[] }).ids),
+        v: Math.floor(statSync(ruta).mtimeMs)
+      }
     } catch {
       return { ids: new Set<string>(), v: 0 }
     }
@@ -49,7 +52,13 @@ export function modelos3d(raiz: string, opciones: { python?: () => string } = {}
     if ((ids.every((id) => conVisor.ids.has(id)) && ultimo <= v) || firma === intentado) return
     armando = true
     intentado = firma
-    void ejecutar(opciones.python(), ['-B', '-X', 'utf8', join(raiz, 'scripts', 'modelos.py'), 'visor'], raiz, { HERMIT_SKILLS: dirname(raiz) }, 5 * 60_000).finally(() => {
+    void ejecutar(
+      opciones.python(),
+      ['-B', '-X', 'utf8', join(raiz, 'scripts', 'modelos.py'), 'visor'],
+      raiz,
+      { HERMIT_SKILLS: dirname(raiz) },
+      5 * 60_000
+    ).finally(() => {
       armando = false
       armada = null
     })
@@ -61,16 +70,34 @@ export function modelos3d(raiz: string, opciones: { python?: () => string } = {}
     const conVisor = enElVisor()
     for (const id of readdirSync(dir)) {
       try {
-        const ficha = JSON.parse(readFileSync(join(dir, id, 'modelo.json'), 'utf8')) as Omit<Modelo3D, 'id' | 'vista' | 'giro' | 'vuelta' | 'visor'>
-        const visor3d = conVisor.ids.has(id) ? `/api/modelos3d/visor/index.html?id=${encodeURIComponent(id)}&v=${conVisor.v}` : undefined
-        todos.push({ ...ficha, id, vista: url(id, 'vista.webp'), giro: url(id, 'vista.webm'), vuelta: url(id, 'vuelta.webm'), visor: visor3d })
+        const ficha = JSON.parse(readFileSync(join(dir, id, 'modelo.json'), 'utf8')) as Omit<
+          Modelo3D,
+          'id' | 'vista' | 'giro' | 'vuelta' | 'visor'
+        >
+        const visor3d = conVisor.ids.has(id)
+          ? `/api/modelos3d/visor/index.html?id=${encodeURIComponent(id)}&v=${conVisor.v}`
+          : undefined
+        todos.push({
+          ...ficha,
+          id,
+          vista: url(id, 'vista.webp'),
+          giro: url(id, 'vista.webm'),
+          vuelta: url(id, 'vuelta.webm'),
+          visor: visor3d
+        })
       } catch {
         // Una carpeta sin modelo.json (o a medio escribir) no es un modelo todavía.
       }
     }
-    if (todos.length) alDia(todos.map((m) => m.id), conVisor.v)
+    if (todos.length)
+      alDia(
+        todos.map((m) => m.id),
+        conVisor.v
+      )
     // Los más nuevos primero: lo último que se sumó es lo que más se busca.
-    return todos.sort((a, b) => (b.actualizado ?? '').localeCompare(a.actualizado ?? '') || a.nombre.localeCompare(b.nombre))
+    return todos.sort(
+      (a, b) => (b.actualizado ?? '').localeCompare(a.actualizado ?? '') || a.nombre.localeCompare(b.nombre)
+    )
   }
 
   function categorias(): Biblioteca3D['categorias'] {
@@ -94,11 +121,14 @@ export function modelos3d(raiz: string, opciones: { python?: () => string } = {}
   function respuesta() {
     if (!vigilante) {
       try {
-        vigilante = watch(largo(raiz), { recursive: true, persistent: false }, () => (armada = null)).on('error', () => {
-          armada = null
-          vigilante?.close()
-          vigilante = null
-        })
+        vigilante = watch(largo(raiz), { recursive: true, persistent: false }, () => (armada = null)).on(
+          'error',
+          () => {
+            armada = null
+            vigilante?.close()
+            vigilante = null
+          }
+        )
       } catch {
         // La carpeta aún no existe: sin guardar, hasta que exista.
       }
