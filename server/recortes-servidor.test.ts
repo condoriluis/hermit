@@ -1993,3 +1993,109 @@ test('una imagen encima: entra por la API, el GET la trae y avisa si falta su ar
     rmSync(trabajo, { recursive: true, force: true })
   }
 })
+
+/*
+ * El MP4 que deja el export de un proyecto armado a mano no es una fuente suya (issue 344). Aquí el montaje ya hecho va
+ * escrito a mano (`revision/transcripcion.txt`, la nota de `unir.py`); el export entero, en `recortes-rearmar.test.ts`.
+ */
+async function armado(trabajo: string, nombre: string, doc: object, notas?: string) {
+  const dir = join(trabajo, nombre)
+  for (const d of ['out', 'imagenes', 'revision']) mkdirSync(join(dir, d), { recursive: true })
+  writeFileSync(join(dir, 'imagenes', 'foto.png'), 'foto')
+  await mp4De(join(dir, 'out', `final-${nombre}.mp4`), 'red', 2)
+  writeFileSync(join(dir, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, ...doc }))
+  if (notas !== undefined) writeFileSync(join(dir, 'revision', 'transcripcion.txt'), notas)
+  return dir
+}
+const FOTO = { id: 'imagen-1', ruta: 'imagenes/foto.png', tipo: 'imagen' }
+const NOTA_FOTO = 'foto (0.0-2.0 s, de 2.0): (sin voz)\n'
+
+test('un proyecto armado a mano y ya afectado se abre limpio, con lo de la persona en su sitio', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-armado-'))
+  const p = await apiVacio(trabajo)
+  try {
+    const dir = await armado(
+      trabajo,
+      'afectado',
+      {
+        fuentes: [FOTO],
+        clips: { 'imagen-1': { hasta: 2 }, 'video-01': { volumen: 0.4 } },
+        orden: ['video-01', 'imagen-1'],
+        textos: [{ id: 'txt-1', texto: 'Hola', desde: 2.5, hasta: 3.5 }],
+        subtitulos: []
+      },
+      NOTA_FOTO
+    )
+    // Ya exportó dos veces: su primer MP4 está copiado como si fuera el video sin editar.
+    const mp4 = join(dir, 'out', 'final-afectado.mp4')
+    const maestro = join('revision', 'maestro-01.mp4')
+    copyFileSync(mp4, join(dir, maestro))
+    const { mtimeMs } = statSync(mp4)
+    writeFileSync(
+      join(dir, 'revision', 'maestro.json'),
+      JSON.stringify({
+        modo: 'post',
+        salida: mp4,
+        exportadoMtime: mtimeMs,
+        fuentes: [{ nombre: 'video-01', origen: mp4, maestro, origenMtime: mtimeMs }]
+      })
+    )
+    const q = `proyecto=${encodeURIComponent(dir)}`
+    // El agente lo abre antes que nadie: tampoco ve el export.
+    const t = await p.get(`/api/recortes/timeline?${q}`)
+    assert.deepEqual(t.cuerpo.orden, ['imagen-1'])
+    assert.equal(t.cuerpo.total, 2)
+    const d = await p.get(`/api/recortes?${q}`)
+    assert.equal(d.cuerpo.modo, 'clips')
+    assert.deepEqual(
+      d.cuerpo.clips.map((c: { nombre: string }) => c.nombre),
+      ['imagen-1']
+    )
+    assert.equal(d.cuerpo.exportNegado, undefined)
+    // El texto estaba medio segundo dentro de la foto, y ahí sigue.
+    assert.deepEqual([d.cuerpo.textos[0].desde, d.cuerpo.textos[0].hasta], [0.5, 1.5])
+    const doc = JSON.parse(readFileSync(join(dir, 'recortes.json'), 'utf8'))
+    assert.deepEqual([doc.orden, Object.keys(doc.clips)], [['imagen-1'], ['imagen-1']])
+    // Una vez limpio, abrirlo no lo vuelve a escribir.
+    const antes = statSync(join(dir, 'recortes.json')).mtimeMs
+    await p.get(`/api/recortes?${q}`)
+    assert.equal(statSync(join(dir, 'recortes.json')).mtimeMs, antes)
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+test('un MP4 de `out/` que no salió de las fuentes declaradas se sigue editando como antes', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-armado-'))
+  const p = await apiVacio(trabajo)
+  const clipsDe = async (dir: string) => {
+    const { cuerpo } = await p.get(`/api/recortes?proyecto=${encodeURIComponent(dir)}`)
+    return [cuerpo.modo, ...cuerpo.clips.map((c: { nombre: string }) => c.nombre)]
+  }
+  try {
+    const conFoto = { fuentes: [FOTO], clips: { 'imagen-1': { hasta: 2 } } }
+    // El video de un estilo, con una foto que la persona puso encima.
+    assert.deepEqual(await clipsDe(await armado(trabajo, 'estilo', conFoto)), ['post', 'video-01', 'imagen-1'])
+    // Una novela terminada cuyos `clips/` ya no están: su MP4 es todo lo que queda de las escenas.
+    const novela = 'esc-01 (0.0-2.0 s, de 8.0, recorte 0.0-2.0): hola\n'
+    assert.deepEqual(await clipsDe(await armado(trabajo, 'novela', conFoto, novela)), ['post', 'video-01', 'imagen-1'])
+    // Un video soltado que se llama como una escena es una fuente declarada más, también después de borrarlo.
+    const toma = await armado(trabajo, 'toma', conFoto, novela)
+    mkdirSync(join(toma, 'videos'))
+    writeFileSync(join(toma, 'videos', 'esc-01.mp4'), 'toma')
+    assert.deepEqual(await clipsDe(toma), ['clips', 'imagen-1'])
+    // Quien borró sus fotos y se quedó con el video exportado no se queda sin nada.
+    const soloExport = { fuentes: [], orden: ['video-01'] }
+    assert.deepEqual(await clipsDe(await armado(trabajo, 'solo', soloExport, NOTA_FOTO)), ['post', 'video-01'])
+    // Pero uno que se vacía sin haber tomado su export sigue vacío.
+    assert.deepEqual(await clipsDe(await armado(trabajo, 'vacio', { fuentes: [] }, NOTA_FOTO)), ['clips'])
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
