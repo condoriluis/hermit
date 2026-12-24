@@ -40,7 +40,7 @@ renderizar que en la previa — el MP4 sale con la edición sin pasos extra.
 
 - Lo que no se declara queda como el estilo lo trae; un video sin el archivo (los de antes) renderiza
   igual que siempre.
-- `edicionValida()` en `server/etapas.ts` valida y descarta lo que no reconoce (colores `#rrggbb`,
+- `edicionValida()` en `server/edicion-manual.ts` valida y descarta lo que no reconoce (colores `#rrggbb`,
   fuente del registro, tiempos `s<e`, topes de frases/palabras).
 - `frases` solo reemplaza el contenido de los subtítulos; la sincronía de escenas y el resto del
   video siguen yendo por la voz real (`voz.json`/`momento.json`).
