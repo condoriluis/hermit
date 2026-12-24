@@ -823,7 +823,7 @@ function conAcciones(clips: RecortesDoc['clips'] = { 'esc-01': { cortes: [{ t: 3
     estado.doc = r.doc
     return r
   }
-  return { run, clip: () => estado.doc.clips['esc-01'], corte: (i = 0) => estado.doc.clips['esc-01'].cortes[i] }
+  return { run, clip: () => estado.doc.clips['esc-01'], corte: (i = 0) => estado.doc.clips['esc-01'].cortes?.[i] }
 }
 
 test('22.D3: elegir un tipo en el Editor escribe lo que dura; el que ya tenía queda como estaba', () => {

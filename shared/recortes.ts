@@ -839,11 +839,10 @@ export function normalizarParamsTransicion(tipo: string | undefined, crudo: unkn
   return Object.keys(out).length ? out : undefined
 }
 
+/** El nombre de todas: el corte, las del menú y las 9 que salieron de él, que una unión de antes conserva. */
 export const TRANSICIONES_UI: [string, string][] = [
   ['', 'Corte'],
-  ['fade', 'Fundido'],
-  ['fadeblack', 'A negro'],
-  ['fadewhite', 'A blanco'],
+  ...TRANSICIONES_MENU,
   ['dissolve', 'Disolver'],
   ['slideleft', 'Deslizar ←'],
   ['slideright', 'Deslizar →'],
