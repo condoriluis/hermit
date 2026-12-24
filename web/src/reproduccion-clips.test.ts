@@ -1159,7 +1159,8 @@ test('22.D2: una unión se ve igual sonando, en pausa, al recorrerla y al arranc
       mezcla(quieto, quieto.a, quieto.b, c.entra.pr, tipo, 0, 0, p[0], p[1], c.local, c.entra.local)
       const [x, y] = [ver(env), ver(quieto)]
       const nums = (v: unknown) => (JSON.stringify(v).match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number)
-      nums(x).forEach((v, k) => assert.ok(Math.abs(v - nums(y)[k]) < 1e-6, `${tipo}: ${v} y en pausa ${nums(y)[k]}`))
+      for (const [k, v] of nums(x).entries())
+        assert.ok(Math.abs(v - nums(y)[k]) < 1e-6, `${tipo}: ${v} y en pausa ${nums(y)[k]}`)
     }
     // 0,35 s a 30 cuadros: el export hace 11 cuadros en las nuevas (0,3667 s) y deja 0,35 s en las de xfade.
     const dura = tipo in PARAMS_TRANSICION ? 11 / 30 : 0.35
@@ -1196,6 +1197,7 @@ test('22.D2: en la unión, una foto y una reversa siguen su propio reloj, no emp
     assert.ok(e)
     let vistos = 0
     for (let ms = CUADRO; ms < 2200; ms += CUADRO) {
+      if (!p[0].reversa) env.b.avanzar(CUADRO)
       paso(e, p, env, ms)
       if (!env.union) continue
       vistos++
@@ -1263,8 +1265,7 @@ test('22.D2: un video llena el cuadro como en el export: su recorte, `scale` has
         const k = Math.max(w / cw, h / ch)
         const esperado = [cx + (cw - w / k) / 2, cy + (ch - h / k) / 2, w / k, h / k]
         const da = motor.encuadre(vw, vh, w, h, c)
-        esperado.forEach((v, j) =>
+        for (const [j, v] of esperado.entries())
           assert.ok(Math.abs(v - da[j]) < 1e-6, `${vw}×${vh} en ${w}×${h}: ${da} ≠ ${esperado}`)
-        )
       }
 })

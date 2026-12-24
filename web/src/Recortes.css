@@ -527,6 +527,8 @@
 /* La foto de la pista principal (Spec 15.I): encima de su video, que se queda quieto debajo; llena el cuadro como la
    recorta el export (`RecortesClip.tsx`, `ponerFoto`). */
 .monitor > .monitor-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+/* Los videos de los clips también llenan el cuadro, como en el export; el del MP4 ya hecho sigue entero (`Estudio.css`). */
+.monitor > .monitor-clip { object-fit: cover; }
 
 /* El proyecto vacío (Spec 15.I): toda la línea de tiempo es donde se sueltan los primeros videos, fotos o música. */
 /* Opaca y sobre toda la línea: las filas vacías de debajo no se asoman. El borde punteado va por dentro. */
