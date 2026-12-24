@@ -49,6 +49,7 @@ sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
+from disco import guardar_json  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, texto_guion, tiempos_de_escenas  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
@@ -315,12 +316,16 @@ def main() -> None:
     # 2. La transcripción, solo si la voz cambió desde la última vez
     reloj.paso("transcripción…")
     cache = revision / "transcripcion.json"
+    segmentos = None
     if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
-        segmentos = json.loads(cache.read_text(encoding="utf-8"))
-        reloj.nota("transcripcion", "la de antes, la voz no cambió")
-    else:
+        try:
+            segmentos = json.loads(cache.read_text(encoding="utf-8"))
+            reloj.nota("transcripcion", "la de antes, la voz no cambió")
+        except ValueError:
+            print("  la transcripción de antes está dañada: se hace otra vez", flush=True)
+    if segmentos is None:
         segmentos = transcribir(voz).get("segmentos", [])
-        cache.write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        guardar_json(cache, segmentos, salto=False)
 
     # 3. Las escenas en la voz: en qué segundo entra cada puesto
     reloj.paso("escenas…")
@@ -360,7 +365,7 @@ def main() -> None:
     subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), ESTILOS_SUB["top"], ancho, alto)
     edicion = director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, audio=None, subs=subs)
     edicion["sonido"] = pistas(voz, escenas_t, total)
-    (PROYECTO / "src" / "edicion.json").write_text(json.dumps(edicion, ensure_ascii=False), encoding="utf-8")
+    guardar_json(PROYECTO / "src" / "edicion.json", edicion, indent=None, salto=False)
 
     # 7. El render de Remotion, sin audio como en el documental: los cuadros de cada clip van ya sacados a imágenes
     # (cuadros_render.cjs, --antes), que es varias veces más rápido que OffthreadVideo cuadro a cuadro. La voz y los

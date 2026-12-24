@@ -24,6 +24,7 @@ import sys
 import time
 from pathlib import Path
 
+from disco import guardar_json
 from hermit import BANDERAS, MODELOS, PROCESOS, python_hermit, proceso, turno_youtube, wav16k
 
 YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})")
@@ -77,7 +78,7 @@ def _progreso(carpeta: Path, datos: dict | None) -> None:
     if datos is None:
         f.unlink(missing_ok=True)
     else:
-        f.write_text(json.dumps(datos, ensure_ascii=False), encoding="utf8")
+        guardar_json(f, datos, indent=None, salto=False)
 
 
 def ytdlp(carpeta: Path, *args: str) -> int:
@@ -157,7 +158,7 @@ def main() -> None:
             d = proceso("transcribir-ajeno.py", [str(voz)], {"modelos": str(MODELOS)})
         finally:
             _progreso(carpeta, None)
-        t.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf8")
+        guardar_json(t, d, salto=False)
     d = json.loads(t.read_text(encoding="utf8"))
     lineas = [f"[{int(s['start'] // 60)}:{s['start'] % 60:04.1f}] {s['text']}" for s in d["segmentos"]]
     (carpeta / "transcripcion.txt").write_text("\n".join(lineas), encoding="utf8")

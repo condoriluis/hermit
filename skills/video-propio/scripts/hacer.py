@@ -36,6 +36,7 @@ PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
+from disco import guardar_json  # noqa: E402
 from formato import formato, tamano  # noqa: E402
 from momentos import guardar  # noqa: E402
 from pistas import a_public, duracion_wav, firma, ganancia_musica  # noqa: E402
@@ -563,7 +564,7 @@ def main() -> None:
     sonido_datos = preparar_sonido(plan, datos, musica)
     if sonido_datos:
         datos["sonido"] = sonido_datos
-    (RAIZ / "src" / "montaje.json").write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+    guardar_json(RAIZ / "src" / "montaje.json", datos, indent=None, salto=False)
     declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
     dur = datos["duracion"] / datos["fps"]
     print(f"  render ({datos['duracion']} cuadros)…", flush=True)

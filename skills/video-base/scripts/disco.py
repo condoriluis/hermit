@@ -12,13 +12,14 @@ import os
 from pathlib import Path
 
 
-def guardar_json(archivo: str | Path, datos, indent: int | None = 1) -> None:
+def guardar_json(archivo: str | Path, datos, indent: int | None = 1, *, salto: bool = True) -> None:
     """
     Un JSON entero o nada: primero en un temporal y después lo cambia por el bueno. Si falla o se corta a la mitad, queda
-    el archivo de antes. La carpeta tiene que existir: la crea quien llama si puede faltar.
+    el archivo de antes. La carpeta tiene que existir: la crea quien llama si puede faltar. `salto=False` lo deja sin el
+    salto de línea del final, para los archivos que nunca lo llevaron.
     """
     archivo = Path(archivo)
-    texto = json.dumps(datos, ensure_ascii=False, indent=indent) + "\n"
+    texto = json.dumps(datos, ensure_ascii=False, indent=indent) + ("\n" if salto else "")
     tmp = archivo.with_name(archivo.name + ".tmp")
     try:
         tmp.write_text(texto, encoding="utf-8", newline="\n")
