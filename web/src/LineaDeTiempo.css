@@ -9,8 +9,11 @@
 .linea-divisor { position: absolute; left: 0; right: 0; top: -4px; height: 8px; z-index: 8; cursor: row-resize; touch-action: none; }
 .linea-divisor:hover, .linea-divisor.activo { background: linear-gradient(180deg, transparent 3px, var(--accent) 3px 5px, transparent 5px); }
 .linea-barra { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); font-size: 11.5px; }
+/* Sin ancho para todo, cede el título: los botones siguen todos a la vista. */
+.linea-barra { container: linea-barra / inline-size; }
+@container linea-barra (width < 720px) { .linea-titulo, .linea-titulo + .linea-sep { display: none; } }
 .linea-titulo { flex: none; margin-right: 8px; font-weight: 650; color: var(--text); }
-.linea-barra button { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 22px; border-radius: 5px; color: var(--muted); }
+.linea-barra button { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 5px; color: var(--muted); }
 .linea-barra button:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
 .linea-barra button:disabled { opacity: 0.35; cursor: default; }
 .linea-barra button.activa { color: var(--accent); background: var(--accent-soft); }
@@ -51,10 +54,12 @@
 }
 .linea-pista-btn { position: relative; }
 .linea-sep { flex: none; width: 1px; height: 14px; margin: 0 3px; background: var(--line); }
-.linea-info-wrap { position: relative; flex: none; }
-.linea-info { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 35; width: max-content; max-width: min(460px, 88vw); padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-fuerte); box-shadow: 0 12px 28px var(--shadow-fuerte); font-size: 11px; }
+/* La guía va encima de su botón y siempre dentro de la ventana, por debajo de la barra de la app (34 px); si no cabe, se
+   desplaza dentro. */
+.linea-info-wrap { position: relative; flex: none; anchor-name: --linea-info; }
+.linea-info { position: fixed; position-anchor: --linea-info; position-area: top span-all; justify-self: anchor-center; margin: 8px; max-height: calc(100% - 50px); overflow-y: auto; z-index: 35; width: max-content; max-width: min(460px, 100vw - 24px); padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-fuerte); box-shadow: 0 12px 28px var(--shadow-fuerte); font-size: 11px; }
 .linea-info-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 650; font-size: 11.5px; color: var(--text); }
-.linea-info-cerrar { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--muted); }
+.linea-info-cerrar { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 5px; color: var(--muted); }
 .linea-info-cerrar:hover { color: var(--text); background: var(--panel-2); }
 .linea-info-cerrar .ico { width: 12px; height: 12px; }
 .linea-info-grid { display: grid; grid-template-columns: repeat(2, minmax(175px, 1fr)); gap: 14px; }
@@ -65,14 +70,14 @@
 .linea-info-sec kbd { padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line-fuerte); background: var(--panel-2); font-family: var(--mono); font-size: 10px; color: var(--text); white-space: nowrap; }
 .linea-nombres, .linea-pistas { display: grid; grid-template-rows: 22px 54px 46px; }
 .linea-nombres { min-height: 0; overflow: hidden; border-right: 1px solid var(--line); font-size: 10.5px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-.linea-nombres > span, .linea-nombre-pista { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 6px 0 10px; min-width: 0; }
-.linea-pista-btns { display: flex; align-items: center; gap: 2px; flex: none; }
+.linea-nombres > span, .linea-nombre-pista { display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 0 2px 0 10px; min-width: 0; }
+.linea-pista-btns { display: flex; align-items: center; flex: none; }
 /* El borde de abajo del nombre de cada pista de audio: se arrastra para cambiar el alto de esa fila (issue 140), con la
    misma línea que el divisor de arriba. Sin capa propia: al desplazarse pasa bajo las filas fijas, como los nombres. */
 .pista-audio-nombre { position: relative; }
 .linea-pista-alto { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: row-resize; touch-action: none; }
 .linea-pista-alto:hover, .linea-pista-alto.activo { background: linear-gradient(180deg, transparent 5px, var(--accent) 5px 7px); }
-.linea-pista-btn { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--muted); }
+.linea-pista-btn { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 5px; color: var(--muted); }
 .linea-pista-btn:hover { color: var(--text); background: var(--panel-2); }
 .linea-pista-btn.silenciada { color: var(--bad); background: var(--bad-soft); }
 .linea-pista-btn.silenciada:hover { color: var(--bad); background: var(--bad-soft); filter: brightness(1.1); }
@@ -86,6 +91,11 @@
 .linea-pistas > .regla, .linea-nombres > .fila-regla { top: 0; }
 .linea-pistas > .pista-texto-clips, .linea-nombres > .fila-texto { top: 22px; }
 .linea-pistas > .pista-escenas, .linea-nombres > .fila-video { top: var(--fila-video); }
+/* Al llegar con el teclado a un botón de otra fila, queda por debajo de las fijas y no tapado por ellas. */
+.linea-nombres { scroll-padding-top: calc(var(--fila-video) + 88px); }
+/* En una ventana tan baja que las fijas taparían a las demás (`limitesLinea`), solo se queda la regla. */
+.linea.sueltas :is(.pista-texto-clips, .pista-escenas, .fila-texto, .fila-video) { position: relative; top: 0; z-index: 0; }
+.linea.sueltas .linea-nombres { scroll-padding-top: 22px; }
 .pista { position: relative; }
 .regla { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
 .regla span { position: absolute; top: 4px; padding-left: 4px; border-left: 1px solid var(--line); font-size: 10.5px; color: var(--muted); font-family: var(--mono); line-height: 14px; white-space: nowrap; }
@@ -115,14 +125,15 @@
 /* Recorte de clips: la manija de cada borde (se agarra y se arrastra) y la marca de cada unión, que elige la
    transición. La marca va en su propia franja bajo los bloques, nunca encima de las manijas: así las dos se agarran
    enteras a cualquier zoom (#51). Con el dedo, manijas y marca crecen. */
-.pista-escenas.recorte .clip { bottom: 21px; }
+.pista-escenas.recorte .clip { bottom: 24px; }
 .clip-borde { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 2; }
 .clip-borde.ini { left: 0; }
 .clip-borde.fin { right: 0; }
 .clip-borde::after { content: ''; position: absolute; top: 20%; bottom: 20%; left: 2px; width: 3px; border-radius: 2px; background: transparent; transition: background 0.12s; }
 .clip-borde.fin::after { left: auto; right: 2px; }
 .clip-borde:hover::after, .clip-borde:active::after { background: var(--accent); }
-.clip-union { position: absolute; bottom: 3px; width: 22px; height: 15px; margin-left: -11px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); font-size: 9px; line-height: 1; cursor: pointer; z-index: 3; }
+.clip-union { position: absolute; bottom: 5px; width: 22px; height: 15px; margin-left: -11px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); font-size: 9px; line-height: 1; cursor: pointer; z-index: 3; }
+.clip-union::after { content: ''; position: absolute; inset: -5.5px -2px; }
 .clip-union::before { content: '⋮'; display: block; transform: rotate(90deg); }
 .clip-union:hover { border-color: var(--accent); color: var(--accent); }
 .clip-union.con { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
@@ -236,7 +247,7 @@
 /* La portada (`PortadaClip.tsx`, Spec 15.B.1): a la derecha de la cabecera de la fila Video, junto al primer clip y con
    el alto de la fila. Va fuera del eje del tiempo: la regla, los imanes, los recortes y el cabezal no se enteran. El
    nombre y los botones de la pista se apilan a su izquierda. */
-.linea-nombre-pista.con-portada { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr 1fr; column-gap: 6px; row-gap: 4px; padding: 5px 6px 5px 10px; }
+.linea-nombre-pista.con-portada { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr 1fr; column-gap: 5px; row-gap: 4px; padding: 5px 4px 5px 10px; }
 .con-portada > span { grid-column: 1; align-self: end; }
 .con-portada > .linea-pista-btns { grid-column: 1; grid-row: 2; align-self: start; }
 .con-portada > .portada-clip { grid-column: 2; grid-row: 1 / 3; }

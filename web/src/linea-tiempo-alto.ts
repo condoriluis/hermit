@@ -1,30 +1,42 @@
 /**
  * El alto de la línea de tiempo frente al monitor, como en un editor de video: un divisor entre los dos que se arrastra
- * (`LineaDeTiempo.tsx`). El monitor conserva su mínimo (la imagen y la barra de transporte entera) y la línea el suyo
- * (la barra, la regla, las filas fijas y una fila más); lo que no cabe se desplaza dentro de la línea. Sin alto elegido,
+ * (`LineaDeTiempo.tsx`). La imagen conserva su mínimo, aparte de su barra de transporte, y la línea el suyo (la barra, la
+ * regla, las filas fijas y una fila más) si le queda sitio; lo que no cabe se desplaza dentro de la línea. Sin alto elegido,
  * la línea mide lo que sus filas, hasta el tope: un proyecto cuyas filas caben se ve igual que siempre.
  */
 
-/** Lo menos que mide el monitor: la imagen y la barra de transporte entera, aunque esta se parta en dos líneas. */
-export const MONITOR_MIN = 280
+/** Lo menos que mide la imagen, sin su barra de transporte: esto o su parte del alto libre, lo que sea más. */
+export const IMAGEN_MIN = 240
+const IMAGEN_PARTE = 0.4
+/** Lo que el monitor gasta alrededor de la imagen (su relleno y la barra en una línea), mientras no se ha medido. */
+export const MARCO_MONITOR = 74
 /** Lo que la línea suma a sus filas: su barra (28 px) con el borde de arriba, y el pie bajo las pistas. */
 const BARRA = 29
 const PIE = 8
+/** Lo menos que mide la línea si no caben los dos: su barra, la regla y un trozo de fila, que se desplaza. */
+export const LINEA_MIN = 108
 
 /** Dónde se recuerda el alto elegido en esta computadora. */
 export const CLAVE_ALTO = 'hermit-linea-tiempo'
 
-export type Limites = { min: number; max: number }
+/** `sueltas`: no caben las filas fijas y una más; solo la regla se queda arriba, y Texto y Video se desplazan. */
+export type Limites = { min: number; max: number; sueltas: boolean }
 
 /** El alto mínimo de la línea: su barra, las `fijas` primeras filas (regla, Texto, Video) y la fila que les sigue. */
 export function altoMinimo(filas: number[], fijas: number): number {
   return BARRA + filas.slice(0, fijas + 1).reduce((s, f) => s + f, 0) + PIE
 }
 
-/** Entre qué altos va la línea en un `espacio` (el monitor más la línea). Si no caben los dos mínimos, gana el suyo. */
-export function limitesLinea({ espacio, minimo }: { espacio: number; minimo: number }): Limites {
-  if (!(espacio > 0)) return { min: minimo, max: Number.POSITIVE_INFINITY }
-  return { min: minimo, max: Math.max(minimo, espacio - MONITOR_MIN) }
+/**
+ * Entre qué altos va la línea en un `espacio` (el monitor más la línea). `marco` es lo del monitor que no es imagen: la
+ * barra puede ir en dos líneas, y no se le descuenta a la imagen. `minimo`, el de `altoMinimo`.
+ */
+export function limitesLinea({ espacio, marco, minimo }: { espacio: number; marco: number; minimo: number }): Limites {
+  if (!(espacio > 0)) return { min: minimo, max: Number.POSITIVE_INFINITY, sueltas: false }
+  const imagen = Math.max(IMAGEN_MIN, espacio * IMAGEN_PARTE)
+  const max = Math.max(LINEA_MIN, Math.floor(espacio - marco - imagen))
+  const sueltas = max < minimo
+  return { min: sueltas ? LINEA_MIN : minimo, max, sueltas }
 }
 
 /** El alto elegido con el divisor, en píxeles enteros dentro de los límites. */
@@ -65,13 +77,9 @@ export const PASO_BORDE_MS = 50
 
 /** Lo menos que mide una pista de audio: lo que medían todas antes. */
 export const ALTO_PISTA_MIN = 44
-/**
- * Lo que mide sin tocarla: algo más que el mínimo, para leer la onda de un vistazo (su caja pasa de 18 a unos 30 px). En una
- * ventana de 1100×700 la línea aún llega a su mínimo (regla, Texto, Video y una pista: 233 px) sin quitarle al monitor
- * sus 280 px, y bajo las filas fijas se ven dos pistas enteras.
- */
+/** Lo que mide sin tocarla: algo más que el mínimo, para leer la onda de un vistazo (su caja pasa de 18 a unos 30 px). */
 export const ALTO_PISTA_DEFECTO = 56
-/** Lo más que mide: con una pista así de alta, la línea de una ventana de 1100×700 cabe justo sobre el mínimo del monitor. */
+/** Lo más que mide. */
 export const ALTO_PISTA_MAX = 120
 
 /** Dónde se recuerdan los altos de las pistas de audio en esta computadora. */

@@ -42,24 +42,6 @@ const PENDIENTES: Record<string, string[]> = {
     'contenedor max-width: 650px',
     'contenedor max-width: 345px',
     'ventana max-width: 720px'
-  ],
-  // El Editor
-  'EditorPortada.css': ['ventana max-width: 720px'],
-  'PanelMedios.css': ['ventana max-height: 800px'],
-  'PanelMedios.tsx': ['ventana innerWidth >= VENTANA_ESTRECHA'],
-  'Recortes.css': [
-    'contenedor max-width: 680px',
-    'ventana max-width: 980px',
-    'contenedor max-width: 720px',
-    'contenedor max-width: 600px',
-    'contenedor max-width: 520px',
-    'contenedor max-width: 480px',
-    'contenedor max-width: 780px',
-    'contenedor max-width: 680px',
-    'contenedor max-width: 600px',
-    'contenedor max-width: 520px',
-    'contenedor max-width: 480px',
-    'contenedor max-width: 440px'
   ]
 }
 
