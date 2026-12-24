@@ -1818,7 +1818,7 @@ test('sinExportPropio quita el clip del export con sus copias, su audio separado
   })
 })
 
-test('sinExportPropio deja cada audio, texto y subtítulo sobre lo que se veía', () => {
+test('sinExportPropio deja cada audio, texto, imagen encima y subtítulo sobre lo que se veía', () => {
   const texto = (id: string, desde: number) => ({ id, texto: id, desde, hasta: desde + 1 })
   const palabra = (s: number) => [{ t: 'hola', s, e: s + 1 }]
   const doc = {
@@ -1829,6 +1829,10 @@ test('sinExportPropio deja cada audio, texto y subtítulo sobre lo que se veía'
     // Sobre el export (0-5 s), el segundo es el del montaje; sobre una foto (5-7 y 7-10 s), va con ella.
     audios: [pista({ id: 'mus', inicio: 0, fin: 9, en: 7.5 })],
     textos: [texto('de-antes', 1), texto('sobre-la-foto', 5.5)],
+    imagenes: [
+      { ...LOGO, id: 'img-1', desde: 1, hasta: 3 },
+      { ...LOGO, id: 'img-2', desde: 5.5, hasta: 9 }
+    ],
     subtitulos: [
       { id: 'suelto', inicio: 8, fin: 9, texto: 'hola', palabras: palabra(8) },
       {
@@ -1861,6 +1865,7 @@ test('sinExportPropio deja cada audio, texto y subtítulo sobre lo que se veía'
   const limpio = sinExportPropio(doc, conExport, PROPIOS)
   assert.equal(limpio.audios?.[0].en, 2.5)
   assert.deepEqual(limpio.textos, [texto('de-antes', 1), texto('sobre-la-foto', 0.5)])
+  assert.deepEqual(limpio.imagenes, [doc.imagenes[0], { ...LOGO, id: 'img-2', desde: 0.5, hasta: 4 }])
   assert.deepEqual(limpio.subtitulos, [
     { id: 'suelto', inicio: 3, fin: 4, texto: 'hola', palabras: palabra(3) },
     { id: 'en-el-export', inicio: 4, fin: 5, texto: 'hola', palabras: palabra(4) },
