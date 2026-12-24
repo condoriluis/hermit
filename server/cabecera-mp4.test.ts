@@ -150,7 +150,7 @@ test('un `mdat` con el largo en 64 bits se lee igual', { skip: !hayFfmpeg }, asy
   t.diagnostic(`| \`mdat\` de 64 bits | ${dice(nuestro)} | ${dice(await deFfprobe(ruta))} |`)
   assert.deepEqual(nuestro, { w: 90, h: 160 })
   assert.deepEqual(nuestro, await deFfprobe(ruta))
-  assert.equal(esVertical(ruta, 1), true)
+  assert.equal(esVertical(ruta), true)
 })
 
 /** Los dañados: la cabecera no contesta, y vale lo que diga ffprobe. */
@@ -208,7 +208,7 @@ test('cajas que mienten en un archivo enorme no hacen leer ni reservar mucho', {
   try {
     for (const ruta of [enorme, migajas]) {
       assert.equal(await tamanoDeCabecera(ruta), undefined)
-      esVertical(ruta, 1)
+      esVertical(ruta)
     }
     const leidos = leer.mock.calls.reduce((n: number, c: { arguments: unknown[] }) => n + Number(c.arguments[2]), 0)
     assert.ok(leer.mock.callCount() > 0)

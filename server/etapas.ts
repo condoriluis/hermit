@@ -5,6 +5,7 @@ import {
   existsSync,
   fstatSync,
   globSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -55,7 +56,7 @@ import type { Espera } from './espera.ts'
 import { servir } from './servir.ts'
 import { edicionEscrita, motorDe, servirMotor, servirOnda } from './motor.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
-import { tamImagen } from './tamano-imagen.ts'
+import { porVersion, tamImagen } from './tamano-imagen.ts'
 import {
   archivoDePista,
   CARPETA_MUSICA,
@@ -162,10 +163,30 @@ function cuenta(st: Stats, ruta: string, ahora: number): boolean {
   return false
 }
 
-/** Lo que coincide con el glob y ya cuenta, con su `stat`. */
+/**
+ * Si el patrón es el nombre de un archivo (`portada.png`, `out/final.mp4`) y no un glob: sin comodines, llaves, corchetes ni
+ * paréntesis. Con `\`, `:`, `.`, `..` o un tramo vacío tampoco lo es: eso lo entiende el glob de cada sistema.
+ */
+const esFijo = (pattern: string) =>
+  /^[^*?[\]{}()\\:]+$/.test(pattern) && pattern.split('/').every((p) => p && p !== '.' && p !== '..')
+
+/**
+ * Las rutas que coinciden con el patrón. Un nombre fijo se mira directo, que es lo que haría el glob después de armarse:
+ * las galerías preguntan por cientos de portadas. El sistema decide, como en el glob, si las mayúsculas cuentan.
+ */
+function coincidencias(folder: string, pattern: string): string[] {
+  if (!esFijo(pattern)) return globSync(pattern, { cwd: folder })
+  try {
+    return lstatSync(join(folder, pattern), { throwIfNoEntry: false }) ? [pattern] : []
+  } catch {
+    return []
+  }
+}
+
+/** Lo que coincide con el patrón y ya cuenta, con su `stat`. */
 function listos(folder: string, pattern: string): { ruta: string; st: Stats }[] {
   const ahora = Date.now()
-  return globSync(pattern, { cwd: folder }).flatMap((ruta) => {
+  return coincidencias(folder, pattern).flatMap((ruta) => {
     const st = statSync(join(folder, ruta), { throwIfNoEntry: false })
     return st && cuenta(st, ruta, ahora) ? [{ ruta: ruta.replaceAll('\\', '/'), st }] : []
   })
@@ -193,22 +214,12 @@ export function carpetasDe(card: Card): string[] {
 
 /**
  * Si un MP4 es vertical (más alto que ancho), leído de su cabecera (el `tkhd` de su pista de video), sin abrirlo entero
- * ni llamar a ffprobe. `undefined` si no se pudo leer. Se guarda por archivo y fecha.
+ * ni llamar a ffprobe. `undefined` si no se pudo leer. Se lee una vez por versión del archivo.
  */
-export function esVertical(file: string, t: number): boolean | undefined {
-  const clave = `${file}|${t}`
-  if (!formas.has(clave)) formas.set(clave, leerForma(file))
-  return formas.get(clave)
-}
-const formas = new Map<string, boolean | undefined>()
+export const esVertical = porVersion(leerForma)
 
 function leerForma(file: string): boolean | undefined {
-  let fd: number
-  try {
-    fd = openSync(file, 'r')
-  } catch {
-    return undefined
-  }
+  const fd = openSync(file, 'r')
   try {
     // El `moov` va al principio o al final, según quién escribió el MP4.
     const moov = [...cajas(fd, 0, fstatSync(fd).size, true)].find((c) => c.tipo === 'moov')
@@ -344,14 +355,13 @@ export async function piezasApi(
 ): Promise<boolean> {
   if (url.pathname === '/api/piezas' && req.method === 'GET') {
     const porRuta = new Map<string, Pieza>()
+    for (const c of cards)
+      for (const p of await porPartes(recorrerPiezas(c, sessions))) if (!porRuta.has(p.ruta)) porRuta.set(p.ruta, p)
+    // Los nombres, al final: mientras se recorría el disco se pudo renombrar una.
     const nombres = imagenes.nombres.todos()
-    for (const c of cards) {
-      const videos = await videosPorPartes(c, sessions)
-      for (const p of piezasDe(c, sessions, () => videos))
-        if (!porRuta.has(p.ruta))
-          porRuta.set(p.ruta, p.tipo === 'imagen' && nombres[p.ruta] ? { ...p, titulo: nombres[p.ruta] } : p)
-    }
-    const piezas = [...porRuta.values()].sort((a, b) => b.t - a.t)
+    const piezas = [...porRuta.values()]
+      .map((p) => (p.tipo === 'imagen' && nombres[p.ruta] ? { ...p, titulo: nombres[p.ruta] } : p))
+      .sort((a, b) => b.t - a.t)
     return json(res, 200, { piezas, redes: await marcas?.(deTipo(piezas, 'video')) } satisfies PiezasDeTodos)
   }
   // Sirve el archivo de una pieza, pero solo si está dentro de las carpetas de una card que produce: no se sirve
@@ -522,24 +532,35 @@ export async function piezasApi(
  * Cómo se listan las piezas terminadas de una card, según lo que produzca (`produce`). Añadir un tipo es añadir su línea;
  * un `produce` que todavía no tiene lista no aporta piezas.
  */
-const LISTAS: Partial<Record<Produce, (card: Card, sessions: Sessions, videos: () => VideoHecho[]) => Pieza[]>> = {
-  video: (_card, _sessions, videos) => videos().map((v) => ({ ...v, tipo: 'video' })),
-  articulo: (card, sessions) => articulosDe(card, sessions).map((a) => ({ ...a, tipo: 'articulo' })),
-  imagen: (card, sessions, videos) => [
-    ...imagenesDe(card, sessions).map((i) => ({ ...i, tipo: 'imagen' as const })),
-    // Sus videos para las redes (`<nombre>-video.mp4`): piezas de video, para «Mis videos» y sus marcas.
-    ...videos().map((v) => ({ ...v, tipo: 'video' as const }))
-  ],
-  presentacion: (card, sessions) => presentacionesDe(card, sessions).map((p) => ({ ...p, tipo: 'presentacion' })),
-  publicacion: (card, sessions) => publicacionesDe(card, sessions).map((p) => ({ ...p, tipo: 'publicacion' }))
+const LISTAS: Partial<Record<Produce, (card: Card, sessions: Sessions) => Generator<void, Pieza[]>>> = {
+  *video(card, sessions) {
+    return (yield* recorrerVideos(card, sessions)).map((v) => ({ ...v, tipo: 'video' }))
+  },
+  *articulo(card, sessions) {
+    return (yield* recorrerArticulos(card, sessions)).map((a) => ({ ...a, tipo: 'articulo' }))
+  },
+  *imagen(card, sessions) {
+    return [
+      ...(yield* recorrerImagenes(card, sessions)).map((i) => ({ ...i, tipo: 'imagen' as const })),
+      // Sus videos para las redes (`<nombre>-video.mp4`): piezas de video, para «Mis videos» y sus marcas.
+      ...(yield* recorrerVideos(card, sessions)).map((v) => ({ ...v, tipo: 'video' as const }))
+    ]
+  },
+  *presentacion(card, sessions) {
+    return (yield* recorrerPresentaciones(card, sessions)).map((p) => ({ ...p, tipo: 'presentacion' }))
+  },
+  *publicacion(card, sessions) {
+    return (yield* recorrerPublicaciones(card, sessions)).map((p) => ({ ...p, tipo: 'publicacion' }))
+  }
 }
 
-/**
- * Las piezas terminadas de una card, sea del tipo que sea. Una card sin `produce` es una herramienta: no enseña nada.
- * `videos`: los suyos, si ya se sacaron por partes.
- */
-export function piezasDe(card: Card, sessions: Sessions, videos = () => videosDe(card, sessions)): Pieza[] {
-  return (card.produce && LISTAS[card.produce]?.(card, sessions, videos)) || []
+/** Las piezas terminadas de una card, sea del tipo que sea. Una card sin `produce` es una herramienta: no enseña nada. */
+export const piezasDe = (card: Card, sessions: Sessions): Pieza[] => deUnaVez(recorrerPiezas(card, sessions))
+
+/** El recorrido de `piezasDe`, con las paradas del de su tipo. */
+function* recorrerPiezas(card: Card, sessions: Sessions): Generator<void, Pieza[]> {
+  const lista = card.produce && LISTAS[card.produce]
+  return lista ? yield* lista(card, sessions) : []
 }
 
 /**
@@ -578,8 +599,10 @@ export function trabajaEnPieza(cards: Card[], sessions: Sessions, ruta: string):
 }
 
 /** Los videos terminados de un estilo, del más nuevo al más viejo. También los usan las redes (`server/redes/`). */
-export function videosDe(card: Card, sessions: Sessions): VideoHecho[] {
-  const pasos = recorrerVideos(card, sessions)
+export const videosDe = (card: Card, sessions: Sessions): VideoHecho[] => deUnaVez(recorrerVideos(card, sessions))
+
+/** Un recorrido entero, sin parar. */
+function deUnaVez<T>(pasos: Generator<void, T>): T {
   for (;;) {
     const paso = pasos.next()
     if (paso.done) return paso.value
@@ -590,12 +613,10 @@ export function videosDe(card: Card, sessions: Sessions): VideoHecho[] {
 const SEGUIDO = 10
 
 /**
- * Los mismos videos, sin detener el servidor: la primera vez se lee un trozo de cada uno para su huella, y con cientos
- * eso es más de un segundo. Lo que queda leído lo aprovecha `videosDe`.
+ * El mismo recorrido, sin detener el servidor: en cada parada, si ya trabajó `SEGUIDO`, deja pasar lo demás. Entre una y
+ * otra puede cambiar un hilo o irse un archivo: cada paso mira el disco en su momento, y lo que ya no está no sale.
  */
-export async function videosPorPartes(card: Card, sessions: Sessions): Promise<VideoHecho[]> {
-  if (card.produce !== 'video' && card.produce !== 'imagen') return videosDe(card, sessions)
-  const pasos = recorrerVideos(card, sessions)
+async function porPartes<T>(pasos: Generator<void, T>): Promise<T> {
   for (;;) {
     await new Promise((sigue) => setImmediate(sigue))
     const desde = performance.now()
@@ -605,6 +626,13 @@ export async function videosPorPartes(card: Card, sessions: Sessions): Promise<V
     } while (performance.now() - desde < SEGUIDO)
   }
 }
+
+/**
+ * Los mismos videos, sin detener el servidor: la primera vez se lee un trozo de cada uno para su huella, y con cientos
+ * eso es más de un segundo. Lo que queda leído lo aprovecha `videosDe`.
+ */
+export const videosPorPartes = (card: Card, sessions: Sessions): Promise<VideoHecho[]> =>
+  porPartes(recorrerVideos(card, sessions))
 
 /** El recorrido de `videosDe`, con una parada por carpeta y por video. */
 function* recorrerVideos(card: Card, sessions: Sessions): Generator<void, VideoHecho[]> {
@@ -646,7 +674,7 @@ function* recorrerVideos(card: Card, sessions: Sessions): Generator<void, VideoH
         t: a.t,
         sessionId: hilo?.id,
         cardId: card.id,
-        vertical: esVertical(file, a.t),
+        vertical: esVertical(file),
         portada: portada ? join(folder, portada.ruta) : undefined,
         recortable
       })
@@ -681,7 +709,7 @@ function* recorrerVideos(card: Card, sessions: Sessions): Generator<void, VideoH
           t: a.t,
           sessionId: hilo?.id,
           cardId: card.id,
-          vertical: esVertical(file, a.t),
+          vertical: esVertical(file),
           portada: imagen ?? undefined,
           // Su hilo es el de la imagen, no el de un video: un clic lo enseña en grande.
           preview: true
@@ -707,7 +735,11 @@ function tituloDeArticulo(file: string): string | undefined {
  * viven el artículo, su portada y lo publicado): `archivo` es el artículo, que es lo que su hilo abre en el monitor, y
  * `portada`, su imagen. Sirve para las tres galerías y para el borrado, que manda la carpeta entera a la Papelera.
  */
-export function articulosDe(card: Card, sessions: Sessions): ArticuloHecho[] {
+export const articulosDe = (card: Card, sessions: Sessions): ArticuloHecho[] =>
+  deUnaVez(recorrerArticulos(card, sessions))
+
+/** El recorrido de `articulosDe`, con una parada por carpeta. */
+function* recorrerArticulos(card: Card, sessions: Sessions): Generator<void, ArticuloHecho[]> {
   // La carpeta de cada hilo sale de su meta, igual que en `videosDe`.
   const hilos = new Map<string, SessionMeta>()
   for (const meta of sessions.list().filter((s) => s.cardId === card.id && suyaDe(s))) {
@@ -716,6 +748,7 @@ export function articulosDe(card: Card, sessions: Sessions): ArticuloHecho[] {
   }
   const articulos: ArticuloHecho[] = []
   for (const folder of carpetasDe(card)) {
+    yield
     // El `articulo.md` es el que se lee en el monitor; el `articulo.json`, el que trae el título. Cualquiera de los dos
     // da el artículo por terminado.
     const json = one(folder, 'articulo.json')
@@ -774,7 +807,11 @@ function tituloDePresentacion(file: string): string | undefined {
  * es lo que su hilo abre en el monitor; `pptx` y `pdf`, los archivos exportados. Sirve para «Mis presentaciones» y
  * para el borrado, que manda la carpeta entera a la Papelera.
  */
-export function presentacionesDe(card: Card, sessions: Sessions): PresentacionHecha[] {
+export const presentacionesDe = (card: Card, sessions: Sessions): PresentacionHecha[] =>
+  deUnaVez(recorrerPresentaciones(card, sessions))
+
+/** El recorrido de `presentacionesDe`, con una parada por carpeta. */
+function* recorrerPresentaciones(card: Card, sessions: Sessions): Generator<void, PresentacionHecha[]> {
   // La carpeta de cada hilo sale de su meta, igual que en `videosDe` y `articulosDe`.
   const hilos = new Map<string, SessionMeta>()
   for (const meta of sessions.list().filter((s) => s.cardId === card.id && suyaDe(s))) {
@@ -783,6 +820,7 @@ export function presentacionesDe(card: Card, sessions: Sessions): PresentacionHe
   }
   const presentaciones: PresentacionHecha[] = []
   for (const folder of carpetasDe(card)) {
+    yield
     // La pieza existe cuando el agente ya escribió el contenido (`presentacion.json` o el guion) o exportó el archivo.
     const datos = one(folder, 'presentacion.json')
     const guion = one(folder, 'diapositivas.md')
@@ -813,7 +851,11 @@ export function presentacionesDe(card: Card, sessions: Sessions): PresentacionHe
  * abre en el monitor, y `portada`, su imagen. Del `publicacion.json` salen el `ref` de la cola de la nube, la página
  * y la hora: «Mis publicaciones» sigue su estado real con ellos.
  */
-export function publicacionesDe(card: Card, sessions: Sessions): PublicacionHecha[] {
+export const publicacionesDe = (card: Card, sessions: Sessions): PublicacionHecha[] =>
+  deUnaVez(recorrerPublicaciones(card, sessions))
+
+/** El recorrido de `publicacionesDe`, con una parada por carpeta. */
+function* recorrerPublicaciones(card: Card, sessions: Sessions): Generator<void, PublicacionHecha[]> {
   // La carpeta de cada hilo sale de su meta, igual que en `videosDe` y `articulosDe`.
   const hilos = new Map<string, SessionMeta>()
   for (const meta of sessions.list().filter((s) => s.cardId === card.id && suyaDe(s))) {
@@ -822,6 +864,7 @@ export function publicacionesDe(card: Card, sessions: Sessions): PublicacionHech
   }
   const publicaciones: PublicacionHecha[] = []
   for (const folder of carpetasDe(card)) {
+    yield
     // El `publicacion.md` es el texto que abre el monitor; el `publicacion.json`, sus datos (texto, página, hora, ref).
     const json = one(folder, 'publicacion.json')
     const publicacion = one(folder, 'publicacion.md') ?? json
@@ -863,7 +906,10 @@ const ES_IMAGEN = /\.(png|jpe?g|webp)$/i
  * archivo), no su carpeta: el ✕ manda solo esa imagen a la Papelera y lo demás de su carpeta se queda. Sirve para «Mis
  * imágenes», la previa de su card y el borrado.
  */
-export function imagenesDe(card: Card, sessions: Sessions): ImagenHecha[] {
+export const imagenesDe = (card: Card, sessions: Sessions): ImagenHecha[] => deUnaVez(recorrerImagenes(card, sessions))
+
+/** El recorrido de `imagenesDe`, con una parada por carpeta y por imagen. */
+function* recorrerImagenes(card: Card, sessions: Sessions): Generator<void, ImagenHecha[]> {
   // La carpeta de cada hilo sale de su meta, igual que en `videosDe` y `articulosDe`.
   const hilos = new Map<string, SessionMeta>()
   for (const meta of sessions.list().filter((s) => s.cardId === card.id && suyaDe(s))) {
@@ -872,6 +918,7 @@ export function imagenesDe(card: Card, sessions: Sessions): ImagenHecha[] {
   }
   const imagenes: ImagenHecha[] = []
   for (const folder of carpetasDe(card)) {
+    yield
     // El `lista.json` del cierre de la skill `imagenes` trae el prompt de cada imagen: es lo que enseña su ficha.
     const prompts = new Map<string, string>()
     try {
@@ -884,7 +931,10 @@ export function imagenesDe(card: Card, sessions: Sessions): ImagenHecha[] {
     }
     for (const a of files(folder, '*')) {
       if (!ES_IMAGEN.test(a.ruta) || basename(a.ruta).startsWith('_')) continue
+      yield
       const ruta = join(folder, a.ruta)
+      // Se pudo borrar en la pausa.
+      if (!existsSync(ruta)) continue
       const tam = tamImagen(ruta)
       imagenes.push({
         titulo: hilos.get(folder)?.title ?? basename(a.ruta, extname(a.ruta)),
@@ -985,7 +1035,7 @@ function monitorDe(
             {
               ...video,
               viejo: cambioTras(folder, ed.entradas ?? [ed.guion], video),
-              vertical: esVertical(join(folder, video.ruta), video.t)
+              vertical: esVertical(join(folder, video.ruta))
             }
           ]
         : []),
@@ -1005,7 +1055,7 @@ function rendersDe(etapas: Avance['etapas'], folder: string): Render[] {
     .flatMap((e) =>
       e.archivos.filter((a) => /\.(mp4|webm)$/i.test(a.ruta) && !basename(a.ruta).startsWith('_')).reverse()
     )
-    .map((a) => ({ ...a, vertical: a.ruta.endsWith('.mp4') ? esVertical(join(folder, a.ruta), a.t) : undefined }))
+    .map((a) => ({ ...a, vertical: a.ruta.endsWith('.mp4') ? esVertical(join(folder, a.ruta)) : undefined }))
 }
 
 /**
