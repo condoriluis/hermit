@@ -15,7 +15,7 @@ const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof
 const CHROME = process.env.HERMIT_CHROME ?? chromium.executablePath()
 const skip = existsSync(CHROME) ? false : 'sin Chromium (HERMIT_CHROME, o el de Playwright)'
 
-/** Los de la issue #435 y el mínimo con zoom al 150 %. La cabecera de la app (34 px) y la barra se descuentan. */
+/** Los de la Spec 19 y el mínimo con zoom al 150 %. La cabecera de la app (34 px) y la barra se descuentan. */
 const TAMANOS = [
   [900, 600],
   [1024, 640],
@@ -65,7 +65,9 @@ before(async () => {
     chromium.launch({ executablePath: CHROME })
   ])
   navegador = b
-  for (const f of r.outputFiles) f.path.endsWith('.css') ? (css = f.text) : (js = f.text)
+  const hoja = (f: { path: string }) => f.path.endsWith('.css')
+  css = r.outputFiles.find(hoja)!.text
+  js = r.outputFiles.find((f) => !hoja(f))!.text
 })
 after(() => navegador?.close())
 
@@ -118,7 +120,8 @@ async function aLaVista(p: Page, sel: string, donde: string) {
   }, sel)
   assert.equal(r, '', `${sel} ${r} (${donde})`)
 }
-const elegir = (p: Page, titulo: string) => p.locator('.card', { hasText: titulo }).first().click()
+/** Con el teclado: mientras el estante se desplaza, sus cards no responden al ratón (`useDesplazando`). */
+const elegir = (p: Page, titulo: string) => p.locator('.card', { hasText: titulo }).first().press('Enter')
 const grupo = (p: Page, titulo: string) => p.locator('.estante-filtro', { hasText: titulo }).click()
 
 for (const t of TAMANOS) {
@@ -165,6 +168,32 @@ test('plegar la ficha guarda su texto y sus opciones, y deja el compositor con l
   await aLaVista(p, '.composer .send', 'plegada')
   await p.context().close()
 })
+
+for (const t of TAMANOS)
+  test(`a ${t.join('×')} el menú de modelos se abre dentro de la ventana, con «Avanzado» y sus filas al alcance`, {
+    skip
+  }, async () => {
+    const p = await abrir(t)
+    await elegir(p, 'Estilo 0')
+    await p.locator(CAMPO).click()
+    await p.keyboard.type('Los faros')
+    await p.waitForSelector('.composer-extra.visible .picker')
+    await p.locator('.modelos > .picker-trigger').click()
+    await aLaVista(p, '.modelos-menu .segmento button:last-child', 'optimizado')
+    await p.getByRole('radio', { name: 'Avanzado' }).click()
+    assert.equal(await p.getByRole('radio', { name: 'Avanzado' }).getAttribute('aria-checked'), 'true')
+    const m = (await p.locator('.modelos-menu').boundingBox())!
+    assert.ok(m.x >= 0 && m.y >= 0 && m.x + m.width <= t[0] - 52 && m.y + m.height <= t[1] - 34, JSON.stringify(m))
+    // Una lista abierta desde dentro no lo cierra, y Escape cierra solo la lista.
+    const ultimo = p.locator('.modelos-fila').last().locator('.picker-trigger')
+    await ultimo.click()
+    await p.keyboard.press('Escape')
+    assert.equal(await p.locator('.modelos-lista').count(), 0)
+    assert.equal(await p.locator('.modelos-menu').isVisible(), true)
+    await p.keyboard.press('Escape')
+    assert.equal(await p.locator('.modelos-menu').count(), 0)
+    await p.context().close()
+  })
 
 test('sin cuenta, también con la ficha plegada se dice y no se puede mandar', { skip }, async () => {
   const p = await abrir([900, 600], false)

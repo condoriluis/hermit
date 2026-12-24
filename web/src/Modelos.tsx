@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Model, ModelosConf, ModeloTarea } from '../../shared/types'
 import { NOMBRE_AGENTE, proveedorDe, type Proveedor } from '../../shared/providers'
 import { gruposModelos, Picker, type Choice } from './Composer'
+import { useMenuFlotante } from './menu-flotante'
 import { Segmento } from './Segmento'
 
 /**
@@ -111,22 +112,20 @@ export function Modelos(props: {
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const { avanzado, choice, tareas, models, conectados } = props
   const modelo = models.find((m) => m.id === choice?.model)
   const principalMedido = props.conf?.principal?.medido
 
-  useEffect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) =>
-      e.key === 'Escape' && !root.current?.querySelector('.picker.open') && setOpen(false)
-    addEventListener('pointerdown', away)
-    addEventListener('keydown', esc)
-    return () => {
-      removeEventListener('pointerdown', away)
-      removeEventListener('keydown', esc)
-    }
-  }, [open])
+  // Con sitio de sobra cabe entero en «Avanzado», con sus subagentes; si no, hace scroll por dentro.
+  const { estilo, abajo } = useMenuFlotante({
+    abierto: open,
+    ancla: root,
+    menu,
+    cerrar: () => setOpen(false),
+    ancho: 420,
+    alto: 520
+  })
 
   const cambiarPrincipal = (c: Partial<Choice>) => props.onAvanzado({ ...avanzado!, principal: { ...choice!, ...c } })
   const cambiarTarea = (t: Tarea, c: Partial<{ model: string; effort: string }>) =>
@@ -137,7 +136,12 @@ export function Modelos(props: {
 
   return (
     <div ref={root} className={`picker modelos ${open ? 'open' : ''}`}>
-      <button className="picker-trigger" title="Qué modelo hace cada tarea" onClick={() => setOpen(!open)}>
+      <button
+        className="picker-trigger"
+        title="Qué modelo hace cada tarea"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {avanzado ? `Avanzado · ${modelo?.label ?? choice?.model ?? ''} ${choice?.effort ?? ''}` : '✦ Optimizado'}
         <svg
           width="12"
@@ -153,7 +157,12 @@ export function Modelos(props: {
         </svg>
       </button>
       {open && (
-        <div className="picker-menu modelos-menu">
+        <div
+          ref={menu}
+          popover="manual"
+          className={`picker-menu picker-flotante modelos-menu ${abajo ? 'down' : ''}`}
+          style={estilo}
+        >
           <Segmento
             label="Modo"
             valor={avanzado ? 'avanzado' : 'optimizado'}
