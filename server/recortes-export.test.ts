@@ -199,6 +199,11 @@ test('tampoco lo tapan otras líneas: salen las 40 últimas y, delante, los avis
       ...otras.slice(-39),
       ''
     ])
+    // El avance de `final.py` tampoco sale cuando cabría en esas 40.
+    const corto = nuevo('avance-final', ['out/estilo-final.mp4', 'src/a.json'], {
+      final: { dice: ['50 % (faltan 1 min)', 'Ya casi: 90 %', '100 %'] }
+    })
+    assert.match((await e.exportar(corto)).log, /^Ya casi: 90 %\nunir\.py .*\n$/)
   } finally {
     await e.cerrar()
   }
