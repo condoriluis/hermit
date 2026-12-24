@@ -1172,6 +1172,17 @@ test('con la línea vacía no hay nada que exportar; un audio o un texto solos s
   assert.equal(motor.lineaVacia(p, [], []), false)
   assert.equal(motor.lineaVacia([], [{ id: 'mus-1' }], []), false)
   assert.equal(motor.lineaVacia([], [], [{ id: 't1' }]), false)
+  assert.equal(motor.lineaVacia([], [], [], [{ id: 'img-1' }]), false)
+})
+
+test('sin pista principal, un fondo negro da el reloj para ver las imágenes encima; con ella, nada cambia', () => {
+  const p = programaDe(calcularPosiciones([clip('esc-01', 2)], {}), {}, (c) => c.ruta)
+  assert.equal(motor.conFondo(p, 9), p)
+  assert.deepEqual(motor.conFondo([], 0), [])
+  const [fondo, ...mas] = motor.conFondo([], 4)
+  assert.equal(mas.length, 0)
+  assert.deepEqual([fondo.d, fondo.fin, fondo.imagen, fondo.tr], [4, 4, true, 0])
+  assert.deepEqual(motor.cuadroEn([fondo], [0], 3), { i: 0, local: 3 })
 })
 
 test('una foto no tiene velocidad, reversa, congelado ni audio; duplicarla sí', () => {
