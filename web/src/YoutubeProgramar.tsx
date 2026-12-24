@@ -13,6 +13,7 @@ import { YoutubeRecomendaciones } from './YoutubeRecomendaciones'
 import { YoutubeEliminar } from './YoutubeEliminar'
 import { IDIOMA } from '../../shared/idioma'
 import { subir } from './archivos'
+import { emitir } from './senales'
 
 /** La revisión por lote de YouTube: guarda borradores, exige revisar título y miniatura y confirma las fechas juntas. */
 const enCurso = (v: VideoParaYoutube) => !!v.subida && ['cola', 'subiendo', 'preparando'].includes(v.subida.estado)
@@ -327,7 +328,7 @@ export function RevisionYoutube({
       const r = await api<{ encolados: number }>('/api/youtube/programar', {
         borradores: listos.map((v) => borradores[v.huella])
       })
-      dispatchEvent(new Event('hermit-youtube'))
+      emitir('youtube')
       setAviso(
         `${r.encolados} ${r.encolados === 1 ? 'video en cola' : 'videos en cola'}. Hermit los sube de uno en uno y YouTube los publica a su hora.`
       )

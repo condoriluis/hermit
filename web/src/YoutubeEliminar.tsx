@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { VideoParaYoutube } from '../../shared/youtube'
 import { api } from './api'
 import { Confirm } from './Confirm'
+import { emitir } from './senales'
 
 /** Limpieza local de MP4 terminados en YouTube: confirmación, Papelera y actualización de las galerías. */
 export function YoutubeEliminar({
@@ -38,7 +39,7 @@ export function YoutubeEliminar({
             const r = await api<{ borrados: number; quedan: number }>('/api/youtube/eliminar', {
               videos: candidatos.map((v) => ({ cardId: v.cardId, ruta: v.ruta, huella: v.huella }))
             })
-            if (r.borrados) dispatchEvent(new Event('hermit-videos'))
+            if (r.borrados) emitir('videos')
             await onEliminar(r)
           }}
         >

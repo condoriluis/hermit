@@ -19,6 +19,7 @@ import { Confirm } from './Confirm'
 import { Logo } from './Logos'
 import { toast } from './Toast'
 import type { UsoVoz } from './Voz'
+import { escuchar } from './senales'
 import { IDIOMA } from '../../shared/idioma'
 
 /**
@@ -137,11 +138,11 @@ export function useFlow() {
     const t = setInterval(leer, cada)
     const onFocus = () => void recibir(api('/api/flow'))
     window.addEventListener('focus', onFocus)
-    window.addEventListener('hermit-etapas', onFocus)
+    const dejar = escuchar('etapas', onFocus)
     return () => {
       clearInterval(t)
       window.removeEventListener('focus', onFocus)
-      window.removeEventListener('hermit-etapas', onFocus)
+      dejar()
     }
   }, [cada])
   return { estado, error, recibir, poner: setEstado }

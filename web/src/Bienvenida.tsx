@@ -2,10 +2,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import { CuentaChatGPT, CuentaClaude, CuentaOpenCode, Requisitos } from './Opciones'
+import { emitir, escuchar } from './senales'
 import './Bienvenida.css'
 
 const VISTA = 'bienvenida'
-const EVENTO = 'hermit-bienvenida'
 
 /** Todos los agentes, según haya que pagar para usarlos. Los del rango gratis no son gratis: su uso gratis tiene límites. */
 const OPCIONES = [
@@ -34,7 +34,7 @@ const OPCIONES = [
 ]
 
 /** Opciones la vuelve a abrir. */
-export const abrirBienvenida = () => dispatchEvent(new Event(EVENTO))
+export const abrirBienvenida = () => emitir('bienvenida')
 /** Si la primera bienvenida aún no se cerró: lo que quiera salir al abrir Hermit (`Novedades.tsx`) espera a que no esté. */
 export const bienvenidaPendiente = () => {
   try {
@@ -60,9 +60,7 @@ export function Bienvenida({ version = '' }: { version?: string }) {
   const [sinPermiso, setSinPermiso] = useState(false)
 
   useEffect(() => {
-    const abrir = () => setAbierta(true)
-    addEventListener(EVENTO, abrir)
-    return () => removeEventListener(EVENTO, abrir)
+    return escuchar('bienvenida', () => setAbierta(true))
   }, [])
   useEffect(() => {
     if (abierta) void window.hermit?.anclada().then(setAnclada, () => {})

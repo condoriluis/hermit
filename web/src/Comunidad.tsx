@@ -11,6 +11,7 @@ import { SECCIONES, Cara, Icono, leerVistas, seccionDe, VISTAS } from './Comunid
 import { Perfil } from './ComunidadPerfil'
 import { Tarjeta, Bienvenida, ElegirSeccion } from './ComunidadTarjetas'
 import { Votar } from './ComunidadVotar'
+import { emitir, escuchar } from './senales'
 import './Comunidad.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -33,6 +34,7 @@ export { SECCIONES } from './ComunidadBase'
  * anuncio, además, llega como notificación (`avisarAnuncio`).
  */
 
+/** Donde espera, en `sessionStorage`, lo que se trae de otra pantalla. */
 const COMPARTIR = 'comunidad:compartir'
 const ABRIR = 'comunidad:abrir'
 
@@ -40,13 +42,13 @@ const ABRIR = 'comunidad:abrir'
 export function compartirVideo(v: { ruta: string; titulo: string; src: string }) {
   sessionStorage.setItem(COMPARTIR, JSON.stringify(v))
   location.hash = '/comunidad'
-  dispatchEvent(new Event(COMPARTIR))
+  emitir('comunidad-compartir')
 }
 /** Lleva a la comunidad con una publicación abierta. */
 export function abrirPublicacion(id: string) {
   sessionStorage.setItem(ABRIR, id)
   location.hash = '/comunidad'
-  dispatchEvent(new Event(ABRIR))
+  emitir('comunidad-abrir')
 }
 
 export function Comunidad() {
@@ -130,9 +132,8 @@ export function Comunidad() {
   useEffect(() => {
     const t = setInterval(() => document.visibilityState === 'visible' && void cargar(), 60_000)
     const reloj = setInterval(() => setReloj((n) => n + 1), 60_000)
-    const oir = () => void cargar()
-    addEventListener('hermit-comunidad', oir)
-    return () => (clearInterval(t), clearInterval(reloj), removeEventListener('hermit-comunidad', oir))
+    const dejar = escuchar('comunidad', () => void cargar())
+    return () => (clearInterval(t), clearInterval(reloj), dejar())
   }, [seccion])
 
   // Lo que llega de fuera: un video para compartir o una publicación para abrir.
@@ -157,9 +158,9 @@ export function Comunidad() {
     }
     compartido()
     abrir()
-    addEventListener(COMPARTIR, compartido)
-    addEventListener(ABRIR, abrir)
-    return () => (removeEventListener(COMPARTIR, compartido), removeEventListener(ABRIR, abrir))
+    const dejarCompartir = escuchar('comunidad-compartir', compartido)
+    const dejarAbrir = escuchar('comunidad-abrir', abrir)
+    return () => (dejarCompartir(), dejarAbrir())
   }, [])
 
   /** Sin nombre no se publica ni se comenta: primero se pide. */

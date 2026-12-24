@@ -3,6 +3,7 @@ import type { CalendarioYoutube } from '../../shared/youtube'
 import { diasYoutube } from '../../shared/youtube-fechas'
 import { api } from './api'
 import { Logo } from './Logos'
+import { escuchar } from './senales'
 import './Redes.css'
 import './Youtube.css'
 import { IDIOMA } from '../../shared/idioma'
@@ -38,13 +39,13 @@ export function CalendarioYoutube() {
       )
     void leer()
     const t = setInterval(leer, datos?.pendientes ? 5000 : 60_000)
-    addEventListener('hermit-youtube', leer)
-    addEventListener('hermit-videos', leer)
+    const dejarYoutube = escuchar('youtube', leer)
+    const dejarVideos = escuchar('videos', leer)
     return () => {
       vivo = false
       clearInterval(t)
-      removeEventListener('hermit-youtube', leer)
-      removeEventListener('hermit-videos', leer)
+      dejarYoutube()
+      dejarVideos()
     }
   }, [!!datos?.pendientes])
   if (!datos?.cuenta)

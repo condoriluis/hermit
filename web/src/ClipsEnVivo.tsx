@@ -9,12 +9,13 @@ import { ACENTOS_CLIP } from '../../shared/clips'
 import { mmss } from '../../shared/formato'
 import { abrirNavegador, hayNavegador, PanelNavegador, useNavegadorAbierto, verEnNavegador } from './Navegador'
 import { urlPieza } from './archivos'
+import { escuchar, type Senales } from './senales'
 
 /**
  * La sección «En vivo» de Clips: pegas la URL de una emisión y Hermit la graba en un buffer circular de ~10
  * minutos, la transcribe trozo a trozo (Whisper/Parakeet del Python de Hermit) y deja cortar los últimos
  * segundos en vertical u horizontal con el mismo `hacer.py` de los clips por lote: subtítulos karaoke,
- * portada y -14 LUFS, todo local. El estado llega por `/api/en-vivo` y los avisos `hermit-envivo*` del
+ * portada y -14 LUFS, todo local. El estado llega por `/api/en-vivo` y los avisos `envivo` y `envivo-texto` del
  * WebSocket; los clips caen en `out/redes/` del proyecto y entran a «Mis videos».
  */
 
@@ -392,8 +393,7 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
         setTexto(r.vivo?.texto ?? [])
       })
       .catch(() => {})
-    const alVivo = (e: Event) => {
-      const v = (e as CustomEvent<VivoEstado | null>).detail
+    const alVivo = (v: Senales['envivo']) => {
       // Live cerrado: la mesa vuelve a su estado vacío — la transcripción y la proporción no quedan de antes.
       if (!v) {
         setVivo(null)
@@ -406,18 +406,17 @@ export function ClipsEnVivo({ onVolver }: { onVolver(): void }) {
         return { ...v, texto: antes?.texto ?? texto }
       })
     }
-    const alTexto = (e: Event) => {
-      const p = (e as CustomEvent<{ desde: number; segmentos: VivoSegmento[] }>).detail
+    const alTexto = (p: Senales['envivo-texto']) => {
       setTexto((t) => {
         if (p.desde > t.length) return t // un hueco: se resincroniza con el próximo GET
         return [...t.slice(0, p.desde), ...p.segmentos]
       })
     }
-    addEventListener('hermit-envivo', alVivo)
-    addEventListener('hermit-envivo-texto', alTexto)
+    const dejarVivo = escuchar('envivo', alVivo)
+    const dejarTexto = escuchar('envivo-texto', alTexto)
     return () => {
-      removeEventListener('hermit-envivo', alVivo)
-      removeEventListener('hermit-envivo-texto', alTexto)
+      dejarVivo()
+      dejarTexto()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

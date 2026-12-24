@@ -14,7 +14,6 @@ import {
   linkParts,
   pedirMejora,
   QUOTE,
-  QUOTE_EVENT,
   QUOTE_ICON,
   quoteText,
   THREAD,
@@ -37,6 +36,7 @@ import {
 } from './items'
 import { bloquesDeMarkdown } from './markdown'
 import { BarraSubagente, FilaSubagente, GrupoSubagentes } from './Subagentes'
+import { emitir } from './senales'
 
 /** Una ruta del disco: `C:\…` en Windows; en Mac y Linux, de las carpetas de la gente (no `/api/…` y parecidas). */
 const RUTA = /^([A-Za-z]:[\\/]|\/(Users|home|Volumes|media|mnt|tmp)\/)/
@@ -418,7 +418,7 @@ export function Timeline({
               onClick={() => {
                 getSelection()?.removeAllRanges()
                 setCita(null)
-                dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: cita.text }))
+                emitir('cita', cita.text)
                 // La cita va al compositor, que es del hilo.
                 if (sub) abrir(null)
               }}

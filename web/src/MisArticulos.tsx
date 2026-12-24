@@ -6,6 +6,7 @@ import { Icono } from './Iconos'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { fechaCorta } from '../../shared/formato'
 import { urlPieza } from './archivos'
+import { emitir } from './senales'
 
 /**
  * «Mis artículos»: los artículos terminados de las skills que escriben artículos, del más nuevo al más viejo. Cada tarjeta
@@ -66,7 +67,7 @@ function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: s
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
             await api('/api/piezas/borrar', { ruta: articulo.ruta })
-            dispatchEvent(new Event('hermit-videos'))
+            emitir('videos')
           }}
         >
           Su carpeta entera (el artículo, su portada y lo publicado) va a la Papelera de reciclaje, de donde puedes
