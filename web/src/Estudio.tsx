@@ -1,5 +1,6 @@
 import {
   Fragment,
+  memo,
   type ReactNode,
   useLayoutEffect,
   useRef,
@@ -72,6 +73,8 @@ function resumir(p: Pasos, deFase: Fase[], terminado: boolean): FaseVista[] {
 }
 
 const SIN_EVENTOS: AgentEvent[] = []
+/** Dibujarlo cuesta lo que toda su línea de tiempo, y el estudio cambia por cosas que no son suyas (medir el contexto). */
+const EditorDelVideo = memo(Editor)
 
 export function Estudio({
   session,
@@ -333,7 +336,7 @@ export function Estudio({
           />
         )
       )}
-      {esVideo && (!props ? <div className="linea" /> : <Editor {...props} />)}
+      {esVideo && (!props ? <div className="linea" /> : <EditorDelVideo {...props} />)}
       {!chatFuera && !encima && (
         <div
           className="estudio-separador-resizer"

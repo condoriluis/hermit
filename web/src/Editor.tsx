@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { AgentEvent } from '../../shared/types'
 import { snapTiempo, type SnapshotEdicion } from '../../shared/editor-clips'
@@ -196,8 +196,7 @@ type Toma = Beat & { parrafo: string; inicio: number; fin: number }
 /** Mientras no hay línea de tiempo, la duración de cada escena sale de contar sus palabras. */
 const PALABRAS_POR_SEGUNDO = 2.6
 
-/** En `memo`: dibujarlo cuesta lo que toda su línea de tiempo, y el estudio cambia por cosas que no son suyas. */
-export const Editor = memo(function Editor(props: PropsDeVideo) {
+export function Editor(props: PropsDeVideo) {
   const { sessionId, card, avance, p } = props
   const archivo = useCallback((ruta: string, t = 0) => urlSesion(sessionId, ruta, { t: Math.round(t) }), [sessionId])
   const pub = useCallback((ruta: string) => archivo(`public/${ruta}`), [archivo])
@@ -4166,7 +4165,7 @@ export const Editor = memo(function Editor(props: PropsDeVideo) {
       />
     </>
   )
-})
+}
 
 /** Lo menos que dura una pieza de la línea al recortarla, en segundos. */
 const MINIMO: Record<TextoClip['tipo'], number> = { texto: 0.2, sub: 0.2, imagen: MIN_IMAGEN, efecto: MIN_EFECTO }

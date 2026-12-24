@@ -680,7 +680,7 @@ y 120 subtítulos, el hilo principal por trozo (`TaskDuration`, media de 100 tro
 
 - `Estudio` no lee los eventos: los lee quien los pinta (`BotonDelChat`, `FaseCentro`). De ellos solo necesita el archivo
   que ya entregaste, y para eso está `useDeEventos` (`eventos.ts`), que dibuja cuando cambia lo que se saca de ellos.
-- `Editor` va en `memo`, y sirve mientras todo lo que recibe sea lo mismo de antes: medir el contexto, que llega varias
+- El Editor va en `memo` (`EditorDelVideo`), y sirve mientras todo lo que recibe sea lo mismo de antes: medir el contexto, que llega varias
   veces por turno, tampoco lo dibuja. Una prop nueva que se cree en cada dibujo lo deshace.
 - Lo que queda es el chat, que es lo que cambia. `web/src/estudio-renders.test.ts` lo guarda contando dibujos.
 
