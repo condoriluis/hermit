@@ -274,7 +274,10 @@ export type Entorno<V extends Video = Video> = {
   imagen?(v: V, src: string | null): void
   /** El tamaño del video exportado, en px. */
   tamano: { ancho: number; alto: number }
-  /** El lienzo de la unión, encima de los dos videos: pinta el cuadro entero de una transición nueva, o se quita (`null`). */
+  /**
+   * El lienzo de la unión, encima de los dos videos: pinta el cuadro entero de una transición nueva, o se quita (`null`).
+   * Se llama después de `visual`, que le da a cada video el recorte que este lienzo pinta.
+   */
   componer(u: UnionCompuesta<V> | null): void
 }
 
@@ -790,11 +793,13 @@ export function mezcla<V extends Video>(
   const { visual } = env
   // Las nuevas se pintan enteras en el lienzo de la unión, con los números del export.
   const cuadro = cuadroTransicion(tipo, segA?.params, pr, env.tamano.ancho, env.tamano.alto)
-  env.componer(cuadro ? { cuadro, sale: { v: a, seg: segA, t: tA }, entra: { v: b, seg: segB, t: tB } } : null)
+  if (!cuadro) env.componer(null)
   if (cuadro) {
-    // Los dos videos, debajo del lienzo, no se ven: nada que dibujar dos veces.
+    // Los dos videos, debajo del lienzo, no se ven: nada que dibujar dos veces. Y el lienzo, después de su imagen: pinta
+    // su recorte, y en la primera visita en pausa cada video aún llevaba el del tramo que enseñaba antes.
     visual(a, segA, tA, 0)
     visual(b, segB, tB, 0)
+    env.componer({ cuadro, sale: { v: a, seg: segA, t: tA }, entra: { v: b, seg: segB, t: tB } })
     // En `slide*` los dos se corren juntos y enteros, pegados: lo que sale se va del todo mientras lo que entra llega.
   } else if (tipo === 'slideleft') {
     visual(a, segA, tA, 1, `translateX(${-pr * 100}%)`)
