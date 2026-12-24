@@ -27,7 +27,13 @@ const sinRespuesta = () => {
 }
 
 /** El formulario abierto, con una foto en la galería (`galeria` la contesta) y la nube simulada (`subida`). */
-async function abrir(t: TestContext, { galeria = VITE, subida = () => Response.json({ ref: 'f1' }) } = {}) {
+async function abrir(
+  t: TestContext,
+  {
+    galeria = VITE,
+    subida = () => Response.json({ ref: 'f1' })
+  }: { galeria?: () => Response | Promise<Response>; subida?: () => Response } = {}
+) {
   const subidas: RequestInit[] = []
   const programados: { foto?: string }[] = []
   t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
@@ -70,9 +76,13 @@ async function abrir(t: TestContext, { galeria = VITE, subida = () => Response.j
         (n) => n.props.onChange!({ target: { files: [f] } })
       ),
     async deLaGaleria() {
-      await pulsar((n) => n.props.title === 'Elegir una imagen de «Mis imágenes»')
+      const { nodos } = await pantalla.ver()
+      if (!nodos.some((n) => n.props.className === 'publicacion-galeria-item'))
+        await pulsar((n) => n.props.title === 'Elegir una imagen de «Mis imágenes»')
       return pulsar((n) => n.props.className === 'publicacion-galeria-item')
     },
+    quitar: () => pulsar((n) => n.type === 'button' && n.props.children === 'Quitar'),
+    texto: async () => (await pantalla.ver()).texto,
     programar: () => pulsar((n) => n.props.className === 'primary')
   }
 }
@@ -102,6 +112,46 @@ test('la foto de la galería se sube con su tipo', async (t) => {
   assert.deepEqual(resto, { method: 'POST', headers: { 'content-type': 'image/png' } })
   assert.equal((body as File).name, 'a.png')
   assert.equal(await (body as File).text(), 'png')
+})
+
+const png = (texto: string) => new Response(texto, { headers: { 'content-type': 'image/png' } })
+
+test('gana lo último que se eligió, aunque la foto de la galería llegue después', async (t) => {
+  for (const tardia of [() => png('tarde'), () => Response.json({ error: 'No existe' }, { status: 404 })])
+    for (const luego of ['otra de la galería', 'una del disco', 'ninguna']) {
+      const esperan: ((r: Response) => void)[] = []
+      const p = await abrir(t, { galeria: () => new Promise((r) => esperan.push(r)) })
+      await p.delDisco(new File(['antes'], 'antes.png', { type: 'image/png' }))
+      await p.deLaGaleria()
+      if (luego === 'una del disco') await p.delDisco(mia)
+      else if (luego === 'ninguna') await p.quitar()
+      else {
+        await p.deLaGaleria()
+        esperan[1](png('segunda'))
+        await p.texto()
+      }
+      esperan[0](tardia())
+      assert.doesNotMatch(await p.texto(), new RegExp(ERROR_GALERIA), luego)
+      if (luego === 'ninguna') {
+        // Sin foto hace falta otra cosa que publicar, y no la hay: el botón sigue apagado.
+        assert.doesNotMatch(await p.texto(), /Quitar/)
+      } else {
+        await p.programar()
+        assert.equal(await (p.subidas[0].body as File).text(), luego === 'una del disco' ? 'mi foto' : 'segunda')
+      }
+      t.mock.restoreAll()
+    }
+})
+
+test('elegir una foto que sirve quita el aviso de la galería, no el error de programar', async (t) => {
+  const respuestas = [new Response(null, { status: 404 }), png('a'), new Response(null, { status: 404 })]
+  const p = await abrir(t, { galeria: () => respuestas.shift()! })
+  assert.match(await p.deLaGaleria(), new RegExp(ERROR_GALERIA))
+  assert.doesNotMatch(await p.deLaGaleria(), new RegExp(ERROR_GALERIA))
+  assert.match(await p.deLaGaleria(), new RegExp(ERROR_GALERIA))
+  assert.doesNotMatch(await p.delDisco(mia), new RegExp(ERROR_GALERIA))
+  assert.match(await p.programar(), /alto/)
+  assert.match(await p.delDisco(mia), /alto/)
 })
 
 test('la foto del disco se sube tal cual, y sin tipo va como JPEG', async (t) => {

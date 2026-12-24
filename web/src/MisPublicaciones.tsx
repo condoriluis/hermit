@@ -836,6 +836,8 @@ function PublicacionDe({
 /** `2026-12-12 16:00` (la hora del servidor) → `12 dic, 16:00`. */
 const cuandoLocal = (s: string) => fecha(new Date(s.replace(' ', 'T')).getTime())
 
+const ERROR_GALERIA = 'No pude leer esa imagen de la galería'
+
 /**
  * Escribir una publicación de Facebook a mano: el texto, un enlace y una
  * imagen opcionales, y las páginas a las que va. Cada página toma su siguiente hueco libre del ritmo —el mismo de los
@@ -869,6 +871,8 @@ function NuevaPublicacion({
   const [huecos, setHuecos] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
+  // Cuántas veces se eligió o se quitó la foto: si cambia mientras baja la de la galería, esa ya no se quiere.
+  const eleccion = useRef(0)
   const texto = textos[paginaTexto] ?? ''
 
   // El siguiente hueco de cada página elegida, para enseñarlo antes de programar.
@@ -890,6 +894,8 @@ function NuevaPublicacion({
   // Las versiones para Facebook se generan ya en 1:1 (card «Publicación para Facebook» o skill imagenes,
   // `Formato: 1:1`), no se adaptan aquí.
   function elegirArchivo(f: File | null) {
+    eleccion.current++
+    setError((e) => (e === ERROR_GALERIA ? '' : e))
     setArchivo(f)
     setVista((v) => {
       if (v) URL.revokeObjectURL(v)
@@ -906,14 +912,16 @@ function NuevaPublicacion({
   // nube al programar). Si no se puede leer, se queda como error visible.
   async function elegirGaleria(i: ImagenHecha) {
     const url = urlPieza(i.ruta, { t: Math.round(i.t) })
+    const esta = ++eleccion.current
     try {
       const blob = await bajarArchivo(url, 'blob')
       // Una página en HTML con 200 (la de Vite, para una ruta que el servidor no conoce) tampoco es la imagen.
       if (blob.type && !blob.type.startsWith('image/')) throw new Error(`No es una imagen: ${blob.type}`)
+      if (esta !== eleccion.current) return
       elegirArchivo(new File([blob], i.archivo || 'imagen', { type: blob.type || 'image/png' }))
       setVerGaleria(false)
     } catch {
-      setError('No pude leer esa imagen de la galería')
+      if (esta === eleccion.current) setError(ERROR_GALERIA)
     }
   }
 
