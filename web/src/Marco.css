@@ -26,7 +26,7 @@
 /* Un modal o un menú abierto desde la cabecera no es zona de arrastre. */
 .modal-backdrop, .modal, .menu-backdrop, .menu, .select-bar, .select-pill, .context-card, .picker-menu { -webkit-app-region: no-drag; }
 
-.topbar-brand { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px 0 4px; border-radius: 8px; font-size: 13px; font-weight: 650; letter-spacing: -0.01em; }
+.topbar-brand { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px 0 4px; border-radius: 8px; font-size: var(--texto-13); font-weight: 650; letter-spacing: -0.01em; }
 .topbar-brand:hover { background: var(--panel-2); }
 .topbar-brand img { width: 18px; height: 18px; }
 
@@ -39,22 +39,21 @@
 /* El punto que avisa: hay una versión nueva de los agentes. */
 .topbar-btn .punto-aviso { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--panel); }
 /* La cuenta de avisos sin leer sobre el botón de la comunidad. */
-.topbar-cuenta { position: absolute; top: -2px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: 9.5px; font-weight: 750; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--panel); }
+.topbar-cuenta { position: absolute; top: -2px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: var(--texto-11); font-weight: 750; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--panel); }
 
 /* Buscar, en el centro: una caja compacta con su atajo. */
 .topbar-buscar { justify-self: center; display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); cursor: text; transition: border-color 0.15s, color 0.15s; }
 .topbar-buscar:hover { border-color: var(--line-fuerte); }
 .topbar-buscar:focus-within { border-color: var(--accent-border); color: var(--text); }
 .topbar-buscar .ico { width: 15px; height: 15px; flex: none; }
-.topbar-buscar input { flex: 1; min-width: 0; padding: 0; background: none; border: 0; outline: none; font-size: 13px; }
-.topbar-buscar input::placeholder { color: var(--placeholder); }
-.topbar-buscar kbd { flex: none; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; font: 10.5px/15px var(--mono); color: var(--muted); }
+.topbar-buscar input { flex: 1; min-width: 0; padding: 0; background: none; border: 0; outline: none; font-size: var(--texto-13); }
+.topbar-buscar kbd { flex: none; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; font: var(--texto-11) / 15px var(--mono); color: var(--muted); }
 .topbar-buscar:focus-within kbd { display: none; }
-.topbar-buscar .buscar-x { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; font-size: 11px; color: var(--muted); }
+.topbar-buscar .buscar-x { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; font-size: var(--texto-11); color: var(--muted); }
 .topbar-buscar .buscar-x:hover { background: var(--line); color: var(--text); }
 
 /* Los créditos de Flow: la misma píldora que llevaba Opciones en el pie. */
-.creditos-pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 11px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.creditos-pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: var(--texto-11); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .creditos-pill .flow-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .creditos-pill .flow-dot.ok { background: var(--ok); box-shadow: 0 0 5px var(--ok-border); }
 .creditos-pill .flow-dot.aviso { background: var(--warn); box-shadow: 0 0 5px var(--warn-border); }
@@ -68,7 +67,7 @@
 .ventana-ctrls .ico { width: 13px; height: 13px; }
 
 /* La barra de estado (24px). */
-.estado-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 24px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+.estado-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 24px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); font-size: var(--texto-12); color: var(--muted); }
 .estado-izq { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .estado-texto { white-space: nowrap; }
 .estado-izq .dot { width: 7px; height: 7px; }
@@ -89,16 +88,16 @@
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 12px 32px var(--shadow); animation: rise 0.12s ease-out;
 }
-.notif-item { display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 8px 9px; border-radius: 8px; text-align: left; transition: background 0.12s; }
+.notif-item { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 9px; border-radius: 8px; text-align: left; transition: background 0.12s; }
 .notif-item:hover { background: var(--panel-2); }
 .notif-icono { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
 .notif-icono .ico { width: 14px; height: 14px; }
 .notif-texto { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.notif-titulo { font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notif-detalle { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-titulo { font-size: var(--texto-12); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-detalle { font-size: var(--texto-11); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notif-detalle.mal { color: var(--warn); }
-.notif-mas { margin: 4px 9px 6px; font-size: 11px; color: var(--muted); }
-.notif-vacio { margin: 14px 10px; font-size: 12px; color: var(--muted); text-align: center; }
+.notif-mas { margin: 4px 8px 6px; font-size: var(--texto-11); color: var(--muted); }
+.notif-vacio { margin: 14px 10px; font-size: var(--texto-12); color: var(--muted); text-align: center; }
 
 /* Lo que se escribe de una bajada o de un fallo se corta antes que echar fuera a los demás. */
 .topbar-der > .small { max-width: 330px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -130,9 +129,9 @@
 .topbar-update {
   display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px;
   border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-border);
-  color: var(--accent); font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  color: var(--accent); font-size: var(--texto-12); font-weight: 600; white-space: nowrap;
   font-variant-numeric: tabular-nums; transition: background 0.15s, border-color 0.15s;
 }
 .topbar-update svg { width: 12px; height: 12px; flex: none; }
 .topbar-update:hover { background: var(--accent); border-color: var(--accent); color: var(--on-solid); }
-.topbar .pie-nota { font-size: 11.5px; }
+.topbar .pie-nota { font-size: var(--texto-12); }
