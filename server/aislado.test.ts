@@ -16,6 +16,7 @@ import type { Card } from '../shared/types.ts'
 import { chromiumDelSistema } from './chromium.ts'
 import { etapasApi } from './etapas.ts'
 import { json } from './http.ts'
+import { modelos3d } from './modelos3d.ts'
 import { peticionDeConfianza, puerta } from './origen.ts'
 import type { Sessions } from './sessions.ts'
 
@@ -81,6 +82,8 @@ async function hermit(t: test.TestContext) {
   const meta = { id: HILO, cardId: 'prueba', cwd: RAIZ }
   const sessions = { meta: (id: string) => (id === HILO ? meta : undefined), list: () => [meta] } as unknown as Sessions
   const llegaron: string[] = []
+  const visor = modelos3d(join(import.meta.dirname, '..', 'skills', 'modelos-3d'))
+  t.after(() => visor.cerrar())
   const puerto = () => (servidor.address() as AddressInfo).port
   const servidor = createServer(async (req, res) => {
     if (!puerta(req, res, puerto())) return json(res, 403, {})
@@ -101,6 +104,7 @@ async function hermit(t: test.TestContext) {
       )
     )
       return
+    if (await visor.api(req, res, url)) return
     res.setHeader('content-type', 'text/html')
     const marco = url.searchParams.get('marco')
     res.end(`<!doctype html><title>Hermit</title>${marco ? `<iframe src="${marco}"></iframe>` : ''}`)
@@ -217,5 +221,21 @@ test('una página de un agente no llega a la API, en su marco ni abierta sola', 
     )
     assert.deepEqual(eco, [true, { eco: 'ir', de: base }])
     assert.deepEqual(llegaron, [])
+  })
+
+  await t.test('el visor 3D carga en su marco: su página, su código y sus avisos', async () => {
+    const pagina = await navegador.newPage()
+    await pagina.addInitScript(
+      'addEventListener("message", (e) => (globalThis.avisos ??= []).push([e.origin, e.data]))'
+    )
+    const url = aparte('/api/modelos3d/visor/index.html')
+    const [r] = await Promise.all([
+      pagina.waitForResponse(url),
+      pagina.goto(`${base}/?marco=${encodeURIComponent(url)}`)
+    ])
+    assert.equal(r.status(), 200)
+    await pagina.waitForFunction('globalThis.avisos?.some(([, d]) => d?.visor3d && d.que === "hola")')
+    const origenes = (await pagina.evaluate('globalThis.avisos.map(([o]) => o)')) as string[]
+    assert.deepEqual([...new Set(origenes)], [new URL(url).origin])
   })
 })
