@@ -685,6 +685,28 @@ test('un proyecto de antes se guarda igual, byte a byte; uno con `fuentes` las c
   assert.deepEqual(JSON.parse(guardado(manual, normalizarFuentes(manual))).fuentes, [])
 })
 
+test('el nombre de una fuente sobrevive a guardar y volver a leer, y no cambia nada más del documento', () => {
+  const nombres = new Set(['imagen-1'])
+  const foto = { id: 'imagen-1', ruta: 'imagenes/medio-0123456789abcdef.png', tipo: 'imagen' }
+  const guardado = (fuente: object) => {
+    const doc = { version: 2, clips: { 'imagen-1': { hasta: 6 } }, orden: ['imagen-1'], fuentes: [fuente] }
+    return JSON.stringify(
+      serializarRecortes(normalizarRecortes(doc, nombres), nombres, [], normalizarOrden(doc), {
+        fuentes: normalizarFuentes(doc)
+      })
+    )
+  }
+  const con = JSON.parse(guardado({ ...foto, nombre: '  Gato en\n la ventana ' }))
+  assert.deepEqual(normalizarFuentes(con), [{ ...foto, nombre: 'Gato en la ventana' }])
+  // Un proyecto de antes no lo trae y se guarda igual, byte a byte (la clave de su export sigue valiendo); lo que no es
+  // un texto, o está vacío, no entra.
+  const sin = guardado(foto)
+  assert.ok(sin.includes(`"fuentes":[${JSON.stringify(foto)}]`), sin)
+  for (const nombre of ['', '  ', 7, null]) assert.equal(guardado({ ...foto, nombre }), sin)
+  // Lo que arma el video (los clips, su orden, la ruta de cada fuente) es lo mismo con nombre y sin él.
+  assert.deepEqual({ ...con, fuentes: [foto] }, JSON.parse(sin))
+})
+
 /* ---------- Solo el audio y los audios de un editor profesional (Spec 15.L) ---------- */
 
 test('el pedido de solo el audio: WAV o M4A, y un audio con su id', () => {

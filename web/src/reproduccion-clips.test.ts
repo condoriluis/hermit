@@ -846,6 +846,9 @@ test('una foto entra con los 6 s de «Pasar a video» (la misma constante), y un
   const v = motor.fuenteAlInsertar({ tipo: 'video', src: 'videos/toma.mp4', duracion: 7.456 }, [])
   assert.equal(v.hasta, 7.46)
   assert.deepEqual(v.fuente, { id: 'video-1', ruta: 'videos/toma.mp4', tipo: 'video' })
+  // Una foto de «Mis imágenes» se declara con su nombre: su archivo se llama por su contenido.
+  const g = motor.fuenteAlInsertar({ tipo: 'imagen', src: 'imagenes/medio-01.png', duracion: 0 }, [], 'Gato')
+  assert.deepEqual(g.fuente, { id: 'imagen-1', ruta: 'imagenes/medio-01.png', tipo: 'imagen', nombre: 'Gato' })
 })
 
 test('el formato sale del primer video (su forma, su tamaño y sus cuadros); con solo fotos, el elegido', () => {
@@ -910,7 +913,7 @@ test('la vista previa pasa por una foto quieta con el reloj, sin tocar el video,
 test('Proyecto lista los videos y fotos que el proyecto declara: uno por archivo, con su nombre y su largo', () => {
   const fuentes = [
     { id: 'video-1', ruta: 'videos/Mi-toma.mp4', tipo: 'video' as const },
-    { id: 'imagen-1', ruta: 'imagenes/medio-0123456789abcdef.png', tipo: 'imagen' as const },
+    { id: 'imagen-1', ruta: 'imagenes/medio-0123456789abcdef.png', tipo: 'imagen' as const, nombre: 'Gato' },
     // El mismo video puesto dos veces: una sola fila.
     { id: 'video-2', ruta: 'videos/Mi-toma.mp4', tipo: 'video' as const }
   ]
@@ -919,14 +922,18 @@ test('Proyecto lista los videos y fotos que el proyecto declara: uno por archivo
     { ...foto('imagen-1', 6), nombre: 'imagen-1' },
     { ...clip('video-2', 7.5), tipo: 'video' as const }
   ]
-  assert.deepEqual(motor.mediosDelProyecto(fuentes, clips, { 'imagenes/medio-0123456789abcdef.png': 'Gato' }), [
+  assert.deepEqual(motor.mediosDelProyecto(fuentes, clips), [
     { tipo: 'video', src: 'videos/Mi-toma.mp4', nombre: 'Mi-toma', duracion: 7.5 },
     { tipo: 'imagen', src: 'imagenes/medio-0123456789abcdef.png', nombre: 'Gato', duracion: 0 }
   ])
   // Borrar su clip de la línea no lo quita de la lista: la fuente sigue declarada (si no, se perdería el archivo).
-  assert.equal(motor.mediosDelProyecto(fuentes, [], {}).length, 2)
-  assert.equal(motor.mediosDelProyecto(fuentes, [], {})[0].duracion, 0)
-  assert.deepEqual(motor.mediosDelProyecto(undefined, clips, {}), [])
+  assert.equal(motor.mediosDelProyecto(fuentes, []).length, 2)
+  assert.equal(motor.mediosDelProyecto(fuentes, [])[0].duracion, 0)
+  assert.deepEqual(motor.mediosDelProyecto(undefined, clips), [])
+  // El nombre es del archivo: vale aunque lo lleve otra de sus fuentes. Sin ninguno, el del archivo.
+  const foto1 = { id: 'imagen-1', ruta: 'imagenes/medio-01.png', tipo: 'imagen' as const }
+  assert.equal(motor.mediosDelProyecto([foto1, { ...foto1, id: 'imagen-2', nombre: 'Gato' }], [])[0].nombre, 'Gato')
+  assert.equal(motor.mediosDelProyecto([foto1], [])[0].nombre, 'medio-01')
 })
 
 test('con la línea vacía no hay nada que exportar; un audio o un texto solos sí se exportan', () => {
@@ -937,13 +944,28 @@ test('con la línea vacía no hay nada que exportar; un audio o un texto solos s
   assert.equal(motor.lineaVacia([], [], [{ id: 't1' }]), false)
 })
 
-test('una foto no tiene velocidad, reversa ni congelado; duplicarla sí', () => {
+test('una foto no tiene velocidad, reversa, congelado ni audio; duplicarla sí', () => {
   assert.deepEqual(motor.controlesDeClip('imagen'), {
     velocidad: false,
     reversa: false,
     congelar: false,
+    audio: false,
     duplicar: true
   })
-  assert.deepEqual(motor.controlesDeClip('video'), { velocidad: true, reversa: true, congelar: true, duplicar: true })
-  assert.deepEqual(motor.controlesDeClip(undefined), { velocidad: true, reversa: true, congelar: true, duplicar: true })
+  const todos = { velocidad: true, reversa: true, congelar: true, audio: true, duplicar: true }
+  assert.deepEqual(motor.controlesDeClip('video'), todos)
+  assert.deepEqual(motor.controlesDeClip(undefined), todos)
+})
+
+test('el audio de un clip partido se llama como su clip en la fila Video, no por su id', () => {
+  const ajustes = { 'video-1': {}, 'video-1~p1': { fuente: 'video-1' } }
+  assert.equal(motor.nombreDeClip('video-1', ajustes), 'video-1')
+  assert.equal(motor.nombreDeClip('video-1~p1', ajustes), 'video-1 copia')
+  const nombre = (a: { nombre: string; origenClip?: string }) => motor.nombreDeAudio(a, ajustes)
+  // Enlazado, y separado (se guarda como «Audio <clip>»).
+  assert.equal(nombre({ nombre: 'video-1~p1', origenClip: 'video-1~p1' }), 'video-1 copia')
+  assert.equal(nombre({ nombre: 'Audio video-1~p1', origenClip: 'video-1~p1' }), 'Audio video-1 copia')
+  assert.equal(nombre({ nombre: 'video-1', origenClip: 'video-1' }), 'video-1')
+  // Una música no es de un clip: su nombre, tal cual.
+  assert.equal(nombre({ nombre: 'Lluvia ~p1' }), 'Lluvia ~p1')
 })
