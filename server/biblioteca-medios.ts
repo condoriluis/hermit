@@ -9,14 +9,14 @@
  *   biblioteca. El nombre sale del contenido (`medio-<hash>.ext`): añadir lo mismo dos veces reusa la copia, y solo se
  *   copia lo que se usa.
  * - **La limpieza** (`limpiarCopias`): al abrir el proyecto, cuando aún no hay historial de deshacer que pueda volver a
- *   pedirlas, se borran las copias que ya no usa ningún audio de `recortes.json`. Solo las del panel (su nombre lo dice):
+ *   pedirlas, se borran las copias que `recortes.json` ya no usa. Solo las del panel (su nombre lo dice):
  *   nunca los clips, lo que deja el agente ni lo que el usuario importa.
  * - **Importar** un audio de la computadora (`importarAudio`): el cuerpo crudo del POST, como «Añadir música», con el
  *   mismo tope y la misma comprobación (`subirPista`), a `audio/` del proyecto.
  * - **Armar a mano** (Spec 15.I): `importarMedio` también guarda videos en `videos/` y fotos en `imagenes/` (el mismo
  *   tope, y ffprobe dice si son de verdad y, de un video, su tamaño y sus cuadros por segundo), y una foto de «Mis
  *   imágenes» se copia por contenido a `imagenes/` (`copiarImagenAlProyecto`). La limpieza guarda la que nombra una
- *   fuente de `recortes.json`.
+ *   fuente o una imagen encima (Spec 15.J1) de `recortes.json`.
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -339,10 +339,10 @@ async function copiaPorContenido(
 }
 
 /**
- * Lo que usa `recortes.json` del proyecto: cada audio (su ruta absoluta y su nombre) y cada fuente declarada (su ruta,
- * sin nombre). `undefined` si el archivo existe y no se lee (entonces no se sabe qué se usa).
+ * Los archivos que usa `recortes.json` del proyecto, por su ruta absoluta: cada audio (con su nombre), cada fuente
+ * declarada y cada imagen encima del video (sin él). `undefined` si el archivo existe y no se lee (entonces no se sabe qué se usa).
  */
-function audiosGuardados(proyecto: string): Map<string, string> | undefined {
+function archivosEnUso(proyecto: string): Map<string, string> | undefined {
   try {
     const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
     const usados = new Map<string, string>()
@@ -351,9 +351,13 @@ function audiosGuardados(proyecto: string): Map<string, string> | undefined {
       const ruta = resolve(isAbsolute(a.src) ? a.src : join(proyecto, a.src))
       if (!usados.has(ruta)) usados.set(ruta, typeof a.nombre === 'string' ? a.nombre : '')
     }
-    for (const f of Array.isArray(crudo?.fuentes) ? crudo.fuentes : []) {
-      if (typeof f?.ruta !== 'string' || !f.ruta || isAbsolute(f.ruta)) continue
-      const ruta = resolve(proyecto, f.ruta)
+    const rutas = [
+      ...(Array.isArray(crudo?.fuentes) ? crudo.fuentes : []).map((f: { ruta?: unknown } | null) => f?.ruta),
+      ...(Array.isArray(crudo?.imagenes) ? crudo.imagenes : []).map((im: { src?: unknown } | null) => im?.src)
+    ]
+    for (const r of rutas) {
+      if (typeof r !== 'string' || !r || isAbsolute(r)) continue
+      const ruta = resolve(proyecto, r)
       if (!usados.has(ruta)) usados.set(ruta, '')
     }
     return usados
@@ -368,7 +372,7 @@ function audiosGuardados(proyecto: string): Map<string, string> | undefined {
  * usa no salen (se borran al abrir el proyecto). Lo demás, tal cual.
  */
 export function conNombresDeCopias<T extends { nombre: string; src: string }>(proyecto: string, audios: T[]): T[] {
-  const usados = audiosGuardados(proyecto) ?? new Map<string, string>()
+  const usados = archivosEnUso(proyecto) ?? new Map<string, string>()
   return audios.flatMap((a) => {
     if (!esCopia(basename(a.src))) return [a]
     const nombre = usados.get(resolve(isAbsolute(a.src) ? a.src : join(proyecto, a.src)))
@@ -377,7 +381,7 @@ export function conNombresDeCopias<T extends { nombre: string; src: string }>(pr
 }
 
 /**
- * Borra las copias del panel que ningún audio de `recortes.json` usa. Solo se llama al abrir el proyecto (no hay
+ * Borra las copias del panel que `recortes.json` no usa. Solo se llama al abrir el proyecto (no hay
  * historial de deshacer que pueda volver a pedirlas). Devuelve los archivos borrados.
  */
 export async function limpiarCopias(proyecto: string): Promise<string[]> {
@@ -386,7 +390,7 @@ export async function limpiarCopias(proyecto: string): Promise<string[]> {
     { dir: join(proyecto, CARPETA_IMAGENES), patron: PATRON_COPIA_IMAGEN }
   ].filter((c) => existsSync(c.dir))
   if (!carpetas.length) return []
-  const usadas = audiosGuardados(proyecto)
+  const usadas = archivosEnUso(proyecto)
   if (!usadas) return []
   const borradas: string[] = []
   for (const { dir, patron } of carpetas)

@@ -9,6 +9,7 @@ import type {
   EstiloSubtitulo,
   ExportPreset,
   FormatoVideo,
+  ImagenEncima,
   OverlayTexto,
   PistaAudio,
   SubtituloItem,
@@ -20,6 +21,8 @@ export type SnapshotEdicion = {
   orden: string[]
   audios: PistaAudio[]
   textos?: OverlayTexto[]
+  /** Las imágenes encima del video (Spec 15.J1). */
+  imagenes?: ImagenEncima[]
   subtitulos?: SubtituloItem[]
   subEstilo?: EstiloSubtitulo
   formato?: FormatoVideo
@@ -36,6 +39,7 @@ export type SeleccionEditor =
   | { tipo: 'union'; index: number }
   | { tipo: 'audio'; id: string; extra?: string[] }
   | { tipo: 'texto'; id: string }
+  | { tipo: 'imagen'; id: string }
   | { tipo: 'sub'; id: string }
   | { tipo: 'voz'; clip: string; indice: number }
   | null
@@ -82,6 +86,7 @@ export function claveSnapshot(s: SnapshotEdicion): string {
     orden: s.orden,
     audios: s.audios,
     ...(s.textos?.length ? { textos: s.textos } : {}),
+    ...(s.imagenes?.length ? { imagenes: s.imagenes } : {}),
     ...(s.subtitulos?.length ? { subtitulos: s.subtitulos } : {}),
     ...(s.subEstilo ? { subEstilo: s.subEstilo } : {}),
     ...(s.formato ? { formato: s.formato } : {}),
