@@ -2007,6 +2007,7 @@ test('sinExportPropio deja cada audio, texto, imagen encima y subtítulo sobre l
 // Issue 351: lo que se editó con la carpeta entera en una línea se reparte entre sus videos.
 test('soloDelClip da a cada video lo suyo, en sus propios segundos', () => {
   const texto = (id: string, desde: number, hasta = desde + 1) => ({ id, texto: id, desde, hasta })
+  const efecto = (id: string, desde: number, hasta: number) => ({ id, tipo: 'vineta' as const, desde, hasta })
   const palabra = (s: number) => [{ t: 'hola', s, e: s + 1 }]
   // La línea: dos (1-4 → 0-3 s), una foto de la persona (3-5 s), uno (5-10 s) y una copia de dos (10-11 s).
   const linea = [clip('uno', 5), clip('dos', 4), { ...clip('imagen-1', 2), tipo: 'imagen' as const }]
@@ -2029,6 +2030,7 @@ test('soloDelClip da a cada video lo suyo, en sus propios segundos', () => {
       texto('al-final', 20)
     ],
     imagenes: [{ ...LOGO, id: 'img-1', desde: 5, hasta: 6 }],
+    efectos: [efecto('ef-1', 1, 2), efecto('ef-2', 6, 9)],
     subtitulos: [
       { id: 'suelto', inicio: 8, fin: 9, texto: 'hola', palabras: palabra(8) },
       { id: 'anclado', inicio: 7, fin: 8, texto: 'hola', palabras: palabra(7), ancla }
@@ -2042,6 +2044,7 @@ test('soloDelClip da a cada video lo suyo, en sus propios segundos', () => {
     audios: [{ ...doc.audios[0], en: 0.5 }],
     textos: [texto('en-uno', 2)],
     imagenes: [{ ...LOGO, id: 'img-1', desde: 0, hasta: 1 }],
+    efectos: [efecto('ef-2', 1, 4)],
     subtitulos: [{ id: 'suelto', inicio: 3, fin: 4, texto: 'hola', palabras: palabra(3) }, doc.subtitulos[1]]
   })
   assert.deepEqual(soloDelClip(doc, linea, 'dos'), {
@@ -2053,6 +2056,7 @@ test('soloDelClip da a cada video lo suyo, en sus propios segundos', () => {
     audios: [{ ...doc.audios[1], en: 0 }],
     textos: [texto('en-dos', 1), texto('en-la-foto', 4), texto('en-la-copia', 5.2), texto('al-final', 15)],
     imagenes: [],
+    efectos: [efecto('ef-1', 1, 2)],
     subtitulos: []
   })
 })

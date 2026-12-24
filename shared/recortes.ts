@@ -1,5 +1,6 @@
 /** Modelo compartido del editor de clips (frutinovela / cards con `clips`). Lo leen el servidor, la web y el agente. */
 
+import { type EfectoEncima, normalizarEfectos } from './efectos.ts'
 import { clamp, tiempoSrt } from './formato.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 import {
@@ -649,6 +650,8 @@ export type RecortesDoc = {
   textos?: OverlayTexto[]
   /** Las imágenes encima del video (Spec 15.J1), detrás de los textos y los subtítulos. */
   imagenes?: ImagenEncima[]
+  /** Los efectos encima del video (Spec 15.K1), delante de las imágenes y detrás de los textos y los subtítulos. */
+  efectos?: EfectoEncima[]
   subtitulos?: SubtituloItem[]
   subEstilo?: EstiloSubtitulo
   formato?: FormatoVideo
@@ -2170,6 +2173,7 @@ export function serializarRecortes(
     audioPistas?: Record<string, EstadoPistaAudio>
     textos?: OverlayTexto[]
     imagenes?: ImagenEncima[]
+    efectos?: EfectoEncima[]
     subtitulos?: SubtituloItem[]
     subEstilo?: EstiloSubtitulo
     /** Las fuentes declaradas: sin ellas, el documento no lleva la clave (un proyecto de antes queda igual). */
@@ -2197,6 +2201,7 @@ export function serializarRecortes(
   const aps = normalizarAudioPistas(meta?.audioPistas)
   const txts = meta?.textos?.length ? normalizarTextos(meta.textos) : []
   const imgs = normalizarImagenes(meta?.imagenes)
+  const efs = normalizarEfectos(meta?.efectos)
   const subs = meta?.subtitulos?.length ? normalizarSubtitulos(meta.subtitulos) : []
   const subEst = normalizarEstiloSubtitulo(meta?.subEstilo)
   const exp = normalizarExport(meta?.exportar)
@@ -2208,6 +2213,7 @@ export function serializarRecortes(
     ...(aud.length ? { audios: aud } : {}),
     ...(txts.length ? { textos: txts } : {}),
     ...(imgs.length ? { imagenes: imgs } : {}),
+    ...(efs.length ? { efectos: efs } : {}),
     // `subtitulos` se conserva aunque venga vacío si el campo existía en la entrada: [] explícito = «sin
     // subtítulos» (el export no los regenera); la clave ausente = auto desde la transcripción.
     ...(meta?.subtitulos !== undefined ? { subtitulos: subs } : {}),
@@ -2700,6 +2706,7 @@ export function sinExportPropio(doc: RecortesDoc, clips: ClipRecorte[], propios:
       : {}),
     ...(doc.textos ? { textos: doc.textos.map(enSuLugar) } : {}),
     ...(doc.imagenes ? { imagenes: doc.imagenes.map(enSuLugar) } : {}),
+    ...(doc.efectos ? { efectos: doc.efectos.map(enSuLugar) } : {}),
     ...(doc.subtitulos
       ? {
           subtitulos: lineas.filter(
@@ -2734,8 +2741,8 @@ export function renombrarClip(doc: RecortesDoc, de: string, a: string): Recortes
 
 /**
  * De una línea con varios videos terminados, la edición de uno solo (`nombre`), en sus propios segundos: sus ajustes,
- * sus copias, su audio separado y sus subtítulos, y los textos, imágenes, audios y subtítulos sueltos que empiezan
- * encima de él. Una fuente declarada (un video o una foto que añadió la persona) va con el video que tiene delante, o
+ * sus copias, su audio separado y sus subtítulos, y los textos, imágenes, efectos, audios y subtítulos sueltos que
+ * empiezan encima de él. Una fuente declarada (un video o una foto que añadió la persona) va con el video que tiene delante, o
  * con el primero si abre la línea. Un video que estaba quitado de la línea empieza limpio: vacío no se podría ver. El
  * formato, el export y el estilo de los subtítulos son los de todos. `clips`: los de la línea entera.
  */
@@ -2793,6 +2800,7 @@ export function soloDelClip(doc: RecortesDoc, clips: ClipRecorte[], nombre: stri
       : {}),
     ...(doc.textos ? { textos: doc.textos.flatMap(enSuLugar) } : {}),
     ...(doc.imagenes ? { imagenes: doc.imagenes.flatMap(enSuLugar) } : {}),
+    ...(doc.efectos ? { efectos: doc.efectos.flatMap(enSuLugar) } : {}),
     ...(doc.subtitulos
       ? {
           subtitulos: doc.subtitulos.flatMap((s): SubtituloItem[] => {
@@ -3151,10 +3159,10 @@ export function normalizarImagenes(crudo: unknown): ImagenEncima[] {
   return out
 }
 
-/** Las imágenes encima en el orden en que se dibujan, de atrás hacia delante: por fila (la de más abajo, delante) y, en
+/** Las imágenes o los efectos encima en el orden en que se dibujan, de atrás hacia delante: por fila (la de más abajo, delante) y, en
  *  la misma, como están en la lista. */
-export const enOrdenDeDibujo = (imagenes: ImagenEncima[]): ImagenEncima[] =>
-  [...imagenes].sort((a, b) => (a.fila ?? 0) - (b.fila ?? 0))
+export const enOrdenDeDibujo = <T extends { fila?: number }>(encima: T[]): T[] =>
+  [...encima].sort((a, b) => (a.fila ?? 0) - (b.fila ?? 0))
 
 /** Dónde se dibuja una imagen encima en un momento, en píxeles del cuadro. */
 export type CajaDeImagen = {
