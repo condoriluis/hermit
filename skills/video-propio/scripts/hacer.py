@@ -529,6 +529,25 @@ def declarar(datos: dict) -> None:
     guardar(RAIZ / "src" / "edicion.json", edicion)
 
 
+def armar(plan: dict, total: float) -> dict:
+    """Todo lo de antes del render: el material preparado, el montaje medido con su sonido (`src/montaje.json`, lo que
+    dibuja la plantilla) y su declaración para el Editor. `total`, los segundos que suma el plan. Devuelve el montaje."""
+    preparado = preparar(plan)
+    # La cama se resuelve una vez: de ella salen los golpes para cortar a ritmo y el audio final.
+    # El largo estimado del plan basta para sintetizarla; el -stream_loop de la mezcla la repite si falta.
+    musica = musica_de_fondo(plan, total)
+    datos = montaje(plan, preparado, batidos_de(musica, total + 1))
+    # El sonido va dentro de la composición (pistas de música, voz y efectos): el motor en vivo lo oye
+    # y la línea de tiempo lo muestra. Se prepara antes de escribir montaje.json para que la primera
+    # versión en vivo ya salga con sonido.
+    sonido_datos = preparar_sonido(plan, datos, musica)
+    if sonido_datos:
+        datos["sonido"] = sonido_datos
+    (RAIZ / "src" / "montaje.json").write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+    declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
+    return datos
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     args = sys.argv[1:]
@@ -552,19 +571,7 @@ def main() -> None:
         print(" Ya puedes lanzar hacer.py de fondo")
         return
     print(" Preparando…", flush=True)
-    preparado = preparar(plan)
-    # La cama se resuelve una vez: de ella salen los golpes para cortar a ritmo y el audio final.
-    # El largo estimado del plan basta para sintetizarla; el -stream_loop de la mezcla la repite si falta.
-    musica = musica_de_fondo(plan, total)
-    datos = montaje(plan, preparado, batidos_de(musica, total + 1))
-    # El sonido va dentro de la composición (pistas de música, voz y efectos): el motor en vivo lo oye
-    # y la línea de tiempo lo muestra. Se prepara antes de escribir montaje.json para que la primera
-    # versión en vivo ya salga con sonido.
-    sonido_datos = preparar_sonido(plan, datos, musica)
-    if sonido_datos:
-        datos["sonido"] = sonido_datos
-    (RAIZ / "src" / "montaje.json").write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
-    declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
+    datos = armar(plan, total)
     dur = datos["duracion"] / datos["fps"]
     print(f"  render ({datos['duracion']} cuadros)…", flush=True)
     correr(PY + [str(SKILL / "scripts" / "terminar.py"), ".", "--sin-portada"], "el render")
@@ -592,4 +599,5 @@ def main() -> None:
           "los títulos leerse. El audio se comprobó por cifras (masterizar y comprobar), no se oyó.")
 
 
-main()
+if __name__ == "__main__":
+    main()
