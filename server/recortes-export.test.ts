@@ -599,6 +599,22 @@ test('la barra solo sube: hasta 65 con el video del estilo, y de ahí a 99 con `
   }
 })
 
+test('las escenas distintas del guion se dicen solo si sale bien', { skip: !hay }, async () => {
+  const e = await abrir()
+  try {
+    const distinta = { clip: 'esc-01', guion: 'Hola.', oido: 'Ola.' }
+    const dice = [`HERMIT_GUION: ${JSON.stringify(distinta)}`]
+    const dir = nuevo('distintas', ['clips/esc-01.mp4'], { unir: { dice, codigo: 1 } })
+    assert.equal((await e.exportar(dir)).escenas, undefined)
+    escribir(dir, 'guion.json', { unir: { dice } })
+    assert.deepEqual((await e.exportar(dir)).escenas, [distinta])
+    escribir(dir, 'guion.json', {})
+    assert.equal((await e.exportar(dir)).escenas, undefined, 'no son las del export de antes')
+  } finally {
+    await e.cerrar()
+  }
+})
+
 /* ---------- Lo que se le pide a `unir.py` ---------- */
 
 test('el nombre, el formato y la calidad: lo pedido, lo guardado o lo del video', { skip: !hay }, async () => {
@@ -637,6 +653,11 @@ test('el nombre, el formato y la calidad: lo pedido, lo guardado o lo del video'
     ])
     const [suya, ...mas] = JSON.parse(readFileSync(fuentes, 'utf8'))
     assert.deepEqual([suya.id, suya.ruta, mas], ['video-01', join(post, 'revision', 'maestro-01.mp4'), []])
+    // Con una copia limpia, sin los textos, `unir.py` los pone.
+    const maestro = leerJson(post, 'revision/maestro.json')
+    escribir(post, 'revision/maestro.json', { ...maestro, limpia: true })
+    assert.equal((await args(post)).at(-1), '--con-subtitulos')
+    assert.equal(leerJson(post, 'revision/maestro.json').limpia, true)
   } finally {
     await e.cerrar()
   }
