@@ -96,8 +96,9 @@ Este es el mapa:
   Editor (`/api/recortes/enviadas*`, `server/recortes/usar-en-video.ts`); sale en Medios › Imágenes, «De este video».
 - Los videos de clips (los estilos con `clips`, como las novelas): en la pestaña Video del hilo, la línea de tiempo
   muestra cada `clips/esc-NN.mp4` en el tiempo de salida y se recorta a mano (`web/src/RecortesClip.tsx`, el
-  monitor; `recortes-datos.ts`, lo que se lee y se guarda; `ExportarClips.tsx`, el export; `PildoraGuardado.tsx`; y el
-  modo `editar` de `LineaDeTiempo.tsx`): bordes arrastrables (`desde`/`hasta`) y transición por unión en `recortes.json`;
+  monitor; `recortes-datos.ts`, lo que se lee; `guardado.ts`, la edición de cada video y su guardado, fuera de React:
+  sigue al cerrar el Editor, y al cerrar la ventana lo último solo llega si el servidor sigue vivo; `ExportarClips.tsx`,
+  el export; `PildoraGuardado.tsx`; y el modo `editar` de `LineaDeTiempo.tsx`): bordes arrastrables (`desde`/`hasta`) y transición por unión en `recortes.json`;
   «Rearmar» corre `unir.py` en segundo plano (`server/recortes.ts`, `/api/recortes*`, por `?sesion=` o `?ruta=`), que
   rehace subtítulos, TTS y portada con los tiempos nuevos.
 - `server/redes/` y `web/src/Redes.tsx`: los verticales terminados se programan al ritmo que eliges en «Mis videos» (`web/src/Ritmos.tsx`, las cuentas en `shared/ritmo.ts`; YouTube lleva el suyo).
