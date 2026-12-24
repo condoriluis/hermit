@@ -21,6 +21,7 @@ import type { AgentEvent, CambiosTurno, SessionMeta } from '../shared/types.ts'
 import type { AgentOptions } from './agent.ts'
 import { avances } from './avances.ts'
 import { CambiosDeTurnos, TOPES } from './cambios-turno.ts'
+import { MOTIVOS } from './deshacer-turno.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { Sessions } from './sessions.ts'
 import { textosDeEntrega } from './youtube-entrega.ts'
@@ -138,7 +139,8 @@ fs.rmSync('fuentes/sobra.txt')`
       { ruta: 'guion.md', que: 'cambiado' },
       { ruta: 'fuentes/sobra.txt', que: 'borrado' },
       { ruta: 'fuentes/voz/uno.txt', que: 'creado' }
-    ]
+    ],
+    deshacer: { motivo: MOTIVOS.otros }
   })
   assert.deepEqual(
     h
@@ -171,7 +173,7 @@ async function entre(t: TestContext, antes: (p: string) => void, hacer: (p: stri
   c.empieza('a', p, false)
   await c.fotografiado('a')
   hacer(p)
-  return c.acaba('a', p)
+  return (await c.acaba('a', p))?.cambios ?? null
 }
 
 test('lo reescrito con lo mismo no cambió, y un cambio del mismo tamaño sí', async (t) => {
@@ -404,7 +406,7 @@ test('Hermit reiniciado a mitad del turno, o un turno más corto que su foto: si
   c.empieza('corto', h.cwd, false)
   assert.equal(await c.fotografiado('corto'), true)
   writeFileSync(join(h.cwd, 'b.txt'), 'x')
-  assert.deepEqual(await c.acaba('corto', h.cwd), { lista: [{ ruta: 'b.txt', que: 'creado' }] })
+  assert.deepEqual((await c.acaba('corto', h.cwd))?.cambios, { lista: [{ ruta: 'b.txt', que: 'creado' }] })
 })
 
 test('cerrar Hermit o borrar el hilo mientras se mira la carpeta no escribe nada después', async (t) => {

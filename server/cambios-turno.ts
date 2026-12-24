@@ -18,11 +18,14 @@
  *
  * Las fotos se hacen en un hilo de Node aparte, que vive lo que tarda: ni miles de archivos ni un disco lento detienen
  * el servidor ni ocupan los hilos de libuv. La foto se guarda como texto, sin leerla aquí.
+ *
+ * Cada foto trae además el contenido de la edición del video (`EDICION`), para «Deshacer» (`server/deshacer-turno.ts`).
  */
 import { Worker } from 'node:worker_threads'
 import { mensaje } from '../shared/errores.ts'
 import type { CambioArchivo, CambiosTurno } from '../shared/types.ts'
 import { seTocan } from './carpetas.ts'
+import { type Durante, EDICION, type Edicion, marcaPersona, personaGuardo } from './deshacer-turno.ts'
 
 /** `archivos` y `ms`, por foto; `nombrados`, los que van en el evento; `espera`, con el arranque del hilo aparte. */
 export const TOPES = { archivos: 5000, ms: 200, nombrados: 50, espera: 1000 }
@@ -30,6 +33,9 @@ export const TOPES = { archivos: 5000, ms: 200, nombrados: 50, espera: 1000 }
 const MIRAR = 1000
 /** Con esto sin contestar (un disco de red caído), no se abren más: cada uno está parado en su lectura. */
 const ATASCADOS = 2
+
+/** Lo más que se copia de un archivo de la edición: el tope de lo que guarda el Editor (`MAX_EDITOR`, `recortes.ts`). */
+const MAX_EDICION = 16 * 1024 * 1024
 
 /** Dependencias, cachés y lo que Hermit y las skills regeneran (proxies, tiras, hojas de revisión). */
 const NO_CARPETAS = ['node_modules', '__pycache__', 'revision', 'cache']
@@ -48,7 +54,7 @@ const CODIGO = String.raw`const { parentPort, workerData } = require('node:worke
 const fs = require('node:fs')
 const { dirname, join } = require('node:path')
 const { createHash } = require('node:crypto')
-const { carpeta, antes, archivos: TOPE, ms, nombrados, no, delEditor } = workerData
+const { carpeta, antes, archivos: TOPE, ms, nombrados, no, delEditor, edicion, maxEdicion } = workerData
 const fin = performance.now() + ms
 const tarde = () => performance.now() > fin
 const CHICO = 64 * 1024
@@ -96,37 +102,64 @@ function listar() {
   return { archivos, dudosos }
 }
 
-/** Lo que identifica el contenido de un archivo chico, si sigue siendo el que se listó. */
-function huella([ruta, size, fecha]) {
-  if (size > CHICO || enNube.has(ruta)) return
+/** El contenido de un archivo de hasta "tope" bytes, si sigue siendo el que se listó. */
+function leer([ruta, size, fecha], tope) {
+  if (size > tope || enNube.has(ruta)) return
   let fd
   try {
     fd = fs.openSync(join(carpeta, ruta), 'r')
     const texto = fs.readFileSync(fd)
     const s = fs.fstatSync(fd)
-    if (s.size === size && s.mtimeMs === fecha) return createHash('sha1').update(texto).digest('base64')
+    if (s.size === size && s.mtimeMs === fecha) return texto
   } catch {
   } finally {
     if (fd !== undefined) fs.closeSync(fd)
   }
 }
 
+/** Lo que identifica el contenido de un archivo chico. */
+function huella(a) {
+  const texto = leer(a, CHICO)
+  return texto && createHash('sha1').update(texto).digest('base64')
+}
+
+/** La edición del video: el contenido de cada archivo, null si no está. El que no se pudo saber no va. */
+function leerEdicion(archivos) {
+  const sale = {}
+  for (const ruta of edicion) {
+    const a = archivos.find((x) => x[0] === ruta)
+    if (a) {
+      const texto = leer(a, maxEdicion)
+      if (texto) sale[ruta] = new Uint8Array(texto)
+      continue
+    }
+    try {
+      fs.lstatSync(join(carpeta, ruta))
+    } catch (error) {
+      if (error.code === 'ENOENT') sale[ruta] = null
+    }
+  }
+  return sale
+}
+
 function foto() {
   const f = listar()
   if (!f) return null
+  const suya = leerEdicion(f.archivos)
   // Con el tiempo que quede, los de fecha más nueva primero: son los que se siguen tocando.
   for (const a of [...f.archivos].sort((a, b) => b[2] - a[2])) {
     if (tarde()) break
     const h = huella(a)
     if (h) a.push(h)
   }
-  return JSON.stringify(f)
+  return { texto: JSON.stringify(f), edicion: suya }
 }
 
 function cambios() {
   const a = JSON.parse(antes)
   const d = listar()
   if (!d || (d.falta && !a.falta)) return null
+  const suya = leerEdicion(d.archivos)
   const dudosos = new Set([...a.dudosos, ...d.dudosos])
   const cierto = (ruta) => {
     if (!dudosos.size) return true
@@ -150,12 +183,20 @@ function cambios() {
   // Lo más cerca de la raíz primero: si no caben todos, se nombra el documento y no los cuadros de una subcarpeta.
   const hondo = (c) => c.ruta.split('/').length
   buenos.sort((x, y) => hondo(x) - hondo(y) || (x.ruta < y.ruta ? -1 : 1))
-  return { lista: buenos.slice(0, nombrados), mas: Math.max(0, buenos.length - nombrados), editor: buenos.some((c) => delEditor.test(c.ruta)) }
+  return {
+    lista: buenos.slice(0, nombrados),
+    mas: Math.max(0, buenos.length - nombrados),
+    editor: buenos.some((c) => delEditor.test(c.ruta)),
+    // También lo que no se nombra por no saberse.
+    otros: lista.some((c) => !edicion.includes(c.ruta)),
+    edicion: suya
+  }
 }
 
 parentPort.postMessage(antes === undefined ? foto() : cambios())`
 
-type Resultado = { lista: CambioArchivo[]; mas: number; editor: boolean }
+type Foto = { texto: string; edicion: Edicion }
+type Resultado = { lista: CambioArchivo[]; mas: number; editor: boolean; otros: boolean; edicion: Edicion }
 interface Encargo<T> {
   sale: Promise<T | null>
   cancelar: () => void
@@ -174,7 +215,10 @@ function encargar<T>(carpeta: string, topes: typeof TOPES, antes?: string): Enca
       hilo = new Worker(CODIGO, {
         eval: true,
         execArgv: [],
-        workerData: { ...topes, carpeta, antes, no: NO_CARPETAS, delEditor: DEL_EDITOR }
+        workerData: {
+          ...{ ...topes, carpeta, antes, no: NO_CARPETAS, delEditor: DEL_EDITOR },
+          ...{ edicion: EDICION, maxEdicion: MAX_EDICION }
+        }
       })
     } catch {
       return listo(null)
@@ -203,12 +247,15 @@ function encargar<T>(carpeta: string, topes: typeof TOPES, antes?: string): Enca
 }
 
 interface Turno {
+  desde: number
   carpeta: string
   /** La foto del principio: `undefined` hasta que está, null si no la hay. */
-  antes?: string | null
-  encargo: Encargo<string>
+  antes?: Foto | null
+  encargo: Encargo<Foto>
   compartida: boolean
   hermit: boolean
+  /** Por dónde iban los guardados de la persona al empezar. */
+  persona: number
 }
 
 /** Los turnos abiertos de todos los hilos. Lo lleva `Sessions`, que sabe qué hilos trabajan y dónde. */
@@ -229,8 +276,8 @@ export class CambiosDeTurnos {
   empieza(id: string, carpeta: string, compartida: boolean) {
     if (this.abiertos.has(id)) return
     this.cerrando.get(id)?.encargo.cancelar()
-    const encargo = encargar<string>(carpeta, this.topes)
-    const turno: Turno = { carpeta, encargo, compartida, hermit: false }
+    const encargo = encargar<Foto>(carpeta, this.topes)
+    const turno: Turno = { desde: Date.now(), carpeta, encargo, compartida, hermit: false, persona: marcaPersona() }
     this.abiertos.set(id, turno)
     void encargo.sale.then((foto) => (turno.antes = foto))
     this.mirar()
@@ -268,8 +315,11 @@ export class CambiosDeTurnos {
     }
   }
 
-  /** Acaba el turno: lo que cambió, o null si no se sabe o no cambió nada. */
-  async acaba(id: string, carpeta: string): Promise<Omit<CambiosTurno, 't' | 'turno' | 'fondo'> | null> {
+  /** Acaba el turno: lo que cambió, y lo que hace falta para deshacerlo, o null si no se sabe o no cambió nada. */
+  async acaba(
+    id: string,
+    carpeta: string
+  ): Promise<{ cambios: Omit<CambiosTurno, 't' | 'turno' | 'fondo'>; durante: Durante } | null> {
     this.mirar()
     const t = this.abiertos.get(id)
     if (!t) return null
@@ -277,16 +327,27 @@ export class CambiosDeTurnos {
     // Un turno más corto que su foto: no se sabe qué había antes.
     if (t.antes === undefined) t.encargo.cancelar()
     if (t.antes == null || t.carpeta !== carpeta) return null
-    const encargo = encargar<Resultado>(carpeta, this.topes, t.antes)
+    const encargo = encargar<Resultado>(carpeta, this.topes, t.antes.texto)
     this.cerrando.set(id, { turno: t, encargo })
     const r = await encargo.sale
     if (this.cerrando.get(id)?.encargo === encargo) this.cerrando.delete(id)
     if (!r?.lista.length) return null
     return {
-      lista: r.lista,
-      ...(r.mas ? { mas: r.mas } : {}),
-      ...(t.compartida ? { compartida: true } : {}),
-      ...(t.hermit || r.editor ? { hermit: true } : {})
+      cambios: {
+        lista: r.lista,
+        ...(r.mas ? { mas: r.mas } : {}),
+        ...(t.compartida ? { compartida: true } : {}),
+        ...(t.hermit || r.editor ? { hermit: true } : {})
+      },
+      durante: {
+        desde: t.desde,
+        antes: t.antes.edicion,
+        despues: r.edicion,
+        otros: r.otros,
+        persona: personaGuardo(t.carpeta, t.persona),
+        compartida: t.compartida,
+        hermit: t.hermit
+      }
     }
   }
 

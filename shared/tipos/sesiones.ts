@@ -56,7 +56,8 @@ export interface CambioArchivo {
  * detrás del `turn_end` de `turno` (su `at`). Es un evento aparte, y no un campo de `turn_end`, para que el fin del turno
  * no espere al disco: el último evento de un hilo puede ser este, y cómo acabó lo dice siempre el `turn_end`. Al agente no
  * se le manda. Sin él, no cambió nada o no se pudo saber: los hilos de antes, una carpeta enorme, un turno que cortó el
- * cierre de Hermit u otro turno que empezó enseguida.
+ * cierre de Hermit u otro turno que empezó enseguida. Al deshacer o rehacer el turno llega otra vez, igual salvo
+ * `deshacer`: de los de un `turno`, vale el último.
  */
 export interface CambiosTurno {
   t: 'cambios'
@@ -73,6 +74,11 @@ export interface CambiosTurno {
   hermit?: boolean
   /** El hilo dejó algo trabajando en segundo plano: la carpeta puede seguir cambiando. */
   fondo?: boolean
+  /**
+   * Lo que se podía hacer con el turno al mandar esto (`POST /api/sessions/:id/deshacer-turno`), o por qué no se puede,
+   * para enseñarlo. Falta en los hilos de antes. La ruta lo vuelve a mirar: desde entonces pudo cambiar algo.
+   */
+  deshacer?: { accion: 'deshacer' | 'rehacer' } | { motivo: string }
 }
 
 export interface Tokens {

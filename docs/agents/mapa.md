@@ -52,6 +52,11 @@ Este es el mapa:
   `turn_end`, que no la espera (cómo acabó un hilo se lee del `turn_end`, no del último evento). No dice quién:
   `compartida` si otro hilo trabajaba ahí, `hermit` si Hermit escribió o pudo escribir (la lista `escribiendo` de
   `server/index.ts`, y lo que guarda el Editor) y `fondo` si algo sigue.
+- `server/deshacer-turno.ts`: «Deshacer» el último turno de un hilo, y «Rehacer»
+  (`POST /api/sessions/:id/deshacer-turno`). Solo si el turno cambió nada más que la edición del video (`recortes.json`,
+  `public/edicion.json`, `src/edicion.json`) y sigue como la dejó; si no, se niega y dice por qué (`MOTIVOS`). Vive en
+  memoria. Lo que guarda la persona en esos archivos se apunta con `guardoPersona`: una ruta nueva que los escriba por
+  ella tiene que llamarlo.
 - Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
   datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
   ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video
