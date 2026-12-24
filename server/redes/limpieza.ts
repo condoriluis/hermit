@@ -20,6 +20,8 @@ interface Redes<D> {
   /** Si `redes.json` no se pudo leer: entonces no se borra nada. */
   roto: () => boolean
   sessions: Sessions
+  /** Dónde escribe Hermit ahora mismo sin agente: carpetas de video, o el archivo en el que trabaja. */
+  escribiendo: () => string[]
   cards: () => Card[]
   destinos: () => D[]
   nombreDestino: (d: D) => string
@@ -32,6 +34,7 @@ interface Redes<D> {
 export function limpiezaDeVideos<D>({
   roto,
   sessions,
+  escribiendo,
   cards,
   destinos,
   nombreDestino,
@@ -51,7 +54,17 @@ export function limpiezaDeVideos<D>({
       .catch((e) => console.error('redes: no pude liberar espacio:', primeraLinea(e)))
   }
   const mismaRuta = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase()
+  /** Si Hermit escribe sin agente en esa carpeta, dentro de ella o en una que la contiene. */
+  const seEscribe = (carpeta: string) => {
+    const suya = resolve(carpeta).toLowerCase()
+    return escribiendo().some((r) => {
+      const otra = resolve(r).toLowerCase()
+      return otra === suya || otra.startsWith(suya + sep) || suya.startsWith(otra + sep)
+    })
+  }
+  /** Un agente o Hermit trabajan en ese estilo, sea en el video que sea. */
   const trabajaEn = (card: Card) =>
+    seEscribe(card.cwd) ||
     sessions
       .list()
       .some((s) => (s.cardId === card.id || mismaRuta(s.cwd, card.cwd)) && (s.running || !!s.background?.length))
@@ -59,7 +72,7 @@ export function limpiezaDeVideos<D>({
    * Un hilo de un estilo de video trabaja (o dejó algo en marcha) en la carpeta de ese archivo. Los de una card que no
    * produce videos («Nuevo estilo», «Artículo para Blogi») no cuentan: su carpeta no es la de ningún video.
    */
-  function enUso(ruta: string) {
+  function agenteEn(ruta: string) {
     const estilos = new Set(
       cards()
         .filter(esDeVideo)
@@ -69,6 +82,12 @@ export function limpiezaDeVideos<D>({
       const rel = relative(resolve(folderOf(s)), ruta)
       return estilos.has(s.cardId) && (s.running || !!s.background?.length) && !rel.startsWith('..') && !isAbsolute(rel)
     })
+  }
+  /** Por qué no se puede mover ese video, si algo trabaja en su carpeta: la de antes de su `out/`. */
+  function enUso(ruta: string): string | undefined {
+    if (agenteEn(ruta)) return 'un agente trabaja en su carpeta'
+    if (seEscribe(ruta.split(/[\\/]out[\\/]/)[0]))
+      return 'se está renderizando, exportando o subtitulando un video de su carpeta'
   }
   async function liberar(card: Card) {
     const ds = destinos()
@@ -89,7 +108,7 @@ export function limpiezaDeVideos<D>({
       const borradas: string[] = []
       for (const dir of regenerables(carpeta)) {
         const n = peso(dir)
-        // Con un enlace dentro no se toca: podría llevar a algo que no se rehace. Y si alguien empezó a trabajar, se para.
+        // Con un enlace dentro no se toca: podría llevar a algo que no se rehace. Y si algo empezó a trabajar, se para.
         if (n === null) continue
         if (trabajaEn(card)) return
         await rm(dir, { recursive: true, force: true })

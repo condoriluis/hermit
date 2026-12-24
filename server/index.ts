@@ -17,7 +17,7 @@ import { conectando } from './cuenta.ts'
 import { conectandoOpenCode } from './cuenta-opencode.ts'
 import { articulos } from './articulos.ts' // dónde publica la card de artículos
 import { recortes } from './recortes.ts' // recortar los clips de un video y rearmarlo
-import { cerrarVigilantesOciosos, esperaDe, queFalta } from './etapas.ts' // panel de etapas
+import { carpetasRenderizando, cerrarVigilantesOciosos, esperaDe, queFalta } from './etapas.ts' // panel de etapas
 import { trabajaEnPieza, videosDe } from './piezas.ts' // de comunidad y recortes
 import { folderOf } from './carpetas.ts'
 import { CARPETA_MUSICA } from './video-de-imagen.ts'
@@ -150,7 +150,16 @@ const { miniatura, cuadro, previa: fotoPrevia } = miniaturas(join(APP, 'data', '
 const subirLargos = youtube(APP, sessions, cards, `http://127.0.0.1:${PORT}/api/youtube/oauth`, undefined, () =>
   catalogo.modelos()
 )
-const publicar = redes(APP, sessions, cards, broadcast, miniatura, fotoPrevia, subirLargos?.lectura) // redes
+const publicar = redes(
+  APP,
+  sessions,
+  cards,
+  broadcast,
+  miniatura,
+  fotoPrevia,
+  subirLargos?.lectura,
+  carpetasRenderizando
+) // redes
 
 // Cada card de estilo enseña su último video terminado o su última imagen, en pequeño.
 const previa = previas(join(APP, 'data', 'previas'), cards, sessions) // previas de las cards

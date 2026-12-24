@@ -372,8 +372,22 @@ const PedidoEdicion = z.looseObject({
 const MAX_EDICION = 16 * 1024 * 1024
 
 /** Un render final pedido desde el editor (`final.py` de la skill): corre en segundo plano y se sigue por GET. */
-type RenderVivo = { inicio: number; fin?: number; codigo?: number; error?: string; progreso?: number; cola: string[] }
+type RenderVivo = {
+  /** Donde escribe. Al hilo le pueden cambiar la suya mientras tanto. */
+  carpeta: string
+  inicio: number
+  fin?: number
+  codigo?: number
+  error?: string
+  progreso?: number
+  cola: string[]
+}
 const rendersVivos = new Map<string, RenderVivo>()
+
+/** Las carpetas que se renderizan ahora sin agente: lo que borra archivos de los videos las deja como están. */
+export const carpetasRenderizando = (): string[] => [
+  ...new Set([...rendersVivos.values()].filter((r) => r.fin === undefined).map((r) => r.carpeta))
+]
 
 /** El `final.py` de la skill de la card (render + música + comprobación + portada), si la trae: con él se renderiza sin agente. */
 export function finalDe(card: Card | undefined): string | undefined {
@@ -626,12 +640,13 @@ export async function etapasApi(
     const estado = renderEstado(folder)
     if (!estado.sinVideo && !estado.entrada)
       return json(res, 409, { error: 'El video ya está renderizado con lo último: edita algo para que cambie.' })
-    const r: RenderVivo = { inicio: Date.now(), cola: [] }
-    rendersVivos.set(meta.id, r)
+    const r: RenderVivo = { carpeta: folder, inicio: Date.now(), cola: [] }
     const hijo = spawn(rutaPython(), ['-B', '-X', 'utf8', final], {
       cwd: folder,
       env: { ...process.env, HERMIT_SKILLS: SKILLS }
     })
+    // Después de lanzarlo: si `spawn` falla en el acto, nadie diría que acabó y la carpeta quedaría ocupada.
+    rendersVivos.set(meta.id, r)
     const oir = (d: Buffer) => {
       for (const l of d.toString('utf8').split('\n')) {
         const t = l.trim()

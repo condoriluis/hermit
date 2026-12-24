@@ -139,7 +139,9 @@ export function redes(
   avisar: (msg: ServerPush) => void,
   miniatura?: (imagen: string) => Promise<string>,
   previa?: (imagen: string) => Promise<string>,
-  yt?: LecturaYoutube
+  yt?: LecturaYoutube,
+  /** Dónde escribe Hermit ahora mismo sin agente (un render): de ahí no se borra nada. */
+  escribiendo: () => string[] = () => []
 ) {
   // YouTube Shorts va con la conexión del canal de los videos largos (`server/youtube.ts`): sin ella no hay destino.
   const REDES: ModuloRed[] = [tiktok, instagram, facebook, ...(yt ? [youtubeShorts(app, yt)] : [])]
@@ -907,6 +909,7 @@ export function redes(
   const { limpiar, enUso, limpiarTrasArrancar } = limpiezaDeVideos({
     roto: () => !!roto,
     sessions,
+    escribiendo,
     cards,
     destinos,
     nombreDestino,
@@ -1449,18 +1452,22 @@ export function redes(
     }
 
     // «Eliminar los que ya se programaron», en «Mis videos»: esos archivos van a la Papelera; en las redes no cambia nada.
-    // Solo videos terminados de un estilo que ya salieron, y no los de una carpeta donde trabaja un agente.
+    // Solo videos terminados de un estilo que ya salieron, y no los de una carpeta donde algo trabaja: el
+    // primer `motivo` va en la respuesta.
     if (path === '/api/redes/eliminar' && post) {
       const { rutas } = await body(req, z.object({ rutas: z.array(z.string()) }))
       const videos = new Set(cards().flatMap((c) => (esDeVideo(c) ? videosDe(c, sessions).map((v) => v.ruta) : [])))
       // `yaSalio` decide por la forma (el cuadrado solo necesita Facebook): se resuelve antes de preguntar.
       await Promise.all(rutas.filter((r) => videos.has(r) && !formasDe.has(r)).map((r) => forma(r, 0)))
-      const listas = rutas.filter((r) => videos.has(r) && yaSalio(r) && !enUso(r))
+      const salieron = rutas.filter((r) => videos.has(r) && yaSalio(r))
+      const listas = salieron.filter((r) => !enUso(r))
+      const motivo = salieron.map(enUso).find(Boolean)
       const siguen = await aLaPapelera(listas)
       avisar({ type: 'redes', aviso: aviso() })
       return json(res, 200, {
         borrados: listas.length - siguen.length,
-        quedan: rutas.length - listas.length + siguen.length
+        quedan: rutas.length - listas.length + siguen.length,
+        motivo
       })
     }
 

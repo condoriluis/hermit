@@ -21,8 +21,11 @@ import type { Sessions } from './sessions.ts'
 
 type Hijo = EventEmitter & { stdout: EventEmitter; stderr: EventEmitter }
 const lanzados: { args: string[]; opciones: { cwd: string; env: Record<string, string> }; hijo: Hijo }[] = []
+/** Lanzar el programa falla en el acto, sin llegar a avisar con `error`. */
+let noArranca = false
 ;(globalThis as Record<string, unknown>).__hermitEtapasPrueba = {
   spawn: (_programa: string, args: string[], opciones: (typeof lanzados)[number]['opciones']) => {
+    if (noArranca) throw new Error('spawn ENOMEM')
     const hijo = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() })
     lanzados.push({ args, opciones, hijo })
     return hijo
@@ -37,7 +40,7 @@ registerHooks({
     return { url: `data:text/javascript,${encodeURIComponent(codigo)}`, shortCircuit: true }
   }
 })
-const { avanceCorto, etapasApi, finalDe } = await import('./etapas.ts')
+const { avanceCorto, etapasApi, finalDe, carpetasRenderizando } = await import('./etapas.ts')
 const { responderError } = await import('./http.ts')
 
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-etapas-rutas-'))
@@ -143,6 +146,7 @@ beforeEach(async () => {
   mensajes = []
   bloqueo = undefined
   lanzados.length = 0
+  noArranca = false
   miniatura = async (f) => f
 })
 
@@ -493,6 +497,46 @@ test('renderizar sin agente: uno a la vez, su avance, su final y su fallo', asyn
   lanzados[3].hijo.emit('close', 0)
   const bien = (await pedir('r1/renderizar')).datos
   assert.deepEqual([bien.corriendo, bien.codigo, bien.error], [false, 0, undefined])
+})
+
+test('mientras se renderiza sin agente, su carpeta se está escribiendo; al acabar, bien o mal, ya no', async () => {
+  hilos = [hilo('e1'), hilo('e2')]
+  assert.deepEqual(carpetasRenderizando(), [])
+  for (const acaba of [
+    (h: Hijo) => h.emit('close', 0),
+    (h: Hijo) => h.emit('close', 3),
+    (h: Hijo) => h.emit('close', null),
+    (h: Hijo) => h.emit('error', new Error('no está'))
+  ]) {
+    assert.equal((await pedir('e1/renderizar', {})).estado, 202)
+    assert.deepEqual(carpetasRenderizando(), [caso])
+    // Aunque al hilo le cambien la carpeta, o se borre: el render sigue donde empezó.
+    hilos[0] = hilo('e1', { carpeta: 'otra' })
+    assert.deepEqual(carpetasRenderizando(), [caso])
+    hilos.shift()
+    assert.deepEqual(carpetasRenderizando(), [caso])
+    acaba(lanzados.at(-1)!.hijo)
+    assert.deepEqual(carpetasRenderizando(), [])
+    hilos.unshift(hilo('e1'))
+  }
+  // Dos hilos con la misma carpeta: hasta que acabe el último.
+  for (const id of ['e1', 'e2']) assert.equal((await pedir(`${id}/renderizar`, {})).estado, 202)
+  lanzados.at(-2)!.hijo.emit('close', 0)
+  assert.deepEqual(carpetasRenderizando(), [caso])
+  lanzados.at(-1)!.hijo.emit('close', 0)
+  assert.deepEqual(carpetasRenderizando(), [])
+})
+
+test('un render cuyo programa ni se pudo lanzar no deja la carpeta ocupada, y se puede repetir', async () => {
+  hilos = [hilo('n1')]
+  noArranca = true
+  assert.equal((await pedir('n1/renderizar', {})).estado, 500)
+  assert.deepEqual(carpetasRenderizando(), [])
+  assert.equal((await pedir('n1/renderizar')).datos.corriendo, false)
+  noArranca = false
+  assert.equal((await pedir('n1/renderizar', {})).estado, 202)
+  lanzados[0].hijo.emit('close', 0)
+  assert.deepEqual(carpetasRenderizando(), [])
 })
 
 test('la imagen que mira el agente: solo una imagen, y de donde trabaja su card', async () => {

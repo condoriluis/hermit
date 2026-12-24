@@ -161,7 +161,18 @@ function escena(t: TestContext): Escena {
 function arrancar(
   t: TestContext,
   e: Escena,
-  { list = () => e.hilos, json, fetch }: { list?: () => SessionMeta[]; json?: string; fetch?: () => unknown } = {}
+  {
+    list = () => e.hilos,
+    json,
+    fetch,
+    escribiendo
+  }: {
+    list?: () => SessionMeta[]
+    json?: string
+    fetch?: () => unknown
+    /** Dónde escribe Hermit sin agente, como lo dice `server/index.ts`. */
+    escribiendo?: () => string[]
+  } = {}
 ) {
   const archivo = join(e.app, 'data', 'redes', 'redes.json')
   mkdirSync(dirname(archivo), { recursive: true })
@@ -182,7 +193,11 @@ function arrancar(
     e.app,
     { list } as unknown as Sessions,
     () => e.cards,
-    (m) => avisos.push(m)
+    (m) => avisos.push(m),
+    undefined,
+    undefined,
+    undefined,
+    escribiendo
   )
   intervalo.mock.restore()
   espera.mock.restore()
@@ -197,7 +212,7 @@ function arrancar(
     }
     const url = new URL('/api/redes/eliminar', 'http://127.0.0.1')
     assert.ok(await api(req as unknown as IncomingMessage, res as unknown as ServerResponse, url))
-    return JSON.parse(texto) as { borrados: number; quedan: number }
+    return JSON.parse(texto) as { borrados: number; quedan: number; motivo?: string }
   }
   return { minuto, avisos, eliminar, errores: () => errores.mock.calls.map((c) => String(c.arguments[0])) }
 }
@@ -355,6 +370,70 @@ test('si un agente empieza a media limpieza, se para en lo que iba', async (t) =
   assert.equal(dos.filter((d) => existsSync(d)).length, 1)
 })
 
+test('no borra nada mientras se renderiza sin agente otro video del estilo; al acabar, la siguiente limpieza sí', async (t) => {
+  const e = escena(t)
+  e.cuentas = CON_FACEBOOK
+  const partes = join(e.carpeta, 'out', 'partes')
+  let escribiendo = [join(e.cwd, 'dos')]
+  // Este ya salió en todo. Otro sigue subiendo a Facebook: cuando acabe, se limpia otra vez.
+  const otro = hacer(join(e.cwd, 'tres', 'out', 'final.mp4'))
+  e.pubs.push(pub(e.video, EN_FACEBOOK), pub(otro), pub(otro, { ...EN_FACEBOOK, estado: 'cola', ref: undefined }))
+  let soltar = () => {}
+  const subida = new Promise<void>((ok) => (soltar = ok))
+  assert.deepEqual((await limpiar(t, e, { fetch: () => subida, escribiendo: () => escribiendo })).borrado, [])
+  escribiendo = []
+  soltar()
+  await hasta('la limpieza al acabar el render', () => !existsSync(partes))
+  assert.ok(existsSync(e.video))
+})
+
+/** Lo que Hermit escribe sin agente en una carpeta de video, según de dónde sale. */
+const SIN_AGENTE: Record<string, (e: Escena) => string> = {
+  'se renderiza': (e) => e.carpeta,
+  'se renderiza, con otras mayúsculas': (e) => e.carpeta.toUpperCase(),
+  'se exporta desde el Editor uno de sus videos': (e) => join(e.carpeta, 'editor', 'final'),
+  'se le ponen subtítulos': (e) => e.video
+}
+for (const [que, donde] of Object.entries(SIN_AGENTE)) {
+  test(`no borra nada de una carpeta mientras ${que}, sin agente`, async (t) => {
+    const e = escena(t)
+    assert.deepEqual((await limpiar(t, e, { escribiendo: () => [donde(e)] })).borrado, [])
+  })
+  test(`«Eliminar» no toca un video mientras ${que}, sin agente, y dice por qué`, async (t) => {
+    const e = escena(t)
+    const otro = hacer(join(e.cwd, 'uno-2', 'out', 'final.mp4'))
+    e.pubs.push(pub(otro))
+    papelera.length = 0
+    const { borrados, quedan, motivo } = await arrancar(t, e, { escribiendo: () => [donde(e)] }).eliminar([
+      e.video,
+      otro
+    ])
+    assert.deepEqual([borrados, quedan], [1, 1])
+    assert.match(motivo ?? '', /renderizando/)
+    assert.deepEqual(papelera, [otro])
+    assert.ok(existsSync(e.video))
+  })
+}
+
+test('un render sin agente en la carpeta de otro estilo no para la limpieza', async (t) => {
+  const e = escena(t)
+  const { borrado } = await limpiar(t, e, { escribiendo: () => [join(e.app, 'otro', 'uno'), `${e.cwd}-2`] })
+  assert.deepEqual(borrado, LO_QUE_SE_REHACE)
+})
+
+test('si un render sin agente empieza entre dos carpetas de la misma limpieza, la que falta se queda', async (t) => {
+  const e = escena(t)
+  const otra = join(e.cwd, 'dos')
+  const video = hacer(join(otra, 'out', 'final.mp4'))
+  poner(join(otra, 'out', 'partes', 'a.mp4'))
+  e.pubs.push(pub(video))
+  const carpetas = [e.carpeta, otra]
+  const enteras = () => carpetas.filter((c) => existsSync(join(c, 'out', 'partes')))
+  // En cuanto una se vació, empieza el render de la otra.
+  await limpiar(t, e, { escribiendo: () => (enteras().length === 1 ? enteras() : []) })
+  assert.equal(enteras().length, 1)
+})
+
 test('si la limpieza de un estilo falla, lo dice y sigue con la del siguiente', async (t) => {
   const e = escena(t)
   let veces = 0
@@ -401,7 +480,9 @@ for (const [que, cambiar] of Object.entries(SE_QUEDAN))
     const e = escena(t)
     cambiar(e)
     papelera.length = 0
-    assert.deepEqual(await arrancar(t, e).eliminar([e.video]), { borrados: 0, quedan: 1 })
+    const { motivo, ...queda } = await arrancar(t, e).eliminar([e.video])
+    assert.deepEqual(queda, { borrados: 0, quedan: 1 })
+    assert.equal(motivo, /^un hilo /.test(que) ? 'un agente trabaja en su carpeta' : undefined)
     assert.deepEqual(papelera, [])
     assert.ok(existsSync(e.video))
   })
