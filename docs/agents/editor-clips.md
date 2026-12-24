@@ -237,9 +237,9 @@ Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; audito
     - `revision/clip.json` guarda de qué salió el clip (corte, formato, fuente) y la huella de su `recortes.json`. Si el
       corte cambió y la persona no editó, se rehace. Si editó, no se toca y el script lo avisa: `--otra-vez <n>` lo
       rehace y aparta su edición en `recortes.anterior.json` (`-2`, `-3`… si ya había una).
-    - Al exportar desde el Editor los textos los pinta su capa, no el ASS del estilo: en el karaoke lleva el acento la
-      palabra que suena (en el MP4 de `hacer.py`, las que faltan por decir), el gancho lleva sombra en vez de borde, y
-      una línea que pase del 88 % del ancho se parte en dos.
+    - Al exportar desde el Editor los textos los pinta su capa, no el ASS del estilo: el gancho lleva sombra en vez de
+      borde, y una línea que pase del 88 % del ancho se parte en dos. El acento del karaoke va igual en los dos, solo en
+      la palabra que suena (issue 375): `ass()` de `subtitulos.py` lo enciende y lo apaga con `\t` dentro de la línea.
   - Una carpeta `editor/<x>/` solo cuenta si tiene lo nuestro (`recortes.json` o `revision/`). Ni la galería, ni las
     redes, ni la limpieza de disco la toman por un video, y no deja viejo el render (`NO_RENDER`, `server/etapas.ts`).
   - Límites: el nombre del MP4 es su identidad. Uno renombrado empieza limpio, y uno borrado sale del selector (404); en
