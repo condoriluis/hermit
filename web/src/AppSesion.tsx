@@ -9,10 +9,10 @@ import { BotonNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador
 import { conReferencia, ReferenciaVideo } from './Referencia'
 import { Composer, Icon } from './Composer'
 import { pedirMejora } from './etiquetas'
+import { GastoDelHilo } from './GastoDelHilo'
 import { NombreDelHilo } from './Renombrar'
 import { MarcaAgente } from './Logos'
 import { Timeline } from './Timeline'
-import { compact, duration } from './items'
 import { Pedir } from './AppBarra'
 import { elegidoAMano, go, guardarRespuesta, leerRespuesta } from './AppBase'
 import { rutaEditorImagen } from '../../shared/estilos-imagen'
@@ -61,29 +61,7 @@ export const SessionView = memo(function SessionView({
       </span>
       <NombreDelHilo key={session.id} session={session} />
       <span className="spacer" />
-      {totals.ms > 0 && <span className="muted small">{duration(totals.ms)}</span>}
-      {(totals.cost > 0 || totals.sinCosto > 0) && (
-        <span
-          className="muted small"
-          title={
-            totals.sinCosto
-              ? `Sin contar ${totals.sinCosto === 1 ? 'un turno' : `${totals.sinCosto} turnos`} sin costo: se cortaron antes de saberlo, fueron el primero tras retomar el hilo o su modelo de Codex no tenía precio`
-              : undefined
-          }
-        >
-          {totals.sinCosto ? '≥ ' : ''}${totals.cost.toFixed(2)}
-        </span>
-      )}
-      {totals.flowCreditos > 0 && (
-        <span
-          className="muted small"
-          title={`${totals.flowVideos} ${totals.flowVideos === 1 ? 'video' : 'videos'} de Google Flow en este chat`}
-        >
-          {totals.flowCreditos} créditos de Flow
-        </span>
-      )}
-      {totals.read > 0 && <span className="muted small">{compact(totals.read)} tokens leídos</span>}
-      {totals.out > 0 && <span className="muted small">{compact(totals.out)} tokens escritos</span>}
+      <GastoDelHilo totals={totals} />
       {/* El símbolo del agente del hilo: pide una mejora sobre él. Solo el símbolo: el encabezado de un video va justo. */}
       <button
         className="pedir-mejora solo"
