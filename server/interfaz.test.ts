@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import react from '@vitejs/plugin-react'
+import { build, type Rolldown } from 'vite'
 import { conCsp } from './interfaz.ts'
 import { COBRO } from './licencia.ts'
 
@@ -55,15 +58,9 @@ test('la lista en reporte trae cada fuente que la interfaz de verdad carga, leí
   const tiene = (directiva: string, fuente: string) =>
     assert.ok(d.get(directiva)?.includes(fuente), `${directiva} no trae ${fuente}: ${d.get(directiva)?.join(' ')}`)
 
-  // Las fuentes en línea de `web/index.html`: la hoja (style-src) y el origen de sus archivos, el preconnect `crossorigin`.
-  const index = web('index.html')
-  const hojas = [...index.matchAll(/<link href="(https:[^"]+)" rel="stylesheet"/g)].map((m) => origen(m[1]))
-  const archivos = [...index.matchAll(/<link rel="preconnect" href="(https:[^"]+)" crossorigin/g)].map((m) =>
-    origen(m[1])
-  )
-  assert.ok(hojas.length && archivos.length, 'web/index.html ya no carga fuentes en línea: revisa esta prueba')
-  for (const hoja of hojas) tiene('style-src', hoja)
-  for (const archivo of archivos) tiene('font-src', archivo)
+  // Las hojas y las letras van con la app: de fuera, ninguna.
+  assert.deepEqual(d.get('style-src'), ["'self'", "'unsafe-inline'"])
+  assert.deepEqual(d.get('font-src'), ["'self'"])
 
   // Las miniaturas de los videos de Ideas (`miniatura` de web/src/IdeasBase.tsx).
   const miniatura = web('src/IdeasBase.tsx').match(/export const miniatura = \(id: string\) => `(https:\/\/[^/]+)/)
@@ -86,4 +83,43 @@ test('las respuestas de /api no llevan ninguna de las dos CSP', async () => {
     assert.equal(h.get('content-security-policy'), null)
     assert.equal(h.get('content-security-policy-report-only'), null)
   }
+})
+
+// Una hoja o una letra de otro servidor frena el primer dibujo lo que ese servidor tarde, y le avisa de cada arranque.
+test('la página armada no pide nada a otro servidor para dibujarse, y trae la letra del código', async () => {
+  // Como `scripts/compilar.mjs`, pero sin escribirla en el disco.
+  const { output } = (await build({
+    root: fileURLToPath(new URL('../web', import.meta.url)),
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [react()],
+    define: { __VENTA__: 'true' },
+    build: { write: false, minify: false, chunkSizeWarningLimit: 9000 }
+  })) as Rolldown.RolldownOutput
+  const texto = (fin: string) =>
+    output
+      .filter((o) => o.fileName.endsWith(fin))
+      .map((o) => (o.type === 'asset' ? String(o.source) : o.code))
+      .join('\n')
+
+  const html = texto('.html')
+  assert.match(html, /<script[^>]+src="\/assets\//, 'la página armada no carga su programa')
+  const fuera = /(?:https?:)?\/\//
+  for (const [etiqueta, url] of html.matchAll(/<[^>]+\s(?:href|src)="([^"]+)"[^>]*>/g))
+    assert.doesNotMatch(url, new RegExp(`^${fuera.source}`), etiqueta)
+
+  const css = texto('.css')
+  assert.match(css, /@font-face/, 'la página armada no trae su hoja')
+  const pedidas = [...css.matchAll(/(?:url\(|@import\s+)\s*["']?([^"')\s]+)/g)].map((m) => m[1])
+  assert.deepEqual(
+    pedidas.filter((url) => new RegExp(`^${fuera.source}`).test(url)),
+    []
+  )
+
+  const letra = css.match(/url\(["']?\/(assets\/JetBrainsMono-Regular-[\w-]+\.woff2)/)?.[1]
+  assert.ok(letra, 'la hoja no declara la letra del código')
+  assert.ok(
+    output.some((o) => o.fileName === letra),
+    `${letra} no va con la página`
+  )
 })

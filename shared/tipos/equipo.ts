@@ -89,6 +89,8 @@ export interface Espacio {
   grupos: GrupoEspacio[]
   /** Lo que se acaba de borrar, al liberar. */
   liberado?: number
+  /** Por qué se deja una carpeta de video como está, si Hermit escribe en ella. */
+  motivo?: string
   /** La unidad o raíz del disco medido (ej. D:\ o C:\). */
   disco?: string
 }

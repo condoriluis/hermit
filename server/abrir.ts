@@ -9,7 +9,7 @@ import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, posix, resolve, win32 } from 'node:path'
 import type { Card, SessionMeta } from '../shared/types.ts'
-import { folderOf } from './etapas.ts'
+import { folderOf } from './carpetas.ts'
 import { SKILLS } from './skills.ts'
 import { carpetaTrabajo } from './trabajo.ts'
 

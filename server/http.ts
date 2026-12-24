@@ -29,24 +29,10 @@ export class ErrorHttp extends Error {
   }
 }
 
-/**
- * Contesta el error de una ruta: `ErrorHttp` con su estado, lo demás con 500. Siempre `{ error }`.
- *
- * Si el cuerpo aún está llegando, la respuesta sale entera ya, pero no se acaba hasta descartar lo que falta (#330): con
- * `Connection: close`, acabarla cierra la conexión, y quien manda todo antes de leer (`urllib`, el de los scripts de las
- * skills) recibía un corte en vez del error.
- */
+/** Contesta el error de una ruta: `ErrorHttp` con su estado, lo demás con 500. Siempre `{ error }`. */
 export function responderError(res: ServerResponse, error: unknown): true {
   const status = error instanceof ErrorHttp ? error.status : 500
-  const datos = { error: mensaje(error) }
-  const { req } = res
-  if (!req || req.complete || req.destroyed) return json(res, status, datos)
-  const texto = JSON.stringify(datos)
-  res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(texto) })
-  res.write(texto)
-  const acabar = () => res.end()
-  req.once('end', acabar).once('close', acabar).resume()
-  return true
+  return json(res, status, { error: mensaje(error) })
 }
 
 /** Los mensajes de zod en español, salvo los que el esquema ya trae escritos. */
@@ -132,8 +118,31 @@ export async function cuerpo<E extends z.ZodType>(
   throw new ErrorHttp(400, `${fallo.path.join('.') || 'cuerpo'}: ${fallo.message}`)
 }
 
+/** Si la petición trae un cuerpo que todavía está llegando. */
+const llegando = (req: IncomingMessage | undefined) =>
+  !!req &&
+  !req.complete &&
+  !req.destroyed &&
+  (Number(req.headers['content-length'] ?? 0) > 0 || 'transfer-encoding' in req.headers)
+
+/**
+ * Contesta JSON.
+ *
+ * Si el cuerpo aún está llegando (la ruta se negó antes de leerlo, o a medias), la respuesta sale entera ya, pero no se
+ * acaba hasta descartar lo que falta (#330): con `Connection: close`, acabarla cierra la conexión, y quien manda todo
+ * antes de leer (`urllib`, el de los scripts de las skills) recibía un corte en vez de la respuesta.
+ */
 export function json(res: ServerResponse, status: number, datos: unknown): true {
-  res.writeHead(status, { 'content-type': 'application/json' })
-  res.end(JSON.stringify(datos))
+  const { req } = res
+  const texto = JSON.stringify(datos)
+  if (!llegando(req)) {
+    res.writeHead(status, { 'content-type': 'application/json' })
+    res.end(texto)
+    return true
+  }
+  res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(texto) })
+  res.write(texto)
+  const acabar = () => res.end()
+  req.once('end', acabar).once('close', acabar).resume()
   return true
 }

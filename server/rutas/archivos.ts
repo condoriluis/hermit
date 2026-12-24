@@ -7,7 +7,7 @@ import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync } from 
 import { basename, extname, join } from 'node:path'
 import { z } from 'zod'
 import { nombreAdjunto } from '../agent.ts'
-import { imagenPieza } from '../etapas.ts'
+import { imagenPieza } from '../piezas.ts'
 import { cuerpo as body, guardarCuerpo, json as send } from '../http.ts'
 import type { Ruta } from '../rutas.ts'
 import { TYPES } from '../servir.ts'
