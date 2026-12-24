@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { snapTiempo } from '../../shared/editor-clips'
 import { type LineaDeVoz, repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
+import { bajarArchivo } from './api'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
 import { type Medio, medioDe, MIME_ENCIMA, MIME_MEDIO } from './PanelMedios'
@@ -2289,8 +2290,7 @@ const OndaClip = memo(function OndaClip({
   }, [])
   useEffect(() => {
     let vivo = true
-    fetch(src)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+    bajarArchivo<Onda>(src, 'json')
       .then((o) => {
         if (vivo) setOnda(o)
       })
@@ -2378,8 +2378,7 @@ function Ondas({
     setDatos((d) => Object.fromEntries(rutas.filter((r) => d[r]).map((r) => [r, d[r]])))
     for (const ruta of rutas) {
       const url = `/api/sessions/${sessionId}/onda?ruta=${encodeURIComponent(ruta)}`
-      fetch(url, { signal: corte.signal })
-        .then((r) => (r.ok ? (r.json() as Promise<Onda>) : Promise.reject(new Error(String(r.status)))))
+      bajarArchivo<Onda>(url, 'json', { signal: corte.signal })
         .then((o) => {
           if (!corte.signal.aborted) setDatos((d) => ({ ...d, [ruta]: o }))
         })

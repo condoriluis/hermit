@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import test, { afterEach } from 'node:test'
+import test, { afterEach, type TestContext } from 'node:test'
 import { transformSync } from 'esbuild'
 import { bajarArchivo, ErrorApi, subirArchivo } from './api.ts'
+import { componentes } from './react-de-prueba.ts'
 
 const fetchReal = globalThis.fetch
 afterEach(() => {
@@ -100,19 +101,298 @@ test('bajarArchivo lanza con el estado si la respuesta es mala, y no da su cuerp
   }
 })
 
-/**
- * Los que aún llaman a `fetch` por su cuenta: esta lista solo baja. Al pasar uno a `api.ts`, se quita de aquí.
- * `EditorPortada` y `PanelMedios` llegan con la Spec 22.
- */
-const PENDIENTES = new Set([
-  'archivos.ts',
-  'Editor.tsx',
-  'EditorPortada.tsx',
-  'LineaDeTiempo.tsx',
-  'Musica.tsx',
-  'PanelMedios.tsx',
-  'RecortesClip.tsx'
-])
+test('bajarArchivo da los bytes o el JSON, y pasa la caché y el corte tal cual', async () => {
+  const { signal } = new AbortController()
+  let llamadas = simular(new Response('audio'))
+  assert.equal(new TextDecoder().decode(await bajarArchivo('/a.wav', 'buffer', { signal })), 'audio')
+  assert.deepEqual(llamadas, [{ url: '/a.wav', init: { signal } }])
+  assert.equal(llamadas[0].init?.signal, signal, 'el mismo corte')
+  llamadas = simular(json({ a: 1 }))
+  assert.deepEqual(await bajarArchivo('/a.json', 'json', { cache: 'no-store' }), { a: 1 })
+  assert.deepEqual(llamadas, [{ url: '/a.json', init: { cache: 'no-store' } }])
+})
+
+test('bajarArchivo no da por JSON un error ni la página', async () => {
+  simular(json({ error: 'no está' }, 404))
+  await assert.rejects(bajarArchivo('/a.json', 'json'), (e) => e instanceof ErrorApi && e.status === 404)
+  simular(pagina())
+  await assert.rejects(bajarArchivo('/a.json', 'json'), SyntaxError)
+})
+
+// ---------- Las peticiones del Editor ----------
+
+/** La página de Hermit en vez de lo pedido: así contesta una ruta que el servidor aún no conoce. */
+const pagina = (status = 200) =>
+  new Response('<!doctype html><title>Hermit</title>', { status, headers: { 'content-type': 'text/html' } })
+/** Todo lo que no es lo pedido: un error con su JSON, uno sin él, la página y ninguna respuesta. */
+const FALLOS: [string, () => Response | Error][] = [
+  ['404', () => json({ error: 'No existe' }, 404)],
+  ['500', () => json({ error: 'se rompió' }, 500)],
+  ['500 sin JSON', () => pagina(500)],
+  ['la página con 200', () => pagina()],
+  ['sin respuesta', () => new TypeError('Failed to fetch')]
+]
+
+/** Lo que un archivo de `web/src/` tiene dentro sin exportar. Los demás componentes no se cargan. */
+async function deDentro<T>(archivo: string, nombres: string[]) {
+  const fuente = readFileSync(join(import.meta.dirname, archivo), 'utf8').replaceAll(', useSyncExternalStore', '')
+  const { code } = transformSync(fuente, { loader: 'tsx', jsx: 'automatic' })
+  const vacios = [...code.matchAll(/ from "\.\/([\w-]+)"/g)]
+    .map((m) => m[1])
+    .filter((m) => existsSync(join(import.meta.dirname, `${m}.tsx`)))
+  return componentes<T>(`${code}\nexport { ${nombres.join(', ')} }`, new RegExp(`^\\./(${vacios.join('|')})$`))
+}
+
+test('un guion o una línea que no llegó no se pinta: se queda el de antes', async () => {
+  type Leer = (url?: string) => unknown
+  const { montar, jsx, useJson } = await deDentro<{ useJson: Leer }>('Editor.tsx', ['useJson'])
+  const props = { url: '/guion?t=1' }
+  let visto: unknown
+  for (const [que, fallo] of FALLOS) {
+    props.url = '/guion?t=1'
+    const pieza = montar(
+      jsx((p: { url: string }) => {
+        visto = useJson(p.url)
+      }, props)
+    )
+    const llamadas = simular(json({ parrafos: [] }))
+    await pieza.ver()
+    assert.deepEqual(visto, { parrafos: [] })
+    assert.deepEqual(llamadas, [{ url: '/guion?t=1', init: undefined }])
+    simular(fallo())
+    props.url = '/guion?t=2'
+    await pieza.ver()
+    assert.deepEqual(visto, { parrafos: [] }, que)
+    pieza.quitar()
+  }
+})
+
+type Ed = { subtitulos?: { tamano?: number; color?: string }; escenas?: object }
+type Edicion = { ed?: Ed; error: string; cambiar(fn: (e: Ed) => Ed): void }
+
+/** `useEdicion` montado, con un servidor que contesta lo que diga `leer` y `guardar`, y los avisos que salen de él. */
+async function edicion(t: TestContext) {
+  const ventana = new EventTarget()
+  const avisos: { nombre: string; dato: unknown }[] = []
+  const pedidas: { url: string; init?: RequestInit }[] = []
+  Object.assign(globalThis, {
+    addEventListener: ventana.addEventListener.bind(ventana),
+    removeEventListener: ventana.removeEventListener.bind(ventana),
+    dispatchEvent: (e: CustomEvent) => {
+      avisos.push({ nombre: e.type, dato: e.detail })
+      return ventana.dispatchEvent(e)
+    }
+  })
+  const servidor = {
+    leer: (): Response | Error => json({ escenas: { a: { entrada: 'fundido' } } }),
+    guardar: (): Response | Error => json({ ok: true })
+  }
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    pedidas.push({ url, init })
+    const r = init?.method === 'POST' ? servidor.guardar() : servidor.leer()
+    if (r instanceof Error) throw r
+    return r
+  }) as typeof fetch
+  const { montar, jsx, useEdicion } = await deDentro<{ useEdicion(id: string): Edicion }>('Editor.tsx', ['useEdicion'])
+  const panel = { actual: undefined as unknown as Edicion, dibujos: 0 }
+  const pieza = montar(
+    // Con `memo`: solo se dibuja si cambió su estado.
+    jsx(
+      {
+        tipo: () => {
+          panel.dibujos++
+          panel.actual = useEdicion('s1')
+        }
+      },
+      {}
+    )
+  )
+  t.after(() => pieza.quitar())
+  await pieza.ver()
+  /** Pasa el rato que el guardado espera a que se deje de tocar. */
+  const guardar = async () => {
+    await new Promise((r) => setTimeout(r, 320))
+    await pieza.ver()
+  }
+  const guardadas = () => pedidas.filter((p) => p.init?.method === 'POST')
+  return { panel, pieza, servidor, avisos, pedidas, guardadas, guardar }
+}
+const conTamano =
+  (tamano: number) =>
+  (e: Ed): Ed => ({ ...e, subtitulos: { ...e.subtitulos, tamano } })
+
+test('la edición se lee, se manda al monitor, se guarda y se avisa, en ese orden', async (t) => {
+  const { panel, pieza, avisos, pedidas, guardar } = await edicion(t)
+  assert.deepEqual(panel.actual.ed, { escenas: { a: { entrada: 'fundido' } } })
+  assert.equal(panel.dibujos, 2, 'uno al montar y otro con lo leído')
+  // Varios cambios seguidos: cada uno al monitor en el acto; al disco, solo el último.
+  panel.actual.cambiar(conTamano(80))
+  panel.actual.cambiar(conTamano(90))
+  const nueva = { escenas: { a: { entrada: 'fundido' } }, subtitulos: { tamano: 90 } }
+  assert.deepEqual(
+    avisos.map((a) => a.dato),
+    [80, 90].map((tamano) => ({ sessionId: 's1', edicion: { ...nueva, subtitulos: { tamano } } }))
+  )
+  await pieza.ver()
+  assert.equal(panel.dibujos, 3, 'los dos cambios seguidos, uno solo')
+  await guardar()
+  assert.deepEqual(avisos.slice(2), [{ nombre: 'hermit-edicion', dato: 's1' }], 'al guardar, un solo aviso')
+  const leer = {
+    url: '/api/sessions/s1/archivo?ruta=public%2Fedicion.json',
+    init: { cache: 'no-store' }
+  }
+  const headers = { 'content-type': 'application/json' }
+  const escribir = {
+    url: '/api/sessions/s1/edicion',
+    init: { method: 'POST', headers, body: JSON.stringify(nueva) }
+  }
+  assert.deepEqual(pedidas, [leer, escribir, leer])
+  assert.equal(panel.actual.error, '')
+  assert.equal(panel.dibujos, 4, 'y otro con lo guardado')
+})
+
+test('un guardado que falló no se da por hecho: lo dice, no avisa y no pierde lo cambiado', async (t) => {
+  const { panel, servidor, avisos, guardadas, guardar } = await edicion(t)
+  for (const [que, fallo] of FALLOS) {
+    const antes = guardadas().length
+    servidor.guardar = fallo
+    panel.actual.cambiar(conTamano(80))
+    await guardar()
+    const suTexto = { '404': 'No existe', '500': 'se rompió' }[que] ?? 'No se pudo guardar'
+    assert.equal(panel.actual.error, suTexto, que)
+    assert.equal(guardadas().length, antes + 1, `${que}: se manda una sola vez`)
+    assert.equal(panel.actual.ed?.subtitulos?.tamano, 80, que)
+  }
+  assert.ok(!avisos.some((a) => a.nombre === 'hermit-edicion'), 'nadie relee como si se hubiera guardado')
+  // El siguiente cambio lleva también lo que no se pudo guardar, y quita el error.
+  servidor.guardar = () => json({ ok: true })
+  panel.actual.cambiar((e) => ({ ...e, subtitulos: { ...e.subtitulos, color: '#ffffff' } }))
+  await guardar()
+  assert.deepEqual(JSON.parse(String(guardadas().at(-1)?.init?.body)).subtitulos, { tamano: 80, color: '#ffffff' })
+  assert.equal(panel.actual.error, '')
+})
+
+test('las subidas del Editor mandan lo de siempre, y un error o la página no cuentan como subidas', async () => {
+  type Subir = (donde: object, archivo: File) => Promise<unknown>
+  const { importarArchivo } = await deDentro<{ importarArchivo: Subir }>('PanelMedios.tsx', [])
+  const medio = { ok: true, medio: 'imagen', src: 'imagenes/foto.png' }
+  const llamadas = simular(json(medio))
+  assert.deepEqual(await importarArchivo({ sesion: 's1' }, archivo), medio)
+  const init = { method: 'POST', body: archivo }
+  assert.deepEqual(llamadas, [{ url: '/api/recortes/importar?sesion=s1&nombre=foto.png', init }])
+
+  type Portada = { nodo: { props: { children: [false | { props: { onImportar(f: File): Promise<void> } }, unknown] } } }
+  const { montar, jsx, usePortada } = await deDentro<{
+    usePortada(sesion: string, donde: object, inicial: object, trabaja: boolean): Portada & { abrir(): void }
+  }>('EditorPortada.tsx', [])
+  let portada!: ReturnType<typeof usePortada>
+  const donde = { sesion: 's1' }
+  const pieza = montar(
+    jsx(() => {
+      portada = usePortada('s1', donde, { existe: true, url: '/a', vertical: true }, false)
+    }, {})
+  )
+  await pieza.ver()
+  portada.abrir()
+  await pieza.ver()
+  const importar = (f: File) => {
+    const dialogo = portada.nodo.props.children[0]
+    assert.ok(dialogo)
+    return dialogo.props.onImportar(f)
+  }
+  const cambiada = () => !!portada.nodo.props.children[1]
+  for (const [que, fallo] of FALLOS) {
+    simular(fallo())
+    await assert.rejects(importarArchivo({ sesion: 's1' }, archivo), Error, `medio, ${que}`)
+    simular(fallo())
+    await assert.rejects(importar(archivo), Error, `portada, ${que}`)
+    await pieza.ver()
+    assert.equal(cambiada(), false, `${que}: no dice que cambió`)
+  }
+  const subidas = simular(json({ ok: true, portada: { existe: true, url: '/b', vertical: true } }))
+  await importar(archivo)
+  await pieza.ver()
+  assert.equal(cambiada(), true)
+  assert.deepEqual(subidas, [{ url: '/api/recortes/portada?sesion=s1&nombre=foto.png', init }])
+  pieza.quitar()
+})
+
+test('las ondas se piden igual que siempre', async () => {
+  const { montar, jsx, OndaClip, Ondas } = await deDentro<{ OndaClip: unknown; Ondas: unknown }>('LineaDeTiempo.tsx', [
+    'OndaClip',
+    'Ondas'
+  ])
+  Object.assign(globalThis, { devicePixelRatio: 1 })
+  const llamadas: { url: string; init?: RequestInit }[] = []
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    llamadas.push({ url, init })
+    return json({ error: 'se rompió' }, 500)
+  }) as typeof fetch
+  const clip = montar(jsx(OndaClip, { src: '/onda?a', porSeg: 10, duracion: 1, inicio: 0, fin: 1 }))
+  const audios = [{ ruta: 'audio/a b.mp3', desde: 0, hasta: 1, recorte: 0 }]
+  const pista = montar(jsx(Ondas, { sessionId: 's1', pistas: audios, porSeg: 10, izq: 0, ancho: 100 }))
+  await clip.ver()
+  await pista.ver()
+  assert.deepEqual(
+    llamadas.map((l) => l.url),
+    ['/onda?a', '/api/sessions/s1/onda?ruta=audio%2Fa%20b.mp3']
+  )
+  assert.equal(llamadas[0].init, undefined)
+  assert.deepEqual(Object.keys(llamadas[1].init ?? {}), ['signal'])
+  clip.quitar()
+  assert.equal(llamadas[1].init?.signal?.aborted, false)
+  pista.quitar()
+  assert.equal(llamadas[1].init?.signal?.aborted, true, 'al quitarse, corta la que iba')
+})
+
+test('Música: subir y categorizar mandan lo de siempre, y la página no es una pista añadida', async (t) => {
+  let contesta: () => Response | Error = () => json({ ok: true, pista: 'nueva.mp3' })
+  const mandadas: { url: string; init?: RequestInit }[] = []
+  let leidas = 0
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') {
+      leidas++
+      return json({ pistas: [{ nombre: 'a.mp3', titulo: 'A', categoria: 'Calma' }] })
+    }
+    mandadas.push({ url, init })
+    const r = contesta()
+    if (r instanceof Error) throw r
+    return r
+  }) as typeof fetch
+  const { montar, jsx, Musica } = await componentes<{ Musica: unknown }>(
+    "export { Musica } from './Musica'",
+    /^\.\/Reproductor$/
+  )
+  const pieza = montar(jsx(Musica, {}))
+  t.after(() => pieza.quitar())
+  const subir = async () => {
+    const { nodos } = await pieza.ver()
+    const campo = nodos.find((n) => n.props.type === 'file')
+    const objetivo = { files: [archivo], value: '' }
+    campo?.props.onChange?.({ target: objetivo, currentTarget: objetivo } as never)
+    return (await pieza.ver()).nodos.find((n) => n.props.className === 'bad small')?.props.children
+  }
+  assert.equal(await subir(), undefined)
+  assert.deepEqual(mandadas, [{ url: '/api/musica/subir?name=foto.png', init: { method: 'POST', body: archivo } }])
+  assert.equal(leidas, 2, 'con la pista añadida, la lista se vuelve a leer')
+  for (const [que, fallo] of FALLOS) {
+    contesta = fallo
+    assert.ok(await subir(), que)
+  }
+  assert.equal(leidas, 2, 'un fallo no cuenta como añadida')
+
+  contesta = () => json({ ok: true })
+  mandadas.length = 0
+  const etiqueta = (await pieza.ver()).nodos.find((n) => n.props.list === 'musica-categorias')
+  const objetivo = { value: 'Tensión' }
+  assert.ok(etiqueta)
+  const salir = etiqueta.props.onBlur as (e: object) => void
+  salir({ target: objetivo, currentTarget: objetivo })
+  await pieza.ver()
+  const headers = { 'content-type': 'application/json' }
+  const body = JSON.stringify({ pista: 'a.mp3', categoria: 'Tensión' })
+  assert.deepEqual(mandadas, [{ url: '/api/musica/categoria', init: { method: 'POST', headers, body } }])
+})
 
 /**
  * ¿Usa el `fetch` del navegador? Lo dice esbuild, que entiende el código: cambia el `fetch` global por una marca, y no
@@ -154,7 +434,7 @@ test('nadie llama a fetch fuera de api.ts', () => {
   const web = import.meta.dirname
   const culpables = readdirSync(web, { recursive: true, encoding: 'utf8' })
     .map((f) => f.replaceAll('\\', '/'))
-    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== 'api.ts' && !PENDIENTES.has(f))
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== 'api.ts')
     .filter((f) => usaFetch(readFileSync(join(web, f), 'utf8'), f.endsWith('x') ? 'tsx' : 'ts'))
   assert.deepEqual(culpables, [], `usan fetch: ${culpables.join(', ')}. Pásalos a los ayudantes de web/src/api.ts`)
 })

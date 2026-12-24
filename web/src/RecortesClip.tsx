@@ -19,7 +19,7 @@ import { CapaImagenes, MandosImagen, type PropsEncima } from './ImagenesEncima'
 import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
-import { api, ErrorApi } from './api'
+import { api, bajarArchivo, ErrorApi } from './api'
 import {
   ajusteDeClip,
   apilarUnion,
@@ -1025,9 +1025,7 @@ export function MonitorRecortes(props: {
         hasta: String(b.hasta),
         velocidad: String(b.velocidad)
       })
-      const r = await fetch(`/api/recortes/reves?${params(dondeRef.current)}&${q}`, { signal })
-      if (!r.ok) throw new Error(`Sin el sonido al revés: ${r.status}`)
-      return r.arrayBuffer()
+      return bajarArchivo(`/api/recortes/reves?${params(dondeRef.current)}&${q}`, 'buffer', { signal })
     })
     hacer(reves.current, ctx, bloques)
   }

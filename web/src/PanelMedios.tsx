@@ -5,7 +5,7 @@ import { NOMBRES_EFECTO, TIPOS_EFECTO, type TipoEfecto } from '../../shared/efec
 import type { MedioImportado, PlantillaTexto } from '../../shared/recortes'
 import { TRANSICIONES_MENU } from '../../shared/recortes'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { sinTildes } from './AppBase'
 import { type Donde, params, urlPieza } from './archivos'
 import { MuestraEfecto } from './EfectosEncima'
@@ -138,10 +138,9 @@ export const ACEPTA_IMPORTAR =
 export async function importarArchivo(donde: Donde, archivo: File): Promise<MedioImportado> {
   if (archivo.size > MAX_IMPORTAR) throw new Error(`«${archivo.name}» pesa más de 100 MB.`)
   const q = params({ ...donde, nombre: archivo.name || 'archivo' })
-  const res = await fetch(`/api/recortes/importar?${q}`, { method: 'POST', body: archivo })
-  const r = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
-  return r as MedioImportado
+  const r = await subirArchivo<MedioImportado>(`/api/recortes/importar?${q}`, archivo)
+  if (!r.ok || !r.datos?.src) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
+  return r.datos as MedioImportado
 }
 type SonidoCatalogo = { id: string; nombre: string; grupo: string; segundos: number }
 
