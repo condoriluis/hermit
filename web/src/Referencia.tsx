@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { ICONO_ELEGIDO, ponerReferencia, type Referencia, useEtiqueta, useReferencia } from './contexto-estudio'
 import { Icono } from './Iconos'
@@ -30,8 +30,13 @@ export function ReferenciaVideo({ sessionId, bloqueo }: { sessionId: string; blo
   const [error, setError] = useState('')
   const tipo = r?.elegido.tipo ?? delEditor?.tipo
   const nombre = r?.nombre ?? delEditor?.nombre
+  const caja = useRef<HTMLDivElement>(null)
   if (!tipo) return null
+  // Lo que se pulsa aquí desaparece o se apaga, y con ello su foco: pasa al campo, para seguir escribiendo.
+  const alCampo = () =>
+    caja.current?.closest('.session-composer')?.querySelector<HTMLElement>('[role="textbox"]')?.focus()
   const pedir = async (texto: string) => {
+    alCampo()
     setError('')
     setEnviando(true)
     try {
@@ -43,7 +48,7 @@ export function ReferenciaVideo({ sessionId, bloqueo }: { sessionId: string; blo
     }
   }
   return (
-    <div className="referencia">
+    <div ref={caja} className="referencia">
       <div className="referencia-fila">
         <span className="referencia-chip" title={nombre}>
           <Icono de={ICONO_ELEGIDO[tipo]} />
@@ -52,7 +57,11 @@ export function ReferenciaVideo({ sessionId, bloqueo }: { sessionId: string; blo
             type="button"
             title="Quitar"
             aria-label="Quitar lo elegido"
-            onClick={() => (r ? ponerReferencia(sessionId) : delEditor?.quitar())}
+            onClick={() => {
+              alCampo()
+              if (r) ponerReferencia(sessionId)
+              else delEditor?.quitar()
+            }}
           >
             <Icono de="cerrar" />
           </button>

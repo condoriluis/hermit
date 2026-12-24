@@ -311,6 +311,37 @@ test('Escape con el foco fuera del chat quita la referencia', async (t) => {
   assert.equal(e.etiqueta(), undefined)
 })
 
+test('con el teclado en el chat, las teclas no son del Editor aunque el foco no esté en ninguna parte', async (t) => {
+  const e = await editor(t, NOVELA)
+  t.after(() => m.darTeclado('s', false))
+  await e.elegir((l) => l.onEscena(l.escenas[1]))
+  const supr = async () => {
+    const tecla = new Event('keydown', { cancelable: true })
+    const target = { tagName: 'BODY', isContentEditable: false, closest: () => null }
+    Object.defineProperties(tecla, { code: { value: 'Delete' }, key: { value: 'Delete' }, target: { value: target } })
+    ventana.dispatchEvent(tecla)
+    await e.ver()
+    return tecla.defaultPrevented
+  }
+  m.darTeclado('s', true)
+  assert.equal(await supr(), false)
+  assert.equal(e.leer().elegido?.tipo, 'clip', 'el clip sigue elegido')
+  // El de otro hilo no cuenta.
+  m.darTeclado('s', false)
+  m.darTeclado('otro', true)
+  assert.equal(await supr(), true)
+  assert.equal(e.leer().elegido, undefined)
+  m.darTeclado('otro', false)
+})
+
+test('elegir un clip quita el tramo que se eligió antes: manda lo último', async (t) => {
+  const e = await editor(t, NOVELA)
+  m.ponerReferencia('s', { nombre: 'Tramo', elegido: { tipo: 'tramo', desde: 1, hasta: 4, escenas: [] } })
+  await e.elegir((l) => l.onEscena(l.escenas[1]))
+  assert.equal(m.referenciaDe('s'), undefined)
+  assert.equal(e.leer().elegido?.tipo, 'clip')
+})
+
 test('al salir del hilo no queda nada suyo: ni la etiqueta ni qué leer', async (t) => {
   const e = await editor(t, NOVELA)
   await e.elegir((l) => l.onEscena(l.escenas[2]))

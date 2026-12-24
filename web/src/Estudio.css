@@ -33,6 +33,9 @@
 .estudio.video-flotando[data-chat='encima'] > .linea { z-index: -1; }
 /* Cerrado conserva su sitio, sin verse ni recibir el foco: el historial sigue al final y se abre donde iba. */
 .estudio[data-chat='encima-cerrado'] > .estudio-chat { visibility: hidden; }
+/* En el Editor empieza bajo las fases, para poder cambiar de fase con él abierto, y se pasa de lado (`data-lado`). */
+.estudio[data-lado] > .estudio-chat { grid-area: 3 / 1 / -1 / -1; }
+.estudio[data-lado='izquierda'] > .estudio-chat { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--line); }
 .estudio-velo { grid-area: 2 / 1 / -1 / -1; position: absolute; inset: 0; background: var(--shadow); }
 .estudio-chat:focus { outline: none; }
 .estudio-chat .timeline-inner { padding: 20px 18px 24px; }
@@ -50,6 +53,8 @@
   z-index: 10;
   transition: background 0.15s;
 }
+/* Encima del Editor, en el borde del chat que da al Editor: dónde, lo pone el componente. */
+.estudio[data-lado] > .estudio-separador-resizer { grid-area: 3 / 1 / -1 / -1; left: auto; }
 .estudio-separador-resizer:hover {
   background: color-mix(in srgb, var(--accent) 40%, transparent);
 }
@@ -87,6 +92,8 @@ body.arrastrando-panel * {
   width: 15px;
   height: 15px;
 }
+
+.estudio-toggle-chat[data-hacia='izquierda'] .ico { transform: scaleX(-1); }
 
 /* Las cinco fases, con su punto de estado. Una sin etapas en este estilo se ve apagada, pero está. */
 .estudio-fases { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; container-type: inline-size; }
