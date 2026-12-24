@@ -5,11 +5,14 @@
  */
 /* Scrollea a todo lo ancho —su barra queda en el borde de la ventana— y `.galeria-dentro` centra el contenido con tope. */
 .galeria { height: 100%; width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
-.galeria-dentro { width: 100%; max-width: 1560px; margin: 0 auto; padding: 32px 48px 24px; display: flex; flex-direction: column; gap: 14px; }
-.galeria-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.galeria-head h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
-.galeria-head p { margin: 0; font-size: 13.5px; }
-.galeria-acciones { display: flex; align-items: center; gap: 10px; }
+.galeria-dentro { width: 100%; max-width: 1920px; margin: 0 auto; padding: 32px 48px 24px; display: flex; flex-direction: column; gap: 14px; }
+/* La cabecera de toda página de piezas, también la de «Modelos 3D»: el título pide 280px y, si las acciones no caben a
+   su lado, bajan a la línea de abajo. Lo que cede es el sitio de las acciones, nunca el título. */
+.galeria-head, .m3d-cabeza { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+.galeria-head > :first-child, .m3d-cabeza > :first-child { flex: 1 1 280px; min-width: 0; }
+.galeria-head h1, .m3d-cabeza h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.galeria-head p, .m3d-cabeza p { margin: 0; font-size: 13.5px; }
+.galeria-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 /* Una galería incrustada en otra página (las «Mis imágenes» del estudio): sección con su encabezado, sin la página
    `.galeria` propia — mismo aire que el resto del contenido. */
 .galeria-seccion { display: grid; gap: 14px; align-content: start; padding-top: 22px; border-top: 1px solid var(--line); }
@@ -68,7 +71,9 @@
 .mis-filtros button:hover { color: var(--text); border-color: var(--line-fuerte); }
 .mis-filtros button.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .mis-filtros .cuantos { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.7; }
-.video-estilo { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+/* De qué estilo es, en su propio renglón bajo el título: es un `.pieza-titulo` más, con su mismo ancho y su mismo corte. */
+.video-estilo { margin-top: -4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.video-estilo svg { margin-right: 4px; vertical-align: -2px; }
 /* «Eliminar los que ya se programaron»: discreto hasta que pasas por encima. */
 .mis-eliminar { flex-shrink: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; transition: color 0.15s, border-color 0.15s; }
 .mis-eliminar:hover { color: var(--bad); border-color: var(--bad); }
@@ -85,7 +90,10 @@
 
 /* Las marcas de redes («Sin programar», «Falta en…») viven dentro de la tarjeta: en celdas angostas el texto se parte
    en dos renglones antes que salirse y que lo tape la tarjeta de al lado. */
-.pieza-card .insignia { white-space: normal; }
+.pieza-card .insignia { border-radius: var(--radio); white-space: normal; overflow-wrap: anywhere; }
+/* Sus acciones no se parten: en «Falló…» y «Descartado…» bajan enteras a la línea de abajo si no caben. */
+.pieza-card .insignia > [role='button'] { flex: none; }
+.pieza-card .insignia:not(.moviendo, .falta):has(> [role='button']) { flex-wrap: wrap; gap: 0 8px; }
 /* El sello de borrador: estilo limpio y profesional */
 .pieza-card .insignia.falta { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 10px; font-weight: 600; color: var(--muted); }
 .pieza-card .insignia.falta::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }

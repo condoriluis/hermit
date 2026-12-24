@@ -4,7 +4,7 @@
  */
 
 /* Scrollea a todo lo ancho —su barra queda en el borde de la ventana— y `.opciones-dentro` centra el contenido con tope. */
-.opciones { width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+.opciones { container: opciones / inline-size; width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
 .opciones-dentro { width: 100%; max-width: 1060px; margin: 0 auto; padding: 28px 32px 56px; display: flex; flex-direction: column; gap: 20px; }
 /* El título, con la misma medida y el mismo peso que el del inicio: una sola escala en toda la app. */
 .opciones h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
@@ -20,23 +20,41 @@
 .opciones-nav-item.on { color: var(--text); background: var(--panel-2); box-shadow: inset 2px 0 0 var(--accent); }
 .opciones-nav-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .opciones-pantalla { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
-@media (max-width: 760px) {
+@container opciones (width < 720px) {
   .opciones-dentro { padding: 20px 16px 48px; }
   .opciones-cuerpo { grid-template-columns: 1fr; gap: 20px; }
-  .opciones-nav { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
-  .opciones-nav-item { width: auto; white-space: nowrap; }
+  /* Las secciones, en una tira que se desplaza: el borde se desvanece del lado donde hay más. */
+  .opciones-nav {
+    position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px;
+    mask-image: linear-gradient(to right, transparent, #000 var(--mas-izq), #000 calc(100% - var(--mas-der)), transparent);
+    animation: opciones-hay-mas linear both; animation-timeline: scroll(self inline);
+  }
+  .opciones-nav-item { flex: none; width: auto; white-space: nowrap; }
+  /* La tira arranca con la sección elegida en el centro: al llegar directo a una del final no queda escondida. */
+  .opciones-nav-item.on { scroll-initial-target: nearest; scroll-snap-align: none center; }
+}
+/* Cuánto se desvanece cada borde de la tira, según lo que falta por ese lado. Si todo cabe no hay desplazamiento, la
+   animación no corre y los dos se quedan en 0. */
+@property --mas-izq { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --mas-der { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes opciones-hay-mas {
+  0% { --mas-izq: 0px; --mas-der: 40px; }
+  8% { --mas-izq: 40px; }
+  92% { --mas-der: 40px; }
+  100% { --mas-izq: 40px; --mas-der: 0px; }
 }
 
 .grupo { display: flex; flex-direction: column; gap: 8px; }
-.grupo-titulo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; padding: 0 4px; }
+.grupo-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; padding: 0 4px; }
 .grupo-titulo h2 { margin: 0; color: var(--muted); font-size: 11.5px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
 .grupo-nota { margin: 0; padding: 0 4px; color: var(--muted); font-size: 12px; }
 
 .panel { display: flex; flex-direction: column; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radio); text-align: left; }
 .panel a { color: var(--accent); }
 .item + .item { border-top: 1px solid var(--line); }
-.fila { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 16px; }
-.fila-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+/* El nombre pide 200px: lo que no quepa a su lado baja a la línea de abajo, a la derecha, en vez de aplastarlo. */
+.fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-height: 46px; padding: 8px 16px; }
+.fila-nombre { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .fila-nombre strong { font-size: 13.5px; font-weight: 600; }
 .beta { margin-left: 7px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; }
 .gratis { margin-left: 7px; padding: 1px 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-size: 10.5px; }
@@ -52,6 +70,9 @@
 .fila-extra { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0 16px 14px; }
 .item:has(> .fila > .logo) > .fila-extra { padding-left: 60px; }
 .fila-extra p { margin: 0; }
+/* Lo que va suelto en el panel, sin una fila encima (los pasos para conectar, un aviso, «Mirando…»), con su mismo aire. */
+.panel > p, .cuentas-red > :is(p, .fila-extra) { margin: 0; padding: 14px 16px; }
+.item.fila { justify-content: flex-start; }
 /* Con qué paga cada agente: la suscripción o la llave de API. */
 .fila-extra.pago { flex-direction: row; flex-wrap: wrap; align-items: center; }
 /* Un campo con sus botones en línea (la carpeta de trabajo): el input toma todo el ancho que deja. */
@@ -94,7 +115,7 @@
 .grupo-titulo .resumen { margin: 0; }
 
 /* El estado, con un punto: verde si está bien, menta si te toca hacer algo, gris si no está. */
-.estado { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; max-width: 50%; color: var(--text); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.estado { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; color: var(--text); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .estado::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .estado.falta { color: var(--warn); }
 .estado.falta::before { background: var(--warn); }
@@ -112,10 +133,11 @@
 .acciones .picker-menu { left: auto; right: 0; }
 .acciones .estado { max-width: 200px; }
 
-.opcion-fila { display: flex; align-items: center; gap: 10px; }
-.opcion-fila input { flex: 1; min-width: 0; padding: 7px 11px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); outline: none; }
+.opcion-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.opcion-fila input { flex: 1 1 200px; min-width: 0; padding: 7px 11px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); outline: none; }
 .opcion-fila input:focus { border-color: var(--accent); }
 .opcion-fila .ghost { flex-shrink: 0; }
+.opcion-fila > .una-linea { flex: 1 1 200px; }
 /* En el aviso del hilo nuevo, `.new-head p` pinta todo de gris: el error sigue en rojo. */
 .panel .bad { color: var(--bad); }
 
