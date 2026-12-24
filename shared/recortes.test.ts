@@ -166,6 +166,55 @@ test('el audio enlazado de cada clip sigue a su imagen: velocidad, quita, orden 
   )
 })
 
+test('una pista al revés se guarda como tal solo si es el audio de un clip y tiene su tramo', () => {
+  const a = { id: 'a', src: 'x.mp4', inicio: 1, fin: 4, en: 1, origenClip: 'esc-01', reversa: true }
+  assert.equal(limpiarAudio(a)?.reversa, true)
+  // Sin el campo (lo que separaba el Editor hasta la issue 343) suena hacia delante, y no se le añade nada.
+  for (const otra of [
+    { ...a, reversa: undefined },
+    { ...a, reversa: 'sí' },
+    { ...a, origenClip: undefined },
+    { ...a, fin: 0 }
+  ])
+    assert.ok(!('reversa' in (limpiarAudio(otra) ?? {})), JSON.stringify(otra))
+})
+
+test('el audio enlazado de un clip al revés cae donde suena: el último tramo primero, bloque a bloque', () => {
+  const clips = [clip('esc-01', 8), clip('esc-02', 6)]
+  const piezas = (a: Partial<AjusteClip>) => {
+    const ajustes = { 'esc-02': { reversa: true, ...a } }
+    return piezasDeAudio(calcularPosiciones(clips, ajustes), ajustes)
+      .filter((p) => p.nombre === 'esc-02')
+      .map((p) => [p.inicio, p.fin, p.en, p.velocidad, p.reversa])
+  }
+  assert.deepEqual(piezas({ velocidad: 2, quita: [[1, 2]] }), [
+    [2, 6, 8, 2, true],
+    [0, 1, 10, 2, true]
+  ])
+  // Partido en dos bloques, cada uno se da la vuelta en su sitio.
+  assert.deepEqual(piezas({ cortes: [{ t: 4 }], quita: [[1, 2]] }), [
+    [2, 4, 8, 1, true],
+    [0, 1, 10, 1, true],
+    [4, 6, 11, 1, true]
+  ])
+  // Con `audioOffset`, el silencio del principio de la fuente queda al final; el de su final, al principio.
+  assert.deepEqual(piezas({ audioOffset: 1 }), [[0, 5, 8, 1, true]])
+  assert.deepEqual(piezas({ audioOffset: -1 }), [[1, 6, 9, 1, true]])
+})
+
+test('las líneas de voz de un clip al revés caen donde suenan, igual enlazado que separado', () => {
+  const clips = [{ ...clip('esc-01', 6), voz: 'revision/esc-01-voz.mp4' }]
+  const voces = { personajes: { Ana: 'v' }, escenas: { 'esc-01': [{ quien: 'Ana', texto: 'Hola.' }] } }
+  const mp4 = { 'esc-01': [{ voz: 'v', texto: 'Hola.', dur: 1 }] }
+  const ajustes = { 'esc-01': { reversa: true, velocidad: 2 } }
+  // La línea va de 0,3 a 1,3 de la fuente: al revés y a 2×, de (6 − 1,3) / 2 a (6 − 0,3) / 2.
+  const tramos = [{ en: 2.35, fin: 2.85 }]
+  assert.deepEqual(lineasDeVoz(calcularPosiciones(clips, ajustes), ajustes, voces, mp4)[0].tramos, tramos)
+  const separado = { 'esc-01': { ...ajustes['esc-01'], audioSeparado: true } }
+  const p = pista({ id: 'p', inicio: 0, fin: 6, en: 0, velocidad: 2, origenClip: 'esc-01', reversa: true })
+  assert.deepEqual(lineasDeVoz(calcularPosiciones(clips, separado), separado, voces, mp4, [p])[0].tramos, tramos)
+})
+
 test('una sola regla de ducking: la música baja bajo la voz, la voz nunca bajo sí misma y los sonidos no bajan', () => {
   const clips = [clip('esc-01', 4), clip('esc-02', 4), clip('esc-03', 4)]
   // esc-02 va muda; el audio de esc-03 está separado (su pista es la voz que suena en 8–12).

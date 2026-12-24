@@ -829,20 +829,21 @@ export function MonitorRecortes(props: {
   clipsRef.current = datos.clips
   // Las escenas con voz generada suenan con el MP4 de su voz, por tramos, como el export (`audiosDeVoz`); separada,
   // su pista calla lo mismo (`audiosSinLineasMudas`): las líneas sin regenerar no suenan.
-  // Lo de un clip al revés, suyo o de su voz, va aparte (`sonido-reves.ts`).
+  // Lo que va al revés (un clip, su voz o su pista separada) suena aparte (`sonido-reves.ts`).
   const { audiosPrevia, bloquesAlReves } = useMemo((): {
     audiosPrevia: PistaAudio[]
     bloquesAlReves: BloqueReves[]
   } => {
-    const audios = props.audios ?? []
     const p = calcularPosiciones(datos.clips, ajustes, props.orden)
-    const lineas = lineasDeVoz(p, ajustes, props.voces, datos.vozEnMp4, audios)
-    const bloquesAlReves = bloquesReves(p, ajustes, lineas)
-    if (!props.voces) return { audiosPrevia: audios, bloquesAlReves }
+    const lineas = lineasDeVoz(p, ajustes, props.voces, datos.vozEnMp4, props.audios)
+    const audios = audiosSinLineasMudas(props.audios ?? [], datos.clips, lineas)
+    const bloquesAlReves = bloquesReves(p, ajustes, lineas, audios)
+    const haciaDelante = audios.filter((a) => !a.reversa)
+    if (!props.voces) return { audiosPrevia: haciaDelante, bloquesAlReves }
     const enlazada = audiosDeVoz(p, ajustes, datos.clips, lineas).map(
       (a): PistaAudio => ({ nombre: 'Voz', silencio: false, fadeIn: 0, fadeOut: 0, volumen: 1, ...a })
     )
-    return { audiosPrevia: [...audiosSinLineasMudas(audios, datos.clips, lineas), ...enlazada], bloquesAlReves }
+    return { audiosPrevia: [...haciaDelante, ...enlazada], bloquesAlReves }
   }, [datos.clips, datos.vozEnMp4, ajustes, props.orden, props.voces, props.audios])
   const audiosRef = useRef<PistaAudio[]>([])
   audiosRef.current = audiosPrevia
