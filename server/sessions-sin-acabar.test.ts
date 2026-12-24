@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import type { AgentEvent, Card } from '../shared/types.ts'
 import type { AgentOptions } from './agent.ts'
-import { esperaDe, queFalta, traeArchivo, type Espera } from './etapas.ts'
+import { type Espera, traeArchivo } from './espera.ts'
+import { esperaDe, queFalta } from './etapas.ts'
 import { Sessions } from './sessions.ts'
 
 /** Un hilo con un agente de mentira, el reloj a mano y lo que le falta a su video en `falta`. */

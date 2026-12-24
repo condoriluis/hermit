@@ -5,14 +5,19 @@
  * desde el editor. Sin agente, no hay chat.
  */
 import { CARD_HISTORIAL_IMAGEN, rutaEditorImagen, type ImagenEstudio } from '../../shared/estilos-imagen.ts'
-import type { AgentEvent } from '../../shared/types.ts'
-import type { Sessions } from '../sessions.ts'
+import type { AgentEvent, SessionMeta } from '../../shared/types.ts'
 import { tituloInicial } from '../titulos.ts'
 
 type UsoPrompt = Pick<Extract<AgentEvent, { t: 'turn_end' }>, 'tokens' | 'costUsd' | 'model'>
+/** Lo que usa de los hilos (`Sessions`), sin importarlos: su agente ya depende del estudio. */
+type Hilos = {
+  list(): SessionMeta[]
+  create(input: { cardId: string; imagenEstudio: string; title: string; cwd: string; model: string }): SessionMeta
+  registrarImagen(id: string, ...events: AgentEvent[]): void
+}
 export type PromptPreparado = { texto: string; uso?: UsoPrompt }
 
-export function registroDeImagen(sessions: Pick<Sessions, 'list' | 'create' | 'registrarImagen'>, cwd: string) {
+export function registroDeImagen(sessions: Hilos, cwd: string) {
   function turno(id: string, pedido: ImagenEstudio, at = Date.now()) {
     let uso: UsoPrompt | undefined
     sessions.registrarImagen(id, { t: 'user', text: pedido.prompt, at }, { t: 'turn_start', at })

@@ -29,8 +29,7 @@ import { startOpenCode } from './opencode.ts'
 import { OTROS } from './proveedores.ts'
 import { guardar } from './disco.ts'
 import { resumenDelHilo } from './relevo.ts'
-import { traeArchivo } from './etapas.ts'
-import type { Espera } from './etapas.ts'
+import { type Espera, traeArchivo } from './espera.ts'
 
 /**
  * Cuántos agentes trabajan a la vez mientras un lote espera: uno por cada 3 hilos de CPU (un render ya abre un Chrome por
