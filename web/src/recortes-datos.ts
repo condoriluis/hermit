@@ -1,18 +1,26 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
-import { mensaje } from '../../shared/errores.ts'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Clip } from './LineaDeTiempo'
 import type { EfectoEncima } from '../../shared/efectos'
 import { dos } from '../../shared/formato'
-import { api, ErrorApi } from './api'
-import { emitir, escuchar } from './senales'
-import { ajusteDeClip, nombreDeClip } from './reproduccion-clips'
-import { toast } from './Toast'
+import { api } from './api'
+import {
+  abrirCopia,
+  cambiar,
+  cerrarCopia,
+  type CopiaLinea,
+  copiaDe,
+  editar,
+  faltaGuardar,
+  guardarLinea,
+  juntar,
+  nuevaCopia,
+  recuperar
+} from './guardado'
+import { escuchar } from './senales'
+import { nombreDeClip } from './reproduccion-clips'
 import {
   claveSnapshot,
-  crearGuardado,
-  editorClipsReducer,
-  estadoInicialEditor,
+  type AccionEditorClips,
   type EstadoGuardado,
   type HistorialEditor,
   type SeleccionEditor,
@@ -21,7 +29,6 @@ import {
 import {
   calcularPosiciones,
   type ImagenEncima,
-  normalizarImagenes,
   TRANSICIONES_MENU,
   TRANSICIONES_UI,
   type AjusteClip,
@@ -43,7 +50,7 @@ import {
 import { type Donde, params, urlPieza } from './archivos'
 import { videoPedido } from './biblioteca-imagenes'
 import { fuentesDelDoc } from '../../shared/recortes-acciones'
-import { type EdicionConFuentes, juntarEdiciones } from '../../shared/recortes-juntar'
+import type { EdicionConFuentes } from '../../shared/recortes-juntar'
 import { recordar } from './recordado'
 import type { Tira } from '../../shared/tiras'
 
@@ -52,6 +59,9 @@ import type { Tira } from '../../shared/tiras'
  * video, su guardado (`useRecortes`) y los bloques en el tiempo de salida (`posiciones`). Sin nada que dibujar: la vista
  * previa es de `RecortesClip.tsx`, el export de `ExportarClips.tsx` y la píldora de `PildoraGuardado.tsx`.
  */
+
+/** Lo que se guarda de una edición (`guardado.ts`). */
+export { recortesDe } from './guardado'
 
 export type VideoDelProyecto = { nombre: string; ruta: string; t: number }
 export type DatosRecortes = {
@@ -116,26 +126,6 @@ type HistorialDeVideo = HistorialEditor & { present: SnapshotEdicion }
 const SIN_IMAGENES: ImagenEncima[] = []
 const SIN_EFECTOS: EfectoEncima[] = []
 
-/** Lo que se guarda de la edición. Las listas van siempre, aunque vacías: sin la clave, el servidor deja las de antes. */
-export const recortesDe = (s: SnapshotConFuentes, subtitulosAuto?: boolean) => ({
-  version: 2,
-  clips: s.ajustes,
-  ...(s.orden.length ? { orden: s.orden } : {}),
-  audios: s.audios,
-  textos: s.textos ?? [],
-  subtitulos: s.subtitulos ?? [],
-  imagenes: s.imagenes ?? [],
-  efectos: s.efectos ?? [],
-  ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
-  ...(s.subEstilo ? { subEstilo: s.subEstilo } : {}),
-  ...(s.formato ? { formato: s.formato } : {}),
-  ...(s.exportar ? { exportar: s.exportar } : {}),
-  ...(s.pistaVideo ? { pistaVideo: s.pistaVideo } : {}),
-  ...(s.pistaAudio ? { pistaAudio: s.pistaAudio } : {}),
-  ...(s.audioPistas ? { audioPistas: s.audioPistas } : {}),
-  ...(s.fuentes ? { fuentes: s.fuentes } : {})
-})
-
 const leerSnapInicial = () => {
   try {
     return localStorage.getItem('linea-snap') !== '0'
@@ -150,27 +140,14 @@ const leerSnapInicial = () => {
  * `preferido` (o el último que se vio) y `elegirVideo` cambia a otro: cada uno con lo suyo, sin perder nada.
  */
 export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) {
-  const [datos, setDatos] = useState<DatosRecortes | null>(null)
-  const [listo, setListo] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState('')
-  const [state, dispatch] = useReducer(editorClipsReducer, undefined, () => estadoInicialEditor(leerSnapInicial()))
-  const presentRef = useRef(state.present)
-  presentRef.current = state.present
-  const stateRef = useRef(state)
-  stateRef.current = state
-  const dragBaseRef = useRef(state.dragBase)
-  dragBaseRef.current = state.dragBase
-  const guardadoRef = useRef(crearGuardado())
   const clave = params(base)
-  /** Las voces como están en `voces/`: guardar las escribe solo si cambiaron (fuera de `recortes.json`). */
-  const vocesGuardadasRef = useRef('null')
-  const dirtyRef = useRef(false)
+  /** La edición que se ve. Vive fuera de React (`guardado.ts`): cerrar el Editor no se lleva lo que falte por guardar. */
+  const [primera] = useState(() => nuevaCopia(clave, base, leerSnapInicial()))
+  const copiaRef = useRef(primera)
+  const [{ datos, estado: state, guardando: saving, error: saveError, dudosas, aviso }, setVista] = useState(primera.v)
+  const dispatch = useCallback((accion: AccionEditorClips) => editar(copiaRef.current, accion), [])
+  const [listo, setListo] = useState(false)
   const yaDistinta = useRef<string>(undefined)
-  /** La marca de lo último que se leyó o se guardó de este video: si el archivo ya no es ese, el guardado contesta 409. */
-  const huellaRef = useRef<string | undefined>(undefined)
-  /** Otro cambió este video (con su `huella`, si fue la edición) y falta leerlo: entra cuando no haya nada a medias. */
-  const [aviso, setAviso] = useState<{ huella?: string } | null>(null)
   /** Lo que se podía deshacer en cada video del proyecto que ya se dejó de ver (por su `proyecto`). */
   const historiales = useRef(new Map<string, HistorialDeVideo>())
   /** Lo que dura cada video importado en esta sesión (su ruta en el proyecto): la línea lo mide antes de releer. */
@@ -203,7 +180,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
         if (next === prev || !clips || datosRef.current?.modo === 'post') return next
         // En un arrastre, desde donde empezó: una línea que se queda sin palabras a medio arrastre vuelve si el clip
         // vuelve a crecer.
-        const base = dragBaseRef.current
+        const base = copiaRef.current.v.estado.dragBase
         const desde = base && next.subtitulos === prev.subtitulos ? base : prev
         const subtitulos = subtitulosTrasEdicion(
           desde,
@@ -215,98 +192,57 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     []
   )
 
-  const aplicarDatos = useCallback((d: DatosRecortes, esRefresco = false, historial?: HistorialDeVideo) => {
-    const ajustes: Record<string, Ajuste> = Object.fromEntries(d.clips.map((c) => [c.nombre, ajusteDeClip(c)]))
-    if (d.copias) {
-      for (const [k, v] of Object.entries(d.copias)) ajustes[k] = v
-    }
-    const snapshot: SnapshotEdicion = {
-      ajustes,
-      orden: d.orden ?? [],
-      audios: d.audios ?? [],
-      textos: d.textos ?? [],
-      subtitulos: d.subtitulos ?? [],
-      // Sin su `falta`, que dice el servidor y no se guarda.
-      imagenes: normalizarImagenes(d.imagenes ?? []),
-      efectos: d.efectos ?? [],
-      ...(d.subEstilo ? { subEstilo: d.subEstilo } : {}),
-      ...(d.formato ? { formato: d.formato } : {}),
-      ...(d.exportar ? { exportar: d.exportar } : {}),
-      ...(d.pistaVideo ? { pistaVideo: d.pistaVideo } : {}),
-      ...(d.pistaAudio ? { pistaAudio: d.pistaAudio } : {}),
-      ...(d.audioPistas ? { audioPistas: d.audioPistas } : {}),
-      ...(d.voces ? { voces: d.voces } : {}),
-      ...(d.fuentes ? { fuentes: d.fuentes } : {})
-    } as SnapshotConFuentes
-    huellaRef.current = d.huella
-    vocesGuardadasRef.current = JSON.stringify(d.voces ?? null)
-    // Lo que guardó otro se junta con lo que se ve, sin quitar lo que la persona aún no ha guardado ni lo que puede
-    // deshacer. Lo que cambiaron los dos se queda como lo tiene ella, y se le dice.
-    if (esRefresco) {
-      setAviso(null)
-      const { saved, present, undo, redo } = stateRef.current
-      const opciones = { clips: d.clips, conAnclas: d.modo === 'clips' }
-      const { clips, choques } = juntarEdiciones(saved, [present, ...undo, ...redo], snapshot, opciones)
-      setDatos({ ...d, clips })
-      dispatch({ type: 'JUNTAR', suya: snapshot, ...opciones })
-      if (choques.length)
-        toast.info('Esto también cambió mientras editabas', {
-          descripcion: `Se queda lo tuyo: ${choques.slice(0, 3).join(', ')}${choques.length > 3 ? ` y ${choques.length - 3} más` : ''}.`,
-          duracion: 8000
-        })
-      return
-    }
-    setDatos(d)
-    // Lo que se podía deshacer vale si el video sigue como se dejó (el agente pudo editarlo mientras).
-    const vale = historial && claveSnapshot(historial.present) === claveSnapshot(snapshot)
-    dispatch({ type: 'INIT', proyecto: d.proyecto, snapshot, ...(vale ? { historial } : {}) })
-  }, [])
-
   useEffect(() => {
     let vivo = true
     setListo(false)
-    setDatos(null)
-    setSaveError('')
-    setAviso(null)
-    guardadoRef.current = crearGuardado()
     historiales.current.clear()
-    dispatch({ type: 'INIT', proyecto: '', snapshot: { ajustes: {}, orden: [], audios: [] } })
+    const ver = (c: CopiaLinea) => {
+      copiaRef.current = c
+      abrirCopia(c, setVista)
+    }
+    const { snap } = copiaRef.current.v.estado
+    ver(nuevaCopia(clave, base, snap))
     // La primera lectura del proyecto lleva `abrir`: el servidor borra entonces las copias del panel Medios que ya no
     // usa nadie (aún no hay historial de deshacer que pueda volver a pedirlas). `videoPedido`: el de «Usar en video».
-    const elegido = videoPedido() ?? ultimoVideo.get(clave) ?? preferido
     const leer = (video?: string) => api<DatosRecortes>(`/api/recortes?${params({ ...base, video, abrir: '1' })}`)
-    leer(elegido)
-      // El que se veía la última vez ya no está: se abre el primero.
-      .catch((e) => {
+    const cargar = async () => {
+      // Lo que se dejó a medias al irse se guarda antes de leer; si no se puede, se sigue donde estaba.
+      const pendiente = await recuperar(clave)
+      if (!vivo) return
+      if (pendiente) return ver(pendiente)
+      const elegido = videoPedido() ?? ultimoVideo.get(clave) ?? preferido
+      const d = await leer(elegido).catch((e) => {
+        // El que se veía la última vez ya no está: se abre el primero.
         if (!elegido) throw e
         ultimoVideo.delete(clave)
         return leer()
       })
-      .then((d) => {
-        if (!vivo) return
-        aplicarDatos(d)
-        setListo(true)
-      })
-      .catch(() => vivo && setListo(true))
+      if (vivo) ver(copiaDe(clave, base, d, copiaRef.current.v.estado.snap))
+    }
+    cargar()
+      .catch(() => {})
+      .finally(() => vivo && setListo(true))
     return () => {
       vivo = false
+      cerrarCopia(copiaRef.current)
     }
-  }, [clave, aplicarDatos]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [clave]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Un render nuevo del mismo proyecto: se lee otra vez, como lo que cambia otro.
   const renderVisto = useRef({ clave, recargarClave })
   useEffect(() => {
     const visto = renderVisto.current
     renderVisto.current = { clave, recargarClave }
-    if (visto.clave === clave && visto.recargarClave !== recargarClave) setAviso({})
+    if (visto.clave === clave && visto.recargarClave !== recargarClave) cambiar(copiaRef.current, { aviso: {} })
   }, [clave, recargarClave])
 
   // Comparar escribe la edición entera. En un arrastre abierto basta con el primer cambio: al soltar se compara otra vez,
   // y también si entre tanto acaba un guardado (`yaDistinta`: lo guardado contra lo que ya se vio distinta).
   const dirty =
     !!datos &&
-    ((!!state.dragBase && yaDistinta.current === state.savedKey) || claveSnapshot(state.present) !== state.savedKey)
-  dirtyRef.current = dirty
+    (dudosas.length > 0 ||
+      (!!state.dragBase && yaDistinta.current === state.savedKey) ||
+      claveSnapshot(state.present) !== state.savedKey)
   yaDistinta.current = dirty ? state.savedKey : undefined
 
   useEffect(() => {
@@ -315,7 +251,8 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     return escuchar('recortes', (d) => {
       if (d.proyecto !== proy || d.evento !== 'timeline') return
       // Uno sin huella (cambió otra cosa: un render, una voz) no lo tapa el del propio guardado.
-      setAviso((antes) => ({ huella: antes && !antes.huella ? undefined : d.huella }))
+      const antes = copiaRef.current.v.aviso
+      cambiar(copiaRef.current, { aviso: { huella: antes && !antes.huella ? undefined : d.huella } })
     })
   }, [datos?.proyecto])
 
@@ -326,74 +263,19 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
   useEffect(() => {
     if (!aviso || !proyectoVisto || dirty || saving || arrastrando) return
     // Es lo que guardó este mismo Editor.
-    if (aviso.huella && aviso.huella === huellaRef.current) return setAviso(null)
+    const c = copiaRef.current
+    if (aviso.huella && aviso.huella === c.huella) return cambiar(c, { aviso: null })
     let vivo = true
     api<DatosRecortes>(`/api/recortes?${params(donde)}`)
-      .then((d) => vivo && d.proyecto === proyectoVisto && aplicarDatos(d, true))
+      .then((d) => vivo && d.proyecto === proyectoVisto && juntar(c, d))
       .catch(() => {})
     return () => {
       vivo = false
     }
-  }, [aviso, proyectoVisto, donde, dirty, saving, arrastrando, aplicarDatos])
+  }, [aviso, proyectoVisto, donde, dirty, saving, arrastrando])
 
-  /** Guarda lo que se ve. Si otro guardó antes, lee lo suyo, lo junta con lo de aquí y guarda las dos cosas. */
-  const guardarAhora = useCallback(async (): Promise<boolean> => {
-    if (!datos) return false
-    const esEste = () => datosRef.current?.proyecto === datos.proyecto
-    /** La marca de cada guardado, para el siguiente. */
-    const apuntar = (huella: string | undefined, saved: SnapshotEdicion) => {
-      if (!esEste()) return
-      huellaRef.current = huella
-      dispatch({ type: 'MARCAR_GUARDADO', snapshot: saved })
-    }
-    const guardar = async (snapshot: SnapshotConFuentes): Promise<boolean | 'juntada'> => {
-      setSaving(true)
-      setSaveError('')
-      try {
-        const r = await api<{ edicion?: boolean; huella?: string }>('/api/recortes', {
-          ...donde,
-          huella: huellaRef.current,
-          recortes: recortesDe(snapshot, datosRef.current?.subtitulosAuto)
-        })
-        // Lo cambiado en las capas del estilo fue a `public/edicion.json` (`capas`): los paneles que guardan su copia de
-        // la edición (la entrada de escena, el estilo de los subtítulos) la releen, y no la pisan con una vieja.
-        const { sesion } = donde
-        if (r?.edicion && sesion) emitir('edicion', sesion)
-        // La voz va a `voces/*.json`, aparte: solo si cambió (una edición, o deshacerla).
-        const voces = JSON.stringify(snapshot.voces ?? null)
-        const conVoz = !!snapshot.voces && voces !== vocesGuardadasRef.current
-        apuntar(r.huella, conVoz ? { ...snapshot, voces: stateRef.current.saved.voces } : snapshot)
-        if (conVoz) {
-          const v = await api<{ huella?: string }>('/api/recortes/voz', {
-            ...donde,
-            huella: r.huella,
-            voces: snapshot.voces
-          })
-          vocesGuardadasRef.current = voces
-          apuntar(v.huella, snapshot)
-        }
-        return true
-      } catch (e) {
-        try {
-          if (!(e instanceof ErrorApi) || e.status !== 409 || !e.datos?.huella) throw e
-          const d = await api<DatosRecortes>(`/api/recortes?${params(donde)}`)
-          if (!esEste()) return false
-          // Al momento: lo que se guarda ahora es lo que se ve ya juntado.
-          flushSync(() => aplicarDatos(d, true))
-          return 'juntada'
-        } catch (otro) {
-          setSaveError(mensaje(otro))
-          return false
-        }
-      } finally {
-        setSaving(false)
-      }
-    }
-    return guardadoRef.current.todo(() => (esEste() ? presentRef.current : null), guardar)
-  }, [datos, clave]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const guardarRef = useRef(guardarAhora)
-  guardarRef.current = guardarAhora
+  /** Guarda ya lo que se ve (`guardarLinea`). `false` si no quedó guardado. */
+  const guardarAhora = useCallback(() => guardarLinea(copiaRef.current), [])
 
   useEffect(() => {
     if (!datos || !dirty || state.dragBase || saving) return
@@ -411,22 +293,26 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
    */
   const elegirVideo = useCallback(
     async (nombre: string): Promise<boolean> => {
-      const antes = datosRef.current
+      const c = copiaRef.current
+      const antes = c.v.datos
       if (!antes?.videos || nombre === antes.video) return !!antes?.videos
       const suyo = `${antes.proyecto.slice(0, -(antes.video ?? '').length)}${nombre}`
       // Con historial, sus medios se quedan aunque ahora no se usen: deshacer puede volver a pedirlos.
       const abrir = historiales.current.has(suyo) ? undefined : '1'
       const d = await api<DatosRecortes>(`/api/recortes?${params({ ...base, video: nombre, abrir })}`)
-      if ((dirtyRef.current || guardadoRef.current.ocupado()) && !(await guardarRef.current())) return false
-      if (datosRef.current?.proyecto !== antes.proyecto) return false
-      const { present, undo, redo } = stateRef.current
+      const guardada = !faltaGuardar(c) || (await guardarLinea(c))
+      // Se cerró el Editor mientras tanto: ya no hay a quién enseñárselo.
+      if (!c.panel) return true
+      if (!guardada || copiaRef.current !== c) return false
+      const { present, undo, redo, snap } = c.v.estado
       historiales.current.set(antes.proyecto, { present, undo, redo })
       ultimoVideo.set(clave, nombre)
-      setAviso(null)
-      aplicarDatos(d, false, historiales.current.get(d.proyecto))
+      cerrarCopia(c)
+      copiaRef.current = copiaDe(clave, base, d, snap, historiales.current.get(d.proyecto))
+      abrirCopia(copiaRef.current, setVista)
       return true
     },
-    [clave, aplicarDatos] // eslint-disable-line react-hooks/exhaustive-deps
+    [clave] // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   // Lo que llega tarde (unos subtítulos, un archivo que se importaba) es del video que lo pidió: si ya se ve otro, no
@@ -434,9 +320,9 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
   const proyecto = datos?.proyecto
   const mutar = useCallback(
     (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => {
-      if (datosRef.current?.proyecto === proyecto) dispatch({ type: 'MUTAR', fn: conPista(fn) })
+      if (copiaRef.current.v.datos?.proyecto === proyecto) dispatch({ type: 'MUTAR', fn: conPista(fn) })
     },
-    [conPista, proyecto]
+    [conPista, dispatch, proyecto]
   )
   const setAjustes = useCallback(
     (fnOrVal: Record<string, Ajuste> | ((m: Record<string, Ajuste>) => Record<string, Ajuste>)) =>
@@ -448,24 +334,27 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
       mutar((p) => ({ ...p, audios: typeof next === 'function' ? next(p.audios) : next })),
     [mutar]
   )
-  const arrastreInicio = useCallback(() => dispatch({ type: 'ARRASTRE_INICIO' }), [])
+  const arrastreInicio = useCallback(() => dispatch({ type: 'ARRASTRE_INICIO' }), [dispatch])
   const arrastreMover = useCallback(
     (fn: (prev: SnapshotEdicion) => SnapshotEdicion) => dispatch({ type: 'ARRASTRE_MOVER', fn: conPista(fn) }),
-    [conPista]
+    [conPista, dispatch]
   )
-  const arrastreFin = useCallback(() => dispatch({ type: 'ARRASTRE_FIN' }), [])
+  const arrastreFin = useCallback(() => dispatch({ type: 'ARRASTRE_FIN' }), [dispatch])
   /** Los cambios que llegan con la misma `racha` (lo que se escribe seguido en un campo) son un paso de deshacer. */
-  const seguirRacha = useCallback((racha?: string) => dispatch({ type: 'RACHA', racha }), [])
-  const undo = useCallback(() => dispatch({ type: 'UNDO' }), [])
-  const redo = useCallback(() => dispatch({ type: 'REDO' }), [])
-  const seleccionar = useCallback((seleccion: SeleccionEditor) => dispatch({ type: 'SELECCIONAR', seleccion }), [])
+  const seguirRacha = useCallback((racha?: string) => dispatch({ type: 'RACHA', racha }), [dispatch])
+  const undo = useCallback(() => dispatch({ type: 'UNDO' }), [dispatch])
+  const redo = useCallback(() => dispatch({ type: 'REDO' }), [dispatch])
+  const seleccionar = useCallback(
+    (seleccion: SeleccionEditor) => dispatch({ type: 'SELECCIONAR', seleccion }),
+    [dispatch]
+  )
   const marcar = useCallback(
     (t?: number, clipId?: string, pista?: 'video' | 'audio') => dispatch({ type: 'MARCAR', t, clipId, pista }),
-    []
+    [dispatch]
   )
   const toggleSnap = useCallback(() => {
     dispatch({ type: 'TOGGLE_SNAP' })
-  }, [])
+  }, [dispatch])
 
   useEffect(() => {
     recordar('linea-snap', state.snap ? '1' : '0')
