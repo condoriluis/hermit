@@ -128,12 +128,16 @@ function sinRecodificar(salida, dir) {
     : [chromaloc === undefined ? [] : ['-x264-params', `chromaloc=${chromaloc}`]]
   // HEVC en MP4 se etiqueta hvc1 para que lo abran los teléfonos; el trozo de la portada lleva la del vídeo.
   const etiqueta = v.codec_tag_string === 'hvc1' ? ['-tag:v', 'hvc1'] : []
+  // x265 calcula el tiempo de decodificación (dts) del primer fotograma con un dato que solo conoce al recibir el tercero.
+  // Con uno solo queda sin iniciar y a veces trae basura: FFmpeg 9 no deja guardarlo («pts/dts pair unsupported») y uno
+  // anterior lo guarda y descoloca el vídeo entero. En un fotograma suelto, el dts es su propio pts.
+  const tiempos = hevc ? ['-bsf:v', 'setts=dts=PTS'] : []
   const preset = PRESETS.flatMap((p) => variantes.map((propios) => [p, propios])).find(([p, propios]) => {
     ffmpeg(['-v', 'error', '-framerate', fps, '-i', imagen,
       '-vf', `${escalar},crop=${W}:${H},setsar=${(v.sample_aspect_ratio ?? '1:1').replace(':', '/')},format=${v.pix_fmt}` +
         (etiquetas ? `,setparams=${etiquetas}` : ''),
       '-frames:v', '1', '-c:v', hevc ? 'libx265' : 'libx264', '-preset', p, '-crf', crf, ...propios, ...etiqueta,
-      '-pix_fmt', v.pix_fmt, ...color, '-r', fps,
+      '-pix_fmt', v.pix_fmt, ...color, '-r', fps, ...tiempos,
       '-video_track_timescale', v.time_base.split('/')[1], portada])
     return cabeceras(portada) === objetivo
   })

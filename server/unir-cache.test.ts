@@ -919,6 +919,60 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
   }
 })
 
+test('la portada en HEVC no depende del dts que x265 deja sin iniciar cuando codifica un solo cuadro', {
+  skip: !hay || (process.platform === 'win32' && 'el FFmpeg que pone la basura es un script con shebang')
+}, () => {
+  // x265 solo sabe el retraso de sus cuadros B al recibir el tercero; con uno, resta al dts lo que hubiera en esa
+  // memoria. En un Mac con chip Apple pasaba 1 de cada 1.000 veces; aquí pasa siempre: detrás de cada libx265 de un solo
+  // cuadro se corre el dts igual que lo deja x265, y lo que portada.mjs pida hacer con él va después.
+  const falso = mkdtempSync(join(carpeta, 'x265-basura-'))
+  writeFileSync(
+    join(falso, 'ffmpeg'),
+    [
+      `#!${process.execPath}`,
+      "const { spawnSync } = require('node:child_process')",
+      'const args = process.argv.slice(2)',
+      "const uno = args[args.indexOf('-frames:v') + 1] === '1' && args.includes('libx265')",
+      "const basura = 'setts=dts=PTS-5000000'",
+      "const bsf = args.indexOf('-bsf:v')",
+      "if (uno && bsf >= 0) args[bsf + 1] = basura + ',' + args[bsf + 1]",
+      "else if (uno) args.splice(-1, 0, '-bsf:v', basura)",
+      `const env = { ...process.env, PATH: ${JSON.stringify(process.env.PATH)} }`,
+      "process.exit(spawnSync('ffmpeg', args, { stdio: 'inherit', env }).status ?? 1)"
+    ].join('\n'),
+    { mode: 0o755 }
+  )
+  const imagen = join(falso, 'portada.png')
+  const video = join(falso, 'video.mp4')
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=orange:s=720x1280', '-frames:v', '1', imagen)
+  ffmpeg(
+    ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-c:v', 'libx265', '-crf', '22'],
+    ...['-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', video]
+  )
+  const antes = imagenesDe(video)
+  const r = spawnSync(process.execPath, [join(VIDEO_BASE, 'scripts', 'portada.mjs'), video, imagen], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${falso}${delimiter}${process.env.PATH}` }
+  })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /sin recodificar el vídeo/, r.stderr)
+  assert.deepEqual(imagenesDe(video).slice(1), antes)
+  const tiempos = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', video],
+    { encoding: 'utf8' }
+  )
+    .stdout.split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number)
+    .sort((x, y) => x - y)
+  assert.deepEqual(
+    tiempos.map((t) => Math.round(t * 30)),
+    Array.from({ length: antes.length + 1 }, (_, i) => i),
+    'los cuadros siguen a la portada uno tras otro'
+  )
+})
+
 test('ffmpeg.mjs dice con qué señal o código murió FFmpeg, aunque no escriba ningún error', {
   skip: process.platform === 'win32' && 'el FFmpeg de mentira es un script de sh'
 }, () => {
