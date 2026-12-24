@@ -240,12 +240,12 @@ a.link-chip:hover { border-color: var(--accent); }
 .session-name { font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 40%; }
 .session-head .mono { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .session-head > .muted.small { white-space: nowrap; font-size: 11px; }
-/* El gasto (GastoDelHilo.tsx): suelto si cabe; si no, en su botón, con un menú hacia abajo. */
-.session-head { position: relative; container-type: inline-size; }
+/* El gasto (GastoDelHilo.tsx): suelto si cabe; si no, en su botón, con un menú (menu-flotante.ts). */
+.session-head { container-type: inline-size; }
 .session-head > :is(.session-icon, .lapiz, .gasto-junto, .pedir-mejora) { flex: none; }
 .gasto-junto { display: none; }
 .gasto-junto > .picker-trigger { font-variant-numeric: tabular-nums; }
-.session-head .gasto-menu { left: auto; right: 0; display: grid; gap: 8px; width: 240px; padding: 12px 14px; font-size: 12.5px; }
+.picker-menu.gasto-menu { display: grid; gap: 8px; padding: 12px 14px; font-size: 12.5px; }
 .gasto-dato { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-variant-numeric: tabular-nums; }
 .gasto-dato > .context-nota { flex-basis: 100%; }
 @container (width < 960px) {
@@ -262,9 +262,6 @@ a.link-chip:hover { border-color: var(--accent); }
 @container (width < 480px) {
   .session-head > .session-icon { display: none; }
   .session-head > * { margin-inline: -2px; }
-  /* El menú se ancla a la cabecera, no a su botón: así cabe entero. */
-  .session-head > .gasto-junto { position: static; }
-  .session-head .gasto-menu { top: calc(100% + 4px); margin-right: 14px; }
 }
 .session-composer { padding: 0 24px 20px; max-width: 868px; width: 100%; margin: 0 auto; }
 /* Con fondo propio, el chat se desplaza en su propia capa: sin él, Chromium lo repinta entero cada vez que baja (con cada
