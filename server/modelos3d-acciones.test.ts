@@ -53,7 +53,9 @@ async function montar() {
       corridas.push({ args, cwd, glb: readFileSync(glb, 'latin1') })
       // Como modelos.py: arma el proyecto de prueba dentro de la carpeta temporal.
       mkdirSync(join(args[args.indexOf('--proyecto') + 1], 'public'), { recursive: true })
-      return args.includes('falla') ? { codigo: 1, salida: 'uno\nEl .glb pide KHR_x' } : { codigo: 0, salida: `vista\nimportado: ${idDe(args[args.indexOf('--nombre') + 1])}\n` }
+      return args.includes('falla')
+        ? { codigo: 1, salida: 'uno\nEl .glb pide KHR_x' }
+        : { codigo: 0, salida: `vista\nimportado: ${idDe(args[args.indexOf('--nombre') + 1])}\n` }
     }
   })
   const server: Server = createServer(async (req, res) => {
@@ -68,14 +70,24 @@ async function montar() {
   return { base, hilos, corridas, adjuntos, trabajo, cerrar }
 }
 
-const post = (url: string, cuerpo: unknown) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) })
+const post = (url: string, cuerpo: unknown) =>
+  fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) })
 
 test('POST /nuevo abre un hilo de la card oculta, cada uno en su carpeta', async () => {
   const m = await montar()
   try {
     const imagen = join(m.adjuntos, '1-ref.png')
     writeFileSync(imagen, 'png')
-    assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'Caja fuerte con rueda', referencia: imagen, model: 'claude-y' })).status, 200)
+    assert.equal(
+      (
+        await post(`${m.base}/api/modelos3d/nuevo`, {
+          descripcion: 'Caja fuerte con rueda',
+          referencia: imagen,
+          model: 'claude-y'
+        })
+      ).status,
+      200
+    )
     assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'Caja fuerte con rueda' })).status, 200)
     const [a, b] = m.hilos
     assert.equal(a.meta.cardId, MODELO3D_CARD.id)
@@ -88,8 +100,20 @@ test('POST /nuevo abre un hilo de la card oculta, cada uno en su carpeta', async
     assert.ok(existsSync(a.meta.cwd) && existsSync(b.meta.cwd))
     // Sin descripción, o con una imagen que no se subió desde Hermit, no abre nada.
     assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: '  ' })).status, 400)
-    assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'x', referencia: join(m.adjuntos, '..', 'fuera.png') })).status, 400)
-    assert.equal((await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'x', referencia: join(m.adjuntos, 'no-esta.png') })).status, 400)
+    assert.equal(
+      (
+        await post(`${m.base}/api/modelos3d/nuevo`, {
+          descripcion: 'x',
+          referencia: join(m.adjuntos, '..', 'fuera.png')
+        })
+      ).status,
+      400
+    )
+    assert.equal(
+      (await post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'x', referencia: join(m.adjuntos, 'no-esta.png') }))
+        .status,
+      400
+    )
     assert.equal(m.hilos.length, 2)
   } finally {
     await m.cerrar()
@@ -100,7 +124,10 @@ test('POST /importar pasa el .glb a modelos.py y no deja nada temporal, salga bi
   const m = await montar()
   try {
     const glb = Buffer.from('glTF\x02\x00\x00\x00', 'latin1')
-    const r = await fetch(`${m.base}/api/modelos3d/importar?nombre=${encodeURIComponent('Robot Rojo')}&categoria=Objetos&licencia=CC0`, { method: 'POST', body: glb })
+    const r = await fetch(
+      `${m.base}/api/modelos3d/importar?nombre=${encodeURIComponent('Robot Rojo')}&categoria=Objetos&licencia=CC0`,
+      { method: 'POST', body: glb }
+    )
     assert.equal(r.status, 200)
     assert.deepEqual(await r.json(), { id: 'robot-rojo' })
     const { args, glb: recibido } = m.corridas[0]
@@ -114,7 +141,10 @@ test('POST /importar pasa el .glb a modelos.py y no deja nada temporal, salga bi
     assert.deepEqual(readdirSync(m.trabajo), [])
 
     assert.equal((await fetch(`${m.base}/api/modelos3d/importar`, { method: 'POST', body: glb })).status, 400)
-    assert.equal((await fetch(`${m.base}/api/modelos3d/importar?nombre=Moneda`, { method: 'POST', body: glb })).status, 409)
+    assert.equal(
+      (await fetch(`${m.base}/api/modelos3d/importar?nombre=Moneda`, { method: 'POST', body: glb })).status,
+      409
+    )
     assert.equal(m.corridas.length, 2)
   } finally {
     await m.cerrar()
