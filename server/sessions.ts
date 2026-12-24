@@ -1128,15 +1128,20 @@ export class Sessions {
 
   /**
    * Suelta los historiales que llevan más tiempo sin leerse, hasta dejar `EN_MEMORIA`, salvo el que se acaba de leer. Los
-   * de los hilos que trabajan o esperan no: les llegan eventos a cada rato. Lo que se suelta ya está en el disco, y se
-   * vuelve a leer de ahí.
+   * de los hilos que trabajan o esperan no: les llegan eventos a cada rato; y al que acaba de terminar le falta el de sus
+   * cambios, que volvería a leer entero el historial. Lo que se suelta ya está en el disco, y se vuelve a leer de ahí.
    */
   private soltar(leido: string) {
     let sobran = this.events.size - EN_MEMORIA
     for (const id of this.events.keys()) {
       if (sobran <= 0) return
       const meta = this.metas.get(id)
-      if (id === leido || (meta && (meta.running || meta.background?.length || meta.pendiente))) continue
+      if (
+        id === leido ||
+        this.cambios.mirando(id) ||
+        (meta && (meta.running || meta.background?.length || meta.pendiente))
+      )
+        continue
       this.events.delete(id)
       sobran--
     }

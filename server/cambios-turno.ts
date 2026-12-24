@@ -255,6 +255,11 @@ export class CambiosDeTurnos {
     return (await this.abiertos.get(id)?.encargo.sale) != null
   }
 
+  /** Si el turno del hilo ya acabó y su lista está por llegar. */
+  mirando(id: string): boolean {
+    return this.cerrando.has(id)
+  }
+
   /** El hilo `id` trabaja en esa carpeta, en su turno o de fondo: los demás turnos abiertos ahí la comparten. */
   trabaja(id: string, carpeta: string) {
     const cerrando = [...this.cerrando].map(([otro, c]) => [otro, c.turno] as const)

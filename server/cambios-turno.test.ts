@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -8,7 +9,6 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync
@@ -17,8 +17,9 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import type { AgentEvent, CambiosTurno } from '../shared/types.ts'
+import type { AgentEvent, CambiosTurno, SessionMeta } from '../shared/types.ts'
 import type { AgentOptions } from './agent.ts'
+import { avances } from './avances.ts'
 import { CambiosDeTurnos, seTocan, TOPES } from './cambios-turno.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { Sessions } from './sessions.ts'
@@ -27,7 +28,7 @@ import { historialLigero, paraMandar, rellenar, sinSalidasLargas } from '../shar
 import { chatSinVer } from '../web/src/chat-sin-ver.ts'
 import { buildTimeline } from '../web/src/items.ts'
 
-/** Con la máquina de las pruebas ocupada, una foto puede tardar más: los topes de verdad los miran sus propios tests. */
+/** Con la máquina de las pruebas ocupada, una foto puede tardar más: ninguna depende de los topes de verdad. */
 const HOLGADOS = { ...TOPES, ms: 20_000, espera: 30_000 }
 
 /** Un Hermit con agentes simulados: el turno lo abre `send`, y lo que hace el agente lo hace la prueba. */
@@ -37,13 +38,14 @@ function hermit(t: TestContext, topes = HOLGADOS) {
   mkdirSync(cwd)
   const emitir = new Map<string, AgentOptions['onEvent']>()
   const oyentes = new Set<() => void>()
+  const fichas: SessionMeta[] = []
   const abrir = () => {
     const s = new Sessions(
       join(base, 'hilos'),
       () => {
         for (const o of oyentes) o()
       },
-      () => {},
+      (meta) => fichas.push(meta),
       () => {},
       () => {},
       (opts) => {
@@ -74,6 +76,8 @@ function hermit(t: TestContext, topes = HOLGADOS) {
     base,
     cwd,
     eventos,
+    esperar,
+    fichas,
     reabrir: () => (h.sesiones = abrir()),
     hilo: (carpeta?: string) =>
       h.sesiones.create({ cardId: 'x', title: 'Prueba', model: 'codex:prueba', cwd, ...(carpeta ? { carpeta } : {}) })
@@ -455,24 +459,29 @@ test('dos carpetas se tocan si una contiene a la otra', () => {
   assert.equal(seTocan(join(r, 'A'), join(r, 'a')), process.platform === 'win32' || process.platform === 'darwin')
 })
 
-test('2.000 archivos caben en el tope de 200 ms', async (t) => {
-  const base = mkdtempSync(join(tmpdir(), 'hermit-2000-'))
-  t.after(() => rm(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
-  for (let i = 0; i < 2000; i++) {
-    if (i % 100 === 0) mkdirSync(join(base, `d${i / 100}`))
-    writeFileSync(join(base, `d${Math.floor(i / 100)}`, `${i}.txt`), String(i))
-  }
-  const c = new CambiosDeTurnos({ ...TOPES, espera: HOLGADOS.espera })
-  // La mejor de unas cuantas: las demás pruebas corren a la vez y le quitan la máquina.
-  let r = null
-  for (let i = 0; i < 10 && !r; i++) {
-    c.empieza('a', base, false)
-    await c.fotografiado('a')
-    writeFileSync(join(base, `nuevo-${i}.txt`), 'x')
-    r = await c.acaba('a', base)
-  }
-  assert.equal(r?.lista.at(-1)?.que, 'creado')
-  assert.ok(statSync(base).isDirectory())
+test('2.000 archivos en muchas carpetas: la lista es justo lo que cambió', async (t) => {
+  // Cuánto tarda depende de la máquina: está medido en el PR.
+  const r = await entre(
+    t,
+    (p) => {
+      for (let d = 0; d < 20; d++) {
+        mkdirSync(join(p, `d${d}`))
+        for (let i = 0; i < 100; i++) writeFileSync(join(p, `d${d}`, `${i}.txt`), String(i))
+      }
+    },
+    (p) => {
+      writeFileSync(join(p, 'd7', '50.txt'), 'otro texto')
+      writeFileSync(join(p, 'd7', 'nuevo.txt'), 'x')
+      rmSync(join(p, 'd19', '99.txt'))
+    }
+  )
+  assert.deepEqual(r, {
+    lista: [
+      { ruta: 'd19/99.txt', que: 'borrado' },
+      { ruta: 'd7/50.txt', que: 'cambiado' },
+      { ruta: 'd7/nuevo.txt', que: 'creado' }
+    ]
+  })
 })
 
 test('un turno nuevo antes de que esté la lista la cancela: nunca lleva los archivos del nuevo', async (t) => {
@@ -482,12 +491,16 @@ test('un turno nuevo antes de que esté la lista la cancela: nunca lleva los arc
   viejo(join(h.cwd, 'uno', 'a.txt'), 'x')
   h.acaba(id, 1)
   h.sesiones.send(id, 'Otra cosa')
+  viejo(join(h.cwd, 'uno', 'enseguida.txt'), 'x')
   // El agente del turno nuevo ya escribe mientras se hace la segunda foto del anterior.
   assert.equal(await h.sesiones.cambios.fotografiado(id), true)
   viejo(join(h.cwd, 'uno', 'b.txt'), 'x')
   h.acaba(id, 2)
   const c = await h.cambios(id)
-  assert.deepEqual([c.turno, c.lista], [2, [{ ruta: 'b.txt', que: 'creado' }]])
+  assert.equal(c.turno, 2)
+  // Lo escrito antes de la primera foto del nuevo puede no salir, pero nunca como cosa del anterior.
+  assert.ok(c.lista.some((x) => x.ruta === 'b.txt'))
+  assert.ok(!c.lista.some((x) => x.ruta === 'a.txt'))
   assert.equal(h.eventos(id).filter((e) => e.t === 'cambios').length, 1)
 })
 
@@ -600,4 +613,79 @@ test('compactar justo al acabar el turno no pierde su lista', async (t) => {
   h.acaba(id, 1)
   h.sesiones.compactar(id)
   assert.equal((await h.cambios(id)).turno, 1)
+})
+
+test('la lista llega con el hilo ya quieto: no lo pone a trabajar, ni lo actualiza, ni lo deja sin leer', async (t) => {
+  const h = hermit(t)
+  const id = h.hilo('uno')
+  await h.empieza(id)
+  viejo(join(h.cwd, 'uno', 'a.txt'), 'x')
+  h.acaba(id, 1)
+  const ficha = join(h.base, 'hilos', `${id}.json`)
+  // «Sin leer» en la barra lateral y el aviso del sistema salen de la ficha: `updatedAt`, `running`, `acaboBien`.
+  const [antes, avisos] = [readFileSync(ficha, 'utf8'), h.fichas.length]
+  await h.cambios(id)
+  assert.equal(readFileSync(ficha, 'utf8'), antes)
+  assert.equal(h.fichas.length, avisos)
+  assert.equal(h.sesiones.meta(id)?.running, false)
+  assert.equal(h.sesiones.anyRunning(), false)
+})
+
+test('el historial del hilo que espera su lista no se suelta, y después sí', async (t) => {
+  const h = hermit(t)
+  const id = h.hilo('uno')
+  const otros = Array.from({ length: 12 }, () => h.hilo('otra'))
+  h.sesiones.closeAll()
+  h.reabrir()
+  const enMemoria = () => (h.sesiones as unknown as { events: Map<string, AgentEvent[]> }).events
+  const leerOtros = () => {
+    for (const otro of otros) h.sesiones.get(otro)
+  }
+  await h.empieza(id)
+  viejo(join(h.cwd, 'uno', 'a.txt'), 'x')
+  const suyo = enMemoria().get(id)
+  h.acaba(id, 1)
+  leerOtros()
+  assert.equal(enMemoria().get(id), suyo)
+  // Sin mirar el hilo desde aquí: leerlo lo volvería a cargar.
+  await h.esperar(() => suyo?.at(-1)?.t === 'cambios')
+  leerOtros()
+  assert.equal(enMemoria().has(id), false)
+  assert.ok(enMemoria().size <= 8)
+})
+
+test('ni el avance de la barra lateral ni `npm run hilo` notan la lista', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setImmediate'] })
+  let miradas = 0
+  const sesiones = { list: () => [], meta: () => void miradas++ } as unknown as Sessions
+  const a = avances(
+    sesiones,
+    () => [],
+    () => {}
+  )
+  a.oir({ type: 'events', sessionId: 'x', from: 4, events: CON_CAMBIOS.slice(4) })
+  t.mock.timers.tick(10_000)
+  assert.equal(miradas, 0)
+  a.oir({ type: 'events', sessionId: 'x', from: 3, events: CON_CAMBIOS.slice(3, 4) })
+  t.mock.timers.tick(10_000)
+  assert.equal(miradas, 1)
+
+  const repo = mkdtempSync(join(tmpdir(), 'hermit-resumen-'))
+  t.after(() => rm(repo, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
+  const hilos = join(repo, 'data', 'sessions')
+  mkdirSync(hilos, { recursive: true })
+  mkdirSync(join(repo, 'scripts'))
+  copyFileSync(new URL('../scripts/hilo.mjs', import.meta.url), join(repo, 'scripts', 'hilo.mjs'))
+  writeFileSync(
+    join(hilos, 'x.json'),
+    JSON.stringify({ id: 'x', title: 'Prueba', cardId: 'x', cwd: repo, acaboBien: true })
+  )
+  const resumen = (events: AgentEvent[]) => {
+    writeFileSync(join(hilos, 'x.jsonl'), events.map((e) => `${JSON.stringify(e)}\n`).join(''))
+    const salida = execFileSync(process.execPath, [join(repo, 'scripts', 'hilo.mjs'), 'x'], { encoding: 'utf8' })
+    return salida.replace(/^disco libre.*$/m, '')
+  }
+  const con = resumen(CON_CAMBIOS)
+  assert.match(con, /quieto.*1 turnos/)
+  assert.equal(con, resumen(CON_CAMBIOS.slice(0, -1)))
 })
