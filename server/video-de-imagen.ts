@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
@@ -19,6 +19,7 @@ export { MODOS_IMAGEN_VIDEO, SEGUNDOS_VIDEO, segundosVideo }
 import { carpetaSkill } from './skills.ts'
 import { BANDERAS, rutaPythonHermit } from './requisitos.ts'
 import { guardar } from './disco.ts'
+import { ErrorHttp, guardarCuerpo } from './http.ts'
 import { nombreAdjunto } from './agent.ts'
 import { duracion, tamanoDelVideo, tieneAudio } from './medios.ts'
 
@@ -289,12 +290,14 @@ export async function pistasDeBiblioteca(): Promise<
 
 /** El tope de una pista subida: 100 MB (un mp3 de canción ronda los 10–30). */
 const MAX_PISTA = 100_000_000
+/** Lo que lee la persona cuando su pista no se puede guardar. */
+export const PISTA_NO_VALE = 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.'
 
 /**
  * Guarda en `carpeta` (por defecto `data/musica/`; el Editor la usa para `audio/` del proyecto) una pista que sube el
  * usuario (el cuerpo crudo del POST). El nombre se limpia como los
  * adjuntos y, si ya hay uno igual, se le pone `-2`, `-3`… Antes de aceptarla se comprueba que el archivo sea audio de
- * verdad (ffprobe: tiene que tener una pista de sonido) y que no pase de 100 MB; si no, no queda nada en disco.
+ * verdad (ffprobe: tiene que tener una pista de sonido); si no, no queda nada en disco. De más de 100 MB es 413.
  * Devuelve el nombre guardado; `undefined` si la extensión no es de audio, el contenido no suena o la escritura falló.
  */
 export async function subirPista(
@@ -304,10 +307,6 @@ export async function subirPista(
 ): Promise<string | undefined> {
   const ext = extname(nombre).toLowerCase()
   if (!EXTES_PISTA.has(ext)) return undefined
-  if (Number(req.headers['content-length'] ?? 0) > MAX_PISTA) {
-    req.resume()
-    return undefined
-  }
   const limpio = nombreAdjunto(basename(nombre)) || `pista${ext}`
   const base = basename(limpio, extname(limpio))
   const extension = extname(limpio).toLowerCase() || ext
@@ -315,25 +314,15 @@ export async function subirPista(
   let destino = join(carpeta, base + extension)
   for (let n = 2; existsSync(destino); n++) destino = join(carpeta, `${base}-${n}${extension}`)
   try {
-    // El tamaño se cuenta al vuelo: el `content-length` puede faltar o mentir (un chunked no lo trae).
-    let bytes = 0
-    await new Promise<void>((ok, fail) => {
-      req.on('data', (trozo: Buffer) => {
-        bytes += trozo.length
-        if (bytes > MAX_PISTA) {
-          req.destroy()
-          fail(new Error('pista demasiado grande'))
-        }
-      })
-      req.pipe(createWriteStream(destino)).on('finish', ok).on('error', fail)
-    })
+    await guardarCuerpo(req, destino, { max: MAX_PISTA, aviso: PISTA_NO_VALE })
     // Que sea audio de verdad: un ejecutable o texto renombrado a .mp3 no tiene pista de sonido.
     if (!(await tieneAudio(destino))) throw new Error('no es audio')
     return basename(destino)
-  } catch {
+  } catch (error) {
     try {
       unlinkSync(destino)
     } catch {}
+    if (error instanceof ErrorHttp) throw error
     return undefined
   }
 }
