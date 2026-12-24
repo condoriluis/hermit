@@ -116,7 +116,7 @@
 .voz-panel .muted { color: var(--suave); }
 
 /* Armado antes de abrirlo (`ElegirVoz`): no se ve, no se toca y no se anima hasta que se abre. */
-.voz-panel.voz-oculto { visibility: hidden; pointer-events: none; animation: none; }
+.voz-panel.voz-oculto { position: fixed; visibility: hidden; pointer-events: none; animation: none; }
 .voz-quitar.on { color: var(--bad); }
 
 /* El texto para leer mientras grabas tu voz. */

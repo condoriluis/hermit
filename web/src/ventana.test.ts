@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { alElegir, CONTENEDOR, ESTRECHA, estaPlegada, type Plegado, VENTANA } from './ventana.ts'
+import { alElegir, BAJA, CONTENEDOR, ESTRECHA, estaPlegada, type Plegado, VENTANA } from './ventana.ts'
 
 const WEB = import.meta.dirname
 const leer = (f: string) => readFileSync(join(WEB, f), 'utf8')
@@ -12,14 +12,6 @@ const leer = (f: string) => readFileSync(join(WEB, f), 'utf8')
  * archivo se quita también de aquí, y ninguno nuevo entra.
  */
 const PENDIENTES: Record<string, string[]> = {
-  // Nuevo chat
-  'AppNuevo.tsx': ['ventana max-height: 860px'],
-  'Nuevo.css': [
-    'ventana max-height: 640px',
-    'ventana max-height: 760px',
-    'ventana max-height: 640px',
-    'contenedor min-width: 560px'
-  ],
   // Galerías y Opciones
   'Clips.css': [
     'ventana max-width: 980px',
@@ -130,8 +122,9 @@ test('tokens.css explica los mismos cortes', () => {
   assert.deepEqual(numeros, [estrecha, ancha, baja, ...CONTENEDOR])
 })
 
-test('la consulta de la ventana estrecha usa su corte', () => {
+test('las consultas de la ventana estrecha y de la baja usan su corte', () => {
   assert.equal(ESTRECHA, '(width < 1200px)')
+  assert.equal(BAJA, '(height < 760px)')
 })
 
 const barra = (elegido: Plegado, estrecha: boolean, asomada = false) => ({ elegido, estrecha, asomada })
