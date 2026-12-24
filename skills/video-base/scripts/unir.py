@@ -1129,6 +1129,8 @@ ID_ESCENA = re.compile(r"^esc-\d+$", re.IGNORECASE)
 # no, libx264/libx265. La lista entera, con cada codificación, está en docs/agents/rendimiento.md («Spec 21.E»), y
 # `server/unir-cache.test.ts` falla si un script del export codifica a mano con algo que no está aquí.
 SOFTWARE_A_PROPOSITO = {
+    "unir.py: pgm": "Un solo cuadro sin comprimir de cada imagen encima, por una tubería, para comprobar que se abre y "
+                    "saber su tamaño. No es video ni se guarda.",
     "unir.py: utvideo": "La imagen montada de cada tramo pasa sin pérdida por una tubería del FFmpeg que monta al que "
                         "compone y codifica; nunca se guarda. Un encoder de hardware perdería calidad en un paso que no "
                         "se ve, y codificar dos veces es justo lo que 21.C quitó.",
