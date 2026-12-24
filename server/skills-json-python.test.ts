@@ -133,8 +133,6 @@ const PENDIENTES: Record<string, number> = {
   'video-explicativo/scripts/nuevo.py': 2,
   'video-politica/components/comp.py': 1,
   'video-reddit/components/comp.py': 1,
-  'video-stickman/ejemplo/scripts/acelerar.py': 1,
-  'video-stickman/ejemplo/scripts/alinear.py': 3,
   'video-stickman/plantilla/scripts/acelerar.py': 1,
   'video-stickman/plantilla/scripts/alinear.py': 3,
   'video-top/components/comp.py': 1
