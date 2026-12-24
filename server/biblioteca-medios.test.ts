@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,8 +11,10 @@ import {
   catalogoSonidos,
   conNombresDeCopias,
   copiarAlProyecto,
+  copiarImagenAlProyecto,
   esCopia,
   importarAudio,
+  importarMedio,
   limpiarCopias,
   SIN_LICENCIA
 } from './biblioteca-medios.ts'
@@ -191,4 +194,107 @@ test('un importado con nombre de copia se renombra: la limpieza nunca lo toca', 
   if (!r) return
   assert.ok(!esCopia(r.src.slice('audio/'.length)), r.src)
   assert.deepEqual(await limpiarCopias(proyecto), [])
+})
+
+const hayFfmpeg = !spawnSync('ffprobe', ['-version']).error && !spawnSync('ffmpeg', ['-version']).error
+
+/** El cuerpo crudo de un POST, como lo manda el panel Medios: los bytes del archivo y su largo. */
+const subida = (cuerpo: Buffer, largo = cuerpo.length) =>
+  Object.assign(Readable.from([cuerpo]), { headers: { 'content-length': String(largo) } }) as unknown as IncomingMessage
+
+/** Un archivo de prueba hecho aquí con FFmpeg y lavfi (nada se descarga): `args` son los de su salida. */
+function hecho(carpeta: string, nombre: string, entrada: string, args: string[]): Buffer {
+  const ruta = join(carpeta, nombre)
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', entrada, ...args, ruta])
+  assert.equal(r.status, 0, String(r.stderr))
+  return readFileSync(ruta)
+}
+
+test('importar un video y una foto: cada uno a su carpeta, el video con su tamaño y sus cuadros por segundo', {
+  skip: !hayFfmpeg
+}, async () => {
+  const proyecto = temporal()
+  const fuera = temporal()
+  const mp4 = hecho(fuera, 'toma.mp4', 'testsrc=size=64x96:rate=25:duration=1', ['-pix_fmt', 'yuv420p'])
+  const png = hecho(fuera, 'foto.png', 'color=c=blue:s=48x32', ['-frames:v', '1'])
+
+  const v = await importarMedio(subida(mp4), proyecto, 'Mi toma.mp4')
+  assert.ok(v)
+  assert.equal(v.medio, 'video')
+  assert.equal(v.src, 'videos/Mi-toma.mp4')
+  assert.equal(v.nombre, 'Mi-toma')
+  assert.deepEqual([v.ancho, v.alto, v.fps], [64, 96, 25])
+  assert.ok(Math.abs(v.duracion - 1) < 0.05, String(v.duracion))
+  assert.deepEqual(readFileSync(join(proyecto, v.src)), mp4)
+
+  const f = await importarMedio(subida(png), proyecto, 'foto.png')
+  assert.ok(f)
+  assert.equal(f.medio, 'imagen')
+  assert.equal(f.src, 'imagenes/foto.png')
+  assert.equal(f.fps, undefined)
+  // El mismo nombre otra vez no pisa al primero.
+  const g = await importarMedio(subida(png), proyecto, 'foto.png')
+  assert.equal(g?.src, 'imagenes/foto-2.png')
+
+  // Un audio sigue yendo a `audio/`, como antes.
+  const a = await importarMedio(subida(wav(0.5, 3)), proyecto, 'voz.wav')
+  assert.equal(a?.medio, 'audio')
+  assert.equal(a?.src, 'audio/voz.wav')
+})
+
+test('importar: lo que no es video, foto ni audio no entra, y nada cae fuera del proyecto', {
+  skip: !hayFfmpeg
+}, async () => {
+  const raiz = temporal()
+  const proyecto = join(raiz, 'proyecto')
+  mkdirSync(proyecto)
+  const fuera = temporal()
+  const png = hecho(fuera, 'foto.png', 'color=c=red:s=16x16', ['-frames:v', '1'])
+  // Una extensión que no se importa, y un texto que se hace pasar por video o por foto.
+  assert.equal(await importarMedio(subida(png), proyecto, 'foto.gif'), undefined)
+  assert.equal(await importarMedio(subida(Buffer.from('no es un video')), proyecto, 'x.mp4'), undefined)
+  assert.equal(await importarMedio(subida(Buffer.from('no es una foto')), proyecto, 'x.png'), undefined)
+  // Más de 100 MB, aunque lo diga solo la cabecera.
+  assert.equal(await importarMedio(subida(png, 100_000_001), proyecto, 'grande.png'), undefined)
+  assert.deepEqual(
+    readdirSync(proyecto).flatMap((d) => readdirSync(join(proyecto, d))),
+    []
+  )
+  // Un nombre que sube de carpeta se queda con su nombre, dentro de `imagenes/`.
+  const r = await importarMedio(subida(png), proyecto, '../../fuera.png')
+  assert.equal(r?.src, 'imagenes/fuera.png')
+  assert.deepEqual(readdirSync(raiz), ['proyecto'])
+  // Uno con el nombre de una copia del panel se renombra: la limpieza nunca lo toca.
+  const c = await importarMedio(subida(png), proyecto, 'medio-0123456789abcdef.png')
+  assert.ok(c && !c.src.includes('/medio-'), String(c?.src))
+})
+
+test('una foto de «Mis imágenes» se copia por contenido a imagenes/, y la limpieza guarda la que usa una fuente', async () => {
+  const proyecto = temporal()
+  const galeria = temporal()
+  writeFileSync(join(galeria, 'gato.png'), Buffer.from('png del gato'))
+  writeFileSync(join(galeria, 'gato-otra.png'), Buffer.from('png del gato'))
+  writeFileSync(join(galeria, 'perro.jpg'), Buffer.from('jpg del perro'))
+  const a = await copiarImagenAlProyecto(proyecto, join(galeria, 'gato.png'), 'Gato')
+  const b = await copiarImagenAlProyecto(proyecto, join(galeria, 'gato-otra.png'), 'Gato otra vez')
+  const p = await copiarImagenAlProyecto(proyecto, join(galeria, 'perro.jpg'), 'Perro')
+  assert.equal(a.src, b.src)
+  assert.match(a.src, /^imagenes\/medio-[0-9a-f]{16}\.png$/)
+  assert.equal(a.src, `imagenes/medio-${sha(Buffer.from('png del gato')).slice(0, 16)}.png`)
+  assert.equal(a.nombre, 'Gato')
+  assert.match(p.src, /^imagenes\/medio-[0-9a-f]{16}\.jpg$/)
+  // Lo que importó el usuario a `imagenes/` no es una copia del panel.
+  writeFileSync(join(proyecto, 'imagenes', 'mia.png'), 'mía')
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({ version: 2, clips: {}, fuentes: [{ id: 'imagen-1', ruta: a.src, tipo: 'imagen' }] })
+  )
+  // Al abrir: la del gato la usa una fuente y se queda; la del perro no la usa nadie y se borra.
+  assert.deepEqual(await limpiarCopias(proyecto), [p.src.slice('imagenes/'.length)])
+  assert.ok(existsSync(join(proyecto, a.src)))
+  assert.ok(existsSync(join(proyecto, 'imagenes', 'mia.png')))
+  assert.ok(!existsSync(join(proyecto, p.src)))
+  // Una que no es foto no se copia.
+  writeFileSync(join(galeria, 'texto.txt'), 'hola')
+  await assert.rejects(copiarImagenAlProyecto(proyecto, join(galeria, 'texto.txt'), 'Texto'))
 })

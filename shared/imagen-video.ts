@@ -65,7 +65,10 @@ export const movimientoDeImagenON = (nombre: string, pedido?: number): ModoImage
     ? MODOS_IMAGEN_VIDEO[pedido]
     : movimientoDeImagen(nombre)
 
-/** La duración del video de una imagen: de 5 a 20 s, 6 por defecto (la elige la interfaz; la música dura lo mismo). */
+/**
+ * La duración del video de una imagen: de 5 a 20 s, 6 por defecto (la elige la interfaz; la música dura lo mismo). El
+ * defecto es también lo que dura una foto al entrar en la pista principal del Editor (`hastaAlInsertar`, Spec 15.I).
+ */
 export const SEGUNDOS_VIDEO = { min: 5, max: 20, porDefecto: 6 } as const
 
 /** La duración pedida, sujeta a los límites: lo que no sea un número sano cae al defecto. */

@@ -23,7 +23,8 @@
  *
  * El panel Medios (`server/biblioteca-medios.ts`): `GET /api/recortes/sonidos` (el catálogo), `GET
  * /api/recortes/sonido?id=` (uno, para escucharlo), `POST /api/recortes/medio {…, origen, id}` (copia música o un sonido
- * a `audio/` del proyecto) y `POST /api/recortes/importar?…&nombre=` (un audio de la computadora, cuerpo crudo).
+ * a `audio/` del proyecto; con `origen: 'imagen'`, una foto de «Mis imágenes» a `imagenes/`, Spec 15.I) y `POST
+ * /api/recortes/importar?…&nombre=` (un audio, un video o una foto de la computadora, cuerpo crudo → `MedioImportado`).
  * `GET /api/recortes?…&abrir=1`, la primera lectura al abrir el proyecto, borra las copias que ya nadie usa.
  *
  * La portada (Spec 15.B.1, `skills/video-base/PORTADA.md`): el GET trae `portada` (si hay, su dirección con versión, y si
@@ -67,7 +68,7 @@ import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
 import { aLaPapelera, guardar } from './disco.ts'
-import { enPiezas, finalDe, folderOf, servir } from './etapas.ts'
+import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
 import { SKILLS } from './skills.ts'
 import type { Sessions } from './sessions.ts'
@@ -95,10 +96,13 @@ import {
   normalizarRecortes,
   normalizarSubtitulos,
   normalizarTextos,
+  proyectarSubtitulos,
   rutaDeFuente,
-  segmentarSubtitulos,
+  type SegmentoVoz,
+  segmentosDeVoz,
   serializarRecortes,
   subtitulosAGuardar,
+  subtitulosDeClips,
   subtitulosGuardados,
   type AjusteClip,
   type ClipRecorte,
@@ -151,7 +155,8 @@ import {
   catalogoSonidos,
   conNombresDeCopias,
   copiarAlProyecto,
-  importarAudio,
+  copiarImagenAlProyecto,
+  importarMedio,
   limpiarCopias
 } from './biblioteca-medios.ts'
 import { archivoDePista, listaPistas } from './video-de-imagen.ts'
@@ -1012,6 +1017,82 @@ export function leerVoces(proyecto: string, nombres: string[]): VocesProyecto | 
     }))
   }
   return Object.keys(escenas).length ? { personajes, escenas } : undefined
+}
+
+/* ---------- La pista de subtítulos (Spec 15.E) ---------- */
+
+/** Las huellas de los clips chicos ya leídos, por su ruta, con el tamaño y la fecha de cuando se leyeron. */
+const huellasDeClips = new Map<string, { clave: string; huella: string }>()
+
+/** La huella de un clip como la apunta `unir.py` (`_huella`): su SHA-256 si pesa menos de 1 MiB, si no tamaño y fecha. */
+function huellaDeClip(ruta: string): string {
+  const st = statSync(ruta, { bigint: true, throwIfNoEntry: false })
+  if (!st?.isFile()) return '-'
+  const clave = `${st.size}:${st.mtimeNs}`
+  if (st.size >= BigInt(1 << 20)) return clave
+  const guardada = huellasDeClips.get(ruta)
+  if (guardada?.clave === clave) return guardada.huella
+  const huella = createHash('sha256').update(readFileSync(ruta)).digest('hex')
+  huellasDeClips.set(ruta, { clave, huella })
+  return huella
+}
+
+/**
+ * Lo que se dice en cada clip, en segundos de su fuente, como lo usa el export para la pista de subtítulos: en una
+ * escena con voz generada, su guion (`segmentosDeVoz`); en las demás, lo que oyó Whisper (`unir.py` o «Auto», en
+ * `revision/transcripcion-clips.json`) si es del clip de ahora (su huella). `faltan`: los clips que hay que oír.
+ */
+async function transcripcionesDe(
+  proyecto: string,
+  clips: Clip[],
+  voces: VocesProyecto | undefined
+): Promise<{ trans: Record<string, SegmentoVoz[]>; faltan: Clip[] }> {
+  const oido = leerJson(join(proyecto, 'revision', 'transcripcion-clips.json')) as
+    | Record<string, { huella?: unknown; segmentos?: unknown } | undefined>
+    | undefined
+  const enMp4 = voces ? await vozEnMp4(proyecto, voces) : {}
+  const trans: Record<string, SegmentoVoz[]> = {}
+  const faltan: Clip[] = []
+  for (const c of clips) {
+    if (c.tipo === 'imagen') continue
+    const lineas = c.voz ? voces?.escenas[c.nombre] : undefined
+    if (lineas?.length) {
+      trans[c.nombre] = segmentosDeVoz(lineas, enMp4[c.nombre] ?? [], c.duracion)
+      continue
+    }
+    const e = oido && typeof oido === 'object' ? oido[c.nombre] : undefined
+    if (e && Array.isArray(e.segmentos) && e.huella === huellaDeClip(resolve(proyecto, c.ruta)))
+      trans[c.nombre] = e.segmentos.flatMap((x): SegmentoVoz[] => {
+        const start = Number(x?.start)
+        const end = Number(x?.end)
+        const text = typeof x?.text === 'string' ? x.text : ''
+        return Number.isFinite(start) && end > start && text.trim() ? [{ start, end, text }] : []
+      })
+    else faltan.push(c)
+  }
+  return { trans, faltan }
+}
+
+/**
+ * Los subtítulos que ve el Editor, los que quema el export: los guardados, cada uno anclado en su clip
+ * (`proyectarSubtitulos`); sin la clave en `recortes.json`, en un proyecto de clips, la pista automática
+ * (`subtitulosDeClips`), y `auto` lo dice.
+ */
+async function subtitulosDeLaLinea(
+  proyecto: string,
+  modo: ModoProyecto,
+  clips: Clip[],
+  guardados: SubtituloItem[] | undefined,
+  pos: ResultadoPosiciones
+): Promise<{ subtitulos: SubtituloItem[]; auto: boolean }> {
+  if (guardados) return { subtitulos: proyectarSubtitulos(guardados, pos), auto: false }
+  if (modo !== 'clips') return { subtitulos: [], auto: false }
+  const voces = leerVoces(
+    proyecto,
+    clips.map((c) => c.nombre)
+  )
+  const subtitulos = subtitulosDeClips(pos, (await transcripcionesDe(proyecto, clips, voces)).trans)
+  return { subtitulos, auto: subtitulos.length > 0 }
 }
 
 /** El nombre del WAV de una línea en `revision/voz/`: la huella de `_wav_para` de `voz_tts.py` (sha1 del JSON de
@@ -1879,7 +1960,8 @@ export function recortes(
       servir(req, res, ruta, 'no-cache')
       return true
     }
-    // Importar un audio de la computadora: el cuerpo crudo, como «Añadir música», a `audio/` del proyecto.
+    // Importar de la computadora: el cuerpo crudo, como «Añadir música». Un audio a `audio/`; un video a `videos/` y una
+    // foto a `imagenes/`, que la interfaz pone en la pista principal (Spec 15.I).
     if (url.pathname === '/api/recortes/importar' && req.method === 'POST') {
       const p = proyectoDePeticion(q || undefined, qr || undefined, qp || undefined)
       if (!p) {
@@ -1887,10 +1969,13 @@ export function recortes(
         json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' })
         return true
       }
-      const audio = await importarAudio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
-      if (audio) json(res, 200, { ok: true, audio })
+      const medio = await importarMedio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
+      if (medio) json(res, 200, { ok: true, ...medio })
       else
-        json(res, 400, { error: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.' })
+        json(res, 400, {
+          error:
+            'Sube un video (.mp4, .mov, .webm), una foto (.png, .jpg, .webp) o un audio (.mp3, .wav, .m4a, .ogg, .aac, .flac) de verdad, de menos de 100 MB.'
+        })
       return true
     }
     // La portada: verla, cambiarla por una imagen de la computadora (cuerpo crudo) y deshacer el último cambio. Y
@@ -2157,9 +2242,16 @@ export function recortes(
       return true
     }
 
-    // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido).
+    // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido). Una foto de «Mis
+    // imágenes», igual, a `imagenes/`: solo la que la galería lista como imagen terminada.
     if (esMedio) {
       const id = typeof medio.id === 'string' ? medio.id : ''
+      if (medio.origen === 'imagen') {
+        const pieza = imagenPieza(cards(), sessions, id)
+        if (!pieza) json(res, 404, { error: 'Esa imagen ya no está en «Mis imágenes».' })
+        else json(res, 200, { ok: true, imagen: await copiarImagenAlProyecto(proyecto, pieza.ruta, pieza.titulo) })
+        return true
+      }
       let origen: string | undefined
       let nombre = ''
       if (medio.origen === 'musica') {
@@ -2181,72 +2273,68 @@ export function recortes(
     if (esAutoSubs) {
       if (trabajaEnPieza(proyecto))
         return (json(res, 409, { error: 'El hilo está editando el vídeo ahora mismo.' }), true)
-      const info = await fuentesDeProyecto(proyecto)
-      // Una imagen no tiene voz que transcribir.
-      info.fuentes = info.fuentes.filter((f) => f.tipo !== 'imagen')
-      if (!info.fuentes.length) return (json(res, 404, { error: 'No encontré vídeo o clips para transcribir.' }), true)
-      const { doc } = await leerDocumento(proyecto)
-      const porNombre = new Map(info.fuentes.map((f) => [f.nombre, f]))
-      const ordenadas = doc.orden?.length
-        ? doc.orden.map((n) => porNombre.get(n)).filter((x): x is NonNullable<typeof x> => !!x)
-        : info.fuentes
-      const fuentes = ordenadas.length ? ordenadas : info.fuentes
-      const revDir = join(proyecto, 'revision')
-      mkdirSync(revDir, { recursive: true })
-      const fuentesJson = join(revDir, 'subs-fuentes.json')
-      guardar(
-        fuentesJson,
-        JSON.stringify(
-          fuentes.map((f) => ({ nombre: f.nombre, ruta: f.ruta })),
-          null,
-          2
+      // «Auto» (Spec 15.E): lo que se dice en cada clip que se ve, en su segundo de salida de la línea guardada, con la
+      // regla del export. Lo ya oído (`revision/transcripcion-clips.json`) no se vuelve a transcribir; las escenas con
+      // voz generada van con su guion. Solo los clips que faltan pasan por `subtitular.py`, uno por uno.
+      const { modo, clipsBase, doc } = await leerDocumento(proyecto)
+      if (!clipsBase.some((c) => c.tipo !== 'imagen'))
+        return (json(res, 404, { error: 'No encontré vídeo o clips para transcribir.' }), true)
+      const voces =
+        modo === 'clips'
+          ? leerVoces(
+              proyecto,
+              clipsBase.map((c) => c.nombre)
+            )
+          : undefined
+      const pos = calcularPosiciones(clipsBase, doc.clips, doc.orden)
+      const enLinea = new Set(pos.eff.map((e) => e.c.fuente ?? e.c.nombre))
+      const deLaLinea = clipsBase.filter((c) => enLinea.has(c.nombre))
+      let { trans, faltan } = await transcripcionesDe(proyecto, deLaLinea, voces)
+      let idioma: string | undefined
+      if (faltan.length) {
+        const revDir = join(proyecto, 'revision')
+        mkdirSync(revDir, { recursive: true })
+        const fuentesJson = join(revDir, 'subs-fuentes.json')
+        guardar(fuentesJson, JSON.stringify(faltan.map((f) => ({ id: f.nombre, ruta: resolve(proyecto, f.ruta) }))))
+        const python = rutaPython()
+        const resSub = await new Promise<{ ok: true; idioma?: string } | { ok: false; error: string }>(
+          (resolveProc) => {
+            const proc = spawn(python, [...BANDERAS, subtitular, '--en', proyecto, '--fuentes', fuentesJson], {
+              cwd: app,
+              windowsHide: true
+            })
+            let out = ''
+            let err = ''
+            proc.stdout?.on('data', (c) => {
+              out += String(c)
+            })
+            proc.stderr?.on('data', (c) => {
+              err += String(c)
+            })
+            proc.on('close', (code) => {
+              if (code !== 0) {
+                const msg =
+                  (err || out).trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 320) ||
+                  `Error al transcribir (código ${code ?? -1})`
+                return resolveProc({ ok: false, error: msg })
+              }
+              try {
+                const parsed = JSON.parse(out.trim().split(/\r?\n/).filter(Boolean).pop() ?? '{}')
+                resolveProc({ ok: true, idioma: typeof parsed.idioma === 'string' ? parsed.idioma : undefined })
+              } catch (e) {
+                resolveProc({ ok: false, error: `Respuesta inválida al transcribir: ${mensaje(e)}` })
+              }
+            })
+            proc.on('error', (e) => resolveProc({ ok: false, error: String(e) }))
+          }
         )
-      )
-      const python = rutaPython()
-      const resSub = await new Promise<
-        | { ok: true; idioma?: string; segmentos: { start: number; end: number; text: string }[] }
-        | { ok: false; error: string }
-      >((resolveProc) => {
-        const proc = spawn(python, [...BANDERAS, subtitular, '--en', proyecto, '--fuentes', fuentesJson], {
-          cwd: app,
-          windowsHide: true
-        })
-        let out = ''
-        let err = ''
-        proc.stdout?.on('data', (c) => {
-          out += String(c)
-        })
-        proc.stderr?.on('data', (c) => {
-          err += String(c)
-        })
-        proc.on('close', (code) => {
-          if (code !== 0) {
-            const msg =
-              (err || out).trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 320) ||
-              `Error al transcribir (código ${code ?? -1})`
-            return resolveProc({ ok: false, error: msg })
-          }
-          try {
-            const ult = out.trim().split(/\r?\n/).filter(Boolean).pop() ?? '{}'
-            const parsed = JSON.parse(ult)
-            resolveProc({
-              ok: true,
-              idioma: typeof parsed.idioma === 'string' ? parsed.idioma : undefined,
-              segmentos: Array.isArray(parsed.segmentos) ? parsed.segmentos : []
-            })
-          } catch (e) {
-            resolveProc({
-              ok: false,
-              error: `Respuesta inválida al transcribir: ${mensaje(e)}`
-            })
-          }
-        })
-        proc.on('error', (e) => resolveProc({ ok: false, error: String(e) }))
-      })
-      if (!resSub.ok) return (json(res, 500, { error: resSub.error }), true)
-      const subtitulos = segmentarSubtitulos(resSub.segmentos, 3)
+        if (!resSub.ok) return (json(res, 500, { error: resSub.error }), true)
+        idioma = resSub.idioma
+        ;({ trans, faltan } = await transcripcionesDe(proyecto, deLaLinea, voces))
+      }
+      const subtitulos = subtitulosDeClips(pos, trans)
       if (!subtitulos.length) return (json(res, 422, { error: 'No se detectó voz audible para subtitular.' }), true)
-      return (json(res, 200, { ok: true, idioma: resSub.idioma, subtitulos }), true)
+      return (json(res, 200, { ok: true, ...(idioma ? { idioma } : {}), subtitulos }), true)
     }
 
     if (esGet) {
@@ -2376,6 +2464,15 @@ export function recortes(
         }
       }
       const voces = modo === 'clips' ? leerVoces(proyecto, [...nombres]) : undefined
+      // La pista de subtítulos (Spec 15.E): la que quema el export, en su segundo de salida. Sin la clave guardada, la
+      // automática; guardarla (`subtitulosAuto` del Editor) la hace de la persona.
+      let subtitulosAuto = false
+      const posSubs = calcularPosiciones(clipsRespuesta, clipsGuardados, orden)
+      if (modo === 'clips') {
+        const linea = await subtitulosDeLaLinea(proyecto, modo, clips, subtitulosGuardados(guardado), posSubs)
+        subtitulos = linea.subtitulos
+        subtitulosAuto = linea.auto
+      } else subtitulos = proyectarSubtitulos(subtitulos, posSubs)
       const negado = negadoDe(proyecto, modo)
       return (
         json(res, 200, {
@@ -2389,6 +2486,7 @@ export function recortes(
           audios,
           textos,
           subtitulos,
+          ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
           ...(escenasDecl.length ? { escenas: escenasDecl } : {}),
           ...(subtitulosPropios ? { subtitulosPropios: true } : {}),
           ...(subEstilo ? { subEstilo } : {}),
@@ -2411,8 +2509,9 @@ export function recortes(
     }
 
     if (esTimelineGet) {
-      const { clipsBase, doc } = await leerDocumento(proyecto)
+      const { modo, clipsBase, doc } = await leerDocumento(proyecto)
       const pos = calcularPosiciones(clipsBase, doc.clips, doc.orden)
+      const linea = await subtitulosDeLaLinea(proyecto, modo, clipsBase, doc.subtitulos, pos)
       const { estado } = estadoConLog(proyecto)
       return (
         json(res, 200, {
@@ -2438,7 +2537,9 @@ export function recortes(
           })),
           audios: doc.audios ?? [],
           textos: doc.textos ?? [],
-          subtitulos: doc.subtitulos ?? [],
+          // Los que quema el export, en segundos de salida: sin guardar, los automáticos (`subtitulosAuto`).
+          subtitulos: linea.subtitulos,
+          ...(linea.auto ? { subtitulosAuto: true } : {}),
           // Las líneas de la voz generada, en segundos de salida (`setVoiceLine` y `regenVoiceLine` las cambian).
           lineasVoz: await (async () => {
             const voces = leerVoces(
@@ -2649,14 +2750,16 @@ export function recortes(
       const edicion = guardarCapasDelEstilo(proyecto, filas, lineas)
       // Las filas de referencia (los subtítulos que la skill ya quemó en el video) tampoco se guardan: vuelven a
       // armarse de la declaración en cada GET, con sus marcas y tiempos de la voz medida. Una lista vacía solo guarda
-      // `[]` (sin subtítulos en el export) si el archivo ya tenía la clave (`subtitulosAGuardar`).
+      // `[]` (sin subtítulos en el export) si el archivo ya tenía la clave o el Editor mostraba la pista automática
+      // (`subtitulosAuto`, Spec 15.E: guardarla la hace de la persona) (`subtitulosAGuardar`).
       let previos: SubtituloItem[] | undefined
       try {
         previos = subtitulosGuardados(JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')))
       } catch {}
       const subtitulos = subtitulosAGuardar(
         subtitulosGuardados(payload)?.filter((s) => !s.ref),
-        previos
+        previos,
+        (payload as { subtitulosAuto?: unknown }).subtitulosAuto === true
       )
       const subEstilo = normalizarEstiloSubtitulo(payload)
       const formato = normalizarFormato(payload)

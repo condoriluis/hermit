@@ -49,23 +49,32 @@ import {
   serializarRecortes,
   topeDeFuente,
   tramosDe,
+  ajusteBase,
+  anclarKeyframes,
+  anclarSubtitulo,
+  ANIMACIONES_CLIP,
+  aplicarAnimacion,
   bloquesDe,
+  curvaAnim,
   DURACION_POR_TRANSICION,
   duracionAlElegir,
   duracionTransicion,
-  limpiarAjuste,
-  normalizarParamsTransicion,
-  TRANSICIONES,
-  TRANSICIONES_MENU,
-  ANIMACIONES_CLIP,
-  anclarKeyframes,
-  aplicarAnimacion,
-  curvaAnim,
   interpolarTransform,
-  type KeyframeTransform,
   keyframesDeAnimacion,
+  type KeyframeTransform,
+  limpiarAjuste,
+  MIN_LINEA_SUB,
+  normalizarParamsTransicion,
+  proyectarSubtitulos,
   quitarAnimacion,
-  retemporizarAnimacion
+  repartirPalabras,
+  retemporizarAnimacion,
+  segmentosDeVoz,
+  type SubtituloItem,
+  subtitulosDeClips,
+  subtitulosTrasEdicion,
+  TRANSICIONES,
+  TRANSICIONES_MENU
 } from './recortes.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
@@ -1140,4 +1149,196 @@ test('los keyframes de una animación solo mueven sus campos: las demás siguen 
     ).escala,
     1.5
   )
+})
+
+/* ---------- La pista de subtítulos (Spec 15.E): una fuente, anclada al clip ---------- */
+
+/** Lo que se oye en cada clip, en segundos de su fuente (lo que Whisper dejó en `revision/transcripcion-clips.json`). */
+const OIDO = {
+  'esc-01': [{ start: 0.5, end: 2, text: 'uno dos tres cuatro' }],
+  'esc-02': [{ start: 1, end: 2, text: 'hola mundo' }]
+}
+const lineasDe = (subs: SubtituloItem[]) => subs.map((s) => [s.texto, s.inicio, s.fin])
+const ajustesCon = (cambios: Record<string, Partial<AjusteClip>>): Record<string, AjusteClip> =>
+  Object.fromEntries(Object.entries(cambios).map(([k, v]) => [k, { ...ajusteBase(), ...v }]))
+
+test('la pista de un video recién hecho: lo que se oye en cada clip, en su segundo de salida', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 6)]
+  const subs = subtitulosDeClips(calcularPosiciones(clips, {}), OIDO)
+  // De tres palabras como mucho, con el tiempo repartido por lo largo de cada una (`segmentarSubtitulos`).
+  assert.deepEqual(lineasDe(subs), [
+    ['uno dos tres', 0.5, 1.5],
+    ['cuatro', 1.5, 2],
+    ['hola mundo', 5, 6]
+  ])
+  assert.deepEqual(subs[0].palabras, [
+    { t: 'uno', s: 0.5, e: 0.8 },
+    { t: 'dos', s: 0.8, e: 1.1 },
+    { t: 'tres', s: 1.1, e: 1.5 }
+  ])
+  // Cada línea lleva su ancla: el clip y sus palabras en segundos de la fuente.
+  assert.equal(subs[2].ancla?.clip, 'esc-02')
+  assert.deepEqual(
+    subs[2].ancla?.palabras.map((w) => [w.t, w.s, w.e]),
+    [
+      ['hola', 1, 1.44],
+      ['mundo', 1.44, 2]
+    ]
+  )
+  // Una copia del clip dice lo mismo, en su sitio; un clip en reversa o congelado no lleva subtítulos.
+  const conCopia = calcularPosiciones(
+    [...clips, clip('esc-03', 4)],
+    ajustesCon({ 'esc-02~dup1': { fuente: 'esc-02' }, 'esc-03': { reversa: true } }),
+    ['esc-01', 'esc-02', 'esc-02~dup1', 'esc-03']
+  )
+  const copia = subtitulosDeClips(conCopia, { ...OIDO, 'esc-03': [{ start: 0, end: 1, text: 'al revés' }] })
+  assert.deepEqual(lineasDe(copia).at(-1), ['hola mundo', 11, 12])
+  assert.equal(copia.at(-1)?.ancla?.clip, 'esc-02~dup1')
+  assert.equal(
+    copia.some((s) => s.texto === 'al revés'),
+    false
+  )
+})
+
+test('recortar, quitar o mover un clip mueve sus líneas, y la que se queda sin palabras se va', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 6)]
+  const base = subtitulosDeClips(calcularPosiciones(clips, {}), OIDO)
+  const con = (cambios: Record<string, Partial<AjusteClip>>, orden?: string[]) =>
+    lineasDe(proyectarSubtitulos(base, calcularPosiciones(clips, ajustesCon(cambios), orden)))
+  // Empieza un segundo más tarde: «uno» y «dos» quedan fuera, y todo lo demás llega un segundo antes.
+  assert.deepEqual(con({ 'esc-01': { desde: 1 } }), [
+    ['tres', 0.1, 0.5],
+    ['cuatro', 0.5, 1],
+    ['hola mundo', 4, 5]
+  ])
+  // La tijera se lleva «cuatro»: su línea se va, y «tres» acaba donde empieza lo quitado.
+  assert.deepEqual(con({ 'esc-01': { quita: [[1.4, 2.1]] } }), [
+    ['uno dos tres', 0.5, 1.4],
+    ['hola mundo', 4.3, 5.3]
+  ])
+  // Movido: va con su clip.
+  assert.deepEqual(con({}, ['esc-02', 'esc-01']), [
+    ['hola mundo', 1, 2],
+    ['uno dos tres', 6.5, 7.5],
+    ['cuatro', 7.5, 8]
+  ])
+  // El ancla se queda con las palabras que siguen en el video.
+  const recortado = proyectarSubtitulos(base, calcularPosiciones(clips, ajustesCon({ 'esc-01': { desde: 1 } })))
+  assert.deepEqual(
+    recortado[0].ancla?.palabras.map((w) => w.t),
+    ['tres']
+  )
+  // Sin anclas, la lista es la misma: un proyecto de antes no cambia.
+  const viejos = [{ id: 's1', texto: 'hola', inicio: 1, fin: 2 }]
+  assert.equal(proyectarSubtitulos(viejos, calcularPosiciones(clips, {})), viejos)
+})
+
+test('tras un recorte, una línea sin palabras enteras se va, y ninguna pisa a la siguiente', () => {
+  // El proyecto de las capturas: «Hoy vamos a» empieza en 0,4 s y «a» cruza el segundo 1.
+  const clips = [clip('esc-01', 4), clip('esc-02', 6)]
+  const oido = {
+    'esc-01': [{ start: 0.4, end: 3.6, text: 'Hoy vamos a ver cómo queda la pista de subtítulos' }],
+    'esc-02': [{ start: 0.5, end: 2.5, text: 'Cada línea va con su clip' }]
+  }
+  const base = subtitulosDeClips(calcularPosiciones(clips, {}), oido)
+  const recortado = proyectarSubtitulos(base, calcularPosiciones(clips, ajustesCon({ 'esc-01': { desde: 1 } })))
+  // De «Hoy vamos a» solo queda un trozo de «a»: la línea se va entera, no parpadea.
+  assert.equal(recortado[0].texto, 'ver cómo queda')
+  assert.equal(
+    recortado.some((s) => s.texto === 'a'),
+    false
+  )
+  for (let i = 0; i + 1 < recortado.length; i++)
+    assert.ok(recortado[i].fin <= recortado[i + 1].inicio, `${recortado[i].texto} pisa a ${recortado[i + 1].texto}`)
+  for (const s of recortado) assert.ok(s.fin - s.inicio >= MIN_LINEA_SUB, `${s.texto} dura menos del mínimo`)
+
+  // Dos líneas que se pisan: la primera acaba donde empieza la siguiente, sin estirar ninguna.
+  const pos = calcularPosiciones(clips, {})
+  const pisadas = proyectarSubtitulos(
+    [
+      { id: 'a', texto: 'primera', inicio: 0.5, fin: 2 },
+      { id: 'b', texto: 'segunda', inicio: 1.5, fin: 2.5 }
+    ].map((s) => anclarSubtitulo(s, pos)),
+    pos
+  )
+  assert.deepEqual(lineasDe(pisadas), [
+    ['primera', 0.5, 1.5],
+    ['segunda', 1.5, 2.5]
+  ])
+  // Lo que queda de una línea por debajo del mínimo tampoco se estira: se va.
+  const corta = proyectarSubtitulos(
+    [anclarSubtitulo({ id: 'c', texto: 'uy', inicio: 0.9, fin: 1.3 }, pos)],
+    calcularPosiciones(clips, ajustesCon({ 'esc-01': { hasta: 0.95 } }))
+  )
+  assert.deepEqual(corta, [])
+})
+
+test('a 2× las líneas del clip duran la mitad', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 6)]
+  const base = subtitulosDeClips(calcularPosiciones(clips, {}), OIDO)
+  const rapido = proyectarSubtitulos(base, calcularPosiciones(clips, ajustesCon({ 'esc-02': { velocidad: 2 } })))
+  assert.deepEqual(lineasDe(rapido).at(-1), ['hola mundo', 4.5, 5])
+  assert.deepEqual(rapido.at(-1)?.palabras, [
+    { t: 'hola', s: 4.5, e: 4.72 },
+    { t: 'mundo', s: 4.72, e: 5 }
+  ])
+})
+
+test('editar una línea la ancla a su clip; las de antes, sin ancla, se anclan al primer cambio del montaje', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 6)]
+  const base = subtitulosDeClips(calcularPosiciones(clips, {}), OIDO)
+  const vieja: SubtituloItem = { id: 'vieja', texto: 'de antes', inicio: 5.2, fin: 5.8 }
+  const fuera: SubtituloItem = { id: 'fuera', texto: 'tras el final', inicio: 20, fin: 21 }
+  const antes = { ajustes: {}, orden: [] as string[], subtitulos: [...base, vieja, fuera] }
+  // La persona cambia el texto de «hola mundo» en el inspector: su ancla vieja ya no vale.
+  const editada = antes.subtitulos.map((s) =>
+    s.texto === 'hola mundo'
+      ? { ...s, texto: 'hola gente', palabras: repartirPalabras('hola gente', s.inicio, s.fin) }
+      : s
+  )
+  const tras = { ...antes, subtitulos: subtitulosTrasEdicion(antes, { ...antes, subtitulos: editada }, clips) ?? [] }
+  const nueva = tras.subtitulos.find((s) => s.texto === 'hola gente')
+  assert.equal(nueva?.ancla?.clip, 'esc-02')
+  assert.deepEqual(
+    nueva?.ancla?.palabras.map((w) => w.t),
+    ['hola', 'gente']
+  )
+  // Las que no tocó quedan como estaban (las de antes, todavía sin ancla).
+  assert.equal(
+    tras.subtitulos.find((s) => s.id === 'vieja'),
+    vieja
+  )
+  // Ahora recorta el primer clip: todo lo del segundo llega un segundo antes, también la línea de antes.
+  const recorte = { ...tras, ajustes: ajustesCon({ 'esc-01': { desde: 1 } }) }
+  const movidas = subtitulosTrasEdicion(tras, recorte, clips) ?? []
+  assert.deepEqual(lineasDe(movidas), [
+    ['tres', 0.1, 0.5],
+    ['cuatro', 0.5, 1],
+    // Se pisaba con «de antes»: acaba donde esa empieza.
+    ['hola gente', 4, 4.2],
+    ['de antes', 4.2, 4.8],
+    ['tras el final', 20, 21]
+  ])
+  assert.equal(movidas.find((s) => s.id === 'vieja')?.ancla?.clip, 'esc-02')
+  // Lo que no cae sobre un clip no tiene a qué anclarse y no se mueve.
+  assert.equal(movidas.find((s) => s.id === 'fuera')?.ancla, undefined)
+  // Una línea anclada se ancla donde está: proyectarla la deja igual.
+  const sola = anclarSubtitulo(vieja, calcularPosiciones(clips, {}))
+  assert.deepEqual(lineasDe(proyectarSubtitulos([sola], calcularPosiciones(clips, {}))), [['de antes', 5.2, 5.8]])
+})
+
+test('las escenas con voz generada se subtitulan con su guion, donde suena cada línea', () => {
+  const lineas = [
+    { quien: 'Ana', texto: 'Hola.' },
+    { quien: 'Beto', texto: '¿Qué tal?' }
+  ]
+  const enMp4: LineaEnMp4[] = [
+    { voz: 'voz-a', texto: 'Hola.', dur: 1 },
+    { voz: 'voz-b', texto: '¿Qué tal?', dur: 2 }
+  ]
+  // La regla de `voz_tts.py` (`tiemposDeVoz`): la primera a 0,3 s, cada una tras la anterior y 0,35 s.
+  assert.deepEqual(segmentosDeVoz(lineas, enMp4, 6), [
+    { start: VOZ_INICIO, end: 1.3, text: 'Hola.' },
+    { start: 1.65, end: 3.65, text: '¿Qué tal?' }
+  ])
 })
