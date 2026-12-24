@@ -9,6 +9,7 @@ import { sinTildes } from './AppBase'
 import { urlPieza } from './archivos'
 import { Icono, type NombreIcono } from './Iconos'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
+import { type Donde, params } from './RecortesClip'
 import './PanelMedios.css'
 
 /**
@@ -121,9 +122,9 @@ export const ACEPTA_IMPORTAR =
   '.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.flac,video/*,image/*,audio/*'
 
 /** Sube un archivo de la computadora al proyecto (`POST /api/recortes/importar`, cuerpo crudo) y dice qué quedó. */
-export async function importarArchivo(sesion: string, archivo: File): Promise<MedioImportado> {
+export async function importarArchivo(donde: Donde, archivo: File): Promise<MedioImportado> {
   if (archivo.size > MAX_IMPORTAR) throw new Error(`«${archivo.name}» pesa más de 100 MB.`)
-  const q = new URLSearchParams({ sesion, nombre: archivo.name || 'archivo' })
+  const q = params({ ...donde, nombre: archivo.name || 'archivo' })
   const res = await fetch(`/api/recortes/importar?${q}`, { method: 'POST', body: archivo })
   const r = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
@@ -132,7 +133,7 @@ export async function importarArchivo(sesion: string, archivo: File): Promise<Me
 type SonidoCatalogo = { id: string; nombre: string; grupo: string; segundos: number }
 
 export function PanelMedios(props: {
-  sesion: string
+  donde: Donde
   /** Añade un audio en el cabezal. */
   onAudio(m: MedioAudio): void
   /** Añade un texto con esa plantilla en el cabezal. */
@@ -250,7 +251,7 @@ export function PanelMedios(props: {
           <div className="medios-titulo">{PESTANAS.find((p) => p.id === rec.pestana)?.texto}</div>
           {rec.pestana === 'proyecto' && (
             <Proyecto
-              sesion={props.sesion}
+              donde={props.donde}
               onAudio={props.onAudio}
               onImportado={props.onImportado}
               fuentes={props.fuentes ?? []}
@@ -332,7 +333,7 @@ function Aviso({ children }: { children: ReactNode }) {
 
 function Proyecto(
   props: Escucha & {
-    sesion: string
+    donde: Donde
     onAudio(m: MedioAudio): void
     onImportado(m: MedioImportado): void
     fuentes: FuenteListada[]
@@ -345,13 +346,13 @@ function Proyecto(
   const entrada = useRef<HTMLInputElement>(null)
   const cargar = useCallback(
     () =>
-      api<{ audios: AudioDelProyecto[] }>(`/api/recortes/audios?sesion=${props.sesion}`)
+      api<{ audios: AudioDelProyecto[] }>(`/api/recortes/audios?${params(props.donde)}`)
         .then((r) => setAudios(r.audios ?? []))
         .catch((e) => {
           setAudios([])
           setError(mensaje(e))
         }),
-    [props.sesion]
+    [props.donde]
   )
   useEffect(() => {
     void cargar()
@@ -364,7 +365,7 @@ function Proyecto(
     let audios = false
     for (const archivo of archivos) {
       try {
-        const m = await importarArchivo(props.sesion, archivo)
+        const m = await importarArchivo(props.donde, archivo)
         if (m.medio === 'audio') audios = true
         else props.onImportado(m)
       } catch (e) {

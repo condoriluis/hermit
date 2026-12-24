@@ -56,3 +56,6 @@ export const urlPieza = (ruta: string, opciones: OpcionesArchivo = {}) => url('/
 /** Un archivo de la carpeta de un hilo: `/api/sessions/<id>/archivo`. */
 export const urlSesion = (sessionId: string, ruta: string, opciones: OpcionesArchivo = {}) =>
   url(`/api/sessions/${sessionId}`, ruta, opciones)
+
+/** El nombre de un archivo sin su carpeta ni su extensión: `out/redes/1-uno.mp4` → `1-uno`. */
+export const nombreDeArchivo = (ruta: string) => ruta.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '')

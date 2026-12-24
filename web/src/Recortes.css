@@ -334,25 +334,50 @@
   align-items: center;
   gap: 6px;
 }
-/* Por qué no se exporta (issue 165): el motivo entero, en dos o tres líneas; cortado con «…» no se entendería. */
-.rec-estado.rec-negado { color: var(--warn); max-width: min(400px, 34vw); white-space: normal; }
+/* Qué video se edita, en una carpeta con varios (`SelectorDeVideo.tsx`): su primer cuadro y su nombre. */
+.rec-videos { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; }
+.rec-videos img { width: 22px; height: 22px; }
+.rec-videos .ico { width: 12px; height: 12px; flex: none; rotate: -90deg; }
+.rec-videos img,
+.rec-videos-lista img { flex: none; border-radius: 4px; background: var(--panel-2); object-fit: cover; }
+.rec-videos-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-videos .rec-videos-nombre { max-width: 150px; }
+/* Con el transporte angosto todo sigue en una línea: del video queda su cuadro y su número (el nombre, entero en su tooltip). */
+@container rec-transporte (max-width: 600px) {
+  .rec-videos .rec-videos-nombre { max-width: 56px; }
+  .rec-progreso:has(~ .rec-videos),
+  .transporte-reloj:has(~ .rec-videos) .rec-reloj-total { display: none; }
+}
+@container rec-transporte (max-width: 520px) {
+  .rec-videos .rec-videos-nombre { display: none; }
+}
+@container rec-transporte (max-width: 480px) {
+  .rec-videos { margin: 0 -3px; }
+  .rec-videos .ico { display: none; }
+}
+.rec-videos-lista { position: fixed; inset: auto; margin: 0; width: 280px; overflow-y: auto; color: inherit; }
+.rec-videos-lista:not(:popover-open) { display: none; }
+.rec-videos-lista button { display: flex; align-items: center; gap: 10px; width: 100%; }
+.rec-videos-lista img { width: 30px; height: 40px; }
+.rec-videos-lista .rec-videos-nombre { flex: 1; white-space: normal; overflow-wrap: anywhere; }
+.rec-videos-lista .ico { width: 14px; height: 14px; flex: none; }
+.rec-videos-lista [aria-selected='true'] { background: var(--accent-soft); }
 /* Lo que falta del export y su «Cancelar»: nunca se cortan ni se parten (Spec 21.E). */
 .rec-resta,
 .rec-cancelar {
   flex: none;
   white-space: nowrap;
 }
-/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer.
-   El motivo de «Exportar» negado no es un estado del export: guarda su ancho de arriba (issue 165). */
-.transporte:has(.rec-estado:not(.rec-negado)) {
+/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer. */
+.transporte:has(.rec-estado) {
   flex-wrap: wrap;
 }
 /* La etapa usa el ancho libre (el del separador, y más que la barra del monitor) y, si no cabe, termina en «…» con el
    texto entero en su tooltip; lo de su derecha baja a otra línea solo si no le quedan 16em. */
-.transporte:has(.rec-estado:not(.rec-negado)) > .spacer {
+.transporte:has(.rec-estado) > .spacer {
   display: none;
 }
-.transporte:has(.rec-estado:not(.rec-negado)) .rec-estado:not(.rec-negado) {
+.transporte:has(.rec-estado) .rec-estado {
   flex: 3 1 16em;
   min-width: 8em;
   max-width: none;
