@@ -10,8 +10,11 @@
  *   escribir, y va como `cambiado`.
  *
  * Los archivos no dicen quién los tocó. Lo que rehace una máquina ni se mira (`NO_CARPETAS`, `out/` salvo los videos);
- * si a la vez trabajaba otro hilo ahí va `compartida`, y si Hermit escribía por su cuenta (`escribiendo`), `hermit`. Lo que
- * el usuario guarda en el Editor sale como un cambio más: la página dice «Cambió en la carpeta», no quién.
+ * si a la vez trabajaba otro hilo ahí va `compartida`, y si pudo escribir Hermit, `hermit`: porque lo hacía mientras tanto
+ * (`escribiendo`) o porque cambió algo que también guarda el Editor en un instante (`DEL_EDITOR`), aunque fuera el agente.
+ * Se marca de más antes que de menos: la página dice «Cambió en la carpeta», no quién.
+ *
+ * Si empieza otro turno del hilo antes de acabar la segunda foto, no hay lista: podría llevar ya lo del nuevo.
  *
  * Las fotos se hacen en un hilo de Node aparte, que vive lo que tarda: ni miles de archivos ni un disco lento detienen
  * el servidor ni ocupan los hilos de libuv. La foto se guarda como texto, sin leerla aquí.
@@ -31,6 +34,12 @@ const ATASCADOS = 2
 
 /** Dependencias, cachés y lo que Hermit y las skills regeneran (proxies, tiras, hojas de revisión). */
 const NO_CARPETAS = ['node_modules', '__pycache__', 'revision', 'cache']
+/**
+ * Lo que el Editor escribe en el proyecto al tocar algo, y el agente también: el montaje, los textos de la voz, los
+ * subtítulos, la portada y los medios que se traen. Dura un instante y `escribiendo` no lo ve.
+ */
+const DEL_EDITOR =
+  /(^|\/)(recortes\.json|public\/edicion\.json|portada\.(png|jpe?g|json)|(voces|subtitulos|portada|audio|videos|imagenes)\/.+)$/i
 
 /**
  * Lo que corre aparte. Recibe la carpeta y, al acabar el turno, la foto del principio; contesta la foto o los cambios, o
@@ -40,7 +49,7 @@ const CODIGO = String.raw`const { parentPort, workerData } = require('node:worke
 const fs = require('node:fs')
 const { dirname, join } = require('node:path')
 const { createHash } = require('node:crypto')
-const { carpeta, antes, archivos: TOPE, ms, nombrados, no } = workerData
+const { carpeta, antes, archivos: TOPE, ms, nombrados, no, delEditor } = workerData
 const fin = performance.now() + ms
 const tarde = () => performance.now() > fin
 const CHICO = 64 * 1024
@@ -142,12 +151,12 @@ function cambios() {
   // Lo más cerca de la raíz primero: si no caben todos, se nombra el documento y no los cuadros de una subcarpeta.
   const hondo = (c) => c.ruta.split('/').length
   buenos.sort((x, y) => hondo(x) - hondo(y) || (x.ruta < y.ruta ? -1 : 1))
-  return { lista: buenos.slice(0, nombrados), mas: Math.max(0, buenos.length - nombrados) }
+  return { lista: buenos.slice(0, nombrados), mas: Math.max(0, buenos.length - nombrados), editor: buenos.some((c) => delEditor.test(c.ruta)) }
 }
 
 parentPort.postMessage(antes === undefined ? foto() : cambios())`
 
-type Resultado = { lista: CambioArchivo[]; mas: number }
+type Resultado = { lista: CambioArchivo[]; mas: number; editor: boolean }
 interface Encargo<T> {
   sale: Promise<T | null>
   cancelar: () => void
@@ -166,7 +175,7 @@ function encargar<T>(carpeta: string, topes: typeof TOPES, antes?: string): Enca
       hilo = new Worker(CODIGO, {
         eval: true,
         execArgv: [],
-        workerData: { ...topes, carpeta, antes, no: NO_CARPETAS }
+        workerData: { ...topes, carpeta, antes, no: NO_CARPETAS, delEditor: DEL_EDITOR }
       })
     } catch {
       return listo(null)
@@ -215,8 +224,8 @@ interface Turno {
 /** Los turnos abiertos de todos los hilos. Lo lleva `Sessions`, que sabe qué hilos trabajan y dónde. */
 export class CambiosDeTurnos {
   private abiertos = new Map<string, Turno>()
-  /** Los que ya acabaron y esperan su segunda foto. */
-  private cerrando = new Map<string, Set<Encargo<Resultado>>>()
+  /** Los que ya acabaron y esperan su segunda foto: uno por hilo, que el siguiente turno cancela. */
+  private cerrando = new Map<string, { turno: Turno; encargo: Encargo<Resultado> }>()
   private reloj?: ReturnType<typeof setInterval>
   /**
    * Las carpetas donde Hermit escribe ahora sin que se lo pida el agente (un render, un export, los subtítulos). Se
@@ -229,6 +238,7 @@ export class CambiosDeTurnos {
   /** Empieza un turno. Vuelve enseguida: la foto se hace aparte. Si ya había uno abierto, sigue siendo el mismo. */
   empieza(id: string, carpeta: string, compartida: boolean) {
     if (this.abiertos.has(id)) return
+    this.cerrando.get(id)?.encargo.cancelar()
     const encargo = encargar<string>(carpeta, this.topes)
     const turno: Turno = { carpeta, encargo, compartida, hermit: false }
     this.abiertos.set(id, turno)
@@ -247,7 +257,9 @@ export class CambiosDeTurnos {
 
   /** El hilo `id` trabaja en esa carpeta, en su turno o de fondo: los demás turnos abiertos ahí la comparten. */
   trabaja(id: string, carpeta: string) {
-    for (const [otro, t] of this.abiertos) if (otro !== id && !t.compartida) t.compartida = seTocan(t.carpeta, carpeta)
+    const cerrando = [...this.cerrando].map(([otro, c]) => [otro, c.turno] as const)
+    for (const [otro, t] of [...this.abiertos, ...cerrando])
+      if (otro !== id && !t.compartida) t.compartida = seTocan(t.carpeta, carpeta)
   }
 
   private mirar() {
@@ -271,17 +283,15 @@ export class CambiosDeTurnos {
     if (t.antes === undefined) t.encargo.cancelar()
     if (t.antes == null || t.carpeta !== carpeta) return null
     const encargo = encargar<Resultado>(carpeta, this.topes, t.antes)
-    const suyos = this.cerrando.get(id) ?? new Set()
-    this.cerrando.set(id, suyos.add(encargo))
+    this.cerrando.set(id, { turno: t, encargo })
     const r = await encargo.sale
-    suyos.delete(encargo)
-    if (!suyos.size && this.cerrando.get(id) === suyos) this.cerrando.delete(id)
+    if (this.cerrando.get(id)?.encargo === encargo) this.cerrando.delete(id)
     if (!r?.lista.length) return null
     return {
       lista: r.lista,
       ...(r.mas ? { mas: r.mas } : {}),
       ...(t.compartida ? { compartida: true } : {}),
-      ...(t.hermit ? { hermit: true } : {})
+      ...(t.hermit || r.editor ? { hermit: true } : {})
     }
   }
 
@@ -295,7 +305,7 @@ export class CambiosDeTurnos {
   /** Olvida lo del hilo, que se borra: lo que aún se esté mirando no da lista. */
   olvida(id: string) {
     this.abiertos.get(id)?.encargo.cancelar()
-    for (const e of this.cerrando.get(id) ?? []) e.cancelar()
+    this.cerrando.get(id)?.encargo.cancelar()
     this.cerrar(id)
   }
 

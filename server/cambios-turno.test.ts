@@ -20,7 +20,12 @@ import test, { type TestContext } from 'node:test'
 import type { AgentEvent, CambiosTurno } from '../shared/types.ts'
 import type { AgentOptions } from './agent.ts'
 import { CambiosDeTurnos, seTocan, TOPES } from './cambios-turno.ts'
+import { resumenDelHilo } from './relevo.ts'
 import { Sessions } from './sessions.ts'
+import { textosDeEntrega } from './youtube-entrega.ts'
+import { historialLigero, paraMandar, rellenar, sinSalidasLargas } from '../shared/historial.ts'
+import { chatSinVer } from '../web/src/chat-sin-ver.ts'
+import { buildTimeline } from '../web/src/items.ts'
 
 /** Con la máquina de las pruebas ocupada, una foto puede tardar más: los topes de verdad los miran sus propios tests. */
 const HOLGADOS = { ...TOPES, ms: 20_000, espera: 30_000 }
@@ -43,7 +48,7 @@ function hermit(t: TestContext, topes = HOLGADOS) {
       () => {},
       (opts) => {
         emitir.set(opts.hilo!, opts.onEvent)
-        return { send() {}, steer() {}, async interrupt() {}, close() {} }
+        return { send() {}, steer() {}, compact() {}, async interrupt() {}, close() {} }
       }
     )
     Object.assign(s, { cambios: new CambiosDeTurnos(topes) })
@@ -468,4 +473,131 @@ test('2.000 archivos caben en el tope de 200 ms', async (t) => {
   }
   assert.equal(r?.lista.at(-1)?.que, 'creado')
   assert.ok(statSync(base).isDirectory())
+})
+
+test('un turno nuevo antes de que esté la lista la cancela: nunca lleva los archivos del nuevo', async (t) => {
+  const h = hermit(t)
+  const id = h.hilo('uno')
+  await h.empieza(id)
+  viejo(join(h.cwd, 'uno', 'a.txt'), 'x')
+  h.acaba(id, 1)
+  h.sesiones.send(id, 'Otra cosa')
+  // El agente del turno nuevo ya escribe mientras se hace la segunda foto del anterior.
+  assert.equal(await h.sesiones.cambios.fotografiado(id), true)
+  viejo(join(h.cwd, 'uno', 'b.txt'), 'x')
+  h.acaba(id, 2)
+  const c = await h.cambios(id)
+  assert.deepEqual([c.turno, c.lista], [2, [{ ruta: 'b.txt', que: 'creado' }]])
+  assert.equal(h.eventos(id).filter((e) => e.t === 'cambios').length, 1)
+})
+
+test('lo que también guarda el Editor lleva `hermit`, aunque lo escribiera el agente', async (t) => {
+  const con = async (...archivos: string[]) =>
+    (
+      await entre(
+        t,
+        () => {},
+        (p) => {
+          for (const a of archivos) viejo(join(p, a), 'x')
+        }
+      )
+    )?.hermit
+  for (const a of [
+    'recortes.json',
+    'editor/video-02/recortes.json',
+    'public/edicion.json',
+    'portada.png',
+    'voces/esc-01.json',
+    'subtitulos/final/final.srt',
+    'imagenes/enviadas.json'
+  ])
+    assert.equal(await con(a), true, a)
+  assert.equal(await con('guion.md', 'out/final.mp4', 'public/voz.wav'), undefined)
+  // También si el archivo no cabe entre los nombrados.
+  assert.equal(await con(...Array.from({ length: 60 }, (_, i) => `${i}.txt`), 'voces/esc-01.json'), true)
+})
+
+/** Un hilo que acaba con su lista, como queda en el disco. */
+const CON_CAMBIOS: AgentEvent[] = [
+  { t: 'user', text: 'Hazlo', at: 1 },
+  { t: 'turn_start', at: 2 },
+  { t: 'text', id: 'x', delta: 'Listo' },
+  { t: 'turn_end', at: 3, ok: true },
+  { t: 'cambios', turno: 3, lista: [{ ruta: 'el-mango/secreto.md', que: 'creado' }] }
+]
+
+test('la lista nunca llega al agente: ni al retomar el hilo ni en el resumen de un relevo', async (t) => {
+  assert.doesNotMatch(resumenDelHilo(CON_CAMBIOS, '/t/x'), /secreto|cambios/)
+  assert.equal(resumenDelHilo(CON_CAMBIOS, '/t/x'), resumenDelHilo(CON_CAMBIOS.slice(0, -1), '/t/x'))
+  assert.deepEqual(textosDeEntrega(CON_CAMBIOS), textosDeEntrega(CON_CAMBIOS.slice(0, -1)))
+
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-leer-'))
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
+  const mandado: string[] = []
+  const nada = () => {}
+  const abrir = () =>
+    new Sessions(dir, nada, nada, nada, nada, () => ({
+      send: (texto) => mandado.push(texto),
+      steer: (texto) => mandado.push(texto),
+      async interrupt() {},
+      close() {}
+    }))
+  const antes = abrir()
+  const { id } = antes.create({ cardId: 'x', title: 'Prueba', model: 'codex:prueba', cwd: dir })
+  antes.closeAll()
+  const escribir = (events: AgentEvent[], cambia: object) => {
+    writeFileSync(join(dir, `${id}.jsonl`), events.map((e) => `${JSON.stringify(e)}\n`).join(''))
+    const meta = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'))
+    delete meta.acaboBien
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ ...meta, ...cambia }))
+  }
+
+  // Quieto: cómo acabó sale del `turn_end`, y abrirlo no manda nada ni lo da por cortado.
+  escribir(CON_CAMBIOS, {})
+  const quieto = abrir()
+  assert.equal(quieto.meta(id)?.acaboBien, true)
+  assert.deepEqual(quieto.get(id)?.events, CON_CAMBIOS)
+  quieto.send(id, 'Sigue')
+  quieto.closeAll()
+  assert.deepEqual(mandado, ['Sigue'])
+
+  // Cortado con un mensaje sin leer y la lista del turno de antes detrás: se le vuelve a mandar el mensaje, y nada más.
+  mandado.length = 0
+  const [lista] = CON_CAMBIOS.slice(-1)
+  escribir([...CON_CAMBIOS.slice(0, -1), { t: 'user', text: 'Y esto', at: 4 }, { t: 'turn_start', at: 5 }, lista], {
+    running: true
+  })
+  const cortado = abrir()
+  t.after(() => cortado.closeAll())
+  assert.equal(cortado.get(id)?.events.at(-1)?.t, 'turn_end')
+  cortado.empezarYa(id)
+  assert.equal(mandado.length, 1)
+  assert.match(mandado[0], /Y esto$/)
+  assert.doesNotMatch(mandado[0], /secreto/)
+  // Buscar el hilo que hizo un proyecto no se fía de los archivos que solo cambiaron a su lado.
+  assert.equal(cortado.buscaEnHistorial('el-mango'), undefined)
+})
+
+test('la pantalla sigue leyendo el fin del turno con la lista detrás', () => {
+  const sin = CON_CAMBIOS.slice(0, -1)
+  const items = (e: AgentEvent[]) => buildTimeline(rellenar(paraMandar(sinSalidasLargas(historialLigero(e)))))
+  assert.deepEqual(items(CON_CAMBIOS), items(sin))
+  assert.equal(items(CON_CAMBIOS).at(-1)?.kind, 'turn_end')
+  // Llega sola, cuando el hilo ya estaba dibujado.
+  const vivo = [...sin]
+  buildTimeline(vivo)
+  assert.equal(buildTimeline([...vivo, CON_CAMBIOS[4]]).at(-1)?.kind, 'turn_end')
+  // Con el chat cerrado, no cuenta como un mensaje sin ver.
+  assert.equal(chatSinVer(CON_CAMBIOS, sin.length), null)
+  assert.equal(chatSinVer(CON_CAMBIOS, 2), 'mensaje')
+})
+
+test('compactar justo al acabar el turno no pierde su lista', async (t) => {
+  const h = hermit(t)
+  const id = h.hilo('uno')
+  await h.empieza(id)
+  viejo(join(h.cwd, 'uno', 'a.txt'), 'x')
+  h.acaba(id, 1)
+  h.sesiones.compactar(id)
+  assert.equal((await h.cambios(id)).turno, 1)
 })

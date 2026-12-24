@@ -52,8 +52,10 @@ export interface CambioArchivo {
 
 /**
  * Lo que cambió en la carpeta del hilo durante un turno (`server/cambios-turno.ts`), sin decir quién lo hizo. Llega
- * detrás del `turn_end` de `turno` (su `at`), que no lo espera; puede haber empezado ya otro turno. Sin él, no cambió nada
- * o no se pudo saber: los hilos de antes, una carpeta enorme, un turno que cortó el cierre de Hermit.
+ * detrás del `turn_end` de `turno` (su `at`). Es un evento aparte, y no un campo de `turn_end`, para que el fin del turno
+ * no espere al disco: el último evento de un hilo puede ser este, y cómo acabó lo dice siempre el `turn_end`. Al agente no
+ * se le manda. Sin él, no cambió nada o no se pudo saber: los hilos de antes, una carpeta enorme, un turno que cortó el
+ * cierre de Hermit u otro turno que empezó enseguida.
  */
 export interface CambiosTurno {
   t: 'cambios'
@@ -63,7 +65,10 @@ export interface CambiosTurno {
   mas?: number
   /** Otro hilo trabajó en la misma carpeta durante el turno. */
   compartida?: boolean
-  /** Hermit escribió en ella por su cuenta durante el turno (un render, un export, los subtítulos). */
+  /**
+   * Hermit escribió en ella durante el turno (un render, un export) o pudo hacerlo: cambió algo que también guarda el
+   * Editor, como `recortes.json`.
+   */
   hermit?: boolean
   /** El hilo dejó algo trabajando en segundo plano: la carpeta puede seguir cambiando. */
   fondo?: boolean

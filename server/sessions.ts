@@ -180,7 +180,10 @@ function sinLeer(events: AgentEvent[]): Mensaje[] {
   return mensajes
 }
 
-/** Si el historial tiene la aguja fuera de lo que el usuario tenía delante (`estudio`), que no es algo que se dijera. */
+/**
+ * Si el historial tiene la aguja fuera de lo que el usuario tenía delante (`estudio`) y de los archivos que cambiaron
+ * (`cambios`), que no son algo que se dijera.
+ */
 function menciona(historial: Buffer, aguja: Buffer): boolean {
   let i = historial.indexOf(aguja)
   while (i !== -1) {
@@ -193,7 +196,10 @@ function menciona(historial: Buffer, aguja: Buffer): boolean {
 }
 
 const DE_USUARIO = Buffer.from('{"t":"user"')
+const DE_CAMBIOS = Buffer.from('{"t":"cambios"')
 function soloEnEstudio(linea: Buffer, aguja: Buffer): boolean {
+  // Los archivos que cambiaron en la carpeta tampoco los dijo nadie: pueden ser del video de otro hilo.
+  if (linea.subarray(0, DE_CAMBIOS.length).equals(DE_CAMBIOS)) return true
   if (!linea.subarray(0, DE_USUARIO.length).equals(DE_USUARIO) || !linea.includes('"estudio":')) return false
   try {
     const { estudio, ...resto } = JSON.parse(linea.toString())
@@ -1045,7 +1051,8 @@ export class Sessions {
 
   /** La lista de lo que cambió en el turno va en su propio evento, detrás del `turn_end`: ni el mensaje ni el fin la esperan. */
   private mirarCambios(id: string, meta: SessionMeta, event: AgentEvent) {
-    if (meta.imagenEstudio) return
+    // Resumir lo hablado no toca archivos, y no debe cancelar la lista del turno que acaba de terminar.
+    if (meta.imagenEstudio || this.compactando.has(id)) return
     const carpetaDe = (m: SessionMeta) => rutaCarpeta(m) ?? m.cwd
     const carpeta = carpetaDe(meta)
     if (event.t === 'turn_start' || (event.t === 'background' && event.tasks.length)) this.cambios.trabaja(id, carpeta)
