@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -2546,6 +2546,38 @@ test('una imagen encima va en el MP4 donde dice `cajaDeImagen`: quieta, girada, 
     }
     t.diagnostic(`${resolucion}: la esquina que más se aleja, a ${peor.toFixed(2)} px`)
   }
+})
+
+test('muchos keyframes no caben en la línea de comandos: el grafo va en un archivo y sale igual', {
+  skip: !hay
+}, () => {
+  // 40 keyframes con todos sus campos en dos imágenes: más de 200.000 caracteres (Windows admite 32.767).
+  const keyframes = Array.from({ length: 40 }, (_, i) => ({
+    t: i / 20,
+    x: Math.round(150 * Math.sin(i / 6)) / 1000,
+    y: Math.round(200 * Math.cos(i / 9)) / 1000,
+    escala: 0.8 + (i % 7) / 10,
+    rotacion: i * 4,
+    opacidad: 1 - (i % 3) / 10,
+    curva: 'suave' as const
+  }))
+  const base = { src: 'imagenes/foto.png', hasta: 2, x: 0.5, y: 0.5, ancho: 0.3, keyframes }
+  const [detras, delante] = normalizarImagenes([
+    { ...base, id: 'detras', desde: 0, opacidad: 0.01 },
+    { ...base, id: 'delante', desde: 0 }
+  ])
+  const proyecto = proyectoConImagenes(
+    'imagenes-largo',
+    { imagenes: [detras, delante] },
+    { 'foto.png': 'color=white:s=300x200' }
+  )
+  const r = unirConImagenes(proyecto)
+  assert.equal(r.estado, 0, r.salida)
+  const ns = [0, 9, 31, 59]
+  const cuadros = lumas(r.mp4, ns)
+  for (const n of ns) comoLaCaja(cuadros.get(n) as Cuadro, delante, n, { ancho: 300, alto: 200 })
+  const restos = readdirSync(join(proyecto, 'revision', 'cache')).filter((f) => f.endsWith('.grafo'))
+  assert.deepEqual(restos, [])
 })
 
 /** El color RGB medio de un cuadrado de 8×8 px en el cuadro `n`, con su centro en `[x, y]` (en partes del cuadro). */
