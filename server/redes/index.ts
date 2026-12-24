@@ -1757,8 +1757,11 @@ export function redes(
                 datosJson.ref = ref
                 datosJson.pagina = id
                 datosJson.cuando = cuando
-                writeFileSync(jsonFile, JSON.stringify(datosJson, null, 2))
-              } catch {}
+                guardarArchivo(jsonFile, JSON.stringify(datosJson, null, 2))
+              } catch (err) {
+                // El post ya está en la cola de la nube: se dice aquí, y la respuesta sigue siendo que se programó.
+                console.error(`redes: no pude apuntar el post en ${jsonFile}:`, primeraLinea(err))
+              }
             }
           }
         }
