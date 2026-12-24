@@ -9,7 +9,8 @@ import {
   TU_CANAL,
   veces
 } from '../../shared/ideas.ts'
-import type { Canal, CanalYT, Investigacion, PasoYT, TerminoYT, VideoYT } from '../../shared/types.ts'
+import type { Canal, CanalYT, Investigacion, TerminoYT, VideoYT } from '../../shared/types.ts'
+import type { Ctx } from './contexto.ts'
 import { dormir } from './navegador-investigacion.ts'
 import { mediana, medir, mil } from './resumen.ts'
 import { transcribirVideos } from './transcribir.ts'
@@ -47,16 +48,6 @@ const MAX_CANALES = 40
 const RECIENTE = 3 * 864e5
 /** Sin llave de la API, las fechas se leen de una en una: solo las de los mejores outliers. */
 const FECHAS_SIN_LLAVE = 30
-
-export interface Ctx {
-  paso(tipo: PasoYT['tipo'], texto: string, detalle?: string): void
-  avance(hecho: number, total: number, fase: string): void
-  guardar(inv: Investigacion): void
-  signal: AbortSignal
-  llave: string
-  /** La carpeta del canal (`trabajo/ideas/<id>`): ahí van las transcripciones, y en uno vertical las portadas. */
-  carpeta: string
-}
 
 /** Lo que dice yt-dlp de un video que ya no está: no hay fecha que leer, y no se vuelve a intentar. */
 const NO_ESTA = /unavailable|private video|has been removed|no longer available|not available/i

@@ -15,7 +15,7 @@ import {
 import type { Canal, CanalYT, Investigacion, RedVertical, TerminoYT, VideoYT } from '../../shared/types.ts'
 import { cuentaInstagram, LimiteMeta, NoEsProfesional, usoMeta } from './instagram.ts'
 import { buscarInstagram, ControlInstagram, hayInstagram, SinSesionInstagram } from './instagram-web.ts'
-import type { Ctx } from './investigar.ts'
+import type { Ctx } from './contexto.ts'
 import { dormir } from './navegador-investigacion.ts'
 import { mediana, medir, mil } from './resumen.ts'
 import {
