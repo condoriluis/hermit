@@ -182,6 +182,21 @@ const aCero = (p: Page) =>
     const w = window as any
     w.dibujos = {}
   })
+/**
+ * La página, quieta: sin nada por bajar y con la línea de tiempo ya medida. Al cargar los clips se entra al Editor, que le
+ * quita su columna al chat, y la línea se dibuja otra vez al saber su ancho nuevo: en una máquina cargada, después de que
+ * la red calle. `conChat`: donde el chat sigue al lado.
+ */
+async function quieto(p: Page, conChat = false) {
+  await p.waitForLoadState('networkidle')
+  await p.waitForFunction((conChat) => {
+    const columnas = document.querySelector<HTMLElement>('.estudio')!.style.gridTemplateColumns
+    const linea = document.querySelector<HTMLElement>('.linea-scroll')!
+    const pistas = linea.querySelector<HTMLElement>('.linea-pistas')!
+    // El ancho que puso la línea al dibujarse, no el que ocupa: su `min-width` la estira antes de que lo sepa.
+    return columnas.endsWith(' 0px') !== conChat && Number.parseFloat(pistas.style.width) === linea.clientWidth
+  }, conChat)
+}
 
 for (const [vista, renders] of [
   ['Editor', []],
@@ -193,7 +208,7 @@ for (const [vista, renders] of [
     const { p } = await abrir({ avance: { monitor: { renders: [...renders] } } })
     if (vista === 'Editor') await p.locator('.pista-escenas .clip').nth(2).waitFor()
     else await p.locator('.segmento .on', { hasText: vista }).waitFor()
-    await p.waitForLoadState('networkidle')
+    await quieto(p, vista !== 'Editor')
     const d = await escribe(p)
     assert.ok(d.Timeline >= 60, `el chat se dibujó ${d.Timeline} veces`)
     assert.deepEqual(delEstudio(d), [0, 0, 0])
@@ -203,7 +218,7 @@ for (const [vista, renders] of [
 test('lo que cambia en el hilo sin tocar el video no dibuja el Editor', { skip }, async () => {
   const { p, llega } = await abrir({ avance: {} })
   await p.locator('.pista-escenas .clip').nth(2).waitFor()
-  await p.waitForLoadState('networkidle')
+  await quieto(p)
   await aCero(p)
   await llega({ t: 'context', used: 5000, max: 10_000 })
   await p.evaluate(() => (window as any).cambiar({ title: 'Otro nombre' }))
@@ -259,7 +274,7 @@ test('lo que el agente escribe en un archivo se ve crecer en su etapa, y si fall
   const escrito = (text: string) =>
     p.evaluate((text) => (window as any).eventos.escrito('uno', { id: 'w', path: '/p/guion.md', text, at: 5 }), text)
   await llega({ t: 'tool', id: 'w', name: 'Write', input: {} })
-  await p.waitForLoadState('networkidle')
+  await quieto(p, true)
   await aCero(p)
   for (const text of ['Había una', 'Había una vez', 'Había una vez un T-Rex']) {
     await escrito(text)
@@ -277,7 +292,7 @@ test('el clip elegido, el segundo y lo editado llegan al chat al día mientras e
   const { p, contexto, guardados } = await abrir({ avance: {} })
   const clips = p.locator('.pista-escenas .clip')
   await clips.nth(2).waitFor()
-  await p.waitForLoadState('networkidle')
+  await quieto(p)
   for (const i of [1, 2]) {
     await clips.nth(i).click()
     await p.locator('.pista-escenas .clip.elegida').nth(0).waitFor()
@@ -310,7 +325,7 @@ test('el clip elegido, el segundo y lo editado llegan al chat al día mientras e
 test('con el chat escondido, su botón dice que el agente escribió, y nada más se dibuja', { skip }, async () => {
   const { p } = await abrir({ avance: {} })
   await p.locator('.pista-escenas .clip').nth(2).waitFor()
-  await p.waitForLoadState('networkidle')
+  await quieto(p)
   const boton = p.locator('.estudio-toggle-chat')
   assert.equal(await boton.getAttribute('aria-label'), 'Chat del hilo')
   assert.deepEqual(delEstudio(await escribe(p)), [0, 0, 0])
@@ -334,7 +349,7 @@ test('la línea marca la escena que nombra la herramienta del agente, y al acaba
     await p.locator(`.pista-escenas .clip.agente[data-id="${id}"]`).waitFor()
     assert.equal(await marcada.count(), 1)
   }
-  await p.waitForLoadState('networkidle')
+  await quieto(p, true)
   await aCero(p)
   // Lo que esa herramienta va contestando no cambia la escena.
   await llega({ t: 'tool_update', id: 'h-b03', delta: 'cuadro 1' }, { t: 'tool_update', id: 'h-b03', done: true })
