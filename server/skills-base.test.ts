@@ -250,13 +250,8 @@ print(json.dumps({"define_en": define_en, "rotos": rotos, "usos": usos, "rutas":
 `
 
 test('ffmpeg() se define una sola vez, en hermit.py de video-base', () => {
-  // unir.py es la única excepción: lo están cambiando otras ramas. Cuando importe el de hermit.py, sale de aquí.
-  const EXCEPCIONES = ['video-base/scripts/unir.py']
   const { define_en } = python(LECTOR, SKILLS)
-  assert.deepEqual(
-    define_en.ffmpeg.filter((f: string) => !EXCEPCIONES.includes(f)),
-    ['video-base/scripts/hermit.py']
-  )
+  assert.deepEqual(define_en.ffmpeg, ['video-base/scripts/hermit.py'])
 })
 
 test('lo que rehace una transcripción dañada está una sola vez, en la base', () => {
@@ -291,11 +286,10 @@ const PROPIAS: Record<string, Record<string, string | null>> = {
 }
 
 // Los que hoy cambian las Specs 15 y 22: su línea se arregla en la fase 12.D, cuando entren. La lista solo encoge: uno que
-// ya cumple sale de aquí. Tampoco se tocan unir.py ni la plantilla de El Diff (la afina el usuario a mano), pero cumplen.
+// ya cumple sale de aquí. Tampoco se toca la plantilla de El Diff (la afina el usuario a mano), pero cumplen.
 const POR_ARREGLAR = [
   // Ponen la base delante de su propia carpeta o de la de quien los importa.
   'publicidad/components/director.py',
-  'video-base/scripts/unir.py',
   'video-crimen/components/director.py',
   'video-documental/components/director.py',
   'video-documental/components/ev1_devices.py',
@@ -500,6 +494,29 @@ test('guardar_json escribe directo si Windows no deja reemplazar el archivo, com
   )
   assert.equal(r.texto, '{\n "b": 2\n}\n')
   assert.deepEqual(r.archivos, ['datos.json'])
+})
+
+test('guardar_json deja los permisos que tenía el archivo', { skip: process.platform === 'win32' }, () => {
+  const r = escribir(
+    [
+      'from disco import guardar_json',
+      'archivo.chmod(0o640)',
+      'guardar_json(archivo, {"b": 2})',
+      'print(json.dumps(oct(archivo.stat().st_mode & 0o777)))'
+    ].join('\n')
+  )
+  assert.equal(r.salida, '0o640')
+})
+
+test('guardar_json con ascii=True escapa lo que no es ASCII, también una ruta que no es UTF-8', () => {
+  const r = escribir(
+    [
+      'from disco import guardar_json',
+      String.raw`guardar_json(archivo, {"ruta": "ñ\udcff"}, indent=None, salto=False, ascii=True)`,
+      'print("null")'
+    ].join('\n')
+  )
+  assert.equal(r.texto, String.raw`{"ruta": "\u00f1\udcff"}`)
 })
 
 test('guardar_json avisa y no deja el temporal si tampoco puede escribir directo', () => {

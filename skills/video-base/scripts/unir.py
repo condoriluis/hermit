@@ -1080,8 +1080,10 @@ def tamano_ass(familia: str, letra: float) -> float:
     return round(letra / _em_libass(ttf), 2) if ttf.exists() else round(letra, 2)
 
 
-sys.path.insert(0, str(BASE))
-from sonido import LIMPIAR  # la limpieza del audio de los clips de Veo, de video-base
+sys.path.append(str(BASE))  # al final: esto lo importan los estilos
+from disco import guardar_json  # noqa: E402
+from hermit import ffmpeg  # noqa: E402
+from sonido import LIMPIAR  # noqa: E402  la limpieza del audio de los clips de Veo
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -1206,11 +1208,6 @@ def _etapa(nombre: str, desde: float, detalle: str = "") -> float:
     ahora = time.perf_counter()
     _linea(f"HERMIT_ETAPA: {nombre}|{ahora - desde:.3f}" + (f"|{detalle}" if detalle else ""))
     return ahora
-
-
-def ffmpeg(*args: str) -> None:
-    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fin: int = 100, etapa: str = "Procesando", cwd: Path | None = None, stdin=None) -> None:
@@ -2645,9 +2642,7 @@ class Cache:
 
     def escribir_indice(self) -> None:
         with self._candado:
-            tmp = self.carpeta / (INDICE + ".tmp")
-            tmp.write_text(json.dumps(self.indice, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.carpeta / INDICE)
+            guardar_json(self.carpeta / INDICE, self.indice, indent=None, salto=False)
 
     def limpiar(self, usados: set[str]) -> None:
         """Tras un export que acabó bien: se borra todo lo que no está en el MP4 que dejó (`usados`: tramos y audios de
@@ -2697,9 +2692,7 @@ class Whisper:
         return self.ahora[clave], False
 
     def guardar(self) -> None:
-        tmp = self.cache.ruta(WHISPER + ".tmp")
-        tmp.write_text(json.dumps(self.ahora, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.cache.ruta(WHISPER))
+        guardar_json(self.cache.ruta(WHISPER), self.ahora, indent=None, salto=False)
 
 
 def capa_paquetes(capa: Path) -> tuple[dict, list[tuple[bool, str]]]:
@@ -3151,9 +3144,7 @@ def guardar_transcripciones(revision: Path, nuevas: dict) -> None:
     """Añade o cambia lo de `nuevas` y deja lo demás: un clip que este export no oyó sigue con lo suyo."""
     if not nuevas:
         return
-    tmp = revision / (TRANSCRIPCIONES + ".tmp")
-    tmp.write_text(json.dumps({**leer_transcripciones(revision), **nuevas}, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, revision / TRANSCRIPCIONES)
+    guardar_json(revision / TRANSCRIPCIONES, {**leer_transcripciones(revision), **nuevas}, indent=None, salto=False)
 
 
 def _en_salida(bloques_: list[dict], clip, w: dict) -> tuple[float, float, bool] | None:
@@ -4129,10 +4120,9 @@ def _parar(motivo: str) -> NoReturn:
 
 def _apuntar(registro: Path, clave: str, final: Path, escenas: list[dict]) -> None:
     st = final.stat()
-    tmp = registro.with_name(registro.name + ".tmp")
-    tmp.write_text(json.dumps({"clave": clave, "salida": str(final), "tamano": st.st_size, "mtime_ns": st.st_mtime_ns,
-                               **({"escenas": escenas} if escenas else {})}), encoding="utf-8")
-    os.replace(tmp, registro)
+    # `ascii`: la ruta del MP4 puede llevar bytes que no son UTF-8.
+    guardar_json(registro, {"clave": clave, "salida": str(final), "tamano": st.st_size, "mtime_ns": st.st_mtime_ns,
+                            **({"escenas": escenas} if escenas else {})}, indent=None, salto=False, ascii=True)
 
 
 def exportar_audio(montaje: Montaje, formato: str, audio_id: str | None, extras: list[dict],
@@ -4750,7 +4740,7 @@ def main() -> None:
     if es_post:
         con_ass = bool(textos_extra) or (con_subs and bool(subs_edit))
     else:
-        (revision / "transcripcion.json").write_text(json.dumps(segmentos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        guardar_json(revision / "transcripcion.json", segmentos, salto=False)
         con_ass = con_subs or bool(textos_extra)
 
     # `fontsdir` quema las mismas fuentes de la vista previa (Inter y cía., en video-base/assets/fonts) en vez de
@@ -4765,9 +4755,10 @@ def main() -> None:
         subs_overlay = subs_edit if subs_edit is not None else (subs_auto or None)
     if subs_overlay or textos_extra:
         props_p = revision / "overlays.json"
-        props_p.write_text(json.dumps(
+        guardar_json(
+            props_p,
             props_overlays(ancho, alto, fps_salida, round(largo + 0.2, 2), formato, subs_overlay, sub_estilo, textos_extra),
-            ensure_ascii=False), encoding="utf-8")
+            indent=None, salto=False)
         candidato = revision / "overlays.mov"
         try:
             if _render_overlay(props_p, candidato) and candidato.exists():

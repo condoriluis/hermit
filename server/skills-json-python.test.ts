@@ -100,7 +100,6 @@ print(json.dumps(directas))
 const PENDIENTES: Record<string, number> = {
   'video-base/scripts/declaracion.py': 1,
   'video-base/scripts/portada_ia.py': 1,
-  'video-base/scripts/unir.py': 7,
   'video-base/scripts/vectores_vivo.py': 1,
   'video-base/scripts/voz_tts.py': 1,
   'video-base/scripts/voz_viva.py': 1,
@@ -122,6 +121,8 @@ const EXCEPCIONES: Record<string, number> = {
   'video-base/scripts/hermit.py': 2,
   'video-base/scripts/vectores_vivo.py': 1,
   'video-base/scripts/voz_viva.py': 1,
+  // Lo que se le pide a `efectos.mjs`, por una tubería.
+  'video-base/scripts/unir.py': 1,
   // El candado se crea en exclusiva (`O_EXCL`): escribirlo aparte y reemplazarlo dejaría pasar a dos.
   'video-base/scripts/candado.py': 1,
   // JSON por líneas, no un JSON.
