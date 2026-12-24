@@ -50,6 +50,9 @@ const hay =
   !spawnSync(python, ['--version']).error
 let carpeta = ''
 let unir = ''
+/** Otra app de prueba, con las tablas de las fuentes (`unirOyendo`): entran en la clave de reutilización, y la de los
+ *  proyectos que la fijan se midió sin ellas. */
+let unirConTablas = ''
 
 const ffmpeg = (...args: string[]) => {
   const r = spawnSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', ...args], { encoding: 'utf8' })
@@ -68,6 +71,13 @@ before(() => {
   for (const n of ['src', 'render.mjs', 'clave.mjs', 'package.json', 'remotion.config.ts'])
     cpSync(join(VIDEO_BASE, 'overlays', n), join(base, 'overlays', n), { recursive: true })
   unir = join(base, 'scripts', 'unir.py')
+  const conTablas = join(carpeta, 'app-con-tablas', 'skills', 'video-base')
+  cpSync(base, conTablas, { recursive: true })
+  // Los anchos y los ajustes de cada fuente, sin los TTF: el ASS mide con ellas, igual con Pillow que sin él.
+  mkdirSync(join(conTablas, 'assets', 'fonts'), { recursive: true })
+  for (const f of ['anchos.json', 'ajustes.json'])
+    cpSync(join(VIDEO_BASE, 'assets', 'fonts', f), join(conTablas, 'assets', 'fonts', f))
+  unirConTablas = join(conTablas, 'scripts', 'unir.py')
 })
 
 after(() => {
@@ -939,11 +949,6 @@ test('el audio separado de un clip se limpia de ruido como el del clip, y la mú
  * quema el ASS de respaldo, con las fuentes del sistema. Con `sinPil`, un `PIL` que no se deja importar va primero en `PYTHONPATH`.
  */
 function unirOyendo(proyecto: string, nombre: string, oye: Record<string, object[]>, sinPil = false) {
-  // Las tablas de las fuentes (anchos y ajustes de cada una), sin los TTF: el ASS mide con ellas, igual con Pillow que
-  // sin él.
-  const fuentes = join(unir, '..', '..', 'assets', 'fonts')
-  mkdirSync(fuentes, { recursive: true })
-  for (const f of ['anchos.json', 'ajustes.json']) cpSync(join(VIDEO_BASE, 'assets', 'fonts', f), join(fuentes, f))
   const codigo = [
     'import json, sys',
     'from pathlib import Path',
@@ -968,7 +973,18 @@ function unirOyendo(proyecto: string, nombre: string, oye: Record<string, object
   const r = spawnSync(
     python,
     [
-      ...['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), JSON.stringify(oye), nombre, '--estilo', 'prueba'],
+      ...[
+        '-B',
+        '-X',
+        'utf8',
+        '-c',
+        codigo,
+        join(unirConTablas, '..'),
+        JSON.stringify(oye),
+        nombre,
+        '--estilo',
+        'prueba'
+      ],
       ...['--en', proyecto, '--resolucion', '720p', '--formato', 'vertical']
     ],
     { encoding: 'utf8', cwd: proyecto, env }
@@ -1124,7 +1140,10 @@ test('un proyecto con subtítulos ya editados exporta como antes de la Spec 15.E
     'nada = Path.cwd() / "no-existe"',
     'print(unir.clave_exportar(["v", "--estilo", "prueba"], Path("."), [Path("esc-01.mp4")], "libx264", nada, nada, nada))'
   ].join('\n')
-  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8', cwd: fijo })
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unirConTablas, '..')], {
+    encoding: 'utf8',
+    cwd: fijo
+  })
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stdout.trim(), EDITADOS_DE_ANTES.clave)
 })
