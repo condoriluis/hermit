@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
 import { api } from './api'
+import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
 import { urlPieza } from './archivos'
 
@@ -26,9 +27,6 @@ export function ElegirImagen({
     api<PiezasDeTodos>('/api/piezas')
       .then((d) => setImagenes(deTipo(d.piezas, 'imagen')))
       .catch((e) => setError(mensaje(e)))
-    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar()
-    addEventListener('keydown', tecla)
-    return () => removeEventListener('keydown', tecla)
   }, [])
 
   async function elegir(i: ImagenHecha) {
@@ -47,49 +45,45 @@ export function ElegirImagen({
   const src = (i: ImagenHecha) => urlPieza(i.ruta, { t: Math.round(i.t) })
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onCerrar()}>
-      <div className="elegir-img" role="dialog" aria-modal="true" aria-label="De Mis imágenes">
-        <header className="elegir-img-head">
-          <div>
-            <h2>De Mis imágenes</h2>
-            <p className="muted small">La que elijas viaja como imagen adjunta.</p>
-          </div>
-          <button className="elegir-cerrar" title="Cerrar (Esc)" aria-label="Cerrar" onClick={onCerrar}>
-            <Icono de="cerrar" />
-          </button>
-        </header>
-        {error && <p className="bad small elegir-img-error">{error}</p>}
-        {!imagenes ? (
-          !error && (
-            <div className="elegir-img-rejilla">
-              {Array.from({ length: 8 }, (_, i) => (
-                <div key={i} className="elegir-img-tile esqueleto" />
-              ))}
-            </div>
-          )
-        ) : !imagenes.length ? (
-          <p className="elegir-img-vacio">
-            Aún no hay imágenes en «Mis imágenes»: las llena la card «Imágenes con IA».
-          </p>
-        ) : (
+    <Dialogo titulo="De Mis imágenes" clase="elegir-img" onCerrar={onCerrar}>
+      <header className="elegir-img-head">
+        <div>
+          <h2>De Mis imágenes</h2>
+          <p className="muted small">La que elijas viaja como imagen adjunta.</p>
+        </div>
+        <button className="elegir-cerrar" title="Cerrar (Esc)" aria-label="Cerrar" onClick={onCerrar}>
+          <Icono de="cerrar" />
+        </button>
+      </header>
+      {error && <p className="bad small elegir-img-error">{error}</p>}
+      {!imagenes ? (
+        !error && (
           <div className="elegir-img-rejilla">
-            {imagenes.map((i) => (
-              <button
-                key={i.ruta}
-                className={`elegir-img-tile${yendo === i.ruta ? ' yendo' : ''}`}
-                disabled={!!yendo}
-                title={i.titulo}
-                onClick={() => elegir(i)}
-              >
-                <span className="elegir-img-marco">
-                  <img src={src(i)} alt="" loading="lazy" />
-                </span>
-                <span className="elegir-img-nombre">{i.titulo}</span>
-              </button>
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className="elegir-img-tile esqueleto" />
             ))}
           </div>
-        )}
-      </div>
-    </div>
+        )
+      ) : !imagenes.length ? (
+        <p className="elegir-img-vacio">Aún no hay imágenes en «Mis imágenes»: las llena la card «Imágenes con IA».</p>
+      ) : (
+        <div className="elegir-img-rejilla">
+          {imagenes.map((i) => (
+            <button
+              key={i.ruta}
+              className={`elegir-img-tile${yendo === i.ruta ? ' yendo' : ''}`}
+              disabled={!!yendo}
+              title={i.titulo}
+              onClick={() => elegir(i)}
+            >
+              <span className="elegir-img-marco">
+                <img src={src(i)} alt="" loading="lazy" />
+              </span>
+              <span className="elegir-img-nombre">{i.titulo}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Dialogo>
   )
 }

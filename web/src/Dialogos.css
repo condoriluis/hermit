@@ -10,11 +10,13 @@
 .ghost { color: var(--muted); padding: 6px 0; text-align: left; }
 .ghost:hover:not(:disabled) { color: var(--text); }
 
-/* Modal de confirmación */
+/* El diálogo (`Dialogo.tsx`): el título y las acciones no se mueven; lo del medio se desplaza. */
 .modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: var(--shadow-fuerte); }
 .modal { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; padding: 22px 24px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 48px var(--shadow); }
 .modal.grande { width: min(640px, calc(100vw - 32px)); }
+.modal:focus { outline: none; }
 .modal > h2, .modal > .modal-actions, .modal > p.bad { flex: none; }
+.modal > h2 { overflow-wrap: anywhere; }
 .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; color: var(--muted); font-size: 13.5px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .modal-body::-webkit-scrollbar { width: 8px; }
 .modal-body::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }
@@ -24,6 +26,8 @@
 .modal h2 { margin: 0 0 8px; font-size: 17px; font-weight: 650; }
 .modal-body code { font-family: var(--mono); font-size: 12.5px; color: var(--accent); }
 .modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 16px; margin-top: 20px; }
+.modal-body:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.modal .ghost:focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .modal-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 /* Mientras un modal trabaja: la barra indeterminada bajo el contenido y el spinner del botón. */
 .modal-progreso { height: 3px; margin-top: 12px; border-radius: 99px; background: var(--line); overflow: hidden; }

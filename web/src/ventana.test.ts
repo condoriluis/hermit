@@ -39,8 +39,6 @@ const PENDIENTES: Record<string, string[]> = {
   'Redes.css': ['ventana max-width: 720px'],
   'Visor3D.tsx': ['ventana max-width: 860px'],
   'Youtube.css': ['ventana max-width: 1050px', 'ventana max-width: 700px'],
-  // Diálogos
-  'Bienvenida.css': ['ventana max-width: 720px'],
   // Estudio y chat
   'Estudio.css': ['contenedor max-width: 640px', 'contenedor max-width: 720px'],
   'Final.css': ['contenedor max-width: 680px'],

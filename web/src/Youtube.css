@@ -12,12 +12,13 @@
 .youtube-lote-acciones .boton:hover { color: var(--accent); border-color: var(--accent); }
 .youtube-calendario-dias { max-width: 100%; max-height: 150px; overflow: auto; }
 .youtube-calendario-fecha { display: flex; align-items: center; gap: 4px; }
-.youtube-revision { position: relative; width: min(1320px, calc(100vw - 48px)); height: min(920px, calc(100vh - 48px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.modal.youtube-revision { position: relative; width: min(1320px, calc(100vw - 48px)); height: min(920px, calc(100vh - 48px)); padding: 0; box-shadow: none; overflow: hidden; }
 .youtube-revision-head { display: flex; flex: none; justify-content: space-between; gap: 16px; padding: 20px 24px 14px; }
-.youtube-revision-head h2 { margin: 0 0 4px; font-size: 22px; }
+.modal .youtube-revision-head h2 { margin: 0 0 4px; font-size: 22px; font-weight: 700; }
 .youtube-revision-head p { margin: 0; font-size: 13px; }
 .youtube-revision-head > button { align-self: flex-start; padding: 4px 8px; }
-.youtube-revision-controles { display: flex; flex: none; flex-direction: column; gap: 12px; padding: 0 24px 16px; border-bottom: 1px solid var(--line); }
+/* En una ventana baja se desplazan los controles: el pie queda siempre a la vista, y la lista, con sitio. */
+.youtube-revision-controles { min-height: 0; overflow-y: auto; display: flex; flex: 0 1 auto; flex-direction: column; gap: 12px; padding: 0 24px 16px; border-bottom: 1px solid var(--line); }
 .youtube-nota { margin: 0; padding: 10px 12px; background: var(--accent-soft); border-radius: 8px; font-size: 13px; }
 .youtube-herramientas { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
 .youtube-herramientas > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -27,7 +28,7 @@
 .youtube-revision input[type=checkbox] { accent-color: var(--accent); }
 .youtube-revision :focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .youtube-revision input:disabled, .youtube-revision select:disabled, .youtube-revision textarea:disabled { opacity: 0.7; }
-.youtube-revision-lista { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px; }
+.youtube-revision-lista { flex: 1; min-height: 120px; overflow-y: auto; padding: 16px 24px; }
 .youtube-publicacion { display: grid; grid-template-columns: 22px minmax(180px, 230px) minmax(240px, 1fr) minmax(190px, 220px); align-items: start; gap: 16px; padding: 18px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
 .youtube-publicacion + .youtube-publicacion { margin-top: 12px; }
 .youtube-publicacion.seleccionada { border-color: var(--accent); }
@@ -90,9 +91,9 @@
   .youtube-portada { grid-row: span 2; }
 }
 @media (max-width: 700px) {
-  .youtube-revision { width: calc(100vw - 16px); height: calc(100vh - 16px); }
+  .modal.youtube-revision { width: calc(100vw - 16px); height: calc(100vh - 16px); max-height: none; }
   .youtube-revision-head, .youtube-revision-controles, .youtube-revision-lista, .youtube-revision-pie { padding-left: 12px; padding-right: 12px; }
-  .youtube-revision-head h2 { font-size: 18px; }
+  .modal .youtube-revision-head h2 { font-size: 18px; }
   .youtube-revision-controles { max-height: 210px; overflow-y: auto; }
   .youtube-herramientas { gap: 8px; }
   .youtube-publicacion { grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 12px; }
