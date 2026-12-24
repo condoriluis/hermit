@@ -6,11 +6,16 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import {
   type AjusteClip,
+  CURVAS_ANIM,
   type ClipRecorte,
   calcularPosiciones,
+  DURACION_POR_TRANSICION,
+  duracionTransicion,
   factorDucking,
+  PARAMS_TRANSICION,
   type PistaAudio,
   rangosDeVoz,
+  TRANSICIONES,
   vozEn
 } from '../shared/recortes.ts'
 import { enlazarAudioEnEdicion, separarAudioEnEdicion } from '../shared/recortes-acciones.ts'
@@ -61,21 +66,29 @@ after(() => {
 
 /**
  * Un proyecto de `n` clips de `seg` segundos a `fps` cuadros, cada uno con su tono, y su `recortes.json`; lo exporta en
- * modo post y devuelve los cuadros del MP4 (su MD5, en orden) y lo que dura su audio.
+ * modo post y devuelve los cuadros del MP4 (su MD5, en orden) y lo que dura su audio. Con `gris`, los clips van sin
+ * color: con FFmpeg 8 el MP4 pasa de BT.601 a BT.709, y ahí la luma de lo que sale toma algo del color, que la cuenta de
+ * una transición (hecha sobre la luma) no ve.
  */
 function exportar(
   nombre: string,
   n: number,
   seg: number,
   fps: number,
-  clips: Record<string, object>
+  clips: Record<string, object>,
+  gris = false
 ): { cuadros: string[]; audio: number; mp4: string } {
   const proyecto = join(carpeta, 'trabajo', nombre)
   mkdirSync(join(proyecto, 'clips'), { recursive: true })
   const ids = Array.from({ length: n }, (_, i) => `esc-${String(i + 1).padStart(2, '0')}`)
   for (const [i, id] of ids.entries())
     ffmpeg(
-      ...['-f', 'lavfi', '-i', `testsrc2=size=360x640:rate=${fps}:duration=${seg},hue=h=${i * 50}`],
+      ...[
+        '-f',
+        'lavfi',
+        '-i',
+        `testsrc2=size=360x640:rate=${fps}:duration=${seg},hue=h=${i * 50}${gris ? ':s=0' : ''}`
+      ],
       ...['-f', 'lavfi', '-i', `sine=f=${300 + i * 60}:d=${seg}`],
       ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'],
       join(proyecto, 'clips', `${id}.mp4`)
@@ -1156,5 +1169,370 @@ test('un clip sin keyframes arma el mismo grafo que antes', { skip: !hay }, () =
       '[v_pre0]null[v_base0]',
       '[v_base0]format=yuv420p[v0]'
     ].join(';')
+  )
+})
+
+/* ---------- Las transiciones nuevas, cada unión armada aparte (Spec 22.D1) ---------- */
+
+/**
+ * Lo que daba `unir.py` antes de la Spec 22.D1 (en eb784e0) con las 12 transiciones de xfade, una en cada unión de 13
+ * clips de 1 s, y con un proyecto sin ninguna: el mismo grafo de cada tramo y del audio. `VIEJAS` lleva `fade`,
+ * `fadeblack` y `fadewhite` sin `transicionDur`, que duran 0,4 s como siempre. Si un cambio a propósito los mueve, se
+ * vuelven a sacar del código de antes, nunca del nuevo.
+ */
+const DOCE: Record<string, object> = {
+  'esc-01': { transicion: 'fade' },
+  'esc-02': { transicion: 'fadeblack', transicionDur: 0.5 },
+  'esc-03': { transicion: 'fadewhite', transicionDur: 0.5 },
+  'esc-04': { transicion: 'dissolve' },
+  'esc-05': { transicion: 'slideleft' },
+  'esc-06': { transicion: 'slideright', transicionDur: 0.3 },
+  'esc-07': { transicion: 'slideup' },
+  'esc-08': { transicion: 'slidedown' },
+  'esc-09': { transicion: 'circleopen' },
+  'esc-10': { transicion: 'circleclose' },
+  'esc-11': { transicion: 'pixelize' },
+  'esc-12': { transicion: 'radial', transicionDur: 0.7 }
+}
+const GRAFOS_DOCE = [
+  'audio0:7df958e0be91908f',
+  'tramo0:57b14a123a6ebc5d',
+  'tramo1:cd9b63cd68ade8b0',
+  'tramo2:f00d8ce4801dab73',
+  'tramo3:30662dd496cb0a0b',
+  'tramo4:4be2b5db3045e2b9',
+  'tramo5:080e92842c1d9e2d',
+  'tramo6:d3b0aea52911c0e9',
+  'tramo7:74357ad59b6bad57',
+  'tramo8:3df77a8db988b74d',
+  'tramo9:2895f588ee89513c',
+  'tramo10:bb750c5ef7e3076e',
+  'tramo11:7111419f8ba7964d'
+]
+const GRAFOS_SIN_TRANSICION = [
+  'audio0:af9b200708a6ce7e',
+  'tramo0:a55e55c5049b9f05',
+  'tramo1:7aeffd78bb72a499',
+  'tramo2:0b52c93cf8da4881'
+]
+const VIEJAS: Record<string, object> = {
+  'esc-01': { transicion: 'fadeblack' },
+  'esc-02': { transicion: 'fadewhite' },
+  'esc-03': { transicion: 'fade' }
+}
+const GRAFOS_VIEJAS = [
+  'audio0:4c7e6edb07c82e44',
+  'tramo0:1285fd85577191e7',
+  'tramo1:f1a0106827b98622',
+  'tramo2:fc80bd892923ea02',
+  'tramo3:c685abb4ad013ad6'
+]
+const CLAVE_DOCE = '189dfadfc2d199acea209db39bcd7a14d05b1b15b7b883f948b827c64224a57b'
+
+test('las 12 transiciones de xfade, también las que salen del menú, exportan con el grafo de antes', {
+  skip: !hay
+}, () => {
+  const proyecto = join(carpeta, 'trabajo', 'doce')
+  const r = exportar('doce', 13, 1, 30, DOCE)
+  const largo = 13 - [0.4, 0.5, 0.5, 0.4, 0.4, 0.3, 0.4, 0.4, 0.4, 0.4, 0.4, 0.7].reduce((a, b) => a + b, 0)
+  sinCongelar(r, largo)
+  assert.deepEqual(grafos(proyecto), GRAFOS_DOCE)
+})
+
+test('un fadeblack, un fadewhite y un fade de antes sin su duración duran 0,4 s, con el grafo de antes', {
+  skip: !hay
+}, () => {
+  const proyecto = join(carpeta, 'trabajo', 'viejas')
+  sinCongelar(exportar('viejas', 4, 1, 30, VIEJAS), 4 - 3 * 0.4)
+  assert.deepEqual(grafos(proyecto), GRAFOS_VIEJAS)
+})
+
+test('un Zoom sin su duración dura lo suyo, 0,4 s', { skip: !hay }, () => {
+  sinCongelar(exportar('zoom-sin-dur', 2, 1, 30, { 'esc-01': { transicion: 'zoom' } }), 2 - 0.4)
+})
+
+test('un proyecto sin transiciones exporta con el grafo de antes', { skip: !hay }, () => {
+  const proyecto = join(carpeta, 'trabajo', 'sin-transicion')
+  exportar('sin-transicion', 3, 1, 30, { 'esc-02': { desde: 0.2 } })
+  assert.deepEqual(grafos(proyecto), GRAFOS_SIN_TRANSICION)
+})
+
+test('la clave de reutilización de un proyecto con las 12 transiciones es la de antes', { skip: !hay }, () => {
+  const proyecto = join(carpeta, 'trabajo', 'clave-doce')
+  mkdirSync(proyecto, { recursive: true })
+  writeFileSync(join(proyecto, 'esc-01.mp4'), 'clip uno')
+  writeFileSync(join(proyecto, 'esc-02.mp4'), 'clip dos')
+  writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify({ version: 2, clips: DOCE }))
+  const codigo = [
+    'import sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'clips = [Path("esc-01.mp4"), Path("esc-02.mp4")]',
+    'nada = Path.cwd() / "no-existe"',
+    'print(unir.clave_exportar(["v", "--estilo", "prueba"], Path("."), clips, "libx264", nada, nada, nada))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8', cwd: proyecto })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout.trim(), CLAVE_DOCE)
+})
+
+/** `curva_anim` de unir.py (y `curvaAnim` de la capa): el avance con la curva `nombre` al avance de tiempo `u`. */
+function curva(nombre: string, u: number): number {
+  const x = Math.min(1, Math.max(0, u))
+  if (nombre === 'lineal') return x
+  if (nombre === 'pausada') return x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2
+  return 1 - (1 - x) ** 3
+}
+
+/** La luma `img` desenfocada con el `gblur` de FFmpeg a una σ fija: la referencia de la σ de cada cuadro. */
+function desenfocar(img: Uint8Array, sigma: number): Uint8Array {
+  if (sigma <= 0) return img
+  // En yuv420p, como en el export: un `gray` sin rango dicho, FFmpeg 8 lo puede pasar a rango completo.
+  const yuv = new Uint8Array((ANCHO * ALTO * 3) / 2).fill(128)
+  yuv.set(img)
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', `${ANCHO}x${ALTO}`, '-i', '-'],
+      ...['-vf', `gblur=sigma=${sigma.toFixed(4)}`, '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-']
+    ],
+    { input: yuv, maxBuffer: 64 * 1024 * 1024 }
+  )
+  assert.equal(r.status, 0, r.stderr?.toString())
+  return new Uint8Array(r.stdout).slice(0, ANCHO * ALTO)
+}
+
+/** Lo que sale y lo que entra pegados y corridos `s` píxeles hacia `dir` (Empuje y Latigazo). */
+function empujado(a: Uint8Array, b: Uint8Array, dir: string, s: number): Uint8Array {
+  const sale = new Uint8Array(ANCHO * ALTO)
+  for (let j = 0; j < ALTO; j++)
+    for (let i = 0; i < ANCHO; i++) {
+      let v: number
+      if (dir === 'izquierda') v = i + s < ANCHO ? a[j * ANCHO + i + s] : b[j * ANCHO + i + s - ANCHO]
+      else if (dir === 'derecha') v = i - s >= 0 ? a[j * ANCHO + i - s] : b[j * ANCHO + i - s + ANCHO]
+      else if (dir === 'arriba') v = j + s < ALTO ? a[(j + s) * ANCHO + i] : b[(j + s - ALTO) * ANCHO + i]
+      else v = j - s >= 0 ? a[(j - s) * ANCHO + i] : b[(j - s + ALTO) * ANCHO + i]
+      sale[j * ANCHO + i] = v
+    }
+  return sale
+}
+
+/** El `fade` de xfade: lo que entra pesa `u` (truncado, como FFmpeg en 8 bits). */
+function fundido(a: Uint8Array, b: Uint8Array, u: number): Uint8Array {
+  return a.map((v, k) => Math.floor(v * (1 - u) + b[k] * u))
+}
+
+type ParamsPrueba = { dir?: string; curva?: string; fuerza?: number }
+
+/**
+ * El cuadro k de los F de la transición `tipo`, hecho a mano con las cuentas de `ventana_transicion` (unir.py) desde
+ * `a` (lo que sale) y `b` (lo que entra) en ese cuadro.
+ */
+function transicionEsperada(
+  tipo: string,
+  p: Required<ParamsPrueba>,
+  k: number,
+  F: number,
+  a: Uint8Array,
+  b: Uint8Array,
+  kSigma = k,
+  u = k / F,
+  kMovimiento = k
+) {
+  const e = curva(p.curva, kMovimiento / F)
+  const eSigma = curva(p.curva, kSigma / F)
+  const sigma = 0.04 * p.fuerza * Math.min(ANCHO, ALTO)
+  if (tipo === 'empuje' || tipo === 'latigazo') {
+    const lado = p.dir === 'izquierda' || p.dir === 'derecha' ? ANCHO : ALTO
+    const corrido = empujado(a, b, p.dir, Math.floor(e * lado + 0.5))
+    return tipo === 'empuje' ? corrido : desenfocar(corrido, sigma * 4 * eSigma * (1 - eSigma))
+  }
+  if (tipo === 'desenfoque') return fundido(desenfocar(a, sigma * eSigma), desenfocar(b, sigma * (1 - eSigma)), u)
+  if (tipo === 'zoom') {
+    const z = 1 + p.fuerza
+    return fundido(afin(a, { ...BASE, escala: 1 + (z - 1) * e }), afin(b, { ...BASE, escala: z - (z - 1) * e }), u)
+  }
+  const theta = 180 * p.fuerza * (p.dir === 'derecha' ? 1 : -1)
+  const largo = Math.max(ANCHO, ALTO) / Math.min(ANCHO, ALTO)
+  const cubre = (g: number) => Math.abs(Math.cos((g * Math.PI) / 180)) + largo * Math.abs(Math.sin((g * Math.PI) / 180))
+  const ga = theta * e
+  const gb = -theta * (1 - e)
+  return fundido(
+    afin(a, { ...BASE, rotacion: ga, escala: cubre(ga) }),
+    afin(b, { ...BASE, rotacion: gb, escala: cubre(gb) }),
+    u
+  )
+}
+
+const POR_DEFECTO: Record<string, Required<ParamsPrueba>> = {
+  empuje: { dir: 'izquierda', curva: 'suave', fuerza: 0 },
+  zoom: { dir: '', curva: 'suave', fuerza: 0.5 },
+  desenfoque: { dir: '', curva: 'suave', fuerza: 0.5 },
+  giro: { dir: 'derecha', curva: 'suave', fuerza: 0.5 },
+  latigazo: { dir: 'izquierda', curva: 'pausada', fuerza: 0.5 }
+}
+const DURA: Record<string, number> = { empuje: 0.35, zoom: 0.4, desenfoque: 0.5, giro: 0.5, latigazo: 0.25 }
+
+let corte = ''
+/** Los dos clips de 1 s de las pruebas, unidos sin transición: los cuadros 0-29 son el primero y 30-59 el segundo. */
+function deCorte(): string {
+  if (!corte) corte = exportar('tr-corte', 2, 1, 30, {}, true).mp4
+  return corte
+}
+
+/**
+ * Lo que dice un cuadro que no cuadra: su MAD contra la cuenta con lo de un cuadro antes o después (el movimiento o la
+ * σ, el peso del fundido, lo que sale y lo que entra), y contra lo que sale y lo que entra solos. Así se ve qué parte
+ * de la cuenta hace distinto un FFmpeg.
+ */
+function aQueSeParece(tipo: string, p: Required<ParamsPrueba>, k: number, F: number, k0: number, sale: Uint8Array) {
+  const a = (n: number) => luma(deCorte(), Math.max(0, Math.min(29, k0 + n)))
+  const b = (n: number) => luma(deCorte(), 30 + Math.max(0, n))
+  const prueba: [string, () => Uint8Array][] = [
+    ['movimiento k-1', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k - 1, k / F, k - 1)],
+    ['movimiento k+1', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k + 1, k / F, k + 1)],
+    ['peso (k-1)/F', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, (k - 1) / F)],
+    ['peso (k+1)/F', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, (k + 1) / F)],
+    ['sale k-1', () => transicionEsperada(tipo, p, k, F, a(k - 1), b(k))],
+    ['sale k+1', () => transicionEsperada(tipo, p, k, F, a(k + 1), b(k))],
+    ['entra k-1', () => transicionEsperada(tipo, p, k, F, a(k), b(k - 1))],
+    ['entra k+1', () => transicionEsperada(tipo, p, k, F, a(k), b(k + 1))],
+    ['solo lo que sale', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, 0)],
+    ['solo lo que entra', () => transicionEsperada(tipo, p, k, F, a(k), b(k), k, 1)]
+  ]
+  const cuenta = transicionEsperada(tipo, p, k, F, a(k), b(k))
+  for (const d of [-0.02, 0.02]) {
+    const q = { ...p, fuerza: p.fuerza + d }
+    prueba.push([`fuerza ${q.fuerza.toFixed(2)}`, () => transicionEsperada(tipo, q, k, F, a(k), b(k))])
+  }
+  // Lo que se aparta en promedio (con signo) dice si cambió el nivel; la rejilla de 4×4, dónde se aparta.
+  let sesgo = 0
+  for (let n = 0; n < sale.length; n++) sesgo += sale[n] - cuenta[n]
+  const rejilla: string[] = []
+  for (let y = 0; y < 4; y++)
+    for (let x = 0; x < 4; x++)
+      rejilla.push(mad(sale, cuenta, { x: (x * ANCHO) / 4, y: (y * ALTO) / 4, w: ANCHO / 4, h: ALTO / 4 }).toFixed(1))
+  return [
+    ...prueba.map(([n, f]) => `${n}: ${mad(sale, f()).toFixed(2)}`),
+    `sesgo: ${(sesgo / sale.length).toFixed(2)}`,
+    `rejilla: ${rejilla.join(' ')}`
+  ].join(', ')
+}
+
+/**
+ * Exporta los dos clips con la transición `tipo` (y sus ajustes `params`) y compara los cuadros `ks` de la transición
+ * con la cuenta a mano sobre los mismos cuadros del export sin transición. Da la MAD de cada uno. En los cuadros
+ * `vecinos`, además, la σ del anterior y la del siguiente se parecen menos: solo donde la σ cambia lo bastante de un
+ * cuadro al otro como para verse por encima de la compresión.
+ */
+function comoLaCuenta(nombre: string, tipo: string, params: ParamsPrueba = {}, ks?: number[], vecinos: number[] = []) {
+  const r = exportar(
+    nombre,
+    2,
+    1,
+    30,
+    { 'esc-01': { transicion: tipo, ...(Object.keys(params).length ? { transicionParams: params } : {}) } },
+    true
+  )
+  // La de la salida empieza `k0` cuadros después del primero y dura `F`: la línea de tiempo dura 2 s menos la unión.
+  const F = Math.floor(DURA[tipo] * 30 + 0.5)
+  const k0 = Math.floor((1 - DURA[tipo]) * 30 + 0.5)
+  assert.equal(r.cuadros.length, k0 + 30, `${r.cuadros.length} cuadros; con ${DURA[tipo]} s de ${tipo}: ${k0 + 30}`)
+  const p = { ...POR_DEFECTO[tipo], ...params } as Required<ParamsPrueba>
+  return (ks ?? [1, Math.floor(F / 2), F - 1]).map((k) => {
+    // Lo que sale es el cuadro k0 + k del primer clip (el último se repite si se acaba); lo que entra, el k del segundo.
+    const a = luma(deCorte(), Math.min(29, k0 + k))
+    const b = luma(deCorte(), 30 + k)
+    const sale = luma(r.mp4, k0 + k)
+    const d = mad(sale, transicionEsperada(tipo, p, k, F, a, b))
+    assert.ok(
+      d <= 2,
+      `${tipo} ${JSON.stringify(params)}, cuadro ${k} de ${F}: MAD ${d.toFixed(2)} (máximo 2)${d > 2 ? `; ${aQueSeParece(tipo, p, k, F, k0, sale)}` : ''}`
+    )
+    // La σ es la de su cuadro, no la del anterior ni la del siguiente: cada cuadro lleva la suya.
+    for (const otro of vecinos.includes(k) ? [k - 1, k + 1] : []) {
+      const dv = mad(sale, transicionEsperada(tipo, p, k, F, a, b, otro))
+      assert.ok(
+        dv > d,
+        `${tipo}, cuadro ${k}: la σ del cuadro ${otro} se parece más (${dv.toFixed(2)} ≤ ${d.toFixed(2)})`
+      )
+    }
+    return d
+  })
+}
+
+test('Empuje corre los dos clips pegados, con su curva, en las 4 direcciones', { skip: !hay }, () => {
+  comoLaCuenta('tr-empuje', 'empuje')
+  comoLaCuenta('tr-empuje-derecha', 'empuje', { dir: 'derecha', curva: 'lineal' })
+  comoLaCuenta('tr-empuje-arriba', 'empuje', { dir: 'arriba' })
+  comoLaCuenta('tr-empuje-abajo', 'empuje', { dir: 'abajo', curva: 'pausada' })
+  // Los ajustes entran en la clave del tramo de la unión (su grafo); el audio y el tramo de después no cambian.
+  const [audio, union, despues] = grafos(join(carpeta, 'trabajo', 'tr-empuje'))
+  const arriba = grafos(join(carpeta, 'trabajo', 'tr-empuje-arriba'))
+  assert.equal(arriba[0], audio)
+  assert.notEqual(arriba[1], union)
+  assert.equal(arriba[2], despues)
+})
+
+test('Zoom acerca lo que sale y aleja lo que entra mientras se funden', { skip: !hay }, () => {
+  comoLaCuenta('tr-zoom', 'zoom')
+  comoLaCuenta('tr-zoom-fuerte', 'zoom', { fuerza: 0.9, curva: 'lineal' })
+})
+
+test('Giro gira los dos sin esquinas negras, hacia los dos lados', { skip: !hay }, () => {
+  comoLaCuenta('tr-giro', 'giro')
+  comoLaCuenta('tr-giro-izquierda', 'giro', { dir: 'izquierda', fuerza: 0.25 })
+})
+
+test('Desenfoque lleva la σ de cada cuadro', { skip: !hay }, () => {
+  comoLaCuenta('tr-desenfoque', 'desenfoque', {}, [1, 4, 7, 10, 13], [1, 4, 7])
+  comoLaCuenta('tr-desenfoque-suave', 'desenfoque', { fuerza: 0.2, curva: 'pausada' })
+})
+
+test('Latigazo es un Empuje rápido con el mismo desenfoque en todas direcciones', { skip: !hay }, () => {
+  comoLaCuenta('tr-latigazo', 'latigazo', {}, [2, 3, 4, 5, 6], [2, 3, 4, 5, 6])
+  comoLaCuenta('tr-latigazo-arriba', 'latigazo', { dir: 'arriba', fuerza: 1 })
+})
+
+test('una pieza corta entre dos transiciones nuevas, o entre una nueva y una de xfade, no congela el montaje', {
+  skip: !hay
+}, () => {
+  // El clip de en medio dura 0,5 s y cada unión 0,3: su tramo lleva las dos uniones, y lo que sale de la primera sigue
+  // en la segunda (y en un xfade, que pide la base de tiempo de 1/fps).
+  for (const [nombre, primera, segunda] of [
+    ['tr-corto', 'empuje', 'zoom'],
+    ['tr-corto-xfade', 'giro', 'fade'],
+    ['tr-corto-xfade2', 'dissolve', 'latigazo']
+  ]) {
+    const r = exportar(nombre, 3, 1, 30, {
+      'esc-01': { transicion: primera, transicionDur: 0.3 },
+      'esc-02': { hasta: 0.5, transicion: segunda, transicionDur: 0.3 }
+    })
+    sinCongelar(r, 2.5 - 0.6)
+  }
+})
+
+test('lo que vale cada transición sin sus ajustes es lo mismo en unir.py y en el modelo', { skip: !hay }, () => {
+  const codigo = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'print(json.dumps({"params": unir.PARAMS_TRANSICION, "dur": unir.DURACION_POR_TRANSICION,',
+    '    "ids": sorted(unir.TRANSICIONES), "curvas": list(unir.CURVAS),',
+    '    "sin_dur": {t: unir.dur_transicion(t, None) for t in sorted(unir.TRANSICIONES)}}))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  const py = JSON.parse(r.stdout)
+  assert.deepEqual(py.params, PARAMS_TRANSICION)
+  assert.deepEqual(py.dur, DURACION_POR_TRANSICION)
+  assert.deepEqual(py.ids, [...TRANSICIONES].sort())
+  // Sin `transicionDur`, lo mismo que el modelo: 0,4 s las 12 de antes, la suya las 5 nuevas.
+  assert.deepEqual(py.sin_dur, Object.fromEntries([...TRANSICIONES].sort().map((t) => [t, duracionTransicion(t)])))
+  assert.equal(py.sin_dur.fadeblack, 0.4)
+  assert.deepEqual(
+    py.curvas,
+    CURVAS_ANIM.map((c) => c.id)
   )
 })

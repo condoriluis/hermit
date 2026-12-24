@@ -1092,8 +1092,25 @@ MINIMO = 2.0
 MIN_PEDAZO = 0.2
 # Transiciones de `recortes.json` (las de xfade de ffmpeg) y su duración; un borde sin transición elegida pasa con
 # un fundido de 20 ms — indistinguible de un corte, pero deja usar xfade en toda la cadena.
-TRANSICIONES = {"fade", "fadeblack", "fadewhite", "dissolve", "slideleft", "slideright", "slideup", "slidedown", "circleopen", "circleclose", "pixelize", "radial"}
+TRANSICIONES_XFADE = {"fade", "fadeblack", "fadewhite", "dissolve", "slideleft", "slideright", "slideup", "slidedown", "circleopen", "circleclose", "pixelize", "radial"}
+# Las de la Spec 22.D, que xfade no tiene: cada unión con una de ellas se arma aparte, solo en sus cuadros
+# (`ventana_transicion`). Sus ajustes (`transicionParams`) y lo que vale cada uno sin ellos: `dir`, hacia dónde se va lo
+# que sale (en Giro, el sentido: «derecha» es el de las agujas del reloj); `curva`, una de `CURVAS_ANIM`; `fuerza`, de 0
+# a 1. Son `PARAMS_TRANSICION` de shared/recortes.ts; `server/unir-montaje.test.ts` compara los dos.
+PARAMS_TRANSICION: dict[str, dict] = {
+    "empuje": {"dirs": ["izquierda", "derecha", "arriba", "abajo"], "dir": "izquierda", "curva": "suave"},
+    "zoom": {"curva": "suave", "fuerza": 0.5},
+    "desenfoque": {"curva": "suave", "fuerza": 0.5},
+    "giro": {"dirs": ["derecha", "izquierda"], "dir": "derecha", "curva": "suave", "fuerza": 0.5},
+    "latigazo": {"dirs": ["izquierda", "derecha", "arriba", "abajo"], "dir": "izquierda", "curva": "pausada", "fuerza": 0.5},
+}
+TRANSICIONES = TRANSICIONES_XFADE | set(PARAMS_TRANSICION)
 TRANSICION_DUR = 0.4
+# Lo que dura cada transición del menú al elegirla (decisión 5 de la Spec 22.D; `DURACION_POR_TRANSICION` de
+# shared/recortes.ts). Sin `transicionDur`, solo las 5 nuevas toman la suya; las de antes, TRANSICION_DUR.
+DURACION_POR_TRANSICION = {"fadewhite": 0.3, "fade": 0.4, "fadeblack": 0.6, "empuje": 0.35, "zoom": 0.4,
+                           "desenfoque": 0.5, "giro": 0.5, "latigazo": 0.25}
+CURVAS = ("suave", "lineal", "pausada")
 CORTE_SUTIL = 0.02
 # Un audio que sigue más allá del final del video se apaga en este rato, y acaba con él (decisión 9 de la Spec 15):
 # `amix duration=first` lo cortaría de golpe. Es `FUNDIDO_AL_FINAL` de shared/recortes.ts, la regla de la vista previa.
@@ -1489,6 +1506,21 @@ def _kf_expr(kfs: list[dict], key: str, default: float, tiempo: str = "t") -> st
     return f"if(lt({tiempo},{pts[0][0]:.3f}),{pts[0][1]:.4f},{expr})"
 
 
+def perspectiva_fija(ancho: int, alto: int, escala: str, x: str, y: str, angulo: str) -> str:
+    """El cuadro movido a tamaño fijo, el suyo (#262): `translate(x, y) scale(escala) rotate(angulo)` desde su centro,
+    sobre negro. `perspective` lleva las cuatro esquinas a su sitio en una pasada, con movimiento de menos de un píxel;
+    el borde negro de 2 px de `pad` es lo que repite fuera de la imagen. Las cuatro son expresiones de FFmpeg por cuadro
+    (`in` cuenta desde 1): `x` e `y` en partes del cuadro y `angulo` en radianes."""
+    mx, my = ancho / 2 + 2, alto / 2 + 2  # la mitad del cuadro con su borde
+    esquinas = []
+    for n, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+        px, py = sx * mx, sy * my
+        esquinas.append(f"x{n}='{mx}+({x})*{ancho}+({escala})*({px}*cos({angulo})-({py})*sin({angulo}))'")
+        esquinas.append(f"y{n}='{my}+({y})*{alto}+({escala})*({px}*sin({angulo})+({py})*cos({angulo}))'")
+    return (f"pad={ancho + 4}:{alto + 4}:2:2:black,perspective={':'.join(esquinas)}"
+            f":sense=destination:eval=frame:interpolation=linear,crop={ancho}:{alto}:2:2")
+
+
 def _filtro_visual(filtro: str, inten: float) -> str:
     """Cadena ffmpeg para presets visuales/color con intensidad configurable (0..1)."""
     k = max(0.0, min(1.0, inten))
@@ -1531,10 +1563,13 @@ class Montaje:
     cuadros: list[int]
     arranque: list[int]
     funde: list[int]
-    bordes: list[tuple[str, float]] | None
+    # Cada unión: su transición, lo que dura y sus ajustes ya resueltos (`params_transicion`; vacíos en las de xfade).
+    bordes: list[tuple[str, float, dict]] | None
     fps: int
     # El audio: las entradas de FFmpeg, el grafo y su salida.
     audio: tuple[list[str], str, str]
+    # El tamaño de la salida: el de los cuadros de las transiciones que se arman aparte (`ventana_transicion`).
+    tamano: tuple[int, int] = (0, 0)
 
     @property
     def total(self) -> int:
@@ -1546,7 +1581,7 @@ class Montaje:
 ENTRADA = "@E@"
 
 
-def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: list[tuple[str, float]] | None, ancho: int, alto: int, audios: list[dict] | None = None, audios_extra: list[dict] | None = None, voz_rangos: list[tuple[float, float]] | None = None, piezas_meta: list[dict] | None = None, fps_salida: int = FPS, limpiar_audio: bool = True, fondo: float = 0.0) -> Montaje:
+def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: list[tuple[str, float, dict]] | None, ancho: int, alto: int, audios: list[dict] | None = None, audios_extra: list[dict] | None = None, voz_rangos: list[tuple[float, float]] | None = None, piezas_meta: list[dict] | None = None, fps_salida: int = FPS, limpiar_audio: bool = True, fondo: float = 0.0) -> Montaje:
     """El montaje: todos al mismo tamaño, fps y audio. `partes[i]` son los tramos del clip i que quedan, en segundos de su
     fuente (los pedazos que dejó el editor tras recortar): se sueldan en orden y luego los clips van uno tras otro.
     Un clip sin audio va con silencio. Con `bordes`, la unión es una cadena xfade/acrossfade; sin ella, concat.
@@ -1743,14 +1778,7 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             x_ex = _kf_expr(kfs, "x", 0.0, tiempo)
             y_ex = _kf_expr(kfs, "y", 0.0, tiempo)
             a_ex = f"({_kf_expr(kfs, 'rotacion', 0.0, tiempo)})*PI/180"
-            mx, my = ancho / 2 + 2, alto / 2 + 2  # la mitad del cuadro con su borde
-            esquinas = []
-            for n, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
-                px, py = sx * mx, sy * my
-                esquinas.append(f"x{n}='{mx}+({x_ex})*{ancho}+({es_ex})*({px}*cos({a_ex})-({py})*sin({a_ex}))'")
-                esquinas.append(f"y{n}='{my}+({y_ex})*{alto}+({es_ex})*({px}*sin({a_ex})+({py})*cos({a_ex}))'")
-            cadena += (f",pad={ancho + 4}:{alto + 4}:2:2:black,perspective={':'.join(esquinas)}"
-                       f":sense=destination:eval=frame:interpolation=linear,crop={ancho}:{alto}:2:2")
+            cadena += f",{perspectiva_fija(ancho, alto, es_ex, x_ex, y_ex, a_ex)}"
         if funde:
             # La opacidad sobre negro: Y = 16 + op × (Y − 16) y U, V ≈ 128 + op × (U − 128), con `eq` por cuadro. Su luma
             # sale de una tabla de 256 valores, 256 × (c × (Y / 255 − 0,5) + 0,5 + b) truncado, solo si `gamma` no es 1:
@@ -1921,7 +1949,7 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         negro = [f"color=c=black:s={ancho}x{alto}:d={max(fondo, 0.01):.3f}:r={fps_salida},format=yuv420p[v0]"]
         cuadros_fondo = math.ceil(Fraction(f"{max(fondo, 0.01):.3f}") * fps_salida)
         return Montaje([None], [negro], [negro], [cuadros_fondo], [0], [0], None, fps_salida, audio)
-    return Montaje(list(clips), video, cabezas, cuadros, arranque, funde, bordes, fps_salida, audio)
+    return Montaje(list(clips), video, cabezas, cuadros, arranque, funde, bordes, fps_salida, audio, (ancho, alto))
 
 
 def _vacio(etiqueta: str, cuadros: int, fps: int) -> str:
@@ -1961,6 +1989,151 @@ def tramos(m: Montaje) -> list[Tramo]:
     return out
 
 
+# --- Las transiciones nuevas (Spec 22.D1) -------------------------------------------------------------------------
+# xfade no tiene Empuje, Zoom, Desenfoque, Giro ni Latigazo, y sus expresiones a mano tardan de 0,5 a 3,5 s por cuadro.
+# Una unión con una de ellas se arma aparte (decisión 1 de la Spec 22.D): lo que sale y lo que entra se parten donde
+# empieza y acaba la transición, sus cuadros se hacen con filtros de FFmpeg de siempre (`ventana_transicion`) y las tres
+# partes se vuelven a juntar (`union_compuesta`). Da los mismos cuadros que xfade en su lugar: la transición va del
+# cuadro `arranque` de la que entra y dura `funde` cuadros. En el cuadro k de los F de la transición, el avance es
+# u = k / F (el de xfade) y e = curva(u) con la curva elegida (`curva_anim`, las de `CURVAS_ANIM`). Con W × H el cuadro
+# y m = min(W, H):
+# - Empuje: lo que sale y lo que entra, pegados, se corren round(e × W) píxeles (o × H) hacia `dir`.
+# - Latigazo: un Empuje (con curva Pausada si no se elige otra) y desenfoque gaussiano igual en todas direcciones
+#   (decisión 9) de σ = 0,04 × fuerza × m × 4e(1 − e): nada al empezar y al acabar, el máximo a la mitad.
+# - Zoom: lo que sale crece de 1 a Z = 1 + fuerza, lo que entra baja de Z a 1, y se funden (lo que entra pesa u).
+# - Giro: lo que sale gira θ × e y lo que entra viene de −θ × (1 − e), con θ = 180° × fuerza hacia `dir`, cada uno con
+#   la escala justa para que no se vean esquinas negras, |cos a| + (lado largo / lado corto) × |sin a|, y se funden.
+# - Desenfoque: lo que sale se desenfoca hasta σ = 0,04 × fuerza × m × e, lo que entra viene de σ × (1 − e), y se funden.
+# El audio de la unión es el `acrossfade` de siempre.
+
+
+def dur_transicion(tipo: str, valor) -> float:
+    """Lo que dura una transición: su `transicionDur`, o sin él lo de su tipo si es de las 5 nuevas
+    (`DURACION_POR_TRANSICION`) y TRANSICION_DUR si es de las de antes: un proyecto viejo exporta igual
+    (`duracionTransicion` de shared/recortes.ts)."""
+    try:
+        v = float(valor or 0)
+    except (TypeError, ValueError):
+        v = 0.0
+    if v > 0:
+        return v
+    return DURACION_POR_TRANSICION[tipo] if tipo in PARAMS_TRANSICION else TRANSICION_DUR
+
+
+def params_transicion(tipo: str, crudo) -> dict:
+    """Los ajustes de una transición nueva, validados como `normalizarParamsTransicion` y con lo que falte por defecto
+    (`PARAMS_TRANSICION`). Las de xfade no llevan ninguno."""
+    base = PARAMS_TRANSICION.get(tipo)
+    if base is None:
+        return {}
+    c = crudo if isinstance(crudo, dict) else {}
+    out = {k: v for k, v in base.items() if k != "dirs"}
+    if c.get("dir") in base.get("dirs", []):
+        out["dir"] = c["dir"]
+    if c.get("curva") in CURVAS:
+        out["curva"] = c["curva"]
+    if "fuerza" in base and _es_numero(c.get("fuerza")):
+        out["fuerza"] = round(max(0.0, min(1.0, float(c["fuerza"]))), 2)
+    return out
+
+
+def _curva_expr(curva: str, u: str) -> str:
+    """`curva_anim` como expresión de FFmpeg de `u`, que va de 0 a menos de 1 en los cuadros de una transición."""
+    if curva == "lineal":
+        return f"({u})"
+    if curva == "pausada":
+        return f"if(lt({u},0.5),4*pow({u},3),1-pow(2-2*({u}),3)/2)"
+    return f"(1-pow(1-({u}),3))"
+
+
+def _desenfoque(entra: str, sale: str, nombre: str, sigmas: list[float], fps: int) -> list[str]:
+    """`gblur` con su σ de cada cuadro, de `[entra]` a `[sale]`: cada cuadro sale por su lado (`split` y `trim`), con su
+    propio `gblur`, y `concat` los vuelve a juntar. Así no depende de en qué orden pase FFmpeg los comandos de `sendcmd` y
+    los cuadros, que puede cambiar de una versión a otra. Sin σ, el cuadro pasa tal cual."""
+    F = len(sigmas)
+    filtros = [f"[{entra}]split={F}{''.join(f'[{nombre}{k}]' for k in range(F))}"]
+    for k, s in enumerate(sigmas):
+        blur = f",gblur=sigma={s:.4f}:sigmaV={s:.4f}" if s > 0 else ""
+        filtros.append(f"[{nombre}{k}]trim=start_frame={k}:end_frame={k + 1},setpts=PTS-STARTPTS{blur}[{nombre}{k}t]")
+    filtros.append(f"{''.join(f'[{nombre}{k}t]' for k in range(F))}concat=n={F}:v=1:a=0,settb=1/{fps},setpts=N[{sale}]")
+    return filtros
+
+
+def ventana_transicion(tipo: str, p: dict, cuadros: int, ancho: int, alto: int, fps: int, a: str, b: str,
+                       sale: str, j: int) -> list[str]:
+    """Los cuadros de la transición `tipo` (con sus ajustes `p` ya resueltos), de los `cuadros` de lo que sale (`[a]`) y
+    los de lo que entra (`[b]`) a `[sale]`. Las cuentas están arriba; `j` hace únicos los nombres de la unión."""
+    F = cuadros
+    curva = p["curva"]
+    sigma_max = 0.04 * float(p.get("fuerza", 0.0)) * min(ancho, alto)
+    filtros = [f"[{a}]format=yuv420p[t{j}a]", f"[{b}]format=yuv420p[t{j}b]"]
+    if tipo in ("empuje", "latigazo"):
+        d = p["dir"]
+        horizontal = d in ("izquierda", "derecha")
+        lado = ancho if horizontal else alto
+        desp = f"floor({_curva_expr(curva, f'n/{F}')}*{lado}+0.5)"
+        # Hacia la izquierda (o arriba) lo que entra va detrás de lo que sale; hacia el otro lado, delante.
+        primero, segundo, pos = (f"t{j}a", f"t{j}b", desp) if d in ("izquierda", "arriba") else (f"t{j}b", f"t{j}a", f"{lado}-{desp}")
+        lugar = f"x='{pos}':y=0" if horizontal else f"x=0:y='{pos}'"
+        pila = f"[{primero}][{segundo}]{'hstack' if horizontal else 'vstack'}=inputs=2,crop={ancho}:{alto}:{lugar}:exact=1"
+        if tipo == "empuje":
+            filtros.append(f"{pila},format=yuv420p[{sale}]")
+            return filtros
+        sigmas = [sigma_max * 4 * e * (1 - e) for e in (curva_anim(curva, k / F) for k in range(F))]
+        filtros.append(f"{pila}[t{j}p]")
+        filtros.extend(_desenfoque(f"t{j}p", f"t{j}d", f"t{j}l", sigmas, fps))
+        filtros.append(f"[t{j}d]format=yuv420p[{sale}]")
+        return filtros
+    if tipo == "desenfoque":
+        es = [curva_anim(curva, k / F) for k in range(F)]
+        filtros.extend(_desenfoque(f"t{j}a", f"t{j}c", f"t{j}s", [sigma_max * e for e in es], fps))
+        filtros.extend(_desenfoque(f"t{j}b", f"t{j}e", f"t{j}r", [sigma_max * (1 - e) for e in es], fps))
+    else:
+        e = _curva_expr(curva, f"(in-1)/{F}")  # `perspective` cuenta los cuadros desde 1
+        if tipo == "zoom":
+            z = 1 + float(p["fuerza"])
+            lados = [(f"(1+{z - 1:.4f}*{e})", "0"), (f"({z:.4f}-{z - 1:.4f}*{e})", "0")]
+        else:  # giro
+            theta = math.pi * float(p["fuerza"]) * (1 if p["dir"] == "derecha" else -1)
+            largo = max(ancho, alto) / min(ancho, alto)
+            angulos = [f"({theta:.6f}*{e})", f"({-theta:.6f}*(1-{e}))"]
+            lados = [(f"(abs(cos({g}))+{largo:.6f}*abs(sin({g})))", g) for g in angulos]
+        for (escala, angulo), de, a_ in zip(lados, (f"t{j}a", f"t{j}b"), (f"t{j}c", f"t{j}e")):
+            filtros.append(f"[{de}]{perspectiva_fija(ancho, alto, escala, '0', '0', angulo)}[{a_}]")
+    # Los dos se funden con el `fade` de xfade: lo que entra pesa u en el cuadro k.
+    filtros.append(f"[t{j}c][t{j}e]xfade=transition=fade:duration={F / fps:.6f}:offset=0,format=yuv420p[{sale}]")
+    return filtros
+
+
+def union_compuesta(m: Montaje, i: int, acc: str, lado: str, k: int, cabeza: bool, tipo: str, p: dict) -> list[str]:
+    """La unión con la pieza i, en el lugar de un xfade y a `[x{i}]`: lo de antes de la transición (`k` cuadros de
+    `[acc]`), sus `funde` cuadros (`ventana_transicion`) y lo que sigue de `[lado]`; si `lado` es la cabeza del tramo, ya
+    trae solo los cuadros de la transición. El `concat` cuenta el tiempo en microsegundos: vuelve a la base de 1/fps, la
+    de un xfade que venga detrás."""
+    F = m.funde[i - 1]
+    ancho, alto = m.tamano
+    filtros, partes = [], []
+    if k > 0:
+        filtros.append(f"[{acc}]split[x{i}p][x{i}q]")
+        filtros.append(f"[x{i}p]trim=end_frame={k}[x{i}a]")
+        partes.append(f"[x{i}a]")
+        filtros.append(f"[x{i}q]trim=start_frame={k}:end_frame={k + F},setpts=PTS-STARTPTS[x{i}s]")
+    else:
+        filtros.append(f"[{acc}]trim=end_frame={F},setpts=PTS-STARTPTS[x{i}s]")
+    entra = lado
+    if not cabeza:
+        filtros.append(f"[{lado}]split[x{i}r][x{i}t]")
+        filtros.append(f"[x{i}r]trim=end_frame={F}[x{i}e]")
+        filtros.append(f"[x{i}t]trim=start_frame={F},setpts=PTS-STARTPTS[x{i}d]")
+        entra = f"x{i}e"
+    filtros.extend(ventana_transicion(tipo, p, F, ancho, alto, m.fps, f"x{i}s", entra, f"x{i}v", i))
+    partes.append(f"[x{i}v]")
+    if not cabeza:
+        partes.append(f"[x{i}d]")
+    filtros.append(f"{''.join(partes)}concat=n={len(partes)}:v=1:a=0,settb=1/{m.fps}[x{i}]")
+    return filtros
+
+
 def grafo_tramo(m: Montaje, t: Tramo) -> tuple[list[Path], str]:
     """Las entradas de FFmpeg y el grafo que da la imagen del tramo `t` (a `[vt]`, desde su tiempo 0): las mismas cadenas
     de cada pieza y los mismos fundidos que en la cadena entera, con sus tiempos contados desde la primera pieza del
@@ -1985,8 +2158,11 @@ def grafo_tramo(m: Montaje, t: Tramo) -> tuple[list[Path], str]:
             filtros.append(f"[v{i}]trim=end_frame={m.funde[i - 1]}[vc{i}]")
             lado = f"vc{i}"
         if m.bordes is not None:
-            tipo, dur = m.bordes[i - 1]
-            filtros.append(f"[{acc}][{lado}]xfade=transition={tipo}:duration={dur:.3f}:offset={(m.arranque[i] - m.arranque[p0]) / m.fps:.6f}[x{i}]")
+            tipo, dur, ajustes = m.bordes[i - 1]
+            if tipo in PARAMS_TRANSICION:
+                filtros.extend(union_compuesta(m, i, acc, lado, m.arranque[i] - m.arranque[p0], i == t.cabeza, tipo, ajustes))
+            else:
+                filtros.append(f"[{acc}][{lado}]xfade=transition={tipo}:duration={dur:.3f}:offset={(m.arranque[i] - m.arranque[p0]) / m.fps:.6f}[x{i}]")
             acc = f"x{i}"
     filtros.append(f"[{acc}]trim=start_frame={t.desde - m.arranque[p0]}:end_frame={t.hasta - m.arranque[p0]},setpts=PTS-STARTPTS[vt]")
     return entradas, ";".join(filtros)
@@ -3603,7 +3779,9 @@ def main() -> None:
     for i, (c, cid) in enumerate(zip(clips, clip_ids)):
         r = recortes.get(cid) or {}
         if r.get("congelarEn") is not None:
-            piezas.append({"clip": i, "cid": cid, "segs": partes[i], "transicion": str(r.get("transicion") or ""), "transicionDur": float(r.get("transicionDur") or TRANSICION_DUR)})
+            tr = str(r.get("transicion") or "")
+            piezas.append({"clip": i, "cid": cid, "segs": partes[i], "transicion": tr, "transicionDur": dur_transicion(tr, r.get("transicionDur")),
+                           "transicionParams": r.get("transicionParams")})
             continue
         puntos = []
         for x in r.get("cortes") or []:
@@ -3613,8 +3791,9 @@ def main() -> None:
                 continue
             if 0.001 < t < duracion(c) - 0.001:
                 tr = str((x or {}).get("transicion") or "")
-                td = float((x or {}).get("transicionDur") or TRANSICION_DUR)
-                puntos.append({"t": t, "transicion": tr if tr in TRANSICIONES else "", "transicionDur": max(0.15, min(2.0, td))})
+                td = dur_transicion(tr, (x or {}).get("transicionDur"))
+                puntos.append({"t": t, "transicion": tr if tr in TRANSICIONES else "", "transicionDur": max(0.15, min(2.0, td)),
+                               "transicionParams": (x or {}).get("transicionParams")})
         puntos.sort(key=lambda x: x["t"])
         # Los tramos partidos en los cortes que caen dentro: el pedazo que acaba en un corte cierra su bloque.
         atomos = []
@@ -3624,28 +3803,31 @@ def main() -> None:
             for k, p in enumerate(pts + [None]):
                 b = p["t"] if p else e
                 if b - prev >= MIN_PEDAZO:
-                    atomos.append([prev, b, p["transicion"] if p else None, p["transicionDur"] if p else None])
+                    atomos.append([prev, b, p])
                 prev = b
         bloques_clip = []
         nuevo = True
-        for a, b, tr, td in atomos:
+        for a, b, p in atomos:
             if nuevo:
-                bloques_clip.append({"segs": [], "tr": None, "td": TRANSICION_DUR})
+                bloques_clip.append({"segs": [], "corte": None})
                 nuevo = False
             bloques_clip[-1]["segs"].append([a, b])
-            if tr is not None:
-                bloques_clip[-1]["tr"] = tr
-                bloques_clip[-1]["td"] = td or TRANSICION_DUR
+            if p is not None:
+                bloques_clip[-1]["corte"] = p
                 nuevo = True
         trans_clip = str(r.get("transicion") or "")
-        td_clip = max(0.15, min(2.0, float(r.get("transicionDur") or TRANSICION_DUR)))
+        # El borde tras el último bloque es el del clip; el de cada uno de los otros, el de su corte.
+        del_clip = {"transicion": trans_clip, "transicionDur": max(0.15, min(2.0, dur_transicion(trans_clip, r.get("transicionDur")))),
+                    "transicionParams": r.get("transicionParams")}
         for k, bq in enumerate(bloques_clip):
+            borde = bq["corte"] if k < len(bloques_clip) - 1 and bq["corte"] is not None else del_clip
             piezas.append({
                 "clip": i,
                 "cid": cid,
                 "segs": bq["segs"],
-                "transicion": bq["tr"] if k < len(bloques_clip) - 1 else trans_clip,
-                "transicionDur": bq["td"] if k < len(bloques_clip) - 1 else td_clip,
+                "transicion": borde["transicion"],
+                "transicionDur": borde["transicionDur"],
+                "transicionParams": borde["transicionParams"],
             })
 
     duras = []
@@ -3704,7 +3886,7 @@ def main() -> None:
     for i, p in enumerate(piezas[:-1]):
         t = p["transicion"]
         if t in TRANSICIONES:
-            tipos[i], trans[i] = t, max(0.15, min(2.0, float(p.get("transicionDur") or TRANSICION_DUR)))
+            tipos[i], trans[i] = t, max(0.15, min(2.0, dur_transicion(t, p.get("transicionDur"))))
     hay_trans = False
     for i in range(len(piezas) - 1):
         tope = min(duras[i], duras[i + 1]) - 0.2
@@ -3727,7 +3909,8 @@ def main() -> None:
         S.append(acc - t)
         acc = acc - t + duras[i]
     # Los bordes para `unir`: solo si alguna transición quedó; los que no la tienen pasan con el fundido mínimo.
-    bordes = [(tipos[i] or "fade", trans[i] or CORTE_SUTIL) for i in range(len(piezas) - 1)] if hay_trans else None
+    bordes = [(tipos[i] or "fade", trans[i] or CORTE_SUTIL, params_transicion(tipos[i] or "", piezas[i].get("transicionParams")))
+              for i in range(len(piezas) - 1)] if hay_trans else None
 
     segmentos, renglones = [], []
     # Las notas por clip: dónde empieza y cuánto dura en la salida, y sus tramos para `recorte_txt`.
