@@ -756,7 +756,7 @@ export function posiciones(
       nombre: nombreDeClip(e.c.nombre, ajustes),
       desde: S[i],
       hasta: S[i] + e.d,
-      title: `${e.c.nombre} · ${fmt(e.c.duracion)} de clip, ${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,
+      title: `${e.c.nombre} · ${e.c.tipo === 'imagen' ? '' : `${fmt(e.c.duracion)} de clip, `}${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,
       ...(fuente ? { tira: { ...fuente, segs: e.segs, reversa: e.reversa, congelarEn: e.congelarEn } } : {}),
       ...(badges ? { badge: badges } : {}),
       // Una foto se ve en su bloque, repetida a lo largo, como la tira de un video (Spec 15.I).
