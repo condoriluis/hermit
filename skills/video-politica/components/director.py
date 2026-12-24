@@ -29,6 +29,7 @@ sys.path.insert(0, str(AQUI))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from comp import Comp, esc, fr  # noqa: E402
 from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
+from declaracion import caja  # noqa: E402
 
 # El titular de alerta: la medida del ASS viejo (0,52 del cuerpo de los subtítulos), centrado arriba al 4,5 %
 # del alto — el alignment 8 con su MarginV.
@@ -113,7 +114,7 @@ def titular(c: Comp, k: int, e: dict, ancho: int, alto: int, z: int = 5):
         return
     vertical = alto > ancho
     letra = round(ancho * 0.066) if vertical else round(alto * 0.078)
-    tam = round(letra * TITULAR_DE_LETRA)
+    tam = tam_estilo = round(letra * TITULAR_DE_LETRA)
     contorno = max(round(letra * 0.07), 1)
     sombra = max(round(letra * 0.04), 1)
     margen = round(alto * TITULAR_MARGEN)
@@ -128,8 +129,10 @@ def titular(c: Comp, k: int, e: dict, ancho: int, alto: int, z: int = 5):
             tam = max(round(tam * (util - 2 * contorno) / ancho_texto), 14)
     except Exception:
         pass
+    # Su caja (`caja`) es la misma de la medida de arriba: el marco sin sus márgenes ni el contorno, en una línea.
     inner = (f'<div class="pol-titular" style="font-size:{tam}px;top:{margen}px;'
-             f'--pol-titular-contorno:{contorno}px;--pol-titular-sombra:{sombra}px">{esc(texto)}</div>')
+             f'--pol-titular-contorno:{contorno}px;--pol-titular-sombra:{sombra}px"'
+             f'{caja(ancho - 120 - 2 * contorno, tam_estilo, "Archivo Black")}>{esc(texto)}</div>')
     c.clip(e["t0"], e["t1"], inner, z, pieza="titular")
 
 
@@ -140,6 +143,8 @@ def subtitulos(c: Comp, segmentos: list, W: int, H: int, z: int = 85):
     Archivo Black real y pasa a otra línea lo que no cabe en el marco: el cuerpo es siempre el mismo en todos
     los subtítulos y ninguna línea se sale del cuadro. Cada palabra va coloreada por su contenido (cifra en
     amarillo, alarma en rojo, resto en blanco con contorno negro). `segmentos` es la transcripción de la voz.
+    Cada palabra va en su `<span>`, separadas por su espacio: es una pieza de texto, y una línea que el Editor
+    cambia pone cada palabra nueva en su sitio sin pegarla a la de al lado (las sin color juntas eran una sola).
     """
     if not segmentos:
         return
@@ -162,14 +167,15 @@ def subtitulos(c: Comp, segmentos: list, W: int, H: int, z: int = 85):
                 continue
             plano = w.upper()
             clase = clase_palabra(plano)
-            partes.append(f'<span class="{clase}">{esc(plano)}</span>' if clase else esc(plano))
+            partes.append(f'<span class="{clase}">{esc(plano)}</span>' if clase else f'<span>{esc(plano)}</span>')
         if not partes:
             continue
         t0, t1 = g[0][0], g[-1][1]
         if t1 - t0 < 1.0 / c.fps:
             continue
         inner = (f'<div class="pol-subs" style="font-size:{letra}px;bottom:{margen}px;'
-                 f'--pol-contorno:{contorno}px;--pol-sombra:{sombra}px">{" ".join(partes)}</div>')
+                 f'--pol-contorno:{contorno}px;--pol-sombra:{sombra}px"{caja(W - 120, letra, "Archivo Black")}>'
+                 f'{" ".join(partes)}</div>')
         c.clip(t0, t1, inner, z, pieza="subtitulo")
 
 
@@ -193,7 +199,9 @@ def armar(escenas_t: list[dict], proyecto: Path, ancho: int, alto: int,
 
 def _armar(escenas_t: list[dict], proyecto: Path, ancho: int, alto: int,
           total: float, audio: str | None, segmentos: list | None, sonido: dict | None) -> dict:
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto)
+    # `editables`: la plantilla funde lo que el Editor cambia en el titular y en cada línea de subtítulos
+    # (`public/edicion.json` → `capas`), así que la edición los declara editables.
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="pol")
     for k, e in enumerate(escenas_t):
         t0, t1 = e["t0"], e["t1"]
         c.escena(f"Escena {k + 1}", t0, t1)

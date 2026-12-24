@@ -193,29 +193,49 @@ referencias.
    Las `dudoso` y `sin medir` no se repiten: se dicen en la entrega.
 7. **Montaje.** `python <base>/scripts/unir.py <nombre> --estilo <estilo> --formato <formato>` se corre desde la
    carpeta del proyecto. Transcribe cada clip y le corta el final muerto: Veo deja de 1 a 2 s en que nadie habla ni
-   se mueve, y se corta a 0,35 s de su última palabra. **Nunca `--sin-recortar` ni `--duracion` para «llegar» a los
-   segundos pedidos**: el aire muerto dentro del clip no es duración, es el silencio que hace feo el video; la
-   duración la da el guion (más escenas o líneas con más contenido, no clips más largos). `--duracion` solo sirve
-   para recortar el sobra final cuando los clips ya pasan de largo. Si en un clip pasa algo tras la última palabra
-   (un golpe, un grito, la cara del remate), ese corte se lo come: mide dónde acaba (el volumen cada medio segundo
-   y una hoja del final del clip) y pasa `--hasta <NN>=<s>`. Luego une los clips en orden, masteriza el audio a −14 LUFS y pone los
-   subtítulos en bloques de hasta tres palabras, con la más larga en amarillo (`--sin-subtitulos` si el usuario
-   no los quiere). Si `unir.py` para con «Escenas que no dicen lo del guion», una escena dijo otra cosa:
-   regenera ese clip con el prompt corregido (o con la línea más corta) y vuelve a unir;
-   `revision/sospechosas.txt` dice qué se esperaba y qué se oyó. Si están bien de verdad, `--forzar`. Mira
-   `revision/transcripcion.txt` contra el guion y una hoja del video (`node <base>/scripts/hoja.mjs
-   out/<estilo>-<nombre>.mp4 revision/hoja.png --cada 2`). Si un clip dice otra cosa, habla con la voz de otro,
-   cambia a un personaje o trae texto, repítelo una vez con el prompt corregido. Repetirlo gasta otra vez: si
-   sigue mal, déjalo y díselo al usuario. Al final,
+   se mueve, y se corta a 0,35 s de su última palabra. Luego une los clips en orden, masteriza el audio a −14 LUFS y
+   pone los subtítulos en bloques de hasta tres palabras, con la más larga en amarillo.
+   **Lo que decides va en el proyecto, no en banderas.** «Rearmar» y «Exportar» del Editor corren otra vez `unir.py`
+   solo con lo guardado en `recortes.json`: una bandera que pasaste a mano se pierde en el siguiente rearme. Cada
+   decisión se guarda con el MCP `editor` (abajo) o en su campo de `recortes.json`, y luego corres `unir.py` sin
+   bandera:
+   - **Dónde acaba un clip.** Si en un clip pasa algo tras la última palabra (un golpe, un grito, la cara del remate),
+     el corte se lo come: mide dónde acaba (el volumen cada medio segundo y una hoja del final del clip) y guarda su
+     fin con `trim`: `{ "tipo": "trim", "clipId": "esc-<NN>", "hasta": <s> }`. El `hasta` manda sobre el corte
+     automático.
+   - **Un clip sin recortar** es `hasta` igual a su `duracion` (la que da `timeline_leer`). Nunca para «llegar» a los
+     segundos pedidos: el aire muerto dentro del clip no es duración, es el silencio que hace feo el video; la
+     duración la da el guion (más escenas o líneas con más contenido, no clips más largos).
+   - **Sin subtítulos**, si el usuario no los quiere: `"subtitulos": []` en `recortes.json` (todavía no hay acción
+     para eso). Si el archivo no existe, se crea con `{ "version": 2, "clips": {}, "subtitulos": [] }`; si existe, se
+     le añade solo esa clave.
+   - **El largo total pedido**, solo para recortar lo que sobra al final cuando los clips ya pasan de largo: se
+     traduce una vez al `hasta` del último clip. El `total` de `timeline_leer` dice cuánto sobra; si sobra más que
+     todo ese clip, se quita con `delete` y lo que queda sale del `hasta` del nuevo último. No hay un campo aparte
+     para el largo: queda en esos `hasta`, y `--duracion` no se usa para armar el video.
+   Si `unir.py` para con «Escenas que no dicen lo del guion», una escena dijo otra cosa: regenera ese clip con el
+   prompt corregido (o con la línea más corta) y vuelve a unir; `revision/sospechosas.txt` dice qué se esperaba y
+   qué se oyó. Si están bien de verdad, `--forzar`. Solo para cuando tú corres `unir.py`: el «Exportar» del Editor y
+   tu acción `render` no se detienen, y al acabar avisan de esas escenas (en `escenas` de `timeline_estado`: qué pide
+   el guion y qué se oyó). Si ves ese aviso, trátalo igual: regenera lo que se pueda. En la entrega dile al usuario
+   qué escenas quedaron distintas y que el Editor se lo avisará al exportar. Mira `revision/transcripcion.txt` contra el
+   guion y una hoja del video (`node <base>/scripts/hoja.mjs out/<estilo>-<nombre>.mp4 revision/hoja.png --cada
+   2`). Si un clip dice otra cosa, habla con la voz de otro, cambia a un personaje o trae texto, repítelo una vez
+   con el prompt corregido. Repetirlo gasta otra vez: si sigue mal, déjalo y díselo al usuario. Al final,
    `node <base>/scripts/comprobar.mjs out/<estilo>-<nombre>.mp4 --duracion <s> --fps 30 --tamano <1080x1920 o
-   1920x1080>`. Listo cuando pasa y cada escena dice lo del guion.
-   **Recortes a mano.** El usuario puede recortar los clips él mismo desde «Mis videos» → «Recortar»: sus ajustes
-   viven en `recortes.json` de la carpeta del proyecto —por clip, `desde` (segundos del inicio a quitar), `hasta`
-   (fin absoluto; sin él, el corte automático de arriba) y `transicion` (un nombre de `TRANSICIONES` en
-   `unir.py`, para el borde con el siguiente clip)— y el botón «Rearmar» corre otra vez este mismo `unir.py`, que
-   los aplica y rehace subtítulos, TTS y portada con los tiempos nuevos. Si te piden «quitar el ruido del
-   principio del clip 3» y no hay editor a mano, el mismo efecto es escribir ese `recortes.json` (o pasar
-   `--hasta`/editar y correr `unir.py`); nunca regeneres el clip por un ruido de arranque.
+   1920x1080>`. Listo cuando pasa y cada escena dice lo del guion. Las banderas de `unir.py` (`--hasta`,
+   `--sin-recortar`, `--sin-subtitulos`, `--duracion`) quedan solo para probar algo una vez, nunca para el video que
+   entregas.
+   **El Editor y el MCP `editor`.** El usuario edita el video en la pestaña Video del hilo, y lo que cambia vive en
+   `recortes.json` de la carpeta del proyecto. Tú editas lo mismo con el MCP `editor`: `timeline_leer` (clips con su
+   `duracion` y su corte automático `finAuto`, los bloques en tiempo de salida, audios, textos y `total`),
+   `timeline_acciones` (las acciones del Editor: `trim`, `split`, `delete`, `reorder`, `detachAudio`, `setVolume`,
+   `setTransition`, `addText` y las demás) y `timeline_estado` (cómo va un rearme). Cada acción se guarda en
+   `recortes.json`, queda en `revision/acciones.jsonl` y se ve al momento en el Editor abierto. No escribas a mano en
+   `recortes.json` lo que una acción guarda. Si te piden «quitar el ruido del principio del clip 3», es `trim` con
+   `desde` y otra vez `unir.py`; nunca regeneres el clip por un ruido de arranque. Mientras trabajas en la carpeta,
+   el rearme lo corres tú con `unir.py`: la acción `render` espera a que termines.
+   `addMedia` {medio, ruta} añade un video, una imagen o un audio que ya está en la carpeta del proyecto.
 8. **Portada.** Según [`PORTADA.md`](PORTADA.md): el personaje del conflicto, grande y con la cara del momento más
    fuerte, y de 2 a 5 palabras del drama. Van tres cuadros del video de referencia, para que sea el mismo elenco.
    En vertical va de primer fotograma (`portada.mjs`). En horizontal, `portada.png` es la miniatura de YouTube. Lo

@@ -6,18 +6,18 @@ de prueba para verificar el resultado y la limpieza de la carpeta. Sin commits h
 
 ## Estado
 
-| # | Estilo | Auditoría | Correcciones | Prueba real | Limpieza verificada |
-|---|--------|-----------|--------------|-------------|---------------------|
-| 1 | `video-explicativo` | ✅ | ✅ | ✅ 19.6 s, 1080×1920 | ✅ |
-| 2 | `video-el-diff` | ✅ | ✅ | ✅ 38.3 s, 1080×1920 | ✅ |
-| 3 | `reel-collage` | ✅ | ✅ | ✅ 30.4 s, 1080×1920 | ✅ |
-| 4 | `video-documental` | ✅ | ✅ | ✅ 63.8 s, 1080×1920 | ✅ |
-| 5 | `video-top` | ✅ | ✅ | ✅ 78.1 s, 1080×1920 | ✅ |
-| 6 | `publicidad` | ✅ | ✅ | ✅ 35.8 s, 1080×1920 | ✅ |
-| 7 | `video-reddit` | ✅ | ✅ | ✅ 51.3 s, 1080×1920 | ✅ |
-| 8 | `video-motivacional` | ✅ | ✅ | ✅ 33.1 s, 1080×1920 | ✅ |
-| 9 | `video-crimen` | ✅ | ✅ | ✅ 59.2 s, 1080×1920 | ✅ |
-| 10 | `video-politica` | ✅ | ✅ | ✅ 65.1 s, 1080×1920 | ✅ |
+| #   | Estilo               | Auditoría | Correcciones | Prueba real          | Limpieza verificada |
+| --- | -------------------- | --------- | ------------ | -------------------- | ------------------- |
+| 1   | `video-explicativo`  | ✅        | ✅           | ✅ 19.6 s, 1080×1920 | ✅                  |
+| 2   | `video-el-diff`      | ✅        | ✅           | ✅ 38.3 s, 1080×1920 | ✅                  |
+| 3   | `reel-collage`       | ✅        | ✅           | ✅ 30.4 s, 1080×1920 | ✅                  |
+| 4   | `video-documental`   | ✅        | ✅           | ✅ 63.8 s, 1080×1920 | ✅                  |
+| 5   | `video-top`          | ✅        | ✅           | ✅ 78.1 s, 1080×1920 | ✅                  |
+| 6   | `publicidad`         | ✅        | ✅           | ✅ 35.8 s, 1080×1920 | ✅                  |
+| 7   | `video-reddit`       | ✅        | ✅           | ✅ 51.3 s, 1080×1920 | ✅                  |
+| 8   | `video-motivacional` | ✅        | ✅           | ✅ 33.1 s, 1080×1920 | ✅                  |
+| 9   | `video-crimen`       | ✅        | ✅           | ✅ 59.2 s, 1080×1920 | ✅                  |
+| 10  | `video-politica`     | ✅        | ✅           | ✅ 65.1 s, 1080×1920 | ✅                  |
 
 ## Estilo 1 — `video-explicativo` (probado)
 
@@ -173,7 +173,8 @@ Prueba real: `D:\Hermit\video\video-top\top-formato-vertical`
 Verificado en el proyecto: video válido (H.264+AAC, 30 fps), análisis frame a frame sin negros ni congelados,
 `revision/` solo con `hoja.png`/`tiempos.json`/`transcripcion.json` (la limpieza de `hacer.py` funcionó: 0
 intermediarios, 0 `.huella`), raíz limpia (`guion.md`, `top.json`, `portada.png`), `out/` con final + `-base.mp4`
-+ `.ass`, `fuentes/` con investigación, 12 imágenes y la voz.
+
+- `.ass`, `fuentes/` con investigación, 12 imágenes y la voz.
 
 Desviación del contrato (decisión del usuario en el prompt, no del agente): el `SKILL.md` pide material real con
 licencia (`mixkit:`, `archive:`, `commons:`, `nasa:`) registrado en `FUENTES.md`, pero el mensaje pidió imágenes de
@@ -213,12 +214,12 @@ Verificado: sintaxis, `comprobar-skills`, `typecheck` y `npm test` (360/360).
 `video-top` dejó el render por `tramos.py`+drawtext y pasó a la arquitectura del documental: `top.json` sigue
 siendo la entrada y `scripts/hacer.py` conserva voz, transcripción, escenas, material con licencia, audio
 (voz+golpe+música → `public/sonido.wav`) y subtítulos (`subtitulos.py --estilo top`); lo nuevo es
-`scripts/nuevo.py` (proyecto Remotion + `node_modules` compartido), `components/comp.py` (escribe
-`src/edicion.json`), `components/director.py` (escenas cronometradas → capas: foto con paneo GSAP, clip con
-`desde`/`velocidad`, textos «NÚMERO N»+titular con entrada, tarjeta negra) y `scripts/cuadros_render.cjs`
-(cuadros pre-extraídos, con `velocidad` = cámara lenta real). La plantilla (`plantilla/`) lleva Anton + Inter
-(woff2/TTF con licencias OFL en `assets/fonts/`) y `assets/tokens.css` con la paleta del estilo. `tramos.py` no se
-tocó: lo siguen usando `video-motivacional` y `video-crimen`.
+`scripts/nuevo.py` (proyecto Remotion + `node_modules` compartido), `components/comp.py` (desde issue 166, en
+`video-base/scripts/comp.py`) (escribe `src/edicion.json`), `components/director.py` (escenas cronometradas →
+capas: foto con paneo GSAP, clip con `desde`/`velocidad`, textos «NÚMERO N»+titular con entrada, tarjeta negra) y
+`scripts/cuadros_render.cjs` (cuadros pre-extraídos, con `velocidad` = cámara lenta real). La plantilla
+(`plantilla/`) lleva Anton + Inter (woff2/TTF con licencias OFL en `assets/fonts/`) y `assets/tokens.css` con la
+paleta del estilo. `tramos.py` no se tocó: lo siguen usando `video-motivacional` y `video-crimen`.
 
 Prueba real del pipeline nuevo: `D:\Hermit\video\video-top\test-plantilla` (mismas entradas que
 `top-formato-vertical`: voz Bodi 78 s, Top 5 pulpos, 12 fotos) → `out/top-test-plantilla.mp4` (78.0 s,
@@ -326,15 +327,16 @@ Pendiente: portada provisional (Flow frenado, reintento automático); avisar «c
 ### Migración a plantilla Remotion (hecha después de la prueba)
 
 `publicidad` dejó el render por `tramos.py`+drawtext+`render_cierre` y pasó a la arquitectura del top y el
-documental: `publicidad.json` y `marca.json` siguen siendo la entrada y `scripts/hacer.py` conserva validación
-de anatomía, los tres `sonido` (voz/ambos/musica con `t`), material con licencia, audio (voz+música →
+documental: `publicidad.json` y `marca.json` siguen siendo la entrada y `scripts/hacer.py` conserva validación de
+anatomía, los tres `sonido` (voz/ambos/musica con `t`), material con licencia, audio (voz+música →
 `public/sonido.wav`) y portada; lo nuevo es `scripts/nuevo.py` (proyecto Remotion + `node_modules` compartido),
-`components/comp.py` (escribe `src/edicion.json`), `components/director.py` (escenas → capas: foto con paneo
-GSAP, clip con `desde`/`velocidad`, textos titular+`sub` que entran en cada corte, tarjeta de marca del cierre
-con entradas escalonadas, karaoke con acento de marca cortado en el cierre) y `scripts/cuadros_render.cjs`
-(cuadros pre-extraídos). `plantilla/` lleva Anton + Inter (OFL) y `assets/tokens.css` con las piezas `pub-*`;
-los colores de la marca (`color`, `fondo`, tinta del CTA) se inyectan como variables CSS en la edición. La voz
-pasa a vivir en `fuentes/voz/` como en top/documental (`cards.json` etapa «Voz» actualizada).
+`components/comp.py` (desde issue 166, en `video-base/scripts/comp.py`) (escribe `src/edicion.json`),
+`components/director.py` (escenas → capas: foto con paneo GSAP, clip con `desde`/`velocidad`, textos titular+`sub`
+que entran en cada corte, tarjeta de marca del cierre con entradas escalonadas, karaoke con acento de marca cortado
+en el cierre) y `scripts/cuadros_render.cjs` (cuadros pre-extraídos). `plantilla/` lleva Anton + Inter (OFL) y
+`assets/tokens.css` con las piezas `pub-*`; los colores de la marca (`color`, `fondo`, tinta del CTA) se inyectan
+como variables CSS en la edición. La voz pasa a vivir en `fuentes/voz/` como en top/documental (`cards.json` etapa
+«Voz» actualizada).
 
 Prueba real del pipeline nuevo: `D:\Hermit\video\publicidad\test-anuncio-cenit` (proyecto nuevo, marca ficticia
 «Cenit» café, voz Fish Audio «Adam» —AI Studio daba 403—, 6 fotos PIL, 5 escenas) →

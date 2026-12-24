@@ -233,6 +233,7 @@ Las reglas de lo que se ve en las tarjetas: [`CINE.md`](CINE.md), al final.
 5. **Entrega**: la ruta de `out/<carpeta>.mp4`, el enfoque en una línea, cuánto dura y que el audio no lo oíste. Si
    hiciste la pieza central al vuelo, avísalo: «El <objeto> no estaba en la biblioteca: lo hice al vuelo y se ve
    menos pulido; si va a volver a salir, que se pula en Modelos 3D». Nunca dejes un video sin su pieza porque no estaba.
+   Lo que el usuario puede retocar después lo dice «En el Editor», abajo.
 
 Si algo que el video necesita de verdad no cabe en `momentos.json` (una pieza 2D que no hay), se escribe a mano como
 explica [`KIT.md`](KIT.md), y díselo al usuario: falta en el director.
@@ -240,3 +241,32 @@ explica [`KIT.md`](KIT.md), y díselo al usuario: falta en el director.
 El proyecto entregado queda limpio: los scripts de un solo uso van a `$TEMP` o se borran al usarlos — nada de `.py`,
 `.log` ni temporales sueltos en la raíz ni en `fuentes/`. `hacer.py` ya recoge lo que sus pasos generan (`voz16k.wav`,
 los `.huella` de deduplicación); lo que quede fuera de eso es tuyo y se limpia.
+
+## En el Editor
+
+El usuario abre el video en la pestaña Video del hilo. El MP4 de `out/` es un solo clip, y sus pistas salen de
+`src/edicion.json`, que escribe `hacer.py`.
+
+**Se cambia en el Editor:**
+
+- **La entrada de cada escena** (corte, desenfoque, destello o fundido), en el panel de la escena. Va a
+  `public/edicion.json` (`escenas`) y la plantilla la dibuja (`entradaEn` de `plantilla/src/edicion.ts`).
+- **Los subtítulos**: sus palabras y sus tiempos, y su estilo (tamaño, color, fuente, corrimiento y color de la caja),
+  en la pieza «Subtítulos». Van a `public/edicion.json` (`subtitulos`) y el render los vuelve a dibujar.
+- **El audio**: la voz, la música y cada efecto son pistas aparte (`dec-voz`, `dec-musica`, `dec-sfx-<n>`), con su
+  volumen, sus fundidos y dónde suenan.
+- **La portada.**
+
+«Exportar» vuelve a renderizar con `scripts/final.py` si cambió algo de `src/` o `public/`, y luego arma el MP4 con
+las pistas.
+
+**De solo lectura:** el mundo 3D, el personaje, los objetos y la cámara, que van dentro del MP4, y las tarjetas: se ven
+y se eligen en su fila, pero el Editor no guarda nada de ellas (la declaración no las marca `editable`). Otra tarjeta
+es otro `momentos.json` y otro `hacer.py`. Con las pistas ya guardadas, «Exportar» las mezcla tal cual: la música sin
+la bajada bajo la voz que le pone `final.py` (`musica.py --poner`), y todo sin el master de −14 LUFS.
+
+**Con el MCP `editor`.** Lo que cambias tú de esa lista va por el MCP `editor`, nunca a mano en `recortes.json`:
+`timeline_leer` y luego `timeline_acciones` con `setVolume` (y su `ducking`), `setFade`, `move` o `delete` sobre el
+`audioId` de la pista, o `setCover` con una imagen de la carpeta del proyecto. El MCP no tiene acción para la entrada
+de escena ni para los subtítulos: eso lo cambia el usuario en el Editor. No escribas `public/edicion.json` a mano: es
+su edición.

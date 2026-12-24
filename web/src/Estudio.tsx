@@ -1,6 +1,14 @@
 import { Fragment, type ReactNode, useLayoutEffect, useRef, useState, useEffect, useCallback } from 'react'
 import { esDeEstudio } from '../../shared/etapas'
-import { esDeVideo, FASES, type AgentEvent, type Avance, type Card, type Fase, type SessionMeta } from '../../shared/types'
+import {
+  esDeVideo,
+  FASES,
+  type AgentEvent,
+  type Avance,
+  type Card,
+  type Fase,
+  type SessionMeta
+} from '../../shared/types'
 import { Editor } from './Editor'
 import { useEscritos, useEventos } from './eventos'
 import { CarpetaDelHilo, EtapaCuerpo, useAvance, usePasos, type Pasos } from './Etapas'
@@ -35,13 +43,30 @@ function resumir(p: Pasos, deFase: Fase[], terminado: boolean): FaseVista[] {
     const abierta = etapas.length > 0 || (f.id === 'entrega' && terminado)
     // Hecha si lo están todas (o se saltaron); si no, como va la primera que falta.
     const falta = etapas.find((i) => p.state(i) !== 'hecha' && p.state(i) !== 'saltada')
-    return { id: f.id, nombre: f.nombre, etapas, estado: !abierta ? 'vacia' : falta === undefined ? 'hecha' : p.state(falta), falta, abierta }
+    return {
+      id: f.id,
+      nombre: f.nombre,
+      etapas,
+      estado: !abierta ? 'vacia' : falta === undefined ? 'hecha' : p.state(falta),
+      falta,
+      abierta
+    }
   })
 }
 
 const SIN_EVENTOS: AgentEvent[] = []
 
-export function Estudio({ session, card, head, chat }: { session: SessionMeta; card: Card; head(extra?: ReactNode): ReactNode; chat(bloqueo?: string): ReactNode }) {
+export function Estudio({
+  session,
+  card,
+  head,
+  chat
+}: {
+  session: SessionMeta
+  card: Card
+  head(extra?: ReactNode): ReactNode
+  chat(bloqueo?: string): ReactNode
+}) {
   const events = useEventos(session.id) ?? SIN_EVENTOS
   const escritos = useEscritos(session.id)
   const { avance, error } = useAvance(session.id)
@@ -58,7 +83,13 @@ export function Estudio({ session, card, head, chat }: { session: SessionMeta; c
   // Los videos terminados: con ellos, la fase Entrega deja bajarlos, guardarlos en otra carpeta y pedir un cambio.
   const finales = avance?.finales ?? []
   // Los archivos de la entrega de una pieza que no es video (una presentación, una imagen): lo que se puede bajar.
-  const entrega = card.produce === 'presentacion' || card.produce === 'imagen' || card.produce === 'articulo' || card.produce === 'publicacion' ? p.etapas.filter((e) => e.fase === 'entrega').flatMap((e) => e.archivos) : []
+  const entrega =
+    card.produce === 'presentacion' ||
+    card.produce === 'imagen' ||
+    card.produce === 'articulo' ||
+    card.produce === 'publicacion'
+      ? p.etapas.filter((e) => e.fase === 'entrega').flatMap((e) => e.archivos)
+      : []
   const fases = resumir(p, deFase, finales.length > 0)
   const deVideo = fases.find((f) => f.id === 'video')!.etapas
 
@@ -81,12 +112,23 @@ export function Estudio({ session, card, head, chat }: { session: SessionMeta; c
   // La línea de tiempo (monitor, escenas, audio) es cosa de los videos: una imagen, un artículo o una presentación no
   // tienen video en vivo, así que su fila inferior no existe (`sin-linea` en el grid).
   const esVideo = esDeVideo(card)
-  // El editor CapCut lo avisa por `onEditor`: mientras se edita a mano el chat se esconde solo (sin tocar la
+  // La vista Editor lo avisa por `onEditor`: mientras se edita a mano el chat se esconde solo (sin tocar la
   // preferencia guardada) y vuelve al salir de la vista Editor.
   const [editorAbierto, setEditorAbierto] = useState(false)
-  const props: PropsDeVideo | undefined = esVideo && avance
-    ? { sessionId: session.id, card, avance, p, deVideo, visible: vista === 'video' && !navegador, trabaja: session.running || !!session.background?.length || !!session.pendiente, onVer: () => elegir('video'), onEditor: setEditorAbierto }
-    : undefined
+  const props: PropsDeVideo | undefined =
+    esVideo && avance
+      ? {
+          sessionId: session.id,
+          card,
+          avance,
+          p,
+          deVideo,
+          visible: vista === 'video' && !navegador,
+          trabaja: session.running || !!session.background?.length || !!session.pendiente,
+          onVer: () => elegir('video'),
+          onEditor: setEditorAbierto
+        }
+      : undefined
 
   // Ancho y colapsado del panel de chat (como en VS Code)
   const [chatAncho, setChatAncho] = useState(() => {
@@ -149,12 +191,10 @@ export function Estudio({ session, card, head, chat }: { session: SessionMeta; c
     })
   }, [])
 
-  // En el editor CapCut el chat se esconde solo (sin tocar la preferencia guardada) y vuelve al salir de la vista.
+  // En la vista Editor el chat se esconde solo (sin tocar la preferencia guardada) y vuelve al salir de la vista.
   const editorOculta = editorAbierto && !!props?.visible
   const chatFuera = chatColapsado || editorOculta
-  const columnasGrid = chatFuera
-    ? 'minmax(0, 1fr) 0px'
-    : `minmax(0, 1fr) ${chatAncho}px`
+  const columnasGrid = chatFuera ? 'minmax(0, 1fr) 0px' : `minmax(0, 1fr) ${chatAncho}px`
 
   return (
     <div
@@ -167,14 +207,27 @@ export function Estudio({ session, card, head, chat }: { session: SessionMeta; c
           <button
             className={`estudio-toggle-chat ${chatFuera ? 'on' : ''}`}
             disabled={editorOculta}
-            title={editorOculta ? 'El chat se oculta solo en el editor' : chatColapsado ? 'Mostrar chat (Ctrl+Alt+B)' : 'Ocultar chat para pantalla completa'}
+            title={
+              editorOculta
+                ? 'El chat se oculta solo en el editor'
+                : chatColapsado
+                  ? 'Mostrar chat (Ctrl+Alt+B)'
+                  : 'Ocultar chat para pantalla completa'
+            }
             onClick={toggleColapsar}
           >
             <Icono de="panelDerecho" />
           </button>
         </>
       )}
-      <BarraDeFases fases={fases} p={p} vista={navegador ? null : vista} delAgente={delAgente} error={error} onElegir={elegir} />
+      <BarraDeFases
+        fases={fases}
+        p={p}
+        vista={navegador ? null : vista}
+        delAgente={delAgente}
+        error={error}
+        onElegir={elegir}
+      />
       {navegador ? (
         <PanelNavegador hilo={session.id} trabajando={session.running || !!session.background?.length} />
       ) : !avance ? (
@@ -191,7 +244,10 @@ export function Estudio({ session, card, head, chat }: { session: SessionMeta; c
               <>
                 {avance.fuente && <ProgresoFuente f={avance.fuente} />}
                 {vista === 'entrega' &&
-                  (card.produce === 'presentacion' || card.produce === 'imagen' || card.produce === 'articulo' || card.produce === 'publicacion' ? (
+                  (card.produce === 'presentacion' ||
+                  card.produce === 'imagen' ||
+                  card.produce === 'articulo' ||
+                  card.produce === 'publicacion' ? (
                     <EntregaPieza session={session} card={card} carpeta={avance.carpeta} archivos={entrega} />
                   ) : (
                     <Final session={session} card={card} carpeta={avance.carpeta} finales={finales} />
@@ -202,7 +258,13 @@ export function Estudio({ session, card, head, chat }: { session: SessionMeta; c
         )
       )}
       {esVideo && (!props ? <div className="linea" /> : <Editor {...props} />)}
-      {!chatFuera && <div className="estudio-separador-resizer" onPointerDown={empezarArrastre} title="Arrastra para cambiar el ancho del chat" />}
+      {!chatFuera && (
+        <div
+          className="estudio-separador-resizer"
+          onPointerDown={empezarArrastre}
+          title="Arrastra para cambiar el ancho del chat"
+        />
+      )}
       <div className="estudio-chat" style={{ display: chatFuera ? 'none' : undefined }}>
         {chat(bloqueo)}
       </div>
@@ -214,7 +276,21 @@ export function Estudio({ session, card, head, chat }: { session: SessionMeta; c
  * Las cinco fases, siempre todas y en su orden. El punto de cada una dice cómo va; mientras no termina, al lado sale en
  * qué etapa va; al pasar el ratón, cómo va cada una de sus etapas. La del agente lleva un borde cuando miras otra.
  */
-function BarraDeFases({ fases, p, vista, delAgente, error, onElegir }: { fases: FaseVista[]; p: Pasos; vista: Fase | null; delAgente?: Fase; error: string; onElegir(f: Fase): void }) {
+function BarraDeFases({
+  fases,
+  p,
+  vista,
+  delAgente,
+  error,
+  onElegir
+}: {
+  fases: FaseVista[]
+  p: Pasos
+  vista: Fase | null
+  delAgente?: Fase
+  error: string
+  onElegir(f: Fase): void
+}) {
   const visibles = fases.filter((f) => f.abierta)
   return (
     <nav className="estudio-fases" aria-label="Fases del video">
@@ -223,14 +299,21 @@ function BarraDeFases({ fases, p, vista, delAgente, error, onElegir }: { fases: 
         const va = f.falta !== undefined && empezada ? p.etapas[f.falta].nombre : undefined
         const suya = f.id === delAgente && f.id !== vista
         const title = f.etapas.length
-          ? f.etapas.map((i) => `${p.etapas[i].nombre}: ${p.state(i)}`).join('\n') + (suya ? '\n\nAquí trabaja el agente: púlsala para seguirlo.' : '')
+          ? f.etapas.map((i) => `${p.etapas[i].nombre}: ${p.state(i)}`).join('\n') +
+            (suya ? '\n\nAquí trabaja el agente: púlsala para seguirlo.' : '')
           : f.abierta
             ? 'El video terminado: descárgalo, guárdalo en otra carpeta o pide un cambio.'
             : 'Este estilo no tiene etapas en esta fase.'
         return (
           <Fragment key={f.id}>
             {k > 0 && <span className="fase-sep" aria-hidden="true" />}
-            <button className={`fase ${f.estado.replace(' ', '-')} ${f.id === vista ? 'vista' : ''} ${suya ? 'agente' : ''}`} disabled={!f.abierta} aria-current={f.id === vista ? 'step' : undefined} title={title} onClick={() => onElegir(f.id)}>
+            <button
+              className={`fase ${f.estado.replace(' ', '-')} ${f.id === vista ? 'vista' : ''} ${suya ? 'agente' : ''}`}
+              disabled={!f.abierta}
+              aria-current={f.id === vista ? 'step' : undefined}
+              title={title}
+              onClick={() => onElegir(f.id)}
+            >
               <span className="fase-punto" />
               {f.nombre}
               {va && va.toLowerCase() !== f.nombre.toLowerCase() && <span className="muted">· {va}</span>}
@@ -238,7 +321,11 @@ function BarraDeFases({ fases, p, vista, delAgente, error, onElegir }: { fases: 
           </Fragment>
         )
       })}
-      {error && <span className="bad small estudio-error" title={error}>{error}</span>}
+      {error && (
+        <span className="bad small estudio-error" title={error}>
+          {error}
+        </span>
+      )}
     </nav>
   )
 }
@@ -248,7 +335,19 @@ function BarraDeFases({ fases, p, vista, delAgente, error, onElegir }: { fases: 
  * estado y todo lo que dejó o espera. Mientras se sigue al agente, baja a la etapa en la que trabaja. `arriba` va antes
  * que todas: en la Entrega, lo que se hace con el video terminado.
  */
-function FaseCentro({ sessionId, p, fase, siguiendo, arriba }: { sessionId: string; p: Pasos; fase: FaseVista; siguiendo: boolean; arriba?: ReactNode }) {
+function FaseCentro({
+  sessionId,
+  p,
+  fase,
+  siguiendo,
+  arriba
+}: {
+  sessionId: string
+  p: Pasos
+  fase: FaseVista
+  siguiendo: boolean
+  arriba?: ReactNode
+}) {
   const caja = useRef<HTMLDivElement>(null)
   const bloques = useRef<Record<number, HTMLElement | null>>({})
   const enCurso = fase.etapas.includes(p.current) ? p.current : -1
@@ -286,7 +385,11 @@ function ProgresoFuente({ f }: { f: NonNullable<Avance['fuente']> }) {
         </span>
         {f.detalle && <span className="muted small fuente-progreso-detalle">{f.detalle}</span>}
       </div>
-      {pct !== undefined && <div className="fuente-progreso-barra"><i style={{ width: `${pct}%` }} /></div>}
+      {pct !== undefined && (
+        <div className="fuente-progreso-barra">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+      )}
     </div>
   )
 }
