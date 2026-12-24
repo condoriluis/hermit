@@ -13,6 +13,7 @@ import {
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, Inbox, sinArrancar, stringify, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
 import { herramientasIdeas } from './ideas/mcp.ts' // ideas
+import { OPCIONES } from './instrucciones.ts'
 import { navegadorAgente } from './navegador-agente.ts'
 import { mcpVoz } from './voz/index.ts'
 import { mcpFlow } from './flow/index.ts'
@@ -90,19 +91,6 @@ export async function claudeModels(): Promise<Model[]> {
   }
   return [...modelos.values()]
 }
-
-/**
- * Hermit dibuja como botones las respuestas de una pregunta cerrada (`partirOpciones`, en shared/opciones.ts). Así se lo
- * pide al agente de cada hilo, sin tocar las skills. Una skill que ya dice cómo preguntar (la entrevista de Ideas) manda.
- */
-export const OPCIONES = `Hermit, la app donde te usan, enseña botones para contestar. Cuando le hagas al usuario una pregunta de respuestas cerradas (de 2 a 5, cortas), termina el mensaje con este bloque, una respuesta por línea y nada después:
-
-<opciones>
-Sí, sigue
-No, cámbialo
-</opciones>
-
-Al pulsar una, te llega su texto como mensaje del usuario. No lo uses en preguntas abiertas, ni si la skill dice cómo preguntar.`
 
 /**
  * Los servidores MCP que `sinHerramientas` quita enteros (`mcp__openseo`, no `mcp__21st__bookmark`) y siguen encendidos.

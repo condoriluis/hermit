@@ -1,12 +1,24 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SkillRef } from './agent.ts'
-import { OPCIONES } from './claude.ts'
 import { mcpVoz } from './voz/index.ts'
 import { mcpFlow } from './flow/index.ts'
 import { mcpEditor } from './editor/index.ts'
 import { navegadorAgente, USA_EL_NAVEGADOR } from './navegador-agente.ts'
 import { SKILLS } from './skills.ts'
+
+/**
+ * Hermit dibuja como botones las respuestas de una pregunta cerrada (`partirOpciones`, en shared/opciones.ts). Así se lo
+ * pide al agente de cada hilo, sin tocar las skills. Una skill que ya dice cómo preguntar (la entrevista de Ideas) manda.
+ */
+export const OPCIONES = `Hermit, la app donde te usan, enseña botones para contestar. Cuando le hagas al usuario una pregunta de respuestas cerradas (de 2 a 5, cortas), termina el mensaje con este bloque, una respuesta por línea y nada después:
+
+<opciones>
+Sí, sigue
+No, cámbialo
+</opciones>
+
+Al pulsar una, te llega su texto como mensaje del usuario. No lo uses en preguntas abiertas, ni si la skill dice cómo preguntar.`
 
 /**
  * Lo que Hermit le dice a los agentes que no son Claude (Codex lo recibe en `developerInstructions`; OpenCode, Grok,
