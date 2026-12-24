@@ -2,7 +2,7 @@ import type { BrowserContext, Locator, Page } from 'playwright-core'
 import { mensaje } from '../../shared/errores.ts'
 import { cerrar, elegirArchivo, liberarContexto, ocuparContexto, pestana, SinSesion } from './navegador.ts'
 import { dos } from '../../shared/formato.ts'
-import type { ModuloRed } from './index.ts'
+import type { ModuloRed } from './modulo.ts'
 
 /**
  * TikTok: programa un video desde TikTok Studio (tiktok.com/tiktokstudio/upload) con su texto, sus hashtags y su hora,

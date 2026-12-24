@@ -54,7 +54,8 @@ import { interfaz } from './interfaz.ts'
 import { cargarPreciosCodex } from './precios.ts'
 import { rutaPython } from './medios.ts'
 import { despachar } from './rutas.ts' // las rutas de /api, en orden
-import { type Contexto, tabla } from './rutas/tabla.ts'
+import type { Contexto } from './rutas/contexto.ts'
+import { tabla } from './rutas/tabla.ts'
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // La versión de la app, para la barra de estado. Si el package.json no está (un empaquetado raro), no se muestra.

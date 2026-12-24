@@ -2,42 +2,10 @@
  * Estado puro, historial (undo/redo) y snap magnético para el editor de clips (F1).
  * Sin dependencias de React ni DOM: lo comparten la UI y los tests unitarios.
  */
-import type { EfectoEncima } from './efectos.ts'
-import type {
-  AjusteClip,
-  EstadoPista,
-  EstadoPistaAudio,
-  EstiloSubtitulo,
-  ExportPreset,
-  FormatoVideo,
-  ImagenEncima,
-  OverlayTexto,
-  ClipRecorte,
-  PistaAudio,
-  SubtituloItem,
-  VocesProyecto
-} from './recortes.ts'
+import type { AjusteClip, ClipRecorte, SnapshotEdicion } from './recortes.ts'
 import { juntarEdiciones } from './recortes-juntar.ts'
 
-export type SnapshotEdicion = {
-  ajustes: Record<string, AjusteClip>
-  orden: string[]
-  audios: PistaAudio[]
-  textos?: OverlayTexto[]
-  /** Las imágenes encima del video (Spec 15.J1). */
-  imagenes?: ImagenEncima[]
-  /** Los efectos encima del video (Spec 15.K1). */
-  efectos?: EfectoEncima[]
-  subtitulos?: SubtituloItem[]
-  subEstilo?: EstiloSubtitulo
-  formato?: FormatoVideo
-  exportar?: ExportPreset
-  pistaVideo?: EstadoPista
-  pistaAudio?: EstadoPista
-  audioPistas?: Record<string, EstadoPistaAudio>
-  /** La voz generada (`voces/*.json`, Spec 15.D): fuera de `recortes.json`, pero se deshace con lo demás. */
-  voces?: VocesProyecto
-}
+export type { SnapshotEdicion }
 
 export type SeleccionEditor =
   | { tipo: 'clip'; id: string; extra?: string[] }
