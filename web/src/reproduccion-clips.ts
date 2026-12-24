@@ -59,6 +59,8 @@ export type SegProg = {
   reversa: boolean
   congelarEn?: number
   crop?: CropClip
+  /** Con recorte, el archivo de la fuente (`src` puede ser su proxy): el export lo recorta en píxeles de ella. */
+  original?: Pick<ClipRecorte, 'ruta' | 'mtime'>
   color?: AjusteColor
   keyframes?: KeyframeTransform[]
   /** Los segundos de su bloque que van antes de este tramo y lo que dura el bloque entero: los keyframes cuentan desde el
@@ -80,7 +82,8 @@ export type SegProg = {
  * imagen y la unión con el siguiente. `fuente` da el archivo de cada clip (la fuente o su proxy). Entre bloques, como
  * en `unir.py`: si alguna unión lleva transición, las que no la llevan pasan con un `fade` de `CORTE_SUTIL` (xfade en
  * toda la cadena), que también se come su parte de la línea; sin ninguna, se pegan (concat). Los tramos de un mismo
- * bloque siempre se pegan. `fps`: los cuadros por segundo del export.
+ * bloque siempre se pegan. Un bloque al revés va del último tramo al primero: el export junta sus tramos y le da la
+ * vuelta al bloque entero. `fps`: los cuadros por segundo del export.
  */
 export function programaDe(
   { eff, trans }: Pick<ResultadoPosiciones, 'eff' | 'trans'>,
@@ -97,8 +100,11 @@ export function programaDe(
     const src = fuente(e.c)
     const aj = ajustes[e.c.nombre]
     const imagen = e.c.tipo === 'imagen'
+    // Una foto no tiene reversa ni cuadro que congelar: siempre es la misma.
+    const reversa = !imagen && e.reversa
     let enBloque = 0
-    e.segs.forEach(([a, b], j) => {
+    const segs = reversa ? [...e.segs].reverse() : e.segs
+    segs.forEach(([a, b], j) => {
       const ultimo = j === e.segs.length - 1
       const d = e.congelarEn !== undefined ? e.d : (b - a) / e.vel
       const nueva = ultimo && tr > 0 && tipo in PARAMS_TRANSICION
@@ -109,11 +115,11 @@ export function programaDe(
         fin: b,
         d,
         vel: e.vel,
-        // Una foto no tiene reversa ni cuadro que congelar: siempre es la misma.
-        reversa: imagen ? false : e.reversa,
+        reversa,
         congelarEn: imagen ? undefined : e.congelarEn,
         ...(imagen ? { imagen: true as const } : {}),
         crop: aj?.crop,
+        ...(aj?.crop ? { original: { ruta: e.c.ruta, mtime: e.c.mtime } } : {}),
         color: aj?.color,
         keyframes: aj?.keyframes,
         enBloque,
@@ -134,18 +140,57 @@ export function programaDe(
 export const transformDe = (seg: SegProg, localOut: number) =>
   interpolarTransform(seg.keyframes, (seg.enBloque ?? 0) + localOut, seg.color, seg.largo ?? seg.d)
 
+/** El tamaño de una fuente en px. `entera`: FFmpeg la recorta en cualquier píxel, no solo en los pares (`esEntera`). */
+export type MedidaFuente = { w: number; h: number; entera?: boolean }
+
+/** Si el `crop` de FFmpeg no pasa a pares los píxeles de esta fuente: solo los pasa donde el color va a la mitad de tamaño
+ *  (4:2:0), como en los videos, los JPG y los WebP. Un PNG lo lleva entero. */
+export const esEntera = (ruta: string) => /\.png$/i.test(ruta)
+
+/** Al entero más cercano, los medios al par (`lrint`, con lo que `crop` redondea). */
+function lrint(n: number): number {
+  const abajo = Math.floor(n)
+  return n - abajo === 0.5 ? abajo + (abajo % 2) : Math.round(n)
+}
+
+/**
+ * El recorte de un clip como lo hace el `crop` de `unir.py`, en partes de la fuente: con sus topes, y en los píxeles de
+ * la fuente (`f`) que toma FFmpeg. Sin `f` (aún sin medir), la fracción exacta. `undefined`: no recorta nada.
+ */
+export function recorteDelExport(crop: CropClip | undefined, f?: MedidaFuente): CropClip | undefined {
+  if (!crop) return undefined
+  const x = clamp(crop.x || 0, 0, 0.9)
+  const y = clamp(crop.y || 0, 0, 0.9)
+  const w = Math.max(0.1, Math.min(1 - x, crop.w || 1))
+  const h = Math.max(0.1, Math.min(1 - y, crop.h || 1))
+  if (x <= 0.005 && y <= 0.005 && w >= 0.995 && h >= 0.995) return undefined
+  if (!f) return { x, y, w, h }
+  const paso = f.entera ? 1 : 2
+  const alPaso = (n: number) => n - (n % paso)
+  /** Dónde empieza y cuánto mide en un eje de `lado` px: el grafo lleva las partes con 4 decimales. */
+  const eje = (desde: number, parte: number, lado: number) => {
+    const largo = alPaso(lrint(lado * Number(parte.toFixed(4))))
+    return [alPaso(Math.min(lrint(lado * Number(desde.toFixed(4))), lado - largo)) / lado, largo / lado]
+  }
+  const [px, pw] = eje(x, w, f.w)
+  const [py, ph] = eje(y, h, f.h)
+  return { x: px, y: py, w: pw, h: ph }
+}
+
 /**
  * El pedazo `[x, y, ancho, alto]` de una imagen de `vw`×`vh` que llena un cuadro de `w`×`h`, como lo encuadra el export:
- * primero su recorte (`crop`), luego lo que cabe al centro del cuadro lleno.
+ * primero su recorte (`crop`), en los píxeles de su fuente (`f`, que no es la imagen si se ve un proxy), luego lo que
+ * cabe al centro del cuadro lleno.
  */
 export function encuadre(
   vw: number,
   vh: number,
   w: number,
   h: number,
-  crop?: CropClip
+  crop?: CropClip,
+  f?: MedidaFuente
 ): [number, number, number, number] {
-  const c = crop ?? { x: 0, y: 0, w: 1, h: 1 }
+  const c = recorteDelExport(crop, f) ?? { x: 0, y: 0, w: 1, h: 1 }
   const [cw, ch] = [c.w * vw, c.h * vh]
   const k = Math.max(w / cw, h / ch)
   return [c.x * vw + (cw - w / k) / 2, c.y * vh + (ch - h / k) / 2, w / k, h / k]
