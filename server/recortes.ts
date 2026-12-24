@@ -92,7 +92,9 @@ import {
   salidaDeAudio,
   type PedidoAudio,
   normalizarFormato,
+  largoDelProyecto,
   normalizarFuentes,
+  normalizarImagenes,
   normalizarOrden,
   normalizarRecortes,
   normalizarSubtitulos,
@@ -118,6 +120,7 @@ import {
   type FormatoVideo,
   type LineaEnMp4,
   lineasDeVoz,
+  type ImagenEncima,
   type OverlayTexto,
   type PistaAudio,
   cajasDePiezas,
@@ -1271,6 +1274,12 @@ async function medioDelProyecto(
   return ruta
 }
 
+/** Las imágenes encima, con `falta` la que ya no tiene su archivo: el Editor la avisa y el export no sale sin ella. */
+const conFalta = (proyecto: string, imagenes: ImagenEncima[]): (ImagenEncima & { falta?: true })[] =>
+  imagenes.map((im) =>
+    statSync(join(proyecto, im.src), { throwIfNoEntry: false })?.isFile() ? im : { ...im, falta: true }
+  )
+
 /** El `nombre` con el que `unir.py` llama al video (`out/<estilo>-<nombre>.mp4`): del mp4 que ya está en `out/`, o la
  *  carpeta del proyecto. */
 function nombreDelVideo(proyecto: string, estilo: string): { nombre: string; video?: string } {
@@ -1424,6 +1433,7 @@ export function recortes(
     let orden: string[] = []
     let ajustes: Record<string, AjusteClip> = {}
     let textos: OverlayTexto[] = []
+    let imagenes: ImagenEncima[] = []
     // Sin la clave en el archivo sigue sin ella: las acciones del agente guardan este documento.
     let subtitulos: SubtituloItem[] | undefined
     let subEstilo: EstiloSubtitulo | undefined
@@ -1442,6 +1452,7 @@ export function recortes(
       ajustes = normalizarRecortes(crudo, nombres, duraciones)
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
       textos = normalizarTextos(crudo)
+      imagenes = normalizarImagenes(crudo)
       subtitulos = subtitulosGuardados(crudo)
       subEstilo = normalizarEstiloSubtitulo(crudo)
       formato = normalizarFormato(crudo)
@@ -1463,6 +1474,7 @@ export function recortes(
     }
     const doc: RecortesDoc = serializarRecortes(ajustes, nombres, audios, orden, {
       textos,
+      imagenes,
       subtitulos,
       subEstilo,
       formato,
@@ -2383,6 +2395,7 @@ export function recortes(
       let fuentes: RecortesDoc['fuentes']
       let copias: Record<string, AjusteClip> = {}
       let textos: OverlayTexto[] = []
+      let imagenes: ImagenEncima[] = []
       let subtitulos: SubtituloItem[] = []
       let subEstilo: EstiloSubtitulo | undefined
       let formato: FormatoVideo | undefined
@@ -2403,6 +2416,7 @@ export function recortes(
         }
         orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(copias)]))
         textos = normalizarTextos(crudo)
+        imagenes = normalizarImagenes(crudo)
         subtitulos = normalizarSubtitulos(crudo)
         subEstilo = normalizarEstiloSubtitulo(crudo)
         formato = normalizarFormato(crudo)
@@ -2519,6 +2533,7 @@ export function recortes(
           ...(orden.length ? { orden } : {}),
           audios,
           textos,
+          ...(imagenes.length ? { imagenes: conFalta(proyecto, imagenes) } : {}),
           subtitulos,
           ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
           ...(escenasDecl.length ? { escenas: escenasDecl } : {}),
@@ -2550,7 +2565,7 @@ export function recortes(
       return (
         json(res, 200, {
           proyecto,
-          total: Math.round(pos.total * 100) / 100,
+          total: Math.round(largoDelProyecto(pos.total, doc) * 100) / 100,
           orden: doc.orden ?? clipsBase.map((c) => c.nombre),
           clips: clipsBase.map((c) => ({
             nombre: c.nombre,
@@ -2572,6 +2587,7 @@ export function recortes(
           })),
           audios: doc.audios ?? [],
           textos: doc.textos ?? [],
+          ...(doc.imagenes ? { imagenes: conFalta(proyecto, doc.imagenes) } : {}),
           // Los que quema el export, en segundos de salida: sin guardar, los automáticos (`subtitulosAuto`).
           subtitulos: linea.subtitulos,
           ...(linea.auto ? { subtitulosAuto: true } : {}),
@@ -2747,7 +2763,7 @@ export function recortes(
         json(res, 200, {
           ok: true,
           resultados,
-          total: Math.round(pos.total * 100) / 100,
+          total: Math.round(largoDelProyecto(pos.total, docActual) * 100) / 100,
           ...(renderResp ? { render: renderResp } : {})
         }),
         true
@@ -2779,6 +2795,8 @@ export function recortes(
       // lectura: una que llegue cambiada, o sin su marca `ref` pero con el id de una capa declarada, tampoco se guarda.
       const declarados = textosDeclarados(proyecto)
       const textos = normalizarTextos(payload).filter((t) => !t.ref && !declarados.has(t.id))
+      // Las imágenes encima: las que manda el Editor si las manda, o las que ya tenía el proyecto (como las fuentes).
+      const imagenes = normalizarImagenes('imagenes' in payload ? payload : recortesCrudos(proyecto))
       // Lo cambiado en las capas editables del estilo va a la edición del video (`public/edicion.json`), que su render
       // lee: no a `recortes.json`, que quemaría la capa otra vez encima.
       const { textos: filas, subtitulos: lineas } = payload as { textos?: unknown; subtitulos?: unknown }
@@ -2816,6 +2834,7 @@ export function recortes(
             pistaAudio,
             audioPistas,
             textos,
+            imagenes,
             subtitulos,
             subEstilo,
             fuentes
