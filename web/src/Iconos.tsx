@@ -273,6 +273,12 @@ const TRAZOS = {
     'M12 18h.01',
     'M20 18h.01'
   ],
+  // «Más acciones» de una tarjeta: tres puntos en fila (`tres` es la rejilla de 3 × 3).
+  puntos: [
+    'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+    'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+    'M19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z'
+  ],
   // Modelos 3D: un hilo de «Nuevo modelo» e «Importar .glb», y la biblioteca.
   cubo: [
     'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z',
@@ -325,7 +331,31 @@ const TRAZOS = {
   // Un destello: los efectos encima del video.
   destello: ['M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8z', 'M19 3v4', 'M17 5h4', 'M19 17v4', 'M17 19h4'],
   rombo: ['M12 3 21 12 12 21 3 12Z'],
-  texto: ['M4 7V4h16v3', 'M9 20h6', 'M12 4v16']
+  texto: ['M4 7V4h16v3', 'M9 20h6', 'M12 4v16'],
+  // Los retoques del editor de imágenes: cada uno con el suyo.
+  paleta: [
+    'M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H15a2 2 0 0 0-1.5 3.3c.6.7.2 2.7-1.5 2.7z',
+    'M7.5 11.5h.01',
+    'M10 7h.01',
+    'M15 7.5h.01',
+    'M17.5 11.5h.01'
+  ],
+  pincel: [
+    'M18.4 2.6a2.1 2.1 0 0 1 3 3L13 14l-3-3z',
+    'M10 11c-3 0-4.5 1.5-5 4-.4 2-1 3.5-3 4.5 3.5 1.5 9 1 10.5-2.5.6-1.5.5-2.9-.5-3.5'
+  ],
+  perspectiva: ['M7 4h10l4 16H3z', 'M12 4v16', 'M5 12h14'],
+  atenuar: [
+    'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+    'M12 3h.01',
+    'M12 21h.01',
+    'M3 12h.01',
+    'M21 12h.01',
+    'M5.6 5.6h.01',
+    'M18.4 5.6h.01',
+    'M5.6 18.4h.01',
+    'M18.4 18.4h.01'
+  ]
 }
 
 export type NombreIcono = keyof typeof TRAZOS

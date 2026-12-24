@@ -248,14 +248,13 @@ input, textarea, select { font: inherit; color: inherit; }
 /* En un vertical el texto no pasa del ancho del video: todo cae en el mismo eje, como la tarjeta. */
 .video-tile:has(> .video-marco.vertical) :is(.pieza-titulo, .pieza-dato, .insignia) { width: auto; min-width: 0; max-width: min(100%, calc(var(--pieza-alto) * 9 / 16)); }
 .pieza-dato { margin-top: -6px; font-size: 11.5px; font-family: var(--mono); color: var(--muted); }
-/* Lo apaisado (video o imagen horizontal, y el artículo, que siempre lo es) ocupa dos columnas cuando la galería
+/* Lo apaisado (un video horizontal, y el artículo, que siempre lo es) ocupa dos columnas cuando la galería
    tiene ancho de sobra: en una celda angosta se veía en pequeño al lado de los verticales, que llenan su alto. La
    medida es del contenedor, no del navegador: en una ventana angosta no hay dos columnas que ocupar y la pieza queda
    como siempre. */
 .videos { container-type: inline-size; }
 @container (min-width: 560px) {
   .videos > .pieza-card:has(> .video-tile.ancha),
-  .videos > .pieza-card:has(> .imagen-tile.ancha),
   .videos > .pieza-card:has(> .articulo-tile) { grid-column: span 2; }
 }
 /* «Mis publicaciones»: cada post ocupa una celda y no dos como un artículo apaisado, para que en pantalla grande

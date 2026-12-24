@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
 import { api } from './api'
+import { pideImagenes } from './biblioteca-imagenes'
 import { destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
@@ -324,7 +325,7 @@ export function Editor(props: PropsDeVideo) {
   const [recSonando, setRecSonando] = useState(false)
   const recCtl = useRef<ControlMonitor | null>(null)
   useEffect(() => {
-    setVistaClips(null)
+    setVistaClips(pideImagenes() ? 'editor' : null)
     renderVisto.current = false
   }, [sessionId])
   useEffect(() => {
@@ -481,7 +482,7 @@ export function Editor(props: PropsDeVideo) {
     [rec.fuentes, rec.datos?.clips]
   )
   const ponerFuente = (m: MedioFuente, t?: number) =>
-    insertarPieza({ tipo: m.medio, src: m.src, duracion: m.duracion }, t)
+    insertarPieza({ tipo: m.medio, src: m.src, duracion: m.duracion }, t, m.nombre)
 
   /** Copia al proyecto (por contenido) una foto de «Mis imágenes». Si no se puede, avisa. */
   async function copiarImagen(medio: MedioImagen) {

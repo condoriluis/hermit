@@ -89,13 +89,3 @@
 .ejemplo-edicion-frasco::before { content: ''; position: absolute; inset: -17% 17% 96%; border-radius: 18% 18% 0 0; background: #e9d7ac; }
 .ejemplo-edicion-frasco::after { content: ''; position: absolute; inset: 31% 0 23%; background: #f6daba; }
 [data-ejemplo="recorte"][data-despues] .ejemplo-edicion-frasco { box-shadow: none; }
-
-/* «Subir imagen»: un botón compacto más, al lado de los selectores (formato, modelo…), con su icono pequeño. */
-body .imagen-formulario .imagen-subir {
-  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 10px; margin: 0;
-  border: 1px solid var(--cristal-borde, var(--line)); border-radius: 12px; background: transparent;
-  color: var(--suave); font-size: 12px; font-weight: 500; white-space: nowrap; box-sizing: border-box;
-}
-body .imagen-formulario .imagen-subir:hover:not(:disabled) { color: var(--text); border-color: var(--acento-modelo); }
-body .imagen-formulario .imagen-subir:disabled { opacity: 0.55; cursor: default; }
-body .imagen-formulario .imagen-subir .ico { width: 14px; height: 14px; flex: none; color: var(--acento-modelo); }
