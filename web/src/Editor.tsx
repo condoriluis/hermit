@@ -124,7 +124,7 @@ import {
 import { Segmento } from './Segmento'
 import { emitir, escuchar } from './senales'
 import { SelectorDeVideo } from './SelectorDeVideo'
-import { CampoNumero, useAgarre } from './CamposInspector'
+import { CampoNumero, conGestos, useAgarre } from './CamposInspector'
 import { InspectorEfecto, useEfectosEncima } from './EfectosEncima'
 import { conCambioEfecto, moverEfecto } from './efectos-encima'
 import { type ArchivoEncima, useArchivosEncima } from './ImagenesEncima'
@@ -2378,7 +2378,7 @@ export function Editor(props: PropsDeVideo) {
             />
           }
           voces={rec.voces}
-          inspector={(() => {
+          inspector={conGestos(rec, () => {
             const lineaVoz = vozSel && lineasVoz.find((l) => l.clip === vozSel.clip && l.indice === vozSel.indice)
             if (lineaVoz && rec.voces) {
               return (
@@ -3973,7 +3973,7 @@ export function Editor(props: PropsDeVideo) {
                 </div>
               </>
             )
-          })()}
+          })}
         />
       ) : (
         <Monitor

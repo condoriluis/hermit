@@ -657,6 +657,8 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     [conPista]
   )
   const arrastreFin = useCallback(() => dispatch({ type: 'ARRASTRE_FIN' }), [])
+  /** Los cambios que llegan con la misma `racha` (lo que se escribe seguido en un campo) son un paso de deshacer. */
+  const seguirRacha = useCallback((racha?: string) => dispatch({ type: 'RACHA', racha }), [])
   const undo = useCallback(() => dispatch({ type: 'UNDO' }), [])
   const redo = useCallback(() => dispatch({ type: 'REDO' }), [])
   const seleccionar = useCallback((seleccion: SeleccionEditor) => dispatch({ type: 'SELECCIONAR', seleccion }), [])
@@ -717,6 +719,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     arrastreInicio,
     arrastreMover,
     arrastreFin,
+    seguirRacha,
     undo,
     redo,
     seleccionar,

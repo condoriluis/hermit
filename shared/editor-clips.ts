@@ -61,6 +61,11 @@ export type EstadoEditorClips = {
   undo: SnapshotEdicion[]
   redo: SnapshotEdicion[]
   dragBase: SnapshotEdicion | null
+  /** La racha del último paso de `undo`, con lo que estaba elegido: el cambio que llega con la misma entra en él. Sin
+   *  ella, ese paso está cerrado. */
+  racha?: string
+  /** La racha del próximo `MUTAR` (`RACHA`). */
+  rachaQueLlega?: string
   seleccion: SeleccionEditor
   marca: number | undefined
   /** Sobre qué pista cayó la marca de corte: el video o el audio (cada una corta lo suyo). */
@@ -77,6 +82,11 @@ export type AccionEditorClips =
   | { type: 'ARRASTRE_INICIO' }
   | { type: 'ARRASTRE_MOVER'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
   | { type: 'ARRASTRE_FIN' }
+  /**
+   * El próximo `MUTAR` es de esta racha: lo que se escribe seguido en un campo es un solo paso de deshacer. No deja nada
+   * abierto, así que el guardado automático no espera. Sin `racha`, el próximo no es de ninguna.
+   */
+  | { type: 'RACHA'; racha?: string }
   | { type: 'UNDO' }
   | { type: 'REDO' }
   | { type: 'SELECCIONAR'; seleccion: SeleccionEditor }
@@ -145,6 +155,8 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         undo: action.historial?.undo ?? [],
         redo: action.historial?.redo ?? [],
         dragBase: null,
+        racha: undefined,
+        rachaQueLlega: undefined,
         seleccion: null,
         marca: undefined,
         marcaPista: undefined,
@@ -152,13 +164,25 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
       }
     }
     case 'MUTAR': {
+      const { rachaQueLlega, ...resto } = state
+      // Con otra cosa elegida es otra, aunque el campo de la página sea el mismo.
+      const racha = rachaQueLlega && `${rachaQueLlega} ${JSON.stringify(state.seleccion)}`
       const next = action.fn(state.present)
-      if (next === state.present || claveSnapshot(next) === claveSnapshot(state.present)) return state
+      const clave = claveSnapshot(next)
+      if (next === state.present || clave === claveSnapshot(state.present)) return racha ? resto : state
+      // Con un arrastre abierto, el paso entra al soltar (`ARRASTRE_FIN`).
+      if (state.dragBase) return { ...resto, present: next }
+      if (racha && racha === state.racha) {
+        // Lo escrito volvió a ser lo de antes: ese paso ya no desharía nada.
+        const nada = clave === claveSnapshot(state.undo[state.undo.length - 1])
+        return { ...resto, present: next, ...(nada ? { undo: state.undo.slice(0, -1), racha: undefined } : {}) }
+      }
       return {
-        ...state,
+        ...resto,
         present: next,
         undo: empujarUndo(state.undo, state.present),
-        redo: []
+        redo: [],
+        racha
       }
     }
     case 'ARRASTRE_INICIO': {
@@ -176,8 +200,12 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         ...state,
         dragBase: null,
         undo: cambio ? empujarUndo(state.undo, state.dragBase) : state.undo,
-        redo: cambio ? [] : state.redo
+        redo: cambio ? [] : state.redo,
+        racha: cambio ? undefined : state.racha
       }
+    }
+    case 'RACHA': {
+      return action.racha === state.rachaQueLlega ? state : { ...state, rachaQueLlega: action.racha }
     }
     case 'UNDO': {
       if (!state.undo.length || state.dragBase) return state
@@ -186,7 +214,8 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         ...state,
         present: anterior,
         undo: state.undo.slice(0, -1),
-        redo: [...state.redo, state.present]
+        redo: [...state.redo, state.present],
+        racha: undefined
       }
     }
     case 'REDO': {
@@ -196,7 +225,8 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         ...state,
         present: siguiente,
         undo: empujarUndo(state.undo, state.present),
-        redo: state.redo.slice(0, -1)
+        redo: state.redo.slice(0, -1),
+        racha: undefined
       }
     }
     case 'SELECCIONAR': {
@@ -241,7 +271,9 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         saved: suya,
         undo: queCambian(pasos.slice(0, undo.length)),
         redo: queCambian(pasos.slice(undo.length, undo.length + redo.length)),
-        dragBase: dragBase ? pasos[pasos.length - 1] : null
+        dragBase: dragBase ? pasos[pasos.length - 1] : null,
+        // Su paso pudo quitarse: lo que se siga escribiendo es otro.
+        racha: undefined
       }
     }
   }
