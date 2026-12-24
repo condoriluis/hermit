@@ -452,19 +452,21 @@ test('un cambio solo de la capa rehace los tramos que toca y nada más', { skip:
  */
 
 const DRIVER = [
-  'import json, os, runpy, subprocess, sys',
+  'import json, os, runpy, subprocess, sys, threading',
   'REGISTRO = os.environ["HERMIT_REGISTRO"]',
   '# El n-ésimo tramo por hardware falla (0: ninguno), como una GPU que se queda sin sesiones a mitad.',
   'FALLA = int(os.environ.get("HERMIT_FALLA_EN", "0"))',
   'PROPIAS = {"-rc", "-cq", "-preset", "-global_quality", "-q:v", "-rate_control", "-quality"}',
   'HARDWARE = ("_nvenc", "_qsv", "_videotoolbox", "_mf")',
   'tramos = [0]',
+  '# El audio y los tramos lanzan sus programas desde hilos distintos, y en Windows dos que añaden a la vez se pisan.',
+  'candado = threading.Lock()',
   'Original = subprocess.Popen',
   'class Popen(Original):',
   '    def __init__(self, args, *a, **k):',
   '        if isinstance(args, (list, tuple)):',
   '            args = [str(x) for x in args]',
-  '            with open(REGISTRO, "a", encoding="utf-8") as f:',
+  '            with candado, open(REGISTRO, "a", encoding="utf-8") as f:',
   '                f.write(json.dumps(args) + "\\n")',
   '            if os.path.basename(args[0]).startswith("ffmpeg") and "-c:v" in args:',
   '                i = args.index("-c:v")',
