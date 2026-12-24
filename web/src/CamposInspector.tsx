@@ -15,21 +15,24 @@ export function useAgarre(alAgarrar: () => void, alSoltar: () => void) {
     // agarrado no se guarda, así que se suelta pase lo que pase: también si la ventana pierde el foco, o si el puntero
     // vuelve sin el botón (se soltó donde no se oye).
     const fin = () => {
-      for (const evento of FIN_DEL_AGARRE) removeEventListener(evento, fin)
+      removeEventListener('pointerup', fin)
+      removeEventListener('pointercancel', fin)
+      removeEventListener('blur', fin)
       removeEventListener('pointermove', sinBoton)
       soltar.current = () => {}
       arrastrando.current = false
       alSoltar()
     }
     const sinBoton = (e: PointerEvent) => e.buttons === 0 && fin()
-    for (const evento of FIN_DEL_AGARRE) addEventListener(evento, fin)
+    addEventListener('pointerup', fin)
+    addEventListener('pointercancel', fin)
+    addEventListener('blur', fin)
     addEventListener('pointermove', sinBoton)
     soltar.current = fin
   }
   useEffect(() => () => soltar.current(), [])
   return { arrastrando, agarrar }
 }
-const FIN_DEL_AGARRE = ['pointerup', 'pointercancel', 'blur'] as const
 
 /** Lo que se tarda en seguir escribiendo antes de que lo siguiente sea otro paso de deshacer. */
 const PAUSA = 1000
