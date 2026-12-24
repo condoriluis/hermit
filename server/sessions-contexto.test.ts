@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -36,7 +28,8 @@ const { despachar } = await import('./rutas.ts')
 const { INSTRUCCIONES } = await import('./instrucciones.ts')
 const { rutaAgente, versionFija } = await import('./agentes.ts')
 const { SKILLS } = await import('./skills.ts')
-test.after(() => rmSync(CASA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+// Sin bloquear: los programas de mentira se están cerrando, y Windows no deja borrar su carpeta hasta que acaban.
+test.after(() => rm(CASA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
 
 const ESTUDIO: ContextoEstudio = {
   fase: 'video',
