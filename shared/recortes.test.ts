@@ -1327,6 +1327,25 @@ test('editar una línea la ancla a su clip; las de antes, sin ancla, se anclan a
   assert.deepEqual(lineasDe(proyectarSubtitulos([sola], calcularPosiciones(clips, {}))), [['de antes', 5.2, 5.8]])
 })
 
+test('poner una transición nueva, o cambiar su duración, corre las líneas ancladas de lo que sigue', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 6)]
+  const base = { ajustes: ajustesCon({ 'esc-01': {} }), orden: [] as string[] }
+  const antes = { ...base, subtitulos: subtitulosDeClips(calcularPosiciones(clips, {}), OIDO) }
+  const conUnion = (union: Partial<AjusteClip>, de: typeof antes) => {
+    const ajustes = ajustesCon({ 'esc-01': union })
+    return { ...base, ajustes, subtitulos: subtitulosTrasEdicion(de, { ...de, ajustes }, clips) ?? [] }
+  }
+  const hola = (ed: typeof antes) => ed.subtitulos.find((s) => s.texto === 'hola mundo')?.inicio
+  assert.equal(hola(antes), 5)
+  // Giro dura 0,5 s sin `transicionDur`; una de antes, 0,4.
+  const giro = conUnion({ transicion: 'giro' }, antes)
+  assert.equal(hola(giro), 4.5)
+  const largo = conUnion({ transicion: 'giro', transicionDur: 0.9 }, giro)
+  assert.equal(hola(largo), 4.1)
+  assert.equal(hola(conUnion({ transicion: 'fade' }, largo)), 4.6)
+  assert.deepEqual(lineasDe(conUnion({}, largo).subtitulos), lineasDe(antes.subtitulos))
+})
+
 test('las escenas con voz generada se subtitulan con su guion, donde suena cada línea', () => {
   const lineas = [
     { quien: 'Ana', texto: 'Hola.' },

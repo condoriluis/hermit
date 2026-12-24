@@ -810,6 +810,16 @@ test('insertar en el cabezal parte el clip de debajo y pone la pieza ahí; lo qu
   assert.equal(r.ajustes[copia].desde, 4)
   assert.equal(r.ajustes['esc-01'].hasta, 4)
 
+  // La transición de salida, con su duración y sus ajustes, se va con la segunda mitad.
+  const salida = { transicion: 'empuje', transicionDur: 0.8, transicionParams: { dir: 'arriba' as const } }
+  const t = motor.insertarEnLinea(clips, { ajustes: { 'esc-01': { ...ajusteBase(), ...salida } }, orden: [] }, pieza, 4)
+  const { transicion, transicionDur, transicionParams } = t.ajustes[t.orden[2]]
+  assert.deepEqual({ transicion, transicionDur, transicionParams }, salida)
+  assert.deepEqual(
+    [t.ajustes['esc-01'].transicion, t.ajustes['esc-01'].transicionDur, t.ajustes['esc-01'].transicionParams],
+    ['', undefined, undefined]
+  )
+
   // En una unión (o a un pelo de ella) no parte nada: entra entre los dos.
   const u = motor.insertarEnLinea(clips, vacia, pieza, 10.03)
   assert.deepEqual(u.orden, ['esc-01', 'imagen-1', 'esc-02'])

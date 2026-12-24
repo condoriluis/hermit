@@ -2125,3 +2125,153 @@ for (const [caso, etiqueta] of [
     const d = suma / a.length
     assert.ok(d <= 1, `la croma del export se aleja ${d.toFixed(2)} niveles de la del clip (máximo 1)`)
   })
+
+/*
+ * Donde se cruzan las fases (Spec 22 con la 15.E, la 15.I y #285): una foto entre dos transiciones nuevas y con su
+ * animación, las líneas ancladas tras una transición con su propia duración, y el color de una unión que se arma aparte.
+ */
+
+/** Un proyecto con `esc-01`, la foto `imagen-1` (de `foto`, una fuente lavfi) y `esc-02`, de 1 s cada uno, exportado
+ *  como lo lanza el Editor. */
+function conFoto(nombre: string, clips: Record<string, object>, foto = `testsrc2=size=${ANCHO}x${ALTO}`, ext = 'png') {
+  const { proyecto } = proyectoConEscenas(nombre, [
+    { seg: 1, tono: 330 },
+    { seg: 1, tono: 660 }
+  ])
+  mkdirSync(join(proyecto, 'imagenes'), { recursive: true })
+  ffmpeg('-f', 'lavfi', '-i', foto, '-frames:v', '1', join(proyecto, 'imagenes', `foto.${ext}`))
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({
+      version: 2,
+      clips: Object.fromEntries(['esc-01', 'imagen-1', 'esc-02'].map((id) => [id, { hasta: 1, ...clips[id] }])),
+      fuentes: [{ id: 'imagen-1', ruta: `imagenes/foto.${ext}`, tipo: 'imagen' }],
+      orden: ['esc-01', 'imagen-1', 'esc-02'],
+      formato: 'vertical'
+    })
+  )
+  unirEditor(proyecto, nombre, '--formato', 'vertical')
+  return join(proyecto, 'out', `prueba-${nombre}.mp4`)
+}
+
+test('una foto entre dos transiciones nuevas: dura lo suyo y cada unión es la de la cuenta', { skip: !hay }, () => {
+  const corte = conFoto('foto-corte', {})
+  assert.equal(medir(corte).cuadros, 90)
+  const mp4 = conFoto('foto-uniones', { 'esc-01': { transicion: 'empuje' }, 'imagen-1': { transicion: 'zoom' } })
+  const m = medir(mp4)
+  // 3 s menos 0,35 de Empuje y 0,4 de Zoom, el largo de cada una sin `transicionDur`.
+  assert.ok(Math.abs(m.cuadros - 2.25 * 30) <= 1, `${m.cuadros} cuadros; la línea dura 2,25 s`)
+  assert.ok(Math.abs(m.audio - 2.25) < 0.05, `el audio dura ${m.audio} s`)
+  const foto = luma(corte, 45)
+  const cerca = (n: number, cuenta: Uint8Array, que: string) => {
+    const d = mad(luma(mp4, n), cuenta)
+    assert.ok(d <= 2, `${que}: MAD ${d.toFixed(2)} (máximo 2)`)
+  }
+  // Empuje: del cuadro 20 (0,65 s) en adelante, 11 cuadros. Entre las dos uniones, la foto quieta.
+  for (const k of [1, 5, 9])
+    cerca(20 + k, transicionEsperada('empuje', POR_DEFECTO.empuje, k, 11, luma(corte, 20 + k), foto), `empuje ${k}`)
+  cerca(34, foto, 'la foto')
+  // Zoom: del cuadro 38 (1,25 s) en adelante, 12 cuadros; sale la foto y entra `esc-02`.
+  for (const k of [1, 6, 11])
+    cerca(38 + k, transicionEsperada('zoom', POR_DEFECTO.zoom, k, 12, foto, luma(corte, 60 + k)), `zoom ${k}`)
+})
+
+test('una foto con su animación de clip se mueve como el modelo', { skip: !hay }, () => {
+  const foto = luma(join(carpeta, 'trabajo', 'foto-corte', 'out', 'prueba-foto-corte.mp4'), 45)
+  const kfs = [...keyframesDeAnimacion('acercar', 1), ...keyframesDeAnimacion('desvanecer', 1)]
+  const mp4 = conFoto('foto-animada', { 'imagen-1': { keyframes: kfs } })
+  assert.equal(medir(mp4).cuadros, 90)
+  for (const n of [0, 10, 20, 25]) {
+    const d = mad(luma(mp4, 30 + n), afin(foto, interpolarTransform(kfs, n / 30, undefined, 1)))
+    assert.ok(d <= 2, `cuadro ${n}: MAD ${d.toFixed(2)} contra el modelo (máximo 2)`)
+  }
+})
+
+for (const ext of ['png', 'jpg'])
+  test(`una foto ${ext} sale con sus colores, en BT.709 como el resto del video`, { skip: !hay }, () => {
+    // Verde: el color que más cambia entre BT.601 (Y 145, U 54, V 34) y BT.709 (Y 173, U 42, V 26).
+    const mp4 = conFoto(`foto-color-${ext}`, {}, 'color=c=0x00ff00:s=360x640', ext)
+    const y = media(luma(mp4, 45), { x: 0, y: 0, w: ANCHO, h: ALTO })
+    const uv = croma(mp4, 45)
+    const [u, v] = [uv.subarray(0, uv.length / 2), uv.subarray(uv.length / 2)].map(
+      (p) => p.reduce((a, b) => a + b, 0) / p.length
+    )
+    const cerca = (a: number, b: number) => Math.abs(a - b) <= 2
+    assert.ok(cerca(y, 173) && cerca(u, 42) && cerca(v, 26), `Y ${y.toFixed(1)}, U ${u.toFixed(1)}, V ${v.toFixed(1)}`)
+  })
+
+test('las líneas ancladas van con su clip tras una transición nueva, con su duración o con otra', {
+  skip: !hay
+}, () => {
+  const { proyecto, clips } = proyectoConEscenas('ancladas-transicion', [
+    { seg: 3, tono: 330 },
+    { seg: 3, tono: 660 }
+  ])
+  const oye = {
+    'esc-01': [{ start: 0.4, end: 1.6, text: 'uno dos tres' }],
+    'esc-02': [{ start: 0.8, end: 2, text: 'hola mundo' }]
+  }
+  const sinUnion: Record<string, Partial<AjusteClip>> = { 'esc-01': { hasta: 3 }, 'esc-02': { hasta: 3 } }
+  const anclados = subtitulosDeClips(calcularPosiciones(clips, sinUnion as Record<string, AjusteClip>), oye)
+  for (const [union, dur] of [
+    [{ transicion: 'giro' }, 0.5],
+    [{ transicion: 'latigazo' }, 0.25],
+    [{ transicion: 'desenfoque', transicionDur: 0.9 }, 0.9]
+  ] as const) {
+    const ajustes: Record<string, Partial<AjusteClip>> = { ...sinUnion, 'esc-01': { hasta: 3, ...union } }
+    const linea = proyectarSubtitulos(anclados, calcularPosiciones(clips, ajustes as Record<string, AjusteClip>))
+    assert.deepEqual(
+      linea.map((s) => [s.texto, s.inicio]),
+      [
+        ['uno dos tres', 0.4],
+        ['hola mundo', Math.round((3 - dur + 0.8) * 100) / 100]
+      ]
+    )
+    // Las guardadas dicen dónde estaban sin la transición; el export las pone donde el Editor.
+    writeFileSync(
+      join(proyecto, 'recortes.json'),
+      JSON.stringify({ version: 2, clips: ajustes, formato: 'vertical', subtitulos: anclados })
+    )
+    unirOyendo(proyecto, 'ancladas-transicion', {})
+    assert.deepEqual(
+      subtitulosDelExport(proyecto),
+      linea.map((s) => ({ texto: s.texto, inicio: s.inicio, fin: s.fin, palabras: s.palabras }))
+    )
+  }
+})
+
+for (const [tipo, params] of [
+  ['zoom', { fuerza: 0 }],
+  ['desenfoque', { fuerza: 0 }],
+  ['giro', { fuerza: 0 }]
+] as const)
+  test(`una unión con ${tipo} no corre los colores y su tramo sale en BT.709`, { skip: !hay }, () => {
+    // Las mismas barras a los dos lados y sin fuerza: cada cuadro de la unión es el del clip. Uno va etiquetado y otro no.
+    const nombre = `color-union-${tipo}`
+    const etiqueta = ',setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709'
+    const r = exportar(
+      nombre,
+      2,
+      1,
+      30,
+      { 'esc-01': { transicion: tipo, transicionParams: params } },
+      false,
+      (i) => `smptebars=size=${ANCHO}x${ALTO}:rate=30:duration=1${i ? etiqueta : ''}`
+    )
+    const clip = croma(join(carpeta, 'trabajo', nombre, 'clips', 'esc-01.mp4'), 15)
+    const k0 = Math.floor((1 - DURA[tipo]) * 30 + 0.5)
+    for (const n of [k0 + 1, k0 + 6, k0 + 11]) {
+      const b = croma(r.mp4, n)
+      const d = clip.reduce((suma, v, i) => suma + Math.abs(v - b[i]), 0) / clip.length
+      assert.ok(d <= 1, `cuadro ${n}: la croma se aleja ${d.toFixed(2)} niveles de la del clip (máximo 1)`)
+    }
+    const color = spawnSync(
+      'ffprobe',
+      [
+        ...['-v', 'error', '-select_streams', 'v:0', '-show_entries'],
+        ...['stream=color_space,color_transfer,color_primaries', '-of', 'csv=p=0', r.mp4]
+      ],
+      { encoding: 'utf8' }
+    )
+    assert.equal(color.stdout.trim(), 'bt709,bt709,bt709')
+  })
