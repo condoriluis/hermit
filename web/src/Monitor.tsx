@@ -42,7 +42,7 @@ export type PropsDeVideo = {
  * reloj, el cabezal, la escena en curso), cada uno por su cuenta (`useTiempo`).
  */
 export type Reloj = { get(): number; set(t: number): void; oir(f: () => void): () => void }
-function crearReloj(): Reloj {
+export function crearReloj(): Reloj {
   let t = 0
   const oyentes = new Set<() => void>()
   return {
