@@ -33,7 +33,8 @@ const FALLAS = 5
 /** Lo que dice la red cuando frena a quien baja demasiado. */
 const FRENO = /429|Too Many Requests|not a bot|no eres un bot|IP address is blocked/i
 /** Lo que es de ese video (borrado, privado, con edad): no cuenta como freno. */
-const DEL_VIDEO = /unavailable|private|removed|no longer available|not available|confirm your age|confirma tu edad|inadecuado|members|miembros|subscriber/i
+const DEL_VIDEO =
+  /unavailable|private|removed|no longer available|not available|confirm your age|confirma tu edad|inadecuado|members|miembros|subscriber/i
 
 type Segmento = Transcripcion['segmentos'][number]
 /** Lo que contesta `transcribir-lote.py` por cada audio. */
@@ -53,7 +54,13 @@ export interface CtxTranscribir {
  * luego el resto. Los Reels de Instagram se bajan por su enlace directo (`enlaces`, id → url), que caduca: el que no lo
  * tiene se salta. Si la red frena, lo que falta de ella queda para la próxima vuelta, sin que falle la investigación.
  */
-export async function transcribirVideos(carpeta: string, videos: VideoYT[], ctx: CtxTranscribir, enlaces = new Map<string, string>(), buscados = new Set<string>()) {
+export async function transcribirVideos(
+  carpeta: string,
+  videos: VideoYT[],
+  ctx: CtxTranscribir,
+  enlaces = new Map<string, string>(),
+  buscados = new Set<string>()
+) {
   const dir = join(carpeta, 'transcripciones')
   const ruta = (id: string) => join(dir, `${id}.json`)
   // Una que se escribió y no llegó a marcarse (se detuvo antes de guardar) se marca sin volver a transcribirla.
@@ -77,7 +84,8 @@ export async function transcribirVideos(carpeta: string, videos: VideoYT[], ctx:
     .sort((a, b) => rango(a) - rango(b) || (rango(a) ? 0 : (b.x ?? 0) - (a.x ?? 0)))
   const avisos = [
     videos.length > faltan.length && `${videos.length - faltan.length} ya estaban transcritos.`,
-    sinEnlace && `${sinEnlace} ${sinEnlace === 1 ? 'Reel no tiene' : 'Reels no tienen'} enlace para bajarlo: Meta no lo da de las cuentas ajenas, solo la búsqueda de Instagram y tu cuenta.`,
+    sinEnlace &&
+      `${sinEnlace} ${sinEnlace === 1 ? 'Reel no tiene' : 'Reels no tienen'} enlace para bajarlo: Meta no lo da de las cuentas ajenas, solo la búsqueda de Instagram y tu cuenta.`,
     sinPython && `Sin el Python de Hermit no transcribo los ${sinPython} de TikTok e Instagram.`
   ]
   const detalle = avisos.filter(Boolean).join(' ') || undefined
@@ -85,7 +93,10 @@ export async function transcribirVideos(carpeta: string, videos: VideoYT[], ctx:
   const tt = cola.filter((v) => v.red === 'tiktok').length
   const ig = cola.filter((v) => v.red === 'instagram').length
   const yt = cola.length - tt - ig
-  const partes = [yt && `${yt} de YouTube por sus subtítulos`, (tt || ig) && `${[tt && `${tt} de TikTok`, ig && `${ig} de Instagram`].filter(Boolean).join(' y ')} con Whisper`]
+  const partes = [
+    yt && `${yt} de YouTube por sus subtítulos`,
+    (tt || ig) && `${[tt && `${tt} de TikTok`, ig && `${ig} de Instagram`].filter(Boolean).join(' y ')} con Whisper`
+  ]
   ctx.paso('transcribir', `Transcribo ${cola.length} videos: ${partes.filter(Boolean).join('; ')}.`, detalle)
 
   /** Escribe la transcripción de un video y lo marca. */
@@ -138,7 +149,12 @@ export async function transcribirVideos(carpeta: string, videos: VideoYT[], ctx:
   let sinWhisper = false
   async function transcribirLote(este: { v: VideoYT; wav: string }[]) {
     try {
-      const dichos = await whisper(python!, este.map((x) => x.wav), ctx, terminos)
+      const dichos = await whisper(
+        python!,
+        este.map((x) => x.wav),
+        ctx,
+        terminos
+      )
       for (const { v, wav } of este) {
         const d = dichos[wav]
         if (!d || 'error' in d) {
@@ -146,14 +162,23 @@ export async function transcribirVideos(carpeta: string, videos: VideoYT[], ctx:
           ultimoFallo = d?.error ?? 'Whisper no lo devolvió.'
           continue
         }
-        escribir(v, 'whisper', d.idioma, d.segmentos.map((s) => ({ inicio: s.start, fin: s.end, texto: s.text })))
+        escribir(
+          v,
+          'whisper',
+          d.idioma,
+          d.segmentos.map((s) => ({ inicio: s.start, fin: s.end, texto: s.text }))
+        )
         hecho(v)
       }
       guardarTanda()
     } catch (e) {
       if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
       sinWhisper = true
-      ctx.paso('error', 'Whisper no pudo transcribir: lo que falta de TikTok e Instagram se transcribe en la próxima vuelta.', (e as Error).message)
+      ctx.paso(
+        'error',
+        'Whisper no pudo transcribir: lo que falta de TikTok e Instagram se transcribe en la próxima vuelta.',
+        (e as Error).message
+      )
     } finally {
       for (const { wav } of este) rmSync(wav, { force: true })
     }
@@ -205,7 +230,11 @@ export async function transcribirVideos(carpeta: string, videos: VideoYT[], ctx:
         const frena = e instanceof Pausa || FRENO.test(m)
         if (frena || veces >= FALLAS) {
           frenadas.add(red)
-          ctx.paso('pausa', `${frena ? `${nombre[red]} frenó las descargas` : `${FALLAS} descargas seguidas de ${nombre[red]} fallaron`}: lo que falta se transcribe en la próxima vuelta.`, m)
+          ctx.paso(
+            'pausa',
+            `${frena ? `${nombre[red]} frenó las descargas` : `${FALLAS} descargas seguidas de ${nombre[red]} fallaron`}: lo que falta se transcribe en la próxima vuelta.`,
+            m
+          )
         }
       }
     }
@@ -219,7 +248,10 @@ export async function transcribirVideos(carpeta: string, videos: VideoYT[], ctx:
     } catch {}
   }
   ctx.avance(cola.length, cola.length, 'Transcripciones listas')
-  const resto = [sinSubtitulos && `${sinSubtitulos} sin subtítulos`, fallidos && `${fallidos} no se pudieron bajar o transcribir`].filter(Boolean)
+  const resto = [
+    sinSubtitulos && `${sinSubtitulos} sin subtítulos`,
+    fallidos && `${fallidos} no se pudieron bajar o transcribir`
+  ].filter(Boolean)
   ctx.paso(
     'transcribir',
     `Transcritos ${hechos} de ${cola.length}${sinVoz ? `, ${sinVoz} sin voz` : ''}${resto.length ? `; ${resto.join(' y ')}` : ''}.`,
@@ -297,10 +329,14 @@ function deVtt(vtt: string): Segmento[] {
     const i = lineas.findIndex((l) => l.includes('-->'))
     if (i < 0) continue
     const [inicio, fin] = lineas[i].split('-->').map((x) => segundos(x.trim().split(/\s+/)[0]))
-    const textos = lineas.slice(i + 1).map(limpiar).filter(Boolean)
+    const textos = lineas
+      .slice(i + 1)
+      .map(limpiar)
+      .filter(Boolean)
     const nuevas = textos.filter((t) => !antes.has(t))
     antes = new Set(textos)
-    if (nuevas.length && Number.isFinite(inicio) && Number.isFinite(fin)) segmentos.push({ inicio, fin, texto: nuevas.join(' ') })
+    if (nuevas.length && Number.isFinite(inicio) && Number.isFinite(fin))
+      segmentos.push({ inicio, fin, texto: nuevas.join(' ') })
   }
   return segmentos
 }
@@ -340,15 +376,43 @@ function pista(info: any, titulo: string): { clave: string; manual: boolean } | 
  * Los datos van sin formatos (`--ignore-no-formats-error`): los subtítulos llegan aunque YouTube pida «confirma que no
  * eres un bot» para ver el video, como pidió a todos el 2026-10-11. El cliente `web_embedded` dice además su idioma.
  */
-export async function subtitulosYoutube(v: Pick<VideoYT, 'id' | 'titulo'>, tmp: string, signal: AbortSignal): Promise<{ idioma: string; segmentos: Segmento[] } | null> {
-  const info = await correr(['--extractor-args', 'youtube:player_client=web_embedded', '--ignore-no-formats-error', '--skip-download', '--no-playlist', `https://www.youtube.com/watch?v=${v.id}`], signal)
+export async function subtitulosYoutube(
+  v: Pick<VideoYT, 'id' | 'titulo'>,
+  tmp: string,
+  signal: AbortSignal
+): Promise<{ idioma: string; segmentos: Segmento[] } | null> {
+  const info = await correr(
+    [
+      '--extractor-args',
+      'youtube:player_client=web_embedded',
+      '--ignore-no-formats-error',
+      '--skip-download',
+      '--no-playlist',
+      `https://www.youtube.com/watch?v=${v.id}`
+    ],
+    signal
+  )
   const p = pista(info, v.titulo)
   if (!p) return null
   const datos = join(tmp, `${v.id}.info.json`)
   const vtt = join(tmp, `${v.id}.${p.clave}.vtt`)
   try {
     writeFileSync(datos, JSON.stringify(info))
-    await conYtdlp(['--load-info-json', datos, '--skip-download', p.manual ? '--write-subs' : '--write-auto-subs', '--sub-langs', p.clave, '--sub-format', 'vtt', '-o', join(tmp, '%(id)s.%(ext)s')], signal)
+    await conYtdlp(
+      [
+        '--load-info-json',
+        datos,
+        '--skip-download',
+        p.manual ? '--write-subs' : '--write-auto-subs',
+        '--sub-langs',
+        p.clave,
+        '--sub-format',
+        'vtt',
+        '-o',
+        join(tmp, '%(id)s.%(ext)s')
+      ],
+      signal
+    )
     if (!existsSync(vtt)) return null
     return { idioma: lengua(p.clave), segmentos: deVtt(readFileSync(vtt, 'utf8')) }
   } finally {
@@ -370,20 +434,40 @@ async function audio(v: VideoYT, enlace: string | undefined, tmp: string, signal
     let r: Response
     try {
       r = await fetch(enlace, { signal })
-      if (!r.ok) throw new Error(`Instagram respondió ${r.status} al bajar el Reel${r.status === 403 ? ': el enlace caducó' : ''}.`)
+      if (!r.ok)
+        throw new Error(
+          `Instagram respondió ${r.status} al bajar el Reel${r.status === 403 ? ': el enlace caducó' : ''}.`
+        )
       writeFileSync(medio, Buffer.from(await r.arrayBuffer()))
     } catch (e) {
       if (signal.aborted) throw new Detenido('Detenida')
       throw e
     }
   } else {
-    const dicho = await conYtdlp(['--no-playlist', '--no-simulate', '--print', 'after_move:filepath', '-f', 'w[format_id!=download]/w', '-o', join(tmp, '%(id)s.%(ext)s'), urlVertical(v)], signal)
+    const dicho = await conYtdlp(
+      [
+        '--no-playlist',
+        '--no-simulate',
+        '--print',
+        'after_move:filepath',
+        '-f',
+        'w[format_id!=download]/w',
+        '-o',
+        join(tmp, '%(id)s.%(ext)s'),
+        urlVertical(v)
+      ],
+      signal
+    )
     medio = dicho.trim().split('\n').at(-1)!.trim()
     if (!medio || !existsSync(medio)) throw new Error('yt-dlp no dijo dónde dejó el video.')
   }
   const wav = join(tmp, `${v.id}.wav`)
   try {
-    await lanzar('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', medio, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
+    await lanzar(
+      'ffmpeg',
+      ['-nostdin', '-v', 'error', '-y', '-i', medio, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav],
+      signal
+    )
   } finally {
     rmSync(medio, { force: true })
   }
@@ -427,7 +511,12 @@ export function terminosDelNicho(videos: VideoYT[], max = 25): string[] {
 }
 
 /** Whisper sobre un lote de audios, con el modelo cargado una vez. Si espera la GPU, lo dice en un paso. */
-async function whisper(python: string, wavs: string[], ctx: CtxTranscribir, terminos: string[]): Promise<Record<string, Dicho>> {
+async function whisper(
+  python: string,
+  wavs: string[],
+  ctx: CtxTranscribir,
+  terminos: string[]
+): Promise<Record<string, Dicho>> {
   let esperando = false
   const salida = await lanzar(python, ['-E', '-s', '-B', '-X', 'utf8', 'transcribir-lote.py'], ctx.signal, {
     cwd: PROCESOS,
@@ -449,7 +538,10 @@ async function whisper(python: string, wavs: string[], ctx: CtxTranscribir, term
 /** yt-dlp sin `-J`, con el Python con que lo lanza `ytdlp()`. Devuelve lo que imprimió. */
 function conYtdlp(args: string[], signal: AbortSignal) {
   const l = ytdlp()
-  if (!l) return Promise.reject(new Error('Falta yt-dlp: instala el Python de Hermit, o corre «python -m pip install yt-dlp».'))
+  if (!l)
+    return Promise.reject(
+      new Error('Falta yt-dlp: instala el Python de Hermit, o corre «python -m pip install yt-dlp».')
+    )
   return lanzar(l.exe, [...l.args, '-m', 'yt_dlp', '--no-warnings', ...args], signal)
 }
 
@@ -457,7 +549,12 @@ function conYtdlp(args: string[], signal: AbortSignal) {
  * Corre un programa y devuelve su salida. Si se detiene la investigación, lo mata. Si falla, con su última línea de error
  * (la de `ERROR` en yt-dlp), y como `Pausa` si la red pidió ir más despacio (429).
  */
-function lanzar(exe: string, args: string[], signal: AbortSignal, o: { cwd?: string; entrada?: string; plazo?: number; linea?: (l: string) => void } = {}): Promise<string> {
+function lanzar(
+  exe: string,
+  args: string[],
+  signal: AbortSignal,
+  o: { cwd?: string; entrada?: string; plazo?: number; linea?: (l: string) => void } = {}
+): Promise<string> {
   return new Promise((ok, mal) => {
     if (signal.aborted) return mal(new Detenido('Detenida'))
     const p = spawn(exe, args, { cwd: o.cwd, windowsHide: true })
@@ -485,7 +582,11 @@ function lanzar(exe: string, args: string[], signal: AbortSignal, o: { cwd?: str
           .split(/\r?\n/)
           .map((l) => l.trim())
           .filter((l) => l && !l.startsWith('@progreso'))
-        const linea = (lineas.filter((l) => /ERROR/.test(l)).at(-1) ?? lineas.at(-1) ?? `${exe} salió con ${code}`).replace(/^ERROR:\s*/, '')
+        const linea = (
+          lineas.filter((l) => /ERROR/.test(l)).at(-1) ??
+          lineas.at(-1) ??
+          `${exe} salió con ${code}`
+        ).replace(/^ERROR:\s*/, '')
         return mal(/429|Too Many Requests/i.test(err) ? new Pausa(linea) : new Error(linea))
       }
       ok(out)
