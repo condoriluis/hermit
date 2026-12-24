@@ -45,6 +45,8 @@ import {
   conFuentesDeclaradas,
   duracionesDe,
   type FuenteDeclarada,
+  nombraClip,
+  sinExportPropio,
   hastaAlInsertar,
   idDeFuenteNueva,
   normalizarFuentes,
@@ -85,7 +87,10 @@ import {
   subtitulosTrasEdicion,
   TRANSICIONES,
   TRANSICIONES_MENU,
-  TRANSICIONES_UI
+  TRANSICIONES_UI,
+  avisoDeEscenas,
+  leerEscenaDistinta,
+  leerMotivo
 } from './recortes.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
@@ -1643,6 +1648,35 @@ test('las escenas con voz generada se subtitulan con su guion, donde suena cada 
   ])
 })
 
+test('leerEscenaDistinta lee la línea de `unir.py`, y nada que no lo sea', () => {
+  const escena = { clip: 'esc-02', guion: 'Mañana iré al «río».', oido: '' }
+  // Como la escribe Python: las tildes escapadas, para que ningún trozo de la salida las parta.
+  const linea =
+    'HERMIT_GUION: {"clip": "esc-02", "guion": "Ma\\u00f1ana ir\\u00e9 al \\u00abr\\u00edo\\u00bb.", "oido": ""}\r'
+  assert.deepEqual(leerEscenaDistinta(linea), escena)
+  for (const otra of ['HERMIT_ETAPA: Montaje|2.5', 'HERMIT_GUION: {"clip": "esc-02"', 'HERMIT_GUION: {"clip": 2}', ''])
+    assert.equal(leerEscenaDistinta(otra), null, otra)
+})
+
+test('leerMotivo lee por qué no salió el export, en una línea y sin pasar de su largo', () => {
+  assert.equal(
+    leerMotivo('HERMIT_MOTIVO: "No suena nada: a\\u00f1ade m\\u00fasica."\r'),
+    'No suena nada: añade música.'
+  )
+  assert.equal(leerMotivo('HERMIT_MOTIVO: "uno\\n  dos"'), 'uno dos')
+  const largo = leerMotivo(`HERMIT_MOTIVO: "${'palabra '.repeat(80)}"`) ?? ''
+  assert.ok(largo.length <= 160 && largo.endsWith('…'), largo)
+  for (const otra of ['No suena nada', 'HERMIT_MOTIVO: sin comillas', 'HERMIT_MOTIVO: 3', 'HERMIT_MOTIVO: " "', ''])
+    assert.equal(leerMotivo(otra), null, otra)
+})
+
+test('el aviso nombra cada escena que no dice lo de su guion', () => {
+  const con = (...clips: string[]) => avisoDeEscenas(clips.map((clip) => ({ clip, guion: 'a', oido: 'b' })))
+  assert.equal(con('esc-02'), 'La escena 2 no dice lo que pide su guion')
+  assert.equal(con('esc-02', 'esc-11'), 'Las escenas 2 y 11 no dicen lo que pide su guion')
+  assert.equal(con('esc-01', 'esc-02', 'esc-11'), 'Las escenas 1, 2 y 11 no dicen lo que pide su guion')
+})
+
 /* ---------- Imágenes encima del video (Spec 15.J1) ---------- */
 
 const LOGO: ImagenEncima = { id: 'img-1', src: 'imagenes/logo.png', desde: 1, hasta: 3, x: 0.5, y: 0.5, ancho: 0.5 }
@@ -1744,4 +1778,97 @@ test('sin pista principal, el proyecto dura hasta lo último que suena o se ve, 
   assert.equal(largoDelProyecto(0, { textos: texto, imagenes: [LOGO] }), 3)
   assert.equal(largoDelProyecto(0, { textos: texto, imagenes: [{ ...LOGO, hasta: 1.5 }] }), 2)
   assert.equal(largoDelProyecto(1.2, { imagenes: [LOGO] }), 1.2, 'con pista principal, manda ella')
+})
+
+// Issue 344: en un proyecto armado a mano, su MP4 entraba delante como `video-01`. Lo guardado así se arregla solo.
+const FOTOS: FuenteDeclarada[] = [
+  { id: 'imagen-1', ruta: 'imagenes/a.png', tipo: 'imagen' },
+  { id: 'imagen-2', ruta: 'imagenes/b.png', tipo: 'imagen' }
+]
+const conExport = [
+  clip('video-01', 5),
+  { ...clip('imagen-1', 2), tipo: 'imagen' as const },
+  { ...clip('imagen-2', 3), tipo: 'imagen' as const }
+]
+const PROPIOS = new Set(['video-01'])
+const fotos = { 'imagen-1': { hasta: 2 }, 'imagen-2': { hasta: 3 } }
+
+test('sinExportPropio quita el clip del export con sus copias, su audio separado y su lugar en el orden', () => {
+  const doc = {
+    version: 2 as const,
+    fuentes: FOTOS,
+    formato: 'vertical' as const,
+    clips: { ...fotos, 'video-01': { volumen: 0.5 }, 'video-01~dup1': { fuente: 'video-01', hasta: 2 } },
+    orden: ['video-01', 'imagen-2', 'video-01~dup1', 'imagen-1'],
+    audios: [
+      pista({ id: 'sep', inicio: 0, fin: 5, en: 0, origenClip: 'video-01' }),
+      pista({ id: 'mus', inicio: 0, fin: 9, en: 0 })
+    ]
+  }
+  assert.ok(nombraClip(doc, PROPIOS))
+  const limpio = sinExportPropio(doc, conExport, PROPIOS)
+  assert.ok(!nombraClip(limpio, PROPIOS))
+  assert.deepEqual(limpio, {
+    version: 2,
+    fuentes: FOTOS,
+    formato: 'vertical',
+    clips: fotos,
+    orden: ['imagen-2', 'imagen-1'],
+    audios: [doc.audios[1]]
+  })
+})
+
+test('sinExportPropio deja cada audio, texto, imagen encima y subtítulo sobre lo que se veía', () => {
+  const texto = (id: string, desde: number) => ({ id, texto: id, desde, hasta: desde + 1 })
+  const palabra = (s: number) => [{ t: 'hola', s, e: s + 1 }]
+  const doc = {
+    version: 2 as const,
+    fuentes: FOTOS,
+    clips: fotos,
+    orden: ['video-01', 'imagen-1', 'imagen-2'],
+    // Sobre el export (0-5 s), el segundo es el del montaje; sobre una foto (5-7 y 7-10 s), va con ella.
+    audios: [pista({ id: 'mus', inicio: 0, fin: 9, en: 7.5 })],
+    textos: [texto('de-antes', 1), texto('sobre-la-foto', 5.5)],
+    imagenes: [
+      { ...LOGO, id: 'img-1', desde: 1, hasta: 3 },
+      { ...LOGO, id: 'img-2', desde: 5.5, hasta: 9 }
+    ],
+    subtitulos: [
+      { id: 'suelto', inicio: 8, fin: 9, texto: 'hola', palabras: palabra(8) },
+      {
+        id: 'en-el-export',
+        inicio: 4,
+        fin: 5,
+        texto: 'hola',
+        palabras: palabra(4),
+        ancla: { clip: 'video-01', palabras: palabra(4) }
+      },
+      // «Auto» oyó lo mismo en el export y en su clip: queda la línea del clip.
+      {
+        id: 'repetido',
+        inicio: 0,
+        fin: 1,
+        texto: 'hola',
+        palabras: palabra(0),
+        ancla: { clip: 'video-01', palabras: palabra(0) }
+      },
+      {
+        id: 'en-la-foto',
+        inicio: 5,
+        fin: 6,
+        texto: 'hola',
+        palabras: palabra(5),
+        ancla: { clip: 'imagen-1', palabras: palabra(0) }
+      }
+    ]
+  }
+  const limpio = sinExportPropio(doc, conExport, PROPIOS)
+  assert.equal(limpio.audios?.[0].en, 2.5)
+  assert.deepEqual(limpio.textos, [texto('de-antes', 1), texto('sobre-la-foto', 0.5)])
+  assert.deepEqual(limpio.imagenes, [doc.imagenes[0], { ...LOGO, id: 'img-2', desde: 0.5, hasta: 4 }])
+  assert.deepEqual(limpio.subtitulos, [
+    { id: 'suelto', inicio: 3, fin: 4, texto: 'hola', palabras: palabra(3) },
+    { id: 'en-el-export', inicio: 4, fin: 5, texto: 'hola', palabras: palabra(4) },
+    doc.subtitulos[3]
+  ])
 })

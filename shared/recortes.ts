@@ -707,6 +707,47 @@ export type EstadoRearme = {
   cancelado?: boolean
   /** El archivo que deja un export de solo el audio (Spec 15.L); sin él, el export es el MP4. */
   salidaAudio?: string
+  /** Las escenas del último export que salió bien que no dicen lo de su guion (Spec 15.F); sin la clave, ninguna. */
+  escenas?: EscenaDistinta[]
+  /** Por qué falló, en una frase para la persona, si `unir.py` la dijo (`leerMotivo`, issue 338). */
+  motivo?: string
+}
+
+/** Una escena que no dice lo de su guion (`dialogos/<clip>.txt`): lo que pide y lo que se oyó, vacío si nada. */
+export type EscenaDistinta = { clip: string; guion: string; oido: string }
+
+/** Una línea `HERMIT_GUION: {clip, guion, oido}` de la salida de `unir.py`, o null si es otra cosa. */
+export function leerEscenaDistinta(linea: string): EscenaDistinta | null {
+  const m = /^HERMIT_GUION:\s*(\{.*\})\s*$/.exec(linea.trim())
+  if (!m) return null
+  try {
+    const { clip, guion, oido } = JSON.parse(m[1])
+    return [clip, guion, oido].every((x) => typeof x === 'string') ? { clip, guion, oido } : null
+  } catch {
+    return null
+  }
+}
+
+/** Una línea `HERMIT_MOTIVO: "…"` de `unir.py`: por qué no salió el export, en una línea corta; null si es otra cosa. */
+export function leerMotivo(linea: string): string | null {
+  const m = /^HERMIT_MOTIVO:\s*(".*")\s*$/.exec(linea.trim())
+  if (!m) return null
+  try {
+    const texto = String(JSON.parse(m[1])).replace(/\s+/g, ' ').trim()
+    return (texto.length > 160 ? `${texto.slice(0, 159).trimEnd()}…` : texto) || null
+  } catch {
+    return null
+  }
+}
+
+/** Cómo se llama una escena para la persona: `esc-02` es «2»; otro nombre, tal cual. */
+export const numeroDeEscena = (clip: string) => /^esc-0*(\d+)$/.exec(clip)?.[1] ?? clip
+
+/** El aviso del Editor sobre esas escenas, en una frase que las nombra a todas. */
+export function avisoDeEscenas(escenas: EscenaDistinta[]): string {
+  const n = escenas.map((e) => numeroDeEscena(e.clip))
+  if (n.length === 1) return `La escena ${n[0]} no dice lo que pide su guion`
+  return `Las escenas ${n.slice(0, -1).join(', ')} y ${n[n.length - 1]} no dicen lo que pide su guion`
 }
 
 /**
@@ -2492,6 +2533,96 @@ export function calcularPosiciones(
     acc = acc - t + eff[i].d
   }
   return { eff, trans, S, total: acc }
+}
+
+/* ---------- El propio export de un proyecto armado a mano (issue 344) ---------- */
+
+/** Los clips de `propios` y sus copias, como los nombran los ajustes, el orden, los audios y los subtítulos. */
+function conSusCopias(doc: Pick<RecortesDoc, 'clips'>, propios: Set<string>): Set<string> {
+  const copias = Object.entries(doc.clips ?? {}).filter(([, a]) => a?.fuente && propios.has(a.fuente))
+  return new Set([...propios, ...copias.map(([id]) => id)])
+}
+
+/** ¿Guardó el documento algo de los clips `propios`? */
+export function nombraClip(doc: RecortesDoc, propios: Set<string>): boolean {
+  const fuera = conSusCopias(doc, propios)
+  return (
+    Object.keys(doc.clips ?? {}).some((id) => fuera.has(id)) ||
+    !!doc.orden?.some((id) => fuera.has(id)) ||
+    !!doc.audios?.some((a) => a.origenClip && fuera.has(a.origenClip)) ||
+    !!doc.subtitulos?.some((s) => s.ancla && fuera.has(s.ancla.clip))
+  )
+}
+
+/**
+ * El documento de un proyecto armado a mano que se guardó con su propio export en la línea, sin él: se van su clip, sus
+ * copias y el audio que se le separó. Lo demás de la persona se queda sobre lo que se veía: encima de una fuente, va con
+ * ella; encima del export, en el segundo del montaje que ese cuadro es (el MP4 es el montaje). Un subtítulo anclado al
+ * export queda suelto en ese segundo, salvo que otra línea ya lo ocupe («Auto» oyó lo mismo en los dos). `clips`: los
+ * de la línea de entonces, con los `propios`.
+ */
+export function sinExportPropio(doc: RecortesDoc, clips: ClipRecorte[], propios: Set<string>): RecortesDoc {
+  const fuera = conSusCopias(doc, propios)
+  const ajustes = Object.fromEntries(Object.entries(doc.clips ?? {}).filter(([id]) => !fuera.has(id)))
+  const orden = doc.orden?.filter((id) => !fuera.has(id))
+  const antes = calcularPosiciones(clips, doc.clips ?? {}, doc.orden)
+  const ahora = calcularPosiciones(
+    clips.filter((c) => !propios.has(c.nombre)),
+    ajustes,
+    orden
+  )
+  const lugar = (t: number): number => {
+    if (t >= antes.total) return t
+    const i = antes.S.findLastIndex((s) => s <= t)
+    const e = antes.eff[i]
+    if (!e) return t
+    if (fuera.has(e.c.nombre)) return r3(fuenteEn(e.segs, (t - antes.S[i]) * e.vel))
+    return r3(ahora.S[ahora.eff.findIndex((x) => x.id === e.id)] + t - antes.S[i])
+  }
+  const enSuLugar = <T extends { desde: number; hasta: number }>(x: T): T => {
+    const desde = lugar(x.desde)
+    return { ...x, desde, hasta: r3(x.hasta + desde - x.desde) }
+  }
+  const lineas = (doc.subtitulos ?? []).map((s): SubtituloItem => {
+    if (!s.ancla) {
+      const d = lugar(s.inicio) - s.inicio
+      const palabras = s.palabras?.map((w) => ({ ...w, s: r3(w.s + d), e: r3(w.e + d) }))
+      return { ...s, inicio: r3(s.inicio + d), fin: r3(s.fin + d), ...(palabras ? { palabras } : {}) }
+    }
+    if (!fuera.has(s.ancla.clip)) return s
+    const { ancla, ...suelto } = s
+    const { palabras } = ancla
+    return palabras.length
+      ? { ...suelto, inicio: palabras[0].s, fin: palabras[palabras.length - 1].e, palabras }
+      : suelto
+  })
+  const ocupadas = proyectarSubtitulos(
+    lineas.filter((_, i) => !fuera.has(doc.subtitulos?.[i].ancla?.clip ?? '')),
+    ahora
+  )
+  return {
+    ...doc,
+    clips: ajustes,
+    ...(orden ? { orden } : {}),
+    ...(doc.audios
+      ? {
+          audios: doc.audios
+            .filter((a) => !a.origenClip || !fuera.has(a.origenClip))
+            .map((a) => ({ ...a, en: lugar(a.en) }))
+        }
+      : {}),
+    ...(doc.textos ? { textos: doc.textos.map(enSuLugar) } : {}),
+    ...(doc.imagenes ? { imagenes: doc.imagenes.map(enSuLugar) } : {}),
+    ...(doc.subtitulos
+      ? {
+          subtitulos: lineas.filter(
+            (s, i) =>
+              !fuera.has(doc.subtitulos?.[i].ancla?.clip ?? '') ||
+              !ocupadas.some((o) => o.inicio < s.fin && s.inicio < o.fin)
+          )
+        }
+      : {})
+  }
 }
 
 /* ---------- Animaciones de clip (Spec 22.E1) ---------- */
