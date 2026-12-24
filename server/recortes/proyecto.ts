@@ -39,8 +39,8 @@ import { finAutoDe, TRANSCRIPCIONES } from './voz.ts'
 /**
  * El documento que abre el Editor: los clips medidos con lo guardado encima (`clipsMedidos`), el `recortes.json` entero y
  * comprobado (`leerDocumento`), y la marca de lo guardado con que un guardado sabe si alguien escribió en medio
- * (`huellaGuardada`). Los archivos salen de `fuentes.ts`; el export está en `exportar.ts`, y guardar y las rutas, en
- * `server/recortes.ts`. Este archivo nunca importa a ninguno de los dos.
+ * (`huellaGuardada`). Los archivos salen de `fuentes.ts`; el export está en `exportar.ts`, y guardar, en
+ * `rutas-guardar.ts`. Este archivo nunca importa a ninguno de los dos.
  */
 
 type Clip = ClipRecorte

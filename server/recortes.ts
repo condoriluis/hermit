@@ -40,7 +40,7 @@
  * el video es vertical). `GET /api/recortes/portada?…` la sirve; `POST /api/recortes/portada?…` (una imagen, cuerpo
  * crudo) la cambia, escalada y recortada a su tamaño, en el archivo que lee `unir.py` y con la de antes a la Papelera; y
  * `POST /api/recortes/portada/deshacer {sesion|ruta|proyecto}` la devuelve. El agente la cambia con la acción `setCover`.
- * Su código está en `server/recortes/portada.ts`; aquí, sus rutas y qué archivo le toca a cada proyecto.
+ * Su código está en `server/recortes/portada.ts`, y sus rutas, en `rutas-portada.ts`.
  *
  * Desde un cuadro del video (15.B.2): `GET /api/recortes/portada/ajustes?…` (lo de `portada.json`, el largo de la línea
  * de tiempo y sus cuadros por segundo), `GET /api/recortes/portada/cuadro?…&t=` (el cuadro del clip bajo el cabezal, al
@@ -56,133 +56,51 @@
  *
  * El export: `server/recortes/exportar.ts` lo lanza, sigue cómo va y lo cancela; qué se le pide a `unir.py` lo dice
  * `plan.ts`, y regenerar una línea de voz, que no va a la vez, está en `regenerar.ts`. Aquí, sus rutas.
+ *
+ * Este archivo es la puerta: arma las partes, decide en qué orden se miran las rutas, lee lo que comparten las del
+ * proyecto (el cuerpo, de qué proyecto habla y sus negativas) y contesta las de pocas líneas. Lo demás, en
+ * `server/recortes/`: de qué proyecto habla una petición (`peticion.ts`), el reparto (`repartir.ts`), los medios de la
+ * carpeta (`medios.ts`) y cada grupo de rutas, en su `rutas-….ts`. Ninguno importa este archivo.
  */
-import { spawn } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
-import { type EfectoEncima, normalizarEfectos } from '../shared/efectos.ts'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import { z } from 'zod'
+import { normalizarSoloAudio } from '../shared/recortes.ts'
+import type { AccionTimeline } from '../shared/recortes-acciones.ts'
 import type { Card, ServerPush } from '../shared/types.ts'
-import { bytes, cuerpo, ErrorHttp, json } from './http.ts'
-import { aLaPapelera, copiarA, guardar } from './disco.ts'
-import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
-import { BANDERAS } from './requisitos.ts'
-import type { Sessions } from './sessions.ts'
-import { usarEnVideoApi } from './recortes/usar-en-video.ts'
-import {
-  calcularPosiciones,
-  normalizarAudioPistas,
-  normalizarEstadoPista,
-  normalizarEstiloSubtitulo,
-  normalizarExport,
-  normalizarSoloAudio,
-  normalizarFormato,
-  largoDelProyecto,
-  normalizarFuentes,
-  normalizarImagenes,
-  normalizarOrden,
-  normalizarRecortes,
-  normalizarSubtitulos,
-  normalizarTextos,
-  proyectarSubtitulos,
-  renombrarClip,
-  rutaDeFuente,
-  serializarRecortes,
-  soloDelClip,
-  subtitulosAGuardar,
-  subtitulosDeClips,
-  subtitulosGuardados,
-  type AjusteClip,
-  duracionesDe,
-  type EstadoPista,
-  type EstadoPistaAudio,
-  type EstiloSubtitulo,
-  type ExportPreset,
-  type FormatoVideo,
-  lineasDeVoz,
-  type ImagenEncima,
-  type OverlayTexto,
-  type PistaAudio,
-  type RecortesDoc,
-  type SubtituloItem,
-  videoQueNombra
-} from '../shared/recortes.ts'
-import {
-  aplicarAccionTimeline,
-  fuentesDelDoc,
-  type AccionTimeline,
-  type PedidoRender
-} from '../shared/recortes-acciones.ts'
-import { esDeVideo } from '../shared/types.ts'
-import { permite } from './permisos.ts'
-import { carpetaDePieza } from './carpeta-de-pieza.ts'
+import { conNombresDeCopias } from './biblioteca-medios.ts'
+import { aLaPapelera } from './disco.ts'
+import { finalDe } from './etapas.ts'
+import { cuerpo, json } from './http.ts'
 import { servirOnda } from './motor.ts'
-import {
-  archivoDeSonido,
-  catalogoSonidos,
-  conNombresDeCopias,
-  copiarAlProyecto,
-  copiarImagenAlProyecto,
-  importarMedio,
-  limpiarCopias
-} from './biblioteca-medios.ts'
-import { archivoDePista, listaPistas } from './video-de-imagen.ts'
-import { duracionAudio, duracionClip, rutaPython } from './medios.ts'
-import { indicesDe, servirHoja } from './tiras.ts'
 import { proxiesApi } from './proxies.ts'
-import { servirReves } from './sonido-reves.ts'
+import { cancelar, estadoConLog, exportando, exportDelEditor } from './recortes/exportar.ts'
 import {
-  conIdPropio,
-  declaracionPost,
-  guardarCapasDelEstilo,
-  pistasDeclaradas,
-  textosDeclarados
-} from './recortes/declaracion.ts'
-import { cancelar, estadoConLog, estadoDe, exportando, exportDelEditor } from './recortes/exportar.ts'
-import {
-  armadoAMano,
-  audiosDelDoc,
   carpetaDelVideo,
   clipsDe,
-  conBarras,
-  escenasDe,
-  fuentesDeProyecto,
-  leerMaestro,
-  type MaestroDoc,
-  nombreDelSolo,
   quitarExportPropio,
-  recortesCrudos,
-  rutaDeAhora,
-  terminadosSinMedir,
   tieneFuentesProyecto,
-  videoDeCarpeta,
-  videosSueltos,
-  type VideoTerminado
+  videosSueltos
 } from './recortes/fuentes.ts'
-import {
-  cuadroEn,
-  ejecutarNode,
-  jsonDePortada,
-  leerAjustes,
-  letraDe,
-  MAX_IMAGEN,
-  portadaDelEditor,
-  sacarCuadro
-} from './recortes/portada.ts'
+import { archivoPedido, audiosDe } from './recortes/medios.ts'
+import { DONDE, type Donde, dondeDeUrl, proyectosDelEditor } from './recortes/peticion.ts'
 import { planDelEditor } from './recortes/plan.ts'
-import { cambioEnMedio, clipsMedidos, huellaGuardada, leerDocumento, olvidarMedidas } from './recortes/proyecto.ts'
+import { ejecutarNode, portadaDelEditor } from './recortes/portada.ts'
+import { huellaGuardada, leerDocumento } from './recortes/proyecto.ts'
 import { vozDelEditor } from './recortes/regenerar.ts'
-import {
-  escribirVoces,
-  leerVoces,
-  subtitulosDeLaLinea,
-  transcripcionesDe,
-  vocesAGuardar,
-  vozEnMp4
-} from './recortes/voz.ts'
+import { repartoDelEditor } from './recortes/repartir.ts'
+import { accionesDelEditor } from './recortes/rutas-acciones.ts'
+import { guardadoDelEditor } from './recortes/rutas-guardar.ts'
+import { rutasDeHilo } from './recortes/rutas-hilo.ts'
+import { lecturasDelEditor } from './recortes/rutas-lecturas.ts'
+import { rutasDeMedios } from './recortes/rutas-medios.ts'
+import { rutasDePortada } from './recortes/rutas-portada.ts'
+import { subtitulosDelEditor } from './recortes/rutas-subtitulos.ts'
+import { rutasDeVoz } from './recortes/rutas-voz.ts'
+import { usarEnVideoApi } from './recortes/usar-en-video.ts'
+import type { Sessions } from './sessions.ts'
+import { servirReves } from './sonido-reves.ts'
+import { indicesDe, servirHoja } from './tiras.ts'
 
 export { guardarCapasDelEstilo, leerDeclaracion } from './recortes/declaracion.ts'
 export { fuentesDeProyecto } from './recortes/fuentes.ts'
@@ -193,28 +111,6 @@ export { leerVoces, vocesAGuardar, wavDeLinea } from './recortes/voz.ts'
  * Los cuerpos de las rutas del Editor, con esquema y tope como pide la Spec 5 (`cuerpo(req, esquema)`). El esquema dice
  * la forma; lo demás de cada campo lo comprueba su ruta, como antes.
  */
-const DONDE = {
-  sesion: z.string().optional(),
-  ruta: z.string().optional(),
-  proyecto: z.string().optional(),
-  /** Cuál de los videos de una carpeta con varios MP4 terminados (`videosSueltos`). */
-  video: z.string().optional()
-}
-type Donde = z.output<z.ZodObject<typeof DONDE>>
-const PedidoPortada = z.object({ ...DONDE, ajustes: z.unknown().optional() })
-const PedidoVoz = z.object({
-  ...DONDE,
-  voces: z.unknown().optional(),
-  clip: z.unknown().optional(),
-  indice: z.unknown().optional(),
-  huella: z.string().optional()
-})
-const PedidoNuevo = z.object({
-  cardId: z.string().optional(),
-  nombre: z.unknown().optional(),
-  formato: z.unknown().optional()
-})
-const PedidoHilo = z.object({ ruta: z.string().optional(), cardId: z.string().optional() })
 const OBJETO = z.record(z.string(), z.unknown())
 /** Guardar, las acciones del agente, un medio de la biblioteca, «Auto», «Rearmar» y «Cancelar». */
 const PedidoEditor = z.object({
@@ -237,95 +133,6 @@ const PedidoEditor = z.object({
 const PedidoGuardar = PedidoEditor.extend({ recortes: OBJETO, huella: z.string().optional() })
 /** El tope de lo que guarda el Editor: un video de horas, con sus subtítulos línea a línea, son pocos MB. */
 const MAX_EDITOR = 16 * 1024 * 1024
-
-/** La carpeta del proyecto de un video: la de `out/` un nivel arriba, o la del propio video. */
-const proyectoDe = (video: string) => {
-  let dir = dirname(video)
-  if (basename(dir) === 'redes' && basename(dirname(dir)) === 'out') dir = dirname(dir)
-  return basename(dir).toLowerCase() === 'out' ? dirname(dir) : dir
-}
-
-/** Solo rutas de archivo locales razonables para audios desprendidos. */
-function rutaSegura(src: string): string | null {
-  const s = (src || '').trim()
-  if (!s || /[\x00-\x1f]/.test(s)) return null
-  // Permitimos rutas absolutas o relativas; el render corre en la carpeta del proyecto.
-  // Bloquea URLs remotas.
-  if (/^[a-z]+:\/\//i.test(s)) return null
-  return s
-}
-
-/** El archivo que pide `src`, del proyecto o de uno de sus clips. */
-async function archivoPedido(
-  proyecto: string,
-  url: URL
-): Promise<{ ruta: string } | { error: string; status: 400 | 403 }> {
-  const segura = rutaSegura(url.searchParams.get('src') ?? '')
-  if (!segura) return { error: 'Ruta inválida', status: 400 }
-  const pedida = resolve(proyecto, rutaDeAhora(proyecto, segura))
-  const videos =
-    escenasDe(proyecto).length || armadoAMano(proyecto) ? [] : ((await terminadosSinMedir(proyecto))?.fuentes ?? [])
-  const ruta = resolve(videoQueNombra(pedida, videos)?.ruta ?? pedida)
-  if (ruta.startsWith(resolve(proyecto) + sep) || (await clipsDe(proyecto)).some((c) => resolve(c.ruta) === ruta))
-    return { ruta }
-  return { error: 'Fuera del proyecto', status: 403 }
-}
-
-const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'])
-
-/** Los audios que ya están en el proyecto, con su ruta dentro de él. */
-async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string; duracion: number }[]> {
-  const out: { nombre: string; src: string; abs: string }[] = []
-  for (const sub of ['audio', 'musica', 'voz', 'voces', '']) {
-    const dir = sub ? join(proyecto, sub) : proyecto
-    if (!existsSync(dir)) continue
-    let files: string[] = []
-    try {
-      files = readdirSync(dir).sort()
-    } catch {
-      continue
-    }
-    for (const f of files) {
-      const ext = extname(f).toLowerCase()
-      if (!AUDIO_EXT.has(ext)) continue
-      const abs = join(dir, f)
-      try {
-        if (!statSync(abs).isFile()) continue
-      } catch {
-        continue
-      }
-      out.push({ nombre: basename(f, ext), src: sub ? `${sub}/${f}` : f, abs })
-    }
-  }
-  return Promise.all(out.map(async ({ abs, ...a }) => ({ ...a, duracion: await duracionAudio(abs) })))
-}
-
-/**
- * El archivo que nombra un `addMedia`, comprobado: dentro de la carpeta del proyecto (una ruta absoluta de dentro pasa a
- * relativa) y en el disco. Mide los videos y los audios en `largos`, por esa ruta relativa, que devuelve. Lo de fuera del
- * proyecto no entra: copiarlo dentro es cosa del panel Medios (15.I).
- */
-async function medioDelProyecto(
-  proyecto: string,
-  accion: { medio?: unknown; ruta?: unknown },
-  largos: Record<string, number>
-): Promise<string> {
-  const pedida = typeof accion.ruta === 'string' ? accion.ruta.trim() : ''
-  const abs = resolve(proyecto, pedida)
-  const relativa = relative(resolve(proyecto), abs)
-  const ruta = !pedida || isAbsolute(relativa) ? undefined : rutaDeFuente(relativa)
-  if (!ruta) throw new Error(`«${pedida}» no está dentro de la carpeta del proyecto.`)
-  if (!statSync(abs, { throwIfNoEntry: false })?.isFile()) throw new Error(`«${ruta}» no está en el proyecto.`)
-  if (accion.medio === 'video') largos[ruta] = await duracionClip(abs)
-  else if (accion.medio === 'audio') largos[ruta] = await duracionAudio(abs)
-  return ruta
-}
-
-/** Las imágenes encima, con `falta` la que ya no tiene su archivo: el Editor la avisa y el export no sale sin ella. */
-const conFalta = (proyecto: string, imagenes: ImagenEncima[]): (ImagenEncima & { falta?: true })[] =>
-  imagenes.map((im) =>
-    statSync(join(proyecto, im.src), { throwIfNoEntry: false })?.isFile() ? im : { ...im, falta: true }
-  )
 
 export function recortes(
   app: string,
@@ -350,167 +157,10 @@ export function recortes(
   } = {}
 ) {
   const unir = join(app, 'skills', 'video-base', 'scripts', 'unir.py')
-  const subtitular = join(app, 'skills', 'video-base', 'scripts', 'subtitular.py')
   const vozTts = join(app, 'skills', 'video-base', 'scripts', 'voz_tts.py')
 
-  function cardDeProyecto(proyecto: string): Card | undefined {
-    const pAbs = resolve(proyecto)
-    return cards().find((c) => {
-      if (!c.cwd) return false
-      const rel = relative(resolve(c.cwd), pAbs)
-      return !!rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
-    })
-  }
-
-  /** La carpeta pedida, con su card: por `sesion` (hilo), `ruta` (MP4) o `proyecto` (dentro de una card). */
-  function carpetaPedida({ sesion, ruta, proyecto }: Donde): { proyecto: string; cardId?: string } | null {
-    if (sesion) {
-      const meta = sessions.meta(sesion)
-      if (!meta) return null
-      const proyecto = folderOf(meta)
-      return tieneFuentesProyecto(proyecto) ? { proyecto, cardId: meta.cardId } : null
-    }
-    if (proyecto) {
-      const abs = resolve(proyecto)
-      const card = cardDeProyecto(abs)
-      if (!card || !tieneFuentesProyecto(abs)) return null
-      return { proyecto: abs, cardId: card.id }
-    }
-    const video = resolve(ruta ?? '')
-    if (!enPiezas(cards(), video)) return null
-    const py = proyectoDe(video)
-    return { proyecto: py, cardId: cardDeProyecto(py)?.id }
-  }
-
-  /**
-   * El proyecto del Editor que pide una petición. En una carpeta con varios videos, la del que diga `video` (o su MP4 en
-   * `ruta`, o su carpeta en `proyecto`): el que se pide se busca entre los que hay, y nunca forma una ruta. Sin decirlo,
-   * con `elPrimero` se abre el primero, y si no, 409 con sus nombres; uno que no está, 404 con los que quedan.
-   */
-  async function proyectoDePeticion(
-    donde: Donde,
-    elPrimero = false
-  ): Promise<{ proyecto: string; cardId?: string; video?: string; videos?: VideoTerminado[] } | null> {
-    const p = carpetaPedida(donde)
-    if (!p) return null
-    const deUno = basename(dirname(p.proyecto)) === 'editor' && !!cardDeProyecto(dirname(dirname(p.proyecto)))
-    const padre = deUno ? dirname(dirname(p.proyecto)) : p.proyecto
-    const videos = videosSueltos(padre)
-    const porRuta = !donde.sesion && !donde.proyecto && donde.ruta ? resolve(donde.ruta) : undefined
-    const pedido =
-      donde.video ||
-      (deUno ? basename(p.proyecto) : undefined) ||
-      videos.find((v) => porRuta && resolve(v.ruta) === porRuta)?.nombre
-    if (!videos.length && !pedido) return p
-    const nombres = videos.map((v) => `«${v.nombre}»`).join(', ')
-    if (!pedido && videos.length > 1 && !elPrimero)
-      throw new ErrorHttp(409, `Este proyecto tiene ${videos.length} videos: di cuál en \`video\`. Son ${nombres}.`)
-    const video = pedido ? videos.find((v) => v.nombre === pedido) : videos[0]
-    if (!video)
-      throw new ErrorHttp(
-        404,
-        videos.length
-          ? `Este proyecto no tiene un video «${pedido}». Tiene ${nombres}.`
-          : `Este proyecto no tiene varios videos: «${pedido}» sobra en \`video\`.`
-      )
-    await repartirEdicion(padre, videos)
-    return { proyecto: carpetaDelVideo(padre, video.nombre), cardId: p.cardId, video: video.nombre, videos }
-  }
-
-  /** Los repartos en marcha, por carpeta: el Editor pide varias cosas a la vez, y todas esperan al mismo. */
-  const repartiendo = new Map<string, Promise<void>>()
-  function repartirEdicion(padre: string, videos: VideoTerminado[]): Promise<void> {
-    const enMarcha = repartiendo.get(padre)
-    if (enMarcha) return enMarcha
-    const reparto = repartir(padre, videos).finally(() => repartiendo.delete(padre))
-    repartiendo.set(padre, reparto)
-    return reparto
-  }
-
-  /**
-   * Lo que se editó cuando la carpeta era un solo proyecto pasa una vez a la carpeta de cada video: su edición
-   * (`soloDelClip`), los medios que usa y su copia sin editar. Lo de antes se queda donde estaba, sin tocar. Primero se
-   * copia todo y después se escriben los `recortes.json` seguidos, sin esperas en medio: con uno escrito ya está hecho,
-   * y nada pisa lo que se edite después.
-   */
-  async function repartir(padre: string, videos: VideoTerminado[]): Promise<void> {
-    const deVideo = (nombre: string) => join(carpetaDelVideo(padre, nombre), 'recortes.json')
-    // Un clip que ya salió con su copia limpia (issue 371) nació con lo suyo: ni cuenta como repartido ni se le pisa.
-    const deAntes = videos.filter((v) => !leerMaestro(carpetaDelVideo(padre, v.nombre))?.limpia)
-    const hecho = () => !deAntes.length || deAntes.some((v) => existsSync(deVideo(v.nombre)))
-    const editado = existsSync(join(padre, 'recortes.json'))
-    const maestro = leerMaestro(padre)
-    if ((!editado && !maestro) || hecho()) return
-    const { modo, clips: enLinea } = await clipsMedidos(padre)
-    if (modo !== 'post' && !maestro?.limpia) return
-    // Mientras estuvo solo, el video se llamaba `video-01` en lo guardado y en su copia sin editar.
-    const solo = 'video-01'
-    const nuevo = nombreDelSolo(padre, videos, maestro?.fuentes.find((f) => f.nombre === solo)?.origen)
-    const seLlama = enLinea.some((c) => c.nombre === solo)
-    const crudo = recortesCrudos(padre) as RecortesDoc | undefined
-    const linea = await leerDocumento(
-      padre,
-      nuevo && !seLlama && crudo?.clips ? renombrarClip(crudo, solo, nuevo) : crudo
-    )
-    const clips = linea.clipsBase.map((c) => (nuevo && c.nombre === solo ? { ...c, nombre: nuevo } : c))
-    // Sin nada guardado no hay edición que repartir: solo la copia sin editar.
-    const guardada: RecortesDoc = editado ? linea.doc : { version: 2, clips: {} }
-    const doc = nuevo ? renombrarClip(guardada, solo, nuevo) : guardada
-    const suyos = deAntes.filter((v) => clips.some((c) => c.nombre === v.nombre))
-    // El audio separado de un MP4 sigue saliendo de él, que se queda en `out/`: no es un medio que copiar.
-    const conSuVideo = (d: RecortesDoc): RecortesDoc => {
-      const audios = d.audios?.map((a) => {
-        const clip = videoQueNombra(resolve(padre, a.src), clips)
-        const suyo = videos.find((v) => v.nombre === clip?.nombre)
-        return suyo ? { ...a, src: conBarras(suyo.ruta) } : a
-      })
-      return audios ? { ...d, audios } : d
-    }
-    const partes = suyos.map((v) => ({
-      v,
-      carpeta: carpetaDelVideo(padre, v.nombre),
-      doc: conSuVideo(soloDelClip(doc, clips, v.nombre))
-    }))
-    const copias: { ruta: string; maestro: MaestroDoc }[] = []
-    for (const { v, carpeta, doc: suya } of partes) {
-      const medios = [...(suya.audios ?? []), ...(suya.imagenes ?? [])].map((m) => m.src)
-      for (const src of new Set([...medios, ...(suya.fuentes ?? []).map((f) => f.ruta)])) {
-        const rel = rutaDeFuente(src)
-        if (rel && statSync(join(padre, rel), { throwIfNoEntry: false })?.isFile())
-          await copiarA(join(padre, rel), join(carpeta, rel))
-      }
-      // Solo el MP4 que escribió el export de la carpeta tiene su original en la copia; los demás lo son ellos mismos.
-      const original = clips.find((c) => c.nombre === v.nombre)?.ruta ?? v.ruta
-      if (!maestro || resolve(original) === resolve(v.ruta) || resolve(maestro.salida) !== resolve(v.ruta)) continue
-      const nombreCopia = join('revision', 'maestro-01.mp4')
-      await copiarA(original, join(carpeta, nombreCopia))
-      const de = maestro.fuentes.find((f) => resolve(padre, f.maestro) === resolve(original))
-      copias.push({
-        ruta: join(carpeta, 'revision', 'maestro.json'),
-        maestro: {
-          modo: 'post',
-          salida: v.ruta,
-          exportadoMtime: maestro.exportadoMtime,
-          exportado: maestro.exportado,
-          ...(maestro.limpia ? { limpia: true } : {}),
-          fuentes: [{ nombre: v.nombre, origen: v.ruta, maestro: nombreCopia, origenMtime: de?.origenMtime ?? 0 }]
-        }
-      })
-    }
-    if (hecho()) return
-    try {
-      for (const c of copias) guardar(c.ruta, JSON.stringify(c.maestro, null, 2))
-      for (const { v, carpeta, doc: suya } of partes) {
-        mkdirSync(carpeta, { recursive: true })
-        guardar(deVideo(v.nombre), JSON.stringify(suya, null, 1))
-      }
-    } catch (e) {
-      // A medias (un disco lleno) parecería hecho: se quita lo escrito, y la próxima petición lo intenta entero.
-      for (const { v } of partes) rmSync(deVideo(v.nombre), { force: true })
-      throw e
-    }
-  }
-
+  const { repartirEdicion } = repartoDelEditor()
+  const { cardDeProyecto, proyectoDePeticion } = proyectosDelEditor({ cards, sessions, repartirEdicion })
   const { planDelExport, portadaDelExport } = planDelEditor({ cards, cardDeProyecto })
   const { regenerando, regenerarLinea } = vozDelEditor({ vozTts, corriendo: exportando, trabajaEnPieza, avisar })
   const { lanzarRearme } = exportDelEditor({
@@ -521,23 +171,28 @@ export function recortes(
     finalDelEstilo,
     avisar
   })
-  const { infoPortada, cambiarPortada, deshacerPortada, lineaDelProyecto, ajustesDelDialogo, aplicarPortada } =
-    portadaDelEditor({ app, corriendo: exportando, leerDocumento, portadaDelExport, papelera, ejecutarPortada, avisar })
+  const portada = portadaDelEditor({
+    app,
+    corriendo: exportando,
+    leerDocumento,
+    portadaDelExport,
+    papelera,
+    ejecutarPortada,
+    avisar
+  })
+  const { portadaApi } = rutasDePortada({ proyectoDePeticion, portadaDelExport, portada })
+  const { vozApi } = rutasDeVoz({ proyectoDePeticion, regenerando, regenerarLinea, avisar })
+  const { darSonidos, darSonido, importar, copiarMedio } = rutasDeMedios({ cards, sessions, proyectoDePeticion })
+  const { crearProyecto, abrirHilo } = rutasDeHilo({ cards, sessions, modeloDefecto })
+  const { autoSubtitulos } = subtitulosDelEditor({ app, trabajaEnPieza })
+  const { infoPortada, cambiarPortada } = portada
+  const { abrirProyecto, leerTimeline } = lecturasDelEditor({ portadaDelExport, infoPortada })
+  const { aplicarAcciones } = accionesDelEditor({ regenerarLinea, cambiarPortada, lanzarRearme, avisar })
+  const { guardarProyecto } = guardadoDelEditor({ avisar })
 
+  /** El orden en que se miran las rutas decide la respuesta: hay prefijos (`recortes-rutas.test.ts` lo comprueba). */
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
-    const q = url.searchParams.get('sesion') ?? ''
-    const qr = url.searchParams.get('ruta') ?? ''
-    const qp = url.searchParams.get('proyecto') ?? ''
-    const qv = url.searchParams.get('video') ?? ''
-    /** Dónde trabaja la petición: lo que diga su cuerpo y, lo que no, su dirección. */
-    const dondeDe = (d: Donde = {}): Donde => ({
-      sesion: d.sesion || q || undefined,
-      ruta: d.ruta || qr || undefined,
-      proyecto: d.proyecto || qp || undefined,
-      video: d.video || qv || undefined
-    })
-    const comoConsulta = (donde: Donde) =>
-      new URLSearchParams(Object.entries(donde).filter((e): e is [string, string] => !!e[1])).toString()
+    const dondeDe = dondeDeUrl(url)
     // Los proxies de la vista previa (`server/proxies.ts`): el proyecto se nombra igual que en las demás rutas.
     if (url.pathname.startsWith('/api/recortes/prox') && req.method === 'GET') {
       const p = await proyectoDePeticion(dondeDe())
@@ -552,21 +207,8 @@ export function recortes(
       if ('error' in src) return json(res, src.status, { error: src.error })
       return servirReves(res, src.ruta, url.searchParams)
     }
-    // El catálogo de sonidos del panel Medios y cada sonido para escucharlo: de las skills, no de un proyecto.
-    if (url.pathname === '/api/recortes/sonidos' && req.method === 'GET') {
-      const sonidos = await catalogoSonidos()
-      json(res, 200, { sonidos: sonidos.map(({ ruta: _r, ...s }) => s) })
-      return true
-    }
-    if (url.pathname === '/api/recortes/sonido' && req.method === 'GET') {
-      const ruta = await archivoDeSonido(url.searchParams.get('id') ?? '')
-      if (!ruta) {
-        json(res, 404, { error: 'Ese sonido no está.' })
-        return true
-      }
-      servir(req, res, ruta, 'no-cache')
-      return true
-    }
+    if (url.pathname === '/api/recortes/sonidos' && req.method === 'GET') return darSonidos(res)
+    if (url.pathname === '/api/recortes/sonido' && req.method === 'GET') return darSonido(req, res, url)
     // «Usar en video»: las imágenes de la biblioteca que la persona manda a un video.
     if (url.pathname.startsWith('/api/recortes/enviadas'))
       return usarEnVideoApi(req, res, url, {
@@ -581,116 +223,10 @@ export function recortes(
         avisar: (proyecto) =>
           avisar?.({ type: 'recortes', proyecto, evento: 'timeline', huella: huellaGuardada(proyecto) })
       })
-    // Importar de la computadora: el cuerpo crudo, como «Añadir música». Un audio a `audio/`; un video a `videos/` y una
-    // foto a `imagenes/`, que la interfaz pone en la pista principal (Spec 15.I).
-    if (url.pathname === '/api/recortes/importar' && req.method === 'POST') {
-      const p = await proyectoDePeticion(dondeDe())
-      if (!p) {
-        req.resume()
-        json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' })
-        return true
-      }
-      const medio = await importarMedio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
-      if (medio) json(res, 200, { ok: true, ...medio })
-      else
-        json(res, 400, {
-          error:
-            'Sube un video (.mp4, .mov, .webm), una foto (.png, .jpg, .webp) o un audio (.mp3, .wav, .m4a, .ogg, .aac, .flac) de verdad, de menos de 100 MB.'
-        })
-      return true
-    }
-    // La portada: verla, cambiarla por una imagen de la computadora (cuerpo crudo) y deshacer el último cambio. Y
-    // hacerla desde un cuadro del video: sus ajustes, el cuadro, la letra y «Aplicar».
-    if (url.pathname.startsWith('/api/recortes/portada') && (req.method === 'GET' || req.method === 'POST')) {
-      const sub = url.pathname.slice('/api/recortes/portada'.length)
-      const esDeshacer = sub === '/deshacer' && req.method === 'POST'
-      const esAplicar = sub === '/aplicar' && req.method === 'POST'
-      const esLectura = ['/ajustes', '/cuadro', '/fuente'].includes(sub) && req.method === 'GET'
-      if (sub !== '' && !esDeshacer && !esAplicar && !esLectura) return false
-      const d: z.output<typeof PedidoPortada> = esDeshacer || esAplicar ? await cuerpo(req, PedidoPortada) : {}
-      const donde = dondeDe(d)
-      const p = await proyectoDePeticion(donde)
-      if (!p) {
-        req.resume()
-        return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
-      }
-      const consulta = comoConsulta(donde)
-      if (sub === '/ajustes') return json(res, 200, await ajustesDelDialogo(p.proyecto, p.cardId, consulta))
-      if (sub === '/cuadro') {
-        const t = Number(url.searchParams.get('t') ?? Number.NaN)
-        if (!Number.isFinite(t)) return json(res, 400, { error: 'Falta el segundo del cuadro.' })
-        const [{ pos }, { vertical }] = await Promise.all([
-          lineaDelProyecto(p.proyecto),
-          portadaDelExport(p.proyecto, p.cardId)
-        ])
-        const cuadro = cuadroEn(pos, t)
-        const jpg = cuadro && (await sacarCuadro(cuadro, vertical))
-        if (!jpg) return json(res, 404, { error: 'No hay un cuadro en ese segundo.' })
-        // La dirección lleva la versión de la línea de tiempo: el mismo segundo de la misma edición es el mismo cuadro.
-        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' })
-        res.end(jpg)
-        return true
-      }
-      if (sub === '/fuente') {
-        const ruta = jsonDePortada((await portadaDelExport(p.proyecto, p.cardId)).destino)
-        const letra = letraDe(ruta, leerAjustes(ruta)?.fuente ?? null)
-        if (!letra) return json(res, 404, { error: 'La portada no tiene letra propia.' })
-        return servir(req, res, letra, 'no-cache')
-      }
-      if (esAplicar) {
-        const r = await aplicarPortada(p.proyecto, p.cardId, d.ajustes)
-        if ('error' in r) return json(res, r.status, { error: r.error })
-        return json(res, 200, { ok: true, portada: infoPortada(r, consulta) })
-      }
-      if (req.method === 'GET') {
-        const { actual } = await portadaDelExport(p.proyecto, p.cardId)
-        if (!actual) return json(res, 404, { error: 'El proyecto aún no tiene portada.' })
-        return servir(req, res, actual, 'no-cache')
-      }
-      if (esDeshacer) {
-        const r = await deshacerPortada(p.proyecto)
-        if ('error' in r) return json(res, r.status, { error: r.error })
-        return json(res, 200, {
-          ok: true,
-          portada: infoPortada(await portadaDelExport(p.proyecto, p.cardId), consulta)
-        })
-      }
-      const imagen = await bytes(req, { max: MAX_IMAGEN, aviso: 'Sube una imagen de menos de 40 MB.' })
-      if (!imagen.length) return json(res, 400, { error: 'Sube una imagen de menos de 40 MB.' })
-      const r = await cambiarPortada(p.proyecto, p.cardId, imagen)
-      if ('error' in r) return json(res, r.status, { error: r.error })
-      return json(res, 200, { ok: true, portada: infoPortada(r, consulta) })
-    }
-    // La voz generada: guardar las líneas y el elenco, regenerar una línea y cómo va.
-    if (url.pathname.startsWith('/api/recortes/voz')) {
-      const sub = url.pathname.slice('/api/recortes/voz'.length)
-      const esEstadoVoz = sub === '/estado' && req.method === 'GET'
-      const esRegenerar = sub === '/regenerar' && req.method === 'POST'
-      const esGuardarVoz = sub === '' && req.method === 'POST'
-      if (!esEstadoVoz && !esRegenerar && !esGuardarVoz) return false
-      const d: z.output<typeof PedidoVoz> = esEstadoVoz ? {} : await cuerpo(req, PedidoVoz)
-      const p = await proyectoDePeticion(dondeDe(d))
-      if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
-      if (esEstadoVoz) return json(res, 200, { regenerando: regenerando.get(p.proyecto) ?? null })
-      if (esRegenerar) {
-        const r = await regenerarLinea(p.proyecto, d.clip, d.indice)
-        return 'error' in r ? json(res, r.status, { error: r.error }) : json(res, 200, { ok: true })
-      }
-      const { clips } = await clipsMedidos(p.proyecto)
-      const actual = leerVoces(
-        p.proyecto,
-        clips.map((c) => c.nombre)
-      )
-      if (!actual) return json(res, 404, { error: 'Este video no tiene voz generada.' })
-      const nuevas = vocesAGuardar(actual, d.voces, await vozEnMp4(p.proyecto, actual))
-      const cambio = cambioEnMedio(p.proyecto, d.huella)
-      if (cambio) return json(res, 409, cambio)
-      if ('error' in nuevas) return json(res, 400, { error: nuevas.error })
-      const escrito = escribirVoces(p.proyecto, actual, nuevas)
-      const huella = huellaGuardada(p.proyecto)
-      if (escrito) avisar?.({ type: 'recortes', proyecto: p.proyecto, evento: 'timeline', huella })
-      return json(res, 200, { ok: true, voces: nuevas, huella })
-    }
+    if (url.pathname === '/api/recortes/importar' && req.method === 'POST') return importar(req, res, url)
+    if (url.pathname.startsWith('/api/recortes/portada') && (req.method === 'GET' || req.method === 'POST'))
+      return portadaApi(req, res, url)
+    if (url.pathname.startsWith('/api/recortes/voz')) return vozApi(req, res, url)
     const esGet = url.pathname === '/api/recortes' && req.method === 'GET'
     const esTimelineGet =
       (url.pathname === '/timeline' || url.pathname === '/api/recortes/timeline') && req.method === 'GET'
@@ -727,68 +263,8 @@ export function recortes(
     )
       return false
 
-    // El proyecto vacío (Spec 15.H): el hilo de una card de video y su carpeta, con un `recortes.json` que declara sus
-    // fuentes (ninguna) y sus subtítulos (ninguno, hasta que los pidan). Sin mandarle nada al agente, como «Abrir su
-    // hilo»: el usuario arma el video en el Editor, y el agente entra solo si le escribe.
-    if (esNuevo) {
-      const d = await cuerpo(req, PedidoNuevo)
-      const card = cards().find((c) => c.id === d.cardId)
-      if (!card || !esDeVideo(card)) return (json(res, 404, { error: 'Esa card no hace videos.' }), true)
-      if (card.soloCreador && !permite('privadas'))
-        return (json(res, 403, { error: 'Esa card es solo del creador de Hermit.' }), true)
-      const nombre = typeof d.nombre === 'string' ? d.nombre.trim().slice(0, 80) : ''
-      mkdirSync(card.cwd, { recursive: true })
-      // La carpeta, como la de cualquier pieza: las palabras de su nombre o, sin nombre, `video-MMDD-HHMM`.
-      const carpeta = carpetaDePieza(sessions, card, nombre)
-      const titulo = nombre || 'Video manual'
-      const proyecto = join(card.cwd, carpeta)
-      mkdirSync(proyecto)
-      const doc: RecortesDoc = {
-        version: 2,
-        clips: {},
-        fuentes: [],
-        subtitulos: [],
-        formato: normalizarFormato({ formato: d.formato }) ?? 'vertical'
-      }
-      guardar(join(proyecto, 'recortes.json'), JSON.stringify(doc, null, 1))
-      const meta = sessions.create({ cardId: card.id, title: titulo, model: modeloDefecto(), cwd: card.cwd, carpeta })
-      return (json(res, 200, { id: meta.id, proyecto }), true)
-    }
-
-    // «Abrir su hilo»: un video de clips hecho desde otro chat (una frutinovela pedida en «Nuevo estilo») no tiene
-    // hilo propio; se le crea uno de su card que ya apunta a la carpeta del proyecto —sin mandar mensaje, así que
-    // no gasta agente— y el usuario cae en su pestaña Video con la línea de tiempo y el editor.
-    if (esHilo) {
-      const d = await cuerpo(req, PedidoHilo)
-      const card = cards().find((c) => c.id === d.cardId)
-      const video = resolve(d.ruta ?? '')
-      if (!card?.etapas?.length || !enPiezas(cards(), video))
-        return (json(res, 404, { error: 'Ese video no tiene clips para recortar.' }), true)
-      const proyecto = proyectoDe(video)
-      const rel = relative(card.cwd, proyecto)
-      if (!rel || rel === '..' || isAbsolute(rel) || rel.includes(sep))
-        return (json(res, 400, { error: 'Ese proyecto no está en la carpeta de su estilo.' }), true)
-      const yaEsta = sessions.list().find((s) => s.cardId === card.id && resolve(folderOf(s)) === resolve(proyecto))
-      if (yaEsta) return (json(res, 200, { id: yaEsta.id }), true)
-      // El chat que lo hizo desde otra card (una frutinovela pedida en «Nuevo estilo») se adopta: pasa a la card del
-      // estilo y a la carpeta del proyecto, y amanece con sus pestañas de video. Si no aparece, nace un hilo vacío.
-      const aguja = proyecto.replaceAll('/', '\\')
-      const donor =
-        sessions.buscaEnHistorial(aguja, aguja.replaceAll('\\', '\\\\'), proyecto) ??
-        sessions.buscaEnHistorial(basename(proyecto))
-      if (donor) {
-        sessions.adoptar(donor, { cardId: card.id, cwd: card.cwd, carpeta: rel, title: basename(proyecto) })
-        return (json(res, 200, { id: donor }), true)
-      }
-      const meta = sessions.create({
-        cardId: card.id,
-        title: basename(proyecto),
-        model: modeloDefecto(),
-        cwd: card.cwd,
-        carpeta: rel
-      })
-      return (json(res, 200, { id: meta.id }), true)
-    }
+    if (esNuevo) return crearProyecto(req, res)
+    if (esHilo) return abrirHilo(req, res)
 
     let donde: Donde
     let recs: unknown
@@ -849,597 +325,18 @@ export function recortes(
       return true
     }
 
-    // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido). Una foto de «Mis
-    // imágenes», igual, a `imagenes/`: solo la que la galería lista como imagen terminada.
-    if (esMedio) {
-      const id = typeof medio.id === 'string' ? medio.id : ''
-      if (medio.origen === 'imagen') {
-        const pieza = imagenPieza(cards(), sessions, id)
-        if (!pieza) json(res, 404, { error: 'Esa imagen ya no está en «Mis imágenes».' })
-        else json(res, 200, { ok: true, imagen: await copiarImagenAlProyecto(proyecto, pieza.ruta, pieza.titulo) })
-        return true
-      }
-      let origen: string | undefined
-      let nombre = ''
-      if (medio.origen === 'musica') {
-        origen = archivoDePista(id)
-        nombre = listaPistas().find((x) => x.nombre === id)?.titulo ?? basename(id, extname(id))
-      } else if (medio.origen === 'sonido') {
-        const s = (await catalogoSonidos()).find((x) => x.id === id)
-        origen = s?.ruta
-        nombre = s?.nombre ?? ''
-      }
-      if (!origen) {
-        json(res, 404, { error: 'Ese medio ya no está en la biblioteca.' })
-        return true
-      }
-      json(res, 200, { ok: true, audio: await copiarAlProyecto(proyecto, origen, nombre) })
-      return true
-    }
-
-    if (esAutoSubs) {
-      if (trabajaEnPieza(proyecto))
-        return (json(res, 409, { error: 'El hilo está editando el vídeo ahora mismo.' }), true)
-      // «Auto» (Spec 15.E): lo que se dice en cada clip que se ve, en su segundo de salida de la línea guardada, con la
-      // regla del export. Lo ya oído (`revision/transcripcion-clips.json`) no se vuelve a transcribir; las escenas con
-      // voz generada van con su guion. Solo los clips que faltan pasan por `subtitular.py`, uno por uno.
-      const { modo, clipsBase, doc } = await leerDocumento(proyecto)
-      if (!clipsBase.some((c) => c.tipo !== 'imagen'))
-        return (json(res, 404, { error: 'No encontré vídeo o clips para transcribir.' }), true)
-      const voces =
-        modo === 'clips'
-          ? leerVoces(
-              proyecto,
-              clipsBase.map((c) => c.nombre)
-            )
-          : undefined
-      const pos = calcularPosiciones(clipsBase, doc.clips, doc.orden)
-      const enLinea = new Set(pos.eff.map((e) => e.c.fuente ?? e.c.nombre))
-      const deLaLinea = clipsBase.filter((c) => enLinea.has(c.nombre))
-      let { trans, faltan } = await transcripcionesDe(proyecto, deLaLinea, voces)
-      let idioma: string | undefined
-      if (faltan.length) {
-        const revDir = join(proyecto, 'revision')
-        mkdirSync(revDir, { recursive: true })
-        const fuentesJson = join(revDir, 'subs-fuentes.json')
-        guardar(fuentesJson, JSON.stringify(faltan.map((f) => ({ id: f.nombre, ruta: resolve(proyecto, f.ruta) }))))
-        const python = rutaPython()
-        const resSub = await new Promise<{ ok: true; idioma?: string } | { ok: false; error: string }>(
-          (resolveProc) => {
-            const proc = spawn(python, [...BANDERAS, subtitular, '--en', proyecto, '--fuentes', fuentesJson], {
-              cwd: app,
-              windowsHide: true
-            })
-            let out = ''
-            let err = ''
-            proc.stdout?.on('data', (c) => {
-              out += String(c)
-            })
-            proc.stderr?.on('data', (c) => {
-              err += String(c)
-            })
-            proc.on('close', (code) => {
-              if (code !== 0) {
-                const msg =
-                  (err || out).trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 320) ||
-                  `Error al transcribir (código ${code ?? -1})`
-                return resolveProc({ ok: false, error: msg })
-              }
-              try {
-                const parsed = JSON.parse(out.trim().split(/\r?\n/).filter(Boolean).pop() ?? '{}')
-                resolveProc({ ok: true, idioma: typeof parsed.idioma === 'string' ? parsed.idioma : undefined })
-              } catch (e) {
-                resolveProc({ ok: false, error: `Respuesta inválida al transcribir: ${mensaje(e)}` })
-              }
-            })
-            proc.on('error', (e) => resolveProc({ ok: false, error: String(e) }))
-          }
-        )
-        if (!resSub.ok) return (json(res, 500, { error: resSub.error }), true)
-        idioma = resSub.idioma
-        ;({ trans, faltan } = await transcripcionesDe(proyecto, deLaLinea, voces))
-      }
-      const subtitulos = subtitulosDeClips(pos, trans)
-      if (!subtitulos.length) return (json(res, 422, { error: 'No se detectó voz audible para subtitular.' }), true)
-      return (json(res, 200, { ok: true, ...(idioma ? { idioma } : {}), subtitulos }), true)
-    }
-
-    if (esGet) {
-      // Al abrir el proyecto (la primera lectura del Editor, aún sin historial de deshacer) se borran las copias del
-      // panel Medios que ya no usa ningún audio guardado. Nunca mientras se exporta: el export las está leyendo.
-      if (url.searchParams.get('abrir') === '1' && !exportando.has(proyecto)) await limpiarCopias(proyecto)
-      // Antes de leer: si algo cambia a mitad de la lectura, la marca es la vieja y el siguiente guardado vuelve a leer.
-      const huella = huellaGuardada(proyecto)
-      const { modo, clips } = await clipsMedidos(proyecto)
-      const nombres = new Set(clips.map((c) => c.nombre))
-      const duraciones = duracionesDe(clips)
-      let audios: PistaAudio[] = []
-      let orden: string[] = []
-      let fuentes: RecortesDoc['fuentes']
-      let copias: Record<string, AjusteClip> = {}
-      let textos: OverlayTexto[] = []
-      let imagenes: ImagenEncima[] = []
-      let efectos: EfectoEncima[] = []
-      let subtitulos: SubtituloItem[] = []
-      let subEstilo: EstiloSubtitulo | undefined
-      let formato: FormatoVideo | undefined
-      let exportar: ExportPreset | undefined
-      let pistaVideo: EstadoPista | undefined
-      let pistaAudio: EstadoPista | undefined
-      let audioPistas: Record<string, EstadoPistaAudio> | undefined
-      let guardado: unknown
-      let clipsGuardados: Record<string, AjusteClip> = {}
-      try {
-        const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
-        guardado = crudo
-        fuentes = normalizarFuentes(crudo)
-        audios = audiosDelDoc(proyecto, crudo)
-        clipsGuardados = normalizarRecortes(crudo, nombres, duraciones)
-        for (const [k, v] of Object.entries(clipsGuardados)) {
-          if (!nombres.has(k)) copias[k] = v
-        }
-        orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(copias)]))
-        textos = normalizarTextos(crudo)
-        imagenes = normalizarImagenes(crudo)
-        efectos = normalizarEfectos(crudo)
-        subtitulos = normalizarSubtitulos(crudo)
-        subEstilo = normalizarEstiloSubtitulo(crudo)
-        formato = normalizarFormato(crudo)
-        exportar = normalizarExport(crudo)
-        pistaVideo = normalizarEstadoPista(crudo?.pistaVideo)
-        pistaAudio = normalizarEstadoPista(crudo?.pistaAudio)
-        audioPistas = normalizarAudioPistas(crudo?.audioPistas)
-      } catch {}
-      // Los subtítulos tampoco se inventan: solo salen los de `recortes.json` (los que el usuario puso a mano o con
-      // «Auto-subtítulos») más los de la skill, que son de referencia (`ref`) y los rellena la declaración de abajo —
-      // ya quemados en el MP4, así que la previa no los dibuja. Lo que la skill declaró al montar el video
-      // (`src/edicion.json`) rellena lo que `recortes.json` todavía no tiene, y así el Editor muestra el video por
-      // partes —voz, música, efectos, textos, subtítulos— sin que la skill cambie nada. Frutinovela (modo `clips`)
-      // manda con su `recortes.json`, y lo ya guardado no se toca.
-      let clipsRespuesta = clips
-      let escenasDecl: { nombre: string; desde: number; hasta: number }[] = []
-      let subtitulosPropios = false
-      if (modo === 'post') {
-        const decl = declaracionPost(proyecto, clips)
-        if (decl) {
-          const declaradas = pistasDeclaradas(decl, guardado, clips, clipsGuardados)
-          if (declaradas) {
-            audios = declaradas.audios
-            clipsRespuesta = declaradas.clips
-          }
-          // Los textos van quemados en el MP4: sus filas son de referencia (`ref`) —se ven y se recorren, pero ni se
-          // guardan ni se vuelven a quemar— así que siempre se rearman de la declaración vigente.
-          textos = [...textos.filter((t) => !t.ref), ...decl.textos]
-          // Los subtítulos de la skill son de referencia (`ref`): los declarados entran mientras el usuario no tenga
-          // los suyos guardados, y los `ref` guardados de antes se descartan —la declaración vigente manda.
-          if (decl.subtitulos.length) subtitulos = [...subtitulos.filter((s) => !s.ref), ...decl.subtitulos]
-          // El estilo propio de esos subtítulos (el karaoke del explicativo): es la base de la previa fiel; lo que
-          // el usuario guarde en `recortes.json` manda sobre él, y el `edicion.json` del video (V8) manda en el render.
-          // El contenido no se edita a mano (lo mide la voz), así que la declaración es siempre la verdad.
-          if (decl.estiloSubtitulos) {
-            subtitulosPropios = true
-            if (decl.subtitulos.length) subtitulos = decl.subtitulos
-            if (!subEstilo) subEstilo = decl.estiloSubtitulos
-            // Si el Editor guardó las frases (`edicion.json` → `subtitulos.frases`), esas son las que el render
-            // dibuja: la línea y el inspector muestran el contenido efectivo, no el medido por la voz.
-            const edicionFile = join(proyecto, 'public', 'edicion.json')
-            if (existsSync(edicionFile)) {
-              try {
-                const ed = JSON.parse(readFileSync(edicionFile, 'utf8')) as {
-                  subtitulos?: {
-                    frases?: {
-                      palabras?: {
-                        t?: unknown
-                        s?: unknown
-                        e?: unknown
-                        clave?: unknown
-                        caja?: unknown
-                        icono?: unknown
-                      }[]
-                    }[]
-                  }
-                }
-                const frases = ed?.subtitulos?.frases
-                if (Array.isArray(frases) && frases.length) {
-                  const items = frases
-                    .map((fr, i) => {
-                      const palabras = (fr?.palabras ?? []).filter(
-                        (
-                          p
-                        ): p is { t: string; s: number; e: number; clave?: unknown; caja?: unknown; icono?: unknown } =>
-                          !!p && typeof p.t === 'string' && typeof p.s === 'number' && typeof p.e === 'number'
-                      )
-                      if (!palabras.length) return null
-                      return {
-                        id: `sub-${i + 1}`,
-                        inicio: palabras[0].s,
-                        fin: palabras[palabras.length - 1].e,
-                        texto: palabras.map((p) => p.t).join(' '),
-                        palabras: palabras.map((p) => ({
-                          t: p.t,
-                          s: p.s,
-                          e: p.e,
-                          ...(p.clave ? { clave: true } : {}),
-                          ...(p.caja ? { caja: true } : {}),
-                          ...(p.icono != null ? { icono: String(p.icono) } : {})
-                        })),
-                        ref: true as const
-                      }
-                    })
-                    .filter((x): x is NonNullable<typeof x> => !!x)
-                  if (items.length) subtitulos = items
-                }
-              } catch {}
-            }
-          }
-          // Las escenas del montaje: la línea las marca aunque el motor en vivo ya no corra.
-          escenasDecl = decl.escenas
-        }
-      }
-      const voces = modo === 'clips' ? leerVoces(proyecto, [...nombres]) : undefined
-      // La pista de subtítulos (Spec 15.E): la que quema el export, en su segundo de salida. Sin la clave guardada, la
-      // automática; guardarla (`subtitulosAuto` del Editor) la hace de la persona.
-      let subtitulosAuto = false
-      const posSubs = calcularPosiciones(clipsRespuesta, clipsGuardados, orden)
-      if (modo === 'clips') {
-        const linea = await subtitulosDeLaLinea(proyecto, modo, clips, subtitulosGuardados(guardado), posSubs)
-        subtitulos = linea.subtitulos
-        subtitulosAuto = linea.auto
-      } else subtitulos = proyectarSubtitulos(subtitulos, posSubs)
-      return (
-        json(res, 200, {
-          proyecto,
-          huella,
-          modo,
-          ...(p.videos ? { video: p.video, videos: p.videos } : {}),
-          clips: clipsRespuesta,
-          ...(fuentes ? { fuentes } : {}),
-          ...(voces ? { voces, vozEnMp4: await vozEnMp4(proyecto, voces) } : {}),
-          ...(Object.keys(copias).length ? { copias } : {}),
-          ...(orden.length ? { orden } : {}),
-          audios,
-          textos,
-          ...(imagenes.length ? { imagenes: conFalta(proyecto, imagenes) } : {}),
-          ...(efectos.length ? { efectos } : {}),
-          subtitulos,
-          ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
-          ...(escenasDecl.length ? { escenas: escenasDecl } : {}),
-          ...(subtitulosPropios ? { subtitulosPropios: true } : {}),
-          ...(subEstilo ? { subEstilo } : {}),
-          ...(formato ? { formato } : {}),
-          ...(exportar ? { exportar } : {}),
-          ...(pistaVideo ? { pistaVideo } : {}),
-          ...(pistaAudio ? { pistaAudio } : {}),
-          ...(audioPistas ? { audioPistas } : {}),
-          portada: infoPortada(await portadaDelExport(proyecto, cardId), comoConsulta({ ...donde, video: p.video })),
-          estado: estadoDe(proyecto)
-        }),
-        true
-      )
-    }
-
-    if (esTimelineGet) {
-      const { modo, clipsBase, doc } = await leerDocumento(proyecto)
-      const pos = calcularPosiciones(clipsBase, doc.clips, doc.orden)
-      const linea = await subtitulosDeLaLinea(proyecto, modo, clipsBase, doc.subtitulos, pos)
-      const { estado } = estadoConLog(proyecto)
-      return (
-        json(res, 200, {
-          proyecto,
-          total: Math.round(largoDelProyecto(pos.total, doc) * 100) / 100,
-          orden: doc.orden ?? clipsBase.map((c) => c.nombre),
-          clips: clipsBase.map((c) => ({
-            nombre: c.nombre,
-            duracion: c.duracion,
-            finAuto: c.finAuto,
-            ...(c.tipo ? { tipo: c.tipo } : {})
-          })),
-          ...(doc.fuentes ? { fuentes: doc.fuentes } : {}),
-          bloques: pos.eff.map((e, i) => ({
-            id: e.id,
-            clip: e.c.nombre,
-            inicio: Math.round(pos.S[i] * 100) / 100,
-            fin: Math.round((pos.S[i] + e.d) * 100) / 100,
-            duracion: Math.round(e.d * 100) / 100,
-            segs: e.segs,
-            transicion: e.transicion,
-            transicionDur: e.transicionDur,
-            ...(e.transicionParams ? { transicionParams: e.transicionParams } : {})
-          })),
-          audios: doc.audios ?? [],
-          textos: doc.textos ?? [],
-          ...(doc.imagenes ? { imagenes: conFalta(proyecto, doc.imagenes) } : {}),
-          ...(doc.efectos ? { efectos: doc.efectos } : {}),
-          // Los que quema el export, en segundos de salida: sin guardar, los automáticos (`subtitulosAuto`).
-          subtitulos: linea.subtitulos,
-          ...(linea.auto ? { subtitulosAuto: true } : {}),
-          // Las líneas de la voz generada, en segundos de salida (`setVoiceLine` y `regenVoiceLine` las cambian).
-          lineasVoz: await (async () => {
-            const voces = leerVoces(
-              proyecto,
-              clipsBase.map((c) => c.nombre)
-            )
-            return lineasDeVoz(pos, doc.clips, voces, await vozEnMp4(proyecto, voces), doc.audios ?? []).map((l) => ({
-              clip: l.clip,
-              indice: l.indice,
-              quien: l.quien,
-              texto: l.texto,
-              ...(l.voz ? { voz: l.voz } : {}),
-              sinRegenerar: l.sinRegenerar,
-              tramos: l.tramos
-            }))
-          })(),
-          formato: doc.formato ?? 'vertical',
-          exportar: doc.exportar ?? null,
-          estado
-        }),
-        true
-      )
-    }
+    if (esMedio) return copiarMedio(res, proyecto, medio)
+    if (esAutoSubs) return autoSubtitulos(res, proyecto)
+    if (esGet) return abrirProyecto(res, url, p, cardId, donde)
+    if (esTimelineGet) return leerTimeline(res, proyecto)
 
     if (esEstado) {
       const { estado, log } = estadoConLog(proyecto)
       return (json(res, 200, { ...estado, proyecto, log }), true)
     }
 
-    if (esAcciones) {
-      const lista = Array.isArray(accionesBody?.acciones)
-        ? accionesBody!.acciones
-        : accionesBody?.accion
-          ? [accionesBody.accion]
-          : []
-      if (!lista.length) return (json(res, 400, { error: 'Envía `accion` o `acciones`.' }), true)
-
-      const revision = join(proyecto, 'revision')
-      const logAcc = join(revision, 'acciones.jsonl')
-      const llavesPrevias = new Set<string>()
-      try {
-        for (const ln of readFileSync(logAcc, 'utf8').split(/\r?\n/)) {
-          if (!ln.trim()) continue
-          const obj = JSON.parse(ln)
-          if (typeof obj.idempotencyKey === 'string' && obj.idempotencyKey) llavesPrevias.add(obj.idempotencyKey)
-        }
-      } catch {}
-
-      // Lo que espera va antes de leer el documento: lo que dura cada archivo que añade `addMedia`, por su ruta relativa
-      // (`medioDelProyecto`). Leído el documento, nada espera hasta escribirlo, y lo que la persona guarde mientras no se
-      // pisa (issue 361).
-      const largos: Record<string, number> = {}
-      const rutas = new Map<AccionTimeline, string>()
-      try {
-        for (const a of lista)
-          if (a?.tipo === 'addMedia' && !llavesPrevias.has(String(a.idempotencyKey ?? '').trim()))
-            rutas.set(a, await medioDelProyecto(proyecto, a, largos))
-      } catch (e) {
-        return (json(res, 400, { error: mensaje(e) }), true)
-      }
-      let leido: { huella: string; documento: Awaited<ReturnType<typeof leerDocumento>> }
-      do leido = { huella: huellaGuardada(proyecto), documento: await leerDocumento(proyecto) }
-      while (leido.huella !== huellaGuardada(proyecto))
-      const { clipsBase, doc: inicial } = leido.documento
-      if (!clipsBase.length && !inicial.fuentes)
-        return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
-      mkdirSync(revision, { recursive: true })
-
-      let docActual = inicial
-      // Los ids de las capas del estilo: un texto propio no toma uno (se vería como la capa y guardar lo dejaría caer).
-      const declaradosAcc = textosDeclarados(proyecto)
-      let renderPedido: PedidoRender | undefined
-      let portadaPedida: string | undefined
-      // La voz generada: `setVoiceLine` la cambia (se escribe en `voces/` al final) y `regenVoiceLine` pide una línea.
-      const vocesIniciales = leerVoces(
-        proyecto,
-        clipsBase.map((c) => c.nombre)
-      )
-      let vocesActuales = vocesIniciales
-      let docCambiado = false
-      const regenPedidas: { clip: string; indice: number }[] = []
-      const resultados: {
-        tipo: string
-        idempotencyKey?: string
-        cambiado: boolean
-        idempotente: boolean
-        detalle: string
-        id?: string
-      }[] = []
-
-      try {
-        for (const a of lista) {
-          const ik = typeof a?.idempotencyKey === 'string' ? a.idempotencyKey.trim() : ''
-          if (ik && llavesPrevias.has(ik)) {
-            resultados.push({
-              tipo: a.tipo,
-              idempotencyKey: ik,
-              cambiado: false,
-              idempotente: true,
-              detalle: `Ya aplicada (${ik})`
-            })
-            continue
-          }
-          const accion = a?.tipo === 'addMedia' ? { ...a, ruta: rutas.get(a) ?? a.ruta } : a
-          const r = aplicarAccionTimeline(
-            { clipsBase, doc: docActual, voces: vocesActuales, largos },
-            conIdPropio(accion, docActual.textos ?? [], declaradosAcc)
-          )
-          if (r.voces) vocesActuales = r.voces
-          else if (r.cambiado) docCambiado = true
-          if (r.regenerarVoz) regenPedidas.push(r.regenerarVoz)
-          if (r.portada) {
-            // `setCover`: solo una imagen que ya esté dentro de la carpeta del proyecto (la de todos, si es un video suelto).
-            const carpetas = [proyecto, videoDeCarpeta(proyecto)?.padre ?? proyecto].map((c) => resolve(c))
-            const abs = carpetas
-              .map((c) => resolve(c, r.portada as string))
-              .find((f) => statSync(f, { throwIfNoEntry: false })?.isFile())
-            if (!abs || !carpetas.some((c) => abs.startsWith(c + sep)))
-              throw new Error(`La portada tiene que ser una imagen dentro del proyecto: «${r.portada}» no lo es.`)
-            portadaPedida = abs
-          }
-          docActual = r.doc
-          if (r.render) renderPedido = r.render
-          if (ik) llavesPrevias.add(ik)
-          resultados.push({
-            tipo: a.tipo,
-            ...(ik ? { idempotencyKey: ik } : {}),
-            cambiado: r.cambiado,
-            idempotente: false,
-            detalle: r.detalle,
-            ...(r.id ? { id: r.id } : {})
-          })
-          appendFileSync(
-            logAcc,
-            JSON.stringify({
-              ts: Date.now(),
-              ...(ik ? { idempotencyKey: ik } : {}),
-              tipo: a.tipo,
-              cambiado: r.cambiado,
-              detalle: r.detalle,
-              accion: a
-            }) + '\n',
-            'utf8'
-          )
-        }
-      } catch (e) {
-        return (json(res, 400, { error: mensaje(e) }), true)
-      }
-
-      if (docCambiado) {
-        guardar(join(proyecto, 'recortes.json'), JSON.stringify(docActual, null, 1))
-        olvidarMedidas(proyecto)
-      }
-      const vocesCambiadas =
-        !!vocesIniciales && !!vocesActuales && escribirVoces(proyecto, vocesIniciales, vocesActuales)
-      if (docCambiado || vocesCambiadas)
-        avisar?.({ type: 'recortes', proyecto, evento: 'timeline', huella: huellaGuardada(proyecto) })
-
-      // Las líneas que pidió regenerar, de una en una y con lo de arriba ya escrito (la línea nueva es la que suena).
-      for (const rv of regenPedidas) {
-        const rr = await regenerarLinea(proyecto, rv.clip, rv.indice)
-        if ('error' in rr) return json(res, rr.status, { error: rr.error, resultados })
-      }
-
-      // La portada antes que el render: un `setCover` y un `render` en el mismo lote exportan ya con la nueva.
-      if (portadaPedida) {
-        const rp = await cambiarPortada(proyecto, cardId, await readFile(portadaPedida))
-        if ('error' in rp) return json(res, rp.status, { error: rp.error, resultados })
-      }
-
-      let renderResp: { ok?: boolean; error?: string } | undefined
-      if (renderPedido) {
-        const rr = await lanzarRearme(proyecto, cardId, { ...renderPedido, audio: normalizarSoloAudio(renderPedido) })
-        if ('error' in rr) return (json(res, rr.status, { error: rr.error, resultados }), true)
-        renderResp = { ok: true }
-      }
-
-      const pos = calcularPosiciones(fuentesDelDoc(clipsBase, docActual, largos), docActual.clips, docActual.orden)
-      return (
-        json(res, 200, {
-          ok: true,
-          resultados,
-          total: Math.round(largoDelProyecto(pos.total, docActual) * 100) / 100,
-          ...(renderResp ? { render: renderResp } : {})
-        }),
-        true
-      )
-    }
-
-    if (esGuardar) {
-      const info = await fuentesDeProyecto(proyecto)
-      const clips = info.fuentes
-      if (!clips.length && !info.declara)
-        return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
-      const payload =
-        recs && typeof recs === 'object' && !Array.isArray(recs) && (recs as any).version === 2
-          ? recs
-          : { clips: recs, orden: (recs as any)?.orden, audios: (recs as any)?.audios }
-      // Las fuentes declaradas: las que manda el Editor si las manda, o las que ya tenía el proyecto.
-      const fuentes = normalizarFuentes(payload) ?? normalizarFuentes(recortesCrudos(proyecto))
-      const nombres = new Set([...clips.map((c) => c.nombre), ...(fuentes ?? []).map((f) => f.id)])
-      const duraciones = duracionesDe([
-        ...clips,
-        ...(fuentes ?? []).filter((f) => f.tipo === 'imagen').map((f) => ({ nombre: f.id, duracion: 0, tipo: f.tipo }))
-      ])
-      const limpio = normalizarRecortes(payload, nombres, duraciones)
-      const permitidos = new Set([...nombres, ...Object.keys(limpio)])
-      const orden = normalizarOrden(payload, permitidos)
-      const audios = audiosDelDoc(proyecto, payload)
-      // Las filas de referencia (los textos que la skill ya quemó en el video) se ven en la línea, pero no se guardan:
-      // quemarlas otra vez en el export las duplicaría. Vuelven a armarse del `edicion.json` en cada GET. Son de solo
-      // lectura: una que llegue cambiada, o sin su marca `ref` pero con el id de una capa declarada, tampoco se guarda.
-      const declarados = textosDeclarados(proyecto)
-      const textos = normalizarTextos(payload).filter((t) => !t.ref && !declarados.has(t.id))
-      // Las imágenes encima: las que manda el Editor si las manda, o las que ya tenía el proyecto (como las fuentes).
-      const imagenes = normalizarImagenes('imagenes' in payload ? payload : recortesCrudos(proyecto))
-      // Los efectos encima, igual.
-      const efectos = normalizarEfectos('efectos' in payload ? payload : recortesCrudos(proyecto))
-      // Lo cambiado en las capas editables del estilo va a la edición del video (`public/edicion.json`), que su render
-      // lee: no a `recortes.json`, que quemaría la capa otra vez encima.
-      const { textos: filas, subtitulos: lineas } = payload as { textos?: unknown; subtitulos?: unknown }
-      const cambio = cambioEnMedio(proyecto, huellaPedida)
-      if (cambio) return (json(res, 409, cambio), true)
-      const edicion = guardarCapasDelEstilo(proyecto, filas, lineas)
-      // Las filas de referencia (los subtítulos que la skill ya quemó en el video) tampoco se guardan: vuelven a
-      // armarse de la declaración en cada GET, con sus marcas y tiempos de la voz medida. Una lista vacía solo guarda
-      // `[]` (sin subtítulos en el export) si el archivo ya tenía la clave o el Editor mostraba la pista automática
-      // (`subtitulosAuto`, Spec 15.E: guardarla la hace de la persona) (`subtitulosAGuardar`).
-      let previos: SubtituloItem[] | undefined
-      try {
-        previos = subtitulosGuardados(JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8')))
-      } catch {}
-      const subtitulos = subtitulosAGuardar(
-        subtitulosGuardados(payload)?.filter((s) => !s.ref),
-        previos,
-        (payload as { subtitulosAuto?: unknown }).subtitulosAuto === true
-      )
-      const subEstilo = normalizarEstiloSubtitulo(payload)
-      const formato = normalizarFormato(payload)
-      const exportar = normalizarExport(payload)
-      const pistaVideo = normalizarEstadoPista((payload as any)?.pistaVideo)
-      const pistaAudio = normalizarEstadoPista((payload as any)?.pistaAudio)
-      const audioPistas = normalizarAudioPistas((payload as any)?.audioPistas)
-      for (const a of audios) {
-        const fuente = rutaSegura(a.src)
-        if (!fuente) return (json(res, 400, { error: `Ruta de audio no permitida: ${a.src}` }), true)
-      }
-      // La carpeta de un video suelto nace con lo primero que se guarda.
-      if (p.videos) mkdirSync(proyecto, { recursive: true })
-      guardar(
-        join(proyecto, 'recortes.json'),
-        JSON.stringify(
-          serializarRecortes(limpio, nombres, audios, orden, {
-            formato,
-            exportar,
-            pistaVideo,
-            pistaAudio,
-            audioPistas,
-            textos,
-            imagenes,
-            efectos,
-            subtitulos,
-            subEstilo,
-            fuentes
-          }),
-          null,
-          1
-        )
-      )
-      olvidarMedidas(proyecto) // lo guardado cambia la huella: la próxima lectura lo mide de nuevo
-      const huella = huellaGuardada(proyecto)
-      avisar?.({ type: 'recortes', proyecto, evento: 'timeline', huella })
-      return (
-        json(res, 200, {
-          ok: true,
-          huella,
-          orden,
-          audios,
-          formato,
-          exportar,
-          textos,
-          subtitulos: subtitulos ?? [],
-          edicion
-        }),
-        true
-      )
-    }
+    if (esAcciones) return aplicarAcciones(res, proyecto, cardId, accionesBody)
+    if (esGuardar) return guardarProyecto(res, p, recs, huellaPedida)
 
     // Cancelar el export en curso: responde al momento; el estado pasa a «interrumpido» cuando ya no queda nada vivo.
     if (esCancelar) {

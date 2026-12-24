@@ -22,7 +22,7 @@ import { fila } from '../medios.ts'
 /**
  * La portada de un proyecto del Editor: dónde está y cuánto mide, su `portada.json`, el cuadro del video del que sale, y
  * cambiarla y deshacer el cambio. Qué archivo le toca a cada proyecto sale del plan del export (`portadaDelExport`, en
- * `plan.ts`); las rutas (`/api/recortes/portada…`) están en `server/recortes.ts`. Este archivo nunca importa a ninguno de
+ * `plan.ts`); las rutas (`/api/recortes/portada…`) están en `rutas-portada.ts`. Este archivo nunca importa a ninguno de
  * los dos.
  */
 

@@ -31,7 +31,8 @@ import { guardar } from '../disco.ts'
 /**
  * Lo que un estilo declara de su video (`src/edicion.json`) y lo que la persona le cambió encima (`capas` de
  * `public/edicion.json`): las pistas, las capas, los subtítulos y las escenas que el Editor muestra, y guardar lo
- * cambiado. Cuándo se usa lo deciden el proyecto y las rutas, en `server/recortes.ts`, que este archivo nunca importa.
+ * cambiado. Cuándo se usa lo deciden `proyecto.ts`, `rutas-lecturas.ts` y `rutas-guardar.ts`, que este archivo nunca
+ * importa.
  */
 
 type Clip = ClipRecorte

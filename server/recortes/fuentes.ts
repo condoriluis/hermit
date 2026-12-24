@@ -29,8 +29,8 @@ import { leerJson } from './voz.ts'
 /**
  * Lo que hay en la carpeta de un proyecto del Editor: sus escenas, sus MP4 terminados y la copia sin editar de cada uno
  * (`revision/maestro.json`), las fuentes que declara `recortes.json`, y dónde está ahora cada archivo si la carpeta se
- * movió o se copió. El documento que se abre con ellas está en `proyecto.ts`; el export, en `exportar.ts`; la petición y
- * las cards, en `server/recortes.ts`. Este archivo nunca importa a ninguno de los tres.
+ * movió o se copió. El documento que se abre con ellas está en `proyecto.ts`; el export, en `exportar.ts`; de qué
+ * proyecto habla una petición, en `peticion.ts`. Este archivo nunca importa a ninguno de los tres.
  */
 
 export type ModoProyecto = 'clips' | 'post'
