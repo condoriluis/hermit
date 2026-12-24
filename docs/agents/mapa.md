@@ -1,6 +1,8 @@
 # Mapa de Hermit
 
-Cada módulo explica lo suyo en su comentario de cabecera, y los campos de una card están en `Card` (`shared/types.ts`).
+Cada módulo explica lo suyo en su comentario de cabecera, y los campos de una card están en `Card`
+(`shared/tipos/cards.ts`). Los tipos que comparten el servidor y la interfaz viven por dominio en `shared/tipos/`, y
+`shared/types.ts` solo los reexporta: un tipo nuevo va en el archivo de su dominio.
 Este es el mapa:
 
 - `server/index.ts`: un solo servidor Node (en `$PORT`; 4848 en la app instalada) con la API en `/api/*`, el WebSocket en `/ws` y Vite como

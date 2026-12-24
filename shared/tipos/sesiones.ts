@@ -1,0 +1,127 @@
+/** Lo que pasa en una sesión, venga del proveedor que venga. La interfaz dibuja esta lista. */
+export type AgentEvent =
+  /** `images` son las rutas de las imágenes adjuntas, en `data/attachments`. */
+  | { t: 'user'; text: string; at: number; images?: string[] }
+  | { t: 'turn_start'; at: number }
+  | { t: 'text'; id: string; delta: string; parent?: string }
+  /** `at`: cuándo lo guardó el servidor. */
+  | { t: 'thinking'; id: string; delta: string; parent?: string; at?: number }
+  | { t: 'tool'; id: string; name: string; input: unknown; parent?: string }
+  | { t: 'tool_update'; id: string; output?: string; delta?: string; done?: boolean; error?: boolean; largo?: number }
+  /**
+   * `caida`: no lo cerró el modelo, se cayó el proceso del agente o el servidor. `costUsd` y `tokens` son lo que gastó el
+   * turno según el SDK, con los subagentes (con Codex, a precio de la API: server/precios.ts); faltan si no se
+   * sabe (se cortó antes de que el SDK lo diera, es el primer turno tras retomar la sesión o el modelo no tiene precio).
+   */
+  /** `relevo`: la sesión del agente ya no sirve; el hilo sigue en otra con un resumen, sola (`sigue`) o con el siguiente mensaje. */
+  | {
+      t: 'turn_end'
+      at: number
+      ok: boolean
+      error?: string
+      costUsd?: number
+      tokens?: Tokens
+      caida?: boolean
+      relevo?: 'sigue' | 'espera'
+      model?: string
+    }
+  | { t: 'info'; text: string }
+  /** El agente tarda en arrancar: `dura`, lo que se espera en ms, desde `desde`. `listo`: ya arrancó. El fin del turno también lo acaba. */
+  | { t: 'arranque'; nombre: string; desde: number; dura: number; listo?: boolean }
+  /** Cuánto ocupa la conversación en la ventana del modelo, en tokens. Reemplaza al anterior. */
+  | { t: 'context'; used: number; max: number }
+  /** Lo que sigue corriendo en segundo plano (subagentes, comandos), aunque el turno ya haya terminado. Reemplaza al anterior. */
+  | { t: 'background'; tasks: string[] }
+  /**
+   * Un subagente empieza o termina. `id` es el de la herramienta `Agent` que lo lanzó, el `parent` de sus eventos. Si se
+   * cae el proceso no llega el fin: el subagente se cortó con él.
+   */
+  | { t: 'subagent'; id: string; status: 'running' | 'completed' | 'failed' | 'stopped'; at: number }
+
+export interface Tokens {
+  input: number
+  output: number
+  cacheRead: number
+}
+
+export interface SessionMeta {
+  id: string
+  cardId: string
+  title: string
+  model: string
+  effort?: string
+  cwd: string
+  createdAt: number
+  updatedAt: number
+  /** El id del hilo en su proveedor, para retomarlo tras reiniciar. */
+  providerSessionId?: string
+  /**
+   * Codex: el hilo empezó con la llave de API, no con la cuenta de ChatGPT, y sigue con ella (`server/acceso.ts`). Codex le
+   * reenvía al modelo su razonamiento, cifrado para lo que lo hizo.
+   */
+  conLlave?: boolean
+  running: boolean
+  /** Fuera de la lista de la barra lateral, sin borrarse. */
+  archived?: boolean
+  /** La carpeta de «Proyectos» donde va en la barra lateral, por su nombre. Sin ella, va por fecha. */
+  proyecto?: string
+  /** El chat de una imagen del estudio (`server/flow/hilo-imagen.ts`), por su imagen de partida: no se le escribe. */
+  imagenEstudio?: string
+  /** Las carpetas que un hilo generó dentro de `cwd` (las de sus videos): las que un borrado tiene que mirar. */
+  carpetasGeneradas?: string[]
+  /** Las tareas en segundo plano que siguen vivas, por su descripción. */
+  background?: string[]
+  /** Si es un video de un lote: cuál es, de cuántos, y la carpeta que le tocó dentro de `cwd`. */
+  lote?: Lote
+  /**
+   * Panel de etapas: la carpeta de un hilo suelto dentro de `cwd`. La de un video nuevo la nombra Hermit al crearlo, y la
+   * skill la lee en la línea `Carpeta:` del primer mensaje; la de un video que sigue, la elige el usuario. La de un video
+   * de un lote va en `lote`. Si el usuario la cambia desde el panel, manda sobre las dos. Los hilos de antes de que Hermit
+   * la nombrara no tienen.
+   */
+  carpeta?: string
+  /** Cuántas caídas seguidas se retomaron solas (ver `retomar` en sessions.ts). Vuelve a cero cuando un turno acaba bien. */
+  retomas?: number
+  /** Si su último turno acabó bien: `false` si falló o se cortó. Falta si aún no acabó ninguno. Lo mira el archivado automático. */
+  acaboBien?: boolean
+  /** La sesión del agente se cambió por otra: la siguiente que se abra empieza con el resumen del hilo (`relevar` en sessions.ts). */
+  resumir?: boolean
+  /**
+   * La skill que invoca el primer mensaje. Mientras el agente no haya respondido (sin `providerSessionId`), cada turno la
+   * vuelve a pedir: un hilo que se cayó antes de la primera respuesta no la olvida al retomarse.
+   */
+  skill?: string
+  /** El primer mensaje de un video del lote que aún no empieza: espera a que haya sitio en la máquina. */
+  pendiente?: { text: string; images?: string[] }
+}
+
+export interface Lote {
+  id: string
+  n: number
+  de: number
+  carpeta: string
+  /** Por qué el lote dejó de lanzar videos (uno acabó con error). Solo lo llevan los que esperan. */
+  pausa?: string
+}
+
+/** Lo que enseña la pantalla de Opciones. De una llave solo viaja el final, para reconocerla. */
+export interface Opciones {
+  /** La de la API de YouTube (Data API v3), opcional: la sección Ideas saca con ella fechas y comentarios. */
+  youtube: { final: string } | null
+  /**
+   * Un token de Meta (inicio de sesión con Facebook), opcional: Ideas lee con él los Reels de otras cuentas y los tuyos
+   * (`server/ideas/instagram.ts`). `caduca`, si Meta lo dice. No es el token de la nube, que publica.
+   */
+  meta: { final: string; caduca?: number } | null
+}
+
+/**
+ * Un archivo que el agente está escribiendo (`Write`, o un heredoc en `Bash`), tal como va saliendo del modelo. No se guarda: solo viaja por el
+ * WebSocket para que el estudio lo enseñe mientras se escribe. `id` es el de la herramienta; `at`, el último trozo.
+ */
+export interface FileDraft {
+  id: string
+  path: string
+  text: string
+  at: number
+}
