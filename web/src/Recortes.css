@@ -280,7 +280,7 @@
 
 /* La barra de progreso del monitor de recorte: clic para ir a ese segundo, en pausa. */
 .rec-progreso { flex: 1 1 24px; min-width: 24px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; cursor: pointer; }
-.rec-progreso > div { height: 100%; width: 0; background: var(--accent); }
+.rec-progreso > div { height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: var(--accent); }
 .rec-estado { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Los botones del transporte nunca se parten en dos líneas: si falta sitio, la barra se desplaza. */
 .primary.rec-accion { flex: none; white-space: nowrap; padding: 6px 14px; font-size: 12px; }
