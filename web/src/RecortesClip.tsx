@@ -758,7 +758,7 @@ export function MonitorRecortes(props: {
   vistaSelector?: ReactNode
   /** Aviso cuando el rearme termina (listo, error o interrumpido): para notificar y saltar a «Exportado». Con
    *  `salidaAudio`, lo exportado fue solo el audio, en ese archivo. */
-  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido', salidaAudio?: string) => void
+  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido', salidaAudio?: string, motivo?: string) => void
   /** Inspector lateral contextual (propiedades de Clip, Audio o Unión). */
   inspector?: ReactNode
   /** El panel Medios (`PanelMedios.tsx`), a la izquierda del monitor. */
@@ -1594,7 +1594,7 @@ export function MonitorRecortes(props: {
           if (sondeo.current) clearInterval(sondeo.current)
           sondeo.current = null
           if (e.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
-          props.onRearmeFin?.(e.estado, e.salidaAudio)
+          props.onRearmeFin?.(e.estado, e.salidaAudio, e.motivo)
           // Al acabar, el Editor pasa a «Exportado», donde el aviso del transporte no se ve.
           if (e.estado === 'listo' && e.escenas?.length)
             toast.info(avisoDeEscenas(e.escenas), {
