@@ -5,7 +5,7 @@ import { type LineaDeVoz, repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
-import { type Medio, medioDe, MIME_MEDIO } from './PanelMedios'
+import { type Medio, medioDe, MIME_ENCIMA, MIME_MEDIO } from './PanelMedios'
 import { type LineaElegida, PistaVoz } from './PistaVoz'
 import {
   type AltosPistas,
@@ -59,10 +59,10 @@ export type Clip = {
 /** Lo que suena, ya como archivo de la carpeta del hilo. */
 export type Pista = Omit<AudioMotor, 'src'> & { ruta: string }
 
-/** Clip de texto o subtítulo en timeline. */
+/** Clip de texto, subtítulo o imagen encima en timeline. */
 export type TextoClip = {
   id: string
-  tipo: 'texto' | 'sub'
+  tipo: 'texto' | 'sub' | 'imagen'
   texto: string
   desde: number
   hasta: number
@@ -75,8 +75,10 @@ export type TextoClip = {
   delEstilo?: boolean
   /** Esa capa ya no es como la hizo el estilo: lleva la marca «cambiada». */
   cambiada?: boolean
-  /** Lo que el Editor avisa de ella (no cabe, se tapa con otra): lleva la marca de aviso (issue 186). */
+  /** Lo que el Editor avisa de ella (no cabe, se tapa con otra, falta su archivo): lleva la marca de aviso (issue 186). */
   aviso?: string
+  /** La miniatura de una imagen. */
+  foto?: string
 }
 
 /** Clip de audio en timeline (audio de clip enlazado, audio separado o música). */
@@ -152,11 +154,12 @@ export type Editar = {
   onToggleSilencioPista?(carril: number | 'voz'): void
   onToggleBloquearAudio?(carril: number | 'voz'): void
   onAgregarTexto?(): void
-  /** Soltar un elemento del panel Medios en el segundo `t`: sobre una fila de audio (`carril`) o, una transición, en la
-   *  unión más cercana (`union`). */
-  onSoltarMedio?(m: Medio, t: number, donde: { carril?: number | 'voz'; union?: number }): void
-  /** Soltar archivos de la computadora en el segundo `t` (Spec 15.I): se importan al proyecto y entran ahí. */
-  onSoltarArchivos?(archivos: File[], t: number): void
+  /** Soltar un elemento del panel Medios en el segundo `t`: sobre una fila de audio (`carril`), una imagen en la fila
+   *  Imágenes (`encima`) o, una transición, en la unión más cercana (`union`). */
+  onSoltarMedio?(m: Medio, t: number, donde: { carril?: number | 'voz'; union?: number; encima?: boolean }): void
+  /** Soltar archivos de la computadora en el segundo `t` (Spec 15.I): se importan al proyecto y entran ahí. `encima`:
+   *  en la fila Imágenes. */
+  onSoltarArchivos?(archivos: File[], t: number, encima: boolean): void
   onAbrirSubtitulos?(): void
   onTextoMover?(
     t: TextoClip,
@@ -241,6 +244,9 @@ export function LineaDeTiempo(props: {
   pistas: Pista[]
   audios?: AudioClip[]
   textos?: TextoClip[]
+  /** Las imágenes encima del video (Spec 15.J2), cada una con su fila: la de más abajo va delante. */
+  imagenes?: TextoClip[]
+  /** El texto, el subtítulo o la imagen que está elegida. */
   textoElegido?: string
   onTexto?(t: TextoClip): void
   rango?: [number, number]
@@ -290,9 +296,9 @@ export function LineaDeTiempo(props: {
   useEffect(() => setZoom(null), [props.sessionId])
   const ajustado = duracion > 0 && ancho > 0 ? ancho / duracion : 20
   const porSeg = Math.max(ajustado, Math.min(MAX_POR_SEGUNDO, zoom ?? 0))
-  // Un audio puede seguir después del video (no se corta al añadirlo): la línea llega hasta su final, y lo que pasa del
+  // Un audio o una imagen puede seguir después del video (no se corta al añadirlo): la línea llega hasta su final, y lo que pasa del
   // video se ve sombreado, porque no se exporta.
-  const largo = Math.max(duracion, ...(props.audios ?? []).map((a) => a.hasta))
+  const largo = Math.max(duracion, ...[...(props.audios ?? []), ...(props.imagenes ?? [])].map((a) => a.hasta))
   const total = Math.max(ancho, Math.ceil(largo * porSeg))
 
   useLayoutEffect(() => {
@@ -556,7 +562,20 @@ export function LineaDeTiempo(props: {
 
   // Soltar algo del panel Medios: la línea marca dónde caerá (con el snap: cabezal y bordes) y, si es una transición,
   // la unión más cercana. Lo que se arrastra se sabe por su tipo (`MIME_MEDIO-<tipo>`): sus datos solo se leen al soltar.
-  const [soltarMedio, setSoltarMedio] = useState<{ t: number; transicion: boolean } | null>(null)
+  // Una imagen también puede ir encima: mientras pasa por la línea se ve la fila Imágenes, aunque aún no haya ninguna.
+  const [soltarMedio, setSoltarMedio] = useState<{
+    t: number
+    transicion?: boolean
+    imagen?: boolean
+    encima?: boolean
+  } | null>(null)
+  const sobreImagenes = (e: React.DragEvent) => !!(e.target as HTMLElement).closest?.('.pista-imagenes')
+  const marcarSoltar = (d: NonNullable<typeof soltarMedio>) =>
+    setSoltarMedio((antes) =>
+      antes?.t === d.t && antes.transicion === d.transicion && antes.imagen === d.imagen && antes.encima === d.encima
+        ? antes
+        : d
+    )
   function dondeSoltar(e: React.DragEvent) {
     const transicion = e.dataTransfer.types.includes(`${MIME_MEDIO}-transicion`)
     const t = snapMarca(tiempoEn(e.clientX), e.shiftKey).t
@@ -569,7 +588,7 @@ export function LineaDeTiempo(props: {
     }
     const fila = (e.target as HTMLElement).closest?.<HTMLElement>('.pista-audio-clips')?.dataset.carril
     const carril = fila === undefined ? undefined : fila === 'voz' ? ('voz' as const) : Number(fila)
-    return { transicion, t, carril }
+    return { transicion, t, carril, encima: sobreImagenes(e) }
   }
   /** Lo que se arrastra son archivos de la computadora (no algo del panel). */
   const sonArchivos = (e: React.DragEvent) =>
@@ -580,8 +599,11 @@ export function LineaDeTiempo(props: {
     if (sonArchivos(e)) {
       e.preventDefault()
       e.dataTransfer.dropEffect = 'copy'
-      const t = snapMarca(tiempoEn(e.clientX), e.shiftKey).t
-      if (soltarMedio?.t !== t || soltarMedio.transicion) setSoltarMedio({ t, transicion: false })
+      marcarSoltar({
+        t: snapMarca(tiempoEn(e.clientX), e.shiftKey).t,
+        imagen: [...e.dataTransfer.items].some((i) => i.type.startsWith('image/')),
+        encima: sobreImagenes(e)
+      })
       return
     }
     if (!props.editar?.onSoltarMedio || !e.dataTransfer.types.includes(MIME_MEDIO)) return
@@ -590,15 +612,20 @@ export function LineaDeTiempo(props: {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
     desplazarEnBorde(e.clientY)
-    if (soltarMedio?.t !== d.t || soltarMedio.transicion !== d.transicion)
-      setSoltarMedio({ t: d.t, transicion: d.transicion })
+    marcarSoltar({
+      t: d.t,
+      transicion: d.transicion,
+      imagen: e.dataTransfer.types.includes(MIME_ENCIMA),
+      encima: d.encima
+    })
   }
   function soltar(e: React.DragEvent) {
     if (sonArchivos(e)) {
       setSoltarMedio(null)
       e.preventDefault()
       const archivos = [...e.dataTransfer.files]
-      if (archivos.length) props.editar?.onSoltarArchivos?.(archivos, snapMarca(tiempoEn(e.clientX), e.shiftKey).t)
+      const t = snapMarca(tiempoEn(e.clientX), e.shiftKey).t
+      if (archivos.length) props.editar?.onSoltarArchivos?.(archivos, t, sobreImagenes(e))
       return
     }
     const m = medioDe(e.dataTransfer.getData(MIME_MEDIO))
@@ -606,7 +633,7 @@ export function LineaDeTiempo(props: {
     if (!m || !props.editar?.onSoltarMedio) return
     e.preventDefault()
     const d = dondeSoltar(e)
-    props.editar.onSoltarMedio(m, d.t, { carril: 'carril' in d ? d.carril : undefined, union: d.union })
+    props.editar.onSoltarMedio(m, d.t, { carril: d.carril, union: d.union, encima: d.encima })
   }
 
   const paso = PASOS.find((s) => s * porSeg >= 72) ?? 1200
@@ -655,12 +682,17 @@ export function LineaDeTiempo(props: {
   const mostrarOndas = props.pistas.length > 0 || audios.length === 0
   const conEscenas = props.escenas.length > 0 || (!nCarriles && !audios.length)
   const altoTexto = conTextos ? Math.max(30, nTexto * ALTO_TEXTO + 8) : 0
+  const imagenes = props.imagenes ?? []
+  const filasImagen = useMemo(() => imagenes.map((im) => im.fila ?? 0), [imagenes])
+  const conImagenes = imagenes.length > 0 || !!soltarMedio?.imagen
+  const altoImagenes = conImagenes ? Math.max(30, (Math.max(0, ...filasImagen) + 1) * ALTO_TEXTO + 8) : 0
   const conVoz = !!props.voz?.lineas.length
   // Las filas, en píxeles. Las primeras (la regla, Texto y Video) se quedan fijas arriba al desplazar las demás.
   const alturas = [
     22,
     altoTexto,
     conEscenas ? 88 : 0,
+    altoImagenes,
     conVoz ? ALTO_VOZ : 0,
     nCarriles ? nCarriles * ALTO_CARRIL + 8 : 0,
     ...carrilesAudio.map((c) => altoDePista(altosPistas, String(c.key))),
@@ -1094,6 +1126,11 @@ export function LineaDeTiempo(props: {
             )}
           </div>
         )}
+        {conImagenes && (
+          <div className="linea-nombre-pista" title="Van encima del video; la fila de más abajo, delante">
+            <span>Imágenes</span>
+          </div>
+        )}
         {conVoz && (
           <div className="linea-nombre-pista fila-voz" title="Las líneas de la voz generada: van con su clip">
             <span>Voz</span>
@@ -1206,6 +1243,20 @@ export function LineaDeTiempo(props: {
               visIni={visIni}
               visFin={visFin}
               soltarEn={soltarEn}
+            />
+          )}
+          {conImagenes && (
+            <PistaTextos
+              textos={imagenes}
+              carriles={filasImagen}
+              porSeg={porSeg}
+              elegido={props.textoElegido}
+              editar={props.editar}
+              onTexto={props.onTexto}
+              visIni={visIni}
+              visFin={visFin}
+              deImagenes
+              destino={!!soltarMedio?.encima}
             />
           )}
           {conVoz && props.voz && (
@@ -1331,7 +1382,7 @@ function Cabezal({
 }
 
 /** Captura el puntero con limpieza garantizada al soltar, cancelar o perder foco (evita `e.currentTarget === null` tras React). */
-function iniciarArrastrePuntero(
+export function iniciarArrastrePuntero(
   el: HTMLElement,
   pointerId: number,
   cbs: {
@@ -1378,9 +1429,8 @@ function iniciarArrastrePuntero(
   addEventListener('blur', blur)
 }
 
-/** Las escenas, una tras otra, con su número y su nombre (o su miniatura). No se vuelven a pintar mientras suena.
- *  Con `editar` (videos de clips), cada bloque lleva manijas en sus bordes para recortar y una marca en la unión
- *  con el siguiente para su transición. */
+/** La fila de los textos y los subtítulos o, con `deImagenes`, la de las imágenes encima del video: cada pieza se arrastra
+ *  para moverla (también de fila) y se recorta por sus bordes. `destino`: lo que se suelte ahora cae en ella. */
 const PistaTextos = memo(function PistaTextos({
   textos,
   carriles,
@@ -1389,7 +1439,9 @@ const PistaTextos = memo(function PistaTextos({
   editar,
   onTexto,
   visIni,
-  visFin
+  visFin,
+  deImagenes,
+  destino
 }: {
   textos: TextoClip[]
   carriles: number[]
@@ -1399,6 +1451,8 @@ const PistaTextos = memo(function PistaTextos({
   onTexto?: (t: TextoClip) => void
   visIni: number
   visFin: number
+  deImagenes?: boolean
+  destino?: boolean
 }) {
   const visibles = textos.map((t, i) => ({ t, i })).filter(({ t }) => t.hasta >= visIni && t.desde <= visFin)
 
@@ -1412,7 +1466,7 @@ const PistaTextos = memo(function PistaTextos({
       return
     }
     const el = e.currentTarget as HTMLElement
-    const pista = el.closest('.pista-texto-clips') as HTMLElement | null
+    const pista = el.closest<HTMLElement>('.pista')
     const x0 = e.clientX
     const y0 = e.clientY
     const desde0 = tc.desde
@@ -1472,9 +1526,13 @@ const PistaTextos = memo(function PistaTextos({
   }
 
   return (
-    <div className="pista pista-texto-clips">
+    <div className={`pista ${deImagenes ? 'pista-imagenes' : 'pista-texto-clips'}${destino ? ' destino' : ''}`}>
       {!textos.length && (
-        <span className="pista-vacia muted small">Sin textos · pulsa + para añadir títulos o subtítulos</span>
+        <span className="pista-vacia muted small">
+          {deImagenes
+            ? 'Suelta aquí para poner la imagen encima del video'
+            : 'Sin textos · pulsa + para añadir títulos o subtítulos'}
+        </span>
       )}
       {visibles.map(({ t, i }) => {
         const w = Math.max(10, (t.hasta - t.desde) * porSeg)
@@ -1482,17 +1540,32 @@ const PistaTextos = memo(function PistaTextos({
           <div
             key={t.id}
             data-id={t.id}
-            className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${t.delEstilo ? ' del-estilo' : ''}${t.cambiada ? ' cambiada' : ''}${t.aviso ? ' con-aviso' : ''}${elegido === t.id ? ' elegida' : ''}`}
+            className={`texto-clip${t.tipo === 'texto' ? '' : ` ${t.tipo}`}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${t.delEstilo ? ' del-estilo' : ''}${t.cambiada ? ' cambiada' : ''}${t.aviso ? ' con-aviso' : ''}${elegido === t.id ? ' elegida' : ''}`}
             style={{ left: t.desde * porSeg, width: w, top: 4 + (carriles[i] ?? 0) * ALTO_TEXTO }}
             title={
               t.fija
                 ? `${t.texto} · del estilo, aún no se edita`
                 : t.delEstilo
                   ? `${t.texto} · del estilo${t.cambiada ? ', cambiada' : ''}${t.aviso ? ` · ${t.aviso}` : ''}`
-                  : undefined
+                  : deImagenes
+                    ? `${t.texto}${t.aviso ? ` · ${t.aviso}` : ''}`
+                    : undefined
             }
             onPointerDown={(e) => moverTexto(e, t)}
+            {...(deImagenes && {
+              role: 'button',
+              tabIndex: 0,
+              'aria-pressed': elegido === t.id,
+              'aria-label': `Imagen «${t.texto}»${t.aviso ? ` · ${t.aviso}` : ''}`,
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return
+                e.preventDefault()
+                e.stopPropagation()
+                onTexto?.(t)
+              }
+            })}
           >
+            {t.foto && w >= 40 && <img className="texto-clip-foto" src={t.foto} alt="" draggable={false} />}
             {/* En una pieza corta, el texto antes que el candado: el título dice igual que es del estilo. */}
             {t.fija && w >= 40 && (
               <Icono de={t.capa === 'material' ? 'imagen' : 'candado'} className="ico texto-clip-ico" />
@@ -1513,6 +1586,9 @@ const PistaTextos = memo(function PistaTextos({
   )
 })
 
+/** Las escenas, una tras otra, con su número y su nombre (o su miniatura). No se vuelven a pintar mientras suena.
+ *  Con `editar` (videos de clips), cada bloque lleva manijas en sus bordes para recortar y una marca en la unión
+ *  con el siguiente para su transición. */
 const Escenas = memo(function Escenas({
   escenas,
   porSeg,
