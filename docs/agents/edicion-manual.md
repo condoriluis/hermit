@@ -87,7 +87,7 @@ con un `<video>`.
 
 ### Un solo «Exportar MP4»
 
-`lanzarRearme` en `server/recortes.ts`:
+`lanzarRearme` en `server/recortes/exportar.ts`:
 
 1. Si el proyecto es `post`, su skill tiene `scripts/final.py` y `src/` o `public/` quedaron más
    nuevos que el MP4 de `out/` (`renderViejo`), corre primero `final.py` — re-dibuja la composición
