@@ -24,6 +24,7 @@
     "medir-datos": "node --import tsx scripts/medir-datos.ts",
     "medir-editor": "node --import tsx scripts/medir-editor.ts",
     "medir-exportar": "node --import tsx scripts/medir-exportar.ts",
+    "medir-motores": "node --import tsx segundo-motor/medir.ts",
     "redes": "node --import tsx scripts/redes.ts",
     "nube": "node scripts/nube.mjs",
     "licencias": "node scripts/nube.mjs --licencias",

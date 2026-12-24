@@ -1,0 +1,15 @@
+{
+  "name": "hermit-segundo-motor",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Evaluación (Spec 18): dos motores de render lado a lado. No viaja en la app; se borra entera sin tocar nada más.",
+  "type": "module",
+  "dependencies": {
+    "@remotion/bundler": "4.0.540",
+    "@remotion/renderer": "4.0.540",
+    "hyperframes": "0.10.69",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "remotion": "4.0.540"
+  }
+}
