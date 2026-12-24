@@ -166,7 +166,7 @@ async function calentar() {
 }
 
 /** Las veces que se recorre el Editor para juzgarlo: siempre todas, salgan como salgan. */
-const PASADAS = 3
+const PASADAS = 11
 type Medida = { pasadas: Paso[][]; sincronos: string[]; porVuelta: number }
 
 /** Recorre el Editor una vez por proyecto, vigilando el hilo de la API. */
@@ -212,6 +212,23 @@ function contar({ pasadas, porVuelta }: Medida): string {
   return [`${porVuelta} programas lanzados sin soltarse`, ...lineas].join('\n')
 }
 
+// Temporal (#395): un cálculo fijo en otro hilo, sin memoria ni disco, medido con el mismo reloj de CPU. Si también da
+// picos, el reloj cuenta algo que no es trabajo del hilo.
+const CONTROL = `const { parentPort } = require('node:worker_threads')
+const cpu = () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000 }
+const x = new Float64Array(1024)
+const fijo = () => { for (let k = 0; k < 4000; k++) for (let i = 0; i < 1024; i++) x[i] = x[i] * 0.5 + i }
+for (let i = 0; i < 100; i++) fijo()
+const r = []
+const reloj = setInterval(() => { const a = cpu(), t = performance.now(); fijo(); r.push([cpu() - a, performance.now() - t]) }, 20)
+parentPort.on('message', () => {
+  clearInterval(reloj)
+  r.sort((a, b) => a[0] - b[0])
+  const q = (p) => r[Math.floor((r.length - 1) * p)][0].toFixed(1)
+  parentPort.postMessage('control: ' + r.length + ' veces, CPU p50 ' + q(.5) + ', p90 ' + q(.9) + ', p99 ' + q(.99) + ', las mayores ' +
+    r.slice(-8).map((v) => v[0].toFixed(0) + '/' + v[1].toFixed(0)).join(' ') + ' (CPU/reloj)')
+})`
+
 /** Falla si atender las peticiones detiene el servidor. */
 function juzgar(m: Medida) {
   // Un programa síncrono detiene todo lo que dure el programa.
@@ -241,8 +258,15 @@ test('atender las peticiones del Editor no detiene el servidor más de 50 ms', {
   const copias = Array.from({ length: PASADAS - 1 }, (_, i) => join(dirname(proyecto), `pasada-${i + 1}`))
   try {
     for (const c of copias) cpSync(proyecto, c, { recursive: true })
+    const control = new Worker(CONTROL, { eval: true })
     const m = await medirPasadas([...copias, proyecto])
+    const dicho = new Promise<string>((listo) => control.once('message', listo))
+    control.postMessage('fin')
+    t.diagnostic(await dicho)
+    await control.terminate()
     t.diagnostic(contar(m))
+    for (const [i, p] of m.pasadas.entries())
+      for (const x of p) if ((x.cpu ?? 0) > 12) t.diagnostic(`pico: pasada ${i}, ${x.nombre}: ${JSON.stringify(x)}`)
     juzgar(m)
   } finally {
     for (const c of copias) rmSync(c, { recursive: true, force: true })
