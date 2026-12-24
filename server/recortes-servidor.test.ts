@@ -1005,6 +1005,7 @@ async function apiPost(id: string, trabajo: string, final?: string) {
     servidor.listen(0, '127.0.0.1', () => listo(`http://127.0.0.1:${(servidor.address() as AddressInfo).port}`))
   )
   return {
+    app,
     base: base2,
     cerrar: async () => {
       await new Promise((listo) => {
@@ -1145,6 +1146,48 @@ test('el render que pide el Editor: final.py recibe HERMIT_RENDER=editor, y el e
       assert.match(d.clips[0].ruta, /revision\/maestro-01\.mp4$/)
       assert.equal(d.exportNegado, undefined)
     })
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+test('exportar dos veces un MP4 terminado no pierde su copia sin editar; un render nuevo del estilo sí la cambia', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-maestro-'))
+  const dir = join(trabajo, 'episodio')
+  mkdirSync(join(dir, 'out'), { recursive: true })
+  const video = join(dir, 'out', 'el-diff-final.mp4')
+  await mp4De(video, 'red')
+  const original = huella(video)
+  const p = await apiPost('video-el-diff', trabajo)
+  // El `unir.py` de esta prueba deja en la salida otra cosa que la fuente, como un export con recortes.
+  const unir = join(p.app, 'skills', 'video-base', 'scripts', 'unir.py')
+  writeFileSync(unir, `${readFileSync(unir, 'utf8')}    open(a[a.index("--salida") + 1], "ab").write(b"editado")\n`)
+  const exportar = async () => {
+    const r = await fetch(`${p.base}/api/recortes/rearmar`, { method: 'POST', body: JSON.stringify({ proyecto: dir }) })
+    assert.equal(r.status, 200, await r.text())
+    let e: { estado?: string } = { estado: 'corriendo' }
+    for (let i = 0; i < 150 && e.estado === 'corriendo'; i++) {
+      await new Promise((listo) => setTimeout(listo, 100))
+      e = await (await fetch(`${p.base}/api/recortes/estado?proyecto=${encodeURIComponent(dir)}`)).json()
+    }
+    assert.equal(e.estado, 'listo', JSON.stringify(e))
+    return huella(join(dir, 'revision', 'maestro-01.mp4'))
+  }
+  try {
+    assert.equal(await exportar(), original)
+    const exportado = huella(video)
+    assert.notEqual(exportado, original)
+    assert.equal(await exportar(), original, 'la segunda exportación parte del original')
+    assert.equal(await exportar(), original, 'y la tercera')
+    assert.equal(huella(video), exportado, 'lo editado no se aplica encima de lo ya editado')
+    // El estilo vuelve a hacer el video: ese es el original nuevo.
+    await mp4De(video, 'blue')
+    const nuevo = huella(video)
+    assert.equal(await exportar(), nuevo)
+    assert.equal(await exportar(), nuevo)
   } finally {
     await p.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
