@@ -50,6 +50,8 @@ export type CopiaLinea = {
   readonly cola: ReturnType<typeof crearGuardado>
   /** El Editor que la enseña. Sin él, está cerrada: ya no se edita, solo se acaba de guardar. */
   panel?: (v: VistaEdicion) => void
+  /** El último guardado contestó 404: su hilo o su carpeta ya no están, y otro intento no serviría. */
+  sinSitio?: boolean
   /** El aviso de que no se pudo guardar, mientras se ve. */
   toast?: string
 }
@@ -190,6 +192,7 @@ async function escribir(c: CopiaLinea, snapshot: SnapshotEdicion): Promise<boole
     c.huella = huella
     aplicar(c, { type: 'MARCAR_GUARDADO', snapshot: saved })
   }
+  c.sinSitio = false
   cambiar(c, { guardando: true, error: '' })
   try {
     const r = await api<{ edicion?: boolean; huella?: string }>('/api/recortes', pedidoLinea(c, snapshot))
@@ -219,6 +222,7 @@ async function escribir(c: CopiaLinea, snapshot: SnapshotEdicion): Promise<boole
       else throw e
       return 'juntada'
     } catch (otro) {
+      c.sinSitio = otro instanceof ErrorApi && otro.status === 404
       const { dudosas } = c.v
       const duda = !(e instanceof ErrorApi) && dudosas.at(-1) !== snapshot
       cambiar(c, { error: mensaje(otro), ...(duda ? { dudosas: [...dudosas, snapshot] } : {}) })
@@ -246,7 +250,7 @@ function quitarAviso(c: CopiaLinea) {
   c.toast = undefined
 }
 
-/** Guarda lo de una cerrada, y la olvida. Si no se puede, lo dice una vez y la conserva. */
+/** Guarda lo de una cerrada, y la olvida. Si no se puede, lo dice una vez y la conserva, salvo que ya no haya dónde. */
 async function acabar(c: CopiaLinea) {
   const bien = await guardarLinea(c)
   // Se volvió a abrir: lo dice su píldora.
@@ -255,6 +259,14 @@ async function acabar(c: CopiaLinea) {
     copias.delete(c)
     if (c.toast) toast.success(`Ya se guardó lo último de «${nombreDe(c)}»`)
     quitarAviso(c)
+  } else if (c.sinSitio) {
+    // Dos que esperaban al mismo guardado: lo dice una.
+    if (!copias.delete(c)) return
+    quitarAviso(c)
+    toast.error(`Se perdió lo último de «${nombreDe(c)}»`, {
+      descripcion: 'Su hilo o su carpeta ya no existe, y no hay dónde guardarlo.',
+      duracion: 0
+    })
   } else
     c.toast ??= toast.error(`No se guardó lo último de «${nombreDe(c)}»`, {
       descripcion: `${c.v.error} No se ha perdido: se intentará al reconectar o cuando vuelvas a abrirlo.`,

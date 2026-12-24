@@ -197,6 +197,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     setListo(false)
     historiales.current.clear()
     const ver = (c: CopiaLinea) => {
+      if (copiaRef.current.panel) cerrarCopia(copiaRef.current)
       copiaRef.current = c
       abrirCopia(c, setVista)
     }

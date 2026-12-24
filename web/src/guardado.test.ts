@@ -296,6 +296,54 @@ test('lo que no se pudo guardar al irse va solo cuando vuelve el servidor, y el 
   assert.deepEqual(a.enviados, [])
 })
 
+test('si su hilo o su carpeta ya no existen, se dice una vez, sin prometer nada, y se olvida', async (t) => {
+  const noEsta = () => Response.json({ error: 'Ese proyecto no tiene clips para recortar.' }, { status: 404 })
+  for (const antes of [noEsta, sinRed]) {
+    t.mock.timers.reset()
+    const a = await app(t)
+    await a.abrir('uno')
+    a.servidor.antes = antes
+    a.rec().mutar(poner(3))
+    await a.abrir('dos')
+    // Si antes solo faltaba el servidor, su aviso prometía otro intento: el nuevo lo sustituye.
+    a.servidor.antes = noEsta
+    dispatchEvent(new Event('hermit-etapas'))
+    await a.ver()
+    assert.equal(a.avisos.length, 1)
+    assert.match(a.avisos[0].titulo, /mi uno/)
+    assert.match(`${a.avisos[0].descripcion}`, /ya no existe/)
+    assert.doesNotMatch(`${a.avisos[0].descripcion}`, /No se ha perdido|se intentará/)
+    // Olvidada: ni al reconectar ni al cerrar se manda otra vez.
+    a.enviados.length = 0
+    dispatchEvent(new Event('hermit-etapas'))
+    dispatchEvent(new Event('pagehide'))
+    await a.ver()
+    assert.deepEqual([a.enviados.length, a.avisos.length], [0, 1])
+  }
+})
+
+test('solo se guarda la edición que se ve: abrir y cerrar hilos no va dejando otras', async (t) => {
+  // Las ediciones que siguen en algún `Set`: lo que se añade menos lo que se quita.
+  const vivas = new Set<unknown>()
+  const { add, delete: quitar, has } = Set.prototype
+  const esEdicion = (x: unknown) => !!x && typeof x === 'object' && 'cola' in x
+  t.mock.method(Set.prototype, 'add', function (this: Set<unknown>, x: unknown) {
+    if (this !== vivas && esEdicion(x)) add.call(vivas, x)
+    return add.call(this, x)
+  })
+  t.mock.method(Set.prototype, 'delete', function (this: Set<unknown>, x: unknown) {
+    if (this !== vivas && has.call(vivas, x)) quitar.call(vivas, x)
+    return quitar.call(this, x)
+  })
+  const a = await app(t)
+  for (const s of ['uno', 'dos', 'uno']) {
+    await a.abrir(s)
+    assert.equal(vivas.size, 1)
+  }
+  a.irse()
+  assert.equal(vivas.size, 0)
+})
+
 test('irse en medio de un arrastre guarda lo que se veía, y lo que llegue tarde del gesto no cuenta', async (t) => {
   const a = await app(t)
   await a.abrir('uno')
