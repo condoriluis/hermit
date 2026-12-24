@@ -36,7 +36,7 @@ ramas ni bloquea por sí solo un push a `venta`.
 3. Tras verificar la cuenta de GitHub indicada en `AGENTS.md`, `git push origin main:venta` inicia
    `.github/workflows/venta.yml`. Genera una versión común, compila los tres instaladores con `npm run compilar` y los
    sube al cobro con `npm run publicar`. No hace falta compilar localmente para publicar.
-   Cada versión nueva es primero de quien apoya (`ANTICIPO`, 7 días, en `licencias/src/index.ts`): a los demás se les
+   Cada versión nueva es primero de quien apoya (`ANTICIPO`, 7 días, en `licencias/src/descargas.ts`): a los demás se les
    sigue dando la anterior, guardada en `anterior/` del bucket. `/version` pedido sin llave es la que se le da a todos
    (la anterior mientras dure el anticipo, con `nueva` diciendo cuál es la nueva); con la llave `PUBLICAR` es siempre la
    última. `/descargar` igual: sin las cabeceras `x-hermit-*` baja la de todos. Para que salga para todos de inmediato:
@@ -79,8 +79,10 @@ Comprueba la ruta afectada en `https://hermit-licencias.myhermit.workers.dev`. E
 `main` y `venta`; subir la app no actualiza el Worker. Los nombres de sus secretos están en la cabecera de su configuración.
 
 Las visitas de myhermit.vercel.app y sus descargas las cuenta el mismo Worker (`licencias/src/estadisticas.ts`, tabla
-`visitas`): la landing avisa con `POST /mide` y `/descargar` anota cada binario servido. El panel es
-`/panel?llave=` con la llave `PUBLICAR` (los datos, en `/estadisticas/datos?llave=`); sin ella, 404.
+`visitas`): la landing avisa con `POST /mide` y `/descargar` anota cada binario servido. El marcador del panel es
+`/panel#llave=…` con la llave `PUBLICAR`: el fragmento no llega al servidor, y la página guarda la llave en la sesión
+del navegador y la borra de la barra (también se puede escribir en su campo). Los datos, `/estadisticas/datos`, piden
+la llave en `Authorization: Bearer`; sin ella, con otra o con `?llave=`, 401.
 
 ## Publicaciones de Instagram: nube/
 

@@ -1,10 +1,17 @@
 # Mapa de Hermit
 
-Cada módulo explica lo suyo en su comentario de cabecera, y los campos de una card están en `Card` (`shared/types.ts`).
+Cada módulo explica lo suyo en su comentario de cabecera, y los campos de una card están en `Card`
+(`shared/tipos/cards.ts`). Los tipos que comparten el servidor y la interfaz viven por dominio en `shared/tipos/`, y
+`shared/types.ts` solo los reexporta: un tipo nuevo va en el archivo de su dominio.
 Este es el mapa:
 
 - `server/index.ts`: un solo servidor Node (en `$PORT`; 4848 en la app instalada) con la API en `/api/*`, el WebSocket en `/ws` y Vite como
   middleware para la interfaz.
+  Los cuerpos se leen con `server/http.ts`, que cuenta los bytes mientras llegan: `cuerpo(req, esquema, { max })` (JSON
+  comprobado con zod; 1 MB por defecto), `bytes(req, { max })` y `guardarCuerpo(req, destino, { max })` (a disco, sin
+  dejar el archivo a medias). Lo que pasa del tope lanza `ErrorHttp(413)`; un JSON mal escrito o con otra forma,
+  `ErrorHttp(400)` con el campo. La ruta no los atrapa: `responderError` los contesta con su estado y lo demás sigue en
+  500. No hay otra forma de leer un cuerpo: un test (`server/http.test.ts`) para la que va sin esquema, sin tope o a mano.
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
   carga las skills y el CLAUDE.md del usuario. Lo traduce todo a `AgentEvent`, lo único que conoce la interfaz; otro
   proveedor sería otro adaptador que cumpla `AgentRun` (`server/agent.ts`).
@@ -79,6 +86,8 @@ Este es el mapa:
   Al elegir un estilo, sus videos terminados ocupan el sitio de las cards (`/api/cards/<id>/videos` en `etapas.ts`).
   Cada card de video enseña de fondo su video más nuevo, la de imágenes su última imagen y la de artículos y la de
   presentaciones y publicaciones la portada del último (`server/previas.ts`).
+- «Usar en video» (la biblioteca de Imágenes, `UsarEnVideo.tsx`): copia una imagen del estudio o de un chat a un video del
+  Editor (`/api/recortes/enviadas*`, `server/recortes/usar-en-video.ts`); sale en Medios › Imágenes, «De este video».
 - Los videos de clips (los estilos con `clips`, como las novelas): en la pestaña Video del hilo, la línea de tiempo
   muestra cada `clips/esc-NN.mp4` en el tiempo de salida y se recorta a mano (`web/src/RecortesClip.tsx` + el modo
   `editar` de `LineaDeTiempo.tsx`): bordes arrastrables (`desde`/`hasta`) y transición por unión en `recortes.json`;
@@ -117,6 +126,10 @@ Este es el mapa:
   En la app que se vende solo la abre la copia del creador, por su llave de publicar (`server/permisos.ts`,
   capacidad `ideas`); la página Clips (`clips`, con `/api/en-vivo`) y las cards `soloCreador` (`privadas`) igual.
 - `server/radar/`: buscador propio de noticias tech, cada 5 minutos (`POST /api/radar/buscar`).
+- `licencias/src/`, el Worker del cobro: `index.ts` es solo la entrada (`fetch` y `scheduled`); `rutas.ts`, la tabla de
+  rutas; `licencias.ts`, las cuentas, los planes y la clave; `paypal.ts`, el cobro y sus avisos; `correo.ts`, los
+  correos; `paginas.ts`, las páginas sueltas; `descargas.ts`, instaladores y actualizaciones; `comun.ts`, la base
+  (`Env`, `json`, `Rechazo`…). Nadie importa `index.ts`.
 - La comunidad (`web/src/Comunidad.tsx`, `server/comunidad.ts`): un feed como el de Skool que vive en el Worker del cobro
   (`licencias/src/comunidad.ts`); cada quien entra con su cuenta gratis (o la clave de su apoyo) y tú, como creador, con la llave de `publicar.txt`.
   Publicar una mejora (la ven todos): `POST /api/mejoras {texto}`. Un anuncio a nombre del creador, en su tono:

@@ -70,8 +70,16 @@ import {
   type MarcaImagen,
   type PasoImagen
 } from '../../shared/estilos-imagen.ts'
+import { z } from 'zod'
 import { guardar } from '../disco.ts'
-import { type Apartadero, apartadero, limpiarNombre, NOMBRE_MAXIMO } from '../papelera-imagenes.ts'
+import {
+  type Apartadero,
+  apartadero,
+  limpiarNombre,
+  NOMBRE_MAXIMO,
+  PedidoNombre,
+  PedidoToken
+} from '../papelera-imagenes.ts'
 import { cuerpo, json } from '../http.ts'
 import { type CuentaFlow, cuentasFlow, nombreNavegador } from './cuentas.ts'
 import {
@@ -279,23 +287,20 @@ function formatoMasCercano({ ancho, alto }: { ancho: number; alto: number }): st
     { f: '1:1', distancia: Infinity }
   ).f
 }
-function marcaValida(m: MarcaImagen | null) {
+/** Que la zona (ya con la forma de `Marca`) quepa en la imagen, con una herramienta que exista y su contorno dentro. */
+function marcaValida(m: z.output<typeof Marca>): m is MarcaImagen {
   return (
-    !!m &&
     [m.x, m.y, m.ancho, m.alto].every((n) => Number.isFinite(n) && n >= 0 && n <= 100) &&
     m.ancho > 0 &&
     m.alto > 0 &&
     m.x + m.ancho <= 100.001 &&
     m.y + m.alto <= 100.001 &&
-    (m.herramienta === undefined ||
-      (typeof m.herramienta === 'string' && Object.hasOwn(HERRAMIENTAS_IMAGEN, m.herramienta))) &&
+    (m.herramienta === undefined || esClave(HERRAMIENTAS_IMAGEN, m.herramienta)) &&
     (m.contorno === undefined ||
-      (Array.isArray(m.contorno) &&
-        m.contorno.length >= 3 &&
+      (m.contorno.length >= 3 &&
         m.contorno.length <= LIMITE_PUNTOS_MARCA &&
         m.contorno.every(
           (p) =>
-            p &&
             Number.isFinite(p.x) &&
             Number.isFinite(p.y) &&
             p.x >= m.x &&
@@ -306,6 +311,85 @@ function marcaValida(m: MarcaImagen | null) {
         areaDeContorno(m.contorno) >= 0.5))
   )
 }
+
+// ── Los cuerpos de la API ──────────────────────────────────────────────────────────────────────────────────────────
+// Con la forma que mandan sus clientes: `web/src/EstudioImagenes.tsx`, `web/src/Flow.tsx`, `web/src/LimitesContexto.tsx`,
+// el MCP `flow` (`mcp.mjs`) y `skills/video-base/scripts/portada_ia.py`. Lo que depende del estado (que la imagen exista,
+// que el modelo esté en la lista) lo mira cada ruta, con su mensaje.
+
+/** Si `v` es una de las claves de `objeto`. */
+const esClave = <T extends object>(objeto: T, v: string): v is Extract<keyof T, string> => Object.hasOwn(objeto, v)
+
+/** Una zona marcada en la imagen (`MarcaImagen`); `marcaValida` mira que quepa. */
+const Marca = z.object({
+  x: z.number(),
+  y: z.number(),
+  ancho: z.number(),
+  alto: z.number(),
+  herramienta: z.string().optional(),
+  contorno: z.array(z.object({ x: z.number(), y: z.number() })).optional()
+})
+
+/** `POST /api/flow/estudio`: una imagen nueva, o la edición de una de la galería (`origen`). */
+const PedidoEstudio = z.object({
+  prompt: z.string().optional(),
+  estilo: z.string(),
+  modelo: z.string(),
+  formato: z.string(),
+  orquestador: z.string().optional(),
+  origen: z.string().optional(),
+  marcas: z.array(Marca).optional(),
+  ajustesEdicion: z.array(z.string()).optional()
+})
+
+/** `POST /api/flow/estudio/video`: «Pasar a video», con su música, su duración y su movimiento. */
+const ImagenAVideo = z.object({
+  id: z.string(),
+  musica: z.boolean().optional(),
+  pista: z.string().optional(),
+  segundos: z.number().optional(),
+  modo: z.number().optional(),
+  volumen: z.number().optional()
+})
+
+/** `POST /api/flow/estudio/subir`: la ruta de la imagen ya subida a `data/attachments` y, si lo trae, su nombre. */
+const ImagenSubida = z.object({ ruta: z.string(), nombre: z.string().optional() })
+
+/** `POST /api/flow/ajustes`: lo que cambia; lo que no viene se queda como estaba. */
+const AjustesFlow = z.object({
+  aportar: z.boolean().optional(),
+  derechos: z.boolean().optional(),
+  prioritaria: z.string().optional(),
+  despertar: z.union([z.string(), z.boolean()]).optional()
+})
+
+/** `POST /api/flow/abrir` y `POST /api/flow/cuentas/quitar`: el correo de una cuenta. */
+const DeCuenta = z.object({ correo: z.string().optional() })
+
+/** `POST /api/flow/saldos`: solo las que aún no se leyeron, o todas. */
+const LeerSaldos = z.object({ faltan: z.boolean().optional() })
+
+/** `POST /api/flow/generar`: una imagen o un video, con la forma de las herramientas del MCP `flow`. */
+const PedidoFlow = z.object({
+  tipo: z.string().optional(),
+  prompt: z.string().optional(),
+  formato: z.string().optional(),
+  modelo: z.string().optional(),
+  resolucion: z.string().optional(),
+  segundos: z.number().optional(),
+  motor: z.string().optional(),
+  salida: z.string().optional(),
+  tope: z.number().optional(),
+  referencias: z.array(z.string()).optional(),
+  primerCuadro: z.string().optional(),
+  ultimoCuadro: z.string().optional(),
+  hilo: z.string().optional(),
+  cuenta: z.string().optional(),
+  escena: z.string().optional()
+})
+
+/** `POST /api/flow/permisos/:id`: si el usuario deja gastar créditos en ese clip, o en todos los de su hilo. */
+const Permiso = z.object({ permitir: z.boolean().optional(), todos: z.boolean().optional() })
 
 function describirMarca(m: MarcaImagen, i: number): string {
   const instruccion = m.herramienta ? HERRAMIENTAS_IMAGEN[m.herramienta].instruccion : ''
@@ -1381,43 +1465,34 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       })
     }
     if (path === '/api/flow/estudio' && metodo === 'POST') {
-      const d = (await cuerpo<Partial<ImagenEstudio> | null>(req)) ?? {}
+      const d = await cuerpo(req, PedidoEstudio)
       const { estilo, modelo, formato, orquestador, origen, marcas, ajustesEdicion } = d
       const chatgpt = modelo === 'chatgpt'
       const recorte = modelo === MODELO_RECORTE
-      const prompt = recorte ? PEDIDO_RECORTE : typeof d.prompt === 'string' ? d.prompt.trim() : ''
+      const prompt = recorte ? PEDIDO_RECORTE : (d.prompt?.trim() ?? '')
       if (!prompt || prompt.length > 4000)
         return json(res, 400, { error: 'Escribe una descripción de hasta 4000 caracteres.' })
       if (
-        typeof estilo !== 'string' ||
-        !Object.hasOwn(ESTILOS_IMAGEN, estilo) ||
+        !esClave(ESTILOS_IMAGEN, estilo) ||
         !modelo ||
         (!chatgpt && !recorte && !MODELOS_IMAGEN.includes(modelo)) ||
-        typeof formato !== 'string' ||
         !Object.hasOwn(FORMATOS_IMAGEN, formato)
       )
         return json(res, 400, { error: 'Elige un estilo, modelo y formato disponibles.' })
-      if (orquestador !== undefined && (typeof orquestador !== 'string' || orquestador.length > 160))
+      if (orquestador !== undefined && orquestador.length > 160)
         return json(res, 400, { error: 'Elige un orquestador de la lista.' })
       if ((chatgpt || orquestador) && !motores)
         return json(res, 409, { error: 'Los agentes del estudio no están disponibles.' })
-      if (
-        origen !== undefined &&
-        (typeof origen !== 'string' || !ID_IMAGEN.test(origen) || !existsSync(join(estudio, `${origen}.jpg.huella`)))
-      )
+      if (origen !== undefined && (!ID_IMAGEN.test(origen) || !existsSync(join(estudio, `${origen}.jpg.huella`))))
         return json(res, 400, { error: 'Elige una imagen de la galería para editar.' })
-      if (
-        marcas !== undefined &&
-        (!origen || !Array.isArray(marcas) || marcas.length > LIMITE_MARCAS || !marcas.every(marcaValida))
-      )
+      if (marcas !== undefined && (!origen || marcas.length > LIMITE_MARCAS || !marcas.every(marcaValida)))
         return json(res, 400, { error: 'Las zonas marcadas no son válidas.' })
       if (
         ajustesEdicion !== undefined &&
         (!origen ||
           recorte ||
-          !Array.isArray(ajustesEdicion) ||
           ajustesEdicion.length > Object.keys(AJUSTES_EDICION_IMAGEN).length ||
-          !ajustesEdicion.every((id) => typeof id === 'string' && Object.hasOwn(AJUSTES_EDICION_IMAGEN, id)))
+          !ajustesEdicion.every((id) => esClave(AJUSTES_EDICION_IMAGEN, id)))
       )
         return json(res, 400, { error: 'Los ajustes de edición no son válidos.' })
       if (recorte && (!origen || orquestador || marcas?.some((m) => m.herramienta !== 'conservar')))
@@ -1434,7 +1509,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const imagen = {
         id,
         prompt,
-        estilo: estilo as EstiloImagen,
+        estilo,
         modelo,
         formato,
         creada,
@@ -1468,34 +1543,15 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     // el texto de las redes— y entra en «Mis videos» como pieza de la card `imagenes` (su `videosExtra`). Si ya se pasó,
     // se rehace en su misma carpeta. `musica: false` lo saca sin sonido.
     if (path === '/api/flow/estudio/video' && metodo === 'POST') {
-      const { id, musica, pista, segundos, modo, volumen } = await cuerpo<{
-        id?: unknown
-        musica?: unknown
-        pista?: unknown
-        segundos?: unknown
-        modo?: unknown
-        volumen?: unknown
-      }>(req)
-      if (typeof id !== 'string' || !ID_IMAGEN.test(id)) return json(res, 400, { error: 'Esa imagen no existe.' })
-      if (
-        segundos !== undefined &&
-        (typeof segundos !== 'number' ||
-          !Number.isFinite(segundos) ||
-          segundos < SEGUNDOS_VIDEO.min ||
-          segundos > SEGUNDOS_VIDEO.max)
-      ) {
+      const { id, musica, pista, segundos, modo, volumen } = await cuerpo(req, ImagenAVideo)
+      if (!ID_IMAGEN.test(id)) return json(res, 400, { error: 'Esa imagen no existe.' })
+      if (segundos !== undefined && (segundos < SEGUNDOS_VIDEO.min || segundos > SEGUNDOS_VIDEO.max)) {
         return json(res, 400, { error: `La duración va de ${SEGUNDOS_VIDEO.min} a ${SEGUNDOS_VIDEO.max} segundos.` })
       }
-      if (
-        modo !== undefined &&
-        (typeof modo !== 'number' || !Number.isInteger(modo) || modo < 0 || modo >= MODOS_IMAGEN_VIDEO.length)
-      ) {
+      if (modo !== undefined && (!Number.isInteger(modo) || modo < 0 || modo >= MODOS_IMAGEN_VIDEO.length)) {
         return json(res, 400, { error: 'Ese movimiento no existe.' })
       }
-      if (
-        volumen !== undefined &&
-        (typeof volumen !== 'number' || !Number.isFinite(volumen) || volumen < 0 || volumen > 100)
-      ) {
+      if (volumen !== undefined && (volumen < 0 || volumen > 100)) {
         return json(res, 400, { error: 'El volumen va de 0 a 100.' })
       }
       const fuente = join(estudio, `${id}.jpg`)
@@ -1535,10 +1591,10 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
           ok: true,
           video: await imagenAVideo(fuente, join(carpeta, `${slug}-video.mp4`), {
             conMusica: musica !== false,
-            pista: typeof pista === 'string' ? pista : undefined,
-            segundos: segundosVideo(segundos as number | undefined),
-            modo: modo as number | undefined,
-            volumen: volumen as number | undefined
+            pista,
+            segundos: segundosVideo(segundos),
+            modo,
+            volumen
           })
         })
       } catch (err) {
@@ -1552,11 +1608,10 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     // que se abre en el editor trae su título (`nombre`): queda como su nombre, como si la hubieran renombrado, cortado a
     // `NOMBRE_MAXIMO`; ningún archivo cambia de nombre.
     if (path === '/api/flow/estudio/subir' && metodo === 'POST') {
-      const { ruta, nombre: titulo } = await cuerpo<{ ruta?: unknown; nombre?: unknown }>(req)
-      const carpetaAdjuntos = join(app, 'data', 'attachments')
-      const archivo = typeof ruta === 'string' ? resolve(ruta) : ''
-      const relativo = archivo ? relative(carpetaAdjuntos, archivo) : '..'
-      if (!archivo || relativo.startsWith('..') || isAbsolute(relativo))
+      const { ruta, nombre: titulo } = await cuerpo(req, ImagenSubida)
+      const archivo = resolve(ruta)
+      const relativo = relative(join(app, 'data', 'attachments'), archivo)
+      if (!ruta || relativo.startsWith('..') || isAbsolute(relativo))
         return json(res, 400, { error: 'Esa imagen no está subida a Hermit.' })
       const bytes = await readFile(archivo).catch(() => null)
       if (!bytes || bytes.length > MAX_SUBIDA)
@@ -1573,7 +1628,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         formato: formatoMasCercano(tamano),
         creada
       }
-      const nombre = typeof titulo === 'string' ? titulo.replace(/\s+/g, ' ').trim().slice(0, NOMBRE_MAXIMO).trim() : ''
+      const nombre = (titulo ?? '').replace(/\s+/g, ' ').trim().slice(0, NOMBRE_MAXIMO).trim()
       if (nombre) imagen.nombre = nombre
       mkdirSync(estudio, { recursive: true })
       guardar(join(estudio, `${id}.jpg`), bytes)
@@ -1618,26 +1673,26 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     }
     // «Deshacer»: la apartada vuelve a su sitio, igual que estaba. 410 si ya se fue a la papelera.
     if (path === '/api/flow/estudio/deshacer' && metodo === 'POST') {
-      const { token } = await cuerpo<{ token?: unknown }>(req)
+      const { token } = await cuerpo(req, PedidoToken)
       try {
         if (!apartadas.devolver(token)) return json(res, 410, { error: 'Ya está en la papelera de tu sistema.' })
       } catch (err) {
         return json(res, 409, { error: mensaje(err) })
       }
-      const id = apartadasPorToken.get(token as string)
-      apartadasPorToken.delete(token as string)
+      const id = apartadasPorToken.get(token)
+      apartadasPorToken.delete(token)
       return json(res, 200, { ok: true, imagen: id ? await leerImagenEstudio(`${id}.json`) : null })
     }
     // El aviso venció o la página se fue: lo apartado va ya a la papelera del sistema.
     if (path === '/api/flow/estudio/soltar' && metodo === 'POST') {
-      const { token } = await cuerpo<{ token?: unknown }>(req)
+      const { token } = await cuerpo(req, PedidoToken)
       await apartadas.soltar(token)
       return json(res, 200, { ok: true })
     }
     // Renombrar: solo el nombre que se enseña, en su `.json`. La imagen no cambia ni de nombre ni de bytes.
     const renombrar = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})\/nombre$/.exec(path)
     if (renombrar && metodo === 'POST') {
-      const nombre = limpiarNombre((await cuerpo<{ nombre?: unknown }>(req)).nombre)
+      const nombre = limpiarNombre((await cuerpo(req, PedidoNombre)).nombre)
       if (typeof nombre !== 'string') return json(res, 400, nombre)
       const datos = `${renombrar[1]}.json`
       const actual = existsSync(join(estudio, `${renombrar[1]}.jpg.huella`)) ? await leerImagenEstudio(datos) : null
@@ -1679,12 +1734,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     }
     if (path === '/api/flow' && metodo === 'GET') return json(res, 200, estado())
     if (path === '/api/flow/ajustes' && metodo === 'POST') {
-      const d = await cuerpo<{
-        aportar?: boolean
-        derechos?: boolean
-        prioritaria?: string
-        despertar?: string | boolean
-      }>(req)
+      const d = await cuerpo(req, AjustesFlow)
       if (d.aportar !== undefined) ajustes.aportar = d.aportar
       if (d.derechos !== undefined) ajustes.derechos = d.derechos ? new Date().toISOString() : undefined
       if (d.prioritaria !== undefined) ajustes.prioritaria = d.prioritaria?.trim() || undefined
@@ -1715,7 +1765,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       return json(res, 200, estado())
     }
     if (path === '/api/flow/abrir' && metodo === 'POST') {
-      const { correo } = await cuerpo<{ correo?: string }>(req)
+      const { correo } = await cuerpo(req, DeCuenta)
       const c = cuentas().find((x) => x.correo === correo) ?? cuentas()[0]
       if (!c) return json(res, 409, { error: SIN_CUENTA })
       if (ocupadas.has(c.correo)) return json(res, 409, { error: `${c.correo} está generando: ábrela cuando acabe.` })
@@ -1723,7 +1773,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       return json(res, 200, estado())
     }
     if (path === '/api/flow/saldos' && metodo === 'POST') {
-      const { faltan } = await cuerpo<{ faltan?: boolean }>(req)
+      const { faltan } = await cuerpo(req, LeerSaldos)
       const habia = porLeerAhora(faltan === true, Date.now()).length
       void leerSaldos(faltan === true)
       return json(res, 200, { ...estado(), leyendo: leyendo || habia > 0 })
@@ -1743,7 +1793,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       return json(res, 200, estado())
     }
     if (path === '/api/flow/cuentas/quitar' && metodo === 'POST') {
-      const { correo } = await cuerpo<{ correo?: string }>(req)
+      const { correo } = await cuerpo(req, DeCuenta)
       if (!correo) return json(res, 400, { error: 'Falta el correo.' })
       if (ocupadas.has(correo)) return json(res, 409, { error: `${correo} está generando: quítala cuando acabe.` })
       await otras.quitar(correo)
@@ -1752,23 +1802,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       return json(res, 200, estado())
     }
     if (path === '/api/flow/generar' && metodo === 'POST') {
-      const d = await cuerpo<{
-        tipo?: string
-        prompt?: string
-        formato?: string
-        modelo?: string
-        resolucion?: string
-        segundos?: number
-        motor?: string
-        salida?: string
-        tope?: number
-        referencias?: string[]
-        primerCuadro?: string
-        ultimoCuadro?: string
-        hilo?: string
-        cuenta?: string
-        escena?: string
-      }>(req)
+      const d = await cuerpo(req, PedidoFlow)
       if (d.tipo !== 'imagen' && d.tipo !== 'video') return json(res, 400, { error: 'El tipo es imagen o video.' })
       const video = d.tipo === 'video'
       // `motor: 'gemini'` solo existe para imágenes: los videos siguen siendo de Flow. `flow` es el de siempre (el valor
@@ -1826,10 +1860,10 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const webp = vids && referencias.find((r) => /\.webp$/i.test(r))
       if (webp) return json(res, 400, { error: `Google Vids solo toma PNG y JPEG: convierte ${webp}.` })
       if ((referencias.length || cuadros.length) && !ajustes.derechos) return json(res, 409, { error: SIN_DERECHOS })
-      const hilo = typeof d.hilo === 'string' && d.hilo.trim() ? d.hilo.trim() : undefined
-      const cuentaPreferida = typeof d.cuenta === 'string' && d.cuenta.trim() ? d.cuenta.trim() : undefined
+      const hilo = d.hilo?.trim() || undefined
+      const cuentaPreferida = d.cuenta?.trim() || undefined
       // La escena que esto representa: los rechazos por contenido se cuentan por ella, no por la ruta del archivo.
-      const escena = typeof d.escena === 'string' && d.escena.trim() ? d.escena.trim().slice(0, 120) : undefined
+      const escena = d.escena?.trim().slice(0, 120) || undefined
       // Los videos gastan: sin un permiso vigente del hilo, el pedido se queda esperando al usuario.
       return json(
         res,
@@ -1859,7 +1893,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     }
     const p = /^\/api\/flow\/permisos\/(\w+)$/.exec(path)
     if (p && metodo === 'POST') {
-      const { permitir, todos } = await cuerpo<{ permitir?: boolean; todos?: boolean }>(req)
+      const { permitir, todos } = await cuerpo(req, Permiso)
       const trabajo = trabajos.get(p[1])
       if (!trabajo || trabajo.permiso !== 'pendiente')
         return json(res, 409, { error: 'Ese pedido ya no espera permiso.' })

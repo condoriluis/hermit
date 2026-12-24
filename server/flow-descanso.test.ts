@@ -28,7 +28,11 @@ function respuesta() {
 }
 
 async function pedir(f: ReturnType<typeof flow>, metodo: string, ruta: string, datos?: unknown) {
-  const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), { method: metodo, url: ruta }) as unknown as IncomingMessage
+  const req = Object.assign(Readable.from(datos === undefined ? [] : [Buffer.from(JSON.stringify(datos))]), {
+    method: metodo,
+    url: ruta,
+    headers: {}
+  }) as unknown as IncomingMessage
   const res = respuesta()
   assert.equal(await f.api(req, res, ruta.split('?')[0]), true)
   return res
@@ -43,7 +47,11 @@ async function motivoTrasFallo(app: string, error: Error) {
     },
     abrirEnEdge: async () => {}
   })
-  const creado = await pedir(f, 'POST', '/api/flow/generar', { tipo: 'imagen', prompt: 'un perezoso', salida: join(app, 'x.jpg') })
+  const creado = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'imagen',
+    prompt: 'un perezoso',
+    salida: join(app, 'x.jpg')
+  })
   const trabajo = await pedir(f, 'GET', `/api/flow/trabajos/${creado.cuerpo.id}?esperar=45`)
   assert.equal(trabajo.cuerpo.estado, 'esperando')
   const estado = await pedir(f, 'GET', '/api/flow')
@@ -54,7 +62,10 @@ test('un fallo antes de enviar el pedido no es una frenada: la cuenta descansa c
   const app = mkdtempSync(join(tmpdir(), 'hermit-flow-'))
   t.after(() => rmSync(app, { recursive: true, force: true }))
   // Como «Flow no tomó la referencia»: la página falló, no hay evidencia de que Google frene la cuenta.
-  const motivo = await motivoTrasFallo(app, new SinEmpezar('Flow no preparó el pedido (Flow no tomó la referencia ref-1.jpg).'))
+  const motivo = await motivoTrasFallo(
+    app,
+    new SinEmpezar('Flow no preparó el pedido (Flow no tomó la referencia ref-1.jpg).')
+  )
   assert.equal(motivo, 'navegador')
 })
 

@@ -1,10 +1,12 @@
-/* El recorte de los videos de clips en la pestaña Video (`RecortesClip.tsx`): el monitor en vivo a la izquierda y el
-   Inspector contextual tipo CapCut a la derecha; abajo la línea de tiempo con control directo de volumen y fades. */
+/* El recorte de los videos de clips en la pestaña Video (`RecortesClip.tsx`): el panel Medios a la izquierda
+   (`PanelMedios.css`), el monitor en vivo al centro y el Inspector contextual a la derecha; abajo la línea de tiempo
+   con control directo de volumen y fades. */
 
 .estudio-video-clips { flex-direction: row !important; min-width: 0; min-height: 0; }
+.rec-centro { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .estudio-video-clips .monitor-marco { flex: 1; min-width: 0; min-height: 0; }
 
-/* Inspector contextual derecho (CapCut): Clip, Audio o Unión/Transición */
+/* Inspector contextual derecho: Clip, Audio o Unión/Transición */
 .rec-inspector {
   flex: none;
   width: clamp(300px, 34%, 400px);
@@ -128,6 +130,8 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+/* Un icono dentro de una pastilla («Reversa», «Duplicar», «Congelar»): sin tamaño, el SVG tomaba el ancho del botón. */
+.rec-pill .ico { width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
 .rec-pill:hover {
   color: var(--text);
   border-color: var(--line-fuerte);
@@ -165,15 +169,6 @@
   border-color: var(--accent);
   color: var(--accent-hover);
   background: var(--accent-soft);
-}
-.rec-trans-previas {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-}
-.rec-trans-previas .entrada-opcion {
-  padding: 4px 7px 4px 4px;
-  font-size: 11px;
 }
 .rec-trans-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
 .trans-previa-grande { width: 72px; height: 42px; border-radius: 7px; flex: none; }
@@ -237,8 +232,9 @@
   pointer-events: none;
   overflow: hidden;
 }
-/* El lienzo de subtítulos y textos (`capaPrevia` de overlay-previa.ts): se maqueta como el overlay de Remotion y una
-   sola escala lo lleva al monitor. */
+/* El lienzo de subtítulos y textos (`capaPrevia` de overlay-previa.ts): el cuadro del video en px de video, como el
+   overlay de Remotion, y una sola escala lo lleva al monitor. Las reglas `.monitor-texto` y `.monitor-sub` son las de
+   overlays/src/estilos.css, en px de video (server/subtitulos-renderers.test.ts las compara). */
 .monitor-capas-video {
   position: absolute;
   left: 0;
@@ -248,132 +244,75 @@
 .monitor-texto {
   position: absolute;
   max-width: 86%;
-  font-weight: 800;
-  line-height: 1.15;
   text-align: center;
   white-space: pre-wrap;
   word-break: break-word;
-  text-shadow: 0 2px 8px var(--shadow-fuerte);
 }
-.monitor-texto.titulo { font-size: 20px; letter-spacing: -0.01em; }
-.monitor-texto.etiqueta { font-size: 14px; padding: 3px 9px; border-radius: 4px; background: var(--scrim); }
-.monitor-texto.pill { font-size: 15px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-fuerte); }
-.monitor-texto.minimal { font-size: 16px; font-weight: 650; text-shadow: 0 1px 4px var(--shadow); }
+/* Los subtítulos (Spec 22.C1): cada estilo lo pone en línea `cssSub` de overlays/src/estado.mjs (la letra, el trazo,
+   la sombra, el fondo y la palabra que suena), el mismo en la previa y en Remotion; aquí, lo que comparten. Inter va
+   en sus caras estáticas, las que quema el ASS (`Inter Sub`, declarada en styles.css: la variable a 850 no la tiene
+   libass), y nada se engruesa a mano: cada fuente, en su cara. */
 .monitor-sub {
   position: absolute;
   left: 6%;
   right: 6%;
+  display: grid;
   transform: translateY(-50%);
   text-align: center;
-  font-weight: 850;
   line-height: 1.2;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  text-shadow: -1.5px -1.5px 0 var(--media-bg), 1.5px -1.5px 0 var(--media-bg), -1.5px 1.5px 0 var(--media-bg), 1.5px 1.5px 0 var(--media-bg), 0 3px 8px var(--shadow-fuerte);
+  font-synthesis: none;
 }
-.monitor-sub.minimal { text-shadow: 0 2px 6px var(--shadow-fuerte); font-weight: 700; text-transform: none; }
-.monitor-sub.caja > span { padding: 3px 9px; border-radius: 6px; background: var(--scrim-fuerte); }
-.monitor-sub.karaoke { font-weight: 900; letter-spacing: 0.02em; }
-.monitor-sub.karaoke .sub-pal-activa {
-  display: inline-block;
-  padding: 0 5px;
-  border-radius: 5px;
-  transform: scale(1.06);
-  text-shadow: none;
-}
-.monitor-sub.neon {
-  text-shadow: 0 0 8px currentColor, 0 0 18px currentColor, 0 2px 6px var(--media-bg);
-}
-.monitor-sub.tiktok {
-  font-weight: 750;
-  letter-spacing: 0.005em;
-  text-transform: none;
-}
-.monitor-sub.tiktok > span {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 8px;
-  background: var(--scrim-fuerte);
-  text-shadow: none;
-  box-shadow: 0 2px 8px var(--shadow-fuerte);
-}
-.monitor-sub.contorno {
-  font-weight: 900;
-  letter-spacing: 0.015em;
-  text-shadow: -2px -2px 0 var(--media-bg), 2px -2px 0 var(--media-bg), -2px 2px 0 var(--media-bg), 2px 2px 0 var(--media-bg), 3px 4px 0 var(--media-bg), 4px 5px 0 var(--media-bg);
-}
-
-/* Modal/cajón compacto para agregar música o audio del proyecto */
-.rec-agregar-audio {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--line);
-  background: var(--panel-2);
-}
-.rec-agregar-lista {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 140px;
-  overflow-y: auto;
-}
-.rec-agregar-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 11.5px;
-  text-align: left;
-}
-.rec-agregar-item:hover {
-  border-color: var(--accent);
-}
-.rec-agregar-subir {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 7px;
-  border: 1px dashed var(--line-fuerte);
-  color: var(--text-2);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.rec-agregar-subir:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+.monitor-sub > div { grid-area: 1 / 1; }
+.monitor-sub > div > span {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 @container (max-width: 680px) {
-  .estudio-video-clips { flex-direction: column !important; }
+  .rec-centro { flex-direction: column; }
   .rec-inspector { width: 100%; max-width: none; max-height: min(46vh, 340px); border-left: 0; border-top: 1px solid var(--line); }
 }
 
 @media (max-width: 980px) {
-  .estudio-video-clips { flex-direction: column !important; }
+  .rec-centro { flex-direction: column; }
   .rec-inspector { width: 100%; max-width: none; max-height: min(46vh, 340px); border-left: 0; border-top: 1px solid var(--line); }
 }
 
 /* La barra de progreso del monitor de recorte: clic para ir a ese segundo, en pausa. */
-.rec-progreso { flex: 1; min-width: 60px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; cursor: pointer; }
+.rec-progreso { flex: 1 1 24px; min-width: 24px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; cursor: pointer; }
 .rec-progreso > div { height: 100%; width: 0; background: var(--accent); }
 .rec-estado { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Los botones del transporte nunca se parten en dos líneas: si falta sitio, la barra se desplaza. */
 .primary.rec-accion { flex: none; white-space: nowrap; padding: 6px 14px; font-size: 12px; }
-.rec-guardado { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--muted); white-space: nowrap; }
+/* Mide lo mismo diga lo que diga (cabe «Error · Reintentar»): guardar no mueve la barra ni cambia el alto del monitor. */
+.rec-guardado { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; box-sizing: border-box; width: 134px; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--muted); white-space: nowrap; }
 .rec-guardado .ico { width: 12px; height: 12px; }
 .rec-guardado.guardado { color: var(--ok); border-color: var(--ok-border); background: var(--ok-soft); }
 .rec-guardado.pendiente { color: var(--warn); border-color: var(--warn-border); background: var(--warn-soft); }
 .rec-guardado.error { color: var(--bad); border-color: var(--bad-border); background: var(--bad-soft); cursor: pointer; }
 .rec-guardado.error:hover { filter: brightness(1.1); }
+
+/*
+ * Cuando el monitor se estrecha (el panel Medios abierto, el inspector, una ventana chica), la barra del transporte
+ * cede primero lo secundario, como un editor: la etiqueta del preset (el mismo ajuste está en «Exportar MP4»), luego
+ * el texto del guardado (queda su icono, con su título), la barra de progreso (la línea de tiempo también lleva al
+ * segundo) y la duración total del reloj (la regla la muestra). Reproducir, el segundo actual y «Exportar MP4» quedan
+ * siempre enteros; si aun así no cabe, la barra pasa a dos líneas en vez de recortarse.
+ */
+.estudio-video-clips .transporte { flex-wrap: wrap; container-name: rec-transporte; }
+@container rec-transporte (max-width: 720px) {
+  .rec-export-wrap { display: none; }
+}
+@container rec-transporte (max-width: 600px) {
+  .rec-guardado-txt { display: none; }
+  .rec-guardado { width: 26px; padding: 0; }
+}
+@container rec-transporte (max-width: 520px) {
+  .rec-progreso { display: none; }
+}
+@container rec-transporte (max-width: 480px) {
+  .rec-reloj-total { display: none; }
+}
 
 /* F5: viñeta en vivo, barra de progreso real de exportación y popover de presets MP4 */
 .monitor-vigneta {
@@ -386,6 +325,151 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+/* Lo que falta del export y su «Cancelar»: nunca se cortan ni se parten (Spec 21.E). */
+.rec-resta,
+.rec-cancelar {
+  flex: none;
+  white-space: nowrap;
+}
+/* Con un estado del export, si el transporte no cabe en una línea pasa a dos: la etapa no se encoge hasta desaparecer. */
+.transporte:has(.rec-estado) {
+  flex-wrap: wrap;
+}
+/* La etapa usa el ancho libre (el del separador, y más que la barra del monitor) y, si no cabe, termina en «…» con el
+   texto entero en su tooltip; lo de su derecha baja a otra línea solo si no le quedan 16em. */
+.transporte:has(.rec-estado) > .spacer {
+  display: none;
+}
+.transporte:has(.rec-estado) .rec-estado {
+  flex: 3 1 16em;
+  min-width: 8em;
+  max-width: none;
+  justify-content: flex-end;
+}
+.rec-estado-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Qué video se edita, en una carpeta con varios (`SelectorDeVideo.tsx`): su primer cuadro y su nombre. */
+.rec-videos { display: inline-flex; align-items: center; gap: 6px; flex: 1000 1 56px; min-width: 56px; max-width: max-content; }
+.rec-videos > :not(.rec-videos-nombre) { flex: none; }
+.rec-videos img { width: 22px; height: 22px; }
+.rec-videos .ico { width: 12px; height: 12px; rotate: -90deg; }
+.rec-videos img,
+.rec-videos-lista img { flex: none; border-radius: 4px; background: var(--panel-2); object-fit: cover; }
+.rec-videos-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-videos .rec-videos-nombre { max-width: 150px; }
+/*
+ * Con el selector, el transporte ocupa lo mismo en todo estado: guardar, un fallo o un export no mueven «Exportar» ni
+ * cambian el alto del monitor. El guardado es siempre su icono (su texto queda en el título y para los lectores de
+ * pantalla), y el nombre del video solo toma el ancho que sobra. La etapa de un export sale si cabe; si no, está en el
+ * título de su botón.
+ */
+.transporte:has(.rec-videos) { column-gap: 8px; }
+.transporte:has(.rec-videos) > :not(.rec-videos, .rec-progreso, .spacer, .rec-estado) { flex: none; }
+.transporte:has(.rec-videos) .rec-guardado { width: 26px; padding: 0; }
+.transporte:has(.rec-videos) .rec-guardado-txt { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.transporte:has(.rec-videos) .rec-estado { flex: 1 1 0; min-width: 14px; justify-content: flex-start; }
+.rec-estado .ico { width: 14px; height: 14px; flex: none; }
+.rec-cancelar .ico { display: none; }
+@container rec-transporte (max-width: 780px) {
+  .transporte:has(.rec-videos) .rec-estado:has(.rec-rearmar-prog),
+  .transporte:has(.rec-videos) .rec-resta,
+  .rec-videos ~ .rec-export-wrap { display: none; }
+  .transporte:has(.rec-videos):has(.rec-rearmar-prog) > .spacer { display: block; }
+}
+@container rec-transporte (max-width: 680px) {
+  .rec-videos ~ .rec-accion .rec-accion-txt,
+  .rec-videos ~ .rec-cancelar .rec-cancelar-txt { display: none; }
+  .rec-videos ~ .rec-cancelar { padding: 5px; }
+  .rec-videos ~ .rec-cancelar .ico { display: block; width: 14px; height: 14px; }
+}
+@container rec-transporte (max-width: 600px) {
+  .rec-progreso:has(~ .rec-videos),
+  .transporte-reloj:has(~ .rec-videos) .rec-reloj-total { display: none; }
+}
+@container rec-transporte (max-width: 520px) {
+  .rec-videos .rec-videos-nombre { display: none; }
+}
+@container rec-transporte (max-width: 480px) {
+  .rec-videos { margin: 0 -3px; }
+  .rec-videos .ico { display: none; }
+}
+/* Con Medios abierto en una ventana chica no hay ancho para una fila: son dos, las mismas en todo estado. */
+@container rec-transporte (max-width: 440px) {
+  .transporte:has(.rec-videos) > .spacer { display: block; order: 1; flex: 1 0 100%; margin-top: -6px; }
+  .rec-videos ~ .segmento,
+  .rec-videos ~ .rec-accion,
+  .rec-videos ~ .rec-cancelar { order: 2; }
+  .rec-videos ~ .rec-guardado,
+  .rec-videos ~ .rec-accion { margin-left: auto; }
+}
+.rec-videos-lista { position: fixed; inset: auto; margin: 0; width: 280px; overflow-y: auto; color: inherit; }
+.rec-videos-lista:not(:popover-open) { display: none; }
+.rec-videos-lista button { display: flex; align-items: center; gap: 10px; width: 100%; }
+.rec-videos-lista img { width: 30px; height: 40px; }
+.rec-videos-lista .rec-videos-nombre { flex: 1; white-space: normal; overflow-wrap: anywhere; }
+.rec-videos-lista .ico { width: 14px; height: 14px; flex: none; }
+.rec-videos-lista [aria-selected='true'] { background: var(--accent-soft); }
+/* Las escenas que no dicen su guion (Spec 15.F), en una línea entre el monitor y el transporte. La lista se abre hacia
+   arriba, encima del monitor y con su propio desplazamiento: no le quita sitio a la imagen (`AvisoGuion`). */
+.rec-guion {
+  position: relative;
+  flex: none;
+  margin: 0 16px 8px;
+  line-height: 1.4;
+}
+.rec-guion-linea,
+.rec-guion-lista {
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radio);
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)) var(--panel);
+}
+.rec-guion-linea {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  color: var(--text);
+  text-align: left;
+}
+.rec-guion-linea > .muted {
+  margin-left: auto;
+}
+.rec-guion-linea .ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--warn);
+}
+.rec-guion-lista {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rec-guion-lista p {
+  margin: 0 0 6px;
+}
+.rec-guion-lista ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rec-guion-lista li {
+  display: grid;
+  overflow-wrap: anywhere;
 }
 .rec-rearmar-prog {
   width: 56px;
@@ -409,7 +493,7 @@
   border-color: var(--accent);
   color: var(--accent);
 }
-/* Exportar MP4: diálogo modal (como el de CapCut). Vive fuera de `.transporte`, que recorta lo que sobresale. */
+/* Exportar MP4: diálogo modal. Vive fuera de `.transporte`, que recorta lo que sobresale. */
 .rec-export-modal { width: min(400px, calc(100vw - 32px)); }
 .rec-export-campos { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
 
@@ -434,7 +518,7 @@
 .rec-forma-txt i { font-style: normal; font-size: 9px; color: var(--muted); white-space: nowrap; }
 .rec-pill-formato.activa .rec-forma-txt i { color: var(--accent); opacity: 0.85; }
 
-/* El barrido del render sobre la vista previa, como en CapCut: un borde luminoso recorre el perímetro del marco en
+/* El barrido del render sobre la vista previa: un borde luminoso recorre el perímetro del marco en
    sentido horario según el % real del rearme, con cabeza brillante, y un chip con el número arriba a la derecha. */
 .monitor-render { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .monitor-render-vello {
@@ -471,3 +555,173 @@
   color: var(--text); font-size: 11px; font-weight: 600;
   border: 1px solid var(--line);
 }
+/* El inspector de una capa que declaró el estilo (Spec 15.O): de solo lectura. */
+.rec-solo-lectura {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-fuerte);
+  border-radius: var(--radio);
+  color: var(--text-2);
+  line-height: 1.4;
+}
+.rec-solo-lectura .ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--muted);
+}
+/* Lo que se avisa de una capa del estilo que se edita (issue 186): no cabe, o se tapa con otra. */
+.rec-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radio);
+  background: var(--warn-soft);
+  color: var(--text);
+  line-height: 1.4;
+}
+.rec-aviso .ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
+/* Una capa del estilo que ya no es la suya (Spec 15.P): la marca y el botón para restaurarla. */
+.rec-capa-cambiada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radio);
+  background: var(--accent-soft);
+  color: var(--text);
+  line-height: 1.4;
+}
+.rec-capa-cambiada .ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.rec-capa-cambiada > .ico {
+  color: var(--accent);
+}
+.rec-capa-cambiada > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rec-capa-cambiada > span {
+  flex: 1;
+  min-width: 0;
+}
+.rec-capa-texto {
+  margin: 0;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* La foto de la pista principal (Spec 15.I): encima de su video, que se queda quieto debajo; llena el cuadro como la
+   recorta el export (`RecortesClip.tsx`, `ponerFoto`). */
+.monitor > .monitor-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+/* Los videos de los clips también llenan el cuadro, como en el export; el del MP4 ya hecho sigue entero (`Estudio.css`). */
+.monitor > .monitor-clip { object-fit: cover; }
+
+/* El proyecto vacío (Spec 15.I): toda la línea de tiempo es donde se sueltan los primeros videos, fotos o música. */
+/* Opaca y sobre toda la línea: las filas vacías de debajo no se asoman. El borde punteado va por dentro. */
+.linea-vacia { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; background: var(--panel); outline: 1.5px dashed var(--line-fuerte); outline-offset: -10px; border-radius: 0; color: var(--muted); text-align: center; font-size: 12px; }
+.linea-vacia > .ico { width: 26px; height: 26px; color: var(--accent); }
+.linea-vacia > b { color: var(--text); font-size: 14px; font-weight: 650; }
+.linea-vacia > .primary { margin-top: 6px; padding: 7px 18px; font-size: 12.5px; }
+.linea-vacia.encima { outline-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); }
+
+/* Empezar un video manual (`AppNuevo.tsx`, Spec 15.I): el nombre y la forma, con su icono, en el diálogo de la card. */
+.manual-dialogo { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.manual-campo { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.manual-campo > span, .manual-campo > legend { padding: 0; font-size: 11.5px; font-weight: 650; color: var(--text-2); }
+.manual-campo > legend { margin-bottom: 6px; }
+.manual-campo input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 13px; }
+.manual-campo input:focus-visible { outline: 1px solid var(--accent); border-color: var(--accent); }
+.manual-formas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.manual-formas button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 12px 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); }
+.manual-formas button .ico { width: 26px; height: 26px; margin-bottom: 2px; }
+.manual-formas button b { font-size: 12.5px; font-weight: 650; color: var(--text); }
+.manual-formas button small { font-size: 11px; }
+.manual-formas button:hover { border-color: var(--line-fuerte); color: var(--text); }
+.manual-formas button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.manual-empezar { display: flex; justify-content: center; padding: 6px 0 14px; }
+.manual-empezar .primary { display: inline-flex; align-items: center; gap: 7px; }
+.manual-empezar .primary .ico { width: 15px; height: 15px; }
+
+/* La foto de un bloque de la pista principal: su imagen a lo alto del bloque, repetida a lo largo como una tira. */
+.clip-tira.clip-foto { background-size: auto 100%; background-repeat: repeat-x; background-position: left center; }
+
+/* Un efecto encima (`EfectosEncima.tsx`): su máscara, del tamaño del cuadro. */
+.monitor-efecto { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* Las imágenes encima del video (`ImagenesEncima.tsx`): su capa, dentro del monitor, y sus mandos, del mismo tamaño y
+   encima de él sin su recorte. Las dos ponen cada una con el transform de `cajaDeImagen`, desde la esquina del cuadro. */
+.monitor-imagen { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; user-select: none; }
+.monitor-imagen.falta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  padding: 4px;
+  border: 1px dashed var(--warn);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--warn);
+  font-size: 11px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.monitor-imagen.falta .ico { flex: none; width: 16px; height: 16px; }
+.estudio-video-clips .monitor-caja > * { grid-area: 1 / 1; }
+.estudio-video-clips .escenario { overflow: clip; }
+.mandos-imagenes { position: relative; z-index: 1; pointer-events: none; }
+.caja-imagen, .mandos-imagen { position: absolute; left: 0; top: 0; }
+.caja-imagen { padding: 0; border: 0; background: none; cursor: move; pointer-events: auto; touch-action: none; }
+.caja-imagen:hover { outline: 1px solid var(--accent-border); }
+.caja-imagen:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
+.mandos-imagen { outline: 1px solid var(--accent); }
+.mando-esquina, .mando-girar { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none; }
+.mando-esquina { width: 10px; height: 10px; border: 1px solid var(--accent); border-radius: 2px; background: var(--text); }
+/* Se agarran también un poco alrededor. */
+.mando-esquina::after { content: ''; position: absolute; inset: -5px; }
+.mando-girar {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent);
+  cursor: grab;
+}
+.mando-girar:active { cursor: grabbing; }
+.mando-girar .ico { width: 12px; height: 12px; }
+.guia-imagen { position: absolute; background: var(--accent-hover); }
+.guia-imagen.vertical { top: 0; bottom: 0; width: 1px; }
+.guia-imagen.horizontal { left: 0; right: 0; height: 1px; }
+.rec-imagen-falta {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn-border);
+  border-radius: 7px;
+  background: var(--warn-soft);
+  line-height: 1.45;
+}
+.rec-imagen-falta .ico { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--warn); }

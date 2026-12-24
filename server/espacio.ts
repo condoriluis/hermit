@@ -17,8 +17,10 @@ import { lstat, readdir, readFile, rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
+import { z } from 'zod'
 import { esDeVideo, type Card, type Espacio, type GrupoEspacio, type IdEspacio } from '../shared/types.ts'
 import { carpetasDe, folderOf, terminados } from './etapas.ts'
+import { cuerpo, ErrorHttp } from './http.ts'
 import type { Sessions } from './sessions.ts'
 import { TRABAJO_DEV, carpetaTrabajo } from './trabajo.ts'
 
@@ -96,6 +98,13 @@ const GRUPOS: Record<IdEspacio, Omit<GrupoEspacio, 'id' | 'bytes' | 'cuantos'>> 
   }
 }
 
+/** `POST /api/espacio` (`web/src/Espacio.tsx`): los grupos que se borran; sin `grupos`, los seguros. */
+const PedidoLiberar = z.object({
+  grupos: z
+    .array(z.enum(Object.keys(GRUPOS) as [IdEspacio, ...IdEspacio[]], { error: 'No conozco ese grupo.' }))
+    .optional()
+})
+
 /** Algo que se puede borrar: una carpeta o un archivo, o un cambio (`hacer`) como poner un enlace en lugar de una copia. */
 interface Candidato {
   grupo: IdEspacio
@@ -141,10 +150,11 @@ export function espacio(o: OpcionesEspacio) {
     const poner = async (grupo: IdEspacio, ruta: string, hacer?: () => Promise<void>, bytes?: number) =>
       lista.push({ grupo, ruta, bytes: bytes ?? (await tamano(ruta)), hacer })
 
-    // Los temporales de Remotion: un render en marcha toca los suyos, y uno de horas no deja pasar tanto sin tocarlos.
+    // Los temporales de Remotion y las máscaras de un export que se cortó con el programa: un render en marcha toca los
+    // suyos, y uno de horas no deja pasar tanto sin tocarlos.
     const limite = ahora - (auto ? 6 : 1) * HORA
     for (const nombre of listar(tmpdir())) {
-      if (!nombre.startsWith('remotion-') && !nombre.startsWith('ed-rev-')) continue
+      if (!['remotion-', 'ed-rev-', 'hermit-efectos-'].some((p) => nombre.startsWith(p))) continue
       const ruta = join(tmpdir(), nombre)
       if (esCarpeta(ruta) && mtime(ruta) < limite) await poner('temporales', ruta)
     }
@@ -292,12 +302,11 @@ export function espacio(o: OpcionesEspacio) {
     try {
       if (req.method === 'GET') return (send(200, await revisar()), true)
       if (req.method !== 'POST') return false
-      let texto = ''
-      for await (const parte of req) texto += parte
-      const { grupos } = (texto ? JSON.parse(texto) : {}) as { grupos?: IdEspacio[] }
-      if (grupos?.some((g) => !GRUPOS[g])) return (send(400, { error: 'No conozco ese grupo.' }), true)
+      const { grupos } = await cuerpo(req, PedidoLiberar)
       send(200, await liberar(grupos))
     } catch (e) {
+      // Un cuerpo mal escrito o demasiado grande lo contesta `server/index.ts` con su 400 o 413.
+      if (e instanceof ErrorHttp) throw e
       send(409, { error: mensaje(e) })
     }
     return true

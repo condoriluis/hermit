@@ -1,0 +1,207 @@
+/* El panel Medios del Editor (`PanelMedios.tsx`), a la izquierda del monitor: una columna de pestañas (icono y nombre)
+   y, abierto, la lista de la pestaña con su borde para ensancharlo. Plegado solo quedan las pestañas. */
+
+.medios {
+  flex: none;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+.medios-pestanas {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 78px;
+  padding: 6px 4px;
+  border-right: 1px solid var(--line);
+  /* Con poco alto, las pestañas se desplazan y el botón de plegar se queda a la vista. */
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.medios.plegado .medios-pestanas { border-right: 0; }
+.medios-pestanas > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 2px 6px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.medios-pestanas > button .ico { width: 17px; height: 17px; }
+.medios-pestanas > button:hover { color: var(--text); background: var(--panel-2); }
+.medios-pestanas > button.activa { color: var(--accent); background: var(--accent-soft); }
+.medios-pestanas > button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.medios-pestanas .spacer { flex: 1; }
+.medios-pestanas > .medios-plegar { position: sticky; bottom: 0; padding: 6px 2px; background: var(--panel); }
+.medios-pestanas > button { flex: none; }
+/* En una ventana baja, más juntas: caben las siete. */
+@media (max-height: 800px) {
+  .medios-pestanas { gap: 1px; padding: 3px 4px; }
+  .medios-pestanas > button { gap: 2px; padding: 3px 2px; }
+  .medios-pestanas > button .ico { width: 15px; height: 15px; }
+  .medios-pestanas > .medios-plegar { padding: 3px 2px; }
+}
+
+.medios-cuerpo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--medios-ancho, 260px);
+  /* El monitor manda: el panel nunca se come más de un tercio del centro. */
+  max-width: 32vw;
+  min-width: 0;
+  min-height: 0;
+}
+.medios-titulo {
+  flex: none;
+  padding: 10px 8px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.medios-lista {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px 10px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+/* La búsqueda y las categorías de `ListaMusica`, compactas dentro del panel. */
+.medios-lista .musica-busca { flex: none; margin: 0 0 6px; height: 30px; border-radius: 8px; }
+.medios-lista .musica-busca input { font-size: 12px; }
+.medios-lista .musica-seccion { display: flex; flex-direction: column; gap: 2px; }
+/* El título de un grupo empieza donde empiezan sus tarjetas y sus filas. */
+.medios-lista .musica-cat { margin: 0; padding: 8px 0 4px; font-size: 10px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.medios-aviso { margin: 6px 4px; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+
+/* Una fila de audio: escuchar · nombre y duración · «+». Se arrastra a la línea de tiempo. */
+.medios-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 4px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  cursor: grab;
+}
+.medios-item:hover { background: var(--panel-2); border-color: var(--line); }
+.medios-item:active { cursor: grabbing; }
+.medios-item.sonando { border-color: var(--accent-border); background: var(--accent-soft); }
+.medios-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.medios-nombre b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--text); }
+.medios-nombre span { font-size: 10.5px; color: var(--muted); }
+.medios-oir, .medios-mas {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.medios-oir .ico, .medios-mas .ico { width: 13px; height: 13px; }
+.medios-oir:hover, .medios-mas:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
+.medios-item.sonando .medios-oir { color: var(--accent); }
+.medios-mas:disabled { opacity: 0.35; cursor: default; }
+
+.medios-importar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 2px 0 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-fuerte);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.medios-importar .ico { width: 13px; height: 13px; }
+.medios-importar:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.medios-importar:disabled { opacity: 0.6; cursor: default; }
+.medios-rejilla + .medios-importar { margin-top: 8px; }
+
+/* Texto y Transiciones: tarjetas con su muestra. */
+.medios-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.medios-tarjeta {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  cursor: grab;
+}
+.medios-tarjeta:hover { border-color: var(--line-fuerte); }
+.medios-tarjeta.activa { border-color: var(--accent); }
+.medios-tarjeta-pie { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; color: var(--text-2); }
+.medios-tarjeta-pie > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.medios-tarjeta .entrada-previa { display: block; width: 100%; height: 40px; }
+.medios-elegir { display: block; width: 100%; padding: 0; border-radius: 5px; }
+/*
+ * Las muestras de transición se mueven solo bajo el puntero: tantas animaciones sin fin gastarían CPU siempre. Quietas,
+ * muestran el efecto a medio camino (el retraso negativo), no su primer cuadro, que en casi todas es solo el clip A.
+ */
+.medios-trans .entrada-previa::after { animation-play-state: paused; animation-delay: -0.7s; }
+.medios-trans:hover .entrada-previa::after { animation-play-state: running; }
+/* Un nombre largo («Fundido a negro») va en dos líneas; arriba, para que quede a la altura del de al lado. */
+.medios-trans .medios-tarjeta-pie { align-items: flex-start; }
+.medios-trans .medios-tarjeta-pie > span { white-space: normal; padding-top: 4px; line-height: 1.3; }
+
+.medios-texto-muestra {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 5px;
+  background: var(--media-bg);
+  color: var(--media-blanco);
+  font-weight: 800;
+}
+.medios-texto-muestra i { font-style: normal; line-height: 1.2; }
+.medios-texto-muestra .plantilla-titulo { font-size: 18px; letter-spacing: -0.01em; }
+.medios-texto-muestra .plantilla-etiqueta { font-size: 12px; padding: 2px 7px; border-radius: 4px; background: var(--scrim); }
+.medios-texto-muestra .plantilla-pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-fuerte); }
+.medios-texto-muestra .plantilla-minimal { font-size: 14px; font-weight: 600; }
+
+/* El borde derecho: arrastrarlo ensancha el panel; doble clic vuelve al ancho de siempre. */
+.medios-borde {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 2;
+}
+.medios-borde:hover, .medios-borde:active { background: linear-gradient(90deg, transparent 3px, var(--accent) 3px 5px, transparent 5px); }
+
+/* Imágenes: la miniatura de cada foto de «Mis imágenes», recortada al cuadro de la tarjeta. */
+.medios-foto { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; background: var(--media-bg); pointer-events: none; }
+/* Proyecto: la miniatura de un video o una foto de la pista principal, con lo que dura un video encima. */
+.medios-miniatura { position: relative; display: block; }
+.medios-largo { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 3px; background: var(--scrim); color: var(--media-blanco); font-size: 9.5px; line-height: 14px; }
+
+/* «De este video»: quitar una, sobre su miniatura. */
+.medios-mas.medios-quitar { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; background: var(--scrim); color: var(--media-blanco); }
+
+/* Efectos: su máscara, quieta, sobre un cuadro de muestra. */
+.medios-efecto { text-align: left; }
+.medios-efecto-muestra { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 5px; background: var(--accent); pointer-events: none; }

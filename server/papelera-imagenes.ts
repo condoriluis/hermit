@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { z } from 'zod'
 import { aLaPapelera, guardar } from './disco.ts'
 
 /**
@@ -28,6 +29,12 @@ export const CARPETA_APARTADAS = '.hermit-deshacer'
 export const ESPERA_APARTADAS = 60_000
 /** El nombre más largo que se acepta (el campo de la página tiene el mismo tope). */
 export const NOMBRE_MAXIMO = 120
+
+/** El cuerpo de «Deshacer» y de «soltar», en el estudio y en los chats. */
+export const PedidoToken = z.object({ token: z.string() })
+/** El cuerpo de «Renombrar»; `limpiarNombre` dice si vale. */
+export const PedidoNombre = z.object({ nombre: z.string() })
+
 const TOKEN = /^[a-f0-9-]{36}$/
 
 type Papelera = (rutas: string[]) => Promise<string[]>

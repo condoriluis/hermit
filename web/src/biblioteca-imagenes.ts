@@ -6,7 +6,9 @@
  * editor y las flechas de la rejilla. También lo de borrar con «Deshacer» (las que se ocultan, el aviso que espera y a
  * dónde va el foco) y el nombre nuevo.
  */
+import { nombreDeArchivo } from './archivos'
 import { type FiltroForma, FORMA_INICIAL, textoImagenes } from './estudio-imagenes-cabecera'
+import type { VideoParaImagen } from '../../shared/recortes'
 import type { Forma } from './estudio-imagenes-tamano'
 
 export type Origen = 'estudio' | 'chat'
@@ -251,3 +253,38 @@ export function guardarFiltros(filtros: Filtros, almacen: Escribe | undefined = 
     // Sin almacenamiento, los filtros duran lo que la página.
   }
 }
+
+/** El nombre de un video en «Usar en video»: el de su MP4 si su carpeta tiene varios; si no, el de su hilo. */
+export const nombreDeVideo = (v: VideoParaImagen) => v.video ?? v.titulo
+
+/** Lo que distingue a un video de otro con el mismo nombre: su hilo (si es uno de varios), su card y cuándo se usó. */
+export function detalleDeVideo(v: VideoParaImagen, ahora = Date.now()): string {
+  const hoy = new Date(ahora).setHours(0, 0, 0, 0)
+  const dia = new Date(v.t).setHours(0, 0, 0, 0)
+  const cuando =
+    dia >= hoy
+      ? 'Hoy'
+      : dia >= new Date(hoy).setDate(new Date(hoy).getDate() - 1)
+        ? 'Ayer'
+        : new Date(v.t).toLocaleDateString('es-419', { day: 'numeric', month: 'short', year: 'numeric' })
+  return [v.video && v.titulo, v.estilo, cuando, v.exportando && 'Exportando'].filter(Boolean).join(' · ')
+}
+
+/** Los videos que coinciden con lo que se busca, por su nombre, su hilo o su card. */
+export function filtrarVideos(videos: VideoParaImagen[], busqueda: string): VideoParaImagen[] {
+  const palabras = normalizar(busqueda).split(' ').filter(Boolean)
+  return videos.filter((v) => {
+    const texto = normalizar(`${v.video ?? ''} ${v.titulo} ${v.estilo}`)
+    return palabras.every((p) => texto.includes(p))
+  })
+}
+
+/** Abre un video en el Editor con Medios › Imágenes: `/s/<hilo>/<MP4, si hay varios>/imagenes`. */
+export const enlaceAlEditor = (v: VideoParaImagen) => `/s/${v.sesion}/${encodeURIComponent(v.archivo ?? '')}/imagenes`
+
+/** Si la dirección pide Medios › Imágenes del Editor (`enlaceAlEditor`). */
+export const pideImagenes = (hash = location.hash) => /^#\/s\/[^/]+\/[^/]*\/imagenes$/.test(hash)
+
+/** Cuál de los videos de la carpeta pide esa dirección, por el nombre de su MP4; ninguno si es de uno solo. */
+export const videoPedido = (hash = location.hash): string | undefined =>
+  (pideImagenes(hash) && nombreDeArchivo(decodeURIComponent(hash.split('/')[3]))) || undefined

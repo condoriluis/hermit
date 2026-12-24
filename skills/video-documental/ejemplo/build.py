@@ -266,7 +266,7 @@ finish(c, b, e, z=80, grid=True, vignette=False)   # no darkening on his face
 # ============================================================ THE AI EDITORS
 # 18.32 "And yes, we've seen AI editors." — platform hop across the real sites, a click per site
 b, e = e, fr(T['cut'])
-hop = [('site_descript', T['and2']), ('site_capcut', T['weve']), ('site_opus', T['seen']), ('site_captions', T['ai2']),
+hop = [('site_descript', T['and2']), ('site_editor_web', T['weve']), ('site_opus', T['seen']), ('site_captions', T['ai2']),
        ('site_submagic', T['editors']), ('site_veed_silence', T['editors'] + 0.36)]
 seq(c, [(A[k], t_) for k, t_ in hop if k in A], z=1, t_end=e, push=0.015, seed=2)
 # Captions' own headline, "a professional editor would." — marked inside the page (multiply needs the page as backdrop)
@@ -274,7 +274,7 @@ page_card(c, T['ai2'], T['editors'], A['site_captions'], z=2, marks=A['site_capt
           mark_t=fr(T['ai2']) + 2 * F1)
 for k, t_ in hop:
     shot(t_, t_ + 0.3, k)
-modes = {'site_descript': 'white', 'site_capcut': 'ink', 'site_opus': 'white', 'site_captions': 'ink', 'site_submagic': 'ink', 'site_veed_silence': 'ink'}
+modes = {'site_descript': 'white', 'site_editor_web': 'ink', 'site_opus': 'white', 'site_captions': 'ink', 'site_submagic': 'ink', 'site_veed_silence': 'ink'}
 cuts_ = [t_ for _, t_ in hop] + [e]
 captions_switch(c, span('And', 'editors.', 18), [(cuts_[k], min(cuts_[k + 1], fr(T['editors']) + 0.36), modes[k_]) for k, (k_, _) in enumerate(hop[:-1])] +
                 [(hop[-1][1], fr(T['editors']) + 0.36 if hop[-1][1] < fr(T['editors']) + 0.36 else hop[-1][1], 'ink')], y='88%')

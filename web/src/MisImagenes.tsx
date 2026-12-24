@@ -62,6 +62,7 @@ import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
 import { Galeria, usePiezas } from './Piezas'
 import { toast } from './Toast'
+import { UsarEnVideo } from './UsarEnVideo'
 import { type AccionImagen, CampoNombre, type DatosVisor, VisorImagen } from './VisorImagen'
 
 /**
@@ -79,7 +80,8 @@ import { type AccionImagen, CampoNombre, type DatosVisor, VisorImagen } from './
  * (`server/papelera-imagenes.ts`). El aviso de abajo (`AvisoDeshacer.tsx`, justo después de la rejilla con Tab) o
  * Ctrl+Z la devuelven a su sitio; al vencer, o al salir de la página, va a la papelera del sistema. Un borrado nuevo
  * suelta el anterior: siempre se deshace el último. «Renombrar» cambia solo el nombre que se ve, en la tarjeta o en el
- * visor: Intro guarda, Esc deja el de antes, y vacío no cambia nada.
+ * visor: Intro guarda, Esc deja el de antes, y vacío no cambia nada. «Usar en video» la copia a un video del Editor
+ * (`UsarEnVideo.tsx`); la de aquí no cambia.
  *
  * Mientras el editor de una del estudio está abierto (`estudio.editando`), la biblioteca sigue montada pero oculta: el
  * editor le pide por `estudio.puerto` la anterior y la siguiente de esta misma lista (solo las del estudio) y las
@@ -211,6 +213,7 @@ export function BibliotecaImagenes({
   const [orientadas, setOrientadas] = useState<Record<string, Forma>>({})
   const [marcadas, setMarcadas] = useState<ReadonlySet<string>>(new Set())
   const [videoDe, setVideoDe] = useState<ImagenBiblioteca[] | null>(null)
+  const [usando, setUsando] = useState<ImagenBiblioteca | null>(null)
   const [pasando, setPasando] = useState<ReadonlySet<string>>(new Set())
   // Las del estudio que ya se pasaron a video en esta visita (las de los chats lo dicen ellas, con `video`).
   const [videosHechos, setVideosHechos] = useState<ReadonlySet<string>>(new Set())
@@ -508,6 +511,7 @@ export function BibliotecaImagenes({
             desactivada: pasando.size > 0,
             hacer: () => setVideoDe([e])
           },
+      { clave: 'usar', texto: 'Usar en video', icono: 'escena', hacer: () => setUsando(e) },
       !hecho(e) && {
         clave: 'marcar',
         texto: marcadas.has(e.clave) ? 'Quitar la marca' : 'Marcar para pasar a video',
@@ -1041,6 +1045,17 @@ export function BibliotecaImagenes({
             setVideoDe(null)
             if (verClave) setFocoVisor((n) => n + 1)
           }}
+        />
+      )}
+      {usando && (
+        <UsarEnVideo
+          imagen={{
+            origen: usando.origen,
+            id: usando.estudio?.id ?? usando.chat?.ruta ?? '',
+            titulo: usando.titulo
+          }}
+          onIr={irA}
+          onClose={() => setUsando(null)}
         />
       )}
     </div>

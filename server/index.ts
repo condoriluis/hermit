@@ -1,4 +1,3 @@
-import { mensaje } from '../shared/errores.ts'
 import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import { createServer as servidorTcp } from 'node:net'
@@ -6,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { esDeVideo } from '../shared/types.ts'
 import { VENTA } from '../shared/venta.ts'
-import { json as send } from './http.ts'
+import { json as send, responderError } from './http.ts'
 import { ideas } from './ideas/index.ts' // ideas
 import { avances } from './avances.ts'
 import { catalogoModelos, TRAS_ABRIR } from './catalogo-modelos.ts' // el catálogo de modelos
@@ -354,7 +353,7 @@ server.on('request', async (req, res) => {
       if (await despachar(rutas, req, res, url)) return
     }
   } catch (error) {
-    return send(res, 500, { error: mensaje(error) })
+    return responderError(res, error)
   }
   servirInterfaz(req, res)
 })
