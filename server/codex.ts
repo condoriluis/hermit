@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { Model, Tokens } from '../shared/types.ts'
 import { codexConLlave, llaveEnUso, type CodexLlave } from './acceso.ts'
 import type { AgentOptions, AgentRun, SkillRef } from './agent.ts'
-import { OPCIONES } from './claude.ts'
+import { conEstudio, OPCIONES } from './instrucciones.ts'
 import { rutaAgente } from './agentes.ts'
 import { CodexRpc } from './codex-rpc.ts'
 import { navegadorAgente, USA_EL_NAVEGADOR } from './navegador-agente.ts'
@@ -307,8 +307,11 @@ export function startCodex(
       cwd: opts.cwd,
       approvalPolicy: 'never',
       sandbox: 'danger-full-access',
-      developerInstructions: `${OPCIONES}\nLa interfaz y tus respuestas van en español. Haz las preguntas en mensajes normales, sin herramientas de preguntas interactivas. Las skills de Hermit están en ${SKILLS}. La skill invocada es siempre la de esa carpeta: si ves otra con el mismo nombre (en ${join(homedir(), '.codex', 'skills')} u otra), es una copia vieja y no se usa. Respeta la skill invocada y lee sus referencias cuando hagan falta.
-${USA_EL_NAVEGADOR}`
+      developerInstructions: conEstudio(
+        `${OPCIONES}\nLa interfaz y tus respuestas van en español. Haz las preguntas en mensajes normales, sin herramientas de preguntas interactivas. Las skills de Hermit están en ${SKILLS}. La skill invocada es siempre la de esa carpeta: si ves otra con el mismo nombre (en ${join(homedir(), '.codex', 'skills')} u otra), es una copia vieja y no se usa. Respeta la skill invocada y lee sus referencias cuando hagan falta.
+${USA_EL_NAVEGADOR}`,
+        opts.estudio
+      )
     })
     threadId = r.thread.id
     opts.onProviderSession(threadId)

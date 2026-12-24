@@ -28,24 +28,57 @@ let esperarModelo: Promise<unknown> | undefined
 let esperarRetiro: Promise<void> | undefined
 let agregados = 0
 const cliente = {
-  server: { info: async () => { if (fallaInfo) throw new Error('No respondió') } },
-  event: { async *subscribe({ signal }: { signal: AbortSignal }) { await new Promise<void>((ok) => signal.addEventListener('abort', () => ok(), { once: true })) } },
+  server: {
+    info: async () => {
+      if (fallaInfo) throw new Error('No respondió')
+    }
+  },
+  event: {
+    async *subscribe({ signal }: { signal: AbortSignal }) {
+      await new Promise<void>((ok) => signal.addEventListener('abort', () => ok(), { once: true }))
+    }
+  },
   credential: { list: async () => [{ integrationID: 'opencode', active: true, value: { metadata: {} } }] },
   integration: {
     get: async () => ({ data: { methods: [{ id: 'device' }] } }),
     oauth: {
-      connect: async () => { intentos++; return { data: { attemptID: 'intento', url: 'https://cuenta.example', instructions: 'code: abc' } } },
-      status: async () => ({ data: { status: estadoOAuth } }), cancel: async () => {}
+      connect: async () => {
+        intentos++
+        return { data: { attemptID: 'intento', url: 'https://cuenta.example', instructions: 'code: abc' } }
+      },
+      status: async () => ({ data: { status: estadoOAuth } }),
+      cancel: async () => {}
     }
   },
   experimental: { usage: { limits: async () => ({ data: {} }) } },
-  model: { list: async () => { if (esperarModelo) await esperarModelo; return { data: [] } } },
-  session: {
-    get: async () => ({ id: 'guardada' }), create: async () => ({ id: 'nueva' }),
-    instructions: { entry: { put: async () => { if (fallaInstruccion) throw new Error('No se pudo preparar') } } },
-    prompt: async () => {}, interrupt: async () => {}, remove: async () => {}
+  model: {
+    list: async () => {
+      if (esperarModelo) await esperarModelo
+      return { data: [] }
+    }
   },
-  mcp: { add: async () => { agregados++ }, remove: async () => { if (esperarRetiro) await esperarRetiro } }
+  session: {
+    get: async () => ({ id: 'guardada' }),
+    create: async () => ({ id: 'nueva' }),
+    instructions: {
+      entry: {
+        put: async () => {
+          if (fallaInstruccion) throw new Error('No se pudo preparar')
+        }
+      }
+    },
+    prompt: async () => {},
+    interrupt: async () => {},
+    remove: async () => {}
+  },
+  mcp: {
+    add: async () => {
+      agregados++
+    },
+    remove: async () => {
+      if (esperarRetiro) await esperarRetiro
+    }
+  }
 }
 const entorno = {
   cliente,
@@ -62,21 +95,25 @@ const modulos: Record<string, string> = {
   'node:fs': 'export const existsSync = () => true; export const mkdirSync = () => {}',
   '@opencode/client': 'export const OpenCode = { make: () => globalThis.__hermitOpenCodePrueba.cliente }',
   './agentes.ts': 'export const asegurarAgente = async () => "opencode"; export const rutaAgente = () => "opencode"',
-  './instrucciones.ts': 'export const INSTRUCCIONES = "Prueba"',
+  './instrucciones.ts': 'export const INSTRUCCIONES = "Prueba"; export const conEstudio = (t) => t',
   './navegador-agente.ts': 'export const navegadorAgente = () => ({playwright:{command:"node",args:[]}})',
   './voz/index.ts': 'export const mcpVoz = () => ({})',
   './flow/index.ts': 'export const mcpFlow = () => ({})',
   './skills.ts': 'export const SKILLS = "skills"'
 }
-registerHooks({ resolve(specifier, context, next) {
-  if (/\/(?:opencode|cuenta-opencode)\.ts(?:\?|$)/.test(context.parentURL ?? '') && modulos[specifier]) {
-    return { url: 'data:text/javascript,' + encodeURIComponent(modulos[specifier]), shortCircuit: true }
+registerHooks({
+  resolve(specifier, context, next) {
+    if (/\/(?:opencode|cuenta-opencode)\.ts(?:\?|$)/.test(context.parentURL ?? '') && modulos[specifier]) {
+      return { url: 'data:text/javascript,' + encodeURIComponent(modulos[specifier]), shortCircuit: true }
+    }
+    return next(specifier, context)
   }
-  return next(specifier, context)
-} })
+})
 const { conexion, soltarConexion, startOpenCode, redactarOpenCode } = await import('./opencode.ts')
 const { conectarOpenCode, cancelarOpenCode } = await import('./cuenta-opencode.ts')
-const avanzar = async () => { for (let i = 0; i < 8; i++) await setImmediate() }
+const avanzar = async () => {
+  for (let i = 0; i < 8; i++) await setImmediate()
+}
 test.beforeEach((t) => {
   assert.ok('mock' in t)
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
@@ -85,7 +122,9 @@ test.beforeEach((t) => {
   esperarModelo = undefined
   esperarRetiro = undefined
   estadoOAuth = 'pending'
-  t.after(() => { procesos.forEach((p) => p.kill()) })
+  t.after(() => {
+    procesos.forEach((p) => p.kill())
+  })
 })
 
 test('un solo servidor para usos simultáneos; se cierra tras el último y una consulta nueva cancela el cierre', async (t) => {
@@ -159,7 +198,9 @@ test('el código vencido libera el servidor aunque ya no se mire Opciones', asyn
 
 test('cerrar un hilo mientras arranca libera su reserva sin dejar oyentes', async (t) => {
   let soltar!: () => void
-  esperarModelo = new Promise<void>((ok) => { soltar = ok })
+  esperarModelo = new Promise<void>((ok) => {
+    soltar = ok
+  })
   const s = await conexion()
   soltarConexion(s)
   const run = startOpenCode({ cwd: 'prueba', model: 'opencode:opencode/prueba', onEvent() {}, onProviderSession() {} })
@@ -174,19 +215,30 @@ test('cerrar un hilo mientras arranca libera su reserva sin dejar oyentes', asyn
 
 test('un redactor que falla al preparar el turno limpia su reloj y libera el servidor', async (t) => {
   fallaInstruccion = true
-  await assert.rejects(redactarOpenCode('opencode:opencode/prueba', 'prueba', 'Hola', [], 'Prueba'), /No se pudo preparar/)
+  await assert.rejects(
+    redactarOpenCode('opencode:opencode/prueba', 'prueba', 'Hola', [], 'Prueba'),
+    /No se pudo preparar/
+  )
   t.mock.timers.tick(180_000)
   await avanzar()
   assert.equal(procesos.at(-1)!.muerto, true)
 })
 
 test('retomar un hilo espera la retirada de sus MCP anteriores para no borrar los nuevos', async (t) => {
-  const opts = { cwd: 'prueba', model: 'opencode:opencode/prueba', hilo: 'compartido', onEvent() {}, onProviderSession() {} }
+  const opts = {
+    cwd: 'prueba',
+    model: 'opencode:opencode/prueba',
+    hilo: 'compartido',
+    onEvent() {},
+    onProviderSession() {}
+  }
   const a = startOpenCode(opts)
   await avanzar()
   const n = agregados
   let soltar!: () => void
-  esperarRetiro = new Promise<void>((ok) => { soltar = ok })
+  esperarRetiro = new Promise<void>((ok) => {
+    soltar = ok
+  })
   a.close()
   const b = startOpenCode(opts)
   await avanzar()
@@ -203,7 +255,15 @@ test('retomar un hilo espera la retirada de sus MCP anteriores para no borrar lo
 test('un agente que falla al prepararse se descarta para poder reintentarlo', async (t) => {
   fallaInstruccion = true
   let salidas = 0
-  const run = startOpenCode({ cwd: 'prueba', model: 'opencode:opencode/prueba', onEvent() {}, onProviderSession() {}, onExit() { salidas++ } })
+  const run = startOpenCode({
+    cwd: 'prueba',
+    model: 'opencode:opencode/prueba',
+    onEvent() {},
+    onProviderSession() {},
+    onExit() {
+      salidas++
+    }
+  })
   run.send('Hola')
   await avanzar()
   assert.equal(salidas, 1)

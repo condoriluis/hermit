@@ -2,10 +2,13 @@ import type { AgentEvent, FileDraft } from '../shared/types.ts'
 
 /** Una sesión viva con el agente: Claude o Codex, con los mismos eventos para la interfaz. */
 export interface AgentRun {
-  /** Manda un mensaje del usuario, con sus imágenes (rutas). Abre un turno. */
-  send(text: string, skill?: SkillRef, images?: string[]): void
+  /**
+   * Manda un mensaje del usuario, con sus imágenes (rutas), que `text` ya nombra (`conRutas`). Abre un turno. `visto`: solo
+   * lo que escribió el usuario, para el agente que enseña los mensajes por su lado (Muse).
+   */
+  send(text: string, skill?: SkillRef, images?: string[], visto?: string): void
   /** Mete un mensaje en el turno que está en curso, sin abrir otro: el agente lo lee entre una herramienta y la siguiente. */
-  steer(text: string, images?: string[]): void
+  steer(text: string, images?: string[], visto?: string): void
   /** Compacta el historial del proveedor, sin mandar un mensaje al modelo. */
   compact?(): void
   /** Corta el turno en curso. */
@@ -30,6 +33,8 @@ export interface AgentOptions {
   lote?: boolean
   /** El hilo: su agente usa la página del hilo en el navegador integrado. */
   hilo?: string
+  /** El hilo es de un video, con su estudio: sus instrucciones llevan las del estudio (`conEstudio`). */
+  estudio?: boolean
   /** Codex: si trabaja con la llave de API o con la cuenta de ChatGPT. Sin él, lo que esté elegido en Opciones. */
   conLlave?: boolean
   /** Claude: las herramientas y los MCP que no se le ofrecen (`Card.sinHerramientas`). */
@@ -65,7 +70,13 @@ export function sinArrancar(opts: AgentOptions, error: string): AgentRun {
 }
 
 /** Las imágenes que se pueden adjuntar, por extensión. */
-export const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
+export const IMAGE_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp'
+}
 
 /**
  * El nombre con que se guarda un adjunto: sin acentos, espacios, comillas ni paréntesis («WhatsApp Image 10.46 PM (1).jpeg»
@@ -124,7 +135,13 @@ export function stringify(value: unknown): string {
   if (typeof value === 'string') return value
   if (Array.isArray(value)) {
     return value
-      .map((part) => (part && typeof part === 'object' && 'text' in part ? String(part.text) : part?.type === 'image' ? '[imagen]' : JSON.stringify(part)))
+      .map((part) =>
+        part && typeof part === 'object' && 'text' in part
+          ? String(part.text)
+          : part?.type === 'image'
+            ? '[imagen]'
+            : JSON.stringify(part)
+      )
       .join('\n')
   }
   return JSON.stringify(value, null, 2)

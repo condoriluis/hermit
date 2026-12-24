@@ -3,8 +3,8 @@ import { mensaje } from '../shared/errores.ts'
 import { tmpdir } from 'node:os'
 import { extname } from 'node:path'
 import type { AgentEvent, Tokens } from '../shared/types.ts'
-import { conRutas, IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
-import { conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
 import { RpcLineas } from './rpc-lineas.ts'
 
 /**
@@ -500,7 +500,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): AgentRun {
   void ready.catch(() => {})
 
   function bloques(text: string, images: string[]) {
-    const texto = conRutas(primero ? `<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n${text}` : text, images)
+    const texto = primero ? `<hermit>\n${conEstudio(INSTRUCCIONES, opts.estudio)}\n</hermit>\n\n${text}` : text
     primero = false
     return [
       { type: 'text', text: texto },

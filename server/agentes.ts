@@ -689,11 +689,11 @@ export function conAgente(p: Proveedor, opts: AgentOptions, arrancar: (opts: Age
     }
   )
   return {
-    send(text, skill, images) {
+    send(text, skill, images, visto) {
       turno = true
-      cuando((r) => r.send(text, skill, images))
+      cuando((r) => r.send(text, skill, images, visto))
     },
-    steer: (text, images) => cuando((r) => r.steer(text, images)),
+    steer: (text, images, visto) => cuando((r) => r.steer(text, images, visto)),
     compact() {
       turno = true
       cuando((r) => r.compact?.())

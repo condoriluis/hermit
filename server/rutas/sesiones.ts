@@ -11,6 +11,7 @@ import { mkdirSync, readdirSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
+import { leerEstudio } from '../../shared/contexto-estudio.ts'
 import { mensaje } from '../../shared/errores.ts'
 import { dos } from '../../shared/formato.ts'
 import { paraMandar, salidaDe, sinSalidasLargas } from '../../shared/historial.ts'
@@ -167,12 +168,14 @@ const Renombrar = z.object({ title: z.string().optional() })
 
 /**
  * Un mensaje (`AppSesion.tsx`, `Etapas.tsx`, `Final.tsx`…). `Etapas.tsx` manda también `steer`: nadie lo lee y el
- * esquema lo deja fuera.
+ * esquema lo deja fuera. `estudio`, lo que el usuario tiene delante en el estudio: si no tiene la forma se descarta, que
+ * un fallo del contexto no impide escribir.
  */
 const Enviar = Confirmar.extend({
   text: z.string(),
   images: z.array(z.string()).optional(),
-  permitirEspera: z.boolean().optional()
+  permitirEspera: z.boolean().optional(),
+  estudio: z.unknown().optional().transform(leerEstudio)
 })
 
 /** El modelo del hilo (`AppSesion.tsx`, el `Choice` del compositor). */

@@ -13,6 +13,7 @@ import {
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, Inbox, sinArrancar, stringify, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
 import { herramientasIdeas } from './ideas/mcp.ts' // ideas
+import { conEstudio, OPCIONES } from './instrucciones.ts'
 import { navegadorAgente } from './navegador-agente.ts'
 import { mcpVoz } from './voz/index.ts'
 import { mcpFlow } from './flow/index.ts'
@@ -92,19 +93,6 @@ export async function claudeModels(): Promise<Model[]> {
 }
 
 /**
- * Hermit dibuja como botones las respuestas de una pregunta cerrada (`partirOpciones`, en shared/opciones.ts). Así se lo
- * pide al agente de cada hilo, sin tocar las skills. Una skill que ya dice cómo preguntar (la entrevista de Ideas) manda.
- */
-export const OPCIONES = `Hermit, la app donde te usan, enseña botones para contestar. Cuando le hagas al usuario una pregunta de respuestas cerradas (de 2 a 5, cortas), termina el mensaje con este bloque, una respuesta por línea y nada después:
-
-<opciones>
-Sí, sigue
-No, cámbialo
-</opciones>
-
-Al pulsar una, te llega su texto como mensaje del usuario. No lo uses en preguntas abiertas, ni si la skill dice cómo preguntar.`
-
-/**
  * Los servidores MCP que `sinHerramientas` quita enteros (`mcp__openseo`, no `mcp__21st__bookmark`) y siguen encendidos.
  * Claude Code los nombra en `mcpServerStatus` como el usuario (`claude.ai Claude Docs`) y en las herramientas, normalizados.
  */
@@ -164,7 +152,7 @@ export function startClaude(opts: AgentOptions): AgentRun {
       settingSources: ['user', 'project', 'local'],
       // Lo que su card nunca usó, fuera del contexto: un servidor entero (`mcp__openseo`) o una herramienta.
       disallowedTools: opts.sinHerramientas,
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: OPCIONES },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: conEstudio(OPCIONES, opts.estudio) },
       // El guionista: Opus que escribe un solo archivo de un resumen, sin más herramientas que Write. Con todas, el que
       // escribía el guion de un video arrancaba con 38 mil tokens y costaba $0,26 por 100 palabras (6-nov).
       ...(deepseek ? {} : { agents: { guionista: GUIONISTA } }),

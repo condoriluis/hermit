@@ -4,10 +4,10 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { extname } from 'node:path'
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
-import { conRutas, IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
 import { rutaAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
-import { conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
 import { RpcLineas } from './rpc-lineas.ts'
 
 /**
@@ -298,7 +298,7 @@ export function startMuse(opts: AgentOptions): AgentRun {
   void ready.catch(() => {})
 
   function partes(text: string, images: string[]) {
-    const texto = conRutas(primero ? `<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n${text}` : text, images)
+    const texto = primero ? `<hermit>\n${conEstudio(INSTRUCCIONES, opts.estudio)}\n</hermit>\n\n${text}` : text
     primero = false
     return [
       { type: 'text', text: texto },
@@ -310,7 +310,7 @@ export function startMuse(opts: AgentOptions): AgentRun {
     ]
   }
 
-  async function mandar(text: string, images: string[], steer = false) {
+  async function mandar(text: string, images: string[], visto: string, steer = false) {
     try {
       await ready
       if (cerrado) return
@@ -330,7 +330,8 @@ export function startMuse(opts: AgentOptions): AgentRun {
         commandId,
         sessionId: sesion,
         input: partes(text, images),
-        displayText: text,
+        // Lo que enseña Muse en su lado: sin el bloque del estudio, el resumen de un relevo ni las rutas.
+        displayText: visto.trim() || 'Imagen',
         workspaceRoots: [raiz(opts.cwd)],
         ifBusy: 'queue',
         ...(opts.effort ? { reasoningEffort: opts.effort } : {})
@@ -342,17 +343,17 @@ export function startMuse(opts: AgentOptions): AgentRun {
   }
 
   return {
-    send(text, skill?: SkillRef, images = []) {
+    send(text, skill?: SkillRef, images = [], visto = text) {
       detenido = false
       try {
-        void mandar(conSkill(text, skill), images)
+        void mandar(conSkill(text, skill), images, visto)
       } catch (e) {
         busy = true
         terminar(false, mensaje(e))
       }
     },
-    steer(text, images = []) {
-      void mandar(text, images, true)
+    steer(text, images = [], visto = text) {
+      void mandar(text, images, visto, true)
     },
     compact() {
       busy = true
