@@ -48,7 +48,9 @@ import {
   duracionesDe,
   type FuenteDeclarada,
   nombraClip,
+  renombrarClip,
   sinExportPropio,
+  soloDelClip,
   hastaAlInsertar,
   idDeFuenteNueva,
   normalizarFuentes,
@@ -2000,4 +2002,79 @@ test('sinExportPropio deja cada audio, texto, imagen encima y subtítulo sobre l
     { id: 'en-el-export', inicio: 4, fin: 5, texto: 'hola', palabras: palabra(4) },
     doc.subtitulos[3]
   ])
+})
+
+// Issue 351: lo que se editó con la carpeta entera en una línea se reparte entre sus videos.
+test('soloDelClip da a cada video lo suyo, en sus propios segundos', () => {
+  const texto = (id: string, desde: number, hasta = desde + 1) => ({ id, texto: id, desde, hasta })
+  const palabra = (s: number) => [{ t: 'hola', s, e: s + 1 }]
+  // La línea: dos (1-4 → 0-3 s), una foto de la persona (3-5 s), uno (5-10 s) y una copia de dos (10-11 s).
+  const linea = [clip('uno', 5), clip('dos', 4), { ...clip('imagen-1', 2), tipo: 'imagen' as const }]
+  const ancla = { clip: 'uno', palabras: palabra(2) }
+  const doc = {
+    version: 2 as const,
+    formato: 'vertical' as const,
+    fuentes: [FOTOS[0]],
+    clips: { dos: { desde: 1 }, 'imagen-1': { hasta: 2 }, 'dos~dup1': { fuente: 'dos', hasta: 1 } },
+    orden: ['dos', 'imagen-1', 'uno', 'dos~dup1'],
+    audios: [
+      pista({ id: 'mus', inicio: 0, fin: 9, en: 5.5 }),
+      pista({ id: 'sep', inicio: 0, fin: 3, en: 6, origenClip: 'dos' })
+    ],
+    textos: [
+      texto('en-dos', 1),
+      texto('en-la-foto', 4),
+      texto('en-uno', 7),
+      texto('en-la-copia', 10.2),
+      texto('al-final', 20)
+    ],
+    imagenes: [{ ...LOGO, id: 'img-1', desde: 5, hasta: 6 }],
+    subtitulos: [
+      { id: 'suelto', inicio: 8, fin: 9, texto: 'hola', palabras: palabra(8) },
+      { id: 'anclado', inicio: 7, fin: 8, texto: 'hola', palabras: palabra(7), ancla }
+    ]
+  }
+  assert.deepEqual(soloDelClip(doc, linea, 'uno'), {
+    version: 2,
+    formato: 'vertical',
+    clips: {},
+    orden: ['uno'],
+    audios: [{ ...doc.audios[0], en: 0.5 }],
+    textos: [texto('en-uno', 2)],
+    imagenes: [{ ...LOGO, id: 'img-1', desde: 0, hasta: 1 }],
+    subtitulos: [{ id: 'suelto', inicio: 3, fin: 4, texto: 'hola', palabras: palabra(3) }, doc.subtitulos[1]]
+  })
+  assert.deepEqual(soloDelClip(doc, linea, 'dos'), {
+    version: 2,
+    formato: 'vertical',
+    fuentes: [FOTOS[0]],
+    clips: doc.clips,
+    orden: ['dos', 'imagen-1', 'dos~dup1'],
+    audios: [{ ...doc.audios[1], en: 0 }],
+    textos: [texto('en-dos', 1), texto('en-la-foto', 4), texto('en-la-copia', 5.2), texto('al-final', 15)],
+    imagenes: [],
+    subtitulos: []
+  })
+})
+
+test('soloDelClip: un video quitado de la línea empieza limpio', () => {
+  const doc = { version: 2 as const, clips: { uno: { quita: [[0, 5]] as [number, number][] }, dos: { desde: 1 } } }
+  const linea = [clip('uno', 5), clip('dos', 4)]
+  assert.deepEqual(soloDelClip(doc, linea, 'uno').clips, {})
+  assert.deepEqual(soloDelClip(doc, linea, 'dos').clips, { dos: { desde: 1 } })
+})
+
+test('renombrarClip cambia el nombre en todo lo que lo nombra, y nada más', () => {
+  const con = (n: string) => ({
+    version: 2 as const,
+    clips: { [n]: { desde: 1 }, otro: { desde: 2 }, 'c~dup1': { fuente: n } },
+    orden: ['otro', n, 'c~dup1'],
+    audios: [
+      pista({ id: 'sep', inicio: 0, fin: 3, en: 0, origenClip: n }),
+      pista({ id: 'm', inicio: 0, fin: 3, en: 0 })
+    ],
+    subtitulos: [{ id: 's', inicio: 0, fin: 1, texto: 'a', ancla: { clip: n, palabras: [] } }]
+  })
+  assert.deepEqual(renombrarClip(con('video-01'), 'video-01', 'final'), con('final'))
+  assert.deepEqual(renombrarClip({ version: 2, clips: {} }, 'video-01', 'final'), { version: 2, clips: {} })
 })

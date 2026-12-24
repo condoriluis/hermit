@@ -2712,6 +2712,103 @@ export function sinExportPropio(doc: RecortesDoc, clips: ClipRecorte[], propios:
   }
 }
 
+/* ---------- La edición de una carpeta, repartida entre sus videos (issue 351) ---------- */
+
+/** El documento con el clip `de` llamado `a` en todo lo que lo nombra: ajustes, copias, orden, audios y subtítulos. */
+export function renombrarClip(doc: RecortesDoc, de: string, a: string): RecortesDoc {
+  const otro = (id: string) => (id === de ? a : id)
+  return {
+    ...doc,
+    clips: Object.fromEntries(
+      Object.entries(doc.clips).map(([id, x]) => [otro(id), x?.fuente === de ? { ...x, fuente: a } : x])
+    ),
+    ...(doc.orden ? { orden: doc.orden.map(otro) } : {}),
+    ...(doc.audios ? { audios: doc.audios.map((x) => (x.origenClip === de ? { ...x, origenClip: a } : x)) } : {}),
+    ...(doc.subtitulos
+      ? {
+          subtitulos: doc.subtitulos.map((s) => (s.ancla?.clip === de ? { ...s, ancla: { ...s.ancla, clip: a } } : s))
+        }
+      : {})
+  }
+}
+
+/**
+ * De una línea con varios videos terminados, la edición de uno solo (`nombre`), en sus propios segundos: sus ajustes,
+ * sus copias, su audio separado y sus subtítulos, y los textos, imágenes, audios y subtítulos sueltos que empiezan
+ * encima de él. Una fuente declarada (un video o una foto que añadió la persona) va con el video que tiene delante, o
+ * con el primero si abre la línea. Un video que estaba quitado de la línea empieza limpio: vacío no se podría ver. El
+ * formato, el export y el estilo de los subtítulos son los de todos. `clips`: los de la línea entera.
+ */
+export function soloDelClip(doc: RecortesDoc, clips: ClipRecorte[], nombre: string): RecortesDoc {
+  const antes = calcularPosiciones(clips, doc.clips, doc.orden)
+  const declaradas = new Set(doc.fuentes?.map((f) => f.id))
+  const fuenteDe = (id: string) => doc.clips[id]?.fuente ?? id
+  const enLinea = antes.eff.map((e) => fuenteDe(e.c.nombre))
+  /** El video dueño de cada fuente de la línea. */
+  const duenos = new Map<string, string>()
+  for (const [i, f] of enLinea.entries()) {
+    if (duenos.has(f)) continue
+    const suyo = declaradas.has(f)
+      ? (enLinea.slice(0, i).findLast((x) => !declaradas.has(x)) ?? enLinea.find((x) => !declaradas.has(x)))
+      : f
+    if (suyo !== undefined) duenos.set(f, suyo)
+  }
+  const esSuyo = (id: string) => duenos.get(fuenteDe(id)) === nombre
+  const ajustes = Object.fromEntries(Object.entries(doc.clips).filter(([id]) => esSuyo(id)))
+  const orden = doc.orden?.filter(esSuyo)
+  const fuentes = doc.fuentes?.filter((f) => esSuyo(f.id))
+  const ahora = calcularPosiciones(
+    clips.filter((c) => esSuyo(c.nombre)),
+    ajustes,
+    orden
+  )
+  /** El segundo `t` de la línea entera en la de este video, o nada si ahí se ve otro. Pasado el final, el último. */
+  const lugar = (t: number): number | undefined => {
+    const i = Math.max(
+      0,
+      antes.S.findLastIndex((s) => s <= t)
+    )
+    const e = antes.eff[i]
+    if (!e || !esSuyo(e.c.nombre)) return undefined
+    return r3(ahora.S[ahora.eff.findIndex((x) => x.id === e.id)] + t - antes.S[i])
+  }
+  const enSuLugar = <T extends { desde: number; hasta: number }>(x: T): T[] => {
+    const desde = lugar(x.desde)
+    return desde === undefined ? [] : [{ ...x, desde, hasta: r3(x.hasta + desde - x.desde) }]
+  }
+  const { fuentes: _todas, ...resto } = doc
+  return {
+    ...resto,
+    clips: ajustes,
+    ...(fuentes?.length ? { fuentes } : {}),
+    ...(orden ? { orden } : {}),
+    ...(doc.audios
+      ? {
+          audios: doc.audios.flatMap((a) => {
+            // El audio separado de un video es suyo aunque se haya movido encima de otro: ahí, empieza con él.
+            const en = lugar(a.en) ?? (a.origenClip && esSuyo(a.origenClip) ? 0 : undefined)
+            return en === undefined || (a.origenClip && !esSuyo(a.origenClip)) ? [] : [{ ...a, en }]
+          })
+        }
+      : {}),
+    ...(doc.textos ? { textos: doc.textos.flatMap(enSuLugar) } : {}),
+    ...(doc.imagenes ? { imagenes: doc.imagenes.flatMap(enSuLugar) } : {}),
+    ...(doc.subtitulos
+      ? {
+          subtitulos: doc.subtitulos.flatMap((s): SubtituloItem[] => {
+            // Uno anclado va donde caen sus palabras, y sus segundos se vuelven a sacar de ahí.
+            if (s.ancla) return esSuyo(s.ancla.clip) ? [s] : []
+            const inicio = lugar(s.inicio)
+            if (inicio === undefined) return []
+            const d = inicio - s.inicio
+            const palabras = s.palabras?.map((w) => ({ ...w, s: r3(w.s + d), e: r3(w.e + d) }))
+            return [{ ...s, inicio, fin: r3(s.fin + d), ...(palabras ? { palabras } : {}) }]
+          })
+        }
+      : {})
+  }
+}
+
 /* ---------- Animaciones de clip (Spec 22.E1) ---------- */
 
 export type GrupoAnimacion = 'acercar' | 'alejar' | 'golpe' | 'temblor' | 'aparecer' | 'desvanecer'

@@ -129,6 +129,7 @@ import {
   vaEncima
 } from './PanelMedios'
 import { Segmento } from './Segmento'
+import { SelectorDeVideo } from './SelectorDeVideo'
 import { type ArchivoEncima, useArchivosEncima } from './ImagenesEncima'
 import {
   cambiarImagen,
@@ -159,7 +160,7 @@ import {
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
-import { urlPieza, urlSesion } from './archivos'
+import { type Donde, nombreDeArchivo, params, urlPieza, urlSesion } from './archivos'
 
 /**
  * La fase Video del estudio, la misma para todos los estilos: el monitor en vivo (`Monitor.tsx`) y la línea de tiempo
@@ -253,10 +254,16 @@ export function Editor(props: PropsDeVideo) {
   const duracion = m.duracion || linea?.duracion || clips.at(-1)?.hasta || 0
 
   // Los videos de cualquier estilo: clips de escena (`clips/esc-*.mp4`) o el MP4 generado en `out/` (`modo: 'post'`).
-  const rec = useRecortes({ sesion: sessionId }, m.render?.t ?? 0)
+  // En una carpeta con varios MP4 (issue 351), el Editor abre el que se ve en «Exportado», y los dos van siempre juntos.
+  const rec = useRecortes(
+    { sesion: sessionId },
+    m.render?.t ?? 0,
+    m.renders.length > 1 && m.render ? nombreDeArchivo(m.render.ruta) : undefined
+  )
   // La portada del video (Spec 15.B.1): su miniatura va en la pista de video y su diálogo, encima de todo.
   const portada = usePortada(
     sessionId,
+    rec.donde,
     (rec.datos as { portada?: InfoPortada } | null)?.portada,
     props.trabaja,
     rec.formato,
@@ -311,9 +318,12 @@ export function Editor(props: PropsDeVideo) {
   useEffect(() => {
     setVistaClips(null)
     renderVisto.current = false
+  }, [sessionId])
+  useEffect(() => {
     setSnapGuia(null)
     setSubsAbierto(false)
     setErrorSubs('')
+    setVer(0)
   }, [rec.datos?.proyecto])
 
   // La vista se refleja en el monitor: «Exportado» muestra el MP4 y «Motor» la vista en vivo (en «Editor»
@@ -325,6 +335,23 @@ export function Editor(props: PropsDeVideo) {
     else if (rec.datos?.modo === 'post') m.elegirModo('vivo')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vistaClips, rec.datos?.modo])
+
+  // El MP4 que enseña el monitor es el del video que se edita.
+  const renderDelVideo = rec.datos?.videos && m.renders.find((v) => nombreDeArchivo(v.ruta) === rec.datos?.video)?.ruta
+  useEffect(() => {
+    if (!renderDelVideo || renderDelVideo === m.render?.ruta) return
+    const { modo } = m
+    m.elegirRender(renderDelVideo)
+    if (modo !== 'render') m.elegirModo('vivo')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renderDelVideo])
+  async function elegirVideo(nombre: string) {
+    try {
+      if (!(await rec.elegirVideo(nombre))) toast.error('No cambié de video: no pude guardar la edición de este.')
+    } catch (e) {
+      toast.error(`No pude abrir «${nombre}»`, { descripcion: mensaje(e) })
+    }
+  }
 
   // Lo que dura cada archivo de audio del proyecto (por su ruta absoluta): el tope de «Duración» y del borde derecho.
   const [durArchivos, setDurArchivos] = useState<Record<string, number>>({})
@@ -338,7 +365,7 @@ export function Editor(props: PropsDeVideo) {
   useEffect(() => {
     if (!rec.datos?.proyecto) return
     let vivo = true
-    api<{ audios: { src: string; duracion: number }[] }>(`/api/recortes/audios?sesion=${sessionId}`)
+    api<{ audios: { src: string; duracion: number }[] }>(`/api/recortes/audios?${params(rec.donde)}`)
       .then((r) => {
         if (!vivo) return
         const m2: Record<string, number> = {}
@@ -349,7 +376,7 @@ export function Editor(props: PropsDeVideo) {
     return () => {
       vivo = false
     }
-  }, [rec.datos?.proyecto, sessionId])
+  }, [rec.datos?.proyecto, rec.donde])
 
   /**
    * Pone un audio del panel Medios en la línea: en `en` (el cabezal si no se dice) y en la fila `carril` si se soltó en
@@ -363,7 +390,7 @@ export function Editor(props: PropsDeVideo) {
     else {
       try {
         const r = await api<{ audio: { nombre: string; src: string; duracion: number } }>('/api/recortes/medio', {
-          sesion: sessionId,
+          ...rec.donde,
           origen: medio.origen,
           id: medio.id
         })
@@ -452,7 +479,7 @@ export function Editor(props: PropsDeVideo) {
   async function copiarImagen(medio: MedioImagen) {
     try {
       const r = await api<{ imagen: { nombre: string; src: string } }>('/api/recortes/medio', {
-        sesion: sessionId,
+        ...rec.donde,
         origen: 'imagen',
         id: medio.ruta
       })
@@ -529,7 +556,7 @@ export function Editor(props: PropsDeVideo) {
     let en = t
     for (const archivo of archivos) {
       try {
-        const mi = await importarArchivo(sessionId, archivo)
+        const mi = await importarArchivo(rec.donde, archivo)
         if (encima && mi.medio === 'imagen') encimar(mi, t)
         else en = ponerImportado(mi, en)
       } catch (e) {
@@ -549,7 +576,7 @@ export function Editor(props: PropsDeVideo) {
   async function reemplazarImagen(id: string, archivo: File) {
     setImportando(true)
     try {
-      const { src, nombre } = await importarArchivo(sessionId, archivo)
+      const { src, nombre } = await importarArchivo(rec.donde, archivo)
       cambiarEncima(id, { src, nombre })
     } catch (e) {
       toast.error(`No pude importar «${archivo.name}»`, { descripcion: mensaje(e) })
@@ -574,8 +601,10 @@ export function Editor(props: PropsDeVideo) {
   const fuentesGuardadas = useRef('')
   if (rec.estadoGuardado === 'guardado') fuentesGuardadas.current = (rec.fuentes ?? []).map((f) => f.id).join(',')
   const indicesTira = useTiras(
-    `sesion=${sessionId}`,
-    `${rec.datos?.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|') ?? ''}#${fuentesGuardadas.current}`
+    params(rec.donde),
+    rec.datos
+      ? `${rec.datos.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|')}#${fuentesGuardadas.current}`
+      : ''
   )
   const recPos = useMemo(
     () =>
@@ -586,13 +615,17 @@ export function Editor(props: PropsDeVideo) {
             (fuente) => {
               const indice = indicesTira[fuente]
               return indice?.listas.length
-                ? { indice, url: (hoja) => `/api/recortes/tiras/hoja?sesion=${sessionId}&v=${indice.v}&hoja=${hoja}` }
+                ? {
+                    indice,
+                    url: (hoja) =>
+                      `/api/recortes/tiras/hoja?${params({ ...rec.donde, v: indice.v, hoja: String(hoja) })}`
+                  }
                 : undefined
             },
             rec.orden
           )
         : null,
-    [rec.datos, rec.ajustes, rec.orden, sessionId, indicesTira]
+    [rec.datos, rec.ajustes, rec.orden, rec.donde, indicesTira]
   )
   // La voz generada (Spec 15.D): cada línea en su segundo de salida, la elegida y «Regenerar» (guarda antes lo pendiente).
   const lineasVoz = useMemo(
@@ -1900,7 +1933,7 @@ export function Editor(props: PropsDeVideo) {
       // El servidor pone las líneas sobre el montaje guardado (Spec 15.E): lo que falte por guardar va antes.
       if (rec.dirty && !(await rec.guardarAhora())) throw new Error('No pude guardar la edición antes de subtitular.')
       const r = await api<{ ok: boolean; idioma?: string; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', {
-        sesion: sessionId
+        ...rec.donde
       })
       if (r.subtitulos?.length) {
         rec.mutar((p) => ({
@@ -2166,6 +2199,19 @@ export function Editor(props: PropsDeVideo) {
         ? 'Este video no marca escenas: recórrelo por su audio.'
         : 'Las escenas aparecen aquí en cuanto el agente las arme.'
 
+  // «Exportado», en una carpeta con varios MP4: elegir otro allí cambia también el que se edita, y mientras el de este se
+  // reescribe no se enseña el de otro en su lugar.
+  const deOtro = !renderDelVideo && rec.datos?.videos?.some((v) => v.nombre === nombreDeArchivo(m.render?.ruta ?? ''))
+  const exportado: typeof m = {
+    ...m,
+    ...(deOtro ? { render: undefined, modo: m.url ? ('vivo' as const) : ('nada' as const) } : {}),
+    elegirRender(ruta) {
+      const nombre = nombreDeArchivo(ruta)
+      if (rec.datos?.videos?.some((v) => v.nombre === nombre)) void elegirVideo(nombre)
+      else m.elegirRender(ruta)
+    }
+  }
+
   const opcionesVista = [
     { id: 'editor' as const, texto: 'Editor', title: 'Editor completo: cortar, audio, texto, color y Exportar MP4' },
     // En los estilos de motor (post) la composición en vivo ya vive dentro del editor: la vista Motor sería la misma.
@@ -2183,8 +2229,8 @@ export function Editor(props: PropsDeVideo) {
           {
             id: 'exportado' as const,
             texto: 'Exportado',
-            title: m.render
-              ? `Ver el MP4 final en disco: ${m.render.ruta}`
+            title: exportado.render
+              ? `Ver el MP4 final en disco: ${exportado.render.ruta}`
               : 'El MP4 final se está reescribiendo: se ve en cuanto quede listo'
           }
         ]
@@ -2205,6 +2251,16 @@ export function Editor(props: PropsDeVideo) {
         }}
       />
     ) : undefined
+
+  /** Los videos de la carpeta, si tiene varios. Mientras algo de este se está preparando, no se cambia a otro. */
+  const selectorDeVideo = rec.datos?.videos && rec.datos.videos.length > 1 && (
+    <SelectorDeVideo
+      videos={rec.datos.videos}
+      actual={rec.datos.video}
+      ocupado={generandoSubs || importando}
+      onElegir={elegirVideo}
+    />
+  )
 
   const inspectorMotor = (
     <>
@@ -2227,7 +2283,8 @@ export function Editor(props: PropsDeVideo) {
       {/* La vista Editor, igual para los 13 estilos: monitor al centro, inspector a la derecha y timeline multipista abajo. */}
       {enVistaEditor ? (
         <MonitorRecortes
-          donde={{ sesion: sessionId }}
+          key={rec.datos!.proyecto}
+          donde={rec.donde}
           datos={rec.datos!}
           ajustes={rec.ajustes}
           orden={rec.orden}
@@ -2274,10 +2331,15 @@ export function Editor(props: PropsDeVideo) {
           control={recCtl}
           visible={m.visible}
           motor={m}
-          vistaSelector={selectorVistaClips}
+          vistaSelector={
+            <>
+              {selectorDeVideo}
+              {selectorVistaClips}
+            </>
+          }
           medios={
             <PanelMedios
-              sesion={sessionId}
+              donde={rec.donde}
               onAudio={(medio) => void agregarAudio(medio)}
               onTexto={(p) => agregarTexto(p)}
               onSubtitulosAuto={() => void generarAutoSubtitulos(true)}
@@ -2672,6 +2734,7 @@ export function Editor(props: PropsDeVideo) {
                     <EdicionSubtitulos sessionId={sessionId} estilo={est} />
                     <SubtitulosPropiosEditor
                       sessionId={sessionId}
+                      donde={rec.donde}
                       items={rec.subtitulos}
                       selId={subSel}
                       palabraIdx={subPalabraIdx}
@@ -3333,8 +3396,7 @@ export function Editor(props: PropsDeVideo) {
                       <button
                         type="button"
                         className="ghost small"
-                        disabled={!!rec.datos?.exportNegado}
-                        title={rec.datos?.exportNegado ?? 'Solo este audio, como suena: WAV o M4A'}
+                        title="Solo este audio, como suena: WAV o M4A"
                         onClick={() => recCtl.current?.exportarAudio({ id: audio.id, nombre: nombreAudio })}
                       >
                         Exportar este audio
@@ -3878,7 +3940,7 @@ export function Editor(props: PropsDeVideo) {
         />
       ) : (
         <Monitor
-          m={m}
+          m={exportado}
           escena={<EscenaEnCurso reloj={m.reloj} clips={escenasMostradas} />}
           antes={antes}
           despues={despues}
@@ -3957,11 +4019,7 @@ export function Editor(props: PropsDeVideo) {
               }
             : undefined
         }
-        ondaSrc={
-          enVistaEditor
-            ? (src) => `/api/recortes/onda?${new URLSearchParams({ sesion: sessionId, src }).toString()}`
-            : undefined
-        }
+        ondaSrc={enVistaEditor ? (src) => `/api/recortes/onda?${params({ ...rec.donde, src })}` : undefined}
       />
       <input
         ref={entradaArchivos}
@@ -4888,6 +4946,7 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
  */
 function SubtitulosPropiosEditor({
   sessionId,
+  donde,
   items,
   selId,
   palabraIdx,
@@ -4897,6 +4956,7 @@ function SubtitulosPropiosEditor({
   ahora
 }: {
   sessionId: string
+  donde: Donde
   items: SubtituloItem[]
   selId: string | undefined
   palabraIdx: number
@@ -5016,7 +5076,7 @@ function SubtitulosPropiosEditor({
     setErrorSubs('')
     try {
       const r = await api<{ ok: boolean; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', {
-        sesion: sessionId
+        ...donde
       })
       if (r.subtitulos?.length) {
         ponerFrases(

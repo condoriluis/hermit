@@ -204,12 +204,26 @@ Las fases del corte revisado de la auditoría en #14, una área cada una:
 
 Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; auditoría de estilos en #164).
 
-- **Varios MP4 terminados: no se exporta** (decisión D3 c). El export de `post` arma un solo video con todas las
-  fuentes y lo escribe sobre la primera, así que en una carpeta con varios MP4 (`out/` o `out/redes/`, uno por clip
-  en «Clips») los uniría y borraría el primero. `exportNegado` (`shared/recortes-acciones.ts`) da el motivo, contando
-  los MP4 de `mp4DeOut`. El GET lo trae en `exportNegado`, y el Editor apaga «Exportar MP4» con ese mensaje. `POST
-  /api/recortes/rearmar` y un lote de acciones con `render` contestan 409 con el mismo texto, antes de copiar o aplicar
-  nada. Abrirlo y editarlo sí. Que cada clip sea su propio proyecto es la decisión D3 (a), una fase posterior.
+- **Varios MP4 terminados: cada uno es su propio proyecto** (issue 351). El export de `post` arma un solo video y lo
+  escribe sobre su MP4, así que en una carpeta con varios (`out/` o `out/redes/`, los de «Clips») cada uno va aparte, en
+  `editor/<nombre del MP4>/`: su `recortes.json`, su `revision/` (con su copia sin editar), sus medios y su export. En
+  `videosSueltos` (`server/recortes.ts`) nace la lista. Con un solo MP4, clips de escena o fuentes declaradas no cambia nada.
+  - API: cada ruta de `/api/recortes*` acepta `video: <nombre>`. El GET sin él abre el primero y trae `video` y `videos:
+    [{nombre, ruta, t}]`; las demás contestan 409 con los nombres. Un nombre que no está en la lista es un 404, y nunca se
+    arma una ruta con él. Las herramientas del agente (`server/editor/mcp.mjs`) tienen el mismo `video`.
+  - Editor: `SelectorDeVideo.tsx`, en el transporte. Cambiar de video guarda antes lo pendiente (si falla, no cambia) y
+    cada uno conserva lo que se puede deshacer mientras el hilo sigue abierto (`elegirVideo` de `useRecortes`).
+    «Exportado» enseña siempre el MP4 del que se edita.
+  - Lo guardado antes para la carpeta entera se reparte una vez, al abrirla: a cada video lo suyo, en sus propios
+    segundos (`soloDelClip`, `shared/recortes.ts`). Lo que un video ya tenga guardado no se pisa.
+  - Portada: la de cada uno es `portada/<nombre>.png`, donde la buscan la galería y las redes. Si solo hay una para
+    todos, se ve, pero cambiarla crea la suya. Al exportar, `unir.py` recibe una copia en la carpeta del video.
+  - El export no corre `final.py`, que rehace todos. Si el estilo rehace un MP4, ese es el nuevo original del video. Las
+    capas que declara el estilo (`editor-declaracion.md`) no salen en estos videos: hablan de la carpeta entera.
+  - Una carpeta `editor/<x>/` solo cuenta si tiene lo nuestro (`recortes.json` o `revision/`). Ni la galería, ni las
+    redes, ni la limpieza de disco la toman por un video, y no deja viejo el render (`NO_RENDER`, `server/etapas.ts`).
+  - Límites: el nombre del MP4 es su identidad. Uno renombrado empieza limpio, y uno borrado sale del selector (404); en
+    los dos casos la carpeta de antes se queda, y vuelve a valer si vuelve el nombre.
 - **`HERMIT_RENDER=editor`.** Cuando el export corre el `final.py` del estilo, porque `src/` o `public/` son más nuevos
   que el MP4, se lo corre con esa variable. Significa que la persona pidió este render desde el Editor, con sus cambios
   (`recortes.json`, `public/edicion.json`). Un `final.py` que solo rehace un final ya hecho si se lo piden lo toma como
