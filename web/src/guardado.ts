@@ -40,7 +40,8 @@ export type VistaEdicion = {
 export type CopiaLinea = {
   /** El hilo o la ruta que la abrió. */
   readonly clave: string
-  readonly donde: Donde
+  /** De quién es. Con `proyecto`, su hilo ya trabaja en otra carpeta y se guarda por la suya. */
+  donde: Donde & { proyecto?: string }
   v: VistaEdicion
   /** La marca de lo último que se leyó o se guardó: si el archivo ya no es ese, el guardado contesta 409. */
   huella?: string
@@ -210,7 +211,12 @@ async function escribir(c: CopiaLinea, snapshot: SnapshotEdicion): Promise<boole
   } catch (e) {
     try {
       if (!(e instanceof ErrorApi) || e.status !== 409 || !e.datos?.huella) throw e
-      juntar(c, await api<DatosRecortes>(`/api/recortes?${params(c.donde)}`))
+      const d = await api<DatosRecortes>(`/api/recortes?${params(c.donde)}`)
+      const proyecto = c.v.datos?.proyecto
+      if (d.proyecto === proyecto) juntar(c, d)
+      // El hilo cambió de carpeta: lo de aquí no se junta con otro video, va al suyo.
+      else if (!c.donde.proyecto) c.donde = { proyecto, video: c.donde.video }
+      else throw e
       return 'juntada'
     } catch (otro) {
       const { dudosas } = c.v

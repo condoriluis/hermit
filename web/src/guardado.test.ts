@@ -13,6 +13,7 @@ import type { ToastItem } from './Toast.tsx'
 type Rec = ReturnType<typeof useRecortes>
 type Pedido = {
   sesion: string
+  proyecto?: string
   huella?: string
   recortes: { audios: { en: number }[]; textos: { id: string }[] }
   voces?: { v: number }
@@ -91,23 +92,24 @@ async function app(t: TestContext) {
   const escribir = (sesion: string, cambio: object) => {
     const d = disco[sesion]
     d.escrituras++
-    disco[sesion] = { ...d, ...cambio, huella: `${sesion}-${d.escrituras}` }
+    disco[sesion] = { ...d, ...cambio, huella: `${sesion}-${d.escrituras}` } as (typeof disco)[string]
     return disco[sesion].huella
   }
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (init?.method !== 'POST') {
-      const sesion = new URLSearchParams(url.split('?')[1]).get('sesion') ?? ''
-      return Response.json(disco[sesion])
+      const q = new URLSearchParams(url.split('?')[1])
+      return Response.json(disco[q.get('sesion') ?? q.get('proyecto') ?? ''])
     }
     const p = JSON.parse(String(init.body)) as Pedido
     enviados.push({ ...p, url, keepalive: init.keepalive })
     const dicho = await servidor.antes?.(p, url)
     if (dicho instanceof Error) throw dicho
     if (dicho) return dicho
-    if (p.huella !== disco[p.sesion].huella)
-      return Response.json({ error: 'cambió', huella: disco[p.sesion].huella }, { status: 409 })
+    const quien = p.sesion ?? p.proyecto
+    if (p.huella !== disco[quien].huella)
+      return Response.json({ error: 'cambió', huella: disco[quien].huella }, { status: 409 })
     const { audios, textos } = p.recortes ?? {}
-    const huella = escribir(p.sesion, url.endsWith('/voz') ? { voces: p.voces } : { audios, textos })
+    const huella = escribir(quien, url.endsWith('/voz') ? { voces: p.voces } : { audios, textos })
     const luego = await servidor.tras?.(p, url)
     if (luego instanceof Error) throw luego
     return luego ?? Response.json({ ok: true, huella })
@@ -338,6 +340,23 @@ test('lo que cambió el agente mientras se guardaba al irse se junta, y no se pi
   assert.deepEqual([a.en('uno'), a.disco.uno.textos?.[0]?.texto], [1, 'del agente'])
   assert.equal(a.enviados.length, 2, 'el 409 y el bueno')
   assert.deepEqual(a.avisos, [])
+})
+
+test('si el hilo cambió de carpeta, lo pendiente va a su proyecto y no toca el de ahora', async (t) => {
+  const a = await app(t)
+  await a.abrir('uno')
+  a.rec().mutar(poner(1))
+  await a.ver()
+  // `uno` abre ahora la carpeta de `dos`; la suya sigue en su sitio.
+  const suya = `${a.disco.uno.proyecto}`
+  a.disco[suya] = a.disco.uno
+  a.disco.uno = { ...a.disco.dos, huella: 'dos-0' }
+  a.irse()
+  await asentar()
+  assert.equal(a.en(suya), 1)
+  assert.equal(a.disco.uno.escrituras, 0)
+  await a.abrir('uno')
+  assert.deepEqual([a.rec().datos?.proyecto, a.rec().audios.length, a.avisos.length], ['/videos/mi dos', 0, 0])
 })
 
 test('un guardado que llegó sin que se supiera no se repite, ni devuelve lo que se deshizo después', async (t) => {
