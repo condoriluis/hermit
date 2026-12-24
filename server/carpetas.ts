@@ -42,12 +42,16 @@ export function folderOf(meta: SessionMeta): string {
   return carpeta ? join(meta.cwd, carpeta) : meta.cwd
 }
 
-/** La ruta de verdad, sin enlaces ni nombres cortos de Windows; si no existe, como está escrita. */
+/**
+ * La ruta de verdad, sin enlaces ni nombres cortos de Windows. De lo que aún no existe (el proyecto de una exportación que
+ * empieza), la de la carpeta más cercana que sí, y el resto como está escrito.
+ */
 function deVerdad(ruta: string): string {
   try {
     return largo(ruta)
   } catch {
-    return ruta
+    const arriba = dirname(ruta)
+    return arriba === ruta ? ruta : join(deVerdad(arriba), basename(ruta))
   }
 }
 
@@ -57,7 +61,7 @@ export function seTocan(a: string, b: string): boolean {
     const [p, q] = [`${normal(resolve(x))}/`, `${normal(resolve(y))}/`]
     return p.startsWith(q) || q.startsWith(p)
   }
-  return juntas(a, b) || juntas(deVerdad(a), deVerdad(b))
+  return juntas(a, b) || juntas(deVerdad(resolve(a)), deVerdad(resolve(b)))
 }
 
 /**
