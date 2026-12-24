@@ -979,19 +979,17 @@ function conIdPropio(a: AccionTimeline, textos: OverlayTexto[], declarados: Set<
   return { ...a, id: `txt-${n}` }
 }
 
-/** La fecha del cambio más reciente entre los clips y lo que el GET devuelve: si no cambió, se reusa la medición. */
-function huellaDe(proyecto: string, clips: { t: number }[]): number {
-  let h = 0
-  for (const c of clips) h = Math.max(h, c.t)
-  for (const f of ['recortes.json', join('revision', 'transcripcion.txt'), TRANSCRIPCIONES]) {
-    const t = statSync(join(proyecto, f), { throwIfNoEntry: false })?.mtimeMs
-    if (t) h = Math.max(h, t)
-  }
-  return h
-}
+/** Las fechas de los clips y de lo que el GET devuelve: si ninguna cambió, se reusa la medición. */
+const huellaDe = (proyecto: string, clips: { t: number }[]): string =>
+  [
+    ...clips.map((c) => c.t),
+    ...['recortes.json', join('revision', 'transcripcion.txt'), TRANSCRIPCIONES].map(
+      (f) => statSync(join(proyecto, f), { throwIfNoEntry: false })?.mtimeMs
+    )
+  ].join()
 
 /** El GET medido hace un momento sigue valiendo: los clips no cambiaron ni los ajustes. */
-const medidas = new Map<string, { huella: number; modo: ModoProyecto; clips: Clip[] }>()
+const medidas = new Map<string, { huella: string; modo: ModoProyecto; clips: Clip[] }>()
 
 /**
  * La voz generada de cada escena, como la usa `unir.py`: con `voces/personajes.json` y `voces/<nombre>.json`,
