@@ -1,7 +1,7 @@
 /* El panel de edición de la pieza Subtitulos (V8): una fila de la línea de tiempo, con su etiqueta en la columna de
    nombres (76px) y la misma línea vertical que separa nombres de pistas. Los controles envuelven en ventanas angostas. */
-.edicion { grid-column: 1 / -1; display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 12.5px; }
-.edicion-titulo { display: flex; align-items: center; padding: 0 12px; border-right: 1px solid var(--line); font-size: 10.5px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); overflow: hidden; }
+.edicion { grid-column: 1 / -1; display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); font-size: var(--texto-13); }
+.edicion-titulo { display: flex; align-items: center; padding: 0 12px; border-right: 1px solid var(--line); font-size: var(--texto-11); font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); overflow: hidden; }
 .edicion-titulo-texto { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .edicion-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 14px; min-width: 0; }
 .edicion-campo { display: flex; align-items: center; gap: 8px; }
@@ -16,7 +16,7 @@
 
 /* Las entradas de escena: cada opción enseña su efecto en una miniatura que se repite (steps: no gasta CPU). */
 .edicion-entradas { display: flex; flex-wrap: wrap; gap: 6px; }
-.entrada-opcion { display: flex; align-items: center; gap: 7px; padding: 4px 9px 4px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-size: 11.5px; text-align: left; cursor: pointer; }
+.entrada-opcion { display: flex; align-items: center; gap: 8px; padding: 4px 9px 4px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-size: var(--texto-12); text-align: left; cursor: pointer; }
 .entrada-opcion:hover { color: var(--text); }
 .entrada-opcion.activa { border-color: var(--accent); color: var(--text); }
 .entrada-previa { position: relative; flex: none; width: 46px; height: 28px; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
@@ -56,7 +56,7 @@
 @keyframes trans-giro { 0%, 10% { transform: rotate(-120deg) scale(0); } 70%, 100% { transform: none; } }
 /* La rejilla de transiciones y la de animaciones de un clip: la muestra arriba y su nombre debajo, que así siempre cabe. */
 .anim-opciones, .rec-trans-previas { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 5px; }
-.anim-opciones .entrada-opcion, .rec-trans-previas .entrada-opcion { flex-direction: column; gap: 4px; padding: 4px 4px 5px; font-size: 11px; text-align: center; }
+.anim-opciones .entrada-opcion, .rec-trans-previas .entrada-opcion { flex-direction: column; gap: 4px; padding: 4px 4px 5px; font-size: var(--texto-11); text-align: center; }
 .anim-opciones .entrada-previa, .rec-trans-previas .entrada-previa { width: 100%; height: 32px; }
 /* Las animaciones de un clip: su imagen (el cuadro en acento) hace lo suyo, exagerado para que se note en pequeño, y a
    los 0,7 s va a medio efecto, como las transiciones. */
