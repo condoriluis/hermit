@@ -9,13 +9,14 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
+import { flushSync } from 'react-dom'
 import { mensaje } from '../../shared/errores.ts'
 import type { Clip } from './LineaDeTiempo'
 import { CapaImagenes, MandosImagen, type PropsEncima } from './ImagenesEncima'
 import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
-import { api } from './api'
+import { api, ErrorApi } from './api'
 import {
   ajusteDeClip,
   apilarUnion,
@@ -122,6 +123,7 @@ import {
 } from '../../shared/recortes'
 import { type Donde, params, urlPieza } from './archivos'
 import { fuentesDelDoc } from '../../shared/recortes-acciones'
+import { type EdicionConFuentes, juntarEdiciones } from '../../shared/recortes-juntar'
 import {
   activasDe,
   animSubDe,
@@ -257,6 +259,8 @@ function AvisoGuion({ escenas, altoMonitor }: { escenas: EscenaDistinta[]; altoM
 export type VideoDelProyecto = { nombre: string; ruta: string; t: number }
 export type DatosRecortes = {
   proyecto: string
+  /** La marca de lo guardado que se leyó: vuelve con el siguiente guardado (issue 361). */
+  huella?: string
   modo?: 'clips' | 'post'
   clips: ClipRecorte[]
   copias?: Record<string, AjusteClip>
@@ -295,7 +299,7 @@ export type DatosRecortes = {
 }
 export type Ajuste = AjusteClip
 /** La foto del deshacer con las fuentes declaradas: añadir un video o una foto, y deshacerlo, las cambia con la línea. */
-export type SnapshotConFuentes = SnapshotEdicion & { fuentes?: FuenteDeclarada[] }
+export type SnapshotConFuentes = EdicionConFuentes
 
 /** Una ruta absoluta (de Linux, de Mac o de Windows). */
 const esAbsoluta = (r: string) => /^([a-zA-Z]:)?[\\/]/.test(r)
@@ -352,16 +356,19 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
   const [state, dispatch] = useReducer(editorClipsReducer, undefined, () => estadoInicialEditor(leerSnapInicial()))
   const presentRef = useRef(state.present)
   presentRef.current = state.present
+  const stateRef = useRef(state)
+  stateRef.current = state
   const dragBaseRef = useRef(state.dragBase)
   dragBaseRef.current = state.dragBase
-  const savingRef = useRef(saving)
-  savingRef.current = saving
   const guardadoRef = useRef(crearGuardado())
   const clave = params(base)
-  const ultimaClaveRef = useRef('')
   /** Las voces como están en `voces/`: guardar las escribe solo si cambiaron (fuera de `recortes.json`). */
   const vocesGuardadasRef = useRef('null')
   const dirtyRef = useRef(false)
+  /** La marca de lo último que se leyó o se guardó de este video: si el archivo ya no es ese, el guardado contesta 409. */
+  const huellaRef = useRef<string | undefined>(undefined)
+  /** Otro cambió este video (con su `huella`, si fue la edición) y falta leerlo: entra cuando no haya nada a medias. */
+  const [aviso, setAviso] = useState<{ huella?: string } | null>(null)
   /** Lo que se podía deshacer en cada video del proyecto que ya se dejó de ver (por su `proyecto`). */
   const historiales = useRef(new Map<string, HistorialDeVideo>())
   /** Lo que dura cada video importado en esta sesión (su ruta en el proyecto): la línea lo mide antes de releer. */
@@ -428,10 +435,25 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
       ...(d.voces ? { voces: d.voces } : {}),
       ...(d.fuentes ? { fuentes: d.fuentes } : {})
     } as SnapshotConFuentes
+    huellaRef.current = d.huella
+    vocesGuardadasRef.current = JSON.stringify(d.voces ?? null)
+    // Lo que guardó otro se junta con lo que se ve, sin quitar lo que la persona aún no ha guardado ni lo que puede
+    // deshacer. Lo que cambiaron los dos se queda como lo tiene ella, y se le dice.
+    if (esRefresco) {
+      setAviso(null)
+      const { saved, present, undo, redo } = stateRef.current
+      const opciones = { clips: d.clips, conAnclas: d.modo === 'clips' }
+      const { clips, choques } = juntarEdiciones(saved, [present, ...undo, ...redo], snapshot, opciones)
+      setDatos({ ...d, clips })
+      dispatch({ type: 'JUNTAR', suya: snapshot, ...opciones })
+      if (choques.length)
+        toast.info('Esto también cambió mientras editabas', {
+          descripcion: `Se queda lo tuyo: ${choques.slice(0, 3).join(', ')}${choques.length > 3 ? ` y ${choques.length - 3} más` : ''}.`,
+          duracion: 8000
+        })
+      return
+    }
     setDatos(d)
-    if (!esRefresco || !dirtyRef.current) vocesGuardadasRef.current = JSON.stringify(d.voces ?? null)
-    // Un refresco no pisa lo que la persona aún no ha guardado: entra con el autoguardado.
-    if (esRefresco && (dirtyRef.current || claveSnapshot(snapshot) === claveSnapshot(presentRef.current))) return
     // Lo que se podía deshacer vale si el video sigue como se dejó (el agente pudo editarlo mientras).
     const vale = historial && claveSnapshot(historial.present) === claveSnapshot(snapshot)
     dispatch({ type: 'INIT', proyecto: d.proyecto, snapshot, ...(vale ? { historial } : {}) })
@@ -439,38 +461,42 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
 
   useEffect(() => {
     let vivo = true
-    const cambioSesion = ultimaClaveRef.current !== clave
-    ultimaClaveRef.current = clave
-    if (cambioSesion) {
-      setListo(false)
-      setDatos(null)
-      setSaveError('')
-      guardadoRef.current = crearGuardado()
-      historiales.current.clear()
-      dispatch({ type: 'INIT', proyecto: '', snapshot: { ajustes: {}, orden: [], audios: [] } })
-    }
+    setListo(false)
+    setDatos(null)
+    setSaveError('')
+    setAviso(null)
+    guardadoRef.current = crearGuardado()
+    historiales.current.clear()
+    dispatch({ type: 'INIT', proyecto: '', snapshot: { ajustes: {}, orden: [], audios: [] } })
     // La primera lectura del proyecto lleva `abrir`: el servidor borra entonces las copias del panel Medios que ya no
     // usa nadie (aún no hay historial de deshacer que pueda volver a pedirlas).
-    const elegido = cambioSesion ? (ultimoVideo.get(clave) ?? preferido) : datosRef.current?.video
-    const leer = (video?: string) =>
-      api<DatosRecortes>(`/api/recortes?${params({ ...base, video, ...(cambioSesion ? { abrir: '1' } : {}) })}`)
+    const elegido = ultimoVideo.get(clave) ?? preferido
+    const leer = (video?: string) => api<DatosRecortes>(`/api/recortes?${params({ ...base, video, abrir: '1' })}`)
     leer(elegido)
       // El que se veía la última vez ya no está: se abre el primero.
       .catch((e) => {
-        if (!cambioSesion || !elegido) throw e
+        if (!elegido) throw e
         ultimoVideo.delete(clave)
         return leer()
       })
       .then((d) => {
-        if (!vivo || (!cambioSesion && datosRef.current?.proyecto !== d.proyecto)) return
-        aplicarDatos(d, !cambioSesion)
+        if (!vivo) return
+        aplicarDatos(d)
         setListo(true)
       })
       .catch(() => vivo && setListo(true))
     return () => {
       vivo = false
     }
-  }, [clave, recargarClave, aplicarDatos])
+  }, [clave, aplicarDatos]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Un render nuevo del mismo proyecto: se lee otra vez, como lo que cambia otro.
+  const renderVisto = useRef({ clave, recargarClave })
+  useEffect(() => {
+    const visto = renderVisto.current
+    renderVisto.current = { clave, recargarClave }
+    if (visto.clave === clave && visto.recargarClave !== recargarClave) setAviso({})
+  }, [clave, recargarClave])
 
   const dirty = !!datos && claveSnapshot(state.present) !== state.savedKey
   dirtyRef.current = dirty
@@ -479,30 +505,50 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     if (!datos?.proyecto) return
     const proy = datos.proyecto
     const onPush = (ev: Event) => {
-      const d = (ev as CustomEvent<{ proyecto?: string; evento?: string }>).detail
+      const d = (ev as CustomEvent<{ proyecto?: string; evento?: string; huella?: string }>).detail
       if (!d || d.proyecto !== proy || d.evento !== 'timeline') return
-      if (dragBaseRef.current || savingRef.current || guardadoRef.current.ocupado() || dirtyRef.current) return
-      void api<DatosRecortes>(`/api/recortes?${params(donde)}`)
-        .then((remoto) => {
-          if (datosRef.current?.proyecto !== proy) return
-          if (!dragBaseRef.current && !savingRef.current && !dirtyRef.current) aplicarDatos(remoto, true)
-        })
-        .catch(() => {})
+      // Uno sin huella (cambió otra cosa: un render, una voz) no lo tapa el del propio guardado.
+      setAviso((antes) => ({ huella: antes && !antes.huella ? undefined : d.huella }))
     }
     addEventListener('hermit-recortes', onPush)
     return () => removeEventListener('hermit-recortes', onPush)
-  }, [datos?.proyecto, donde, aplicarDatos])
+  }, [datos?.proyecto])
 
+  // Lo que cambió otro se lee con todo guardado y nada a medias. Si la persona edita antes de que llegue, esa lectura no
+  // vale: su guardado lo encontrará (409), o se lee después.
+  const arrastrando = !!state.dragBase
+  const proyectoVisto = datos?.proyecto
+  useEffect(() => {
+    if (!aviso || !proyectoVisto || dirty || saving || arrastrando) return
+    // Es lo que guardó este mismo Editor.
+    if (aviso.huella && aviso.huella === huellaRef.current) return setAviso(null)
+    let vivo = true
+    api<DatosRecortes>(`/api/recortes?${params(donde)}`)
+      .then((d) => vivo && d.proyecto === proyectoVisto && aplicarDatos(d, true))
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [aviso, proyectoVisto, donde, dirty, saving, arrastrando, aplicarDatos])
+
+  /** Guarda lo que se ve. Si otro guardó antes, lee lo suyo, lo junta con lo de aquí y guarda las dos cosas. */
   const guardarAhora = useCallback(async (): Promise<boolean> => {
     if (!datos) return false
     const esEste = () => datosRef.current?.proyecto === datos.proyecto
-    const guardar = async (snapshot: SnapshotConFuentes) => {
+    /** La marca de cada guardado, para el siguiente. */
+    const apuntar = (huella: string | undefined, saved: SnapshotEdicion) => {
+      if (!esEste()) return
+      huellaRef.current = huella
+      dispatch({ type: 'MARCAR_GUARDADO', snapshot: saved })
+    }
+    const guardar = async (snapshot: SnapshotConFuentes): Promise<boolean | 'juntada'> => {
       setSaving(true)
       setSaveError('')
       try {
-        const r = await api<{ edicion?: boolean }>('/api/recortes', {
+        const r = await api<{ edicion?: boolean; huella?: string }>('/api/recortes', {
           ...donde,
-          recortes: recortesDe(snapshot, datos.subtitulosAuto)
+          huella: huellaRef.current,
+          recortes: recortesDe(snapshot, datosRef.current?.subtitulosAuto)
         })
         // Lo cambiado en las capas del estilo fue a `public/edicion.json` (`capas`): los paneles que guardan su copia de
         // la edición (la entrada de escena, el estilo de los subtítulos) la releen, y no la pisan con una vieja.
@@ -510,15 +556,30 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
         if (r?.edicion && sesion) dispatchEvent(new CustomEvent('hermit-edicion', { detail: sesion }))
         // La voz va a `voces/*.json`, aparte: solo si cambió (una edición, o deshacerla).
         const voces = JSON.stringify(snapshot.voces ?? null)
-        if (snapshot.voces && voces !== vocesGuardadasRef.current) {
-          await api('/api/recortes/voz', { ...donde, voces: snapshot.voces })
+        const conVoz = !!snapshot.voces && voces !== vocesGuardadasRef.current
+        apuntar(r.huella, conVoz ? { ...snapshot, voces: stateRef.current.saved.voces } : snapshot)
+        if (conVoz) {
+          const v = await api<{ huella?: string }>('/api/recortes/voz', {
+            ...donde,
+            huella: r.huella,
+            voces: snapshot.voces
+          })
           vocesGuardadasRef.current = voces
+          apuntar(v.huella, snapshot)
         }
-        if (esEste()) dispatch({ type: 'MARCAR_GUARDADO', snapshot })
         return true
       } catch (e) {
-        setSaveError(mensaje(e))
-        return false
+        try {
+          if (!(e instanceof ErrorApi) || e.status !== 409 || !e.datos?.huella) throw e
+          const d = await api<DatosRecortes>(`/api/recortes?${params(donde)}`)
+          if (!esEste()) return false
+          // Al momento: lo que se guarda ahora es lo que se ve ya juntado.
+          flushSync(() => aplicarDatos(d, true))
+          return 'juntada'
+        } catch (otro) {
+          setSaveError(mensaje(otro))
+          return false
+        }
       } finally {
         setSaving(false)
       }
@@ -543,8 +604,6 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
    * Cambia a otro video del proyecto. Lee el suyo, guarda lo pendiente del que se ve y solo entonces pasa: si no se pudo
    * guardar, se queda donde estaba, con su aviso. Al volver a uno, se puede seguir deshaciendo lo que se hizo en él.
    */
-  const stateRef = useRef(state)
-  stateRef.current = state
   const elegirVideo = useCallback(
     async (nombre: string): Promise<boolean> => {
       const antes = datosRef.current
@@ -558,6 +617,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
       const { present, undo, redo } = stateRef.current
       historiales.current.set(antes.proyecto, { present, undo, redo })
       ultimoVideo.set(clave, nombre)
+      setAviso(null)
       aplicarDatos(d, false, historiales.current.get(d.proyecto))
       return true
     },
