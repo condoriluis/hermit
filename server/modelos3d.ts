@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join, normalize, sep } from 'node:path'
 import type { Biblioteca3D, Modelo3D } from '../shared/types.ts'
 import { largo } from './disco.ts'
-import { servir } from './etapas.ts'
+import { servir } from './servir.ts'
 import { ejecutar } from './modelos3d-acciones.ts'
 
 /**

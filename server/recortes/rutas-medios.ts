@@ -8,7 +8,8 @@ import {
   copiarImagenAlProyecto,
   importarMedio
 } from '../biblioteca-medios.ts'
-import { imagenPieza, servir } from '../etapas.ts'
+import { imagenPieza } from '../etapas.ts'
+import { servir } from '../servir.ts'
 import { json } from '../http.ts'
 import type { Sessions } from '../sessions.ts'
 import { archivoDePista, listaPistas } from '../video-de-imagen.ts'

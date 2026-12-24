@@ -77,8 +77,6 @@ import type { Sessions } from './sessions.ts'
 import { anotar } from './telemetria.ts'
 import { rutaPython } from './medios.ts'
 
-export { servir }
-
 /**
  * El avance de una sesión para el estudio de video, leído de los archivos que deja el agente, no de lo que dice. Las etapas
  * las declara la card en `cards.json`. Quitarlo es borrar este archivo y `web/src/Etapas.*`, y las líneas marcadas
