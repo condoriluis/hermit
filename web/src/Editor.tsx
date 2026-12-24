@@ -107,16 +107,7 @@ import {
 import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
 import { clamp, mmss } from '../../shared/formato'
-import {
-  EDICION_VIVA,
-  type EdicionViva,
-  type Elemento,
-  Monitor,
-  type PiezaMotor,
-  type PropsDeVideo,
-  type Reloj,
-  useMonitor
-} from './Monitor'
+import { type Elemento, Monitor, type PiezaMotor, type PropsDeVideo, type Reloj, useMonitor } from './Monitor'
 import { ponerReferencia, useReferencia } from './Referencia'
 import {
   ACEPTA_IMPORTAR,
@@ -130,6 +121,7 @@ import {
   vaEncima
 } from './PanelMedios'
 import { Segmento } from './Segmento'
+import { emitir, escuchar } from './senales'
 import { SelectorDeVideo } from './SelectorDeVideo'
 import { CampoNumero, useAgarre } from './CamposInspector'
 import { InspectorEfecto, useEfectosEncima } from './EfectosEncima'
@@ -1016,7 +1008,7 @@ export function Editor(props: PropsDeVideo) {
     if (subSel) {
       // Con subtítulos propios el contenido vive en `edicion.json`: lo borra el panel de subtítulos, que sí lo conoce.
       if (rec.datos?.subtitulosPropios) {
-        dispatchEvent(new CustomEvent('hermit-sub-eliminar', { detail: subSel }))
+        emitir('sub-eliminar', subSel)
       } else {
         rec.mutar((p) => ({ ...p, subtitulos: (p.subtitulos ?? []).filter((x) => x.id !== subSel) }))
       }
@@ -1152,7 +1144,7 @@ export function Editor(props: PropsDeVideo) {
     if (subSel) {
       // Con subtítulos propios la copia la hace el panel de subtítulos sobre `edicion.json`.
       if (rec.datos?.subtitulosPropios) {
-        dispatchEvent(new CustomEvent('hermit-sub-duplicar', { detail: subSel }))
+        emitir('sub-duplicar', subSel)
         return
       }
       const s = (rec.subtitulos ?? []).find((x) => x.id === subSel)
@@ -4494,7 +4486,7 @@ async function leerEdicion(sessionId: string, c: CopiaEdicion): Promise<boolean>
 
 /**
  * La edición a mano del video (`public/edicion.json`): la lee una vez y la guarda con debounce en cada cambio
- * (POST …/edicion, que la valida y la escribe atómica). Cada cambio va antes al monitor (`EDICION_VIVA`), que se lo pasa a
+ * (POST …/edicion, que la valida y la escribe atómica). Cada cambio va antes al monitor (`edicion-viva`), que se lo pasa a
  * la vista en vivo sin esperar a que se guarde ni recargarla. Se guarda la copia entera, así que nunca sobre una lectura
  * que falló: se lee otra vez y, si tampoco se puede, el cambio se quita y se dice. `ed` es `null` si no se pudo leer.
  */
@@ -4520,11 +4512,9 @@ function useEdicion(sessionId: string) {
     void cargar()
     // La misma edición la pueden tocar dos paneles (la pieza y el inspector de subtítulos): al guardar uno, los
     // demás se releen para no divergir —la previa del monitor sale de esta copia.
-    const alCambio = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === sessionId) void cargar()
-    }
-    addEventListener('hermit-edicion', alCambio)
-    return () => removeEventListener('hermit-edicion', alCambio)
+    return escuchar('edicion', (id) => {
+      if (id === sessionId) void cargar()
+    })
   }, [sessionId, enseñar])
 
   const cambiar = useCallback(
@@ -4532,7 +4522,7 @@ function useEdicion(sessionId: string) {
       const c = copia.current!
       const alMonitor = () => {
         c.sinVer = false
-        dispatchEvent(new CustomEvent<EdicionViva>(EDICION_VIVA, { detail: { sessionId, edicion: c.actual } }))
+        emitir('edicion-viva', { sessionId, edicion: c.actual })
       }
       c.pendientes.push(fn)
       c.actual = fn(c.actual)
@@ -4562,7 +4552,7 @@ function useEdicion(sessionId: string) {
             c.leida = nuevo
             c.pendientes = c.pendientes.filter((p) => !enviados.includes(p))
             setError('')
-            dispatchEvent(new CustomEvent('hermit-edicion', { detail: sessionId }))
+            emitir('edicion', sessionId)
           })
           .catch((e) => setError(String((e instanceof ErrorApi && e.datos?.error) || 'No se pudo guardar')))
       }, 300)
@@ -5095,14 +5085,14 @@ function SubtitulosPropiosEditor({
 
   // Borrar y duplicar desde el teclado (Supr / Ctrl+D) llegan por evento: el padre no conoce `edicion.json`.
   useEffect(() => {
-    const eliminar = (ev: Event) => {
-      const i = idxDe((ev as CustomEvent<string>).detail)
+    const eliminar = (id: string) => {
+      const i = idxDe(id)
       if (i < 0) return
       ponerFrases(frasesDe(ed ?? {}).filter((_, k) => k !== i))
       seleccionar(null)
     }
-    const duplicar = (ev: Event) => {
-      const i = idxDe((ev as CustomEvent<string>).detail)
+    const duplicar = (id: string) => {
+      const i = idxDe(id)
       const fr = i >= 0 ? frasesDe(ed ?? {})[i] : undefined
       if (!fr) return
       const dur = Math.max(0.2, fin - ini || 0.2)
@@ -5119,11 +5109,11 @@ function SubtitulosPropiosEditor({
       // La copia se selecciona por su lugar: las líneas del servidor se numeran por orden (`sub-N`, 1-based).
       seleccionar({ tipo: 'sub', id: `sub-${i + 2}` })
     }
-    addEventListener('hermit-sub-eliminar', eliminar)
-    addEventListener('hermit-sub-duplicar', duplicar)
+    const dejarEliminar = escuchar('sub-eliminar', eliminar)
+    const dejarDuplicar = escuchar('sub-duplicar', duplicar)
     return () => {
-      removeEventListener('hermit-sub-eliminar', eliminar)
-      removeEventListener('hermit-sub-duplicar', duplicar)
+      dejarEliminar()
+      dejarDuplicar()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ed, items, sessionId])

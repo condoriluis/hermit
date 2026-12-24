@@ -235,10 +235,10 @@ test('la edición se lee, se manda al monitor, se guarda y se avisa, en ese orde
   panel.actual.cambiar(conTamano(80))
   panel.actual.cambiar(conTamano(90))
   const nueva = { escenas: { a: { entrada: 'fundido' } }, subtitulos: { tamano: 90 } }
-  assert.deepEqual(
-    avisos.map((a) => a.dato),
-    [80, 90].map((tamano) => ({ sessionId: 's1', edicion: { ...nueva, subtitulos: { tamano } } }))
-  )
+  assert.deepEqual(avisos, [
+    { nombre: 'hermit-edicion-viva', dato: { sessionId: 's1', edicion: { ...nueva, subtitulos: { tamano: 80 } } } },
+    { nombre: 'hermit-edicion-viva', dato: { sessionId: 's1', edicion: nueva } }
+  ])
   await pieza.ver()
   assert.equal(panel.dibujos, 3, 'los dos cambios seguidos, uno solo')
   await guardar()

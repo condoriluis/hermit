@@ -3,8 +3,8 @@ import type { Soltado } from './Composer'
 
 /**
  * Los avisos entre pantallas que no se conocen: quién avisa y quién oye solo comparten el nombre y lo que lleva, que están
- * aquí con su tipo. Viajan como eventos de la ventana, con los nombres de siempre: los archivos que aún usan
- * `dispatchEvent` y `addEventListener` a mano (los del editor y los de imágenes) se siguen entendiendo con estos.
+ * aquí con su tipo. Viajan como eventos de la ventana, con los nombres de siempre: los dos archivos
+ * que aún usan `dispatchEvent` a mano (`MisImagenes.tsx` y `EstudioImagenes.tsx`, Spec 23) se siguen entendiendo con estos.
  */
 
 type Push<T extends ServerPush['type']> = Extract<ServerPush, { type: T }>
@@ -20,6 +20,7 @@ export interface Senales {
   /** El estado del live; `null`, se cerró. */
   envivo: Push<'envivo'>['vivo']
   'envivo-texto': Push<'envivo-texto'>
+  /** El Editor de clips: cambió la línea de tiempo de un proyecto, o el avance de su export. */
   recortes: Push<'recortes'>
   /** Cambió algo de lo programado, con lo que pide atención. */
   redes: Push<'redes'>['aviso']
@@ -39,6 +40,16 @@ export interface Senales {
   bienvenida: undefined
   'novedades-abrir': undefined
   'cuenta-conectada': undefined
+  /** El hilo cuya edición a mano (`public/edicion.json`) se acaba de guardar: quien tiene una copia la vuelve a leer. */
+  edicion: string
+  /**
+   * La edición a mano que acaba de cambiar el Inspector (`useEdicion` de Editor.tsx), entera y antes de guardarla: el
+   * monitor de ese hilo se la pasa a la vista en vivo en el acto.
+   */
+  'edicion-viva': { sessionId: string; edicion: object }
+  /** El id del subtítulo elegido, para borrarlo o duplicarlo: lo hace el panel de subtítulos, que conoce la edición. */
+  'sub-eliminar': string
+  'sub-duplicar': string
   /** El texto que la conversación le pasa citado al compositor. */
   cita: string
   /** El hilo del que sale una mejora, y lo que pasó en él. */
