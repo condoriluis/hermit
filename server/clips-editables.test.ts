@@ -10,6 +10,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { createServer } from 'node:http'
@@ -431,4 +432,45 @@ test('al hacer los clips otra vez solo se rehace el que cambió, y lo editado se
   assert.equal(huella(c.editor('1-uno', 'recortes.anterior.json')), suyo)
   assert.equal(huella(c.editor('1-uno', 'recortes.anterior-2.json')), segundo)
   assert.ok(!existsSync(c.editor('1-uno', 'recortes.anterior-3.json')))
+})
+
+test('la portada se pone otra vez solo si es otra, no por su fecha: una carpeta copiada no cambia sus clips', {
+  skip
+}, async (t) => {
+  const c = await abrir(t)
+  const nombres = ['1-uno', '2-dos', '3-tres']
+  const portada = (n: string) => join(c.dir, 'portada', `${n}.png`)
+  const fechar = (n: string, segundos: number) => {
+    const f = new Date(Date.now() + segundos * 1000)
+    utimesSync(portada(n), f, f)
+  }
+  const archivos = nombres.flatMap((n) => [c.final(n), c.editor(n, 'recortes.json')])
+  const huellas = () => archivos.map(huella)
+  const de = huellas()
+  // Como queda al copiarla, restaurarla o sincronizarla: las portadas, más nuevas que los MP4.
+  for (const n of nombres) fechar(n, 3600)
+  await hacer(c.dir)
+  assert.deepEqual(huellas(), de)
+
+  // Una portada distinta, aunque su fecha sea vieja: solo cambia el MP4 de ese clip, y una vez.
+  await correr('ffmpeg', [
+    ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=lime:s=108x192', '-frames:v', '1'],
+    portada('2-dos')
+  ])
+  fechar('2-dos', -3600)
+  await hacer(c.dir)
+  const con2 = huellas()
+  assert.deepEqual(
+    con2.map((h, i) => h !== de[i]),
+    [false, false, true, false, false, false]
+  )
+  const [r, g] = await cuadro(c.final('2-dos'), 0)
+  assert.ok(g > 200 && r < 60, 'lleva la nueva')
+  await hacer(c.dir)
+  assert.deepEqual(huellas(), con2)
+
+  // Sin su archivo, el clip se queda con la que lleva.
+  rmSync(portada('2-dos'))
+  await hacer(c.dir)
+  assert.deepEqual(huellas(), con2)
 })

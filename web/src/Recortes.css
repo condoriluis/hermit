@@ -666,6 +666,8 @@
 /* La foto de un bloque de la pista principal: su imagen a lo alto del bloque, repetida a lo largo como una tira. */
 .clip-tira.clip-foto { background-size: auto 100%; background-repeat: repeat-x; background-position: left center; }
 
+/* Un efecto encima (`EfectosEncima.tsx`): su máscara, del tamaño del cuadro. */
+.monitor-efecto { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* Las imágenes encima del video (`ImagenesEncima.tsx`): su capa, dentro del monitor, y sus mandos, del mismo tamaño y
    encima de él sin su recorte. Las dos ponen cada una con el transform de `cajaDeImagen`, desde la esquina del cuadro. */
 .monitor-imagen { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; user-select: none; }

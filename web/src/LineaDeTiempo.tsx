@@ -60,10 +60,10 @@ export type Clip = {
 /** Lo que suena, ya como archivo de la carpeta del hilo. */
 export type Pista = Omit<AudioMotor, 'src'> & { ruta: string }
 
-/** Clip de texto, subtítulo o imagen encima en timeline. */
+/** Clip de texto, subtítulo, o imagen o efecto encima en timeline. */
 export type TextoClip = {
   id: string
-  tipo: 'texto' | 'sub' | 'imagen'
+  tipo: 'texto' | 'sub' | 'imagen' | 'efecto'
   texto: string
   desde: number
   hasta: number
@@ -249,7 +249,9 @@ export function LineaDeTiempo(props: {
   textos?: TextoClip[]
   /** Las imágenes encima del video (Spec 15.J2), cada una con su fila: la de más abajo va delante. */
   imagenes?: TextoClip[]
-  /** El texto, el subtítulo o la imagen que está elegida. */
+  /** Los efectos encima del video (Spec 15.K2), igual. */
+  efectos?: TextoClip[]
+  /** El texto, el subtítulo, la imagen o el efecto elegido. */
   textoElegido?: string
   onTexto?(t: TextoClip): void
   rango?: [number, number]
@@ -301,7 +303,10 @@ export function LineaDeTiempo(props: {
   const porSeg = Math.max(ajustado, Math.min(MAX_POR_SEGUNDO, zoom ?? 0))
   // Un audio o una imagen puede seguir después del video (no se corta al añadirlo): la línea llega hasta su final, y lo que pasa del
   // video se ve sombreado, porque no se exporta.
-  const largo = Math.max(duracion, ...[...(props.audios ?? []), ...(props.imagenes ?? [])].map((a) => a.hasta))
+  const largo = Math.max(
+    duracion,
+    ...[...(props.audios ?? []), ...(props.imagenes ?? []), ...(props.efectos ?? [])].map((a) => a.hasta)
+  )
   const total = Math.max(ancho, Math.ceil(largo * porSeg))
 
   useLayoutEffect(() => {
@@ -571,11 +576,16 @@ export function LineaDeTiempo(props: {
     transicion?: boolean
     imagen?: boolean
     encima?: boolean
+    efecto?: boolean
   } | null>(null)
   const sobreImagenes = (e: React.DragEvent) => !!(e.target as HTMLElement).closest?.('.pista-imagenes')
   const marcarSoltar = (d: NonNullable<typeof soltarMedio>) =>
     setSoltarMedio((antes) =>
-      antes?.t === d.t && antes.transicion === d.transicion && antes.imagen === d.imagen && antes.encima === d.encima
+      antes?.t === d.t &&
+      antes.transicion === d.transicion &&
+      antes.imagen === d.imagen &&
+      antes.encima === d.encima &&
+      antes.efecto === d.efecto
         ? antes
         : d
     )
@@ -619,7 +629,8 @@ export function LineaDeTiempo(props: {
       t: d.t,
       transicion: d.transicion,
       imagen: e.dataTransfer.types.includes(MIME_ENCIMA),
-      encima: d.encima
+      encima: d.encima,
+      efecto: e.dataTransfer.types.includes(`${MIME_MEDIO}-efecto`)
     })
   }
   function soltar(e: React.DragEvent) {
@@ -689,6 +700,10 @@ export function LineaDeTiempo(props: {
   const filasImagen = useMemo(() => imagenes.map((im) => im.fila ?? 0), [imagenes])
   const conImagenes = imagenes.length > 0 || !!soltarMedio?.imagen
   const altoImagenes = conImagenes ? Math.max(30, (Math.max(0, ...filasImagen) + 1) * ALTO_TEXTO + 8) : 0
+  const efectos = props.efectos ?? []
+  const filasEfecto = useMemo(() => efectos.map((ef) => ef.fila ?? 0), [efectos])
+  const conEfectos = efectos.length > 0 || !!soltarMedio?.efecto
+  const altoEfectos = conEfectos ? Math.max(30, (Math.max(0, ...filasEfecto) + 1) * ALTO_TEXTO + 8) : 0
   const conVoz = !!props.voz?.lineas.length
   // Las filas, en píxeles. Las primeras (la regla, Texto y Video) se quedan fijas arriba al desplazar las demás.
   const alturas = [
@@ -696,6 +711,7 @@ export function LineaDeTiempo(props: {
     altoTexto,
     conEscenas ? 88 : 0,
     altoImagenes,
+    altoEfectos,
     conVoz ? ALTO_VOZ : 0,
     nCarriles ? nCarriles * ALTO_CARRIL + 8 : 0,
     ...carrilesAudio.map((c) => altoDePista(altosPistas, String(c.key))),
@@ -1134,6 +1150,14 @@ export function LineaDeTiempo(props: {
             <span>Imágenes</span>
           </div>
         )}
+        {conEfectos && (
+          <div
+            className="linea-nombre-pista"
+            title="Van encima del video y de las imágenes, detrás de los textos; la fila de más abajo, delante"
+          >
+            <span>Efectos</span>
+          </div>
+        )}
         {conVoz && (
           <div className="linea-nombre-pista fila-voz" title="Las líneas de la voz generada: van con su clip">
             <span>Voz</span>
@@ -1258,8 +1282,22 @@ export function LineaDeTiempo(props: {
               onTexto={props.onTexto}
               visIni={visIni}
               visFin={visFin}
-              deImagenes
+              de="imagenes"
               destino={!!soltarMedio?.encima}
+            />
+          )}
+          {conEfectos && (
+            <PistaTextos
+              textos={efectos}
+              carriles={filasEfecto}
+              porSeg={porSeg}
+              elegido={props.textoElegido}
+              editar={props.editar}
+              onTexto={props.onTexto}
+              visIni={visIni}
+              visFin={visFin}
+              de="efectos"
+              destino={!!soltarMedio?.efecto}
             />
           )}
           {conVoz && props.voz && (
@@ -1432,8 +1470,15 @@ export function iniciarArrastrePuntero(
   addEventListener('blur', blur)
 }
 
-/** La fila de los textos y los subtítulos o, con `deImagenes`, la de las imágenes encima del video: cada pieza se arrastra
- *  para moverla (también de fila) y se recorta por sus bordes. `destino`: lo que se suelte ahora cae en ella. */
+/** Lo que cambia de una fila a otra: su clase, lo que dice vacía y cómo se llama una pieza suya al leerla. */
+const FILAS = {
+  textos: { clase: 'pista-texto-clips', vacia: 'Sin textos · pulsa + para añadir títulos o subtítulos', pieza: '' },
+  imagenes: { clase: 'pista-imagenes', vacia: 'Suelta aquí para poner la imagen encima del video', pieza: 'Imagen' },
+  efectos: { clase: 'pista-efectos', vacia: 'Suelta para poner el efecto encima del video', pieza: 'Efecto' }
+}
+
+/** La fila de los textos y los subtítulos o la de lo que va encima del video (`de`), imágenes o efectos: cada pieza se
+ *  arrastra para moverla (también de fila) y se recorta por sus bordes. `destino`: lo que se suelte ahora cae en ella. */
 const PistaTextos = memo(function PistaTextos({
   textos,
   carriles,
@@ -1443,7 +1488,7 @@ const PistaTextos = memo(function PistaTextos({
   onTexto,
   visIni,
   visFin,
-  deImagenes,
+  de = 'textos',
   destino
 }: {
   textos: TextoClip[]
@@ -1454,9 +1499,10 @@ const PistaTextos = memo(function PistaTextos({
   onTexto?: (t: TextoClip) => void
   visIni: number
   visFin: number
-  deImagenes?: boolean
+  de?: keyof typeof FILAS
   destino?: boolean
 }) {
+  const { clase, vacia, pieza } = FILAS[de]
   const visibles = textos.map((t, i) => ({ t, i })).filter(({ t }) => t.hasta >= visIni && t.desde <= visFin)
 
   function moverTexto(e: React.PointerEvent, tc: TextoClip) {
@@ -1529,14 +1575,8 @@ const PistaTextos = memo(function PistaTextos({
   }
 
   return (
-    <div className={`pista ${deImagenes ? 'pista-imagenes' : 'pista-texto-clips'}${destino ? ' destino' : ''}`}>
-      {!textos.length && (
-        <span className="pista-vacia muted small">
-          {deImagenes
-            ? 'Suelta aquí para poner la imagen encima del video'
-            : 'Sin textos · pulsa + para añadir títulos o subtítulos'}
-        </span>
-      )}
+    <div className={`pista ${clase}${destino ? ' destino' : ''}`}>
+      {!textos.length && <span className="pista-vacia muted small">{vacia}</span>}
       {visibles.map(({ t, i }) => {
         const w = Math.max(10, (t.hasta - t.desde) * porSeg)
         return (
@@ -1550,16 +1590,16 @@ const PistaTextos = memo(function PistaTextos({
                 ? `${t.texto} · del estilo, aún no se edita`
                 : t.delEstilo
                   ? `${t.texto} · del estilo${t.cambiada ? ', cambiada' : ''}${t.aviso ? ` · ${t.aviso}` : ''}`
-                  : deImagenes
+                  : pieza
                     ? `${t.texto}${t.aviso ? ` · ${t.aviso}` : ''}`
                     : undefined
             }
             onPointerDown={(e) => moverTexto(e, t)}
-            {...(deImagenes && {
+            {...(pieza && {
               role: 'button',
               tabIndex: 0,
               'aria-pressed': elegido === t.id,
-              'aria-label': `Imagen «${t.texto}»${t.aviso ? ` · ${t.aviso}` : ''}`,
+              'aria-label': `${pieza} «${t.texto}»${t.aviso ? ` · ${t.aviso}` : ''}`,
               onKeyDown: (e: React.KeyboardEvent) => {
                 if (e.key !== 'Enter' && e.key !== ' ') return
                 e.preventDefault()
