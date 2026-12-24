@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test'
 import {
   ANIMACIONES_CLIP,
   type AjusteClip,
+  ajustesDeGanancia,
   aplicarAnimacion,
   CURVAS_ANIM,
   type ClipRecorte,
@@ -20,6 +21,7 @@ import {
   keyframesDeAnimacion,
   MIN_LINEA_SUB,
   PARAMS_TRANSICION,
+  PASO_GANANCIA,
   type PistaAudio,
   proyectarSubtitulos,
   rangosDeVoz,
@@ -29,6 +31,7 @@ import {
   vozEn
 } from '../shared/recortes.ts'
 import { enlazarAudioEnEdicion, separarAudioEnEdicion } from '../shared/recortes-acciones.ts'
+import { sonidoExtra } from '../web/src/reproduccion-clips.ts'
 import { rutaPython } from './medios.ts'
 
 /*
@@ -592,6 +595,81 @@ test('un audio solo: su recorte, su volumen y sus fundidos, al nivel de su fuent
   assert.ok(Math.abs(largoDe(m4a) - 2) < 0.05, `dura ${largoDe(m4a)} s`)
   const mitad = pico(m4a, 0.5, 1.5)
   assert.ok(Math.abs(mitad - (fuente - 6.02)) < 0.5, `al 50 % suena a ${mitad} dBFS: 6 dB bajo ${fuente}`)
+})
+
+test('el video de un estilo (`--post`) editado sale a −14 LUFS y con su pico, y un audio solo tal cual', {
+  skip: !hay
+}, (t) => {
+  // El MP4 del estilo queda mudo y suenan sus pistas: la voz, bajada a la mitad, y la música.
+  const voz = { id: 'dec-voz', nombre: 'Voz', src: 'audio/voz.wav', inicio: 0, fin: 3, en: 0, volumen: 0.5 }
+  const proyecto = proyectoConMusica(
+    'post-nivel',
+    [{ ...voz, origenClip: 'esc-01' }, musica({ id: 'dec-musica', en: 0, fin: 3 })],
+    { 'voz.wav': 3, 'musica.wav': 3 },
+    { hasta: 3, silencio: true, audioSeparado: true, volumen: 0 }
+  )
+  writeFileSync(
+    join(proyecto, 'fuentes.json'),
+    JSON.stringify([{ id: 'esc-01', ruta: join(proyecto, 'clips', 'esc-01.mp4') }])
+  )
+  const post = (...extra: string[]) =>
+    unirEditor(proyecto, 'post', '--post', '--fuentes', join(proyecto, 'fuentes.json'), ...extra)
+  post()
+  for (const ext of ['wav', 'm4a']) post('--solo-audio', ext)
+  for (const ext of ['mp4', 'wav', 'm4a']) {
+    const s = sonoridad(join(proyecto, 'out', `prueba-post.${ext}`))
+    t.diagnostic(`${ext}: ${s.lufs} LUFS, ${s.pico} dBTP`)
+    assert.ok(Math.abs(s.lufs + 14) <= 1, `${ext}: ${s.lufs} LUFS, y va a −14`)
+    assert.ok(s.pico <= -1, `${ext}: el pico verdadero es ${s.pico} dBTP`)
+  }
+  post('--solo-audio', 'wav', '--audio-id', 'dec-voz')
+  const sola = pico(join(proyecto, 'out', 'prueba-post-dec-voz.wav'), 0.5, 2.5)
+  const fuente = pico(join(proyecto, 'audio', 'voz.wav'), 0.5, 2.5)
+  assert.ok(Math.abs(sola - (fuente - 6.02)) < 0.5, `la voz sola, al 50 % y sin master: ${sola} dBFS`)
+})
+
+test('la música con los fundidos y el ducking de su envolvente suena igual en la previa y en el export', {
+  skip: !hay
+}, (t) => {
+  // 6 s de música con voz hasta el 4: entra en 1 s, sale en 1,5 y baja 20 dB bajo la voz.
+  const ganancia = Array.from({ length: 121 }, (_, i) => {
+    const s = i * PASO_GANANCIA
+    return Math.max(0, Math.min(1, s, (6 - s) / 1.5)) * (s <= 4 ? 0.1 : 1)
+  })
+  const ajustes = ajustesDeGanancia(ganancia, 6, [0, 4])
+  assert.deepEqual(ajustes, { fadeIn: 1, fadeOut: 1.5, ducking: 0.9 })
+  const { proyecto } = proyectoConEscenas('envolvente', [{ seg: 6, tono: 330 }], {
+    'musica.wav': { seg: 6, tono: 770 },
+    'voz.wav': { seg: 4, tono: 440 }
+  })
+  const pista = { inicio: 0, en: 0, silencio: false }
+  const voz: PistaAudio = {
+    ...{ ...pista, id: 'dec-voz', nombre: 'Voz', src: 'audio/voz.wav', fin: 4, volumen: 1, fadeIn: 0, fadeOut: 0 },
+    origenClip: 'esc-01'
+  }
+  const cama: PistaAudio = {
+    ...{ ...pista, id: 'dec-musica', nombre: 'Música', src: 'audio/musica.wav', fin: 6, volumen: 0.8 },
+    ...ajustes!
+  }
+  const mudo = { hasta: 6, silencio: true, audioSeparado: true, volumen: 0 }
+  guardarRecortes(proyecto, { 'esc-01': mudo }, [voz, cama])
+  writeFileSync(
+    join(proyecto, 'fuentes.json'),
+    JSON.stringify([{ id: 'esc-01', ruta: join(proyecto, 'clips', 'esc-01.mp4') }])
+  )
+  const fuentes = ['--post', '--fuentes', join(proyecto, 'fuentes.json')]
+  unirEditor(proyecto, 'envolvente', ...fuentes, '--solo-audio', 'wav', '--audio-id', 'dec-musica')
+  const wav = join(proyecto, 'out', 'prueba-envolvente-dec-musica.wav')
+  const fuente = pico(join(proyecto, 'audio', 'musica.wav'), 1, 2)
+  const rangos = rangosDeVoz({ eff: [], S: [] }, {}, [voz, cama])
+  for (const s of [0.3, 0.6, 2, 3.5, 4.3, 5, 5.5]) {
+    const previa = sonidoExtra(cama, s, { total: 6, vozActiva: vozEn(s, rangos) })
+    assert.ok(previa)
+    const esperado = fuente + 20 * Math.log10(previa.ganancia)
+    const medido = pico(wav, s - 0.01, s + 0.01)
+    t.diagnostic(`${s} s: previa ${esperado.toFixed(1)} dBFS, export ${medido} dBFS`)
+    assert.ok(Math.abs(medido - esperado) < 0.6, `en ${s} s la previa da ${esperado.toFixed(1)} y el export ${medido}`)
+  }
 })
 
 test('una línea de tiempo sin pista principal exporta su audio hasta el final del último', { skip: !hay }, () => {

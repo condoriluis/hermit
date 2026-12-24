@@ -202,6 +202,32 @@ test('un proyecto con pistas ya guardadas no cambia', opciones, async () => {
   assert.equal(readFileSync(join(proyecto, 'recortes.json'), 'utf8'), antes)
 })
 
+test('la música abre con los fundidos de su envolvente hasta que la persona los cambia', opciones, async () => {
+  // 2 s de música: entra en 0,5 s, sale en 0,4 y baja a la mitad bajo la voz, que dura lo mismo.
+  const ganancia = Array.from({ length: 41 }, (_, i) => {
+    const t = i * 0.05
+    return Math.max(0, 0.5 * Math.min(1, t / 0.5, (2 - t) / 0.4))
+  })
+  const proyecto = proyectoPost('envolvente')
+  const { voz, musica } = DECLARACION.sonido
+  writeFileSync(
+    join(proyecto, 'src', 'edicion.json'),
+    JSON.stringify({ ...DECLARACION, sonido: { voz, musica: { ...musica, ganancia } } })
+  )
+  const deLaMusica = async () => {
+    const m = (await editorGet(proyecto)).data.audios.find((a) => a.id === 'dec-musica')
+    return [m?.fadeIn, m?.fadeOut, m?.ducking]
+  }
+  assert.deepEqual(await deLaMusica(), [0.5, 0.4, 0.5])
+  // La persona le quita el fundido de entrada y el ducking: al volver, lo suyo manda sobre la declaración.
+  const editor = (await editorGet(proyecto)).data
+  const clips = Object.fromEntries(editor.clips.map((c) => [c.nombre, c]))
+  const audios = editor.audios.map((a) => (a.id === 'dec-musica' ? { ...a, fadeIn: 0, ducking: 0 } : a))
+  const g = await pedir('/api/recortes', { proyecto, recortes: { version: 2, clips, audios } })
+  assert.equal(g.status, 200, JSON.stringify(g.data))
+  assert.deepEqual(await deLaMusica(), [0, 0.4, undefined])
+})
+
 test('un proyecto de clips no toma las pistas de una declaración', opciones, async () => {
   const proyecto = join(trabajo, 'frutinovela', 'clips')
   mkdirSync(join(proyecto, 'clips'), { recursive: true })
