@@ -14,10 +14,12 @@ import {
   ajusteBase,
   type ClipRecorte,
   calcularPosiciones,
-  CORTE_SUTIL
+  CORTE_SUTIL,
+  gananciaAlFinal
 } from '../../shared/recortes.ts'
-import { cuadroEn, programaDe, segundoDe } from './reproduccion-clips.ts'
-import { BLOQUE, type BloqueReves, bloquesReves, gananciaReves, ReproductorReves } from './sonido-reves.ts'
+import { separarAudioEnEdicion } from '../../shared/recortes-acciones.ts'
+import { audiosSinLineasMudas, cuadroEn, programaDe, segundoDe, sonidoExtra } from './reproduccion-clips.ts'
+import { BLOQUE, type BloqueReves, bloquesReves, ReproductorReves } from './sonido-reves.ts'
 
 type Ajustes = Record<string, Partial<AjusteClip>>
 
@@ -120,16 +122,77 @@ test('el volumen es el del export: el del clip, sus fundidos en el bloque entero
     'esc-02': { reversa: true, volumen: 0.8, fadeIn: 1, quita: [[1, 2]] }
   }
   const pos = montaje(clips, ajustes)
-  const [{ pieza }] = bloquesReves(pos, ajustes)
-  const en = (t: number) => Math.round(gananciaReves(pieza, pos.S[1] + t) * 1000) / 1000
+  const [{ ganancia }] = bloquesReves(pos, ajustes)
+  const r3 = (n: number) => Math.round(n * 1000) / 1000
+  const en = (t: number) => Math.round(ganancia(pos.S[1] + t) * 1000) / 1000
   assert.equal(en(-1), 0)
   assert.equal(en(0.25), 0.1, 'el fundido de entrada por el cruce de la unión')
   assert.equal(en(0.5), 0.4)
   assert.equal(en(1.5), 0.8)
   // En la unión de dentro del bloque (el tramo quitado) no hay fundido; al final, el de 0,06 s y el cruce del corte.
   assert.equal(en(2.5), 0.8)
-  assert.ok(Math.abs(pieza.sale - CORTE_SUTIL) < 1e-9)
+  assert.equal(en(3 - CORTE_SUTIL / 2), r3(0.8 * (CORTE_SUTIL / 2 / 0.06) * 0.5))
   assert.equal(en(3), 0)
+})
+
+/** El audio de `esc-01` separado como en el Editor, y el montaje que queda. */
+function separado(clips: ClipRecorte[], ajustes: Ajustes, lineas: Parameters<typeof bloquesReves>[2] = []) {
+  const completos = Object.fromEntries(Object.entries(ajustes).map(([n, a]) => [n, { ...ajusteBase(), ...a }]))
+  const sep = separarAudioEnEdicion(clips, { ajustes: completos, audios: [] }, 'esc-01', (k) => `p-${k}`)
+  const pos = montaje(clips, sep.ajustes)
+  return {
+    ...sep,
+    pos,
+    bloques: bloquesReves(pos, sep.ajustes, lineas, audiosSinLineasMudas(sep.audios, clips, lineas))
+  }
+}
+
+test('separar el audio de un clip al revés no cambia lo que se oye en la vista previa', () => {
+  const lineas = [{ clip: 'esc-01', sinRegenerar: true, inicio: 1.2, fin: 2 }]
+  const casos: [string, Partial<AjusteClip>, Partial<ClipRecorte>?][] = [
+    ['tal cual', { volumen: 0.6 }],
+    ['cortes y velocidad', { velocidad: 2, quita: [[3, 4.2]], cortes: [{ t: 7, transicion: '' }] }],
+    ['desfase', { audioOffset: 1.3, quita: [[5, 6]], velocidad: 0.5 }],
+    ['voz generada', { velocidad: 1.5 }, { voz: 'revision/esc-01-voz.mp4' }]
+  ]
+  for (const [dice, a, mas] of casos) {
+    const clips = [clip('esc-01', 14, mas), clip('esc-02', 3)]
+    const ajustes: Ajustes = { 'esc-01': { reversa: true, ...a } }
+    const pos = montaje(clips, ajustes)
+    const antes = bloquesReves(pos, ajustes, lineas)
+    const { bloques } = separado(clips, ajustes, lineas)
+    assert.ok(bloques.length, dice)
+    const vol = (bs: BloqueReves[], t: number) => bs.find((b) => t >= b.en && t < b.en + b.d)?.ganancia(t) ?? 0
+    for (let t = 0.013; t < pos.total; t += 0.137) {
+      const [x, y] = [seOye(antes, t), seOye(bloques, t)]
+      const igual = x === null || y === null ? x === y : Math.abs(x - y) < 0.01
+      assert.ok(igual, `${dice}, segundo ${t.toFixed(2)}: sonaba ${x} y separado ${y}`)
+      // Lo del final del bloque es el fundido de 0,06 s que `unir.py` solo pone a los clips.
+      if (x !== null && pos.eff.every((e, i) => Math.abs(pos.S[i] + e.d - t) > 0.07))
+        assert.ok(Math.abs(vol(antes, t) - vol(bloques, t)) < 1e-9, `${dice}, volumen en ${t.toFixed(2)}`)
+    }
+  }
+})
+
+test('una pista al revés suena donde se lleve, con su volumen, sus fundidos y el final del video', () => {
+  const clips = [clip('esc-01', 6), clip('esc-02', 4)]
+  const { audios, pos, ajustes } = separado(clips, { 'esc-01': { reversa: true } })
+  const pista = { ...audios[0], en: 6, volumen: 0.5, fadeIn: 1 }
+  const [b, ...mas] = bloquesReves(pos, ajustes, [], [pista])
+  assert.equal(mas.length, 1)
+  assert.equal(seOye([b], 7), 5)
+  for (const t of [6.25, 7, 8.8, 9.5, 9.99, 10.01]) {
+    const extra = sonidoExtra(pista, t, { total: pos.total })
+    assert.equal(b.ganancia(t), (extra?.ganancia ?? 0) * gananciaAlFinal(pista, t, pos.total), `segundo ${t}`)
+    if (extra) assert.equal(extra.srcT, 6 - (t - 6))
+  }
+  assert.equal(b.ganancia(6.5), 0.25)
+  // Muda o sin volumen no se pide; sin `reversa` va hacia delante, por el camino de siempre.
+  for (const x of [{ silencio: true }, { volumen: 0 }, { reversa: undefined }])
+    assert.deepEqual(bloquesReves(pos, ajustes, [], [{ ...pista, ...x }]), [], JSON.stringify(x))
+  // Dos pistas iguales en el mismo sitio son dos sonidos.
+  const dos = bloquesReves(pos, ajustes, [], [pista, { ...pista, id: 'otra' }])
+  assert.equal(new Set(dos.map((x) => x.id)).size, dos.length)
 })
 
 /* ---------- El reproductor ---------- */
@@ -309,7 +372,7 @@ async function mezclaPrevia(bloques: BloqueReves[], total: number, carpeta: stri
     assert.ok(nodo, `el bloque de ${b.en} s no suena`)
     const n = Math.min(izquierda.length, Math.round(nodo.dura * 48000))
     const en = Math.round(b.en * 48000)
-    for (let i = 0; i < n; i++) mezcla[en + i] += izquierda[i] * gananciaReves(b.pieza, b.en + i / 48000)
+    for (let i = 0; i < n; i++) mezcla[en + i] += izquierda[i] * b.ganancia(b.en + i / 48000)
   }
   return mezcla
 }
