@@ -33,7 +33,8 @@
  * /api/recortes/sonido?id=` (uno, para escucharlo), `POST /api/recortes/medio {…, origen, id}` (copia música o un sonido
  * a `audio/` del proyecto; con `origen: 'imagen'`, una foto de «Mis imágenes» a `imagenes/`, Spec 15.I) y `POST
  * /api/recortes/importar?…&nombre=` (un audio, un video o una foto de la computadora, cuerpo crudo → `MedioImportado`).
- * `GET /api/recortes?…&abrir=1`, la primera lectura al abrir el proyecto, borra las copias que ya nadie usa.
+ * `GET /api/recortes?…&abrir=1`, la primera lectura al abrir el proyecto, borra las copias que ya nadie usa. Las que manda
+ * «Usar en video» (`/api/recortes/enviadas*`, `server/recortes/usar-en-video.ts`) se quedan hasta que se quitan.
  *
  * La portada (Spec 15.B.1, `skills/video-base/PORTADA.md`): el GET trae `portada` (si hay, su dirección con versión, y si
  * el video es vertical). `GET /api/recortes/portada?…` la sirve; `POST /api/recortes/portada?…` (una imagen, cuerpo
@@ -70,6 +71,7 @@ import { aLaPapelera, copiarA, guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
 import type { Sessions } from './sessions.ts'
+import { usarEnVideoApi } from './recortes/usar-en-video.ts'
 import {
   calcularPosiciones,
   normalizarAudioPistas,
@@ -565,6 +567,20 @@ export function recortes(
       servir(req, res, ruta, 'no-cache')
       return true
     }
+    // «Usar en video»: las imágenes de la biblioteca que la persona manda a un video.
+    if (url.pathname.startsWith('/api/recortes/enviadas'))
+      return usarEnVideoApi(req, res, url, {
+        app,
+        cards: cards(),
+        sessions,
+        proyectoDe: proyectoDePeticion,
+        seAbre: tieneFuentesProyecto,
+        videosDe: videosSueltos,
+        carpetaDelVideo,
+        exportando: (proyecto) => exportando.has(proyecto),
+        avisar: (proyecto) =>
+          avisar?.({ type: 'recortes', proyecto, evento: 'timeline', huella: huellaGuardada(proyecto) })
+      })
     // Importar de la computadora: el cuerpo crudo, como «Añadir música». Un audio a `audio/`; un video a `videos/` y una
     // foto a `imagenes/`, que la interfaz pone en la pista principal (Spec 15.I).
     if (url.pathname === '/api/recortes/importar' && req.method === 'POST') {

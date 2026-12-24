@@ -1,14 +1,20 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { fila } from './medios.ts'
 
 /**
  * Las miniaturas de las imágenes que el panel de etapas enseña en rejilla. Una captura de página entera mide 1200×40 000
  * px: sesenta de ellas son más de un giga al decodificarlas, y el navegador se traba al dibujarlas en cuadritos de 120 px.
  * FFmpeg saca de cada una, una sola vez, el mismo recorte 4:3 del centro que dibujaba la rejilla, en WebP (que guarda la
  * transparencia de un recorte), y queda en `data/miniaturas`. Si FFmpeg falla, se sirve la imagen entera.
+ *
+ * La galería del estudio de Imágenes usa `reducida`: la imagen entera, con su proporción, en `LADO` px por su lado
+ * largo, guardada junto a las imágenes con el nombre de cada una (`data/imagenes/miniaturas/<id>.webp`). Se rehace si la
+ * imagen es más nueva que ella y se borra con la imagen (`quitar`).
  */
 
 const execFileP = promisify(execFile)
@@ -18,35 +24,72 @@ const ANCHO = 640
 const ALTO = 480
 /** Al arrancar se borran las de hace más de un mes, y lo que quedó a medias. La que se vuelva a pedir se rehace. */
 const VIDA = 30 * 24 * 3600 * 1000
-/** Cuántos FFmpeg a la vez: la primera vez llegan decenas, y un render puede estar ocupando la máquina. */
-const A_LA_VEZ = 3
+/**
+ * Cuántos FFmpeg a la vez, entre todas las carpetas de miniaturas: la primera vez llegan decenas, y un render puede estar
+ * ocupando la máquina.
+ */
+const turno = fila(3)
+/** El lado largo de las miniaturas de la galería del estudio: nítida en una celda de unos 240 px con la pantalla al 200 %. */
+const LADO = 480
 
-export function miniaturas(dir: string) {
+/**
+ * Las miniaturas que se guardan en `dir`. Al arrancar se borran las de más de `vida` ms (las del estudio no caducan: se
+ * borran con su imagen).
+ */
+export function miniaturas(dir: string, vida = VIDA) {
   try {
-    for (const f of readdirSync(dir)) if (f.startsWith('_') || Date.now() - statSync(join(dir, f)).mtimeMs > VIDA) rmSync(join(dir, f), { force: true })
+    for (const f of readdirSync(dir))
+      if (f.startsWith('_') || Date.now() - statSync(join(dir, f)).mtimeMs > vida) rmSync(join(dir, f), { force: true })
   } catch {}
 
   // Dos peticiones de la misma esperan al mismo FFmpeg.
   const enCurso = new Map<string, Promise<string>>()
-  let libres = A_LA_VEZ
-  const turnos: (() => void)[] = []
 
-  async function hacer(origen: string, destino: string, filtro: string) {
-    if (!libres) await new Promise<void>((r) => turnos.push(r))
-    else libres--
-    try {
+  const hacer = (origen: string, destino: string, filtro: string) =>
+    turno(async () => {
       mkdirSync(dir, { recursive: true })
       // Con otro nombre mientras se escribe: si el servidor se cae a medias, no queda una miniatura rota.
       const tmp = join(dir, `_${Math.random().toString(36).slice(2)}.webp`)
       // Un hilo cada uno: para un solo cuadro, repartirlo entre todos los núcleos tarda más (106 ms frente a 84 en un 1080p) y
       // le quita la máquina a la interfaz mientras se hacen las de una galería entera.
-      await execFileP('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-threads', '1', '-filter_threads', '1', '-i', origen, '-vf', filtro, '-frames:v', '1', '-c:v', 'libwebp', '-threads', '1', '-quality', '80', tmp], { timeout: 30_000 })
+      await execFileP(
+        'ffmpeg',
+        [
+          '-nostdin',
+          '-v',
+          'error',
+          '-y',
+          '-threads',
+          '1',
+          '-filter_threads',
+          '1',
+          '-i',
+          origen,
+          '-vf',
+          filtro,
+          '-frames:v',
+          '1',
+          '-c:v',
+          'libwebp',
+          '-threads',
+          '1',
+          '-quality',
+          '80',
+          tmp
+        ],
+        { timeout: 30_000 }
+      )
       renameSync(tmp, destino)
-    } finally {
-      const siguiente = turnos.shift()
-      if (siguiente) siguiente()
-      else libres++
+    })
+
+  function unaVez(origen: string, destino: string, filtro: string): Promise<string> {
+    let hecha = enCurso.get(destino)
+    if (!hecha) {
+      hecha = hacer(origen, destino, filtro).then(() => destino)
+      enCurso.set(destino, hecha)
+      hecha.finally(() => enCurso.delete(destino)).catch(() => {})
     }
+    return hecha
   }
 
   /**
@@ -55,15 +98,12 @@ export function miniaturas(dir: string) {
    */
   async function hecho(file: string, filtro: string, clave: string): Promise<string> {
     const st = statSync(file)
-    const destino = join(dir, `${createHash('sha1').update(`${file}|${st.mtimeMs}|${st.size}|${clave}`).digest('hex').slice(0, 16)}.webp`)
+    const destino = join(
+      dir,
+      `${createHash('sha1').update(`${file}|${st.mtimeMs}|${st.size}|${clave}`).digest('hex').slice(0, 16)}.webp`
+    )
     if (existsSync(destino)) return destino
-    let hecha = enCurso.get(destino)
-    if (!hecha) {
-      hecha = hacer(file, destino, filtro).then(() => destino)
-      enCurso.set(destino, hecha)
-      hecha.finally(() => enCurso.delete(destino)).catch(() => {})
-    }
-    return hecha
+    return unaVez(file, destino, filtro)
   }
 
   /**
@@ -75,13 +115,31 @@ export function miniaturas(dir: string) {
 
   return {
     /** La miniatura de una imagen: su recorte 4:3 del centro. */
-    miniatura: (file: string) => hecho(file, `scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO}`, `${ANCHO}x${ALTO}`),
+    miniatura: (file: string) =>
+      hecho(
+        file,
+        `scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO}`,
+        `${ANCHO}x${ALTO}`
+      ),
     cuadro: proporcion,
     /**
      * Una foto con su proporción real, para la previa de un post de Facebook: la tarjeta enseña el post como se verá en
      * el feed, no un recorte. Comparte el trabajo de `cuadro` (mismo filtro y misma clave).
      */
-    previa: proporcion
+    previa: proporcion,
+    /**
+     * La miniatura de `file` para una galería: entera, con su proporción, en `LADO` px por su lado largo (nunca más
+     * grande que el original), guardada como `<nombre>.webp`. Si la imagen cambió después, se rehace en el mismo sitio.
+     */
+    async reducida(file: string, nombre: string): Promise<string> {
+      const destino = join(dir, `${nombre}.webp`)
+      const [imagen, hecha] = await Promise.all([stat(file), stat(destino).catch(() => null)])
+      if (hecha && hecha.mtimeMs >= imagen.mtimeMs) return destino
+      const filtro = `scale=w='min(${LADO},iw)':h='min(${LADO},ih)':force_original_aspect_ratio=decrease`
+      return unaVez(file, destino, filtro)
+    },
+    /** Borra la miniatura `<nombre>.webp` de `reducida`, cuando se borra su imagen. */
+    quitar: (nombre: string) => rm(join(dir, `${nombre}.webp`), { force: true })
   }
 }
 

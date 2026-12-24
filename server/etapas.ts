@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import {
   closeSync,
-  createReadStream,
   existsSync,
   fstatSync,
   globSync,
@@ -44,7 +43,16 @@ import { z } from 'zod'
 import { cuerpo, json } from './http.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
+import {
+  type Apartadero,
+  deChats,
+  limpiarNombre,
+  type Nombres,
+  PedidoNombre,
+  PedidoToken
+} from './papelera-imagenes.ts'
 import type { Espera } from './espera.ts'
+import { servir } from './servir.ts'
 import { edicionEscrita, motorDe, servirMotor, servirOnda } from './motor.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
 import { tamImagen } from './tamano-imagen.ts'
@@ -68,32 +76,13 @@ import type { Sessions } from './sessions.ts'
 import { anotar } from './telemetria.ts'
 import { rutaPython } from './medios.ts'
 
+export { servir }
+
 /**
  * El avance de una sesión para el estudio de video, leído de los archivos que deja el agente, no de lo que dice. Las etapas
  * las declara la card en `cards.json`. Quitarlo es borrar este archivo y `web/src/Etapas.*`, y las líneas marcadas
  * «panel de etapas».
  */
-
-const TYPES: Record<string, string> = {
-  ...IMAGE_TYPES,
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.wav': 'audio/wav',
-  '.mp3': 'audio/mpeg',
-  '.md': 'text/markdown; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-  // La vista en vivo del editor es una página con su script, que carga además lo que tenga al lado.
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2'
-}
 
 /** Para avisar a la interfaz por el WebSocket (`broadcast` de server/index.ts). */
 type Avisar = (msg: ServerPush) => void
@@ -313,6 +302,8 @@ function otraVersion(meta: SessionMeta, sessions: Sessions): { antes: string; nu
 
 /** `POST /api/piezas/borrar`. */
 const PedidoBorrar = z.object({ ruta: z.string().optional() })
+/** `POST /api/piezas/nombre`: el nombre nuevo de una imagen de un chat. */
+const PedidoNombreDeChat = PedidoNombre.extend({ ruta: z.string() })
 /** `POST /api/musica/categoria`. */
 const PedidoCategoria = z.object({ pista: z.string(), categoria: z.string() })
 /** `POST /api/piezas/video`: «Pasar a video», con su música, su duración y su movimiento. */
@@ -347,11 +338,16 @@ export async function piezasApi(
   marcas?: (videos: VideoHecho[]) => Promise<MarcasDeRedes | undefined>,
   cuadro?: (video: string) => Promise<string>,
   miniatura?: (imagen: string) => Promise<string>,
-  previa?: (imagen: string) => Promise<string>
+  previa?: (imagen: string) => Promise<string>,
+  imagenes: { apartadas: Apartadero; nombres: Nombres } = deChats
 ): Promise<boolean> {
   if (url.pathname === '/api/piezas' && req.method === 'GET') {
     const porRuta = new Map<string, Pieza>()
-    for (const c of cards) for (const p of piezasDe(c, sessions)) if (!porRuta.has(p.ruta)) porRuta.set(p.ruta, p)
+    const nombres = imagenes.nombres.todos()
+    for (const c of cards)
+      for (const p of piezasDe(c, sessions))
+        if (!porRuta.has(p.ruta))
+          porRuta.set(p.ruta, p.tipo === 'imagen' && nombres[p.ruta] ? { ...p, titulo: nombres[p.ruta] } : p)
     const piezas = [...porRuta.values()].sort((a, b) => b.t - a.t)
     return json(res, 200, { piezas, redes: await marcas?.(deTipo(piezas, 'video')) } satisfies PiezasDeTodos)
   }
@@ -376,13 +372,23 @@ export async function piezasApi(
     return servir(req, res, file, nocache)
   }
   // El ✕ de una pieza terminada: su archivo va a la Papelera; lo demás de su carpeta se queda. No si un agente trabaja en
-  // ella, ni, en un video, si espera en la cola de una red (fallaría sin archivo): ahí se descarta antes.
+  // ella, ni, en un video, si espera en la cola de una red (fallaría sin archivo): ahí se descarta antes. Una imagen no va
+  // directa: se aparta para «Deshacer» (`server/papelera-imagenes.ts`) y su video, si lo tiene, se queda en «Mis videos».
   if (url.pathname === '/api/piezas/borrar' && req.method === 'POST') {
     const { ruta = '' } = await cuerpo(req, PedidoBorrar)
     const pieza = cards.flatMap((c) => piezasDe(c, sessions)).find((p) => p.ruta === ruta)
     if (!pieza) return json(res, 404, { error: 'Esa pieza ya no está.' })
     if (trabajaEnPieza(cards, sessions, ruta))
       return json(res, 409, { error: 'Un agente trabaja en su carpeta. Espera a que termine.' })
+    if (pieza.tipo === 'imagen') {
+      const raiz = cards.find((c) => c.id === pieza.cardId)?.cwd ?? dirname(ruta)
+      try {
+        const token = imagenes.apartadas.apartar(raiz, [ruta], () => imagenes.nombres.quitar(ruta))
+        return json(res, 200, { ok: true, deshacer: token })
+      } catch {
+        return json(res, 409, { error: 'No pude moverla: puede que otro programa la tenga abierta.' })
+      }
+    }
     const ps = pieza.tipo === 'video' ? ((await marcas?.([pieza]))?.publicaciones[ruta] ?? []) : []
     if (ps.some((p) => p.estado === 'cola' || p.estado === 'subiendo'))
       return json(res, 409, {
@@ -404,6 +410,30 @@ export async function piezasApi(
       if (suyos.length) await aLaPapelera(suyos)
     }
     return json(res, 200, { ok: true })
+  }
+  // «Deshacer» de una imagen apartada: vuelve a su sitio, igual que estaba. 410 si ya se fue a la papelera.
+  if (url.pathname === '/api/piezas/deshacer' && req.method === 'POST') {
+    const { token } = await cuerpo(req, PedidoToken)
+    try {
+      if (!imagenes.apartadas.devolver(token)) return json(res, 410, { error: 'Ya está en la papelera de tu sistema.' })
+    } catch (err) {
+      return json(res, 409, { error: mensaje(err) })
+    }
+    return json(res, 200, { ok: true })
+  }
+  // El aviso venció o la página se fue: lo apartado va ya a la papelera del sistema.
+  if (url.pathname === '/api/piezas/soltar' && req.method === 'POST') {
+    await imagenes.apartadas.soltar((await cuerpo(req, PedidoToken)).token)
+    return json(res, 200, { ok: true })
+  }
+  // Renombrar una imagen de un chat: solo el nombre que se enseña (`data/imagenes-nombres.json`), nunca el archivo.
+  if (url.pathname === '/api/piezas/nombre' && req.method === 'POST') {
+    const d = await cuerpo(req, PedidoNombreDeChat)
+    const nombre = limpiarNombre(d.nombre)
+    if (typeof nombre !== 'string') return json(res, 400, nombre)
+    if (!imagenPieza(cards, sessions, d.ruta)) return json(res, 404, { error: 'Esa imagen ya no está.' })
+    imagenes.nombres.poner(d.ruta, nombre)
+    return json(res, 200, { ok: true, nombre })
   }
   // La biblioteca de música de `data/musica/` para «Pasar a video»: la lista, y la previa de una pista recortada a
   // los segundos elegidos (lo que sonaría en el video).
@@ -509,10 +539,16 @@ export function piezasDe(card: Card, sessions: Sessions): Pieza[] {
 /**
  * La imagen terminada con esa ruta, si sigue en la galería: lo único del disco que se puede adjuntar a un hilo desde
  * «Mis imágenes» (`POST /api/piezas/adjuntar`). Al ser pieza, su carpeta ya pasó el mismo candado que `/archivo`.
+ * Si se renombró, lleva su nombre nuevo, como en la galería.
  */
-export function imagenPieza(cards: Card[], sessions: Sessions, ruta: string): ImagenHecha | undefined {
+export function imagenPieza(
+  cards: Card[],
+  sessions: Sessions,
+  ruta: string,
+  nombres: Nombres = deChats.nombres
+): ImagenHecha | undefined {
   const p = cards.flatMap((c) => piezasDe(c, sessions)).find((x) => x.tipo === 'imagen' && x.ruta === ruta)
-  return p?.tipo === 'imagen' ? p : undefined
+  return p?.tipo === 'imagen' ? { ...p, titulo: nombres.de(ruta) || p.titulo } : undefined
 }
 
 /** Si el archivo está dentro de las carpetas de una card que produce piezas (o de sus `videosExtra`): lo único que se
@@ -1505,69 +1541,4 @@ export async function etapasApi(
     return servir(req, res, mini)
   }
   return servir(req, res, file, vivo ? 'no-cache' : undefined, url.searchParams.get('descarga') ?? undefined)
-}
-
-/**
- * Manda un archivo del disco. Los videos se piden por tramos para poder adelantarlos. Va con su fecha y su huella (tamaño
- * y fecha al milisegundo, como nginx): con `no-cache`, el navegador pregunta cada vez si cambió y, si no, se le contesta
- * 304 sin volver a mandarlo. La vista en vivo carga así cientos de MB de `public/` sin bajarlos en cada recarga. Con
- * `descarga`, el navegador lo guarda con ese nombre en vez de abrirlo.
- */
-export function servir(
-  req: IncomingMessage,
-  res: ServerResponse,
-  file: string,
-  cache = 'max-age=31536000, immutable',
-  descarga?: string
-): true {
-  let st: Stats
-  try {
-    st = statSync(file)
-  } catch {
-    return json(res, 404, { error: 'No existe' })
-  }
-  const { size } = st
-  const etag = `"${size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`
-  const fecha = st.mtime.toUTCString()
-  // La ruta lleva `?t=<mtime>`: si el archivo cambia, cambia la URL. La de la vista en vivo no: esa pregunta.
-  const validar = { etag, 'last-modified': fecha, 'cache-control': cache }
-  const tiene = req.headers['if-none-match']
-  if (
-    tiene
-      ? tiene.split(/\s*,\s*/).some((e) => e === '*' || e.replace(/^W\//, '') === etag)
-      : req.headers['if-modified-since'] === fecha
-  ) {
-    res.writeHead(304, validar)
-    res.end()
-    return true
-  }
-  const head: Record<string, string> = {
-    'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
-    'accept-ranges': 'bytes',
-    ...validar
-  }
-  if (descarga) {
-    // Un nombre de archivo, sin rutas ni lo que Windows no deja; las tildes van aparte, que la cabecera es ASCII.
-    const nombre = basename(descarga.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '-')) || basename(file)
-    head['content-disposition'] =
-      `attachment; filename="${nombre.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nombre)}`
-  }
-  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
-  // Un tramo de lo que el navegador ya tiene a medias (`If-Range`) solo vale si el archivo no cambió; si cambió, va entero.
-  const otro = req.headers['if-range'] && req.headers['if-range'] !== etag && req.headers['if-range'] !== fecha
-  if (!range || (!range[1] && !range[2]) || otro) {
-    res.writeHead(200, { ...head, 'content-length': size })
-    createReadStream(file).pipe(res)
-    return true
-  }
-  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
-  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
-  if (start > end) {
-    res.writeHead(416, { 'content-range': `bytes */${size}` })
-    res.end()
-    return true
-  }
-  res.writeHead(206, { ...head, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${size}` })
-  createReadStream(file, { start, end }).pipe(res)
-  return true
 }

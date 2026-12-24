@@ -7,6 +7,8 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import { moverProyectos } from '../borrar-hilo.ts'
+import { servir } from '../servir.ts'
+import { miniaturas } from '../miniaturas.ts'
 import type { McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Browser } from 'playwright-core'
 import {
@@ -64,6 +66,14 @@ import {
 } from '../../shared/estilos-imagen.ts'
 import { z } from 'zod'
 import { guardar } from '../disco.ts'
+import {
+  type Apartadero,
+  apartadero,
+  limpiarNombre,
+  NOMBRE_MAXIMO,
+  PedidoNombre,
+  PedidoToken
+} from '../papelera-imagenes.ts'
 import { cuerpo, json } from '../http.ts'
 import { almacenFlow, dia, NADA, sumar } from './almacen.ts'
 import { type CuentaFlow, cuentasFlow, nombreNavegador } from './cuentas.ts'
@@ -129,6 +139,10 @@ import { IDIOMA } from '../../shared/idioma.ts'
  * dichos en el pedido; también una imagen tuya, subida con `/api/flow/estudio/subir`. Con un modelo de «Prompt», un
  * agente escribe antes el pedido (`preparar`) y el estudio lo guarda como un chat de la imagen (`hilo-imagen.ts`). Todo
  * queda en `data/imagenes`: la imagen, su `.huella` y sus datos en un `.json`. Hasta `LIMITE_ESTUDIO` pedidos a la vez.
+ * La galería pide páginas (`?antes=<id>&n=<cuántas>`, por id: una imagen nueva o una borrada no hace saltar ni repetir
+ * ninguna) con el total, y cada imagen en pequeño (`/api/flow/estudio/<id>?mini`, un WebP hecho una vez y guardado en
+ * `data/imagenes/miniaturas`, que se aparta con ella al borrarla). La imagen entera queda para el editor y las
+ * descargas. Borrar aparta, con «Deshacer», y renombrar guarda `nombre` en su `.json` (`server/papelera-imagenes.ts`).
  */
 
 type Trabajo = TrabajoFlow & {
@@ -198,6 +212,8 @@ type EncargoImagen = ImagenEstudio & {
   paso?: PasoImagen
 }
 const ID_IMAGEN = /^\d{13}-[a-f0-9]{12}$/
+/** Cuántas imágenes del estudio van por página si no se pide otro número: las 60 de siempre. */
+const PAGINA_ESTUDIO = 60
 const MAX_SUBIDA = 25 * 1024 * 1024
 
 /** El ancho y el alto de un PNG o de un JPEG, leídos de sus cabeceras (sin decodificarlo). */
@@ -302,8 +318,8 @@ const ImagenAVideo = z.object({
   volumen: z.number().optional()
 })
 
-/** `POST /api/flow/estudio/subir`: la ruta de la imagen ya subida a `data/attachments`. */
-const ImagenSubida = z.object({ ruta: z.string() })
+/** `POST /api/flow/estudio/subir`: la ruta de la imagen ya subida a `data/attachments` y, si lo trae, su nombre. */
+const ImagenSubida = z.object({ ruta: z.string(), nombre: z.string().optional() })
 
 /** `POST /api/flow/ajustes`: lo que cambia; lo que no viene se queda como estaba. */
 const AjustesFlow = z.object({
@@ -349,9 +365,11 @@ function describirMarca(m: MarcaImagen, i: number): string {
   return `Zona ${i + 1}: ${zona} ${instruccion}`.trimEnd()
 }
 
-export function flow(app: string, google: Google, motores?: MotoresEstudio) {
+export function flow(app: string, google: Google, motores?: MotoresEstudio, apartadas: Apartadero = apartadero()) {
   const carpeta = join(app, 'data', 'flow')
   const estudio = join(app, 'data', 'imagenes')
+  // Las miniaturas de la galería: no caducan, se borran con su imagen.
+  const minis = miniaturas(join(estudio, 'miniaturas'), Number.POSITIVE_INFINITY)
   const metadatosEstudio = new Map<string, ImagenEstudio>()
   async function leerImagenEstudio(nombre: string) {
     const cache = metadatosEstudio.get(nombre)
@@ -385,6 +403,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
     return base
   }
   const encargos = new Map<string, EncargoImagen>()
+  /** El id de cada imagen apartada por su token, para devolverla entera a la galería al deshacer. */
+  const apartadasPorToken = new Map<string, string>()
   let procesandoEstudio = false
   const estudioOcupado = () => procesandoEstudio || [...encargos.values()].some((p) => p.estado === 'en-fila')
   const descargas = join(carpeta, 'descargas')
@@ -1142,6 +1162,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
         for (const id of plan.ids) {
           metadatosEstudio.delete(id + '.json')
           encargos.delete(id)
+          void minis.quitar(id)
         }
         return movidas.limpiar()
       }
@@ -1279,22 +1300,30 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
       const disponibles = new Set(nombres)
       const completa = (id: string) =>
         disponibles.has(`${id}.jpg.huella`) && disponibles.has(`${id}.jpg`) && disponibles.has(`${id}.json`)
-      const imagenId = new URL(req.url ?? path, 'http://localhost').searchParams.get('imagen')
+      const parametros = new URL(req.url ?? path, 'http://localhost').searchParams
+      const imagenId = parametros.get('imagen')
       const seleccionada =
         imagenId && ID_IMAGEN.test(imagenId) && completa(imagenId) ? leerImagenEstudio(`${imagenId}.json`) : null
+      // Las terminadas, de la más nueva a la más vieja (el id empieza por la hora). La página empieza después de `antes`
+      // aunque ya no exista: así una imagen nueva o una borrada no corre las demás.
+      const ids = nombres
+        .filter((n) => /^\d{13}-[a-f0-9]{12}\.json$/.test(n))
+        .map((n) => n.slice(0, -5))
+        .filter(completa)
+        .sort()
+        .reverse()
+      const antes = parametros.get('antes')
+      const desde = antes && ID_IMAGEN.test(antes) ? ids.findIndex((id) => id < antes) : 0
+      const cuantas = Math.min(Math.max(Math.trunc(Number(parametros.get('n'))) || PAGINA_ESTUDIO, 1), 200)
+      const pagina = desde < 0 ? [] : ids.slice(desde, desde + cuantas)
       const imagenes = await Promise.all(
-        nombres
-          .filter((n) => /^\d{13}-[a-f0-9]{12}\.json$/.test(n))
-          .filter((n) => completa(n.slice(0, -5)))
-          .sort()
-          .reverse()
-          .slice(0, 60)
-          .map((n) => (n === `${imagenId}.json` ? seleccionada : leerImagenEstudio(n)))
+        pagina.map((id) => (id === imagenId ? seleccionada : leerImagenEstudio(`${id}.json`)))
       )
-      const terminadas = new Set(imagenes.flatMap((imagen) => (imagen ? [imagen.id] : [])))
       return json(res, 200, {
         imagenes: imagenes.filter(Boolean),
-        pedidos: pedidos.filter((p) => !terminadas.has(p.id)),
+        total: ids.length,
+        siguiente: desde >= 0 && desde + cuantas < ids.length ? pagina.at(-1) : null,
+        pedidos: pedidos.filter((p) => !completa(p.id)),
         conectado: cuentas().length > 0,
         chatgpt: !!motores,
         recorte: !!motores?.quitarFondo,
@@ -1442,9 +1471,11 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
       }
     }
     // Una imagen que el usuario sube (ya en `data/attachments` por `/api/upload`): entra a la galería como una más, lista
-    // para editarla. Los archivos son los mismos que los de un pedido (`.jpg`, su `.huella` y su `.json`).
+    // para editarla. Los archivos son los mismos que los de un pedido (`.jpg`, su `.huella` y su `.json`). La de un chat
+    // que se abre en el editor trae su título (`nombre`): queda como su nombre, como si la hubieran renombrado, cortado a
+    // `NOMBRE_MAXIMO`; ningún archivo cambia de nombre.
     if (path === '/api/flow/estudio/subir' && metodo === 'POST') {
-      const { ruta } = await cuerpo(req, ImagenSubida)
+      const { ruta, nombre: titulo } = await cuerpo(req, ImagenSubida)
       const archivo = resolve(ruta)
       const relativo = relative(join(app, 'data', 'attachments'), archivo)
       if (!ruta || relativo.startsWith('..') || isAbsolute(relativo))
@@ -1464,12 +1495,17 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
         formato: formatoMasCercano(tamano),
         creada
       }
+      const nombre = (titulo ?? '').replace(/\s+/g, ' ').trim().slice(0, NOMBRE_MAXIMO).trim()
+      if (nombre) imagen.nombre = nombre
       mkdirSync(estudio, { recursive: true })
       guardar(join(estudio, `${id}.jpg`), bytes)
       guardar(join(estudio, `${id}.jpg.huella`), MODELO_SUBIDA)
       guardar(join(estudio, `${id}.json`), JSON.stringify(imagen))
       return json(res, 200, imagen)
     }
+    // Borrar una del estudio aparta sus archivos (la imagen, su `.huella`, su `.json` y su miniatura) para «Deshacer»
+    // (`server/papelera-imagenes.ts`); su video, si se pasó a video, se queda en «Mis videos». Un pedido sin terminar no
+    // tiene nada que deshacer: lo suyo va a la papelera al momento.
     const borrarImagen = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})\/borrar$/.exec(path)
     if (borrarImagen && metodo === 'POST') {
       const id = borrarImagen[1]
@@ -1480,21 +1516,69 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio) {
         })
       if (encargo && encargo.estado !== 'en-fila' && encargo.estado !== 'error')
         return json(res, 409, { error: 'Este pedido ya empezó. Podrás borrarlo cuando termine.' })
-      const datos = join(estudio, `${id}.json`)
       const imagen = join(estudio, `${id}.jpg`)
-      if (!encargo && !existsSync(`${imagen}.huella`))
-        return json(res, 404, { error: 'El pedido ya no está en la galería.' })
-      rmSync(imagen, { force: true })
-      rmSync(`${imagen}.huella`, { force: true })
-      rmSync(datos, { force: true })
+      const terminada = existsSync(`${imagen}.huella`)
+      if (!encargo && !terminada) return json(res, 404, { error: 'El pedido ya no está en la galería.' })
+      let token: string
+      try {
+        token = apartadas.apartar(
+          estudio,
+          [imagen, `${imagen}.huella`, join(estudio, `${id}.json`), join(estudio, 'miniaturas', `${id}.webp`)],
+          () => apartadasPorToken.delete(token)
+        )
+      } catch {
+        return json(res, 409, { error: 'No pude moverla: puede que otro programa la tenga abierta.' })
+      }
+      apartadasPorToken.set(token, id)
       metadatosEstudio.delete(`${id}.json`)
       encargos.delete(id)
+      if (!terminada) {
+        await apartadas.soltar(token)
+        return json(res, 200, { ok: true })
+      }
+      return json(res, 200, { ok: true, deshacer: token })
+    }
+    // «Deshacer»: la apartada vuelve a su sitio, igual que estaba. 410 si ya se fue a la papelera.
+    if (path === '/api/flow/estudio/deshacer' && metodo === 'POST') {
+      const { token } = await cuerpo(req, PedidoToken)
+      try {
+        if (!apartadas.devolver(token)) return json(res, 410, { error: 'Ya está en la papelera de tu sistema.' })
+      } catch (err) {
+        return json(res, 409, { error: mensaje(err) })
+      }
+      const id = apartadasPorToken.get(token)
+      apartadasPorToken.delete(token)
+      return json(res, 200, { ok: true, imagen: id ? await leerImagenEstudio(`${id}.json`) : null })
+    }
+    // El aviso venció o la página se fue: lo apartado va ya a la papelera del sistema.
+    if (path === '/api/flow/estudio/soltar' && metodo === 'POST') {
+      const { token } = await cuerpo(req, PedidoToken)
+      await apartadas.soltar(token)
       return json(res, 200, { ok: true })
+    }
+    // Renombrar: solo el nombre que se enseña, en su `.json`. La imagen no cambia ni de nombre ni de bytes.
+    const renombrar = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})\/nombre$/.exec(path)
+    if (renombrar && metodo === 'POST') {
+      const nombre = limpiarNombre((await cuerpo(req, PedidoNombre)).nombre)
+      if (typeof nombre !== 'string') return json(res, 400, nombre)
+      const datos = `${renombrar[1]}.json`
+      const actual = existsSync(join(estudio, `${renombrar[1]}.jpg.huella`)) ? await leerImagenEstudio(datos) : null
+      if (!actual) return json(res, 404, { error: 'Esa imagen ya no está.' })
+      const imagen: ImagenEstudio = { ...actual, nombre }
+      guardar(join(estudio, datos), JSON.stringify(imagen))
+      metadatosEstudio.delete(datos)
+      return json(res, 200, { ok: true, imagen })
     }
     const foto = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})$/.exec(path)
     if (foto && metodo === 'GET') {
       const ruta = join(estudio, `${foto[1]}.jpg`)
       if (!existsSync(`${ruta}.huella`)) return json(res, 404, { error: 'No encuentro esta imagen.' })
+      // `?mini`: la de la galería. Se revalida por su huella (`no-cache`), así que una imagen rehecha no se queda vieja.
+      // Si FFmpeg falla, va la imagen entera.
+      if (new URL(req.url ?? path, 'http://localhost').searchParams.has('mini')) {
+        const mini = await minis.reducida(ruta, foto[1]).catch(() => null)
+        if (mini) return servir(req, res, mini, 'private, no-cache')
+      }
       const archivo = await open(ruta, 'r').catch(() => null)
       if (!archivo) return json(res, 404, { error: 'No encuentro esta imagen.' })
       try {

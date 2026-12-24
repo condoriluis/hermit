@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { direccionAparte } from '../../shared/aparte'
 import type { Modelo3D } from '../../shared/types'
 
 /**
@@ -9,18 +10,27 @@ import type { Modelo3D } from '../../shared/types'
  *
  * Si se vuelve a armar (cambia su dirección), carga otra vez y se le pide de nuevo lo último.
  *
- * Va en la otra dirección de esta computadora (`127.0.0.1` si Hermit es `localhost`, y al revés), como la vista en vivo
- * del estudio (`Monitor.tsx`): para el navegador es otro sitio y lo carga en su propio proceso, sin trabar la página.
+ * Va en su propia dirección (`shared/aparte.ts`), como la vista en vivo del estudio (`Monitor.tsx`): los modelos los
+ * escribe un agente, y ahí no llegan ni a esta ventana ni a la API. Y para el navegador es otro sitio: lo carga en su
+ * propio proceso, sin trabar la página.
  * Vive fijo en la raíz de la sección y se coloca encima del lugar del modelo en la ficha (`colocar`), sin tapar las
  * botones de la ficha que caen encima (las flechas y, en angosto, cerrar), que quedan fuera de su recorte.
  */
 
 /** En angosto la ficha se desplaza: ahí la rueda la desplaza, y acerca solo con Ctrl (o pellizcando el panel táctil). */
 export const ANGOSTO = '(max-width: 860px)'
-const aparte = (ruta: string) => `${location.protocol}//${location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1'}:${location.port}${ruta}`
+
+/** Su dirección: solo con ella se habla. */
+const origenVisor = () => new URL(direccionAparte('/api/modelos3d/visor', location.port)).origin
 
 /** Lo que dice el visor. */
-export type AvisoVisor = { que: 'hola' | 'listo' | 'falta' | 'toca' | 'tecla' | 'rueda'; id?: string; key?: string; dy?: number }
+const QUE = ['hola', 'listo', 'falta', 'toca', 'tecla', 'rueda'] as const
+export type AvisoVisor = {
+  que: (typeof QUE)[number]
+  id?: string
+  key?: string
+  dy?: number
+}
 
 export interface Visor3D {
   /** Si la biblioteca tiene visor. */
@@ -52,7 +62,7 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
     if (!v) return null
     const u = new URL(v, location.origin)
     u.searchParams.delete('id')
-    return aparte(`${u.pathname}${u.search}`)
+    return direccionAparte(`${u.pathname}${u.search}`, location.port)
   }, [modelos])
   const marco = useRef<HTMLIFrameElement>(null)
   const bordes = useRef<(HTMLSpanElement | null)[]>([])
@@ -69,7 +79,7 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
 
   const enviar = useCallback((m: unknown) => {
     if ((m as { mostrar?: string }).mostrar) ultimo.current = m
-    if (cargado.current) marco.current?.contentWindow?.postMessage(m, '*')
+    if (cargado.current) marco.current?.contentWindow?.postMessage(m, origenVisor())
     else {
       cola.current.push(m)
       setMontado(true)
@@ -84,15 +94,23 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
   // Lo que dice el visor: solo el nuestro.
   useEffect(() => {
     const oir = (e: MessageEvent) => {
-      const d = e.data as AvisoVisor & { visor3d?: boolean }
-      if (!d?.visor3d || e.source !== marco.current?.contentWindow) return
+      if (e.source !== marco.current?.contentWindow || e.origin !== origenVisor()) return
+      const { visor3d, que, id, key, dy } = (e.data ?? {}) as AvisoVisor & { visor3d?: boolean }
+      if (!visor3d || !QUE.includes(que)) return
+      const d: AvisoVisor = {
+        que,
+        id: typeof id === 'string' ? id : undefined,
+        key: typeof key === 'string' ? key : undefined,
+        dy: Number.isFinite(dy) ? dy : undefined
+      }
       // Ya oye: lo guardado; y si no se le pidió nada, un modelo, para que arme su escena y compile lo común.
       if (d.que === 'hola') {
         cargado.current = true
         const guardado = cola.current.splice(0)
-        if (!guardado.some((m) => (m as { mostrar?: string }).mostrar)) guardado.push(ultimo.current ?? (primero.current && { mostrar: primero.current }))
+        if (!guardado.some((m) => (m as { mostrar?: string }).mostrar))
+          guardado.push(ultimo.current ?? (primero.current && { mostrar: primero.current }))
         guardado.unshift({ angosto: matchMedia(ANGOSTO).matches })
-        for (const m of guardado) if (m) marco.current?.contentWindow?.postMessage(m, '*')
+        for (const m of guardado) if (m) marco.current?.contentWindow?.postMessage(m, origenVisor())
         ajustar()
       }
       if (d.que === 'listo' && d.id) setListo((antes) => ({ id: d.id!, n: (antes?.n ?? 0) + 1 }))
@@ -164,9 +182,9 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
       mostrar: (id, azimut) => enviar({ mostrar: id, ...(azimut === undefined ? {} : { azimut }) }),
       girar: (paso) => enviar({ girar: paso }),
       precalentar: (ids) => ids.length && enviar({ precalentar: ids }),
-      pausar: (si) => cargado.current && marco.current?.contentWindow?.postMessage({ pausa: si }, '*'),
+      pausar: (si) => cargado.current && marco.current?.contentWindow?.postMessage({ pausa: si }, origenVisor()),
       colocar,
-      oir: (o) => (oyente.current = o),
+      oir: (o) => (oyente.current = o)
     }),
     [base, enviar, colocar]
   )
@@ -174,7 +192,10 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
   // Su dirección no cambia con el ancho (angosto se le dice aparte): cambiarla lo volvía a cargar y se perdía lo
   // preparado. Solo cambia si se vuelve a armar (otra fecha); entonces carga de nuevo y, al decir `hola`, se le pide
   // otra vez lo último.
-  const src = useMemo(() => base && `${base}${base.includes('?') ? '&' : '?'}angosto=${matchMedia(ANGOSTO).matches ? 1 : 0}`, [base])
+  const src = useMemo(
+    () => base && `${base}${base.includes('?') ? '&' : '?'}angosto=${matchMedia(ANGOSTO).matches ? 1 : 0}`,
+    [base]
+  )
   useLayoutEffect(() => {
     cargado.current = false
   }, [src])
@@ -182,13 +203,25 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
   // le sigue o le precede en la página, la rejilla de atrás: lo atajan dos bordes, que con el visor a la vista devuelven
   // el foco a la ficha (al primero o al último de ella). Dentro del visor, la tecla no llega a su página.
   const borde = (i: number, tecla: string) => (
-    <span ref={(b) => void (bordes.current[i] = b)} className="m3d-visor-borde" tabIndex={-1} onFocus={() => oyente.current?.({ que: 'tecla', key: tecla })} />
+    <span
+      ref={(b) => void (bordes.current[i] = b)}
+      className="m3d-visor-borde"
+      tabIndex={-1}
+      onFocus={() => oyente.current?.({ que: 'tecla', key: tecla })}
+    />
   )
   const iframe =
     src && montado ? (
       <>
         {borde(0, 'Shift+Tab')}
-        <iframe ref={marco} className="m3d-visor oculto" src={src} title="Modelo en 3D" tabIndex={-1} />
+        <iframe
+          ref={marco}
+          className="m3d-visor oculto"
+          src={src}
+          title="Modelo en 3D"
+          tabIndex={-1}
+          sandbox="allow-scripts allow-same-origin"
+        />
         {borde(1, 'Tab')}
       </>
     ) : null
