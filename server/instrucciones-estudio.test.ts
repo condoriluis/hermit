@@ -6,10 +6,10 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
-  rmSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -58,7 +58,8 @@ const { startOpenCode } = await import('./opencode.ts')
 const { startPi } = await import('./pi.ts')
 const { rutaAgente, versionFija } = await import('./agentes.ts')
 const { Sessions } = await import('./sessions.ts')
-test.after(() => rmSync(CASA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+// Sin bloquear: Windows tarda un momento en soltar la carpeta de un programa que acaba de cerrarse.
+test.after(() => rm(CASA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
 
 const nada = () => {}
 
@@ -74,9 +75,10 @@ test('ESTUDIO: 80 palabras como máximo, dice que el bloque son datos y su CONVE
 
 // --- Un test por adaptador ---
 
-/** Un programa de mentira que lee JSON por líneas y apunta en `recibido.jsonl`, en la carpeta del hilo. */
+/** Un programa de mentira que lee JSON por líneas y apunta en `recibido.jsonl`, y su `pid`, en la carpeta del hilo. */
 const APUNTAR = `
-const { appendFileSync } = process.getBuiltinModule('node:fs')
+const { appendFileSync, writeFileSync } = process.getBuiltinModule('node:fs')
+writeFileSync('pid', String(process.pid))
 const apuntar = (x) => appendFileSync('recibido.jsonl', JSON.stringify(x) + '\\n')
 const decir = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 const leer = (oir) => {
@@ -151,6 +153,22 @@ async function recibido(cwd: string): Promise<string> {
   throw new Error('El agente no recibió nada.')
 }
 
+/** Espera a que acabe el programa de mentira: en Windows no se borra la carpeta de uno que aún corre. */
+async function acabado(cwd: string) {
+  const ruta = join(cwd, 'pid')
+  if (!existsSync(ruta)) return
+  const pid = Number(readFileSync(ruta, 'utf8'))
+  for (let i = 0; i < 1000; i++) {
+    try {
+      process.kill(pid, 0)
+    } catch {
+      return
+    }
+    await setTimeout(10)
+  }
+  throw new Error('El programa de mentira sigue abierto tras cerrar su hilo.')
+}
+
 /** Lo que recibe un agente que es un programa, tras un «hola». */
 const porPrograma = (abrir: (opts: AgentOptions) => AgentRun, model: string, preparar: (cwd: string) => void) =>
   async function (estudio?: boolean): Promise<string> {
@@ -162,6 +180,7 @@ const porPrograma = (abrir: (opts: AgentOptions) => AgentRun, model: string, pre
       return await recibido(cwd)
     } finally {
       run.close()
+      await acabado(cwd)
     }
   }
 
