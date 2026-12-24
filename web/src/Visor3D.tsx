@@ -17,10 +17,16 @@ import type { Modelo3D } from '../../shared/types'
 
 /** En angosto la ficha se desplaza: ahí la rueda la desplaza, y acerca solo con Ctrl (o pellizcando el panel táctil). */
 export const ANGOSTO = '(max-width: 860px)'
-const aparte = (ruta: string) => `${location.protocol}//${location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1'}:${location.port}${ruta}`
+const aparte = (ruta: string) =>
+  `${location.protocol}//${location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1'}:${location.port}${ruta}`
 
 /** Lo que dice el visor. */
-export type AvisoVisor = { que: 'hola' | 'listo' | 'falta' | 'toca' | 'tecla' | 'rueda'; id?: string; key?: string; dy?: number }
+export type AvisoVisor = {
+  que: 'hola' | 'listo' | 'falta' | 'toca' | 'tecla' | 'rueda'
+  id?: string
+  key?: string
+  dy?: number
+}
 
 export interface Visor3D {
   /** Si la biblioteca tiene visor. */
@@ -90,7 +96,8 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
       if (d.que === 'hola') {
         cargado.current = true
         const guardado = cola.current.splice(0)
-        if (!guardado.some((m) => (m as { mostrar?: string }).mostrar)) guardado.push(ultimo.current ?? (primero.current && { mostrar: primero.current }))
+        if (!guardado.some((m) => (m as { mostrar?: string }).mostrar))
+          guardado.push(ultimo.current ?? (primero.current && { mostrar: primero.current }))
         guardado.unshift({ angosto: matchMedia(ANGOSTO).matches })
         for (const m of guardado) if (m) marco.current?.contentWindow?.postMessage(m, '*')
         ajustar()
@@ -166,7 +173,7 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
       precalentar: (ids) => ids.length && enviar({ precalentar: ids }),
       pausar: (si) => cargado.current && marco.current?.contentWindow?.postMessage({ pausa: si }, '*'),
       colocar,
-      oir: (o) => (oyente.current = o),
+      oir: (o) => (oyente.current = o)
     }),
     [base, enviar, colocar]
   )
@@ -174,7 +181,10 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
   // Su dirección no cambia con el ancho (angosto se le dice aparte): cambiarla lo volvía a cargar y se perdía lo
   // preparado. Solo cambia si se vuelve a armar (otra fecha); entonces carga de nuevo y, al decir `hola`, se le pide
   // otra vez lo último.
-  const src = useMemo(() => base && `${base}${base.includes('?') ? '&' : '?'}angosto=${matchMedia(ANGOSTO).matches ? 1 : 0}`, [base])
+  const src = useMemo(
+    () => base && `${base}${base.includes('?') ? '&' : '?'}angosto=${matchMedia(ANGOSTO).matches ? 1 : 0}`,
+    [base]
+  )
   useLayoutEffect(() => {
     cargado.current = false
   }, [src])
@@ -182,7 +192,12 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
   // le sigue o le precede en la página, la rejilla de atrás: lo atajan dos bordes, que con el visor a la vista devuelven
   // el foco a la ficha (al primero o al último de ella). Dentro del visor, la tecla no llega a su página.
   const borde = (i: number, tecla: string) => (
-    <span ref={(b) => void (bordes.current[i] = b)} className="m3d-visor-borde" tabIndex={-1} onFocus={() => oyente.current?.({ que: 'tecla', key: tecla })} />
+    <span
+      ref={(b) => void (bordes.current[i] = b)}
+      className="m3d-visor-borde"
+      tabIndex={-1}
+      onFocus={() => oyente.current?.({ que: 'tecla', key: tecla })}
+    />
   )
   const iframe =
     src && montado ? (
