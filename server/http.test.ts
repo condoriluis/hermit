@@ -137,17 +137,26 @@ async function servidor(
   const { port } = server.address() as AddressInfo
   const url = `http://127.0.0.1:${port}`
 
-  /** Manda los trozos; sin `content-length` van por trozos. Falla si la conexión se corta en vez de contestar. */
+  /**
+   * Manda los trozos; sin `content-length` van por trozos. Acaba cuando el cliente leyó la respuesta y terminó de mandar;
+   * falla si la conexión se corta antes de contestar.
+   */
   const subir = (trozos: Buffer[], cabeceras: Record<string, string> = {}) =>
     new Promise<{ status: number; datos: { leido?: unknown; error?: string } }>((ok, mal) => {
-      const pedido = request(url, { method: 'POST', headers: cabeceras }, async (res) => {
-        let texto = ''
-        for await (const trozo of res) texto += trozo
-        ok({ status: res.statusCode ?? 0, datos: JSON.parse(texto) })
+      let texto = ''
+      let leida: IncomingMessage | undefined
+      const pedido = request(url, { method: 'POST', headers: cabeceras }, (res) => {
+        res.on('data', (trozo) => (texto += trozo)).on('error', mal)
+        res.on('end', () => (leida = res))
       })
       abiertas.add(pedido)
-      pedido.on('close', () => abiertas.delete(pedido))
-      pedido.on('error', mal)
+      // Un error tras leer la respuesta (una escritura tardía) ya no cuenta.
+      pedido.on('error', (error) => leida || mal(error))
+      pedido.on('close', () => {
+        abiertas.delete(pedido)
+        if (leida) ok({ status: leida.statusCode ?? 0, datos: JSON.parse(texto) })
+        else mal(new Error('la conexión se cerró sin contestar'))
+      })
       pedido.setTimeout(10_000, () => pedido.destroy(new Error('el servidor no contestó')))
       for (const trozo of trozos) pedido.write(trozo)
       pedido.end()
