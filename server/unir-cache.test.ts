@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { type SpawnSyncReturns, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -449,23 +449,30 @@ test('un cambio solo de la capa rehace los tramos que toca y nada más', { skip:
  * El encoder de hardware en todo el export (Spec 21.E). Aquí no hay GPU: un «FFmpeg de hardware» de mentira corre
  * `unir.py` con `subprocess.Popen` envuelto, apunta los argumentos de cada programa que lanza y, donde va un encoder de
  * hardware, codifica con libx264 en su lugar. Así se ven los argumentos de verdad de cada codificación sin una GPU.
+ *
+ * Cada programa se apunta en su propio archivo (`<pid>-<n>.json` en la carpeta `HERMIT_REGISTRO`), no en uno que todos
+ * alarguen: el export lanza desde varios hilos a la vez, y en Windows añadir al mismo archivo es ir al final y escribir,
+ * en dos pasos, así que dos hilos escribían en el mismo sitio y uno se perdía (#279).
  */
 
 const DRIVER = [
-  'import json, os, runpy, subprocess, sys',
+  'import itertools, json, os, runpy, subprocess, sys',
   'REGISTRO = os.environ["HERMIT_REGISTRO"]',
   '# El n-ésimo tramo por hardware falla (0: ninguno), como una GPU que se queda sin sesiones a mitad.',
   'FALLA = int(os.environ.get("HERMIT_FALLA_EN", "0"))',
   'PROPIAS = {"-rc", "-cq", "-preset", "-global_quality", "-q:v", "-rate_control", "-quality"}',
   'HARDWARE = ("_nvenc", "_qsv", "_videotoolbox", "_mf")',
   'tramos = [0]',
+  '# Un número por programa: `next` de un `count` no lo reparte dos veces aunque lo pidan dos hilos a la vez.',
+  'numeros = itertools.count()',
   'Original = subprocess.Popen',
   'class Popen(Original):',
   '    def __init__(self, args, *a, **k):',
   '        if isinstance(args, (list, tuple)):',
   '            args = [str(x) for x in args]',
-  '            with open(REGISTRO, "a", encoding="utf-8") as f:',
-  '                f.write(json.dumps(args) + "\\n")',
+  '            nombre = f"{os.getpid()}-{next(numeros):06d}.json"',
+  '            with open(os.path.join(REGISTRO, nombre), "x", encoding="utf-8") as f:',
+  '                f.write(json.dumps(args))',
   '            if os.path.basename(args[0]).startswith("ffmpeg") and "-c:v" in args:',
   '                i = args.index("-c:v")',
   '                enc = args[i + 1]',
@@ -499,6 +506,61 @@ function equipoCon(nombre: string): string {
   return appdata
 }
 
+/**
+ * Corre `args` (un script de Python y los suyos) con el FFmpeg de mentira, con lo que apunta en `dir`, y devuelve lo que
+ * dio y los argumentos de cada programa que lanzó.
+ */
+function conDriver(
+  dir: string,
+  args: string[],
+  env: Record<string, string> = {}
+): { r: SpawnSyncReturns<string>; llamadas: string[][] } {
+  const driver = join(carpeta, 'hardware.py')
+  writeFileSync(driver, DRIVER)
+  const registro = join(dir, 'llamadas')
+  rmSync(registro, { recursive: true, force: true })
+  mkdirSync(registro)
+  const r = spawnSync(python, ['-B', '-X', 'utf8', driver, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, HERMIT_REGISTRO: registro, ...env }
+  })
+  // En el orden en que se lanzaron: el nombre lleva el número de cada uno, con ceros delante.
+  const llamadas = readdirSync(registro)
+    .sort()
+    .map((n) => JSON.parse(readFileSync(join(registro, n), 'utf8')) as string[])
+  return { r, llamadas }
+}
+
+// El export lanza programas desde varios hilos a la vez (el audio va junto a los tramos del video). En Windows, varios
+// que añaden al mismo archivo a la vez pueden pisarse y perder una línea (#279): el FFmpeg de mentira no pierde ninguna.
+test('el FFmpeg de mentira apunta cada programa aunque 20 hilos los lancen a la vez', { skip: !hay }, () => {
+  const dir = join(carpeta, 'hilos')
+  mkdirSync(dir, { recursive: true })
+  const script = join(dir, 'hilos.py')
+  writeFileSync(
+    script,
+    [
+      'import subprocess, threading',
+      'def lanzar(h):',
+      '    for i in range(50):',
+      '        try:',
+      '            subprocess.Popen(["no-existe-279", str(h), str(i)])',
+      '        except OSError:',
+      '            pass',
+      'hilos = [threading.Thread(target=lanzar, args=(h,)) for h in range(20)]',
+      'for h in hilos:',
+      '    h.start()',
+      'for h in hilos:',
+      '    h.join()',
+      ''
+    ].join('\n')
+  )
+  const { r, llamadas } = conDriver(dir, [script])
+  assert.equal(r.status, 0, r.stderr)
+  const vistas = new Set(llamadas.map((a) => a.slice(1).join(' ')))
+  assert.equal(vistas.size, 20 * 50, `${20 * 50 - vistas.size} programas sin apuntar`)
+})
+
 type ConHardware = { stdout: string; llamadas: string[][]; mp4: string; hechos: number[]; motivos: string[] }
 
 /** Exporta `dir` en modo post con el FFmpeg de hardware de mentira y el encoder `nombre` en `equipo.json`. */
@@ -511,34 +573,19 @@ function conHardware(
 ): ConHardware {
   writeFileSync(join(dir, 'recortes.json'), JSON.stringify({ version: 2, clips, formato: 'vertical' }))
   rmSync(join(dir, 'revision', 'exportar.clave'), { force: true })
-  const driver = join(carpeta, 'hardware.py')
-  writeFileSync(driver, DRIVER)
-  const registro = join(dir, 'llamadas.jsonl')
-  rmSync(registro, { force: true })
   const mp4 = join(dir, 'out', 'video.mp4')
-  const r = spawnSync(
-    python,
+  const { r, llamadas } = conDriver(
+    dir,
     [
-      ...['-B', '-X', 'utf8', driver, unir, 'video', '--estilo', 'prueba', '--en', dir, '--formato', 'vertical'],
+      ...[unir, 'video', '--estilo', 'prueba', '--en', dir, '--formato', 'vertical'],
       ...['--resolucion', '720p', '--post', '--fuentes', join(dir, 'fuentes.json'), '--salida', mp4, ...extra]
     ],
-    {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        APPDATA: equipoCon(nombre),
-        HERMIT_REGISTRO: registro,
-        HERMIT_FALLA_EN: String(falla)
-      }
-    }
+    { APPDATA: equipoCon(nombre), HERMIT_FALLA_EN: String(falla) }
   )
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
   return {
     stdout: r.stdout,
-    llamadas: readFileSync(registro, 'utf8')
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l) as string[]),
+    llamadas,
     mp4: createHash('md5').update(readFileSync(mp4)).digest('hex'),
     hechos: [...r.stdout.matchAll(/^Tramo (\d+) de \d+/gm)].map((m) => Number(m[1])),
     motivos: [...r.stdout.matchAll(/^Tramo \d+ de \d+ \(cuadros \d+-\d+\): se hace; (.+)$/gm)].map((m) => m[1])

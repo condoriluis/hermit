@@ -26,8 +26,19 @@
  * - `PUT /comunidad/archivo`, con el archivo de cuerpo y su `content-type`: una imagen o un video (sus primeros
  *   segundos, que recorta `server/comunidad.ts`; el entero se enlaza en el texto). Da su llave.
  */
-import type { AdjuntoComunidad, Autor, AvisoComunidad, CategoriaComunidad, ComentarioComunidad, FeedComunidad, PublicacionComunidad, RoadmapComunidad } from '../../shared/types.ts'
-import { CLAVE, EQUIPO, cupo, esFundador, liberar, type Env, type Fila, Rechazo, cuerpo, iguales, json, letras, servir, vigencia } from './index.ts'
+import type {
+  AdjuntoComunidad,
+  Autor,
+  AvisoComunidad,
+  CategoriaComunidad,
+  ComentarioComunidad,
+  FeedComunidad,
+  PublicacionComunidad,
+  RoadmapComunidad
+} from '../../shared/types.ts'
+import { cupo, DIA, type Env, type Fila, Rechazo, cuerpo, iguales, json } from './comun.ts'
+import { liberar, servir } from './descargas.ts'
+import { CLAVE, EQUIPO, esFundador, letras, vigencia } from './licencias.ts'
 
 export const CATEGORIAS: CategoriaComunidad[] = ['general', 'hice', 'ayuda', 'mejoras', 'anuncios']
 
@@ -65,7 +76,6 @@ const AL_DIA = { publicaciones: 10, comentarios: 100, reportes: 20 }
 export const OCULTAR = 3
 /** Cada cuánto se anota que alguien entró. */
 const VISTO = 10 * 60_000
-const DIA = 24 * 3600_000
 /** Cuánto se guardan los avisos. */
 const AVISOS = 60 * DIA
 
@@ -130,12 +140,15 @@ export async function comunidad(req: Request, env: Env, url: URL): Promise<Respo
     const elegida = METAS.find((m) => m.id === meta)
     if (!elegida) throw new Rechazo(400, 'Esa meta no está en el roadmap.')
     if (elegida.hecha) throw new Rechazo(400, 'Esa meta ya está lista.')
-    await env.DB.prepare('INSERT INTO votos (miembro, meta, creado) VALUES (?, ?, ?) ON CONFLICT (miembro) DO UPDATE SET meta = excluded.meta, creado = excluded.creado')
+    await env.DB.prepare(
+      'INSERT INTO votos (miembro, meta, creado) VALUES (?, ?, ?) ON CONFLICT (miembro) DO UPDATE SET meta = excluded.meta, creado = excluded.creado'
+    )
       .bind(yo.id, meta, new Date().toISOString())
       .run()
     return json(await roadmap(env, yo))
   }
-  if (ruta === '/comunidad/avisos' && req.method === 'GET') return json(await avisos(env, yo, url.searchParams.has('cuenta')))
+  if (ruta === '/comunidad/avisos' && req.method === 'GET')
+    return json(await avisos(env, yo, url.searchParams.has('cuenta')))
   if (ruta === '/comunidad/avisos/leidos' && req.method === 'POST') {
     await env.DB.prepare('UPDATE avisos SET leido = 1 WHERE para = ? AND leido = 0').bind(yo.id).run()
     return json({ ok: true })
@@ -183,23 +196,36 @@ async function quien(req: Request, env: Env): Promise<Miembro> {
     const equipo = req.headers.get('x-hermit-equipo') ?? ''
     const fila =
       CLAVE.test(clave) && EQUIPO.test(equipo)
-        ? await env.DB.prepare('SELECT l.estado, l.pagado_hasta FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE l.clave = ? AND e.equipo = ?')
+        ? await env.DB.prepare(
+            'SELECT l.estado, l.pagado_hasta FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE l.clave = ? AND e.equipo = ?'
+          )
             .bind(clave, equipo)
             .first<Pick<Fila, 'estado' | 'pagado_hasta'>>()
         : null
-    if (!fila || !vigencia(fila, ahora).activa) throw new Rechazo(401, 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.')
+    if (!fila || !vigencia(fila, ahora).activa)
+      throw new Rechazo(401, 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.')
   }
   const m =
-    (await env.DB.prepare(`SELECT m.*, ${INSIGNIA} FROM miembros m JOIN licencias l ON l.clave = m.clave WHERE l.email = (SELECT email FROM licencias WHERE clave = ?) ORDER BY m.creado LIMIT 1`)
+    (await env.DB.prepare(
+      `SELECT m.*, ${INSIGNIA} FROM miembros m JOIN licencias l ON l.clave = m.clave WHERE l.email = (SELECT email FROM licencias WHERE clave = ?) ORDER BY m.creado LIMIT 1`
+    )
       .bind(clave)
-      .first<Miembro>()) ?? (await env.DB.prepare(`SELECT m.*, ${INSIGNIA} FROM miembros m WHERE m.clave = ?`).bind(clave).first<Miembro>())
+      .first<Miembro>()) ??
+    (await env.DB.prepare(`SELECT m.*, ${INSIGNIA} FROM miembros m WHERE m.clave = ?`).bind(clave).first<Miembro>())
   if (m) {
-    if (ahora - Date.parse(m.visto) > VISTO) await env.DB.prepare('UPDATE miembros SET visto = ? WHERE id = ?').bind(new Date(ahora).toISOString(), m.id).run()
+    if (ahora - Date.parse(m.visto) > VISTO)
+      await env.DB.prepare('UPDATE miembros SET visto = ? WHERE id = ?').bind(new Date(ahora).toISOString(), m.id).run()
     return m
   }
   const hoy = new Date(ahora).toISOString()
-  await env.DB.prepare('INSERT INTO miembros (id, clave, creado, visto) VALUES (?, ?, ?, ?) ON CONFLICT (clave) DO NOTHING').bind(nuevoId(), clave, hoy, hoy).run()
-  return (await env.DB.prepare(`SELECT m.*, ${INSIGNIA} FROM miembros m WHERE m.clave = ?`).bind(clave).first<Miembro>())!
+  await env.DB.prepare(
+    'INSERT INTO miembros (id, clave, creado, visto) VALUES (?, ?, ?, ?) ON CONFLICT (clave) DO NOTHING'
+  )
+    .bind(nuevoId(), clave, hoy, hoy)
+    .run()
+  return (await env.DB.prepare(`SELECT m.*, ${INSIGNIA} FROM miembros m WHERE m.clave = ?`)
+    .bind(clave)
+    .first<Miembro>())!
 }
 
 /**
@@ -215,7 +241,11 @@ const nuevoId = () => letras(12).toLowerCase()
 const urlDe = (env: Env, llave: string) => `${env.ORIGEN}/comunidad/archivo/${llave}`
 /** Los adjuntos guardados (JSON), con sus URLs. */
 const conUrls = (env: Env, adjuntos: string): AdjuntoComunidad[] =>
-  (JSON.parse(adjuntos) as Adjunto[]).map((a) => ({ ...a, url: urlDe(env, a.llave), ...(a.poster ? { posterUrl: urlDe(env, a.poster) } : {}) }))
+  (JSON.parse(adjuntos) as Adjunto[]).map((a) => ({
+    ...a,
+    url: urlDe(env, a.llave),
+    ...(a.poster ? { posterUrl: urlDe(env, a.poster) } : {})
+  }))
 const autor = (env: Env, m: Pick<Miembro, 'id' | 'nombre' | 'foto' | 'clave' | 'insignia'>): Autor => ({
   id: m.id,
   nombre: m.nombre,
@@ -224,16 +254,38 @@ const autor = (env: Env, m: Pick<Miembro, 'id' | 'nombre' | 'foto' | 'clave' | '
 })
 const esCreador = (m: Miembro) => m.clave === CREADOR
 /** Lo reportado por `OCULTAR` personas solo lo ven quien lo escribió y el creador. */
-const laVe = (x: { autor: string; reportes: number }, yo: Miembro) => x.reportes < OCULTAR || x.autor === yo.id || esCreador(yo)
+const laVe = (x: { autor: string; reportes: number }, yo: Miembro) =>
+  x.reportes < OCULTAR || x.autor === yo.id || esCreador(yo)
 
 /**
  * Un aviso para `para` de lo que hizo `de`. Nadie se avisa a sí mismo. Con `unaVez`, no se repite (quitar y volver a
  * dar me gusta no avisa dos veces).
  */
-function aviso(env: Env, para: string, de: Miembro, tipo: AvisoComunidad['tipo'], publicacion: string, extra: { comentario?: string; texto?: string; unaVez?: boolean } = {}): D1PreparedStatement[] {
+function aviso(
+  env: Env,
+  para: string,
+  de: Miembro,
+  tipo: AvisoComunidad['tipo'],
+  publicacion: string,
+  extra: { comentario?: string; texto?: string; unaVez?: boolean } = {}
+): D1PreparedStatement[] {
   if (para === de.id) return []
-  const valores = [nuevoId(), para, de.id, tipo, publicacion, extra.comentario ?? null, extra.texto ?? '', new Date().toISOString()]
-  if (!extra.unaVez) return [env.DB.prepare('INSERT INTO avisos (id, para, de, tipo, publicacion, comentario, texto, creado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(...valores)]
+  const valores = [
+    nuevoId(),
+    para,
+    de.id,
+    tipo,
+    publicacion,
+    extra.comentario ?? null,
+    extra.texto ?? '',
+    new Date().toISOString()
+  ]
+  if (!extra.unaVez)
+    return [
+      env.DB.prepare(
+        'INSERT INTO avisos (id, para, de, tipo, publicacion, comentario, texto, creado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(...valores)
+    ]
   return [
     env.DB.prepare(
       'INSERT INTO avisos (id, para, de, tipo, publicacion, comentario, texto, creado) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM avisos WHERE para = ? AND de = ? AND tipo = ? AND publicacion = ? AND comentario IS ?)'
@@ -270,7 +322,13 @@ async function feed(env: Env, yo: Miembro, url: URL): Promise<FeedComunidad> {
     ).bind(ahora, haceUnDia, yo.id, yo.id, yo.id)
   ])
   const filas = pubs.results as unknown as Guardada[]
-  const n = cuentas.results[0] as { miembros: number; activos: number; publicaciones: number; comentarios: number; avisos: number }
+  const n = cuentas.results[0] as {
+    miembros: number
+    activos: number
+    publicaciones: number
+    comentarios: number
+    avisos: number
+  }
   return {
     yo: { ...autor(env, yo), creditos: !!yo.creditos, publicaciones: n.publicaciones, comentarios: n.comentarios },
     miembros: n.miembros,
@@ -288,7 +346,10 @@ async function armar(env: Env, yo: Miembro, filas: Guardada[]): Promise<Publicac
   const ids = filas.map((f) => f.id)
   const marcas = ids.map(() => '?').join(', ')
   const [gustan, comentaron] = await env.DB.batch([
-    env.DB.prepare(`SELECT publicacion FROM likes WHERE miembro = ? AND publicacion IN (${marcas})`).bind(yo.id, ...ids),
+    env.DB.prepare(`SELECT publicacion FROM likes WHERE miembro = ? AND publicacion IN (${marcas})`).bind(
+      yo.id,
+      ...ids
+    ),
     env.DB.prepare(
       `SELECT publicacion, autor FROM (
         SELECT publicacion, autor, ROW_NUMBER() OVER (PARTITION BY publicacion ORDER BY MAX(creada) DESC) AS n
@@ -326,23 +387,36 @@ async function miembros(env: Env, ids: string[]): Promise<Map<string, Autor>> {
   // D1 acepta hasta 100 valores por consulta.
   for (let i = 0; i < unicos.length; i += 90) {
     const parte = unicos.slice(i, i + 90)
-    const { results } = await env.DB.prepare(`SELECT m.id, m.clave, m.nombre, m.foto, ${INSIGNIA} FROM miembros m WHERE m.id IN (${parte.map(() => '?').join(', ')})`).bind(...parte).all<Miembro>()
+    const { results } = await env.DB.prepare(
+      `SELECT m.id, m.clave, m.nombre, m.foto, ${INSIGNIA} FROM miembros m WHERE m.id IN (${parte.map(() => '?').join(', ')})`
+    )
+      .bind(...parte)
+      .all<Miembro>()
     for (const m of results) mapa.set(m.id, autor(env, m))
   }
   return mapa
 }
 
 /** Una publicación, con sus comentarios (del más viejo al más nuevo; las respuestas dicen a cuál responden). */
-async function abrir(env: Env, yo: Miembro, id: string): Promise<{ publicacion: PublicacionComunidad; comentarios: ComentarioComunidad[] }> {
+async function abrir(
+  env: Env,
+  yo: Miembro,
+  id: string
+): Promise<{ publicacion: PublicacionComunidad; comentarios: ComentarioComunidad[] }> {
   const f = await env.DB.prepare('SELECT * FROM publicaciones WHERE id = ?').bind(id).first<Guardada>()
   if (!f || !laVe(f, yo)) throw new Rechazo(404, 'Esa publicación ya no existe.')
   const [todos, gustan] = await env.DB.batch([
     env.DB.prepare(`SELECT * FROM comentarios WHERE publicacion = ? ORDER BY creada LIMIT ${MAX_COMENTARIOS}`).bind(id),
-    env.DB.prepare('SELECT l.comentario FROM likes_comentarios l JOIN comentarios c ON c.id = l.comentario WHERE c.publicacion = ? AND l.miembro = ?').bind(id, yo.id)
+    env.DB.prepare(
+      'SELECT l.comentario FROM likes_comentarios l JOIN comentarios c ON c.id = l.comentario WHERE c.publicacion = ? AND l.miembro = ?'
+    ).bind(id, yo.id)
   ])
   const comentarios = (todos.results as unknown as ComentarioGuardado[]).filter((c) => laVe(c, yo))
   const leGustan = new Set((gustan.results as { comentario: string }[]).map((g) => g.comentario))
-  const autores = await miembros(env, comentarios.map((c) => c.autor))
+  const autores = await miembros(
+    env,
+    comentarios.map((c) => c.autor)
+  )
   const [publicacion] = await armar(env, yo, [f])
   return {
     publicacion,
@@ -353,7 +427,13 @@ async function abrir(env: Env, yo: Miembro, id: string): Promise<{ publicacion: 
   }
 }
 
-function comentarioComo(env: Env, yo: Miembro, c: ComentarioGuardado, a: Autor | undefined, megusta: boolean): ComentarioComunidad {
+function comentarioComo(
+  env: Env,
+  yo: Miembro,
+  c: ComentarioGuardado,
+  a: Autor | undefined,
+  megusta: boolean
+): ComentarioComunidad {
   return {
     id: c.id,
     autor: a ?? { id: c.autor, nombre: '' },
@@ -369,7 +449,10 @@ function comentarioComo(env: Env, yo: Miembro, c: ComentarioGuardado, a: Autor |
 
 /** Lo que se escribe, ya limpio y recortado. */
 function texto(valor: unknown, max: number): string {
-  return String(valor ?? '').replace(/\r\n/g, '\n').trim().slice(0, max)
+  return String(valor ?? '')
+    .replace(/\r\n/g, '\n')
+    .trim()
+    .slice(0, max)
 }
 
 function categoriaDe(valor: unknown, yo: Miembro): CategoriaComunidad {
@@ -391,7 +474,9 @@ export function adjuntosDe(valor: unknown): Adjunto[] {
       {
         tipo,
         llave,
-        ...(tipo === 'video' && typeof poster === 'string' && LLAVE.test(poster) && IMAGEN.test(poster) ? { poster } : {}),
+        ...(tipo === 'video' && typeof poster === 'string' && LLAVE.test(poster) && IMAGEN.test(poster)
+          ? { poster }
+          : {}),
         ...(tipo === 'video' && typeof vertical === 'boolean' ? { vertical } : {})
       }
     ]
@@ -401,7 +486,10 @@ export function adjuntosDe(valor: unknown): Adjunto[] {
 }
 
 /** Las imágenes de un comentario: archivos de la comunidad, sin video y a lo más `FOTOS_COMENTARIO`. */
-export const fotosDeComentario = (valor: unknown): Adjunto[] => adjuntosDe(valor).filter((a) => a.tipo === 'imagen').slice(0, FOTOS_COMENTARIO)
+export const fotosDeComentario = (valor: unknown): Adjunto[] =>
+  adjuntosDe(valor)
+    .filter((a) => a.tipo === 'imagen')
+    .slice(0, FOTOS_COMENTARIO)
 
 /** Sin nombre no se publica ni se comenta: así nadie es «alguien». */
 function sinNombre(yo: Miembro) {
@@ -418,27 +506,33 @@ async function publicar(env: Env, yo: Miembro, c: Record<string, unknown>): Prom
   if (!esCreador(yo) && !(await cupo(env, yo.id, 'publicaciones', AL_DIA.publicaciones)))
     throw new Rechazo(429, `Ya publicaste ${AL_DIA.publicaciones} veces hoy. Mañana sigues.`)
   const ahora = new Date().toISOString()
-  const f: Guardada = { id: nuevoId(), autor: yo.id, categoria, titulo, texto: cuerpoTexto, adjuntos: JSON.stringify(adjuntos), fijada: 0, estado: null, creada: ahora, editada: null, actividad: ahora, comentarios: 0, likes: 0, reportes: 0, ultimo_comentario: null }
+  const f: Guardada = {
+    id: nuevoId(),
+    autor: yo.id,
+    categoria,
+    titulo,
+    texto: cuerpoTexto,
+    adjuntos: JSON.stringify(adjuntos),
+    fijada: 0,
+    estado: null,
+    creada: ahora,
+    editada: null,
+    actividad: ahora,
+    comentarios: 0,
+    likes: 0,
+    reportes: 0,
+    ultimo_comentario: null
+  }
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO publicaciones (id, autor, categoria, titulo, texto, adjuntos, creada, actividad) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(
-      f.id,
-      f.autor,
-      f.categoria,
-      f.titulo,
-      f.texto,
-      f.adjuntos,
-      f.creada,
-      f.actividad
-    ),
+    env.DB.prepare(
+      'INSERT INTO publicaciones (id, autor, categoria, titulo, texto, adjuntos, creada, actividad) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(f.id, f.autor, f.categoria, f.titulo, f.texto, f.adjuntos, f.creada, f.actividad),
     // Un anuncio les llega a todos.
     ...(categoria === 'anuncios'
       ? [
-          env.DB.prepare("INSERT INTO avisos (id, para, de, tipo, publicacion, creado) SELECT lower(hex(randomblob(6))), id, ?, 'anuncio', ?, ? FROM miembros WHERE id != ?").bind(
-            yo.id,
-            f.id,
-            ahora,
-            yo.id
-          )
+          env.DB.prepare(
+            "INSERT INTO avisos (id, para, de, tipo, publicacion, creado) SELECT lower(hex(randomblob(6))), id, ?, 'anuncio', ?, ? FROM miembros WHERE id != ?"
+          ).bind(yo.id, f.id, ahora, yo.id)
         ]
       : [])
   ])
@@ -449,34 +543,35 @@ async function publicar(env: Env, yo: Miembro, c: Record<string, unknown>): Prom
 async function cambiar(env: Env, yo: Miembro, f: Guardada, c: Record<string, unknown>): Promise<PublicacionComunidad> {
   const suya = f.autor === yo.id
   const creador = esCreador(yo)
-  const contenido = c.titulo !== undefined || c.texto !== undefined || c.adjuntos !== undefined || c.categoria !== undefined
+  const contenido =
+    c.titulo !== undefined || c.texto !== undefined || c.adjuntos !== undefined || c.categoria !== undefined
   if (contenido && !suya && !creador) throw new Rechazo(403, 'Solo quien la escribió puede cambiarla.')
-  if ((c.fijada !== undefined || c.estado !== undefined) && !creador) throw new Rechazo(403, 'Eso solo lo hace el creador de Hermit.')
+  if ((c.fijada !== undefined || c.estado !== undefined) && !creador)
+    throw new Rechazo(403, 'Eso solo lo hace el creador de Hermit.')
   const nueva: Guardada = { ...f }
   if (c.categoria !== undefined) nueva.categoria = categoriaDe(c.categoria, yo)
   if (c.titulo !== undefined) nueva.titulo = texto(c.titulo, 140)
   if (c.texto !== undefined) nueva.texto = texto(c.texto, 20_000)
   if (c.adjuntos !== undefined) nueva.adjuntos = JSON.stringify(adjuntosDe(c.adjuntos))
-  if (contenido && !nueva.titulo && !nueva.texto && nueva.adjuntos === '[]') throw new Rechazo(400, 'No puede quedar vacía: bórrala.')
+  if (contenido && !nueva.titulo && !nueva.texto && nueva.adjuntos === '[]')
+    throw new Rechazo(400, 'No puede quedar vacía: bórrala.')
   if (contenido) nueva.editada = new Date().toISOString()
   if (c.fijada !== undefined) nueva.fijada = c.fijada ? 1 : 0
   if (c.estado !== undefined) nueva.estado = c.estado === 'haciendo' || c.estado === 'hecha' ? c.estado : null
   if (nueva.categoria !== 'mejoras') nueva.estado = null
   await env.DB.batch([
-    env.DB.prepare('UPDATE publicaciones SET categoria = ?, titulo = ?, texto = ?, adjuntos = ?, fijada = ?, estado = ?, editada = ? WHERE id = ?').bind(
-      nueva.categoria,
-      nueva.titulo,
-      nueva.texto,
-      nueva.adjuntos,
-      nueva.fijada,
-      nueva.estado,
-      nueva.editada,
-      f.id
-    ),
-    ...(nueva.estado && nueva.estado !== f.estado ? aviso(env, f.autor, yo, 'estado', f.id, { texto: nueva.estado }) : [])
+    env.DB.prepare(
+      'UPDATE publicaciones SET categoria = ?, titulo = ?, texto = ?, adjuntos = ?, fijada = ?, estado = ?, editada = ? WHERE id = ?'
+    ).bind(nueva.categoria, nueva.titulo, nueva.texto, nueva.adjuntos, nueva.fijada, nueva.estado, nueva.editada, f.id),
+    ...(nueva.estado && nueva.estado !== f.estado
+      ? aviso(env, f.autor, yo, 'estado', f.id, { texto: nueva.estado })
+      : [])
   ])
   // Lo que se quitó al editar ya no se usa.
-  await quitarArchivos(env, llavesDe(f.adjuntos).filter((l) => !llavesDe(nueva.adjuntos).includes(l)))
+  await quitarArchivos(
+    env,
+    llavesDe(f.adjuntos).filter((l) => !llavesDe(nueva.adjuntos).includes(l))
+  )
   return (await armar(env, yo, [nueva]))[0]
 }
 
@@ -497,23 +592,40 @@ async function borrar(env: Env, yo: Miembro, f: Guardada): Promise<{ ok: true }>
 }
 
 async function megusta(env: Env, yo: Miembro, f: Guardada): Promise<{ likes: number; megusta: boolean }> {
-  const puesto = await env.DB.prepare('INSERT INTO likes (publicacion, miembro) VALUES (?, ?) ON CONFLICT DO NOTHING').bind(f.id, yo.id).run()
+  const puesto = await env.DB.prepare('INSERT INTO likes (publicacion, miembro) VALUES (?, ?) ON CONFLICT DO NOTHING')
+    .bind(f.id, yo.id)
+    .run()
   const ahora = puesto.meta.changes > 0
   const [, r] = await env.DB.batch([
-    ahora ? aviso(env, f.autor, yo, 'gusta', f.id, { unaVez: true })[0] ?? env.DB.prepare('SELECT 1') : env.DB.prepare('DELETE FROM likes WHERE publicacion = ? AND miembro = ?').bind(f.id, yo.id),
-    env.DB.prepare('UPDATE publicaciones SET likes = (SELECT COUNT(*) FROM likes WHERE publicacion = ?) WHERE id = ? RETURNING likes').bind(f.id, f.id)
+    ahora
+      ? (aviso(env, f.autor, yo, 'gusta', f.id, { unaVez: true })[0] ?? env.DB.prepare('SELECT 1'))
+      : env.DB.prepare('DELETE FROM likes WHERE publicacion = ? AND miembro = ?').bind(f.id, yo.id),
+    env.DB.prepare(
+      'UPDATE publicaciones SET likes = (SELECT COUNT(*) FROM likes WHERE publicacion = ?) WHERE id = ? RETURNING likes'
+    ).bind(f.id, f.id)
   ])
   return { likes: (r.results[0] as { likes: number } | undefined)?.likes ?? 0, megusta: ahora }
 }
 
-async function megustaComentario(env: Env, yo: Miembro, c: ComentarioGuardado): Promise<{ likes: number; megusta: boolean }> {
-  const puesto = await env.DB.prepare('INSERT INTO likes_comentarios (comentario, miembro) VALUES (?, ?) ON CONFLICT DO NOTHING').bind(c.id, yo.id).run()
+async function megustaComentario(
+  env: Env,
+  yo: Miembro,
+  c: ComentarioGuardado
+): Promise<{ likes: number; megusta: boolean }> {
+  const puesto = await env.DB.prepare(
+    'INSERT INTO likes_comentarios (comentario, miembro) VALUES (?, ?) ON CONFLICT DO NOTHING'
+  )
+    .bind(c.id, yo.id)
+    .run()
   const ahora = puesto.meta.changes > 0
   const [, r] = await env.DB.batch([
     ahora
-      ? aviso(env, c.autor, yo, 'gustaComentario', c.publicacion, { comentario: c.id, unaVez: true })[0] ?? env.DB.prepare('SELECT 1')
+      ? (aviso(env, c.autor, yo, 'gustaComentario', c.publicacion, { comentario: c.id, unaVez: true })[0] ??
+        env.DB.prepare('SELECT 1'))
       : env.DB.prepare('DELETE FROM likes_comentarios WHERE comentario = ? AND miembro = ?').bind(c.id, yo.id),
-    env.DB.prepare('UPDATE comentarios SET likes = (SELECT COUNT(*) FROM likes_comentarios WHERE comentario = ?) WHERE id = ? RETURNING likes').bind(c.id, c.id)
+    env.DB.prepare(
+      'UPDATE comentarios SET likes = (SELECT COUNT(*) FROM likes_comentarios WHERE comentario = ?) WHERE id = ? RETURNING likes'
+    ).bind(c.id, c.id)
   ])
   return { likes: (r.results[0] as { likes: number } | undefined)?.likes ?? 0, megusta: ahora }
 }
@@ -524,28 +636,48 @@ async function comentar(env: Env, yo: Miembro, f: Guardada, c: Record<string, un
   const t = texto(c.texto, 5000)
   const fotos = fotosDeComentario(c.adjuntos)
   if (!t && !fotos.length) throw new Rechazo(400, 'Escribe tu comentario o agrega una imagen.')
-  if (!esCreador(yo) && !(await cupo(env, yo.id, 'comentarios', AL_DIA.comentarios))) throw new Rechazo(429, 'Ya comentaste mucho hoy. Mañana sigues.')
+  if (!esCreador(yo) && !(await cupo(env, yo.id, 'comentarios', AL_DIA.comentarios)))
+    throw new Rechazo(429, 'Ya comentaste mucho hoy. Mañana sigues.')
   let padre: ComentarioGuardado | null = null
   if (c.responde) {
-    padre = ID.test(String(c.responde)) ? await env.DB.prepare('SELECT * FROM comentarios WHERE id = ? AND publicacion = ?').bind(String(c.responde), f.id).first<ComentarioGuardado>() : null
+    padre = ID.test(String(c.responde))
+      ? await env.DB.prepare('SELECT * FROM comentarios WHERE id = ? AND publicacion = ?')
+          .bind(String(c.responde), f.id)
+          .first<ComentarioGuardado>()
+      : null
     if (!padre) throw new Rechazo(404, 'El comentario al que respondes ya no existe.')
   }
   const ahora = new Date().toISOString()
   const id = nuevoId()
   const responde = padre ? (padre.responde ?? padre.id) : null
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO comentarios (id, publicacion, autor, texto, creada, responde, adjuntos) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, f.id, yo.id, t, ahora, responde, JSON.stringify(fotos)),
-    env.DB.prepare('UPDATE publicaciones SET comentarios = comentarios + 1, actividad = ?, ultimo_comentario = ? WHERE id = ?').bind(ahora, ahora, f.id),
+    env.DB.prepare(
+      'INSERT INTO comentarios (id, publicacion, autor, texto, creada, responde, adjuntos) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).bind(id, f.id, yo.id, t, ahora, responde, JSON.stringify(fotos)),
+    env.DB.prepare(
+      'UPDATE publicaciones SET comentarios = comentarios + 1, actividad = ?, ultimo_comentario = ? WHERE id = ?'
+    ).bind(ahora, ahora, f.id),
     ...(padre ? aviso(env, padre.autor, yo, 'respondio', f.id, { comentario: id }) : []),
     ...(padre?.autor !== f.autor ? aviso(env, f.autor, yo, 'comento', f.id, { comentario: id }) : [])
   ])
   const adjuntos = conUrls(env, JSON.stringify(fotos))
-  return { id, autor: autor(env, yo), texto: t, creada: ahora, ...(responde ? { responde } : {}), ...(adjuntos.length ? { adjuntos } : {}), likes: 0, megusta: false }
+  return {
+    id,
+    autor: autor(env, yo),
+    texto: t,
+    creada: ahora,
+    ...(responde ? { responde } : {}),
+    ...(adjuntos.length ? { adjuntos } : {}),
+    likes: 0,
+    megusta: false
+  }
 }
 
 /** Las llaves de las imágenes de los comentarios que da `sql` (con `adjuntos`), para borrarlas con ellos. */
 async function llavesDeComentarios(env: Env, sql: string, ...valores: string[]): Promise<string[]> {
-  const { results } = await env.DB.prepare(sql).bind(...valores).all<{ adjuntos: string }>()
+  const { results } = await env.DB.prepare(sql)
+    .bind(...valores)
+    .all<{ adjuntos: string }>()
   return results.flatMap((r) => llavesDe(r.adjuntos))
 }
 
@@ -553,7 +685,12 @@ async function llavesDeComentarios(env: Env, sql: string, ...valores: string[]):
 async function borrarComentario(env: Env, yo: Miembro, c: ComentarioGuardado): Promise<{ ok: true }> {
   if (c.autor !== yo.id && !esCreador(yo)) throw new Rechazo(403, 'Solo quien lo escribió puede borrarlo.')
   const ellos = 'SELECT id FROM comentarios WHERE id = ? OR responde = ?'
-  const fotos = await llavesDeComentarios(env, 'SELECT adjuntos FROM comentarios WHERE id = ? OR responde = ?', c.id, c.id)
+  const fotos = await llavesDeComentarios(
+    env,
+    'SELECT adjuntos FROM comentarios WHERE id = ? OR responde = ?',
+    c.id,
+    c.id
+  )
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM likes_comentarios WHERE comentario IN (${ellos})`).bind(c.id, c.id),
     env.DB.prepare(`DELETE FROM reportes WHERE objeto IN (${ellos})`).bind(c.id, c.id),
@@ -568,44 +705,96 @@ async function borrarComentario(env: Env, yo: Miembro, c: ComentarioGuardado): P
 }
 
 /** Reporta lo de otro, una vez por persona; se le avisa al creador. Con `OCULTAR` reportes deja de verse. */
-async function reportar(env: Env, yo: Miembro, tabla: 'publicaciones' | 'comentarios', x: { id: string; autor: string; publicacion?: string }, c: Record<string, unknown>): Promise<{ ok: true }> {
+async function reportar(
+  env: Env,
+  yo: Miembro,
+  tabla: 'publicaciones' | 'comentarios',
+  x: { id: string; autor: string; publicacion?: string },
+  c: Record<string, unknown>
+): Promise<{ ok: true }> {
   if (x.autor === yo.id) throw new Rechazo(400, 'No puedes reportar lo tuyo: bórralo.')
   const motivo = texto(c.motivo, 300)
   if (!motivo) throw new Rechazo(400, 'Dinos por qué lo reportas.')
-  if (!(await cupo(env, yo.id, 'reportes', AL_DIA.reportes))) throw new Rechazo(429, 'Ya reportaste mucho hoy. Si algo es grave, escríbele al creador.')
-  const puesto = await env.DB.prepare('INSERT INTO reportes (objeto, miembro, motivo, creado) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(x.id, yo.id, motivo, new Date().toISOString()).run()
+  if (!(await cupo(env, yo.id, 'reportes', AL_DIA.reportes)))
+    throw new Rechazo(429, 'Ya reportaste mucho hoy. Si algo es grave, escríbele al creador.')
+  const puesto = await env.DB.prepare(
+    'INSERT INTO reportes (objeto, miembro, motivo, creado) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING'
+  )
+    .bind(x.id, yo.id, motivo, new Date().toISOString())
+    .run()
   if (!puesto.meta.changes) return { ok: true }
   const publicacion = x.publicacion ?? x.id
   await env.DB.batch([
-    env.DB.prepare(`UPDATE ${tabla} SET reportes = (SELECT COUNT(*) FROM reportes WHERE objeto = ?) WHERE id = ?`).bind(x.id, x.id),
+    env.DB.prepare(`UPDATE ${tabla} SET reportes = (SELECT COUNT(*) FROM reportes WHERE objeto = ?) WHERE id = ?`).bind(
+      x.id,
+      x.id
+    ),
     env.DB.prepare(
       "INSERT INTO avisos (id, para, de, tipo, publicacion, comentario, texto, creado) SELECT ?, id, ?, 'reporte', ?, ?, ?, ? FROM miembros WHERE clave = ? AND id != ?"
-    ).bind(nuevoId(), yo.id, publicacion, tabla === 'comentarios' ? x.id : null, motivo, new Date().toISOString(), CREADOR, yo.id)
+    ).bind(
+      nuevoId(),
+      yo.id,
+      publicacion,
+      tabla === 'comentarios' ? x.id : null,
+      motivo,
+      new Date().toISOString(),
+      CREADOR,
+      yo.id
+    )
   ])
   return { ok: true }
 }
 
 /** El creador la revisó y se queda: sus reportes se borran y vuelve a verse. */
-async function revisada(env: Env, yo: Miembro, tabla: 'publicaciones' | 'comentarios', id: string): Promise<{ ok: true }> {
+async function revisada(
+  env: Env,
+  yo: Miembro,
+  tabla: 'publicaciones' | 'comentarios',
+  id: string
+): Promise<{ ok: true }> {
   if (!esCreador(yo)) throw new Rechazo(403, 'Eso solo lo hace el creador de Hermit.')
-  await env.DB.batch([env.DB.prepare('DELETE FROM reportes WHERE objeto = ?').bind(id), env.DB.prepare(`UPDATE ${tabla} SET reportes = 0 WHERE id = ?`).bind(id)])
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM reportes WHERE objeto = ?').bind(id),
+    env.DB.prepare(`UPDATE ${tabla} SET reportes = 0 WHERE id = ?`).bind(id)
+  ])
   return { ok: true }
 }
 
 /** Tus avisos, del más nuevo al más viejo, y cuántos sin leer. Con `soloCuenta`, solo cuántos (para la barra lateral). */
-async function avisos(env: Env, yo: Miembro, soloCuenta: boolean): Promise<{ avisos?: AvisoComunidad[]; sinLeer: number }> {
+async function avisos(
+  env: Env,
+  yo: Miembro,
+  soloCuenta: boolean
+): Promise<{ avisos?: AvisoComunidad[]; sinLeer: number }> {
   const cuenta = env.DB.prepare('SELECT COUNT(*) AS n FROM avisos WHERE para = ? AND leido = 0').bind(yo.id)
   if (soloCuenta) return { sinLeer: (await cuenta.first<{ n: number }>())?.n ?? 0 }
   const [, filas, n] = await env.DB.batch([
-    env.DB.prepare('DELETE FROM avisos WHERE para = ? AND creado < ?').bind(yo.id, new Date(Date.now() - AVISOS).toISOString()),
+    env.DB.prepare('DELETE FROM avisos WHERE para = ? AND creado < ?').bind(
+      yo.id,
+      new Date(Date.now() - AVISOS).toISOString()
+    ),
     env.DB.prepare(
       'SELECT a.*, p.titulo AS titulo, p.texto AS ptexto FROM avisos a LEFT JOIN publicaciones p ON p.id = a.publicacion WHERE a.para = ? ORDER BY a.creado DESC LIMIT 40'
     ).bind(yo.id),
     cuenta
   ])
-  type Fila = { id: string; de: string; tipo: AvisoComunidad['tipo']; publicacion: string; comentario: string | null; texto: string; creado: string; leido: number; titulo: string | null; ptexto: string | null }
+  type Fila = {
+    id: string
+    de: string
+    tipo: AvisoComunidad['tipo']
+    publicacion: string
+    comentario: string | null
+    texto: string
+    creado: string
+    leido: number
+    titulo: string | null
+    ptexto: string | null
+  }
   const lista = filas.results as unknown as Fila[]
-  const autores = await miembros(env, lista.map((a) => a.de))
+  const autores = await miembros(
+    env,
+    lista.map((a) => a.de)
+  )
   return {
     avisos: lista.map((a) => ({
       id: a.id,
@@ -630,16 +819,21 @@ async function perfil(env: Env, yo: Miembro, c: Record<string, unknown>): Promis
     foto = typeof c.foto === 'string' && LLAVE.test(c.foto) && IMAGEN.test(c.foto) ? c.foto : null
     if (c.foto && !foto) throw new Rechazo(400, 'La foto debe ser una imagen.')
   }
-  if (c.creditos === true && yo.insignia !== 'fundador') throw new Rechazo(403, 'Los créditos de la página son de los Fundadores.')
+  if (c.creditos === true && yo.insignia !== 'fundador')
+    throw new Rechazo(403, 'Los créditos de la página son de los Fundadores.')
   const creditos = c.creditos === undefined ? yo.creditos : c.creditos === true ? 1 : 0
-  await env.DB.prepare('UPDATE miembros SET nombre = ?, foto = ?, creditos = ? WHERE id = ?').bind(nombre, foto, creditos, yo.id).run()
+  await env.DB.prepare('UPDATE miembros SET nombre = ?, foto = ?, creditos = ? WHERE id = ?')
+    .bind(nombre, foto, creditos, yo.id)
+    .run()
   if (yo.foto && yo.foto !== foto) await quitarArchivos(env, [yo.foto])
   return { ...autor(env, { ...yo, nombre, foto }), creditos: !!creditos }
 }
 
 /** La votación del roadmap, como la ve `yo`: los votos de cada meta (el de un Fundador vale dos) y el suyo. */
 async function roadmap(env: Env, yo: Miembro): Promise<RoadmapComunidad> {
-  const { results } = await env.DB.prepare(`SELECT v.miembro, v.meta, ${INSIGNIA} FROM votos v JOIN miembros m ON m.id = v.miembro`).all<{ miembro: string; meta: string; insignia: string | null }>()
+  const { results } = await env.DB.prepare(
+    `SELECT v.miembro, v.meta, ${INSIGNIA} FROM votos v JOIN miembros m ON m.id = v.miembro`
+  ).all<{ miembro: string; meta: string; insignia: string | null }>()
   const votos = new Map<string, number>()
   for (const v of results) votos.set(v.meta, (votos.get(v.meta) ?? 0) + (v.insignia === 'fundador' ? 2 : 1))
   const mio = results.find((v) => v.miembro === yo.id)?.meta
@@ -648,7 +842,9 @@ async function roadmap(env: Env, yo: Miembro): Promise<RoadmapComunidad> {
 
 /** Los nombres de los Fundadores que pidieron salir en los créditos de myhermit.vercel.app, del primero al último. */
 export async function creditos(env: Env): Promise<string[]> {
-  const { results } = await env.DB.prepare(`SELECT m.nombre, ${INSIGNIA} FROM miembros m WHERE m.creditos = 1 AND m.nombre != '' ORDER BY m.creado`).all<Pick<Miembro, 'nombre' | 'insignia'>>()
+  const { results } = await env.DB.prepare(
+    `SELECT m.nombre, ${INSIGNIA} FROM miembros m WHERE m.creditos = 1 AND m.nombre != '' ORDER BY m.creado`
+  ).all<Pick<Miembro, 'nombre' | 'insignia'>>()
   return results.filter((m) => m.insignia === 'fundador').map((m) => m.nombre)
 }
 
@@ -658,11 +854,14 @@ function aceptar(contentType: string, bytes: number): { tipo: 'imagen' | 'video'
   const t = TIPOS[ct]
   if (!t) throw new Rechazo(415, 'Solo se suben imágenes (PNG, JPG, WebP, GIF) y videos (MP4, WebM, MOV).')
   if (!bytes) throw new Rechazo(411, 'Falta el tamaño del archivo.')
-  if (bytes > PESO[t.tipo]) throw new Rechazo(413, `${t.tipo === 'video' ? 'El video' : 'La imagen'} pesa más de ${pesoLegible(PESO[t.tipo])}.`)
+  if (bytes > PESO[t.tipo])
+    throw new Rechazo(413, `${t.tipo === 'video' ? 'El video' : 'La imagen'} pesa más de ${pesoLegible(PESO[t.tipo])}.`)
   return { tipo: t.tipo, llave: `${letras(20).toLowerCase()}.${t.ext}`, contentType: ct }
 }
 const pesoLegible = (b: number) => `${b / 1024 ** 2} MB`
-const metadatos = (contentType: string) => ({ httpMetadata: { contentType, cacheControl: 'public, max-age=31536000, immutable' } })
+const metadatos = (contentType: string) => ({
+  httpMetadata: { contentType, cacheControl: 'public, max-age=31536000, immutable' }
+})
 
 /** Una imagen o un video. */
 async function subir(req: Request, env: Env): Promise<{ llave: string; url: string }> {
@@ -688,5 +887,6 @@ function llavesDe(adjuntos: string): string[] {
 
 async function quitarArchivos(env: Env, llaves: string[]) {
   // R2 borra hasta mil de una vez, y una publicación con muchos comentarios con imágenes puede pasar de eso.
-  for (let i = 0; i < llaves.length; i += 1000) await env.DESCARGAS.delete(llaves.slice(i, i + 1000).map((l) => `comunidad/${l}`))
+  for (let i = 0; i < llaves.length; i += 1000)
+    await env.DESCARGAS.delete(llaves.slice(i, i + 1000).map((l) => `comunidad/${l}`))
 }

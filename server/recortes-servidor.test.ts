@@ -3,6 +3,7 @@ import { execFile, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -139,7 +140,45 @@ const duracionDelVideo = async (ruta: string) =>
 const duracion = async (ruta: string) =>
   Math.max(0, Number((await ffprobe(ruta, ['-show_entries', 'format=duration', '-of', 'csv=p=0'])).trim()) || 0)
 
-// Va primero, con todo en frío: lo que el servidor ya midió no cuenta.
+/**
+ * Pasa una vez por las rutas del recorrido (`recorrer`) sobre otro proyecto, de un clip, que luego se borra: el hilo
+ * compila su código, carga lo que carga la primera vez y lanza su primer programa. Eso lo paga una sola vez la app al
+ * abrir el Editor, y en el Mac Intel del CI llegó a 66 ms de CPU de una vez (#279). Lo que el servidor guarda de cada
+ * proyecto (duraciones, tiras, lo medido) va por su ruta: el proyecto de la medida sigue en frío.
+ */
+async function calentar() {
+  const otro = join(dirname(proyecto), 'calentar')
+  for (const n of ['clips/esc-01.mp4', 'audio/musica.wav']) cpSync(join(proyecto, n), join(otro, n))
+  const qo = `proyecto=${encodeURIComponent(otro)}`
+  const bien = async (ruta: string, init?: RequestInit) => {
+    const r = await pedir(ruta, init)
+    assert.equal(r.status, 200, `${ruta}: ${r.cuerpo.toString('utf8').slice(0, 200)}`)
+    return r.cuerpo
+  }
+  try {
+    await bien(`/api/recortes?${qo}`)
+    for (let i = 0; ; i++) {
+      const { fuentes } = JSON.parse((await bien(`/api/recortes/tiras?${qo}`)).toString('utf8'))
+      const f = fuentes['esc-01'] as { v: string; listas: number[]; pendientes: number }
+      if (!f.pendientes) {
+        await bien(`/api/recortes/tiras/hoja?${qo}&v=${f.v}&hoja=${f.listas[0]}`)
+        break
+      }
+      assert.ok(i < 600, 'la tira del proyecto de calentar no termina')
+      await new Promise((listo) => setTimeout(listo, 100))
+    }
+    await bien(`/api/recortes/audios?${qo}`)
+    await bien(`/api/recortes/onda?${qo}&src=audio/musica.wav`)
+    const recortes = { version: 2, clips: { 'esc-01': { desde: 1 } } }
+    await bien('/api/recortes', { method: 'POST', body: JSON.stringify({ proyecto: otro, recortes }) })
+  } finally {
+    rmSync(otro, { recursive: true, force: true })
+  }
+}
+
+// Va primero, con los datos en frío: lo que el servidor ya midió de este proyecto no cuenta. El código sí va caliente
+// (`calentar`): lo que se mide es lo que cada petición detiene al servidor, no lo que cuesta su primera vez en el hilo.
+// Un paso síncrono o un cálculo largo en una ruta se paga en cada petición, y sigue fallando.
 //
 // Lo que detiene al servidor se cuenta en unidades que no cambian con la máquina: con la CPU ocupada por otros (los
 // demás tests de `npm test` corren a la vez), el sistema le quita el núcleo al hilo y el reloj pasaba de 50 ms aunque el
@@ -148,6 +187,7 @@ const duracion = async (ruta: string) =>
 test('atender las peticiones del Editor no detiene el servidor más de 50 ms', { skip: !hayFfmpeg }, async (t) => {
   if (!editor) throw new Error('La API del Editor no arrancó')
   const { pedir } = editor
+  await calentar()
   await pedir('vigilar')
   try {
     const { pasos, total } = await recorrer(base(), proyecto, {

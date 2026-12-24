@@ -2388,10 +2388,17 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     al cuadro más cercano). Sin eso, `overlay` tomaba el cuadro anterior de la capa en 2 de cada 3 cuadros (T2 de la
     auditoría 22.A). El que codifica empieza el tramo en 0 y sus cuadros, ya a `fps`, se juntan
     luego con los de los otros tramos sin recodificar. `al_avanzar(cuadros)` recibe los cuadros ya codificados, unas dos
-    veces por segundo (`-progress` de FFmpeg: solo informa, no cambia lo que sale)."""
+    veces por segundo (`-progress` de FFmpeg: solo informa, no cambia lo que sale).
+
+    La imagen montada sale etiquetada BT.709 (`setparams`, que solo cambia la etiqueta), como la pide el que codifica.
+    Sin etiqueta, Ut Video guarda BT.601, y desde FFmpeg 8 el que codifica negocia el color y convierte de verdad de
+    BT.601 a BT.709: los colores se corrían (#283). La etiqueta va en los cuadros y no como opción del encoder: así el
+    FFmpeg que monta no tiene nada que negociar, y el que codifica recibe ya lo que pide. La capa (RGB) pasa a YUV con
+    esa misma matriz, no con la de por defecto."""
     base = ["ffmpeg", "-nostdin", "-y", "-v", "error"]
+    bt709 = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709"
     montar = subprocess.Popen([*base, *[a for e in entradas for a in ("-i", str(e))], "-filter_complex",
-                               f"{grafo};[vt]settb=1/{m.fps},setpts=N+{t.desde}[vs]", "-map", "[vs]", "-pix_fmt",
+                               f"{grafo};[vt]{bt709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", "-map", "[vs]", "-pix_fmt",
                                "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
     assert montar.stdout is not None
     capa_in: list[str] = []
@@ -2400,8 +2407,10 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
         # cuadro el último de la capa que no pasa de su tiempo; con los dos en la base de 1/fps, el de su mismo cuadro.
         ini = max(0, t.desde - 3)
         capa_in = [*(["-ss", f"{ini / m.fps:.6f}"] if ini else []), "-i", str(capa)]
+        # La capa (RGB) pasa a YUV con la matriz BT.709 del tramo: con la de por defecto (BT.601), sus colores se corrían.
         cuadro = f"settb=1/{m.fps}"
-        imagen = ["-filter_complex", f"[0:v]{cuadro}[v];[1:v]{cuadro}[c];[v][c]overlay=0:0:shortest=1,setpts=PTS-STARTPTS[vout]",
+        rgb = "scale=out_color_matrix=bt709:out_range=tv"
+        imagen = ["-filter_complex", f"[0:v]{cuadro}[v];[1:v]{cuadro},{rgb}[c];[v][c]overlay=0:0:shortest=1,setpts=PTS-STARTPTS[vout]",
                   "-map", "[vout]"]
     elif filtro:
         imagen = ["-filter_complex", f"[0:v]{filtro[-1]},setpts=PTS-STARTPTS[vout]", "-map", "[vout]"]

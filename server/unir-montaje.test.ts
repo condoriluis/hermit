@@ -77,8 +77,8 @@ after(() => {
 /**
  * Un proyecto de `n` clips de `seg` segundos a `fps` cuadros, cada uno con su tono, y su `recortes.json`; lo exporta en
  * modo post y devuelve los cuadros del MP4 (su MD5, en orden) y lo que dura su audio. Con `gris`, los clips van sin
- * color: con FFmpeg 8 el MP4 pasa de BT.601 a BT.709, y ahí la luma de lo que sale toma algo del color, que la cuenta de
- * una transición (hecha sobre la luma) no ve.
+ * color: la cuenta de una transición se hace sobre la luma y no depende de cómo trate el color cada FFmpeg (#283).
+ * `imagen` da otra fuente lavfi para la imagen del clip `i`.
  */
 function exportar(
   nombre: string,
@@ -86,19 +86,15 @@ function exportar(
   seg: number,
   fps: number,
   clips: Record<string, object>,
-  gris = false
+  gris = false,
+  imagen = (i: number) => `testsrc2=size=360x640:rate=${fps}:duration=${seg},hue=h=${i * 50}${gris ? ':s=0' : ''}`
 ): { cuadros: string[]; audio: number; mp4: string } {
   const proyecto = join(carpeta, 'trabajo', nombre)
   mkdirSync(join(proyecto, 'clips'), { recursive: true })
   const ids = Array.from({ length: n }, (_, i) => `esc-${String(i + 1).padStart(2, '0')}`)
   for (const [i, id] of ids.entries())
     ffmpeg(
-      ...[
-        '-f',
-        'lavfi',
-        '-i',
-        `testsrc2=size=360x640:rate=${fps}:duration=${seg},hue=h=${i * 50}${gris ? ':s=0' : ''}`
-      ],
+      ...['-f', 'lavfi', '-i', imagen(i)],
       ...['-f', 'lavfi', '-i', `sine=f=${300 + i * 60}:d=${seg}`],
       ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'],
       join(proyecto, 'clips', `${id}.mp4`)
@@ -2063,3 +2059,50 @@ test('Desvanecer acaba en el final del clip recortado', { skip: !hay }, () => {
   const kfs = keyframesDeAnimacion('desvanecer', 1)
   comoElModelo('anim-desvanecer', kfs, [5, 10, 15, 20, 23], 0.8, { hasta: 0.8 })
 })
+
+/*
+ * El color del export (#283). Cada tramo pasa por Ut Video entre los dos FFmpeg de `hacer_tramo`; Ut Video guarda la
+ * matriz BT.601 si nadie le dice otra, y el que codifica pide BT.709. FFmpeg 6.1 solo cambia la etiqueta; desde el 8
+ * negocia el color y convierte de BT.601 a BT.709 de verdad: los colores saturados se corrían unos niveles de croma.
+ * Aquí se exportan barras de color al mismo tamaño de la salida (la escala no toca nada) y se compara la croma de un
+ * cuadro con la del clip. Con 6.1 la diferencia media es la de la compresión (0,02 niveles); con la conversión, 3,4.
+ */
+
+/** Los planos U y V del cuadro `n` (desde 0) de un MP4 de `ANCHO`×`ALTO` en yuv420p, tal como los guarda el archivo. */
+function croma(mp4: string, n: number): Uint8Array {
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-v', 'error', '-i', mp4, '-vf', `select=eq(n\\,${n})`],
+      ...['-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-']
+    ],
+    { maxBuffer: 64 * 1024 * 1024 }
+  )
+  assert.equal(r.status, 0, r.stderr?.toString())
+  assert.equal(r.stdout.length, (ANCHO * ALTO * 3) / 2, `el cuadro ${n} no tiene ${ANCHO}×${ALTO}`)
+  return new Uint8Array(r.stdout).subarray(ANCHO * ALTO)
+}
+
+for (const [caso, etiqueta] of [
+  ['sin etiqueta de color', ''],
+  ['etiquetado BT.709', ',setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709']
+] as const)
+  test(`el export no corre los colores de un clip ${caso}`, { skip: !hay }, () => {
+    const nombre = `color-${etiqueta ? 'bt709' : 'sin'}`
+    const r = exportar(
+      nombre,
+      1,
+      1,
+      30,
+      {},
+      false,
+      () => `smptebars=size=${ANCHO}x${ALTO}:rate=30:duration=1${etiqueta}`
+    )
+    const clip = join(carpeta, 'trabajo', nombre, 'clips', 'esc-01.mp4')
+    const a = croma(clip, 15)
+    const b = croma(r.mp4, 15)
+    let suma = 0
+    for (let i = 0; i < a.length; i++) suma += Math.abs(a[i] - b[i])
+    const d = suma / a.length
+    assert.ok(d <= 1, `la croma del export se aleja ${d.toFixed(2)} niveles de la del clip (máximo 1)`)
+  })
