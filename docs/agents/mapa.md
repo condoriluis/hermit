@@ -93,7 +93,9 @@ Este es el mapa:
   rehace subtítulos, TTS y portada con los tiempos nuevos. La portada del Editor: `server/recortes/portada.ts`;
   a su lado, lo que declara el estilo (`declaracion.ts`), la voz, lo oído y la pista de subtítulos (`voz.ts`), los
   archivos de la carpeta: escenas, MP4 terminados, su copia sin editar y las fuentes declaradas (`fuentes.ts`), y el
-  documento que se abre con ellos y la marca de lo guardado (`proyecto.ts`).
+  documento que se abre con ellos y la marca de lo guardado (`proyecto.ts`). El export: qué se le pide a `unir.py` y los
+  restos que se quitan (`plan.ts`), lanzarlo, su avance, su registro y cancelarlo (`exportar.ts`), y regenerar una línea
+  de voz, que no va a la vez (`regenerar.ts`).
 - `server/redes/` y `web/src/Redes.tsx`: los verticales terminados se programan al ritmo que eliges en «Mis videos» (`web/src/Ritmos.tsx`, las cuentas en `shared/ritmo.ts`; YouTube lleva el suyo).
   TikTok va por su página (ADR 0002), en la página `redes` del navegador integrado, con su propio perfil (sin la ventana
   de Hermit, en un Edge con `data/redes/perfil`);
