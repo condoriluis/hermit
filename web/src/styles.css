@@ -36,15 +36,27 @@ html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.55 Inter, 'Segoe UI', system-ui, sans-serif;
+  font: var(--texto-14) / 1.55 Inter, 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { cursor: default; opacity: 0.45; }
 input, textarea, select { font: inherit; color: inherit; }
+::placeholder { color: var(--muted); opacity: 1; }
+/* Lo que se dibuja con menos de 24 px se pulsa en 24×24, sin mover ni agrandar nada: el área la da un `::after` que no se
+   ve. Un control nuevo así de chico se añade aquí y a alcance.test.ts. */
+:where(
+  .fila-menu, .draft-x, .buscar-x, .navegador-pestana-cerrar, .musica-busca-x, .previa-modo button, .referencia-chip button,
+  .radar-chip button, .fichas .tag button, .tag button, .insignia [role='button'], .interruptor, .segmento button,
+  .transporte-velocidad button, .etapas-carpeta .picker-trigger, .gasto-junto .picker-trigger, .publicacion-accion,
+  .publicacion-quitar, .pedir-mejora, .rec-palabra-chip, .imagen-estado a, .thumb-x, .esc-miniatura button
+) {
+  position: relative;
+  &::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 24px); height: max(100%, 24px); translate: -50% -50%; }
+}
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
-.small { font-size: 12px; }
+.small { font-size: var(--texto-12); }
 .bad { color: var(--bad); }
 .warn { color: var(--warn); }
 .spacer { flex: 1; }
@@ -64,11 +76,11 @@ input, textarea, select { font: inherit; color: inherit; }
 .select-bar { --izquierda: 254px; position: fixed; left: var(--izquierda); max-width: calc(100vw - var(--izquierda) - 12px); z-index: 40; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; transform: translateY(-50%); animation: slide 0.16s ease-out; }
 .select-pill { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 5px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px var(--shadow-fuerte); }
 .select-pill::before { content: ''; position: absolute; left: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; background: var(--panel-2); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
-.select-pill button { padding: 5px 10px; border-radius: 9px; font-size: 12.5px; white-space: nowrap; color: var(--muted); }
+.select-pill button { padding: 5px 10px; border-radius: 9px; font-size: var(--texto-13); white-space: nowrap; color: var(--muted); }
 .select-pill button:hover:not(:disabled) { background: var(--line); color: var(--text); }
 .select-pill button.danger { color: var(--bad); }
 .select-pill button.danger:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad); }
-.select-count { min-width: 26px; height: 26px; padding: 0 7px; margin-right: 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: 12px; font-weight: 700; cursor: help; }
+.select-count { min-width: 26px; height: 26px; padding: 0 7px; margin-right: 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: var(--texto-12); font-weight: 700; cursor: help; }
 .select-pill .select-close { padding: 5px 9px; }
 .select-error { position: absolute; top: calc(100% + 6px); left: 0; width: max-content; max-width: 280px; padding: 4px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
 @keyframes slide { from { opacity: 0; transform: translate(-8px, -50%); } }
