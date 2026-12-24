@@ -40,7 +40,7 @@ import { prepararPrompt } from './prompt-imagen.ts' // el agente de «Prompt» d
 import { pendientes } from './borrar-hilo.ts'
 import { iniciarImagenes } from './papelera-imagenes.ts' // borrar imágenes con deshacer, y sus nombres
 import { youtube } from './youtube.ts'
-import { peticionDeConfianza } from './origen.ts'
+import { peticionDeConfianza, puerta } from './origen.ts'
 import { actualizarYtDlp, BANDERAS, instalandoAlgo, pythonHermitEntero, rutaPythonHermit } from './requisitos.ts'
 import { espacio } from './espacio.ts' // espacio en disco
 import { equipo } from './equipo.ts' // tu equipo
@@ -346,7 +346,7 @@ function deConfianza(req: IncomingMessage): boolean {
 }
 
 server.on('request', async (req, res) => {
-  if (!deConfianza(req)) return send(res, 403, { error: 'Hermit solo atiende a su propia ventana.' })
+  if (!puerta(req, res, PORT)) return send(res, 403, { error: 'Hermit solo atiende a su propia ventana.' })
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   try {
     if (url.pathname.startsWith('/api/')) {
