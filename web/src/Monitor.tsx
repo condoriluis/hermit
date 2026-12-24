@@ -6,6 +6,7 @@ import { avisoVivo } from './avisos-vivo'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { Segmento } from './Segmento'
+import { toast } from './Toast'
 import { urlSesion } from './archivos'
 
 /**
@@ -219,6 +220,26 @@ export function useMonitor(
     [mandarA]
   )
 
+  // El primero tiene medio minuto para dar señales mientras se mira; si no (un navegador que no abre `*.localhost`), se
+  // dice en vez de quedarse en blanco, y con `toast`, que se ve también en la vista Editor. Si llega tarde, se quita.
+  const vivos = useRef(new Set<number>())
+  const avisoNoCarga = useRef('')
+  const primero = visible && modo === 'vivo' ? marcos.actual?.n : undefined
+  useEffect(() => {
+    if (primero === undefined || vivos.current.has(primero)) return
+    const timer = setTimeout(() => {
+      if (vivos.current.has(primero) || !elems.current.has(primero)) return
+      avisoNoCarga.current = toast.error('El video en vivo no cargó', {
+        descripcion: 'Recarga la página. Si sigue igual, abre Hermit en Chrome o Edge. Tu video no se ha perdido.',
+        duracion: 15000
+      })
+    }, 30000)
+    return () => {
+      clearTimeout(timer)
+      toast.quitar(avisoNoCarga.current)
+    }
+  }, [primero])
+
   // El nuevo tiene medio minuto para cargar; si no, se queda el que se ve.
   useEffect(() => {
     if (!marcos.nuevo) return
@@ -240,6 +261,11 @@ export function useMonitor(
       if (!deNuevo && !es(actual)) return
       const d = avisoVivo(e.data)
       if (!d) return
+      vivos.current.add((deNuevo ? nuevo! : actual!).n)
+      if (!deNuevo && avisoNoCarga.current) {
+        toast.quitar(avisoNoCarga.current)
+        avisoNoCarga.current = ''
+      }
       if (d.vivo === 'escenas') {
         setEscenas(d.escenas)
         setAudios(d.audios)
