@@ -54,5 +54,7 @@ export function resumenDelHilo(events: AgentEvent[], carpeta?: string): string {
     ...(carpeta ? [`Carpeta del trabajo: ${carpeta}`] : []),
     ...(archivos.size ? [`Archivos que tocaste: ${[...archivos].slice(-ARCHIVOS).join(', ')}`] : []),
     '</historial>'
-  ].filter(Boolean).join('\n\n')
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
