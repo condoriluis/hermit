@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { EXT_PORTADA } from '../../shared/recortes-acciones'
 import { api } from './api'
+import { type Donde, params } from './archivos'
 import { Icono } from './Iconos'
 import type { InfoPortada } from './PortadaClip'
-import { type Donde, params } from './RecortesClip'
 import {
   type AjustesPortada,
   ajustarTitulo,

@@ -208,7 +208,7 @@ Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; audito
   - Portada: la de cada uno es `portada/<nombre>.png`, donde la buscan la galería y las redes. Si solo hay una para
     todos, se ve, pero cambiarla crea la suya. Al exportar, `unir.py` recibe una copia en la carpeta del video.
   - El export no corre `final.py`, que rehace todos. Si el estilo rehace un MP4, ese es el nuevo original del video. Las
-    capas que declara el estilo (`capas.json`) no salen en estos videos: hablan de la carpeta entera.
+    capas que declara el estilo (`editor-declaracion.md`) no salen en estos videos: hablan de la carpeta entera.
   - Una carpeta `editor/<x>/` solo cuenta si tiene lo nuestro (`recortes.json` o `revision/`). Ni la galería, ni las
     redes, ni la limpieza de disco la toman por un video, y no deja viejo el render (`NO_RENDER`, `server/etapas.ts`).
   - Límites: el nombre del MP4 es su identidad. Uno renombrado empieza limpio, y uno borrado sale del selector (404); en

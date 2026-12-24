@@ -6,10 +6,9 @@ import { TRANSICIONES_MENU } from '../../shared/recortes'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
 import { api } from './api'
 import { sinTildes } from './AppBase'
-import { urlPieza } from './archivos'
+import { type Donde, params, urlPieza } from './archivos'
 import { Icono, type NombreIcono } from './Iconos'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
-import { type Donde, params } from './RecortesClip'
 import './PanelMedios.css'
 
 /**

@@ -110,7 +110,7 @@ import {
   subtitulosTrasEdicion,
   type VocesProyecto
 } from '../../shared/recortes'
-import { urlPieza } from './archivos'
+import { type Donde, params, urlPieza } from './archivos'
 import { fuentesDelDoc } from '../../shared/recortes-acciones'
 import {
   activasDe,
@@ -293,12 +293,6 @@ export const TRANSICIONES: [string, string][] = [['', 'Corte'], ...TRANSICIONES_
 const NOMBRE = new Map(TRANSICIONES_UI)
 
 const fmt = (n: number) => `${n.toFixed(1)} s`
-
-/** Cómo se nombra el proyecto en la API: por el hilo (`sesion`) o por el video terminado (`ruta`, desde «Mis videos»), y
- *  cuál de sus videos (`video`) si tiene varios. */
-export type Donde = { sesion?: string; ruta?: string; video?: string }
-export const params = (d: Donde & Record<string, string | undefined>) =>
-  new URLSearchParams(Object.entries(d).filter((e): e is [string, string] => !!e[1])).toString()
 
 /** El video que se veía la última vez en cada proyecto con varios, mientras la app está abierta. */
 const ultimoVideo = new Map<string, string>()

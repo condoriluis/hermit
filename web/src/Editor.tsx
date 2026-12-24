@@ -15,7 +15,6 @@ import {
   fuenteEn,
   MonitorRecortes,
   nombreUnion,
-  params,
   parseSrt,
   PLANTILLAS_SUB,
   posiciones,
@@ -29,7 +28,6 @@ import type {
   Ajuste,
   AjusteColor,
   ControlMonitor,
-  Donde,
   EstiloSubtitulo,
   FiltroVisual,
   OverlayTexto,
@@ -138,7 +136,7 @@ import {
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
-import { nombreDeArchivo, urlPieza, urlSesion } from './archivos'
+import { type Donde, nombreDeArchivo, params, urlPieza, urlSesion } from './archivos'
 
 /**
  * La fase Video del estudio, la misma para todos los estilos: el monitor en vivo (`Monitor.tsx`) y la línea de tiempo
