@@ -115,11 +115,9 @@ export function ytdlpInfo(url: string, args: string[] = []): Promise<{ info?: an
   return new Promise((ok) => {
     const py = rutaPythonHermit()
     if (!py) return ok({ error: 'No está el Python de Hermit: instálalo en Opciones → Herramientas.' })
-    const p = spawn(
-      py,
-      [...BANDERAS, '-m', 'yt_dlp', '-j', '--no-warnings', '--socket-timeout', '30', ...args, url],
-      { windowsHide: true }
-    )
+    const p = spawn(py, [...BANDERAS, '-m', 'yt_dlp', '-j', '--no-warnings', '--socket-timeout', '30', ...args, url], {
+      windowsHide: true
+    })
     let salida = ''
     let fallo = ''
     const reloj = setTimeout(() => {
