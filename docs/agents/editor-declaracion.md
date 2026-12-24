@@ -302,6 +302,10 @@ Su plantilla no monta HTML ni usa GSAP: son componentes de React que leen `src/m
   el pie de foto en su tira de papel. Al moverlo o acortarlo, en su escena queda el fondo de la tarjeta o la foto sin él.
 - **El título de una tarjeta** va con un renglón por palabra: se declara con esos saltos, y al editarlo cada renglón es el
   que escribe el usuario. Los de más texto (título, subtítulo) parten en dos renglones; un pie y una línea, en uno.
+- **El título y la línea de la voz** (`renglones_del_titulo` de `hacer.py`): el bloque del título con su subtítulo crece
+  hacia arriba, y la línea va justo encima. Con voz, la caja de cada uno declara solo los renglones con que el bloque no
+  llega a ella, así que un texto más largo baja de letra y, si ni así, se avisa. En horizontal, un título con subtítulo
+  tiene un renglón; en vertical caben los dos de siempre.
 - **La entrada de cada escena** (`escenas.<nombre>.entrada`), que el Editor ya ofrecía aquí, también se dibuja.
 - Un proyecto de antes sigue de solo lectura hasta que `hacer.py` corra otra vez: cambia su plantilla por la de ahora (la
   suya queda en `work/`).

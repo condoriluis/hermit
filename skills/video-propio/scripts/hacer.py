@@ -30,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 from html import escape
 from pathlib import Path
 
@@ -596,6 +597,34 @@ LUGARES = {
 }
 
 
+def renglones_del_titulo(datos: dict, e: dict) -> tuple[int, int]:
+    """En cuántos renglones pueden partir el título y el subtítulo de la escena `e` al cambiarlos: dos, si el bloque que
+    forman no llega a la línea de la voz. Crece hacia arriba desde su lugar, y la línea va justo encima: en horizontal, con
+    subtítulo, el título solo tiene uno. El que no se cambia sigue como lo escribió el plan, así que cada uno cuenta con
+    los renglones que ese ya ocupa. Con las medidas de `Titulo` en `Montaje.tsx`."""
+    ancho, alto = datos["ancho"], datos["alto"]
+    vertical = alto > ancho
+    subs = datos.get("subtitulos") or {}
+    if not subs.get("lineas"):
+        return 2, 2
+    # Lo que hay entre el lugar del bloque y la tinta de la línea, con su contorno y su sombra.
+    libre = subs["margen"] - subs["contorno"] - subs["sombra"] - alto * (0.17 if vertical else 0.09)
+    letra = 78 if vertical else 84
+
+    def cabe(titulo: int, subtitulo: int) -> bool:
+        return titulo * letra * 1.04 + (14 + subtitulo * 41 if subtitulo else 0) <= libre
+
+    def del_plan(clave: str, util: float, tam: int, fuente: str) -> int:
+        ancho_en_letras = max(1, int(util / (declaracion.EM[fuente] * tam)))
+        return len(textwrap.wrap(str(e.get(clave) or ""), ancho_en_letras, break_long_words=False, break_on_hyphens=False))
+
+    titulo = del_plan("titulo", ancho * 0.88 - letra * 0.84, letra, "Archivo Black")
+    subtitulo = del_plan("subtitulo", ancho * 0.88, 34, "Varela Round")
+    de_subtitulo = 2 if cabe(titulo, 2) else 1
+    de_titulo = 2 if cabe(2, max(de_subtitulo, subtitulo) if subtitulo else 0) else 1
+    return de_titulo, de_subtitulo
+
+
 def capas_editables(datos: dict) -> list[dict]:
     """Los textos y las líneas de subtítulos que dibuja la plantilla, como capas editables del contrato
     (docs/agents/editor-declaracion.md): el título, el subtítulo y los pies de foto de cada escena como `texto`; la
@@ -614,11 +643,9 @@ def capas_editables(datos: dict) -> list[dict]:
         return t and f'<div class="{clase}"{estilo}{caja}>{t}</div>'
 
     # Las cajas, con las medidas de `Montaje.tsx`. Los títulos y las tarjetas dejan 6 % y 8 % a cada lado. Un título
-    # parte en dos renglones; a su ancho se le quita lo que rodea a sus palabras (0,56 em) y el marcador de la última
+    # parte en dos renglones, si la línea de la voz le deja lugar (`renglones_del_titulo`); a su ancho se le quita lo que rodea a sus palabras (0,56 em) y el marcador de la última
     # (0,28 em). El de una tarjeta va con un renglón por palabra: esos saltos se declaran, y se editan.
     letra = 78 if vertical else 84
-    de_titulo = declaracion.caja(ancho * 0.88 - letra * 0.84, letra, "Archivo Black", 2)
-    de_subtitulo = declaracion.caja(ancho * 0.88, 34, "Varela Round", 2)
     foto = ancho * 0.92 * (0.38 if vertical else 0.27)
     de_pie = declaracion.caja(foto - 20, 19 if vertical else 21, "Varela Round")
     # El subtítulo va debajo del título, que crece hacia arriba: su lugar es otro, y juntos no se tapan.
@@ -640,6 +667,9 @@ def capas_editables(datos: dict) -> list[dict]:
             x, y = LUGARES["v" if vertical else "h"][len(fotos)][n]
             if html := parte("pie", fo.get("pie"), de_pie, f"left:{x}%;top:{y}%"):
                 capas.append(declaracion.texto(f"{ide}-pie-{n + 1}", f0, f1, html, z=5, cls="pie", editable=True))
+        en_titulo, en_subtitulo = renglones_del_titulo(datos, e)
+        de_titulo = declaracion.caja(ancho * 0.88 - letra * 0.84, letra, "Archivo Black", en_titulo)
+        de_subtitulo = declaracion.caja(ancho * 0.88, 34, "Varela Round", en_subtitulo)
         for k, caja in (("titulo", de_titulo), ("subtitulo", de_subtitulo)):
             if html := parte(k, e.get(k), caja, lugar[k]):
                 capas.append(declaracion.texto(f"{ide}-{k}", f0, f1, html, z=10, cls=k, editable=True))

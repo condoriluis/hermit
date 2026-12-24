@@ -80,7 +80,7 @@ type Montaje = {
   fps: number
   escenas: { id: string; desde: number; hasta: number }[]
   capas: CapaHtml[]
-  subtitulos: { lineas: LineaPropia[] }
+  subtitulos: { lineas: LineaPropia[]; margen: number; contorno: number; sombra: number }
 }
 
 /** Un proyecto como el de `nuevo.py` con su plan, pasado por `armar()` (todo lo de `hacer.py` antes del render). */
@@ -392,6 +392,62 @@ test(
         const r = dibuja(montaje, con(montaje, { 'e1-titulo': { texto: justo } })).textos['e1-titulo'].textos.titulo
         assert.deepEqual(r.letra, { fontSize: `${tamQueCabe(justo, c)}px` })
       }
+    })
+)
+
+test(
+  'propio: el título cambiado con su subtítulo nunca llega a la línea de la voz, y el que no cabe se avisa',
+  { skip: falta },
+  () =>
+    conEditor(async (trabajo, p) => {
+      // Las medidas del bloque son las de `Titulo` en la plantilla.
+      const tsx = readFileSync(join(SKILL, 'plantilla', 'src', 'Montaje.tsx'), 'utf8')
+      for (const m of [
+        'bottom: VERTICAL ? "17%" : "9%"',
+        'fontSize: VERTICAL ? 78 : 84, lineHeight: 1.04',
+        'marginTop: 14, fontFamily: \'"Varela Round", sans-serif\', fontSize: 34'
+      ])
+        assert.ok(tsx.includes(m), m)
+      const foto = { tipo: 'foto', archivo: 'fuentes/a.jpg', segundos: 2 }
+      const escenas = [
+        { ...foto, titulo: 'La playa', subtitulo: 'diciembre' },
+        { ...foto, titulo: 'La vuelta' },
+        { ...foto, titulo: 'Fin', subtitulo: 'con todos los primos y las tías y los abuelos y el perro' }
+      ]
+      const largo = 'Una semana entera\nen la costa del norte grande'
+      for (const formato of ['vertical', 'horizontal'])
+        for (const voz of [true, false]) {
+          const v = formato === 'vertical'
+          const caso = `${formato} ${voz ? 'con' : 'sin'} voz`
+          const plan = { ...PLAN, escenas, voz: voz ? PLAN.voz : undefined }
+          const { dir, montaje } = await armado(join(trabajo, caso), plan, formato)
+          const ids = ['e1-titulo', 'e1-subtitulo', 'e2-titulo', 'e3-titulo', 'e3-subtitulo']
+          const d = await p.get(dir)
+          const renglones = ids.map((id) => d.textos.find((t) => t.id === id)?.cajas?.[0]?.renglones)
+          // En vertical, y sin voz, los dos de siempre; en horizontal con voz, un título con subtítulo tiene uno.
+          assert.deepEqual(renglones, !v && voz ? [1, 2, 2, 1, 2] : [2, 2, 2, 2, 2], caso)
+          const cambios = Object.fromEntries(ids.map((id) => [id, { texto: `${largo} ${largo} ${largo}` }]))
+          writeFileSync(join(dir, 'public', 'edicion.json'), JSON.stringify(con(montaje, cambios)))
+          const { textos } = { textos: cambiosDeCapas(montaje.capas, edicionDe(dir), montaje.duracion) }
+          for (const f of (await p.get(dir)).textos)
+            if (ids.includes(f.id)) assert.equal(f.noCabe, true, `${caso} ${f.id}`)
+          if (!voz) continue
+          const { margen, contorno, sombra } = montaje.subtitulos
+          const alto = v ? 1920 : 1080
+          for (const e of ['e1', 'e2', 'e3']) {
+            const n = (campo: string) => textos[`${e}-${campo}`]?.textos[campo].texto.split('\n').length ?? 0
+            const bloque = n('titulo') * (v ? 78 : 84) * 1.04 + (n('subtitulo') ? 14 + n('subtitulo') * 41 : 0)
+            assert.ok(alto * (v ? 0.17 : 0.09) + bloque <= margen - contorno - sombra, `${caso} ${e}: ${bloque}`)
+          }
+        }
+      // El título del plan que ya ocupa dos renglones y no se cambia: su subtítulo no le suma otro.
+      const plan = {
+        ...PLAN,
+        escenas: [{ ...foto, titulo: 'Una semana entera en la costa del norte', subtitulo: 'enero' }]
+      }
+      const { montaje } = await armado(join(trabajo, 'dos'), plan, 'horizontal')
+      const caja = /data-caja="([^"]+)"/.exec(montaje.capas.find((c) => c.id === 'e1-subtitulo')?.html ?? '')?.[1]
+      assert.equal(caja?.split(' ')[3], '1')
     })
 )
 
