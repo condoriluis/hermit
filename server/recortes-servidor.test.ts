@@ -233,8 +233,10 @@ function juzgar(m: Medida) {
 // código estuviera bien. `npm run medir-editor` sigue dando los milisegundos de reloj, en su propio proceso. Se mide el
 // hilo de la API, no el del test (`servirEnHilo`).
 //
-// Se juzga la mediana de `PASADAS` recorridos iguales, no el peor momento de uno: el trabajo de una ruta (un cálculo, una
-// lectura síncrona) se repite en todos, y un pico suelto sale en uno.
+// Tampoco la CPU del hilo es exacta: en las máquinas virtuales del CI, un cálculo fijo en un hilo aparte, sin memoria ni
+// disco, cuesta 16 ms en el Mac Intel y a veces marca 70 (#395). Por eso se juzga la mediana de `PASADAS` recorridos
+// iguales y no el peor momento de uno: el trabajo de una ruta (un cálculo, una lectura síncrona) se repite en todos, y un
+// pico suelto sale en uno.
 test('atender las peticiones del Editor no detiene el servidor más de 50 ms', { skip: !hayFfmpeg }, async (t) => {
   await calentar()
   // Cada pasada con su copia: otra ruta es otro proyecto para el servidor, sin nada medido.
@@ -258,7 +260,7 @@ test('una ruta que trabaja 80 ms sin soltarse falla; un pico suelto, no', { skip
   try {
     await pedir({ ruta, ms: 80, veces: 1 })
     const suelto = await medirPasadas(veces)
-    const picos = suelto.pasadas.flat().filter((p) => (p.cpu ?? 0) >= 80)
+    const picos = suelto.pasadas.flat().filter((p) => (p.cpu ?? 0) >= 50)
     assert.ok(picos.length >= 1, `el pico no se midió:\n${contar(suelto)}`)
     juzgar(suelto)
 
