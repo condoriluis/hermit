@@ -2779,8 +2779,10 @@ def hacer_audio(m: Montaje, cache: Cache, audio_bitrate: str) -> tuple[Path, boo
     return cache.guardar(tmp, nombre, "audio", 0, huellas), False
 
 
-# El código de `masterizar.mjs` cuando la mezcla no se puede medir (el silencio, sobre todo): deja el WAV sin masterizar.
-SIN_MEDIDA = 3
+# Los códigos con que `masterizar.mjs` deja un audio que sirve sin clavar el nivel, y cómo lo dice el registro: el 3, lo
+# que no se puede medir (una foto sola, la fila en silencio), con su volumen; el 4, lo muy dinámico, en lo más cercano a
+# −14 LUFS sin pasar del pico. El export sigue con él; con cualquier otro código, se para.
+AVISOS_MASTER = {3: "Audio sin masterizar", 4: "Audio por debajo del nivel"}
 # El pico (dBFS) del que no pasa lo que está en silencio: el piso del medidor de `masterizar.mjs`.
 PISO_SILENCIO = -70.0
 
@@ -2797,7 +2799,7 @@ def en_silencio(ruta: Path) -> bool:
 def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, formato: str, audio_bitrate: str,
             destino: Path) -> None:
     """Un grafo de audio (sus entradas, sus filtros y su salida) a `destino`, masterizado (−14 LUFS y −1 dBTP,
-    `masterizar.mjs`; lo que no se puede medir, como el silencio, queda sin masterizar) o tal cual, en WAV o en M4A
+    `masterizar.mjs`; lo que no llega sale igual, `AVISOS_MASTER`) o tal cual, en WAV o en M4A
     (AAC a `audio_bitrate`). Es el paso del audio del MP4 (`hacer_audio`) y el del export de solo el audio (Spec 15.L):
     el mismo camino, sin otro. Sus restos van en `carpeta`."""
     entradas, grafo, salida = audio
@@ -2811,9 +2813,8 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
         # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
         r = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
-        if r.returncode == SIN_MEDIDA:
-            # Una foto sola, la fila en silencio: el MP4 lleva su pista de audio igual, sin masterizar.
-            _linea(f"Audio sin masterizar: {r.stderr.strip()}")
+        if r.returncode in AVISOS_MASTER:
+            _linea(f"{AVISOS_MASTER[r.returncode]}: {r.stderr.strip()}")
         else:
             sys.stderr.write(r.stderr)
             r.check_returncode()
