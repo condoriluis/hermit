@@ -301,13 +301,18 @@ function conIdsLibres(
   ) => {
     const lista = de(suya)
     const deBase = new Set(de(base)?.map((x) => x.id))
+    // Solo se compara lo que él añadió: el historial trae cada elemento muchas veces.
+    const nuevos = new Set(lista?.filter((x) => !x.ref && !deBase.has(x.id)).map((x) => x.id))
+    if (!nuevos.size) return lista
     const deMias = new Map<string, Set<string>>()
-    for (const x of new Set(mias.flatMap((e) => de(e) ?? [])))
-      deMias.set(x.id, (deMias.get(x.id) ?? new Set()).add(clave(x)))
+    for (const x of new Set(mias.flatMap((e) => de(e) ?? []))) {
+      const claves = deMias.get(x.id) ?? new Set()
+      deMias.set(x.id, nuevos.has(x.id) ? claves.add(clave(x)) : claves)
+    }
     const usados = new Set([...(lista ?? []).map((x) => x.id), ...deBase, ...deMias.keys()])
     return lista?.map((x) => {
       const claves = deMias.get(x.id)
-      if (x.ref || deBase.has(x.id) || !claves || claves.has(clave(x))) return x
+      if (x.ref || !nuevos.has(x.id) || !claves || claves.has(clave(x))) return x
       let n = 2
       while (usados.has(`${x.id}-${n}`)) n++
       usados.add(`${x.id}-${n}`)
