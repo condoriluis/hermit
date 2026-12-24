@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import type { EfectoEncima } from '../../shared/efectos.ts'
 import type { SnapshotEdicion } from '../../shared/editor-clips.ts'
-import type { DatosRecortes, MonitorRecortes, useRecortes } from './RecortesClip.tsx'
+import type { DatosRecortes, useRecortes } from './recortes-datos.ts'
+import type { MonitorRecortes } from './RecortesClip.tsx'
 
 /**
  * Sonando, `MonitorRecortes` no se vuelve a dibujar: el segundo lo oyen sus capas, sus textos y su reloj, cada uno por su
@@ -261,7 +262,8 @@ type Modulo = {
 async function modulo(): Promise<Modulo> {
   const salida = await build({
     stdin: {
-      contents: `export { MonitorRecortes, useRecortes } from './RecortesClip'
+      contents: `export { MonitorRecortes } from './RecortesClip'
+        export { useRecortes } from './recortes-datos'
         export { toast } from './Toast'
         export { createElement } from 'react'
         export { createRoot } from 'react-dom/client'`,

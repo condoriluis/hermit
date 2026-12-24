@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { urlPieza } from './archivos'
 import { Icono } from './Iconos'
-import type { VideoDelProyecto } from './RecortesClip'
+import type { VideoDelProyecto } from './recortes-datos'
 
 /**
  * Qué video se edita, en una carpeta con varios MP4 terminados (los de «Clips», issue 351): un botón con su cuadro y su

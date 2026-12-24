@@ -151,7 +151,7 @@ async function editor() {
         import { renderToStaticMarkup } from 'react-dom/server'
         import { LineaDeTiempo } from './LineaDeTiempo'
         import { CapaEfectos, InspectorEfecto } from './EfectosEncima'
-        export { recortesDe } from './RecortesClip'
+        export { recortesDe } from './recortes-datos'
         export { medioDe } from './PanelMedios'
         globalThis.window ??= { devicePixelRatio: 1 }
         const reloj = { get: () => 0, set() {}, oir: () => () => {} }
