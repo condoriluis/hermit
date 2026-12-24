@@ -154,6 +154,9 @@ async function abrir({ laApp = app, trabaja = false } = {}) {
 
 /* ---------- El registro que ve el Editor ---------- */
 
+/** El registro con los saltos de aquí: en Windows, Python acaba sus líneas en `\r\n`. */
+const conSaltos = (log: string) => log.replaceAll('\r\n', '\n')
+
 const AVISO = 'Aviso: audio no encontrado, se omite: /Users/ana/fondo.wav'
 /** Lo que dice un export en una computadora lenta: cientos de líneas que solo mueven la barra. */
 const AVANCE = Array.from({ length: 300 }, (_, i) => [
@@ -167,7 +170,7 @@ test('un aviso del export no se pierde entre las líneas que solo mueven la barr
     const dice = ['Uniendo 1 clip', AVISO, ...AVANCE, 'HERMIT_ETAPA: Montaje|2.500', 'Listo.']
     const dir = nuevo('aviso', ['clips/esc-01.mp4'], { unir: { dice } })
     const fin = await e.exportar(dir)
-    const lineas = fin.log.trimEnd().split('\n')
+    const lineas = conSaltos(fin.log).trimEnd().split('\n')
     assert.deepEqual(lineas.slice(1), ['Uniendo 1 clip', AVISO, 'HERMIT_ETAPA: Montaje|2.500', 'Listo.'])
     assert.match(lineas[0], /^unir\.py aviso --estilo estilo /)
     // El archivo sigue entero, y la barra se movió con esas líneas.
@@ -193,7 +196,7 @@ test('tampoco lo tapan otras líneas: salen las 40 últimas y, delante, los avis
       unir: { dice: [AVISO, ...otras] }
     })
     // La última de las 40 es la vacía de después del último salto.
-    assert.deepEqual((await e.exportar(dir)).log.split('\n'), [
+    assert.deepEqual(conSaltos((await e.exportar(dir)).log).split('\n'), [
       '  aviso: no salió el logo',
       AVISO,
       ...otras.slice(-39),
@@ -203,7 +206,7 @@ test('tampoco lo tapan otras líneas: salen las 40 últimas y, delante, los avis
     const corto = nuevo('avance-final', ['out/estilo-final.mp4', 'src/a.json'], {
       final: { dice: ['50 % (faltan 1 min)', 'Ya casi: 90 %', '100 %'] }
     })
-    assert.match((await e.exportar(corto)).log, /^Ya casi: 90 %\nunir\.py .*\n$/)
+    assert.match(conSaltos((await e.exportar(corto)).log), /^Ya casi: 90 %\nunir\.py .*\n$/)
   } finally {
     await e.cerrar()
   }
@@ -215,7 +218,7 @@ test('si el registro no se puede escribir, el aviso tampoco se pierde', { skip: 
     const dir = nuevo('sin-registro', ['clips/esc-01.mp4'], { unir: { dice: [AVISO, ...AVANCE, 'Listo.'] } })
     // En su lugar hay una carpeta.
     mkdirSync(join(dir, 'revision', 'rearmar.log'), { recursive: true })
-    const { log } = await e.exportar(dir)
+    const log = conSaltos((await e.exportar(dir)).log)
     assert.match(log, /^Aviso: audio no encontrado.*\nListo\.\nNo se pudo escribir el registro del export: /m)
     assert.doesNotMatch(log, /HERMIT_(PROGRESO|RESTA)/)
   } finally {
