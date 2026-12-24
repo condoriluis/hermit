@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { SHARE_ENV, Worker } from 'node:worker_threads'
-import { type Bloqueo, CLIPS, hacerProyecto, recorrer } from '../scripts/editor-de-prueba.ts'
+import { type Bloqueo, CLIPS, cpuSostenida, hacerProyecto, type Paso, recorrer } from '../scripts/editor-de-prueba.ts'
 import { ajusteBase } from '../shared/recortes.ts'
 
 /*
@@ -25,14 +25,23 @@ let carpeta = ''
 let proyecto = ''
 let editor: Awaited<ReturnType<typeof servirEnHilo>> | undefined
 
-/** Lo que corre en el hilo de la API: `servirEditor`, y lo que se detuvo ese hilo cuando el test lo pide. */
+/**
+ * Lo que corre en el hilo de la API: `servirEditor`, y lo que se detuvo ese hilo cuando el test lo pide. Con un
+ * `Estorbo`, una ruta trabaja `ms` de CPU sin soltarse las primeras `veces` que la piden.
+ */
 const EN_HILO = `const { parentPort, workerData } = require('node:worker_threads')
-import(workerData.modulo).then(async ({ servirEditor, crearLazo, vigilarProgramas }) => {
-  const editor = await servirEditor(workerData.trabajo)
+import(workerData.modulo).then(async ({ servirEditor, crearLazo, vigilarProgramas, trabajarSinSoltar }) => {
+  let estorbo
+  const editor = await servirEditor(workerData.trabajo, undefined, (ruta) => {
+    if (ruta === estorbo?.ruta && estorbo.veces-- > 0) trabajarSinSoltar(estorbo.ms)
+  })
   let programas
   let lazo
   parentPort.on('message', async (pide) => {
-    if (pide === 'vigilar') {
+    if (typeof pide === 'object') {
+      estorbo = pide
+      parentPort.postMessage(null)
+    } else if (pide === 'vigilar') {
       programas = vigilarProgramas()
       lazo = crearLazo(programas.cpu)
       parentPort.postMessage(null)
@@ -46,13 +55,15 @@ import(workerData.modulo).then(async ({ servirEditor, crearLazo, vigilarPrograma
   parentPort.postMessage(editor.base)
 })`
 
+type Estorbo = { ruta: string; veces: number; ms: number }
+
 /** `servirEditor` en otro hilo. `pedir` le pregunta y espera su respuesta, de una en una. */
 async function servirEnHilo(trabajo: string) {
   const modulo = pathToFileURL(join(import.meta.dirname, '..', 'scripts', 'editor-de-prueba.ts')).href
   // El entorno de este proceso, no una copia: en Windows la copia de un Worker distingue `Path` de `PATH`, y
   // `aplicarEntorno` (`server/almacenamiento.ts`) dejaba un `PATH` nuevo sin FFmpeg.
   const hilo = new Worker(EN_HILO, { eval: true, env: SHARE_ENV, workerData: { modulo, trabajo } })
-  const pedir = <T>(que?: string) =>
+  const pedir = <T>(que?: string | Estorbo) =>
     new Promise<T>((listo, fallo) => {
       hilo.once('message', listo).once('error', fallo)
       if (que) hilo.postMessage(que)
@@ -154,47 +165,108 @@ async function calentar() {
   }
 }
 
+/** Las veces que se recorre el Editor para juzgarlo: siempre todas, salgan como salgan. */
+const PASADAS = 3
+type Medida = { pasadas: Paso[][]; sincronos: string[]; porVuelta: number }
+
+/** Recorre el Editor una vez por proyecto, vigilando el hilo de la API. */
+async function medirPasadas(proyectos: string[]): Promise<Medida> {
+  if (!editor) throw new Error('La API del Editor no arrancó')
+  const { pedir } = editor
+  const pasadas: Paso[][] = []
+  await pedir('vigilar')
+  try {
+    for (const p of proyectos) {
+      const { pasos } = await recorrer(base(), p, {
+        paso: () => pedir<Bloqueo>('paso'),
+        total: () => pedir<Bloqueo>('total')
+      })
+      pasadas.push(pasos)
+    }
+  } finally {
+    // Lo que guardó el recorrido (un recorte) no entra en las demás pruebas.
+    for (const p of proyectos) rmSync(join(p, 'recortes.json'), { force: true })
+  }
+  return { pasadas, ...(await pedir<{ sincronos: string[]; porVuelta: number }>('soltar')) }
+}
+
+const ms = (n = Number.NaN) => `${Math.round(n)} ms`
+
+/** Cada paso con lo que dio en cada pasada, y qué estaba haciendo el hilo en la más larga. */
+function contar({ pasadas, porVuelta }: Medida): string {
+  const lineas = cpuSostenida(pasadas).map(({ nombre, veces, mediana }) => {
+    const pasos = pasadas.map((p) => p.find((x) => x.nombre === nombre))
+    const peor = pasos.reduce((a, b) => ((b?.cpu ?? 0) > (a?.cpu ?? 0) ? b : a))
+    const reloj = Math.max(...pasos.map((p) => p?.bloqueo ?? 0))
+    const lanzar = Math.max(...pasos.map((p) => p?.lanzar ?? 0))
+    const p = peor?.pico
+    const pico = p
+      ? `; la más larga: ${ms(p.usuario)} en el código y ${ms(p.sistema)} en el sistema, en ${ms(p.reloj)} de reloj, ` +
+        `${p.vueltas} vueltas, ${p.avisos} avisos y ${ms(p.basura)} de basura`
+      : ''
+    return (
+      `${nombre}: ${pasos.map((x) => ms(x?.ms)).join(', ')}; CPU sin soltarse ${veces.map(ms).join(', ')} ` +
+      `(mediana ${ms(mediana)}), reloj ${ms(reloj)}, lanzando ${ms(lanzar)}${pico}`
+    )
+  })
+  return [`${porVuelta} programas lanzados sin soltarse`, ...lineas].join('\n')
+}
+
+/** Falla si atender las peticiones detiene el servidor. */
+function juzgar(m: Medida) {
+  // Un programa síncrono detiene todo lo que dure el programa.
+  const cuales = [...new Set(m.sincronos)].join(', ')
+  assert.equal(m.sincronos.length, 0, `${m.sincronos.length} programas síncronos (${cuales})`)
+  // Lanzar uno detiene de 10 a 15 ms en Linux: más de 4 seguidos pasan de 50 ms (`fila` de `server/medios.ts`).
+  assert.ok(m.porVuelta <= 4, `${m.porVuelta} programas lanzados sin soltar el servidor`)
+  // El trabajo del propio hilo (JSON, lecturas síncronas, cálculos). La CPU de lanzar los programas no entra: ya se
+  // cuentan arriba, y lo que cuesta cada uno cambia mucho con el sistema.
+  for (const { nombre, mediana } of cpuSostenida(m.pasadas))
+    assert.ok(mediana < 50, `el servidor trabaja ${ms(mediana)} de CPU sin soltarse en «${nombre}»:\n${contar(m)}`)
+}
+
 // Va primero, con los datos en frío: lo que el servidor ya midió de este proyecto no cuenta. El código sí va caliente
 // (`calentar`): lo que se mide es lo que cada petición detiene al servidor, no lo que cuesta su primera vez en el hilo.
-// Un paso síncrono o un cálculo largo en una ruta se paga en cada petición, y sigue fallando.
 //
 // Lo que detiene al servidor se cuenta en unidades que no cambian con la máquina: con la CPU ocupada por otros (los
 // demás tests de `npm test` corren a la vez), el sistema le quita el núcleo al hilo y el reloj pasaba de 50 ms aunque el
 // código estuviera bien. `npm run medir-editor` sigue dando los milisegundos de reloj, en su propio proceso. Se mide el
 // hilo de la API, no el del test (`servirEnHilo`).
+//
+// Se juzga la mediana de `PASADAS` recorridos iguales, no el peor momento de uno: el trabajo de una ruta (un cálculo, una
+// lectura síncrona) se repite en todos, y un pico suelto sale en uno.
 test('atender las peticiones del Editor no detiene el servidor más de 50 ms', { skip: !hayFfmpeg }, async (t) => {
+  await calentar()
+  // Cada pasada con su copia: otra ruta es otro proyecto para el servidor, sin nada medido.
+  const copias = Array.from({ length: PASADAS - 1 }, (_, i) => join(dirname(proyecto), `pasada-${i + 1}`))
+  try {
+    for (const c of copias) cpSync(proyecto, c, { recursive: true })
+    const m = await medirPasadas([...copias, proyecto])
+    t.diagnostic(contar(m))
+    juzgar(m)
+  } finally {
+    for (const c of copias) rmSync(c, { recursive: true, force: true })
+  }
+})
+
+// Los dos sentidos de la medida, con el mismo recorrido y el mismo juicio. El proyecto ya está medido: es rápido.
+test('una ruta que trabaja 80 ms sin soltarse falla; un pico suelto, no', { skip: !hayFfmpeg }, async () => {
   if (!editor) throw new Error('La API del Editor no arrancó')
   const { pedir } = editor
-  await calentar()
-  await pedir('vigilar')
+  const veces = Array.from({ length: PASADAS }, () => proyecto)
+  const ruta = '/api/recortes/tiras'
   try {
-    const { pasos, total } = await recorrer(base(), proyecto, {
-      paso: () => pedir<Bloqueo>('paso'),
-      total: () => pedir<Bloqueo>('total')
-    })
-    const programas = await pedir<{ sincronos: string[]; porVuelta: number }>('soltar')
-    const ms = (n: number | undefined) => `${Math.round(n ?? Number.NaN)} ms`
-    const detalle = pasos
-      .map((p) =>
-        p.cpu === undefined
-          ? `${p.nombre}: ${ms(p.ms)}`
-          : `${p.nombre}: ${ms(p.ms)}, reloj ${ms(p.bloqueo)}, CPU ${ms(p.cpu)} (lanzando ${ms(p.lanzar)})`
-      )
-      .join('\n')
-    t.diagnostic(
-      `sin soltarse: ${ms(total.cpu)} de CPU propia, ${programas.porVuelta} programas lanzados (${ms(total.lanzar)} de CPU); ${ms(total.max)} de reloj\n${detalle}`
-    )
-    // Un programa síncrono detiene todo lo que dure el programa.
-    const cuales = [...new Set(programas.sincronos)].join(', ')
-    assert.equal(programas.sincronos.length, 0, `${programas.sincronos.length} programas síncronos (${cuales})`)
-    // Lanzar uno detiene de 10 a 15 ms en Linux: más de 4 seguidos pasan de 50 ms (`fila` de `server/medios.ts`).
-    assert.ok(programas.porVuelta <= 4, `${programas.porVuelta} programas lanzados sin soltar el servidor`)
-    // El trabajo del propio hilo (JSON, lecturas síncronas, cálculos): su CPU no crece con la máquina ocupada. La de
-    // lanzar los programas no entra: ya se cuentan arriba, y lo que cuesta cada uno cambia mucho con el sistema.
-    assert.ok(total.cpu < 50, `el servidor trabajó ${ms(total.cpu)} de CPU sin soltarse:\n${detalle}`)
+    await pedir({ ruta, ms: 80, veces: 1 })
+    const suelto = await medirPasadas(veces)
+    const picos = suelto.pasadas.flat().filter((p) => (p.cpu ?? 0) >= 80)
+    assert.ok(picos.length >= 1, `el pico no se midió:\n${contar(suelto)}`)
+    juzgar(suelto)
+
+    await pedir({ ruta, ms: 80, veces: Number.POSITIVE_INFINITY })
+    const lenta = await medirPasadas(veces)
+    assert.throws(() => juzgar(lenta), /de CPU sin soltarse en «Las 20 tiras/)
   } finally {
-    // Lo que guardó el recorrido (un recorte) no entra en las demás pruebas.
-    rmSync(join(proyecto, 'recortes.json'), { force: true })
+    await pedir({ ruta: '', ms: 0, veces: 0 })
   }
 })
 
