@@ -47,7 +47,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
-from hermit import duracion, encoder_video  # noqa: E402
+from hermit import duracion, encoder_video, ffmpeg  # noqa: E402
 from momentos import Reloj, errores_mojibake, hoja, palabras_de, roto, titulo_portada  # noqa: E402
 import encuadre  # noqa: E402 — la trayectoria del reencuadre «persona» (carpeta ../../video-base/scripts)
 
@@ -85,10 +85,6 @@ def acento_hex(c: dict) -> str | None:
         return None
     a = str(a).strip().lower()
     return ACENTOS.get(a) or (a if a.startswith("#") else None)
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def leer_cortes() -> tuple[dict, list[str]]:
