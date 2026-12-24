@@ -54,6 +54,26 @@ test('se entiende con los eventos de la ventana de siempre, en los dos sentidos'
   assert.deepEqual(llegan, [push, 'uno', undefined, null])
 })
 
+test('los avisos del Editor salen con su nombre de siempre y lo que llevaban', () => {
+  const llegan: [string, unknown][] = []
+  const oir = (e: Event) => llegan.push([e.type, (e as CustomEvent).detail])
+  const nombres = ['hermit-edicion-viva', 'hermit-edicion', 'hermit-sub-eliminar', 'hermit-sub-duplicar']
+  for (const n of nombres) addEventListener(n, oir)
+  const viva = { sessionId: 's1', edicion: { escenas: {} } }
+  emitir('edicion-viva', viva)
+  emitir('edicion', 's1')
+  emitir('sub-eliminar', 'sub-1')
+  emitir('sub-duplicar', 'sub-2')
+  for (const n of nombres) removeEventListener(n, oir)
+  assert.deepEqual(llegan, [
+    ['hermit-edicion-viva', viva],
+    ['hermit-edicion', 's1'],
+    ['hermit-sub-eliminar', 'sub-1'],
+    ['hermit-sub-duplicar', 'sub-2']
+  ])
+  assert.equal(llegan[0][1], viva, 'la misma edición, no una copia')
+})
+
 test('un nombre o un dato equivocado no pasa el typecheck', () => {
   // No se llama: lo comprueba `npm run typecheck`, que falla si una de estas líneas deja de ser un error.
   void (() => {
@@ -65,6 +85,8 @@ test('un nombre o un dato equivocado no pasa el typecheck', () => {
     emitir('redes')
     // @ts-expect-error: `redes-releer` no lleva nada
     emitir('redes-releer', AVISO)
+    // @ts-expect-error: hay que decir de qué hilo es la edición
+    emitir('edicion')
     // @ts-expect-error: una cita es texto
     emitir('cita', 1)
     // @ts-expect-error: lo que llega es texto
@@ -73,8 +95,8 @@ test('un nombre o un dato equivocado no pasa el typecheck', () => {
 })
 
 test('en web/src, los avisos propios de la ventana pasan por senales.ts', () => {
-  // Los que aún van a mano: los del editor (spec 22) y los de imágenes (spec 23). Al pasarlos, salen de aquí.
-  const A_MANO = ['AppNuevo', 'Editor', 'RecortesClip', 'Monitor', 'EstudioImagenes', 'MisImagenes']
+  // Los que aún van a mano, que está cambiando la Spec 23. Al pasarlos, salen de aquí.
+  const A_MANO = ['EstudioImagenes', 'MisImagenes']
   const carpeta = new URL('./', import.meta.url)
   const sueltos = readdirSync(carpeta, { recursive: true, encoding: 'utf8' })
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && f !== 'senales.ts')

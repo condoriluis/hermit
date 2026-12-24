@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
+import { escuchar } from './senales'
 import { CuentaClaude, Requisitos, sinClaudeDe, useCuentasConectadas } from './Opciones'
 import { AvisoEquipo } from './Equipo' // tu equipo
 import { VideoDe } from './MisVideos'
@@ -116,11 +117,7 @@ function DialogoManual(props: {
 function useTerminados(card: Card | null, hilos: SessionMeta[]) {
   const [videos, setVideos] = useState<VideoHecho[] | null>(null)
   const [vuelta, setVuelta] = useState(0)
-  useEffect(() => {
-    const refrescar = () => setVuelta((n) => n + 1)
-    addEventListener('hermit-videos', refrescar)
-    return () => removeEventListener('hermit-videos', refrescar)
-  }, [])
+  useEffect(() => escuchar('videos', () => setVuelta((n) => n + 1)), [])
   // Al cambiar de estilo se vacía; si solo avanzó un hilo, se ve lo de antes mientras se vuelve a mirar.
   useEffect(() => setVideos(null), [card?.id])
   const clave = hilos.map((s) => s.id + s.updatedAt).join()

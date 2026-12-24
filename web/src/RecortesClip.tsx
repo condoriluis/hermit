@@ -20,6 +20,7 @@ import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
 import { api, bajarArchivo, ErrorApi } from './api'
+import { emitir, escuchar } from './senales'
 import {
   ajusteDeClip,
   apilarUnion,
@@ -512,14 +513,11 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
   useEffect(() => {
     if (!datos?.proyecto) return
     const proy = datos.proyecto
-    const onPush = (ev: Event) => {
-      const d = (ev as CustomEvent<{ proyecto?: string; evento?: string; huella?: string }>).detail
-      if (!d || d.proyecto !== proy || d.evento !== 'timeline') return
+    return escuchar('recortes', (d) => {
+      if (d.proyecto !== proy || d.evento !== 'timeline') return
       // Uno sin huella (cambió otra cosa: un render, una voz) no lo tapa el del propio guardado.
       setAviso((antes) => ({ huella: antes && !antes.huella ? undefined : d.huella }))
-    }
-    addEventListener('hermit-recortes', onPush)
-    return () => removeEventListener('hermit-recortes', onPush)
+    })
   }, [datos?.proyecto])
 
   // Lo que cambió otro se lee con todo guardado y nada a medias. Si la persona edita antes de que llegue, esa lectura no
@@ -561,7 +559,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
         // Lo cambiado en las capas del estilo fue a `public/edicion.json` (`capas`): los paneles que guardan su copia de
         // la edición (la entrada de escena, el estilo de los subtítulos) la releen, y no la pisan con una vieja.
         const { sesion } = donde
-        if (r?.edicion && sesion) dispatchEvent(new CustomEvent('hermit-edicion', { detail: sesion }))
+        if (r?.edicion && sesion) emitir('edicion', sesion)
         // La voz va a `voces/*.json`, aparte: solo si cambió (una edición, o deshacerla).
         const voces = JSON.stringify(snapshot.voces ?? null)
         const conVoz = !!snapshot.voces && voces !== vocesGuardadasRef.current
@@ -1938,16 +1936,13 @@ export function MonitorRecortes(props: {
   useEffect(() => {
     setEstado(datos.estado)
     if (datos.estado.estado === 'corriendo') sondear()
-    const onRenderPush = (ev: Event) => {
-      const det = (ev as CustomEvent<{ proyecto?: string; evento?: string; estado?: Estado }>).detail
-      if (!det || det.proyecto !== datos.proyecto || det.evento !== 'render' || !det.estado) return
-      const llegado = det.estado
+    return escuchar('recortes', (det) => {
+      if (det.proyecto !== datos.proyecto || det.evento !== 'render' || !det.estado) return
+      const llegado = det.estado as Estado
       setEstado((antes) => siguienteEstado(antes, llegado))
       if (det.estado.estado === 'corriendo') sondear()
-      else if (det.estado.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
-    }
-    addEventListener('hermit-recortes', onRenderPush)
-    return () => removeEventListener('hermit-recortes', onRenderPush)
+      else if (det.estado.estado === 'listo') emitir('videos')
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datos.proyecto])
   useEffect(
@@ -1994,7 +1989,7 @@ export function MonitorRecortes(props: {
         if (e.estado !== 'corriendo') {
           if (sondeo.current) clearInterval(sondeo.current)
           sondeo.current = null
-          if (e.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
+          if (e.estado === 'listo') emitir('videos')
           props.onRearmeFin?.(e.estado, e.salidaAudio, e.motivo)
           // Al acabar, el Editor pasa a «Exportado», donde el aviso del transporte no se ve.
           if (e.estado === 'listo' && e.escenas?.length)
