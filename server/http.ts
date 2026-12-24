@@ -29,9 +29,24 @@ export class ErrorHttp extends Error {
   }
 }
 
-/** Contesta el error de una ruta: `ErrorHttp` con su estado, lo demás con 500. Siempre `{ error }`. */
+/**
+ * Contesta el error de una ruta: `ErrorHttp` con su estado, lo demás con 500. Siempre `{ error }`.
+ *
+ * Si el cuerpo aún está llegando, la respuesta sale entera ya, pero no se acaba hasta descartar lo que falta (#330): con
+ * `Connection: close`, acabarla cierra la conexión, y quien manda todo antes de leer (`urllib`, el de los scripts de las
+ * skills) recibía un corte en vez del error.
+ */
 export function responderError(res: ServerResponse, error: unknown): true {
-  return json(res, error instanceof ErrorHttp ? error.status : 500, { error: mensaje(error) })
+  const status = error instanceof ErrorHttp ? error.status : 500
+  const datos = { error: mensaje(error) }
+  const { req } = res
+  if (!req || req.complete || req.destroyed) return json(res, status, datos)
+  const texto = JSON.stringify(datos)
+  res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(texto) })
+  res.write(texto)
+  const acabar = () => res.end()
+  req.once('end', acabar).once('close', acabar).resume()
+  return true
 }
 
 /** Los mensajes de zod en español, salvo los que el esquema ya trae escritos. */
@@ -73,10 +88,10 @@ async function* contados(req: IncomingMessage, tope: Tope): AsyncGenerator<Buffe
   }
 }
 
-/** El cuerpo crudo. Sin tope se lee entero como antes: solo lo hace el `cuerpo<T>` sin esquema, hasta la fase 5.7. */
-export async function bytes(req: IncomingMessage, tope?: Tope): Promise<Buffer> {
+/** El cuerpo crudo, en memoria. */
+export async function bytes(req: IncomingMessage, tope: Tope): Promise<Buffer> {
   const trozos: Buffer[] = []
-  for await (const trozo of tope ? contados(req, tope) : req) trozos.push(trozo as Buffer)
+  for await (const trozo of contados(req, tope)) trozos.push(trozo)
   return Buffer.concat(trozos)
 }
 
@@ -97,20 +112,13 @@ export async function guardarCuerpo(req: IncomingMessage, destino: string, tope:
  * El cuerpo JSON, comprobado con `esquema`. Sin cuerpo es `{}`, que también pasa por el esquema. Une los bytes antes
  * de leerlos: una letra con acento puede quedar partida entre dos trozos.
  *
- * Sin esquema (`cuerpo<T>(req)`) es la lectura de antes, sin tope ni comprobación: queda hasta la fase 5.7 y no debe
- * usarse en código nuevo (lo vigila un test en `server/http.test.ts`).
+ * No hay otra forma de leer un cuerpo: sin esquema o sin tope, o a mano, lo para un test (`server/http.test.ts`).
  */
-export async function cuerpo<T>(req: IncomingMessage): Promise<T>
 export async function cuerpo<E extends z.ZodType>(
   req: IncomingMessage,
   esquema: E,
-  opciones?: { max?: number }
-): Promise<z.output<E>>
-export async function cuerpo(req: IncomingMessage, esquema?: z.ZodType, { max = MAX_JSON } = {}): Promise<unknown> {
-  if (!esquema) {
-    const texto = (await bytes(req)).toString('utf8')
-    return texto ? JSON.parse(texto) : {}
-  }
+  { max = MAX_JSON }: { max?: number } = {}
+): Promise<z.output<E>> {
   const texto = (await bytes(req, { max })).toString('utf8')
   let datos: unknown
   try {
