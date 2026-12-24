@@ -42,6 +42,10 @@ nada de lo que recibe la gente. Varias ideas razonables de abajo no sirvieron: p
   y el servidor los deja en `etapas` de `revision/rearmar.json`: también en cada export de verdad. Sin el Python de Hermit
   (en Mac y Linux) Whisper se simula y la tabla lo dice; el render de Remotion baja su Chrome Headless Shell de
   remotion.media la primera vez, y si no puede los subtítulos salen con ASS (la fila dice cuál se usó).
+- **Los datos en disco (Spec 7):** `npm run medir-datos` mide los hilos, las colas de las redes y de YouTube, Ideas,
+  `buscaEnHistorial` sobre los historiales y lo que `fsync` le sumaría a cada guardado. Con `-- <carpeta>` mide otra
+  Hermit: la carpeta que lleva `data/` dentro. No escribe en los datos (su archivo de prueba va a la carpeta temporal del
+  sistema, y lo borra) y solo dice cuentas, tamaños y tiempos: su salida se puede pegar en una issue. Con Hermit quieto.
 - **Cuánto tarda un video y en qué:** `npm run medir-videos -- --estilo <skill> --fases`, de las transcripciones de Claude
   y de Codex, de esta copia y de la app instalada. El plan para bajarlo: `docs/plan-videos-rapidos.md`.
 
@@ -630,6 +634,37 @@ npm run medir-exportar -- 2m
   estilo de los subtítulos) contra la meta: **66 s o menos** (5 veces menos que los 332 s de 21.A). Con la máquina sola,
   y Whisper y la capa de Remotion de verdad.
 - También vale comparar el MP4 con uno por software: `--cambios --equivalencia` compara cada export con uno limpio.
+
+## Buscar un hilo por su historial (Spec 7.D, diciembre, Linux, 4 núcleos, Node 22)
+
+`buscaEnHistorial` (`server/sessions.ts`) busca los bytes de la ruta en los del archivo, sin convertir antes cada historial
+en texto. Sigue siendo síncrona: lo que tarda es lo que el servidor no atiende. Con datos inventados, 5.000 hilos, 40 de
+ellos con 10 MB de historial (406 MB en total), sin encontrar nada (lo peor: se leen todos), y los archivos ya en la caché
+del sistema. Mediana de 5, en dos rondas alternadas:
+
+| Qué se busca                                                   | Antes      | Después    |
+| -------------------------------------------------------------- | ---------- | ---------- |
+| Una ruta en sus 3 formas                                       | 849–859 ms | 310–327 ms |
+| Una ruta de Windows, que llega repetida (2 formas distintas)   | 854–879 ms | 255–263 ms |
+| Solo el nombre de la carpeta (la segunda vuelta de `recortes`) | 716–780 ms | 125–127 ms |
+
+- Leer por trozos de 256 KB en vez del archivo entero ganaba un 8 % más: no vale el código.
+
+Lo demás, con los mismos datos y `npm run medir-datos` (medianas). Son la vara para decidir SQLite, a falta de los números
+de una Hermit de verdad:
+
+| Qué                                                         | Tiempo            |
+| ----------------------------------------------------------- | ----------------- |
+| Cargar las 5.000 fichas                                     | 20 ms             |
+| Listarlas en orden                                          | 0,75 ms           |
+| `redes.json` de 2.000 entradas (901 KB): leer · convertir   | 1,7 ms · 1,3 ms   |
+| `data/redes/youtube.json` de 500 (228 KB): leer · convertir | 0,44 ms · 0,36 ms |
+| `data/youtube.json` de 300 (145 KB): leer · convertir       | 0,29 ms · 0,23 ms |
+| Guardar una ficha (493 B), sin y con `fsync`                | 0,08 ms · 0,18 ms |
+| Guardar 901 KB, sin y con `fsync`                           | 0,95 ms · 1,2 ms  |
+
+- El `fsync` de esta máquina virtual no dice lo que cuesta en un disco de verdad: ese número sale de correrlo en la
+  computadora del usuario.
 
 ## Lo que ya se mide solo
 
