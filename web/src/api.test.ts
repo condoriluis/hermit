@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test, { afterEach, type TestContext } from 'node:test'
 import { transformSync } from 'esbuild'
-import { bajarArchivo, ErrorApi, subirArchivo } from './api.ts'
+import { avisarAlSalir, bajarArchivo, ErrorApi, subirArchivo } from './api.ts'
 import { componentes } from './react-de-prueba.ts'
 
 const fetchReal = globalThis.fetch
@@ -52,6 +52,19 @@ test('subirArchivo no lanza por una respuesta mala: con JSON trae su error y sin
     assert.deepEqual(await subirArchivo('/api/x', archivo), { ok: status === 200, status, datos: undefined })
     assert.equal(sinJson.length, 1)
   }
+})
+
+test('avisarAlSalir manda su JSON una vez, aunque la página se cierre, y un fallo no molesta a nadie', async () => {
+  const llamadas = simular(new TypeError('Failed to fetch'))
+  avisarAlSalir('/api/x', { token: 't' })
+  await new Promise(setImmediate) // un rechazo sin atender haría fallar esta prueba
+  const init = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{"token":"t"}',
+    keepalive: true
+  }
+  assert.deepEqual(llamadas, [{ url: '/api/x', init }])
 })
 
 /** Sin red, se pide una vez y sale el error de `fetch` tal cual. `api()`, al leer, reintentaría cada 1,5 s. */

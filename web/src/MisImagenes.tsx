@@ -13,7 +13,7 @@ import {
 import { mensaje } from '../../shared/errores.ts'
 import type { ImagenEstudio } from '../../shared/estilos-imagen'
 import { type Card, deTipo, type ImagenHecha, type SessionMeta } from '../../shared/types'
-import { api } from './api'
+import { api, avisarAlSalir, bajarArchivo } from './api'
 import { subirRuta, urlPieza } from './archivos'
 import {
   alBorrar,
@@ -149,12 +149,7 @@ const otroModal = () => !!document.querySelector('[aria-modal="true"]:not(.visor
 /** A la papelera ya lo que esperaba un aviso: sin esperar respuesta, y aunque la página se esté cerrando. */
 function soltar(tokens: TokenBorrado[]) {
   for (const { origen, token } of tokens)
-    void fetch(origen === 'estudio' ? '/api/flow/estudio/soltar' : '/api/piezas/soltar', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token }),
-      keepalive: true
-    }).catch(() => {})
+    avisarAlSalir(origen === 'estudio' ? '/api/flow/estudio/soltar' : '/api/piezas/soltar', { token })
 }
 
 /** Cuántas columnas tiene la rejilla ahora mismo, para mover el foco por filas. */
@@ -467,9 +462,9 @@ export function BibliotecaImagenes({
     }
     setAbriendo(true)
     try {
-      const r = await fetch(e.src)
-      if (!r.ok) throw new Error('No pude leer la imagen.')
-      const blob = await r.blob()
+      const blob = await bajarArchivo(e.src, 'blob').catch(() => {
+        throw new Error('No pude leer la imagen.')
+      })
       const ruta = await subirRuta(new File([blob], e.archivo, { type: blob.type }), e.archivo)
       const subida = await api<ImagenEstudio>('/api/flow/estudio/subir', { ruta, nombre: e.titulo })
       editar(subida.id, e.clave)

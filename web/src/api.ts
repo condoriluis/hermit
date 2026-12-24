@@ -58,6 +58,19 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   return data
 }
 
+/**
+ * Manda algo sin esperar lo que conteste, y llega aunque la página se esté cerrando (`pagehide`). Va una sola vez, y nadie
+ * se entera si falla: solo para lo que el servidor acaba haciendo por su cuenta.
+ */
+export function avisarAlSalir(path: string, body: unknown): void {
+  void fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    keepalive: true
+  }).catch(() => {})
+}
+
 /** Cómo contestó el servidor a una subida. Sin `datos` si no mandó JSON: cada quien pone su texto. */
 export type RespuestaSubida<T> = { ok: boolean; status: number; datos?: Partial<T> & { error?: string } }
 

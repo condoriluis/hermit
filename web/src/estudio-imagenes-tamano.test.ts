@@ -13,13 +13,12 @@ import {
 } from './estudio-imagenes-tamano.ts'
 
 /** Un `localStorage` de mentira: un mapa, o uno que falla como el de una ventana sin permiso. */
+const usar = (localStorage: object) =>
+  Object.defineProperty(globalThis, 'localStorage', { value: localStorage, configurable: true })
 function almacen(inicial: Record<string, string> = {}) {
   const datos = new Map(Object.entries(inicial))
-  return {
-    datos,
-    getItem: (k: string) => datos.get(k) ?? null,
-    setItem: (k: string, v: string) => void datos.set(k, v)
-  }
+  usar({ getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => void datos.set(k, v) })
+  return datos
 }
 const roto = {
   getItem: (): string | null => {
@@ -33,7 +32,8 @@ const roto = {
 test('tres tamaños de celda, de menor a mayor, y el mediano por defecto', () => {
   assert.deepEqual(TAMANOS_CELDA, ['pequeno', 'mediano', 'grande'])
   assert.ok(CELDA_PX.pequeno < CELDA_PX.mediano && CELDA_PX.mediano < CELDA_PX.grande)
-  assert.equal(leerTamano(almacen()), 'mediano')
+  almacen()
+  assert.equal(leerTamano(), 'mediano')
 })
 
 test('lo guardado que no es un tamaño vuelve al mediano: nunca una celda sin ancho', () => {
@@ -41,21 +41,23 @@ test('lo guardado que no es un tamaño vuelve al mediano: nunca una celda sin an
     assert.equal(tamanoDe(v), 'mediano')
   assert.equal(tamanoDe('pequeno'), 'pequeno')
   assert.equal(tamanoDe('grande'), 'grande')
-  assert.equal(leerTamano(almacen({ [CLAVE_TAMANO]: 'gigante' })), 'mediano')
+  almacen({ [CLAVE_TAMANO]: 'gigante' })
+  assert.equal(leerTamano(), 'mediano')
 })
 
 test('el tamaño elegido se recuerda en esta computadora', () => {
-  const a = almacen()
-  guardarTamano('grande', a)
-  assert.equal(a.datos.get(CLAVE_TAMANO), 'grande')
-  assert.equal(leerTamano(a), 'grande')
-  guardarTamano('pequeno', a)
-  assert.equal(leerTamano(a), 'pequeno')
+  const datos = almacen()
+  guardarTamano('grande')
+  assert.equal(datos.get(CLAVE_TAMANO), 'grande')
+  assert.equal(leerTamano(), 'grande')
+  guardarTamano('pequeno')
+  assert.equal(leerTamano(), 'pequeno')
 })
 
 test('sin almacenamiento la galería sigue: lee el mediano y guardar no rompe', () => {
-  assert.equal(leerTamano(roto), 'mediano')
-  assert.doesNotThrow(() => guardarTamano('grande', roto))
+  usar(roto)
+  assert.equal(leerTamano(), 'mediano')
+  assert.doesNotThrow(() => guardarTamano('grande'))
 })
 
 test('la forma del sello es la misma en las dos secciones: Cuadrada, Vertical u Horizontal', () => {
