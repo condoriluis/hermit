@@ -29,11 +29,12 @@ import sys
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-sys.path.insert(0, str(AQUI))
+sys.path.append(str(AQUI.parent.parent / 'video-base' / 'scripts'))  # al final: hacer.py importa este
 sys.path.insert(0, str(AQUI.parent / 'scripts'))
-sys.path.insert(0, str(AQUI.parent.parent / 'video-base' / 'scripts'))
+sys.path.insert(0, str(AQUI))
 from ev1_more import *          # noqa: E402,F401,F403  (los dispositivos: ev1_devices + ev1_more)
 import ev1_treat                # noqa: E402
+from disco import guardar_json  # noqa: E402
 from momentos import anclar, busca, normal, palabras_de  # noqa: E402,F401
 from sonido import mezclar, resolve   # noqa: E402
 from pistas import a_public, duracion_wav   # noqa: E402
@@ -835,6 +836,5 @@ def armar(m, words, hecho, p, final=True):
              'cara': p.get('cara', 0), 'movimiento': round(e.movimiento / max(p['fin'], 1), 3), 'sonidos': len(c.cues),
              'negros': [[a, b] for a, b, _, suelo in e.tramos if suelo == 'negro'] + [[p['cola'], p['dur']]],
              'capas': len(c.els), 'videos': len(c.vids), 'portada': e.portada or e.portada_2}
-    with open('work/edicion-datos.json', 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(datos, f, ensure_ascii=False, indent=1)
+    guardar_json('work/edicion-datos.json', datos, salto=False)
     return datos

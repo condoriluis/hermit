@@ -14,11 +14,14 @@ Va con el Python del sistema (el que tiene rembg). Solo rehace las poses cuya fo
 """
 
 import json
+import sys
 from pathlib import Path
 
 from PIL import Image
 
-from sticker import contorno
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sticker import contorno  # noqa: E402
+from disco import guardar_json  # noqa: E402  sticker.py deja video-base en sys.path
 
 RAIZ = Path(__file__).resolve().parent.parent
 ORIGEN = RAIZ / "perro"
@@ -76,7 +79,7 @@ def main() -> None:
         if salida_boca.exists():
             poses[nombre]["abierta"] = f"perro/{nombre}-abierta.webp"
         print(nombre, "con boca" if salida_boca.exists() else "")
-    datos.write_text(json.dumps({"poses": poses, "anclas": viejos.get("anclas", {})}, ensure_ascii=False, indent=2), encoding="utf8")
+    guardar_json(datos, {"poses": poses, "anclas": viejos.get("anclas", {})}, indent=2, salto=False)
 
 
 if __name__ == "__main__":

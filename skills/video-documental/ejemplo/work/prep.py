@@ -3,7 +3,10 @@ Run from the video folder with the rvm env. Sections are added as sources land; 
 import os, sys, json
 SK = os.path.join(json.load(open('kit.json'))['skill'], 'scripts')
 sys.path.insert(0, SK)
+BASE = os.path.join(SK, '..', '..', 'video-base', 'scripts')
+sys.path.append(BASE)
 import ev1_treat as T
+from disco import guardar_json
 import cv2, numpy as np
 
 A = json.load(open('work/assets.json')) if os.path.exists('work/assets.json') else {}
@@ -159,5 +162,5 @@ if section('headlines'):
         ch = round(cw * 9 / 16)
         still(f'headline_{k}', im[y0:y0 + ch, x0:x0 + cw], look='natural', vig=0.78)
 
-json.dump(A, open('work/assets.json', 'w'), indent=1)
+guardar_json('work/assets.json', A, salto=False, ascii=True)
 print(len(A), 'assets')

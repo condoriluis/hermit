@@ -30,6 +30,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from disco import guardar_json  # noqa: E402
+
 CHATGPT = "chatgpt"
 URL = os.environ.get("HERMIT_URL", "http://127.0.0.1:4848").rstrip("/")
 # Lo más que se espera al proveedor: después, quien la pidió ya usó su respaldo.
@@ -65,12 +68,11 @@ def opcion(args: list[str], nombre: str, varias: bool = False):
 
 
 def escribir(estado: Path, datos: dict) -> None:
-    tmp = estado.with_suffix(".tmp")
-    tmp.write_text(json.dumps(datos, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, estado)
+    guardar_json(estado, datos, indent=None)
 
 
-def ffmpeg(*args: str) -> None:
+def ffmpeg_o_falla(*args: str) -> None:
+    """FFmpeg callado; si falla, `Falla` con el final del error, para que quede en el estado de la portada."""
     r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise Falla(f"ffmpeg: {r.stderr.strip()[-300:]}")
@@ -189,7 +191,7 @@ def main() -> None:
         listas = []
         for k, r in enumerate(refs[:4]):
             destino = trabajo / f"ref-{k + 1}.png"
-            ffmpeg("-i", str(r), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2", str(destino))
+            ffmpeg_o_falla("-i", str(r), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2", str(destino))
             listas.append(destino)
         cuerpo = (HORIZONTAL if horizontal else VERTICAL).format(formato="{tam}", estilo=estilo.strip(), que=que.strip(), titulo=titulo)
         if con == CHATGPT:
@@ -198,7 +200,7 @@ def main() -> None:
             crudo = trabajo / "generada.jpg"
             gasto = con_flow(con, cuerpo.replace("{tam}", "16:9" if horizontal else "9:16"), listas, horizontal, crudo)
         w, h = (1280, 720) if horizontal else (1080, 1920)
-        ffmpeg("-i", str(crudo), "-frames:v", "1", "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}", str(salida))
+        ffmpeg_o_falla("-i", str(crudo), "-frames:v", "1", "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}", str(salida))
     except Falla as e:
         escribir(estado, {"firma": firma, "estado": "fallo", "por": str(e), "segundos": round(time.time() - inicio)})
         print(f"✗ portada con IA: {e}")

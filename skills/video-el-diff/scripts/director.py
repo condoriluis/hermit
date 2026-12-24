@@ -80,7 +80,6 @@ def formato() -> str:
 
 
 def marca() -> dict:
-    sys.path.insert(0, str(SKILL / "scripts"))
     from comun import marca as de_la_carpeta
     return de_la_carpeta(RAIZ)
 
@@ -424,7 +423,6 @@ def planear(m: dict, g: Guion, mc: dict) -> tuple[list[dict], list[str], list[st
             errores.append(f"fuentes.{nombre}: falta `pie`, lo que se lee bajo la captura («sitio.com · 29 oct 2026»)")
     # Una URL escrita de memoria que casi es la de una página leída: en la cuarta corrida larga costó un hacer.py entero
     # («no se dejó capturar y no está leída»). La URL se copia de fuentes/fichas/citas.json.
-    sys.path.insert(0, str(SKILL / "scripts"))
     from verificar import clave, textos
     indice = RAIZ / "fuentes" / "textos" / "indice.json"
     leidas = {clave(u): u for u in (json.loads(indice.read_text(encoding="utf8")) if indice.exists() else {})}
@@ -553,7 +551,6 @@ def parrafo_de(url: str | None, cita: str) -> str:
     """El párrafo de la página (de su texto ya leído) donde está la cita, o nada si no se leyó o no la trae."""
     if not url or not cita:
         return ""
-    sys.path.insert(0, str(SKILL / "scripts"))
     from verificar import clave, norm, textos
     archivo = textos().get(clave(url))
     if not archivo or not archivo.exists():
@@ -568,7 +565,6 @@ def citas_en_su_pagina(m: dict) -> list[str]:
     preinvestigar.mjs): es la verificación del dato y lo que después se resalta, en una sola cosa. Una página que no se
     leyó no se comprueba aquí: lo dirá la captura.
     """
-    sys.path.insert(0, str(SKILL / "scripts"))
     from verificar import clave, norm, parecido, textos
     leidos, errores, cache = textos(), [], {}
     # Un short de un plan: lo leído es del plan (short.py lo enlaza en fuentes/plan).

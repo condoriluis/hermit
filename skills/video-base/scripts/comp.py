@@ -29,9 +29,11 @@ Cada capa se escribe con el ayudante del contrato (`declaracion.py`): su `pieza`
 como antes: el Editor las muestra de solo lectura.
 """
 import html as _html
+import sys
 from pathlib import Path
 
-import declaracion
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+import declaracion  # noqa: E402
 
 FPS = 30
 

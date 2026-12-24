@@ -36,6 +36,9 @@ from datetime import date
 from pathlib import Path
 
 BIBLIOTECA = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BIBLIOTECA.parent / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
+
 MODELOS = BIBLIOTECA / "modelos"
 PLANTILLA = BIBLIOTECA / "plantilla"
 # Lo único que un modelo puede importar, además de comun y otros modelos: lo demás le llega por props.
@@ -161,7 +164,6 @@ def proyecto_prueba(destino: Path, sin_modulos: bool = False) -> None:
         (destino / d).mkdir(parents=True, exist_ok=True)
     shutil.copyfile(BIBLIOTECA / "comun.tsx", destino / "src" / "modelos" / "comun.tsx")
     if not sin_modulos:
-        sys.path.insert(0, str(BIBLIOTECA.parent / "video-base" / "scripts"))
         from espacio import enlazar_modulos  # noqa: PLC0415
 
         enlazar_modulos(destino, "video-explicativo", EXPLICATIVO)
@@ -352,7 +354,7 @@ def importar(ruta: str, nombre: str, categoria: str, licencia: str | None, proye
         m = MODELOS / id_ / "modelo.json"
         ficha_ = json.loads(m.read_text("utf-8"))
         ficha_["origen"] = "importado"
-        m.write_text(json.dumps(ficha_, ensure_ascii=False, indent=2) + "\n", "utf-8", newline="\n")
+        guardar_json(m, ficha_, indent=2)
         print(f"importado: {id_}", flush=True)
     except BaseException:
         # A medias no se queda en la biblioteca: sin vista, Hermit lo enseñaría roto. Antes no estaba (se miró arriba).
@@ -487,7 +489,6 @@ def visor() -> None:
         return
     # Solo con los módulos de los videos ya bajados: armar el visor no baja ~1 GB por su cuenta (lo pide Hermit al abrir la
     # sección, sin avisar). Los baja el primer video explicativo.
-    sys.path.insert(0, str(BIBLIOTECA.parent / "video-base" / "scripts"))
     from espacio import casa_de  # noqa: PLC0415
 
     compartidos = casa_de("video-explicativo", EXPLICATIVO) / "node_modules"
@@ -580,7 +581,7 @@ def guardar(id_: str, dados: dict[str, str | None], cuadro: int | None, sin_vist
         shutil.rmtree(destino / "archivos")
     if publicos.exists() and any(publicos.iterdir()):
         shutil.copytree(publicos, destino / "archivos")
-    (destino / "modelo.json").write_text(json.dumps({k: m[k] for k in ORDEN if m.get(k) is not None}, ensure_ascii=False, indent=2) + "\n", "utf-8", newline="\n")
+    guardar_json(destino / "modelo.json", {k: m[k] for k in ORDEN if m.get(k) is not None}, indent=2)
     print(f"{'actualizado' if previo else 'nuevo'}: {destino}", flush=True)
     if not sin_vista:
         vista([id_])

@@ -14,6 +14,7 @@ and the timeline use pass-1 frames, the render log is pass 1's real log).
 import json, os, sys
 sys.path.insert(0, os.path.join(json.load(open('kit.json'))['skill'], 'components'))
 from ev1_more import *          # noqa  (and everything from ev1_devices)
+from disco import guardar_json  # noqa: E402  (video-base, que ev1_devices pone en sys.path)
 
 PASS = int(os.environ.get('PASS', '1'))
 VO_END = 44.967
@@ -84,7 +85,7 @@ for key, w, after in [('three', 'three', 0), ('are', 'are', 0), ('claude', 'Clau
     T[key] = find(w, after)
 _p = [s for s in SIL if s[0] < T['claude2'] <= s[1] + 0.05][0]
 T['drop'] = fr(_p[0] + 0.09)                 # 3 frames into the pause before "Claude" (40.46-40.81): the slam hits the gap
-json.dump({k: round(v, 3) for k, v in T.items()}, open('work/beats.json', 'w'), indent=1)
+guardar_json('work/beats.json', {k: round(v, 3) for k, v in T.items()}, salto=False, ascii=True)
 
 SHOTS = []          # (t0, t1, name) — the edit's own shot list, for the timeline / filmstrip / "every picture"
 
@@ -565,5 +566,5 @@ rotate_clicks()
 c.write('index.html', 'assets/ev1/tokens.css', title='AI Editor Showdown')
 c.write_cues('sfx-cues.txt')
 _h = open('index.html').read().replace('__NCUES__', str(len(c.cues))); open('index.html', 'w').write(_h)
-json.dump(SH, open('work/shots.json', 'w'))
+guardar_json('work/shots.json', SH, indent=None, salto=False, ascii=True)
 print('PASS', PASS, 'cues', len(c.cues), 'shots', len(SH), 'missing', sorted(set(MISSING)))
