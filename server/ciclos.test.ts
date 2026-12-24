@@ -13,19 +13,6 @@ import { fileURLToPath } from 'node:url'
 const RAIZ = fileURLToPath(new URL('..', import.meta.url))
 const CARPETAS = ['server', 'shared']
 
-/** Los grupos que aún tienen ciclos, cada uno con sus archivos en orden. Al quitar uno se borra de aquí. */
-const PENDIENTES = [
-  ['server/ideas/investigar.ts', 'server/ideas/transcribir.ts', 'server/ideas/vectores.ts'],
-  [
-    'server/redes/cloudflare.ts',
-    'server/redes/facebook.ts',
-    'server/redes/index.ts',
-    'server/redes/instagram.ts',
-    'server/redes/tiktok.ts',
-    'server/redes/youtube.ts'
-  ]
-]
-
 /** `import … from`, `export … from` e `import '…'`, con comentarios entre los nombres. Solo rutas relativas. */
 const DECLARADO =
   /^(?:import|export)\b(?:(?:[\w$*\s{},]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+?\bfrom\b)?\s*(['"])(\.{1,2}\/[^'"\n]+)\1/gm
@@ -109,12 +96,7 @@ test('encuentra los grupos en ciclo', () => {
   assert.deepEqual(ciclos(grafo), [['a', 'b', 'c'], ['f']])
 })
 
-test('server/ y shared/ no tienen más ciclos de importación que los pendientes', () => {
-  const texto = (grupos: string[][]) => grupos.map((g) => g.join(' ↔ '))
-  const hay = texto(ciclos(leerGrafo()))
-  const pendientes = texto(PENDIENTES)
-  const nuevos = hay.filter((g) => !pendientes.includes(g))
-  const resueltos = pendientes.filter((g) => !hay.includes(g))
-  assert.deepEqual(nuevos, [], `Ciclos de importación:\n${nuevos.join('\n')}`)
-  assert.deepEqual(resueltos, [], `Ya no están así: actualiza PENDIENTES.\n${resueltos.join('\n')}`)
+test('server/ y shared/ no tienen ciclos de importación', () => {
+  const hay = ciclos(leerGrafo()).map((g) => g.join(' ↔ '))
+  assert.deepEqual(hay, [], `Ciclos de importación:\n${hay.join('\n')}`)
 })
