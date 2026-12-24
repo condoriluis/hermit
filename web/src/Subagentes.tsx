@@ -7,6 +7,7 @@ import {
   type EstadoSubagente,
   type Subagente
 } from './items'
+import { Icono } from './Iconos'
 import { Logo } from './Logos'
 
 /**
@@ -52,6 +53,7 @@ export function FilaSubagente({
   return (
     <button
       className={`sub-fila ${s.estado}`}
+      data-sub={s.id}
       title={[modeloDeSubagente(s), estado].filter(Boolean).join(' · ')}
       onClick={() => onAbrir(s.id)}
     >
@@ -66,7 +68,7 @@ export function FilaSubagente({
       <span className="sub-tiempo">
         <Tiempo desde={s.desde} hasta={s.hasta} vivo={s.estado === 'running'} />
       </span>
-      <span className="sub-flecha">›</span>
+      <Icono de="siguiente" className="sub-flecha" />
     </button>
   )
 }
@@ -123,7 +125,7 @@ export function GrupoSubagentes({
         <span className="sub-tiempo">
           <Tiempo desde={desde} hasta={hasta} vivo={vivo} />
         </span>
-        <span className="sub-flecha plegable">›</span>
+        <Icono de="siguiente" className="sub-flecha plegable" />
       </button>
       {abierto && (
         <div className="sub-lista">
@@ -144,18 +146,20 @@ export function BarraSubagente({ s, proveedor, onVolver }: { s: Subagente; prove
   const vivo = s.estado === 'running'
   return (
     <div className="session-composer">
-      <div className="sub-barra" role="status">
+      <div className="sub-barra">
         <Avatar proveedor={proveedor} estado={s.estado} />
         {s.modelo && <b>{s.modelo.charAt(0).toUpperCase() + s.modelo.slice(1)}</b>}
         {s.esfuerzo && <span className="muted">{s.esfuerzo}</span>}
         <span className="sub-barra-estado">
-          {ESTADO_SUBAGENTE[s.estado]}
+          {/* Solo el estado: con el reloj dentro, el lector lo leería cada segundo. */}
+          <span role="status">{ESTADO_SUBAGENTE[s.estado]}</span>
           {vivo && s.desde ? ' · ' : s.estado === 'completed' && s.desde && s.hasta ? ' en ' : ''}
           <Tiempo desde={s.desde} hasta={s.estado === 'completed' ? s.hasta : undefined} vivo={vivo} />
         </span>
         <span className="sub-barra-suya">Va por su cuenta</span>
         <button className="sub-volver" onClick={onVolver}>
-          ↖ Volver al hilo
+          <Icono de="izquierda" />
+          Volver al hilo
         </button>
       </div>
     </div>

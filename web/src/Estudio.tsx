@@ -7,6 +7,7 @@ import {
   useState,
   useEffect,
   useCallback,
+  useId,
   useMemo,
   type RefObject
 } from 'react'
@@ -31,6 +32,7 @@ import { Final } from './Final'
 import type { IrAlEstudio } from './FinDeTurno'
 import { EntregaPieza } from './EntregaPieza'
 import {
+  anchoConTecla,
   anchoRecordado,
   CENTRO_MIN,
   CHAT_DEFECTO,
@@ -38,6 +40,7 @@ import {
   chatRecordado,
   CLAVE_CHAT,
   type LadoChat,
+  limitesDelChat,
   modoDelChat,
   repartirEstudio
 } from './estudio-reparto'
@@ -234,6 +237,22 @@ export function Estudio({
   const enEditor = modo === 'editor'
   const [lado, setLado] = useState<LadoChat>(elegidoChat.ladoEditor)
 
+  const idChat = useId()
+  const ponerAncho = (nuevo: number) => {
+    setChatAncho(nuevo)
+    recordar('hermit-estudio-chat-ancho', String(nuevo))
+  }
+  const limites = limitesDelChat(espacio)
+  /** Con el foco en el separador, ninguna tecla es del Editor ni del video: solo salen Escape, que cierra el chat, y los atajos de la app. */
+  const moverSeparador = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Escape') return
+    e.stopPropagation()
+    const nuevo = anchoConTecla(e, reparto.chat, espacio, enEditor ? lado : 'derecha')
+    if (nuevo === undefined) return
+    e.preventDefault()
+    ponerAncho(nuevo)
+  }
+
   const arrastrando = useRef(false)
   const inicioX = useRef(0)
   const inicioAncho = useRef(0)
@@ -249,9 +268,7 @@ export function Estudio({
     const mover = (ev: PointerEvent) => {
       if (!arrastrando.current) return
       const delta = (inicioX.current - ev.clientX) * sentido
-      const nuevo = repartirEstudio(espacio, inicioAncho.current + delta).chat
-      setChatAncho(nuevo)
-      recordar('hermit-estudio-chat-ancho', String(nuevo))
+      ponerAncho(repartirEstudio(espacio, inicioAncho.current + delta).chat)
     }
 
     const soltar = () => {
@@ -274,8 +291,9 @@ export function Estudio({
   // y Tab sigue desde él.
   const enfocarChat = () => {
     cajaChat.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus()
-    // Sin campo a la vista (el chat de un subagente), el foco es del chat entero.
-    if (!cajaChat.current?.contains(document.activeElement)) cajaChat.current?.focus()
+    // Sin campo a la vista (el chat de un subagente), el foco va a la conversación.
+    if (!cajaChat.current?.contains(document.activeElement))
+      cajaChat.current?.querySelector<HTMLElement>('[role="log"]')?.focus()
   }
   const alternarChat = () => {
     const abre = !abierto
@@ -441,9 +459,20 @@ export function Estudio({
       {abierto && modo !== 'encima' && (
         <div
           className="estudio-separador-resizer"
+          role="separator"
+          tabIndex={0}
+          aria-label="Ancho del chat"
+          aria-orientation="vertical"
+          aria-controls={idChat}
+          aria-valuenow={reparto.chat}
+          aria-valuemin={limites.min}
+          aria-valuemax={limites.max}
+          aria-valuetext={`${reparto.chat} píxeles`}
           style={enEditor ? { [lado === 'izquierda' ? 'left' : 'right']: reparto.chat - 4 } : undefined}
           onPointerDown={empezarArrastre}
-          title="Arrastra para cambiar el ancho del chat"
+          onFocusCapture={() => darTeclado(session.id, true)}
+          onKeyDown={moverSeparador}
+          title="Arrastra para cambiar el ancho del chat, o usa las flechas"
         />
       )}
       {/* La página del navegador va encima de la interfaz: el velo la esconde mientras el chat la tapa (`tapado`). */}
@@ -452,6 +481,7 @@ export function Estudio({
       )}
       <div
         ref={cajaChat}
+        id={idChat}
         className="estudio-chat"
         tabIndex={-1}
         style={modo === 'lado' ? { display: abierto ? undefined : 'none' } : { width: reparto.chat }}
