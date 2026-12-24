@@ -72,7 +72,7 @@ export function Estudio({
   session: SessionMeta
   card: Card
   head(extra?: ReactNode): ReactNode
-  chat(bloqueo?: string): ReactNode
+  chat(bloqueo?: string, etapa?: string): ReactNode
 }) {
   const events = useEventos(session.id) ?? SIN_EVENTOS
   const escritos = useEscritos(session.id)
@@ -363,7 +363,7 @@ export function Estudio({
         tabIndex={-1}
         style={reparto.encima ? { width: reparto.chat } : { display: chatFuera ? 'none' : undefined }}
       >
-        {chat(bloqueo)}
+        {chat(bloqueo, p.current >= 0 ? `Etapa ${p.current + 1} de ${p.etapas.length}` : undefined)}
       </div>
     </div>
   )

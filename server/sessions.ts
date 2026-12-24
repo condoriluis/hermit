@@ -1005,7 +1005,8 @@ export class Sessions {
       meta.background = event.tasks
       this.save(meta)
     }
-    if (event.t === 'thinking') event.at ??= Date.now() // panel de etapas
+    // Cuándo empezó: el chat dice cuánto lleva cada paso, también al abrir un hilo que ya trabajaba.
+    if (event.t === 'thinking' || event.t === 'tool') event.at ??= Date.now()
     const list = this.load(id)
     list.push(event)
     this.anotar(id, JSON.stringify(event) + '\n')

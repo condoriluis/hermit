@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import test from 'node:test'
 import type { AgentEvent } from '../../shared/types.ts'
 import { partirOpciones } from '../../shared/opciones.ts'
+import { TIPOS_ACCION } from '../../shared/recortes-acciones.ts'
 import { porcentaje } from './Arranque.tsx'
 import { buildTimeline, errorLlano, toolSummary, type EstadoSubagente, type Item, type Subagente } from './items.ts'
 import { IDIOMA } from '../../shared/idioma.ts'
@@ -341,4 +344,107 @@ test('errorLlano: el límite y la cuenta son los del agente del hilo, y con Chat
     errorLlano('Conecta tu cuenta de OpenCode en Opciones: es gratis.', false, 'opencode').titulo,
     'Falta tu cuenta de OpenCode'
   )
+})
+
+const nombre = (name: string, input: object = {}) => {
+  const { verb, ahora, detail } = toolSummary(name, input)
+  return [verb, ahora, detail]
+}
+/** Las herramientas de un MCP de Hermit, leídas de su archivo. */
+const deMcp = (archivo: string, forma: RegExp) =>
+  [...readFileSync(join(import.meta.dirname, '../..', archivo), 'utf8').matchAll(forma)].map((m) => m[1])
+
+test('toda herramienta de los MCP de Hermit tiene su nombre en español, la llame como la llame cada agente', () => {
+  const suyas = {
+    editor: deMcp('server/editor/mcp.mjs', /^ {4}name: '(\w+)'/gm),
+    voz: deMcp('server/voz/mcp.mjs', /^ {4}name: '(\w+)'/gm),
+    flow: deMcp('server/flow/mcp.mjs', /^ {4}name: '(\w+)'/gm),
+    ideas: deMcp('server/ideas/mcp.ts', /\btool\(\s*'(\w+)'/g)
+  }
+  assert.deepEqual(
+    Object.values(suyas).map((x) => x.length),
+    [3, 3, 3, 6]
+  )
+  for (const [servidor, tools] of Object.entries(suyas))
+    for (const tool of tools)
+      for (const name of [
+        `mcp__${servidor}__${tool}`,
+        `${servidor}_${tool}`,
+        `${tool} (${servidor} MCP Server)`,
+        tool
+      ]) {
+        const { verb, ahora } = toolSummary(name, {})
+        assert.doesNotMatch(verb + ahora, /_|herramienta/, `«${name}» se lee «${verb}»`)
+        assert.equal(verb, toolSummary(`mcp__${servidor}__${tool}`, {}).verb, name)
+      }
+})
+
+test('cada acción del Editor se dice por lo que hace', () => {
+  for (const tipo of TIPOS_ACCION) {
+    const [verb, ahora] = nombre('mcp__editor__timeline_acciones', { accion: { tipo } })
+    assert.notEqual(verb, 'Edita el video', tipo)
+    assert.match(ahora, /^\p{Lu}\p{L}*(ando|iendo|yendo)\b/u, tipo)
+  }
+  const acciones = (...xs: object[]) => nombre('mcp__editor__timeline_acciones', { acciones: xs })
+  const recorta = (clipId: string) => ({ tipo: 'trim', clipId })
+  assert.deepEqual(nombre('mcp__editor__timeline_acciones', { accion: recorta('esc-03') }), [
+    'Recorta',
+    'Recortando',
+    'esc-03'
+  ])
+  assert.deepEqual(acciones(...['esc-01', 'esc-02', 'esc-03', 'esc-04', 'esc-04'].map(recorta)), [
+    'Recorta',
+    'Recortando',
+    'esc-01, esc-02 y 2 más'
+  ])
+  assert.deepEqual(acciones(recorta('esc-01'), { tipo: 'delete', clipId: 'esc-02' }), [
+    'Edita el video',
+    'Editando el video',
+    '2 cambios'
+  ])
+  assert.equal(acciones({ tipo: 'render', soloAudio: 'wav' })[0], 'Exporta el audio')
+  // Lo que un agente mande mal no rompe la fila.
+  for (const malo of [{}, { accion: 'trim' }, { acciones: [null, 3] }, { accion: { tipo: 'inventada' } }])
+    assert.equal(nombre('mcp__editor__timeline_acciones', malo)[0], 'Edita el video')
+})
+
+test('las herramientas de cada agente, con la forma en que llegan', () => {
+  // Claude
+  assert.deepEqual(nombre('Glob', { pattern: 'clips/*.mp4' }), ['Busca archivos', 'Buscando archivos', 'clips/*.mp4'])
+  const todos = [
+    { content: 'Guion', status: 'completed' },
+    { content: 'Voz', status: 'in_progress' }
+  ]
+  assert.equal(nombre('TodoWrite', { todos })[2], '1 de 2 · Voz')
+  assert.deepEqual(nombre('mcp__navegador__browser_navigate', { url: 'https://a.test' }), [
+    'Abre una página',
+    'Abriendo una página',
+    'https://a.test'
+  ])
+  assert.equal(nombre('mcp__navegador__browser_route_list')[0], 'Usa el navegador')
+  // Codex: los archivos van en `changes`, y lo que no es comando ni cambio llega con el nombre de su tipo.
+  const changes = ['a.md', 'b.md', 'c.md', 'd.md'].map((x) => ({ path: `/p/${x}`, kind: { type: 'update' }, diff: '' }))
+  assert.equal(nombre('Edit', { changes })[2], '/p/a.md, /p/b.md y 2 más')
+  assert.deepEqual(nombre('imageView', { type: 'imageView', id: 'x', path: '/p/a.png' }), [
+    'Mira una imagen',
+    'Mirando una imagen',
+    '/p/a.png'
+  ])
+  assert.equal(nombre('Agent', { tool: 'closeAgent', prompt: null })[1], 'Cerrando un subagente')
+  // Los de ACP y Pi, que repiten el comando o no describen nada.
+  assert.equal(nombre('Bash', { command: 'ls', description: 'ls' })[2], 'ls')
+  assert.equal(nombre('Grep', { query: 'marte' })[2], 'marte')
+})
+
+test('una herramienta que Hermit no conoce se dice en palabras, nunca con su nombre tal cual', () => {
+  assert.deepEqual(nombre('mcp__github__create_issue', { title: 'Falla' }), [
+    'Usa una herramienta',
+    'Usando una herramienta',
+    'create issue · Falla'
+  ])
+  assert.equal(nombre('dynamicToolCall', { n: 1 })[2], 'dynamic tool call')
+  // Un título de ACP puede ser el JSON de lo que pide; un nombre, el de algo que ya tienen los objetos.
+  assert.equal(nombre('{"proyecto":"x"}')[2], '')
+  assert.equal(nombre('constructor')[0], 'Usa una herramienta')
+  for (const input of [undefined, null, 'texto', 3]) assert.ok(toolSummary('mcp__x__y', input).verb)
 })

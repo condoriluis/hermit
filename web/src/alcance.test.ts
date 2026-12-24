@@ -83,7 +83,9 @@ const CHICOS: Record<string, string> = {
   'la sección de una publicación':
     '<label class="com-elegir">En <select data-c><option>General</option></select></label>',
   'el orden de Modelos 3D': '<label class="m3d-orden"><select data-c><option>Nuevos</option></select></label>',
-  'el post de un comentario': '<a class="comentario-post-texto" href="#" data-c>Un post</a>'
+  'el post de un comentario': '<a class="comentario-post-texto" href="#" data-c>Un post</a>',
+  'todo lo que se le pidió a una herramienta':
+    '<div class="tool-body"><button class="link small tool-todo" data-c>Ver todo</button></div>'
 }
 
 test('un control se pulsa en 24×24, por chico que sea su dibujo', { skip }, async () => {
