@@ -1,14 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { mensaje, primeraLinea } from '../../shared/errores.ts'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { open, readFile, readdir, rm } from 'node:fs/promises'
+import { primeraLinea } from '../../shared/errores.ts'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { pipeline } from 'node:stream/promises'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { moverProyectos } from '../borrar-hilo.ts'
-import { servir } from '../servir.ts'
-import { miniaturas } from '../miniaturas.ts'
 import type { McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Browser } from 'playwright-core'
 import {
@@ -16,8 +11,6 @@ import {
   AVISO_FRENADA,
   CALMA,
   type Descanso,
-  descansoNuevo,
-  descansoVids,
   elegirCuenta,
   esFalloDeNavegador,
   esFalloTecnico,
@@ -26,8 +19,6 @@ import {
   esRechazoDeContenido,
   espacioEntrePedidos,
   esVids,
-  esperaDeLectura,
-  type FalloLectura,
   FORMATOS_IMAGEN,
   FORMATOS_VIDEO,
   INGREDIENTES_VIDS,
@@ -43,44 +34,21 @@ import {
   PERMISO_MS,
   puede,
   RECHAZOS_PARA_BLOQUEAR,
-  RECUERDA_RECHAZO,
   RESOLUCIONES_OMNI,
   type Saldo,
-  saldoVigente as vigente,
   SEGUNDOS_VIDS,
   tipoDeArchivo,
   TOPE_CREDITOS,
   VIDEO_MAS_BARATO
 } from '../../shared/flow.ts'
-import type { EstadoFlow, GastoFlow, SaldoFlow, TrabajoFlow } from '../../shared/types.ts'
+import type { EstadoFlow, TrabajoFlow } from '../../shared/types.ts'
 import { VENTA } from '../../shared/venta.ts'
-import {
-  AJUSTES_EDICION_IMAGEN,
-  areaDeContorno,
-  ESTILOS_IMAGEN,
-  HERRAMIENTAS_IMAGEN,
-  LIMITE_ESTUDIO,
-  LIMITE_MARCAS,
-  LIMITE_PUNTOS_MARCA,
-  MODELO_RECORTE,
-  MODELO_SUBIDA,
-  PEDIDO_RECORTE,
-  type EstiloImagen,
-  type ImagenEstudio,
-  type MarcaImagen,
-  type PasoImagen
-} from '../../shared/estilos-imagen.ts'
 import { z } from 'zod'
 import { guardar } from '../disco.ts'
-import {
-  type Apartadero,
-  apartadero,
-  limpiarNombre,
-  NOMBRE_MAXIMO,
-  PedidoNombre,
-  PedidoToken
-} from '../papelera-imagenes.ts'
+import { type Apartadero, apartadero } from '../papelera-imagenes.ts'
 import { cuerpo, json } from '../http.ts'
+import { almacenFlow, dia, NADA, sumar } from './almacen.ts'
+import { hora, SIN_CUENTA, SIN_DERECHOS } from './avisos.ts'
 import { type CuentaFlow, cuentasFlow, nombreNavegador } from './cuentas.ts'
 import {
   FalloNavegador,
@@ -94,10 +62,11 @@ import {
   SinEmpezar,
   URL_FLOW
 } from './pagina.ts'
-import type { PromptPreparado, registroDeImagen } from './hilo-imagen.ts'
 import { generarImagenGemini, LimiteGemini, paginaGemini } from './gemini.ts'
+import { type EncargoImagen, estudioImagenes, type MotoresEstudio } from './estudio.ts'
+import { rutasEstudio } from './rutas-estudio.ts'
+import { rutasImagen } from './rutas-imagen.ts'
 import { generarEnVids, paginaVids } from './vids.ts'
-import { imagenAVideo, MODOS_IMAGEN_VIDEO, previaMusica, SEGUNDOS_VIDEO, segundosVideo } from '../video-de-imagen.ts'
 import { IDIOMA } from '../../shared/idioma.ts'
 
 /**
@@ -137,17 +106,9 @@ import { IDIOMA } from '../../shared/idioma.ts'
  * fotogramas) y que cumple la política de Google. Al subir una imagen, Flow pide aceptar eso mismo, y solo con esta
  * confirmación Hermit acepta por él (`subir` en `pagina.ts`): sin ella, un pedido con imágenes no se hace.
  *
- * El estudio de Imágenes (`/api/flow/estudio`, `web/src/EstudioImagenes.tsx`): cada quien pide una imagen sin agente, con un
- * estilo (`shared/estilos-imagen.ts`), un modelo de Flow (por la misma fila y las mismas cuentas de aquí), ChatGPT
- * (`imagen-codex.ts`) o el recorte local que quita el fondo (`recorte.ts`). Editar una de la galería la manda como
- * referencia, con las zonas que marcaste (cambiar, quitar, conservar) y los ajustes de un clic (`AJUSTES_EDICION_IMAGEN`)
- * dichos en el pedido; también una imagen tuya, subida con `/api/flow/estudio/subir`. Con un modelo de «Prompt», un
- * agente escribe antes el pedido (`preparar`) y el estudio lo guarda como un chat de la imagen (`hilo-imagen.ts`). Todo
- * queda en `data/imagenes`: la imagen, su `.huella` y sus datos en un `.json`. Hasta `LIMITE_ESTUDIO` pedidos a la vez.
- * La galería pide páginas (`?antes=<id>&n=<cuántas>`, por id: una imagen nueva o una borrada no hace saltar ni repetir
- * ninguna) con el total, y cada imagen en pequeño (`/api/flow/estudio/<id>?mini`, un WebP hecho una vez y guardado en
- * `data/imagenes/miniaturas`, que se aparta con ella al borrarla). La imagen entera queda para el editor y las
- * descargas. Borrar aparta, con «Deshacer», y renombrar guarda `nombre` en su `.json` (`server/papelera-imagenes.ts`).
+ * El estudio de Imágenes (`/api/flow/estudio…`) vive aparte: `estudio.ts` (sus archivos y su cola), `rutas-estudio.ts` (la
+ * galería y los pedidos) y `rutas-imagen.ts` (lo de cada imagen). Aquí se arma, y una imagen suya con un modelo de Flow
+ * entra en esta misma fila (`pedir`).
  */
 
 type Trabajo = TrabajoFlow & {
@@ -173,25 +134,6 @@ type Trabajo = TrabajoFlow & {
   /** Cuándo se pidió: un permiso que nadie contesta vence. */
   creado: number
 }
-interface Ajustes {
-  calmaHasta?: number
-  aportar?: boolean
-  derechos?: string
-  proyectos?: Record<string, string>
-  descansos?: Record<string, Descanso>
-  /** El descanso de Google Vids, aparte del de Flow: gasta su propio cupo de video (`vids.ts`), no créditos. */
-  descansosVids?: Record<string, Descanso>
-  /** El archivo de Vids de cada cuenta (el que solo abre el panel «Vídeo de IA»). */
-  proyectosVids?: Record<string, string>
-  saldos?: Record<string, SaldoFlow>
-  /** Por día (AAAA-MM-DD, del equipo) y por cuenta, los videos hechos y sus créditos. */
-  uso?: Record<string, Record<string, GastoFlow>>
-  /** Por escena (su `escena`, o su `salida` si no la mandan), los rechazos de Flow por su contenido: cuándo y cuántos. */
-  rechazos?: Record<string, { veces: number; ultimo: number }>
-  prioritaria?: string
-  /** Por cuenta, por qué falló la última lectura de su saldo y cuándo se reintenta (`leerSaldos`). */
-  erroresLeer?: Record<string, { motivo: FalloLectura; veces: number; ultimo: number; proximo: number; dicho?: string }>
-}
 /** Lo que Flow toma de la voz (`voz()`): su cuenta de Google y su Edge. */
 export interface Google {
   cuenta(): string | null
@@ -201,10 +143,6 @@ export interface Google {
 
 const ESPERA_MAXIMA = 50_000
 const VENCE_PERMISO = 15 * 60_000
-const SIN_CUENTA =
-  'No hay cuenta de Google conectada: que el usuario conecte una en Opciones → Voz o agregue una en Opciones → Google Flow.'
-const SIN_DERECHOS =
-  'Para mandar imágenes a Flow (referencias o fotogramas), el usuario debe confirmar que tiene sus derechos, en Opciones → Google Flow. No se generó nada.'
 const IMAGEN = /\.(png|jpe?g|webp)$/i
 const POR_QUE: Record<Motivo, string> = {
   creditos: 'sin créditos de video',
@@ -213,147 +151,11 @@ const POR_QUE: Record<Motivo, string> = {
   navegador: 'fallo del navegador (reintentando)',
   limite: 'límite de imágenes de Gemini'
 }
-const dia = (ms: number) => new Date(ms).toLocaleDateString('sv')
-const hora = (ms: number) => new Date(ms).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })
-/** El nombre de carpeta de un video del estudio, de su prompt: minúsculas, sin acentos ni signos, corto. */
-const slugDeImagen = (texto: string) =>
-  texto
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48)
-/** Los días de `uso` que se guardan. */
-const DIAS_DE_USO = 62
-const sumar = (a: GastoFlow, b: GastoFlow): GastoFlow => ({
-  videos: a.videos + b.videos,
-  creditos: a.creditos + b.creditos,
-  imagenes: (a.imagenes ?? 0) + (b.imagenes ?? 0),
-  gemini: (a.gemini ?? 0) + (b.gemini ?? 0)
-})
-const NADA: GastoFlow = { videos: 0, creditos: 0, imagenes: 0, gemini: 0 }
-
-interface MotoresEstudio {
-  preparar(modelo: string, prompt: string, formato: string, carpeta: string): Promise<PromptPreparado>
-  chatgpt(prompt: string, formato: string, carpeta: string, referencia?: string): Promise<Uint8Array>
-  quitarFondo?(referencia: string, marcas: MarcaImagen[]): Promise<Uint8Array>
-  registrar?: ReturnType<typeof registroDeImagen>
-}
-type EncargoImagen = ImagenEstudio & {
-  estado: 'en-fila' | 'preparando' | 'generando' | 'error'
-  error?: string
-  paso?: PasoImagen
-}
-const ID_IMAGEN = /^\d{13}-[a-f0-9]{12}$/
-/** Cuántas imágenes del estudio van por página si no se pide otro número: las 60 de siempre. */
-const PAGINA_ESTUDIO = 60
-const MAX_SUBIDA = 25 * 1024 * 1024
-
-/** El ancho y el alto de un PNG o de un JPEG, leídos de sus cabeceras (sin decodificarlo). */
-function tamanoDeImagen(b: Uint8Array): { ancho: number; alto: number } | null {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
-  if (b[0] === 0x89) return b.length >= 24 ? { ancho: v.getUint32(16), alto: v.getUint32(20) } : null
-  let i = 2
-  while (i + 9 < b.length) {
-    if (b[i] !== 0xff) return null
-    const marca = b[i + 1]!
-    if (marca === 0xff) {
-      i++
-      continue
-    }
-    // Marcas sin longitud: SOI, EOI, RSTn y TEM.
-    if (marca === 0x01 || marca === 0xd8 || marca === 0xd9 || (marca >= 0xd0 && marca <= 0xd7)) {
-      i += 2
-      continue
-    }
-    // SOF0 a SOF15, sin DHT (c4), JPG (c8) ni DAC (cc): ahí van el alto y el ancho.
-    if (marca >= 0xc0 && marca <= 0xcf && marca !== 0xc4 && marca !== 0xc8 && marca !== 0xcc)
-      return { alto: v.getUint16(i + 5), ancho: v.getUint16(i + 7) }
-    i += 2 + v.getUint16(i + 2)
-  }
-  return null
-}
-
-/** El formato de la galería (`FORMATOS_IMAGEN`) cuya proporción se parece más a la de la imagen subida. */
-function formatoMasCercano({ ancho, alto }: { ancho: number; alto: number }): string {
-  const proporcion = Math.log(ancho / alto)
-  return Object.keys(FORMATOS_IMAGEN).reduce(
-    (mejor, f) => {
-      const [w, h] = f.split(':').map(Number) as [number, number]
-      const distancia = Math.abs(proporcion - Math.log(w / h))
-      return distancia < mejor.distancia ? { f, distancia } : mejor
-    },
-    { f: '1:1', distancia: Infinity }
-  ).f
-}
-/** Que la zona (ya con la forma de `Marca`) quepa en la imagen, con una herramienta que exista y su contorno dentro. */
-function marcaValida(m: z.output<typeof Marca>): m is MarcaImagen {
-  return (
-    [m.x, m.y, m.ancho, m.alto].every((n) => Number.isFinite(n) && n >= 0 && n <= 100) &&
-    m.ancho > 0 &&
-    m.alto > 0 &&
-    m.x + m.ancho <= 100.001 &&
-    m.y + m.alto <= 100.001 &&
-    (m.herramienta === undefined || esClave(HERRAMIENTAS_IMAGEN, m.herramienta)) &&
-    (m.contorno === undefined ||
-      (m.contorno.length >= 3 &&
-        m.contorno.length <= LIMITE_PUNTOS_MARCA &&
-        m.contorno.every(
-          (p) =>
-            Number.isFinite(p.x) &&
-            Number.isFinite(p.y) &&
-            p.x >= m.x &&
-            p.x <= Math.min(100, m.x + m.ancho + 0.001) &&
-            p.y >= m.y &&
-            p.y <= Math.min(100, m.y + m.alto + 0.001)
-        ) &&
-        areaDeContorno(m.contorno) >= 0.5))
-  )
-}
 
 // ── Los cuerpos de la API ──────────────────────────────────────────────────────────────────────────────────────────
-// Con la forma que mandan sus clientes: `web/src/EstudioImagenes.tsx`, `web/src/Flow.tsx`, `web/src/LimitesContexto.tsx`,
-// el MCP `flow` (`mcp.mjs`) y `skills/video-base/scripts/portada_ia.py`. Lo que depende del estado (que la imagen exista,
-// que el modelo esté en la lista) lo mira cada ruta, con su mensaje.
-
-/** Si `v` es una de las claves de `objeto`. */
-const esClave = <T extends object>(objeto: T, v: string): v is Extract<keyof T, string> => Object.hasOwn(objeto, v)
-
-/** Una zona marcada en la imagen (`MarcaImagen`); `marcaValida` mira que quepa. */
-const Marca = z.object({
-  x: z.number(),
-  y: z.number(),
-  ancho: z.number(),
-  alto: z.number(),
-  herramienta: z.string().optional(),
-  contorno: z.array(z.object({ x: z.number(), y: z.number() })).optional()
-})
-
-/** `POST /api/flow/estudio`: una imagen nueva, o la edición de una de la galería (`origen`). */
-const PedidoEstudio = z.object({
-  prompt: z.string().optional(),
-  estilo: z.string(),
-  modelo: z.string(),
-  formato: z.string(),
-  orquestador: z.string().optional(),
-  origen: z.string().optional(),
-  marcas: z.array(Marca).optional(),
-  ajustesEdicion: z.array(z.string()).optional()
-})
-
-/** `POST /api/flow/estudio/video`: «Pasar a video», con su música, su duración y su movimiento. */
-const ImagenAVideo = z.object({
-  id: z.string(),
-  musica: z.boolean().optional(),
-  pista: z.string().optional(),
-  segundos: z.number().optional(),
-  modo: z.number().optional(),
-  volumen: z.number().optional()
-})
-
-/** `POST /api/flow/estudio/subir`: la ruta de la imagen ya subida a `data/attachments` y, si lo trae, su nombre. */
-const ImagenSubida = z.object({ ruta: z.string(), nombre: z.string().optional() })
+// Con la forma que mandan sus clientes: `web/src/Flow.tsx`, `web/src/LimitesContexto.tsx`, el MCP `flow` (`mcp.mjs`) y
+// `skills/video-base/scripts/portada_ia.py`. Lo que depende del estado (que la imagen exista, que el modelo esté en la
+// lista) lo mira cada ruta, con su mensaje. Los del estudio de Imágenes están con sus rutas.
 
 /** `POST /api/flow/ajustes`: lo que cambia; lo que no viene se queda como estaba. */
 const AjustesFlow = z.object({
@@ -391,67 +193,23 @@ const PedidoFlow = z.object({
 /** `POST /api/flow/permisos/:id`: si el usuario deja gastar créditos en ese clip, o en todos los de su hilo. */
 const Permiso = z.object({ permitir: z.boolean().optional(), todos: z.boolean().optional() })
 
-function describirMarca(m: MarcaImagen, i: number): string {
-  const instruccion = m.herramienta ? HERRAMIENTAS_IMAGEN[m.herramienta].instruccion : ''
-  const zona = m.contorno
-    ? `Contorno cerrado, pares (x,y) en % desde la esquina superior izquierda: ${m.contorno.map(({ x, y }) => `(${x},${y})`).join(' ')}. Solo el interior delimitado por este contorno pertenece a la zona.`
-    : `x=${m.x}%, y=${m.y}%, ancho=${m.ancho}%, alto=${m.alto}% desde la esquina superior izquierda.`
-  return `Zona ${i + 1}: ${zona} ${instruccion}`.trimEnd()
-}
-
 export function flow(app: string, google: Google, motores?: MotoresEstudio, apartadas: Apartadero = apartadero()) {
   const carpeta = join(app, 'data', 'flow')
-  const estudio = join(app, 'data', 'imagenes')
-  // Las miniaturas de la galería: no caducan, se borran con su imagen.
-  const minis = miniaturas(join(estudio, 'miniaturas'), Number.POSITIVE_INFINITY)
-  const metadatosEstudio = new Map<string, ImagenEstudio>()
-  async function leerImagenEstudio(nombre: string) {
-    const cache = metadatosEstudio.get(nombre)
-    if (cache) return cache
-    try {
-      const datos = JSON.parse(await readFile(join(estudio, nombre), 'utf8')) as ImagenEstudio
-      metadatosEstudio.set(nombre, datos)
-      if (metadatosEstudio.size > 120) metadatosEstudio.delete(metadatosEstudio.keys().next().value!)
-      return datos
-    } catch {
-      return null
-    }
-  }
-  function guardarMetadatos({ estado, error, paso, ...imagen }: EncargoImagen) {
-    const nombre = `${imagen.id}.json`
-    guardar(join(estudio, nombre), JSON.stringify(imagen))
-    metadatosEstudio.delete(nombre)
-  }
-
-  async function imagenDePartida(actual: ImagenEstudio): Promise<ImagenEstudio> {
-    let base = actual
-    const visitadas = new Set<string>()
-    while (base.origen) {
-      visitadas.add(base.id)
-      const id = base.raiz ?? base.origen
-      if (!ID_IMAGEN.test(id) || visitadas.has(id)) break
-      const anterior = await leerImagenEstudio(`${id}.json`)
-      if (!anterior) return base.raiz ? { ...base, id } : base
-      base = anterior
-    }
-    return base
-  }
-  const encargos = new Map<string, EncargoImagen>()
-  /** El id de cada imagen apartada por su token, para devolverla entera a la galería al deshacer. */
-  const apartadasPorToken = new Map<string, string>()
-  let procesandoEstudio = false
-  const estudioOcupado = () => procesandoEstudio || [...encargos.values()].some((p) => p.estado === 'en-fila')
   const descargas = join(carpeta, 'descargas')
-  const archivoAjustes = join(carpeta, 'ajustes.json')
-  let ajustes: Ajustes = {}
-  try {
-    ajustes = JSON.parse(readFileSync(archivoAjustes, 'utf8'))
-  } catch {
-    // Aún no se usó.
-  }
-  const guardarAjustes = () => (
-    mkdirSync(carpeta, { recursive: true }), guardar(archivoAjustes, JSON.stringify(ajustes, null, 1))
-  )
+  const {
+    ajustes,
+    guardarAjustes,
+    descansar,
+    descansarVids,
+    apuntarSaldo,
+    apuntarUso,
+    claveDe,
+    rechazosDe,
+    apuntarRechazo,
+    saldoVigente,
+    fallarLectura,
+    olvidarFallo
+  } = almacenFlow(carpeta)
   const otras = cuentasFlow(carpeta)
 
   /** Todas las cuentas con que genera: primero la de la voz. */
@@ -474,9 +232,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
   const acabo = new Map<string, number>()
   /** Las cuentas donde ya se puso `aportar` desde que arrancó el servidor, con su valor. */
   const aplicado = new Map<string, boolean>()
-  /** Cuándo puede empezar el siguiente pedido, y hasta cuándo se va con calma tras una frenada. */
+  /** Cuándo puede empezar el siguiente pedido. */
   let siguiente = 0
-  let calmaHasta = ajustes.calmaHasta ?? 0
 
   // Una cuenta que acaba de generar cuenta como ocupada durante su pausa. Para Vids cuenta su propio descanso, y de los
   // de Flow, el de la sesión y el de una frenada (Google ve las dos páginas juntas), no el de sus créditos ni el del saldo:
@@ -499,82 +256,6 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       return { correo: c.correo, ocupada, usada: usada.get(c.correo) ?? 0, descansa: descansaEfectivo }
     })
 
-  /** Sin créditos, descansa hasta que se renueven, si se sabe cuándo. Una frenada (de Google) calma a todas: Google las ve juntas. */
-  function descansar(correo: string, motivo: Motivo, dicho?: string) {
-    const ahora = Date.now()
-    ajustes.descansos = {
-      ...ajustes.descansos,
-      [correo]: descansoNuevo(motivo, ahora, ajustes.descansos?.[correo], ajustes.saldos?.[correo]?.renueva, dicho)
-    }
-    // Solo las frenadas reales de Google activan la calma global (frenar todas 60 min).
-    // Los fallos de navegador ('navegador') son internos de Playwright: no es que Google esté viendo "actividad inusual".
-    if (motivo === 'frenada') ajustes.calmaHasta = calmaHasta = ahora + CALMA
-    guardarAjustes()
-  }
-
-  /** Descansa solo de Vids. Su frenada no calma a Flow: es un límite de un minuto, no «actividad inusual». */
-  function descansarVids(correo: string, motivo: Motivo) {
-    if (motivo === 'sesion') return descansar(correo, motivo)
-    ajustes.descansosVids = { ...ajustes.descansosVids, [correo]: descansoVids(motivo, Date.now()) }
-    guardarAjustes()
-  }
-
-  /** Lo que se leyó que le queda: sin para un video, descansa; con, deja de descansar por créditos. */
-  function apuntarSaldo(correo: string, s: Saldo | null) {
-    if (!s) return
-    const maximo = Math.max(ajustes.saldos?.[correo]?.maximo ?? 0, s.creditos)
-    ajustes.saldos = { ...ajustes.saldos, [correo]: { ...s, leido: Date.now(), maximo } }
-    if (s.creditos < VIDEO_MAS_BARATO) return descansar(correo, 'creditos')
-    if (ajustes.descansos?.[correo]?.motivo === 'creditos') {
-      const { [correo]: _, ...resto } = ajustes.descansos
-      ajustes.descansos = resto
-    }
-    guardarAjustes()
-  }
-
-  /** Lo que la cuenta produjo: videos con sus créditos, e imágenes por motor (`imagenes` de Flow, `gemini` de Gemini). */
-  function apuntarUso(
-    correo: string,
-    gasto: { creditos: number; videos?: number; imagenes?: number; gemini?: number }
-  ) {
-    const hoy = dia(Date.now())
-    const desde = dia(Date.now() - DIAS_DE_USO * 86_400_000)
-    const uso = Object.fromEntries(Object.entries(ajustes.uso ?? {}).filter(([d]) => d >= desde))
-    uso[hoy] = {
-      ...uso[hoy],
-      [correo]: sumar(uso[hoy]?.[correo] ?? NADA, {
-        videos: gasto.videos ?? 1,
-        creditos: gasto.creditos,
-        imagenes: gasto.imagenes ?? 0,
-        gemini: gasto.gemini ?? 0
-      })
-    }
-    ajustes.uso = uso
-    guardarAjustes()
-  }
-
-  /** La clave de la escena para contar sus rechazos: la `escena` que mandó el agente, o su `salida` si no la mandó. */
-  const claveDe = (t: { escena?: string; salida: string }) => t.escena?.trim() || t.salida
-
-  /** Las veces que Flow rechazó por contenido esta escena, de los rechazos que aún se recuerdan. */
-  const rechazosDe = (clave: string, ahora: number) => {
-    const r = ajustes.rechazos?.[clave]
-    return r && ahora - r.ultimo < RECUERDA_RECHAZO ? r.veces : 0
-  }
-
-  /** Apunta un rechazo por contenido de esa escena y dice cuántos van. Los viejos se olvidan: esto no crece sin fin. */
-  function apuntarRechazo(clave: string, ahora: number): number {
-    const deAntes = Object.fromEntries(
-      Object.entries(ajustes.rechazos ?? {}).filter(([, r]) => ahora - r.ultimo < RECUERDA_RECHAZO)
-    )
-    const veces = (deAntes[clave]?.veces ?? 0) + 1
-    ajustes.rechazos = { ...deAntes, [clave]: { veces, ultimo: ahora } }
-    guardarAjustes()
-    return veces
-  }
-
-  /** Lo que la cuenta tiene ahora, de lo último que se leyó (`saldoVigente`, en `shared/flow.ts`). */
-  const saldoVigente = (correo: string, ahora: number) => vigente(ajustes.saldos?.[correo], ahora)
   /** Lo que queda entre las cuentas, con lo que se sabe de cada una: las reiniciadas cuentan su piso. */
   const quedan = (ahora: number) => cuentas().reduce((n, c) => n + (saldoVigente(c.correo, ahora)?.creditos ?? 0), 0)
 
@@ -927,33 +608,6 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const v = saldoVigente(c.correo, ahora)
       return !v || v.piso
     })
-  /**
-   * Apunta por qué falló la lectura del saldo de una cuenta y hasta cuándo no reintentarlo (`esperaDeLectura`):
-   * reintentarla en cada apertura de Opciones solo martilla Flow sin arreglar nada. Lo que leyó bien la olvida.
-   */
-  function fallarLectura(correo: string, motivo: FalloLectura, dicho?: string) {
-    const antes = ajustes.erroresLeer?.[correo]
-    const veces = (antes?.veces ?? 0) + 1
-    const ahora = Date.now()
-    ajustes.erroresLeer = {
-      ...ajustes.erroresLeer,
-      [correo]: {
-        motivo,
-        veces,
-        ultimo: ahora,
-        proximo: ahora + esperaDeLectura(veces),
-        ...(dicho ? { dicho: dicho.slice(0, 300) } : {})
-      }
-    }
-    guardarAjustes()
-  }
-
-  const olvidarFallo = (correo: string) => {
-    if (!ajustes.erroresLeer?.[correo]) return
-    const { [correo]: _, ...resto } = ajustes.erroresLeer
-    ajustes.erroresLeer = resto
-  }
-
   /** Las cuentas que toca leer ahora (`faltan`: solo las que hay que leer): sin las que esperan su reintento. */
   const porLeerAhora = (faltan: boolean, ahora: number) =>
     // La espera de reintento (`proximo`) solo frena la lectura automática: «Actualizar créditos» es una orden del
@@ -1062,7 +716,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
    */
   function repartir() {
     const ahora = Date.now()
-    const calma = calmaHasta > ahora
+    const calma = (ajustes.calmaHasta ?? 0) > ahora
     for (const t of [...fila]) {
       if (ocupadas.size >= (calma ? 1 : A_LA_VEZ)) return
       const preferida = t.cuentaPreferida ?? ajustes.prioritaria
@@ -1250,488 +904,15 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
   /** Una imagen que manda el agente: ruta absoluta de un .png, .jpg o .webp que existe. */
   const imagenMala = (rutas: string[]) => rutas.find((r) => !isAbsolute(r) || !IMAGEN.test(r) || !existsSync(r))
 
-  function pausaEstudio() {
-    if (!calmaHasta || calmaHasta <= Date.now()) return undefined
-    return `Google Flow limitó temporalmente la generación. Prueba después de las ${hora(calmaHasta)} o elige ChatGPT.`
-  }
-
-  function archivosDelHilo(raiz: string) {
-    const ids = new Set([raiz])
-    if (!ID_IMAGEN.test(raiz) || !existsSync(estudio)) return { ids, archivos: [], ocupado: false }
-    const imagenes = readdirSync(estudio).flatMap((nombre) => {
-      if (!nombre.endsWith('.json') || !ID_IMAGEN.test(nombre.slice(0, -5))) return []
-      const archivo = join(estudio, nombre)
-      if (!lstatSync(archivo, { throwIfNoEntry: false })?.isFile()) return []
-      try {
-        const imagen = JSON.parse(readFileSync(archivo, 'utf8')) as ImagenEstudio
-        return imagen.id === nombre.slice(0, -5) ? [imagen] : []
-      } catch {
-        return []
-      }
-    })
-    for (const imagen of imagenes.sort((a, b) => a.creada - b.creada)) {
-      if (imagen.raiz === raiz || (imagen.origen && ids.has(imagen.origen))) ids.add(imagen.id)
-    }
-    const pedidos = join(estudio, 'pedidos')
-    const directorioPedidos = lstatSync(pedidos, { throwIfNoEntry: false })?.isDirectory()
-    const archivos = [...ids]
-      .flatMap((id) => [
-        ...['.jpg', '.jpg.huella', '.json'].map((ext) => join(estudio, id + ext)),
-        ...(directorioPedidos ? [join(pedidos, id)] : [])
-      ])
-      .filter((ruta) => lstatSync(ruta, { throwIfNoEntry: false }))
-    const ocupado = [...encargos.values()].some(
-      (p) => p.estado !== 'error' && (ids.has(p.id) || (p.origen && ids.has(p.origen)) || p.raiz === raiz)
-    )
-    return { ids, archivos, ocupado }
-  }
-
-  function moverImagenesDelHilo(plan: ReturnType<typeof archivosDelHilo>) {
-    if (plan.ocupado) throw new Error('Espera a que terminen las imágenes de este chat antes de eliminarlas.')
-    const movidas = moverProyectos(plan.archivos)
-    return {
-      restaurar: movidas.restaurar,
-      limpiar() {
-        for (const id of plan.ids) {
-          metadatosEstudio.delete(id + '.json')
-          encargos.delete(id)
-          void minis.quitar(id)
-        }
-        return movidas.limpiar()
-      }
-    }
-  }
-
-  async function procesarEstudio() {
-    if (procesandoEstudio) return
-    procesandoEstudio = true
-    try {
-      for (const actual of encargos.values()) {
-        if (actual.estado !== 'en-fila') continue
-        const { id, prompt, estilo, modelo, formato, orquestador, origen, marcas, ajustesEdicion } = actual
-        const chatgpt = modelo === 'chatgpt'
-        const recorte = modelo === MODELO_RECORTE
-        let registro: ReturnType<NonNullable<MotoresEstudio['registrar']>>
-        let referencia: string | undefined
-        try {
-          if (origen) {
-            actual.estado = 'preparando'
-            actual.paso = 'referencia'
-          }
-          const base = origen ? await imagenDePartida(actual) : actual
-          if (origen) {
-            actual.raiz = base.id
-            guardarMetadatos(actual)
-          }
-          registro = motores?.registrar?.(base, actual)
-          const pausa = !chatgpt && !recorte && pausaEstudio()
-          if (pausa) throw new Error(pausa)
-          if (!chatgpt && !recorte && !cuentas().length) throw new Error(SIN_CUENTA)
-          const salida = join(estudio, `${id}.jpg`)
-          if (recorte) {
-            actual.estado = 'generando'
-            actual.paso = 'recortar'
-            const bytes = await motores!.quitarFondo!(join(estudio, `${origen}.jpg`), marcas ?? [])
-            if (bytes[0] !== 0x89 || tipoDeArchivo(bytes) !== 'imagen')
-              throw new Error('El recorte no devolvió un PNG válido.')
-            actual.paso = 'guardar'
-            guardar(salida, bytes)
-            guardar(`${salida}.huella`, MODELO_RECORTE)
-            registro?.terminar()
-            encargos.delete(id)
-            continue
-          }
-          const carpetaPedido = join(estudio, 'pedidos', id)
-          if (chatgpt || orquestador || origen) mkdirSync(carpetaPedido, { recursive: true })
-          if (origen) {
-            actual.estado = 'preparando'
-            actual.paso = 'referencia'
-            const bytes = await readFile(join(estudio, `${origen}.jpg`))
-            if (tipoDeArchivo(bytes) !== 'imagen') throw new Error('La imagen original no está disponible.')
-            referencia = join(carpetaPedido, bytes[0] === 0x89 ? 'original.png' : 'original.jpg')
-            guardar(referencia, bytes)
-          }
-          const guia = ESTILOS_IMAGEN[estilo].guia
-          const descripcion = [
-            origen
-              ? 'Edita la imagen original adjunta. Conserva el contenido, la identidad y el encuadre fuera de los cambios pedidos. No dibujes marcas ni números en el resultado.'
-              : '',
-            `Instrucción original del usuario: ${prompt}`,
-            ...(ajustesEdicion ?? []).map((id) => AJUSTES_EDICION_IMAGEN[id]),
-            guia && !origen ? `Dirección visual: ${guia}` : '',
-            ...(marcas ?? []).map(describirMarca)
-          ]
-            .filter(Boolean)
-            .join('\n\n')
-          actual.estado = orquestador ? 'preparando' : 'generando'
-          if (orquestador) actual.paso = 'prompt'
-          const preparado = orquestador
-            ? await motores!.preparar(orquestador, descripcion, formato, carpetaPedido)
-            : undefined
-          if (preparado) {
-            actual.promptPreparado = preparado.texto
-            guardarMetadatos(actual)
-            registro?.promptListo(preparado)
-          }
-          const texto = preparado
-            ? `${descripcion}\n\nSugerencias de composición (solo si respetan la instrucción original): ${preparado.texto}`
-            : descripcion
-          actual.estado = 'generando'
-          if (chatgpt) {
-            actual.paso = 'generar'
-            const bytes = await motores!.chatgpt(texto, formato, carpetaPedido, referencia)
-            if (tipoDeArchivo(bytes) !== 'imagen') throw new Error('ChatGPT devolvió un archivo de imagen inválido.')
-            actual.paso = 'guardar'
-            guardar(salida, bytes)
-            guardar(`${salida}.huella`, 'chatgpt')
-          } else {
-            const pausa = pausaEstudio()
-            if (pausa) throw new Error(pausa)
-            actual.paso = 'turno'
-            const trabajo = pedir({
-              tipo: 'imagen',
-              prompt: texto,
-              modelo,
-              formato,
-              salida,
-              tope: 0,
-              referencias: referencia ? [referencia] : [],
-              cuadros: [],
-              estudio: actual
-            })
-            while (trabajo.estado === 'en-fila' || trabajo.estado === 'generando' || trabajo.estado === 'esperando') {
-              await new Promise((r) => setTimeout(r, 600))
-            }
-            if (trabajo.estado !== 'lista') throw new Error(trabajo.error || 'Google Flow no terminó la imagen.')
-          }
-          registro?.terminar()
-          encargos.delete(id)
-        } catch (e) {
-          actual.estado = 'error'
-          actual.error = primeraLinea(e)
-          registro?.terminar(actual.error)
-          const errores = [...encargos.values()].filter((p) => p.estado === 'error')
-          for (const anterior of errores.slice(0, -12)) encargos.delete(anterior.id)
-        } finally {
-          if (referencia) await rm(referencia, { force: true }).catch(() => {})
-        }
-      }
-    } finally {
-      procesandoEstudio = false
-    }
-  }
+  const taller = estudioImagenes({ app, motores, ajustes, cuentas, pedir })
+  const estudioApi = rutasEstudio({ ...taller, motores, ajustes, cuentas })
+  const imagenApi = rutasImagen({ ...taller, app, apartadas })
 
   async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
     if (!path.startsWith('/api/flow')) return false
     const metodo = req.method ?? 'GET'
-    if (path === '/api/flow/estudio' && metodo === 'GET') {
-      const pedidos = [...encargos.values()].map((p) => ({ ...p }))
-      const nombres = await readdir(estudio).catch((e) => {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []
-        throw e
-      })
-      const disponibles = new Set(nombres)
-      const completa = (id: string) =>
-        disponibles.has(`${id}.jpg.huella`) && disponibles.has(`${id}.jpg`) && disponibles.has(`${id}.json`)
-      const parametros = new URL(req.url ?? path, 'http://localhost').searchParams
-      const imagenId = parametros.get('imagen')
-      const seleccionada =
-        imagenId && ID_IMAGEN.test(imagenId) && completa(imagenId) ? leerImagenEstudio(`${imagenId}.json`) : null
-      // Las terminadas, de la más nueva a la más vieja (el id empieza por la hora). La página empieza después de `antes`
-      // aunque ya no exista: así una imagen nueva o una borrada no corre las demás.
-      const ids = nombres
-        .filter((n) => /^\d{13}-[a-f0-9]{12}\.json$/.test(n))
-        .map((n) => n.slice(0, -5))
-        .filter(completa)
-        .sort()
-        .reverse()
-      const antes = parametros.get('antes')
-      const desde = antes && ID_IMAGEN.test(antes) ? ids.findIndex((id) => id < antes) : 0
-      const cuantas = Math.min(Math.max(Math.trunc(Number(parametros.get('n'))) || PAGINA_ESTUDIO, 1), 200)
-      const pagina = desde < 0 ? [] : ids.slice(desde, desde + cuantas)
-      const imagenes = await Promise.all(
-        pagina.map((id) => (id === imagenId ? seleccionada : leerImagenEstudio(`${id}.json`)))
-      )
-      return json(res, 200, {
-        imagenes: imagenes.filter(Boolean),
-        total: ids.length,
-        siguiente: desde >= 0 && desde + cuantas < ids.length ? pagina.at(-1) : null,
-        pedidos: pedidos.filter((p) => !completa(p.id)),
-        conectado: cuentas().length > 0,
-        chatgpt: !!motores,
-        recorte: !!motores?.quitarFondo,
-        derechos: !!ajustes.derechos,
-        ...(imagenId === null ? {} : { imagen: await seleccionada })
-      })
-    }
-    if (path === '/api/flow/estudio' && metodo === 'POST') {
-      const d = await cuerpo(req, PedidoEstudio)
-      const { estilo, modelo, formato, orquestador, origen, marcas, ajustesEdicion } = d
-      const chatgpt = modelo === 'chatgpt'
-      const recorte = modelo === MODELO_RECORTE
-      const prompt = recorte ? PEDIDO_RECORTE : (d.prompt?.trim() ?? '')
-      if (!prompt || prompt.length > 4000)
-        return json(res, 400, { error: 'Escribe una descripción de hasta 4000 caracteres.' })
-      if (
-        !esClave(ESTILOS_IMAGEN, estilo) ||
-        !modelo ||
-        (!chatgpt && !recorte && !MODELOS_IMAGEN.includes(modelo)) ||
-        !Object.hasOwn(FORMATOS_IMAGEN, formato)
-      )
-        return json(res, 400, { error: 'Elige un estilo, modelo y formato disponibles.' })
-      if (orquestador !== undefined && orquestador.length > 160)
-        return json(res, 400, { error: 'Elige un orquestador de la lista.' })
-      if ((chatgpt || orquestador) && !motores)
-        return json(res, 409, { error: 'Los agentes del estudio no están disponibles.' })
-      if (origen !== undefined && (!ID_IMAGEN.test(origen) || !existsSync(join(estudio, `${origen}.jpg.huella`))))
-        return json(res, 400, { error: 'Elige una imagen de la galería para editar.' })
-      if (marcas !== undefined && (!origen || marcas.length > LIMITE_MARCAS || !marcas.every(marcaValida)))
-        return json(res, 400, { error: 'Las zonas marcadas no son válidas.' })
-      if (
-        ajustesEdicion !== undefined &&
-        (!origen ||
-          recorte ||
-          ajustesEdicion.length > Object.keys(AJUSTES_EDICION_IMAGEN).length ||
-          !ajustesEdicion.every((id) => esClave(AJUSTES_EDICION_IMAGEN, id)))
-      )
-        return json(res, 400, { error: 'Los ajustes de edición no son válidos.' })
-      if (recorte && (!origen || orquestador || marcas?.some((m) => m.herramienta !== 'conservar')))
-        return json(res, 400, { error: 'Elige una imagen y usa solo marcas de conservación para el recorte local.' })
-      if (recorte && !motores?.quitarFondo) return json(res, 409, { error: 'El recorte local no está disponible.' })
-      if (origen && !chatgpt && !recorte && !ajustes.derechos) return json(res, 409, { error: SIN_DERECHOS })
-      if (!chatgpt && !recorte && !cuentas().length) return json(res, 409, { error: SIN_CUENTA })
-      const pausa = !chatgpt && !recorte && pausaEstudio()
-      if (pausa) return json(res, 429, { error: pausa })
-      if ([...encargos.values()].filter((p) => p.estado !== 'error').length >= LIMITE_ESTUDIO)
-        return json(res, 409, { error: 'La cola está llena. Espera a que termine alguna imagen.' })
-      const creada = Date.now()
-      const id = `${creada}-${randomBytes(6).toString('hex')}`
-      const imagen = {
-        id,
-        prompt,
-        estilo,
-        modelo,
-        formato,
-        creada,
-        ...(orquestador ? { orquestador } : {}),
-        ...(origen ? { origen, marcas } : {}),
-        ...(ajustesEdicion?.length ? { ajustesEdicion: [...new Set(ajustesEdicion)] } : {})
-      }
-      mkdirSync(estudio, { recursive: true })
-      guardar(join(estudio, `${id}.json`), JSON.stringify(imagen))
-      const actual: EncargoImagen = { ...imagen, estado: 'en-fila' }
-      encargos.set(id, actual)
-      void procesarEstudio()
-      return json(res, 200, actual)
-    }
-    // La música que sonaría en su video, para escucharla antes de «Pasar a video».
-    if (path === '/api/flow/estudio/musica' && metodo === 'GET') {
-      const id = new URL(req.url ?? path, 'http://localhost').searchParams.get('id') ?? ''
-      if (!ID_IMAGEN.test(id)) return json(res, 400, { error: 'Esa imagen no existe.' })
-      const fuente = join(estudio, `${id}.jpg`)
-      if (!existsSync(fuente)) return json(res, 404, { error: 'Esa imagen ya no está.' })
-      const seg = new URL(req.url ?? path, 'http://localhost').searchParams.get('seg')
-      const wav = await previaMusica(fuente, seg === null ? undefined : Number(seg)).catch(() => undefined)
-      if (!wav) return json(res, 404, { error: 'No pude generar la música.' })
-      const bytes = await readFile(wav)
-      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': bytes.length, 'Cache-Control': 'no-cache' })
-      res.end(bytes)
-      return true
-    }
-    // «Pasar a video» en la galería del estudio: la imagen se vuelve un video de 6 s con acercamiento suave
-    // (`imagenAVideo`) en `data/imagenes/videos/<slug>/` —su mp4, su copia y el `.txt` que el agente lee para escribirle
-    // el texto de las redes— y entra en «Mis videos» como pieza de la card `imagenes` (su `videosExtra`). Si ya se pasó,
-    // se rehace en su misma carpeta. `musica: false` lo saca sin sonido.
-    if (path === '/api/flow/estudio/video' && metodo === 'POST') {
-      const { id, musica, pista, segundos, modo, volumen } = await cuerpo(req, ImagenAVideo)
-      if (!ID_IMAGEN.test(id)) return json(res, 400, { error: 'Esa imagen no existe.' })
-      if (segundos !== undefined && (segundos < SEGUNDOS_VIDEO.min || segundos > SEGUNDOS_VIDEO.max)) {
-        return json(res, 400, { error: `La duración va de ${SEGUNDOS_VIDEO.min} a ${SEGUNDOS_VIDEO.max} segundos.` })
-      }
-      if (modo !== undefined && (!Number.isInteger(modo) || modo < 0 || modo >= MODOS_IMAGEN_VIDEO.length)) {
-        return json(res, 400, { error: 'Ese movimiento no existe.' })
-      }
-      if (volumen !== undefined && (volumen < 0 || volumen > 100)) {
-        return json(res, 400, { error: 'El volumen va de 0 a 100.' })
-      }
-      const fuente = join(estudio, `${id}.jpg`)
-      if (!existsSync(fuente)) return json(res, 404, { error: 'Esa imagen ya no está.' })
-      const meta = (await leerImagenEstudio(`${id}.json`)) ?? ({} as Partial<ImagenEstudio>)
-      const raiz = join(estudio, 'videos')
-      mkdirSync(raiz, { recursive: true })
-      // La carpeta de su video se reconoce por el id en la primera línea de su `.txt`.
-      const dirs = readdirSync(raiz, { withFileTypes: true })
-        .filter((d) => d.isDirectory())
-        .map((d) => d.name)
-      let slug = dirs.find((d) => {
-        try {
-          return readFileSync(join(raiz, d, `${d}.txt`), 'utf8').split('\n', 1)[0] === `Imagen: ${id}`
-        } catch {
-          return false
-        }
-      })
-      if (!slug) {
-        const base = slugDeImagen(typeof meta.prompt === 'string' ? meta.prompt : '') || 'imagen'
-        slug = base
-        for (let n = 2; dirs.includes(slug); n++) slug = `${base}-${n}`
-      }
-      const carpeta = join(raiz, slug)
-      mkdirSync(carpeta, { recursive: true })
-      copyFileSync(fuente, join(carpeta, `${slug}.jpg`))
-      const estilo =
-        typeof meta.estilo === 'string' && Object.hasOwn(ESTILOS_IMAGEN, meta.estilo)
-          ? ESTILOS_IMAGEN[meta.estilo as EstiloImagen].nombre
-          : ''
-      guardar(
-        join(carpeta, `${slug}.txt`),
-        `Imagen: ${id}\nPrompt: ${meta.prompt ?? ''}\nEstilo: ${estilo}\nModelo: ${meta.modelo ?? ''}\nFormato: ${meta.formato ?? ''}\n`
-      )
-      try {
-        return json(res, 200, {
-          ok: true,
-          video: await imagenAVideo(fuente, join(carpeta, `${slug}-video.mp4`), {
-            conMusica: musica !== false,
-            pista,
-            segundos: segundosVideo(segundos),
-            modo,
-            volumen
-          })
-        })
-      } catch (err) {
-        return json(res, 500, {
-          error: `No pude pasar la imagen a video: ${mensaje(err)}`
-        })
-      }
-    }
-    // Una imagen que el usuario sube (ya en `data/attachments` por `/api/upload`): entra a la galería como una más, lista
-    // para editarla. Los archivos son los mismos que los de un pedido (`.jpg`, su `.huella` y su `.json`). La de un chat
-    // que se abre en el editor trae su título (`nombre`): queda como su nombre, como si la hubieran renombrado, cortado a
-    // `NOMBRE_MAXIMO`; ningún archivo cambia de nombre.
-    if (path === '/api/flow/estudio/subir' && metodo === 'POST') {
-      const { ruta, nombre: titulo } = await cuerpo(req, ImagenSubida)
-      const archivo = resolve(ruta)
-      const relativo = relative(join(app, 'data', 'attachments'), archivo)
-      if (!ruta || relativo.startsWith('..') || isAbsolute(relativo))
-        return json(res, 400, { error: 'Esa imagen no está subida a Hermit.' })
-      const bytes = await readFile(archivo).catch(() => null)
-      if (!bytes || bytes.length > MAX_SUBIDA)
-        return json(res, 400, { error: 'La imagen no se pudo leer o pesa más de 25 MB.' })
-      const tamano = tamanoDeImagen(bytes)
-      if (tipoDeArchivo(bytes) !== 'imagen' || !tamano) return json(res, 400, { error: 'Sube una imagen PNG o JPG.' })
-      const creada = Date.now()
-      const id = `${creada}-${randomBytes(6).toString('hex')}`
-      const imagen: ImagenEstudio = {
-        id,
-        prompt: 'Imagen subida',
-        estilo: 'libre',
-        modelo: MODELO_SUBIDA,
-        formato: formatoMasCercano(tamano),
-        creada
-      }
-      const nombre = (titulo ?? '').replace(/\s+/g, ' ').trim().slice(0, NOMBRE_MAXIMO).trim()
-      if (nombre) imagen.nombre = nombre
-      mkdirSync(estudio, { recursive: true })
-      guardar(join(estudio, `${id}.jpg`), bytes)
-      guardar(join(estudio, `${id}.jpg.huella`), MODELO_SUBIDA)
-      guardar(join(estudio, `${id}.json`), JSON.stringify(imagen))
-      return json(res, 200, imagen)
-    }
-    // Borrar una del estudio aparta sus archivos (la imagen, su `.huella`, su `.json` y su miniatura) para «Deshacer»
-    // (`server/papelera-imagenes.ts`); su video, si se pasó a video, se queda en «Mis videos». Un pedido sin terminar no
-    // tiene nada que deshacer: lo suyo va a la papelera al momento.
-    const borrarImagen = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})\/borrar$/.exec(path)
-    if (borrarImagen && metodo === 'POST') {
-      const id = borrarImagen[1]
-      const encargo = encargos.get(id)
-      if ([...encargos.values()].some((p) => p.origen === id && p.estado !== 'error'))
-        return json(res, 409, {
-          error: 'Esta imagen se está usando para una edición. Espera a que termine para borrarla.'
-        })
-      if (encargo && encargo.estado !== 'en-fila' && encargo.estado !== 'error')
-        return json(res, 409, { error: 'Este pedido ya empezó. Podrás borrarlo cuando termine.' })
-      const imagen = join(estudio, `${id}.jpg`)
-      const terminada = existsSync(`${imagen}.huella`)
-      if (!encargo && !terminada) return json(res, 404, { error: 'El pedido ya no está en la galería.' })
-      let token: string
-      try {
-        token = apartadas.apartar(
-          estudio,
-          [imagen, `${imagen}.huella`, join(estudio, `${id}.json`), join(estudio, 'miniaturas', `${id}.webp`)],
-          () => apartadasPorToken.delete(token)
-        )
-      } catch {
-        return json(res, 409, { error: 'No pude moverla: puede que otro programa la tenga abierta.' })
-      }
-      apartadasPorToken.set(token, id)
-      metadatosEstudio.delete(`${id}.json`)
-      encargos.delete(id)
-      if (!terminada) {
-        await apartadas.soltar(token)
-        return json(res, 200, { ok: true })
-      }
-      return json(res, 200, { ok: true, deshacer: token })
-    }
-    // «Deshacer»: la apartada vuelve a su sitio, igual que estaba. 410 si ya se fue a la papelera.
-    if (path === '/api/flow/estudio/deshacer' && metodo === 'POST') {
-      const { token } = await cuerpo(req, PedidoToken)
-      try {
-        if (!apartadas.devolver(token)) return json(res, 410, { error: 'Ya está en la papelera de tu sistema.' })
-      } catch (err) {
-        return json(res, 409, { error: mensaje(err) })
-      }
-      const id = apartadasPorToken.get(token)
-      apartadasPorToken.delete(token)
-      return json(res, 200, { ok: true, imagen: id ? await leerImagenEstudio(`${id}.json`) : null })
-    }
-    // El aviso venció o la página se fue: lo apartado va ya a la papelera del sistema.
-    if (path === '/api/flow/estudio/soltar' && metodo === 'POST') {
-      const { token } = await cuerpo(req, PedidoToken)
-      await apartadas.soltar(token)
-      return json(res, 200, { ok: true })
-    }
-    // Renombrar: solo el nombre que se enseña, en su `.json`. La imagen no cambia ni de nombre ni de bytes.
-    const renombrar = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})\/nombre$/.exec(path)
-    if (renombrar && metodo === 'POST') {
-      const nombre = limpiarNombre((await cuerpo(req, PedidoNombre)).nombre)
-      if (typeof nombre !== 'string') return json(res, 400, nombre)
-      const datos = `${renombrar[1]}.json`
-      const actual = existsSync(join(estudio, `${renombrar[1]}.jpg.huella`)) ? await leerImagenEstudio(datos) : null
-      if (!actual) return json(res, 404, { error: 'Esa imagen ya no está.' })
-      const imagen: ImagenEstudio = { ...actual, nombre }
-      guardar(join(estudio, datos), JSON.stringify(imagen))
-      metadatosEstudio.delete(datos)
-      return json(res, 200, { ok: true, imagen })
-    }
-    const foto = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})$/.exec(path)
-    if (foto && metodo === 'GET') {
-      const ruta = join(estudio, `${foto[1]}.jpg`)
-      if (!existsSync(`${ruta}.huella`)) return json(res, 404, { error: 'No encuentro esta imagen.' })
-      // `?mini`: la de la galería. Se revalida por su huella (`no-cache`), así que una imagen rehecha no se queda vieja.
-      // Si FFmpeg falla, va la imagen entera.
-      if (new URL(req.url ?? path, 'http://localhost').searchParams.has('mini')) {
-        const mini = await minis.reducida(ruta, foto[1]).catch(() => null)
-        if (mini) return servir(req, res, mini, 'private, no-cache')
-      }
-      const archivo = await open(ruta, 'r').catch(() => null)
-      if (!archivo) return json(res, 404, { error: 'No encuentro esta imagen.' })
-      try {
-        const { size } = await archivo.stat()
-        const firma = Buffer.alloc(8)
-        await archivo.read(firma, 0, firma.length, 0)
-        if (tipoDeArchivo(firma) !== 'imagen') return json(res, 404, { error: 'El archivo no es una imagen válida.' })
-        const png = firma[0] === 0x89
-        res.writeHead(200, {
-          'Content-Type': png ? 'image/png' : 'image/jpeg',
-          'Content-Length': size,
-          'Content-Disposition': `inline; filename="hermit-${foto[1]}.${png ? 'png' : 'jpg'}"`,
-          'Cache-Control': 'private, max-age=86400'
-        })
-        await pipeline(archivo.createReadStream({ start: 0, autoClose: false }), res).catch(() => {})
-      } finally {
-        await archivo.close()
-      }
-      return true
-    }
+    if (path === '/api/flow/estudio') return estudioApi(req, res, path)
+    if (path.startsWith('/api/flow/estudio/')) return imagenApi(req, res, path)
     if (path === '/api/flow' && metodo === 'GET') return json(res, 200, estado())
     if (path === '/api/flow/ajustes' && metodo === 'POST') {
       const d = await cuerpo(req, AjustesFlow)
@@ -1745,11 +926,9 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
           // Limpiar también la calma global: si esa cuenta fue la que la activó,
           // quitar su pausa implica que el usuario quiere reanudar ya.
           ajustes.calmaHasta = undefined
-          calmaHasta = 0
         } else {
           ajustes.descansos = {}
           ajustes.calmaHasta = undefined
-          calmaHasta = 0
         }
         // Reactivar los pedidos que estaban esperando
         for (const t of fila) {
@@ -1938,11 +1117,11 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
 
   return {
     api,
-    archivosDelHilo,
-    moverImagenesDelHilo,
+    archivosDelHilo: taller.archivosDelHilo,
+    moverImagenesDelHilo: taller.moverImagenesDelHilo,
     /** Por qué no se puede reiniciar el servidor: cortaría un pedido ya pagado, el estudio o la ventana donde entras con Google. */
     ocupado: () =>
-      estudioOcupado()
+      taller.estudioOcupado()
         ? 'Hay un pedido en curso en Imágenes.'
         : ocupadas.size || fila.some((t) => t.estado !== 'esperando')
           ? 'Hermit está generando en Google Flow. Espera a que termine.'

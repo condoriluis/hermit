@@ -11,6 +11,16 @@
   font-display: swap;
   src: url('../../skills/video-base/assets/fonts/variable/inter-latin.woff2') format('woff2');
 }
+/* La letra fina del código (`--mono`), que solo usa la interfaz; la negrita es la de los subtítulos, más abajo. De
+   JetBrains/JetBrainsMono v2.210 (OFL, licencia al lado): el peso 400 de su fuente variable, con los caracteres latinos,
+   griegos, cirílicos y vietnamitas. Las versiones que siguen (v2.221, v2.304) dibujan distintas varias letras. */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fuentes/JetBrainsMono-Regular.woff2') format('woff2');
+}
 /* Inter de los subtítulos, en las caras estáticas que quema el ASS (Recortes.css y overlays/src/estilos.css). */
 @font-face { font-family: 'Inter Sub'; src: url('../../skills/video-base/assets/fonts/Inter-Bold.ttf') format('truetype'); font-weight: 700; font-display: block; }
 @font-face { font-family: 'Inter Sub'; src: url('../../skills/video-base/assets/fonts/Inter-ExtraBold.ttf') format('truetype'); font-weight: 800; font-display: block; }

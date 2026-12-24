@@ -17,7 +17,7 @@ Este es el mapa:
   correr (el motor, `vivo/`, el visor 3D) va en su propia dirección, `<hilo>.localhost` (`shared/aparte.ts`), que solo lee
   lo suyo. Los tipos de archivo, en `TYPES` (`server/servir.ts`). Lo prueba un Chromium en `server/aislado.test.ts`.
 - `server/servir.ts`: manda un archivo del disco, por tramos, con su tipo, su huella y su 304. Todo lo que manda archivos pasa
-  por ahí (`etapas.ts` lo vuelve a exportar).
+  por ahí.
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
   carga las skills y el CLAUDE.md del usuario. Lo traduce todo a `AgentEvent`, lo único que conoce la interfaz; otro
   proveedor sería otro adaptador que cumpla `AgentRun` (`server/agent.ts`).
@@ -76,9 +76,15 @@ Este es el mapa:
   los que trabajan, sus vigilantes. Las ondas de audio se calculan de una en una y se guardan en bytes, 32 archivos como máximo.
   Una etapa con `espera` bloquea los turnos nuevos hasta que su archivo está (`esperaDe`/`traeArchivo` en
   `server/etapas.ts`); el compositor lo dice y la zona de la etapa o «generar la voz» son las salidas.
+  `server/etapas.ts` lee el avance, vigila las carpetas, arma el monitor y lanza el render sin agente (`etapasApi`). Lo que
+  vale de una edición a mano lo decide `server/edicion-manual.ts`.
 - La carpeta del video: un hilo de video nace con su carpeta nombrada por Hermit, y el mensaje lleva la línea
   `Carpeta: <nombre>`, que leen las skills. Con `lote`, varios enlaces pueden ser un video cada uno
   (`lote-MMDD-HHMM-NN`, ver `skills/video-base/LOTE.md`). Cambiar la carpeta desde el estudio usa una que ya existe.
+  Cuál es la de un hilo (`folderOf`) y qué archivos suyos ya cuentan, en `server/carpetas.ts`: lo comparten el avance y las
+  galerías.
+  Dónde escribe Hermit sin agente (renders, exports, subtítulos) lo dice una sola lista, `escribiendo` de
+  `server/index.ts`: lo que borra archivos de un video pregunta con `seEscribe` (`server/carpetas.ts`) antes de hacerlo.
   Todo estilo de video hace vertical y horizontal: el compositor manda la línea `Formato:` (`skills/video-base/FORMATO.md`).
 - `modelos` (`web/src/Modelos.tsx`): en «Optimizado», el modelo y el esfuerzo medidos para el hilo y sus subagentes
   (los de los subagentes van en la línea `Subagentes:`). La excepción es el `guionista` del explicativo
@@ -89,7 +95,8 @@ Este es el mapa:
   y «Mis presentaciones» (`MisPresentaciones.tsx`), «Mis publicaciones» (`MisPublicaciones.tsx`, los posts de Facebook de la card `facebook-posts`), una por cada `produce`. El estante de inicio (`Carteles` en
   `App.tsx`) enseña un grupo a la vez en una fila de pestañas por su `produce` (`GRUPOS`: Videos, Artículos, Imágenes,
   Presentaciones, Publicaciones y, sin `produce`, Herramientas; los grupos vacíos no se dibujan y el último elegido se recuerda).
-  Al elegir un estilo, sus videos terminados ocupan el sitio de las cards (`/api/cards/<id>/videos` en `etapas.ts`).
+  Al elegir un estilo, sus videos terminados ocupan el sitio de las cards (`/api/cards/<id>/videos`). En el servidor,
+  `server/piezas.ts` lista cada tipo (`piezasDe`) y contesta esas rutas (`piezasApi`).
   Cada card de video enseña de fondo su video más nuevo, la de imágenes su última imagen y la de artículos y la de
   presentaciones y publicaciones la portada del último (`server/previas.ts`).
 - «Usar en video» (la biblioteca de Imágenes, `UsarEnVideo.tsx`): copia una imagen del estudio o de un chat a un video del
@@ -100,15 +107,25 @@ Este es el mapa:
   sigue al cerrar el Editor, y al cerrar la ventana lo último solo llega si el servidor sigue vivo; `ExportarClips.tsx`,
   el export; `PildoraGuardado.tsx`; y el modo `editar` de `LineaDeTiempo.tsx`): bordes arrastrables (`desde`/`hasta`) y transición por unión en `recortes.json`;
   «Rearmar» corre `unir.py` en segundo plano (`server/recortes.ts`, `/api/recortes*`, por `?sesion=` o `?ruta=`), que
-  rehace subtítulos, TTS y portada con los tiempos nuevos.
+  rehace subtítulos, TTS y portada con los tiempos nuevos. La portada del Editor: `server/recortes/portada.ts`;
+  a su lado, lo que declara el estilo (`declaracion.ts`), la voz, lo oído y la pista de subtítulos (`voz.ts`), los
+  archivos de la carpeta: escenas, MP4 terminados, su copia sin editar y las fuentes declaradas (`fuentes.ts`), y el
+  documento que se abre con ellos y la marca de lo guardado (`proyecto.ts`). El export: qué se le pide a `unir.py` y los
+  restos que se quitan (`plan.ts`), lanzarlo, su avance, su registro y cancelarlo (`exportar.ts`), y regenerar una línea
+  de voz, que no va a la vez (`regenerar.ts`). `server/recortes.ts` es la puerta: arma las partes y decide en qué orden
+  se miran las rutas, que están por grupos en `rutas-….ts` (`portada`, `voz`, `medios`, `hilo`, `subtitulos`, `lecturas`,
+  `acciones` y `guardar`). De qué proyecto habla una petición, en `peticion.ts`; los medios de su carpeta, en `medios.ts`;
+  y el reparto, una vez, de lo editado antes de que cada MP4 tuviera su proyecto, en `repartir.ts`.
 - `server/redes/` y `web/src/Redes.tsx`: los verticales terminados se programan al ritmo que eliges en «Mis videos» (`web/src/Ritmos.tsx`, las cuentas en `shared/ritmo.ts`; YouTube lleva el suyo).
   Lo que sabe hacer cada red es `ModuloRed` (`modulo.ts`); `index.ts` las reúne.
+  Los posts y los comentarios de Facebook tienen su archivo: `publicaciones-facebook.ts` y `comentarios-facebook.ts`.
+  También los textos que propone un agente (`textos.ts`) y lo que libera el disco de lo que ya salió (`limpieza.ts`).
   TikTok va por su página (ADR 0002), en la página `redes` del navegador integrado, con su propio perfil (sin la ventana
   de Hermit, en un Edge con `data/redes/perfil`);
   Instagram, por la nube (`nube/`, un Worker de Cloudflare con R2 y un cron, ADR 0003), que publica con la computadora
   apagada. La nube se despliega con `npm run nube -- deploy`, no con «Reiniciar backend». Cuando todo un video quedó
-  programado, se borra lo regenerable de su carpeta (`out/partes`, `_bundle_rev`). Para mirar o mover la cola:
-  `docs/agents/redes.md`.
+  programado, se borra lo regenerable de su carpeta (`out/partes`, `_bundle_rev`), salvo que en su estilo trabaje un
+  agente o Hermit sin él (`escribiendo`). Para mirar o mover la cola: `docs/agents/redes.md`.
 - `server/voz/` y `web/src/Voz.tsx`: la voz de los videos con Google AI Studio (Gemini 3.8 Flash TTS), en la cuenta de
   Google de cada quien (Opciones → Voz). La genera el servidor en la página `voz` del navegador integrado, con su propio
   perfil; los agentes la piden con el MCP `voz` (`mcp.mjs`), y el menú «Voz» del compositor manda la línea `Voz:` que
@@ -120,6 +137,9 @@ Este es el mapa:
   Lee el costo antes de generar y no pasa del tope. Antes del primer video de un hilo el pedido queda `pendiente` hasta
   que el usuario autorice el gasto en Hermit (`AvisoFlow`); puede autorizar todos los clips del video por 30 min o 200
   créditos. «Ayudar a mejorar Flow» se apaga para todos y se cambia en Opciones → Google Flow. El menú «Imágenes» del compositor manda la línea `Imágenes:` (ChatGPT o un modelo de Flow). ADR 0014 y 0015.
+  El estudio de Imágenes (`/api/flow/estudio…`) está en `server/flow/estudio.ts` (sus archivos, su cola y las imágenes de
+  un chat), `rutas-estudio.ts` (la galería y los pedidos) y `rutas-imagen.ts` (música, video, subir, borrar y deshacer,
+  renombrar y ver); `index.ts` lo arma y le presta su fila (`pedir`).
 - El navegador de cada hilo (`electron/navegador.ts`, el globo de `web/src/Navegador.tsx`): el Playwright MCP del agente
   (`server/navegador-agente.ts`, lanzado a demanda por `server/navegador-mcp.mjs`) entra en él por CDP. Sin ventana, un Chrome con `data/navegador`; en lotes, uno limpio.
   Sus capturas y los logs de consola quedan en `data/navegador-capturas/`. Copia lo mejor del de T3 Code (`C:\dev\t3code`):
@@ -159,7 +179,8 @@ Este es el mapa:
   sin NVIDIA), el hilo nuevo lo ofrece arriba.
 - `server/espacio.ts` y `web/src/Espacio.tsx`: Opciones → Espacio en disco. Lo que dejan los videos y no hace falta
   (temporales de Remotion, pedazos de render, `node_modules` repetidos, cachés viejas); lo seguro lo borra solo cada
-  6 horas si nada trabaja. Las skills evitan dejarlo con `espacio.py` y `remotion.cjs` de video-base.
+  6 horas si nada trabaja, y nunca lo de una carpeta en uso. Las skills evitan dejarlo con `espacio.py` y `remotion.cjs`
+  de video-base.
 - `python/procesos/`: lo que las skills corren con el Python de Hermit (transcribir la voz o un video ajeno), lanzado por
   `proceso()` de `hermit.py` o `comun.py`. Con NVIDIA transcribe Whisper, ya cargado en `video-base/scripts/voz_viva.py`
   (ADR 0008); sin ella, Parakeet y `alineador.py` (`parakeet.py` dice cuál y por qué).

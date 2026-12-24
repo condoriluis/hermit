@@ -39,7 +39,12 @@ function familiasOverlay(): Record<string, string> {
   return Object.fromEntries([...bloque.matchAll(/'?([\w-]+)'?:\s*'([^']+)'/g)].map((m) => [m[1], m[2]]))
 }
 
-const web = caras(HOJA_WEB)
+/** La letra fina del código (`--mono`): solo la usa la interfaz, y va con ella en `web/src/fuentes`. */
+const CODIGO = join(REPO, 'web', 'src', 'fuentes')
+const enLaHoja = caras(HOJA_WEB)
+const codigo = [...enLaHoja.values()].flat().filter((c) => dirname(c.archivo) === CODIGO)
+/** Las de los subtítulos y los textos, sin la del código. */
+const web = new Map([...enLaHoja].map(([familia, lista]) => [familia, lista.filter((c) => !codigo.includes(c))]))
 const overlay = caras(HOJA_OVERLAY)
 const dentro = (archivo: string, carpeta: string) => !relative(carpeta, archivo).startsWith('..')
 
@@ -111,21 +116,13 @@ test('ninguna otra hoja de la interfaz declara una cara propia: la de styles.css
   assert.ok(!existsSync(join(REPO, 'web', 'public', 'fonts')), 'web/public/fonts es otra copia de las fuentes')
 })
 
-test('la página no pide al servicio en línea ninguna cara que ya es local', () => {
-  const html = readFileSync(join(REPO, 'web', 'index.html'), 'utf8')
-  const pedidas = [...html.matchAll(/family=([^&:"]+)(?::([^&"]+))?/g)].map((m) => ({
-    familia: decodeURIComponent(m[1].replaceAll('+', ' ')),
-    pesos: m[2] ?? 'wght@400'
-  }))
-  for (const { familia, pesos } of pedidas) {
-    const locales = web.get(familia)
-    if (!locales) continue
-    // Solo puede quedar lo que la interfaz usa y no está en local (p. ej. JetBrains Mono fina, la de `--mono`):
-    // ningún peso pedido puede coincidir con uno local, o la previa dependería de qué hoja llegó antes.
-    const pesosLocales = new Set(locales.map((c) => c.peso))
-    for (const p of pesos.replace(/^.*@/, '').split(';'))
-      assert.ok(!pesosLocales.has(p.split(',').pop() ?? p), `${familia} ${p} se pide en línea y también es local`)
-  }
+test('la letra del código va con la interfaz, con su licencia, y no tapa la negrita de los subtítulos', () => {
+  assert.deepEqual(codigo, [{ archivo: join(CODIGO, 'JetBrainsMono-Regular.woff2'), peso: '400' }])
+  assert.ok(enLaHoja.get('JetBrains Mono')?.includes(codigo[0]), 'es la familia que pide `--mono`')
+  assert.ok(existsSync(codigo[0].archivo), `falta ${codigo[0].archivo}`)
+  assert.ok(existsSync(join(CODIGO, 'JetBrainsMono-OFL.txt')), 'sin su licencia')
+  // Con el peso de una cara de los subtítulos, la previa dependería de cuál se declaró después.
+  assert.ok(!web.get('JetBrains Mono')?.some((c) => c.peso === codigo[0].peso))
 })
 
 /** Desplazamiento de la tabla OS/2 en un .ttf. */

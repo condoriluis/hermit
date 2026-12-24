@@ -520,5 +520,8 @@ export function subtitulos(d: Dependencias) {
   /** Para «Reiniciar backend»: no cortarlo a medias. */
   const ocupado = () => (actual ? 'Se están poniendo subtítulos a un video. Espera a que terminen.' : null)
 
-  return { api, ocupado }
+  /** El video en el que se trabaja, si hay uno: hasta que acabe, no se puede mover ni borrar. */
+  const subtitulando = () => (actual ? [actual.video] : [])
+
+  return { api, ocupado, subtitulando }
 }

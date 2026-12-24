@@ -22,6 +22,7 @@ const hojas = [
   ...readdirSync(import.meta.dirname).filter((f) => f.endsWith('.css') && !comunes.includes(f)),
   ...comunes
 ]
+const RAIZ = join(import.meta.dirname, '..', '..')
 const css = hojas.map((f) => readFileSync(join(import.meta.dirname, f), 'utf8')).join('\n')
 
 let navegador: Browser | undefined
@@ -32,10 +33,17 @@ before(async () => {
   pagina = await navegador.newPage({ viewport: { width: 900, height: 600 } })
   // tsx envuelve con `__name` las funciones con nombre, también las que se mandan a la página.
   await pagina.addInitScript('globalThis.__name = (f) => f')
-  await pagina.route('**/*', (r) =>
-    r.fulfill({ contentType: 'text/html', body: `<!doctype html><meta charset="utf-8"><style>${css}</style>` })
-  )
-  await pagina.goto('http://hermit.test/')
+  // Con la letra de la app, no la de cada computadora: lo que cabe depende de ella.
+  await pagina.route('**/*', (r) => {
+    const { pathname } = new URL(r.request().url())
+    if (pathname === '/web/src/')
+      return r.fulfill({ contentType: 'text/html', body: `<!doctype html><meta charset="utf-8"><style>${css}</style>` })
+    const archivo = join(RAIZ, pathname)
+    return existsSync(archivo) ? r.fulfill({ path: archivo }) : r.abort()
+  })
+  await pagina.goto('http://hermit.test/web/src/')
+  const letra = await pagina.evaluate(() => document.fonts.load('600 16px Inter', 'Añadir').then((f) => f.length))
+  assert.ok(letra, 'la letra de la app no cargó')
 })
 after(() => navegador?.close())
 
