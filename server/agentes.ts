@@ -693,6 +693,10 @@ export function conAgente(p: Proveedor, opts: AgentOptions, arrancar: (opts: Age
       turno = true
       cuando((r) => r.send(text, skill, images, visto))
     },
+    // Mientras se descarga no se sabe.
+    get entrega() {
+      return run?.entrega
+    },
     steer: (text, images, visto) => cuando((r) => r.steer(text, images, visto)),
     compact() {
       turno = true

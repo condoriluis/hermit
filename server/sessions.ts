@@ -661,7 +661,10 @@ export class Sessions {
     }
   }
 
-  /** Le habla al agente sin esperar a que acabe el turno: lo lee entre una herramienta y la siguiente. Sin turno en curso, abre uno. */
+  /**
+   * Le habla al agente sin esperar a que acabe el turno; el mensaje guarda cuándo lo leerá (`entrega`). Sin turno en curso,
+   * abre uno.
+   */
   steer(id: string, text: string, images: string[] = [], opts: Envio = {}) {
     if (text.trim() === '/compact' && !images.length) return this.compactar(id)
     if (this.compactando.has(id)) throw new Error('Espera a que termine la compactación.')
@@ -669,7 +672,10 @@ export class Sessions {
     if (!meta) throw new Error('No existe esa sesión')
     if (meta.imagenEstudio) throw new Error('Este chat es de una imagen: pide el cambio desde su editor, en Imágenes.')
     if (!meta.running) return this.send(id, text, undefined, images, opts)
-    const evento = eventoDe(meta, text, images, opts.estudio)
+    // Un comando del agente (`/algo`) no se sabe si lo atiende entre pasos. En la cola de Hermit espera como los demás.
+    const suya = this.runs.get(id)?.entrega
+    const entrega = suya === 'entre-pasos' && COMANDO.test(text) ? 'enviado' : suya
+    const evento: Mensaje = { ...eventoDe(meta, text, images, opts.estudio), ...(entrega ? { entrega } : {}) }
     this.emit(id, evento)
     const texto = conBloque(this.bloqueEstudio(meta, evento.estudio, opts.deHermit), text)
     this.runFor(meta).steer(conRutas(texto, images), images, text)

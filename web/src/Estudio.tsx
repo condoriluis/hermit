@@ -1,4 +1,15 @@
-import { Fragment, type ReactNode, useLayoutEffect, useRef, useState, useEffect, useCallback } from 'react'
+import {
+  Fragment,
+  memo,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  type RefObject
+} from 'react'
 import { flushSync } from 'react-dom'
 import { esDeEstudio } from '../../shared/etapas'
 import {
@@ -11,11 +22,13 @@ import {
   type SessionMeta
 } from '../../shared/types'
 import { chatSinVer, vistoAlAbrir } from './chat-sin-ver'
-import { useParteDelEstudio } from './contexto-estudio'
+import { abrirEnEditor, useParteDelEstudio } from './contexto-estudio'
 import { Editor } from './Editor'
-import { useEscritos, useEventos } from './eventos'
-import { CarpetaDelHilo, EtapaCuerpo, useAvance, usePasos, type Pasos } from './Etapas'
+import { useEventos } from './eventos'
+import { CarpetaDelHilo, EtapaCuerpo, useAvance, useEscribiendo, usePasos, type Pasos } from './Etapas'
+import type { Lugar } from './fin-de-turno'
 import { Final } from './Final'
+import type { IrAlEstudio } from './FinDeTurno'
 import { EntregaPieza } from './EntregaPieza'
 import { anchoRecordado, CENTRO_MIN, CHAT_DEFECTO, CHAT_MAX, repartirEstudio } from './estudio-reparto'
 import { Icono } from './Iconos'
@@ -62,6 +75,8 @@ function resumir(p: Pasos, deFase: Fase[], terminado: boolean): FaseVista[] {
 }
 
 const SIN_EVENTOS: AgentEvent[] = []
+/** Dibujarlo cuesta lo que toda su línea de tiempo, y el estudio cambia por cosas que no son suyas (medir el contexto). */
+const EditorDelVideo = memo(Editor)
 
 export function Estudio({
   session,
@@ -72,15 +87,15 @@ export function Estudio({
   session: SessionMeta
   card: Card
   head(extra?: ReactNode): ReactNode
-  chat(bloqueo?: string, etapa?: string): ReactNode
+  chat(bloqueo?: string, etapa?: string, estudio?: IrAlEstudio): ReactNode
 }) {
-  const events = useEventos(session.id) ?? SIN_EVENTOS
-  const escritos = useEscritos(session.id)
+  // Aquí no se leen los eventos (`useEventos`, `useEscritos`): cambian con cada trozo que escribe el agente, y dibujarían
+  // también el Editor entero. Los lee quien los pinta: el botón del chat y la fase con lo que se escribe.
   const { avance, error } = useAvance(session.id)
-  const p = usePasos(avance, events, escritos, session.running || !!session.background?.length)
+  const trabaja = session.running || !!session.background?.length
+  const p = usePasos(session.id, avance, trabaja)
   // Mientras la etapa actual espera tu voz o tu grabación y el hilo está quieto, el compositor no deja abrir un turno:
   // la etapa es la salida. Con el agente trabajando sí se puede escribir (le llega en mitad del turno, como en el servidor).
-  const trabaja = session.running || !!session.background?.length
   const enEspera = !trabaja && p.current >= 0 && p.espera(p.current) ? p.etapas[p.current] : undefined
   const bloqueo = enEspera
     ? `Falta «${enEspera.nombre}» (${enEspera.listo}): entrégalo en su etapa${/\.wav$/i.test(enEspera.listo) ? ' o pide que lo genere' : ''}; el agente no sigue sin eso.`
@@ -98,7 +113,7 @@ export function Estudio({
       ? p.etapas.filter((e) => e.fase === 'entrega').flatMap((e) => e.archivos)
       : []
   const fases = resumir(p, deFase, finales.length > 0)
-  const deVideo = fases.find((f) => f.id === 'video')!.etapas
+  const deVideo = useMemo(() => p.etapas.flatMap((e, i) => (e.fase === 'video' ? [i] : [])), [p])
 
   // La fase que se ve: la del agente, y cambia con él. Si eliges otra, se queda en esa hasta que vuelves a la suya (o
   // él llega a la que elegiste). Terminado, el video; un hilo sin video, su última fase.
@@ -111,8 +126,11 @@ export function Estudio({
   const vista = elegida && fases.find((f) => f.id === elegida)?.abierta ? elegida : porDefecto
   // El navegador del hilo va en el centro, en lugar de la fase. Elegir una fase lo esconde.
   const navegador = useNavegadorAbierto(session.id)
+  // La etapa a la que llevó una tarjeta del chat: su fase baja hasta ella.
+  const [hacia, setHacia] = useState<{ etapa: number }>()
   const elegir = (f: Fase) => {
     abrirNavegador(session.id, false)
+    setHacia(undefined)
     setElegida(f === porDefecto ? null : f)
   }
 
@@ -125,6 +143,9 @@ export function Estudio({
       return { fase: vista, etapa: i === undefined ? undefined : p.etapas[i].nombre }
     }
   })
+
+  // La misma función mientras no cambie nada de lo que usa, como todo lo que recibe el Editor: solo así vale su `memo`.
+  const onVer = useCallback(() => elegir('video'), [session.id, porDefecto])
 
   // La línea de tiempo (monitor, escenas, audio) es cosa de los videos: una imagen, un artículo o una presentación no
   // tienen video en vivo, así que su fila inferior no existe (`sin-linea` en el grid).
@@ -141,8 +162,8 @@ export function Estudio({
           p,
           deVideo,
           visible: vista === 'video' && !navegador,
-          trabaja: session.running || !!session.background?.length || !!session.pendiente,
-          onVer: () => elegir('video'),
+          trabaja: trabaja || !!session.pendiente,
+          onVer,
           onEditor: setEditorAbierto
         }
       : undefined
@@ -234,21 +255,6 @@ export function Estudio({
   const encima = reparto.encima && !chatFuera
   const columnasGrid = chatFuera || encima ? 'minmax(0, 1fr) 0px' : `minmax(0, 1fr) ${reparto.chat}px`
 
-  // Cerrado, el botón dice si el agente escribió o preguntó algo; al abrirlo, ya está visto.
-  const visto = useRef<number>(undefined)
-  const sinVer = chatFuera ? chatSinVer(events, visto.current ?? vistoAlAbrir(events)) : null
-  useEffect(() => {
-    if (!medido || !events.length) return
-    if (!chatFuera) visto.current = events.length
-    else visto.current ??= vistoAlAbrir(events)
-  }, [events, chatFuera, medido])
-  const avisoChat =
-    sinVer === 'pregunta'
-      ? 'el agente espera tu respuesta'
-      : sinVer === 'mensaje'
-        ? 'el agente escribió algo nuevo'
-        : ''
-
   // Al abrirlo encima, el foco entra al chat; al cerrarlo, vuelve al botón.
   const alternarChat = () => {
     if (!reparto.encima) return toggleColapsar()
@@ -256,6 +262,34 @@ export function Estudio({
     if (abiertoEncima) botonChat.current?.focus()
     else (cajaChat.current?.querySelector<HTMLElement>('[role="textbox"]') ?? cajaChat.current)?.focus()
   }
+  // Lo que cambió en un turno (`FinDeTurno.tsx`) lleva a donde se ve. Encima del centro, el chat lo taparía: se cierra.
+  const irA = useRef((_: Lugar) => {})
+  irA.current = (l) => {
+    if (encima) alternarChat()
+    if (l.a === 'etapa') {
+      elegir(deFase[l.etapa])
+      setHacia({ etapa: l.etapa })
+    } else if (l.a === 'entrega') elegir('entrega')
+    else {
+      elegir('video')
+      abrirEnEditor(session.id, l.a === 'escena' ? l.escena : undefined)
+    }
+  }
+  // Solo cambia con el avance: con cada trozo del agente es el mismo, y ninguna tarjeta se vuelve a dibujar.
+  const alEstudio = useMemo<IrAlEstudio>(
+    () => ({
+      // La fase Video no enseña los archivos de sus etapas, sino el video.
+      etapas: new Map(
+        (avance?.etapas ?? []).flatMap((e, etapa) =>
+          e.fase === 'video' ? [] : e.archivos.map((a) => [a.ruta, { etapa, nombre: e.nombre }] as const)
+        )
+      ),
+      finales: new Set(avance?.finales?.map((f) => f.ruta)),
+      ir: (l) => irA.current(l)
+    }),
+    [avance]
+  )
+
   // Escape lo cierra si el foco está en él, en su botón o en ninguna parte. Con un menú, una imagen ampliada o un diálogo
   // abiertos, el Escape es de ellos: se mira en captura, antes de que se cierren.
   useEffect(() => {
@@ -285,26 +319,15 @@ export function Estudio({
       {head(
         <>
           {avance && <CarpetaDelHilo sessionId={session.id} carpeta={avance.carpeta} />}
-          <button
-            ref={botonChat}
-            className={`estudio-toggle-chat ${chatFuera ? 'on' : ''}`}
-            disabled={editorOculta}
-            aria-label={avisoChat ? `Chat del hilo: ${avisoChat}` : 'Chat del hilo'}
-            aria-expanded={!chatFuera}
-            title={
-              editorOculta
-                ? 'El chat se oculta solo en el editor'
-                : chatFuera
-                  ? `Mostrar chat${avisoChat && `: ${avisoChat}`}`
-                  : encima
-                    ? 'Ocultar chat (Escape)'
-                    : 'Ocultar chat para pantalla completa'
-            }
-            onClick={alternarChat}
-          >
-            <Icono de="panelDerecho" />
-            {sinVer && <span className="dot unread" />}
-          </button>
+          <BotonDelChat
+            sessionId={session.id}
+            boton={botonChat}
+            fuera={chatFuera}
+            encima={encima}
+            enEditor={editorOculta}
+            medido={!!medido}
+            onAlternar={alternarChat}
+          />
         </>
       )}
       <BarraDeFases
@@ -317,7 +340,7 @@ export function Estudio({
         onElegir={elegir}
       />
       {navegador ? (
-        <PanelNavegador hilo={session.id} trabajando={session.running || !!session.background?.length} />
+        <PanelNavegador hilo={session.id} trabajando={trabaja} />
       ) : !avance ? (
         <div className="estudio-centro estudio-cargando muted">{error ? '' : 'Leyendo el avance…'}</div>
       ) : (
@@ -326,8 +349,10 @@ export function Estudio({
             key={vista}
             sessionId={session.id}
             p={p}
+            carpeta={avance.carpeta}
             fase={fases.find((f) => f.id === vista)!}
             siguiendo={!elegida}
+            hacia={hacia}
             arriba={
               <>
                 {avance.fuente && <ProgresoFuente f={avance.fuente} />}
@@ -345,7 +370,7 @@ export function Estudio({
           />
         )
       )}
-      {esVideo && (!props ? <div className="linea" /> : <Editor {...props} />)}
+      {esVideo && (!props ? <div className="linea" /> : <EditorDelVideo {...props} />)}
       {!chatFuera && !encima && (
         <div
           className="estudio-separador-resizer"
@@ -363,9 +388,69 @@ export function Estudio({
         tabIndex={-1}
         style={reparto.encima ? { width: reparto.chat } : { display: chatFuera ? 'none' : undefined }}
       >
-        {chat(bloqueo, p.current >= 0 ? `Etapa ${p.current + 1} de ${p.etapas.length}` : undefined)}
+        {chat(bloqueo, p.current >= 0 ? `Etapa ${p.current + 1} de ${p.etapas.length}` : undefined, alEstudio)}
       </div>
     </div>
+  )
+}
+
+/** El botón que abre y cierra el chat. Cerrado, dice si el agente escribió o preguntó algo; al abrirlo, ya está visto. */
+function BotonDelChat({
+  sessionId,
+  boton,
+  fuera,
+  encima,
+  enEditor,
+  medido,
+  onAlternar
+}: {
+  sessionId: string
+  boton: RefObject<HTMLButtonElement | null>
+  /** El chat no se ve. */
+  fuera: boolean
+  /** Se ve encima del centro. */
+  encima: boolean
+  /** Lo esconde la vista Editor. */
+  enEditor: boolean
+  /** Ya se sabe el ancho del estudio, y con él si el chat se ve. */
+  medido: boolean
+  onAlternar(): void
+}) {
+  const events = useEventos(sessionId) ?? SIN_EVENTOS
+  const visto = useRef<number>(undefined)
+  const sinVer = fuera ? chatSinVer(events, visto.current ?? vistoAlAbrir(events)) : null
+  useEffect(() => {
+    if (!medido || !events.length) return
+    if (!fuera) visto.current = events.length
+    else visto.current ??= vistoAlAbrir(events)
+  }, [events, fuera, medido])
+  const aviso =
+    sinVer === 'pregunta'
+      ? 'el agente espera tu respuesta'
+      : sinVer === 'mensaje'
+        ? 'el agente escribió algo nuevo'
+        : ''
+  return (
+    <button
+      ref={boton}
+      className={`estudio-toggle-chat ${fuera ? 'on' : ''}`}
+      disabled={enEditor}
+      aria-label={aviso ? `Chat del hilo: ${aviso}` : 'Chat del hilo'}
+      aria-expanded={!fuera}
+      title={
+        enEditor
+          ? 'El chat se oculta solo en el editor'
+          : fuera
+            ? `Mostrar chat${aviso && `: ${aviso}`}`
+            : encima
+              ? 'Ocultar chat (Escape)'
+              : 'Ocultar chat para pantalla completa'
+      }
+      onClick={onAlternar}
+    >
+      <Icono de="panelDerecho" />
+      {sinVer && <span className="dot unread" />}
+    </button>
   )
 }
 
@@ -444,30 +529,39 @@ function BarraDeFases({
 /**
  * Una fase que no es Video: sus etapas en orden, una tras otra, en una columna cómoda de leer. Cada una con su título, su
  * estado y todo lo que dejó o espera. Mientras se sigue al agente, baja a la etapa en la que trabaja. `arriba` va antes
- * que todas: en la Entrega, lo que se hace con el video terminado.
+ * que todas: en la Entrega, lo que se hace con el video terminado. `hacia`: la etapa que se pidió ver desde el chat.
  */
 function FaseCentro({
   sessionId,
   p,
+  carpeta,
   fase,
   siguiendo,
+  hacia,
   arriba
 }: {
   sessionId: string
   p: Pasos
+  carpeta: string
   fase: FaseVista
   siguiendo: boolean
+  hacia?: { etapa: number }
   arriba?: ReactNode
 }) {
   const caja = useRef<HTMLDivElement>(null)
   const bloques = useRef<Record<number, HTMLElement | null>>({})
   const enCurso = fase.etapas.includes(p.current) ? p.current : -1
+  const writing = useEscribiendo(sessionId, p.etapas, carpeta)
   useLayoutEffect(() => {
     const el = caja.current
     const bloque = bloques.current[enCurso]
     if (!siguiendo || !el || !bloque || fase.etapas[0] === enCurso) return
     el.scrollTo({ top: bloque.offsetTop - 16, behavior: el.scrollTop ? 'smooth' : 'instant' })
   }, [enCurso])
+  useLayoutEffect(() => {
+    const bloque = hacia && bloques.current[hacia.etapa]
+    if (bloque) caja.current?.scrollTo({ top: bloque.offsetTop - 16 })
+  }, [hacia])
   return (
     <div className="estudio-centro estudio-fase" ref={caja}>
       <div className="estudio-columna">
@@ -475,7 +569,7 @@ function FaseCentro({
         <div className="estudio-arriba">{arriba}</div>
         {fase.etapas.map((i) => (
           <section key={p.etapas[i].nombre} ref={(el) => void (bloques.current[i] = el)} className="estudio-etapa">
-            <EtapaCuerpo sessionId={sessionId} p={p} i={i} />
+            <EtapaCuerpo sessionId={sessionId} p={p} i={i} writing={writing[i]} />
           </section>
         ))}
       </div>

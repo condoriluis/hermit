@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
-import { IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { comandoAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
 import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
@@ -191,7 +191,7 @@ class Rpc {
   }
 }
 
-export function startPi(opts: AgentOptions): AgentRun {
+export function startPi(opts: AgentOptions): Adaptador {
   const emit = (e: AgentEvent) => opts.onEvent(e)
   let rpc: Rpc
   let busy = false
@@ -378,6 +378,8 @@ export function startPi(opts: AgentOptions): AgentRun {
         terminar(false, mensaje(e))
       }
     },
+    // `streamingBehavior: 'steer'`, en `mandar`: antes de su siguiente llamada al modelo.
+    entrega: 'entre-pasos',
     steer(text, images = []) {
       void mandar(text, images)
     },

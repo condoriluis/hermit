@@ -2,12 +2,13 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { ContextoEstudio } from '../../shared/contexto-estudio'
 import { mensaje } from '../../shared/errores.ts'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
-import type { AgentEvent } from '../../shared/types'
+import type { AgentEvent, Entrega } from '../../shared/types'
 import { api } from './api'
 import { Arranque } from './Arranque'
 import { toast } from './Toast'
 import { useEventos } from './eventos'
 import { Icon } from './Composer'
+import { marcas } from './composer-teclas'
 import { etiquetaDe } from './contexto-estudio'
 import { Icono } from './Iconos'
 import {
@@ -26,7 +27,9 @@ import { MarcaAgente } from './Logos'
 import { imageUrl, Thumbs } from './Images'
 import { buildTimeline, delHilo, duration, errorLlano, REINTENTAR, type Item, type Subagente } from './items'
 import { Tool } from './FilaHerramienta'
+import { FinDeTurno, type IrAlEstudio } from './FinDeTurno'
 import { bloquesDeMarkdown } from './markdown'
+import { MarcaMensaje } from './MensajeUsuario'
 import { PasoActual } from './PasoActual'
 import { pasoActual } from './paso-actual'
 import { BarraSubagente, FilaSubagente, GrupoSubagentes } from './Subagentes'
@@ -184,7 +187,7 @@ function plegarTrabajo(lista: Item[], acabado: boolean): (Item | Trabajo)[] {
  * eventos los lee él mismo (`eventos.ts`): con cada trozo del agente se vuelve a dibujar el chat y nada más, y de él solo
  * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió). `etapa`: en cuál va el video,
  * para la línea del paso actual; memorizado, no se dibuja cuando el estudio lo hace por otra cosa. `carpeta`: donde deja
- * sus archivos el hilo, los únicos que se enseñan.
+ * sus archivos el hilo, los únicos que se enseñan. `estudio`: a dónde llevan las cosas que cambiaron en un turno.
  */
 export const Timeline = memo(function Timeline({
   running,
@@ -193,6 +196,7 @@ export const Timeline = memo(function Timeline({
   proveedor = 'claude',
   etapa,
   carpeta,
+  estudio,
   subagente,
   onSubagente,
   onResponder
@@ -203,12 +207,14 @@ export const Timeline = memo(function Timeline({
   proveedor?: string
   etapa?: string
   carpeta?: string
+  estudio?: IrAlEstudio
   subagente?: string
   onSubagente?(id: string | null): void
   onResponder?(text: string): Promise<unknown>
 }) {
   const events = useEventos(sessionId) ?? SIN_EVENTOS
   const items = buildTimeline(events)
+  const sinLeer = useMemo(() => (running ? marcas(events) : undefined), [events, running])
   const lanzador = subagente
     ? items.find((i): i is Extract<Item, { kind: 'tool' }> => i.kind === 'tool' && i.id === subagente && !!i.subagente)
     : undefined
@@ -344,8 +350,10 @@ export const Timeline = memo(function Timeline({
       <Row
         key={fila.key}
         item={fila.item}
+        marca={sinLeer?.get(fila.key)}
         sessionId={sessionId}
         carpeta={carpeta}
+        estudio={fila.item.kind === 'turn_end' && fila.item.cambios ? estudio : undefined}
         anidado={!sub && 'parent' in fila.item && !!fila.item.parent}
         proveedor={proveedor}
         onAbrir={onAbrir}
@@ -605,16 +613,20 @@ function WithLinks({ text }: { text: string }) {
  */
 const Row = memo(function Row({
   item,
+  marca,
   sessionId,
   carpeta,
+  estudio,
   anidado,
   proveedor,
   onAbrir,
   onResponder
 }: {
   item: Item
+  marca?: Entrega
   sessionId?: string
   carpeta?: string
+  estudio?: IrAlEstudio
   anidado: boolean
   proveedor: string
   onAbrir(id: string): void
@@ -630,6 +642,7 @@ const Row = memo(function Row({
             <Thumbs images={item.images.map((path) => ({ path, src: imageUrl(path) }))} />
             <WithQuotes text={item.text} />
           </div>
+          {marca && <MarcaMensaje entrega={marca} />}
         </div>
       )
     case 'text':
@@ -647,8 +660,18 @@ const Row = memo(function Row({
     case 'turn_end': {
       const datos = `${item.ms > 0 ? ` · ${duration(item.ms)}` : ''}${item.costUsd ? ` · $${item.costUsd.toFixed(2)}` : ''}`
       // Es lo que se sabe: el agente acabó su turno. El trabajo puede seguir esperando tu voz, una revisión o la exportación.
-      if (item.ok) return <div className="turn-end">Turno terminado{datos}</div>
-      return <Fallo item={item} datos={datos} proveedor={proveedor} sessionId={sessionId} onResponder={onResponder} />
+      const fin = item.ok ? (
+        <div className="turn-end">Turno terminado{datos}</div>
+      ) : (
+        <Fallo item={item} datos={datos} proveedor={proveedor} sessionId={sessionId} onResponder={onResponder} />
+      )
+      if (!item.cambios) return fin
+      return (
+        <>
+          {fin}
+          <FinDeTurno cambios={item.cambios} escenas={item.escenas} sessionId={sessionId} estudio={estudio} />
+        </>
+      )
     }
     case 'info':
       return <div className="info">{item.text}</div>

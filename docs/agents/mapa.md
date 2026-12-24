@@ -57,6 +57,10 @@ Este es el mapa:
   `public/edicion.json`, `src/edicion.json`) y sigue como la dejó; si no, se niega y dice por qué (`MOTIVOS`). Vive en
   memoria. Lo que guarda la persona en esos archivos se apunta con `guardoPersona`: una ruta nueva que los escriba por
   ella tiene que llamarlo.
+- Un mensaje a mitad del turno: cada adaptador dice cuándo lo lee su agente (`entrega`, obligatorio en `Adaptador`,
+  `server/agent.ts`), `sessions.ts` lo guarda en el evento `user` y el chat lo enseña debajo (`MensajeUsuario.tsx`) hasta que
+  lo lee o acaba el turno (`marcas`). Si no se sabe, `enviado`. Lo que Hermit guarda en cola (ACP) avisa con `leido` al salir
+  de ella. Las teclas del campo (Enter, Escape dos veces, ↑) se deciden en `web/src/composer-teclas.ts`.
 - Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
   datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
   ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video
@@ -207,7 +211,9 @@ Este es el mapa:
 - `web/src`: React. `api.ts` habla con el servidor; `eventos.ts` guarda los eventos fuera de `App`, `items.ts` los junta
   en bloques (`toolSummary` dice cada herramienta en español) y `Timeline.tsx` los dibuja; `PasoActual.tsx` dice al final
   qué hace el agente ahora (`paso-actual.ts`) y lleva el reloj; `FilaHerramienta.tsx` es la fila de una herramienta (lo
-  pedido, en qué falló y lo que produjo salen de `fila-herramienta.ts`); `Composer.tsx` es el campo de texto. `borradores.ts` guarda lo escrito sin
+  pedido, en qué falló y lo que produjo salen de `fila-herramienta.ts`); `FinDeTurno.tsx` dice bajo cada turno qué cambió en
+  la carpeta (`fin-de-turno.ts`, del evento `cambios`) y lleva a donde se ve: las etapas y la Entrega las sabe `Estudio.tsx`;
+  las escenas y cómo abrir el Editor, `ponerEditor` de `contexto-estudio.ts`. `Composer.tsx` es el campo de texto. `borradores.ts` guarda lo escrito sin
   mandar, también fuera de `App`, y `AppBorradores.tsx` lo pinta. `senales.ts` son los avisos entre
   pantallas, cada uno con lo que lleva (`emitir`, `escuchar`): un test impide `dispatchEvent` con nombres propios fuera de
   ahí, salvo en los archivos que aún no se han pasado. Todos los colores salen de `tokens.css`;

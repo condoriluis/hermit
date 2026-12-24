@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { CuentaClaude, Model } from '../shared/types.ts'
-import type { AgentOptions, AgentRun } from './agent.ts'
+import type { Adaptador, AgentOptions } from './agent.ts'
 import { entornoSinLlaves } from './acceso.ts'
 import {
   conectar,
@@ -161,7 +161,7 @@ const SABOR: SaborAcp = {
   esperaInicio: () => 60_000 // 60 segundos para el authenticate con navegador
 }
 
-export const startDevin = (opts: AgentOptions): AgentRun => startAcp(SABOR, opts)
+export const startDevin = (opts: AgentOptions): Adaptador => startAcp(SABOR, opts)
 
 /** Una sesión vacía de ACP: autentica, la abre y guarda los modelos que la cuenta ofrece (y la marca de cuenta). */
 async function probar(vivo?: (c: Conexion) => void): Promise<void> {
