@@ -1,6 +1,10 @@
 /** El error de `api`, con el estado HTTP: 401 en la comunidad es que falta la cuenta gratis (`Licencia.tsx`). */
 export class ErrorApi extends Error {
-  constructor(mensaje: string, readonly status: number, readonly datos?: Record<string, unknown>) {
+  constructor(
+    mensaje: string,
+    readonly status: number,
+    readonly datos?: Record<string, unknown>
+  ) {
     super(mensaje)
   }
 }
@@ -17,9 +21,17 @@ export const alPreguntar = (f: typeof preguntar) => void (preguntar = f)
 async function pedir(path: string, body?: unknown): Promise<Response> {
   for (let i = 0; ; i++) {
     try {
-      return await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      return await fetch(
+        path,
+        body === undefined
+          ? undefined
+          : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+      )
     } catch {
-      if (body !== undefined || i >= 10) throw new Error('No se pudo hablar con Hermit: puede que se esté reiniciando. Intenta otra vez en unos segundos.')
+      if (body !== undefined || i >= 10)
+        throw new Error(
+          'No se pudo hablar con Hermit: puede que se esté reiniciando. Intenta otra vez en unos segundos.'
+        )
       await new Promise((r) => setTimeout(r, 1500))
     }
   }
@@ -31,7 +43,11 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   // contesta esas rutas con la página (200, HTML) o con un 404.
   const data = await res.json().catch(() => {
     const desconocida = res.status === 404 || res.headers.get('content-type')?.includes('text/html')
-    throw new Error(desconocida ? 'El servidor aún no conoce esta función: pulsa «Reiniciar backend».' : `El servidor respondió ${res.status}`)
+    throw new Error(
+      desconocida
+        ? 'El servidor aún no conoce esta función: pulsa «Reiniciar backend».'
+        : `El servidor respondió ${res.status}`
+    )
   })
   // Con un error vacío, quien llamó no enseña nada y el texto sigue en el campo: decir que no, no es un fallo.
   if (data.confirmar && preguntar) {
