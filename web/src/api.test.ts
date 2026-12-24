@@ -523,6 +523,14 @@ test('Música: subir y categorizar mandan lo de siempre, y la página no es una 
   const headers = { 'content-type': 'application/json' }
   const body = JSON.stringify({ pista: 'a.mp3', categoria: 'Tensión' })
   assert.deepEqual(mandadas, [{ url: '/api/musica/categoria', init: { method: 'POST', headers, body } }])
+  const releidas = leidas
+  for (const [que, fallo] of FALLOS) {
+    contesta = fallo
+    salir({ target: objetivo, currentTarget: objetivo })
+    const { nodos } = await pieza.ver()
+    assert.ok(nodos.find((n) => n.props.className === 'bad small')?.props.children, `categoría, ${que}`)
+  }
+  assert.equal(leidas, releidas, 'un fallo no cuenta como cambiada')
 })
 
 /**
