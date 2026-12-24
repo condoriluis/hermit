@@ -39,21 +39,24 @@ import {
   Menu,
   nativeTheme,
   net,
+  powerMonitor,
   screen,
   session,
   shell,
   type MenuItemConstructorOptions,
+  type MessageBoxOptions,
   type WebContents
 } from 'electron'
 import { autoUpdater, CancellationToken } from 'electron-updater'
 import { guardar } from '../server/disco.ts'
 import { anclada, anclar } from './barra.ts'
+import { cerrarServidorDe, crearCierre, LIMITES, trabajosDe } from './cierre.ts'
 import { opcionesClicDerecho } from './clic-derecho.ts'
 import { archivos, huella, huellas, nombreCopia, quitarViejos, respaldar } from '../server/originales.ts'
 import { MODELOS_VIEJOS } from './modelos-viejos.ts'
 import { iniciarNavegador, ventanaDelNavegador } from './navegador.ts'
 import { soloHermit, soloHermitResponde, urlDeHermit } from './remitente.ts'
-import type { ActualizacionHermit } from '../shared/types.ts'
+import type { ActualizacionHermit, RespuestaCierre } from '../shared/types.ts'
 
 /** En el repo: la dirección del servidor que ya levantó `npm start`. */
 const SOLO_VENTANA = process.env.HERMIT_VENTANA
@@ -106,7 +109,12 @@ let servidor: ChildProcess | undefined
 let registro: WriteStream | undefined
 /** El servidor ya dijo «Hermit en …»: la ventana puede cargar la interfaz. */
 let listo = !!SOLO_VENTANA
-let cerrando = false
+/** Hermit ya sale: que el servidor se pare no es una caída. */
+let saliendo = false
+/** Sale para poner la versión nueva: el instalador la cierra a su ritmo. */
+let instalando = false
+/** Ya se guardó dónde estaba la ventana: escondida, no se sabe si estaba maximizada. */
+let escondida = false
 let actualizacion: ActualizacionHermit = { actual: app.getVersion(), ...(A_MANO && { aMano: true }) }
 /** La descarga en curso: cancelarla la da por muerta. */
 let bajada: CancellationToken | undefined
@@ -143,9 +151,14 @@ else {
   app.on('activate', () => abrir())
   // Cerrar la ventana cierra Hermit entera, también en Mac: el servidor y lo que lanzó se detienen (`before-quit`).
   app.on('window-all-closed', () => app.quit())
-  app.on('before-quit', () => {
-    cerrando = true
+  // Cmd+Q y «Salir» del Dock llegan aquí sin pasar por la X: preguntan lo mismo (cierre.ts).
+  app.on('before-quit', (e) => {
+    if (ventana && !cierre.pedir()) return e.preventDefault()
+    saliendo = true
+    session.defaultSession.flushStorageData()
     detener()
+    // Si algo no se cierra, no deja a Hermit (ni al apagado del equipo) esperando para siempre.
+    if (!instalando) setTimeout(() => app.exit(0), LIMITES.ventana)
   })
   ipcMain.on(
     'traer',
@@ -162,6 +175,7 @@ else {
     'actualizar',
     soloHermitResponde(() => {
       if (A_MANO) fuera(`${COBRO}/descargar?so=${SO}&visto`)
+      else if (actualizacion.avance === 1) void cierre.ponerYa()
       else if (actualizacion.nueva && actualizacion.avance === undefined) {
         actualizacion = { ...actualizacion, avance: 0, error: undefined }
         fallos = 0
@@ -210,6 +224,9 @@ async function iniciar() {
   iniciarNavegador(APP)
   abrir()
   if (SOLO_VENTANA) return
+  // El equipo se apaga (Mac y Linux; en Windows, abrir()) o el sistema manda terminar: ni se pregunta ni se le hace esperar.
+  powerMonitor.on('shutdown', () => cierre.apagar())
+  if (!WINDOWS) for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(s, () => cierre.forzar())
   mkdirSync(join(APP, 'data'), { recursive: true })
   registro = createWriteStream(REGISTRO)
   process.on('uncaughtException', (e) => anotar(e.stack ?? e.message))
@@ -312,11 +329,17 @@ function abrir() {
       )
   })
   v.on('close', (e) => {
-    // Solo si el servidor es de esta ventana: si no (el repo, o Hermit ya abierta de otra forma), cerrarla no detiene nada.
-    if (servidor && !cerrando && !existsSync(SIN_AVISO)) {
-      e.preventDefault()
-      preguntarCierre(v)
-    } else guardarLugar(v)
+    if (!cierre.pedir()) return e.preventDefault()
+    if (!escondida) guardarLugar(v)
+    // Una página colgada no se cierra sola: se quita la ventana.
+    setTimeout(() => v.isDestroyed() || v.destroy(), LIMITES.ventana)
+  })
+  // Windows se apaga o se cierra la sesión: primero lo pregunta a todas las apps, y luego termina sin cerrar la ventana.
+  v.on('query-session-end', () => cierre.apagar())
+  v.on('session-end', () => {
+    saliendo = true
+    guardarLugar(v)
+    session.defaultSession.flushStorageData()
   })
   v.on('closed', () => (ventana = undefined))
   // Para que el botón de maximizar del header pinte el icono que toca.
@@ -327,86 +350,77 @@ function abrir() {
   if (listo) void v.loadURL(URL_HERMIT)
 }
 
-let avisando = false
-/** Las ventanas con el diálogo de cierre preguntado a la interfaz (su modal), y el reloj por si no contesta. */
-const preguntando = new Set<BrowserWindow>()
-const relojCierre = new Map<BrowserWindow, NodeJS.Timeout>()
-
-/**
- * El cierre se pregunta primero a la interfaz, que muestra su diálogo (`ventana:preguntar` → `ventana:responder`). Si en
- * 4 s no contesta —página colgada o ventana de antes de que existiera el diálogo—, queda el de siempre (`avisarAlCerrar`).
- */
-function preguntarCierre(v: BrowserWindow) {
-  if (preguntando.has(v)) return
-  preguntando.add(v)
-  relojCierre.set(
-    v,
-    setTimeout(() => {
-      if (!preguntando.delete(v)) return
-      void avisarAlCerrar(v)
-    }, 4000)
-  )
-  try {
-    v.webContents.send('ventana:preguntar')
-  } catch {
-    if (!preguntando.delete(v)) return
-    const t = relojCierre.get(v)
-    if (t) clearTimeout(t)
-    relojCierre.delete(v)
-    void avisarAlCerrar(v)
-  }
-}
-
-ipcMain.on(
-  'ventana:responder',
-  soloHermit((e, si: boolean, sinAviso?: boolean) => {
-    const v = BrowserWindow.fromWebContents(e.sender)
-    if (!v || !preguntando.delete(v)) return
-    const t = relojCierre.get(v)
-    if (t) clearTimeout(t)
-    relojCierre.delete(v)
-    if (!si) return
-    if (sinAviso) {
-      try {
-        guardar(SIN_AVISO, '{}')
-      } catch {
-        // Se vuelve a avisar la próxima vez.
-      }
-    }
-    cerrando = true
-    v.close()
-  })
-)
-
-/** Qué pasa al cerrar la ventana, hasta que marques «No volver a mostrar». */
-async function avisarAlCerrar(v: BrowserWindow) {
-  if (avisando) return
-  avisando = true
-  const { response, checkboxChecked } = await dialog.showMessageBox(v, {
-    type: 'question',
-    title: 'Hermit',
-    message: '¿Cerrar Hermit?',
-    detail:
-      'Se cierra por completo, sin quedarse de fondo: se detiene todo lo que esté haciendo, también los videos a medias.',
-    buttons: ['Cerrar Hermit', 'Cancelar'],
-    defaultId: 0,
-    cancelId: 1,
-    // Botones normales: si no, Windows los pinta como enlaces grandes con flecha.
-    noLink: true,
-    checkboxLabel: 'No volver a mostrar'
-  })
-  avisando = false
-  if (response !== 0) return
-  if (checkboxChecked) {
+/** Cómo se cierra Hermit: las decisiones, en cierre.ts; aquí, lo que cada una le hace a la ventana y al servidor. */
+const cierre = crearCierre({
+  // Si el servidor no es de esta ventana (el repo, o Hermit ya abierta de otra forma), cerrarla no detiene nada.
+  conServidor: () => !!servidor,
+  conPagina() {
+    const wc = ventana?.isDestroyed() ? undefined : ventana?.webContents
+    return listo && !!wc && !wc.isCrashed() && propia(wc.getURL())
+  },
+  sinAviso: () => existsSync(SIN_AVISO),
+  callar() {
     try {
       guardar(SIN_AVISO, '{}')
     } catch {
       // Se vuelve a avisar la próxima vez.
     }
-  }
-  cerrando = true
-  v.close()
-}
+  },
+  trabajos: () => trabajosDe(URL_HERMIT),
+  preguntar(p) {
+    // Minimizada, no se vería la pregunta.
+    if (p && ventana) traer(ventana)
+    ventana?.webContents.send('ventana:preguntar', p)
+  },
+  async preguntarSistema(p) {
+    const opciones: MessageBoxOptions = {
+      type: p.casilla ? 'question' : 'warning',
+      title: 'Hermit',
+      message: p.titulo,
+      detail: [p.texto, ...(p.lista ?? []).map((x) => `• ${x}`)].join('\n'),
+      buttons: [p.si, p.no],
+      // Enter no corta un trabajo.
+      defaultId: p.casilla ? 0 : 1,
+      cancelId: 1,
+      // Botones normales: si no, Windows los pinta como enlaces grandes con flecha.
+      noLink: true,
+      ...(p.casilla && { checkboxLabel: 'No volver a mostrar' })
+    }
+    if (ventana) traer(ventana)
+    const r = await (ventana ? dialog.showMessageBox(ventana, opciones) : dialog.showMessageBox(opciones))
+    return { si: r.response === 0, sinAviso: r.checkboxChecked }
+  },
+  guardar: (id) => ventana?.webContents.send('ventana:guardar', id),
+  cerrarServidor: () => cerrarServidorDe(URL_HERMIT),
+  cortar: (colgado) => detener(colgado ? 'SIGKILL' : 'SIGTERM'),
+  esconder() {
+    if (!ventana) return
+    guardarLugar(ventana)
+    escondida = true
+    ventana.hide()
+  },
+  salir(aLaFuerza) {
+    if (aLaFuerza) ventana?.destroy()
+    app.quit()
+  },
+  instalar() {
+    instalando = true
+    // En silencio: el instalador de Windows es ahora un asistente (scripts/compilar.mjs), y sin esto lo abriría en cada
+    // actualización. Aquí la actualización sigue sola, como siempre.
+    autoUpdater.quitAndInstall(true, true)
+  },
+  esperar: (espera) => (actualizacion = { ...actualizacion, espera })
+})
+
+/** Lo que contesta la página: que ya enseña la pregunta, lo que se eligió, o lo que no pudo guardar. */
+ipcMain.on(
+  'ventana:responder',
+  soloHermit((_e, r: RespuestaCierre) => {
+    if ('vista' in r) cierre.vista(r.id)
+    else if ('faltan' in r) cierre.guardado(r.id, r.faltan)
+    else cierre.responder(r.id, r)
+  })
+)
 
 /** Al frente, como estaba antes de minimizarla. */
 function traer(v: BrowserWindow) {
@@ -658,7 +672,7 @@ function marcarListo() {
  */
 function termino(codigo: number | null) {
   servidor = undefined
-  if (cerrando) return
+  if (saliendo || cierre.cerrando()) return
   if (codigo === 0) {
     marcarListo()
     if (!ventana) app.quit()
@@ -685,24 +699,23 @@ function termino(codigo: number | null) {
 }
 
 /** El servidor y lo que lanzó (start.mjs, los agentes, el radar…). */
-function detener() {
+function detener(senal: NodeJS.Signals = 'SIGTERM') {
   const pid = servidor?.pid
   servidor = undefined
   if (!pid) return
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true })
   else {
     try {
-      process.kill(-pid, 'SIGTERM')
+      process.kill(-pid, senal)
     } catch {
       // Ya había salido.
     }
   }
 }
 
+/** Sin nada que preguntar: el servidor no arrancó o se cayó del todo. */
 function salir() {
-  cerrando = true
-  detener()
-  app.quit()
+  cierre.forzar()
 }
 
 /**
@@ -767,7 +780,7 @@ function anotar(texto: unknown) {
  * Las versiones nuevas, del cobro de Hermit (`/actualizaciones`, lo que sube `npm run publicar`). Al abrir y cada 6 horas
  * pregunta, y antes si el vistazo de cada 5 minutos ve que cambió la última (la que el creador libera en un live llega
  * así); «Actualizar» (web/src/Actualizar.tsx) la baja: solo los pedazos del instalador que cambiaron desde esta
- * versión. Luego cierra Hermit, el instalador la pone y la vuelve a abrir.
+ * versión. Luego, sin nada trabajando (cierre.ts), cierra Hermit, el instalador la pone y la vuelve a abrir.
  */
 function actualizaciones() {
   // La versión que se bajó la última vez ya está puesta: su instalador sobra. El de esta versión se queda aparte
@@ -795,11 +808,8 @@ function actualizaciones() {
   autoUpdater.on('update-downloaded', () => {
     bajada = undefined
     actualizacion = { ...actualizacion, avance: 1 }
-    cerrando = true
-    detener()
-    // En silencio: el instalador de Windows es ahora un asistente (scripts/compilar.mjs), y sin esto lo abriría en cada
-    // actualización. Aquí la actualización sigue sola, como siempre.
-    autoUpdater.quitAndInstall(true, true)
+    // Nunca corta un trabajo por su cuenta: si algo sigue, espera a que acabe o a «Poner ahora».
+    void cierre.lista()
   })
   // Sin internet al preguntar: se vuelve a preguntar en la próxima vuelta. Al bajar, los fallos los ve bajar().
   autoUpdater.on('error', (e) => bajada && anotar(`La descarga falló: ${e.message}`))
