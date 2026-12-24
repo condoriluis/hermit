@@ -41,7 +41,3 @@
 /* Entra deslizándose, sin transparencia: desde el primer cuadro tapa lo de atrás. */
 @keyframes aviso-deshacer-aparece { from { translate: -50% 12px; } }
 @keyframes aviso-deshacer-cuenta { to { transform: scaleX(0); } }
-
-@media (max-width: 560px) {
-  .aviso-deshacer-boton kbd { display: none; }
-}

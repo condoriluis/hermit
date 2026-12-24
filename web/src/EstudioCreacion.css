@@ -49,7 +49,7 @@
 .imagen-desplegar { display: none; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; color: var(--muted); }
 .imagen-desplegar:hover { color: var(--text); background: var(--panel); }
 .imagen-desplegar svg { width: 16px; height: 16px; }
-@container creacion (max-width: 700px) {
+@container creacion (width < 720px) {
   .creacion-flotante[data-plegado] .imagen-selector { display: none; }
   .creacion-flotante[data-plegado] .imagen-desplegar { display: grid; }
 }

@@ -27,7 +27,7 @@ const PENDIENTES: Record<string, string[]> = {
   'Ideas.css': ['ventana max-width: 900px'],
   'Modelos3D.css': ['ventana max-width: 860px'],
   'Modelos3DAcciones.css': ['ventana max-width: 760px'],
-  'Piezas.css': ['ventana max-width: 860px', 'ventana max-width: 980px'],
+  'Piezas.css': ['ventana max-width: 980px'],
   'Redes.css': ['ventana max-width: 720px'],
   'Visor3D.tsx': ['ventana max-width: 860px'],
   'Youtube.css': ['ventana max-width: 1050px', 'ventana max-width: 700px'],
