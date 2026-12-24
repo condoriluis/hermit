@@ -26,22 +26,22 @@ Creado y mantenido por **luchodev**. Es libre, sin costo oculto y con soporte op
 
 ## Requisitos
 
-| Sistema | Versión |
-| --- | --- |
-| Windows | 10 y 11, de 64 bits |
-| Mac | macOS 11 o superior, Intel y Apple Silicon |
-| Linux | AppImage para x86_64, probado en Ubuntu 24.04 |
+| Sistema | Versión                                       |
+| ------- | --------------------------------------------- |
+| Windows | 10 y 11, de 64 bits                           |
+| Mac     | macOS 11 o superior, Intel y Apple Silicon    |
+| Linux   | AppImage para x86_64, probado en Ubuntu 24.04 |
 
 ## Cómo funciona
 
 Cada formato es una **herramienta** visible en la pantalla principal:
 
-| Fase | Qué pasa |
-| --- | --- |
-| **Idea** | Investiga el tema: lee el enlace, recopila fuentes y reúne material. |
-| **Guion** | Redacta el guion con gancho inicial y remate de impacto. |
-| **Voz** | Puedes subir tu grabación de audio o generar voz con IA. |
-| **Video** | Ensambla las escenas y renderiza el contenido localmente. |
+| Fase        | Qué pasa                                                                                |
+| ----------- | --------------------------------------------------------------------------------------- |
+| **Idea**    | Investiga el tema: lee el enlace, recopila fuentes y reúne material.                    |
+| **Guion**   | Redacta el guion con gancho inicial y remate de impacto.                                |
+| **Voz**     | Puedes subir tu grabación de audio o generar voz con IA.                                |
+| **Video**   | Ensambla las escenas y renderiza el contenido localmente.                               |
 | **Entrega** | El resultado final listo: video con portada, artículo publicado, presentación o imagen. |
 
 ## Correr desde el código
@@ -57,15 +57,15 @@ npm start
 
 ## Arquitectura
 
-| Pieza | Con qué |
-| --- | --- |
-| Ventana de escritorio | [Electron](https://www.electronjs.org) empaquetado para Windows, Mac y Linux |
-| Interfaz de usuario | React 19, Vite, Tailwind CSS (`web/`) |
-| Servidor local | Node.js (`server/`): sesiones, websockets, tareas en segundo plano |
-| Landing y API | Next.js 16+, Supabase, PayPal y QR Simple (`landing/`) |
-| Los agentes | Tu agente de IA favorito con tu propia cuenta: Claude, ChatGPT (Codex), Gemini, Devin, Grok, Cursor, Muse, Pi, DeepSeek, OpenCode y Antigravity |
-| Los videos | [Remotion](https://www.remotion.dev) en varios estilos, clips de Google Flow (Veo) en las novelas, y Python + FFmpeg para voz, subtítulos y montaje; las imágenes salen de Flow o de ChatGPT |
-| El cobro y la comunidad | Un Worker de Cloudflare con D1 y R2 (`licencias/`) |
+| Pieza                   | Con qué                                                                                                                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ventana de escritorio   | [Electron](https://www.electronjs.org) empaquetado para Windows, Mac y Linux                                                                                                                 |
+| Interfaz de usuario     | React 19, Vite, Tailwind CSS (`web/`)                                                                                                                                                        |
+| Servidor local          | Node.js (`server/`): sesiones, websockets, tareas en segundo plano                                                                                                                           |
+| Landing y API           | Next.js 16+, Supabase, PayPal y QR Simple (`landing/`)                                                                                                                                       |
+| Los agentes             | Tu agente de IA favorito con tu propia cuenta: Claude, ChatGPT (Codex), Gemini, Devin, Grok, Cursor, Muse, Pi, DeepSeek, OpenCode y Antigravity                                              |
+| Los videos              | [Remotion](https://www.remotion.dev) en varios estilos, clips de Google Flow (Veo) en las novelas, y Python + FFmpeg para voz, subtítulos y montaje; las imágenes salen de Flow o de ChatGPT |
+| El cobro y la comunidad | Un Worker de Cloudflare con D1 y R2 (`licencias/`)                                                                                                                                           |
 
 ```
 electron/   la ventana de escritorio
@@ -88,13 +88,13 @@ Las reglas del proyecto y el mapa del código están en [`AGENTS.md`](AGENTS.md)
 Las metas se cuentan con las personas que apoyan hoy. Quien apoya recibe cada versión nueva 7 días antes que el resto;
 si una meta se cumple antes, el creador la libera para todos desde la comunidad.
 
-| Personas que apoyan | Qué sale |
-| --- | --- |
-| 25 | Hermit firmada por Apple: en Mac se abre sin avisos y se actualiza sola |
-| 50 | Publicar en YouTube desde Hermit, con su API oficial |
-| 100 | Publicar en Instagram y Facebook, con la API oficial de Meta |
-| 150 | Publicar en TikTok, con su API oficial |
-| 250 | La tienda de estilos: sube los tuyos y usa los de la comunidad |
+| Personas que apoyan | Qué sale                                                                |
+| ------------------- | ----------------------------------------------------------------------- |
+| 25                  | Hermit firmada por Apple: en Mac se abre sin avisos y se actualiza sola |
+| 50                  | Publicar en YouTube desde Hermit, con su API oficial                    |
+| 100                 | Publicar en Instagram y Facebook, con la API oficial de Meta            |
+| 150                 | Publicar en TikTok, con su API oficial                                  |
+| 250                 | La tienda de estilos: sube los tuyos y usa los de la comunidad          |
 
 El orden lo puede cambiar la comunidad: se vota dentro de Hermit, y el voto de un Fundador vale doble.
 [Míralo en vivo en la página](https://myhermit.vercel.app/#roadmap).
