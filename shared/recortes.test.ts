@@ -56,7 +56,16 @@ import {
   limpiarAjuste,
   normalizarParamsTransicion,
   TRANSICIONES,
-  TRANSICIONES_MENU
+  TRANSICIONES_MENU,
+  ANIMACIONES_CLIP,
+  anclarKeyframes,
+  aplicarAnimacion,
+  curvaAnim,
+  interpolarTransform,
+  type KeyframeTransform,
+  keyframesDeAnimacion,
+  quitarAnimacion,
+  retemporizarAnimacion
 } from './recortes.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
@@ -887,4 +896,248 @@ test('`transicionParams` guarda solo lo que admite cada transición y no es su v
   )
   const pos = calcularPosiciones([clip('esc-01'), clip('esc-02')], { 'esc-01': r })
   assert.deepEqual(pos.eff[2].transicionParams, { fuerza: 0.8 })
+})
+
+/* ---------- Curvas de los keyframes y animaciones de clip (Spec 22.E1) ---------- */
+
+const cerca = (a: number, b: number, msg?: string) => assert.ok(Math.abs(a - b) < 1e-9, msg ?? `${a} ≠ ${b}`)
+
+test('cada curva da su avance en los tiempos de muestra', () => {
+  const muestras: [string, number, number][] = [
+    ['lineal', 0.25, 0.25],
+    ['lineal', 0.75, 0.75],
+    ['suave', 0.25, 0.578125],
+    ['suave', 0.5, 0.875],
+    ['suave', 0.75, 0.984375],
+    ['pausada', 0.25, 0.0625],
+    ['pausada', 0.5, 0.5],
+    ['pausada', 0.75, 0.9375]
+  ]
+  for (const [c, u, v] of muestras) cerca(curvaAnim(c as 'suave', u), v, `${c} en ${u}: ${curvaAnim(c as 'suave', u)}`)
+  for (const c of ['suave', 'lineal', 'pausada'] as const) {
+    assert.equal(curvaAnim(c, -1), 0)
+    assert.equal(curvaAnim(c, 2), 1)
+  }
+})
+
+test('la curva de un keyframe da forma al tramo que acaba en él; sin ella, lineal como siempre', () => {
+  const kfs = (curva?: string): KeyframeTransform[] => [
+    { t: 1, escala: 1 },
+    { t: 3, escala: 2, ...(curva ? { curva: curva as 'suave' } : {}) },
+    { t: 5, escala: 1 }
+  ]
+  // A un cuarto del primer tramo (t = 1,5) y a un cuarto del segundo (t = 3,5), que no lleva curva.
+  cerca(interpolarTransform(kfs(), 1.5).escala, 1.25)
+  cerca(interpolarTransform(kfs('lineal'), 1.5).escala, 1.25)
+  cerca(interpolarTransform(kfs('suave'), 1.5).escala, 1.578125)
+  cerca(interpolarTransform(kfs('pausada'), 1.5).escala, 1.0625)
+  for (const c of [undefined, 'suave', 'pausada']) {
+    cerca(interpolarTransform(kfs(c), 3.5).escala, 1.75)
+    cerca(interpolarTransform(kfs(c), 0).escala, 1)
+    cerca(interpolarTransform(kfs(c), 3).escala, 2)
+  }
+  // La curva vale para todos los campos del tramo, también el color.
+  const color = interpolarTransform(
+    [
+      { t: 0, opacidad: 1, brillo: 0 },
+      { t: 1, opacidad: 0, brillo: 0.4, curva: 'pausada' }
+    ],
+    0.25
+  )
+  cerca(color.opacidad, 1 - 0.0625)
+  cerca(color.brillo, 0.4 * 0.0625)
+})
+
+test('`curva` y `grupo` se guardan solo si valen; un keyframe de antes queda igual', () => {
+  const r = limpiarAjuste({
+    keyframes: [
+      { t: 0, escala: 1, curva: 'suave', grupo: 'acercar' },
+      { t: 1, escala: 1.2, curva: 'lineal', grupo: 'otro' },
+      { t: 2, x: 0.1, curva: 'rebote', grupo: 'temblor' },
+      { t: 3, opacidad: 0.5, curva: 'pausada' }
+    ]
+  })
+  assert.deepEqual(r?.keyframes, [
+    { t: 0, escala: 1, curva: 'suave', grupo: 'acercar' },
+    { t: 1, escala: 1.2 },
+    { t: 2, x: 0.1, grupo: 'temblor' },
+    { t: 3, opacidad: 0.5, curva: 'pausada' }
+  ])
+  const viejo = { t: 0.5, escala: 1.1, x: 0, y: 0, rotacion: 0, opacidad: 1 }
+  assert.deepEqual(limpiarAjuste({ keyframes: [viejo] })?.keyframes, [viejo])
+  const doc = serializarRecortes({ 'esc-01': r as AjusteClip }, new Set(['esc-01']))
+  assert.deepEqual(doc.clips['esc-01'].keyframes, r?.keyframes)
+})
+
+test('las 6 animaciones de clip, cada una con su duración por defecto', () => {
+  assert.deepEqual(
+    ANIMACIONES_CLIP.map((a) => [a.id, a.nombre, a.dur, !!a.salida]),
+    [
+      ['acercar', 'Acercar', 2, false],
+      ['alejar', 'Alejar', 2, false],
+      ['golpe', 'Golpe', 0.4, false],
+      ['temblor', 'Temblor', 0.5, false],
+      ['aparecer', 'Aparecer', 0.5, false],
+      ['desvanecer', 'Desvanecer', 0.6, true]
+    ]
+  )
+})
+
+test('los keyframes de cada animación para un clip de 3 s', () => {
+  assert.deepEqual(keyframesDeAnimacion('acercar', 3), [
+    { t: 0, escala: 1, grupo: 'acercar' },
+    { t: 2, escala: 1.15, curva: 'pausada', grupo: 'acercar' }
+  ])
+  assert.deepEqual(keyframesDeAnimacion('alejar', 3), [
+    { t: 0, escala: 1.15, grupo: 'alejar' },
+    { t: 2, escala: 1, curva: 'pausada', grupo: 'alejar' }
+  ])
+  assert.deepEqual(keyframesDeAnimacion('golpe', 3), [
+    { t: 0, escala: 1, grupo: 'golpe' },
+    { t: 0.12, escala: 1.12, curva: 'suave', grupo: 'golpe' },
+    { t: 0.4, escala: 1, curva: 'pausada', grupo: 'golpe' }
+  ])
+  assert.deepEqual(keyframesDeAnimacion('temblor', 3), [
+    { t: 0, x: 0, y: 0, grupo: 'temblor' },
+    { t: 0.08, x: 0.02, y: -0.012, curva: 'suave', grupo: 'temblor' },
+    { t: 0.17, x: -0.016, y: 0.01, curva: 'suave', grupo: 'temblor' },
+    { t: 0.25, x: 0.012, y: 0.014, curva: 'suave', grupo: 'temblor' },
+    { t: 0.33, x: -0.008, y: -0.01, curva: 'suave', grupo: 'temblor' },
+    { t: 0.42, x: 0.004, y: 0.006, curva: 'suave', grupo: 'temblor' },
+    { t: 0.5, x: 0, y: 0, curva: 'suave', grupo: 'temblor' }
+  ])
+  assert.deepEqual(keyframesDeAnimacion('aparecer', 3), [
+    { t: 0, escala: 0.92, opacidad: 0, grupo: 'aparecer' },
+    { t: 0.5, escala: 1, opacidad: 1, curva: 'suave', grupo: 'aparecer' }
+  ])
+  assert.deepEqual(keyframesDeAnimacion('desvanecer', 3), [
+    { t: 2.4, opacidad: 1, grupo: 'desvanecer' },
+    { t: 3, opacidad: 0, curva: 'pausada', grupo: 'desvanecer' }
+  ])
+  // Otra duración, y nunca más larga que el clip.
+  assert.deepEqual(
+    keyframesDeAnimacion('acercar', 3, 1.5).map((k) => k.t),
+    [0, 1.5]
+  )
+  assert.deepEqual(
+    keyframesDeAnimacion('acercar', 1.2).map((k) => k.t),
+    [0, 1.2]
+  )
+  assert.deepEqual(
+    keyframesDeAnimacion('desvanecer', 0.4).map((k) => k.t),
+    [0, 0.4]
+  )
+  // Lo que da cada una ya es lo que se guarda: normalizarla no lo cambia.
+  for (const a of ANIMACIONES_CLIP) {
+    const kfs = keyframesDeAnimacion(a.id, 2.37)
+    assert.deepEqual(limpiarAjuste({ keyframes: kfs })?.keyframes, kfs, a.id)
+  }
+})
+
+test('aplicar una animación cambia las de su grupo; quitarla deja las demás y los keyframes sueltos', () => {
+  const suelto: KeyframeTransform = { t: 1, rotacion: 10 }
+  let kfs = aplicarAnimacion([suelto], 'acercar', 3)
+  kfs = aplicarAnimacion(kfs, 'desvanecer', 3)
+  kfs = aplicarAnimacion(kfs, 'acercar', 3, 1)
+  assert.deepEqual(kfs, [
+    { t: 0, escala: 1, grupo: 'acercar' },
+    { t: 1, rotacion: 10 },
+    { t: 1, escala: 1.15, curva: 'pausada', grupo: 'acercar' },
+    { t: 2.4, opacidad: 1, grupo: 'desvanecer' },
+    { t: 3, opacidad: 0, curva: 'pausada', grupo: 'desvanecer' }
+  ])
+  assert.deepEqual(quitarAnimacion(kfs, 'acercar'), [
+    { t: 1, rotacion: 10 },
+    { t: 2.4, opacidad: 1, grupo: 'desvanecer' },
+    { t: 3, opacidad: 0, curva: 'pausada', grupo: 'desvanecer' }
+  ])
+  assert.deepEqual(quitarAnimacion(quitarAnimacion(kfs, 'acercar'), 'desvanecer'), [suelto])
+  assert.deepEqual(quitarAnimacion(kfs, 'golpe'), kfs)
+})
+
+test('cambiar la duración de un grupo lo estira desde su inicio, o desde su final si es de salida', () => {
+  const kfs = [...keyframesDeAnimacion('golpe', 3), { t: 2, x: 0.1 }, ...keyframesDeAnimacion('desvanecer', 3)]
+  const golpe = retemporizarAnimacion(kfs, 'golpe', 0.8)
+  assert.deepEqual(
+    golpe.filter((k) => k.grupo === 'golpe').map((k) => [k.t, k.escala]),
+    [
+      [0, 1],
+      [0.24, 1.12],
+      [0.8, 1]
+    ]
+  )
+  assert.deepEqual(
+    golpe.filter((k) => k.grupo !== 'golpe'),
+    kfs.filter((k) => k.grupo !== 'golpe')
+  )
+  const fuera = retemporizarAnimacion(kfs, 'desvanecer', 1.2)
+  assert.deepEqual(
+    fuera.filter((k) => k.grupo === 'desvanecer').map((k) => [k.t, k.opacidad]),
+    [
+      [1.8, 1],
+      [3, 0]
+    ]
+  )
+  // Nunca antes del inicio del clip, ni más allá de su largo si se da.
+  assert.deepEqual(
+    retemporizarAnimacion(kfs, 'desvanecer', 9)
+      .filter((k) => k.grupo === 'desvanecer')
+      .map((k) => k.t),
+    [0, 3]
+  )
+  assert.deepEqual(
+    retemporizarAnimacion(kfs, 'golpe', 9, 3)
+      .filter((k) => k.grupo === 'golpe')
+      .map((k) => k.t),
+    [0, 0.9, 3]
+  )
+  assert.deepEqual(retemporizarAnimacion(kfs, 'temblor', 1), kfs)
+})
+
+test('Desvanecer sigue al final del clip cuando se recorta; los keyframes sueltos se quedan donde estaban', () => {
+  const kfs = aplicarAnimacion([{ t: 2.5, rotacion: 20 }], 'desvanecer', 3)
+  // Recortado a 2 s: el fundido acaba en el nuevo final.
+  assert.deepEqual(anclarKeyframes(kfs, 2), [
+    { t: 1.4, opacidad: 1, grupo: 'desvanecer' },
+    { t: 2, opacidad: 0, curva: 'pausada', grupo: 'desvanecer' },
+    { t: 2.5, rotacion: 20 }
+  ])
+  cerca(interpolarTransform(kfs, 2, undefined, 2).opacidad, 0)
+  cerca(interpolarTransform(kfs, 1.4, undefined, 2).opacidad, 1)
+  cerca(interpolarTransform(kfs, 1.7, undefined, 2).opacidad, 0.5)
+  cerca(interpolarTransform(kfs, 2, undefined, 2).rotacion, 20)
+  // Alargado a 4 s, también.
+  cerca(interpolarTransform(kfs, 3, undefined, 4).opacidad, 1)
+  cerca(interpolarTransform(kfs, 4, undefined, 4).opacidad, 0)
+  // Sin Desvanecer, nada se mueve.
+  const sueltos: KeyframeTransform[] = [
+    { t: 0, opacidad: 1 },
+    { t: 3, opacidad: 0 }
+  ]
+  assert.deepEqual(anclarKeyframes(sueltos, 2), sueltos)
+  cerca(interpolarTransform(sueltos, 1.5, undefined, 2).opacidad, 0.5)
+})
+
+test('los keyframes de una animación solo mueven sus campos: las demás siguen su curso', () => {
+  const kfs = aplicarAnimacion(aplicarAnimacion([], 'acercar', 3), 'desvanecer', 3)
+  // En el fundido, la escala sigue en 1,15 (no vuelve a 1) y en el acercamiento la opacidad sigue en 1.
+  cerca(interpolarTransform(kfs, 2.7).escala, 1.15)
+  cerca(interpolarTransform(kfs, 3).escala, 1.15)
+  cerca(interpolarTransform(kfs, 1).opacidad, 1)
+  cerca(interpolarTransform(kfs, 1).escala, 1.075)
+  // El temblor no toca la escala de un Acercar.
+  const con = aplicarAnimacion(aplicarAnimacion([], 'acercar', 3), 'temblor', 3)
+  cerca(interpolarTransform(con, 0.25).escala, interpolarTransform(keyframesDeAnimacion('acercar', 3), 0.25).escala)
+  cerca(interpolarTransform(con, 0.25).x, 0.012)
+  // Un keyframe suelto sin un campo vale lo de por defecto en ese campo, como siempre.
+  cerca(
+    interpolarTransform(
+      [
+        { t: 0, escala: 2 },
+        { t: 1, x: 0.5 }
+      ],
+      0.5
+    ).escala,
+    1.5
+  )
 })
