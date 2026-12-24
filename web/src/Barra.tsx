@@ -56,7 +56,8 @@ const teEspera = (s: SessionMeta, a: AvanceCorto) => !!a.espera && !s.running &&
 /** Un video: en qué fase va (o que terminó) y cuántas etapas lleva. Los que esperan su turno en un lote, nada: ya lo dicen. */
 export function vistaDeVideo(s: SessionMeta, a?: AvanceCorto): Vista | undefined {
   if (!a?.total || s.pendiente) return undefined
-  if (!a.fase) return { texto: 'Terminado', title: `Terminado: sus ${a.total} etapas están hechas`, parte: 1, clase: 'hecho' }
+  if (!a.fase)
+    return { texto: 'Terminado', title: `Terminado: sus ${a.total} etapas están hechas`, parte: 1, clase: 'hecho' }
   const fase = nombreDe(a.fase)
   const espera = teEspera(s, a)
   return {
@@ -83,8 +84,17 @@ export function vistaDeLote(videos: SessionMeta[], avances: Record<string, Avanc
   const todos = mas === 'fin' && n === videos.length
   const esperan = con.filter(({ s, a }) => teEspera(s, a)).length
   return {
-    texto: todos ? 'Terminados' : mas === 'fin' ? `${n}/${videos.length} terminados` : `${n}/${videos.length} en ${nombre(mas)}`,
-    title: [...orden.map((k) => `${nombre(k)}: ${cuantos.get(k)}`), esperan && `${esperan === 1 ? 'uno te espera' : `${esperan} te esperan`}`].filter(Boolean).join(' · '),
+    texto: todos
+      ? 'Terminados'
+      : mas === 'fin'
+        ? `${n}/${videos.length} terminados`
+        : `${n}/${videos.length} en ${nombre(mas)}`,
+    title: [
+      ...orden.map((k) => `${nombre(k)}: ${cuantos.get(k)}`),
+      esperan && `${esperan === 1 ? 'uno te espera' : `${esperan} te esperan`}`
+    ]
+      .filter(Boolean)
+      .join(' · '),
     parte: con.reduce((t, { a }) => t + a.hechas, 0) / con.reduce((t, { a }) => t + a.total, 0),
     clase: esperan ? 'espera' : todos ? 'hecho' : undefined
   }

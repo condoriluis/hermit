@@ -63,7 +63,13 @@ export function Cabecera({
         <button className="topbar-btn" title="Atrás" aria-label="Atrás" disabled={!nav[0]} onClick={navegacion.atras}>
           <Icono de="navAtras" />
         </button>
-        <button className="topbar-btn" title="Adelante" aria-label="Adelante" disabled={!nav[1]} onClick={navegacion.adelante}>
+        <button
+          className="topbar-btn"
+          title="Adelante"
+          aria-label="Adelante"
+          disabled={!nav[1]}
+          onClick={navegacion.adelante}
+        >
           <Icono de="navAdelante" />
         </button>
       </div>
@@ -78,7 +84,12 @@ export function Cabecera({
           onKeyDown={(e) => e.key === 'Escape' && (setBusca(''), e.currentTarget.blur())}
         />
         {busca ? (
-          <button className="buscar-x" title="Borrar la búsqueda" aria-label="Borrar la búsqueda" onClick={() => setBusca('')}>
+          <button
+            className="buscar-x"
+            title="Borrar la búsqueda"
+            aria-label="Borrar la búsqueda"
+            onClick={() => setBusca('')}
+          >
             ✕
           </button>
         ) : (
@@ -91,15 +102,32 @@ export function Cabecera({
         <CreditosFlow onOpciones={onOpciones} />
         <button
           className="topbar-btn"
-          title={avisosComunidad ? `Comunidad · ${avisosComunidad} ${avisosComunidad === 1 ? 'aviso' : 'avisos'} sin leer` : 'Comunidad'}
+          title={
+            avisosComunidad
+              ? `Comunidad · ${avisosComunidad} ${avisosComunidad === 1 ? 'aviso' : 'avisos'} sin leer`
+              : 'Comunidad'
+          }
           aria-label="Comunidad"
           onClick={() => (location.hash = '#/comunidad')}
         >
           <Icono de="personas" />
-          {avisosComunidad > 0 && <span className="topbar-cuenta">{avisosComunidad > 99 ? '99+' : avisosComunidad}</span>}
+          {avisosComunidad > 0 && (
+            <span className="topbar-cuenta">{avisosComunidad > 99 ? '99+' : avisosComunidad}</span>
+          )}
         </button>
-        <CampanaAvisos terminadas={terminadas} avisosComunidad={avisosComunidad} alAbrir={(id) => alAbrirAviso?.(id)} alComunidad={() => (location.hash = '#/comunidad')} />
-        <button className={`topbar-btn${enOpciones ? ' on' : ''}`} title="Opciones" aria-label="Opciones" aria-current={enOpciones || undefined} onClick={() => onOpciones()}>
+        <CampanaAvisos
+          terminadas={terminadas}
+          avisosComunidad={avisosComunidad}
+          alAbrir={(id) => alAbrirAviso?.(id)}
+          alComunidad={() => (location.hash = '#/comunidad')}
+        />
+        <button
+          className={`topbar-btn${enOpciones ? ' on' : ''}`}
+          title="Opciones"
+          aria-label="Opciones"
+          aria-current={enOpciones || undefined}
+          onClick={() => onOpciones()}
+        >
           <Icono de="ajustes" />
         </button>
         {!ES_MAC && <VentanaControles />}
