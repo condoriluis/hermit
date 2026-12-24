@@ -628,45 +628,6 @@ function useProxies(donde: Donde, activo: boolean, fuentes: string): Record<stri
   return proxies
 }
 
-/** Lo que mide cada fuente con recorte, por su URL (cambia con su `mtime`), o a qué videos avisar mientras se mide. Si el
- *  navegador no la abre, se queda sin medida. */
-const medidas = new Map<string, MedidaFuente | Map<HTMLMediaElement, () => void>>()
-
-/** El tamaño de la fuente de un tramo con recorte, si ya se sabe. La primera vez lo pide (solo la cabecera, si es un
- *  video) y `listo` avisa al llegar, para `v`: el video del monitor puede ser su proxy, más pequeño. */
-function medidaDe(
-  { ruta, mtime }: NonNullable<SegProg['original']>,
-  foto: boolean,
-  v: HTMLMediaElement,
-  listo: () => void
-): MedidaFuente | undefined {
-  const src = urlPieza(ruta, { t: mtime ?? 0 })
-  const ya = medidas.get(src)
-  if (ya instanceof Map) ya.set(v, listo)
-  if (ya) return ya instanceof Map ? undefined : ya
-  const esperan = new Map([[v, listo]])
-  medidas.set(src, esperan)
-  const llega = (w: number, h: number) => {
-    if (!w || !h) return
-    medidas.set(src, { w, h, entera: foto && esEntera(ruta) })
-    for (const avisar of esperan.values()) avisar()
-  }
-  if (foto) {
-    const i = new Image()
-    i.onload = () => llega(i.naturalWidth, i.naturalHeight)
-    i.src = src
-  } else {
-    const m = document.createElement('video')
-    m.preload = 'metadata'
-    m.onloadedmetadata = () => {
-      llega(m.videoWidth, m.videoHeight)
-      m.removeAttribute('src')
-      m.load()
-    }
-    m.src = src
-  }
-}
-
 /** El tamaño de los lienzos del monitor: el suyo en px de pantalla, sin pasar del video exportado `W`×`H` (más no se vería). */
 function tamLienzo(monitor: HTMLElement | null, W: number, H: number) {
   const r = window.devicePixelRatio || 1
@@ -753,8 +714,8 @@ export function MonitorRecortes(props: {
     mosaico: null as HTMLCanvasElement | null,
     lados: [] as HTMLCanvasElement[]
   })
-  /** El tramo que enseña cada video y lo que mide su fuente: los lienzos pintan su recorte (`crop`) con ellos. */
-  const recortes = useRef(new WeakMap<HTMLMediaElement, { seg: SegProg; f?: MedidaFuente }>())
+  /** El tramo que enseña cada video: los lienzos pintan su recorte (`crop`). */
+  const recortes = useRef(new WeakMap<HTMLMediaElement, SegProg>())
   /** El tamaño del video exportado (`unir.py`): la rejilla de los píxeles de xfade. */
   const tamExport = useRef({ w: 1080, h: 1920 })
   /** Dónde va la reproducción (`reproduccion-clips.ts`). */
@@ -974,7 +935,7 @@ export function MonitorRecortes(props: {
   onTiempo.current = props.onTiempo
 
   function aplicarVisual(
-    v: HTMLMediaElement,
+    v: HTMLVideoElement,
     seg: SegProg | undefined,
     localOut: number,
     multOpacidad = 1,
@@ -995,17 +956,20 @@ export function MonitorRecortes(props: {
     v.style.opacity = String(clamp(tf.opacidad * multOpacidad, 0, 1))
   }
 
+  /** Lo que mide la fuente del tramo `seg`, si `v` ya la enseña. Con un proxy, nada: redondear en sus píxeles se aparta más
+   *  que la fracción exacta, que se queda a menos de 2 px de la fuente (en el proxy, casi siempre menos de uno). */
+  function medidaDe(v: HTMLVideoElement, seg: SegProg): MedidaFuente | undefined {
+    const m = seg.imagen ? fotoDe(v) : v
+    if (!m || m.getAttribute('src') !== seg.src || seg.src.includes('/api/recortes/proxy?')) return undefined
+    const [w, h] = m instanceof HTMLVideoElement ? [m.videoWidth, m.videoHeight] : [m.naturalWidth, m.naturalHeight]
+    return w && h ? { w, h, entera: !!seg.imagen && esEntera(seg.src) } : undefined
+  }
+
   /** El recorte del clip, como en el export: el pedazo de la fuente que llena el cuadro (`object-fit: cover` sobre él),
-   *  en los píxeles que toma FFmpeg. Hasta saber lo que mide la fuente, la fracción exacta. */
-  function verRecorte(v: HTMLMediaElement, seg: SegProg) {
-    const alMedir = () => {
-      if (recortes.current.get(v)?.seg !== seg) return
-      verRecorte(v, seg)
-      espejo()
-    }
-    const f = seg.crop && seg.original ? medidaDe(seg.original, !!seg.imagen, v, alMedir) : undefined
-    recortes.current.set(v, { seg, f })
-    const c = recorteDelExport(seg.crop, f)
+   *  en los píxeles que toma FFmpeg. */
+  function verRecorte(v: HTMLVideoElement, seg: SegProg) {
+    recortes.current.set(v, seg)
+    const c = recorteDelExport(seg.crop, medidaDe(v, seg))
     const pct = (n: number) => `${(Math.max(0, n) * 100).toFixed(4)}%`
     const caja = c ? `inset(${pct(c.y)} ${pct(1 - c.x - c.w)} ${pct(1 - c.y - c.h)} ${pct(c.x)})` : ''
     v.style.setProperty('object-view-box', caja)
@@ -1040,8 +1004,8 @@ export function MonitorRecortes(props: {
     const [vw, vh] = foto ? [foto.naturalWidth, foto.naturalHeight] : [v.videoWidth, v.videoHeight]
     if (!vw || !vh) return null
     const fuente: CanvasImageSource = foto ?? v
-    const r = recortes.current.get(v)
-    return { fuente, pedazo: encuadre(vw, vh, w, h, r?.seg.crop, r?.f) }
+    const seg = recortes.current.get(v)
+    return { fuente, pedazo: encuadre(vw, vh, w, h, seg?.crop, seg && medidaDe(v, seg)) }
   }
 
   /**
@@ -1265,13 +1229,24 @@ export function MonitorRecortes(props: {
     listo?: () => void
   ) {
     const cambia = ponerFuente(env, v, seg)
+    // Con la fuente ya cargada, su recorte va en sus píxeles.
+    const encuadrar = () => {
+      if (recortes.current.get(v) !== seg) return
+      verRecorte(v, seg)
+      espejo()
+    }
     if (seg.imagen) {
       const f = fotoDe(v)
-      if (!listo || !f || f.complete) return listo?.()
-      return void f.decode().then(listo, listo)
+      const ya = () => {
+        encuadrar()
+        listo?.()
+      }
+      if (!f || f.complete) return ya()
+      return void f.decode().then(ya, ya)
     }
     destino.current.set(v, segundoDe(seg, local))
     const ir = () => {
+      encuadrar()
       const t = destino.current.get(v) ?? 0
       v.pause()
       if (!v.seeking && Math.abs(v.currentTime - t) < 0.001) return listo?.()

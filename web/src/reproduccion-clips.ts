@@ -59,8 +59,6 @@ export type SegProg = {
   reversa: boolean
   congelarEn?: number
   crop?: CropClip
-  /** Con recorte, el archivo de la fuente (`src` puede ser su proxy): el export lo recorta en píxeles de ella. */
-  original?: Pick<ClipRecorte, 'ruta' | 'mtime'>
   color?: AjusteColor
   keyframes?: KeyframeTransform[]
   /** Los segundos de su bloque que van antes de este tramo y lo que dura el bloque entero: los keyframes cuentan desde el
@@ -119,7 +117,6 @@ export function programaDe(
         congelarEn: imagen ? undefined : e.congelarEn,
         ...(imagen ? { imagen: true as const } : {}),
         crop: aj?.crop,
-        ...(aj?.crop ? { original: { ruta: e.c.ruta, mtime: e.c.mtime } } : {}),
         color: aj?.color,
         keyframes: aj?.keyframes,
         enBloque,
@@ -144,8 +141,9 @@ export const transformDe = (seg: SegProg, localOut: number) =>
 export type MedidaFuente = { w: number; h: number; entera?: boolean }
 
 /** Si el `crop` de FFmpeg no pasa a pares los píxeles de esta fuente: solo los pasa donde el color va a la mitad de tamaño
- *  (4:2:0), como en los videos, los JPG y los WebP. Un PNG lo lleva entero. */
-export const esEntera = (ruta: string) => /\.png$/i.test(ruta)
+ *  (4:2:0), como en los videos, los JPG y los WebP. Un PNG lo lleva entero. Sale de la extensión, en su ruta o en su URL: un JPG
+ *  4:4:4 o un WebP sin pérdida pasan por 4:2:0, y se apartan 1 px como mucho. */
+export const esEntera = (src: string) => /\.png(&|$)/i.test(src)
 
 /** Al entero más cercano, los medios al par (`lrint`, con lo que `crop` redondea). */
 function lrint(n: number): number {
@@ -155,7 +153,7 @@ function lrint(n: number): number {
 
 /**
  * El recorte de un clip como lo hace el `crop` de `unir.py`, en partes de la fuente: con sus topes, y en los píxeles de
- * la fuente (`f`) que toma FFmpeg. Sin `f` (aún sin medir), la fracción exacta. `undefined`: no recorta nada.
+ * la fuente (`f`) que toma FFmpeg. Sin `f` (un proxy, o la fuente aún sin cargar), la fracción exacta. `undefined`: no recorta nada.
  */
 export function recorteDelExport(crop: CropClip | undefined, f?: MedidaFuente): CropClip | undefined {
   if (!crop) return undefined
@@ -179,8 +177,7 @@ export function recorteDelExport(crop: CropClip | undefined, f?: MedidaFuente): 
 
 /**
  * El pedazo `[x, y, ancho, alto]` de una imagen de `vw`×`vh` que llena un cuadro de `w`×`h`, como lo encuadra el export:
- * primero su recorte (`crop`), en los píxeles de su fuente (`f`, que no es la imagen si se ve un proxy), luego lo que
- * cabe al centro del cuadro lleno.
+ * primero su recorte (`crop`), en los píxeles de su fuente si se ve ella (`f`), luego lo que cabe al centro del cuadro lleno.
  */
 export function encuadre(
   vw: number,
