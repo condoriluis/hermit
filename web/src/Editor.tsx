@@ -122,6 +122,7 @@ import {
   ponerEditor,
   ponerReferencia,
   seg,
+  tecladoEnElChat,
   useParteDelEstudio,
   useReferencia
 } from './contexto-estudio'
@@ -660,7 +661,7 @@ export function Editor(props: PropsDeVideo) {
     !rec.imagenes.length
   const enVistaEditor = tieneEditorClips && vistaClips === 'editor'
 
-  // El estudio lo sabe para esconder el chat mientras se edita a mano (y soltarlo al volver a las otras vistas).
+  // El estudio lo sabe para abrir el chat encima mientras se edita a mano, sin quitarle ancho al Editor.
   useEffect(() => {
     props.onEditor?.(enVistaEditor)
     return () => props.onEditor?.(false)
@@ -1288,6 +1289,7 @@ export function Editor(props: PropsDeVideo) {
   useEffect(() => {
     if (!enVistaEditor) return
     const h = (e: KeyboardEvent) => {
+      if (tecladoEnElChat(sessionId)) return
       const el = e.target as HTMLElement | null
       const k = e.key.toLowerCase()
       const deshacer = (e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')
@@ -2124,8 +2126,7 @@ export function Editor(props: PropsDeVideo) {
   const escenasDelContexto = () =>
     enVistaEditor && recPos ? escenasDeClips(recPos.eff, recPos.escenas) : escenasMostradas.map(comoEscena)
 
-  // Lo elegido en el Editor cuenta como «esto» también al salir de su vista, que es cuando se ve el chat: su etiqueta lo
-  // dice y lo quita.
+  // Lo elegido en el Editor cuenta como «esto», también al salir de su vista: su etiqueta en el chat lo dice y lo quita.
   const delEditor = (): Elegido | undefined =>
     elegidoEnEditor(rec.seleccion, {
       bloques: recPos ?? undefined,
@@ -2150,6 +2151,10 @@ export function Editor(props: PropsDeVideo) {
     // La edición primero: también escribe las capas del estilo en la edición a mano.
     guardar: async () => (!rec.dirty || (await rec.guardarAhora())) && (await guardarEdicion(sessionId))
   })
+  // Manda lo último que se eligió: un clip elegido después quita el tramo o el elemento de antes, y la etiqueta lo dice.
+  useEffect(() => {
+    if (enVistaEditor && rec.seleccion) ponerReferencia(sessionId)
+  }, [rec.seleccion])
   const elegidoAhora = delEditor()
   const tipoElegido = elegidoAhora?.tipo
   const nombreDeElegido = elegidoAhora && nombreElegido(elegidoAhora)
@@ -2277,6 +2282,7 @@ export function Editor(props: PropsDeVideo) {
   useEffect(() => {
     if (!m.visible) return
     const onKey = (e: KeyboardEvent) => {
+      if (enVistaEditor && tecladoEnElChat(sessionId)) return
       const t = e.target as HTMLElement
       if (
         !['Space', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.code) ||
@@ -2291,7 +2297,7 @@ export function Editor(props: PropsDeVideo) {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [m.visible, !!ref])
+  }, [m.visible, !!ref, enVistaEditor, sessionId])
 
   // La pieza de subtítulos elegida en la línea de tiempo: solo ese estilo la tiene (video-explicativo), y el panel de
   // edición (`EdicionSubtitulos`) aparece con ella. Y la escena del motor con id (también de ese estilo): el panel de

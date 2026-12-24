@@ -117,6 +117,16 @@ export const escenasDelEditor = (sessionId: string) => editores.get(sessionId)?.
 export const useEscenasDelEditor = (sessionId: string) => useSyncExternalStore(oir, () => escenasDelEditor(sessionId))
 export const abrirEnEditor = (sessionId: string, escena?: string) => editores.get(sessionId)?.abrir(escena)
 
+/**
+ * Los hilos cuyo chat tiene el teclado: lo último que se tocó fue el chat, aunque el foco ya no esté en ninguna parte
+ * (el botón de mandar se apaga al pulsarlo, y su foco se pierde). `Estudio` lo anota; con él, las teclas no son del
+ * Editor, que está debajo: un Supr borraría el clip del que se está hablando.
+ */
+const conTeclado = new Set<string>()
+export const darTeclado = (sessionId: string, alChat: boolean) =>
+  void (alChat ? conTeclado.add(sessionId) : conTeclado.delete(sessionId))
+export const tecladoEnElChat = (sessionId: string) => conTeclado.has(sessionId)
+
 /** Segundos con tres decimales: los de más son ruido del cálculo. */
 export const seg = (t: number) => (Number.isFinite(t) ? Math.round(t * 1000) / 1000 : 0)
 
