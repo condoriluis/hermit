@@ -1,11 +1,12 @@
 /**
  * Junta dos ediciones de la misma línea (issue 361): lo que la persona tiene en el Editor y lo que otro guardó mientras
  * tanto (el agente, u otra ventana), contra lo último que las dos tenían en común. Va elemento por elemento (un clip, un
- * audio, un texto, una imagen, una línea de subtítulo o de voz, un ajuste del proyecto): lo que cambió uno solo se queda
- * como lo dejó, y si lo cambiaron los dos, vale lo de la persona y se dice cuál (`choques`). En las fotos del deshacer
- * vale lo del otro: volver atrás no se lleva lo que él cambió. Sin React ni disco.
+ * audio, un texto, una imagen, un efecto, una línea de subtítulo o de voz, un ajuste del proyecto): lo que cambió uno
+ * solo se queda como lo dejó, y si lo cambiaron los dos, vale lo de la persona y se dice cuál (`choques`). En las fotos
+ * del deshacer vale lo del otro: volver atrás no se lleva lo que él cambió. Sin React ni disco.
  */
 import type { SnapshotEdicion } from './editor-clips.ts'
+import { NOMBRES_EFECTO, normalizarEfectos } from './efectos.ts'
 import {
   type AjusteClip,
   calcularPosiciones,
@@ -28,6 +29,8 @@ import {
 } from './recortes.ts'
 
 export type EdicionConFuentes = SnapshotEdicion & { fuentes?: FuenteDeclarada[] }
+/** Cada campo de la edición, con su valor o `undefined`: si a `juntarUna` le falta uno, no compila. */
+type TodosLosCampos = { [K in keyof Required<EdicionConFuentes>]: EdicionConFuentes[K] }
 
 /** El JSON de un valor con las claves en orden: dos iguales dan lo mismo, se armaran como se armaran. */
 const estable = (v: unknown): string =>
@@ -57,6 +60,7 @@ const deClip = comparador((x: AjusteClip) => limpiarAjuste(x) ?? 'sin ajustes')
 const deAudio = comparador(limpiarAudio)
 const deTexto = comparador((x: NonNullable<SnapshotEdicion['textos']>[number]) => normalizarTextos([x]))
 const deImagen = comparador((x: NonNullable<SnapshotEdicion['imagenes']>[number]) => normalizarImagenes([x]))
+const deEfecto = comparador((x: NonNullable<SnapshotEdicion['efectos']>[number]) => normalizarEfectos([x]))
 const deSubtitulo = comparador((x: SubtituloItem) => normalizarSubtitulos([x]))
 /** Una línea anclada dice lo de su ancla: su segundo de salida cambia al mover un clip, y eso no es cambiarla. */
 const deAnclada = comparador((x: SubtituloItem) => {
@@ -247,16 +251,14 @@ function juntarUna(
     k: K,
     limpiar: (x: SnapshotEdicion[K]) => unknown,
     nombre: string
-  ) => {
-    const v = deTres(
+  ) =>
+    deTres(
       base[k],
       mio[k],
       suyo[k],
       (x) => estable(limpiar(x)),
       () => choca(nombre)
     )
-    return v === undefined ? {} : { [k]: v }
-  }
   const audioPistas = porClave(
     base.audioPistas,
     mio.audioPistas,
@@ -264,8 +266,7 @@ function juntarUna(
     (x) => estable(normalizarAudioPistas({ 0: x })),
     () => choca('una fila de audio')
   )
-  const voces = juntarVoces(base.voces, mio.voces, suyo.voces, choca)
-  return {
+  const junta: TodosLosCampos = {
     ajustes,
     orden,
     audios: juntarLista(base.audios, mio.audios, suyo.audios, deAudio, (x) => choca(`el audio ${citar(x.nombre)}`)),
@@ -273,16 +274,25 @@ function juntarUna(
     imagenes: juntarLista(base.imagenes, mio.imagenes, suyo.imagenes, deImagen, (x) =>
       choca(`la imagen ${citar(x.nombre ?? x.src.slice(x.src.lastIndexOf('/') + 1))}`)
     ),
+    efectos: juntarLista(base.efectos, mio.efectos, suyo.efectos, deEfecto, (x) =>
+      choca(`el efecto ${citar(NOMBRES_EFECTO[x.tipo])}`)
+    ),
     subtitulos,
-    ...ajuste('subEstilo', (subEstilo) => normalizarEstiloSubtitulo({ subEstilo }), 'el estilo de los subtítulos'),
-    ...ajuste('formato', (x) => x, 'el formato'),
-    ...ajuste('exportar', (exportar) => normalizarExport({ exportar }), 'los ajustes de exportar'),
-    ...ajuste('pistaVideo', normalizarEstadoPista, 'la pista de video'),
-    ...ajuste('pistaAudio', normalizarEstadoPista, 'la pista de audio'),
-    ...(Object.keys(audioPistas).length ? { audioPistas } : {}),
-    ...(voces ? { voces } : {}),
-    ...(fuentes ? { fuentes } : {})
+    subEstilo: ajuste(
+      'subEstilo',
+      (subEstilo) => normalizarEstiloSubtitulo({ subEstilo }),
+      'el estilo de los subtítulos'
+    ),
+    formato: ajuste('formato', (x) => x, 'el formato'),
+    exportar: ajuste('exportar', (exportar) => normalizarExport({ exportar }), 'los ajustes de exportar'),
+    pistaVideo: ajuste('pistaVideo', normalizarEstadoPista, 'la pista de video'),
+    pistaAudio: ajuste('pistaAudio', normalizarEstadoPista, 'la pista de audio'),
+    audioPistas: Object.keys(audioPistas).length ? audioPistas : undefined,
+    voces: juntarVoces(base.voces, mio.voces, suyo.voces, choca),
+    fuentes
   }
+  // Lo que no hay va sin su clave, como en lo que se lee.
+  return Object.fromEntries(Object.entries(junta).filter(([, v]) => v !== undefined)) as EdicionConFuentes
 }
 
 /**
@@ -324,6 +334,7 @@ function conIdsLibres(
     audios: libres((e) => e.audios, deAudio) ?? [],
     ...(suya.textos ? { textos: libres((e) => e.textos, deTexto) } : {}),
     ...(suya.imagenes ? { imagenes: libres((e) => e.imagenes, deImagen) } : {}),
+    ...(suya.efectos ? { efectos: libres((e) => e.efectos, deEfecto) } : {}),
     ...(suya.subtitulos ? { subtitulos: libres((e) => e.subtitulos, deSubtitulo) } : {})
   }
   const deMias = mias.flatMap((e) => e.fuentes ?? [])

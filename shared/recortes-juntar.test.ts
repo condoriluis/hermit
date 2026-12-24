@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { claveSnapshot, crearGuardado, editorClipsReducer, estadoInicialEditor } from './editor-clips.ts'
+import type { EfectoEncima } from './efectos.ts'
 import {
   ajusteBase,
   type AjusteClip,
@@ -47,6 +48,13 @@ const audio = (id: string, cambio: Partial<PistaAudio> = {}): PistaAudio => ({
   ...cambio
 })
 const imagen = (id: string, src: string): ImagenEncima => ({ id, src, desde: 0, hasta: 3, x: 0.5, y: 0.5, ancho: 0.5 })
+const efecto = (id: string, cambio: Partial<EfectoEncima> = {}): EfectoEncima => ({
+  id,
+  tipo: 'vineta',
+  desde: 0,
+  hasta: 3,
+  ...cambio
+})
 /** Una línea anclada a su clip: de 1 a 2 s de su fuente, en el segundo `en` de la salida. */
 const linea = (id: string, enClip: string, en: number, dice = id): SubtituloItem => ({
   id,
@@ -301,6 +309,38 @@ test('un id repetido de un proyecto viejo no pierde ninguna fila', () => {
   )
 })
 
+test('los efectos encima se juntan uno por uno: se quedan los de los dos, y el de un id repetido toma uno libre', () => {
+  const base = { ...BASE, efectos: [efecto('ef-1'), efecto('ef-2')] }
+  const { edicion, choques } = juntar(
+    {
+      ...base,
+      textos: [texto('t1', { texto: 'De la persona' }), texto('t2')],
+      efectos: [efecto('ef-1', { hasta: 4 }), efecto('ef-2'), efecto('ef-3', { tipo: 'cine' })]
+    },
+    { ...base, efectos: [efecto('ef-1'), efecto('ef-2', { fila: 1 }), efecto('ef-3', { tipo: 'barrido' })] },
+    base
+  )
+  assert.deepEqual(choques, [])
+  assert.equal(edicion.textos?.[0].texto, 'De la persona')
+  assert.deepEqual(edicion.efectos?.map((x) => [x.id, x.tipo, x.hasta, x.fila ?? 0]).sort(), [
+    ['ef-1', 'vineta', 4, 0],
+    ['ef-2', 'vineta', 3, 1],
+    ['ef-3', 'cine', 3, 0],
+    ['ef-3-2', 'barrido', 3, 0]
+  ])
+})
+
+test('el mismo efecto cambiado por los dos: vale el de la persona, y se dice cuál', () => {
+  const base = { ...BASE, efectos: [efecto('ef-1')] }
+  const { edicion, choques } = juntar(
+    { ...base, efectos: [efecto('ef-1', { params: { intensidad: 0.8 } })] },
+    { ...base, efectos: [efecto('ef-1', { params: { intensidad: 0.2 } })] },
+    base
+  )
+  assert.deepEqual(edicion.efectos, [efecto('ef-1', { params: { intensidad: 0.8 } })])
+  assert.deepEqual(choques, ['el efecto «Viñeta»'])
+})
+
 /* ---------- En el Editor ---------- */
 
 const abierto = () => editorClipsReducer(estadoInicialEditor(), { type: 'INIT', proyecto: '/p', snapshot: BASE })
@@ -327,6 +367,29 @@ test('JUNTAR: deshacer quita solo los pasos de la persona, y rehacer los devuelv
   assert.equal(claveSnapshot(st.present), st.savedKey, 'solo queda lo guardado')
   st = editorClipsReducer(st, { type: 'REDO' })
   assert.deepEqual(ids(st.present.textos)?.sort(), ['mio', 't1', 't2', 'txt-3'])
+})
+
+test('JUNTAR con efectos: deshacer quita el de la persona y deja el del agente', () => {
+  const base = { ...BASE, efectos: [efecto('ef-1')] }
+  let st = editorClipsReducer(estadoInicialEditor(), { type: 'INIT', proyecto: '/p', snapshot: base })
+  st = editorClipsReducer(st, {
+    type: 'MUTAR',
+    fn: (p) => ({ ...p, efectos: [efecto('ef-1', { hasta: 4 }), efecto('mio', { tipo: 'cine' })] })
+  })
+  const suya = { ...base, efectos: [efecto('ef-1', { hasta: 5 }), efecto('suyo', { tipo: 'estelas' })] }
+  st = editorClipsReducer(st, { type: 'JUNTAR', suya, clips: CLIPS, conAnclas: true })
+  const juntados = [
+    ['ef-1', 4],
+    ['mio', 3],
+    ['suyo', 3]
+  ]
+  const de = () => st.present.efectos?.map((x) => [x.id, x.hasta]).sort()
+  assert.deepEqual(de(), juntados)
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(st.present.efectos, suya.efectos, 'lo del agente, también en el que cambiaron los dos')
+  assert.equal(claveSnapshot(st.present), st.savedKey)
+  st = editorClipsReducer(st, { type: 'REDO' })
+  assert.deepEqual(de(), juntados)
 })
 
 test('JUNTAR sin nada pendiente: se ve lo guardado, no hay nada que guardar y lo de antes se puede deshacer', () => {

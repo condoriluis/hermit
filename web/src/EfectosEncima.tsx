@@ -4,6 +4,7 @@ import {
   type EfectoEncima,
   mascaraDeEfecto,
   MIN_EFECTO,
+  NOMBRES_EFECTO,
   PARAMS_EFECTO,
   type ParamsEfecto,
   paramsDeEfecto,
@@ -20,7 +21,6 @@ import {
   cuadroDeEfecto,
   duplicarEfecto,
   medidaDeLienzo,
-  NOMBRES_EFECTO,
   pintar,
   ponerEfecto
 } from './efectos-encima'

@@ -11,6 +11,7 @@ import {
 import {
   type EfectoEncima,
   mascaraDeEfecto,
+  NOMBRES_EFECTO,
   normalizarEfectos,
   TIPOS_EFECTO,
   TOPE_EFECTOS
@@ -22,7 +23,6 @@ import {
   duplicarEfecto,
   medidaDeLienzo,
   moverEfecto,
-  NOMBRES_EFECTO,
   pintar,
   ponerEfecto
 } from './efectos-encima.ts'

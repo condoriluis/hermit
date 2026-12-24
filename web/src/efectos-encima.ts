@@ -18,13 +18,6 @@ import {
 import { listaEncima } from './filas-encima'
 import type { Medida } from './imagenes-encima'
 
-export const NOMBRES_EFECTO: Record<TipoEfecto, string> = {
-  vineta: 'Viñeta',
-  cine: 'Barras de cine',
-  estelas: 'Estelas',
-  barrido: 'Barrido de luz'
-}
-
 const lista = listaEncima<EfectoEncima>({ prefijo: 'ef', tope: TOPE_EFECTOS, normalizar: normalizarEfectos })
 export const cambiarEfecto = lista.cambiar
 export const conCambioEfecto = lista.conCambio
