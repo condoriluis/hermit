@@ -6,10 +6,21 @@
  */
 const RUTA = /^\/api\/(?:sessions\/([\w-]+)\/(?:motor|vivo)|modelos3d\/(visor))(?=[/?]|$)/
 
-/** El nombre propio de una ruta de esas (en minúsculas, como lo deja el navegador); nada si la ruta no va aparte. */
+/**
+ * Un id como nombre de una dirección. Los de Hermit (minúsculas y cifras) van tal cual. Uno de otra forma (mayúsculas, `_`,
+ * `-`, muy largo, o `visor`, que ya es el del 3D) va en hexadecimal tras `h-`, en trozos de lo que cabe en una etiqueta:
+ * así dos hilos nunca comparten dirección, aunque el navegador la pase a minúsculas.
+ */
+function etiqueta(id: string): string {
+  if (/^[a-z0-9]{1,63}$/.test(id) && id !== 'visor') return id
+  const hex = [...id].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+  return `h-${(hex.match(/.{1,60}/g) ?? []).join('.')}`
+}
+
+/** El nombre propio de una ruta de esas; nada si la ruta no va aparte. */
 export function nombreAparte(ruta: string): string | undefined {
   const m = RUTA.exec(ruta)
-  return (m?.[1] ?? m?.[2])?.toLowerCase()
+  return m?.[1] ? etiqueta(m[1]) : m?.[2]
 }
 
 /** La dirección propia de una ruta de esas. */

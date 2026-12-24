@@ -65,7 +65,9 @@ test('la vista en vivo y el visor 3D van en su dirección: solo leen lo suyo, y 
     '/api/modelos3d/visor/index.html'
   ])
     assert.equal(con(url, suya, { 'sec-fetch-site': 'same-origin', origin: `http://${suya}` }), false, url)
-  assert.equal(con(motor, suya, { 'sec-fetch-site': 'same-origin' }, 'POST'), false)
+  assert.equal(con(motor, suya, { 'sec-fetch-site': 'same-origin' }, 'HEAD'), true)
+  for (const metodo of ['POST', 'PUT', 'DELETE', 'OPTIONS'])
+    assert.equal(con(motor, suya, { 'sec-fetch-site': 'same-origin' }, metodo), false, metodo)
   for (const host of [
     'abc123.localhost:9999',
     'abc123.localhost',
