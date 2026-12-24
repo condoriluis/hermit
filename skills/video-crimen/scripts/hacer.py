@@ -50,7 +50,7 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
-from hermit import duracion, transcribir  # noqa: E402
+from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, texto_guion, tiempos_de_escenas  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
@@ -75,10 +75,6 @@ FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # mapa): `frio` el del expediente —colores apagados y fríos, el de omisión—, `sepia` el archivo vintage y
 # `color` la imagen tal cual. El grano y la viñeta van siempre sobre el material.
 LOOKS = ("frio", "sepia", "color")
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
 
 
 def leer_escenas() -> tuple[dict, list[str]]:

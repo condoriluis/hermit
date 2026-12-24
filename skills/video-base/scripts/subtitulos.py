@@ -54,11 +54,6 @@ ESTILOS = {
 }
 
 
-def ffmpeg(*args: str) -> None:
-    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], check=True)
-
-
 def tiene_audio(video: Path) -> bool:
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(video)], capture_output=True, text=True)
     return bool(r.stdout.strip())

@@ -36,7 +36,7 @@ SKILL = Path(__file__).resolve().parent.parent
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from espacio import enlazar_modulos  # noqa: E402
-from hermit import encoder_video  # noqa: E402  el encoder de video de esta computadora (equipo.json)
+from hermit import encoder_video, ffmpeg  # noqa: E402  el encoder de video de esta computadora (equipo.json)
 
 
 def modulos(destino: Path) -> None:
@@ -61,10 +61,6 @@ def crear(destino: Path, vertical: bool = False) -> None:
               "public/assets/music", "work/tx", "out", "revision"):
         (destino / d).mkdir(parents=True, exist_ok=True)
     modulos(destino)
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], check=True)
 
 
 def grabacion(destino: Path, origen: Path, vertical: bool = False) -> None:
