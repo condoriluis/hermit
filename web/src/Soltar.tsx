@@ -9,7 +9,8 @@ import './Soltar.css'
  */
 export function useSoltar() {
   const [encima, setEncima] = useState(false)
-  const sirve = (e: DragEvent) => desdeFuera() && ['Files', 'text/uri-list', 'text/plain'].some((t) => e.dataTransfer.types.includes(t))
+  const sirve = (e: DragEvent) =>
+    desdeFuera() && ['Files', 'text/uri-list', 'text/plain'].some((t) => e.dataTransfer.types.includes(t))
   const props = {
     onDragEnter: (e: DragEvent) => sirve(e) && setEncima(true),
     onDragOver: (e: DragEvent) => {

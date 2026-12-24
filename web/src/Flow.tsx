@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { COSTO_VIDEO, esVids, FALLO_LECTURA, IMAGEN_CHATGPT, IMAGEN_GEMINI, MODELOS_IMAGEN, OPCIONES_CLIPS, PERMISO_CREDITOS } from '../../shared/flow'
+import {
+  COSTO_VIDEO,
+  esVids,
+  FALLO_LECTURA,
+  IMAGEN_CHATGPT,
+  IMAGEN_GEMINI,
+  MODELOS_IMAGEN,
+  OPCIONES_CLIPS,
+  PERMISO_CREDITOS
+} from '../../shared/flow'
 import type { CuentaEnFlow, EstadoFlow, GastoFlow } from '../../shared/types'
 import { api } from './api'
 import { leerCuenta } from './cuentas'
@@ -24,8 +33,14 @@ const POLITICA = 'https://policies.google.com/terms/generative-ai/use-policy'
 /** Lo que el usuario confirma, en sus palabras: es lo mismo que Flow pide aceptar al subir una imagen. */
 function AvisoDerechos({ onHecho, onCerrar }: { onHecho(e: EstadoFlow): void; onCerrar(): void }) {
   return (
-    <Confirm title="Derechos de tus imágenes" action="Confirmo" onConfirm={() => api<EstadoFlow>('/api/flow/ajustes', { derechos: true }).then(onHecho)} onClose={onCerrar}>
-      Para que el personaje y el estilo salgan iguales, Hermit sube a Google Flow tus imágenes de referencia, y al subirlas acepta en tu nombre lo que Flow pide. Confirma que:
+    <Confirm
+      title="Derechos de tus imágenes"
+      action="Confirmo"
+      onConfirm={() => api<EstadoFlow>('/api/flow/ajustes', { derechos: true }).then(onHecho)}
+      onClose={onCerrar}
+    >
+      Para que el personaje y el estilo salgan iguales, Hermit sube a Google Flow tus imágenes de referencia, y al
+      subirlas acepta en tu nombre lo que Flow pide. Confirma que:
       <ul>
         <li>Tienes los derechos necesarios de las imágenes que mandas, incluido el contenido de menores.</li>
         <li>No generas contenido que infrinja los derechos de otras personas, ni que engañe, hostigue o dañe.</li>
@@ -52,7 +67,11 @@ export function AvisoFlow() {
     // Con la ventana al frente ya ves el diálogo; mirando otra cosa, avisa como un hilo que te espera (avisos.ts).
     if (!p || document.hasFocus()) return
     if (encendido('sonido')) sonar()
-    void notificar({ titulo: 'Google Flow pide permiso', cuerpo: `Un video quiere generar un clip de 8 s con ${p.modelo}. Espera tu autorización.`, ids: [] })
+    void notificar({
+      titulo: 'Google Flow pide permiso',
+      cuerpo: `Un video quiere generar un clip de 8 s con ${p.modelo}. Espera tu autorización.`,
+      ids: []
+    })
   }, [p?.id])
   if (!p) return null
   const costo = COSTO_VIDEO[p.modelo]
@@ -71,11 +90,16 @@ export function AvisoFlow() {
         }
       }}
       onClose={() => {
-        if (!aprobado.current) void api<EstadoFlow>(`/api/flow/permisos/${p.id}`, { permitir: false }).then((e) => recibir(Promise.resolve(e)), () => {})
+        if (!aprobado.current)
+          void api<EstadoFlow>(`/api/flow/permisos/${p.id}`, { permitir: false }).then(
+            (e) => recibir(Promise.resolve(e)),
+            () => {}
+          )
         aprobado.current = false
       }}
     >
-      Un video quiere generar un clip de 8 s con <b>{p.modelo}</b>. Cuesta {costo ? `${costo} créditos` : 'créditos'} y se descuentan de tus cuentas de Google Flow. No se genera nada hasta que lo autorices.
+      Un video quiere generar un clip de 8 s con <b>{p.modelo}</b>. Cuesta {costo ? `${costo} créditos` : 'créditos'} y
+      se descuentan de tus cuentas de Google Flow. No se genera nada hasta que lo autorices.
       {p.hilo && (
         <label className="con-interruptor">
           <input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} />
@@ -90,10 +114,22 @@ export function AvisoFlow() {
 export function useFlow() {
   const [estado, setEstado] = useState<EstadoFlow>()
   const [error, setError] = useState<string>()
-  const recibir = (p: Promise<EstadoFlow>) => p.then((n) => (setEstado(n), setError(undefined)), (x: Error) => setError(x.message))
+  const recibir = (p: Promise<EstadoFlow>) =>
+    p.then(
+      (n) => (setEstado(n), setError(undefined)),
+      (x: Error) => setError(x.message)
+    )
   useEffect(() => void recibir(api('/api/flow')), [])
   // Ocupado (algo genera o espera) se mira seguido; en vacío, cada medio minuto — y nada con la ventana escondida.
-  const cada = estado?.pendientes?.length ? 2000 : estado?.agregando ? 2000 : estado?.leyendo ? 3000 : estado?.enFila ? 5000 : 30_000
+  const cada = estado?.pendientes?.length
+    ? 2000
+    : estado?.agregando
+      ? 2000
+      : estado?.leyendo
+        ? 3000
+        : estado?.enFila
+          ? 5000
+          : 30_000
   useEffect(() => {
     const leer = () => {
       if (!document.hidden) void recibir(api('/api/flow'))
@@ -113,7 +149,13 @@ export function useFlow() {
 
 export type UsoFlow = ReturnType<typeof useFlow>
 
-const POR_QUE: Record<NonNullable<CuentaEnFlow['descansa']>['motivo'], string> = { creditos: 'Sin créditos de video', frenada: 'Flow la frenó', sesion: 'Sin sesión', navegador: 'Fallo del navegador', limite: 'Límite de imágenes' }
+const POR_QUE: Record<NonNullable<CuentaEnFlow['descansa']>['motivo'], string> = {
+  creditos: 'Sin créditos de video',
+  frenada: 'Flow la frenó',
+  sesion: 'Sin sesión',
+  navegador: 'Fallo del navegador',
+  limite: 'Límite de imágenes'
+}
 const hora = (ms: number) => new Date(ms).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })
 const dia = (ms: number) => new Date(ms).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short' })
 
@@ -123,7 +165,8 @@ const imagenes = (g: GastoFlow) => {
   return n ? `${n} ${n === 1 ? 'imagen' : 'imágenes'}${g.gemini ? ` (${g.gemini} Gemini)` : ''}` : ''
 }
 
-const videos = (g: GastoFlow) => `${g.videos} ${g.videos === 1 ? 'video' : 'videos'} (${g.creditos} créditos)${imagenes(g) ? ` · ${imagenes(g)}` : ''}`
+const videos = (g: GastoFlow) =>
+  `${g.videos} ${g.videos === 1 ? 'video' : 'videos'} (${g.creditos} créditos)${imagenes(g) ? ` · ${imagenes(g)}` : ''}`
 
 /**
  * Lo que le queda a una cuenta ahora (`queda`, lo vigente del servidor). Si su número ya venció (`piso`), Flow ya la
@@ -134,43 +177,79 @@ function cuantoLeQueda(c: CuentaEnFlow): string {
   const q = c.queda
   if (!q) {
     const f = c.errorLeer
-    return f ? `sin leer · ${FALLO_LECTURA[f.motivo]}${f.proximo > Date.now() ? ` · reintenta ${hora(f.proximo)}` : ''}` : 'créditos sin leer'
+    return f
+      ? `sin leer · ${FALLO_LECTURA[f.motivo]}${f.proximo > Date.now() ? ` · reintenta ${hora(f.proximo)}` : ''}`
+      : 'créditos sin leer'
   }
   if (q.piso) return `mínimo ${q.creditos} créditos`
   const renueva = c.saldo?.renueva
   // Una cuenta de pago: los 50 de cada día y los de su plan van en un solo número, y Flow solo dice cuándo vuelven los del plan.
-  const delMes = c.saldo?.delMes && c.saldo.delMes > Date.now() ? ` · los del mes se renuevan el ${dia(c.saldo.delMes)}` : ''
+  const delMes =
+    c.saldo?.delMes && c.saldo.delMes > Date.now() ? ` · los del mes se renuevan el ${dia(c.saldo.delMes)}` : ''
   return `${q.creditos} créditos${renueva && renueva > Date.now() ? ` · se renuevan a las ${hora(renueva)}` : delMes}`
 }
 
 /** Cómo está una cuenta, y la clase de su punto (`.estado`). */
 function comoEsta(c: CuentaEnFlow): [string, string] {
-  const hoy = c.hoy.videos || c.hoy.imagenes || c.hoy.gemini ? ` · hoy ${[c.hoy.videos ? `${c.hoy.videos} ${c.hoy.videos === 1 ? 'video' : 'videos'}` : '', imagenes(c.hoy)].filter(Boolean).join(' y ')}` : ''
+  const hoy =
+    c.hoy.videos || c.hoy.imagenes || c.hoy.gemini
+      ? ` · hoy ${[c.hoy.videos ? `${c.hoy.videos} ${c.hoy.videos === 1 ? 'video' : 'videos'}` : '', imagenes(c.hoy)].filter(Boolean).join(' y ')}`
+      : ''
   // Su cupo de Google Vids va aparte: sin él, la cuenta sigue en Flow.
-  const vids = c.descansaVids ? ` · Google Vids ${c.descansaVids.motivo === 'creditos' ? `sin cupo hasta el ${dia(c.descansaVids.hasta)}` : `la frenó hasta las ${hora(c.descansaVids.hasta)}`}` : ''
+  const vids = c.descansaVids
+    ? ` · Google Vids ${c.descansaVids.motivo === 'creditos' ? `sin cupo hasta el ${dia(c.descansaVids.hasta)}` : `la frenó hasta las ${hora(c.descansaVids.hasta)}`}`
+    : ''
   const extra = ` · ${cuantoLeQueda(c)}${hoy}${vids}`
   if (c.generando) return [`Generando${extra}`, 'moviendo']
-  if (c.descansa) return [`${POR_QUE[c.descansa.motivo]} · vuelve a probar a las ${hora(c.descansa.hasta)}${hoy}`, 'falta']
+  if (c.descansa)
+    return [`${POR_QUE[c.descansa.motivo]} · vuelve a probar a las ${hora(c.descansa.hasta)}${hoy}`, 'falta']
   return [`${c.deLaVoz ? 'Lista · la de la voz' : 'Lista'}${extra}`, '']
 }
 
 /** Si hay una cuenta de ChatGPT conectada, de donde sale `codex exec`. La lectura es la compartida de `cuentas.ts`. */
 export function useChatGPT(): boolean {
   // Con lo último sabido mientras llega (`recordado.ts`): si no, «Imágenes» cambiaba de texto al abrir el inicio.
-  return useRecordado('chatgpt', false, () => leerCuenta('codex').then((c) => !!c?.conectada, () => false), [])
+  return useRecordado(
+    'chatgpt',
+    false,
+    () =>
+      leerCuenta('codex').then(
+        (c) => !!c?.conectada,
+        () => false
+      ),
+    []
+  )
 }
 
 /** La opción del menú que conecta la cuenta de Google, que no es ningún modelo. */
 const CONECTAR = ' conectar'
 
 /** El menú «Imágenes» del compositor de un video. `valor`: lo que se usará (`imagenPosible`); vacío, no hay con qué. */
-export function SelectorImagenes({ valor, hayChatGPT, voz, flow, onCambio }: { valor: string; hayChatGPT: boolean; voz: UsoVoz; flow: UsoFlow; onCambio(imagen: string): void }) {
+export function SelectorImagenes({
+  valor,
+  hayChatGPT,
+  voz,
+  flow,
+  onCambio
+}: {
+  valor: string
+  hayChatGPT: boolean
+  voz: UsoVoz
+  flow: UsoFlow
+  onCambio(imagen: string): void
+}) {
   // Con un modelo de Flow elegido o puesto solo, sin confirmar los derechos, las referencias no se pueden mandar.
   const [pidiendo, setPidiendo] = useState<string | null>(null)
   const cuenta = voz.estado?.cuenta || flow.estado?.cuentas.length
   const falta = !!valor && valor !== IMAGEN_CHATGPT && flow.estado?.derechos === false
   const nombre = valor === IMAGEN_GEMINI ? 'Gemini' : valor
-  const label = voz.estado?.conectando ? `Imágenes: entra con Google en ${voz.estado.navegador}…` : valor === IMAGEN_CHATGPT ? 'Imágenes: ChatGPT' : valor ? `Imágenes: ${nombre}` : 'Imágenes: sin generar'
+  const label = voz.estado?.conectando
+    ? `Imágenes: entra con Google en ${voz.estado.navegador}…`
+    : valor === IMAGEN_CHATGPT
+      ? 'Imágenes: ChatGPT'
+      : valor
+        ? `Imágenes: ${nombre}`
+        : 'Imágenes: sin generar'
   return (
     <>
       <Picker
@@ -181,8 +260,15 @@ export function SelectorImagenes({ valor, hayChatGPT, voz, flow, onCambio }: { v
         disabled={!voz.estado || voz.estado.conectando}
         groups={[
           ...(hayChatGPT ? [{ label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT' }] }] : []),
-          ...(cuenta ? [{ label: 'Google Gemini · gratis', options: [{ value: IMAGEN_GEMINI, label: 'Gemini' }] }] : []),
-          { label: 'Google Flow · gratis', options: cuenta ? MODELOS_IMAGEN.map((m) => ({ value: m, label: m })) : [{ value: CONECTAR, label: 'Conectar tu cuenta de Google (Flow y Gemini)…' }] }
+          ...(cuenta
+            ? [{ label: 'Google Gemini · gratis', options: [{ value: IMAGEN_GEMINI, label: 'Gemini' }] }]
+            : []),
+          {
+            label: 'Google Flow · gratis',
+            options: cuenta
+              ? MODELOS_IMAGEN.map((m) => ({ value: m, label: m }))
+              : [{ value: CONECTAR, label: 'Conectar tu cuenta de Google (Flow y Gemini)…' }]
+          }
         ]}
         onChange={(v) => {
           if (v === CONECTAR) voz.conectar()
@@ -191,7 +277,11 @@ export function SelectorImagenes({ valor, hayChatGPT, voz, flow, onCambio }: { v
         }}
       />
       {falta && (
-        <button className="picker-trigger" title="Para mandar referencias a Google Flow" onClick={() => setPidiendo(valor)}>
+        <button
+          className="picker-trigger"
+          title="Para mandar referencias a Google Flow"
+          onClick={() => setPidiendo(valor)}
+        >
           Confirmar derechos
         </button>
       )}
@@ -217,18 +307,29 @@ export function SelectorClips({ valor, onCambio }: { valor: string; onCambio(cli
   return (
     <Picker
       flotante
-      label={opcion ? `Clips: ${opcion.modelo}${opcion.resolucion ? ` · ${opcion.resolucion}` : ''}` : 'Clips: los del estilo'}
+      label={
+        opcion
+          ? `Clips: ${opcion.modelo}${opcion.resolucion ? ` · ${opcion.resolucion}` : ''}`
+          : 'Clips: los del estilo'
+      }
       value={opcion ? valor : ''}
       menuWidth={320}
       groups={[
         { label: 'Lo que diga el estilo', options: [{ value: '', label: 'Los del estilo' }] },
         {
           label: 'Google Flow · por clip de 8 s',
-          options: Object.entries(OPCIONES_CLIPS).filter(([, o]) => !esVids(o.modelo)).map(([clave, o]) => ({ value: clave, label: `${o.modelo}${o.resolucion ? ` · ${o.resolucion}` : ''} · ${o.creditos} créditos` }))
+          options: Object.entries(OPCIONES_CLIPS)
+            .filter(([, o]) => !esVids(o.modelo))
+            .map(([clave, o]) => ({
+              value: clave,
+              label: `${o.modelo}${o.resolucion ? ` · ${o.resolucion}` : ''} · ${o.creditos} créditos`
+            }))
         },
         {
           label: 'Google Vids · su propio cupo, sin créditos',
-          options: Object.entries(OPCIONES_CLIPS).filter(([, o]) => esVids(o.modelo)).map(([clave]) => ({ value: clave, label: clave }))
+          options: Object.entries(OPCIONES_CLIPS)
+            .filter(([, o]) => esVids(o.modelo))
+            .map(([clave]) => ({ value: clave, label: clave }))
         }
       ]}
       onChange={(v) => onCambio(v)}
@@ -313,7 +414,8 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
       </div>
       {e?.agregando && (
         <p className="muted small fila-extra">
-          Al llegar a Flow, acepta su aviso si te lo enseña y cierra la ventana: la cuenta queda en Hermit. Cada cuenta gratis da 50 créditos al día; cuando una se queda sin ellos, Hermit sigue con otra.
+          Al llegar a Flow, acepta su aviso si te lo enseña y cierra la ventana: la cuenta queda en Hermit. Cada cuenta
+          gratis da 50 créditos al día; cuando una se queda sin ellos, Hermit sigue con otra.
         </p>
       )}
       {n > 0 && e && (
@@ -335,7 +437,11 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
               {e.leyendo ? (
                 <span className="estado moviendo small">Leyendo créditos…</span>
               ) : (
-                <button className="link small" title="Abre el Flow de cada cuenta, sin ventana, y lee cuánto le queda. No gasta." onClick={() => leer(false)}>
+                <button
+                  className="link small"
+                  title="Abre el Flow de cada cuenta, sin ventana, y lee cuánto le queda. No gasta."
+                  onClick={() => leer(false)}
+                >
                   Actualizar créditos
                 </button>
               )}
@@ -348,7 +454,12 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
               <div className="opcion-fila" key={c.correo}>
                 <Picker
                   className="acciones"
-                  label={<span className={`estado ${clase}`}>{c.correo}{esPrioritaria ? ' ★ Prioritaria' : ''}</span>}
+                  label={
+                    <span className={`estado ${clase}`}>
+                      {c.correo}
+                      {esPrioritaria ? ' ★ Prioritaria' : ''}
+                    </span>
+                  }
                   value=""
                   groups={[
                     {
@@ -356,12 +467,20 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
                       options: [
                         { value: 'abrir', label: 'Abrir Flow' },
                         ...(c.descansa ? [{ value: 'despertar', label: 'Quitar pausa (Reanudar)' }] : []),
-                        { value: esPrioritaria ? 'quitarPrioridad' : 'prioritaria', label: esPrioritaria ? 'Quitar prioridad' : 'Usar primero (Prioritaria)' },
-                        ...(c.deLaVoz ? [] : [{ value: 'conectar', label: 'Volver a conectar' }, { value: 'quitar', label: 'Quitar de Hermit' }])
+                        {
+                          value: esPrioritaria ? 'quitarPrioridad' : 'prioritaria',
+                          label: esPrioritaria ? 'Quitar prioridad' : 'Usar primero (Prioritaria)'
+                        },
+                        ...(c.deLaVoz
+                          ? []
+                          : [
+                              { value: 'conectar', label: 'Volver a conectar' },
+                              { value: 'quitar', label: 'Quitar de Hermit' }
+                            ])
                       ]
                     }
                   ]}
-                  onChange={(q) => (
+                  onChange={(q) =>
                     q === 'quitar'
                       ? setQuitando(c.correo)
                       : q === 'conectar'
@@ -373,11 +492,18 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
                             : q === 'quitarPrioridad'
                               ? void recibir(api('/api/flow/ajustes', { prioritaria: '' }))
                               : void recibir(api('/api/flow/abrir', { correo: c.correo }))
-                  )}
+                  }
                 />
                 <span
                   className="muted small una-linea"
-                  title={[texto, c.descansa?.dicho, c.errorLeer?.dicho, c.saldo && `Leído a las ${hora(c.saldo.leido)}.`].filter(Boolean).join(' ')}
+                  title={[
+                    texto,
+                    c.descansa?.dicho,
+                    c.errorLeer?.dicho,
+                    c.saldo && `Leído a las ${hora(c.saldo.leido)}.`
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                 >
                   {texto}
                 </span>
@@ -399,12 +525,18 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
         <div className="fila-extra">
           <label className="con-interruptor">
             Ayudar a mejorar Flow
-            <button role="switch" aria-checked={e.aportar} className={`interruptor${e.aportar ? ' on' : ''}`} onClick={() => void recibir(api('/api/flow/ajustes', { aportar: !e.aportar }))}>
+            <button
+              role="switch"
+              aria-checked={e.aportar}
+              className={`interruptor${e.aportar ? ' on' : ''}`}
+              onClick={() => void recibir(api('/api/flow/ajustes', { aportar: !e.aportar }))}
+            >
               <span />
             </button>
           </label>
           <p className="muted small">
-            Encendido, Google usa lo que generes para mejorar sus productos y su IA, y sus revisores pueden verlo. Se aplica en tu siguiente pedido. La primera vez, abre Flow y acepta su aviso.
+            Encendido, Google usa lo que generes para mejorar sus productos y su IA, y sus revisores pueden verlo. Se
+            aplica en tu siguiente pedido. La primera vez, abre Flow y acepta su aviso.
           </p>
           <label className="con-interruptor">
             Tengo los derechos de las imágenes que mando
@@ -412,12 +544,16 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
               role="switch"
               aria-checked={e.derechos}
               className={`interruptor${e.derechos ? ' on' : ''}`}
-              onClick={() => (e.derechos ? void recibir(api('/api/flow/ajustes', { derechos: false })) : setPidiendo(true))}
+              onClick={() =>
+                e.derechos ? void recibir(api('/api/flow/ajustes', { derechos: false })) : setPidiendo(true)
+              }
             >
               <span />
             </button>
           </label>
-          <p className="muted small">Sin esto, Flow solo recibe texto: no puede repetir tu personaje ni seguir el estilo de tu video.</p>
+          <p className="muted small">
+            Sin esto, Flow solo recibe texto: no puede repetir tu personaje ni seguir el estilo de tu video.
+          </p>
         </div>
       )}
       {pidiendo && <AvisoDerechos onHecho={poner} onCerrar={() => setPidiendo(false)} />}
@@ -436,7 +572,8 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
           }
           onClose={() => setQuitando(undefined)}
         >
-          Hermit deja de generar con {quitando} y borra su sesión. Lo que ya generó sigue en su Flow. Para volver a usarla, agrégala otra vez.
+          Hermit deja de generar con {quitando} y borra su sesión. Lo que ya generó sigue en su Flow. Para volver a
+          usarla, agrégala otra vez.
         </Confirm>
       )}
       {(error ?? e?.error) && !e?.agregando && <p className="bad small fila-extra">{error ?? e?.error}</p>}
