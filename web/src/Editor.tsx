@@ -2113,7 +2113,7 @@ export function Editor(props: PropsDeVideo) {
           estadoGuardado={rec.estadoGuardado}
           errorGuardado={rec.errorGuardado}
           onGuardarAhora={rec.guardarAhora}
-          onRearmeFin={(est, salidaAudio) => {
+          onRearmeFin={(est, salidaAudio, motivo) => {
             if (est === 'listo' && salidaAudio) {
               toast.success('Audio exportado', { descripcion: salidaAudio, duracion: 6000 })
             } else if (est === 'listo') {
@@ -2121,7 +2121,7 @@ export function Editor(props: PropsDeVideo) {
               setVistaClips('exportado')
             } else if (est === 'error') {
               toast.error('El export falló', {
-                descripcion: 'Revisa la línea de tiempo: el error quedó en el registro del rearme.'
+                descripcion: motivo ?? 'Revisa la línea de tiempo: el error quedó en el registro del rearme.'
               })
             }
           }}

@@ -750,7 +750,7 @@ export function MonitorRecortes(props: {
   vistaSelector?: ReactNode
   /** Aviso cuando el rearme termina (listo, error o interrumpido): para notificar y saltar a «Exportado». Con
    *  `salidaAudio`, lo exportado fue solo el audio, en ese archivo. */
-  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido', salidaAudio?: string) => void
+  onRearmeFin?: (estado: 'listo' | 'error' | 'interrumpido', salidaAudio?: string, motivo?: string) => void
   /** Inspector lateral contextual (propiedades de Clip, Audio o Unión). */
   inspector?: ReactNode
   /** El panel Medios (`PanelMedios.tsx`), a la izquierda del monitor. */
@@ -1805,7 +1805,7 @@ export function MonitorRecortes(props: {
           if (sondeo.current) clearInterval(sondeo.current)
           sondeo.current = null
           if (e.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
-          props.onRearmeFin?.(e.estado, e.salidaAudio)
+          props.onRearmeFin?.(e.estado, e.salidaAudio, e.motivo)
           // Al acabar, el Editor pasa a «Exportado», donde el aviso del transporte no se ve.
           if (e.estado === 'listo' && e.escenas?.length)
             toast.info(avisoDeEscenas(e.escenas), {
@@ -1904,7 +1904,7 @@ export function MonitorRecortes(props: {
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
       : estado.estado === 'error'
-        ? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`
+        ? (estado.motivo ?? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`)
         : estado.estado === 'interrumpido'
           ? estado.cancelado
             ? `Exportación cancelada: ${estado.salidaAudio ? 'el audio' : 'el MP4'} de antes sigue igual`
@@ -2190,7 +2190,7 @@ export function MonitorRecortes(props: {
                     <span style={{ width: `${pctProg}%` }} />
                   </span>
                 )}
-                <span className="rec-estado-txt" title={error || estado.salidaAudio || estadoTxt}>
+                <span className="rec-estado-txt" title={error || estado.motivo || estado.salidaAudio || estadoTxt}>
                   {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
                 </span>
               </span>

@@ -83,6 +83,7 @@ import {
   limpiarAjuste,
   leerEscenaDistinta,
   leerLineaUnir,
+  leerMotivo,
   normalizarAudios,
   normalizarAudioPistas,
   normalizarEstadoPista,
@@ -1929,6 +1930,7 @@ export function recortes(
       exportacion.proc = proc
       if (necesitaRender) guardarEstado({ progreso: 66, etapa: 'Rearmando video' })
       let bufOut = ''
+      let motivo = ''
       proc.stdout?.on('data', (t) => {
         const s = String(t)
         anotar(s)
@@ -1940,6 +1942,11 @@ export function recortes(
           if (falta !== undefined) {
             restan = falta ?? undefined
             guardarEstado({})
+            continue
+          }
+          const dicho = leerMotivo(ln)
+          if (dicho) {
+            motivo = dicho
             continue
           }
           const distinta = leerEscenaDistinta(ln)
@@ -1972,6 +1979,7 @@ export function recortes(
         await acabar({
           estado: codigo === 0 ? 'listo' : 'error',
           codigo: codigo ?? -1,
+          ...(codigo !== 0 && motivo ? { motivo } : {}),
           progreso: codigo === 0 ? 100 : ultimoPct,
           etapa: codigo === 0 ? 'Completado' : ultimaEtapa
         })

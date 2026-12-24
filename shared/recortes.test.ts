@@ -87,7 +87,8 @@ import {
   TRANSICIONES_MENU,
   TRANSICIONES_UI,
   avisoDeEscenas,
-  leerEscenaDistinta
+  leerEscenaDistinta,
+  leerMotivo
 } from './recortes.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 
@@ -1653,6 +1654,18 @@ test('leerEscenaDistinta lee la línea de `unir.py`, y nada que no lo sea', () =
   assert.deepEqual(leerEscenaDistinta(linea), escena)
   for (const otra of ['HERMIT_ETAPA: Montaje|2.5', 'HERMIT_GUION: {"clip": "esc-02"', 'HERMIT_GUION: {"clip": 2}', ''])
     assert.equal(leerEscenaDistinta(otra), null, otra)
+})
+
+test('leerMotivo lee por qué no salió el export, en una línea y sin pasar de su largo', () => {
+  assert.equal(
+    leerMotivo('HERMIT_MOTIVO: "No suena nada: a\\u00f1ade m\\u00fasica."\r'),
+    'No suena nada: añade música.'
+  )
+  assert.equal(leerMotivo('HERMIT_MOTIVO: "uno\\n  dos"'), 'uno dos')
+  const largo = leerMotivo(`HERMIT_MOTIVO: "${'palabra '.repeat(80)}"`) ?? ''
+  assert.ok(largo.length <= 160 && largo.endsWith('…'), largo)
+  for (const otra of ['No suena nada', 'HERMIT_MOTIVO: sin comillas', 'HERMIT_MOTIVO: 3', 'HERMIT_MOTIVO: " "', ''])
+    assert.equal(leerMotivo(otra), null, otra)
 })
 
 test('el aviso nombra cada escena que no dice lo de su guion', () => {
