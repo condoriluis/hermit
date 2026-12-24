@@ -34,15 +34,6 @@ const PENDIENTES: Record<string, string[]> = {
   // Estudio y chat
   'Estudio.css': ['contenedor max-width: 640px', 'contenedor max-width: 720px'],
   'Final.css': ['contenedor max-width: 680px'],
-  // Imágenes
-  'EstudioImagenes.css': [
-    'contenedor max-width: 495px',
-    'contenedor max-width: 380px',
-    'contenedor max-width: 340px',
-    'contenedor max-width: 650px',
-    'contenedor max-width: 345px',
-    'ventana max-width: 720px'
-  ],
   // El Editor
   'EditorPortada.css': ['ventana max-width: 720px'],
   'PanelMedios.css': ['ventana max-height: 800px'],

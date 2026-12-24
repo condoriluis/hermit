@@ -823,7 +823,7 @@ export function EstudioImagenes({
             )}
           </form>
         </div>
-        <section aria-label="Biblioteca de imágenes" hidden={vacia}>
+        <section aria-label="Biblioteca de imágenes" data-vacia={vacia || undefined}>
           <BibliotecaImagenes
             cards={cards}
             sessions={sessions}
