@@ -37,6 +37,7 @@ import {
   idDeFuenteNueva,
   interpolarTransform,
   type KeyframeTransform,
+  keyframesDeBloque,
   type LineaDeVoz,
   PARAMS_TRANSICION,
   type ParamsTransicion,
@@ -81,7 +82,8 @@ export type SegProg = {
  * en `unir.py`: si alguna unión lleva transición, las que no la llevan pasan con un `fade` de `CORTE_SUTIL` (xfade en
  * toda la cadena), que también se come su parte de la línea; sin ninguna, se pegan (concat). Los tramos de un mismo
  * bloque siempre se pegan. Un bloque al revés va del último tramo al primero: el export junta sus tramos y le da la
- * vuelta al bloque entero. `fps`: los cuadros por segundo del export.
+ * vuelta al bloque entero. De las animaciones de un clip partido, cada bloque lleva las suyas (`keyframesDeBloque`).
+ * `fps`: los cuadros por segundo del export.
  */
 export function programaDe(
   { eff, trans }: Pick<ResultadoPosiciones, 'eff' | 'trans'>,
@@ -97,6 +99,8 @@ export function programaDe(
     const tipo = sutil ? 'fade' : e.transicion
     const src = fuente(e.c)
     const aj = ajustes[e.c.nombre]
+    const suyo = (vecino?: { c: ClipRecorte }) => vecino?.c.nombre === e.c.nombre
+    const keyframes = aj?.keyframes && keyframesDeBloque(aj.keyframes, !suyo(eff[i - 1]), !suyo(eff[i + 1]))
     const imagen = e.c.tipo === 'imagen'
     // Una foto no tiene reversa ni cuadro que congelar: siempre es la misma.
     const reversa = !imagen && e.reversa
@@ -118,7 +122,7 @@ export function programaDe(
         ...(imagen ? { imagen: true as const } : {}),
         crop: aj?.crop,
         color: aj?.color,
-        keyframes: aj?.keyframes,
+        keyframes,
         enBloque,
         largo: e.d,
         tipo: ultimo && tr ? tipo : '',
@@ -504,12 +508,14 @@ export function segundoDe(s: SegProg, localOut: number): number {
 export const duraUnion = (s: SegProg) => s.union ?? s.tr
 
 /**
- * Lo que cambia en un programa, para el monitor: `tramos`, lo que suena de cada clip, y `uniones`, cómo se juntan. Con
- * los mismos tramos y otra unión (su tipo, su duración o sus ajustes), el cabezal se queda y se repinta su cuadro.
+ * Lo que cambia en un programa, para el monitor: `tramos`, lo que suena de cada clip, `uniones`, cómo se juntan, y
+ * `movimiento`, sus keyframes. Con los mismos tramos y otra unión (su tipo, su duración o sus ajustes) u otros keyframes
+ * (una animación), el cabezal se queda y se repinta su cuadro.
  */
 export const huellasDe = (p: SegProg[]) => ({
   tramos: p.map((s) => `${s.desde}-${s.fin}`).join('|'),
-  uniones: p.map((s) => JSON.stringify([s.tipo, s.tr, s.union, s.params])).join('|')
+  uniones: p.map((s) => JSON.stringify([s.tipo, s.tr, s.union, s.params])).join('|'),
+  movimiento: JSON.stringify(p.map((s) => s.keyframes ?? []))
 })
 
 /** Lo que se ve en un segundo de la salida: el tramo `i` en su segundo `local` y, dentro de una unión, el que entra (el
@@ -981,7 +987,8 @@ export function ajusteDeClip(c: ClipRecorte): AjusteClip {
  * Inserta en el segundo `t` de la línea la pieza `pieza` (una fuente nueva de la pista principal, con lo que dura),
  * como «insertar en el cabezal» de un editor de video: el clip que está debajo se parte ahí y la pieza entra en medio;
  * lo que sigue se corre lo que ella dura. Su segunda mitad es una copia del clip (`fuente`) desde ese segundo de su
- * fuente, con lo que le quedaba (sus cortes, su transición de salida, su fundido de salida). En una unión, o a un pelo de
+ * fuente, con lo que le quedaba (sus cortes, su transición de salida, su fundido y sus animaciones de salida; las de
+ * inicio se quedan en la primera, y los keyframes sueltos, en las dos). En una unión, o a un pelo de
  * ella, no parte nada; después del final, va al final. Un congelado o una reversa no se parten: la pieza va detrás.
  * `clips` son las fuentes de la línea sin la pieza. Devuelve los ajustes y el orden nuevos.
  */
@@ -1015,8 +1022,11 @@ export function insertarEnLinea(
   while (ajustes[`${fuente}~p${k}`] || base.some((c) => c.nombre === `${fuente}~p${k}`)) k++
   const copia = `${fuente}~p${k}`
   const { transicionDur: _td, transicionParams: _tp, ...sinSalida } = aj
+  const mitad = (primera: boolean) =>
+    aj.keyframes ? { keyframes: keyframesDeBloque(aj.keyframes, primera, !primera) } : {}
   ajustes[nombre] = {
     ...sinSalida,
+    ...mitad(true),
     hasta: s,
     cortes: (aj.cortes ?? []).filter((c) => c.t < s - 0.01),
     transicion: '',
@@ -1025,6 +1035,7 @@ export function insertarEnLinea(
   // La segunda mitad: su audio ya suena en la pista separada (que no se corre), así que la copia va muda.
   ajustes[copia] = {
     ...aj,
+    ...mitad(false),
     fuente,
     desde: s,
     cortes: (aj.cortes ?? []).filter((c) => c.t > s + 0.01),
