@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { snapTiempo } from '../../shared/editor-clips'
+import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
 import { api } from './api'
 import { destinoCabezal } from './editor-teclas'
 import type { Pasos } from './Etapas'
@@ -130,6 +131,9 @@ import {
 } from './PanelMedios'
 import { Segmento } from './Segmento'
 import { SelectorDeVideo } from './SelectorDeVideo'
+import { CampoNumero, useAgarre } from './CamposInspector'
+import { InspectorEfecto, useEfectosEncima } from './EfectosEncima'
+import { conCambioEfecto, moverEfecto } from './efectos-encima'
 import { type ArchivoEncima, useArchivosEncima } from './ImagenesEncima'
 import {
   cambiarImagen,
@@ -301,8 +305,12 @@ export function Editor(props: PropsDeVideo) {
   } | null>(null)
   const arrastreTextoRef = useRef<{ id: string; desde: number; hasta: number; puntosSnap: number[] } | null>(null)
   /** Los bordes de la pieza que se arrastra por el cuerpo, para que el snap no los use de imán contra sí misma, y las
-   *  imágenes como estaban al empezar: pasar una por encima de otra no las cambia de fila. */
-  const arrastreCuerpoRef = useRef<{ edges: [number, number]; imagenes?: ImagenEncima[] } | null>(null)
+   *  imágenes y los efectos como estaban al empezar: pasar una por encima de otra no las cambia de fila. */
+  const arrastreCuerpoRef = useRef<{
+    edges: [number, number]
+    imagenes?: ImagenEncima[]
+    efectos?: EfectoEncima[]
+  } | null>(null)
   // El segundo que la vista previa de recorte debe mostrar (un clic en la línea o el inicio del tramo marcado).
   const [ver, setVer] = useState(0)
   // Vista activa cuando hay clips/MP4 editables: por defecto el MP4 exportado (el video que generó el agente);
@@ -528,8 +536,8 @@ export function Editor(props: PropsDeVideo) {
   function encimar(archivo: { src: string; nombre: string }, t?: number) {
     const puesta = ponerEncima(recRef.current.imagenes, archivo, t ?? m.reloj.get())
     if (!puesta) return avisarTope()
-    rec.mutar((p) => ({ ...p, imagenes: puesta.imagenes }))
-    elegirImagen(puesta.imagen)
+    rec.mutar((p) => ({ ...p, imagenes: puesta.lista }))
+    elegirImagen(puesta.pieza)
   }
 
   async function agregarEncima(medio: MedioEncima, t?: number) {
@@ -592,6 +600,7 @@ export function Editor(props: PropsDeVideo) {
     else if (medio.tipo === 'imagen') void agregarImagen(medio, t)
     else if (medio.tipo === 'fuente') ponerFuente(medio, t)
     else if (medio.tipo === 'texto') agregarTexto(medio.plantilla, t)
+    else if (medio.tipo === 'efecto') efectos.poner(medio.efecto, t)
     else if (donde.union !== undefined) ponerTransicion(medio.valor, donde.union)
   }
 
@@ -667,7 +676,15 @@ export function Editor(props: PropsDeVideo) {
     [rec.escenas]
   )
   const escenasMostradas = enVistaEditor && recPos ? recPos.escenas : escenasMontaje.length ? escenasMontaje : clips
-  const duracionMostrada = (enVistaEditor ? largoConImagenes(recPos?.total ?? 0, rec) : 0) || duracion
+  const largoEditor = enVistaEditor ? largoConImagenes(recPos?.total ?? 0, rec) : 0
+  const duracionMostrada = largoEditor || duracion
+  // Los efectos encima del video (Spec 15.K2): `efectos-encima.ts` y `EfectosEncima.tsx`.
+  const efectos = useEfectosEncima(rec, {
+    ahora: () => m.reloj.get(),
+    largo: largoEditor,
+    irA: (t) => irA(t, { recorriendo: false })
+  })
+  const efectoSel = efectos.elegido?.id
   const arrastreRec = useRef<{
     id: string
     lado: 'ini' | 'fin'
@@ -985,6 +1002,7 @@ export function Editor(props: PropsDeVideo) {
     if (!rec.datos || !recPos) return
     // Las capas del estilo son de solo lectura (Spec 15.O): Supr no las quita, que al guardar volverían.
     if (selSoloLectura) return
+    if (efectoSel) return efectos.quitar()
     if (imagenSel) {
       rec.mutar((p) => ({ ...p, imagenes: (p.imagenes ?? []).filter((x) => x.id !== imagenSel) }))
       rec.seleccionar(null)
@@ -1165,8 +1183,8 @@ export function Editor(props: PropsDeVideo) {
     if (!rec.imagenes.some((im) => im.id === imagenSel)) return
     const copia = duplicarImagen(rec.imagenes, imagenSel as string)
     if (!copia) return avisarTope()
-    rec.mutar((p) => ({ ...p, imagenes: copia.imagenes }))
-    rec.seleccionar({ tipo: 'imagen', id: copia.imagen.id })
+    rec.mutar((p) => ({ ...p, imagenes: copia.lista }))
+    rec.seleccionar({ tipo: 'imagen', id: copia.pieza.id })
   }
 
   function congelarEnCabezal() {
@@ -1279,7 +1297,8 @@ export function Editor(props: PropsDeVideo) {
       }
       if ((e.ctrlKey || e.metaKey) && k === 'd') {
         e.preventDefault()
-        if (imagenSel) duplicarImagenSel()
+        if (efectoSel) efectos.duplicar()
+        else if (imagenSel) duplicarImagenSel()
         else if (textoSel || subSel) duplicarTextoSel()
         else if (audioSel && rec.audios.some((a) => a.id === audioSel)) duplicarAudioSel()
         else if (!rec.pistaVideo?.bloqueada) duplicarClipSel()
@@ -1294,7 +1313,7 @@ export function Editor(props: PropsDeVideo) {
         !e.ctrlKey &&
         !e.metaKey &&
         (e.key === 'Delete' || e.key === 'Supr' || e.key === 'Backspace') &&
-        (marca !== undefined || selClip || audioSel || textoSel || subSel || imagenSel)
+        (marca !== undefined || selClip || audioSel || textoSel || subSel || imagenSel || efectoSel)
       ) {
         e.preventDefault()
         borrarSel()
@@ -1383,11 +1402,9 @@ export function Editor(props: PropsDeVideo) {
     rec.audios.forEach((a) => {
       pts.push(a.en, a.en + (durPista(a) || 0.2))
     })
-    rec.imagenes.forEach((im) => {
-      pts.push(im.desde, im.hasta)
-    })
+    for (const x of [...rec.imagenes, ...rec.efectos]) pts.push(x.desde, x.hasta)
     return pts
-  }, [recPos, rec.audios, rec.imagenes, m.reloj])
+  }, [recPos, rec.audios, rec.imagenes, rec.efectos, m.reloj])
 
   const clipNombreSel = selClip
     ? (recPos?.eff.find((x) => x.id === selClip)?.c.nombre ?? selClip.split('#')[0])
@@ -1774,11 +1791,11 @@ export function Editor(props: PropsDeVideo) {
     opt?: { porSeg: number; sinSnap: boolean; fila?: number }
   ) {
     if (fase === 'inicio') {
-      arrastreCuerpoRef.current = { edges: [tc.desde, tc.hasta], imagenes: rec.imagenes }
+      arrastreCuerpoRef.current = { edges: [tc.desde, tc.hasta], imagenes: rec.imagenes, efectos: rec.efectos }
       rec.arrastreInicio()
       return
     }
-    const dur = Math.max(tc.tipo === 'imagen' ? MIN_IMAGEN : 0.2, tc.hasta - tc.desde)
+    const dur = Math.max(MINIMO[tc.tipo], tc.hasta - tc.desde)
     let desdeUse = Math.max(0, nuevoDesde)
     if (rec.snap && !opt?.sinSnap) {
       const propios = arrastreCuerpoRef.current?.edges ?? [tc.desde, tc.hasta]
@@ -1795,8 +1812,9 @@ export function Editor(props: PropsDeVideo) {
     } else setSnapGuia(null)
     const dR = Math.round(desdeUse * 100) / 100
     const fila = Number.isFinite(opt?.fila) ? Math.max(0, Math.min(23, Math.round(opt!.fila as number))) : undefined
-    const imagenes = arrastreCuerpoRef.current?.imagenes ?? []
+    const { imagenes = [], efectos: deAntes = [] } = arrastreCuerpoRef.current ?? {}
     rec.arrastreMover((p) => {
+      if (tc.tipo === 'efecto') return { ...p, efectos: moverEfecto(deAntes, tc.id, dR, fila ?? tc.fila ?? 0) }
       if (tc.tipo === 'imagen') return { ...p, imagenes: moverEnLinea(imagenes, tc.id, dR, fila ?? tc.fila ?? 0) }
       if (arrastreCuerpoRef.current) arrastreCuerpoRef.current.edges = [dR, dR + dur]
       // Una capa del estilo se mueve por su camino (`editarCapa`): sin cambiar de fila, que no se guarda.
@@ -1868,10 +1886,12 @@ export function Editor(props: PropsDeVideo) {
       setSnapGuia(s.snapped && fase === 'mover' ? s.t : null)
     } else setSnapGuia(null)
 
-    const min = tc.tipo === 'imagen' ? MIN_IMAGEN : 0.2
+    const min = MINIMO[tc.tipo]
     const nIni = lado === 'ini' ? Math.round(clamp(ini.desde + dtUse, 0, ini.hasta - min) * 100) / 100 : ini.desde
     const nFin = lado === 'fin' ? Math.round(Math.max(ini.desde + min, ini.hasta + dtUse) * 100) / 100 : ini.hasta
     if (tc.tipo === 'imagen') cambiarEncima(tc.id, { desde: nIni, hasta: nFin }, true)
+    else if (tc.tipo === 'efecto')
+      efectos.cambiar(tc.id, (ef) => conCambioEfecto(ef, { desde: nIni, hasta: nFin }), true)
     else
       rec.arrastreMover((p) => {
         if (tc.delEstilo) return editarCapa(p, tc.id, { desde: nIni, hasta: nFin })
@@ -1975,9 +1995,10 @@ export function Editor(props: PropsDeVideo) {
           (clipNombreSel && rec.audios.some((a) => a.origenClip === clipNombreSel))
         ),
         onEliminar: borrarSel,
-        puedeEliminar: !!(marca !== undefined || selClip || audioSel || textoSel || subSel || imagenSel),
+        puedeEliminar: !!(marca !== undefined || selClip || audioSel || textoSel || subSel || imagenSel || efectoSel),
         onDuplicar: () => {
-          if (imagenSel) duplicarImagenSel()
+          if (efectoSel) efectos.duplicar()
+          else if (imagenSel) duplicarImagenSel()
           else if (textoSel || subSel) duplicarTextoSel()
           else if (audioSel && rec.audios.some((a) => a.id === audioSel)) duplicarAudioSel()
           else duplicarClipSel()
@@ -1986,6 +2007,7 @@ export function Editor(props: PropsDeVideo) {
           !!textoSel ||
           !!subSel ||
           !!imagenSel ||
+          !!efectoSel ||
           (!!clipNombreSel && !rec.pistaVideo?.bloqueada) ||
           (!!(audioSel && rec.audios.some((a) => a.id === audioSel)) && !rec.pistaAudio?.bloqueada),
         onCongelar: congelarEnCabezal,
@@ -2303,6 +2325,7 @@ export function Editor(props: PropsDeVideo) {
               rec.arrastreMover((p) => ({ ...p, imagenes: cambiarImagen(p.imagenes ?? [], im.id, () => im) })),
             onSoltar: rec.arrastreFin
           }}
+          efectos={rec.efectos}
           subEstilo={rec.subEstilo}
           formato={rec.formato}
           exportar={rec.exportar}
@@ -2349,6 +2372,7 @@ export function Editor(props: PropsDeVideo) {
                 else if (selUnion !== undefined) ponerTransicion(v, selUnion)
               }}
               unionElegida={selUnion !== undefined}
+              onEfecto={(tipo) => efectos.poner(tipo)}
               onImagen={(medio) => void agregarImagen(medio)}
               onEncima={(medio) => void agregarEncima(medio)}
               onImportarEncima={() => pedirImagen((archivos) => void soltarArchivos(archivos, m.reloj.get(), true))}
@@ -2483,6 +2507,20 @@ export function Editor(props: PropsDeVideo) {
                   onIr={(t) => irA(t, { recorriendo: false })}
                   importando={importando}
                   onOtroArchivo={() => pedirImagen(([archivo]) => void reemplazarImagen(id, archivo))}
+                  onEliminar={borrarSel}
+                />
+              )
+            }
+
+            if (efectos.elegido) {
+              const { id } = efectos.elegido
+              return (
+                <InspectorEfecto
+                  key={id}
+                  efecto={efectos.elegido}
+                  cambiar={(cambio, arrastrando) => efectos.cambiar(id, cambio, arrastrando)}
+                  alAgarrar={rec.arrastreInicio}
+                  alSoltar={rec.arrastreFin}
                   onEliminar={borrarSel}
                 />
               )
@@ -3640,6 +3678,11 @@ export function Editor(props: PropsDeVideo) {
                                 </button>
                               ))}
                             </div>
+                            {filtroAct === 'vigneta' && (
+                              <span className="muted small">
+                                Solo en este clip. Para todo el cuadro, el efecto «Viñeta» de Medios.
+                              </span>
+                            )}
                             {filtroAct !== 'ninguno' && (
                               <label className="rec-campo">
                                 <span className="rec-campo-fila">
@@ -3962,9 +4005,11 @@ export function Editor(props: PropsDeVideo) {
         audios={enVistaEditor ? audiosMostrados : []}
         textos={enVistaEditor ? textosMostrados : []}
         imagenes={enVistaEditor ? imagenesMostradas : []}
-        textoElegido={textoSel ?? subSel ?? imagenSel}
+        efectos={enVistaEditor ? efectos.mostrados : []}
+        textoElegido={textoSel ?? subSel ?? imagenSel ?? efectoSel}
         onTexto={(tc) => {
           if (tc.tipo === 'imagen') return elegirImagen(tc)
+          if (tc.tipo === 'efecto') return efectos.elegir(tc)
           rec.seleccionar({ tipo: tc.tipo, id: tc.id })
           irA(tc.desde, { recorriendo: false })
         }}
@@ -4049,6 +4094,9 @@ export function Editor(props: PropsDeVideo) {
     </>
   )
 }
+
+/** Lo menos que dura una pieza de la línea al recortarla, en segundos. */
+const MINIMO: Record<TextoClip['tipo'], number> = { texto: 0.2, sub: 0.2, imagen: MIN_IMAGEN, efecto: MIN_EFECTO }
 
 const TIPOS: Record<string, string> = {
   texto: 'el texto',
@@ -4587,27 +4635,6 @@ const DIRECCIONES: Record<DirTransicion, string> = {
   abajo: 'Abajo'
 }
 const SENTIDOS: Partial<Record<DirTransicion, string>> = { derecha: 'Horario', izquierda: 'Antihorario' }
-
-/** Agarrar un deslizador: `arrastrando` mientras el puntero no se suelta, para que todo el arrastre sea un solo paso de
- *  deshacer. Con el teclado no se agarra: cada tecla es un paso. */
-function useAgarre(alAgarrar: () => void, alSoltar: () => void) {
-  const arrastrando = useRef(false)
-  const agarrar = () => {
-    if (arrastrando.current) return
-    arrastrando.current = true
-    alAgarrar()
-    // En la ventana: el puntero se suelta también fuera del deslizador, o cuando ya se eligió otra cosa.
-    const soltar = () => {
-      removeEventListener('pointerup', soltar)
-      removeEventListener('pointercancel', soltar)
-      arrastrando.current = false
-      alSoltar()
-    }
-    addEventListener('pointerup', soltar)
-    addEventListener('pointercancel', soltar)
-  }
-  return { arrastrando, agarrar }
-}
 
 const PASO_ANIMACION = 0.05
 
@@ -5536,52 +5563,6 @@ function ControlesKeyframes({
         </>
       )}
     </div>
-  )
-}
-
-/** Un número que se escribe: se aplica con Enter o al salir, las flechas lo suben y lo bajan `paso`, y Escape lo deja. */
-function CampoNumero({
-  nombre,
-  valor,
-  rango: [min, max],
-  paso,
-  onCambio
-}: {
-  nombre: string
-  valor: number
-  rango: readonly [number, number]
-  paso: number
-  onCambio(n: number): void
-}) {
-  const [texto, setTexto] = useState<string | null>(null)
-  const redondo = (n: number) => Math.round(n * 100) / 100
-  const actual = String(redondo(valor)).replace('.', ',')
-  const poner = (n: number) => {
-    setTexto(null)
-    if (Number.isFinite(n) && redondo(n) !== redondo(valor)) onCambio(redondo(clamp(n, min, max)))
-  }
-  const escrito = () => (texto?.trim() ? Number(texto.trim().replace(',', '.')) : valor)
-  return (
-    <label className="rec-campo">
-      <span className="muted">{nombre}</span>
-      <input
-        type="text"
-        inputMode="decimal"
-        className="rec-input-txt mono"
-        value={texto ?? actual}
-        onChange={(e) => setTexto(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={() => poner(escrito())}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') poner(escrito())
-          else if (e.key === 'Escape') setTexto(null)
-          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-            e.preventDefault()
-            poner(escrito() + (e.key === 'ArrowUp' ? paso : -paso))
-          }
-        }}
-      />
-    </label>
   )
 }
 
