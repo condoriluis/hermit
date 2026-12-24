@@ -13,6 +13,8 @@
  *                                 audio (Spec 15.L): la mezcla entera o, con `audioId`, ese audio de la línea
  *   POST /api/recortes/cancelar   {sesion|ruta}             → para el export en curso (todo su árbol de programas)
  *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
+ *   GET  /api/recortes/reves?…&src=&desde=&hasta=&velocidad=  → un bloque del sonido de un clip al revés, para la vista
+ *                                 previa (`server/sonido-reves.ts`)
  *   POST /api/recortes/nuevo      {cardId, nombre?, formato?} → {id, proyecto}: un proyecto vacío (abajo)
  *
  * Las fuentes declaradas (Spec 15.H): `recortes.json` puede nombrar en `fuentes` videos e imágenes del proyecto que van
@@ -176,6 +178,7 @@ import { archivoDePista, listaPistas } from './video-de-imagen.ts'
 import { duracion, duracionDelVideo, fila, rutaPython, tamanoDelVideo } from './medios.ts'
 import { indicesDe, servirHoja } from './tiras.ts'
 import { proxiesApi } from './proxies.ts'
+import { servirReves } from './sonido-reves.ts'
 
 type Estado = EstadoRearme
 type Clip = ClipRecorte
@@ -290,6 +293,19 @@ function rutaSegura(src: string): string | null {
   // Bloquea URLs remotas.
   if (/^[a-z]+:\/\//i.test(s)) return null
   return s
+}
+
+/** El archivo que pide `src`, del proyecto o de uno de sus clips. */
+async function archivoPedido(
+  proyecto: string,
+  url: URL
+): Promise<{ ruta: string } | { error: string; status: 400 | 403 }> {
+  const segura = rutaSegura(url.searchParams.get('src') ?? '')
+  if (!segura) return { error: 'Ruta inválida', status: 400 }
+  const ruta = resolve(proyecto, segura)
+  if (ruta.startsWith(resolve(proyecto) + sep) || (await clipsDe(proyecto)).some((c) => resolve(c.ruta) === ruta))
+    return { ruta }
+  return { error: 'Fuera del proyecto', status: 403 }
 }
 
 const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'])
@@ -2134,6 +2150,14 @@ export function recortes(
       if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
       return proxiesApi(req, res, url, p.proyecto, () => clipsDe(p.proyecto))
     }
+    // El sonido de un clip al revés, por bloques, para la vista previa (`server/sonido-reves.ts`).
+    if (url.pathname === '/api/recortes/reves' && req.method === 'GET') {
+      const p = proyectoDePeticion(q || undefined, qr || undefined, qp || undefined)
+      if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
+      const src = await archivoPedido(p.proyecto, url)
+      if ('error' in src) return json(res, src.status, { error: src.error })
+      return servirReves(res, src.ruta, url.searchParams)
+    }
     // El catálogo de sonidos del panel Medios y cada sonido para escucharlo: de las skills, no de un proyecto.
     if (url.pathname === '/api/recortes/sonidos' && req.method === 'GET') {
       const sonidos = await catalogoSonidos()
@@ -2404,14 +2428,9 @@ export function recortes(
     }
 
     if (esOnda) {
-      const src = String(url.searchParams.get('src') ?? '')
-      const segura = rutaSegura(src)
-      if (!segura) return (json(res, 400, { error: 'Ruta inválida' }), true)
-      const abs = isAbsolute(segura) ? resolve(segura) : resolve(proyecto, segura)
-      const dentro = abs.startsWith(resolve(proyecto) + sep) || abs === resolve(proyecto)
-      const conocido = (await clipsDe(proyecto)).some((c) => resolve(c.ruta) === abs)
-      if (!dentro && !conocido) return (json(res, 403, { error: 'Fuera del proyecto' }), true)
-      return (servirOnda(res, abs), true)
+      const src = await archivoPedido(proyecto, url)
+      if ('error' in src) return json(res, src.status, { error: src.error })
+      return (servirOnda(res, src.ruta), true)
     }
 
     if (esAudios) {

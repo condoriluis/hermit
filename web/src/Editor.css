@@ -54,11 +54,12 @@
 @keyframes trans-desenfoque { 0%, 10% { clip-path: inset(0 0 0 100%); filter: none; } 39% { clip-path: inset(0 0 0 50%); filter: blur(6px); } 70%, 100% { clip-path: inset(0); filter: none; } }
 .previa-trans-giro::after { animation: trans-giro 1.8s steps(6) infinite; }
 @keyframes trans-giro { 0%, 10% { transform: rotate(-120deg) scale(0); } 70%, 100% { transform: none; } }
+/* La rejilla de transiciones y la de animaciones de un clip: la muestra arriba y su nombre debajo, que así siempre cabe. */
+.anim-opciones, .rec-trans-previas { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 5px; }
+.anim-opciones .entrada-opcion, .rec-trans-previas .entrada-opcion { flex-direction: column; gap: 4px; padding: 4px 4px 5px; font-size: 11px; text-align: center; }
+.anim-opciones .entrada-previa, .rec-trans-previas .entrada-previa { width: 100%; height: 32px; }
 /* Las animaciones de un clip: su imagen (el cuadro en acento) hace lo suyo, exagerado para que se note en pequeño, y a
    los 0,7 s va a medio efecto, como las transiciones. */
-.anim-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 5px; }
-.anim-opciones .entrada-opcion { flex-direction: column; gap: 4px; padding: 4px 4px 5px; font-size: 11px; }
-.anim-opciones .anim-previa { width: 100%; height: 32px; }
 .anim-previa::before { background: var(--panel-2); }
 .anim-previa::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--accent), var(--accent)) center / 26px 14px no-repeat; }
 .previa-anim-acercar::after { animation: anim-acercar 1.8s steps(8) infinite; }
