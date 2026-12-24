@@ -41,6 +41,7 @@ import {
   type LineaDeVoz,
   PARAMS_TRANSICION,
   type ParamsTransicion,
+  enLinea,
   piezasDeAudio,
   type ResolucionExport,
   type ResultadoPosiciones,
@@ -396,6 +397,7 @@ export type AudioExtra = {
   pieza?: PiezaSonido
   /** Los segundos de su fuente que callan (`mudosDe`). */
   mudos?: [number, number][]
+  reversa?: boolean
 }
 
 /** Un audio que suena por fuera de los dos videos: una pista de la línea o un tramo de voz generada. */
@@ -412,16 +414,14 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000
 export const fuenteDeAudio = (c: Pick<ClipRecorte, 'voz' | 'ruta'>) => c.voz ?? c.ruta
 
 /**
- * Lo que queda del tramo de fuente `inicio`–`fin` (que suena desde el segundo `en` de salida, a `velocidad`) sin los
- * pedazos `mudos` de esa misma fuente: lo que calla se corta en el MP4 de la voz, así da igual dónde esté la pista.
+ * Lo que queda de una pieza de audio sin los pedazos `mudos` de su fuente: lo que calla se corta en el MP4 de la voz, así
+ * da igual dónde esté la pista.
  */
 export function sinMudos(
-  inicio: number,
-  fin: number,
-  en: number,
-  velocidad: number,
+  p: Pick<AudioExtra, 'inicio' | 'fin' | 'en' | 'velocidad' | 'reversa'>,
   mudos: [number, number][]
 ): { inicio: number; fin: number; en: number }[] {
+  const { inicio, fin } = p
   const quedan: [number, number][] = []
   let desde = inicio
   for (const [a, b] of [...mudos].sort((x, y) => x[0] - y[0])) {
@@ -430,7 +430,7 @@ export function sinMudos(
     desde = Math.max(desde, b)
   }
   if (fin > desde + 0.01) quedan.push([desde, fin])
-  return quedan.map(([a, b]) => ({ inicio: r3(a), fin: r3(b), en: r3(en + (a - inicio) / velocidad) }))
+  return quedan.map(([a, b]) => ({ inicio: r3(a), fin: r3(b), en: r3(enLinea(p, a, b)) }))
 }
 
 /** Los segundos del MP4 de la voz de `clip` que callan: los de sus líneas sin regenerar. */
@@ -478,11 +478,11 @@ export function audiosDeVoz(
  * líneas sin regenerar (`mudos`): la misma regla que el audio enlazado (`audiosDeVoz`), así separar no cambia lo que se
  * oye. Las demás pistas, tal cual.
  */
-export function audiosSinLineasMudas<T extends AudioExtra & { src: string }>(
-  audios: T[],
+export function audiosSinLineasMudas(
+  audios: AudioDeLinea[],
   clips: Pick<ClipRecorte, 'nombre' | 'voz'>[],
   lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[]
-): T[] {
+): AudioDeLinea[] {
   const voz = new Map(clips.filter((c) => c.voz).map((c) => [c.nombre, c.voz as string]))
   return audios.map((a) => {
     const mudos = a.origenClip && voz.get(a.origenClip) === a.src ? mudosDe(a.origenClip, lineas) : []
@@ -507,9 +507,10 @@ export function vozAlRecorrer(
 /**
  * Lo que suena de un audio de la línea en el segundo `t` de salida, como lo mezcla `unir.py` (la cadena de los extras):
  * su tramo `inicio`–`fin` de la fuente desde `en`, a su `velocidad` (un audio separado de un clip a 2× avanza al
- * doble y dura la mitad); sin `fin`, hasta el final del video; los fundidos lineales, nunca de más del 90 % del tramo
- * (con `pieza`, los de ella); nada en sus `mudos`; y nada desde `total`, el final del video (`amix duration=first`),
- * aunque el audio siga más allá. `durArchivo` es lo que dura el archivo, si ya se sabe. `vozActiva`: suena voz (`vozEn` sobre `rangosDeVoz`),
+ * doble y dura la mitad; con `reversa`, de `fin` a `inicio`); sin `fin`, hasta el final del video; los fundidos
+ * lineales, nunca de más del 90 % del tramo (con `pieza`, los de ella); nada en sus `mudos`; y nada desde `total`, el
+ * final del video (`amix duration=first`), aunque el audio siga más allá. `durArchivo` es lo que dura el archivo, si ya
+ * se sabe. `vozActiva`: suena voz (`vozEn` sobre `rangosDeVoz`),
  * y el audio baja lo que diga `factorDucking`, la regla compartida con el export. Devuelve el segundo de la fuente y la ganancia, o `null` si calla.
  */
 export function sonidoExtra(
@@ -523,7 +524,7 @@ export function sonidoExtra(
   const resto = o.durArchivo && o.durArchivo > a.inicio ? (o.durArchivo - a.inicio) / vel : Number.POSITIVE_INFINITY
   const d = a.fin > a.inicio ? durPista(a) : Math.min(o.total - a.en, resto)
   if (!(d > 0) || t < a.en || t >= a.en + d) return null
-  const srcT = a.inicio + (t - a.en) * vel
+  const srcT = a.reversa ? a.fin - (t - a.en) * vel : a.inicio + (t - a.en) * vel
   if (a.mudos?.some(([x, y]) => srcT >= x && srcT < y)) return null
   const [fadeIn, fadeOut] = [Math.min(a.fadeIn ?? 0, d * 0.9), Math.min(a.fadeOut ?? 0, d * 0.9)]
   const pieza = a.pieza ?? { en: a.en, d, volumen: vol, fadeIn, fadeOut, entra: 0, sale: 0 }

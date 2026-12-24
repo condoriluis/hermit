@@ -1401,10 +1401,18 @@ def cargar_audios() -> list[dict]:
             item["origenClip"] = origen
         if abs(vel - 1.0) > 0.001:
             item["velocidad"] = max(0.25, min(4.0, vel))
+        # Suena de `fin` a `inicio` (`PistaAudio.reversa`), con la regla de `limpiarAudio`.
+        if a.get("reversa") is True and origen and fin:
+            item["reversa"] = True
         if isinstance(a.get("id"), str):
             item["id"] = a["id"]
         audios.append(item)
     return audios
+
+
+# Al revés, un clip o el audio separado de él. `areverse` deja marcas de tiempo con las que el `concat` de las piezas pone
+# tarde la que sigue: se cuentan de nuevo.
+AL_REVES = "areverse,asetpts=N/SR/TB"
 
 
 def velocidad_de(ex: dict) -> float:
@@ -1904,9 +1912,7 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             filtros.append(f"[dv_tira{i}]nullsink")
             a_chain = f"[ca_raw{i}]"
             if reversa and hay_audio(c) and not mudo:
-                # `areverse` deja marcas de tiempo con las que el `concat` de las piezas pone tarde la que sigue: se cuentan
-                # de nuevo.
-                filtros.append(f"{a_chain}areverse,asetpts=N/SR/TB[ca_rev{i}]")
+                filtros.append(f"{a_chain}{AL_REVES}[ca_rev{i}]")
                 a_chain = f"[ca_rev{i}]"
             if abs(vel - 1.0) > 0.01:
                 if hay_audio(c) and not mudo:
@@ -1965,6 +1971,9 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             f_out = max(0.0, min(float(ex.get("fadeOut", 0) or 0), d_ex * 0.9))
             factor = factor_ducking(ex, True)
             cad_ex = [f"[{inp}:a]atrim=start={ini:.3f}:end={ini + d_ex * vel_ex:.3f}", "asetpts=PTS-STARTPTS"]
+            if ex.get("reversa"):
+                # Si el archivo acaba antes que el tramo, su silencio va delante, como en el clip.
+                cad_ex.append(f"apad=whole_dur={d_ex * vel_ex:.3f},{AL_REVES}")
             if abs(vel_ex - 1.0) > 0.01:
                 cad_ex.extend(_atempo_chain(vel_ex))
             if ex.get("origenClip") and limpiar_audio:

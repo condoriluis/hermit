@@ -758,6 +758,28 @@ test('la voz generada en la previa: el MP4 de la voz por tramos, y nada donde un
   assert.equal(motor.suenaSuVideo(clips[0]), true)
 })
 
+test('una pista de voz al revés pierde sus líneas sin regenerar en su sitio, y conserva el fundido de cada punta', () => {
+  const clips: ClipRecorte[] = [{ ...clip('esc-02', 8), voz: 'revision/esc-02-voz.mp4' }]
+  const lineas = [{ clip: 'esc-02', sinRegenerar: true, inicio: 1, fin: 3 }]
+  const audio = {
+    ...{ id: 'a', src: 'revision/esc-02-voz.mp4', origenClip: 'esc-02', reversa: true },
+    ...{ inicio: 0, fin: 8, en: 10, velocidad: 2, fadeIn: 0.2, fadeOut: 0.3 }
+  }
+  // Suena del 8 al 0: [3, 8] en 10–12,5, la línea muda en 12,5–13,5 y [0, 1] en 13,5–14.
+  const [a] = motor.audiosSinLineasMudas([audio], clips, lineas)
+  assert.deepEqual(
+    [10.1, 12.4, 12.6, 13.4, 13.6, 13.85].map((t) => redondo(motor.sonidoExtra(a, t, { total: 20 }))),
+    [
+      { srcT: 7.8, ganancia: 0.5 },
+      { srcT: 3.2, ganancia: 1 },
+      null,
+      null,
+      { srcT: 0.8, ganancia: 1 },
+      { srcT: 0.3, ganancia: 0.5 }
+    ]
+  )
+})
+
 test('separada o enlazada, la voz calla igual sus líneas sin regenerar, aunque la pista se haya movido', () => {
   const clips: ClipRecorte[] = [clip('esc-01', 4), { ...clip('esc-02', 8), voz: 'revision/esc-02-voz.mp4' }]
   // La línea 1 de esc-02 suena en el segundo 1,65–3,65 de su MP4 y sigue sin regenerar; la 0 está bien.

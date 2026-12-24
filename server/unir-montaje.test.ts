@@ -19,6 +19,7 @@ import {
   clipsActivos,
   DURACION_POR_TRANSICION,
   duracionTransicion,
+  durPista,
   factorDucking,
   type ImagenEncima,
   interpolarTransform,
@@ -44,6 +45,7 @@ import {
   programaDe,
   sonidoExtra
 } from '../web/src/reproduccion-clips.ts'
+import { type BloqueReves, bloquesReves } from '../web/src/sonido-reves.ts'
 import { rutaPython } from './medios.ts'
 
 /*
@@ -1140,6 +1142,90 @@ test('un clip a 2× separado suena en su segundo y lo que dura cada tramo, y sus
   assert.ok(pico(wav, 6.1, 6.4) < -60, 'y acaba en 6: a 2×, un segundo')
 })
 
+/** El tono (Hz, por sus cruces por cero) y el nivel (dBFS) de cada décima de un archivo. */
+function decimas(archivo: string): { hz: number; db: number }[] {
+  const { stdout } = spawnSync(
+    'ffmpeg',
+    ['-v', 'error', '-i', archivo, '-ac', '1', '-ar', '48000', '-f', 's16le', '-'],
+    { maxBuffer: 1 << 26 }
+  )
+  return Array.from({ length: Math.floor(stdout.length / 9600) }, (_, k) => {
+    const x = Array.from({ length: 4800 }, (_, i) => stdout.readInt16LE((k * 4800 + i) * 2))
+    const cruces = x.filter((v, i) => i > 0 && v < 0 !== x[i - 1] < 0).length
+    return { hz: cruces * 5, db: 20 * Math.log10(Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length) / 32768) }
+  })
+}
+
+test('separar el audio de un clip al revés deja el MP4 sonando igual: con cortes por dentro, velocidad y desfase', {
+  skip: !hay
+}, () => {
+  // El tono de esc-02 sube con su segundo (300 Hz + 150 por segundo): dice qué parte de la fuente se oye.
+  const { proyecto, clips } = proyectoConEscenas('reves-separado', [
+    { seg: 1, tono: 250 },
+    { seg: 6, tono: 660 }
+  ])
+  const sube = '0.3*sin(2*PI*(300*t+75*t*t))'
+  const tmp = join(proyecto, 'sube.mp4')
+  ffmpeg(
+    ...['-i', join(proyecto, 'clips', 'esc-02.mp4'), '-f', 'lavfi', '-i', `aevalsrc=${sube}|${sube}:s=48000:d=6`],
+    ...['-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', tmp]
+  )
+  cpSync(tmp, join(proyecto, 'clips', 'esc-02.mp4'))
+  const mp4 = join(proyecto, 'out', 'prueba-reves-separado.mp4')
+  const exporta = (ajustes: Record<string, Partial<AjusteClip>>, audios: object[]) => {
+    guardarRecortes(proyecto, ajustes, audios)
+    unirEditor(proyecto, 'reves-separado', '--formato', 'vertical')
+    return decimas(mp4)
+  }
+  const casos: Partial<AjusteClip>[] = [
+    { quita: [[2, 3]], fadeIn: 0.5, fadeOut: 0.4 },
+    { velocidad: 2, quita: [[1, 2]], cortes: [{ t: 4 }] },
+    { audioOffset: 0.5, velocidad: 0.5, hasta: 3 }
+  ]
+  for (const caso of casos) {
+    const dice = JSON.stringify(caso)
+    const ajustes = { 'esc-01': { hasta: 1 }, 'esc-02': { hasta: 6, reversa: true, ...caso } }
+    const antes = exporta(ajustes, [])
+    const enlazado = grafos(proyecto)
+    const sep = separar(clips, ajustes, 'esc-02')
+    assert.ok(sep.audios.length, dice)
+    const despues = exporta(sep.ajustes, sep.audios)
+    // `atempo` se queda con unas centésimas del final, y el largo puede caer a un lado u otro de la décima.
+    assert.ok(Math.abs(despues.length - antes.length) <= 1, `${dice}: ${antes.length} y ${despues.length} décimas`)
+    // Las décimas con el borde de un tramo o de un bloque no se comparan: cada pista abre su compuerta (`LIMPIAR`) en
+    // unos 20 ms, y solo los clips acaban con un fundido de 0,06 s. Es igual al separar un clip hacia delante.
+    const { eff, S } = calcularPosiciones(clips, ajustes)
+    const bordes = [
+      ...sep.audios.flatMap((a) => [a.en, a.en + durPista(a)]),
+      ...eff.flatMap((e, i) => [S[i], S[i] + e.d])
+    ]
+    const difieren = antes.slice(0, despues.length).flatMap((a, k) => {
+      const b = despues[k]
+      if (bordes.some((t) => t > k / 10 - 0.03 && t < k / 10 + 0.13) || Math.max(a.db, b.db) < -50) return []
+      return [{ k, hz: Math.abs(a.hz - b.hz), db: Math.abs(a.db - b.db) }]
+    })
+    const peor = (c: 'hz' | 'db') => Math.max(...difieren.map((d) => d[c]))
+    if (process.env.VER)
+      console.log(dice, `${difieren.length} décimas`, `${peor('hz')} Hz`, `${peor('db').toFixed(2)} dB`)
+    assert.ok(difieren.length > 12, `${dice}: se comparan ${difieren.length} décimas`)
+    assert.ok(peor('hz') <= 10 && peor('db') < 1, `${dice}: ${JSON.stringify(difieren)}`)
+    // Enlazarlo otra vez arma lo de antes de separarlo.
+    const en = enlazarAudioEnEdicion(sep, 'esc-02')
+    exporta(en.ajustes, en.audios)
+    assert.deepEqual(grafos(proyecto), enlazado, dice)
+    // Una sola pista exporta su tramo al revés: su tono baja.
+    guardarRecortes(proyecto, sep.ajustes, sep.audios)
+    unirEditor(proyecto, 'reves-separado', '--solo-audio', 'wav', '--audio-id', 'sep-1')
+    const sola = decimas(join(proyecto, 'out', 'prueba-reves-separado-sep-1.wav'))
+    const [{ inicio, fin, velocidad = 1 }] = sep.audios
+    assert.ok(Math.abs(sola.length - ((fin - inicio) / velocidad) * 10) <= 1, `${dice}: ${sola.length} décimas`)
+    for (const k of [2, sola.length - 3]) {
+      const espera = 300 + 150 * (fin - (k + 0.5) * 0.1 * velocidad)
+      assert.ok(Math.abs(sola[k].hz - espera) < 25, `${dice}: décima ${k} a ${sola[k].hz} Hz, no a ${espera}`)
+    }
+  }
+})
+
 test('una escena TTS separada da su voz generada, la escena calla y enlazarla exporta como antes', {
   skip: !hay
 }, () => {
@@ -1344,6 +1430,7 @@ test('los fundidos de un clip con cortes dentro suenan en la previa como en el M
     'fundidos más largos que el clip': { suyo: { fadeIn: 10, fadeOut: 10, hasta: 4, quita: [[0.8, 1.6]] } },
     // Partido (`cortes`): cada bloque es una pieza del export y lleva sus fundidos.
     'partido en dos bloques': { suyo: { fadeIn: 1, fadeOut: 1, quita, cortes: [{ t: 4, transicion: '' }] } },
+    'al revés, a 2×': { suyo: { fadeIn: 1.5, fadeOut: 1.2, velocidad: 2, reversa: true, quita } },
     'entre dos transiciones': {
       antes: { transicion: 'fade', transicionDur: 0.8 },
       suyo: { fadeIn: 1.5, fadeOut: 1.2, quita, transicion: 'fade', transicionDur: 0.6 }
@@ -1372,7 +1459,7 @@ test('los fundidos de un clip con cortes dentro suenan en la previa como en el M
       partes: pos.eff.map((e) => e.segs),
       bordes: pos.trans.some((x) => x > 0) ? pos.trans.slice(0, -1).map((x) => ['fade', x || CORTE_SUTIL]) : null,
       audios: pos.eff.map((e) => de[e.c.nombre]),
-      meta: pos.eff.map((e) => ({ velocidad: e.vel })),
+      meta: pos.eff.map((e) => ({ velocidad: e.vel, reversa: e.reversa })),
       extras
     })
     const suma = (audios: Parameters<typeof sonidoExtra>[0][]) => (s: number) =>
@@ -1384,7 +1471,19 @@ test('los fundidos de un clip con cortes dentro suenan en la previa como en el M
       if (!c.entra) return de(c.i, c.local)
       return de(c.i, c.local) * (1 - c.entra.pr) + de(c.i + 1, c.entra.local) * c.entra.pr
     }
+    /** Lo que va al revés suena por sus bloques. */
+    const alReves = (bloques: BloqueReves[]) => (s: number) =>
+      bloques.reduce((g, b) => g + (s >= b.en && s < b.en + b.d ? b.ganancia(s) : 0), 0)
     const sep = separar(clips, ajustes, 'esc-02')
+    if (suyo.reversa) {
+      const enlazado = alReves(bloquesReves(pos, ajustes))
+      const separado = alReves(bloquesReves(pos, sep.ajustes, [], sep.audios))
+      montajes.push(
+        { caso, pos, previas: { propio: enlazado }, pedido: pedir(ajustes, []) },
+        { caso, pos, previas: { separado }, pedido: pedir(sep.ajustes, sep.audios) }
+      )
+      continue
+    }
     montajes.push(
       // Con voz generada, el export cambia el clip por el MP4 de su voz (aquí, el mismo tono): la mezcla es la misma.
       {
@@ -1417,7 +1516,8 @@ test('los fundidos de un clip con cortes dentro suenan en la previa como en el M
         // A menos de 40 ms de una unión, `atempo` y el corte mismo mueven el nivel: se mira a los lados.
         const juntas = pos.eff.flatMap((e, i) => {
           let en = pos.S[i]
-          return [en, ...e.segs.map(([a, b]) => (en += (b - a) / e.vel))]
+          const segs = e.reversa ? [...e.segs].reverse() : e.segs
+          return [en, ...segs.map(([a, b]) => (en += (b - a) / e.vel))]
         })
         let peor = 0
         for (let s = 0.05; s < pos.total - 0.05; s += 0.1) {

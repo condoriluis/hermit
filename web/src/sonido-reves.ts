@@ -1,16 +1,32 @@
 /**
  * El sonido de un clip al revés en la vista previa, como lo exporta `unir.py`: los tramos de su bloque juntos y luego al
  * revés (el último primero), a su velocidad, con su volumen, sus fundidos, su `audioOffset` y el cruce de cada unión. Con
- * voz generada, la del MP4 de la voz. El navegador no reproduce hacia atrás: el servidor da bloques de pocos segundos ya
- * al revés (`server/sonido-reves.ts`), y aquí se decide cuáles y cuándo suenan.
+ * voz generada, la del MP4 de la voz. Y el audio separado de un clip así (`PistaAudio.reversa`), como una pista más. El
+ * navegador no reproduce hacia atrás: el servidor da bloques de pocos segundos ya al revés (`server/sonido-reves.ts`), y
+ * aquí se decide cuáles y cuándo suenan.
  *
- * `bloquesReves` es la cuenta (el volumen es el de `gananciaDe`, como todo lo que suena); `ReproductorReves` los pide
- * y los empalma en el reloj del `AudioContext`. Solo guarda lo que suena y lo que viene en `ADELANTO` segundos (dos o tres bloques, unos 6 MB, dure lo
- * que dure el clip). La reproducción nunca lo espera: un bloque que tarda entra donde vaya el cabezal, y uno que falla
- * calla.
+ * `bloquesReves` hace las cuentas (el volumen es el de `gananciaDe`, como todo lo que suena); `ReproductorReves` los
+ * pide y los empalma en el reloj del `AudioContext`. Solo guarda lo que suena y lo que viene en `ADELANTO` segundos (dos
+ * o tres bloques, unos 6 MB, dure lo que dure el clip). La reproducción nunca lo espera: un bloque que tarda entra donde
+ * vaya el cabezal, y uno que falla calla.
  */
-import { type AjusteClip, type LineaDeVoz, piezasDeAudio, type ResultadoPosiciones } from '../../shared/recortes'
-import { fuenteDeAudio, gananciaDe, mudosDe, type PiezaSonido, piezaEnMontaje, sinMudos } from './reproduccion-clips'
+import {
+  type AjusteClip,
+  gananciaAlFinal,
+  type LineaDeVoz,
+  piezasDeAudio,
+  type ResultadoPosiciones,
+  velocidadDe
+} from '../../shared/recortes'
+import {
+  type AudioDeLinea,
+  fuenteDeAudio,
+  gananciaDe,
+  mudosDe,
+  piezaEnMontaje,
+  sinMudos,
+  sonidoExtra
+} from './reproduccion-clips'
 
 /** Lo que dura un bloque, en segundos de salida: lo que se guarda en memoria y lo que tarda en llegar. */
 export const BLOQUE = 5
@@ -36,17 +52,48 @@ export type BloqueReves = {
   /** Si se empalma con el bloque de antes o con el de después (`desde` ya cuenta la cola). */
   sigue: boolean
   continua: boolean
-  /** El bloque del montaje al que pertenece: su volumen, sus fundidos y sus cruces. */
-  pieza: PiezaSonido
+  /** Su volumen en el segundo `t` de salida, con los fundidos. */
+  ganancia: (t: number) => number
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000
 
-/** Lo que suena al revés en el montaje, en orden. Un clip mudo, separado (suena por su pista) o congelado no da nada. */
+/** Los bloques de un tramo de fuente que suena al revés desde el segundo `en`; `clave` distingue los de otro sonido. */
+function enBloques(
+  { inicio, fin, en }: { inicio: number; fin: number; en: number },
+  velocidad: number,
+  src: string,
+  clave: string | number,
+  ganancia: BloqueReves['ganancia']
+): BloqueReves[] {
+  const largo = (fin - inicio) / velocidad
+  // El último se queda con lo que sobra si es poco: un bloque de centésimas no se podría empalmar.
+  const n = Math.max(1, Math.ceil((largo - 0.5) / BLOQUE))
+  return Array.from({ length: n }, (_, k) => {
+    const continua = k < n - 1
+    const d = continua ? BLOQUE : largo - k * BLOQUE
+    const hasta = fin - k * BLOQUE * velocidad
+    const b = {
+      src,
+      desde: r3(hasta - (d + (continua ? COLA : 0)) * velocidad),
+      hasta: r3(hasta),
+      velocidad,
+      en: r3(en + k * BLOQUE)
+    }
+    const id = [src, clave, b.desde, b.hasta, velocidad, b.en].join('|')
+    return { id, ...b, d, sigue: k > 0, continua, ganancia }
+  })
+}
+
+/**
+ * Lo que suena al revés en el montaje, en orden: los clips en reversa y, de `audios` (ya con lo que callan,
+ * `audiosSinLineasMudas`), las pistas separadas de uno. Un clip mudo, separado (suena por su pista) o congelado no da nada.
+ */
 export function bloquesReves(
-  { eff, S }: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  { eff, S, total }: Pick<ResultadoPosiciones, 'eff' | 'S' | 'total'>,
   ajustes: Record<string, Partial<AjusteClip> | undefined>,
-  lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[] = []
+  lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[] = [],
+  audios: AudioDeLinea[] = []
 ): BloqueReves[] {
   const out: BloqueReves[] = []
   for (const p of piezasDeAudio({ eff, S }, ajustes)) {
@@ -54,28 +101,14 @@ export function bloquesReves(
     const a = ajustes[p.nombre]
     if (!e.reversa || e.c.tipo === 'imagen' || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) continue
     const pieza = piezaEnMontaje({ eff, S }, p.i, a)
-    const vel = p.velocidad
-    for (const t of sinMudos(p.inicio, p.fin, p.en, vel, e.c.voz ? mudosDe(p.nombre, lineas) : [])) {
-      const largo = (t.fin - t.inicio) / vel
-      // Su sitio hacia delante, reflejado en su bloque: lo que iba a acabar el bloque lo empieza.
-      const en = 2 * S[p.i] + e.d - t.en - largo
-      // El último se queda con lo que sobra si es poco: un bloque de centésimas no se podría empalmar.
-      const n = Math.max(1, Math.ceil((largo - 0.5) / BLOQUE))
-      for (let k = 0; k < n; k++) {
-        const continua = k < n - 1
-        const d = continua ? BLOQUE : largo - k * BLOQUE
-        const hasta = t.fin - k * BLOQUE * vel
-        const b = {
-          src: fuenteDeAudio(e.c),
-          desde: r3(hasta - (d + (continua ? COLA : 0)) * vel),
-          hasta: r3(hasta),
-          velocidad: vel,
-          en: r3(en + k * BLOQUE)
-        }
-        const id = [b.src, e.c.mtime ?? 0, b.desde, b.hasta, vel, b.en].join('|')
-        out.push({ id, ...b, d, sigue: k > 0, continua, pieza })
-      }
-    }
+    for (const t of sinMudos(p, e.c.voz ? mudosDe(p.nombre, lineas) : []))
+      out.push(...enBloques(t, p.velocidad, fuenteDeAudio(e.c), e.c.mtime ?? 0, (s) => gananciaDe(pieza, s)))
+  }
+  for (const a of audios) {
+    if (!a.reversa || a.silencio || (a.volumen ?? 1) <= 0.001) continue
+    // Como cualquier otra pista: su volumen, sus fundidos y el final del video; sin lo que calla (`mudos`).
+    const ganancia = (s: number) => (sonidoExtra(a, s, { total })?.ganancia ?? 0) * gananciaAlFinal(a, s, total)
+    for (const t of sinMudos(a, a.mudos ?? [])) out.push(...enBloques(t, velocidadDe(a), a.src, a.id, ganancia))
   }
   return out.sort((x, y) => x.en - y.en)
 }
@@ -145,7 +178,7 @@ export class ReproductorReves {
       const sonido = this.cargas.get(b.id)?.sonido
       if (!sonido) continue
       const suena = this.suenan.get(b.id) ?? this.poner(ctx, b, sonido)
-      suena.volumen.gain.value = gananciaDe(b.pieza, t)
+      suena.volumen.gain.value = b.ganancia(t)
     }
   }
 
