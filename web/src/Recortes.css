@@ -373,20 +373,23 @@
 .transporte:has(.rec-videos) .rec-guardado { width: 26px; padding: 0; }
 .transporte:has(.rec-videos) .rec-guardado-txt { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .transporte:has(.rec-videos) .rec-estado { flex: 1 1 0; min-width: 14px; justify-content: flex-start; }
-.transporte:has(.rec-videos) .rec-estado .ico { width: 14px; height: 14px; flex: none; }
+.rec-estado .ico { width: 14px; height: 14px; flex: none; }
 .rec-cancelar .ico { display: none; }
 @container rec-transporte (max-width: 780px) {
   .transporte:has(.rec-videos) .rec-estado:has(.rec-rearmar-prog),
-  .transporte:has(.rec-videos) .rec-resta { display: none; }
+  .transporte:has(.rec-videos) .rec-resta,
+  .rec-videos ~ .rec-export-wrap { display: none; }
   .transporte:has(.rec-videos):has(.rec-rearmar-prog) > .spacer { display: block; }
 }
-@container rec-transporte (max-width: 600px) {
-  .rec-progreso:has(~ .rec-videos),
-  .transporte-reloj:has(~ .rec-videos) .rec-reloj-total,
+@container rec-transporte (max-width: 680px) {
   .rec-videos ~ .rec-accion .rec-accion-txt,
   .rec-videos ~ .rec-cancelar .rec-cancelar-txt { display: none; }
   .rec-videos ~ .rec-cancelar { padding: 5px; }
   .rec-videos ~ .rec-cancelar .ico { display: block; width: 14px; height: 14px; }
+}
+@container rec-transporte (max-width: 600px) {
+  .rec-progreso:has(~ .rec-videos),
+  .transporte-reloj:has(~ .rec-videos) .rec-reloj-total { display: none; }
 }
 @container rec-transporte (max-width: 520px) {
   .rec-videos .rec-videos-nombre { display: none; }
@@ -396,7 +399,7 @@
   .rec-videos .ico { display: none; }
 }
 /* Con Medios abierto en una ventana chica no hay ancho para una fila: son dos, las mismas en todo estado. */
-@container rec-transporte (max-width: 400px) {
+@container rec-transporte (max-width: 440px) {
   .transporte:has(.rec-videos) > .spacer { display: block; order: 1; flex: 1 0 100%; margin-top: -6px; }
   .rec-videos ~ .segmento,
   .rec-videos ~ .rec-accion,
