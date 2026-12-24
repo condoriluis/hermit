@@ -11,7 +11,11 @@ export function ffmpeg(args) {
     maxBuffer: 256 * 1024 * 1024
   })
   if (r.error) throw new Error(`No pude lanzar FFmpeg: ${r.error.message}. ¿Está en el PATH?`)
-  if (r.status !== 0) throw new Error(`FFmpeg falló:\n${r.stderr.slice(-3000)}`)
+  if (r.status !== 0) {
+    // Si se cae (una señal; en Windows, un código enorme) no escribe nada: sin esto el error salía vacío.
+    const como = r.signal ? `señal ${r.signal}` : `código ${r.status}`
+    throw new Error(`FFmpeg falló (${como}):\n${r.stderr.trim().slice(-3000) || 'no escribió ningún error'}`)
+  }
   return r.stderr
 }
 

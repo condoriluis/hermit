@@ -3044,7 +3044,7 @@ def hacer_portada(imagen: Path, codificar: list[str], ancho: int, alto: int, fps
     """La portada como un tramo de un cuadro, codificado con lo mismo que los demás (`codificar`), en la caché por su
     clave: la imagen, el tamaño, el encoder con sus argumentos y el FFmpeg. La imagen cubre el cuadro (lo que sobra se
     recorta) y pasa a YUV con la matriz BT.709 y el rango limitado del video, como en `portada.mjs`."""
-    partes = {"version": "portada-21E", "ffmpeg": version_ffmpeg(), "imagen": _huella(imagen),
+    partes = {"version": "portada-368", "ffmpeg": version_ffmpeg(), "imagen": _huella(imagen),
               "tamano": [ancho, alto, fps], "codificar": codificar}
     huellas = {k: _clave(v)[:16] for k, v in partes.items()}
     nombre = f"{_clave(*partes.values())}.mp4"
@@ -3054,7 +3054,9 @@ def hacer_portada(imagen: Path, codificar: list[str], ancho: int, alto: int, fps
     tmp = cache.ruta(f"_{nombre}")
     escala = (f"scale={ancho}:{alto}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
               f"crop={ancho}:{alto},setsar=1,format=yuv420p")
-    ffmpeg("-framerate", str(fps), "-i", str(imagen), "-vf", escala, "-frames:v", "1", *codificar, "-an", str(tmp))
+    # Con un solo cuadro, x265 deja su dts sin iniciar y a veces trae basura (ver `tiempos` en portada.mjs).
+    tiempos = ["-bsf:v", "setts=pts=PTS:dts=PTS"] if "libx265" in codificar else []
+    ffmpeg("-framerate", str(fps), "-i", str(imagen), "-vf", escala, "-frames:v", "1", *codificar, *tiempos, "-an", str(tmp))
     if _cuadros(tmp) != 1:
         tmp.unlink(missing_ok=True)
         raise SystemExit("La portada no salió con su cuadro: no se guarda.")
