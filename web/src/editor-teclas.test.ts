@@ -5,7 +5,7 @@
 // `m.ir` pone el reloj al pedir.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { destinoCabezal, type LineaEditor } from './editor-teclas.ts'
+import { deshaceElCampo, destinoCabezal, type LineaEditor } from './editor-teclas.ts'
 import { verEnPausa } from './reproduccion-clips.ts'
 
 const FPS = 30
@@ -154,4 +154,14 @@ test('las vistas del monitor («Exportado») siguen topando en su propio archivo
 test('vista Editor de un estilo de motor: la composición en vivo del monitor sigue al cabezal', () => {
   assert.deepEqual(destinoCabezal(5, { total: LINEA, motorEnVivo: true }), { t: 5, monitor: true })
   assert.deepEqual(destinoCabezal(5, clips), { t: 5, monitor: false })
+})
+
+test('Ctrl+Z deshace la edición con el foco en un deslizador, y lo escrito dentro de un campo de texto', () => {
+  for (const type of ['range', 'color', 'checkbox', 'radio'])
+    assert.equal(deshaceElCampo({ tagName: 'INPUT', type }), false, type)
+  for (const tagName of ['SELECT', 'BUTTON', 'BODY']) assert.equal(deshaceElCampo({ tagName }), false, tagName)
+  assert.equal(deshaceElCampo(null), false)
+  for (const type of ['text', 'number']) assert.equal(deshaceElCampo({ tagName: 'INPUT', type }), true, type)
+  assert.equal(deshaceElCampo({ tagName: 'TEXTAREA', type: 'textarea' }), true)
+  assert.equal(deshaceElCampo({ tagName: 'DIV', isContentEditable: true }), true)
 })
