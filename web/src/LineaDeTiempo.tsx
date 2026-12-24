@@ -6,6 +6,7 @@ import type { Tira } from '../../shared/tiras'
 import { bajarArchivo } from './api'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
+import { crearPuntero, GuiaSnap, LineaFantasma } from './LineaFantasma'
 import { type Medio, medioDe, MIME_ENCIMA, MIME_MEDIO } from './PanelMedios'
 import { type LineaElegida, PistaVoz } from './PistaVoz'
 import {
@@ -425,8 +426,8 @@ export function LineaDeTiempo(props: {
     tecla?: (e: KeyboardEvent) => void
   } | null>(null)
   const [soltarEn, setSoltarEn] = useState<{ id: string; xDrop: number } | null>(null)
-  const [fantasma, setFantasma] = useState<number | null>(null)
-  const [snapLocal, setSnapLocal] = useState<number | null>(null)
+  // El segundo bajo el puntero: no es estado, para que mover el ratón no renderice la línea entera.
+  const [puntero] = useState(crearPuntero)
   const [infoAbierta, setInfoAbierta] = useState(false)
   const infoWrap = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -470,7 +471,7 @@ export function LineaDeTiempo(props: {
   function cancelar() {
     const a = arrastre.current
     arrastre.current = null
-    setSnapLocal(null)
+    puntero.poner(puntero.t(), null)
     setSoltarEn(null)
     if (a?.tecla) removeEventListener('keydown', a.tecla)
     if (a && (a.modo === 'clip' || a.modo === 'reordenar')) props.onIr(a.desde, { recorriendo: true, fin: true })
@@ -507,8 +508,7 @@ export function LineaDeTiempo(props: {
     if (!duracion) return
     const tRaw = tiempoEn(e.clientX)
     const s = props.editar && !arrastre.current ? snapMarca(tRaw, e.shiftKey) : { t: tRaw, snapped: false }
-    setFantasma(s.t)
-    setSnapLocal(s.snapped ? s.t : null)
+    puntero.poner(s.t, s.snapped ? s.t : null)
     const a = arrastre.current
     if (!a) return
     if (a.clip && (a.modo === 'clip' || a.modo === 'reordenar')) {
@@ -540,7 +540,7 @@ export function LineaDeTiempo(props: {
       return
     }
     arrastre.current = null
-    setSnapLocal(null)
+    puntero.poner(puntero.t(), null)
     if (a.tecla) removeEventListener('keydown', a.tecla)
     if (a.modo === 'tramo') {
       const [x, y] = [Math.min(a.desde, t), Math.max(a.desde, t)]
@@ -791,7 +791,6 @@ export function LineaDeTiempo(props: {
   const overscan = porSeg > 0 ? 240 / porSeg : 10
   const visIni = Math.max(0, izqVentana / porSeg - overscan)
   const visFin = ancho > 0 ? (izqVentana + ancho + pasoV) / porSeg + overscan : Number.POSITIVE_INFINITY
-  const guiaSnap = props.editar?.snapGuia ?? snapLocal
 
   return (
     <div className="linea" ref={raiz} style={tamano}>
@@ -1227,10 +1226,7 @@ export function LineaDeTiempo(props: {
         onPointerMove={mover}
         onPointerUp={arriba}
         onPointerCancel={cancelar}
-        onPointerLeave={() => {
-          setFantasma(null)
-          setSnapLocal(null)
-        }}
+        onPointerLeave={() => puntero.poner(null, null)}
         onDragOver={sobreLinea}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSoltarMedio(null)
@@ -1378,20 +1374,14 @@ export function LineaDeTiempo(props: {
               <span className="mono">{mmss(soltarMedio.t, true)}</span>
             </div>
           )}
-          {guiaSnap !== null && guiaSnap !== undefined && (
-            <div className="linea-snap" style={{ left: guiaSnap * porSeg }} />
-          )}
+          <GuiaSnap puntero={puntero} porSeg={porSeg} gesto={props.editar?.snapGuia} />
           {props.editar?.marca !== undefined && props.editar.onMarca && (
             <div
               className={`marca-corte${props.editar.marcaPista === 'audio' ? ' audio' : ''}`}
               style={{ left: props.editar.marca * porSeg }}
             />
           )}
-          {fantasma !== null && (
-            <div className="linea-fantasma" style={{ left: fantasma * porSeg }}>
-              <span className="mono">{mmss(fantasma, true)}</span>
-            </div>
-          )}
+          <LineaFantasma puntero={puntero} porSeg={porSeg} />
           {duracion > 0 && <Cabezal reloj={props.reloj} porSeg={porSeg} playing={props.playing} scroller={scroller} />}
         </div>
       </div>

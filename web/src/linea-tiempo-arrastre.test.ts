@@ -17,6 +17,7 @@ export const memo = (f) => f
 export const useState = (v) => [typeof v === 'function' ? v() : v, () => {}]
 export const useRef = (v) => ({ current: v })
 export const useMemo = (f) => f()
+export const useSyncExternalStore = (_, leer) => leer()
 export const useCallback = (f) => f
 export const useEffect = () => {}
 export const useLayoutEffect = () => {}
