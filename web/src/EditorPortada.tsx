@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { EXT_PORTADA } from '../../shared/recortes-acciones'
 import { api } from './api'
+import { type Donde, params } from './archivos'
 import { Icono } from './Iconos'
 import type { InfoPortada } from './PortadaClip'
 import {
@@ -48,11 +49,12 @@ const ZONA_VERTICAL = { x: 120 / 1080, y: 300 / 1920, w: 740 / 1080, h: 1050 / 1
 /** En la miniatura: nada en el 5 % de cada borde, ni abajo a la derecha, donde YouTube pone la duración. */
 const ZONA_HORIZONTAL = { x: 0.05, y: 0.05, w: 0.9, h: 0.9 }
 
-/** El pedido al agente: una portada nueva, hecha como dice `PORTADA.md`. */
-const pedidoAlAgente = (vertical: boolean) =>
-  vertical
+/** El pedido al agente: una portada nueva, hecha como dice `PORTADA.md`. Con `video`, la de ese video de la carpeta. */
+const pedidoAlAgente = (vertical: boolean, video?: string) =>
+  (vertical
     ? 'Rehaz la portada del video siguiendo skills/video-base/PORTADA.md: un título nuevo de 2 a 5 palabras del gancho, dentro de la zona segura del perfil, y mírala en chico antes de entregarla. Déjala en el mismo archivo de la portada, para que el export la pegue como primer cuadro.'
-    : 'Rehaz la miniatura de YouTube del video siguiendo skills/video-base/PORTADA.md (la horizontal, de 1280×720): un título nuevo de 2 a 5 palabras del gancho a un lado y el protagonista al otro, y mírala en chico antes de entregarla. Déjala en el mismo archivo de la miniatura.'
+    : 'Rehaz la miniatura de YouTube del video siguiendo skills/video-base/PORTADA.md (la horizontal, de 1280×720): un título nuevo de 2 a 5 palabras del gancho a un lado y el protagonista al otro, y mírala en chico antes de entregarla. Déjala en el mismo archivo de la miniatura.') +
+  (video ? ` Es solo la de «${video}», en portada/${video}.png: las de los otros videos no se tocan.` : '')
 
 /**
  * `formato` es el de salida que el Editor tiene ahora: la portada lo sigue aunque el GET trajera otro. `antesDeAbrir`
@@ -60,6 +62,7 @@ const pedidoAlAgente = (vertical: boolean) =>
  */
 export function usePortada(
   sesion: string,
+  donde: Donde,
   inicial: InfoPortada | undefined,
   trabaja: boolean,
   formato?: string,
@@ -84,29 +87,29 @@ export function usePortada(
 
   const importar = useCallback(
     async (archivo: File) => {
-      const q = new URLSearchParams({ sesion, nombre: archivo.name })
+      const q = params({ ...donde, nombre: archivo.name })
       const r = await fetch(`/api/recortes/portada?${q}`, { method: 'POST', body: archivo })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error ?? `El servidor respondió ${r.status}`)
       setInfo(d.portada)
       setDeshacer(true)
     },
-    [sesion]
+    [donde]
   )
 
   const aplicar = useCallback(
     async (ajustes: AjustesPortada) => {
-      const d = await api<{ portada: InfoPortada }>('/api/recortes/portada/aplicar', { sesion, ajustes })
+      const d = await api<{ portada: InfoPortada }>('/api/recortes/portada/aplicar', { ...donde, ajustes })
       setInfo(d.portada)
       setDeshacer(true)
     },
-    [sesion]
+    [donde]
   )
 
   const volver = async () => {
     setDeshacer(false)
     try {
-      const d = await api<{ portada: InfoPortada }>('/api/recortes/portada/deshacer', { sesion })
+      const d = await api<{ portada: InfoPortada }>('/api/recortes/portada/deshacer', { ...donde })
       setInfo(d.portada)
       toast.success(d.portada.existe ? 'Volvió la portada de antes' : 'Quitaste la portada nueva')
     } catch (e) {
@@ -119,6 +122,7 @@ export function usePortada(
       {abierta && info && (
         <DialogoPortada
           sesion={sesion}
+          donde={donde}
           info={info}
           trabaja={trabaja}
           onImportar={importar}
@@ -195,7 +199,7 @@ function tiempoDe(t: number, fps: number) {
 }
 
 /** La pestaña «Cuadro del video»: lo guardado, lo que se edita, la página de la vista previa y «Aplicar». */
-function useCuadro(sesion: string, activo: boolean) {
+function useCuadro(donde: Donde, activo: boolean) {
   const [datos, setDatos] = useState<DatosCuadro | null>(null)
   const [ajustes, setAjustes] = useState<AjustesPortada | null>(null)
   const [medida, setMedida] = useState<Medida>()
@@ -208,7 +212,7 @@ function useCuadro(sesion: string, activo: boolean) {
     let vivo = true
     setDatos(null)
     setError('')
-    api<DatosCuadro>(`/api/recortes/portada/ajustes?${new URLSearchParams({ sesion })}`)
+    api<DatosCuadro>(`/api/recortes/portada/ajustes?${params(donde)}`)
       .then((d) => {
         if (!vivo) return
         setDatos(d)
@@ -218,19 +222,19 @@ function useCuadro(sesion: string, activo: boolean) {
     return () => {
       vivo = false
     }
-  }, [sesion, activo])
+  }, [donde, activo])
 
   const horizontal = datos ? !datos.vertical : false
   const zona = zonaDe(horizontal)
   const html = useMemo(() => {
     if (!datos || !ajustes) return ''
-    const q = new URLSearchParams({ sesion, t: (ajustes.t ?? 0).toFixed(3), v: datos.version })
+    const q = params({ ...donde, t: (ajustes.t ?? 0).toFixed(3), v: datos.version })
     return htmlPortada({
       ...opcionesDeAjustes(ajustes, horizontal),
       fondo: `/api/recortes/portada/cuadro?${q}`,
       fuente: datos.fuente
     })
-  }, [sesion, datos, ajustes, horizontal])
+  }, [donde, datos, ajustes, horizontal])
 
   // Lo que mide la vista: si el título ya no cabe en la zona con su tamaño, baja hasta que cabe.
   const alMedir = useCallback(
@@ -346,6 +350,7 @@ function VistaPortada(props: { html: string; auto: boolean; horizontal: boolean;
 
 function DialogoPortada(props: {
   sesion: string
+  donde: Donde
   info: InfoPortada
   trabaja: boolean
   onImportar(archivo: File): Promise<void>
@@ -360,7 +365,7 @@ function DialogoPortada(props: {
   const [ocupado, setOcupado] = useState<'' | 'importando' | 'pidiendo'>('')
   const [pedido, setPedido] = useState(false)
   const [error, setError] = useState('')
-  const cuadro = useCuadro(props.sesion, modo === 'cuadro')
+  const cuadro = useCuadro(props.donde, modo === 'cuadro')
   const vertical = info.vertical
   const nombre = vertical ? 'Portada' : 'Miniatura de YouTube'
   const { w, h } = tamanoDe(!vertical)
@@ -420,7 +425,7 @@ function DialogoPortada(props: {
     setOcupado('pidiendo')
     setError('')
     try {
-      await api(`/api/sessions/${props.sesion}/send`, { text: pedidoAlAgente(vertical) })
+      await api(`/api/sessions/${props.sesion}/send`, { text: pedidoAlAgente(vertical, props.donde.video) })
       setPedido(true)
     } catch (e) {
       setError(mensaje(e))

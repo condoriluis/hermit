@@ -63,8 +63,11 @@ export type EstadoEditorClips = {
   snap: boolean
 }
 
+export type HistorialEditor = Pick<EstadoEditorClips, 'undo' | 'redo'>
+
 export type AccionEditorClips =
-  | { type: 'INIT'; proyecto: string; snapshot: SnapshotEdicion; snap?: boolean }
+  /** `historial`: lo que se podía deshacer y rehacer, si se vuelve a un video que ya estaba abierto. */
+  | { type: 'INIT'; proyecto: string; snapshot: SnapshotEdicion; snap?: boolean; historial?: HistorialEditor }
   | { type: 'MUTAR'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
   | { type: 'ARRASTRE_INICIO' }
   | { type: 'ARRASTRE_MOVER'; fn: (prev: SnapshotEdicion) => SnapshotEdicion }
@@ -130,8 +133,8 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
         proyecto: action.proyecto,
         present: action.snapshot,
         savedKey: claveSnapshot(action.snapshot),
-        undo: [],
-        redo: [],
+        undo: action.historial?.undo ?? [],
+        redo: action.historial?.redo ?? [],
         dragBase: null,
         seleccion: null,
         marca: undefined,
@@ -209,6 +212,36 @@ export function editorClipsReducer(state: EstadoEditorClips, action: AccionEdito
     case 'MARCAR_GUARDADO': {
       const snap = action.snapshot ?? state.present
       return { ...state, savedKey: claveSnapshot(snap) }
+    }
+  }
+}
+
+/**
+ * El guardado de un proyecto, sin que nada se quede atrás: uno a la vez, y otro más mientras lo que se ve no sea lo
+ * último que se guardó. Quien pide guardar con uno ya en camino espera también a lo editado mientras tanto.
+ */
+export function crearGuardado() {
+  let enCamino: Promise<boolean> | null = null
+  let ultima = ''
+  return {
+    ocupado: () => !!enCamino,
+    /** `ver`: la edición de ahora, o `null` si ya se ve otro proyecto. Da `false` si no quedó todo guardado. */
+    async todo(ver: () => SnapshotEdicion | null, guardar: (s: SnapshotEdicion) => Promise<boolean>): Promise<boolean> {
+      for (;;) {
+        const edicion = ver()
+        if (!edicion) return false
+        enCamino ??= guardar(edicion)
+          .then((bien) => {
+            if (bien) ultima = claveSnapshot(edicion)
+            return bien
+          })
+          .finally(() => {
+            enCamino = null
+          })
+        if (!(await enCamino)) return false
+        const ahora = ver()
+        if (!ahora || claveSnapshot(ahora) === ultima) return true
+      }
     }
   }
 }

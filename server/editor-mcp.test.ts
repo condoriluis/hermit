@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -133,6 +133,27 @@ test('las herramientas del MCP editor llegan a la API del Editor', { skip: !hayF
   assert.match(await texto('timeline_acciones', animar('rebote')), /acercar, alejar, golpe/)
 
   assert.ok('estado' in (await llamar('timeline_estado', {})))
+
+  // Una carpeta con varios MP4 terminados (#351): cada herramienta dice cuál con `video`; sin él, sabe cuáles hay.
+  const clips = join(proyecto, '..', 'varios')
+  mkdirSync(join(clips, 'out', 'redes'), { recursive: true })
+  for (const n of ['uno', 'dos']) cpSync(join(proyecto, 'clips', 'esc-01.mp4'), join(clips, 'out', 'redes', `${n}.mp4`))
+  const recortar = { accion: { tipo: 'trim', clipId: 'dos', desde: 0.5 } }
+  for (const [nombre, args] of [
+    ['timeline_leer', {}],
+    ['timeline_estado', {}],
+    ['timeline_acciones', recortar]
+  ] as const)
+    assert.match(await texto(nombre, { proyecto: clips, ...args }), /2 videos.*`video`.*«dos», «uno»/)
+  const deUno = await llamar('timeline_acciones', { proyecto: clips, video: 'dos', ...recortar })
+  assert.equal(deUno.resultados[0].cambiado, true)
+  const suya = await llamar('timeline_leer', { proyecto: clips, video: 'dos' })
+  assert.deepEqual([suya.orden, suya.bloques[0].segs[0][0]], [['dos'], 0.5])
+  assert.equal((await llamar('timeline_leer', { proyecto: clips, video: 'uno' })).bloques[0].segs[0][0], 0)
+  assert.equal(
+    (await llamar('timeline_estado', { proyecto: clips, video: 'uno' })).proyecto,
+    join(clips, 'editor', 'uno')
+  )
   assert.ok(
     pedidos.every((p) => / \/api\/recortes\//.test(p)),
     pedidos.join('\n')

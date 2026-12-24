@@ -24,7 +24,7 @@ import { SHARE_ENV, Worker } from 'node:worker_threads'
 import { type Bloqueo, CLIPS, hacerProyecto, recorrer } from '../scripts/editor-de-prueba.ts'
 import { mensaje } from '../shared/errores.ts'
 import { ajusteBase, type ClipRecorte, huellaDeCapa } from '../shared/recortes.ts'
-import { json as responder } from './http.ts'
+import { json as responder, responderError } from './http.ts'
 import { rutaPython } from './medios.ts'
 import { recortes as apiRecortes, wavDeLinea } from './recortes.ts'
 import type { Sessions } from './sessions.ts'
@@ -998,13 +998,14 @@ async function apiPost(id: string, trabajo: string, final?: string) {
     try {
       if (!(await api(req, res, new URL(req.url ?? '/', 'http://localhost')))) responder(res, 404, {})
     } catch (e) {
-      if (!res.headersSent) responder(res, 500, { error: mensaje(e) })
+      if (!res.headersSent) responderError(res, e)
     }
   })
   const base2 = await new Promise<string>((listo) =>
     servidor.listen(0, '127.0.0.1', () => listo(`http://127.0.0.1:${(servidor.address() as AddressInfo).port}`))
   )
   return {
+    app,
     base: base2,
     cerrar: async () => {
       await new Promise((listo) => {
@@ -1016,62 +1017,296 @@ async function apiPost(id: string, trabajo: string, final?: string) {
   }
 }
 
-test('un proyecto post con dos MP4 se abre, pero «Exportar» y la acción render se niegan sin tocar nada (409)', {
-  skip: !hayFfmpeg
-}, async () => {
+/** Una carpeta de «Clips» con dos MP4 terminados (rojo y azul, un segundo cada uno) y su API. */
+async function dosVideos() {
   const trabajo = mkdtempSync(join(tmpdir(), 'hermit-clips-'))
   const dir = join(trabajo, 'clips-de-prueba')
   const redes = join(dir, 'out', 'redes')
   mkdirSync(redes, { recursive: true })
-  const uno = join(redes, '1-el-remate.mp4')
-  const dos = join(redes, '2-la-cifra.mp4')
+  const [uno, dos] = ['1-el-remate', '2-la-cifra'].map((n) => join(redes, `${n}.mp4`))
   await mp4De(uno, 'red')
   await mp4De(dos, 'blue')
-  const antes = [huella(uno), huella(dos)]
   const p = await apiPost('video-clips', trabajo)
-  const qd = `proyecto=${encodeURIComponent(dir)}`
-  const post = async (ruta: string, datos: object) => {
-    const r = await fetch(`${p.base}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto: dir, ...datos }) })
-    return { status: r.status, cuerpo: await r.json() }
+  const responde = async (r: Response) => ({ status: r.status, cuerpo: await r.json() })
+  const pedir = async (ruta: string, donde: Record<string, string> = {}) =>
+    responde(await fetch(`${p.base}${ruta}?${new URLSearchParams({ proyecto: dir, ...donde })}`))
+  const post = async (ruta: string, datos: object) =>
+    responde(await fetch(`${p.base}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto: dir, ...datos }) }))
+  const exportar = async (video: string) => {
+    const r = await post('/api/recortes/rearmar', { video })
+    assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+    let e: { estado?: string } = { estado: 'corriendo' }
+    for (let i = 0; i < 150 && e.estado === 'corriendo'; i++) {
+      await new Promise((listo) => setTimeout(listo, 100))
+      e = (await pedir('/api/recortes/estado', { video })).cuerpo
+    }
+    assert.equal(e.estado, 'listo', JSON.stringify(e))
   }
+  return {
+    ...{ dir, uno, dos, base: p.base, pedir, post, exportar },
+    /** La carpeta del Editor de un video. */
+    editor: (video: string, ...mas: string[]) => join(dir, 'editor', video, ...mas),
+    cerrar: async () => {
+      await p.cerrar()
+      rmSync(trabajo, { recursive: true, force: true })
+    }
+  }
+}
+const leer = (ruta: string) => JSON.parse(readFileSync(ruta, 'utf8'))
+/** Como da la API la ruta de un clip, también en Windows. */
+const conBarras = (ruta: string) => ruta.replaceAll('\\', '/')
+
+test('varios MP4 terminados: se abre el primero, y lo demás pide decir cuál (#351)', { skip: !hayFfmpeg }, async () => {
+  const c = await dosVideos()
   try {
-    // Abrirlo sí: los dos clips, en modo post, y el motivo para que la interfaz apague «Exportar».
-    const d = await (await fetch(`${p.base}/api/recortes?${qd}`)).json()
+    const { cuerpo: d } = await c.pedir('/api/recortes')
     assert.equal(d.modo, 'post')
+    assert.equal(d.video, '1-el-remate')
     assert.deepEqual(
-      d.clips.map((c: { nombre: string }) => c.nombre),
-      ['1-el-remate', '2-la-cifra']
+      d.videos.map((v: { nombre: string; ruta: string }) => [v.nombre, v.ruta]),
+      [
+        ['1-el-remate', c.uno],
+        ['2-la-cifra', c.dos]
+      ]
     )
-    assert.match(d.exportNegado, /2 videos/)
-
-    const r1 = await post('/api/recortes/rearmar', {})
-    assert.equal(r1.status, 409)
-    assert.equal(r1.cuerpo.error, d.exportNegado)
-    const r2 = await post('/api/recortes/acciones', { accion: { tipo: 'render' } })
-    assert.equal(r2.status, 409)
-    assert.equal(r2.cuerpo.error, d.exportNegado)
-    // Un lote con un cambio y el render no aplica nada: se niega entero.
-    const r3 = await post('/api/recortes/acciones', {
-      acciones: [{ tipo: 'trim', clipId: '1-el-remate', desde: 0.2 }, { tipo: 'render' }]
-    })
-    assert.equal(r3.status, 409)
-    assert.ok(!statSync(join(dir, 'recortes.json'), { throwIfNoEntry: false }), 'recortes.json no se crea')
-    // Editar sí: un lote sin render se aplica.
-    const r4 = await post('/api/recortes/acciones', { accion: { tipo: 'trim', clipId: '1-el-remate', desde: 0.2 } })
-    assert.equal(r4.status, 200, JSON.stringify(r4.cuerpo))
-
-    // Nada se unió ni se escribió encima: los dos MP4 quedan idénticos, y ni `unir.py` ni las copias corrieron.
-    assert.deepEqual([huella(uno), huella(dos)], antes)
-    assert.ok(!statSync(join(dir, 'unir-corrio.txt'), { throwIfNoEntry: false }), 'unir.py no corre')
-    const rev = join(dir, 'revision')
-    const enRevision = statSync(rev, { throwIfNoEntry: false }) ? readdirSync(rev) : []
     assert.deepEqual(
-      enRevision.filter((f) => /^maestro|^crudo/.test(f)),
-      []
+      d.clips.map((x: { nombre: string }) => x.nombre),
+      ['1-el-remate']
     )
+    assert.equal((await c.pedir('/api/recortes', { video: '2-la-cifra' })).cuerpo.clips[0].nombre, '2-la-cifra')
+    // Por su MP4 se abre él, y por su carpeta también.
+    const suyo = await (await fetch(`${c.base}/api/recortes?ruta=${encodeURIComponent(c.dos)}`)).json()
+    assert.equal(suyo.video, '2-la-cifra')
+    assert.equal((await c.pedir('/api/recortes', { proyecto: c.editor('2-la-cifra') })).cuerpo.video, '2-la-cifra')
+
+    // La copia ligera de la vista previa se pide con una URL que también dice cuál.
+    let proxy = ''
+    for (let i = 0; i < 100 && !proxy; i++) {
+      proxy = (await c.pedir('/api/recortes/proxies', { video: '2-la-cifra' })).cuerpo.proxies[conBarras(c.dos)] ?? ''
+      if (!proxy) await new Promise((listo) => setTimeout(listo, 100))
+    }
+    const ligera = await fetch(`${c.base}${proxy}`)
+    assert.equal(ligera.status, 200, proxy)
+    // Leída entera: Windows no deja borrar un archivo abierto.
+    await ligera.arrayBuffer()
+    // Y el sonido al revés también.
+    const alReves = { src: c.dos, desde: '0', hasta: '1', velocidad: '1' }
+    assert.equal((await c.pedir('/api/recortes/reves', alReves)).status, 409)
+    const reves = await fetch(
+      `${c.base}/api/recortes/reves?${new URLSearchParams({ proyecto: c.dir, video: '2-la-cifra', ...alReves })}`
+    )
+    assert.equal(reves.status, 200)
+    rmSync(join(c.dir, 'editor'), { recursive: true, maxRetries: 5, retryDelay: 200 })
+
+    // Sin decir cuál, nada de lo que cambia o exporta, y el error los nombra.
+    for (const r of [
+      await c.post('/api/recortes', { recortes: { version: 2, clips: {} } }),
+      await c.post('/api/recortes/rearmar', {}),
+      await c.post('/api/recortes/acciones', { accion: { tipo: 'render' } }),
+      await c.pedir('/api/recortes/timeline'),
+      await c.pedir('/api/recortes/portada')
+    ]) {
+      assert.equal(r.status, 409, JSON.stringify(r.cuerpo))
+      assert.match(r.cuerpo.error, /2 videos.*«1-el-remate», «2-la-cifra»/)
+    }
+    // Uno que no está, o una ruta disfrazada de nombre.
+    for (const video of ['3-otro', '../../fuera', '..', c.dos]) {
+      const r = await c.post('/api/recortes', { video, recortes: { version: 2, clips: {} } })
+      assert.equal(r.status, 404, video)
+      assert.match(r.cuerpo.error, /Tiene «1-el-remate», «2-la-cifra»/)
+    }
+    assert.deepEqual(readdirSync(c.dir), ['out'], 'nada de esto escribe')
   } finally {
-    await p.cerrar()
-    rmSync(trabajo, { recursive: true, force: true })
+    await c.cerrar()
+  }
+})
+
+test('cada video exporta solo su MP4, con su copia sin editar, y el otro no cambia (#351)', {
+  skip: !hayFfmpeg
+}, async () => {
+  const c = await dosVideos()
+  try {
+    const [rojo, azul] = [huella(c.uno), huella(c.dos)]
+    await c.exportar('2-la-cifra')
+    const args = readFileSync(c.editor('2-la-cifra', 'unir-corrio.txt'), 'utf8')
+    assert.ok(args.includes(`--salida ${c.dos}`), args)
+    assert.ok(args.includes(`--en ${c.editor('2-la-cifra')} `), args)
+    assert.equal(huella(c.uno), rojo)
+    assert.equal(huella(c.editor('2-la-cifra', 'revision', 'maestro-01.mp4')), azul)
+    assert.deepEqual(readdirSync(join(c.dir, 'editor')), ['2-la-cifra'])
+    assert.ok(!existsSync(join(c.dir, 'revision')), 'nada en la carpeta de todos')
+
+    // Una copia sin editar que dice otra salida (la carpeta se copió o se movió) no lleva el export encima de otro.
+    const maestro = c.editor('2-la-cifra', 'revision', 'maestro.json')
+    const { mtimeMs } = statSync(c.uno)
+    writeFileSync(maestro, JSON.stringify({ ...leer(maestro), salida: c.uno, exportadoMtime: mtimeMs }))
+    await c.exportar('2-la-cifra')
+    assert.equal(huella(c.uno), rojo)
+  } finally {
+    await c.cerrar()
+  }
+})
+
+test('lo editado con la carpeta entera pasa una vez a cada video, y no pisa lo de después (#351)', {
+  skip: !hayFfmpeg
+}, async () => {
+  const c = await dosVideos()
+  try {
+    const conjunta = {
+      version: 2,
+      formato: 'horizontal',
+      clips: { '1-el-remate': { desde: 0.2 }, '2-la-cifra': { desde: 0.5 } },
+      orden: ['1-el-remate', '2-la-cifra'],
+      audios: [
+        {
+          id: 'a',
+          nombre: 'Golpe',
+          src: 'audio/golpe.wav',
+          inicio: 0,
+          fin: 1,
+          en: 1,
+          volumen: 1,
+          silencio: false,
+          fadeIn: 0,
+          fadeOut: 0
+        }
+      ],
+      textos: [{ id: 't', texto: 'Hola', desde: 0.1, hasta: 0.6 }]
+    }
+    writeFileSync(join(c.dir, 'recortes.json'), JSON.stringify(conjunta))
+    mkdirSync(join(c.dir, 'audio'))
+    writeFileSync(join(c.dir, 'audio', 'golpe.wav'), 'golpe')
+    const antes = huella(join(c.dir, 'recortes.json'))
+
+    // El Editor pide varias cosas a la vez; una, además, guarda.
+    const guardado = { version: 2, clips: { '1-el-remate': { desde: 0.4 } } }
+    await Promise.all([
+      c.pedir('/api/recortes'),
+      c.pedir('/api/recortes/estado', { video: '2-la-cifra' }),
+      c.post('/api/recortes', { video: '1-el-remate', recortes: guardado }),
+      c.pedir('/api/recortes/audios', { video: '1-el-remate' })
+    ])
+    const uno = (await c.pedir('/api/recortes')).cuerpo
+    assert.equal(uno.clips[0].desde, 0.4, 'manda lo que se guardó después')
+    const { cuerpo: dos } = await c.pedir('/api/recortes', { video: '2-la-cifra' })
+    assert.equal(dos.clips[0].desde, 0.5)
+    assert.equal(dos.formato, 'horizontal')
+    // El golpe empezaba 0,2 s dentro del segundo (el primero dura 0,8).
+    assert.deepEqual(
+      dos.audios.map((a: { src: string; en: number }) => [a.src, Math.round(a.en * 10) / 10]),
+      [['audio/golpe.wav', 0.2]]
+    )
+    assert.deepEqual(dos.textos, [])
+    assert.equal(readFileSync(c.editor('2-la-cifra', 'audio', 'golpe.wav'), 'utf8'), 'golpe')
+    assert.ok(!existsSync(c.editor('1-el-remate', 'audio')), 'cada uno, solo sus medios')
+    assert.equal(huella(join(c.dir, 'recortes.json')), antes, 'lo de antes se queda como estaba')
+  } finally {
+    await c.cerrar()
+  }
+})
+
+test('la copia sin editar de un export de la carpeta entera pasa al video que escribió (#351)', {
+  skip: !hayFfmpeg
+}, async () => {
+  const c = await dosVideos()
+  try {
+    // Como la dejaba el export que unía los dos encima del primero.
+    const rev = join(c.dir, 'revision')
+    mkdirSync(rev)
+    const original = huella(c.uno)
+    const [t1, t2] = [statSync(c.uno).mtimeMs, statSync(c.dos).mtimeMs]
+    copyFileSync(c.uno, join(rev, 'maestro-01.mp4'))
+    copyFileSync(c.dos, join(rev, 'maestro-02.mp4'))
+    await mp4De(c.uno, 'green')
+    const fuente = (nombre: string, origen: string, n: number, origenMtime: number) => ({
+      ...{ nombre, origen, origenMtime },
+      maestro: join('revision', `maestro-0${n}.mp4`)
+    })
+    writeFileSync(
+      join(rev, 'maestro.json'),
+      JSON.stringify({
+        modo: 'post',
+        salida: c.uno,
+        exportadoMtime: statSync(c.uno).mtimeMs,
+        fuentes: [fuente('1-el-remate', c.uno, 1, t1), fuente('2-la-cifra', c.dos, 2, t2)]
+      })
+    )
+    const { cuerpo: d } = await c.pedir('/api/recortes')
+    assert.equal(huella(d.clips[0].ruta), original, 'el Editor vuelve a partir del original')
+    assert.equal((await c.pedir('/api/recortes', { video: '2-la-cifra' })).cuerpo.clips[0].ruta, conBarras(c.dos))
+    await c.exportar('1-el-remate')
+    assert.equal(huella(c.uno), original)
+  } finally {
+    await c.cerrar()
+  }
+})
+
+test('un MP4 editado solo conserva su edición cuando a su lado aparece otro (#351)', { skip: !hayFfmpeg }, async () => {
+  const c = await dosVideos()
+  try {
+    const out = join(c.dir, 'out')
+    rmSync(join(out, 'redes'), { recursive: true })
+    await mp4De(join(out, 'final.mp4'), 'red')
+    const r = await c.post('/api/recortes', { recortes: { version: 2, clips: { 'video-01': { desde: 0.3 } } } })
+    assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+    const solo = (await c.pedir('/api/recortes')).cuerpo
+    assert.deepEqual([solo.video, solo.videos, solo.clips[0].nombre], [undefined, undefined, 'video-01'])
+    assert.ok(!existsSync(join(c.dir, 'editor')), 'uno solo sigue como siempre')
+    assert.equal((await c.pedir('/api/recortes', { video: 'final' })).status, 404)
+
+    await new Promise((listo) => setTimeout(listo, 50))
+    await mp4De(join(out, 'final-2.mp4'), 'blue')
+    const { cuerpo: d } = await c.pedir('/api/recortes', { video: 'final' })
+    assert.deepEqual([d.clips[0].nombre, d.clips[0].desde], ['final', 0.3])
+    assert.equal((await c.pedir('/api/recortes', { video: 'final-2' })).cuerpo.clips[0].desde, 0)
+  } finally {
+    await c.cerrar()
+  }
+})
+
+test('un video borrado sale del selector, y su edición vuelve si él vuelve (#351)', { skip: !hayFfmpeg }, async () => {
+  const c = await dosVideos()
+  try {
+    const recortes = { version: 2, clips: { '2-la-cifra': { desde: 0.5 } } }
+    assert.equal((await c.post('/api/recortes', { video: '2-la-cifra', recortes })).status, 200)
+    await c.exportar('2-la-cifra')
+    const [rojo, azul] = [huella(c.uno), readFileSync(c.dos)]
+    rmSync(c.dos)
+    // Queda uno, sin nada suyo: se abre como cualquier proyecto de un MP4.
+    assert.equal((await c.pedir('/api/recortes')).cuerpo.videos, undefined)
+    for (const [ruta, datos] of [
+      ['/api/recortes', { recortes }],
+      ['/api/recortes/rearmar', {}]
+    ] as const) {
+      assert.equal((await c.post(ruta, { video: '2-la-cifra', ...datos })).status, 404)
+      assert.equal((await c.post(ruta, { proyecto: c.editor('2-la-cifra'), ...datos })).status, 404)
+    }
+    assert.equal(huella(c.uno), rojo)
+    assert.ok(!existsSync(c.dos), 'su copia sin editar no se escribe en ningún sitio')
+
+    writeFileSync(c.dos, azul)
+    const { cuerpo: d } = await c.pedir('/api/recortes', { video: '2-la-cifra' })
+    assert.equal(d.clips[0].desde, 0.5)
+
+    // Si el que se va es el otro, este sigue con lo suyo.
+    rmSync(c.uno)
+    const { cuerpo: queda } = await c.pedir('/api/recortes')
+    assert.deepEqual([queda.video, queda.videos.length, queda.clips[0].desde], ['2-la-cifra', 1, 0.5])
+  } finally {
+    await c.cerrar()
+  }
+})
+
+test('una carpeta `editor` del propio estilo no cambia nada (#351)', { skip: !hayFfmpeg }, async () => {
+  const c = await dosVideos()
+  try {
+    rmSync(c.dos)
+    mkdirSync(c.editor('1-el-remate'), { recursive: true })
+    writeFileSync(c.editor('1-el-remate', 'notas.txt'), 'del estilo')
+    const { cuerpo: d } = await c.pedir('/api/recortes')
+    assert.deepEqual([d.videos, d.proyecto], [undefined, c.dir])
+  } finally {
+    await c.cerrar()
   }
 })
 
@@ -1143,8 +1378,49 @@ test('el render que pide el Editor: final.py recibe HERMIT_RENDER=editor, y el e
       assert.equal(d.modo, 'post')
       assert.equal(d.clips.length, 1)
       assert.match(d.clips[0].ruta, /revision\/maestro-01\.mp4$/)
-      assert.equal(d.exportNegado, undefined)
     })
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
+test('exportar dos veces un MP4 terminado no pierde su copia sin editar; un render nuevo del estilo sí la cambia', {
+  skip: !hayFfmpeg
+}, async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-maestro-'))
+  const dir = join(trabajo, 'episodio')
+  mkdirSync(join(dir, 'out'), { recursive: true })
+  const video = join(dir, 'out', 'el-diff-final.mp4')
+  await mp4De(video, 'red')
+  const original = huella(video)
+  const p = await apiPost('video-el-diff', trabajo)
+  // El `unir.py` de esta prueba deja en la salida otra cosa que la fuente, como un export con recortes.
+  const unir = join(p.app, 'skills', 'video-base', 'scripts', 'unir.py')
+  writeFileSync(unir, `${readFileSync(unir, 'utf8')}    open(a[a.index("--salida") + 1], "ab").write(b"editado")\n`)
+  const exportar = async () => {
+    const r = await fetch(`${p.base}/api/recortes/rearmar`, { method: 'POST', body: JSON.stringify({ proyecto: dir }) })
+    assert.equal(r.status, 200, await r.text())
+    let e: { estado?: string } = { estado: 'corriendo' }
+    for (let i = 0; i < 150 && e.estado === 'corriendo'; i++) {
+      await new Promise((listo) => setTimeout(listo, 100))
+      e = await (await fetch(`${p.base}/api/recortes/estado?proyecto=${encodeURIComponent(dir)}`)).json()
+    }
+    assert.equal(e.estado, 'listo', JSON.stringify(e))
+    return huella(join(dir, 'revision', 'maestro-01.mp4'))
+  }
+  try {
+    assert.equal(await exportar(), original)
+    const exportado = huella(video)
+    assert.notEqual(exportado, original)
+    assert.equal(await exportar(), original, 'la segunda exportación parte del original')
+    assert.equal(await exportar(), original, 'y la tercera')
+    assert.equal(huella(video), exportado, 'lo editado no se aplica encima de lo ya editado')
+    // El estilo vuelve a hacer el video: ese es el original nuevo.
+    await mp4De(video, 'blue')
+    const nuevo = huella(video)
+    assert.equal(await exportar(), nuevo)
+    assert.equal(await exportar(), nuevo)
   } finally {
     await p.cerrar()
     rmSync(trabajo, { recursive: true, force: true })
@@ -2098,7 +2374,6 @@ test('un proyecto armado a mano y ya afectado se abre limpio, con lo de la perso
       d.cuerpo.clips.map((c: { nombre: string }) => c.nombre),
       ['imagen-1']
     )
-    assert.equal(d.cuerpo.exportNegado, undefined)
     // El texto estaba medio segundo dentro de la foto, y ahí sigue.
     assert.deepEqual([d.cuerpo.textos[0].desde, d.cuerpo.textos[0].hasta], [0.5, 1.5])
     const doc = JSON.parse(readFileSync(join(dir, 'recortes.json'), 'utf8'))
