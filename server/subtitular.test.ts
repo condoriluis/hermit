@@ -24,6 +24,7 @@ test('Auto-subtítulos no pisa la transcripción que otro estilo dejó en revisi
       'import importlib.util, subprocess, sys, types',
       'falso = types.ModuleType("hermit")',
       'falso.transcribir = lambda wav: {"idioma": "es", "segmentos": [{"start": 0, "end": 2, "text": " hola "}]}',
+      'falso.ffmpeg = None',
       'sys.modules["hermit"] = falso',
       'subprocess.run = lambda *a, **k: types.SimpleNamespace(stdout="1.0", returncode=0)',
       `spec = importlib.util.spec_from_file_location("subtitular", ${JSON.stringify(script)})`,

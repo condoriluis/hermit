@@ -16,11 +16,12 @@
  * - **Armar a mano** (Spec 15.I): `importarMedio` también guarda videos en `videos/` y fotos en `imagenes/` (el mismo
  *   tope, y ffprobe dice si son de verdad y, de un video, su tamaño y sus cuadros por segundo), y una foto de «Mis
  *   imágenes» se copia por contenido a `imagenes/` (`copiarImagenAlProyecto`). La limpieza guarda la que nombra una
- *   fuente o una imagen encima (Spec 15.J1) de `recortes.json`.
+ *   fuente o una imagen encima (Spec 15.J1) de `recortes.json`, y las que mandó «Usar en video»
+ *   (`server/recortes/enviadas.ts`).
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { copyFile, open, readdir, rename, rm, unlink } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { basename, extname, join, relative, sep } from 'node:path'
@@ -29,22 +30,20 @@ import type { MedioImportado } from '../shared/recortes.ts'
 import { nombreAdjunto } from './agent.ts'
 import { guardarCuerpo } from './http.ts'
 import { duracion } from './medios.ts'
+import { CARPETA_IMAGENES, leerEnviadas, PATRON_COPIA_IMAGEN } from './recortes/enviadas.ts'
 import { SKILLS } from './skills.ts'
 import { subirPista } from './video-de-imagen.ts'
 
 /** Las copias del panel en `audio/`: `medio-` y 16 cifras hexadecimales del contenido. */
 const PATRON_COPIA = /^medio-[0-9a-f]{16}\.(mp3|wav|m4a|aac|ogg|flac)$/i
-/** Las copias de «Mis imágenes» en `imagenes/`, con el mismo nombre de contenido. */
-const PATRON_COPIA_IMAGEN = /^medio-[0-9a-f]{16}\.(png|jpe?g|webp)$/i
-/** Las carpetas del proyecto donde caen las copias y lo importado: los audios, las fotos y los videos. */
+/** Las carpetas del proyecto donde caen las copias y lo importado, además de `CARPETA_IMAGENES`: los audios y los videos. */
 const CARPETA_AUDIO = 'audio'
-const CARPETA_IMAGENES = 'imagenes'
 const CARPETA_VIDEOS = 'videos'
 /** Lo que se importa a la pista principal (lo que el navegador reproduce y FFmpeg abre), por extensión. */
 const EXT_VIDEO_IMPORTAR = new Set(['.mp4', '.mov', '.webm'])
 const EXT_IMAGEN_IMPORTAR = new Set(['.png', '.jpg', '.jpeg', '.webp'])
 /** El tope de lo importado: el mismo de una pista de música (`subirPista`). */
-const MAX_IMPORTAR = 100_000_000
+export const MAX_IMPORTAR = 100_000_000
 /** Las carpetas de las skills que guardan sonidos. */
 const CARPETAS_SONIDO = new Set(['sfx', 'sonidos', 'banco'])
 /** Los dos WAV sin licencia documentada (decisión 3 de la Spec 15): fuera, y con ellos cualquier copia suya. */
@@ -293,18 +292,21 @@ export async function copiarAlProyecto(proyecto: string, origen: string, nombre:
 /**
  * Copia una foto de «Mis imágenes» a `imagenes/` del proyecto, como la música: con el nombre de su contenido, una sola
  * vez aunque se añada dos. Así la fuente que la usa es del proyecto y el export no depende de la galería.
+ * `ext`: la extensión de la copia, si la de `origen` no dice lo que es.
  */
 export async function copiarImagenAlProyecto(
   proyecto: string,
   origen: string,
-  nombre: string
+  nombre: string,
+  ext = extname(origen)
 ): Promise<{ nombre: string; src: string }> {
   const archivo = await copiaPorContenido(
     proyecto,
     CARPETA_IMAGENES,
     origen,
     PATRON_COPIA_IMAGEN,
-    'Formato de imagen no admitido.'
+    'Formato de imagen no admitido.',
+    ext
   )
   return { nombre, src: `${CARPETA_IMAGENES}/${archivo}` }
 }
@@ -318,9 +320,10 @@ async function copiaPorContenido(
   carpeta: string,
   origen: string,
   patron: RegExp,
-  noAdmitido: string
+  noAdmitido: string,
+  ext = extname(origen)
 ): Promise<string> {
-  const archivo = `medio-${(await hashDe(origen)).slice(0, 16)}${extname(origen).toLowerCase()}`
+  const archivo = `medio-${(await hashDe(origen)).slice(0, 16)}${ext.toLowerCase()}`
   if (!patron.test(archivo)) throw new Error(noAdmitido)
   const dir = join(proyecto, carpeta)
   mkdirSync(dir, { recursive: true })
@@ -380,7 +383,7 @@ export function conNombresDeCopias<T extends { nombre: string; src: string }>(pr
 }
 
 /**
- * Borra las copias del panel que `recortes.json` no usa. Solo se llama al abrir el proyecto (no hay
+ * Borra las copias del panel que `recortes.json` no usa, menos las que mandó «Usar en video». Solo se llama al abrir el proyecto (no hay
  * historial de deshacer que pueda volver a pedirlas). Devuelve los archivos borrados.
  */
 export async function limpiarCopias(proyecto: string): Promise<string[]> {
@@ -395,8 +398,10 @@ export async function limpiarCopias(proyecto: string): Promise<string[]> {
   for (const { dir, patron } of carpetas)
     for (const f of readdirSync(dir)) {
       if (!patron.test(f) || usadas.has(nombreDe(f))) continue
+      // Se mira y se borra sin soltar el hilo: una que se manda mientras tanto no se queda apuntada y sin copia.
+      if (Object.hasOwn(leerEnviadas(proyecto), f)) continue
       try {
-        await unlink(join(dir, f))
+        unlinkSync(join(dir, f))
         borradas.push(f)
       } catch {}
     }
@@ -486,7 +491,7 @@ const cuadrosPorSegundo = (fraccion: unknown): number | undefined => {
  * La imagen del archivo según ffprobe: el tamaño y los cuadros por segundo de su primera pista de video, y lo que dura.
  * Una foto también es una pista de video para ffprobe (un cuadro). `undefined` si no tiene imagen: no es video ni foto.
  */
-async function medirImagen(
+export async function medirImagen(
   ruta: string
 ): Promise<{ ancho: number; alto: number; fps?: number; duracion: number } | undefined> {
   try {

@@ -16,11 +16,13 @@ import json
 import subprocess
 import sys
 from html import escape
+from pathlib import Path
 
-from comun import PROYECTO, SKILL
-import declaracion  # de video-base, que comun.py pone en sys.path: las capas en la forma del contrato
-from momentos import guardar  # de video-base: un JSON entero o nada, en el mismo formato de siempre
-from pistas import a_public  # de video-base: el audio de la línea de tiempo, copiado a public/sonido/
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import PROYECTO, SKILL  # noqa: E402
+import declaracion  # noqa: E402  de video-base, que comun.py pone en sys.path: las capas en la forma del contrato
+from momentos import guardar  # noqa: E402  de video-base: un JSON entero o nada, en el mismo formato de siempre
+from pistas import a_public  # noqa: E402  de video-base: el audio de la línea de tiempo, copiado a public/sonido/
 
 
 def cajas(horizontal: bool) -> dict:

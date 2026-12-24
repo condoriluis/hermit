@@ -19,6 +19,10 @@ import sys
 import time
 from pathlib import Path
 
+# Hermit lo corre con -I, que no busca en la carpeta del script.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from disco import guardar_json  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 MODELO = Path(__file__).resolve().parents[1] / "assets" / "models" / "face_detection_yunet.onnx"
 
@@ -135,7 +139,7 @@ def main() -> None:
     datos = {"video": str(a.video), "fps_muestra": a.fps, "ancho": ancho, "alto": alto,
              "rango": [round(a.desde, 2), round(hasta, 2)], "muestras": muestras}
     salida = a.video.with_suffix(".caras.json")
-    salida.write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+    guardar_json(salida, datos, indent=None, salto=False)
 
     con_cara = sum(1 for m in muestras if m["caras"])
     grandes = sum(1 for m in muestras if any(c["h"] > 0.15 * alto for c in m["caras"]))

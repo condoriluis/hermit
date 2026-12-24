@@ -22,6 +22,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Al final de la ruta, como en comun.py: los scripts de esta skill ganan a los de igual nombre de la base.
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 
@@ -66,8 +70,7 @@ def main() -> None:
         filas = re.sub(r"\bfuentes([\\/])", r"fuentes\1plan\1", (plan / "material.md").read_text(encoding="utf8"))
         (raiz / "fuentes" / "plan-material.md").write_text(filas, encoding="utf8")
 
-    (raiz / "short.json").write_text(json.dumps({**mio, "plan": str(plan), "de": len(shorts)}, ensure_ascii=False, indent=1),
-                                      encoding="utf8")
+    guardar_json(raiz / "short.json", {**mio, "plan": str(plan), "de": len(shorts)}, salto=False)
     print(f"{sid} de {len(shorts)}: {mio['smp']}")
     for p in mio.get("puntos", []):
         print(f"  - {p}")

@@ -15,9 +15,12 @@ nueva, la primera vez se instala (unos minutos).
 import argparse
 import json
 import shutil
+import sys
 from pathlib import Path
 
-from comun import PLANTILLA, enlazar_modulos
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import PLANTILLA, enlazar_modulos  # noqa: E402
+from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
 
 CARPETAS = [
     "fuentes/tema", "fuentes/estilo", "fuentes/voz", "fuentes/scripts",
@@ -43,7 +46,7 @@ def main() -> None:
     shutil.copytree(PLANTILLA, destino, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "node_modules", "vivo.js"))
     for c in CARPETAS:
         (destino / c).mkdir(parents=True, exist_ok=True)
-    (destino / "src" / "formato.json").write_text(json.dumps({"formato": a.formato}) + "\n", encoding="utf8")
+    guardar_json(destino / "src" / "formato.json", {"formato": a.formato}, indent=None)
     # El atajo de revisión llama al script de la skill: va con su ruta, que no depende de ~/.claude/skills.
     atajo = destino / "revisar.mjs"
     atajo.write_text(atajo.read_text(encoding="utf8").replace("const SKILL = null;", f"const SKILL = {json.dumps(PLANTILLA.parent.as_posix())};"),
@@ -55,8 +58,7 @@ def main() -> None:
             raise SystemExit(f"no hay marcas/{a.marca}.json en la carpeta de trabajo (hay: "
                              f"{', '.join(f.stem for f in (Path.cwd() / 'marcas').glob('*.json')) or 'ninguna'})")
         datos = json.loads(elegida.read_text(encoding="utf8"))
-        (destino / "src" / "marca.json").write_text(json.dumps({**datos, "marca": elegida.stem}, ensure_ascii=False, indent=2) + "\n",
-                                                   encoding="utf8")
+        guardar_json(destino / "src" / "marca.json", {**datos, "marca": elegida.stem}, indent=2)
     elif (Path.cwd() / "marca.json").exists():
         shutil.copy2(Path.cwd() / "marca.json", destino / "src" / "marca.json")
     else:

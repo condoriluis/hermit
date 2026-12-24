@@ -7,10 +7,11 @@ import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync } from 
 import { basename, extname, join } from 'node:path'
 import { z } from 'zod'
 import { nombreAdjunto } from '../agent.ts'
-import { imagenPieza, TYPES } from '../etapas.ts'
+import { imagenPieza } from '../etapas.ts'
 import { cuerpo as body, guardarCuerpo, json as send } from '../http.ts'
 import type { Ruta } from '../rutas.ts'
-import type { Contexto } from './tabla.ts'
+import { TYPES } from '../servir.ts'
+import type { Contexto } from './contexto.ts'
 
 /** Un adjunto solo se enseña si es una imagen, un audio o un video; lo demás, un SVG incluido, se descarga. */
 const SE_ENSENA = /^(image\/(?!svg)|audio\/|video\/)/

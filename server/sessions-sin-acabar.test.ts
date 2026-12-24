@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import type { AgentEvent, Card } from '../shared/types.ts'
 import type { AgentOptions } from './agent.ts'
-import { esperaDe, queFalta, traeArchivo, type Espera } from './etapas.ts'
+import { type Espera, traeArchivo } from './espera.ts'
+import { esperaDe, queFalta } from './etapas.ts'
 import { Sessions } from './sessions.ts'
 
 /** Un hilo con un agente de mentira, el reloj a mano y lo que le falta a su video en `falta`. */
@@ -24,7 +25,13 @@ function preparar(t: test.TestContext, model = 'codex:gpt-prueba') {
     () => {},
     (opts) => {
       emitir = opts.onEvent
-      return { send: (texto: string) => void mandados.push(texto), steer() {}, compact() {}, async interrupt() {}, close() {} }
+      return {
+        send: (texto: string) => void mandados.push(texto),
+        steer() {},
+        compact() {},
+        async interrupt() {},
+        close() {}
+      }
     },
     () => h.falta
   )
@@ -128,7 +135,9 @@ test('queFalta lee lo que falta de las etapas de la card, salvo lo que espera al
     ]
   } as unknown as Card
   const meta = { cwd: dir } as Parameters<typeof queFalta>[0]
-  const poner = (ruta: string) => (mkdirSync(join(dir, ruta, '..'), { recursive: true }), writeFileSync(join(dir, ruta), 'x'))
+  const poner = (ruta: string) => (
+    mkdirSync(join(dir, ruta, '..'), { recursive: true }), writeFileSync(join(dir, ruta), 'x')
+  )
   poner('guion.md')
   // Espera tu voz: no le falta nada que pueda hacer el agente.
   assert.deepEqual(queFalta(meta, card), [])
@@ -196,7 +205,13 @@ test('sin el archivo que espera su etapa no abre un turno nuevo; sí con la ruta
     () => {},
     (opts) => {
       emitir = opts.onEvent
-      return { send: (texto: string) => void mandados.push(texto), steer() {}, compact() {}, async interrupt() {}, close() {} }
+      return {
+        send: (texto: string) => void mandados.push(texto),
+        steer() {},
+        compact() {},
+        async interrupt() {},
+        close() {}
+      }
     },
     () => [],
     () => espera

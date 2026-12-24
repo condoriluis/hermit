@@ -125,7 +125,8 @@ def sintetizar(duracion: float, salida: Path, semilla: int = 11) -> None:
     wavfile.write(str(salida), SR, (x * 32767).astype(np.int16))
 
 
-def ffmpeg(*args: str) -> str:
+def ffmpeg_salida(*args: str) -> str:
+    """FFmpeg, devolviendo lo que dice (ahí van las medidas); si falla, sale con el final del error."""
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-y", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         sys.exit(f"✗ FFmpeg falló:\n{r.stderr[-2000:]}")
@@ -134,7 +135,7 @@ def ffmpeg(*args: str) -> str:
 
 def sonoridad(archivo: Path) -> tuple[float, float]:
     """LUFS integrados y true peak (dBTP), con `ebur128` como `comprobar.mjs`."""
-    err = ffmpeg("-i", str(archivo), "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-")
+    err = ffmpeg_salida("-i", str(archivo), "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-")
     resumen = err[err.rfind("Summary:"):]
     i = re.search(r"I:\s+(-?[\d.]+|-inf) LUFS", resumen)
     tp = re.search(r"Peak:\s+(-?[\d.]+|-inf) dBFS", resumen)
@@ -172,7 +173,7 @@ def poner(video: Path, pista: Path | None, bajo: float) -> None:
     with tempfile.TemporaryDirectory(prefix="hermit-musica-") as d:
         tmp = Path(d)
         voz = tmp / "voz.wav"
-        ffmpeg("-v", "error", "-i", str(video), "-map", "0:a:0", "-ar", str(SR), "-ac", "2", "-c:a", "pcm_f32le", str(voz))
+        ffmpeg_salida("-v", "error", "-i", str(video), "-map", "0:a:0", "-ar", str(SR), "-ac", "2", "-c:a", "pcm_f32le", str(voz))
         if sintetizada:
             pista = tmp / "musica.wav"
             sintetizar(dur, pista)
@@ -192,8 +193,8 @@ def poner(video: Path, pista: Path | None, bajo: float) -> None:
             "[v][md]amix=inputs=2:duration=first:normalize=0[a]"
         )
         mezcla = tmp / "mezcla.wav"
-        ffmpeg("-v", "error", "-i", str(voz), "-stream_loop", "-1", "-i", str(pista), "-filter_complex", filtros, "-map", "[a]",
-               "-c:a", "pcm_f32le", str(mezcla))
+        ffmpeg_salida("-v", "error", "-i", str(voz), "-stream_loop", "-1", "-i", str(pista), "-filter_complex", filtros, "-map", "[a]",
+                      "-c:a", "pcm_f32le", str(mezcla))
         master = tmp / "master.wav"
         # −1,5 y no −1: el AAC sube el true peak unas décimas.
         r = subprocess.run(["node", str(AQUI / "masterizar.mjs"), str(mezcla), str(master), "--lufs", "-14", "--pico", "-1.5"],
@@ -202,9 +203,9 @@ def poner(video: Path, pista: Path | None, bajo: float) -> None:
             sys.exit(f"✗ masterizar.mjs:\n{r.stdout}{r.stderr}")
         salida = video.with_name(f".{video.stem}.musica.mp4")
         try:
-            ffmpeg("-v", "error", "-i", str(video), "-i", str(master), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-                   "-c:a", "aac", "-b:a", "320k", "-map_metadata", "0", "-metadata:s:a:0", f"handler_name={MARCA}",
-                   "-movflags", "+faststart", str(salida))
+            ffmpeg_salida("-v", "error", "-i", str(video), "-i", str(master), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+                          "-c:a", "aac", "-b:a", "320k", "-map_metadata", "0", "-metadata:s:a:0", f"handler_name={MARCA}",
+                          "-movflags", "+faststart", str(salida))
             reemplazar(salida, video)
         finally:
             salida.unlink(missing_ok=True)

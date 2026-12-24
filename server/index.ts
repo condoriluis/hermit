@@ -38,6 +38,7 @@ import { imagenCodex } from './imagen-codex.ts' // imágenes con ChatGPT, para e
 import { quitarFondo } from './flow/recorte.ts' // «Quitar fondo» del editor de imágenes
 import { prepararPrompt } from './prompt-imagen.ts' // el agente de «Prompt» del estudio de Imágenes
 import { pendientes } from './borrar-hilo.ts'
+import { iniciarImagenes } from './papelera-imagenes.ts' // borrar imágenes con deshacer, y sus nombres
 import { youtube } from './youtube.ts'
 import { peticionDeConfianza, puerta } from './origen.ts'
 import { actualizarYtDlp, BANDERAS, instalandoAlgo, pythonHermitEntero, rutaPythonHermit } from './requisitos.ts'
@@ -54,7 +55,8 @@ import { interfaz } from './interfaz.ts'
 import { cargarPreciosCodex } from './precios.ts'
 import { rutaPython } from './medios.ts'
 import { despachar } from './rutas.ts' // las rutas de /api, en orden
-import { type Contexto, tabla } from './rutas/tabla.ts'
+import type { Contexto } from './rutas/contexto.ts'
+import { tabla } from './rutas/tabla.ts'
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // La versión de la app, para la barra de estado. Si el package.json no está (un empaquetado raro), no se muestra.
@@ -231,6 +233,14 @@ const generarFlow = flow(APP, narrar.google, {
 // Lo que quedó apartado para borrar (`server/borrar-hilo.ts`) y no se pudo (un archivo en uso): se reintenta al arrancar.
 const porBorrar = pendientes(join(APP, 'data', 'por-borrar.json'))
 void porBorrar.reintentar()
+// Las imágenes que quedaron apartadas para «Deshacer» (`server/papelera-imagenes.ts`) cuando Hermit se cerró o se cayó:
+// a la papelera del sistema. Las del estudio y las de las cards que hacen imágenes.
+void iniciarImagenes(APP, [
+  join(APP, 'data', 'imagenes'),
+  ...cards()
+    .filter((c) => c.produce === 'imagen')
+    .map((c) => c.cwd)
+])
 
 // Si el agente (o tú) edita cards.json o «Nuevo estilo» hizo uno, las cards se actualizan solas.
 vigilarCards(broadcast)

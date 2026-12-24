@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import test from 'node:test'
 import { despachar, encontrar, type Ruta } from './rutas.ts'
-import { type Contexto, tabla } from './rutas/tabla.ts'
+import type { Contexto } from './rutas/contexto.ts'
+import { tabla } from './rutas/tabla.ts'
 
 /**
  * Las rutas de `/api` que contestaba `api()` en `server/index.ts` (Spec 4.A, #3), sacadas de su código antes de moverlas

@@ -5,7 +5,7 @@ import { textoAHtml } from '../../shared/html.ts'
 import { fechaRitmo } from '../../shared/ritmo.ts'
 import { huella } from '../disco.ts'
 import { leer } from '../opciones.ts'
-import type { ModuloRed, Sesion } from './index.ts'
+import type { ModuloRed, Sesion } from './modulo.ts'
 import { hayNube, NUBE, nube, subir } from './nube.ts'
 
 /**
