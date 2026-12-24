@@ -671,7 +671,9 @@ function marcarListo() {
  * el servidor se cayó tres veces seguidas.
  */
 function termino(codigo: number | null) {
-  servidor = undefined
+  // Fuera de Windows su grupo sigue mientras quede alguien dentro (un agente, un render): se corta también.
+  if (WINDOWS) servidor = undefined
+  else detener()
   if (saliendo || cierre.cerrando()) return
   if (codigo === 0) {
     marcarListo()
@@ -698,7 +700,12 @@ function termino(codigo: number | null) {
   salir()
 }
 
-/** El servidor y lo que lanzó (start.mjs, los agentes, el radar…). */
+/**
+ * El servidor y lo que lanzó (start.mjs, los agentes, el radar…). Se corta cuando el servidor ya contestó que cerró en
+ * orden, pero antes de que salga: en Windows, `taskkill /T` busca a los hijos desde su padre, y sin él vivo un render
+ * quedaría suelto. En Mac y Linux da igual quién salga antes: el grupo dura mientras quede alguien dentro. Los exports
+ * tienen su propio grupo, y los para el servidor al cerrar (`cerrar` de `server/index.ts`).
+ */
 function detener(senal: NodeJS.Signals = 'SIGTERM') {
   const pid = servidor?.pid
   servidor = undefined
