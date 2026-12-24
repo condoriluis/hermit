@@ -22,6 +22,7 @@ import {
   type Lienzo,
   localOutDe,
   MascaraDisolver,
+  lineaVacia,
   paso,
   ponerFuente,
   audiosDeVoz,
@@ -571,8 +572,10 @@ export function posiciones(
       title: `${e.c.nombre} · ${fmt(e.c.duracion)} de clip, ${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,
       ...(fuente ? { tira: { ...fuente, segs: e.segs, reversa: e.reversa, congelarEn: e.congelarEn } } : {}),
       ...(badges ? { badge: badges } : {}),
-      // Su audio: enlazado (va con él) o separado (sus pistas se editan solas). Congelado no suena.
-      ...(e.congelarEn === undefined
+      // Una foto se ve en su bloque, repetida a lo largo, como la tira de un video (Spec 15.I).
+      ...(e.c.tipo === 'imagen' ? { foto: urlPieza(e.c.ruta, { t: e.c.mtime ?? 0 }) } : {}),
+      // Su audio: enlazado (va con él) o separado (sus pistas se editan solas). Congelado no suena, ni una foto.
+      ...(e.congelarEn === undefined && e.c.tipo !== 'imagen'
         ? { audio: { clip: e.c.nombre, estado: a?.audioSeparado ? ('separado' as const) : ('enlazado' as const) } }
         : {})
     }
@@ -891,6 +894,8 @@ export function MonitorRecortes(props: {
   )
   const progRef = useRef(prog)
   progRef.current = prog
+  // Con la línea vacía (el proyecto que se arma a mano, recién creado) no hay nada que exportar.
+  const vacia = lineaVacia(prog, props.audios ?? [], props.textos ?? [])
   // Dónde suena voz en el video, para el ducking de la música (`rangosDeVoz`, la regla del export).
   const rangosVoz = useMemo(
     () =>
@@ -1957,8 +1962,13 @@ export function MonitorRecortes(props: {
             </div>
             <button
               className="primary small rec-accion"
-              disabled={!!ocupado || corriendo || !!datos.exportNegado}
-              title={datos.exportNegado ?? 'Elegir formato, calidad y exportar el video o solo su audio'}
+              disabled={!!ocupado || corriendo || !!datos.exportNegado || vacia}
+              title={
+                datos.exportNegado ??
+                (vacia
+                  ? 'La línea de tiempo está vacía: añade un video, una foto o música'
+                  : 'Elegir formato, calidad y exportar el video o solo su audio')
+              }
               onClick={() => abrirExport()}
             >
               {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}

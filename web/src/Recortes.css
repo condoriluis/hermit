@@ -529,11 +529,12 @@
 .monitor > .monitor-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 
 /* El proyecto vacío (Spec 15.I): toda la línea de tiempo es donde se sueltan los primeros videos, fotos o música. */
-.linea-vacia { position: absolute; inset: 8px; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; border: 1.5px dashed var(--line-fuerte); border-radius: 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); color: var(--muted); text-align: center; font-size: 12px; }
+/* Opaca y sobre toda la línea: las filas vacías de debajo no se asoman. El borde punteado va por dentro. */
+.linea-vacia { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; background: var(--panel); outline: 1.5px dashed var(--line-fuerte); outline-offset: -10px; border-radius: 0; color: var(--muted); text-align: center; font-size: 12px; }
 .linea-vacia > .ico { width: 26px; height: 26px; color: var(--accent); }
 .linea-vacia > b { color: var(--text); font-size: 14px; font-weight: 650; }
 .linea-vacia > .primary { margin-top: 6px; padding: 7px 18px; font-size: 12.5px; }
-.linea-vacia.encima { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); }
+.linea-vacia.encima { outline-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); }
 
 /* Empezar un video manual (`AppNuevo.tsx`, Spec 15.I): el nombre y la forma, con su icono, en el diálogo de la card. */
 .manual-dialogo { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
@@ -552,3 +553,6 @@
 .manual-empezar { display: flex; justify-content: center; padding: 6px 0 14px; }
 .manual-empezar .primary { display: inline-flex; align-items: center; gap: 7px; }
 .manual-empezar .primary .ico { width: 15px; height: 15px; }
+
+/* La foto de un bloque de la pista principal: su imagen a lo alto del bloque, repetida a lo largo como una tira. */
+.clip-tira.clip-foto { background-size: auto 100%; background-repeat: repeat-x; background-position: left center; }
