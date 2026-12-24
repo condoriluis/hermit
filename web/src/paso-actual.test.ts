@@ -90,6 +90,16 @@ test('lo de un subagente que va por su cuenta no es el paso del agente', () => {
   )
 })
 
+test('la lista de lo que cambió en la carpeta no toca ni las filas ni el paso', () => {
+  const cambios: AgentEvent = { t: 'cambios', turno: 2, lista: [{ ruta: 'clips/esc-01.mp4', que: 'creado' }] }
+  const antes: AgentEvent[] = [USER, TURNO, tool('a', 'Read', { file_path: '/p/v/a.md' }), fin('a')]
+  const acaba: AgentEvent = { t: 'turn_end', at: 2, ok: true }
+  assert.deepEqual(buildTimeline([...antes, acaba, cambios]), buildTimeline([...antes, acaba]))
+  // Llega tarde, con el turno siguiente ya en marcha.
+  const sigue = [acaba, USER, TURNO, tool('b', 'Grep', { pattern: 'x' })]
+  assert.equal(paso(...antes.slice(2), ...sigue, cambios).hace, 'Buscando')
+})
+
 test('un comando se dice sin enseñarlo: lo que el agente dice que hace, o el archivo que corre', () => {
   const con = (input: object) => paso(tool('a', 'Bash', input))
   assert.equal(con({ command: 'python x/unir.py --todo', description: 'Une los clips' }).que, 'Une los clips')
