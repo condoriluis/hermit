@@ -35,7 +35,13 @@ const ESPERA = 3000
 
 const plural = (n: number, uno: string, varios: string) => (n === 1 ? `1 ${uno}` : `${n} ${varios}`)
 
-export function useAvisos(p: { sessions: SessionMeta[]; cards: Card[]; openId: string | null; sinVer: number; abrir(id: string): void }) {
+export function useAvisos(p: {
+  sessions: SessionMeta[]
+  cards: Card[]
+  openId: string | null
+  sinVer: number
+  abrir(id: string): void
+}) {
   const ultimo = useRef(p)
   ultimo.current = p
   // Si trabajaba cada hilo (por su id) y cada lote (`lote:<id>`) la última vez que se miró.
@@ -79,7 +85,15 @@ export function useAvisos(p: { sessions: SessionMeta[]; cards: Card[]; openId: s
 type Nota = { titulo: string; cuerpo: string; abre?: string; ids: string[] }
 
 /** Lo que dejó de trabajar hace un momento: si sigue quieto y no lo estás mirando, se avisa. */
-function repasar(claves: string[], { sessions, cards, openId, abrir }: { sessions: SessionMeta[]; cards: Card[]; openId: string | null; abrir(id: string): void }) {
+function repasar(
+  claves: string[],
+  {
+    sessions,
+    cards,
+    openId,
+    abrir
+  }: { sessions: SessionMeta[]; cards: Card[]; openId: string | null; abrir(id: string): void }
+) {
   const mirando = (ids: string[]) => document.hasFocus() && !!openId && ids.includes(openId)
   const notas: Nota[] = []
   // Primero los lotes: el aviso de uno que acaba ya cuenta los errores de sus videos.
@@ -96,7 +110,9 @@ function repasar(claves: string[], { sessions, cards, openId, abrir }: { session
     const esperan = videos.filter((s) => s.pendiente).length
     const listos = videos.length - fallaron.length - esperan
     const partes = [
-      listos === videos.length ? `los ${listos} terminaron o te esperan` : listos && `${plural(listos, 'terminó o te espera', 'terminaron o te esperan')}`,
+      listos === videos.length
+        ? `los ${listos} terminaron o te esperan`
+        : listos && `${plural(listos, 'terminó o te espera', 'terminaron o te esperan')}`,
       fallaron.length && plural(fallaron.length, 'se detuvo con un error', 'se detuvieron con un error'),
       esperan && `${plural(esperan, 'espera', 'esperan')} a que sigas el lote`
     ].filter(Boolean)
@@ -115,7 +131,10 @@ function repasar(claves: string[], { sessions, cards, openId, abrir }: { session
     if (s.lote && (lotes.has(s.lote.id) || s.acaboBien !== false)) continue
     notas.push({
       titulo: s.title,
-      cuerpo: s.acaboBien === false ? `Se detuvo con un error.${s.lote ? ' El lote quedó en pausa.' : ''}` : 'Terminó y te espera.',
+      cuerpo:
+        s.acaboBien === false
+          ? `Se detuvo con un error.${s.lote ? ' El lote quedó en pausa.' : ''}`
+          : 'Terminó y te espera.',
       abre: s.id,
       ids: [s.id]
     })
@@ -126,12 +145,18 @@ function repasar(claves: string[], { sessions, cards, openId, abrir }: { session
   const nota =
     notas.length === 1
       ? notas[0]
-      : { titulo: `${notas.length} hilos te esperan`, cuerpo: notas.map((n) => n.titulo).join('\n'), abre: notas[0].abre, ids: notas.flatMap((n) => n.ids) }
+      : {
+          titulo: `${notas.length} hilos te esperan`,
+          cuerpo: notas.map((n) => n.titulo).join('\n'),
+          abre: notas[0].abre,
+          ids: notas.flatMap((n) => n.ids)
+        }
   void notificar(nota, abrir)
 }
 
 /** El anuncio más nuevo sin leer y posterior a `ultimo`, el último del que ya se avisó. La lista viene del más nuevo al más viejo. */
-export const anuncioPorAvisar = (avisos: AvisoComunidad[], ultimo: string) => avisos.find((a) => a.tipo === 'anuncio' && !a.leido && a.creado > ultimo)
+export const anuncioPorAvisar = (avisos: AvisoComunidad[], ultimo: string) =>
+  avisos.find((a) => a.tipo === 'anuncio' && !a.leido && a.creado > ultimo)
 
 /** Notificación y tono del anuncio nuevo, si lo hay. Esta computadora recuerda hasta cuál avisó; pulsarla abre el anuncio. */
 export function avisarAnuncio(avisos: AvisoComunidad[], abrir: (publicacion: string) => void) {
@@ -139,7 +164,10 @@ export function avisarAnuncio(avisos: AvisoComunidad[], abrir: (publicacion: str
   if (!a) return
   localStorage.setItem('avisos:anuncio', a.creado)
   if (encendido('sonido')) sonar()
-  void notificar({ titulo: `${a.de.nombre || 'Hermit'} publicó un anuncio`, cuerpo: a.sobre, abre: a.publicacion, ids: [] }, abrir)
+  void notificar(
+    { titulo: `${a.de.nombre || 'Hermit'} publicó un anuncio`, cuerpo: a.sobre, abre: a.publicacion, ids: [] },
+    abrir
+  )
 }
 
 /** Las notificaciones que siguen en la esquina de Windows, por cada hilo que nombran. */
