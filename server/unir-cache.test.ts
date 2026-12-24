@@ -13,8 +13,9 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { rutaPython } from './medios.ts'
 
 /*
@@ -916,6 +917,23 @@ test('con HEVC («Liviano») o una tasa, la portada no cambia el códec ni los a
   } finally {
     rmSync(portada, { force: true })
   }
+})
+
+test('ffmpeg.mjs dice con qué señal o código murió FFmpeg, aunque no escriba ningún error', {
+  skip: process.platform === 'win32' && 'el FFmpeg de mentira es un script de sh'
+}, () => {
+  const falso = mkdtempSync(join(carpeta, 'ffmpeg-falso-'))
+  const base = pathToFileURL(join(VIDEO_BASE, 'scripts', 'ffmpeg.mjs')).href
+  const errorCon = (guion: string) => {
+    writeFileSync(join(falso, 'ffmpeg'), `#!/bin/sh\n${guion}\n`, { mode: 0o755 })
+    const codigo = `import { ffmpeg } from ${JSON.stringify(base)}; try { ffmpeg([]) } catch (e) { console.log(e.message) }`
+    return spawnSync(process.execPath, ['--input-type=module', '-e', codigo], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${falso}${delimiter}${process.env.PATH}` }
+    }).stdout.trim()
+  }
+  assert.equal(errorCon('kill -SEGV $$'), 'FFmpeg falló (señal SIGSEGV):\nno escribió ningún error')
+  assert.equal(errorCon('echo roto >&2; exit 3'), 'FFmpeg falló (código 3):\nroto')
 })
 
 test('equipo.cjs codifica con los mismos argumentos que hermit.py (la medida y portada.mjs, como el export)', {
