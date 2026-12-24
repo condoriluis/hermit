@@ -154,7 +154,8 @@ export function crearLazo(descontar: () => number = () => 0): Lazo {
   total.enable()
   paso.enable()
   // Lo mismo en CPU del hilo: la que gastó entre dos vueltas de un reloj de 5 ms. Con la máquina ocupada, el sistema
-  // le quita el núcleo al hilo y el reloj llega tarde aunque el código no haga nada; la CPU que gastó no crece.
+  // le quita el núcleo al hilo y el reloj llega tarde aunque el código no haga nada; la CPU que gastó casi nunca crece
+  // (en una máquina virtual sí, a ratos: `cpuSostenida`).
   type Medida = { cpu: number; lanzar: number; pico?: Pico & { desde: number; hasta: number } }
   const cero: Medida = { cpu: 0, lanzar: 0 }
   let enPaso = { ...cero }
