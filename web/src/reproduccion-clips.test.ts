@@ -1247,8 +1247,91 @@ test('22.D2: Desvanecer acaba en el final del bloque también recortado, con cor
   }
 })
 
-test('22.D2: un video llena el cuadro como en el export: su recorte, `scale` hasta cubrirlo y `crop` al centro', () => {
-  const crops = [undefined, { x: 0.075, y: 0.075, w: 0.85, h: 0.85 }, { x: 0.2, y: 0, w: 0.4, h: 1 }]
+/** FFmpeg y ffprobe, para mirar lo que de verdad sale del grafo de `unir.py`. */
+const hayFfmpeg = !spawnSync('ffprobe', ['-version']).error && !spawnSync('ffmpeg', ['-version']).error
+
+/** Corre `codigo` en Python con `unir` importado y `entra` en `ENTRA`; devuelve el JSON que imprime. */
+function conUnir<T>(codigo: string, entra: unknown): T {
+  const scripts = join(import.meta.dirname, '..', '..', 'skills', 'video-base', 'scripts')
+  const cabeza =
+    'import json, re, subprocess, sys, tempfile\nfrom concurrent.futures import ThreadPoolExecutor\n' +
+    'from pathlib import Path\nsys.path.insert(0, sys.argv[1])\nimport unir\nENTRA = json.load(sys.stdin)\n'
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', cabeza + codigo, scripts], {
+    encoding: 'utf8',
+    input: JSON.stringify(entra),
+    maxBuffer: 64 * 1024 * 1024
+  })
+  assert.equal(r.status, 0, r.stderr)
+  return JSON.parse(r.stdout)
+}
+
+/**
+ * El pedazo `[x, y, ancho, alto]` que toma el `crop` de `unir.py` de una fuente de ese tamaño y formato: el filtro que
+ * escribe `unir`, corrido por FFmpeg sobre una imagen en la que cada píxel dice su sitio (módulo 16).
+ */
+const CROP_DEL_EXPORT = `
+def caso(c):
+    vw, vh, fmt, crop = c["vw"], c["vh"], c["fmt"], c["crop"]
+    m = unir.unir([Path("foto.png")], [[(0, 1)]], None, 1080, 1920, piezas_meta=[{"imagen": True, "crop": crop}])
+    f = re.search(r"\\]crop=[^,]*(iw[^,]*),scale=", ";".join(m.video[0]))
+    if not f:
+        return [0, 0, vw, vh]
+    sitio = "mod(X,16)*16+mod(Y,16)"
+    pinta = f"geq=r='{sitio}':g='{sitio}':b='{sitio}'" if fmt == "rgb24" else f"geq=lum='{sitio}':cb=128:cr=128"
+    vf = f"format={fmt},{pinta},{f[0][1:-len(',scale=')]},showinfo"
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "info", "-f", "lavfi", "-i", f"nullsrc=s={vw}x{vh}:d=0.04", "-vf", vf,
+                        "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True)
+    w, h = map(int, re.search(rb" s:(\\d+)x(\\d+) ", r.stderr).groups())
+    def cerca(resto, exacto):
+        return min((n for n in range(resto, 4096, 16)), key=lambda n: abs(n - exacto))
+    return [cerca(r.stdout[0] // 16, crop["x"] * vw), cerca(r.stdout[0] % 16, crop["y"] * vh), w, h]
+with ThreadPoolExecutor(4) as hilos:
+    print(json.dumps(list(hilos.map(caso, ENTRA))))
+`
+
+test('un recorte toma los mismos píxeles de la fuente que el `crop` de unir.py: videos, fotos y proxies', {
+  skip: !hayPython || !hayFfmpeg
+}, () => {
+  const crops = [
+    { x: 0, y: 0, w: 1, h: 1 },
+    { x: 0.075, y: 0.075, w: 0.85, h: 0.85 },
+    { x: 0.14, y: 0.14, w: 0.72, h: 0.72 },
+    { x: 0.03, y: 0.23, w: 0.72, h: 0.72 },
+    // `unir.py` no recorta menos de un 0,5 %, y no pasa del borde ni baja del 10 %.
+    { x: 0.004, y: 0, w: 0.996, h: 1 },
+    { x: 0.5, y: 0.5, w: 0.9, h: 0.05 }
+  ]
+  const casos = [
+    { vw: 1920, vh: 1080, fmt: 'yuv420p' },
+    { vw: 406, vh: 724, fmt: 'yuv420p' },
+    { vw: 854, vh: 480, fmt: 'yuv420p' },
+    { vw: 1001, vh: 667, fmt: 'yuv420p' },
+    { vw: 1001, vh: 667, fmt: 'rgb24' },
+    { vw: 854, vh: 481, fmt: 'rgb24' }
+  ].flatMap((f) => crops.map((crop) => ({ ...f, crop })))
+  const mal: string[] = []
+  conUnir<number[][]>(CROP_DEL_EXPORT, casos).forEach(([X, Y, W, H], n) => {
+    const { vw, vh, fmt, crop } = casos[n]
+    const entera = fmt === 'rgb24'
+    for (const [w, h] of [
+      [1080, 1920],
+      [1920, 1080],
+      [1080, 1080]
+    ]) {
+      const k = Math.max(w / W, h / H)
+      const esperado = [X + (W - w / k) / 2, Y + (H - h / k) / 2, w / k, h / k]
+      // Con la fuente y con un proxy de la mitad: el redondeo es siempre en píxeles de la fuente.
+      for (const p of [1, 0.5]) {
+        const da = motor.encuadre(vw * p, vh * p, w, h, crop, { w: vw, h: vh, entera })
+        if (da.some((v, j) => Math.abs(v / p - esperado[j]) > 1e-6))
+          mal.push(`${fmt} ${vw}×${vh} (×${p}) ${JSON.stringify(crop)} en ${w}×${h}: ${da} ≠ ${esperado}`)
+      }
+    }
+  })
+  assert.deepEqual(mal.slice(0, 5), [], `${mal.length} casos`)
+})
+
+test('22.D2: un video sin recorte llena el cuadro como en el export: `scale` hasta cubrirlo y `crop` al centro', () => {
   for (const [vw, vh] of [
     [1920, 1080],
     [1080, 1920],
@@ -1258,16 +1341,124 @@ test('22.D2: un video llena el cuadro como en el export: su recorte, `scale` has
       [1080, 1920],
       [1920, 1080],
       [1080, 1080]
-    ])
-      for (const c of crops) {
-        // `crop=iw*w:ih*h:iw*x:ih*y,scale=W:H:force_original_aspect_ratio=increase,crop=W:H` (unir.py).
-        const [cx, cy, cw, ch] = [(c?.x ?? 0) * vw, (c?.y ?? 0) * vh, (c?.w ?? 1) * vw, (c?.h ?? 1) * vh]
-        const k = Math.max(w / cw, h / ch)
-        const esperado = [cx + (cw - w / k) / 2, cy + (ch - h / k) / 2, w / k, h / k]
-        const da = motor.encuadre(vw, vh, w, h, c)
-        for (const [j, v] of esperado.entries())
-          assert.ok(Math.abs(v - da[j]) < 1e-6, `${vw}×${vh} en ${w}×${h}: ${da} ≠ ${esperado}`)
-      }
+    ]) {
+      const k = Math.max(w / vw, h / vh)
+      const esperado = [(vw - w / k) / 2, (vh - h / k) / 2, w / k, h / k]
+      const da = motor.encuadre(vw, vh, w, h)
+      for (const [j, v] of esperado.entries())
+        assert.ok(Math.abs(v - da[j]) < 1e-6, `${vw}×${vh} en ${w}×${h}: ${da} ≠ ${esperado}`)
+    }
+})
+
+/**
+ * El cuadro de la fuente que sale en cada cuadro de un clip en el export: el grafo de `unir.py` corrido sobre un clip de
+ * 4 s a 30 cuadros cuyo gris dice su número.
+ */
+const CUADROS_DEL_EXPORT = `
+with tempfile.TemporaryDirectory() as d:
+    clip = Path(d) / "clip.mkv"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "nullsrc=s=32x32:r=30:d=4,format=yuv420p,geq=lum='20+N':cb=128:cr=128",
+                    "-c:v", "ffv1", str(clip)], check=True)
+    def caso(c):
+        m = unir.unir([clip], [[tuple(s) for s in c["segs"]]], None, 32, 32,
+                      piezas_meta=[{"reversa": c["reversa"], "velocidad": c["vel"]}])
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(clip), "-filter_complex",
+                            ";".join(m.video[0]).replace(unir.ENTRADA, "0"), "-map", "[v0]", "-f", "rawvideo", "-"],
+                           capture_output=True, check=True)
+        return [b - 20 for b in r.stdout[::32 * 32 * 3 // 2]]
+    print(json.dumps([caso(c) for c in ENTRA]))
+`
+
+test('un clip al revés con partes quitadas va en el orden del export: sonando, en pausa y al arrancar', {
+  skip: !hayPython || !hayFfmpeg
+}, () => {
+  const casos: Partial<AjusteClip>[] = [
+    { reversa: true, quita: [[1, 2]] },
+    // Tres tramos de largos distintos, recortado y al doble.
+    {
+      reversa: true,
+      desde: 0.5,
+      quita: [
+        [1, 1.6],
+        [2, 3]
+      ],
+      velocidad: 2
+    },
+    { reversa: true },
+    { quita: [[1, 2]] }
+  ]
+  const clips = [clip('esc-01', 4), clip('esc-02', 4)]
+  const progs = casos.map((a) => {
+    const ajustes = { 'esc-01': a }
+    const pos = calcularPosiciones(clips, ajustes)
+    return { pos, p: programaDe(pos, ajustes, (c) => c.ruta) }
+  })
+  const salen = conUnir<number[][]>(
+    CUADROS_DEL_EXPORT,
+    progs.map(({ pos }) => ({ segs: pos.eff[0].segs, reversa: pos.eff[0].reversa, vel: pos.eff[0].vel }))
+  )
+  progs.forEach(({ pos, p }, n) => {
+    const S = salidasDe(p)
+    const d = pos.eff[0].d
+    const dice = JSON.stringify(casos[n])
+    assert.ok(Math.abs(salen[n].length - d * 30) <= 1, `${dice}: ${salen[n].length} cuadros en ${d} s`)
+    const env = entorno()
+    const e = motor.arrancar(env, p, S, 0, 0)
+    assert.ok(e)
+    const mal: string[] = []
+    // Cada cuadro, en su mitad. La previa puede ir hasta 1,2 cuadros antes al final de un tramo (`segundoDe`) y, sonando
+    // al revés, busca al apartarse 0,05 s y pasa de un tramo a otro en el repintado más cercano: uno antes o después.
+    const mira = (como: string, k: number, s: number, tope: number, vecinos = 0) => {
+      const va = s * 30 - 0.5
+      const cerca = salen[n].slice(Math.max(0, k - vecinos), k + vecinos + 1)
+      if (Math.min(...cerca.map((x) => Math.abs(va - x))) > tope)
+        mal.push(`${como}, cuadro ${k}: ${va.toFixed(1)} y no ${salen[n][k]}`)
+    }
+    for (let k = 0; k < salen[n].length - 1; k++) {
+      const t = (k + 0.5) / 30
+      const c = motor.cuadroEn(p, S, t)
+      assert.ok(c)
+      const sigue = entorno()
+      motor.arrancar(sigue, p, S, t, 0)
+      mira('en pausa', k, motor.segundoDe(p[c.i], c.local), 1.3 + pos.eff[0].vel)
+      mira('al arrancar', k, sigue.a.currentTime, 1.3 + pos.eff[0].vel)
+      const ms = t * 1000
+      for (const v of [env.a, env.b]) v.avanzar(k ? 1000 / 30 : ms)
+      paso(e, p, env, ms)
+      mira('sonando', k, env[e.cur].currentTime, 2.8 + pos.eff[0].vel, 1)
+    }
+    assert.deepEqual(mal.slice(0, 4), [], `${dice}: ${mal.length} de ${salen[n].length * 3}`)
+  })
+})
+
+test('al revés con partes quitadas, los keyframes, las animaciones y la unión siguen el orden en que se ve', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 4)]
+  const ajustes: Record<string, Partial<AjusteClip>> = {
+    'esc-01': {
+      reversa: true,
+      quita: [[1, 2.5]],
+      transicion: 'zoom',
+      transicionDur: 0.4,
+      keyframes: keyframesDeAnimacion('desvanecer', 2.5)
+    }
+  }
+  const p = programaDe(calcularPosiciones(clips, ajustes), ajustes, (c) => c.ruta)
+  assert.deepEqual(
+    p.map((s) => [s.desde, s.fin, s.enBloque, s.largo, s.tipo]),
+    [
+      [2.5, 4, 0, 2.5, ''],
+      [0, 1, 1.5, 2.5, 'zoom'],
+      [0, 4, 0, 4, '']
+    ]
+  )
+  // Lo último que se ve es el principio de la fuente: ahí se desvanece, no en el corte.
+  assert.equal(motor.transformDe(p[0], 1.5).opacidad, 1)
+  assert.ok(motor.transformDe(p[1], 1).opacidad < 0.01)
+  // Y hacia delante, o una foto (que no tiene reversa), todo en su orden de siempre.
+  const orden = (c: ClipRecorte, a: Partial<AjusteClip>) =>
+    programaDe(calcularPosiciones([c], { [c.nombre]: a }), { [c.nombre]: a }, (x) => x.ruta).map((s) => s.desde)
+  assert.deepEqual(orden(clips[0], { quita: [[1, 2.5]] }), [0, 2.5])
+  assert.deepEqual(orden(foto('imagen-1', 4), { hasta: 4, reversa: true, quita: [[1, 2.5]] }), [0, 2.5])
 })
 
 test('22.D3: tocar una unión cambia la huella de las uniones y no la de los tramos: el monitor se queda y se repinta', () => {
