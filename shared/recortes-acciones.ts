@@ -2,6 +2,7 @@
  * Acciones tipadas e idempotentes para controlar el editor de clips (F6: API HTTP y MCP `editor`).
  * Comparte exactamente las mismas reglas de normalización/serialización que la UI (`shared/recortes.ts`).
  */
+import { clamp } from './formato.ts'
 import {
   ANIMACIONES_CLIP,
   anclarSubtitulo,
@@ -501,7 +502,8 @@ export function restaurarCapa<T extends ConCapas>(p: T, id: string): T {
 
 /**
  * Separa el audio enlazado del clip `nombre`: una pista por tramo que suena (`piezasDeAudio`: respeta `quita`, los
- * `cortes` y la velocidad), cada una en su segundo de salida, y el clip queda mudo. Con el clip mudo, `unir.py` calla
+ * `cortes` y la velocidad), cada una en su segundo de salida y al revés si el clip va así, y el clip queda mudo.
+ * Los fundidos son los del bloque: el de entrada va en su primera pista y el de salida en la última. Con el clip mudo, `unir.py` calla
  * también la voz de una escena TTS; la pista separada es esa voz (`src`, la `voz` del clip), así que no se dobla ni se
  * pierde. `pos` es `calcularPosiciones` del proyecto, el mismo que la línea de tiempo del Editor; `idDe(k)` nombra la
  * pista k-ésima. Lo usan `separarAudioEnEdicion` y, por ella, el Editor y la acción `detachAudio`.
@@ -516,7 +518,7 @@ export function separarAudioDeClip(
   const pistas = piezasDeAudio(pos, { [nombre]: ajuste })
     .filter((p) => p.nombre === nombre)
     .map(
-      (p, k): PistaAudio => ({
+      (p, k, todas): PistaAudio => ({
         id: idDe(k),
         nombre: `Audio ${nombre}`,
         src,
@@ -525,10 +527,11 @@ export function separarAudioDeClip(
         en: Math.round(p.en * 1000) / 1000,
         volumen: ajuste.volumen ?? 1,
         silencio: !!ajuste.silencio,
-        fadeIn: ajuste.fadeIn ?? 0,
-        fadeOut: ajuste.fadeOut ?? 0,
+        fadeIn: todas[k - 1]?.i === p.i ? 0 : (ajuste.fadeIn ?? 0),
+        fadeOut: todas[k + 1]?.i === p.i ? 0 : (ajuste.fadeOut ?? 0),
         origenClip: nombre,
-        ...(Math.abs(p.velocidad - 1) > 0.001 ? { velocidad: p.velocidad } : {})
+        ...(Math.abs(p.velocidad - 1) > 0.001 ? { velocidad: p.velocidad } : {}),
+        ...(p.reversa ? { reversa: true } : {})
       })
     )
   return { pistas, ajuste: { ...ajuste, audioSeparado: true, silencio: true, volumen: 0 } }
@@ -599,10 +602,53 @@ function piezaEnEdicion(
   return { ...r, i }
 }
 
+/** Lo que suena de una pista antes y después del segundo `t` de la línea. A velocidad `v`, un segundo de línea son `v` de
+ *  fuente; al revés, lo de antes es el final de su tramo. */
+function partirPista(a: PistaAudio, t: number): [PistaAudio, PistaAudio] {
+  const van = (t - a.en) * velocidadDe(a)
+  const corte = Math.round((a.reversa ? a.fin - van : a.inicio + van) * 1000) / 1000
+  return a.reversa
+    ? [
+        { ...a, inicio: corte },
+        { ...a, fin: corte, en: t }
+      ]
+    : [
+        { ...a, fin: corte },
+        { ...a, inicio: corte, en: t }
+      ]
+}
+
+/** Lo que suena de una pista: su tramo de fuente, dónde entra, a qué velocidad y en qué sentido. */
+type TramoPista = Pick<PistaAudio, 'inicio' | 'fin' | 'en' | 'velocidad' | 'reversa'>
+
+/** Lo que puede llegar a durar una pista sin mover su principio: al revés, hasta el segundo 0 de su fuente; si no, hasta
+ *  el final del archivo (`largo`). */
+export function duracionMaxima(a: TramoPista, largo: number): number {
+  return (a.reversa ? a.fin : largo - a.inicio) / velocidadDe(a)
+}
+
+/** Lo que cambia en una pista para que dure `d` segundos en la línea sin mover su principio. */
+export function conDuracion(a: TramoPista, d: number): Partial<PistaAudio> {
+  const fuente = d * velocidadDe(a)
+  return a.reversa ? { inicio: Math.max(0, round2(a.fin - fuente)) } : { fin: round2(a.inicio + fuente) }
+}
+
+/** Lo que cambia en una pista al arrastrar `dt` segundos de línea el borde por el que empieza a sonar (`ini`) o el otro.
+ *  No pasa de su archivo (`largo`) ni deja menos de 0,2 s de fuente. */
+export function moverBorde(a: TramoPista, lado: 'ini' | 'fin', dt: number, largo: number): Partial<PistaAudio> {
+  const vel = velocidadDe(a)
+  const dura = durPista(a)
+  if (lado === 'fin') return conDuracion(a, clamp(dura + dt, 0.2 / vel, duracionMaxima(a, largo)))
+  const antes = (a.reversa ? largo - a.fin : a.inicio) / vel
+  const d = clamp(dt, Math.max(-antes, -a.en), Math.max(0, dura - 0.2 / vel))
+  const en = round2(a.en + d)
+  return a.reversa ? { fin: round2(a.fin - d * vel), en } : { inicio: round2(a.inicio + d * vel), en }
+}
+
 /**
  * «Cortar» el audio en el segundo `t` de la línea: separa el del clip si aún iba enlazado y parte la pieza en dos; la
- * derecha se llama `idDerecha`. A velocidad `v`, un segundo de línea son `v` de fuente. Fuera de la pieza (o a menos de
- * 0,05 s de un borde) no parte nada, pero lo separado se queda separado.
+ * derecha se llama `idDerecha`. Fuera de la pieza (o a menos de 0,05 s de un borde) no parte nada, pero lo separado se
+ * queda separado.
  */
 export function cortarAudioEnEdicion(
   clips: ClipRecorte[],
@@ -617,10 +663,8 @@ export function cortarAudioEnEdicion(
   const a = audios[i]
   const d = a ? Math.max(0.2, durPista(a) || 0.2) : 0
   if (!a || t <= a.en + 0.05 || t >= a.en + d - 0.05) return { audios, ajustes }
-  const corte = Math.round((a.inicio + (t - a.en) * velocidadDe(a)) * 1000) / 1000
-  const izq = { ...a, fin: corte }
-  const der = { ...a, id: idDerecha, inicio: corte, en: t }
-  return { audios: audios.flatMap((x, j) => (j === i ? [izq, der] : [x])), ajustes }
+  const [izq, der] = partirPista(a, t)
+  return { audios: audios.flatMap((x, j) => (j === i ? [izq, { ...der, id: idDerecha }] : [x])), ajustes }
 }
 
 /** «Quitar» el audio a un lado del segundo `t`: separa el del clip si aún iba enlazado y recorta la pieza por `lado`
@@ -638,8 +682,8 @@ export function recortarAudioEnEdicion(
   const a = audios[i]
   const d = a ? Math.max(0.2, durPista(a) || 0.2) : 0
   if (!a || t <= a.en + 0.02 || t >= a.en + d - 0.02) return { audios, ajustes }
-  const corte = Math.round((a.inicio + (t - a.en) * velocidadDe(a)) * 1000) / 1000
-  const next = lado === 'izq' ? { ...a, inicio: corte, en: t } : { ...a, fin: corte }
+  const [antes, despues] = partirPista(a, t)
+  const next = lado === 'izq' ? despues : antes
   return { audios: audios.map((x, j) => (j === i ? next : x)), ajustes }
 }
 
@@ -1031,6 +1075,10 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         }
         const limpio = limpiarAudio(next)
         if (!limpio) throw new Error('Posición de audio inválida.')
+        if (prev.reversa && !limpio.reversa)
+          throw new Error(
+            'Esa pista suena al revés, de `fin` a `inicio`: su `fin` tiene que ser mayor que su `inicio`.'
+          )
         const igual = limpio.en === prev.en && limpio.inicio === prev.inicio && limpio.fin === prev.fin
         audios[idx] = limpio
         return emitir(!igual, `Movido audio ${accion.audioId} a ${limpio.en}s`)
