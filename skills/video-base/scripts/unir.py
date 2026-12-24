@@ -1363,7 +1363,8 @@ def quita(segs: list[list[float]], a: float, b: float) -> list[list[float]]:
 
 def archivo_de_audio(src: str, proyecto: Path, originales: dict[Path, Path]) -> Path:
     """El archivo que lee una pista. La que nombra un MP4 terminado (el de `out/`, que este export escribe, o su copia)
-    lee su original sin editar: `originales` lo dice, y sale de los `archivos` de cada fuente de `--fuentes`."""
+    lee su original sin editar: `originales` lo dice, y sale de los `archivos` de cada fuente de `--fuentes` y de los
+    `--audios` que ahora están en otro lugar."""
     ruta = (proyecto / src).resolve()
     return originales.get(ruta, ruta)
 
@@ -4165,7 +4166,7 @@ def main() -> None:
         if a == "--hasta" and i + 1 < len(sys.argv):
             n, s = sys.argv[i + 1].split("=")
             hasta[f"esc-{int(n):02d}"] = float(s)
-    banderas_con_valor = {"--hasta", "--estilo", "--en", "--formato", "--duracion", "--resolucion", "--fps", "--bitrate", "--codec", "--audiobitrate", "--fuentes", "--salida", "--solo-audio", "--audio-id"}
+    banderas_con_valor = {"--hasta", "--estilo", "--en", "--formato", "--duracion", "--resolucion", "--fps", "--bitrate", "--codec", "--audiobitrate", "--fuentes", "--salida", "--solo-audio", "--audio-id", "--audios"}
     ignorar_indices: set[int] = set()
     for i, a in enumerate(sys.argv[1:], start=1):
         if a in banderas_con_valor and i + 1 < len(sys.argv):
@@ -4211,6 +4212,12 @@ def main() -> None:
     else:
         clips = sorted((PROYECTO / "clips").glob("esc-*.mp4"))
         clip_ids_inicial = [c.stem for c in clips]
+    # Los audios que se guardaron con la ruta de una carpeta donde el proyecto ya no está, y dónde está cada uno ahora: lo
+    # dice el servidor (`rutaDeAhora` de server/recortes.ts), y aquí no se repite su regla.
+    if "--audios" in sys.argv[:-1]:
+        traidos = json.loads(Path(sys.argv[sys.argv.index("--audios") + 1]).read_text(encoding="utf-8"))["audios"]
+        for guardada, ahora in traidos.items():
+            originales[(PROYECTO / guardada).resolve()] = archivo_de_audio(ahora, PROYECTO, originales)
     # Las fuentes que declara `recortes.json` (Spec 15.H) van tras las descubiertas; su orden lo da `orden`. Un proyecto
     # que las declara puede no tener ninguna: es un proyecto vacío, y su video es un fondo negro.
     declaradas = fuentes_declaradas()

@@ -377,7 +377,7 @@ export function Editor(props: PropsDeVideo) {
       .then((r) => {
         if (!vivo) return
         const m2: Record<string, number> = {}
-        for (const a of r.audios ?? []) if (a.duracion > 0) m2[a.src.replaceAll('\\', '/')] = a.duracion
+        for (const a of r.audios ?? []) if (a.duracion > 0) m2[rutaAudio(a.src)] = a.duracion
         setDurArchivos((d) => ({ ...d, ...m2 }))
       })
       .catch(() => {})
@@ -2363,6 +2363,7 @@ export function Editor(props: PropsDeVideo) {
           medios={
             <PanelMedios
               donde={rec.donde}
+              urlDe={urlEncima}
               onAudio={(medio) => void agregarAudio(medio)}
               onTexto={(p) => agregarTexto(p)}
               onSubtitulosAuto={() => void generarAutoSubtitulos(true)}

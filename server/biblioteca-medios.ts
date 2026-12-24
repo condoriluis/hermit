@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { copyFile, open, readdir, rename, rm, unlink } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
-import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, extname, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import type { MedioImportado } from '../shared/recortes.ts'
 import { nombreAdjunto } from './agent.ts'
@@ -338,28 +338,27 @@ async function copiaPorContenido(
   return archivo
 }
 
+/** El nombre de archivo de una ruta guardada, venga del sistema que venga, como lo compara la limpieza. */
+const nombreDe = (ruta: string) => ruta.slice(Math.max(ruta.lastIndexOf('/'), ruta.lastIndexOf('\\')) + 1).toLowerCase()
+
 /**
- * Los archivos que usa `recortes.json` del proyecto, por su ruta absoluta: cada audio (con su nombre), cada fuente
- * declarada y cada imagen encima del video (sin él). `undefined` si el archivo existe y no se lee (entonces no se sabe qué se usa).
+ * Los archivos que nombra `recortes.json` del proyecto, por su nombre: cada audio (con el que se le enseña a la persona),
+ * cada fuente declarada y cada imagen encima del video (sin él). Una copia se llama por su contenido, así que su nombre
+ * basta, diga la ruta lo que diga: si la carpeta se movió, lo guardado puede nombrarla donde estaba (issue 378).
+ * `undefined` si el archivo existe y no se lee (entonces no se sabe qué se usa).
  */
 function archivosEnUso(proyecto: string): Map<string, string> | undefined {
   try {
     const crudo = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
     const usados = new Map<string, string>()
-    for (const a of Array.isArray(crudo?.audios) ? crudo.audios : []) {
-      if (typeof a?.src !== 'string' || !a.src) continue
-      const ruta = resolve(isAbsolute(a.src) ? a.src : join(proyecto, a.src))
-      if (!usados.has(ruta)) usados.set(ruta, typeof a.nombre === 'string' ? a.nombre : '')
+    const usa = (ruta: unknown, nombre: unknown) => {
+      if (typeof ruta !== 'string' || !ruta) return
+      const archivo = nombreDe(ruta)
+      if (!usados.has(archivo)) usados.set(archivo, typeof nombre === 'string' ? nombre : '')
     }
-    const rutas = [
-      ...(Array.isArray(crudo?.fuentes) ? crudo.fuentes : []).map((f: { ruta?: unknown } | null) => f?.ruta),
-      ...(Array.isArray(crudo?.imagenes) ? crudo.imagenes : []).map((im: { src?: unknown } | null) => im?.src)
-    ]
-    for (const r of rutas) {
-      if (typeof r !== 'string' || !r || isAbsolute(r)) continue
-      const ruta = resolve(proyecto, r)
-      if (!usados.has(ruta)) usados.set(ruta, '')
-    }
+    for (const a of Array.isArray(crudo?.audios) ? crudo.audios : []) usa(a?.src, a?.nombre)
+    for (const f of Array.isArray(crudo?.fuentes) ? crudo.fuentes : []) usa(f?.ruta, '')
+    for (const im of Array.isArray(crudo?.imagenes) ? crudo.imagenes : []) usa(im?.src, '')
     return usados
   } catch (e) {
     // Sin `recortes.json` nada usa las copias; uno que no se lee no dice nada y no se borra nada.
@@ -375,7 +374,7 @@ export function conNombresDeCopias<T extends { nombre: string; src: string }>(pr
   const usados = archivosEnUso(proyecto) ?? new Map<string, string>()
   return audios.flatMap((a) => {
     if (!esCopia(basename(a.src))) return [a]
-    const nombre = usados.get(resolve(isAbsolute(a.src) ? a.src : join(proyecto, a.src)))
+    const nombre = usados.get(nombreDe(a.src))
     return nombre === undefined ? [] : [{ ...a, nombre: nombre || a.nombre }]
   })
 }
@@ -395,11 +394,9 @@ export async function limpiarCopias(proyecto: string): Promise<string[]> {
   const borradas: string[] = []
   for (const { dir, patron } of carpetas)
     for (const f of readdirSync(dir)) {
-      if (!patron.test(f)) continue
-      const ruta = join(dir, f)
-      if (usadas.has(resolve(ruta))) continue
+      if (!patron.test(f) || usadas.has(nombreDe(f))) continue
       try {
-        await unlink(ruta)
+        await unlink(join(dir, f))
         borradas.push(f)
       } catch {}
     }

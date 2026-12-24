@@ -550,7 +550,7 @@ export function separarAudioEnEdicion(
   const clip = propio ?? clips.find((c) => c.nombre === ed.ajustes[nombre]?.fuente)
   if (!clip) return igual
   const pos = calcularPosiciones(clips, ed.ajustes, ed.orden)
-  const src = propio?.voz ?? clip.ruta
+  const src = propio?.voz ?? clip.src ?? clip.ruta
   const sep = separarAudioDeClip(pos, nombre, src, ajusteDe(ed.ajustes, nombre), idDe)
   if (!sep.pistas.length) return igual
   return { audios: [...ed.audios, ...sep.pistas], ajustes: { ...ed.ajustes, [nombre]: sep.ajuste } }

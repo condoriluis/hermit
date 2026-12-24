@@ -665,6 +665,8 @@ export type RecortesDoc = {
 export type ClipRecorte = {
   nombre: string
   ruta: string
+  /** `ruta` dentro del proyecto, si está en él: la que se guarda al separar su audio, y vale si la carpeta se mueve. */
+  src?: string
   /** Lo que dura su archivo; en una imagen, lo que dura en la línea (su `hasta`): no tiene tope (`topeDeFuente`). */
   duracion: number
   /** Si es una fuente declarada (`fuentes`), qué es. Los clips descubiertos no lo llevan. */
