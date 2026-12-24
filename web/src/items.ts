@@ -3,6 +3,7 @@ import { partirOpciones } from '../../shared/opciones'
 import type { ContextoEstudio } from '../../shared/contexto-estudio'
 import type { AgentEvent } from '../../shared/types'
 import { IDIOMA } from '../../shared/idioma'
+import type { AccionTimeline } from '../../shared/recortes-acciones'
 
 /** Lo que se dibuja: los eventos de la sesión juntados en bloques. */
 export type Item =
@@ -21,6 +22,8 @@ export type Item =
       error: boolean
       parent?: string
       subagente?: Subagente
+      /** Cuándo empezó. Los hilos de antes no lo guardaban. */
+      at?: number
     }
   | { kind: 'turn_end'; key: string; ok: boolean; error?: string; caida?: boolean; costUsd?: number; ms: number }
   | { kind: 'info'; key: string; text: string }
@@ -183,7 +186,18 @@ function leer(a: Armado, e: AgentEvent, i: number) {
         }
       }
       const key = `tool:${id}`
-      const k = poner({ kind: 'tool', key, id, name, input, output: '', done: false, error: false, parent: e.parent })
+      const k = poner({
+        kind: 'tool',
+        key,
+        id,
+        name,
+        input,
+        output: '',
+        done: false,
+        error: false,
+        parent: e.parent,
+        ...(e.at === undefined ? {} : { at: e.at })
+      })
       donde.set(key, k)
       a.abiertas.add(k)
       if (lanzaSubagente(name, input)) a.lanzadores.push(k), a.idsLanzadores.add(id)
@@ -372,7 +386,7 @@ export function lineaDeSubagente(s: Subagente): string {
   const ultimo = s.items.findLast((i) => i.kind !== 'thinking' || i.text.trim())
   if (ultimo?.kind === 'tool') {
     const { verb, detail } = toolSummary(ultimo.name, ultimo.input)
-    return `${verb} · ${detail}`
+    return detail ? `${verb} · ${detail}` : verb
   }
   if (ultimo?.kind === 'thinking') return 'Pensando…'
   return ultimo?.kind === 'text' ? llano(ultimo.text) : ''
@@ -510,90 +524,265 @@ function reinicio(error: string): string | undefined {
   return /\bresets? (?:at )?([^·(\n]+)/i.exec(error)?.[1].trim() || undefined
 }
 
+/** Lo que se lee de una herramienta: qué hace, dicho en su fila («Lee») y mientras trabaja («Leyendo»). */
+type Nombre = readonly [verb: string, ahora: string]
+
 /** Lo que hace Codex con sus subagentes, aparte de lanzarlos. */
-const CON_SUBAGENTES: Record<string, string> = {
-  wait: 'Espera a sus subagentes',
-  sendInput: 'Escribe al subagente',
-  sendMessage: 'Escribe al subagente',
-  followupTask: 'Le encarga más al subagente',
-  resumeAgent: 'Retoma un subagente',
-  closeAgent: 'Cierra un subagente',
-  interruptAgent: 'Detiene un subagente',
-  listAgents: 'Mira sus subagentes'
+const CON_SUBAGENTES: Record<string, Nombre> = {
+  wait: ['Espera a sus subagentes', 'Esperando a sus subagentes'],
+  sendInput: ['Escribe al subagente', 'Escribiendo al subagente'],
+  sendMessage: ['Escribe al subagente', 'Escribiendo al subagente'],
+  followupTask: ['Le encarga más al subagente', 'Encargando más al subagente'],
+  resumeAgent: ['Retoma un subagente', 'Retomando un subagente'],
+  closeAgent: ['Cierra un subagente', 'Cerrando un subagente'],
+  interruptAgent: ['Detiene un subagente', 'Deteniendo un subagente'],
+  listAgents: ['Mira sus subagentes', 'Mirando sus subagentes']
+}
+
+/** Cada acción del Editor (`timeline_acciones`). Una nueva en `AccionTimeline` no compila hasta tener aquí su nombre. */
+const ACCIONES: Record<AccionTimeline['tipo'], Nombre> = {
+  split: ['Corta', 'Cortando'],
+  trim: ['Recorta', 'Recortando'],
+  move: ['Mueve', 'Moviendo'],
+  delete: ['Quita', 'Quitando'],
+  duplicate: ['Duplica', 'Duplicando'],
+  reorder: ['Cambia el orden', 'Cambiando el orden'],
+  detachAudio: ['Separa el audio', 'Separando el audio'],
+  setVolume: ['Cambia el volumen', 'Cambiando el volumen'],
+  setFade: ['Suaviza el sonido', 'Suavizando el sonido'],
+  setTransition: ['Cambia la transición', 'Cambiando la transición'],
+  setSpeed: ['Cambia la velocidad', 'Cambiando la velocidad'],
+  addText: ['Pone un texto', 'Poniendo un texto'],
+  setKeyframes: ['Pone movimiento', 'Poniendo movimiento'],
+  setAnimation: ['Pone una animación', 'Poniendo una animación'],
+  render: ['Arma el video', 'Armando el video'],
+  setCover: ['Cambia la portada', 'Cambiando la portada'],
+  setVoiceLine: ['Cambia la voz', 'Cambiando la voz'],
+  regenVoiceLine: ['Repite la voz', 'Repitiendo la voz'],
+  addMedia: ['Añade un archivo', 'Añadiendo un archivo'],
+  setSubtitles: ['Cambia los subtítulos', 'Cambiando los subtítulos'],
+  setSubtitleStyle: ['Cambia el estilo de los subtítulos', 'Cambiando el estilo de los subtítulos'],
+  setImage: ['Ajusta una imagen', 'Ajustando una imagen'],
+  addEffect: ['Pone un efecto', 'Poniendo un efecto'],
+  setEffect: ['Ajusta un efecto', 'Ajustando un efecto']
+}
+
+/**
+ * Las herramientas que no llevan nada más que decir que su nombre y un campo: las de los MCP de Hermit (voz, Ideas y el
+ * navegador), las demás de Claude y las de Codex que no son un comando ni un cambio.
+ */
+const HERRAMIENTAS: Record<string, readonly [...Nombre, campo?: string]> = {
+  voces: ['Busca una voz', 'Buscando una voz', 'buscar'],
+  generar_voz: ['Genera la voz', 'Generando la voz', 'salida'],
+  estado_voz: ['Espera la voz', 'Esperando la voz'],
+  parecidos: ['Busca videos parecidos', 'Buscando videos parecidos', 'texto'],
+  buscar_tiktok: ['Busca en TikTok', 'Buscando en TikTok', 'termino'],
+  buscar_instagram: ['Busca en Instagram', 'Buscando en Instagram', 'termino'],
+  cuenta_tiktok: ['Mira una cuenta de TikTok', 'Mirando una cuenta de TikTok', 'usuario'],
+  comentarios_tiktok: ['Lee comentarios de TikTok', 'Leyendo comentarios de TikTok', 'usuario'],
+  cuenta_instagram: ['Mira una cuenta de Instagram', 'Mirando una cuenta de Instagram', 'usuario'],
+  browser_navigate: ['Abre una página', 'Abriendo una página', 'url'],
+  browser_navigate_back: ['Vuelve a la página anterior', 'Volviendo a la página anterior'],
+  browser_reload: ['Recarga la página', 'Recargando la página'],
+  browser_snapshot: ['Mira la página', 'Mirando la página'],
+  browser_take_screenshot: ['Captura la página', 'Capturando la página'],
+  browser_find: ['Busca en la página', 'Buscando en la página'],
+  browser_click: ['Pulsa', 'Pulsando', 'element'],
+  browser_hover: ['Señala', 'Señalando', 'element'],
+  browser_type: ['Escribe en la página', 'Escribiendo en la página', 'element'],
+  browser_fill_form: ['Rellena un formulario', 'Rellenando un formulario'],
+  browser_select_option: ['Elige una opción', 'Eligiendo una opción', 'element'],
+  browser_press_key: ['Pulsa una tecla', 'Pulsando una tecla', 'key'],
+  browser_file_upload: ['Sube un archivo', 'Subiendo un archivo'],
+  browser_wait_for: ['Espera a la página', 'Esperando a la página', 'text'],
+  browser_tabs: ['Cambia de pestaña', 'Cambiando de pestaña'],
+  browser_close: ['Cierra el navegador', 'Cerrando el navegador'],
+  Glob: ['Busca archivos', 'Buscando archivos', 'pattern'],
+  LS: ['Mira una carpeta', 'Mirando una carpeta', 'path'],
+  NotebookEdit: ['Edita', 'Editando', 'notebook_path'],
+  TaskCreate: ['Apunta una tarea', 'Apuntando una tarea', 'subject'],
+  TaskUpdate: ['Pone al día una tarea', 'Poniendo al día una tarea', 'subject'],
+  TaskList: ['Mira sus tareas', 'Mirando sus tareas'],
+  TaskGet: ['Mira sus tareas', 'Mirando sus tareas'],
+  TaskOutput: ['Mira cómo va una tarea', 'Mirando cómo va una tarea'],
+  BashOutput: ['Mira cómo va un comando', 'Mirando cómo va un comando'],
+  KillShell: ['Detiene un comando', 'Deteniendo un comando'],
+  AskUserQuestion: ['Te pregunta', 'Preparando una pregunta'],
+  EnterPlanMode: ['Prepara un plan', 'Preparando un plan'],
+  ExitPlanMode: ['Presenta su plan', 'Presentando su plan'],
+  imageView: ['Mira una imagen', 'Mirando una imagen', 'path'],
+  imageGeneration: ['Genera una imagen', 'Generando una imagen'],
+  plan: ['Prepara un plan', 'Preparando un plan']
 }
 
 /** El final de una ruta, que es lo que cambia de un clip a otro (`clips/esc-03.mp4`). */
 export const finDeRuta = (ruta: string) => ruta.split(/[\\/]/).slice(-2).join('/')
 
-/** Una línea que dice qué hizo la herramienta, como en T3 Code: el verbo y su objeto. */
-export function toolSummary(name: string, input: any): { verb: string; detail: string } {
+/** El nombre de una herramienta sin su MCP, que cada agente escribe a su manera: `mcp__voz__voces`, `voz_voces`, `voz/voces`. */
+export function sinMcp(name: string): string {
+  return name
+    .replace(/^mcp__.+?__/, '')
+    .replace(/^(?:editor|voz|flow|ideas|navegador)(?:__|[_.:/-])(?=[a-z])/, '')
+    .replace(/ \([^)]* MCP Server\)$/i, '')
+}
+
+/** El nombre de una herramienta que Hermit no conoce, en palabras: `create_issue` → «create issue». Lo que no son palabras, nada. */
+const enPalabras = (name: string) =>
+  /[{}[\]<>]/.test(name)
+    ? ''
+    : name
+        .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ')
+        .trim()
+        .toLowerCase()
+        .slice(0, 60)
+
+/** Los archivos que cambia un `Edit`: uno en Claude; en Codex, los de sus `changes`. */
+export const rutasDeCambio = (input: any): string[] =>
+  input?.file_path
+    ? [String(input.file_path)]
+    : Array.isArray(input?.changes)
+      ? input.changes.flatMap((c: any) => (typeof c?.path === 'string' ? [c.path] : []))
+      : []
+
+/** Las acciones de un `timeline_acciones`: una (`accion`) o un lote (`acciones`). */
+export const accionesDe = (input: any): Record<string, any>[] =>
+  (Array.isArray(input?.acciones) ? input.acciones : [input?.accion]).filter((a: any) => a && typeof a === 'object')
+
+/** Una acción del Editor dicha en llano: qué hace y a qué. */
+export function deAccion(a: Record<string, any>): { nombre: Nombre; que: string } {
+  const nombre = a.tipo === 'render' && a.soloAudio ? (['Exporta el audio', 'Exportando el audio'] as const) : undefined
+  const id = a.clipId ?? a.clip ?? a.imagenId ?? a.textoId ?? a.efectoId ?? a.audioId
+  const archivo = a.ruta ?? a.archivo
+  return {
+    nombre: nombre ?? ACCIONES[a.tipo as AccionTimeline['tipo']] ?? ['Edita el video', 'Editando el video'],
+    que: String(id ?? (archivo ? finDeRuta(String(archivo)) : (a.texto ?? '')))
+  }
+}
+
+/** Los primeros de una lista: «esc-01, esc-02 y 3 más». */
+const primeros = (cosas: string[], n = 2) =>
+  cosas.length > n + 1 ? `${cosas.slice(0, n).join(', ')} y ${cosas.length - n} más` : cosas.join(', ')
+
+/** El archivo que corre un comando (`python skills/x/unir.py …` → `unir.py`): lo único suyo que dice algo sin saber de comandos. */
+const programa = (comando: unknown) =>
+  /(?:^|[\s"'\\/])([\w.-]+\.(?:py|mjs|cjs|js|ts|sh|ps1))(?=["'\s]|$)/.exec(String(comando ?? ''))?.[1] ?? ''
+
+/**
+ * Una línea que dice qué hizo la herramienta, como en T3 Code: el verbo y su objeto. `ahora` es el verbo mientras trabaja
+ * (`paso-actual.ts`), con `corto` si su objeto se dice ahí con menos.
+ */
+export function toolSummary(name: string, input: any): { verb: string; ahora: string; detail: string; corto?: string } {
   const i = input ?? {}
-  const short = (p: string) => String(p ?? '').replace(/^[A-Z]:\\Users\\[^\\]+/i, '~')
+  const short = (p: unknown) => String(p ?? '').replace(/^[A-Z]:\\Users\\[^\\]+/i, '~')
+  const con = ([verb, ahora]: Nombre, detail: unknown = '', corto?: string) => ({
+    verb,
+    ahora,
+    detail: typeof detail === 'string' ? detail : String(detail ?? ''),
+    ...(corto === undefined ? {} : { corto })
+  })
   switch (name) {
     case 'Bash':
-    case 'PowerShell':
-      return {
-        verb: name === 'Bash' ? 'Comando' : 'PowerShell',
-        detail: i.description ? `${i.description} · ${i.command}` : i.command
-      }
+    case 'PowerShell': {
+      // Un agente que no describe sus comandos repite el comando donde iría.
+      const que = i.description && i.description !== i.command ? String(i.description) : ''
+      return con(
+        [name === 'Bash' ? 'Comando' : 'PowerShell', 'Ejecutando un comando'],
+        que ? `${que} · ${i.command}` : i.command,
+        que || programa(i.command)
+      )
+    }
     case 'Read':
-      return { verb: 'Lee', detail: short(i.file_path) }
+      return con(['Lee', 'Leyendo'], short(i.file_path), finDeRuta(String(i.file_path ?? '')))
     case 'Write':
-      return { verb: 'Escribe', detail: short(i.file_path) }
+      return con(['Escribe', 'Escribiendo'], short(i.file_path), finDeRuta(String(i.file_path ?? '')))
     case 'Edit':
-      return { verb: 'Edita', detail: short(i.file_path) }
+    case 'MultiEdit': {
+      const rutas = rutasDeCambio(i)
+      return con(['Edita', 'Editando'], primeros(rutas.map(short)), primeros(rutas.map(finDeRuta)))
+    }
     case 'Grep':
-      return { verb: 'Busca', detail: `${i.pattern}${i.path ? ` en ${short(i.path)}` : ''}` }
+      return con(['Busca', 'Buscando'], `${i.pattern ?? i.query ?? ''}${i.path ? ` en ${short(i.path)}` : ''}`)
     case 'WebSearch':
-      return { verb: 'Busca en la web', detail: i.query }
+      return con(['Busca en la web', 'Buscando en la web'], i.query)
     case 'WebFetch':
-      return { verb: 'Lee la web', detail: i.url }
+      return con(['Lee la web', 'Leyendo una página'], i.url)
     case 'Skill':
-      return { verb: 'Skill', detail: i.skill ?? i.name }
+      return con(['Skill', 'Usando la skill'], i.skill ?? i.name)
     case 'Agent':
       // En Codex, `tool` dice qué hace con sus subagentes: solo `spawnAgent` lanza uno.
       if (i.tool && i.tool !== 'spawnAgent')
-        return { verb: CON_SUBAGENTES[i.tool] ?? 'Subagentes', detail: i.prompt?.slice(0, 120) ?? '' }
-      return { verb: 'Subagente', detail: i.description ?? i.prompt?.slice(0, 120) ?? '' }
+        return con(CON_SUBAGENTES[i.tool] ?? ['Subagentes', 'Con sus subagentes'], i.prompt?.slice(0, 120))
+      return con(['Subagente', 'Esperando al subagente'], i.description ?? i.prompt?.slice(0, 120))
     case 'SendMessage':
-      return { verb: 'Escribe al subagente', detail: i.summary ?? i.message ?? '' }
+      return con(['Escribe al subagente', 'Escribiendo al subagente'], i.summary ?? i.message)
     case 'TaskStop':
-      return { verb: 'Detiene la tarea', detail: i.task_id ?? '' }
+      return con(['Detiene la tarea', 'Deteniendo la tarea'], i.task_id, '')
     case 'Monitor':
-      return { verb: 'Vigila', detail: i.description ?? i.command ?? '' }
+      return con(['Vigila', 'Vigilando'], i.description ?? i.command, String(i.description ?? ''))
     case 'ScheduleWakeup': {
-      if (i.stop) return { verb: 'Ya no vuelve', detail: 'cancela su aviso' }
+      if (i.stop) return con(['Ya no vuelve', 'Cancelando su aviso'], 'cancela su aviso', '')
       const s = Number(i.delaySeconds) || 0
-      return {
-        verb: 'Vuelve en',
-        detail: `${s < 60 ? `${s} s` : `${Math.round(s / 60)} min`}${i.reason ? ` · ${i.reason}` : ''}`
-      }
+      return con(
+        ['Vuelve en', 'Programando su vuelta'],
+        `${s < 60 ? `${s} s` : `${Math.round(s / 60)} min`}${i.reason ? ` · ${i.reason}` : ''}`
+      )
     }
-    case 'mcp__flow__generar_video':
-    case 'mcp__flow__generar_imagen':
-      return { verb: name.endsWith('video') ? 'Video' : 'Imagen', detail: finDeRuta(String(i.salida ?? '')) }
-    case 'mcp__flow__estado_flow':
-      return i.id
-        ? { verb: 'Espera en Flow', detail: `pedido ${i.id}` }
-        : { verb: 'Créditos de Flow', detail: 'lo que les queda a tus cuentas' }
     case 'ToolSearch':
       // `select:WebSearch,WebFetch` dice qué herramientas carga.
-      return {
-        verb: 'Carga herramientas',
-        detail: String(i.query ?? '')
+      return con(
+        ['Carga herramientas', 'Cargando herramientas'],
+        String(i.query ?? '')
           .replace(/^select:/, '')
-          .replaceAll(',', ', ')
-      }
-    default:
-      // Las demás (las de un MCP, una nueva del SDK): su nombre sin el prefijo del MCP y el primer texto que llevan.
-      return {
-        verb: name.replace(/^mcp__.+?__/, ''),
-        detail:
-          typeof input === 'object'
-            ? String(Object.values(i).find((v) => typeof v === 'string') ?? '')
-            : String(input ?? '')
-      }
+          .replaceAll(',', ', '),
+        ''
+      )
+    case 'TodoWrite': {
+      const tareas: any[] = Array.isArray(i.todos) ? i.todos : []
+      const hechas = tareas.filter((t) => t?.status === 'completed').length
+      const una = tareas.find((t) => t?.status === 'in_progress')?.content
+      return con(
+        ['Lista de tareas', 'Organizando sus tareas'],
+        tareas.length ? `${hechas} de ${tareas.length}${una ? ` · ${una}` : ''}` : ''
+      )
+    }
   }
+  const suya = sinMcp(name)
+  switch (suya) {
+    case 'generar_video':
+      return con(['Video', 'Generando el video'], finDeRuta(String(i.salida ?? '')))
+    case 'generar_imagen':
+      return con(['Imagen', 'Generando la imagen'], finDeRuta(String(i.salida ?? '')))
+    case 'estado_flow':
+      return i.id
+        ? con(['Espera en Flow', 'Esperando a Flow'], `pedido ${i.id}`, '')
+        : con(['Créditos de Flow', 'Mirando los créditos de Flow'], 'lo que les queda a tus cuentas', '')
+    case 'timeline_leer':
+      return con(['Mira la línea de tiempo', 'Mirando la línea de tiempo'], i.video)
+    case 'timeline_estado':
+      return con(['Mira cómo va el video', 'Mirando cómo va el video'], i.video)
+    case 'timeline_acciones': {
+      const acciones = accionesDe(i).map(deAccion)
+      const iguales = acciones.length > 0 && acciones.every((a) => a.nombre === acciones[0].nombre)
+      if (iguales) return con(acciones[0].nombre, primeros([...new Set(acciones.map((a) => a.que).filter(Boolean))]))
+      return con(['Edita el video', 'Editando el video'], acciones.length ? `${acciones.length} cambios` : '')
+    }
+  }
+  const conocida = Object.hasOwn(HERRAMIENTAS, suya) ? HERRAMIENTAS[suya] : undefined
+  if (conocida) {
+    const [verb, ahora, campo] = conocida
+    const valor = campo && typeof i[campo] === 'string' ? (i[campo] as string) : ''
+    return con([verb, ahora], valor, /^(salida|path|notebook_path)$/.test(campo ?? '') ? finDeRuta(valor) : undefined)
+  }
+  if (suya.startsWith('browser_')) return con(['Usa el navegador', 'Usando el navegador'])
+  // Las demás (las de otro MCP, una nueva de un agente): cómo se llama, en palabras, y el primer texto que lleva.
+  const primero = typeof input === 'object' ? Object.values(i).find((v) => typeof v === 'string') : String(input ?? '')
+  const palabras = enPalabras(suya)
+  return con(
+    ['Usa una herramienta', 'Usando una herramienta'],
+    [palabras, primero].filter(Boolean).join(' · '),
+    palabras
+  )
 }
 
 export function duration(ms: number): string {

@@ -86,7 +86,7 @@ export const SessionView = memo(function SessionView({
       {!deImagen && <BotonNavegador hilo={session.id} trabajando={trabaja} />}
     </header>
   )
-  const chat = (bloqueo?: string) => (
+  const chat = (bloqueo?: string, etapa?: string) => (
     <>
       <Timeline
         key={`timeline:${session.id}`}
@@ -94,6 +94,7 @@ export const SessionView = memo(function SessionView({
         background={session.background ?? SIN_TAREAS}
         sessionId={session.id}
         proveedor={proveedorDe(session.model)}
+        etapa={etapa}
         subagente={subagente}
         onSubagente={onSubagente}
         onResponder={onResponder}

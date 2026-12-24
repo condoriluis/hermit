@@ -38,6 +38,8 @@ import {
   type Subagente
 } from './items'
 import { bloquesDeMarkdown } from './markdown'
+import { PasoActual } from './PasoActual'
+import { pasoActual } from './paso-actual'
 import { BarraSubagente, FilaSubagente, GrupoSubagentes } from './Subagentes'
 import { emitir } from './senales'
 
@@ -191,13 +193,15 @@ function plegarTrabajo(lista: Item[], acabado: boolean): (Item | Trabajo)[] {
  * `onResponder` le escribe al agente, como el compositor. Sin él (un video del lote que espera su turno), nada de la
  * conversación se contesta con un clic. `subagente` es el que está abierto: el chat enseña solo lo suyo y su barra. Los
  * eventos los lee él mismo (`eventos.ts`): con cada trozo del agente se vuelve a dibujar el chat y nada más, y de él solo
- * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió).
+ * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió). `etapa`: en cuál va el video,
+ * para la línea del paso actual; memorizado, no se dibuja cuando el estudio lo hace por otra cosa.
  */
-export function Timeline({
+export const Timeline = memo(function Timeline({
   running,
   background,
   sessionId,
   proveedor = 'claude',
+  etapa,
   subagente,
   onSubagente,
   onResponder
@@ -206,6 +210,7 @@ export function Timeline({
   background: string[]
   sessionId: string
   proveedor?: string
+  etapa?: string
   subagente?: string
   onSubagente?(id: string | null): void
   onResponder?(text: string): Promise<unknown>
@@ -391,7 +396,7 @@ export function Timeline({
               <span className="spinner" /> Empezando…
             </div>
           )}
-          {!sub && running && <Working since={lastTurnStart(events)} />}
+          {!sub && running && <PasoActual {...pasoActual(items)} turno={lastTurnStart(events)} etapa={etapa} />}
           {!sub && !running && background.length > 0 && (
             <div className="working">
               <span className="spinner" />
@@ -451,7 +456,7 @@ export function Timeline({
       {sub && <BarraSubagente s={sub} proveedor={proveedor} onVolver={() => abrir(padre)} />}
     </>
   )
-}
+})
 
 /** El trabajo de un turno en una fila, siempre plegada: cuántos pasos dio, y abierta, cada uno. */
 function PlegadoTrabajo({
@@ -518,19 +523,6 @@ function lastTurnStart(events: AgentEvent[]): number {
     if (e.t === 'turn_start') return e.at
   }
   return Date.now()
-}
-
-function Working({ since }: { since: number }) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return (
-    <div className="working">
-      <span className="spinner" /> Trabajando · {duration(now - since)}
-    </div>
-  )
 }
 
 /** Un archivo adjunto viaja como su ruta entre comillas; en la burbuja se ve otra vez como etiqueta. */
