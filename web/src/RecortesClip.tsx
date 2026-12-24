@@ -20,7 +20,7 @@ import { Icono } from './Iconos'
 import { clamp, dos, mmss } from '../../shared/formato'
 import type { MonitorDeVideo } from './Monitor'
 import { api, bajarArchivo, ErrorApi } from './api'
-import { guardarEdicion, useEstadoEdicion } from './edicion'
+import { guardarEdicion, rechazoVisto, useEstadoEdicion } from './edicion'
 import { emitir, escuchar } from './senales'
 import {
   ajusteDeClip,
@@ -867,6 +867,22 @@ function PildoraGuardado(linea: GuardadoLinea) {
   const edicion = useEstadoEdicion(linea.donde.sesion)
   const estado = ESTADOS.find((e) => e === linea.estadoGuardado || e === edicion.estado)
   const motivo = linea.errorGuardado || edicion.fallo
+  // Un cambio que el servidor no aceptó ya se quitó: no hay qué reintentar, solo el motivo, hasta que se vea.
+  if (estado !== 'error' && edicion.rechazo)
+    return (
+      <button
+        type="button"
+        className="rec-guardado error"
+        title={edicion.rechazo}
+        onClick={() => {
+          toast.error('Un cambio no se guardó', { descripcion: edicion.rechazo, duracion: 8000 })
+          rechazoVisto(linea.donde.sesion)
+        }}
+      >
+        <Icono de="alerta" />
+        <span className="rec-guardado-txt">No se guardó · Ver</span>
+      </button>
+    )
   return estado === 'error' ? (
     <button
       type="button"

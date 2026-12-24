@@ -133,13 +133,13 @@ const FALLOS: [string, () => Response | Error][] = [
   ['sin respuesta', () => new TypeError('Failed to fetch')]
 ]
 
-/** Lo que un archivo de `web/src/` tiene dentro sin exportar, y lo que exporte `mas`. Los demás componentes no se cargan. */
+/** Lo que un archivo de `web/src/` tiene dentro sin exportar, y lo que exporte `mas`. Los demás componentes no se cargan, salvo los avisos (`Toast`). */
 async function deDentro<T>(archivo: string, nombres: string[], mas = '') {
   const fuente = readFileSync(join(import.meta.dirname, archivo), 'utf8').replaceAll(', useSyncExternalStore', '')
   const { code } = transformSync(fuente, { loader: 'tsx', jsx: 'automatic' })
   const vacios = [...code.matchAll(/ from "\.\/([\w-]+)"/g)]
     .map((m) => m[1])
-    .filter((m) => existsSync(join(import.meta.dirname, `${m}.tsx`)))
+    .filter((m) => m !== 'Toast' && existsSync(join(import.meta.dirname, `${m}.tsx`)))
   return componentes<T>(`${code}\nexport { ${nombres.join(', ')} }\n${mas}`, new RegExp(`^\\./(${vacios.join('|')})$`))
 }
 
@@ -486,12 +486,14 @@ test('lo que falló con el panel cerrado se ve al abrirlo, y no se pierde', asyn
 type Pildora = { estadoGuardado: string; errorGuardado?: string; onGuardarAhora(): Promise<boolean> }
 /** La píldora del autoguardado junto a un panel abierto, con el mismo servidor. */
 async function conPildora(t: TestContext) {
-  const modulo = await deDentro<{ useEdicion(id: string): Edicion; PildoraGuardado(p: object): unknown }>(
-    'RecortesClip.tsx',
-    ['PildoraGuardado'],
-    "export { useEdicion } from './edicion'"
-  )
+  const modulo = await deDentro<{
+    useEdicion(id: string): Edicion
+    PildoraGuardado(p: object): unknown
+    toast: { error?(titulo: string, o: { descripcion: string }): void }
+  }>('RecortesClip.tsx', ['PildoraGuardado', 'toast'], "export { useEdicion } from './edicion'")
   const e = await conArchivo(t, GUARDADA, undefined, async () => modulo)
+  const avisosVistos: string[] = []
+  modulo.toast.error = (_titulo, o) => void avisosVistos.push(o.descripcion)
   const linea: Pildora = { estadoGuardado: 'guardado', onGuardarAhora: async () => true }
   let dibujos = 0
   const montada = modulo.montar(
@@ -508,7 +510,7 @@ async function conPildora(t: TestContext) {
     return { texto, titulo: nodo.props.title, pulsar: nodo.props.onClick }
   }
   await pildora()
-  return { ...e, linea, pildora, dibujos: () => dibujos }
+  return { ...e, avisosVistos, linea, pildora, dibujos: () => dibujos }
 }
 const DONDE = { sesion: 's1' }
 
@@ -624,6 +626,87 @@ test('lo cambiado mientras se guarda va después, también si ese guardado fall�
     assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { fuente: 'anton', tamano: 80 } })
     assert.deepEqual([panel.actual.ed, panel.actual.error], [disco.archivo, ''])
     pieza.quitar()
+  }
+})
+
+/** El servidor de verdad no acepta más de 500 líneas: dice 400, y el archivo sigue como estaba. */
+function conTope(servidor: Servidor) {
+  const bien = servidor.guardar
+  servidor.guardar = (cuerpo) =>
+    (JSON.parse(cuerpo).subtitulos?.frases?.length ?? 0) > 500
+      ? json({ error: 'edicion.json no tiene la forma esperada' }, 400)
+      : bien(cuerpo)
+}
+const LARGA = Array.from({ length: 501 }, (_, i) => ({ palabras: [{ t: 'a', s: i, e: i + 1 }] }))
+const conFrases = (e: Ed): Ed => ({ ...e, subtitulos: { ...e.subtitulos, frases: LARGA } as Ed['subtitulos'] })
+const SOBRAN = 'Son 501 líneas y caben 500: junta algunas o importa menos.'
+
+test('un cambio que el servidor no acepta se quita y se dice, y lo siguiente se guarda', async (t) => {
+  const { panel, servidor, disco, avisos, guardadas, guardar, pildora } = await conPildora(t)
+  conTope(servidor)
+  panel.actual.cambiar(conFrases)
+  await guardar()
+  assert.deepEqual([panel.actual.ed, panel.actual.error], [GUARDADA, SOBRAN])
+  assert.equal(guardadas().length, 1)
+  assert.deepEqual(avisos.at(-1)?.dato, { sessionId: 's1', edicion: GUARDADA }, 'el monitor vuelve a lo guardado')
+  assert.equal((await pildora()).texto, 'No se guardó · Ver', 'reintentar lo mismo no serviría')
+  panel.actual.cambiar(conTamano(80))
+  await guardar()
+  assert.equal(guardadas().length, 2, 'el rechazado ya no va')
+  assert.deepEqual(disco.archivo, { ...GUARDADA, subtitulos: { fuente: 'inter', tamano: 80 } })
+  assert.equal(panel.actual.error, '')
+  assert.equal((await pildora()).texto, 'Guardado')
+})
+
+test('de varios cambios a la vez, solo se quita el que el servidor no acepta', async (t) => {
+  const { panel, pieza, servidor, disco, guardar, guardadas, pildora } = await conPildora(t)
+  conTope(servidor)
+  panel.actual.cambiar(conTamano(80))
+  panel.actual.cambiar(conFrases)
+  panel.actual.cambiar((e) => ({ ...e, escenas: { b: { entrada: 'destello' } } }))
+  await guardar()
+  const quedan = { escenas: { b: { entrada: 'destello' } }, subtitulos: { fuente: 'inter', tamano: 80 } }
+  assert.deepEqual(disco.archivo, quedan)
+  assert.deepEqual([panel.actual.ed, panel.actual.error], [quedan, SOBRAN])
+
+  // Si a medias se cae la red, lo bueno que falta espera, y el motivo no se pierde.
+  const bien = servidor.guardar
+  let van = guardadas().length
+  servidor.guardar = (cuerpo) => (guardadas().length - van > 2 ? new TypeError('sin red') : bien(cuerpo))
+  panel.actual.cambiar(conFrases)
+  panel.actual.cambiar(conTamano(90))
+  await guardar()
+  let p = await pildora()
+  assert.deepEqual([p.texto, disco.archivo], ['Error · Reintentar', quedan])
+  van = Infinity
+  p.pulsar?.()
+  p = await pildora()
+  await pieza.ver()
+  assert.equal(p.texto, 'No se guardó · Ver')
+  assert.equal(panel.actual.error, SOBRAN)
+  assert.deepEqual(disco.archivo, { ...quedan, subtitulos: { fuente: 'inter', tamano: 90 } })
+})
+
+test('con el panel cerrado, la píldora guarda el motivo hasta que se ve', async (t) => {
+  for (const [error, status, motivo] of [
+    ['edicion.json no tiene la forma esperada', 400, 'Ese valor no se puede guardar en este video. Prueba con otro.'],
+    ['Este hilo no tiene una carpeta de video propia', 400, 'Este hilo no tiene una carpeta de video propia'],
+    ['Es demasiado grande: el límite es de 16 MB.', 413, 'Es demasiado grande: el límite es de 16 MB.']
+  ] as const) {
+    const { panel, cerrar, servidor, disco, guardar, pildora, avisosVistos } = await conPildora(t)
+    const bien = servidor.guardar
+    servidor.guardar = () => json({ error }, status)
+    panel.actual.cambiar(conTamano(80))
+    cerrar()
+    await guardar()
+    let p = await pildora()
+    assert.deepEqual([p.texto, p.titulo], ['No se guardó · Ver', motivo])
+    assert.deepEqual(disco.archivo, GUARDADA)
+    p.pulsar?.()
+    p = await pildora()
+    assert.equal(p.texto, 'Guardado')
+    assert.deepEqual(avisosVistos, [motivo], 'se enseña al pulsarla')
+    servidor.guardar = bien
   }
 })
 

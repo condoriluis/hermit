@@ -54,7 +54,9 @@ type CopiaEdicion = {
   guardado?: Promise<boolean>
   /** Por qué no se guardó lo último que se intentó. */
   fallo: string
-  /** Lo que dicen los paneles: el fallo, hasta que otro guardado o, si fue al leer, otra lectura valga. */
+  /** Por qué el servidor no aceptó un cambio, que ya se quitó: reintentarlo no serviría. Queda hasta que se vea. */
+  rechazo: string
+  /** Lo que dicen los paneles: el fallo o el rechazo, hasta que otro guardado o, si fue al leer, otra lectura valga. */
   error: string
   /** Cómo se pone al día cada panel abierto. */
   paneles: Set<() => void>
@@ -68,14 +70,16 @@ const copias = new Map<string, CopiaEdicion>()
 function copiaDe(sessionId: string): CopiaEdicion {
   let c = copias.get(sessionId)
   if (!c) {
-    c = { sessionId, actual: {}, pendientes: [], alDia: false, fallo: '', error: '', paneles: new Set() }
+    c = { sessionId, actual: {}, pendientes: [], alDia: false, fallo: '', rechazo: '', error: '', paneles: new Set() }
     copias.set(sessionId, c)
   }
   return c
 }
 /** La olvida si ya no la mira nadie y no le queda nada por guardar: al volver a abrir un panel, se lee de nuevo. */
 function soltar(c: CopiaEdicion) {
-  if (!c.paneles.size && !c.pendientes.length && !c.guardado) copias.delete(c.sessionId)
+  if (c.paneles.size || c.pendientes.length || c.guardado) return
+  c.alDia = false
+  if (!c.rechazo) copias.delete(c.sessionId)
 }
 
 /** Quien enseña el estado del guardado. */
@@ -128,11 +132,43 @@ function fallar(c: CopiaEdicion, motivo: string): false {
   return false
 }
 
+/** Lo que la persona puede hacer con un cambio que el servidor no aceptó (los topes, los de `edicionValida`, etapas.ts). */
+function porQueNo(ed: Edicion, e: ErrorApi): string {
+  const frases = ed.subtitulos?.frases ?? []
+  const larga = Math.max(0, ...frases.map((f) => f.palabras.length))
+  if (frases.length > 500) return `Son ${frases.length} líneas y caben 500: junta algunas o importa menos.`
+  if (larga > 60) return `Hay una línea de ${larga} palabras y caben 60: divídela en dos.`
+  if (frases.some((f) => !f.palabras.length)) return 'Una línea no puede quedar sin texto: para quitarla, elimínala.'
+  return /edicion\.json/.test(e.message) ? 'Ese valor no se puede guardar en este video. Prueba con otro.' : e.message
+}
+
+/**
+ * Manda unos cambios sobre lo último guardado. Si el servidor no acepta lo que llevan (400 o 413), los parte en dos hasta
+ * dar con el que sobra, lo quita y guarda los demás. Un fallo de otra clase lo lanza: lo que falte sigue pendiente.
+ */
+async function mandar(c: CopiaEdicion, cambios: CambioEdicion[]): Promise<void> {
+  const nuevo = cambios.reduce((ed, fn) => fn(ed), c.leida ?? {})
+  try {
+    await api(`/api/sessions/${c.sessionId}/edicion`, nuevo)
+    c.leida = nuevo
+  } catch (e) {
+    if (!(e instanceof ErrorApi && (e.status === 400 || e.status === 413))) throw e
+    if (cambios.length > 1) {
+      const mitad = cambios.length >> 1
+      await mandar(c, cambios.slice(0, mitad))
+      return mandar(c, cambios.slice(mitad))
+    }
+    c.rechazo = porQueNo(nuevo, e)
+  }
+  c.pendientes = c.pendientes.filter((p) => !cambios.includes(p))
+}
+
 /** Manda lo pendiente, y lo que llegue mientras si ya dejó de tocarse. */
 async function enviar(c: CopiaEdicion): Promise<boolean> {
   // Un reintento lee siempre: desde el fallo, otro pudo guardar lo suyo, aunque un panel ya hubiera releído.
   if (c.fallo) c.alDia = false
   c.fallo = ''
+  let todo = true
   while (c.pendientes.length && c.espera === undefined) {
     // Una lectura en camino puede traer lo que acaba de guardar otro.
     if (c.lectura) await c.lectura
@@ -146,27 +182,37 @@ async function enviar(c: CopiaEdicion): Promise<boolean> {
       mostrar(c)
     }
     if (c.sinVer) alMonitor(c)
-    const nuevo = c.actual
     const enviados = [...c.pendientes]
+    // Un rechazo de antes ya se vio si lo dijo un panel; el de ahora, todavía no.
+    const visto = c.paneles.size && c.error === c.rechazo
+    const antes = c.rechazo
+    const { leida } = c
+    c.rechazo = ''
     try {
-      await api(`/api/sessions/${c.sessionId}/edicion`, nuevo)
+      await mandar(c, enviados)
     } catch (e) {
+      c.rechazo ||= antes
+      c.actual = conPendientes(c)
       // Pudo llegar o no, y otro puede guardar lo suyo: antes del siguiente se lee, y el monitor recibe el resultado.
       c.alDia = false
       c.sinVer = true
       // Lo que se cambió mientras y ya tocaba guardar aún no se ha intentado.
-      if (c.pendientes.length > enviados.length && c.espera === undefined) continue
+      if (c.pendientes.some((p) => !enviados.includes(p)) && c.espera === undefined) continue
       return fallar(c, String((e instanceof ErrorApi && e.datos?.error) || 'No se pudo guardar'))
     }
-    c.leida = nuevo
-    c.pendientes = c.pendientes.filter((p) => !enviados.includes(p))
-    if (c.error) {
-      c.error = ''
+    if (c.rechazo) {
+      // Lo rechazado se quita también de la vista en vivo.
+      todo = false
+      c.actual = conPendientes(c)
+      alMonitor(c)
+    } else if (!visto) c.rechazo = antes
+    if (c.error || c.rechazo) {
+      c.error = c.rechazo
       mostrar(c)
     }
-    emitir('edicion', c.sessionId)
+    if (c.leida !== leida) emitir('edicion', c.sessionId)
   }
-  return true
+  return todo
 }
 
 /** Guarda ya lo que quede de este hilo, uno a la vez; también lo que falló antes. `false` si no quedó guardado. */
@@ -246,12 +292,22 @@ export function useEdicion(sessionId: string) {
   return { ed, error, cambiar }
 }
 
-/** Cómo va el guardado de la edición a mano de un hilo, y por qué falló. Solo vuelve a dibujar cuando cambia. */
-export function useEstadoEdicion(sessionId: string | undefined): { estado: EstadoGuardado; fallo: string } {
+/** La persona ya vio por qué no se aceptó su cambio. */
+export function rechazoVisto(sessionId: string | undefined) {
+  const c = sessionId === undefined ? undefined : copias.get(sessionId)
+  if (!c) return
+  c.rechazo = ''
+  soltar(c)
+  avisar()
+}
+
+/** Cómo va el guardado de la edición a mano de un hilo, y por qué falló o no se aceptó. Dibuja solo cuando cambia. */
+export function useEstadoEdicion(sessionId: string | undefined) {
   const copia = () => (sessionId === undefined ? undefined : copias.get(sessionId))
   const estado = useSyncExternalStore(oir, (): EstadoGuardado => {
     const c = copia()
     return c?.guardado ? 'guardando' : c?.fallo ? 'error' : c?.pendientes.length ? 'pendiente' : 'guardado'
   })
-  return { estado, fallo: useSyncExternalStore(oir, () => copia()?.fallo ?? '') }
+  const fallo = useSyncExternalStore(oir, () => copia()?.fallo ?? '')
+  return { estado, fallo, rechazo: useSyncExternalStore(oir, () => copia()?.rechazo ?? '') }
 }
