@@ -65,7 +65,13 @@ export function sinArrancar(opts: AgentOptions, error: string): AgentRun {
 }
 
 /** Las imágenes que se pueden adjuntar, por extensión. */
-export const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
+export const IMAGE_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp'
+}
 
 /**
  * El nombre con que se guarda un adjunto: sin acentos, espacios, comillas ni paréntesis («WhatsApp Image 10.46 PM (1).jpeg»
@@ -124,7 +130,13 @@ export function stringify(value: unknown): string {
   if (typeof value === 'string') return value
   if (Array.isArray(value)) {
     return value
-      .map((part) => (part && typeof part === 'object' && 'text' in part ? String(part.text) : part?.type === 'image' ? '[imagen]' : JSON.stringify(part)))
+      .map((part) =>
+        part && typeof part === 'object' && 'text' in part
+          ? String(part.text)
+          : part?.type === 'image'
+            ? '[imagen]'
+            : JSON.stringify(part)
+      )
       .join('\n')
   }
   return JSON.stringify(value, null, 2)
