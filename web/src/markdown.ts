@@ -5,7 +5,8 @@ import { marked, type Tokens } from 'marked'
  * comentarios de YouTube): un `<img onerror>` copiado tal cual correría en esta página, que puede usar la API de Hermit.
  * Por eso el HTML del texto sale escrito, salvo unas pocas etiquetas sin atributos, y los enlaces no pueden ejecutar nada.
  */
-const escapar = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const escapar = (t: string) =>
+  t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const INOFENSIVAS = /&lt;(\/?)(br|kbd|sub|sup|b|i|em|strong|u|s|mark|details|summary)\s*\/?&gt;/gi
 /** Sin esquema (relativa, `#ancla`), una letra de unidad (`C:\…`), o web y correo. */
 const segura = (href: string) => {
@@ -56,7 +57,9 @@ export function bloquesDeMarkdown(texto: string, imagen?: (ruta: string) => stri
   imagenDelDisco = imagen
   try {
     // Cada bloque con las definiciones de enlaces del texto entero (`[uno][1]` … `[1]: https://…`).
-    return tokens.flatMap((t) => (t.type === 'space' ? [] : [marked.parser(Object.assign([t], { links: tokens.links }))]))
+    return tokens.flatMap((t) =>
+      t.type === 'space' ? [] : [marked.parser(Object.assign([t], { links: tokens.links }))]
+    )
   } finally {
     imagenDelDisco = undefined
   }
