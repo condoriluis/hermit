@@ -4459,31 +4459,64 @@ const ENTRADAS: { v: EntradaEdicion | ''; nombre: string }[] = [
   { v: 'fundido', nombre: 'Fundido' }
 ]
 
+type CambioEdicion = (e: Edicion) => Edicion
+/** Lo que un panel sabe de la edición de un hilo. */
+type CopiaEdicion = {
+  /** Lo último que se sabe que hay en el archivo; sin ello, aún no se ha podido leer. */
+  leida?: Edicion
+  /** Lo que se ve: lo leído, con lo cambiado encima. */
+  actual: Edicion
+  /** Lo cambiado que aún no consta como guardado, en orden. */
+  pendientes: CambioEdicion[]
+  /** Si la última lectura valió. Si no, otro pudo cambiar el archivo: se lee antes de escribir encima. */
+  alDia: boolean
+  /** Hay algo cambiado que el monitor aún no ha recibido: esperaba a una lectura. */
+  sinVer?: boolean
+  guarda?: ReturnType<typeof setTimeout>
+}
+const SIN_LEER = 'No se pudo leer la edición guardada.'
+const SIN_GUARDAR = `${SIN_LEER} El cambio no se guardó: inténtalo otra vez.`
+
+/** Lee el archivo y le pone encima lo que está sin guardar. Que no exista es una edición vacía; otro fallo, no saberlo. */
+async function leerEdicion(sessionId: string, c: CopiaEdicion): Promise<boolean> {
+  try {
+    const d = await bajarArchivo<Edicion>(urlSesion(sessionId, 'public/edicion.json'), 'json', { cache: 'no-store' })
+    c.leida = d ?? {}
+    c.alDia = true
+  } catch (e) {
+    c.alDia = e instanceof ErrorApi && e.status === 404
+    if (!c.alDia) return false
+    c.leida = {}
+  }
+  c.actual = c.pendientes.reduce((ed, fn) => fn(ed), c.leida)
+  return true
+}
+
 /**
  * La edición a mano del video (`public/edicion.json`): la lee una vez y la guarda con debounce en cada cambio
  * (POST …/edicion, que la valida y la escribe atómica). Cada cambio va antes al monitor (`EDICION_VIVA`), que se lo pasa a
- * la vista en vivo sin esperar a que se guarde ni recargarla.
+ * la vista en vivo sin esperar a que se guarde ni recargarla. Se guarda la copia entera, así que nunca sobre una lectura
+ * que falló: se lee otra vez y, si tampoco se puede, el cambio se quita y se dice. `ed` es `null` si no se pudo leer.
  */
 function useEdicion(sessionId: string) {
-  const [ed, setEd] = useState<Edicion>()
+  const [ed, setEd] = useState<Edicion | null>()
   const [error, setError] = useState('')
-  const actual = useRef<Edicion>({})
-  const guarda = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const copia = useRef<CopiaEdicion>(undefined)
+
+  /** Enseña lo que hay tras leer. */
+  const enseñar = useCallback((c: CopiaEdicion) => {
+    if (copia.current !== c) return
+    setEd(c.actual)
+    setError((e) => (e === SIN_GUARDAR ? '' : e))
+  }, [])
 
   useEffect(() => {
-    let vivo = true
-    const cargar = () =>
-      bajarArchivo<Edicion>(urlSesion(sessionId, 'public/edicion.json'), 'json', { cache: 'no-store' })
-        .catch((e) => {
-          if (e instanceof ErrorApi) return {}
-          throw e
-        })
-        .then((d) => {
-          if (!vivo) return
-          actual.current = d ?? {}
-          setEd(actual.current)
-        })
-        .catch(() => vivo && setEd({}))
+    const c: CopiaEdicion = { actual: {}, pendientes: [], alDia: false }
+    copia.current = c
+    const cargar = async () => {
+      if (await leerEdicion(sessionId, c)) enseñar(c)
+      else if (copia.current === c && !c.leida) setEd((e) => e ?? null)
+    }
     void cargar()
     // La misma edición la pueden tocar dos paneles (la pieza y el inspector de subtítulos): al guardar uno, los
     // demás se releen para no divergir —la previa del monitor sale de esta copia.
@@ -4491,33 +4524,61 @@ function useEdicion(sessionId: string) {
       if ((e as CustomEvent<string>).detail === sessionId) void cargar()
     }
     addEventListener('hermit-edicion', alCambio)
-    return () => {
-      vivo = false
-      removeEventListener('hermit-edicion', alCambio)
-    }
-  }, [sessionId])
+    return () => removeEventListener('hermit-edicion', alCambio)
+  }, [sessionId, enseñar])
 
   const cambiar = useCallback(
-    (fn: (e: Edicion) => Edicion) => {
-      const nuevo = fn(actual.current)
-      actual.current = nuevo
-      setEd(nuevo)
-      dispatchEvent(new CustomEvent<EdicionViva>(EDICION_VIVA, { detail: { sessionId, edicion: nuevo } }))
-      clearTimeout(guarda.current)
-      guarda.current = setTimeout(() => {
+    (fn: CambioEdicion) => {
+      const c = copia.current!
+      const alMonitor = () => {
+        c.sinVer = false
+        dispatchEvent(new CustomEvent<EdicionViva>(EDICION_VIVA, { detail: { sessionId, edicion: c.actual } }))
+      }
+      c.pendientes.push(fn)
+      c.actual = fn(c.actual)
+      setEd(c.actual)
+      c.sinVer = true
+      if (c.alDia) alMonitor()
+      clearTimeout(c.guarda)
+      c.guarda = setTimeout(async () => {
+        // Ya lo guardó, o lo quitó, el de antes.
+        if (!c.pendientes.length) return
+        if (!c.alDia) {
+          if (!(await leerEdicion(sessionId, c))) {
+            c.pendientes = []
+            c.sinVer = false
+            c.actual = c.leida ?? {}
+            if (copia.current !== c) return
+            setEd(c.leida ?? null)
+            return setError(SIN_GUARDAR)
+          }
+          enseñar(c)
+        }
+        if (c.sinVer) alMonitor()
+        const nuevo = c.actual
+        const enviados = [...c.pendientes]
         api(`/api/sessions/${sessionId}/edicion`, nuevo)
           .then(() => {
+            c.leida = nuevo
+            c.pendientes = c.pendientes.filter((p) => !enviados.includes(p))
             setError('')
             dispatchEvent(new CustomEvent('hermit-edicion', { detail: sessionId }))
           })
           .catch((e) => setError(String((e instanceof ErrorApi && e.datos?.error) || 'No se pudo guardar')))
       }, 300)
     },
-    [sessionId]
+    [sessionId, enseñar]
   )
 
   return { ed, error, cambiar }
 }
+
+/** El panel que no pudo leer la edición: sus controles enseñarían lo de omisión como si fuera lo guardado. */
+const EdicionSinLeer = () => (
+  <div className="rec-inspector-cuerpo">
+    <span className="bad small">{SIN_LEER} Vuelve a abrir este panel.</span>
+  </div>
+)
 
 /** El panel de la pieza Subtitulos: tamaño, color, fuente y corrimiento. Cuando el estilo declara `colores` del
  *  karaoke (los tres estados palabra a palabra, como el stickman), se editan esos en vez del color y la caja. */
@@ -4804,6 +4865,7 @@ function AjustesTransicion({
 
 function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: EstiloSubtitulo }) {
   const { ed, error, cambiar } = useEdicion(sessionId)
+  if (ed === null) return <EdicionSinLeer />
   if (!ed) return null
   const sub = ed.subtitulos ?? {}
   const tam = sub.tamano ?? estilo?.tamano ?? 74
@@ -5358,6 +5420,7 @@ function SubtitulosPropiosEditor({
 /** El panel de una escena del motor: cómo se entra a ella (corte, desenfoque, destello o fundido). */
 function EdicionEscena({ sessionId, escena }: { sessionId: string; escena: string }) {
   const { ed, error, cambiar } = useEdicion(sessionId)
+  if (ed === null) return <EdicionSinLeer />
   if (!ed) return null
   const entrada = ed.escenas?.[escena]?.entrada ?? ''
   const elegir = (v: EntradaEdicion | '') =>
