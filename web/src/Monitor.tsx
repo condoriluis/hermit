@@ -33,7 +33,7 @@ export type PropsDeVideo = {
   trabaja: boolean
   /** Lleva el estudio a la fase Video: tocar la línea de tiempo desde otra fase es querer verlo. */
   onVer(): void
-  /** Avisa cuando el monitor está en la vista Editor, para que el estudio esconda el chat mientras se edita a mano. */
+  /** Avisa cuando el monitor está en la vista Editor, para que el estudio abra el chat encima, sin quitarle ancho. */
   onEditor?(editando: boolean): void
 }
 
