@@ -1174,7 +1174,7 @@ test('lo que no vale en una imagen encima se niega diciendo qué vale (15.J1)', 
   niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, brillo: 0.2 }] }, /no lleva `brillo`: lleva t, x, y/)
   niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, escala: 9 }] }, /`escala`.*de 0\.2 a 3/)
   niega({ tipo: 'setKeyframes', ...de, keyframes: [{ t: 0, curva: 'x' }] }, /`curva`.*suave/)
-  niega({ tipo: 'trim' }, /`clipId` o `imagenId`/)
+  niega({ tipo: 'trim' }, /`clipId`, `imagenId` o `efectoId`/)
 })
 
 /* ---------- Elegir una animación de clip (Spec 22.E2) ---------- */

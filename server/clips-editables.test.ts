@@ -87,6 +87,24 @@ async function cuadro(video: string, t: number, franja: [number, number] = [0, 1
   assert.equal(r.status, 0, String(r.stderr))
   return r.stdout
 }
+/** El tono de cada segundo de un archivo, a las centenas (0: silencio), por los cruces por cero de su mitad central. */
+function tonosDe(archivo: string) {
+  const RATE = 16000
+  const r = spawnSync(
+    'ffmpeg',
+    ['-nostdin', '-v', 'error', '-i', archivo, '-vn', '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-'],
+    { maxBuffer: 1 << 26 }
+  )
+  assert.equal(r.status, 0, String(r.stderr))
+  const pcm = new Int16Array(r.stdout.buffer, r.stdout.byteOffset, r.stdout.length >> 1)
+  return Array.from({ length: Math.round(pcm.length / RATE) }, (_, s) => {
+    const medio = pcm.subarray((s + 0.25) * RATE, (s + 0.75) * RATE)
+    if (Math.max(...medio) < 300) return 0
+    let cruces = 0
+    for (let i = 1; i < medio.length; i++) if (medio[i - 1] < 0 !== medio[i] < 0) cruces++
+    return Math.round(cruces / 100) * 100
+  })
+}
 /** La mayor diferencia de un píxel entre dos cuadros. */
 const distancia = (a: Buffer, b: Buffer) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0)
 const esPortada = (c: Buffer) => c[0] > 200 && c[1] < 60 && c[2] > 200
@@ -100,7 +118,9 @@ before(async () => {
   mkdirSync(join(dir, 'portada'), { recursive: true })
   await correr('ffmpeg', [
     ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x5f7080:s=320x180:r=30:d=8'],
-    ...['-f', 'lavfi', '-i', 'sine=frequency=300:duration=8', '-pix_fmt', 'yuv420p', '-shortest'],
+    // Otro tono cada segundo (300, 500, 700…): lo que suena dice de qué segundo sale.
+    ...['-f', 'lavfi', '-i', "aevalsrc='0.3*sin(2*PI*(300+200*floor(t))*t)':s=48000:d=8"],
+    ...['-pix_fmt', 'yuv420p', '-shortest'],
     join(dir, 'video.mp4')
   ])
   await correr('ffmpeg', [
@@ -155,8 +175,8 @@ async function abrir(t: TestContext) {
   })
   const url = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`
   const responde = async (r: Response) => ({ status: r.status, cuerpo: await r.json() })
-  const pedir = async (video: string, ruta = '/api/recortes') =>
-    responde(await fetch(`${url}${ruta}?${new URLSearchParams({ proyecto: dir, video })}`))
+  const pedir = async (video: string, ruta = '/api/recortes', mas: Record<string, string> = {}) =>
+    responde(await fetch(`${url}${ruta}?${new URLSearchParams({ proyecto: dir, video, ...mas })}`))
   const post = async (ruta: string, datos: object) =>
     responde(await fetch(`${url}${ruta}`, { method: 'POST', body: JSON.stringify({ proyecto: dir, ...datos }) }))
   return {
@@ -167,8 +187,8 @@ async function abrir(t: TestContext) {
       const r = await post('/api/recortes', { video, recortes: { version: 2, clips: {}, ...recortes } })
       assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
     },
-    exportar: async (video: string) => {
-      const r = await post('/api/recortes/rearmar', { video })
+    exportar: async (video: string, mas: object = {}) => {
+      const r = await post('/api/recortes/rearmar', { video, ...mas })
       assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
       let e: { estado?: string } = { estado: 'corriendo' }
       for (let i = 0; i < 600 && e.estado === 'corriendo'; i++) {
@@ -280,6 +300,43 @@ test('recortar el clip mueve sus subtítulos', { skip }, async (t) => {
   assert.ok(Math.abs(enCapa[0].inicio - 0.1) < 0.011)
 })
 
+test('el audio separado de un clip suena igual en dos exports seguidos, con sus textos una sola vez', {
+  skip
+}, async (t) => {
+  const c = await abrir(t)
+  const limpia = c.editor('1-uno', 'revision', 'maestro-01.mp4')
+  const copia = huella(limpia)
+  const { textos, subtitulos, subEstilo } = (await c.pedir('1-uno')).cuerpo
+  // El clip desde el segundo 1 y su audio separado, que nombra el MP4 que el export escribe (#362).
+  await c.guardar('1-uno', {
+    ...{ textos, subtitulos, subEstilo },
+    clips: { '1-uno': { desde: 1, silencio: true, audioSeparado: true, volumen: 0 } },
+    audios: [
+      {
+        ...{ id: 'sep-1', nombre: 'Audio', src: c.final('1-uno'), origenClip: '1-uno' },
+        ...{ inicio: 1, fin: 3, en: 0, volumen: 1 }
+      }
+    ]
+  })
+  const cuadros: Buffer[] = []
+  // Con otros cuadros por segundo, el segundo no reutiliza el primero.
+  for (const fps of [24, 25]) {
+    await c.exportar('1-uno', { exportar: { resolucion: '720p', fps } })
+    assert.deepEqual(tonosDe(c.final('1-uno')), [500, 700], `a ${fps}`)
+    const capa = leer(c.editor('1-uno', 'revision', 'overlays.json'))
+    const dicho = [...capa.textos, ...capa.subtitulos].map((x: { texto: string }) => x.texto)
+    assert.equal(dicho[0], 'El gancho de uno')
+    assert.equal(new Set(dicho).size, dicho.length, 'cada texto, una vez')
+    assert.equal(huella(limpia), copia, 'la copia sigue sin textos')
+    cuadros.push(await cuadro(c.final('1-uno'), 0.6))
+    const ondas = [c.final('1-uno'), limpia].map((src) => c.pedir('1-uno', '/api/recortes/onda', { src }))
+    const [delMp4, deLaCopia] = await Promise.all(ondas)
+    assert.equal(delMp4.status, 200)
+    assert.deepEqual(delMp4.cuerpo, deLaCopia.cuerpo, 'la onda también sale de la copia')
+  }
+  assert.ok(distancia(cuadros[0], cuadros[1]) < 8, 'la misma imagen')
+})
+
 test('sin la copia sin textos no hay filas sobre el MP4 que ya los lleva: ni se ve ni se exporta', {
   skip
 }, async (t) => {
@@ -287,7 +344,8 @@ test('sin la copia sin textos no hay filas sobre el MP4 que ya los lleva: ni se 
   rmSync(c.editor('1-uno', 'revision', 'maestro-01.mp4'))
   const antes = huella(c.final('1-uno'))
   const [ver, exportar] = [await c.pedir('1-uno'), await c.post('/api/recortes/rearmar', { video: '1-uno' })]
-  for (const r of [ver, exportar]) {
+  const onda = await c.pedir('1-uno', '/api/recortes/onda', { src: c.final('1-uno') })
+  for (const r of [ver, exportar, onda]) {
     assert.equal(r.status, 409)
     assert.match(r.cuerpo.error, /sin sus textos/)
   }

@@ -129,6 +129,13 @@ separado):
 - `terminar.py` solo renderiza y masteriza el audio del render a −14 LUFS; sin sonido a propósito
   (`musica:false`, `sfx:false` y sin voz) el video lleva pista muda y la comprobación lo acepta.
 
+**En el Editor** el usuario cambia, sin ti, las palabras y el tramo de cada título, subtítulo y pie de foto, de las tarjetas
+de apertura y cierre, y de cada línea de la voz. Se guarda en `public/edicion.json` (`capas`), la plantilla lo dibuja y
+`final.py` lo renderiza; lo que no cabe baja de letra hasta el 70 % y, si ni así, se recorta y se avisa. **No edites ese
+archivo ni lo borres**: si vuelves a correr `hacer.py`, sus cambios siguen en los textos que no tocaste en `plan.json`, y
+el de un texto que ya es otro (o que cambió de tiempo) deja de aplicarse. Las fotos, los videos y su orden se cambian en
+`plan.json`.
+
 **El ritmo manda también en los cortes**: `batidos.py` detecta los golpes de la música (tempo por
 autocorrelación + fase, 60–200 BPM) y cada frontera entre escenas se acerca al golpe más cercano sin pasarse de
 0,30 s ni salirse de la duración permitida de cada tipo. Si la música no tiene pulso claro (o no hay), los cortes

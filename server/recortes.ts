@@ -54,8 +54,9 @@
  */
 import { type ChildProcess, spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
+import { type EfectoEncima, normalizarEfectos } from '../shared/efectos.ts'
 import { dos } from '../shared/formato.ts'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   appendFileSync,
   createWriteStream,
@@ -68,7 +69,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { copyFile, readFile, utimes } from 'node:fs/promises'
+import { copyFile, readFile, rm, utimes } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { finished } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
@@ -155,7 +156,8 @@ import {
   type TipoFuente,
   tipoDePieza,
   type VocesProyecto,
-  vocesDelElenco
+  vocesDelElenco,
+  videoQueNombra
 } from '../shared/recortes.ts'
 // @ts-expect-error: un script de la skill, sin tipos (los de abajo, `ModuloPortada`)
 import * as moduloPortada from '../skills/video-base/scripts/portada_html.mjs'
@@ -321,7 +323,10 @@ async function archivoPedido(
 ): Promise<{ ruta: string } | { error: string; status: 400 | 403 }> {
   const segura = rutaSegura(url.searchParams.get('src') ?? '')
   if (!segura) return { error: 'Ruta inválida', status: 400 }
-  const ruta = resolve(proyecto, segura)
+  const pedida = resolve(proyecto, segura)
+  const videos =
+    escenasDe(proyecto).length || armadoAMano(proyecto) ? [] : (terminadosSinMedir(proyecto)?.fuentes ?? [])
+  const ruta = resolve(videoQueNombra(pedida, videos)?.ruta ?? pedida)
   if (ruta.startsWith(resolve(proyecto) + sep) || (await clipsDe(proyecto)).some((c) => resolve(c.ruta) === ruta))
     return { ruta }
   return { error: 'Fuera del proyecto', status: 403 }
@@ -369,7 +374,15 @@ async function audiosDe(proyecto: string): Promise<{ nombre: string; src: string
 
 type ModoProyecto = 'clips' | 'post'
 /** Una fuente de la pista principal. `tipo` solo lo llevan las declaradas en `recortes.json` (Spec 15.H). */
-type FuenteVideo = { nombre: string; ruta: string; duracion: number; t: number; tipo?: TipoFuente }
+type FuenteVideo = {
+  nombre: string
+  ruta: string
+  duracion: number
+  t: number
+  tipo?: TipoFuente
+  /** En un MP4 terminado, todo lo que lo nombra (`archivosDelVideo`). */
+  archivos?: string[]
+}
 type MaestroDoc = {
   modo: 'post'
   salida: string
@@ -439,6 +452,25 @@ function videoDeCarpeta(proyecto: string): { padre: string; video: VideoTerminad
   const padre = dirname(editor)
   const video = terminadosPorNombre(padre).find((v) => v.nombre === basename(proyecto))
   return video && { padre, video }
+}
+
+/**
+ * Todo lo que nombra al mismo MP4 terminado que `ruta`: él, en `out/`, y sus copias sin editar, la del proyecto y, en un
+ * video suelto, la de cuando su carpeta era un solo proyecto. El audio que se separó de él guarda uno de esos nombres, y
+ * lee siempre el video que se edita (issue 362): el MP4 de `out/` es el que escribe el export, y una copia es la de
+ * antes si el estilo rehízo el video. De aquí salen lo que lee el export (`post-fuentes.json`), la previa y la onda.
+ */
+function archivosDelVideo(proyecto: string, ruta: string): string[] {
+  const suelto = videoDeCarpeta(proyecto)
+  // Un video suelto se conoce por su nombre: si la carpeta se movió, el `origen` guardado tiene la ruta de antes.
+  const originalDe = (origen: string) =>
+    resolve(suelto && basename(origen) === basename(suelto.video.ruta) ? suelto.video.ruta : origen)
+  const copias = [proyecto, suelto?.padre ?? proyecto].flatMap((dir) =>
+    (leerMaestro(dir)?.fuentes ?? []).map((f) => ({ copia: resolve(dir, f.maestro), original: originalDe(f.origen) }))
+  )
+  const original = copias.find((c) => c.copia === resolve(ruta))?.original ?? resolve(ruta)
+  const suyas = copias.filter((c) => c.original === original).map((c) => c.copia)
+  return [...new Set([original, ...suyas])].map((f) => f.replaceAll('\\', '/'))
 }
 
 /**
@@ -520,6 +552,7 @@ function documentoDeclarado(proyecto: string): (RecortesDoc & { fuentes: FuenteD
     ...(crudo.audios ? { audios: normalizarAudios(crudo) } : {}),
     ...(crudo.textos ? { textos: normalizarTextos(crudo) } : {}),
     ...(crudo.imagenes ? { imagenes: normalizarImagenes(crudo) } : {}),
+    ...(crudo.efectos ? { efectos: normalizarEfectos(crudo) } : {}),
     ...(subtitulos ? { subtitulos } : {})
   }
 }
@@ -621,6 +654,16 @@ async function descubiertasDe(proyecto: string): Promise<{
 async function terminadosDe(
   proyecto: string
 ): Promise<{ modo: ModoProyecto; fuentes: FuenteVideo[]; salidaPost: string } | undefined> {
+  const info = terminadosSinMedir(proyecto)
+  if (!info) return undefined
+  const fuentes = await Promise.all(info.fuentes.map(async (f) => ({ ...f, duracion: await duracionClip(f.ruta) })))
+  return { ...info, fuentes }
+}
+
+/** Lo de `terminadosDe` sin lo que dura cada uno: no lanza ningún programa. */
+function terminadosSinMedir(
+  proyecto: string
+): { modo: ModoProyecto; fuentes: Omit<FuenteVideo, 'duracion'>[]; salidaPost: string } | undefined {
   const outMp4 = mp4DeOut(proyecto)
   const maestro = leerMaestro(proyecto)
   const estanCopias = !!maestro?.fuentes.every((f) => existsSync(join(proyecto, f.maestro)))
@@ -637,24 +680,19 @@ async function terminadosDe(
       return {
         modo: maestro.limpia ? 'clips' : 'post',
         salidaPost: salAbs,
-        fuentes: await Promise.all(
-          maestro.fuentes.map(async (f) => {
-            const abs = join(proyecto, f.maestro)
-            return { nombre: f.nombre, ruta: abs, duracion: await duracionClip(abs), t: statSync(abs).mtimeMs }
-          })
-        )
+        fuentes: maestro.fuentes.map((f) => {
+          const ruta = join(proyecto, f.maestro)
+          return { nombre: f.nombre, ruta, t: statSync(ruta).mtimeMs, archivos: archivosDelVideo(proyecto, ruta) }
+        })
       }
     }
   }
 
-  if (outMp4.length) {
-    return {
-      modo: 'post',
-      salidaPost: outMp4[0].ruta,
-      fuentes: await Promise.all(
-        outMp4.map(async (o) => ({ nombre: o.nombre, ruta: o.ruta, duracion: await duracionClip(o.ruta), t: o.t }))
-      )
-    }
+  if (!outMp4.length) return undefined
+  return {
+    modo: 'post',
+    salidaPost: outMp4[0].ruta,
+    fuentes: outMp4.map((o) => ({ ...o, archivos: archivosDelVideo(proyecto, o.ruta) }))
   }
 }
 
@@ -1771,6 +1809,7 @@ export function recortes(
     let ajustes: Record<string, AjusteClip> = {}
     let textos: OverlayTexto[] = []
     let imagenes: ImagenEncima[] = []
+    let efectos: EfectoEncima[] = []
     // Sin la clave en el archivo sigue sin ella: las acciones del agente guardan este documento.
     let subtitulos: SubtituloItem[] | undefined
     let subEstilo: EstiloSubtitulo | undefined
@@ -1788,6 +1827,7 @@ export function recortes(
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
       textos = normalizarTextos(crudo)
       imagenes = normalizarImagenes(crudo)
+      efectos = normalizarEfectos(crudo)
       subtitulos = subtitulosGuardados(crudo)
       subEstilo = normalizarEstiloSubtitulo(crudo)
       formato = normalizarFormato(crudo)
@@ -1810,6 +1850,7 @@ export function recortes(
     const doc: RecortesDoc = serializarRecortes(ajustes, nombres, audios, orden, {
       textos,
       imagenes,
+      efectos,
       subtitulos,
       subEstilo,
       formato,
@@ -2129,6 +2170,9 @@ export function recortes(
 
     const exportacion: Exportacion = { cancelado: false, cerrado: false }
     corriendo.set(proyecto, exportacion)
+    // Dónde dibuja `unir.py` las máscaras de los efectos. La borra él al acabar, y aquí `acabar`: a uno cancelado se le
+    // mata y no llega a borrarla.
+    const mascaras = join(tmpdir(), `hermit-efectos-${randomUUID()}`)
     const inicio = Date.now()
     let ultimaEtapa = 'Iniciando'
     // El avance solo sube: el de `final.py` y el de `unir.py` van en tramos distintos de la barra, y nada vuelve atrás.
@@ -2189,6 +2233,7 @@ export function recortes(
           ...sinEscribir.get(proyecto),
           registro: `${cola.trimEnd()}\nNo se pudo escribir el registro del export: ${mensaje(falloLog)}`
         })
+      await rm(mascaras, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {})
       corriendo.delete(proyecto)
       restan = undefined
       guardarEstado({ ...como, fin: Date.now() })
@@ -2237,7 +2282,12 @@ export function recortes(
         const fuentesJson = join(revision, 'post-fuentes.json')
         guardar(
           fuentesJson,
-          JSON.stringify(fuentesMaestro.map((f) => ({ id: f.nombre, ruta: join(proyecto, f.maestro) })))
+          JSON.stringify(
+            fuentesMaestro.map((f) => {
+              const ruta = join(proyecto, f.maestro)
+              return { id: f.nombre, ruta, archivos: archivosDelVideo(proyecto, ruta) }
+            })
+          )
         )
         extraArgs.push('--post', '--fuentes', fuentesJson, '--salida', salidaPost)
         if (previo?.limpia) extraArgs.push('--con-subtitulos')
@@ -2252,7 +2302,11 @@ export function recortes(
         python,
         [...BANDERAS, unir, nombre, '--estilo', estilo, '--en', proyecto, '--formato', formato, ...extraArgs],
         // `HERMIT_RENDER=editor`: la puerta del guion no para el export, dice qué escenas no coinciden.
-        { windowsHide: true, detached: APARTE, env: { ...process.env, HERMIT_RENDER: 'editor' } }
+        {
+          windowsHide: true,
+          detached: APARTE,
+          env: { ...process.env, HERMIT_RENDER: 'editor', HERMIT_EFECTOS: mascaras }
+        }
       )
       exportacion.proc = proc
       if (necesitaRender) guardarEstado({ progreso: 66, etapa: 'Rearmando video' })
@@ -2774,6 +2828,7 @@ export function recortes(
       let copias: Record<string, AjusteClip> = {}
       let textos: OverlayTexto[] = []
       let imagenes: ImagenEncima[] = []
+      let efectos: EfectoEncima[] = []
       let subtitulos: SubtituloItem[] = []
       let subEstilo: EstiloSubtitulo | undefined
       let formato: FormatoVideo | undefined
@@ -2795,6 +2850,7 @@ export function recortes(
         orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(copias)]))
         textos = normalizarTextos(crudo)
         imagenes = normalizarImagenes(crudo)
+        efectos = normalizarEfectos(crudo)
         subtitulos = normalizarSubtitulos(crudo)
         subEstilo = normalizarEstiloSubtitulo(crudo)
         formato = normalizarFormato(crudo)
@@ -2912,6 +2968,7 @@ export function recortes(
           audios,
           textos,
           ...(imagenes.length ? { imagenes: conFalta(proyecto, imagenes) } : {}),
+          ...(efectos.length ? { efectos } : {}),
           subtitulos,
           ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
           ...(escenasDecl.length ? { escenas: escenasDecl } : {}),
@@ -2960,6 +3017,7 @@ export function recortes(
           audios: doc.audios ?? [],
           textos: doc.textos ?? [],
           ...(doc.imagenes ? { imagenes: conFalta(proyecto, doc.imagenes) } : {}),
+          ...(doc.efectos ? { efectos: doc.efectos } : {}),
           // Los que quema el export, en segundos de salida: sin guardar, los automáticos (`subtitulosAuto`).
           subtitulos: linea.subtitulos,
           ...(linea.auto ? { subtitulosAuto: true } : {}),
@@ -3165,6 +3223,8 @@ export function recortes(
       const textos = normalizarTextos(payload).filter((t) => !t.ref && !declarados.has(t.id))
       // Las imágenes encima: las que manda el Editor si las manda, o las que ya tenía el proyecto (como las fuentes).
       const imagenes = normalizarImagenes('imagenes' in payload ? payload : recortesCrudos(proyecto))
+      // Los efectos encima, igual.
+      const efectos = normalizarEfectos('efectos' in payload ? payload : recortesCrudos(proyecto))
       // Lo cambiado en las capas editables del estilo va a la edición del video (`public/edicion.json`), que su render
       // lee: no a `recortes.json`, que quemaría la capa otra vez encima.
       const { textos: filas, subtitulos: lineas } = payload as { textos?: unknown; subtitulos?: unknown }
@@ -3205,6 +3265,7 @@ export function recortes(
             audioPistas,
             textos,
             imagenes,
+            efectos,
             subtitulos,
             subEstilo,
             fuentes
