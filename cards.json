@@ -166,11 +166,7 @@
       "video": "out/el-diff-final.mp4",
       "cuadros": "revision/{id}_95.jpg",
       "vivo": "vivo/index.html",
-      "entradas": [
-        "guion.json",
-        "src/**",
-        "public/**"
-      ]
+      "entradas": ["guion.json", "src/**", "public/**"]
     },
     "modelos": {
       "principal": {
@@ -757,6 +753,20 @@
       }
     ],
     "muestra": "estilos/video-propio.webp"
+  },
+  {
+    "id": "video-manual",
+    "title": "Video manual",
+    "description": "Arma tú el video, sin agente: suelta tus videos, fotos y música en la línea de tiempo, recorta, añade textos y exporta. Si quieres, el agente edita el mismo proyecto cuando se lo pidas.",
+    "produce": "video",
+    "icon": "tijera",
+    "etapas": [
+      {
+        "nombre": "Video",
+        "listo": "out/video-manual-*.mp4",
+        "fase": "video"
+      }
+    ]
   },
   {
     "id": "frutinovela",

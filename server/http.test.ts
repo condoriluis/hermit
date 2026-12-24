@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, request, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { type AddressInfo, connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -35,14 +35,12 @@ const Tarea = z.object({ titulo: z.string(), prioridad: z.number().int().optiona
 test('una letra con acento partida entre dos trozos se lee entera', async () => {
   const datos = Buffer.from('{"texto":"ñ"}')
   const corte = datos.indexOf(0xc3) + 1
-  assert.deepEqual(await cuerpo(peticion([datos.subarray(0, corte), datos.subarray(corte)])), { texto: 'ñ' })
   const esquema = z.object({ texto: z.string() })
   const partida = peticion([datos.subarray(0, corte), datos.subarray(corte)])
   assert.deepEqual(await cuerpo(partida, esquema), { texto: 'ñ' })
 })
 
 test('sin cuerpo es un objeto vacío', async () => {
-  assert.deepEqual(await cuerpo(peticion([])), {})
   assert.deepEqual(await cuerpo(peticion([]), z.object({ nota: z.string().optional() })), {})
 })
 
@@ -127,26 +125,45 @@ async function servidor(
     }
   })
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
-  t.after(() => new Promise((ok) => server.close(ok).closeAllConnections()))
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  // Las peticiones que el cliente aún no termina de mandar: al cerrar el servidor no puede quedar ninguna.
+  const abiertas = new Set<unknown>()
+  t.after(async () => {
+    const quedan = abiertas.size
+    await new Promise((ok) => server.close(ok).closeAllConnections())
+    assert.equal(quedan, 0, 'el test acabó con el cliente todavía escribiendo')
+  })
+  const { port } = server.address() as AddressInfo
+  const url = `http://127.0.0.1:${port}`
 
-  /** Manda los trozos; sin `content-length` van por trozos. Falla si la conexión se corta en vez de contestar. */
-  return (trozos: Buffer[], cabeceras: Record<string, string> = {}) =>
+  /**
+   * Manda los trozos; sin `content-length` van por trozos. Acaba cuando el cliente leyó la respuesta y terminó de mandar;
+   * falla si la conexión se corta antes de contestar.
+   */
+  const subir = (trozos: Buffer[], cabeceras: Record<string, string> = {}) =>
     new Promise<{ status: number; datos: { leido?: unknown; error?: string } }>((ok, mal) => {
-      const pedido = request(url, { method: 'POST', headers: cabeceras }, async (res) => {
-        let texto = ''
-        for await (const trozo of res) texto += trozo
-        ok({ status: res.statusCode ?? 0, datos: JSON.parse(texto) })
+      let texto = ''
+      let leida: IncomingMessage | undefined
+      const pedido = request(url, { method: 'POST', headers: cabeceras }, (res) => {
+        res.on('data', (trozo) => (texto += trozo)).on('error', mal)
+        res.on('end', () => (leida = res))
       })
-      pedido.on('error', mal)
+      abiertas.add(pedido)
+      // Un error tras leer la respuesta (una escritura tardía) ya no cuenta.
+      pedido.on('error', (error) => leida || mal(error))
+      pedido.on('close', () => {
+        abiertas.delete(pedido)
+        if (leida) ok({ status: leida.statusCode ?? 0, datos: JSON.parse(texto) })
+        else mal(new Error('la conexión se cerró sin contestar'))
+      })
       pedido.setTimeout(10_000, () => pedido.destroy(new Error('el servidor no contestó')))
       for (const trozo of trozos) pedido.write(trozo)
       pedido.end()
     })
+  return Object.assign(subir, { port })
 }
 
 /** Mucho más que el tope, en trozos: el cliente sigue mandando después de que el servidor corta. */
-const muchos = () => Array.from({ length: 64 }, () => Buffer.alloc(64 * 1024, 1))
+const muchos = (cuantos = 64) => Array.from({ length: cuantos }, () => Buffer.alloc(64 * 1024, 1))
 
 test('por HTTP, lo que pasa del tope se contesta con 413 en vez de cortar la conexión', async (t) => {
   const subir = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
@@ -156,6 +173,31 @@ test('por HTTP, lo que pasa del tope se contesta con 413 en vez de cortar la con
   // La misma conexión sigue sirviendo: lo que sobraba se descartó.
   assert.deepEqual(await subir([Buffer.from('hola')]), { status: 200, datos: { leido: 4 } })
   assert.deepEqual(await subir([Buffer.alloc(11)], { 'content-length': '11' }), esperado)
+})
+
+test('por HTTP, una subida acaba cuando el cliente termina de mandar, no al leer el 413', async (t) => {
+  const subir = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
+  // Lo último del test: si `subir` volviera al leer la respuesta, el servidor cerraría con el cliente escribiendo.
+  assert.equal((await subir(muchos(256))).status, 413)
+})
+
+test('por HTTP, el 413 llega también a quien manda todo antes de leer y cierra al acabar', async (t) => {
+  const { port } = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
+  // Como `urllib` en los scripts de las skills: `Connection: close`, y no mira la respuesta hasta mandar el cuerpo.
+  const trozos = muchos(256)
+  const cliente = connect(port, '127.0.0.1').pause()
+  cliente.on('error', () => {}) // Lo cuenta la escritura o la lectura que falla.
+  cliente.write(
+    `POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: ${trozos.length * 64 * 1024}\r\n\r\n`
+  )
+  for (const trozo of trozos)
+    await new Promise<void>((ok, mal) => cliente.write(trozo, (error) => (error ? mal(error) : ok())))
+  let texto = ''
+  for await (const parte of cliente) texto += parte
+  assert.match(texto, /^HTTP\/1\.1 413 /)
+  assert.deepEqual(JSON.parse(texto.slice(texto.indexOf('\r\n\r\n'))), {
+    error: 'Es demasiado grande: el límite es de 10 bytes.'
+  })
 })
 
 test('por HTTP, guardarCuerpo pasado del tope es 413 y no deja el archivo', async (t) => {
@@ -212,25 +254,57 @@ test('server/index.ts contesta sus errores con responderError', () => {
   assert.match(index, /catch \(error\) \{\s*return responderError\(res, error\)/)
 })
 
-/**
- * Las lecturas sin esquema (`cuerpo<T>(req)`) se van quitando por fases hasta desaparecer en la 5.7. Este número solo
- * puede bajar: al pasar rutas a `cuerpo(req, esquema)`, bájalo aquí. Quedan las del Editor: `etapas.ts` (3),
- * `recortes.ts` (2) y `subtitulos.ts` (1).
- */
-const SIN_ESQUEMA = 6
+/** Lo que lee un cuerpo sin esquema o sin tope en el código de un archivo del servidor, tal cual está escrito. */
+function lecturasSueltas(codigo: string): string[] {
+  const peticiones = new Set(['req', ...[...codigo.matchAll(/(\w+)\??: (?:http\.)?IncomingMessage/g)].map((m) => m[1])])
+  const req = `(?:${[...peticiones].join('|')})`
+  const importa = /import\s*\{([^}]*)\}\s*from\s*'(?:\.\.?\/)+http\.ts'/.exec(codigo)?.[1] ?? ''
+  const alias = (nombre: string) => new RegExp(`\\b${nombre}\\s+as\\s+(\\w+)`).exec(importa)?.[1] ?? nombre
+  const lectores = `(?:${alias('cuerpo')}|${alias('bytes')})`
+  return [
+    // Con un solo argumento, o con un esquema que lo acepta todo.
+    `\\b${lectores}(?:<[^()]*?>)?\\(\\s*${req}\\s*,?\\s*\\)`,
+    `\\b${lectores}\\(\\s*${req}\\s*,\\s*z\\.(?:any|unknown)\\(`,
+    // A mano, sin `server/http.ts`: por trozos, por eventos o con un flujo.
+    `\\bof\\s+${req}\\b(?!\\.)`,
+    `\\b${req}\\s*\\.(?:on|once|addListener)\\(\\s*['"](?:data|readable)['"]`,
+    `\\b${req}\\s*\\.(?:pipe|read|iterator|toArray|reduce|forEach|map)\\(`,
+    `\\b(?:pipeline|finished|toWeb|text|json|buffer|arrayBuffer|blob)\\(\\s*${req}\\s*[,)]`
+  ].flatMap((patron) => codigo.match(new RegExp(patron, 'g')) ?? [])
+}
 
-test(`no hay más de ${SIN_ESQUEMA} lecturas de cuerpo sin esquema`, () => {
+test('la guarda reconoce cada forma de leer un cuerpo sin esquema o sin tope', () => {
+  const importa = "import { bytes as leer, cuerpo, json } from '../http.ts'\n"
+  for (const suelta of [
+    'await cuerpo(req)',
+    'await cuerpo<{ ruta?: string }>(req)',
+    'await cuerpo<{\n  ruta?: string\n}>(req)',
+    'await cuerpo(req, z.unknown())',
+    'await leer(req)',
+    'for await (const trozo of req) texto += trozo',
+    "req.on('data', (t) => trozos.push(t))",
+    'req.pipe(createWriteStream(destino))',
+    'await pipeline(req, createWriteStream(destino))',
+    'const f = (peticion: IncomingMessage) => peticion.pipe(destino)'
+  ])
+    assert.equal(lecturasSueltas(importa + suelta).length, 1, suelta)
+  for (const buena of [
+    'await cuerpo(req, Pedido)',
+    'await cuerpo(req, Pedido, { max: 5 })',
+    'await cuerpo(req, z.object({ ruta: z.string() }))',
+    'await leer(req, { max: 5 })',
+    'await guardarCuerpo(req, destino, { max: 5 })',
+    'req.resume()',
+    'for (const [k, v] of req.headers) {}',
+    'json(res, 200, {})'
+  ])
+    assert.deepEqual(lecturasSueltas(importa + buena), [], buena)
+})
+
+test('nadie en server/ lee el cuerpo de una petición sin esquema o sin tope', () => {
   const servidor = dirname(fileURLToPath(import.meta.url))
-  let llamadas = 0
-  for (const archivo of readdirSync(servidor, { recursive: true, encoding: 'utf8' })) {
-    if (!archivo.endsWith('.ts') || archivo.endsWith('.test.ts')) continue
-    const codigo = readFileSync(join(servidor, archivo), 'utf8')
-    const importa = /import\s*\{([^}]*)\}\s*from\s*'(?:\.\.?\/)+http\.ts'/.exec(codigo)
-    const nombre = importa && /\bcuerpo(?:\s+as\s+(\w+))?\b/.exec(importa[1])
-    if (!nombre) continue
-    // `cuerpo(req)` o `cuerpo<T>(req)`: un solo argumento; la lectura con esquema lleva dos.
-    const sinEsquema = new RegExp(`\\b${nombre[1] ?? 'cuerpo'}(?:<[^()]*?>)?\\(\\s*\\w+\\s*\\)`, 'g')
-    llamadas += codigo.match(sinEsquema)?.length ?? 0
-  }
-  assert.ok(llamadas <= SIN_ESQUEMA, `${llamadas} lecturas sin esquema: usa cuerpo(req, esquema)`)
+  const sueltas = readdirSync(servidor, { recursive: true, encoding: 'utf8' })
+    .filter((a) => /\.(?:ts|mjs)$/.test(a) && !a.endsWith('.test.ts') && a !== 'http.ts')
+    .flatMap((a) => lecturasSueltas(readFileSync(join(servidor, a), 'utf8')).map((l) => `${a}: ${l}`))
+  assert.deepEqual(sueltas, [], 'usa cuerpo(req, esquema), bytes(req, { max }) o guardarCuerpo(req, destino, { max })')
 })

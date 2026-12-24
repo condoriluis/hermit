@@ -6,6 +6,12 @@ lento en CSS+GSAP, suave a 30 fps, donde `zoompan` de ffmpeg era escalonado; el 
 `velocidad`—, los textos del puesto («NÚMERO N» en el amarillo del top y el titular en blanco, con su contorno) entran
 con la línea de GSAP al empezar la escena, y una escena sin material es la tarjeta sobre fondo negro.
 
+Los textos, las tarjetas y las líneas del karaoke salen editables (`Comp(editables=True)`): la plantilla funde lo que
+el Editor les cambia (`public/edicion.json` → `capas`, `conCapas` de `plantilla/src/edicion.ts`). Por eso cada texto
+del puesto va en su capa (el número y el titular), y en una tarjeta van juntos en la capa `tarjeta`, con el fantasma
+y el fondo aparte: una capa de texto con varios textos se editaría como las palabras de una línea de karaoke. El
+fantasma lleva el id de su tarjeta, y la plantilla le da su tramo y su número (`conFantasmas`).
+
     armar(escenas_t, archivos, proyecto, ancho, alto, total)   →  src/edicion.json
 
 `escenas_t` es la salida de `tiempos_de_escenas` (cada escena con `t0`, `t1`, `numero`, `titular`, `material`);
@@ -25,6 +31,7 @@ sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 from subtitulos import linea  # noqa: E402
+from declaracion import caja  # noqa: E402
 
 # El paneo de cada foto: alterna sentido (como el k_global % 2 de hacer.py) y origen, para que dos fotos seguidas no
 # se muevan igual. El zoom es el mismo lento de siempre (~6 % en el tramo).
@@ -137,7 +144,7 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, z: int = 85):
         if not partes:
             continue
         inner = (f'<div class="top-karaoke" style="font-size:{letra}px;bottom:{margen}px;'
-                 f'--top-contorno:{contorno}px">{" ".join(partes)}</div>')
+                 f'--top-contorno:{contorno}px"{caja(W - 120, letra, "Anton")}>{" ".join(partes)}</div>')
         c.clip(t0, t1, inner, z, pieza="subtitulo")
 
 
@@ -147,6 +154,10 @@ def textos(c: Comp, k: int, e: dict, tarjeta: bool, escala: float, W: int, H: in
     (la cuenta regresiva es el formato: el número es su marca), y el titular debajo. En una tarjeta, centrados y
     con el número fantasma gigante detrás. El número entra con `golpe_visual` (slam + + flash) en el t0 de la
     escena — el mismo instante del golpe seco—; el titular sube suave. El #1 es más grande y golpea más fuerte.
+
+    Sobre el material, cada texto es su capa (`puesto` el número, `titular` el titular); en una tarjeta, los dos van
+    en la capa `tarjeta`, y el fantasma en la suya (`ghost`, un adorno) detrás, con el id de su tarjeta: así el Editor
+    edita cada texto en su campo, el fantasma no cuenta como uno, y la plantilla lo lleva con su tarjeta.
     """
     numero = e.get("numero")
     items = []
@@ -155,7 +166,7 @@ def textos(c: Comp, k: int, e: dict, tarjeta: bool, escala: float, W: int, H: in
         fuerte = numero == 1
         num_tam = round((205 if fuerte else 175) * escala)
         num_y = H * (0.36 if tarjeta else 0.075)
-        items.append((f"pn{k}", f"NÚMERO {numero}", num_y, num_tam, "top-num", "#ffe600"))
+        items.append((f"pn{k}", f"NÚMERO {numero}", num_y, num_tam, "top-num", "#ffe600", "puesto", 1))
     if e.get("titular"):
         if tarjeta:
             y = H * (0.50 if numero else 0.46)
@@ -167,24 +178,31 @@ def textos(c: Comp, k: int, e: dict, tarjeta: bool, escala: float, W: int, H: in
         else:
             y = H * 0.19
         tam = round((64 if tarjeta else 58) * escala)
-        items.append((f"pt{k}", str(e["titular"]).upper(), y, tam, "top-tit", "#ffffff"))
+        items.append((f"pt{k}", str(e["titular"]).upper(), y, tam, "top-tit", "#ffffff", "titular", 2))
     if not items:
-        return None
-    partes = []
-    # El número/texto fantasma de las tarjetas: el mismo texto al ~9 % detrás de todo, con tamaño que quepa en el
-    # ancho (Anton ~0,48 em por carácter). Solo en escenas sin material: con material taparía la foto.
-    if tarjeta:
-        fantasma = f"NÚMERO {numero}" if numero else str(e.get("titular") or "").upper()
-        if fantasma:
-            tam_f = min(H * 0.42, W * 0.92 / max(1, len(fantasma) * 0.48))
-            partes.append(f'<div class="top-ghost" style="top:{round(H * 0.30)}px;font-size:{round(tam_f)}px;'
-                          f'opacity:0.09">{esc(fantasma)}</div>')
-    for iid, texto, y, tam, clase, color in items:
-        contorno = max(3, round(tam * 0.06))
-        partes.append(f'<div id="{iid}" class="{clase}" style="top:{round(y)}px;font-size:{tam}px;'
-                      f'--top-contorno:{contorno}px;color:{color}">{esc(texto)}</div>')
+        return
     t0, t1 = e["t0"], e["t1"]
-    cid = c.clip(t0, t1, "".join(partes), z, pieza="puesto")
+    partes = []
+    # La caja de cada texto (`caja`), en el 92 % del ancho: el número en una línea, y el titular, que va debajo de todo,
+    # en hasta dos.
+    for iid, texto, y, tam, clase, color, pieza, renglones in items:
+        contorno = max(3, round(tam * 0.06))
+        partes.append((f'<div id="{iid}" class="{clase}" style="top:{round(y)}px;font-size:{tam}px;'
+                       f'--top-contorno:{contorno}px;color:{color}"{caja(W * 0.92, tam, "Anton", renglones)}>'
+                       f'{esc(texto)}</div>', pieza))
+    if tarjeta:
+        tid = c.clip(t0, t1, "".join(h for h, _ in partes), z, pieza="tarjeta")
+        # El número/texto fantasma de la tarjeta: su primer texto al ~9 % detrás de todo, con tamaño que quepa en el
+        # ancho (Anton ~0,48 em por carácter). Solo en escenas sin material: con material taparía la foto. Va en su
+        # capa (un adorno) con el id de su tarjeta (`data-tarjeta`): si el Editor mueve la tarjeta o le cambia el
+        # número, la plantilla (`conFantasmas`) le da al fantasma lo mismo, con la letra medida con esta regla.
+        fantasma = items[0][1]
+        tam_f = min(H * 0.42, W * 0.92 / max(1, len(fantasma) * 0.48))
+        c.clip(t0, t1, f'<div class="top-ghost" data-tarjeta="{tid}" style="top:{round(H * 0.30)}px;'
+                       f'font-size:{round(tam_f)}px;opacity:0.09">{esc(fantasma)}</div>', z - 1, pieza="ghost")
+    else:
+        for h, pieza in partes:
+            c.clip(t0, t1, h, z, pieza=pieza)
     if numero:
         golpe_visual(c, f"pn{k}", t0, fuerte=numero == 1)
         flash(c, k, t0, fuerte=numero == 1)
@@ -192,7 +210,6 @@ def textos(c: Comp, k: int, e: dict, tarjeta: bool, escala: float, W: int, H: in
         c.at(f'tl.fromTo("#pt{k}",{{y:{round(H * 0.02)},opacity:0}},'
              f'{{y:0,opacity:1,duration:0.4,ease:"power2.out",immediateRender:false}},'
              f'{fr(t0) + 0.14:.4f});')
-    return cid
 
 
 def armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: int, alto: int,
@@ -215,7 +232,9 @@ def armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: in
 
 def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: int, alto: int,
           total: float, audio: str | None, subs: list | None) -> dict:
-    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto)
+    # `editables`: la plantilla funde lo que el Editor cambia en los textos, las tarjetas y el karaoke
+    # (`public/edicion.json` → `capas`), así que la edición los declara editables.
+    c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="top")
     # En horizontal la letra no se encoge (FORMATO.md): el mismo tamaño en píxeles que en vertical.
     escala = min(ancho / 1080, alto / 1920) if ancho < alto else 1.0
     k_global = 0
@@ -226,8 +245,9 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
         suyos = archivos[k] if k < len(archivos) else []
         material = e.get("material") or []
         if not suyos:
-            # La tarjeta sobre fondo negro: el texto centrado, como render_tarjeta.
-            c.clip(t0, t1, '<div class="top-fill top-tarjeta"></div>', 0, pieza="tarjeta")
+            # La tarjeta sobre fondo negro: el texto centrado, como render_tarjeta. El fondo es solo fondo: los
+            # textos van en la capa `tarjeta` (`textos`).
+            c.clip(t0, t1, '<div class="top-fill top-tarjeta"></div>', 0, pieza="fondo")
             textos(c, k, e, tarjeta=True, escala=escala, W=ancho, H=alto)
             continue
         slot = (t1 - t0) / len(suyos)

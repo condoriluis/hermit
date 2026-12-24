@@ -25,6 +25,15 @@ este contrato; lo que cambia de un estilo a otro es su director y su material, n
    lo mismo de entrada da el mismo video. Por eso se puede volver a dibujar un video ya hecho con el director cambiado
    y compararlo con el de antes.
 
+## Lo que ve el Editor: `src/edicion.json`
+
+Lo que un estilo declara de su video (escenas, sonido, y cada capa con su tipo: texto, tarjeta, subtítulo, material o
+adorno) sigue un solo contrato para los 13 estilos, en `docs/agents/editor-declaracion.md` («El contrato de las
+capas»), y se escribe con `scripts/declaracion.py`. El `Comp` del motor declarativo (`scripts/comp.py`) ya lo usa.
+Un estilo cuya plantilla lee lo que el Editor cambia en sus textos, tarjetas y subtítulos (`public/edicion.json` →
+`capas`) los declara editables con `Comp(..., editables=True)`: el formato está en el mismo documento («Las capas
+editables»). Publicidad es el primero.
+
 ## Lo común: `scripts/momentos.py`
 
 `normal`, `palabras_de` y `busca` (comparar palabras sin acentos ni signos), `anclar` (cada momento en su palabra, con
@@ -42,5 +51,9 @@ movimiento) y `pares` (el antes y el después lado a lado).
 | Su director | `plantilla/src/director` (React) | `components/director.py` (los dispositivos medidos) | `scripts/director.py`, que escribe `guion.json` para la plantilla |
 
 Política sigue el mismo contrato con `montaje.json` en vez de `momentos.json`: cada escena es una imagen con la
-`palabra` del guion donde entra y su `titular` opcional, y su `hacer.py` es también el director (paneo Ken Burns
-y subtítulos `.ass`, sin plantilla Remotion). La voz ya viene dada en `public/voz.wav`, como en el documental.
+`palabra` del guion donde entra y su `titular` opcional. Su director es `components/director.py`, como en el
+documental: escribe `src/edicion.json` con cada imagen y su paneo Ken Burns, el banner del titular y los subtítulos
+de impacto como capas de la composición, sin `.ass`. La plantilla (`plantilla/src/Politica.tsx`) la dibuja sin
+sonido, y `hacer.py` le pega la mezcla de voz, efectos y música a −14 LUFS (`public/sonido.wav`). La voz es la que
+deja `fuentes/voz/` (`VOZ.md`), y `final.py` vuelve a dibujar el video con la edición a mano (`public/edicion.json`)
+por `remate.py`.

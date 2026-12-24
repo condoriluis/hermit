@@ -7,6 +7,7 @@ import type { EstiloSubtitulos, OpcionesSubtitulos, Renglon, TrabajoSubtitulos }
 import { OPCIONES_SUBTITULOS } from '../shared/subtitulos.ts'
 import { dos, tiempoSrt } from '../shared/formato.ts'
 import { guardar } from './disco.ts'
+import { z } from 'zod'
 import { cuerpo, json } from './http.ts'
 
 /**
@@ -296,6 +297,13 @@ const opcionesValidas = (o: Partial<OpcionesSubtitulos> | undefined): OpcionesSu
 
 // ——— El servidor ———
 
+/** `POST /api/sessions/<id>/subtitulos`. Una opción que no existe no se rechaza: `opcionesValidas` pone la de siempre. */
+const PedidoSubtitulos = z.object({
+  ruta: z.string().optional(),
+  opciones: z.record(z.string(), z.unknown()).optional(),
+  textos: z.array(z.string()).optional()
+})
+
 /** Lo que se guarda de cada video en `subtitulos.json`. */
 interface Guardado {
   /** La fecha del video cuando se transcribió: si cambia, el video se rehízo y hay que transcribir otra vez. */
@@ -469,7 +477,7 @@ export function subtitulos(d: Dependencias) {
     return { t, ...medidas, opciones, renglones: agrupar(palabras, opciones.estilo) }
   }
 
-  async function trabajar(l: Lugar, pedido: { opciones?: Partial<OpcionesSubtitulos>; textos?: string[] }) {
+  async function trabajar(l: Lugar, pedido: z.output<typeof PedidoSubtitulos>) {
     errores.delete(l.video)
     try {
       mkdirSync(l.dir, { recursive: true })
@@ -480,7 +488,7 @@ export function subtitulos(d: Dependencias) {
       if (!antes || antes.t !== fecha(l.video)) g = await transcribir(l, opciones)
       else {
         g = { ...antes, opciones }
-        if (Array.isArray(pedido.textos)) g.renglones = corregir(g.renglones, pedido.textos.map(String))
+        if (pedido.textos) g.renglones = corregir(g.renglones, pedido.textos)
         // Otro estilo lleva renglones de otro largo: se rehacen con las palabras, ya corregidas.
         if (opciones.estilo !== antes.opciones.estilo) g.renglones = agrupar(palabrasDe(g.renglones), opciones.estilo)
       }
@@ -500,8 +508,8 @@ export function subtitulos(d: Dependencias) {
       const l = ubicar(m[1], pedido.searchParams.get('ruta') ?? '')
       return l ? json(res, 200, vista(l)) : json(res, 404, { error: 'No existe ese video.' })
     }
-    const i = await cuerpo<{ ruta?: string; opciones?: Partial<OpcionesSubtitulos>; textos?: string[] }>(req)
-    const l = ubicar(m[1], String(i.ruta ?? ''))
+    const i = await cuerpo(req, PedidoSubtitulos)
+    const l = ubicar(m[1], i.ruta ?? '')
     if (!l) return json(res, 404, { error: 'No existe ese video.' })
     if (actual) return json(res, 409, { error: 'Ya se están poniendo subtítulos a otro video. Espera a que terminen.' })
     actual = { video: l.video, estado: 'grabando', aviso: 'Empezando…' }
