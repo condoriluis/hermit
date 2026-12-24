@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -12,6 +12,7 @@ import {
   CURVAS_ANIM,
   type ClipRecorte,
   calcularPosiciones,
+  clipsActivos,
   DURACION_POR_TRANSICION,
   duracionTransicion,
   factorDucking,
@@ -949,6 +950,17 @@ test('el audio separado de un clip se limpia de ruido como el del clip, y la mú
  * quema el ASS de respaldo, con las fuentes del sistema. Con `sinPil`, un `PIL` que no se deja importar va primero en `PYTHONPATH`.
  */
 function unirOyendo(proyecto: string, nombre: string, oye: Record<string, object[]>, sinPil = false) {
+  const r = correrOyendo(proyecto, nombre, oye, { sinPil })
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+}
+
+/** Lo mismo, sin exigir que acabe bien. `editor`: con lo que le pone el servidor cuando el export sale del Editor. */
+function correrOyendo(
+  proyecto: string,
+  nombre: string,
+  oye: Record<string, object[]>,
+  { sinPil = false, editor = false } = {}
+) {
   const codigo = [
     'import json, sys',
     'from pathlib import Path',
@@ -963,7 +975,7 @@ function unirOyendo(proyecto: string, nombre: string, oye: Record<string, object
     'import unir',
     'unir.main()'
   ].join('\n')
-  const env = { ...process.env }
+  const env: NodeJS.ProcessEnv = { ...process.env, HERMIT_RENDER: editor ? 'editor' : '' }
   if (sinPil) {
     const pil = join(proyecto, '..', `${nombre}-sin-pil`)
     mkdirSync(join(pil, 'PIL'), { recursive: true })
@@ -989,8 +1001,8 @@ function unirOyendo(proyecto: string, nombre: string, oye: Record<string, object
     ],
     { encoding: 'utf8', cwd: proyecto, env }
   )
-  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
   if (sinPil) assert.equal(spawnSync(python, ['-c', 'import PIL'], { env }).status === 0, false, 'Pillow sigue a mano')
+  return r
 }
 
 /** Los subtítulos que el export le dio a la capa (`revision/overlays.json`): texto, tramo y palabras. */
@@ -2361,3 +2373,102 @@ for (const [tipo, params] of [
     )
     assert.equal(color.stdout.trim(), 'bt709,bt709,bt709')
   })
+
+/* ---------- La puerta del guion y el corte automático (Spec 15.F) ---------- */
+
+/** Las escenas que `unir.py` dice que no coinciden con su guion, como las lee el servidor. */
+const distintas = (salida: string): object[] =>
+  [...salida.matchAll(/^HERMIT_GUION: (.+)$/gm)].map((m) => JSON.parse(m[1]))
+
+test('la puerta del guion para a mano y en el Editor solo avisa, también si se reutiliza el MP4', {
+  skip: !hay
+}, () => {
+  const { proyecto } = proyectoConEscenas('guion', [
+    { seg: 3, tono: 330 },
+    { seg: 3, tono: 660 }
+  ])
+  const ajustes = (clips: Record<string, object>) =>
+    writeFileSync(
+      join(proyecto, 'recortes.json'),
+      JSON.stringify({ version: 2, clips, formato: 'vertical', subtitulos: [] })
+    )
+  const dialogo = (id: string, texto: string) => writeFileSync(join(proyecto, 'dialogos', `${id}.txt`), texto)
+  mkdirSync(join(proyecto, 'dialogos'))
+  ajustes({})
+  dialogo('esc-01', 'uno dos tres')
+  dialogo('esc-02', 'mañana iré al «río»')
+  const oye = {
+    'esc-01.mp4': [{ start: 0.2, end: 1, text: 'uno dos tres' }],
+    'esc-02.mp4': [{ start: 0.2, end: 1, text: 'ayer comí pan' }]
+  }
+  const mp4 = join(proyecto, 'out', 'prueba-guion.mp4')
+  const correr = (editor: boolean) => correrOyendo(proyecto, 'guion', oye, { editor })
+  const aMano = () => {
+    const r = correr(false)
+    assert.notEqual(r.status, 0, r.stdout)
+    assert.match(r.stdout, /Escenas que no dicen lo del guion/)
+    assert.match(r.stderr, /--forzar/)
+  }
+  aMano()
+  assert.equal(existsSync(mp4), false, 'a mano no deja el MP4')
+
+  const aviso = [{ clip: 'esc-02', guion: 'mañana iré al «río»', oido: 'ayer comí pan' }]
+  const primero = correr(true)
+  assert.equal(primero.status, 0, `${primero.stdout}\n${primero.stderr}`)
+  assert.ok(existsSync(mp4))
+  assert.deepEqual(distintas(primero.stdout), aviso)
+  // Sin cambios se reutiliza el MP4, que sigue teniendo esa escena: el aviso también.
+  const igual = correr(true)
+  assert.match(igual.stdout, /Nada cambió/)
+  assert.deepEqual(distintas(igual.stdout), aviso)
+  // Lo que exportó el Editor no le abre la puerta a quien lo corre a mano.
+  aMano()
+
+  // La escena sale entera del video: ya no hay de qué avisar.
+  ajustes({ 'esc-02': { quita: [[0, 3]] } })
+  const sinEscena = correr(true)
+  assert.equal(sinEscena.status, 0, `${sinEscena.stdout}\n${sinEscena.stderr}`)
+  assert.deepEqual(distintas(sinEscena.stdout), [])
+  // Vuelve, y su guion ya dice lo mismo que el clip. A mano se reutiliza, como siempre.
+  ajustes({})
+  dialogo('esc-02', 'Ayer comí pan.')
+  const limpio = correr(true)
+  assert.equal(limpio.status, 0, `${limpio.stdout}\n${limpio.stderr}`)
+  assert.deepEqual(distintas(limpio.stdout), [])
+  assert.match(correr(false).stdout, /Nada cambió/)
+})
+
+test('el corte automático se guarda sin redondear, y es lo que dura en la línea y en el MP4', { skip: !hay }, () => {
+  const { proyecto, clips } = proyectoConEscenas(
+    'fin-exacto',
+    Array.from({ length: 3 }, (_, i) => ({ seg: 4, tono: 300 + i * 60 }))
+  )
+  // La copia lleva su propio `hasta`, que no es el corte automático de esc-01.
+  const ajustes: Record<string, Partial<AjusteClip>> = { 'esc-01~dup1': { fuente: 'esc-01', hasta: 1 } }
+  guardarRecortes(proyecto, ajustes, [])
+  // 1,92 + 0,35 = 2,27 s: el cuadro 68, 2,2667 s. Con un decimal eran 2,3: un cuadro de más por clip.
+  const oye = Object.fromEntries(clips.map((c) => [`${c.nombre}.mp4`, [{ start: 0.2, end: 1.92, text: 'hola' }]]))
+  unirOyendo(proyecto, 'fin-exacto', oye)
+  const guardado = JSON.parse(readFileSync(join(proyecto, 'revision', 'transcripcion-clips.json'), 'utf8'))
+  assert.deepEqual(
+    clips.map((c) => guardado[c.nombre].fin),
+    clips.map(() => 68 / 30)
+  )
+  const medidos = clips.map((c) => ({ ...c, finAuto: guardado[c.nombre].fin as number }))
+  const linea = calcularPosiciones(clipsActivos(medidos, ajustes), ajustes as Record<string, AjusteClip>).total
+  const { cuadros } = medir(join(proyecto, 'out', 'prueba-fin-exacto.mp4'))
+  assert.equal(cuadros, 3 * 68 + 30)
+  assert.ok(Math.abs(linea - cuadros / 30) < 1e-6, `la línea dura ${linea} s y el MP4 ${cuadros / 30}`)
+})
+
+test('una escena con voz generada también guarda su corte, sin decir que se transcribió', { skip: !hay }, () => {
+  const { proyecto } = proyectoConEscenas('fin-tts', [{ seg: 3, tono: 330 }])
+  guardarRecortes(proyecto, {}, [])
+  mkdirSync(join(proyecto, 'voces'))
+  mkdirSync(join(proyecto, 'revision'))
+  writeFileSync(join(proyecto, 'voces', 'esc-01.json'), '[]')
+  cpSync(join(proyecto, 'clips', 'esc-01.mp4'), join(proyecto, 'revision', 'esc-01-voz.mp4'))
+  assert.deepEqual(unirEditor(proyecto, 'fin-tts').oidos, [])
+  const guardado = JSON.parse(readFileSync(join(proyecto, 'revision', 'transcripcion-clips.json'), 'utf8'))
+  assert.deepEqual(guardado, { 'esc-01': { huella: sha(join(proyecto, 'clips', 'esc-01.mp4')), fin: 3 } })
+})

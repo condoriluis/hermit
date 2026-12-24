@@ -705,6 +705,33 @@ export type EstadoRearme = {
   cancelado?: boolean
   /** El archivo que deja un export de solo el audio (Spec 15.L); sin él, el export es el MP4. */
   salidaAudio?: string
+  /** Las escenas del último export que salió bien que no dicen lo de su guion (Spec 15.F); sin la clave, ninguna. */
+  escenas?: EscenaDistinta[]
+}
+
+/** Una escena que no dice lo de su guion (`dialogos/<clip>.txt`): lo que pide y lo que se oyó, vacío si nada. */
+export type EscenaDistinta = { clip: string; guion: string; oido: string }
+
+/** Una línea `HERMIT_GUION: {clip, guion, oido}` de la salida de `unir.py`, o null si es otra cosa. */
+export function leerEscenaDistinta(linea: string): EscenaDistinta | null {
+  const m = /^HERMIT_GUION:\s*(\{.*\})\s*$/.exec(linea.trim())
+  if (!m) return null
+  try {
+    const { clip, guion, oido } = JSON.parse(m[1])
+    return [clip, guion, oido].every((x) => typeof x === 'string') ? { clip, guion, oido } : null
+  } catch {
+    return null
+  }
+}
+
+/** Cómo se llama una escena para la persona: `esc-02` es «2»; otro nombre, tal cual. */
+export const numeroDeEscena = (clip: string) => /^esc-0*(\d+)$/.exec(clip)?.[1] ?? clip
+
+/** El aviso del Editor sobre esas escenas, en una frase que las nombra a todas. */
+export function avisoDeEscenas(escenas: EscenaDistinta[]): string {
+  const n = escenas.map((e) => numeroDeEscena(e.clip))
+  if (n.length === 1) return `La escena ${n[0]} no dice lo que pide su guion`
+  return `Las escenas ${n.slice(0, -1).join(', ')} y ${n[n.length - 1]} no dicen lo que pide su guion`
 }
 
 /**
