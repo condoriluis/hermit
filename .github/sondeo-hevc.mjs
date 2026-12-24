@@ -49,7 +49,23 @@ const vistos = new Map()
 const contar = (quien, b) => {
   const t = texto(b), k = `${quien} ${createHash('md5').update(b).digest('hex').slice(0, 8)} ${/frame-threads=\S+/.exec(t)?.[0]} ${/numa-pools=\S+/.exec(t)?.[0]} ${/(no-)?wpp/.exec(t)?.[0]}`
   vistos.set(k, (vistos.get(k) ?? 0) + 1)
+  if (!primera.has(t)) primera.set(t, b)
 }
+// Los núcleos que ve x265 (sysctl CTL_HW con HW_AVAILCPU 25 y HW_NCPU 3), mirados cada 2 ms mientras corre todo.
+const nucleos = process.platform === 'darwin' && spawn('python3', ['-u', '-c', `
+import ctypes, collections, signal, sys, time
+c = ctypes.CDLL(None, use_errno=True); vistos = collections.Counter()
+def leer(q):
+    mib = (ctypes.c_int * 2)(6, q); v = ctypes.c_uint32(0); l = ctypes.c_size_t(4)
+    r = c.sysctl(mib, 2, ctypes.byref(v), ctypes.byref(l), None, ctypes.c_size_t(0))
+    return (r, ctypes.get_errno() if r else 0, v.value)
+def fin(*_):
+    print('NUCLEOS (AVAILCPU, NCPU) como (retorno, errno, valor):', dict(vistos)); sys.exit()
+signal.signal(signal.SIGTERM, fin)
+while True:
+    vistos[(leer(25), leer(3))] += 1; time.sleep(0.002)
+`], { stdio: 'inherit' })
+const primera = new Map()
 let n = 0, malos = 0, malosAhora = 0
 for (const [juntos, segundos] of fases) {
   const fin = Date.now() + segundos * 1000, antes = [n, malos, malosAhora]
@@ -90,4 +106,8 @@ for (const [juntos, segundos] of fases) {
 }
 console.log(`TOTAL: ${n} repeticiones, ${malos} recodificadas antes y ${malosAhora} ahora`)
 for (const [k, c] of [...vistos].sort((a, b) => b[1] - a[1])) console.log(`  ${c} × ${k}`)
+const [uno, ...otros] = [...primera.values()]
+if (uno) console.log(`AJUSTES: ${texto(uno).slice(0, 400)}`)
+for (const x of otros) console.log('VARIANTE frente a la primera:', JSON.stringify(comparar(uno, x)))
+if (nucleos) { nucleos.kill('SIGTERM'); await new Promise((ok) => nucleos.on('close', ok)) }
 rmSync(base, { recursive: true, force: true }); rmSync(copia)
