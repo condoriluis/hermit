@@ -39,7 +39,12 @@ export function conReferencia(sessionId: string, texto: string): string {
 const ICONO: Record<Referencia['tipo'], NombreIcono> = { elemento: 'mira', escena: 'escena', tramo: 'tramo' }
 
 /** Lo que más se pide de un elemento elegido: un clic lo manda ya. */
-const SUGERENCIAS = ['Hazlo más grande', 'Muévelo para que no tape nada importante', 'Que aparezca un poco después', 'Cámbiale el color para que combine con la escena']
+const SUGERENCIAS = [
+  'Hazlo más grande',
+  'Muévelo para que no tape nada importante',
+  'Que aparezca un poco después',
+  'Cámbiale el color para que combine con la escena'
+]
 
 /** La etiqueta de lo elegido, encima del campo del chat, con lo que más se pide si es un elemento. */
 export function ReferenciaVideo({ sessionId }: { sessionId: string }) {
