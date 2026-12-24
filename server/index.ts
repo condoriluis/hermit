@@ -143,16 +143,25 @@ setInterval(() => {
   )
 }, 60_000).unref()
 
+// Dónde escribe Hermit ahora mismo sin agente. Es la única lista: todo lo que borra archivos de los videos pregunta por
+// ella con `seEscribe` (`server/carpetas.ts`), y `ocupado` cuenta lo mismo.
+const escribiendo = () => [...carpetasRenderizando(), ...proyectosExportando(), ...subtitular.subtitulando()]
+
 // Las imágenes que el panel de etapas enseña en rejilla, en pequeño. También las usan las galerías y las tarjetas de
 // «Mis publicaciones», para no bajar una foto de varios MB a un cuadro de 300 px.
 const { miniatura, cuadro, previa: fotoPrevia } = miniaturas(join(APP, 'data', 'miniaturas')) // panel de etapas
 // Publicar los videos verticales terminados en TikTok, Instagram, Facebook y YouTube Shorts, y los largos en YouTube.
 // La app que se vende aún no publica. El canal de YouTube se conecta una vez (aquí abajo) y las dos cosas lo comparten.
-const subirLargos = youtube(APP, sessions, cards, `http://127.0.0.1:${PORT}/api/youtube/oauth`, undefined, () =>
-  catalogo.modelos()
+const subirLargos = youtube(
+  APP,
+  sessions,
+  cards,
+  `http://127.0.0.1:${PORT}/api/youtube/oauth`,
+  undefined,
+  () => catalogo.modelos(),
+  undefined,
+  escribiendo
 )
-// Dónde escribe Hermit ahora mismo sin agente: de ahí las redes no borran nada.
-const escribiendo = () => [...carpetasRenderizando(), ...proyectosExportando(), ...subtitular.subtitulando()]
 const publicar = redes(APP, sessions, cards, broadcast, miniatura, fotoPrevia, subirLargos?.lectura, escribiendo) // redes
 
 // Cada card de estilo enseña su último video terminado o su última imagen, en pequeño.
@@ -207,7 +216,14 @@ const subtitular = subtitulos({
 // En qué fase va cada video y cuántas etapas lleva, para la barra lateral.
 avance = avances(sessions, cards, broadcast)
 // Opciones → Espacio en disco: lo que dejan los videos y ya no hace falta. Lo seguro lo borra solo, cada 6 horas.
-const disco = espacio({ app: APP, sessions, cards, ocupado, python: () => pythonHermitEntero(APP) }) // espacio en disco
+const disco = espacio({
+  app: APP,
+  sessions,
+  cards,
+  ocupado,
+  escribiendo,
+  python: () => pythonHermitEntero(APP)
+}) // espacio en disco
 // Opciones → Tu equipo: con qué transcribe la voz y cuánto tarda cada cosa en esta computadora.
 const maquina = equipo({ app: APP, ocupado }) // tu equipo
 // La voz de los videos, que los agentes piden a Hermit y Hermit genera en AI Studio con la cuenta de Google del usuario.
@@ -260,6 +276,8 @@ function ocupado(): string | null {
   if (generarFlow.ocupado()) return generarFlow.ocupado() // Google Flow: un pedido a medias
   if (acciones3d.ocupado()) return acciones3d.ocupado() // modelos 3D: una importación a medias
   if (enVivoApi.ocupado()) return enVivoApi.ocupado() // clips en vivo: el live grabando o un clip renderizando
+  if (carpetasRenderizando().length) return 'Se está renderizando un video. Espera a que termine.'
+  if (proyectosExportando().length) return 'Se está exportando un video en el Editor. Espera a que termine o cancélalo.'
   if (subtitular.ocupado()) return subtitular.ocupado() // subtítulos: uno a medias
   return (
     maquina.ocupado() ??
@@ -312,6 +330,7 @@ const contexto: Contexto = {
   conEtapas,
   credencialDictado,
   ocupado,
+  escribiendo,
   reiniciar,
   miniatura,
   cuadro,

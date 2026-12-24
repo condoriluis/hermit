@@ -70,7 +70,19 @@ export function tabla(c: Contexto): Ruta[] {
     {
       nombre: 'piezas',
       delega: (req, res, url) =>
-        piezasApi(req, res, url, c.sessions, c.cards(), c.publicar?.marcas, c.cuadro, c.miniatura, c.fotoPrevia)
+        piezasApi(
+          req,
+          res,
+          url,
+          c.sessions,
+          c.cards(),
+          c.publicar?.marcas,
+          c.cuadro,
+          c.miniatura,
+          c.fotoPrevia,
+          undefined,
+          c.escribiendo
+        )
     }, // galerías; `publicar.marcas`, de redes
     { nombre: 'redes', activa: () => !!c.publicar, delega: (req, res, url) => c.publicar.api(req, res, url) }, // redes
     // videos largos de YouTube

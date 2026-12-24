@@ -95,6 +95,10 @@ let hilos: SessionMeta[] = []
 let cards = CARDS
 let estados: Record<string, { estado: string }[]> = {}
 let marcados: VideoHecho[][] = []
+/** Dónde escribe Hermit sin agente. */
+let escribiendo: string[] = []
+/** Lo que pasa mientras se miran las marcas de las redes. */
+let marcar = () => {}
 /** Las miniaturas: el archivo pequeño que dan, o nada para que fallen. */
 let pequeno: string | undefined
 
@@ -117,11 +121,14 @@ const servidor = createServer(async (req, res) => {
       cards,
       async (lista) => {
         marcados.push(lista)
+        marcar()
         return { publicaciones: estados } as never
       },
       achicar,
       achicar,
-      achicar
+      achicar,
+      undefined,
+      () => escribiendo
     )
     if (!atendida) {
       res.writeHead(418)
@@ -147,6 +154,8 @@ beforeEach(async () => {
   cards = CARDS
   estados = {}
   marcados = []
+  escribiendo = []
+  marcar = () => {}
   pequeno = undefined
   Object.assign(deMentira, { papelera: [], enUso: [], pedidos: [], falla: false, sonido: undefined })
 })
@@ -398,6 +407,35 @@ test('el ✕ se niega: la pieza no está, un agente trabaja en ella, espera en u
     { error: 'Windows no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.' }
   ])
   assert.deepEqual(deMentira.papelera, [[VIDEO_UNO]])
+})
+
+test('el ✕ se niega mientras en su carpeta se renderiza, se exporta o se subtitula, sin agente; la vecina, no', async () => {
+  const uno = join(videos.cwd, 'uno')
+  const vecino = escribir(join(videos.cwd, 'uno-2', 'out', 'dos.mp4'), 'video dos', 15)
+  for (const donde of [uno, join(uno, 'editor', 'uno'), VIDEO_UNO]) {
+    escribiendo = [donde]
+    assert.deepEqual(await estadoYCuerpo('/api/piezas/borrar', { ruta: VIDEO_UNO }), [
+      409,
+      {
+        error:
+          'No se borró: se está renderizando, exportando o subtitulando un video de su carpeta. Espera a que termine.'
+      }
+    ])
+  }
+  assert.deepEqual(deMentira.papelera, [])
+  assert.deepEqual(await estadoYCuerpo('/api/piezas/borrar', { ruta: vecino }), [200, { ok: true }])
+  escribiendo = []
+  assert.deepEqual(await estadoYCuerpo('/api/piezas/borrar', { ruta: VIDEO_UNO }), [200, { ok: true }])
+  assert.deepEqual(deMentira.papelera, [[vecino], [VIDEO_UNO]])
+})
+
+test('el ✕ se niega si el render empieza mientras se miraban las redes', async () => {
+  // `marcas` es lo único que se espera antes de borrar.
+  marcar = () => {
+    escribiendo = [join(videos.cwd, 'uno')]
+  }
+  assert.equal((await pedir('/api/piezas/borrar', { ruta: VIDEO_UNO })).estado, 409)
+  assert.deepEqual(deMentira.papelera, [])
 })
 
 test('deshacer o soltar algo que ya no está apartado, y un nombre que no vale', async () => {

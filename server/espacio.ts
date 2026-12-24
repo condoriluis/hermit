@@ -16,10 +16,10 @@ import {
 import { lstat, readdir, readFile, rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
+import { dirname, join, parse, resolve } from 'node:path'
 import { z } from 'zod'
 import { esDeVideo, type Card, type Espacio, type GrupoEspacio, type IdEspacio } from '../shared/types.ts'
-import { carpetasDe, folderOf, terminados } from './carpetas.ts'
+import { carpetasDe, folderOf, SE_ESCRIBE, seEscribe, seTocan, terminados } from './carpetas.ts'
 import { cuerpo, ErrorHttp } from './http.ts'
 import type { Sessions } from './sessions.ts'
 import { TRABAJO_DEV, carpetaTrabajo } from './trabajo.ts'
@@ -28,7 +28,8 @@ import { TRABAJO_DEV, carpetaTrabajo } from './trabajo.ts'
  * Opciones → Espacio en disco: lo que Hermit y sus estilos de video dejan y ya no hace falta, y borrarlo. Lo seguro (los
  * temporales de Remotion, los pedazos de render de los videos terminados, las dependencias repetidas, las cachés viejas)
  * lo borra solo cada 6 horas cuando nada trabaja; lo demás (los videos bajados de internet, otro Python, los adjuntos
- * sueltos) solo con su botón. Nunca toca un video terminado, una grabación ni la carpeta de un hilo que trabaja.
+ * sueltos) solo con su botón. Nunca toca un video terminado, una grabación ni la carpeta donde trabaja un hilo o en la
+ * que Hermit escribe sin agente (`escribiendo`).
  *
  * Las dependencias de los videos se comparten como en `skills/video-base/scripts/espacio.py`: una carpeta por
  * plantilla en %LOCALAPPDATA%, enlazada desde cada video. Si cambias dónde viven, cámbialo allí también.
@@ -111,6 +112,8 @@ interface Candidato {
   ruta: string
   bytes: number
   hacer?: () => Promise<void>
+  /** La carpeta de video (o la raíz del estilo) de la que sale: si algo empieza a trabajar en ella, se deja. */
+  de?: string
 }
 
 export interface OpcionesEspacio {
@@ -119,6 +122,8 @@ export interface OpcionesEspacio {
   cards: () => Card[]
   /** Por qué ahora no conviene tocar nada (un agente trabajando, una subida); `null` si nada trabaja. */
   ocupado: () => string | null
+  /** Dónde escribe Hermit ahora mismo sin agente (`server/index.ts`): esas carpetas se dejan como están. */
+  escribiendo: () => string[]
   /** La carpeta del Python de Hermit que se usa (`<piezas>/python/<id>`), si está entero; si no, null. */
   python: () => Promise<string | null>
 }
@@ -126,8 +131,9 @@ export interface OpcionesEspacio {
 export function espacio(o: OpcionesEspacio) {
   let liberando = false
 
-  /** Si un hilo de un estilo de video trabaja (o dejó algo de fondo) en esa carpeta, o en una que la contiene. */
+  /** Si Hermit escribe ahí, o un hilo de un estilo de video trabaja (o dejó algo de fondo) en ella o en una que la contiene. */
   function enUso(carpeta: string): boolean {
+    if (seEscribe(carpeta, o.escribiendo())) return true
     const estilos = new Set(
       o
         .cards()
@@ -136,19 +142,14 @@ export function espacio(o: OpcionesEspacio) {
     )
     return o.sessions
       .list()
-      .some(
-        (s) =>
-          estilos.has(s.cardId) &&
-          (s.running || !!s.background?.length) &&
-          (dentro(folderOf(s), carpeta) || dentro(carpeta, folderOf(s)))
-      )
+      .some((s) => estilos.has(s.cardId) && (s.running || !!s.background?.length) && seTocan(folderOf(s), carpeta))
   }
 
   async function candidatos(auto: boolean): Promise<Candidato[]> {
     const ahora = Date.now()
     const lista: Candidato[] = []
-    const poner = async (grupo: IdEspacio, ruta: string, hacer?: () => Promise<void>, bytes?: number) =>
-      lista.push({ grupo, ruta, bytes: bytes ?? (await tamano(ruta)), hacer })
+    const poner = async (grupo: IdEspacio, ruta: string, de?: string, bytes?: number) =>
+      lista.push({ grupo, ruta, bytes: bytes ?? (await tamano(ruta)), de })
 
     // Los temporales de Remotion y las máscaras de un export que se cortó con el programa: un render en marcha toca los
     // suyos, y uno de horas no deja pasar tanto sin tocarlos.
@@ -167,22 +168,22 @@ export function espacio(o: OpcionesEspacio) {
       // La raíz del estilo es el cwd del agente: a veces deja ahí sus archivos y carpetas de configuración.
       if (!enUso(card.cwd)) {
         const { vacios, sueltos } = raizDelEstilo(card.cwd)
-        for (const r of vacios) await poner('agentes', r)
-        for (const r of sueltos) await poner('sueltos', r)
+        for (const r of vacios) await poner('agentes', r, card.cwd)
+        for (const r of sueltos) await poner('sueltos', r, card.cwd)
       }
       for (const carpeta of carpetasDe(card)) {
         const nm = join(carpeta, 'node_modules')
         const destino = enlace(nm)
         if (destino) enlazadas.add(clave(destino))
         if (enUso(carpeta)) continue
-        for (const r of cachesPython(carpeta)) await poner('agentes', r)
+        for (const r of cachesPython(carpeta)) await poner('agentes', r, carpeta)
         const edad = ahora - ultimoCambio(carpeta)
         const hecho = terminados(card, carpeta).length > 0
         // Los de un video terminado, o de uno que nadie toca hace días (a medias o abandonado: sus pedazos sin final).
         const viejo = edad >= (hecho ? (auto ? 3 : 0) : auto ? 14 : 3) * DIA
-        if (viejo) for (const r of regenerables(carpeta)) await poner('renders', r)
+        if (viejo) for (const r of regenerables(carpeta)) await poner('renders', r, carpeta)
         if (hecho && !auto && edad >= 7 * DIA) {
-          for (const v of bajados(carpeta, vistos)) await poner('fuentes', v.ruta, undefined, v.bytes)
+          for (const v of bajados(carpeta, vistos)) await poner('fuentes', v.ruta, carpeta, v.bytes)
         }
         if (!destino && esCarpeta(nm) && (!auto || edad >= DIA)) propias.push({ card, carpeta, nm, edad })
       }
@@ -201,10 +202,16 @@ export function espacio(o: OpcionesEspacio) {
         // El mismo árbol pesa lo mismo: se mide una vez por estilo (son ~40.000 archivos) y la caché aparte.
         if (!tamanos.has(casa)) tamanos.set(casa, await tamano(p.nm, ['.cache']))
         const bytes = tamanos.get(casa)! + (await tamano(join(p.nm, '.cache')))
-        lista.push({ grupo: 'modulos', ruta: p.nm, bytes, hacer: () => compartir(p.nm, casa, plantilla) })
+        lista.push({
+          grupo: 'modulos',
+          ruta: p.nm,
+          bytes,
+          de: p.carpeta,
+          hacer: () => compartir(p.nm, casa, plantilla)
+        })
         enlazadas.add(clave(join(casa, 'node_modules')))
       } else {
-        for (const c of cachesViejas(p.nm)) await poner('caches', c)
+        for (const c of cachesViejas(p.nm)) await poner('caches', c, p.carpeta)
       }
     }
 
@@ -255,7 +262,16 @@ export function espacio(o: OpcionesEspacio) {
     const rutaMedir = existsSync(trabajo) ? trabajo : o.app
     const { libre, total } = disco(rutaMedir)
     const unidad = parse(rutaMedir).root || ''
-    return { libre, total, disco: unidad, grupos, ...(liberado !== undefined ? { liberado } : {}) }
+    const escribiendo = o.escribiendo()
+    const seQueda = o.cards().some((c) => esDeVideo(c) && c.skill && seEscribe(c.cwd, escribiendo))
+    return {
+      libre,
+      total,
+      disco: unidad,
+      grupos,
+      ...(liberado !== undefined ? { liberado } : {}),
+      ...(seQueda ? { motivo: `Hay una carpeta que no se toca: ${SE_ESCRIBE}.` } : {})
+    }
   }
 
   async function revisar(): Promise<Espacio> {
@@ -270,6 +286,8 @@ export function espacio(o: OpcionesEspacio) {
       const quiero = new Set(ids ?? (Object.keys(GRUPOS) as IdEspacio[]).filter((id) => GRUPOS[id].seguro))
       let liberado = 0
       for (const c of (await candidatos(auto)).filter((c) => quiero.has(c.grupo))) {
+        // La lista tarda en hacerse y en borrarse: algo pudo empezar a trabajar ahí.
+        if (c.de && enUso(c.de)) continue
         try {
           if (c.hacer) await c.hacer()
           else await rm(c.ruta, { recursive: true, force: true, maxRetries: 2 })
@@ -316,11 +334,6 @@ export function espacio(o: OpcionesEspacio) {
 }
 
 const clave = (ruta: string) => resolve(ruta).toLowerCase()
-
-function dentro(padre: string, ruta: string): boolean {
-  const rel = relative(resolve(padre), resolve(ruta))
-  return !rel.startsWith('..') && !isAbsolute(rel)
-}
 
 function listar(dir: string): string[] {
   try {

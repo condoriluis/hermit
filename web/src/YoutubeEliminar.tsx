@@ -13,7 +13,7 @@ export function YoutubeEliminar({
   videos: VideoParaYoutube[]
   individual?: boolean
   disabled?: boolean
-  onEliminar(r: { borrados: number; quedan: number }): void | Promise<void>
+  onEliminar(r: { borrados: number; quedan: number; motivo?: string }): void | Promise<void>
 }) {
   const [confirmar, setConfirmar] = useState(false)
   const candidatos = videos.filter((v) => v.eliminable)
@@ -35,7 +35,7 @@ export function YoutubeEliminar({
           danger
           onClose={() => setConfirmar(false)}
           onConfirm={async () => {
-            const r = await api<{ borrados: number; quedan: number }>('/api/youtube/eliminar', {
+            const r = await api<{ borrados: number; quedan: number; motivo?: string }>('/api/youtube/eliminar', {
               videos: candidatos.map((v) => ({ cardId: v.cardId, ruta: v.ruta, huella: v.huella }))
             })
             if (r.borrados) dispatchEvent(new Event('hermit-videos'))

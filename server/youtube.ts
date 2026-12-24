@@ -19,7 +19,7 @@ import type {
 import { aLaPapelera, guardar, huella } from './disco.ts'
 import { cuerpo, ErrorHttp } from './http.ts'
 import { videosDe } from './piezas.ts'
-import { folderOf } from './carpetas.ts'
+import { carpetaDeVideo, folderOf, SE_ESCRIBE, seEscribe } from './carpetas.ts'
 import { servir } from './servir.ts'
 import { leer, escribir } from './opciones.ts'
 import type { Sessions } from './sessions.ts'
@@ -90,7 +90,9 @@ export function youtube(
     escribir
   },
   modelos: () => Model[] = () => [],
-  papelera: typeof aLaPapelera = aLaPapelera
+  papelera: typeof aLaPapelera = aLaPapelera,
+  /** Dónde escribe Hermit ahora mismo sin agente (`server/index.ts`): de ahí no se elimina nada. */
+  escribiendo: () => string[] = () => []
 ) {
   const archivo = join(app, 'data', 'youtube.json')
   let datos: Datos = { cuenta: null, subidas: {}, borradores: {} }
@@ -316,6 +318,11 @@ export function youtube(
       const r = relative(folderOf(m), v.ruta)
       return !r.startsWith('..') && !isAbsolute(r)
     })
+  }
+  /** Por qué no se puede mover ese video a la Papelera, si algo trabaja en su carpeta. */
+  function trabajaEn(v: VideoHecho): string | undefined {
+    if (enUso(v)) return 'un agente trabaja en su carpeta'
+    if (seEscribe(carpetaDeVideo(v.ruta), escribiendo())) return SE_ESCRIBE
   }
   function puedeEliminar(v: VideoHecho, h: string): boolean {
     const subida = datos.cuenta && datos.subidas[`${datos.cuenta.id}:${h}`]
@@ -618,12 +625,14 @@ export function youtube(
             seleccionados.push({ v, h: item.huella })
           }
           const listas = seleccionados
-            .filter(({ v, h }) => huella(v.ruta) === h && puedeEliminar(v, h))
+            .filter(({ v, h }) => huella(v.ruta) === h && puedeEliminar(v, h) && !trabajaEn(v))
             .map(({ v }) => resolve(v.ruta))
+          const motivo = seleccionados.map(({ v }) => trabajaEn(v)).find(Boolean)
           const siguen = listas.length ? await papelera(listas) : []
           return json(res, 200, {
             borrados: listas.length - siguen.length,
-            quedan: seleccionados.length - listas.length + siguen.length
+            quedan: seleccionados.length - listas.length + siguen.length,
+            motivo
           })
         } finally {
           eliminando = false
