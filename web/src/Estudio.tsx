@@ -22,7 +22,7 @@ import {
   type SessionMeta
 } from '../../shared/types'
 import { chatSinVer, vistoAlAbrir } from './chat-sin-ver'
-import { abrirEnEditor, useParteDelEstudio } from './contexto-estudio'
+import { abrirEnEditor, darTeclado, tecladoEnElChat, useParteDelEstudio } from './contexto-estudio'
 import { Editor } from './Editor'
 import { useEventos } from './eventos'
 import { CarpetaDelHilo, EtapaCuerpo, useAvance, useEscribiendo, usePasos, type Pasos } from './Etapas'
@@ -30,7 +30,17 @@ import type { Lugar } from './fin-de-turno'
 import { Final } from './Final'
 import type { IrAlEstudio } from './FinDeTurno'
 import { EntregaPieza } from './EntregaPieza'
-import { anchoRecordado, CENTRO_MIN, CHAT_DEFECTO, CHAT_MAX, repartirEstudio } from './estudio-reparto'
+import {
+  anchoRecordado,
+  CENTRO_MIN,
+  CHAT_DEFECTO,
+  CHAT_MAX,
+  chatRecordado,
+  CLAVE_CHAT,
+  type LadoChat,
+  modoDelChat,
+  repartirEstudio
+} from './estudio-reparto'
 import { Icono } from './Iconos'
 import type { PropsDeVideo } from './Monitor'
 import { abrirNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador' // navegador de cada hilo
@@ -45,7 +55,9 @@ import './Estudio.css'
  * Video es la misma para todos (`Editor.tsx`): el video en vivo, sin renderizar, que arma el motor de Hermit, y la línea de
  * tiempo debajo, con sus escenas. El navegador del hilo, si lo abres, va en el centro.
  * El centro y el chat se reparten el ancho en `estudio-reparto.ts`. Cuando no caben los dos, el chat se abre encima del
- * centro con el botón de la cabecera, y Escape lo cierra.
+ * centro con el botón de la cabecera, y Escape lo cierra. En la vista Editor se abre siempre así, aunque quepan: el Editor
+ * no cambia de ancho. Ahí se puede pasar al otro lado o estrechar, para llegar a lo que tapa, y recuerda aparte si quedó
+ * abierto. Con el teclado en el chat, ninguna tecla es del Editor (`tecladoEnElChat`).
  */
 
 // Vive en shared/etapas.ts, que también lo usa el servidor.
@@ -74,6 +86,8 @@ function resumir(p: Pasos, deFase: Fase[], terminado: boolean): FaseVista[] {
   })
 }
 
+/** Donde se escribe. */
+const CAMPO = '[role="textbox"], input, textarea'
 const SIN_EVENTOS: AgentEvent[] = []
 /** Dibujarlo cuesta lo que toda su línea de tiempo, y el estudio cambia por cosas que no son suyas (medir el contexto). */
 const EditorDelVideo = memo(Editor)
@@ -150,8 +164,7 @@ export function Estudio({
   // La línea de tiempo (monitor, escenas, audio) es cosa de los videos: una imagen, un artículo o una presentación no
   // tienen video en vivo, así que su fila inferior no existe (`sin-linea` en el grid).
   const esVideo = esDeVideo(card)
-  // La vista Editor lo avisa por `onEditor`: mientras se edita a mano el chat se esconde solo (sin tocar la
-  // preferencia guardada) y vuelve al salir de la vista Editor.
+  // La vista Editor lo avisa por `onEditor`: mientras se edita a mano, el chat se abre encima.
   const [editorAbierto, setEditorAbierto] = useState(false)
   const props: PropsDeVideo | undefined =
     esVideo && avance
@@ -176,13 +189,16 @@ export function Estudio({
       return CHAT_DEFECTO
     }
   })
-  const [chatColapsado, setChatColapsado] = useState(() => {
-    try {
-      return localStorage.getItem('hermit-estudio-chat-colapsado') === 'true'
-    } catch {
-      return false
-    }
-  })
+  // Lo que se eligió en cada modo, a mano aunque el almacén esté lleno o cerrado.
+  const [elegidoChat] = useState(() =>
+    chatRecordado((clave) => {
+      try {
+        return localStorage.getItem(clave)
+      } catch {
+        return null
+      }
+    })
+  )
 
   // El ancho del estudio, medido antes de pintar. Pasado lo que piden los dos a la vez ya no cambia nada: se topa ahí
   // para no redibujar el estudio en cada paso de una ventana ancha.
@@ -200,14 +216,23 @@ export function Estudio({
   }, [])
   const reparto = repartirEstudio(espacio, chatAncho)
 
-  // Encima del centro, el chat empieza cerrado (sin tocar la preferencia guardada, que es la de cuando caben los dos). Si
-  // la ventana se encoge mientras escribes en él, se queda abierto.
+  // Al cambiar de modo (la ventana se encoge, se entra al Editor o se sale), el chat queda como se eligió en el nuevo:
+  // encima del centro, cerrado. Si estás escribiendo en él, se queda abierto, sin contar como elegido. Se decide al
+  // dibujar y no después, para no pintarlo ni un momento del modo anterior: se perdería el foco.
   const cajaChat = useRef<HTMLDivElement>(null)
   const botonChat = useRef<HTMLButtonElement>(null)
-  const [abiertoEncima, setAbiertoEncima] = useState(false)
-  useLayoutEffect(() => {
-    setAbiertoEncima(reparto.encima && !!cajaChat.current?.contains(document.activeElement))
-  }, [reparto.encima])
+  const modo = modoDelChat(reparto.encima, editorAbierto && !!props?.visible)
+  const [modoVisto, setModoVisto] = useState(modo)
+  const [abierto, setAbierto] = useState(elegidoChat[modo])
+  if (modo !== modoVisto) {
+    const foco = document.activeElement
+    const escribes =
+      cajaChat.current?.contains(foco) && ((modo === 'encima' && modoVisto === 'lado') || !!foco?.matches(CAMPO))
+    setModoVisto(modo)
+    setAbierto(elegidoChat[modo] || (abierto && !!escribes))
+  }
+  const enEditor = modo === 'editor'
+  const [lado, setLado] = useState<LadoChat>(elegidoChat.ladoEditor)
 
   const arrastrando = useRef(false)
   const inicioX = useRef(0)
@@ -218,11 +243,12 @@ export function Estudio({
     arrastrando.current = true
     inicioX.current = e.clientX
     inicioAncho.current = reparto.chat
+    const sentido = enEditor && lado === 'izquierda' ? -1 : 1
     document.body.classList.add('arrastrando-panel')
 
     const mover = (ev: PointerEvent) => {
       if (!arrastrando.current) return
-      const delta = inicioX.current - ev.clientX
+      const delta = (inicioX.current - ev.clientX) * sentido
       const nuevo = repartirEstudio(espacio, inicioAncho.current + delta).chat
       setChatAncho(nuevo)
       recordar('hermit-estudio-chat-ancho', String(nuevo))
@@ -241,31 +267,57 @@ export function Estudio({
     window.addEventListener('pointercancel', soltar)
   }
 
-  const toggleColapsar = useCallback(() => {
-    setChatColapsado((c) => {
-      const sig = !c
-      recordar('hermit-estudio-chat-colapsado', String(sig))
-      return sig
-    })
-  }, [])
+  const encima = modo !== 'lado' && abierto
+  const columnasGrid = modo === 'lado' && abierto ? `minmax(0, 1fr) ${reparto.chat}px` : 'minmax(0, 1fr) 0px'
 
-  // En la vista Editor el chat se esconde solo (sin tocar la preferencia guardada) y vuelve al salir de la vista.
-  const editorOculta = editorAbierto && !!props?.visible
-  const chatFuera = editorOculta || (reparto.encima ? !abiertoEncima : chatColapsado)
-  const encima = reparto.encima && !chatFuera
-  const columnasGrid = chatFuera || encima ? 'minmax(0, 1fr) 0px' : `minmax(0, 1fr) ${reparto.chat}px`
-
-  // Al abrirlo encima, el foco entra al chat; al cerrarlo, vuelve al botón.
-  const alternarChat = () => {
-    if (!reparto.encima) return toggleColapsar()
-    flushSync(() => setAbiertoEncima(!abiertoEncima))
-    if (abiertoEncima) botonChat.current?.focus()
-    else (cajaChat.current?.querySelector<HTMLElement>('[role="textbox"]') ?? cajaChat.current)?.focus()
+  // Al abrirlo encima, el foco entra al chat; al cerrarlo, vuelve al botón. En el Editor, a sus teclas: el botón lo suelta,
+  // y Tab sigue desde él.
+  const enfocarChat = () => {
+    cajaChat.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus()
+    // Sin campo a la vista (el chat de un subagente), el foco es del chat entero.
+    if (!cajaChat.current?.contains(document.activeElement)) cajaChat.current?.focus()
   }
+  const alternarChat = () => {
+    const abre = !abierto
+    if (modo === 'lado') recordar(CLAVE_CHAT.lado, String(!abre))
+    if (modo === 'editor') recordar(CLAVE_CHAT.editor, abre ? 'abierto' : 'cerrado')
+    if (modo !== 'encima') elegidoChat[modo] = abre
+    if (modo === 'lado') return setAbierto(abre)
+    flushSync(() => setAbierto(abre))
+    if (!abre) {
+      botonChat.current?.focus()
+      if (modo === 'editor') botonChat.current?.blur()
+      return
+    }
+    enfocarChat()
+  }
+  const cambiarLado = () => {
+    const otro = lado === 'izquierda' ? 'derecha' : 'izquierda'
+    setLado(otro)
+    recordar(CLAVE_CHAT.ladoEditor, otro)
+    // Quien escribía sigue escribiendo.
+    enfocarChat()
+  }
+  // De quién es el teclado: lo último que se tocó o recibió el foco. El chat lo dice en su caja, después que esto.
+  const tocar = (e: React.PointerEvent) => {
+    const en = e.target as Element
+    if (cajaChat.current?.contains(en) || en.closest('.estudio-separador-resizer')) return
+    darTeclado(session.id, false)
+    // La línea de tiempo se queda el clic y el foco no se mueve: Supr borraría letras del chat y no el clip recién elegido.
+    const foco = document.activeElement
+    if (enEditor && foco instanceof HTMLElement && cajaChat.current?.contains(foco)) foco.blur()
+  }
+  // Cerrado o al irse del hilo, el teclado ya no es del chat.
+  useLayoutEffect(() => {
+    if (!abierto) darTeclado(session.id, false)
+    return () => darTeclado(session.id, false)
+  }, [abierto, session.id])
+
   // Lo que cambió en un turno (`FinDeTurno.tsx`) lleva a donde se ve. Encima del centro, el chat lo taparía: se cierra.
+  // Abierto en el Editor se queda: ahí se ve detrás.
   const irA = useRef((_: Lugar) => {})
   irA.current = (l) => {
-    if (encima) alternarChat()
+    if (encima && !enEditor) alternarChat()
     if (l.a === 'etapa') {
       elegir(deFase[l.etapa])
       setHacia({ etapa: l.etapa })
@@ -290,41 +342,56 @@ export function Estudio({
     [avance]
   )
 
-  // Escape lo cierra si el foco está en él, en su botón o en ninguna parte. Con un menú, una imagen ampliada o un diálogo
-  // abiertos, el Escape es de ellos: se mira en captura, antes de que se cierren.
+  // Escape lo cierra si el foco está en él, en su botón o en ninguna parte; en el Editor, solo si lo último que se tocó es
+  // el chat: si no, es el Escape del Editor (suelta un arrastre, cierra un menú). Con un menú, una imagen ampliada o un
+  // diálogo abiertos, el Escape es de ellos: se mira en captura, antes de que se cierren.
   useEffect(() => {
     if (!encima) return
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.isComposing) return
       const foco = document.activeElement
-      const suyo = !foco || foco === document.body || foco === botonChat.current || cajaChat.current?.contains(foco)
+      const suelto = enEditor ? tecladoEnElChat(session.id) : !foco || foco === document.body
+      const suyo = suelto || foco === botonChat.current || cajaChat.current?.contains(foco)
       if (!suyo || document.querySelector('.picker-menu, .lightbox, .modal-backdrop, [role="dialog"]')) return
       e.preventDefault()
       e.stopPropagation()
-      setAbiertoEncima(false)
-      botonChat.current?.focus()
+      alternarChat()
     }
     addEventListener('keydown', tecla, true)
     return () => removeEventListener('keydown', tecla, true)
-  }, [encima])
+  }, [encima, enEditor])
 
   return (
     <div
       ref={estudio}
       className={`session estudio ${esVideo ? '' : 'sin-linea'}`}
       // En un atributo y no en la clase: `video-flotando` la pone el monitor a mano, y React la borraría al reescribirla.
-      data-chat={encima ? 'encima' : !chatFuera ? 'al-lado' : reparto.encima ? 'encima-cerrado' : 'fuera'}
+      data-chat={encima ? 'encima' : abierto ? 'al-lado' : modo === 'lado' ? 'fuera' : 'encima-cerrado'}
+      data-lado={enEditor ? lado : undefined}
       style={{ gridTemplateColumns: columnasGrid }}
+      onPointerDownCapture={tocar}
+      onFocusCapture={() => darTeclado(session.id, false)}
     >
       {head(
         <>
           {avance && <CarpetaDelHilo sessionId={session.id} carpeta={avance.carpeta} />}
+          {enEditor && abierto && (
+            <button
+              type="button"
+              className="estudio-toggle-chat"
+              data-hacia={lado === 'izquierda' ? 'derecha' : 'izquierda'}
+              title={`Pasar el chat a la ${lado === 'izquierda' ? 'derecha' : 'izquierda'}, para ver lo que tapa`}
+              aria-label={`Pasar el chat a la ${lado === 'izquierda' ? 'derecha' : 'izquierda'}`}
+              onClick={cambiarLado}
+            >
+              <Icono de="flecha" />
+            </button>
+          )}
           <BotonDelChat
             sessionId={session.id}
             boton={botonChat}
-            fuera={chatFuera}
+            fuera={!abierto}
             encima={encima}
-            enEditor={editorOculta}
             medido={!!medido}
             onAlternar={alternarChat}
           />
@@ -335,7 +402,7 @@ export function Estudio({
         p={p}
         vista={navegador ? null : vista}
         delAgente={delAgente}
-        ancho={espacio - (chatFuera || encima ? 0 : reparto.chat)}
+        ancho={espacio - (modo === 'lado' && abierto ? reparto.chat : 0)}
         error={error}
         onElegir={elegir}
       />
@@ -371,9 +438,10 @@ export function Estudio({
         )
       )}
       {esVideo && (!props ? <div className="linea" /> : <EditorDelVideo {...props} />)}
-      {!chatFuera && !encima && (
+      {abierto && modo !== 'encima' && (
         <div
           className="estudio-separador-resizer"
+          style={enEditor ? { [lado === 'izquierda' ? 'left' : 'right']: reparto.chat - 4 } : undefined}
           onPointerDown={empezarArrastre}
           title="Arrastra para cambiar el ancho del chat"
         />
@@ -386,7 +454,9 @@ export function Estudio({
         ref={cajaChat}
         className="estudio-chat"
         tabIndex={-1}
-        style={reparto.encima ? { width: reparto.chat } : { display: chatFuera ? 'none' : undefined }}
+        style={modo === 'lado' ? { display: abierto ? undefined : 'none' } : { width: reparto.chat }}
+        onPointerDownCapture={() => darTeclado(session.id, true)}
+        onFocusCapture={() => darTeclado(session.id, true)}
       >
         {chat(bloqueo, p.current >= 0 ? `Etapa ${p.current + 1} de ${p.etapas.length}` : undefined, alEstudio)}
       </div>
@@ -400,7 +470,6 @@ function BotonDelChat({
   boton,
   fuera,
   encima,
-  enEditor,
   medido,
   onAlternar
 }: {
@@ -410,8 +479,6 @@ function BotonDelChat({
   fuera: boolean
   /** Se ve encima del centro. */
   encima: boolean
-  /** Lo esconde la vista Editor. */
-  enEditor: boolean
   /** Ya se sabe el ancho del estudio, y con él si el chat se ve. */
   medido: boolean
   onAlternar(): void
@@ -434,17 +501,14 @@ function BotonDelChat({
     <button
       ref={boton}
       className={`estudio-toggle-chat ${fuera ? 'on' : ''}`}
-      disabled={enEditor}
       aria-label={aviso ? `Chat del hilo: ${aviso}` : 'Chat del hilo'}
       aria-expanded={!fuera}
       title={
-        enEditor
-          ? 'El chat se oculta solo en el editor'
-          : fuera
-            ? `Mostrar chat${aviso && `: ${aviso}`}`
-            : encima
-              ? 'Ocultar chat (Escape)'
-              : 'Ocultar chat para pantalla completa'
+        fuera
+          ? `Mostrar chat${aviso && `: ${aviso}`}`
+          : encima
+            ? 'Ocultar chat (Escape)'
+            : 'Ocultar chat para pantalla completa'
       }
       onClick={onAlternar}
     >

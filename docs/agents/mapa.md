@@ -96,6 +96,9 @@ Este es el mapa:
   cambio; un clic en el cuadro, una escena, un tramo o lo elegido en el Editor va con el mensaje como datos
   (`Referencia.tsx` lo enseña encima del campo). Todo mensaje sale por `mandar.ts`: guarda lo editado sin guardar, lee lo
   que hay delante (`contexto-estudio.ts`, fuera de React: solo se lee al mandar) y quita la referencia cuando ya salió.
+  En la vista Editor el chat se abre encima, sin cambiarle el ancho (`modoDelChat`, `estudio-reparto.ts`): cerrado al
+  principio, con su propia memoria, y se pasa al otro lado o se estrecha para llegar a lo que tapa. Las teclas son de lo
+  último que se tocó: con el chat, ninguna es del Editor (`tecladoEnElChat`, `contexto-estudio.ts`).
   Los motores y los vigilantes de carpetas se liberan tras cinco minutos sin uso; los hilos a la vista conservan ambos, y
   los que trabajan, sus vigilantes. Las ondas de audio se calculan de una en una y se guardan en bytes, 32 archivos como máximo.
   Una etapa con `espera` bloquea los turnos nuevos hasta que su archivo está (`esperaDe`/`traeArchivo` en
