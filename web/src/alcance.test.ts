@@ -72,6 +72,10 @@ const CHICOS: Record<string, string> = {
   'quitar un adjunto':
     '<div style="position: relative; width: 60px; height: 60px"><button class="thumb-x" data-c>×</button></div>',
   'quitar una miniatura': '<div class="esc-miniatura"><button style="opacity: 1" data-c>×</button></div>',
+  'la insignia de un artículo publicado': '<a class="insignia hecho" href="#/" data-c>Publicado</a>',
+  'el tipo en la ficha de un modelo 3D':
+    '<div class="m3d-ficha-texto"><button class="m3d-ficha-tipo" data-c>cosas</button><h2>Barco</h2></div>',
+  'un enlace de la ficha de un modelo 3D': '<button class="m3d-enlace" data-c>Abrir</button>',
   'cerrar la guía de la línea':
     '<div class="linea-info-head"><button class="linea-info-cerrar" data-c>✕</button></div>',
   'la unión de dos clips':

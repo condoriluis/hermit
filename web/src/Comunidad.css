@@ -56,7 +56,7 @@
 
 /* Las secciones: píldoras; la elegida, en menta. */
 .com-secciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.com-secciones button { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: var(--texto-14); font-weight: 600; transition: color 0.15s, background 0.15s, border-color 0.15s; }
+.com-secciones button { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, background 0.15s, border-color 0.15s; }
 .com-secciones button:hover { color: var(--text); border-color: var(--line-fuerte); }
 .com-secciones button.on { background: var(--accent); border-color: var(--accent); color: var(--on-solid); }
 .com-secciones .com-ico { width: 14px; height: 14px; }

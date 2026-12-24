@@ -55,7 +55,7 @@
   .new-session-head p { display: none; }
   /* Las opciones del estilo, en filas propias encima de los botones: Enviar no se mueve al salir. Si no caben, son ellas
      las que hacen scroll, y el campo se queda con lo que dejan (370px: todo lo demás, con imágenes adjuntas). */
-  .new-bottom .composer-extra.visible { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; order: -1; max-height: max(28px, 100vh - 336px); overflow-y: auto; }
+  .new-bottom .composer-extra.visible { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px 2px; order: -1; max-height: max(28px, 100vh - 336px); overflow-y: auto; }
   .new-bottom .editor .field { max-height: clamp(46px, 100vh - 370px, 40vh); }
   .new-bottom > .enlaces { flex: 0 1000 auto; min-height: 0; overflow-y: auto; }
 }
@@ -154,7 +154,7 @@
 .video-tile:hover .video-marco { border-color: var(--accent); }
 .video-forma { position: absolute; left: 7px; bottom: 7px; padding: 2px 7px; border-radius: 999px; background: var(--scrim-control); color: var(--text); font-size: var(--texto-11); font-weight: 600; pointer-events: none; }
 /* El título y el dato de una pieza, con un ancho que no estira la tarjeta de al lado. */
-.pieza-titulo, .pieza-dato { width: 0; min-width: 100%; font-size: var(--texto-13); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pieza-titulo, .pieza-dato { width: 0; min-width: 100%; font-size: var(--texto-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* En un vertical el texto no pasa del ancho del video: todo cae en el mismo eje, como la tarjeta. */
 .video-tile:has(> .video-marco.vertical) :is(.pieza-titulo, .pieza-dato, .insignia) { width: auto; min-width: 0; max-width: min(100%, calc(var(--pieza-alto) * 9 / 16)); }
 .pieza-dato { margin-top: -6px; font-size: var(--texto-12); font-family: var(--mono); color: var(--muted); }
