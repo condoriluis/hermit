@@ -232,6 +232,7 @@ test('GET /api/recortes contesta los clips con la duración y la fecha de su arc
       return {
         nombre: f.replace('.mp4', ''),
         ruta: ruta.replaceAll('\\', '/'),
+        src: `clips/${f}`,
         duracion: await duracionDelVideo(ruta),
         mtime: Math.round(statSync(ruta).mtimeMs),
         ...ajusteBase()
@@ -516,7 +517,7 @@ test('una escena con voz generada: el GET la nombra y separar su audio da esa vo
 test('los audios del proyecto y su onda', { skip: !hayFfmpeg }, async () => {
   const musica = join(proyecto, 'audio', 'musica.wav')
   assert.deepEqual(await json(`/api/recortes/audios?${q()}`), {
-    audios: [{ nombre: 'musica', src: musica.replaceAll('\\', '/'), duracion: await duracion(musica) }]
+    audios: [{ nombre: 'musica', src: 'audio/musica.wav', duracion: await duracion(musica) }]
   })
   const onda = await json(`/api/recortes/onda?${q()}&src=audio/musica.wav`)
   assert.equal(onda.porSegundo, 50)
