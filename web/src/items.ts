@@ -627,7 +627,7 @@ export function sinMcp(name: string): string {
 }
 
 /** El nombre de una herramienta que Hermit no conoce, en palabras: `create_issue` → «create issue». Lo que no son palabras, nada. */
-const enPalabras = (name: string) =>
+export const enPalabras = (name: string) =>
   /[{}[\]<>]/.test(name)
     ? ''
     : name

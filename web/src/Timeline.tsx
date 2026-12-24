@@ -183,7 +183,8 @@ function plegarTrabajo(lista: Item[], acabado: boolean): (Item | Trabajo)[] {
  * conversación se contesta con un clic. `subagente` es el que está abierto: el chat enseña solo lo suyo y su barra. Los
  * eventos los lee él mismo (`eventos.ts`): con cada trozo del agente se vuelve a dibujar el chat y nada más, y de él solo
  * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió). `etapa`: en cuál va el video,
- * para la línea del paso actual; memorizado, no se dibuja cuando el estudio lo hace por otra cosa.
+ * para la línea del paso actual; memorizado, no se dibuja cuando el estudio lo hace por otra cosa. `carpeta`: donde deja
+ * sus archivos el hilo, los únicos que se enseñan.
  */
 export const Timeline = memo(function Timeline({
   running,
@@ -191,6 +192,7 @@ export const Timeline = memo(function Timeline({
   sessionId,
   proveedor = 'claude',
   etapa,
+  carpeta,
   subagente,
   onSubagente,
   onResponder
@@ -200,6 +202,7 @@ export const Timeline = memo(function Timeline({
   sessionId: string
   proveedor?: string
   etapa?: string
+  carpeta?: string
   subagente?: string
   onSubagente?(id: string | null): void
   onResponder?(text: string): Promise<unknown>
@@ -342,6 +345,7 @@ export const Timeline = memo(function Timeline({
         key={fila.key}
         item={fila.item}
         sessionId={sessionId}
+        carpeta={carpeta}
         anidado={!sub && 'parent' in fila.item && !!fila.item.parent}
         proveedor={proveedor}
         onAbrir={onAbrir}
@@ -602,6 +606,7 @@ function WithLinks({ text }: { text: string }) {
 const Row = memo(function Row({
   item,
   sessionId,
+  carpeta,
   anidado,
   proveedor,
   onAbrir,
@@ -609,6 +614,7 @@ const Row = memo(function Row({
 }: {
   item: Item
   sessionId?: string
+  carpeta?: string
   anidado: boolean
   proveedor: string
   onAbrir(id: string): void
@@ -637,7 +643,7 @@ const Row = memo(function Row({
       return <Thinking text={item.text} nested={nested} />
     case 'tool':
       if (item.subagente) return <FilaSubagente s={item.subagente} proveedor={proveedor} onAbrir={onAbrir} />
-      return <Tool item={item} nested={nested} sessionId={sessionId} />
+      return <Tool item={item} nested={nested} sessionId={sessionId} carpeta={carpeta} />
     case 'turn_end': {
       const datos = `${item.ms > 0 ? ` · ${duration(item.ms)}` : ''}${item.costUsd ? ` · $${item.costUsd.toFixed(2)}` : ''}`
       // Es lo que se sabe: el agente acabó su turno. El trabajo puede seguir esperando tu voz, una revisión o la exportación.

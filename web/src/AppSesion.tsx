@@ -65,6 +65,9 @@ export const SessionView = memo(function SessionView({
   if (!session) return <div className="empty">{fallo ? `No se pudo abrir este hilo: ${fallo}` : 'Cargando…'}</div>
   const subagente = abierto?.sesion === session.id ? abierto.id : undefined
   const trabaja = session.running || !!session.background?.length
+  // Donde deja sus archivos, como `folderOf` en el servidor: la carpeta de su video o, sin etapas, donde trabaja su card.
+  const suya = card?.etapas?.length ? (session.carpeta ?? session.lote?.carpeta) : undefined
+  const carpeta = suya ? `${session.cwd}/${suya}` : session.cwd
   const head = (extra?: ReactNode) => (
     <header className="session-head">
       <span className="session-icon">
@@ -95,6 +98,7 @@ export const SessionView = memo(function SessionView({
         sessionId={session.id}
         proveedor={proveedorDe(session.model)}
         etapa={etapa}
+        carpeta={carpeta}
         subagente={subagente}
         onSubagente={onSubagente}
         onResponder={onResponder}

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { api } from './api'
+import { urlSesion } from './archivos'
+import { archivosProducidos, camposDe, lineaDeError, type Producido } from './fila-herramienta'
 import { compact, finDeRuta, toolSummary, type Item } from './items'
 
 /** Las herramientas que de verdad llegan (14.959 llamadas en los hilos de Hermit). Las demás llevan el engranaje. */
@@ -23,14 +25,33 @@ const ICONS: Record<string, string> = {
   ToolSearch: '⊕'
 }
 
+/** Si algo ya se vio: no se pide nada hasta entonces. Una vez visto, visto queda. */
+function useVisto<T extends Element>(mirar = true) {
+  const ref = useRef<T>(null)
+  const [visto, setVisto] = useState(false)
+  useEffect(() => {
+    if (!mirar || visto || !ref.current) return
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setVisto(true))
+    io.observe(ref.current)
+    return () => io.disconnect()
+  }, [mirar, visto])
+  return [ref, visto] as const
+}
+
+/**
+ * Una herramienta en una fila: qué hizo y a qué. Sin abrirla se ve además en qué falló y lo que dejó en la carpeta del
+ * proyecto (`carpeta`). Abierta, lo que se le pidió con etiquetas, su JSON tras «Ver todo» y lo que devolvió.
+ */
 export function Tool({
   item,
   nested,
-  sessionId
+  sessionId,
+  carpeta = ''
 }: {
   item: Extract<Item, { kind: 'tool' }>
   nested: string
   sessionId?: string
+  carpeta?: string
 }) {
   const [open, setOpen] = useState(false)
   // Una imagen que el agente lee (una captura, un recorte, una hoja de cuadros) se ve aquí: es lo que está mirando.
@@ -45,9 +66,10 @@ export function Tool({
     ? { verb: MODELOS_IMAGEN.includes(flow.modelo) ? 'Imagen' : 'Video', detail: finDeRuta(flow.archivo) }
     : toolSummary(item.name, item.input)
   const state = !item.done ? 'running' : item.error ? 'error' : 'ok'
-  // Las salidas largas no vienen con el hilo: se piden al abrir la fila.
+  // Las salidas largas no vienen con el hilo: se piden al abrir la fila. La de una que falló, al verla: dice en qué.
   const [pedida, setPedida] = useState<string>()
-  const falta = open && !item.output && !!item.largo && !!sessionId && pedida === undefined
+  const [fila, vista] = useVisto<HTMLDivElement>(state === 'error' && !item.output && !!item.largo)
+  const falta = (open || vista) && !item.output && !!item.largo && !!sessionId && pedida === undefined
   useEffect(() => {
     if (!falta) return
     let vivo = true
@@ -58,9 +80,11 @@ export function Tool({
     return () => void (vivo = false)
   }, [falta, sessionId, item.id])
   const salida = item.output || pedida
+  const fallo = useMemo(() => (state === 'error' && salida ? lineaDeError(salida) : ''), [state, salida])
+  const producidos = useMemo(() => archivosProducidos(item, carpeta), [item, carpeta])
 
   return (
-    <div className={`tool ${state} ${nested}`}>
+    <div className={`tool ${state} ${nested}`} ref={fila}>
       <button className="tool-row" onClick={() => setOpen(!open)}>
         <span className="tool-icon">{ICONS[item.name] ?? '⚙'}</span>
         <span className="tool-verb">{verb}</span>
@@ -69,14 +93,108 @@ export function Tool({
         <span className={`dot ${state}`} />
       </button>
       {imagen && <Mirada src={imagen} />}
+      {fallo && <div className="tool-fallo">{fallo}</div>}
+      {sessionId && producidos.map((p) => <Previa key={p.ruta} p={p} sessionId={sessionId} t={sello(item.id)} />)}
       {open && (
         <div className="tool-body">
-          <pre className="tool-input">
-            {typeof item.input === 'string' ? item.input : JSON.stringify(item.input, null, 2)}
-          </pre>
+          <Pedido name={item.name} input={item.input} />
           {salida ? <Output text={salida} /> : falta && <pre className="tool-output">Cargando…</pre>}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Lo que se le pidió a la herramienta: sus campos con etiqueta y, tras «Ver todo», tal como se mandó. */
+function Pedido({ name, input }: { name: string; input: unknown }) {
+  const [todo, setTodo] = useState(false)
+  const campos = useMemo(() => camposDe(name, input), [name, input])
+  if (typeof input === 'string') return input ? <pre className="tool-input">{input}</pre> : null
+  if (!input || !Object.keys(input).length) return null
+  return (
+    <>
+      {campos.length > 0 && (
+        <dl className="tool-campos">
+          {campos.map((c, i) => (
+            <div key={i}>
+              <dt>{c.etiqueta}</dt>
+              <dd>{c.valor}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <button className="link small tool-todo" aria-expanded={todo} onClick={() => setTodo(!todo)}>
+        {todo ? 'Ver menos' : 'Ver todo'}
+      </button>
+      {todo && <pre className="tool-input">{JSON.stringify(input, null, 2)}</pre>}
+    </>
+  )
+}
+
+/**
+ * El sello de la URL de un archivo (`&t=`). El servidor los deja guardar para siempre y la herramienta no dice su fecha:
+ * con uno por herramienta, la que rehace un archivo no enseña el de antes.
+ */
+const sello = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7)
+
+/**
+ * Una imagen, un video o un audio que dejó la herramienta, en pequeño. No se pide hasta que se ve, y su sitio ya mide lo
+ * mismo: al llegar no mueve el chat. Un video enseña su primer cuadro y se reproduce al ampliarlo. Si el archivo ya no
+ * está, queda su ruta.
+ */
+function Previa({ p, sessionId, t }: { p: Producido; sessionId: string; t: number }) {
+  const [caja, visto] = useVisto<HTMLDivElement>()
+  const [falla, setFalla] = useState(false)
+  const [grande, setGrande] = useState(false)
+  const src = urlSesion(sessionId, p.ruta, { t })
+  const alFallar = () => setFalla(true)
+  return (
+    <div className="tool-previa" ref={caja}>
+      {!falla &&
+        (p.tipo === 'audio' ? (
+          <audio controls preload="metadata" src={visto ? src : undefined} onError={alFallar} />
+        ) : (
+          <button
+            className="tool-previa-medio"
+            title={p.tipo === 'video' ? 'Ver el video' : 'Ampliar'}
+            onClick={() => setGrande(true)}
+          >
+            {visto &&
+              (p.tipo === 'video' ? (
+                <video muted playsInline preload="metadata" src={src} onError={alFallar} />
+              ) : (
+                <img src={src} alt="" decoding="async" onError={alFallar} />
+              ))}
+          </button>
+        ))}
+      <span className="tool-previa-ruta" title={p.ruta}>
+        {p.ruta}
+      </span>
+      {grande && !falla && (
+        <Ampliada onCerrar={() => setGrande(false)}>
+          {p.tipo === 'video' ? (
+            <video controls playsInline src={src} onClick={(e) => e.stopPropagation()} />
+          ) : (
+            <img src={src} alt="" />
+          )}
+        </Ampliada>
+      )}
+    </div>
+  )
+}
+
+/** Algo a pantalla completa. Escape o un clic lo cierran. */
+function Ampliada({ onCerrar, children }: { onCerrar(): void; children: ReactNode }) {
+  const cerrar = useRef(onCerrar)
+  cerrar.current = onCerrar
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && cerrar.current()
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+  return (
+    <div className="lightbox" onClick={onCerrar}>
+      {children}
     </div>
   )
 }
@@ -106,12 +224,6 @@ function FlowHecho({ h }: { h: NonNullable<ReturnType<typeof hechoDeFlow>> }) {
 function Mirada({ src }: { src: string }) {
   const [grande, setGrande] = useState(false)
   const [falla, setFalla] = useState(false)
-  useEffect(() => {
-    if (!grande) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setGrande(false)
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [grande])
   if (falla) return null
   return (
     <>
@@ -119,9 +231,9 @@ function Mirada({ src }: { src: string }) {
         <img src={src} alt="" loading="lazy" onError={() => setFalla(true)} />
       </button>
       {grande && (
-        <div className="lightbox" onClick={() => setGrande(false)}>
+        <Ampliada onCerrar={() => setGrande(false)}>
           <img src={src} alt="" />
-        </div>
+        </Ampliada>
       )}
     </>
   )
