@@ -120,7 +120,8 @@ Este es el mapa:
   de Hermit, en un Edge con `data/redes/perfil`);
   Instagram, por la nube (`nube/`, un Worker de Cloudflare con R2 y un cron, ADR 0003), que publica con la computadora
   apagada. La nube se despliega con `npm run nube -- deploy`, no con «Reiniciar backend». Cuando todo un video quedó
-  programado, se borra lo regenerable de su carpeta (`out/partes`, `_bundle_rev`). Para mirar o mover la cola:
+  programado, se borra lo regenerable de su carpeta (`out/partes`, `_bundle_rev`), salvo que en su estilo trabaje un
+  agente o Hermit sin él (`escribiendo`, de `server/index.ts`). Para mirar o mover la cola:
   `docs/agents/redes.md`.
 - `server/voz/` y `web/src/Voz.tsx`: la voz de los videos con Google AI Studio (Gemini 3.8 Flash TTS), en la cuenta de
   Google de cada quien (Opciones → Voz). La genera el servidor en la página `voz` del navegador integrado, con su propio
