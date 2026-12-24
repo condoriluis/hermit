@@ -36,6 +36,7 @@ import {
   ponerFuente,
   audiosDeVoz,
   audiosSinLineasMudas,
+  nombreDeClip,
   programaDe,
   recorteDelExport,
   reponer,
@@ -558,7 +559,7 @@ export function posiciones(
     return {
       id: e.id,
       marca: dos(i + 1),
-      nombre: a?.fuente ? `${a.fuente} copia` : e.c.nombre,
+      nombre: nombreDeClip(e.c.nombre, ajustes),
       desde: S[i],
       hasta: S[i] + e.d,
       title: `${e.c.nombre} · ${fmt(e.c.duracion)} de clip, ${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,

@@ -619,9 +619,10 @@ export type TipoFuente = 'video' | 'imagen'
 /**
  * Una fuente declarada en `recortes.json` (`fuentes`): un video o una imagen del proyecto que va en la pista principal,
  * además de los que se descubren (`clips/esc-NN.mp4`, los MP4 del estilo). `ruta` es relativa a la carpeta del proyecto.
- * Sus ajustes van en `clips[id]`, como los de cualquier clip; el `hasta` de una imagen es lo que dura.
+ * Sus ajustes van en `clips[id]`, como los de cualquier clip; el `hasta` de una imagen es lo que dura. `nombre`, si lo
+ * trae, es el que se enseña (el de «Mis imágenes»: su copia se llama por su contenido); el export no lo lee.
  */
-export type FuenteDeclarada = { id: string; ruta: string; tipo: TipoFuente }
+export type FuenteDeclarada = { id: string; ruta: string; tipo: TipoFuente; nombre?: string }
 /**
  * Lo que contesta `POST /api/recortes/importar` (un archivo de la computadora, Spec 15.I): qué es, su nombre, dónde quedó
  * (`src`, relativo al proyecto: `audio/`, `videos/` o `imagenes/`) y lo que dura. Un video trae además su tamaño y sus
@@ -2129,12 +2130,13 @@ export function normalizarFuentes(crudo: unknown): FuenteDeclarada[] | undefined
   const out: FuenteDeclarada[] = []
   for (const f of lista) {
     if (!f || typeof f !== 'object' || out.length >= TOPE_FUENTES) continue
-    const { id, ruta, tipo } = f as Record<string, unknown>
+    const { id, ruta, tipo, nombre } = f as Record<string, unknown>
     const limpia = rutaDeFuente(ruta)
     if (typeof id !== 'string' || !ID_FUENTE.test(id) || ID_ESCENA.test(id) || out.some((x) => x.id === id)) continue
     if (!limpia || (tipo !== 'video' && tipo !== 'imagen')) continue
     if (!(tipo === 'imagen' ? EXT_IMAGEN : EXT_VIDEO).includes(extension(limpia))) continue
-    out.push({ id, ruta: limpia, tipo })
+    const visible = typeof nombre === 'string' ? nombre.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+    out.push({ id, ruta: limpia, tipo, ...(visible ? { nombre: visible } : {}) })
   }
   return out
 }
@@ -2152,6 +2154,26 @@ export function conFuentesDeclaradas<T extends { nombre: string }>(
   const nombres = new Set(descubiertas.map((c) => c.nombre))
   const nuevas = fuentes.filter((f) => !nombres.has(f.id)).map(crear)
   return [...descubiertas, ...nuevas.filter((c): c is T => !!c)]
+}
+
+/**
+ * Las fuentes de la pista principal de un documento: las que da el servidor (`clipsBase`, ya con las declaradas que
+ * tenía el proyecto) y las declaradas que un `addMedia` del mismo lote añadió después. Una imagen dura su `hasta`; un
+ * video, lo que el servidor midió (`largos`). Así el servidor mide con esto la línea de tiempo tras el lote.
+ */
+export function fuentesDelDoc(
+  clipsBase: ClipRecorte[],
+  doc: Pick<RecortesDoc, 'fuentes'> & { clips: ConSubtitulos['ajustes']; version?: 2 },
+  largos: Record<string, number> = {}
+): ClipRecorte[] {
+  // Una declarada que ya no está en `fuentes` (la borró una acción del mismo lote) sale de la base.
+  const declaradas = new Set((doc.fuentes ?? []).map((f) => f.id))
+  const base = clipsBase.filter((c) => !c.tipo || declaradas.has(c.nombre))
+  return conFuentesDeclaradas(base, doc.fuentes, (f) => {
+    const hasta = Number(doc.clips[f.id]?.hasta) || 0
+    const duracion = f.tipo === 'imagen' ? hasta : (largos[f.ruta] ?? hasta)
+    return duracion > 0 ? { ...ajusteBase(), nombre: f.id, ruta: f.ruta, duracion, tipo: f.tipo, hasta } : undefined
+  })
 }
 
 /**
@@ -2645,70 +2667,113 @@ export type SegmentoVoz = { start: number; end: number; text: string }
  *  dice lo mismo (lo fija un test de `server/unir-montaje.test.ts`). */
 export const MIN_LINEA_SUB = 0.1
 
-/** El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`) y si cabe entera en él, o nada si su mitad
- *  cae en lo recortado, en un congelado o en reversa. Es `_en_salida` de `unir.py`. */
+/** El tramo de salida de la palabra `w` (en segundos de la fuente de `clip`) y si se oye entera, o nada si su mitad cae
+ *  en lo recortado, en un congelado o en reversa. La que cruza un corte se oye entera entre los dos pedazos y se ve en
+ *  el de su mitad (#321). Es `_en_salida` de `unir.py`. */
 function palabraEnSalida(
   pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
   clip: string,
   w: PalabraSub
 ): [number, number, boolean] | undefined {
   const medio = (w.s + w.e) / 2
+  let tramo: [number, number] | undefined
+  let oido = 0
   for (let i = 0; i < pos.eff.length; i++) {
     const e = pos.eff[i]
     if (e.c.nombre !== clip || e.congelarEn !== undefined || e.reversa) continue
     let off = 0
     for (const [a, b] of e.segs) {
-      if (medio >= a && medio < b) {
+      oido += Math.max(0, Math.min(w.e, b) - Math.max(w.s, a))
+      if (!tramo && medio >= a && medio < b) {
         const s = r2(pos.S[i] + (off + Math.max(w.s, a) - a) / e.vel)
-        const entera = w.s >= a - 0.001 && w.e <= b + 0.001
-        return [s, r2(Math.max(s + 0.01, pos.S[i] + (off + Math.min(w.e, b) - a) / e.vel)), entera]
+        tramo = [s, r2(Math.max(s + 0.01, pos.S[i] + (off + Math.min(w.e, b) - a) / e.vel))]
       }
       off += b - a
     }
   }
-  return undefined
+  return tramo && [...tramo, oido >= w.e - w.s - 0.002 - 1e-9]
 }
+
+/** La línea anclada donde caen sus palabras, sin las que quedan fuera; nada si no le queda ninguna entera. */
+function lineaEnSalida(s: SubtituloItem, pos: Pick<ResultadoPosiciones, 'eff' | 'S'>): SubtituloItem | undefined {
+  if (!s.ancla) return undefined
+  const quedan: PalabraSub[] = []
+  const vistas: PalabraSub[] = []
+  let enteras = 0
+  for (const w of s.ancla.palabras) {
+    const en = palabraEnSalida(pos, s.ancla.clip, w)
+    if (!en) continue
+    quedan.push(w)
+    vistas.push({ t: w.t, s: en[0], e: en[1] })
+    if (en[2]) enteras++
+  }
+  if (!enteras) return undefined
+  return {
+    ...s,
+    inicio: vistas[0].s,
+    fin: vistas[vistas.length - 1].e,
+    texto: vistas.map((w) => w.t).join(' '),
+    palabras: vistas,
+    ancla: { clip: s.ancla.clip, palabras: quedan }
+  }
+}
+
+/** ¿Dura lo bastante para verse? */
+const seVe = (l: SubtituloItem) => l.fin - l.inicio >= MIN_LINEA_SUB - 1e-9
+
+/** La línea corta `l` con el mínimo, si le cabe en su clip entre la de antes y la siguiente: crece hacia delante y, si
+ *  no hay sitio, hacia atrás. Es `_alargar` de `unir.py`. */
+function alargar(
+  l: SubtituloItem,
+  pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  previa?: SubtituloItem,
+  sig?: SubtituloItem
+): SubtituloItem | undefined {
+  let desde = Number.POSITIVE_INFINITY
+  let hasta = 0
+  pos.eff.forEach((e, i) => {
+    if (e.c.nombre !== l.ancla?.clip || e.congelarEn !== undefined || e.reversa) return
+    desde = Math.min(desde, r2(pos.S[i]))
+    hasta = Math.max(hasta, r2(pos.S[i] + e.segs.reduce((t, [a, b]) => t + b - a, 0) / e.vel))
+  })
+  if (sig) hasta = Math.min(hasta, sig.inicio)
+  if (previa) desde = Math.max(desde, previa.fin)
+  let { inicio } = l
+  let fin = Math.min(hasta, r2(inicio + MIN_LINEA_SUB))
+  if (fin - inicio < MIN_LINEA_SUB - 1e-9) {
+    fin = hasta
+    inicio = Math.floor((hasta - MIN_LINEA_SUB) * 100 + 1e-6) / 100
+    if (inicio < desde - 1e-9) return undefined
+  }
+  return { ...l, inicio, fin, palabras: repartidas(l.ancla?.palabras ?? [], inicio, fin) }
+}
+
+/** Dos líneas seguidas del mismo clip en una, con el id y lo demás de `de`. */
+const juntarLineas = (a: SubtituloItem, b: SubtituloItem, de: SubtituloItem): SubtituloItem => ({
+  ...de,
+  inicio: a.inicio,
+  fin: b.fin,
+  texto: `${a.texto} ${b.texto}`,
+  palabras: [...(a.palabras ?? []), ...(b.palabras ?? [])],
+  ancla: { clip: de.ancla?.clip ?? '', palabras: [...(a.ancla?.palabras ?? []), ...(b.ancla?.palabras ?? [])] }
+})
 
 /**
  * Las líneas en el montaje de ahora: cada una anclada va donde caen sus palabras (recortar, quitar, mover o acelerar su
- * clip la mueve con ellas), y pierde las que quedan fuera. Si no le queda ninguna palabra entera, o lo que queda dura
- * menos que `MIN_LINEA_SUB`, se va: un trozo no se estira. Ninguna línea pasa del inicio de la siguiente. Las que no
- * tienen ancla, donde dicen. Sin ninguna anclada, la misma lista. Es `proyectar_subtitulos` de `unir.py`, la misma
- * regla en el export.
+ * clip la mueve con ellas), y pierde las que quedan fuera. Si no le queda ninguna palabra entera, se va: un trozo no se
+ * estira. Ninguna línea pasa del inicio de la siguiente. La que así dura menos que `MIN_LINEA_SUB` va con la vecina de
+ * su clip que tiene al lado (a menos de ese mínimo), y si está suelta se alarga hasta él (`alargar`) (#321). Solo se va
+ * la que no tiene vecina ni sitio: la apretada entre líneas de otros clips o sin ancla. Las que no tienen ancla, donde
+ * dicen. Sin ninguna anclada, la misma lista. Es `proyectar_subtitulos` de `unir.py`, la misma regla en el export.
  */
 export function proyectarSubtitulos(
   subs: SubtituloItem[],
   pos: Pick<ResultadoPosiciones, 'eff' | 'S'>
 ): SubtituloItem[] {
   if (!subs.some((s) => s.ancla)) return subs
-  const out: SubtituloItem[] = []
-  for (const s of subs) {
-    if (!s.ancla) {
-      out.push(s)
-      continue
-    }
-    const quedan: PalabraSub[] = []
-    const vistas: PalabraSub[] = []
-    let enteras = 0
-    for (const w of s.ancla.palabras) {
-      const en = palabraEnSalida(pos, s.ancla.clip, w)
-      if (!en) continue
-      quedan.push(w)
-      vistas.push({ t: w.t, s: en[0], e: en[1] })
-      if (en[2]) enteras++
-    }
-    if (!enteras) continue
-    out.push({
-      ...s,
-      inicio: vistas[0].s,
-      fin: vistas[vistas.length - 1].e,
-      texto: vistas.map((w) => w.t).join(' '),
-      palabras: vistas,
-      ancla: { clip: s.ancla.clip, palabras: quedan }
-    })
-  }
+  const out = subs.flatMap((s) => (s.ancla ? (lineaEnSalida(s, pos) ?? []) : s))
   out.sort((a, b) => a.inicio - b.inicio)
-  // De atrás adelante: cada línea acaba, como mucho, donde empieza la siguiente que se queda.
+  // De atrás adelante: cada línea acaba, como mucho, donde empieza la siguiente que se queda (`out[i + 1]`).
   const lineas: SubtituloItem[] = []
   for (let i = out.length - 1; i >= 0; i--) {
     let l = out[i]
@@ -2718,7 +2783,28 @@ export function proyectarSubtitulos(
       const palabras = l.palabras?.filter((w) => w.s < fin).map((w) => (w.e > fin ? { ...w, e: fin } : w))
       l = { ...l, fin, ...(palabras ? { palabras } : {}) }
     }
-    if (l.ancla && l.fin - l.inicio < MIN_LINEA_SUB - 1e-9) continue
+    if (l.ancla && !seVe(l)) {
+      const [corta, otra, clip] = [out[i], out[i + 1], l.ancla.clip]
+      // La de antes de su clip: en una transición puede haber en medio una del otro.
+      let j = i - 1
+      while (j >= 0 && out[j].ancla?.clip !== clip) j--
+      const alPrevio = j >= 0 ? corta.inicio - out[j].fin : Number.POSITIVE_INFINITY
+      const aLaOtra = otra?.ancla?.clip === clip ? otra.inicio - corta.fin : Number.POSITIVE_INFINITY
+      const larga = Math.min(alPrevio, aLaOtra) < MIN_LINEA_SUB ? undefined : alargar(l, pos, out[i - 1], sig)
+      if (!larga) {
+        if (alPrevio < MIN_LINEA_SUB && alPrevio <= aLaOtra) {
+          out[j] = juntarLineas(out[j], corta, out[j])
+          out.splice(i, 1)
+        } else if (aLaOtra < MIN_LINEA_SUB) {
+          // La junta se mira de nuevo, en el lugar de las dos.
+          out.splice(i, 2, juntarLineas(corta, otra, otra))
+          lineas.shift()
+          i++
+        } else out.splice(i, 1)
+        continue
+      }
+      l = larga
+    }
     lineas.unshift(l)
   }
   return lineas
@@ -2825,16 +2911,103 @@ function anclaVigente(s: SubtituloItem, pos: ResultadoPosiciones): boolean {
   )
 }
 
+/** Un clip que se parte en el segundo `t` de su fuente: con `copia`, lo que sigue es ese otro clip (una inserción); sin
+ *  ella, es un corte y sigue siendo él. */
+export type Particion = { clip: string; t: number; copia?: string }
+
+/** Las palabras repartidas por igual entre `s` y `e`. */
+const repartidas = (ws: PalabraSub[], s: number, e: number) =>
+  ws.map((w, k) => ({ ...w, s: r3(s + ((e - s) * k) / ws.length), e: r3(s + ((e - s) * (k + 1)) / ws.length) }))
+
+/**
+ * Las líneas ancladas tras partir su clip (`posAntes` → `pos`): cada palabra se queda en la mitad donde suena su mitad,
+ * y la que cruza el corte acaba o empieza en él. En una inserción, la línea con palabras a los dos lados se hace dos.
+ * Si lo que toca a un lado no se vería (menos de `MIN_LINEA_SUB`, o un pedazo que el montaje descarta), va con las del
+ * otro. Las líneas de otros clips, las que no se veían y las que no tienen ancla, tal cual.
+ */
+export function partirSubtitulos(
+  subs: SubtituloItem[],
+  { clip, t, copia }: Particion,
+  posAntes: ResultadoPosiciones,
+  pos: ResultadoPosiciones
+): SubtituloItem[] {
+  const ids = new Set(subs.map((s) => s.id))
+  const vel = posAntes.eff.find((e) => e.c.nombre === clip)?.vel ?? 1
+  // Lo menos que dura una línea, en segundos de la fuente (con un pelo más: la salida se redondea a centésimas).
+  const min = (MIN_LINEA_SUB + 0.01) * vel
+  return subs.flatMap((s) => {
+    const vista = s.ancla?.clip === clip ? lineaEnSalida(s, posAntes) : undefined
+    if (!vista?.ancla) return [s]
+    const ws = vista.ancla.palabras
+    const con = (nombre: string, palabras: PalabraSub[]): SubtituloItem => ({ ...s, ancla: { clip: nombre, palabras } })
+    /** ¿Se ven todas sus palabras en el montaje nuevo, sin alargarla? */
+    const cabe = (l: SubtituloItem) => {
+      const en = lineaEnSalida(l, pos)
+      return !!en && seVe(en) && en.ancla?.palabras.length === l.ancla?.palabras.length
+    }
+    // La de una sola palabra que cruza el corte sí se reparte: si luego se quita el otro lado, sigue en el suyo.
+    const cruza = ws.every((w) => w.s < t - 0.001 && w.e > t + 0.001)
+    if (!copia && !cruza && cabe(con(clip, ws))) return [s]
+    const der = copia ?? clip
+    const antes = ws.filter((w) => (w.s + w.e) / 2 < t).map((w) => ({ ...w, e: Math.min(w.e, t) }))
+    const despues = ws.filter((w) => (w.s + w.e) / 2 >= t).map((w) => ({ ...w, s: Math.max(w.s, t) }))
+    const partes = copia
+      ? [con(clip, antes), con(der, despues)].filter((l) => l.ancla?.palabras.length)
+      : [con(clip, [...antes, ...despues])]
+    // La que el corte no toca y se sigue viendo solo cambia de clip.
+    const intacta =
+      (ws[0].s >= t || ws[ws.length - 1].e <= t) &&
+      ws.every((w) => palabraEnSalida(pos, partes[0].ancla?.clip ?? clip, w))
+    if (intacta || partes.every(cabe)) {
+      if (partes.length < 2) return partes
+      let k = 2
+      while (ids.has(`${s.id}~${k}`)) k++
+      ids.add(`${s.id}~${k}`)
+      return [partes[0], { ...partes[1], id: `${s.id}~${k}` }]
+    }
+    // Un lado no da para verse: sus palabras comparten el tramo de la vecina del otro, o el mínimo junto al corte.
+    const juntas: SubtituloItem[] = []
+    const [primera, ...siguen] = despues
+    const ultima = antes.at(-1)
+    if (primera) juntas.push(con(der, [...repartidas([...antes, primera], t, primera.e), ...siguen]))
+    if (ultima) juntas.push(con(clip, [...antes.slice(0, -1), ...repartidas([ultima, ...despues], ultima.s, t)]))
+    juntas.push(con(clip, repartidas(ws, t - min, t)), con(der, repartidas(ws, t, t + min)))
+    return [juntas.find(cabe) ?? s]
+  })
+}
+
+/** Los clips que una edición partió: una copia nueva que empieza donde ahora acaba su clip, y los cortes nuevos. */
+function particiones(antes: ConSubtitulos, despues: ConSubtitulos): Particion[] {
+  const out: Particion[] = []
+  for (const [id, aj] of Object.entries(despues.ajustes)) {
+    const previo = antes.ajustes[id]
+    if (!aj || aj === previo) continue
+    if (!previo && aj.fuente) {
+      const t = aj.desde ?? 0
+      const partido = Object.entries(despues.ajustes).find(
+        ([n, o]) => n !== id && (o?.fuente ?? n) === aj.fuente && o?.hasta === t && antes.ajustes[n]?.hasta !== t
+      )
+      if (partido) out.push({ clip: partido[0], t, copia: id })
+      continue
+    }
+    for (const { t } of aj.cortes ?? []) if (!previo?.cortes?.some((c) => c.t === t)) out.push({ clip: id, t })
+  }
+  return out
+}
+
 type ConSubtitulos = {
   ajustes: Record<string, Partial<AjusteClip> | undefined>
   orden?: string[]
   subtitulos?: SubtituloItem[]
+  /** Las declaradas de cada lado: una recién puesta todavía no está en los `clips` del Editor. */
+  fuentes?: FuenteDeclarada[]
 }
 
 /**
  * Los subtítulos tras una edición del Editor (de `antes` a `despues`). Una línea que la persona cambió se ancla donde
  * quedó. Si cambió el montaje (recortar, quitar, mover, la velocidad…), las líneas van con sus clips; una de antes, sin
- * ancla, se ancla primero donde estaba. Si nada de eso cambió, la misma lista.
+ * ancla, se ancla primero donde estaba. Si un clip se partió, cada palabra sigue a su mitad (`partirSubtitulos`). Si
+ * nada de eso cambió, la misma lista.
  */
 export function subtitulosTrasEdicion(
   antes: ConSubtitulos,
@@ -2844,19 +3017,21 @@ export function subtitulosTrasEdicion(
   const lineas = despues.subtitulos
   const otroMontaje = despues.ajustes !== antes.ajustes || despues.orden !== antes.orden
   if (!lineas?.length || (lineas === antes.subtitulos && !otroMontaje)) return lineas
-  const pos = calcularPosiciones(clips, despues.ajustes, despues.orden)
+  const posDe = ({ ajustes, orden, fuentes }: ConSubtitulos) =>
+    calcularPosiciones(fuentes ? fuentesDelDoc(clips, { clips: ajustes, fuentes }) : clips, ajustes, orden)
+  const pos = posDe(despues)
   let subs = lineas
   if (lineas !== antes.subtitulos) {
     const previas = new Set(antes.subtitulos ?? [])
     subs = subs.map((s) => (previas.has(s) || s.ref || anclaVigente(s, pos) ? s : anclarSubtitulo(s, pos)))
   }
   if (otroMontaje) {
-    const posAntes = calcularPosiciones(clips, antes.ajustes, antes.orden)
-    if (firmaDeMontaje(posAntes) !== firmaDeMontaje(pos))
-      subs = proyectarSubtitulos(
-        subs.map((s) => (s.ancla || s.ref ? s : anclarSubtitulo(s, posAntes))),
-        pos
-      )
+    const posAntes = posDe(antes)
+    if (firmaDeMontaje(posAntes) !== firmaDeMontaje(pos)) {
+      subs = subs.map((s) => (s.ancla || s.ref ? s : anclarSubtitulo(s, posAntes)))
+      for (const p of particiones(antes, despues)) subs = partirSubtitulos(subs, p, posAntes, pos)
+      subs = proyectarSubtitulos(subs, pos)
+    }
   }
   return subs.length === lineas.length && subs.every((s, k) => s === lineas[k]) ? lineas : subs
 }

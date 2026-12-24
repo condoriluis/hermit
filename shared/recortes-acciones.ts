@@ -9,13 +9,13 @@ import {
   ajusteDe,
   calcularPosiciones,
   clipsActivos,
-  conFuentesDeclaradas,
   CURVAS_ANIM,
   duracionAlElegir,
   duracionesDe,
   duracionTransicion,
   EXT_IMAGEN,
   EXT_VIDEO,
+  fuentesDelDoc,
   hastaAlInsertar,
   idDeFuenteNueva,
   normalizarFuentes,
@@ -36,6 +36,7 @@ import {
   normalizarSubtitulos,
   normalizarTextos,
   PARAMS_TRANSICION,
+  partirSubtitulos,
   piezasDeAudio,
   serializarRecortes,
   TRANSICIONES,
@@ -64,6 +65,8 @@ import {
   type VocesProyecto
 } from './recortes.ts'
 import type { ParamsAnim } from './subtitulos.ts'
+
+export { fuentesDelDoc }
 
 export type AccionTimeline =
   | {
@@ -353,26 +356,6 @@ function guardarSnapshot(
 ): RecortesDoc {
   const nombres = new Set(clipsBase.map((c) => c.nombre))
   return serializarRecortes(ajustes, nombres, audios, orden, extras)
-}
-
-/**
- * Las fuentes de la pista principal de un documento: las que da el servidor (`clipsBase`, ya con las declaradas que
- * tenía el proyecto) y las declaradas que un `addMedia` del mismo lote añadió después. Una imagen dura su `hasta`; un
- * video, lo que el servidor midió (`largos`). Así el servidor mide con esto la línea de tiempo tras el lote.
- */
-export function fuentesDelDoc(
-  clipsBase: ClipRecorte[],
-  doc: RecortesDoc,
-  largos: Record<string, number> = {}
-): ClipRecorte[] {
-  // Una declarada que ya no está en `fuentes` (la borró una acción del mismo lote) sale de la base.
-  const declaradas = new Set((doc.fuentes ?? []).map((f) => f.id))
-  const base = clipsBase.filter((c) => !c.tipo || declaradas.has(c.nombre))
-  return conFuentesDeclaradas(base, doc.fuentes, (f) => {
-    const hasta = Number(doc.clips[f.id]?.hasta) || 0
-    const duracion = f.tipo === 'imagen' ? hasta : (largos[f.ruta] ?? hasta)
-    return duracion > 0 ? { ...ajusteBase(), nombre: f.id, ruta: f.ruta, duracion, tipo: f.tipo, hasta } : undefined
-  })
 }
 
 /** Lo que tiene un estado del Editor con filas de texto y de subtítulos (la foto del deshacer, un documento). */
@@ -747,7 +730,12 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         pedida
       )
       if (nuevo === ajuste) return emitir(false, `Corte ya presente en ${accion.clipId} @ ${t}s`)
+      const posAntes = calcularPosiciones(clipsBase, ajustes, orden)
       ajustes[accion.clipId] = nuevo
+      if (!previo && subtitulos) {
+        const pos = calcularPosiciones(clipsBase, ajustes, orden)
+        subtitulos = partirSubtitulos(subtitulos, { clip: accion.clipId, t: tFuente }, posAntes, pos)
+      }
       return emitir(true, `Corte en ${accion.clipId} @ ${tFuente}s`)
     }
 

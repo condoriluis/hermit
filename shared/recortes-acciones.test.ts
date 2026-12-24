@@ -7,6 +7,7 @@ import {
   editarCapa,
   enlazarAudioEnEdicion,
   exportNegado,
+  fuentesDelDoc,
   parchearAudioEnEdicion,
   pideRender,
   quitarAudiosEnEdicion,
@@ -793,6 +794,40 @@ test('setSubtitles pone la pista entera, anclada a los clips; setSubtitleStyle c
   assert.equal(run({ tipo: 'setSubtitleStyle', estilo: { tamano: 70 } }).cambiado, false)
   assert.throws(() => run({ tipo: 'setSubtitleStyle', estilo: { plantilla: 'otra' } as never }), /plantilla/)
   assert.equal(TIPOS_ACCION.has('setSubtitles') && TIPOS_ACCION.has('setSubtitleStyle'), true)
+})
+
+test('split, duplicate y addMedia no pierden ni repiten ninguna línea de subtítulos', () => {
+  const clipsBase = [clip('esc-01', 4), clip('esc-02', 6)]
+  const inicial = aplicarAccionTimeline(
+    { clipsBase, doc: { version: 2, clips: {} } },
+    {
+      tipo: 'setSubtitles',
+      subtitulos: [
+        { texto: 'cuatro', inicio: 1.5, fin: 2 },
+        { texto: 'hola mundo', inicio: 5, fin: 6 }
+      ]
+    }
+  ).doc
+  /** Las líneas que quema el export tras la acción. */
+  const tras = (accion: Parameters<typeof aplicarAccionTimeline>[1]) => {
+    const { doc } = aplicarAccionTimeline({ clipsBase, doc: inicial }, accion)
+    const pos = calcularPosiciones(fuentesDelDoc(clipsBase, doc), doc.clips, doc.orden)
+    return proyectarSubtitulos(doc.subtitulos ?? [], pos).map((s) => [s.texto, s.inicio, s.fin])
+  }
+  // El corte cae dentro de «cuatro», que es su línea entera: se queda en el lado donde más suena.
+  assert.deepEqual(tras({ tipo: 'split', clipId: 'esc-01', t: 1.6 }), [
+    ['cuatro', 1.6, 2],
+    ['hola mundo', 5, 6]
+  ])
+  // La copia entra detrás de su clip, y la foto en una unión: las líneas siguen con su clip.
+  assert.deepEqual(tras({ tipo: 'duplicate', clipId: 'esc-01' }), [
+    ['cuatro', 1.5, 2],
+    ['hola mundo', 9, 10]
+  ])
+  assert.deepEqual(tras({ tipo: 'addMedia', medio: 'imagen', ruta: 'imagenes/gato.png', en: 1.7 }), [
+    ['cuatro', 1.5, 2],
+    ['hola mundo', 11, 12]
+  ])
 })
 
 test('22.C2: addText acepta las animaciones nuevas y sus parámetros, con el mismo normalizador', () => {
