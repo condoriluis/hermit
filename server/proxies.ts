@@ -24,7 +24,7 @@ import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { availableParallelism, constants, setPriority } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { servir } from './etapas.ts'
+import { servir } from './servir.ts'
 import { json } from './http.ts'
 import { fila } from './medios.ts'
 

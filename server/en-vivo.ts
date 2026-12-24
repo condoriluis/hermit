@@ -17,22 +17,38 @@ import { join } from 'node:path'
 import { dos } from '../shared/formato.ts'
 import type { ServerPush, VivoClip, VivoEstado, VivoSegmento } from '../shared/types.ts'
 import { cuerpo, json } from './http.ts'
-import { chromiumDelSistema, navegadorBajado } from './chromium.ts'
-import type { Browser, Page } from 'playwright-core'
 import { z } from 'zod'
 import { BANDERAS, rutaPythonHermit } from './requisitos.ts'
 import { carpetaSkill } from './skills.ts'
 import { carpetaTrabajo } from './trabajo.ts'
 import { guardar } from './disco.ts'
 import { matarArbol } from './rpc-lineas.ts'
+import { tieneAudio as hayAudio } from './medios.ts'
+import { type CaraEnVivo, pasoPersona, ventanaEncuadre } from './en-vivo/encuadre.ts'
 import {
-  abierto as navegadorAbierto,
-  deLaApp,
-  navegador as navegadorDeRedes,
-  pestana,
-  sinAviso
-} from './redes/navegador.ts'
-import { duracionEInicio, tieneAudio as hayAudio } from './medios.ts'
+  esLiveFacebook,
+  esLiveTikTok,
+  esReintentableLive,
+  limpiarTituloLive,
+  limpiarUrlLive,
+  slugEnVivo
+} from './en-vivo/enlaces.ts'
+import { cookiesFacebookArchivo, mostrarLoginFacebook, roomIdTikTok, sesionFacebook } from './en-vivo/navegador.ts'
+import { correrFfmpeg, latenciaBordeMs, medirTrozo, muxadoConAudio, ytdlpInfo } from './en-vivo/procesos.ts'
+import { cabeceras, elegirStreams, type StreamElegido } from './en-vivo/streams.ts'
+
+export { type CaraEnVivo, pasoPersona, ventanaEncuadre } from './en-vivo/encuadre.ts'
+export {
+  esLiveFacebook,
+  esLiveTikTok,
+  esReintentableLive,
+  explicarFalloLive,
+  limpiarTituloLive,
+  limpiarUrlLive,
+  sacarRoomId,
+  slugEnVivo
+} from './en-vivo/enlaces.ts'
+export { candidatosMuxados, elegirStreams, type StreamElegido } from './en-vivo/streams.ts'
 
 /**
  * El live de la página Clips: pegas la URL de una emisión en directo y Hermit la graba en un buffer circular de
@@ -102,36 +118,6 @@ const CuerpoClip = z.object({
   portadaFuente: z.string().optional(),
   reencuadre: z.string().optional()
 })
-
-interface FormatoStream {
-  url?: string
-  manifest_url?: string
-  protocol?: string
-  format_id?: string
-  vcodec?: string
-  acodec?: string
-  height?: number
-  resolution?: string
-  tbr?: number
-  http_headers?: Record<string, string>
-}
-
-export interface StreamElegido {
-  /** La entrada de vídeo para ffmpeg: un video solo, o el muxado que trae video y audio. */
-  video?: string
-  /** La entrada de audio aparte, si el live la da separada: así no se baja el vídeo dos veces. */
-  audio?: string
-  /** Si la entrada de vídeo elegida trae audio (formato muxado). */
-  conAudio?: boolean
-  vHeaders?: Record<string, string>
-  aHeaders?: Record<string, string>
-  /** Cuánto hay que retrasar el audio aparte (ms) para alinearlo con el vídeo: cuando las dos pistas vienen
-   *  de pipelines con latencias distintas (TikTok: vídeo HLS con segundos de cola, audio FLV casi en vivo),
-   *  el sonido se adelanta a la imagen esa diferencia. Se mide del manifiesto al conectar. */
-  audioDelayMs?: number
-  /** El m3u8 para previsualizar en el navegador (`hls.js`), si el live lo suelta. */
-  stream: { url: string; headers?: Record<string, string> } | null
-}
 
 interface PedidoClip {
   segundos: number
@@ -228,20 +214,6 @@ interface Vivo {
   preparando?: Promise<unknown>
 }
 
-/** Duración e inicio de un trozo del buffer o de un clip; ceros si ffprobe no lo lee (aún a medio escribir). */
-const medirTrozo = (ruta: string) => duracionEInicio(ruta).catch(() => ({ dur: 0, inicio: 0 }))
-
-/** FFmpeg sin detener el servidor: su código de salida y lo que dijo por stderr (`''` si ni arrancó). */
-function correrFfmpeg(args: string[]): Promise<{ status: number | null; stderr: string }> {
-  return new Promise((listo) => {
-    const p = spawn('ffmpeg', args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
-    let stderr = ''
-    p.stderr.on('data', (d) => (stderr += d))
-    p.on('error', () => listo({ status: null, stderr: '' }))
-    p.on('close', (status) => listo({ status, stderr }))
-  })
-}
-
 /** El estado que ven la página y el WebSocket: sin procesos ni rutas de trabajo. */
 function publico(v: Vivo): VivoEstado {
   return {
@@ -267,438 +239,6 @@ function publico(v: Vivo): VivoEstado {
   }
 }
 
-/** Los meses en español e inglés (largo y abreviado) que pueden aparecer en el título de un live. */
-const MESES_LIVE =
-  'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|' +
-  'january|february|march|april|may|june|july|august|september|october|november|december|' +
-  'ene\\.?|feb\\.?|mar\\.?|abr\\.?|may\\.?|jun\\.?|jul\\.?|ago\\.?|sep\\.?|oct\\.?|nov\\.?|dic\\.?|' +
-  'jan\\.?|feb\\.?|mar\\.?|apr\\.?|jun\\.?|jul\\.?|aug\\.?|sep\\.?|oct\\.?|nov\\.?|dec\\.?'
-/** Una fecha completa en texto: ISO, dd/mm/aaaa, «19 de noviembre de 2026» o «November 19, 2026». */
-const FECHA_LIVE =
-  '(?:\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}' +
-  '|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}' +
-  `|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:de\\s+)?(?:${MESES_LIVE})\\.?,?\\s*(?:de\\s+)?\\d{4}` +
-  `|(?:${MESES_LIVE})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4})`
-/** Una hora: 22:17, 22.17, 22h17, con segundos y a.m./p.m. opcionales. */
-const HORA_LIVE = '\\d{1,2}[:.h]\\d{2}(?::\\d{2})?\\s*(?:[ap]\\.?m\\.?)?'
-/** Fecha (+hora, con «a las»/«at»/«hrs» opcional) pegada al final del título, con su separador; o el título que es solo eso. */
-const RE_FECHA_LIVE = new RegExp(
-  `(?:^|[\\s·|\\-—:;,]+)(?:${FECHA_LIVE})(?:(?:[\\sT]+(?:(?:a\\s+las|at|hrs?\\.?|h)\\s+)?)?${HORA_LIVE})?[\\s.]*$`,
-  'i'
-)
-/** Una hora suelta al final solo cuenta si lleva a.m./p.m. («Episode 42 22:17» no se toca). */
-const RE_HORA_LIVE = new RegExp(`[\\s·|\\-—:;,]+\\d{1,2}[:.h]\\d{2}\\s*[ap]\\.?m\\.?[\\s.]*$`, 'i')
-
-/**
- * El título del live sin la fecha y la hora que las plataformas agregan al final (TikTok pone
- * «2026-11-19 22:17», otros «19/11/2026», «November 19, 2026»…). Solo recorta sufijos de fecha-hora:
- * un «Top 10 2026» o un «Episode 42» se conservan. Si no queda nada, devuelve ''.
- */
-export function limpiarTituloLive(titulo: string): string {
-  let t = titulo
-  for (let i = 0; i < 3; i++) {
-    const antes = t
-    t = t
-      .replace(RE_FECHA_LIVE, '')
-      .replace(RE_HORA_LIVE, '')
-      .replace(/[\s·|:;,.—–-]+$/u, '')
-      .trim()
-    if (t === antes) break
-  }
-  return t
-}
-
-/** Los enlaces de live compartidos traen parámetros de tracking que confunden al extractor de TikTok
- * («not currently live» con el directo emitiendo): en `/@canal/live` no hace falta ninguno y se quitan.
- * El resto de plataformas conserva los suyos (`v=` de YouTube, firmas de Twitch…). */
-export function limpiarUrlLive(url: string): string {
-  try {
-    const u = new URL(url)
-    if (/(^|\.)tiktok\.com$/i.test(u.hostname) && /\/live\/?$/i.test(u.pathname)) u.search = ''
-    return u.toString()
-  } catch {
-    return url
-  }
-}
-
-/**
- * El fallo de yt-dlp dicho para el usuario: los mensajes crudos («ERROR: [tiktok:live] canal: The channel is
- * not currently live») no explican nada. Se reconocen los casos que más salen —directo terminado, sin empezar,
- * privado, con login, protegido, por región, enlace caducado— y se devuelve una frase clara; lo que no se
- * reconoce conserva la línea de yt-dlp para no esconder un fallo nuevo.
- */
-export function explicarFalloLive(fallo: string): string {
-  const f = fallo.toLowerCase()
-  const casos: [RegExp, string][] = [
-    [
-      /not currently live|livestream has ended|isn'?t live|this live (event )?(has|will) end|will begin|premieres in|starts in/,
-      'Ese directo ya terminó o todavía no empieza. Cuando esté emitiendo, vuelve a pegar el enlace.'
-    ],
-    [/private|unlisted/, 'Ese contenido es privado o no listado: no se puede leer.'],
-    [
-      /sign in|log ?in|cookies|members.?only|channel'?s members|sponsors only/,
-      'Esa plataforma pide iniciar sesión o ser miembro para ver el directo.'
-    ],
-    [/drm|encrypted/, 'Ese directo está protegido y no se puede grabar.'],
-    [/not available in your (country|region)|geo|region.?blocked/, 'Ese directo no está disponible en tu región.'],
-    [
-      /404|not found|does not exist|no longer available/,
-      'El enlace no existe o ya caducó: cópialo de nuevo desde el directo.'
-    ],
-    [
-      /captcha|challenge|verify you|are you a robot|unusual traffic/,
-      'La plataforma está pidiendo verificación: espera un momento y vuelve a intentarlo.'
-    ],
-    [
-      /unsupported url|not a valid url|no suitable|unable to extract|does not support/,
-      'No reconozco ese enlace como directo. Prueba con la dirección de la emisión (la que abre el reproductor del live).'
-    ],
-    [
-      /timed? ?out|timeout|timed out|connection (reset|refused|closed)/,
-      'El directo tardó demasiado en responder: puede que esté caído o saturado. Inténtalo de nuevo.'
-    ]
-  ]
-  for (const [re, msg] of casos) if (re.test(f)) return msg
-  const linea =
-    fallo
-      .trim()
-      .split('\n')
-      .filter((l) => l.trim())
-      .at(-1) ?? ''
-  return linea
-    ? `No pude leer ese directo: ${linea.slice(0, 160)}`
-    : 'No pude leer ese directo. Revisa que el enlace sea el del live y esté emitiendo ahora.'
-}
-
-/**
- * Si el fallo de yt-dlp merece otro intento. Las plataformas de live —sobre todo TikTok, que a veces
- * responde «not currently live» o un error pasajero con el directo emitiendo— fallan al primer golpe y
- * conectan al segundo o tercero. Los definitivos (privado, login, DRM, región, enlace muerto, URL que no
- * es directo) no mejoran reintentando: se dicen tal cual.
- */
-export function esReintentableLive(error: string | undefined): boolean {
-  if (!error) return false
-  return !/privado|no listado|iniciar sesión|ser miembro|protegido|región|caducó|no existe|No reconozco/.test(error)
-}
-
-/** La URL de un live de TikTok con nombre de canal: la que yt-dlp tiene que scrapear, y donde su WAF estorba. */
-export function esLiveTikTok(url: string): boolean {
-  return /^https?:\/\/(?:www\.|m\.)?tiktok\.com\/@[\w.-]+\/live(?:[/?#]|$)/i.test(url)
-}
-
-/**
- * La URL de un live de Facebook (o su acortador fb.watch). Meta no deja leer nada —ni el directo ni su
- * página— sin sesión, y las cookies del navegador del usuario no se pueden sacar (el cifrado app-bound de
- * Chromium moderno se las lleva): la sesión vive en el navegador de las redes, de donde sí se exportan.
- */
-export function esLiveFacebook(url: string): boolean {
-  try {
-    const h = new URL(url).hostname.toLowerCase()
-    return h === 'fb.watch' || h === 'facebook.com' || h.endsWith('.facebook.com')
-  } catch {
-    return false
-  }
-}
-
-/** El `roomId` en el HTML de la página del live de TikTok (su JSON embebido o la URL del reproductor). */
-export function sacarRoomId(html: string): string | null {
-  return /"roomId"\s*:\s*"?(\d{10,})"?/.exec(html)?.[1] ?? /[?&]room_id=(\d{10,})/.exec(html)?.[1] ?? null
-}
-
-/** La ventana de crop del formato dentro de la fuente, igual que `ventana()` de `encuadre.py` de
- *  video-base: fuente más ancha que el formato → panea en X con todo el alto; más alta → en Y con
- *  todo el ancho. `maxX`/`maxY` es el recorrido del crop (0 cuando el formato ya cubre la fuente). */
-export function ventanaEncuadre(sw: number, sh: number, formato: 'vertical' | 'horizontal') {
-  const [dw, dh] = formato === 'vertical' ? [1080, 1920] : [1920, 1080]
-  if (sw / sh > dw / dh) {
-    const h = sh
-    let w = Math.round((h * dw) / dh)
-    w -= w % 2
-    return { w, h, eje: 'x' as const, maxX: sw - w, maxY: sh - h }
-  }
-  const w = sw
-  let h = Math.round((w * dh) / dw)
-  h -= h % 2
-  return { w, h, eje: 'y' as const, maxX: sw - w, maxY: sh - h }
-}
-
-/** Lo que el reencuadre «quien habla» recuerda por formato: dónde va el crop (esquina sup. izq. en
- *  coordenadas de la fuente), el centro de la cara suavizado y cuándo se actualizó por última vez. */
-export interface CaraEnVivo {
-  x: number
-  y: number
-  suave: { x: number; y: number } | null
-  /** ms de la última muestra (para el paneo por segundo). */
-  t: number
-}
-
-/**
- * Una muestra del reencuadre en vivo: la misma regla que `encuadre.trayectoria` de video-base, pero sobre
- * UN frame (el más nuevo del buffer): la cara principal es la de mayor alto, su centro se suaviza (ALFA
- * 0,4), la cámara no se mueve dentro de la zona muerta (22 % de la ventana) y panea a lo sumo 1,2
- * ventanas por segundo. Sin cara, la cámara se queda donde estaba. `ahora` en ms.
- */
-export function pasoPersona(
-  estado: CaraEnVivo,
-  cara: { x: number; y: number } | null,
-  sw: number,
-  sh: number,
-  formato: 'vertical' | 'horizontal',
-  ahora: number
-): CaraEnVivo {
-  const v = ventanaEncuadre(sw, sh, formato)
-  const suave = cara
-    ? estado.suave
-      ? { x: estado.suave.x + 0.4 * (cara.x - estado.suave.x), y: estado.suave.y + 0.4 * (cara.y - estado.suave.y) }
-      : { ...cara }
-    : estado.suave
-  const dt = Math.min(Math.max((ahora - estado.t) / 1000, 0.1), 5)
-  const pos = { x: estado.x, y: estado.y }
-  const e = v.eje
-  const dim = e === 'x' ? v.w : v.h
-  const tope = e === 'x' ? v.maxX : v.maxY
-  if (suave && tope > 0) {
-    const fc = e === 'x' ? suave.x : suave.y
-    const rel = fc - (pos[e] + dim / 2)
-    if (Math.abs(rel) > dim * 0.22) {
-      const objetivo = Math.min(Math.max(fc - dim / 2, 0), tope)
-      const vmax = 1.2 * dim
-      pos[e] = Math.min(Math.max(pos[e] + Math.min(Math.max(objetivo - pos[e], -vmax * dt), vmax * dt), 0), tope)
-    }
-  }
-  return { x: pos.x, y: pos.y, suave, t: ahora }
-}
-
-/**
- * El `roomId` del live de TikTok leído con un Chromium real: el WAF de TikTok sirve a yt-dlp una página de
- * verificación («Please wait…») aunque el directo emita, y el navegador la resuelve solo. La página tarda
- * unos segundos en recargar ya con los datos; se espera ~25 s. Sin navegador no hay plan B: `null`.
- */
-async function roomIdTikTok(url: string): Promise<string | null> {
-  const exe = chromiumDelSistema(true) ?? navegadorBajado()
-  if (!exe) return null
-  let b: Browser | undefined
-  try {
-    const { chromium } = await import('playwright-core')
-    b = await chromium.launch({ executablePath: exe, headless: true, args: ['--mute-audio'] })
-    const page = await b.newPage()
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {})
-    const limite = Date.now() + 25_000
-    while (Date.now() < limite) {
-      const id = sacarRoomId(await page.content().catch(() => ''))
-      if (id) return id
-      await new Promise((r) => setTimeout(r, 1500))
-    }
-  } catch {
-    // Sin navegador o sin página: el fallo de yt-dlp se reporta como siempre.
-  } finally {
-    await b?.close().catch(() => {})
-  }
-  return null
-}
-
-/** Un nombre corto y único para la carpeta del live: fecha, hora y un pedazo del título o de la URL. */
-export function slugEnVivo(titulo: string, url: string, ahora = new Date()): string {
-  const fecha = `${dos(ahora.getMonth() + 1)}${dos(ahora.getDate())}-${dos(ahora.getHours())}${dos(ahora.getMinutes())}`
-  let base = titulo
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32)
-    .replace(/-+$/g, '')
-  if (!base) {
-    const yt = /(?:youtube\.com\/(?:watch\?[^ ]*v=|live\/|shorts\/)|youtu\.be\/)([\w-]{11})/.exec(url)
-    base = yt ? yt[1] : (url.split('/').filter(Boolean).at(-1) ?? 'live').slice(0, 24)
-  }
-  return `en-vivo-${fecha}-${base}`
-}
-
-// Un live no siempre es m3u8: TikTok da el video en HLS pero el audio en un FLV `only_audio` por https, y
-// ffmpeg lee ambos igual. Solo se abren m3u8 y flv: un `.mp4` por https suele ser un VOD, no un live.
-const esLive = (f: FormatoStream) =>
-  /m3u8/i.test(f.protocol ?? '') || /\.(m3u8|flv)(\?|#|$)/i.test(f.url ?? '') || !!f.manifest_url
-const tieneVideo = (f: FormatoStream) => !!f.vcodec && f.vcodec !== 'none'
-// yt-dlp a veces etiqueta mal la pista de audio de un live (TikTok da el FLV `only_audio` con `vcodec: h264`
-// y sin `acodec`): la marca de solo-audio está en la URL o en el id del formato (`flv-ao`, `-audio`…).
-const marcaAudio = (f: FormatoStream) =>
-  /only_audio=1/i.test(f.url ?? '') || /[-_.](?:ao|audio)(?:[-_.]|$)/i.test(f.format_id ?? '')
-const esVideo = (f: FormatoStream) => tieneVideo(f) && !marcaAudio(f)
-// yt-dlp no siempre sabe el codec de audio de una pista HLS (`acodec: null` en las de solo audio de YouTube):
-// ahí manda el `vcodec: 'none'` — una entrada de live sin vídeo y sin audio declarado es la pista de sonido.
-const tieneAudio = (f: FormatoStream) =>
-  f.acodec ? f.acodec !== 'none' : (f.vcodec === 'none' || marcaAudio(f)) && !!(f.url || f.manifest_url)
-const altoDe = (f: FormatoStream) => f.height ?? (Number(/(\d{3,4})x\d+/.exec(f.resolution ?? '')?.[1]) || 0)
-// A igual resolución y tasa, el m3u8 gana: se reconecta mejor que un FLV continuo.
-const peso = (f: FormatoStream) => altoDe(f) * 10000 + (f.tbr ?? 0) + (/m3u8/i.test(f.protocol ?? '') ? 5000 : 0)
-
-/**
- * De la ficha de yt-dlp (`-j`), las entradas que graba ffmpeg y la que previsualiza el navegador. Puro, para
- * probarlo: prefiere el video y el audio por separado (una descarga por pista), el formato muxado si es lo único
- * que hay, y como vista previa el `manifest_url` —la lista maestra con video y audio— del mejor formato con vídeo.
- */
-export function elegirStreams(info: { formats?: FormatoStream[] }): StreamElegido {
-  const formatos = (info.formats ?? []).filter((f) => f.url && esLive(f))
-  const mejor = (fs: FormatoStream[]) =>
-    fs.reduce<FormatoStream | undefined>((a, f) => (!a || peso(f) > peso(a) ? f : a), undefined)
-  const videoSolo = mejor(formatos.filter((f) => esVideo(f) && !tieneAudio(f)))
-  const audioSolo = mejor(formatos.filter((f) => tieneAudio(f) && !esVideo(f)))
-  const ambos = mejor(formatos.filter((f) => esVideo(f) && tieneAudio(f)))
-  let video: string | undefined
-  let audio: string | undefined
-  let conAudio = false
-  let vHeaders: Record<string, string> | undefined
-  let aHeaders: Record<string, string> | undefined
-  if (videoSolo && audioSolo) {
-    // Lo mejor: dos pistas separadas, una descarga cada una.
-    video = videoSolo.url
-    audio = audioSolo.url
-    vHeaders = videoSolo.http_headers
-    aHeaders = audioSolo.http_headers
-  } else if (ambos) {
-    // Solo queda el muxado (Twitch y compañía): una entrada con video y audio.
-    video = ambos.url
-    conAudio = true
-    vHeaders = ambos.http_headers
-  } else if (videoSolo) {
-    video = videoSolo.url
-    vHeaders = videoSolo.http_headers
-  } else if (audioSolo) {
-    // Un live solo de audio no da clips: la página lo dice antes de grabar.
-    audio = audioSolo.url
-    aHeaders = audioSolo.http_headers
-  }
-  // La vista previa quiere la lista maestra (lleva las pistas de audio y vídeo juntas): la del mejor formato
-  // que la traiga; si no hay, el url de un formato muxado, que también la lleva. Si solo hay pistas separadas
-  // (TikTok: video en HLS, audio en FLV), se previsualiza el mejor HLS de vídeo — sin sonido hasta que el
-  // buffer local (que sí junta ambos) tenga segmentos.
-  const conManifiesto = mejor(formatos.filter((f) => f.manifest_url && esVideo(f)))
-  const muxadoVista = mejor(formatos.filter((f) => esVideo(f) && tieneAudio(f)))
-  const hlsVista = mejor(formatos.filter((f) => /m3u8/i.test(f.protocol ?? '') && esVideo(f)))
-  const urlVista = conManifiesto?.manifest_url ?? muxadoVista?.url ?? hlsVista?.url
-  const headersVista = conManifiesto?.http_headers ?? muxadoVista?.http_headers ?? vHeaders ?? aHeaders
-  return {
-    video,
-    audio,
-    conAudio,
-    vHeaders,
-    aHeaders,
-    stream: urlVista ? { url: urlVista, headers: headersVista } : null
-  }
-}
-
-/**
- * La edad del contenido más nuevo del directo, en ms, leída del manifiesto HLS: con `EXT-X-PROGRAM-DATE-TIME`
- * es exacta (hora del último segmento + su duración); sin ella se estima con el target-duration, que es lo
- * que tarda como mucho en publicarse el segmento completo más reciente. 0 si no se puede saber: en ese caso
- * no se compensa nada y el audio queda como estaba.
- */
-async function latenciaBordeMs(url: string | undefined, headers?: Record<string, string>): Promise<number> {
-  if (!url || !/m3u8/i.test(url)) return 0
-  try {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) })
-    if (!res.ok) return 0
-    const texto = await res.text()
-    let target = 0
-    let pdt = 0
-    let dur = 0
-    const segmentos: { pdt: number; dur: number }[] = []
-    for (const l of texto.split('\n')) {
-      const t = l.trim()
-      if (t.startsWith('#EXT-X-TARGETDURATION:')) target = Number(t.slice(22)) || 0
-      else if (t.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) pdt = Date.parse(t.slice(25)) || 0
-      else if (t.startsWith('#EXTINF:')) dur = Number(t.slice(8).split(',')[0]) || 0
-      else if (t && !t.startsWith('#')) {
-        if (pdt) segmentos.push({ pdt, dur })
-        pdt = 0
-        dur = 0
-      }
-    }
-    const ultimo = segmentos.at(-1)
-    if (ultimo) {
-      const edad = Date.now() - (ultimo.pdt + ultimo.dur * 1000)
-      if (edad > 400 && edad < 60_000) return Math.round(edad)
-    }
-    // Sin hora de programa: el último segmento completo terminó hace ~un target-duration como mucho.
-    if (target > 0 && target < 30) return Math.round(target * 1000)
-    return 0
-  } catch {
-    return 0
-  }
-}
-
-/**
- * Las entradas live que podrían traer video y audio en una sola peldaña (un FLV continuo, no un m3u8):
- * candidatas a muxado cuando las pistas elegidas vienen separadas y cada una llega por su pipeline.
- */
-export function candidatosMuxados(formatos: FormatoStream[] | undefined, e: StreamElegido): FormatoStream[] {
-  return (formatos ?? [])
-    .filter(
-      (f) =>
-        f.url &&
-        f.url !== e.video &&
-        f.url !== e.audio &&
-        esLive(f) &&
-        esVideo(f) &&
-        !/m3u8/i.test(f.protocol ?? '') &&
-        !/\.m3u8(?:\?|#|$)/i.test(f.url) &&
-        !f.manifest_url
-    )
-    .sort((a, b) => peso(b) - peso(a))
-}
-
-/**
- * ¿La entrada trae pista de audio? yt-dlp a veces no la declara (el FLV muxado de TikTok dice `acodec: null`
- * y sí la trae): se le pregunta a ffprobe, que lee los primeros paquetes del live. Si ffprobe no está o el
- * live no suelta datos a tiempo, cuenta como que no hay: nunca se empeora lo que ya funcionaba.
- */
-function tienePistaAudio(url: string, headers?: Record<string, string>): Promise<boolean> {
-  return new Promise((ok) => {
-    const args = ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0']
-    if (headers && Object.keys(headers).length) {
-      args.push(
-        '-headers',
-        Object.entries(headers)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join('\r\n')
-      )
-    }
-    args.push(url)
-    const p = spawn('ffprobe', args, { windowsHide: true })
-    let salida = ''
-    let listo = false
-    const cerrar = (si: boolean) => {
-      if (listo) return
-      listo = true
-      clearTimeout(reloj)
-      matarArbol(p, true)
-      ok(si)
-    }
-    const reloj = setTimeout(() => cerrar(false), 12_000)
-    p.stdout.on('data', (d) => {
-      salida += d
-      if (/audio/.test(salida)) cerrar(true)
-    })
-    p.on('error', () => cerrar(false))
-    p.on('close', () => cerrar(/audio/.test(salida)))
-  })
-}
-
-/** La primera entrada candidata que de verdad traiga audio, comprobado con ffprobe (yt-dlp miente a veces). */
-async function muxadoConAudio(
-  info: { formats?: FormatoStream[] },
-  e: StreamElegido
-): Promise<FormatoStream | undefined> {
-  const probadas = new Set<string>()
-  for (const f of candidatosMuxados(info.formats, e).slice(0, 3)) {
-    if (probadas.has(f.url!)) continue
-    probadas.add(f.url!)
-    if (await tienePistaAudio(f.url!, f.http_headers)) return f
-  }
-  return undefined
-}
-
 /** Cuántos segmentos del final hacen falta para un clip de `segundos`: del más nuevo hacia atrás. */
 export function planVentana(durs: number[], segundos: number): number {
   let cubierto = 0
@@ -719,17 +259,6 @@ function proximoNumero(dir: string, prefijo: string): number {
   return max + 1
 }
 
-/** El `-headers` de ffmpeg para las cabeceras de un formato de yt-dlp. */
-const cabeceras = (h?: Record<string, string>) =>
-  h && Object.keys(h).length
-    ? [
-        '-headers',
-        Object.entries(h)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join('\r\n') + '\r\n'
-      ]
-    : []
-
 export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
   let vivo: Vivo | null = null
   let ticker: ReturnType<typeof setInterval> | undefined
@@ -742,37 +271,6 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     const desde = vivo.textoEnviado
     vivo.textoEnviado = vivo.transcript.length
     broadcast({ type: 'envivo-texto', desde, segmentos: nuevos })
-  }
-
-  /** yt-dlp como módulo del Python de Hermit (como en fuente.py), con un cliente de reserva si YouTube frena. */
-  function ytdlpInfo(url: string, args: string[] = []): Promise<{ info?: any; error?: string }> {
-    return new Promise((ok) => {
-      const py = rutaPythonHermit()
-      if (!py) return ok({ error: 'No está el Python de Hermit: instálalo en Opciones → Herramientas.' })
-      const p = spawn(
-        py,
-        [...BANDERAS, '-m', 'yt_dlp', '-j', '--no-warnings', '--socket-timeout', '30', ...args, url],
-        { windowsHide: true }
-      )
-      let salida = ''
-      let fallo = ''
-      const reloj = setTimeout(() => {
-        matarArbol(p, true)
-        ok({ error: 'El directo tardó demasiado en responder: puede que esté caído o saturado. Inténtalo de nuevo.' })
-      }, 60_000)
-      p.stdout.on('data', (d) => (salida += d))
-      p.stderr.on('data', (d) => (fallo += d))
-      p.on('error', (e) => (clearTimeout(reloj), ok({ error: e.message })))
-      p.on('close', (c) => {
-        clearTimeout(reloj)
-        if (c !== 0) return ok({ error: explicarFalloLive(fallo || salida) })
-        try {
-          ok({ info: JSON.parse(salida) })
-        } catch {
-          ok({ error: 'El directo no devolvió su información: inténtalo de nuevo.' })
-        }
-      })
-    })
   }
 
   /**
@@ -1470,83 +968,6 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     broadcast({ type: 'envivo', vivo: null })
   }
 
-  /**
-   * ¿Hay sesión de Facebook en el navegador de las redes? (`c_user` es la marca de entrar.) Sin el
-   * navegador abierto no se abre uno solo por mirar: las cookies viven en su perfil y hay que leerlas
-   * con él andando.
-   */
-  async function sesionFacebook(): Promise<boolean> {
-    try {
-      if (!(await navegadorAbierto(app, 'principal'))) return false
-      const ctx = await navegadorDeRedes(app)
-      const cs = await ctx.cookies()
-      return cs.some((c) => c.name === 'c_user' && c.domain.replace(/^\./, '').endsWith('facebook.com'))
-    } catch {
-      return false
-    }
-  }
-
-  /**
-   * Las cookies de facebook.com del navegador de las redes (donde vive la sesión del usuario, igual que
-   * las de TikTok o Instagram) en formato Netscape, para el `--cookies` de yt-dlp. Devuelve la ruta del
-   * archivo temporal —quien lo pide lo borra— o null si no hay sesión.
-   */
-  async function cookiesFacebookArchivo(): Promise<string | null> {
-    try {
-      if (!(await sesionFacebook())) return null
-      const ctx = await navegadorDeRedes(app)
-      const cs = (await ctx.cookies()).filter((c) => c.domain.replace(/^\./, '').endsWith('facebook.com'))
-      const lineas = [
-        '# Netscape HTTP Cookie File',
-        ...cs.map((c) =>
-          [
-            c.domain,
-            c.domain.startsWith('.') ? 'TRUE' : 'FALSE',
-            c.path || '/',
-            c.secure ? 'TRUE' : 'FALSE',
-            c.expires > 0 ? String(Math.floor(c.expires)) : '0',
-            c.name,
-            c.value
-          ].join('\t')
-        )
-      ]
-      const archivo = join(tmpdir(), `hermit-facebook-${randomUUID()}.txt`)
-      writeFileSync(archivo, lineas.join('\n') + '\n', { mode: 0o600 })
-      return archivo
-    } catch {
-      return null
-    }
-  }
-
-  /**
-   * Facebook pide sesión para todo: se abre su página en el navegador de las redes para que el usuario
-   * entre una vez (la sesión queda en el perfil, como la de TikTok). En la app es su pestaña `redes`;
-   * sin la ventana, el Edge del perfil de redes. Devuelve si el navegador es el de la app.
-   */
-  async function mostrarLoginFacebook(): Promise<boolean> {
-    try {
-      const ctx = await navegadorDeRedes(app, 'https://www.facebook.com/')
-      const entrar = async (p: Page) => {
-        if (!p.url().includes('facebook.com'))
-          await sinAviso(p)
-            .then(() => p.goto('https://www.facebook.com/', { waitUntil: 'commit' }))
-            .catch(() => {})
-      }
-      if (deLaApp()) {
-        await entrar(await pestana(ctx))
-      } else if (!ctx.pages().some((p) => p.url().includes('facebook.com'))) {
-        // Recién abierto ya viene en Facebook; si no, en blanco se reutiliza y si todas tienen algo
-        // (una sesión de otra red en curso), pestaña nueva.
-        const pagina = ctx.pages().find((p) => p.url() === 'about:blank') ?? (await ctx.newPage())
-        await entrar(pagina)
-      }
-      return deLaApp()
-    } catch {
-      // Sin navegador no hay dónde mostrar el login: el error de abajo lo dice igual.
-      return false
-    }
-  }
-
   async function conectar(
     url: string
   ): Promise<VivoEstado | { error: string; navegador?: 'redes'; enLaApp?: boolean }> {
@@ -1564,7 +985,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     // navegador de las redes, de donde sí se exportan a un Netscape para `--cookies`. Sin sesión se
     // intenta igual (hay lives públicos) y, si falla pidiendo entrar, se abre su login una vez.
     const esFb = esLiveFacebook(limpia)
-    const cookiesFb = esFb ? await cookiesFacebookArchivo() : null
+    const cookiesFb = esFb ? await cookiesFacebookArchivo(app) : null
     const intentos: string[][] = esFb
       ? [...(cookiesFb ? [['--cookies', cookiesFb]] : []), [], []]
       : [[], ['--extractor-args', 'youtube:player_client=web_embedded'], []]
@@ -1594,7 +1015,7 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       // (entra una vez y queda en el perfil) y se dice claro. Los definitivos —terminó, es privado,
       // el enlace caducó— se devuelven tal cual, sin abrir nada.
       if (esFb && /iniciar sesión|ser miembro|cookies/i.test(String(r.error ?? ''))) {
-        const enLaApp = await mostrarLoginFacebook()
+        const enLaApp = await mostrarLoginFacebook(app)
         return {
           error:
             'Facebook pide sesión para leer el live: te abrí su página en el navegador — inicia sesión una vez y vuelve a intentarlo.',
@@ -1787,16 +1208,16 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       }
       if (path === '/api/en-vivo/facebook' && req.method === 'GET') {
         // Si el navegador de las redes ya tiene sesión de Facebook (la cookie `c_user`).
-        return json(res, 200, { sesion: await sesionFacebook() })
+        return json(res, 200, { sesion: await sesionFacebook(app) })
       }
       if (path === '/api/en-vivo/facebook' && req.method === 'POST') {
         // Abre facebook.com en el navegador de las redes para entrar una vez (lo mismo que hace
         // «Conectar» de la fila de Facebook en Opciones → Redes).
-        const enLaApp = await mostrarLoginFacebook()
+        const enLaApp = await mostrarLoginFacebook(app)
         return json(res, 200, { enLaApp })
       }
       if (path === '/api/en-vivo' && req.method === 'GET') {
-        return json(res, 200, { vivo: vivo ? { ...publico(vivo), texto: vivo.transcript.slice(-500) } : null })
+        return json(res, 200, { vivo: vivo ? { ...publico(vivo), texto: vivo.transcript } : null })
       }
       if (path === '/api/en-vivo' && req.method === 'POST') {
         const url = (await cuerpo(req, CuerpoConectar)).url.trim()

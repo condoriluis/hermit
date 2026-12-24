@@ -4,6 +4,7 @@ import type { Card, CanalCompleto, EnVivo, Idea, IdeaElegida, SessionMeta, Video
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
 import { Icon, type Choice } from './Composer'
+import { Dialogo } from './Dialogo'
 import { hace } from '../../shared/formato'
 import { enlace, Idioma, Md, mil, miniatura, Portada, redesDe, sinVistas, tuyo } from './IdeasBase'
 import { VideoFila } from './IdeasInvestigacion'
@@ -543,47 +544,43 @@ function Feed({ idea, d, onClose }: { idea: Idea; d: CanalCompleto; onClose(): v
     .map((id) => videos.get(id))
     .filter((v): v is VideoYT => !!v)
     .slice(0, vertical ? 9 : 8)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal feed" onClick={(e) => e.stopPropagation()}>
-        <h2>En el feed de «{idea.termino}»</h2>
-        <p className="modal-body">
-          {vertical
-            ? `Así se ve tu primer cuadro entre lo que ${red} enseña hoy en esa búsqueda. ¿Te pararías en el tuyo? Pregúntale también a alguien de tu público.`
-            : 'Así compite tu idea con lo que YouTube enseña hoy en esa búsqueda. ¿La elegirías tú? Pregúntale también a alguien de tu público.'}
-        </p>
-        <div className={vertical ? 'feed-grid vertical' : 'feed-grid'}>
-          <div className="feed-tile tuyo">
-            <div className="feed-thumb concepto">{idea.miniatura}</div>
-            <strong>{idea.titulo}</strong>
-            <span className="muted small">{d.canal.handle ?? d.canal.nombre}</span>
-          </div>
-          {otros.map((v) => (
-            <a className="feed-tile" key={v.id} href={enlace(v)} target="_blank" rel="noreferrer">
-              {v.red ? (
-                <Portada canalId={d.canal.id} v={v} className="feed-thumb" />
-              ) : (
-                <img className="feed-thumb" src={miniatura(v.id)} alt="" />
-              )}
-              <strong>{v.titulo}</strong>
-              <span className="muted small">
-                {v.canal} · {sinVistas(v) ? 'sin vistas' : `${mil(v.vistas)} vistas`} <Idioma de={v.idioma} />
-              </span>
-            </a>
-          ))}
+    <Dialogo
+      titulo={`En el feed de «${idea.termino}»`}
+      clase="feed"
+      onCerrar={onClose}
+      pie={
+        <button className="ghost" onClick={onClose}>
+          Cerrar
+        </button>
+      }
+    >
+      <p>
+        {vertical
+          ? `Así se ve tu primer cuadro entre lo que ${red} enseña hoy en esa búsqueda. ¿Te pararías en el tuyo? Pregúntale también a alguien de tu público.`
+          : 'Así compite tu idea con lo que YouTube enseña hoy en esa búsqueda. ¿La elegirías tú? Pregúntale también a alguien de tu público.'}
+      </p>
+      <div className={vertical ? 'feed-grid vertical' : 'feed-grid'}>
+        <div className="feed-tile tuyo">
+          <div className="feed-thumb concepto">{idea.miniatura}</div>
+          <strong>{idea.titulo}</strong>
+          <span className="muted small">{d.canal.handle ?? d.canal.nombre}</span>
         </div>
-        {!otros.length && <p className="muted small">No hay videos guardados de esa búsqueda: investiga otra vez.</p>}
-        <div className="modal-actions">
-          <button className="ghost" onClick={onClose}>
-            Cerrar
-          </button>
-        </div>
+        {otros.map((v) => (
+          <a className="feed-tile" key={v.id} href={enlace(v)} target="_blank" rel="noreferrer">
+            {v.red ? (
+              <Portada canalId={d.canal.id} v={v} className="feed-thumb" />
+            ) : (
+              <img className="feed-thumb" src={miniatura(v.id)} alt="" />
+            )}
+            <strong>{v.titulo}</strong>
+            <span className="muted small">
+              {v.canal} · {sinVistas(v) ? 'sin vistas' : `${mil(v.vistas)} vistas`} <Idioma de={v.idioma} />
+            </span>
+          </a>
+        ))}
       </div>
-    </div>
+      {!otros.length && <p className="muted small">No hay videos guardados de esa búsqueda: investiga otra vez.</p>}
+    </Dialogo>
   )
 }

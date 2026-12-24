@@ -12,8 +12,8 @@ import { Opciones } from './Opciones'
 import { api } from './api'
 import { eventos } from './eventos'
 import { avisarAnuncio, useAvisos } from './avisos'
-import { useBarraPlegada, vistaDeLote, type Plegado } from './Barra'
-import { Icon } from './Composer'
+import { useBarraPlegada, vistaDeLote } from './Barra'
+import type { Plegado } from './ventana'
 import { threadIcons } from './etiquetas'
 import { Cabecera } from './Cabecera' // el marco: cabecera y barra de estado
 import { BarraEstado } from './BarraEstado'
@@ -37,14 +37,39 @@ import { AvisoFlow } from './Flow' // Google Flow
 import { TooltipGlobal } from './Tooltip'
 import { ToastContainer } from './Toast'
 import './Barra.css'
-import { cuando, filled, go, newId, readHash, respuesta, sinTildes, useStored, type Saved, type View } from './AppBase'
+import {
+  cuando,
+  filled,
+  go,
+  leerRespuesta,
+  newId,
+  readHash,
+  respuesta,
+  sinTildes,
+  useStored,
+  type View
+} from './AppBase'
 import { FilaHilo, LoteFila, SelectBar, SessionMenu, type AccionesFila } from './AppBarra'
 import { aProyecto, nombresDeProyectos, ProyectoFila, proyectosDe } from './Proyectos' // proyectos
-import { NewSession } from './AppNuevo'
+import { InicioConBorrador, ListaBorradores } from './AppBorradores'
+import { borradores, useCardDeBorrador } from './borradores'
 import { SessionView } from './AppSesion'
+import { emitir, escuchar } from './senales'
+import { olvidar, recordado, recordar } from './recordado'
 
 /** Cuánto lleva quieto un hilo antes de archivarse solo (ver «Archivado automático» en App). */
 const QUIETO = 12 * 3600_000
+
+/** `GET /api/state`: lo que la app pide al conectarse (`server/rutas/sistema.ts`). */
+interface EstadoApp {
+  cards: Card[]
+  sessions: SessionMeta[]
+  models: Model[]
+  app: string
+  version: string
+  avances: Record<string, AvanceCorto>
+  creador: boolean
+}
 
 export function App() {
   const [view, setView] = useState<View>(readHash)
@@ -64,27 +89,21 @@ export function App() {
   const [menu, setMenu] = useState<{ session: SessionMeta; x: number; y: number } | null>(null)
   // El hilo que se renombra en su fila de la barra lateral.
   const [renombrando, setRenombrando] = useState<string | null>(null)
-  // La barra lateral plegada en una columna de iconos (Ctrl+B, o sola en una ventana estrecha).
+  // La barra lateral plegada en una columna de iconos (Ctrl+B, o sola en una ventana estrecha: `ventana.ts`).
   const [plegado, setPlegado] = useStored<Plegado>('barraPlegada', {})
-  const [plegada, plegar] = useBarraPlegada(plegado, setPlegado)
+  const [plegada, plegar, asomar] = useBarraPlegada(plegado, setPlegado)
   const [showArchived, setShowArchived] = useState(false)
   // Con hilos seleccionados (aunque sea ninguno), un clic en un hilo lo marca en vez de abrirlo.
   const [selected, setSelected] = useState<Set<string> | null>(null)
   const [anchor, setAnchor] = useState('')
   // La altura donde empezó la selección: el globo de acciones aparece ahí.
   const [pickY, setPickY] = useState(0)
-  const [drafts, setDrafts] = useState<Record<string, Saved>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('drafts') ?? '{}')
-    } catch {
-      return {}
-    }
-  })
-  useEffect(() => localStorage.setItem('drafts', JSON.stringify(drafts)), [drafts])
+  // Los borradores viven en `borradores.ts`: cambian con cada tecla, y aquí solo se mira la card del abierto.
   // El hilo nuevo en blanco también escribe en un borrador, que solo sale en la lista cuando lo dejas a medias.
-  const [freshId, setFreshId] = useState(() => sessionStorage.getItem('fresh') ?? newId())
-  useEffect(() => sessionStorage.setItem('fresh', freshId), [freshId])
+  const [freshId, setFreshId] = useState(() => recordado('fresh', 'sessionStorage') ?? newId())
+  useEffect(() => void recordar('fresh', freshId, 'sessionStorage'), [freshId])
   const draftId = view.kind === 'draft' ? view.id : view.kind === 'new' ? freshId : null
+  const cardDelBorrador = useCardDeBorrador(view.kind === 'draft' ? view.id : null)
 
   useEffect(() => {
     const onHash = () => setView(readHash())
@@ -103,19 +122,19 @@ export function App() {
         socket.send(JSON.stringify({ type: 'subscribe', sessionId: abierto.current }))
         setConnected(true)
         try {
-          const state = await api('/api/state')
+          const state = await api<EstadoApp>('/api/state')
           setCards(state.cards)
           // Los modelos pueden llegar después, por el WebSocket: una lista vacía no tapa la que ya llegó.
           if (state.models.length) setModels(state.models)
           setApp(state.app)
-          setVersion(state.version ?? '')
+          setVersion(state.version)
           setSessions(state.sessions)
-          setAvances(state.avances ?? {}) // avance
-          setCreador(!!state.creador)
+          setAvances(state.avances) // avance
+          setCreador(state.creador)
           eventos.conexion(true)
           setFalloEstado('')
           // Mientras no hubo conexión no llegaron avisos: los paneles de etapas vuelven a leer su avance.
-          dispatchEvent(new CustomEvent('hermit-etapas')) // panel de etapas
+          emitir('etapas') // panel de etapas
         } catch (e) {
           // Sin el estado la app se queda vacía: se dice abajo en la barra y se vuelve a intentar al reconectar.
           setFalloEstado(`No se pudo leer el estado de Hermit: ${mensaje(e)}`)
@@ -132,20 +151,19 @@ export function App() {
         if (push.type === 'cards') setCards(push.cards)
         if (push.type === 'models') setModels(push.models)
         // La sección Ideas escucha sus avisos (cada paso de la investigación, lo que escribe Claude) donde esté.
-        if (push.type === 'ideas') dispatchEvent(new CustomEvent('hermit-ideas', { detail: push })) // ideas
-        if (push.type === 'comunidad') dispatchEvent(new CustomEvent('hermit-comunidad')) // comunidad
+        if (push.type === 'ideas') emitir('ideas', push) // ideas
+        if (push.type === 'comunidad') emitir('comunidad') // comunidad
         // Clips en vivo: el estado del live y las frases nuevas de su transcripción, donde esté la página.
-        if (push.type === 'envivo') dispatchEvent(new CustomEvent('hermit-envivo', { detail: push.vivo })) // clips en vivo
-        if (push.type === 'envivo-texto') dispatchEvent(new CustomEvent('hermit-envivo-texto', { detail: push })) // clips en vivo
-        if (push.type === 'recortes') dispatchEvent(new CustomEvent('hermit-recortes', { detail: push })) // editor de clips (F6)
+        if (push.type === 'envivo') emitir('envivo', push.vivo) // clips en vivo
+        if (push.type === 'envivo-texto') emitir('envivo-texto', push) // clips en vivo
+        if (push.type === 'recortes') emitir('recortes', push) // editor de clips (F6)
         if (push.type === 'redes') {
-          dispatchEvent(new CustomEvent('hermit-redes', { detail: push.aviso }))
-          if (push.borrador) dispatchEvent(new CustomEvent('hermit-borrador', { detail: push.borrador.pasos })) // el agente escribe posts de Facebook
+          emitir('redes', push.aviso)
           if (push.acabo) avisarTanda(push.acabo)
-          if (push.foto) dispatchEvent(new CustomEvent('hermit-red-foto', { detail: push.foto })) // la foto de una cuenta llegó
+          if (push.foto) emitir('red-foto', push.foto) // la foto de una cuenta llegó
         } // redes
         // Cambió la carpeta de un hilo: su panel de etapas vuelve a leer su avance.
-        if (push.type === 'etapas') dispatchEvent(new CustomEvent('hermit-etapas', { detail: push.sessionId })) // panel de etapas
+        if (push.type === 'etapas') emitir('etapas', push.sessionId) // panel de etapas
         if (push.type === 'avance') setAvances((all) => ({ ...all, [push.sessionId]: push.avance })) // avance
         if (push.type === 'session') {
           eventos.cambio(push.session.id)
@@ -156,7 +174,7 @@ export function App() {
         if (push.type === 'removed') {
           setSessions((list) => list.filter((s) => s.id !== push.sessionId))
           eventos.quitar(push.sessionId)
-          localStorage.removeItem(respuesta(push.sessionId))
+          olvidar(respuesta(push.sessionId))
         }
         // Panel de etapas: lo que va escribiendo cada `Write`, solo del hilo abierto, que es el único que lo pinta.
         if (push.type === 'draft') eventos.escrito(push.sessionId, push.draft)
@@ -222,11 +240,7 @@ export function App() {
       if (!card || esDeEstudio(card) || s.archived || s.id === openId || archivadosSolos[s.id] === s.updatedAt)
         return false
       if (s.running || s.background?.length || s.pendiente || s.acaboBien !== true) return false
-      return (
-        s.updatedAt <= (seen.at[s.id] ?? seen.since) &&
-        ahora - s.updatedAt >= QUIETO &&
-        !localStorage.getItem(respuesta(s.id))
-      )
+      return s.updatedAt <= (seen.at[s.id] ?? seen.since) && ahora - s.updatedAt >= QUIETO && !leerRespuesta(s.id)
     })
     if (!quietos.length) return
     const vivos = Object.entries(archivadosSolos).filter(([id]) => sessions.some((s) => s.id === id))
@@ -238,12 +252,9 @@ export function App() {
   // vacíos que no están abiertos se tiran.
   const left = useRef(draftId)
   useEffect(() => {
-    if (left.current === freshId && draftId !== freshId && filled(drafts[freshId])) setFreshId(newId())
+    if (left.current === freshId && draftId !== freshId && filled(borradores.ver(freshId))) setFreshId(newId())
     left.current = draftId
-    setDrafts((all) => {
-      const keep = Object.entries(all).filter(([id, d]) => id === draftId || filled(d))
-      return keep.length === Object.keys(all).length ? all : Object.fromEntries(keep)
-    })
+    borradores.limpiar(draftId)
   }, [draftId])
 
   /**
@@ -256,7 +267,7 @@ export function App() {
   }
 
   function dropDraft(id: string) {
-    setDrafts(({ [id]: _, ...rest }) => rest)
+    borradores.quitar(id)
     if (view.kind === 'draft' && view.id === id) go({ kind: 'new' })
   }
 
@@ -312,8 +323,7 @@ export function App() {
   }
 
   // Buscar: entre todos los hilos, también los archivados y los de cada lote, por su título o el de su card, sin
-  // importar tildes. Ctrl+K lleva al campo, y despliega la barra si estaba plegada; Escape lo vacía. Plegada, la lista no
-  // se filtra: no se ve qué se busca.
+  // importar tildes. Ctrl+K lleva al campo; Escape lo vacía.
   const [busca, setBusca] = useState('')
   const campoBusca = useRef<HTMLInputElement>(null)
   // comunidad: tus avisos sin leer, junto a «Comunidad». Se piden cada 2 minutos mientras se ve Hermit, cada 10 con la
@@ -337,21 +347,23 @@ export function App() {
     }
     void pedir()
     const t = setInterval(pedir, 120_000)
-    addEventListener('hermit-comunidad-avisos', pedir)
-    return () => (clearInterval(t), removeEventListener('hermit-comunidad-avisos', pedir))
+    const dejar = escuchar('comunidad-avisos', pedir)
+    return () => (clearInterval(t), dejar())
   }, [])
-  const buscar = () => (plegar(false), setTimeout(() => campoBusca.current?.focus()))
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') e.preventDefault(), buscar()
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') e.preventDefault(), campoBusca.current?.focus()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
-  // Buscar está en la cabecera, siempre a la vista: filtra aunque la barra esté plegada, y buscar la despliega.
+  // Buscar está en la cabecera, siempre a la vista. Lo encontrado sale en la barra: plegada, se asoma mientras buscas y
+  // vuelve a como estaba al vaciarlo. En una ventana baja es ella la que se desplaza: se busca desde arriba.
   const q = sinTildes(busca.trim())
+  const barra = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (q && plegada) plegar(false)
+    asomar(!!q)
+    if (q) barra.current?.scrollTo(0, 0)
   }, [q])
   const encontrados = q
     ? sessions.filter((s) => sinTildes(`${s.title} ${cardOf(s.cardId)?.title ?? ''}`).includes(q))
@@ -398,7 +410,7 @@ export function App() {
     // marca o desmarca, y el doble clic no hace nada más. Con la barra plegada no se ve el título: tampoco.
     doble: (s, e) => void (!selected && !plegada && !e.ctrlKey && !e.metaKey && !e.shiftKey && setRenombrando(s.id)),
     menu: (s, e) => setMenu({ session: s, x: e.clientX, y: e.clientY }),
-    renombrado: () => setRenombrando(null)
+    renombrado: () => (setRenombrando(null), asomar(!!q))
   }
   const accionesFila = useMemo<AccionesFila>(
     () => ({
@@ -439,16 +451,13 @@ export function App() {
       />
     )
   }
-  const lastCard = () => cardOf(localStorage.getItem('card') ?? '') ?? cards[0]
+  const lastCard = () => cardOf(recordado('card') ?? '') ?? cards[0]
   const newCard =
     view.kind === 'new'
       ? (cardOf(view.cardId ?? '') ?? lastCard())
       : view.kind === 'draft'
-        ? (cardOf(drafts[view.id]?.cardId ?? '') ?? lastCard())
+        ? (cardOf(cardDelBorrador ?? '') ?? lastCard())
         : undefined
-  const shownDrafts = Object.entries(drafts)
-    .filter(([id, d]) => filled(d) && !(id === freshId && view.kind === 'new'))
-    .sort(([, a], [, b]) => b.at - a.at)
 
   const trabajando = sessions.filter((s) => !s.archived && (s.running || !!s.background?.length))
   // Lo que terminó o espera sin verse: la campana de la cabecera.
@@ -485,7 +494,7 @@ export function App() {
           campoBusca={campoBusca}
         />
         <div className="cuerpo">
-          <aside className="sidebar">
+          <aside className="sidebar" ref={barra}>
             {/* Plegada, cada botón es su icono y dice qué es al pasar el ratón; los textos se esconden en Barra.css. */}
             <button
               className={`new-chat primario${view.kind === 'new' ? ' active' : ''}`}
@@ -603,7 +612,7 @@ export function App() {
             <div className="avisos-redes">
               <AvisoRedes connected={connected} />
             </div>
-            <div className="sessions">
+            <div className={`sessions${q ? ' buscando' : ''}`}>
               {q ? (
                 encontrados.length ? (
                   <>
@@ -617,30 +626,14 @@ export function App() {
                 )
               ) : (
                 <>
-                  {shownDrafts.length > 0 && <div className="barra-seccion">Borradores</div>}
-                  {shownDrafts.map(([id, d]) => (
-                    <div
-                      key={id}
-                      role="button"
-                      className={`session-row draft-row ${view.kind === 'draft' && view.id === id ? 'active' : ''}`}
-                      title={plegada ? `Borrador: ${d.text.trim().split('\n')[0] || 'Imagen'}` : undefined}
-                      onClick={() => go({ kind: 'draft', id })}
-                    >
-                      <span className="session-icon">
-                        <Icon icon={cardOf(d.cardId)?.icon ?? '•'} />
-                      </span>
-                      <span className="session-title">{d.text.trim().split('\n')[0] || 'Imagen'}</span>
-                      {/* Mientras lo editas no es un borrador todavía: la etiqueta sale al irte a otro hilo. */}
-                      {!(view.kind === 'draft' && view.id === id) && <span className="draft-tag">Borrador</span>}
-                      <button
-                        className="draft-x"
-                        title="Borrar el borrador"
-                        onClick={(e) => (e.stopPropagation(), dropDraft(id))}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
+                  <ListaBorradores
+                    abierto={view.kind === 'draft' ? view.id : null}
+                    oculto={view.kind === 'new' ? freshId : null}
+                    cardOf={cardOf}
+                    plegada={plegada}
+                    abrir={(id) => go({ kind: 'draft', id })}
+                    borrar={dropDraft}
+                  />
                   {proyectos.length > 0 && <div className="barra-seccion">Proyectos</div>}
                   {proyectos.map((p) => {
                     const abierto = abiertoProyecto(p)
@@ -701,7 +694,7 @@ export function App() {
                   setAnchor(menu.session.id)
                 }}
                 onDeleted={(id) => openId === id && go({ kind: 'new' })}
-                onRename={() => (plegar(false), setRenombrando(menu.session.id))}
+                onRename={() => (asomar(true), setRenombrando(menu.session.id))}
               />
             )}
             {/* El estado (En línea, Reiniciar backend) va fijo abajo de la barra lateral, no en un footer. */}
@@ -731,11 +724,7 @@ export function App() {
                 // «Hacer con…»: un borrador de esa card con la idea ya escrita, para revisarla antes de mandarla. Si es vertical
                 // o un video largo para YouTube lo dice la primera línea de la idea.
                 onBorrador={(cardId, texto) => {
-                  const id = newId()
-                  setDrafts((all) => ({
-                    ...all,
-                    [id]: { text: texto, html: textoAHtml(texto), images: [], cardId, at: Date.now() }
-                  }))
+                  const id = borradores.crear({ text: texto, html: textoAHtml(texto), images: [] }, cardId)
                   go({ kind: 'draft', id })
                 }}
               />
@@ -793,29 +782,21 @@ export function App() {
               </div>
             )}
             {newCard && draftId && (
-              <NewSession
+              <InicioConBorrador
                 key={draftId}
+                id={draftId}
                 card={newCard}
                 cards={cards}
                 sessions={sessions}
                 models={models}
-                draft={drafts[draftId]}
-                onDraft={(d) =>
-                  setDrafts((all) => {
-                    const old = all[draftId]
-                    // Abrirlo no lo cambia: así no salta al principio de la lista solo por mirarlo.
-                    if (old ? old.html === d.html && old.images.length === d.images.length : !filled(d)) return all
-                    return { ...all, [draftId]: { ...old, ...d, cardId: newCard.id, at: Date.now() } }
-                  })
-                }
                 onPick={(c) => {
-                  localStorage.setItem('card', c.id)
+                  recordar('card', c.id)
                   // En un borrador la card es suya; en el hilo nuevo va en el hash.
-                  setDrafts((all) => (all[draftId] ? { ...all, [draftId]: { ...all[draftId], cardId: c.id } } : all))
+                  borradores.elegirCard(draftId, c.id)
                   if (view.kind === 'new') go({ kind: 'new', cardId: c.id })
                 }}
                 onCreated={(id, todos) => {
-                  setDrafts(({ [draftId]: _, ...rest }) => rest)
+                  borradores.quitar(draftId)
                   // Nació desde el + de una carpeta: va a ella, también los videos de un lote.
                   if (proyectoNuevo) void aProyecto(todos ?? [id], proyectoNuevo).catch(() => {})
                   go({ kind: 'session', id })

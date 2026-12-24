@@ -13,6 +13,7 @@ import { Comentario, Comentar } from './ComunidadComentarios'
 import { Reportar } from './ComunidadReportar'
 import { Cara, fechaLarga, hace, Icono, Nombre, seccionDe, Texto, type Yo } from './ComunidadBase'
 import { ElegirSeccion, EstadoMejora } from './ComunidadTarjetas'
+import { emitir } from './senales'
 import './Comunidad.css'
 
 /**
@@ -71,7 +72,7 @@ export function Abierta(props: {
     setError('')
     try {
       cambiar(await api<PublicacionComunidad>(`/api/comunidad/p/${p.id}`, c))
-      if (c.fijada !== undefined) dispatchEvent(new Event('hermit-comunidad'))
+      if (c.fijada !== undefined) emitir('comunidad')
     } catch (e) {
       setError(mensaje(e))
     }

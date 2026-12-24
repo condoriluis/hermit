@@ -8,6 +8,7 @@
  */
 import { nombreDeArchivo } from './archivos'
 import { type FiltroForma, FORMA_INICIAL, textoImagenes } from './estudio-imagenes-cabecera'
+import { recordado, recordar } from './recordado'
 import type { VideoParaImagen } from '../../shared/recortes'
 import type { Forma } from './estudio-imagenes-tamano'
 
@@ -225,16 +226,13 @@ export function conNombres<T extends { clave: string; titulo: string }>(
   return lista.map((e) => (nombres[e.clave] && nombres[e.clave] !== e.titulo ? { ...e, titulo: nombres[e.clave] } : e))
 }
 
-type Lee = { getItem(clave: string): string | null }
-type Escribe = { setItem(clave: string, valor: string): void }
-
 const de = <T extends string>(valor: unknown, validos: readonly T[], porDefecto: T): T =>
   validos.includes(valor as T) ? (valor as T) : porDefecto
 
 /** Los filtros y el orden guardados; lo que no se entiende vuelve a lo de siempre. La búsqueda no se guarda. */
-export function leerFiltros(almacen: Lee | undefined = globalThis.localStorage): Filtros {
+export function leerFiltros(): Filtros {
   try {
-    const v = JSON.parse(almacen?.getItem(CLAVE_FILTROS) ?? 'null') as Partial<Record<keyof Filtros, unknown>> | null
+    const v = JSON.parse(recordado(CLAVE_FILTROS) ?? 'null') as Partial<Record<keyof Filtros, unknown>> | null
     if (!v || typeof v !== 'object') return FILTROS_INICIALES
     return {
       origen: de(v.origen, ['todas', 'estudio', 'chat'], FILTROS_INICIALES.origen),
@@ -246,13 +244,8 @@ export function leerFiltros(almacen: Lee | undefined = globalThis.localStorage):
   }
 }
 
-export function guardarFiltros(filtros: Filtros, almacen: Escribe | undefined = globalThis.localStorage) {
-  try {
-    almacen?.setItem(CLAVE_FILTROS, JSON.stringify(filtros))
-  } catch {
-    // Sin almacenamiento, los filtros duran lo que la página.
-  }
-}
+/** Sin almacenamiento, los filtros duran lo que la página. */
+export const guardarFiltros = (filtros: Filtros) => recordar(CLAVE_FILTROS, JSON.stringify(filtros))
 
 /** El nombre de un video en «Usar en video»: el de su MP4 si su carpeta tiene varios; si no, el de su hilo. */
 export const nombreDeVideo = (v: VideoParaImagen) => v.video ?? v.titulo

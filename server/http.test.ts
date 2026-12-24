@@ -181,9 +181,8 @@ test('por HTTP, una subida acaba cuando el cliente termina de mandar, no al leer
   assert.equal((await subir(muchos(256))).status, 413)
 })
 
-test('por HTTP, el 413 llega también a quien manda todo antes de leer y cierra al acabar', async (t) => {
-  const { port } = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
-  // Como `urllib` en los scripts de las skills: `Connection: close`, y no mira la respuesta hasta mandar el cuerpo.
+/** Como `urllib` en los scripts de las skills: `Connection: close`, y no mira la respuesta hasta mandar el cuerpo. */
+async function mandarTodoYLeer(port: number): Promise<{ status: string; datos: unknown }> {
   const trozos = muchos(256)
   const cliente = connect(port, '127.0.0.1').pause()
   cliente.on('error', () => {}) // Lo cuenta la escritura o la lectura que falla.
@@ -194,10 +193,23 @@ test('por HTTP, el 413 llega también a quien manda todo antes de leer y cierra 
     await new Promise<void>((ok, mal) => cliente.write(trozo, (error) => (error ? mal(error) : ok())))
   let texto = ''
   for await (const parte of cliente) texto += parte
-  assert.match(texto, /^HTTP\/1\.1 413 /)
-  assert.deepEqual(JSON.parse(texto.slice(texto.indexOf('\r\n\r\n'))), {
-    error: 'Es demasiado grande: el límite es de 10 bytes.'
+  return { status: texto.slice(9, 12), datos: JSON.parse(texto.slice(texto.indexOf('\r\n\r\n'))) }
+}
+
+test('por HTTP, el 413 llega también a quien manda todo antes de leer y cierra al acabar', async (t) => {
+  const { port } = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
+  assert.deepEqual(await mandarTodoYLeer(port), {
+    status: '413',
+    datos: { error: 'Es demasiado grande: el límite es de 10 bytes.' }
   })
+})
+
+test('por HTTP, lo que una ruta contesta sin leer el cuerpo le llega también a ese', async (t) => {
+  const server = createServer((_req, res) => void json(res, 404, { error: 'Ese hilo no existe.' }))
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  t.after(() => new Promise((ok) => server.close(ok).closeAllConnections()))
+  const { port } = server.address() as AddressInfo
+  assert.deepEqual(await mandarTodoYLeer(port), { status: '404', datos: { error: 'Ese hilo no existe.' } })
 })
 
 test('por HTTP, guardarCuerpo pasado del tope es 413 y no deja el archivo', async (t) => {

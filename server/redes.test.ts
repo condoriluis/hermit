@@ -291,6 +291,8 @@ test('un post de Facebook que sale en la nube, o que se quita, se avisa sin escr
   r.m.posts = [{ ...post, estado: 'publicado' }]
   assert.deepEqual(await r.tras(r.vuelta), { avisos: 1, escrito: false })
   assert.deepEqual(await r.tras(() => r.pedir('/api/redes/facebook/posts/a', {})), { avisos: 1, escrito: false })
+  // La nube ya no lo tiene: se lee otra vez antes de mandar el siguiente.
+  r.m.posts = []
   // Uno nuevo, como los manda la skill: lo ve la ventana que esté abierta.
   const nuevo = { tipo: 'texto', texto: 'Otro', cuando: new Date(Date.now() + DIA).toISOString(), pagina: 'p1' }
   assert.deepEqual(await r.tras(() => r.pedir('/api/redes/facebook/posts', nuevo)), { avisos: 1, escrito: false })

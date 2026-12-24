@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { createPortal } from 'react-dom'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { ElegirImagen } from './ElegirImagen'
 import { Icono } from './Iconos'
 import './Modelos3DAcciones.css'
@@ -90,9 +90,8 @@ function Importar({ tipos, onCerrar, onHecho }: { tipos: string[]; onCerrar(): v
     try {
       const q = new URLSearchParams({ nombre: nombre.trim(), categoria: tipo })
       if (licencia.trim()) q.set('licencia', licencia.trim())
-      const res = await fetch(`/api/modelos3d/importar?${q}`, { method: 'POST', body: archivo })
-      const datos = (await res.json().catch(() => ({}))) as { id?: string; error?: string }
-      if (!res.ok || !datos.id) throw new Error(datos.error ?? `Hermit respondió ${res.status}.`)
+      const { ok, status, datos } = await subirArchivo<{ id: string }>(`/api/modelos3d/importar?${q}`, archivo)
+      if (!ok || !datos?.id) throw new Error(datos?.error ?? `Hermit respondió ${status}.`)
       onHecho(datos.id)
     } catch (e) {
       setError(mensaje(e))

@@ -1,27 +1,25 @@
 /* El video terminado, arriba de la fase Entrega (Final.tsx): bajarlo, verlo en su carpeta y pedir un cambio de un
    clic. */
 .final { display: flex; flex-direction: column; gap: 12px; margin-bottom: 28px; padding: 16px 18px; border-radius: var(--radio); background: var(--panel-2); border: 1px solid var(--line); animation: etapa-entra 0.4s ease-out; }
-.final-titulo { font-weight: 650; font-size: 15px; }
+.final-titulo { font-weight: 650; font-size: var(--texto-16); }
 .final-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.final-boton { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); font-size: 13px; text-decoration: none; transition: border-color 0.15s, background 0.15s; }
+.final-boton { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); font-size: var(--texto-13); text-decoration: none; transition: border-color 0.15s, background 0.15s; }
 .final-boton:hover { border-color: var(--muted); }
 .final-boton.principal { background: var(--accent); border-color: var(--accent); color: var(--on-solid); font-weight: 650; }
 .final-boton.principal:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .final-cambios { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .final-cambios > span:first-child { margin-right: 4px; }
-.final-cambios button { padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+.final-cambios button { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: var(--texto-13); transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .final-cambios button:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
 .final-cambios button.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); opacity: 1; }
 
-/* En columnas angostas (una laptop con el chat abierto) la tarjeta se compacta: menos aire y cada fila en una sola
-   tira con scroll, como la barra de fases, en vez de apilarse y empujar lo entregado fuera de la pantalla. */
+/* En columnas angostas (una laptop con el chat abierto) la tarjeta se compacta: menos aire y botones más bajos. Lo que
+   no cabe en una fila pasa a la siguiente, que un botón escondido tras un scroll no se encuentra. */
 @container (max-width: 680px) {
   .final { gap: 8px; margin-bottom: 18px; padding: 12px 14px; }
-  .final-titulo { font-size: 14px; }
-  .final-fila { flex-wrap: nowrap; overflow-x: auto; gap: 6px; }
-  .final-boton { flex: none; gap: 6px; padding: 5px 10px; font-size: 12.5px; }
-  .final-cambios { flex-wrap: nowrap; overflow-x: auto; gap: 5px; padding-top: 10px; }
-  .final-cambios > span:first-child { flex: none; }
-  .final-cambios button { flex: none; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
+  .final-titulo { font-size: var(--texto-14); }
+  .final-fila { gap: 6px; }
+  .final-boton { gap: 6px; padding: 5px 10px; font-size: var(--texto-12); }
+  .final-cambios { gap: 5px; padding-top: 10px; }
+  .final-cambios button { padding: 3px 9px; font-size: var(--texto-12); white-space: nowrap; }
 }
-

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { EXT_PORTADA } from '../../shared/recortes-acciones'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { type Donde, params } from './archivos'
+import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
 import type { InfoPortada } from './PortadaClip'
 import {
@@ -88,10 +89,9 @@ export function usePortada(
   const importar = useCallback(
     async (archivo: File) => {
       const q = params({ ...donde, nombre: archivo.name })
-      const r = await fetch(`/api/recortes/portada?${q}`, { method: 'POST', body: archivo })
-      const d = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(d.error ?? `El servidor respondió ${r.status}`)
-      setInfo(d.portada)
+      const r = await subirArchivo<{ portada: InfoPortada }>(`/api/recortes/portada?${q}`, archivo)
+      if (!r.ok || !r.datos?.portada) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
+      setInfo(r.datos.portada)
       setDeshacer(true)
     },
     [donde]
@@ -360,7 +360,6 @@ function DialogoPortada(props: {
   onCerrar(): void
 }) {
   const { info, trabaja } = props
-  const caja = useRef<HTMLDivElement>(null)
   const entrada = useRef<HTMLInputElement>(null)
   const [modo, setModo] = useState<'actual' | 'cuadro'>('actual')
   const [zona, setZona] = useState(true)
@@ -380,33 +379,13 @@ function DialogoPortada(props: {
         ? ZONA_VERTICAL
         : ZONA_HORIZONTAL
 
-  // El foco entra al diálogo y, al cerrarlo, vuelve a donde estaba (la portada de la pista).
-  useEffect(() => {
-    const antes = document.activeElement as HTMLElement | null
-    caja.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
-    return () => antes?.focus?.()
-  }, [])
-
-  // Esc cierra; Tab no sale del diálogo. Las teclas no llegan a los atajos del Editor. En «Cuadro del video», las
-  // flechas recorren el video (un cuadro; con Shift, un segundo), salvo en un campo que las usa.
+  // En «Cuadro del video», las flechas recorren el video (un cuadro; con Shift, un segundo), salvo en un campo que las usa.
   const teclas = (e: React.KeyboardEvent) => {
-    e.stopPropagation()
-    if (e.key === 'Escape') return props.onCerrar()
-    if (modo === 'cuadro' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-      const el = e.target as HTMLElement
-      if (el.tagName === 'INPUT' && !el.classList.contains('portada-recorrer')) return
-      e.preventDefault()
-      cuadro.mover((e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? (cuadro.datos?.fps ?? 30) : 1))
-      return
-    }
-    if (e.key !== 'Tab' || !caja.current) return
-    const focos = [
-      ...caja.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled):not([hidden])')
-    ]
-    const i = focos.indexOf(document.activeElement as HTMLElement)
-    const siguiente = e.shiftKey ? (i <= 0 ? focos.length - 1 : i - 1) : i === focos.length - 1 ? 0 : i + 1
+    if (modo !== 'cuadro' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+    const el = e.target as HTMLElement
+    if (el.tagName === 'INPUT' && !el.classList.contains('portada-recorrer')) return
     e.preventDefault()
-    focos[siguiente]?.focus()
+    cuadro.mover((e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? (cuadro.datos?.fps ?? 30) : 1))
   }
 
   async function importar(archivo: File | undefined) {
@@ -442,193 +421,180 @@ function DialogoPortada(props: {
   }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: el fondo solo cierra con el puntero; con teclado, Esc
-    <div
-      className="modal-backdrop"
-      onPointerDown={(e) => e.target === e.currentTarget && props.onCerrar()}
-      onKeyDown={teclas}
+    <Dialogo
+      titulo={nombre}
+      clase={`portada-dialogo${modo === 'cuadro' ? ' de-cuadro' : ''}`}
+      onTecla={teclas}
+      onCerrar={props.onCerrar}
     >
-      <div
-        ref={caja}
-        className={`modal portada-dialogo${modo === 'cuadro' ? ' de-cuadro' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="portada-titulo"
-      >
-        <div className="portada-cabeza">
-          <h2 id="portada-titulo">{nombre}</h2>
-          <div className="segmento portada-modos" role="tablist" aria-label="De dónde sale">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={modo === 'actual'}
-              className={modo === 'actual' ? 'on' : ''}
-              onClick={() => setModo('actual')}
-            >
-              Actual
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={modo === 'cuadro'}
-              className={modo === 'cuadro' ? 'on' : ''}
-              onClick={() => setModo('cuadro')}
-            >
-              Cuadro del video
-            </button>
-          </div>
-          <button type="button" className="portada-cerrar" aria-label="Cerrar" onClick={props.onCerrar}>
-            <Icono de="cerrar" />
+      <div className="portada-cabeza">
+        <h2>{nombre}</h2>
+        <div className="segmento portada-modos" role="tablist" aria-label="De dónde sale">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={modo === 'actual'}
+            className={modo === 'actual' ? 'on' : ''}
+            onClick={() => setModo('actual')}
+          >
+            Actual
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={modo === 'cuadro'}
+            className={modo === 'cuadro' ? 'on' : ''}
+            onClick={() => setModo('cuadro')}
+          >
+            Cuadro del video
           </button>
         </div>
-        <div className={`portada-cuerpo${vertical ? '' : ' horizontal'}`}>
-          <div className="portada-columna">
-            <div className={`portada-vista${vertical ? '' : ' horizontal'}`}>
-              {modo === 'cuadro' ? (
-                cuadro.html && cuadro.ajustes ? (
-                  <>
-                    <VistaPortada
-                      html={cuadro.html}
-                      auto={cuadro.ajustes.tamano === null}
-                      horizontal={cuadro.horizontal}
-                      onMedida={cuadro.alMedir}
-                    />
-                    <Arrastre cuadro={cuadro} alto={h} />
-                  </>
-                ) : (
-                  <div className="portada-vista-vacia">
-                    <Icono de="video" />
-                    <span>{cuadro.error && !cuadro.datos ? cuadro.error : 'Abriendo el video…'}</span>
-                  </div>
-                )
-              ) : info.existe && info.url ? (
-                <img src={info.url} alt={`${nombre} actual`} />
+        <button type="button" className="portada-cerrar" aria-label="Cerrar" onClick={props.onCerrar}>
+          <Icono de="cerrar" />
+        </button>
+      </div>
+      <div className={`portada-cuerpo${vertical ? '' : ' horizontal'}`}>
+        <div className="portada-columna">
+          <div className={`portada-vista${vertical ? '' : ' horizontal'}`}>
+            {modo === 'cuadro' ? (
+              cuadro.html && cuadro.ajustes ? (
+                <>
+                  <VistaPortada
+                    html={cuadro.html}
+                    auto={cuadro.ajustes.tamano === null}
+                    horizontal={cuadro.horizontal}
+                    onMedida={cuadro.alMedir}
+                  />
+                  <Arrastre cuadro={cuadro} alto={h} />
+                </>
               ) : (
                 <div className="portada-vista-vacia">
-                  <Icono de="imagen" />
-                  <span>Este video aún no tiene {vertical ? 'portada' : 'miniatura'}</span>
+                  <Icono de="video" />
+                  <span>{cuadro.error && !cuadro.datos ? cuadro.error : 'Abriendo el video…'}</span>
                 </div>
+              )
+            ) : info.existe && info.url ? (
+              <img src={info.url} alt={`${nombre} actual`} />
+            ) : (
+              <div className="portada-vista-vacia">
+                <Icono de="imagen" />
+                <span>Este video aún no tiene {vertical ? 'portada' : 'miniatura'}</span>
+              </div>
+            )}
+            {zona && (
+              <div className="portada-zona" aria-hidden="true">
+                <div
+                  className="portada-zona-caja"
+                  style={{
+                    left: `${z.x * 100}%`,
+                    top: `${z.y * 100}%`,
+                    width: `${z.w * 100}%`,
+                    height: `${z.h * 100}%`
+                  }}
+                />
+                {!vertical && <div className="portada-zona-duracion" />}
+              </div>
+            )}
+          </div>
+          {modo === 'cuadro' && cuadro.datos && cuadro.ajustes && (
+            <Recorrido
+              t={cuadro.ajustes.t ?? 0}
+              datos={cuadro.datos}
+              onT={(t) => cuadro.setAjustes((a) => a && { ...a, t })}
+              onMover={cuadro.mover}
+            />
+          )}
+        </div>
+        <div className="portada-lado">
+          {modo === 'cuadro' ? (
+            cuadro.ajustes && (
+              <ControlesTitulo
+                a={cuadro.ajustes}
+                medida={cuadro.medida}
+                zona={cuadro.zona}
+                onCambio={(a) => cuadro.setAjustes(a)}
+              />
+            )
+          ) : (
+            <p className="portada-dato">
+              {vertical
+                ? '1080 × 1920. Es el primer cuadro del video y lo que se ve en el perfil.'
+                : '1280 × 720. Es la miniatura de YouTube: no entra en el video.'}
+            </p>
+          )}
+          <button
+            type="button"
+            className={`portada-interruptor${zona ? ' activo' : ''}`}
+            aria-pressed={zona}
+            onClick={() => setZona(!zona)}
+          >
+            <Icono de={zona ? 'ojo' : 'ojoOff'} />
+            Zona segura
+          </button>
+          {modo === 'cuadro' ? (
+            <div className="portada-acciones">
+              <button
+                type="button"
+                className="primary"
+                disabled={!cuadro.ajustes?.titulo.trim() || cuadro.aplicando}
+                onClick={aplicar}
+              >
+                <Icono de="palomita" />
+                {cuadro.aplicando ? 'Aplicando…' : 'Aplicar'}
+              </button>
+              {cuadro.aplicando && (
+                <>
+                  <div className="modal-progreso" role="progressbar" aria-label="Dibujando la portada" />
+                  <p className="portada-nota">Dibujando la portada con su título: tarda unos segundos.</p>
+                </>
               )}
-              {zona && (
-                <div className="portada-zona" aria-hidden="true">
-                  <div
-                    className="portada-zona-caja"
-                    style={{
-                      left: `${z.x * 100}%`,
-                      top: `${z.y * 100}%`,
-                      width: `${z.w * 100}%`,
-                      height: `${z.h * 100}%`
-                    }}
-                  />
-                  {!vertical && <div className="portada-zona-duracion" />}
-                </div>
+              {cuadro.ajustes && !cuadro.ajustes.titulo.trim() && (
+                <p className="portada-nota">Escribe el título para aplicarla.</p>
+              )}
+              {cuadro.error && cuadro.datos && (
+                <p className="bad small" role="alert">
+                  {cuadro.error}
+                </p>
               )}
             </div>
-            {modo === 'cuadro' && cuadro.datos && cuadro.ajustes && (
-              <Recorrido
-                t={cuadro.ajustes.t ?? 0}
-                datos={cuadro.datos}
-                onT={(t) => cuadro.setAjustes((a) => a && { ...a, t })}
-                onMover={cuadro.mover}
-              />
-            )}
-          </div>
-          <div className="portada-lado">
-            {modo === 'cuadro' ? (
-              cuadro.ajustes && (
-                <ControlesTitulo
-                  a={cuadro.ajustes}
-                  medida={cuadro.medida}
-                  zona={cuadro.zona}
-                  onCambio={(a) => cuadro.setAjustes(a)}
-                />
-              )
-            ) : (
-              <p className="portada-dato">
+          ) : (
+            <>
+              <p className="portada-nota">
                 {vertical
-                  ? '1080 × 1920. Es el primer cuadro del video y lo que se ve en el perfil.'
-                  : '1280 × 720. Es la miniatura de YouTube: no entra en el video.'}
+                  ? 'Lo que se lee en la cuadrícula del perfil: el título y el protagonista van dentro del recuadro.'
+                  : 'El título y el protagonista, dentro del recuadro y lejos de la esquina de la duración.'}
               </p>
-            )}
-            <button
-              type="button"
-              className={`portada-interruptor${zona ? ' activo' : ''}`}
-              aria-pressed={zona}
-              onClick={() => setZona(!zona)}
-            >
-              <Icono de={zona ? 'ojo' : 'ojoOff'} />
-              Zona segura
-            </button>
-            {modo === 'cuadro' ? (
               <div className="portada-acciones">
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={!cuadro.ajustes?.titulo.trim() || cuadro.aplicando}
-                  onClick={aplicar}
-                >
-                  <Icono de="palomita" />
-                  {cuadro.aplicando ? 'Aplicando…' : 'Aplicar'}
+                <button type="button" className="primary" disabled={!!ocupado} onClick={() => entrada.current?.click()}>
+                  <Icono de="importar" />
+                  {ocupado === 'importando' ? 'Importando…' : 'Importar imagen'}
                 </button>
-                {cuadro.aplicando && (
-                  <>
-                    <div className="modal-progreso" role="progressbar" aria-label="Dibujando la portada" />
-                    <p className="portada-nota">Dibujando la portada con su título: tarda unos segundos.</p>
-                  </>
+                <input
+                  ref={entrada}
+                  type="file"
+                  hidden
+                  accept={EXT_PORTADA.join(',')}
+                  onChange={(e) => void importar(e.target.files?.[0])}
+                />
+                <button type="button" disabled={trabaja || pedido || !!ocupado} onClick={pedir}>
+                  <Icono de="recargar" />
+                  {pedido ? 'Pedida al agente' : 'Pedir al agente que la rehaga'}
+                </button>
+                {trabaja && !pedido && (
+                  <p className="portada-nota">El agente está trabajando: cuando termine, puedes pedírsela.</p>
                 )}
-                {cuadro.ajustes && !cuadro.ajustes.titulo.trim() && (
-                  <p className="portada-nota">Escribe el título para aplicarla.</p>
-                )}
-                {cuadro.error && cuadro.datos && (
-                  <p className="bad small" role="alert">
-                    {cuadro.error}
-                  </p>
-                )}
+                {pedido && <p className="portada-nota">El agente la está rehaciendo; aquí la verás al terminar.</p>}
               </div>
-            ) : (
-              <>
-                <p className="portada-nota">
-                  {vertical
-                    ? 'Lo que se lee en la cuadrícula del perfil: el título y el protagonista van dentro del recuadro.'
-                    : 'El título y el protagonista, dentro del recuadro y lejos de la esquina de la duración.'}
+              {error && (
+                <p className="bad small" role="alert">
+                  {error}
                 </p>
-                <div className="portada-acciones">
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={!!ocupado}
-                    onClick={() => entrada.current?.click()}
-                  >
-                    <Icono de="importar" />
-                    {ocupado === 'importando' ? 'Importando…' : 'Importar imagen'}
-                  </button>
-                  <input
-                    ref={entrada}
-                    type="file"
-                    hidden
-                    accept={EXT_PORTADA.join(',')}
-                    onChange={(e) => void importar(e.target.files?.[0])}
-                  />
-                  <button type="button" disabled={trabaja || pedido || !!ocupado} onClick={pedir}>
-                    <Icono de="recargar" />
-                    {pedido ? 'Pedida al agente' : 'Pedir al agente que la rehaga'}
-                  </button>
-                  {trabaja && !pedido && (
-                    <p className="portada-nota">El agente está trabajando: cuando termine, puedes pedírsela.</p>
-                  )}
-                  {pedido && <p className="portada-nota">El agente la está rehaciendo; aquí la verás al terminar.</p>}
-                </div>
-                {error && (
-                  <p className="bad small" role="alert">
-                    {error}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
+              )}
+            </>
+          )}
         </div>
       </div>
-    </div>
+    </Dialogo>
   )
 }
 

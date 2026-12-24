@@ -23,10 +23,13 @@ import { horasDelRitmo, resumenRitmo } from '../../shared/ritmo'
 import { api } from './api'
 import { encendido, notificar, sonar } from './avisos'
 import { Confirm } from './Confirm'
+import { Dialogo } from './Dialogo'
 import { GuiaFacebook } from './GuiaFacebook'
 import { Picker } from './Composer'
 import { Logo } from './Logos'
 import { abrirNavegador, PanelNavegador, useHiloRedes, useNavegadorAbierto } from './Navegador'
+import { escuchar } from './senales'
+import { olvidar, recordado } from './recordado'
 import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -130,10 +133,9 @@ export function RedesOpciones({
   const leerAviso = () => api<Aviso>('/api/redes/aviso').then(setAviso, () => {})
   useEffect(() => {
     leerAviso()
-    const oir = (e: Event) => setAviso((e as CustomEvent<Aviso>).detail)
+    const dejarRedes = escuchar('redes', setAviso)
     // La foto de una cuenta llega en segundo plano: se pone en su fila sin esperar otra consulta.
-    const foto = (e: Event) => {
-      const f = (e as CustomEvent<{ red: RedId; cuenta: string; url: string }>).detail
+    const dejarFoto = escuchar('red-foto', (f) => {
       setRedes(
         (rs) =>
           rs?.map((x) =>
@@ -142,13 +144,8 @@ export function RedesOpciones({
               : x
           ) ?? null
       )
-    }
-    addEventListener('hermit-redes', oir)
-    addEventListener('hermit-red-foto', foto)
-    return () => {
-      removeEventListener('hermit-redes', oir)
-      removeEventListener('hermit-red-foto', foto)
-    }
+    })
+    return () => (dejarRedes(), dejarFoto())
   }, [])
 
   // Mientras inicias sesión (en el navegador de la app, o en la ventana de Edge), se mira cada pocos segundos si ya entraste.
@@ -406,9 +403,11 @@ function CuentasRed(props: {
         (verNube ? (
           <MontarNube onLista={() => (setVerNube(false), props.onActualizar())} onCancelar={() => setVerNube(false)} />
         ) : (
-          <button className="ghost small" onClick={() => setVerNube(true)}>
-            Mostrar cómo montar la nube
-          </button>
+          <div className="item fila">
+            <button className="ghost small" onClick={() => setVerNube(true)}>
+              Mostrar cómo montar la nube
+            </button>
+          </div>
         ))}
       {n > 0 && (
         <div className="item">
@@ -484,7 +483,7 @@ function AppMeta(props: { onLista(): void }) {
       .finally(() => setOcupado(false))
   }
   return (
-    <form className="item red" onSubmit={(e) => (e.preventDefault(), id.trim() && secreto.trim() && guardar())}>
+    <form className="item fila-extra" onSubmit={(e) => (e.preventDefault(), id.trim() && secreto.trim() && guardar())}>
       <p className="small">
         <strong>Tu app de Meta.</strong> Publicas con tu propia app de Facebook: sin revisión de Meta. Se crea una vez
         en{' '}
@@ -578,8 +577,8 @@ function FacebookVivo({ onIniciando }: { onIniciando?(si: boolean, hilo?: string
 
   // «Clips en vivo» falló pidiendo sesión: llega aquí con la señal y el login se abre solo.
   useEffect(() => {
-    if (!sessionStorage.getItem('hermit-fb-login')) return
-    sessionStorage.removeItem('hermit-fb-login')
+    if (!recordado('hermit-fb-login', 'sessionStorage')) return
+    olvidar('hermit-fb-login', 'sessionStorage')
     setAviso(
       'Para leer lives de Facebook, entra una vez con tu cuenta: se queda guardada y los siguientes entran solos.'
     )
@@ -1025,8 +1024,9 @@ export function usePublicar(
   // Cada cambio en lo programado (subir, programar, fallar) llega por el WebSocket: entonces se vuelve a mirar.
   useEffect(() => {
     if (!card) return
-    addEventListener('hermit-redes', leer)
-    return () => removeEventListener('hermit-redes', leer)
+    const dejarRedes = escuchar('redes', leer)
+    const dejarReleer = escuchar('redes-releer', leer)
+    return () => (dejarRedes(), dejarReleer())
   }, [card?.id])
 
   if (!card || !videos) return { barra: null, insignia: () => null }
@@ -1486,7 +1486,7 @@ function Insignia({
 
 /**
  * En la barra lateral, junto a Opciones: lo que falló en redes y las redes que cerraron la sesión, cada cosa con un enlace
- * a donde se arregla. Se entera por el WebSocket (`hermit-redes`), y lo vuelve a pedir al reconectar.
+ * a donde se arregla. Se entera por el WebSocket (`redes`), y lo vuelve a pedir al reconectar.
  */
 export function AvisoRedes({ connected }: { connected: boolean }) {
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -1494,11 +1494,8 @@ export function AvisoRedes({ connected }: { connected: boolean }) {
     if (connected) api<Aviso>('/api/redes/aviso').then(setAviso, () => {})
   }, [connected])
   useEffect(() => {
-    const oir = (e: Event) => setAviso((e as CustomEvent<Aviso>).detail)
-    addEventListener('hermit-redes', oir)
-    return () => {
-      removeEventListener('hermit-redes', oir)
-    }
+    // Solo `redes`, que trae el aviso: `redes-releer` no lo trae.
+    return escuchar('redes', setAviso)
   }, [])
   if (!aviso) return null
   const opciones = () => (location.hash = '/opciones')
@@ -1654,12 +1651,6 @@ function Programar({
       })
   }, [filas, escribiendo])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
-
   const cambiar = (ruta: string, c: Partial<Fila> | Partial<Borrador>) =>
     setFilas((fs) =>
       fs.map((f) =>
@@ -1687,122 +1678,121 @@ function Programar({
     )
   }
 
+  const titulo = `Programar en ${nombresDestino(destinos)}`
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal programar" onClick={(e) => e.stopPropagation()}>
-        <h2>Programar en {nombresDestino(destinos)}</h2>
-        <p className="modal-body">
-          {marcados.length > 0 && listos < marcados.length
-            ? `El agente escribe los textos… ${listos} de ${marcados.length}. `
-            : ''}
-          {sinTexto ? `${sinTexto} quedaron sin texto: escríbelos a mano. ` : ''}
-          Elige qué videos subir ahora: los que no marques siguen esperando. En cada uno eliges a qué cuentas va y cae
-          en el siguiente hueco libre de su calendario; si ya va a otro destino, lleva su mismo texto.
-          {fijos.length > 0 && ` Los hashtags fijos del estilo ya van puestos.`}
-        </p>
-        <label className="programar-todos">
-          <input
-            type="checkbox"
-            checked={todos}
-            onChange={(e) => setFilas((fs) => fs.map((f) => (f.error ? f : { ...f, incluir: e.target.checked })))}
-          />
-          <span>
-            {marcados.length} de {filas.length} marcados
-          </span>
-        </label>
-        <div className="programar-lista">
-          {filas.map((f) => (
-            <div className={`programar-fila ${f.incluir ? '' : 'fuera'}`} key={f.video.ruta}>
-              <video
-                src={f.video.src}
-                poster={`${f.video.src}&cuadro`}
-                muted
-                preload="none"
-                onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
-                onMouseLeave={(e) => {
-                  e.currentTarget.pause()
-                  // Vuelve a su portada: el primer fotograma del video (el `&cuadro` del poster es ese mismo).
-                  e.currentTarget.currentTime = 0
-                }}
-              />
-              <div className="programar-texto">
-                <label className="programar-nombre">
-                  <input
-                    type="checkbox"
-                    checked={f.incluir}
-                    disabled={!!f.error}
-                    onChange={(e) => cambiar(f.video.ruta, { incluir: e.target.checked })}
+    <Dialogo titulo={titulo} clase="programar" onCerrar={onClose}>
+      <h2>{titulo}</h2>
+      <p className="modal-body">
+        {marcados.length > 0 && listos < marcados.length
+          ? `El agente escribe los textos… ${listos} de ${marcados.length}. `
+          : ''}
+        {sinTexto ? `${sinTexto} quedaron sin texto: escríbelos a mano. ` : ''}
+        Elige qué videos subir ahora: los que no marques siguen esperando. En cada uno eliges a qué cuentas va y cae en
+        el siguiente hueco libre de su calendario; si ya va a otro destino, lleva su mismo texto.
+        {fijos.length > 0 && ` Los hashtags fijos del estilo ya van puestos.`}
+      </p>
+      <label className="programar-todos">
+        <input
+          type="checkbox"
+          checked={todos}
+          onChange={(e) => setFilas((fs) => fs.map((f) => (f.error ? f : { ...f, incluir: e.target.checked })))}
+        />
+        <span>
+          {marcados.length} de {filas.length} marcados
+        </span>
+      </label>
+      <div className="programar-lista">
+        {filas.map((f) => (
+          <div className={`programar-fila ${f.incluir ? '' : 'fuera'}`} key={f.video.ruta}>
+            <video
+              src={f.video.src}
+              poster={`${f.video.src}&cuadro`}
+              muted
+              preload="none"
+              onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
+              onMouseLeave={(e) => {
+                e.currentTarget.pause()
+                // Vuelve a su portada: el primer fotograma del video (el `&cuadro` del poster es ese mismo).
+                e.currentTarget.currentTime = 0
+              }}
+            />
+            <div className="programar-texto">
+              <label className="programar-nombre">
+                <input
+                  type="checkbox"
+                  checked={f.incluir}
+                  disabled={!!f.error}
+                  onChange={(e) => cambiar(f.video.ruta, { incluir: e.target.checked })}
+                />
+                <span>{f.video.titulo}</span>
+                <span className="muted">{f.video.archivo.split('/').pop()}</span>
+              </label>
+              {f.error ? (
+                <p className="bad small">{f.error}</p>
+              ) : !f.borrador ? (
+                <p className="muted small">{f.incluir ? 'Escribiendo…' : 'Márcalo y el agente escribe su texto.'}</p>
+              ) : (
+                <>
+                  {f.borrador.aviso && (
+                    <p className="bad small">No se pudo escribir solo ({f.borrador.aviso}). Escríbelo tú:</p>
+                  )}
+                  {!f.borrador.aviso && !f.borrador.texto.trim() && (
+                    <p className="bad small">Este video quedó sin texto: escríbelo tú.</p>
+                  )}
+                  <textarea
+                    rows={6}
+                    value={f.borrador.texto}
+                    placeholder="El texto del video"
+                    onChange={(e) => cambiar(f.video.ruta, { texto: e.target.value })}
                   />
-                  <span>{f.video.titulo}</span>
-                  <span className="muted">{f.video.archivo.split('/').pop()}</span>
-                </label>
-                {f.error ? (
-                  <p className="bad small">{f.error}</p>
-                ) : !f.borrador ? (
-                  <p className="muted small">{f.incluir ? 'Escribiendo…' : 'Márcalo y el agente escribe su texto.'}</p>
-                ) : (
-                  <>
-                    {f.borrador.aviso && (
-                      <p className="bad small">No se pudo escribir solo ({f.borrador.aviso}). Escríbelo tú:</p>
-                    )}
-                    {!f.borrador.aviso && !f.borrador.texto.trim() && (
-                      <p className="bad small">Este video quedó sin texto: escríbelo tú.</p>
-                    )}
-                    <textarea
-                      rows={6}
-                      value={f.borrador.texto}
-                      placeholder="El texto del video"
-                      onChange={(e) => cambiar(f.video.ruta, { texto: e.target.value })}
-                    />
-                    <Tags
-                      tags={f.borrador.tags}
-                      onCambio={(tags) => cambiar(f.video.ruta, { tags })}
-                      placeholder="Añadir hashtag…"
-                    />
-                  </>
-                )}
-                {destinosDe(f.video).length > 1 && (
-                  <div className="programar-destinos">
-                    <span className="muted small">Va a:</span>
-                    {destinosDe(f.video).map((d) => {
-                      const k = claveDestino(d)
-                      const on = f.destinos.includes(k)
-                      return (
-                        <button
-                          key={k}
-                          className={`chip destino${on ? ' on' : ''}`}
-                          title={on ? 'Quitar este destino' : 'Añadir este destino'}
-                          onClick={() =>
-                            setFilas((fs) =>
-                              fs.map((x) =>
-                                x.video.ruta !== f.video.ruta
-                                  ? x
-                                  : { ...x, destinos: on ? x.destinos.filter((y) => y !== k) : [...x.destinos, k] }
-                              )
+                  <Tags
+                    tags={f.borrador.tags}
+                    onCambio={(tags) => cambiar(f.video.ruta, { tags })}
+                    placeholder="Añadir hashtag…"
+                  />
+                </>
+              )}
+              {destinosDe(f.video).length > 1 && (
+                <div className="programar-destinos">
+                  <span className="muted small">Va a:</span>
+                  {destinosDe(f.video).map((d) => {
+                    const k = claveDestino(d)
+                    const on = f.destinos.includes(k)
+                    return (
+                      <button
+                        key={k}
+                        className={`chip destino${on ? ' on' : ''}`}
+                        title={on ? 'Quitar este destino' : 'Añadir este destino'}
+                        onClick={() =>
+                          setFilas((fs) =>
+                            fs.map((x) =>
+                              x.video.ruta !== f.video.ruta
+                                ? x
+                                : { ...x, destinos: on ? x.destinos.filter((y) => y !== k) : [...x.destinos, k] }
                             )
-                          }
-                        >
-                          {d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]}
-                        </button>
-                      )
-                    })}
-                    {!f.destinos.length && <span className="muted small">Sin destino: este no se programa.</span>}
-                  </div>
-                )}
-              </div>
+                          )
+                        }
+                      >
+                        {d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]}
+                      </button>
+                    )
+                  })}
+                  {!f.destinos.length && <span className="muted small">Sin destino: este no se programa.</span>}
+                </div>
+              )}
             </div>
-          ))}
-        </div>
-        {error && <p className="bad small">{error}</p>}
-        <div className="modal-actions">
-          <button className="ghost" onClick={onClose}>
-            Cancelar
-          </button>
-          <button className="primary" disabled={enviando || !elegidos.length} onClick={programar}>
-            {enviando ? 'Programando…' : `Programar ${elegidos.length}`}
-          </button>
-        </div>
+          </div>
+        ))}
       </div>
-    </div>
+      {error && <p className="bad small">{error}</p>}
+      <div className="modal-actions">
+        <button className="ghost" onClick={onClose}>
+          Cancelar
+        </button>
+        <button className="primary" disabled={enviando || !elegidos.length} onClick={programar}>
+          {enviando ? 'Programando…' : `Programar ${elegidos.length}`}
+        </button>
+      </div>
+    </Dialogo>
   )
 }

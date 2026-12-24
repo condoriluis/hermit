@@ -1,11 +1,12 @@
 /* El diálogo de la portada (`EditorPortada.tsx`): la vista grande a su proporción, con la zona segura encima, y al lado
    sus datos y sus acciones. Abajo, el aviso con «Deshacer» tras importar una. En «Cuadro del video», la vista es la
    página de la portada en un iframe a escala, con la barra para recorrer el video debajo y el título al lado. */
-.modal.portada-dialogo { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 16px 18px 18px; gap: 14px; }
+/* En dos columnas mientras quepan (el corte, al final), según el ancho del diálogo. */
+.modal.portada-dialogo { container-type: inline-size; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 16px 18px 18px; gap: 14px; }
 .modal.portada-dialogo.de-cuadro { width: min(820px, calc(100vw - 32px)); }
 .portada-cabeza { flex: none; align-self: stretch; display: flex; align-items: center; gap: 12px; }
-.portada-cabeza h2 { margin: 0; font-size: 16px; }
-.portada-modos { margin-left: auto; font-size: 12.5px; }
+.portada-cabeza h2 { margin: 0; font-size: var(--texto-16); }
+.portada-modos { margin-left: auto; font-size: var(--texto-13); }
 .portada-modos button { padding: 4px 12px; }
 .portada-modos button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .portada-cerrar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); }
@@ -27,7 +28,7 @@
 .portada-arrastre { position: absolute; inset: 0; z-index: 1; cursor: grab; touch-action: none; }
 .portada-arrastre.activo { cursor: grabbing; }
 .portada-vista > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.portada-vista-vacia { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
+.portada-vista-vacia { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; color: var(--muted); font-size: var(--texto-13); }
 .portada-vista-vacia .ico { width: 30px; height: 30px; }
 /* La zona segura: lo de fuera se oscurece y el recuadro se marca con el acento. */
 .portada-zona { position: absolute; inset: 0; pointer-events: none; }
@@ -35,13 +36,13 @@
 .portada-zona-duracion { position: absolute; right: 5%; bottom: 5%; width: 14%; height: 11%; border: 1.5px dashed var(--warn); border-radius: 4px; background: var(--scrim-suave); }
 
 .portada-lado { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.portada-dato { margin: 0; color: var(--text); font-size: 13px; }
-.portada-nota { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
-.portada-interruptor { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+.portada-dato { margin: 0; color: var(--text); font-size: var(--texto-13); }
+.portada-nota { margin: 0; color: var(--muted); font-size: var(--texto-12); line-height: 1.4; }
+.portada-interruptor { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line); color: var(--muted); font-size: var(--texto-13); }
 .portada-interruptor.activo { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
 .portada-interruptor .ico { width: 14px; height: 14px; }
 .portada-acciones { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-.portada-acciones > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 14px; border-radius: var(--radio); font-size: 13px; }
+.portada-acciones > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; border-radius: var(--radio); font-size: var(--texto-13); }
 .portada-acciones > button:not(.primary) { border: 1px solid var(--line-fuerte); color: var(--text); }
 .portada-acciones > button:not(.primary):hover:not(:disabled) { background: var(--panel-2); }
 .portada-acciones .ico { width: 15px; height: 15px; }
@@ -58,28 +59,28 @@
 
 /* El título: el texto, las palabras que se resaltan y su aspecto. */
 .portada-campos { display: flex; flex-direction: column; gap: 10px; }
-.portada-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 12.5px; color: var(--muted); }
+.portada-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--texto-13); color: var(--muted); }
 .portada-campo legend { padding: 0; margin-bottom: 5px; }
 .portada-campo-cabeza { display: flex; align-items: center; gap: 8px; }
 .portada-valor { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
 .portada-campo input[type='range'] { width: 100%; margin: 0; accent-color: var(--accent); }
 .portada-titulo-fila { display: flex; gap: 6px; }
-.portada-titulo-fila input { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line-fuerte); background: var(--panel-2); color: var(--text); font-size: 13px; }
+.portada-titulo-fila input { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line-fuerte); background: var(--panel-2); color: var(--text); font-size: var(--texto-13); }
 .portada-titulo-fila input:focus { outline: none; border-color: var(--accent); }
-.portada-restablecer { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 5px 9px; border-radius: 7px; border: 1px solid var(--line); color: var(--text); font-size: 12px; }
+.portada-restablecer { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 5px 9px; border-radius: 7px; border: 1px solid var(--line); color: var(--text); font-size: var(--texto-12); }
 .portada-restablecer:hover:not(:disabled) { background: var(--panel-2); }
 .portada-restablecer:disabled { color: var(--muted); opacity: 0.6; }
 .portada-restablecer .ico { width: 13px; height: 13px; }
 .portada-palabras { display: flex; flex-wrap: wrap; gap: 5px; }
-.portada-palabras button { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); font-size: 12.5px; }
+.portada-palabras button { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); font-size: var(--texto-13); }
 .portada-palabras button:hover { border-color: var(--line-fuerte); }
 .portada-palabras button.on { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
-.portada-auto { padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+.portada-auto { padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-size: var(--texto-12); }
 .portada-auto.activo { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
 .portada-restablecer:focus-visible, .portada-palabras button:focus-visible, .portada-auto:focus-visible, .portada-recorrido-fila > button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 
 /* El aviso tras importar: abajo al centro, sobre el Editor, con «Deshacer». */
-.portada-aviso { position: fixed; left: 50%; bottom: 24px; z-index: 90; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 10px; border: 1px solid var(--line-fuerte); background: var(--panel); box-shadow: 0 12px 28px var(--shadow-fuerte); font-size: 13px; color: var(--text); }
+.portada-aviso { position: fixed; left: 50%; bottom: 24px; z-index: 90; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 10px; border: 1px solid var(--line-fuerte); background: var(--panel); box-shadow: 0 12px 28px var(--shadow-fuerte); font-size: var(--texto-13); color: var(--text); }
 .portada-aviso > .ico { width: 15px; height: 15px; color: var(--ok); }
 .portada-aviso > button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; color: var(--accent); font-weight: 650; }
 .portada-aviso > button:hover { background: var(--accent-soft); }
@@ -87,7 +88,7 @@
 .portada-aviso > .portada-aviso-cerrar { padding: 5px; color: var(--muted); }
 .portada-aviso > .portada-aviso-cerrar:hover { color: var(--text); background: var(--panel-2); }
 
-@media (max-width: 720px) {
+@container (width < 720px) {
   .portada-cuerpo { grid-template-columns: minmax(0, 1fr); }
-  .portada-vista { height: min(50vh, 420px); justify-self: center; }
+  .portada-vista { height: min(50vh, 420px); align-self: center; }
 }

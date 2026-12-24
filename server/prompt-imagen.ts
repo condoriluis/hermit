@@ -1,5 +1,5 @@
 /**
- * El agente de «Prompt» del estudio de Imágenes (`server/flow/index.ts`, `preparar`): escribe, con el modelo que se
+ * El agente de «Prompt» del estudio de Imágenes (`server/flow/estudio.ts`, `preparar`): escribe, con el modelo que se
  * eligió, el pedido para el generador a partir de la descripción de quien la pide. `server/index.ts` se lo pasa a
  * `flow(…)`; la lista de modelos la lee en cada pedido, porque el catálogo cambia mientras el servidor corre.
  */
