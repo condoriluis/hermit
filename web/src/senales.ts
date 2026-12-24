@@ -3,8 +3,7 @@ import type { Soltado } from './Composer'
 
 /**
  * Los avisos entre pantallas que no se conocen: quién avisa y quién oye solo comparten el nombre y lo que lleva, que están
- * aquí con su tipo. Viajan como eventos de la ventana, con los nombres de siempre: los dos archivos
- * que aún usan `dispatchEvent` a mano (`MisImagenes.tsx` y `EstudioImagenes.tsx`, Spec 23) se siguen entendiendo con estos.
+ * aquí con su tipo. Viajan como eventos de la ventana, con los nombres de siempre.
  */
 
 type Push<T extends ServerPush['type']> = Extract<ServerPush, { type: T }>

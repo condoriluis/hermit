@@ -14,6 +14,7 @@ import { MuestraEfecto } from './EfectosEncima'
 import { Icono, type NombreIcono } from './Iconos'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
 import { recordar } from './recordado'
+import { escuchar } from './senales'
 import './PanelMedios.css'
 
 /**
@@ -552,14 +553,14 @@ function Enviadas(props: {
         },
         () => {}
       )
-    const alCambiar = (e: Event) =>
-      (e as CustomEvent<{ proyecto?: string }>).detail?.proyecto === proyecto && void leer()
     setLista([])
     void leer()
-    addEventListener('hermit-recortes', alCambiar)
+    const dejar = escuchar('recortes', (aviso) => {
+      if (aviso.proyecto === proyecto) void leer()
+    })
     return () => {
       vivo = false
-      removeEventListener('hermit-recortes', alCambiar)
+      dejar()
     }
   }, [consulta])
   if (!lista.length) return null

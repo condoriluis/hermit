@@ -2205,6 +2205,7 @@ export function MonitorRecortes(props: {
                           ref={(el) => void (el ? mo.elems.current.set(f.n, el) : mo.elems.current.delete(f.n))}
                           src={f.url}
                           allow="autoplay"
+                          sandbox="allow-scripts allow-same-origin"
                           title="Video en vivo"
                           className={f === mo.marcos.actual ? undefined : 'monitor-nuevo'}
                         />

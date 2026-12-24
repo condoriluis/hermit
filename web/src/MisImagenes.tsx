@@ -61,6 +61,7 @@ import { Icono } from './Iconos'
 import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
 import { Galeria, usePiezas } from './Piezas'
+import { emitir } from './senales'
 import { toast } from './Toast'
 import { UsarEnVideo } from './UsarEnVideo'
 import { type AccionImagen, CampoNombre, type DatosVisor, VisorImagen } from './VisorImagen'
@@ -446,7 +447,7 @@ export function BibliotecaImagenes({
       toast.success(hechas === 1 ? 'Imagen pasada a video' : `${hechas} imágenes pasadas a video`, {
         descripcion: 'Ya están en «Mis videos» para programarlas en tus redes.'
       })
-    dispatchEvent(new Event('hermit-videos'))
+    emitir('videos')
   }
 
   const editar = (id: string, desde: string) => {
@@ -619,7 +620,7 @@ export function BibliotecaImagenes({
       setOcultas((o) => alDeshacer(o, fallidas))
       if (!verClave && !editando && fallidas.length === lote.length) focoPendiente.current = fallidas[0]
     }
-    if (lote.some((e) => e.chat)) dispatchEvent(new Event('hermit-videos'))
+    if (lote.some((e) => e.chat)) emitir('videos')
     if (tokens.length) {
       const nuevo = { id: ++borrados.current, claves: hechas, tokens, texto: textoBorradas(tokens.length) }
       const { soltar: anterior } = alBorrar(avisoActual.current, nuevo)
@@ -657,7 +658,7 @@ export function BibliotecaImagenes({
     }
     // Todas dejan de ocultarse: las que volvieron, y lo que ocupe el sitio de una que no pudo volver.
     setOcultas((o) => alDeshacer(o, a.claves))
-    if (a.tokens.some((t) => t.origen === 'chat')) dispatchEvent(new Event('hermit-videos'))
+    if (a.tokens.some((t) => t.origen === 'chat')) emitir('videos')
     if (!verClave && !editando && vuelven.length) focoPendiente.current = vuelven[0]
     if (error) toast.error(error)
   }
@@ -711,7 +712,7 @@ export function BibliotecaImagenes({
         estudio?.devolver(r.imagen)
       } else if (e.chat) {
         await api('/api/piezas/nombre', { ruta: e.chat.ruta, nombre })
-        dispatchEvent(new Event('hermit-videos'))
+        emitir('videos')
       }
     } catch (err) {
       setRenombradas((r) => {
