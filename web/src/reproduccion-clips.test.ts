@@ -1289,7 +1289,7 @@ with ThreadPoolExecutor(4) as hilos:
     print(json.dumps(list(hilos.map(caso, ENTRA))))
 `
 
-test('un recorte toma los mismos píxeles de la fuente que el `crop` de unir.py: videos, fotos y proxies', {
+test('un recorte toma los mismos píxeles de la fuente que el `crop` de unir.py: videos y fotos', {
   skip: !hayPython || !hayFfmpeg
 }, () => {
   const crops = [
@@ -1320,15 +1320,16 @@ test('un recorte toma los mismos píxeles de la fuente que el `crop` de unir.py:
     ]) {
       const k = Math.max(w / W, h / H)
       const esperado = [X + (W - w / k) / 2, Y + (H - h / k) / 2, w / k, h / k]
-      // Con la fuente y con un proxy de la mitad: el redondeo es siempre en píxeles de la fuente.
-      for (const p of [1, 0.5]) {
-        const da = motor.encuadre(vw * p, vh * p, w, h, crop, { w: vw, h: vh, entera })
-        if (da.some((v, j) => Math.abs(v / p - esperado[j]) > 1e-6))
-          mal.push(`${fmt} ${vw}×${vh} (×${p}) ${JSON.stringify(crop)} en ${w}×${h}: ${da} ≠ ${esperado}`)
-      }
+      const da = motor.encuadre(vw, vh, w, h, crop, { w: vw, h: vh, entera })
+      if (da.some((v, j) => Math.abs(v - esperado[j]) > 1e-6))
+        mal.push(`${fmt} ${vw}×${vh} ${JSON.stringify(crop)} en ${w}×${h}: ${da} ≠ ${esperado}`)
     }
   })
   assert.deepEqual(mal.slice(0, 5), [], `${mal.length} casos`)
+  // De un proxy no se sabe lo que mide su fuente: la fracción exacta.
+  assert.deepEqual(motor.encuadre(960, 540, 960, 540, crops[1]), [72, 40.5, 816, 459])
+  assert.ok(motor.esEntera('/p/foto.PNG') && motor.esEntera('/api/piezas/archivo?ruta=%2Fp%2Ff.png&t=1'))
+  assert.ok(!motor.esEntera('/api/piezas/archivo?ruta=%2Fp%2Ff.jpg&t=1') && !motor.esEntera('/p/f.webp'))
 })
 
 test('22.D2: un video sin recorte llena el cuadro como en el export: `scale` hasta cubrirlo y `crop` al centro', () => {
