@@ -57,3 +57,33 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   if (!res.ok) throw new ErrorApi(data.error ?? res.statusText, res.status, data)
   return data
 }
+
+/** Cómo contestó el servidor a una subida. Sin `datos` si no mandó JSON: cada quien pone su texto. */
+export type RespuestaSubida<T> = { ok: boolean; status: number; datos?: Partial<T> & { error?: string } }
+
+/**
+ * Sube un archivo tal cual, de cuerpo del pedido, y lee el JSON que contesta. No lanza por una respuesta mala: la
+ * devuelve con su `ok` y su `status`. Va una sola vez, sin los reintentos de `pedir`, porque pudo haber llegado; si no
+ * hay respuesta, lanza lo que lance `fetch`. Sin `tipo`, el navegador manda el del archivo.
+ */
+export async function subirArchivo<T>(path: string, archivo: Blob, tipo?: string): Promise<RespuestaSubida<T>> {
+  const res = await fetch(path, {
+    method: 'POST',
+    ...(tipo ? { headers: { 'content-type': tipo } } : {}),
+    body: archivo
+  })
+  const datos = await res.json().catch(() => undefined)
+  return { ok: res.ok, status: res.status, datos: datos ?? undefined }
+}
+
+/**
+ * Baja un archivo entero, como blob o como texto. Tampoco reintenta. Con una respuesta mala lanza `ErrorApi` con su
+ * estado; si no hay respuesta, lanza lo que lance `fetch`.
+ */
+export async function bajarArchivo(url: string, como: 'blob'): Promise<Blob>
+export async function bajarArchivo(url: string, como: 'texto'): Promise<string>
+export async function bajarArchivo(url: string, como: 'blob' | 'texto'): Promise<Blob | string> {
+  const res = await fetch(url)
+  if (!res.ok) throw new ErrorApi(`El servidor respondió ${res.status}`, res.status)
+  return como === 'blob' ? res.blob() : res.text()
+}
