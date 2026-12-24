@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
-sys.path.insert(0, str(BASE))
+sys.path.append(str(BASE))  # al final: esto lo importan los estilos
 import candado  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 

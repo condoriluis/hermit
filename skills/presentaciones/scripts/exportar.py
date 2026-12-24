@@ -16,6 +16,7 @@ import re
 import sys
 import tempfile
 from html import escape
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from pptx import Presentation
@@ -24,6 +25,9 @@ from pptx.enum.text import PP_ALIGN
 from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from fpdf import FPDF
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'video-base' / 'scripts'))
+from disco import guardar_json  # noqa: E402
 
 # La paleta por defecto es la de Hermit; `presentacion.json` puede traer "acento" y "fondo"
 # ("#RRGGBB") para heredar los colores de la marca o del equipo de quien presenta.
@@ -566,16 +570,15 @@ def main():
         print(f'Ojo: hay {sospechosos} «?» entre letras que parecen acentos perdidos en presentacion.json. '
               'Corrige los acentos y vuelve a correr el exportador.')
 
-    with open('exportado.json', 'w', encoding='utf-8') as f:
-        json.dump({
-            'titulo': datos.get('titulo', ''),
-            'diapositivas': len(slides),
-            'pptx': 'presentacion.pptx',
-            'pdf': 'presentacion.pdf',
-            'portada': port,
-            'vista-previa': 'vista-previa.html',
-            'acentos_sospechosos': sospechosos or None,
-        }, f, ensure_ascii=False, indent=2)
+    guardar_json('exportado.json', {
+        'titulo': datos.get('titulo', ''),
+        'diapositivas': len(slides),
+        'pptx': 'presentacion.pptx',
+        'pdf': 'presentacion.pdf',
+        'portada': port,
+        'vista-previa': 'vista-previa.html',
+        'acentos_sospechosos': sospechosos or None,
+    }, indent=2, salto=False)
     print(f'Listo: {len(slides)} diapositivas -> presentacion.pptx, presentacion.pdf, portada.png, vista-previa.html')
 
 

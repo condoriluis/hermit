@@ -25,8 +25,7 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 SKILL = AQUI.parent
-sys.path.insert(0, str(AQUI))
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer.py importa este
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 from subtitulos import linea  # noqa: E402

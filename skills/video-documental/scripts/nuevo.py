@@ -34,9 +34,10 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 # Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: prueba.py importa este
+from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
-from hermit import encoder_video  # noqa: E402  el encoder de video de esta computadora (equipo.json)
+from hermit import encoder_video, ffmpeg  # noqa: E402  el encoder de video de esta computadora (equipo.json)
 
 
 def modulos(destino: Path) -> None:
@@ -53,7 +54,7 @@ def crear(destino: Path, vertical: bool = False) -> None:
         e = destino / "src" / "edicion.json"
         d = json.loads(e.read_text(encoding="utf-8"))
         d["ancho"], d["alto"] = 1080, 1920
-        e.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        guardar_json(e, d, indent=None, salto=False)
     ev1 = destino / "public" / "assets" / "ev1"
     shutil.copytree(SKILL / "assets" / "fonts", ev1 / "fonts")
     shutil.copy(SKILL / "assets" / "tokens.css", ev1)
@@ -61,10 +62,6 @@ def crear(destino: Path, vertical: bool = False) -> None:
               "public/assets/music", "work/tx", "out", "revision"):
         (destino / d).mkdir(parents=True, exist_ok=True)
     modulos(destino)
-
-
-def ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], check=True)
 
 
 def grabacion(destino: Path, origen: Path, vertical: bool = False) -> None:

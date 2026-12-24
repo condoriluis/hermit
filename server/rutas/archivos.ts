@@ -10,7 +10,7 @@ import { IMAGE_TYPES, nombreAdjunto } from '../agent.ts'
 import { imagenPieza } from '../etapas.ts'
 import { cuerpo as body, guardarCuerpo, json as send } from '../http.ts'
 import type { Ruta } from '../rutas.ts'
-import type { Contexto } from './tabla.ts'
+import type { Contexto } from './contexto.ts'
 
 const ATTACHMENT_TYPES: Record<string, string> = {
   ...IMAGE_TYPES,

@@ -28,7 +28,7 @@ import math, os, random, re, sys, html as _html
 FPS = 30
 _SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_SKILL, 'scripts'))
-sys.path.insert(0, os.path.join(os.path.dirname(_SKILL), 'video-base', 'scripts'))
+sys.path.append(os.path.join(os.path.dirname(_SKILL), 'video-base', 'scripts'))  # al final: esto lo importan los demás
 from formato import tamano  # noqa: E402
 import declaracion  # noqa: E402
 

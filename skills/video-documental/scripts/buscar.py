@@ -30,9 +30,9 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
 from bancos import AGENTE, API, Falla, pedir, pedir_json, resolver, sin_html  # noqa: E402
+from disco import guardar_json  # noqa: E402
 
 POR_IDEA = 6
 LIMITADO: set[str] = set()   # los bancos que contestaron «demasiadas peticiones»
@@ -232,7 +232,7 @@ def main() -> None:
     except (OSError, ValueError, AttributeError):
         mixkit_vistos = {}
     mixkit_vistos.update({c["ref"][7:]: c["video"] for i in ideas for c in i["candidatos"] if c.get("video")})
-    apunte.write_text(json.dumps({"mixkit": mixkit_vistos}, ensure_ascii=False), encoding="utf-8", newline="\n")
+    guardar_json(apunte, {"mixkit": mixkit_vistos}, indent=None, salto=False)
     print(f"\nMira {salida.resolve()} (una fila por idea, cada miniatura con su número) y elige por lo que se ve; en "
           "momentos.json va la referencia de ese número, tal cual está arriba. Esta lista es todo: no abras busca.json.\n"
           "[gente]: en ese clip de banco sale alguien de frente. Nada de gente al azar: solo si la frase habla de esa "

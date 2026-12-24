@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { guardar } from '../../video-base/scripts/disco.mjs'
 
 // <app>/skills/articulo-blog/scripts → <app> ; en desarrollo, la raíz del repo; en la app, la suya.
 const RAIZ_APP = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
@@ -425,7 +426,7 @@ async function main() {
   }
 
   const outPath = join(proyDir, 'publicado.json')
-  writeFileSync(outPath, JSON.stringify(resultado, null, 2) + '\n', 'utf8')
+  guardar(outPath, JSON.stringify(resultado, null, 2) + '\n')
   console.log(`¡Artículo procesado con éxito!`)
   console.log(`ID: ${resultado.id}`)
   console.log(`Slug: ${resultado.slug}`)

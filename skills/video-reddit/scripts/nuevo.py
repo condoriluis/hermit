@@ -19,6 +19,7 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 
 
@@ -34,7 +35,7 @@ def crear(destino: Path, vertical: bool = True) -> None:
     e = destino / "src" / "edicion.json"
     d = json.loads(e.read_text(encoding="utf-8"))
     d["ancho"], d["alto"] = (1080, 1920) if vertical else (1920, 1080)
-    e.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    guardar_json(e, d, indent=2, salto=False)
 
     reddit_assets = destino / "public" / "assets" / "reddit"
     shutil.copytree(SKILL / "assets" / "fonts", reddit_assets / "fonts", dirs_exist_ok=True)
@@ -51,7 +52,7 @@ def crear(destino: Path, vertical: bool = True) -> None:
         "votos": "14.2k",
         "comentarios": "1.8k"
     }
-    (destino / "post.json").write_text(json.dumps(post_init, ensure_ascii=False, indent=2), encoding="utf-8")
+    guardar_json(destino / "post.json", post_init, indent=2, salto=False)
 
     guion_init = (
         f"# {post_init['titulo']}\n\n"
@@ -62,7 +63,7 @@ def crear(destino: Path, vertical: bool = True) -> None:
     material_init = {
         "fondo": "mixkit:9024"
     }
-    (destino / "material.json").write_text(json.dumps(material_init, ensure_ascii=False, indent=2), encoding="utf-8")
+    guardar_json(destino / "material.json", material_init, indent=2, salto=False)
 
     modulos(destino)
 

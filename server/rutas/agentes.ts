@@ -23,7 +23,7 @@ import { cuerpo as body, json as send } from '../http.ts'
 import { OTROS, sinLimites } from '../proveedores.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
 import { type Agente, version } from '../version.ts'
-import type { Contexto } from './tabla.ts'
+import type { Contexto } from './contexto.ts'
 
 /** La cuenta de OpenCode que se usa o se quita (`OpcionesCuentas.tsx`). */
 export const CuerpoCuentaOpenCode = z.object({ id: z.string() })

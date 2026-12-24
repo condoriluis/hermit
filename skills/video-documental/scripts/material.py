@@ -34,13 +34,14 @@ import numpy as np
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev1_clip  # noqa: E402
 import ev1_treat  # noqa: E402
 from formato import tamano  # noqa: E402
 
 from bancos import AGENTE, API, Falla, bajar_a, commons_de_una, pedir, resolver  # noqa: E402
+from disco import guardar_json  # noqa: E402
 
 TIPOS = ("foto", "clip", "pagina", "post", "logo", "archivo")
 LOOKS_FOTO = ("natural", "mono", "teal", "warm", "deep", "invert")
@@ -234,7 +235,7 @@ def capturar(trabajos: list[dict], crudos: Path) -> dict:
 
     def uno(k: int, grupo: list[dict]) -> str:
         lista = crudos / f"capturas-{k}.json"
-        lista.write_text(json.dumps(grupo, ensure_ascii=False), encoding="utf-8")
+        guardar_json(lista, grupo, indent=None, salto=False)
         r = subprocess.run(["node", str(SKILL / "scripts" / "capture.mjs"), str(lista), str(crudos)], capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=240)
         return r.stdout + r.stderr
@@ -420,9 +421,7 @@ def traer(raiz: Path, material: dict, duras: dict[str, float]) -> tuple[dict, li
         except Falla as e:
             errores[id_] = str(e)
     hecho = {id_: hecho[id_] for id_ in material if id_ in hecho and id_ not in errores}
-    tmp = archivo.with_suffix(".tmp")
-    tmp.write_text(json.dumps(hecho, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-    os.replace(tmp, archivo)
+    guardar_json(archivo, hecho)
     return hecho, [f"material «{id_}»: {e}" for id_, e in errores.items()]
 
 
