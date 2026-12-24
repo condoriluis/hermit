@@ -18,7 +18,18 @@ import {
   type SessionMeta,
   type VideoHecho
 } from '../shared/types.ts'
-import { carpetasDe, esVertical, files, folderOf, one, suyaDe, terminados } from './carpetas.ts'
+import {
+  carpetaDeVideo,
+  carpetasDe,
+  esVertical,
+  files,
+  folderOf,
+  NO_SE_BORRO,
+  one,
+  seEscribe,
+  suyaDe,
+  terminados
+} from './carpetas.ts'
 import { aLaPapelera, huella } from './disco.ts'
 import { cuerpo, json } from './http.ts'
 import {
@@ -90,7 +101,9 @@ export async function piezasApi(
   cuadro?: (video: string) => Promise<string>,
   miniatura?: (imagen: string) => Promise<string>,
   previa?: (imagen: string) => Promise<string>,
-  imagenes: { apartadas: Apartadero; nombres: Nombres } = deChats
+  imagenes: { apartadas: Apartadero; nombres: Nombres } = deChats,
+  /** Dónde escribe Hermit ahora mismo sin agente (`server/index.ts`): de ahí no se borra nada. */
+  escribiendo: () => string[] = () => []
 ): Promise<boolean> {
   if (url.pathname === '/api/piezas' && req.method === 'GET') {
     const porRuta = new Map<string, Pieza>()
@@ -123,15 +136,18 @@ export async function piezasApi(
       return servir(req, res, await miniatura(file).catch(() => file), nocache)
     return servir(req, res, file, nocache)
   }
-  // El ✕ de una pieza terminada: su archivo va a la Papelera; lo demás de su carpeta se queda. No si un agente trabaja en
-  // ella, ni, en un video, si espera en la cola de una red (fallaría sin archivo): ahí se descarta antes. Una imagen no va
-  // directa: se aparta para «Deshacer» (`server/papelera-imagenes.ts`) y su video, si lo tiene, se queda en «Mis videos».
+  // El ✕ de una pieza terminada: su archivo va a la Papelera; lo demás de su carpeta se queda. No si un agente o
+  // Hermit sin él trabajan en ella, ni, en un video, si espera en la cola de una red (fallaría sin archivo): ahí se
+  // descarta antes. Una imagen no va directa: se aparta para «Deshacer» (`server/papelera-imagenes.ts`) y su video, si lo tiene, se queda en «Mis videos».
   if (url.pathname === '/api/piezas/borrar' && req.method === 'POST') {
     const { ruta = '' } = await cuerpo(req, PedidoBorrar)
     const pieza = cards.flatMap((c) => piezasDe(c, sessions)).find((p) => p.ruta === ruta)
     if (!pieza) return json(res, 404, { error: 'Esa pieza ya no está.' })
+    // Lo único que se espera va antes de mirar quién trabaja: así nada empieza entre medias.
+    const ps = pieza.tipo === 'video' ? ((await marcas?.([pieza]))?.publicaciones[ruta] ?? []) : []
     if (trabajaEnPieza(cards, sessions, ruta))
       return json(res, 409, { error: 'Un agente trabaja en su carpeta. Espera a que termine.' })
+    if (seEscribe(carpetaDeVideo(ruta), escribiendo())) return json(res, 409, { error: NO_SE_BORRO })
     if (pieza.tipo === 'imagen') {
       const raiz = cards.find((c) => c.id === pieza.cardId)?.cwd ?? dirname(ruta)
       try {
@@ -141,7 +157,6 @@ export async function piezasApi(
         return json(res, 409, { error: 'No pude moverla: puede que otro programa la tenga abierta.' })
       }
     }
-    const ps = pieza.tipo === 'video' ? ((await marcas?.([pieza]))?.publicaciones[ruta] ?? []) : []
     if (ps.some((p) => p.estado === 'cola' || p.estado === 'subiendo'))
       return json(res, 409, {
         error: 'Está en la cola de una red: descártalo ahí (✕ en su insignia) antes de borrarlo.'

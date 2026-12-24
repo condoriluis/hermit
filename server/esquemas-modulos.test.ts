@@ -101,6 +101,7 @@ const disco = espacio({
   sessions: sesiones as never,
   cards: () => [],
   ocupado: () => null,
+  escribiendo: () => [],
   python: async () => null
 })
 

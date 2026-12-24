@@ -89,7 +89,7 @@ export function YoutubeLote({ videos, cardId }: { videos: VideoHecho[]; cardId?:
               await leer()
               setAviso(
                 r.quedan
-                  ? `${r.quedan} no se pudieron eliminar: siguen pendientes, en uso o Windows no los dejó mover.`
+                  ? `${r.quedan} no se pudieron eliminar: ${r.motivo ?? 'siguen pendientes, en uso o Windows no los dejó mover'}.`
                   : ''
               )
             }}
@@ -763,7 +763,10 @@ export function RevisionYoutube({
                     onEliminar={async (r) => {
                       await leer()
                       onCambio?.()
-                      if (r.quedan) setError('El archivo sigue en uso o Windows no lo dejó mover. Puedes reintentarlo.')
+                      if (r.quedan)
+                        setError(
+                          `No se eliminó: ${r.motivo ?? 'el archivo sigue en uso o Windows no lo dejó mover'}. Puedes reintentarlo.`
+                        )
                     }}
                   />
                 </div>

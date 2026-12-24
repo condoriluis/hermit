@@ -83,6 +83,8 @@ Este es el mapa:
   (`lote-MMDD-HHMM-NN`, ver `skills/video-base/LOTE.md`). Cambiar la carpeta desde el estudio usa una que ya existe.
   Cuál es la de un hilo (`folderOf`) y qué archivos suyos ya cuentan, en `server/carpetas.ts`: lo comparten el avance y las
   galerías.
+  Dónde escribe Hermit sin agente (renders, exports, subtítulos) lo dice una sola lista, `escribiendo` de
+  `server/index.ts`: lo que borra archivos de un video pregunta con `seEscribe` (`server/carpetas.ts`) antes de hacerlo.
   Todo estilo de video hace vertical y horizontal: el compositor manda la línea `Formato:` (`skills/video-base/FORMATO.md`).
 - `modelos` (`web/src/Modelos.tsx`): en «Optimizado», el modelo y el esfuerzo medidos para el hilo y sus subagentes
   (los de los subagentes van en la línea `Subagentes:`). La excepción es el `guionista` del explicativo
@@ -121,8 +123,7 @@ Este es el mapa:
   Instagram, por la nube (`nube/`, un Worker de Cloudflare con R2 y un cron, ADR 0003), que publica con la computadora
   apagada. La nube se despliega con `npm run nube -- deploy`, no con «Reiniciar backend». Cuando todo un video quedó
   programado, se borra lo regenerable de su carpeta (`out/partes`, `_bundle_rev`), salvo que en su estilo trabaje un
-  agente o Hermit sin él (`escribiendo`, de `server/index.ts`). Para mirar o mover la cola:
-  `docs/agents/redes.md`.
+  agente o Hermit sin él (`escribiendo`). Para mirar o mover la cola: `docs/agents/redes.md`.
 - `server/voz/` y `web/src/Voz.tsx`: la voz de los videos con Google AI Studio (Gemini 3.8 Flash TTS), en la cuenta de
   Google de cada quien (Opciones → Voz). La genera el servidor en la página `voz` del navegador integrado, con su propio
   perfil; los agentes la piden con el MCP `voz` (`mcp.mjs`), y el menú «Voz» del compositor manda la línea `Voz:` que
@@ -176,7 +177,8 @@ Este es el mapa:
   sin NVIDIA), el hilo nuevo lo ofrece arriba.
 - `server/espacio.ts` y `web/src/Espacio.tsx`: Opciones → Espacio en disco. Lo que dejan los videos y no hace falta
   (temporales de Remotion, pedazos de render, `node_modules` repetidos, cachés viejas); lo seguro lo borra solo cada
-  6 horas si nada trabaja. Las skills evitan dejarlo con `espacio.py` y `remotion.cjs` de video-base.
+  6 horas si nada trabaja, y nunca lo de una carpeta en uso. Las skills evitan dejarlo con `espacio.py` y `remotion.cjs`
+  de video-base.
 - `python/procesos/`: lo que las skills corren con el Python de Hermit (transcribir la voz o un video ajeno), lanzado por
   `proceso()` de `hermit.py` o `comun.py`. Con NVIDIA transcribe Whisper, ya cargado en `video-base/scripts/voz_viva.py`
   (ADR 0008); sin ella, Parakeet y `alineador.py` (`parakeet.py` dice cuál y por qué).

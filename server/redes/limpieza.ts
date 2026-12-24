@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { primeraLinea } from '../../shared/errores.ts'
 import { esDeVideo, type Card, type VideoHecho } from '../../shared/types.ts'
-import { folderOf } from '../carpetas.ts'
+import { carpetaDeVideo, folderOf, SE_ESCRIBE, seEscribe } from '../carpetas.ts'
 import { videosPorPartes } from '../piezas.ts'
 import type { Sessions } from '../sessions.ts'
 
@@ -54,17 +54,9 @@ export function limpiezaDeVideos<D>({
       .catch((e) => console.error('redes: no pude liberar espacio:', primeraLinea(e)))
   }
   const mismaRuta = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase()
-  /** Si Hermit escribe sin agente en esa carpeta, dentro de ella o en una que la contiene. */
-  const seEscribe = (carpeta: string) => {
-    const suya = resolve(carpeta).toLowerCase()
-    return escribiendo().some((r) => {
-      const otra = resolve(r).toLowerCase()
-      return otra === suya || otra.startsWith(suya + sep) || suya.startsWith(otra + sep)
-    })
-  }
   /** Un agente o Hermit trabajan en ese estilo, sea en el video que sea. */
   const trabajaEn = (card: Card) =>
-    seEscribe(card.cwd) ||
+    seEscribe(card.cwd, escribiendo()) ||
     sessions
       .list()
       .some((s) => (s.cardId === card.id || mismaRuta(s.cwd, card.cwd)) && (s.running || !!s.background?.length))
@@ -83,11 +75,10 @@ export function limpiezaDeVideos<D>({
       return estilos.has(s.cardId) && (s.running || !!s.background?.length) && !rel.startsWith('..') && !isAbsolute(rel)
     })
   }
-  /** Por qué no se puede mover ese video, si algo trabaja en su carpeta: la de antes de su `out/`. */
+  /** Por qué no se puede mover ese video, si algo trabaja en su carpeta. */
   function enUso(ruta: string): string | undefined {
     if (agenteEn(ruta)) return 'un agente trabaja en su carpeta'
-    if (seEscribe(ruta.split(/[\\/]out[\\/]/)[0]))
-      return 'se está renderizando, exportando o subtitulando un video de su carpeta'
+    if (seEscribe(carpetaDeVideo(ruta), escribiendo())) return SE_ESCRIBE
   }
   async function liberar(card: Card) {
     const ds = destinos()

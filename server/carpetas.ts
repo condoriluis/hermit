@@ -9,8 +9,9 @@ import {
   type Stats,
   statSync
 } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { Archivo, Card, SessionMeta } from '../shared/types.ts'
+import { largo } from './disco.ts'
 import { porVersion } from './tamano-imagen.ts'
 
 /**
@@ -40,6 +41,38 @@ export function folderOf(meta: SessionMeta): string {
   const carpeta = carpetaDe(meta)
   return carpeta ? join(meta.cwd, carpeta) : meta.cwd
 }
+
+/** La ruta de verdad, sin enlaces ni nombres cortos de Windows; si no existe, como está escrita. */
+function deVerdad(ruta: string): string {
+  try {
+    return largo(ruta)
+  } catch {
+    return ruta
+  }
+}
+
+/** Si dos rutas son la misma o una está dentro de la otra, también si a una se llega por un enlace. */
+export function seTocan(a: string, b: string): boolean {
+  const juntas = (x: string, y: string) => {
+    const [p, q] = [`${normal(resolve(x))}/`, `${normal(resolve(y))}/`]
+    return p.startsWith(q) || q.startsWith(p)
+  }
+  return juntas(a, b) || juntas(deVerdad(a), deVerdad(b))
+}
+
+/**
+ * Si Hermit escribe sin agente en esa carpeta, dentro de ella o en una que la contiene. `escribiendo` es la lista de
+ * `server/index.ts` (renders, exports del Editor y subtítulos): todo lo que borra archivos de los videos pregunta aquí.
+ */
+export const seEscribe = (carpeta: string, escribiendo: string[]) => escribiendo.some((r) => seTocan(r, carpeta))
+
+/** Por qué no se borra algo de una carpeta donde `seEscribe`. */
+export const SE_ESCRIBE = 'se está renderizando, exportando o subtitulando un video de su carpeta'
+/** Lo mismo, entero, para la respuesta de lo que se pidió borrar. */
+export const NO_SE_BORRO = `No se borró: ${SE_ESCRIBE}. Espera a que termine.`
+
+/** La carpeta del video al que pertenece un archivo terminado: la de antes de su `out/` o, sin él, donde está. */
+export const carpetaDeVideo = (ruta: string) => /^(.+)[\\/]out[\\/]/.exec(ruta)?.[1] ?? dirname(ruta)
 
 /** Un MP4 que cambió hace menos de esto se sigue escribiendo (un render, una copia): aún no está terminado. */
 const FRESCO = 5000

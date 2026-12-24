@@ -154,6 +154,7 @@ export function EspacioDisco() {
                     {visibles.length
                       ? 'Nada de esto es tuyo: tus videos terminados, tus grabaciones y tus guiones no se tocan.'
                       : 'No hay nada que sobre.'}
+                    {e.motivo ? ` ${e.motivo}` : ''}
                   </span>
                 </div>
               </div>
