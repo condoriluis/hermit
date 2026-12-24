@@ -1743,7 +1743,10 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             if cx > 0.005 or cy > 0.005 or cw < 0.995 or ch < 0.995:
                 crop_f = f"crop=iw*{cw:.4f}:ih*{ch:.4f}:iw*{cx:.4f}:ih*{cy:.4f},"
         queda = f",tpad=stop_mode=clone:stop={pide - cuadros}" if pide > cuadros else ""
-        filtros.append(f"[cv{i}]{crop_f}scale={ancho}:{alto}:force_original_aspect_ratio=increase,crop={ancho}:{alto},setsar=1,fps={fps_salida}{queda}[v_pre{i}]")
+        # Una foto (RGB, o un JPG en BT.601 y rango completo) pasa a YUV con la matriz BT.709 y el rango del video, como la
+        # portada: `hacer_tramo` etiqueta BT.709 sin convertir, y con la matriz de por defecto sus colores se corrían.
+        a_709, yuv = (":out_color_matrix=bt709:out_range=tv", ",format=yuv420p") if meta.get("imagen") else ("", "")
+        filtros.append(f"[cv{i}]{crop_f}scale={ancho}:{alto}:force_original_aspect_ratio=increase{a_709},crop={ancho}:{alto},setsar=1{yuv},fps={fps_salida}{queda}[v_pre{i}]")
         # Color y filtros con soporte de keyframes por fotograma.
         br0 = max(-0.5, min(0.5, float(color_cfg.get("brillo", 0) or 0)))
         ct0 = max(0.5, min(2.0, float(color_cfg.get("contraste", 1) or 1)))
