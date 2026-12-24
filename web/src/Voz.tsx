@@ -17,7 +17,11 @@ import { IDIOMA } from '../../shared/idioma'
 export function useVoz() {
   const [estado, setEstado] = useState<EstadoVoz>()
   const [error, setError] = useState<string>()
-  const recibir = (p: Promise<EstadoVoz>) => p.then((e) => (setEstado(e), setError(undefined)), (e: Error) => setError(e.message))
+  const recibir = (p: Promise<EstadoVoz>) =>
+    p.then(
+      (e) => (setEstado(e), setError(undefined)),
+      (e: Error) => setError(e.message)
+    )
   useEffect(() => void recibir(api('/api/voz')), [])
   useEffect(() => {
     if (!estado?.conectando) return
@@ -44,7 +48,11 @@ export function useVoz() {
     /** Clona tu voz y devuelve el estado nuevo, con ella entre las tuyas. */
     clonar: async (p: ProveedorVoz, nombre: string, audio: File): Promise<EstadoVoz> => {
       const q = new URLSearchParams({ nombre, archivo: audio.name })
-      const r = await fetch(`/api/voz/${p}/clonar?${q}`, { method: 'POST', headers: { 'content-type': audio.type || 'audio/wav' }, body: audio })
+      const r = await fetch(`/api/voz/${p}/clonar?${q}`, {
+        method: 'POST',
+        headers: { 'content-type': audio.type || 'audio/wav' },
+        body: audio
+      })
       const datos = await r.json().catch(() => ({ error: `El servidor respondió ${r.status}` }))
       if (!r.ok) throw new Error(datos.error ?? `El servidor respondió ${r.status}`)
       setEstado(datos)
@@ -88,13 +96,38 @@ const etiqueta = (e: EstadoVoz | undefined, voz: string) => {
  * Fish Audio o ElevenLabs. Sin cuenta de Google, ofrece conectarla. `valor`: la voz elegida, vacía si la mandas tú.
  * La música de fondo va aparte, en el compositor (`SelectorMusica`, `AppNuevo.tsx`).
  */
-export function SelectorVoz({ card, voz, valor, onCambio }: { card: Card; voz: UsoVoz; valor: string; onCambio(voz: string): void }) {
+export function SelectorVoz({
+  card,
+  voz,
+  valor,
+  onCambio
+}: {
+  card: Card
+  voz: UsoVoz
+  valor: string
+  onCambio(voz: string): void
+}) {
   if (card.voz === false) return null
   const e = voz.estado
   const propia = card.voz?.propia ?? 'La mando yo'
   const posible = vozPosible(e, valor)
-  const label = e?.conectando ? `Voz: entra con Google en ${e.navegador}…` : voz.error ? `Voz: ${voz.error}` : posible ? `Voz: ${etiqueta(e, valor)}` : `Voz: ${propia.toLowerCase()}`
-  return <ElegirVoz voz={voz} etiqueta={label} valor={posible ? valor : ''} propia={propia} deshabilitado={!e || e.conectando} onCambio={onCambio} />
+  const label = e?.conectando
+    ? `Voz: entra con Google en ${e.navegador}…`
+    : voz.error
+      ? `Voz: ${voz.error}`
+      : posible
+        ? `Voz: ${etiqueta(e, valor)}`
+        : `Voz: ${propia.toLowerCase()}`
+  return (
+    <ElegirVoz
+      voz={voz}
+      etiqueta={label}
+      valor={posible ? valor : ''}
+      propia={propia}
+      deshabilitado={!e || e.conectando}
+      onCambio={onCambio}
+    />
+  )
 }
 
 /** La última voz que se eligió para generar desde un hilo ya empezado. */
@@ -118,7 +151,10 @@ export function GenerarVoz({ onGenerar }: { onGenerar(texto: string): Promise<vo
   if (!e.cuenta && !conApi)
     return (
       <div className="generar-voz">
-        <span>O que la genere el agente con una voz de AI Studio, gratis con tu cuenta de Google (o con Fish Audio o ElevenLabs, en Opciones → Voz).</span>
+        <span>
+          O que la genere el agente con una voz de AI Studio, gratis con tu cuenta de Google (o con Fish Audio o
+          ElevenLabs, en Opciones → Voz).
+        </span>
         <button className="ghost small" disabled={e.conectando} onClick={voz.conectar}>
           {e.conectando ? `Entra con Google en la ventana de ${e.navegador}…` : 'Conectar con Google'}
         </button>
@@ -128,13 +164,20 @@ export function GenerarVoz({ onGenerar }: { onGenerar(texto: string): Promise<vo
   return (
     <div className="generar-voz">
       <span>O que la genere el agente con una de estas voces:</span>
-      <ElegirVoz voz={voz} etiqueta={valor ? `Voz: ${etiqueta(e, valor)}` : 'Voz'} valor={valor} onCambio={(x) => (localStorage.setItem(ULTIMA, x), setElegida(x))} />
+      <ElegirVoz
+        voz={voz}
+        etiqueta={valor ? `Voz: ${etiqueta(e, valor)}` : 'Voz'}
+        valor={valor}
+        onCambio={(x) => (localStorage.setItem(ULTIMA, x), setElegida(x))}
+      />
       <button
         className="primary small"
         disabled={!valor || mandando}
         onClick={() => {
           setMandando(true)
-          void onGenerar(`No la voy a grabar: genérala tú.\n\n${lineaVoz({}, valor, nombreDeVoz(e, valor))}`).finally(() => setMandando(false))
+          void onGenerar(`No la voy a grabar: genérala tú.\n\n${lineaVoz({}, valor, nombreDeVoz(e, valor))}`).finally(
+            () => setMandando(false)
+          )
         }}
       >
         {mandando ? 'Pidiéndola…' : 'Generar la voz'}
@@ -169,7 +212,15 @@ export function VozOpciones({ voz }: { voz: UsoVoz }) {
               className="acciones"
               label={<span className="estado">{e.cuenta}</span>}
               value=""
-              groups={[{ label: 'Cuenta', options: [{ value: 'conectar', label: 'Volver a conectar' }, { value: 'desconectar', label: 'Desconectar' }] }]}
+              groups={[
+                {
+                  label: 'Cuenta',
+                  options: [
+                    { value: 'conectar', label: 'Volver a conectar' },
+                    { value: 'desconectar', label: 'Desconectar' }
+                  ]
+                }
+              ]}
               onChange={(q) => (q === 'desconectar' ? void voz.desconectar().catch(() => {}) : voz.conectar())}
             />
           ) : (
@@ -180,7 +231,12 @@ export function VozOpciones({ voz }: { voz: UsoVoz }) {
             )
           )}
         </div>
-        {e?.conectando && <p className="muted small fila-extra">Google no deja entrar desde una app. Al entrar en {e.navegador} (la primera vez, AI Studio te pide aceptar sus términos), la ventana se cierra y la sesión pasa sola a Hermit.</p>}
+        {e?.conectando && (
+          <p className="muted small fila-extra">
+            Google no deja entrar desde una app. Al entrar en {e.navegador} (la primera vez, AI Studio te pide aceptar
+            sus términos), la ventana se cierra y la sesión pasa sola a Hermit.
+          </p>
+        )}
         {voz.error && !e?.conectando && <p className="bad small fila-extra">{voz.error}</p>}
       </div>
       {PROVEEDORES.map((p) => (
@@ -195,7 +251,8 @@ const DE: Record<ProveedorVoz, { para: string; llaves: string; ayuda: string }> 
   fish: {
     para: 'Voces naturales en español y la tuya clonada. Gratis hasta el 30 de noviembre de 2026; después, unos 10 centavos de dólar por 6 minutos de voz.',
     llaves: 'https://fish.audio/app/api-keys/',
-    ayuda: 'Crea una cuenta gratis en fish.audio (sin tarjeta) y una llave en «API Keys». Mientras sea gratis, Fish puede usar lo que generes para mejorar su modelo.'
+    ayuda:
+      'Crea una cuenta gratis en fish.audio (sin tarjeta) y una llave en «API Keys». Mientras sea gratis, Fish puede usar lo que generes para mejorar su modelo.'
   },
   elevenlabs: {
     para: 'Voces muy expresivas y la tuya clonada (clonar pide su plan de pago). Gasta los créditos de tu plan: el gratis da 10.000 letras al mes.',
@@ -219,10 +276,12 @@ function ProveedorOpciones({ p, voz }: { p: ProveedorVoz; voz: UsoVoz }) {
   const hacer = (que: string, promesa: Promise<unknown>) => {
     setOcupado(que)
     setError('')
-    return promesa.then(
-      () => true,
-      (x: Error) => (setError(x.message), false)
-    ).finally(() => setOcupado(''))
+    return promesa
+      .then(
+        () => true,
+        (x: Error) => (setError(x.message), false)
+      )
+      .finally(() => setOcupado(''))
   }
   const tuyas = m?.voces.filter((v) => v.propia).length ?? 0
   // Con el plan gratis (ElevenLabs), qué no deja: las de su biblioteca y clonar; y cuántas letras del mes quedan.
@@ -230,7 +289,8 @@ function ProveedorOpciones({ p, voz }: { p: ProveedorVoz; voz: UsoVoz }) {
   const plan = m?.plan?.gratis
     ? [
         'plan gratis',
-        m.plan.letras && `te quedan ${Math.max(0, m.plan.letras.limite - m.plan.letras.usadas).toLocaleString(IDIOMA)} de ${m.plan.letras.limite.toLocaleString(IDIOMA)} letras este mes`,
+        m.plan.letras &&
+          `te quedan ${Math.max(0, m.plan.letras.limite - m.plan.letras.usadas).toLocaleString(IDIOMA)} de ${m.plan.letras.limite.toLocaleString(IDIOMA)} letras este mes`,
         dePago && `${dePago} piden plan de pago`,
         !m.plan.clonar && 'clonar pide plan de pago'
       ].filter(Boolean)
@@ -242,7 +302,11 @@ function ProveedorOpciones({ p, voz }: { p: ProveedorVoz; voz: UsoVoz }) {
         <Logo de={p} nombre={MOTORES[p]} />
         <div className="fila-nombre">
           <strong>{MOTORES[p]}</strong>
-          <span>{m?.llave ? `${m.voces.length} voces en el menú Voz${tuyas ? `, ${tuyas === 1 ? 'una tuya' : `${tuyas} tuyas`}` : ''}` : de.para}</span>
+          <span>
+            {m?.llave
+              ? `${m.voces.length} voces en el menú Voz${tuyas ? `, ${tuyas === 1 ? 'una tuya' : `${tuyas} tuyas`}` : ''}`
+              : de.para}
+          </span>
           {plan.length > 0 && <span className="falta">{plan.join(' · ')}</span>}
         </div>
         {!voz.estado ? null : m?.llave ? (
@@ -284,11 +348,19 @@ function ProveedorOpciones({ p, voz }: { p: ProveedorVoz; voz: UsoVoz }) {
           className="fila-extra"
           onSubmit={(ev) => {
             ev.preventDefault()
-            if (llave.trim()) void hacer('Probando…', voz.llave(p, llave)).then((ok) => ok && (setPegando(false), setLlave('')))
+            if (llave.trim())
+              void hacer('Probando…', voz.llave(p, llave)).then((ok) => ok && (setPegando(false), setLlave('')))
           }}
         >
           <div className="opcion-fila">
-            <input type="password" autoFocus placeholder="Pega tu llave" value={llave} onChange={(ev) => setLlave(ev.target.value)} autoComplete="off" />
+            <input
+              type="password"
+              autoFocus
+              placeholder="Pega tu llave"
+              value={llave}
+              onChange={(ev) => setLlave(ev.target.value)}
+              autoComplete="off"
+            />
             <button className="primary" disabled={!!ocupado || !llave.trim()}>
               {ocupado || 'Guardar'}
             </button>
@@ -311,7 +383,8 @@ function ProveedorOpciones({ p, voz }: { p: ProveedorVoz; voz: UsoVoz }) {
           onSubmit={(ev) => {
             ev.preventDefault()
             const f = archivo.current?.files?.[0]
-            if (f && nombre.trim()) void hacer('Clonando…', voz.clonar(p, nombre.trim(), f)).then((ok) => ok && setClonando(false))
+            if (f && nombre.trim())
+              void hacer('Clonando…', voz.clonar(p, nombre.trim(), f)).then((ok) => ok && setClonando(false))
           }}
         >
           <div className="opcion-fila">
@@ -324,7 +397,10 @@ function ProveedorOpciones({ p, voz }: { p: ProveedorVoz; voz: UsoVoz }) {
               Cancelar
             </button>
           </div>
-          <p className="muted small">Una grabación tuya hablando, de 30 s a un minuto, sin música ni ruido de fondo. La voz queda en tu cuenta de {MOTORES[p]}, privada, y sale en el menú Voz.</p>
+          <p className="muted small">
+            Una grabación tuya hablando, de 30 s a un minuto, sin música ni ruido de fondo. La voz queda en tu cuenta de{' '}
+            {MOTORES[p]}, privada, y sale en el menú Voz.
+          </p>
         </form>
       )}
       {(error || (m?.error && !ocupado)) && <p className="bad small fila-extra">{error || m?.error}</p>}
