@@ -298,3 +298,20 @@ test('una foto de «Mis imágenes» se copia por contenido a imagenes/, y la lim
   writeFileSync(join(galeria, 'texto.txt'), 'hola')
   await assert.rejects(copiarImagenAlProyecto(proyecto, join(galeria, 'texto.txt'), 'Texto'))
 })
+
+test('la copia que solo usa una imagen encima sigue tras abrir el proyecto dos veces; sin ella, se limpia', async () => {
+  const proyecto = temporal()
+  const galeria = temporal()
+  writeFileSync(join(galeria, 'logo.png'), Buffer.from('png del logo'))
+  const logo = await copiarImagenAlProyecto(proyecto, join(galeria, 'logo.png'), 'Logo')
+  const guardar = (imagenes: object[]) =>
+    writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, fuentes: [], imagenes }))
+  guardar([{ id: 'img-1', src: logo.src, desde: 0, hasta: 2, x: 0.5, y: 0.5, ancho: 0.5 }])
+  for (const vez of ['la primera', 'la segunda']) {
+    assert.deepEqual(await limpiarCopias(proyecto), [], vez)
+    assert.ok(existsSync(join(proyecto, logo.src)), vez)
+  }
+  guardar([])
+  assert.deepEqual(await limpiarCopias(proyecto), [logo.src.slice('imagenes/'.length)])
+  assert.ok(!existsSync(join(proyecto, logo.src)))
+})

@@ -10,6 +10,7 @@ import {
   salidaDeAudio,
   type AjusteClip,
   type ClipRecorte,
+  cajaDeImagen,
   calcularPosiciones,
   cambioDeCapa,
   capaCambiada,
@@ -19,6 +20,10 @@ import {
   type LineaEnMp4,
   lineasDeVoz,
   limpiarAudio,
+  enOrdenDeDibujo,
+  type ImagenEncima,
+  largoDelProyecto,
+  normalizarImagenes,
   normalizarSubtitulos,
   normalizarTextos,
   type PistaAudio,
@@ -1655,4 +1660,107 @@ test('el aviso nombra cada escena que no dice lo de su guion', () => {
   assert.equal(con('esc-02'), 'La escena 2 no dice lo que pide su guion')
   assert.equal(con('esc-02', 'esc-11'), 'Las escenas 2 y 11 no dicen lo que pide su guion')
   assert.equal(con('esc-01', 'esc-02', 'esc-11'), 'Las escenas 1, 2 y 11 no dicen lo que pide su guion')
+})
+
+/* ---------- Imágenes encima del video (Spec 15.J1) ---------- */
+
+const LOGO: ImagenEncima = { id: 'img-1', src: 'imagenes/logo.png', desde: 1, hasta: 3, x: 0.5, y: 0.5, ancho: 0.5 }
+
+test('una imagen encima se guarda en sus rangos y sin lo que vale por defecto', () => {
+  assert.deepEqual(
+    normalizarImagenes([
+      { ...LOGO, src: './imagenes\\logo.png', rotacion: 0, opacidad: 1, fadeIn: 0, fadeOut: 0, fila: 0, keyframes: [] }
+    ]),
+    [LOGO]
+  )
+  const keyframes = [{ t: 1, x: 0.1, escala: 2, curva: 'suave', brillo: 0.3 }, { t: 0 }, { x: 1 }]
+  assert.deepEqual(
+    normalizarImagenes({
+      imagenes: [
+        { ...LOGO, x: 9, y: -9, ancho: 0, alto: 0.333333, rotacion: 500, opacidad: -1, fadeIn: 99, fila: 40, keyframes }
+      ]
+    }),
+    [
+      {
+        ...LOGO,
+        x: 2,
+        y: -1,
+        ancho: 0.01,
+        alto: 0.3333,
+        rotacion: 180,
+        opacidad: 0,
+        fadeIn: 10,
+        keyframes: [{ t: 0 }, { t: 1, escala: 2, x: 0.1, curva: 'suave' }],
+        fila: 23
+      }
+    ],
+    'los keyframes, en orden y sin color'
+  )
+  // Sin sus medidas: en el centro, a medio cuadro y lo que dura una foto al insertarse.
+  assert.deepEqual(normalizarImagenes([{ id: 'a', src: 'b.JPG' }]), [
+    { id: 'a', src: 'b.JPG', desde: 0, hasta: hastaAlInsertar('imagen', undefined), x: 0.5, y: 0.5, ancho: 0.5 }
+  ])
+  // Lo que no vale no entra: fuera del proyecto, otro tipo de archivo, sin id o con uno repetido.
+  for (const src of ['/etc/logo.png', '../logo.png', 'C:\\logo.png', 'https://x.y/logo.png', 'clip.mp4', '', 7])
+    assert.deepEqual(normalizarImagenes([{ ...LOGO, src }]), [], String(src))
+  assert.deepEqual(normalizarImagenes([{ ...LOGO, id: '' }, LOGO, { ...LOGO, x: 0 }]), [LOGO])
+  assert.deepEqual(normalizarImagenes(undefined), [])
+  assert.equal(normalizarImagenes(Array.from({ length: 60 }, (_, i) => ({ ...LOGO, id: `i${i}` }))).length, 40)
+})
+
+test('las imágenes encima se guardan y se leen, y sin ninguna el documento es el de antes', () => {
+  const con = serializarRecortes({}, new Set(), [], [], { imagenes: [LOGO] })
+  assert.deepEqual(con.imagenes, [LOGO])
+  assert.deepEqual(normalizarImagenes(JSON.parse(JSON.stringify(con))), [LOGO])
+  assert.deepEqual(serializarRecortes({}, new Set(), [], [], { imagenes: [] }), { version: 2, clips: {} })
+})
+
+test('una imagen de una fila de más abajo va delante; en la misma, la que viene después', () => {
+  const de = (id: string, fila?: number) => ({ ...LOGO, id, ...(fila ? { fila } : {}) })
+  assert.deepEqual(
+    enOrdenDeDibujo([de('abajo', 3), de('arriba'), de('arriba-2'), de('media', 1)]).map((im) => im.id),
+    ['arriba', 'arriba-2', 'media', 'abajo']
+  )
+})
+
+test('la caja de una imagen encima: su centro, su tamaño, su giro y su opacidad en cada momento', () => {
+  const marco = { ancho: 1080, alto: 1920 }
+  const foto = { ancho: 300, alto: 200 }
+  const quieta = { x: 540, y: 960, ancho: 540, alto: 360, rotacion: 0, opacidad: 1 }
+  assert.deepEqual(cajaDeImagen(LOGO, 1, marco, foto), quieta)
+  // Se ve desde `desde` y hasta antes de `hasta`, aunque el tiempo del cuadro no sea exacto.
+  assert.equal(cajaDeImagen(LOGO, 0.99, marco, foto), undefined)
+  assert.equal(cajaDeImagen(LOGO, 3, marco, foto), undefined)
+  assert.equal(cajaDeImagen({ ...LOGO, desde: 0.1, hasta: 0.3 }, 0.1 + 0.2, marco, foto), undefined)
+  assert.ok(cajaDeImagen({ ...LOGO, desde: 0.3 }, 0.1 + 0.2 - 1e-9, marco, foto))
+  // Estirada, no depende del archivo.
+  assert.equal(cajaDeImagen({ ...LOGO, alto: 0.1 }, 1, marco, foto)?.alto, 192)
+  // Los keyframes, en segundos desde que aparece y encima de lo suyo.
+  const movida: ImagenEncima = {
+    ...LOGO,
+    rotacion: 10,
+    opacidad: 0.5,
+    keyframes: [{ t: 0 }, { t: 1, x: 0.1, y: -0.2, escala: 2, rotacion: 80, opacidad: 0.5, curva: 'suave' }]
+  }
+  const p = curvaAnim('suave', 0.5)
+  const medio = cajaDeImagen(movida, 1.5, marco, foto)
+  assert.ok(medio)
+  const cerca = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} y ${b}`)
+  cerca(medio.x, (0.5 + 0.1 * p) * 1080)
+  cerca(medio.y, (0.5 - 0.2 * p) * 1920)
+  cerca(medio.ancho, 540 * (1 + p))
+  cerca(medio.alto, 360 * (1 + p))
+  cerca(medio.rotacion, 10 + 80 * p)
+  cerca(medio.opacidad, 0.5 * (1 - 0.5 * p))
+  // Los fundidos multiplican; uno más largo que la imagen dura lo que ella.
+  const fundida = { ...LOGO, opacidad: 0.8, fadeIn: 1, fadeOut: 9 }
+  cerca(cajaDeImagen(fundida, 1.5, marco, foto)?.opacidad ?? 0, 0.8 * 0.5 * 0.75)
+})
+
+test('sin pista principal, el proyecto dura hasta lo último que suena o se ve, también una imagen encima', () => {
+  const texto = normalizarTextos([{ id: 't', texto: 'Hola', desde: 0, hasta: 2 }])
+  assert.equal(largoDelProyecto(0, {}), 0)
+  assert.equal(largoDelProyecto(0, { textos: texto, imagenes: [LOGO] }), 3)
+  assert.equal(largoDelProyecto(0, { textos: texto, imagenes: [{ ...LOGO, hasta: 1.5 }] }), 2)
+  assert.equal(largoDelProyecto(1.2, { imagenes: [LOGO] }), 1.2, 'con pista principal, manda ella')
 })

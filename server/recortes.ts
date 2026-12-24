@@ -67,7 +67,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { Card, ServerPush } from '../shared/types.ts'
-import { cuerpo, json } from './http.ts'
+import { bytes, cuerpo, json } from './http.ts'
 import { aLaPapelera, guardar } from './disco.ts'
 import { enPiezas, finalDe, folderOf, imagenPieza, servir } from './etapas.ts'
 import { BANDERAS } from './requisitos.ts'
@@ -93,7 +93,9 @@ import {
   salidaDeAudio,
   type PedidoAudio,
   normalizarFormato,
+  largoDelProyecto,
   normalizarFuentes,
+  normalizarImagenes,
   normalizarOrden,
   normalizarRecortes,
   normalizarSubtitulos,
@@ -120,6 +122,7 @@ import {
   type FormatoVideo,
   type LineaEnMp4,
   lineasDeVoz,
+  type ImagenEncima,
   type OverlayTexto,
   type PistaAudio,
   cajasDePiezas,
@@ -171,8 +174,8 @@ type Estado = EstadoRearme
 type Clip = ClipRecorte
 
 /*
- * Los cuerpos de las rutas del Editor que trajo la Spec 15 (portada, voz y proyecto vacío), con esquema y tope como
- * pide la Spec 5 (`cuerpo(req, esquema)`). Lo demás de cada campo lo comprueba su ruta, como antes.
+ * Los cuerpos de las rutas del Editor, con esquema y tope como pide la Spec 5 (`cuerpo(req, esquema)`). El esquema dice
+ * la forma; lo demás de cada campo lo comprueba su ruta, como antes.
  */
 const DONDE = { sesion: z.string().optional(), ruta: z.string().optional(), proyecto: z.string().optional() }
 const PedidoPortada = z.object({ ...DONDE, ajustes: z.unknown().optional() })
@@ -187,6 +190,29 @@ const PedidoNuevo = z.object({
   nombre: z.unknown().optional(),
   formato: z.unknown().optional()
 })
+const PedidoHilo = z.object({ ruta: z.string().optional(), cardId: z.string().optional() })
+const OBJETO = z.record(z.string(), z.unknown())
+/** Guardar, las acciones del agente, un medio de la biblioteca, «Auto», «Rearmar» y «Cancelar». */
+const PedidoEditor = z.object({
+  ...DONDE,
+  cardId: z.string().optional(),
+  recortes: OBJETO.optional(),
+  origen: z.string().optional(),
+  id: z.string().optional(),
+  formato: z.unknown().optional(),
+  exportar: z.unknown().optional(),
+  soloAudio: z.unknown().optional(),
+  audioId: z.unknown().optional(),
+  accion: OBJETO.nullish(),
+  acciones: z.array(OBJETO).nullish()
+})
+/**
+ * Guardar pide `recortes`: sin él se escribiría un proyecto vacío encima del bueno. Dentro cabe cualquier campo, de una
+ * versión vieja o de una que aún no existe: las funciones `normalizar…` guardan lo que conocen y dejan fuera lo demás.
+ */
+const PedidoGuardar = PedidoEditor.extend({ recortes: OBJETO })
+/** El tope de lo que guarda el Editor: un video de horas, con sus subtítulos línea a línea, son pocos MB. */
+const MAX_EDITOR = 16 * 1024 * 1024
 
 /**
  * Un export en curso: el programa que corre ahora (`final.py` o `unir.py`), si se pidió cancelarlo y si ya acabó
@@ -1285,6 +1311,12 @@ async function medioDelProyecto(
   return ruta
 }
 
+/** Las imágenes encima, con `falta` la que ya no tiene su archivo: el Editor la avisa y el export no sale sin ella. */
+const conFalta = (proyecto: string, imagenes: ImagenEncima[]): (ImagenEncima & { falta?: true })[] =>
+  imagenes.map((im) =>
+    statSync(join(proyecto, im.src), { throwIfNoEntry: false })?.isFile() ? im : { ...im, falta: true }
+  )
+
 /** El `nombre` con el que `unir.py` llama al video (`out/<estilo>-<nombre>.mp4`): del mp4 que ya está en `out/`, o la
  *  carpeta del proyecto. */
 function nombreDelVideo(proyecto: string, estilo: string): { nombre: string; video?: string } {
@@ -1438,6 +1470,7 @@ export function recortes(
     let orden: string[] = []
     let ajustes: Record<string, AjusteClip> = {}
     let textos: OverlayTexto[] = []
+    let imagenes: ImagenEncima[] = []
     // Sin la clave en el archivo sigue sin ella: las acciones del agente guardan este documento.
     let subtitulos: SubtituloItem[] | undefined
     let subEstilo: EstiloSubtitulo | undefined
@@ -1456,6 +1489,7 @@ export function recortes(
       ajustes = normalizarRecortes(crudo, nombres, duraciones)
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
       textos = normalizarTextos(crudo)
+      imagenes = normalizarImagenes(crudo)
       subtitulos = subtitulosGuardados(crudo)
       subEstilo = normalizarEstiloSubtitulo(crudo)
       formato = normalizarFormato(crudo)
@@ -1477,6 +1511,7 @@ export function recortes(
     }
     const doc: RecortesDoc = serializarRecortes(ajustes, nombres, audios, orden, {
       textos,
+      imagenes,
       subtitulos,
       subEstilo,
       formato,
@@ -2093,8 +2128,8 @@ export function recortes(
           portada: infoPortada(await portadaDelExport(p.proyecto, p.cardId), consulta)
         })
       }
-      const imagen = await cuerpoCrudo(req, MAX_IMAGEN)
-      if (!imagen?.length) return json(res, 400, { error: 'Sube una imagen de menos de 40 MB.' })
+      const imagen = await bytes(req, { max: MAX_IMAGEN, aviso: 'Sube una imagen de menos de 40 MB.' })
+      if (!imagen.length) return json(res, 400, { error: 'Sube una imagen de menos de 40 MB.' })
       const r = await cambiarPortada(p.proyecto, p.cardId, imagen)
       if ('error' in r) return json(res, r.status, { error: r.error })
       return json(res, 200, { ok: true, portada: infoPortada(r, consulta) })
@@ -2194,7 +2229,7 @@ export function recortes(
     // hilo propio; se le crea uno de su card que ya apunta a la carpeta del proyecto —sin mandar mensaje, así que
     // no gasta agente— y el usuario cae en su pestaña Video con la línea de tiempo y el editor.
     if (esHilo) {
-      const d = await cuerpo<{ ruta?: string; cardId?: string }>(req)
+      const d = await cuerpo(req, PedidoHilo)
       const card = cards().find((c) => c.id === d.cardId)
       const video = resolve(d.ruta ?? '')
       if (!card?.etapas?.length || !enPiezas(cards(), video))
@@ -2240,21 +2275,7 @@ export function recortes(
       ruta = qr || undefined
       proyectoParam = qp || undefined
     } else {
-      const d = await cuerpo<{
-        sesion?: string
-        ruta?: string
-        proyecto?: string
-        recortes?: unknown
-        cardId?: string
-        origen?: unknown
-        id?: unknown
-        formato?: unknown
-        exportar?: unknown
-        soloAudio?: unknown
-        audioId?: unknown
-        accion?: AccionTimeline
-        acciones?: AccionTimeline[]
-      }>(req)
+      const d = await cuerpo(req, esGuardar ? PedidoGuardar : PedidoEditor, { max: MAX_EDITOR })
       sesion = d.sesion || undefined
       ruta = d.ruta || undefined
       proyectoParam = d.proyecto || undefined
@@ -2264,7 +2285,8 @@ export function recortes(
       formatoPeticion = d.formato
       exportarPeticion = d.exportar
       audioPeticion = { soloAudio: d.soloAudio, audioId: d.audioId }
-      if (esAcciones) accionesBody = { accion: d.accion, acciones: d.acciones }
+      // Cada acción la comprueba quien la aplica: aquí solo se sabe que es un objeto.
+      if (esAcciones) accionesBody = { accion: d.accion, acciones: d.acciones } as typeof accionesBody
     }
 
     const p = proyectoDePeticion(sesion, ruta, proyectoParam)
@@ -2408,6 +2430,7 @@ export function recortes(
       let fuentes: RecortesDoc['fuentes']
       let copias: Record<string, AjusteClip> = {}
       let textos: OverlayTexto[] = []
+      let imagenes: ImagenEncima[] = []
       let subtitulos: SubtituloItem[] = []
       let subEstilo: EstiloSubtitulo | undefined
       let formato: FormatoVideo | undefined
@@ -2428,6 +2451,7 @@ export function recortes(
         }
         orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(copias)]))
         textos = normalizarTextos(crudo)
+        imagenes = normalizarImagenes(crudo)
         subtitulos = normalizarSubtitulos(crudo)
         subEstilo = normalizarEstiloSubtitulo(crudo)
         formato = normalizarFormato(crudo)
@@ -2544,6 +2568,7 @@ export function recortes(
           ...(orden.length ? { orden } : {}),
           audios,
           textos,
+          ...(imagenes.length ? { imagenes: conFalta(proyecto, imagenes) } : {}),
           subtitulos,
           ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
           ...(escenasDecl.length ? { escenas: escenasDecl } : {}),
@@ -2575,7 +2600,7 @@ export function recortes(
       return (
         json(res, 200, {
           proyecto,
-          total: Math.round(pos.total * 100) / 100,
+          total: Math.round(largoDelProyecto(pos.total, doc) * 100) / 100,
           orden: doc.orden ?? clipsBase.map((c) => c.nombre),
           clips: clipsBase.map((c) => ({
             nombre: c.nombre,
@@ -2597,6 +2622,7 @@ export function recortes(
           })),
           audios: doc.audios ?? [],
           textos: doc.textos ?? [],
+          ...(doc.imagenes ? { imagenes: conFalta(proyecto, doc.imagenes) } : {}),
           // Los que quema el export, en segundos de salida: sin guardar, los automáticos (`subtitulosAuto`).
           subtitulos: linea.subtitulos,
           ...(linea.auto ? { subtitulosAuto: true } : {}),
@@ -2772,7 +2798,7 @@ export function recortes(
         json(res, 200, {
           ok: true,
           resultados,
-          total: Math.round(pos.total * 100) / 100,
+          total: Math.round(largoDelProyecto(pos.total, docActual) * 100) / 100,
           ...(renderResp ? { render: renderResp } : {})
         }),
         true
@@ -2804,6 +2830,8 @@ export function recortes(
       // lectura: una que llegue cambiada, o sin su marca `ref` pero con el id de una capa declarada, tampoco se guarda.
       const declarados = textosDeclarados(proyecto)
       const textos = normalizarTextos(payload).filter((t) => !t.ref && !declarados.has(t.id))
+      // Las imágenes encima: las que manda el Editor si las manda, o las que ya tenía el proyecto (como las fuentes).
+      const imagenes = normalizarImagenes('imagenes' in payload ? payload : recortesCrudos(proyecto))
       // Lo cambiado en las capas editables del estilo va a la edición del video (`public/edicion.json`), que su render
       // lee: no a `recortes.json`, que quemaría la capa otra vez encima.
       const { textos: filas, subtitulos: lineas } = payload as { textos?: unknown; subtitulos?: unknown }
@@ -2841,6 +2869,7 @@ export function recortes(
             pistaAudio,
             audioPistas,
             textos,
+            imagenes,
             subtitulos,
             subEstilo,
             fuentes
@@ -3059,24 +3088,6 @@ function escalarPortada(imagen: Buffer, vertical: boolean, jpg: boolean): Promis
     proc.on('error', () => listo(null))
     proc.on('close', (codigo) => listo(codigo === 0 && trozos.length ? Buffer.concat(trozos) : null))
     proc.stdin.end(imagen)
-  })
-}
-
-/** El cuerpo crudo de una petición, o `null` si pasa de `max` o se corta. */
-function cuerpoCrudo(req: IncomingMessage, max: number): Promise<Buffer | null> {
-  return new Promise((listo) => {
-    const trozos: Buffer[] = []
-    let bytes = 0
-    req.on('data', (t: Buffer) => {
-      bytes += t.length
-      if (bytes <= max) trozos.push(t)
-      else {
-        req.destroy()
-        listo(null)
-      }
-    })
-    req.on('end', () => listo(Buffer.concat(trozos)))
-    req.on('error', () => listo(null))
   })
 }
 

@@ -645,6 +645,8 @@ export type RecortesDoc = {
   orden?: string[]
   audios?: PistaAudio[]
   textos?: OverlayTexto[]
+  /** Las imágenes encima del video (Spec 15.J1), detrás de los textos y los subtítulos. */
+  imagenes?: ImagenEncima[]
   subtitulos?: SubtituloItem[]
   subEstilo?: EstiloSubtitulo
   formato?: FormatoVideo
@@ -2066,6 +2068,7 @@ export function serializarRecortes(
     pistaAudio?: EstadoPista
     audioPistas?: Record<string, EstadoPistaAudio>
     textos?: OverlayTexto[]
+    imagenes?: ImagenEncima[]
     subtitulos?: SubtituloItem[]
     subEstilo?: EstiloSubtitulo
     /** Las fuentes declaradas: sin ellas, el documento no lleva la clave (un proyecto de antes queda igual). */
@@ -2092,6 +2095,7 @@ export function serializarRecortes(
   const pa = normalizarEstadoPista(meta?.pistaAudio)
   const aps = normalizarAudioPistas(meta?.audioPistas)
   const txts = meta?.textos?.length ? normalizarTextos(meta.textos) : []
+  const imgs = normalizarImagenes(meta?.imagenes)
   const subs = meta?.subtitulos?.length ? normalizarSubtitulos(meta.subtitulos) : []
   const subEst = normalizarEstiloSubtitulo(meta?.subEstilo)
   const exp = normalizarExport(meta?.exportar)
@@ -2102,6 +2106,7 @@ export function serializarRecortes(
     ...(ord.length ? { orden: ord } : {}),
     ...(aud.length ? { audios: aud } : {}),
     ...(txts.length ? { textos: txts } : {}),
+    ...(imgs.length ? { imagenes: imgs } : {}),
     // `subtitulos` se conserva aunque venga vacío si el campo existía en la entrada: [] explícito = «sin
     // subtítulos» (el export no los regenera); la clave ausente = auto desde la transcripción.
     ...(meta?.subtitulos !== undefined ? { subtitulos: subs } : {}),
@@ -2739,6 +2744,186 @@ export function interpolarTransform(
     saturacion: campo('saturacion'),
     intensidad: campo('intensidad')
   }
+}
+
+/* ---------- Imágenes encima del video (Spec 15.J1) ---------- */
+
+/**
+ * Una imagen encima del video, detrás de los textos y los subtítulos. Tapa también las transiciones: se ve en segundos
+ * de salida. `unir.py` la dibuja con la cuenta de `cajaDeImagen`.
+ */
+export type ImagenEncima = {
+  id: string
+  /** Su archivo, relativo a la carpeta del proyecto (`rutaDeFuente`). */
+  src: string
+  desde: number
+  hasta: number
+  /** Su centro, en partes del cuadro. */
+  x: number
+  y: number
+  /** En partes del ancho del cuadro. */
+  ancho: number
+  /** En partes del alto del cuadro, solo si se estiró; sin él, la proporción del archivo. */
+  alto?: number
+  /** En grados, a la derecha. */
+  rotacion?: number
+  opacidad?: number
+  fadeIn?: number
+  fadeOut?: number
+  /** Los de los clips, en segundos desde `desde` y encima de lo de arriba: `x` e `y` se suman (en partes del cuadro), la
+   *  escala y la opacidad multiplican y la rotación se suma. Sin los campos de color. */
+  keyframes?: KeyframeTransform[]
+  /** Su fila: la 0 es la de arriba. Una fila de más abajo va delante; en la misma, la que viene después en la lista. */
+  fila?: number
+  nombre?: string
+}
+
+/** Lo que vale cada campo de una imagen encima, de menos a más: los comparten el Editor, el agente y `unir.py`. */
+export const RANGOS_IMAGEN = {
+  x: [-1, 2],
+  y: [-1, 2],
+  ancho: [0.01, 4],
+  alto: [0.01, 4],
+  rotacion: [-180, 180],
+  opacidad: [0, 1],
+  fadeIn: [0, 10],
+  fadeOut: [0, 10],
+  fila: [0, 23]
+} as const satisfies Partial<Record<keyof ImagenEncima, readonly [number, number]>>
+/** Lo que vale cada campo de un keyframe de posición (los topes de `limpiarAjuste`). */
+export const RANGOS_KEYFRAME = {
+  x: [-1, 1],
+  y: [-1, 1],
+  escala: [0.2, 3],
+  rotacion: [-180, 180],
+  opacidad: [0, 1]
+} as const satisfies Partial<Record<keyof KeyframeTransform, readonly [number, number]>>
+/** Lo menos que se ve una imagen encima, en segundos, y cuántas caben. */
+export const MIN_IMAGEN = 0.1
+export const TOPE_IMAGENES = 40
+/** El ancho de una imagen encima que no lo dice: medio cuadro. */
+export const ANCHO_IMAGEN = 0.5
+/** Con cuántos decimales se guarda cada campo: la posición y el tamaño, sin saltos de un píxel ni en 4K. */
+const DECIMALES_IMAGEN = { x: 4, y: 4, ancho: 4, alto: 4, rotacion: 1, opacidad: 2, fadeIn: 2, fadeOut: 2, fila: 0 }
+
+/** Los keyframes que puede llevar una imagen encima: los de un clip, sin sus campos de color. */
+export function normalizarKeyframesImagen(crudo: unknown): KeyframeTransform[] {
+  return (limpiarAjuste({ keyframes: crudo })?.keyframes ?? []).map(
+    ({ brillo: _b, contraste: _c, saturacion: _s, intensidad: _i, ...k }) => k
+  )
+}
+
+/**
+ * Las imágenes encima de un documento (o de una lista): con archivo dentro del proyecto, cada campo en su rango
+ * (`RANGOS_IMAGEN`) y sin repetir id. Lo que vale lo de por defecto no se guarda.
+ */
+export function normalizarImagenes(crudo: unknown): ImagenEncima[] {
+  const doc = crudo as { imagenes?: unknown } | undefined | null
+  const lista = Array.isArray(crudo) ? crudo : Array.isArray(doc?.imagenes) ? doc.imagenes : []
+  const out: ImagenEncima[] = []
+  for (const v of lista) {
+    if (!v || typeof v !== 'object' || out.length >= TOPE_IMAGENES) continue
+    const o = v as Record<string, unknown>
+    const src = rutaDeFuente(o.src)
+    if (!src || !EXT_IMAGEN.includes(extension(src))) continue
+    if (typeof o.id !== 'string' || !ID_FUENTE.test(o.id) || out.some((x) => x.id === o.id)) continue
+    const campo = (k: keyof typeof RANGOS_IMAGEN): number | undefined => {
+      const n = num(o[k])
+      const m = 10 ** DECIMALES_IMAGEN[k]
+      const [min, max] = RANGOS_IMAGEN[k]
+      return Number.isFinite(n) ? clamp(Math.round(n * m) / m, min, max) : undefined
+    }
+    /** El campo si lo lleva y no vale `defecto`. */
+    const opcional = (k: 'alto' | 'rotacion' | 'opacidad' | 'fadeIn' | 'fadeOut' | 'fila', defecto?: number) => {
+      const n = campo(k)
+      return n === undefined || n === defecto ? {} : { [k]: n }
+    }
+    const desde = r2(Math.max(0, num(o.desde) || 0))
+    const hasta = Number.isFinite(num(o.hasta)) ? num(o.hasta) : desde + SEGUNDOS_VIDEO.porDefecto
+    const keyframes = normalizarKeyframesImagen(o.keyframes)
+    const nombre = typeof o.nombre === 'string' ? o.nombre.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+    out.push({
+      id: o.id,
+      src,
+      desde,
+      hasta: r2(Math.max(desde + MIN_IMAGEN, hasta)),
+      x: campo('x') ?? 0.5,
+      y: campo('y') ?? 0.5,
+      ancho: campo('ancho') ?? ANCHO_IMAGEN,
+      ...opcional('alto'),
+      ...opcional('rotacion', 0),
+      ...opcional('opacidad', 1),
+      ...opcional('fadeIn', 0),
+      ...opcional('fadeOut', 0),
+      ...(keyframes.length ? { keyframes } : {}),
+      ...opcional('fila', 0),
+      ...(nombre ? { nombre } : {})
+    })
+  }
+  return out
+}
+
+/** Las imágenes encima en el orden en que se dibujan, de atrás hacia delante: por fila (la de más abajo, delante) y, en
+ *  la misma, como están en la lista. */
+export const enOrdenDeDibujo = (imagenes: ImagenEncima[]): ImagenEncima[] =>
+  [...imagenes].sort((a, b) => (a.fila ?? 0) - (b.fila ?? 0))
+
+/** Dónde se dibuja una imagen encima en un momento, en píxeles del cuadro. */
+export type CajaDeImagen = {
+  /** Su centro. */
+  x: number
+  y: number
+  ancho: number
+  alto: number
+  /** En grados, a la derecha, desde su centro. */
+  rotacion: number
+  opacidad: number
+}
+
+/**
+ * Dónde y cómo se ve una imagen encima en el segundo `t` de la salida, o `undefined` si no se ve (antes de `desde`, o
+ * desde `hasta`). `marco` es el cuadro y `archivo`, la imagen como se ve (una foto girada por su EXIF, ya girada). Los
+ * fundidos son lineales y multiplican a la opacidad. Es la cuenta de `unir.py`: la vista previa dibuja con ella.
+ */
+export function cajaDeImagen(
+  im: ImagenEncima,
+  t: number,
+  marco: { ancho: number; alto: number },
+  archivo: { ancho: number; alto: number }
+): CajaDeImagen | undefined {
+  // Un cuadro cae en su borde aunque su tiempo (n / fps) no sea exacto.
+  const dur = im.hasta - im.desde
+  const s = t - im.desde
+  if (s < -1e-6 || s >= dur - 1e-6) return undefined
+  const k = interpolarTransform(im.keyframes, s, undefined, dur)
+  const fundido = (fade: number | undefined, pasado: number) => (fade ? clamp(pasado / Math.min(fade, dur), 0, 1) : 1)
+  const ancho = im.ancho * marco.ancho
+  const alto = im.alto === undefined ? (ancho * archivo.alto) / archivo.ancho : im.alto * marco.alto
+  return {
+    x: (im.x + k.x) * marco.ancho,
+    y: (im.y + k.y) * marco.alto,
+    ancho: ancho * k.escala,
+    alto: alto * k.escala,
+    rotacion: (im.rotacion ?? 0) + k.rotacion,
+    opacidad: (im.opacidad ?? 1) * k.opacidad * fundido(im.fadeIn, s) * fundido(im.fadeOut, dur - s)
+  }
+}
+
+/**
+ * Lo que dura el proyecto: su pista principal (`total`, el de `calcularPosiciones`) o, sin ella, hasta el final de lo
+ * último que suena o se ve, como `fin_de_lo_demas` de `unir.py`. Un audio sin `fin` no cuenta: su largo lo sabe el export.
+ */
+export function largoDelProyecto(
+  total: number,
+  doc: Pick<RecortesDoc, 'audios' | 'textos' | 'imagenes' | 'subtitulos'>
+): number {
+  if (total > 0) return total
+  return Math.max(
+    0,
+    ...(doc.audios ?? []).filter((a) => a.fin > a.inicio).map((a) => a.en + durPista(a)),
+    ...[...(doc.textos ?? []), ...(doc.imagenes ?? [])].map((x) => x.hasta),
+    ...(doc.subtitulos ?? []).map((s) => s.fin)
+  )
 }
 
 /* ---------- La pista de subtítulos: una fuente, anclada al clip (Spec 15.E) ---------- */

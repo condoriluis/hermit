@@ -172,3 +172,20 @@ test('deshacer cubre las líneas de voz en el mismo orden que las ediciones de l
   st = editorClipsReducer(st, { type: 'SELECCIONAR', seleccion: { tipo: 'voz', clip: 'esc-01', indice: 0 } })
   assert.deepEqual(st.seleccion, { tipo: 'voz', clip: 'esc-01', indice: 0 })
 })
+
+test('deshacer cubre las imágenes encima, y sin ninguna la foto es la de antes', () => {
+  const im = { id: 'img-1', src: 'imagenes/logo.png', desde: 0, hasta: 2, x: 0.5, y: 0.5, ancho: 0.5 }
+  assert.equal(claveSnapshot({ ...snapBase(), imagenes: [] }), claveSnapshot(snapBase()))
+  let st = editorClipsReducer(estadoInicialEditor(), { type: 'INIT', proyecto: '/tmp/p1', snapshot: snapBase() })
+  st = editorClipsReducer(st, { type: 'MUTAR', fn: (p) => ({ ...p, imagenes: [im] }) })
+  st = editorClipsReducer(st, { type: 'MUTAR', fn: (p) => ({ ...p, imagenes: [{ ...im, x: 0.2 }] }) })
+  assert.equal(st.undo.length, 2)
+  assert.notEqual(claveSnapshot(st.present), st.savedKey)
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.deepEqual(st.present.imagenes, [im])
+  st = editorClipsReducer(st, { type: 'UNDO' })
+  assert.equal(st.present.imagenes, undefined)
+  assert.equal(claveSnapshot(st.present), st.savedKey)
+  st = editorClipsReducer(st, { type: 'REDO' })
+  assert.deepEqual(st.present.imagenes, [im])
+})

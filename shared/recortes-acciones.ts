@@ -3,11 +3,11 @@
  * Comparte exactamente las mismas reglas de normalización/serialización que la UI (`shared/recortes.ts`).
  */
 import {
+  ANIMACIONES_CLIP,
   anclarSubtitulo,
   audioAlInsertar,
   ajusteBase,
   ajusteDe,
-  ANIMACIONES_CLIP,
   animacionesQueChocan,
   aplicarAnimacion,
   calcularPosiciones,
@@ -23,9 +23,16 @@ import {
   quitarAnimacion,
   retemporizarAnimacion,
   hastaAlInsertar,
+  type ImagenEncima,
   idDeFuenteNueva,
+  MIN_IMAGEN,
   normalizarFuentes,
+  normalizarImagenes,
+  normalizarKeyframesImagen,
+  RANGOS_IMAGEN,
+  RANGOS_KEYFRAME,
   rutaDeFuente,
+  TOPE_IMAGENES,
   topeDeFuente,
   editarLineaVoz,
   durPista,
@@ -71,6 +78,7 @@ import {
   type SubtituloItem,
   type VocesProyecto
 } from './recortes.ts'
+import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 import type { ParamsAnim } from './subtitulos.ts'
 
 export { fuentesDelDoc }
@@ -91,7 +99,9 @@ export type AccionTimeline =
   | {
       idempotencyKey?: string
       tipo: 'trim'
-      clipId: string
+      clipId?: string
+      /** Una imagen encima (Spec 15.J1): `desde` y `hasta` son sus bordes, en segundos de salida. */
+      imagenId?: string
       desde?: number
       hasta?: number
       quitar?: [number, number]
@@ -107,6 +117,8 @@ export type AccionTimeline =
       inicio?: number
       fin?: number
       textoId?: string
+      /** Una imagen encima: `desde` la lleva a ese segundo, con lo que dura. */
+      imagenId?: string
       desde?: number
       hasta?: number
     }
@@ -117,6 +129,7 @@ export type AccionTimeline =
       corteEn?: number
       audioId?: string
       textoId?: string
+      imagenId?: string
       ripple?: boolean
     }
   | {
@@ -192,7 +205,9 @@ export type AccionTimeline =
   | {
       idempotencyKey?: string
       tipo: 'setKeyframes'
-      clipId: string
+      clipId?: string
+      /** Una imagen encima: sus keyframes van en segundos desde que aparece, sin los de color. */
+      imagenId?: string
       keyframes: KeyframeTransform[]
     }
   | {
@@ -239,15 +254,17 @@ export type AccionTimeline =
   | {
       idempotencyKey?: string
       tipo: 'addMedia'
-      /** Un video o una imagen de la pista principal (una fuente declarada, Spec 15.H) o un audio. */
-      medio: 'video' | 'imagen' | 'audio'
+      /** Un video o una imagen de la pista principal (una fuente declarada, Spec 15.H), un audio, o una imagen encima
+       *  del video (Spec 15.J1). */
+      medio: 'video' | 'imagen' | 'audio' | 'imagenSuperpuesta'
       /** El archivo, dentro de la carpeta del proyecto: relativo a ella (el servidor pasa a relativa una absoluta). */
       ruta: string
       /** Video o imagen: su lugar en la pista principal (desde 0). Sin él ni `en`, al final. */
       indice?: number
-      /** Video o imagen: entra en la unión que empieza en ese segundo o después. Audio: dónde suena (0 sin él). */
+      /** Video o imagen: entra en la unión que empieza en ese segundo o después. Audio o imagen encima: desde
+       *  dónde suena o se ve (0 sin él). */
       en?: number
-      /** Lo que dura: una imagen, `SEGUNDOS_VIDEO.porDefecto` sin ella; un video o un audio, su largo entero. */
+      /** Lo que dura: una imagen (también encima), `SEGUNDOS_VIDEO.porDefecto` sin ella; un video o un audio, su largo entero. */
       duracion?: number
     }
   | {
@@ -262,6 +279,12 @@ export type AccionTimeline =
       /** Lo que cambia del estilo; lo demás queda. */
       estilo: EstiloSubtitulo
     }
+  | ({ idempotencyKey?: string; tipo: 'setImage'; imagenId: string } & AjusteImagen)
+
+/** Lo que `setImage` cambia de una imagen encima; lo demás queda. `alto: null` le devuelve la proporción de su archivo. */
+export type AjusteImagen = Partial<Record<Exclude<keyof typeof RANGOS_IMAGEN, 'alto'>, number>> & {
+  alto?: number | null
+}
 
 export const TIPOS_ACCION = new Set<string>([
   'split',
@@ -284,7 +307,8 @@ export const TIPOS_ACCION = new Set<string>([
   'regenVoiceLine',
   'addMedia',
   'setSubtitles',
-  'setSubtitleStyle'
+  'setSubtitleStyle',
+  'setImage'
 ])
 
 /**
@@ -328,7 +352,7 @@ export type ResultadoAccion = {
   voces?: VocesProyecto
   /** `regenVoiceLine`: la línea que el servidor regenera (`voz_tts.py linea`). */
   regenerarVoz?: { clip: string; indice: number }
-  /** `addMedia`: el id de lo que añadió (la fuente o el audio), para las acciones que siguen. */
+  /** `addMedia`: el id de lo que añadió (la fuente, el audio o la imagen encima), para las acciones que siguen. */
   id?: string
 }
 
@@ -362,6 +386,7 @@ function guardarSnapshot(
   audios: PistaAudio[],
   extras: {
     textos?: OverlayTexto[]
+    imagenes?: ImagenEncima[]
     subtitulos?: SubtituloItem[]
     subEstilo?: EstiloSubtitulo
     formato?: FormatoVideo
@@ -676,6 +701,57 @@ function transicionPedida(
   return { ...pedida, params: transicionParams }
 }
 
+/** El tramo nuevo de una imagen encima, en segundos de salida: lo que no se pide queda; uno imposible se niega. */
+function tramoDeImagen(im: { desde: number; hasta: number }, pedido: { desde?: number; hasta?: number }) {
+  const { desde = im.desde, hasta = im.hasta } = pedido
+  if (pedido.desde === undefined && pedido.hasta === undefined) throw new Error('Falta `desde` o `hasta`, en segundos.')
+  if (!(num(desde) >= 0) || !(num(hasta) - desde >= MIN_IMAGEN - 1e-6))
+    throw new Error(
+      `La imagen no puede ir de ${desde} a ${hasta} s: empieza en 0 o después y dura al menos ${MIN_IMAGEN} s.`
+    )
+  return { desde, hasta }
+}
+
+/** Lo que `setImage` cambia, comprobado: un campo que no es de una imagen o un valor fuera de su rango se niega. */
+function ajusteDeImagen(accion: object): Partial<ImagenEncima> {
+  const { tipo: _t, imagenId: _i, idempotencyKey: _k, ...pedido } = accion as Record<string, unknown>
+  const campos = Object.keys(RANGOS_IMAGEN)
+  if (!Object.keys(pedido).length) throw new Error(`\`setImage\` cambia ${campos.join(', ')}: falta alguno.`)
+  for (const [k, v] of Object.entries(pedido)) {
+    const rango = campos.includes(k) ? RANGOS_IMAGEN[k as keyof typeof RANGOS_IMAGEN] : undefined
+    if (!rango) throw new Error(`\`setImage\` no cambia \`${k}\`: cambia ${campos.join(', ')}.`)
+    if (k === 'alto' && v === null) continue
+    if (!(num(v) >= rango[0] && num(v) <= rango[1]))
+      throw new Error(
+        `\`${k}\` no vale ${JSON.stringify(v)}: va de ${rango[0]} a ${rango[1]}${k === 'alto' ? ', o null para la proporción del archivo' : ''}.`
+      )
+  }
+  return pedido
+}
+
+/** Los keyframes de una imagen encima, comprobados: uno sin su segundo, con un campo que no lleva o con un valor fuera de
+ *  su rango se niega. */
+function keyframesDeImagen(pedidos: unknown): KeyframeTransform[] {
+  const campos = ['t', ...Object.keys(RANGOS_KEYFRAME), 'curva', 'grupo']
+  if (!Array.isArray(pedidos)) throw new Error(`Falta \`keyframes\`: una lista de {${campos.join(', ')}}.`)
+  const curvas = CURVAS_ANIM.map((c) => c.id as string)
+  const grupos = ANIMACIONES_CLIP.map((a) => a.id as string)
+  for (const k of pedidos as (Record<string, unknown> | null)[]) {
+    if (!(num(k?.t) >= 0)) throw new Error('Cada keyframe necesita `t`: segundos desde que aparece la imagen.')
+    for (const [c, v] of Object.entries(k ?? {})) {
+      if (!campos.includes(c))
+        throw new Error(`Un keyframe de una imagen no lleva \`${c}\`: lleva ${campos.join(', ')}.`)
+      const rango = c in RANGOS_KEYFRAME ? RANGOS_KEYFRAME[c as keyof typeof RANGOS_KEYFRAME] : undefined
+      if (rango && !(num(v) >= rango[0] && num(v) <= rango[1]))
+        throw new Error(`\`${c}\` de un keyframe no vale ${JSON.stringify(v)}: va de ${rango[0]} a ${rango[1]}.`)
+      const vale = c === 'curva' ? curvas : c === 'grupo' ? grupos : undefined
+      if (vale && !vale.includes(v as string))
+        throw new Error(`\`${c}\` de un keyframe no vale ${JSON.stringify(v)}: vale ${vale.join(', ')}.`)
+    }
+  }
+  return normalizarKeyframesImagen(pedidos)
+}
+
 /** Lo que se pide de una animación de clip además de cuál: lo que dura, o quitarla. */
 export type CambioAnimacion = { dur?: number; quitar?: boolean }
 
@@ -747,6 +823,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
   )
   let audios = normalizarAudios(estado.doc)
   let textos = [...(estado.doc.textos ?? [])]
+  let imagenes = normalizarImagenes(estado.doc)
   let formato = estado.doc.formato
   let exportar = estado.doc.exportar
   let fuentes = normalizarFuentes(estado.doc)
@@ -756,6 +833,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
   const emitir = (cambiado: boolean, detalle: string, render?: ResultadoAccion['render']): ResultadoAccion => ({
     doc: guardarSnapshot(clipsBase, ajustes, orden, audios, {
       textos,
+      imagenes,
       subtitulos,
       subEstilo,
       formato,
@@ -769,6 +847,14 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
     detalle,
     ...(render ? { render } : {})
   })
+  /** Cambia la imagen encima `id` y dice si cambió algo. */
+  const cambiarImagen = (id: string, cambio: (im: ImagenEncima) => ImagenEncima, detalle: string) => {
+    const antes = imagenes.find((im) => im.id === id)
+    if (!antes) throw new Error(`No existe la imagen encima «${id}».`)
+    const [nueva] = normalizarImagenes([cambio(antes)])
+    imagenes = imagenes.map((im) => (im === antes ? nueva : im))
+    return emitir(JSON.stringify(nueva) !== JSON.stringify(antes), detalle)
+  }
 
   switch (accion.tipo) {
     case 'split': {
@@ -808,6 +894,13 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
     }
 
     case 'trim': {
+      if (accion.imagenId)
+        return cambiarImagen(
+          accion.imagenId,
+          (im) => ({ ...im, ...tramoDeImagen(im, accion) }),
+          `Recorte en ${accion.imagenId}`
+        )
+      if (!accion.clipId) throw new Error('`trim` requiere `clipId` o `imagenId`.')
       const { clipBase, ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
       // Una imagen no tiene tope: recortarla o alargarla solo cambia su `hasta`.
       const tope = topeDeFuente(clipBase)
@@ -872,6 +965,17 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         textos[idx] = { ...prev, desde, hasta }
         return emitir(!igual, `Movido texto ${accion.textoId} (${desde}..${hasta}s)`)
       }
+      if (accion.imagenId) {
+        const { imagenId, desde } = accion
+        if (accion.hasta !== undefined)
+          throw new Error('`move` lleva la imagen con lo que dura: para cambiar su `hasta`, `trim`.')
+        if (desde === undefined) throw new Error('`move` de una imagen necesita `desde`: su segundo nuevo.')
+        return cambiarImagen(
+          imagenId,
+          (im) => ({ ...im, ...tramoDeImagen(im, { desde, hasta: num(desde) + im.hasta - im.desde }) }),
+          `Movida imagen ${imagenId} a ${desde}s`
+        )
+      }
       if (accion.clipId) {
         const { ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
         let cambio = false
@@ -898,7 +1002,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         }
         return emitir(cambio, `Movido clip ${accion.clipId}`)
       }
-      throw new Error('`move` requiere `clipId`, `audioId` o `textoId`.')
+      throw new Error('`move` requiere `clipId`, `audioId`, `textoId` o `imagenId`.')
     }
 
     case 'delete': {
@@ -911,6 +1015,11 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         const antes = textos.length
         textos = textos.filter((t) => t.id !== accion.textoId)
         return emitir(textos.length !== antes, `Eliminado texto ${accion.textoId}`)
+      }
+      if (accion.imagenId) {
+        const antes = imagenes.length
+        imagenes = imagenes.filter((im) => im.id !== accion.imagenId)
+        return emitir(imagenes.length !== antes, `Eliminada imagen ${accion.imagenId}`)
       }
       if (accion.clipId) {
         const { clipBase, ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
@@ -1192,6 +1301,15 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
     }
 
     case 'setKeyframes': {
+      if (accion.imagenId) {
+        const keyframes = keyframesDeImagen(accion.keyframes)
+        return cambiarImagen(
+          accion.imagenId,
+          (im) => ({ ...im, keyframes }),
+          `Keyframes en ${accion.imagenId} (${keyframes.length})`
+        )
+      }
+      if (!accion.clipId) throw new Error('`setKeyframes` requiere `clipId` o `imagenId`.')
       const { clipBase, ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
       const temp = limpiarAjuste({ ...ajuste, keyframes: accion.keyframes }, topeDeFuente(clipBase))
       const nextKfs = temp?.keyframes ?? []
@@ -1268,8 +1386,23 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         audios = [...audios, pista]
         return { ...emitir(true, `Audio añadido ${pista.id} (${pista.en} s)`), id: pista.id }
       }
+      if (accion.medio === 'imagenSuperpuesta') {
+        if (imagenes.length >= TOPE_IMAGENES) throw new Error(`Caben ${TOPE_IMAGENES} imágenes encima del video.`)
+        let i = 1
+        while (imagenes.some((im) => im.id === `img-${i}`)) i++
+        const id = `img-${i}`
+        const desde = accion.en ?? 0
+        const tramo = tramoDeImagen(
+          { desde: 0, hasta: 0 },
+          { desde, hasta: num(desde) + (accion.duracion ?? SEGUNDOS_VIDEO.porDefecto) }
+        )
+        const [im] = normalizarImagenes([{ id, src: ruta, ...tramo, nombre: nombre.replace(/\.[^.]+$/, '') }])
+        if (!im) throw new Error(`«${nombre}» no es una imagen (${EXT_IMAGEN.join(', ')}).`)
+        imagenes = [...imagenes, im]
+        return { ...emitir(true, `Imagen encima añadida ${id} (${im.desde}..${im.hasta} s)`), id }
+      }
       if (accion.medio !== 'video' && accion.medio !== 'imagen')
-        throw new Error('`addMedia` requiere `medio`: «video», «imagen» o «audio».')
+        throw new Error('`addMedia` requiere `medio`: «video», «imagen», «audio» o «imagenSuperpuesta».')
       const medio = accion.medio
       const [fuente] = normalizarFuentes([{ id: 'nueva', ruta, tipo: medio }]) ?? []
       if (!fuente)
@@ -1306,6 +1439,15 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       }
       orden = [...orden.slice(0, lugar), id, ...orden.slice(lugar)]
       return { ...emitir(true, `${medio === 'imagen' ? 'Imagen' : 'Video'} añadido ${id} (${hasta} s)`), id }
+    }
+
+    case 'setImage': {
+      const cambio = ajusteDeImagen(accion)
+      return cambiarImagen(
+        accion.imagenId,
+        (im) => ({ ...im, ...cambio }),
+        `Imagen ${accion.imagenId}: ${Object.keys(cambio).join(', ')}`
+      )
     }
 
     case 'setCover': {
