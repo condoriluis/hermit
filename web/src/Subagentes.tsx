@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
-import { duration, ESTADO_SUBAGENTE, lineaDeSubagente, modeloDeSubagente, type EstadoSubagente, type Subagente } from './items'
+import {
+  duration,
+  ESTADO_SUBAGENTE,
+  lineaDeSubagente,
+  modeloDeSubagente,
+  type EstadoSubagente,
+  type Subagente
+} from './items'
 import { Logo } from './Logos'
 
 /**
@@ -31,11 +38,23 @@ function Tiempo({ desde, hasta, vivo }: { desde?: number; hasta?: number; vivo: 
   return desde && fin ? <>{duration(fin - desde)}</> : null
 }
 
-export function FilaSubagente({ s, proveedor, onAbrir }: { s: Subagente; proveedor: string; onAbrir(id: string): void }) {
+export function FilaSubagente({
+  s,
+  proveedor,
+  onAbrir
+}: {
+  s: Subagente
+  proveedor: string
+  onAbrir(id: string): void
+}) {
   const linea = lineaDeSubagente(s)
   const estado = ESTADO_SUBAGENTE[s.estado]
   return (
-    <button className={`sub-fila ${s.estado}`} title={[modeloDeSubagente(s), estado].filter(Boolean).join(' · ')} onClick={() => onAbrir(s.id)}>
+    <button
+      className={`sub-fila ${s.estado}`}
+      title={[modeloDeSubagente(s), estado].filter(Boolean).join(' · ')}
+      onClick={() => onAbrir(s.id)}
+    >
       <Avatar proveedor={proveedor} estado={s.estado} />
       <span className="sub-texto">
         <span className="sub-titulo">
@@ -54,7 +73,12 @@ export function FilaSubagente({ s, proveedor, onAbrir }: { s: Subagente; proveed
 
 /** Cuántos van en cada estado: «1 trabajando · 2 listos». */
 function resumen(subs: Subagente[]) {
-  const formas: [EstadoSubagente, string, string][] = [['running', 'trabajando', 'trabajando'], ['completed', 'listo', 'listos'], ['failed', 'falló', 'fallaron'], ['stopped', 'detenido', 'detenidos']]
+  const formas: [EstadoSubagente, string, string][] = [
+    ['running', 'trabajando', 'trabajando'],
+    ['completed', 'listo', 'listos'],
+    ['failed', 'falló', 'fallaron'],
+    ['stopped', 'detenido', 'detenidos']
+  ]
   return formas
     .map(([estado, uno, varios]) => [subs.filter((s) => s.estado === estado).length, uno, varios] as const)
     .filter(([n]) => n)
@@ -63,7 +87,19 @@ function resumen(subs: Subagente[]) {
 }
 
 /** Los que el agente lanzó juntos, plegados en una fila. Su tiempo va del primero que empezó al último que acabó. */
-export function GrupoSubagentes({ subs, proveedor, abierto, onPlegar, onAbrir }: { subs: Subagente[]; proveedor: string; abierto: boolean; onPlegar(abierto: boolean): void; onAbrir(id: string): void }) {
+export function GrupoSubagentes({
+  subs,
+  proveedor,
+  abierto,
+  onPlegar,
+  onAbrir
+}: {
+  subs: Subagente[]
+  proveedor: string
+  abierto: boolean
+  onPlegar(abierto: boolean): void
+  onAbrir(id: string): void
+}) {
   const vivo = subs.some((s) => s.estado === 'running')
   const fallo = subs.some((s) => s.estado === 'failed')
   const sabido = subs.every((s) => s.desde)
