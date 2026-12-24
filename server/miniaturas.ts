@@ -106,13 +106,6 @@ export function miniaturas(dir: string, vida = VIDA) {
     return unaVez(file, destino, filtro)
   }
 
-  /**
-   * El primer cuadro de un video o una foto con su proporción real, a `ALTO_CUADRO` px de alto: lo que enseña su
-   * tarjeta en las galerías hasta que pasas el ratón. Antes cada tarjeta era un video que bajaba y decodificaba su
-   * primer cuadro en 1080p: abrir «Mis videos» costaba segundos de CPU.
-   */
-  const proporcion = (archivo: string) => hecho(archivo, `scale=-2:${ALTO_CUADRO}`, `cuadro ${ALTO_CUADRO}`)
-
   return {
     /** La miniatura de una imagen: su recorte 4:3 del centro. */
     miniatura: (file: string) =>
@@ -121,12 +114,17 @@ export function miniaturas(dir: string, vida = VIDA) {
         `scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO}`,
         `${ANCHO}x${ALTO}`
       ),
-    cuadro: proporcion,
     /**
-     * Una foto con su proporción real, para la previa de un post de Facebook: la tarjeta enseña el post como se verá en
-     * el feed, no un recorte. Comparte el trabajo de `cuadro` (mismo filtro y misma clave).
+     * El primer cuadro de un video con su proporción real, a `ALTO_CUADRO` px de alto: lo que enseña su tarjeta en las
+     * galerías hasta que pasas el ratón. Antes cada tarjeta era un video que bajaba y decodificaba su primer cuadro en
+     * 1080p: abrir «Mis videos» costaba segundos de CPU.
      */
-    previa: proporcion,
+    cuadro: (video: string) => hecho(video, `scale=-2:${ALTO_CUADRO}`, `cuadro ${ALTO_CUADRO}`),
+    /**
+     * Una imagen entera, con su proporción: la portada de una tarjeta de las galerías o la foto de un post, que se
+     * enseña como se verá en el feed. A `ALTO_PREVIA` px de alto, o al suyo si mide menos.
+     */
+    previa: (imagen: string) => hecho(imagen, `scale=w=-1:h='min(ih,${ALTO_PREVIA})'`, `previa ${ALTO_PREVIA}`),
     /**
      * La miniatura de `file` para una galería: entera, con su proporción, en `LADO` px por su lado largo (nunca más
      * grande que el original), guardada como `<nombre>.webp`. Si la imagen cambió después, se rehace en el mismo sitio.
@@ -145,3 +143,5 @@ export function miniaturas(dir: string, vida = VIDA) {
 
 /** Las tarjetas de video miden 200 px de alto: nítido con la pantalla escalada al 200 %. */
 const ALTO_CUADRO = 400
+/** El doble de la tarjeta más alta de las galerías (`--pieza-alto`, `web/src/Nuevo.css`): nítida al 200 %. */
+const ALTO_PREVIA = 760
