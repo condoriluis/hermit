@@ -1,4 +1,14 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState
+} from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { GastoFlow, Model } from '../../shared/types'
 import { proveedorDe, type Proveedor } from '../../shared/providers'
@@ -10,7 +20,7 @@ import { VistaAyuda } from './Ayuda'
 import { Dictado } from './Dictado'
 import { FlowEnUso, LimitesContexto } from './LimitesContexto'
 import { useMenuFlotante } from './menu-flotante'
-import { algoEncima, ARCHIVO, ESPERA_ESC, queHace } from './composer-teclas'
+import { algoEncima, ARCHIVO, type Escrito, ESPERA_ESC, queHace } from './composer-teclas'
 import {
   invocacion,
   LINK,
@@ -26,6 +36,7 @@ import {
 } from './etiquetas'
 import { subirRuta } from './archivos'
 import { escuchar } from './senales'
+import { toast } from './Toast'
 
 /**
  * El aviso con el que el inicio le pasa al compositor lo que se soltó fuera de él (`Soltar.tsx`): los archivos y el texto
@@ -55,11 +66,15 @@ export function soltado(dt: DataTransfer): Soltado {
   return { files, texto: files.length ? '' : enlaces.join(' ') || dt.getData('text/plain') }
 }
 
-/** Lo escrito en el campo sin mandar: el HTML con sus etiquetas, el texto que saldría y las imágenes subidas. */
+/**
+ * Lo escrito en el campo sin mandar: el HTML con sus etiquetas, el texto que saldría y las imágenes subidas. `aparte` es lo
+ * que se estaba escribiendo cuando un mensaje del chat ocupó el campo para editarlo.
+ */
 export interface Draft {
   html: string
   text: string
   images: (Attached & { chip: boolean })[]
+  aparte?: Draft
 }
 
 export interface Choice {
@@ -757,7 +772,9 @@ export function Composer(props: {
   /** Cada cambio del campo, para guardarlo como borrador. */
   onDraft?(draft: Draft): void
   /** El último mensaje del hilo, que ↑ vuelve a poner en el campo vacío. */
-  onUltimo?(): { text: string; images: string[] } | undefined
+  onUltimo?(): Escrito | undefined
+  /** Aquí deja el compositor cómo poner en el campo un mensaje del hilo, para «Editar» (`MensajeUsuario.tsx`). */
+  alCampo?: RefObject<((m: Escrito) => void) | undefined>
   /** Con el agente trabajando, le llega sin abrir otro turno. Cuándo lo lee lo dice la marca del mensaje. */
   onSend(text: string, choice: Choice, images: string[]): Promise<unknown>
   /** Si falla, el modelo vuelve al de antes y el error sale en la barra, como los de mandar. Lo mismo al detener. */
@@ -777,6 +794,10 @@ export function Composer(props: {
   const [menus, setMenus] = useState(0)
   /** Tras el primer Escape: el siguiente para al agente. */
   const [avisado, setAvisado] = useState(false)
+  /** Lo que se escribía al traer un mensaje del chat al campo. No vuelve solo: un Enter de más lo mandaría. */
+  const [aparte, setAparte] = useState(props.draft?.aparte)
+  /** Cómo quedó el campo al traer un mensaje: si sigue igual, no hay nada escrito que guardar. */
+  const traido = useRef<string>(undefined)
   const box = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const avisarMenu = useCallback((abierto: boolean) => setMenus((n) => Math.max(0, n + (abierto ? 1 : -1))), [])
@@ -800,17 +821,23 @@ export function Composer(props: {
     if (props.autoFocus && !props.draft) box.current?.focus()
   }, [props.autoFocus])
 
-  // Las vistas previas `blob:` mueren con la página: el borrador guarda la URL del servidor de cada imagen.
-  useEffect(() => {
-    if (!props.onDraft) return
+  /** Lo que hay en el campo. Las vistas previas `blob:` mueren con la página: guarda la URL del servidor de cada imagen. */
+  function comoBorrador(): Draft {
     let html = box.current!.innerHTML
     const saved = images.map((i) => {
       const src = i.src.startsWith('blob:') ? imageUrl(i.path) : i.src
       html = html.replaceAll(i.src, src)
       return { ...i, src }
     })
-    props.onDraft({ html, text, images: saved })
-  }, [text, images])
+    return { html, text: read(box.current!), images: saved }
+  }
+
+  useEffect(() => {
+    if (!props.onDraft) return
+    // Con el campo vacío, lo que quedó aparte es el borrador: al volver al hilo está en el campo.
+    if (aparte && !text.trim() && !images.length) return props.onDraft(aparte)
+    props.onDraft({ ...comoBorrador(), ...(aparte && { aparte }) })
+  }, [text, images, aparte])
 
   /** Lee el campo tras cada cambio. Borrar una etiqueta quita su imagen. */
   function sync() {
@@ -907,17 +934,54 @@ export function Composer(props: {
     return () => clearTimeout(reloj)
   }, [avisado, trabajando])
 
-  /** Vuelve a poner el último mensaje, con sus imágenes, para mandarlo como uno nuevo. Si no hay, nada. */
-  function traerUltimo(): boolean {
-    const ultimo = props.onUltimo?.()
-    const campo = box.current
-    if (!ultimo || !campo) return false
-    campo.replaceChildren(...comoEstaba(ultimo.text))
-    setImages(ultimo.images.map((path) => ({ path, src: imageUrl(path), chip: false })))
+  const enCampo = (imagenes: Draft['images']) =>
+    JSON.stringify([read(box.current!).trim(), imagenes.map((i) => i.path)])
+
+  /** Pone algo en el campo, con el cursor al final. Lo que se estuviera escribiendo pasa a estar aparte, sobre `debajo`. */
+  function ocupar(nodos: Node[], imagenes: Draft['images'], debajo?: Draft) {
+    const campo = box.current!
+    const escrito = (!!read(campo).trim() || images.length > 0) && traido.current !== enCampo(images)
+    setAparte(escrito ? { ...comoBorrador(), aparte: debajo } : debajo)
+    dictando.current = null
+    campo.replaceChildren(...nodos)
+    setImages(imagenes)
     sync()
+    campo.focus()
     getSelection()?.selectAllChildren(campo)
     getSelection()?.collapseToEnd()
-    return true
+    campo.scrollTop = campo.scrollHeight
+  }
+
+  /** Vuelve a poner un mensaje del hilo, con sus imágenes, para mandarlo como uno nuevo: lo usan ↑ y «Editar». */
+  function traer(m: Escrito) {
+    // Lo que viaja o se sube sigue en el campo hasta que acabe: apartarlo dejaría guardado algo ya mandado, o a medias.
+    if (busy || uploading)
+      return toast.info('Espera un momento', {
+        descripcion: busy ? 'Lo que escribiste se está mandando.' : 'Se está subiendo un archivo.'
+      })
+    const imagenes = m.images.map((path) => ({ path, src: imageUrl(path), chip: false }))
+    ocupar(comoEstaba(m.text), imagenes, aparte)
+    traido.current = enCampo(imagenes)
+  }
+  useEffect(() => {
+    const { alCampo } = props
+    if (!alCampo) return
+    alCampo.current = traer
+    return () => void (alCampo.current = undefined)
+  })
+
+  /** Lo que estaba aparte vuelve al campo; lo que se cambió del mensaje traído queda aparte en su lugar. */
+  function recuperar(d: Draft) {
+    const t = document.createElement('template')
+    t.innerHTML = d.html
+    ocupar([...t.content.childNodes], d.images, d.aparte)
+    traido.current = undefined
+  }
+
+  function traerUltimo(): boolean {
+    const ultimo = props.onUltimo?.()
+    if (ultimo) traer(ultimo)
+    return !!ultimo
   }
 
   function alTeclear(e: React.KeyboardEvent<HTMLDivElement>) {
@@ -1049,6 +1113,18 @@ export function Composer(props: {
             sync()
           }}
         />
+        {aparte && (
+          <div className="composer-aparte">
+            <span>
+              Lo que escribías:{' '}
+              {aparte.text.trim().replace(/\s+/g, ' ') ||
+                (aparte.images.length === 1 ? '1 imagen' : `${aparte.images.length} imágenes`)}
+            </span>
+            <button type="button" disabled={busy || uploading > 0} onClick={() => recuperar(aparte)}>
+              Recuperarlo
+            </button>
+          </div>
+        )}
         <div className="editor">
           {!text.trim() && !images.some((i) => i.chip) && (
             <span className="placeholder">

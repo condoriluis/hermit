@@ -53,6 +53,9 @@ const dibujar = (html: string) =>
     document.body.innerHTML = `<div style="padding: 60px">${html}</div>`
   }, html)
 
+/** Lo que solo se ve al pasar el ratón, a la vista. */
+const VISTO = 'style="opacity: 1; pointer-events: auto"'
+
 /** Los controles que se dibujan con menos de 24 px, con las clases que les pone la app. El que se mide lleva `data-c`. */
 const CHICOS: Record<string, string> = {
   'el menú de un hilo': '<div class="session-row active"><button class="fila-menu" data-c>⋯</button></div>',
@@ -97,7 +100,12 @@ const CHICOS: Record<string, string> = {
   'una cosa que cambió en el turno':
     '<div class="fin-turno"><p class="fin-cosas"><span class="fin-cosa"><button data-c>1 clip</button></span></p></div>',
   'los archivos que cambiaron en el turno':
-    '<div class="fin-turno"><div class="fin-pie"><button class="link fin-ver" data-c>Ver el archivo</button></div></div>'
+    '<div class="fin-turno"><div class="fin-pie"><button class="link fin-ver" data-c>Ver el archivo</button></div></div>',
+  'editar un mensaje': `<div class="user-msg"><div class="bubble">Hola</div><span class="msg-acciones" ${VISTO}><button></button><button data-c></button><button></button></span></div>`,
+  'copiar una respuesta': `<div class="assistant"><div class="md"><p>Hola</p></div><span class="msg-copiar" ${VISTO}><button data-c></button></span></div>`,
+  'ir al final': '<div class="ir-al-final" style="height: 40px"><button data-c>Ir al final</button></div>',
+  'recuperar lo que se escribía':
+    '<div class="composer-aparte"><span>Hola</span><button data-c>Recuperarlo</button></div>'
 }
 
 test('un control se pulsa en 24×24, por chico que sea su dibujo', { skip }, async () => {
@@ -137,6 +145,12 @@ const TEXTOS: Record<string, string> = {
     '<div class="composer"><div class="composer-bar"><span class="muted small" data-c>Esc otra vez para parar</span></div></div>',
   'cuándo leerá el agente un mensaje':
     '<div class="user-msg"><span class="user-marca" data-c>En cola: lo leerá al acabar el turno</span></div>',
+  'el dibujo de un botón de un mensaje': `<div class="user-msg"><span class="msg-acciones" ${VISTO}><button data-c></button></span></div>`,
+  'ir al final': '<div class="ir-al-final" style="height: 40px"><button data-c>Ir al final · 2 nuevos</button></div>',
+  'lo que se escribía antes de editar':
+    '<div class="composer"><div class="composer-aparte"><span data-c>Lo que escribías: hola</span></div></div>',
+  'recuperar lo que se escribía':
+    '<div class="composer"><div class="composer-aparte"><button data-c>Recuperarlo</button></div></div>',
   'el contador de un filtro':
     '<div class="mis-filtros"><button>Todos <span class="cuantos" data-c>7</span></button></div>',
   'el contador del filtro elegido':
