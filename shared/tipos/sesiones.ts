@@ -1,7 +1,12 @@
+import type { ContextoEstudio } from '../contexto-estudio.ts'
+
 /** Lo que pasa en una sesión, venga del proveedor que venga. La interfaz dibuja esta lista. */
 export type AgentEvent =
-  /** `images` son las rutas de las imágenes adjuntas, en `data/attachments`. */
-  | { t: 'user'; text: string; at: number; images?: string[] }
+  /**
+   * `images` son las rutas de las imágenes adjuntas, en `data/attachments`. `text` es lo que escribió el usuario, tal
+   * cual; `estudio`, lo que tenía delante al mandarlo desde el estudio, que el agente lee en un bloque aparte.
+   */
+  | { t: 'user'; text: string; at: number; images?: string[]; estudio?: ContextoEstudio }
   | { t: 'turn_start'; at: number }
   | { t: 'text'; id: string; delta: string; parent?: string }
   /** `at`: cuándo lo guardó el servidor. */
@@ -91,8 +96,17 @@ export interface SessionMeta {
    * vuelve a pedir: un hilo que se cayó antes de la primera respuesta no la olvida al retomarse.
    */
   skill?: string
-  /** El primer mensaje de un video del lote que aún no empieza: espera a que haya sitio en la máquina. */
-  pendiente?: { text: string; images?: string[] }
+  /** El mensaje que espera a que haya sitio en la máquina: el primero de un video del lote, o lo que retoma un hilo. */
+  pendiente?: Pendiente
+}
+
+export interface Pendiente {
+  text: string
+  images?: string[]
+  /** Los mensajes que el agente no llegó a leer, que van detrás de `text`, cada uno con lo que el usuario tenía delante. */
+  mensajes?: { text: string; estudio?: ContextoEstudio }[]
+  /** `text` lo escribe Hermit, no el usuario. */
+  deHermit?: boolean
 }
 
 export interface Lote {

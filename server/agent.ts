@@ -2,10 +2,13 @@ import type { AgentEvent, FileDraft } from '../shared/types.ts'
 
 /** Una sesión viva con el agente: Claude o Codex, con los mismos eventos para la interfaz. */
 export interface AgentRun {
-  /** Manda un mensaje del usuario, con sus imágenes (rutas). Abre un turno. */
-  send(text: string, skill?: SkillRef, images?: string[]): void
+  /**
+   * Manda un mensaje del usuario, con sus imágenes (rutas), que `text` ya nombra (`conRutas`). Abre un turno. `visto`: solo
+   * lo que escribió el usuario, para el agente que enseña los mensajes por su lado (Muse).
+   */
+  send(text: string, skill?: SkillRef, images?: string[], visto?: string): void
   /** Mete un mensaje en el turno que está en curso, sin abrir otro: el agente lo lee entre una herramienta y la siguiente. */
-  steer(text: string, images?: string[]): void
+  steer(text: string, images?: string[], visto?: string): void
   /** Compacta el historial del proveedor, sin mandar un mensaje al modelo. */
   compact?(): void
   /** Corta el turno en curso. */

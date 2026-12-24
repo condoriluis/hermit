@@ -41,6 +41,10 @@ Este es el mapa:
   agentes lo conservan hasta comprobar que retoman. `npm run hilo -- <id>` (`scripts/hilo.mjs`) resume un hilo desde esos archivos.
   Una sesión de Antigravity que se desborda o se calla no se recupera, ni retomándola: el turno acaba con `relevo` y el hilo
   sigue en otra, con el resumen que Hermit saca de su historial (`relevar`, `server/relevo.ts`). `/compact` hace lo mismo.
+- Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
+  datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
+  ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video
+  lleva solo la carpeta (`deHermit`). Las rutas de las imágenes se ponen ahí una vez (`conRutas`), no en cada adaptador.
 - Lo que aguanta la máquina (ADR 0011): el aviso antes de pasar de dos videos a la vez (`shared/limites.ts`,
   `web/src/AvisoVideos.tsx`), el tope de subagentes de Claude (`server/tope-agentes.ts`), el de navegadores (`turnoNavegador` en `video-base/scripts/chrome.mjs`),
   Whisper cargado mientras trabaja un video (`server/voz-viva.ts`) y la fila de la GPU, con la voz primero (`hermit.py`).

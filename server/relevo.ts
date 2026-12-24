@@ -1,3 +1,4 @@
+import { notaEstudio } from '../shared/contexto-estudio.ts'
 import type { AgentEvent } from '../shared/types.ts'
 
 /** Cuánto lleva el resumen, en letras: unos 7.000 tokens, que caben de sobra en el modelo más pequeño (131.072). */
@@ -11,8 +12,11 @@ const corto = (texto: string) => (texto.length > POR_MENSAJE ? `${texto.slice(0,
  * Lo que se le da a una sesión nueva cuando la anterior del agente ya no sirve (`relevar` en sessions.ts): sale del
  * historial de Hermit, sin gastar al modelo, porque la sesión vieja ya no contesta. Los mensajes del usuario y lo último que
  * dijo el agente en cada turno, sin sus errores. Siempre el primer mensaje, que es el encargo, y luego los más recientes.
+ * Los `actuales` últimos mensajes del usuario no van: son los que se mandan detrás del resumen. De lo que se mandó desde
+ * el estudio se dice sobre qué era, sin sus segundos, que ya pueden ser otros.
  */
-export function resumenDelHilo(events: AgentEvent[], carpeta?: string): string {
+export function resumenDelHilo(events: AgentEvent[], carpeta?: string, actuales = 0): string {
+  let anteriores = events.reduce((n, e) => n + (e.t === 'user' ? 1 : 0), -actuales)
   const mensajes: string[] = []
   const archivos = new Set<string>()
   let dicho = ''
@@ -24,7 +28,11 @@ export function resumenDelHilo(events: AgentEvent[], carpeta?: string): string {
   for (const e of events) {
     if (e.t === 'user') {
       cerrar(true)
-      mensajes.push(`Usuario: ${corto(e.text)}${e.images?.length ? `\n(Adjuntó: ${e.images.join(', ')})` : ''}`)
+      if (anteriores-- <= 0) continue
+      const sobre = notaEstudio(e.estudio)
+      mensajes.push(
+        `Usuario: ${corto(e.text)}${sobre ? `\n(sobre: ${sobre})` : ''}${e.images?.length ? `\n(Adjuntó: ${e.images.join(', ')})` : ''}`
+      )
     } else if (e.t === 'text' && !e.parent) {
       if (e.id !== dichoId) dicho = ''
       dichoId = e.id

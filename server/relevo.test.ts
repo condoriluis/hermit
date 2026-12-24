@@ -48,6 +48,34 @@ test('un hilo enorme cabe: se queda con el encargo y lo más reciente', () => {
   assert.match(r, /mensajes omitidos/)
 })
 
+test('los mensajes que van detrás del resumen no se repiten en él, y de los viejos se dice sobre qué eran', () => {
+  const estudio = { t: 12.4, escena: { n: 3, desde: 10, hasta: 15 } }
+  const eventos: AgentEvent[] = [
+    { t: 'user', text: 'Haz el video', at },
+    { t: 'text', id: '1', delta: 'Listo' },
+    { t: 'turn_end', at, ok: true },
+    { t: 'user', text: 'Quita esto', at, estudio, images: ['/a.png'] },
+    { t: 'text', id: '2', delta: 'Quitado' },
+    { t: 'user', text: 'Más corto', at, estudio },
+    { t: 'user', text: 'Y sin música', at }
+  ]
+  const r = resumenDelHilo(eventos, '/t/el-mango', 2)
+  assert.match(
+    r,
+    /Usuario: Haz el video\n\nTú: Listo\n\nUsuario: Quita esto\n\(sobre: escena 3\)\n\(Adjuntó: \/a\.png\)\n\nTú: Quitado\n\nCarpeta/
+  )
+  assert.doesNotMatch(r, /Más corto|sin música|12\.4/)
+  assert.match(
+    resumenDelHilo(eventos, '/t/el-mango'),
+    /Usuario: Más corto\n\(sobre: escena 3\)\n\nUsuario: Y sin música/
+  )
+})
+
+test('la ruta completa llega aunque el encargo que la nombra se corte', () => {
+  const r = resumenDelHilo([{ t: 'user', text: `${'x'.repeat(3000)} Carpeta: /t/el-mango`, at }], '/t/el-mango')
+  assert.match(r, /\n\nCarpeta del trabajo: \/t\/el-mango\n/)
+})
+
 function preparar(t: test.TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-relevo-'))
   const eventos: AgentEvent[] = []

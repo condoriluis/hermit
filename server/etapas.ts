@@ -1386,7 +1386,9 @@ export async function etapasApi(
       meta.id,
       `Haz otra versión de este video, distinta de la actual: el mismo tema, formato y duración, con otro enfoque (otra idea visual, otro ritmo, otra música). ` +
         `No toques la actual, que se queda en la carpeta «${antes}»: trabaja desde ahora en la carpeta «${nueva}», que ya está creada junto a ella, y copia de «${antes}» solo lo que quieras reutilizar. ` +
-        `Deja en «${nueva}» todos los archivos de la nueva versión, con los nombres de siempre, como en un video nuevo.`
+        `Deja en «${nueva}» todos los archivos de la nueva versión, con los nombres de siempre, como en un video nuevo.`,
+      [],
+      { deHermit: true }
     )
     avisar({ type: 'etapas', sessionId: meta.id })
     return json(res, 200, { carpeta: nueva })

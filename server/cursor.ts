@@ -5,7 +5,7 @@ import { copyFileSync, readFileSync } from 'node:fs'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AgentEvent, CuentaClaude, Model, Tokens } from '../shared/types.ts'
-import { conRutas, IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
 import { matarArbol } from './rpc-lineas.ts'
@@ -265,7 +265,7 @@ export function startCursor(opts: AgentOptions): AgentRun {
     turno++
     parte = 0
     // Cursor no tiene instrucciones de sistema que el SDK deje poner: van al principio del primer mensaje.
-    const text = conRutas(primero ? `<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n${texto}` : texto, images)
+    const text = primero ? `<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n${texto}` : texto
     primero = false
     const mensaje = images.length
       ? {

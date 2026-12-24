@@ -7,6 +7,7 @@ import type { AgentEvent } from '../shared/types.ts'
 import { startAcp, type SaborAcp } from './acp.ts'
 import { errorAntigravity } from './antigravity.ts'
 import { errorGemini } from './gemini.ts'
+import { INSTRUCCIONES } from './instrucciones.ts'
 
 /**
  * El cliente ACP (Grok, Antigravity, Gemini) contra un agente de mentira que contesta como Grok 1.0.70 (el `initialize`, las
@@ -116,6 +117,66 @@ test('ACP: un turno elige el modelo y el esfuerzo, acepta el permiso una vez y c
     tokens: { input: 400, output: 50, cacheRead: 600 },
     costUsd: 0.0025
   })
+})
+
+/** Contesta con el texto que recibió, entero, y cuántas imágenes venían con él. */
+const ECO = `
+let resto = ''
+const decir = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
+process.stdin.on('data', (d) => {
+  resto += d
+  let i
+  while ((i = resto.indexOf('\\n')) >= 0) {
+    const m = JSON.parse(resto.slice(0, i))
+    resto = resto.slice(i + 1)
+    if (m.id === undefined) continue
+    if (m.method === 'session/prompt') {
+      const [texto, ...imagenes] = m.params.prompt
+      decir({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify([texto.text, imagenes.length]) } } } })
+    }
+    decir({ id: m.id, result: m.method === 'session/new' ? { sessionId: 's1' } : { stopReason: 'end_turn' } })
+  }
+})
+`
+const SCRIPT_ECO = join(dirname(SCRIPT), 'eco.mjs')
+writeFileSync(SCRIPT_ECO, ECO)
+
+test('ACP: el mensaje llega como lo arma Hermit, con cada imagen nombrada una vez y lo de mitad del turno después', async () => {
+  const foto = join(dirname(SCRIPT), 'foto.png')
+  writeFileSync(foto, 'x')
+  const recibidos: [texto: string, imagenes: number][] = []
+  let fin!: () => void
+  const listo = new Promise<void>((ok) => (fin = ok))
+  const run = startAcp(
+    {
+      nombre: 'Grok',
+      prefijo: 'grok',
+      lanzar: () => ({ command: process.execPath, args: [SCRIPT_ECO], env: { ...process.env } }),
+      sinCuenta: 'Conecta tu cuenta.'
+    },
+    {
+      cwd: tmpdir(),
+      model: 'grok:grok-4.6',
+      onEvent(e) {
+        if (e.t === 'text') recibidos.push(JSON.parse(e.delta))
+        if (e.t === 'turn_end') fin()
+      },
+      onProviderSession() {}
+    }
+  )
+  // Las rutas ya vienen en el texto (`conRutas`, en sessions.ts), también detrás del bloque del estudio.
+  const conFoto = `<estudio>\nCarpeta: /v\n</estudio>\n\nmira\n\nImagen adjunta: ${foto}`
+  run.send(conFoto, undefined, [foto])
+  // A mitad del turno esperan su vez, cada uno con su propio bloque.
+  run.steer('<estudio>\nCarpeta: /w\n</estudio>\n\ny esta', [])
+  run.steer('hola', [])
+  await listo
+  run.close()
+  assert.deepEqual(recibidos, [
+    [`<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n${conFoto}`, 1],
+    ['<estudio>\nCarpeta: /w\n</estudio>\n\ny esta', 0],
+    ['hola', 0]
+  ])
 })
 
 test('ACP: el turno que Grok abre solo al acabar una tarea de fondo se cierra, con su costo', async () => {
