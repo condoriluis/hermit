@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   aplicarAccionTimeline,
+  conAnimacion,
   conTransicion,
   cortarAudioEnEdicion,
   editarCapa,
@@ -21,10 +22,14 @@ import {
   type AjusteClip,
   type ClipRecorte,
   ajusteBase,
+  ANIMACIONES_CLIP,
   capaCambiada,
   duracionAlElegir,
   duracionTransicion,
   durPista,
+  type GrupoAnimacion,
+  keyframesDeAnimacion,
+  type KeyframeTransform,
   normalizarAudios,
   normalizarRecortes,
   type OverlayTexto,
@@ -991,4 +996,114 @@ test('22.D3: un ajuste de transición que no vale se niega y dice qué vale', ()
   negado('', { curva: 'lineal' }, /no lleva ajustes/)
   negado('zoom', 'fuerte', /objeto/)
   negado('zoomin', { fuerza: 1 }, /zoomin.*fade.*latigazo/)
+})
+
+/* ---------- Elegir una animación de clip (Spec 22.E2) ---------- */
+
+const gruposDe = (kfs: KeyframeTransform[] | undefined) => [...new Set((kfs ?? []).map((k) => k.grupo ?? 'suelto'))]
+
+test('22.E2: elegir una animación la pone con su duración, se suma a las que no chocan y quitarla deja lo demás', () => {
+  const suelto: KeyframeTransform = { t: 1, rotacion: 10 }
+  const base: AjusteClip = { ...ajusteBase(), keyframes: [suelto] }
+  for (const { id } of ANIMACIONES_CLIP) {
+    const con = conAnimacion(base, id, 3)
+    assert.deepEqual(
+      con.keyframes?.filter((k) => k.grupo),
+      keyframesDeAnimacion(id, 3),
+      id
+    )
+    // La que ya está queda como estaba: ni siquiera es un cambio. Quitarla deja el clip de antes.
+    assert.equal(conAnimacion(con, id, 3), con)
+    assert.deepEqual(conAnimacion(con, id, 3, { quitar: true }).keyframes, [suelto])
+    assert.equal(conAnimacion(base, id, 3, { quitar: true }), base)
+  }
+  let a = ajusteBase() as AjusteClip
+  for (const id of ['acercar', 'golpe', 'temblor', 'aparecer', 'desvanecer'] as const) a = conAnimacion(a, id, 3)
+  assert.deepEqual(gruposDe(a.keyframes).sort(), ['acercar', 'aparecer', 'desvanecer', 'golpe', 'temblor'])
+  // Alejar choca con las que mueven el tamaño: entra en su lugar, y al revés.
+  a = conAnimacion(a, 'alejar', 3)
+  assert.deepEqual(gruposDe(a.keyframes).sort(), ['alejar', 'desvanecer', 'temblor'])
+  assert.deepEqual(gruposDe(conAnimacion(a, 'golpe', 3).keyframes).sort(), ['desvanecer', 'golpe', 'temblor'])
+  // Sin ninguna, el clip se guarda como si nunca hubiera tenido.
+  assert.equal(conAnimacion(conAnimacion(ajusteBase(), 'golpe', 3), 'golpe', 3, { quitar: true }).keyframes, undefined)
+})
+
+test('22.E2: la duración va de 0,1 s a lo que dura el bloque, y arrastrar el deslizador es un paso de deshacer', () => {
+  const dura = (a: AjusteClip, id: GrupoAnimacion) => {
+    const ts = (a.keyframes ?? []).filter((k) => k.grupo === id).map((k) => k.t)
+    return Math.round((Math.max(...ts) - Math.min(...ts)) * 100) / 100
+  }
+  for (const { id } of ANIMACIONES_CLIP) {
+    const a = conAnimacion(ajusteBase(), id, 3)
+    for (const [pide, da] of [
+      [0.02, 0.1],
+      [1.3, 1.3],
+      [9, 3]
+    ])
+      assert.equal(dura(conAnimacion(a, id, 3, { dur: pide }), id), da, `${id} ${pide}`)
+    assert.equal(dura(conAnimacion(ajusteBase(), id, 3, { dur: 0.8 }), id), 0.8, id)
+  }
+
+  const foto: SnapshotEdicion = { ajustes: { 'esc-01': conAnimacion(ajusteBase(), 'golpe', 3) }, orden: [], audios: [] }
+  let e = editorClipsReducer(estadoInicialEditor(), { type: 'INIT', proyecto: 'p', snapshot: foto })
+  e = editorClipsReducer(e, { type: 'ARRASTRE_INICIO' })
+  for (const dur of [0.5, 0.9, 1.4])
+    e = editorClipsReducer(e, {
+      type: 'ARRASTRE_MOVER',
+      fn: (p) => ({ ...p, ajustes: { 'esc-01': conAnimacion(p.ajustes['esc-01'], 'golpe', 3, { dur }) } })
+    })
+  e = editorClipsReducer(e, { type: 'ARRASTRE_FIN' })
+  assert.equal(dura(e.present.ajustes['esc-01'], 'golpe'), 1.4)
+  e = editorClipsReducer(e, { type: 'UNDO' })
+  assert.equal(dura(e.present.ajustes['esc-01'], 'golpe'), 0.4)
+})
+
+test('22.E2: `setAnimation` pone, cambia y quita una animación, con el largo del bloque donde suena', () => {
+  // `esc-01` dura 8 s y se parte en 3: Golpe suena en los 3 primeros y Desvanecer en los 5 últimos.
+  const { run, clip: c } = conAcciones()
+  const poner = (animacion: GrupoAnimacion, mas: object = {}) =>
+    run({ tipo: 'setAnimation', clipId: 'esc-01', animacion, ...mas })
+  assert.ok(TIPOS_ACCION.has('setAnimation'))
+  assert.equal(poner('golpe').cambiado, true)
+  assert.deepEqual(c().keyframes, keyframesDeAnimacion('golpe', 3))
+  assert.equal(poner('golpe').cambiado, false)
+  assert.equal(poner('golpe', { dur: 3 }).cambiado, true)
+  assert.throws(() => poner('golpe', { dur: 3.5 }), /0,1 a 3 s/)
+  assert.equal(poner('desvanecer', { dur: 5 }).cambiado, true)
+  assert.throws(() => poner('desvanecer', { dur: 5.5 }), /0,1 a 5 s/)
+  // Una que choca sale, y la respuesta lo dice.
+  assert.match(poner('alejar').detalle, /Golpe/)
+  assert.deepEqual(gruposDe(c().keyframes).sort(), ['alejar', 'desvanecer'])
+  assert.equal(poner('alejar', { quitar: true }).cambiado, true)
+  assert.equal(poner('alejar', { quitar: true }).cambiado, false)
+  poner('desvanecer', { quitar: true })
+  assert.equal(c().keyframes, undefined)
+})
+
+test('22.E2: una animación que no vale se niega y dice qué vale', () => {
+  const { run } = conAcciones()
+  const negado = (mas: object, dice: RegExp) =>
+    assert.throws(
+      () => run({ tipo: 'setAnimation', clipId: 'esc-01', animacion: 'golpe', ...mas } as never),
+      dice,
+      JSON.stringify(mas)
+    )
+  negado({ animacion: 'rebote' }, /rebote.*acercar, alejar, golpe, temblor, aparecer, desvanecer/)
+  negado({ animacion: undefined }, /acercar, alejar/)
+  for (const dur of [0, 0.05, -1, '1', Number.NaN]) negado({ dur }, /dur.*0,1 a 3 s/)
+  negado({ quitar: 'si' }, /quitar.*true/)
+  negado({ clipId: 'esc-09' }, /esc-09/)
+})
+
+test('22.E2: mover, duplicar, recortar o acelerar un clip conserva sus animaciones como se guardaron', () => {
+  const { run, clip: c } = conAcciones({ 'esc-01': {} } as never)
+  run({ tipo: 'setAnimation', clipId: 'esc-01', animacion: 'acercar' })
+  run({ tipo: 'setAnimation', clipId: 'esc-01', animacion: 'desvanecer' })
+  const puestas = c().keyframes
+  run({ tipo: 'move', clipId: 'esc-01', indice: 1 })
+  run({ tipo: 'trim', clipId: 'esc-01', hasta: 1 })
+  run({ tipo: 'setSpeed', clipId: 'esc-01', velocidad: 2 })
+  const { doc } = run({ tipo: 'duplicate', clipId: 'esc-01', nuevoId: 'esc-01~dup1' })
+  assert.deepEqual(doc.clips['esc-01'].keyframes, puestas)
+  assert.deepEqual(doc.clips['esc-01~dup1'].keyframes, puestas)
 })
