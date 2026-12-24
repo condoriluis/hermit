@@ -15,7 +15,14 @@ const plataforma = `${process.platform}-${process.arch}`
 const arm = process.platform === 'darwin' && process.arch === 'arm64'
 const raiz = join(appdata, 'hermit', 'piezas', arm ? 'agentes-arm64' : 'agentes', 'grok')
 const carpeta = join(raiz, '1.0.70')
-const exe = join(carpeta, 'node_modules', '@xai-official', `grok-${plataforma}`, 'bin', process.platform === 'win32' ? 'grok.exe' : 'grok')
+const exe = join(
+  carpeta,
+  'node_modules',
+  '@xai-official',
+  `grok-${plataforma}`,
+  'bin',
+  process.platform === 'win32' ? 'grok.exe' : 'grok'
+)
 
 function bajado() {
   rmSync(raiz, { recursive: true, force: true })
