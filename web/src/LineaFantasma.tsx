@@ -36,7 +36,7 @@ export function crearPuntero(): Puntero {
 
 /** La línea fina que sigue al puntero, con su segundo. */
 export function LineaFantasma({ puntero, porSeg }: { puntero: Puntero; porSeg: number }) {
-  const t = useSyncExternalStore(puntero.oir, puntero.t)
+  const t = useSyncExternalStore(puntero.oir, puntero.t, puntero.t)
   if (t === null) return null
   return (
     <div className="linea-fantasma" style={{ left: t * porSeg }}>
@@ -47,7 +47,7 @@ export function LineaFantasma({ puntero, porSeg }: { puntero: Puntero; porSeg: n
 
 /** La guía del snap: la de lo que se recorta o se arrastra (`gesto`) manda sobre la del puntero. */
 export function GuiaSnap({ puntero, porSeg, gesto }: { puntero: Puntero; porSeg: number; gesto?: number | null }) {
-  const delPuntero = useSyncExternalStore(puntero.oir, puntero.snap)
+  const delPuntero = useSyncExternalStore(puntero.oir, puntero.snap, puntero.snap)
   const t = gesto ?? delPuntero
   if (t === null) return null
   return <div className="linea-snap" style={{ left: t * porSeg }} />
