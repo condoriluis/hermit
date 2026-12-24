@@ -30,7 +30,8 @@ export const REDIRECT_FB = 'http://localhost:4815/'
 const PUERTO_VUELTA = 4815
 /** El `redirect_uri` que ve Meta: la página del Worker que rebota a `REDIRECT_FB`. Es lo que cada usuario registra en su app. */
 export const redirectOAuthFb = () => `${leer(NUBE).replace(/\/$/, '')}/fb/oauth`
-const SCOPES = 'pages_show_list,pages_manage_posts,pages_read_engagement,pages_manage_engagement,business_management,pages_read_user_content'
+const SCOPES =
+  'pages_show_list,pages_manage_posts,pages_read_engagement,pages_manage_engagement,business_management,pages_read_user_content'
 // Menos que el `requestTimeout` del servidor (5 min): la respuesta de `/conectar` llega cuando el ingreso termina.
 const ESPERA_MS = 4 * 60000
 
@@ -51,7 +52,9 @@ export const facebook: ModuloRed = {
   // `cuenta` es el usuario de Facebook; `paginas`, las páginas a las que publica (sus destinos). `caduca` y
   // `renovacion` avisan cuando el acceso está por vencer o la última renovación falló.
   async cuenta(): Promise<Sesion> {
-    const r = await nube<{ cuenta: string | null; caduca?: number; renovacion?: string; paginas?: PaginaNube[] }>('/fb/cuenta')
+    const r = await nube<{ cuenta: string | null; caduca?: number; renovacion?: string; paginas?: PaginaNube[] }>(
+      '/fb/cuenta'
+    )
     return { cuenta: r.cuenta, caduca: r.caduca, renovacion: r.renovacion, paginas: r.paginas }
   },
 
@@ -60,19 +63,34 @@ export const facebook: ModuloRed = {
     if (!p.cuenta) throw new Error('Elige la página de Facebook antes de programar.')
     const caption = [p.texto, p.tags.map((x) => `#${x}`).join(' ')].filter(Boolean).join('\n\n')
     if (p.reintento) {
-      const ya = (await nube<{ ref: string; estado: string; media?: string; cuando: number }[]>('/fb/publicaciones')).find((i) => i.ref === p.ref)
+      const ya = (
+        await nube<{ ref: string; estado: string; media?: string; cuando: number }[]>('/fb/publicaciones')
+      ).find((i) => i.ref === p.ref)
       if (ya && (ya.estado !== 'error' || ya.media)) {
         const cuando = enFecha(p.cuando)
         if (ya.cuando === cuando) return
-        if (ya.media || ya.estado === 'publicado' || ya.cuando - Date.now() < 5 * 60000) return { cuando: fechaRitmo(new Date(ya.cuando)) }
-        await nube(`/fb/publicaciones/${p.ref}`, { method: 'PUT', body: JSON.stringify({ caption, cuando, pagina: p.cuenta }) })
+        if (ya.media || ya.estado === 'publicado' || ya.cuando - Date.now() < 5 * 60000)
+          return { cuando: fechaRitmo(new Date(ya.cuando)) }
+        await nube(`/fb/publicaciones/${p.ref}`, {
+          method: 'PUT',
+          body: JSON.stringify({ caption, cuando, pagina: p.cuenta })
+        })
         return
       }
     }
-    const arriba = p.reintento && (await nube(`/videos/${p.ref}`, { method: 'HEAD' }).then(() => true, () => false))
-    if (!arriba && huella(p.ruta) !== p.huella) throw new Error('La nube no tiene el video, y en el disco ya no está (o cambió): no se puede reintentar.')
+    const arriba =
+      p.reintento &&
+      (await nube(`/videos/${p.ref}`, { method: 'HEAD' }).then(
+        () => true,
+        () => false
+      ))
+    if (!arriba && huella(p.ruta) !== p.huella)
+      throw new Error('La nube no tiene el video, y en el disco ya no está (o cambió): no se puede reintentar.')
     if (!arriba) await subir(p.ref, p.ruta)
-    await nube(`/fb/publicaciones/${p.ref}`, { method: 'PUT', body: JSON.stringify({ caption, cuando: enFecha(p.cuando), pagina: p.cuenta }) })
+    await nube(`/fb/publicaciones/${p.ref}`, {
+      method: 'PUT',
+      body: JSON.stringify({ caption, cuando: enFecha(p.cuando), pagina: p.cuenta })
+    })
   },
 
   async quitar(ref) {
@@ -103,14 +121,22 @@ export const desconectarFacebook = () => nube('/fb/token', { method: 'DELETE' })
 export async function conectarFacebook(): Promise<{ cuenta: string; paginas: PaginaNube[] }> {
   const appId = leer(FB_APP_ID)
   const appSecret = leer(FB_APP_SECRET)
-  if (!appId || !appSecret) throw new Error('Falta la app de Meta: crea una en developers.facebook.com, añade «Facebook Login» y pega aquí su App ID y su App Secret.')
+  if (!appId || !appSecret)
+    throw new Error(
+      'Falta la app de Meta: crea una en developers.facebook.com, añade «Facebook Login» y pega aquí su App ID y su App Secret.'
+    )
   if (!hayNube()) throw new Error('Primero monta tu nube de Cloudflare: es el botón de esta misma sección.')
 
   const state = randomUUID()
   const redirectUri = redirectOAuthFb()
   const code = await esperarCodigo(appId, state, redirectUri)
 
-  const corto = await graph<{ access_token: string }>('/oauth/access_token', { client_id: appId, client_secret: appSecret, redirect_uri: redirectUri, code })
+  const corto = await graph<{ access_token: string }>('/oauth/access_token', {
+    client_id: appId,
+    client_secret: appSecret,
+    redirect_uri: redirectUri,
+    code
+  })
   const largo = await graph<{ access_token: string }>('/oauth/access_token', {
     grant_type: 'fb_exchange_token',
     client_id: appId,
@@ -122,13 +148,19 @@ export async function conectarFacebook(): Promise<{ cuenta: string; paginas: Pag
     fields: 'id,name,access_token,category',
     access_token: largo.access_token
   })
-  if (!cuentas.data.length) throw new Error('Tu cuenta de Facebook no administra ninguna página: crea una o que te den acceso a una en Meta Business Suite.')
+  if (!cuentas.data.length)
+    throw new Error(
+      'Tu cuenta de Facebook no administra ninguna página: crea una o que te den acceso a una en Meta Business Suite.'
+    )
 
   // Cuándo vence el acceso: el `expires_at` de cada token de página (segundos), el más próximo manda.
   let caduca: number | undefined
   const paginas = await Promise.all(
     cuentas.data.map(async (p) => {
-      const d = await graph<{ data?: { expires_at?: number } }>('/debug_token', { input_token: p.access_token, access_token: `${appId}|${appSecret}` }).catch(() => null)
+      const d = await graph<{ data?: { expires_at?: number } }>('/debug_token', {
+        input_token: p.access_token,
+        access_token: `${appId}|${appSecret}`
+      }).catch(() => null)
       const vence = d?.data?.expires_at ? d.data.expires_at * 1000 : undefined
       if (vence && (!caduca || vence < caduca)) caduca = vence
       return { id: p.id, nombre: p.name, token: p.access_token }
@@ -157,7 +189,9 @@ function esperarCodigo(appId: string, state: string, redirectUri: string): Promi
   return new Promise((resolve, reject) => {
     const cerrar = (res: import('node:http').ServerResponse, titulo: string, detalle: string) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-      res.end(`<!doctype html><meta charset="utf-8"><title>${titulo}</title><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${titulo}</h2><p>${detalle}</p><p>Ya puedes cerrar esta pestaña.</p></div></body>`)
+      res.end(
+        `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${titulo}</h2><p>${detalle}</p><p>Ya puedes cerrar esta pestaña.</p></div></body>`
+      )
     }
     const server = createServer((req, res) => {
       const u = new URL(req.url ?? '/', `http://localhost:${PUERTO_VUELTA}`)
@@ -167,11 +201,21 @@ function esperarCodigo(appId: string, state: string, redirectUri: string): Promi
         cerrar(res, titulo, detalle)
         fn()
       }
-      if (u.searchParams.get('state') !== state) return done(() => reject(new Error('El inicio de sesión no es válido: vuelve a intentarlo desde Hermit.')), 'Inicio no válido', 'Vuelve a intentarlo desde Hermit.')
+      if (u.searchParams.get('state') !== state)
+        return done(
+          () => reject(new Error('El inicio de sesión no es válido: vuelve a intentarlo desde Hermit.')),
+          'Inicio no válido',
+          'Vuelve a intentarlo desde Hermit.'
+        )
       const error = u.searchParams.get('error_description') ?? u.searchParams.get('error')
       if (error) return done(() => reject(new Error(`Facebook: ${error}`)), 'No se pudo conectar', error)
       const code = u.searchParams.get('code')
-      if (!code) return done(() => reject(new Error('Facebook no devolvió el código.')), 'No se pudo conectar', 'Vuelve a intentarlo desde Hermit.')
+      if (!code)
+        return done(
+          () => reject(new Error('Facebook no devolvió el código.')),
+          'No se pudo conectar',
+          'Vuelve a intentarlo desde Hermit.'
+        )
       done(() => resolve(code), 'Listo', 'Hermit ya tiene tus páginas de Facebook.')
     })
     const t = setTimeout(() => {
@@ -188,12 +232,18 @@ function esperarCodigo(appId: string, state: string, redirectUri: string): Promi
       const url = `https://www.facebook.com/v25.0/dialog/oauth?${new URLSearchParams({ client_id: appId, redirect_uri: redirectUri, response_type: 'code', auth_type: 'rerequest', scope: SCOPES, state })}`
       // El navegador de siempre del sistema, no el de Hermit: ahí está la sesión de Facebook del usuario.
       const [cmd, args]: [string, string[]] =
-        process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]]
-      spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', (e) => {
-        clearTimeout(t)
-        server.close()
-        reject(new Error(`No pude abrir el navegador: ${e.message}`))
-      }).unref()
+        process.platform === 'win32'
+          ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
+          : process.platform === 'darwin'
+            ? ['open', [url]]
+            : ['xdg-open', [url]]
+      spawn(cmd, args, { detached: true, stdio: 'ignore' })
+        .on('error', (e) => {
+          clearTimeout(t)
+          server.close()
+          reject(new Error(`No pude abrir el navegador: ${e.message}`))
+        })
+        .unref()
     })
   })
 }
