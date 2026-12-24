@@ -45,7 +45,6 @@ export function rutasDeMedios({
     const dondeDe = dondeDeUrl(url)
     const p = await proyectoDePeticion(dondeDe())
     if (!p) {
-      req.resume()
       json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' })
       return true
     }

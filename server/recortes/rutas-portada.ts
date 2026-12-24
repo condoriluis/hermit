@@ -42,7 +42,6 @@ export function rutasDePortada({
     const donde = dondeDe(d)
     const p = await proyectoDePeticion(donde)
     if (!p) {
-      req.resume()
       return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
     }
     const consulta = comoConsulta(donde)
