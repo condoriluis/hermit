@@ -8,7 +8,7 @@ import { Readable, Writable } from 'node:stream'
 import { test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
 import type { Card, PiezasDeTodos, SessionMeta } from '../shared/types.ts'
-import { piezasApi } from './etapas.ts'
+import { imagenPieza, piezasApi } from './etapas.ts'
 import {
   apartadero,
   barrerApartadas,
@@ -195,7 +195,7 @@ async function chats(t: { after(fn: () => Promise<void>): void }, hilos: Partial
   const api = (req: IncomingMessage, res: ServerResponse, url: URL) =>
     piezasApi(req, res, url, sesiones, cards, undefined, undefined, undefined, undefined, biblioteca)
   const piezas = async () => ((await pedir(api, '/api/piezas')).datos as PiezasDeTodos).piezas
-  return { raiz, cwd, tanda, foto, api, piezas, falsa, biblioteca }
+  return { raiz, cwd, tanda, foto, api, piezas, falsa, biblioteca, cards, sesiones }
 }
 
 test('una imagen de un chat se borra a lo apartado, «Deshacer» la devuelve igual y al soltarla va a la papelera', async (t) => {
@@ -235,7 +235,7 @@ test('una imagen de un chat donde trabaja un agente no se borra (409)', async (t
 })
 
 test('renombrar una imagen de un chat cambia solo su nombre: el archivo sigue igual y el nombre sigue tras reiniciar', async (t) => {
-  const { raiz, foto, api, piezas, biblioteca } = await chats(t)
+  const { raiz, foto, api, piezas, biblioteca, cards, sesiones } = await chats(t)
   const antes = await stat(foto)
   const r = await pedir(api, '/api/piezas/nombre', { ruta: foto, nombre: '  Atardecer   en la playa ' })
   assert.equal(r.status, 200)
@@ -250,6 +250,8 @@ test('renombrar una imagen de un chat cambia solo su nombre: el archivo sigue ig
   const otra = nombresEn(() => join(raiz, 'data', 'imagenes-nombres.json'))
   assert.equal(otra.de(foto), 'Atardecer en la playa')
   assert.equal(biblioteca.nombres.de(foto), 'Atardecer en la playa')
+  // Lo que la usa fuera de la galería (el panel Medios, un hilo) la nombra igual.
+  assert.equal(imagenPieza(cards, sesiones, foto, biblioteca.nombres)?.titulo, 'Atardecer en la playa')
 
   assert.equal((await pedir(api, '/api/piezas/nombre', { ruta: foto, nombre: '   ' })).status, 400)
   assert.equal(

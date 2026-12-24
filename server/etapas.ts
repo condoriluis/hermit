@@ -557,10 +557,16 @@ export function piezasDe(card: Card, sessions: Sessions): Pieza[] {
 /**
  * La imagen terminada con esa ruta, si sigue en la galería: lo único del disco que se puede adjuntar a un hilo desde
  * «Mis imágenes» (`POST /api/piezas/adjuntar`). Al ser pieza, su carpeta ya pasó el mismo candado que `/archivo`.
+ * Si se renombró, lleva su nombre nuevo, como en la galería.
  */
-export function imagenPieza(cards: Card[], sessions: Sessions, ruta: string): ImagenHecha | undefined {
+export function imagenPieza(
+  cards: Card[],
+  sessions: Sessions,
+  ruta: string,
+  nombres: Nombres = deChats.nombres
+): ImagenHecha | undefined {
   const p = cards.flatMap((c) => piezasDe(c, sessions)).find((x) => x.tipo === 'imagen' && x.ruta === ruta)
-  return p?.tipo === 'imagen' ? p : undefined
+  return p?.tipo === 'imagen' ? { ...p, titulo: nombres.de(ruta) || p.titulo } : undefined
 }
 
 /** Si el archivo está dentro de las carpetas de una card que produce piezas (o de sus `videosExtra`): lo único que se
