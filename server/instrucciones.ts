@@ -28,7 +28,10 @@ function rutaSkill(skill: SkillRef): string {
  * El mensaje con la skill que invoca, por su ruta, como con Codex y OpenCode: los agentes que no conocen las skills de
  * Hermit la leen de ahí, y los que las conocen no usan otra copia con ese nombre.
  */
-export const conSkill = (text: string, skill?: SkillRef) => (skill ? `Usa la skill ${skill.name} de Hermit, la de ${rutaSkill(skill)} (no otra copia con ese nombre).\n\n${text}` : text)
+export const conSkill = (text: string, skill?: SkillRef) =>
+  skill
+    ? `Usa la skill ${skill.name} de Hermit, la de ${rutaSkill(skill)} (no otra copia con ese nombre).\n\n${text}`
+    : text
 
 /** El MCP de stdio, como lo dan `navegadorAgente` y `mcpVoz`. */
 interface McpLocal {
@@ -42,11 +45,20 @@ interface McpLocal {
  * dentro del servidor de Hermit: como con Codex, solo llegan a Claude.
  */
 export function mcpHermit(lote?: boolean, hilo?: string): Record<string, McpLocal> {
-  const todos = { ...navegadorAgente(lote, hilo), ...mcpVoz(), ...mcpFlow(hilo), ...mcpEditor(hilo) } as Record<string, { command: string; args?: string[]; env?: Record<string, string | undefined> }>
+  const todos = { ...navegadorAgente(lote, hilo), ...mcpVoz(), ...mcpFlow(hilo), ...mcpEditor(hilo) } as Record<
+    string,
+    { command: string; args?: string[]; env?: Record<string, string | undefined> }
+  >
   return Object.fromEntries(
     Object.entries(todos).map(([nombre, s]) => [
       nombre,
-      { command: s.command, args: s.args ?? [], env: Object.fromEntries(Object.entries(s.env ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string')) }
+      {
+        command: s.command,
+        args: s.args ?? [],
+        env: Object.fromEntries(
+          Object.entries(s.env ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string')
+        )
+      }
     ])
   )
 }
