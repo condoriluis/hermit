@@ -1258,6 +1258,79 @@ export function factorDucking(a: { ducking?: number; origenClip?: string }, vozS
   return Math.round((1 - d) * 1e6) / 1e6
 }
 
+/** Cada cuánto trae una ganancia la envolvente de la música que declara un estilo (`ganancia_musica` de `pistas.py`). */
+export const PASO_GANANCIA = 0.05
+
+/** Lo que recupera por segundo la música de un estilo al callar la voz, en dB: la cola de 0,8 s de `ganancia_musica`. */
+const SUELTA_DB = 9.95
+
+/** El fundido más largo que admite una pista (`limpiarAudio`, `cargar_audios` de `unir.py`). */
+const FUNDIDO_MAX = 10
+
+/**
+ * La envolvente que un estilo declara para su música (`ganancia`: de 0 a 1, una cada `PASO_GANANCIA` desde que entra)
+ * como los fundidos y el ducking de su pista (15.N): así se edita como cualquier otra, sin guardar una curva. `dura`: lo
+ * que suena la música; `voz`, dónde suena la voz, en segundos desde que la música entra (sin ella, toda la música).
+ *
+ * Son los tres valores que menos se apartan de la envolvente en dB. El ducking del Editor es uno solo mientras suena la
+ * pista de voz y el del estilo sigue sus palabras: queda en la mediana. En sus silencios el estilo suelta la música, así
+ * que una muestra puede ser también de la música entera, y tras la voz sube poco a poco (`SUELTA_DB`). Los fundidos se
+ * buscan de 0,1 en 0,1 s. Una envolvente rota, callada o más corta que la música da `null`: la pista queda como sin ella.
+ */
+export function ajustesDeGanancia(
+  ganancia: unknown,
+  dura: number,
+  voz: RangoVoz = [0, dura]
+): Pick<PistaAudio, 'fadeIn' | 'fadeOut' | 'ducking'> | null {
+  if (!Array.isArray(ganancia) || !(dura > 0) || (ganancia.length - 1) * PASO_GANANCIA < dura - PASO_GANANCIA)
+    return null
+  if (!ganancia.every((g) => typeof g === 'number' && g >= 0 && g <= 1)) return null
+  const db = (g: number) => 20 * Math.log10(g)
+  const muestras = (ganancia as number[])
+    .map((g, i) => ({ t: i * PASO_GANANCIA, db: db(g) }))
+    .filter((m) => m.db > Number.NEGATIVE_INFINITY && m.t < dura)
+    .map((m) => ({
+      ...m,
+      resta: dura - m.t,
+      trasVoz: m.t < voz[0] ? Number.POSITIVE_INFINITY : Math.max(0, m.t - voz[1])
+    }))
+  if (!muestras.length) return null
+  /** Lo que baja un fundido de `f` segundos a `x` segundos de su punta callada. */
+  const fundido = (x: number, f: number) => (x < f ? db(x / f) : 0)
+  let fadeIn = 0
+  let fadeOut = 0
+  let baja = 0
+  const bajo = (m: (typeof muestras)[number]) => m.db - fundido(m.t, fadeIn) - fundido(m.resta, fadeOut)
+  const medirBaja = () => {
+    const bajoLaVoz = muestras.filter((m) => m.trasVoz === 0).map(bajo)
+    baja = bajoLaVoz.length ? Math.min(0, bajoLaVoz.sort((a, b) => a - b)[bajoLaVoz.length >> 1]) : 0
+  }
+  /** El fundido que deja las muestras de su punta (`x`: a cuánto están de ella) más cerca de la música entera o bajada. */
+  const mejor = (x: 't' | 'resta', otro: (m: (typeof muestras)[number]) => number) => {
+    const punta = muestras
+      .filter((m) => m[x] < FUNDIDO_MAX)
+      .map((m) => ({ x: m[x], db: m.db - otro(m), trasVoz: m.trasVoz }))
+    let [elegido, menor] = [0, Number.POSITIVE_INFINITY]
+    for (let k = 0; k <= 10 * Math.min(FUNDIDO_MAX, dura * 0.9); k++) {
+      const error = punta.reduce((suma, m) => {
+        const queda = m.db - fundido(m.x, k / 10)
+        return suma + Math.min(Math.abs(queda), Math.abs(queda - Math.min(0, baja + SUELTA_DB * m.trasVoz)))
+      }, 0)
+      if (error < menor - 1e-9) [elegido, menor] = [k / 10, error]
+    }
+    return elegido
+  }
+  // Los fundidos se miden sabiendo cuánto baja la voz, y al revés: a la tercera vuelta ya no se mueven.
+  medirBaja()
+  for (let vuelta = 0; vuelta < 3; vuelta++) {
+    fadeIn = mejor('t', (m) => fundido(m.resta, fadeOut))
+    fadeOut = mejor('resta', (m) => fundido(m.t, fadeIn))
+    medirBaja()
+  }
+  const ducking = Math.min(DUCKING_MAX, Math.round((1 - 10 ** (baja / 20)) * 100) / 100)
+  return { fadeIn, fadeOut, ...(ducking > 0.01 ? { ducking } : {}) }
+}
+
 /** Un tramo del audio enlazado de un clip: de su bloque `i`, en su segundo de salida `en` y a su velocidad. */
 export type PiezaAudio = {
   nombre: string
@@ -2533,6 +2606,96 @@ export function calcularPosiciones(
     acc = acc - t + eff[i].d
   }
   return { eff, trans, S, total: acc }
+}
+
+/* ---------- El propio export de un proyecto armado a mano (issue 344) ---------- */
+
+/** Los clips de `propios` y sus copias, como los nombran los ajustes, el orden, los audios y los subtítulos. */
+function conSusCopias(doc: Pick<RecortesDoc, 'clips'>, propios: Set<string>): Set<string> {
+  const copias = Object.entries(doc.clips ?? {}).filter(([, a]) => a?.fuente && propios.has(a.fuente))
+  return new Set([...propios, ...copias.map(([id]) => id)])
+}
+
+/** ¿Guardó el documento algo de los clips `propios`? */
+export function nombraClip(doc: RecortesDoc, propios: Set<string>): boolean {
+  const fuera = conSusCopias(doc, propios)
+  return (
+    Object.keys(doc.clips ?? {}).some((id) => fuera.has(id)) ||
+    !!doc.orden?.some((id) => fuera.has(id)) ||
+    !!doc.audios?.some((a) => a.origenClip && fuera.has(a.origenClip)) ||
+    !!doc.subtitulos?.some((s) => s.ancla && fuera.has(s.ancla.clip))
+  )
+}
+
+/**
+ * El documento de un proyecto armado a mano que se guardó con su propio export en la línea, sin él: se van su clip, sus
+ * copias y el audio que se le separó. Lo demás de la persona se queda sobre lo que se veía: encima de una fuente, va con
+ * ella; encima del export, en el segundo del montaje que ese cuadro es (el MP4 es el montaje). Un subtítulo anclado al
+ * export queda suelto en ese segundo, salvo que otra línea ya lo ocupe («Auto» oyó lo mismo en los dos). `clips`: los
+ * de la línea de entonces, con los `propios`.
+ */
+export function sinExportPropio(doc: RecortesDoc, clips: ClipRecorte[], propios: Set<string>): RecortesDoc {
+  const fuera = conSusCopias(doc, propios)
+  const ajustes = Object.fromEntries(Object.entries(doc.clips ?? {}).filter(([id]) => !fuera.has(id)))
+  const orden = doc.orden?.filter((id) => !fuera.has(id))
+  const antes = calcularPosiciones(clips, doc.clips ?? {}, doc.orden)
+  const ahora = calcularPosiciones(
+    clips.filter((c) => !propios.has(c.nombre)),
+    ajustes,
+    orden
+  )
+  const lugar = (t: number): number => {
+    if (t >= antes.total) return t
+    const i = antes.S.findLastIndex((s) => s <= t)
+    const e = antes.eff[i]
+    if (!e) return t
+    if (fuera.has(e.c.nombre)) return r3(fuenteEn(e.segs, (t - antes.S[i]) * e.vel))
+    return r3(ahora.S[ahora.eff.findIndex((x) => x.id === e.id)] + t - antes.S[i])
+  }
+  const enSuLugar = <T extends { desde: number; hasta: number }>(x: T): T => {
+    const desde = lugar(x.desde)
+    return { ...x, desde, hasta: r3(x.hasta + desde - x.desde) }
+  }
+  const lineas = (doc.subtitulos ?? []).map((s): SubtituloItem => {
+    if (!s.ancla) {
+      const d = lugar(s.inicio) - s.inicio
+      const palabras = s.palabras?.map((w) => ({ ...w, s: r3(w.s + d), e: r3(w.e + d) }))
+      return { ...s, inicio: r3(s.inicio + d), fin: r3(s.fin + d), ...(palabras ? { palabras } : {}) }
+    }
+    if (!fuera.has(s.ancla.clip)) return s
+    const { ancla, ...suelto } = s
+    const { palabras } = ancla
+    return palabras.length
+      ? { ...suelto, inicio: palabras[0].s, fin: palabras[palabras.length - 1].e, palabras }
+      : suelto
+  })
+  const ocupadas = proyectarSubtitulos(
+    lineas.filter((_, i) => !fuera.has(doc.subtitulos?.[i].ancla?.clip ?? '')),
+    ahora
+  )
+  return {
+    ...doc,
+    clips: ajustes,
+    ...(orden ? { orden } : {}),
+    ...(doc.audios
+      ? {
+          audios: doc.audios
+            .filter((a) => !a.origenClip || !fuera.has(a.origenClip))
+            .map((a) => ({ ...a, en: lugar(a.en) }))
+        }
+      : {}),
+    ...(doc.textos ? { textos: doc.textos.map(enSuLugar) } : {}),
+    ...(doc.imagenes ? { imagenes: doc.imagenes.map(enSuLugar) } : {}),
+    ...(doc.subtitulos
+      ? {
+          subtitulos: lineas.filter(
+            (s, i) =>
+              !fuera.has(doc.subtitulos?.[i].ancla?.clip ?? '') ||
+              !ocupadas.some((o) => o.inicio < s.fin && s.inicio < o.fin)
+          )
+        }
+      : {})
+  }
 }
 
 /* ---------- Animaciones de clip (Spec 22.E1) ---------- */
