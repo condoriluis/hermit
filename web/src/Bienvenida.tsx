@@ -3,6 +3,7 @@ import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import { CuentaChatGPT, CuentaClaude, CuentaOpenCode, Requisitos } from './Opciones'
 import { emitir, escuchar } from './senales'
+import { recordado, recordar } from './recordado'
 import './Bienvenida.css'
 
 const VISTA = 'bienvenida'
@@ -49,7 +50,7 @@ export const bienvenidaPendiente = () => {
  * que falta a la vista, para hacerlo ahí mismo), cómo va un video, cuánto tarda y qué cuesta.
  */
 export function Bienvenida({ version = '' }: { version?: string }) {
-  const [abierta, setAbierta] = useState(() => !localStorage.getItem(VISTA))
+  const [abierta, setAbierta] = useState(() => !recordado(VISTA))
   const [claude, setClaude] = useState<boolean>()
   const [chatgpt, setChatgpt] = useState<boolean>()
   const [opencode, setOpencode] = useState<boolean>()
@@ -82,7 +83,7 @@ export function Bienvenida({ version = '' }: { version?: string }) {
   }
 
   function cerrar() {
-    localStorage.setItem(VISTA, '1')
+    recordar(VISTA, '1')
     setAbierta(false)
   }
 

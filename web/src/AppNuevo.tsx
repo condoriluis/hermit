@@ -19,7 +19,7 @@ import { nombreDeVoz, SelectorVoz, useVoz, vozPosible } from './Voz' // voz de A
 import { lineaMusica, lineaVoz } from '../../shared/voz'
 import { SelectorMusica } from './MusicaSelector'
 import { SelectorClips, SelectorImagenes, useChatGPT, useFlow } from './Flow' // Google Flow
-import { useRecordado } from './recordado' // lo último sabido mientras llega el servidor
+import { recordar, useRecordado } from './recordado' // lo último sabido mientras llega el servidor
 import { imagenPosible, lineaClips, lineaImagenes, OPCIONES_CLIPS } from '../../shared/flow'
 import { useSoltar } from './Soltar'
 import { usePublicar } from './Redes' // redes
@@ -543,7 +543,7 @@ export function NewSession(props: {
       onSend={async (text, choice, images) => {
         const enlaces = enlacesDe(text)
         const porEnlace = lote && enlaces.length > 1
-        localStorage.setItem('card', card.id)
+        recordar('card', card.id)
         // Cada video lleva lo que escribiste sin los enlaces: el suyo se lo pone el servidor, con su carpeta.
         if (porEnlace)
           text = enlaces

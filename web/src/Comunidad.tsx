@@ -12,6 +12,7 @@ import { Perfil } from './ComunidadPerfil'
 import { Tarjeta, Bienvenida, ElegirSeccion } from './ComunidadTarjetas'
 import { Votar } from './ComunidadVotar'
 import { emitir, escuchar } from './senales'
+import { olvidar, recordado, recordar } from './recordado'
 import './Comunidad.css'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -40,20 +41,20 @@ const ABRIR = 'comunidad:abrir'
 
 /** Lleva a la comunidad con uno de «Mis videos» listo para publicarlo en Lo que hice. */
 export function compartirVideo(v: { ruta: string; titulo: string; src: string }) {
-  sessionStorage.setItem(COMPARTIR, JSON.stringify(v))
+  recordar(COMPARTIR, JSON.stringify(v), 'sessionStorage')
   location.hash = '/comunidad'
   emitir('comunidad-compartir')
 }
 /** Lleva a la comunidad con una publicación abierta. */
 export function abrirPublicacion(id: string) {
-  sessionStorage.setItem(ABRIR, id)
+  recordar(ABRIR, id, 'sessionStorage')
   location.hash = '/comunidad'
   emitir('comunidad-abrir')
 }
 
 export function Comunidad() {
   const [seccion, setSeccion] = useState<CategoriaComunidad | ''>(() => {
-    const guardada = localStorage.getItem('comunidad:seccion')
+    const guardada = recordado('comunidad:seccion')
     return SECCIONES.some((s) => s.id === guardada) ? (guardada as CategoriaComunidad) : ''
   })
   const [feed, setFeed] = useState<FeedComunidad | null>(null)
@@ -127,7 +128,7 @@ export function Comunidad() {
   // Al abrir, al cambiar de sección y cada minuto mientras se ve; también cuando algo se publica desde un hilo.
   useEffect(() => {
     void cargar()
-    localStorage.setItem('comunidad:seccion', seccion)
+    recordar('comunidad:seccion', seccion)
   }, [seccion])
   useEffect(() => {
     const t = setInterval(() => document.visibilityState === 'visible' && void cargar(), 60_000)
@@ -139,9 +140,9 @@ export function Comunidad() {
   // Lo que llega de fuera: un video para compartir o una publicación para abrir.
   useEffect(() => {
     const compartido = () => {
-      const v = sessionStorage.getItem(COMPARTIR)
+      const v = recordado(COMPARTIR, 'sessionStorage')
       if (!v) return
-      sessionStorage.removeItem(COMPARTIR)
+      olvidar(COMPARTIR, 'sessionStorage')
       const { ruta, titulo, src } = JSON.parse(v) as { ruta: string; titulo: string; src: string }
       setEscribiendo({
         seccion: 'hice',
@@ -151,9 +152,9 @@ export function Comunidad() {
       })
     }
     const abrir = () => {
-      const id = sessionStorage.getItem(ABRIR)
+      const id = recordado(ABRIR, 'sessionStorage')
       if (!id) return
-      sessionStorage.removeItem(ABRIR)
+      olvidar(ABRIR, 'sessionStorage')
       setAbierta(id)
     }
     compartido()
@@ -214,7 +215,7 @@ export function Comunidad() {
           .sort((a, b) => b[1].localeCompare(a[1]))
           .slice(0, 400)
       )
-      localStorage.setItem(VISTAS, JSON.stringify(nuevas))
+      recordar(VISTAS, JSON.stringify(nuevas))
       return nuevas
     })
   }

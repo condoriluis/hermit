@@ -17,6 +17,7 @@ import { EntregaPieza } from './EntregaPieza'
 import { Icono } from './Iconos'
 import type { PropsDeVideo } from './Monitor'
 import { abrirNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador' // navegador de cada hilo
+import { recordar } from './recordado'
 import './Estudio.css'
 
 /**
@@ -163,9 +164,7 @@ export function Estudio({
       const delta = inicioX.current - ev.clientX
       const nuevo = Math.max(260, Math.min(window.innerWidth - 300, Math.min(750, inicioAncho.current + delta)))
       setChatAncho(nuevo)
-      try {
-        localStorage.setItem('hermit-estudio-chat-ancho', String(nuevo))
-      } catch {}
+      recordar('hermit-estudio-chat-ancho', String(nuevo))
     }
 
     const soltar = () => {
@@ -184,9 +183,7 @@ export function Estudio({
   const toggleColapsar = useCallback(() => {
     setChatColapsado((c) => {
       const sig = !c
-      try {
-        localStorage.setItem('hermit-estudio-chat-colapsado', String(sig))
-      } catch {}
+      recordar('hermit-estudio-chat-colapsado', String(sig))
       return sig
     })
   }, [])

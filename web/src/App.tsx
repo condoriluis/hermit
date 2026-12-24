@@ -36,13 +36,25 @@ import { AvisoFlow } from './Flow' // Google Flow
 import { TooltipGlobal } from './Tooltip'
 import { ToastContainer } from './Toast'
 import './Barra.css'
-import { cuando, filled, go, newId, readHash, respuesta, sinTildes, useStored, type View } from './AppBase'
+import {
+  cuando,
+  filled,
+  go,
+  leerRespuesta,
+  newId,
+  readHash,
+  respuesta,
+  sinTildes,
+  useStored,
+  type View
+} from './AppBase'
 import { FilaHilo, LoteFila, SelectBar, SessionMenu, type AccionesFila } from './AppBarra'
 import { aProyecto, nombresDeProyectos, ProyectoFila, proyectosDe } from './Proyectos' // proyectos
 import { InicioConBorrador, ListaBorradores } from './AppBorradores'
 import { borradores, useCardDeBorrador } from './borradores'
 import { SessionView } from './AppSesion'
 import { emitir, escuchar } from './senales'
+import { olvidar, recordado, recordar } from './recordado'
 
 /** Cuánto lleva quieto un hilo antes de archivarse solo (ver «Archivado automático» en App). */
 const QUIETO = 12 * 3600_000
@@ -87,8 +99,8 @@ export function App() {
   const [pickY, setPickY] = useState(0)
   // Los borradores viven en `borradores.ts`: cambian con cada tecla, y aquí solo se mira la card del abierto.
   // El hilo nuevo en blanco también escribe en un borrador, que solo sale en la lista cuando lo dejas a medias.
-  const [freshId, setFreshId] = useState(() => sessionStorage.getItem('fresh') ?? newId())
-  useEffect(() => sessionStorage.setItem('fresh', freshId), [freshId])
+  const [freshId, setFreshId] = useState(() => recordado('fresh', 'sessionStorage') ?? newId())
+  useEffect(() => void recordar('fresh', freshId, 'sessionStorage'), [freshId])
   const draftId = view.kind === 'draft' ? view.id : view.kind === 'new' ? freshId : null
   const cardDelBorrador = useCardDeBorrador(view.kind === 'draft' ? view.id : null)
 
@@ -161,7 +173,7 @@ export function App() {
         if (push.type === 'removed') {
           setSessions((list) => list.filter((s) => s.id !== push.sessionId))
           eventos.quitar(push.sessionId)
-          localStorage.removeItem(respuesta(push.sessionId))
+          olvidar(respuesta(push.sessionId))
         }
         // Panel de etapas: lo que va escribiendo cada `Write`, solo del hilo abierto, que es el único que lo pinta.
         if (push.type === 'draft') eventos.escrito(push.sessionId, push.draft)
@@ -227,11 +239,7 @@ export function App() {
       if (!card || esDeEstudio(card) || s.archived || s.id === openId || archivadosSolos[s.id] === s.updatedAt)
         return false
       if (s.running || s.background?.length || s.pendiente || s.acaboBien !== true) return false
-      return (
-        s.updatedAt <= (seen.at[s.id] ?? seen.since) &&
-        ahora - s.updatedAt >= QUIETO &&
-        !localStorage.getItem(respuesta(s.id))
-      )
+      return s.updatedAt <= (seen.at[s.id] ?? seen.since) && ahora - s.updatedAt >= QUIETO && !leerRespuesta(s.id)
     })
     if (!quietos.length) return
     const vivos = Object.entries(archivadosSolos).filter(([id]) => sessions.some((s) => s.id === id))
@@ -441,7 +449,7 @@ export function App() {
       />
     )
   }
-  const lastCard = () => cardOf(localStorage.getItem('card') ?? '') ?? cards[0]
+  const lastCard = () => cardOf(recordado('card') ?? '') ?? cards[0]
   const newCard =
     view.kind === 'new'
       ? (cardOf(view.cardId ?? '') ?? lastCard())
@@ -780,7 +788,7 @@ export function App() {
                 sessions={sessions}
                 models={models}
                 onPick={(c) => {
-                  localStorage.setItem('card', c.id)
+                  recordar('card', c.id)
                   // En un borrador la card es suya; en el hilo nuevo va en el hash.
                   borradores.elegirCard(draftId, c.id)
                   if (view.kind === 'new') go({ kind: 'new', cardId: c.id })
