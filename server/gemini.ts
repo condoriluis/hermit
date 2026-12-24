@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { CuentaClaude, Model } from '../shared/types.ts'
 import { conLlave, entornoSinLlaves, llaveGuardada } from './acceso.ts'
-import type { AgentOptions, AgentRun } from './agent.ts'
+import type { Adaptador, AgentOptions } from './agent.ts'
 import { conectar, soltar, startAcp, type SaborAcp } from './acp.ts'
 import { asegurarAgente, comandoAgente, rutaAgente } from './agentes.ts'
 import { guardar } from './disco.ts'
@@ -81,7 +81,7 @@ const SABOR: SaborAcp = {
   traducir: errorGemini
 }
 
-export const startGemini = (opts: AgentOptions): AgentRun => startAcp(SABOR, opts)
+export const startGemini = (opts: AgentOptions): Adaptador => startAcp(SABOR, opts)
 
 /** La cuenta es la llave. Google no dice cuánto queda: el uso se ve en AI Studio. */
 export function cuentaGemini(): CuentaClaude {

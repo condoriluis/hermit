@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { OpenCode, type OpenCodeClient, type OpenCodeEvent } from '@opencode/client'
 import type { Model, Tokens } from '../shared/types.ts'
-import type { AgentOptions, AgentRun, SkillRef } from './agent.ts'
+import type { Adaptador, AgentOptions, SkillRef } from './agent.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { conEstudio, INSTRUCCIONES } from './instrucciones.ts'
 import { navegadorAgente } from './navegador-agente.ts'
@@ -252,7 +252,7 @@ function herramienta(nombre: string, input: Record<string, any>, mcp: string): {
 const textoDe = (content?: { type: string; text?: string }[]) =>
   (content ?? []).map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join('\n')
 
-export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servidor> = conexion): AgentRun {
+export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servidor> = conexion): Adaptador {
   let sesion = ''
   let busy = false
   let cerrado = false
@@ -574,6 +574,8 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
       errorTurno = undefined
       enOrden(() => mandar(text, images, skill))
     },
+    // `delivery: 'steer'`, y no `queue`: entra en lo que hace, antes de su siguiente llamada al modelo.
+    entrega: 'entre-pasos',
     steer(text, images = []) {
       enOrden(() => mandar(text, images, undefined, true), false)
     },

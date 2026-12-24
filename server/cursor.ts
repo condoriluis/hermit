@@ -5,7 +5,7 @@ import { copyFileSync, readFileSync } from 'node:fs'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AgentEvent, CuentaClaude, Model, Tokens } from '../shared/types.ts'
-import { IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
 import { matarArbol } from './rpc-lineas.ts'
@@ -127,7 +127,7 @@ const seleccion = (model: string, effort?: string) => ({
 
 const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
 
-export function startCursor(opts: AgentOptions): AgentRun {
+export function startCursor(opts: AgentOptions): Adaptador {
   const emit = (e: AgentEvent) => opts.onEvent(e)
   let busy = false
   let cerrado = false
@@ -299,6 +299,8 @@ export function startCursor(opts: AgentOptions): AgentRun {
         terminar(false, mensaje(e))
       }
     },
+    // Si entró en el turno o va al acabar se sabe cuando contesta el SDK, no al mandarlo.
+    entrega: 'enviado',
     // Lo mete en el turno si el SDK puede; si no, va al acabar (`revert_to_followup`).
     steer(text) {
       if (!busy) return void mandar(text, [])

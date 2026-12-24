@@ -1,7 +1,7 @@
 import { entornoSinLlaves } from './acceso.ts'
 import { execFile } from 'node:child_process'
 import type { Model } from '../shared/types.ts'
-import type { AgentOptions, AgentRun } from './agent.ts'
+import type { Adaptador, AgentOptions } from './agent.ts'
 import { startAcp, type SaborAcp } from './acp.ts'
 import { rutaAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
@@ -29,7 +29,7 @@ const SABOR: SaborAcp = {
   sinCuenta: 'Conecta tu cuenta de Grok en Opciones.'
 }
 
-export const startGrok = (opts: AgentOptions): AgentRun => startAcp(SABOR, opts)
+export const startGrok = (opts: AgentOptions): Adaptador => startAcp(SABOR, opts)
 
 /** `grok models` dice si hay sesión. Sale siempre con 0. */
 function salidaModels(): Promise<string> {

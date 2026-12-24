@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Model, Tokens } from '../shared/types.ts'
 import { codexConLlave, llaveEnUso, type CodexLlave } from './acceso.ts'
-import type { AgentOptions, AgentRun, SkillRef } from './agent.ts'
+import type { Adaptador, AgentOptions, SkillRef } from './agent.ts'
 import { conEstudio, OPCIONES } from './instrucciones.ts'
 import { rutaAgente } from './agentes.ts'
 import { CodexRpc } from './codex-rpc.ts'
@@ -19,7 +19,7 @@ export function startCodex(
   opts: AgentOptions,
   connect: Conectar = (notify, exit, config, llave) => new CodexRpc(notify, exit, config, llave),
   precio = costoCodex
-): AgentRun {
+): Adaptador {
   // Con la llave de API o con la cuenta de ChatGPT: un hilo retomado sigue con lo que empezó (`SessionMeta.conLlave`).
   const conLlave = opts.conLlave ?? !!llaveEnUso('codex')
   const llave = conLlave ? (codexConLlave(true) ?? null) : null
@@ -386,6 +386,8 @@ ${text}`
       busy = true
       enOrden(() => mandar(text, images, skill))
     },
+    // `turn/steer` lo suma al turno: Codex lo lee en su siguiente llamada al modelo.
+    entrega: 'entre-pasos',
     steer(text, images = []) {
       enOrden(() => mandar(text, images, undefined, true), false)
     },

@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { extname } from 'node:path'
 import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
-import { IMAGE_TYPES, type AgentOptions, type AgentRun, type SkillRef } from './agent.ts'
+import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { rutaAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
 import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
@@ -88,7 +88,7 @@ function herramienta(tool: string, args: Record<string, any>): { name: string; i
 
 const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
 
-export function startMuse(opts: AgentOptions): AgentRun {
+export function startMuse(opts: AgentOptions): Adaptador {
   const emit = (e: AgentEvent) => opts.onEvent(e)
   const modelo = opts.model.replace(/^muse:/, '')
   let rpc: RpcLineas | undefined
@@ -352,6 +352,8 @@ export function startMuse(opts: AgentOptions): AgentRun {
         terminar(false, mensaje(e))
       }
     },
+    // `turn/steer` lo mete en el turno, pero su protocolo no nos dice cuándo lo lee.
+    entrega: 'enviado',
     steer(text, images = [], visto = text) {
       void mandar(text, images, visto, true)
     },

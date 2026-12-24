@@ -1,6 +1,6 @@
 import type { Proveedor } from '../shared/providers.ts'
 import type { CuentaClaude, LimitesClaude, Model } from '../shared/types.ts'
-import type { AgentOptions, AgentRun } from './agent.ts'
+import type { Adaptador, AgentOptions } from './agent.ts'
 import {
   cancelarAntigravity,
   conectandoAntigravity,
@@ -46,7 +46,7 @@ import { cuentaPi, llavesPi, modelosPi, startPi } from './pi.ts'
  */
 export interface Otro {
   como: 'ventana' | 'navegador' | 'llave'
-  start(opts: AgentOptions): AgentRun
+  start(opts: AgentOptions): Adaptador
   cuenta(fresco?: boolean): Promise<CuentaClaude> | CuentaClaude
   conectar?(): Promise<CuentaClaude>
   cancelar?(): Promise<CuentaClaude> | CuentaClaude
