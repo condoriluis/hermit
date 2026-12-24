@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, useLayoutEffect, useRef, useState, useEffect, useCallback } from 'react'
+import { flushSync } from 'react-dom'
 import { esDeEstudio } from '../../shared/etapas'
 import {
   esDeVideo,
@@ -14,6 +15,7 @@ import { useEscritos, useEventos } from './eventos'
 import { CarpetaDelHilo, EtapaCuerpo, useAvance, usePasos, type Pasos } from './Etapas'
 import { Final } from './Final'
 import { EntregaPieza } from './EntregaPieza'
+import { anchoRecordado, CENTRO_MIN, CHAT_DEFECTO, CHAT_MAX, repartirEstudio } from './estudio-reparto'
 import { Icono } from './Iconos'
 import type { PropsDeVideo } from './Monitor'
 import { abrirNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador' // navegador de cada hilo
@@ -26,6 +28,8 @@ import './Estudio.css'
  * Un estilo nuevo no toca nada de aquí: su card dice en qué fase va cada etapa, y el resto sale de sus archivos. La fase
  * Video es la misma para todos (`Editor.tsx`): el video en vivo, sin renderizar, que arma el motor de Hermit, y la línea de
  * tiempo debajo, con sus escenas. El navegador del hilo, si lo abres, va en el centro.
+ * El centro y el chat se reparten el ancho en `estudio-reparto.ts`. Cuando no caben los dos, el chat se abre encima del
+ * centro con el botón de la cabecera, y Escape lo cierra.
  */
 
 // Vive en shared/etapas.ts, que también lo usa el servidor.
@@ -133,10 +137,9 @@ export function Estudio({
   // Ancho y colapsado del panel de chat (como en VS Code)
   const [chatAncho, setChatAncho] = useState(() => {
     try {
-      const g = Number(localStorage.getItem('hermit-estudio-chat-ancho'))
-      return g >= 260 && g <= 700 ? g : 380
+      return anchoRecordado(localStorage.getItem('hermit-estudio-chat-ancho'))
     } catch {
-      return 380
+      return CHAT_DEFECTO
     }
   })
   const [chatColapsado, setChatColapsado] = useState(() => {
@@ -147,6 +150,30 @@ export function Estudio({
     }
   })
 
+  // El ancho del estudio, medido antes de pintar. Pasado lo que piden los dos a la vez ya no cambia nada: se topa ahí
+  // para no redibujar el estudio en cada paso de una ventana ancha.
+  const estudio = useRef<HTMLDivElement>(null)
+  const [espacio, setEspacio] = useState(CENTRO_MIN + CHAT_MAX)
+  useLayoutEffect(() => {
+    const el = estudio.current
+    if (!el) return
+    const medir = () => el.clientWidth && setEspacio(Math.min(el.clientWidth, CENTRO_MIN + CHAT_MAX))
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const reparto = repartirEstudio(espacio, chatAncho)
+
+  // Encima del centro, el chat empieza cerrado (sin tocar la preferencia guardada, que es la de cuando caben los dos). Si
+  // la ventana se encoge mientras escribes en él, se queda abierto.
+  const cajaChat = useRef<HTMLDivElement>(null)
+  const botonChat = useRef<HTMLButtonElement>(null)
+  const [abiertoEncima, setAbiertoEncima] = useState(false)
+  useLayoutEffect(() => {
+    setAbiertoEncima(reparto.encima && !!cajaChat.current?.contains(document.activeElement))
+  }, [reparto.encima])
+
   const arrastrando = useRef(false)
   const inicioX = useRef(0)
   const inicioAncho = useRef(0)
@@ -155,13 +182,13 @@ export function Estudio({
     e.preventDefault()
     arrastrando.current = true
     inicioX.current = e.clientX
-    inicioAncho.current = chatAncho
+    inicioAncho.current = reparto.chat
     document.body.classList.add('arrastrando-panel')
 
     const mover = (ev: PointerEvent) => {
       if (!arrastrando.current) return
       const delta = inicioX.current - ev.clientX
-      const nuevo = Math.max(260, Math.min(window.innerWidth - 300, Math.min(750, inicioAncho.current + delta)))
+      const nuevo = repartirEstudio(espacio, inicioAncho.current + delta).chat
       setChatAncho(nuevo)
       try {
         localStorage.setItem('hermit-estudio-chat-ancho', String(nuevo))
@@ -193,28 +220,62 @@ export function Estudio({
 
   // En la vista Editor el chat se esconde solo (sin tocar la preferencia guardada) y vuelve al salir de la vista.
   const editorOculta = editorAbierto && !!props?.visible
-  const chatFuera = chatColapsado || editorOculta
-  const columnasGrid = chatFuera ? 'minmax(0, 1fr) 0px' : `minmax(0, 1fr) ${chatAncho}px`
+  const chatFuera = editorOculta || (reparto.encima ? !abiertoEncima : chatColapsado)
+  const encima = reparto.encima && !chatFuera
+  const columnasGrid = chatFuera || encima ? 'minmax(0, 1fr) 0px' : `minmax(0, 1fr) ${reparto.chat}px`
+
+  // Al abrirlo encima, el foco entra al chat; al cerrarlo, vuelve al botón.
+  const alternarChat = () => {
+    if (!reparto.encima) return toggleColapsar()
+    flushSync(() => setAbiertoEncima(!abiertoEncima))
+    if (abiertoEncima) botonChat.current?.focus()
+    else (cajaChat.current?.querySelector<HTMLElement>('[role="textbox"]') ?? cajaChat.current)?.focus()
+  }
+  // Escape lo cierra si el foco está en él, en su botón o en ninguna parte. Con un menú, una imagen ampliada o un diálogo
+  // abiertos, el Escape es de ellos: se mira en captura, antes de que se cierren.
+  useEffect(() => {
+    if (!encima) return
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      const foco = document.activeElement
+      const suyo = !foco || foco === document.body || foco === botonChat.current || cajaChat.current?.contains(foco)
+      if (!suyo || document.querySelector('.picker-menu, .lightbox, .modal-backdrop, [role="dialog"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      setAbiertoEncima(false)
+      botonChat.current?.focus()
+    }
+    addEventListener('keydown', tecla, true)
+    return () => removeEventListener('keydown', tecla, true)
+  }, [encima])
 
   return (
     <div
-      className={`session estudio ${chatFuera ? 'chat-colapsado' : ''} ${esVideo ? '' : 'sin-linea'}`}
+      ref={estudio}
+      className={`session estudio ${esVideo ? '' : 'sin-linea'}`}
+      // En un atributo y no en la clase: `video-flotando` la pone el monitor a mano, y React la borraría al reescribirla.
+      data-chat={encima ? 'encima' : !chatFuera ? 'al-lado' : reparto.encima ? 'encima-cerrado' : 'fuera'}
       style={{ gridTemplateColumns: columnasGrid }}
     >
       {head(
         <>
           {avance && <CarpetaDelHilo sessionId={session.id} carpeta={avance.carpeta} />}
           <button
+            ref={botonChat}
             className={`estudio-toggle-chat ${chatFuera ? 'on' : ''}`}
             disabled={editorOculta}
+            aria-label="Chat del hilo"
+            aria-expanded={!chatFuera}
             title={
               editorOculta
                 ? 'El chat se oculta solo en el editor'
-                : chatColapsado
-                  ? 'Mostrar chat (Ctrl+Alt+B)'
-                  : 'Ocultar chat para pantalla completa'
+                : chatFuera
+                  ? 'Mostrar chat'
+                  : encima
+                    ? 'Ocultar chat (Escape)'
+                    : 'Ocultar chat para pantalla completa'
             }
-            onClick={toggleColapsar}
+            onClick={alternarChat}
           >
             <Icono de="panelDerecho" />
           </button>
@@ -225,6 +286,7 @@ export function Estudio({
         p={p}
         vista={navegador ? null : vista}
         delAgente={delAgente}
+        ancho={espacio - (chatFuera || encima ? 0 : reparto.chat)}
         error={error}
         onElegir={elegir}
       />
@@ -258,14 +320,23 @@ export function Estudio({
         )
       )}
       {esVideo && (!props ? <div className="linea" /> : <Editor {...props} />)}
-      {!chatFuera && (
+      {!chatFuera && !encima && (
         <div
           className="estudio-separador-resizer"
           onPointerDown={empezarArrastre}
           title="Arrastra para cambiar el ancho del chat"
         />
       )}
-      <div className="estudio-chat" style={{ display: chatFuera ? 'none' : undefined }}>
+      {/* La página del navegador va encima de la interfaz: el velo la esconde mientras el chat la tapa (`tapado`). */}
+      {encima && navegador && (
+        <button type="button" className="estudio-velo" tabIndex={-1} aria-label="Ocultar chat" onClick={alternarChat} />
+      )}
+      <div
+        ref={cajaChat}
+        className="estudio-chat"
+        tabIndex={-1}
+        style={reparto.encima ? { width: reparto.chat } : { display: chatFuera ? 'none' : undefined }}
+      >
         {chat(bloqueo)}
       </div>
     </div>
@@ -281,6 +352,7 @@ function BarraDeFases({
   p,
   vista,
   delAgente,
+  ancho,
   error,
   onElegir
 }: {
@@ -288,12 +360,25 @@ function BarraDeFases({
   p: Pasos
   vista: Fase | null
   delAgente?: Fase
+  /** El de la barra: al cambiar, la fase elegida se vuelve a traer a la vista. */
+  ancho: number
   error: string
   onElegir(f: Fase): void
 }) {
   const visibles = fases.filter((f) => f.abierta)
+  // Si no caben todas la barra se desplaza: la que se ve queda siempre dentro, con aire para el borde que se desvanece.
+  const barra = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = barra.current
+    const boton = el?.querySelector<HTMLElement>('.fase.vista')
+    if (!el || !boton) return
+    const a = el.getBoundingClientRect()
+    const b = boton.getBoundingClientRect()
+    if (b.left < a.left + 32) el.scrollLeft += b.left - a.left - 32
+    else if (b.right > a.right - 32) el.scrollLeft += b.right - a.right + 32
+  }, [vista, ancho])
   return (
-    <nav className="estudio-fases" aria-label="Fases del video">
+    <nav ref={barra} className="estudio-fases" aria-label="Fases del video">
       {visibles.map((f, k) => {
         const empezada = f.estado !== 'pendiente' || f.etapas.some((i) => p.etapas[i].hecha)
         const va = f.falta !== undefined && empezada ? p.etapas[f.falta].nombre : undefined
