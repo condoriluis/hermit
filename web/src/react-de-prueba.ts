@@ -35,6 +35,10 @@ export const useSyncExternalStore = (oir, leer) => {
   return leer()
 }
 export const flushSync = (f) => f()
+export const useId = () => 'id'
+// Un contexto solo da su valor inicial.
+export const createContext = (v) => ({ v, Provider: ({ children }) => children })
+export const useContext = (c) => c.v
 export const useRef = (v) => hook(() => ({ current: v }))
 export const useEffect = (f, deps) => {
   const h = hook(() => ({}))

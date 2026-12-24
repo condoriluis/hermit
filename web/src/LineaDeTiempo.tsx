@@ -533,7 +533,9 @@ export function LineaDeTiempo(props: {
   function mover(e: React.PointerEvent) {
     if (!duracion) return
     const tRaw = tiempoEn(e.clientX)
-    const s = props.editar && !arrastre.current ? snapMarca(tRaw, e.shiftKey) : { t: tRaw, snapped: false }
+    // Con un gesto abierto, la única guía es la de lo que se arrastra: la del puntero diría un segundo donde no está.
+    const s =
+      props.editar && !arrastre.current && !props.gesto ? snapMarca(tRaw, e.shiftKey) : { t: tRaw, snapped: false }
     puntero.poner(s.t, s.snapped ? s.t : null)
     const a = arrastre.current
     if (!a) return
@@ -1441,7 +1443,9 @@ function Cabezal({
   return <div className="cabezal" style={{ transform: `translateX(${x}px)` }} />
 }
 
-/** Captura el puntero con limpieza garantizada al soltar, cancelar o perder foco (evita `e.currentTarget === null` tras React). */
+/** Captura el puntero con limpieza garantizada al soltar, cancelar o perder foco (evita `e.currentTarget === null` tras
+ *  React). `onFin` recibe dónde acaba: al soltar, ese evento; si se cancela o la ventana pierde el foco, el último
+ *  movimiento, porque un `pointercancel` puede venir en 0,0 (issue 482). Sin haberse movido, nada. */
 export function iniciarArrastrePuntero(
   el: HTMLElement,
   pointerId: number,
@@ -1456,6 +1460,7 @@ export function iniciarArrastrePuntero(
     // Algunos entornos sintéticos no soportan pointer capture
   }
   let terminado = false
+  let ultimo: PointerEvent | undefined
   const cerrar = (ev?: PointerEvent) => {
     if (terminado) return
     terminado = true
@@ -1474,6 +1479,7 @@ export function iniciarArrastrePuntero(
     if (ev.pointerId !== pointerId) return
     // Vuelve sin el botón: se soltó donde no se oye. Sin esto, el gesto seguiría abierto.
     if (ev.buttons === 0) return cerrar(ev)
+    ultimo = ev
     cbs.onMover(ev)
   }
   const up = (ev: PointerEvent) => {
@@ -1482,9 +1488,9 @@ export function iniciarArrastrePuntero(
   }
   const cancel = (ev: PointerEvent) => {
     if (ev.pointerId !== pointerId) return
-    cerrar(ev)
+    cerrar(ultimo)
   }
-  const blur = () => cerrar()
+  const blur = () => cerrar(ultimo)
   addEventListener('pointermove', mover)
   addEventListener('pointerup', up)
   addEventListener('pointercancel', cancel)
