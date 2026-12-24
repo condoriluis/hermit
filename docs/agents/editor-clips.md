@@ -236,6 +236,23 @@ Lo que cuida el export de un estilo en modo `post` (Spec 15.M, issue 165; audito
     todos, se ve, pero cambiarla crea la suya. Al exportar, `unir.py` recibe una copia en la carpeta del video.
   - El export no corre `final.py`, que rehace todos. Si el estilo rehace un MP4, ese es el nuevo original del video. Las
     capas que declara el estilo (`editor-declaracion.md`) no salen en estos videos: hablan de la carpeta entera.
+  - **«Clips» entrega sus textos como filas** (issue 371). `hacer.py` quema el gancho y los subtítulos en el MP4 de
+    `out/redes/`, que sale terminado, y deja en `editor/<nombre>/` lo mismo sin quemar: `revision/maestro-01.mp4` (el
+    corte sin textos ni portada), su `maestro.json` con `limpia: true` y un `recortes.json` con el texto del gancho, los
+    `subtitulos` anclados y su `subEstilo`.
+    - `limpia` dice que al original le faltan sus textos. El GET da entonces modo `clips` (las filas son del Editor) y el
+      export sigue siendo el de `post`, con `unir.py --post --con-subtitulos`. Se conserva en cada `maestro.json` nuevo.
+    - Si falta la copia limpia, el GET y el export contestan 409: partir del MP4 terminado pondría los textos dos veces.
+      Se arregla rehaciendo el clip.
+    - Un clip de antes no tiene `limpia` y abre como siempre, con sus textos en la imagen.
+    - `revision/clip.json` guarda de qué salió el clip (corte, formato, fuente) y la huella de su `recortes.json`. Si el
+      corte cambió y la persona no editó, se rehace. Si editó, no se toca y el script lo avisa: `--otra-vez <n>` lo
+      rehace y aparta su edición en `recortes.anterior.json` (`-2`, `-3`… si ya había una).
+      También guarda la huella de la portada que lleva: se pone otra vez solo si el archivo es otro, nunca por su fecha,
+      que cambia al copiar o sincronizar la carpeta. Si se quita el archivo, el clip se queda con la que lleva.
+    - Al exportar desde el Editor los textos los pinta su capa, no el ASS del estilo: en el karaoke lleva el acento la
+      palabra que suena (en el MP4 de `hacer.py`, las que faltan por decir), el gancho lleva sombra en vez de borde, y
+      una línea que pase del 88 % del ancho se parte en dos.
   - Una carpeta `editor/<x>/` solo cuenta si tiene lo nuestro (`recortes.json` o `revision/`). Ni la galería, ni las
     redes, ni la limpieza de disco la toman por un video, y no deja viejo el render (`NO_RENDER`, `server/etapas.ts`).
   - Límites: el nombre del MP4 es su identidad. Uno renombrado empieza limpio, y uno borrado sale del selector (404); en
