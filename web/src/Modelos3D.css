@@ -8,37 +8,37 @@
  */
 /* El fondo opaco no se ve (es el de la página), pero con él Chromium desplaza la rejilla ya pintada aunque la pantalla
    esté al 100 o al 125 %; sin él, a esas escalas, la volvía a pintar en cada cuadro. */
-.m3d { container: m3d / inline-size; --suave: color-mix(in srgb, var(--muted) 55%, var(--text)); height: 100%; width: 100%; overflow-y: auto; background: var(--bg); font-size: 14.5px; }
+.m3d { container: m3d / inline-size; --suave: color-mix(in srgb, var(--muted) 55%, var(--text)); height: 100%; width: 100%; overflow-y: auto; background: var(--bg); font-size: var(--texto-14); }
 .m3d > :not(.m3d-velo):not(.m3d-visor):not(.m3d-visor-borde) { width: 100%; max-width: 1920px; margin-left: auto; margin-right: auto; padding-left: 48px; padding-right: 48px; }
 /* La fila, el título y su texto son los de toda página de piezas (`.galeria-head`, Piezas.css). */
 .m3d-cabeza { padding-top: 32px; }
 .m3d-cabeza p { max-width: 560px; color: var(--muted); }
-.m3d-cuenta { margin-top: -4px; padding-bottom: 16px; font-size: 13.5px; color: var(--muted); }
+.m3d-cuenta { margin-top: -4px; padding-bottom: 16px; font-size: var(--texto-14); color: var(--muted); }
 .m3d-cuenta strong { color: var(--text); font-weight: 600; }
 .m3d-suave { color: var(--suave); }
 
 /* La barra: los tipos son pestañas de texto (la elegida, en miel y subrayada) y el orden, texto con su icono. */
 .m3d-barra { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 22px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 .m3d-tipos { display: flex; flex-wrap: wrap; column-gap: 20px; }
-.m3d-tipos button { display: inline-flex; align-items: baseline; gap: 6px; padding: 8px 0 9px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--suave); font-size: 14.5px; font-weight: 600; transition: color 0.15s, border-color 0.15s; }
+.m3d-tipos button { display: inline-flex; align-items: baseline; gap: 6px; padding: 8px 0 9px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--suave); font-size: var(--texto-14); font-weight: 600; transition: color 0.15s, border-color 0.15s; }
 .m3d-tipos button:hover { color: var(--text); }
 .m3d-tipos button.on { color: var(--accent-hover); border-bottom-color: var(--accent); }
 .m3d-tipos button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.m3d-tipos button span { font-size: 14.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--suave); }
-.m3d-orden { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 5px; padding: 4px 8px; border-radius: 10px; color: var(--suave); font-size: 14.5px; font-weight: 600; cursor: pointer; transition: color 0.15s, background 0.15s; }
+.m3d-tipos button span { font-size: var(--texto-14); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--suave); }
+.m3d-orden { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 5px; padding: 4px 8px; border-radius: 10px; color: var(--suave); font-size: var(--texto-14); font-weight: 600; cursor: pointer; transition: color 0.15s, background 0.15s; }
 .m3d-orden:hover { color: var(--text); background: var(--panel); }
 .m3d-orden svg { width: 15px; height: 15px; }
-.m3d-orden select { appearance: none; padding: 0; border: 0; outline: none; background: none; color: inherit; font: inherit; cursor: pointer; }
+.m3d-orden select { appearance: none; height: 24px; padding: 0; border: 0; outline: none; background: none; color: inherit; font: inherit; cursor: pointer; }
 .m3d-orden select option { background: var(--panel); color: var(--text); }
 .m3d-pista { color: var(--suave); }
 /* Los atajos, a la vista en la cabeza (en angosto, sin teclado, no se dicen). */
 .m3d-teclas { color: var(--suave); }
 
 /* El buscador. */
-.m3d-busca { flex: 1 1 220px; max-width: 300px; display: flex; align-items: center; gap: 9px; padding: 0 8px 0 12px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--suave); transition: border-color 0.15s, background 0.15s; }
+.m3d-busca { flex: 1 1 220px; max-width: 300px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--suave); transition: border-color 0.15s, background 0.15s; }
 .m3d-busca:focus-within { border-color: var(--accent); background: var(--panel-2); }
 .m3d-busca > svg { width: 16px; height: 16px; flex: none; }
-.m3d-busca input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--text); font-size: 14.5px; }
+.m3d-busca input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--text); font-size: var(--texto-14); }
 .m3d-busca input::placeholder { color: var(--suave); }
 .m3d-busca button { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; color: var(--suave); }
 .m3d-busca button svg { width: 14px; height: 14px; }
@@ -63,19 +63,19 @@
 .m3d-cartel.girando .m3d-giro { opacity: 1; }
 .m3d-cartel.girando .m3d-foto { opacity: 0; }
 .m3d-cartel:hover .m3d-foto { transform: scale(1.03); }
-.m3d-sin { position: absolute; inset: 0 0 25%; display: grid; place-items: center; color: var(--suave); font-size: 14.5px; }
+.m3d-sin { position: absolute; inset: 0 0 25%; display: grid; place-items: center; color: var(--suave); font-size: var(--texto-14); }
 .m3d-cartel::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(to top, color-mix(in srgb, var(--bg) 96%, transparent), color-mix(in srgb, var(--bg) 70%, transparent) 26%, transparent 48%); }
-.m3d-pie { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 15px 14px; }
-.m3d-pie strong { font-size: 15.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m3d-pie { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 16px 14px; }
+.m3d-pie strong { font-size: var(--texto-16); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m3d-cartel:hover .m3d-pie strong, .m3d-cartel:focus-visible .m3d-pie strong { color: var(--accent-hover); }
-.m3d-resumen { font-size: 14.5px; line-height: 1.4; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m3d-hace { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 14.5px; color: var(--suave); }
+.m3d-resumen { font-size: var(--texto-14); line-height: 1.4; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m3d-hace { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: var(--texto-14); color: var(--suave); }
 .m3d-hace span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m3d-hace svg { width: 13px; height: 13px; flex: none; color: var(--ok); }
 /* Su tipo, cuando no van agrupados: texto, sin caja. Y su nombre para copiar, al pasar el ratón. */
-.m3d-tipo { position: absolute; top: 11px; left: 13px; color: var(--suave); font-size: 14.5px; font-weight: 600; text-shadow: 0 1px 6px var(--bg); transition: opacity 0.15s; }
+.m3d-tipo { position: absolute; top: 11px; left: 13px; color: var(--suave); font-size: var(--texto-14); font-weight: 600; text-shadow: 0 1px 6px var(--bg); transition: opacity 0.15s; }
 .m3d-cartel:hover .m3d-tipo, .m3d-cartel:focus-visible .m3d-tipo { opacity: 0; }
-.m3d-copiar { position: absolute; top: 8px; right: 8px; max-width: calc(100% - 16px); display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px 4px 8px; border-radius: 8px; background: var(--scrim-control); border: 1px solid var(--line); color: var(--text); font-family: var(--mono); font-size: 14.5px; opacity: 0; transform: translateY(-3px); transition: opacity 0.15s, transform 0.15s, border-color 0.15s, color 0.15s; }
+.m3d-copiar { position: absolute; top: 8px; right: 8px; max-width: calc(100% - 16px); display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px 4px 8px; border-radius: 8px; background: var(--scrim-control); border: 1px solid var(--line); color: var(--text); font-family: var(--mono); font-size: var(--texto-14); opacity: 0; transform: translateY(-3px); transition: opacity 0.15s, transform 0.15s, border-color 0.15s, color 0.15s; }
 .m3d-copiar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m3d-copiar svg { width: 13px; height: 13px; flex: none; }
 .m3d-cartel:hover .m3d-copiar, .m3d-cartel:focus-visible .m3d-copiar, .m3d-copiar.hecho { opacity: 1; transform: none; }
@@ -88,9 +88,9 @@
 
 .m3d-vacio { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 70px; padding-bottom: 70px; text-align: center; }
 .m3d-vacio svg { width: 40px; height: 40px; color: var(--accent); opacity: 0.8; margin-bottom: 6px; }
-.m3d-vacio strong { font-size: 16px; }
-.m3d-vacio p { margin: 0 0 8px; color: var(--suave); font-size: 14.5px; }
-.m3d-boton { flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 10px; border: 1px solid var(--line); color: var(--text); font-size: 14.5px; font-weight: 600; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.m3d-vacio strong { font-size: var(--texto-16); }
+.m3d-vacio p { margin: 0 0 8px; color: var(--suave); font-size: var(--texto-14); }
+.m3d-boton { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 10px; border: 1px solid var(--line); color: var(--text); font-size: var(--texto-14); font-weight: 600; transition: border-color 0.15s, color 0.15s, background 0.15s; }
 .m3d-boton svg { width: 15px; height: 15px; }
 .m3d-boton:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
@@ -114,7 +114,7 @@
 .m3d-ficha-escena.se-gira { cursor: grab; }
 .m3d-ficha-escena.se-gira:active { cursor: grabbing; }
 .m3d-ficha-escena video, .m3d-ficha-escena img { position: absolute; inset: 4%; width: 92%; height: 92%; object-fit: contain; pointer-events: none; transition: transform 0.12s; }
-.m3d-arrastra { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; display: inline-flex; align-items: center; gap: 7px; color: var(--suave); font-size: 14.5px; white-space: nowrap; pointer-events: none; }
+.m3d-arrastra { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; display: inline-flex; align-items: center; gap: 8px; color: var(--suave); font-size: var(--texto-14); white-space: nowrap; pointer-events: none; }
 .m3d-arrastra svg { width: 16px; height: 16px; }
 .m3d-paso { position: absolute; top: 50%; translate: 0 -50%; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); background: var(--scrim); color: var(--suave); transition: color 0.15s, border-color 0.15s; }
 .m3d-paso svg { width: 18px; height: 18px; }
@@ -122,31 +122,31 @@
 .m3d-paso.der { right: 14px; }
 .m3d-paso:hover { color: var(--accent); border-color: var(--accent); }
 .m3d-ficha-texto { position: relative; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 30px 32px 0; }
-.m3d-ficha-texto h2 { margin: 0; padding-right: 36px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
-.m3d-ficha-tipo { align-self: flex-start; margin-bottom: -10px; color: var(--accent); font-size: 14.5px; font-weight: 650; transition: color 0.15s; }
+.m3d-ficha-texto h2 { margin: 0; padding-right: 36px; font-size: var(--texto-26); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.m3d-ficha-tipo { align-self: flex-start; margin-bottom: -10px; color: var(--accent); font-size: var(--texto-14); font-weight: 650; transition: color 0.15s; }
 .m3d-ficha-tipo:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
-.m3d-ficha-resumen { margin: 4px 0 0; font-size: 15px; color: var(--accent-hover); }
-.m3d-bloque h3 { margin: 0 0 8px; font-size: 14.5px; font-weight: 650; color: var(--suave); }
+.m3d-ficha-resumen { margin: 4px 0 0; font-size: var(--texto-14); color: var(--accent-hover); }
+.m3d-bloque h3 { margin: 0 0 8px; font-size: var(--texto-14); font-weight: 650; color: var(--suave); }
 .m3d-puede { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px 14px; }
-.m3d-puede li { display: flex; align-items: flex-start; gap: 8px; font-size: 14.5px; line-height: 1.4; }
+.m3d-puede li { display: flex; align-items: flex-start; gap: 8px; font-size: var(--texto-14); line-height: 1.4; }
 .m3d-puede svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--ok); }
 .m3d-cerrar { position: absolute; top: 18px; right: 18px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--suave); transition: background 0.15s, color 0.15s; }
 .m3d-cerrar svg { width: 16px; height: 16px; }
 .m3d-cerrar:hover { background: var(--panel-2); color: var(--text); }
-.m3d-descripcion { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--text); }
+.m3d-descripcion { margin: 0; font-size: var(--texto-14); line-height: 1.6; color: var(--text); }
 /* Las etiquetas, texto corrido: cada una busca al tocarla. */
-.m3d-etiquetas { margin: 0; font-size: 14.5px; line-height: 1.7; }
-.m3d-etiquetas button { color: var(--text); font-size: 14.5px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; transition: color 0.15s, text-decoration-color 0.15s; }
+.m3d-etiquetas { margin: 0; font-size: var(--texto-14); line-height: 1.7; }
+.m3d-etiquetas button { color: var(--text); font-size: var(--texto-14); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; transition: color 0.15s, text-decoration-color 0.15s; }
 .m3d-etiquetas button:not(:last-child)::after { content: ','; display: inline-block; margin-right: 6px; color: var(--suave); }
 .m3d-etiquetas button:hover { color: var(--accent); text-decoration-color: var(--accent); }
-.m3d-datos { margin: 2px 0 0; padding-top: 16px; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; font-size: 14.5px; }
+.m3d-datos { margin: 2px 0 0; padding-top: 16px; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; font-size: var(--texto-14); }
 .m3d-datos dt { color: var(--suave); }
 .m3d-datos dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.m3d-ficha code { padding: 1px 6px; border-radius: 6px; background: var(--panel-2); font-family: var(--mono); font-size: 14.5px; color: var(--accent-hover); }
+.m3d-ficha code { padding: 1px 6px; border-radius: 6px; background: var(--panel-2); font-family: var(--mono); font-size: var(--texto-14); color: var(--accent-hover); }
 .m3d-enlace { color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent-border); text-underline-offset: 3px; }
 .m3d-enlace:hover { text-decoration-color: var(--accent); }
 /* Cómo usarlo: siempre a la vista, al pie de la columna aunque los datos sigan debajo. */
-.m3d-usar { position: sticky; bottom: 0; margin: auto -32px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 32px 16px; background: var(--panel); border-top: 1px solid var(--line); font-size: 14.5px; color: var(--suave); }
+.m3d-usar { position: sticky; bottom: 0; margin: auto -32px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 32px 16px; background: var(--panel); border-top: 1px solid var(--line); font-size: var(--texto-14); color: var(--suave); }
 
 /* La página, por su propio ancho: primero el título se queda con su línea y el buscador llena la de abajo; después, menos
    margen a los lados. */

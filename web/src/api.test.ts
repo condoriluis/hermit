@@ -67,6 +67,16 @@ test('avisarAlSalir manda su JSON una vez, aunque la página se cierre, y un fal
   assert.deepEqual(llamadas, [{ url: '/api/x', init }])
 })
 
+test('avisarAlSalir dice si cabe en lo que el navegador deja mandar al cerrarse, contando lo que ya va en camino', async () => {
+  const keepalive = () => llamadas.map((l) => l.init?.keepalive)
+  const llamadas = simular(json({ ok: true }))
+  assert.equal(avisarAlSalir('/api/x', 'á'.repeat(20_000)), true)
+  assert.equal(avisarAlSalir('/api/x', 'á'.repeat(20_000)), false, 'cuentan los bytes, no las letras')
+  assert.deepEqual(keepalive(), [true, undefined], 'lo que no cabe va igual')
+  await new Promise(setImmediate)
+  assert.equal(avisarAlSalir('/api/x', 'á'.repeat(20_000)), true, 'lo que ya contestó no cuenta')
+})
+
 /** Sin red, se pide una vez y sale el error de `fetch` tal cual. `api()`, al leer, reintentaría cada 1,5 s. */
 async function unaVez(pedir: () => Promise<unknown>) {
   const fallo = new TypeError('Failed to fetch')
@@ -503,7 +513,7 @@ async function conPildora(t: TestContext) {
     useEdicion(id: string): Edicion
     PildoraGuardado(p: object): unknown
     toast: { error?(titulo: string, o: { descripcion: string }): void }
-  }>('RecortesClip.tsx', ['PildoraGuardado', 'toast'], "export { useEdicion } from './edicion'")
+  }>('PildoraGuardado.tsx', ['toast'], "export { useEdicion } from './edicion'")
   const e = await conArchivo(t, GUARDADA, undefined, async () => modulo)
   const avisosVistos: string[] = []
   modulo.toast.error = (_titulo, o) => void avisosVistos.push(o.descripcion)

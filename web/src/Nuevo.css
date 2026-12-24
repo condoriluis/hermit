@@ -5,10 +5,10 @@
 .avisos-nuevo { position: absolute; top: 14px; right: 18px; z-index: 2; display: flex; gap: 8px; align-items: center; }
 /* Acciones y avisos del encabezado del nuevo chat */
 .new-session-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; width: 100%; max-width: 1920px; margin: 0 auto; flex: none; }
-.new-session-head h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
-.new-session-head p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.new-session-head h1 { margin: 0 0 4px; font-size: var(--texto-26); font-weight: 700; letter-spacing: -0.02em; }
+.new-session-head p { margin: 0; font-size: var(--texto-14); color: var(--muted); }
 .new-session-acciones { display: flex; align-items: center; gap: 10px; }
-.aviso-version { padding: 6px 12px; border-radius: 999px; background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); font-size: 12.5px; font-weight: 600; }
+.aviso-version { padding: 6px 12px; border-radius: 999px; background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); font-size: var(--texto-13); font-weight: 600; }
 .aviso-version:hover { background: var(--warn); color: var(--on-solid); }
 .aviso-version.quieto, .aviso-version.quieto:hover { background: var(--warn-soft); color: var(--warn); font-weight: 500; }
 
@@ -51,11 +51,11 @@
 @media (height < 760px) {
   .new-session { padding-top: 14px; }
   .new-top > * { padding-left: 24px; padding-right: 24px; }
-  .new-session-head h1 { font-size: 20px; }
+  .new-session-head h1 { font-size: var(--texto-20); }
   .new-session-head p { display: none; }
   /* Las opciones del estilo, en filas propias encima de los botones: Enviar no se mueve al salir. Si no caben, son ellas
      las que hacen scroll, y el campo se queda con lo que dejan (370px: todo lo demás, con imágenes adjuntas). */
-  .new-bottom .composer-extra.visible { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; order: -1; max-height: max(28px, 100vh - 336px); overflow-y: auto; }
+  .new-bottom .composer-extra.visible { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px 2px; order: -1; max-height: max(28px, 100vh - 336px); overflow-y: auto; }
   .new-bottom .editor .field { max-height: clamp(46px, 100vh - 370px, 40vh); }
   .new-bottom > .enlaces { flex: 0 1000 auto; min-height: 0; overflow-y: auto; }
 }
@@ -65,20 +65,20 @@
    compositor). Sin fondo ni borde, como el resto de la cabecera. */
 .new-antes-cabeza { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
 .new-antes-cabeza:hover h1 { color: var(--accent-hover); }
-.new-antes-flecha { color: var(--accent); font-size: 17px; line-height: 1; }
-.new-head .card-icon.big { font-size: 24px; }
-.new-head h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
-.new-head p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.new-antes-flecha { color: var(--accent); font-size: var(--texto-16); line-height: 1; }
+.new-head .card-icon.big { font-size: var(--texto-26); }
+.new-head h1 { margin: 0; font-size: var(--texto-20); font-weight: 650; letter-spacing: -0.01em; }
+.new-head p { margin: 0; font-size: var(--texto-13); color: var(--muted); }
 /* «Con tus cambios (N)» (TusCambios.tsx): menta, que avisa sin alarmar. */
-.tus-cambios { margin-top: 8px; padding: 3px 11px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); font-size: 12.5px; font-weight: 600; transition: background 0.15s; }
+.tus-cambios { margin-top: 8px; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); font-size: var(--texto-13); font-weight: 600; transition: background 0.15s; }
 .tus-cambios:hover { background: var(--warn-soft); }
-.new-head .tus-cambios-listo { margin-top: 8px; font-size: 12.5px; }
+.new-head .tus-cambios-listo { margin-top: 8px; font-size: var(--texto-13); }
 .tus-cambios-listo button, .tus-cambios-copia { color: var(--warn); font-size: inherit; }
 .tus-cambios-listo button:hover, .tus-cambios-copia:hover { text-decoration: underline; }
 .tus-cambios-lista { max-height: 240px; overflow-y: auto; margin: 12px 0 8px; padding: 0; list-style: none; }
 .tus-cambios-lista li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .tus-cambios-lista code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tus-cambios-lista button { flex: none; padding: 2px 9px; border-radius: 999px; color: var(--muted); font-size: 12px; transition: background 0.15s, color 0.15s; }
+.tus-cambios-lista button { flex: none; padding: 2px 9px; border-radius: 999px; color: var(--muted); font-size: var(--texto-12); transition: background 0.15s, color 0.15s; }
 .tus-cambios-lista button:hover { background: var(--panel-2); color: var(--text); }
 .new-bottom .cuenta-aviso, .new-bottom .requisitos-aviso { border-color: var(--warn); }
 
@@ -89,9 +89,9 @@
 /* El filtro del estante: botones píldora centrados; el activo se rellena en menta suave. Debajo, solo su grupo. */
 .estantes { display: flex; flex-direction: column; gap: 14px; }
 .estantes-filtro { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
-.estante-filtro { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: color 0.15s, background 0.15s, border-color 0.15s; }
+.estante-filtro { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: var(--texto-13); font-weight: 600; white-space: nowrap; transition: color 0.15s, background 0.15s, border-color 0.15s; }
 .estante-filtro .ico { width: 13px; height: 13px; }
-.estante-filtro .cuenta { color: var(--muted); font-size: 11px; font-weight: 500; }
+.estante-filtro .cuenta { color: var(--muted); font-size: var(--texto-11); font-weight: 500; }
 .estante-filtro:hover { color: var(--text); border-color: var(--line-fuerte); }
 .estante-filtro.on { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
 .estante-filtro.on .cuenta { color: var(--accent); }
@@ -101,14 +101,13 @@
 .card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .card-previa { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 .card-fondo { position: absolute; inset: 0; z-index: -2; display: flex; flex-direction: column; gap: 12px; padding: 16px; background: radial-gradient(circle at 20% 0%, var(--accent-soft), transparent 65%), var(--panel-2); }
-.card-icon { font-size: 34px; line-height: 1; }
-.card-icon.big { font-size: 40px; }
-.card-desc { font-size: 12.5px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.card-icon { font-size: var(--dibujo-card); line-height: 1; }
+.card-desc { font-size: var(--texto-13); line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .card::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, var(--scrim-fuerte), var(--scrim-suave) 32%, transparent 55%); }
 .card-pie { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 1px; padding: 12px 14px; }
-.card-title { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-title { font-size: var(--texto-14); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.active .card-title { color: var(--accent-hover); }
-.card-uso { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-uso { font-size: var(--texto-12); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-uso.vivo { color: var(--accent); }
 /* Cinta de esquina para las cards que gastan créditos de Flow: diagonal ámbar sobre la esquina superior derecha. */
 .card-cinta { position: absolute; top: 0; right: 0; z-index: 1; width: 78px; height: 78px; overflow: hidden; pointer-events: none; }
@@ -117,12 +116,12 @@
   display: flex; align-items: center; justify-content: center;
   transform: rotate(45deg);
   background: var(--warn); color: var(--on-solid);
-  font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+  font-size: var(--texto-11); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
   box-shadow: 0 1px 4px var(--shadow);
 }
 .card-actions { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
 .card:hover .card-actions, .card:focus-visible .card-actions { opacity: 1; }
-.card-actions span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--scrim-control); color: var(--text); font-size: 12px; }
+.card-actions span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--scrim-control); color: var(--text); font-size: var(--texto-12); }
 .card-actions span:hover { background: var(--panel); }
 .card-actions span.danger:hover { color: var(--bad); }
 /* Un estilo elegido: sus videos en el sitio de las cards. */
@@ -130,7 +129,7 @@
    La rejilla de videos no scrollea por dentro; carga por tandas según se acerca al viewport. */
 .estilo { flex: none; display: flex; flex-direction: column; gap: 10px; }
 .estilo .videos { flex: none; overflow: visible; }
-.estilo-volver { align-self: flex-start; color: var(--muted); font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); transition: color 0.15s, border-color 0.15s; }
+.estilo-volver { align-self: flex-start; color: var(--muted); font-size: var(--texto-13); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); transition: color 0.15s, border-color 0.15s; }
 .estilo-volver:hover { color: var(--accent); border-color: var(--accent); }
 .estilo-vacio { color: var(--muted); text-align: center; margin: 24px 0; }
 /* Mientras se desplaza una rejilla (`useDesplazando`), lo de dentro no responde al ratón. */
@@ -153,12 +152,12 @@
 .video-portada { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.15s; }
 .video-tile:hover .video-portada, .video-tile:focus-visible .video-portada { opacity: 0; }
 .video-tile:hover .video-marco { border-color: var(--accent); }
-.video-forma { position: absolute; left: 7px; bottom: 7px; padding: 2px 7px; border-radius: 999px; background: var(--scrim-control); color: var(--text); font-size: 11px; font-weight: 600; pointer-events: none; }
+.video-forma { position: absolute; left: 7px; bottom: 7px; padding: 2px 7px; border-radius: 999px; background: var(--scrim-control); color: var(--text); font-size: var(--texto-11); font-weight: 600; pointer-events: none; }
 /* El título y el dato de una pieza, con un ancho que no estira la tarjeta de al lado. */
-.pieza-titulo, .pieza-dato { width: 0; min-width: 100%; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pieza-titulo, .pieza-dato { width: 0; min-width: 100%; font-size: var(--texto-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* En un vertical el texto no pasa del ancho del video: todo cae en el mismo eje, como la tarjeta. */
 .video-tile:has(> .video-marco.vertical) :is(.pieza-titulo, .pieza-dato, .insignia) { width: auto; min-width: 0; max-width: min(100%, calc(var(--pieza-alto) * 9 / 16)); }
-.pieza-dato { margin-top: -6px; font-size: 11.5px; font-family: var(--mono); color: var(--muted); }
+.pieza-dato { margin-top: -6px; font-size: var(--texto-12); font-family: var(--mono); color: var(--muted); }
 /* Lo apaisado (un video horizontal, y el artículo, que siempre lo es) ocupa dos columnas cuando la galería
    tiene ancho de sobra: en una celda angosta se veía en pequeño al lado de los verticales, que llenan su alto. La
    medida es del contenedor, no del navegador: en una ventana angosta no hay dos columnas que ocupar y la pieza queda

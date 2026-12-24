@@ -47,6 +47,11 @@ Este es el mapa:
   agentes lo conservan hasta comprobar que retoman. `npm run hilo -- <id>` (`scripts/hilo.mjs`) resume un hilo desde esos archivos.
   Una sesión de Antigravity que se desborda o se calla no se recupera, ni retomándola: el turno acaba con `relevo` y el hilo
   sigue en otra, con el resumen que Hermit saca de su historial (`relevar`, `server/relevo.ts`). `/compact` hace lo mismo.
+- `server/cambios-turno.ts`: qué archivos cambiaron en la carpeta del hilo durante un turno, por dos fotos hechas en un
+  hilo de Node aparte (5.000 archivos y 200 ms como mucho; si no, no hay lista). Va en el evento `cambios`, detrás de su
+  `turn_end`, que no la espera (cómo acabó un hilo se lee del `turn_end`, no del último evento). No dice quién:
+  `compartida` si otro hilo trabajaba ahí, `hermit` si Hermit escribió o pudo escribir (`Sessions.cambios.escribiendo`, que
+  aún nadie conecta, y lo que guarda el Editor) y `fondo` si algo sigue.
 - Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
   datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
   ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video
@@ -101,8 +106,10 @@ Este es el mapa:
 - «Usar en video» (la biblioteca de Imágenes, `UsarEnVideo.tsx`): copia una imagen del estudio o de un chat a un video del
   Editor (`/api/recortes/enviadas*`, `server/recortes/usar-en-video.ts`); sale en Medios › Imágenes, «De este video».
 - Los videos de clips (los estilos con `clips`, como las novelas): en la pestaña Video del hilo, la línea de tiempo
-  muestra cada `clips/esc-NN.mp4` en el tiempo de salida y se recorta a mano (`web/src/RecortesClip.tsx` + el modo
-  `editar` de `LineaDeTiempo.tsx`): bordes arrastrables (`desde`/`hasta`) y transición por unión en `recortes.json`;
+  muestra cada `clips/esc-NN.mp4` en el tiempo de salida y se recorta a mano (`web/src/RecortesClip.tsx`, el
+  monitor; `recortes-datos.ts`, lo que se lee; `guardado.ts`, la edición de cada video y su guardado, fuera de React:
+  sigue al cerrar el Editor, y al cerrar la ventana lo último solo llega si el servidor sigue vivo; `ExportarClips.tsx`,
+  el export; `PildoraGuardado.tsx`; y el modo `editar` de `LineaDeTiempo.tsx`): bordes arrastrables (`desde`/`hasta`) y transición por unión en `recortes.json`;
   «Rearmar» corre `unir.py` en segundo plano (`server/recortes.ts`, `/api/recortes*`, por `?sesion=` o `?ruta=`), que
   rehace subtítulos, TTS y portada con los tiempos nuevos.
 - `server/redes/` y `web/src/Redes.tsx`: los verticales terminados se programan al ritmo que eliges en «Mis videos» (`web/src/Ritmos.tsx`, las cuentas en `shared/ritmo.ts`; YouTube lleva el suyo).

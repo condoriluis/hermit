@@ -1,10 +1,10 @@
-.ejemplo-edicion-titulo { font-size: 14px; }
-.ejemplo-edicion p, .ejemplo-edicion figcaption { color: var(--suave); font-size: 12px; }
-.ejemplo-edicion p { margin: 5px 0 9px; }
-.ejemplo-edicion-doble { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.ejemplo-edicion-titulo { font-size: var(--texto-14); }
+.ejemplo-edicion p, .ejemplo-edicion figcaption { color: var(--suave); font-size: var(--texto-12); }
+.ejemplo-edicion p { margin: 5px 0 8px; }
+.ejemplo-edicion-doble { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ejemplo-edicion-doble figure { min-width: 0; margin: 0; }
 .ejemplo-edicion-doble figcaption { padding-top: 4px; }
-.ejemplo-edicion .ejemplo-edicion-frase { display: grid; gap: 3px; margin: 9px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
+.ejemplo-edicion .ejemplo-edicion-frase { display: grid; gap: 3px; margin: 8px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
 .ejemplo-edicion-frase strong { color: var(--text); }
 .ejemplo-edicion-escena {
   isolation: isolate; position: relative; overflow: hidden; aspect-ratio: 3 / 2; border-radius: 9px; background: var(--bg);

@@ -13,7 +13,7 @@
   background: radial-gradient(ellipse 60% 75% at 50% 50%, color-mix(in srgb, var(--bg) 88%, transparent), transparent),
     linear-gradient(0deg, var(--bg), transparent 62%);
 }
-.creacion-portada h1 { margin: 0; font-size: clamp(26px, 4vw, 34px); line-height: 1.08; }
+.creacion-portada h1 { margin: 0; font-size: var(--texto-portada); line-height: 1.08; }
 .creacion-portada p { margin: 0; max-width: 60ch; color: var(--muted); }
 .creacion-portada-icono {
   display: grid; place-items: center; flex: none; width: 42px; height: 42px;
