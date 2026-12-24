@@ -602,3 +602,88 @@ test('un proyecto armado a mano es el mismo tras exportar, y el segundo MP4 dura
     rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
 })
+
+test('con dos MP4 terminados, cada uno se edita y se exporta solo, y el otro no cambia ni un byte (#351)', {
+  skip: !hay
+}, async () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-por-clip-'))
+  const suyo = join(raiz, 'trabajo', CARD, 'momentos')
+  const redes = join(suyo, 'out', 'redes')
+  mkdirSync(redes, { recursive: true })
+  mkdirSync(join(suyo, 'portada'))
+  const ffmpeg = (...args: string[]) => assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-y', ...args]).status, 0)
+  const UNO = '1-el-remate'
+  const DOS = '2-la-cifra'
+  const mp4 = (video: string) => join(redes, `${video}.mp4`)
+  for (const [video, color, seg] of [
+    [UNO, 'red', 3],
+    [DOS, 'blue', 4]
+  ] as const)
+    ffmpeg(
+      ...['-f', 'lavfi', '-i', `color=c=${color}:s=108x192:r=30:d=${seg}`, '-f', 'lavfi', '-i', `sine=duration=${seg}`],
+      ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', mp4(video)]
+    )
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=green:s=108x192', '-frames:v', '1', join(suyo, 'portada', `${UNO}.png`))
+  const app = await servirEditor(join(raiz, 'trabajo'))
+  const leer = async (ruta: string, video: string) =>
+    (await fetch(`${app.base}${ruta}?${new URLSearchParams({ proyecto: suyo, video })}`)).json()
+  const pedir = async (ruta: string, video: string, datos: object) => {
+    const r = await fetch(`${app.base}${ruta}`, {
+      method: 'POST',
+      body: JSON.stringify({ proyecto: suyo, video, ...datos })
+    })
+    assert.equal(r.status, 200, await r.text())
+  }
+  const recortar = (video: string, hasta: number | null) =>
+    pedir('/api/recortes', video, { recortes: { version: 2, clips: hasta ? { [video]: { hasta } } : {} } })
+  const exportar = async (video: string) => {
+    await pedir('/api/recortes/rearmar', video, { exportar: { resolucion: '720p' } })
+    let e: EstadoRearme & { log?: string } = { estado: 'corriendo' }
+    for (let i = 0; i < 1200 && e.estado === 'corriendo'; i++) {
+      await new Promise((listo) => setTimeout(listo, 50))
+      e = await leer('/api/recortes/estado', video)
+    }
+    assert.equal(e.estado, 'listo', e.log ?? '')
+  }
+  const dura = (video: string) => {
+    const args = ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4(video)]
+    return Number(spawnSync('ffprobe', args, { encoding: 'utf8' }).stdout)
+  }
+  const mide = (video: string, seg: number) =>
+    assert.ok(Math.abs(dura(video) - seg) < 0.15, `${video}: ${dura(video)} s, no ${seg}`)
+  const abierto = async (video: string) => {
+    const d = await leer('/api/recortes', video)
+    return d.clips.map((c: { nombre: string; duracion: number; hasta: number | null }) => [
+      c.nombre,
+      Math.round(c.duracion),
+      c.hasta
+    ])
+  }
+  try {
+    const original = readFileSync(mp4(DOS))
+    await recortar(UNO, 1)
+    await exportar(UNO)
+    mide(UNO, 1)
+    assert.ok(readFileSync(mp4(DOS)).equals(original), 'el segundo no se toca')
+
+    const primero = readFileSync(mp4(UNO))
+    await recortar(DOS, 2)
+    await exportar(DOS)
+    mide(DOS, 2)
+    assert.ok(readFileSync(mp4(UNO)).equals(primero), 'el primero no se toca')
+
+    // Al volver, cada uno con su edición y sobre su copia sin editar.
+    assert.deepEqual(await abierto(UNO), [[UNO, 3, 1]])
+    assert.deepEqual(await abierto(DOS), [[DOS, 4, 2]])
+
+    // Volver al original también es de cada uno.
+    const segundo = readFileSync(mp4(DOS))
+    await recortar(UNO, null)
+    await exportar(UNO)
+    mide(UNO, 3)
+    assert.ok(readFileSync(mp4(DOS)).equals(segundo), 'el segundo sigue con lo suyo')
+  } finally {
+    await app.cerrar()
+    rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  }
+})
