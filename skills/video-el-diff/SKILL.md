@@ -215,6 +215,11 @@ Qué enseñar por cada cosa que se menciona y las recetas de lo raro (un post de
 
 Si algo que el episodio necesita de verdad no cabe en `momentos.json`, díselo al usuario: falta en el director.
 
+En el Editor de Hermit el episodio no es un solo bloque: antes del render, `hacer.py` declara en `src/edicion.json` las
+escenas, la voz y la música, y lo que va encima tal como lo dibuja la plantilla desde `src/timeline.json` (rótulos,
+sellos, logos y recortes; en vertical, el gancho, el sello del programa y los subtítulos). Esas filas son de solo
+lectura: un cambio en ellas se pide en `momentos.json`, nunca en `src/edicion.json` a mano.
+
 El episodio entregado queda limpio: los scripts de un solo uso van a `$TEMP` o se borran al usarlos — nada de `.py`,
 `.ps1`, `.log` ni temporales sueltos en la raíz. `hacer.py` ya recoge lo que sus pasos generan al terminar (`*.huella`
 de deduplicación, `voz.log`, el `portada.jpg` crudo cuando ya está `portada.png`); `voz16k.wav`, las copias de

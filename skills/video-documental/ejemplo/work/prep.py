@@ -24,14 +24,14 @@ E = 'work/src/editors/sites'
 if section('sites'):
     # AI editor sites, the hero area as a 16:9 page (captures are 1440x900 @2x)
     still('site_descript', f'{E}/descript-home.png', crop=(0, 0, 2880, 1620))
-    still('site_capcut', f'{E}/capcut-ai-video-editor.png', crop=(0, 120, 2880, 1560))
+    still('site_editor_web', f'{E}/editor-web-ai-video-editor.png', crop=(0, 120, 2880, 1560))
     still('site_opus', f'{E}/opus-home.png', crop=(0, 0, 2880, 1620))
     still('site_captions', f'{E}/captions-home.png', crop=(0, 0, 2880, 1620))
     still('site_submagic', f'{E}/submagic-home.png', crop=(0, 0, 2880, 1620))
     still('site_veed', f'{E}/veed-home.png', crop=(0, 0, 2880, 1620))
     still('site_veed_silence', f'{E}/veed-silence-remover.png', crop=(0, 0, 2880, 1620))
     still('site_submagic_cap', f'{E}/submagic-ai-caption.png', crop=(0, 0, 2880, 1620))
-    still('site_capcut_cap', f'{E}/capcut-auto-captions.png', crop=(0, 120, 2880, 1740))
+    still('site_editor_web_cap', f'{E}/editor-web-auto-captions.png', crop=(0, 120, 2880, 1740))
     still('site_descript_filler', f'{E}/descript-filler-words.png', crop=(0, 0, 2880, 1620))
 
 

@@ -6,8 +6,8 @@ fuente, corrimiento y palabras de los subtítulos. Lo corre el «Renderizar» de
 
 La composición «Video» lee la edición en vivo (`vigilarEdicion` de `plantilla/src/edicion.ts`) y lleva el audio
 dentro (voz, música y efectos: este estilo no mezcla por ffmpeg como los declarativos), así que es el mismo render de
-`npm run render` —`render.cjs` de video-base, que ya dibuja con ANGLE y avisa el avance— más el volumen a −16 LUFS de
-`tools/volumen.mjs`. El MP4 se escribe aparte y se pone en `out/video.mp4` al final: el estudio puede tenerlo abierto.
+`npm run render` —`render.cjs` de video-base, que ya dibuja con ANGLE y avisa el avance— más el volumen de
+`tools/volumen.mjs`: −14 LUFS y pico ≤ −1 dBTP con `masterizar.mjs` de video-base, el master de todos. El MP4 se escribe aparte y se pone en `out/video.mp4` al final: el estudio puede tenerlo abierto.
 """
 
 import json
@@ -44,7 +44,7 @@ def main() -> None:
             # El render con su audio (no --muted: la voz, la música y los efectos van dentro de la composición).
             correr("node", BASE / "render.cjs", sin_volumen, "--id=Video", cwd=raiz)
             correr("node", raiz / "tools" / "volumen.mjs", sin_volumen, listo, cwd=raiz)
-            # La comprobación de siempre: tamaño de la declaración y sonoridad (ya va a −16 LUFS).
+            # La comprobación de siempre: tamaño de la declaración y sonoridad (ya va a −14 LUFS).
             tamano = f"{datos.get('ancho', 1080)}x{datos.get('alto', 1920)}"
             r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(listo), "--tamano", tamano],
                                capture_output=True, text=True, encoding="utf8")

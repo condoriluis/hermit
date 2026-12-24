@@ -36,13 +36,36 @@ El clip del gancho va a pantalla completa en los dos (un clip horizontal de YouT
   borroso), la página oficial en el celular: `scripts/captura.py <url> public/img/pagina.png 390` y `BAJA` en
   `Reel.tsx`, que la hace bajar sola como grabación de pantalla. Con una página, el comentario va en `y 240` y la página
   empieza 170 px más abajo, para no tapar el titular. Sin nada de eso, la foto real del tema.
-- **El comentario** (`Comentario`): la tarjeta oscura de Instagram arriba (`y 300`), con usuario inventado, como lo
-  escribe la gente: minúsculas, "💀😭", sin punto final. Si el gancho es un "¿qué prefieres?" o el clip ya trae su
-  letrero ("WYD in this situation?"), eso ocupa su lugar.
+- **El comentario**: una `tarjeta` de `textos.json` («Los textos», abajo), la tarjeta oscura de un comentario arriba
+  (`y 300`), con usuario inventado, como lo escribe la gente: minúsculas, "💀😭", sin punto final. Si el gancho es un
+  "¿qué prefieres?", va un `texto` (el letrero) en su lugar; si el clip ya trae su letrero ("WYD in this situation?"),
+  ese ocupa su lugar y no se escribe nada.
 - **Él** (`hablando`, o `selfie` cuando exista): abajo a la derecha, sobre el clip. Entra en seco con la primera palabra
   y rebota con el volumen de la voz.
 - Dura las frases del gancho (`PRIMERA_DEL_SKETCH`). Fuera de ese comentario no se añade texto en todo el reel: ni
   título, ni subtítulos, ni stickers. El que ya traen un logo, un producto o una foto se queda.
+
+## Los textos
+
+Los comentarios y los letreros del reel no se escriben en `Reel.tsx`: van en la lista `src/textos.json`, que dibuja
+`Textos` (encima de todo, cada uno en su tramo) y que `declarar.py` le pasa al Editor, editable: lo que se cambie ahí
+(sus textos y su tramo) lo dibuja `Textos` en el siguiente render. Uno escrito en el JSX se vería en el video pero no en
+el Editor. Cada entrada:
+
+```json
+{ "id": "comentario", "tipo": "tarjeta", "hasta": { "ini": 2 },
+  "usuario": "fer.garza_", "hace": "4 d", "texto": "y aquí qué se supone que haces 💀😭", "likes": "2,318" }
+```
+
+- `id`: único en la lista. `tipo`: `tarjeta` (un comentario: `usuario`, `hace`, `texto` y `likes`) o `texto` (un
+  letrero: solo `texto`). Esos campos son obligatorios, todos de texto: si falta uno, el reel no compila y dice cuál
+  (así la fila del Editor dice justo lo que dibuja el video).
+- `desde` y `hasta`: momentos de la voz, los mismos de `datos.ts`: `{ "ini": i }`, `{ "fin": i }` o
+  `{ "palabra": [i, "patea"] }`. Sin `desde`, desde el principio del reel (el comentario se ve desde el primer cuadro,
+  antes de que él hable); sin `hasta`, hasta el final. El del gancho sale con la primera frase del sketch:
+  `{ "ini": PRIMERA_DEL_SKETCH }`, escrito con su número.
+- `y`: su borde de arriba, solo si no va en su lugar de siempre (`y 300` en vertical y `y 80` en horizontal, «El
+  formato»); con una página en el gancho, `240`. El reel es de un solo formato: el número es el suyo.
 
 ## El sketch
 
@@ -99,7 +122,8 @@ impacto con `<Sequence from={t}><Audio src={staticFile("sfx/golpe.mp3")} /></Seq
 - `Chorro`: objetos que caen de algo que se sacude y se apilan en un montón.
 - `temblor`: sacudida de cámara de un impacto.
 - `usePop`: escala con rebote, para lo que aparece de golpe (las crías que nacen).
-- `Comentario`: el comentario de Instagram del gancho.
+- `Comentario` y `Letrero`: el comentario del gancho y un letrero, con la misma tarjeta oscura. Solo los dibuja
+  `Textos`, desde `textos.json` («Los textos»).
 
 ## Problemas conocidos
 

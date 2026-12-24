@@ -8,7 +8,7 @@ import React from "react";
 import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { useAudioData, visualizeAudio } from "@remotion/media-utils";
 import { CARGA, CHOCA, ESCALA, ESCENAS, FPS, H, HORIZONTAL, PATADA, PRIMERA_DEL_SKETCH, SALE, W, ini, segun } from "./datos";
-import { Comentario, Grupo, Recorte, Salpicadura, arco, recorrido, temblor, type Punto } from "./piezas";
+import { Grupo, Recorte, Salpicadura, Textos, arco, recorrido, temblor, type Punto } from "./piezas";
 import { pose, type NombrePose } from "./poses";
 
 // Las escenas del reel (datos.ts) para el monitor en vivo: el motor las publica y Hermit las pone en el carril Escenas
@@ -30,7 +30,7 @@ const CLIP = "clip.mp4"; // el clip real de la situación, recortado al momento 
 // BAJA, de dónde a dónde va su borde de arriba (empieza abajo del comentario).
 // Con una página: en vertical, [170, -1010] y el comentario en `y 240`; en horizontal, [300, -900].
 const BAJA: [number, number] = [0, 0];
-const COMENTARIO = { usuario: "fer.garza_", texto: "y aquí qué se supone que haces 💀😭", hace: "4 d", likes: "2,318" };
+// El comentario del gancho y cualquier letrero no van aquí: van en la lista `textos.json`, que dibuja `Textos`.
 
 // Los escenarios: una foto real por lugar, del formato del reel (vertical o horizontal, nunca estirada), con la línea
 // de los pies (`piso`) y, si hace falta, qué parte de la foto se queda (`encuadre`, el object-position de CSS: "50% 100%"
@@ -77,7 +77,6 @@ const Gancho: React.FC = () => {
         : BAJA[0] === BAJA[1]
           ? <Img src={staticFile(CLIP)} style={fondo} />
           : <Img src={staticFile(CLIP)} style={{ position: "absolute", left: 0, top: baja, width: W }} />}
-      <Comentario {...COMENTARIO} />
       {f >= ini(0) && (
         <div style={{
           position: "absolute", left: HORIZONTAL ? undefined : p.x ?? 0, right: segun(undefined, 150), bottom: 0, transformOrigin: "50% 100%",
@@ -136,6 +135,8 @@ export const Reel: React.FC = () => {
     <AbsoluteFill style={{ background: "black", overflow: "hidden" }}>
       <Sequence durationInFrames={ini(PRIMERA_DEL_SKETCH)}><Gancho /></Sequence>
       {f >= ini(PRIMERA_DEL_SKETCH) && <Escena />}
+      {/* los comentarios y los letreros de textos.json, encima de todo, cada uno en su tramo y con lo que les cambió el Editor */}
+      <Textos />
       <Audio src={staticFile("voz.wav")} />
     </AbsoluteFill>
   );

@@ -1,10 +1,29 @@
-import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { snapTiempo } from '../../shared/editor-clips'
-import { repartirCarrilesAudio } from '../../shared/recortes'
+import { type LineaDeVoz, repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
 import { Icono } from './Iconos'
 import { mmss } from '../../shared/formato'
+import { type Medio, medioDe, MIME_ENCIMA, MIME_MEDIO } from './PanelMedios'
+import { type LineaElegida, PistaVoz } from './PistaVoz'
+import {
+  type AltosPistas,
+  altoDePista,
+  altoElegido,
+  altoMinimo,
+  CLAVE_ALTO,
+  CLAVE_ALTOS_PISTAS,
+  conAltoDePista,
+  leerAlto,
+  leerAltosPistas,
+  limitesLinea,
+  PASO_BORDE_MS,
+  pasoEnBorde
+} from './linea-tiempo-alto'
 import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
+import { type FundidosDeTramo, nivelEn, type Onda, picoEntre, sonidoDeTramo, type TramoDeOnda } from './onda-clip'
+import { altoDePico, BANDA_NORMAL, bandaDeNivel, cajaDeOnda, FRANJA_NOMBRE } from './onda-color'
 import { TiraClip } from './TiraClip'
 import './LineaDeTiempo.css'
 
@@ -13,6 +32,10 @@ import './LineaDeTiempo.css'
  * (cada texto, imagen o 3D en el tramo en que se ve, en carriles) y la onda de lo que suena, con el cabezal. Se maneja como la de un editor de video: clic para ir a un segundo, arrastrar para
  * recorrer el video oyéndolo, Shift+arrastrar para marcar un tramo y Ctrl+rueda (o los botones) para acercar. Un clic en
  * una escena o una pieza la elige para pedir un cambio. El cabezal solo se mueve con el video o con el usuario.
+ *
+ * Su alto lo marca el divisor de arriba, entre el monitor y la línea (`linea-tiempo-alto.ts`): sin tocarlo, mide lo que
+ * sus filas hasta dejarle al monitor su mínimo. Si las filas no caben, las pistas se desplazan de arriba abajo dentro de
+ * la línea; la regla y las filas Texto y Video se quedan fijas arriba, y los nombres de las pistas acompañan a su fila.
  */
 
 /** Una escena en la línea de tiempo, en segundos. `marca`: su número o su id (`b06`); `cuadro`: su miniatura, si la tiene. `escena`: su id si la plantilla lo da (edicion.json, V8). */
@@ -27,44 +50,66 @@ export type Clip = {
   escena?: string
   /** Su tira de fotogramas, armada con el índice de su fuente (`TiraClip`). */
   tira?: Tira
+  /** Una foto de la pista principal (Spec 15.I): su imagen, repetida a lo largo del bloque como una tira. */
+  foto?: string
   badge?: string
+  /** El audio del clip `clip` (editor de clips): `enlazado` va con su imagen; `separado`, sus pistas van solas. */
+  audio?: { clip: string; estado: 'enlazado' | 'separado' }
 }
 
 /** Lo que suena, ya como archivo de la carpeta del hilo. */
 export type Pista = Omit<AudioMotor, 'src'> & { ruta: string }
 
-/** Clip de texto o subtítulo en timeline. */
+/** Clip de texto, subtítulo, o imagen o efecto encima en timeline. */
 export type TextoClip = {
   id: string
-  tipo: 'texto' | 'sub'
+  tipo: 'texto' | 'sub' | 'imagen' | 'efecto'
   texto: string
   desde: number
   hasta: number
   fila?: number
+  /** Una capa que declaró el estilo (`ref`): se ve y se elige, pero no se mueve ni se recorta (Spec 15.O). */
+  fija?: boolean
+  /** Su tipo de capa, si no es un texto: una tarjeta o un material. */
+  capa?: 'tarjeta' | 'material'
+  /** Una capa del estilo que se edita (Spec 15.P): se mueve y se recorta como un texto propio. */
+  delEstilo?: boolean
+  /** Esa capa ya no es como la hizo el estilo: lleva la marca «cambiada». */
+  cambiada?: boolean
+  /** Lo que el Editor avisa de ella (no cabe, se tapa con otra, falta su archivo): lleva la marca de aviso (issue 186). */
+  aviso?: string
+  /** La miniatura de una imagen. */
+  foto?: string
 }
 
 /** Clip de audio en timeline (audio de clip enlazado, audio separado o música). */
-export type AudioClip = {
+export type AudioClip = FundidosDeTramo & {
   id: string
   nombre: string
   src: string
   desde: number
   hasta: number
   inicioFuente?: number
+  /** Dónde acaba en su fuente; sin él (o 0), sigue hasta el final. */
+  finFuente?: number
   duracionFuente?: number
   volumen?: number
   silencio?: boolean
-  fadeIn?: number
-  fadeOut?: number
   ducking?: number
   origenClip?: string
   /** Fila de audio elegida a mano; sin ella se reparte sola por solape. */
   carril?: number
   esSeparado?: boolean
+  /** Velocidad del tramo (la de su clip): un segundo de línea son `velocidad` de fuente. */
+  velocidad?: number
+  /** Suena al revés, de `finFuente` a `inicioFuente`: su onda se dibuja así. */
+  reversa?: boolean
+  /** El bloque de video con el que va, si va enlazado: el clic en el audio lo elige. */
+  bloque?: string
 }
 
 /** Modo recorte (los videos de clips, `RecortesClip.tsx`): manijas en los bordes de cada escena para arrastrar su
- *  inicio/fin, una marca en cada unión para elegir la transición, y la tijera de CapCut: un clic en un clip marca el
+ *  inicio/fin, una marca en cada unión para elegir la transición, y la tijera: un clic en un clip marca el
  *  punto de corte con su línea vertical y sus opciones. `dt` son segundos de la línea; `fase` marca el arrastre. */
 export type Editar = {
   onBorde(
@@ -78,7 +123,7 @@ export type Editar = {
   /** Lo que lleva la unión tras la escena `i` (la transición elegida), para su marca. */
   union?(i: number): string
   /** Un clic en la línea: `t` es el segundo marcado (el punto de corte) y `pista` sobre cuál cayó
-   *  (video o audio, como en CapCut cada una corta lo suyo); sin `t`, el clic soltó la marca. */
+   *  (video o audio: cada una corta lo suyo); sin `t`, el clic soltó la marca. */
   onMarca?(t?: number, pista?: 'video' | 'audio'): void
   /** El segundo marcado para cortar, si lo hay: dibuja la línea vertical y las opciones. */
   marca?: number
@@ -90,6 +135,8 @@ export type Editar = {
   /** Quita lo que hay a un lado de la marca dentro del bloque (`izq`/`der`). */
   alLado?(lado: 'izq' | 'der'): void
   onSepararAudio?(): void
+  /** «Separar audio» o «Enlazar audio» del clip `clip`, desde el menú del clic derecho de su bloque o de su audio. */
+  onAlternarAudio?(clip: string): void
   puedeSepararAudio?: boolean
   audioYaSeparado?: boolean
   onEliminar?(): void
@@ -109,8 +156,13 @@ export type Editar = {
   audioBloqueado?: boolean
   onToggleSilencioPista?(carril: number | 'voz'): void
   onToggleBloquearAudio?(carril: number | 'voz'): void
-  onAbrirAgregarAudio?(): void
   onAgregarTexto?(): void
+  /** Soltar un elemento del panel Medios en el segundo `t`: sobre una fila de audio (`carril`), una imagen en la fila
+   *  Imágenes (`encima`) o, una transición, en la unión más cercana (`union`). */
+  onSoltarMedio?(m: Medio, t: number, donde: { carril?: number | 'voz'; union?: number; encima?: boolean }): void
+  /** Soltar archivos de la computadora en el segundo `t` (Spec 15.I): se importan al proyecto y entran ahí. `encima`:
+   *  en la fila Imágenes. */
+  onSoltarArchivos?(archivos: File[], t: number, encima: boolean): void
   onAbrirSubtitulos?(): void
   onTextoMover?(
     t: TextoClip,
@@ -157,6 +209,8 @@ const MAX_POR_SEGUNDO = 960 // a tope, un fotograma de 30 fps mide ~32 px: se ve
 const MAX_CARRILES = 5
 const ALTO_CARRIL = 15
 const ALTO_TEXTO = 24
+/** La fila «Voz» (las líneas de la voz generada): una línea de texto, como la fila Texto. */
+const ALTO_VOZ = 30
 const PASOS = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
 /** Lo que se mueve un clip apretado (px) antes de que el gesto deje de ser un clic y pase a reordenarlo. */
 const UMBRAL_REORDEN = 8
@@ -193,6 +247,11 @@ export function LineaDeTiempo(props: {
   pistas: Pista[]
   audios?: AudioClip[]
   textos?: TextoClip[]
+  /** Las imágenes encima del video (Spec 15.J2), cada una con su fila: la de más abajo va delante. */
+  imagenes?: TextoClip[]
+  /** Los efectos encima del video (Spec 15.K2), igual. */
+  efectos?: TextoClip[]
+  /** El texto, el subtítulo, la imagen o el efecto elegido. */
   textoElegido?: string
   onTexto?(t: TextoClip): void
   rango?: [number, number]
@@ -202,7 +261,7 @@ export function LineaDeTiempo(props: {
   /** La pieza elegida (un clic en ella o en el cuadro). */
   pieza?: string
   audioElegido?: string
-  /** Las demás piezas de audio elegidas junto a `audioElegido` (Ctrl+clic, como en CapCut). */
+  /** Las demás piezas de audio elegidas junto a `audioElegido` (Ctrl+clic). */
   audioExtras?: string[]
   /** Estado por fila de audio (`voz` o número): silenciada/bloqueada/mudos. */
   audioPistas?: Record<string, { silenciada?: boolean; bloqueada?: boolean; mudos?: string[] }>
@@ -215,15 +274,26 @@ export function LineaDeTiempo(props: {
   onEscena(c: Clip): void
   onPieza(c: Clip): void
   onAudio?(a: AudioClip, multi?: boolean): void
-  /** Una fila extra bajo la barra (p. ej. el panel de edición de la pieza elegida), a lo ancho de las dos columnas. */
-  panel?: ReactNode
   /** Modo recorte (los videos de clips): ver `Editar`. */
   editar?: Editar
   /** Onda de audio en modo clips. */
   ondaSrc?: (src: string) => string
+  /** La portada del video (`PortadaClip`): va en la cabecera de la fila Video, fuera del eje del tiempo. */
+  portada?: ReactNode
+  /** La voz generada (Spec 15.D): sus líneas van en la fila «Voz», bajo Video; un clic elige una. */
+  voz?: { lineas: LineaDeVoz[]; elegida?: LineaElegida; onElegir(l: LineaDeVoz): void }
+  /** El proyecto vacío (Spec 15.I): toda la línea es donde se sueltan los primeros videos, fotos o música, con
+   *  «Importar» para elegirlos de la computadora. */
+  vacia?: { onImportar(): void; importando?: boolean }
 }) {
   const { duracion } = props
+  const raiz = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  const nombres = useRef<HTMLDivElement>(null)
+  const pistasRef = useRef<HTMLDivElement>(null)
+  // Lo que mide la barra de desplazamiento de abajo: la columna de nombres la suma a su pie para que, desplazadas hasta
+  // el final, las dos columnas sigan alineadas.
+  const [barraAbajo, setBarraAbajo] = useState(0)
   const [ancho, setAncho] = useState(0)
   const [izq, setIzq] = useState(0)
   // Ajustada, el video entero cabe a lo ancho; acercar la suelta. El zoom es de cada video: al cambiar de hilo se reinicia.
@@ -231,11 +301,20 @@ export function LineaDeTiempo(props: {
   useEffect(() => setZoom(null), [props.sessionId])
   const ajustado = duracion > 0 && ancho > 0 ? ancho / duracion : 20
   const porSeg = Math.max(ajustado, Math.min(MAX_POR_SEGUNDO, zoom ?? 0))
-  const total = Math.max(ancho, Math.ceil(duracion * porSeg))
+  // Un audio o una imagen puede seguir después del video (no se corta al añadirlo): la línea llega hasta su final, y lo que pasa del
+  // video se ve sombreado, porque no se exporta.
+  const largo = Math.max(
+    duracion,
+    ...[...(props.audios ?? []), ...(props.imagenes ?? []), ...(props.efectos ?? [])].map((a) => a.hasta)
+  )
+  const total = Math.max(ancho, Math.ceil(largo * porSeg))
 
   useLayoutEffect(() => {
     const el = scroller.current!
-    const medir = () => setAncho(el.clientWidth)
+    const medir = () => {
+      setAncho(el.clientWidth)
+      setBarraAbajo(el.offsetHeight - el.clientHeight)
+    }
     medir()
     const ro = new ResizeObserver(medir)
     ro.observe(el)
@@ -252,13 +331,18 @@ export function LineaDeTiempo(props: {
     requestAnimationFrame(() => (el.scrollLeft = t * nuevo - x))
   }
 
-  // Ctrl+rueda acerca; la rueda sola desplaza a lo largo (no hay nada que subir ni bajar).
+  // Ctrl+rueda acerca; la rueda sola desplaza a lo largo. Shift+rueda sube y baja las pistas cuando no caben (también la
+  // rueda sobre sus nombres).
   useEffect(() => {
     const el = scroller.current!
     const rueda = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
         acercarRef.current(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - el.getBoundingClientRect().left)
+      } else if (e.shiftKey) {
+        // Con Shift, el sistema a veces ya lo manda de lado (`deltaX`).
+        e.preventDefault()
+        el.scrollTop += e.deltaY || e.deltaX
       } else if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         e.preventDefault()
         el.scrollLeft += e.deltaY
@@ -269,6 +353,64 @@ export function LineaDeTiempo(props: {
   }, [])
   const acercarRef = useRef(acercar)
   acercarRef.current = acercar
+
+  // El alto: el espacio es el del monitor más el de la línea (del borde de arriba del monitor al final del estudio). Sin
+  // el monitor al lado, no hay tope.
+  const [espacio, setEspacio] = useState(0)
+  const vigia = useRef<{ ro: ResizeObserver; centro: Element | null } | null>(null)
+  const medirEspacio = () => {
+    const padre = raiz.current?.parentElement
+    const centro = padre?.querySelector<HTMLElement>(':scope > .estudio-centro')
+    // Con medidas de maquetación, no de pantalla: la entrada animada del monitor lo desplaza un momento.
+    setEspacio(padre && centro?.offsetParent === padre ? padre.clientHeight - centro.offsetTop : 0)
+  }
+  const medirRef = useRef(medirEspacio)
+  medirRef.current = medirEspacio
+  // El estudio cambia con la ventana; el monitor, cuando cambian las filas de arriba (la cabecera, las fases).
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => medirRef.current())
+    if (raiz.current?.parentElement) ro.observe(raiz.current.parentElement)
+    vigia.current = { ro, centro: null }
+    return () => ro.disconnect()
+  }, [])
+  // El monitor puede ser otro (Editor o Exportado): se vigila el que haya.
+  useLayoutEffect(() => {
+    const v = vigia.current
+    const centro = raiz.current?.parentElement?.querySelector(':scope > .estudio-centro') ?? null
+    if (!v || centro === v.centro) return
+    if (v.centro) v.ro.unobserve(v.centro)
+    if (centro) v.ro.observe(centro)
+    v.centro = centro
+    medirRef.current()
+  })
+  // El alto elegido con el divisor, recordado en esta computadora; `null`, automático.
+  const [alto, setAlto] = useState(() => {
+    try {
+      return leerAlto(localStorage.getItem(CLAVE_ALTO))
+    } catch {
+      return null
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLAVE_ALTO, JSON.stringify({ alto }))
+    } catch {}
+  }, [alto])
+  const [divisorActivo, setDivisorActivo] = useState(false)
+  // El alto de cada pista de audio, recordado aparte en esta computadora (`linea-tiempo-alto.ts`).
+  const [altosPistas, setAltosPistas] = useState<AltosPistas>(() => {
+    try {
+      return leerAltosPistas(localStorage.getItem(CLAVE_ALTOS_PISTAS))
+    } catch {
+      return {}
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLAVE_ALTOS_PISTAS, JSON.stringify(altosPistas))
+    } catch {}
+  }, [altosPistas])
+  const [pistaActiva, setPistaActiva] = useState<string | null>(null)
 
   // Arrastrar: recorrer (o marcar un tramo con Shift). Un clic sin moverse sobre una escena la elige. En modo recorte, un
   // clip apretado es `clip` (aún un clic) hasta pasar `UMBRAL_REORDEN`; entonces el gesto entero lo reordena (`reordenar`):
@@ -426,10 +568,92 @@ export function LineaDeTiempo(props: {
     }
   }
 
+  // Soltar algo del panel Medios: la línea marca dónde caerá (con el snap: cabezal y bordes) y, si es una transición,
+  // la unión más cercana. Lo que se arrastra se sabe por su tipo (`MIME_MEDIO-<tipo>`): sus datos solo se leen al soltar.
+  // Una imagen también puede ir encima: mientras pasa por la línea se ve la fila Imágenes, aunque aún no haya ninguna.
+  const [soltarMedio, setSoltarMedio] = useState<{
+    t: number
+    transicion?: boolean
+    imagen?: boolean
+    encima?: boolean
+    efecto?: boolean
+  } | null>(null)
+  const sobreImagenes = (e: React.DragEvent) => !!(e.target as HTMLElement).closest?.('.pista-imagenes')
+  const marcarSoltar = (d: NonNullable<typeof soltarMedio>) =>
+    setSoltarMedio((antes) =>
+      antes?.t === d.t &&
+      antes.transicion === d.transicion &&
+      antes.imagen === d.imagen &&
+      antes.encima === d.encima &&
+      antes.efecto === d.efecto
+        ? antes
+        : d
+    )
+  function dondeSoltar(e: React.DragEvent) {
+    const transicion = e.dataTransfer.types.includes(`${MIME_MEDIO}-transicion`)
+    const t = snapMarca(tiempoEn(e.clientX), e.shiftKey).t
+    if (transicion) {
+      let union: number | undefined
+      for (let i = 0; i < props.escenas.length - 1; i++)
+        if (union === undefined || Math.abs(props.escenas[i].hasta - t) < Math.abs(props.escenas[union].hasta - t))
+          union = i
+      return { transicion, union, t: union === undefined ? t : props.escenas[union].hasta }
+    }
+    const fila = (e.target as HTMLElement).closest?.<HTMLElement>('.pista-audio-clips')?.dataset.carril
+    const carril = fila === undefined ? undefined : fila === 'voz' ? ('voz' as const) : Number(fila)
+    return { transicion, t, carril, encima: sobreImagenes(e) }
+  }
+  /** Lo que se arrastra son archivos de la computadora (no algo del panel). */
+  const sonArchivos = (e: React.DragEvent) =>
+    !!props.editar?.onSoltarArchivos &&
+    e.dataTransfer.types.includes('Files') &&
+    !e.dataTransfer.types.includes(MIME_MEDIO)
+  function sobreLinea(e: React.DragEvent) {
+    if (sonArchivos(e)) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+      marcarSoltar({
+        t: snapMarca(tiempoEn(e.clientX), e.shiftKey).t,
+        imagen: [...e.dataTransfer.items].some((i) => i.type.startsWith('image/')),
+        encima: sobreImagenes(e)
+      })
+      return
+    }
+    if (!props.editar?.onSoltarMedio || !e.dataTransfer.types.includes(MIME_MEDIO)) return
+    const d = dondeSoltar(e)
+    if (d.transicion && d.union === undefined) return setSoltarMedio(null)
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    desplazarEnBorde(e.clientY)
+    marcarSoltar({
+      t: d.t,
+      transicion: d.transicion,
+      imagen: e.dataTransfer.types.includes(MIME_ENCIMA),
+      encima: d.encima,
+      efecto: e.dataTransfer.types.includes(`${MIME_MEDIO}-efecto`)
+    })
+  }
+  function soltar(e: React.DragEvent) {
+    if (sonArchivos(e)) {
+      setSoltarMedio(null)
+      e.preventDefault()
+      const archivos = [...e.dataTransfer.files]
+      const t = snapMarca(tiempoEn(e.clientX), e.shiftKey).t
+      if (archivos.length) props.editar?.onSoltarArchivos?.(archivos, t, sobreImagenes(e))
+      return
+    }
+    const m = medioDe(e.dataTransfer.getData(MIME_MEDIO))
+    setSoltarMedio(null)
+    if (!m || !props.editar?.onSoltarMedio) return
+    e.preventDefault()
+    const d = dondeSoltar(e)
+    props.editar.onSoltarMedio(m, d.t, { carril: d.carril, union: d.union, encima: d.encima })
+  }
+
   const paso = PASOS.find((s) => s * porSeg >= 72) ?? 1200
   const primera = Math.floor(izq / porSeg / paso) * paso
   const marcas: number[] = []
-  for (let t = primera; t <= Math.min(duracion, (izq + ancho) / porSeg + paso); t += paso)
+  for (let t = primera; t <= Math.min(largo, (izq + ancho) / porSeg + paso); t += paso)
     marcas.push(Math.round(t * 100) / 100)
 
   // Las pistas que hay: las escenas si las marca el video (o mientras no hay nada), las piezas en cuanto se conocen.
@@ -438,7 +662,7 @@ export function LineaDeTiempo(props: {
   const carriles = useMemo(() => enCarriles(props.piezas), [props.piezas])
   const nCarriles = carriles.length ? Math.max(...carriles) + 1 : 0
   const audios = props.audios ?? []
-  // Carriles de audio como en CapCut: el sonido de los clips comparte la fila «voz»; los audios añadidos se
+  // Carriles de audio: el sonido de los clips comparte la fila «voz»; los audios añadidos se
   // reparten en filas por solape — cada uno cae en la primera donde no pisa a otro— y el que el usuario arrastró
   // a otra fila (`carril`) se queda fija ahí. Mientras se arrastra, la pieza queda fijada a su fila de origen
   // (sin saltar a mitad del gesto) y un fantasma la dibuja en la fila que quedaría debajo del puntero.
@@ -472,18 +696,96 @@ export function LineaDeTiempo(props: {
   const mostrarOndas = props.pistas.length > 0 || audios.length === 0
   const conEscenas = props.escenas.length > 0 || (!nCarriles && !audios.length)
   const altoTexto = conTextos ? Math.max(30, nTexto * ALTO_TEXTO + 8) : 0
+  const imagenes = props.imagenes ?? []
+  const filasImagen = useMemo(() => imagenes.map((im) => im.fila ?? 0), [imagenes])
+  const conImagenes = imagenes.length > 0 || !!soltarMedio?.imagen
+  const altoImagenes = conImagenes ? Math.max(30, (Math.max(0, ...filasImagen) + 1) * ALTO_TEXTO + 8) : 0
+  const efectos = props.efectos ?? []
+  const filasEfecto = useMemo(() => efectos.map((ef) => ef.fila ?? 0), [efectos])
+  const conEfectos = efectos.length > 0 || !!soltarMedio?.efecto
+  const altoEfectos = conEfectos ? Math.max(30, (Math.max(0, ...filasEfecto) + 1) * ALTO_TEXTO + 8) : 0
+  const conVoz = !!props.voz?.lineas.length
+  // Las filas, en píxeles. Las primeras (la regla, Texto y Video) se quedan fijas arriba al desplazar las demás.
+  const alturas = [
+    22,
+    altoTexto,
+    conEscenas ? 88 : 0,
+    altoImagenes,
+    altoEfectos,
+    conVoz ? ALTO_VOZ : 0,
+    nCarriles ? nCarriles * ALTO_CARRIL + 8 : 0,
+    ...carrilesAudio.map((c) => altoDePista(altosPistas, String(c.key))),
+    mostrarOndas ? 42 : 0
+  ].filter((h) => h > 0)
+  const fijas = 1 + Number(altoTexto > 0) + Number(conEscenas)
+  const altoFijo = 22 + altoTexto + (conEscenas ? 88 : 0)
   const filas = {
-    gridTemplateRows: [
-      '22px',
-      altoTexto > 0 && `${altoTexto}px`,
-      conEscenas && '88px',
-      nCarriles && `${nCarriles * ALTO_CARRIL + 8}px`,
-      ...carrilesAudio.map(() => '44px'),
-      mostrarOndas && '42px'
-    ]
-      .filter(Boolean)
-      .join(' ')
+    gridTemplateRows: alturas.map((h) => `${h}px`).join(' '),
+    '--fila-video': `${22 + altoTexto}px`
+  } as React.CSSProperties
+  const limites = limitesLinea({ espacio, minimo: altoMinimo(alturas, fijas) })
+
+  // El divisor entre el monitor y la línea: arrastrarlo cambia su alto; doble clic vuelve al automático.
+  function redimensionar(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const y0 = e.clientY
+    const a0 = raiz.current?.offsetHeight ?? 0
+    const l = limites
+    setDivisorActivo(true)
+    const mover = (ev: PointerEvent) => setAlto(altoElegido(a0 - (ev.clientY - y0), l))
+    const fin = () => {
+      setDivisorActivo(false)
+      el.removeEventListener('pointermove', mover)
+      el.removeEventListener('pointerup', fin)
+      el.removeEventListener('pointercancel', fin)
+    }
+    el.addEventListener('pointermove', mover)
+    el.addEventListener('pointerup', fin)
+    el.addEventListener('pointercancel', fin)
   }
+  // El borde de abajo del nombre de una pista de audio: arrastrarlo cambia el alto de esa fila; doble clic, el de por
+  // defecto. Como el divisor, pero de una sola pista.
+  function redimensionarPista(e: React.PointerEvent<HTMLDivElement>, clave: string) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const y0 = e.clientY
+    const a0 = altoDePista(altosPistas, clave)
+    setPistaActiva(clave)
+    const mover = (ev: PointerEvent) => setAltosPistas((m) => conAltoDePista(m, clave, a0 + ev.clientY - y0))
+    const fin = () => {
+      setPistaActiva(null)
+      el.removeEventListener('pointermove', mover)
+      el.removeEventListener('pointerup', fin)
+      el.removeEventListener('pointercancel', fin)
+    }
+    el.addEventListener('pointermove', mover)
+    el.addEventListener('pointerup', fin)
+    el.addEventListener('pointercancel', fin)
+  }
+  // Arrastrando junto al borde de abajo, o justo bajo las filas fijas, las pistas se desplazan para llegar a las que no
+  // se ven: lo mismo al soltar un medio del panel que al llevar un audio a otra fila. Dice si se movieron.
+  const bordeRef = useRef<(y: number) => boolean>(() => false)
+  bordeRef.current = (y: number) => {
+    const el = scroller.current
+    if (!el) return false
+    const box = el.getBoundingClientRect()
+    const antes = el.scrollTop
+    el.scrollTop += pasoEnBorde(y, { arriba: box.top, abajo: box.bottom, fijo: altoFijo })
+    return el.scrollTop !== antes
+  }
+  const desplazarEnBorde = useCallback((y: number) => bordeRef.current(y), [])
+  const tamano: React.CSSProperties =
+    alto !== null
+      ? { height: altoElegido(alto, limites) }
+      : Number.isFinite(limites.max)
+        ? { maxHeight: limites.max }
+        : {}
 
   // Virtualización ligera cuantizada por bandas de 160 px (con 240 px de margen) para evitar re-renders al hacer scroll.
   const pasoV = 160
@@ -494,7 +796,35 @@ export function LineaDeTiempo(props: {
   const guiaSnap = props.editar?.snapGuia ?? snapLocal
 
   return (
-    <div className="linea">
+    <div className="linea" ref={raiz} style={tamano}>
+      {props.vacia && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: soltar archivos es arrastre; con teclado, «Importar»
+        <div
+          className={`linea-vacia${soltarMedio ? ' encima' : ''}`}
+          onDragOver={sobreLinea}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSoltarMedio(null)
+          }}
+          onDrop={soltar}
+        >
+          <Icono de="importar" />
+          <b>Arrastra aquí videos, fotos o música</b>
+          <span>El primer video da la forma y los cuadros por segundo; con solo fotos, la que elegiste.</span>
+          <button type="button" className="primary" disabled={props.vacia.importando} onClick={props.vacia.onImportar}>
+            {props.vacia.importando ? 'Importando…' : 'Importar'}
+          </button>
+        </div>
+      )}
+      {/* biome-ignore lint/a11y/useSemanticElements: un borde que se arrastra, no una línea de separación */}
+      <div
+        className={`linea-divisor${divisorActivo ? ' activo' : ''}`}
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Alto de la línea de tiempo"
+        title="Arrastra para cambiar el alto · doble clic: automático"
+        onPointerDown={redimensionar}
+        onDoubleClick={() => setAlto(null)}
+      />
       <div className="linea-barra">
         <span className="linea-titulo">Línea de tiempo</span>
         {props.editar && (
@@ -662,6 +992,14 @@ export function LineaDeTiempo(props: {
                         <span>Seleccionar varios clips</span>
                         <b>Ctrl + Clic</b>
                       </li>
+                      <li>
+                        <span>Subir o bajar las pistas</span>
+                        <b>Shift + Rueda</b>
+                      </li>
+                      <li>
+                        <span>Alto de la línea · Doble clic auto</span>
+                        <b>Borde de arriba</b>
+                      </li>
                     </ul>
                   </div>
                   <div className="linea-info-sec">
@@ -717,6 +1055,10 @@ export function LineaDeTiempo(props: {
                       <span>Acercar / alejar zoom</span>
                       <b>Ctrl + Rueda</b>
                     </li>
+                    <li>
+                      <span>Alto de la línea · Doble clic auto</span>
+                      <b>Borde de arriba</b>
+                    </li>
                   </ul>
                 </div>
               )}
@@ -744,11 +1086,17 @@ export function LineaDeTiempo(props: {
           <Icono de="ajustar" />
         </button>
       </div>
-      {props.panel}
-      <div className="linea-nombres" style={filas}>
-        <span />
+      <div
+        className="linea-nombres"
+        ref={nombres}
+        style={{ ...filas, paddingBottom: 8 + barraAbajo }}
+        onWheel={(e) => {
+          if (scroller.current) scroller.current.scrollTop += e.deltaY
+        }}
+      >
+        <span className="fila-regla" />
         {conTextos && (
-          <div className="linea-nombre-pista">
+          <div className="linea-nombre-pista fila-texto">
             <span>Texto</span>
             {props.editar?.onAgregarTexto && (
               <div className="linea-pista-btns">
@@ -766,8 +1114,9 @@ export function LineaDeTiempo(props: {
           </div>
         )}
         {conEscenas && (
-          <div className="linea-nombre-pista">
+          <div className={`linea-nombre-pista fila-video${props.portada ? ' con-portada' : ''}`}>
             <span>Video</span>
+            {props.portada}
             {props.editar && (
               <div className="linea-pista-btns">
                 {props.editar.onToggleOcultarVideo && (
@@ -796,15 +1145,34 @@ export function LineaDeTiempo(props: {
             )}
           </div>
         )}
+        {conImagenes && (
+          <div className="linea-nombre-pista" title="Van encima del video; la fila de más abajo, delante">
+            <span>Imágenes</span>
+          </div>
+        )}
+        {conEfectos && (
+          <div
+            className="linea-nombre-pista"
+            title="Van encima del video y de las imágenes, detrás de los textos; la fila de más abajo, delante"
+          >
+            <span>Efectos</span>
+          </div>
+        )}
+        {conVoz && (
+          <div className="linea-nombre-pista fila-voz" title="Las líneas de la voz generada: van con su clip">
+            <span>Voz</span>
+          </div>
+        )}
         {nCarriles > 0 && <span>Piezas</span>}
         {carrilesAudio.map((carril, i) => {
           const clave = String(carril.key)
           const est = props.audioPistas?.[clave]
           const silenciada = !!est?.silenciada || carril.items.every((a) => a.silencio || (a.volumen ?? 1) <= 0.001)
           const bloqueada = !!est?.bloqueada || !!props.editar?.audioBloqueado
+          const nombre = i === 0 ? 'Audio' : `Audio ${i + 1}`
           return (
-            <div className="linea-nombre-pista" key={carril.items[0]?.id ?? `audio-${i}`}>
-              <span>{i === 0 ? 'Audio' : `Audio ${i + 1}`}</span>
+            <div className="linea-nombre-pista pista-audio-nombre" key={carril.items[0]?.id ?? `audio-${i}`}>
+              <span>{nombre}</span>
               {props.editar && (
                 <div className="linea-pista-btns">
                   {props.editar.onToggleSilencioPista && (
@@ -829,28 +1197,34 @@ export function LineaDeTiempo(props: {
                       <Icono de={bloqueada ? 'candado' : 'candadoAbierto'} />
                     </button>
                   )}
-                  {i === 0 && props.editar.onAbrirAgregarAudio && (
-                    <button
-                      type="button"
-                      className="linea-pista-btn"
-                      data-tip="Añadir música/audio"
-                      aria-label="Añadir música o audio a la pista"
-                      onClick={() => props.editar?.onAbrirAgregarAudio?.()}
-                    >
-                      <Icono de="mas" />
-                    </button>
-                  )}
                 </div>
               )}
+              {/* biome-ignore lint/a11y/useSemanticElements: un borde que se arrastra, no una línea de separación */}
+              <div
+                className={`linea-pista-alto${pistaActiva === clave ? ' activo' : ''}`}
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label={`Alto de la pista ${nombre}`}
+                title="Arrastra para cambiar el alto de la pista · doble clic: el de siempre"
+                onPointerDown={(e) => redimensionarPista(e, clave)}
+                onDoubleClick={() => setAltosPistas((m) => conAltoDePista(m, clave, null))}
+              />
             </div>
           )
         })}
         {mostrarOndas && <span>{audios.length > 0 ? 'Mezcla' : 'Audio'}</span>}
       </div>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: soltar un medio del panel es arrastre con el puntero; con teclado entra con «+» en el panel */}
       <div
         className="linea-scroll"
         ref={scroller}
-        onScroll={(e) => setIzq(e.currentTarget.scrollLeft)}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          setIzq(el.scrollLeft)
+          // Los nombres acompañan a su fila, y las marcas de arriba (el cabezal, las etiquetas) se quedan a la vista.
+          if (nombres.current) nombres.current.scrollTop = el.scrollTop
+          pistasRef.current?.style.setProperty('--linea-y', `${el.scrollTop}px`)
+        }}
         onPointerDown={abajo}
         onPointerMove={mover}
         onPointerUp={arriba}
@@ -859,8 +1233,13 @@ export function LineaDeTiempo(props: {
           setFantasma(null)
           setSnapLocal(null)
         }}
+        onDragOver={sobreLinea}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSoltarMedio(null)
+        }}
+        onDrop={soltar}
       >
-        <div className="linea-pistas" style={{ width: total, ...filas }}>
+        <div className="linea-pistas" ref={pistasRef} style={{ width: total, ...filas }}>
           <div className="regla">
             {marcas.map((t) => (
               <span key={t} style={{ left: t * porSeg }}>
@@ -893,6 +1272,48 @@ export function LineaDeTiempo(props: {
               soltarEn={soltarEn}
             />
           )}
+          {conImagenes && (
+            <PistaTextos
+              textos={imagenes}
+              carriles={filasImagen}
+              porSeg={porSeg}
+              elegido={props.textoElegido}
+              editar={props.editar}
+              onTexto={props.onTexto}
+              visIni={visIni}
+              visFin={visFin}
+              de="imagenes"
+              destino={!!soltarMedio?.encima}
+            />
+          )}
+          {conEfectos && (
+            <PistaTextos
+              textos={efectos}
+              carriles={filasEfecto}
+              porSeg={porSeg}
+              elegido={props.textoElegido}
+              editar={props.editar}
+              onTexto={props.onTexto}
+              visIni={visIni}
+              visFin={visFin}
+              de="efectos"
+              destino={!!soltarMedio?.efecto}
+            />
+          )}
+          {conVoz && props.voz && (
+            <PistaVoz
+              lineas={props.voz.lineas}
+              porSeg={porSeg}
+              elegida={props.voz.elegida}
+              onElegir={(l) => {
+                props.voz?.onElegir(l)
+                const t = l.tramos[0]?.en
+                if (t !== undefined) props.onIr(t, { recorriendo: false })
+              }}
+              visIni={visIni}
+              visFin={visFin}
+            />
+          )}
           {nCarriles > 0 && (
             <Piezas
               piezas={props.piezas}
@@ -912,6 +1333,7 @@ export function LineaDeTiempo(props: {
                 carril={carril.key}
                 alArrastrar={(v) => setArrAudio(v || null)}
                 alDestino={setArrDestino}
+                alBorde={desplazarEnBorde}
                 fantasma={esDestino ? audioFantasma : undefined}
                 destino={esDestino}
                 porSeg={porSeg}
@@ -941,6 +1363,21 @@ export function LineaDeTiempo(props: {
               <span className="linea-rango-tag mono">
                 {mmss(props.rango[0], true)} – {mmss(props.rango[1], true)}
               </span>
+            </div>
+          )}
+          {largo > duracion && (
+            <div
+              className="linea-fuera"
+              style={{ left: duracion * porSeg, width: (largo - duracion) * porSeg }}
+              title="Después del final del video: no se exporta"
+            />
+          )}
+          {soltarMedio && (
+            <div
+              className={`linea-soltar${soltarMedio.transicion ? ' union' : ''}`}
+              style={{ left: soltarMedio.t * porSeg }}
+            >
+              <span className="mono">{mmss(soltarMedio.t, true)}</span>
             </div>
           )}
           {guiaSnap !== null && guiaSnap !== undefined && (
@@ -986,7 +1423,7 @@ function Cabezal({
 }
 
 /** Captura el puntero con limpieza garantizada al soltar, cancelar o perder foco (evita `e.currentTarget === null` tras React). */
-function iniciarArrastrePuntero(
+export function iniciarArrastrePuntero(
   el: HTMLElement,
   pointerId: number,
   cbs: {
@@ -1033,9 +1470,15 @@ function iniciarArrastrePuntero(
   addEventListener('blur', blur)
 }
 
-/** Las escenas, una tras otra, con su número y su nombre (o su miniatura). No se vuelven a pintar mientras suena.
- *  Con `editar` (videos de clips), cada bloque lleva manijas en sus bordes para recortar y una marca en la unión
- *  con el siguiente para su transición. */
+/** Lo que cambia de una fila a otra: su clase, lo que dice vacía y cómo se llama una pieza suya al leerla. */
+const FILAS = {
+  textos: { clase: 'pista-texto-clips', vacia: 'Sin textos · pulsa + para añadir títulos o subtítulos', pieza: '' },
+  imagenes: { clase: 'pista-imagenes', vacia: 'Suelta aquí para poner la imagen encima del video', pieza: 'Imagen' },
+  efectos: { clase: 'pista-efectos', vacia: 'Suelta para poner el efecto encima del video', pieza: 'Efecto' }
+}
+
+/** La fila de los textos y los subtítulos o la de lo que va encima del video (`de`), imágenes o efectos: cada pieza se
+ *  arrastra para moverla (también de fila) y se recorta por sus bordes. `destino`: lo que se suelte ahora cae en ella. */
 const PistaTextos = memo(function PistaTextos({
   textos,
   carriles,
@@ -1044,7 +1487,9 @@ const PistaTextos = memo(function PistaTextos({
   editar,
   onTexto,
   visIni,
-  visFin
+  visFin,
+  de = 'textos',
+  destino
 }: {
   textos: TextoClip[]
   carriles: number[]
@@ -1054,19 +1499,23 @@ const PistaTextos = memo(function PistaTextos({
   onTexto?: (t: TextoClip) => void
   visIni: number
   visFin: number
+  de?: keyof typeof FILAS
+  destino?: boolean
 }) {
+  const { clase, vacia, pieza } = FILAS[de]
   const visibles = textos.map((t, i) => ({ t, i })).filter(({ t }) => t.hasta >= visIni && t.desde <= visFin)
 
   function moverTexto(e: React.PointerEvent, tc: TextoClip) {
     if (e.button !== 0 || (e.target as HTMLElement).closest('.clip-borde')) return
     e.preventDefault()
     e.stopPropagation()
-    if (!editar?.onTextoMover) {
+    // Una capa del estilo no se mueve: guardarla no la escribe, y el cambio se perdería.
+    if (!editar?.onTextoMover || tc.fija) {
       onTexto?.(tc)
       return
     }
     const el = e.currentTarget as HTMLElement
-    const pista = el.closest('.pista-texto-clips') as HTMLElement | null
+    const pista = el.closest<HTMLElement>('.pista')
     const x0 = e.clientX
     const y0 = e.clientY
     const desde0 = tc.desde
@@ -1126,22 +1575,48 @@ const PistaTextos = memo(function PistaTextos({
   }
 
   return (
-    <div className="pista pista-texto-clips">
-      {!textos.length && (
-        <span className="pista-vacia muted small">Sin textos · pulsa + para añadir títulos o subtítulos</span>
-      )}
+    <div className={`pista ${clase}${destino ? ' destino' : ''}`}>
+      {!textos.length && <span className="pista-vacia muted small">{vacia}</span>}
       {visibles.map(({ t, i }) => {
         const w = Math.max(10, (t.hasta - t.desde) * porSeg)
         return (
           <div
             key={t.id}
             data-id={t.id}
-            className={`texto-clip${t.tipo === 'sub' ? ' sub' : ''}${elegido === t.id ? ' elegida' : ''}`}
+            className={`texto-clip${t.tipo === 'texto' ? '' : ` ${t.tipo}`}${t.fija ? ' fija' : ''}${t.capa ? ` ${t.capa}` : ''}${t.delEstilo ? ' del-estilo' : ''}${t.cambiada ? ' cambiada' : ''}${t.aviso ? ' con-aviso' : ''}${elegido === t.id ? ' elegida' : ''}`}
             style={{ left: t.desde * porSeg, width: w, top: 4 + (carriles[i] ?? 0) * ALTO_TEXTO }}
+            title={
+              t.fija
+                ? `${t.texto} · del estilo, aún no se edita`
+                : t.delEstilo
+                  ? `${t.texto} · del estilo${t.cambiada ? ', cambiada' : ''}${t.aviso ? ` · ${t.aviso}` : ''}`
+                  : pieza
+                    ? `${t.texto}${t.aviso ? ` · ${t.aviso}` : ''}`
+                    : undefined
+            }
             onPointerDown={(e) => moverTexto(e, t)}
+            {...(pieza && {
+              role: 'button',
+              tabIndex: 0,
+              'aria-pressed': elegido === t.id,
+              'aria-label': `${pieza} «${t.texto}»${t.aviso ? ` · ${t.aviso}` : ''}`,
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return
+                e.preventDefault()
+                e.stopPropagation()
+                onTexto?.(t)
+              }
+            })}
           >
+            {t.foto && w >= 40 && <img className="texto-clip-foto" src={t.foto} alt="" draggable={false} />}
+            {/* En una pieza corta, el texto antes que el candado: el título dice igual que es del estilo. */}
+            {t.fija && w >= 40 && (
+              <Icono de={t.capa === 'material' ? 'imagen' : 'candado'} className="ico texto-clip-ico" />
+            )}
+            {t.aviso && w >= 24 && <Icono de="alerta" className="ico texto-clip-ico aviso" />}
+            {t.cambiada && w >= 40 && <Icono de="lapiz" className="ico texto-clip-ico" />}
             <span className="texto-clip-etq">{t.texto}</span>
-            {editar?.onTextoBorde && w >= 18 && (
+            {editar?.onTextoBorde && !t.fija && w >= 18 && (
               <>
                 <i className="clip-borde ini" onPointerDown={(e) => bordeTexto(e, t, 'ini')} />
                 <i className="clip-borde fin" onPointerDown={(e) => bordeTexto(e, t, 'fin')} />
@@ -1154,6 +1629,9 @@ const PistaTextos = memo(function PistaTextos({
   )
 })
 
+/** Las escenas, una tras otra, con su número y su nombre (o su miniatura). No se vuelven a pintar mientras suena.
+ *  Con `editar` (videos de clips), cada bloque lleva manijas en sus bordes para recortar y una marca en la unión
+ *  con el siguiente para su transición. */
 const Escenas = memo(function Escenas({
   escenas,
   porSeg,
@@ -1178,9 +1656,15 @@ const Escenas = memo(function Escenas({
 }) {
   const visibles = escenas.filter((c) => c.hasta >= visIni && c.desde <= visFin)
   const multiSet = new Set(editar?.seleccionExtra ?? [])
+  const fila = useRef<HTMLDivElement>(null)
+  const [menu, cerrarMenu] = useMenuEnlace(fila, !!editar?.onAlternarAudio, (id) => {
+    const au = escenas.find((c) => c.id === id)?.audio
+    return au ? { clip: au.clip, separado: au.estado === 'separado' } : undefined
+  })
 
   return (
     <div
+      ref={fila}
       className={`pista pista-escenas${editar ? ' recorte' : ''}${editar?.videoBloqueado ? ' bloqueada' : ''}${editar?.videoOculto ? ' oculta' : ''}`}
     >
       {!escenas.length && <span className="pista-vacia muted small">{sin}</span>}
@@ -1213,6 +1697,7 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
                 x1={(visFin - c.desde) * porSeg}
               />
             )}
+            {c.foto && <span className="clip-tira clip-foto" style={{ backgroundImage: `url("${c.foto}")` }} />}
             {/* Con poco sitio, la escena es solo su bloque: la miniatura y el texto salen al acercar. */}
             {ancho >= 64 && c.cuadro}
             {ancho >= 26 && (
@@ -1221,6 +1706,7 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
               </span>
             )}
             {c.badge && ancho >= 48 && <span className="clip-badges">{c.badge}</span>}
+            {editar && c.audio && ancho >= 40 && <IconoEnlace separado={c.audio.estado === 'separado'} />}
             {editar &&
               !editar.videoBloqueado &&
               (['ini', 'fin'] as const).map((lado) => (
@@ -1230,6 +1716,9 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
         )
       })}
       {soltarEn && <div className="clip-drop" style={{ left: soltarEn.xDrop * porSeg }} />}
+      {menu && editar?.onAlternarAudio && (
+        <MenuEnlace menu={menu} onAlternar={editar.onAlternarAudio} onCerrar={cerrarMenu} />
+      )}
       {/* La marca de cada unión (tras la escena i, menos la última): el clic elige su transición. Va en su franja, bajo
           los bloques, para no tapar las manijas de recorte de los dos lados (#51). */}
       {editar &&
@@ -1255,6 +1744,101 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
     </div>
   )
 })
+
+type MenuEnlaceAbierto = { x: number; y: number; clip: string; separado: boolean }
+
+/** Si el audio de un clip va enlazado a su imagen (cadena entera) o separado (cadena partida). Lo llevan el bloque de
+ *  video y su audio, como en un editor profesional. */
+function IconoEnlace({ separado }: { separado: boolean }) {
+  return (
+    <span
+      className={`audio-enlace${separado ? ' separado' : ''}`}
+      title={separado ? 'Audio separado: se edita aparte' : 'Audio enlazado: va con su clip'}
+    >
+      <Icono de={separado ? 'desenlazado' : 'enlazado'} />
+    </span>
+  )
+}
+
+/**
+ * El clic derecho sobre un bloque de la fila `ref` (su `data-id`): abre el menú del audio de su clip, si `menuDe` lo
+ * da. Va con un oyente de la fila, no de cada bloque, que siguen siendo solo para arrastrar.
+ */
+function useMenuEnlace(
+  ref: React.RefObject<HTMLDivElement | null>,
+  activo: boolean,
+  menuDe: (id: string) => Omit<MenuEnlaceAbierto, 'x' | 'y'> | undefined
+) {
+  const [menu, setMenu] = useState<MenuEnlaceAbierto | null>(null)
+  const deRef = useRef(menuDe)
+  deRef.current = menuDe
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !activo) return
+    const h = (e: MouseEvent) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id
+      const m = id ? deRef.current(id) : undefined
+      if (!m) return
+      e.preventDefault()
+      setMenu({ ...m, x: e.clientX, y: e.clientY })
+    }
+    el.addEventListener('contextmenu', h)
+    return () => el.removeEventListener('contextmenu', h)
+  }, [ref, activo])
+  const cerrar = useCallback(() => setMenu(null), [])
+  return [menu, cerrar] as const
+}
+
+/** El menú del clic derecho sobre un clip o su audio: «Separar audio» o «Enlazar audio» (`onAlternarAudio`). Se
+ *  cierra con Escape o con un clic fuera. */
+function MenuEnlace({
+  menu,
+  onAlternar,
+  onCerrar
+}: {
+  menu: MenuEnlaceAbierto
+  onAlternar(clip: string): void
+  onCerrar(): void
+}) {
+  const caja = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    caja.current?.querySelector('button')?.focus()
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar()
+    const fuera = (e: PointerEvent) => {
+      if (!caja.current?.contains(e.target as Node)) onCerrar()
+    }
+    window.addEventListener('keydown', tecla)
+    window.addEventListener('pointerdown', fuera, true)
+    return () => {
+      window.removeEventListener('keydown', tecla)
+      window.removeEventListener('pointerdown', fuera, true)
+    }
+  }, [onCerrar])
+  // En `body`: dentro de la línea, las filas fijas (`sticky`) lo taparían.
+  return createPortal(
+    <div
+      ref={caja}
+      className="menu menu-enlace"
+      role="menu"
+      // Por el portal, React lleva sus eventos a la línea: que el clic no llegue a sus gestos.
+      onPointerDown={(e) => e.stopPropagation()}
+      style={{ left: Math.min(menu.x, innerWidth - 210), top: Math.min(menu.y, innerHeight - 60) }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onAlternar(menu.clip)
+          onCerrar()
+        }}
+      >
+        <Icono de={menu.separado ? 'enlazado' : 'desenlazado'} />
+        {menu.separado ? 'Enlazar audio' : 'Separar audio'}
+      </button>
+    </div>,
+    document.body
+  )
+}
 
 /** Una manija de recorte en el borde de un bloque: arrastrar mueve `desde` (izquierda) o `hasta` (derecha). */
 function BordeClip({
@@ -1349,7 +1933,24 @@ const Piezas = memo(function Piezas({
   )
 })
 
-type Onda = { porSegundo: number; picos: number[] }
+/**
+ * Los colores de la onda por banda (`onda-color.ts`), de `--onda-normal`, `--onda-fuerte` y `--onda-pico`
+ * (`LineaDeTiempo.css`). Se leen una vez, no en cada dibujo: Hermit tiene un solo tema.
+ */
+let coloresOnda: readonly [string, string, string] | undefined
+function coloresDeOnda(el: HTMLElement): readonly [string, string, string] {
+  if (coloresOnda) return coloresOnda
+  const antes = el.style.color
+  const leer = (variable: string) => {
+    el.style.color = `var(${variable})`
+    return getComputedStyle(el).color
+  }
+  const leidos = [leer('--onda-normal'), leer('--onda-fuerte'), leer('--onda-pico')] as const
+  el.style.color = antes
+  // Sin la hoja cargada las tres saldrían iguales: entonces no se guardan y se leen en el próximo dibujo.
+  if (leidos[0] !== leidos[2]) coloresOnda = leidos
+  return leidos
+}
 
 const volTopPct = (vol: number) => 88 - (Math.min(2, Math.max(0, vol)) / 2) * 76
 
@@ -1358,6 +1959,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
   carril,
   alArrastrar,
   alDestino,
+  alBorde,
   fantasma,
   destino,
   porSeg,
@@ -1376,6 +1978,8 @@ const PistaAudioClips = memo(function PistaAudioClips({
   alArrastrar?(arrastre: { id: string; carril: number | 'voz' } | false): void
   /** La fila de audio que queda bajo el puntero mientras se arrastra (para el fantasma y el resaltado). */
   alDestino?(destino: string | undefined): void
+  /** Desplaza las pistas un paso si `clientY` está junto a un borde (`pasoEnBorde`); dice si se movieron. */
+  alBorde?(clientY: number): boolean
   /** La pieza en arrastre dibujada aquí como fantasma cuando esta es la fila destino. */
   fantasma?: AudioClip
   /** Esta fila es la que quedaría al soltar el audio arrastrado. */
@@ -1391,6 +1995,11 @@ const PistaAudioClips = memo(function PistaAudioClips({
   visFin: number
 }) {
   const [tip, setTip] = useState<{ id: string; txt: string } | null>(null)
+  const fila = useRef<HTMLDivElement>(null)
+  const [menu, cerrarMenu] = useMenuEnlace(fila, !!editar?.onAlternarAudio, (id) => {
+    const a = audios.find((x) => x.id === id)
+    return a?.origenClip ? { clip: a.origenClip, separado: !!a.esSeparado } : undefined
+  })
   const visibles = audios.filter((a) => a.hasta >= visIni && a.desde <= visFin)
 
   function arrastrarVolumen(e: React.PointerEvent, a: AudioClip) {
@@ -1479,7 +2088,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
     e.preventDefault()
     e.stopPropagation()
     const el = e.currentTarget as HTMLElement
-    // La fila de audio bajo un punto de la pantalla (para soltar el clip en otra pista, como en CapCut).
+    // La fila de audio bajo un punto de la pantalla (para soltar el clip en otra pista).
     const carrilEn = (x: number, y: number): string | undefined => {
       for (const n of document.elementsFromPoint(x, y)) {
         const p = (n as HTMLElement).closest?.('.pista-audio-clips') as HTMLElement | null
@@ -1495,8 +2104,16 @@ const PistaAudioClips = memo(function PistaAudioClips({
     // Mientras se arrastra, la pieza no captura el puntero para que se vea la fila que queda debajo.
     el.classList.add('arrastrando')
     alArrastrar?.({ id: a.id, carril: carril ?? 'voz' })
+    // Junto a un borde, las pistas se desplazan aunque el puntero no se mueva, y la fila bajo él cambia.
+    let punto = { x: e.clientX, y: e.clientY }
+    const tic = setInterval(() => {
+      if (!alBorde?.(punto.y)) return
+      carrilFin = carrilEn(punto.x, punto.y)
+      alDestino?.(carrilFin)
+    }, PASO_BORDE_MS)
     iniciarArrastrePuntero(el, e.pointerId, {
       onMover: (ev) => {
+        punto = { x: ev.clientX, y: ev.clientY }
         carrilFin = carrilEn(ev.clientX, ev.clientY)
         alDestino?.(carrilFin)
         if (!movido && Math.abs(ev.clientX - x0) <= 4) return
@@ -1509,6 +2126,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
         editar.onAudioMover!(a, nuevo, 'mover', { porSeg, sinSnap: ev.shiftKey })
       },
       onFin: (ev) => {
+        clearInterval(tic)
         el.classList.remove('arrastrando')
         const destino2 = carrilFin ?? carrilEn(ev?.clientX ?? x0, ev?.clientY ?? 0)
         const cambioFila = !!destino2 && destino2 !== carrilInicio
@@ -1528,8 +2146,10 @@ const PistaAudioClips = memo(function PistaAudioClips({
 
   return (
     <div
+      ref={fila}
       className={`pista pista-audio-clips${editar?.audioBloqueado ? ' bloqueada' : ''}${editar?.pistaAudioSilenciada ? ' silenciada' : ''}${destino ? ' destino' : ''}`}
       data-carril={carril === undefined ? undefined : String(carril)}
+      style={{ '--franja-nombre': `${FRANJA_NOMBRE}px` } as React.CSSProperties}
     >
       {fantasma && (
         <div
@@ -1541,10 +2161,15 @@ const PistaAudioClips = memo(function PistaAudioClips({
               src={ondaSrc(fantasma.src)}
               porSeg={porSeg}
               duracion={Math.max(0.2, fantasma.hasta - fantasma.desde)}
-              inicioFuente={fantasma.inicioFuente ?? 0}
+              inicio={fantasma.inicioFuente ?? 0}
+              fin={fantasma.finFuente ?? 0}
+              velocidad={fantasma.velocidad}
+              reversa={fantasma.reversa}
               volumen={fantasma.silencio ? 0 : (fantasma.volumen ?? 1)}
               fadeIn={fantasma.fadeIn ?? 0}
               fadeOut={fantasma.fadeOut ?? 0}
+              antes={fantasma.antes}
+              despues={fantasma.despues}
             />
           )}
         </div>
@@ -1569,13 +2194,22 @@ const PistaAudioClips = memo(function PistaAudioClips({
                 src={ondaSrc(a.src)}
                 porSeg={porSeg}
                 duracion={dur}
-                inicioFuente={a.inicioFuente ?? 0}
+                inicio={a.inicioFuente ?? 0}
+                fin={a.finFuente ?? 0}
+                velocidad={a.velocidad}
+                reversa={a.reversa}
                 volumen={vol}
                 fadeIn={fIn}
                 fadeOut={fOut}
+                antes={a.antes}
+                despues={a.despues}
               />
             )}
-            <span className="audio-clip-nombre">{a.nombre}</span>
+            {/* Con las manijas de fundido a la vista, el nombre empieza tras la de la izquierda y el icono va después. */}
+            <span className={`audio-clip-nombre${editar && w >= 26 ? ' con-fades' : ''}`}>
+              <span className="audio-clip-texto">{a.nombre}</span>
+              {a.origenClip && w >= 40 && <IconoEnlace separado={!!a.esSeparado} />}
+            </span>
             {w >= 76 && !tip && (a.silencio || Math.abs(vol - 1) >= 0.02) && (
               <span className="audio-clip-vol-etq">{a.silencio ? 'Mudo' : `${Math.round(vol * 100)}%`}</span>
             )}
@@ -1595,11 +2229,11 @@ const PistaAudioClips = memo(function PistaAudioClips({
                 {w >= 26 && (
                   <>
                     <i
-                      className={`audio-clip-fade ini${fIn > 0.01 ? ' con' : ''}`}
+                      className={`audio-clip-fade ini${fIn - (a.antes ?? 0) > 0.01 ? ' con' : ''}`}
                       onPointerDown={(e) => arrastrarFade(e, a, 'ini')}
                     />
                     <i
-                      className={`audio-clip-fade fin${fOut > 0.01 ? ' con' : ''}`}
+                      className={`audio-clip-fade fin${fOut - (a.despues ?? 0) > 0.01 ? ' con' : ''}`}
                       onPointerDown={(e) => arrastrarFade(e, a, 'fin')}
                     />
                   </>
@@ -1616,6 +2250,9 @@ const PistaAudioClips = memo(function PistaAudioClips({
           </div>
         )
       })}
+      {menu && editar?.onAlternarAudio && (
+        <MenuEnlace menu={menu} onAlternar={editar.onAlternarAudio} onCerrar={cerrarMenu} />
+      )}
     </div>
   )
 })
@@ -1624,22 +2261,32 @@ const OndaClip = memo(function OndaClip({
   src,
   porSeg,
   duracion,
-  inicioFuente,
+  inicio,
+  fin,
+  velocidad = 1,
+  reversa,
   volumen = 1,
   fadeIn = 0,
-  fadeOut = 0
-}: {
+  fadeOut = 0,
+  antes,
+  despues
+}: TramoDeOnda & {
   src: string
   porSeg: number
   duracion: number
-  inicioFuente: number
-  volumen?: number
-  fadeIn?: number
-  fadeOut?: number
 }) {
   const lienzo = useRef<HTMLCanvasElement>(null)
   const [onda, setOnda] = useState<Onda>()
   const ancho = Math.max(8, Math.round(duracion * porSeg))
+  // El alto del audio sigue al de su pista, que se arrastra: la onda se vuelve a dibujar en su nueva caja.
+  const [altoLienzo, setAltoLienzo] = useState(0)
+  useLayoutEffect(() => {
+    const c = lienzo.current
+    if (!c) return
+    const ro = new ResizeObserver(() => setAltoLienzo(c.clientHeight))
+    ro.observe(c)
+    return () => ro.disconnect()
+  }, [])
   useEffect(() => {
     let vivo = true
     fetch(src)
@@ -1656,53 +2303,48 @@ const OndaClip = memo(function OndaClip({
     const c = lienzo.current
     if (!c || !onda) return
     const dpr = devicePixelRatio || 1
-    const alto = c.clientHeight || 40
+    const alto = altoLienzo || c.clientHeight || 40
     c.width = Math.round(ancho * dpr)
     c.height = Math.round(alto * dpr)
     const g = c.getContext('2d')!
     g.scale(dpr, dpr)
     g.clearRect(0, 0, ancho, alto)
-    const color = getComputedStyle(c).color
-    g.fillStyle = color
-    const medio = alto / 2
-    const escala = Math.min(2, Math.max(0, volumen)) * 0.55
+    const colores = coloresDeOnda(c)
+    // Bajo el nombre y anclada abajo (`cajaDeOnda`): 0 dBFS llega al borde de arriba de la caja.
+    const caja = cajaDeOnda(alto)
+    const base = caja.y + caja.alto
+    const sonido = sonidoDeTramo({ inicio, fin, velocidad, reversa, volumen, fadeIn, fadeOut, antes, despues })
+    g.globalAlpha = 0.72
+    // Cada tramo de columnas del mismo color va con un solo `fillStyle`: cuesta lo mismo que la onda de un color.
+    let banda = -1
     for (let x = 0; x < ancho; x += 2) {
-      const localT = x / porSeg
-      const t = inicioFuente + localT
-      const i0 = Math.floor(t * onda.porSegundo)
-      const i1 = Math.max(i0 + 1, Math.floor((t + 2 / porSeg) * onda.porSegundo))
-      let v = 0
-      for (let i = i0; i < i1 && i < onda.picos.length; i++) v = Math.max(v, onda.picos[i])
-      const fIn = fadeIn > 0.01 ? Math.min(1, localT / fadeIn) : 1
-      const fOut = fadeOut > 0.01 ? Math.min(1, (duracion - localT) / fadeOut) : 1
-      const h = Math.max(1, (v / 255) * (alto - 8) * escala * fIn * fOut)
-      g.globalAlpha = 0.72
-      g.fillRect(x, medio - h / 2, 1.4, h)
-    }
-    // Rampa visual de Fade In / Fade Out sobre la onda (como CapCut)
-    if (fadeIn > 0.01 || fadeOut > 0.01) {
-      g.fillStyle = color
-      g.globalAlpha = 0.14
-      if (fadeIn > 0.01) {
-        const wIn = Math.min(ancho, fadeIn * porSeg)
-        g.beginPath()
-        g.moveTo(0, 0)
-        g.lineTo(wIn, 0)
-        g.lineTo(0, alto)
-        g.closePath()
-        g.fill()
+      // El pico de lo que suena en esta columna y su ganancia: el alto y el color salen del mismo nivel.
+      const { pico, ganancia } = nivelEn(onda, sonido, x / porSeg, 2 / porSeg)
+      const h = altoDePico(pico, ganancia, caja.alto)
+      const b = bandaDeNivel(pico, ganancia)
+      if (b !== banda) {
+        banda = b
+        g.fillStyle = colores[b]
       }
-      if (fadeOut > 0.01) {
-        const wOut = Math.min(ancho, fadeOut * porSeg)
-        g.beginPath()
-        g.moveTo(ancho, 0)
-        g.lineTo(ancho - wOut, 0)
-        g.lineTo(ancho, alto)
-        g.closePath()
-        g.fill()
-      }
+      g.fillRect(x, base - h, 1.4, h)
     }
-  }, [onda, porSeg, ancho, inicioFuente, duracion, volumen, fadeIn, fadeOut])
+    // Rampa visual de Fade In / Fade Out sobre la onda, en su caja: sube desde el silencio, abajo, hasta el nivel lleno.
+    // Va de punta a punta del bloque: en un tramo de dentro cae fuera del lienzo, y una más larga sigue en el siguiente.
+    const x0 = -(antes ?? 0) * porSeg
+    const x1 = ancho + (despues ?? 0) * porSeg
+    g.fillStyle = colores[BANDA_NORMAL]
+    g.globalAlpha = 0.14
+    const rampa = (borde: number, dentro: number) => {
+      g.beginPath()
+      g.moveTo(borde, caja.y)
+      g.lineTo(dentro, caja.y)
+      g.lineTo(borde, base)
+      g.closePath()
+      g.fill()
+    }
+    if (fadeIn > 0.01) rampa(x0, Math.min(x1, x0 + fadeIn * porSeg))
+    if (fadeOut > 0.01) rampa(x1, Math.max(x0, x1 - fadeOut * porSeg))
+  }, [onda, porSeg, ancho, inicio, fin, velocidad, reversa, volumen, fadeIn, fadeOut, antes, despues, altoLienzo])
   return <canvas ref={lienzo} className="audio-clip-onda" style={{ width: ancho }} />
 })
 
@@ -1756,7 +2398,7 @@ function Ondas({
     const g = c.getContext('2d')!
     g.scale(dpr, dpr)
     g.clearRect(0, 0, ancho, alto)
-    const color = getComputedStyle(c).color
+    const colores = coloresDeOnda(c)
     const carriles = Math.max(1, orden.length)
     orden.forEach((p, k) => {
       const o = datos[p.ruta]
@@ -1764,18 +2406,23 @@ function Ondas({
       // La voz lleva más alto y más fuerza que lo demás.
       const alto1 = k === 0 && carriles > 1 ? alto * 0.62 : carriles > 1 ? (alto * 0.38) / (carriles - 1) : alto
       const y0 = k === 0 ? 0 : alto * 0.62 + (k - 1) * alto1
-      const medio = y0 + alto1 / 2
-      g.fillStyle = color
+      // La misma regla que en cada audio: anclada abajo de su carril y 0 dBFS en el borde (aquí sin nombre encima).
+      const caja = cajaDeOnda(alto1, 0)
+      const base = y0 + caja.y + caja.alto
       g.globalAlpha = k === 0 ? 0.75 : 0.35
+      let banda = -1
       for (let x = 0; x < ancho; x += 2) {
         const t = (izq + x) / porSeg
         if (t < p.desde || t > p.hasta) continue
-        const i0 = Math.floor((t - p.desde + p.recorte) * o.porSegundo)
-        const i1 = Math.max(i0 + 1, Math.floor((t + 2 / porSeg - p.desde + p.recorte) * o.porSegundo))
-        let v = 0
-        for (let i = i0; i < i1 && i < o.picos.length; i++) v = Math.max(v, o.picos[i])
-        const h = Math.max(1, (v / 255) * (alto1 - 4))
-        g.fillRect(x, medio - h / 2, 1.4, h)
+        const enFuente = t - p.desde + p.recorte
+        const v = picoEntre(o, enFuente, enFuente + 2 / porSeg)
+        const h = altoDePico(v, 1, caja.alto)
+        const b = bandaDeNivel(v, 1)
+        if (b !== banda) {
+          banda = b
+          g.fillStyle = colores[b]
+        }
+        g.fillRect(x, base - h, 1.4, h)
       }
     })
   }, [datos, porSeg, izq, ancho, clave])
