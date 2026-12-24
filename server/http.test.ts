@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, request, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { type AddressInfo, connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -127,26 +127,45 @@ async function servidor(
     }
   })
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
-  t.after(() => new Promise((ok) => server.close(ok).closeAllConnections()))
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  // Las peticiones que el cliente aún no termina de mandar: al cerrar el servidor no puede quedar ninguna.
+  const abiertas = new Set<unknown>()
+  t.after(async () => {
+    const quedan = abiertas.size
+    await new Promise((ok) => server.close(ok).closeAllConnections())
+    assert.equal(quedan, 0, 'el test acabó con el cliente todavía escribiendo')
+  })
+  const { port } = server.address() as AddressInfo
+  const url = `http://127.0.0.1:${port}`
 
-  /** Manda los trozos; sin `content-length` van por trozos. Falla si la conexión se corta en vez de contestar. */
-  return (trozos: Buffer[], cabeceras: Record<string, string> = {}) =>
+  /**
+   * Manda los trozos; sin `content-length` van por trozos. Acaba cuando el cliente leyó la respuesta y terminó de mandar;
+   * falla si la conexión se corta antes de contestar.
+   */
+  const subir = (trozos: Buffer[], cabeceras: Record<string, string> = {}) =>
     new Promise<{ status: number; datos: { leido?: unknown; error?: string } }>((ok, mal) => {
-      const pedido = request(url, { method: 'POST', headers: cabeceras }, async (res) => {
-        let texto = ''
-        for await (const trozo of res) texto += trozo
-        ok({ status: res.statusCode ?? 0, datos: JSON.parse(texto) })
+      let texto = ''
+      let leida: IncomingMessage | undefined
+      const pedido = request(url, { method: 'POST', headers: cabeceras }, (res) => {
+        res.on('data', (trozo) => (texto += trozo)).on('error', mal)
+        res.on('end', () => (leida = res))
       })
-      pedido.on('error', mal)
+      abiertas.add(pedido)
+      // Un error tras leer la respuesta (una escritura tardía) ya no cuenta.
+      pedido.on('error', (error) => leida || mal(error))
+      pedido.on('close', () => {
+        abiertas.delete(pedido)
+        if (leida) ok({ status: leida.statusCode ?? 0, datos: JSON.parse(texto) })
+        else mal(new Error('la conexión se cerró sin contestar'))
+      })
       pedido.setTimeout(10_000, () => pedido.destroy(new Error('el servidor no contestó')))
       for (const trozo of trozos) pedido.write(trozo)
       pedido.end()
     })
+  return Object.assign(subir, { port })
 }
 
 /** Mucho más que el tope, en trozos: el cliente sigue mandando después de que el servidor corta. */
-const muchos = () => Array.from({ length: 64 }, () => Buffer.alloc(64 * 1024, 1))
+const muchos = (cuantos = 64) => Array.from({ length: cuantos }, () => Buffer.alloc(64 * 1024, 1))
 
 test('por HTTP, lo que pasa del tope se contesta con 413 en vez de cortar la conexión', async (t) => {
   const subir = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
@@ -156,6 +175,31 @@ test('por HTTP, lo que pasa del tope se contesta con 413 en vez de cortar la con
   // La misma conexión sigue sirviendo: lo que sobraba se descartó.
   assert.deepEqual(await subir([Buffer.from('hola')]), { status: 200, datos: { leido: 4 } })
   assert.deepEqual(await subir([Buffer.alloc(11)], { 'content-length': '11' }), esperado)
+})
+
+test('por HTTP, una subida acaba cuando el cliente termina de mandar, no al leer el 413', async (t) => {
+  const subir = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
+  // Lo último del test: si `subir` volviera al leer la respuesta, el servidor cerraría con el cliente escribiendo.
+  assert.equal((await subir(muchos(256))).status, 413)
+})
+
+test('por HTTP, el 413 llega también a quien manda todo antes de leer y cierra al acabar', async (t) => {
+  const { port } = await servidor(t, async (req) => (await bytes(req, { max: 10 })).length)
+  // Como `urllib` en los scripts de las skills: `Connection: close`, y no mira la respuesta hasta mandar el cuerpo.
+  const trozos = muchos(256)
+  const cliente = connect(port, '127.0.0.1').pause()
+  cliente.on('error', () => {}) // Lo cuenta la escritura o la lectura que falla.
+  cliente.write(
+    `POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: ${trozos.length * 64 * 1024}\r\n\r\n`
+  )
+  for (const trozo of trozos)
+    await new Promise<void>((ok, mal) => cliente.write(trozo, (error) => (error ? mal(error) : ok())))
+  let texto = ''
+  for await (const parte of cliente) texto += parte
+  assert.match(texto, /^HTTP\/1\.1 413 /)
+  assert.deepEqual(JSON.parse(texto.slice(texto.indexOf('\r\n\r\n'))), {
+    error: 'Es demasiado grande: el límite es de 10 bytes.'
+  })
 })
 
 test('por HTTP, guardarCuerpo pasado del tope es 413 y no deja el archivo', async (t) => {
