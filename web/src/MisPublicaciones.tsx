@@ -21,6 +21,7 @@ import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
 import { dos, fechaCorta, MESES_CORTOS } from '../../shared/formato'
 import { urlPieza } from './archivos'
+import { emitir, escuchar } from './senales'
 
 /**
  * «Mis publicaciones»: los posts de Facebook, del más nuevo al más viejo — los que programan las cards (cada uno es su
@@ -169,10 +170,12 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
         .finally(terminar)
     }
     leer()
-    addEventListener('hermit-redes', leer)
+    const dejarRedes = escuchar('redes', leer)
+    const dejarReleer = escuchar('redes-releer', leer)
     return () => {
       vivo = false
-      removeEventListener('hermit-redes', leer)
+      dejarRedes()
+      dejarReleer()
     }
   }, [])
 
@@ -329,7 +332,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   borrador={item.borrador}
                   pagina={primeraPagina}
                   onProgramar={() => setBorradorAbierto(item.borrador!)}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -346,7 +349,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   cargando={cargandoC}
                   onVerComentarios={abrirComentarios}
                   onVer={setVistaPrevia}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -360,7 +363,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   cargando={cargandoC}
                   onVerComentarios={abrirComentarios}
                   onVer={setVistaPrevia}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -383,7 +386,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
               await api(`/api/redes/facebook/borradores/${borradorAbierto.id}`, { definitivo: true }).catch(() => {})
             setBorradorAbierto(null)
             setNuevaAbierta(false)
-            dispatchEvent(new Event('hermit-redes'))
+            emitir('redes-releer')
           }}
         />
       )}
@@ -396,7 +399,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
           onClose={() => setVerComentarios(null)}
           onCambio={(cs) => {
             setComentarios(cs)
-            dispatchEvent(new Event('hermit-redes'))
+            emitir('redes-releer')
           }}
           onAnalisis={setAnalisis}
         />
@@ -442,7 +445,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                       onClick={async () => {
                         await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'restaurar' })
                         setVerPapelera(false)
-                        dispatchEvent(new Event('hermit-redes'))
+                        emitir('redes-releer')
                       }}
                     >
                       Restaurar
@@ -451,7 +454,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                       className="publicacion-quitar"
                       onClick={async () => {
                         await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'borrar' })
-                        dispatchEvent(new Event('hermit-redes'))
+                        emitir('redes-releer')
                       }}
                     >
                       <Icono de="basura" />
@@ -731,7 +734,7 @@ function PublicacionDe({
       // Si sigue en la cola de la nube, sale de ahí primero; la que ya salió no se puede quitar.
       if (publicacion.ref && post?.estado === 'espera') await api(`/api/redes/facebook/posts/${publicacion.ref}`, {})
       await api('/api/piezas/borrar', { ruta: publicacion.ruta })
-      dispatchEvent(new Event('hermit-videos'))
+      emitir('videos')
       onCambio()
     } catch (e) {
       setFallo(mensaje(e))

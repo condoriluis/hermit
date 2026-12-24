@@ -14,6 +14,7 @@ import { YoutubeLote } from './YoutubeProgramar'
 import { CalendarioYoutube } from './YoutubeCalendario'
 import { CalendarioRedes, type EstadoRedes, estadoEnRedes, Marcas, ResumenRedes } from './Redes' // redes
 import { urlPieza } from './archivos'
+import { emitir } from './senales'
 
 /**
  * «Mis videos»: los videos terminados de todos los estilos, del más nuevo al más viejo, con un filtro por estilo (el
@@ -280,7 +281,7 @@ export function VideoDe({
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
             await api('/api/piezas/borrar', { ruta: video.ruta })
-            dispatchEvent(new Event('hermit-videos'))
+            emitir('videos')
           }}
         >
           El archivo del video va a la Papelera de reciclaje, de donde puedes recuperarlo. Lo demás de su carpeta se

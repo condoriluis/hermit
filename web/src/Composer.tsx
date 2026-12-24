@@ -24,7 +24,6 @@ import {
   LINK,
   LINK_ICON,
   linkParts,
-  QUOTE_EVENT,
   QUOTE_ICON,
   quoteRef,
   THREAD,
@@ -32,12 +31,12 @@ import {
   threadIconOf
 } from './etiquetas'
 import { subirRuta } from './archivos'
+import { escuchar } from './senales'
 
 /**
  * El aviso con el que el inicio le pasa al compositor lo que se soltó fuera de él (`Soltar.tsx`): los archivos y el texto
  * (un enlace). Le pasa lo mismo que si se hubiera soltado encima.
  */
-export const SOLTAR_EVENT = 'hermit:soltar'
 export type Soltado = { files: File[]; texto: string }
 
 /**
@@ -851,12 +850,11 @@ export function Composer(props: {
 
   // Una cita elegida en la conversación entra al final del campo, y el cursor queda detrás para comentarla.
   useEffect(() => {
-    const quote = (e: Event) => {
-      insert(quoteChip((e as CustomEvent<string>).detail), document.createTextNode(' '))
+    const quote = (cita: string) => {
+      insert(quoteChip(cita), document.createTextNode(' '))
       box.current?.focus()
     }
-    addEventListener(QUOTE_EVENT, quote)
-    return () => removeEventListener(QUOTE_EVENT, quote)
+    return escuchar('cita', quote)
   }, [])
 
   /** Lo soltado, aquí o en cualquier parte del inicio: los archivos se adjuntan; un enlace entra como etiqueta, como al pegarlo. */
@@ -875,9 +873,7 @@ export function Composer(props: {
   const alSoltar = useRef(soltar)
   alSoltar.current = soltar
   useEffect(() => {
-    const oir = (e: Event) => alSoltar.current((e as CustomEvent<Soltado>).detail)
-    addEventListener(SOLTAR_EVENT, oir)
-    return () => removeEventListener(SOLTAR_EVENT, oir)
+    return escuchar('soltar', (s) => alSoltar.current(s))
   }, [])
 
   const model = props.models.find((m) => m.id === choice?.model)

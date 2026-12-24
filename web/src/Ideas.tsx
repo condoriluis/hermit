@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { alPerfil, esVertical } from '../../shared/ideas'
-import type { Canal, CanalCompleto, Card, Model, ServerPush, SessionMeta } from '../../shared/types'
+import type { Canal, CanalCompleto, Card, Model, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import type { Choice } from './Composer'
 import { Confirm } from './Confirm'
@@ -8,14 +8,13 @@ import { Logo } from './Logos'
 import { CanalForm, Pasos, Perfil, TusVideos } from './IdeasCanal'
 import { Investigacion } from './IdeasInvestigacion'
 import { Propuestas } from './IdeasPropuestas'
+import { escuchar, type Senales } from './senales'
 import './Ideas.css'
 
 /**
  * La sección Ideas (`server/ideas/`): un canal, la investigación de su nicho en vivo y las ideas que propone Claude con su
  * evidencia. Todo lo que pasa se ve aquí: cada paso de la investigación, lo que Claude va escribiendo y en qué hilo.
  */
-
-type Push = Extract<ServerPush, { type: 'ideas' }>
 
 /** El modelo para los hilos de la sección: el último que elegiste, o el primero del catálogo. */
 function eleccion(models: Model[]): Choice | undefined {
@@ -51,18 +50,14 @@ export function Ideas(props: {
   // Qué canal está investigando, para el punto de la pestaña aunque estés en otro. Un archivo que cambia (la entrevista
   // le pone nombre al canal) vuelve a leer la lista.
   useEffect(() => {
-    const on = (e: Event) => {
-      const t = (e as CustomEvent<Push>).detail.trabajo
+    const on = ({ trabajo: t }: Senales['ideas']) => {
       if (t)
         setTrabajando((ids) =>
           t.estado === 'trabajando' ? [...new Set([...ids, t.canalId])] : ids.filter((i) => i !== t.canalId)
         )
       else leerLista()
     }
-    addEventListener('hermit-ideas', on)
-    return () => {
-      removeEventListener('hermit-ideas', on)
-    }
+    return escuchar('ideas', on)
   }, [])
 
   /** La entrevista: Claude pregunta en un hilo lo que no sabes poner, y lo va guardando en el canal. */
@@ -192,8 +187,7 @@ function CanalVista(props: {
   const ultima = useRef(0)
   const espera = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
-    const on = (e: Event) => {
-      const p = (e as CustomEvent<Push>).detail
+    const on = (p: Senales['ideas']) => {
       if (p.canalId !== id) return
       if (!p.trabajo) return void leer()
       setD((x) => x && { ...x, trabajo: p.trabajo! })
@@ -204,8 +198,8 @@ function CanalVista(props: {
         p.trabajo.estado === 'trabajando' ? Math.max(0, falta) : 0
       )
     }
-    addEventListener('hermit-ideas', on)
-    return () => (removeEventListener('hermit-ideas', on), clearTimeout(espera.current))
+    const dejar = escuchar('ideas', on)
+    return () => (dejar(), clearTimeout(espera.current))
   }, [id])
 
   // El hilo que propone: al terminar su turno se vuelve a leer todo.

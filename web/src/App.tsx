@@ -42,9 +42,21 @@ import { FilaHilo, LoteFila, SelectBar, SessionMenu, type AccionesFila } from '.
 import { aProyecto, nombresDeProyectos, ProyectoFila, proyectosDe } from './Proyectos' // proyectos
 import { NewSession } from './AppNuevo'
 import { SessionView } from './AppSesion'
+import { emitir, escuchar } from './senales'
 
 /** Cuánto lleva quieto un hilo antes de archivarse solo (ver «Archivado automático» en App). */
 const QUIETO = 12 * 3600_000
+
+/** `GET /api/state`: lo que la app pide al conectarse (`server/rutas/sistema.ts`). */
+interface EstadoApp {
+  cards: Card[]
+  sessions: SessionMeta[]
+  models: Model[]
+  app: string
+  version: string
+  avances: Record<string, AvanceCorto>
+  creador: boolean
+}
 
 export function App() {
   const [view, setView] = useState<View>(readHash)
@@ -103,19 +115,19 @@ export function App() {
         socket.send(JSON.stringify({ type: 'subscribe', sessionId: abierto.current }))
         setConnected(true)
         try {
-          const state = await api('/api/state')
+          const state = await api<EstadoApp>('/api/state')
           setCards(state.cards)
           // Los modelos pueden llegar después, por el WebSocket: una lista vacía no tapa la que ya llegó.
           if (state.models.length) setModels(state.models)
           setApp(state.app)
-          setVersion(state.version ?? '')
+          setVersion(state.version)
           setSessions(state.sessions)
-          setAvances(state.avances ?? {}) // avance
-          setCreador(!!state.creador)
+          setAvances(state.avances) // avance
+          setCreador(state.creador)
           eventos.conexion(true)
           setFalloEstado('')
           // Mientras no hubo conexión no llegaron avisos: los paneles de etapas vuelven a leer su avance.
-          dispatchEvent(new CustomEvent('hermit-etapas')) // panel de etapas
+          emitir('etapas') // panel de etapas
         } catch (e) {
           // Sin el estado la app se queda vacía: se dice abajo en la barra y se vuelve a intentar al reconectar.
           setFalloEstado(`No se pudo leer el estado de Hermit: ${mensaje(e)}`)
@@ -132,20 +144,19 @@ export function App() {
         if (push.type === 'cards') setCards(push.cards)
         if (push.type === 'models') setModels(push.models)
         // La sección Ideas escucha sus avisos (cada paso de la investigación, lo que escribe Claude) donde esté.
-        if (push.type === 'ideas') dispatchEvent(new CustomEvent('hermit-ideas', { detail: push })) // ideas
-        if (push.type === 'comunidad') dispatchEvent(new CustomEvent('hermit-comunidad')) // comunidad
+        if (push.type === 'ideas') emitir('ideas', push) // ideas
+        if (push.type === 'comunidad') emitir('comunidad') // comunidad
         // Clips en vivo: el estado del live y las frases nuevas de su transcripción, donde esté la página.
-        if (push.type === 'envivo') dispatchEvent(new CustomEvent('hermit-envivo', { detail: push.vivo })) // clips en vivo
-        if (push.type === 'envivo-texto') dispatchEvent(new CustomEvent('hermit-envivo-texto', { detail: push })) // clips en vivo
-        if (push.type === 'recortes') dispatchEvent(new CustomEvent('hermit-recortes', { detail: push })) // editor de clips (F6)
+        if (push.type === 'envivo') emitir('envivo', push.vivo) // clips en vivo
+        if (push.type === 'envivo-texto') emitir('envivo-texto', push) // clips en vivo
+        if (push.type === 'recortes') emitir('recortes', push) // editor de clips (F6)
         if (push.type === 'redes') {
-          dispatchEvent(new CustomEvent('hermit-redes', { detail: push.aviso }))
-          if (push.borrador) dispatchEvent(new CustomEvent('hermit-borrador', { detail: push.borrador.pasos })) // el agente escribe posts de Facebook
+          emitir('redes', push.aviso)
           if (push.acabo) avisarTanda(push.acabo)
-          if (push.foto) dispatchEvent(new CustomEvent('hermit-red-foto', { detail: push.foto })) // la foto de una cuenta llegó
+          if (push.foto) emitir('red-foto', push.foto) // la foto de una cuenta llegó
         } // redes
         // Cambió la carpeta de un hilo: su panel de etapas vuelve a leer su avance.
-        if (push.type === 'etapas') dispatchEvent(new CustomEvent('hermit-etapas', { detail: push.sessionId })) // panel de etapas
+        if (push.type === 'etapas') emitir('etapas', push.sessionId) // panel de etapas
         if (push.type === 'avance') setAvances((all) => ({ ...all, [push.sessionId]: push.avance })) // avance
         if (push.type === 'session') {
           eventos.cambio(push.session.id)
@@ -337,8 +348,8 @@ export function App() {
     }
     void pedir()
     const t = setInterval(pedir, 120_000)
-    addEventListener('hermit-comunidad-avisos', pedir)
-    return () => (clearInterval(t), removeEventListener('hermit-comunidad-avisos', pedir))
+    const dejar = escuchar('comunidad-avisos', pedir)
+    return () => (clearInterval(t), dejar())
   }, [])
   const buscar = () => (plegar(false), setTimeout(() => campoBusca.current?.focus()))
   useEffect(() => {

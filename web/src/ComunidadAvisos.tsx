@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AvisoComunidad } from '../../shared/types'
 import { api } from './api'
 import { Cara, fechaLarga, hace, Icono } from './ComunidadBase'
+import { emitir } from './senales'
 import './Comunidad.css'
 
 /** La campana: tus avisos, del más nuevo al más viejo. Al abrirla se marcan leídos; tocar uno abre su publicación. */
@@ -28,7 +29,7 @@ export function Avisos({
         setLista(r.avisos)
         if (r.sinLeer)
           void api('/api/comunidad/avisos/leidos', {}).then(
-            () => (onLeidos(), dispatchEvent(new Event('hermit-comunidad-avisos'))),
+            () => (onLeidos(), emitir('comunidad-avisos')),
             () => {}
           )
       },

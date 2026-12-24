@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Card, PiezasDeTodos, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { useDesplazando } from './desplazando'
+import { escuchar } from './senales'
 import './Piezas.css'
 
 /**
@@ -25,14 +26,8 @@ export function usePiezas(cards: Card[], sessions: SessionMeta[]) {
   const [vuelta, setVuelta] = useState(0)
   const otraVuelta = () => setVuelta((n) => n + 1)
   useEffect(() => {
-    addEventListener('hermit-redes', otraVuelta)
-    addEventListener('hermit-videos', otraVuelta)
-    addEventListener('hermit-etapas', otraVuelta)
-    return () => {
-      removeEventListener('hermit-redes', otraVuelta)
-      removeEventListener('hermit-videos', otraVuelta)
-      removeEventListener('hermit-etapas', otraVuelta)
-    }
+    const dejar = (['redes', 'redes-releer', 'videos', 'etapas'] as const).map((s) => escuchar(s, otraVuelta))
+    return () => dejar.forEach((d) => d())
   }, [])
   // Lo que cambia lo que hay que mirar: qué cards producen, y cuándo se movió cada hilo de una de ellas.
   const productoras = cards.filter((c) => c.produce).map((c) => c.id)

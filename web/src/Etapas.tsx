@@ -12,6 +12,7 @@ import { GenerarVoz } from './Voz' // voz de AI Studio
 import { Icono } from './Iconos'
 import './Etapas.css'
 import { subirRuta, urlSesion } from './archivos'
+import { escuchar } from './senales'
 
 /** Cuánto tardó una etapa: «3 min», «1 h 20 min». */
 const duracion = (s: number) =>
@@ -19,7 +20,7 @@ const duracion = (s: number) =>
 
 /**
  * El avance de la sesión, leído de sus archivos al abrirla y cada vez que el servidor avisa de que cambió su carpeta
- * (`hermit-etapas`, que App reparte desde el WebSocket; sin hilo, al reconectar, es para todos).
+ * (el aviso `etapas`, que App reparte desde el WebSocket; sin hilo, al reconectar, es para todos).
  */
 export function useAvance(sessionId: string) {
   const [avance, setAvance] = useState<Avance | null>(null)
@@ -45,18 +46,16 @@ export function useAvance(sessionId: string) {
         .catch((e) => alive && esta === n && setError(e.message))
     }
     read()
-    const aviso = (e: Event) => {
-      const id = (e as CustomEvent<string | undefined>).detail
+    const dejar = escuchar('etapas', (id) => {
       if (!id || id === sessionId) read()
-    }
-    addEventListener('hermit-etapas', aviso)
+    })
     // Al volver a la app se relee: un archivo pudo cambiar mientras mirabas otra ventana y su aviso no llegó.
     const alVolver = () => !document.hidden && read()
     addEventListener('focus', alVolver)
     addEventListener('visibilitychange', alVolver)
     return () => {
       alive = false
-      removeEventListener('hermit-etapas', aviso)
+      dejar()
       removeEventListener('focus', alVolver)
       removeEventListener('visibilitychange', alVolver)
     }

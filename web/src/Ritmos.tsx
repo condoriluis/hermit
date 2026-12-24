@@ -5,6 +5,7 @@ import { api } from './api'
 import { Confirm } from './Confirm'
 import { Logo } from './Logos'
 import { claveDestino } from './Redes'
+import { emitir, escuchar } from './senales'
 import './Ritmos.css'
 
 const NOMBRE: Record<RedId, string> = {
@@ -30,7 +31,7 @@ export function Ritmos() {
         base="/api/youtube"
         titulo="YouTube"
         logos={['youtube']}
-        evento="hermit-youtube"
+        evento="youtube"
         onConectada={ver('/api/youtube')}
       />
       {Object.keys(hay).length === 2 && !hay['/api/redes'] && !hay['/api/youtube'] && (
@@ -48,8 +49,9 @@ function RitmosRedes({ onAlguna }: { onAlguna(si: boolean): void }) {
   const leer = () => api<CalendarioRed[]>('/api/redes/calendario').then(setDestinos, () => setDestinos([]))
   useEffect(() => {
     void leer()
-    addEventListener('hermit-redes', leer)
-    return () => removeEventListener('hermit-redes', leer)
+    const dejarRedes = escuchar('redes', leer)
+    const dejarReleer = escuchar('redes-releer', leer)
+    return () => (dejarRedes(), dejarReleer())
   }, [])
   useEffect(() => {
     if (destinos) onAlguna(destinos.length > 0)
@@ -66,7 +68,7 @@ function RitmosRedes({ onAlguna }: { onAlguna(si: boolean): void }) {
           d={claveDestino(d)}
           titulo={d.red === 'youtube' ? 'YouTube Shorts' : d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]}
           logos={[d.red]}
-          evento="hermit-redes"
+          evento="redes-releer"
           onConectada={() => {}}
         />
         {/* Facebook mezcla videos y posts: cada tipo tiene su ritmo (los posts viven en la nube y no se reacomodan). */}
@@ -77,7 +79,7 @@ function RitmosRedes({ onAlguna }: { onAlguna(si: boolean): void }) {
             posts
             titulo={`${d.nombre ?? 'Facebook'} · posts`}
             logos={['facebook']}
-            evento="hermit-redes"
+            evento="redes-releer"
             onConectada={() => {}}
           />
         )}
@@ -92,7 +94,7 @@ function RitmoDe(props: {
   base: string
   titulo: string
   logos: string[]
-  evento: string
+  evento: 'youtube' | 'redes-releer'
   d?: string
   posts?: boolean
   onConectada(si: boolean): void
@@ -138,7 +140,7 @@ function RitmoDe(props: {
     setHecho(
       r.movidas === 1 ? 'Listo: 1 publicación cambió de hora.' : `Listo: ${r.movidas} publicaciones cambiaron de hora.`
     )
-    dispatchEvent(new Event(props.evento))
+    emitir(props.evento)
   }
   const numero = (v: string) => Math.round(Number(v))
   const horas = horasDelRitmo(form)

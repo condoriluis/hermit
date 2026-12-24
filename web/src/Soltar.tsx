@@ -1,10 +1,11 @@
 import { type DragEvent, useState } from 'react'
-import { desdeFuera, SOLTAR_EVENT, soltado } from './Composer'
+import { desdeFuera, soltado } from './Composer'
+import { emitir } from './senales'
 import './Soltar.css'
 
 /**
  * Soltar en cualquier parte del inicio: un archivo o un enlace que se suelta fuera del compositor va igual al mensaje,
- * como si se hubiera soltado en él (`SOLTAR_EVENT`). Mientras se arrastra algo de fuera, un aviso cubre el inicio. Lo que
+ * como si se hubiera soltado en él (el aviso `soltar`). Mientras se arrastra algo de fuera, un aviso cubre el inicio. Lo que
  * cae encima del compositor lo atiende él.
  */
 export function useSoltar() {
@@ -26,7 +27,7 @@ export function useSoltar() {
       setEncima(false)
       if (e.isDefaultPrevented() || !sirve(e)) return
       e.preventDefault()
-      dispatchEvent(new CustomEvent(SOLTAR_EVENT, { detail: soltado(e.dataTransfer) }))
+      emitir('soltar', soltado(e.dataTransfer))
     }
   }
   const aviso = encima && (
