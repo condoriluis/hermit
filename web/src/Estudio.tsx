@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useLayoutEffect, useRef, useState, useEffect, useCallback } from 'react'
+import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { esDeEstudio } from '../../shared/etapas'
 import {
@@ -11,11 +11,13 @@ import {
   type SessionMeta
 } from '../../shared/types'
 import { chatSinVer, vistoAlAbrir } from './chat-sin-ver'
-import { useParteDelEstudio } from './contexto-estudio'
+import { abrirEnEditor, useParteDelEstudio } from './contexto-estudio'
 import { Editor } from './Editor'
 import { useEscritos, useEventos } from './eventos'
 import { CarpetaDelHilo, EtapaCuerpo, useAvance, usePasos, type Pasos } from './Etapas'
+import type { Lugar } from './fin-de-turno'
 import { Final } from './Final'
+import type { IrAlEstudio } from './FinDeTurno'
 import { EntregaPieza } from './EntregaPieza'
 import { anchoRecordado, CENTRO_MIN, CHAT_DEFECTO, CHAT_MAX, repartirEstudio } from './estudio-reparto'
 import { Icono } from './Iconos'
@@ -72,7 +74,7 @@ export function Estudio({
   session: SessionMeta
   card: Card
   head(extra?: ReactNode): ReactNode
-  chat(bloqueo?: string, etapa?: string): ReactNode
+  chat(bloqueo?: string, etapa?: string, estudio?: IrAlEstudio): ReactNode
 }) {
   const events = useEventos(session.id) ?? SIN_EVENTOS
   const escritos = useEscritos(session.id)
@@ -111,8 +113,11 @@ export function Estudio({
   const vista = elegida && fases.find((f) => f.id === elegida)?.abierta ? elegida : porDefecto
   // El navegador del hilo va en el centro, en lugar de la fase. Elegir una fase lo esconde.
   const navegador = useNavegadorAbierto(session.id)
+  // La etapa a la que llevó una tarjeta del chat: su fase baja hasta ella.
+  const [hacia, setHacia] = useState<{ etapa: number }>()
   const elegir = (f: Fase) => {
     abrirNavegador(session.id, false)
+    setHacia(undefined)
     setElegida(f === porDefecto ? null : f)
   }
 
@@ -256,6 +261,34 @@ export function Estudio({
     if (abiertoEncima) botonChat.current?.focus()
     else (cajaChat.current?.querySelector<HTMLElement>('[role="textbox"]') ?? cajaChat.current)?.focus()
   }
+  // Lo que cambió en un turno (`FinDeTurno.tsx`) lleva a donde se ve. Encima del centro, el chat lo taparía: se cierra.
+  const irA = useRef((_: Lugar) => {})
+  irA.current = (l) => {
+    if (encima) alternarChat()
+    if (l.a === 'etapa') {
+      elegir(deFase[l.etapa])
+      setHacia({ etapa: l.etapa })
+    } else if (l.a === 'entrega') elegir('entrega')
+    else {
+      elegir('video')
+      abrirEnEditor(session.id, l.a === 'escena' ? l.escena : undefined)
+    }
+  }
+  // Solo cambia con el avance: con cada trozo del agente es el mismo, y ninguna tarjeta se vuelve a dibujar.
+  const alEstudio = useMemo<IrAlEstudio>(
+    () => ({
+      // La fase Video no enseña los archivos de sus etapas, sino el video.
+      etapas: new Map(
+        (avance?.etapas ?? []).flatMap((e, etapa) =>
+          e.fase === 'video' ? [] : e.archivos.map((a) => [a.ruta, { etapa, nombre: e.nombre }] as const)
+        )
+      ),
+      finales: new Set(avance?.finales?.map((f) => f.ruta)),
+      ir: (l) => irA.current(l)
+    }),
+    [avance]
+  )
+
   // Escape lo cierra si el foco está en él, en su botón o en ninguna parte. Con un menú, una imagen ampliada o un diálogo
   // abiertos, el Escape es de ellos: se mira en captura, antes de que se cierren.
   useEffect(() => {
@@ -328,6 +361,7 @@ export function Estudio({
             p={p}
             fase={fases.find((f) => f.id === vista)!}
             siguiendo={!elegida}
+            hacia={hacia}
             arriba={
               <>
                 {avance.fuente && <ProgresoFuente f={avance.fuente} />}
@@ -363,7 +397,7 @@ export function Estudio({
         tabIndex={-1}
         style={reparto.encima ? { width: reparto.chat } : { display: chatFuera ? 'none' : undefined }}
       >
-        {chat(bloqueo, p.current >= 0 ? `Etapa ${p.current + 1} de ${p.etapas.length}` : undefined)}
+        {chat(bloqueo, p.current >= 0 ? `Etapa ${p.current + 1} de ${p.etapas.length}` : undefined, alEstudio)}
       </div>
     </div>
   )
@@ -444,19 +478,21 @@ function BarraDeFases({
 /**
  * Una fase que no es Video: sus etapas en orden, una tras otra, en una columna cómoda de leer. Cada una con su título, su
  * estado y todo lo que dejó o espera. Mientras se sigue al agente, baja a la etapa en la que trabaja. `arriba` va antes
- * que todas: en la Entrega, lo que se hace con el video terminado.
+ * que todas: en la Entrega, lo que se hace con el video terminado. `hacia`: la etapa que se pidió ver desde el chat.
  */
 function FaseCentro({
   sessionId,
   p,
   fase,
   siguiendo,
+  hacia,
   arriba
 }: {
   sessionId: string
   p: Pasos
   fase: FaseVista
   siguiendo: boolean
+  hacia?: { etapa: number }
   arriba?: ReactNode
 }) {
   const caja = useRef<HTMLDivElement>(null)
@@ -468,6 +504,10 @@ function FaseCentro({
     if (!siguiendo || !el || !bloque || fase.etapas[0] === enCurso) return
     el.scrollTo({ top: bloque.offsetTop - 16, behavior: el.scrollTop ? 'smooth' : 'instant' })
   }, [enCurso])
+  useLayoutEffect(() => {
+    const bloque = hacia && bloques.current[hacia.etapa]
+    if (bloque) caja.current?.scrollTo({ top: bloque.offsetTop - 16 })
+  }, [hacia])
   return (
     <div className="estudio-centro estudio-fase" ref={caja}>
       <div className="estudio-columna">

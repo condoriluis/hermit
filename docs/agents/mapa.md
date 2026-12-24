@@ -202,7 +202,9 @@ Este es el mapa:
 - `web/src`: React. `api.ts` habla con el servidor; `eventos.ts` guarda los eventos fuera de `App`, `items.ts` los junta
   en bloques (`toolSummary` dice cada herramienta en español) y `Timeline.tsx` los dibuja; `PasoActual.tsx` dice al final
   qué hace el agente ahora (`paso-actual.ts`) y lleva el reloj; `FilaHerramienta.tsx` es la fila de una herramienta (lo
-  pedido, en qué falló y lo que produjo salen de `fila-herramienta.ts`); `Composer.tsx` es el campo de texto. `borradores.ts` guarda lo escrito sin
+  pedido, en qué falló y lo que produjo salen de `fila-herramienta.ts`); `FinDeTurno.tsx` dice bajo cada turno qué cambió en
+  la carpeta (`fin-de-turno.ts`, del evento `cambios`) y lleva a donde se ve: las etapas y la Entrega las sabe `Estudio.tsx`;
+  las escenas y cómo abrir el Editor, `ponerEditor` de `contexto-estudio.ts`. `Composer.tsx` es el campo de texto. `borradores.ts` guarda lo escrito sin
   mandar, también fuera de `App`, y `AppBorradores.tsx` lo pinta. `senales.ts` son los avisos entre
   pantallas, cada uno con lo que lleva (`emitir`, `escuchar`): un test impide `dispatchEvent` con nombres propios fuera de
   ahí, salvo en los archivos que aún no se han pasado. Todos los colores salen de `tokens.css`;

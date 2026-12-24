@@ -90,11 +90,14 @@ test('lo de un subagente que va por su cuenta no es el paso del agente', () => {
   )
 })
 
-test('la lista de lo que cambió en la carpeta no toca ni las filas ni el paso', () => {
+test('la lista de lo que cambió en la carpeta va en el fin de su turno, y no toca ni las demás filas ni el paso', () => {
   const cambios: AgentEvent = { t: 'cambios', turno: 2, lista: [{ ruta: 'clips/esc-01.mp4', que: 'creado' }] }
   const antes: AgentEvent[] = [USER, TURNO, tool('a', 'Read', { file_path: '/p/v/a.md' }), fin('a')]
   const acaba: AgentEvent = { t: 'turn_end', at: 2, ok: true }
-  assert.deepEqual(buildTimeline([...antes, acaba, cambios]), buildTimeline([...antes, acaba]))
+  const sin = buildTimeline([...antes, acaba])
+  const con = buildTimeline([...antes, acaba, cambios])
+  assert.deepEqual(con.slice(0, -1), sin.slice(0, -1))
+  assert.deepEqual(con.at(-1), { ...sin.at(-1), cambios, escenas: [] })
   // Llega tarde, con el turno siguiente ya en marcha.
   const sigue = [acaba, USER, TURNO, tool('b', 'Grep', { pattern: 'x' })]
   assert.equal(paso(...antes.slice(2), ...sigue, cambios).hace, 'Buscando')

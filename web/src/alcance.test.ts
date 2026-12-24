@@ -93,7 +93,11 @@ const CHICOS: Record<string, string> = {
   'el orden de Modelos 3D': '<label class="m3d-orden"><select data-c><option>Nuevos</option></select></label>',
   'el post de un comentario': '<a class="comentario-post-texto" href="#" data-c>Un post</a>',
   'todo lo que se le pidió a una herramienta':
-    '<div class="tool-body"><button class="link small tool-todo" data-c>Ver todo</button></div>'
+    '<div class="tool-body"><button class="link small tool-todo" data-c>Ver todo</button></div>',
+  'una cosa que cambió en el turno':
+    '<div class="fin-turno"><p class="fin-cosas"><span class="fin-cosa"><button data-c>1 clip</button></span></p></div>',
+  'los archivos que cambiaron en el turno':
+    '<div class="fin-turno"><div class="fin-pie"><button class="link fin-ver" data-c>Ver el archivo</button></div></div>'
 }
 
 test('un control se pulsa en 24×24, por chico que sea su dibujo', { skip }, async () => {
@@ -138,7 +142,14 @@ const TEXTOS: Record<string, string> = {
   'el contador de avisos': '<span class="topbar-cuenta" data-c>3</span>',
   'el contador de la comunidad': '<span class="com-campana-cuenta" data-c>12</span>',
   'quitar un hashtag': '<span class="tag">#faros<button data-c>✕</button></span>',
-  'la acción de una insignia': '<span class="insignia mal">Falló <span role="button" data-c>Reintentar</span></span>'
+  'la acción de una insignia': '<span class="insignia mal">Falló <span role="button" data-c>Reintentar</span></span>',
+  'lo que cambió en el turno':
+    '<div class="fin-turno"><span class="fin-titulo" data-c>Cambió en la carpeta:</span></div>',
+  'una cosa que cambió en el turno':
+    '<div class="fin-turno"><span class="fin-cosa"><button data-c>1 clip</button></span></div>',
+  'quién más pudo tocar la carpeta':
+    '<div class="fin-turno"><div class="fin-pie"><span class="fin-avisos" data-c>Algo sigue en marcha</span></div></div>',
+  'el fin de un turno con su tarjeta': '<div class="turn-end" data-c>Turno terminado</div><div class="fin-turno"></div>'
 }
 
 test('los textos de ayuda y los contadores se leen a 4,5:1', { skip }, async () => {

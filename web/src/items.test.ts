@@ -19,6 +19,7 @@ function deCero(events: AgentEvent[]): Item[] {
   const avisos = new Map<string, { status: EstadoSubagente; desde?: number; hasta?: number; cortado?: boolean }>()
   const lanzadores = new Set<string>()
   let fondo: string[] = []
+  const finales: number[] = []
   events.forEach((e, i) => {
     switch (e.t) {
       case 'user':
@@ -78,9 +79,15 @@ function deCero(events: AgentEvent[]): Item[] {
           costUsd: e.costUsd,
           ms: turnStart ? e.at - turnStart : 0
         })
+        finales.push(e.at)
         for (const it of items)
           if (it.kind === 'tool' && !it.done && !(it.parent && lanzadores.has(it.parent))) it.done = true
         break
+      case 'cambios': {
+        const suyo = items.filter((it) => it.kind === 'turn_end')[finales.lastIndexOf(e.turno)]
+        if (suyo) Object.assign(suyo, { cambios: e, escenas: [] })
+        break
+      }
       case 'info':
         items.push({ kind: 'info', key: `i${i}`, text: e.text })
         break
@@ -152,6 +159,7 @@ function hilo(semilla: number, largo: number): AgentEvent[] {
   const events: AgentEvent[] = []
   const herramientas: string[] = []
   const lanzadores: string[] = []
+  const finales: number[] = []
   let at = 1000
   for (let n = 0; n < largo; n++) {
     at += Math.floor(r() * 500)
@@ -188,7 +196,13 @@ function hilo(semilla: number, largo: number): AgentEvent[] {
         ...(r() < 0.3 ? { done: true } : {}),
         ...(r() < 0.05 ? { error: true } : {})
       })
-    } else if (x < 0.8) events.push({ t: 'turn_end', at, ok: r() < 0.8, costUsd: r() })
+    } else if (x < 0.79) {
+      // Dos fines en el mismo milisegundo no pasan.
+      events.push({ t: 'turn_end', at: ++at, ok: r() < 0.8, costUsd: r() })
+      finales.push(at)
+    } else if (x < 0.8)
+      // La lista de un turno cualquiera, también repetida, o de uno que no está.
+      events.push({ t: 'cambios', turno: elige([...finales, 1]), lista: [{ ruta: `a${n}.md`, que: 'creado' }] })
     else if (x < 0.85 && lanzadores.length)
       events.push({
         t: 'subagent',
@@ -447,4 +461,56 @@ test('una herramienta que Hermit no conoce se dice en palabras, nunca con su nom
   assert.equal(nombre('{"proyecto":"x"}')[2], '')
   assert.equal(nombre('constructor')[0], 'Usa una herramienta')
   for (const input of [undefined, null, 'texto', 3]) assert.ok(toolSummary('mcp__x__y', input).verb)
+})
+
+const FIN = (at: number, mas: object = {}): AgentEvent => ({ t: 'turn_end', at, ok: true, ...mas })
+const LISTA = (turno: number, ruta = 'recortes.json'): AgentEvent => ({
+  t: 'cambios',
+  turno,
+  lista: [{ ruta, que: 'cambiado' }]
+})
+const finesDe = (...events: AgentEvent[]) =>
+  buildTimeline(events).flatMap((i) => (i.kind === 'turn_end' ? [i.cambios?.lista[0].ruta] : []))
+
+test('lo que cambió va en el fin de su turno, llegue cuando llegue', () => {
+  const pide: AgentEvent = { t: 'user', text: 'hazlo', at: 1 }
+  const empieza = (at: number): AgentEvent => ({ t: 'turn_start', at })
+  // Sin lista no hay nada que decir: los hilos de antes.
+  assert.deepEqual(finesDe(pide, empieza(1), FIN(2)), [undefined])
+  // Dos turnos seguidos, cada uno con la suya.
+  const dos = [pide, empieza(1), FIN(2), LISTA(2, 'a.md'), pide, empieza(3), FIN(4), LISTA(4, 'b.md')]
+  assert.deepEqual(finesDe(...dos), ['a.md', 'b.md'])
+  // La del primero llega con el segundo ya en marcha, y hasta cuando ya acabó.
+  assert.deepEqual(finesDe(pide, empieza(1), FIN(2), pide, empieza(3), LISTA(2, 'a.md')), ['a.md'])
+  assert.deepEqual(finesDe(pide, empieza(1), FIN(2), empieza(3), FIN(4), LISTA(2, 'a.md')), ['a.md', undefined])
+  // Uno que falló o que detuviste también cambió cosas.
+  assert.deepEqual(finesDe(pide, empieza(1), FIN(2, { ok: false, error: 'lo detuviste' }), LISTA(2, 'a.md')), ['a.md'])
+  // De un turno que no está, nada.
+  assert.deepEqual(finesDe(pide, empieza(1), FIN(2), LISTA(9)), [undefined])
+})
+
+test('si la lista de un turno llega otra vez, vale la última y sigue siendo una', () => {
+  const events = [FIN(2), LISTA(2, 'a.md'), FIN(4)]
+  assert.deepEqual(finesDe(...events), ['a.md', undefined])
+  assert.deepEqual(finesDe(...events, { t: 'text', id: 'x', delta: 'sigo' }, LISTA(2, 'b.md')), ['b.md', undefined])
+})
+
+test('las escenas que tocó el montaje son las de su turno, sin lo que falló o se cortó', () => {
+  const edita = (id: string, clipId: string, fin?: object): AgentEvent[] => [
+    { t: 'tool', id, name: 'mcp__editor__timeline_acciones', input: { acciones: [{ tipo: 'trim', clipId }] } },
+    ...(fin ? [{ t: 'tool_update', id, done: true, ...fin } as AgentEvent] : [])
+  ]
+  const items = buildTimeline([
+    ...edita('a', 'esc-01', { output: '{}' }),
+    FIN(2),
+    ...edita('b', 'esc-03', { output: '{}' }),
+    // Una salida larga se queda en el servidor al abrir el hilo.
+    ...edita('c', 'esc-02', { largo: 9000 }),
+    ...edita('d', 'esc-04', { output: 'no existe', error: true }),
+    ...edita('e', 'esc-05'),
+    FIN(4),
+    LISTA(4)
+  ])
+  const fin = items.at(-1)
+  assert.deepEqual(fin?.kind === 'turn_end' && fin.escenas, ['esc-02', 'esc-03'])
 })

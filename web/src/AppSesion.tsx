@@ -13,6 +13,7 @@ import { pedirMejora } from './etiquetas'
 import { GastoDelHilo } from './GastoDelHilo'
 import { NombreDelHilo } from './Renombrar'
 import { MarcaAgente } from './Logos'
+import type { IrAlEstudio } from './FinDeTurno'
 import { Timeline } from './Timeline'
 import { Pedir } from './AppBarra'
 import { elegidoAMano, go, guardarRespuesta, leerRespuesta } from './AppBase'
@@ -89,7 +90,7 @@ export const SessionView = memo(function SessionView({
       {!deImagen && <BotonNavegador hilo={session.id} trabajando={trabaja} />}
     </header>
   )
-  const chat = (bloqueo?: string, etapa?: string) => (
+  const chat = (bloqueo?: string, etapa?: string, estudio?: IrAlEstudio) => (
     <>
       <Timeline
         key={`timeline:${session.id}`}
@@ -99,6 +100,7 @@ export const SessionView = memo(function SessionView({
         proveedor={proveedorDe(session.model)}
         etapa={etapa}
         carpeta={carpeta}
+        estudio={estudio}
         subagente={subagente}
         onSubagente={onSubagente}
         onResponder={onResponder}

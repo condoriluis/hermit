@@ -584,7 +584,9 @@ test('la lista nunca llega al agente: ni al retomar el hilo ni en el resumen de 
 test('la pantalla sigue leyendo el fin del turno con la lista detrás', () => {
   const sin = CON_CAMBIOS.slice(0, -1)
   const items = (e: AgentEvent[]) => buildTimeline(rellenar(paraMandar(sinSalidasLargas(historialLigero(e)))))
-  assert.deepEqual(items(CON_CAMBIOS), items(sin))
+  // Va en ese mismo fin, para su tarjeta (`FinDeTurno.tsx`): lo demás se dibuja igual que sin ella.
+  const solo = items(sin)
+  assert.deepEqual(items(CON_CAMBIOS), [...solo.slice(0, -1), { ...solo.at(-1), cambios: CON_CAMBIOS[4], escenas: [] }])
   assert.equal(items(CON_CAMBIOS).at(-1)?.kind, 'turn_end')
   // Llega sola, cuando el hilo ya estaba dibujado.
   const vivo = [...sin]

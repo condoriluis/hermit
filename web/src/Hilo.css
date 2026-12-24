@@ -402,6 +402,24 @@ span.sub-avatar > .logo.chico svg { width: 13px; height: 13px; }
 /* Bajo el último turno que acabó mal: qué hacer y «Reintentar». */
 .turn-ayuda { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 6px; color: var(--muted); font-size: var(--texto-13); text-align: center; }
 .turn-ayuda .primary { padding: 5px 14px; font-size: var(--texto-13); }
+/* Lo que cambió en la carpeta, bajo el fin del turno (`FinDeTurno.tsx`). Cada cosa mide 24 px de alto: se pulsa sin
+   pisar la línea de abajo. En el pie cabe otro botón junto a «Ver los archivos». */
+.turn-end:has(+ .fin-turno) { font-size: var(--texto-11); margin-bottom: 0; }
+.fin-turno { padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel-2); font-size: var(--texto-13); }
+.fin-cosas { display: flex; flex-wrap: wrap; margin: 0; line-height: 24px; }
+.fin-titulo { margin-right: 6px; color: var(--muted); }
+.fin-cosa { display: flex; min-width: 0; max-width: 100%; }
+.fin-cosa + .fin-cosa::before { content: '·'; margin: 0 6px; color: var(--muted); }
+.fin-cosa > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fin-cosa button { min-width: 24px; height: 24px; line-height: inherit; color: var(--accent-hover); }
+.fin-cosa button:hover { text-decoration: underline; }
+.fin-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: var(--texto-12); color: var(--muted); }
+.fin-avisos { flex: 1 1 auto; }
+.fin-ver { height: 24px; }
+.fin-lista { max-height: 200px; margin: 4px 0; padding: 6px 0 0; overflow-y: auto; border-top: 1px solid var(--line); list-style: none; font-size: var(--texto-12); color: var(--text-2); }
+.fin-lista li { display: flex; gap: 8px; padding: 1px 0; }
+.fin-lista li > span:first-child { flex: none; width: 60px; color: var(--muted); }
+.fin-lista li > span + span { min-width: 0; overflow-wrap: anywhere; }
 .info { color: var(--muted); font-size: var(--texto-13); font-style: italic; }
 /* El agente que tarda en arrancar (`Arranque.tsx`): la barra crece a saltos, una vez por segundo. */
 .arranque { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }

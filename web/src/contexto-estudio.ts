@@ -98,6 +98,25 @@ export function etiquetar(sessionId: string, e?: Etiqueta) {
 }
 export const useEtiqueta = (sessionId: string) => useSyncExternalStore(oir, () => etiquetas.get(sessionId))
 
+/** El Editor de un hilo: las escenas de su línea de tiempo y cómo abrirlo, en una de ellas si se dice. */
+export type EditorAbrible = { escenas: readonly string[]; abrir(escena?: string): void }
+
+const editores = new Map<string, EditorAbrible>()
+
+/** Deja dicho que el Editor de un hilo se puede abrir. Devuelve cómo quitarlo: sin él, nada lleva a su línea de tiempo. */
+export function ponerEditor(sessionId: string, e: EditorAbrible): () => void {
+  editores.set(sessionId, e)
+  avisar()
+  return () => {
+    if (editores.get(sessionId) !== e) return
+    editores.delete(sessionId)
+    avisar()
+  }
+}
+export const escenasDelEditor = (sessionId: string) => editores.get(sessionId)?.escenas
+export const useEscenasDelEditor = (sessionId: string) => useSyncExternalStore(oir, () => escenasDelEditor(sessionId))
+export const abrirEnEditor = (sessionId: string, escena?: string) => editores.get(sessionId)?.abrir(escena)
+
 /** Segundos con tres decimales: los de más son ruido del cálculo. */
 export const seg = (t: number) => (Number.isFinite(t) ? Math.round(t * 1000) / 1000 : 0)
 
