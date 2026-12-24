@@ -974,6 +974,113 @@ test('dividir un clip en medio de una palabra no se lleva su línea', () => {
   assert.deepEqual(lineasDe(cortar(0.9)), lineasDe(base))
 })
 
+/* ---------- Líneas demasiado cortas para verse solas (issue 321) ---------- */
+
+/** Las líneas de la pista: ninguna pisa a la siguiente ni dura menos del mínimo, y dicen `palabras` en su orden. */
+const pistaEntera = (subs: SubtituloItem[], palabras: string[], caso: string) => {
+  assert.deepEqual(
+    subs.flatMap((s) => s.texto.split(' ')),
+    palabras,
+    caso
+  )
+  subs.forEach((s, i) => {
+    assert.ok(s.fin - s.inicio >= MIN_LINEA_SUB - 1e-9, `${caso}: «${s.texto}» dura ${s.fin - s.inicio}`)
+    if (i) assert.ok(subs[i - 1].fin <= s.inicio, `${caso}: «${subs[i - 1].texto}» pisa a «${s.texto}»`)
+  })
+}
+
+test('a 4× una línea que no llega al mínimo se alarga si hay sitio, y si no, se junta con su vecina', () => {
+  const clips = [clip('esc-01', 8)]
+  const pista = (segmentos: { start: number; end: number; text: string }[]) =>
+    subtitulosDeClips(calcularPosiciones(clips, ajustesCon({ 'esc-01': { velocidad: 4 } })), { 'esc-01': segmentos })
+  // «sí» dura 0,05 s en la salida y está sola: se ve el mínimo.
+  assert.deepEqual(lineasDe(pista([{ start: 4, end: 4.2, text: 'sí' }])), [['sí', 1, 1.1]])
+  // Al final del clip crece hacia atrás: no se ve sobre lo que sigue.
+  const final = pista([{ start: 7.8, end: 8, text: 'sí' }])
+  assert.deepEqual(lineasDe(final), [['sí', 1.9, 2]])
+  // «cuatro» (0,08 s) toca a las dos líneas de su lado: va con la suya, la de antes.
+  const juntas = pista([
+    { start: 0, end: 2, text: 'uno dos tres' },
+    { start: 2, end: 2.32, text: 'cuatro' },
+    { start: 2.32, end: 4, text: 'cinco seis' }
+  ])
+  assert.deepEqual(lineasDe(juntas), [
+    ['uno dos tres cuatro', 0, 0.58],
+    ['cinco seis', 0.58, 1]
+  ])
+  // Sigue anclada con todas sus palabras: volver a ponerla da lo mismo.
+  const pos = calcularPosiciones(clips, ajustesCon({ 'esc-01': { velocidad: 4 } }))
+  assert.deepEqual(proyectarSubtitulos(juntas, pos), juntas)
+  assert.deepEqual(proyectarSubtitulos(final, pos), final)
+})
+
+test('dividir antes de guardar los subtítulos no se lleva la línea de una palabra que cruza el corte', () => {
+  const clips = [clip('esc-01', 4)]
+  const con = (ajuste: Partial<AjusteClip>) =>
+    lineasDe(
+      subtitulosDeClips(calcularPosiciones(clips, ajustesCon({ 'esc-01': ajuste })), {
+        'esc-01': [{ start: 1.5, end: 2, text: 'cuatro' }]
+      })
+    )
+  // La misma línea que con los subtítulos ya guardados (`partirSubtitulos`): en el lado donde más suena.
+  assert.deepEqual(con({ cortes: [{ t: 1.6 }] }), [['cuatro', 1.6, 2]])
+  assert.deepEqual(con({ cortes: [{ t: 1.9 }] }), [['cuatro', 1.5, 1.9]])
+  // Con un pedazo de la palabra quitado ya no se oye entera: se va, como siempre.
+  assert.deepEqual(con({ cortes: [{ t: 1.6 }], quita: [[1.9, 2.5]] }), [])
+  assert.deepEqual(con({ hasta: 1.9 }), [])
+})
+
+test('barrido: insertar o dividir donde sea no pierde ninguna palabra, a 0,5×, 1×, 2× y 4×', () => {
+  let semilla = 321
+  const azar = () => {
+    semilla = (semilla * 1103515245 + 12345) % 2147483648
+    return semilla / 2147483648
+  }
+  const cent = (n: number) => Math.round(n * 100) / 100
+  const clips = [clip('esc-01', 12), clip('esc-02', 4)]
+  for (const velocidad of [0.5, 1, 2, 4])
+    for (let vuelta = 0; vuelta < 1500; vuelta++) {
+      const oido: { start: number; end: number; text: string }[] = []
+      let n = 0
+      for (let t = azar(); t < 11; ) {
+        const fin = cent(Math.min(12, t + 0.1 + azar() * 2.4))
+        const cuantas = 1 + Math.floor(azar() * 5)
+        oido.push({ start: cent(t), end: fin, text: Array.from({ length: cuantas }, () => `p${++n}`).join(' ') })
+        t = fin + (azar() < 0.5 ? 0 : azar() * 0.8)
+      }
+      const trans = { 'esc-01': oido, 'esc-02': [{ start: 0, end: 1, text: 'final' }] }
+      const palabras = [...Array.from({ length: n }, (_, k) => `p${k + 1}`), 'final']
+      const ajuste = { ...ajusteBase(), hasta: 12, velocidad }
+      const antes = { ajustes: { 'esc-01': ajuste } as Record<string, AjusteClip>, orden: ['esc-01', 'esc-02'] }
+      const base = subtitulosDeClips(calcularPosiciones(clips, antes.ajustes, antes.orden), trans)
+      const t = cent(0.01 + azar() * 11.98)
+      const caso = `${velocidad}×, vuelta ${vuelta}, en ${t}`
+      pistaEntera(base, palabras, `${caso}, sin tocar`)
+      // Una foto en medio: la segunda mitad pasa a una copia (`insertarEnLinea`).
+      const fuentes = [{ id: 'foto', ruta: 'imagenes/foto.png', tipo: 'imagen' as const }]
+      const despues = {
+        ajustes: {
+          'esc-01': { ...ajuste, hasta: t },
+          foto: { ...ajusteBase(), hasta: 3 },
+          'esc-01~p1': { ...ajuste, fuente: 'esc-01', desde: t }
+        },
+        orden: ['esc-01', 'foto', 'esc-01~p1', 'esc-02'],
+        fuentes,
+        subtitulos: base
+      }
+      const tras = subtitulosTrasEdicion({ ...antes, subtitulos: base }, despues, clips) ?? []
+      pistaEntera(tras, palabras, `${caso}, con una foto`)
+      // Un corte, con la pista guardada y sin guardar. Un lado que no llega a pedazo se quita del video, y lo suyo con
+      // él: sin guardar, solo cuentan los cortes que dejan los dos.
+      const cortado = { ...antes, ajustes: { 'esc-01': { ...ajuste, cortes: [{ t }] } } }
+      const guardada = subtitulosTrasEdicion({ ...antes, subtitulos: base }, { ...cortado, subtitulos: base }, clips)
+      pistaEntera(guardada ?? [], palabras, `${caso}, dividido`)
+      if (Math.min(t, 12 - t) / velocidad < 0.2 || Math.min(t, 12 - t) < 0.2) continue
+      const pos = calcularPosiciones(clips, cortado.ajustes, cortado.orden)
+      pistaEntera(subtitulosDeClips(pos, trans), palabras, `${caso}, dividido sin guardar`)
+    }
+})
+
 test('las escenas con voz generada se subtitulan con su guion, donde suena cada línea', () => {
   const lineas = [
     { quien: 'Ana', texto: 'Hola.' },
