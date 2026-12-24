@@ -46,12 +46,11 @@ async function dibujar(ancho: number, alto: number, html: string) {
   await pagina.setContent(`<style>${css}</style>${html}`)
 }
 
-/** Si el centro de lo que nombra `selector` está en la ventana y no lo tapa ni lo recorta nada. */
-const alcanzable = (selector: string) =>
-  pagina.locator(selector).evaluate((el) => {
-    const { x, y, width, height } = el.getBoundingClientRect()
-    return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
-  })
+/**
+ * Falla si el ratón no llega a lo que nombra `selector`: lo prueba Playwright sin pulsar. Espera a que esté quieto, porque
+ * medir una sola vez justo después de cambiar la ventana falló una vez en el CI, y si no llega dice qué lo impide.
+ */
+const alcanzar = (selector: string) => pagina.locator(selector).click({ trial: true, timeout: 10_000 })
 
 const EXPORTAR = `<div class="modal-backdrop"><div class="modal rec-export-modal">
   <h2>Exportar</h2>
@@ -61,12 +60,10 @@ const EXPORTAR = `<div class="modal-backdrop"><div class="modal rec-export-modal
 
 test('«Exportar»: el título y los botones quedan a la vista, y se llega al último campo', { skip }, async () => {
   for (const [ancho, alto] of VENTANAS) {
-    const ventana = `${ancho}×${alto}`
     await dibujar(ancho, alto, EXPORTAR)
-    for (const s of ['.modal h2', '.modal-actions .ghost', '.modal-actions .primary'])
-      assert.ok(await alcanzable(s), `${s} en ${ventana}`)
-    await pagina.locator('.rec-export-campos').evaluate((el) => el.scrollTo(0, el.scrollHeight))
-    assert.ok(await alcanzable('.rec-campo:last-child button'), `el último campo en ${ventana}`)
+    // El último campo va al final: para llegar a él, Playwright desplaza los campos.
+    for (const s of ['.modal h2', '.modal-actions .ghost', '.modal-actions .primary', '.rec-campo:last-child button'])
+      await assert.doesNotReject(alcanzar(s), `${s} en ${ancho}×${alto}`)
   }
 })
 
