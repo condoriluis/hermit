@@ -284,7 +284,8 @@
 .rec-estado { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Los botones del transporte nunca se parten en dos líneas: si falta sitio, la barra se desplaza. */
 .primary.rec-accion { flex: none; white-space: nowrap; padding: 6px 14px; font-size: 12px; }
-.rec-guardado { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--muted); white-space: nowrap; }
+/* Mide lo mismo diga lo que diga (cabe «Error · Reintentar»): guardar no mueve la barra ni cambia el alto del monitor. */
+.rec-guardado { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; box-sizing: border-box; width: 134px; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--muted); white-space: nowrap; }
 .rec-guardado .ico { width: 12px; height: 12px; }
 .rec-guardado.guardado { color: var(--ok); border-color: var(--ok-border); background: var(--ok-soft); }
 .rec-guardado.pendiente { color: var(--warn); border-color: var(--warn-border); background: var(--warn-soft); }
@@ -294,7 +295,7 @@
 /*
  * Cuando el monitor se estrecha (el panel Medios abierto, el inspector, una ventana chica), la barra del transporte
  * cede primero lo secundario, como un editor: la etiqueta del preset (el mismo ajuste está en «Exportar MP4»), luego
- * el texto de «Guardado» (queda la palomita, con su título), la barra de progreso (la línea de tiempo también lleva al
+ * el texto del guardado (queda su icono, con su título), la barra de progreso (la línea de tiempo también lleva al
  * segundo) y la duración total del reloj (la regla la muestra). Reproducir, el segundo actual y «Exportar MP4» quedan
  * siempre enteros; si aun así no cabe, la barra pasa a dos líneas en vez de recortarse.
  */
@@ -303,8 +304,8 @@
   .rec-export-wrap { display: none; }
 }
 @container rec-transporte (max-width: 600px) {
-  .rec-guardado.guardado .rec-guardado-txt, .rec-guardado.guardando .rec-guardado-txt { display: none; }
-  .rec-guardado.guardado, .rec-guardado.guardando { padding: 4px; }
+  .rec-guardado-txt { display: none; }
+  .rec-guardado { width: 26px; padding: 0; }
 }
 @container rec-transporte (max-width: 520px) {
   .rec-progreso { display: none; }
@@ -631,3 +632,61 @@
 
 /* La foto de un bloque de la pista principal: su imagen a lo alto del bloque, repetida a lo largo como una tira. */
 .clip-tira.clip-foto { background-size: auto 100%; background-repeat: repeat-x; background-position: left center; }
+
+/* Las imágenes encima del video (`ImagenesEncima.tsx`): su capa, dentro del monitor, y sus mandos, del mismo tamaño y
+   encima de él sin su recorte. Las dos ponen cada una con el transform de `cajaDeImagen`, desde la esquina del cuadro. */
+.monitor-imagen { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; user-select: none; }
+.monitor-imagen.falta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  padding: 4px;
+  border: 1px dashed var(--warn);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--warn);
+  font-size: 11px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.monitor-imagen.falta .ico { flex: none; width: 16px; height: 16px; }
+.estudio-video-clips .monitor-caja > * { grid-area: 1 / 1; }
+.estudio-video-clips .escenario { overflow: clip; }
+.mandos-imagenes { position: relative; z-index: 1; pointer-events: none; }
+.caja-imagen, .mandos-imagen { position: absolute; left: 0; top: 0; }
+.caja-imagen { padding: 0; border: 0; background: none; cursor: move; pointer-events: auto; touch-action: none; }
+.caja-imagen:hover { outline: 1px solid var(--accent-border); }
+.caja-imagen:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
+.mandos-imagen { outline: 1px solid var(--accent); }
+.mando-esquina, .mando-girar { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none; }
+.mando-esquina { width: 10px; height: 10px; border: 1px solid var(--accent); border-radius: 2px; background: var(--text); }
+/* Se agarran también un poco alrededor. */
+.mando-esquina::after { content: ''; position: absolute; inset: -5px; }
+.mando-girar {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent);
+  cursor: grab;
+}
+.mando-girar:active { cursor: grabbing; }
+.mando-girar .ico { width: 12px; height: 12px; }
+.guia-imagen { position: absolute; background: var(--accent-hover); }
+.guia-imagen.vertical { top: 0; bottom: 0; width: 1px; }
+.guia-imagen.horizontal { left: 0; right: 0; height: 1px; }
+.rec-imagen-falta {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn-border);
+  border-radius: 7px;
+  background: var(--warn-soft);
+  line-height: 1.45;
+}
+.rec-imagen-falta .ico { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--warn); }

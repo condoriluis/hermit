@@ -41,11 +41,13 @@ import {
   type LineaDeVoz,
   PARAMS_TRANSICION,
   type ParamsTransicion,
+  enLinea,
   piezasDeAudio,
   type ResolucionExport,
   type ResultadoPosiciones,
   type TipoFuente,
-  velocidadDe
+  velocidadDe,
+  largoDelProyecto
 } from '../../shared/recortes'
 
 /** Un tramo del programa: lo que suena de un clip entre dos cortes, con su velocidad, su imagen y su unión de salida. */
@@ -323,6 +325,7 @@ export type AudioExtra = {
   ducking?: number
   origenClip?: string
   velocidad?: number
+  reversa?: boolean
 }
 
 /** ¿Suena el audio del `<video>` de este clip? No en una escena con voz generada: su audio es el del clip de antes de la
@@ -336,16 +339,14 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000
 export const fuenteDeAudio = (c: Pick<ClipRecorte, 'voz' | 'ruta'>) => c.voz ?? c.ruta
 
 /**
- * Lo que queda del tramo de fuente `inicio`–`fin` (que suena desde el segundo `en` de salida, a `velocidad`) sin los
- * pedazos `mudos` de esa misma fuente: lo que calla se corta en el MP4 de la voz, así da igual dónde esté la pista.
+ * Lo que queda de una pieza de audio sin los pedazos `mudos` de su fuente: lo que calla se corta en el MP4 de la voz, así
+ * da igual dónde esté la pista.
  */
 export function sinMudos(
-  inicio: number,
-  fin: number,
-  en: number,
-  velocidad: number,
+  p: Pick<AudioExtra, 'inicio' | 'fin' | 'en' | 'velocidad' | 'reversa'>,
   mudos: [number, number][]
 ): { inicio: number; fin: number; en: number }[] {
+  const { inicio, fin } = p
   const quedan: [number, number][] = []
   let desde = inicio
   for (const [a, b] of [...mudos].sort((x, y) => x[0] - y[0])) {
@@ -354,7 +355,7 @@ export function sinMudos(
     desde = Math.max(desde, b)
   }
   if (fin > desde + 0.01) quedan.push([desde, fin])
-  return quedan.map(([a, b]) => ({ inicio: r3(a), fin: r3(b), en: r3(en + (a - inicio) / velocidad) }))
+  return quedan.map(([a, b]) => ({ inicio: r3(a), fin: r3(b), en: r3(enLinea(p, a, b)) }))
 }
 
 /** Los segundos del MP4 de la voz de `clip` que callan: los de sus líneas sin regenerar. */
@@ -382,7 +383,7 @@ export function audiosDeVoz(
     const src = voz.get(p.nombre)
     const a = ajustes[p.nombre]
     if (!src || pos.eff[p.i].reversa || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) continue
-    const suenan = sinMudos(p.inicio, p.fin, p.en, p.velocidad, mudosDe(p.nombre, lineas))
+    const suenan = sinMudos(p, mudosDe(p.nombre, lineas))
     const propias = piezas.filter((x) => x.nombre === p.nombre)
     suenan.forEach((t, k) => {
       out.push({
@@ -417,17 +418,20 @@ export function audiosSinLineasMudas<T extends AudioExtra & { id: string; src: s
     if (!mudos.length) return [a]
     // Sin `fin`, hasta el final del archivo: el último pedazo lo sigue siendo.
     const fin = a.fin > a.inicio ? a.fin : Number.POSITIVE_INFINITY
-    const quedan = sinMudos(a.inicio, fin, a.en, velocidadDe(a), mudos)
+    const quedan = sinMudos({ ...a, fin }, mudos)
     if (quedan.length === 1 && quedan[0].inicio === a.inicio && quedan[0].fin === fin) return [a]
-    return quedan.map((t, k) => ({
-      ...a,
-      id: `${a.id}:${k}`,
-      inicio: t.inicio,
-      fin: Number.isFinite(t.fin) ? t.fin : 0,
-      en: t.en,
-      fadeIn: t.inicio === a.inicio ? a.fadeIn : 0,
-      fadeOut: t.fin === fin ? a.fadeOut : 0
-    }))
+    return quedan.map((t, k) => {
+      const [primero, ultimo] = [t.inicio === a.inicio, t.fin === fin]
+      return {
+        ...a,
+        id: `${a.id}:${k}`,
+        inicio: t.inicio,
+        fin: Number.isFinite(t.fin) ? t.fin : 0,
+        en: t.en,
+        fadeIn: (a.reversa ? ultimo : primero) ? a.fadeIn : 0,
+        fadeOut: (a.reversa ? primero : ultimo) ? a.fadeOut : 0
+      }
+    })
   })
 }
 
@@ -448,7 +452,7 @@ export function vozAlRecorrer(
 /**
  * Lo que suena de un audio de la línea en el segundo `t` de salida, como lo mezcla `unir.py` (la cadena de los extras):
  * su tramo `inicio`–`fin` de la fuente desde `en`, a su `velocidad` (un audio separado de un clip a 2× avanza al
- * doble y dura la mitad); sin `fin`, hasta el final del video; los fundidos lineales, nunca de
+ * doble y dura la mitad; con `reversa`, de `fin` a `inicio`); sin `fin`, hasta el final del video; los fundidos lineales, nunca de
  * más del 90 % del tramo; y nada desde `total`, el final del video (`amix duration=first`), aunque el audio siga más
  * allá. `durArchivo` es lo que dura el archivo, si ya se sabe. `vozActiva`: suena voz (`vozEn` sobre `rangosDeVoz`),
  * y el audio baja lo que diga `factorDucking`, la regla compartida con el export. Devuelve el segundo de la fuente y la ganancia, o `null` si calla.
@@ -469,7 +473,8 @@ export function sonidoExtra(
   const fOut = Math.min(a.fadeOut ?? 0, d * 0.9)
   const entrada = fIn > 0.01 ? clamp(local / fIn, 0, 1) : 1
   const salida = fOut > 0.01 ? clamp((d - local) / fOut, 0, 1) : 1
-  return { srcT: a.inicio + local * vel, ganancia: vol * entrada * salida * factorDucking(a, !!o.vozActiva) }
+  const srcT = a.reversa ? a.fin - local * vel : a.inicio + local * vel
+  return { srcT, ganancia: vol * entrada * salida * factorDucking(a, !!o.vozActiva) }
 }
 
 /** El primer segundo de la fuente que suena en un tramo (una foto no tiene más que uno). */
@@ -1107,9 +1112,38 @@ export function mediosDelProyecto(
   return out
 }
 
-/** Si no hay nada que exportar: ningún tramo en la pista principal, ningún audio y ningún texto. */
-export const lineaVacia = (prog: unknown[], audios: unknown[], textos: unknown[]) =>
-  !prog.length && !audios.length && !textos.length
+/** Si no hay nada que exportar: ningún tramo en la pista principal, audio, texto ni imagen encima. */
+export const lineaVacia = (prog: unknown[], audios: unknown[], textos: unknown[], imagenes: unknown[] = []) =>
+  !prog.length && !audios.length && !textos.length && !imagenes.length
+
+/** Un píxel negro. */
+const NEGRO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAAAAACwAAAAAAQABAAACAkQBADs='
+
+/** Lo que dura el Editor: la pista principal (`total`) o, si no hay y sí imágenes encima, lo que dura el export. */
+export const largoConImagenes = (total: number, doc: Parameters<typeof largoDelProyecto>[1]) =>
+  doc.imagenes?.length ? largoDelProyecto(total, doc) : total
+
+/**
+ * El programa de un proyecto sin pista principal: un fondo negro de `largo` segundos, como el que arma `unir.py`, para
+ * que haya un reloj con el que ver las imágenes encima (Spec 15.J2). Con algún tramo, el mismo programa.
+ */
+export const conFondo = (prog: SegProg[], largo: number): SegProg[] =>
+  prog.length || largo <= 0
+    ? prog
+    : [
+        {
+          clipNombre: '',
+          src: NEGRO,
+          desde: 0,
+          fin: largo,
+          d: largo,
+          vel: 1,
+          reversa: false,
+          tipo: '',
+          tr: 0,
+          imagen: true
+        }
+      ]
 
 /** Lo que el inspector ofrece para un clip: una foto es siempre la misma y no suena, así que no tiene velocidad, reversa,
  *  congelado ni audio (volumen, fundidos, desfase, silenciar y separar). */

@@ -19,6 +19,7 @@ import './PanelMedios.css'
  * - Proyecto: los audios de la carpeta del proyecto e «Importar» (de la computadora, cuerpo crudo): un audio queda en la
  *   lista; un video o una foto entra en la pista principal, en el cabezal (Spec 15.I).
  * - Imágenes: las de «Mis imágenes» (`GET /api/piezas`, como `ElegirImagen.tsx`); se copian al proyecto al añadirlas.
+ *   Una imagen, de aquí o de Proyecto, también va encima del video con «Poner encima» o soltándola en su fila (15.J2).
  * - Música: la biblioteca de `data/musica` (`ListaMusica.tsx`, la misma de Opciones → Música).
  * - Sonidos: los de las skills, de solo lectura (`server/biblioteca-medios.ts`).
  * - Texto: las plantillas de texto y «Subtítulos automáticos».
@@ -30,6 +31,8 @@ import './PanelMedios.css'
 
 /** El tipo de lo que se arrastra del panel a la línea de tiempo (`dataTransfer`). */
 export const MIME_MEDIO = 'application/x-hermit-medio'
+/** La marca de lo que también puede ir encima del video: una imagen. */
+export const MIME_ENCIMA = `${MIME_MEDIO}-encima`
 
 /** Un audio para la línea: del proyecto (ya tiene `src`) o de una biblioteca (se copia al añadirlo). */
 export type MedioAudio =
@@ -51,10 +54,16 @@ export type Medio =
   | { tipo: 'texto'; plantilla: PlantillaTexto }
   | { tipo: 'transicion'; valor: string }
 
+/** Una imagen: lo que puede ir encima del video. */
+export type MedioEncima = MedioImagen | (MedioFuente & { medio: 'imagen' })
+export const vaEncima = (m: Medio): m is MedioEncima =>
+  m.tipo === 'imagen' || (m.tipo === 'fuente' && m.medio === 'imagen')
+
 /** Empieza a arrastrar `m`: sus datos, y su tipo aparte (`MIME_MEDIO-<tipo>`) para que la línea lo sepa antes de soltar. */
 function arrastrar(e: React.DragEvent, m: Medio) {
   e.dataTransfer.setData(MIME_MEDIO, JSON.stringify(m))
   e.dataTransfer.setData(`${MIME_MEDIO}-${m.tipo}`, '1')
+  if (vaEncima(m)) e.dataTransfer.setData(MIME_ENCIMA, '1')
   e.dataTransfer.effectAllowed = 'copy'
 }
 
@@ -145,6 +154,11 @@ export function PanelMedios(props: {
   unionElegida: boolean
   /** Añade una imagen de «Mis imágenes» en el cabezal. */
   onImagen(m: MedioImagen): void
+  /** Pone una imagen encima del video, en el cabezal. */
+  onEncima(m: MedioEncima): void
+  /** Elige una imagen de la computadora y la pone encima del video. */
+  onImportarEncima(): void
+  importando: boolean
   /** Un video o una foto que se importó de la computadora: va a la pista principal, en el cabezal. */
   onImportado(m: MedioImportado): void
   /** Abre el panel en Proyecto (el proyecto vacío: de ahí se importa). */
@@ -255,10 +269,18 @@ export function PanelMedios(props: {
               onImportado={props.onImportado}
               fuentes={props.fuentes ?? []}
               onFuente={props.onFuente}
+              onEncima={props.onEncima}
               {...fila}
             />
           )}
-          {rec.pestana === 'imagenes' && <Imagenes onImagen={props.onImagen} />}
+          {rec.pestana === 'imagenes' && (
+            <Imagenes
+              onImagen={props.onImagen}
+              onEncima={props.onEncima}
+              onImportarEncima={props.onImportarEncima}
+              importando={props.importando}
+            />
+          )}
           {rec.pestana === 'musica' && <Musica onAudio={props.onAudio} {...fila} />}
           {rec.pestana === 'sonidos' && <Sonidos onAudio={props.onAudio} {...fila} />}
           {rec.pestana === 'texto' && (
@@ -326,6 +348,21 @@ function FilaAudio(
   )
 }
 
+/** «Poner encima» en la tarjeta de una imagen. */
+function BotonEncima({ medio, onEncima }: { medio: MedioEncima; onEncima(m: MedioEncima): void }) {
+  return (
+    <button
+      type="button"
+      className="medios-mas"
+      aria-label={`Poner «${medio.nombre}» encima del video`}
+      title="Poner encima del video, en el cabezal"
+      onClick={() => onEncima(medio)}
+    >
+      <Icono de="flotante" />
+    </button>
+  )
+}
+
 function Aviso({ children }: { children: ReactNode }) {
   return <p className="medios-aviso">{children}</p>
 }
@@ -337,6 +374,7 @@ function Proyecto(
     onImportado(m: MedioImportado): void
     fuentes: FuenteListada[]
     onFuente?(m: MedioFuente): void
+    onEncima(m: MedioEncima): void
   }
 ) {
   const [audios, setAudios] = useState<AudioDelProyecto[] | null>(null)
@@ -422,6 +460,7 @@ function Proyecto(
                   </span>
                   <span className="medios-tarjeta-pie">
                     <span>{f.nombre}</span>
+                    {vaEncima(m) && <BotonEncima medio={m} onEncima={props.onEncima} />}
                     <button
                       type="button"
                       className="medios-mas"
@@ -464,8 +503,14 @@ function Proyecto(
   )
 }
 
-/** «Mis imágenes»: las fotos terminadas de la galería. «+» o arrastrarla la pone en la pista principal. */
-function Imagenes(props: { onImagen(m: MedioImagen): void }) {
+/** «Mis imágenes»: las fotos terminadas de la galería. «+» o arrastrarla la pone en la pista principal; «Poner encima» o
+ *  soltarla en la fila Imágenes, encima del video. */
+function Imagenes(props: {
+  onImagen(m: MedioImagen): void
+  onEncima(m: MedioEncima): void
+  onImportarEncima(): void
+  importando: boolean
+}) {
   const [imagenes, setImagenes] = useState<ImagenHecha[] | null>(null)
   const [error, setError] = useState('')
   const [busca, setBusca] = useState('')
@@ -481,6 +526,10 @@ function Imagenes(props: { onImagen(m: MedioImagen): void }) {
   const visibles = (imagenes ?? []).filter((i) => !q || sinTildes(i.titulo).includes(q))
   return (
     <div className="medios-lista">
+      <button type="button" className="medios-importar" disabled={props.importando} onClick={props.onImportarEncima}>
+        <Icono de="importar" />
+        {props.importando ? 'Importando…' : 'Importar y poner encima'}
+      </button>
       {(imagenes?.length ?? 0) > 6 && (
         <BuscaMusica
           valor={busca}
@@ -508,11 +557,12 @@ function Imagenes(props: { onImagen(m: MedioImagen): void }) {
                 className="medios-tarjeta"
                 draggable
                 onDragStart={(e) => arrastrar(e, m)}
-                title={`${i.titulo}\nArrastra a la pista principal o usa + para ponerla en el cabezal`}
+                title={`${i.titulo}\nArrastra a la pista principal o a la fila Imágenes, o usa los botones para ponerla en el cabezal`}
               >
                 <img className="medios-foto" src={urlPieza(i.ruta, { t: Math.round(i.t) })} alt="" loading="lazy" />
                 <span className="medios-tarjeta-pie">
                   <span>{i.titulo}</span>
+                  <BotonEncima medio={m} onEncima={props.onEncima} />
                   <button
                     type="button"
                     className="medios-mas"

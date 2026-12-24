@@ -758,6 +758,26 @@ test('la voz generada en la previa: el MP4 de la voz por tramos, y nada donde un
   assert.equal(motor.suenaSuVideo(clips[0]), true)
 })
 
+test('una pista de voz al revés pierde sus líneas sin regenerar en su sitio, y conserva el fundido de cada punta', () => {
+  const clips: ClipRecorte[] = [{ ...clip('esc-02', 8), voz: 'revision/esc-02-voz.mp4' }]
+  const lineas = [{ clip: 'esc-02', sinRegenerar: true, inicio: 1, fin: 3 }]
+  const audio = {
+    ...{ id: 'a', src: 'revision/esc-02-voz.mp4', origenClip: 'esc-02', reversa: true },
+    ...{ inicio: 0, fin: 8, en: 10, velocidad: 2, fadeIn: 0.2, fadeOut: 0.3 }
+  }
+  // Suena del 8 al 0: [3, 8] en 10–12,5, la línea muda en 12,5–13,5 y [0, 1] en 13,5–14.
+  assert.deepEqual(
+    motor
+      .audiosSinLineasMudas([audio], clips, lineas)
+      .map((a) => [a.inicio, a.fin, a.en, a.fadeIn, a.fadeOut])
+      .sort((x, y) => x[2] - y[2]),
+    [
+      [3, 8, 10, 0.2, 0],
+      [0, 1, 13.5, 0, 0.3]
+    ]
+  )
+})
+
 test('separada o enlazada, la voz calla igual sus líneas sin regenerar, aunque la pista se haya movido', () => {
   const clips: ClipRecorte[] = [clip('esc-01', 4), { ...clip('esc-02', 8), voz: 'revision/esc-02-voz.mp4' }]
   // La línea 1 de esc-02 suena en el segundo 1,65–3,65 de su MP4 y sigue sin regenerar; la 0 está bien.
@@ -1105,6 +1125,17 @@ test('con la línea vacía no hay nada que exportar; un audio o un texto solos s
   assert.equal(motor.lineaVacia(p, [], []), false)
   assert.equal(motor.lineaVacia([], [{ id: 'mus-1' }], []), false)
   assert.equal(motor.lineaVacia([], [], [{ id: 't1' }]), false)
+  assert.equal(motor.lineaVacia([], [], [], [{ id: 'img-1' }]), false)
+})
+
+test('sin pista principal, un fondo negro da el reloj para ver las imágenes encima; con ella, nada cambia', () => {
+  const p = programaDe(calcularPosiciones([clip('esc-01', 2)], {}), {}, (c) => c.ruta)
+  assert.equal(motor.conFondo(p, 9), p)
+  assert.deepEqual(motor.conFondo([], 0), [])
+  const [fondo, ...mas] = motor.conFondo([], 4)
+  assert.equal(mas.length, 0)
+  assert.deepEqual([fondo.d, fondo.fin, fondo.imagen, fondo.tr], [4, 4, true, 0])
+  assert.deepEqual(motor.cuadroEn([fondo], [0], 3), { i: 0, local: 3 })
 })
 
 test('una foto no tiene velocidad, reversa, congelado ni audio; duplicarla sí', () => {

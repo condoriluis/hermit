@@ -6,7 +6,10 @@ import {
   conTransicion,
   cortarAudioEnEdicion,
   editarCapa,
+  conDuracion,
+  duracionMaxima,
   enlazarAudioEnEdicion,
+  moverBorde,
   fuentesDelDoc,
   parchearAudioEnEdicion,
   quitarAudiosEnEdicion,
@@ -179,6 +182,7 @@ const suenaEnExport = (r: Partial<AjusteClip>, tts: boolean) =>
 
 test('detachAudio separa por tramo, en su salida y con el clip mudo (también con TTS), igual que el Editor', () => {
   // esc-02 va primero y es una escena TTS; esc-01 tiene un `quita` y un corte con transición: tres tramos que suenan.
+  // El fundido de entrada va al empezar cada bloque, no tras el `quita`.
   const clipsBase = [clip('esc-01', 8), clip('esc-02', 6)]
   const base: RecortesDoc = {
     version: 2,
@@ -197,7 +201,7 @@ test('detachAudio separa por tramo, en su salida y con el clip mudo (también co
     r.doc.audios?.map((a) => [a.id, a.inicio, a.fin, a.en, a.volumen, a.fadeIn, a.src, a.origenClip]),
     [
       ['sep-esc-01', 0, 2, 5.98, 0.8, 0.2, 'clips/esc-01.mp4', 'esc-01'],
-      ['sep-esc-01-2', 3, 5, 7.98, 0.8, 0.2, 'clips/esc-01.mp4', 'esc-01'],
+      ['sep-esc-01-2', 3, 5, 7.98, 0.8, 0, 'clips/esc-01.mp4', 'esc-01'],
       ['sep-esc-01-3', 5, 8, 9.58, 0.8, 0.2, 'clips/esc-01.mp4', 'esc-01']
     ]
   )
@@ -437,6 +441,115 @@ test('con audioOffset, lo separado queda donde sonaba enlazado (como `unir.py`),
   )
   assert.equal(en.doc.clips['esc-02'].audioOffset, 0.5)
   assert.equal(en.doc.clips['esc-02'].silencio, false)
+})
+
+test('el audio separado de un clip al revés sigue al revés: cortarlo o quitar un lado deja lo que sonaba ahí', () => {
+  // esc-02 (6 s) al revés, a 2× y sin [1, 2]: en la línea suena [2, 6] del 6 al 2 (en 8) y luego [0, 1] (en 10).
+  const clipsBase = [clip('esc-01', 8), clip('esc-02', 6)]
+  const doc: RecortesDoc = {
+    version: 2,
+    clips: { 'esc-02': { reversa: true, velocidad: 2, quita: [[1, 2]], volumen: 0.8 } }
+  }
+  const estado = { clipsBase, doc }
+  const agente = aplicarAccionTimeline(estado, { tipo: 'detachAudio', clipId: 'esc-02' })
+  const ver = (audios: PistaAudio[] = []) => audios.map((a) => [a.id, a.inicio, a.fin, a.en, a.velocidad, a.reversa])
+  assert.deepEqual(ver(agente.doc.audios), [
+    ['sep-esc-02', 2, 6, 8, 2, true],
+    ['sep-esc-02-2', 0, 1, 10, 2, true]
+  ])
+  const ajustes = normalizarRecortes(doc, new Set(['esc-01', 'esc-02']), { 'esc-01': 8, 'esc-02': 6 })
+  const ed = { ajustes, audios: [] as PistaAudio[] }
+  const idDe = (k: number) => `p-${k}`
+  const ref = { origenClip: 'esc-02', en: 8 }
+  assert.deepEqual(sinId(separarAudioEnEdicion(clipsBase, ed, 'esc-02', idDe).audios), sinId(agente.doc.audios ?? []))
+  // En 8,5 s va por el segundo 5 de la fuente: a la izquierda queda [5, 6], y a la derecha [2, 5].
+  const partido = cortarAudioEnEdicion(clipsBase, ed, ref, 8.5, idDe, 'der')
+  assert.deepEqual(ver(partido.audios), [
+    ['p-0', 5, 6, 8, 2, true],
+    ['der', 2, 5, 8.5, 2, true],
+    ['p-1', 0, 1, 10, 2, true]
+  ])
+  const lado = (l: 'izq' | 'der') => ver(recortarAudioEnEdicion(clipsBase, ed, ref, 8.5, l, idDe).audios)[0]
+  assert.deepEqual(lado('izq'), ['p-0', 2, 5, 8.5, 2, true])
+  assert.deepEqual(lado('der'), ['p-0', 5, 6, 8, 2, true])
+  // El agente recorta con el tramo de la fuente: quitar lo de antes de 8,5 s es bajar su `fin`.
+  const movida = aplicarAccionTimeline(
+    { clipsBase, doc: agente.doc },
+    { tipo: 'move', audioId: 'sep-esc-02', fin: 5, en: 8.5 }
+  )
+  assert.deepEqual(sinId(movida.doc.audios?.slice(0, 1) ?? []), [
+    sinId(recortarAudioEnEdicion(clipsBase, ed, ref, 8.5, 'izq', idDe).audios)[0]
+  ])
+  // Enlazarlo lo deja como estaba.
+  const en = aplicarAccionTimeline(
+    { clipsBase, doc: agente.doc },
+    { tipo: 'detachAudio', clipId: 'esc-02', separar: false }
+  )
+  assert.deepEqual(en.doc.audios ?? [], [])
+  const { reversa, velocidad, volumen, silencio, audioSeparado } = en.doc.clips['esc-02']
+  assert.deepEqual([reversa, velocidad, volumen, silencio, audioSeparado], [true, 2, 0.8, false, false])
+  // Sin su `fin` no se sabe por dónde empieza: el agente lo oye, en vez de dejarla hacia delante.
+  assert.throws(
+    () => aplicarAccionTimeline({ clipsBase, doc: agente.doc }, { tipo: 'move', audioId: 'sep-esc-02', fin: 0 }),
+    /al revés/
+  )
+})
+
+test('arrastrar un borde de una pista, o cambiar su duración, quita o devuelve lo que suena por ese lado', () => {
+  // De una fuente de 10 s, el tramo [2, 8] a 2× desde el segundo 5: 3 s de línea.
+  const delante = { inicio: 2, fin: 8, en: 5, velocidad: 2 }
+  const reves = { ...delante, reversa: true }
+  const borde = (a: typeof delante, lado: 'ini' | 'fin', dt: number) => moverBorde(a, lado, dt, 10)
+  assert.deepEqual(borde(delante, 'ini', 1), { inicio: 4, en: 6 })
+  assert.deepEqual(borde(reves, 'ini', 1), { fin: 6, en: 6 })
+  assert.deepEqual(borde(delante, 'fin', -1), { fin: 6 })
+  assert.deepEqual(borde(reves, 'fin', -1), { inicio: 4 })
+  // Por los dos lados: queda el medio, [4, 6].
+  assert.deepEqual(borde({ ...reves, fin: 6, en: 6 }, 'fin', -1), { inicio: 4 })
+  // Hacia fuera, hasta donde llega el archivo por ese lado.
+  assert.deepEqual(borde(delante, 'ini', -4), { inicio: 0, en: 4 })
+  assert.deepEqual(borde(reves, 'ini', -4), { fin: 10, en: 4 })
+  assert.deepEqual(borde(delante, 'fin', 9), { fin: 10 })
+  assert.deepEqual(borde(reves, 'fin', 9), { inicio: 0 })
+  // Quedan 0,2 s de fuente como poco.
+  assert.deepEqual(borde(reves, 'ini', 9), { fin: 2.2, en: 7.9 })
+  assert.deepEqual(borde(reves, 'fin', -9), { inicio: 7.8 })
+  // El campo «Duración», y lo que admite.
+  assert.deepEqual([conDuracion(delante, 1), conDuracion(reves, 1)], [{ fin: 4 }, { inicio: 6 }])
+  assert.deepEqual([duracionMaxima(delante, 10), duracionMaxima(reves, 10)], [4, 4])
+})
+
+test('al separar, los fundidos del clip van en las puntas de cada bloque, no en sus cortes de dentro', () => {
+  const clipsBase = [clip('esc-01', 9)]
+  const suyo = { quita: [[1, 2]], cortes: [{ t: 5 }], fadeIn: 0.4, fadeOut: 0.6 }
+  const fundidos = (mas: object) => {
+    const doc = { version: 2, clips: { 'esc-01': { ...suyo, ...mas } } } as unknown as RecortesDoc
+    const r = aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'detachAudio', clipId: 'esc-01' })
+    return r.doc.audios?.map((a) => [a.inicio, a.fin, a.fadeIn, a.fadeOut])
+  }
+  assert.deepEqual(fundidos({}), [
+    [0, 1, 0.4, 0],
+    [2, 5, 0, 0.6],
+    [5, 9, 0.4, 0.6]
+  ])
+  assert.deepEqual(fundidos({ reversa: true }), [
+    [2, 5, 0.4, 0],
+    [0, 1, 0, 0.6],
+    [5, 9, 0.4, 0.6]
+  ])
+})
+
+test('una pista separada de un clip al revés antes de la issue 343 sigue como se oía: hacia delante', () => {
+  const clipsBase = [clip('esc-01', 6)]
+  const vieja = { id: 'v', nombre: 'v', src: 'clips/esc-01.mp4', inicio: 0, fin: 6, en: 0, origenClip: 'esc-01' }
+  const doc = {
+    version: 2,
+    clips: { 'esc-01': { reversa: true, audioSeparado: true, silencio: true, volumen: 0 } },
+    audios: [vieja]
+  } as unknown as RecortesDoc
+  const r = aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'setVolume', audioId: 'v', volumen: 0.5 })
+  const [a] = r.doc.audios ?? []
+  assert.deepEqual([a.inicio, a.fin, a.en, 'reversa' in a], [0, 6, 0, false])
 })
 
 test('setVoiceLine cambia el texto o quién dice una línea de voz, con las reglas del Editor', () => {
