@@ -1084,6 +1084,13 @@ test('varios MP4 terminados: se abre el primero, y lo demás pide decir cuál (#
       if (!proxy) await new Promise((listo) => setTimeout(listo, 100))
     }
     assert.equal((await fetch(`${c.base}${proxy}`)).status, 200, proxy)
+    // Y el sonido al revés también.
+    const alReves = { src: c.dos, desde: '0', hasta: '1', velocidad: '1' }
+    assert.equal((await c.pedir('/api/recortes/reves', alReves)).status, 409)
+    const reves = await fetch(
+      `${c.base}/api/recortes/reves?${new URLSearchParams({ proyecto: c.dir, video: '2-la-cifra', ...alReves })}`
+    )
+    assert.equal(reves.status, 200)
     rmSync(join(c.dir, 'editor'), { recursive: true })
 
     // Sin decir cuál, nada de lo que cambia o exporta, y el error los nombra.

@@ -183,6 +183,45 @@ test('clips a 24 cuadros con recortes en cualquier milésima tampoco se congelan
   sinCongelar(r, largo)
 })
 
+test('un clip al revés no atrasa el sonido de lo que va detrás, sin transiciones: cada clip suena bajo su imagen', {
+  skip: !hay
+}, () => {
+  // Seis clips de un segundo, a 300, 360… 600 Hz, unidos con cortes: dos seguidos al revés, uno en medio con su sonido
+  // corrido y el último. El `concat` del audio ponía lo que seguía a cada uno casi un segundo tarde: el MP4 de 6 s
+  // llevaba silencio en medio y casi 9 s de audio.
+  const r = exportar('al-reves', 6, 1, 30, {
+    'esc-01': { reversa: true },
+    'esc-02': { reversa: true },
+    'esc-04': { reversa: true, audioOffset: 0.1 },
+    'esc-06': { reversa: true }
+  })
+  sinCongelar(r, 6)
+  const pcm = spawnSync('ffmpeg', ['-v', 'error', '-i', r.mp4, '-ac', '1', '-ar', '48000', '-f', 's16le', '-'], {
+    maxBuffer: 1 << 24
+  }).stdout
+  // El tono de cada clip en la décima de su mitad, por sus cruces por cero.
+  const tonos = Array.from({ length: 6 }, (_, k) => {
+    const x = Array.from({ length: 4800 }, (_, i) => pcm.readInt16LE(((k + 0.5) * 48000 + i) * 2))
+    return x.filter((v, i) => i > 0 && v < 0 !== x[i - 1] < 0).length * 5
+  })
+  tonos.forEach((hz, k) => {
+    assert.ok(Math.abs(hz - (300 + k * 60)) <= 10, `el clip ${k + 1} suena a ${hz} Hz: ${tonos}`)
+  })
+  // Y los cuadros, uno cada treintavo de segundo.
+  const tiempos = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', r.mp4],
+    { encoding: 'utf8' }
+  )
+    .stdout.trim()
+    .split(/\s+/)
+    .map(Number.parseFloat)
+  assert.deepEqual(
+    tiempos.map((t) => Math.round(t * 1000)),
+    tiempos.map((_, k) => Math.round((k * 1000) / 30))
+  )
+})
+
 test('la capa de subtítulos, más larga que el video, no alarga el video con su último cuadro', { skip: !hay }, () => {
   // `hacer_video` con un clip de 2 s y una capa transparente de 2,2 s, como la de Remotion (`largo + 0.2`): el tramo
   // acaba con el clip.

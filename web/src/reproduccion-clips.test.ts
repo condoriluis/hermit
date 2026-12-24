@@ -750,6 +750,9 @@ test('la voz generada en la previa: el MP4 de la voz por tramos, y nada donde un
   // Separada o muda, la escena no suena por aquí (su pista separada ya es la voz).
   assert.deepEqual(ver(lineas([false, false]), { 'esc-02': { audioSeparado: true, silencio: true, volumen: 0 } }), [])
   assert.deepEqual(ver(lineas([false, false]), { 'esc-02': { silencio: true } }), [])
+  // Al revés tampoco: aquí sonaría hacia delante, y el export le da la vuelta (`sonido-reves.ts`).
+  const alReves = { 'esc-02': { reversa: true } }
+  assert.deepEqual(motor.audiosDeVoz(calcularPosiciones(clips, alReves), alReves, clips, lineas([false, false])), [])
   // Y el `<video>` de esa escena no suena: su audio es el de antes de la voz.
   assert.equal(motor.suenaSuVideo(clips[1]), false)
   assert.equal(motor.suenaSuVideo(clips[0]), true)
@@ -1637,6 +1640,9 @@ test('22.D3: tocar una unión cambia la huella de las uniones y no la de los tra
   }
   // Recortar un clip sí cambia lo que suena.
   assert.notEqual(de({ desde: 1 }).tramos, antes.tramos)
+  // Darle la vuelta, su sentido: el monitor se para, y no siguen sonando su video y su sonido al revés a la vez.
+  assert.equal(de({ reversa: true }).tramos, antes.tramos)
+  assert.notEqual(de({ reversa: true }).sentido, antes.sentido)
 })
 
 test('22.D3: los ajustes de un clip que aún no se tocó traen su transición entera, y una copia, su fuente', () => {

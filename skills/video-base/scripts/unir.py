@@ -1904,7 +1904,9 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             filtros.append(f"[dv_tira{i}]nullsink")
             a_chain = f"[ca_raw{i}]"
             if reversa and hay_audio(c) and not mudo:
-                filtros.append(f"{a_chain}areverse[ca_rev{i}]")
+                # `areverse` deja marcas de tiempo con las que el `concat` de las piezas pone tarde la que sigue: se cuentan
+                # de nuevo.
+                filtros.append(f"{a_chain}areverse,asetpts=N/SR/TB[ca_rev{i}]")
                 a_chain = f"[ca_rev{i}]"
             if abs(vel - 1.0) > 0.01:
                 if hay_audio(c) and not mudo:
