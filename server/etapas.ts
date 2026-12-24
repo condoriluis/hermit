@@ -43,6 +43,7 @@ import {
 import { cuerpo, json } from './http.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
+import type { Espera } from './espera.ts'
 import { edicionEscrita, motorDe, servirMotor, servirOnda } from './motor.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
 import { tamImagen } from './tamano-imagen.ts'
@@ -971,13 +972,6 @@ export function queFalta(meta: SessionMeta, card: Card): string[] {
   return etapas.filter((e, i) => i >= current && !e.hecha && !saltada(i)).map((e) => e.nombre)
 }
 
-/** La etapa que espera algo del usuario y todavía no lo tiene: qué pide, con qué glob y si es su voz. */
-export interface Espera {
-  etapa: string
-  archivo: string
-  voz: boolean
-}
-
 /**
  * La etapa actual, si espera un archivo del usuario y aún no está. Nada si no espera, si ya lo tiene o si una etapa
  * posterior la saltó. Es lo que impide abrir un turno nuevo y gastar el agente sin lo que hace falta.
@@ -991,26 +985,6 @@ export function esperaDe(meta: SessionMeta, card: Card): Espera | undefined {
   // Un MP4 recién copiado aún no cuenta para `listos` (se está escribiendo), pero para la espera ya está entregado.
   if (globSync(e.listo, { cwd: folder }).some((ruta) => existsSync(join(folder, ruta)))) return undefined
   return { etapa: e.nombre, archivo: e.listo, voz: /\.wav$/i.test(e.listo) }
-}
-
-/** Un vídeo que el usuario puede entregar para una etapa que pide `cam_raw.*`: el agente lo renombra. */
-const VIDEO = /\.(mp4|mov|m4v|mkv|webm|avi)$/i
-
-/**
- * Si el mensaje ya trae el archivo que la etapa espera: una ruta absoluta que existe (el compositor y la zona de entrega
- * la mandan entre comillas) y con la extensión que pide su glob. Para `cam_raw.*`, vale cualquier vídeo, venga con el
- * nombre que venga: el agente lo copia al nombre de la etapa.
- */
-export function traeArchivo(texto: string, espera: Espera): boolean {
-  const ext = extname(espera.archivo).toLowerCase()
-  const video = espera.archivo.endsWith('.*')
-  const ruta = /["']((?:[A-Za-z]:[\\/]|\/)[^"'\n]+?)["']|((?:[A-Za-z]:[\\/]|\/)[^\s"'<>]+)/g
-  for (const m of texto.matchAll(ruta)) {
-    const archivo = m[1] ?? m[2]
-    if (!existsSync(archivo)) continue
-    if (video ? VIDEO.test(archivo) : ext ? archivo.toLowerCase().endsWith(ext) : true) return true
-  }
-  return false
 }
 
 /** Los `cwd` que se vigilan, con los globs de su card. */
