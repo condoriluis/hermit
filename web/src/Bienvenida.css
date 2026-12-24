@@ -22,15 +22,15 @@
   border-right: 1px solid var(--line);
 }
 .bien-marca img { width: 52px; height: 52px; }
-.bien-marca h2 { margin: 0; font-size: 21px; letter-spacing: -0.01em; }
-.bien-marca > p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.bien-marca h2 { margin: 0; font-size: var(--texto-20); letter-spacing: -0.01em; }
+.bien-marca > p { margin: 0; color: var(--muted); font-size: var(--texto-14); line-height: 1.55; }
 .bien-version {
   align-self: flex-start; margin-top: 2px; padding: 3px 9px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--bg); color: var(--muted);
-  font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.02em;
+  font-family: var(--mono); font-size: var(--texto-12); letter-spacing: 0.02em;
 }
 .bien-puntos { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 18px; }
-.bien-punto { display: flex; gap: 10px; align-items: flex-start; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.bien-punto { display: flex; gap: 10px; align-items: flex-start; color: var(--muted); font-size: var(--texto-13); line-height: 1.45; }
 .bien-punto .ico { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--accent); }
 
 /* Columna de pasos: se desplaza sola; el pie con «Empezar» no se mueve. */
@@ -47,14 +47,14 @@
 .bienvenida .paso.hecho:hover { background: color-mix(in srgb, var(--ok) 8%, transparent); }
 .bienvenida .paso-n {
   flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
-  background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 650;
+  background: var(--accent-soft); color: var(--accent); font-size: var(--texto-13); font-weight: 650;
   border: 1px solid var(--accent-border);
 }
 .bienvenida .paso.hecho .paso-n { background: transparent; border: 1.5px solid var(--ok); color: var(--ok); }
 .bienvenida .paso-n .ico { width: 14px; height: 14px; }
 .bienvenida .paso-cuerpo { flex: 1; min-width: 0; }
-.bienvenida .paso-cuerpo strong { display: block; margin: 4px 0 5px; font-size: 14.5px; }
-.bienvenida .paso-texto { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.bienvenida .paso-cuerpo strong { display: block; margin: 4px 0 5px; font-size: var(--texto-14); }
+.bienvenida .paso-texto { color: var(--muted); font-size: var(--texto-13); line-height: 1.55; }
 .bienvenida .paso-texto b { color: var(--text); }
 .bienvenida .paso-texto .panel { margin-top: 10px; }
 .bienvenida .opcion { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; }
@@ -63,9 +63,9 @@
 .bienvenida .opcion li {
   display: flex; align-items: center; gap: 6px;
   padding: 4px 10px 4px 6px; border: 1px solid var(--line); border-radius: 999px;
-  background: var(--panel-2); color: var(--text); font-size: 12.5px;
+  background: var(--panel-2); color: var(--text); font-size: var(--texto-13);
 }
-.bienvenida .opcion p { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; }
+.bienvenida .opcion p { margin: 8px 0 0; font-size: var(--texto-13); line-height: 1.45; }
 .bienvenida .anclar { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; }
 .bienvenida .anclar p { margin: 0; }
 
@@ -76,7 +76,7 @@
   .bien-grid { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .bien-marca { flex-direction: row; align-items: center; gap: 14px; padding: 18px 20px; border-right: 0; border-bottom: 1px solid var(--line); }
   .bien-marca img { width: 40px; height: 40px; }
-  .bien-marca h2 { font-size: 17px; }
+  .bien-marca h2 { font-size: var(--texto-16); }
   .bien-marca > p, .bien-puntos { display: none; }
   .bien-pasos { padding: 8px 18px 10px; }
   .bienvenida .modal-actions { padding: 12px 18px; }
