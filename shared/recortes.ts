@@ -680,6 +680,8 @@ export type EstadoRearme = {
   salidaAudio?: string
   /** Las escenas del último export que salió bien que no dicen lo de su guion (Spec 15.F); sin la clave, ninguna. */
   escenas?: EscenaDistinta[]
+  /** Por qué falló, en una frase para la persona, si `unir.py` la dijo (`leerMotivo`, issue 338). */
+  motivo?: string
 }
 
 /** Una escena que no dice lo de su guion (`dialogos/<clip>.txt`): lo que pide y lo que se oyó, vacío si nada. */
@@ -692,6 +694,18 @@ export function leerEscenaDistinta(linea: string): EscenaDistinta | null {
   try {
     const { clip, guion, oido } = JSON.parse(m[1])
     return [clip, guion, oido].every((x) => typeof x === 'string') ? { clip, guion, oido } : null
+  } catch {
+    return null
+  }
+}
+
+/** Una línea `HERMIT_MOTIVO: "…"` de `unir.py`: por qué no salió el export, en una línea corta; null si es otra cosa. */
+export function leerMotivo(linea: string): string | null {
+  const m = /^HERMIT_MOTIVO:\s*(".*")\s*$/.exec(linea.trim())
+  if (!m) return null
+  try {
+    const texto = String(JSON.parse(m[1])).replace(/\s+/g, ' ').trim()
+    return (texto.length > 160 ? `${texto.slice(0, 159).trimEnd()}…` : texto) || null
   } catch {
     return null
   }

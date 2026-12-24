@@ -1693,7 +1693,7 @@ export function MonitorRecortes(props: {
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
       : estado.estado === 'error'
-        ? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`
+        ? (estado.motivo ?? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`)
         : estado.estado === 'interrumpido'
           ? estado.cancelado
             ? `Exportación cancelada: ${estado.salidaAudio ? 'el audio' : 'el MP4'} de antes sigue igual`
@@ -1978,7 +1978,7 @@ export function MonitorRecortes(props: {
                     <span style={{ width: `${pctProg}%` }} />
                   </span>
                 )}
-                <span className="rec-estado-txt" title={error || estado.salidaAudio || estadoTxt}>
+                <span className="rec-estado-txt" title={error || estado.motivo || estado.salidaAudio || estadoTxt}>
                   {error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}
                 </span>
               </span>
