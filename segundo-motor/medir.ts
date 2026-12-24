@@ -352,10 +352,10 @@ for (const id of ids)
 for (const [id, s] of Object.entries(todo.entreMotores))
   console.log(`${id}: las dos referencias se parecen ${coma(s.toFixed(4))} (SSIM).`)
 
-/** Lo que ocupa cada motor instalado, con todo lo que trae (sin Chrome, que los dos necesitan). */
+/** Lo que ocupan los dos motores instalados, sin Chrome (los dos lo necesitan) ni lo que guardan entre renders. */
 function pesa(carpeta: string): number {
   return readdirSync(carpeta, { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile())
+    .filter((f) => f.isFile() && !f.parentPath.includes('.cache'))
     .reduce((s, f) => s + statSync(join(f.parentPath, f.name)).size, 0)
 }
 console.log(`\nLos paquetes de los dos, instalados: ${Math.round(pesa(join(AQUI, 'node_modules')) / 1e6)} MB.`)
