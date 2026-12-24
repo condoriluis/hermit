@@ -9,7 +9,16 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -440,6 +449,8 @@ test('una edición: el pedido entero, la imagen de la que parte la cadena, y la 
   }
   m.motores.preparar = async (modelo, prompt, formato, carpeta) => {
     registro.push(['prepara', modelo, prompt, formato, carpeta])
+    const { estado, paso } = (await leer(s)).pedidos[0]
+    assert.deepEqual([estado, paso], ['preparando', 'prompt'])
     return { texto: 'Con luz de tarde.' }
   }
   const s = flow(app, google(), m.motores)
@@ -523,10 +534,14 @@ test('una edición: el pedido entero, la imagen de la que parte la cadena, y la 
   sembrar(estudio, 5, { origen: idDe(4), raiz: idDe(4) })
   sembrar(estudio, 6, { origen: idDe(7) })
   sembrar(estudio, 7, { origen: idDe(6) })
+  // Si dice de qué raíz es, vale esa y no la cadena de su `origen`.
+  sembrar(estudio, 8)
+  sembrar(estudio, 9, { origen: idDe(2), raiz: idDe(8) })
   // Un PNG va como PNG.
   for (const [origen, raizEsperada] of [
     [idDe(5), idDe(4)],
-    [idDe(6), idDe(7)]
+    [idDe(6), idDe(7)],
+    [idDe(9), idDe(8)]
   ]) {
     const n = m.llegados.length
     const otra = (await pedir(s, 'POST', BASE, { ...PEDIDO, origen }))!.datos
@@ -545,11 +560,13 @@ test('un estilo con guía la suma en una imagen nueva; el recorte guarda su PNG 
   let recorte: Buffer = PNG
   m.motores.quitarFondo = async (...a) => {
     recortes.push(a)
+    const { estado, paso } = (await leer(s)).pedidos.at(-1)
+    assert.deepEqual([estado, paso], ['generando', 'recortar'])
     return recorte
   }
   const cierres: unknown[] = []
   m.motores.registrar = () => ({ promptListo() {}, terminar: (e) => cierres.push(e) })
-  const s = flow(app, google(), m.motores)
+  const s = flow(app, google(), m.motores, apartadero({ papelera: papelera().papelera }))
   await pedir(s, 'POST', BASE, { ...PEDIDO, estilo: 'realista' })
   await quieto(s)
   assert.equal(
@@ -571,6 +588,8 @@ test('un estilo con guía la suma en una imagen nueva; el recorte guarda su PNG 
     [join(estudio, `${origen}.jpg`), marcas],
     [join(estudio, `${origen}.jpg`), []]
   ])
+  // Acabado, ya no es un pedido: se borra como cualquier imagen.
+  assert.equal(typeof (await pedir(s, 'POST', `${BASE}/${uno.id}/borrar`))?.datos.deshacer, 'string')
   // Lo que no es un PNG no se guarda: ni un JPEG ni unos bytes cualesquiera.
   for (const mal of [jpeg(4, 4), Buffer.from([0x89, 1, 2])]) {
     recorte = mal
@@ -688,6 +707,8 @@ test('con un modelo de Google Flow, la imagen se pide a su misma fila: tipo, mod
     'Edita la imagen original adjunta. Conserva el contenido, la identidad y el encuadre fuera de los cambios pedidos. No dibujes marcas ni números en el resultado.\n\nInstrucción original del usuario: Un árbol',
     PNG
   )
+  // Con sus tres archivos ya es una imagen, aunque su pedido siga en la cola: no sale dos veces.
+  assert.equal((await leer(s)).pedidos.length, 1)
   m.sueltas[0].dar(PNG)
   await quieto(s)
   assert.deepEqual((await leer(s)).pedidos, [])
@@ -714,7 +735,7 @@ test('Google Flow frena un pedido del estudio: no pasa a otra cuenta, y lo que s
   await pedir(s, 'POST', BASE, DE_FLOW)
   await hasta(() => abiertas === 1, 'la cuenta')
   assert.equal((await leer(s)).pedidos[0].paso, 'turno')
-  await pedir(s, 'POST', BASE, { ...DE_FLOW, prompt: 'dos' })
+  await pedir(s, 'POST', BASE, { ...DE_FLOW, prompt: 'dos', orquestador: 'claude-x' })
   await pedir(s, 'POST', BASE, { ...PEDIDO, prompt: 'tres' })
   soltar()
   await hasta(() => m.sueltas.length === 1, 'la de ChatGPT')
@@ -739,6 +760,29 @@ test('Google Flow frena un pedido del estudio: no pasa a otra cuenta, y lo que s
   await hasta(() => m.sueltas.length === 2, 'la otra de ChatGPT')
   m.sueltas[1].dar(PNG)
   await quieto(s)
+  assert.equal(abiertas, 1)
+})
+
+test('la pausa que llega mientras un agente escribe el prompt frena el pedido antes de la fila de Flow', async (t) => {
+  const { app } = carpetas(t)
+  let abiertas = 0
+  const cuenta = google('yo@ejemplo.test', async () => {
+    abiertas++
+    throw new SinEmpezar('Flow notó actividad inusual en la cuenta.')
+  })
+  const { motores } = motorDeMentira()
+  // Mientras escribe, un agente pide otra imagen por el MCP y Flow frena la cuenta.
+  motores.preparar = async () => {
+    await pedir(s, 'POST', '/api/flow/generar', { tipo: 'imagen', prompt: 'x', salida: join(app, 'x.jpg') })
+    await hasta(async () => !!(await pedir(s, 'GET', '/api/flow'))?.datos.cuentas[0].descansa, 'la frenada')
+    return { texto: 'escrito' }
+  }
+  const s: Servicio = flow(app, cuenta, motores)
+  await pedir(s, 'POST', BASE, { ...DE_FLOW, orquestador: 'claude-x' })
+  await hasta(async () => (await leer(s)).pedidos[0]?.estado === 'error', 'el pedido frenado')
+  const [pedido] = (await leer(s)).pedidos
+  assert.match(pedido.error, PAUSA)
+  assert.equal(pedido.promptPreparado, 'escrito')
   assert.equal(abiertas, 1)
 })
 
@@ -807,16 +851,19 @@ test('la galería: qué cuenta como terminada, cuántas por página, la imagen p
   }
   assert.deepEqual(ids(await leer(s, `?antes=${todas[1]}&n=2`)), todas.slice(2, 4))
   assert.equal((await leer(s, `?antes=${todas[1]}&n=3`)).siguiente, null)
-  assert.deepEqual(ids(await leer(s, '?antes=mal')), todas)
-  const final = await leer(s, `?antes=${todas[4]}`)
-  assert.deepEqual([final.imagenes, final.siguiente, final.total], [[], null, 5])
+  for (const mal of ['mal', '0']) assert.deepEqual(ids(await leer(s, `?antes=${mal}`)), todas)
+  for (const n of ['', '&n=2']) {
+    const final = await leer(s, `?antes=${todas[4]}${n}`)
+    assert.deepEqual([final.imagenes, final.siguiente, final.total], [[], null, 5])
+  }
 
   // `imagen` solo viene si se pide, aunque no esté en la página; si no está o su id no vale, `null`.
   assert.equal('imagen' in (await leer(s, '?n=1')), false)
   const aparte = await leer(s, `?n=1&imagen=${todas[4]}`)
   assert.deepEqual(aparte.imagen, imagenes[4])
   assert.deepEqual(ids(aparte), [todas[0]])
-  for (const mal of [idDe(77), 'mal', '']) assert.equal((await leer(s, `?imagen=${mal}`)).imagen, null)
+  for (const ext of ['.jpg', '.jpg.huella']) writeFileSync(join(estudio, `notas${ext}`), 'x')
+  for (const mal of [idDe(77), 'mal', 'notas', '']) assert.equal((await leer(s, `?imagen=${mal}`)).imagen, null)
   for (let i = 100; i < 305; i++) sembrar(estudio, i)
   assert.equal((await leer(s, '?n=999')).imagenes.length, 200)
   assert.equal((await leer(s)).imagenes.length, 60)
@@ -967,6 +1014,9 @@ test('subir una imagen: el formato por su tamaño, sus archivos, y lo que no se 
   assert.equal((await pedir(s, 'POST', `${BASE}/subir`, { ruta: poner('b.png', grande.subarray(1)) }))?.status, 400)
   const noVale = 'Sube una imagen PNG o JPG.'
   await falla(s, 'POST', `${BASE}/subir`, { ruta: poner('c.png', Buffer.from('hola, no soy una imagen')) }, 400, noVale)
+  const otroTipo = jpeg(5, 5)
+  otroTipo[0] = 0
+  await falla(s, 'POST', `${BASE}/subir`, { ruta: poner('f.jpg', otroTipo) }, 400, noVale)
   await falla(s, 'POST', `${BASE}/subir`, { ruta: poner('d.png', PNG.subarray(0, 20)) }, 400, noVale)
   await falla(s, 'POST', `${BASE}/subir`, { ruta: poner('e.jpg', jpeg(5, 5).subarray(0, 19)) }, 400, noVale)
   assert.deepEqual(readdirSync(estudio), antes)
@@ -1004,6 +1054,23 @@ test('la imagen entera: su tipo por sus bytes, su nombre al descargarla, y lo qu
   await rm(join(estudio, `${jpg}.jpg`))
   await falla(s, 'GET', `${BASE}/${jpg}`, undefined, 404, 'No encuentro esta imagen.')
   await falla(s, 'GET', `${BASE}/${jpg}?mini`, undefined, 404, 'No encuentro esta imagen.')
+})
+
+test('la miniatura guardada se sirve preguntando cada vez, y no caduca al arrancar', async (t) => {
+  const { app, estudio } = carpetas(t)
+  const { id } = sembrar(estudio, 1)
+  const mini = join(estudio, 'miniaturas', `${id}.webp`)
+  mkdirSync(join(estudio, 'miniaturas'))
+  writeFileSync(mini, 'mini')
+  // Las dos de hace un año: la miniatura, un poco más nueva que su imagen.
+  const hace = Date.now() / 1000 - 365 * 86_400
+  utimesSync(join(estudio, `${id}.jpg`), hace, hace)
+  utimesSync(mini, hace + 60, hace + 60)
+  const s = flow(app, google())
+  const r = (await pedir(s, 'GET', `${BASE}/${id}?mini`))!
+  assert.equal(r.bytes.toString(), 'mini')
+  assert.equal(r.headers['content-type'], 'image/webp')
+  assert.equal(r.headers['cache-control'], 'private, no-cache')
 })
 
 test('los datos se leen una vez y se recuerdan; renombrar los guarda enteros y borrar o deshacer los vuelve a leer', async (t) => {
@@ -1135,6 +1202,8 @@ test('al cerrar Hermit con algo apartado: no vuelve a la galería ni se deshace,
 test('las imágenes de un chat: las de su cadena con todo lo suyo, y nada de fuera', async (t) => {
   const { app, estudio } = carpetas(t)
   const s = flow(app, google())
+  // Lo que no es el id de una imagen no lleva a ningún archivo, aunque esté.
+  writeFileSync(join(estudio, 'mal.json'), '{}')
   assert.deepEqual(s.archivosDelHilo('mal'), { ids: new Set(['mal']), archivos: [], ocupado: false })
   const nueva = flow(join(app, 'nueva'), google())
   assert.deepEqual(nueva.archivosDelHilo(idDe(1)), { ids: new Set([idDe(1)]), archivos: [], ocupado: false })
@@ -1200,10 +1269,17 @@ test('mover las imágenes de un chat: se van de la galería, vuelven si algo fal
     await quieto(s)
     assert.ok(s.archivosDelHilo(a.id).ids.has(id), 'la fallida también es de su chat')
   }
+  // La primera de un chat, mientras se hace, también lo retiene.
+  const nueva = (await pedir(s, 'POST', BASE, PEDIDO))!.datos.id
+  assert.equal(s.archivosDelHilo(nueva).ocupado, true)
+  await hasta(() => m.sueltas.length === 3, 'la nueva')
+  m.sueltas[2].fallar(new Error('no'))
+  await quieto(s)
+  assert.equal(s.archivosDelHilo(nueva).ocupado, false)
   // Las fallidas no lo retienen.
   assert.equal(s.archivosDelHilo(a.id).ocupado, false)
   assert.equal((await leer(s)).total, 3)
-  assert.equal((await leer(s)).pedidos.length, 2)
+  assert.equal((await leer(s)).pedidos.length, 3)
 
   const movidas = s.moverImagenesDelHilo(s.archivosDelHilo(a.id))
   assert.deepEqual((await leer(s)).imagenes, [c])
@@ -1217,8 +1293,13 @@ test('mover las imágenes de un chat: se van de la galería, vuelven si algo fal
   await hasta(() => !existsSync(mini(a.id)) && !existsSync(mini(b.id)), 'sus miniaturas fuera')
   assert.ok(existsSync(mini(c.id)))
   const final = await leer(s)
-  assert.deepEqual([final.imagenes, final.pedidos], [[c], []])
-  assert.deepEqual(readdirSync(join(estudio, 'pedidos')), [])
+  assert.deepEqual(final.imagenes, [c])
+  assert.deepEqual(
+    final.pedidos.map((p: { id: string }) => p.id),
+    [nueva],
+    'solo queda la de otro chat'
+  )
+  assert.deepEqual(readdirSync(join(estudio, 'pedidos')), [nueva])
   assert.deepEqual(
     readdirSync(estudio).filter((n) => n.startsWith('.')),
     []
