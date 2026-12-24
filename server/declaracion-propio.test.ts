@@ -17,7 +17,7 @@ import { readCards } from './skills.ts'
  * «Video con tu material» lleva los subtítulos de la voz dentro de la composición y declara lo que dibuja (S-PRO-1,
  * issue 359): `armar()` de `scripts/hacer.py` (todo lo de antes del render) corre de verdad sobre un proyecto sintético,
  * con los tiempos de la voz dados, y el GET del Editor tiene que dar las líneas de subtítulos con su texto y sus tiempos,
- * los títulos, los pies de foto y las tarjetas como filas de solo lectura, y las escenas, los videos y el sonido de
+ * los títulos, los pies de foto y las tarjetas como filas editables (S-PRO-2, `capas-propio.test.ts`), y las escenas, los videos y el sonido de
  * siempre. Y `final.py` dibuja otra vez el video, menos uno de antes que puede llevar los subtítulos quemados. Sin render,
  * sin Whisper, sin generar nada y sin instalar nada.
  */
@@ -206,7 +206,8 @@ test('los subtítulos de la voz van en el montaje y el Editor los da con su text
       ]
     )
     assert.deepEqual(lineas[0].palabras[1], { t: 'FUI', s: 1.67, e: 2.33 })
-    // Lo declarado son las mismas líneas que dibuja la plantilla, y el Editor las da de referencia.
+    // Lo declarado son las mismas líneas que dibuja la plantilla, y el Editor las da editables, con los cuadros en que
+    // se ven: la del corte en 3,75 s (el cuadro 112,5) se va en el 113.
     assert.deepEqual(doc.subtitulos, lineas)
     // Sin estilo propio: la plantilla aún no lee los subtítulos cambiados, y el Editor no puede ofrecerlo.
     assert.equal(doc.estiloSubtitulos, undefined)
@@ -215,13 +216,16 @@ test('los subtítulos de la voz van en el montaje y el Editor los da con su text
       d.subtitulos.map((s: Linea & { ref?: boolean; editable?: boolean }) => [
         ...[s.id, s.texto, s.inicio, s.fin, s.ref, s.editable, s.palabras.length]
       ]),
-      lineas.map((l) => [l.id, l.texto, l.inicio, l.fin, true, undefined, l.palabras.length])
+      lineas.map((l) => [
+        ...[l.id, l.texto, l.inicio === 3.75 ? 3.77 : l.inicio, l.fin === 3.75 ? 3.77 : l.fin, true, true],
+        l.palabras.length
+      ])
     )
   })
 )
 
 test(
-  'los títulos, los pies de foto y las tarjetas son filas de solo lectura; lo demás, como antes',
+  'los títulos, los pies de foto y las tarjetas son filas editables; lo demás, como antes',
   {
     skip: falta
   },
@@ -241,7 +245,7 @@ test(
           ['cierre-tarjeta', 'tarjeta', 'Gracias', 6, 8]
         ]
       )
-      assert.ok((d.textos as Fila[]).every((t) => !t.editable))
+      for (const t of d.textos as Fila[]) assert.equal(!!t.editable, t.capa !== 'material', t.id)
       // Un id por capa en todo el archivo.
       const ids = [...(doc.clips ?? []), ...doc.videos].map((c) => c.id)
       assert.equal(new Set(ids).size, ids.length)
@@ -278,8 +282,11 @@ test('sin voz no hay subtítulos, y con `subtitulos: false` la voz va sin ellos'
     assert.equal(mudo.montaje.subtitulos, undefined)
     assert.equal(mudo.doc.subtitulos, undefined)
     assert.deepEqual(mudo.oidas, [])
-    // Sin nada que dibujar, la plantilla del proyecto se queda como estaba.
-    assert.equal(readFileSync(join(trabajo, 'mudo', 'propio-caso', 'src', 'Montaje.tsx'), 'utf8'), antes)
+    // También sin subtítulos la plantilla de antes se cambia: no leería lo que el Editor cambie en los títulos.
+    const suyo = (...n: string[]) => readFileSync(join(trabajo, 'mudo', 'propio-caso', ...n), 'utf8')
+    assert.equal(suyo('src', 'Montaje.tsx'), readFileSync(PLANTILLA, 'utf8'))
+    assert.equal(suyo('src', 'edicion.ts'), readFileSync(join(PLANTILLA, '..', 'edicion.ts'), 'utf8'))
+    assert.equal(suyo('work', 'Montaje-antes.tsx'), antes)
     const quitados = await armar(await proyecto(join(trabajo, 'quitados'), { ...PLAN, subtitulos: false }))
     assert.deepEqual(quitados.montaje.subtitulos?.lineas, [])
     assert.equal(quitados.doc.subtitulos, undefined)
@@ -320,7 +327,10 @@ test('los subtítulos salen con las líneas y las medidas con que los quemaba `s
       dichas
     )
     // La plantilla dibuja ese bloque encima de todo, y la skill ya no manda quemarlos.
-    assert.match(readFileSync(PLANTILLA, 'utf8'), /\{D\.subtitulos && <Subtitulos subs=\{D\.subtitulos\} \/>\}/)
+    assert.match(
+      readFileSync(PLANTILLA, 'utf8'),
+      /\{D\.subtitulos && <LineasDeLaVoz subs=\{D\.subtitulos\} lineas=\{lineas\} \/>\}/
+    )
     assert.ok(!readFileSync(join(SKILL, 'SKILL.md'), 'utf8').includes('--estilo propio'))
   })
 )
