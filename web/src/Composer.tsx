@@ -10,13 +10,16 @@ import { VistaAyuda } from './Ayuda'
 import { Dictado } from './Dictado'
 import { FlowEnUso, LimitesContexto } from './LimitesContexto'
 import { useMenuFlotante } from './menu-flotante'
+import { algoEncima, ARCHIVO, ESPERA_ESC, queHace } from './composer-teclas'
 import {
   invocacion,
   LINK,
   LINK_ICON,
   linkParts,
+  QUOTE,
   QUOTE_ICON,
   quoteRef,
+  quoteText,
   THREAD,
   THREAD_ICON,
   threadIconOf
@@ -246,16 +249,23 @@ function chipImagen(nombre: string, detalle: string, src: string): HTMLElement {
 
 /** La etiqueta de cualquier otro archivo: extensión, nombre y peso. Su ruta se pone al terminar de subir. */
 function fileChip(file: File): HTMLElement {
+  const el = chipArchivo(file.name, '')
+  const small = document.createElement('small')
+  small.textContent = size(file.size)
+  el.append(small)
+  return el
+}
+
+/** La misma etiqueta con la ruta ya puesta y sin el peso: la de un archivo de un mensaje que vuelve al campo. */
+function chipArchivo(nombre: string, ruta: string): HTMLElement {
   const el = document.createElement('span')
   el.className = 'chip'
   el.contentEditable = 'false'
-  el.dataset.path = ''
+  el.dataset.path = ruta
   const ext = document.createElement('b')
   ext.className = 'ext'
-  ext.textContent = (/\.(\w{1,5})$/.exec(file.name)?.[1] ?? 'archivo').toUpperCase()
-  const small = document.createElement('small')
-  small.textContent = size(file.size)
-  el.append(ext, file.name, small)
+  ext.textContent = (/\.(\w{1,5})$/.exec(nombre)?.[1] ?? 'archivo').toUpperCase()
+  el.append(ext, nombre)
   return el
 }
 
@@ -321,6 +331,27 @@ function withLinks(text: string): Node[] {
     // Un espacio tras la etiqueta solo si cierra lo pegado: ahí hace falta para que el cursor quede después.
     ...(i < links.length ? [linkChip(links[i]), ...(parts[i + 1] ? [] : [document.createTextNode(' ')])] : [])
   ])
+}
+
+/**
+ * Un mensaje ya mandado, otra vez como estaba en el campo: sus citas, archivos, hilos y enlaces vuelven a ser etiquetas.
+ * Lo que se lee de ellas (`read`) es el mismo texto. Un `split` con grupos deja lo suelto y lo suyo por turnos.
+ */
+function comoEstaba(mensaje: string): Node[] {
+  const suelto = (t: string) =>
+    t.split(new RegExp(ARCHIVO, 'g')).flatMap((parte, i, partes) => {
+      if (i % 3 === 1) return []
+      if (i % 3 === 2) return [chipArchivo(parte, partes[i - 1])]
+      const refs = parte.match(new RegExp(THREAD, 'g')) ?? []
+      return parte
+        .split(new RegExp(THREAD, 'g'))
+        .flatMap((p, k) => (k % 2 === 0 ? withLinks(p) : [threadChip(refs[(k - 1) / 2], p)]))
+    })
+  const nodos = mensaje
+    .split(new RegExp(QUOTE, 'g'))
+    .flatMap((parte, i) => (i % 2 === 0 ? suelto(parte) : [quoteChip(quoteText(parte))]))
+  // Detrás de una etiqueta hace falta texto para que el cursor quede después.
+  return nodos.at(-1) instanceof HTMLElement ? [...nodos, document.createTextNode(' ')] : nodos
 }
 
 /**
@@ -690,7 +721,8 @@ export function Picker(props: {
 }
 
 /**
- * El campo de texto y el modelo. Enter manda, Shift+Enter baja de línea. Una imagen pegada o soltada se adjunta (se ve
+ * El campo de texto y el modelo. Enter manda, Shift+Enter baja de línea, Escape dos veces para al agente y ↑ con el campo
+ * vacío trae el último mensaje (`composer-teclas.ts`). Una imagen pegada o soltada se adjunta (se ve
  * en miniatura y, si ya hay texto, como etiqueta donde está el cursor); cualquier otro archivo entra como etiqueta y
  * le llega al agente como su ruta. Un enlace pegado también se ve como etiqueta. El clip abre el explorador y hace lo mismo con lo que elijas.
  */
@@ -724,7 +756,9 @@ export function Composer(props: {
   draft?: Draft
   /** Cada cambio del campo, para guardarlo como borrador. */
   onDraft?(draft: Draft): void
-  /** Con el agente trabajando, le llega ya, en mitad del turno. */
+  /** El último mensaje del hilo, que ↑ vuelve a poner en el campo vacío. */
+  onUltimo?(): { text: string; images: string[] } | undefined
+  /** Con el agente trabajando, le llega sin abrir otro turno. Cuándo lo lee lo dice la marca del mensaje. */
   onSend(text: string, choice: Choice, images: string[]): Promise<unknown>
   /** Si falla, el modelo vuelve al de antes y el error sale en la barra, como los de mandar. Lo mismo al detener. */
   onChoice?(choice: Choice): Promise<unknown> | void
@@ -741,6 +775,8 @@ export function Composer(props: {
   const [elegir, setElegir] = useState(false)
   const [enfocado, setEnfocado] = useState(false)
   const [menus, setMenus] = useState(0)
+  /** Tras el primer Escape: el siguiente para al agente. */
+  const [avisado, setAvisado] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const avisarMenu = useCallback((abierto: boolean) => setMenus((n) => Math.max(0, n + (abierto ? 1 : -1))), [])
@@ -863,6 +899,43 @@ export function Composer(props: {
   // con el foco dentro, con un selector abierto o con algo escrito. Lo decide este estado, no el CSS.
   const extraVisible = enfocado || menus > 0 || tieneAlgo
 
+  // El aviso se olvida solo al rato, y también si el agente acaba: el segundo Escape no puede parar otro turno.
+  useEffect(() => {
+    if (!avisado) return
+    if (!trabajando) return setAvisado(false)
+    const reloj = setTimeout(() => setAvisado(false), ESPERA_ESC)
+    return () => clearTimeout(reloj)
+  }, [avisado, trabajando])
+
+  /** Vuelve a poner el último mensaje, con sus imágenes, para mandarlo como uno nuevo. Si no hay, nada. */
+  function traerUltimo(): boolean {
+    const ultimo = props.onUltimo?.()
+    const campo = box.current
+    if (!ultimo || !campo) return false
+    campo.replaceChildren(...comoEstaba(ultimo.text))
+    setImages(ultimo.images.map((path) => ({ path, src: imageUrl(path), chip: false })))
+    sync()
+    getSelection()?.selectAllChildren(campo)
+    getSelection()?.collapseToEnd()
+    return true
+  }
+
+  function alTeclear(e: React.KeyboardEvent<HTMLDivElement>) {
+    const accion = queHace(e.nativeEvent, {
+      // Un campo que se vació a mano puede guardar un `<br>`; un salto de línea escrito son dos.
+      vacio: !images.length && !uploading && ['', '\n'].includes(read(e.currentTarget)),
+      trabaja: !!trabajando && !!props.onStop,
+      encima: algoEncima(e.currentTarget),
+      avisado
+    })
+    if (accion === 'igual') return
+    setAvisado(accion === 'avisar')
+    if (accion === 'nada' || (accion === 'traer' && !traerUltimo())) return
+    e.preventDefault()
+    if (accion === 'mandar') submit()
+    if (accion === 'parar') stop()
+  }
+
   async function submit() {
     if (empty || !choice || busy || uploading || props.bloqueo) return
     setBusy(true)
@@ -979,7 +1052,7 @@ export function Composer(props: {
         <div className="editor">
           {!text.trim() && !images.some((i) => i.chip) && (
             <span className="placeholder">
-              {props.running ? 'Enter le llega ya, en mitad del turno' : props.placeholder}
+              {props.running ? 'Escribe otro mensaje: no para al agente' : props.placeholder}
             </span>
           )}
           <div
@@ -1001,12 +1074,8 @@ export function Composer(props: {
               e.preventDefault()
               insert(...nodes)
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                submit()
-              }
-            }}
+            onKeyDown={alTeclear}
+            onBlur={() => setAvisado(false)}
           />
         </div>
         <div className="composer-bar">
@@ -1079,11 +1148,16 @@ export function Composer(props: {
           )}
           {uploading > 0 && <span className="muted small">Subiendo…</span>}
           {error && <span className="bad small">{error}</span>}
+          {avisado && (
+            <span className="muted small" role="status">
+              Esc otra vez para parar
+            </span>
+          )}
           <Dictado onTexto={textoDictado} onFin={() => (dictando.current = null)} />
           {(!trabajando || !empty) && (
             <button
               className="send"
-              title={props.bloqueo ?? (props.running ? 'Enviar ya, en mitad del turno (Enter)' : 'Enviar (Enter)')}
+              title={props.bloqueo ?? (props.running ? 'Enviar sin parar al agente (Enter)' : 'Enviar (Enter)')}
               disabled={empty || busy || uploading > 0 || !!props.bloqueo}
               onClick={() => submit()}
             >

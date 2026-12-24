@@ -52,6 +52,10 @@ Este es el mapa:
   `turn_end`, que no la espera (cómo acabó un hilo se lee del `turn_end`, no del último evento). No dice quién:
   `compartida` si otro hilo trabajaba ahí, `hermit` si Hermit escribió o pudo escribir (la lista `escribiendo` de
   `server/index.ts`, y lo que guarda el Editor) y `fondo` si algo sigue.
+- Un mensaje a mitad del turno: cada adaptador dice cuándo lo lee su agente (`entrega`, obligatorio en `Adaptador`,
+  `server/agent.ts`), `sessions.ts` lo guarda en el evento `user` y el chat lo enseña debajo (`MensajeUsuario.tsx`) hasta que
+  lo lee o acaba el turno (`marcas`). Si no se sabe, `enviado`. Lo que Hermit guarda en cola (ACP) avisa con `leido` al salir
+  de ella. Las teclas del campo (Enter, Escape dos veces, ↑) se deciden en `web/src/composer-teclas.ts`.
 - Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
   datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
   ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video
