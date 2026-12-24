@@ -84,6 +84,7 @@ function Pagina() {
 }
 createRoot(document.getElementById('root')).render(<Pagina />)
 `
+const LETRA = join(import.meta.dirname, '../../skills/video-base/assets/fonts/variable/inter-latin.woff2')
 let navegador: Browser
 let js = ''
 let css = ''
@@ -121,7 +122,9 @@ async function abrir(events: AgentEvent[], { ancho = 420, como = '' } = {}): Pro
         body: `<!doctype html><style>${css} html, body, #root { height: 100%; } #root { display: flex; flex-direction: column; }</style><div id="root"></div>`
       })
     if (pathname.endsWith('/send')) return r.fulfill({ json: { ok: true } })
-    return pathname.endsWith('/historial') ? r.fulfill({ json: { events } }) : r.abort()
+    if (pathname.endsWith('/historial')) return r.fulfill({ json: { events } })
+    // La letra de la app, no la de cada computadora: lo que cabe depende de ella.
+    return pathname.endsWith('/inter-latin.woff2') ? r.fulfill({ path: LETRA }) : r.abort()
   })
   // tsx envuelve con `__name` las funciones con nombre, también las que se mandan a la página.
   await p.addInitScript('globalThis.__name = (f) => f')
@@ -135,6 +138,8 @@ async function abrir(events: AgentEvent[], { ancho = 420, como = '' } = {}): Pro
     })
   })
   await p.goto(`http://hermit.test/#${como}`)
+  const letra = await p.evaluate(() => document.fonts.load('400 14px Inter', 'Añadir').then((f) => f.length))
+  assert.ok(letra, 'la letra de la app no cargó')
   await p.addScriptTag({ content: js })
   await p.locator('.user-msg').first().waitFor()
   return p
@@ -271,10 +276,15 @@ test('los botones salen al pasar el ratón y con el teclado, sin mover ni tapar 
   for (const ancho of [320, 900]) {
     const p = await abrir([de('Hola'), empieza, texto('a', 'Una respuesta '.repeat(40)), acaba], { ancho })
     await p.mouse.move(1, 1)
+    // Dentro del chat, no de la ventana: si el texto no cabe, Playwright lo desplaza para poner el ratón encima.
     const cajas = () =>
-      p.evaluate(() =>
-        [...document.querySelectorAll('.bubble, .assistant')].map((e) => JSON.stringify(e.getBoundingClientRect()))
-      )
+      p.evaluate(() => {
+        const chat = document.querySelector('.timeline')!
+        return [...document.querySelectorAll('.bubble, .assistant')].map((e) => {
+          const { x, y, width, height } = e.getBoundingClientRect()
+          return [x, y + chat.scrollTop, width, height]
+        })
+      })
     const antes = await cajas()
     for (const [mensaje, suyos] of [
       ['.user-msg', '.msg-acciones'],
