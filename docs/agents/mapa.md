@@ -12,6 +12,8 @@ Este es el mapa:
   dejar el archivo a medias). Lo que pasa del tope lanza `ErrorHttp(413)`; un JSON mal escrito o con otra forma,
   `ErrorHttp(400)` con el campo. La ruta no los atrapa: `responderError` los contesta con su estado y lo demás sigue en
   500. No hay otra forma de leer un cuerpo: un test (`server/http.test.ts`) para la que va sin esquema, sin tope o a mano.
+- `server/servir.ts`: manda un archivo del disco, por tramos, con su tipo, su huella y su 304. Todo lo que manda archivos pasa
+  por ahí (`etapas.ts` lo vuelve a exportar).
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
   carga las skills y el CLAUDE.md del usuario. Lo traduce todo a `AgentEvent`, lo único que conoce la interfaz; otro
   proveedor sería otro adaptador que cumpla `AgentRun` (`server/agent.ts`).
