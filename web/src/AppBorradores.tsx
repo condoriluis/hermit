@@ -1,7 +1,7 @@
-import type { ComponentProps } from 'react'
+import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Card } from '../../shared/types'
 import { NewSession } from './AppNuevo'
-import { borradores, useBorrador, useOrdenBorradores } from './borradores'
+import { borradores, useBorrador, useCampo, useOrdenBorradores } from './borradores'
 import { Icon } from './Composer'
 
 /**
@@ -70,11 +70,39 @@ export function ListaBorradores({
   )
 }
 
-/** El inicio con su borrador: `NewSession` lee el texto en vivo (los enlaces, el formato escrito). */
+/** El campo de `Composer.tsx`: en el inicio solo hay uno. */
+const CAMPO = '.field[contenteditable]'
+
+/**
+ * El inicio con su borrador: `NewSession` lee el texto en vivo (los enlaces, el formato escrito). Si se siguió escribiendo en
+ * otra ventana, al volver a esta el inicio se abre de nuevo con lo último: seguir desde lo viejo lo borraría.
+ */
 export function InicioConBorrador({
   id,
   ...props
 }: Omit<ComponentProps<typeof NewSession>, 'draft' | 'onDraft'> & { id: string }) {
-  const draft = useBorrador(id)
-  return <NewSession {...props} draft={draft} onDraft={(d) => borradores.editar(id, d, props.card.id)} />
+  const draft = useCampo(id)
+  const [vez, setVez] = useState(0)
+  const enfocar = useRef(false)
+  useLayoutEffect(() => borradores.abrir(id), [id])
+  useEffect(() => {
+    const alVolver = () => {
+      const enElCampo = !!document.activeElement?.matches(CAMPO)
+      if (!borradores.traerAlCampo(id)) return
+      enfocar.current = enElCampo
+      setVez((n) => n + 1)
+    }
+    addEventListener('focus', alVolver)
+    return () => removeEventListener('focus', alVolver)
+  }, [id])
+  // El campo es otro: si el cursor estaba en él, sigue en él, al final.
+  useEffect(() => {
+    const el = enfocar.current && document.querySelector<HTMLElement>(CAMPO)
+    enfocar.current = false
+    if (!el) return
+    el.focus()
+    getSelection()?.selectAllChildren(el)
+    getSelection()?.collapseToEnd()
+  })
+  return <NewSession key={vez} {...props} draft={draft} onDraft={(d) => borradores.editar(id, d, props.card.id)} />
 }
