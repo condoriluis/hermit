@@ -24,11 +24,12 @@ export const toast = {
     toast.agregar('success', titulo, opciones)
   },
   error(titulo: string, opciones?: { descripcion?: string; duracion?: number }) {
-    toast.agregar('error', titulo, opciones)
+    return toast.agregar('error', titulo, opciones)
   },
   info(titulo: string, opciones?: { descripcion?: string; duracion?: number }) {
     toast.agregar('info', titulo, opciones)
   },
+  /** Devuelve su id, para quitarlo antes de tiempo (`quitar`). */
   agregar(tipo: ToastTipo, titulo: string, opciones?: { descripcion?: string; duracion?: number }) {
     const id = Math.random().toString(36).slice(2, 9)
     const duracion = opciones?.duracion ?? 3800
@@ -48,6 +49,7 @@ export const toast = {
         toast.quitar(id)
       }, duracion)
     }
+    return id
   },
   quitar(id: string) {
     toastsActivos = toastsActivos.filter((t) => t.id !== id)
