@@ -17,7 +17,7 @@ import {
   seriesDe,
   volverAOriginal
 } from '../skills.ts'
-import type { Contexto } from './tabla.ts'
+import type { Contexto } from './contexto.ts'
 
 /** Volver a la original (`TusCambios.tsx`): sin nada, toda la card; con `skill` y `archivo`, solo ese archivo. */
 const Original = z.object({ skill: z.string().optional(), archivo: z.string().optional() })

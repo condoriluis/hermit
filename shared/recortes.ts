@@ -679,6 +679,27 @@ export type RecortesDoc = {
   audioPistas?: Record<string, EstadoPistaAudio>
 }
 
+/** La edición que se ve en el Editor de clips: lo que se guarda, se deshace y se junta con la de otro. */
+export type SnapshotEdicion = {
+  ajustes: Record<string, AjusteClip>
+  orden: string[]
+  audios: PistaAudio[]
+  textos?: OverlayTexto[]
+  /** Las imágenes encima del video (Spec 15.J1). */
+  imagenes?: ImagenEncima[]
+  /** Los efectos encima del video (Spec 15.K1). */
+  efectos?: EfectoEncima[]
+  subtitulos?: SubtituloItem[]
+  subEstilo?: EstiloSubtitulo
+  formato?: FormatoVideo
+  exportar?: ExportPreset
+  pistaVideo?: EstadoPista
+  pistaAudio?: EstadoPista
+  audioPistas?: Record<string, EstadoPistaAudio>
+  /** La voz generada (`voces/*.json`, Spec 15.D): fuera de `recortes.json`, pero se deshace con lo demás. */
+  voces?: VocesProyecto
+}
+
 export type ClipRecorte = {
   nombre: string
   ruta: string
