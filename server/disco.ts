@@ -26,18 +26,32 @@ export const largo = (carpeta: string): string => realpathSync.native(carpeta)
  * Escribe un archivo entero de una vez: primero en un temporal y después lo cambia por el bueno. Si se corta a la mitad
  * (se apaga la computadora, se llena el disco), queda el archivo de antes, no uno a medias que ya no se puede leer.
  * La carpeta tiene que existir: la crea quien llama si puede faltar. Aquí no se crea a propósito, para que lo que
- * escribe tarde en una carpeta ya borrada (un hilo, un episodio) falle en vez de revivirla vacía.
+ * escribe tarde en una carpeta ya borrada (un hilo, un episodio) falle en vez de revivirla vacía. Si no puede escribir,
+ * lanza ese fallo y quita el temporal.
  */
 export function guardar(archivo: string, texto: string | Uint8Array) {
   const tmp = `${archivo}.tmp`
-  writeFileSync(tmp, texto)
   try {
-    renameSync(tmp, archivo)
-  } catch {
-    // Windows no deja reemplazar un archivo que otro programa tiene abierto (el antivirus, el indexador): va directo.
-    writeFileSync(archivo, texto)
-    rmSync(tmp, { force: true })
+    writeFileSync(tmp, texto)
+    try {
+      renameSync(tmp, archivo)
+      return
+    } catch {
+      // Windows no deja reemplazar un archivo que otro programa tiene abierto (el antivirus, el indexador): va directo.
+      writeFileSync(archivo, texto)
+    }
+  } catch (error) {
+    quitarTemporal(tmp)
+    throw error
   }
+  quitarTemporal(tmp)
+}
+
+/** Si no se deja quitar, no importa: lo que cuenta es si el archivo se escribió, y la próxima vez se reemplaza. */
+function quitarTemporal(tmp: string) {
+  try {
+    rmSync(tmp, { force: true })
+  } catch {}
 }
 
 const execFileP = promisify(execFile)
