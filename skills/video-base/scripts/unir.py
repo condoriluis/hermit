@@ -1490,18 +1490,34 @@ def _atempo_chain(vel: float) -> list[str]:
 GRUPOS_SALIDA = ("desvanecer",)
 
 
+def keyframes_de_bloque(kfs: list[dict], primero: bool, ultimo: bool) -> list[dict]:
+    """Los keyframes que suenan en una pieza de su clip, como `keyframesDeBloque`: las animaciones de inicio, solo en la
+    primera; las de salida, solo en la última; los sueltos, en todas."""
+    return [k for k in kfs if not k.get("grupo") or (ultimo if k["grupo"] in GRUPOS_SALIDA else primero)]
+
+
 def anclar_keyframes(kfs: list[dict], largo: float) -> list[dict]:
     """Los keyframes tal como suenan en una pieza de `largo` segundos, como `anclarKeyframes`: cada animación de salida
-    corrida para que su último keyframe caiga en el final de la pieza (sigue ahí si el clip se recorta), en milésimas.
-    Los demás quedan donde están; sin ninguna de salida, la misma lista."""
-    fin: dict = {}
+    corrida para que su último keyframe caiga en el final de la pieza (sigue ahí si el clip se recorta), y la que dura más
+    que la pieza, encogida a ella, en milésimas. Los sueltos quedan donde están; si nada se mueve, la misma lista."""
+    tramos: dict = {}
     for k in kfs:
-        g = k.get("grupo")
-        if g in GRUPOS_SALIDA:
-            fin[g] = max(fin.get(g, float(k["t"])), float(k["t"]))
-    if not fin:
+        g, t = k.get("grupo"), float(k["t"])
+        if g:
+            a, b = tramos.get(g, (t, t))
+            tramos[g] = (min(a, t), max(b, t))
+    tramos = {g: (a, b) for g, (a, b) in tramos.items() if g in GRUPOS_SALIDA or b > largo}
+    if not tramos:
         return kfs
-    return [{**k, "t": round(float(k["t"]) + largo - fin[k["grupo"]], 3)} if k.get("grupo") in fin else k for k in kfs]
+
+    def en(k: dict) -> float:
+        a, b = tramos[k["grupo"]]
+        t = float(k["t"])
+        if k["grupo"] in GRUPOS_SALIDA:
+            return largo - (b - t) * min(1.0, largo / max(b - a, 0.001))
+        return t * largo / b
+
+    return [{**k, "t": round(en(k), 3)} if k.get("grupo") in tramos else k for k in kfs]
 
 
 def _kf_expr(kfs: list[dict], key: str, default: float, tiempo: str = "t") -> str:
@@ -4398,7 +4414,7 @@ def main() -> None:
     piezas_meta = []
     silencio_global = bool(pista_audio.get("silenciada"))
     oculto_global = bool(pista_video.get("oculta"))
-    for p in piezas:
+    for pi, p in enumerate(piezas):
         c = clips[p["clip"]]
         cid = p["cid"]
         clips_final.append(tts[c.stem]["mp4"] if (cid == c.stem and c.stem in tts) else c)
@@ -4420,7 +4436,8 @@ def main() -> None:
             "congelarEn": r.get("congelarEn"),
             "crop": r.get("crop"),
             "color": r.get("color"),
-            "keyframes": r.get("keyframes"),
+            "keyframes": keyframes_de_bloque(r.get("keyframes") or [], pi == 0 or piezas[pi - 1]["cid"] != cid,
+                                             pi == len(piezas) - 1 or piezas[pi + 1]["cid"] != cid),
             "videoOculto": oculto_global,
             **({"imagen": True} if es_imagen(c) else {}),
         })

@@ -37,10 +37,13 @@ import type {
 } from './RecortesClip'
 import {
   ajusteBase,
+  ANIMACIONES_CLIP,
   ANIMACIONES_TEXTO,
+  animacionesQueChocan,
   audioAlInsertar,
   CURVAS_ANIM,
   capaCambiada,
+  duracionAnimacion,
   duracionTransicion,
   durPista,
   FUENTES_TEXTO,
@@ -57,13 +60,19 @@ import {
   type EstadoPistaAudio,
   type MedioImportado,
   type ParamsTransicion,
+  type GrupoAnimacion,
+  type KeyframeTransform,
+  largoDeAnimacion,
   type PistaAudio,
   type PlantillaTexto,
   type TipoFuente
 } from '../../shared/recortes'
 import {
+  type CambioAnimacion,
   type CambioTransicion,
+  conAnimacion,
   conTransicion,
+  MIN_ANIMACION,
   cortarAudioEnEdicion,
   editarCapa,
   enlazarAudioEnEdicion,
@@ -3197,12 +3206,28 @@ export function Editor(props: PropsDeVideo) {
                   ...m2,
                   [clipNombreSel]: { ...(m2[clipNombreSel] ?? ajSel), ...patch }
                 }))
-              const kfs = [...(ajSel.keyframes ?? [])].sort((a, b) => a.t - b.t)
+              const animar = (id: GrupoAnimacion, cambio: CambioAnimacion, arrastrando = false) => {
+                const largo = largoDeAnimacion(recPos?.eff ?? [], clipNombreSel, id)
+                if (largo === undefined) return
+                const con = (m2: Record<string, Ajuste>) => {
+                  const antes = m2[clipNombreSel] ?? ajSel
+                  const nuevo = conAnimacion(antes, id, largo, cambio)
+                  return nuevo === antes ? m2 : { ...m2, [clipNombreSel]: nuevo }
+                }
+                if (arrastrando) rec.arrastreMover((p) => ({ ...p, ajustes: con(p.ajustes) }))
+                else ponAjustes(con)
+              }
+              // Solo los sueltos: los de una animación se cambian y se quitan juntos, en «Animación».
+              const kfs = (ajSel.keyframes ?? []).filter((k) => !k.grupo).sort((a, b) => a.t - b.t)
+              const ponKfs = (sueltos: KeyframeTransform[]) => {
+                const deAnimacion = (ajSel.keyframes ?? []).filter((k) => k.grupo)
+                setClipAj({ keyframes: [...deAnimacion, ...sueltos].sort((a, b) => a.t - b.t) })
+              }
               const kfAct = kfTiempoSel !== null ? kfs.find((k) => Math.abs(k.t - kfTiempoSel) < 0.02) : kfs[0]
               const upKf = (patch: Record<string, number>) => {
                 if (!kfAct) return
                 const nextKfs = kfs.map((k) => (Math.abs(k.t - kfAct.t) < 0.02 ? { ...k, ...patch } : k))
-                setClipAj({ keyframes: nextKfs })
+                ponKfs(nextKfs)
               }
               const fmtAct = rec.formato ?? 'vertical'
               const cropAct = ajSel.crop ?? { x: 0, y: 0, w: 1, h: 1 }
@@ -3451,6 +3476,17 @@ export function Editor(props: PropsDeVideo) {
                       })()}
                     </div>
 
+                    {bloqueSel && (
+                      <AnimacionesDeClip
+                        key={clipNombreSel}
+                        keyframes={ajSel.keyframes}
+                        largoDe={(id) => largoDeAnimacion(recPos?.eff ?? [], clipNombreSel, id) ?? 0}
+                        cambiar={animar}
+                        alAgarrar={rec.arrastreInicio}
+                        alSoltar={rec.arrastreFin}
+                      />
+                    )}
+
                     <div className="rec-seccion">
                       <div className="rec-campo-fila">
                         <span className="muted">Keyframes</span>
@@ -3479,7 +3515,7 @@ export function Editor(props: PropsDeVideo) {
                                 col0.intensidad ??
                                 (col0.filtro && col0.filtro !== 'ninguno' ? 0.7 : 0)
                             }
-                            setClipAj({ keyframes: [...kfs, nuevo].sort((a, b) => a.t - b.t) })
+                            ponKfs([...kfs, nuevo])
                             setKfTiempoSel(nuevo.t)
                           }}
                         >
@@ -3629,7 +3665,7 @@ export function Editor(props: PropsDeVideo) {
                                 type="button"
                                 className="ghost small"
                                 onClick={() => {
-                                  setClipAj({ keyframes: kfs.filter((k) => Math.abs(k.t - kfAct.t) >= 0.02) })
+                                  ponKfs(kfs.filter((k) => Math.abs(k.t - kfAct.t) >= 0.02))
                                   setKfTiempoSel(null)
                                 }}
                               >
@@ -4423,6 +4459,106 @@ const DIRECCIONES: Record<DirTransicion, string> = {
 }
 const SENTIDOS: Partial<Record<DirTransicion, string>> = { derecha: 'Horario', izquierda: 'Antihorario' }
 
+/** Agarrar un deslizador: `arrastrando` mientras el puntero no se suelta, para que todo el arrastre sea un solo paso de
+ *  deshacer. Con el teclado no se agarra: cada tecla es un paso. */
+function useAgarre(alAgarrar: () => void, alSoltar: () => void) {
+  const arrastrando = useRef(false)
+  const agarrar = () => {
+    if (arrastrando.current) return
+    arrastrando.current = true
+    alAgarrar()
+    // En la ventana: el puntero se suelta también fuera del deslizador, o cuando ya se eligió otra cosa.
+    const soltar = () => {
+      removeEventListener('pointerup', soltar)
+      removeEventListener('pointercancel', soltar)
+      arrastrando.current = false
+      alSoltar()
+    }
+    addEventListener('pointerup', soltar)
+    addEventListener('pointercancel', soltar)
+  }
+  return { arrastrando, agarrar }
+}
+
+const PASO_ANIMACION = 0.05
+
+/**
+ * «Animación» en el Inspector de un clip (Spec 22.E2): las de `ANIMACIONES_CLIP`, que se ponen y se quitan con un clic, y
+ * lo que dura cada una puesta, hasta el largo del bloque donde suena (`largoDe`). Si alguna choca con otra, lo dice.
+ */
+function AnimacionesDeClip({
+  keyframes,
+  largoDe,
+  cambiar,
+  alAgarrar,
+  alSoltar
+}: {
+  keyframes?: KeyframeTransform[]
+  largoDe: (id: GrupoAnimacion) => number
+  cambiar: (id: GrupoAnimacion, cambio: CambioAnimacion, arrastrando?: boolean) => void
+  alAgarrar: () => void
+  alSoltar: () => void
+}) {
+  const { arrastrando, agarrar } = useAgarre(alAgarrar, alSoltar)
+  const todas = ANIMACIONES_CLIP.map((a) => ({ ...a, puesta: duracionAnimacion(keyframes, a.id, largoDe(a.id)) }))
+  const nombre = (id: GrupoAnimacion) => ANIMACIONES_CLIP.find((a) => a.id === id)?.nombre
+  const choca = todas.filter((a) => a.puesta !== undefined && animacionesQueChocan(a.id).length)
+  return (
+    <div className="rec-seccion">
+      <span className="muted">Animación</span>
+      {/* biome-ignore lint/a11y/useSemanticElements: la rejilla se ve como los demás campos del Inspector */}
+      <div className="anim-opciones" role="group" aria-label="Animación del clip">
+        {todas.map(({ id, nombre: n, puesta }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={puesta !== undefined}
+            className={`entrada-opcion ${puesta !== undefined ? 'activa' : ''}`}
+            onClick={() => cambiar(id, { quitar: puesta !== undefined })}
+          >
+            <span className={`entrada-previa anim-previa previa-anim-${id}`} aria-hidden="true" />
+            <span>{n}</span>
+          </button>
+        ))}
+      </div>
+      {choca.map(({ id, nombre: n }) => (
+        <span key={id} className="muted small">
+          {n} no se suma a{' '}
+          {animacionesQueChocan(id)
+            .map(nombre)
+            .join(', ')
+            .replace(/, ([^,]*)$/, ' ni $1')}
+          : elegir una quita la otra.
+        </span>
+      ))}
+      {todas.map(({ id, nombre: n, puesta }) => {
+        if (puesta === undefined) return null
+        // El último paso pasa del largo del bloque y `conAnimacion` lo deja en él: así se llega justo al final.
+        const pasos = Math.ceil((largoDe(id) - MIN_ANIMACION) / PASO_ANIMACION - 1e-6)
+        return (
+          <label key={id} className="rec-campo">
+            <span className="rec-campo-fila">
+              <span className="muted">Duración de {n}</span>
+              <b>{conComa(puesta)} s</b>
+            </span>
+            <input
+              type="range"
+              min={MIN_ANIMACION}
+              max={Number((MIN_ANIMACION + pasos * PASO_ANIMACION).toFixed(2))}
+              step={PASO_ANIMACION}
+              value={puesta}
+              aria-label={`Duración de ${n}`}
+              aria-valuetext={`${conComa(puesta)} s`}
+              onPointerDown={agarrar}
+              onChange={(e) => cambiar(id, { dur: Number(e.target.value) }, arrastrando.current)}
+            />
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
 /**
  * Los controles de la transición de una unión (Spec 22.D3): lo que dura y solo los ajustes que su tipo lleva
  * (`PARAMS_TRANSICION`). Arrastrar un deslizador es un solo paso de deshacer; con el teclado, uno por tecla.
@@ -4442,22 +4578,8 @@ function AjustesTransicion({
   alAgarrar: () => void
   alSoltar: () => void
 }) {
-  const arrastrando = useRef(false)
+  const { arrastrando, agarrar } = useAgarre(alAgarrar, alSoltar)
   const base = PARAMS_TRANSICION[tipo]
-  const agarrar = () => {
-    if (arrastrando.current) return
-    arrastrando.current = true
-    alAgarrar()
-    // En la ventana: el puntero se suelta también fuera del deslizador, o cuando ya se eligió otra cosa.
-    const soltar = () => {
-      removeEventListener('pointerup', soltar)
-      removeEventListener('pointercancel', soltar)
-      arrastrando.current = false
-      alSoltar()
-    }
-    addEventListener('pointerup', soltar)
-    addEventListener('pointercancel', soltar)
-  }
   const deslizador = (
     nombre: string,
     dice: string,

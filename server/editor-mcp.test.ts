@@ -9,7 +9,9 @@ import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { hacerProyecto, servirEditor } from '../scripts/editor-de-prueba.ts'
 import {
+  ANIMACIONES_CLIP,
   CURVAS_ANIM,
+  keyframesDeAnimacion,
   PARAMS_TRANSICION,
   RANGOS_IMAGEN,
   RANGOS_KEYFRAME,
@@ -108,6 +110,12 @@ test('las herramientas del MCP editor llegan a la API del Editor', { skip: !hayF
   rmSync(join(proyecto, 'logo.png'))
   assert.deepEqual((await llamar('timeline_leer', {})).imagenes, [{ ...imagen, falta: true }])
 
+  // Una animación de clip llega igual, y una que no vale vuelve con las que hay (22.E2).
+  const animar = (animacion: string) => ({ accion: { tipo: 'setAnimation', clipId: 'esc-01', animacion } })
+  assert.equal((await llamar('timeline_acciones', animar('golpe'))).resultados[0].cambiado, true)
+  assert.deepEqual(guardado().keyframes, keyframesDeAnimacion('golpe', 3))
+  assert.match(await texto('timeline_acciones', animar('rebote')), /acercar, alejar, golpe/)
+
   assert.ok('estado' in (await llamar('timeline_estado', {})))
   assert.ok(
     pedidos.every((p) => / \/api\/recortes\//.test(p)),
@@ -115,7 +123,7 @@ test('las herramientas del MCP editor llegan a la API del Editor', { skip: !hayF
   )
 })
 
-test('`timeline_acciones` dice qué transiciones hay y qué ajustes lleva cada una', () => {
+test('`timeline_acciones` dice qué transiciones y animaciones hay y qué lleva cada una', () => {
   const pedido = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
   const r = spawnSync(process.execPath, [join(import.meta.dirname, 'editor', 'mcp.mjs')], {
     input: `${pedido}\n`,
@@ -126,6 +134,8 @@ test('`timeline_acciones` dice qué transiciones hay y qué ajustes lleva cada u
   for (const accion of ['split', 'setTransition'])
     assert.match(dice, new RegExp(`\`${accion}\` \\{[^}]*transicionParams\\?`), accion)
   for (const [id, nombre] of TRANSICIONES_MENU) assert.ok(dice.includes(`«${id}» (${nombre}`), id)
+  assert.match(dice, /`setAnimation` \{clipId, animacion, dur\?, quitar\?\}/)
+  for (const { id, nombre } of ANIMACIONES_CLIP) assert.ok(dice.includes(`«${id}» (${nombre}`), id)
   for (const { id } of CURVAS_ANIM) assert.ok(dice.includes(`«${id}»`), id)
   for (const dir of PARAMS_TRANSICION.empuje.dirs ?? []) assert.ok(dice.includes(`«${dir}»`), dir)
 })
