@@ -19,8 +19,8 @@ import { duracionAudio } from '../medios.ts'
 /**
  * Lo que se dice en los clips de un proyecto: la voz generada (`voces/` y lo que suena en cada
  * `revision/<nombre>-voz.mp4`), lo que oyó `unir.py` en los demás (`revision/transcripcion-clips.json`), y la pista de
- * subtítulos y el corte automático que salen de ahí. Regenerar una línea sigue con el export y las rutas, en
- * `server/recortes.ts`, que este archivo nunca importa.
+ * subtítulos y el corte automático que salen de ahí. Regenerar una línea está en `regenerar.ts`, y las rutas,
+ * en `rutas-voz.ts`. Este archivo nunca importa a ninguno de los dos.
  */
 
 type Clip = ClipRecorte
