@@ -335,6 +335,25 @@ def texto_guion(raiz: Path) -> str:
     return " ".join(lineas)
 
 
+def segmentos_de(voz: Path, cache: Path, transcribir, reloj: Reloj | None = None) -> list[dict]:
+    """
+    Los segmentos de la voz: los de `cache` si es más nueva que ella, o los de `transcribir` (el de hermit.py), que quedan
+    en `cache`. Una caché dañada, de una escritura que se cortó, se hace otra vez.
+    """
+    segmentos = None
+    if cache.exists() and cache.stat().st_mtime >= voz.stat().st_mtime:
+        try:
+            segmentos = json.loads(cache.read_text(encoding="utf-8"))
+            if reloj:
+                reloj.nota("transcripcion", "la de antes, la voz no cambió")
+        except ValueError:
+            print("  la transcripción de antes está dañada: se hace otra vez", flush=True)
+    if segmentos is None:
+        segmentos = transcribir(voz).get("segmentos", [])
+        guardar_json(cache, segmentos, salto=False)
+    return segmentos
+
+
 def tiempos_de_escenas(escenas: list[dict], segmentos: list[dict], total: float, de: str = "escenas.json") -> list[dict]:
     """
     El segundo en que entra cada escena, según lo que la voz dijo de verdad: las palabras de la transcripción

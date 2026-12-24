@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from comun import MODELOS, proceso, hermit, turno_youtube, wav16k  # noqa: E402
-from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
+from disco import entera, guardar_json  # noqa: E402  comun.py deja video-base en sys.path
 
 YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})")
 # Donde dejan sus fuentes los episodios: los vecinos de este (la carpeta de trabajo de la card; se corre en la raíz del
@@ -56,17 +56,6 @@ def copias(vid: str, carpeta: Path) -> list[Path]:
                 if f.read(len(marca)) == marca:
                     halladas.append(d)
     return halladas
-
-
-def entera(transcripcion: Path) -> bool:
-    """Si está y se puede leer: una escritura cortada pudo dejarla a medias."""
-    if not transcripcion.exists():
-        return False
-    try:
-        json.loads(transcripcion.read_text(encoding="utf8"))
-    except ValueError:
-        return False
-    return True
 
 
 def enlazar(origen: Path, carpeta: Path, archivos: tuple[str, ...]) -> None:
