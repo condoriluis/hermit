@@ -1269,3 +1269,36 @@ test('22.D2: un video llena el cuadro como en el export: su recorte, `scale` has
           assert.ok(Math.abs(v - da[j]) < 1e-6, `${vw}×${vh} en ${w}×${h}: ${da} ≠ ${esperado}`)
       }
 })
+
+test('22.D3: tocar una unión cambia la huella de las uniones y no la de los tramos: el monitor se queda y se repinta', () => {
+  const clips = ['esc-01', 'esc-02', 'esc-03'].map((n) => clip(n, 4))
+  const de = (a: Partial<AjusteClip>) => {
+    const ajustes = { 'esc-01': { transicion: 'latigazo', transicionDur: 0.6, ...a } }
+    return motor.huellasDe(programaDe(calcularPosiciones(clips, ajustes), ajustes, (c) => c.ruta))
+  }
+  const antes = de({})
+  // El mismo programa armado otra vez: nada que pintar.
+  assert.deepEqual(de({}), antes)
+  const cambios: Partial<AjusteClip>[] = [
+    { transicion: 'giro' },
+    { transicion: '', transicionDur: undefined },
+    { transicionDur: 0.9 },
+    { transicionParams: { dir: 'arriba' } },
+    { transicionParams: { curva: 'lineal' } },
+    { transicionParams: { fuerza: 0.8 } }
+  ]
+  for (const c of cambios) {
+    const dice = JSON.stringify(c)
+    assert.equal(de(c).tramos, antes.tramos, dice)
+    assert.notEqual(de(c).uniones, antes.uniones, dice)
+  }
+  // Recortar un clip sí cambia lo que suena.
+  assert.notEqual(de({ desde: 1 }).tramos, antes.tramos)
+})
+
+test('22.D3: los ajustes de un clip que aún no se tocó traen su transición entera, y una copia, su fuente', () => {
+  const union = { transicion: 'giro', transicionDur: 0.9, transicionParams: { fuerza: 0.8 } }
+  const cortes = [{ t: 2, transicion: 'zoom', transicionDur: 0.7 }]
+  const aj = motor.ajusteDeClip({ ...clip('esc-01~c1', 4), ...union, cortes, fuente: 'esc-01', mtime: 1, voz: 'v.mp4' })
+  assert.deepEqual(aj, { ...ajusteBase(), hasta: 4, ...union, cortes, fuente: 'esc-01' })
+})
