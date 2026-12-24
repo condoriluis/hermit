@@ -34,7 +34,7 @@ import {
 import { aLaPapelera, guardar as guardarArchivo, huella } from '../disco.ts'
 import { escribir as ponerVariable, leer } from '../opciones.ts'
 import { permite } from '../permisos.ts'
-import { folderOf, servir, videosDe } from '../etapas.ts'
+import { folderOf, servir, videosDe, videosPorPartes } from '../etapas.ts'
 import type { Sessions } from '../sessions.ts'
 import { cuerpo as body, json } from '../http.ts'
 import { montarNube, nubeAlDia } from './cloudflare.ts'
@@ -76,7 +76,7 @@ import { codexModels } from '../codex.ts'
 import { redactarOpenCode } from '../opencode.ts'
 import { redactarCodexYoutube } from '../youtube-redactor.ts'
 import { NOMBRE_AGENTE } from '../../shared/providers.ts'
-import { tamanoDelVideo } from '../medios.ts'
+import { tamanoRapido } from '../cabecera-mp4.ts'
 
 /**
  * Publicar en redes: los videos verticales terminados de cada estilo se programan en las redes, uno por hueco del
@@ -91,6 +91,8 @@ import { tamanoDelVideo } from '../medios.ts'
 /** Lo más pronto que se programa: las redes piden un margen. */
 const MARGEN = 20 * 60000
 const DIA = 24 * 3600000
+/** Lo que espera la limpieza de lo que ya salió: lee un trozo de cada video, y al abrir Hermit estorba a las galerías. */
+const TRAS_ARRANCAR = 60000
 /** Del mismo episodio, de preferencia no más de 2 videos cada 3 días (ver `enOrden`). */
 const MISMO = { cuantos: 2, dias: 3 }
 /** La carpeta de un video, la de su hilo: lo de antes de su `out/`. */
@@ -232,10 +234,13 @@ export function redes(
   // Si redes.json no se puede leer, no se sigue en blanco: todo saldría como sin programar, y se programaría otra vez lo
   // que ya estaba. Nada se programa ni se guarda (el archivo queda como está) hasta que se arregle y se reinicie.
   let roto = ''
+  // El texto de redes.json al arrancar, para saber si lo leído ya difiere de lo que hay en el disco (`escrito`).
+  let enDisco = ''
   try {
     // Solo lo que se usa: lo de antes (el ritmo de cada red y `sinTexto`, del automático) se queda fuera y desaparece al
     // guardar.
-    const viejo = existsSync(archivo) ? JSON.parse(readFileSync(archivo, 'utf8')) : {}
+    if (existsSync(archivo)) enDisco = readFileSync(archivo, 'utf8')
+    const viejo = existsSync(archivo) ? JSON.parse(enDisco) : {}
     const { ritmo, cuentas, fotos, estilos, publicaciones } = viejo
     datos = {
       ritmo: ritmoGuardado(ritmo),
@@ -298,14 +303,16 @@ export function redes(
   const iniciando = new Set<string>()
   // Los destinos que cerraron la sesión: su cola espera hasta que se vuelvan a conectar.
   const sinSesion = new Set<string>()
+  // Cuándo cerró la sesión la propia red al subir. Si aun así su cuenta se ve conectada (al canal de YouTube le falta un
+  // permiso), se reintenta a lo más una vez por minuto: cada intento avisa, y el aviso vuelve a mirar las redes.
+  const rechazo = new Map<string, number>()
   /** Los destinos a los que se puede programar: cada cuenta de TikTok con sesión, cada página de Facebook y cada red de una sola cuenta con la suya. */
 
   // Los posts y los comentarios de Facebook van aparte. Con `datos` ya leído: aquí ya no se cambia por otro.
   const publicacionesFb = publicacionesFacebook(app, {
     datos,
     guardar,
-    avisar,
-    aviso,
+    avisarCambio,
     destinos,
     hueco,
     enFecha,
@@ -399,13 +406,47 @@ export function redes(
   // se avisa una vez de cómo quedó (`acabar`). Lo que la cola sube sola, al entrar en el calendario de su red, no avisa.
   let tanda: Set<string> | null = null
 
-  /** Guarda, y avisa a la interfaz: los videos de un estilo se vuelven a leer y la barra lateral sabe qué falló. */
-  function guardar() {
-    if (!roto) {
+  /**
+   * Lo que se compara para saber si `datos` cambió. Las fotos de `fotos` van sin su firma: la red da otra en cada consulta
+   * para la misma foto. La nueva se usa ya, y llega al disco con el siguiente cambio.
+   */
+  const contenido = () =>
+    JSON.stringify({ ...datos, fotos: Object.entries(datos.fotos).map(([red, url]) => [red, url?.split('?')[0]]) })
+  /** El `contenido` que hay en el disco. Vacío si al leerlo se corrigió algo: el primer `guardar` lo escribe. */
+  let escrito = enDisco === JSON.stringify(datos, null, 1) ? contenido() : ''
+  /** Lo último que sabe la interfaz. `aviso` queda sin definir hasta que alguien lo pide o se manda. */
+  const avisado: { datos: string; posts: string; aviso?: string } = {
+    datos: escrito,
+    posts: JSON.stringify(publicacionesFb.posts())
+  }
+
+  /** Guarda redes.json, si cambió, y avisa a la interfaz (`avisarCambio`). `foto`: la de una cuenta que acaba de llegar. */
+  function guardar(foto?: { red: RedId; cuenta: string; url: string }) {
+    const ahora = contenido()
+    if (!roto && ahora !== escrito) {
       mkdirSync(dirname(archivo), { recursive: true })
       guardarArchivo(archivo, JSON.stringify(datos, null, 1))
+      escrito = ahora
     }
-    avisar({ type: 'redes', aviso: aviso() })
+    avisarCambio(foto)
+  }
+
+  /**
+   * Avisa a la interfaz solo si cambió algo de lo que enseña: `datos`, lo que pide atención (`aviso`, que también mira las
+   * sesiones y los archivos) o los posts de la nube. La interfaz contesta a cada aviso volviendo a pedirlo todo: avisar sin
+   * un cambio la deja pidiendo sin fin.
+   */
+  function avisarCambio(foto?: { red: RedId; cuenta: string; url: string }) {
+    const atencion = aviso()
+    const ahora = {
+      datos: contenido(),
+      posts: JSON.stringify(publicacionesFb.posts()),
+      aviso: JSON.stringify(atencion)
+    }
+    avisado.aviso ??= ahora.aviso
+    if (ahora.datos === avisado.datos && ahora.posts === avisado.posts && ahora.aviso === avisado.aviso) return
+    Object.assign(avisado, ahora)
+    avisar({ type: 'redes', aviso: atencion, ...(foto ? { foto } : {}) })
   }
 
   /** Lo que pide atención, para la barra lateral y Opciones → Redes. */
@@ -612,7 +653,7 @@ export function redes(
     if (!formas.has(clave))
       formas.set(
         clave,
-        tamanoDelVideo(ruta).then(
+        tamanoRapido(ruta).then(
           ({ w, h }) => {
             const f: FormaVideo | null =
               !w || !h ? null : h > w ? 'vertical' : w / h <= 1.02 ? 'cuadrado' : 'horizontal'
@@ -922,6 +963,7 @@ export function redes(
             // No es un fallo del video: vuelve a la cola, y el destino espera a que la cuenta se vuelva a conectar.
             p.estado = 'cola'
             sinSesion.add(k)
+            rechazo.set(k, Date.now())
           } else {
             p.estado = 'error'
             p.error = primeraLinea(e)
@@ -984,14 +1026,17 @@ export function redes(
   setInterval(() => {
     if (roto) return
     seguir()
-    sincronizar().catch((e) => console.error('redes:', primeraLinea(e)))
+    // `guardar`, por lo que cambia solo con el tiempo: una hora que pasó y tomó otro hueco (`siguiente`).
+    sincronizar()
+      .then(() => guardar())
+      .catch((e) => console.error('redes:', primeraLinea(e)))
   }, 3 * 60000)
 
   /**
    * Libera espacio en las carpetas de video que ya salieron: cuando todos los videos verticales de una carpeta (de primer
    * nivel dentro del `cwd` de su estilo) están programados o publicados en todas las redes conectadas, borra de ella lo
-   * que se rehace solo (`regenerables`). Nunca con un agente trabajando en ese estilo. Corre al programar y al arrancar,
-   * una vuelta detrás de otra.
+   * que se rehace solo (`regenerables`). Nunca con un agente trabajando en ese estilo. Corre al programar y pasado el
+   * arranque (`TRAS_ARRANCAR`), una vuelta detrás de otra.
    */
   let limpieza = Promise.resolve()
   function limpiar(card: Card) {
@@ -1022,6 +1067,8 @@ export function redes(
   async function liberar(card: Card) {
     const ds = destinos()
     if (roto || !ds.length || !esDeVideo(card) || trabajaEn(card)) return
+    // Deja leídos los videos sin detener el servidor; la lista que vale se saca después, de una vez.
+    await videosPorPartes(card, sessions)
     const cwd = resolve(card.cwd)
     const carpetas = new Map<string, string[]>()
     for (const v of await verticalesDe(card)) {
@@ -1051,8 +1098,8 @@ export function redes(
   }
 
   seguir()
-  // Lo que ya estaba programado de antes.
-  for (const card of cards()) limpiar(card)
+  // Lo que ya estaba programado de antes, con lo que haya en ese momento. Si Hermit se cierra antes, le toca al siguiente.
+  setTimeout(() => cards().forEach(limpiar), TRAS_ARRANCAR).unref()
 
   /** Si hay algo de redes a medias que un reinicio cortaría, por qué: «Reiniciar backend» espera a que termine. */
   function ocupado(): string | null {
@@ -1081,7 +1128,11 @@ export function redes(
       return json(res, 403, { error: 'Facebook es solo del creador de Hermit.' })
 
     // Lo que pide atención, para la barra lateral. También con redes.json dañado: eso es lo primero que hay que ver.
-    if (path === '/api/redes/aviso' && !post) return json(res, 200, aviso())
+    if (path === '/api/redes/aviso' && !post) {
+      const atencion = aviso()
+      avisado.aviso ??= JSON.stringify(atencion)
+      return json(res, 200, atencion)
+    }
     // La captura de un fallo, para verla desde su error. Solo sirve lo de `data/redes/fallos`.
     const f = /^\/api\/redes\/fallos\/([\w-]+\.png)$/.exec(path)
     if (f && !post) {
@@ -1125,8 +1176,7 @@ export function redes(
                   ? (url) => {
                       if (d.cuenta && d.cuenta.foto !== url) {
                         d.cuenta.foto = url
-                        guardar()
-                        avisar({ type: 'redes', aviso: aviso(), foto: { red: d.red.id, cuenta: d.cuenta.id, url } })
+                        guardar({ red: d.red.id, cuenta: d.cuenta.id, url })
                       }
                     }
                   : undefined
@@ -1136,9 +1186,10 @@ export function redes(
             sesiones.set(k, s)
             // Las páginas de Facebook las trae la cuenta: se guardan (con su ritmo) para que sean destinos.
             if (d.red.id === 'facebook' && s.paginas) sincronizarPaginas(s.paginas)
+            if (!s.cuenta) rechazo.delete(k)
             if (s.cuenta) {
               // Volvió la sesión: su cola sigue. El nombre es el último que se vio (con la sesión caída se conserva).
-              sinSesion.delete(k)
+              if (Date.now() - (rechazo.get(k) ?? 0) >= 60000) sinSesion.delete(k)
               // En Facebook el nombre de la cuenta es el del usuario, no el de la página: la página conserva el suyo.
               if (d.cuenta && d.red.id !== 'facebook') {
                 d.cuenta.nombre = s.cuenta
@@ -1168,8 +1219,9 @@ export function redes(
           } catch {}
         })
       )
-      guardar()
+      // Primero las colas, que cambian la hora que ya pasó: así todo va en el mismo guardado.
       seguir()
+      guardar()
       // Si la página de la app de una cuenta ya está en Google (el servidor se reinició mientras conectabas), se lleva a Edge.
       for (const d of todos) {
         if (!d.red.login || !deLaApp(d.cuenta?.id)) continue
@@ -1418,6 +1470,7 @@ export function redes(
     if (red?.login && post && que === 'conectar') {
       const cid = await cuentaPedida()
       const k = `tiktok:${cid}`
+      rechazo.delete(k)
       const login = red.login
       const ctx = await navegador(app, login, cid)
       if (!ctx.pages().some((p) => p.url().startsWith(login)))

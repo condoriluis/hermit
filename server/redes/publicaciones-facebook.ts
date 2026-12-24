@@ -5,7 +5,7 @@ import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { primeraLinea } from '../../shared/errores.ts'
 import { fechaRitmo } from '../../shared/ritmo.ts'
-import type { AvisoRedes, BorradorFB, Cuenta, ServerPush } from '../../shared/types.ts'
+import type { BorradorFB, Cuenta } from '../../shared/types.ts'
 import { guardar as guardarArchivo } from '../disco.ts'
 import { servir } from '../etapas.ts'
 import { bytes, cuerpo as body, json } from '../http.ts'
@@ -108,10 +108,10 @@ function apuntar(hilo: string, hecho: Hecho) {
 /** Lo que pone `index.ts`. */
 interface Redes<D> {
   datos: { facebook: { paginas: Cuenta[]; borradores: BorradorFB[]; papelera: BorradorFB[] } }
-  /** Escribe `redes.json` y avisa a la interfaz. */
+  /** Escribe `redes.json`, si cambió, y avisa a la interfaz. */
   guardar: () => void
-  avisar: (msg: ServerPush) => void
-  aviso: () => AvisoRedes
+  /** Avisa a la interfaz si cambió algo de lo que enseña, los posts incluidos. */
+  avisarCambio: () => void
   destinos: () => D[]
   /** El primer hueco libre de un destino; con `posts`, el del ritmo de sus posts. */
   hueco: (d: D, tomados?: Set<string>, posts?: boolean) => string
@@ -122,7 +122,7 @@ interface Redes<D> {
 
 export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuenta }>(
   app: string,
-  { datos, guardar, avisar, aviso, destinos, hueco, enFecha, miniatura, previa }: Redes<D>
+  { datos, guardar, avisarCambio, destinos, hueco, enFecha, miniatura, previa }: Redes<D>
 ) {
   // Las fotos de Facebook, por su `ref`: la que se eligió (`local-…`), que sube a la nube al programar, y la copia de cada post, para
   // que su tarjeta no espere a la nube y siga viéndose después de publicarse.
@@ -188,8 +188,9 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
     try {
       await traerPostsFb()
     } catch {
-      /* sin nube o sin Facebook: los posts simplemente no cuentan todavía */
+      return /* sin nube o sin Facebook: los posts simplemente no cuentan todavía */
     }
+    avisarCambio()
   }
 
   // Programar va de uno en uno: el segundo de dos clics seguidos ya encuentra lo que dejó el primero.
@@ -363,6 +364,7 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       try {
         const lista = await nube<Parameters<typeof aPostsFb>[0]>('/fb/posts')
         postsFb = aPostsFb(lista)
+        avisarCambio()
         return json(res, 200, lista)
       } catch (err) {
         return json(res, 502, { error: primeraLinea(err) })
@@ -431,6 +433,7 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
         }
         return ''
       })
+      avisarCambio()
       return error ? json(res, 502, { error }) : json(res, 200, { ok: true, ref })
     }
     const postFb = /^\/api\/redes\/facebook\/posts\/([\w-]+)$/.exec(path)
@@ -438,6 +441,7 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       try {
         await nube(`/fb/posts/${postFb[1]}`, { method: 'DELETE' })
         postsFb = postsFb.filter((p) => p.ref !== postFb[1])
+        avisarCambio()
         return json(res, 200, { ok: true })
       } catch (err) {
         return json(res, 502, { error: primeraLinea(err) })
@@ -484,7 +488,6 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
         (a, b2) => b2.creado - a.creado
       )
       guardar()
-      avisar({ type: 'redes', aviso: aviso() })
       return json(res, 200, { ok: true, borrador })
     }
     // Los borradores eliminados van a la papelera interna (se pueden restaurar; se borran a los 7 días).
@@ -499,7 +502,6 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
         if (!definitivo)
           datos.facebook.papelera = [...datos.facebook.papelera, { ...borrador, eliminado: Date.now() }].slice(-50)
         guardar()
-        avisar({ type: 'redes', aviso: aviso() })
       }
       return json(res, 200, { ok: true })
     }
@@ -528,7 +530,6 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
         datos.facebook.papelera = datos.facebook.papelera.filter((b) => b.id !== papeleraFb[1])
       }
       guardar()
-      avisar({ type: 'redes', aviso: aviso() })
       return json(res, 200, { ok: true })
     }
     // El siguiente hueco libre del ritmo de cada página elegida, para que la interfaz lo enseñe antes de programar.
@@ -598,7 +599,7 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
         creado: suyo?.creado,
         hilo
       }
-      const { posts, pendientes, error } = await enTurno(() => programar(envio))
+      const { posts, pendientes, error } = await enTurno(() => programar(envio)).finally(() => avisarCambio())
       return error ? json(res, 502, { error, posts, pendientes }) : json(res, 200, { ok: true, posts })
     }
     // El agente escribe el texto de una publicación a partir del tema, una por página (cada una tiene su nicho).
