@@ -169,3 +169,26 @@ test('los textos de ayuda y los contadores se leen a 4,5:1', { skip }, async () 
   }
   assert.deepEqual(mal, [])
 })
+
+test('el nombre de una fila de audio cabe en una línea junto a sus botones, también el de dos cifras', {
+  skip
+}, async () => {
+  const boton = '<button class="linea-pista-btn"><svg class="ico"></svg></button>'
+  const fila = (nombre: string) =>
+    `<div class="linea-nombre-pista"><span>${nombre}</span><div class="linea-pista-btns">${boton}${boton}</div></div>`
+  await dibujar(
+    `<div class="linea"><div class="linea-nombres">${fila('Voz')}${fila('Audio 3')}${fila('Audio 10')}</div></div>`
+  )
+  const filas = await pagina.evaluate(() =>
+    [...document.querySelectorAll('.linea-nombre-pista')].map((f) => {
+      const [nombre, botones] = [...f.children].map((c) => c.getBoundingClientRect())
+      const dibujo = f.querySelector('svg')!.getBoundingClientRect()
+      return {
+        alto: nombre.height,
+        tapa: nombre.right > dibujo.left,
+        fuera: botones.right > f.getBoundingClientRect().right
+      }
+    })
+  )
+  for (const f of filas) assert.deepEqual(f, { alto: filas[0].alto, tapa: false, fuera: false })
+})
