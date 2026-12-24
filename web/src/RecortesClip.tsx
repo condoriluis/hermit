@@ -62,6 +62,7 @@ import {
   repartirPalabras,
   segmentarSubtitulos,
   sumaQuita,
+  TRANSICIONES_MENU,
   TRANSICIONES_UI,
   trocearSubtitulos,
   velocidadDe,
@@ -206,9 +207,9 @@ export type SnapshotConFuentes = SnapshotEdicion & { fuentes?: FuenteDeclarada[]
 /** Una ruta absoluta (de Linux, de Mac o de Windows). */
 const esAbsoluta = (r: string) => /^([a-zA-Z]:)?[\\/]/.test(r)
 
-/** Las transiciones que el editor ofrece (las más usadas de xfade de ffmpeg); `unir.py` acepta más si se escriben a mano. */
-export const TRANSICIONES = TRANSICIONES_UI
-const NOMBRE = new Map(TRANSICIONES)
+/** Las transiciones que el Inspector ofrece: el corte y las del menú. Las que salieron de él conservan su nombre. */
+export const TRANSICIONES: [string, string][] = [['', 'Corte'], ...TRANSICIONES_MENU]
+const NOMBRE = new Map(TRANSICIONES_UI)
 
 const fmt = (n: number) => `${n.toFixed(1)} s`
 

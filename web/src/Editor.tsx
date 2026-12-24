@@ -40,23 +40,29 @@ import {
   audioAlInsertar,
   CURVAS_ANIM,
   capaCambiada,
+  duracionTransicion,
   durPista,
   FUENTES_TEXTO,
   lineasDeVoz,
   normalizarAnim,
   noCabeLaFila,
+  PARAMS_TRANSICION,
   piezasDeAudio,
   repartirCarrilesAudio,
   seTapan,
   velocidadDe,
   vocesDelElenco,
+  type DirTransicion,
   type EstadoPistaAudio,
   type MedioImportado,
+  type ParamsTransicion,
   type PistaAudio,
   type PlantillaTexto,
   type TipoFuente
 } from '../../shared/recortes'
 import {
+  type CambioTransicion,
+  conTransicion,
   cortarAudioEnEdicion,
   editarCapa,
   enlazarAudioEnEdicion,
@@ -1086,22 +1092,15 @@ export function Editor(props: PropsDeVideo) {
     return { interna, j: eR.corteA ?? eL.corteD, nombre: eL.c.nombre }
   }
 
-  /** Los ajustes con la transición `v` (y su duración, si se da) en la unión `i`: dentro de un clip va en su corte; entre
-   *  dos clips, en el de la izquierda. */
-  function transicionEnUnion(m2: Record<string, Ajuste>, i: number, v: string, dur?: number) {
+  /** Los ajustes con la transición `v` en la unión `i`: dentro de un clip va en su corte; entre dos clips, en el de la
+   *  izquierda. `cambio`: otra duración o parte de sus ajustes (`conTransicion`). */
+  function transicionEnUnion(m2: Record<string, Ajuste>, i: number, v: string, cambio?: CambioTransicion) {
     const ui = infoUnion(i)
     const eL = recPos?.eff[i]
-    if (!ui || !eL) return m2
-    const conDur = dur !== undefined ? { transicionDur: dur } : {}
-    if (ui.interna) {
-      if (ui.j === undefined) return m2
-      const aj = m2[ui.nombre] ?? ajusteVacio(eL.c)
-      const cs = [...(aj.cortes ?? [])]
-      if (cs[ui.j]) cs[ui.j] = { ...cs[ui.j], transicion: v || undefined, ...conDur }
-      return { ...m2, [ui.nombre]: { ...aj, cortes: cs } }
-    }
-    const a = m2[eL.c.nombre] ?? ajusteVacio(eL.c)
-    return { ...m2, [eL.c.nombre]: { ...a, transicion: v, ...conDur } }
+    if (!ui || !eL || (ui.interna && ui.j === undefined)) return m2
+    const antes = m2[ui.nombre] ?? ajusteVacio(eL.c)
+    const nuevo = conTransicion(antes, ui.interna ? ui.j : undefined, v, cambio)
+    return nuevo === antes ? m2 : { ...m2, [ui.nombre]: nuevo }
   }
 
   /** Pone una transición del panel Medios en la unión `i`, o en todas (un solo paso de deshacer). */
@@ -2175,17 +2174,11 @@ export function Editor(props: PropsDeVideo) {
               const eL = recPos.eff[selUnion]
               const eR = recPos.eff[selUnion + 1]
               const cortes = rec.ajustes[ui.nombre]?.cortes ?? []
-              const val = ui.interna
-                ? ui.j !== undefined
-                  ? (cortes[ui.j]?.transicion ?? '')
-                  : ''
-                : (rec.ajustes[eL.c.nombre]?.transicion ?? '')
-              const durVal = ui.interna
-                ? ui.j !== undefined
-                  ? (cortes[ui.j]?.transicionDur ?? 0.4)
-                  : 0.4
-                : (rec.ajustes[eL.c.nombre]?.transicionDur ?? 0.4)
-              const setUnion = (v: string, dur?: number) => ponAjustes((m2) => transicionEnUnion(m2, selUnion, v, dur))
+              const union = !ui.interna ? rec.ajustes[ui.nombre] : ui.j !== undefined ? cortes[ui.j] : undefined
+              const val = union?.transicion ?? ''
+              const durVal = union?.transicionDur ?? duracionTransicion(val)
+              const previa = !val ? 'corte' : TRANSICIONES.some(([v]) => v === val) ? val : 'otra'
+              const setUnion = (v: string) => ponAjustes((m2) => transicionEnUnion(m2, selUnion, v))
               const puntoCorte = recPos.S[selUnion + 1] ?? 0
               const probarTransicion = () => {
                 const desde = Math.max(0, puntoCorte - Math.max(0.8, val ? durVal : 0.35))
@@ -2208,12 +2201,12 @@ export function Editor(props: PropsDeVideo) {
                   <div className="rec-inspector-cuerpo">
                     <div className="rec-trans-head">
                       <span
-                        className={`entrada-previa trans-previa trans-previa-grande previa-trans-${val || 'corte'}`}
+                        className={`entrada-previa trans-previa trans-previa-grande previa-trans-${previa}`}
                         aria-hidden="true"
                       />
                       <div className="rec-trans-head-info">
                         <b>{nombreUnion(val)}</b>
-                        <span className="muted small">{val ? `${durVal.toFixed(2)} s` : 'Sin transición'}</span>
+                        <span className="muted small">{val ? `${conComa(durVal)} s` : 'Sin transición'}</span>
                       </div>
                       <button
                         type="button"
@@ -2224,22 +2217,6 @@ export function Editor(props: PropsDeVideo) {
                         Probar
                       </button>
                     </div>
-                    {val && (
-                      <label className="rec-campo">
-                        <span className="rec-campo-fila">
-                          <span className="muted">Duración</span>
-                          <b>{durVal.toFixed(2)} s</b>
-                        </span>
-                        <input
-                          type="range"
-                          min={0.15}
-                          max={2}
-                          step={0.05}
-                          value={durVal}
-                          onChange={(e) => setUnion(val, Number(e.target.value))}
-                        />
-                      </label>
-                    )}
                     <div className="rec-trans-previas" role="radiogroup" aria-label="Transición entre bloques">
                       {TRANSICIONES.map(([v, n]) => (
                         <button
@@ -2258,6 +2235,20 @@ export function Editor(props: PropsDeVideo) {
                         </button>
                       ))}
                     </div>
+                    {val && (
+                      <AjustesTransicion
+                        tipo={val}
+                        dur={durVal}
+                        params={union?.transicionParams}
+                        cambiar={(cambio, arrastrando) => {
+                          const con = (m2: Record<string, Ajuste>) => transicionEnUnion(m2, selUnion, val, cambio)
+                          if (arrastrando) rec.arrastreMover((p) => ({ ...p, ajustes: con(p.ajustes) }))
+                          else ponAjustes(con)
+                        }}
+                        alAgarrar={rec.arrastreInicio}
+                        alSoltar={rec.arrastreFin}
+                      />
+                    )}
                     {ui.interna && ui.j !== undefined && (
                       <div className="rec-acciones-col">
                         <button type="button" className="ghost small" onClick={() => quitarCorte(ui.nombre, ui.j!)}>
@@ -4427,6 +4418,120 @@ function ControlesAnimacion({
             )}
         </>
       )}
+    </>
+  )
+}
+
+/** Las direcciones de una transición, con su nombre en el Editor; en Giro son su sentido. */
+const DIRECCIONES: Record<DirTransicion, string> = {
+  izquierda: 'Izquierda',
+  derecha: 'Derecha',
+  arriba: 'Arriba',
+  abajo: 'Abajo'
+}
+const SENTIDOS: Partial<Record<DirTransicion, string>> = { derecha: 'Horario', izquierda: 'Antihorario' }
+
+/**
+ * Los controles de la transición de una unión (Spec 22.D3): lo que dura y solo los ajustes que su tipo lleva
+ * (`PARAMS_TRANSICION`). Arrastrar un deslizador es un solo paso de deshacer; con el teclado, uno por tecla.
+ */
+function AjustesTransicion({
+  tipo,
+  dur,
+  params,
+  cambiar,
+  alAgarrar,
+  alSoltar
+}: {
+  tipo: string
+  dur: number
+  params?: ParamsTransicion
+  cambiar: (cambio: CambioTransicion, arrastrando: boolean) => void
+  alAgarrar: () => void
+  alSoltar: () => void
+}) {
+  const arrastrando = useRef(false)
+  const base = PARAMS_TRANSICION[tipo]
+  const agarrar = () => {
+    if (arrastrando.current) return
+    arrastrando.current = true
+    alAgarrar()
+    // En la ventana: el puntero se suelta también fuera del deslizador, o cuando ya se eligió otra cosa.
+    const soltar = () => {
+      removeEventListener('pointerup', soltar)
+      removeEventListener('pointercancel', soltar)
+      arrastrando.current = false
+      alSoltar()
+    }
+    addEventListener('pointerup', soltar)
+    addEventListener('pointercancel', soltar)
+  }
+  const deslizador = (
+    nombre: string,
+    dice: string,
+    valor: number,
+    [min, max, step]: [number, number, number],
+    cambio: (v: number) => CambioTransicion
+  ) => (
+    <label className="rec-campo">
+      <span className="rec-campo-fila">
+        <span className="muted">{nombre}</span>
+        <b>{dice}</b>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={valor}
+        aria-label={nombre}
+        aria-valuetext={dice}
+        onPointerDown={agarrar}
+        onChange={(e) => cambiar(cambio(Number(e.target.value)), arrastrando.current)}
+      />
+    </label>
+  )
+  const pastillas = <T extends string>(
+    nombre: string,
+    opciones: { id: T; nombre: string }[],
+    actual: T,
+    cambio: (id: T) => ParamsTransicion
+  ) => (
+    // biome-ignore lint/a11y/useSemanticElements: el grupo de pastillas se ve como los demás campos del Inspector
+    <div className="rec-campo" role="group" aria-label={nombre}>
+      <span className="muted">{nombre}</span>
+      <div className="rec-pills">
+        {opciones.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            className={`rec-pill${actual === o.id ? ' activa' : ''}`}
+            aria-pressed={actual === o.id}
+            onClick={() => cambiar({ params: cambio(o.id) }, false)}
+          >
+            {o.nombre}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+  const nombres = tipo === 'giro' ? SENTIDOS : DIRECCIONES
+  const fuerza = params?.fuerza ?? base?.fuerza
+  return (
+    <>
+      {deslizador('Duración', `${conComa(dur)} s`, dur, [0.15, 2, 0.05], (v) => ({ dur: v }))}
+      {base?.dirs &&
+        pastillas(
+          tipo === 'giro' ? 'Sentido' : 'Dirección',
+          base.dirs.map((id) => ({ id, nombre: nombres[id] ?? id })),
+          params?.dir ?? base.dirs[0],
+          (dir) => ({ dir })
+        )}
+      {base && pastillas('Curva', CURVAS_ANIM, params?.curva ?? base.curva, (curva) => ({ curva }))}
+      {fuerza !== undefined &&
+        deslizador('Fuerza', `${Math.round(fuerza * 100)} %`, fuerza, [0, 1, 0.05], (v) => ({
+          params: { fuerza: v }
+        }))}
     </>
   )
 }

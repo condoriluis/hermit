@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { mensaje } from '../../shared/errores.ts'
 import { mmss } from '../../shared/formato'
 import type { MedioImportado, PlantillaTexto } from '../../shared/recortes'
-import { TRANSICIONES_UI } from '../../shared/recortes'
+import { TRANSICIONES_MENU } from '../../shared/recortes'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
 import { api } from './api'
 import { sinTildes } from './AppBase'
@@ -665,7 +665,7 @@ function Transiciones(props: { onTransicion(valor: string, todas: boolean): void
   return (
     <div className="medios-lista">
       <div className="medios-rejilla">
-        {TRANSICIONES_UI.filter(([v]) => v).map(([v, nombre]) => (
+        {TRANSICIONES_MENU.map(([v, nombre]) => (
           // biome-ignore lint/a11y/noStaticElementInteractions: se arrastra a una unión; con el teclado, «+» hace lo mismo
           <div
             key={v}
@@ -703,7 +703,7 @@ function Transiciones(props: { onTransicion(valor: string, todas: boolean): void
         ))}
       </div>
       <button type="button" className="medios-importar" onClick={() => props.onTransicion(elegida, true)}>
-        Aplicar «{TRANSICIONES_UI.find(([v]) => v === elegida)?.[1]}» a todas las uniones
+        Aplicar «{TRANSICIONES_MENU.find(([v]) => v === elegida)?.[1]}» a todas las uniones
       </button>
     </div>
   )
