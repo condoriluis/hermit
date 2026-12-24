@@ -1,6 +1,6 @@
 /**
  * Un grupo de botones donde solo uno está elegido: el formato y el lote del hilo nuevo, «Optimizado» o «Avanzado», lo que
- * enseña el monitor del estudio. Su estilo, `.segmento`, está en styles.css.
+ * enseña el monitor del estudio. Su estilo, `.segmento`, está en Hilo.css.
  */
 export function Segmento<T extends string | number>({
   label,
