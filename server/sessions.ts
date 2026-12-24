@@ -137,6 +137,25 @@ function sinLeer(events: AgentEvent[]): Mensaje[] {
 }
 
 /**
+ * El primero de estos hilos cuyo historial tiene alguna de las agujas. Se buscan sus bytes en los del archivo: convertir
+ * antes cada historial en texto costaba más que la búsqueda, y el servidor no atiende nada mientras tanto. Va fuera de
+ * `Sessions` para que `npm run medir-datos` mida esto mismo: abrir un `Sessions` retoma hilos y escribe en ellos.
+ */
+export function primeroQueMenciona(dir: string, ids: Iterable<string>, agujas: string[]): string | undefined {
+  // En Windows quien llama puede repetir una: cada aguja recorre el historial entero.
+  const bytes = [...new Set(agujas)].map((a) => Buffer.from(a))
+  for (const id of ids) {
+    try {
+      const historial = readFileSync(join(dir, `${id}.jsonl`))
+      if (bytes.some((a) => historial.includes(a))) return id
+    } catch {
+      // sin historial legible: no es el que lo hizo
+    }
+  }
+  return undefined
+}
+
+/**
  * Las sesiones viven en `data/sessions`: `<id>.json` con lo que es y `<id>.jsonl` con lo que pasó, un evento por
  * línea. Lo que está en disco es la verdad; el agente vivo se vuelve a abrir (retomando) cuando hace falta.
  */
@@ -267,15 +286,7 @@ export class Sessions {
 
   /** El primer hilo cuyo historial menciona la ruta (el chat que trabajó ese proyecto desde otra card). */
   buscaEnHistorial(...agujas: string[]): string | undefined {
-    for (const meta of this.metas.values()) {
-      try {
-        const txt = readFileSync(join(this.dir, `${meta.id}.jsonl`), 'utf8')
-        if (agujas.some((a) => txt.includes(a))) return meta.id
-      } catch {
-        // sin historial legible: no es el que lo hizo
-      }
-    }
-    return undefined
+    return primeroQueMenciona(this.dir, this.metas.keys(), agujas)
   }
 
   /** Si hay un agente trabajando, en su turno o en segundo plano. Reiniciar el servidor lo cortaría. */
