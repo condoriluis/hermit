@@ -4,14 +4,22 @@ import type { Draft } from './Composer.tsx'
 
 const guardado = new Map<string, string>()
 let escrituras = 0
+/** Sin sitio en localStorage: guardar lanza, como en el navegador. */
+let lleno = false
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
   value: {
     getItem: (k: string) => guardado.get(k) ?? null,
-    setItem: (k: string, v: string) => (escrituras++, void guardado.set(k, v)),
+    setItem: (k: string, v: string) => {
+      if (lleno) throw new DOMException('sin sitio', 'QuotaExceededError')
+      escrituras++
+      guardado.set(k, v)
+    },
     removeItem: (k: string) => void guardado.delete(k)
   }
 })
+
+const { toast } = await import('./Toast.tsx')
 
 /** Abrir Hermit otra vez: el módulo se vuelve a cargar y lee lo que haya en localStorage. */
 let vez = 0
@@ -109,4 +117,34 @@ test('limpiar tira los vacíos, menos el que está abierto', async () => {
   b.limpiar(x)
   assert.deepEqual(Object.keys(enDisco()).sort(), [x, lleno].sort())
   assert.equal(b.ver(y), undefined)
+})
+
+test('si no se puede guardar, se sigue escribiendo y mandando, se dice una vez y el siguiente cambio lo guarda todo', async (t) => {
+  t.after(() => void (lleno = false))
+  const error = t.mock.method(toast, 'error', () => {})
+  const b = await abrir('{}')
+  const a = b.crear(campo('a'), 'c')
+  const z = b.crear(campo('z'), 'c')
+  const avisos = { a: 0, z: 0, orden: 0 }
+  b.oir(a, () => avisos.a++)
+  b.oir(z, () => avisos.z++)
+  b.oirOrden(() => avisos.orden++)
+  lleno = true
+  assert.doesNotThrow(() => b.editar(a, campo('a sin sitio'), 'c'))
+  // Quitar es lo que corre al mandar, antes de ir al hilo: si lanzara, no se vería el hilo recién creado.
+  assert.doesNotThrow(() => b.quitar(z))
+  assert.equal(b.ver(a)?.text, 'a sin sitio')
+  assert.deepEqual(b.orden(), [a])
+  assert.equal(avisos.a, 1)
+  assert.equal(avisos.z, 1)
+  assert.ok(avisos.orden >= 1)
+  assert.equal(enDisco()[a].text, 'a', 'en el disco sigue lo de antes')
+  assert.equal(error.mock.callCount(), 1)
+  lleno = false
+  const otro = b.crear(campo('otro'), 'c')
+  assert.deepEqual(Object.keys(enDisco()).sort(), [a, otro].sort())
+  assert.equal(enDisco()[a].text, 'a sin sitio')
+  lleno = true
+  b.editar(a, campo('otra vez'), 'c')
+  assert.equal(error.mock.callCount(), 1)
 })

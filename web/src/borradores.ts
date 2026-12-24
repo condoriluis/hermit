@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { filled, newId, type Saved } from './AppBase'
 import type { Draft } from './Composer'
 import { textoAHtml } from './markdown'
+import { toast } from './Toast'
 
 /**
  * Los borradores: lo que se escribió en un hilo nuevo sin mandarlo. Viven fuera del estado de React, como los eventos
@@ -43,11 +44,29 @@ let orden = ordenar(todos)
 const oyentes = new Map<string, Set<() => void>>()
 const oyentesOrden = new Set<() => void>()
 
+/**
+ * Si no se puede guardar (localStorage lleno), nada se para: lo escrito sigue en memoria y en pantalla, y el siguiente
+ * cambio lo vuelve a intentar entero. Se dice una vez, no con cada tecla, y el aviso se queda hasta cerrarlo.
+ */
+let avisado = false
+function guardar() {
+  try {
+    localStorage.setItem(CLAVE, JSON.stringify(todos))
+  } catch {
+    if (avisado) return
+    avisado = true
+    toast.error('Tus borradores no se están guardando', {
+      descripcion: 'No queda espacio para guardarlos. Manda o copia lo que escribiste antes de cerrar Hermit.',
+      duracion: 0
+    })
+  }
+}
+
 /** Guarda y avisa: a quien mira cada borrador que cambió, y a la lista solo si cambió cuáles hay o su orden. */
 function poner(nuevos: Borradores) {
   const antes = todos
   todos = nuevos
-  localStorage.setItem(CLAVE, JSON.stringify(todos))
+  guardar()
   const lista = ordenar(todos)
   const otroOrden = lista.length !== orden.length || lista.some((id, i) => id !== orden[i])
   if (otroOrden) orden = lista
