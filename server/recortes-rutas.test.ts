@@ -18,7 +18,7 @@ import type { Sessions } from './sessions.ts'
 /*
  * Las rutas del Editor (issue 476): qué contesta cada una, bien y cuando se niega, y en qué orden se miran. El orden
  * decide la respuesta: hay prefijos (`/prox`, `/enviadas`, `/portada`, `/voz`), unas leen el cuerpo antes de buscar el
- * proyecto y otras después. Los videos son de mentira, y lo único que se lanza es FFmpeg y el `subtitular.py` del test.
+ * proyecto y otras después. Los videos son de mentira, y lo único que se lanza es FFmpeg y los programas del test.
  */
 
 const hay = !spawnSync(rutaPython(), ['--version']).error && !spawnSync('ffmpeg', ['-version']).error
@@ -89,7 +89,13 @@ const sessions = {
   adoptar: (...datos: unknown[]) => adoptado.push(datos)
 } as unknown as Sessions
 const cards = [
-  { id: 'estilo', title: 'Estilo', cwd: trabajo, produce: 'video', etapas: [{ id: 'v', listo: 'out/*.mp4' }] },
+  {
+    id: 'estilo',
+    title: 'Estilo',
+    cwd: trabajo,
+    produce: 'video',
+    etapas: [{ id: 'v', listo: 'out/*.mp4', fase: 'video' }]
+  },
   { id: 'herramienta', title: 'Herramienta', cwd: join(raiz, 'otra') }
 ] as unknown as Card[]
 
@@ -640,6 +646,36 @@ test('«Auto»: con un agente dentro, sin video, y lo que contesta el transcript
   )
   escribir(CLIPS, 'guion.json', { codigo: 9 })
   assert.deepEqual(await auto(CLIPS), { status: 200, datos: { ok: true, subtitulos: datos.subtitulos } })
+})
+
+/** Un `unir.py` que espera hasta que se borra el archivo `espera` del proyecto. */
+const UNIR = `import sys, time
+from pathlib import Path
+en = Path(sys.argv[sys.argv.index("--en") + 1])
+while (en / "espera").exists():
+    time.sleep(0.02)
+`
+
+test('mientras se exporta, «Usar en video» lo dice de ese video y de los demás no', { skip: !hay }, async () => {
+  escribir(app, 'skills/video-base/scripts/unir.py', UNIR)
+  escribir(CLIPS, 'espera', '')
+  hilos = ['foto', 'clips'].map((carpeta, i) => ({ ...hiloDeFoto, id: i ? 's3' : 's1', carpeta, updatedAt: 1 }))
+  const exportando = async () => {
+    const { videos } = (await pedir('GET', `${CAMINO}/enviadas/videos`)).datos as {
+      videos: { sesion: string; exportando: boolean }[]
+    }
+    return Object.fromEntries(videos.map((v) => [v.sesion, v.exportando]))
+  }
+  const rearmar = await pedir('POST', `${CAMINO}/rearmar`, { sesion: 's3' })
+  assert.equal(rearmar.status, 200, JSON.stringify(rearmar.datos))
+  try {
+    assert.deepEqual(await exportando(), { s1: false, s3: true })
+  } finally {
+    await rm(join(CLIPS, 'espera'), { force: true, maxRetries: 10, retryDelay: 200 })
+    const estado = async () => ((await pedir('GET', `${CAMINO}/estado?sesion=s3`)).datos as { estado: string }).estado
+    for (let i = 0; i < 1200 && (await estado()) === 'corriendo'; i++) await new Promise((ok) => setTimeout(ok, 25))
+  }
+  assert.deepEqual(await exportando(), { s1: false, s3: false })
 })
 
 /* ---------- El hilo de un video ---------- */
