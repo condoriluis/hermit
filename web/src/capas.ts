@@ -1,7 +1,7 @@
 /**
  * Lo que se abre encima de la app. Los diálogos (`Dialogo.tsx`) se apilan aquí: mientras hay uno, lo de detrás queda
  * inerte (ni Tab ni el lector de pantalla llegan), Escape es del de arriba y, al cerrarlo, el foco vuelve a quien lo
- * abrió. Los menús sacan de aquí su lugar (`lugarDeMenu`), siempre dentro de la ventana.
+ * abrió. Los menús, en `menu-flotante.ts`.
  *
  * No es un `<dialog>` modal: ese va en la capa superior y deja debajo, tapados y sin clic, los avisos (`Toast.tsx`) y
  * los tooltips (`Tooltip.tsx`), que tienen que verse encima. `inert` da el mismo encierro del foco sin eso.
@@ -90,31 +90,4 @@ export function devolverFoco(quien: HTMLElement | null) {
     const a = enfocable(quien) ? quien : conFoco.filter(enfocable).at(-1)
     a?.focus({ preventScroll: true })
   })
-}
-
-/** Lo que queda libre entre un menú y el borde de la ventana. */
-const MARGEN = 12
-
-/**
- * Dónde va un menú de `ancho` px sobre `ancla`, alineado con su derecha: hacia arriba si cabe `comodo` o hay más sitio
- * que abajo. No pasa a la izquierda de `ancla.left` si a su derecha cabe. `max` es el alto que le queda sin salirse; lo
- * que no quepa, se desplaza dentro.
- */
-export function lugarDeMenu(
-  ancla: { left: number; top: number; right: number; bottom: number },
-  { ancho, comodo, separa = 8 }: { ancho: number; comodo: number; separa?: number },
-  ventana: { ancho: number; alto: number }
-): { izquierda: number; ancho: number; max: number; arriba?: number; abajo?: number } {
-  const cabe = Math.min(ancho, ventana.ancho - 2 * MARGEN)
-  const tope = ventana.ancho - MARGEN - cabe
-  const izquierda = Math.max(MARGEN, Math.min(tope, Math.max(ancla.left, ancla.right - cabe)))
-  const encima = ancla.top - separa - MARGEN
-  const debajo = ventana.alto - ancla.bottom - separa - MARGEN
-  const sube = encima >= comodo || encima >= debajo
-  return {
-    izquierda,
-    ancho: cabe,
-    max: Math.max(0, Math.min(comodo, sube ? encima : debajo)),
-    ...(sube ? { abajo: ventana.alto - ancla.top + separa } : { arriba: ancla.bottom + separa })
-  }
 }

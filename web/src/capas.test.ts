@@ -63,7 +63,7 @@ const doc = {
   }
 }
 Object.assign(globalThis, { document: doc, HTMLElement: Nodo })
-const { abrirCapa, devolverFoco, lugarDeMenu } = await import('./capas.ts')
+const { abrirCapa, devolverFoco } = await import('./capas.ts')
 
 const tecla = (key: string, shiftKey = false) => {
   const e = {
@@ -164,21 +164,4 @@ test('si otro tomó el foco mientras se cerraba, se queda con él', async () => 
   otro.focus()
   await Promise.resolve()
   assert.equal(doc.activeElement, otro)
-})
-
-test('un menú no se sale de la ventana ni por la izquierda ni por arriba', () => {
-  const uso = { ancho: 320, comodo: 520 }
-  // El chat de 380 px en una ventana de 900×600: junto al borde del compositor, no sobre la línea de tiempo.
-  assert.deepEqual(lugarDeMenu({ left: 537, top: 474, right: 835, bottom: 584 }, uso, { ancho: 900, alto: 600 }), {
-    izquierda: 537,
-    ancho: 320,
-    max: 454,
-    abajo: 134
-  })
-  // Más estrecha que el menú: se encoge.
-  const chica = lugarDeMenu({ left: 0, top: 270, right: 300, bottom: 380 }, uso, { ancho: 300, alto: 400 })
-  assert.deepEqual([chica.izquierda, chica.ancho, chica.max], [12, 276, 250])
-  // Pegado arriba, sale hacia abajo.
-  const alta = lugarDeMenu({ left: 40, top: 50, right: 400, bottom: 80 }, uso, { ancho: 900, alto: 600 })
-  assert.deepEqual([alta.arriba, alta.abajo, alta.max], [88, undefined, 500])
 })
