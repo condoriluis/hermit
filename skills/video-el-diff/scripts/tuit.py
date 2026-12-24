@@ -13,8 +13,9 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from comun import hermit
-from disco import guardar_json  # comun.py deja video-base en sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import hermit  # noqa: E402
+from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
 
 sys.stdout.reconfigure(encoding="utf-8")
 

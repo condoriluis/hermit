@@ -12,7 +12,8 @@ de un 10 % y sale con error. En el lote del 7 de octubre los guiones pedían 1,1
 import sys
 from pathlib import Path
 
-from quitar_titulos import parrafos
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from quitar_titulos import parrafos  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 POR_MINUTO = 180  # 3 palabras por segundo

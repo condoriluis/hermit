@@ -27,7 +27,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from marca import aplicar
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from marca import aplicar  # noqa: E402
 
 SKILL = Path(__file__).resolve().parent.parent
 MODELOS = SKILL.parent / "modelos-3d" / "scripts" / "modelos.py"

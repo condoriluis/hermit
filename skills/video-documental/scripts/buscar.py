@@ -30,7 +30,6 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
 from bancos import AGENTE, API, Falla, pedir, pedir_json, resolver, sin_html  # noqa: E402
 

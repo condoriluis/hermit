@@ -11,12 +11,14 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Iterable
 from pathlib import Path
 
-from hermit import turno
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+from hermit import turno  # noqa: E402
 
 TEMP = Path(tempfile.gettempdir())
 # Un render deja varios GB de temporales; con el disco lleno se cae todo (el render, los agentes y Hermit).

@@ -12,8 +12,9 @@ por la salida, y el servidor lo enseña tal cual.
 import sys
 from pathlib import Path
 
-from disco import guardar_json
-from hermit import MODELOS, proceso, wav16k
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from disco import guardar_json  # noqa: E402
+from hermit import MODELOS, proceso, wav16k  # noqa: E402
 
 
 def main(video: Path, salida: Path) -> None:

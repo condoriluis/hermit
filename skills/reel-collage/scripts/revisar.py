@@ -12,9 +12,11 @@ horizontal, 4 de 480x270, el tamaño al que se tiene que leer todo (FORMATO.md d
 import json
 import subprocess
 import sys
+from pathlib import Path
 
-from comun import CONCURRENCIA, PROYECTO, base, formato
-from espacio import limpiar_temporales  # de video-base, que comun.py pone en sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import CONCURRENCIA, PROYECTO, base, formato  # noqa: E402
+from espacio import limpiar_temporales  # noqa: E402  de video-base, que comun.py pone en sys.path
 
 
 def main() -> None:

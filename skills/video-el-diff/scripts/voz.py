@@ -25,11 +25,12 @@ import sys
 import wave
 from pathlib import Path
 
-from cifras import revisar, silencios
-from comun import MODELOS, enlazar_modulos, ffmpeg, marca, proceso, sonoridad, wav16k
-from comprobar_voz import comprobar
-from disco import guardar_json  # comun.py deja video-base en sys.path
-from quitar_titulos import avisar, parrafos
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cifras import revisar, silencios  # noqa: E402
+from comun import MODELOS, enlazar_modulos, ffmpeg, marca, proceso, sonoridad, wav16k  # noqa: E402
+from comprobar_voz import comprobar  # noqa: E402
+from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
+from quitar_titulos import avisar, parrafos  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 OBJETIVO = -19.4

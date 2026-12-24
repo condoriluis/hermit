@@ -34,7 +34,7 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 # Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: prueba.py importa este
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 from hermit import encoder_video, ffmpeg  # noqa: E402  el encoder de video de esta computadora (equipo.json)

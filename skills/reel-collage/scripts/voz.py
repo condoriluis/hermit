@@ -30,8 +30,9 @@ from pathlib import Path
 import edge_tts
 import numpy as np
 
-from comun import PROYECTO, ffmpeg
-from disco import guardar_json  # comun.py deja video-base en sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comun import PROYECTO, ffmpeg  # noqa: E402
+from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
 
 SR = 48000
 HUECO = 0.07  # entre frases: el reel corta casi pegado

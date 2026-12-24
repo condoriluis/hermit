@@ -112,6 +112,30 @@ vertical) y su card tiene la etapa «Portada» (fase `entrega`).
 
 Todos dicen cómo se usan si los corres sin argumentos. Node sin dependencias y FFmpeg en el PATH.
 
+### Cómo halla un script lo que importa
+
+Primero su propia carpeta y al final `video-base/scripts`: si un estilo tiene un script con el nombre de uno de la base,
+gana el suyo. Un `import` que toma el otro archivo no avisa: la prueba del documental tomaba el `sonido.py` de la base.
+
+- **Un script que se corre** pone la base y después, si importa algo de su carpeta, la suya: la última que se pone es la
+  primera que se mira. La suya hace falta porque con `python -I` no está.
+
+  ```python
+  sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+  sys.path.insert(0, str(Path(__file__).resolve().parent))
+  ```
+
+- **Un archivo que otros importan** (los de la base, un `comun.py`) la pone con `sys.path.append(…)`: con `insert` la
+  dejaría delante de la carpeta de quien lo importa.
+- **Dónde está la base:** desde la ruta del propio script si vive en `skills/`. Solo lo que se copia a un proyecto
+  (`plantilla/`) va por `HERMIT_SKILLS`:
+  `Path(os.environ.get("HERMIT_SKILLS") or Path.home() / ".claude" / "skills") / "video-base" / "scripts"`.
+
+`server/skills-base.test.ts` sigue cada `import` y falla si no llega a su archivo, también con `-I`. Ahí están, con su
+motivo, los scripts con una forma propia.
+
+### Cuáles hay
+
 | Script | Qué hace |
 |---|---|
 | `masterizar.mjs crudo.wav audio.wav` | −14 LUFS y true peak ≤ −1 dBTP, 48 kHz 24 bits; falla si no lo clava |
