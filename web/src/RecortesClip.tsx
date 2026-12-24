@@ -50,6 +50,7 @@ import {
   verEnPausa,
   vozAlRecorrer
 } from './reproduccion-clips'
+import { type BloqueReves, bloquesReves, ReproductorReves } from './sonido-reves'
 import './Recortes.css'
 import {
   claveSnapshot,
@@ -747,18 +748,28 @@ export function MonitorRecortes(props: {
   clipsRef.current = datos.clips
   // Las escenas con voz generada suenan con el MP4 de su voz, por tramos, como el export (`audiosDeVoz`); separada,
   // su pista calla lo mismo (`audiosSinLineasMudas`): las líneas sin regenerar no suenan.
-  const audiosPrevia = useMemo((): PistaAudio[] => {
+  // Lo de un clip al revés, suyo o de su voz, va aparte (`sonido-reves.ts`).
+  const { audiosPrevia, bloquesAlReves } = useMemo((): {
+    audiosPrevia: PistaAudio[]
+    bloquesAlReves: BloqueReves[]
+  } => {
     const audios = props.audios ?? []
-    if (!props.voces) return audios
     const p = calcularPosiciones(datos.clips, ajustes, props.orden)
     const lineas = lineasDeVoz(p, ajustes, props.voces, datos.vozEnMp4, audios)
+    const bloquesAlReves = bloquesReves(p, ajustes, lineas)
+    if (!props.voces) return { audiosPrevia: audios, bloquesAlReves }
     const enlazada = audiosDeVoz(p, ajustes, datos.clips, lineas).map(
       (a): PistaAudio => ({ nombre: 'Voz', silencio: false, fadeIn: 0, fadeOut: 0, volumen: 1, ...a })
     )
-    return [...audiosSinLineasMudas(audios, datos.clips, lineas), ...enlazada]
+    return { audiosPrevia: [...audiosSinLineasMudas(audios, datos.clips, lineas), ...enlazada], bloquesAlReves }
   }, [datos.clips, datos.vozEnMp4, ajustes, props.orden, props.voces, props.audios])
   const audiosRef = useRef<PistaAudio[]>([])
   audiosRef.current = audiosPrevia
+  const bloquesRevesRef = useRef<BloqueReves[]>([])
+  bloquesRevesRef.current = props.audioSilenciadoGlobal ? [] : bloquesAlReves
+  const reves = useRef<ReproductorReves>(null)
+  const dondeRef = useRef(props.donde)
+  dondeRef.current = props.donde
   // Al recorrer suena la voz generada que sonaría ahí al reproducir, enlazada o separada; lo demás, como antes, calla.
   const vozRecorrerRef = useRef<{
     audio: HTMLAudioElement | null
@@ -787,14 +798,40 @@ export function MonitorRecortes(props: {
     return `${datos.proyecto.replace(/[\\/]+$/, '')}/${src.replace(/^[\\/]+/, '')}`
   }
 
+  /** El `AudioContext` del monitor, en marcha; `null` donde no lo hay. */
+  function contexto(): AudioContext | null {
+    const AC =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AC) return null
+    const ctx = (audioCtxRef.current ??= new AC())
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    return ctx
+  }
+
+  /** El sonido de los clips al revés, si hay alguno (o lo había: tiene que callar) y dónde sonar. */
+  function conReves(hacer: (r: ReproductorReves, ctx: AudioContext, bloques: BloqueReves[]) => void) {
+    const bloques = bloquesRevesRef.current
+    const ctx = bloques.length || reves.current ? contexto() : null
+    if (!ctx) return
+    reves.current ??= new ReproductorReves(async (b, signal) => {
+      const q = new URLSearchParams({
+        src: b.src,
+        desde: String(b.desde),
+        hasta: String(b.hasta),
+        velocidad: String(b.velocidad)
+      })
+      const r = await fetch(`/api/recortes/reves?${params(dondeRef.current)}&${q}`, { signal })
+      if (!r.ok) throw new Error(`Sin el sonido al revés: ${r.status}`)
+      return r.arrayBuffer()
+    })
+    hacer(reves.current, ctx, bloques)
+  }
+
   function setMediaGain(media: HTMLMediaElement, gain: number) {
     const g = clamp(gain, 0, 2)
     try {
-      const AC =
-        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (AC) {
-        const ctx = (audioCtxRef.current ??= new AC())
-        if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+      const ctx = contexto()
+      if (ctx) {
         let node = gainMapRef.current.get(media)
         if (!node) {
           const srcNode = ctx.createMediaElementSource(media)
@@ -827,7 +864,9 @@ export function MonitorRecortes(props: {
     return base * fIn * fOut
   }
 
+  /** Todo lo que suena por fuera de los dos videos. */
   function pararExtras() {
+    reves.current?.parar()
     for (const elA of extraPoolRef.current.values()) {
       if (!elA.paused) elA.pause()
     }
@@ -1417,6 +1456,7 @@ export function MonitorRecortes(props: {
     }
     const t = posicion()
     sincronizarExtras(t)
+    conReves((r, ctx, bloques) => r.seguir(ctx, bloques, t))
     if (barra.current && total > 0) barra.current.style.width = `${(t / total) * 100}%`
     onTiempo.current?.(t)
     // El reloj se repinta unas veces por segundo, no a cada cuadro.
@@ -1506,9 +1546,9 @@ export function MonitorRecortes(props: {
     verFrame(f * durV)
   }
 
-  // Si cambian los ajustes, la vista previa se para: lo que sonaba ya no es lo que se ve. Si solo cambió una unión
-  // o un keyframe, se queda en su segundo (o en el final, si el video quedó más corto) y repinta su cuadro.
-  const { tramos, uniones, movimiento } = useMemo(() => huellasDe(prog), [prog])
+  // Si cambian los ajustes, la vista previa se para: lo que sonaba ya no es lo que se ve. Si solo cambió una unión,
+  // un keyframe o el sentido, se queda en su segundo (o en el final, si el video quedó más corto) y repinta su cuadro.
+  const { tramos, uniones, movimiento, sentido } = useMemo(() => huellasDe(prog), [prog])
   const tramosVistos = useRef<string>(undefined)
   useEffect(() => {
     const mismosTramos = tramosVistos.current === tramos
@@ -1524,15 +1564,26 @@ export function MonitorRecortes(props: {
     if (t > total) onTiempo.current?.(total)
     pedirCuadro(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tramos, uniones, movimiento])
+  }, [tramos, uniones, movimiento, sentido])
   useEffect(
     () => () => {
       cancelAnimationFrame(raf.current)
       pararExtras()
+      reves.current?.soltar()
       void audioCtxRef.current?.close().catch(() => {})
     },
     []
   )
+
+  // En pausa ya se pide el sonido al revés que sigue al cabezal: al reproducir, suena desde el primer instante.
+  useEffect(() => {
+    if (sonando || enVivo) return
+    const id = setTimeout(() => conReves((r, ctx, bloques) => r.preparar(ctx, bloques, termino ? 0 : pos)), 150)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos, termino, sonando, enVivo, bloquesAlReves])
+  // Una voz regenerada deja otro sonido en el mismo archivo.
+  useEffect(() => () => reves.current?.soltar(), [datos.vozEnMp4])
 
   // Al salir de la pestaña Video el monitor se oculta: la reproducción se pausa (como el monitor de siempre).
   useEffect(() => {

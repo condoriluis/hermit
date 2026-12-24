@@ -336,7 +336,7 @@ export const fuenteDeAudio = (c: Pick<ClipRecorte, 'voz' | 'ruta'>) => c.voz ?? 
  * Lo que queda del tramo de fuente `inicio`–`fin` (que suena desde el segundo `en` de salida, a `velocidad`) sin los
  * pedazos `mudos` de esa misma fuente: lo que calla se corta en el MP4 de la voz, así da igual dónde esté la pista.
  */
-function sinMudos(
+export function sinMudos(
   inicio: number,
   fin: number,
   en: number,
@@ -355,7 +355,7 @@ function sinMudos(
 }
 
 /** Los segundos del MP4 de la voz de `clip` que callan: los de sus líneas sin regenerar. */
-const mudosDe = (clip: string, lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[]) =>
+export const mudosDe = (clip: string, lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[]) =>
   lineas.filter((l) => l.clip === clip && l.sinRegenerar).map((l): [number, number] => [l.inicio, l.fin])
 
 /**
@@ -363,7 +363,8 @@ const mudosDe = (clip: string, lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' 
  * `revision/esc-NN-voz.mp4` en vez del clip): un audio por tramo de su audio enlazado (`piezasDeAudio`), del MP4 de la
  * voz y con el volumen y los fundidos del clip, sin ducking (`origenClip`: es voz). Donde una línea sigue sin
  * regenerar no suena nada: el MP4 aún lleva la de antes. Separada o muda, la escena no suena por aquí (su pista
- * separada ya es la voz, y la corta `audiosSinLineasMudas`); una copia del clip tampoco, como en `unir.py`.
+ * separada ya es la voz, y la corta `audiosSinLineasMudas`); una copia del clip tampoco, como en `unir.py`. La de un
+ * clip al revés suena al revés, por `sonido-reves.ts`.
  */
 export function audiosDeVoz(
   pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
@@ -377,7 +378,7 @@ export function audiosDeVoz(
   for (const p of piezas) {
     const src = voz.get(p.nombre)
     const a = ajustes[p.nombre]
-    if (!src || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) continue
+    if (!src || pos.eff[p.i].reversa || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) continue
     const suenan = sinMudos(p.inicio, p.fin, p.en, p.velocidad, mudosDe(p.nombre, lineas))
     const propias = piezas.filter((x) => x.nombre === p.nombre)
     suenan.forEach((t, k) => {
@@ -508,14 +509,15 @@ export function segundoDe(s: SegProg, localOut: number): number {
 export const duraUnion = (s: SegProg) => s.union ?? s.tr
 
 /**
- * Lo que cambia en un programa, para el monitor: `tramos`, lo que suena de cada clip, `uniones`, cómo se juntan, y
- * `movimiento`, sus keyframes. Con los mismos tramos y otra unión (su tipo, su duración o sus ajustes) u otros keyframes
- * (una animación), el cabezal se queda y se repinta su cuadro.
+ * Lo que cambia en un programa, para el monitor: `tramos`, lo que suena de cada clip, `uniones`, cómo se juntan,
+ * `movimiento`, sus keyframes, y `sentido`, cuáles van al revés. Con los mismos tramos y otra unión (su tipo, su duración
+ * o sus ajustes), otros keyframes (una animación) u otro sentido, el cabezal se queda y se repinta su cuadro.
  */
 export const huellasDe = (p: SegProg[]) => ({
   tramos: p.map((s) => `${s.desde}-${s.fin}`).join('|'),
   uniones: p.map((s) => JSON.stringify([s.tipo, s.tr, s.union, s.params])).join('|'),
-  movimiento: JSON.stringify(p.map((s) => s.keyframes ?? []))
+  movimiento: JSON.stringify(p.map((s) => s.keyframes ?? [])),
+  sentido: p.map((s) => +s.reversa).join('')
 })
 
 /** Lo que se ve en un segundo de la salida: el tramo `i` en su segundo `local` y, dentro de una unión, el que entra (el
