@@ -195,6 +195,34 @@ test('una pista al revés suena donde se lleve, con su volumen, sus fundidos y e
   assert.equal(new Set(dos.map((x) => x.id)).size, dos.length)
 })
 
+test('una pista de voz al revés calla sus líneas sin regenerar en su sitio, y conserva enteros sus fundidos', () => {
+  const clips = [clip('esc-01', 8, { voz: 'revision/esc-01-voz.mp4' })]
+  // Suena del 8 al 0 a 2×: la línea 1–3 calla en 2,5–3,5, y la 7–7,5, dentro del fundido de entrada, en 0,25–0,5.
+  const lineas = [
+    { clip: 'esc-01', sinRegenerar: true, inicio: 1, fin: 3 },
+    { clip: 'esc-01', sinRegenerar: true, inicio: 7, fin: 7.5 }
+  ]
+  const { audios, bloques } = separado(
+    clips,
+    { 'esc-01': { reversa: true, velocidad: 2, fadeIn: 1, fadeOut: 0.8 } },
+    lineas
+  )
+  assert.equal(audios.length, 1)
+  assert.deepEqual(
+    bloques.map((b) => [b.desde, b.hasta, b.en]),
+    [
+      [7.5, 8, 0],
+      [3, 7, 0.5],
+      [0, 1, 3.5]
+    ]
+  )
+  const volumen = (t: number) => {
+    const b = bloques.find((x) => t >= x.en && t < x.en + x.d)
+    return b ? Math.round(b.ganancia(t) * 1000) / 1000 : 0
+  }
+  assert.deepEqual([0.1, 0.3, 0.6, 1.5, 3, 3.6, 3.8].map(volumen), [0.1, 0, 0.6, 1, 0, 0.5, 0.25])
+})
+
 /* ---------- El reproductor ---------- */
 
 /** Un `AudioContext` de mentira: guarda lo que se puso a sonar, en su reloj. */

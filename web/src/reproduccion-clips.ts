@@ -267,8 +267,8 @@ export type Entorno<V extends Video = Video> = {
    * transformación, recorte, color, orden); `null`: se ve el video tal cual.
    */
   lienzo(v: V, efecto: Lienzo | null): void
-  /** El volumen del audio de un clip en su segundo `localT` (volumen, mudo, fundidos). */
-  gananciaClip(clipNombre: string, localT: number, dur: number): number
+  /** El volumen del sonido propio de un clip en el segundo `localT` de su tramo `seg` (volumen, mudo, fundidos). */
+  gananciaClip(seg: SegProg, localT: number): number
   /**
    * La capa de imagen de `v`: con `src`, una foto quieta que tapa a su video, con su misma imagen (opacidad,
    * transformación, recorte, color, orden); `null`, se apaga y se ve el video.
@@ -313,6 +313,74 @@ export function verEnPausa(t: number, dur: number, pintar: (t: number) => void, 
   avisar?.(s)
 }
 
+/** El fundido con que `unir.py` acaba todo clip que no lleva el suyo. */
+const FUNDIDO_FINAL = 0.06
+
+/** Un sonido de la línea con un solo volumen: dónde suena, sus fundidos y lo que se cruza con los de al lado (`entra`,
+ *  `sale`), en segundos de salida. */
+export type PiezaSonido = {
+  en: number
+  d: number
+  volumen: number
+  fadeIn: number
+  fadeOut: number
+  entra: number
+  sale: number
+}
+
+/**
+ * La ganancia de una pieza en el segundo `t` de salida: su volumen, sus fundidos (`afade`) y el cruce de sus uniones
+ * (`acrossfade`), en línea recta. Es la única cuenta de la vista previa: la siguen el sonido propio de un clip
+ * (`gananciaPropia`), su voz generada, las pistas de la línea (`sonidoExtra`) y el sonido al revés (`sonido-reves.ts`).
+ */
+export function gananciaDe(p: PiezaSonido, t: number): number {
+  const x = clamp(t - p.en, 0, p.d)
+  const rampa = (va: number, dura: number) => (dura > 0.01 ? clamp(va / dura, 0, 1) : 1)
+  return p.volumen * rampa(x, p.fadeIn) * rampa(p.d - x, p.fadeOut) * rampa(x, p.entra) * rampa(p.d - x, p.sale)
+}
+
+/**
+ * El sonido de un bloque que empieza en `en` y dura `d`, como pieza de `unir.py`: los fundidos del clip son los del
+ * bloque entero, también si tiene tramos quitados dentro, y sin el de salida acaba en `FUNDIDO_FINAL`.
+ */
+function piezaDeBloque(en: number, d: number, a: Partial<AjusteClip> | undefined): PiezaSonido {
+  const tope = Math.max(d - 0.05, 0)
+  const fadeOut = Math.min(a?.fadeOut ?? 0, tope)
+  return {
+    en,
+    d,
+    volumen: clamp(a?.volumen ?? 1, 0, 2),
+    fadeIn: Math.min(a?.fadeIn ?? 0, tope),
+    fadeOut: fadeOut > 0.01 ? fadeOut : FUNDIDO_FINAL,
+    entra: 0,
+    sale: 0
+  }
+}
+
+/** El sonido del bloque `i` en el montaje, con lo que se cruza con los bloques de al lado. */
+export function piezaEnMontaje(
+  { eff, S }: Pick<ResultadoPosiciones, 'eff' | 'S'>,
+  i: number,
+  a: Partial<AjusteClip> | undefined
+): PiezaSonido {
+  return {
+    ...piezaDeBloque(S[i], eff[i].d, a),
+    entra: i > 0 ? S[i - 1] + eff[i - 1].d - S[i] : 0,
+    sale: i + 1 < S.length ? S[i] + eff[i].d - S[i + 1] : 0
+  }
+}
+
+/** La ganancia del sonido propio de un clip en el segundo `localT` de su tramo `seg`: la de su bloque en ese segundo, y 0
+ *  si calla (mudo, separado o congelado). El cruce de una unión lo pone `mezcla`. */
+export function gananciaPropia(
+  seg: Pick<SegProg, 'd' | 'enBloque' | 'largo'>,
+  a: Partial<AjusteClip> | undefined,
+  localT: number
+): number {
+  if (!a || a.silencio || a.audioSeparado || a.congelarEn !== undefined) return 0
+  return gananciaDe(piezaDeBloque(0, seg.largo ?? seg.d, a), (seg.enBloque ?? 0) + localT)
+}
+
 /** Lo que la vista previa sabe de un audio de la línea (música, sonido, importado o audio separado de un clip). */
 export type AudioExtra = {
   inicio: number
@@ -325,8 +393,15 @@ export type AudioExtra = {
   ducking?: number
   origenClip?: string
   velocidad?: number
+  /** La pieza de la que es un tramo (la voz de un bloque con cortes dentro): manda su volumen y sus fundidos. */
+  pieza?: PiezaSonido
+  /** Los segundos de su fuente que callan (`mudosDe`). */
+  mudos?: [number, number][]
   reversa?: boolean
 }
+
+/** Un audio que suena por fuera de los dos videos: una pista de la línea o un tramo de voz generada. */
+export type AudioDeLinea = AudioExtra & { id: string; src: string }
 
 /** ¿Suena el audio del `<video>` de este clip? No en una escena con voz generada: su audio es el del clip de antes de la
  *  voz, y la voz la dan los tramos de `audiosDeVoz`. */
@@ -365,73 +440,53 @@ export const mudosDe = (clip: string, lineas: Pick<LineaDeVoz, 'clip' | 'sinRege
 /**
  * Lo que suena de cada escena con voz generada en la previa, como en el export (`unir.py` usa
  * `revision/esc-NN-voz.mp4` en vez del clip): un audio por tramo de su audio enlazado (`piezasDeAudio`), del MP4 de la
- * voz y con el volumen y los fundidos del clip, sin ducking (`origenClip`: es voz). Donde una línea sigue sin
- * regenerar no suena nada: el MP4 aún lleva la de antes. Separada o muda, la escena no suena por aquí (su pista
- * separada ya es la voz, y la corta `audiosSinLineasMudas`); una copia del clip tampoco, como en `unir.py`. La de un
- * clip al revés suena al revés, por `sonido-reves.ts`.
+ * voz y con el volumen, los fundidos y los cruces de su bloque (`pieza`), sin ducking (`origenClip`: es voz). Donde una
+ * línea sigue sin regenerar no suena nada (`mudos`): el MP4 aún lleva la de antes. Separada o muda, la escena no suena
+ * por aquí (su pista separada ya es la voz, y la calla `audiosSinLineasMudas`); una copia del clip tampoco, como en
+ * `unir.py`. La de un clip al revés suena al revés, por `sonido-reves.ts`.
  */
 export function audiosDeVoz(
   pos: Pick<ResultadoPosiciones, 'eff' | 'S'>,
   ajustes: Record<string, Partial<AjusteClip> | undefined>,
   clips: Pick<ClipRecorte, 'nombre' | 'voz'>[],
   lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[]
-): (AudioExtra & { id: string; src: string })[] {
+): AudioDeLinea[] {
   const voz = new Map(clips.filter((c) => c.voz).map((c) => [c.nombre, c.voz as string]))
-  const out: (AudioExtra & { id: string; src: string })[] = []
-  const piezas = piezasDeAudio(pos, ajustes)
-  for (const p of piezas) {
+  return piezasDeAudio(pos, ajustes).flatMap((p) => {
     const src = voz.get(p.nombre)
     const a = ajustes[p.nombre]
-    if (!src || pos.eff[p.i].reversa || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) continue
-    const suenan = sinMudos(p, mudosDe(p.nombre, lineas))
-    const propias = piezas.filter((x) => x.nombre === p.nombre)
-    suenan.forEach((t, k) => {
-      out.push({
-        id: `voz:${p.nombre}:${p.i}:${p.j}:${k}`,
+    if (!src || pos.eff[p.i].reversa || a?.silencio || a?.audioSeparado || (a?.volumen ?? 1) <= 0.001) return []
+    return [
+      {
+        id: `voz:${p.nombre}:${p.i}:${p.j}`,
         src,
-        ...t,
+        inicio: p.inicio,
+        fin: p.fin,
+        en: p.en,
         volumen: a?.volumen ?? 1,
         velocidad: p.velocidad,
         origenClip: p.nombre,
-        // Los fundidos del clip, en su primer y su último tramo.
-        ...(a?.fadeIn && p === propias[0] && k === 0 ? { fadeIn: a.fadeIn } : {}),
-        ...(a?.fadeOut && p === propias[propias.length - 1] && k === suenan.length - 1 ? { fadeOut: a.fadeOut } : {})
-      })
-    })
-  }
-  return out
+        pieza: piezaEnMontaje(pos, p.i, a),
+        mudos: mudosDe(p.nombre, lineas)
+      }
+    ]
+  })
 }
 
 /**
- * Las pistas separadas de la voz de una escena (su `src` es la `voz` del clip de `origenClip`), sin lo que callan sus
- * líneas sin regenerar: la misma regla que el audio enlazado (`audiosDeVoz`), así separar no cambia lo que se oye. Un
- * pedazo que pierde su principio o su final pierde también ese fundido. Las demás pistas, tal cual.
+ * Las pistas separadas de la voz de una escena (su `src` es la `voz` del clip de `origenClip`), con lo que callan sus
+ * líneas sin regenerar (`mudos`): la misma regla que el audio enlazado (`audiosDeVoz`), así separar no cambia lo que se
+ * oye. Las demás pistas, tal cual.
  */
-export function audiosSinLineasMudas<T extends AudioExtra & { id: string; src: string; origenClip?: string }>(
-  audios: T[],
+export function audiosSinLineasMudas(
+  audios: AudioDeLinea[],
   clips: Pick<ClipRecorte, 'nombre' | 'voz'>[],
   lineas: Pick<LineaDeVoz, 'clip' | 'sinRegenerar' | 'inicio' | 'fin'>[]
-): T[] {
+): AudioDeLinea[] {
   const voz = new Map(clips.filter((c) => c.voz).map((c) => [c.nombre, c.voz as string]))
-  return audios.flatMap((a) => {
+  return audios.map((a) => {
     const mudos = a.origenClip && voz.get(a.origenClip) === a.src ? mudosDe(a.origenClip, lineas) : []
-    if (!mudos.length) return [a]
-    // Sin `fin`, hasta el final del archivo: el último pedazo lo sigue siendo.
-    const fin = a.fin > a.inicio ? a.fin : Number.POSITIVE_INFINITY
-    const quedan = sinMudos({ ...a, fin }, mudos)
-    if (quedan.length === 1 && quedan[0].inicio === a.inicio && quedan[0].fin === fin) return [a]
-    return quedan.map((t, k) => {
-      const [primero, ultimo] = [t.inicio === a.inicio, t.fin === fin]
-      return {
-        ...a,
-        id: `${a.id}:${k}`,
-        inicio: t.inicio,
-        fin: Number.isFinite(t.fin) ? t.fin : 0,
-        en: t.en,
-        fadeIn: (a.reversa ? ultimo : primero) ? a.fadeIn : 0,
-        fadeOut: (a.reversa ? primero : ultimo) ? a.fadeOut : 0
-      }
-    })
+    return mudos.length ? { ...a, mudos } : a
   })
 }
 
@@ -452,9 +507,10 @@ export function vozAlRecorrer(
 /**
  * Lo que suena de un audio de la línea en el segundo `t` de salida, como lo mezcla `unir.py` (la cadena de los extras):
  * su tramo `inicio`–`fin` de la fuente desde `en`, a su `velocidad` (un audio separado de un clip a 2× avanza al
- * doble y dura la mitad; con `reversa`, de `fin` a `inicio`); sin `fin`, hasta el final del video; los fundidos lineales, nunca de
- * más del 90 % del tramo; y nada desde `total`, el final del video (`amix duration=first`), aunque el audio siga más
- * allá. `durArchivo` es lo que dura el archivo, si ya se sabe. `vozActiva`: suena voz (`vozEn` sobre `rangosDeVoz`),
+ * doble y dura la mitad; con `reversa`, de `fin` a `inicio`); sin `fin`, hasta el final del video; los fundidos
+ * lineales, nunca de más del 90 % del tramo (con `pieza`, los de ella); nada en sus `mudos`; y nada desde `total`, el
+ * final del video (`amix duration=first`), aunque el audio siga más allá. `durArchivo` es lo que dura el archivo, si ya
+ * se sabe. `vozActiva`: suena voz (`vozEn` sobre `rangosDeVoz`),
  * y el audio baja lo que diga `factorDucking`, la regla compartida con el export. Devuelve el segundo de la fuente y la ganancia, o `null` si calla.
  */
 export function sonidoExtra(
@@ -468,13 +524,11 @@ export function sonidoExtra(
   const resto = o.durArchivo && o.durArchivo > a.inicio ? (o.durArchivo - a.inicio) / vel : Number.POSITIVE_INFINITY
   const d = a.fin > a.inicio ? durPista(a) : Math.min(o.total - a.en, resto)
   if (!(d > 0) || t < a.en || t >= a.en + d) return null
-  const local = t - a.en
-  const fIn = Math.min(a.fadeIn ?? 0, d * 0.9)
-  const fOut = Math.min(a.fadeOut ?? 0, d * 0.9)
-  const entrada = fIn > 0.01 ? clamp(local / fIn, 0, 1) : 1
-  const salida = fOut > 0.01 ? clamp((d - local) / fOut, 0, 1) : 1
-  const srcT = a.reversa ? a.fin - local * vel : a.inicio + local * vel
-  return { srcT, ganancia: vol * entrada * salida * factorDucking(a, !!o.vozActiva) }
+  const srcT = a.reversa ? a.fin - (t - a.en) * vel : a.inicio + (t - a.en) * vel
+  if (a.mudos?.some(([x, y]) => srcT >= x && srcT < y)) return null
+  const [fadeIn, fadeOut] = [Math.min(a.fadeIn ?? 0, d * 0.9), Math.min(a.fadeOut ?? 0, d * 0.9)]
+  const pieza = a.pieza ?? { en: a.en, d, volumen: vol, fadeIn, fadeOut, entra: 0, sale: 0 }
+  return { srcT, ganancia: gananciaDe(pieza, t) * factorDucking(a, !!o.vozActiva) }
 }
 
 /** El primer segundo de la fuente que suena en un tramo (una foto no tiene más que uno). */
@@ -869,7 +923,7 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
   if (!e.blend) {
     precargar(e, p, env)
     env.visual(cur, seg, localCur, 1)
-    env.ganancia(cur, env.gananciaClip(seg.clipNombre, localCur, seg.d))
+    env.ganancia(cur, env.gananciaClip(seg, localCur))
     // El tramo acaba en su segundo `d` de salida (o al acabarse su video), y su unión empieza `tr` antes, como en
     // `unir.py`: si el relevo se adelanta, cada unión se come un trozo y la vista previa se adelanta al MP4.
     const restan = seg.d - localCur - medio - e.deuda
@@ -892,7 +946,7 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
       if (!ns) return 'fin'
       pagar(e, transcurrido(seg, cur, ahora, e.segT0) - seg.d)
       entrar(e, env, nxt, ns)
-      reponer(env, nxt, env.gananciaClip(ns.clipNombre, 0, ns.d), ns, 0)
+      reponer(env, nxt, env.gananciaClip(ns, 0), ns, 0)
       e.segT0 = ahora
       if (!quieto(ns)) void nxt.play().catch(() => {})
       else nxt.pause()
@@ -906,10 +960,10 @@ export function paso<V extends Video>(e: EstadoMotor, p: SegProg[], env: Entorno
   const pr = Math.min(1, (ahora - e.t0) / Math.max(1, e.dur))
   const nxt = env[otro(e.cur)]
   const ns = p[e.i + 1]
-  const gCur = env.gananciaClip(seg.clipNombre, localCur, seg.d)
+  const gCur = env.gananciaClip(seg, localCur)
   const localNxt = ns ? localOutDe(e, ns, nxt, ahora, e.entraT0) : 0
   if (ns) seguirReversa(ns, nxt, localNxt)
-  const gNxt = ns ? env.gananciaClip(ns.clipNombre, localNxt, ns.d) : 0
+  const gNxt = ns ? env.gananciaClip(ns, localNxt) : 0
   mezcla(env, cur, nxt, pr, e.tipo, gCur, gNxt, seg, ns, localCur, localNxt)
   if (pr >= 1) {
     // Acabó la unión: el que entró se queda delante y el que salió se va (si no, en `slide*` y `circle*` seguía a
@@ -950,7 +1004,7 @@ export function arrancar<V extends Video>(
     else void v.play().catch(() => {})
   }
   solo(env, env.a)
-  poner(env.a, seg, c.local, env.gananciaClip(seg.clipNombre, c.local, seg.d))
+  poner(env.a, seg, c.local, env.gananciaClip(seg, c.local))
   if (!c.entra) return e
   const { local, pr } = c.entra
   poner(env.b, p[c.i + 1], local, 0)

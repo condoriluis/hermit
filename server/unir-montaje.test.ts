@@ -13,6 +13,7 @@ import {
   aplicarAnimacion,
   type CajaDeImagen,
   cajaDeImagen,
+  CORTE_SUTIL,
   CURVAS_ANIM,
   type ClipRecorte,
   calcularPosiciones,
@@ -38,7 +39,14 @@ import {
   vozEn
 } from '../shared/recortes.ts'
 import { enlazarAudioEnEdicion, separarAudioEnEdicion } from '../shared/recortes-acciones.ts'
-import { sonidoExtra } from '../web/src/reproduccion-clips.ts'
+import {
+  audiosDeVoz,
+  cuadroEn as cuadroDeLaPrevia,
+  gananciaPropia,
+  programaDe,
+  sonidoExtra
+} from '../web/src/reproduccion-clips.ts'
+import { type BloqueReves, bloquesReves } from '../web/src/sonido-reves.ts'
 import { rutaPython } from './medios.ts'
 
 /*
@@ -1374,6 +1382,158 @@ test('el ducking del export da la ganancia de la previa: sin bajar la voz ni los
       )
     }
   }
+})
+
+/* ---------- Los fundidos de un clip con cortes dentro: la previa suena como el MP4 (issue 346) ---------- */
+
+/** La mezcla de cada montaje de la entrada con el grafo de audio de `unir.py`, en PCM mono. */
+const MEZCLAR = `
+import json, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import unir
+d = Path(sys.argv[2])
+def mezclar(n, c):
+    m = unir.unir([d / x for x in c["clips"]], [[tuple(s) for s in p] for p in c["partes"]],
+                  [(t, dur, {}) for t, dur in c["bordes"]] if c["bordes"] else None, 32, 32, audios=c["audios"],
+                  audios_extra=[{**e, "ruta": d / e["src"]} for e in c["extras"]], piezas_meta=c["meta"],
+                  limpiar_audio=False)
+    entradas, grafo, salida = m.audio
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *entradas, "-filter_complex", grafo, "-map", salida,
+                    "-ac", "1", "-ar", "48000", "-f", "s16le", str(d / f"mezcla{n}.pcm")], check=True)
+pedidos = json.load(sys.stdin)
+with ThreadPoolExecutor(4) as varios:
+    list(varios.map(mezclar, range(len(pedidos)), pedidos))
+`
+
+/** El nivel de un PCM en los 20 ms alrededor del segundo `t`. */
+function nivelEn(pcm: Int16Array, t: number): number {
+  const [a, b] = [Math.round((t - 0.01) * 48000), Math.round((t + 0.01) * 48000)]
+  let suma = 0
+  for (let i = a; i < b; i++) suma += (pcm[i] ?? 0) ** 2
+  return Math.sqrt(suma / (b - a))
+}
+
+test('los fundidos de un clip con cortes dentro suenan en la previa como en el MP4, cada 0,1 s', {
+  skip: !hay
+}, async (t) => {
+  // esc-02 (un tono de 10 s) entre dos clips mudos: lo que se oye es solo suyo, y su nivel, su ganancia.
+  const quita: [number, number][] = [
+    [0.8, 1.6],
+    [5, 6]
+  ]
+  const casos: Record<string, { suyo: Partial<AjusteClip>; antes?: Partial<AjusteClip> }> = {
+    'sin cortes dentro': { suyo: { fadeIn: 1.5, fadeOut: 1.2 } },
+    // El primer corte cae dentro del fundido de entrada, que dura más que el primer tramo.
+    'con cortes, uno en el fundido': { suyo: { fadeIn: 1.5, fadeOut: 1.2, volumen: 0.8, quita } },
+    'con cortes en los dos fundidos': { suyo: { fadeIn: 1, fadeOut: 2, quita: [...quita, [9, 9.4]] } },
+    'a 2×': { suyo: { fadeIn: 1.5, fadeOut: 1.2, velocidad: 2, quita } },
+    'a 0,5×': { suyo: { fadeIn: 2.5, fadeOut: 1.2, velocidad: 0.5, quita } },
+    'fundidos más largos que el clip': { suyo: { fadeIn: 10, fadeOut: 10, hasta: 4, quita: [[0.8, 1.6]] } },
+    // Partido (`cortes`): cada bloque es una pieza del export y lleva sus fundidos.
+    'partido en dos bloques': { suyo: { fadeIn: 1, fadeOut: 1, quita, cortes: [{ t: 4, transicion: '' }] } },
+    'al revés, a 2×': { suyo: { fadeIn: 1.5, fadeOut: 1.2, velocidad: 2, reversa: true, quita } },
+    'entre dos transiciones': {
+      antes: { transicion: 'fade', transicionDur: 0.8 },
+      suyo: { fadeIn: 1.5, fadeOut: 1.2, quita, transicion: 'fade', transicionDur: 0.6 }
+    }
+  }
+  const { proyecto, clips } = proyectoConEscenas('fundidos', [
+    { seg: 2, tono: 440 },
+    { seg: 10, tono: 440 },
+    { seg: 2, tono: 440 }
+  ])
+  const conVoz = clips.map((c) => (c.nombre === 'esc-02' ? { ...c, voz: c.ruta } : c))
+  type Previa = Record<string, (t: number) => number>
+  const montajes: { caso: string; pos: ReturnType<typeof calcularPosiciones>; previas: Previa; pedido: object }[] = []
+  for (const [caso, { antes, suyo }] of Object.entries(casos)) {
+    const ajustes: Record<string, Partial<AjusteClip>> = {
+      'esc-01': { hasta: 2, silencio: true, ...antes },
+      'esc-02': { hasta: 10, ...suyo },
+      'esc-03': { hasta: 2, silencio: true }
+    }
+    const pos = calcularPosiciones(clips, ajustes)
+    const p = programaDe(pos, ajustes, (c) => c.ruta)
+    const salidas = [0]
+    for (let i = 1; i < p.length; i++) salidas.push(salidas[i - 1] + p[i - 1].d - p[i - 1].tr)
+    const pedir = (de: typeof ajustes, extras: PistaAudio[]) => ({
+      clips: pos.eff.map((e) => e.c.ruta),
+      partes: pos.eff.map((e) => e.segs),
+      bordes: pos.trans.some((x) => x > 0) ? pos.trans.slice(0, -1).map((x) => ['fade', x || CORTE_SUTIL]) : null,
+      audios: pos.eff.map((e) => de[e.c.nombre]),
+      meta: pos.eff.map((e) => ({ velocidad: e.vel, reversa: e.reversa })),
+      extras
+    })
+    const suma = (audios: Parameters<typeof sonidoExtra>[0][]) => (s: number) =>
+      audios.reduce((g, a) => g + (sonidoExtra(a, s, { total: pos.total })?.ganancia ?? 0), 0)
+    const propio = (s: number) => {
+      const c = cuadroDeLaPrevia(p, salidas, s)
+      if (!c) return 0
+      const de = (i: number, local: number) => gananciaPropia(p[i], ajustes[p[i].clipNombre], local)
+      if (!c.entra) return de(c.i, c.local)
+      return de(c.i, c.local) * (1 - c.entra.pr) + de(c.i + 1, c.entra.local) * c.entra.pr
+    }
+    /** Lo que va al revés suena por sus bloques. */
+    const alReves = (bloques: BloqueReves[]) => (s: number) =>
+      bloques.reduce((g, b) => g + (s >= b.en && s < b.en + b.d ? b.ganancia(s) : 0), 0)
+    const sep = separar(clips, ajustes, 'esc-02')
+    if (suyo.reversa) {
+      const enlazado = alReves(bloquesReves(pos, ajustes))
+      const separado = alReves(bloquesReves(pos, sep.ajustes, [], sep.audios))
+      montajes.push(
+        { caso, pos, previas: { propio: enlazado }, pedido: pedir(ajustes, []) },
+        { caso, pos, previas: { separado }, pedido: pedir(sep.ajustes, sep.audios) }
+      )
+      continue
+    }
+    montajes.push(
+      // Con voz generada, el export cambia el clip por el MP4 de su voz (aquí, el mismo tono): la mezcla es la misma.
+      {
+        caso,
+        pos,
+        previas: { propio, voz: suma(audiosDeVoz(pos, ajustes, conVoz, [])) },
+        pedido: pedir(ajustes, [])
+      },
+      { caso, pos, previas: { separado: suma(sep.audios) }, pedido: pedir(sep.ajustes, sep.audios) }
+    )
+  }
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', MEZCLAR, join(unir, '..'), proyecto], {
+    encoding: 'utf8',
+    input: JSON.stringify(montajes.map((m) => m.pedido))
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const pcm = (n: number) => {
+    const b = readFileSync(join(proyecto, `mezcla${n}.pcm`))
+    return new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~1)))
+  }
+  // El tono entero, a volumen 1: el segundo 3 del primer montaje (sin cortes, pasado el fundido) más lo que dura esc-01.
+  const lleno = nivelEn(pcm(0), 5)
+  for (const cual of ['propio', 'voz', 'separado'])
+    await t.test(cual, (t) => {
+      const mal: string[] = []
+      for (const [n, { caso, pos, previas }] of montajes.entries()) {
+        const previa = previas[cual]
+        if (!previa) continue
+        const mp4 = pcm(n)
+        // A menos de 40 ms de una unión, `atempo` y el corte mismo mueven el nivel: se mira a los lados.
+        const juntas = pos.eff.flatMap((e, i) => {
+          let en = pos.S[i]
+          const segs = e.reversa ? [...e.segs].reverse() : e.segs
+          return [en, ...segs.map(([a, b]) => (en += (b - a) / e.vel))]
+        })
+        let peor = 0
+        for (let s = 0.05; s < pos.total - 0.05; s += 0.1) {
+          if (juntas.some((j) => Math.abs(j - s) < 0.04)) continue
+          const [da, es] = [previa(s), nivelEn(mp4, s) / lleno]
+          peor = Math.max(peor, Math.abs(da - es))
+          if (Math.abs(da - es) > 0.04)
+            mal.push(`${caso}, segundo ${s.toFixed(2)}: ${da.toFixed(2)} y en el MP4 ${es.toFixed(2)}`)
+        }
+        t.diagnostic(`${caso}: se aparta ${peor.toFixed(3)} como mucho`)
+      }
+      assert.deepEqual(mal, [])
+    })
 })
 
 test('el audio separado de un clip se limpia de ruido como el del clip, y la música no', { skip: !hay }, () => {
