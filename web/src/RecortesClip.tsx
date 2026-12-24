@@ -37,6 +37,7 @@ import {
   verEnPausa,
   vozAlRecorrer
 } from './reproduccion-clips'
+import { toast } from './Toast'
 import './Recortes.css'
 import {
   claveSnapshot,
@@ -47,6 +48,7 @@ import {
   type SnapshotEdicion
 } from '../../shared/editor-clips'
 import {
+  avisoDeEscenas,
   calcularPosiciones,
   COLOR_CAJA_DEFECTO,
   COLOR_FONDO_PILL_DEFECTO,
@@ -57,6 +59,7 @@ import {
   fuenteEn,
   interpolarTransform,
   lineasDeVoz,
+  numeroDeEscena,
   parseSrt,
   PLANTILLAS_SUB,
   rangosDeVoz,
@@ -1532,6 +1535,12 @@ export function MonitorRecortes(props: {
           sondeo.current = null
           if (e.estado === 'listo') dispatchEvent(new Event('hermit-videos'))
           props.onRearmeFin?.(e.estado, e.salidaAudio)
+          // Al acabar, el Editor pasa a «Exportado», donde el aviso del transporte no se ve.
+          if (e.estado === 'listo' && e.escenas?.length)
+            toast.info(avisoDeEscenas(e.escenas), {
+              descripcion: 'Mira el video exportado. En la vista Editor ves qué se oye en cada una.',
+              duracion: 9000
+            })
         }
       } catch {
         // Un fallo de red no corta el sondeo: el siguiente intento lo retoma.
@@ -1618,6 +1627,8 @@ export function MonitorRecortes(props: {
     () => cssSubPrevia(estiloSubs, capa.letraSub, !!animSubs),
     [estiloSubs, capa.letraSub, animSubs]
   )
+  // Del último export que salió bien (Spec 15.F): mientras corre otro, no se sabe si sigue siendo cierto.
+  const distintas = corriendo ? [] : (estado.escenas ?? [])
   const estadoTxt =
     estado.estado === 'corriendo'
       ? estado.etapa || 'Rearmando…'
@@ -1987,6 +1998,27 @@ export function MonitorRecortes(props: {
                 {cancelando && <span className="btn-spinner" aria-hidden="true" />}
                 Cancelar
               </button>
+            )}
+            {distintas.length > 0 && (
+              <details className="rec-guion small" key={estado.fin}>
+                <summary>
+                  <Icono de="alerta" />
+                  <span>{avisoDeEscenas(distintas)}</span>
+                </summary>
+                <p className="muted">
+                  El video se exportó igual. Míralo: si te gusta como quedó, no tienes que hacer nada; si no, pide que
+                  repitan esas escenas.
+                </p>
+                <ul>
+                  {distintas.map((e) => (
+                    <li key={e.clip}>
+                      <b>Escena {numeroDeEscena(e.clip)}</b>
+                      <span>El guion pide: «{e.guion}»</span>
+                      <span>{e.oido ? `Se oye: «${e.oido}»` : 'No se oye a nadie hablar'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
           </div>
         </div>
