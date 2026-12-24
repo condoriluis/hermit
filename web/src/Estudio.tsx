@@ -11,6 +11,7 @@ import {
   type SessionMeta
 } from '../../shared/types'
 import { chatSinVer, vistoAlAbrir } from './chat-sin-ver'
+import { useParteDelEstudio } from './contexto-estudio'
 import { Editor } from './Editor'
 import { useEscritos, useEventos } from './eventos'
 import { CarpetaDelHilo, EtapaCuerpo, useAvance, usePasos, type Pasos } from './Etapas'
@@ -114,6 +115,16 @@ export function Estudio({
     abrirNavegador(session.id, false)
     setElegida(f === porDefecto ? null : f)
   }
+
+  // Con un mensaje va la fase que se ve y la etapa que le falta, o la única que tiene. Con el navegador delante, ninguna.
+  useParteDelEstudio(session.id, {
+    leer() {
+      if (navegador) return {}
+      const { etapas, falta } = fases.find((f) => f.id === vista)!
+      const i = falta ?? (etapas.length === 1 ? etapas[0] : undefined)
+      return { fase: vista, etapa: i === undefined ? undefined : p.etapas[i].nombre }
+    }
+  })
 
   // La línea de tiempo (monitor, escenas, audio) es cosa de los videos: una imagen, un artículo o una presentación no
   // tienen video en vivo, así que su fila inferior no existe (`sin-linea` en el grid).

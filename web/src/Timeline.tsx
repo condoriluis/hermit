@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ContextoEstudio } from '../../shared/contexto-estudio'
 import { mensaje } from '../../shared/errores.ts'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
@@ -8,6 +9,8 @@ import { Arranque } from './Arranque'
 import { toast } from './Toast'
 import { useEventos } from './eventos'
 import { Icon } from './Composer'
+import { etiquetaDe } from './contexto-estudio'
+import { Icono } from './Iconos'
 import {
   LINK,
   LINK_ICON,
@@ -636,6 +639,7 @@ const Row = memo(function Row({
       return (
         <div className="user-msg">
           <div className="bubble">
+            {item.estudio && <DeQue estudio={item.estudio} />}
             <Thumbs images={item.images.map((path) => ({ path, src: imageUrl(path) }))} />
             <WithQuotes text={item.text} />
           </div>
@@ -671,6 +675,18 @@ const Row = memo(function Row({
       )
   }
 })
+
+/** De qué parte del video hablaba el mensaje: lo que el agente recibió con él, sin que el usuario lo escribiera. */
+function DeQue({ estudio }: { estudio: ContextoEstudio }) {
+  const de = etiquetaDe(estudio)
+  if (!de) return null
+  return (
+    <span className="user-de-que" title={`El agente supo de qué hablabas: ${de.texto}`}>
+      <Icono de={de.icono} />
+      <span>{de.texto}</span>
+    </span>
+  )
+}
 
 /**
  * Las respuestas que el agente propuso a su pregunta, un botón por cada una. Pulsar una le manda su texto, como si lo

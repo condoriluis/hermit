@@ -1,11 +1,12 @@
 import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import { partirOpciones } from '../../shared/opciones'
+import type { ContextoEstudio } from '../../shared/contexto-estudio'
 import type { AgentEvent } from '../../shared/types'
 import { IDIOMA } from '../../shared/idioma'
 
 /** Lo que se dibuja: los eventos de la sesión juntados en bloques. */
 export type Item =
-  | { kind: 'user'; key: string; text: string; images: string[] }
+  | { kind: 'user'; key: string; text: string; images: string[]; estudio?: ContextoEstudio }
   | { kind: 'text'; key: string; text: string; parent?: string; opciones?: string[] }
   | { kind: 'thinking'; key: string; text: string; parent?: string; at?: number }
   | {
@@ -132,7 +133,13 @@ function leer(a: Armado, e: AgentEvent, i: number) {
   }
   switch (e.t) {
     case 'user':
-      poner({ kind: 'user', key: `u${i}`, text: e.text, images: e.images ?? [] })
+      poner({
+        kind: 'user',
+        key: `u${i}`,
+        text: e.text,
+        images: e.images ?? [],
+        ...(e.estudio ? { estudio: e.estudio } : {})
+      })
       break
     case 'turn_start':
       a.turnStart = e.at

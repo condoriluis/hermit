@@ -141,6 +141,26 @@ function read(el: Node): string {
   return out
 }
 
+/** Lo que hay ahora en el campo. Lo que se escriba detrás queda fuera: el final no se mueve al seguir escribiendo. */
+function loEscrito(campo: HTMLElement): Range {
+  const r = document.createRange()
+  r.selectNodeContents(campo)
+  const ultimo = campo.lastChild
+  if (ultimo?.nodeType === Node.TEXT_NODE) r.setEnd(ultimo, ultimo.textContent?.length ?? 0)
+  return r
+}
+
+/**
+ * Quita del campo lo que ya se mandó y deja lo que se añadió mientras viajaba, con el cursor donde estaba. Si lo mandado
+ * también se tocó, no se puede separar: se queda todo, y da `false`.
+ */
+function quitarMandado(campo: HTMLElement, mandado: Range, texto: string): boolean {
+  if (read(mandado.cloneContents()).trim() !== texto) return false
+  mandado.deleteContents()
+  if (!read(campo).trim() && !campo.querySelector('[data-src]')) campo.replaceChildren()
+  return true
+}
+
 /** Marca la invocación sin cambiar el texto enviado ni perder el cursor al seguir escribiendo. */
 function etiquetarInvocacion(el: HTMLElement) {
   const sel = getSelection()
@@ -847,15 +867,21 @@ export function Composer(props: {
     if (empty || !choice || busy || uploading || props.bloqueo) return
     setBusy(true)
     setError('')
+    const texto = text.trim()
+    const mandado = loEscrito(box.current!)
     try {
       await props.onSend(
-        text.trim(),
+        texto,
         choice,
         images.map((i) => i.path)
       )
-      box.current!.replaceChildren()
-      setText('')
-      setImages([])
+      // Se cambió de hilo mientras viajaba: el campo ya no está, y el borrador es de quien manda.
+      const campo = box.current
+      if (!campo) return
+      const quitado = quitarMandado(campo, mandado, texto)
+      // Las que llevan etiqueta se van con ella (`sync`); las que se adjuntaron mientras, se quedan.
+      setImages((list) => list.filter((i) => !images.includes(i) || (i.chip && !quitado)))
+      sync()
     } catch (e) {
       setError(mensaje(e))
     } finally {

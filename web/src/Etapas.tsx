@@ -8,6 +8,7 @@ import { api, bajarArchivo } from './api'
 import { Picker } from './Composer'
 import { imageUrl } from './Images'
 import { buildTimeline } from './items'
+import { mandar } from './mandar'
 import { GenerarVoz } from './Voz' // voz de AI Studio
 import { Icono } from './Iconos'
 import './Etapas.css'
@@ -279,10 +280,7 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
     try {
       // Sin ruta no se manda nada: el agente recibiría "undefined" como archivo.
       const path = await subirRuta(file, file.name, { wav: voz })
-      await api(`/api/sessions/${sessionId}/send`, {
-        text: `Aquí está lo de «${etapa.nombre}»: "${path}"`,
-        steer: true
-      })
+      await mandar(sessionId, { text: `Aquí está lo de «${etapa.nombre}»: "${path}"`, steer: true }, 'fuera')
       setSent(true)
     } catch (e) {
       setError(mensaje(e))
@@ -329,7 +327,7 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
         <GenerarVoz
           onGenerar={async (text) => {
             try {
-              await api(`/api/sessions/${sessionId}/send`, { text, steer: true, permitirEspera: true })
+              await mandar(sessionId, { text, steer: true, permitirEspera: true }, 'fuera')
               setGenerada(true)
             } catch (e) {
               setError(mensaje(e))

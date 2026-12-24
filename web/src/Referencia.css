@@ -8,4 +8,4 @@
 .referencia-chip button:hover { background: var(--accent-soft); color: var(--text); }
 .referencia-chip button .ico { width: 13px; height: 13px; }
 .referencia-sugerencia { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-size: 12px; }
-.referencia-sugerencia:hover { color: var(--text); border-color: var(--muted); }
+.referencia-sugerencia:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }

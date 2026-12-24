@@ -279,6 +279,10 @@ a.link-chip:hover { border-color: var(--accent); }
 .bubble .thumbs:not(:last-child) { margin-bottom: 8px; }
 .bubble .thumb { width: auto; height: auto; aspect-ratio: 4 / 3; }
 .bubble { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 10px 14px; max-width: 80%; white-space: pre-wrap; }
+/* De qué parte del video hablaba el mensaje, dentro del globo y encima del texto. */
+.user-de-que { display: flex; align-items: center; gap: 5px; margin-bottom: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.user-de-que .ico { flex: none; width: 13px; height: 13px; }
+.user-de-que > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .assistant { margin: 4px 0; }
 /* Las respuestas que el agente propone a su pregunta (`<opciones>`): un botón por cada una. */

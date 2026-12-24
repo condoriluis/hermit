@@ -3,10 +3,11 @@ import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import type { Card, Model, SessionMeta } from '../../shared/types'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
 import { api } from './api'
+import { mandar } from './mandar'
 import { useFallo, useResumen } from './eventos'
 import { esDeEstudio, Estudio } from './Estudio' // panel de etapas
 import { BotonNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador' // navegador de cada hilo
-import { conReferencia, ReferenciaVideo } from './Referencia'
+import { ReferenciaVideo } from './Referencia'
 import { Composer, Icon } from './Composer'
 import { pedirMejora } from './etiquetas'
 import { GastoDelHilo } from './GastoDelHilo'
@@ -18,6 +19,16 @@ import { elegidoAMano, go, guardarRespuesta, leerRespuesta } from './AppBase'
 import { rutaEditorImagen } from '../../shared/estilos-imagen'
 
 const SIN_TAREAS: string[] = []
+
+/**
+ * El borrador de un mensaje que ya salió. El campo lo vacía él mismo, salvo si cambiaste de hilo mientras se mandaba: sin
+ * esto, al volver estaría ahí como si no hubiera salido. Si ya dice otra cosa, se queda.
+ */
+function olvidarEnviado(id: string, text: string, images: string[]) {
+  const d = leerRespuesta(id)
+  if (d?.text.trim() === text && d.images.map((i) => i.path).join('\n') === images.join('\n'))
+    guardarRespuesta(id, { html: '', text: '', images: [] })
+}
 
 /**
  * Un hilo abierto. No lee sus eventos: los lee el chat (y el estudio), que es lo único que cambia con cada trozo del
@@ -47,7 +58,7 @@ export const SessionView = memo(function SessionView({
   // El chat de una imagen del estudio no se escribe: se ve y se abre en el editor.
   const deImagen = !!session?.imagenEstudio
   const onResponder = useMemo(
-    () => (pendiente || deImagen ? undefined : (text: string) => api(`/api/sessions/${id}/send`, { text })),
+    () => (pendiente || deImagen ? undefined : (text: string) => mandar(id, { text }, 'queda')),
     [id, pendiente, deImagen]
   )
   const navegador = useNavegadorAbierto(id)
@@ -127,8 +138,8 @@ export const SessionView = memo(function SessionView({
             </div>
           </div>
         )}
-        {/* Lo elegido en el video (un elemento, una escena, un tramo): el mensaje lo lleva delante. */}
-        {esDeEstudio(card) && <ReferenciaVideo sessionId={session.id} />}
+        {/* Lo elegido en el video: el mensaje lo lleva como datos. */}
+        {esDeEstudio(card) && <ReferenciaVideo sessionId={session.id} bloqueo={bloqueo} />}
         {deImagen ? null : (
           <Composer
             key={`composer:${session.id}`}
@@ -147,7 +158,7 @@ export const SessionView = memo(function SessionView({
             onChoice={(c) => api(`/api/sessions/${session.id}/model`, c).then(() => elegidoAMano(c))}
             onStop={() => api(`/api/sessions/${session.id}/stop`, {})}
             onSend={(text, _choice, images) =>
-              api(`/api/sessions/${session.id}/send`, { text: conReferencia(session.id, text), images })
+              mandar(session.id, { text, images }).then(() => olvidarEnviado(session.id, text, images))
             }
           />
         )}
