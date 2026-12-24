@@ -16,10 +16,14 @@ export function CerrarHermit() {
     window.hermit?.ventana?.responderCierre?.(si, si && sinAviso)
   }
 
-  useEffect(() => window.hermit?.ventana?.oirCierre?.(() => {
-    setSinAviso(false)
-    setPregunta(true)
-  }), [])
+  useEffect(
+    () =>
+      window.hermit?.ventana?.oirCierre?.(() => {
+        setSinAviso(false)
+        setPregunta(true)
+      }),
+    []
+  )
 
   useEffect(() => {
     if (!pregunta) return
@@ -33,10 +37,19 @@ export function CerrarHermit() {
   if (!pregunta) return null
   return createPortal(
     <div className="modal-backdrop" onClick={() => responder(false)}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="¿Cerrar Hermit?" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="¿Cerrar Hermit?"
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2>¿Cerrar Hermit?</h2>
         <div className="modal-body">
-          <p>Se cierra por completo, sin quedarse de fondo: se detiene todo lo que esté haciendo, también los videos a medias.</p>
+          <p>
+            Se cierra por completo, sin quedarse de fondo: se detiene todo lo que esté haciendo, también los videos a
+            medias.
+          </p>
           <label className="modal-check">
             <input type="checkbox" checked={sinAviso} onChange={(e) => setSinAviso(e.target.checked)} />
             No volver a mostrar

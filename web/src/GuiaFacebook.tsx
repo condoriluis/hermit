@@ -110,7 +110,10 @@ function pasos(cfg: { redirect: string; id: string | null }): Paso[] {
         { permiso: 'pages_manage_posts', hace: 'Publicar posts y videos programados.' },
         { permiso: 'pages_read_engagement', hace: 'Leer comentarios, reacciones y métricas de tus páginas.' },
         { permiso: 'pages_manage_engagement', hace: 'Responder y ocultar comentarios desde Hermit.' },
-        { permiso: 'business_management', hace: 'Obligatorio si una página pertenece a un negocio: sin él, esa página no se lista.' },
+        {
+          permiso: 'business_management',
+          hace: 'Obligatorio si una página pertenece a un negocio: sin él, esa página no se lista.'
+        },
         { permiso: 'pages_read_user_content', hace: 'Requisito del caso de uso: actívala o el login falla.' }
       ],
       nota: 'En modo desarrollo los permisos funcionan con cuentas que tienen rol en la app (la tuya) y administradores de la página: business_management basta con tu rol, sin App Review.',
@@ -193,7 +196,13 @@ export function GuiaFacebook({ open, onClose }: { open: boolean; onClose: () => 
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal guia-fb" role="dialog" aria-modal="true" aria-label="Conectar Facebook, paso a paso" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal guia-fb"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Conectar Facebook, paso a paso"
+        onClick={(e) => e.stopPropagation()}
+      >
         <aside className="guia-fb-rail">
           <div className="guia-fb-rail-titulo">
             <strong>Conectar Facebook</strong>
@@ -202,10 +211,11 @@ export function GuiaFacebook({ open, onClose }: { open: boolean; onClose: () => 
           <ol className="guia-fb-pasos">
             {lista.map((p, i) => (
               <li key={p.titulo}>
-                <button className={`guia-fb-paso${i === actual ? ' on' : ''}${i < actual ? ' hecho' : ''}`} onClick={() => setActual(i)}>
-                  <span className="guia-fb-paso-n">
-                    {i < actual ? <Icono de="palomita" /> : i + 1}
-                  </span>
+                <button
+                  className={`guia-fb-paso${i === actual ? ' on' : ''}${i < actual ? ' hecho' : ''}`}
+                  onClick={() => setActual(i)}
+                >
+                  <span className="guia-fb-paso-n">{i < actual ? <Icono de="palomita" /> : i + 1}</span>
                   <span className="guia-fb-paso-t">
                     <strong>{p.titulo}</strong>
                   </span>
@@ -227,7 +237,9 @@ export function GuiaFacebook({ open, onClose }: { open: boolean; onClose: () => 
               </span>
               <div>
                 <h2>{paso.titulo}</h2>
-                <p className="muted small">Paso {actual + 1} de {lista.length}</p>
+                <p className="muted small">
+                  Paso {actual + 1} de {lista.length}
+                </p>
               </div>
             </div>
             <button className="boton-ayuda" onClick={onClose} aria-label="Cerrar guía">
