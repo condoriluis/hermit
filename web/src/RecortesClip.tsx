@@ -2237,7 +2237,8 @@ export function MonitorRecortes(props: {
                 title={props.errorGuardado || 'Error al autoguardar · clic para reintentar'}
                 onClick={() => void props.onGuardarAhora()}
               >
-                Error · Reintentar
+                <Icono de="alerta" />
+                <span className="rec-guardado-txt">Error · Reintentar</span>
               </button>
             ) : (
               <span
@@ -2255,6 +2256,7 @@ export function MonitorRecortes(props: {
               >
                 {props.estadoGuardado === 'guardando' && <span className="btn-spinner" aria-hidden="true" />}
                 {props.estadoGuardado === 'guardado' && <Icono de="palomita" />}
+                {props.estadoGuardado === 'pendiente' && <Icono de="lapiz" />}
                 <span className="rec-guardado-txt">
                   {props.estadoGuardado === 'guardando'
                     ? 'Guardando…'

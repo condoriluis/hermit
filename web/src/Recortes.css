@@ -293,7 +293,8 @@
 .rec-estado { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Los botones del transporte nunca se parten en dos líneas: si falta sitio, la barra se desplaza. */
 .primary.rec-accion { flex: none; white-space: nowrap; padding: 6px 14px; font-size: 12px; }
-.rec-guardado { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--muted); white-space: nowrap; }
+/* Mide lo mismo diga lo que diga (cabe «Error · Reintentar»): guardar no mueve la barra ni cambia el alto del monitor. */
+.rec-guardado { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; box-sizing: border-box; width: 134px; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 11px; color: var(--muted); white-space: nowrap; }
 .rec-guardado .ico { width: 12px; height: 12px; }
 .rec-guardado.guardado { color: var(--ok); border-color: var(--ok-border); background: var(--ok-soft); }
 .rec-guardado.pendiente { color: var(--warn); border-color: var(--warn-border); background: var(--warn-soft); }
@@ -303,7 +304,7 @@
 /*
  * Cuando el monitor se estrecha (el panel Medios abierto, el inspector, una ventana chica), la barra del transporte
  * cede primero lo secundario, como un editor: la etiqueta del preset (el mismo ajuste está en «Exportar MP4»), luego
- * el texto de «Guardado» (queda la palomita, con su título), la barra de progreso (la línea de tiempo también lleva al
+ * el texto del guardado (queda su icono, con su título), la barra de progreso (la línea de tiempo también lleva al
  * segundo) y la duración total del reloj (la regla la muestra). Reproducir, el segundo actual y «Exportar MP4» quedan
  * siempre enteros; si aun así no cabe, la barra pasa a dos líneas en vez de recortarse.
  */
@@ -312,8 +313,8 @@
   .rec-export-wrap { display: none; }
 }
 @container rec-transporte (max-width: 600px) {
-  .rec-guardado.guardado .rec-guardado-txt, .rec-guardado.guardando .rec-guardado-txt { display: none; }
-  .rec-guardado.guardado, .rec-guardado.guardando { padding: 4px; }
+  .rec-guardado-txt { display: none; }
+  .rec-guardado { width: 26px; padding: 0; }
 }
 @container rec-transporte (max-width: 520px) {
   .rec-progreso { display: none; }
