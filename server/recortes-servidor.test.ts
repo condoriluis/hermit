@@ -1994,6 +1994,51 @@ test('una imagen encima: entra por la API, el GET la trae y avisa si falta su ar
   }
 })
 
+test('un efecto encima: entra por la API, los dos GET lo traen y guardar sin nombrarlo no lo pierde', async () => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-efectos-'))
+  const p = await apiVacio(trabajo)
+  try {
+    const { cuerpo } = await p.post('/api/recortes/nuevo', { cardId: 'video-de-prueba', nombre: 'Efectos' })
+    const proyecto: string = cuerpo.proyecto
+    const q = `proyecto=${encodeURIComponent(proyecto)}`
+    const guardado = () => JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+    const r = await p.post('/api/recortes/acciones', {
+      proyecto,
+      acciones: [
+        { tipo: 'addText', id: 't', texto: 'hola', desde: 0, hasta: 2 },
+        { tipo: 'addEffect', efecto: 'vineta', hasta: 8, params: { intensidad: 0.6, respira: false } }
+      ]
+    })
+    assert.equal(r.status, 200, JSON.stringify(r.cuerpo))
+    assert.equal(r.cuerpo.resultados[1].id, 'ef-1')
+    assert.equal(r.cuerpo.total, 2, 'el efecto no alarga el proyecto')
+    const efecto = { id: 'ef-1', tipo: 'vineta', desde: 0, hasta: 8, params: { intensidad: 0.6 } }
+    assert.deepEqual(guardado().efectos, [efecto])
+    assert.deepEqual((await p.get(`/api/recortes/timeline?${q}`)).cuerpo.efectos, [efecto])
+    assert.deepEqual((await p.get(`/api/recortes?${q}`)).cuerpo.efectos, [efecto])
+
+    // Un guardado que no los nombra los deja como estaban; con la lista, manda la lista, comprobada.
+    const { efectos: _, ...recortes } = guardado()
+    await p.post('/api/recortes', { proyecto, recortes })
+    assert.deepEqual(guardado().efectos, [efecto])
+    const otro = { id: 'ef-2', tipo: 'estelas', desde: 1, hasta: 1.3 }
+    await p.post('/api/recortes', { proyecto, recortes: { ...recortes, efectos: [otro, { id: 'x', tipo: 'no' }] } })
+    assert.deepEqual(guardado().efectos, [otro])
+    const mal = await p.post('/api/recortes/acciones', {
+      proyecto,
+      acciones: [{ tipo: 'addEffect', efecto: 'estelas', params: { intensidad: 9 } }]
+    })
+    assert.equal(mal.status, 400)
+    assert.match(mal.cuerpo.error, /va de 0 a 3/)
+    await p.post('/api/recortes', { proyecto, recortes: { ...recortes, efectos: [] } })
+    assert.equal('efectos' in guardado(), false)
+    assert.equal('efectos' in (await p.get(`/api/recortes?${q}`)).cuerpo, false)
+  } finally {
+    await p.cerrar()
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+})
+
 /*
  * El MP4 que deja el export de un proyecto armado a mano no es una fuente suya (issue 344). Aquí el montaje ya hecho va
  * escrito a mano (`revision/transcripcion.txt`, la nota de `unir.py`); el export entero, en `recortes-rearmar.test.ts`.

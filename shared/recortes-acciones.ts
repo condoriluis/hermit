@@ -78,6 +78,20 @@ import {
   type SubtituloItem,
   type VocesProyecto
 } from './recortes.ts'
+import {
+  DURACION_EFECTO,
+  type EfectoEncima,
+  esTipoEfecto,
+  FILA_MAX_EFECTO,
+  MIN_EFECTO,
+  normalizarEfectos,
+  PARAMS_EFECTO,
+  type ParamsEfecto,
+  TIPOS_EFECTO,
+  type TipoEfecto,
+  TOPE_EFECTOS,
+  valeParam
+} from './efectos.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 import type { ParamsAnim } from './subtitulos.ts'
 
@@ -102,6 +116,8 @@ export type AccionTimeline =
       clipId?: string
       /** Una imagen encima (Spec 15.J1): `desde` y `hasta` son sus bordes, en segundos de salida. */
       imagenId?: string
+      /** Un efecto encima (Spec 15.K1): sus bordes, igual. */
+      efectoId?: string
       desde?: number
       hasta?: number
       quitar?: [number, number]
@@ -117,8 +133,9 @@ export type AccionTimeline =
       inicio?: number
       fin?: number
       textoId?: string
-      /** Una imagen encima: `desde` la lleva a ese segundo, con lo que dura. */
+      /** Una imagen o un efecto encima: `desde` lo lleva a ese segundo, con lo que dura. */
       imagenId?: string
+      efectoId?: string
       desde?: number
       hasta?: number
     }
@@ -130,6 +147,7 @@ export type AccionTimeline =
       audioId?: string
       textoId?: string
       imagenId?: string
+      efectoId?: string
       ripple?: boolean
     }
   | {
@@ -280,6 +298,25 @@ export type AccionTimeline =
       estilo: EstiloSubtitulo
     }
   | ({ idempotencyKey?: string; tipo: 'setImage'; imagenId: string } & AjusteImagen)
+  | {
+      idempotencyKey?: string
+      tipo: 'addEffect'
+      /** Qué efecto (Spec 15.K1): `tipo` ya es el de la acción. */
+      efecto: TipoEfecto
+      /** En segundos de salida: desde 0 y lo que dura por defecto (`DURACION_EFECTO`) si no se dicen. */
+      desde?: number
+      hasta?: number
+      params?: ParamsEfecto
+      fila?: number
+    }
+  | {
+      idempotencyKey?: string
+      tipo: 'setEffect'
+      efectoId: string
+      /** Solo los ajustes que cambian; los demás quedan. */
+      params?: ParamsEfecto
+      fila?: number
+    }
 
 /** Lo que `setImage` cambia de una imagen encima; lo demás queda. `alto: null` le devuelve la proporción de su archivo. */
 export type AjusteImagen = Partial<Record<Exclude<keyof typeof RANGOS_IMAGEN, 'alto'>, number>> & {
@@ -308,7 +345,9 @@ export const TIPOS_ACCION = new Set<string>([
   'addMedia',
   'setSubtitles',
   'setSubtitleStyle',
-  'setImage'
+  'setImage',
+  'addEffect',
+  'setEffect'
 ])
 
 /**
@@ -352,7 +391,8 @@ export type ResultadoAccion = {
   voces?: VocesProyecto
   /** `regenVoiceLine`: la línea que el servidor regenera (`voz_tts.py linea`). */
   regenerarVoz?: { clip: string; indice: number }
-  /** `addMedia`: el id de lo que añadió (la fuente, el audio o la imagen encima), para las acciones que siguen. */
+  /** `addMedia` y `addEffect`: el id de lo que añadió (la fuente, el audio, la imagen o el efecto encima), para las
+   *  acciones que siguen. */
   id?: string
 }
 
@@ -387,6 +427,7 @@ function guardarSnapshot(
   extras: {
     textos?: OverlayTexto[]
     imagenes?: ImagenEncima[]
+    efectos?: EfectoEncima[]
     subtitulos?: SubtituloItem[]
     subEstilo?: EstiloSubtitulo
     formato?: FormatoVideo
@@ -701,14 +742,18 @@ function transicionPedida(
   return { ...pedida, params: transicionParams }
 }
 
-/** El tramo nuevo de una imagen encima, en segundos de salida: lo que no se pide queda; uno imposible se niega. */
-function tramoDeImagen(im: { desde: number; hasta: number }, pedido: { desde?: number; hasta?: number }) {
-  const { desde = im.desde, hasta = im.hasta } = pedido
+/** El tramo nuevo de una imagen o un efecto encima, en segundos de salida: lo que no se pide queda; uno imposible se
+ *  niega, con el nombre de lo que es (`que`). */
+function tramoEncima(
+  antes: { desde: number; hasta: number },
+  pedido: { desde?: number; hasta?: number },
+  que = 'La imagen',
+  minimo = MIN_IMAGEN
+) {
+  const { desde = antes.desde, hasta = antes.hasta } = pedido
   if (pedido.desde === undefined && pedido.hasta === undefined) throw new Error('Falta `desde` o `hasta`, en segundos.')
-  if (!(num(desde) >= 0) || !(num(hasta) - desde >= MIN_IMAGEN - 1e-6))
-    throw new Error(
-      `La imagen no puede ir de ${desde} a ${hasta} s: empieza en 0 o después y dura al menos ${MIN_IMAGEN} s.`
-    )
+  if (!(num(desde) >= 0) || !(num(hasta) - desde >= minimo - 1e-6))
+    throw new Error(`${que} no puede ir de ${desde} a ${hasta} s: empieza en 0 o después y dura al menos ${minimo} s.`)
   return { desde, hasta }
 }
 
@@ -727,6 +772,28 @@ function ajusteDeImagen(accion: object): Partial<ImagenEncima> {
       )
   }
   return pedido
+}
+
+/** Lo que se pide de un efecto encima además de su tramo, comprobado: un ajuste que no es suyo o un valor que no vale se
+ *  niega con lo que sí vale. */
+function ajustesDeEfecto(tipo: TipoEfecto, { params, fila }: { params?: unknown; fila?: unknown }) {
+  const suyos = PARAMS_EFECTO[tipo]
+  if (params !== undefined && (!params || typeof params !== 'object' || Array.isArray(params)))
+    throw new Error(`\`params\` son los ajustes de «${tipo}»: {${Object.keys(suyos).join(', ')}}.`)
+  for (const [k, v] of Object.entries((params ?? {}) as Record<string, unknown>)) {
+    const param = Object.hasOwn(suyos, k) ? suyos[k as keyof ParamsEfecto] : undefined
+    if (!param) throw new Error(`«${tipo}» no lleva \`${k}\`: lleva ${Object.keys(suyos).join(', ')}.`)
+    if (valeParam(param, v)) continue
+    const vale = param.rango
+      ? `va de ${param.rango[0]} a ${param.rango[1]}`
+      : typeof param.defecto === 'boolean'
+        ? 'vale true o false'
+        : 'es un color #rrggbb'
+    throw new Error(`\`${k}\` de «${tipo}» no vale ${JSON.stringify(v)}: ${vale}.`)
+  }
+  if (fila !== undefined && !(Number.isInteger(fila) && num(fila) >= 0 && num(fila) <= FILA_MAX_EFECTO))
+    throw new Error(`\`fila\` no vale ${JSON.stringify(fila)}: es un número entero de 0 a ${FILA_MAX_EFECTO}.`)
+  return { ...(params ? { params: params as ParamsEfecto } : {}), ...(fila === undefined ? {} : { fila: num(fila) }) }
 }
 
 /** Los keyframes de una imagen encima, comprobados: uno sin su segundo, con un campo que no lleva o con un valor fuera de
@@ -824,6 +891,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
   let audios = normalizarAudios(estado.doc)
   let textos = [...(estado.doc.textos ?? [])]
   let imagenes = normalizarImagenes(estado.doc)
+  let efectos = normalizarEfectos(estado.doc)
   let formato = estado.doc.formato
   let exportar = estado.doc.exportar
   let fuentes = normalizarFuentes(estado.doc)
@@ -834,6 +902,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
     doc: guardarSnapshot(clipsBase, ajustes, orden, audios, {
       textos,
       imagenes,
+      efectos,
       subtitulos,
       subEstilo,
       formato,
@@ -854,6 +923,14 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
     const [nueva] = normalizarImagenes([cambio(antes)])
     imagenes = imagenes.map((im) => (im === antes ? nueva : im))
     return emitir(JSON.stringify(nueva) !== JSON.stringify(antes), detalle)
+  }
+  /** Cambia el efecto encima `id` y dice si cambió algo. */
+  const cambiarEfecto = (id: string, cambio: (ef: EfectoEncima) => EfectoEncima, detalle: string) => {
+    const antes = efectos.find((ef) => ef.id === id)
+    if (!antes) throw new Error(`No existe el efecto «${id}».`)
+    const [nuevo] = normalizarEfectos([cambio(antes)])
+    efectos = efectos.map((ef) => (ef === antes ? nuevo : ef))
+    return emitir(JSON.stringify(nuevo) !== JSON.stringify(antes), detalle)
   }
 
   switch (accion.tipo) {
@@ -897,10 +974,16 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       if (accion.imagenId)
         return cambiarImagen(
           accion.imagenId,
-          (im) => ({ ...im, ...tramoDeImagen(im, accion) }),
+          (im) => ({ ...im, ...tramoEncima(im, accion) }),
           `Recorte en ${accion.imagenId}`
         )
-      if (!accion.clipId) throw new Error('`trim` requiere `clipId` o `imagenId`.')
+      if (accion.efectoId)
+        return cambiarEfecto(
+          accion.efectoId,
+          (ef) => ({ ...ef, ...tramoEncima(ef, accion, 'El efecto', MIN_EFECTO) }),
+          `Recorte en ${accion.efectoId}`
+        )
+      if (!accion.clipId) throw new Error('`trim` requiere `clipId`, `imagenId` o `efectoId`.')
       const { clipBase, ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
       // Una imagen no tiene tope: recortarla o alargarla solo cambia su `hasta`.
       const tope = topeDeFuente(clipBase)
@@ -972,8 +1055,22 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         if (desde === undefined) throw new Error('`move` de una imagen necesita `desde`: su segundo nuevo.')
         return cambiarImagen(
           imagenId,
-          (im) => ({ ...im, ...tramoDeImagen(im, { desde, hasta: num(desde) + im.hasta - im.desde }) }),
+          (im) => ({ ...im, ...tramoEncima(im, { desde, hasta: num(desde) + im.hasta - im.desde }) }),
           `Movida imagen ${imagenId} a ${desde}s`
+        )
+      }
+      if (accion.efectoId) {
+        const { efectoId, desde } = accion
+        if (accion.hasta !== undefined)
+          throw new Error('`move` lleva el efecto con lo que dura: para cambiar su `hasta`, `trim`.')
+        if (desde === undefined) throw new Error('`move` de un efecto necesita `desde`: su segundo nuevo.')
+        return cambiarEfecto(
+          efectoId,
+          (ef) => ({
+            ...ef,
+            ...tramoEncima(ef, { desde, hasta: num(desde) + ef.hasta - ef.desde }, 'El efecto', MIN_EFECTO)
+          }),
+          `Movido efecto ${efectoId} a ${desde}s`
         )
       }
       if (accion.clipId) {
@@ -1002,7 +1099,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         }
         return emitir(cambio, `Movido clip ${accion.clipId}`)
       }
-      throw new Error('`move` requiere `clipId`, `audioId`, `textoId` o `imagenId`.')
+      throw new Error('`move` requiere `clipId`, `audioId`, `textoId`, `imagenId` o `efectoId`.')
     }
 
     case 'delete': {
@@ -1020,6 +1117,11 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         const antes = imagenes.length
         imagenes = imagenes.filter((im) => im.id !== accion.imagenId)
         return emitir(imagenes.length !== antes, `Eliminada imagen ${accion.imagenId}`)
+      }
+      if (accion.efectoId) {
+        const antes = efectos.length
+        efectos = efectos.filter((ef) => ef.id !== accion.efectoId)
+        return emitir(efectos.length !== antes, `Eliminado efecto ${accion.efectoId}`)
       }
       if (accion.clipId) {
         const { clipBase, ajuste } = asegurarClip(accion.clipId, ajustes, basePorNombre)
@@ -1392,7 +1494,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         while (imagenes.some((im) => im.id === `img-${i}`)) i++
         const id = `img-${i}`
         const desde = accion.en ?? 0
-        const tramo = tramoDeImagen(
+        const tramo = tramoEncima(
           { desde: 0, hasta: 0 },
           { desde, hasta: num(desde) + (accion.duracion ?? SEGUNDOS_VIDEO.porDefecto) }
         )
@@ -1447,6 +1549,35 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
         accion.imagenId,
         (im) => ({ ...im, ...cambio }),
         `Imagen ${accion.imagenId}: ${Object.keys(cambio).join(', ')}`
+      )
+    }
+
+    case 'addEffect': {
+      if (efectos.length >= TOPE_EFECTOS) throw new Error(`Caben ${TOPE_EFECTOS} efectos encima del video.`)
+      const { efecto, desde = 0 } = accion
+      if (!esTipoEfecto(efecto))
+        throw new Error(`No hay un efecto «${efecto}»: \`efecto\` es ${TIPOS_EFECTO.join(', ')}.`)
+      let i = 1
+      while (efectos.some((ef) => ef.id === `ef-${i}`)) i++
+      const id = `ef-${i}`
+      const hasta = accion.hasta ?? num(desde) + DURACION_EFECTO[efecto]
+      const tramo = tramoEncima({ desde: 0, hasta: 0 }, { desde, hasta }, 'El efecto', MIN_EFECTO)
+      const [ef] = normalizarEfectos([{ id, tipo: efecto, ...tramo, ...ajustesDeEfecto(efecto, accion) }])
+      efectos = [...efectos, ef]
+      return { ...emitir(true, `Efecto añadido ${id}: ${efecto} (${ef.desde}..${ef.hasta} s)`), id }
+    }
+
+    case 'setEffect': {
+      const { efectoId, params, fila } = accion
+      if (params === undefined && fila === undefined)
+        throw new Error('`setEffect` cambia `params` o `fila`: falta alguno. Para su tramo, `move` y `trim`.')
+      return cambiarEfecto(
+        efectoId,
+        (ef) => {
+          const cambio = ajustesDeEfecto(ef.tipo, accion)
+          return { ...ef, ...cambio, params: { ...ef.params, ...cambio.params } }
+        },
+        `Efecto ${efectoId}: ${[...Object.keys(params ?? {}), ...(fila === undefined ? [] : ['fila'])].join(', ')}`
       )
     }
 

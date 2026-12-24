@@ -2,6 +2,7 @@
  * Estado puro, historial (undo/redo) y snap magnético para el editor de clips (F1).
  * Sin dependencias de React ni DOM: lo comparten la UI y los tests unitarios.
  */
+import type { EfectoEncima } from './efectos.ts'
 import type {
   AjusteClip,
   EstadoPista,
@@ -23,6 +24,8 @@ export type SnapshotEdicion = {
   textos?: OverlayTexto[]
   /** Las imágenes encima del video (Spec 15.J1). */
   imagenes?: ImagenEncima[]
+  /** Los efectos encima del video (Spec 15.K1). */
+  efectos?: EfectoEncima[]
   subtitulos?: SubtituloItem[]
   subEstilo?: EstiloSubtitulo
   formato?: FormatoVideo
@@ -87,6 +90,7 @@ export function claveSnapshot(s: SnapshotEdicion): string {
     audios: s.audios,
     ...(s.textos?.length ? { textos: s.textos } : {}),
     ...(s.imagenes?.length ? { imagenes: s.imagenes } : {}),
+    ...(s.efectos?.length ? { efectos: s.efectos } : {}),
     ...(s.subtitulos?.length ? { subtitulos: s.subtitulos } : {}),
     ...(s.subEstilo ? { subEstilo: s.subEstilo } : {}),
     ...(s.formato ? { formato: s.formato } : {}),

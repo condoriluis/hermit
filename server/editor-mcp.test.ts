@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { hacerProyecto, servirEditor } from '../scripts/editor-de-prueba.ts'
+import { DURACION_EFECTO, FILA_MAX_EFECTO, PARAMS_EFECTO, TIPOS_EFECTO } from '../shared/efectos.ts'
 import {
   ANIMACIONES_CLIP,
   CURVAS_ANIM,
@@ -110,6 +111,21 @@ test('las herramientas del MCP editor llegan a la API del Editor', { skip: !hayF
   rmSync(join(proyecto, 'logo.png'))
   assert.deepEqual((await llamar('timeline_leer', {})).imagenes, [{ ...imagen, falta: true }])
 
+  // Un efecto encima (15.K1): entra, cambia y se lee, y lo que no vale vuelve con lo que vale.
+  const conEfecto = await llamar('timeline_acciones', {
+    acciones: [
+      { tipo: 'addEffect', efecto: 'cine', desde: 1, hasta: 2 },
+      { tipo: 'setEffect', efectoId: 'ef-1', params: { alto: 0.2 } }
+    ]
+  })
+  assert.equal(conEfecto.resultados[0].id, 'ef-1')
+  const efecto = { id: 'ef-1', tipo: 'cine', desde: 1, hasta: 2, params: { alto: 0.2 } }
+  assert.deepEqual((await llamar('timeline_leer', {})).efectos, [efecto])
+  assert.match(
+    await texto('timeline_acciones', { accion: { tipo: 'setEffect', efectoId: 'ef-1', params: { alto: 3 } } }),
+    /`alto` de «cine» no vale 3: va de 0\.01 a 0\.5/
+  )
+
   // Una animación de clip llega igual, y una que no vale vuelve con las que hay (22.E2).
   const animar = (animacion: string) => ({ accion: { tipo: 'setAnimation', clipId: 'esc-01', animacion } })
   assert.equal((await llamar('timeline_acciones', animar('golpe'))).resultados[0].cambiado, true)
@@ -138,6 +154,35 @@ test('`timeline_acciones` dice qué transiciones y animaciones hay y qué lleva 
   for (const { id, nombre } of ANIMACIONES_CLIP) assert.ok(dice.includes(`«${id}» (${nombre}`), id)
   for (const { id } of CURVAS_ANIM) assert.ok(dice.includes(`«${id}»`), id)
   for (const dir of PARAMS_TRANSICION.empuje.dirs ?? []) assert.ok(dice.includes(`«${dir}»`), dir)
+})
+
+test('`timeline_acciones` dice qué efectos hay, sus ajustes con lo que vale cada uno y cómo se cambian', () => {
+  const pedido = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, 'editor', 'mcp.mjs')], {
+    input: `${pedido}\n`,
+    encoding: 'utf8'
+  })
+  const { tools } = JSON.parse(r.stdout.split('\n')[0]).result
+  const de = (nombre: string): string => tools.find((h: { name: string }) => h.name === nombre).description
+  const dice = de('timeline_acciones')
+  const efectos = dice.slice(dice.indexOf('`addEffect` {'), dice.indexOf('`setEffect` {'))
+  const lugares = TIPOS_EFECTO.map((tipo) => efectos.indexOf(`«${tipo}» `))
+  assert.ok(lugares.every((n) => n > 0) && lugares.join() === [...lugares].sort((a, b) => a - b).join())
+  for (const [i, tipo] of TIPOS_EFECTO.entries()) {
+    const suyo = efectos.slice(lugares[i], lugares[i + 1])
+    for (const [campo, { rango }] of Object.entries(PARAMS_EFECTO[tipo])) {
+      assert.ok(suyo.includes(`${campo}?`), `${tipo}: ${campo}`)
+      if (rango) assert.ok(suyo.includes(`${campo}?: de ${rango[0]} a ${rango[1]}`), `${tipo}: el rango de ${campo}`)
+    }
+    assert.ok(suyo.includes(`${DURACION_EFECTO[tipo]} s`), `${tipo}: lo que dura`)
+  }
+  assert.match(
+    dice,
+    new RegExp(`\`setEffect\` \\{efectoId, params\\?, fila\\?\\}[^\`]*\`fila\`, de 0 a ${FILA_MAX_EFECTO}`)
+  )
+  for (const accion of ['trim', 'move', 'delete'])
+    assert.match(dice, new RegExp(`\`${accion}\` (\\{[^}]*\\} [^\`]*(\`[^\`]*\` [^\`]*)*)?\\{[^}]*efectoId`), accion)
+  assert.ok(de('timeline_leer').includes('`efectos`'))
 })
 
 test('`timeline_acciones` dice cómo se pone una imagen encima y entre qué valores va cada campo', () => {

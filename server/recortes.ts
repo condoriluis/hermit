@@ -49,6 +49,7 @@
  */
 import { type ChildProcess, spawn } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
+import { type EfectoEncima, normalizarEfectos } from '../shared/efectos.ts'
 import { dos } from '../shared/formato.ts'
 import { createHash } from 'node:crypto'
 import {
@@ -440,6 +441,7 @@ function documentoDeclarado(proyecto: string): (RecortesDoc & { fuentes: FuenteD
     ...(crudo.audios ? { audios: normalizarAudios(crudo) } : {}),
     ...(crudo.textos ? { textos: normalizarTextos(crudo) } : {}),
     ...(crudo.imagenes ? { imagenes: normalizarImagenes(crudo) } : {}),
+    ...(crudo.efectos ? { efectos: normalizarEfectos(crudo) } : {}),
     ...(subtitulos ? { subtitulos } : {})
   }
 }
@@ -1575,6 +1577,7 @@ export function recortes(
     let ajustes: Record<string, AjusteClip> = {}
     let textos: OverlayTexto[] = []
     let imagenes: ImagenEncima[] = []
+    let efectos: EfectoEncima[] = []
     // Sin la clave en el archivo sigue sin ella: las acciones del agente guardan este documento.
     let subtitulos: SubtituloItem[] | undefined
     let subEstilo: EstiloSubtitulo | undefined
@@ -1594,6 +1597,7 @@ export function recortes(
       orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(ajustes)]))
       textos = normalizarTextos(crudo)
       imagenes = normalizarImagenes(crudo)
+      efectos = normalizarEfectos(crudo)
       subtitulos = subtitulosGuardados(crudo)
       subEstilo = normalizarEstiloSubtitulo(crudo)
       formato = normalizarFormato(crudo)
@@ -1616,6 +1620,7 @@ export function recortes(
     const doc: RecortesDoc = serializarRecortes(ajustes, nombres, audios, orden, {
       textos,
       imagenes,
+      efectos,
       subtitulos,
       subEstilo,
       formato,
@@ -2546,6 +2551,7 @@ export function recortes(
       let copias: Record<string, AjusteClip> = {}
       let textos: OverlayTexto[] = []
       let imagenes: ImagenEncima[] = []
+      let efectos: EfectoEncima[] = []
       let subtitulos: SubtituloItem[] = []
       let subEstilo: EstiloSubtitulo | undefined
       let formato: FormatoVideo | undefined
@@ -2567,6 +2573,7 @@ export function recortes(
         orden = normalizarOrden(crudo, new Set([...nombres, ...Object.keys(copias)]))
         textos = normalizarTextos(crudo)
         imagenes = normalizarImagenes(crudo)
+        efectos = normalizarEfectos(crudo)
         subtitulos = normalizarSubtitulos(crudo)
         subEstilo = normalizarEstiloSubtitulo(crudo)
         formato = normalizarFormato(crudo)
@@ -2684,6 +2691,7 @@ export function recortes(
           audios,
           textos,
           ...(imagenes.length ? { imagenes: conFalta(proyecto, imagenes) } : {}),
+          ...(efectos.length ? { efectos } : {}),
           subtitulos,
           ...(subtitulosAuto ? { subtitulosAuto: true } : {}),
           ...(escenasDecl.length ? { escenas: escenasDecl } : {}),
@@ -2738,6 +2746,7 @@ export function recortes(
           audios: doc.audios ?? [],
           textos: doc.textos ?? [],
           ...(doc.imagenes ? { imagenes: conFalta(proyecto, doc.imagenes) } : {}),
+          ...(doc.efectos ? { efectos: doc.efectos } : {}),
           // Los que quema el export, en segundos de salida: sin guardar, los automáticos (`subtitulosAuto`).
           subtitulos: linea.subtitulos,
           ...(linea.auto ? { subtitulosAuto: true } : {}),
@@ -2947,6 +2956,8 @@ export function recortes(
       const textos = normalizarTextos(payload).filter((t) => !t.ref && !declarados.has(t.id))
       // Las imágenes encima: las que manda el Editor si las manda, o las que ya tenía el proyecto (como las fuentes).
       const imagenes = normalizarImagenes('imagenes' in payload ? payload : recortesCrudos(proyecto))
+      // Los efectos encima, igual.
+      const efectos = normalizarEfectos('efectos' in payload ? payload : recortesCrudos(proyecto))
       // Lo cambiado en las capas editables del estilo va a la edición del video (`public/edicion.json`), que su render
       // lee: no a `recortes.json`, que quemaría la capa otra vez encima.
       const { textos: filas, subtitulos: lineas } = payload as { textos?: unknown; subtitulos?: unknown }
@@ -2985,6 +2996,7 @@ export function recortes(
             audioPistas,
             textos,
             imagenes,
+            efectos,
             subtitulos,
             subEstilo,
             fuentes
