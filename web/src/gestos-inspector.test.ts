@@ -270,6 +270,6 @@ test('con el selector de color de un efecto abierto no queda ningún arrastre: s
   )
   t.after(app.quitar)
   const color = (await app.ver()).nodos.find((n) => n.props.type === 'color')
-  for (const value of ['#102030', '#112131']) color?.props.onChange?.({ target: { value } })
+  for (const value of ['rojo', 'azul']) color?.props.onChange?.({ target: { value } })
   assert.deepEqual(cambios, [false, false])
 })
