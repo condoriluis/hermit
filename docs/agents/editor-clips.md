@@ -84,6 +84,7 @@ Estado para el modo clips (`frutinovela`, `devnovela`). «Completa» quiere deci
 
 - [x] Filtros y ajustes de color con intensidad y keyframes (previa por CSS, aproximada).
 - [x] Keyframes de escala, giro, posición y opacidad en el export como en la previa (`imagen()` de `unir.py`): `perspective` lleva las cuatro esquinas a tamaño fijo y `eq` funde a negro, solo en los clips que los mueven (#262).
+- [x] El export no corre los colores: cada tramo sale de Ut Video etiquetado BT.709 (`setparams` en `hacer_tramo`), como lo codifica el MP4, y la capa de subtítulos pasa de RGB a YUV con esa misma matriz. Sin etiqueta, Ut Video guarda BT.601 y FFmpeg 8 o más nuevo convertía de BT.601 a BT.709 al codificar (#283).
 - [x] Export preset (`9:16` / `16:9` / `1:1`, resolución, fps/bitrate/códec) con progreso real.
 - [ ] «Rearmar» no repite el montaje del agente: `lanzarRearme` solo pasa el preset (`server/recortes.ts:647-653`). Se pierden `--hasta`, `--sin-subtitulos`, `--forzar`, `--duracion` y `--sin-recortar`; un proyecto que necesitó `--forzar` falla al rearmar. El corte automático se lee con un decimal (`unir.py:247`, `server/recortes.ts:280-293`).
 - [ ] La portada no está en el Editor: `unir.py:1432-1440` la vuelve a poner como primer cuadro y el export dura un cuadro más que la línea de tiempo.
