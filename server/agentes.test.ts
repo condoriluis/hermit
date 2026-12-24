@@ -77,7 +77,7 @@ test('de Claude Code va el más nuevo: el de la app o el que se actualizó', () 
   rmSync(versiones, { recursive: true, force: true })
 })
 
-test('lo que se veía al mandar llega al agente aunque aún se esté bajando', async (t) => {
+test('el mensaje entero y lo que escribió el usuario (`visto`) llegan al agente que aún se está bajando', async (t) => {
   assert.equal(rutaAgente('muse'), null)
   // No se baja nada: el instalador que «contesta» la red no hace nada, y el programa lo deja la prueba.
   let contestar!: (r: Response) => void
@@ -93,8 +93,8 @@ test('lo que se veía al mandar llega al agente aunque aún se esté bajando', a
         close() {}
       }
     })
-    run.send('hazlo más corto', undefined, undefined, 'bloque A')
-    run.steer('y sin música', undefined, 'bloque B')
+    run.send('<estudio>…</estudio>\n\nhazlo más corto', undefined, undefined, 'hazlo más corto')
+    run.steer('<estudio>…</estudio>\n\ny sin música', undefined, 'y sin música')
   })
   assert.deepEqual(recibido, [])
   const dir = join(appdata, 'hermit', 'piezas', arm ? 'agentes-arm64' : 'agentes')
@@ -104,8 +104,8 @@ test('lo que se veía al mandar llega al agente aunque aún se esté bajando', a
   contestar(new Response('exit 0'))
   await arrancado
   assert.deepEqual(recibido, [
-    ['send', 'hazlo más corto', undefined, undefined, 'bloque A'],
-    ['steer', 'y sin música', undefined, 'bloque B']
+    ['send', '<estudio>…</estudio>\n\nhazlo más corto', undefined, undefined, 'hazlo más corto'],
+    ['steer', '<estudio>…</estudio>\n\ny sin música', undefined, 'y sin música']
   ])
   rmSync(join(dir, 'muse'), { recursive: true, force: true })
 })
