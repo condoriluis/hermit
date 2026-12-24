@@ -230,3 +230,44 @@ test('`timeline_acciones` dice cómo se pone una imagen encima y entre qué valo
   }
   assert.ok(de('timeline_leer').includes('`imagenes`'))
 })
+
+test('lo que se niega dice al agente qué quedó pendiente y el aviso; sin nada de eso, solo el error', async (t) => {
+  let contesta: { status: number; datos: object } = { status: 200, datos: {} }
+  const hermit = createServer((req, res) => {
+    req.resume()
+    res.writeHead(contesta.status, { 'content-type': 'application/json' }).end(JSON.stringify(contesta.datos))
+  })
+  await new Promise<void>((r) => hermit.listen(0, '127.0.0.1', r))
+  t.after(() => hermit.close())
+  const mcp = spawn(process.execPath, [join(import.meta.dirname, 'editor', 'mcp.mjs')], {
+    env: { ...process.env, HERMIT_URL: `http://127.0.0.1:${(hermit.address() as AddressInfo).port}` }
+  })
+  t.after(() => mcp.kill())
+  const respuestas = createInterface({ input: mcp.stdout })[Symbol.asyncIterator]()
+  const pedir = async (status: number, datos: object): Promise<{ texto: string; isError?: boolean }> => {
+    contesta = { status, datos }
+    const params = { name: 'timeline_acciones', arguments: { proyecto: 'x', accion: { tipo: 'render' } } }
+    mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params })}\n`)
+    const { content, isError } = JSON.parse(String((await respuestas.next()).value)).result
+    return { texto: content[0].text, isError }
+  }
+  const error = 'Un agente trabaja en su carpeta.'
+  const hecha = { tipo: 'addText', idempotencyKey: 't1', cambiado: true, idempotente: false, detalle: '' }
+  const portada = { ...hecha, tipo: 'setCover', idempotencyKey: undefined, pendiente: true }
+  const render = { ...hecha, tipo: 'render', idempotencyKey: 'r1', pendiente: true }
+  const aviso = 'Quedó hecho, pero no se pudo apuntar: no lo repitas.'
+
+  // Sin nada pendiente ni aviso, como siempre.
+  for (const datos of [{ error }, { error, resultados: [hecha] }])
+    assert.deepEqual(await pedir(409, datos), { texto: error, isError: true })
+  // Con llave, por ella (una vez, aunque se repita en el lote); sin llave, por su lugar.
+  const falta = `${error} Lo demás ya está hecho. Pendiente: setCover (acción 2 del lote), render (llave «r1»).`
+  const resultados = [hecha, portada, render, render]
+  assert.deepEqual(await pedir(409, { error, resultados }), { texto: falta, isError: true })
+  assert.deepEqual(await pedir(409, { error, resultados, aviso }), { texto: `${falta} ${aviso}`, isError: true })
+  assert.deepEqual(await pedir(500, { error, aviso }), { texto: `${error} ${aviso}`, isError: true })
+  // Un 200 con aviso llega entero.
+  const bien = await pedir(200, { ok: true, resultados: [hecha], aviso })
+  assert.equal(bien.isError, undefined)
+  assert.equal(JSON.parse(bien.texto).aviso, aviso)
+})

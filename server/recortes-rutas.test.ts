@@ -488,7 +488,7 @@ test('las acciones: sin ninguna, un medio de fuera, una que falla a medias y la 
   assert.deepEqual(await mandar(addMedia('imagenes/no.png')), con(400, '«imagenes/no.png» no está en el proyecto.'))
   assert.equal(existsSync(join(FOTO, 'revision')), false, 'negada antes de escribir nada')
 
-  // La primera se apunta y la segunda falla: no se guarda ninguna.
+  // La segunda falla: no se guarda ninguna, ni queda apuntada la primera.
   const texto = { tipo: 'addText', texto: 'Hola', desde: 0, hasta: 1, idempotencyKey: 'k1' }
   escribir(FUERA, 'a.png', 'x')
   const portada = '../../fuera/a.png'
@@ -498,38 +498,220 @@ test('las acciones: sin ninguna, un medio de fuera, una que falla a medias y la 
   )
   assert.equal(readFileSync(join(FOTO, 'recortes.json'), 'utf8'), antes)
   assert.deepEqual(avisos, [])
-  const apuntadas = () =>
-    readFileSync(join(FOTO, 'revision', 'acciones.jsonl'), 'utf8')
-      .trim()
-      .split('\n').length
-  assert.equal(apuntadas(), 1)
+  assert.equal(existsSync(join(FOTO, 'revision')), false, 'un lote que falla a medias no deja rastro')
 
-  // Con la misma llave no se repite; con otra, sí se guarda y se avisa.
-  const r = await mandar({ acciones: [texto, { ...texto, idempotencyKey: 'k2' }] })
+  // Repetido con las mismas llaves, se aplica entero; otra vez, ya no.
+  const lote = { acciones: [texto, { ...texto, idempotencyKey: 'k2' }] }
+  const r = await mandar(lote)
   assert.equal(r.status, 200, JSON.stringify(r.datos))
-  const { resultados } = r.datos as { resultados: { idempotente: boolean; detalle: string }[] }
+  assert.deepEqual(Object.keys(r.datos as object), ['ok', 'resultados', 'total'])
   assert.deepEqual(
-    resultados.map((x) => x.idempotente),
-    [true, false]
+    resultadosDe(r).map((x) => x.idempotente),
+    [false, false]
   )
-  assert.equal(resultados[0].detalle, 'Ya aplicada (k1)')
-  assert.equal(JSON.parse(readFileSync(join(FOTO, 'recortes.json'), 'utf8')).textos.length, 1)
+  assert.equal(textosDe(FOTO), 2)
   assert.equal(avisos.length, 1)
-  assert.equal(apuntadas(), 2)
+  assert.deepEqual(llavesDe(FOTO), ['k1', 'k2'])
+  assert.deepEqual(resultadosDe(await mandar(lote)), [
+    { tipo: 'addText', idempotencyKey: 'k1', cambiado: false, idempotente: true, detalle: 'Ya aplicada (k1)' },
+    { tipo: 'addText', idempotencyKey: 'k2', cambiado: false, idempotente: true, detalle: 'Ya aplicada (k2)' }
+  ])
+  assert.equal(textosDe(FOTO), 2)
+  assert.equal(avisos.length, 1)
 
   // Ni dos veces en el mismo lote.
-  const doble = { tipo: 'addText', texto: 'Dos', desde: 0, hasta: 1, idempotencyKey: 'k0' }
-  await mandar({ acciones: [doble, doble] })
-  assert.equal(JSON.parse(readFileSync(join(FOTO, 'recortes.json'), 'utf8')).textos.length, 2)
+  const doble = { ...texto, idempotencyKey: 'k0' }
+  assert.equal(resultadosDe(await mandar({ acciones: [doble, doble] }))[1].detalle, 'Ya aplicada (k0)')
+  assert.equal(textosDe(FOTO), 3)
+  assert.deepEqual(llavesDe(FOTO), ['k1', 'k2', 'k0'])
+})
 
-  // Lo que se niega después de aplicar lleva lo aplicado: el cambio queda hecho.
+/* ---------- Un lote del agente que falla se puede repetir (issue 486) ---------- */
+
+type ResultadoDeAccion = { idempotencyKey?: string; idempotente: boolean; detalle: string; pendiente?: boolean }
+const resultadosDe = (r: Respuesta) => (r.datos as { resultados: ResultadoDeAccion[] }).resultados
+const textosDe = (dir: string) => (JSON.parse(readFileSync(join(dir, 'recortes.json'), 'utf8')).textos ?? []).length
+const registroDe = (dir: string) => join(dir, 'revision', 'acciones.jsonl')
+/** Las llaves apuntadas en `revision/acciones.jsonl`, en su orden. */
+const llavesDe = (dir: string): string[] =>
+  existsSync(registroDe(dir))
+    ? readFileSync(registroDe(dir), 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l).idempotencyKey)
+    : []
+const lote = (proyecto: string, ...acciones: object[]) => pedir('POST', `${CAMINO}/acciones`, { proyecto, acciones })
+const poner = (idempotencyKey: string) => ({ tipo: 'addText', texto: 'Hola', desde: 0, hasta: 1, idempotencyKey })
+/** De cada acción: `ya` (de una vez anterior), `falta` o `hecha`. */
+const comoQuedo = (r: Respuesta) => resultadosDe(r).map((x) => (x.pendiente ? 'falta' : x.idempotente ? 'ya' : 'hecha'))
+/** Quita un archivo o una carpeta como lo permite Windows. */
+const quitar = (ruta: string) => rm(ruta, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+async function acabaElExport(proyecto: string) {
+  const estado = async () =>
+    ((await pedir('GET', `${CAMINO}/estado${en(proyecto)}`)).datos as { estado: string }).estado
+  for (let i = 0; i < 1200 && (await estado()) === 'corriendo'; i++) await new Promise((ok) => setTimeout(ok, 25))
+}
+
+test('un render negado no queda apuntado: el mismo lote otra vez solo lanza el render', { skip: !hay }, async () => {
+  escribir(app, 'skills/video-base/scripts/unir.py', UNIR)
+  const render = { tipo: 'render', idempotencyKey: 'r1' }
   trabaja = true
-  const render = await mandar({ acciones: [{ ...texto, idempotencyKey: 'k3' }, { tipo: 'render' }] })
-  assert.equal(render.status, 409)
-  const negado = render.datos as { error: string; resultados: unknown[] }
-  assert.match(negado.error, /agente/)
-  assert.equal(negado.resultados.length, 2)
-  assert.equal(JSON.parse(readFileSync(join(FOTO, 'recortes.json'), 'utf8')).textos.length, 3)
+  // La llave repetida de algo que falta tampoco se da por hecha.
+  const negado = await lote(CLIPS, poner('t1'), render, render)
+  assert.equal(negado.status, 409)
+  assert.deepEqual(Object.keys(negado.datos as object), ['error', 'resultados'])
+  assert.match((negado.datos as { error: string }).error, /agente/)
+  assert.deepEqual(comoQuedo(negado), ['hecha', 'falta', 'falta'])
+  assert.deepEqual([textosDe(CLIPS), llavesDe(CLIPS)], [1, ['t1']])
+
+  trabaja = false
+  escribir(CLIPS, 'espera', '')
+  try {
+    const bien = await lote(CLIPS, poner('t1'), render)
+    assert.equal(bien.status, 200, JSON.stringify(bien.datos))
+    assert.deepEqual((bien.datos as { render: object }).render, { ok: true })
+    assert.deepEqual(comoQuedo(bien), ['ya', 'hecha'])
+    // Mientras ese export corre, otro render se niega; el que ya se lanzó no se repite.
+    const otro = await lote(CLIPS, { ...render, idempotencyKey: 'r2' })
+    assert.deepEqual([otro.status, comoQuedo(otro)], [409, ['falta']])
+    const repetido = await lote(CLIPS, render)
+    assert.deepEqual([repetido.status, comoQuedo(repetido)], [200, ['ya']])
+    assert.equal('render' in (repetido.datos as object), false)
+  } finally {
+    await quitar(join(CLIPS, 'espera'))
+    await acabaElExport(CLIPS)
+  }
+  const luego = await lote(CLIPS, { ...render, idempotencyKey: 'r2' })
+  await acabaElExport(CLIPS)
+  assert.deepEqual([luego.status, comoQuedo(luego)], [200, ['hecha']])
+  assert.deepEqual([textosDe(CLIPS), llavesDe(CLIPS)], [1, ['t1', 'r1', 'r2']])
+})
+
+test('una portada negada no queda apuntada: el mismo lote otra vez solo la cambia', { skip: !hay }, async () => {
+  const portada = { tipo: 'setCover', archivo: 'imagenes/foto.png', idempotencyKey: 'p1' }
+  const acciones = [poner('t1'), portada]
+  const negada = await lote(FOTO, ...acciones)
+  assert.equal(negada.status, 400)
+  assert.match((negada.datos as { error: string }).error, /No pude abrir esa imagen/)
+  assert.deepEqual(comoQuedo(negada), ['hecha', 'falta'])
+  assert.deepEqual([textosDe(FOTO), llavesDe(FOTO)], [1, ['t1']])
+
+  const png = ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1']
+  const hecho = spawnSync('ffmpeg', [...png, join(FOTO, 'imagenes', 'foto.png')])
+  assert.equal(hecho.status, 0, String(hecho.stderr))
+  const bien = await lote(FOTO, ...acciones)
+  assert.equal(bien.status, 200, JSON.stringify(bien.datos))
+  assert.deepEqual(comoQuedo(bien), ['ya', 'hecha'])
+  const { portada: puesta } = (await pedir('GET', CAMINO + en(FOTO))).datos as { portada: { existe: boolean } }
+  assert.equal(puesta.existe, true)
+  assert.deepEqual(comoQuedo(await lote(FOTO, ...acciones)), ['ya', 'ya'])
+  assert.deepEqual([textosDe(FOTO), llavesDe(FOTO)], [1, ['t1', 'p1']])
+})
+
+/** Un `voz_tts.py` de mentira: apunta qué línea le piden y falla en la que diga el archivo `falla` del proyecto. */
+const VOZ_TTS = `import sys
+from pathlib import Path
+_, proyecto, _, indice = sys.argv[1:]
+with open(Path(proyecto) / "pedidas.txt", "a") as f:
+    f.write(indice)
+falla = Path(proyecto) / "falla"
+if falla.exists() and falla.read_text() == indice:
+    sys.exit("la voz no salió")
+`
+
+test('una línea de voz que falla no queda apuntada: el mismo lote otra vez solo pide esa', { skip: !hay }, async () => {
+  escribir(app, 'skills/video-base/scripts/voz_tts.py', VOZ_TTS)
+  escribir(CLIPS, 'voces/personajes.json', { Ana: 'voz-a' })
+  escribir(CLIPS, 'voces/esc-01.json', [
+    { quien: 'Ana', texto: 'Hola.' },
+    { quien: 'Ana', texto: 'Adiós.' }
+  ])
+  const pedidas = () => (existsSync(join(CLIPS, 'pedidas.txt')) ? readFileSync(join(CLIPS, 'pedidas.txt'), 'utf8') : '')
+  const regen = (indice: number) => ({ tipo: 'regenVoiceLine', clip: 'esc-01', indice, idempotencyKey: `v${indice}` })
+  const linea = { tipo: 'setVoiceLine', clip: 'esc-01', indice: 0, texto: 'Buenas.', idempotencyKey: 'l0' }
+  const acciones = [regen(0), poner('t1'), linea, regen(1)]
+
+  trabaja = true
+  const negada = await lote(CLIPS, ...acciones)
+  assert.deepEqual([negada.status, comoQuedo(negada)], [409, ['falta', 'hecha', 'hecha', 'falta']])
+  assert.deepEqual([pedidas(), llavesDe(CLIPS)], ['', ['t1', 'l0']])
+
+  trabaja = false
+  escribir(CLIPS, 'falla', '1')
+  const aMedias = await lote(CLIPS, ...acciones)
+  assert.equal(aMedias.status, 500)
+  assert.equal((aMedias.datos as { error: string }).error, 'la voz no salió')
+  assert.deepEqual(comoQuedo(aMedias), ['hecha', 'ya', 'ya', 'falta'])
+  assert.deepEqual([pedidas(), llavesDe(CLIPS)], ['01', ['t1', 'l0', 'v0']])
+
+  await quitar(join(CLIPS, 'falla'))
+  const bien = await lote(CLIPS, ...acciones)
+  assert.deepEqual([bien.status, comoQuedo(bien)], [200, ['ya', 'ya', 'ya', 'hecha']])
+  assert.deepEqual([pedidas(), llavesDe(CLIPS)], ['011', ['t1', 'l0', 'v0', 'v1']])
+  assert.equal(textosDe(CLIPS), 1)
+})
+
+test('si el documento o las voces no se pueden escribir, solo queda apuntado lo que sí se guardó', async () => {
+  // Una carpeta con el nombre del temporal de `guardar` no deja escribir, en los tres sistemas.
+  const tapa = join(FOTO, 'recortes.json.tmp')
+  mkdirSync(tapa)
+  assert.equal((await lote(FOTO, poner('t1'))).status, 500)
+  assert.deepEqual([textosDe(FOTO), llavesDe(FOTO), avisos], [0, [], []])
+  await quitar(tapa)
+  assert.deepEqual(comoQuedo(await lote(FOTO, poner('t1'))), ['hecha'])
+  assert.equal(textosDe(FOTO), 1)
+
+  escribir(CLIPS, 'voces/personajes.json', { Ana: 'voz-a' })
+  escribir(CLIPS, 'voces/esc-01.json', [{ quien: 'Ana', texto: 'Hola.' }])
+  const linea = { tipo: 'setVoiceLine', clip: 'esc-01', indice: 0, texto: 'Buenas.', idempotencyKey: 'l0' }
+  const tapaVoz = join(CLIPS, 'voces', 'esc-01.json.tmp')
+  mkdirSync(tapaVoz)
+  avisos = []
+  const aMedias = await lote(CLIPS, linea, poner('t1'))
+  assert.deepEqual([aMedias.status, comoQuedo(aMedias)], [500, ['falta', 'hecha']])
+  assert.deepEqual([textosDe(CLIPS), llavesDe(CLIPS), avisos.length], [1, ['t1'], 1])
+  await quitar(tapaVoz)
+  assert.deepEqual(comoQuedo(await lote(CLIPS, linea, poner('t1'))), ['hecha', 'ya'])
+  assert.match(readFileSync(join(CLIPS, 'voces', 'esc-01.json'), 'utf8'), /Buenas/)
+  assert.deepEqual([textosDe(CLIPS), llavesDe(CLIPS)], [1, ['t1', 'l0']])
+})
+
+test('si no se puede apuntar después de guardar, la respuesta dice lo guardado y lo avisa', async () => {
+  mkdirSync(registroDe(FOTO), { recursive: true })
+  const r = await lote(FOTO, poner('t1'))
+  assert.equal(r.status, 200, JSON.stringify(r.datos))
+  assert.deepEqual(comoQuedo(r), ['hecha'])
+  assert.match((r.datos as { aviso: string }).aviso, /acciones\.jsonl/)
+  assert.deepEqual([textosDe(FOTO), avisos.length], [1, 1])
+  // También si algo se niega después.
+  trabaja = true
+  const negado = await lote(FOTO, poner('t2'), { tipo: 'render' })
+  assert.deepEqual([negado.status, comoQuedo(negado)], [409, ['hecha', 'falta']])
+  assert.match((negado.datos as { aviso: string }).aviso, /acciones\.jsonl/)
+})
+
+test('un registro de antes se lee igual, y una línea que quedó a medias no tapa las demás', async () => {
+  const viejo = (k: string) =>
+    JSON.stringify({ ts: 1, idempotencyKey: k, tipo: 'addText', cambiado: true, detalle: '' })
+  escribir(FOTO, 'revision/acciones.jsonl', `${viejo('a1')}\r\n\n${viejo('a2')}\n{"ts":2,"idempot`)
+  assert.deepEqual(comoQuedo(await lote(FOTO, poner('a1'), poner('a2'), poner('a3'))), ['ya', 'ya', 'hecha'])
+  assert.deepEqual(comoQuedo(await lote(FOTO, poner('a3'))), ['ya'])
+  assert.equal(textosDe(FOTO), 1)
+})
+
+test('el mismo lote dos veces a la vez se aplica una', { skip: !hay }, async () => {
+  // Medir el audio lleva su rato: el segundo lote llega antes de que el primero se aplique.
+  mkdirSync(join(FOTO, 'audio'))
+  const wav = join(FOTO, 'audio', 'a.wav')
+  const hecho = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', wav])
+  assert.equal(hecho.status, 0, String(hecho.stderr))
+  const medio = { tipo: 'addMedia', medio: 'audio', ruta: 'audio/a.wav', idempotencyKey: 'm1' }
+  const dos = await Promise.all([1, 2].map(() => lote(FOTO, medio, poner('t1'))))
+  assert.deepEqual(dos.map(comoQuedo).sort(), [
+    ['hecha', 'hecha'],
+    ['ya', 'ya']
+  ])
+  assert.deepEqual([textosDe(FOTO), llavesDe(FOTO)], [1, ['m1', 't1']])
 })
 
 test('un medio de la biblioteca que no está, exportar, cancelar y solo el audio', async () => {
