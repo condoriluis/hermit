@@ -141,6 +141,7 @@ import {
   ponerEncima
 } from './imagenes-encima'
 import { usePortada } from './EditorPortada'
+import { fundidosDeTramo } from './onda-clip'
 import { type InfoPortada, PortadaClip } from './PortadaClip'
 import { InspectorVoz, useRegenerarVoz } from './PistaVoz'
 import {
@@ -1288,12 +1289,13 @@ export function Editor(props: PropsDeVideo) {
               desde: pz.en,
               hasta: pz.en + (pz.fin - pz.inicio) / pz.velocidad,
               inicioFuente: pz.inicio,
+              finFuente: pz.fin,
               duracionFuente: e.c.duracion,
               ...(pz.velocidad !== 1 ? { velocidad: pz.velocidad } : {}),
+              reversa: pz.reversa,
               volumen: aj?.volumen ?? 1,
               silencio: !!aj?.silencio,
-              fadeIn: aj?.fadeIn ?? 0,
-              fadeOut: aj?.fadeOut ?? 0,
+              ...fundidosDeTramo(recPos, pz, aj),
               origenClip: pz.nombre,
               bloque: e.id,
               esSeparado: false
@@ -1308,7 +1310,9 @@ export function Editor(props: PropsDeVideo) {
         desde: a.en,
         hasta: a.en + Math.max(0.2, durPista(a) || 0.2),
         inicioFuente: a.inicio,
+        finFuente: a.fin,
         ...(a.velocidad ? { velocidad: a.velocidad } : {}),
+        reversa: a.reversa,
         volumen: a.volumen,
         silencio: a.silencio,
         fadeIn: a.fadeIn,
