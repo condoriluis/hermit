@@ -66,6 +66,22 @@
      Ventana (`@media`, solo para el marco): estrecha `width < 1200px`, ancha `width >= 1920px`, baja `height < 760px`.
      Lo de dentro de una página (`@container`), por el ancho de su sitio: 480, 720 y 960. */
 
+  /* La escala del texto de la interfaz, la única (la revisa escala.test.ts). Por papel:
+     11 insignias, contadores, atajos y notas al pie · 12 lo secundario · 13 botones, filas, campos y el subtítulo de una página ·
+     14 lo que se lee o se escribe, y el nombre de una card · 16 títulos de tarjeta, sección y diálogo ·
+     20 títulos de un panel grande · 26 el título de una página. */
+  --texto-11: 11px;
+  --texto-12: 12px;
+  --texto-13: 13px;
+  --texto-14: 14px;
+  --texto-16: 16px;
+  --texto-20: 20px;
+  --texto-26: 26px;
+  /* Fuera de la escala, cada una en un solo sitio: el título de la bienvenida de una biblioteca vacía, que es lo único de
+     su portada, y el dibujo de una card, que es un icono dado en `em` y no un texto. */
+  --texto-portada: clamp(26px, 4vw, 34px);
+  --dibujo-card: 34px;
+
   --radio: 10px;
   --mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 
